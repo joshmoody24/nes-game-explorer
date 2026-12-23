@@ -94,9 +94,10 @@ def in_the_games(its, today, differs):
     changed, worlds = its["tries"] != today["tries"], today["tries"]
     slower = [f"{world} ({np.median(tries):.0f} tries v {np.median(worlds[world]):.0f})" for world, tries in its["tries"].items() if is_slower(tries, worlds[world], len(worlds))]
     least = {world: least_shown(tries, len(worlds), today["most"]) for world, tries in worlds.items()}
+    blind = [world for world, times in least.items() if times == math.inf]
     said = [f"the pretend games don't know {', '.join(unknown)}"] * bool(unknown)
-    said += [f"slower there in {', '.join(slower)}: why?" if slower else f"nowhere shown slower there; the least slowdown they'd show is {np.median(list(least.values())):.1f}x in the middle world and {max(least.values()):.1f}x in "
-             f"{max(least, key=least.get)}" if changed else "it does nothing in the pretend games"] * (changed or not unknown)
+    said += [f"slower there in {', '.join(slower)}: why?" if slower else f"nowhere shown slower there; the least slowdown they'd show is {np.median(list(least.values())):.1f}x in the middle world"
+             + (f", and in {', '.join(blind)} none would show" if blind else "") if changed else "it does nothing in the pretend games"] * (changed or not unknown)
     return Games(changed, bool(slower or unknown), "; ".join(said))
 
 
