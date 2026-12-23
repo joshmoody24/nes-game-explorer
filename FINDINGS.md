@@ -11666,3 +11666,34 @@ Lost Woods 2 v 0, Lost Hills 12 v 11, Zelda from power-on 12 v 11, SMB 1-2 11 v 
 - Zelda's big archives: 2.1 v 1.2 GB, and 33 v 13 s of judging.
 - What stands: missiles + energy in one sum does turn away armed finds on row 7. Keeping those finds this way doesn't make the explorer faster.
 - Lesson: a gain on the one archive a change was made on needs a second history before it is called a win.
+
+## --item-age: old ground is young again for who brings an item there first (Dec 22 22:40; off by default; tag: offline P1 and OR3, live 12 forks from P1's end, power-on 14 pairs, marks first; SUITE PENDING; ~/metroid-work/item-age)
+
+Choice ranks saves by the age of their place, so whoever carries a new item back over old ground gets almost no tries (entry "Why strong saves behind a front"). With the option a save's place counts as found when an item it holds was
+first brought to that ROOM, if that was later. "Item" is an entry of the run's own list: one bit, or one counter.
+
+- **Why not by item set:** a set changes with every pack and every byte of Metroid's pickup log. By P1's end 91% of live saves would stand on renewed ground and take 93% of tries (85% now). By entry it's 68% and 77% (56% now): a
+  second pack or tank renews nothing. Counting by place instead of room gives the same shares for 1.6 million numbers kept instead of 14,000.
+- **List changes** (340 lists in P1, about 60 changed item entries): a live save keeps the age it had. The price: ground walked between a pickup and its listing stays old.
+- **It has no effect in Zelda Z1 and SMB S1:** no item was ever listed there. It starts by itself once one is.
+
+| offline, share of tries against today's | P1 (47 moments) | OR3 (15, to 3,335M) |
+|---|---|---|
+| strong Ice holders in row 14 (mark: 10x) | 28x | none there yet |
+| saves about to find a first-ever room, median / lowest, moments with 5+ of them | 0.93 / 0.87 (5 moments) | 0.84 (1 moment) |
+| single such saves that lose more than half | 0 | 6 of about 29, one 14x |
+| youngest tenth of places, median / lowest (my mark: never under half) | 0.80 / **0.41** | 0.76 / **0.33** |
+
+- **The last mark fails**, for every meaning tried. That and OR3's six are where harm would come from: the front of a young run, whose places are the newest and hold nothing new.
+- **At P1's end Ice holders go from 22% to 45% of all tries** (22% of live saves). Everybody else pays.
+- **Live from P1's end** (10-minute forks, 1 worker): the followers get 0.45% of tries (4 forks) against 0.022% (8), 20x; every fork above every main. They make 2,400 new strong saves there against 205 in twice the forks, but the wave
+  fills up behind: one save in column 8, none further west. Nobody passed (14,6), and nobody could be expected to.
+- **What it would buy at Kraid:** 11,000 aimed tries a pass (two passes: 5,000 and 17,000) at 0.45% is about 700M frames, range 200M-2,000M; without it 14,000M. A forecast, not a result.
+- **It fades.** The age counts from when an item first came to a room. At 6,550M, after Kraid's death (another agent's table, not repeated by me), the same followers get 0.166% against 0.010%, and Ice holders together 24% against 22%. From
+  there the sum for a pass is about 1,900M frames.
+- **A dead boss counts:** Kraid's flag was on P1's list 200 frames after the kill, Ridley's at once, so every room outside theirs is new to the kill's holders. While they stand in his room they get less than today (0.29% v 0.40%).
+- **From power-on to the first shaft:** the option is there first in 11 of 14 seeds (sign test p 0.06), median 2.3M frames against 3.5M. No harm seen; each arm had one run of about 10M frames. My two identical main arms were
+  worthless there: with one worker a fork repeats exactly.
+- **Cost:** none measurable per choice (13 ms a recomputing at 98,000 live saves, on or off), 3 us a kept save. The ages are kept whether it's on or off, so any fork can turn it on. A start or fold made by older code is refused.
+- **Checked:** refA and refB unchanged when off; live equals replayed with it on; P1 folded whole by the code gives the ages a separate script worked out, 98,087 of 98,087.
+- **Would be dropped** if the suite calls a power-on case, the first shaft's crowd or a boss WORSE (or under a third of 8+ duels won, twice), or if the followers' share there stays under 10x.

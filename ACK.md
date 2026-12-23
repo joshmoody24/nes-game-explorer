@@ -498,7 +498,7 @@ and its last commit; `git branch <name> <commit>` brings one back:
 
 **Josh's decisions on the review (Dec 21):**
 - --refill-prior becomes the default if the suite shows it helps or does no clear harm, Zelda and SMB included.
-- --pair-fresh (with --pair-power), --gear-items, --place-tries, --plain-tries, --thin-interior and --keep-by: the suite decides each, then
+- --pair-fresh (with --pair-power), --gear-items, --item-age, --place-tries, --plain-tries, --thin-interior and --keep-by: the suite decides each, then
   keep or delete.
 - Split go_explore.py and explorers.py, and name the hoard list's parts after his three kinds (items, markers, supplies): yes, after the
   speed and storage work lands.
