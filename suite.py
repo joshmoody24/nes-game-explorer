@@ -124,15 +124,16 @@ def cases():
     return found
 
 
-def versions(only=(), full=False, kinds=()):
-    """What a race plays: the cases named in only, or every one; full: the full_only ones too."""
+def versions(only=(), full=False, kinds=(), changes=None):
+    """What a race plays: the cases named in only, or every one; full: the full_only ones too. A change of aim leaves out the
+    alone starts that aren't a run's whole archive: saves imported without their history, which --item-age reads."""
     found = []
     for game, case in cases():
         if only and case["name"] not in only or case.get("full_only") and not full:
             continue
         start = case.get("start", "")
         for kind in case["versions"]:
-            if kinds and kind not in kinds:
+            if kinds and kind not in kinds or changes == "aim" and kind == "alone" and not is_cut(case):
                 continue
             file = {"power-on": start and str(state_file(game, start)), "crowd": str(start_file(game, start)), "alone": str(alone_file(game, case))}[kind]
             seconds = case["seconds"][kind] if isinstance(case["seconds"], dict) else case["seconds"]
@@ -712,7 +713,9 @@ def main():
         return report("added up" if args.idea[1:] else "again", verdict(args.idea))
     idea = arm_of(" ".join(args.idea))
     against = arm_of(args.against) if args.against else dataclasses.replace(arm_of(left_main(idea)), text="main")
-    chosen = versions(only, full=args.tier == "full" or bool(only), kinds=names(args.kinds))
+    chosen = versions(only, full=args.tier == "full" or bool(only), kinds=names(args.kinds), changes=args.changes)
+    if left_out := [version.name for version in versions(only, full=args.tier == "full" or bool(only), kinds=names(args.kinds)) if version not in chosen]:
+        print(f"left out, their saves have no history to aim by: {', '.join(left_out)}", flush=True)
     if not args.against and (idea.code, idea.flags, idea.aim) == (against.code, against.flags, against.aim):
         raise SystemExit(f"{idea.text} plays exactly as main ({against.commit}) does: merged already? Say --against main to race main with itself")
     developed_on = names(args.developed_on)

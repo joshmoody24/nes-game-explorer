@@ -209,6 +209,12 @@ def test_a_change_of_skill_isnt_judged_where_no_save_has_habits():
     assert suite.part_of("lost-woods", "crowd", "aim", ()) == "decides"
 
 
+def test_a_change_of_aim_leaves_out_the_starts_without_history():
+    aim, skill = ({(v.case, v.kind) for v in suite.versions(full=True, changes=changes)} for changes in ("aim", "skill"))
+    assert skill - aim >= {("kraid", "alone"), ("bombs-door-f1", "alone"), ("zebetites", "alone")}
+    assert {("ridley", "alone"), ("strong-toward-kraid", "crowd"), ("world-1-2", "power-on"), ("name-screen", "power-on")} <= aim < skill
+
+
 def test_a_run_told_to_stop_at_a_hard_spot_stops_at_a_save_past_it():
     import grading
     grader = grading.Grader("kraid")
