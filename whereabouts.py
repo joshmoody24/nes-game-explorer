@@ -36,9 +36,11 @@ EMPTY = .04  # a screen drawing on less than this share of its tiles is empty: n
 ENOUGH_TURNS = 20  # crossed screens before an axis is judged
 MISFIT_MOST = .15  # what a page byte leaves unexplained of crossed screens, stays and moves (right ones at most 0.09; Metroid's wrong row byte 0.23)
 MERGED_CREDIBLE = .05  # a position under which more pairs than this show two pictures is wrong (right ones at most 0.02; that byte's 0.13)
-MERGED_MOST = .003  # share of pairs of steps at one spot that may show two pictures (a door opened, a wall gone)
-NEAR_TIE = .02
-LAYER_PARTS = .2  # a layer byte tells apart at least this share of what's left
+MERGED_MOST = .01  # share of pairs of steps at one spot that may show two pictures (a door opened, a wall gone); layers: 3% and up
+NEAR_TIE = .05
+LAYER_PARTS = .2  # a layer byte tells apart at least this share of what's left,
+LAYER_SCREENS = 4  # on at least this many screens,
+LAYER_TRIES = 30  # in at least this many tries
 AT_CUTS = .95  # share of a layer byte's changes that come with a new picture
 NEAR = 15  # steps from it
 PATCHES = 1 << 20  # layers are laid out as patches of one map, this many side by side ...
@@ -381,7 +383,7 @@ def faults_of(play, model, rng):
     at = np.flatnonzero(play.compared & known & ~play.empty)
     a, b, differ = pairs_at_one_spot(play, at, camera, rng)
     if model.layer is None:
-        model = dataclasses.replace(model, layer=layers(play, a, b, differ, only_at_cuts(play, cuts(play, known))))
+        model = dataclasses.replace(model, layer=layers(play, a, b, (camera[a] // SIZE) @ (1, 1 << 20), differ, only_at_cuts(play, cuts(play, known))))
     layer = play.memory[:, list(model.layer)]
     together = (layer[a] == layer[b]).all(1)
     return float(((differ > .25) & together).sum() / max(len(a), 1)), twice(play, at, camera, layer, rng), model
@@ -458,22 +460,32 @@ def only_at_cuts(play, cut):
     return np.array([elsewhere(byte) <= 1 - AT_CUTS for byte in range(RAM)])
 
 
-def layers(play, a, b, differ, eligible):
-    """The fewest bytes that tell apart steps a and b where one spot shows two pictures, and hardly any where it shows the same."""
+def layers(play, a, b, screen, differ, eligible):
+    """The fewest bytes that tell apart steps a and b (screen: a number for the screen each pair is on) where one spot shows two pictures, and hardly any
+    where it shows the same."""
     another, same = differ > .25, differ < .05
     apart = play.memory[a] != play.memory[b]
     apart[:, ~eligible] = False
     apart[:, SPRITES] = False
-    values = np.array([len(np.unique(play.memory[:, byte])) if eligible[byte] else 0 for byte in range(RAM)])
+    # Near ties go to the byte most others change with: a game writes down where it is in many bytes at once (its level's
+    # number, address, palette), and a stray one goes its own way.
+    company = np.zeros(RAM, int)
+    alike = collections.defaultdict(list)
+    for byte in np.flatnonzero(eligible).tolist():
+        _, first, value = np.unique(play.memory[::COMPARE_EVERY, byte], return_index=True, return_inverse=True)
+        alike[np.argsort(np.argsort(first))[value].astype(np.uint8).tobytes()].append(byte)
+    for bytes_ in alike.values():
+        company[bytes_] = len(bytes_)
     chosen = []
     while another.sum() > MERGED_MOST * len(a):
         parts, splits = apart[another].mean(0), apart[same].mean(0) if same.any() else np.zeros(RAM)
-        gain = parts - splits
-        # Near ties go to the byte with the most values: a level's own number, not one that only some levels change. What this
-        # play can't tell apart, later play may.
-        byte = int(np.where(gain >= gain.max() - NEAR_TIE, values, -1).argmax())
-        if parts[byte] < max(LAYER_PARTS, 5 * splits[byte]):
+        # A layer is another map over the same ground: many tries see it, on many screens. One odd screen is a title or a changed room.
+        seen_on = lambda of: np.sum([apart[another][of[another] == k].any(0) for k in np.unique(of[another])], 0)
+        fits = (parts >= np.maximum(LAYER_PARTS, 5 * splits)) & (seen_on(screen) >= LAYER_SCREENS) & (seen_on(play.tries[a]) >= LAYER_TRIES)
+        if not fits.any():
             break
+        gain = np.where(fits, parts - splits, -1)
+        byte = int(np.where(gain >= gain.max() - NEAR_TIE, company, -1).argmax())
         chosen.append(byte)
         another, same = another & ~apart[:, byte], same & ~apart[:, byte]
     return tuple(chosen)
