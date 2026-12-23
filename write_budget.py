@@ -37,10 +37,6 @@ SPACE_GB = {"unit": 60, "joshm-thinkpad": 20, "joshm-framework": 5}
 KEEP_DAYS = 3
 REPLACEABLE = {"roms", "cache", "__pycache__", ".pytest_cache", "long-runs.log"}  # what a finished worktree may hold besides commits
 JOB_GB = 1
-# Until STRICT_FROM a job that set no WRITE_GB is only warned at JOB_GB, and stopped at GRACE_GB: scripts written before
-# the budget get a day to say what they need. After it, delete both (and stop_gb).
-STRICT_FROM = date(2026, 12, 23)
-GRACE_GB = 5
 MIN_FREE_GB = 100
 LOCK_SECONDS = 20  # the ledger is held for milliseconds: one that holds it longer is stopped or stuck
 TURN_SECONDS = 1  # a running job's budget goes unchecked meanwhile
@@ -146,10 +142,6 @@ def _sweep_once_a_day():
         FOLDER.mkdir(parents=True, exist_ok=True)
         swept.write_text(str(date.today()))
         sweep()
-
-
-def stop_gb(asked):
-    return float(asked or (JOB_GB if date.today() >= STRICT_FROM else GRACE_GB))
 
 
 class Locked(Exception):

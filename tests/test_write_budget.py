@@ -69,16 +69,6 @@ def test_a_job_past_its_write_budget_is_stopped_and_says_so(disk, ledger, tmp_pa
     assert counted(ledger) == [(4, "big job")]
 
 
-def test_a_job_that_set_no_budget_is_stopped_at_the_default_one_from_dec_23(monkeypatch):
-    class Day(date):
-        today = classmethod(lambda cls: write_budget.STRICT_FROM - timedelta(before))
-    monkeypatch.setattr(write_budget, "date", Day)
-    before = 1
-    assert (write_budget.stop_gb(None), write_budget.stop_gb("0.5")) == (write_budget.GRACE_GB, 0.5)
-    before = 0
-    assert write_budget.stop_gb(None) == write_budget.JOB_GB
-
-
 @pytest.mark.parametrize("script, wrote", [
     (WRITE.format("{0}/a") + "; true", 4),
     ("(setsid bash -c '" + WRITE.format("{0}/a") + "' &); (setsid bash -c 'sleep 1; " + WRITE.format("{0}/b") + "' &); sleep 2", 8),  # orphans
