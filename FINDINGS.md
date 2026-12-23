@@ -12146,7 +12146,7 @@ all counted bytes, mostly junk, decided. It threw away Ridley's kills.
 - **Older runs** keep their rule: the code replays them by it (also for a fork or a suite start), and refuses to go on with them by another. Their old counting stays in keep.health for that; no option chooses it.
 - **References:** refA unchanged. refB 26048 saves -> 25550; with the rule before put back, the same code gives the old numbers exactly, so nothing else changed.
 
-## One table that says what each RAM byte is, from experiments: lists of 4-7 bytes, nearly all real, where today's are 58-130; it loses missile room, so it can't replace today's rules yet; NOT BUILT (Dec 23 06:50; tag: offline, 10 stored archives of 3 games, marks first; ~/metroid-work/roles/REPORT.md)
+## One table that says what each RAM byte is, from experiments: lists of 4-7 bytes, nearly all real, where today's are 58-130; it loses missile room, so it can't replace today's rules yet; NOT BUILT (Dec 23 06:50; tag: offline, 12 stored archives of 3 games, marks first; ~/metroid-work/roles/REPORT.md)
 
 Four experiments. Watch random tries: what rises, what falls? Push opposite buttons: does it go opposite ways, or move with none? Change the byte and press the same buttons: does the picture or the end differ, and in how many rooms?
 Leave the screen: is the change still there? Rows: position, supply, item, flag, scene (what moves by itself), junk, not sure. The odds and the 1000:1 bar are the ones supplies.py and --carried-items have.
