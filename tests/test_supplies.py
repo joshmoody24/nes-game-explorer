@@ -151,7 +151,10 @@ def test_what_trying_a_supply_says_outranks_its_counts_and_doubt_goes_by_them(mo
 @pytest.mark.parametrize("moved, must_prove, verdict", [
     ((100, 2), {5}, "proven"),  # refilled now and then
     ((100, 90), {5}, "junk"),  # a position, a flag, a shot: it comes back as readily as it goes
-    ((100, 90), (), "proven"), ((0, 90), (), "can't tell")])  # what goes up and stays isn't junk for rising
+    ((100, 90), None, "proven"),  # switched off
+    ((0, 90), (), "can't tell"),  # what goes up and stays isn't junk for rising
+    ((90, 0), (), "proven"),  # a supply that only refills were kept of so far
+    ((97, 306), (), "junk")])  # Zelda's pause flag, when kept saves had only seen it set
 def test_a_byte_tries_raise_as_readily_as_they_lower_is_no_supply(monkeypatch, moved, must_prove, verdict):
     monkeypatch.setattr(supplies, "moments", lambda *_: ({5: [None] * (24 if moved[0] else 0)}, {5: (0, 9)}, {5: moved}))
     monkeypatch.setattr(supplies, "answers", lambda settings, asked: FIRED)

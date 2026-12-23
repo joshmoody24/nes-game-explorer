@@ -35,9 +35,9 @@ QUESTIONS = (*(name for name in BUTTONS if name != "START"), "less of it")  # ea
 ALONE = {True: np.log(0.9 / 0.33), False: np.log(0.1 / 0.67)}
 LESS_IS = {"worse": np.log(0.5 / 0.08), "better": np.log(0.02 / 0.08), "the same": np.log(0.48 / 0.84)}
 # A supply rarely rises: of the tries at even odds that moved one, about 1 in 20 raised it. Junk (positions, flags, shots) rises
-# as readily as it falls. Kept saves can't tell: the keep rule picks the refilled ones (P3's missiles fell 1.9 times as often as
+# as readily as it falls; what goes up and stays rarely falls. Kept saves can't tell: the keep rule picks the refilled ones (P3's missiles fell 1.9 times as often as
 # they rose among kept saves, 178 times as often in tries; FINDINGS Dec 23).
-FELL, ROSE = np.log(0.95 / 0.5), np.log(0.05 / 0.5)
+ITS_WAY, BACK = np.log(0.95 / 0.5), np.log(0.05 / 0.5)
 SURE = np.log(1000)
 MOST = 3 * SURE  # what a byte's past counts at most, so that it can change its mind
 
@@ -177,13 +177,19 @@ class Evidence:
         return {key for key in self.odds if self.verdict(key) == "proven"}
 
 
-def supply_test(emulator, settings, archive, rng, map_, must_prove=()):
+def against_one_way(its_way, back):
+    """The log odds, never for it, that a byte goes one way as a supply goes down: tries that moved it its way, and back."""
+    return min(0, its_way * ITS_WAY + back * BACK)
+
+
+def supply_test(emulator, settings, archive, rng, map_, must_prove=None):
     """Evidence.judge's test of spendable bytes, on the archive as it is. map_ runs its presses and tries (paired_outcomes).
-    must_prove (--proven-stays): of these, one that tries raise too readily for a supply answers no to every question. Not
-    of bytes listed for going up and staying: rising doesn't make those junk."""
+    must_prove (--proven-stays; None: off): of these, one that tries raise too readily for a supply answers no to every question.
+    Of the others, kept for going up and staying, one that tries move too readily both ways (Zelda's pause flag)."""
     def test(listed):
         found, amounts, moved = moments(emulator, archive, listed, rng, map_)
-        against = {byte: min(0, fell * FELL + rose * ROSE) if byte in must_prove else 0 for byte, (fell, rose) in moved.items()}
+        against = {byte: 0 if must_prove is None else against_one_way(fell, rose) if byte in must_prove
+                   else max(against_one_way(fell, rose), against_one_way(rose, fell)) for byte, (fell, rose) in moved.items()}
         said = {byte: [[no] * len(QUESTIONS)] if no else [] for byte, no in against.items()}
         asked = [(byte, int(emulator.state_offsets([byte])[0]), *amounts[byte], moment, k) for byte in listed if against[byte] > -SURE
                  for k, moment in enumerate(found[byte])]

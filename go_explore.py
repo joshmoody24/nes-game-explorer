@@ -414,7 +414,7 @@ def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_p
         spendables = ({int(b) for b in hoard.learn(archive.tally, (), refill, spent_ratio=0 if proven_stays else None)}
                       | hoard.acquired(archive.tally, freezes)) - set(items)
         gained = hoard.byte_roles(archive.tally)[1]
-        must_prove = {b for b in spendables if not gained[b]} if proven_stays else ()
+        must_prove = {b for b in spendables if not gained[b]} if proven_stays else None
         with explorers.spare() as pool:
             junk, said = archive.supply_verdicts.judge(len(archive.places), spendables, supplies.supply_test(emulator, settings, archive, rng, pool.map, must_prove))
             proven = archive.supply_verdicts.proven() & spendables if proven_stays else None
