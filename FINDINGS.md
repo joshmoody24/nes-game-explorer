@@ -11610,3 +11610,24 @@ Followers = Ice holders with 200+ energy in (14,9)-(14,11), four moments from 4,
 - On row 7, first reached at ~180M, the age costs 3x, not 17x.
 - Who pays: with age by item set, Ice holders go from 8-25% to 26-44% of all tries, the youngest tenth of places from 17-18% to 10-12%.
 - Limits: frozen moments; 17x is still only 0.1-0.3% of all tries; nothing here shows a faster run. Age by item set hasn't been raced. Near it: young SAVES tied twice in the suite; --item-rooms (Dec 7) gave no gain, before the age rank existed.
+
+## Why Zelda never lists an item: the rule wants Metroid's jingle. A test of "works wherever it's carried" finds them; NOT BUILT (Dec 22 ~21:00; tag: offline, Z1, Z2, S1, P1, F4, marks first; ~/metroid-work/zelda-items/REPORT.md)
+
+The sword was held all along: 128,938 of Z1's 398,892 live saves (from 24.6M), 12,999 of Z2's 195,489 (from 447M). Also the letter, 51 bracelets, a few compasses and keys. No boomerang, bow, candle, raft, ladder or triforce piece.
+
+- **Cause:** an item must freeze the game QUIETLY (24 bytes a step or fewer) for 32+ steps. The sword and the letter freeze it for 28 steps with 54-109 bytes changing. The compass and keys freeze nothing.
+- **Second fault, already fixed:** Z1 and S1 began at raw power-on, where the scan for clocks saw memory being cleared and banned 8,603 and 1,909 bytes, Zelda's whole inventory among them. From today's start it bans 41, none of them inventory.
+- **Z2's one item, 1737 (0x6C9), is junk:** the kill count of overworld screen 0x4A, written as Link walks down the stairs of a cave, a long quiet freeze. So Z2's 16 item sets mean nothing, and Z1 has one: --item-age can't be judged on Zelda yet.
+- **SMB: "none" is right.** Big/fire went up 1,514 times and down 53,318: a supply.
+- **Loosening the freeze doesn't work:** 19 of the 23 up-and-stay bytes that rose in 150 replayed Z2 lines did so just before some freeze.
+
+| rule | Z1 | Z2 | P1 (F4 the same) | SMB |
+|---|---|---|---|---|
+| today | nothing | 1 junk | known items + pickup log | nothing |
+| goes up and stays, no freeze needed | 136 bytes | 118 | 89 | 10 |
+| **+ putting it back changes sprites or scroll in half the rooms it's carried to, 5+ (sprite memory left out)** | **sword, letter, bracelet** | **sword, letter** | **tanks, items, missile capacity, 1 junk (5097)** | **nothing** |
+
+- A map flag changes things at home only, an item anywhere. The last row was made after seeing Z2; the other columns are held out.
+- **Not a full pass.** Junk and items passed; "listed within 20M frames" failed: sword 18M (Z2) and 42M (Z1) late, letter 1M and 25M, bracelet 177M. For the sword that costs --item-age little: its holders had entered under 3% of the places they ever reached.
+- It misses Ridley's statue, so today's list must stay beside it; also the compass (4 rooms, 5 asked) and keys (they matter at a locked door only). Heart containers share a byte with the hearts: out of reach.
+- Limits: judged with each run's last tally and saves, no live run; "5 rooms" and "half" are typed numbers, supplies.Evidence should replace them; things that only show on the status bar count too.
