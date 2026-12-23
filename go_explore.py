@@ -38,12 +38,13 @@ from pathlib import Path
 import numpy as np
 
 from emulator import Emulator, png
+from controls import FRAMES_PER_STEP
 from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
 from explorers import BEATEN, NOTHING_SEEN, ROM, SNAPSHOTS, brings, habit_variety, noted, Explorers, Settings, place_of_state, place_width
 import game
 import grading
-from archive import Archive
+from archive import IN_ITS_LINE, IN_ITS_TRY, Archive
 import keep
 from nes import first_drift, sprite_look, world_position
 from places import room_of
@@ -223,6 +224,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--proven-health", action="store_true", help="temporary: of two saves with as many items, a place keeps the one with more of the supplies proven by trying them (supplies.Evidence), a rise of which counts once it holds (explorers.Refills); everything else counted only breaks ties (keep.health)")
     parser.add_argument("--gear-items", action="store_true", help="temporary: item sets (hoard.items_held: first sightings, room groups, acquisitions) leave out the item entries judged not gear, whose clearing changes how no tries end (supplies.gear_test); hoarded still")
     parser.add_argument("--item-age", action="store_true", help="temporary: to a save holding an item that nobody had brought to its room before, its place counts as found only then, not when anybody first stood there (choice.place_age)")
+    parser.add_argument("--errands", action="store_true", help="temporary: every other try, when the room drawn for it is one nobody with a random live save's items and strength has stood in, starts from the nearest save that could go there (errands.Errands); needs --proven-health, which says what strength is")
     parser.add_argument("--borrow-habits", action="store_true", help="temporary: half the tries press buttons by a random live save's odds instead of their start's (choice.Choice.lender)")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts")
     parser.add_argument("--keep-saves", type=int, default=KEEP_SAVES, help="live saves kept at most (Cap): past it, the least valuable are pruned during the run")
@@ -245,6 +247,8 @@ def parse_arguments(argv=None):
             parser.add_argument(flag, type=type(setting.default), default=setting.default)
     parser.add_argument("--serve", help="stay up after the chunk, keeping the archive in memory, and explore a chunk per order on this name (served.py)")
     args = parser.parse_args(argv)
+    if args.errands and not args.proven_health:
+        parser.error("--errands needs --proven-health: who is strong is read from the supplies it marks as proven")
     settings = Settings(**{f.name: getattr(args, f.name) for f in dataclasses.fields(Settings)})
     return args, settings
 
@@ -291,19 +295,27 @@ LEARN_KEEP_EVERY_FRAMES = 1_000_000  # by frames, not seconds: every 60 s was on
 
 
 def adopt_hoarded(archive, hoard_list, settings, emulator):
-    """Makes hoard_list the archive's list of hoarded bytes (Archive.rehoard), reading the entries it adds from each live
-    save's state; a list that only drops bytes reads none (~57 us a save, 43 s at 757K). Returns the settings under it
-    and the values read, which the facts keep: a replay can't read the states of saves retired since."""
+    """Makes hoard_list the archive's list of hoarded bytes (Archive.rehoard), reading the entries it adds or says are proven from
+    each live save's state; a list that only drops bytes reads none (~57 us a save, 43 s at 757K). Of a proven supply a save has only
+    what is left once the game is left alone for a moment, as explorers.Refills asks of new saves: P1's fork had 66 dying saves
+    that read 900 or more energy, stronger than any real one. Returns the settings under it and the values read, which the facts keep:
+    a replay can't read the states of saves retired since."""
     settings = dataclasses.replace(settings, hoard_list=hoard_list)
     if hoard_list == archive.hoard_list:
         return settings, None
-    old = set(hoard.entries(archive.hoard_list))
-    added = [k for k, e in enumerate(hoard.entries(hoard_list)) if e not in old]
+    position = {e: k for k, e in enumerate(hoard.entries(hoard_list))}
+    read = [position[e] for e in hoard.read_anew(archive.hoard_list, hoard_list)]
+    must_last = {k for k, _ in hoard.proven_entries(hoard_list)} & set(read)
     live = np.flatnonzero(archive.active.view()).tolist()
     def values_of(i):
         held = GAME.holdings(emulator.memory(archive.state(i)), settings)
-        return [held[k] for k in added]
-    values = [values_of(i) if added else [] for i in live]
+        if must_last:
+            emulator.load(archive.state(i))
+            emulator.run(0, GAME.settle_steps * FRAMES_PER_STEP)
+            settled = GAME.holdings(emulator.memory(), settings)
+            return [min(held[k], settled[k]) if k in must_last else held[k] for k in read]
+        return [held[k] for k in read]
+    values = [values_of(i) if read else [] for i in live]
     archive.rehoard(hoard_list, values)
     return settings, values
 
@@ -569,6 +581,7 @@ class Policy:
     proven_health: bool
     gear_items: bool
     item_age: bool
+    errands: bool
     borrow_habits: bool
     plain_tries: bool
     even_draw: bool
@@ -638,7 +651,7 @@ def explore_chunk(explorer, args, run_dir):
     policy = policy_of(args)
     pin_policy(connection, run, policy)
     archive.keep_rule = policy.keep_rule  # a fork's replay kept its source run's saves by that run's rule
-    choice = Choice(archive, item_age=policy.item_age)
+    choice = Choice(archive, item_age=policy.item_age, errands=policy.errands)
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume))
     cap, forgetting = Cap(archive, policy), Forgetting(archive)
     cap.hold()
@@ -676,6 +689,7 @@ def explore_chunk(explorer, args, run_dir):
                 "frames per second": round(frames / max(now - started, 1e-9)),
                 "steps between discoveries (50/90/99%)": np.percentile(gaps, [50, 90, 99]).round().tolist() if gaps else None,
                 "item sets": len(archive.history.item_sets), "item bytes": hoard.items_listed(archive.hoard_list),
+                **({"errands (turns, sent)": [choice.errands.turns, choice.errands.sent]} if choice.errands else {}),
                 "anchors (looks, ambiguous)": [len(archive.anchors), list(archive.anchors.values()).count(None)]}
 
     # A fork starts from what its source run acquired: without it, a fork relearned at
@@ -706,8 +720,8 @@ def explore_chunk(explorer, args, run_dir):
                     if segment.hoard_list != settings.hoard_list:  # explored before a relearn
                         held = GAME.holdings(emulator.memory(state), settings)
                     # Saves past the step a respawn re-placed the try (or whose start's lineage respawned) carry it.
-                    respawned = archive.respawned[segment.start] or (
-                        segment.respawned_at is not None and length - archive.path_length(segment.start) > segment.respawned_at)
+                    in_this_try = segment.respawned_at is not None and length - archive.path_length(segment.start) > segment.respawned_at
+                    respawned = IN_ITS_TRY if in_this_try else IN_ITS_LINE if archive.respawned[segment.start] else 0
                     outcomes.append(archive.offer(place, state, held, segment.start, style=segment.style,
                                                   look=look, path=
                                                   None if start_path is None else archive.routes.add(start_path, segment.actions[:length - archive.routes.length[start_path]]),

@@ -106,6 +106,11 @@ def gear_entries_listed(hoard_list):
     return tuple(e for _, e in _gear_entries(hoard_list))
 
 
+def who_is_who(hoard_list):
+    """What a hoard list says keys and strength are made of (room_map.py): its gear entries and its proven supplies."""
+    return gear_entries_listed(hoard_list), [e for _, e in proven_entries(hoard_list)]
+
+
 @functools.lru_cache(maxsize=8)
 def spendable_entries(hoard_list):
     """(position, entry) of a hoard list's entries that aren't item entries."""
@@ -116,6 +121,19 @@ def spendable_entries(hoard_list):
 def proven_entries(hoard_list):
     """The spendable_entries marked PROVEN."""
     return tuple((k, e) for k, e in spendable_entries(hoard_list) if f"{e}{PROVEN}" in hoard_list.split(","))
+
+
+def read_anew(old_list, hoard_list):
+    """hoard_list's entries that every live save's state is read for when it follows old_list: those it adds, and the supplies newly
+    proven (what a dying save shows of one doesn't count: go_explore.adopt_hoarded)."""
+    before, was_proven = set(entries(old_list)), {e for _, e in proven_entries(old_list)}
+    now_proven = {e for _, e in proven_entries(hoard_list)}
+    return [e for e in entries(hoard_list) if e not in before or e in now_proven - was_proven]
+
+
+def supplies_held(held, hoard_list):
+    """(entry, amount) of a save's proven supplies (proven_entries)."""
+    return tuple((e, held[k]) for k, e in proven_entries(hoard_list))
 
 
 _item_sets = {}

@@ -12,6 +12,7 @@ from typing import NamedTuple
 import numpy as np
 
 import keep
+from hoard import PROVEN, marked
 from archive import Archive
 from choice import Choice
 from explorers import keep_unless_beaten
@@ -202,11 +203,13 @@ class Score(NamedTuple):
     kept: int  # ... and left a save that had
 
 
-def play(world, seed, most_tries, keep_rule=keep.RULE, item_age=False, archive=None):
-    """The explorer's loop, main process and worker in one: the real choice picks, the real keep rules judge."""
+def play(world, seed, most_tries, keep_rule=keep.RULE, item_age=False, proven_health=False, errands=False, archive=None):
+    """The explorer's loop, main process and worker in one: the real choice picks, the real keep rules judge. proven_health: energy
+    and shots are marked as proven supplies, as errands need."""
+    hoard_list = marked(world.hoard_list(), {"energy", "shots"}, PROVEN) if proven_health or errands else world.hoard_list()
     rng = np.random.default_rng(seed)
-    archive = archive or Archive(states=Store(None), keep_rule=keep_rule, hoard_list=world.hoard_list())
-    choice, known = Choice(archive, item_age=item_age), {}
+    archive = archive or Archive(states=Store(None), keep_rule=keep_rule, hoard_list=hoard_list)
+    choice, known = Choice(archive, item_age=item_age, errands=errands), {}
     foes = {cell for cell, c in world.cells.items() if getattr(world.things.get(c), "prize", Prize()) != Prize()}
     won = lambda state: state.gone & foes
 

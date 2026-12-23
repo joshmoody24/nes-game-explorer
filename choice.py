@@ -6,6 +6,7 @@ import numpy as np
 
 import game
 from column import Column
+from errands import Errands
 from keep import Watcher
 from groups import room_group
 from places import room_of
@@ -17,15 +18,25 @@ WEIGHTS_REUSE = 200
 
 
 class Choice:
-    def __init__(self, archive, item_age=False):
+    def __init__(self, archive, item_age=False, errands=False):
         """item_age (--item-age): to a save, old ground is young again when it holds an item no save had brought to that room
-        before (Crowds.item_first): doors, floors and bosses there may open to it."""
+        before (Crowds.item_first): doors, floors and bosses there may open to it. errands (--errands): every other try is for them."""
         self.archive, self.item_age = archive, item_age
+        self.errands, self.errands_turn = Errands(archive) if errands else None, False
         self.cached = None  # (archive size, live rows of some weight, their cumulative weights, uses)
         self.lenders = None  # every live row, as of the same moment
 
     def pick(self, rng):
-        """The save to try next. The weights take time proportional to the archive, so they are reused for
+        """The save to try next."""
+        self.errands_turn = not self.errands_turn
+        index = self.errands.pick(rng) if self.errands and self.errands_turn else None
+        if index is None:
+            index = self.pick_by_weight(rng)
+        self.archive.chosen(index)
+        return index
+
+    def pick_by_weight(self, rng):
+        """A live save drawn by its weight. The weights take time proportional to the archive, so they are reused for
         WEIGHTS_REUSE choices while it grows under 1%."""
         size, rows, cumulative, uses = self.cached or (0, None, None, WEIGHTS_REUSE)
         if uses >= max(WEIGHTS_REUSE, size // 1000) or len(self.archive.places) > size * 1.01:
@@ -37,9 +48,8 @@ class Choice:
         index = int(rows[position])
         if not self.archive.states.live(index):  # retired since the weights were computed: recompute
             self.cached = None
-            return self.pick(rng)
+            return self.pick_by_weight(rng)
         self.cached = (size, rows, cumulative, uses + 1)
-        self.archive.chosen(index)
         return index
 
     def lender(self, index, rng):

@@ -12,11 +12,13 @@ from grading import Rooms
 from history import History
 import keep
 from keep import Kept, Visit, beats
+from room_map import RoomMap
 from routes import Routes
 from shared_places import WorkerLog
 from states import Store, pack, unpack
 
 UNKNOWN_PATH_LENGTH = 10**9  # ranks a save from an older run's facts, whose path is unknown, below any save with one
+IN_ITS_LINE, IN_ITS_TRY = 1, 2  # where a save passed through a respawn: before the try that found it, or in it (facts from before Dec 23 say only 1)
 JUDGES = ("supply_verdicts", "gear_verdicts")  # Archive's fields that are supplies.Evidence
 
 
@@ -43,7 +45,7 @@ class Archive:
     active: Column = field(default_factory=lambda: Column(bool))  # False once another visit to the same place beats it
     index: dict = field(default_factory=dict)  # place -> positions of its live visits in the lists above (every place ever kept at has an entry)
     positions: Column = field(default_factory=lambda: Column(object))  # each visit's exact dead-reckoned position (scroll places), or None
-    respawned: Column = field(default_factory=lambda: Column(bool))  # per save: its lineage passed through a respawn (explorers.explore)
+    respawned: Column = field(default_factory=lambda: Column(np.int8))  # per save: IN_ITS_LINE, IN_ITS_TRY or 0 (explorers.explore)
     styles: Column = field(default_factory=lambda: Column(object))  # each visit's inherited button odds (see explorers.explore), or None
     run: int = None  # the run (facts.py) whose saves these are
     rows: Column = field(default_factory=Column)  # each save's row in its run's facts
@@ -60,11 +62,12 @@ class Archive:
     looks: Looks = field(default_factory=Looks)
     rooms: Rooms = field(default_factory=Rooms)
     history: History = field(default_factory=History)
+    room_map: RoomMap = field(default_factory=RoomMap)
     worker_log: WorkerLog = field(default_factory=WorkerLog)
     keep_rule: str = keep.RULE  # how a place's saves compete; a replay uses each chunk's own (replay.rules)
 
     def watchers(self):
-        return self.attention, self.crowds, self.looks, self.rooms, self.history, self.worker_log
+        return self.attention, self.crowds, self.looks, self.rooms, self.history, self.room_map, self.worker_log
 
     def path_length(self, i):
         return self.length(self.paths[i])
@@ -81,12 +84,12 @@ class Archive:
         return self.replaces[i] >= 0 and self.holdings[i] != self.holdings[self.replaces[i]]
 
     def offer(self, place, state, held, parent=-1, path=None, position=None, style=None, stored=None, look=None, row=None,
-              respawned=False, copy_kind=0, inherits=None):
+              respawned=0, copy_kind=0, inherits=None):
         """Keeps the visit unless one already kept there, or pruned history there, beats it. The saves it beats are
         retired, and it takes over the attention of the first unless it is new: the first save at place holding its item
         set (History.first_sighting). Returns "new", "better" or None.
         stored, row: a replayed save's (run, row) of its state in the facts and its row (replay.py); a new save's state is
-        packed and it gets the next row. respawned: its lineage passed through a respawn. copy_kind: see GAME.copy_kind."""
+        packed and it gets the next row. respawned: see Archive.respawned. copy_kind: see GAME.copy_kind."""
         held = hoard.shared(held)
         visit = Visit(held, self.length(path), copy_kind)
         here = self.index.get(place, [])
@@ -130,11 +133,15 @@ class Archive:
         if inherits is None:  # decided now (a live run); a replay passes what the facts say was decided
             inherits = replaces >= 0
         self.inherits.append(bool(inherits))
-        return Kept(index, place, visit, parent, replaces, self.holds_more(index), look, new, bool(inherits), items)
+        died = respawned == IN_ITS_TRY or (respawned and parent >= 0 and not self.respawned[parent])
+        came_from = None if parent < 0 or died else self.places[parent]
+        return Kept(index, place, visit, parent, replaces, self.holds_more(index), look, new, bool(inherits), items,
+                    hoard.supplies_held(visit.holdings, self.hoard_list), came_from)
 
     def chosen(self, i, times=1):
         """Save i was picked for a try (times of them, as a replay counts them): its tries."""
         self.attention.chosen(i, times)
+        self.room_map.tried_from(self.places[i], times)
 
     def state(self, i):
         """Save i's state, raw (b"" once retired)."""
@@ -197,17 +204,21 @@ class Archive:
 
     def rehoard(self, hoard_list, added):
         """Makes hoard_list the hoard list: every live save's supplies follow it, since beats() compares supplies position by
-        position. added: each live save's values of the entries hoard_list adds (read from its state, go_explore.adopt_hoarded;
+        position. added: each live save's values of hoard.read_anew's entries (read from its state, go_explore.adopt_hoarded;
         from the facts, replay.py). Workers resync from the live saves' visits and pruned history."""
         old = {e: k for k, e in enumerate(hoard.entries(self.hoard_list))}
         new = hoard.entries(hoard_list)
         live = np.flatnonzero(self.active.view()).tolist()
-        added = np.asarray(added, float).reshape(len(live), sum(e not in old for e in new))
+        read = set(hoard.read_anew(self.hoard_list, hoard_list))
+        added = np.asarray(added, float).reshape(len(live), len(read))
         for i, held, values in zip(live, self.holdings.at(live).tolist(), added.tolist()):
             values = iter(values)
-            self.holdings[i] = hoard.shared(tuple(held[old[e]] if e in old else next(values) for e in new))
+            self.holdings[i] = hoard.shared(tuple(next(values) if e in read else held[old[e]] for e in new))
         self.history.rehoard(self.hoard_list, hoard_list)
         old_list, self.hoard_list = self.hoard_list, hoard_list
+        if hoard.who_is_who(old_list) != hoard.who_is_who(hoard_list):
+            for i in live:
+                self.room_map.visited(self.places[i], hoard.items_held(self.holdings[i], hoard_list), hoard.supplies_held(self.holdings[i], hoard_list))
         if hoard.gear_entries_listed(old_list) != hoard.gear_entries_listed(hoard_list):
             # Longest there first: an entry listed only now makes no ground young where a holder already stood (Crowds.item_first).
             for i in sorted(live, key=self.crowds.item_first_at.__getitem__):

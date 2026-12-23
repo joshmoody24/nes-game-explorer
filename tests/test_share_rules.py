@@ -22,6 +22,7 @@ class Rule(NamedTuple):
 # Every Choice option must have a rule here (test_every_choice_option_has_a_rule).
 RULES = {
     "item age": Rule({"item_age": True}, moves_between_groups=True),
+    "errands": Rule({"errands": True}, moves_between_groups=False),  # its tries go beside the weights
 }
 
 

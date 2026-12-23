@@ -100,6 +100,8 @@ class Kept(NamedTuple):
     new: bool  # the first save at its place holding its item set (History.first_sighting)
     inherits: bool  # it takes over the tries of the save it replaces (Archive.offer decides; the facts keep it)
     items: frozenset  # the items it holds (hoard.items_held)
+    supplies: tuple  # what it holds of each proven supply (hoard.supplies_held)
+    came_from: tuple  # the place its try began at, or None: a start, or a death put it where it is
 
 
 class Watcher:
