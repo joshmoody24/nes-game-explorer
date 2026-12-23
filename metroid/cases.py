@@ -26,6 +26,7 @@ OR3 = "~/explorer/runs/OR3.sqlite"  # hands-off from power-on, Dec 19
 F1 = "~/explorer/runs/F1.sqlite"  # hands-off from power-on, Dec 20
 F4 = "~/explorer/runs/F4.sqlite"  # hands-off on from OR3's saves, Dec 21
 P1 = "~/explorer/runs/P1.sqlite"  # one hands-off run from power-on with F4's rules, Dec 22
+P1X = "~/explorer/runs/P1-item-age.sqlite"  # P1 forked with --item-age at 6,670M, to 8,137M: its proved copies rebuilt (Dec 23)
 SCOUT = "~/explorer/runs/scout1.sqlite"  # a diagnostic scout on from F4's post-Kraid saves, hand-picked: alone starts only
 
 
@@ -103,6 +104,11 @@ CASES = [
     {"name": "strong-toward-kraid", "start": "p1-5234M", "source": (P1, 1, 5_234_208_928), "versions": ("crowd", "alone"), "seconds": {"crowd": 300, "alone": 120}, "rare": ("crowd",),
      "at": lambda m: within(m, BRINSTAR, (14,), range(32)) and holds(m, ICE_BEAM) and energy(m) >= 200,
      "passed": lambda m: within(m, BRINSTAR, range(15, 21), range(5, 10)) and holds(m, ICE_BEAM) and energy(m) >= 200},
+    # The next room of that line, in P1's --item-age fork: strong Ice holders here lost their places to weak ones until few were
+    # left (66, 23, 5, 3) and got 211 of 2.2M tries (FINDINGS Dec 23).
+    {"name": "strong-from-15-6", "start": "p1x-8137M", "source": (P1X, 1, 8_137_000_000), "versions": ("alone",), "seconds": 120,
+     "at": lambda m: within(m, BRINSTAR, (15,), (6,)) and holds(m, ICE_BEAM) and energy(m) >= 200 and not kraid_dead(m),
+     "passed": lambda m: (within(m, BRINSTAR, range(16, 21), range(5, 9)) or within(m, KRAIDS_LAIR, range(32), range(32))) and holds(m, ICE_BEAM) and energy(m) >= 200 and not kraid_dead(m)},
     # One live save has Kraid dead. The shaft is 72K tries on average even with every try on such saves (FINDINGS Dec 21).
     {"name": "lair-shaft", "group": "lair's shaft", "start": "f4-603M", "source": (F4, 2, 603_220_880), "versions": ("crowd",), "seconds": 300, "rare": ("crowd",), "full_only": True,
      "at": lambda m: kraid_dead(m) and within(m, KRAIDS_LAIR, range(27, 32), range(32)),
