@@ -11935,3 +11935,26 @@ evidence starts empty when it is resumed, as until now, and the log says so. An 
 
 **Checks:** refA and refB unchanged with it off. Live == replayed == rebuilt after a chunk, a kill -9 and a resume, in Metroid and Zelda, the evidence compared too in the made-up game's test. The full suite failed once on
 test_a_run_survives_kill_9_mid_chunk (a dead process's snapshot folder in /dev/shm, owner not found; that check counts any on the machine), passed alone 3 of 3 and then in full.
+
+## Every level of energy has its own arrival date (sparks 1, research 2): 1.6x where 10x was the mark; NOT BUILT. No rule about age can give (15,6) more than 2.7x (Dec 23 02:55; tag: offline, P1 and its fork P1-item-age to 7,090M, OR3, marks first; ~/metroid-work/debt/REPORT.md)
+
+Rule: per room and item, the date each level of energy first arrived; a save's youngness = the average over its levels, the item with the youngest answer. On top of --item-age.
+
+Checks: --item-age's ages rebuilt equal to the code's on 98,087 of 98,087 saves; expected tries match real ones (middle room 0.97-1.02 at every moment; strong saves at (15,6) 85 expected, 82 given).
+
+| share of tries, against --item-age | stairs | age by the first save with 3/4 of the energy |
+|---|---|---|
+| strong Ice holders at (15,6), fork (mark 10x) | **1.6x** | 2.2x |
+| (14,6)-(14,8), fork | 1.4x | 2.0x |
+| row 14, columns 9-11, P1 | 1.0x | 0.95x |
+| saves about to find a first-ever room, middle / lowest | 0.93x / 0.81x | 0.89x / 0.74x |
+
+- **Why:** those saves aren't held back by age any more: youngness 0.38, an ordinary save 0.50; 0.67 with the stairs. At 1.0 for them alone they'd get 2.7x. They are 108 of 160,000 live saves; an even split gives them 0.067% of tries, they get 0.016%.
+  Leaving out any other factor gives at most 1.8x. A pass of 5,000 tries within 500M frames needs about 0.3%, 21 times today's.
+- **It spreads:** the weight more than doubles for 11% of live saves, which then get 4% of tries. Energies shuffled among saves with the same items, and the same boosts dealt at random, give (15,6) 0.9x: beaten 1.8x, marks 3x and 5x.
+- **Fading isn't the trouble:** an arrival keeps 0.97 of its youngness for 100M frames, about half after 1,600M. The tries just don't come: 176M frames after the first strong save there, 82 given, 136 with the stairs, against 5,000.
+- Two supplies by "the youngest answer": 1.55x, no exchange rate needed. All 14 listed spendables, mostly junk: 1.45x, and room finders fall from 0.86x to 0.78x of today's rule: it would need proven supplies only.
+- **Dying saves would poison it:** energy wrapped to 99x in 242 saves had marked every level as arrived in 6% of the staircases. Any rule reading "the most energy ever here" has this fault until such saves are refused.
+- Memory: about 5.5 steps a staircase, 136,000-203,000 steps a supply after 11-12M saves: nothing.
+- Limits: one line of one run; a frozen archive doesn't show the saves extra tries would make. OR3 ran another choice rule, so there only "who would pay" counts: the same as --item-age.
+- So for (15,6) age is the wrong lever. What's left: aim that isn't a tilt of today's four factors, or cheaper crossings.
