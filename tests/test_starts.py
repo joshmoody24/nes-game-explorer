@@ -63,8 +63,8 @@ def test_a_start_this_code_names_differently_is_refused(run, tmp_path):
     starts.extract(file, run, 100_000, tmp_path / "start.sqlite", processes=2)
     fork = facts.connect(tmp_path / "fork.sqlite")
     _, opened = starts.opened(tmp_path / "start.sqlite", fork)
-    opened.crowds.renamed = opened.crowds.__dict__.pop("saves_at")
-    with pytest.raises(SystemExit, match="Crowds|crowds.*renamed.*saves_at"):
+    opened.crowds.renamed = opened.crowds.__dict__.pop("first_at")
+    with pytest.raises(SystemExit, match="Crowds|crowds.*renamed.*first_at"):
         starts.check_names(opened, Archive(states=states.Store(None)))
     states.use(None)
 

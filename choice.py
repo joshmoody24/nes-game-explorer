@@ -65,29 +65,28 @@ class Choice:
 
     def weights(self, rows):
         """The worth of the live saves rows: rarely tried, one of few saves at its place, showing a rare look, at a young
-        place. Only live rows: rows are never removed, so weighing every row ever kept grew with the run's whole
-        history."""
+        place, all among rows. Only live rows: rows are never removed, so weighing every row ever kept grew with the run's
+        whole history."""
         archive = self.archive
         times_chosen = archive.attention.times_chosen.at(rows)
         # Saves in the same choice group (a place) share its weight: without this a crowded place takes nearly every
         # try (m10race arm O).
         weights = tries_penalty(times_chosen) * self.place_shares(rows)
-        weights = weights * counts_at(archive.looks.counts, archive.looks.look_of.at(rows)) ** -GAME.novelty
+        weights = weights * sharing(archive.looks.look_of.at(rows)) ** -GAME.novelty
         # Young places pay 10-100x the oldest in map finds (FINDINGS Dec 16); this fixed rank tied the learned value it
         # replaced (FINDINGS Dec 20).
         return weights * youngness(place_age(archive, rows, self.item_age))
 
     def place_shares(self, rows):
-        """Each live save's share of its place: equal."""
-        crowds = self.archive.crowds
-        return 1 / np.maximum(crowds.saves_at.view()[crowds.group_of.at(rows)], 1)
+        """Each save's share of its place: equal among rows."""
+        return 1 / sharing(self.archive.crowds.group_of.at(rows))
 
 
-def counts_at(counts, numbers):
-    """What counts (a Column) holds at each of numbers, as floats: 1 where the number is -1 (no look)."""
+def sharing(numbers):
+    """How many of numbers equal each of them, itself among them, as floats: 1 where it is -1 (no look)."""
     known = numbers >= 0
     found = np.ones(len(numbers))
-    found[known] = counts.view()[numbers[known]]
+    found[known] = np.bincount(numbers[known])[numbers[known]]
     return found
 
 
@@ -133,7 +132,7 @@ def place_age(archive, rows, item_age=False):
 
 
 class Crowds(Watcher):
-    """Each choice group's (a place's) live saves (they share its weight), and each save's room group (groups.room_group, under
+    """Each save's choice group (a place, whose saves share its weight), and its room group (groups.room_group, under
     the hoard list in force: holds)."""
 
     def __init__(self):
@@ -143,7 +142,6 @@ class Crowds(Watcher):
         self.first_at = Column()  # each save's place's first save (place_age)
         self.first_with = {}  # item entry -> {room number: the first save there holding it}
         self.item_first_at = Column()  # first_at, or a later save that first brought an item it holds to its room (item_first)
-        self.saves_at = Column()  # group number -> how many live saves it has
         self.room_group_numbers = {}  # (room, item set) -> a small number
         self.room_group_of = Column()  # each save's room group number
         self.room_numbers = {}  # room -> a small number
@@ -153,14 +151,8 @@ class Crowds(Watcher):
         number = self.group_numbers.setdefault(save.place, len(self.group_numbers))
         self.group_of.append(number)
         self.first_at.append(self.first_of_place.setdefault(save.place, save.index))
-        if number == len(self.saves_at):
-            self.saves_at.append(0)
-        self.saves_at[number] += 1
         self.room_group_of.append(self.room_group(save.place, save.items))
         self.item_first_at.append(self.item_first(save.index, save.items, save.index))
-
-    def retired(self, i):
-        self.saves_at[self.group_of[i]] -= 1
 
     def forget(self, live):
         for column in (self.group_of, self.first_at, self.item_first_at, self.room_group_of):
@@ -186,20 +178,17 @@ class Crowds(Watcher):
 
 
 class Looks(Watcher):
-    """How many live saves show each look (nes.sprite_look): a rare look is worth trying (novelty)."""
+    """The look each live save shows (nes.sprite_look): a rare one is worth trying (novelty)."""
 
     def __init__(self):
-        self.look_of = Column()  # each save's look number; -1: none, or retired (a count can reach 0, and 0 ** -novelty is infinite)
+        self.look_of = Column()  # each save's look number; -1: none, or retired
         self.ids = {}  # look -> its number
         self.looks = []  # ids' keys by number: copying the dict per new look cost ~7 ms at 1M looks (code review, Dec 4 evening)
-        self.counts = Column()  # look number -> live saves showing it
 
     def kept(self, save):
         self.look_of.append(-1 if save.look is None else self._shown(save.look))
 
     def retired(self, i):
-        if self.look_of[i] >= 0:
-            self.counts[self.look_of[i]] -= 1
         self.look_of[i] = -1
 
     def forget(self, live):
@@ -207,17 +196,15 @@ class Looks(Watcher):
         first live save showing each: the same whenever and however often it forgot before."""
         shown = [None if number < 0 else self.looks[number] for number in self.look_of.at(live).tolist()]
         self.look_of.keep_only(live)
-        self.ids, self.looks, self.counts = {}, [], Column()
+        self.ids, self.looks = {}, []
         for i, look in zip(live.tolist(), shown):
             self.look_of[i] = -1 if look is None else self._shown(look)
 
     def _shown(self, look):
-        """The number of a look one more live save shows."""
+        """The number of look, a new one's if no save showed it yet."""
         number = self.ids.setdefault(look, len(self.ids))
         if number == len(self.looks):
             self.looks.append(look)
-            self.counts.append(0)
-        self.counts[number] += 1
         return number
 
     def of(self, i):
