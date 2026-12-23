@@ -11571,3 +11571,23 @@ found its start save.
 - **Withdrawn:** a first-round hint that strong tries kill less than half as well with --lend-once (2.9 v 6.7 in 10,000). It didn't repeat: 22 kills v 13 the other way in the second round. Kills come in clusters, 0 to 9 a fork.
 - Whether --lend-even costs more than --lend-once at Ridley is not settled here (14 v 27 kills, the ranges overlap), and points the other way from the duels against main.
 - Limits: the killing spots were picked from these same kills; "kills no worse" rests on 15 and 5 kills.
+
+## Debt (Josh's incubator: strong saves follow a weak find): the problem is real, no rule we could state aims at it; NOT BUILT (Dec 22 19:25; tag: offline, P1, OR3, F4, scout 1, Zelda Z1 and Z2, one run each, marks first; ~/metroid-work/debt/REPORT.md)
+
+Weak = at most half the most its own line held since its last item or tank. Energy and missiles counted apart. True rooms (99.6% right on P1's live saves).
+
+- **Fronts are weak:** 60% of P1's first arrivals in a room by energy (100% of 43 for Ice in Kraid's Lair), 57% of OR3's, 2% of F4's (it began strong), 14-16% in Zelda.
+- **Strength follows, 800-900M frames behind.** P1's Ice holders with 200+ energy reached (14,9) at 5,016M, the weak ones at 4,099M. The foremost of them get 0-65 tries per 35M frames, mostly under 10, of ~125,000.
+- **P1's front lost it early:** 270 at the Ice Beam, 113 in one step on Brinstar row 7 (7,20), 115 at the floor of (14,6), 41 in the Lair's (21,6)-(21,5), then 20 a hit to 14. All 63,441 Ice saves in the Lair come from 4 saves with 115-123.
+  Holders of 130+ had 12 tries at that floor.
+- **Avoidable:** F4's strong Ice holders lost a median 0 from (14,6) to the Lair (19 starts) and 34 of 400 from its door to (28,3) (8 starts). Refills on the way are rare: 0-3% of finds in most rooms, +5.
+- **After Kraid, the same:** the hand-picked scout's line died in the Lair and came to Tourian with 6 energy; 691 stood behind it, no nearer than (11,11).
+- **IOU: fails its mark, 0 of 3 places** (needed: 3x a random placebo and half the wait, at 2 of 3). 20-270 energy IOUs open at once, a median 1,123 strong tries each before clearing. At the Bombs' door the unarmed front never
+  held 5 missiles on its own line, so it owes nothing. Ridley's killer held 40.
+- **"The first saves of an item set in a room get a minimum of tries": fails too, 1 of 3 at best.** It aims well at (14,6) (45-116x the placebo), but 46 tries were needed there: a minimum of 100 is enough, 10 and 30 aren't. The Bombs' door
+  and Ridley weren't short of tries.
+- **Three later variants, made after seeing this, also fail** to aim at the strong saves behind P1's front: paid by the furthest strong save on the line (1 of 14 moments), a weaker save in a touching place (0 of 14; 23,000-29,000 owe at
+  once), first few again at each doubling of energy (0 of 14).
+- **Don't drop weak saves:** 12 of P1's 22 and 15 of OR3's 28 first milestones came through weak lines, Bombs and Ridley's kill among them.
+- Limits: a frozen archive shows where tries go, not the saves they'd make, which matters most for the IOU. Only kept saves are seen, so crossings lean cheap.
+- Open: WHY strong saves right behind a front get so few tries (not measured). The suite has no case for it: crowd, P1 at 5,234M, Ice with 200+ energy in row 14, passed below (14,6).
