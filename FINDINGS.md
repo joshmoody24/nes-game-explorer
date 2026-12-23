@@ -11976,3 +11976,24 @@ Checks: --item-age's ages rebuilt equal to the code's on 98,087 of 98,087 saves;
 - **The test for any "got through", in both runs: a Kraid-dead save that stands in (14,6) or beyond after 3 s with no buttons.** None does yet. (The entry of 03:20 above says "climbs through"; read it with this one.)
 - 14041660 has had 1 try so far; its look is shared by 148 saves, ordinary crowding, not the empty-screen fault (that one is ~12,000 saves).
 - The fork's 10,135 saves with 200+ energy are all Kraid dead (the flag, counted by to_ridley.py: 17,627 Kraid-dead saves in the fork, 10,135 with 200+ energy, all in the Lair). P1 has 8,577 Kraid-dead saves, 0 with 200+ energy.
+
+## --carried-items, "an item works wherever it's carried", live: FAILS its marks, not merged (Dec 23 03:40; tag: live, young tallies, 3 Zelda + 3 Metroid + 1 SMB seeds of 60M, 2 Zelda of 15M begun beside the sword, marks first; branch carried-items b6186a1; ~/metroid-work/carried-items/REPORT.md)
+
+Follow-up of "Why Zelda never lists an item". A byte that goes up and stays is asked once a room whether putting it back changes what's drawn, with the evidence odds of supplies.py; it must first be proven to stay; until settled it is hoarded as an amount. Beside today's list, off by default.
+
+| | first kept holder | listed | junk by this rule |
+|---|---|---|---|
+| Zelda 10, 11, 12 | sword 5.8M; letter 22.2M; letter 24.6M | never; 27.1M; 52.9M | 0, 0, 0 |
+| Zelda 13, 14 (beside the sword) | at once | 0.1M; never in 15M | 0, 0 |
+| Metroid 10, 11, 12 | known items | as today | 2 (803, 814), 0, 0 |
+| SMB 10 | | nothing | 0 |
+
+- **The sword must be listed to be carried, and carried to be listed.** Hoarding it keeps its holders alive (66 in Zelda 10), but they stand on old ground and got 105 of 229,354 tries, so they never left the start screen.
+- **Finding it is as hard:** begun inside the sword's cave, one run made 19 of 55,982 tries from there; 9% of tries from there pick it up.
+- **Cost:** 3.2-7.8% of a Metroid run's time (mark: 2%), 0.2-1.2% in ordinary Zelda runs, 1.1% in SMB. Off: refA and refB unchanged. Live == replayed.
+- **It can't replace the jingle rule:** alone it calls Metroid's items byte junk in 2 of 3 runs and misses 4220. The jingle rule's own junk in young Zelda runs (91, 1308, ...) stays; this rule listed none of it.
+- Item sets didn't multiply Zelda's places: 6,656 live saves with the sword listed, 6,178 with the option off (one pair).
+- **First versions:** without proof that a byte stays, 3 junk bytes in 1.3M frames. Without the hoarding, a sword kept at 5.5M wasn't listed by 60M.
+- **Dropped:** a small search that carries each new byte to 4 rooms. It listed the sword at 0.08M frames, but map flags too, and took over half the run's time (one development seed).
+- Still unseen: compass (too few holders), keys, raft and triforce (they matter in few places), heart containers (they share a byte with the hearts).
+- Next, not built: a small share of tries for the holders of a byte on trial.
