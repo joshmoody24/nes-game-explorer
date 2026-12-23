@@ -17,16 +17,19 @@ WEIGHTS_REUSE = 200
 
 
 class Choice:
-    def __init__(self, archive, item_age=False):
+    def __init__(self, archive, item_age=False, errands=None):
         """item_age (--item-age): to a save, old ground is young again when it holds an item no save had brought to that room
-        before (Crowds.item_first): doors, floors and bosses there may open to it."""
-        self.archive, self.item_age = archive, item_age
+        before (Crowds.item_first): doors, floors and bosses there may open to it. errands (--errands): who is sent where first (errands.Errands)."""
+        self.archive, self.item_age, self.errands = archive, item_age, errands
         self.cached = None  # (archive size, live rows of some weight, their cumulative weights, uses)
         self.lenders = None  # every live row, as of the same moment
 
     def pick(self, rng):
         """The save to try next. The weights take time proportional to the archive, so they are reused for
         WEIGHTS_REUSE choices while it grows under 1%."""
+        if self.errands and (sent := self.errands.pick(rng)) is not None:
+            self.archive.chosen(sent)
+            return sent
         size, rows, cumulative, uses = self.cached or (0, None, None, WEIGHTS_REUSE)
         if uses >= max(WEIGHTS_REUSE, size // 1000) or len(self.archive.places) > size * 1.01:
             live = np.flatnonzero(self.archive.active.view())

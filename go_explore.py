@@ -49,6 +49,7 @@ from nes import first_drift, sprite_look, world_position
 from places import known_ground, room_of
 import states
 import supplies
+from errands import Errands
 from states import Store
 
 GAME = game.current()
@@ -234,6 +235,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--start-saves", type=int, help="a facts run id: start from that run's live saves as fresh saves of a new run (imported), instead of power-on")
     parser.add_argument("--start-rows", help="with --start-saves: a file of the save rows to take (one per line; default: every live save)")
     parser.add_argument("--known-ground", help="temporary: a file of places other holders of these saves' items already know, one a line, each with a tab and the most proven supplies (--proven-health) one had there: a save found there is kept only if it has more. Without a number, none is")
+    parser.add_argument("--errands", help="temporary: a file with the big run's map (errands.Errands): tries are sent to rooms it knows where nobody this strong has stood, from the strong save nearest to them")
     parser.add_argument("--purpose", help="why this run: one plain sentence, kept in its runs row (default: from the options)")
     parser.add_argument("--run-id", type=int, help="the facts run this is a chunk of (run.py, suite_fork.py); default: a new run")
     parser.add_argument("--chunk", type=int, default=0, help="with --run-id: this chunk's number in the run")
@@ -640,7 +642,7 @@ def explore_chunk(explorer, args, run_dir):
     policy = policy_of(args)
     pin_policy(connection, run, policy)
     archive.keep_rule = policy.keep_rule  # a fork's replay kept its source run's saves by that run's rule
-    choice = Choice(archive, item_age=policy.item_age)
+    choice = Choice(archive, item_age=policy.item_age, errands=Errands(archive, args.errands) if args.errands else None)
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume))
     cap, forgetting = Cap(archive, policy), Forgetting(archive)
     cap.hold()
