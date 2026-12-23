@@ -11631,3 +11631,16 @@ The sword was held all along: 128,938 of Z1's 398,892 live saves (from 24.6M), 1
 - **Not a full pass.** Junk and items passed; "listed within 20M frames" failed: sword 18M (Z2) and 42M (Z1) late, letter 1M and 25M, bracelet 177M. For the sword that costs --item-age little: its holders had entered under 3% of the places they ever reached.
 - It misses Ridley's statue, so today's list must stay beside it; also the compass (4 rooms, 5 asked) and keys (they matter at a locked door only). Heart containers share a byte with the hearts: out of reach.
 - Limits: judged with each run's last tally and saves, no live run; "5 rooms" and "half" are typed numbers, supplies.Evidence should replace them; things that only show on the status bar count too.
+
+## Verdict on --lend-even: stays off (Dec 22 ~20:25; tag: suite; the rule was written at 18:51, before the last 12 spots; ~/metroid-work/suite/verdict17.py)
+
+2da34cc `--borrow-habits --lend-once --lend-even` against main, won v lost: Long Beam's door 12 v 1, Bombs' door 7 v 0 (P1) and 7 v 0 (F1), missiles 16 v 3, lava corridor 16 v 3, Kraid 152 v 101, elevator shaft 13 v 10,
+Lost Woods 2 v 0, Lost Hills 12 v 11, Zelda from power-on 12 v 11, SMB 1-2 11 v 13, lair-climb 10 v 13, first shaft 10 v 14, statues 9 v 14, first Metroids 0 v 0, **Metroid from power-on 7 v 16**, Ridley 107 v 146.
+
+- Better over the 17 spots, each counted once: mean score 0.612, 95% range 0.503-0.721. **But Metroid from power-on to its first shaft fails "no spot worse than half as fast"**, by one duel. So it stays off, and these spots aren't
+  looked at again for it.
+- Ridley is a real loss: 0.71 (0.56-0.90) of main's kills per try over 253 duels; a second count, over 10 forks an arm, gave 0.37 (0.14-0.81). Its leak test is read as passed (borrowed finds replaced 100 of the 180
+  killing saves, but kill as well, and without borrowing all 180 are replaced too); that reading was made after the numbers.
+- --lend-even v --lend-once: 224 v 164, x1.36 (1.11-1.67), nothing settled against it. --lend-once v main: 227 v 144, but Ridley 19 v 45, WORSE.
+- What it is good at: red doors (26 v 1 over three doors and two histories). Come back to it if a run stalls at one.
+- The rule's own weakness, seen afterwards: 1 in 20 a spot over 17 spots trips on an even change 37% of the time, given the duels these spots had. Next time, set the bar for all spots together.
