@@ -22,7 +22,6 @@ import one_thread  # noqa: F401  (first: before numpy loads)
 import argparse
 import dataclasses
 import functools
-import importlib
 import json
 import os
 import sys
@@ -51,6 +50,8 @@ from reckoning import moved, room_load
 from shared_places import Known
 from suite_fork import module_from
 
+marks = module_from(Path(__file__).resolve().parent / "marks.py", "wall_marks")  # with --code they may be newer than the run's own
+words, says = marks.words, marks.says
 GAME = game.current()
 ARMS = {"own": "their own habits", "odd": "--odd-tries", "even": "even odds", "lent": "own habits, supplies lent", "cut": "own habits, supplies cut"}
 GOAL, GROUND = "the goal", "new ground"
@@ -106,29 +107,6 @@ def facts_at(path):
     connection = facts.reader(path)
     states.use(connection)
     return connection
-
-
-@functools.cache
-def words():
-    """What an expression can name: everything in the game's own files, and its hard spots. The graders are those beside this file:
-    with --code they may be newer than the run's own."""
-    folder = Path(__file__).resolve().parent / game.current_name()
-    found = vars(importlib.import_module(f"{game.current_name()}.memory")).copy() if (folder / "memory.py").exists() else {}
-    for file in ("grading", "cases"):
-        if (folder / f"{file}.py").exists():
-            found |= vars(module_from(folder / f"{file}.py", f"asked_{file}"))
-    spots = {case["name"]: case for case in found.get("CASES", ())}
-    return found | {"case_at": lambda name: spots[name]["at"], "case_passed": lambda name: spots[name]["passed"]}
-
-
-@functools.cache
-def compiled(expression):
-    return compile(expression, "<asked>", "eval")
-
-
-def says(expression, memory, **save):
-    held = lambda entry: int(memory[hoard.byte(entry)]) & hoard.mask(entry)
-    return bool(eval(compiled(expression), words() | {"m": memory, "held": held} | save))
 
 
 def scanned(question, rows):

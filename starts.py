@@ -80,6 +80,26 @@ def opened(path, connection):
     return run, archive
 
 
+def write_living(connection, run, archive, path):
+    """run's archive as it stands in memory, as a facts file for whoever reads those (wall.py): its live saves with their states, and
+    the tries connection's facts hold of it. No history: it can't be resumed."""
+    live = sorted(i for saves in archive.index.values() for i in saves)
+    with closing(facts.connect(path)) as target, target:
+        copy_rows(connection, target, "runs", "id = ?", (run,))
+        copy_rows(connection, target, "dictionaries", "1", ())
+        for table in SMALL_TABLES:
+            copy_rows(connection, target, table, "run = ?", (run,))
+        positions, listed = [archive.positions[i] or (None, None) for i in live], facts.latest_hoarding(target, run)[0]
+        facts.append(target, "saves", {
+            "run": [run] * len(live), "row": archive.rows.at(live).tolist(), "chunk": [0] * len(live), "place": [repr(archive.places[i]) for i in live], "x": [x for x, _ in positions],
+            "y": [y for _, y in positions], "supplies": [hoard.holdings_blob(archive.holdings[i], archive.hoard_list) for i in live], "hoarding": [listed] * len(live),
+            "style": [archive.styles[i] for i in live], "kind": archive.copy_kinds.at(live).tolist()})
+        target.executemany("INSERT INTO states VALUES (?, ?, ?)", ((run, archive.rows[i], archive.states[i]) for i in live))
+        names = [name for name in facts.TABLES["tries"] if name not in ("run", "chunk")]
+        for chunk, held in facts.columns(connection, run, "tries", names):
+            facts.append(target, "tries", {"run": [run] * len(held[0]), "chunk": [chunk] * len(held[0])} | dict(zip(names, held)))
+
+
 class Reader(pickle.Unpickler):
     """Reads an older start whose archive still holds what it had judged, by a class that may be gone."""
     def find_class(self, module, name):

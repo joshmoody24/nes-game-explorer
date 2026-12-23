@@ -1,0 +1,275 @@
+"""
+One fork of a trial (trial.py): plays one arm's code, the one on PYTHONPATH, from one start, watched from outside, and writes what
+happened to a JSON file. Usage (trial.py runs it): python -P trial_fork.py <job.json> <result.json>
+
+play: to the event or through its frames. rehearse: two pieces, the first with one worker, a set number of tries, so that two arms that do the same are the same
+try for try; then a short one with all workers. Then the controls: stored states known to be past the mark (yes) or only looking
+past it (no) are offered to this very archive as a try would, in a copy of the process that is thrown away.
+"""
+import dataclasses
+import functools
+import json
+import os
+import shutil
+import sys
+import time
+import zlib
+from pathlib import Path
+from types import SimpleNamespace
+
+import game
+from suite_fork import module_from
+
+HERE = Path(__file__).resolve().parent
+SAMPLE_SECONDS = 2  # between looks at the memory used
+NOWHERE = 1 << 30  # px: no save is there
+
+
+@functools.cache
+def beside(name):
+    """The trial's own module, from beside this file, whatever the arm's code holds under that name."""
+    return module_from(HERE / f"{name}.py", f"trials_{name}")
+
+
+@dataclasses.dataclass
+class Try:
+    """A try as it comes in, and what the archive makes of its finds."""
+    start: int
+    row: int  # of its start
+    pressed: int  # a checksum of its buttons
+    furthest: int = 0  # the furthest step a find of it reached (Score.steps, from 1), kept or not
+    kept_to: int = 0  # the same of the finds that were kept
+    outcomes: str = ""  # of each find: n(ew), b(etter) or -
+
+
+class Score:
+    """What an arm did, seen from outside: how far each save is, which tries got further, and what of that was kept."""
+
+    def __init__(self, case, group, looks_past, stands, emulator):
+        self.steps = [*case.get("rungs", {}).items(), ("the event", looks_past)]
+        self.group, self.stands, self.emulator, self.labels = group, stands, emulator, game.current().labels
+        self.in_group, self.reached, self.room = {}, {}, {}  # by save: in the group? how many steps it is along? its map room
+        self.fell = set()  # saves with a death on their line since the start
+        self.tries, self.finds = [], {}  # Trys; the find of a try being offered, by its state's id -> (Try, steps along, died before it)
+        self.frames = self.group_tries = 0
+        self.made, self.kept = [0] * len(self.steps), [0] * len(self.steps)  # tries that got to each step, and those with such a save kept
+        self.first = [None] * len(self.steps)  # when the first save at each step was kept
+        self.true_of = [0] * len(self.steps)  # live saves of the start each step is true of
+        self.memory_used, self.sampled, self.began = [], 0, None
+
+    def follow(self, archive):
+        self.archive, offer = archive, archive.offer
+        for saves in archive.index.values():
+            for i in saves:
+                memory = self.emulator.memory(archive.state(i))
+                self.sees(i, memory, self.along(memory))
+                for k, (_, test) in enumerate(self.steps):
+                    self.true_of[k] += bool(test(memory))
+
+        def noted_offer(place, state, held, parent=-1, *more, **named):
+            outcome = offer(place, state, held, parent, *more, **named)
+            self.offered(state, parent, outcome)
+            return outcome
+        archive.offer = noted_offer
+
+    def along(self, memory):
+        """How many steps along a memory is: the number of the last one true of it."""
+        return next((k for k in range(len(self.steps), 0, -1) if self.steps[k - 1][1](memory)), 0)
+
+    def sees(self, i, memory, along):
+        self.in_group[i], self.reached[i] = bool(self.group(memory)), along
+        self.room[i] = tuple(int(label) for label in self.labels(memory)[:3])
+
+    def stands_at_wall(self, i):  # as suite_fork.aimed asks
+        return self.in_group[i]
+
+    def came_in(self, segments):
+        """Tries just ended, before the archive sees their finds."""
+        self.began = self.began or time.perf_counter()
+        self.finds.clear()
+        for segment in segments:
+            self.frames += segment.frames
+            self.group_tries += self.in_group[segment.start]
+            begun = self.archive.path_length(segment.start)
+            this = Try(segment.start, self.archive.rows[segment.start], zlib.crc32(segment.actions))
+            self.tries.append(this)
+            for _, (state, length, *_) in segment.candidates:
+                died = segment.respawned_at is not None and length - begun > segment.respawned_at
+                along = self.along(self.emulator.memory(state))
+                if along == len(self.steps) and not self.counts(state, segment.start, died):
+                    along -= 1
+                self.finds[id(state)] = this, along, died
+                if not died and segment.start not in self.fell:
+                    this.furthest = max(this.furthest, along)
+            for k in range(self.reached[segment.start], this.furthest):
+                self.made[k] += 1
+
+    def counts(self, state, start, died):
+        """Whether a find that looks past the mark is: nobody died on the way since the start, and it stands."""
+        return not died and start not in self.fell and self.stands(state)
+
+    def offered(self, state, parent, outcome):
+        this, along, died = self.finds[id(state)]
+        this.outcomes += outcome[0] if outcome else "-"
+        if not outcome:
+            return
+        i = len(self.archive.places) - 1
+        self.sees(i, self.emulator.memory(state), along)
+        if died or parent in self.fell:
+            self.fell.add(i)
+            return
+        for k in range(max(self.reached[parent], this.kept_to), along):
+            self.kept[k] += 1
+            self.first[k] = self.first[k] or {"frames": self.frames, "tries": len(self.tries), "seconds": round(time.perf_counter() - self.began, 1)}
+        this.kept_to = max(this.kept_to, along)
+
+    def sample_memory(self):
+        if time.perf_counter() - self.sampled >= SAMPLE_SECONDS:
+            self.sampled = time.perf_counter()
+            self.memory_used.append((self.frames, memory_held()))
+
+    def told(self):
+        return {"steps": [name for name, _ in self.steps], "tries": len(self.tries), "frames": self.frames, "group tries": self.group_tries,
+                "made": self.made, "kept": self.kept, "first": self.first}
+
+
+def memory_held():
+    """The bytes this job's memory limit counts (its processes' own and what it keeps in /dev/shm), but not the file cache, which
+    goes when room is needed. None outside tools/capped."""
+    scope = Path("/proc/self/cgroup").read_text().strip().rpartition(":")[2]
+    if "/capped-" not in scope:
+        return None
+    held = dict(line.split() for line in Path(f"/sys/fs/cgroup{scope}/memory.stat").read_text().splitlines())
+    return int(held["anon"]) + int(held["shmem"])
+
+
+def opened(job):
+    """(the arm's Explorer at the job's start, its folder, its arguments, the Score that watches it, what the start holds)."""
+    suite_fork, marks = beside("suite_fork"), beside("marks")
+    import go_explore
+    import grading
+    import workers
+    case = marks.case_named(job["event"])
+    group = (lambda memory: marks.says(job["group"], memory)) if job["group"] else case["at"]
+    options, archive = suite_fork.begin(beside("starts"), job["start"], job["facts"])
+    if archive is not None:
+        go_explore.resumed = lambda connection, run, fork=None: archive
+    args, settings = go_explore.parse_arguments(["fork", "--fork", *options, "--facts", job["facts"], "--seed", str(job["seed"]), "--workers", str(job["workers"]), *job["options"]])
+    explorer, run_dir = go_explore.started(args, settings)
+    emulator = go_explore.Emulator(os.environ["QUICKNES_CORE"], go_explore.ROM)
+    score = Score(case, group, functools.partial(marks.looks_past, case), lambda state: marks.stands(emulator, state, case), emulator)
+    score.follow(explorer.archive)
+
+    class Watched(go_explore.Explorers):
+        def finished(self):
+            found = super().finished()
+            score.came_in([segment for _, segment in found])
+            score.sample_memory()
+            return found
+
+        def spare(self):  # the judge's pool, as big when one worker plays
+            return workers.pool(job["workers"])
+
+    class Ends(grading.Grader):
+        def saw(self, memory):
+            return "the event" if job["ends at the event"] and score.first[-1] else None
+
+    go_explore.Explorers, grading.Grader = Watched, Ends
+    if job["aimed"]:
+        go_explore.Choice = suite_fork.aimed(go_explore.Choice, score, "at")
+    return explorer, run_dir, args, score, {"live saves": live_saves(explorer.archive), "fingerprint": go_explore.fingerprint(explorer.archive),
+                                            "group": sum(score.in_group.values()), "past already": score.true_of[-1]}
+
+
+def live_saves(archive):
+    return sum(map(len, archive.index.values()))
+
+
+def proven(archive):
+    return sorted(int(byte) for byte in archive.supply_verdicts.proven())
+
+
+def play(job):
+    """One fork of a round: to the event or through its frames."""
+    import go_explore
+    explorer, run_dir, args, score, start = opened(job)
+    args.max_frames, args.minutes, began = job["frames"], job["minutes at most"], time.perf_counter()
+    go_explore.explore_chunk(explorer, args, run_dir)
+    return score.told() | {"start": start, "seconds": round(time.perf_counter() - began, 1), "live saves": live_saves(explorer.archive), "proven": proven(explorer.archive),
+                           "peak": max((held for _, held in score.memory_used if held), default=None)}
+
+
+def rehearse(job):
+    """The two pieces and the controls, and the arm's archive left for wall.py (job["living"])."""
+    import go_explore
+    explorer, run_dir, args, score, start = opened(job)
+    pieces = []
+    for args.chunk, (args.workers, args.segments, args.minutes) in enumerate(((1, job["tries to act"], job["minutes at most"]), (job["workers"], 0, job["minutes"]))):
+        args.seed, played = job["seed"] + args.chunk, time.perf_counter()
+        before = score.frames, len(score.tries), score.group_tries
+        go_explore.explore_chunk(explorer, args, run_dir)
+        pieces.append({"seconds": round(time.perf_counter() - played, 1), "frames": score.frames - before[0], "tries": len(score.tries) - before[1],
+                       "group tries": score.group_tries - before[2]})
+    beside("starts").write_living(explorer.connection, explorer.run, explorer.archive, job["living"])
+    controls = {kind: [control(explorer, score, Path(state)) for state in job[kind]] for kind in ("yes", "no")}
+    return score.told() | controls | {"run": explorer.run, "start": start, "acts": [[t.row, t.pressed, t.outcomes] for t in score.tries[:pieces[0]["tries"]]], "pieces": pieces,
+                                      "memory": score.memory_used, "true of": score.true_of, "live saves": live_saves(explorer.archive), "proven": proven(explorer.archive)}
+
+
+def control(explorer, score, file):
+    """What becomes of a stored state offered as the find of a try from the group: is it counted, is it kept, and who lives there?"""
+    reading, writing = os.pipe()
+    if child := os.fork():
+        os.close(writing)
+        with open(reading) as said:
+            told = said.read()
+        os.waitpid(child, 0)
+        return {"state": file.stem} | (json.loads(told) if told else {"crashed": True})
+    try:
+        with open(writing, "w") as say:
+            say.write(json.dumps(offered_as_a_find(explorer, score, file.read_bytes())))
+    except BaseException as error:
+        print(f"control {file}: {error!r}", file=sys.stderr, flush=True)
+    finally:
+        os._exit(0)
+
+
+def offered_as_a_find(explorer, score, state):
+    """The state goes the way of every find: seen by the score, offered to the archive, its fate read from the score."""
+    from explorers import camera_move
+    from nes import sprite_look
+    archive, emulator, profile = explorer.archive, explorer.emulator, game.current()
+    settings = dataclasses.replace(explorer.settings, hoard_list=archive.hoard_list)
+    memory, scroll = emulator.memory(state).copy(), emulator.scroll(state)
+    room = tuple(int(label) for label in profile.labels(memory)[:3])
+    live = [i for saves in archive.index.values() for i in saves]
+    parent = min(live, key=lambda i: (not score.in_group[i], score.reached[i], i))
+    # Where it is in the archive's world: a save of the same room knows, as the camera is less than a screen away.
+    near = [(camera_move(emulator.scroll(archive.state(i)), scroll), archive.positions[i]) for i in live if score.room[i] == room and archive.positions[i]]
+    if near:
+        move, there = min(near, key=lambda pair: sum(map(abs, pair[0])))
+        position = tuple(p + m for p, m in zip(there, move))
+    else:  # nobody lives in that room: anywhere nobody does
+        position = tuple(NOWHERE + s for s in scroll)
+    place, kind = profile.place(position, scroll, memory, settings), profile.copy_kind(memory, settings)
+    held, rivals = profile.holdings(memory, settings), [archive.holdings[i] for i in archive.index.get(place, ())]
+    find = (state, archive.path_length(parent) + 1, held, position, sprite_look(emulator.view(state)))
+    made, kept = score.made[-1], score.kept[-1]
+    score.came_in([SimpleNamespace(start=parent, frames=0, actions=b"", respawned_at=None, candidates=[((place, kind), find)])])
+    outcome = archive.offer(place, state, held, parent, path=None if archive.paths[parent] is None else archive.routes.add(archive.paths[parent], b"\0"),
+                            position=position, style=archive.styles[parent], look=find[-1], copy_kind=kind)
+    entries = archive.hoard_list.split(",")
+    return {"counted": score.made[-1] > made, "kept": bool(outcome), "kept and counted": score.kept[-1] > kept, "neighbours": len(near), "lived there": len(rivals), "reached": score.along(memory),
+            "a rival held": [{entry: [theirs, mine] for entry, theirs, mine in zip(entries, rival, held) if theirs > mine} for rival in rivals[:3]]}
+
+
+def main(job_file, result_file):
+    job = json.loads(Path(job_file).read_text())
+    result = {"rehearse": rehearse, "play": play}[job["do"]](job)
+    partial = Path(f"{result_file}.partial")
+    partial.write_text(json.dumps(result))
+    partial.replace(result_file)  # whole or not there
+
+
+if __name__ == "__main__":
+    main(*sys.argv[1:])

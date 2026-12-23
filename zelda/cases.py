@@ -17,33 +17,41 @@ def where(memory):
     return ((int(memory[LEVEL]), int(memory[SCREEN])), int(memory[LINK_X]), int(memory[LINK_Y])) if memory[MODE] == PLAYING else None
 
 
+# The mazes' stored states, once for each start. no: Link dies there within 3 s.
+PAST_WOODS = {"yes": ("76c2f488cd32", "dbe3bd5aa20a"), "no": ("4f4a829b1fbb", "9ac047ba07bb")}
+PAST_HILLS = {"yes": ("4331c6485558", "c5803ca55de8"), "no": ("237405a55168", "5aa7ec525ffd")}
+
 CASES = [
     {"name": "name-screen", "start": "name-screen", "source": nes.start_game, "versions": ("power-on",), "seconds": 60, "rare": ("power-on",), "full_only": True,
      "at": lambda m: m[MODE] != PLAYING,
-     "passed": lambda m: playing(m, 0) and m[SCREEN] == 0x77},
+     "looks_past": lambda m: playing(m, 0) and m[SCREEN] == 0x77,
+     "yes": ("bac3605149e3", "2c935ac5e7f5"), "no": ("0c9018f41fb8", "9dd200f238d3")},  # no: still naming
     # A young run (Z2 came to the woods at about 7M frames).
     {"name": "to-lost-woods", "versions": ("power-on",), "seconds": 180,
      "at": lambda m: playing(m, 0) and m[SCREEN] != WOODS,
-     "passed": lambda m: playing(m, 0) and m[SCREEN] == WOODS},
+     "looks_past": lambda m: playing(m, 0) and m[SCREEN] == WOODS,
+     "yes": ("f093b504311d", "5c0ed9afb3d7"), "no": ("bf0914bcec5e", "cddee3d65b54", "0a651ef01d01")},  # no: Link dies there; the menu after a death there
     # The whole way there and through, for a change to places: a stored start keeps the map it was made on.
     {"name": "through-lost-hills", "group": "maze", "versions": ("power-on",), "seconds": 600, "rare": ("power-on",), "full_only": True,
      "at": lambda m: playing(m, 0) and m[SCREEN] == HILLS,
-     "passed": lambda m: playing(m, 0) and m[SCREEN] == PAST_THE_HILLS},
+     "rungs": {"in the hills": lambda m: playing(m, 0) and m[SCREEN] == HILLS},
+     "looks_past": lambda m: playing(m, 0) and m[SCREEN] == PAST_THE_HILLS} | PAST_HILLS,
     {"name": "lost-woods", "group": "maze", "no_habits": True, "start": "z1-840M", "source": (Z1, 1, 840_000_000), "versions": ("crowd", "alone"), "seconds": 90,
      "at": lambda m: playing(m, 0) and m[SCREEN] == WOODS,
-     "passed": lambda m: playing(m, 0) and m[SCREEN] == PAST_THE_WOODS},
+     "looks_past": lambda m: playing(m, 0) and m[SCREEN] == PAST_THE_WOODS} | PAST_WOODS,
     # Up four times: every other way leads out, and nothing on the screen counts the steps. Z1 never got past it.
     {"name": "lost-hills", "group": "maze", "no_habits": True, "start": "z1-1361M", "source": (Z1, 1, 1_361_000_000), "versions": ("crowd", "alone"), "seconds": 120,
      "at": lambda m: playing(m, 0) and m[SCREEN] == HILLS,
-     "passed": lambda m: playing(m, 0) and m[SCREEN] == PAST_THE_HILLS},
+     "looks_past": lambda m: playing(m, 0) and m[SCREEN] == PAST_THE_HILLS} | PAST_HILLS,
     # The same two mazes from Z2, for changes of skill. Aimed only: 96% of the places in its crowd are false copies.
     {"name": "lost-woods-habits", "group": "maze", "start": "z2-589M", "source": (Z2, 1, 589_453_928), "versions": ("alone",), "seconds": 90,
      "at": lambda m: playing(m, 0) and m[SCREEN] == WOODS,
-     "passed": lambda m: playing(m, 0) and m[SCREEN] == PAST_THE_WOODS},
+     "looks_past": lambda m: playing(m, 0) and m[SCREEN] == PAST_THE_WOODS} | PAST_WOODS,
     {"name": "lost-hills-habits", "group": "maze", "start": "z2-589M", "source": (Z2, 1, 589_453_928), "versions": ("alone",), "seconds": 120,
      "at": lambda m: playing(m, 0) and m[SCREEN] == HILLS,
-     "passed": lambda m: playing(m, 0) and m[SCREEN] == PAST_THE_HILLS},
+     "looks_past": lambda m: playing(m, 0) and m[SCREEN] == PAST_THE_HILLS} | PAST_HILLS,
     {"name": "dungeon-with-sword", "no_habits": True, "start": "z1-1361M", "source": (Z1, 1, 1_361_000_000), "versions": ("crowd", "alone"), "seconds": 90,
      "at": lambda m: playing(m, 0) and m[SCREEN] in (0x73, 0x74, 0x75) and m[SWORD] > 0,
-     "passed": lambda m: m[MODE] == PLAYING and 1 <= m[LEVEL] <= 9 and m[SWORD] > 0},
+     "looks_past": lambda m: m[MODE] == PLAYING and 1 <= m[LEVEL] <= 9 and m[SWORD] > 0,
+     "yes": ("69adbf23b7b8", "1102c49da43b"), "no": ("a3685e72d600", "877e43eadfad", "d95700842b5b")},  # no: inside without a sword; dies inside
 ]
