@@ -36,6 +36,15 @@ def test_a_bytes_answers_add_up_to_a_verdict(judgings, verdict):
     assert evidence.verdict(5) == verdict and junk == ({5} if verdict == "junk" else set())
 
 
+@pytest.mark.parametrize("others, verdict", [(0, "proven"), (400, "can't tell")])
+def test_the_more_bytes_are_asked_the_surer_one_must_be_to_be_proven(others, verdict):
+    evidence = Evidence()
+    asked = {5: [FIRED] * 8} | {1000 + k: [] for k in range(others)}  # +8: Metroid's 800 and 812 passed for supplies on as much
+    _, said = evidence.judge(1, asked, lambda due: {key: asked[key] for key in due})
+    assert evidence.verdict(5) == verdict and evidence.proven() == ({5} if verdict == "proven" else set())
+    assert said[0].startswith(f"5: {verdict} ")  # what it says of the first is what it holds once all are asked
+
+
 def test_a_byte_is_asked_again_once_the_archive_has_made_twice_the_saves():
     evidence, asked = Evidence(), []
     for made in (100, 150, 199, 200, 399, 400):

@@ -137,7 +137,7 @@ def reach(emulator, settings, state, buttons):
 @dataclass
 class Evidence:
     """What was answered so far about each key (a spendable byte), summed: proven once one question's yeses put it beyond
-    doubt, junk once every question's noes do, and until then it can't tell, which keeps the key. Asked again when the archive has made
+    doubt (beyond_doubt), junk once every question's noes do, and until then it can't tell, which keeps the key. Asked again when the archive has made
     twice the saves."""
     questions: tuple = QUESTIONS
     odds: dict = field(default_factory=dict)  # key -> the log odds each question gives
@@ -146,23 +146,36 @@ class Evidence:
     def judge(self, made, candidates, test):
         """(the candidates that are junk, lines saying what was judged). test: keys -> {key: its answers, each a row of log odds by question}."""
         due = sorted(key for key in set(candidates) if made >= 2 * self.made.get(key, 0))
-        said = []
-        for key, answered in (test(due) if due else {}).items():
+        told = test(due) if due else {}
+        for key, answered in told.items():
             self.odds[key] = np.clip(self.odds.get(key, 0) + np.reshape(answered, (-1, len(self.questions))).sum(0), -MOST, MOST)
             self.made[key] = made
+        said = []
+        for key, answered in told.items():
             best = int(np.argmax(self.odds[key]))
             said.append(f"{key}: {self.verdict(key)} ({self.questions[best]}: {self.odds[key][best]:+.0f}; {len(answered)} answers), judged again at {2 * made} saves made")
         return self.junk() & set(candidates), said
 
     def verdict(self, key):
         best = np.max(self.odds.get(key, 0))
-        return "proven" if best >= SURE else "junk" if best <= -SURE else "can't tell"
+        return "proven" if best >= beyond_doubt(self.odds) else "junk" if best <= -SURE else "can't tell"
 
     def junk(self):
         return {key for key in self.odds if self.verdict(key) == "junk"}
 
     def proven(self):
-        return {key for key in self.odds if self.verdict(key) == "proven"}
+        return proven(self.odds)
+
+
+def proven(odds):
+    """The keys proven among all ever asked (odds: Evidence's)."""
+    return {key for key, each in odds.items() if np.max(each) >= beyond_doubt(odds)}
+
+
+def beyond_doubt(odds):
+    """The log odds that prove a key. Each key asked is one more chance for junk to pass by luck, so the more there are, the surer
+    one must be."""
+    return SURE + np.log(max(1, len(odds)))
 
 
 def against_one_way(its_way, back):

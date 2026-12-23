@@ -261,7 +261,7 @@ def proven_in(connection, run):
     """The bytes a run's judge proved to be supplies: marked so in its hoard list, or by its evidence."""
     listed, evidence = facts.latest_hoarding(connection, run)[1], facts.evidence(connection, run).get("supply_verdicts")
     return ({int(entry[:-1]) for entry in listed.split(",") if entry.endswith("+")}
-            | {int(key) for key, odds in (evidence[1].items() if evidence else ()) if np.max(odds) >= supplies.SURE})
+            | set(map(int, supplies.proven(evidence[1]) if evidence else ())))
 
 
 def proven_before(connection, run):
