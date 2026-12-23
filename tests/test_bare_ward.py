@@ -1,5 +1,7 @@
 """Bare-ward options (FINDINGS Dec 18 "Bisect"): a place's healthiest save (built in Dec 19, keep.RULE), plain
 tries, and a run started from another run's stored saves (go_explore --start-saves)."""
+import dataclasses
+import itertools
 import os
 import pickle
 import zlib
@@ -18,6 +20,7 @@ import explorers
 from explorers import ROM, Settings, explore, place_of_state
 from go_explore import imported
 from nes import position_of
+from reckoning import Reckoning
 from shared_places import Known
 from states import Store
 
@@ -113,6 +116,26 @@ def test_half_the_tries_are_odd_and_half_of_those_hold_one_button():
     assert 10 < len(held) < 35
     assert 8 < sum(len(buttons) > 1 for buttons in pressed) < 35
     assert all(np.frombuffer(segment.style, np.float16).argmax() == habit for segment in tries)
+
+
+def test_a_try_keeps_nothing_while_it_isnt_sure_where_it_is(monkeypatch):
+    class Unsure(Reckoning):
+        def step(self, state):
+            super().step(state)
+            self.sure = False
+    assert tried(Settings()).candidates
+    monkeypatch.setattr(explorers, "Reckoning", Unsure)
+    assert not tried(Settings()).candidates
+
+
+def test_a_try_is_lost_from_each_start_it_presses_because_the_game_waited(monkeypatch):
+    lost = []
+    monkeypatch.setattr(Reckoning, "lose", lambda self: lost.append(self.position))
+    asked = itertools.count(1)  # the game never waits here: every 20th step says it did
+    monkeypatch.setattr(explorers, "GAME", dataclasses.replace(explorers.GAME, idle_steps=0))
+    monkeypatch.setattr(explorers, "presses_start", lambda *_: next(asked) % 20 == 0)
+    pressed = tried(Settings()).actions.count(len(actions(True)) - 1)
+    assert pressed == len(lost) > 1
 
 
 def test_an_8px_place_is_half_of_a_16px_place_on_the_same_try():
