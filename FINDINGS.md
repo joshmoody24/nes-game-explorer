@@ -11878,3 +11878,19 @@ Which saves compete reads how high a counter stands (keep.holds_every_item); whi
 - **Items that swap (Ice for Wave)** are held neither way, so such saves don't compete and both stay, as today.
 - **--proven-health's two old bars, live offers, one seed each:** P1 at 961M: places keeping a save plainly worse than one offered 25.9 -> 0.0% (met). Z1 at 840M: 9.7 -> 1.0%, hearts 1.89 -> 2.12, rupees 2.95 -> 1.55, -47% (bar -10%: missed again).
 - Branches, both off by default and not merged: higher-counters (0dcf811, on main), proven-sum (--proven-health and --higher-counters, on proven-stays). Quick tests pass on both, live == replayed with counters among them. The races, refcheck and the full suite are still to run.
+
+## A save kept as she reappears after a death is starved by its empty screen, not by age: weight 1/12,284 (Dec 23 02:20; tag: two live runs, facts and code read; ~/metroid-work/kraid/look_share.py, why_none.py)
+
+Dying and restarting is how the Kraid-dead line got past two walls (the Lair's exit shaft, the bombed floor of (14,6)). At the second, both P1 and its --item-age fork kept one such save at (14,3), above the floor, and never tried it:
+P1's 12466586 0 tries in 800M frames, the fork's 12626639 0 in 253M.
+
+- **Not the age.** In the fork the save was the first to bring Kraid's flag to that room, so --item-age counts its ground as new. My mark, written before (20 tries or more in its first 100M frames), failed for this reason. The earlier
+  entry and my report of Dec 23 00:00 blamed the oldest place in the game; for P1 that holds too, but it isn't enough to explain it.
+- **The look.** A save's weight falls with how many live saves show the same sprites (choice.Looks, look^-1). For the 7.2 s of "she appears" no sprite is on screen, and the same empty look belongs to every game-over screen: 12,284 live saves in
+  the fork (12,261 of them on a game over), 12,363 in P1. The next most crowded look has 245 and 267.
+- So the 8% of live saves that stand on a game over, seen in the last entry, aren't harmless: they are counted against every save with an empty screen.
+- **Why the first wall worked:** there a try played on past the music, and saves of the same place with her on screen were kept (inferred: 17 live saves at the entrance in the chunk after the kill, energy 30, in play).
+- A fix to try, NOT BUILT: an empty screen has no look (as saves without one already weigh 1). Untested: whether it feeds 12,000 game-over saves instead, which must be excluded too.
+
+**In the same look, the fork at 7,633M (+963M):** Kraid-dead saves with 200-384 energy and up to 68 missiles, 3 tanks, all through the Lair: that line took the Lair's tank. 13.7% of all tries. P1's Kraid-dead line has 53 energy or less in nine
+of ten. No save with both bosses in either.
