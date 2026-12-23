@@ -15,6 +15,9 @@ Metroid's hard spots for the suite (suite.py), in game order. Plain data:
                  a fourth, (area, map y, map x): only its live saves there then, rebuilt alone (start: as above)
                  a path: one hand-made save state
     versions     crowd (the whole archive), alone (every try from its saves at the spot), power-on
+    yes, no      stored states truly past it, and ones that only look so (dead a moment later, or still on this side), by the hash
+                 that names their file beside the starts (trial.known_states; never in the repo): trial.py offers them to an arm's archive
+    rungs        steps on the way to it, in order: a trial's lesser scores (trial.py)
     seconds      what a fork may play, or {version: seconds}: about 4 times what main takes to pass; 240 where it hardly
                  ever does, so a change that passes in a minute or two isn't cut off
 """
@@ -53,6 +56,7 @@ def where(memory):
 
 
 holds = lambda memory, items: int(memory[at(ITEMS)]) & items == items
+strong_since_kraid = lambda memory: kraid_dead(memory) and energy(memory) >= 200
 armed = lambda memory: memory[at(CURRENT_MISSILES)] >= 5  # a red door takes 5 missile hits
 
 # The cuts are late: from each to the real run's own pass were 36 to 800 tries at the wall (3,300 at the first shaft), but
@@ -131,6 +135,13 @@ CASES = [
     {"name": "mother-brain", "source": "cache/mb-rich3.state", "versions": ("alone",), "seconds": 120, "rare": ("alone",), "full_only": True,
      "at": lambda m: area_of(m) == TOURIAN,
      "passed": lambda m: int(m[0x98]) == 6},
+    # Out of Kraid's Lair and up through the blocks across (14,6), as strong as it takes to go on: played by trials only.
+    {"name": "strong-through-the-blocks", "versions": (), "seconds": 0,
+     "at": lambda m: spot(m) is not None and strong_since_kraid(m),
+     "rungs": {"in Brinstar": lambda m: strong_since_kraid(m) and within(m, BRINSTAR, range(32), range(32)),
+               "under the blocks": lambda m: strong_since_kraid(m) and within(m, BRINSTAR, (14,), (6,))},
+     "passed": lambda m: strong_since_kraid(m) and within(m, BRINSTAR, range(0, 14), range(32)),
+     "yes": (), "no": ()},
     {"name": "escape", "source": "cache/escape-honest.state", "versions": ("alone",), "seconds": 120, "rare": ("alone",), "full_only": True,
      "at": lambda m: area_of(m) == TOURIAN,
      "passed": lambda m: bool(m[at(0x6883)])},
