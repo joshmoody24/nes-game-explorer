@@ -49,14 +49,6 @@ def scroll_place(position, grain=1):
     return ("scroll",) + tuple(p // SCREEN for p in position) + tuple(p // int(cell) for p in position)
 
 
-def scroll_neighbours(place, grain=1):
-    """The scroll places one cell left, right, up and down of place (scroll_place under player_world), on another screen
-    if the step crosses into one."""
-    cell = int(BLOCK * grain)
-    x, y = place[3:5]
-    return [scroll_place(((x + dx) * cell, (y + dy) * cell), grain) for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1))]
-
-
 def place(position, scroll, memory, settings):
     """The place of a save in play: its dead-reckoned camera position, the scroll and its memory."""
     if settings.player_world:

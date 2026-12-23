@@ -11997,3 +11997,7 @@ Follow-up of "Why Zelda never lists an item". A byte that goes up and stays is a
 - **Dropped:** a small search that carries each new byte to 4 rooms. It listed the sword at 0.08M frames, but map flags too, and took over half the run's time (one development seed).
 - Still unseen: compass (too few holders), keys, raft and triforce (they matter in few places), heart containers (they share a byte with the hearts).
 - Next, not built: a small share of tries for the holders of a byte on trial.
+
+## --pair-fresh, --pair-power, --thin-interior, --place-tries and --keep-by are deleted (Dec 23; Josh: yes)
+
+The suite never raced them. Earlier tests: --keep-by health crossed the lava corridor 2 of 12 against 0 of 28, before the keep rule went by health itself ("Which saves", Dec 19); --thin-interior lost by its own rule, on a batch not to be decided from ("Thinning and place size"); --pair-fresh showed no clear gain in forks. The default doesn't change: before and after, 12,000 tries each of Metroid (with --item-age --gear-items, 14,234 saves), Zelda (17,397) and SMB (23,745) made the same saves, tries and hoard lists. Gone too: the count of tries per (item, room) pair and its line in a chunk's report, which only --pair-fresh used. A run that had one on is refused by name, one that had it off goes on; stored starts still open (starts.GONE).

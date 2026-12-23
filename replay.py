@@ -80,8 +80,7 @@ def _folded(connection, run):
                              f"{replay_cache.why_not(connection, run)}. Compact the full facts again with this code")
         # The keep rule the run pinned (go_explore.pin_policy): a replay keeps saves as the run did.
         policy = facts.policy(connection, run)
-        fold = Fold(Archive(states=Store(connection), run=run, keep_rule=keep.rule_of(policy),
-                            thin_grain=policy.get("place_grain", 1) if policy.get("thin_interior") else None))
+        fold = Fold(Archive(states=Store(connection), run=run, keep_rule=keep.rule_of(policy)))
         fold.archive.hoard_list = connection.execute("SELECT list FROM hoardings WHERE run = ? AND id = 0", (run,)).fetchone()[0]
     started = time.perf_counter()
     folded = fold.through(connection, run)
@@ -274,10 +273,9 @@ class Fold:
                 _offered(archive, fact, place, lists[self.listed], run)
             elif event == RETIREMENT:
                 if archive.active[key]:
-                    thinned = archive.thin_grain is not None and archive.interior(key, archive.thin_grain)
-                    # Once a chunk's tries begin, only the cap prunes, and --thin-interior (go_explore.thin_interior). A
-                    # prune before them, at the chunk's first frame, may also be of saves imported then (--start-saves).
-                    if frames > chunk_began and not thinned and not trim.allows((frames, chunk), np.count_nonzero(archive.active.view())):
+                    # Once a chunk's tries begin, only the cap prunes. A prune before them, at the chunk's first frame,
+                    # may also be of saves imported then (--start-saves).
+                    if frames > chunk_began and not trim.allows((frames, chunk), np.count_nonzero(archive.active.view())):
                         raise Diverged(f"row {key} was retired in chunk {chunk} after its tries began, but the replay keeps it "
                                        f"(the cap of {trim.cap} doesn't prune it)")
                     archive.prune(key)

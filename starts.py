@@ -38,7 +38,9 @@ from emulator import Emulator
 from places import room_of
 
 SMALL = ("hoardings", "tallies", "acquisitions", "outside_pickups")  # per run: what a fork reads beside the archive
-GONE = {"attention": ("found", "took_over"), "crowds": ("live_at",)}  # attributes older starts hold that later code dropped, by Archive field
+# Attributes older starts hold that later code dropped, by Archive field ("archive": its own).
+GONE = {"attention": ("found", "took_over"), "crowds": ("live_at", "tried_at", "entries_of_group", "stood", "pair_tries", "pairs_of"),
+        "archive": ("thin_grain",)}
 PLAYED_AT_ONCE = 200  # saves a job plays before it hands the rest of its branch back, so a long branch spreads over the pool
 
 
@@ -101,9 +103,10 @@ def unpacked(blob):
     for field in JUDGES:
         setattr(archive, field, getattr(code, field))
     for field, names in GONE.items():
+        theirs, mine = (archive, code) if field == "archive" else (getattr(archive, field), getattr(code, field))
         for name in names:
-            if name not in vars(getattr(code, field)):
-                vars(getattr(archive, field)).pop(name, None)
+            if name not in vars(mine):
+                vars(theirs).pop(name, None)
     check_names(archive, code)
     return archive
 

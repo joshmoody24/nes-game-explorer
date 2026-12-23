@@ -542,3 +542,5 @@ explain a loss that five seeds didn't confirm.
 **Not built in, Dec 22 (borrowed habits):** `--borrow-habits`, `--even-draw` and the mended version `--lend-once --lend-even` (branch lend-even-main, 2da34cc). The mended one is better on average over 17 spots and
 opens red doors 26 v 1, but loses at Ridley (about 0.7x) and went 7 v 16 from Metroid's power-on, which failed the rule set beforehand by one duel. The first two stay on main, off by default, while P2 runs with them;
 their deletion is decided Dec 23. Come back to it if a run stalls at a red door (FINDINGS "Verdict on --lend-even").
+
+**Deleted Dec 23 (Josh: yes):** `--pair-fresh`, `--pair-power`, `--thin-interior`, `--place-tries` and `--keep-by`, never raced in the suite. The code as it was: c8a1477.

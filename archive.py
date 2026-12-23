@@ -11,8 +11,7 @@ from explorers import anchored
 from grading import Rooms
 from history import History
 import keep
-from keep import Kept, Visit, beats, covers
-from nes import scroll_neighbours
+from keep import Kept, Visit, beats
 from routes import Routes
 from shared_places import WorkerLog
 from states import Store, pack, unpack
@@ -63,7 +62,6 @@ class Archive:
     history: History = field(default_factory=History)
     worker_log: WorkerLog = field(default_factory=WorkerLog)
     keep_rule: str = keep.RULE  # how a place's saves compete; a replay uses the one its run pinned (keep.rule_of)
-    thin_grain: float = None  # --thin-interior: its places' grain (prune); None: off
 
     def watchers(self):
         return self.attention, self.crowds, self.looks, self.rooms, self.history, self.worker_log
@@ -135,9 +133,8 @@ class Archive:
         return Kept(index, place, visit, parent, replaces, self.holds_more(index), look, new, bool(inherits), items)
 
     def chosen(self, i, times=1):
-        """Save i was picked for a try (times of them, as a replay counts them): its tries and its groups'."""
+        """Save i was picked for a try (times of them, as a replay counts them): its tries."""
         self.attention.chosen(i, times)
-        self.crowds.tried(i, times)
 
     def state(self, i):
         """Save i's state, raw (b"" once retired)."""
@@ -165,19 +162,9 @@ class Archive:
         follow the hoard list of when it retired, and remembered they reached workers' snapshots (--gear-items, GC1)."""
         if not self.active[i]:
             return
-        # Under --thin-interior a save between saves is remembered as if reached for free, so only one holding more
-        # comes back: a shorter path to the same came back at once (4 px: 77.6K thinned for 17K fewer live saves).
-        free = self.thin_grain is not None and self.interior(i, self.thin_grain)
         visit = self.visit(i)
         self.retire(i)
-        self.history.remember(self.places[i], visit._replace(path_length=0) if free else visit)
-
-    def interior(self, i, grain):
-        """Whether live save i sits between saves (--thin-interior): each grid neighbour of its scroll place (cells grain
-        BLOCKs wide) holds a live save that covers it (keep.covers)."""
-        place, visit = self.places[i], self.visit(i)
-        return place[0] == "scroll" and all(any(covers(self.visit(j), visit, self.hoard_list) for j in self.index.get(n, ()))
-                                            for n in scroll_neighbours(place, grain))
+        self.history.remember(self.places[i], visit)
 
     def forget_retired(self, still_read=()):
         """
@@ -222,7 +209,6 @@ class Archive:
         self.history.rehoard(self.hoard_list, hoard_list)
         old_list, self.hoard_list = self.hoard_list, hoard_list
         if hoard.gear_entries_listed(old_list) != hoard.gear_entries_listed(hoard_list):
-            self.crowds.relisted(set(hoard.gear_entries_listed(hoard_list)))
             # Longest there first: an entry listed only now makes no ground young where a holder already stood (Crowds.item_first).
             for i in sorted(live, key=self.crowds.item_first_at.__getitem__):
                 items = hoard.items_held(self.holdings[i], hoard_list)

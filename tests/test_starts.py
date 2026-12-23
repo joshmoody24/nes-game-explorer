@@ -63,8 +63,8 @@ def test_a_start_this_code_names_differently_is_refused(run, tmp_path):
     starts.extract(file, run, 100_000, tmp_path / "start.sqlite", processes=2)
     fork = facts.connect(tmp_path / "fork.sqlite")
     _, opened = starts.opened(tmp_path / "start.sqlite", fork)
-    opened.crowds.renamed = opened.crowds.__dict__.pop("tried_at")
-    with pytest.raises(SystemExit, match="Crowds|crowds.*renamed.*tried_at"):
+    opened.crowds.renamed = opened.crowds.__dict__.pop("saves_at")
+    with pytest.raises(SystemExit, match="Crowds|crowds.*renamed.*saves_at"):
         starts.check_names(opened, Archive(states=states.Store(None)))
     states.use(None)
 
@@ -104,3 +104,11 @@ def test_a_start_opens_though_the_class_it_had_judged_with_is_gone(monkeypatch):
         archive.supply_verdicts = gone()
         blob = starts.packed(archive)
     assert vars(starts.unpacked(blob).supply_verdicts) == vars(Archive(states=states.Store(None)).supply_verdicts)
+
+
+def test_a_start_opens_though_later_code_dropped_attributes_it_holds():
+    archive = Archive(states=states.Store(None))
+    for field in ("attention", "crowds"):
+        vars(getattr(archive, field)).update(dict.fromkeys(starts.GONE[field]))
+    opened = starts.unpacked(starts.packed(archive))
+    assert vars(opened.crowds).keys() == vars(Archive(states=states.Store(None)).crowds).keys()

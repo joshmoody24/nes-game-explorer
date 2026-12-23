@@ -408,10 +408,10 @@ def test_a_run_refuses_a_changed_option(tmp_path):
     policy = all_off()
     go_explore.pin_policy(connection, run, policy)
     with pytest.raises(SystemExit):
-        go_explore.pin_policy(connection, run, dataclasses.replace(policy, pair_fresh=True))
+        go_explore.pin_policy(connection, run, dataclasses.replace(policy, item_age=True))
 
 
-NEWER = ["gear_items", "place_tries", "plain_tries", "borrow_habits", "even_draw", "item_age", "proven_stays"]
+NEWER = ["gear_items", "plain_tries", "borrow_habits", "even_draw", "item_age", "proven_stays"]
 
 
 @pytest.mark.parametrize("name", NEWER)
@@ -457,7 +457,7 @@ def test_a_run_that_never_named_an_option_now_the_behaviour_goes_on_only_if_poli
             go_explore.pin_policy(connection, run, all_off())
 
 
-@pytest.mark.parametrize("option", ["place_tries", "plain_tries", "borrow_habits", "even_draw"])
+@pytest.mark.parametrize("option", ["plain_tries", "borrow_habits", "even_draw"])
 def test_a_run_keeps_its_bare_ward_options(tmp_path, option):
     connection = facts.connect(tmp_path / "facts.sqlite")
     run = facts.new_run(connection, "test")
@@ -499,14 +499,16 @@ def test_a_run_pinned_before_the_dec_19_keep_rule_is_refused_before_its_replay(t
     go_explore.pin_policy(connection, run, policy)
 
 
-@pytest.mark.parametrize("deleted", ["moving_records", "rarity_scorecard"])
-def test_a_run_pinned_with_a_deleted_record_option_on_is_refused_by_name(tmp_path, deleted):
+@pytest.mark.parametrize("deleted, off, on", [
+    *((name, False, True) for name in ("moving_records", "rarity_scorecard", "pair_fresh", "thin_interior", "place_tries")),
+    ("pair_power", None, 2.0), ("keep_by", "productive", "health")])
+def test_a_run_pinned_with_a_deleted_option_on_is_refused_by_name(tmp_path, deleted, off, on):
     connection = facts.connect(tmp_path / "facts.sqlite")
     run = facts.new_run(connection, "test")
     policy = all_off()
-    facts.update_run(connection, run, policy=json.dumps(go_explore.as_noted(policy) | {deleted: False}))
+    facts.update_run(connection, run, policy=json.dumps(go_explore.as_noted(policy) | {deleted: off}))
     go_explore.pin_policy(connection, run, policy)
-    facts.update_run(connection, run, policy=json.dumps(go_explore.as_noted(policy) | {deleted: True}))
+    facts.update_run(connection, run, policy=json.dumps(go_explore.as_noted(policy) | {deleted: on}))
     with pytest.raises(SystemExit, match=f"--{deleted.replace('_', '-')} on, which this code no longer has"):
         go_explore.pin_policy(connection, run, policy)
 
@@ -516,10 +518,10 @@ def test_an_import_keeps_saves_by_the_runs_rule(tmp_path):
     default rule before the run's rule was set, and diverged (F2's import, Dec 20)."""
     connection = facts.connect(tmp_path / "facts.sqlite")
     run = facts.new_run(connection, "a run")
-    policy = dataclasses.replace(all_off(), keep_rule=keep.HEALTHIEST, thin_interior=True, place_grain=2.0)
+    policy = dataclasses.replace(all_off(), keep_rule=keep.HEALTHIEST)
     go_explore.pin_policy(connection, run, policy)
     archive = go_explore.new_archive(connection, run, policy)
-    assert (archive.keep_rule, archive.thin_grain) == (keep.HEALTHIEST, 2.0)
+    assert archive.keep_rule == keep.HEALTHIEST
 
 
 def test_a_game_paused_by_select_is_soon_seen_as_played():
