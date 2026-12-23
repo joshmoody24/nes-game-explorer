@@ -1,4 +1,5 @@
 """Small shell tools in tools/."""
+import os
 import shutil
 import subprocess
 import sys
@@ -36,3 +37,8 @@ def test_supervise_giving_up_on_a_stuck_run_says_so_in_its_report_file(tmp_path)
                            env={"PATH": f"{Path(sys.executable).parent}:/usr/bin:/bin", "REPORT_TO": str(report)})
     assert ended.returncode == 5
     assert report.read_text().startswith("supervise: OC9 stopped for memory again right after a restart; giving up")
+
+
+def test_dev_leaves_no_shell_folder_behind(tmp_path):
+    subprocess.run([WAITPID.with_name("dev"), "true"], check=True, timeout=120, env={**os.environ, "TMPDIR": str(tmp_path)})
+    assert list(tmp_path.iterdir()) == []
