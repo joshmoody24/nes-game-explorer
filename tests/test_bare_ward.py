@@ -15,8 +15,9 @@ from archive import Archive
 from controls import actions, pickable
 from emulator import Emulator
 import explorers
-from explorers import ROM, Settings, explore, place_of_state, travelled
+from explorers import ROM, Settings, explore, place_of_state
 from go_explore import imported
+from reckoning import travelled
 from shared_places import Known
 from states import Store
 

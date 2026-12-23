@@ -112,10 +112,10 @@ def test_run_py_tidies_chunk_folders_only_and_stops_its_leftovers(tmp_path):
 
 
 def test_a_name_table_flip_is_no_camera_move():
-    import explorers
-    assert explorers.camera_move((0, 0), (0, 240)) == (0, 0) and explorers.camera_move((0, 0), (8, 0)) == (8, 0)
-    assert explorers.camera_move((500, 0), (4, 0)) == (16, 0)  # the short way round
-    assert not explorers.room_load((0, 0), (256, 0)) and explorers.room_load((0, 0), (100, 0))
+    import reckoning
+    assert reckoning.camera_move((0, 0), (0, 240)) == (0, 0) and reckoning.camera_move((0, 0), (8, 0)) == (8, 0)
+    assert reckoning.camera_move((500, 0), (4, 0)) == (16, 0)  # the short way round
+    assert not reckoning.room_load((0, 0), (256, 0)) and reckoning.room_load((0, 0), (100, 0))
 
 
 def test_run_py_refuses_to_move_a_run_back_to_older_code_unless_told(tmp_path, capsys):
