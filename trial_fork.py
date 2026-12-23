@@ -85,7 +85,7 @@ class Score:
         self.made, self.kept = [0] * len(self.steps), [0] * len(self.steps)  # tries that got to each step, and those with such a save kept
         self.first = [None] * len(self.steps)  # when the first save at each step was kept
         self.true_of = [0] * len(self.steps)  # live saves of the start each step is true of
-        self.memory_used, self.sampled = [], 0
+        self.memory_used, self.sampled, self.began = [], 0, None
 
     def follow(self, archive):
         self.archive, offer = archive, archive.offer
@@ -115,6 +115,7 @@ class Score:
 
     def came_in(self, segments):
         """Tries just ended, before the archive sees their finds."""
+        self.began = self.began or time.perf_counter()
         self.finds.clear()
         for segment in segments:
             self.frames += segment.frames
@@ -149,7 +150,7 @@ class Score:
             return
         for k in range(self.reached[parent], along):
             self.kept[k] += 1
-            self.first[k] = self.first[k] or {"frames": self.frames, "tries": len(self.tries)}
+            self.first[k] = self.first[k] or {"frames": self.frames, "tries": len(self.tries), "seconds": round(time.perf_counter() - self.began, 1)}
 
     def sample_memory(self):
         if time.perf_counter() - self.sampled >= SAMPLE_SECONDS:

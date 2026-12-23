@@ -68,6 +68,7 @@ class Trial:
     both: str = ""
     game: str = "metroid"
     group: str = ""  # who it's about: Python on a save's memory m, with the names of the game's files; default: the case's at
+    score: str = "frames"  # or "clock", when speed is the claim
     aimed: bool = False  # every try starts from the group
     workers: int = 2
     memory: str = "3G"  # each fork's limit
