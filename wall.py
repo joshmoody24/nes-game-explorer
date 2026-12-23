@@ -509,6 +509,7 @@ def links(r):
         return {"link": name, "ok": ok, "number": number, "needed": needed, "why": why}
     own, passed, tries = r["played as"], r["passed"], r["tries"]
     plays = r["left alone"].get("plays", 0) / r["saves"]
+    died = r["died"]["own"] / tries["own"]
     unlisted = [byte for byte, s in r["supplies"].items() if not s["listed"]]
     alike = [byte for byte, s in r["supplies"].items() if s["all live"]["least"] * 2 > s["all live"]["most"]]
     lost = [b for b, p in r["buttons"].items() if p["group"] is not None and p["group"] < LOST * p["even"]]
@@ -524,7 +525,8 @@ def links(r):
     arrived, kept, beaten = (r["kept"][where][k] for k in ("tries that arrived", "with one kept", "beaten by"))
     return [
         link("group", True, r["saves"], 1, f"{r['saves']} live saves, most in {next(iter(r['rooms']))}"),
-        link("alive", plays >= 0.5, round(plays, 3), 0.5, f"{plays:.0%} still play when left alone for {SECONDS_ALONE} s"),
+        link("alive", True if plays >= 0.5 else False if died >= 0.5 else None, round(plays, 3), 0.5,  # in front of a boss standing still is death, and playing on isn't
+             f"{plays:.0%} still play when left alone for {SECONDS_ALONE} s; {died:.0%} of their own tries die"),
         link("listed", None if not r["supplies"] or alike and not unlisted else not unlisted, len(unlisted), 0,
              f"not on the hoard list: {', '.join(map(named, unlisted))}" if unlisted else
              f"every live save holds nearly as much of {', '.join(map(named, alike))}: a judge asked here sees no difference and may call it junk" if alike else "what the group is strong in is listed" if r["supplies"] else "no supply is proven"),
