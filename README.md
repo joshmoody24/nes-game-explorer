@@ -33,7 +33,8 @@ Around them:
 - `suite.py race "<branch> --flags" --changes aim|skill|keeping`: is a change better or worse over the hard spots of every game (`<game>/cases.py`)? Duels against main from stored starts, on the unit.
 - `ratchets.py`: numbers every change must leave alone or improve (false copies, lost buttons, CPU work), on a fixed short run of each game.
 - `tools/test`: the quick tests, for while editing. `tools/test all`: all of them plus `refcheck.py`, before a push.
-- `python3 write_budget.py unit joshm-thinkpad-1`: what today's jobs wrote to each machine's disk, what's left of its daily budget, and how full `~/explorer` is.
+- `python3 write_budget.py unit joshm-thinkpad-1`: what today's jobs wrote to each machine's disk, what's left of its daily budget, how much memory the running jobs hold, and how full `~/explorer` is.
+- `tools/capped 4G <command>`: every job runs in it. It starts none whose memory limit doesn't fit the machine beside the running ones'; `WAIT_FOR_MEMORY=1` waits in line instead.
 - Everything goes in `~/explorer`, nothing loose in the home folder, `~/code` or `/tmp`: `runs/`, `starts/`, `work/<topic>/`, `worktrees/` (made by `tools/worktree <name>`), `scratch/`. Over its cap no job starts.
 - Once a result is in `FINDINGS.md` its data goes. What nobody touched for 3 days in `scratch/` and `worktrees/` goes to `trash/` by itself, and is deleted a day later. A worktree that holds a run's files, or commits no branch has, stays.
 - Never copy a live facts file by hand: a copy taken in mid-write looks fine and holds half a chunk. Use `VACUUM INTO` or sqlite's `.backup`.

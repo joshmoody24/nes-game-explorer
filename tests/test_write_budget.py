@@ -277,6 +277,50 @@ def test_the_dev_shells_temporary_files_go_where_the_sweep_finds_them(tmp_path):
     assert said.stdout == f"{tmp_path / 'explorer'}\n" and list((tmp_path / "explorer" / "scratch").iterdir()) == []
 
 
+def test_jobs_started_inside_another_count_once_as_the_greater_of_its_limit_and_theirs():
+    scopes = {"run": (12, None), "its video": (12, "run"), "suite": (1, None), "fork": (3, "suite"), "rival": (3, "suite"), "orphan": (2, "ended")}
+    assert write_budget._memory_held(scopes) == 12 + 6 + 2
+
+
+def test_a_job_whose_memory_limit_doesnt_fit_is_refused(ledger):
+    ended = subprocess.run([REPO / "tools" / "capped", "900G", "true"], capture_output=True, text=True, timeout=60, env=os.environ | {"EXPLORER_MEMORY_GB": "10"})
+    assert ended.returncode == write_budget.REFUSED and "no room for 900.0 GB of memory" in ended.stderr
+
+
+@pytest.fixture
+def full(ledger, monkeypatch):
+    """A machine of 10 GB with a job of 8 on it: emptied, it has room."""
+    running = {"big": (8 * 2**30, None)}
+    monkeypatch.setenv("EXPLORER_MEMORY_GB", "10")
+    monkeypatch.setattr(write_budget, "_scopes", running.copy)
+    monkeypatch.setattr(write_budget, "scope_of", lambda pid: None)
+    monkeypatch.setattr(write_budget, "MEMORY_WAIT_SECONDS", 0.01)
+    return running
+
+
+def test_a_job_may_wait_for_room_in_memory_and_nobody_goes_before_it(full):
+    first = write_budget.FOLDER / "waiting" / f"{write_budget._status(1)[1]}-1"  # the machine's first process, still running
+    first.parent.mkdir(parents=True)
+    first.touch()
+    with write_budget.room_in_memory(2**30) as refused:
+        assert "1 already waiting" in refused  # though it would fit
+    told = []
+
+    def when_told(why):
+        told.append(why)
+        first.unlink()
+    with write_budget.room_in_memory(2**30, when_told) as refused:
+        assert refused is None and "1 already waiting" in told[0]
+    with write_budget.room_in_memory(4 * 2**30, lambda why: (told.append(why), full.clear())) as refused:
+        assert refused is None and "no room for 4.0 GB" in told[1]
+    assert list(first.parent.iterdir()) == []
+
+
+def test_a_job_that_can_never_fit_doesnt_wait(full):
+    with write_budget.room_in_memory(11 * 2**30, pytest.fail) as refused:
+        assert "no room" in refused
+
+
 def ratchet():
     return json.loads(RATCHET.read_text())
 

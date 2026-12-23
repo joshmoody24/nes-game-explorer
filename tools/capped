@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """
 Runs a command under three caps, so a runaway experiment ends instead of the machine or its disk:
-- memory: past the limit the kernel kills it;
+- memory: past the limit the kernel kills it. A job whose limit doesn't fit beside those of the running ones is refused
+  (exit 75; write_budget.MEMORY_GB), or with WAIT_FOR_MEMORY=1 waits its turn. A job that starts others in tools/capped
+  needs a limit that holds theirs together;
 - time: 4 minutes (a 3-minute exploration plus startup and saving), because long runs are usually waste when a
   seconds-long probe from a saved state would answer the question. A longer run needs LONG="why this can't be a short
   probe" (optionally LONG_MINUTES, default 30); each one is logged to runs/long-runs.log;
@@ -10,7 +12,7 @@ Runs a command under three caps, so a runaway experiment ends instead of the mac
   job started inside another capped job counts as part of it. First see whether the job can write less.
 A job stopped by a cap or refused says so on stderr and, when REPORT_TO names a file (a bench's results, a run's MARK),
 in one line appended there too.
-Usage: [LONG="reason" [LONG_MINUTES=N]] [WRITE_GB=N] [REPORT_TO=file] tools/capped <memory limit, e.g. 16G> <command> [args...]
+Usage: [LONG="reason" [LONG_MINUTES=N]] [WRITE_GB=N] [WAIT_FOR_MEMORY=1] [REPORT_TO=file] tools/capped <memory limit, e.g. 16G> <command> [args...]
 """
 import ctypes
 import os
@@ -57,6 +59,30 @@ def say(message, label):
             out.write(f"{line}\n")
 
 
+def started(limit, minutes, write_gb, label, command):
+    """(the job in the ledger, its scope, its pid, the signals waited for, the mask before them), or None when refused."""
+    wait_and_tell = (lambda why: say(f"waiting: {why}", label)) if os.environ.get("WAIT_FOR_MEMORY") else None
+    with write_budget.room_in_memory(bytes_of(limit), wait_and_tell) as refused:
+        job, refused = (None, refused) if refused else write_budget.start(label or " ".join(command), write_gb * write_budget.GB)
+        if refused:
+            say(f"not started: {refused}", label)
+            return None
+        # The job's orphans come to this process, not to systemd, so everything it wrote stays countable from here.
+        ctypes.CDLL(None).prctl(PR_SET_CHILD_SUBREAPER, 1)
+        # A unit name of its own, so its result (time or memory cap) can be read once the job has ended.
+        unit = f"capped-{os.getpid()}-{time.time_ns()}.scope"
+        caps = {"MemoryMax": limit, "MemoryHigh": int(bytes_of(limit) * MEMORY_HIGH_SHARE), "MemorySwapMax": 0, "OOMPolicy": "stop",
+                "RuntimeMaxSec": int(float(minutes) * 60)}
+        waited_for = {signal.SIGCHLD, *(s for s in PASSED_ON if signal.getsignal(s) != signal.SIG_IGN)}
+        mask = signal.pthread_sigmask(signal.SIG_BLOCK, waited_for)
+        child = os.posix_spawnp("systemd-run", ["systemd-run", "--user", "--scope", "--quiet", f"--unit={unit}",
+                                                *(word for name, value in caps.items() for word in ("-p", f"{name}={value}")), *command],
+                                os.environ, setsigmask=mask, setsigdef=[signal.SIGPIPE, signal.SIGXFSZ])  # Python ignores these two
+        while write_budget.scope_of(child) != unit and not os.waitid(os.P_PID, child, os.WEXITED | os.WNOHANG | os.WNOWAIT):
+            time.sleep(0.01)
+        return job, unit, child, waited_for, mask
+
+
 def main(limit, *command):
     label = os.environ.get("LONG", "")
     minutes = os.environ.get("LONG_MINUTES") or "30" if label else "4"
@@ -65,22 +91,15 @@ def main(limit, *command):
         Path("runs").mkdir(exist_ok=True)
         with open("runs/long-runs.log", "a") as log:
             log.write(f"{datetime.now().astimezone().isoformat(timespec='seconds')} {minutes} min: {label} :: {' '.join(command)}\n")
-    job, refused = write_budget.start(label or " ".join(command), write_gb * write_budget.GB)
-    if refused:
-        say(f"not started: {refused}", label)
+    write_budget.sweep_once_a_day()
+    try:
+        begun = started(limit, minutes, write_gb, label, command)
+    except write_budget.Locked as locked:
+        say(f"not started: {locked}", label)
+        begun = None
+    if begun is None:
         return write_budget.REFUSED
-
-    # The job's orphans come to this process, not to systemd, so everything it wrote stays countable from here.
-    ctypes.CDLL(None).prctl(PR_SET_CHILD_SUBREAPER, 1)
-    # A unit name of its own, so its result (time or memory cap) can be read once the job has ended.
-    unit = f"capped-{os.getpid()}-{time.time_ns()}.scope"
-    caps = {"MemoryMax": limit, "MemoryHigh": int(bytes_of(limit) * MEMORY_HIGH_SHARE), "MemorySwapMax": 0, "OOMPolicy": "stop",
-            "RuntimeMaxSec": int(float(minutes) * 60)}
-    waited_for = {signal.SIGCHLD, *(s for s in PASSED_ON if signal.getsignal(s) != signal.SIG_IGN)}
-    mask = signal.pthread_sigmask(signal.SIG_BLOCK, waited_for)
-    child = os.posix_spawnp("systemd-run", ["systemd-run", "--user", "--scope", "--quiet", f"--unit={unit}",
-                                            *(word for name, value in caps.items() for word in ("-p", f"{name}={value}")), *command],
-                            os.environ, setsigmask=mask, setsigdef=[signal.SIGPIPE, signal.SIGXFSZ])  # Python ignores these two
+    job, unit, child, waited_for, mask = begun
     status = stopped = over = unnoted = None
     while status is None:
         got = signal.sigtimedwait(waited_for, CHECK_SECONDS)

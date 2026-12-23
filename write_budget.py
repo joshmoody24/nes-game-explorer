@@ -3,6 +3,9 @@ Disk writes are rationed like memory: they wear the disks out (the thinkpad's is
 day in fall 2026). tools/capped gives each job a budget and stops it past that; a day's jobs share the machine's daily
 budget, and a job whose own budget no longer fits is refused. If work doesn't fit, make it write less (Josh, Dec 22).
 
+Memory limits are rationed as well: tools/capped starts no job whose limit no longer fits beside the running ones'. Its
+running scopes are the record.
+
 Space is rationed too. Everything we leave on a machine lives in HOME, and no job starts while that is over its cap:
     runs/          facts of the few runs we still use
     starts/        saves cut from them that races start from
@@ -19,8 +22,10 @@ What is counted: write_bytes in /proc/<pid>/io, pages dirtied on a real disk (me
 deleted before it reached the disk does). The kernel adds a dead child's count to the process that reaps it.
 """
 import fcntl
+import itertools
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -34,11 +39,13 @@ from pathlib import Path
 GB = 10**9
 DAILY_GB = {"unit": 50, "joshm-thinkpad": 15, "joshm-framework": 0.5}
 SPACE_GB = {"unit": 60, "joshm-thinkpad": 20, "joshm-framework": 5}
+MEMORY_GB = {"unit": 40, "joshm-thinkpad": 20, "joshm-framework": 8}  # tools/capped's limits together, in its G (2**30)
 KEEP_DAYS = 3
 REPLACEABLE = {"roms", "cache", "__pycache__", ".pytest_cache", "long-runs.log"}  # what a finished worktree may hold besides commits
 JOB_GB = 1
 MIN_FREE_GB = 100
 LOCK_SECONDS = 20  # the ledger is held for milliseconds: one that holds it longer is stopped or stuck
+MEMORY_WAIT_SECONDS = 5  # between looks for room in memory
 TURN_SECONDS = 1  # a running job's budget goes unchecked meanwhile
 HOME = Path(os.environ.get("EXPLORER_HOME") or Path.home() / "explorer")
 REFUSED = 75  # exit status of a job tools/capped didn't start (EX_TEMPFAIL: tomorrow it may fit)
@@ -136,7 +143,7 @@ def sweep(today=None):
                 path.rename(trash / f"{today}-{kind}-{path.name}")
 
 
-def _sweep_once_a_day():
+def sweep_once_a_day():
     swept = FOLDER / "swept"
     if not swept.exists() or swept.read_text() != str(date.today()):
         FOLDER.mkdir(parents=True, exist_ok=True)
@@ -149,15 +156,15 @@ class Locked(Exception):
 
 
 @contextmanager
-def _locked(seconds=None):
+def _locked(seconds=None, name="lock"):
     seconds = LOCK_SECONDS if seconds is None else seconds
     FOLDER.mkdir(parents=True, exist_ok=True)
-    with open(FOLDER / "lock", "w") as lock:
+    with open(FOLDER / name, "w") as lock:
         give_up = time.monotonic() + seconds
         while not _took(lock):
             if time.monotonic() > give_up:
-                raise Locked(f"the ledger of writes stayed locked for {seconds:g} s by {_holder(lock)}: if that is stopped, let it go on "
-                             f"(kill -CONT) or end it ({lock.name})")
+                raise Locked(f"{lock.name} stayed locked for {seconds:g} s by {_holder(lock)}: if that is stopped, let it go on "
+                             f"(kill -CONT) or end it")
             time.sleep(0.05)
         yield
 
@@ -262,6 +269,84 @@ def _within(jobs):
     return pid in pids
 
 
+def scope_of(pid):
+    """The tools/capped scope a process runs in, or None."""
+    try:
+        found = re.search(r"capped-\d+-\d+\.scope", Path(f"/proc/{pid}/cgroup").read_text())
+    except OSError:
+        return None
+    return found and found[0]
+
+
+def _scopes():
+    """{running tools/capped scope: (its memory limit, the scope its tools/capped was started in or None)}."""
+    shown = subprocess.run(["systemctl", "--user", "show", "capped-*.scope", "--state=active", "-p", "Id", "-p", "MemoryMax"],
+                           capture_output=True, text=True, check=True).stdout
+    limits = [dict(line.split("=", 1) for line in block.splitlines()) for block in shown.strip().split("\n\n") if block]
+    return {unit["Id"]: (float(unit["MemoryMax"]), scope_of(unit["Id"].split("-")[1])) for unit in limits}
+
+
+def _memory_held(scopes):
+    """What scopes may take. systemd puts a job started inside another's scope beside it, under a limit of its own, so a
+    job and those inside it count once, as the greater of its limit and theirs together."""
+    inside = Counter()
+    for scope, (limit, outer) in scopes.items():
+        while outer in scopes:
+            scope, outer = outer, scopes[outer][1]
+            if outer not in scopes:
+                inside[scope] += limit
+    return sum(max(limit, inside[scope]) for scope, (limit, outer) in scopes.items() if outer not in scopes)
+
+
+def _memory_limit():
+    asked = os.environ.get("EXPLORER_MEMORY_GB")  # for tests
+    return float(asked or MEMORY_GB.get(socket.gethostname(), min(MEMORY_GB.values()))) * 2**30
+
+
+def _no_room(limit, ahead):
+    """Why a job of this memory limit can't start now, or None. One its outer job's limit has room for always can."""
+    running = _scopes()
+    held, then = _memory_held(running), _memory_held(running | {"this job": (limit, scope_of("self"))})
+    if then <= held:
+        return None
+    gigabytes = f"{limit / 2**30:.1f} GB of memory beside the {held / 2**30:.1f} of running jobs, of {_memory_limit() / 2**30:g}"
+    if then > _memory_limit():
+        return f"no room for {gigabytes}"
+    return f"{len(ahead)} already waiting for memory ({gigabytes})" if ahead else None
+
+
+def _waiting():
+    """(start time, pid) of each tools/capped that waits for memory, the first come first."""
+    tickets = [tuple(map(int, ticket.name.split("-"))) for ticket in (FOLDER / "waiting").glob("*")]
+    return sorted((started, pid) for started, pid in tickets if (_status(pid) or (0, 0))[1] == started)
+
+
+@contextmanager
+def room_in_memory(limit, wait_and_tell=None):
+    """Yields None once a job of this memory limit may start, or why it may not. The caller's scope must run before it
+    leaves, so that no two jobs take the same room. wait_and_tell: don't give up but wait, first come first served, and
+    call this with the reason."""
+    me = _status(os.getpid())[1], os.getpid()
+    ticket = FOLDER / "waiting" / "{}-{}".format(*me)
+    try:
+        if wait_and_tell:
+            ticket.parent.mkdir(parents=True, exist_ok=True)
+            ticket.touch()
+        told = False
+        while True:
+            with _locked(name="memory.lock"):
+                why = _no_room(limit, list(itertools.takewhile(lambda other: other != me, _waiting())))
+                if why is None or not wait_and_tell or limit > _memory_limit():
+                    yield why
+                    return
+            if not told:
+                told = True
+                wait_and_tell(why)
+            time.sleep(MEMORY_WAIT_SECONDS)
+    finally:
+        ticket.unlink(missing_ok=True)
+
+
 def _biggest(written, most=5):
     totals = Counter()
     for count, name in written:
@@ -271,7 +356,6 @@ def _biggest(written, most=5):
 
 def start(name, budget):
     """(the Job, None) for this process, (None, why) when it mustn't start, (None, None) inside another job, which counts it."""
-    _sweep_once_a_day()
     try:
         return _start(name, budget)
     except Locked as locked:
@@ -308,6 +392,7 @@ def summary():
     return "\n".join([f"{socket.gethostname()}: {total / GB:.2f} GB written today of {daily_bytes() / GB:g}, {held / GB:.2f} more held by "
                       f"{len(running)} running jobs, {(daily_bytes() - total - held) / GB:.2f} left; disk {shutil.disk_usage(Path.home()).free / GB:.0f} GB free",
                       *(f"  {line}" for line in _biggest(written, 10)),
+                      f"memory limits of running jobs: {_memory_held(_scopes()) / 2**30:.1f} GB of {_memory_limit() / 2**30:g}",
                       f"{HOME}: {held_space / GB:.1f} GB of {_of_this_machine(SPACE_GB) / GB:g}", *(f"  {line}" for line in _biggest(folders))])
 
 
