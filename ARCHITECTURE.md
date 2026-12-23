@@ -17,15 +17,17 @@ True of the commit it sits in: whoever moves a decision changes this page with i
 | module | what it decides | must not know |
 |---|---|---|
 | `places.py`, `nes.py` | what a place is called, from position and memory | who is kept or chosen |
+| `contingency.py` | which bytes hold the player's position, by pressing buttons at a run's start | places, saves |
 | `reckoning.py` | where the camera is in the world, and when that isn't sure | places, saves |
 | `keep.py`, `history.py` | who stays at a place; what pruned saves still turn away | tries, the emulator, files *(tested)* |
-| `choice.py` | which save is next | how a try is played *(tested)* |
+| `choice.py`, `groups.py` | which save is next, and what counts as one group of saves | how a try is played *(tested)* |
 | `explorers.py`, `workers.py` | how one try is played, and the worker processes | the archive, the facts *(tested)* |
 | `finds.py` | how a try's finds enter the archive | what stops a run |
 | `hoard.py`, `supplies.py` | which bytes are items, supplies or junk | choice *(tested)* |
 | `archive.py` | holds the saves, and tells its watchers who came and went | what choice does with them |
 | `facts.py`, `journal.py`, `replay.py` | what is written down, when, and the way back from it | why a save was kept or chosen |
-| `states.py`, `column.py`, `routes.py`, `shared_places.py`, `packed.py` | how to hold all this in little memory | the search |
+| `states.py`, `column.py`, `routes.py`, `shared_places.py`, `packed.py`, `replay_cache.py`, `memory_use.py` | how to hold all this in little memory, and how much it takes | the search |
+| `emulator.py`, `controls.py`, `looks.py` | playing the console: its core, its buttons, its screen | places, saves |
 | `game.py` | what the explorer asks about a game; `metroid/`, `zelda/`, `smb/` answer | a game's facts (its default game is Metroid) |
 | `go_explore.py` | the order of all this within one chunk; which saves go when the run is over its cap (`Cap`) | |
 

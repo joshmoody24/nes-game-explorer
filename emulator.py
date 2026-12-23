@@ -123,14 +123,11 @@ class Emulator:
         self._core.retro_get_memory_size.restype = ctypes.c_size_t
         self.state_size = self._core.retro_serialize_size()
         self._state_buffer = ctypes.create_string_buffer(self.state_size)
-        ram_pointer = self._core.retro_get_memory_data(SYSTEM_RAM)
-        ram_size = self._core.retro_get_memory_size(SYSTEM_RAM)
-        if not ram_pointer or ram_size != 2048:
+        if (ram_size := self._core.retro_get_memory_size(SYSTEM_RAM)) != 2048 or not self._core.retro_get_memory_data(SYSTEM_RAM):
             raise RuntimeError(f"Core {core_path} exposes no 2 KB system RAM (got {ram_size} bytes)")
-        # A live view: it always shows the current RAM, no copying.
-        self.ram = np.ctypeslib.as_array(ctypes.cast(ram_pointer, ctypes.POINTER(ctypes.c_uint8)), (ram_size,))
         # The core doesn't expose cartridge RAM ($6000-$7FFF) directly, but save states include it.
-        blocks = state_blocks(self.save())
+        self.power_on = self.save()  # the game as switched on
+        blocks = state_blocks(self.power_on)
         if "SRAM" not in blocks:
             raise RuntimeError(f"Save states from {core_path} have no cartridge RAM block")
         # Every state from this core and game has the same layout, so the offsets are found once.
@@ -144,6 +141,13 @@ class Emulator:
     def holds_its_game(self):
         """Not once another game was opened in this process's one core: every read and press would be of that one."""
         return _game_in[self._core_path] == self._rom_path
+
+    @property
+    def ram(self):
+        """The current system RAM, not copied. Asked of the core each time: it moves when the game is opened again, and an older view then read
+        freed memory (wall's look, Dec 23)."""
+        self._check_game()
+        return np.ctypeslib.as_array(ctypes.cast(self._core.retro_get_memory_data(SYSTEM_RAM), ctypes.POINTER(ctypes.c_uint8)), (2048,))
 
     def _check_game(self):
         if not self.holds_its_game:

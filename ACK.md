@@ -6,6 +6,28 @@ Every idea dropped, parked, or pivoted away from goes here the moment it happens
 without asking, but each entry stays here, and is shown to Josh again, until he acknowledges it. Acknowledged entries
 move to the bottom with the date.
 
+## Refactors to acknowledge
+
+Each moved code without changing how a run plays or what it keeps. Josh needn't approve them beforehand; they stay here until he has seen them.
+
+- **Dec 23: "where am I" is one object** (6f3654c, 5cd564d).
+  - *Moved:* dead reckoning, from explorers.py to reckoning.py.
+  - *Interface:* made from a save, its position and the known looks; `step(state)` after each step, `lose()` when the game waited; then read `position`, `scroll` and `sure`.
+  - *Simpler:* `explore()` went from 137 lines to 111, with about ten loose variables fewer. Position from the game's own bytes becomes a second object of the same shape.
+  - *Unchanged:* refA and refB; 600 tries from OR3's saves found the same to the byte; no slower (18.62 against 18.68 microseconds a frame). Two fresh reviewers replayed 44,000 made-up tries against the old code.
+- **Dec 23: one way in for a try's finds** (76c38c3, 9781817).
+  - *Moved:* from the middle of `explore_chunk()` to `finds.take_in`.
+  - *Interface:* the archive and a finished try in, the saves it kept out; each is also handed on at once, while it is the newest.
+  - *Simpler:* `explore_chunk()` went from 169 lines to 149. A trial can plant a known win by the same way real finds take, so its check can't drift from the real thing.
+  - *Unchanged:* refA and refB; live equals replayed.
+- **Dec 23: who stays at a place is asked in one function** (7fcaa1a).
+  - *Moved:* the check "does anybody here beat it?" from archive.py and wall.py into `keep.contest`.
+  - *Interface:* a save and those at its place in; whether it is kept out, and whom it retires, out.
+  - *Simpler:* a new keep rule is written in keep.py and nowhere else.
+  - *Unchanged:* refA and refB; a reviewer compared 200,000 random contests.
+- **Dec 23: six options nobody ever gave are gone** (4f72597): --hoard-list, --player-bytes, --player-y-screen, --player-x-scrolled, --player-per-axis, --player-world. The run finds these by itself. *Unchanged:* refA and refB.
+- **Dec 23: ARCHITECTURE.md** says in seven sentences how the explorer works, which file decides what, and what our words mean. tests/test_boundary.py fails when a file imports what it must not know.
+
 ## Not yet acknowledged
 
 - **Dec 23: eleven options deleted** (Josh said yes to all; the default explorer plays as before). The last commit that has them: fe28439 for the first five, 85b6318 for the six. A run that had one of the five on goes on with its pinned code; today's refuses it by name.
@@ -17,9 +39,9 @@ move to the bottom with the date.
   - *--hoard-list, --player-bytes, --player-y-screen, --player-x-scrolled, --player-per-axis, --player-world*: the run finds these by itself or always used the default; nobody gave them.
 - **Dec 23: "work songs" dropped (tries that loop a made-up tune of random buttons; branch work-songs, never merged).** Good on P1's doors and at Kraid, but it missed both marks on a second history (F1's door 3 of 6 forks, p 0.023 against a mark of 0.01; Kraid x0.6).
   The looping wasn't what helped. What was left without it, --odd-tries (hold one random button, or press at even odds), does better and is still open: it held up in normal play from whole archives, where --even-draw failed (FINDINGS "--odd-tries holds up"). FINDINGS "Work songs dropped".
-- **Dec 23: three ideas for spending tries where they matter dropped, each by its own test.** *Resting near a front*: middle gain 10 energy, mark 150. *Dreaming in pairs* (your idea): at 300 pairs a room it named 4 of F1's 10 bomb
-  locks, mark half; what it names is well above chance, but it misses too many. *Clearing the list*: no more rooms than ordinary tries from the first Ice Beam holders, and no tries at all for the strong saves at two fronts. Each left a lead: resting
-  comes back if the judge learns a supply's low digit, dreams if hints that miss half the locks are enough for a use, clearing if a rule also asks how strong the traveller is. FINDINGS "Resting near a front, dreaming in pairs, clearing the list".
+- **Dec 23: two ideas for spending tries where they matter dropped, each by its own test; dreaming is NOT dropped.** *Resting near a front*: middle gain 10 energy, mark 150. *Dreaming* (your idea): alive, being tested as a hint for where new
+  ground lies, not as a complete list of locks: lent the Bombs, a small world stood on 12-46 map cells nobody had seen in each of three runs; P1 and F1 meet the mark, OR3 misses it narrowly (FINDINGS "Dreams, second look"). *Clearing the list*: no more rooms than ordinary tries from the first Ice Beam holders, and no tries at all for the strong saves at two fronts. Each left a lead: resting
+  comes back if the judge learns a supply's low digit, clearing if a rule also asks how strong the traveller is. FINDINGS "Resting near a front, dreaming in pairs, clearing the list".
 - **Dec 23: --blank-looks parked, not merged** (branch empty-look, 196897c, default off: a save showing no sprite is as common as its background's colours, not as every blank screen). Blank saves weigh 12,000 times less than they
   should, but in P1 the restarted Kraid save stays starved by its old ground whatever its look. It comes back if --item-age becomes the way runs are played, or if a run with it again keeps a restarted save that gets no tries: first score it
   with --item-age on a run it wasn't tuned on. Also open, not started: SMB runs end up in two-player mode, where a death costs 174 s of Luigi standing still. FINDINGS "Blank screens cost a save 12,000-fold".

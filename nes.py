@@ -98,6 +98,7 @@ def copy_kind(memory, settings):
 def start_game(emulator):
     """From power-on, waits out the intro and presses START a few times: the way into most NES games, reading nothing.
     What comes after (a menu, a name screen) is left to the explorer's own play."""
+    emulator.load(emulator.power_on)  # whatever was played on it before
     emulator.run(frames=3000)
     for _ in range(4):
         emulator.run(button_mask("START"), frames=5)
