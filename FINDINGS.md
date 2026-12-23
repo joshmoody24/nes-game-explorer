@@ -11767,5 +11767,5 @@ row 14 and not up from the Lair.
 - The forecast was +1,900M (500M to 5,500M), so sooner than its whole range: too gloomy a sum, or luck.
 - **P1 beside it: none by about 7,560M**, 890M after the same point.
 - One run against one, and the fork's code is newer (the supply judge) and its seed another: a lead that agrees with the suite's 25x more tries for these saves, not proof.
-- At 6,970M or so 47 live saves of that line stand in (15,6) with 246-262 energy and 6 missiles; none further down yet.
+- At 6,877M, 8M later, 47 live saves of that line stand in (15,6) with 246-262 energy and 6 missiles; none further down yet.
 - Its other marks said nothing: P1 had strong holders in the Lair before the copy (refilled there, 379-399 energy), and got Kraid's killers into Brinstar 1.5M after it.
