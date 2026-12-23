@@ -9,7 +9,7 @@ BOSS_PAYS = World("""
     ################################
     #G.D..S.......................B#
     ################################
-    """, {"B": Fight(hits=8, hurts=2, prize=Prize(capacity=20)), "D": Door(capacity=30)}, junk=20)
+    """, {"B": Fight(hits=8, hurts=2, prize=Prize(capacity=75)), "D": Door(capacity=85)}, junk=20)
 BOSS_PAYS_NO_JUNK = replace(BOSS_PAYS, junk=0)
 
 # (b) A boss that pays nothing but the sign that he is dead, which the door asks for.

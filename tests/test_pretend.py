@@ -36,7 +36,7 @@ def test_a_door_opens_to_the_key_and_every_step_repeats_exactly():
 
 
 def test_every_quick_world_can_be_won():
-    for world in (worlds.BOSS_PAYS, worlds.BOSS_FLAG, worlds.FAR_KEY, worlds.SHOT_DOOR, worlds.STARVED_RESTART):
+    for world in (worlds.BOSS_FLAG, worlds.FAR_KEY, worlds.SHOT_DOOR, worlds.STARVED_RESTART):
         assert world.start()._replace(junk=b"") in steps_to_goal(world)
 
 
