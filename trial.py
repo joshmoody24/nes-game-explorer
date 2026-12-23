@@ -161,7 +161,7 @@ PRETEND_SEEDS, PRETEND_TRIES = 40, 1000  # with 20 seeds a loss of 287 tries aga
 
 
 def pretended(trial, settings, code):
-    """{arm or links.TODAY: {"known": the settings a pretend game knows, "tries": {world: tries to its goal, seed by seed}}}, by the arms' own code."""
+    """{whose settings: {"known": those a pretend game knows, "tries": {world: tries to its goal, seed by seed}}}, by the arms' own code."""
     told = subprocess.run([str(code / "tools/dev"), "python", "-c", PRETEND, json.dumps([PRETEND_SEEDS, PRETEND_TRIES, settings])], cwd=code, capture_output=True, text=True, env=playing(trial, code))
     if told.returncode:
         raise Refused(f"the pretend games can't be played by {code.name}: {told.stderr.strip().splitlines()[-1]}")
@@ -249,7 +249,7 @@ def rehearse(path):
     known, starts = known_states(trial, case_of(trial)), [start_of(trial, start) for start in trial.starts]
     print(f"{trial.question}\n{trial.base} is {commit[:9]}; {', '.join(f'{arm}: {options or chr(34) * 2}' for arm, options in trial.arms.items())}; both: {trial.both or 'nothing'}\n{WHAT_IT_SAYS[trial.kind]}\n", flush=True)
     settings = policies(trial, suite.code_at(commit))
-    found = links.of_the_file(trial, settings, {name: (HERE / name).read_text() for name in RECORD}, pretended(trial, settings, suite.code_at(commit)), compared())
+    found = links.of_the_file(trial, settings, {name: (HERE / name).read_text() for name in RECORD}, pretended(trial, settings | links.shared_alone(trial, settings), suite.code_at(commit)), compared())
     print(links.said(found), flush=True)
     minutes = 0  # a fork takes, at the slowest arm's speed
     kept.mkdir(parents=True, exist_ok=True)

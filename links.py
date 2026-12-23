@@ -49,34 +49,45 @@ def verdict(links):
 def of_the_file(trial, settings, record, played, compared):
     """settings: {arm or TODAY: every setting its options come to}; record: {file name: its text}, of what was tried before; played: how
     they did in the pretend games (trial.pretended); compared: {setting: what set it against its absence} (trial.compared)."""
-    return [*fair(trial, settings), in_the_record(trial, record), *pretend_games(settings, played), *in_both_arms(trial, settings, played, compared)]
+    return [*fair(trial, settings), in_the_record(trial, record), *pretend_games(trial, settings, played), *in_both_arms(trial, settings, played, compared)]
+
+
+def shared_alone(trial, settings):
+    """{name: today's rules with this one setting that every arm has and they don't}: together one can hide what another costs
+    (--item-age hid --keep-unmatched's 369 tries against 194)."""
+    today, control = settings[TODAY], settings[trial.control]
+    return {name: today | {name: value} for name, value in control.items() if value != today[name] and all(settings[arm][name] == value for arm in trial.arms)}
 
 
 def in_both_arms(trial, settings, played, compared):
-    """What the arms share and today's rules don't have: no verdict of this trial can show its harm, so another comparison must."""
-    unseen = "in every arm, so this trial can't show its harm; "
+    """No verdict of this trial can show the harm of what every arm has, so something else must have compared it with today's rule."""
     links = []
-    for name, value in settings[trial.control].items():
-        if value == settings[TODAY][name] or any(settings[arm][name] != value for arm in trial.arms):
-            continue
-        shown = [by for by in ("the pretend games" if name in played[trial.control]["known"] else None, compared.get(name)) if by]
-        links.append(Link(f"shared: {name}", None if shown else False, unseen + (f"compared with today's rule by {' and '.join(shown)}" if shown else "nothing has compared it with today's rule: a trial of its own first")))
+    for name in shared_alone(trial, settings):
+        shown = [compared[name]] if name in compared else []
+        if name in played[name]["known"]:
+            lost = slower(played[name], played[TODAY])
+            shown.append(f"the pretend games{', slower alone in ' + ', '.join(lost) + ': why?' if lost else ', nowhere slower alone'}")
+        links.append(Link(f"shared: {name}", None if shown else False, "in every arm, so this trial can't show its harm; " + (
+            f"compared with today's rule by {' and by '.join(shown)}" if shown else "nothing has compared it with today's rule: a trial of its own first")))
     return links
 
 
-def pretend_games(settings, played):
-    """Gate zero, each arm against today's rules: a rule both arms play by shows in no verdict (one that lost here, 287 tries against
-    160, stood in both). A win counts for nothing: one rule won there and was dead on the real archive the same day."""
+def slower(its, today):
+    """The pretend games these settings take surely more tries in than today's."""
     from scipy.stats import mannwhitneyu
-    links, today = [], played[TODAY]
-    for arm in settings.keys() - {TODAY}:
-        differs, its = {name for name, value in settings[arm].items() if value != settings[TODAY][name]}, played[arm]
-        unknown = differs - set(its["known"])
-        slower = [f"{world} ({np.median(tries):.0f} tries v {np.median(today['tries'][world]):.0f})" for world, tries in its["tries"].items()
-                  if mannwhitneyu(tries, today["tries"][world], alternative="greater").pvalue < 0.05 / len(its["tries"])]
-        said = [f"slower to the goal than by today's rules in {', '.join(slower)}: why?"] * bool(slower) + [f"these games don't know {', '.join(sorted(unknown))}"] * bool(unknown)
-        links.append(Link(f"pretend: {arm}", None if said else True, "; ".join(said) or f"nowhere slower than today's rules in {len(its['tries'])} worlds"))
-    return sorted(links, key=lambda link: link.name)
+    return [f"{world} ({np.median(tries):.0f} tries v {np.median(today['tries'][world]):.0f})" for world, tries in its["tries"].items()
+            if mannwhitneyu(tries, today["tries"][world], alternative="greater").pvalue < 0.05 / len(its["tries"])]
+
+
+def pretend_games(trial, settings, played):
+    """Gate zero, each arm against today's rules. A win counts for nothing: one rule won there and was dead on the real archive the same day."""
+    links = []
+    for arm in trial.arms:
+        unknown = {name for name, value in settings[arm].items() if value != settings[TODAY][name]} - set(played[arm]["known"])
+        lost = slower(played[arm], played[TODAY])
+        said = [f"slower to the goal than by today's rules in {', '.join(lost)}: why?"] * bool(lost) + [f"these games don't know {', '.join(sorted(unknown))}"] * bool(unknown)
+        links.append(Link(f"pretend: {arm}", None if said else True, "; ".join(said) or f"nowhere slower than today's rules in {len(played[arm]['tries'])} worlds"))
+    return links
 
 
 def fair(trial, settings):

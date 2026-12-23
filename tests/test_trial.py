@@ -147,15 +147,19 @@ def test_arms_that_differ_in_two_things_or_in_nothing_say_why(asked):
     assert ok({}, same="why") is ok({"even_draw": True, "item_age": True}, together="why") is None  # a sentence is no proof
 
 
-def test_a_rule_that_loses_a_pretend_game_is_asked_about_though_both_arms_have_it():
-    today = {"item_age": False, "even_draw": False}
-    def ok(tries, known=("item_age",), **both):
-        settings = {links.TODAY: today, "plain": today | both, "even": today | both}
-        games = {arm: {"known": known, "tries": {"FAR_KEY": list(range(100, 120)) if arm == links.TODAY else tries}} for arm in settings}
-        return {link.ok for link in links.pretend_games(settings, games)}
-    assert ok(range(200, 220), item_age=True) == {None}  # slower than today
-    assert ok(range(20), item_age=True) == ok(range(100, 120), item_age=True) == {True}
-    assert ok(range(20), item_age=True, even_draw=True) == {None}  # an option these games don't know
+TODAY = {"item_age": False, "even_draw": False}
+
+
+def games(tries, known=("item_age",)):
+    """What the pretend games told: each's tries in one world, today's from 100 to 119."""
+    return {name: {"known": known, "tries": {"FAR_KEY": list(its)}} for name, its in ({links.TODAY: range(100, 120)} | tries).items()}
+
+
+def test_an_arm_slower_than_today_in_a_pretend_game_is_asked_about_and_a_win_says_nothing(asked):
+    settings = {links.TODAY: TODAY, "plain": TODAY, "even": TODAY | {"item_age": True}}
+    ok = lambda even, **more: [link.ok for link in links.pretend_games(asked, settings, games({"plain": range(100, 120), "even": even}, **more))]
+    assert ok(range(200, 220)) == [True, None] and ok(range(20)) == ok(range(100, 120)) == [True, True]
+    assert ok(range(20), known=()) == [True, None]
 
 
 def test_an_option_in_the_record_is_shown(asked):
@@ -165,11 +169,14 @@ def test_an_option_in_the_record_is_shown(asked):
 
 
 def test_an_option_in_both_arms_is_refused_until_something_compared_it_with_today(asked):
-    today = {"odd_tries": False, "even_draw": False}
-    settings = {links.TODAY: today, "plain": today | {"odd_tries": True}, "even": today | {"odd_tries": True, "even_draw": True}}
-    ok = lambda known=(), compared={}: [link.ok for link in links.in_both_arms(asked, settings, {"plain": {"known": known}}, compared)]
-    assert ok() == [False] and ok(known=["odd_tries"]) == ok(compared={"odd_tries": "suite race 1"}) == [None]
-    assert links.in_both_arms(asked, settings | {"plain": today, "even": today | {"even_draw": True}}, {"plain": {"known": ()}}, {}) == []
+    settings = {links.TODAY: TODAY, "plain": TODAY | {"item_age": True}, "even": TODAY | {"item_age": True, "even_draw": True}}
+    def link(tries=range(100, 120), known=(), **compared):
+        its, = links.in_both_arms(asked, settings, games({"item_age": tries}, known), compared)
+        return its
+    assert link().ok is False and link(item_age="suite race 1").ok is link(known=["item_age"]).ok is None
+    slow = link(range(200, 220), ["item_age"])
+    assert slow.ok is None and "slower alone in FAR_KEY (210 tries v 110)" in slow.said
+    assert links.in_both_arms(asked, settings | {"plain": TODAY, "even": TODAY | {"even_draw": True}}, {}, {}) == []
 
 
 def test_what_races_and_trials_compared_is_read_from_what_they_wrote(tmp_path, monkeypatch):
