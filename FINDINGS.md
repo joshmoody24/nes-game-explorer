@@ -12639,3 +12639,32 @@ Also F4's first errands seed (SE-21): **supplies**, energy proven in the big run
 - **So errands' gain in these games doesn't need --keep-unmatched,** and the keep rule has a cost of its own. Its race must look at bosses first.
 - Worker's look before an errand: 519 of 5,528 saves sent (9.4%) ignored the buttons, nearly all game overs, and cost no try.
 - Live saves in 6M frames: 188,000 to 206,270 with errands, to 203,480 without.
+
+## Why --keep-unmatched is slower: its extra saves are worth nothing in TWO_BOSSES and take 34-57% of the tries. --item-age doesn't hide it: that reading compared the wrong pair (Dec 23 ~15:30; tag: pretend games only, 60 to 400 fresh seeds an arm; code 558dad9; ~/metroid-work/errands/TWO-BOSSES.md, tables by two-bosses/table.py from results/)
+
+The warning two entries up is real. Tries to win, middle seed; each line is the same seeds with and without the rule, everything else alike:
+
+| world, seeds | beside | without the rule | with it | | p |
+|---|---|---|---|---|---|
+| TWO_BOSSES, 1000-1299 | nothing | 196 | 364 | 1.86x | 8e-41 |
+| TWO_BOSSES, 1000-1299 | --item-age | 135 | 222 | 1.64x | 2e-27 |
+| TWO_BOSSES, 1000-1299 | errands | 180 | 344 | 1.91x | 3e-41 |
+| TWO_BOSSES, 6000-6399 | nothing | 202 | 372 | 1.84x | 5e-59 |
+| TWO_BOSSES, 6000-6399 | --item-age | 144 | 216 | 1.49x | 9e-33 |
+| TWO_BOSSES, 0-79 | nothing | 194 | 369 | 1.90x | 3e-14 |
+| TWO_BOSSES, 0-79 | --item-age | 147 | 201 | 1.37x | 4e-06 |
+| STRONG_BOSSES, 4000-4059 | nothing | 246 | 610 | 2.47x | 3e-16 |
+| FAR_KEY, 1000-1199 | nothing | 163 | 241 | 1.48x | 9e-05 |
+| FAR_KEY, 1000-1199 | --item-age | 60 | 80 | 1.31x | 0.0001 |
+| FAR_KEY, 1000-1199 | errands | 180 | 212 | 1.18x | 0.03 |
+| FAR_KEY, 2000-2199 | nothing | 204 | 201 | 0.99x | 0.5 |
+| FAR_KEY, 3000-3499 | nothing | 187 | 207 | 1.11x | 0.005 |
+
+(STRONG_BOSSES: TWO_BOSSES with bosses that need 55 energy. "Errands" without the rule run with --proven-health.)
+
+- **Corrects "beside --item-age no loss, 201 v 194"** (trial, 80 seeds, Dec 23): seeds 0-79 give those very numbers, but 194 is today's rule WITHOUT --item-age. With it today's rule takes 147. --item-age speeds up both; the loss stays.
+- **Corrects "it helps with few strong behind many, 4,736 v 9,266"** (said in passing, not in an entry): that is errands' gain (4,618 with --proven-health). The rule alone: 8,468 v 9,266, p 0.77.
+- **The cause.** With one boss dead 34% of tries begin from extra saves (ones today's rule wouldn't have there), with both dead 57%. The exact chance that such a try ends the stage is 0.02-0.04%, against 1-2% from the others, which are all still there. Most extra ones are a boss behind, kept for a little more energy or shots.
+- **Shown by changing one thing at a time** (300 seeds): extra ones kept but never picked, 196 tries (today 200, the rule 350). What they find thrown away: still slow (324 v 338), so they cost by taking tries, not by breeding. Their tries not counted from 0: slower still (434). Only energy proven: 272.
+- **Real Metroid:** the choice shares a place's tries evenly over its saves, so the number of live saves doesn't thin the tax. Every save made at 1 place in 100 through both rules: extra ones would get 44% of tries in P1 (5.2B frames), 29% in F4's own saves. A floor. How many of them are worth something there (the lift's strong ones are) isn't measured.
+- **The mend, tried in a throwaway copy:** keep them, but only errands start from them. TWO_BOSSES with --item-age and errands: 154 (without the rule 133, unmended 214). A world like Kraid's lift, 84 seeds: --proven-health 9,214, the rule 7,110, with the mend 7,477. Being built on branch errands.
