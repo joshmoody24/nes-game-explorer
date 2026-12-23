@@ -219,7 +219,7 @@ def rehearse(job):
     class Watched(go_explore.Explorers):
         def finished(self):
             found = super().finished()
-            score.came_in(found)
+            score.came_in([segment for _, segment in found])
             score.sample_memory()
             return found
 
