@@ -8,21 +8,11 @@ no edited RAM. With no hand picks, one run from power-on killed Ridley and found
 started from its saves, killed Kraid (Dec 21). Next are Tourian and the credits with no hand picks, and the same explorer
 on other games. `MILESTONES.md` has the evidence.
 
-## The five ideas and where they live
+## Finding your way
 
-- **Save states:** `states.py` packs them, `routes.py` keeps the buttons that reached each, `archive.py` holds them all.
-- **Places:** `places.py` has the words, `nes.py` works a place out from the scroll hardware.
-- **One keep rule:** `keep.py` says which saves at a place stay. What counts as a supply or an item is learned from the run in
-  `hoard.py` and checked in `supplies.py`.
-- **One choice rule:** `choice.py` says which save to try next.
-- **Tries:** `explorers.py` plays them in worker processes, one `emulator.py` each.
-
-Around them:
+`ARCHITECTURE.md` says how it works in seven sentences, which file decides what, and what our words mean. Around the core:
 
 - `go_explore.py` runs one chunk of exploring; `run.py` chains chunks into a full run (its docstring has the settings).
-- `facts.py` is the append-only record of every run, `journal.py` writes it, and `replay.py` rebuilds an archive from it.
-- `game.py` is what the explorer needs to know about one game. `metroid/`, `zelda/` and `smb/` supply it; generic code never
-  imports a game directly.
 - `grading.py` and `metroid/progress.py` say how far a run got. The search never sees them.
 - `tools/lanes` runs long benches from power-on, run by run.
 - `viewer/` is a web page over the facts: each run's tries on its map. Start it with `viewer/serve.sh` on the unit, then
