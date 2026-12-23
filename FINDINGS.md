@@ -11675,7 +11675,7 @@ first brought to that ROOM, if that was later. "Item" is an entry of the run's o
 - **Why not by item set:** a set changes with every pack and every byte of Metroid's pickup log. By P1's end 91% of live saves would stand on renewed ground and take 93% of tries (85% now). By entry it's 68% and 77% (56% now): a
   second pack or tank renews nothing. Counting by place instead of room gives the same shares for 1.6 million numbers kept instead of 14,000.
 - **List changes** (340 lists in P1, about 60 changed item entries): a live save keeps the age it had. The price: ground walked between a pickup and its listing stays old.
-- **It has no effect in Zelda Z1 and SMB S1:** no item was ever listed there. It starts by itself once one is.
+- **It does nothing in SMB, and nothing in the long Zelda run Z1:** no item was ever listed there. **Corrected Dec 22 23:00: young Zelda runs do list items** (bytes 91, 1308 and others, probably junk) for a while, and it acts on those.
 
 | offline, share of tries against today's | P1 (47 moments) | OR3 (15, to 3,335M) |
 |---|---|---|
@@ -11697,4 +11697,8 @@ first brought to that ROOM, if that was later. "Item" is an entry of the run's o
   worthless there: with one worker a fork repeats exactly.
 - **Cost:** none measurable per choice (13 ms a recomputing at 98,000 live saves, on or off), 3 us a kept save. The ages are kept whether it's on or off, so any fork can turn it on. A start or fold made by older code is refused.
 - **Checked:** refA and refB unchanged when off; live equals replayed with it on; P1 folded whole by the code gives the ages a separate script worked out, 98,087 of 98,087.
+- **First suite race** (6500754 with it against without, an hour, 19 versions): 28 v 27, no case settled. To the Lost Woods from power-on **2 v 8**: under a third, so that case is raced again, and a second such result drops the option. In 5 of
+  its 10 forks there an item was listed; it lost all 5. Lava corridor from the whole archive 8 v 1 (the best of 19 cases), first shaft 4 v 5 and 6 v 4 from power-on, Kraid 4 v 0, Ridley 1 v 1, missiles to the door 3 v 3 and 0 v 4 aimed.
+  SMB 4 v 6 is luck: nothing listed. The strong followers' own case crashed on a missing start and runs next.
+- **After Kraid's death, P1 at chunk 66** (another agent's table, weights at one moment): saves with him dead get 2.7x their tries outside his room (2.45% to 6.55%), 0.9x in it.
 - **Would be dropped** if the suite calls a power-on case, the first shaft's crowd or a boss WORSE (or under a third of 8+ duels won, twice), or if the followers' share there stays under 10x.
