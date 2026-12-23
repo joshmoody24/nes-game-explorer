@@ -18,4 +18,7 @@ Read this before you write code. It is what your branch will be reviewed by, so 
 9. Live and replayed are the same; with it off nothing changes (refA, refB); its cost is measured.
 10. Read your whole diff as if a stranger wrote it, by both guides the keeper uses. Mend, then read the whole again, until a full read finds nothing. Then ask for the review, with what you know to be weak in it.
 
-**What you report:** only what you checked, each with how. "Not checked" is a fine answer; a guess that reads like a result isn't.
+**When a mistake is found**
+11. Mending it is half the job. Make it impossible to repeat: a refusal in the code, or a test that fails on the old behaviour. Then look for its brothers elsewhere. A note asking people to be careful doesn't count. If it can't be made impossible, say so and say what would catch it.
+
+**What you report:** only what you checked, each with how. "Not checked" is a fine answer; a guess that reads like a result isn't. Give counts as a table printed by code, with each column named in full, so nobody can read them backwards.
