@@ -12145,3 +12145,29 @@ all counted bytes, mostly junk, decided. It threw away Ridley's kills.
 - **What it can't keep:** a win that raises no byte listed yet (a boss's flag alone). The pretend games hold that fault (tests/test_pretend.py).
 - **Older runs** keep their rule: the code replays them by it (also for a fork or a suite start), and refuses to go on with them by another. Their old counting stays in keep.health for that; no option chooses it.
 - **References:** refA unchanged. refB 26048 saves -> 25550; with the rule before put back, the same code gives the old numbers exactly, so nothing else changed.
+
+## One table that says what each RAM byte is, from experiments: lists of 4-7 bytes, nearly all real, where today's are 58-130; it loses missile room, so it can't replace today's rules yet; NOT BUILT (Dec 23 06:50; tag: offline, 10 stored archives of 3 games, marks first; ~/metroid-work/roles/REPORT.md)
+
+Four experiments. Watch random tries: what rises, what falls? Push opposite buttons: does it go opposite ways, or move with none? Change the byte and press the same buttons: does the picture or the end differ, and in how many rooms?
+Leave the screen: is the change still there? Rows: position, supply, item, flag, scene (what moves by itself), junk, not sure. The odds and the 1000:1 bar are the ones supplies.py and --carried-items have.
+
+| supplies and items listed | table | today | |
+|---|---|---|---|
+| **F4 603M, read by no version before** | energy, missiles, tanks, items | 104 | **missile room called a flag** |
+| **OR3 22M, young, read by no version before** | nothing | 54 | energy and items "not sure" |
+| OR3, P1 (two moments), F1, P3 | the same four or five, once or twice 1 byte more (61, 1189) | 63-130 | P3's today lacks missiles |
+| Zelda Z1 (two moments), Z2 | sword, letter, hearts, rupees, bombs; in Z2 keys and part-hearts too | 58-91 | Z1's today lacks sword and letter |
+| Super Mario | nothing | 15 | loses power, which today has |
+
+- **FAILS its marks.** Nothing today's rules find may be lost: the frozen version lost Metroid's items byte on OR3, the fourth lost missile room on F4. Known bytes: 72% right (mark 70), 7% wrong (mark 5) on the two unread archives; 69% and 11% for the frozen version on four.
+  Three changes were made after failures, so only F4 and OR3 22M test the last one. The frozen version's Z2 list, seven of seven real, was a fair test too.
+- **A byte can be given.** One save with the sword is enough: put into saves of 24 rooms it matters in 24. --carried-items needed holders to walk there.
+- **Can't be told apart:** rupees and keys from items (nobody in Zelda ever spent one); door flags from junk; enemies' health from anything that moves; anything in a young run.
+- **Byte 44 (the countdown):** never a supply in nine readings. A supply needs three yeses here (only falls, matters, still there after leaving); today's judge takes any one.
+- **Two bytes that are one number can be found.** When a supply falls, the low digit goes up at that step; full, it takes the loss itself; and it stays after leaving. Metroid's 262 under 263 (51 of 60), Zelda's 1648 under 1647 (115 of 120); missiles have none, rightly.
+  A "just been hit" timer passes the first two and fails the last. By its own row 262 is "scene", wrong. Compare high first. To add it to other supplies, count which value it is among those ever held (16 is the 11th, so 100 energy counts as ten times 10).
+- **Price:** 5-10M frames, 1.5-5 minutes on one core; the later versions 9-22M (mark 20M), 48M in Z1 840M.
+- **Ignoring now, bringing back later works for kept saves:** P3's 1,000 most armed retired saves, one a place, played again from their buttons in 18 s on one core, all 1,000 with exactly their missiles. All 336,276: 35M frames.
+  Who was armed is noted only for the 41% of saves made while missiles were listed; every kept save again is 188M frames.
+- **For finds turned away:** note a try when a byte that tries hardly move ends on a value nobody had: 1.25% of 6,000 tries in P3, 0.75% of the last fifth (an overcount: only live saves' values were known). It would keep the first of Ridley's kills, not the later ones, and no new mix of old values.
+- **First step, if wanted (default off):** only keep.health listens: settled supplies and items add, scene and junk don't, "not sure" adds as today, energy's digits in order. The hoard list and item sets stay, so nothing needs bringing back.
