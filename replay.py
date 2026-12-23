@@ -23,11 +23,11 @@ import facts
 import hoard
 import keep
 import replay_cache
-from archive import Archive
+from archive import JUDGES, Archive
 from places import read
 from routes import ROOT
 from states import Store
-from supplies import GEAR, GEAR_QUESTIONS, Evidence
+from supplies import Evidence
 
 SAVE, RETIREMENT, TRY, RELEARN = range(4)  # the order of what happened at one frame count of one chunk
 # An event's place in the order is (frames, chunk, event, order among those: a save's row, a retirement's or list's order
@@ -203,9 +203,9 @@ def checkpoint(connection, run, archive):
     return replay_cache.costs(connection, run)["write seconds"]
 
 
-# What a fold's archive lacks that a live one holds: what load_the_rest gives a replay afterwards, and live statistics a
-# resume starts afresh (tests/test_replayed_equals_live.py's SHOWN_OTHERWISE).
-NOT_FOLDED = ("tally", "in_play", "anchors", "anchor_log", "supply_verdicts", "gear_verdicts", "retired_rows")
+# What a fold's archive lacks that a live one holds: what load_the_rest gives a replay afterwards, and
+# what a chunk clears as it ends.
+NOT_FOLDED = ("tally", "in_play", "anchors", "anchor_log", *JUDGES, "retired_rows")
 
 
 def _live_fold(connection, run, archive):
@@ -360,10 +360,13 @@ def load_the_rest(connection, run, archive):
     """What the archive carries besides its saves, as run's facts hold it last (a run importing run's saves takes it too: go_explore.imported)."""
     archive.tally = facts.tally(connection, run)
     archive.in_play = facts.outside_pickups(connection, run)
-    # Only the not-gear verdicts are in the facts (the list's marks), not when they were judged: judged again once the
-    # saves made double from here, never sooner than the run would have.
-    not_gear = hoard.not_gear(archive.hoard_list)
-    archive.gear_verdicts = Evidence(GEAR_QUESTIONS, dict.fromkeys(not_gear, GEAR[False]), dict.fromkeys(not_gear, len(archive.places)))
+    evidence = facts.evidence(connection, run)
+    if not evidence:
+        print(f"run {run}'s facts are from before its judges' evidence was kept: they start afresh, as every resume did then", file=sys.stderr, flush=True)
+    for name, (questions, odds, made) in evidence.items():
+        if questions == getattr(archive, name).questions:  # else other code's answers, which don't add up with this code's
+            # An import has made fewer saves than its source had: asked again once those double, not the source's.
+            setattr(archive, name, Evidence(questions, odds, {key: min(at, len(archive.places)) for key, at in made.items()}))
     for look, origin in facts.anchors(connection, run):
         archive.adopt_anchor(look, origin)
 

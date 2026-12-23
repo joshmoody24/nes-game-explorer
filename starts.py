@@ -5,7 +5,7 @@ go on from the same archive (suite.py). replay.compact's files open only under t
 A start is a facts file (facts.py) holding the live saves' states, the small tables of the run and the runs it comes
 from, and the archive itself (table archive), pickled: each object as its class's name and its attributes. It opens
 under other code as long as the names agree (checked); a commit that changes an attribute of what the archive holds must
-say here how an older start gets it (GONE). What the run had judged (JUDGED) isn't kept: that code changes most, and a fork
+say here how an older start gets it (GONE). What the run had judged (archive.JUDGES) isn't kept: that code changes most, and a fork
 judges for itself off the clock.
 
 extract makes one from a run's full facts at any past frame count. The states of saves retired since are gone from the
@@ -32,14 +32,13 @@ import game
 import hoard
 import replay
 import states
-from archive import Archive
+from archive import JUDGES, Archive
 from controls import FRAMES_PER_STEP, actions
 from emulator import Emulator
 from places import room_of
 
 SMALL = ("hoardings", "tallies", "acquisitions", "outside_pickups")  # per run: what a fork reads beside the archive
 GONE = {"attention": ("found", "took_over"), "crowds": ("live_at",)}  # attributes older starts hold that later code dropped, by Archive field
-JUDGED = ("supply_verdicts", "gear_verdicts")  # Archive fields a start leaves to the code that opens it
 PLAYED_AT_ONCE = 200  # saves a job plays before it hands the rest of its branch back, so a long branch spreads over the pool
 
 
@@ -87,7 +86,7 @@ class Reader(pickle.Unpickler):
 
 def packed(archive):
     store = {"keys": archive.states.keys, "alive": archive.states.alive}
-    return zstandard.ZstdCompressor(threads=-1).compress(pickle.dumps((dataclasses.replace(archive, states=None, **dict.fromkeys(JUDGED)), store), 5))
+    return zstandard.ZstdCompressor(threads=-1).compress(pickle.dumps((dataclasses.replace(archive, states=None, **dict.fromkeys(JUDGES)), store), 5))
 
 
 def unpacked(blob):
@@ -99,7 +98,7 @@ def unpacked(blob):
     archive.states = states.Store(None)
     vars(archive.states).update(store)
     code = Archive(states=states.Store(None))
-    for field in JUDGED:
+    for field in JUDGES:
         setattr(archive, field, getattr(code, field))
     for field, names in GONE.items():
         for name in names:
@@ -314,7 +313,7 @@ def replayed(cut, run, played):
     live = fold.archive.rows.at(np.flatnonzero(fold.archive.active.view())).tolist()
     with cut:
         cut.executemany("INSERT INTO states VALUES (?, ?, ?)", ((run, row, played[row]) for row in live))
-        cut.execute("INSERT INTO tallies VALUES (?, ?, ?)", (run, facts.frames_so_far(cut, run), zlib.compress(pickle.dumps(tally))))
+        cut.execute("INSERT INTO tallies (run, at_frames, tally) VALUES (?, ?, ?)", (run, facts.frames_so_far(cut, run), zlib.compress(pickle.dumps(tally))))
     archive = fold.finished(cut, run)
     replay.load_the_rest(cut, run, archive)
     return archive

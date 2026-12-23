@@ -100,7 +100,7 @@ def test_a_start_opens_though_the_class_it_had_judged_with_is_gone(monkeypatch):
     with monkeypatch.context() as then:
         gone = type("Verdicts", (), {"__module__": "supplies"})
         then.setattr("supplies.Verdicts", gone, raising=False)
-        then.setattr(starts, "JUDGED", ())  # as starts were written then
+        then.setattr(starts, "JUDGES", ())  # as starts were written then
         archive.supply_verdicts = gone()
         blob = starts.packed(archive)
     assert vars(starts.unpacked(blob).supply_verdicts) == vars(Archive(states=states.Store(None)).supply_verdicts)

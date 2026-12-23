@@ -30,7 +30,7 @@ import replay
 import replay_cache
 import supplies
 import states
-from archive import Archive
+from archive import JUDGES, Archive
 from choice import Choice
 from column import Column, Forgotten
 from explorers import Settings
@@ -48,10 +48,10 @@ BARE_WARD = [[], ["--place-grain", "0.5"], ["--place-tries", "--plain-tries"], [
 pytestmark = pytest.mark.filterwarnings("ignore:invalid value encountered in divide")  # hoard's log line on a tally of no steps
 
 
-# Archive fields compared some other way below (states, routes, tally), or not facts of the run: the run id (a fork's
-# replay is numbered as the fork), and the supply and gear verdicts (live; what they decided is the stored hoard list).
+# Archive fields compared some other way below (states, routes, tally, evidence), or not facts of the run: the run id (a
+# fork's replay is numbered as the fork).
 # Every other field is compared, new ones included.
-SHOWN_OTHERWISE = {"states", "routes", "paths", "tally", "run", "supply_verdicts", "gear_verdicts"}
+SHOWN_OTHERWISE = {"states", "routes", "paths", "tally", "run", *JUDGES}
 
 
 def described(archive):
@@ -66,6 +66,9 @@ def described(archive):
     out["path lengths"] = [(i, archive.path_length(i)) for i, _ in archive.paths.items()]
     out["states"] = [(i, archive.state(i)) for i, _ in archive.paths.items()]
     out["tally steps"] = archive.tally["steps"]
+    for name in JUDGES:
+        judge = getattr(archive, name)
+        out[name] = (judge.questions, {key: np.asarray(odds).tolist() for key, odds in judge.odds.items()}, judge.made)
     for watcher in archive.watchers():
         out |= {f"{type(watcher).__name__}.{name}": plain(value) for name, value in vars(watcher).items()}
     return out
@@ -313,11 +316,12 @@ def begun(script, database, monkeypatch):
     """A run of the made-up game whose tries are the script's, about to start: (its explorer, its facts, chunk number -> that chunk's order)."""
     game = Game()
     listed = set(ITEM_BYTES)
+    judged = np.random.default_rng([script.seed, 2])
     writes = np.random.default_rng([script.seed, 1])  # apart from the script's: its sequence stays the same
     monkeypatch.setattr(replay_cache, "worth_writing", lambda *_: bool(writes.random() < 0.5))  # checkpoints at random
     monkeypatch.setattr(go_explore, "Explorers", lambda count, settings, _: Tries(script, count, settings))
     monkeypatch.setattr(go_explore.Forgetting, "AT_LEAST", 5)
-    monkeypatch.setattr(supplies, "supply_test", lambda *_: lambda listed: {byte: [] for byte in listed})  # the made-up game cannot run the probe tries
+    monkeypatch.setattr(supplies, "supply_test", lambda *_: lambda listed: {byte: judged.normal(size=(judged.integers(0, 4), len(supplies.QUESTIONS))) for byte in listed})  # the made-up game cannot run the probe tries
     monkeypatch.setattr(supplies, "changes_play", lambda emulator, settings, sites, entry, map_: hoard.mask(entry) == 1)
     monkeypatch.setattr(supplies, "gear_candidates", lambda held_by: sorted(held_by))  # the made-up run has few holders
     monkeypatch.setattr(hoard, "hoard_list", lambda tally, freezes, items=(), refill=False, junk=(), proven=None:

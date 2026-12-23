@@ -18,6 +18,7 @@ from shared_places import WorkerLog
 from states import Store, pack, unpack
 
 UNKNOWN_PATH_LENGTH = 10**9  # ranks a save from an older run's facts, whose path is unknown, below any save with one
+JUDGES = ("supply_verdicts", "gear_verdicts")  # Archive's fields that are supplies.Evidence
 
 
 @dataclass
@@ -38,8 +39,8 @@ class Archive:
     holdings: Column = field(default_factory=lambda: Column(object))  # see GAME.holdings
     copy_kinds: Column = field(default_factory=Column)  # see GAME.copy_kind
     inherits: Column = field(default_factory=lambda: Column(bool))  # whether each save took over the tries of the save it replaced
-    supply_verdicts: Evidence = field(default_factory=Evidence)  # live; what they decided is the stored hoard list
-    gear_verdicts: Evidence = field(default_factory=lambda: Evidence(GEAR_QUESTIONS))  # likewise (--gear-items: its NOT_GEAR marks)
+    supply_verdicts: Evidence = field(default_factory=Evidence)  # which spendables are supplies
+    gear_verdicts: Evidence = field(default_factory=lambda: Evidence(GEAR_QUESTIONS))  # which item entries are gear (--gear-items)
     active: Column = field(default_factory=lambda: Column(bool))  # False once another visit to the same place beats it
     index: dict = field(default_factory=dict)  # place -> positions of its live visits in the lists above (every place ever kept at has an entry)
     positions: Column = field(default_factory=lambda: Column(object))  # each visit's exact dead-reckoned position (scroll places), or None
