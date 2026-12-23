@@ -51,8 +51,8 @@ FORKS, RESULTS, LEDGER = HOME / "forks.jsonl", HOME / "results.txt", HOME / "led
 # What the full runs run with (F4.settings.json): both arms, unless one says "without".
 SETTINGS = ["--keep-saves", "10000000"]
 WORKERS = 2  # per fork: more forks at once answer sooner than faster forks
-LANES = 8  # forks at once: with their main processes ~19 of the unit's 24 threads
-MEMORY = "3G"  # per fork
+LANES = int(os.environ.get("SUITE_LANES", 8))  # forks at once: with their main processes ~19 of the unit's 24 threads. Fewer on a share of it
+MEMORY = os.environ.get("SUITE_FORK_MEMORY", "3G")  # per fork: Zelda's big archives take 1.2 to 2
 RELEARN_COUNTS = False  # --relearn-counts: relearning is on the clock (suite_fork.Watch.uncounted)
 STARTS_AT_ONCE = 3  # an arm's own (fit_starts): each one process, up to ~7 GB
 PROCESSES = 16  # that play a run's saves again (starts.extract), with no race beside them
