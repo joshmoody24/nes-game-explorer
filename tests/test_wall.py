@@ -47,11 +47,9 @@ def looked(own=0, back=None, lent=0, arrived=0, kept=0, had=10 ** 5, still_play=
 
 
 @pytest.fixture
-def at_power_on():
-    """A process has one core, and another test may have put another game in it."""
-    workers.emulator.cache_clear()
-    yield
-    workers.emulator.cache_clear()
+def at_power_on(monkeypatch):
+    """An emulator of its own, as in a program just begun."""
+    monkeypatch.setattr(workers, "_mine", None)
 
 
 def ok(result, name):
