@@ -12057,3 +12057,34 @@ A mission = a holder of an item set to a room others have stood in and no holder
 - On the known case it picks strong Kraid-dead saves to Ridley over Ridley-dead ones to Kraid (7,200 v 11,200 tries, fights included). With 200+ energy asked for, walking only, that holds in 88% of draws with every cost off by about 5x; without energy in 44%. Whether Ridley falls without High Jump isn't known.
 - No save ever lost an item to another in 60M saves, and none held Ice and Wave together. They replace each other in the game: compare sets, don't count.
 - Zelda not judged: the item lists there are too poor.
+
+## Pretend games: main's known faults show up in seconds; a call for help from the front mends the few-strong-among-many world 3-5x, and still needs its real test (Dec 23; tag: pretend worlds only, no NES play; ~/metroid-work/toy)
+
+`pretend.py` is a tiny game, `pretend_worlds.py` its worlds, played by the real keep rule and choice. `python -m checks.pretend_check` prints the table.
+
+**Faults reproduced** (40 seeds unless said): a boss win thrown away by junk (27 of 61 kept, 20 of 21 with --higher-counters, 20 seeds); a win that sets a flag nobody has listed (51 of 176 kept, not mended by it); a far key's old ground
+(186 tries, 58 with --item-age); a strong line behind a weak one (1,602 tries v 1,754 with --item-age, 200 seeds); a door's shots drowned by junk (never, 20 of 20); a wide dead end (2,189 tries, 110 without it); a restart on an empty screen (never in 30 of 40).
+
+**One keep rule: stopped.** keep.py's four functions fold into three, 7 lines shorter, with the same answer on 200,000 random visits under all three rules. go_explore still needs `rivals`, so nothing is gained. keep.py already is the one rule.
+
+**Aim.** FEW_BEHIND_MANY has (15,6)'s shape: a weak line is through a hard passage, 4 strong saves before it stand among 1,200, get 0.3% of tries (an even split: 0.3%). Best single factor to leave out: age, 1.9x (2.7x is the real ceiling there).
+Rules were picked on seeds 0-19; these are seeds 100-139, 12,000 tries at most. Tries per win = all tries / wins.
+
+| rule | tries per win | never |
+|---|---|---|
+| today | 14,300 | 15 of 40 |
+| no age | 7,500 | 1 |
+| **calls**: on a coin, start from the nearest place back along the picked save's line whose save holds more energy | 4,900 | 2 |
+| placebo: any place back along its line | 3,900 | 0 |
+| owed: half the tries where a known road would bring more than stands at its end | 4,400 | 1 |
+| half by kind: half the tries split evenly over room x items x doubling of energy | 11,000 | 13 |
+| **calls + half by kind** | 2,500 | 0 |
+
+- **The placebo does as well there**, so that world doesn't show that strength matters, only that going back along a front's line does. With a long winding road past the passage (the front 12 saves on, 20 seeds): today 74,000 (3 wins), calls 9,900,
+  any place back 15,500, the nearest place back 31,600, calls + kind 7,500, any place + kind 7,500. Calls against any place back isn't settled.
+- **Harm, nine other worlds, 40 seeds:** calls alone is worse in the dead end (never 9 v 1, p 0.05), no worse elsewhere. Calls + kind is worse nowhere (new ground hall after hall: 958 v 920 tries, p 0.8) and 2x faster in the dead end, 2.3x for the far key.
+- **Tried and no better than 2x on the tuning seeds:** leagues, a share per room, per kind, 1 / tries per room since its last find, --item-age. Stronger first by rank: never, 20 of 20.
+- **Half by kind can't be what mends (15,6):** the real archive has far more kinds than 100 or so, so an even share is tiny, and "each screen x item set an equal share" was null in real play (Dec 18). Calls doesn't thin with the archive: it gets
+  half of what the front gets.
+- Limits: 1,200 saves, not 160,000; lines of 3-20 saves, not hundreds; energy is the only supply, with no junk; the world was tuned until today's rule was slow and no factor mended it.
+- **Next, offline:** P1-item-age's archive, share of tries calls sends to the strong saves at (15,6). Under 0.3% (21x today's): drop it. Placebo: any place back along the line.
