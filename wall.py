@@ -48,6 +48,7 @@ from looks import visible
 from nes import BLOCK
 from places import read
 from shared_places import Known
+from suite_fork import module_from
 
 GAME = game.current()
 ARMS = {"own": "their own habits", "odd": "--odd-tries", "even": "even odds", "lent": "own habits, supplies lent", "cut": "own habits, supplies cut"}
@@ -64,6 +65,7 @@ CHANCE = 0.01  # ... with this chance or less that it doesn't, over everything c
 KEPT_TOO_FEW = 0.2  # keeping is the wall when surely fewer of the arrivals than this would be kept
 ARRIVALS = 5  # tries that arrived, to judge keeping by
 ENOUGH = 1  # arrivals the group's tries should have brought so far: below it, too few tries is a reason
+STEPS_ON = 10  # the same where the goal is more than one try away: kept steps onto new ground they should have made so far
 
 
 @dataclasses.dataclass(frozen=True)
@@ -107,13 +109,13 @@ def facts_at(path):
 
 @functools.cache
 def words():
-    """What an expression can name: everything in the game's own files, and its hard spots."""
-    found = {}
-    for file in ("memory", "grading", "cases"):
-        try:
-            found |= vars(importlib.import_module(f"{game.current_name()}.{file}"))
-        except ModuleNotFoundError:  # not every game has all three
-            pass
+    """What an expression can name: everything in the game's own files, and its hard spots. The graders are those beside this file:
+    with --code they may be newer than the run's own."""
+    folder = Path(__file__).resolve().parent / game.current_name()
+    found = vars(importlib.import_module(f"{game.current_name()}.memory")).copy() if (folder / "memory.py").exists() else {}
+    for file in ("grading", "cases"):
+        if (folder / f"{file}.py").exists():
+            found |= vars(module_from(folder / f"{file}.py", f"asked_{file}"))
     spots = {case["name"]: case for case in found.get("CASES", ())}
     return found | {"case_at": lambda name: spots[name]["at"], "case_passed": lambda name: spots[name]["passed"]}
 
@@ -235,7 +237,7 @@ def look(path, run, group, goal="", steps=None, options=(), supplies_named=(), t
         alone = Counter(pool.map(left_alone, [save.state for save in saves], chunksize=8))
         read_in = time.time() - began
         amounts = {arm: dict(zip(proven, live.supplies_at(share))) for arm, share in (("lent", 99), ("cut", 10))}
-        outcomes = play(pool, question, saves, amounts, tries, seconds, cores, seed)
+        outcomes = play(pool, question, saves, amounts if proven else {}, tries, seconds, cores, seed)
     ground = live.places_of_equals()
     told = {arm: [counted(t, live, ground) for t in done] for arm, done in outcomes.items()}
     own = "odd" if getattr(settings, "odd_tries", False) else "own"
@@ -261,21 +263,33 @@ def as_the_run_plays(connection, run, options, supplies_named):
         notes.append(f"the run played with {', '.join(missing)}, which this code doesn't have: --code <the run's checkout>")
     flags = [f"--{name.replace('_', '-')}" for name, on in policy.items() if on is True and name in {f.name for f in dataclasses.fields(go_explore.Policy)}]
     args, settings = go_explore.parse_arguments(["wall", *flags, "--place-grain", str(policy.get("place_grain", 1)), *options])
-    listed, evidence = facts.latest_hoarding(connection, run)[1], facts.evidence(connection, run).get("supply_verdicts")
-    marked = {int(e.rstrip("+")) for e in listed.split(",") if e.endswith("+")}
-    judged = {int(key) for key, odds in evidence[1].items() if np.max(odds) >= supplies.SURE} if evidence else set()
-    named = {int(byte) for byte in supplies_named}
-    if not (marked | judged | named):
-        notes.append("the run proved no supply: its spendable entries stand in for them (--supplies names them)")
-    if left_out := (marked | judged) - named if named else set():
-        notes.append(f"proven in the run, left out by --supplies: {sorted(left_out)}")
-    if marked and not hasattr(hoard, "PROVEN"):
+    listed = facts.latest_hoarding(connection, run)[1]
+    here, before = proven_in(connection, run), proven_before(connection, run)
+    if before - here:
+        notes.append(f"proven in the run it comes from, not in this one: {', '.join(map(named, map(str, sorted(before - here))))}")
+    if not (here | before or supplies_named):
+        notes.append("no supply is proven: who is strong is told by items alone, and none is lent or cut (--supplies names them)")
+    if "+," in f"{listed}," and not hasattr(hoard, "PROVEN"):
         raise SystemExit("this run's hoard list marks its proven supplies, and this code can't read that: --code <the run's checkout>")
     if hasattr(hoard, "PROVEN") and options and policy_marks_proven(args):
-        listed = hoard.marked(listed, set(map(str, marked | judged)), hoard.PROVEN)
+        listed = hoard.marked(listed, set(map(str, here)), hoard.PROVEN)
     settings, _ = go_explore.player_settings(workers.emulator(), GAME.start_game(workers.emulator()), dataclasses.replace(settings, hoard_list=listed))
     rule = go_explore.policy_of(args).keep_rule if options else last_rule(connection, run, policy)
-    return settings, rule, sorted(named or marked | judged or {hoard.byte(e) for _, e in hoard.spendable_entries(listed)}), notes
+    return settings, rule, sorted(map(int, supplies_named)) or sorted(here | before), notes
+
+
+def proven_in(connection, run):
+    """The bytes a run's judge proved to be supplies: marked so in its hoard list, or by its evidence."""
+    listed, evidence = facts.latest_hoarding(connection, run)[1], facts.evidence(connection, run).get("supply_verdicts")
+    return ({int(entry[:-1]) for entry in listed.split(",") if entry.endswith("+")}
+            | {int(key) for key, odds in (evidence[1].items() if evidence else ()) if np.max(odds) >= supplies.SURE})
+
+
+def proven_before(connection, run):
+    """What the runs it comes from proved. Its own judge can take that back where every save is strong: F4's small worlds lost
+    energy so (FINDINGS Dec 23)."""
+    parent = facts.parent_run(connection, run)
+    return set() if parent is None else proven_in(connection, parent) | proven_before(connection, parent)
 
 
 def policy_marks_proven(args):
@@ -336,13 +350,13 @@ def rooms_of(saves):
 
 def play(pool, question, saves, amounts, tries, seconds, cores, seed):
     """{arm: its Trys}: up to tries an arm, fewer when seconds are over. Every arm plays the same starts and seeds."""
-    began, rng, outcomes = time.time(), np.random.default_rng(seed), {arm: [] for arm in ARMS}
+    began, rng, outcomes = time.time(), np.random.default_rng(seed), {arm: [] for arm in ARMS if arm in amounts or arm not in ("lent", "cut")}
     drawn = [(saves[int(rng.integers(len(saves)))], (seed, k)) for k in range(tries)]
     batches = [drawn[k:k + BATCH] for k in range(0, tries, BATCH)]
     for k in range(0, len(batches), 2 * cores):
         if time.time() - began > seconds:
             break
-        for arm, done in pool.map(functools.partial(played, question), [(arm, batch, amounts.get(arm, {})) for batch in batches[k:k + 2 * cores] for arm in ARMS]):
+        for arm, done in pool.map(functools.partial(played, question), [(arm, batch, amounts.get(arm, {})) for batch in batches[k:k + 2 * cores] for arm in outcomes]):
             outcomes[arm] += done
     return outcomes
 
@@ -449,12 +463,13 @@ def helps(told):
         return Counter(name for t in tries for name in t.passed) + Counter(("block", *block) for t in tries for block in t.blocks)
     own, best = steps(told["own"]), {}
     for lever, arms in (("buttons", ("even", "odd")), ("strength", ("lent",))):
+        arms = [arm for arm in arms if told.get(arm)]
         gains = [gain(name, arm, steps(told[arm]), own, told) for arm in arms for name in steps(told[arm])]
         clear = [g for g in gains if g["chance"] * len(gains) <= CHANCE and g["times"] >= BETTER]
         asked = [g for g in clear if not isinstance(g["step"], tuple)]
         best[lever] = min(asked or clear, key=lambda g: g["chance"], default=None)
-    survive = {arm: sum(not t.died for t in told[arm]) for arm in ("own", "lent")}
-    if not best["strength"] and is_better(survive["lent"], len(told["lent"]), survive["own"], len(told["own"])) <= CHANCE and died_share(told["own"]) >= BETTER * max(died_share(told["lent"]), 0.01):
+    survive = {arm: sum(not t.died for t in told.get(arm, ())) for arm in ("own", "lent")}
+    if told.get("lent") and not best["strength"] and is_better(survive["lent"], len(told["lent"]), survive["own"], len(told["own"])) <= CHANCE and died_share(told["own"]) >= BETTER * max(died_share(told["lent"]), 0.01):
         best["strength"] = {"step": "outliving the try", "arm": "lent", "did": survive["lent"], "of": len(told["lent"]), "own did": survive["own"], "own of": len(told["own"]),
                             "times": died_share(told["own"]) / max(died_share(told["lent"]), 1 / len(told["lent"])), "chance": is_better(survive["lent"], len(told["lent"]), survive["own"], len(told["own"])), "pressed": {}}
     return best
@@ -498,29 +513,43 @@ def links(r):
     alike = [byte for byte, s in r["supplies"].items() if s["all live"]["least"] * 2 > s["all live"]["most"]]
     lost = [b for b, p in r["buttons"].items() if p["group"] is not None and p["group"] < LOST * p["even"]]
     better, stronger = r["helps"]["buttons"], r["helps"]["strength"]
-    goal = GOAL if r["goal"] != GROUND else GROUND
+    goal = GROUND if r["goal"] == GROUND else GOAL
     did, of = passed[own].get(goal, 0), tries[own]
     low, high = between(did, of)
+    played = sum(tries[arm] for arm in ("own", "odd"))
     share, had = r["share"], r["share"] and r["share"]["all"]["group"]
     at_goal, on_ground = r["kept"][GOAL], r["kept"][GROUND]
-    few_kept = lambda k: k["tries that arrived"] >= ARRIVALS and between(k["with one kept"], k["tries that arrived"])[1] < KEPT_TOO_FEW
     where = GOAL if at_goal["with one kept"] or few_kept(at_goal) or not on_ground["tries that arrived"] else GROUND  # a few arrivals at the goal, none kept, say less than hundreds on the way
+    steps_on = on_ground["with one kept"] / played  # kept steps onto new ground, a try
     arrived, kept, beaten = (r["kept"][where][k] for k in ("tries that arrived", "with one kept", "beaten by"))
     return [
         link("group", True, r["saves"], 1, f"{r['saves']} live saves, most in {next(iter(r['rooms']))}"),
         link("alive", plays >= 0.5, round(plays, 3), 0.5, f"{plays:.0%} still play when left alone for {SECONDS_ALONE} s"),
-        link("listed", None if alike and not unlisted else not unlisted, len(unlisted), 0,
+        link("listed", None if not r["supplies"] or alike and not unlisted else not unlisted, len(unlisted), 0,
              f"not on the hoard list: {', '.join(map(named, unlisted))}" if unlisted else
-             f"every live save holds nearly as much of {', '.join(map(named, alike))}: a judge asked here sees no difference and may call it junk" if alike else "what the group is strong in is listed"),
+             f"every live save holds nearly as much of {', '.join(map(named, alike))}: a judge asked here sees no difference and may call it junk" if alike else "what the group is strong in is listed" if r["supplies"] else "no supply is proven"),
         link("buttons", False if better and lost else None if better or lost else True, better and round(better["times"], 1), BETTER,
              f"lost: {', '.join(lost) or 'none'}; " + (told_gain(better) if better else "other habits don't get further")),
-        link("share", None if had is None or not did else had * did / of >= ENOUGH, had, round(ENOUGH * of / did) if did else None,
-             "no tries in these facts" if had is None else f"{had:,} tries so far; " + (f"{goal} takes about {of / did:,.0f}" if did else f"{goal} wasn't reached, so what it takes isn't known")),
+        link("share", None if had is None else had * did / of >= ENOUGH if did else False if 0 < had * steps_on < STEPS_ON or had == 0 else None, had,
+             round(ENOUGH * of / did) if did else round(STEPS_ON / steps_on) if steps_on else None,
+             "no tries in these facts" if had is None else f"{had:,} tries so far; " + (
+                 f"{goal} takes about {of / did:,.0f}" if did else f"{goal} is more than one try away, and a kept step onto new ground takes about {1 / steps_on:,.0f}" if steps_on else
+                 f"{goal} wasn't reached and takes more than {1 / high:,.0f}")),
         link("passes", bool(did), did, 1, f"{did} of {of:,} tries reached {goal} ({low:.2%} to {high:.2%})"),
-        link("kept", None if arrived < ARRIVALS else not few_kept(r["kept"][where]), kept, arrived,
+        link("kept", None if arrived < ARRIVALS or goal == GOAL and turned_away_on_the_way(r) else not few_kept(r["kept"][where]), kept, arrived,
              f"of {arrived:,} tries that arrived at {where} {kept:,} brought a save that would be kept" + (f"; the others lose to {beaten[0][0]}" if beaten else "")),
-        link("strength", not stronger, stronger and round(stronger["times"], 1), BETTER, told_gain(stronger) if stronger else "with more of the proven supplies they get no further"),
+        link("strength", None if "lent" not in tries else not stronger, stronger and round(stronger["times"], 1), BETTER, told_gain(stronger) if stronger else "no proven supply to lend" if "lent" not in tries else "with more of the proven supplies they get no further"),
     ]
+
+
+def few_kept(k):
+    """Whether surely too few of the tries that arrived (kept_of) brought a save the rule would keep."""
+    return k["tries that arrived"] >= ARRIVALS and between(k["with one kept"], k["tries that arrived"])[1] < KEPT_TOO_FEW
+
+
+def turned_away_on_the_way(r):
+    """Only a guess at the wall: ground new to the group needn't lead to its goal."""
+    return not r["kept"][GOAL]["tries that arrived"] and few_kept(r["kept"][GROUND])
 
 
 def told_gain(g):
@@ -530,22 +559,24 @@ def told_gain(g):
 
 def verdict(r):
     """The wall and the one behind it. In the order a save meets them: one that is dead gets nowhere; arrivals turned away stay so
-    whatever else is mended, if the group had the tries to arrive; then what makes it arrive more often; then tries; then nothing did."""
+    whatever else is mended, if the group had the tries to arrive; so do those whose strength the hoard list leaves out; then what makes it arrive more often; then tries; then nothing did."""
     link = {l["link"]: l for l in r["links"]}
     reached, turned_away = link["passes"]["ok"], link["kept"]["ok"] is False
     few_tries = link["share"]["ok"] is False
     found = [
         ("alive", "sure", link["alive"]["ok"] is False),
         ("keeping", "sure" if link["kept"]["needed"] >= 10 * ARRIVALS else "likely", turned_away and not few_tries),
+        ("supplies", "likely", link["listed"]["ok"] is False),
         ("strength", "likely" if not reached else "a guess", link["strength"]["ok"] is False and (r["helps"]["buttons"] is None or r["helps"]["strength"]["chance"] < r["helps"]["buttons"]["chance"])),
         ("buttons", "sure" if link["buttons"]["ok"] is False and not reached else "likely", link["buttons"]["ok"] is False),
+        ("keeping", "a guess", r["goal"] != GROUND and not reached and turned_away_on_the_way(r)),
         ("tries", "likely", few_tries),
         ("keeping", "likely", turned_away),
         ("tries", "a guess", reached and link["share"]["ok"] is None),
-        ("skill", "a guess", not reached),
+        ("skill", "likely" if r["share"] and r["share"]["all"]["group"] * between(0, r["tries"][r["played as"]])[1] >= ENOUGH else "a guess", not reached),
     ]
     walls = [(name, sure) for name, sure, so in found if so]
-    others = [name for name, _ in walls if name != walls[0][0]] if walls else []
+    others = [name for name, _ in walls if name != walls[0][0]]
     return {"wall": walls[0][0] if walls else "none seen", "how sure": walls[0][1] if walls else "a guess", "behind it": others[0] if others else None}
 
 
@@ -573,8 +604,8 @@ def page(r):
     for name, k in r["kept"].items():
         yield f"   {name}: {k['tries that arrived']:,} tries arrived, {k['with one kept']:,} with a save that would be kept; finds kept {percent(k['finds kept'], k['finds'])}"
         yield from (f"      {n:,} lost to {why}" for why, n in k["beaten by"])
-    yield "5. SUPPLIES  " + "; ".join(f"{named(byte)}: {'listed' if s['listed'] else 'NOT LISTED'}, group {s['group']['least']}-{s['group']['middle']}-{s['group']['most']}, all {s['all live']['least']}-{s['all live']['middle']}-{s['all live']['most']}, "
-                                      f"lent {r['amounts']['lent'][int(byte)]}, cut to {r['amounts']['cut'][int(byte)]}" for byte, s in r["supplies"].items())
+    yield "5. SUPPLIES  " + ("; ".join(f"{named(byte)}: {'listed' if s['listed'] else 'NOT LISTED'}, group {s['group']['least']}-{s['group']['middle']}-{s['group']['most']}, all {s['all live']['least']}-{s['all live']['middle']}-{s['all live']['most']}, "
+                                      f"lent {r['amounts']['lent'][int(byte)]}, cut to {r['amounts']['cut'][int(byte)]}" for byte, s in r["supplies"].items()) or "none proven")
     yield "6. ALIVE     left alone for 3 s: " + ", ".join(f"{n} {what}" for what, n in sorted(r["left alone"].items(), key=lambda p: -p[1]))
     yield from (f"   {mark[l['ok']]} {l['link']:<9} {l['why']}" for l in r["links"])
     yield f"THE WALL: {r['wall'].upper()} ({r['how sure']})" + (f"; behind it {r['behind it']}" if r["behind it"] else "") + f". {r['seconds']['all']} s on {r['cores']} cores, {r['seconds']['reading']} of them reading."
