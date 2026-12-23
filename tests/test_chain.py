@@ -264,17 +264,16 @@ def test_item_bytes_are_pickup_bytes_that_stay_not_ammo():
     assert hoard.item_bytes(tally, freezes) == [1]
 
 
-@pytest.mark.parametrize("items_return, events, marked", [
-    (False, [("mark", 5), ("pickup", 9)], True),
-    (True, [("mark", 5), ("pickup", 9)], False),  # P4's missile room: marked when she died on a pickup's step
-    (True, [("pickup", 3), ("mark", 5)], True),
-    (True, [("mark", 5), ("pickup", 9), ("mark", 12)], True),  # a list that records doors too
-    (True, [("mark", 5), ("pickup", 9), ("mark", 9)], True),  # one try's
-    (True, [("mark", 0), ("pickup", 9)], True)])  # a clock: it changed while nobody played
-def test_a_byte_marked_outside_a_pickup_returns_with_a_later_pickup(tmp_path, items_return, events, marked):
+@pytest.mark.parametrize("events, marked", [
+    ([("mark", 5), ("pickup", 9)], False),  # P4's missile room: marked when she died on a pickup's step
+    ([("pickup", 3), ("mark", 5)], True),
+    ([("mark", 5), ("pickup", 9), ("mark", 12)], True),  # a list that records doors too
+    ([("mark", 5), ("pickup", 9), ("mark", 9)], True),  # one try's
+    ([("mark", 0), ("pickup", 9)], True)])  # a clock: it changed while nobody played
+def test_a_byte_marked_outside_a_pickup_returns_with_a_later_pickup(tmp_path, events, marked):
     c = facts.connect(tmp_path / "facts.sqlite")
-    parent = facts.new_run(c, "a run", policy={"items_return": items_return})
-    child = facts.new_run(c, "its fork", policy={"items_return": items_return}, parent_run=parent)
+    parent = facts.new_run(c, "a run")
+    child = facts.new_run(c, "its fork", parent_run=parent)
     with c:
         for event, at in events:
             facts.append(c, "outside_pickups", {"run": [parent], "byte": [4218], "at_frames": [at]}) if event == "mark" else facts.append(
@@ -293,7 +292,7 @@ def test_a_pickup_made_before_a_mark_but_confirmed_after_it_doesnt_bring_the_byt
     for at, (picked_up, changed, kept) in enumerate([([(4218, 5)], (), []), ((), {4218}, []), ((), (), [(0, 3, memory)])], start=10):
         try_ = SimpleNamespace(acquired=picked_up, in_play=changed)
         came_back += [b for _, b, _ in go_explore.confirm_acquisitions(pending, try_, kept, acquired, [100]) if hoard.returned(in_play, b)]
-        in_play |= dict.fromkeys(go_explore.newly_outside(try_, in_play, pending, items_return=True), at)
+        in_play |= dict.fromkeys(go_explore.newly_outside(try_, in_play, pending), at)
     assert not came_back and in_play == {4218: 11}
 
 
@@ -384,7 +383,7 @@ def test_a_child_run_drops_an_item_byte_its_parent_drops(tmp_path):
         c.execute("INSERT INTO outside_pickups (run, byte, at_frames) VALUES (?, 4230, 100)", (run,))
     assert set(go_explore.item_list(c, run)) == {4215}
     assert set(go_explore.item_list(c, archive)) == {4215}
-    assert facts.outside_pickups(c, archive) .keys() == {7, 4230}  # what its explorer takes up at its next chunk (go_explore.explore_chunk)
+    assert facts.outside_pickups(c, archive).keys() == {7, 4230}  # what its explorer takes up at its next chunk (go_explore.explore_chunk)
     assert facts.outside_pickups(c, facts.new_run(c, "a run before its first chunk")) is None
 
 
@@ -461,7 +460,7 @@ def test_a_run_refuses_a_changed_option(tmp_path):
         go_explore.pin_policy(connection, run, dataclasses.replace(policy, item_age=True))
 
 
-NEWER = ["items_return", "gear_items", "plain_tries", "borrow_habits", "even_draw", "odd_tries", "item_age", "proven_stays"]
+NEWER = ["gear_items", "plain_tries", "borrow_habits", "even_draw", "odd_tries", "item_age", "proven_stays"]
 
 
 @pytest.mark.parametrize("name", NEWER)

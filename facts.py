@@ -140,7 +140,7 @@ def connect(file=DATABASE, check_same_thread=True):
 
 
 def _hold_every_mark(connection):
-    """outside_pickups took a byte once per run until --items-return (Dec 23): its key is widened, its rows kept. Not by
+    """outside_pickups took a byte once per run until marked bytes could return (hoard.returned, Dec 23): its key is widened, its rows kept. Not by
     renaming it, which SQLite refuses beside packed tables' views (point_to_unpacked)."""
     once = lambda: [name for _, name, _, _, _, part in connection.execute("PRAGMA table_info(outside_pickups)") if part] == ["run", "byte"]
     if not once():
@@ -580,18 +580,16 @@ def evidence(connection, run):
     return pickle.loads(zlib.decompress(found[0])) if found and found[0] else {}
 
 
-def outside_pickups(connection, run, items_return=None):
+def outside_pickups(connection, run):
     """{byte: when} of the bytes the run, or a run it comes from (parent_run), saw change outside a pickup (journal.outside),
     or None before its first chunk wrote any. A parent's count too: a run lists its parent's item bytes (go_explore.
     inherited_items), so a byte the parent drops later must leave the run's own list as well.
-    items_return: whether a later pickup takes a byte out (hoard.returned; None: as the run's policy says)."""
-    if items_return is None:
-        items_return = policy(connection, run).get("items_return", False)
+    A later pickup takes a byte out (hoard.returned)."""
     parent = parent_run(connection, run)
-    marked = dict((outside_pickups(connection, parent, items_return) if parent is not None else None) or {})
+    marked = dict((outside_pickups(connection, parent) if parent is not None else None) or {})
     PICKUP, MARK = range(2)  # a try's pickups are noted before its marks (go_explore.explore_chunk)
     marks = connection.execute("SELECT at_frames, byte FROM outside_pickups WHERE run = ?", (run,)).fetchall()
-    pickups = connection.execute("SELECT at_frames, byte FROM acquisitions WHERE run = ?", (run,)).fetchall() if items_return else []
+    pickups = connection.execute("SELECT at_frames, byte FROM acquisitions WHERE run = ?", (run,)).fetchall()
     for at, event, byte in sorted([(at, MARK, b) for at, b in marks] + [(at, PICKUP, b) for at, b in pickups]):
         if event == MARK:
             marked[byte] = at

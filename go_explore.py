@@ -173,12 +173,11 @@ def confirm_acquisitions(pending, segment, kept, acquired, rows):
     return sorted(found)
 
 
-def newly_outside(segment, in_play, pending, items_return):
-    """The bytes the try saw change outside a pickup, but those known to (in_play). items_return: their pickups still pending
+def newly_outside(segment, in_play, pending):
+    """The bytes the try saw change outside a pickup, but those known to (in_play). Their pickups still pending
     (confirm_acquisitions) were made before that, so they mustn't bring them back once a save holds them (hoard.returned)."""
     outside = sorted(set(segment.in_play or ()) - in_play.keys())
-    if items_return:
-        pending.difference_update([(b, v) for b, v in pending if b in outside])
+    pending.difference_update([(b, v) for b, v in pending if b in outside])
     return outside
 
 
@@ -228,7 +227,6 @@ def parse_arguments(argv=None):
     parser.add_argument("--workers", type=int, default=WORKERS)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--refill-prior", action="store_true", help="temporary (robust keep): a spendable is hoarded only if topped up in small steps in many rooms where it's held, and a byte that goes up and stays only if a pickup raised it (hoard.kinds, hoard.learn)")
-    parser.add_argument("--items-return", action="store_true", help="temporary: a byte once seen changing outside a pickup is an item byte again when a later pickup raises it to a value the run hadn't picked up before (explorers.brings), until it next changes outside one (hoard.returned)")
     parser.add_argument("--proven-stays", action="store_true", help="temporary: every byte that moves both ways in small steps is judged by trying it (supplies.Evidence): proven, it is hoarded however often kept saves refill it; junk, as when tries raise it as readily as they lower it, never; in doubt, while spent more often than refilled")
     parser.add_argument("--gear-items", action="store_true", help="temporary: item sets (hoard.items_held: first sightings, room groups, acquisitions) leave out the item entries judged not gear, whose clearing changes how no tries end (supplies.gear_test); hoarded still")
     parser.add_argument("--item-age", action="store_true", help="temporary: to a save holding an item that nobody had brought to its room before, its place counts as found only then, not when anybody first stood there (choice.place_age)")
@@ -573,7 +571,6 @@ class Policy:
     refill_prior: bool
     place_grain: float
     proven_stays: bool
-    items_return: bool
     gear_items: bool
     item_age: bool
     borrow_habits: bool
@@ -638,8 +635,8 @@ def refuse_deleted(run, noted, names):
 
 
 # Options deleted because they are now the behaviour, always on. value_off and prefer_young: the learned value was retired
-# for the young-places rank (Dec 20). judge_moments: supplies.Evidence (Dec 22).
-BUILT_IN = frozenset({"freeze_items", "value_off", "prefer_young", "judge_moments"})
+# for the young-places rank (Dec 20). judge_moments: supplies.Evidence (Dec 22). items_return: hoard.returned (Dec 23).
+BUILT_IN = frozenset({"freeze_items", "value_off", "prefer_young", "judge_moments", "items_return"})
 # Those built in before policies named them (Dec 22): a policy without one is of a run that had it. No others belong here.
 BUILT_IN_UNNAMED = frozenset({"freeze_items", "value_off", "prefer_young"})
 
@@ -656,7 +653,7 @@ def explore_chunk(explorer, args, run_dir):
     explorer.chunks += 1
     policy = policy_of(args)
     pin_policy(connection, run, policy)
-    noted = facts.outside_pickups(connection, run, policy.items_return)
+    noted = facts.outside_pickups(connection, run)
     archive.in_play = (noted or {}) | archive.in_play if probed else noted or archive.in_play
     archive.keep_rule = policy.keep_rule  # a fork's replay kept its source run's saves by that run's rule
     choice = Choice(archive, item_age=policy.item_age)
@@ -752,10 +749,10 @@ def explore_chunk(explorer, args, run_dir):
                 confirmed = confirm_acquisitions(pending, segment, kept, acquired, archive.rows)
                 for row, b, v in confirmed:
                     journal.acquired(row, b, v, frames)
-                    if policy.items_return and hoard.returned(in_play, b):
+                    if hoard.returned(in_play, b):
                         del in_play[b]
                 freezes += list(hoard.freezes_by_save((row, frames, b, v) for row, b, v in confirmed).values())
-                outside = newly_outside(segment, in_play, pending, policy.items_return)
+                outside = newly_outside(segment, in_play, pending)
                 if outside:
                     in_play |= dict.fromkeys(outside, journal.frames(frames))
                     journal.outside(outside, journal.frames(frames))
