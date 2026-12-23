@@ -37,8 +37,11 @@ def health(visit, hoard_list, rule):
     told (--proven-health), then every spendable all told (Josh, Dec 18)."""
     items = hoard.items_held(visit.holdings, hoard_list)
     held = sum(value for _, value in items) if rule == HIGHER_COUNTERS else len(items)
-    told = lambda entries: sum(visit.holdings[k] for k, _ in entries)
-    return held, told(hoard.proven_entries(hoard_list)), told(hoard.spendable_entries(hoard_list))
+    return held, proven_supplies(visit.holdings, hoard_list), sum(visit.holdings[k] for k, _ in hoard.spendable_entries(hoard_list))
+
+
+def proven_supplies(holdings, hoard_list):
+    return sum(holdings[k] for k, _ in hoard.proven_entries(hoard_list))
 
 
 def healthier(a, b, hoard_list, rule):

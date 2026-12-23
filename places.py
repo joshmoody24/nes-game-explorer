@@ -29,3 +29,7 @@ def room_of(place):
         return ("room",) + tuple(place[1:3])
     return tuple(place[:3])
 
+
+def known_ground(file):
+    """{place: a number}, from lines of a place and, after a tab, its number (none: more than anything)."""
+    return {read(place): float(most or "inf") for place, _, most in (line.partition("\t") for line in open(file).read().splitlines())}

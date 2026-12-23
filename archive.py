@@ -1,6 +1,5 @@
 """The archive: every save worth keeping by the keep rule (keep.beats), and the watchers it tells what it kept and retired."""
 from dataclasses import dataclass, field
-import math
 
 import numpy as np
 
@@ -62,6 +61,7 @@ class Archive:
     rooms: Rooms = field(default_factory=Rooms)
     history: History = field(default_factory=History)
     worker_log: WorkerLog = field(default_factory=WorkerLog)
+    known_ground: dict = field(default_factory=dict)  # place -> the most proven supplies others had there: a save is kept there only with more (--known-ground)
     keep_rule: str = keep.RULE  # how a place's saves compete; a replay uses each chunk's own (replay.rules)
 
     def watchers(self):
@@ -92,6 +92,8 @@ class Archive:
         visit = Visit(held, self.length(path), copy_kind)
         here = self.index.get(place, [])
         if self.history.beats(place, visit) or any(beats(self.visit(i), visit) for i in here):
+            return None
+        if place in self.known_ground and keep.proven_supplies(held, self.hoard_list) <= self.known_ground[place]:
             return None
         kept_out, retired = keep.contest(self.keep_rule, visit, [self.visit(i) for i in here], self.hoard_list)
         if kept_out:
@@ -166,12 +168,6 @@ class Archive:
         visit = self.visit(i)
         self.retire(i)
         self.history.remember(self.places[i], visit)
-
-    def close(self, places):
-        """From now on no save is kept at places; those living there stay. A closed place is pruned history no visit beats."""
-        unbeatable = Visit((math.inf,) * len(hoard.entries(self.hoard_list)), 0, 0)
-        self.history.known.update({place: [unbeatable] for place in places})
-        self.restart_worker_log(np.flatnonzero(self.active.view()).tolist())
 
     def forget_retired(self, still_read=()):
         """
