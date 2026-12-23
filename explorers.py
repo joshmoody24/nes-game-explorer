@@ -360,7 +360,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     for step in range(length):
         if rng.random() > repeat_probability:
             action = rng.choice(choices, p=odds)
-        press = len(buttons) - 1 if idle_steps and presses_start(idle_steps, pickups.waiting, step - pickups.frozen_since) else action  # START: see the idle check below
+        press = len(buttons) - 1 if idle_steps >= GAME.idle_steps and presses_start(idle_steps, pickups.waiting, step - pickups.frozen_since) else action  # START: see the idle check below
         if press != action:
             camera.lose()
             idle_steps, pickups.waiting = 0, []
