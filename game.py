@@ -25,7 +25,7 @@ class GameProfile:
     playing_mode: int  # the labels' game mode during play: a save in play stands in the room (area, map y, map x)
     game_over_mode: int  # the labels' game mode once the game is over
     progress: Callable  # memory -> {measure: count}: how far along a save is, compared in this order (higher is further)
-    milestones: dict  # {name: memory -> bool}, such as a boss's death: one counts only if a try turns it true and it stays true to the try's end (explorers.explore); go_explore saves its first frame's state and screenshot
+    milestones: dict  # {name: memory -> bool}, such as a boss's death: one counts only if a try turns it true and it stays true to the try's end (explorers.explore) and 3 s on (go_explore.noted_milestones), which saves its first frame's state and screenshot
 
     # How this game describes a save; NES defaults in nes.py
     place: Callable  # (position, scroll, memory, settings) -> where a save is: saves at one place compete (keep.beats)
@@ -76,6 +76,9 @@ class GameProfile:
     small_share: float = 0.99  # a spendable's changes are nearly all small steps
     min_rooms: int = 2  # rooms whose saves hold the byte away from its start value (one room's slot isn't a supply)
 
+    # Grading again: a default, as in most games who is dying no longer plays
+    alive: Callable = lambda memory: True  # memory -> whether the player lives, where the labels' mode still says play as he dies
+
 
 def unread(rom, start_game, player_axes):
     """The profile of a game read for nothing: a smoke test of how far the generic explorer gets on it. Every number is
@@ -83,7 +86,7 @@ def unread(rom, start_game, player_axes):
     import nes  # here: nes.py's own imports read this module
     return dataclasses.replace(load("metroid"), rom=rom, start_game=start_game, player_axes=player_axes,
                                game_over=lambda memory: False, watch=lambda memory: {}, labels=nes.no_labels, playing_mode=0,
-                               game_over_mode=-1, progress=lambda memory: {}, milestones={})
+                               game_over_mode=-1, progress=lambda memory: {}, milestones={}, alive=lambda memory: True)
 
 
 @functools.lru_cache(maxsize=None)

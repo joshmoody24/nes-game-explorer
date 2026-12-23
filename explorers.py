@@ -79,7 +79,7 @@ class Segment:
     respawned_at: int = None  # the step a respawn re-placed this try (see explore), or None
     acquired: list = None  # (byte, value): bytes that rose past this worker's highest in a freeze the game left by itself (see explore)
     watched: dict = None  # GAME.watch's values that moved during the try: {name: (lowest, highest)}, for graders only
-    milestones: dict = None  # GAME.milestones this try turned true and kept true to its end: {name: (step, state then, steps held)}
+    milestones: dict = None  # GAME.milestones this try turned true and kept true to its end: {name: (step, state then, steps held, state at the end)}
     blips: dict = None  # GAME.milestones this try turned true that turned false again: {name: most steps held}
     in_play: list = None  # item bytes this try saw change with no pickup freeze after (see explore)
 
@@ -418,7 +418,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     # A value that held still all try was already seen by the try that kept its start save.
     segment.watched = {name: (low, high) for name, (low, high) in watched.items() if low != high}
     segment.in_play = sorted(items.in_play)
-    segment.milestones = {name: (since, at, step - since + 1) for name, (since, at) in holding.items()}
+    segment.milestones = {name: (since, at, step - since + 1, state) for name, (since, at) in holding.items()}
     segment.blips = blips
     return segment
 

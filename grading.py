@@ -9,6 +9,7 @@ import numpy as np
 
 import facts
 import game
+import marks
 from keep import Watcher
 from places import room_of
 
@@ -41,15 +42,15 @@ class Rooms(Watcher):
 
 
 class Grader:
-    """Sees each save a chunk keeps, and stops the run on what it sees (run control, not search): --stop-when."""
+    """Sees each save a chunk keeps, and stops the run at one past a hard spot (run control, not search): --stop-when."""
 
-    def __init__(self, stop_when):
-        self.stop_when = stop_when
-        self.passed = stop_when and hard_spots()[stop_when]["looks_past"]
+    def __init__(self, stop_when, archive, emulator):
+        self.case, self.archive, self.emulator = stop_when and hard_spots()[stop_when], archive, emulator
 
     def saw(self, memory):
-        """A kept save's memory: why the run stops, or None."""
-        return f"--stop-when {self.stop_when} passed" if self.passed and self.passed(memory) else None
+        """The archive's newest save, just kept, by its memory: why the run stops, or None."""
+        if self.case and marks.looks_past(self.case, memory) and marks.stands(self.emulator, self.archive.state(len(self.archive.places) - 1), self.case):
+            return f"--stop-when {self.case['name']} passed"
 
 
 def hard_spots():
@@ -69,18 +70,20 @@ def rooms(connection, run, live_only=False):
 
 def save_furthest(run_dir, archive, emulator):
     """
-    The save furthest along by GAME.progress, for run_progress.py's line and best-so-far video: candidates from the
-    rooms with the latest finds (where the frontier is). Also the rooms live saves hold, so a stall shows where it is.
-    Small files, since loading a big checkpoint starved readers. Returns how far it got, or None with no candidates.
+    The save furthest along by GAME.progress that is still so 3 s later (not one about to die), for run_progress.py's line and
+    best-so-far video: candidates from the rooms with the latest finds (where the frontier is). Also the rooms live saves hold, so a stall shows where it is.
+    Small files, since loading a big checkpoint starved readers. Returns how far it got, or None when no candidate lasts.
     """
     frontier = set(list(archive.rooms.order)[-FRONTIER_ROOMS:])
     live = [i for i in np.flatnonzero(archive.active.view()).tolist() if archive.places[i] is not None and archive.states.live(i) and archive.paths[i] is not None]
     # The newest saves there: the shortest-route ones slid back to the start corridor (audit, Dec 4).
     candidates = [i for i in live if room_of(archive.places[i]) in frontier][-FURTHEST_CANDIDATES:]
-    scored = [(GAME.progress(emulator.memory(archive.state(i))), i) for i in candidates]
-    if not scored:
+    far = lambda memory: tuple(GAME.progress(memory).values())
+    furthest_first = sorted(((far(emulator.memory(archive.state(i))), i) for i in candidates), reverse=True)
+    index = next((i for reached, i in furthest_first if marks.lasts(emulator, archive.state(i), lambda memory: GAME.alive(memory) and far(memory) >= reached)), None)
+    if index is None:
         return None
-    furthest, index = max(scored, key=lambda s: (tuple(s[0].values()), s[1]))
+    furthest = GAME.progress(emulator.memory(archive.state(index)))
     steps = bytes(archive.routes.buttons(archive.paths[index]))
     held = {}
     for i in live:

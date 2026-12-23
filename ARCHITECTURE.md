@@ -28,7 +28,7 @@ True of the commit it sits in: whoever moves a decision changes this page with i
 | `facts.py`, `journal.py`, `replay.py` | what is written down, when, and the way back from it | why a save was kept or chosen |
 | `states.py`, `column.py`, `routes.py`, `shared_places.py`, `packed.py`, `replay_cache.py`, `memory_use.py` | how to hold all this in little memory, and how much it takes | the search |
 | `emulator.py`, `controls.py`, `looks.py` | playing the console: its core, its buttons, its screen | places, saves |
-| `marks.py` | whether a save is past a hard spot: past its mark, and still there 3 s later *(tested)*; whether a restart put it there | how it got there |
+| `marks.py` | whether a save is past a hard spot: past its mark, and still there 3 s later *(tested)*; whether a restart put it there. A run's stops and announced wins ask it too | how it got there |
 | `game.py` | what the explorer asks about a game; `metroid/`, `zelda/`, `smb/` answer | a game's facts (its default game is Metroid) |
 | `go_explore.py` | the order of all this within one chunk; which saves go when the run is over its cap (`Cap`) | |
 

@@ -2,6 +2,8 @@
 Whether a save is past a hard spot (cases.py), and whether it got there alive: the only file that reads a case's mark, so there is one
 way to count a pass. suite_fork.py and asked.py load it from beside them, not by name: they judge an arm's code by today's rule.
 """
+import functools
+
 import game
 
 STEP_FRAMES = 20  # a boss's death freezes the game (~230 frames of Metroid): waited out in steps of this many...
@@ -14,10 +16,10 @@ def looks_past(case, memory):
     return bool(case["looks_past"](memory))
 
 
-def stands(emulator, state, case):
-    """Whether a state is past the case's mark for good: once the game plays again, and still after 3 s without buttons."""
+def lasts(emulator, state, test, ends_the_game=False):
+    """Whether test is true of a state's memory once the game plays again, and still after 3 s without buttons."""
     profile = game.current()
-    playing = lambda memory: case.get("ends_the_game") or profile.labels(memory)[-1] == profile.playing_mode
+    playing = lambda memory: ends_the_game or profile.labels(memory)[-1] == profile.playing_mode
     emulator.load(state)
     for _ in range(0, FREEZE_FRAMES, STEP_FRAMES):
         if playing(emulator.memory()):
@@ -25,14 +27,20 @@ def stands(emulator, state, case):
         emulator.run(0, STEP_FRAMES)
     def there():
         memory = emulator.memory()
-        return bool(playing(memory) and looks_past(case, memory))
+        return bool(playing(memory) and test(memory))
     if not there():
         return False
     emulator.run(0, STANDS_FRAMES)
     return there()
 
 
+def stands(emulator, state, case):
+    """Whether a state is past the case's mark for good."""
+    return lasts(emulator, state, functools.partial(looks_past, case), case.get("ends_the_game", False))
+
+
 def restarted(segment, length, begun):
     """Whether a try's find of this path length came after the try died and restarted elsewhere; begun: its start's length. Not the
-    archive's respawned, which says it of any death on the line, however long ago: of nearly every save of an old run."""
+    archive's respawned, which says it of any death on the line, however long ago: of nearly every save of an old run. A game that goes on
+    by itself after a death (Mario's) is never noticed: there a mark must be one no restart can lie past, as a next level is."""
     return segment.respawned_at is not None and length - begun > segment.respawned_at
