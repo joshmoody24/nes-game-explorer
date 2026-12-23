@@ -26,7 +26,6 @@ It refuses (exit 1) unless every link holds: ok, or "?" where the rehearsal coul
 import argparse
 import dataclasses
 import hashlib
-import itertools
 import json
 import math
 import os
@@ -79,6 +78,7 @@ class Trial:
     aimed: bool = False  # every try starts from the group
     workers: int = 2
     memory: str = "3G"  # each fork's limit
+    machines: dict = dataclasses.field(default_factory=dict)  # that play rounds beside this one: name -> {ssh, folder: a checkout of this commit there, rounds: at once, cores: "0-7"}
     minutes: float = 2  # each arm's short piece of the rehearsal
     tries_to_act: int = 1000  # tries within which an option must have changed something
     worlds: list | str = ""  # pretend worlds (pretend_worlds.py) to play first, or why the idea can't be said there
@@ -109,6 +109,8 @@ def read(path):
     trial = Trial(**told)
     if trial.kind not in WHAT_IT_SAYS or trial.kind == "whole" and trial.aimed:
         raise Refused(f"{path}: kind is {' or '.join(WHAT_IT_SAYS)}, and a whole run isn't aimed")
+    if trial.score not in verdict.UNIT or trial.score == "clock" and trial.machines:
+        raise Refused(f"{path}: score is {' or '.join(verdict.UNIT)}, and the clocks of two machines can't be compared")
     if trial.control not in trial.arms or len(trial.arms) < 2:
         raise Refused(f"{path}: the control ({trial.control}) and at least one more arm must be in [arms]")
     return trial
@@ -272,27 +274,65 @@ def play(path):
     forks, lines, lock = kept / "forks.jsonl", [], threading.Lock()
     if forks.exists():
         lines = [line for line in map(json.loads, forks.read_text().splitlines()) if line["file"] == rehearsed["file"]]
-    numbers = (n for n in itertools.count(1) if n not in {line["round"] for line in lines})
-    at_once = max(min(int(write_budget.left_inside() // (len(trial.arms) * write_budget.bytes_of(trial.memory))), len(os.sched_getaffinity(0)) // (len(trial.arms) * trial.workers)), 1)
-    print(f"{trial.question}\n{at_once} round{'s' if at_once > 1 else ''} at once, up to {trial.rounds}, about {rehearsed['minutes a fork']:,.0f} minutes each", flush=True)
+    done, at_once = {line["round"] for line in lines}, rounds_at_once(trial)
+    waiting = [n for n in range(1, trial.rounds + 1) if n not in done]
+    lanes = [None] * at_once + [name for name, its in trial.machines.items() for _ in range(its["rounds"])]
+    print(f"{trial.question}\n{len(lanes)} round{'s' if len(lanes) > 1 else ''} at once, up to {trial.rounds}, about {rehearsed['minutes a fork']:,.0f} minutes each", flush=True)
 
-    def lane():
+    def lane(machine):
         while True:
             with lock:
-                if verdict.over(trial, lines) or (n := next(numbers)) > trial.rounds:
+                if not waiting or verdict.over(trial, lines):
                     return
-            its = play_round(trial, rehearsed, n, kept)
+                n = waiting.pop(0)
+            try:
+                its = play_there(trial, rehearsed, n, Path(path), machine) if machine else play_round(trial, rehearsed, n, kept)
+            except Lost as lost:  # its round is played by the others
+                print(f"{machine} is out: {lost}", flush=True)
+                with lock:
+                    waiting.insert(0, n)
+                return
             with lock:
                 lines.extend(its)
                 with open(forks, "a") as log:
                     log.writelines(json.dumps(line) + "\n" for line in its)
                 print(f"round {n}: {', '.join(map(said, its))}", flush=True)
-    with ThreadPoolExecutor(at_once) as pool:
-        for ended in [pool.submit(lane) for _ in range(at_once)]:
+    with ThreadPoolExecutor(len(lanes)) as pool:
+        for ended in [pool.submit(lane, machine) for machine in lanes]:
             ended.result()  # a lane that dies unseen would leave a trial that looks whole
     result = "\n".join([trial.question, WHAT_IT_SAYS[trial.kind], *verdict.judged(trial, lines), f"(ended: {verdict.over(trial, lines)}; code {rehearsed['commit'][:9]}; rehearsed with {rehearsed['says']})"])
     (kept / "verdict.txt").write_text(result + "\n")
     print(f"\n{result}", flush=True)
+
+
+def rounds_at_once(trial):
+    """How many rounds this machine's share holds: by the memory of the tools/capped it runs in and the cores it may use."""
+    by_memory = (write_budget.left_inside() or 0) // (len(trial.arms) * write_budget.bytes_of(trial.memory))
+    return max(int(min(by_memory, len(os.sched_getaffinity(0)) // (len(trial.arms) * trial.workers))), 1)
+
+
+class Lost(Exception):
+    """A machine that didn't answer with its round's lines."""
+
+
+def play_there(trial, rehearsed, n, path, machine):
+    """The lines of round n, played by this program on another machine; the file and what its rehearsal said go along."""
+    there, memory = trial.machines[machine], math.ceil(len(trial.arms) * write_budget.bytes_of(trial.memory) / 2**20) + 500
+    command = (f"cd {there['folder']} && [ $(git rev-parse HEAD) = {suite.git('rev-parse', 'HEAD')} ] && PYTHONPATH=$PWD PYTHONDONTWRITEBYTECODE=1 WAIT_FOR_MEMORY=1 "
+               f"LONG={shlex.quote(f'round {n} of a trial: {trial.question}')} LONG_MINUTES={round(3 * rehearsed['minutes a fork'] + 3 * MINUTES_TO_OPEN)} "
+               f"nice -n 19 taskset -c {there['cores']} tools/capped {memory}M tools/dev python trial.py {path.name} --round {n}")
+    told = subprocess.run(["ssh", there["ssh"], command], input=json.dumps({"file": path.read_text(), "rehearsed": rehearsed}), capture_output=True, text=True)
+    if told.returncode:
+        raise Lost((told.stderr.strip().splitlines() or ["it holds another commit"])[-1])
+    return json.loads(told.stdout.splitlines()[-1])
+
+
+def play_for_another(name, n):
+    """play_there's other end: round n of the trial on stdin, its lines the last thing printed."""
+    asked, kept = json.load(sys.stdin), HOME / Path(name).stem
+    kept.mkdir(parents=True, exist_ok=True)
+    (kept / name).write_text(asked["file"])
+    print(json.dumps(play_round(read(kept / name), asked["rehearsed"], n, kept)))
 
 
 def play_round(trial, rehearsed, n, kept):
@@ -331,7 +371,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("file")
     parser.add_argument("--rehearse", action="store_true", help="only see whether it could answer")
+    parser.add_argument("--round", type=int, help=argparse.SUPPRESS)  # asked by another machine (play_there)
     args = parser.parse_args()
+    if args.round:
+        return play_for_another(args.file, args.round)
     try:
         hold_memory(read(args.file))
         sys.exit(not rehearse(args.file) if args.rehearse else play(args.file))

@@ -8,6 +8,7 @@ A fork is a line: {"round", "start", "arm", "first": [when each step was kept fi
 "seconds"}, or {"round", "start", "arm", "crashed": status}.
 """
 import functools
+import itertools
 import math
 
 import numpy as np
@@ -74,8 +75,10 @@ def compared(forks, arm, control, step, score):
 
 
 def whole_rounds(trial, forks):
-    """Forks of the rounds every arm has ended, in order."""
-    ended = [n for n in sorted({fork["round"] for fork in forks}) if {fork["arm"] for fork in forks if fork["round"] == n} == set(trial.arms)]
+    """The rounds every arm has ended, up to the first that still plays, and their forks: rounds that end soon are those that passed soon,
+    so they wait their turn."""
+    whole = {n for n in {fork["round"] for fork in forks} if {fork["arm"] for fork in forks if fork["round"] == n} == set(trial.arms)}
+    ended = list(itertools.takewhile(whole.__contains__, itertools.count(1)))
     return ended, [fork for fork in forks if fork["round"] in ended]
 
 

@@ -254,3 +254,14 @@ def test_a_fork_that_ends_short_counts_as_crashed(rehearsed, monkeypatch):
     monkeypatch.setattr(trial, "side_by_side", lambda jobs, *_: {arm: ended(job, arm) | {"first": [None], "frames": 9} for arm, job in jobs.items()})
     trial.play(rehearsed)
     assert "VOID" in (trial.HOME / "fair/verdict.txt").read_text()
+
+
+def test_a_machine_that_drops_out_leaves_its_round_to_the_others(rehearsed, monkeypatch):
+    rehearsed.write_text(FILE + '[machines.far]\nssh = "far"\nfolder = "there"\nrounds = 1\ncores = "0-3"\n')
+    note = trial.HOME / "fair/rehearsal.json"
+    note.write_text(json.dumps(json.loads(note.read_text()) | {"file": trial.file_hash(rehearsed)}))
+    def lost(*_):
+        raise trial.Lost("no route to host")
+    monkeypatch.setattr(trial, "play_there", lost)
+    trial.play(rehearsed)
+    assert {json.loads(line)["round"] for line in (trial.HOME / "fair/forks.jsonl").read_text().splitlines()} == {1, 2, 3, 4}

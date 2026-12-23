@@ -60,7 +60,7 @@ def test_rounds_go_on_while_an_arm_could_still_win():
 
 
 def test_getting_further_on_the_way_is_a_lead_never_better():
-    forks = [fork(n, arm, None, rung=5 if arm == "even" else None) for n in range(12) for arm in ARMS]
+    forks = [fork(n, arm, None, rung=5 if arm == "even" else None) for n in range(1, 13) for arm in ARMS]
     assert word(asked(), forks) == "LEAD"
 
 
@@ -72,6 +72,11 @@ def test_a_crash_voids_the_trial():
 def test_a_round_only_one_arm_has_ended_doesnt_count():
     forks = played([None] * 3, [5] * 3) + [fork(4, "even", 5)]
     assert verdict.over(asked(), forks) is None and word(asked(), forks) == "CAN'T SAY"
+
+
+def test_a_round_that_ended_before_an_earlier_one_waits_its_turn():
+    forks = played([None] * 5, range(5, 10))
+    assert verdict.over(asked(), forks) and verdict.over(asked(), [line for line in forks if line["round"] != 2]) is None
 
 
 def test_starts_are_compared_each_with_itself():
