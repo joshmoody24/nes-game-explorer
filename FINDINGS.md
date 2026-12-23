@@ -12402,3 +12402,16 @@ Follows "Work songs dropped" above, where every try started at the spot. Here no
 - **Not run:** the Bombs' door from P1's whole archive (~5 h on 4 cores). A long run that carries --odd-tries could answer it; watch when armed saves reach red doors and how long they stand there.
 - Untried: one draw of how long to hold, from a new button each step to never letting go, in place of the coin between hold and even odds.
 - Limits: the three Metroid spots are one history (OR3); main's two rare spots rest on 2-10 passes an arm; four spots, two games.
+
+## Audit (Dec 23 ~12:50) — acting on
+
+Read-only, from the laptop's reports. Its main points and what follows:
+
+- **Errands branch: dying saves eat its turns.** 66 saves with wrapped energy (900+) got 4.44% of errand turns, all 10,141 strong Kraid-dead ones 4.83%; 990 as "most ever held here" closes a room for good. ACTING: mended and counted again before the crowd test.
+- **The crowd test isn't the small-world test at half dose:** keep order, known ground, buttons and map all differ, so a fail couldn't be blamed on errands. ACTING: --proven-health, --odd-tries, --item-age and --proven-stays in both arms, errands the only difference. About 1.2% of errand turns at (21,7): leaving the Lair is likely, the blocks are open. Harm is read by new places, not new rooms.
+- **The small world's effect is real, its credit isn't settled.** SE differs from PE in choice and in keeping; the map comes from 8.1B frames; the wins go back to two start saves; the rule was designed at this edge. ACTING: a second history (F4) with the rule frozen and an arm with errands' choice and ordinary keeping, then the placebo; the present chain stops if PE 13 misses.
+- **Lost buttons are common and seldom the wall.** Up or Down nearly lost in 38-53% of saves at most moments past 500M (Dec 22); shown as a wall at the lift, S1's blocks and SELECT at the Bombs' door. The fork's strong saves at the blocks still press Up 7-14%: they lack tries. No guard built; --odd-tries already gives every button even odds in a quarter of tries.
+- **"Through the floor" was claimed wrongly three times today,** each script with its own rule. ACTING: one graded function, room row 13 or higher, standing 3 s; row 14 never counts.
+- **Stopped:** P1 (paused: one new room in 8 hours). The fork plays on.
+- Next run from power-on: --odd-tries; --proven-health if its lava replay is clean; --items-return if Josh agrees; errands only after the crowd test, F4 and a no-harm check on a young archive and Zelda.
+- The recount of "the plainly worse save wins": each place once, all contests, 28% in P1 and 16% in P4 (not 52%).
