@@ -1,0 +1,99 @@
+"""What stops a group (wall.py): what the numbers come to, whom the keep rule turns away and why, what a try saw change, and a whole look."""
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+import facts
+import keep
+import states
+import wall
+from wall import GOAL, GROUND, Background, between, beaten_by, is_better, links, page, verdict
+
+LIST = "263,4217,4218&255"  # energy, missiles, room for missiles
+
+
+def looked(own=0, odd=0, even=0, lent=0, arrived=0, kept=0, had=1000, plays=60, up=0.2, step=None, lent_step=None, of=2000):
+    """A look's numbers: how many of 2,000 tries an arm reached the goal, what was kept of those that arrived, the tries the group had."""
+    def helped(arm, did, name=GOAL, own_did=own):
+        chance = is_better(did, of, own_did, of)
+        return {"step": name, "arm": arm, "did": did, "of": of, "own did": own_did, "own of": of, "times": did / max(own_did, 1), "chance": chance, "pressed": {}} if did >= 3 * max(own_did, 1) and chance < 0.01 else None
+    supply = {"listed": True, "group": {"least": 32, "middle": 56, "most": 56}, "all live": {"least": 1, "middle": 3, "most": 56}}
+    result = {"facts": "f", "run": 1, "group": "g", "goal": GOAL, "notes": [], "keep rule": keep.RULE, "played as": "own", "live saves": 100, "saves": 60, "rooms": {"(2, 21, 7)": 60},
+              "left alone": {"plays": plays, "dies": 60 - plays}, "share": had is not None and {"all": {"group": had, "of": 10 ** 6}} or None,
+              "buttons": {"UP": {"group": up, "even": 0.2, "past": None}}, "supplies": {"263": supply}, "amounts": {"lent": {263: 56}, "cut": {263: 1}},
+              "tries": dict.fromkeys(wall.ARMS, of), "passed": {"own": {GOAL: own}, "odd": {GOAL: odd}, "even": {GOAL: even}, "lent": {GOAL: lent}, "cut": {}},
+              "died": dict.fromkeys(wall.ARMS, 0), "lowest": {arm: {} for arm in wall.ARMS},
+              "helps": {"buttons": step and helped("even", step, ("block", 88, 20)) or helped("even", even), "strength": helped("lent", lent)},
+              "kept": {GOAL: {"tries that arrived": arrived, "with one kept": kept, "finds": arrived, "finds kept": kept, "beaten by": []},
+                       GROUND: {"tries that arrived": 0, "with one kept": 0, "finds": 0, "finds kept": 0, "beaten by": []}}, "seconds": {"reading": 1, "all": 2}, "cores": 4}
+    result["links"] = links(result)
+    return result | verdict(result)
+
+
+@pytest.mark.parametrize("numbers, wall, behind", [
+    (dict(own=13, arrived=26, kept=0), "keeping", None),
+    (dict(own=13, arrived=26, kept=0, had=20), "tries", "keeping"),  # too few tries to arrive, and those that would are turned away
+    (dict(own=13, arrived=26, kept=20, had=20), "tries", None),
+    (dict(own=13, arrived=26, kept=20), "none seen", None),
+    (dict(even=60, up=0.0002), "buttons", "skill"),
+    (dict(step=60, up=0.0002), "buttons", "skill"),  # nobody passed, but a block opened only at even odds
+    (dict(even=60, up=0.2), "skill", None),  # no button is lost: other habits help, but not by one it lacks
+    (dict(lent=40), "strength", "skill"),
+    (dict(), "skill", None),
+    (dict(own=13, arrived=26, kept=20, plays=10), "alive", None),
+    (dict(own=13, arrived=26, kept=20, had=None), "tries", None)])  # nobody can say how many tries they had
+def test_the_wall_and_the_one_behind_it(numbers, wall, behind):
+    result = looked(**numbers)
+    assert (result["wall"], result["behind it"]) == (wall, behind)
+    assert "THE WALL" in "\n".join(page(result))
+
+
+def test_a_strong_save_turned_away_for_five_missiles_of_room_says_so():
+    """FINDINGS Dec 23: 380 energy lost the lift out of Kraid's Lair to 30."""
+    visit = lambda *holdings: keep.Visit(holdings, 1, 0)
+    strong, weak = visit(56, 79, 95), visit(3, 50, 100)
+    assert "holding more items (4218&255 ($687A MAX_MISSILES) 100 v 95)" in beaten_by(keep.RULE, strong, [weak], LIST)
+    assert beaten_by(keep.RULE, strong, [visit(3, 50, 95)], LIST) is None
+    assert "higher sum" in beaten_by(keep.RULE, visit(56, 1, 95), [visit(3, 90, 95)], LIST)
+    assert beaten_by(keep.RULE, strong, [], LIST) is None
+
+
+def test_the_background_notes_what_changes_where_it_was_seen_and_nothing_after_a_redraw():
+    def table(*opened):
+        tiles = np.ones(2048, np.uint8)
+        for row, column in opened:
+            tiles[row * 32 + column] = 0
+        return tiles.tobytes()
+    background = Background((0, 0))
+    background.see(table(), (0, 0), (0, 0))
+    background.see(table((10, 12), (10, 13), (0, 5)), (0, 0), (0, 0))  # a block's two tiles, and one at the rim
+    assert background.changed == {(5, 6)}
+    background.see(bytes(2048), (0, 0), (0, 0))  # another screen
+    background.see(table(), (0, 0), (0, 0))
+    assert background.changed == {(5, 6)} and background.lost
+
+
+def test_rates_and_chances():
+    assert between(0, 3000)[0] == 0 and between(0, 3000)[1] == pytest.approx(0.0012, abs=0.0002)
+    assert is_better(20, 1000, 0, 1000) < 1e-5 < 0.3 < is_better(3, 1000, 2, 1000)
+
+
+def test_a_whole_look(tmp_path):
+    """Two saves at the foot of Brinstar's first shaft; the one that lives beside them holds more missiles."""
+    state = Path("cache/col11-bottom.state").read_bytes()
+    connection = facts.connect(tmp_path / "facts.sqlite")
+    states.use(connection)
+    run = facts.new_run(connection, "test", policy={"keep_rule": keep.RULE, "place_grain": 1.0})
+    with connection:
+        facts.append(connection, "hoardings", {"run": [run], "id": [0], "at_frames": [0], "list": [LIST], "chunk": [0]})
+        facts.append(connection, "saves", {"run": [run] * 2, "row": [0, 1], "chunk": [0, 0], "place": [repr(("scroll", 0, 0, k, 0)) for k in range(2)], "x": [0, 0], "y": [0, 0]})
+        facts.append(connection, "tries", {"run": [run] * 4, "try": [0, 1, 2, 3], "chunk": [0, 0, 1, 1], "start": [0, 1, 1, 1]})
+        connection.executemany("INSERT INTO states (run, row, state) VALUES (?, ?, ?)", [(run, row, states.pack(state)) for row in range(2)])
+    wall.facts_at.cache_clear()
+    result = wall.look(tmp_path / "facts.sqlite", run, "row == 1", steps={"in play": "m[GAME_MODE] == PLAYING", "in the air": "m[ROOM_Y] < 100"}, tries=10, cores=2)
+    assert result["saves"] == 1 and result["share"] == {"all": {"group": 3, "of": 4}, "last chunk": {"group": 2, "of": 2}}
+    assert set(result["tries"].values()) == {10} and result["left alone"] == {"plays": 1}
+    assert not any("in play" in passed for passed in result["passed"].values())  # true from the start: not something reached
+    assert result["kept"][GROUND]["tries that arrived"] > 0 and len(list(page(result))) > 10
+    states.use(None)
