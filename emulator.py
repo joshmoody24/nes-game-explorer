@@ -114,10 +114,10 @@ class Emulator:
         self._rom = open(rom_path, "rb").read()
         game = GameInfo(rom_path.encode(), ctypes.cast(ctypes.c_char_p(self._rom), ctypes.c_void_p),
                         len(self._rom), None)
+        self._core_path, self._rom_path = map(os.path.realpath, (core_path, rom_path))
+        _game_in[self._core_path] = self._rom_path  # before it loads: a ROM that fails to has changed the core too
         if not self._core.retro_load_game(ctypes.byref(game)):
             raise RuntimeError(f"Core {core_path} failed to load {rom_path}")
-        self._core_path, self._rom_path = core_path, os.path.realpath(rom_path)
-        _game_in[core_path] = self._rom_path
         self._core.retro_serialize_size.restype = ctypes.c_size_t
         self._core.retro_get_memory_data.restype = ctypes.c_void_p
         self._core.retro_get_memory_size.restype = ctypes.c_size_t
