@@ -30,10 +30,10 @@ def module_from(path, name):
 class Watch:
     """What a fork did, seen from outside: its tries, which of them began at the wall, and when a kept save passed."""
 
-    def __init__(self, case, seconds, rival, labels, relearn_counts, stands):
+    def __init__(self, case, seconds, rival, labels, relearn_counts, marks):
         self.labels = labels  # the game's (area, map y, map x, energy, mode) of a memory: where the passing save stands
         self.rival, self.folder = rival, Path.cwd()  # its result file, in its folder; this fork's own
-        self.case, self.seconds, self.stands = case, seconds, stands  # (emulator, state, case) -> whether it is past the mark for good
+        self.case, self.seconds, self.marks = case, seconds, marks  # the suite's own marks.py
         self.archive = self.emulator = self.began = self.passed_after = self.began_from = self.met_after = self.passed_at = self.passed_from = self.began_at = None
         self.relearn_counts, self.relearning = relearn_counts, 0  # whether relearning is on the clock; the seconds of it so far (uncounted)
         self.fell_back = 0  # saves a try from the wall brought past the mark that didn't stand there
@@ -86,13 +86,13 @@ class Watch:
     def stands_at_wall(self, i):
         if i not in self.at_wall:
             memory = self.emulator.memory(self.archive.state(i))
-            self.sees(i, memory, self.case["passed"](memory) and not self.is_past(i))
+            self.sees(i, memory, self.marks.looks_past(self.case, memory) and not self.is_past(i))
         return self.at_wall[i]
 
     def is_past(self, i):
         """Whether save i is past the mark for good; off the clock, as 120 saves fell back in one 22 s fork at the first shaft."""
         started = time.perf_counter()
-        past = self.stands(self.emulator, self.archive.state(i), self.case)
+        past = self.marks.stands(self.emulator, self.archive.state(i), self.case)
         if self.began is not None:
             self.began += time.perf_counter() - started
         return past
@@ -105,7 +105,7 @@ class Watch:
     def saw(self, memory):
         """A save just kept: why the fork stops, or None."""
         kept = len(self.archive.places) - 1
-        went_past = self.passed_after is None and self.case["passed"](memory) and self.went_past(kept)
+        went_past = self.passed_after is None and self.marks.looks_past(self.case, memory) and self.went_past(kept)
         stands = went_past and self.is_past(kept)
         self.sees(kept, memory, went_past and not stands)
         self.fell_back += went_past and not stands
@@ -212,7 +212,7 @@ def main(job_file, result_file):
     import go_explore
     import grading
     starts = module_from(HERE / "starts.py", "suite_starts")
-    watch = Watch(case, job["seconds"], Path(job["rival"]), go_explore.GAME.labels, job["relearn counts"], module_from(HERE / "marks.py", "suite_marks").stands)
+    watch = Watch(case, job["seconds"], Path(job["rival"]), go_explore.GAME.labels, job["relearn counts"], module_from(HERE / "marks.py", "suite_marks"))
     options, archive = begin(starts, job["start"], job["facts"])
 
     class CaseGrader(grading.Grader):

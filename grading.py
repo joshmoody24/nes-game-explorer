@@ -45,7 +45,7 @@ class Grader:
 
     def __init__(self, stop_when):
         self.stop_when = stop_when
-        self.passed = stop_when and hard_spots()[stop_when]["passed"]
+        self.passed = stop_when and hard_spots()[stop_when]["looks_past"]
 
     def saw(self, memory):
         """A kept save's memory: why the run stops, or None."""

@@ -2,6 +2,7 @@
 import copy
 import dataclasses
 import json
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -160,7 +161,7 @@ def test_a_file_that_isnt_whole_is_refused(tmp_path, change, said):
         trial.read(tmp_path / "bad.toml")
 
 
-CASES = [(game, case) for game, case in suite.cases() if case.get("yes")]
+CASES = suite.cases()
 
 
 @pytest.mark.parametrize("game_name, case", CASES, ids=[case["name"] for _, case in CASES])
@@ -168,7 +169,7 @@ def test_every_stored_yes_and_no_state_is_graded_so(game_name, case, monkeypatch
     import os
     import game
     from emulator import Emulator
-    profile, folder = game.load(game_name), suite.Path.home() / "explorer/starts" / game_name / trial.KNOWN  # not EXPLORER_HOME, which tests have to themselves
+    profile, folder = game.load(game_name), suite.Path.home() / "explorer/starts" / game_name / suite.KNOWN  # not EXPLORER_HOME, which tests have to themselves
     if not folder.exists():
         pytest.skip("no stored states on this machine")
     emulator = Emulator(os.environ["QUICKNES_CORE"], profile.rom)
@@ -190,7 +191,7 @@ def test_a_death_on_the_way_is_no_pass():
             return "new"
     class Memories:
         def memory(self, state=None): return state
-    score, archive = trial_fork.Score({"passed": lambda m: m == b"past"}, lambda m: True, lambda state: True, Memories()), Archive()
+    score, archive = trial_fork.Score({}, lambda m: True, lambda m: m == b"past", lambda state: True, Memories()), Archive()
     score.labels = lambda memory: (0, 0, 0, 0, 3)
     score.follow(archive)
     segment = lambda start, died: trial_fork.SimpleNamespace(start=start, frames=9, actions=b"", respawned_at=5 if died else None, candidates=[(("p", 0), (b"past", 17, (), None, None))])
@@ -205,6 +206,12 @@ def test_a_death_on_the_way_is_no_pass():
     assert score.made == score.kept == [0]
     tried(0, died=False)
     assert score.made == score.kept == [1] and score.first[0]["tries"] == 3
+
+
+def test_a_pass_without_its_save_is_no_pass():
+    won, not_in = {"first": [{"frames": 5}], "frames": 5}, {"first": [None], "frames": 10}
+    assert trial.whole(won, 10, saved=True) == won and trial.whole(not_in, 10, saved=False) == not_in
+    assert trial.whole(won, 10, saved=False)["crashed"] == "a pass without its save" and trial.whole(not_in, 11, saved=False)["crashed"] == "ended short"
 
 
 def test_memory_that_falls_and_rises_is_forecast_by_its_trend():
@@ -230,6 +237,9 @@ def rehearsed(tmp_path, monkeypatch):
 
 def ended(job, arm):
     passed = {"frames": 1000 + job["seed"], "seconds": 1, "tries": 5} if arm == "even" else None
+    if passed:
+        saved = Path(job["facts"]).parent / "runs/one/goal.state"
+        saved.parent.mkdir(parents=True), saved.touch()
     return {"first": [passed], "frames": 1000 if passed else job["frames"], "seconds": 60, "live saves": 3, "peak": GIGA}
 
 

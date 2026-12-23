@@ -16,11 +16,11 @@ def where(memory):
 CASES = [
     {"name": "world-1-2", "versions": ("power-on",), "seconds": 90,
      "at": lambda m: level(m) == (1, 1),
-     "passed": lambda m: level(m) == (1, 2),
+     "looks_past": lambda m: level(m) == (1, 2),
      "yes": ("6d53e69a630c", "c1d515f1b204"), "no": ("b9c753844600", "ad1a34e2e6e2", "c01c7deada56")},  # no: 1-1's own cellar; its flagpole; dead in 1-2, and Luigi begins 1-1
     # 4 live saves are in 2-1 already, through 1-2's warp zone at 4.5M frames: a pass from them doesn't count.
     {"name": "first-castle", "already_past": 4, "no_habits": True, "start": "s1-18M", "source": (S1, 1, 18_000_000), "versions": ("crowd", "alone"), "seconds": 60,
      "at": lambda m: level(m) == (1, 4),
-     "passed": lambda m: level(m) == (2, 1),
+     "looks_past": lambda m: level(m) == (2, 1),
      "yes": ("7606c30ddae6", "98e3fb1a53a2"), "no": ("4969b3a08089", "23c862b67d59", "a9a496f90a23")},  # no: beats Bowser, still in 1-4; dies beside the axe; dead in 2-1, and Luigi begins 1-1
 ]

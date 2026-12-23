@@ -45,8 +45,8 @@ class Try:
 class Score:
     """What an arm did, seen from outside: how far each save is, which tries got further, and what of that was kept."""
 
-    def __init__(self, case, group, stands, emulator):
-        self.steps = [*case.get("rungs", {}).items(), ("the event", case["passed"])]
+    def __init__(self, case, group, looks_past, stands, emulator):
+        self.steps = [*case.get("rungs", {}).items(), ("the event", looks_past)]
         self.group, self.stands, self.emulator, self.labels = group, stands, emulator, game.current().labels
         self.in_group, self.reached, self.room = {}, {}, {}  # by save: in the group? how many steps it is along? its map room
         self.fell = set()  # saves with a death on their line since the start
@@ -157,7 +157,7 @@ def opened(job):
     args, settings = go_explore.parse_arguments(["fork", "--fork", *options, "--facts", job["facts"], "--seed", str(job["seed"]), "--workers", str(job["workers"]), *job["options"]])
     explorer, run_dir = go_explore.started(args, settings)
     emulator = go_explore.Emulator(os.environ["QUICKNES_CORE"], go_explore.ROM)
-    score = Score(case, group, lambda state: marks.stands(emulator, state, case), emulator)
+    score = Score(case, group, functools.partial(marks.looks_past, case), lambda state: marks.stands(emulator, state, case), emulator)
     score.follow(explorer.archive)
 
     class Watched(go_explore.Explorers):

@@ -1,9 +1,15 @@
 """
-What a game's own files say of a save: is it past a hard spot's mark, and does it stand there. For the programs that play one checkout's
-code but judge by another's marks (suite_fork.py, trial_fork.py, wall.py; they load this file from beside them, not by name).
+What a game's own files say of a save: is it past a hard spot's mark, and does it stand there. The only file that reads a case's mark, so
+there is one way to count a pass: stands. For the programs that play one checkout's code but judge by another's marks (suite_fork.py,
+trial_fork.py, wall.py; they load this file from beside them, not by name).
+
+    echo '{"<case>": ["<state file>", ...], ...}' | EXPLORER_GAME=<game> python -P marks.py    whether each stands past its case's mark (suite.asked)
 """
 import functools
 import importlib.util
+import json
+import os
+import sys
 from pathlib import Path
 
 import game
@@ -24,7 +30,7 @@ def words():
         if (folder / f"{file}.py").exists():
             found |= vars(module_from(folder / f"{file}.py", f"asked_{file}"))
     spots = {case["name"]: case for case in found.get("CASES", ())}
-    return found | {"case_at": lambda name: spots[name]["at"], "case_passed": lambda name: spots[name]["passed"]}
+    return found | {"case_at": lambda name: spots[name]["at"], "case_passed": lambda name: functools.partial(looks_past, spots[name])}
 
 
 @functools.cache
@@ -42,6 +48,11 @@ def case_named(name):
     return next(case for case in words()["CASES"] if case["name"] == name)
 
 
+def looks_past(case, memory):
+    """Whether a save looks past the case's mark at this moment: a jump's top does, and so does who dies a moment later."""
+    return bool(case["looks_past"](memory))
+
+
 def stands(emulator, state, case):
     """Whether a state is past the case's mark for good: once the game plays again, and still after 3 s without buttons."""
     profile = game.current()
@@ -53,8 +64,26 @@ def stands(emulator, state, case):
         emulator.run(0, STEP_FRAMES)
     def there():
         memory = emulator.memory()
-        return bool(playing(memory) and case["passed"](memory))
+        return bool(playing(memory) and looks_past(case, memory))
     if not there():
         return False
     emulator.run(0, STANDS_FRAMES)
     return there()
+
+
+def told(emulator, file, case):
+    """Whether the state in a file stands past the case's mark; None: it can't be read."""
+    try:
+        return stands(emulator, Path(file).read_bytes(), case)
+    except (OSError, RuntimeError):  # no such file, or no state of this game
+        return None
+
+
+def main():
+    from emulator import Emulator  # not above: a fork that plays older code has its own
+    emulator = Emulator(os.environ["QUICKNES_CORE"], game.current().rom)
+    print(json.dumps({name: [told(emulator, file, case_named(name)) for file in files] for name, files in json.load(sys.stdin).items()}))
+
+
+if __name__ == "__main__":
+    main()

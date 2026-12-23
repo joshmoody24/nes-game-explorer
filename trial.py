@@ -46,9 +46,10 @@ import links
 import suite
 import verdict
 import write_budget
+from suite import Refused
 
 HERE = Path(__file__).resolve().parent
-HOME, KNOWN = suite.EXPLORER / "work/trial", "known"  # results; the folder of stored yes and no states beside a game's starts
+HOME = suite.EXPLORER / "work/trial"  # results
 RECORD = ("FINDINGS.md", "ACK.md")
 WALL_SECONDS = 40  # of tries, for wall.py: some thousands
 MINUTES_TO_OPEN = 20  # a fork's start, judging included, took up to 6 min; past this it hangs
@@ -92,10 +93,6 @@ class Trial:
     @property
     def options(self):
         return {arm: shlex.split(self.both) + shlex.split(own) for arm, own in self.arms.items()}
-
-
-class Refused(Exception):
-    """The trial can't be played as its file says."""
 
 
 # --- the file, before any play ---
@@ -187,16 +184,6 @@ def case_of(trial):
     return found
 
 
-def known_states(trial, case):
-    """{"yes": files of states known to be past the mark, "no": of ones that only look so}."""
-    files = {kind: [suite.STARTS / trial.game / KNOWN / f"{name}.state" for name in case.get(kind, ())] for kind in ("yes", "no")}
-    if not all(files.values()):
-        raise Refused(f"{trial.event} has no stored {' or '.join(kind for kind, its in files.items() if not its)} states in {trial.game}/cases.py: nobody could tell whether a win would be counted")
-    if missing := [file.name for its in files.values() for file in its if not file.exists()]:
-        raise Refused(f"{', '.join(missing)} of {trial.event} aren't in {suite.STARTS / trial.game / KNOWN}: copy them from another machine")
-    return {kind: [str(file) for file in its] for kind, its in files.items()}
-
-
 # --- the rehearsal ---
 
 def look(trial, commit, folder, run):
@@ -237,7 +224,7 @@ def rehearse(path):
     """The links of the trial at path, printed as they come; they and all the arms told are kept in HOME."""
     trial, began, kept = read(path), time.time(), HOME / Path(path).stem
     commit = commit_of(trial.base)
-    known, starts = known_states(trial, case_of(trial)), [start_of(trial, start) for start in trial.starts]
+    known, starts = suite.known_states(trial.game, case_of(trial)), [start_of(trial, start) for start in trial.starts]
     print(f"{trial.question}\n{trial.base} is {commit[:9]}; {', '.join(f'{arm}: {options or chr(34) * 2}' for arm, options in trial.arms.items())}; both: {trial.both or 'nothing'}\n{WHAT_IT_SAYS[trial.kind]}\n", flush=True)
     settings = policies(trial, suite.code_at(commit))
     found = links.of_the_file(trial, settings, {name: (HERE / name).read_text() for name in RECORD}, pretended(trial, settings, suite.code_at(commit)))
@@ -342,11 +329,18 @@ def play_round(trial, rehearsed, n, kept):
         folder = Path(folder)
         jobs = {arm: job_of(trial, arm, start, folder / arm, seed=n * len(arms) + k) | {"do": "play", "ends at the event": True, "frames": trial.frames, "minutes at most": minutes} for k, arm in enumerate(arms)}
         told = side_by_side(jobs, trial, rehearsed["commit"], folder, f"round {n}", minutes + MINUTES_TO_OPEN)
+        saved = {arm for arm in arms if any((folder / arm).glob("runs/*/goal.state"))}
         for arm in arms:
             for state in (folder / arm).glob("runs/*/goal.state"):
                 shutil.copy(state, kept / f"{arm}-{n}.state")
-    whole = lambda its: its if "crashed" in its or its["first"][-1] or its["frames"] >= trial.frames else {"crashed": "ended short", "log": f"{its['frames']:,} frames"}
-    return [{"file": rehearsed["file"], "round": n, "start": trial.starts[n % len(trial.starts)], "arm": arm, "seed": jobs[arm]["seed"], "machine": socket.gethostname()} | whole(its) for arm, its in told.items()]
+    return [{"file": rehearsed["file"], "round": n, "start": trial.starts[n % len(trial.starts)], "arm": arm, "seed": jobs[arm]["seed"], "machine": socket.gethostname()} | whole(its, trial.frames, arm in saved) for arm, its in told.items()]
+
+
+def whole(its, frames, saved):
+    """What a fork told, or that it crashed: one that ended short, or whose pass has no stored save (nobody could check it)."""
+    if "crashed" in its or its["first"][-1] and saved or not its["first"][-1] and its["frames"] >= frames:
+        return its
+    return {"crashed": "a pass without its save" if its["first"][-1] else "ended short", "log": f"{its['frames']:,} frames"}
 
 
 def said(line):
