@@ -11,13 +11,6 @@ GAME = game.current()
 SCROLL_RANGE = tuple(2 * s for s in SCREEN_SIZE)  # the picture chip scrolls over two name tables each way
 
 
-def travelled(start_place, scroll):
-    """Where dead reckoning starts a try: the exact position its start place stands for (see nes.BLOCK)."""
-    if start_place[0] != "scroll":
-        return scroll
-    return tuple(b * BLOCK + s % BLOCK for b, s in zip(start_place[3:5], scroll))
-
-
 def camera_move(previous_scroll, scroll):
     """The camera's move between two scroll readings, each axis the short way round; a flip of exactly one name table
     (half the scroll range) is no move."""
@@ -33,7 +26,7 @@ def room_load(previous_scroll, scroll):
 def moved(position, previous_scroll, scroll, block):
     """position plus the camera's move between two scroll readings, each axis taken the short way round. A jump
     (see GAME.cut) isn't travel: it moves position only by the jump's remainder modulo block, which keeps position and scroll
-    in step modulo block (travelled relies on that) and keeps position continuous across a room change."""
+    in step modulo block (nes.position_of relies on that) and keeps position continuous across a room change."""
     def step(p, q, s, r):
         move = (s - q + r // 2) % r - r // 2
         return p + (move if abs(move) <= GAME.cut else (move + block // 2) % block - block // 2)

@@ -24,12 +24,13 @@ from controls import FRAMES_PER_STEP, actions, pickable
 from emulator import Emulator, button_mask
 import hoard
 from keep import Visit, beats
-from nes import player_part, player_values, scroll_place, sprite_look
+from nes import player_part, player_values, position_of, scroll_place, sprite_look
 import shared_places
 import workers
 
 import game
-from reckoning import Reckoning, travelled
+from places import room_of
+from reckoning import Reckoning
 
 
 GAME = game.current()
@@ -400,7 +401,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     stale = 0
     idle_steps = 0
     assert start_position is not None or settings.place_grain == 1, "only a BLOCK-wide place stands for an exact position (--place-grain)"
-    position = start_position if start_position is not None else travelled(start_place, emulator.scroll(start_state))
+    position = start_position if start_position is not None else position_of(start_place, emulator.scroll(start_state))
     camera = Reckoning(emulator, start_state, position, {} if anchors is None else anchors)
     pressed = bytearray()
     if settings.plain_tries:
@@ -448,7 +449,6 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         if changed is None or hoarded[changed].any():
             held = GAME.holdings(memory, settings)
         place = GAME.place(camera.position, camera.scroll, memory, settings)
-        room = ("room",) + place[1:3]
         length = start_path_length + step + 1
         new = place not in known and place not in found_places
         alike = GAME.copy_kind(memory, settings)
@@ -463,7 +463,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         else:
             stale += 1
     pickups.end(emulator, state, step)
-    won, frames = beaten_at_end(emulator, state, room if changed is not None else None, changed, died)
+    won, frames = beaten_at_end(emulator, state, room_of(place), changed, died)
     if won:
         found[BEATEN, GAME.copy_kind(emulator.view(state), settings)] = [(state, start_path_length + step + 1, GAME.holdings(emulator.view(state), settings), tuple(camera.position))]
     probe_frames = pickups.probe_frames + items.probe_frames + frames

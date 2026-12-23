@@ -49,6 +49,14 @@ def scroll_place(position, grain=1):
     return ("scroll",) + tuple(p // SCREEN for p in position) + tuple(p // int(cell) for p in position)
 
 
+def position_of(place, scroll):
+    """The exact position a BLOCK-wide scroll place stands for, with the scroll of a save there: scroll_place undone. The scroll itself for any
+    other place."""
+    if place[0] != "scroll":
+        return scroll
+    return tuple(b * BLOCK + s % BLOCK for b, s in zip(place[3:5], scroll))
+
+
 def place(position, scroll, memory, settings):
     """The place of a save in play: where the player is in the world, from the camera's position, the scroll and the save's memory. One
     measurement per axis: with a separate player part, the camera and a player byte counted the same move twice."""

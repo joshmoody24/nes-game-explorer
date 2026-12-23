@@ -7,8 +7,7 @@ import pytest
 GENERIC = [*Path(".").glob("*.py"), *Path("viewer").glob("*.py")]
 GAMES = {folder.parent.name for folder in Path(".").glob("*/cases.py")}
 TOOLS = {"fork", "lanes", "pack_facts", "playthrough", "ratchets", "refcheck", "run", "run_progress", "starts", "suite", "suite_fork", "wall", "write_budget", "checks", "viewer"}
-CORE = ("archive", "choice", "explorers", "facts", "finds", "game", "go_explore", "hoard", "history", "journal", "keep", "nes", "places", "reckoning", "replay", "states",
-        "supplies", "workers")
+CORE = sorted({path.stem for path in Path(".").glob("*.py")} - TOOLS)
 MUST_NOT_KNOW = {
     "places": {"archive", "choice", "emulator", "explorers", "facts", "hoard", "keep"},
     "reckoning": {"archive", "choice", "explorers", "facts", "hoard", "keep", "places"},
@@ -16,6 +15,7 @@ MUST_NOT_KNOW = {
     "history": {"archive", "choice", "emulator", "explorers", "facts", "states"},
     "choice": {"archive", "emulator", "explorers", "facts", "states"},
     "explorers": {"archive", "choice", "facts", "journal", "states"},
+    "workers": {"archive", "choice", "facts", "journal", "states"},
     "hoard": {"archive", "choice", "explorers", "facts"},
     "supplies": {"archive", "choice", "facts"},
     "archive": {"facts", "journal"},

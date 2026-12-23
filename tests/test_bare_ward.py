@@ -17,7 +17,7 @@ from emulator import Emulator
 import explorers
 from explorers import ROM, Settings, explore, place_of_state
 from go_explore import imported
-from reckoning import travelled
+from nes import position_of
 from shared_places import Known
 from states import Store
 
@@ -118,7 +118,7 @@ def test_half_the_tries_are_odd_and_half_of_those_hold_one_button():
 def test_an_8px_place_is_half_of_a_16px_place_on_the_same_try():
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
     state = open(STATE, "rb").read()
-    position = travelled(place_of_state(emulator, state, Settings()), emulator.scroll(state))
+    position = position_of(place_of_state(emulator, state, Settings()), emulator.scroll(state))
     for seed in range(3):
         tries = {}
         for grain in (0.5, 1.0):
