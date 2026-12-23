@@ -1,0 +1,9 @@
+question = "Do tries that drop their line's button habits kill Ridley sooner, or cost kills?"
+base = "c9cfab5"  # a commit, not a branch
+both = "--item-age"
+change = "--odd-tries"
+start = "or3-1280M"
+event = "ridley"
+aimed = true
+frames = 40_000_000
+rounds = 20

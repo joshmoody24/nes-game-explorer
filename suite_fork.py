@@ -5,10 +5,12 @@ race without the suite merged into it. Code that lacks a name it uses fails the 
 
 Usage (suite.py runs it): python -P suite_fork.py <job.json> <result.json>
 """
+import contextlib
 import importlib.util
 import json
 import os
 import shutil
+import sqlite3
 import sys
 import time
 from pathlib import Path
@@ -213,10 +215,19 @@ def is_alone_file(start):
 
 def begin(starts, start, facts_file):
     """Puts the start's facts in facts_file: (the go_explore options that play on from it, its archive if it has one). start: a file of
-    starts.py, a save state, or "" for power-on."""
+    starts.py, a run in a facts file (<file>:<run>), a save state, or "" for power-on."""
     import facts
     if not start:
         return [], None
+    file, _, run = start.rpartition(":")
+    if run.isdigit():
+        with contextlib.closing(facts.reader(file)) as source, contextlib.closing(sqlite3.connect(facts_file)) as copy:
+            source.backup(copy)
+        for fold in (f".replay-{run}", f".replay-costs-{run}.json"):  # without it the run is folded anew, for minutes
+            if Path(file + fold).exists():
+                shutil.copy(file + fold, facts_file + fold)
+        fork = facts.new_run(facts.connect(facts_file), "a fork", parent_run=int(run))
+        return ["--resume", run, "--run-id", str(fork)], None
     if start.endswith(".state"):
         return ["--start-state", start], None
     if is_alone_file(start):

@@ -1,0 +1,337 @@
+"""
+The one way to run an experiment: a small file names ONE change, and nothing long is played before a rehearsal of a few minutes has
+shown that the test could answer. Then forks with and without the change are played side by side, round after round, until verdict.py
+says stop.
+
+    LONG="a trial" LONG_MINUTES=60 tools/capped 14G tools/dev python trial.py <file.toml> --rehearse
+        why it can't answer, if it can't (links.py); exit 1. What several rehearsals see adds up
+    LONG="a trial" LONG_MINUTES=120 tools/capped 14G tools/dev python trial.py <file.toml>
+        the rounds and the verdict, once it passed that; one that broke off goes on with the forks it lacks
+
+The file's fields are Trial's; trials/example.toml is one to copy. What it claims in words proves nothing: only what a program measured is ok.
+A trial's folder (HOME) is named by what is played and the code that judges it: marks changed after a start are another trial, and every
+trial that began its rounds is told to whoever asks the same again.
+"""
+import argparse
+import dataclasses
+import fcntl
+import hashlib
+import json
+import math
+import os
+import random
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+import tomllib
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
+
+import links
+import suite
+import verdict
+import write_budget
+from suite import Refused
+
+HERE = Path(__file__).resolve().parent
+HOME = suite.EXPLORER / "work/trial"
+SLOWER = 3  # times, a fork may play beside others than in the rehearsal, before it hangs
+BEGAN = time.time()
+MINUTES_TO_OPEN = 20  # a fork's start, judging included, took up to 6; past this it hangs
+JUDGE = "trial_fork.py", "links.py", "verdict.py"  # and what every race is judged by (suite.suite_code)
+NOT_PLAYED = "question", "anyway", "minutes"  # fields that change nothing in the rounds
+
+
+@dataclasses.dataclass(frozen=True)
+class Trial:
+    question: str
+    base: str  # the commit both sides play, not a branch: that moves
+    change: str  # the one option asked about
+    start: str  # a start of starts.py by name, a facts file's run (<file>:<run>), or "power-on"
+    event: str  # a hard spot of <game>/cases.py, whose mark decides
+    frames: int  # a fork's budget
+    rounds: int  # at most
+    both: str = ""  # the options both sides have, each compared before beside those named before it
+    aimed: bool = False  # every try starts at the spot. That shows whether a part works; ordinary play shows what it's worth in the crowd
+    workers: int = 2
+    memory: str = "3G"  # a fork's limit
+    minutes: float = 2  # each side's short piece of the rehearsal
+    anyway: str = ""  # why to go on though the forecast says too few would pass
+
+    @property
+    def shared(self):
+        return options_in(self.both)
+
+    @property
+    def options(self):
+        """{side: the set of options it plays by}."""
+        return {"with": frozenset(self.shared + options_in(self.change)), "without": frozenset(self.shared)}
+
+
+def options_in(text):
+    """The options in a text, each with its values."""
+    return re.findall(r"--\S+(?: +(?!--)\S+)*", text)
+
+
+# --- the file, before any play ---
+
+def read(path):
+    told, fields = tomllib.loads(Path(path).read_text()), {field.name: field for field in dataclasses.fields(Trial)}
+    wrong = [f"no {name}" for name, field in fields.items() if field.default is dataclasses.MISSING and name not in told]
+    if wrong := wrong + [f"unknown {name}" for name in told if name not in fields]:
+        raise Refused(f"{path}: {', '.join(wrong)}. A trial is one option, with it against without it, from one start: "
+                      "sides that differ in their start or their code can't be asked yet")
+    trial = Trial(**told)
+    if len(options_in(trial.change)) != 1 or trial.options["with"] == trial.options["without"]:
+        raise Refused(f"{path}: change is one option that both hasn't got ({trial.change!r}); two are two trials")
+    if trial.rounds < verdict.FIRST:
+        raise Refused(f"{path}: nothing can be said before {verdict.FIRST} rounds")
+    return trial
+
+
+@dataclasses.dataclass(frozen=True)
+class Asked:
+    """A trial and what its names stand for on this machine."""
+    trial: Trial
+    commit: str
+    game: str
+    case: dict
+    start: str  # as suite_fork.begin takes it
+    folder: Path  # where its results are
+
+
+def asked(path):
+    trial = read(path)
+    if not (found := [(game, case) for game, case in suite.cases() if case["name"] == trial.event]):
+        raise Refused(f"no game's cases.py has {trial.event}")
+    try:
+        commit = suite.arm_of(trial.base).commit
+    except subprocess.CalledProcessError:
+        raise Refused(f"this machine has no commit {trial.base}: git fetch first") from None
+    if not commit.startswith(trial.base[:9]):
+        raise Refused(f"{path}: base is a commit, as a branch moves: {trial.base} is {commit} now")
+    if not (suite.code_at(commit) / "checks/pretend_sets.py").exists():
+        raise Refused(f"{trial.base} is from before trial.py, and lacks what a trial sees its tries by: merge main into it")
+    (game, case), = found
+    played = {name: value for name, value in dataclasses.asdict(trial).items() if name not in NOT_PLAYED}
+    named = hashlib.sha256(json.dumps([played | {"base": commit}, suite.suite_code(*JUDGE)[0]], sort_keys=True).encode()).hexdigest()[:8]
+    return Asked(trial, commit, game, case, start_of(trial.start, game), HOME / f"{trial.change.split()[0].strip('-')}-at-{trial.event}-{named}")
+
+
+def start_of(start, game):
+    if start == "power-on":
+        return ""
+    file, _, run = start.rpartition(":")
+    path = Path(file if run.isdigit() else start if "/" in start else suite.start_file(game, start)).expanduser()
+    if not path.exists():
+        raise Refused(f"this machine has no start {path}")
+    return f"{path}:{run}" if run.isdigit() else str(path)
+
+
+def pretended(sets, commit):
+    """({set of options: {pretend world: tries to its goal, seed by seed}}, the options no pretend game can play), by the code of commit."""
+    code, sets = suite.code_at(commit), list(sets)
+    said = subprocess.run([str(code / "tools/dev"), "python", "-m", "checks.pretend_sets", json.dumps([sorted(its) for its in sets])],
+                          cwd=code, capture_output=True, text=True, env=os.environ | {"PYTHONPATH": str(code), "PYTHONDONTWRITEBYTECODE": "1"})
+    if said.returncode:
+        raise Refused(f"{commit} can't play the pretend games by these options: {said.stderr.strip().splitlines()[-1]}")
+    told = json.loads(said.stdout.splitlines()[-1])
+    return dict(zip(sets, told["games"])), told["unplayed"]
+
+
+def verdicts():
+    """{(the options with, those without): [(what came of a trial of just these, whether it compared them)]}, for every trial that began
+    its rounds, by when it did."""
+    found = {}
+    for file, its in sorted(((file, json.loads(file.read_text())) for file in HOME.glob("*/begun.json")), key=lambda both: both[1]["at"]):
+        ended = file.with_name("verdict.json")
+        said = json.loads(ended.read_text()) if ended.exists() else {"word": "unfinished", "would see": "nothing yet", "compared": False}
+        pair = frozenset(its["with"]), frozenset(its["without"])
+        found.setdefault(pair, []).append((f"{said['word']} in trial {file.parent.name} ({said['would see']})", said["compared"]))
+    return found
+
+
+# --- the forks ---
+
+def played(its, jobs, minutes):
+    """Plays jobs {name: what trial_fork.py is told besides}, all at once, begun in an order drawn by lot: (name, what it told or
+    {"crashed": status, "log": its end}) of each as it ends. One the machine had no room for refuses: that is no result."""
+    trial, forks = its.trial, {}
+    same = {"game": its.game, "event": trial.event, "aimed": trial.aimed, "start": its.start, "workers": trial.workers}
+    with tempfile.TemporaryDirectory(prefix="trial-", dir="/dev/shm") as shared, ThreadPoolExecutor(len(jobs)) as pool:
+        folder = lambda name: Path(shared) / name
+        try:
+            for name in random.sample(list(jobs), len(jobs)):
+                job = same | {"facts": str(folder(name) / "facts.sqlite")} | jobs[name]
+                forks[name] = suite.launch(job, suite.suite_code(*JUDGE)[1] / "trial_fork.py", its.commit, folder(name), folder(f"{name}.log"), trial.memory,
+                                           f"{name} of a trial: {trial.question}", minutes + MINUTES_TO_OPEN)
+            waited = {pool.submit(fork.wait): name for name, fork in forks.items()}
+            for ended in as_completed(waited):
+                name, status = waited[ended], ended.result()
+                result, log = folder(name) / "result.json", folder(f"{name}.log").read_text()[-1500:]
+                if status == write_budget.REFUSED:
+                    raise Refused(f"no room for a fork: {log}")
+                told = json.loads(result.read_text()) if result.exists() else {"crashed": status, "log": log}
+                if told.get("passed") and jobs[name]["do"] == "play":
+                    shutil.copy(folder(name) / "passed.state", its.folder / f"{name}.state")  # before it is told: no pass without its save
+                yield name, told
+        finally:
+            for fork in forks.values():  # one still plays only where this broke off
+                fork.terminate()
+
+
+def words(its, side):
+    """A side's options as a command line's words."""
+    return " ".join(sorted(its.trial.options[side])).split()
+
+
+def rehearse(its):
+    """Whether the trial can answer: prints every link, and keeps them with all the forks told."""
+    trial, began, before = its.trial, time.time(), rehearsals(its)
+    known, compared = suite.known_states(its.game, its.case), links.pairs(trial.shared).values()
+    suite.prove_marks([argparse.Namespace(game=its.game, case=trial.event)])
+    games, unplayed = pretended({*trial.options.values(), *(options for pairs in compared for pair in pairs for options in pair)}, its.commit)
+    found, told = links.shared(trial, games, unplayed, verdicts()), {}
+    print(f"{trial.question}\n{its.commit}: with and without {trial.change}; both sides: {trial.both or 'nothing'}\n", *found, sep="\n", flush=True)
+    if links.hold(found):
+        job = {"do": "rehearse", "seed": 1 + len(before), "minutes": trial.minutes, "minutes at most": MINUTES_TO_OPEN, "stored wins": known["yes"]}
+        told = dict(played(its, {side: job | {"options": words(its, side)} for side in verdict.SIDES}, MINUTES_TO_OPEN + trial.minutes))
+        told = {side: added_up(told[side], [earlier["told"][side] for earlier in before if earlier["told"]]) for side in verdict.SIDES}
+        judged = links.judged(trial, told)
+        print(*judged, sep="\n", flush=True)
+        found += judged
+    holds, says = links.hold(found), links.verdict_of(found)
+    minutes = links.minutes_a_fork(trial, told) if holds else None
+    if holds:
+        says += f"; {minutes:,.0f} minutes for a fork that never passes, up to {trial.rounds} rounds, {rounds_at_once(trial)} at once"
+    print(f"\n{says} ({(time.time() - began) / 60:.0f} minutes)", flush=True)
+    write_once(its.folder / f"rehearsal-{time.strftime('%m%d-%H%M%S')}.json",
+               {"holds": holds, "says": says, "minutes": minutes, "links": [str(link) for link in found], "told": told})
+    return holds
+
+
+def rehearsals(its):
+    return [json.loads(file.read_text()) for file in sorted(its.folder.glob("rehearsal-*.json"))]
+
+
+def added_up(told, before):
+    """What a side told, with all that the rehearsals before saw: the last whole one had added up those before it."""
+    whole = [its for its in before if "crashed" not in its]
+    if "crashed" in told or not whole:
+        return told
+    return told | {count: told[count] + whole[-1][count] for count in ("tries", "frames", "from the spot", "made", "kept")}
+
+
+def write_once(file, told):
+    """A result is never written over, that is an error, nor there before it is whole."""
+    partial = file.with_name(f"{file.name}.partial")
+    partial.write_text(json.dumps(told, indent=1))
+    try:
+        os.link(partial, file)
+    finally:
+        partial.unlink()
+
+
+# --- the rounds ---
+
+def play(its):
+    """Plays rounds until verdict.py says they are over. Which forks begin and how each ended is logged, so a trial that broke off plays
+    only the forks it lacks; what was lost stays in the log, and too much of it voids the trial."""
+    trial = its.trial
+    rehearsed = (rehearsals(its) or [{"holds": False}])[-1]
+    if not rehearsed["holds"]:
+        raise Refused("this trial, on this base and judged by this code, hasn't passed a rehearsal: --rehearse first")
+    minutes = SLOWER * rehearsed["minutes"]
+    if not (its.folder / "begun.json").exists():
+        write_once(its.folder / "begun.json", {side: sorted(options) for side, options in trial.options.items()} | {"at": time.time(), "trial": dataclasses.asdict(trial), "commit": its.commit})
+    log = Log(its.folder / "forks.jsonl")
+    print(f"{trial.question}\n{rehearsed['says']}", flush=True)
+    while not (ended := verdict.why_over(trial, log.lines)):
+        if (left := minutes_left()) < minutes + MINUTES_TO_OPEN:  # tools/capped would stop the slow forks, and only the fast be seen
+            raise Refused(f"a fork may take {minutes + MINUTES_TO_OPEN:.0f} minutes and LONG_MINUTES leaves {left:.0f}: start it again, and it goes on from here")
+        missing = verdict.lacking(trial, log.lines)
+        now = [[n, side] for n, side in missing if n in sorted({n for n, _ in missing})[:rounds_at_once(trial)]]
+        log.add({"begun": now})
+        jobs = {f"{side}-{n}": {"do": "play", "seed": 2 * n + verdict.SIDES.index(side), "options": words(its, side), "frames": trial.frames, "minutes": minutes}
+                for n, side in now}
+        try:
+            for name, told in played(its, jobs, minutes):
+                side, n = name.split("-")
+                if "crashed" not in told and told["start"] != rehearsed["told"][side]["start"]["fingerprint"]:
+                    raise Refused(f"{trial.start} isn't the start that was rehearsed")
+                if "crashed" not in told and not told["passed"] and told["frames"] < trial.frames:
+                    told = {"crashed": "ended short", "log": f"{told['frames']:,} frames"}
+                log.add({"round": int(n), "side": side} | told)
+                print(said(log.lines[-1]), flush=True)
+        except Refused as refused:
+            log.add({"called off": str(refused)})
+            raise
+    word, report = verdict.judged(trial, log.lines, ended)
+    report += f"\nRehearsed: {rehearsed['says']}"
+    print(f"\n{report}", flush=True)
+    if not (its.folder / "verdict.json").exists():
+        sees = verdict.power(trial, log.lines)
+        compared = word in ("BETTER", "WORSE") or word != "VOID" and links.clears(sees)
+        write_once(its.folder / "verdict.json", {"word": word, "said": report, "would see": verdict.said(sees), "compared": compared})
+
+
+class Log:
+    """Lines of JSON in a file that is only added to, but for a last one that a crash left half written."""
+
+    def __init__(self, file):
+        self.file = file
+        file.touch()
+        whole = file.read_bytes().rpartition(b"\n")[0]
+        self.lines = [json.loads(line) for line in whole.splitlines()]
+        os.truncate(file, len(whole) + bool(whole))
+
+    def add(self, line):
+        self.lines.append(line)
+        with open(self.file, "a") as log:
+            log.write(json.dumps(line) + "\n")
+
+
+def said(line):
+    name = f"round {line['round']} {line['side']}"
+    if "crashed" in line:
+        return f"{name} CRASHED ({line['crashed']}): {line['log'][-300:]}"
+    return (f"{name} {'passed at' if line['passed'] else 'not in'} {(line['passed'] or line['frames']) / 1e6:,.1f}M frames, "
+            f"{line['seconds'] / 60:.1f} minutes, {line['alive']['live']:,} live saves, {line['peak'] / 2**30:.1f} GB")
+
+
+def minutes_left():
+    """Until tools/capped stops this program, by the time it was given."""
+    return float(os.environ.get("LONG_MINUTES", 0)) - (time.time() - BEGAN) / 60
+
+
+def rounds_at_once(trial):
+    """How many rounds fit the tools/capped this runs in and the cores it may use; none fitting is refused before a fork could be."""
+    needed, left = len(verdict.SIDES) * write_budget.bytes_of(trial.memory), write_budget.left_inside()
+    if left is None or left < needed:
+        raise Refused(f"two forks of {trial.memory} are played side by side: run it in tools/capped {math.ceil(needed / 2**20) + 500}M or more")
+    return max(int(min(left // needed, len(os.sched_getaffinity(0)) // (len(verdict.SIDES) * trial.workers))), 1)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("file")
+    parser.add_argument("--rehearse", action="store_true", help="only see whether it could answer")
+    args = parser.parse_args()
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))  # so that what it started ends with it
+    its = asked(args.file)
+    rounds_at_once(its.trial)
+    its.folder.mkdir(parents=True, exist_ok=True)
+    with open(its.folder / "lock", "w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise Refused(f"this very trial is running already ({its.folder})") from None
+        sys.exit(not rehearse(its) if args.rehearse else play(its))
+
+
+if __name__ == "__main__":
+    main()
