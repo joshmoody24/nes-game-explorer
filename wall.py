@@ -238,7 +238,7 @@ def look(path, run, group, goal="", steps=None, options=(), supplies_named=(), t
         read_in = time.time() - began
         amounts = {arm: dict(zip(proven, live.supplies_at(share))) for arm, share in (("lent", 99), ("cut", 10))}
         outcomes = play(pool, question, saves, amounts if proven else {}, tries, seconds, cores, seed)
-    ground = live.places_of_equals()
+    ground = live.places_of_the_as_good()
     told = {arm: [counted(t, live, ground) for t in done] for arm, done in outcomes.items()}
     own = "odd" if getattr(settings, "odd_tries", False) else "own"
     arrivals = kept_of([t for arm in ("own", "odd") for t in told[arm]], live, rule)
@@ -315,12 +315,12 @@ class Living:
         for k, (_, place, _) in enumerate(self.saves):
             self.at[place].append(k)
 
-    def equals(self, items, amounts):
+    def as_good_as_the_group(self, items, amounts):
         """Whether each holds every item all of the group hold, and as much of each supply as its weakest."""
         return (items >= self.least[0]).all(-1) & (amounts >= self.least[1]).all(-1)
 
-    def places_of_equals(self):
-        return {self.saves[k][1] for k in np.flatnonzero(self.equals(self.holdings[:, self.items], self.supplies))}
+    def places_of_the_as_good(self):
+        return {self.saves[k][1] for k in np.flatnonzero(self.as_good_as_the_group(self.holdings[:, self.items], self.supplies))}
 
     def visits(self, place):
         return [keep.Visit(tuple(self.holdings[k].tolist()), SAME_HOLDINGS_PATH, self.saves[k][2]) for k in self.at.get(place, ())]
@@ -375,7 +375,7 @@ class Counted(NamedTuple):
 def counted(t, live, ground):
     visit = lambda blob, kind: keep.Visit(hoard.shared(hoard.stored_holdings(blob, live.hoard_list)), SAME_HOLDINGS_PATH, kind)
     finds = [(place, visit(blob, kind), at_goal, amounts) for place, blob, kind, at_goal, amounts in t.finds if at_goal or place not in ground]
-    fresh = [(place, v) for place, v, _, amounts in finds if place not in ground and live.equals(np.array(v.holdings)[live.items], np.array(amounts))]
+    fresh = [(place, v) for place, v, _, amounts in finds if place not in ground and live.as_good_as_the_group(np.array(v.holdings)[live.items], np.array(amounts))]
     return Counted(t.passed | ({GROUND} if fresh else set()), t.blocks, t.lowest, t.pressed, t.died, [(p, v) for p, v, at_goal, _ in finds if at_goal], fresh)
 
 
