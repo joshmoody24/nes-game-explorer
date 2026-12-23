@@ -11724,3 +11724,15 @@ step on which buttons do anything. Measured with the explorer's own probe (probe
 - A third of Zelda's live saves are deaf for a few steps (doors, stairs, poses: not told apart), yet they get under 1% of tries: why wasn't looked at.
 - Check: P1's known save reads 105 steps by the probe and 433 frames (108 steps) by the game's mode. Exact for all of P1's last 1.7M tries, by the game's mode: 0.40% began on a game over, 0.04% in a pickup's or a kill's freeze.
 - Limits: tries are sampled from starts still live (35% of P1's tries, 43-61% of Zelda's). The probe asks only right v left + A, so a spot where those do the same reads as deaf.
+
+## --item-age in the suite: 25x the tries for strong saves behind a front, about even elsewhere, not dropped (Dec 23 00:10; tag: suite; ledger on unit)
+
+6500754 `--item-age` (old ground is young again to a save holding an item nobody had brought to its room) against the same commit without it. Its drop rules were accepted before the race.
+
+- **strong-toward-kraid** (P1 at 5,234M: 281 Ice Beam holders with 200+ energy in Brinstar row 14, none below): **0.489% of tries start there, 0.020% without it: 24.9x**, five forks a side of 5 minutes, every fork with it above every
+  fork without. Nobody passed, as expected: aimed, a pass takes about 11,000 tries (two forks). The rule asked for 10x.
+- Crowd and power-on, which decide an aim change, won v lost: lava corridor 8 v 1 (6.1% of its tries there v 1.7%), missiles 3 v 3 (12.4% v 4.4%), first shaft 4 v 5, both red doors nobody, Ridley 1 v 0, Metroid from power-on
+  6 v 4, SMB 1-2 4 v 6 (lists no items: nothing to act on), Zelda to the Lost Woods 2 v 8, **raced again for an hour: 30 v 27**. Junk "items" are listed in over half of Zelda's young forks, so the option does act there: 16 v 10 where
+  something was listed, 14 v 17 where nothing was.
+- Together, with Zelda's second race instead of its first: 56 v 46, x1.2, not shown. Harm up to about 1.8x in win odds could hide. Aimed checks 11 v 9.
+- Not merged: there was no rule for that, and what it is for takes hundreds of millions of frames. The long run P3 is the test.
