@@ -11590,4 +11590,23 @@ Weak = at most half the most its own line held since its last item or tank. Ener
   once), first few again at each doubling of energy (0 of 14).
 - **Don't drop weak saves:** 12 of P1's 22 and 15 of OR3's 28 first milestones came through weak lines, Bombs and Ridley's kill among them.
 - Limits: a frozen archive shows where tries go, not the saves they'd make, which matters most for the IOU. Only kept saves are seen, so crossings lean cheap.
-- Open: WHY strong saves right behind a front get so few tries (not measured). The suite has no case for it: crowd, P1 at 5,234M, Ice with 200+ energy in row 14, passed below (14,6).
+- Why strong saves right behind a front get so few tries: their places are old (entry "Why strong saves behind a front"). The suite has no case for it: crowd, P1 at 5,234M, Ice with 200+ energy in row 14, passed below (14,6).
+
+## Why strong saves behind a front get so few tries: their PLACES are old. Not inherited tries (Dec 22 19:25; tag: offline, P1, one run, marks first; follow-up in ~/metroid-work/debt/REPORT.md)
+
+P1's four-factor choice weight rebuilt from its facts, nothing fitted: 320 rooms with 100+ tries, expected / real 1.00 in the middle, 99% within 20%; the followers' own total 71 v 66.
+
+Followers = Ice holders with 200+ energy in (14,9)-(14,11), four moments from 4,938M. P1 first stood there at 7M frames. Factors over the median live save's: tries 2.8, place's share 0.33-0.67, look 0.4-0.75, **youngness 0.05-0.06**, product 0.05-0.10.
+
+| left out, for all saves | followers' share of tries | weak front before the Lair | weak front in the Lair |
+|---|---|---|---|
+| youngness | 17x | 30x | 0.8-1.0x |
+| place's share / look / tries | 2.1x / 0.8x / 0.3x | 2.2x / 0.45x / 0.2x | 1.3-1.4x / 0.3-0.6x / 0.2x |
+| only the inherited tries | 0.5x | 0.3x | 0.3x |
+| (instead) age from the item set's first save at the place | 24x | 52x | 1.3-1.7x |
+
+- Followers inherited 4 tries (median), an ordinary live save 25-30. A new item set starts at a place with no tries but with the place's old age: the two disagree.
+- Strength isn't needed to explain it: weak Ice holders on the same old ground are held back as much (0.03). That is most of the 327M-frame wait at (14,6). In the Lair, first reached at 1,313M, the same line gets about 5 times an ordinary weight.
+- On row 7, first reached at ~180M, the age costs 3x, not 17x.
+- Who pays: with age by item set, Ice holders go from 8-25% to 26-44% of all tries, the youngest tenth of places from 17-18% to 10-12%.
+- Limits: frozen moments; 17x is still only 0.1-0.3% of all tries; nothing here shows a faster run. Age by item set hasn't been raced. Near it: young SAVES tied twice in the suite; --item-rooms (Dec 7) gave no gain, before the age rank existed.
