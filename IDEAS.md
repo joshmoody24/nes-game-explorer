@@ -4,7 +4,7 @@ Every live idea has one line here: whose, where it stands, what comes next. (J) 
 of Josh's isn't dropped before he has seen what was and wasn't tested. Whoever finishes a test updates its line; the auditor checks the list.
 Numbers and reports are in FINDINGS.
 
-## Being tested now (Dec 23, 14:15)
+## Being tested now (Dec 23, 14:00)
 
 | idea | in one sentence | stands | next |
 |---|---|---|---|
