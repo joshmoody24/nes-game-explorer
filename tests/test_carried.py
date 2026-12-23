@@ -106,6 +106,15 @@ def test_a_byte_that_rises_later_is_watched_from_its_first_rise(saves):
     assert list(known.holders[late]) == [HOME]
 
 
+def test_an_item_that_stops_staying_is_none(saves):
+    """Zelda's byte 229 (Dec 22): proven at 1M frames, while it had seldom changed; by 4M it changed at 1 save in 7."""
+    known = knowledge_of(saves, {SWORD})
+    assert known.items() == {SWORD}
+    saves.tally["up"][SWORD] = saves.tally["steps"] // 7
+    known.watch()
+    assert known.items() == set()
+
+
 def test_carried_items_is_off_by_default():
     assert not go_explore.policy_of(go_explore.parse_arguments(["a-run"])[0]).carried_items
 

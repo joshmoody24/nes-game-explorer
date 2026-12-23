@@ -41,14 +41,15 @@ class Carried:
             self.note(i, emulator.memory(archive.state(i)), room_of(archive.places[i]))
 
     def items(self):
-        return self.evidence.proven()
+        """The bytes proven, as long as they still go up and stay: a young tally takes a busy byte for one that seldom changes."""
+        return self.evidence.proven() & self.stays
 
     def watch(self):
         """Watches the bytes that go up and stay by the tally as it is, but those settled until their verdict is due again."""
         tally, made = self.archive.tally, len(self.archive.places)
         self.risen = np.count_nonzero(tally["up"])
-        stays = np.setdiff1d(np.flatnonzero(hoard.goes_up_and_stays(tally)), SPRITE_PAGE)
-        self.watched = np.array([b for b in stays.tolist() if self.evidence.verdict(b) == "can't tell" or self.evidence.due(b, made)], np.int64)
+        self.stays = set(np.flatnonzero(hoard.goes_up_and_stays(tally)).tolist()) - set(SPRITE_PAGE.tolist())
+        self.watched = np.array([b for b in sorted(self.stays) if self.evidence.verdict(b) == "can't tell" or self.evidence.due(b, made)], np.int64)
 
     def kept(self, i, memory, room):
         """Save i was kept and tallied."""

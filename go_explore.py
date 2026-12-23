@@ -815,12 +815,12 @@ def explore_chunk(explorer, args, run_dir):
                 assign(worker_index)
             now = time.perf_counter()
             if frames - learned_at > max(LEARN_KEEP_EVERY_FRAMES, GAME.learn_keep_frames_per_save * len(archive.index)):
+                if carried:
+                    carried.watch()
                 settings, event, added = relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play=in_play, inherited=vouched(),
                                                       refill=policy.refill_prior, gear_items=policy.gear_items,
                                                       rng=np.random.default_rng(frames))
                 learned_at = frames
-                if carried:
-                    carried.watch()
                 journal.hoarding(archive.hoard_list, frames, added)
                 metrics.write(json.dumps({"frames": frames} | event) + "\n")  # run.py drops stdout
             if now - last_log > LOG_EVERY_SECONDS:
