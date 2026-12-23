@@ -435,6 +435,31 @@ class ItemsInPlay:
             self.unexplained = {b: at for b, at in self.unexplained.items() if b not in self.in_play}
 
 
+class Refills:
+    """
+    A proven supply (hoard.PROVEN) that rises counts only if it is still above where it was once the game is left alone for
+    GAME.settle_steps steps; until then the try's saves aren't kept. A killing blow wraps Metroid's energy to 990-999 for one
+    step before it reads 0, and a save taken on it held its place as the healthiest for good (FINDINGS Dec 21).
+    """
+
+    def __init__(self, held, hoard_list):
+        self.trusted, self.probe_frames = held, 0
+        self.proven = [k for k, _ in hoard.proven_entries(hoard_list)]
+
+    def hold(self, emulator, state, held, settings):
+        risen = [k for k in self.proven if held[k] > self.trusted[k]]
+        if risen:
+            frames = GAME.settle_steps * FRAMES_PER_STEP
+            emulator.run(0, frames)
+            settled = GAME.holdings(emulator.memory(), settings)
+            emulator.load(state)
+            self.probe_frames += frames
+            if any(settled[k] <= self.trusted[k] for k in risen):
+                return False
+        self.trusted = held
+        return True
+
+
 def beaten_at_end(emulator, state, room, changed, died):
     """(whether a try's last step beat the game, the frames that took): checked on a quiet last step (maybe ignoring
     input for good), but not again in a room where a try ended waiting before (_waits_end)."""
@@ -453,6 +478,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     emulator.load(start_state)
     start_memory = emulator.memory(start_state)
     pickups, items = pickups(start_memory), ItemsInPlay(settings.hoard_list, len(start_memory))
+    refills = Refills(GAME.holdings(start_memory, settings), settings.hoard_list)
     lost_at, respawned_at = None, None  # where the try was when it went lost; the step a known look re-placed it far away
     watched = watching({}, GAME.watch(start_memory))
     unmet = {name: test for name, test in GAME.milestones.items() if not test(start_memory)}  # met already: not this try's
@@ -554,7 +580,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         new = place not in known and place not in found_places
         alike = GAME.copy_kind(memory, settings)
         # Judged already on an earlier step: what beat that visit, or that visit itself, beats this longer path to the same.
-        if not unsure and (place, alike, held) != judged:
+        if not unsure and (place, alike, held) != judged and refills.hold(emulator, state, held, settings):
             judged = place, alike, held
             if keep_unless_beaten(found, known, place, alike, (state, length, held, tuple(position))):
                 found_places.add(place)
@@ -567,7 +593,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     won, frames = beaten_at_end(emulator, state, room if changed is not None else None, changed, died)
     if won:
         found[BEATEN, GAME.copy_kind(emulator.view(state), settings)] = [(state, start_path_length + step + 1, GAME.holdings(emulator.view(state), settings), tuple(position))]
-    probe_frames = pickups.probe_frames + items.probe_frames + frames
+    probe_frames = pickups.probe_frames + items.probe_frames + refills.probe_frames + frames
     segment = Segment(start, found, (step + 1) * FRAMES_PER_STEP + probe_frames, gaps, bytes(pressed),
                       died, np.asarray(style, np.float16).tobytes())
     segment.anchors = new_anchors
