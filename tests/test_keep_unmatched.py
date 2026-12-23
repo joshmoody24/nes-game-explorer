@@ -48,9 +48,9 @@ def test_what_stays_does_not_hang_on_the_order_of_arrival():
     rng, amounts = np.random.default_rng(1), [0, 1]
     items = lambda held: dict(hoard.items_held(held, LIST))
     for _ in range(200):
-        offers = [tuple(map(int, held)) for held in rng.integers(0, 4, (7, 5))]
+        offers = [(energy, missiles, 0, room, kraid) for energy, missiles, room, kraid in rng.integers(0, 4, (7, 4)).tolist()]
         stay = kept(*offers)
-        assert stay == kept(*rng.permutation(offers).tolist()) or len({(*held[:2], *held[3:]) for held in offers}) < 7  # ties go to junk
+        assert stay == kept(*(offers[k] for k in rng.permutation(7)))
         for gone in set(offers) - stay:
             assert all(any(other[k] >= gone[k] and all(items(other).get(e, 0) >= v for e, v in items(gone).items()) for other in stay) for k in amounts)
 
