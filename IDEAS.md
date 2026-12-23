@@ -34,7 +34,7 @@ Numbers and reports are in FINDINGS.
 | Look at pictures on a timer | three false "through the floor" in one day | looks/looks.sh every few hours |
 | Give up, come back stronger; alternate breadth and depth (J) | errands say where; nothing says when to stop pushing | read the old test again with errands in hand |
 | Next run from power-on | the only proof that counts | --odd-tries, --item-age, the keep rule; errands once they pass |
-| Options to delete | --gear-items, --borrow-habits, --refill-prior, --even-draw | after the next long run |
+| Options to delete | --even-draw, --borrow-habits, --gear-items, --refill-prior, --plain-tries and six nobody ever used (J: yes, Dec 23) | going, through the structure gate |
 
 ## Found again (sweep of every message and note, Dec 23; ideas/forgotten.md has sources)
 
