@@ -44,9 +44,9 @@ def played(rng, flips=False, leads=False, scrambled=False, song=False, steps=40_
 
 
 @pytest.mark.parametrize("how, axis", [
-    ({}, Axis(PAGE, 1, FINE, 0)),
+    ({}, Axis(PAGE, 1, FINE)),
     ({"flips": True}, Axis(PAGE, 1)),
-    ({"leads": True}, Axis(PAGE, 1, FINE, 0, DIRECTION, ((1, 1),)))])
+    ({"leads": True}, Axis(PAGE, 1, FINE, DIRECTION, ((1, 1),)))])
 def test_finds_how_a_game_keeps_its_position(how, axis):
     model, wrong = whereabouts.learned(played(np.random.default_rng(1), **how), np.random.default_rng(0))
     assert model == Model((axis, None), (LAYER,)), f"disagreement {wrong}"
@@ -55,7 +55,7 @@ def test_finds_how_a_game_keeps_its_position(how, axis):
 def test_a_song_that_stops_as_the_player_dies_still_tells_layers_apart():
     """Zelda's (Dec 23): with the steps of dying judged as play, runs took bytes that split a cave in two."""
     model, _ = whereabouts.learned(played(np.random.default_rng(1), song=True), np.random.default_rng(0))
-    assert model == Model((Axis(PAGE, 1, FINE, 0), None), (SONG,))
+    assert model == Model((Axis(PAGE, 1, FINE), None), (SONG,))
 
 
 def test_says_so_when_no_byte_holds_it():
@@ -64,25 +64,25 @@ def test_says_so_when_no_byte_holds_it():
 
 def test_a_counter_taken_for_a_layer_is_dropped_once_play_shows_it_counts():
     play = played(np.random.default_rng(1))  # LIVES changes only when the layer does, as a count of deaths would
-    page = Axis(PAGE, 1, FINE, 0)
+    page = Axis(PAGE, 1, FINE)
     fooled = Model((page, None), (LAYER, LIVES))
     assert whereabouts.better(play, fooled, np.random.default_rng(0)) == Model((page, None), (LAYER,))
 
 
 def test_a_layer_reached_later_is_added():
     play = played(np.random.default_rng(1))
-    page = Axis(PAGE, 1, FINE, 0)
+    page = Axis(PAGE, 1, FINE)
     assert whereabouts.better(play, Model((page, None), ()), np.random.default_rng(0)) == Model((page, None), (LAYER,))
 
 
 def test_a_model_reads_back_from_its_text():
-    model = Model((Axis(PAGE, 1, FINE, 0, DIRECTION, ((1, 1),)), None), (LAYER,))
+    model = Model((Axis(PAGE, 1, FINE, DIRECTION, ((1, 1),)), None), (LAYER,))
     assert whereabouts.read(model.text()) == model
     assert whereabouts.read("") is None
 
 
 def test_the_lead_counts_only_between_screens():
-    model = Model((Axis(PAGE, 1, FINE, 0, DIRECTION, ((1, 1),)), None), ())
+    model = Model((Axis(PAGE, 1, FINE, DIRECTION, ((1, 1),)), None), ())
     here = lambda page, fine: model.locate({PAGE: page, FINE: fine, DIRECTION: 1}, (fine, 0))[0]
     assert here(4, 0) == (4 * 256, None) and here(5, 8) == (4 * 256 + 8, None)
 
@@ -141,8 +141,8 @@ def test_play_from_one_corner_never_gets_a_wrong_row_byte(corner):
     filed by it for 2M frames (Dec 22). No answer is fine; a wrong one isn't, nor losing a right one."""
     held = np.load(corner)
     play = Play(held["memory"], held["scroll"], held["tiles"], held["tries"], [0x30E, 0x30D])
-    column = Axis(0x50, 1, 0xFD, 0, 0x49, ((0, 1), (1, 1), (3, 1)))
-    right = Model((column, Axis(0x4F, 1, 0xFC, 0, 0x49, ((1, 1), (2, 1), (3, 1)))), ())
+    column = Axis(0x50, 1, 0xFD, 0x49, ((0, 1), (1, 1), (3, 1)))
+    right = Model((column, Axis(0x4F, 1, 0xFC, 0x49, ((1, 1), (2, 1), (3, 1)))), ())
     found, _ = whereabouts.learned(play, np.random.default_rng(0))
     assert found is None or [axis.page for axis in found.axes] == [0x50, 0x4F], found
     kept = whereabouts.better(play, right, np.random.default_rng(0))

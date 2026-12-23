@@ -37,9 +37,7 @@ ENOUGH_TURNS = 20  # crossed screens before an axis is judged
 MISFIT_MOST = .15  # what a page byte leaves unexplained of crossed screens, stays and moves (right ones at most 0.09; Metroid's wrong row byte 0.23)
 MERGED_CREDIBLE = .05  # a position under which more pairs than this show two pictures is wrong (right ones at most 0.02; that byte's 0.13)
 MERGED_MOST = .01  # share of pairs of steps at one spot that may show two pictures (a door opened, a wall gone); layers: 3% and up
-NEAR_TIE = .05
-LAYER_PARTS = .2  # a layer byte tells apart at least this share of what's left,
-LAYER_SCREENS = 4  # on at least this many screens,
+LAYER_SCREENS = 4  # a layer byte tells pictures apart on at least this many screens,
 LAYER_TRIES = 30  # in at least this many tries
 AT_CUTS = .95  # share of a layer byte's changes in play that come with a new picture
 NEAR = 30  # steps from it (Zelda's way down a stair is 24)
@@ -49,18 +47,17 @@ PATCH = 256  # ... each this many screens wide
 
 @dataclass(frozen=True)
 class Axis:
-    """One axis: its page byte and what a page adds to it (0: the camera was never seen crossing a screen), its fine byte
-    and how far that is from the scroll; the byte that says when the page runs a screen ahead, and by its value how far."""
+    """One axis: its page byte and what a page adds to it (0: the camera was never seen crossing a screen), its fine byte;
+    the byte that says when the page runs a screen ahead, and by its value how far."""
     page: int = None
     step: int = 0
     fine: int = None
-    gap: int = 0
     flag: int = None
     lead: tuple = ()  # (value, screens ahead)
 
     def read(self, memory, size, scroll):
         """(page, fine) from memory (anything indexed by byte: one save's, or columns of many)."""
-        fine = scroll % size if self.fine is None else (as_int(memory[self.fine]) - self.gap) % size
+        fine = scroll % size if self.fine is None else as_int(memory[self.fine]) % size
         page = as_int(memory[self.page])
         for value, screens in self.lead if self.flag is not None else ():
             page = page - self.step * screens * ((memory[self.flag] == value) & (fine > 0))
@@ -287,17 +284,14 @@ def learned(play, rng, log=lambda line: None):
 
 
 def fine_byte(play, axis):
-    """(the byte that holds the scroll along axis, its gap to it), or (None, 0) where the camera always rests at 0."""
+    """The byte that holds the scroll along axis, or None where the camera always rests at 0."""
     off = play.stays[play.scroll[play.stays, axis] != 0]
     if len(off) < .02 * len(play.stays) or len(np.unique(play.scroll[off, axis])) < 8:
-        return None, 0
+        return None
     off = off[np.linspace(0, len(off) - 1, min(len(off), 1500)).astype(int)]
     gaps = (play.memory[off].astype(int) - play.scroll[off, axis][:, None]) % SIZE[axis]
-    def share(b):
-        counts = np.bincount(gaps[:, b], minlength=256)
-        return (counts + np.roll(counts, 1) + np.roll(counts, -1)).max(), b, int(counts.argmax())
-    best = max((share(b) for b in range(RAM) if len(np.unique(play.memory[off, b])) > 8), key=lambda s: (s[0], -s[1]), default=(0, None, 0))
-    return best[1:] if best[0] > .9 * len(off) else (None, 0)
+    follows = (abs(wrap(gaps, SIZE[axis])) <= 1).mean(0)
+    return int(follows.argmax()) if follows.max() > .9 else None
 
 
 def page_bytes(play, axis, fine, tried=12):
@@ -318,7 +312,7 @@ def page_bytes(play, axis, fine, tried=12):
     turns[SPRITES] = 0
     stays = (changes[~turned] == 0).mean(0) if (~turned).any() else np.ones(RAM)
     candidates = np.argsort(-(turns + .5 * stays), kind="stable")[:tried].tolist()
-    found = [_judged(play, axis, Axis(c, int(steps[c]), *fine), a, b, crossed, changes[:, c]) for c in candidates if steps[c]]
+    found = [_judged(play, axis, Axis(c, int(steps[c]), fine), a, b, crossed, changes[:, c]) for c in candidates if steps[c]]
     best = min(f.misfit() for f in found)
     return sorted((f for f in found if f.misfit() <= min(MISFIT_MOST, best + .05)), key=Found.misfit)[:3] or None
 
@@ -470,25 +464,15 @@ def layers(play, a, b, screen, differ, eligible):
     apart = play.memory[a] != play.memory[b]
     apart[:, ~eligible] = False
     apart[:, SPRITES] = False
-    # Near ties go to the byte most others change with: a game writes down where it is in many bytes at once (its level's
-    # number, address, palette), and a stray one goes its own way.
-    company = np.zeros(RAM, int)
-    alike = collections.defaultdict(list)
-    for byte in np.flatnonzero(eligible).tolist():
-        _, first, value = np.unique(play.memory[::COMPARE_EVERY, byte], return_index=True, return_inverse=True)
-        alike[np.argsort(np.argsort(first))[value].astype(np.uint8).tobytes()].append(byte)
-    for bytes_ in alike.values():
-        company[bytes_] = len(bytes_)
     chosen = []
     while another.sum() > MERGED_MOST * len(a):
         parts, splits = apart[another].mean(0), apart[same].mean(0) if same.any() else np.zeros(RAM)
         # A layer is another map over the same ground: many tries see it, on many screens. One odd screen is a title or a changed room.
         seen_on = lambda of: np.sum([apart[another][of[another] == k].any(0) for k in np.unique(of[another])], 0)
-        fits = (parts >= np.maximum(LAYER_PARTS, 5 * splits)) & (seen_on(screen) >= LAYER_SCREENS) & (seen_on(play.tries[a]) >= LAYER_TRIES)
+        fits = (parts >= 5 * splits) & (seen_on(screen) >= LAYER_SCREENS) & (seen_on(play.tries[a]) >= LAYER_TRIES)
         if not fits.any():
             break
-        gain = np.where(fits, parts - splits, -1)
-        byte = int(np.where(gain >= gain.max() - NEAR_TIE, company, -1).argmax())
+        byte = int(np.where(fits, parts - splits, -1).argmax())
         chosen.append(byte)
         another, same = another & ~apart[:, byte], same & ~apart[:, byte]
     return tuple(chosen)
