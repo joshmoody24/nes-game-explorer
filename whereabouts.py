@@ -15,10 +15,13 @@ import dataclasses
 import functools
 import itertools
 import json
+import operator
+import struct
 import zlib
 from dataclasses import dataclass
 
 import numpy as np
+import zstandard
 
 from looks import visible
 from nes import SCREEN_SIZE
@@ -79,19 +82,20 @@ class Model:
     def locate(self, memory, scroll):
         """(camera, whether it is known): the camera's position along each axis (None: only dead reckoning says), from
         memory and the hardware scroll. Not known while a game that keeps no scroll is between two screens."""
-        read = [axis and axis.read(memory, size, s) for axis, size, s in zip(self.axes, SCREEN_SIZE, scroll)]
-        pages = [r and r[0] for r in read]
+        (across, known_across), (down, known_down) = (self.along(k, memory, s) for k, s in enumerate(scroll))
+        return (across, down), known_across & known_down
+
+    def along(self, k, memory, scroll):
+        """locate's answer for axis k alone."""
+        axis, size = self.axes[k], SCREEN_SIZE[k]
+        if axis is None:
+            return None, True
+        page, fine = axis.read(memory, size, scroll)
         across, down = self.axes
         if across and down and across.page == down.page:  # one byte holds the row and the column
-            wide, tall = sorted((abs(across.step), abs(down.step)))
-            split = lambda page, step: page // step if abs(step) == tall else page % tall // step
-            pages = [split(p, axis.step) for p, axis in zip(pages, self.axes)]
-        else:
-            pages = [p // axis.step if axis else None for p, axis in zip(pages, self.axes)]
-        known = True
-        for axis, size, s in zip(self.axes, SCREEN_SIZE, scroll):
-            known = known & (axis is None or axis.fine is not None or s % size == 0)
-        return tuple(p * size + r[1] if r else None for p, r, size in zip(pages, read, SCREEN_SIZE)), known
+            tall = max(abs(across.step), abs(down.step))
+            page = page if abs(axis.step) == tall else page % tall
+        return page // axis.step * size + fine, axis.fine is not None or scroll % size == 0
 
     def layer_of(self, memory):
         return tuple(int(memory[b]) for b in self.layer)
@@ -127,50 +131,69 @@ def read(text):
     return Model(tuple(map(axis, held["axes"])), tuple(held["layer"]))
 
 
-class Arrival:
-    """Whether the player has moved since the layer last changed. No save is kept before: Zelda's song, which tells its caves
-    apart, also stops at a death, so every spot looked new to a dying player (38% of a run's live saves)."""
+class Follower:
+    """Where a try is, step by step from its start save, by the game's own bytes: position and scroll as Model.position and
+    scroll_at have them, and whether a save may be kept there (sure). Every step asks and few bring anything new, so each
+    axis is worked out once for all steps that hold the same bytes.
 
-    def __init__(self, model, player, memory):
-        self.model, self.player = model, list(player)
-        self.arrived, self.layer, self.stands = True, model.layer_of(memory), self._stands(memory)
+    No save is kept after the layer changed until the player has moved: Zelda's song, which tells its caves apart, also
+    stops at a death, so every spot looked new to a dying player (38% of a run's live saves)."""
 
-    def _stands(self, memory):
-        return [int(memory[b]) for b in self.player]
+    def __init__(self, model, player, emulator, state, position, moved):
+        """moved (explorers.moved): dead reckoning, for an axis the model doesn't read."""
+        self.position, self.scroll, self.sure = position, emulator.scroll(state), True
+        self._scroll_of, self._hardware_scroll = emulator.scroll, self.scroll
+        self._moved = None if all(model.axes) else moved
+        self._across, self._down = _remembered(model)
+        parts = [*map(_bytes_of, model.axes), model.layer, player]
+        ends = np.cumsum([1, *map(len, parts)]).tolist()
+        self._parts = tuple(itertools.starmap(slice, itertools.pairwise(ends)))
+        self._held = operator.itemgetter(0, *emulator.state_offsets(np.concatenate(parts).astype(int)).tolist())  # with the state's first byte: a tuple even of one
+        held, (_, _, layer, stands) = self._held(state), self._parts
+        self._arrived, self._layer, self._stands = True, held[layer], held[stands]
 
-    def after(self, memory):
-        """... once the try has gone on to memory."""
-        layer, stands = self.model.layer_of(memory), self._stands(memory)
-        moved = stands != self.stands or not self.player
-        self.arrived = layer == self.layer and (self.arrived or moved)
-        self.layer, self.stands = layer, stands
-        return self.arrived
+    def step(self, state):
+        held, scroll = self._held(state), self._scroll_of(state)
+        across, down, layer, stands = self._parts
+        layer, stands = held[layer], held[stands]
+        self._arrived = layer == self._layer and (self._arrived or stands != self._stands or not stands)
+        self._layer, self._stands = layer, stands
+        x, scroll_x, known_x = self._across(held[across], layer, scroll[0])
+        y, scroll_y, known_y = self._down(held[down], layer, scroll[1])
+        if self._moved:
+            reckoned = self._moved(self.position, self._hardware_scroll, scroll) if scroll != self._hardware_scroll else self.position
+            x, y = reckoned[0] if x is None else x, reckoned[1] if y is None else y
+            self._hardware_scroll = scroll
+        self.position, self.scroll, self.sure = (x, y), (scroll_x, scroll_y), known_x and known_y and self._arrived
+
+
+def _bytes_of(axis):
+    return [b for b in (axis.page, axis.fine, axis.flag) if b is not None] if axis else []
+
+
+@functools.lru_cache(maxsize=4)
+def _remembered(model):
+    """For each axis of model, (its bytes' values, the layer's, the scroll) -> (position or None, the scroll it goes with, whether it is known)."""
+    def along(k, values, layer, scroll):
+        camera, known = model.along(k, dict(zip(_bytes_of(model.axes[k]), values)), scroll)
+        if camera is None:
+            return None, scroll, known
+        position = camera + _patch(model, layer)[k]
+        return position, position % SCREEN_SIZE[k], known
+    return tuple(functools.lru_cache(maxsize=1 << 14)(functools.partial(along, k)) for k in range(2))
 
 
 # Play to learn from: the run's own tries
 
 
-class Recorder:
-    """A try's steps as they are played, for a Play."""
-
-    def __init__(self):
-        self.memory, self.scroll, self.nametable = [], [], []
-
-    def step(self, memory, scroll, nametable):
-        self.memory.append(memory[:RAM])
-        self.scroll.append(scroll)
-        self.nametable.append(nametable)
-
-    def packed(self):
-        """(steps, blob): each row as its difference from the one before, about 140 bytes a step."""
-        rows = np.concatenate([np.array(self.memory, np.uint8), np.frombuffer(b"".join(self.nametable), np.uint8).reshape(len(self.nametable), -1),
-                               np.array(self.scroll, "<i4").view(np.uint8).reshape(len(self.scroll), -1)], 1)
-        rows[1:] ^= rows[:-1].copy()
-        return len(rows), zlib.compress(rows.T.tobytes(), 1)
+def packed(emulator, states):
+    """(steps, blob) of a try's states (its start, then each step's), for a Play: about 3 us and 100 bytes a step."""
+    rows = b"".join(emulator.block(state, "LRAM") + emulator.nametable(state) + struct.pack("<2i", *emulator.scroll(state)) for state in states)
+    return len(states), zstandard.compress(rows, 1)
 
 
 class Recordings:
-    """An even draw of most tries out of all a chunk plays (a reservoir), as Recorders packed them."""
+    """An even draw of most tries out of all a chunk plays (a reservoir), as packed gives them."""
 
     def __init__(self, most, rng):
         self.most, self.rng, self.asked, self.kept = most, rng, 0, []
@@ -195,7 +218,7 @@ class Recordings:
         memory, scroll = np.zeros((total, RAM), np.uint8), np.zeros((total, 2), int)
         tiles, tries = np.zeros((total, 30, 32), np.uint8), np.zeros(total, int)
         for number, (steps, blob) in enumerate(self.kept):
-            rows = np.bitwise_xor.accumulate(np.frombuffer(zlib.decompress(blob), np.uint8).reshape(-1, steps).T[:total - at], 0)
+            rows = np.frombuffer(zstandard.decompress(blob), np.uint8).reshape(steps, -1)[:total - at]
             these = slice(at, at + len(rows))
             memory[these], scroll[these], tries[these] = rows[:, :RAM], rows[:, -8:].copy().view("<i4"), number
             tiles[these] = [visible(nametable, seen) for nametable, seen in zip(rows[:, RAM:-8], scroll[these].tolist())]
@@ -372,6 +395,9 @@ def _lead(play, axis, step, off, a, b):
     if (off != 0).mean() < .03:
         return None, None
     from_, to, lit_a, lit_b = play.memory[a], play.memory[b], play.scroll[a, axis] > 0, play.scroll[b, axis] > 0
+    # What a lead leaves unexplained depends on each move's two values and the screens it needs (from 2 back to 2 ahead, or no such number), so it is read off
+    # counts of those: judged move by move, this was nearly all of a look's time.
+    needs = np.select([off == step * screens for screens in range(-2, 3)], range(5), 5)
     best, seen = (0, None, None), set()
     for byte in range(RAM):
         values = np.unique(np.r_[from_[:, byte], to[:, byte]])
@@ -379,14 +405,22 @@ def _lead(play, axis, step, off, a, b):
         if not 2 <= len(values) <= 8 or column in seen:
             continue
         seen.add(column)
-        explained = lambda lead: (off == step * (lead[to[:, byte]] * lit_b - lead[from_[:, byte]] * lit_a)).mean()
-        for start in (0, 1, -1):
+        size = len(values) + 1  # 0: the camera at rest on a screen, where nothing leads
+        number = lambda column, lit: np.where(lit, np.searchsorted(values, column) + 1, 0)
+        moves = np.bincount(np.ravel_multi_index((number(to[:, byte], lit_b), number(from_[:, byte], lit_a), needs), (size, size, 6)), minlength=size * size * 6).reshape(size, size, 6)
+        there, here = np.indices((size, size))
+        explained = lambda leads: moves[there, here, leads[..., :, None] - leads[..., None, :] + 2].sum((-2, -1))
+        leads = np.zeros((3, size), int)
+        leads[:, 1:] = [[0], [1], [-1]]
+        for v in [*range(1, size)] * 2:
+            options = np.repeat(leads[:, None], 4, axis=1)  # as it is, or v's lead another
+            options[:, 1:, v] = 0, 1, -1
+            leads = options[range(3), explained(options).argmax(1)]
+        most = explained(leads)
+        if most.max() > best[0]:
             lead = np.zeros(256, int)
-            lead[values] = start
-            for v in np.r_[values, values]:
-                lead = max((np.where(np.arange(256) == v, ahead, lead) for ahead in (lead[v], 0, 1, -1)), key=explained)
-            if explained(lead) > best[0]:
-                best = explained(lead), byte, lead
+            lead[values] = leads[most.argmax(), 1:]
+            best = most.max(), byte, lead
     return best[1:]
 
 

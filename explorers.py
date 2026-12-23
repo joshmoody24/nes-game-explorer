@@ -86,7 +86,7 @@ def room_load(previous_scroll, scroll):
     return any(abs(m) > GAME.cut for m in camera_move(previous_scroll, scroll))
 
 
-def moved(position, previous_scroll, scroll, block):
+def moved(position, previous_scroll, scroll, block=BLOCK):
     """position plus the camera's move between two scroll readings, each axis taken the short way round. A jump
     (see GAME.cut) isn't travel: it moves position only by the jump's remainder modulo block, which keeps position and scroll
     in step modulo block (travelled relies on that) and keeps position continuous across a room change."""
@@ -153,7 +153,7 @@ class Segment:
     watched: dict = None  # GAME.watch's values that moved during the try: {name: (lowest, highest)}, for graders only
     milestones: dict = None  # GAME.milestones this try turned true and kept true to its end: {name: (step, state then, steps held)}
     blips: dict = None  # GAME.milestones this try turned true that turned false again: {name: most steps held}
-    recording: tuple = None  # its steps (whereabouts.Recorder.packed), if asked for
+    recording: tuple = None  # its steps (whereabouts.packed), if asked for
     in_play: list = None  # item bytes this try saw change with no pickup freeze after (see explore)
 
 
@@ -457,6 +457,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     start_memory = emulator.memory(start_state)
     pickups, items = pickups(start_memory), ItemsInPlay(settings.hoard_list, len(start_memory))
     lost_at, respawned_at = None, None  # where the try was when it went lost; the step a known look re-placed it far away
+    # TODO before --game-position is turned on: with a follower respawned_at is never set, so a save reached by dying and starting over passes for a way there (suite_fork.went_past).
     watched = watching({}, GAME.watch(start_memory))
     unmet = {name: test for name, test in GAME.milestones.items() if not test(start_memory)}  # met already: not this try's
     holding, blips = {}, {}  # milestone -> (the step since which it holds, the state then); -> most steps it held then broke
@@ -491,10 +492,8 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     assert start_position is not None or settings.place_grain == 1, "only a BLOCK-wide place stands for an exact position (--place-grain)"
     position = start_position if start_position is not None else travelled(start_place, previous_scroll)
     where = whereabouts.read(settings.whereabouts)
-    arrival = where and whereabouts.Arrival(where, player_indices(settings.player_bytes), start_memory)
-    recorder = whereabouts.Recorder() if record else None
-    if recorder:
-        recorder.step(start_memory, previous_scroll, emulator.nametable(start_state))
+    follower = where and whereabouts.Follower(where, player_indices(settings.player_bytes), emulator, start_state, position, moved)
+    recorded = [start_state] if record else None
     pressed = bytearray()
     if settings.plain_tries:
         repeat_probability, length = GAME.repeat_probability - GAME.repeat_spread, settings.steps_per_segment
@@ -534,40 +533,41 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
                 blips[name] = max(blips.get(name, 0), step - holding.pop(name)[0])
         # Tries play on through a game over: dying can be a strategy (a continue refills energy and keeps items).
         died = died or GAME.game_over(memory)
-        scroll = emulator.scroll(state)
-        camera_moved = scroll != previous_scroll
-        if recorder:
-            recorder.step(full_memory, scroll, emulator.nametable(state))
-        position = moved(position, previous_scroll, scroll, BLOCK) if camera_moved else position
-        still = 0 if camera_moved else still + 1
-        settled = False
-        if camera_moved and room_load(previous_scroll, scroll):
-            settling = GAME.settle_steps
-        elif settling:
-            settling -= 1
-            settled = not settling
-        if where is None and (settled or (still == GAME.settle_steps and not settling)):
-            was_lost = lost
-            position, lost = recognise(anchors, new_anchors, screen_look(emulator.nametable(state), scroll),
-                                       position, scroll, settled, lost)
-            # Re-placed more than a screen from where it went lost: a respawn (a game over resumes at the area's
-            # entrance). A door or an item's jingle is re-placed at or next to the same spot.
-            if was_lost and not lost and lost_at is not None and respawned_at is None and not within_a_screen(lost_at, position):
-                respawned_at = step
-        unsure = settling or lost  # no save is kept between a jump and its settle, or while the try is lost
-        if where is not None:
-            position, known_here = where.position(memory, scroll, position)
-            unsure = not arrival.after(memory) or not known_here
-        previous_scroll = scroll
+        if recorded:
+            recorded.append(state)
+        if follower:
+            follower.step(state)
+            position, scroll, sure = follower.position, follower.scroll, follower.sure
+        else:
+            scroll = emulator.scroll(state)
+            camera_moved = scroll != previous_scroll
+            position = moved(position, previous_scroll, scroll) if camera_moved else position
+            still = 0 if camera_moved else still + 1
+            settled = False
+            if camera_moved and room_load(previous_scroll, scroll):
+                settling = GAME.settle_steps
+            elif settling:
+                settling -= 1
+                settled = not settling
+            if settled or (still == GAME.settle_steps and not settling):
+                was_lost = lost
+                position, lost = recognise(anchors, new_anchors, screen_look(emulator.nametable(state), scroll),
+                                           position, scroll, settled, lost)
+                # Re-placed more than a screen from where it went lost: a respawn (a game over resumes at the area's
+                # entrance). A door or an item's jingle is re-placed at or next to the same spot.
+                if was_lost and not lost and lost_at is not None and respawned_at is None and not within_a_screen(lost_at, position):
+                    respawned_at = step
+            sure = not (settling or lost)  # no save is kept between a jump and its settle, or while the try is lost
+            previous_scroll = scroll
         if changed is None or hoarded[changed].any():
             held = GAME.holdings(memory, settings)
-        place = GAME.place(position, whereabouts.scroll_at(where, position, scroll), memory, settings)
+        place = GAME.place(position, scroll, memory, settings)
         room = ("room",) + place[1:3]
         length = start_path_length + step + 1
         new = place not in known and place not in found_places
         alike = GAME.copy_kind(memory, settings)
         # Judged already on an earlier step: what beat that visit, or that visit itself, beats this longer path to the same.
-        if not unsure and (place, alike, held) != judged:
+        if sure and (place, alike, held) != judged:
             judged = place, alike, held
             if keep_unless_beaten(found, known, place, alike, (state, length, held, tuple(position))):
                 found_places.add(place)
@@ -584,7 +584,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     segment = Segment(start, found, (step + 1) * FRAMES_PER_STEP + probe_frames, gaps, bytes(pressed),
                       died, np.asarray(style, np.float16).tobytes())
     segment.anchors = new_anchors
-    segment.recording = recorder and recorder.packed()
+    segment.recording = recorded and whereabouts.packed(emulator, recorded)
     segment.acquired = pickups.acquired
     segment.respawned_at = respawned_at
     # A value that held still all try was already seen by the try that kept its start save.

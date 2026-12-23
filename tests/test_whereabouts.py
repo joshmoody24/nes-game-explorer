@@ -1,14 +1,16 @@
 """whereabouts.py finds the bytes a made-up game keeps its position in, whatever way it keeps it, and says so when there are none."""
 from pathlib import Path
+import struct
 
 import numpy as np
 import pytest
 
+from explorers import moved
 import whereabouts
 from whereabouts import Axis, Model, Play
 
 SCREENS = 8  # a layer's world: a row of these
-PAGE, FINE, DIRECTION, LAYER, LIVES, CLOCK, PALETTE, PLAYER, SONG = 40, 41, 42, 43, 44, 45, 46, 47, 48
+PAGE, FINE, DIRECTION, LAYER, LIVES, CLOCK, PALETTE, PLAYER, SONG, SCROLL = 40, 41, 42, 43, 44, 45, 46, 47, 48, 50
 DYING = 30  # steps at the end of some tries
 AWAY = 20  # Metroid names the screen it scrolls towards: the page runs ahead while the camera goes right
 
@@ -75,10 +77,47 @@ def test_a_layer_reached_later_is_added():
     assert whereabouts.better(play, Model((page, None), ()), np.random.default_rng(0)) == Model((page, None), (LAYER,))
 
 
+class MemoryOnly:
+    """An emulator whose save states are the memory alone."""
+    state_offsets = staticmethod(np.asarray)
+    scroll = staticmethod(lambda state: (state[SCROLL] % 3 * 128, state[SCROLL + 1] % 3 * 120))
+
+
+def memory_of(size=whereabouts.RAM, **values):
+    held = np.zeros(size, np.uint8)
+    for name, value in values.items():
+        held[globals()[name]] = value
+    return held.tobytes()
+
+
 def test_nothing_is_kept_after_a_layer_change_until_the_player_moves():
-    arrival = whereabouts.Arrival(Model((None, None), (SONG,)), [PLAYER], {SONG: 1, PLAYER: 5})
+    follower = whereabouts.Follower(Model((Axis(PAGE, 1, FINE), None), (SONG,)), (PLAYER,), MemoryOnly, memory_of(SONG=1, PLAYER=5), (0, 0), moved)
     walks, dies, lies, starts_again, walks_on = (1, 6), (0, 6), (0, 6), (1, 9), (1, 10)
-    assert [arrival.after({SONG: song, PLAYER: player}) for song, player in (walks, dies, lies, starts_again, walks_on)] == [True, False, False, False, True]
+    def sure(song, player):
+        follower.step(memory_of(SONG=song, PLAYER=player))
+        return follower.sure
+    assert [sure(*step) for step in (walks, dies, lies, starts_again, walks_on)] == [True, False, False, False, True]
+
+
+@pytest.mark.parametrize("model", [
+    Model((Axis(PAGE, 1, FINE, DIRECTION, ((1, 1), (2, -1))), None), (LAYER, SONG)),
+    Model((Axis(PAGE, 1), Axis(PAGE, 16)), (LAYER,)),
+    Model((None, Axis(PAGE, 2, FINE)), ()),
+    Model((Axis(PAGE, 1, FINE), Axis(LIVES, 1, CLOCK, DIRECTION, ((1, 1),))), ())])
+def test_a_try_is_followed_to_where_the_model_puts_it(model):
+    rng = np.random.default_rng(0)
+    memories = rng.integers(0, 256, (500, whereabouts.RAM)).astype(np.uint8)
+    memories[:, [DIRECTION, LAYER, SONG]] %= 3
+    order = rng.integers(500, size=2000)
+    position, before = (1000, 2000), MemoryOnly.scroll(memories[order[0]].tobytes())
+    follower = whereabouts.Follower(model, (), MemoryOnly, memories[order[0]].tobytes(), position, moved)
+    for memory in memories[order[1:]]:
+        scroll = MemoryOnly.scroll(memory.tobytes())
+        position, known = model.position(memory, scroll, moved(position, before, scroll))
+        before = scroll
+        follower.step(memory.tobytes())
+        assert (follower.position, follower.scroll) == (position, whereabouts.scroll_at(model, position, scroll))
+        assert known or not follower.sure
 
 
 def test_a_model_reads_back_from_its_text():
@@ -108,17 +147,21 @@ def test_every_layer_and_every_model_has_a_map_of_its_own():
     assert whereabouts._patch(one, (0,)) != whereabouts._patch(other, (0,))
 
 
+class Console:
+    """An emulator whose save states are the memory, the name tables and the scroll, one after another."""
+    block = staticmethod(lambda state, name: state[:whereabouts.RAM])
+    nametable = staticmethod(lambda state: state[whereabouts.RAM:-8])
+    scroll = staticmethod(lambda state: struct.unpack("<2i", state[-8:]))
+
+
 def test_a_recorded_try_plays_back_as_it_was():
     rng = np.random.default_rng(0)
-    tries = [(rng.integers(0, 255, (n, whereabouts.RAM + 10)).astype(np.uint8), rng.integers(0, 480, (n, 2)), rng.integers(0, 255, (n, 2048)).astype(np.uint8)) for n in (30, 50)]
+    tries = [(rng.integers(0, 255, (n, whereabouts.RAM)).astype(np.uint8), rng.integers(0, 480, (n, 2)), rng.integers(0, 255, (n, 2048)).astype(np.uint8)) for n in (30, 50)]
     recordings = whereabouts.Recordings(5, rng)
     for memory, scroll, nametable in tries:
-        recorder = whereabouts.Recorder()
-        for m, s, t in zip(memory, scroll.tolist(), nametable):
-            recorder.step(m, tuple(s), t.tobytes())
-        recordings.add(recorder.packed())
+        recordings.add(whereabouts.packed(Console, [m.tobytes() + t.tobytes() + struct.pack("<2i", *s) for m, s, t in zip(memory, scroll.tolist(), nametable)]))
     play = recordings.play(70, ())
-    assert (play.memory == np.concatenate([m for m, *_ in tries])[:70, :whereabouts.RAM]).all()
+    assert (play.memory == np.concatenate([m for m, *_ in tries])[:70]).all()
     assert (play.scroll == np.concatenate([s for _, s, _ in tries])[:70] % whereabouts.SIZE).all()
     assert (play.tiles[35] == whereabouts.visible(tries[1][2][5].tobytes(), tries[1][1][5])).all()
     assert play.tries.tolist() == [0] * 30 + [1] * 40
