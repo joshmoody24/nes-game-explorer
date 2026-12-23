@@ -11472,6 +11472,8 @@ found something (the facts' flag), from its save, its place, or its (room, item 
 
 ## --extra-saves: beside the healthiest save, the one with the most of each supply, kept while at the edge: wins row 7, corridor not lost (Dec 22 ~16:40; tag: offline 4 runs, 12 + 36 live forks, no race; ~/metroid-work/keep-health/REPORT-extra.md)
 
+**Superseded: dropped after its suite race the same night (last entry on --extra-saves).**
+
 Branch extra-saves (f304320), off by default, not merged. What missiles are worth depends on where the line is going, so no exchange rate between supplies is right (Josh). An extra save stays only
 while no NEIGHBOURING place found later had as much of its supply, and takes no share of tries from the healthiest. "No later place anywhere" kept almost none (+0% in P1 and Zelda).
 
@@ -11481,3 +11483,186 @@ while no NEIGHBOURING place found later had as much of its supply, and takes no 
 - Today's rule does pass the armed front live (3 to 457 s), though a frozen archive let none of 23 through: score a keep rule live, not only against an archive that stands still.
 - **Lava corridor:** every try at the spot, 7 of 8 pass (main 7 and 8), median 15 s (17 and 13). Whole archive: 1 fork of 12 passed, so nothing learned. A loss under about 2x could hide.
 - Untested: Zelda live, power-on, long runs. F4's extra saves would take a quarter of the tries.
+
+## P1's floor at (14,6) was attention, not the shaft: 2-4 tries a chunk for five chunks, then through one chunk after it got 21 (Dec 22 18:35; tag: one run, live facts, true rooms; ~/metroid-work/kraid/lair-1835.txt)
+
+The step from Brinstar to Kraid's Lair, bombing the floor of (14,6), for P1's Ice Beam holders (resumed 16:13 on its own code, no switches). They first stood there at 4,773M and were through at 5,100M, in the Lair at 5,109M.
+
+| chunk (30-37M frames after 43) | 43 | 44 | 45 | 46 | 47 | 48 | 49, through |
+|---|---|---|---|---|---|---|---|
+| tries from (14,6) | 2 | 4 | 2 | 4 | 4 | 21 | 154 |
+| share of all tries | 0.0005% | 0.004% | 0.002% | 0.003% | 0.003% | 0.016% | 0.12% |
+
+- **46 tries were enough** (17, 24, 29 in F1, OR3, P1's first Bombs holder; 274 in P2). The wait was 327M frames for those 46.
+- Their buttons were right all along: from the 23 saves there at 4,914M, 49% of 645 sample tries bombed as a ball (P2's holders 2.4%). None of the 645 fell through, so it takes a chain of tries, not one.
+- Once through, attention followed: two chunks later Ice holders in the Lair had 11% of all tries, 4,958 live saves, eight rooms before Kraid.
+- **The habit that wins there survived the trip:** "hold left + mash fire" 14.5% of presses before, 15.0% in the Lair. **Energy didn't:** median 219 before, 63 in the Lair, 34 in the front rooms.
+
+## Audit (Dec 22 ~18:50) — acting on
+
+P1's push at Kraid is the right main effort; three things around it were weak. In order of worth:
+1. **Safety copies of the runs in memory** rewrite everything since the start, so they'd pass keeper.sh's 0.5 GB tonight. Acting: each proved copy
+   becomes the base of the next; the copy in unit's memory stays until one has worked by itself.
+2. **--lend-even needs its rule before its last race.** The 12-case race leaves out both bosses and all the doors; 506 of the earlier 533 duels were the
+   bosses, so x1.15 mostly describes two rooms; Ridley's 107 v 146 is likely a real loss (about 1 in 120 by luck). Acting: one verdict over all 17 spots,
+   each counted once, one look, nothing worse than half as fast, and no merge while the Ridley leak test is open.
+3. **The weak arm of the Kraid energy test** has a kill from a save reading 994 energy, the known wrap on a dying frame. Acting: its line is replayed first.
+4. **Nobody works on what follows Kraid.** Tourian's first Metroids stop saves with 6-30 energy (0 in 39.2K tries) and not those with 599 (267 s): the same
+   shape as Kraid's front (219 energy behind, 34 in front). Acting: the offline test of Josh's debt idea scores F4's road to Tourian too.
+5. **Attention at a new front:** Ice holders waited 327M frames at (14,6) for 46 tries. Acting: "a new item set's first saves in a room get a minimum of tries" is
+   scored beside the debt, against a random placebo; if neither beats it, both close.
+6. **Position work cut** to the wrong-byte fix, Zelda's table and the Metroid half of the long comparison (the Mario half couldn't have shown anything).
+7. **--extra-saves** had no case for the one place it helped. Acting: a row 7 case first, then its race; the night's queue runs without agents.
+8. **Clean-up:** --lend-near out before a merge; decided options and old branches; facts-in-memory with proved copies should become one tested tool.
+
+## The rule for building in --lend-even, written before its last race (Dec 22 18:51)
+
+Candidate: 2da34cc `--borrow-habits --lend-once --lend-even` (half the tries press a random live save's habits with one draw a try at even odds; nothing of them is handed on), against main with none of them.
+
+**So far against main (019b3c7, an hour, every try at the spot):** the three red doors 12 v 1, 7 v 0, 7 v 0; Kraid 152 v 101; **Ridley 107 v 146: likely a real loss, about 0.7-0.8x as fast** (half as fast is ruled out). 506 of those 533 duels
+are the two bosses, so their sum (285 v 248) says little of the rest.
+
+**The race still to run (queued, starts ~19:20):** the 12 other spots: Metroid, Zelda and SMB from power-on, first shaft, missiles, lava corridor, lair-climb, elevator shaft, statues, first Metroids, Zelda's two mazes; an hour, on today's main.
+
+**The verdict, one look when that race ends, all 17 spots, each counted once:**
+1. A spot's score is the share of its decided duels the candidate won, (won + 0.5) / (decided + 1); a spot nobody passed scores 0.5.
+2. **Better** = the mean of the 17 scores lies above 0.5 with its 95% range (t, 16 degrees of freedom, over the spread between spots).
+3. **No spot worse than half as fast** = no spot where it won under a third of its duels and an even spot would give that few less than 1 time in 20 (at least 8 decided duels; two sides that differ by 2x split duels 1 to 2).
+4. a6728eeac64e67a80's leak test at Ridley shows no leak of the lent habits. If it does, that is a bug: mended first, and raced again.
+
+All four: built in as the one behaviour, and --borrow-habits, --lend-once, --lend-near and --even-draw go the same day. Anything else: stays off, and these spots aren't looked at again for it.
+
+## Energy is what P1's Ice holders lack at Kraid, and healthier ones don't come after them (Dec 22 ~19:10; tag: aimed forks, energy edited for diagnosis, marks first; one live run; ~/metroid-work/kraid/)
+
+**Test:** P1's 136 saves in his room, each given everything one real Ice holder at P1's front held (18:37: 14-74 energy, mostly 34; 13 missiles; its habits); the other arm is the same byte for byte but for 230 energy. 10 minutes, 2 workers each.
+
+| energy | tries | kills | tries a kill (95%) |
+|---|---|---|---|
+| as the front holds it | 74,000 | 1 | 74,000 (13,000-2.9M) |
+| 230 | 63,000 | 9 | 7,000 (3,700-15,400) |
+
+- Energy raises the kill rate, about 1 in 200 by luck; by how much is loose: 1.5x at least (95%), ~10x at best guess. All 10 kills seen on screen and replayed.
+- **Thin in one way:** 7 of the 9 kills began at one start save, which in the weak arm had drawn a holder with 14 energy: one 20-point hit kills it. 5 of the 9 fights cost 40 or less, so a holder with 70 can win too; the weak arm's kill did (74 -> 34).
+- **Dying saves that read 990-999** (the wrap): one fork of the weak arm kept some, none of the strong arm's 10. The weak arm's kill has none in its line, and its other fork kept none, so they don't explain the result. Forks from weak saves
+  keep them often (P1's own weak saves: 7 of 9 forks), strong ones never.
+- **In P1 itself (5,348M, live):** 34 wrapped live saves, none among the 6,926 Ice holders in the Lair; 11 on other lines there (1 alone at its place), 21 in Ridley's Lair (18 alone at theirs). They took 276 of the last chunk's 411,767
+  tries, and all ~1,970 tries from them in the last 13 chunks died. A small waste, not Kraid's problem.
+- **Does health follow the front? No.** Ice holders that came into the Lair had ~120 energy (chunks 49-50: 102 saves), then none came for two chunks, then 61 with 30. None in the Lair ever had 130, while thousands in Brinstar and Norfair
+  have 200+. The front fills up a little by itself: saves kept there 20, 40, 30, 50 in the middle over four chunks; live now 70, none more.
+
+## Ridley: half the tries cost about half the kills; nothing leaks from the borrowed half (Dec 22 ~19:15; tag: aimed forks, 10 + 10 + 10, one start; ~/metroid-work/attention/pull, MARKS-ridley.md and MARKS-leak.md first)
+
+OR3's archive at 1,280M, every try from his room, forks of 90 s that play on after a kill, code 019b3c7. All five arms four times; then none, --lend-once and --lend-even six times more, noting for each try whether it borrowed and who
+found its start save.
+
+| arm | forks | kills | kills per 10,000 tries, against none [95%, redrawing forks] |
+|---|---|---|---|
+| none | 10 | 39 | |
+| --borrow-habits | 4 | 2 | 0.13 [0.00-0.32] |
+| + --lend-once | 10 | 27 | 0.71 [0.37-1.48] |
+| + --lend-once --lend-even | 10 | 14 | 0.37 [0.14-0.81] |
+| --even-draw alone | 4 | 10 | 0.61 [0.32-1.24] |
+
+- **The move:** "left + mash fire", held for most of a 200-step try. In the first round 44 of 47 kills came from tries pressing it at 20% odds or more. Borrowing alone cut that habit to 0.04 in saves 4+ tries deep; here it goes with the kills,
+  at Kraid it doesn't.
+- **No leak** (18 forks). Own tries start on the spots that kill as often as without borrowing (1.07x with --lend-once, 0.99x with --lend-even). Borrowed tries' finds do take those spots over: they retired 100 of the 180 saves there at the start,
+  and 62% of own tries there begin from one. But those kill no worse: 34 in 10,000, against 19 from own tries' finds. Without borrowing all 180 are replaced too, by own finds.
+- **By the letter of my marks one of three signs of a leak was met:** "borrowed finds retired most of the spot's original saves" (100 of 180). I read it as harmless, after seeing the numbers, because those saves kill no worse and
+  without borrowing the originals go just the same. The other two signs, crowding and a lower kill rate, were not met.
+- **So the loss is the half share plus luck.** A true x0.5 gives SUITE's 19-45 or worse 1 time in 3.
+- **Withdrawn:** a first-round hint that strong tries kill less than half as well with --lend-once (2.9 v 6.7 in 10,000). It didn't repeat: 22 kills v 13 the other way in the second round. Kills come in clusters, 0 to 9 a fork.
+- Whether --lend-even costs more than --lend-once at Ridley is not settled here (14 v 27 kills, the ranges overlap), and points the other way from the duels against main.
+- Limits: the killing spots were picked from these same kills; "kills no worse" rests on 15 and 5 kills.
+
+## Debt (Josh's incubator: strong saves follow a weak find): the problem is real, no rule we could state aims at it; NOT BUILT (Dec 22 19:25; tag: offline, P1, OR3, F4, scout 1, Zelda Z1 and Z2, one run each, marks first; ~/metroid-work/debt/REPORT.md)
+
+Weak = at most half the most its own line held since its last item or tank. Energy and missiles counted apart. True rooms (99.6% right on P1's live saves).
+
+- **Fronts are weak:** 60% of P1's first arrivals in a room by energy (100% of 43 for Ice in Kraid's Lair), 57% of OR3's, 2% of F4's (it began strong), 14-16% in Zelda.
+- **Strength follows, 800-900M frames behind.** P1's Ice holders with 200+ energy reached (14,9) at 5,016M, the weak ones at 4,099M. The foremost of them get 0-65 tries per 35M frames, mostly under 10, of ~125,000.
+- **P1's front lost it early:** 270 at the Ice Beam, 113 in one step on Brinstar row 7 (7,20), 115 at the floor of (14,6), 41 in the Lair's (21,6)-(21,5), then 20 a hit to 14. All 63,441 Ice saves in the Lair come from 4 saves with 115-123.
+  Holders of 130+ had 12 tries at that floor.
+- **Avoidable:** F4's strong Ice holders lost a median 0 from (14,6) to the Lair (19 starts) and 34 of 400 from its door to (28,3) (8 starts). Refills on the way are rare: 0-3% of finds in most rooms, +5.
+- **After Kraid, the same:** the hand-picked scout's line died in the Lair and came to Tourian with 6 energy; 691 stood behind it, no nearer than (11,11).
+- **IOU: fails its mark, 0 of 3 places** (needed: 3x a random placebo and half the wait, at 2 of 3). 20-270 energy IOUs open at once, a median 1,123 strong tries each before clearing. At the Bombs' door the unarmed front never
+  held 5 missiles on its own line, so it owes nothing. Ridley's killer held 40.
+- **"The first saves of an item set in a room get a minimum of tries": fails too, 1 of 3 at best.** It aims well at (14,6) (45-116x the placebo), but 46 tries were needed there: a minimum of 100 is enough, 10 and 30 aren't. The Bombs' door
+  and Ridley weren't short of tries.
+- **Three later variants, made after seeing this, also fail** to aim at the strong saves behind P1's front: paid by the furthest strong save on the line (1 of 14 moments), a weaker save in a touching place (0 of 14; 23,000-29,000 owe at
+  once), first few again at each doubling of energy (0 of 14).
+- **Don't drop weak saves:** 12 of P1's 22 and 15 of OR3's 28 first milestones came through weak lines, Bombs and Ridley's kill among them.
+- Limits: a frozen archive shows where tries go, not the saves they'd make, which matters most for the IOU. Only kept saves are seen, so crossings lean cheap.
+- Why strong saves right behind a front get so few tries: their places are old (entry "Why strong saves behind a front"). The suite has no case for it: crowd, P1 at 5,234M, Ice with 200+ energy in row 14, passed below (14,6).
+
+## Why strong saves behind a front get so few tries: their PLACES are old. Not inherited tries (Dec 22 19:25; tag: offline, P1, one run, marks first; follow-up in ~/metroid-work/debt/REPORT.md)
+
+P1's four-factor choice weight rebuilt from its facts, nothing fitted: 320 rooms with 100+ tries, expected / real 1.00 in the middle, 99% within 20%; the followers' own total 71 v 66.
+
+Followers = Ice holders with 200+ energy in (14,9)-(14,11), four moments from 4,938M. P1 first stood there at 7M frames. Factors over the median live save's: tries 2.8, place's share 0.33-0.67, look 0.4-0.75, **youngness 0.05-0.06**, product 0.05-0.10.
+
+| left out, for all saves | followers' share of tries | weak front before the Lair | weak front in the Lair |
+|---|---|---|---|
+| youngness | 17x | 30x | 0.8-1.0x |
+| place's share / look / tries | 2.1x / 0.8x / 0.3x | 2.2x / 0.45x / 0.2x | 1.3-1.4x / 0.3-0.6x / 0.2x |
+| only the inherited tries | 0.5x | 0.3x | 0.3x |
+| (instead) age from the item set's first save at the place | 24x | 52x | 1.3-1.7x |
+
+- Followers inherited 4 tries (median), an ordinary live save 25-30. A new item set starts at a place with no tries but with the place's old age: the two disagree.
+- Strength isn't needed to explain it: weak Ice holders on the same old ground are held back as much (0.03). That is most of the 327M-frame wait at (14,6). In the Lair, first reached at 1,313M, the same line gets about 5 times an ordinary weight.
+- On row 7, first reached at ~180M, the age costs 3x, not 17x.
+- Who pays: with age by item set, Ice holders go from 8-25% to 26-44% of all tries, the youngest tenth of places from 17-18% to 10-12%.
+- Limits: frozen moments; 17x is still only 0.1-0.3% of all tries; nothing here shows a faster run. Age by item set hasn't been raced. Near it: young SAVES tied twice in the suite; --item-rooms (Dec 7) gave no gain, before the age rank existed.
+
+## Why Zelda never lists an item: the rule wants Metroid's jingle. A test of "works wherever it's carried" finds them; NOT BUILT (Dec 22 20:10; tag: offline, Z1, Z2, S1, P1, F4, marks first; ~/metroid-work/zelda-items/REPORT.md)
+
+The sword was held all along: 128,938 of Z1's 398,892 live saves (from 24.6M), 12,999 of Z2's 195,489 (from 447M). Also the letter, 51 bracelets, a few compasses and keys. No boomerang, bow, candle, raft, ladder or triforce piece.
+
+- **Cause:** an item must freeze the game QUIETLY (24 bytes a step or fewer) for 32+ steps. The sword and the letter freeze it for 28 steps with 54-109 bytes changing. The compass and keys freeze nothing.
+- **Second fault, already fixed:** Z1 and S1 began at raw power-on, where the scan for clocks saw memory being cleared and banned 8,603 and 1,909 bytes, Zelda's whole inventory among them. From today's start it bans 41, none of them inventory.
+- **Z2's one item, 1737 (0x6C9), is junk:** the kill count of overworld screen 0x4A, written as Link walks down the stairs of a cave, a long quiet freeze. So Z2's 16 item sets mean nothing, and Z1 has one: --item-age can't be judged on Zelda yet.
+- **SMB: "none" is right.** Big/fire went up 1,514 times and down 53,318: a supply.
+- **Loosening the freeze doesn't work:** 19 of the 23 up-and-stay bytes that rose in 150 replayed Z2 lines did so just before some freeze.
+
+| rule | Z1 | Z2 | P1 (F4 the same) | SMB |
+|---|---|---|---|---|
+| today | nothing | 1 junk | known items + pickup log | nothing |
+| goes up and stays, no freeze needed | 136 bytes | 118 | 89 | 10 |
+| **+ putting it back changes sprites or scroll in half the rooms it's carried to, 5+ (sprite memory left out)** | **sword, letter, bracelet** | **sword, letter** | **tanks, items, missile capacity, 1 junk (5097)** | **nothing** |
+
+- A map flag changes things at home only, an item anywhere. The last row was made after seeing Z2; the other columns are held out.
+- **Not a full pass.** Junk and items passed; "listed within 20M frames" failed: sword 18M (Z2) and 42M (Z1) late, letter 1M and 25M, bracelet 177M. For the sword that costs --item-age little: its holders had entered under 3% of the places they ever reached.
+- It misses Ridley's statue, so today's list must stay beside it; also the compass (4 rooms, 5 asked) and keys (they matter at a locked door only). Heart containers share a byte with the hearts: out of reach.
+- Limits: judged with each run's last tally and saves, no live run; "5 rooms" and "half" are typed numbers, supplies.Evidence should replace them; things that only show on the status bar count too.
+
+## Verdict on --lend-even: stays off (Dec 22 ~20:25; tag: suite; the rule was written at 18:51, before the last 12 spots; ~/metroid-work/suite/verdict17.py)
+
+2da34cc `--borrow-habits --lend-once --lend-even` against main, won v lost: Long Beam's door 12 v 1, Bombs' door 7 v 0 (P1) and 7 v 0 (F1), missiles 16 v 3, lava corridor 16 v 3, Kraid 152 v 101, elevator shaft 13 v 10,
+Lost Woods 2 v 0, Lost Hills 12 v 11, Zelda from power-on 12 v 11, SMB 1-2 11 v 13, lair-climb 10 v 13, first shaft 10 v 14, statues 9 v 14, first Metroids 0 v 0, **Metroid from power-on 7 v 16**, Ridley 107 v 146.
+
+- Better over the 17 spots, each counted once: mean score 0.612, 95% range 0.503-0.721. **But Metroid from power-on to its first shaft fails "no spot worse than half as fast"**, by one duel. So it stays off, and these spots aren't
+  looked at again for it.
+- Ridley is a real loss: 0.71 (0.56-0.90) of main's kills per try over 253 duels; a second count, over 10 forks an arm, gave 0.37 (0.14-0.81). Its leak test is read as passed (borrowed finds replaced 100 of the 180
+  killing saves, but kill as well, and without borrowing all 180 are replaced too); that reading was made after the numbers.
+- --lend-even v --lend-once: 224 v 164, x1.36 (1.11-1.67), nothing settled against it. --lend-once v main: 227 v 144, but Ridley 19 v 45, WORSE.
+- What it is good at: red doors (26 v 1 over three doors and two histories). Come back to it if a run stalls at one.
+- The rule's own weakness, seen afterwards: 1 in 20 a spot over 17 spots trips on an even change 37% of the time, given the duels these spots had. Next time, set the bar for all spots together.
+
+## --extra-saves: DROPPED, its win on row 7 did not carry over (Dec 22 21:37; tag: suite, full tier, 1 h, main db2e24e; unit ~/suite/results.txt)
+
+34 duels won v 49 lost in the deciding cases, win odds x0.70 (0.45-1.08). The suite's own verdict is NOT SHOWN; it is dropped by rules written before the race (~/metroid-work/keep-health/PLAN-extra.md).
+
+| rule | result |
+|---|---|
+| overall win odds 1.0 or more | **0.70: fails** |
+| missiles-to-door and F1's Bombs' door: more than half of 8+ duels | **3 v 7: fails** (all from missiles-to-door; nobody passed F1's door) |
+| lava corridor no clear loss | 1 v 4: under 8 duels, can't tell |
+| Ridley no clear loss | 3 v 0 |
+| crowd cases: median live saves and memory at most +25% | live saves +24%, just under (first shaft +52%); memory +18% (at most +34%) |
+
+- **Row 7 from OR3, a run it wasn't made on: 2 v 5** with every try there, 0 v 0 from the whole archive. The win on P1's row 7 (4 forks an arm, one archive) was particular to that archive, or luck.
+- No case settles alone. Worst: first shaft from the whole archive 0 v 6. Best: Zelda from power-on 5 v 1, Kraid 5 v 2.
+- A lead, not tested: at the first shaft and the missiles door from whole archives, and from power-on, the front got about half main's share of tries or less (3.7 v 7.0%, 0.35 v 0.84%, 0.45 v 1.34%).
+  Extra saves take a share of their own, so they thin out everyone else's: "the healthiest keeps its place's share" does not keep its share of all tries.
+- Zelda's big archives: 2.1 v 1.2 GB, and 33 v 13 s of judging.
+- What stands: missiles + energy in one sum does turn away armed finds on row 7. Keeping those finds this way doesn't make the explorer faster.
+- Lesson: a gain on the one archive a change was made on needs a second history before it is called a win.

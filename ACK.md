@@ -6,6 +6,9 @@ move to the bottom with the date.
 
 ## Not yet acknowledged
 
+- **Dec 22: two cures for lost button habits parked, neither tested.** *A fresh start at a new item ("gain")*: the floor of (14,6) it was meant for is first an attention problem (P1's Ice holders got 46 tries there), and the
+  debt test is on that. *A steady pull of every line's odds back towards even*, one rule in place of the even draw: marks written, no try played. Either comes back if lines at a wall still lack a button once they get
+  tries. How to run them: ~/metroid-work/attention/pull/HANDOVER.md.
 - **Dec 22: two habit ideas dropped.** *Lending only within a room (--lend-near)*: in Kraid's room it kept 0.59 of the winning habit, under its 0.75 mark, where --lend-once kept it all.
   *Borrowing only once a line's tries stop finding anything*: on paper the bosses' rooms look deader than the walls we are stuck at, so the rule would do the opposite of what we want.
   FINDINGS "Borrowing washes out the habit that kills Kraid".
@@ -428,15 +431,15 @@ Review: /home/josh/metroid-work/reports/complexity-dec21.md. Each deletion leave
 - **Deleted --item-places.** 0 of 2 at the lava corridor, and a resume broke on it (FINDINGS Dec 19).
 - **Deleted as unused:** checks/kraid_race.py (go_explore refuses the way it resumes), kraid_lib.py, rebase_seed.py, and jax and ROCm.
 
-**Branches not merged. None of these is deleted.**
+**Branches not merged. None of these is deleted.** (Dec 22: the rejected and parked ones now are, each kept as a tag archive/<branch>.)
 
 Live (6):
 - lean, suite: started today (storage format; central benchmark suite).
 - keep-at-rest: judged next by the central suite (FINDINGS "newest-half smoke" entry; guard stopped at 3 of 10 pairs).
 - newest-half: contains keep-at-rest; one smoke seed, not raced (FINDINGS "--newest-half: built").
 - settled-health: raced even (34-33). Folded into --proven-first (branch proven-health), not merged; the old branch needn't be.
-- --proven-first: junk no longer outweighs proven supplies; fails two of its own bars offline, waits for a race (FINDINGS "The keep rule: junk").
-- Keeping both saves, one per proven supply: became --extra-saves (branch extra-saves), kept only at the edge. Wins row 7, waits for its race (FINDINGS "--extra-saves").
+- --proven-first: PARKED, never raced. Fails two of its own bars offline, and its branch calls the old judge, since deleted. The dying-save fix (settled-health) is parked with it: right, but even in play (FINDINGS "The keep rule: junk").
+- --extra-saves (keeping a second save per supply): DROPPED. Lost its race 34-49, and 2-5 on another run's row 7 (FINDINGS "--extra-saves: DROPPED"). Branch extra-saves (f304320) stays unmerged for reading.
 - vouched-stays: keeps the statue flags on the item list (FINDINGS "DIAGNOSTIC scout"); tested, not raced.
 
 No verdict yet (2):
@@ -502,7 +505,8 @@ and its last commit; `git branch <name> <commit>` brings one back:
 - Runs from before Dec 19 can no longer be resumed, forked or replayed by new code (done Dec 22): one message says to use the commit they
   ran on. Their facts stay readable by SQL and the viewer, and --start-saves still imports their saves. OR3's rule (one healthiest save per
   place) stays. OR3 and F1 were replayed whole on this code; F1 gave its recorded fingerprint.
-- Rejected, superseded and live branches stay, and so do all tags.
+- Rejected, superseded and live branches stay, and so do all tags. (Dec 22, changed: 119 merged, rejected or parked branches are deleted and kept as
+  tags; `git branch <name> archive/<name>` brings one back.)
 
 **Dropped Dec 22 (aim):** --unfinished-rooms, "others got further in this room than I have". It helps an item set walking ground others know, and has
 nothing to say at 32 of 62 walls. Also dropped: ranking rooms by map edges, dead ends, few tries, work to reach, recent finds, and turns for item sets
@@ -534,3 +538,7 @@ A map that heals (doubt the far sighting, not the look; move the try when severa
 
 **Dropped Dec 22 (right map):** placing every known screen by its picture and one learned byte, without dead reckoning (54-83% false in Metroid). **Never run:** `--fade-tries`, `--swap-equals` (branch right-map-reach): built to
 explain a loss that five seeds didn't confirm.
+
+**Not built in, Dec 22 (borrowed habits):** `--borrow-habits`, `--even-draw` and the mended version `--lend-once --lend-even` (branch lend-even-main, 2da34cc). The mended one is better on average over 17 spots and
+opens red doors 26 v 1, but loses at Ridley (about 0.7x) and went 7 v 16 from Metroid's power-on, which failed the rule set beforehand by one duel. The first two stay on main, off by default, while P2 runs with them;
+their deletion is decided Dec 23. Come back to it if a run stalls at a red door (FINDINGS "Verdict on --lend-even").
