@@ -24,7 +24,7 @@ from controls import FRAMES_PER_STEP, actions, pickable
 from emulator import Emulator, button_mask
 import hoard
 from keep import Visit, beats
-from nes import BLOCK, SCREEN_SIZE, player_part, player_values, scroll_place, sprite_look
+from nes import BLOCK, SCREEN_SIZE, player_indices, player_part, player_values, scroll_place, sprite_look
 import shared_places
 import whereabouts
 import workers
@@ -491,6 +491,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     assert start_position is not None or settings.place_grain == 1, "only a BLOCK-wide place stands for an exact position (--place-grain)"
     position = start_position if start_position is not None else travelled(start_place, previous_scroll)
     where = whereabouts.read(settings.whereabouts)
+    arrival = where and whereabouts.Arrival(where, player_indices(settings.player_bytes), start_memory)
     recorder = whereabouts.Recorder() if record else None
     if recorder:
         recorder.step(start_memory, previous_scroll, emulator.nametable(start_state))
@@ -556,7 +557,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         unsure = settling or lost  # no save is kept between a jump and its settle, or while the try is lost
         if where is not None:
             position, known_here = where.position(memory, scroll, position)
-            unsure = not known_here
+            unsure = not arrival.after(memory) or not known_here
         previous_scroll = scroll
         if changed is None or hoarded[changed].any():
             held = GAME.holdings(memory, settings)

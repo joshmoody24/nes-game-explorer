@@ -93,10 +93,13 @@ class Model:
             known = known & (axis is None or axis.fine is not None or s % size == 0)
         return tuple(p * size + r[1] if r else None for p, r, size in zip(pages, read, SCREEN_SIZE)), known
 
+    def layer_of(self, memory):
+        return tuple(int(memory[b]) for b in self.layer)
+
     def position(self, memory, scroll, reckoned):
         """(the camera's position in the world, whether it is known), reckoned standing in for an axis the model doesn't read."""
         camera, known = self.locate(memory, scroll)
-        origin = _patch(self, tuple(int(memory[b]) for b in self.layer))
+        origin = _patch(self, self.layer_of(memory))
         return tuple(r if c is None else c + o for c, o, r in zip(camera, origin, reckoned)), known
 
 
@@ -122,6 +125,26 @@ def read(text):
     held = json.loads(text)
     axis = lambda a: a and Axis(**a | {"lead": tuple(map(tuple, a["lead"]))})
     return Model(tuple(map(axis, held["axes"])), tuple(held["layer"]))
+
+
+class Arrival:
+    """Whether the player has moved since the layer last changed. No save is kept before: Zelda's song, which tells its caves
+    apart, also stops at a death, so every spot looked new to a dying player (38% of a run's live saves)."""
+
+    def __init__(self, model, player, memory):
+        self.model, self.player = model, list(player)
+        self.arrived, self.layer, self.stands = True, model.layer_of(memory), self._stands(memory)
+
+    def _stands(self, memory):
+        return [int(memory[b]) for b in self.player]
+
+    def after(self, memory):
+        """... once the try has gone on to memory."""
+        layer, stands = self.model.layer_of(memory), self._stands(memory)
+        moved = stands != self.stands or not self.player
+        self.arrived = layer == self.layer and (self.arrived or moved)
+        self.layer, self.stands = layer, stands
+        return self.arrived
 
 
 # Play to learn from: the run's own tries

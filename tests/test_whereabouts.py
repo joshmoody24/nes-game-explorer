@@ -75,6 +75,12 @@ def test_a_layer_reached_later_is_added():
     assert whereabouts.better(play, Model((page, None), ()), np.random.default_rng(0)) == Model((page, None), (LAYER,))
 
 
+def test_nothing_is_kept_after_a_layer_change_until_the_player_moves():
+    arrival = whereabouts.Arrival(Model((None, None), (SONG,)), [PLAYER], {SONG: 1, PLAYER: 5})
+    walks, dies, lies, starts_again, walks_on = (1, 6), (0, 6), (0, 6), (1, 9), (1, 10)
+    assert [arrival.after({SONG: song, PLAYER: player}) for song, player in (walks, dies, lies, starts_again, walks_on)] == [True, False, False, False, True]
+
+
 def test_a_model_reads_back_from_its_text():
     model = Model((Axis(PAGE, 1, FINE, DIRECTION, ((1, 1),)), None), (LAYER,))
     assert whereabouts.read(model.text()) == model
