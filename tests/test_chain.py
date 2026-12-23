@@ -264,6 +264,55 @@ def test_item_bytes_are_pickup_bytes_that_stay_not_ammo():
     assert hoard.item_bytes(tally, freezes) == [1]
 
 
+@pytest.mark.parametrize("events, marked", [
+    ([("mark", 5), ("pickup", 9)], False),  # P4's missile room: marked when she died on a pickup's step
+    ([("pickup", 3), ("mark", 5)], True),
+    ([("mark", 5), ("pickup", 9), ("mark", 12)], True),  # a list that records doors too
+    ([("mark", 5), ("pickup", 9), ("mark", 9)], True),  # one try's
+    ([("mark", 0), ("pickup", 9)], True)])  # a clock: it changed while nobody played
+def test_a_byte_marked_outside_a_pickup_returns_with_a_later_pickup(tmp_path, events, marked):
+    c = facts.connect(tmp_path / "facts.sqlite")
+    parent = facts.new_run(c, "a run")
+    child = facts.new_run(c, "its fork", parent_run=parent)
+    with c:
+        for event, at in events:
+            facts.append(c, "outside_pickups", {"run": [parent], "byte": [4218], "at_frames": [at]}) if event == "mark" else facts.append(
+                c, "acquisitions", {"run": [parent], "chunk": [0], "row": [0], "byte": [4218], "value": [at], "at_frames": [at]})
+    for run in (parent, child):
+        assert (4218 in (facts.outside_pickups(c, run) or {})) == marked
+
+
+def test_a_pickup_made_before_a_mark_but_confirmed_after_it_doesnt_bring_the_byte_back():
+    """Three tries: picked up, changed outside a pickup, the first kept save holding it."""
+    from types import SimpleNamespace
+    memory = np.zeros(8192, np.uint8)
+    memory[4218] = 5
+    pending, acquired, in_play = set(), {}, {}
+    came_back = []
+    for at, (picked_up, changed, kept) in enumerate([([(4218, 5)], (), []), ((), {4218}, []), ((), (), [(0, 3, memory)])], start=10):
+        try_ = SimpleNamespace(acquired=picked_up, in_play=changed)
+        came_back += [b for _, b, _ in go_explore.confirm_acquisitions(pending, try_, kept, acquired, [100]) if hoard.returned(in_play, b)]
+        in_play |= dict.fromkeys(go_explore.newly_outside(try_, in_play, pending), at)
+    assert not came_back and in_play == {4218: 11}
+
+
+def test_facts_from_when_a_byte_was_marked_once_take_it_again(tmp_path):
+    c = facts.connect(tmp_path / "facts.sqlite")
+    with c:
+        facts.append_blocks(c, 1, 0, [facts.Block.of("saves", {"row": [0], "place": ["('scroll', 0, 0, 0, 0)"]})])  # SQLite won't rename a table beside packed ones
+    c.execute("DROP TABLE outside_pickups")
+    c.execute("CREATE TABLE outside_pickups (run INTEGER, byte INTEGER, at_frames INTEGER, PRIMARY KEY (run, byte))")
+    c.execute("INSERT INTO outside_pickups VALUES (1, 4230, 5), (1, 7, 0)")
+    c.commit()
+    c.close()
+    for _ in range(2):
+        c = facts.connect(tmp_path / "facts.sqlite")
+        with c:
+            facts.append(c, "outside_pickups", {"run": [1], "byte": [4230], "at_frames": [9]}, otherwise="IGNORE")
+        assert c.execute("SELECT byte, at_frames FROM outside_pickups ORDER BY rowid").fetchall() == [(4230, 5), (7, 0), (4230, 9)]
+        c.close()
+
+
 def test_item_bytes_leave_out_bytes_seen_changing_outside_a_pickup():
     import numpy as np
     import hoard
@@ -334,7 +383,7 @@ def test_a_child_run_drops_an_item_byte_its_parent_drops(tmp_path):
         c.execute("INSERT INTO outside_pickups (run, byte, at_frames) VALUES (?, 4230, 100)", (run,))
     assert set(go_explore.item_list(c, run)) == {4215}
     assert set(go_explore.item_list(c, archive)) == {4215}
-    assert facts.outside_pickups(c, archive) == {7, 4230}  # what its explorer takes up at its next chunk (go_explore.explore_chunk)
+    assert facts.outside_pickups(c, archive).keys() == {7, 4230}  # what its explorer takes up at its next chunk (go_explore.explore_chunk)
     assert facts.outside_pickups(c, facts.new_run(c, "a run before its first chunk")) is None
 
 
