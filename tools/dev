@@ -9,7 +9,7 @@ inputs=$(cd "$repo" && cat flake.nix flake.lock shim/* | git hash-object --stdin
 kept="${XDG_CACHE_HOME:-$HOME/.cache}/nes-explorer/dev-$inputs"
 # The profile keeps the shell's packages through a nix garbage collection; the check is for a cache folder copied or
 # a store emptied anyway.
-built() { [ -e "$kept.sh" ] && (source "$kept.sh" >/dev/null 2>&1 && [ -d "${PATH%%:*}" ] && [ -e "$SHIM" ]); }
+built() { [ -e "$kept.sh" ] && (source "$kept.sh" >/dev/null 2>&1; rmdir "$NIX_BUILD_TOP"; [ -d "${PATH%%:*}" ] && [ -e "$SHIM" ]); }
 if ! built; then
   mkdir -p "$(dirname "$kept")"
   nix print-dev-env --profile "$kept.profile" "$repo" > "$kept.sh.$$"
