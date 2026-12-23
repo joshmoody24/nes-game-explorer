@@ -438,8 +438,8 @@ Live (6):
 - keep-at-rest: judged next by the central suite (FINDINGS "newest-half smoke" entry; guard stopped at 3 of 10 pairs).
 - newest-half: contains keep-at-rest; one smoke seed, not raced (FINDINGS "--newest-half: built").
 - settled-health: raced even (34-33). Folded into --proven-first (branch proven-health), not merged; the old branch needn't be.
-- --proven-first: junk no longer outweighs proven supplies; fails two of its own bars offline, waits for a race (FINDINGS "The keep rule: junk").
-- Keeping both saves, one per proven supply: became --extra-saves (branch extra-saves), kept only at the edge. Wins row 7, waits for its race (FINDINGS "--extra-saves").
+- --proven-first: PARKED, never raced. Fails two of its own bars offline, and its branch calls the old judge, since deleted. The dying-save fix (settled-health) is parked with it: right, but even in play (FINDINGS "The keep rule: junk").
+- --extra-saves (keeping a second save per supply): DROPPED. Lost its race 34-49, and 2-5 on another run's row 7 (FINDINGS "--extra-saves: DROPPED"). Branch extra-saves (f304320) stays unmerged for reading.
 - vouched-stays: keeps the statue flags on the item list (FINDINGS "DIAGNOSTIC scout"); tested, not raced.
 
 No verdict yet (2):
@@ -538,3 +538,7 @@ A map that heals (doubt the far sighting, not the look; move the try when severa
 
 **Dropped Dec 22 (right map):** placing every known screen by its picture and one learned byte, without dead reckoning (54-83% false in Metroid). **Never run:** `--fade-tries`, `--swap-equals` (branch right-map-reach): built to
 explain a loss that five seeds didn't confirm.
+
+**Not built in, Dec 22 (borrowed habits):** `--borrow-habits`, `--even-draw` and the mended version `--lend-once --lend-even` (branch lend-even-main, 2da34cc). The mended one is better on average over 17 spots and
+opens red doors 26 v 1, but loses at Ridley (about 0.7x) and went 7 v 16 from Metroid's power-on, which failed the rule set beforehand by one duel. The first two stay on main, off by default, while P2 runs with them;
+their deletion is decided Dec 23. Come back to it if a run stalls at a red door (FINDINGS "Verdict on --lend-even").

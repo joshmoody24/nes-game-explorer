@@ -11472,6 +11472,8 @@ found something (the facts' flag), from its save, its place, or its (room, item 
 
 ## --extra-saves: beside the healthiest save, the one with the most of each supply, kept while at the edge: wins row 7, corridor not lost (Dec 22 ~16:40; tag: offline 4 runs, 12 + 36 live forks, no race; ~/metroid-work/keep-health/REPORT-extra.md)
 
+**Superseded: dropped after its suite race the same night (last entry on --extra-saves).**
+
 Branch extra-saves (f304320), off by default, not merged. What missiles are worth depends on where the line is going, so no exchange rate between supplies is right (Josh). An extra save stays only
 while no NEIGHBOURING place found later had as much of its supply, and takes no share of tries from the healthiest. "No later place anywhere" kept almost none (+0% in P1 and Zelda).
 
@@ -11610,3 +11612,57 @@ Followers = Ice holders with 200+ energy in (14,9)-(14,11), four moments from 4,
 - On row 7, first reached at ~180M, the age costs 3x, not 17x.
 - Who pays: with age by item set, Ice holders go from 8-25% to 26-44% of all tries, the youngest tenth of places from 17-18% to 10-12%.
 - Limits: frozen moments; 17x is still only 0.1-0.3% of all tries; nothing here shows a faster run. Age by item set hasn't been raced. Near it: young SAVES tied twice in the suite; --item-rooms (Dec 7) gave no gain, before the age rank existed.
+
+## Why Zelda never lists an item: the rule wants Metroid's jingle. A test of "works wherever it's carried" finds them; NOT BUILT (Dec 22 20:10; tag: offline, Z1, Z2, S1, P1, F4, marks first; ~/metroid-work/zelda-items/REPORT.md)
+
+The sword was held all along: 128,938 of Z1's 398,892 live saves (from 24.6M), 12,999 of Z2's 195,489 (from 447M). Also the letter, 51 bracelets, a few compasses and keys. No boomerang, bow, candle, raft, ladder or triforce piece.
+
+- **Cause:** an item must freeze the game QUIETLY (24 bytes a step or fewer) for 32+ steps. The sword and the letter freeze it for 28 steps with 54-109 bytes changing. The compass and keys freeze nothing.
+- **Second fault, already fixed:** Z1 and S1 began at raw power-on, where the scan for clocks saw memory being cleared and banned 8,603 and 1,909 bytes, Zelda's whole inventory among them. From today's start it bans 41, none of them inventory.
+- **Z2's one item, 1737 (0x6C9), is junk:** the kill count of overworld screen 0x4A, written as Link walks down the stairs of a cave, a long quiet freeze. So Z2's 16 item sets mean nothing, and Z1 has one: --item-age can't be judged on Zelda yet.
+- **SMB: "none" is right.** Big/fire went up 1,514 times and down 53,318: a supply.
+- **Loosening the freeze doesn't work:** 19 of the 23 up-and-stay bytes that rose in 150 replayed Z2 lines did so just before some freeze.
+
+| rule | Z1 | Z2 | P1 (F4 the same) | SMB |
+|---|---|---|---|---|
+| today | nothing | 1 junk | known items + pickup log | nothing |
+| goes up and stays, no freeze needed | 136 bytes | 118 | 89 | 10 |
+| **+ putting it back changes sprites or scroll in half the rooms it's carried to, 5+ (sprite memory left out)** | **sword, letter, bracelet** | **sword, letter** | **tanks, items, missile capacity, 1 junk (5097)** | **nothing** |
+
+- A map flag changes things at home only, an item anywhere. The last row was made after seeing Z2; the other columns are held out.
+- **Not a full pass.** Junk and items passed; "listed within 20M frames" failed: sword 18M (Z2) and 42M (Z1) late, letter 1M and 25M, bracelet 177M. For the sword that costs --item-age little: its holders had entered under 3% of the places they ever reached.
+- It misses Ridley's statue, so today's list must stay beside it; also the compass (4 rooms, 5 asked) and keys (they matter at a locked door only). Heart containers share a byte with the hearts: out of reach.
+- Limits: judged with each run's last tally and saves, no live run; "5 rooms" and "half" are typed numbers, supplies.Evidence should replace them; things that only show on the status bar count too.
+
+## Verdict on --lend-even: stays off (Dec 22 ~20:25; tag: suite; the rule was written at 18:51, before the last 12 spots; ~/metroid-work/suite/verdict17.py)
+
+2da34cc `--borrow-habits --lend-once --lend-even` against main, won v lost: Long Beam's door 12 v 1, Bombs' door 7 v 0 (P1) and 7 v 0 (F1), missiles 16 v 3, lava corridor 16 v 3, Kraid 152 v 101, elevator shaft 13 v 10,
+Lost Woods 2 v 0, Lost Hills 12 v 11, Zelda from power-on 12 v 11, SMB 1-2 11 v 13, lair-climb 10 v 13, first shaft 10 v 14, statues 9 v 14, first Metroids 0 v 0, **Metroid from power-on 7 v 16**, Ridley 107 v 146.
+
+- Better over the 17 spots, each counted once: mean score 0.612, 95% range 0.503-0.721. **But Metroid from power-on to its first shaft fails "no spot worse than half as fast"**, by one duel. So it stays off, and these spots aren't
+  looked at again for it.
+- Ridley is a real loss: 0.71 (0.56-0.90) of main's kills per try over 253 duels; a second count, over 10 forks an arm, gave 0.37 (0.14-0.81). Its leak test is read as passed (borrowed finds replaced 100 of the 180
+  killing saves, but kill as well, and without borrowing all 180 are replaced too); that reading was made after the numbers.
+- --lend-even v --lend-once: 224 v 164, x1.36 (1.11-1.67), nothing settled against it. --lend-once v main: 227 v 144, but Ridley 19 v 45, WORSE.
+- What it is good at: red doors (26 v 1 over three doors and two histories). Come back to it if a run stalls at one.
+- The rule's own weakness, seen afterwards: 1 in 20 a spot over 17 spots trips on an even change 37% of the time, given the duels these spots had. Next time, set the bar for all spots together.
+
+## --extra-saves: DROPPED, its win on row 7 did not carry over (Dec 22 21:37; tag: suite, full tier, 1 h, main db2e24e; unit ~/suite/results.txt)
+
+34 duels won v 49 lost in the deciding cases, win odds x0.70 (0.45-1.08). The suite's own verdict is NOT SHOWN; it is dropped by rules written before the race (~/metroid-work/keep-health/PLAN-extra.md).
+
+| rule | result |
+|---|---|
+| overall win odds 1.0 or more | **0.70: fails** |
+| missiles-to-door and F1's Bombs' door: more than half of 8+ duels | **3 v 7: fails** (all from missiles-to-door; nobody passed F1's door) |
+| lava corridor no clear loss | 1 v 4: under 8 duels, can't tell |
+| Ridley no clear loss | 3 v 0 |
+| crowd cases: median live saves and memory at most +25% | live saves +24%, just under (first shaft +52%); memory +18% (at most +34%) |
+
+- **Row 7 from OR3, a run it wasn't made on: 2 v 5** with every try there, 0 v 0 from the whole archive. The win on P1's row 7 (4 forks an arm, one archive) was particular to that archive, or luck.
+- No case settles alone. Worst: first shaft from the whole archive 0 v 6. Best: Zelda from power-on 5 v 1, Kraid 5 v 2.
+- A lead, not tested: at the first shaft and the missiles door from whole archives, and from power-on, the front got about half main's share of tries or less (3.7 v 7.0%, 0.35 v 0.84%, 0.45 v 1.34%).
+  Extra saves take a share of their own, so they thin out everyone else's: "the healthiest keeps its place's share" does not keep its share of all tries.
+- Zelda's big archives: 2.1 v 1.2 GB, and 33 v 13 s of judging.
+- What stands: missiles + energy in one sum does turn away armed finds on row 7. Keeping those finds this way doesn't make the explorer faster.
+- Lesson: a gain on the one archive a change was made on needs a second history before it is called a win.
