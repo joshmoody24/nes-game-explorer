@@ -12050,6 +12050,7 @@ A mission = a holder of an item set to a room others have stood in and no holder
 - "Real" = first crossed later by a bomb holder, never by anyone without, up to 1,753M frames after the dream. The rule also counts some elevators and map copies.
 - **What it names is mostly right, what it misses means nothing.** The mark (half of the locks, at 3+ tries) is MISSED: 3, 1 and 2.
 - Counting passes instead, P1, 300 lent tries a room: 5 of 13 locks and one more room only bomb holders opened later. Unlent tries and a placebo byte: no pass in 120 a room.
+- Negative control, P1's Ice Beam, which opened no lock later by that rule: 1 of 461 rooms named at 2+, on 20 pairs a room only.
 - No aiming needed: 300 tries in every room is 42,000-138,000 tries an item. "Most tries without a new way out" puts the rooms that showed at ranks 98-128 of 141.
 - **Blind to red doors:** 0 of 1,800 pairs at two of them, though 5 missiles were fired in 150. Blind to "more" too: a 1-in-7,000 fight needs ~20,000 tries an arm.
 
