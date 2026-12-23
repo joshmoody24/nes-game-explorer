@@ -45,6 +45,7 @@ class Fight(NamedTuple):
     hits: int
     hurts: int = 0
     prize: Prize = Prize()
+    shuts: bool = False  # winning only puts you on its far side, and it's shut again behind you
 
 
 class Gain(NamedTuple):
@@ -79,6 +80,7 @@ class World:
     unlisted: tuple = ()  # items the hoard list doesn't have
     appears: int = 0  # steps the player takes to appear after a game over, both on an empty screen; 0: a death restarts at once
     restarts_at_r: str = None  # who holds this item restarts at R, not S
+    line: tuple = ()  # a line of saves that is there from the first, at 1, 2, ...: (energy, letters it has picked up, opened or won)
 
     @cached_property
     def cells(self):
@@ -91,6 +93,13 @@ class World:
 
     def start(self):
         return State(self.find("S"), self.energy, self.capacity, self.capacity, junk=bytes(self.junk))
+
+    def first_saves(self):
+        """What the archive starts with: the start, then the line, each save the parent of the next."""
+        return [self.start()] + [self.start()._replace(
+            at=self.find(str(number)), energy=energy, gone=frozenset(map(self.find, letters)),
+            items=frozenset(self.things[letter].item for letter in letters if isinstance(self.things[letter], Prize)))
+            for number, (energy, letters) in enumerate(self.line, 1)]
 
     def thing(self, state, cell):
         return None if cell in state.gone else (ALWAYS | self.things).get(self.cells[cell])
@@ -165,7 +174,11 @@ def fight(world, state, button):
         return state._replace(hits=0)
     foe = world.thing(state, cell)
     hit = state._replace(energy=state.energy - foe.hurts, hits=state.hits + 1 if button == FIRE else 0)
-    return taken(hit, foe.prize, cell)._replace(hits=0) if hit.hits == foe.hits and hit.energy > 0 else hit
+    if hit.hits < foe.hits or hit.energy <= 0:
+        return hit
+    if foe.shuts:
+        return hit._replace(at=(2 * cell[0] - state.at[0], 2 * cell[1] - state.at[1]), hits=0)
+    return taken(hit, foe.prize, cell)._replace(hits=0)
 
 
 def taken(state, prize, cell):
@@ -205,7 +218,8 @@ def play(world, seed, most_tries, keep_rule=keep.RULE, item_age=False, archive=N
             return True
         return False
 
-    offer(world.start(), -1, archive.routes.add(ROOT, b""))
+    for parent, state in enumerate(world.first_saves(), -1):
+        offer(state, parent, archive.routes.add(ROOT, b""))
     made = kept = 0
     for tries in range(1, most_tries + 1):
         index = choice.pick(rng)

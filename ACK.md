@@ -543,4 +543,7 @@ explain a loss that five seeds didn't confirm.
 opens red doors 26 v 1, but loses at Ridley (about 0.7x) and went 7 v 16 from Metroid's power-on, which failed the rule set beforehand by one duel. The first two stay on main, off by default, while P2 runs with them;
 their deletion is decided Dec 23. Come back to it if a run stalls at a red door (FINDINGS "Verdict on --lend-even").
 
+**Dropped Dec 23 (aim):** calls for help (on a coin flip, start from the nearest stronger save back along the picked save's line). 3x better in a pretend world, but on P1's real archive it sends 0.002-0.019% of tries to the strong saves at (15,6),
+where 0.3% was the mark: the nearest stronger save stands right beside the front. Never built into the explorer (FINDINGS "Calls for help on real archives").
+
 **Deleted Dec 23 (Josh: yes):** `--pair-fresh`, `--pair-power`, `--thin-interior`, `--place-tries` and `--keep-by`, never raced in the suite. The code as it was: c8a1477.

@@ -12059,6 +12059,65 @@ A mission = a holder of an item set to a room others have stood in and no holder
 - No save ever lost an item to another in 60M saves, and none held Ice and Wave together. They replace each other in the game: compare sets, don't count.
 - Zelda not judged: the item lists there are too poor.
 
+## Pretend games: main's known faults show up in seconds; a call for help from the front mends the few-strong-among-many world 3-5x, and still needs its real test (Dec 23; tag: pretend worlds only, no NES play; ~/metroid-work/toy)
+
+`pretend.py` is a tiny game, `pretend_worlds.py` its worlds, played by the real keep rule and choice. `python -m checks.pretend_check` prints the table.
+
+**Faults reproduced** (40 seeds unless said): a boss win thrown away by junk (27 of 61 kept, 20 of 21 with --higher-counters, 20 seeds); a win that sets a flag nobody has listed (51 of 176 kept, not mended by it); a far key's old ground
+(186 tries, 58 with --item-age); a strong line behind a weak one (1,602 tries v 1,754 with --item-age, 200 seeds); a door's shots drowned by junk (never, 20 of 20); a wide dead end (2,189 tries, 110 without it); a restart on an empty screen (never in 30 of 40).
+
+**One keep rule: stopped.** keep.py's four functions fold into three, 7 lines shorter, with the same answer on 200,000 random visits under all three rules. go_explore still needs `rivals`, so nothing is gained. keep.py already is the one rule.
+
+**Aim.** FEW_BEHIND_MANY has (15,6)'s shape: a weak line is through a hard passage, 4 strong saves before it stand among 1,200, get 0.3% of tries (an even split: 0.3%). Best single factor to leave out: age, 1.9x (2.7x is the real ceiling there).
+Rules were picked on seeds 0-19; these are seeds 100-139, 12,000 tries at most. Tries per win = all tries / wins.
+
+| rule | tries per win | never |
+|---|---|---|
+| today | 14,300 | 15 of 40 |
+| no age | 7,500 | 1 |
+| **calls**: on a coin, start from the nearest place back along the picked save's line whose save holds more energy | 4,900 | 2 |
+| placebo: any place back along its line | 3,900 | 0 |
+| owed: half the tries where a known road would bring more than stands at its end | 4,400 | 1 |
+| half by kind: half the tries split evenly over room x items x doubling of energy | 11,000 | 13 |
+| **calls + half by kind** | 2,500 | 0 |
+
+- **The placebo does as well there**, so that world doesn't show that strength matters, only that going back along a front's line does. With a long winding road past the passage (the front 12 saves on, 20 seeds): today 74,000 (3 wins), calls 9,900,
+  any place back 15,500, the nearest place back 31,600, calls + kind 7,500, any place + kind 7,500. Calls against any place back isn't settled.
+- **Harm, nine other worlds, 40 seeds:** calls alone is worse in the dead end (never 9 v 1, p 0.05), no worse elsewhere. Calls + kind is worse nowhere (new ground hall after hall: 958 v 920 tries, p 0.8) and 2x faster in the dead end, 2.3x for the far key.
+- **Tried and no better than 2x on the tuning seeds:** leagues, a share per room, per kind, 1 / tries per room since its last find, --item-age. Stronger first by rank: never, 20 of 20.
+- **Half by kind can't be what mends (15,6):** the real archive has far more kinds than 100 or so, so an even share is tiny, and "each screen x item set an equal share" was null in real play (Dec 18). Calls doesn't thin with the archive: it gets
+  half of what the front gets.
+- Limits: 1,200 saves, not 160,000; lines of 3-20 saves, not hundreds; energy is the only supply, with no junk; the world was tuned until today's rule was slow and no factor mended it.
+- **The real test was done the same day, offline: calls is dead** ("Calls for help on real archives", below).
+
+## Calls for help on real archives: DEAD. (15,6) gets 0.002-0.019% of tries where 0.3% was the mark; the nearest stronger save stands beside the front (Dec 23; tag: offline, P1 and its fork P1-item-age to 8,120M, OR3 at 4,560M, marks first; ~/metroid-work/calls)
+
+Rule: choice picks a save; on a coin flip the try starts instead from the nearest place back along its line where a live save holds more of the supply. Placebo: any place back along the line, stronger or not.
+
+Checks: expected tries by today's weights against the real ones: middle room 0.99-1.00 at six moments of seven, 96-99% of rooms near (7,800M is 0.967, just outside my 3%, and isn't used). Strong saves at (15,6): 22 expected, 25 given; row 14: 200 and 202.
+400 calls a moment worked out a second, slow way: 0 differ. OR3 was played by another rule (73% of rooms don't match), so it only supports.
+
+"More" counts supplies the judge proved (asked offline on P1 at 961M and OR3 at 585M: energy and missiles). Main form: more of one, no less of the other, and none of the caller's items missing.
+
+| share of all tries | none | calls, main form | energy alone, items kept | energy alone, items ignored | placebo |
+|---|---|---|---|---|---|
+| (15,6), Ice, 200+ energy, 8,120M, today's rule | 0.005% | 0.003% | 0.003% | 0.016% | 0.007% |
+| the same with --item-age | 0.004% | 0.002% | 0.003% | **0.019%** (mark 0.3%) | 0.006% |
+| Lair (21,7), Kraid dead, 200+, --item-age | 0.007% | 0.007% | 0.007% | 0.005% | 0.006% |
+| row 14, Ice, 200+, P1 at 6,650M, today's rule | 0.006% | 0.011% | 0.021% | 0.036% | 0.29% |
+| the same with --item-age | 0.13% | 0.26% | 0.29% | 0.20% | 0.36% |
+| Norfair row 14, Ice, 200+, OR3, today's rule | 1.7% | 1.8% | 4.3% | 4.3% | 6.4% |
+| the same with --item-age | 5.0% | 4.8% | 7.7% | 7.7% | 7.9% |
+
+- **The best of ten forms at any moment used is 0.060%** at (15,6) (energy alone, items ignored, --item-age, 7,500M): a fifth of the mark. With items kept, calls leaves (15,6) 0.5-0.9x of what it gets now: whoever is past it also carries more items.
+- **Where the calls go:** the middle call goes 5-6 saves and one room back, to a save with 10-17 more energy (30 to 43, say). Saves whose line went through (15,6) get 30% of picks; half or more of their calls stop in their own room or the next, in the Lair, among saves
+  that refilled there. Almost none (under 0.01%) reaches the strong saves at (15,6), though the lines of 26% of picks do pass a spot where one stands. The doubt was right: "nearest" is what breaks it.
+- **It isn't about strength.** Any place back along the line beats calls at (15,6), in row 14 and in OR3 in every form with items kept. Only energy alone with items ignored beats it at (15,6), 3-7x, and that is still 0.06% at most. The placebo isn't a way there either: 0.006%.
+- **It piles up:** 100 saves get about a fifth of all tries (placebo: 3%), and a call doesn't remember that it failed.
+- **The whole junk-filled list** (12-22 spendables, what main has): the same at (15,6), 0.002%; where calls did help, the gain goes (Norfair row 14 at 6,650M: 0.03% to 0.31% with the proven list, 0.05% with the whole one).
+- **Why the pretend world said yes:** its lines are 3-20 saves and nobody refills past the passage, so the nearest stronger save IS the one before it. Real lines are 1,077 saves long in the middle, and a slightly stronger one nearly always stands within a room or so.
+- Not shown: what new saves the called tries would make (frozen archives); other ways to choose among those behind (the strongest, the one before the biggest drop): not scored. One line of one run for (15,6).
+
 ## A higher item counter is more items: built in (Josh, Dec 23). Ridley 18 v 0, no harm shown at five other spots; Kraid 7 v 15 against --refill-prior, a missed mark (tag: suite, 4 races, 3 h, commit 07d401d on main c1425a1; marks first; ~/metroid-work/proven-sum/MARKS.md)
 
 Of two saves at a place where one holds every item of the other, the one holding strictly more wins, a counter standing higher included. Until now the items were counted, so missile room 85 tied with 10 and the sum of
