@@ -294,12 +294,12 @@ def suite_code():
     digest = hashlib.sha256(b"".join(file.read_bytes() for file in files)).hexdigest()[:12]
     copy = HOME / "suite-code" / digest
     if not copy.exists():
+        copy.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=HOME) as making:
             for file in files:
                 to = Path(making, "code", file.relative_to(HERE))
                 to.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy(file, to)
-            copy.parent.mkdir(exist_ok=True)
             Path(making, "code").rename(copy)
     return digest, copy
 

@@ -37,6 +37,7 @@ class Watch:
         self.archive = self.emulator = self.began = self.passed_after = self.began_from = self.met_after = self.passed_at = self.passed_from = self.began_at = None
         self.relearn_counts, self.relearning = relearn_counts, 0  # whether relearning is on the clock; the seconds of it so far (uncounted)
         self.fell_back = 0  # saves a try from the wall brought past the mark that didn't stand there
+        self.crossed = set()  # saves on a line that got past the mark but not for good: a door may stand open since (went_past)
         self.made = 0  # saves the start's run had made
         self.at_wall, self.cells = {}, {}  # save -> whether it stands at the wall, and its cell (sees)
         self.tries_from = {}  # cell -> tries begun there
@@ -100,6 +101,8 @@ class Watch:
     def sees(self, i, memory, falls_back):
         """Notes where save i stands: at the wall or not, and in which cell (area, map y, map x) of the game's map. One past the
         mark that falls back or dies there (falls_back) is still at the wall: a try from it may get past."""
+        if falls_back:
+            self.crossed.add(i)
         self.at_wall[i], self.cells[i] = bool(falls_back or self.case["at"](memory)), tuple(int(label) for label in self.labels(memory)[:3])
 
     def saw(self, memory):
@@ -109,6 +112,8 @@ class Watch:
         stands = went_past and self.is_past(kept)
         self.sees(kept, memory, went_past and not stands)
         self.fell_back += went_past and not stands
+        if self.archive.parents[kept] in self.crossed and not self.came_back(kept):
+            self.crossed.add(kept)
         if stands:
             self.passed_after, self.passed_at = self.played(), self.cells[kept]
             self.passed_from = self.cells[self.archive.parents[kept]]
@@ -117,9 +122,13 @@ class Watch:
 
     def went_past(self, kept):
         """Whether the try that found save kept really went past: it began at the wall (not from a save already past, or
-        one coming from beyond), and it didn't die and come back past the wall."""
-        began, archive = self.archive.parents[kept], self.archive
-        return began >= 0 and self.stands_at_wall(began) and not (archive.respawned[kept] and not archive.respawned[began])
+        one coming from beyond) or on a line that had crossed from there, and it didn't die and come back past the wall."""
+        began = self.archive.parents[kept]
+        return began >= 0 and (self.stands_at_wall(began) or began in self.crossed) and not self.came_back(kept)
+
+    def came_back(self, kept):
+        """Whether the try that found save kept died on the way and came back somewhere."""
+        return self.archive.respawned[kept] and not self.archive.respawned[self.archive.parents[kept]]
 
     def meet(self):
         """Waits for the rival to come this far (or to be gone), off the clock: neither plays while the other still loads

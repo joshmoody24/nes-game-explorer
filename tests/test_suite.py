@@ -348,6 +348,14 @@ def test_the_top_of_a_jump_past_the_mark_ends_no_fork_and_a_try_from_it_can_stil
     assert archive.finds(watch, 1, "past") == "the case passed" and Path("passed.state").read_bytes() == b"past"
 
 
+def test_a_line_that_crossed_and_fell_back_can_pass_from_wherever_it_stands_but_not_after_a_death(watched):
+    archive, watch, _ = watched("wall", "beyond")  # she opens the door, dies behind it; from there somebody steps out, the door open
+    archive.finds(watch, 0, "back"), archive.finds(watch, 2, "elsewhere"), archive.finds(watch, 3, "elsewhere"), archive.finds(watch, 2, "elsewhere", died=True)
+    assert not watch.stands_at_wall(4)
+    assert archive.finds(watch, 5, "past") is None and archive.finds(watch, 1, "past") is None and archive.finds(watch, 4, "past", died=True) is None
+    assert archive.finds(watch, 4, "past") == "the case passed"
+
+
 def test_a_start_save_that_falls_back_is_at_the_wall_and_is_asked_about_once_when_first_picked(watched):
     archive, watch, asked = watched("wall", "back", "past", "beyond")
     assert not asked
