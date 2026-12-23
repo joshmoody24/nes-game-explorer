@@ -11756,6 +11756,8 @@ P3 (power-on, 6500754 `--item-age`, no `--refill-prior`, seed 82) got the Long B
 - **SELECT is nearly forgotten there too:** median 0.15% of draws at the door (even odds: 12.5%), under 1% in all 76, missiles switched on in one. It would be the next wall; with 2 missiles the door can't open anyway.
 - **`--item-age` isn't the cause:** 97% of the Long Beam's holders find old ground young again, which is nearly every save, so the choice hardly changes: the door's room 0.57% -> 0.67%, armed saves 9.1% -> 9.5%.
 - Limits: one run. Armed tries are counted by the hoard list's own notes, so they run low while missiles are off it; the live counts don't. Why P3 refills more than P1 wasn't looked at.
+- **Ended at 1,416M (Dec 23 00:40): failed.** Still 106 rooms, stalled before the Bombs' door from about 350M on; missiles were on the list for 3.5% of the frames after 354M. By the rules set before it started (~/metroid-work/power-on/P3.md): Long Beam 288M, first
+  of six; first missiles 30M, third; the other seven landmarks never, so median rank 6; Kraid never. Neither mark met. It says nothing against `--item-age`.
 - A fix is being tried by another agent (default off): what the judge calls proven stays on the list whatever the ratio. Test bed: unit ~/explorer/runs/P3-missiles-off-list/P3-c03.sqlite.
 
 ## --item-age brought a strong Ice Beam holder below (14,6) after 200M frames; P1 without it hadn't in 890M (Dec 23 00:15; tag: one long fork against its own source, marks first; ~/metroid-work/item-age/LONG-FORK-MARKS.md)
