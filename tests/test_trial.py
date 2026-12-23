@@ -5,6 +5,7 @@ import dataclasses
 import numpy as np
 import pytest
 
+import links
 import suite
 import trial
 import trial_fork
@@ -32,8 +33,8 @@ def asked(tmp_path):
 
 
 def looked(**broken):
-    links = [{"link": name, "ok": broken.get(name, True), "why": name} for name in trial.MUST_HOLD]
-    return {"links": links, "played as": "own", "passed": {"own": {"the goal": 5}}, "tries": {"own": 2000}}
+    told = [{"link": name, "ok": broken.get(name, True), "why": name} for name in links.MUST_HOLD]
+    return {"links": told, "played as": "own", "passed": {"own": {"the goal": 5}}, "tries": {"own": 2000}}
 
 
 def arm(buttons):
@@ -50,11 +51,11 @@ def told():
 
 
 def refused(asked, told):
-    return {link.name for link in trial.judged(asked, told) if link.ok is False}
+    return {link.name for link in links.judged(asked, told) if link.ok is False}
 
 
 def test_a_sound_trial_is_let_through(asked, told):
-    assert all(link.ok for link in trial.judged(asked, told))
+    assert all(link.ok for link in links.judged(asked, told))
 
 
 def test_an_option_that_does_nothing_is_refused(asked, told):
@@ -86,6 +87,8 @@ def test_a_grader_that_counts_look_alikes_is_refused(asked, told):
 
 def test_wins_that_are_all_thrown_away_are_refused(asked, told):
     told["even"]["yes"][0]["kept"] = False
+    assert not refused(asked, told)  # it kept one of its own
+    told["even"]["kept"] = [0]
     assert refused(asked, told) == {"a win is kept: even"}
 
 
@@ -100,8 +103,10 @@ def test_a_killed_arm_is_refused(asked, told):
 
 
 def test_a_lost_button_refuses_only_where_no_arm_presses_it(asked, told):
+    for its in told.values():
+        its["made"] = its["kept"] = [0]
     told["plain"]["wall"] = looked(buttons=False)
-    assert not refused(asked, told) and any(link.name == "buttons" and link.ok is None for link in trial.judged(asked, told))
+    assert not refused(asked, told) and any(link.name == "buttons" and link.ok is None for link in links.judged(asked, told))
     told["even"]["wall"] = looked(buttons=False)
     assert refused(asked, told) == {"buttons"}
 
@@ -122,15 +127,15 @@ def test_a_pass_nobody_has_seen_needs_odds_and_these_decide(asked, told):
 
 def test_arms_that_differ_in_two_things_or_in_nothing_say_why(asked):
     control = {"item_age": False, "even_draw": False}
-    ok = lambda settings, **said: trial.fair(dataclasses.replace(asked, **said), {"plain": control, "even": control | settings})[0].ok
+    ok = lambda settings, **said: links.fair(dataclasses.replace(asked, **said), {"plain": control, "even": control | settings})[0].ok
     assert ok({"even_draw": True}) and not ok({}) and not ok({"even_draw": True, "item_age": True})
     assert ok({}, same="why") and ok({"even_draw": True, "item_age": True}, together="why")
 
 
 def test_an_option_in_the_record_needs_a_reason(asked):
     record = {"FINDINGS.md": "tried --even-draw: even\nand --even-drawn too"}
-    assert not trial.in_the_record(asked, record).ok and trial.in_the_record(dataclasses.replace(asked, before="new start"), record).ok
-    assert trial.in_the_record(asked, {"FINDINGS.md": "--even-drawn"}).ok
+    assert not links.in_the_record(asked, record).ok and links.in_the_record(dataclasses.replace(asked, before="new start"), record).ok
+    assert links.in_the_record(asked, {"FINDINGS.md": "--even-drawn"}).ok
 
 
 @pytest.mark.parametrize("change, said", [(("least =", "less ="), "no least, unknown less"), (('control = "plain"', 'control = "main"'), "control"), (('kind = "part"', 'kind = "small"'), "kind")])
@@ -190,6 +195,6 @@ def test_a_death_on_the_way_is_no_pass(monkeypatch):
 
 def test_memory_that_falls_and_rises_is_forecast_by_its_trend():
     saw = [(k, 1000 + k % 10) for k in range(100)]
-    end, slope = trial.memory_forecast(saw, 10_000)
+    end, slope = links.memory_forecast(saw, 10_000)
     assert end < 1100 and np.isfinite(slope)
-    assert trial.memory_forecast([(5, None)] * 9, 100) is None
+    assert links.memory_forecast([(5, None)] * 9, 100) is None

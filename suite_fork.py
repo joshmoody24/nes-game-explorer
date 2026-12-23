@@ -168,10 +168,18 @@ def is_alone_file(start):
 
 
 def begin(starts, start, facts_file):
-    """Puts the start's facts in facts_file: (the go_explore options that play on from it, its archive if it has one)."""
+    """Puts the start's facts in facts_file: (the go_explore options that play on from it, its archive if it has one). start: a file of
+    starts.py, a run in a facts file (<file>:<run>), a save state, or "" for power-on."""
     import facts
     if not start:
         return [], None
+    file, _, run = start.rpartition(":")
+    if run.isdigit():
+        for end in ("", f".replay-{run}", f".replay-costs-{run}.json"):  # with its fold: without, it is folded anew for minutes
+            if Path(file + end).exists():
+                shutil.copy(file + end, facts_file + end)
+        fork = facts.new_run(facts.connect(facts_file), "a fork", parent_run=int(run))
+        return ["--resume", run, "--run-id", str(fork)], None
     if start.endswith(".state"):
         return ["--start-state", start], None
     if is_alone_file(start):

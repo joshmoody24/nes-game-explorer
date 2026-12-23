@@ -6,7 +6,6 @@ A rehearsal plays two pieces: the first with one worker, a set number of tries, 
 try for try; then a short one with all workers. Then the controls: stored states known to be past the mark (yes) or only looking
 past it (no) are offered to this very archive as a try would, in a copy of the process that is thrown away.
 """
-import contextlib
 import dataclasses
 import importlib
 import importlib.util
@@ -24,7 +23,6 @@ SAMPLE_SECONDS = 2  # between looks at the memory used
 STEP_FRAMES = 20  # a boss's death freezes the game (~230 frames of Metroid): waited out in steps of this many...
 FREEZE_FRAMES = 600  # ... and at most this long
 NOWHERE = 1 << 30  # px: no save is there
-ROWS_AT_ONCE = 1 << 16
 STANDS_FRAMES = 180  # then left alone for 3 s: who is still past the mark got there
 
 
@@ -93,7 +91,7 @@ class Score:
         self.archive, offer = archive, archive.offer
         for saves in archive.index.values():
             for i in saves:
-                memory = emulator_memory(self.emulator, archive, i)
+                memory = self.emulator.memory(archive.state(i))
                 self.sees(i, memory, self.along(memory))
                 for k, (_, test) in enumerate(self.steps):
                     self.true_of[k] += bool(test(memory))
@@ -163,10 +161,6 @@ class Score:
                 "made": self.made, "kept": self.kept, "first": self.first}
 
 
-def emulator_memory(emulator, archive, i):
-    return emulator.memory(archive.state(i))
-
-
 def memory_held():
     """The bytes this job's memory limit counts (its processes' own and what it keeps in /dev/shm), but not the file cache, which
     goes when room is needed. None outside tools/capped."""
@@ -177,36 +171,20 @@ def memory_held():
     return int(held["anon"]) + int(held["shmem"])
 
 
-def opened(job, suite_fork, starts, go_explore, facts):
-    """(the Explorer and its folder, its arguments) of the arm at the job's start: a file of starts.py, a run in a facts file
-    (<file>:<run>), a save state, or power-on."""
-    options, archive, start = [], None, job["start"]
-    file, _, run = start.rpartition(":")
-    if run.isdigit():
-        for end in ("", f".replay-{run}", f".replay-costs-{run}.json"):  # with its fold, or it is folded anew for minutes
-            if Path(file + end).exists():
-                shutil.copy(file + end, job["facts"] + end)
-        fork = facts.new_run(facts.connect(job["facts"]), "a fork of a trial", parent_run=int(run))
-        options = ["--resume", run, "--run-id", str(fork)]
-    else:
-        options, archive = suite_fork.begin(starts, start, job["facts"])
-    if archive is not None:
-        go_explore.resumed = lambda connection, run, fork=None: archive
-    args, settings = go_explore.parse_arguments(["fork", "--fork", *options, "--facts", job["facts"], "--seed", str(job["seed"]), *job["options"]])
-    return *go_explore.started(args, settings), args
-
-
 def rehearse(job):
     suite_fork, starts = (module_from(HERE / f"{name}.py", f"trials_{name}") for name in ("suite_fork", "starts"))
     cases = module_from(HERE / job["game"] / "cases.py", "trials_cases")
-    import facts
     import game
     import go_explore
     import workers
     case = next(case for case in cases.CASES if case["name"] == job["event"])
     group = eval(f"lambda m: {job['group']}", words(job["game"], cases)) if job["group"] else case["at"]
     began = time.perf_counter()
-    explorer, run_dir, args = opened(job, suite_fork, starts, go_explore, facts)
+    options, opened = suite_fork.begin(starts, job["start"], job["facts"])
+    if opened is not None:
+        go_explore.resumed = lambda connection, run, fork=None: opened
+    args, settings = go_explore.parse_arguments(["fork", "--fork", *options, "--facts", job["facts"], "--seed", str(job["seed"]), *job["options"]])
+    explorer, run_dir = go_explore.started(args, settings)
     archive = explorer.archive
     score = Score(case, group, game.current(), go_explore.Emulator(os.environ["QUICKNES_CORE"], go_explore.ROM))
     start = {"live saves": sum(map(len, archive.index.values())), "fingerprint": go_explore.fingerprint(archive), "opened in": round(time.perf_counter() - began)}
@@ -236,7 +214,7 @@ def rehearse(job):
         if not args.chunk:
             acts = [[t.row, t.pressed, t.outcomes] for t in score.tries]
     told = score.told()
-    write_living(explorer, job["living"], facts, starts)
+    starts.write_living(explorer.connection, explorer.run, archive, job["living"])
     return {"run": explorer.run, "start": start, "acts": acts, "pieces": pieces, "memory": score.memory_used, "true of": score.true_of} | told | {
         "yes": [control(explorer, score, Path(state)) for state in job["yes"]], "no": [control(explorer, score, Path(state)) for state in job["no"]]}
 
@@ -287,35 +265,6 @@ def offered_as_a_find(explorer, score, state):
     entries = archive.hoard_list.split(",")
     return {"counted": score.made[-1] > made, "kept": bool(outcome), "kept and counted": score.kept[-1] > kept, "neighbours": len(near), "lived there": len(rivals), "reached": score.along(memory),
             "a rival held": [{entry: [theirs, mine] for entry, theirs, mine in zip(entries, rival, held) if theirs > mine} for rival in rivals[:3]]}
-
-
-def write_living(explorer, path, facts, starts):
-    """A facts file of the arm's archive as it stands, for wall.py: every live save with its state, and the tries just played."""
-    source, run, archive = explorer.connection, explorer.run, explorer.archive
-    live = sorted(i for saves in archive.index.values() for i in saves)
-    with contextlib.closing(facts.connect(path)) as target:
-        with target:
-            starts.copy_rows(source, target, "runs", "id = ?", (run,))
-            starts.copy_rows(source, target, "dictionaries", "1", ())
-            for table in starts.SMALL_TABLES:
-                starts.copy_rows(source, target, table, "run = ?", (run,))
-            hoarding = facts.latest_hoarding(target, run)[0]
-            blobs = [facts_blob(archive, i) for i in live]
-            for k in range(0, len(live), ROWS_AT_ONCE):
-                some = live[k:k + ROWS_AT_ONCE]
-                positions = [archive.positions[i] or (None, None) for i in some]
-                facts.append(target, "saves", {"run": [run] * len(some), "row": archive.rows.at(some).tolist(), "chunk": [0] * len(some), "place": [repr(archive.places[i]) for i in some],
-                                               "x": [x for x, _ in positions], "y": [y for _, y in positions], "supplies": blobs[k:k + ROWS_AT_ONCE], "hoarding": [hoarding] * len(some),
-                                               "style": [archive.styles[i] for i in some], "kind": archive.copy_kinds.at(some).tolist()})
-            target.executemany("INSERT OR REPLACE INTO states (run, row, state) VALUES (?, ?, ?)", ((run, archive.rows[i], archive.states[i]) for i in live))
-            names = [name for name in facts.TABLES["tries"] if name not in ("run", "chunk")]
-            for chunk, held in facts.columns(source, run, "tries", names):
-                facts.append(target, "tries", {"run": [run] * len(held[0]), "chunk": [chunk] * len(held[0])} | dict(zip(names, held)))
-
-
-def facts_blob(archive, i):
-    import hoard
-    return hoard.holdings_blob(archive.holdings[i], archive.hoard_list)
 
 
 def main(job_file, result_file):

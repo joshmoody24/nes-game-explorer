@@ -84,7 +84,7 @@ FELL = 5  # times rarer than it used to pass, for main to be said to have fallen
 # for each it loses (the shape fitted on ~400 past runs, EFFICIENCY.md).
 HALF_AS_FAST = 1 / (1 + 2**1.4)
 # Files a fork never runs: the suite itself, notes, tests and tools.
-NOT_PLAYED = re.compile(r"^(suite|suite_fork|starts|lanes|run|run_progress|playthrough|refcheck|ratchets)\.py$|cases\.py$|^(tests|checks|viewer|tools|agents)/|\.(md|json|png|mp4)$|^LICENSE$")
+NOT_PLAYED = re.compile(r"^(suite|suite_fork|trial|trial_fork|links|wall|starts|lanes|run|run_progress|playthrough|refcheck|ratchets)\.py$|cases\.py$|^(tests|checks|viewer|tools|agents)/|\.(md|json|png|mp4)$|^LICENSE$")
 
 
 @dataclass(frozen=True)
@@ -248,7 +248,7 @@ def duel(arms, version, seed, race):
 def suite_code():
     """(a hash of what decides a fork's result besides the arm's code, a copy of it no checkout can change): the driver,
     the starts' format and every game's cases. Forks pool only when this is equal."""
-    files = [HERE / "suite_fork.py", HERE / "starts.py", *sorted(HERE.glob("*/cases.py"))]
+    files = [HERE / "suite_fork.py", HERE / "trial_fork.py", HERE / "starts.py", *sorted(HERE.glob("*/cases.py"))]
     digest = hashlib.sha256(b"".join(file.read_bytes() for file in files)).hexdigest()[:12]
     copy = HOME / "suite-code" / digest
     if not copy.exists():
@@ -262,22 +262,27 @@ def suite_code():
     return digest, copy
 
 
+def launch(job, driver, commit, folder, log, memory, why, minutes):
+    """Starts driver (one of suite_code's) on job in a new folder, in a tools/capped of its own, playing the code of commit: the process."""
+    folder.mkdir()
+    for name in ("roms", "cache"):
+        (folder / name).symlink_to(HERE / name)
+    (folder / "job.json").write_text(json.dumps(job))
+    environment = os.environ | {"TMPDIR": str(folder), "PYTHONDONTWRITEBYTECODE": "1", "EXPLORER_GAME": job["game"], "LONG": why, "LONG_MINUTES": str(round(minutes))}
+    command = ["nice", "-n", "19", str(HERE / "tools/capped"), memory, "env", f"PYTHONPATH={code_at(commit)}",  # not above: capped would import the arm's old write_budget.py
+               str(code_at(commit) / "tools/dev"), "python", "-P", str(suite_code()[1] / driver), "job.json", "result.json"]
+    with open(log, "w") as out:
+        return subprocess.Popen(command, cwd=folder, env=environment, stdout=out, stderr=out)
+
+
 def begin(arm, version, seed, race, folder, rival):
     """Starts one fork in folder: (its process, its log)."""
-    folder.mkdir()
-    (folder / "roms").symlink_to(HERE / "roms")
     job = {"game": version.game, "case": version.case, "start": start_for(arm, version), "seconds": version.seconds,
            "seed": seed, "workers": WORKERS, "flags": list(arm.flags), "facts": str(folder / "facts.sqlite"), "rival": str(rival), "aim": arm.aim or ("at" if version.kind == "alone" else ""),
            "relearn counts": RELEARN_COUNTS}
-    (folder / "job.json").write_text(json.dumps(job))
-    environment = os.environ | {"TMPDIR": str(folder), "PYTHONDONTWRITEBYTECODE": "1", "EXPLORER_GAME": version.game,
-                                "LONG": f"suite {race}: {version.name}", "LONG_MINUTES": str(round(version.seconds / 60) + 15)}
     log = HOME / "logs" / race / f"{version.case}-{version.kind}-{seed}-{folder.name}.log"
     log.parent.mkdir(parents=True, exist_ok=True)
-    command = ["nice", "-n", "19", str(HERE / "tools/capped"), MEMORY, "env", f"PYTHONPATH={code_at(arm.commit)}",  # not above: capped would import the arm's old write_budget.py
-               str(code_at(arm.commit) / "tools/dev"), "python", "-P", str(suite_code()[1] / "suite_fork.py"), "job.json", "result.json"]
-    with open(log, "w") as out:
-        fork = subprocess.Popen(command, cwd=folder, env=environment, stdout=out, stderr=out)
+    fork = launch(job, "suite_fork.py", arm.commit, folder, log, MEMORY, f"suite {race}: {version.name}", version.seconds / 60 + 15)
     (folder / "pid").write_text(str(fork.pid))
     return fork, log
 
