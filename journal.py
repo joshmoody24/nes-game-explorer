@@ -36,8 +36,8 @@ class Journal:
         self.first_new_row = first_new_row = facts.next_key(connection, run, "saves")
         self.hoarding_id, self.hoard_list = facts.latest_hoarding(connection, run)
         self.hoard_list = self.hoard_list if self.hoarding_id is not None else None
-        self.rows = {table: [] for table in ("saves", "tries", "retirements", "labels", "hoardings", "anchors", "acquisitions", "outside_pickups")}
-        self.kept = ("saves", "tries", "hoardings", "acquisitions", "anchors") if fork else tuple(self.rows)
+        self.rows = {table: [] for table in ("saves", "tries", "retirements", "labels", "hoardings", "whereabouts", "anchors", "acquisitions", "outside_pickups")}
+        self.kept = ("saves", "tries", "hoardings", "whereabouts", "acquisitions", "anchors") if fork else tuple(self.rows)
         self.blocks = []  # rows packed so far (facts.Block)
         self.retired_before = []  # retired saves of earlier chunks: their states leave the facts
         self.unlabeled = []
@@ -64,6 +64,10 @@ class Journal:
             self.hoard_list = hoarded
             blob = None if added is None else zlib.compress(np.asarray(added, "<f8").tobytes())
             self.rows["hoardings"].append((self.run, self.hoarding_id, self.frames(frames), hoarded, self.chunk, blob))
+
+    def looked_for_whereabouts(self, number, saves_made, model, found, frames):
+        """The run looked for how the game keeps its position (go_explore.look_for_whereabouts) and goes by model from its next chunk on."""
+        self.rows["whereabouts"].append((self.run, number, self.frames(frames), self.chunk, saves_made, model, found))
 
     def choose(self):
         """A try's number, when it is chosen."""

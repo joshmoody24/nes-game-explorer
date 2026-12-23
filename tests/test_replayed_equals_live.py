@@ -37,11 +37,14 @@ from explorers import Settings
 from nes import holdings
 from replay import replayed
 from routes import ROOT
+import whereabouts
 
 MEMORY, CLOCK, X, Y = 0x2800, 7, 50, 51
 SUPPLY_BYTES, ITEM_BYTES = (100, 101, 102, 103), (200, 201, 202, 203, 204, 205)
 NAME, KEEP = "test-replayed-equals-live", "60"
 SEEDS, STEPS = range(20), 12
+# What a run under --game-position (every second seed) finds, one axis or both: each new one files every live save again.
+MODELS = [None, whereabouts.Model((whereabouts.Axis(X, 1), None)), whereabouts.Model((whereabouts.Axis(X, 1), whereabouts.Axis(Y, 1)))]
 # --place-grain and --plain-tries change only real tries (explorers.explore), which the script stands in for.
 BARE_WARD = [[], ["--place-grain", "0.5"], ["--plain-tries"]]
 pytestmark = pytest.mark.filterwarnings("ignore:invalid value encountered in divide")  # hoard's log line on a tally of no steps
@@ -265,7 +268,7 @@ class Script:
         return SimpleNamespace(
             start=task.start, candidates=list(found.items()), frames=100_000, gaps=[], actions=bytes(rng.integers(0, 8, steps, np.uint8)),
             died=bool(rng.random() < 0.1), style=None, hoard_list=task.hoard_list, anchors=None, respawned_at=None,
-            acquired=acquired, watched=None, milestones=None, blips=None,
+            recording=(1, b"") if task.record else None, acquired=acquired, watched=None, milestones=None, blips=None,
             in_play=[int(rng.choice(ITEM_BYTES))] if rng.random() < 0.04 else None)
 
 
@@ -282,10 +285,10 @@ class Tries:
     def spare(self):
         return ThreadPoolExecutor(1)
 
-    def send(self, worker, start, state, path_length, place, position, style, updates, anchor_log=()):
+    def send(self, worker, start, state, path_length, place, position, style, updates, anchor_log=(), record=False):
         # As shared_places.write asserts: a superseded record pruned after it retired once took stale supplies to workers (GC1).
         assert len({len(visit.holdings) for _, visit in updates}) <= 1, "a snapshot's supplies follow one hoard list"
-        self.tasks[worker].append(SimpleNamespace(start=start, state=state, path_length=path_length, hoard_list=self.hoard_list))
+        self.tasks[worker].append(SimpleNamespace(start=start, state=state, path_length=path_length, hoard_list=self.hoard_list, record=record))
 
     def finished(self):
         script = self.script
@@ -325,7 +328,10 @@ def begun(script, database, monkeypatch):
     facts.new_run(connection, "replayed equals live")
     states.use(connection)
     order = lambda chunk: [NAME, "--segments", "40", "--workers", "2", "--seed", str(script.seed), "--chunk", str(chunk), "--run-id", "1", "--resume", "1",
-                           "--keep-saves", KEEP, "--facts", str(database)] + (["--gear-items"] if script.seed % 4 in (1, 2) else []) + (["--item-age"] if script.seed % 3 == 0 else []) + BARE_WARD[script.seed % len(BARE_WARD)]
+                           "--keep-saves", KEEP, "--facts", str(database)] + (["--gear-items"] if script.seed % 4 in (1, 2) else []) + (["--item-age"] if script.seed % 3 == 0 else []) + BARE_WARD[script.seed % len(BARE_WARD)] + (["--game-position"] if script.seed % 2 == 0 else [])
+    monkeypatch.setattr(go_explore, "LEARN_STEPS", 1)
+    monkeypatch.setattr(whereabouts.Recordings, "play", lambda *_: None)
+    monkeypatch.setattr(whereabouts, "better", lambda play, old, rng, log: MODELS[int(rng.integers(len(MODELS)))] or old)
     settings = go_explore.parse_arguments(order(0))[1]
     start = game.save()
     archive = Archive(states=states.Store(connection), run=1)
@@ -407,6 +413,7 @@ def test_the_archive_replayed_from_the_facts_is_the_live_one(seed, tmp_path, mon
                 covered.update(["resumed from a whole checkpoint"] * assert_replays(explorer.archive, connection, np.random.default_rng([seed, len(steps)])))
         facts.unpacked(connection, 1, "saves")
         covered.update({"kind 1": connection.execute("SELECT count(*) FROM saves WHERE kind = 1").fetchone()[0],
+                        "models found": connection.execute("SELECT count(DISTINCT model) FROM whereabouts").fetchone()[0],
                         "relearns adding entries": connection.execute("SELECT count(*) FROM hoardings WHERE length(added) > 0 AND id > 0").fetchone()[0],
                         "lists with entries not gear": connection.execute("SELECT count(*) FROM hoardings WHERE list LIKE ?", (f"%{hoard.NOT_GEAR}%",)).fetchone()[0]})
     except AssertionError as error:
@@ -431,7 +438,7 @@ def test_the_seeds_cover_what_broke_resumes(request, coverage_folder):
     total = sum((Counter(json.loads(report.read_text())) for report in reports()), Counter())
     assert all(total[k] > 0 for k in ("prunes", "live checkpoints", "resumed from a whole checkpoint", "kind 1", "relearns adding entries",
                                                  "lists with entries not gear", "healthier, not beating", "items neither way", "forgot mid-chunk",
-                                                 "forgot around a retired start")), total
+                                                 "forgot around a retired start", "models found")), total
 
 
 @pytest.mark.parametrize("seed", [5, 14])  # seeds with --gear-items whose resume lost a mark

@@ -49,6 +49,7 @@ from nes import first_drift, sprite_look, world_position
 from places import room_of
 import states
 import supplies
+import whereabouts
 from states import Store
 
 GAME = game.current()
@@ -223,6 +224,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--gear-items", action="store_true", help="temporary: item sets (hoard.items_held: first sightings, room groups, acquisitions) leave out the item entries judged not gear, whose clearing changes how no tries end (supplies.gear_test); hoarded still")
     parser.add_argument("--item-age", action="store_true", help="temporary: to a save holding an item that nobody had brought to its room before, its place counts as found only then, not when anybody first stood there (choice.place_age)")
     parser.add_argument("--borrow-habits", action="store_true", help="temporary: half the tries press buttons by a random live save's odds instead of their start's (choice.Choice.lender)")
+    parser.add_argument("--game-position", action="store_true", help="temporary: places go by the position the game itself keeps, once play has shown which bytes hold it (look_for_whereabouts), instead of dead reckoning")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts")
     parser.add_argument("--keep-saves", type=int, default=KEEP_SAVES, help="live saves kept at most (Cap): past it, the least valuable are pruned during the run")
     parser.add_argument("--fork", action="store_true", help="a throwaway fork (suite.py): small facts, no checkpoints or furthest save")
@@ -237,6 +239,8 @@ def parse_arguments(argv=None):
     parser.add_argument("--chunk", type=int, default=0, help="with --run-id: this chunk's number in the run")
     parser.add_argument("--facts", default=str(facts.DATABASE), help="the facts database")
     for setting in dataclasses.fields(Settings):
+        if setting.name == "whereabouts":  # found by the run, never given by hand
+            continue
         flag = "--" + setting.name.replace("_", "-")
         if isinstance(setting.default, bool):
             parser.add_argument(flag, action=argparse.BooleanOptionalAction, default=setting.default)
@@ -244,7 +248,7 @@ def parse_arguments(argv=None):
             parser.add_argument(flag, type=type(setting.default), default=setting.default)
     parser.add_argument("--serve", help="stay up after the chunk, keeping the archive in memory, and explore a chunk per order on this name (served.py)")
     args = parser.parse_args(argv)
-    settings = Settings(**{f.name: getattr(args, f.name) for f in dataclasses.fields(Settings)})
+    settings = Settings(**{f.name: getattr(args, f.name) for f in dataclasses.fields(Settings) if hasattr(args, f.name)})
     return args, settings
 
 
@@ -435,6 +439,58 @@ def player_settings(emulator, game_start, settings):
     return settings, conventions
 
 
+LEARN_TRIES = 4_000  # of a chunk's tries, drawn evenly: over LEARN_STEPS steps between them, at 65-95 a try
+LEARN_STEPS = 200_000
+
+
+def filed_by_whereabouts(archive, emulator, settings, journal, connection, runs):
+    """--game-position, at a chunk's start: the settings with how the game keeps the camera's position, as the run last found
+    it (look_for_whereabouts; runs: this run and the one it goes on from). Found in the last chunk, and another than before,
+    it files every live save again."""
+    run = next((run for run in runs if run is not None and facts.whereabouts_looks(connection, run)), None)
+    looks = facts.whereabouts_looks(connection, run) if run is not None else []
+    models = [None] + [model for *_, model in looks]
+    settings = dataclasses.replace(settings, whereabouts=models[-1] or "")
+    if len(looks) and models[-1] != models[-2] and looks[-1][0] == facts.chunks_written(connection, run) - 1:
+        live = np.count_nonzero(archive.active.view())
+        print(f"filed {refile(archive, emulator, settings, journal)} of {live} live saves again", file=sys.stderr, flush=True)
+    return settings
+
+
+def look_for_whereabouts(archive, recordings, settings, journal, connection, run, rng, frames):
+    """--game-position, at a chunk's end: looks for how the game itself keeps the camera's position (whereabouts.py) in the
+    chunk's own tries, each time the saves made have doubled. A byte can only be found once play has crossed screens its way,
+    so a run may find one axis first and both later. What doesn't clearly add up changes nothing: it looks again later."""
+    looks = facts.whereabouts_looks(connection, run)
+    if recordings.steps() < LEARN_STEPS or (looks and len(archive.places) < 2 * looks[-1][1]):
+        return
+    began, said = time.perf_counter(), []
+    model = whereabouts.better(recordings.play(LEARN_STEPS, GAME.quiet_changes), whereabouts.read(settings.whereabouts), rng, said.append)
+    print(f"game position: {'; '.join(said)} ({time.perf_counter() - began:.0f} s)", file=sys.stderr, flush=True)
+    journal.looked_for_whereabouts(len(looks), len(archive.places), model and model.text(), "; ".join(said), frames)
+
+
+def refile(archive, emulator, settings, journal):
+    """Every live save offered again where settings.whereabouts says it is, as a save of its own (its route, habits and
+    supplies; no tries yet), and the old one pruned. One the model can't place (between two screens) stays as it is.
+    Returns how many it filed. In the order a replay plays them again: the saves, then what was pruned (replay._events)."""
+    where, filed = whereabouts.read(settings.whereabouts), []
+    for i in np.flatnonzero(archive.active.view()).tolist():
+        state = archive.state(i)
+        memory, scroll = emulator.view(state), emulator.scroll(state)
+        position, known = where.position(memory, scroll, archive.positions[i] or scroll)
+        if not known or archive.places[i] == BEATEN:
+            continue
+        filed.append(i)
+        seen = whereabouts.scroll_at(where, position, scroll)
+        if archive.offer(GAME.place(position, seen, memory, settings), state, archive.holdings[i], path=archive.paths[i], position=position,
+                         style=archive.styles[i], look=archive.looks.of(i), respawned=archive.respawned[i], copy_kind=archive.copy_kinds[i]):
+            journal.save(len(archive.places) - 1, 0, player=world_position(position, seen, memory, settings))
+    for i in filed:
+        archive.prune(i)
+    return len(filed)
+
+
 def noted_milestones(run_dir, emulator, segment, frames):
     """A try's milestones (explorers.explore) for watch.jsonl, each one it proved saved as the state and a screenshot of
     its first frame in run_dir/milestones (run.py keeps them past the chunk), so a person can see it happened."""
@@ -566,6 +622,7 @@ class Policy:
     gear_items: bool
     item_age: bool
     borrow_habits: bool
+    game_position: bool
     plain_tries: bool
     even_draw: bool
     keep_saves: int
@@ -633,6 +690,10 @@ def explore_chunk(explorer, args, run_dir):
     choice = Choice(archive, item_age=policy.item_age)
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume))
     cap, forgetting = Cap(archive, policy), Forgetting(archive)
+    recordings = None
+    if policy.game_position:
+        settings = filed_by_whereabouts(archive, emulator, settings, journal, connection, (run, resumed_run))
+        recordings = whereabouts.Recordings(LEARN_TRIES, np.random.default_rng([args.seed, 1]))
     cap.hold()
     journal.taken(0)  # stamped at the chunk's start, before its saves: a replay prunes them again (replay.py)
     if probed:
@@ -654,7 +715,8 @@ def explore_chunk(explorer, args, run_dir):
         number = journal.choose()
         queued[worker_index].append((index, number, frames))
         explorers.send(worker_index, index, archive.state(index), archive.path_length(index), archive.places[index],
-                       archive.positions[index], archive.styles[lender], archive.worker_log.updates, archive.anchor_log)
+                       archive.positions[index], archive.styles[lender], archive.worker_log.updates, archive.anchor_log,
+                       record=recordings is not None and recordings.wants_next())
 
     for _ in range(PREFETCH):
         for worker_index in range(explorers.count):
@@ -683,6 +745,8 @@ def explore_chunk(explorer, args, run_dir):
                 for look, origin in (segment.anchors or {}).items():
                     archive.adopt_anchor(look, origin)
                 gaps.extend(segment.gaps)
+                if segment.recording:
+                    recordings.add(segment.recording)
                 _, number, chosen_at = queued[worker_index].popleft()
                 start_path = archive.paths[segment.start]
                 outcomes = []  # what offer made of each find
@@ -707,7 +771,7 @@ def explore_chunk(explorer, args, run_dir):
                     if outcomes[-1]:
                         memory = emulator.memory(state)
                         hoard.count(archive.tally, parent_memory, memory, room_of(place))
-                        player = (None, None) if position is None else world_position(position, emulator.scroll(state), memory, settings)
+                        player = (None, None) if position is None else world_position(position, whereabouts.scroll_at(whereabouts.read(settings.whereabouts), position, emulator.scroll(state)), memory, settings)
                         journal.save(len(archive.places) - 1, frames, number, memory, player)
                         kept_indices.append(len(archive.places) - 1)
                         if start_path is not None:
@@ -762,6 +826,8 @@ def explore_chunk(explorer, args, run_dir):
         for start, number, chosen_at in queue:
             journal.tried(number, start, chosen_at, None)
     furthest = None if args.fork else grading.save_furthest(run_dir, archive, emulator)  # a fork is thrown away
+    if recordings:
+        look_for_whereabouts(archive, recordings, settings, journal, connection, run, np.random.default_rng([args.seed, 2]), frames)
     written = time.perf_counter()
     journal.write(frames)
     print(f"facts written in {time.perf_counter() - written:.1f}s", file=sys.stderr, flush=True)

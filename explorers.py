@@ -26,6 +26,7 @@ import hoard
 from keep import Visit, beats
 from nes import BLOCK, SCREEN_SIZE, player_part, player_values, scroll_place, sprite_look
 import shared_places
+import whereabouts
 import workers
 
 import game
@@ -59,6 +60,7 @@ class Settings:
     place_grain: float = 1.0
     # Bare-ward options (FINDINGS Dec 18 "Bisect"): a bare Go-Explore crossed Brinstar's lava corridor where this one stalled.
     plain_tries: bool = False  # every try presses the plain buttons (no turbo copies) at even odds, with one repeat chance and one length: no inherited styles, no long tries
+    whereabouts: str = ""  # how the game itself keeps the camera's position (whereabouts.Model.text), found by go_explore --game-position; empty: dead reckoning
     even_draw: bool = False  # temporary: one of a try's draws of the buttons, on average, is at even odds whatever its habits, so no line stops pressing one for good
 
 
@@ -151,6 +153,7 @@ class Segment:
     watched: dict = None  # GAME.watch's values that moved during the try: {name: (lowest, highest)}, for graders only
     milestones: dict = None  # GAME.milestones this try turned true and kept true to its end: {name: (step, state then, steps held)}
     blips: dict = None  # GAME.milestones this try turned true that turned false again: {name: most steps held}
+    recording: tuple = None  # its steps (whereabouts.Recorder.packed), if asked for
     in_play: list = None  # item bytes this try saw change with no pickup freeze after (see explore)
 
 
@@ -446,9 +449,9 @@ def beaten_at_end(emulator, state, room, changed, died):
     return won, frames
 
 
-def explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position=None, start_style=None, anchors=None, pickups=Pickups):
+def explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position=None, start_style=None, anchors=None, pickups=Pickups, record=False):
     """known: the archive's kept visits per place (shared_places.Known). pickups: PickupsUnread when nobody reads the
-    try's acquisitions, nor its frames."""
+    try's acquisitions, nor its frames. record: whether to keep its steps (Segment.recording)."""
     died = False
     emulator.load(start_state)
     start_memory = emulator.memory(start_state)
@@ -487,6 +490,10 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     previous_scroll = emulator.scroll(start_state)
     assert start_position is not None or settings.place_grain == 1, "only a BLOCK-wide place stands for an exact position (--place-grain)"
     position = start_position if start_position is not None else travelled(start_place, previous_scroll)
+    where = whereabouts.read(settings.whereabouts)
+    recorder = whereabouts.Recorder() if record else None
+    if recorder:
+        recorder.step(start_memory, previous_scroll, emulator.nametable(start_state))
     pressed = bytearray()
     if settings.plain_tries:
         repeat_probability, length = GAME.repeat_probability - GAME.repeat_spread, settings.steps_per_segment
@@ -528,6 +535,8 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         died = died or GAME.game_over(memory)
         scroll = emulator.scroll(state)
         camera_moved = scroll != previous_scroll
+        if recorder:
+            recorder.step(full_memory, scroll, emulator.nametable(state))
         position = moved(position, previous_scroll, scroll, BLOCK) if camera_moved else position
         still = 0 if camera_moved else still + 1
         settled = False
@@ -536,7 +545,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         elif settling:
             settling -= 1
             settled = not settling
-        if settled or (still == GAME.settle_steps and not settling):
+        if where is None and (settled or (still == GAME.settle_steps and not settling)):
             was_lost = lost
             position, lost = recognise(anchors, new_anchors, screen_look(emulator.nametable(state), scroll),
                                        position, scroll, settled, lost)
@@ -545,10 +554,13 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             if was_lost and not lost and lost_at is not None and respawned_at is None and not within_a_screen(lost_at, position):
                 respawned_at = step
         unsure = settling or lost  # no save is kept between a jump and its settle, or while the try is lost
+        if where is not None:
+            position, known_here = where.position(memory, scroll, position)
+            unsure = not known_here
         previous_scroll = scroll
         if changed is None or hoarded[changed].any():
             held = GAME.holdings(memory, settings)
-        place = GAME.place(position, scroll, memory, settings)
+        place = GAME.place(position, whereabouts.scroll_at(where, position, scroll), memory, settings)
         room = ("room",) + place[1:3]
         length = start_path_length + step + 1
         new = place not in known and place not in found_places
@@ -571,6 +583,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     segment = Segment(start, found, (step + 1) * FRAMES_PER_STEP + probe_frames, gaps, bytes(pressed),
                       died, np.asarray(style, np.float16).tobytes())
     segment.anchors = new_anchors
+    segment.recording = recorder and recorder.packed()
     segment.acquired = pickups.acquired
     segment.respawned_at = respawned_at
     # A value that held still all try was already seen by the try that kept its start save.
@@ -624,7 +637,7 @@ def worker(connection, settings, seed, index):
         if profile:
             profile.enable()
             done += 1
-        start, start_state, start_path_length, start_place, start_position, start_style, snapshot, updates, hoard_list, anchor_updates = task
+        start, start_state, start_path_length, start_place, start_position, start_style, snapshot, updates, hoard_list, anchor_updates, record = task
         settings = dataclasses.replace(settings, hoard_list=hoard_list)
         if snapshot:  # the archive's log so far (shared_places), and from now on only what follows it
             known = shared_places.Known(snapshot)
@@ -632,7 +645,7 @@ def worker(connection, settings, seed, index):
             known.add(place, visit)
         for look, origin in anchor_updates:
             anchors[look] = origin  # the main process's choice wins over this worker's own first sighting
-        segment = explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position, start_style, anchors)
+        segment = explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position, start_style, anchors, record=record)
         segment.hoard_list = settings.hoard_list
         segment.candidates = [(key, (state, length, held, position, sprite_look(emulator.view(state))))
                          for key, finds in segment.candidates.items() for state, length, held, position in finds]
@@ -685,7 +698,7 @@ class Explorers:
         self._updates_sent = [len(updates)] * self.count
         self._unshared, self._shared_log = [True] * self.count, updates
 
-    def send(self, worker_index, start, start_state, start_path_length, start_place, start_position, start_style, updates, anchor_log=()):
+    def send(self, worker_index, start, start_state, start_path_length, start_place, start_position, start_style, updates, anchor_log=(), record=False):
         """
         updates is the main process's append-only log of (place, Visit) updates: shared with the workers as a
         snapshot (shared_places), and what follows it UPDATES_PER_TASK at a time. A rebuilt log is a new list
@@ -702,7 +715,7 @@ class Explorers:
         batch = updates[sent:sent + UPDATES_PER_TASK]
         anchors = anchor_log[self._anchors_sent[worker_index]:]
         self._connections[worker_index].send((start, start_state, start_path_length, start_place, start_position, start_style, snapshot, batch,
-                                              self.hoard_list, anchors))
+                                              self.hoard_list, anchors, record))
         self._updates_sent[worker_index] = sent + len(batch)
         self._anchors_sent[worker_index] += len(anchors)
 
