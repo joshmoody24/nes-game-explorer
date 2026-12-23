@@ -80,6 +80,7 @@ T975 = (12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228, 2
 # hardly feels a change of aim: its duels would be coin flips that hide what crowd shows. The others are checks.
 DECIDE = {"aim": ("crowd", "power-on"), "skill": ("alone", "power-on"), "keeping": ("crowd", "alone", "power-on")}
 CHECKED_EVERY = 3  # a check gets one duel for this many of a deciding version
+PLAYED_AGAIN = 1000  # added to the seed of a duel played once more
 CRASHES_AT_MOST = 2  # forks of a version, before a race stops playing it
 ROLES = ("change", "main")
 SUMMARY = ("OVERALL", "checks ", "developed on ", "BAD", "GOOD", "VOID", "MAIN FELL", "NO DUELS", "CRASHED")  # the lines of a table the ledger keeps
@@ -90,7 +91,7 @@ FELL = 5  # times rarer than it used to pass, for main to be said to have fallen
 # for each it loses (the shape fitted on ~400 past runs, EFFICIENCY.md).
 won_by = lambda times_slower: 1 / (1 + times_slower**1.4)
 HALF_AS_FAST = won_by(2)
-SHOWN = 0.8  # how often duels_to_see harm must show
+SHOWN = 0.8  # how often duels_to_see harm must show; report_cases says it in words
 # Files a fork never runs: the suite itself, notes, tests and tools.
 NOT_PLAYED = re.compile(r"^(suite|suite_fork|marks|wall|starts|lanes|run|run_progress|playthrough|refcheck|ratchets)\.py$|cases\.py$|^(tests|checks|viewer|tools|agents)/|\.(md|json|png|mp4)$|^LICENSE$")
 
@@ -348,6 +349,23 @@ def is_void(line):
     return bool(line.get("passed")) and stored(line) is None
 
 
+def checkable(lines):
+    """Forks' lines without those of a race at a spot where a pass has no stored save: without that pass alone, its spot would look harder than it is."""
+    spot = lambda line: (line["race"], line.get("case"), line.get("kind"))
+    void = {spot(line) for line in lines if is_void(line)}
+    return [line for line in lines if spot(line) not in void]
+
+
+def duels(lines):
+    """([(the change's line, main's)], the lines without a rival) of forks' lines, by what each says of itself and not by its place among them."""
+    met = collections.defaultdict(lambda: {role: [] for role in (*ROLES, None)})
+    for line in lines:
+        met[tuple(line.get(name) for name in ("race", "case", "kind", "seed"))][line.get("role")].append(line)
+    pairs = [pair for its in met.values() for pair in zip(its["change"], its["main"])]  # several of one seed: before Dec 23 a duel main crashed in was played again so
+    paired = {id(line) for pair in pairs for line in pair}
+    return pairs, [line for line in lines if id(line) not in paired]
+
+
 def hold_memory():
     """Refuses a race whose forks could be refused halfway: it runs in one tools/capped that holds all their limits from its start to its end."""
     needed, left = LANES // 2 * 2 * write_budget.bytes_of(MEMORY), write_budget.left_inside()
@@ -376,8 +394,8 @@ def race(name, idea, against, chosen, tier, changes, developed_on=()):
                 begun[version] += 1
                 seed = begun[version]
             found = duel((idea, against), version, seed, name)
-            if "crashed" in found[1]:  # main's crash says nothing of the change: once more
-                found += duel((idea, against), version, seed, name)
+            if any("crashed" in line for line in found if line["role"] == "main"):  # says nothing of the change: once more, under a seed (and so a log and a save) of its own
+                found += duel((idea, against), version, seed + PLAYED_AGAIN, name)
             with lock:
                 lines.extend(found)
                 with open(FORKS, "a") as log:
@@ -441,8 +459,8 @@ def winner(change, main):
 
 
 def wins(lines):
-    """(duels won, lost) by the change, of forks' lines, two by two: the change's, then main's."""
-    won = [winner(*duel) for duel in zip(lines[::2], lines[1::2])]
+    """(duels won, lost) by the change, of forks' lines."""
+    won = [winner(*duel) for duel in duels(lines)[0]]
     return won.count("change"), won.count("main")
 
 
@@ -583,7 +601,7 @@ def verdict(names):
     if void := [line for line in its if is_void(line)]:
         return (f"{' against '.join(record['arms'])}; {', '.join(record['race'])}\n"
                 f"VOID          {len(void)} counted passes have no stored save, so nobody can check them: {', '.join(sorted({f'{line["case"]} {line["kind"]}' for line in void}))}. No result")
-    return table(record, its, [line for line in every if not is_void(line)])
+    return table(record, its, checkable(every))
 
 
 def table(record, lines, every):
@@ -632,10 +650,10 @@ def table(record, lines, every):
 def report_cases(main_arm):
     """What the code of main_arm, with no flags, did at each version in every race kept here."""
     mine = [line for line in kept() if line.get("suite") == suite_code()[0] and line["code"] == main_arm.code and not line.get("aim") and "crashed" not in line]
-    void = [line for line in mine if is_void(line)]
+    sound = checkable(mine)
     cost, passes_seen, rows = {}, {}, []
     for version in versions(full=True):
-        found = [line for line in mine if line not in void and (line["case"], line["kind"], line["allowed"], line["settings"]) == (version.case, version.kind, version.seconds, SETTINGS)]
+        found = [line for line in sound if (line["case"], line["kind"], line["allowed"], line["settings"]) == (version.case, version.kind, version.seconds, SETTINGS)]
         its = pace(found)
         if found:  # never passed: the least it can cost at 95%, passes being Poisson
             cost[version.case, version.kind] = its.seconds / (its.passes or NONE_SEEN)
@@ -643,9 +661,9 @@ def report_cases(main_arm):
         at_least = lambda of: f"{of / its.passes:.0f}" if its.passes else f"over {of / NONE_SEEN:.0f}"
         rows.append([version.name, len(found), its.passes, sum(line["fell back"] for line in found), f"{version.seconds:.0f}",
                      *((at_least(its.seconds), at_least(sum(line["tries"] for line in found)), share(found), *(duels_to_see(slower, version.seconds, its) or "?" for slower in (2, 1.5)), peak(found)) if found else ["?"] * 6)])
-    out = [f"main ({main_arm.commit}), {len(mine) - len(void)} forks" + (f"; {len(void)} left out as void: a pass without its stored save" if void else ""),
+    out = [f"main ({main_arm.commit}), {len(sound)} forks" + (f"; {left} left out: a race at a spot where a pass has no stored save" if (left := len(mine) - len(sound)) else ""),
            columns(["spot", "forks", "passes, still there after 3 s", "saves that fell back or died, no passes", "seconds a fork may play", "seconds a pass", "tries a pass", "share of tries begun at the spot, early>late",
-                    "duels to see a change 2x slower", "duels to see one 1.5x slower", "most GB"], rows)]
+                    "duels that show a change 2x slower, 4 times in 5, in a race of this spot alone", "duels that show one 1.5x slower, likewise", "most GB"], rows)]
     for case in dict.fromkeys(case for case, _ in cost):
         if (case, "crowd") in cost and (case, "alone") in cost:
             if not passes_seen[case, "alone"]:
@@ -659,29 +677,29 @@ def report_cases(main_arm):
 
 def recounted(names):
     """Two tables of these races (none: of every one kept here), every pass asked again by today's marks: the passes, then the duels."""
-    mine = [line for line in kept() if (not names or line["race"] in names) and "passed" in line]
+    mine = [line for line in kept() if (not names or line["race"] in names) and "case" in line]
     known, files = {case["name"]: game for game, case in cases()}, collections.defaultdict(lambda: collections.defaultdict(list))
     for line in mine:
-        if line["passed"] and stored(line) and line["case"] in known:
+        if line.get("passed") and stored(line) and line["case"] in known:
             files[known[line["case"]]][line["case"]].append(str(stored(line)))
     says = {file: stands for game, of in files.items() for case, its in asked(game, of).items() for file, stands in zip(of[case], its, strict=True)}
-    still = lambda line: says.get(str(stored(line))) if line["passed"] else False  # None: can't be asked
+    still = lambda line: says.get(str(stored(line))) if line.get("passed") else False  # None: can't be asked
     of_spot = lambda line: (line["race"], line["case"], line["kind"])
     groups = collections.defaultdict(list)
     for line in mine:
         groups[of_spot(line)].append(line)
-    passes, duels = [], []
+    passes, played = [], []
     for (race, case, kind), its in sorted(groups.items()):
         for arm, own in ((arm, [line for line in its if (line.get("role"), line["arm"]) == arm]) for arm in dict.fromkeys((line.get("role"), line["arm"]) for line in its)):
-            now = [still(line) for line in own if line["passed"]]
-            passes.append([race, f"{case} {kind}", arm[1], len(own), len(now), now.count(True), now.count(False), now.count(None)])
-        whole = [(change, main) for change, main in zip(its[::2], its[1::2]) if (change.get("role"), main.get("role")) == ROLES]
+            now = [still(line) for line in own if line.get("passed")]
+            passes.append([race, f"{case} {kind}", arm[1], len(own), sum("crashed" in line for line in own), len(now), now.count(True), now.count(False), now.count(None)])
+        whole, alone = duels(its)
         sure = [duel for duel in whole if None not in map(still, duel)]
-        if whole:
-            count = lambda found, passed: "{} v {}".format(*wins([line | {"passed": passed(line)} for duel in found for line in duel]))
-            duels.append([race, f"{case} {kind}", f"{whole[0][0]['arm']} v {whole[0][1]['arm']}", count(whole, lambda line: line["passed"]), count(sure, still), len(whole) - len(sure)])
-    return (columns(["race", "spot", "arm", "forks", "passes counted", "still there after 3 s", "fell back or died", "can't be asked: no stored save, or no such case now"], passes) + "\n\n"
-            + columns(["race", "spot", "arms", "duels won v lost, as counted", "won v lost by passes still there after 3 s", "duels left out: a pass that can't be asked"], duels)
+        count = lambda found, passed: "{} v {}".format(*wins([line | {"passed": passed(line)} for duel in found for line in duel]))
+        arms = " v ".join(", ".join(dict.fromkeys(line["arm"] for line in its if line.get("role") == role)) or "?" for role in ROLES)
+        played.append([race, f"{case} {kind}", arms, count(whole, lambda line: line.get("passed")), count(sure, still), len(whole) - len(sure), len(alone)])
+    return (columns(["race", "spot", "arm", "forks", "of them crashed", "passes counted", "still there after 3 s", "fell back or died", "can't be asked: no stored save, or no such case now"], passes) + "\n\n"
+            + columns(["race", "spot", "arms", "duels won v lost, as counted", "won v lost by passes still there after 3 s", "duels left out: a pass that can't be asked", "forks left out: no rival's line"], played)
             + "\nA false pass ended its fork, which might have passed later: the recount is the least that is true.")
 
 
@@ -882,7 +900,7 @@ def main():
 def report(how, result):
     """Prints a table, and keeps it in RESULTS and its first lines in LEDGER: every race, so a lucky one can be seen among how many it is."""
     print(result)
-    when, (title, _, *said) = time.strftime("%F %H:%M"), result.splitlines()
+    when, (title, *said) = time.strftime("%F %H:%M"), result.splitlines()
     with open(RESULTS, "a") as log:
         log.write(f"{when} {how}\n{result}\n\n")
     with open(LEDGER, "a") as log:

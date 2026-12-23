@@ -28,6 +28,13 @@ def test_the_first_to_pass_wins_and_a_duel_neither_passed_says_nothing():
     assert suite.wins(lines([(5, None), (None, 5), (None, 7), (4, 6), (None, None)])) == (2, 2)
 
 
+def test_duels_are_made_by_what_the_lines_say_not_by_their_order(monkeypatch):
+    forks = played("new", [(5, None), (None, 5), (4, None), (None, 7), (3, None)])
+    forks[2] = {name: its for name, its in forks[2].items() if name != "passed"} | {"crashed": 1}
+    pairs, alone = suite.duels(forks[::-1] + played("old", [(5, None)])[:1])
+    assert len(pairs) == 5 and [line["case"] for line in alone] == ["old"] and suite.wins(forks[::-1]) == suite.wins(forks) == (3, 2)
+
+
 def test_a_crash_of_the_change_is_a_loss_and_one_of_main_says_nothing():
     for role, counts in ((0, (0, 1)), (1, (0, 0))):
         crashed = lines([(5, None)])
@@ -220,6 +227,18 @@ def test_a_race_whose_lane_dies_begins_no_more_duels(one_spot, monkeypatch, tmp_
     assert len(began) == 2
 
 
+def test_a_duel_main_crashed_in_is_played_again_beside_the_first_not_over_it(one_spot, monkeypatch, tmp_path):
+    monkeypatch.setattr(suite, "FORKS", tmp_path / "forks.jsonl"), monkeypatch.setattr(suite, "LANES", 2), monkeypatch.setattr(suite, "MINUTES", {"smoke": 0.001})
+    def duel(arms, version, seed, race):
+        time.sleep(0.1)
+        change, main = (line | {"race": race, "case": "case", "kind": "power-on", "seed": seed, "arm": "", "tries": 1, "fps": 1, "peak GB": 1, "log": ""} for line in lines([(1, None)]))
+        return [change, main | ({"crashed": 1} if seed == 1 else {})]
+    monkeypatch.setattr(suite, "duel", duel)
+    suite.race("name", None, None, [one_spot[1]], "smoke", "aim")
+    pairs, alone = suite.duels(suite.kept())
+    assert len({change["seed"] for change, _ in pairs}) == len(pairs) == 2 and not alone and suite.wins(suite.kept()) == (1, 0)
+
+
 @pytest.mark.parametrize("broken", [["sh", "-c", "exit 75"], ["no-such-program"]])
 def test_a_duel_that_breaks_off_leaves_neither_side_playing(monkeypatch, tmp_path, broken):
     monkeypatch.setattr(suite.random, "sample", lambda *_: ["b", "a"])  # main begins first
@@ -256,14 +275,14 @@ def kept_here(monkeypatch, tmp_path):
     """Keeps these forks' lines, and a record of each of these races {name: what is unusual about it}, as if raced on this machine."""
     monkeypatch.setattr(suite, "suite_code", lambda: ("hash", tmp_path))
     monkeypatch.setattr(suite, "HOME", tmp_path)
-    for name in ("FORKS", "RACES"):
+    for name in ("FORKS", "RACES", "RESULTS", "LEDGER"):
         monkeypatch.setattr(suite, name, tmp_path / name)
     def keep(forks, races):
         arm = suite.Arm("idea", "c", "x", ("--flag",))
         spots = [suite.Version("game", case, kind, "", 90, rare=False) for case, kind in dict.fromkeys((line["case"], line["kind"]) for line in forks)]
         (tmp_path / "FORKS").write_text("".join(json.dumps(line) + "\n" for line in forks))
         for line in forks:
-            if line["passed"]:
+            if line.get("passed"):
                 save = suite.save_of(suite.log_of(*(line[name] for name in ("race", "case", "kind", "seed", "side"))))
                 save.parent.mkdir(parents=True, exist_ok=True), save.touch()
         (tmp_path / "RACES").write_text("".join(json.dumps(suite.record_of(name, arm, arm, spots, "aim", ("mine",)) | unusual) + "\n" for name, unusual in races.items()))
@@ -308,7 +327,26 @@ def test_a_result_with_a_pass_nobody_stored_is_void_and_says_so(kept_here):
     assert "OVERALL" in suite.verdict(["now"])
     suite.stored(forks[0]).unlink()
     title, void = suite.verdict(["now"]).splitlines()
+    suite.report("again", suite.verdict(["now"]))
+    assert "VOID" in suite.LEDGER.read_text()
     assert void.startswith("VOID") and "1 counted passes have no stored save" in void and "new crowd" in void and "v main" not in void
+
+
+def test_a_past_race_with_a_pass_nobody_stored_is_left_out_whole_at_that_spot(kept_here):
+    forks = [line | {"fell back": 0} for line in played("new", [(None, None), (5, None)]) + played("other", [(None, 5)]) + played("new", [(None, 4)], race="sound")]
+    kept_here(forks, {})
+    suite.stored(forks[2]).unlink()
+    assert suite.checkable(forks) == forks[4:]
+
+
+def test_a_recount_keeps_the_duels_beside_a_crash_and_says_what_it_leaves_out(kept_here, monkeypatch):
+    forks = played("ridley", [(5, None), (None, 5), (4, None), (None, 7), (3, None)])
+    forks[2] = {name: its for name, its in forks[2].items() if name != "passed"} | {"crashed": 1}
+    monkeypatch.setattr(suite, "asked", lambda game, files: {case: [True] * len(its) for case, its in files.items()})
+    kept_here(forks, {})
+    assert suite.recounted(["now"]).splitlines()[-2].endswith("| 3 v 2 | 3 v 2 | 0 | 0 |")
+    kept_here(forks[:-1], {})
+    assert suite.recounted(["now"]).splitlines()[-2].endswith("| 2 v 2 | 2 v 2 | 0 | 1 |")
 
 
 def test_a_recount_asks_every_stored_save_again_and_names_its_columns(kept_here, monkeypatch):
@@ -318,9 +356,9 @@ def test_a_recount_asks_every_stored_save_again_and_names_its_columns(kept_here,
     monkeypatch.setattr(suite, "asked", lambda game, files: {case: ["-1-" not in Path(file).name for file in its] for case, its in files.items()})
     passes, duels = suite.recounted(["now"]).split("\n\n")
     head, _, *rows = passes.splitlines()
-    assert "| forks | passes counted | still there after 3 s | fell back or died | can't be asked" in head
-    assert rows == ["| now | ridley crowd | idea | 4 | 2 | 0 | 1 | 1 |", "| now | ridley crowd | idea | 4 | 1 | 1 | 0 | 0 |"]
-    assert "| 2 v 1 | 0 v 1 | 1 |" in duels
+    assert "| forks | of them crashed | passes counted | still there after 3 s | fell back or died | can't be asked" in head
+    assert rows == ["| now | ridley crowd | idea | 4 | 0 | 2 | 0 | 1 | 1 |", "| now | ridley crowd | idea | 4 | 0 | 1 | 1 | 0 | 0 |"]
+    assert "| 2 v 1 | 0 v 1 | 1 | 0 |" in duels
 
 
 def test_the_duels_said_to_show_harm_do(kept_here):
@@ -363,6 +401,14 @@ def test_the_top_of_a_jump_past_the_mark_ends_no_fork_and_a_try_from_it_can_stil
     archive, watch, _ = watched("wall")
     assert archive.finds(watch, 0, "back") is None and watch.fell_back == 1 and watch.passed_after is None
     assert archive.finds(watch, 1, "past") == "the case passed" and Path("passed.state").read_bytes() == b"past"
+
+
+def test_a_line_from_the_wall_can_pass_from_a_doorway_that_is_neither_at_the_wall_nor_past_it(watched):
+    archive, watch, _ = watched("wall", "beyond", "past")
+    archive.finds(watch, 0, "doorway"), archive.finds(watch, 1, "doorway"), archive.finds(watch, 2, "doorway"), archive.finds(watch, 0, "doorway", died=True)
+    assert not any(watch.stands_at_wall(i) for i in (3, 4, 5, 6)) and watch.fell_back == 0  # a fork aimed at the wall starts from none of them
+    assert all(archive.finds(watch, i, "past") is None for i in (4, 5, 6))
+    assert archive.finds(watch, 3, "past") == "the case passed"
 
 
 def test_a_line_that_crossed_and_fell_back_can_pass_from_wherever_it_stands_but_not_after_a_death(watched):
