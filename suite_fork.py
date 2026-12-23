@@ -90,7 +90,12 @@ class Watch:
         return self.at_wall[i]
 
     def is_past(self, i):
-        return self.stands(self.emulator, self.archive.state(i), self.case)
+        """Whether save i is past the mark for good; off the clock, as 120 saves fell back in one 22 s fork at the first shaft."""
+        started = time.perf_counter()
+        past = self.stands(self.emulator, self.archive.state(i), self.case)
+        if self.began is not None:
+            self.began += time.perf_counter() - started
+        return past
 
     def sees(self, i, memory, falls_back):
         """Notes where save i stands: at the wall or not, and in which cell (area, map y, map x) of the game's map. One past the

@@ -277,6 +277,14 @@ def test_a_save_that_died_on_the_way_or_came_from_beyond_isnt_at_the_wall_for_fa
     assert archive.finds(watch, 0, "past", died=True) is None and archive.finds(watch, 3, "past") is None
 
 
+def test_asking_whether_a_save_stands_is_off_the_clock(watched):
+    archive, watch, _ = watched("wall")
+    stands, watch.began = watch.stands, time.perf_counter()
+    watch.stands = lambda *asked: time.sleep(0.2) or stands(*asked)
+    archive.finds(watch, 0, "back")
+    assert watch.fell_back == 1 and watch.played() < 0.1
+
+
 def fork(folder, seconds):
     """The result of one fork of this checkout's code from power-on, for a case that can't pass in the seconds given."""
     (folder / "roms").symlink_to(Path("roms").resolve())
