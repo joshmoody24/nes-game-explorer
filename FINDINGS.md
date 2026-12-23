@@ -12599,3 +12599,25 @@ The rule and its evidence: "A pickup taken while dying cost P4 its missile room"
 Another kill and resume: the same archive (dfce879d41c5efb0), the ball still listed.
 **Older runs** go on with their pinned code or as forks (a resume says so); a fork takes the new rule. Facts that hold a byte's mark once per run are widened when opened for writing.
 refA and refB unchanged: no byte comes back in them. No line in MILESTONES: it mends a fault one run is known to have had, and hasn't yet won anything in a long run.
+
+## `wall.py`: what stops a group of saves, in one to two minutes instead of hours; right on 4 of the 5 cases we knew, and a fair "can't say more" on the fifth (Dec 23 ~14:40; tag: tool, unit, 4 busy cores, 2,000 thrown-away tries an arm; ~/metroid-work/wall/out)
+
+From the group's saves it plays the same starts and seeds five ways: their own habits, --odd-tries, even odds, and with the proven supplies lent and cut. The facts give the tries, the habits and who lives where. Nothing is written.
+
+| case, known answer | what it said | seconds | what showed it |
+|---|---|---|---|
+| 55 strong Kraid-dead saves beside the lift, E-1: keeping | **keeping** (likely) | 42-64 | 27 tries reached Brinstar strong, 0 would be kept; 888 stood on new ground, 3 kept; all lost to one with missile room 100 v 95 |
+| 61 strong saves under the blocks of (14,6), first errands seed: buttons | **buttons** (sure) | 46-50 | Up 0.02% a draw; a block changed in 33 of 2,000 tries at even odds, 0 with their own habits; those tries all pressed Up |
+| 24 at (21,7), P1's fork at 8,137M: tries | **tries** (likely) | 66 | 31 tries ever, of 28.4M; 1 in 16 makes a kept step onto new ground |
+| 129 facing Kraid with 20-59 energy, P1 at its end: strength | **strength** (likely) | 43 | 10% of tries die, 0 with energy and missiles lent; he is hurt in 12% and 16% |
+| 425 in the Lair's shaft, F4's end: skill? | **skill** (likely) | 59 | nothing in any arm, no step either; all it can say is "more than 543 tries" (known: 13,000 to 72,000) |
+
+Also F4's first errands seed (SE-21): **supplies**, energy proven in the big run and not on this list.
+
+**Where it was wrong on the way, and mended:** at the lift it first said "tries" (a group too wide, and "enough tries" set too high); in front of Kraid "dying", because saves left alone for 3 s there die, though 90% of their tries don't; at (21,7) "skill", until a goal several tries away was told by steps onto new ground. So the rules were fitted on these five cases: the next cases are its real test.
+
+**What it can't see**
+- Walls more than one try away. From (21,7) it doesn't know that today's rule turns strong saves away at the lift: ask again from there.
+- Why a fight is lost over many saves, but by its steps (hit points, dying).
+- Saves the cap pruned, and finds of these tries competing with each other.
+- A run that proved no supply (older ones): name them with --supplies.
