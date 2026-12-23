@@ -100,8 +100,8 @@ def _in_use():
 
 
 def _untouched(folder, since):
-    try:
-        return all(path.lstat().st_mtime < since for path in [folder, *folder.rglob("*")])
+    try:  # ctime: a copy or a move may keep an old mtime
+        return all(path.lstat().st_ctime < since for path in [folder, *folder.rglob("*")])
     except OSError:  # changing right now
         return False
 

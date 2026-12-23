@@ -240,6 +240,15 @@ def test_the_sweep_moves_old_scratch_that_nobody_uses_to_the_trash_and_a_later_o
     user.wait()
 
 
+def test_the_sweep_leaves_an_old_file_that_was_copied_in_today(home):
+    """cp -p, rsync -a and mv keep its old mtime: it went to the trash the same night."""
+    (home / "runs" / "old.sqlite").touch()
+    os.utime(home / "runs" / "old.sqlite", (0, 0))
+    shutil.copy2(home / "runs" / "old.sqlite", home / "scratch")
+    write_budget.sweep()
+    assert names(home / "scratch") == {"old.sqlite"}
+
+
 def test_a_sweep_that_cant_see_who_uses_what_takes_nothing(home, monkeypatch):
     """A check that read an empty list passed, and took the folder from under a running job (Dec 22)."""
     (home / "scratch" / "old").mkdir()
