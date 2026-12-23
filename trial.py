@@ -3,6 +3,7 @@ The one way to run an experiment: a small file says what is asked, and nothing l
 has shown that the test could answer it.
 
     tools/capped <memory> tools/dev python trial.py <file.toml> --rehearse
+    tools/capped <memory> tools/dev python trial.py <file.toml>               the rounds and the verdict, once it has passed that
 
 The file (fields: FIELDS below; trials/example.toml):
 
@@ -25,13 +26,18 @@ It refuses (exit 1) unless every link holds: ok, or "?" where the rehearsal coul
 import argparse
 import dataclasses
 import hashlib
+import itertools
 import json
 import math
 import os
+import random
 import shlex
+import shutil
+import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import tomllib
 from concurrent.futures import ThreadPoolExecutor
@@ -39,6 +45,7 @@ from pathlib import Path
 
 import links
 import suite
+import verdict
 import write_budget
 
 HERE = Path(__file__).resolve().parent
@@ -187,28 +194,20 @@ def job_of(trial, arm, start, folder, seed):
             "facts": str(folder / "facts.sqlite")}
 
 
-def play_arms(trial, commit, start, known, folder):
-    """{arm: what its rehearsal told (trial_fork.py), with wall.py's look, or {"crashed": status, "log": its end}}, all arms side by side."""
+def side_by_side(jobs, trial, commit, folder, why, minutes):
+    """{arm: what its fork told, or {"crashed": status, "log": its end}} of jobs {arm: job}, all at once, the first to begin by lot."""
     forks = {}
     try:
-        for arm in trial.arms:
-            job = job_of(trial, arm, start, folder / arm, seed=1) | {"do": "rehearse", "ends at the event": False, "minutes": trial.minutes, "minutes at most": MINUTES_TO_OPEN,
-                                                                     "tries to act": trial.tries_to_act, "living": str(folder / arm / "living.sqlite")} | known
-            forks[arm] = suite.launch(job, "trial_fork.py", commit, folder / arm, folder / f"{arm}.log", trial.memory, f"rehearsal of a trial, {arm}: {trial.question}", 2 * MINUTES_TO_OPEN + trial.minutes)
+        for arm in random.sample(list(jobs), len(jobs)):
+            forks[arm] = suite.launch(jobs[arm], "trial_fork.py", commit, folder / arm, folder / f"{arm}.log", trial.memory, f"{why} of a trial, {arm}: {trial.question}", minutes)
         for fork in forks.values():
             fork.wait()
     finally:
         for fork in forks.values():  # one still plays only where this broke off
             fork.terminate()
             fork.wait()
-    def told(arm):
-        result = folder / arm / "result.json"
-        if not result.exists():
-            return {"crashed": forks[arm].returncode, "log": (folder / f"{arm}.log").read_text()[-1500:]}
-        its = json.loads(result.read_text())
-        return its | {"wall": look(trial, commit, folder / arm, its["run"])}
-    with ThreadPoolExecutor() as pool:
-        return dict(zip(forks, pool.map(told, forks)))
+    result = lambda arm: folder / arm / "result.json"
+    return {arm: json.loads(result(arm).read_text()) if result(arm).exists() else {"crashed": forks[arm].returncode, "log": (folder / f"{arm}.log").read_text()[-1500:]} for arm in jobs}
 
 
 def rehearse(path):
@@ -219,17 +218,84 @@ def rehearse(path):
     print(f"{trial.question}\n{trial.base} is {commit[:9]}; {', '.join(f'{arm}: {options or chr(34) * 2}' for arm, options in trial.arms.items())}; both: {trial.both or 'nothing'}\n{WHAT_IT_SAYS[trial.kind]}\n", flush=True)
     found = links.of_the_file(trial, policies(trial, suite.code_at(commit)), {name: (HERE / name).read_text() for name in RECORD})
     print(links.said(found), flush=True)
+    minutes = 0  # a fork takes, at the slowest arm's speed
     kept.mkdir(parents=True, exist_ok=True)
     for start in starts if links.hold(found) else ():
         with tempfile.TemporaryDirectory(prefix="trial-", dir="/dev/shm") as folder:
-            told = play_arms(trial, commit, start, known, Path(folder))
+            jobs = {arm: job_of(trial, arm, start, Path(folder) / arm, seed=1) | known | {
+                "do": "rehearse", "ends at the event": False, "minutes": trial.minutes, "minutes at most": MINUTES_TO_OPEN, "tries to act": trial.tries_to_act, "living": str(Path(folder) / arm / "living.sqlite")}
+                for arm in trial.arms}
+            told = side_by_side(jobs, trial, commit, Path(folder), "rehearsal", 2 * MINUTES_TO_OPEN + trial.minutes)
+            with ThreadPoolExecutor() as pool:
+                looks = pool.map(lambda arm: "crashed" not in told[arm] and look(trial, commit, Path(folder) / arm, told[arm]["run"]), told)
+                told = {arm: its | {"wall": wall or None} for (arm, its), wall in zip(told.items(), looks)}
         name, its = Path(start).stem or "power-on", links.judged(trial, told)
         (kept / f"rehearsal-{name}.json").write_text(json.dumps(told))
         print(f"\nfrom {name}\n{links.said(its)}", flush=True)
         found += its
-    print(f"\n{links.verdict(found)} ({(time.time() - began) / 60:.0f} minutes)", flush=True)
-    (kept / "rehearsal.json").write_text(json.dumps({"file": hashlib.sha256(Path(path).read_bytes()).hexdigest(), "commit": commit, "holds": links.hold(found), "links": [dataclasses.asdict(link) for link in found]}, indent=1))
+        minutes = max([minutes] + [trial.frames * arm["pieces"][1]["seconds"] / arm["pieces"][1]["frames"] / 60 for arm in told.values() if "crashed" not in arm])
+    print(f"\nabout {minutes:,.0f} minutes a fork, a round being {len(trial.arms)} side by side\n{links.verdict(found)} ({(time.time() - began) / 60:.0f} minutes)", flush=True)
+    (kept / "rehearsal.json").write_text(json.dumps({"file": file_hash(path), "says": links.verdict(found), "commit": commit, "holds": links.hold(found), "minutes a fork": minutes, "links": [dataclasses.asdict(link) for link in found]}, indent=1))
     return links.hold(found)
+
+
+# --- the rounds ---
+
+def play(path):
+    """Plays rounds until verdict.py says they are over; every fork's line is kept in HOME, so a broken trial goes on where it was."""
+    trial, kept = read(path), HOME / Path(path).stem
+    rehearsed = json.loads((kept / "rehearsal.json").read_text()) if (kept / "rehearsal.json").exists() else {}
+    if not rehearsed.get("holds") or rehearsed["file"] != file_hash(path):
+        raise Refused(f"{path} as it is now hasn't passed a rehearsal: --rehearse first (marks changed after a start are a new trial)")
+    forks, lines, lock = kept / "forks.jsonl", [], threading.Lock()
+    if forks.exists():
+        lines = [line for line in map(json.loads, forks.read_text().splitlines()) if line["file"] == rehearsed["file"]]
+    numbers = (n for n in itertools.count(1) if n not in {line["round"] for line in lines})
+    at_once = max(min(int(write_budget.left_inside() // (len(trial.arms) * write_budget.bytes_of(trial.memory))), len(os.sched_getaffinity(0)) // (len(trial.arms) * trial.workers)), 1)
+    print(f"{trial.question}\n{at_once} round{'s' if at_once > 1 else ''} at once, up to {trial.rounds}, about {rehearsed['minutes a fork']:,.0f} minutes each", flush=True)
+
+    def lane():
+        while True:
+            with lock:
+                if verdict.over(trial, lines) or (n := next(numbers)) > trial.rounds:
+                    return
+            its = play_round(trial, rehearsed, n, kept)
+            with lock:
+                lines.extend(its)
+                with open(forks, "a") as log:
+                    log.writelines(json.dumps(line) + "\n" for line in its)
+                print(f"round {n}: {', '.join(map(said, its))}", flush=True)
+    with ThreadPoolExecutor(at_once) as pool:
+        for ended in [pool.submit(lane) for _ in range(at_once)]:
+            ended.result()  # a lane that dies unseen would leave a trial that looks whole
+    result = "\n".join([trial.question, WHAT_IT_SAYS[trial.kind], *verdict.judged(trial, lines), f"(ended: {verdict.over(trial, lines)}; code {rehearsed['commit'][:9]}; rehearsed with {rehearsed['says']})"])
+    (kept / "verdict.txt").write_text(result + "\n")
+    print(f"\n{result}", flush=True)
+
+
+def play_round(trial, rehearsed, n, kept):
+    """The lines of round n: a fork of each arm from the round's start."""
+    start, arms, minutes = start_of(trial, trial.starts[n % len(trial.starts)]), list(trial.arms), 3 * rehearsed["minutes a fork"] + MINUTES_TO_OPEN  # slower beside others
+    with tempfile.TemporaryDirectory(prefix="trial-", dir="/dev/shm") as folder:
+        folder = Path(folder)
+        jobs = {arm: job_of(trial, arm, start, folder / arm, seed=n * len(arms) + k) | {"do": "play", "ends at the event": True, "frames": trial.frames, "minutes at most": minutes} for k, arm in enumerate(arms)}
+        told = side_by_side(jobs, trial, rehearsed["commit"], folder, f"round {n}", minutes + MINUTES_TO_OPEN)
+        for arm in arms:
+            for state in (folder / arm).glob("runs/*/goal.state"):
+                shutil.copy(state, kept / f"{arm}-{n}.state")
+    whole = lambda its: its if "crashed" in its or its["first"][-1] or its["frames"] >= trial.frames else {"crashed": "ended short", "log": f"{its['frames']:,} frames"}
+    return [{"file": rehearsed["file"], "round": n, "start": trial.starts[n % len(trial.starts)], "arm": arm, "seed": jobs[arm]["seed"], "machine": socket.gethostname()} | whole(its) for arm, its in told.items()]
+
+
+def said(line):
+    if "crashed" in line:
+        return f"{line['arm']} CRASHED ({line['crashed']}): {line['log'][-300:]}"
+    won = line["first"][-1]
+    return f"{line['arm']} {'passed at' if won else 'not in'} {(won or line)['frames'] / 1e6:,.1f}M frames, {line['seconds'] / 60:.1f} minutes, {line['live saves']:,} live, {(line['peak'] or 0) / 2**30:.1f} GB"
+
+
+def file_hash(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
 def hold_memory(trial):
@@ -242,11 +308,11 @@ def hold_memory(trial):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("file")
-    parser.add_argument("--rehearse", action="store_true", required=True)
+    parser.add_argument("--rehearse", action="store_true", help="only see whether it could answer")
     args = parser.parse_args()
     try:
         hold_memory(read(args.file))
-        sys.exit(not rehearse(args.file))
+        sys.exit(not rehearse(args.file) if args.rehearse else play(args.file))
     except Refused as refused:
         raise SystemExit(f"REFUSED: {refused}") from None
 
