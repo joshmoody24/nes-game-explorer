@@ -1,7 +1,7 @@
 """
 The benchmark suite: is a change better or worse over every hard spot we know, and by how much?
 
-    python suite.py race "<branch or commit> [flags]" --changes aim|skill|keeping [--against "<branch>"] [--tier smoke|quick|full] [--only case,...] [--whole]
+    python suite.py race "<branch or commit> [flags]" --changes aim|skill|keeping [--against "<branch>"] [--tier smoke|quick|full] [--only case,...]
         --aim-at and --aim-away among the flags are controls, not changes: every try starts at the wall, or none does
         the flags come on top of SETTINGS
     python suite.py starts [--only case,...] [--by "<branch>"]
@@ -17,7 +17,10 @@ a fresh one of the saves at the spot. Crowd time / alone time is the dilution.
 Adding a case or a game changes only its cases.py.
 
 The change and main duel: both play from the same start at the same time, whatever else the machine does, and the first
-to pass wins and ends the duel. A version is played until its wins settle it, and the time goes on the unsettled ones.
+to pass wins and ends the duel. Every spot (a case in one version) gets as many duels as the next until the minutes are up, and
+only then does anyone judge: a spot dropped once it looked clear stopped at 0 v 7, too few to call it bad in a table of 17.
+- The mean of the spots' scores, each spot once and spots of one skill (group) as one, says better or worse, with its 95% range.
+- A spot is bad where the change lost so many duels that a harmless change would show any such spot in the whole table 1 time in 20.
 Each fork is one line of forks.jsonl; every table is computed from those lines.
 """
 import argparse
@@ -58,10 +61,10 @@ RELEARN_COUNTS = False  # --relearn-counts: relearning is on the clock (suite_fo
 STARTS_AT_ONCE = 3  # an arm's own (fit_starts): each one process, up to ~7 GB
 PROCESSES = 16  # that play a run's saves again (starts.extract), with no race beside them
 MINUTES = {"smoke": 3, "quick": 15, "half": 30, "full": 60}
-ENOUGH = 20  # evidence (below) that settles one version: at most 1 false alarm in 20
-# When a race looks at all its duels together, by share of its minutes, and how far from even (z) stops it there: 1 false
-# alarm in 20 over the four looks (O'Brien-Fleming; simulated in tests/test_suite.py).
-LOOKS = {0.25: 4.05, 0.5: 2.86, 0.75: 2.34, 1.0: 2.02}
+FALSE_ALARMS = 0.05  # how often a harmless change shows a bad spot anywhere in its table
+# Student's t at 97.5%, by degrees of freedom from 1; the last also stands for more
+T975 = (12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228, 2.201, 2.179, 2.160, 2.145, 2.131, 2.120, 2.110, 2.101, 2.093, 2.086,
+        2.080, 2.074, 2.069, 2.064, 2.060, 2.056, 2.052, 2.048, 2.045, 2.042)
 # The versions that decide a change of each kind (--changes, said before the race). With every try at the spot, `alone`
 # hardly feels a change of aim: its duels would be coin flips that hide what crowd shows. The others are checks.
 DECIDE = {"aim": ("crowd", "power-on"), "skill": ("alone", "power-on"), "keeping": ("crowd", "alone", "power-on")}
@@ -70,8 +73,9 @@ CRASHES_AT_MOST = 2  # forks of a version, before a race stops playing it
 ROLES = ("change", "main")
 TURNS_AT_RARE = {"smoke": 1, "quick": 2, "half": 3, "full": 5}  # duels a race spends on each version main hardly ever passes, unless one is won
 NONE_SEEN = 3.0  # passes a rate can hide at 95% when none was seen
-HARM_THAT_MATTERS = 2  # odds: where a harm this big would mostly go unseen, a tie says nothing (5 v 5 at Ridley was taken for even; 48 duels made it 13 v 35)
-FEWEST = 5  # duels won or lost before a race is judged
+# The duels a change half as fast as main wins. Passing takes several steps, so a side r times as fast wins about r ** 1.4 duels
+# for each it loses (the shape fitted on ~400 past runs, EFFICIENCY.md).
+HALF_AS_FAST = 1 / (1 + 2**1.4)
 # Files a fork never runs: the suite itself, notes, tests and tools.
 NOT_PLAYED = re.compile(r"^(suite|suite_fork|starts|lanes|run|run_progress|playthrough|refcheck|ratchets)\.py$|cases\.py$|^(tests|checks|viewer|tools|agents)/|\.(md|json|png|mp4)$|^LICENSE$")
 
@@ -266,37 +270,21 @@ def begin(arm, version, seed, race, folder, rival):
     return fork, log
 
 
-def race(idea, against, chosen, tier, changes, whole=False, developed_on=()):
-    """Duels until the minutes are up or a look settles the race (whole: only the last one, to look for harm), each on the unsettled version with the fewest so far:
-    (every fork's line, the look's bar it ended on)."""
+def race(idea, against, chosen, tier, changes, developed_on=()):
+    """Every fork's line of the duels begun before the minutes are up, each at the playable version with the fewest so far."""
     name, began = time.strftime("%b%d-%H%M%S"), time.monotonic()
     if missing := [version.name for version in chosen if version.start and not Path(version.start).exists()]:
         raise SystemExit(f"this machine has no start for {', '.join(missing)}: python suite.py starts, or leave them out with --only")
     suite_code()  # before the lanes, which would each make the copy
     minutes, broken = MINUTES[tier], []
-    lines, begun, looks = [], {version: 0 for version in chosen}, {share: bar for share, bar in LOOKS.items() if share == 1 or not whole}
-
-    bar = [LOOKS[1.0]]
-
-    def over():
-        """Whether the race is: each look is taken once, when its share of the minutes is up."""
-        spent = (time.monotonic() - began) / (minutes * 60)
-        while looks and spent >= min(looks):
-            if abs(tilt(*wins(of_part(lines, "decides", changes, developed_on)))) >= (this := looks.pop(min(looks))):
-                bar[0] = this
-                looks.clear()
-        return not looks
+    lines, begun = [], {version: 0 for version in chosen}
 
     def lane():
         while True:
             with lock:
-                if over():
+                version = next_version(chosen, begun, lines, TURNS_AT_RARE[tier], changes, developed_on)
+                if version is None or time.monotonic() - began >= minutes * 60:
                     return
-                undecided = [v for v in chosen if worth_a_duel(v, [line for line in lines if (line["case"], line["kind"]) == (v.case, v.kind)], begun[v], TURNS_AT_RARE[tier])]
-                if not undecided:
-                    return
-                turns = lambda v: begun[v] * (1 if part_of(v.case, v.kind, changes, developed_on) == "decides" else CHECKED_EVERY)
-                version = min(undecided, key=lambda v: (turns(v), v.seconds))
                 begun[version] += 1
                 seed = begun[version]
             found = duel((idea, against), version, seed, name)
@@ -321,14 +309,20 @@ def race(idea, against, chosen, tier, changes, whole=False, developed_on=()):
         thread.join()
     if broken:
         raise SystemExit(f"{len(broken)} of the race's lanes died, so it has no verdict: {broken[0]!r}")
-    return lines, bar[0]
+    return lines
+
+
+def next_version(chosen, begun, lines, turns_at_rare, changes, developed_on):
+    """The version whose turn it is, of those that a duel can still say something of; None: none of them."""
+    playable = [v for v in chosen if worth_a_duel(v, [line for line in lines if (line["case"], line["kind"]) == (v.case, v.kind)], begun[v], turns_at_rare)]
+    turns = lambda v: begun[v] * (1 if part_of(v.case, v.kind, changes, developed_on) == "decides" else CHECKED_EVERY)
+    return min(playable, key=lambda v: (turns(v), v.seconds), default=None)
 
 
 def worth_a_duel(version, lines, begun, turns):
-    """Whether another duel at version could say more: not once it is settled or keeps crashing, nor where main hardly
-    ever passes once its turns went by unwon."""
-    crashed, won = sum("crashed" in line for line in lines), wins(lines)
-    return crashed < CRASHES_AT_MOST and not (version.rare and not any(won) and begun >= turns) and not settled(*won)
+    """Whether another duel at version could say more: not once it keeps crashing, nor where main hardly ever passes once
+    its turns went by with nobody past. Never because of who won: that would skew the count."""
+    return sum("crashed" in line for line in lines) < CRASHES_AT_MOST and not (version.rare and begun >= turns and not any(wins(lines)))
 
 
 def part_of(case, kind, changes, developed_on):
@@ -365,84 +359,85 @@ def wins(lines):
     return won.count("change"), won.count("main")
 
 
-def evidence(won, lost, chance=0.5):
-    """ln of how many times likelier these wins are under some other chance of winning (all alike, Beta(1/2, 1/2)) than under
-    chance. A true chance is ever this unlikely, at any point of a race, at most 1 time in that many: so looking
-    after every duel, and stopping on what it says, costs no false alarms (Ville's inequality)."""
-    ln = math.lgamma
-    likelier = ln(won + 0.5) + ln(lost + 0.5) - ln(won + lost + 1) - math.log(math.pi)
-    return likelier - won * math.log(chance) - lost * math.log(1 - chance)
+@functools.cache
+def as_few(won, duels):
+    """How often a harmless change wins at most this many of its duels at one spot."""
+    return sum(math.comb(duels, k) for k in range(won + 1)) / 2**duels
 
 
-def settled(won, lost, chance=0.5):
-    """Whether one version's duels rule out this chance of winning."""
-    return evidence(won, lost, chance) >= math.log(ENOUGH)
+def bad_at_most(duels, bar):
+    """The most wins that are too few for a harmless change (as_few is at most bar); -1: even none isn't."""
+    return next((won for won in range(duels, -1, -1) if as_few(won, duels) <= bar), -1)
 
 
-def tilt(won, lost, chance=0.5):
-    """How far these wins are from what this chance of winning gives, in standard deviations; 0 before FEWEST duels."""
-    duels = won + lost
-    return (won - duels * chance) / math.sqrt(duels * chance * (1 - chance)) if duels >= FEWEST else 0
+def bar_for(sizes):
+    """The highest bar as_few can be held to at spots of these numbers of duels, a harmless change falling under it at any of them
+    FALSE_ALARMS of the time at most."""
+    alarm = lambda bar: 1 - math.prod(1 - (as_few(worst, duels) if (worst := bad_at_most(duels, bar)) >= 0 else 0) for duels in sizes)
+    bars = sorted({as_few(won, duels) for duels in sizes if duels for won in range(duels // 2 + 1)}, reverse=True)
+    return next((bar for bar in bars if alarm(bar) <= FALSE_ALARMS), 0)
 
 
-def odds(chance):
-    """The duels won for each one lost at this chance of winning. Speed is less lopsided: passing takes several steps, so
-    a side r times as fast wins about r ** 1.4 duels for each it loses (the shape fitted on ~400 past runs, EFFICIENCY.md)."""
-    return chance / (1 - chance)
+def seen_half_as_fast(duels, bar):
+    """How often a change half as fast as main shows as bad at a spot of this many duels."""
+    return sum(math.comb(duels, k) * HALF_AS_FAST**k * (1 - HALF_AS_FAST)**(duels - k) for k in range(bad_at_most(duels, bar) + 1))
 
 
-def times_faster(won, lost, rules_out):
-    """(low, best, high) of the change's odds of winning a duel: the range is every chance not ruled out."""
-    chances = [k / 1000 for k in range(1, 1000)]
-    likely = [chance for chance in chances if not rules_out(won, lost, chance)]
-    return odds(likely[0]) if likely[0] > chances[0] else 0, (won + 0.5) / (lost + 0.5), odds(likely[-1]) if likely[-1] < chances[-1] else math.inf
+def score(won, lost):
+    """The share of its decided duels the change won, drawn toward even: a spot nobody passed scores 0.5."""
+    return (won + 0.5) / (won + lost + 1)
 
 
-def could_see(duels, rules_out):
-    """The odds a change must win (or lose) duels at for this many to show it 8 times in 10."""
-    fewest = next((won for won in range((duels + 1) // 2, duels + 1) if rules_out(won, duels - won)), None)
-    if fewest is None:
-        return math.inf
-    power = lambda chance: sum(math.comb(duels, won) * chance**won * (1 - chance)**(duels - won) for won in range(fewest, duels + 1))
-    return next((odds(k / 100) for k in range(50, 100) if power(k / 100) >= 0.8), math.inf)
+def group_of(case):
+    return next((c.get("group", case) for _, c in cases() if c["name"] == case), case)
 
 
-def verdict(won, lost, rules_out):
-    low, best, high = times_faster(won, lost, rules_out)
-    shown, seen = rules_out(won, lost), could_see(won + lost, rules_out)
-    hidden = "any harm could hide" if seen == math.inf else f"harm under x{seen:.1f} could hide"
-    if not shown and seen > HARM_THAT_MATTERS:
-        return f"{won:3} v {lost:<3} TOO FEW TO SAY ({low:.2f}-{high:.2f}); {hidden}"
-    said = "NOT SHOWN" if not shown else "BETTER" if won > lost else "WORSE"
-    return f"{won:3} v {lost:<3} {said:9} x{best:<5.2f} ({low:.2f}-{high:.2f}); {hidden}"
+def mean_score(scores):
+    """(the mean, low, high at 95%, spots counted) of scores {(case, kind): score}. Spots of one skill count as one, by their own mean. The range goes by how
+    much the spots differ."""
+    skills = {}
+    for (case, kind), its in scores.items():
+        skills.setdefault((group_of(case), kind), []).append(its)
+    means = [statistics.mean(its) for its in skills.values()]
+    mean = statistics.mean(means)
+    half = T975[min(len(means) - 1, len(T975)) - 1] * statistics.stdev(means) / math.sqrt(len(means)) if len(means) > 1 else math.inf
+    return mean, max(mean - half, 0), min(mean + half, 1), len(means)
 
 
-def table(lines, idea, against, bar, changes, developed_on=()):
-    """The result: overall (the deciding versions, judged at bar, the look the race ended on), the checks, the worst spot,
-    then each version."""
-    of = lambda version: [line for line in lines if (line["case"], line["kind"]) == version]
+def said_mean(scores):
+    mean, low, high, counted = mean_score(scores)
+    said = "BETTER" if low > 0.5 else "WORSE" if high < 0.5 else "NOT SHOWN"
+    return f"{said} mean score {mean:.3f} ({low:.3f}-{high:.3f}) over {counted} spots, each once"
+
+
+def table(lines, idea, against, changes, developed_on=()):
+    """The result: the mean over the deciding spots, the bad ones, then each spot, the worst first."""
+    of = lambda spot: [line for line in lines if (line["case"], line["kind"]) == spot]
     played = lambda found, role: [line for line in found if "crashed" not in line and line["role"] == role]
-    scores = {version: wins(of(version)) for version in dict.fromkeys((line["case"], line["kind"]) for line in lines)}
+    part = lambda spot: part_of(*spot, changes, developed_on)
+    won = {spot: wins(of(spot)) for spot in dict.fromkeys((line["case"], line["kind"]) for line in lines)}
+    scores = {spot: score(*its) for spot, its in won.items()}
+    bar = bar_for([sum(its) for its in won.values()])
+    is_bad, is_good = (lambda spot: as_few(won[spot][0], sum(won[spot])) <= bar), (lambda spot: as_few(won[spot][1], sum(won[spot])) <= bar)
+    names = lambda found: ", ".join(" ".join(spot) for spot in found) or "none"
     out = [f"{idea.text} ({idea.commit}) against {against.text} ({against.commit}); on top of {' '.join(SETTINGS)}; {WORKERS} workers on {socket.gethostname()}; suite {suite_code()[0]}",
-           "duels won v lost, xN: the odds of winning one, not speed (x2.5 is about 1.9x as fast)"]
-    overall = lambda *score: abs(tilt(*score)) >= bar
-    counted = {part: wins(of_part(lines, part, changes, developed_on)) for part in ("decides", "checks", "developed on")}
-    out.append(f"{'OVERALL':27}" + verdict(*counted["decides"], overall) + f" (a change of {changes}: decided by {', '.join(DECIDE[changes])})")
-    for part, why in (("checks", "for harm, decides nothing"), ("developed on", f"{', '.join(developed_on)}: decides nothing")):
-        if any(counted[part]):
-            out.append(f"{part:27}" + verdict(*counted[part], overall) + f" ({why})")
-    can_harm = {version: score for version, score in scores.items() if version[0] not in developed_on and version not in {(v.case, v.kind) for v in versions(full=True) if v.rare}}
-    worst = min(can_harm or scores, key=lambda version: times_faster(*scores[version], settled)[1])
-    out.append(f"{'WORST ' + ' '.join(worst):27}" + verdict(*scores[worst], settled))
-    for version, score in scores.items():
-        found = of(version)
+           "duels won v lost; a spot's score is the share won"]
+    for name, its, why in (("OVERALL", "decides", f"a change of {changes}: decided by {', '.join(DECIDE[changes])}"), ("checks", "checks", "for harm, decides nothing"),
+                           ("developed on", "developed on", f"{', '.join(developed_on)}: decides nothing")):
+        if counted := {spot: scores[spot] for spot in scores if part(spot) == its}:
+            out.append(f"{name:14}{said_mean(counted)} ({why})")
+    out.append(f"{'BAD SPOTS':14}{names(filter(is_bad, won))} (a harmless change shows any 1 time in 20)")
+    out.append(f"{'GOOD SPOTS':14}{names(filter(is_good, won))} (likewise)")
+    for spot in sorted(won, key=scores.get):
+        found = of(spot)
         mine, theirs = (played(found, role) for role in ROLES)
+        mark = "BAD " if is_bad(spot) else "GOOD" if is_good(spot) else "    "
+        row = f"{' '.join(spot):27}{won[spot][0]:3} v {won[spot][1]:<3} {scores[spot]:.2f} {mark} half as fast would show {seen_half_as_fast(sum(won[spot]), bar):.0%}" + (f" [{part(spot)}]" if part(spot) != "decides" else "")
         if mine and theirs:
-            part = part_of(*version, changes, developed_on)
-            note = f" [{part}]" if part != "decides" else "" if version in can_harm else " [main hardly ever passes: finds big wins, can't show harm]"
-            fronts = front(found + earlier(version))
-            out.append(f"{' '.join(version):27}" + verdict(*score, settled) + note + f" | wall {share(mine)} v {share(theirs)}, front {front_share(mine, fronts)} v {front_share(theirs, fronts)}, kfps {speed(mine)} v {speed(theirs)}, judged {judging(mine)} v {judging(theirs)}, GB {peak(mine)} v {peak(theirs)}, live saves {live(mine)} v {live(theirs)}")
-    out.append(f"TOO FEW TO SAY and NOT SHOWN never mean no harm, or safe to delete: this race couldn't tell. A version alone is wrongly called 1 time in {ENOUGH}; with {len(scores)} of them, race a surprise again.")
+            fronts = front(found + earlier(spot))
+            row += f" | wall {share(mine)} v {share(theirs)}, front {front_share(mine, fronts)} v {front_share(theirs, fronts)}, kfps {speed(mine)} v {speed(theirs)}, judged {judging(mine)} v {judging(theirs)}, GB {peak(mine)} v {peak(theirs)}, live saves {live(mine)} v {live(theirs)}"
+        out.append(row)
+    out.append("NOT SHOWN, and no bad spot, never mean no harm, or safe to delete: read how often half as fast would show.")
     crashed = [line for line in lines if "crashed" in line]
     if crashed:
         out.append(f"CRASHED {len(crashed)} forks (the change's count as lost, main's as nothing): " + ", ".join(sorted({f"{line['arm']} {line['case']} {line['kind']}" for line in crashed})))
@@ -619,7 +614,6 @@ def main():
     parser.add_argument("--developed-on", default="", help="case,...: the cases the change was made on, shown apart; the others decide")
     parser.add_argument("--by", help="starts: made by this arm's code, for a change whose archives hold more than main's")
     parser.add_argument("--relearn-counts", action="store_true", help="a fork's relearning is on the clock: for a change to relearning itself")
-    parser.add_argument("--whole", action="store_true", help="race all the tier's minutes even once the change is shown better: to look for harm at each spot")
     args = parser.parse_args()
     global RELEARN_COUNTS
     RELEARN_COUNTS = args.relearn_counts
@@ -640,18 +634,18 @@ def main():
     known = {case["name"]: case for _, case in cases()}
     if unknown := set(only + developed_on) - set(known):
         raise SystemExit(f"no case called {', '.join(sorted(unknown))}; there are {', '.join(known)}")
-    groups = {known[name].get("group", name) for name in developed_on}
-    developed_on = tuple(name for name, case in known.items() if case.get("group", name) in groups)
+    skills = {group_of(name) for name in developed_on}
+    developed_on = tuple(name for name in known if group_of(name) in skills)
     fit_starts((idea, against), [version for version in chosen if Path(version.start).exists()])
-    lines, bar = race(idea, against, chosen, args.tier, args.changes, args.whole, developed_on)
-    result = table(lines, idea, against, bar, args.changes, developed_on)
+    lines = race(idea, against, chosen, args.tier, args.changes, developed_on)
+    result = table(lines, idea, against, args.changes, developed_on)
     print(result)
     when = f"{time.strftime('%F %H:%M')} {args.tier}{f' only {args.only}' if only else ''}{f' {args.kinds}' if args.kinds else ''}{' relearn counts' if args.relearn_counts else ''}"
     with open(RESULTS, "a") as log:
         log.write(f"{when}\n{result}\n\n")
     with open(LEDGER, "a") as log:  # every race, so a lucky one can be seen among how many it is
         log.write(f"{when} | {idea.text} v {against.text} | changes {args.changes} | " + " | ".join(
-            " ".join(line.split(" | ")[0].split(" [")[0].split()) for line in result.splitlines()[2:] if line.startswith(("OVERALL", "checks", "developed on", "WORST", "CRASHED")) or "BETTER" in line or "WORSE" in line) + "\n")
+            " ".join(line.split()) for line in result.splitlines()[2:] if line.startswith(("OVERALL", "checks", "developed on", "BAD", "GOOD", "CRASHED"))) + "\n")
 
 
 if __name__ == "__main__":
