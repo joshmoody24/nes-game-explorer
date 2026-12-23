@@ -63,7 +63,7 @@ def test_a_harmless_change_shows_a_bad_spot_in_1_table_of_20_and_a_better_or_wor
 
 def test_a_spot_lost_every_time_is_called_bad_within_the_hour():
     rng = np.random.default_rng(0)
-    assert all(judged(raced(rng, 60, {spot: 0}))[0].count(spot) for spot in (0, 7, 11) for _ in range(20))
+    assert all(spot in judged(raced(rng, 60, {spot: 0}))[0] for spot in (0, 7, 11) for _ in range(20))
 
 
 def test_how_often_half_as_fast_would_show_is_what_it_says():
@@ -116,7 +116,7 @@ def test_a_version_main_hardly_ever_passes_is_given_up_unless_somebody_passes_it
 def test_a_race_without_all_its_starts_doesnt_begin(tmp_path):
     version = suite.Version("game", "case", "alone", str(tmp_path / "missing.sqlite"), 90, rare=False)
     with pytest.raises(SystemExit, match="no start for case alone"):
-        suite.race(None, None, [version], "smoke", "aim")
+        suite.race("name", None, None, [version], "smoke", "aim")
 
 
 def test_a_race_whose_lane_dies_has_no_verdict(monkeypatch, tmp_path):
@@ -125,23 +125,59 @@ def test_a_race_whose_lane_dies_has_no_verdict(monkeypatch, tmp_path):
         raise OSError("disk full")
     monkeypatch.setattr(suite, "duel", breaks)
     with pytest.raises(SystemExit, match="lanes died.*disk full"):
-        suite.race(None, None, [suite.Version("game", "case", "power-on", "", 90, rare=False)], "smoke", "aim")
+        suite.race("name", None, None, [suite.Version("game", "case", "power-on", "", 90, rare=False)], "smoke", "aim")
 
 
-def test_the_cases_a_change_was_developed_on_and_its_checks_decide_nothing(monkeypatch, tmp_path):
-    monkeypatch.setattr(suite, "FORKS", tmp_path / "forks.jsonl")
+def played(case, outcomes, kind="crowd", race="now"):
+    more = {"race": race, "allowed": 90, "case": case, "kind": kind, "arm": "idea", "live saves": 3, "tries": 10, "fps": 1, "peak GB": 1, "wall share": [1.0],
+            "passed from": (0, 1, 2), "tries from": [[0, 1, 2, 4], [0, 1, 3, 6]]}
+    return [line | more for line in lines(outcomes)]
+
+
+@pytest.fixture
+def kept_here(monkeypatch, tmp_path):
+    """Keeps these forks' lines, and a record of each of these races {name: what is unusual about it}, as if raced on this machine."""
     monkeypatch.setattr(suite, "suite_code", lambda: ("hash", tmp_path))
-    (tmp_path / "forks.jsonl").write_text("")
-    arm = suite.Arm("idea", "c", "x", ())
-    def played(case, outcomes, kind="crowd"):
-        more = {"race": "now", "allowed": 90, "case": case, "kind": kind, "live saves": 3, "arm": "idea", "commit": "c", "tries": 10, "fps": 1, "peak GB": 1, "wall share": [1.0],
-                "passed from": (0, 1, 2), "tries from": [[0, 1, 2, 4], [0, 1, 3, 6]]}
-        return [line | more for line in lines(outcomes)]
-    text = suite.table(played("mine", [(5, None)] * 30) + played("new", [(None, 5)] * 10) + played("new", [(5, None)] * 20, "alone"), arm, arm, "aim", ("mine",))
-    overall, checks, developed, bad, good = (next(line for line in text.splitlines() if line.startswith(name)) for name in ("OVERALL", "checks", "developed on", "BAD", "GOOD"))
+    for name in ("FORKS", "RACES"):
+        monkeypatch.setattr(suite, name, tmp_path / name)
+    def keep(forks, races):
+        arm = suite.Arm("idea", "c", "x", ("--flag",))
+        spots = [suite.Version("game", case, kind, "", 90, rare=False) for case, kind in dict.fromkeys((line["case"], line["kind"]) for line in forks)]
+        (tmp_path / "FORKS").write_text("".join(json.dumps(line) + "\n" for line in forks))
+        (tmp_path / "RACES").write_text("".join(json.dumps(suite.record_of(name, arm, arm, spots, "aim", ("mine",)) | unusual) + "\n" for name, unusual in races.items()))
+    return keep
+
+
+def starting(text, *starts):
+    return [next(line for line in text.splitlines() if line.startswith(start)) for start in starts]
+
+
+def test_the_cases_a_change_was_developed_on_and_its_checks_decide_nothing(kept_here):
+    kept_here(played("mine", [(5, None)] * 30) + played("new", [(None, 5)] * 10) + played("new", [(5, None)] * 20, "alone"), {"now": {}})
+    text = suite.verdict(["now"])
+    overall, checks, developed, bad, good = starting(text, "OVERALL", "checks", "developed on", "BAD", "GOOD")
     assert "score 0.045" in overall and "score 0.976" in checks and "score 0.984" in developed  # aim: alone only checks
-    assert "new crowd" in bad and "new alone, " not in bad and "new alone" in good
+    assert "new crowd" in bad and "new alone" not in bad and "new alone" in good
     assert "front 40.00% v 40.00%" in text
+
+
+def test_races_add_up_only_when_code_flags_main_and_suite_are_the_same(kept_here):
+    forks = played("new", [(5, None)] * 3) + played("new", [(None, 5)] * 2, race="again")
+    kept_here(forks, {"now": {}, "again": {}})
+    assert "  3 v 2 " in suite.verdict(["now", "again"]) and "  3 v 0 " in suite.verdict(["now", "now"])
+    for unusual in ({"suite": "other"}, {"code": ["x", "other"]}, {"flags": [["--flag"], []]}, {"relearn counts": True}):
+        kept_here(forks, {"now": {}, "again": unusual})
+        with pytest.raises(SystemExit, match=f"now and again can't be added up, they differ in {next(iter(unusual))}"):
+            suite.verdict(["now", "again"])
+    with pytest.raises(SystemExit, match="no race here ended whole under the name stopped"):
+        suite.verdict(["now", "stopped"])
+
+
+def test_a_verdict_names_the_spots_without_duels_and_the_crashes(kept_here):
+    crashes = [line | {"crashed": 1} for line in played("broken", [(None, None)] * 2)]
+    kept_here(played("new", [(5, None)] * 3) + crashes, {"now": {"spots": [["new", "crowd"], ["broken", "crowd"], ["never", "crowd"]]}})
+    none, crashed, overall = starting(suite.verdict(["now"]), "NO DUELS", "CRASHED", "OVERALL")
+    assert "broken crowd, never crowd" in none and "change at broken crowd 2, main at broken crowd 2" in crashed and "over 1 spot" in overall
 
 
 def fork(folder, seconds):

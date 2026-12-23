@@ -4,6 +4,9 @@ The benchmark suite: is a change better or worse over every hard spot we know, a
     python suite.py race "<branch or commit> [flags]" --changes aim|skill|keeping [--against "<branch>"] [--tier smoke|quick|full] [--only case,...]
         --aim-at and --aim-away among the flags are controls, not changes: every try starts at the wall, or none does
         the flags come on top of SETTINGS
+    python suite.py verdict <race> [<race> ...]    the table of a race kept here, or of several added up: only races of the same code, flags,
+                                                   main and suite. A second race run because of what the first said is a second look:
+                                                   say beforehand how many
     python suite.py starts [--only case,...] [--by "<branch>"]
                                                    makes the starts this machine lacks, from the runs they name
     python suite.py cases                          what main's past forks here say of each case: how often it passes, how
@@ -24,6 +27,7 @@ only then does anyone judge: a spot dropped once it looked clear stopped at 0 v 
 Each fork is one line of forks.jsonl; every table is computed from those lines.
 """
 import argparse
+import collections
 import dataclasses
 import functools
 import hashlib
@@ -51,7 +55,7 @@ import write_budget
 HERE = Path(__file__).resolve().parent
 EXPLORER = Path(os.environ.get("EXPLORER_HOME", Path.home() / "explorer"))  # everything of ours on a machine (write_budget.py)
 HOME, STARTS = EXPLORER / "work/suite", EXPLORER / "starts"  # results and arms' code; the archives forks begin from
-FORKS, RESULTS, LEDGER = HOME / "forks.jsonl", HOME / "results.txt", HOME / "ledger.txt"
+FORKS, RACES, RESULTS, LEDGER = HOME / "forks.jsonl", HOME / "races.jsonl", HOME / "results.txt", HOME / "ledger.txt"
 
 # What the full runs run with: both arms.
 SETTINGS = ["--keep-saves", "10000000"]
@@ -72,6 +76,7 @@ DECIDE = {"aim": ("crowd", "power-on"), "skill": ("alone", "power-on"), "keeping
 CHECKED_EVERY = 3  # a check gets one duel for this many of a deciding version
 CRASHES_AT_MOST = 2  # forks of a version, before a race stops playing it
 ROLES = ("change", "main")
+SUMMARY = ("OVERALL", "checks ", "developed on ", "BAD", "GOOD", "MAIN FELL", "NO DUELS", "CRASHED")  # the lines of a table the ledger keeps
 TURNS_AT_RARE = {"smoke": 1, "quick": 2, "half": 3, "full": 5}  # duels a race spends on each version main hardly ever passes, unless one is won
 NONE_SEEN = 3.0  # passes a rate can hide at 95% when none was seen
 FELL = 5  # times rarer than it used to pass, for main to be said to have fallen: the same settings run hours apart came out up to 2.3x apart
@@ -228,7 +233,7 @@ def duel(arms, version, seed, race):
                 shutil.copy(scratch / side / "passed.state", log.with_suffix(".state"))
             lines.append({"race": race, "suite": suite_code()[0], "role": ROLES[k], "side": side, "launched first": launch[0] == k, "machine": socket.gethostname(), "arm": arm.text, "commit": arm.commit, "code": arm.code, "aim": arm.aim,
                           "settings": list(arm.flags), "workers": WORKERS, "game": version.game, "case": version.case, "kind": version.kind,
-                          "allowed": version.seconds, "seed": seed, "load": round(os.getloadavg()[0], 1)} | outcome)
+                          "allowed": version.seconds, "relearn counts": RELEARN_COUNTS, "seed": seed, "load": round(os.getloadavg()[0], 1)} | outcome)
         return lines
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
@@ -272,9 +277,9 @@ def begin(arm, version, seed, race, folder, rival):
     return fork, log
 
 
-def race(idea, against, chosen, tier, changes, developed_on=()):
-    """Every fork's line of the duels begun before the minutes are up, each at the playable version with the fewest so far."""
-    name, began = time.strftime("%b%d-%H%M%S"), time.monotonic()
+def race(name, idea, against, chosen, tier, changes, developed_on=()):
+    """Plays duels until the minutes are up, each at the playable version with the fewest so far, and keeps every fork's line in FORKS."""
+    began = time.monotonic()
     if missing := [version.name for version in chosen if version.start and not Path(version.start).exists()]:
         raise SystemExit(f"this machine has no start for {', '.join(missing)}: python suite.py starts, or leave them out with --only")
     suite_code()  # before the lanes, which would each make the copy
@@ -291,9 +296,9 @@ def race(idea, against, chosen, tier, changes, developed_on=()):
                 seed = begun[version]
             found = duel((idea, against), version, seed, name)
             if "crashed" in found[1]:  # main's crash says nothing of the change: once more
-                found = duel((idea, against), version, seed, name)
+                found += duel((idea, against), version, seed, name)
             with lock:
-                lines.extend(line | {"duel": seed} for line in found)
+                lines.extend(found)
                 with open(FORKS, "a") as log:
                     log.writelines(json.dumps(line) + "\n" for line in found)
                 print(f"{version.name} {seed}: " + " | ".join(said(line) for line in found), flush=True)
@@ -311,7 +316,6 @@ def race(idea, against, chosen, tier, changes, developed_on=()):
         thread.join()
     if broken:
         raise SystemExit(f"{len(broken)} of the race's lanes died, so it has no verdict: {broken[0]!r}")
-    return lines
 
 
 def next_version(chosen, begun, lines, turns_at_rare, changes, developed_on):
@@ -422,7 +426,7 @@ def pace(lines):
 def pasts(lines, every):
     """Those of every fork kept that main played, with no option of its own, as the main of these lines did: the same spot, start and
     seconds. Whatever main's code, the suite's settings or the driver were then: what a change to those did is what this is to show."""
-    like = lambda line: tuple(json.dumps(line.get(name)) for name in ("case", "kind", "allowed", "began from", "workers"))
+    like = lambda line: tuple(json.dumps(line.get(name)) for name in ("case", "kind", "allowed", "began from", "workers")) + (bool(line.get("relearn counts")),)
     these, races = {like(line) for line in lines if "crashed" not in line}, {line["race"] for line in lines}
     return [line for line in every if line.get("role") == "main" and "--" not in line["arm"].split(" without ")[0] and like(line) in these and line["race"] not in races]
 
@@ -450,21 +454,48 @@ def mean_score(scores):
 def said_mean(scores):
     mean, low, high, counted = mean_score(scores)
     said = "BETTER" if low > 0.5 else "WORSE" if high < 0.5 else "NOT SHOWN"
-    return f"{said} mean score {mean:.3f} ({low:.3f}-{high:.3f}) over {counted} spots, each once"
+    return f"{said} mean score {mean:.3f} ({low:.3f}-{high:.3f}) over {counted} spot{'s' if counted > 1 else ''}, each once"
 
 
-def table(lines, idea, against, changes, developed_on=()):
-    """The result: the mean over the deciding spots, the bad ones, then each spot, the worst first."""
+def record_of(name, idea, against, chosen, changes, developed_on):
+    """The line of races.jsonl of a race that ended whole: what it was, all its verdict needs beside the forks' lines."""
+    return {"race": name, "spots": [[version.case, version.kind] for version in chosen], "arms": [idea.text, against.text], "commits": [idea.commit, against.commit],
+            "code": [idea.code, against.code], "flags": [idea.flags, against.flags], "aim": [idea.aim, against.aim], "suite": suite_code()[0], "changes": changes,
+            "developed on": developed_on, "relearn counts": RELEARN_COUNTS, "workers": WORKERS}
+
+
+def added_up(names):
+    """The one record of these races together. Refused unless they differ only in when they ran and at which spots."""
+    known = {line["race"]: line for line in map(json.loads, RACES.read_text().splitlines())}
+    if missing := [name for name in names if name not in known]:
+        raise SystemExit(f"no race here ended whole under the name {', '.join(missing)}; the last ones are {', '.join(list(known)[-5:])}")
+    first, *more = (known[name] for name in dict.fromkeys(names))
+    for other in more:
+        if differ := [f"{what} ({first[what]} and {other[what]})" for what in first if what not in ("race", "spots", "arms", "commits") and first[what] != other[what]]:
+            raise SystemExit(f"{first['race']} and {other['race']} can't be added up, they differ in {'; '.join(differ)}")
+    return first | {"race": [record["race"] for record in (first, *more)], "spots": [list(spot) for spot in dict.fromkeys(tuple(spot) for record in (first, *more) for spot in record["spots"])]}
+
+
+def verdict(names):
+    """The table of these races together."""
+    record, every = added_up(names), kept()
+    return table(record, [line for line in every if line["race"] in record["race"]], every)
+
+
+def table(record, lines, every):
+    """The result of a race (record) from its forks' lines, with every fork kept beside: the mean over the deciding spots, the bad ones, then each spot, the worst first."""
+    changes, developed_on = record["changes"], record["developed on"]
     of = lambda spot: [line for line in lines if (line["case"], line["kind"]) == spot]
     played = lambda found, role: [line for line in found if "crashed" not in line and line["role"] == role]
     part = lambda spot: part_of(*spot, changes, developed_on)
-    won = {spot: wins(of(spot)) for spot in dict.fromkeys((line["case"], line["kind"]) for line in lines)}
+    spots = [tuple(spot) for spot in record["spots"]]
+    won = {spot: wins(of(spot)) for spot in spots if played(of(spot), "main")}
     scores = {spot: score(*its) for spot, its in won.items()}
     bar = bar_for([sum(its) for its in won.values()])
     is_bad, is_good = (lambda spot: as_few(won[spot][0], sum(won[spot])) <= bar), (lambda spot: as_few(won[spot][1], sum(won[spot])) <= bar)
     names = lambda found: ", ".join(" ".join(spot) for spot in found) or "none"
-    every = kept()
-    out = [f"{idea.text} ({idea.commit}) against {against.text} ({against.commit}); on top of {' '.join(SETTINGS)}; {WORKERS} workers on {socket.gethostname()}; suite {suite_code()[0]}",
+    (idea, main), (idea_at, main_at) = record["arms"], record["commits"]
+    out = [f"{idea} ({idea_at}) against {main} ({main_at}); with {' '.join(record['flags'][1])}; {record['workers']} workers; suite {record['suite']}; {', '.join(record['race'])}",
            "duels won v lost; a spot's score is the share won"]
     for name, its, why in (("OVERALL", "decides", f"a change of {changes}: decided by {', '.join(DECIDE[changes])}"), ("checks", "checks", "for harm, decides nothing"),
                            ("developed on", "developed on", f"{', '.join(developed_on)}: decides nothing")):
@@ -486,9 +517,10 @@ def table(lines, idea, against, changes, developed_on=()):
             row += f" | wall {share(mine)} v {share(theirs)}, front {front_share(mine, fronts)} v {front_share(theirs, fronts)}, kfps {speed(mine)} v {speed(theirs)}, judged {judging(mine)} v {judging(theirs)}, GB {peak(mine)} v {peak(theirs)}, live saves {live(mine)} v {live(theirs)}"
         out.append(row)
     out.append("NOT SHOWN, and no bad spot, never mean no harm, or safe to delete: read how often half as fast would show.")
-    crashed = [line for line in lines if "crashed" in line]
-    if crashed:
-        out.append(f"CRASHED {len(crashed)} forks (the change's count as lost, main's as nothing): " + ", ".join(sorted({f"{line['arm']} {line['case']} {line['kind']}" for line in crashed})))
+    if unplayed := [spot for spot in spots if spot not in won]:
+        out.append(f"{'NO DUELS':14}{names(unplayed)}: nothing is known there, and the mean leaves them out")
+    if crashed := collections.Counter(f"{ROLES[line['role'] == 'main']} at {line['case']} {line['kind']}" for line in lines if "crashed" in line):
+        out.append(f"{'CRASHED':14}{', '.join(f'{who} {times}' for who, times in crashed.items())} (the change's count as lost, main's as nothing)")
     return "\n".join(out)
 
 
@@ -655,8 +687,8 @@ def make_state(name, enter, path):
 def main():
     os.environ.setdefault("SQLITE_TMPDIR", "/dev/shm")  # its big sorts and temporary tables wear the disk otherwise
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=["race", "starts", "cases"])
-    parser.add_argument("idea", nargs="?", default="main")
+    parser.add_argument("command", choices=["race", "verdict", "starts", "cases"])
+    parser.add_argument("idea", nargs="*", default=["main"], help="race: the change; verdict: the races")
     parser.add_argument("--against", help="default: main where the idea's branch left it")
     parser.add_argument("--tier", choices=MINUTES, default="quick")
     parser.add_argument("--changes", choices=DECIDE, help="what the change is to: aim (which save is tried), skill (what a try does) or keeping (which saves are kept, item sets)")
@@ -676,7 +708,9 @@ def main():
         parser.error("--changes aim, skill or keeping: say before the race what the change is to, which says what decides it")
     if args.command == "cases":
         return print(report_cases(arm_of("main")))
-    idea = arm_of(args.idea)
+    if args.command == "verdict":
+        return report("added up" if args.idea[1:] else "again", verdict(args.idea))
+    idea = arm_of(" ".join(args.idea))
     against = arm_of(args.against) if args.against else dataclasses.replace(arm_of(left_main(idea)), text="main")
     chosen = versions(only, full=args.tier == "full" or bool(only), kinds=names(args.kinds))
     if not args.against and (idea.code, idea.flags, idea.aim) == (against.code, against.flags, against.aim):
@@ -688,15 +722,21 @@ def main():
     skills = {group_of(name) for name in developed_on}
     developed_on = tuple(name for name in known if group_of(name) in skills)
     fit_starts((idea, against), [version for version in chosen if Path(version.start).exists()])
-    lines = race(idea, against, chosen, args.tier, args.changes, developed_on)
-    result = table(lines, idea, against, args.changes, developed_on)
+    name = time.strftime("%b%d-%H%M%S")
+    race(name, idea, against, chosen, args.tier, args.changes, developed_on)
+    with open(RACES, "a") as log:
+        log.write(json.dumps(record_of(name, idea, against, chosen, args.changes, developed_on)) + "\n")
+    report(f"{args.tier}{f' only {args.only}' if only else ''}{f' {args.kinds}' if args.kinds else ''}{' relearn counts' if args.relearn_counts else ''}", verdict([name]))
+
+
+def report(how, result):
+    """Prints a table, and keeps it in RESULTS and its first lines in LEDGER: every race, so a lucky one can be seen among how many it is."""
     print(result)
-    when = f"{time.strftime('%F %H:%M')} {args.tier}{f' only {args.only}' if only else ''}{f' {args.kinds}' if args.kinds else ''}{' relearn counts' if args.relearn_counts else ''}"
+    when, (title, _, *said) = time.strftime("%F %H:%M"), result.splitlines()
     with open(RESULTS, "a") as log:
-        log.write(f"{when}\n{result}\n\n")
-    with open(LEDGER, "a") as log:  # every race, so a lucky one can be seen among how many it is
-        log.write(f"{when} | {idea.text} v {against.text} | changes {args.changes} | " + " | ".join(
-            " ".join(line.split()) for line in result.splitlines()[2:] if line.startswith(("OVERALL", "checks", "developed on", "BAD", "GOOD", "MAIN FELL", "CRASHED"))) + "\n")
+        log.write(f"{when} {how}\n{result}\n\n")
+    with open(LEDGER, "a") as log:
+        log.write(" | ".join([f"{when} {how}", title, *(" ".join(line.split()) for line in said if line.startswith(SUMMARY))]) + "\n")
 
 
 if __name__ == "__main__":
