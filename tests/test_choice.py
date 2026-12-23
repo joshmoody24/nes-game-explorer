@@ -3,7 +3,7 @@ import numpy as np
 
 from archive import Archive
 from choice import Choice
-from finds import found_something
+from finds import Taken, found_something
 from states import Store
 
 A, B, C = ("scroll", 0, 0, 1, 1), ("scroll", 0, 0, 1, 0), ("scroll", 0, 0, 5, 5)
@@ -65,6 +65,7 @@ def test_habit_variety_reads_odds_of_another_length_as_a_try_would():
 
 
 def test_a_save_holding_more_than_the_one_it_beats_takes_over_its_tries_and_found_something():
+    better = Taken(1, new=False, state=b"", memory=None, player=(None, None), step=0)
     from explorers import Settings
     from nes import holdings
     settings = Settings(hoard_list="4217")
@@ -81,11 +82,11 @@ def test_a_save_holding_more_than_the_one_it_beats_takes_over_its_tries_and_foun
     archive = archive_holding()
     assert archive.offer(A, b"state", missiles(5)) == "better"
     assert archive.attention.times_chosen[1] == 5
-    assert found_something(archive, 0, [1])
+    assert found_something(archive, [better])
     archive = archive_holding()
     shorter = archive.routes.add(-1, [0])  # the first save's path length is unknown: any route is shorter
     assert archive.offer(A, b"state", missiles(4), path=shorter) == "better"  # the same holdings, shorter: holds no more
-    assert archive.attention.times_chosen[1] == 5 and not found_something(archive, 0, [1])
+    assert archive.attention.times_chosen[1] == 5 and not found_something(archive, [better])
 
 
 def test_a_save_beaten_again_and_again_passes_its_tries_on():

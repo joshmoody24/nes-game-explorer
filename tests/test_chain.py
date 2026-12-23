@@ -12,6 +12,11 @@ import go_explore
 import facts
 import hoard
 import keep
+from finds import Taken
+
+
+def kept_save(index, step, memory):
+    return Taken(index, new=False, state=b"", memory=memory, player=(None, None), step=step)
 
 
 def tally_with_gained(gained, size=4096):
@@ -30,9 +35,9 @@ def test_an_acquisition_waits_for_the_first_kept_save_holding_exactly_its_value(
     rows = list(range(100, 110))
     pending, acquired = set(), {}
     pickup = SimpleNamespace(acquired=[(1, 16)])  # its try kept no save holding it
-    assert go_explore.confirm_acquisitions(pending, pickup, [(1, 5, memory(0))], acquired, rows) == []
+    assert go_explore.confirm_acquisitions(pending, pickup, [kept_save(1, 5, memory(0))], acquired, rows) == []
     later = SimpleNamespace(acquired=[])
-    assert go_explore.confirm_acquisitions(pending, later, [(2, 9, memory(20)), (3, 7, memory(16))], acquired, rows) == [(103, 1, 16)]
+    assert go_explore.confirm_acquisitions(pending, later, [kept_save(2, 9, memory(20)), kept_save(3, 7, memory(16))], acquired, rows) == [(103, 1, 16)]
     assert pending == set()
 
 
@@ -53,7 +58,7 @@ def test_an_item_bit_below_the_highest_is_still_an_acquisition():
     pending, acquired, noted = set(), {}, []
     for value, row in ((16, 100), (20, 101), (17, 102), (16, 103)):
         try_ = SimpleNamespace(acquired=[(1, value)])
-        noted += go_explore.confirm_acquisitions(pending, try_, [(row - 100, 3, memory(value))], acquired, list(range(100, 110)))
+        noted += go_explore.confirm_acquisitions(pending, try_, [kept_save(row - 100, 3, memory(value))], acquired, list(range(100, 110)))
     assert noted == [(100, 1, 16), (101, 1, 20), (102, 1, 17)]
     seen = explorers.seeing((np.array([16], np.uint8),) * 2, np.array([20], np.uint8))  # a worker that saw both
     assert explorers.brings(np.array([17], np.uint8), seen).tolist() == [True]
@@ -289,7 +294,7 @@ def test_a_pickup_made_before_a_mark_but_confirmed_after_it_doesnt_bring_the_byt
     memory[4218] = 5
     pending, acquired, in_play = set(), {}, {}
     came_back = []
-    for at, (picked_up, changed, kept) in enumerate([([(4218, 5)], (), []), ((), {4218}, []), ((), (), [(0, 3, memory)])], start=10):
+    for at, (picked_up, changed, kept) in enumerate([([(4218, 5)], (), []), ((), {4218}, []), ((), (), [kept_save(0, 3, memory)])], start=10):
         try_ = SimpleNamespace(acquired=picked_up, in_play=changed)
         came_back += [b for _, b, _ in go_explore.confirm_acquisitions(pending, try_, kept, acquired, [100]) if hoard.returned(in_play, b)]
         in_play |= dict.fromkeys(go_explore.newly_outside(try_, in_play, pending), at)

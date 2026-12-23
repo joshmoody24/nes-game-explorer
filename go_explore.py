@@ -20,7 +20,7 @@ import replay
 import replay_cache
 import served
 from choice import Choice
-from finds import found_something
+from finds import found_something, take_in
 from journal import Journal
 from routes import ROOT
 import json
@@ -45,8 +45,7 @@ import game
 import grading
 from archive import Archive
 import keep
-from nes import first_drift, sprite_look, world_position
-from places import room_of
+from nes import first_drift, sprite_look
 import states
 import supplies
 from states import Store
@@ -159,14 +158,14 @@ def confirm_acquisitions(pending, segment, kept, acquired, rows):
     Acquisitions to note: [(row of the first kept save holding it, byte, value)]. The pickup's own try often keeps no
     save holding it (its places are old, and an item isn't hoarded yet), so one waits in pending ({(byte, value)}) for
     the first kept save of any later try holding exactly the new value (bits of another item would differ).
-    kept: [(archive index, step of the try, memory)] of the try's kept saves;
+    kept: the try's kept saves (finds.Taken);
     acquired: {byte: what the run acquired of it (explorers.brings)}, updated with what's returned.
     """
     new = lambda b, v: brings(v, acquired.get(b, NOTHING_SEEN))
     pending |= {(b, v) for b, v in segment.acquired or () if new(b, v)}
     found = []
     for b, v in sorted(pending):
-        holders = [(step, rows[i]) for i, step, memory in kept if memory[b] == v]
+        holders = [(save.step, rows[save.index]) for save in kept if save.memory[b] == v]
         if holders and noted(acquired, b, v):
             found.append((min(holders)[1], b, v))
     pending -= {(b, v) for b, v in pending if not new(b, v)}
@@ -710,43 +709,22 @@ def explore_chunk(explorer, args, run_dir):
                     archive.adopt_anchor(look, origin)
                 gaps.extend(segment.gaps)
                 _, number, chosen_at = queued[worker_index].popleft()
-                start_path = archive.paths[segment.start]
-                outcomes = []  # what offer made of each find
                 if segment.watched or segment.milestones or segment.blips:  # per try: kept saves lose what a dominated save saw (a damaged Kraid that cost missiles)
                     with open(run_dir / "watch.jsonl", "a") as side:
                         side.write(json.dumps({"frames": journal.frames(frames)} | segment.watched | noted_milestones(
                             run_dir, emulator, segment, journal.frames(frames))) + "\n")
-                parent_state = archive.state(segment.start)  # b"" once retired: its children are tallied without a step
-                parent_memory = emulator.memory(parent_state).copy() if parent_state else None
-                kept = []  # (archive index, step of the try, memory) of the saves this try kept
-                kept_indices = []  # every save this try kept
-                for (place, alike), (state, length, held, position, look) in segment.candidates:
-                    if segment.hoard_list != settings.hoard_list:  # explored before a relearn
-                        held = GAME.holdings(emulator.memory(state), settings)
-                    # Saves past the step a respawn re-placed the try (or whose start's lineage respawned) carry it.
-                    respawned = archive.respawned[segment.start] or (
-                        segment.respawned_at is not None and length - archive.path_length(segment.start) > segment.respawned_at)
-                    outcomes.append(archive.offer(place, state, held, segment.start, style=segment.style,
-                                                  look=look, path=
-                                                  None if start_path is None else archive.routes.add(start_path, segment.actions[:length - archive.routes.length[start_path]]),
-                                                  position=position, respawned=respawned, copy_kind=alike))
-                    if outcomes[-1]:
-                        memory = emulator.memory(state)
-                        hoard.count(archive.tally, parent_memory, memory, room_of(place))
-                        player = (None, None) if position is None else world_position(position, emulator.scroll(state), memory, settings)
-                        journal.save(len(archive.places) - 1, frames, number, memory, player)
-                        kept_indices.append(len(archive.places) - 1)
-                        if start_path is not None:
-                            kept.append((len(archive.places) - 1, length - archive.routes.length[start_path] - 1, memory))
-                        why = "the game is beaten" if place == BEATEN else grader.saw(memory)
-                        if why:
-                            # The save that passed, as small files: the run's final video.
-                            passed = len(archive.places) - 1
-                            (run_dir / "goal.steps").write_bytes(bytes(archive.routes.buttons(archive.paths[passed])))
-                            (run_dir / "goal.state").write_bytes(state)
-                            print(f"stopping: {why} after {time.perf_counter() - started:.0f}s", flush=True)
-                            deadline = time.perf_counter()
-                confirmed = confirm_acquisitions(pending, segment, kept, acquired, archive.rows)
+                kept = []
+                for save in take_in(archive, emulator, settings, segment):
+                    journal.save(save.index, frames, number, save.memory, save.player)
+                    kept.append(save)
+                    why = "the game is beaten" if archive.places[save.index] == BEATEN else grader.saw(save.memory)
+                    if why:
+                        # The save that passed, as small files: the run's final video.
+                        (run_dir / "goal.steps").write_bytes(bytes(archive.routes.buttons(archive.paths[save.index])))
+                        (run_dir / "goal.state").write_bytes(save.state)
+                        print(f"stopping: {why} after {time.perf_counter() - started:.0f}s", flush=True)
+                        deadline = time.perf_counter()
+                confirmed = confirm_acquisitions(pending, segment, kept if archive.paths[segment.start] is not None else [], acquired, archive.rows)
                 for row, b, v in confirmed:
                     journal.acquired(row, b, v, frames)
                     if hoard.returned(in_play, b):
@@ -759,9 +737,7 @@ def explore_chunk(explorer, args, run_dir):
                 if (confirmed or outside) and (hoard.item_listing(archive.tally, items_with(inherited, archive.tally, freezes, in_play))
                                                != hoard.item_entries_listed(archive.hoard_list)):
                     learned_at = -math.inf  # a new item byte, or one found to count, counts at once
-                new_places = [place for ((place, _), _), outcome in zip(segment.candidates, outcomes) if outcome == "new"]
-                found = found_something(archive, len(new_places), kept_indices)
-                journal.tried(number, segment.start, chosen_at, worker_index, frames, len(new_places), segment.died, found)
+                journal.tried(number, segment.start, chosen_at, worker_index, frames, sum(save.new for save in kept), segment.died, found_something(archive, kept))
                 cap.hold()  # after the try's saves, stamped at their frames: a replay prunes after them (replay.Fold.through)
                 journal.taken(frames)
                 forgetting.after_a_try(start for queue in queued for start, *_ in queue)
