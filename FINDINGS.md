@@ -12608,7 +12608,7 @@ From the group's saves it plays the same starts and seeds five ways: their own h
 |---|---|---|---|
 | 55 strong Kraid-dead saves beside the lift, E-1: keeping | **keeping** (likely) | 42-64 | 27 tries reached Brinstar strong, 0 would be kept; 888 stood on new ground, 3 kept; all lost to one with missile room 100 v 95 |
 | 61 strong saves under the blocks of (14,6), first errands seed: buttons | **buttons** (sure) | 46-50 | Up 0.02% a draw; a block changed in 33 of 2,000 tries at even odds, 0 with their own habits; those tries all pressed Up |
-| 24 at (21,7), P1's fork at 8,137M: tries | **tries** (likely) | 66 | 31 tries ever, of 28.4M; 1 in 16 makes a kept step onto new ground |
+| 24 at (21,7), P1's fork at 8,137M: tries | **tries** (likely) | 66 | at least 80 tries, of 28.4M (*corrected: it said "31 tries ever", which left out the tries of the saves these replaced*); 1 in 33 makes a kept step onto new ground |
 | 129 facing Kraid with 20-59 energy, P1 at its end: strength | **strength** (likely) | 43 | 10% of tries die, 0 with energy and missiles lent; he is hurt in 12% and 16% |
 | 425 in the Lair's shaft, F4's end: skill? | **skill** (likely) | 59 | nothing in any arm, no step either; all it can say is "more than 543 tries" (known: 13,000 to 72,000) |
 
@@ -12621,3 +12621,14 @@ Also F4's first errands seed (SE-21): **supplies**, energy proven in the big run
 - Why a fight is lost over many saves, but by its steps (hit points, dying).
 - Saves the cap pruned, and finds of these tries competing with each other.
 - A run that proved no supply (older ones): name them with --supplies.
+
+**Reviewed and mended the same day** (branch wall-review; the first version above could have let a void trial through or refused a good one):
+- `kept` said ok with 12 arrivals and none kept. Now each link is ok (shown to work), NO (shown broken) or ? (not shown), told by the 95% range.
+- `buttons` guessed which button was to blame, and refused runs with --odd-tries, which mends it. Now it tests: the same tries with only the lost buttons given back. That took the place of the arms "even odds" and "supplies cut".
+- "Keeping" was named where the goal was already won, and tries were counted for the saves alive now only. The line of saves before them counts too, as long as it was as strong: 80 at (21,7), 110 with a little less asked of them, against 31.
+- `alive` said NO at the Long Beam's door (P1, 961M; 92% of tries die, 10 of 11 saves under 10 energy), where the suite passed 10 times in 10. Now NO only when no try gets anywhere either.
+
+**Tried on four spots nobody had tuned it on, answers written first** (~/metroid-work/wall/probes/UNSEEN.md): 2 right, 2 missed.
+- Ridley (OR3, 1,280M) and the Bombs' door (P1, 985M), both known to be passed: no link says NO, right; 2 kills in 12,000 tries, both kept (known: 1 in 5,400). The first look at Ridley also showed a kill left out, because the group itself stands where he dies: mended.
+- The Long Beam's door, known to be buttons: it says strength, and names SELECT as lost without being able to show it matters. A pass takes 17,700 tries, it plays 4,000. **A wall that takes more than about 1,000 tries to pass can be named wrongly.**
+- Tourian's first rooms, known to be health: it says buttons (RIGHT is lost: 9% reach new ground, 32% with it given back), and strength is NO as well. My case was unclean: the known deaths are at (7,4), these saves stand in rows 3 to 5.
