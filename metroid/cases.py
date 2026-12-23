@@ -22,11 +22,11 @@ from metroid.memory import CURRENT_MISSILES, GAME_MODE, ITEMS, PLAYING, ROOM_X, 
 
 BRINSTAR, NORFAIR, KRAIDS_LAIR, TOURIAN, RIDLEYS_LAIR = range(5)
 BOMBS, LONG_BEAM, ICE_BEAM = 0x01, 0x04, 0x80
-OR3 = "~/pairs/OR3.sqlite"  # hands-off from power-on, Dec 19
-F1 = "~/pairs/F1.sqlite"  # hands-off from power-on, Dec 20
-F4 = "~/pairs/F4.sqlite"  # hands-off on from OR3's saves, Dec 21
-P1 = "~/games/P1.sqlite"  # one hands-off run from power-on with F4's rules, Dec 22
-SCOUT = "~/scout/scout1.sqlite"  # a diagnostic scout on from F4's post-Kraid saves, hand-picked: alone starts only
+OR3 = "~/explorer/runs/OR3.sqlite"  # hands-off from power-on, Dec 19
+F1 = "~/explorer/runs/F1.sqlite"  # hands-off from power-on, Dec 20
+F4 = "~/explorer/runs/F4.sqlite"  # hands-off on from OR3's saves, Dec 21
+P1 = "~/explorer/runs/P1.sqlite"  # one hands-off run from power-on with F4's rules, Dec 22
+SCOUT = "~/explorer/runs/scout1.sqlite"  # a diagnostic scout on from F4's post-Kraid saves, hand-picked: alone starts only
 
 
 def spot(memory):

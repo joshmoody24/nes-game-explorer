@@ -3,7 +3,7 @@ only suits Metroid. S1 played with plain defaults, not the suite's settings, so 
 where tries didn't inherit button odds, so its saves have none (no_habits): a change of skill isn't judged on them."""
 MODE, WORLD, STAGE, PLAYING = 0x770, 0x75F, 0x75C, 1
 AREA, PAGE, MARIO_X, MARIO_Y = 0x750, 0x6D, 0x86, 0xCE
-S1 = "~/games/S1.sqlite"  # hands-off, Dec 20-21
+S1 = "~/explorer/runs/S1.sqlite"  # hands-off, Dec 20-21
 
 level = lambda memory: (int(memory[WORLD]) + 1, int(memory[STAGE]) + 1) if memory[MODE] == PLAYING else (0, 0)
 
