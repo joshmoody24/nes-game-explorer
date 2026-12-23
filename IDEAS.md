@@ -37,6 +37,21 @@ Numbers and reports are in FINDINGS.
 | Next run from power-on | the only proof that counts | --odd-tries, --items-return, --item-age, the keep rule; errands once they pass |
 | Options to delete | --gear-items, --borrow-habits, --refill-prior, --even-draw | after the next long run |
 
+## Found again (sweep of every message and note, Dec 23; ideas/forgotten.md has sources)
+
+| idea | what happened to it | why now |
+|---|---|---|
+| A burst of tries for a rare find (J, Nov 25, Dec 21) | never tried | the cheapest aim idea left: no map needed; F4's saves with both bosses dead led alone for 9M frames |
+| Unusual and pushable draws attention (J, Dec 7) | its halves were tested apart, never together | runs reach the bosses now: give a room where something can be hurt a floor of attention |
+| A value on trial gets a few tries until it's settled; review old verdicts now and then (J, Dec 7) | never tried | Zelda's sword must be carried to be listed, and listed to be carried |
+| No start scripts: let START be learned (J, Dec 20) | forgotten | Zelda and SMB still begin by a script; --odd-tries shows how a rare press comes back |
+| Hidden walls, combing a room (J) | waited for Zelda runs | dreams with bombs, and actions, can do it |
+| Pick the button style by what pays, per game or stretch (J, Dec 20) | never tried | --odd-tries is one fixed mix; doors, bosses and mazes want different ones |
+| Explain a run with readable models (J, Dec 22) | nothing is dissected since the learned value went | ask it which saves led somewhere, and why |
+| Does Ridley fall without High Jump? | open since the needs map | minutes, offline |
+| Restarted saves starve on an empty screen (--blank-looks) | parked until such a save shows up again; it did, at (14,3) | after the keep rule |
+| Smaller: places below 8 px or of changing size (J); doubting look-alike rooms gradually (J); small variations around an efficient unlock (J); one score board over many games (J) | never tried | when places or games are the question |
+
 ## Waiting for something else
 
 - **What a supply is worth against another** (J: learned value): measure it by lending, 30 energy against 30 missiles. Waits for a clean list of supplies.
