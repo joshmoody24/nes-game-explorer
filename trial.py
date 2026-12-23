@@ -35,6 +35,7 @@ import sys
 import tempfile
 import time
 import tomllib
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import suite
@@ -45,6 +46,8 @@ HOME, KNOWN = suite.EXPLORER / "work/trial", "known"  # results; the folder of s
 RECORD = ("FINDINGS.md", "ACK.md")
 NONE_SEEN = 3.0  # passes a rate can hide at 95% when none was seen
 HALF = 0.5  # of the best arm's forks must be forecast to pass (Josh's coordinator, Dec 23)
+WALL_SECONDS = 40  # of tries, for wall.py: some thousands
+MUST_HOLD = ("alive", "listed", "buttons", "kept")  # wall.py's links that no arm can win without
 MINUTES_TO_OPEN = 20  # a fork's start, judging included, took up to 6 min; past this it hangs
 
 
@@ -192,6 +195,18 @@ def known_states(trial, case):
 
 # --- the rehearsal ---
 
+def look(trial, case, code, folder, run):
+    """What wall.py says stops the group in an arm's archive after its short piece; None where it couldn't look."""
+    if not (HERE / "wall.py").exists():
+        return None
+    steps = [word for name in case.get("rungs", {}) for word in ("--step", f"{name}=case_rung({trial.event!r}, {name!r})(m)")]
+    asked = [str(code / "tools/dev"), "python", "-P", str(HERE / "wall.py"), str(folder / "living.sqlite"), str(run), "--code", str(code), "--group", trial.group or f"case_at({trial.event!r})(m)",
+             "--goal", f"case_passed({trial.event!r})(m)", *steps, "--seconds", str(WALL_SECONDS), "--cores", str(trial.workers + 1), "--json", str(folder / "wall.json")]
+    with open(folder / "log", "a") as log:
+        subprocess.run(asked, cwd=folder, env=environment(trial, code, TMPDIR=str(folder)), stdout=log, stderr=log)
+    return json.loads((folder / "wall.json").read_text()) if (folder / "wall.json").exists() else None
+
+
 def environment(trial, code, **more):
     return os.environ | {"PYTHONPATH": str(code), "PYTHONDONTWRITEBYTECODE": "1", "EXPLORER_GAME": trial.game} | more
 
@@ -219,7 +234,7 @@ def begin(trial, arm, code, start, known, folder):
                                  "job.json", "result.json"], cwd=folder, env=asked, stdout=log, stderr=log)
 
 
-def play_arms(trial, code, start, known, folder):
+def play_arms(trial, case, code, start, known, folder):
     """{arm: what its rehearsal told, or {"crashed": the end of its log}}, all arms side by side."""
     code_copy(folder / "code")
     forks = {arm: begin(trial, arm, code, start, known, folder / arm) for arm in trial.arms}
@@ -231,7 +246,10 @@ def play_arms(trial, code, start, known, folder):
             fork.terminate()
             fork.wait()
     result = lambda arm: folder / arm / "result.json"
-    return {arm: json.loads(result(arm).read_text()) if result(arm).exists() else {"crashed": forks[arm].returncode, "log": (folder / arm / "log").read_text()[-1500:]} for arm in forks}
+    told = {arm: json.loads(result(arm).read_text()) if result(arm).exists() else {"crashed": forks[arm].returncode, "log": (folder / arm / "log").read_text()[-1500:]} for arm in forks}
+    with ThreadPoolExecutor() as pool:
+        looks = {arm: pool.submit(look, trial, case, code, folder / arm, its["run"]) for arm, its in told.items() if "crashed" not in its}
+    return {arm: its | ({"wall": looks[arm].result()} if arm in looks else {}) for arm, its in told.items()}
 
 
 def judged(trial, told):
@@ -242,7 +260,19 @@ def judged(trial, told):
     links = [same_start(told), *start_holds(trial, control), *(acts(trial, arm, told[arm], control) for arm in told if arm != trial.control)]
     for arm, its in told.items():
         links += [*grader_sees(arm, its), win_is_kept(arm, its), memory_lasts(trial, arm, its)]
-    return links + [true_of_something(control), reach(trial, told)]
+    return links + [*walls(told), true_of_something(control), reach(trial, told)]
+
+
+def walls(told):
+    """wall.py's links in the arms: one broken in every arm refuses the trial; in some, it may be the very thing asked."""
+    if blind := [arm for arm, its in told.items() if not its.get("wall")]:
+        return [Link("wall", None, f"wall.py didn't look at {', '.join(blind)}")]
+    found = {arm: {link["link"]: link for link in its["wall"]["links"]} for arm, its in told.items()}
+    links = []
+    for name in MUST_HOLD:
+        holds = [found[arm][name]["ok"] for arm in found]
+        links.append(Link(name, False if all(ok is False for ok in holds) else True if all(holds) else None, f"\n{'':22}".join(f"{arm}: {found[arm][name]['why']}" for arm in found)))
+    return links
 
 
 def same_start(told):
@@ -321,6 +351,10 @@ def passes_forecast(trial, its):
     budget = trial.frames / its["frames"] * tries
     if its["kept"][-1]:
         return its["kept"][-1] / tries * budget, False
+    if wall := its.get("wall"):  # its tries all start from the group: far more of them than of the piece's
+        did, of = wall["passed"][wall["played as"]].get("the goal", 0), wall["tries"][wall["played as"]]
+        if did:
+            return its["group tries"] / tries * budget * did / of, False
     if trial.odds:
         return its["group tries"] / tries * budget / trial.odds, False
     return NONE_SEEN / tries * budget, True
@@ -359,7 +393,7 @@ def rehearse(path):
     for start in starts:
         folder = Path(tempfile.mkdtemp(prefix="trial-", dir="/dev/shm"))
         try:
-            told = play_arms(trial, code, start, known, folder)
+            told = play_arms(trial, case, code, start, known, folder)
             its = judged(trial, told)
         finally:
             shutil.rmtree(folder, ignore_errors=True)

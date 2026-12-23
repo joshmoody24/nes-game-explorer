@@ -240,7 +240,7 @@ def rehearse(job):
             acts = [[t.row, t.pressed, t.outcomes] for t in score.tries]
     told = score.told()
     write_living(explorer, job["living"], facts, starts)
-    return {"start": start, "acts": acts, "pieces": pieces, "memory": score.memory_used, "true of": score.true_of} | told | {
+    return {"run": explorer.run, "start": start, "acts": acts, "pieces": pieces, "memory": score.memory_used, "true of": score.true_of} | told | {
         "yes": [control(explorer, score, Path(state)) for state in job["yes"]], "no": [control(explorer, score, Path(state)) for state in job["no"]]}
 
 
