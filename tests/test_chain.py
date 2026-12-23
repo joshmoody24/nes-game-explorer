@@ -283,6 +283,20 @@ def test_a_byte_marked_outside_a_pickup_returns_with_a_later_pickup(tmp_path, it
         assert (4218 in (facts.outside_pickups(c, run) or {})) == marked
 
 
+def test_a_pickup_made_before_a_mark_but_confirmed_after_it_doesnt_bring_the_byte_back():
+    """Three tries: picked up, changed outside a pickup, the first kept save holding it."""
+    from types import SimpleNamespace
+    memory = np.zeros(8192, np.uint8)
+    memory[4218] = 5
+    pending, acquired, in_play = set(), {}, {}
+    came_back = []
+    for at, (picked_up, changed, kept) in enumerate([([(4218, 5)], (), []), ((), {4218}, []), ((), (), [(0, 3, memory)])], start=10):
+        try_ = SimpleNamespace(acquired=picked_up, in_play=changed)
+        came_back += [b for _, b, _ in go_explore.confirm_acquisitions(pending, try_, kept, acquired, [100]) if hoard.returned(in_play, b)]
+        in_play |= dict.fromkeys(go_explore.newly_outside(try_, in_play, pending, items_return=True), at)
+    assert not came_back and in_play == {4218: 11}
+
+
 def test_facts_from_when_a_byte_was_marked_once_take_it_again(tmp_path):
     c = facts.connect(tmp_path / "facts.sqlite")
     with c:

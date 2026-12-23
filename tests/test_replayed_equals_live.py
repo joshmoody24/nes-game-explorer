@@ -482,6 +482,22 @@ def test_a_fork_under_another_keep_rule_replays_each_chunk_by_the_rule_it_ran_by
         connection.close()
 
 
+def test_a_clock_first_found_by_a_later_chunk_never_counts_as_an_item(tmp_path, monkeypatch):
+    """It changes while nobody plays, which 0 says (hoard.returned): the facts said when the chunk began."""
+    script = Script(1)
+    explorer, connection, order = begun(script, tmp_path / "facts.sqlite", monkeypatch)
+    try:
+        go_explore.take_order(explorer, order(0))
+        connection.execute("DELETE FROM outside_pickups")  # a run from before they were noted
+        connection.commit()
+        resumed = go_explore.Explorer(connection, explorer.emulator, explorer.settings, 1, 1, explorer.start, go_explore.resumed(connection, 1))
+        go_explore.take_order(resumed, order(1))
+        assert resumed.archive.in_play[CLOCK] == 0 and facts.outside_pickups(connection, 1)[CLOCK] == 0
+    finally:
+        states.use(None)
+        connection.close()
+
+
 def test_the_seeds_cover_what_broke_resumes(request, coverage_folder):
     """A positive control: the sequences above pruned, relearned lists adding entries, kept saves of a second kind,
     marked item entries not gear (--gear-items), replaced a place's save with a healthier one it didn't beat (one of
