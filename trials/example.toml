@@ -1,8 +1,7 @@
-# Ridley by even draws: known from the suite, so it shows what a trial says of a harmless option at a spot main passes often.
+# Ridley with half the tries by other buttons: known from the songs' forks, at a spot main passes often.
 kind = "part"
-question = "Does one draw at even odds a try, on average, kill Ridley sooner?"
+question = "Do tries that drop their line's button habits kill Ridley sooner?"
 base = "main"
-both = "--keep-saves 10000000"
 control = "plain"
 starts = ["or3-1280M"]
 event = "ridley"
@@ -10,9 +9,7 @@ aimed = true
 frames = 40_000_000
 rounds = 12
 least = "twice as fast"
-worlds = "pretend games have no inherited button habits"
-before = "an example: Ridley under --even-draw is known"
 
 [arms]
 plain = ""
-even = "--even-draw"
+odd = "--odd-tries"

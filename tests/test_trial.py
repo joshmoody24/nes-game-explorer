@@ -36,13 +36,13 @@ def asked(tmp_path):
 
 def looked(**broken):
     told = [{"link": name, "ok": broken.get(name, True), "why": name} for name in links.MUST_HOLD]
-    return {"links": told, "played as": "own", "passed": {"own": {"the goal": 5}}, "tries": {"own": 2000}}
+    return {"links": told, "passed": {"own": {"the goal": 5}}, "tries": {"own": 2000}}
 
 
 def arm(buttons):
     """What the rehearsal of a sound arm tells."""
     states = lambda counted: [{"state": "a", "counted": counted, "kept": True, "lived there": 1, "reached": 1, "a rival held": [{}]}]
-    return {"run": 2, "start": {"live saves": 100, "fingerprint": "f", "group": 10, "past already": 0}, "proven": [263], "acts": [[1, 5, "n"], [2, buttons, "n"]],
+    return {"run": 2, "opened": {"live saves": 100, "fingerprint": "f", "group": 10, "past already": 0}, "proven": [263], "acts": [[1, 5, "n"], [2, buttons, "n"]],
             "pieces": [{"tries": 1000}, {"tries": 9000}], "frames": 4_000_000, "memory": [(k * 10**5, GIGA) for k in range(40)], "true of": [0], "steps": ["the event"],
             "group tries": 2000, "made": [5], "kept": [5], "first": [None], "yes": states(True), "no": states(False), "wall": looked()}
 
@@ -54,6 +54,12 @@ def told():
 
 def refused(asked, told):
     return {link.name for link in links.judged(asked, told) if link.ok is False}
+
+
+def doubted(asked, told):
+    """The links nobody can vouch for, of a trial that isn't refused."""
+    assert not refused(asked, told)
+    return {link.name for link in links.judged(asked, told) if link.ok is None}
 
 
 def test_a_sound_trial_is_let_through(asked, told):
@@ -73,7 +79,7 @@ def test_main_against_main_is_let_through_only_when_said_and_only_while_alike(as
 
 
 def test_a_start_past_the_mark_is_refused(asked, told):
-    told["plain"]["start"]["past already"] = 3
+    told["plain"]["opened"]["past already"] = 3
     assert refused(asked, told) == {"start"}
 
 
@@ -90,7 +96,9 @@ def test_a_grader_that_counts_look_alikes_is_refused(asked, told):
 def test_wins_that_are_all_thrown_away_are_refused(asked, told):
     told["even"]["yes"][0]["kept"] = False
     assert not refused(asked, told)  # it kept one of its own
-    told["even"]["kept"] = [0]
+    told["even"].update(made=[40], kept=[1])
+    assert refused(asked, told) == {"a win is kept: even"}  # one in 40 is as good as none
+    told["even"].update(made=[5], kept=[0])
     assert refused(asked, told) == {"a win is kept: even"}
 
 
@@ -121,36 +129,63 @@ def test_arms_whose_judges_proved_different_supplies_are_doubted(asked, told):
 def test_too_few_tries_for_a_win_to_show_is_refused_unless_said_why(asked, told):
     few = dataclasses.replace(asked, frames=100_000)
     assert refused(few, told) == {"reach"}
-    assert not refused(dataclasses.replace(few, anyway="a look, not a race"), told)
+    assert doubted(dataclasses.replace(few, anyway="a look, not a race"), told) == {"reach"}
 
 
 def test_a_pass_nobody_has_seen_needs_odds_and_these_decide(asked, told):
     for its in told.values():
         its["kept"], its["wall"]["passed"] = [0], {"own": {}}
     assert refused(asked, told) == {"reach"}
-    assert not refused(dataclasses.replace(asked, odds={"plain": 5_000}, odds_from="the record"), told)  # 20,000 tries from the group in the budget
+    assert doubted(dataclasses.replace(asked, odds={"plain": 5_000}, odds_from="the record"), told) == {"reach"}  # nobody measured it; 20,000 tries from the group in the budget
     assert refused(dataclasses.replace(asked, odds={"plain": 72_000, "even": 72_000}, odds_from="the record"), told) == {"reach"}
 
 
 def test_arms_that_differ_in_two_things_or_in_nothing_say_why(asked):
     control = {"item_age": False, "even_draw": False}
     ok = lambda settings, **said: links.fair(dataclasses.replace(asked, **said), {"plain": control, "even": control | settings})[0].ok
-    assert ok({"even_draw": True}) and not ok({}) and not ok({"even_draw": True, "item_age": True})
-    assert ok({}, same="why") and ok({"even_draw": True, "item_age": True}, together="why")
+    assert ok({"even_draw": True}) is True and ok({}) is ok({"even_draw": True, "item_age": True}) is False
+    assert ok({}, same="why") is ok({"even_draw": True, "item_age": True}, together="why") is None  # a sentence is no proof
 
 
-def test_a_loss_in_a_pretend_game_is_a_question_and_a_win_says_nothing(asked):
-    settings = {"plain": {"even_draw": False}, "even": {"even_draw": True}}
-    games = lambda even, known=("even_draw",): {arm: {"known": list(known), "tries": {"FAR_KEY": tries}} for arm, tries in (("plain", list(range(100, 120))), ("even", even))}
-    ok = lambda *its: links.pretend_games(asked, settings, games(*its))[0].ok
-    assert ok(list(range(20))) and ok(list(range(100, 120))) and ok(list(range(200, 220))) is None and ok(list(range(20)), ()) is None
-    assert links.pretend_games(asked, settings, {})[0].ok is None and links.pretend_games(dataclasses.replace(asked, worlds="no habits there"), settings, {})[0].ok
+def test_a_rule_that_loses_a_pretend_game_is_asked_about_though_both_arms_have_it():
+    today = {"item_age": False, "even_draw": False}
+    def ok(tries, known=("item_age",), **both):
+        settings = {links.TODAY: today, "plain": today | both, "even": today | both}
+        games = {arm: {"known": known, "tries": {"FAR_KEY": list(range(100, 120)) if arm == links.TODAY else tries}} for arm in settings}
+        return {link.ok for link in links.pretend_games(settings, games)}
+    assert ok(range(200, 220), item_age=True) == {None}  # slower than today
+    assert ok(range(20), item_age=True) == ok(range(100, 120), item_age=True) == {True}
+    assert ok(range(20), item_age=True, even_draw=True) == {None}  # an option these games don't know
 
 
-def test_an_option_in_the_record_needs_a_reason(asked):
-    record = {"FINDINGS.md": "tried --even-draw: even\nand --even-drawn too"}
-    assert not links.in_the_record(asked, record).ok and links.in_the_record(dataclasses.replace(asked, before="new start"), record).ok
+def test_an_option_in_the_record_is_shown(asked):
+    new = links.in_the_record(asked, {"FINDINGS.md": "tried --even-draw: even\nand --even-drawn too"})
+    assert new.ok is None and "tried --even-draw: even" in new.said and "even-drawn" not in new.said
     assert links.in_the_record(asked, {"FINDINGS.md": "--even-drawn"}).ok
+
+
+def test_an_option_in_both_arms_is_refused_until_something_compared_it_with_today(asked):
+    today = {"odd_tries": False, "even_draw": False}
+    settings = {links.TODAY: today, "plain": today | {"odd_tries": True}, "even": today | {"odd_tries": True, "even_draw": True}}
+    ok = lambda known=(), compared={}: [link.ok for link in links.in_both_arms(asked, settings, {"plain": {"known": known}}, compared)]
+    assert ok() == [False] and ok(known=["odd_tries"]) == ok(compared={"odd_tries": "suite race 1"}) == [None]
+    assert links.in_both_arms(asked, settings | {"plain": today, "even": today | {"even_draw": True}}, {"plain": {"known": ()}}, {}) == []
+
+
+def test_what_races_and_trials_compared_is_read_from_what_they_wrote(tmp_path, monkeypatch):
+    race = lambda name, *flags: json.dumps({"race": name, "flags": [["--keep-saves", "9", *flags], ["--keep-saves", "9"]]})
+    (tmp_path / "races").write_text("\n".join([race("A", "--odd-tries"), race("B", "--two", "--at-once"), race("C")]))
+    monkeypatch.setattr(trial.suite, "RACES", tmp_path / "races")
+    monkeypatch.setattr(trial, "HOME", tmp_path)
+    (tmp_path / "ages").mkdir()
+    trial.write_once(tmp_path / "ages/verdict-1.json", {"arms": {"age": [["item_age"], "WORSE"], "all": [["x", "y"], "BETTER"]}})
+    assert trial.compared() == {"odd_tries": "suite race A", "item_age": "trial ages: WORSE"}
+
+
+def test_a_result_is_never_written_over(tmp_path):
+    trial.write_once(tmp_path / "result", {})
+    with pytest.raises(FileExistsError):
+        trial.write_once(tmp_path / "result", {})
 
 
 @pytest.mark.parametrize("change, said", [(("least =", "less ="), "no least, unknown less"), (('control = "plain"', 'control = "main"'), "control"), (('kind = "part"', 'kind = "small"'), "kind")])
@@ -220,7 +255,7 @@ def rehearsed(tmp_path, monkeypatch):
     path, home = tmp_path / "fair.toml", tmp_path / "home"
     path.write_text(FILE)
     (home / "fair").mkdir(parents=True)
-    (home / "fair/rehearsal.json").write_text(json.dumps({"file": trial.file_hash(path), "holds": True, "minutes a fork": 5, "commit": "c" * 40, "says": "READY"}))
+    (home / "fair/rehearsal-1.json").write_text(json.dumps({"file": trial.file_hash(path), "holds": True, "minutes a fork": 5, "commit": "c" * 40, "says": "READY", "began": 1, "apart": {"even": ["even_draw"]}}))
     monkeypatch.setattr(trial, "HOME", home)
     monkeypatch.setattr(trial, "start_of", lambda _, start: start)
     monkeypatch.setattr(trial.write_budget, "left_inside", lambda: 7 * GIGA)
@@ -230,7 +265,7 @@ def rehearsed(tmp_path, monkeypatch):
 
 def ended(job, arm):
     passed = {"frames": 1000 + job["seed"], "seconds": 1, "tries": 5} if arm == "even" else None
-    return {"first": [passed], "frames": 1000 if passed else job["frames"], "seconds": 60, "live saves": 3, "peak": GIGA}
+    return {"opened": {"live saves": 3, "fingerprint": "f"}, "first": [passed], "frames": 1000 if passed else job["frames"], "seconds": 60, "live saves": 3, "peak": GIGA}
 
 
 def test_rounds_are_played_until_the_verdict_and_go_on_where_they_broke_off(rehearsed, monkeypatch):
@@ -239,10 +274,10 @@ def test_rounds_are_played_until_the_verdict_and_go_on_where_they_broke_off(rehe
     with pytest.raises(ZeroDivisionError):
         trial.play(rehearsed)
     kept = trial.HOME / "fair"
-    assert len((kept / "forks.jsonl").read_text().splitlines()) == 4 and not (kept / "verdict.txt").exists()
+    assert len((kept / "forks.jsonl").read_text().splitlines()) == 4 and not list(kept.glob("verdict-*"))
     monkeypatch.setattr(trial, "side_by_side", whole)
     trial.play(rehearsed)
-    assert "BETTER: even against plain: 4 v 0 of 4" in (kept / "verdict.txt").read_text() and len((kept / "forks.jsonl").read_text().splitlines()) == 8
+    assert "BETTER: even against plain: 4 v 0 of 4" in next(kept.glob("verdict-*")).read_text() and len((kept / "forks.jsonl").read_text().splitlines()) == 8
 
 
 def test_marks_changed_after_the_rehearsal_are_a_new_trial(rehearsed):
@@ -251,15 +286,15 @@ def test_marks_changed_after_the_rehearsal_are_a_new_trial(rehearsed):
         trial.play(rehearsed)
 
 
-def test_a_fork_that_ends_short_counts_as_crashed(rehearsed, monkeypatch):
+def test_a_fork_that_ends_short_counts_as_crashed(rehearsed, monkeypatch, capsys):
     monkeypatch.setattr(trial, "side_by_side", lambda jobs, *_: {arm: ended(job, arm) | {"first": [None], "frames": 9} for arm, job in jobs.items()})
     trial.play(rehearsed)
-    assert "VOID" in (trial.HOME / "fair/verdict.txt").read_text()
+    assert "VOID" in capsys.readouterr().out and not list(trial.HOME.glob("fair/verdict-*"))  # it compared nothing
 
 
 def test_a_machine_that_drops_out_leaves_its_round_to_the_others(rehearsed, monkeypatch):
     rehearsed.write_text(FILE + '[machines.far]\nssh = "far"\nfolder = "there"\nrounds = 1\ncores = "0-3"\n')
-    note = trial.HOME / "fair/rehearsal.json"
+    note = trial.HOME / "fair/rehearsal-1.json"
     note.write_text(json.dumps(json.loads(note.read_text()) | {"file": trial.file_hash(rehearsed)}))
     def lost(*_):
         raise trial.Lost("no route to host")

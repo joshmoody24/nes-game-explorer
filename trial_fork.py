@@ -195,8 +195,8 @@ def play(job):
     explorer, run_dir, args, score, start = opened(job)
     args.max_frames, args.minutes, began = job["frames"], job["minutes at most"], time.perf_counter()
     go_explore.explore_chunk(explorer, args, run_dir)
-    return score.told() | {"start": start, "seconds": round(time.perf_counter() - began, 1), "live saves": live_saves(explorer.archive), "proven": proven(explorer.archive),
-                           "peak": max((held for _, held in score.memory_used if held), default=None)}
+    return dict(**score.told(), **{"opened": start, "seconds": round(time.perf_counter() - began, 1), "live saves": live_saves(explorer.archive), "proven": proven(explorer.archive),
+                             "peak": max((held for _, held in score.memory_used if held), default=None)})  # dict: a name used twice is an error
 
 
 def rehearse(job):
@@ -212,8 +212,8 @@ def rehearse(job):
                        "group tries": score.group_tries - before[2]})
     beside("starts").write_living(explorer.connection, explorer.run, explorer.archive, job["living"])
     controls = {kind: [control(explorer, score, Path(state)) for state in job[kind]] for kind in ("yes", "no")}
-    return score.told() | controls | {"run": explorer.run, "start": start, "acts": [[t.row, t.pressed, t.outcomes] for t in score.tries[:pieces[0]["tries"]]], "pieces": pieces,
-                                      "memory": score.memory_used, "true of": score.true_of, "live saves": live_saves(explorer.archive), "proven": proven(explorer.archive)}
+    return dict(**score.told(), **controls, **{"run": explorer.run, "opened": start, "acts": [[t.row, t.pressed, t.outcomes] for t in score.tries[:pieces[0]["tries"]]], "pieces": pieces,
+                                      "memory": score.memory_used, "true of": score.true_of, "live saves": live_saves(explorer.archive), "proven": proven(explorer.archive)})
 
 
 def control(explorer, score, file):

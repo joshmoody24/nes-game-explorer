@@ -8,9 +8,12 @@ import math
 import re
 import shlex
 
+import numpy as np
+
 import write_budget
 
 NONE_SEEN = 3.0  # passes a rate can hide at 95% when none was seen
+TODAY = "today's rules"  # beside the arms: no option at all
 HALF = 0.5  # of the best arm's forks must be forecast to pass
 MUST_HOLD = ("alive", "listed", "buttons", "kept")  # wall.py's links that no arm can win without
 
@@ -43,28 +46,37 @@ def verdict(links):
 
 # --- from the file alone ---
 
-def of_the_file(trial, settings, record, pretended):
-    """settings: {arm: every setting its options come to}; record: {file name: its text}, of what was tried before; pretended: how the arms
-    did in the pretend games."""
-    return [*fair(trial, settings), in_the_record(trial, record), *pretend_games(trial, settings, pretended)]
+def of_the_file(trial, settings, record, played, compared):
+    """settings: {arm or TODAY: every setting its options come to}; record: {file name: its text}, of what was tried before; played: how
+    they did in the pretend games (trial.pretended); compared: {setting: what set it against its absence} (trial.compared)."""
+    return [*fair(trial, settings), in_the_record(trial, record), *pretend_games(settings, played), *in_both_arms(trial, settings, played, compared)]
 
 
-def pretend_games(trial, settings, pretended):
-    """Gate zero. A win there counts for nothing (one rule won there and was dead on the real archive the same day); a loss is a question."""
-    if not pretended:
-        return [Link("pretend games", True if trial.worlds else None, f"not played: {trial.worlds or 'name worlds, or say why the idea cannot be said there'}")]
-    from scipy.stats import mannwhitneyu
-    links, control = [], pretended[trial.control]
-    for arm, its in pretended.items():
-        if arm == trial.control:
+def in_both_arms(trial, settings, played, compared):
+    """What the arms share and today's rules don't have: no verdict of this trial can show its harm, so another comparison must."""
+    unseen = "in every arm, so this trial can't show its harm; "
+    links = []
+    for name, value in settings[trial.control].items():
+        if value == settings[TODAY][name] or any(settings[arm][name] != value for arm in trial.arms):
             continue
-        differs = [name for name, value in settings[arm].items() if value != settings[trial.control][name]]
-        if not set(differs) <= set(its["known"]):
-            links.append(Link(f"pretend: {arm}", None, f"a pretend game doesn't know {', '.join(differs)}: say in worlds why it can't be said there"))
-            continue
-        lost = [world for world, tries in its["tries"].items() if mannwhitneyu(tries, control["tries"][world], alternative="greater").pvalue < 0.05]
-        links.append(Link(f"pretend: {arm}", None if lost else True, f"slower to the goal in {', '.join(lost)}: why?" if lost else "nowhere slower to the goal"))
+        shown = [by for by in ("the pretend games" if name in played[trial.control]["known"] else None, compared.get(name)) if by]
+        links.append(Link(f"shared: {name}", None if shown else False, unseen + (f"compared with today's rule by {' and '.join(shown)}" if shown else "nothing has compared it with today's rule: a trial of its own first")))
     return links
+
+
+def pretend_games(settings, played):
+    """Gate zero, each arm against today's rules: a rule both arms play by shows in no verdict (one that lost here, 287 tries against
+    160, stood in both). A win counts for nothing: one rule won there and was dead on the real archive the same day."""
+    from scipy.stats import mannwhitneyu
+    links, today = [], played[TODAY]
+    for arm in settings.keys() - {TODAY}:
+        differs, its = {name for name, value in settings[arm].items() if value != settings[TODAY][name]}, played[arm]
+        unknown = differs - set(its["known"])
+        slower = [f"{world} ({np.median(tries):.0f} tries v {np.median(today['tries'][world]):.0f})" for world, tries in its["tries"].items()
+                  if mannwhitneyu(tries, today["tries"][world], alternative="greater").pvalue < 0.05 / len(its["tries"])]
+        said = [f"slower to the goal than by today's rules in {', '.join(slower)}: why?"] * bool(slower) + [f"these games don't know {', '.join(sorted(unknown))}"] * bool(unknown)
+        links.append(Link(f"pretend: {arm}", None if said else True, "; ".join(said) or f"nowhere slower than today's rules in {len(its['tries'])} worlds"))
+    return sorted(links, key=lambda link: link.name)
 
 
 def fair(trial, settings):
@@ -75,20 +87,18 @@ def fair(trial, settings):
             continue
         control = settings[trial.control]
         differ = [f"{name} {value} (control {control[name]})" for name, value in settings[arm].items() if value != control[name]]
-        ok = bool(trial.same) if not differ else len(differ) == 1 or bool(trial.together)
-        links.append(Link(f"fair: {arm}", ok, f"differs in {', '.join(differ) or 'nothing'}" + ("" if ok else ": say why in " + ("together" if differ else "same"))))
+        excused = trial.together if differ else trial.same
+        links.append(Link(f"fair: {arm}", True if len(differ) == 1 else None if excused else False, f"differs in {', '.join(differ) or 'nothing'}" + (
+            "" if len(differ) == 1 else f": {excused}" if excused else ": say why in " + ("together" if differ else "same"))))
     return links
 
 
 def in_the_record(trial, texts):
-    """Whether an arm's own option was tried before: the lines of the record that name it."""
+    """Whether an arm's own option was tried before: the lines of the record that name it, to be read before going on."""
     own = {word for options in trial.arms.values() for word in shlex.split(options) if word.startswith("--")}
     found = [f"{name}:{k}: {line.strip()[:150]}" for name, text in texts.items() for k, line in enumerate(text.splitlines(), 1)
              if any(re.search(rf"{re.escape(word)}(?![\w-])", line) for word in own)]
-    if not found:
-        return Link("new", True, "the record names none of the options")
-    return Link("new", bool(trial.before), f"{len(found)} lines of the record name it; " + (f"again because {trial.before}" if trial.before else
-                "say in before why again. The last:\n" + "\n".join(f"{'':22}{line}" for line in found[-5:])))
+    return Link("new", None if found else True, f"{len(found)} lines of the record name it, the last:\n" + "\n".join(f"{'':22}{line}" for line in found[-5:]) if found else "the record names none of the options")
 
 
 # --- from what the arms told ---
@@ -105,8 +115,14 @@ def judged(trial, told):
 
 
 def won(its):
-    """Whether an arm made and kept a win in its short piece: then its whole chain holds, whatever a look at a part of it says."""
-    return its["kept"][-1] > 0
+    """Whether an arm made wins in its short piece and they are kept: that disproves whatever a look at a part of its chain says."""
+    return its["kept"][-1] > 0 and not thrown_away(its)
+
+
+def thrown_away(its):
+    """Whether surely fewer of an arm's own wins are kept than 1 in 5, as wall.py asks."""
+    from scipy.stats import binomtest
+    return its["made"][-1] > 0 and binomtest(its["kept"][-1], its["made"][-1], 0.2, alternative="less").pvalue < 0.025
 
 
 def walls(told):
@@ -122,8 +138,8 @@ def walls(told):
 
 
 def same_start(told):
-    starts = {its["start"]["fingerprint"] for its in told.values()}
-    return Link("same start", len(starts) == 1, f"{'the arms opened the same' if len(starts) == 1 else 'the arms opened different'} {told[next(iter(told))]['start']['live saves']:,} live saves")
+    starts = {its["opened"]["fingerprint"] for its in told.values()}
+    return Link("same start", len(starts) == 1, f"{'the arms opened the same' if len(starts) == 1 else 'the arms opened different'} {told[next(iter(told))]['opened']['live saves']:,} live saves")
 
 
 def same_supplies(told):
@@ -134,7 +150,7 @@ def same_supplies(told):
 
 
 def start_holds(trial, its):
-    start = its["start"]
+    start = its["opened"]
     return [Link("start", not start["past already"], f"{start['past already']:,} of its live saves are past the mark already" if start["past already"] else "nobody in it is past the mark"),
             Link("group", start["group"] > 0 or not trial.starts[0], f"{start['group']:,} of its {start['live saves']:,} live saves are in the group")]
 
@@ -166,7 +182,7 @@ def win_is_kept(arm, its):
     kept, crowded = [state for state in its["yes"] if state.get("kept")], [state for state in its["yes"] if state.get("lived there")]
     lost = [f"{state['state']} (a save there has more: {'; '.join(f'{entry} {theirs:g} v {mine:g}' for entry, (theirs, mine) in list((state['a rival held'] or [{}])[0].items())[:3]) or 'the same, by a shorter path'})"
             for state in its["yes"] if state.get("kept") is False]
-    return Link(f"a win is kept: {arm}", won(its) or (None if kept and lost else bool(kept)), f"{its['kept'][-1]} of the {its['made'][-1]} it made were; {len(kept)} of {len(its['yes'])} stored wins are kept, {len(crowded)} of them offered where somebody lives" + (f"; thrown away: {', '.join(lost)}" if lost else ""))
+    return Link(f"a win is kept: {arm}", won(its) or (False if thrown_away(its) else None if kept and lost else bool(kept)), f"{its['kept'][-1]} of the {its['made'][-1]} it made were; {len(kept)} of {len(its['yes'])} stored wins are kept, {len(crowded)} of them offered where somebody lives" + (f"; thrown away: {', '.join(lost)}" if lost else ""))
 
 
 def true_of_something(its):
@@ -200,19 +216,19 @@ def memory_lasts(trial, arm, its):
                 + ("" if end <= limit else f": it would be killed; ask for {math.ceil(end * 1.2 / 2**30)}G"))
 
 
+SEEN, BY_THE_FILE, AT_MOST = "seen", "by the file", "at most"  # what a forecast rests on
+
+
 def passes_forecast(trial, arm, its):
-    """(passes a fork may expect, whether that is only the most it can be), from the tries of the short piece and the budget."""
+    """(passes a fork may expect, what that rests on), from the tries of the short piece and the budget."""
     tries = sum(piece["tries"] for piece in its["pieces"])
     budget = trial.frames / its["frames"] * tries
+    from_group = its["group tries"] / tries * budget
     if its["kept"][-1]:
-        return its["kept"][-1] / tries * budget, False
-    if wall := its.get("wall"):  # its tries all start from the group: far more of them than of the piece's
-        did, of = wall["passed"][wall["played as"]].get("the goal", 0), wall["tries"][wall["played as"]]
-        if did:
-            return its["group tries"] / tries * budget * did / of, False
-    if arm in trial.odds:
-        return its["group tries"] / tries * budget / trial.odds[arm], False
-    return NONE_SEEN / tries * budget, True
+        return its["kept"][-1] / tries * budget, SEEN
+    if did := its["wall"]["passed"]["own"].get("the goal", 0) if its.get("wall") else 0:  # its tries all start from the group: far more of them than of the piece's
+        return from_group * did / its["wall"]["tries"]["own"], SEEN
+    return (from_group / trial.odds[arm], BY_THE_FILE) if arm in trial.odds else (NONE_SEEN / tries * budget, AT_MOST)
 
 
 def chance(passes):
@@ -220,15 +236,13 @@ def chance(passes):
 
 
 def reach(trial, told):
-    """Whether enough forks of the best arm would pass for a win to show."""
-    said, best, known = [], 0, False
-    for arm, its in told.items():
-        tries = sum(piece["tries"] for piece in its["pieces"])
-        passes, most = passes_forecast(trial, arm, its)
-        best, known = max(best, chance(passes)), known or not most
-        said.append(f"{arm}: {its['group tries'] / tries:.1%} of {tries:,} tries from the group; steps made {its['made']}, kept {its['kept']}; "
-                    f"{'at most ' if most else ''}{chance(passes):.0%} of forks would pass in {trial.frames / 1e6:,.0f}M frames ({passes:.1f} passes)")
-    ok = best >= HALF and (known or None)
-    more = "" if ok else f"; going on anyway: {trial.anyway}" if trial.anyway else "; under half: a longer budget, a nearer start, or say why in anyway" if ok is False \
-        else "; nobody passed, so only the most is known: say in odds how many tries from the group a pass takes, and in odds_from who says so"
-    return Link("reach", bool(trial.anyway) or bool(ok), "\n".join(said + ([f"by the file, a pass takes {trial.odds} tries from the group ({trial.odds_from})"] if trial.odds else [])).replace("\n", f"\n{'':22}") + more)
+    """Whether enough forks of the best arm would pass for a win to show. Odds from the file, and going on anyway, leave it a doubt."""
+    forecasts = {arm: passes_forecast(trial, arm, its) for arm, its in told.items()}
+    enough = {rests_on for passes, rests_on in forecasts.values() if chance(passes) >= HALF}
+    ok = True if SEEN in enough else None if BY_THE_FILE in enough or trial.anyway else False
+    said = [f"{arm}: {told[arm]['group tries']:,} of {sum(piece['tries'] for piece in told[arm]['pieces']):,} tries from the group; steps made {told[arm]['made']}, kept {told[arm]['kept']}; "
+            f"{chance(passes):.0%} of forks would pass in {trial.frames / 1e6:,.0f}M frames ({passes:.1f} passes, {rests_on})" for arm, (passes, rests_on) in forecasts.items()]
+    said += [f"by the file, a pass takes {trial.odds} tries from the group ({trial.odds_from})"] * bool(trial.odds) + [f"going on anyway: {trial.anyway}"] * bool(trial.anyway)
+    said += ["nobody passed, so only the most is known: say in odds how many tries from the group a pass takes, and in odds_from who says so" if AT_MOST in enough else
+             "under half: a longer budget, a nearer start, or say why in anyway"] * (ok is False)
+    return Link("reach", ok, f"\n{'':22}".join(said))

@@ -8,9 +8,9 @@ has shown that the test could answer it.
 The file (every field: class Trial; one to copy: trials/example.toml):
 
     kind = "part"                            # one spot: does the part work? Or "whole": ordinary runs, everything competing (WHAT_IT_SAYS)
-    question = "Do rare even draws kill Ridley sooner?"
+    question = "Do tries without their line's habits kill Ridley sooner?"
     base = "main"                            # the commit both arms play
-    both = "--keep-saves 10000000"           # the options of both
+    both = "--item-age"                      # the options of both, each compared with today's rule before: this trial can't show their harm
     control = "plain"
     starts = ["or3-1280M"]                   # files of starts.py, or <facts file>:<run>
     event = "ridley"                         # a case of <game>/cases.py: what decides, with its rungs and its stored yes and no states
@@ -19,9 +19,10 @@ The file (every field: class Trial; one to copy: trials/example.toml):
     least = "twice as fast"                  # the smallest gain worth having
     [arms]
     plain = ""
-    even = "--even-draw"
+    odd = "--odd-tries"
 
-It refuses (exit 1) unless every link holds: ok, or "?" where the rehearsal couldn't tell, which is said and doesn't pass as ok.
+It refuses (exit 1) unless every link holds: ok, or "?" where the rehearsal couldn't tell, which is said and doesn't pass as ok. Only what a program measured is ok: what the file claims
+(odds, together, same, anyway) is a doubt at best.
 """
 import argparse
 import dataclasses
@@ -31,7 +32,6 @@ import math
 import os
 import random
 import shlex
-import shutil
 import socket
 import subprocess
 import sys
@@ -81,8 +81,6 @@ class Trial:
     machines: dict = dataclasses.field(default_factory=dict)  # that play rounds beside this one: name -> {ssh, folder: a checkout of this commit there, rounds: at once, cores: "0-7"}
     minutes: float = 2  # each arm's short piece of the rehearsal
     tries_to_act: int = 1000  # tries within which an option must have changed something
-    worlds: list | str = ""  # pretend worlds (pretend_worlds.py) to play first, or why the idea can't be said there
-    before: str = ""  # an option already in the record: why again
     odds: dict = dataclasses.field(default_factory=dict)  # where nobody has seen a pass: arm -> tries from the group one takes, and...
     odds_from: str = ""  # ... who says so
     same: str = ""  # why two arms are alike on purpose
@@ -138,9 +136,9 @@ print(json.dumps(dataclasses.asdict(settings) | dataclasses.asdict(go_explore.po
 
 
 def policies(trial, code):
-    """{arm: every setting its options come to, in the arms' own code}."""
+    """{arm or links.TODAY: every setting its options come to, in the arms' own code}."""
     found = {}
-    for arm, options in trial.options.items():
+    for arm, options in (trial.options | {links.TODAY: []}).items():
         asked = subprocess.run([str(code / "tools/dev"), "python", "-c", POLICY, *options], cwd=code, capture_output=True, text=True, env=playing(trial, code))
         if asked.returncode:
             raise Refused(f"{arm}'s options don't work in {code.name}: {asked.stderr.strip().splitlines()[-1]}")
@@ -148,25 +146,36 @@ def policies(trial, code):
     return found
 
 
-PRETEND = """import inspect, json, sys, pretend, pretend_worlds
-worlds, seeds, most, settings = json.loads(sys.argv[1])
-known = {name: settings[name] for name in inspect.signature(pretend.play).parameters if name in settings}
-print(json.dumps({"known": list(known), "tries": {world: [pretend.play(getattr(pretend_worlds, world), seed, most, **known).tries for seed in range(seeds)] for world in worlds}}))"""
-PRETEND_SEEDS, PRETEND_TRIES = 20, 4000  # as checks/pretend_check.py
+PRETEND = """import inspect, json, multiprocessing, os, sys, pretend, pretend_worlds
+seeds, most, settings = json.loads(sys.argv[1])
+known = [name for name in inspect.signature(pretend.play).parameters if name in next(iter(settings.values()))]
+worlds = [name for name, world in vars(pretend_worlds).items() if isinstance(world, pretend.World)]
+def played(job):
+    arm, world, seed = job
+    return pretend.play(getattr(pretend_worlds, world), seed, most, **{name: settings[arm][name] for name in known}).tries
+jobs = [(arm, world, seed) for arm in settings for world in worlds for seed in range(seeds)]
+with multiprocessing.get_context("fork").Pool(len(os.sched_getaffinity(0))) as pool:
+    tries = dict(zip(jobs, pool.map(played, jobs, chunksize=4)))
+print(json.dumps({arm: {"known": known, "tries": {world: [tries[arm, world, seed] for seed in range(seeds)] for world in worlds}} for arm in settings}))"""
+PRETEND_SEEDS, PRETEND_TRIES = 40, 1000  # with 20 seeds a loss of 287 tries against 160 went unseen
 
 
 def pretended(trial, settings, code):
-    """{arm: {"known": the settings a pretend game knows, "tries": {world: tries to its goal, seed by seed}}}, by the arms' own code."""
-    if not isinstance(trial.worlds, list):
-        return {}
-    def played(arm):
-        asked = json.dumps([trial.worlds, PRETEND_SEEDS, PRETEND_TRIES, settings[arm]])
-        told = subprocess.run([str(code / "tools/dev"), "python", "-c", PRETEND, asked], cwd=code, capture_output=True, text=True, env=playing(trial, code))
-        if told.returncode:
-            raise Refused(f"the pretend games {', '.join(trial.worlds)} can't be played by {code.name}: {told.stderr.strip().splitlines()[-1]}")
-        return json.loads(told.stdout.splitlines()[-1])
-    with ThreadPoolExecutor() as pool:
-        return dict(zip(trial.arms, pool.map(played, trial.arms)))
+    """{arm or links.TODAY: {"known": the settings a pretend game knows, "tries": {world: tries to its goal, seed by seed}}}, by the arms' own code."""
+    told = subprocess.run([str(code / "tools/dev"), "python", "-c", PRETEND, json.dumps([PRETEND_SEEDS, PRETEND_TRIES, settings])], cwd=code, capture_output=True, text=True, env=playing(trial, code))
+    if told.returncode:
+        raise Refused(f"the pretend games can't be played by {code.name}: {told.stderr.strip().splitlines()[-1]}")
+    return json.loads(told.stdout.splitlines()[-1])
+
+
+def compared():
+    """{setting: the race or trial that set it, alone, against its absence}, from what suite.py and this program wrote when those ended."""
+    races = [json.loads(line) for line in suite.RACES.read_text().splitlines()] if suite.RACES.exists() else []
+    apart = {race["race"]: set(race["flags"][0]) - set(race["flags"][1]) for race in races}
+    found = {flag.removeprefix("--").replace("-", "_"): f"suite race {name}" for name, flags in apart.items() if len(flags) == 1 for flag in flags if flag.startswith("--")}
+    for file in HOME.glob("*/verdict-*.json"):
+        found |= {differ[0]: f"trial {file.parent.name}: {word}" for differ, word in json.loads(file.read_text())["arms"].values() if len(differ) == 1}
+    return found
 
 
 def start_of(trial, start):
@@ -235,12 +244,12 @@ def side_by_side(jobs, trial, commit, folder, why, minutes):
 
 def rehearse(path):
     """The links of the trial at path, printed as they come; they and all the arms told are kept in HOME."""
-    trial, began, kept = read(path), time.time(), HOME / Path(path).stem
+    trial, began, when, kept = read(path), time.time(), time.strftime("%b%d-%H%M%S"), HOME / Path(path).stem
     commit = commit_of(trial.base)
     known, starts = known_states(trial, case_of(trial)), [start_of(trial, start) for start in trial.starts]
     print(f"{trial.question}\n{trial.base} is {commit[:9]}; {', '.join(f'{arm}: {options or chr(34) * 2}' for arm, options in trial.arms.items())}; both: {trial.both or 'nothing'}\n{WHAT_IT_SAYS[trial.kind]}\n", flush=True)
     settings = policies(trial, suite.code_at(commit))
-    found = links.of_the_file(trial, settings, {name: (HERE / name).read_text() for name in RECORD}, pretended(trial, settings, suite.code_at(commit)))
+    found = links.of_the_file(trial, settings, {name: (HERE / name).read_text() for name in RECORD}, pretended(trial, settings, suite.code_at(commit)), compared())
     print(links.said(found), flush=True)
     minutes = 0  # a fork takes, at the slowest arm's speed
     kept.mkdir(parents=True, exist_ok=True)
@@ -254,13 +263,25 @@ def rehearse(path):
                 looks = pool.map(lambda arm: "crashed" not in told[arm] and look(trial, commit, Path(folder) / arm, told[arm]["run"]), told)
                 told = {arm: its | {"wall": wall or None} for (arm, its), wall in zip(told.items(), looks)}
         name, its = Path(start).stem or "power-on", links.judged(trial, told)
-        (kept / f"rehearsal-{name}.json").write_text(json.dumps(told))
+        write_once(kept / f"told-{when}-{name}.json", told)
         print(f"\nfrom {name}\n{links.said(its)}", flush=True)
         found += its
         minutes = max([minutes] + [trial.frames * arm["pieces"][1]["seconds"] / arm["pieces"][1]["frames"] / 60 for arm in told.values() if "crashed" not in arm])
     print(f"\nabout {minutes:,.0f} minutes a fork, a round being {len(trial.arms)} side by side\n{links.verdict(found)} ({(time.time() - began) / 60:.0f} minutes)", flush=True)
-    (kept / "rehearsal.json").write_text(json.dumps({"file": file_hash(path), "says": links.verdict(found), "commit": commit, "holds": links.hold(found), "minutes a fork": minutes, "links": [dataclasses.asdict(link) for link in found]}, indent=1))
+    apart = {arm: [name for name, value in settings[arm].items() if value != settings[trial.control][name]] for arm in trial.arms if arm != trial.control}
+    write_once(kept / f"rehearsal-{when}.json", {"file": file_hash(path), "says": links.verdict(found), "commit": commit, "holds": links.hold(found), "minutes a fork": minutes, "apart": apart,
+                                                 "began": began, "links": [dataclasses.asdict(link) for link in found]})
     return links.hold(found)
+
+
+def write_once(file, told):
+    """A result is never written over: opening one that is there is an error."""
+    with open(file, "x") as result:
+        json.dump(told, result, indent=1)
+
+
+def last_rehearsal(kept):
+    return max((json.loads(file.read_text()) for file in kept.glob("rehearsal-*.json")), key=lambda its: its["began"], default={})
 
 
 # --- the rounds ---
@@ -268,7 +289,7 @@ def rehearse(path):
 def play(path):
     """Plays rounds until verdict.py says they are over; every fork's line is kept in HOME, so a broken trial goes on where it was."""
     trial, kept = read(path), HOME / Path(path).stem
-    rehearsed = json.loads((kept / "rehearsal.json").read_text()) if (kept / "rehearsal.json").exists() else {}
+    rehearsed = last_rehearsal(kept)
     if not rehearsed.get("holds") or rehearsed["file"] != file_hash(path):
         raise Refused(f"{path} as it is now hasn't passed a rehearsal: --rehearse first (marks changed after a start are a new trial)")
     forks, lines, lock = kept / "forks.jsonl", [], threading.Lock()
@@ -300,8 +321,10 @@ def play(path):
     with ThreadPoolExecutor(len(lanes)) as pool:
         for ended in [pool.submit(lane, machine) for machine in lanes]:
             ended.result()  # a lane that dies unseen would leave a trial that looks whole
+    called = {arm: [rehearsed["apart"][arm], word or verdict.CANT_SAY] for arm, (word, _) in verdict.settled(trial, [line for line in lines if "crashed" not in line])[0].items()}
     result = "\n".join([trial.question, WHAT_IT_SAYS[trial.kind], *verdict.judged(trial, lines), f"(ended: {verdict.over(trial, lines)}; code {rehearsed['commit'][:9]}; rehearsed with {rehearsed['says']})"])
-    (kept / "verdict.txt").write_text(result + "\n")
+    if not any("crashed" in line for line in lines):
+        write_once(kept / f"verdict-{rehearsed['file'][:8]}.json", {"arms": called, "commit": rehearsed["commit"], "said": result})
     print(f"\n{result}", flush=True)
 
 
@@ -344,9 +367,10 @@ def play_round(trial, rehearsed, n, kept):
         told = side_by_side(jobs, trial, rehearsed["commit"], folder, f"round {n}", minutes + MINUTES_TO_OPEN)
         for arm in arms:
             for state in (folder / arm).glob("runs/*/goal.state"):
-                shutil.copy(state, kept / f"{arm}-{n}.state")
+                with open(kept / f"{rehearsed['file'][:8]}-{arm}-{n}.state", "xb") as won:
+                    won.write(state.read_bytes())
     whole = lambda its: its if "crashed" in its or its["first"][-1] or its["frames"] >= trial.frames else {"crashed": "ended short", "log": f"{its['frames']:,} frames"}
-    return [{"file": rehearsed["file"], "round": n, "start": trial.starts[n % len(trial.starts)], "arm": arm, "seed": jobs[arm]["seed"], "machine": socket.gethostname()} | whole(its) for arm, its in told.items()]
+    return [dict(**whole(its), **{"file": rehearsed["file"], "round": n, "start": trial.starts[n % len(trial.starts)], "arm": arm, "seed": jobs[arm]["seed"], "machine": socket.gethostname()}) for arm, its in told.items()]
 
 
 def said(line):
