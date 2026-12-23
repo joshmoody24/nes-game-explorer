@@ -265,9 +265,17 @@ def item_bytes(tally, freezes, in_play=()):
     these bytes' current values, not a running best. Saves in one room are enough: the freeze vouches for an item, as
     nothing does for a supply (game.min_rooms), and the keep rule can't tell an unlisted item's holders from non-holders,
     so they lost and a 2-room test kept the Morph Ball unlisted for up to 417M frames (FINDINGS, start item trap)."""
+    stays = goes_up_and_stays(tally)
+    return sorted({int(b) for f in freezes for b in f if stays[int(b)]} - set(in_play))
+
+
+def goes_up_and_stays(tally):
+    """Whether each byte is of the gained kind, wherever it was held, and not seen dropping (ammo): items, and records of
+    what was done."""
+    if not tally["steps"]:
+        return np.zeros(len(tally["up"]), bool)
     _, gained, _ = byte_roles(tally, min_rooms=1)
-    drops = seen_dropping(tally)
-    return sorted({int(b) for f in freezes for b in f if gained[int(b)] and not drops[int(b)]} - set(in_play))
+    return gained & ~seen_dropping(tally)
 
 
 def why_not_listed(tally, byte):

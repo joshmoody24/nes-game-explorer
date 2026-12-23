@@ -147,18 +147,27 @@ class Evidence:
 
     def judge(self, made, candidates, test):
         """(the candidates that are junk, lines saying what was judged). test: keys -> {key: its answers, each a row of log odds by question}."""
-        due = sorted(key for key in set(candidates) if made >= 2 * self.made.get(key, 0))
+        due = sorted(key for key in set(candidates) if self.due(key, made))
         said = []
         for key, answered in (test(due) if due else {}).items():
-            self.odds[key] = np.clip(self.odds.get(key, 0) + np.reshape(answered, (-1, len(self.questions))).sum(0), -MOST, MOST)
-            self.made[key] = made
+            self.add(key, answered, made)
             best = int(np.argmax(self.odds[key]))
             said.append(f"{key}: {self.verdict(key)} ({self.questions[best]}: {self.odds[key][best]:+.0f}; {len(answered)} answers), judged again at {2 * made} saves made")
         return self.junk() & set(candidates), said
 
+    def due(self, key, made):
+        return made >= 2 * self.made.get(key, 0)
+
+    def add(self, key, answered, made):
+        self.odds[key] = np.clip(self.odds.get(key, 0) + np.reshape(answered, (-1, len(self.questions))).sum(0), -MOST, MOST)
+        self.made[key] = made
+
     def verdict(self, key):
         best = np.max(self.odds.get(key, 0))
         return "proven" if best >= SURE else "junk" if best <= -SURE else "can't tell"
+
+    def proven(self):
+        return {key for key in self.odds if self.verdict(key) == "proven"}
 
     def junk(self):
         return {key for key in self.odds if self.verdict(key) == "junk"}

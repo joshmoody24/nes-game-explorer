@@ -40,6 +40,7 @@ class Archive:
     inherits: Column = field(default_factory=lambda: Column(bool))  # whether each save took over the tries of the save it replaced
     supply_verdicts: Evidence = field(default_factory=Evidence)  # live; what they decided is the stored hoard list
     gear_verdicts: Evidence = field(default_factory=lambda: Evidence(GEAR_QUESTIONS))  # likewise (--gear-items: its NOT_GEAR marks)
+    carried: object = None  # --carried-items: carried.Carried, live likewise (its proven items are in the list), from a process's first chunk on
     active: Column = field(default_factory=lambda: Column(bool))  # False once another visit to the same place beats it
     index: dict = field(default_factory=dict)  # place -> positions of its live visits in the lists above (every place ever kept at has an entry)
     positions: Column = field(default_factory=lambda: Column(object))  # each visit's exact dead-reckoned position (scroll places), or None

@@ -44,6 +44,7 @@ from explorers import BEATEN, NOTHING_SEEN, ROM, SNAPSHOTS, brings, habit_variet
 import game
 import grading
 from archive import Archive
+from carried import Carried
 import keep
 from keep import health
 from nes import first_drift, scroll_neighbours, sprite_look, world_position
@@ -265,6 +266,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--pair-fresh", action="store_true", help="temporary: a save's choice weight also falls, with the same power as with its own tries, with the tries started from the least tried (item entry, room) pair it is of: saves in its room holding one of the item entries it holds (choice.Crowds.least_pair_tries)")
     parser.add_argument("--pair-power", type=float, default=None, help="temporary, with --pair-fresh: the power its fall takes (default: the per-save tries' own, game.choice_power)")
     parser.add_argument("--gear-items", action="store_true", help="temporary: item sets (hoard.items_held: first sightings, room groups, acquisitions) leave out the item entries judged not gear, whose clearing changes how no tries end (supplies.gear_test); hoarded still")
+    parser.add_argument("--carried-items", action="store_true", help="temporary: a byte that goes up and stays is also an item when putting it back changes what's drawn in the rooms it's carried to, whether or not its pickup froze the game (carried.Carried)")
     parser.add_argument("--place-tries", action="store_true", help="bare-ward: a choice group weighs by its own tries, split evenly among its saves, with no look novelty (choice.Choice)")
     parser.add_argument("--borrow-habits", action="store_true", help="temporary: half the tries press buttons by a random live save's odds instead of their start's (choice.Choice.lender)")
     parser.add_argument("--thin-interior", action="store_true", help="temporary: after each try, retire a save whose 4 grid neighbours each hold a live save covering it (go_explore.thin_interior); its place stays visited")
@@ -610,6 +612,7 @@ class Policy:
     pair_fresh: bool
     pair_power: float | None
     gear_items: bool
+    carried_items: bool
     place_tries: bool
     borrow_habits: bool
     plain_tries: bool
@@ -675,6 +678,8 @@ def explore_chunk(explorer, args, run_dir):
     explorer.chunks += 1
     policy = policy_of(args)
     pin_policy(connection, run, policy)
+    if policy.carried_items and archive.carried is None:
+        archive.carried = Carried(archive, set(hoard.items_listed(archive.hoard_list)) - set(items_with(inherited, archive.tally, acquisition_freezes(connection, run), archive.in_play)), emulator)
     archive.keep_rule = policy.keep_rule  # a fork's replay kept its source run's saves by that run's rule
     archive.thin_grain = policy.place_grain if policy.thin_interior else None
     choice = Choice(archive, pair_fresh=policy.pair_fresh, pair_power=policy.pair_power, place_tries=policy.place_tries)
@@ -727,6 +732,8 @@ def explore_chunk(explorer, args, run_dir):
     acquired, freezes = acquired_so_far(connection, *sources), acquisition_freezes(connection, *sources)
     pending = set()  # see confirm_acquisitions
     in_play = archive.in_play  # see hoard.item_bytes
+    carried, carried_seconds = archive.carried, 0
+    vouched = lambda: (*inherited, *(carried.items() if carried else ()))
     with open(run_dir / "metrics.jsonl", "a") as metrics:
         while time.perf_counter() < deadline:
             for worker_index, segment in explorers.finished():
@@ -758,6 +765,8 @@ def explore_chunk(explorer, args, run_dir):
                     if outcomes[-1]:
                         memory = emulator.memory(state)
                         hoard.count(archive.tally, parent_memory, memory, room_of(place))
+                        if carried:
+                            carried.kept(len(archive.places) - 1, memory, room_of(place))
                         player = (None, None) if position is None else world_position(position, emulator.scroll(state), memory, settings)
                         journal.save(len(archive.places) - 1, frames, number, memory, player)
                         kept_indices.append(len(archive.places) - 1)
@@ -779,9 +788,17 @@ def explore_chunk(explorer, args, run_dir):
                 if outside:
                     journal.outside(outside, frames)
                     in_play |= outside
-                if (confirmed or outside) and (hoard.item_listing(archive.tally, items_with(inherited, archive.tally, freezes, in_play))
+                if (confirmed or outside) and (hoard.item_listing(archive.tally, items_with(vouched(), archive.tally, freezes, in_play))
                                                != hoard.item_entries_listed(archive.hoard_list)):
                     learned_at = -math.inf  # a new item byte, or one found to count, counts at once
+                if carried and carried.ripe:
+                    began = time.perf_counter()
+                    changed, said = carried.judge()
+                    carried_seconds += time.perf_counter() - began
+                    for line in said:
+                        print(f"carried items at {journal.frames(frames):,} frames: {line}", file=sys.stderr, flush=True)
+                    if changed:
+                        learned_at = -math.inf
                 new_places = [place for ((place, _), _), outcome in zip(segment.candidates, outcomes) if outcome == "new"]
                 found = found_something(archive, len(new_places), kept_indices)
                 journal.tried(number, segment.start, chosen_at, worker_index, frames, len(new_places), segment.died, found)
@@ -798,10 +815,12 @@ def explore_chunk(explorer, args, run_dir):
                 assign(worker_index)
             now = time.perf_counter()
             if frames - learned_at > max(LEARN_KEEP_EVERY_FRAMES, GAME.learn_keep_frames_per_save * len(archive.index)):
-                settings, event, added = relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play=in_play, inherited=inherited,
+                settings, event, added = relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play=in_play, inherited=vouched(),
                                                       refill=policy.refill_prior, gear_items=policy.gear_items,
                                                       rng=np.random.default_rng(frames))
                 learned_at = frames
+                if carried:
+                    carried.watch()
                 journal.hoarding(archive.hoard_list, frames, added)
                 metrics.write(json.dumps({"frames": frames} | event) + "\n")  # run.py drops stdout
             if now - last_log > LOG_EVERY_SECONDS:
@@ -825,6 +844,8 @@ def explore_chunk(explorer, args, run_dir):
     final["habit variety"] = habit_variety(archive.styles.at(np.flatnonzero(archive.active.view())), np.random.default_rng(0))
     if policy.thin_interior:
         final["saves thinned"] = thinned
+    if carried:
+        final["seconds judging carried items"] = round(carried_seconds, 1)
     final["resume seconds"] = None if explorer.resume_seconds is None else round(explorer.resume_seconds, 1)
     final["checkpoint seconds"] = checkpoint_seconds
     final["checkpoint bytes"] = replay_cache.costs(connection, run).get("bytes")

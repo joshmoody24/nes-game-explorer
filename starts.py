@@ -39,7 +39,7 @@ from places import room_of
 
 SMALL = ("hoardings", "tallies", "acquisitions", "outside_pickups")  # per run: what a fork reads beside the archive
 GONE = {"attention": ("found", "took_over"), "crowds": ("live_at",)}  # attributes older starts hold that later code dropped, by Archive field
-JUDGED = ("supply_verdicts", "gear_verdicts")  # Archive fields a start leaves to the code that opens it
+JUDGED = ("supply_verdicts", "gear_verdicts", "carried")  # Archive fields a start leaves to the code that opens it
 PLAYED_AT_ONCE = 200  # saves a job plays before it hands the rest of its branch back, so a long branch spreads over the pool
 
 
