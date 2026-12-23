@@ -12512,3 +12512,50 @@ Each was checked first with a test that fails on 9d75c06, unless said otherwise.
 - errands: no bug that would make a pass wrong. Found, handed to the errands agent: strong saves can be turned away because supplies are added up raw; most old death moves still count as walks on its map;
   a way's price is tries per save kept.
 - items-return: an old pickup can clear a newer mark; a resumed run without marks stores the wrong time for a clock; a byte comes back only on a value never had before. Being mended on its branch, which waits for Josh.
+
+## --proven-health: strong saves get down to (15,6) in P1's archive 67 v 4, no spot shown worse; not merged, --keep-unmatched is to take its place (Dec 23 ~14:20; tag: suite races, live offers, marks first; ~/metroid-work/proven-health)
+
+**What it is:** of two saves at a place with the same items, keep the one with more of the PROVEN supplies (energy, missiles); the 60-110 other counted bytes only break ties. A proven supply's rise counts once it has held for 3 steps. Raced: ed62602 with the option against ed62602 without.
+
+| spot | new v today | |
+|---|---|---|
+| **strong-toward-kraid, aimed, 1 h** | **67 v 4** | GOOD SPOT. All 71 alive after 3 s with no buttons; still at 200+ energy then: 50 of 67 v 1 of 4 |
+| Ridley, aimed, half an hour | 15 v 8 | not shown. 16 v 10 of 23 forks killed him, 13.5 v 23.9 s a kill |
+| Kraid, aimed | 12 v 11 | not shown |
+| Kraid, against --refill-prior | 17 v 17 | the 7 v 15 of the night didn't come back |
+| Lost Woods, power-on, 2 h with the next two | 19 v 10 | not shown |
+| row 7 with missiles | 15 v 14 | not shown |
+| first shaft, power-on | 14 v 15 | not shown |
+| lava corridor | 11 v 19, then half an hour alone: 47 v 44 | together 58 v 63: no harm; half as fast would have shown |
+| Zelda's bomb shop (new) | 32 v 35 | no harm; half as fast would have shown 98% of the time |
+| from (15,6) downwards, strong (new) | 2 v 1 in 13 duels | too hard to say anything |
+
+- By the marks this passed: one good spot, no bad one. **Its good spot isn't blind:** the option was made after looking at this stretch in P1's fork.
+- **Refused contests, live offers.** Of the contests where each save holds more of something, all counted: P1 961M 211,300 of 258,954, P4 3,475M 207,904 of 240,326. The plainly worse save (no more energy, missiles or gear, less of one) wins 39% of all contests in P1 and 36% in P4 today; 6 and 3,177 contests under the new order.
+  **Each place counted once: 28% of a place's contests go wrong in P1, 16% in P4** (0.01% and 0.9% after).
+- **Many of today's wrong winners stand on the game-over screen:** they beat a live save in 39,564 contests in P1 and 89,572 in P4 (10,217 and 18,995 under the new order).
+- **A save that just spent missiles** won 6% of today's wrong contests in P1 and 2% in P4; the new order throws it out. Aimed at Ridley that is 3,788 of 83,046. Of pairs with different Ridley health the lower one wins 56% under the new order, 51% today; Kraid 66% and 68%.
+
+**Dying saves.** Energy reads 990+ for exactly one step as she dies (62 of 62 such live saves). They hold 28 places in P4's archive, 33 in P1's at 5,234M. Without the mend the new order let 6 more in where today's let 3. The mend is archive/settled-health's:
+it wasn't dropped for its cost but because it raced even (34 v 33). It costs 0.2% time on P1's saves, 1.5% on Z2's (400 tries, near the noise). Saves already in an old archive stay.
+
+**A false proof does less harm than today's junk, everywhere tried.** Wrong contests:
+| | today | true proofs only | with a false one |
+|---|---|---|---|
+| P1 | 100,692 | 6 | byte 44, the timer: 140 |
+| P4 | 86,377 | 3,177 | 44: 3,928; 815+1301+1304: 3,640 |
+| Z1 1,361M | 33,713 | 7,564 | 1622, which the judge proved by itself: 7,564 |
+| Ridley, aimed | 83,046 | 0 | 44: 1,067 |
+Z1's count has keys added to every order's list. The worst: at Ridley, with the timer proven, 30% of places keep a plainly worse save (0% without, 54% today). Not scored: 812, 1285 and 1286, which --proven-stays proved in P4's archive, and 4487, proved at Kraid.
+
+**Rupees: the bar of 10% is missed, for a reason.** Held: -47% (Z1 840M), -23% (1,361M). They are never proven, because they are hardly ever spent: 63 falls in 3.1M saves of Z1, 1 in 1.1M of Z2. What Z1 bought is bombs, 20 rupees for 4, about 12 times; nothing lasting. Saves with 60+ rupees fell from 49 to 15 of 70,793 places.
+Buying bombs isn't slower. With rupees marked as proven too, they are held as much as today (3.24 v 3.08) with hearts still up. Two power-on pairs of 10 minutes were mixed (90, 88 screens v 89, 97; 1, 6 dungeon rooms v 3, 6; a sword once, without the option); they ran before the dying-save mend.
+
+**Aim or keep, from the strong Kraid-dead saves round (21,7) of P1's fork at 8,137M, every try there, until one stood in Brinstar for 3 s with 200+ energy.** First version WRONG: it counted a save when it was offered, kept or not (medians 5,408 new v 5,320 today). Again, counting only what the place kept: 5,822 v 4,158,
+8 seeds an arm, the first one offered was kept in all 16. So the order doesn't help here. Ordinary choice gives the strong ones at (21,7) 0.007% and 0.003% of tries (11 and 5 tries). It fits the lift finding above: that is 86M frames later, when a weak save with 5 more missile room lives on the lift. This order wouldn't mend that; items come first.
+
+**Checks:** a real kill -9 and resume with the option on and off: live, replayed and rebuilt from nothing the same. Full suite on b2fb8e5: 473 passed, one failure, a merge marker in FINDINGS.md that came from main and is gone. refA and refB unchanged. Rebased onto main of 14:00 (2632f7e) only the tests it touches ran.
+
+**Not known:** whether a long run gets further with it; the crowd versions of any spot; Zelda's ground in enough pairs; how many strong saves stay near the bosses (one seed read, no difference: the count was stopped).
+
+**What is left if the byte table replaces the judge:** the order and the mend for dying saves; only who says "proven" changes. The table calls rupees supplies in Z1 (items in some readings), which would mend the rupees.

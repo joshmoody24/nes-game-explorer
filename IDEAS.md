@@ -9,7 +9,7 @@ Numbers and reports are in FINDINGS.
 | idea | in one sentence | stands | next |
 |---|---|---|---|
 | Errands (J: locks, keys, a map with costs) | the nearest strong enough save goes to a room its kind never reached | small world: 3 of 3 v 0 of 3 | a second run (F4); inside one crowded run; no harm in a young run, Zelda, SMB |
-| One question for keeping | a save stays if nobody with its items ever had as much of a proven supply there | strong saves are thrown out at Kraid's lift over 5 missiles of room | costs about 2x live saves: test it, then look for a cheaper form. Replaces --proven-health (67 v 4 at strong-toward-kraid) |
+| One question for keeping (--keep-unmatched) | a save stays if nobody with its items ever had as much of a proven supply there | takes the place of --proven-health, which won strong-toward-kraid 67 v 4 and harmed no spot raced, but can't mend Kraid's lift; both keep P4's Ridley kill at 168 of 168 places | costs about 2x live saves. Race it as ~/metroid-work/proven-health/HANDOVER.md says: it must beat main and not lose to --proven-health at strong-toward-kraid; then a cheaper form |
 | Dreaming (J) | lend an item in a throwaway world and see which places nobody ever reached it opens | one-try dreams by changed picture: 18 of 29 named rooms real, half the locks missed | longer dreams scored by discovery; then the order for errands |
 | Dreaming "more" (J) | lend energy in steps: does this place ask for more of something? | untested | Kraid, lower Norfair's lava |
 | Actions (J) | "use item X", or any wanted change, as a learned piece of buttons | untested | the red door, the blocks of (14,6) |

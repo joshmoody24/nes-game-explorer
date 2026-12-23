@@ -447,6 +447,7 @@ Live (6):
 - lean, suite: started today (storage format; central benchmark suite).
 - keep-at-rest: judged next by the central suite (FINDINGS "newest-half smoke" entry; guard stopped at 3 of 10 pairs).
 - newest-half: contains keep-at-rest; one smoke seed, not raced (FINDINGS "--newest-half: built").
+- --proven-health (branch proven-health-2, raced at ed62602; proven-health-cases has it on the main of Dec 23 with two new suite cases): WON strong-toward-kraid 67-4, no bad spot, not merged: --keep-unmatched, which keeps P4's Ridley kill as well and also mends Kraid's lift, is to take its place. If that one fails its race, this is ready (FINDINGS "--proven-health", Dec 23).
 - settled-health: raced even (34-33). Folded into --proven-first (branch proven-health), not merged; the old branch needn't be.
 - --proven-first: PARKED, never raced. Fails two of its own bars offline, and its branch calls the old judge, since deleted. The dying-save fix (settled-health) is parked with it: right, but even in play (FINDINGS "The keep rule: junk").
 - --extra-saves (keeping a second save per supply): DROPPED. Lost its race 34-49, and 2-5 on another run's row 7 (FINDINGS "--extra-saves: DROPPED"). Branch extra-saves (f304320) stays unmerged for reading.
