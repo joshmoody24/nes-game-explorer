@@ -179,7 +179,7 @@ def test_an_option_in_both_arms_is_refused_until_something_compared_it_with_toda
     assert idle.ok is False and "does nothing" in idle.said  # known there, and compared nothing
     assert link(item_age="suite race 1").ok is link(known=["item_age"]).ok is None and "the least slowdown they'd show is 1.1x" in link(known=["item_age"]).said
     slow = link(range(200, 220), ["item_age"])
-    assert slow.ok is None and "slower alone in FAR_KEY (210 tries v 110)" in slow.said
+    assert slow.ok is None and "slower there in FAR_KEY (210 tries v 110)" in slow.said
     assert links.in_both_arms(asked, settings | {"plain": TODAY, "even": TODAY | {"even_draw": True}}, {}, {}) == []
 
 
