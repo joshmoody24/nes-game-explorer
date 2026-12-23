@@ -11369,7 +11369,7 @@ Two faults in the map found and mostly cured; no cured map got further that we c
 
 ## --borrow-habits with --even-draw: better overall, clearly worse at both bosses (Dec 22 ~15:30; tag: suite, main c778ab7, corrected cases)
 
-Both options v neither, an hour, every try at the wall or from power-on, borrowing from every live save as a run does: **178 v 117, win odds x1.52 (1.20-1.93): BETTER** (about 1.35x as fast). P1's two
+Both options v neither, an hour, every try at the wall or from power-on, borrowing from every live save as a run does: **178 v 117, win odds x1.52 (1.20-1.93): BETTER** (about 1.35x as fast; corrected Dec 23: NOT SHOWN with each spot counted once). P1's two
 doors, where --even-draw was found, apart: 17 v 5.
 
 | | won v lost | seconds a pass, with v without |
@@ -11639,11 +11639,11 @@ The sword was held all along: 128,938 of Z1's 398,892 live saves (from 24.6M), 1
 2da34cc `--borrow-habits --lend-once --lend-even` against main, won v lost: Long Beam's door 12 v 1, Bombs' door 7 v 0 (P1) and 7 v 0 (F1), missiles 16 v 3, lava corridor 16 v 3, Kraid 152 v 101, elevator shaft 13 v 10,
 Lost Woods 2 v 0, Lost Hills 12 v 11, Zelda from power-on 12 v 11, SMB 1-2 11 v 13, lair-climb 10 v 13, first shaft 10 v 14, statues 9 v 14, first Metroids 0 v 0, **Metroid from power-on 7 v 16**, Ridley 107 v 146.
 
-- Better over the 17 spots, each counted once: mean score 0.612, 95% range 0.503-0.721. **But Metroid from power-on to its first shaft fails "no spot worse than half as fast"**, by one duel. So it stays off, and these spots aren't
+- Better over the 17 spots, each counted once: mean score 0.612, 95% range 0.503-0.721 (corrected Dec 23: NOT SHOWN with the red doors as one, and the 17 came from two setups). **But Metroid from power-on to its first shaft fails "no spot worse than half as fast"**, by one duel. So it stays off, and these spots aren't
   looked at again for it.
 - Ridley is a real loss: 0.71 (0.56-0.90) of main's kills per try over 253 duels; a second count, over 10 forks an arm, gave 0.37 (0.14-0.81). Its leak test is read as passed (borrowed finds replaced 100 of the 180
   killing saves, but kill as well, and without borrowing all 180 are replaced too); that reading was made after the numbers.
-- --lend-even v --lend-once: 224 v 164, x1.36 (1.11-1.67), nothing settled against it. --lend-once v main: 227 v 144, but Ridley 19 v 45, WORSE.
+- --lend-even v --lend-once: 224 v 164, x1.36 (1.11-1.67), nothing settled against it. --lend-once v main: 227 v 144, but Ridley 19 v 45, WORSE. (Dec 23: each spot once, neither is shown better.)
 - What it is good at: red doors (26 v 1 over three doors and two histories). Come back to it if a run stalls at one.
 - The rule's own weakness, seen afterwards: 1 in 20 a spot over 17 spots trips on an even change 37% of the time, given the duels these spots had. Next time, set the bar for all spots together.
 
@@ -11792,7 +11792,7 @@ P4 is worth starting, but the shortest path to the end of the game is P1's line 
 
 ## Code review (Dec 23 ~01:15; main 22e9230..854e0c8) — two reviewers
 
-**The largest: without --refill-prior, main hardly ever kills Ridley** (from stored races, same start, every try at him, recounted before filing: 1 of 18 forks passed against
+**The largest (CORRECTED: it kills him, and throws the kill away; next entry): without --refill-prior, main hardly ever kills Ridley** (from stored races, same start, every try at him, recounted before filing: 1 of 18 forks passed against
 314 of 447 with it, about 228,000 tries a kill against 2,900; Kraid 135 s a kill against 69). When the suite's settings dropped the option on Dec 22, no verdict showed it. P4 plays
 without it. Likely cause, untested: keep.health adds up every listed byte, 40-100 of them, of which 3-4 are proven supplies. An agent tests that and the cure (count only what's proven).
 **The suite** (nothing decided on Dec 22 changes): results at Ridley after 16:30 say nothing; spots.py never calls a spot bad that is lost 0 v 7; the summed OVERALL drifts to the undecided
@@ -11801,3 +11801,51 @@ spots, so three BETTERs become "not shown" with each spot counted once; --lend-e
 the daily sweep takes a file copied in today with its old date, and a worktree whose ignored runs/ holds facts (both reproduced here); --start-saves keeps the source's save table in memory;
 the write ledger can under-count; the write budget's day of grace is over.
 All are with agents: the judge's two with --proven-stays, the suite's with its new keeper, the rest on branch review-fixes-dec23.
+
+## Without --refill-prior main kills Ridley about as often, and throws the kill away: junk in the health sum (Dec 23 ~01:45; tag: the suite's stored logs, and forks with every offered save logged; ~/metroid-work/proven-sum)
+
+Corrects the review above. Every fork that tried only Ridley (both sides of each race): "made" counts the MILESTONE lines in its log, "kept" the forks that passed.
+
+| | forks | tries a kill made | kills made | kept |
+|---|---|---|---|---|
+| with --refill-prior | 1,013 | 3,750 | 571 | 568 |
+| without | 29 | 5,400 | 77 | 3 |
+
+- **The kill's save is turned away at its place.** keep.health adds up every counted byte, about 95 there, of which 2 are proven (energy 263, missiles 4217). One fork made 4 kills in 6,900 tries and lost all 4: one with
+  30 energy and 85 missiles (sum 1,457) to a save with 30 energy and 10 missiles (sum 1,958). In another fork five undecided bytes (4879 to 4943, 16 apart: probably enemy slots) added 100 a swap while energy fell 0.8.
+- **Nothing else saves it.** The byte that says he is dead (4220) is listed only once a save holding it is kept. The kill raises missile capacity from 10 to 85, a listed item counter, but the health order counts items, not how high one stands.
+- **Kraid isn't like this:** 16 of 16 kills kept without the flag, 13,500 tries a kill against 9,300 with it: too few to call a difference.
+- A pass in the suite means a kill was made AND kept: count both before saying a change can't fight.
+- Tried now, off by default: --proven-health, which puts proven supplies before the rest of the sum. It keeps this kill because it brings 75 missiles; a win that brings no supply would still be lost.
+
+## Dec 22's races, each spot once: none of the four below is shown better (Dec 23; tag: suite, the stored duels counted anew, no new play; ~/metroid-work/suite/each_once.py)
+
+The summed duels said mostly what the undecided spots said, since those were raced longest. Here every spot counts once, by the share of its duels the change won, and the three red doors count as one.
+
+| race | spots | mean score (95%) | each door by itself |
+|---|---|---|---|
+| --borrow-habits --even-draw v main | 12 | 0.599 (0.416-0.782) | 14 spots: 0.629 (0.468-0.790) |
+| --lend-once v main | 7 | 0.685 (0.492-0.879) | the same |
+| --lend-even v --lend-once | 7 | 0.571 (0.487-0.656) | 9 spots: 0.578 (0.500-0.657) |
+| --lend-even v main | 15 | 0.571 (0.465-0.676) | 17 spots: 0.612 (0.503-0.721) |
+
+- **--lend-even's row adds up two setups:** the bosses and doors were raced with --refill-prior on both sides, the other 12 spots without, on another main. The suite now refuses such a sum. With Zelda's two mazes as one too: 0.563 (0.456-0.670).
+- **Ridley said nothing about --extra-saves and --item-age:** main passed 0 of 7 and 1 of 4 forks there, where it used to pass 7 in 10.
+- **An earlier race does come out better:** --borrow-habits alone (Dec 22 04:11), 0.633 (0.503-0.763) over its 10 deciding spots. It was played before the walls were set right, and tries could borrow only from saves at the wall.
+- **No decision changes.** All of these are off and stay off; --lend-even failed another of its rules, --extra-saves and --item-age weren't judged on Ridley alone.
+- Limits: spots stopped playing once they looked settled, which pulls such a spot's score outward.
+
+**The suite's new rule.** Every spot plays as many duels as the next, and is judged once, when the time is up. The mean score over the spots, each skill once, says better or worse if its 95% range leaves out 0.5. A spot is bad if
+the change won so few duels there that a harmless change would show any such spot, in the whole table, at most 1 time in 20.
+Simulated with the suite's own turns, 17 spots, four duels at a time:
+
+| | 15 min | 1 h | 2 h | 3 h | 4 h |
+|---|---|---|---|---|---|
+| duels a spot, usually | 4 | 16 | 32 | 48 | 64 |
+| harmless change: a bad spot in the table | 0.2% | 3% | | 6% | |
+| harmless change: called better or worse | 5% | 6% | | 5% | |
+| lost every time at one spot: caught | no | always* | | | |
+| half as fast at one spot: caught | | 11-21% | 41-51% | 71-76% | 85-91% |
+
+\* where main itself passes often enough; it takes 7 to 9 lost duels. Where it doesn't, the table says CAN'T SHOW HARM HERE.
+So one hour over 17 spots misses a change that is half as fast at one of them 4 times in 5. For that, race fewer spots: about 55 duels each catch it 8 times in 10.

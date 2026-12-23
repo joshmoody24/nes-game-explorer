@@ -338,7 +338,6 @@ def alone_now(source, run, start, at, path):
     with closing(sqlite3.connect(f"file:{source}?mode=ro", uri=True)) as full, closing(facts.connect(path)) as target:
         copy_lineage(full, target, run, start)
         readable(full, run, "saves")
-        keep_habits(target, full.execute("SELECT style FROM saves JOIN states USING (run, row) WHERE run = ?", (run,)))
         saves = full.execute("SELECT row, x, y, style, state FROM saves JOIN states USING (run, row) WHERE run = ? ORDER BY row", (run,))
         return keep_there(target, run, ((row, None if x is None else (x, y), style, state) for row, x, y, style, state in saves), at)
 
@@ -352,8 +351,6 @@ def alone_then(source, run, frames, room, start, at, path, processes=8):
             readable(full, run, table)
         states.use(target)
         states._packer = states._Packer()
-        keep_habits(target, full.execute("SELECT s.style FROM saves s LEFT JOIN retirements r ON r.run = s.run AND r.row = s.row WHERE s.run = ? "
-                                         "AND s.found_at_frames <= ? AND (r.at_frames IS NULL OR r.at_frames > ?)", (run, frames, frames)))
         near = " AND ".join(f"l.{name} = {int(value)}" for name, value in zip(("area", "map_y", "map_x"), room) if value is not None)
         there = full.execute(f"SELECT s.row, s.x, s.y, s.style FROM labels l JOIN saves s USING (run, row) LEFT JOIN retirements r ON r.run = s.run AND r.row = s.row "
                              f"WHERE l.run = ? AND {near} AND s.found_at_frames <= ? AND (r.at_frames IS NULL OR r.at_frames > ?) ORDER BY s.row",
@@ -397,29 +394,10 @@ def live_where(path, passes):
         return sum(bool(passes(emulator.memory(states.unpack(packed)))) for packed, in start.execute("SELECT state FROM states"))
 
 
-def styles_in(path):
-    """The button odds each save of an alone file inherited, in the order go_explore.imported offers them."""
-    with closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True)) as file:
-        return [style for style, in file.execute("SELECT style FROM saves JOIN states USING (run, row) WHERE x IS NOT NULL ORDER BY row")]
-
-
 def saves_made(path):
     """About how many saves the run of an alone file had made when its saves were taken: they are numbered as made."""
     with closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True)) as file:
         return file.execute("SELECT max(row) + 1 FROM saves").fetchone()[0]
-
-
-def keep_habits(target, styles):
-    """Keeps in target the button odds of every save its run held live (styles, rows of one), also those not in the file."""
-    with target:
-        target.execute("CREATE TABLE habits (style BLOB)")
-        target.executemany("INSERT INTO habits VALUES (?)", (row for row in styles if row[0] is not None))
-
-
-def habits_in(path):
-    """The button odds a try from an alone file may borrow (--borrow-habits): all its run's live saves', as in the run."""
-    with closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True)) as file:
-        return [style for style, in file.execute("SELECT style FROM habits")]
 
 
 def keep_there(target, run, saves, at):
