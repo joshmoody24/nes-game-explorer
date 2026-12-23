@@ -143,13 +143,19 @@ def state_file(game, start):
     return HOME / "starts" / game / f"{start}.state"
 
 
+def is_cut(case):
+    """Whether the case starts from a run's whole archive at a frame count, which each code can also make for itself."""
+    source = case.get("source")
+    return isinstance(source, tuple) and len(source) == 3 and source[2] is not None
+
+
 def alone_file(game, case):
     """What an alone fork starts from: the case's whole archive, its tries aimed at the spot, so nothing but the aim
     differs from crowd; or, where no archive stands for one, a file of the saves at the spot (starts.alone_*)."""
     source = case.get("source")
     if isinstance(source, str):
         return state_file(game, case["name"])
-    if isinstance(source, tuple) and len(source) == 3 and source[2] is not None:
+    if is_cut(case):
         return start_file(game, case["start"])
     return HOME / "starts" / game / f"{case['name']}-alone.sqlite"
 
@@ -561,7 +567,7 @@ def fit_start(arm, version):
 def make_starts_of(game, only, code):
     import starts
     if code:
-        for start, source in {case["start"]: case["source"] for its_game, case in cases() if its_game == game and "crowd" in case["versions"]
+        for start, source in {case["start"]: case["source"] for its_game, case in cases() if its_game == game and is_cut(case)
                               and (not only or case["name"] in only)}.items():
             own, (facts_file, run, frames, *_) = start_file(game, start, code), source
             if not own.exists() and Path(facts_file).expanduser().exists():

@@ -1,9 +1,10 @@
 """
-Numbers that may only get better: a short run of each game from power-on, always the same tries, and what it cost or got
-wrong. ratchets.json holds each number's best and how much it wobbles.
+Numbers that may only get better: short runs of each game from power-on (SEEDS), and what they cost or got wrong.
+ratchets.json holds each number's best (its mean over the seeds) and its wobble: how far the seeds lay apart when it was
+first held, since any change reshuffles the tries.
 
-    tools/dev python ratchets.py [game ...]          measures (minutes a game, one core each) and compares; exit 1 if any is worse
-    tools/dev python ratchets.py [game ...] --hold   the same, then holds every better number as the new best
+    tools/dev python ratchets.py [game ...]          measures (3 runs a game, one core and a few minutes each) and compares; exit 1 if any is worse
+    tools/dev python ratchets.py [game ...] --hold   the same, then holds every better number, and every one not held yet
 
 These are for what every change could quietly spoil. Whether a change plays better is a race's job (suite.py).
 """
@@ -23,6 +24,7 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 HELD = HERE / "ratchets.json"
 GAMES = ("metroid", "zelda", "smb")
+SEEDS = (3, 4, 5)
 TRIES = 20_000  # about 6M frames: past the first screens and several relearnings, 3 to 5 minutes on one core
 APART = 16  # px: a tracked position off by less is the same spot
 SHUNNED = 0.1  # of even odds: a button pressed less than this is as good as lost
@@ -52,16 +54,16 @@ def shunning(styles, buttons):
     return float(np.mean([(odds[:, presses].sum(1) < SHUNNED * presses.mean()) for presses in buttons], axis=0).astype(bool).mean())
 
 
-def measured(game):
-    """The game's numbers, in a process of its own: the explorer's modules read their game once."""
-    said = subprocess.run([sys.executable, "-P", __file__, "--one", game], cwd=HERE, capture_output=True, text=True,
+def measured(game, seed):
+    """The game's numbers at one seed, in a process of its own: the explorer's modules read their game once."""
+    said = subprocess.run([sys.executable, "-P", __file__, "--one", game, "--seed", str(seed)], cwd=HERE, capture_output=True, text=True,
                           env=os.environ | {"EXPLORER_GAME": game, "PYTHONPATH": str(HERE), "PYTHONHASHSEED": "0", "SQLITE_TMPDIR": "/dev/shm"})
     if said.returncode:
         raise SystemExit(f"{game}: {said.stderr.strip()[-2000:]}")
     return json.loads(said.stdout.splitlines()[-1])
 
 
-def measure_one(game):
+def measure_one(game, seed):
     import importlib
 
     import facts
@@ -71,7 +73,7 @@ def measure_one(game):
     where = importlib.import_module(f"{game}.cases").where
     with tempfile.TemporaryDirectory(prefix="ratchet-", dir="/dev/shm") as folder:
         (Path(folder) / "roms").symlink_to(HERE / "roms")
-        subprocess.run([sys.executable, "-P", str(HERE / "go_explore.py"), "ratchet", "--workers", "1", "--seed", "3", "--segments", str(TRIES), "--minutes", "60",
+        subprocess.run([sys.executable, "-P", str(HERE / "go_explore.py"), "ratchet", "--workers", "1", "--seed", str(seed), "--segments", str(TRIES), "--minutes", "60",
                         "--facts", f"{folder}/facts.sqlite"], cwd=folder, check=True, stdout=subprocess.DEVNULL)
         used = resource.getrusage(resource.RUSAGE_CHILDREN)
         connection = facts.reader(f"{folder}/facts.sqlite")
@@ -94,6 +96,12 @@ def measure_one(game):
                 "(live saves)": len(memories), "(saves made)": made, "(frames)": frames, "(saves placed)": len(standing)}
 
 
+def together(runs):
+    """({number: its mean over the runs}, {number: how far they lie apart})."""
+    return ({name: round(float(np.mean([run[name] for run in runs])), 4) for name in runs[0]},
+            {name: round(max(run[name] for run in runs) - min(run[name] for run in runs), 4) for name in runs[0]})
+
+
 def compared(found, held):
     """[(game, number, now, its best or None, whether worse than its wobble allows)]."""
     out = []
@@ -111,13 +119,17 @@ def main():
     parser.add_argument("games", nargs="*", default=GAMES)
     parser.add_argument("--hold", action="store_true")
     parser.add_argument("--one", help=argparse.SUPPRESS)
+    parser.add_argument("--seed", type=int, help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.one:
-        print(json.dumps(measure_one(args.one)))
+        print(json.dumps(measure_one(args.one, args.seed)))
         return
     held = json.loads(HELD.read_text()) if HELD.exists() else {}
-    with ThreadPoolExecutor() as pool:
-        found = dict(zip(args.games, pool.map(measured, args.games)))
+    jobs = [(game, seed) for game in args.games for seed in SEEDS]
+    with ThreadPoolExecutor(len(jobs)) as pool:
+        runs = dict(zip(jobs, pool.map(lambda job: measured(*job), jobs)))
+    seeds = {game: together([runs[game, seed] for seed in SEEDS]) for game in args.games}
+    found = {game: means for game, (means, _) in seeds.items()}
     rows = compared(found, held)
     for game, name, now, best, worse in rows:
         print(f"{game:8} {name:32} {now:<8} best {'none held' if best is None else best}{'  WORSE' if worse else ''}")
@@ -125,7 +137,9 @@ def main():
         print(f"{game:8} " + ", ".join(f"{name[1:-1]} {now:,}" for name, now in numbers.items() if name.startswith("(")))
     if args.hold:
         for game, name, now, best, _ in rows:
-            if best is not None and now < best:
+            if best is None:
+                held.setdefault(game, {})[name] = {"best": now, "wobble": seeds[game][1][name]}
+            elif now < best:
                 held[game][name]["best"] = now
         HELD.write_text(json.dumps(held, indent=1) + "\n")
     sys.exit(any(worse for *_, worse in rows))
