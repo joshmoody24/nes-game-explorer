@@ -103,7 +103,7 @@ def can_still_win(trial, forks):
     last, steps = seen[-1], len(seen[-1]["first"])
     left = [{"round": -n, "start": last["start"], "frames": trial.frames, "seconds": max(fork["seconds"] for fork in seen)} for n in range(trial.rounds - len(ended))]
     def best(arm):
-        won = [fork | {"arm": arm, "first": [{"frames": 1, "seconds": 0}] * steps} for fork in left] + [fork | {"arm": trial.control, "first": [None] * steps} for fork in left]
+        won = [fork | {"arm": arm, "first": [{"frames": k / len(left), "seconds": k / len(left)}] * steps} for k, fork in enumerate(left)] + [fork | {"arm": trial.control, "first": [None] * steps} for fork in left]
         return compared(seen + won, arm, trial.control, -1, UNIT[trial.score])
     return any(best(arm) >= bar(trial.rounds, len(trial.arms)) for arm in trial.arms if arm != trial.control)
 

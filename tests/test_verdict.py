@@ -55,6 +55,10 @@ def test_rounds_end_once_no_arm_can_win():
     assert verdict.over(asked(rounds=10), forks[:18]) in ("no arm can win any more", "an arm crossed the bar")
 
 
+def test_rounds_go_on_while_an_arm_could_still_win():
+    assert verdict.over(asked(rounds=6), played([None], [None])) is None
+
+
 def test_getting_further_on_the_way_is_a_lead_never_better():
     forks = [fork(n, arm, None, rung=5 if arm == "even" else None) for n in range(12) for arm in ARMS]
     assert word(asked(), forks) == "LEAD"
