@@ -11860,3 +11860,78 @@ One run against one: P1 forked at 6,669.5M frames with the option (P1-item-age) 
   What's missing is a sign that someone much STRONGER has come (Josh's debt idea; the tested IOU rules spread too thin). No rule yet; don't tune on this one run.
 - **No sign of harm** at +750-833M: rooms new to Ice lines 16 v 4, to other lines 3 v 3, live saves +14.8K v +14.3K, 41M v 37M frames a chunk. Rooms new to anyone 1 v 2, too few.
 - P1 without the option refilled its weak line at the Lair's own energy tank (2,413 holders with 200+), so strength can also come from in front.
+
+## The keep rule's two halves disagree on item counters; --higher-counters mends it and kept 6 of 6 Ridley kills, not raced yet (Dec 23 ~02:20; tag: 26 live forks one after another, no race; marks first; ~/metroid-work/proven-sum/MARKS.md)
+
+Which saves compete reads how high a counter stands (keep.holds_every_item); which one wins counts the item entries held (keep.health). So missile room 85 against 10 is a tie, and the junk sum decides. The fix adds up the items' values.
+
+| Ridley alone, at most 120 s | passed | kills made | seconds a pass |
+|---|---|---|---|
+| today | 2 of 6 | 13 | 249 |
+| --refill-prior | 3 of 3 | 3 | 23 |
+| --proven-health's order (items, proven supplies, today's sum) | 5 of 6 | 5 | 78 |
+| the same without today's sum | 3 of 5 | 3 | 91 |
+| --higher-counters' order | 6 of 6 | 6 | 18 |
+
+- Shown: today's rule keeps 2 of 13 kills, both changes keep all they make. Not shown: which of the changes is faster.
+- **Junk counters (offline, swaps the runs made):** they decide 0.07% of P3's (4233 with 4234), 0.6% of Z2's (1737), under 0.05% of OR3's. Finds turned away aren't in the facts, so this is a low count. P4 lists 4233 and 4234 too. Z1 and S1 never listed a counter.
+- **Items that swap (Ice for Wave)** are held neither way, so such saves don't compete and both stay, as today.
+- **--proven-health's two old bars, live offers, one seed each:** P1 at 961M: places keeping a save plainly worse than one offered 25.9 -> 0.0% (met). Z1 at 840M: 9.7 -> 1.0%, hearts 1.89 -> 2.12, rupees 2.95 -> 1.55, -47% (bar -10%: missed again).
+- Branches, both off by default and not merged: higher-counters (0dcf811, on main), proven-sum (--proven-health and --higher-counters, on proven-stays). Quick tests pass on both, live == replayed with counters among them. The races, refcheck and the full suite are still to run.
+
+## A save kept as she reappears after a death is starved by its empty screen, not by age: weight 1/12,284 (Dec 23 02:20; tag: two live runs, facts and code read; ~/metroid-work/kraid/look_share.py, why_none.py)
+
+Dying and restarting is how the Kraid-dead line got past two walls (the Lair's exit shaft, the bombed floor of (14,6)). At the second, both P1 and its --item-age fork kept one such save at (14,3), above the floor, and never tried it:
+P1's 12466586 0 tries in 800M frames, the fork's 12626639 0 in 253M.
+
+- **Not the age.** In the fork the save was the first to bring Kraid's flag to that room, so --item-age counts its ground as new. My mark, written before (20 tries or more in its first 100M frames), failed for this reason. The earlier
+  entry and my report of Dec 23 00:00 blamed the oldest place in the game; for P1 that holds too, but it isn't enough to explain it.
+- **The look.** A save's weight falls with how many live saves show the same sprites (choice.Looks, look^-1). For the 7.2 s of "she appears" no sprite is on screen, and the same empty look belongs to every game-over screen: 12,284 live saves in
+  the fork (12,261 of them on a game over), 12,363 in P1. The next most crowded look has 245 and 267.
+- So the 8% of live saves that stand on a game over, seen in the last entry, aren't harmless: they are counted against every save with an empty screen.
+- **Why the first wall worked:** there a try played on past the music, and saves of the same place with her on screen were kept (inferred: 17 live saves at the entrance in the chunk after the kill, energy 30, in play).
+- A fix to try, NOT BUILT: an empty screen has no look (as saves without one already weigh 1). Untested: whether it feeds 12,000 game-over saves instead, which must be excluded too.
+
+**In the same look, the fork at 7,633M (+963M):** Kraid-dead saves with 200-384 energy and up to 68 missiles, 3 tanks, all through the Lair: that line took the Lair's tank. 13.7% of all tries. P1's Kraid-dead line has 53 energy or less in nine
+of ten. No save with both bosses in either.
+
+## --proven-stays: the judge decides what a supply is, not the ratio of kept saves; armed saves come back to the Bombs' road (Dec 23 ~02:20; off by default; tag: offline archives, 10-minute live forks, marks first; ~/metroid-work/proven-stays)
+
+**The fault** (P3, above): hoard.byte_roles lists a spendable only if it fell at least twice as often as it rose (spent_ratio), counted over KEPT saves. P3's missiles stood at 1.92 and were off the list, though the judge proved them
+every time. In 1,800 random tries from P3's saves missiles fell in 356 and rose in 2. The likely cause of the gap, not tested by itself: the keep rule keeps refilled saves, so refills are overcounted.
+
+**The rule with the option on.** Every byte that moves both ways in small steps in several rooms is judged. Proven: listed, whatever its counts. Refuted: not listed. Can't tell: listed while it fell more often than it rose.
+New in the judge: its own 600 random tries say which way a byte goes. A supply mostly falls, a gain mostly rises; what goes both ways readily is refuted. spent_ratio isn't used, so it can go if this becomes the behaviour.
+
+**Live, from P3 at 944M, 10 minutes a fork, one worker** (final rule; two fresh main arms beside it, 12-13M frames each)
+| | main | main | on, 4 seeds |
+|---|---|---|---|
+| armed saves (5+ missiles) on the road from (7,13) to the door, 34 at the start | 32 | 33 | 496, 992, 1,049, 778 |
+| armed tries begun there | 67 | 52 | 600, 1,597, 1,477, 1,531 |
+| lists with missiles | none | none | all |
+
+- Nobody reached the door's room in these. In the first version's forks, 2 of 4 seeds had armed saves there (21, 17); nobody passed it. This shows armed saves come back, not that the Bombs fall sooner.
+- Live saves the same (16.6K). Saves made about 4x (27-31K v 7-8K), so more is written; I think much of it is a one-time catch-up, not checked. Counted list 82-86 bytes v 55.
+- **Zelda from power-on**, new seeds 4-6: places 17,893, 14,923, 15,146 on, 11,650, 18,090, 15,449 off; paused live saves 0% on, 4.2, 0, 0.7% off. Seed 2, where the flag had got in before: no paused saves (run
+  alone and on a busy core, so its places say nothing). SMB, one seed on the final rule: 10,368 places v 11,500; three seeds a version earlier: 11,602, 9,272, 8,440 v 10,841, 8,373, 7,569.
+
+**What failed on the way**
+1. **The first version (f885387, which P4 runs) lets Zelda's PAUSE FLAG in** (byte 224): 34% of live saves paused, 75% of tries (from saves still live) begun paused, finding a tenth as much. "Does one button alone make it fall?" is true of a
+   flag. Only Metroid may run that commit. main lists the flag now and then too (paused live saves up to 4.2%, seed 4).
+2. The same question passes positions (LEFT, RIGHT) and shots: put to every byte the ratio turns away, the judge "proved" 11 junk bytes in P3, 6 in OR3, 4 in Z1. That is what kept the typed number alive until the tries' two-way count.
+3. "Does a button raise it again right after it fell?" cleared only 2-3 of P3's 11. Counting tries that raise it cleared all but 0-2.
+4. Listing only the proven lost Zelda's bombs (nobody was seen to throw one at Z2). So doubt goes by the direction of the kept saves.
+5. The flag got in once more (c168c27: 8% of live saves in one seed of three): judged first when kept saves had only seen it set, it passed for "goes up and stays". Such a byte is now refuted too when tries move it both ways.
+
+**Marks missed:** false proofs in Zelda 5 a judging at Z1's end (limit 2; main 2), 2.25 over four archives; one judging of P1's end took 3.2x the frames (limit 3x; usually 1.0-2.9x). SMB's lives, which the first version gained, are off again, as on main.
+The first version's judging cost 4.3-4.6x (limit 4x): MISSED too. On the clock, by estimate from one-core times, about 100 s of a 24-hour run on 10 workers, 0.1%.
+**Price:** the list is longer, +17% in Metroid (P3 57 -> 84), +11% in Zelda, shorter in SMB. In P3 most of what was added is kept on doubt, and I think much of it is enemy slots (not checked byte by byte). keep.health adds them all up; branch proven-sum works on that.
+
+**How far to trust it.** Rules chosen on P3 944M, OR3 585M, Z1 1,361M, Z2, S1 18M. The version before last was scored on five archives held out until then (P1 961M and end, F1, F4 603M, Z1 end): no real supply lost in any of 3 seeds, no flag or
+position on any list. The last fix came after all had been read, so for it only the live runs are fresh. The forks start from one stalled run, P3. No race and no long run yet; P4 plays the first version.
+
+**Evidence lasts through a resume now, for every run, not only with the option:** what the judges were told is kept beside the tally (tallies.evidence); the special case that read the not-gear marks back is gone. A run from before has none: its
+evidence starts empty when it is resumed, as until now, and the log says so. An import's saves are asked again once its own saves double.
+
+**Checks:** refA and refB unchanged with it off. Live == replayed == rebuilt after a chunk, a kill -9 and a resume, in Metroid and Zelda, the evidence compared too in the made-up game's test. The full suite failed once on
+test_a_run_survives_kill_9_mid_chunk (a dead process's snapshot folder in /dev/shm, owner not found; that check counts any on the machine), passed alone 3 of 3 and then in full.

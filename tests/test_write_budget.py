@@ -69,16 +69,6 @@ def test_a_job_past_its_write_budget_is_stopped_and_says_so(disk, ledger, tmp_pa
     assert counted(ledger) == [(4, "big job")]
 
 
-def test_a_job_that_set_no_budget_is_stopped_at_the_default_one_from_dec_23(monkeypatch):
-    class Day(date):
-        today = classmethod(lambda cls: write_budget.STRICT_FROM - timedelta(before))
-    monkeypatch.setattr(write_budget, "date", Day)
-    before = 1
-    assert (write_budget.stop_gb(None), write_budget.stop_gb("0.5")) == (write_budget.GRACE_GB, 0.5)
-    before = 0
-    assert write_budget.stop_gb(None) == write_budget.JOB_GB
-
-
 @pytest.mark.parametrize("script, wrote", [
     (WRITE.format("{0}/a") + "; true", 4),
     ("(setsid bash -c '" + WRITE.format("{0}/a") + "' &); (setsid bash -c 'sleep 1; " + WRITE.format("{0}/b") + "' &); sleep 2", 8),  # orphans
@@ -240,6 +230,15 @@ def test_the_sweep_moves_old_scratch_that_nobody_uses_to_the_trash_and_a_later_o
     user.wait()
 
 
+def test_the_sweep_leaves_an_old_file_that_was_copied_in_today(home):
+    """cp -p, rsync -a and mv keep its old mtime: it went to the trash the same night."""
+    (home / "runs" / "old.sqlite").touch()
+    os.utime(home / "runs" / "old.sqlite", (0, 0))
+    shutil.copy2(home / "runs" / "old.sqlite", home / "scratch")
+    write_budget.sweep()
+    assert names(home / "scratch") == {"old.sqlite"}
+
+
 def test_a_sweep_that_cant_see_who_uses_what_takes_nothing(home, monkeypatch):
     """A check that read an empty list passed, and took the folder from under a running job (Dec 22)."""
     (home / "scratch" / "old").mkdir()
@@ -252,15 +251,21 @@ def test_the_sweep_takes_old_worktrees_whose_work_is_on_a_branch(home):
     git = lambda *words, at=home / "main": subprocess.run(["git", "-c", "user.name=a", "-c", "user.email=a@b", *words], cwd=at, check=True)
     (home / "main").mkdir()
     git("init", "-q", "-b", "main")
-    git("commit", "-q", "--allow-empty", "-m", "first")
-    for name in ("done", "edited", "unmerged"):
+    (home / "main" / ".gitignore").write_text("runs/\n__pycache__/\n")
+    git("add", ".gitignore")
+    git("commit", "-q", "-m", "first")
+    for name in ("done", "edited", "unmerged", "holds a run"):
         git("worktree", "add", "-q", "--detach", str(home / "worktrees" / name))
         (home / "worktrees" / name / "roms").symlink_to(home)
+        for ignored in ("runs/long-runs.log", "__pycache__/facts.pyc"):
+            (home / "worktrees" / name / ignored).parent.mkdir()
+            (home / "worktrees" / name / ignored).touch()
     (home / "worktrees" / "broken").mkdir()
     (home / "worktrees" / "edited" / "new.py").touch()
+    (home / "worktrees" / "holds a run" / "runs" / "explorer.sqlite").touch()
     git("commit", "-q", "--allow-empty", "-m", "on no branch", at=home / "worktrees" / "unmerged")
     write_budget.sweep(IN_A_WEEK)
-    assert names(home / "worktrees") == {"edited", "unmerged", "broken"}
+    assert names(home / "worktrees") == {"edited", "unmerged", "holds a run", "broken"}
 
 
 def test_the_dev_shells_temporary_files_go_where_the_sweep_finds_them(tmp_path):

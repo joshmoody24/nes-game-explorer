@@ -60,8 +60,7 @@ def say(message, label):
 def main(limit, *command):
     label = os.environ.get("LONG", "")
     minutes = os.environ.get("LONG_MINUTES") or "30" if label else "4"
-    asked = os.environ.get("WRITE_GB")
-    write_gb, stop_gb = float(asked or write_budget.JOB_GB), write_budget.stop_gb(asked)
+    write_gb = float(os.environ.get("WRITE_GB") or write_budget.JOB_GB)
     if label:
         Path("runs").mkdir(exist_ok=True)
         with open("runs/long-runs.log", "a") as log:
@@ -82,7 +81,7 @@ def main(limit, *command):
     child = os.posix_spawnp("systemd-run", ["systemd-run", "--user", "--scope", "--quiet", f"--unit={unit}",
                                             *(word for name, value in caps.items() for word in ("-p", f"{name}={value}")), *command],
                             os.environ, setsigmask=mask, setsigdef=[signal.SIGPIPE, signal.SIGXFSZ])  # Python ignores these two
-    status = stopped = over = warned = unnoted = None
+    status = stopped = over = unnoted = None
     while status is None:
         got = signal.sigtimedwait(waited_for, CHECK_SECONDS)
         if got and got.si_signo != signal.SIGCHLD:
@@ -97,12 +96,7 @@ def main(limit, *command):
                 if not unnoted:
                     unnoted = True
                     say(f"WARNING: yesterday's writes not in the ledger yet: {locked}", label)
-        written = write_budget.written_bytes(os.getpid())
-        if not over and not warned and stop_gb * write_budget.GB >= written > write_gb * write_budget.GB:
-            warned = True
-            say(f"WARNING: past its write budget of {write_gb:g} GB (stopped at {stop_gb:g}; from {write_budget.STRICT_FROM:%b %d} at once); "
-                "make it write less, or set WRITE_GB", label)
-        if not over and written > stop_gb * write_budget.GB:
+        if not over and write_budget.written_bytes(os.getpid()) > write_gb * write_budget.GB:
             over = True
             subprocess.run(["systemctl", "--user", "stop", "--no-block", unit], check=False)
     if job:
@@ -122,7 +116,7 @@ def main(limit, *command):
     # unseen for 4 hours). A memory kill of any process in the scope stops the whole scope (OOMPolicy=stop).
     # The machine's own OOM killer reads as a memory kill too (systemd can't tell them apart once the scope is gone).
     if over:
-        say(f"stopped past its write budget of {stop_gb:g} GB; make it write less, or set WRITE_GB", label)
+        say(f"stopped past its write budget of {write_gb:g} GB; make it write less, or set WRITE_GB", label)
     elif result == "timeout":
         say(f"stopped at the {minutes}-minute cap; set LONG and LONG_MINUTES for a longer job", label)
     elif result == "oom-kill":

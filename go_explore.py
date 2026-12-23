@@ -590,12 +590,12 @@ def imported(connection, emulator, settings, archive, source, rows=None):
         raise SystemExit(f"run {source}'s hoard list has --fight-progress entries, deleted Dec 21: import it with the commit it ran on")
     replay.load_the_rest(connection, source, archive)
     settings = dataclasses.replace(settings, hoard_list=archive.hoard_list)
-    facts.unpacked(connection, source, "saves", ("row", "x", "y", "style"))
-    query = "SELECT row, x, y, style, state FROM saves JOIN states USING (run, row) WHERE run = ? AND x IS NOT NULL ORDER BY row"
-    for row, x, y, style, packed in connection.execute(query, (source,)):
-        if rows is not None and row not in rows:
+    # Not facts.unpacked: its table of every save ever made stays in memory for the whole run (3.5 GB for OR3).
+    live = [row for row, in connection.execute("SELECT row FROM states WHERE run = ?", (source,)) if rows is None or row in rows]
+    for row, (x, y, style) in sorted(facts.rows_at(connection, source, "saves", ("x", "y", "style"), live).items()):
+        if x is None:
             continue
-        state = states.unpack(packed)
+        state = states.unpack(connection.execute("SELECT state FROM states WHERE run = ? AND row = ?", (source, row)).fetchone()[0])
         memory = emulator.view(state)
         place = GAME.place((x, y), emulator.scroll(state), memory, settings)
         archive.offer(place, state, GAME.holdings(memory, settings),

@@ -35,11 +35,8 @@ GB = 10**9
 DAILY_GB = {"unit": 50, "joshm-thinkpad": 15, "joshm-framework": 0.5}
 SPACE_GB = {"unit": 60, "joshm-thinkpad": 20, "joshm-framework": 5}
 KEEP_DAYS = 3
+REPLACEABLE = {"roms", "cache", "__pycache__", ".pytest_cache", "long-runs.log"}  # what a finished worktree may hold besides commits
 JOB_GB = 1
-# Until STRICT_FROM a job that set no WRITE_GB is only warned at JOB_GB, and stopped at GRACE_GB: scripts written before
-# the budget get a day to say what they need. After it, delete both (and stop_gb).
-STRICT_FROM = date(2026, 12, 23)
-GRACE_GB = 5
 MIN_FREE_GB = 100
 LOCK_SECONDS = 20  # the ledger is held for milliseconds: one that holds it longer is stopped or stuck
 TURN_SECONDS = 1  # a running job's budget goes unchecked meanwhile
@@ -100,17 +97,18 @@ def _in_use():
 
 
 def _untouched(folder, since):
-    try:
-        return all(path.lstat().st_mtime < since for path in [folder, *folder.rglob("*")])
+    try:  # ctime: a copy or a move may keep an old mtime
+        return all(path.lstat().st_ctime < since for path in [folder, *folder.rglob("*")])
     except OSError:  # changing right now
         return False
 
 
 def _finished(worktree):
-    """Nothing uncommitted (the links tools/worktree makes don't count), and a branch holds its commits."""
+    """Nothing in it that git doesn't hold (ignored files count too: a run's facts are among them), REPLACEABLE aside."""
     git = lambda *words: subprocess.run(["git", "-C", str(worktree), *words], capture_output=True, text=True, check=True).stdout
     try:
-        return not set(git("status", "--porcelain").splitlines()) - {"?? roms", "?? cache"} and bool(
+        changed = [line.split(maxsplit=1) for line in git("status", "--porcelain", "--ignored", "--untracked-files=all").splitlines()]
+        return all(kind in ("??", "!!") and REPLACEABLE & set(Path(path).parts) for kind, path in changed) and bool(
             git("for-each-ref", "--contains", "HEAD", "refs/heads", "refs/remotes"))
     except subprocess.CalledProcessError:
         return False
@@ -144,10 +142,6 @@ def _sweep_once_a_day():
         FOLDER.mkdir(parents=True, exist_ok=True)
         swept.write_text(str(date.today()))
         sweep()
-
-
-def stop_gb(asked):
-    return float(asked or (JOB_GB if date.today() >= STRICT_FROM else GRACE_GB))
 
 
 class Locked(Exception):
