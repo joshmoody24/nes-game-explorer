@@ -447,6 +447,7 @@ Live (6):
 - lean, suite: started today (storage format; central benchmark suite).
 - keep-at-rest: judged next by the central suite (FINDINGS "newest-half smoke" entry; guard stopped at 3 of 10 pairs).
 - newest-half: contains keep-at-rest; one smoke seed, not raced (FINDINGS "--newest-half: built").
+- --proven-health (branch proven-health-2, raced at ed62602; proven-health-cases has it on the main of Dec 23 with two new suite cases): WON strong-toward-kraid 67-4, no bad spot, not merged: --keep-unmatched, which keeps P4's Ridley kill as well and also mends Kraid's lift, is to take its place. If that one fails its race, this is ready (FINDINGS "--proven-health", Dec 23).
 - settled-health: raced even (34-33). Folded into --proven-first (branch proven-health), not merged; the old branch needn't be.
 - --proven-first: PARKED, never raced. Fails two of its own bars offline, and its branch calls the old judge, since deleted. The dying-save fix (settled-health) is parked with it: right, but even in play (FINDINGS "The keep rule: junk").
 - --extra-saves (keeping a second save per supply): DROPPED. Lost its race 34-49, and 2-5 on another run's row 7 (FINDINGS "--extra-saves: DROPPED"). Branch extra-saves (f304320) stays unmerged for reading.
@@ -560,3 +561,5 @@ where 0.3% was the mark: the nearest stronger save stands right beside the front
 
 **Dropped Dec 23 (errands), two side ideas:** turns over kinds (item sets) first, which doesn't bring tries to the Ice front (0-0.18% where 0.3% was the mark) and costs the Kraid front two thirds; and "a byte that rises only together with a commoner one is junk", which removes no kind and would drop both boss flags.
 **Parked:** refilling energy as an errand of its own; "rest near the front" was that, and failed. Errands themselves are alive: they passed their first test (FINDINGS "Errands get strong Kraid-dead saves out").
+
+**Held Dec 23 (errands on F4):** after one valid seed an arm (errands 0 of 1, plain small world 1 of 1), for the new test tools. It goes on through `trial`, once a small world no longer asks the supply judge again. Not dropped. The placebo waits until errands pass there. FINDINGS "Errands on a second history (F4)".
