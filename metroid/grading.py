@@ -1,5 +1,4 @@
 """How far a Metroid save got, for reports and graders; never shown to the explorer."""
-from metroid.cases import BRINSTAR, spot
 from metroid.memory import ENERGY_TANKS, ITEMS, MAX_MISSILES, at, in_kraid_room, kraid_dead, kraid_hp, ridley_dead
 
 
@@ -19,21 +18,3 @@ def watch(memory):
         return {}
     hp = kraid_hp(memory)
     return {"kraid dead": int(kraid_dead(memory))} | ({} if hp is None else {"kraid hp": hp})
-
-
-THREE_SECONDS = 180  # frames
-
-
-def through_the_blocks(emulator):
-    """Whether the state loaded in emulator is through the blocks across Brinstar's (14,6), Kraid dead: in row 13 or higher, and
-    still there after 3 s without buttons, which this plays. Row 14 never counts, as the ledge under the blocks and the place a
-    death restarts at both lie in it: a save that is through but falls back to row 14 is refused too."""
-    def above():
-        memory = emulator.memory()
-        area, row, _ = spot(memory) or (None, None, None)
-        return area == BRINSTAR and row <= 13 and kraid_dead(memory)
-
-    if not above():
-        return False
-    emulator.run(0, THREE_SECONDS)
-    return above()
