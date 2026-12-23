@@ -5,7 +5,7 @@ has shown that the test could answer it.
     tools/capped <memory> tools/dev python trial.py <file.toml> --rehearse
     tools/capped <memory> tools/dev python trial.py <file.toml>               the rounds and the verdict, once it has passed that
 
-The file (fields: FIELDS below; trials/example.toml):
+The file (every field: class Trial; one to copy: trials/example.toml):
 
     kind = "part"                            # one spot: does the part work? Or "whole": ordinary runs, everything competing (WHAT_IT_SAYS)
     question = "Do rare even draws kill Ridley sooner?"
