@@ -11512,3 +11512,20 @@ P1's push at Kraid is the right main effort; three things around it were weak. I
 6. **Position work cut** to the wrong-byte fix, Zelda's table and the Metroid half of the long comparison (the Mario half couldn't have shown anything).
 7. **--extra-saves** had no case for the one place it helped. Acting: a row 7 case first, then its race; the night's queue runs without agents.
 8. **Clean-up:** --lend-near out before a merge; decided options and old branches; facts-in-memory with proved copies should become one tested tool.
+
+## The rule for building in --lend-even, written before its last race (Dec 22 18:51)
+
+Candidate: 2da34cc `--borrow-habits --lend-once --lend-even` (half the tries press a random live save's habits with one draw a try at even odds; nothing of them is handed on), against main with none of them.
+
+**So far against main (019b3c7, an hour, every try at the spot):** the three red doors 12 v 1, 7 v 0, 7 v 0; Kraid 152 v 101; **Ridley 107 v 146: likely a real loss, about 0.7-0.8x as fast** (half as fast is ruled out). 506 of those 533 duels
+are the two bosses, so their sum (285 v 248) says little of the rest.
+
+**The race still to run (queued, starts ~19:20):** the 12 other spots: Metroid, Zelda and SMB from power-on, first shaft, missiles, lava corridor, lair-climb, elevator shaft, statues, first Metroids, Zelda's two mazes; an hour, on today's main.
+
+**The verdict, one look when that race ends, all 17 spots, each counted once:**
+1. A spot's score is the share of its decided duels the candidate won, (won + 0.5) / (decided + 1); a spot nobody passed scores 0.5.
+2. **Better** = the mean of the 17 scores lies above 0.5 with its 95% range (t, 16 degrees of freedom, over the spread between spots).
+3. **No spot worse than half as fast** = no spot where it won under a third of its duels and an even spot would give that few less than 1 time in 20 (at least 8 decided duels; two sides that differ by 2x split duels 1 to 2).
+4. a6728eeac64e67a80's leak test at Ridley shows no leak of the lent habits. If it does, that is a bug: mended first, and raced again.
+
+All four: built in as the one behaviour, and --borrow-habits, --lend-once, --lend-near and --even-draw go the same day. Anything else: stays off, and these spots aren't looked at again for it.
