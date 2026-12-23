@@ -1,9 +1,9 @@
 """
 The benchmark suite: is a change better or worse over every hard spot we know, and by how much?
 
-    python suite.py race "<branch or commit> [flags]" --changes aim|skill|keeping [--against "<branch>"] [--tier smoke|quick|full] [--only case,...] [--whole] [--sealed]
+    python suite.py race "<branch or commit> [flags]" --changes aim|skill|keeping [--against "<branch>"] [--tier smoke|quick|full] [--only case,...] [--whole]
         --aim-at and --aim-away among the flags are controls, not changes: every try starts at the wall, or none does
-        the flags come on top of SETTINGS; "main without --keep-saves" drops one of those
+        the flags come on top of SETTINGS
     python suite.py starts [--only case,...] [--by "<branch>"]
                                                    makes the starts this machine lacks, from the runs they name
     python suite.py cases                          what main's past forks here say of each case: how often it passes, how
@@ -49,7 +49,7 @@ EXPLORER = Path(os.environ.get("EXPLORER_HOME", Path.home() / "explorer"))  # ev
 HOME, STARTS = EXPLORER / "work/suite", EXPLORER / "starts"  # results and arms' code; the archives forks begin from
 FORKS, RESULTS, LEDGER = HOME / "forks.jsonl", HOME / "results.txt", HOME / "ledger.txt"
 
-# What the full runs run with (F4.settings.json): both arms, unless one says "without".
+# What the full runs run with: both arms.
 SETTINGS = ["--keep-saves", "10000000"]
 WORKERS = 2  # per fork: more forks at once answer sooner than faster forks
 LANES = int(os.environ.get("SUITE_LANES", 8))  # forks at once: with their main processes ~19 of the unit's 24 threads. Fewer on a share of it
@@ -113,12 +113,11 @@ def cases():
     return found
 
 
-def versions(only=(), full=False, sealed=False, kinds=()):
-    """What a race plays: the cases named in only, or every open one; full: the full_only ones too; sealed:
-    only the sealed ones, kept out of sight so no idea is tuned on them until it is about to merge."""
+def versions(only=(), full=False, kinds=()):
+    """What a race plays: the cases named in only, or every one; full: the full_only ones too."""
     found = []
     for game, case in cases():
-        if only and case["name"] not in only or case.get("full_only") and not full or not only and case.get("sealed", False) != sealed:
+        if only and case["name"] not in only or case.get("full_only") and not full:
             continue
         start = case.get("start", "")
         for kind in case["versions"]:
@@ -166,17 +165,15 @@ def git(*args):
 
 
 def arm_of(text):
-    """An arm from "<ref> --flags without --setting ...": a ref alone, or flags alone on main."""
-    said, _, without = text.partition(" without ")
-    words, dropped = shlex.split(said), shlex.split(without)
-    assert set(dropped) <= set(SETTINGS), f"without names settings both arms have: {' '.join(SETTINGS)}"
+    """An arm from "<ref> --flags": a ref alone, or flags alone on main."""
+    words = shlex.split(text)
     ref = words.pop(0) if words and not words[0].startswith("-") else "main"
     known = subprocess.run(["git", "-C", str(HERE), "rev-parse", "-q", "--verify", f"origin/{ref}"], capture_output=True, text=True).stdout.strip()
     commit = known or git("rev-parse", "--verify", f"{ref}^{{commit}}")
     code_at(commit)
     aim = next((word.removeprefix("--aim-") for word in words if word.startswith("--aim-")), "")
     assert aim in ("", "at", "away"), f"--aim-at or --aim-away, not --aim-{aim}"
-    flags = [word for word in SETTINGS if word not in dropped] + [word for word in words if not word.startswith("--aim-")]
+    flags = SETTINGS + [word for word in words if not word.startswith("--aim-")]
     return Arm(text, commit[:9], code_of(commit), tuple(flags), aim)
 
 
@@ -352,36 +349,20 @@ def said(line):
     return f"{line['arm']} {'passed' if line['passed'] else 'not'} {line['seconds']:.0f}s, {line['tries']} tries, {line['fps']} fps, {line['peak GB']} GB"
 
 
+def winner(change, main):
+    """Which side (ROLES) won the duel of these two forks' lines: the first to pass, or main where only the change crashed. None: neither
+    passed, or main crashed."""
+    if "crashed" in main or "crashed" in change:
+        return None if "crashed" in main else "main"
+    assert change.get("began from") == main.get("began from"), f"not a duel: the two sides began from different archives, {change} and {main}"
+    times = [line["seconds"] if line["passed"] else math.inf for line in (change, main)]
+    return None if times[0] == times[1] else ROLES[times[1] < times[0]]
+
+
 def wins(lines):
-    """(duels the change passed first in, duels main did), of forks' lines, two by two: the change's, then main's. A duel
-    neither passed says nothing, nor one main crashed in; one only the change crashed in it lost."""
-    won = lost = 0
-    for mine, theirs in zip(lines[::2], lines[1::2]):
-        if "crashed" in theirs:
-            continue
-        if "crashed" in mine:
-            lost += 1
-            continue
-        assert mine.get("began from") == theirs.get("began from"), f"not a duel: the two sides began from different archives, {mine} and {theirs}"
-        times = [line["seconds"] if line["passed"] else math.inf for line in (mine, theirs)]
-        won, lost = won + (times[0] < times[1]), lost + (times[1] < times[0])
-    return won, lost
-
-
-def wins_judging_counted(lines):
-    """wins of one version's duels had each side's relearning been on the clock. The side that judged longer starts that
-    much later, and the other passes meanwhile as often as it passes here: an estimate, since a duel's loser was stopped."""
-    judged = [[line.get("relearning") or 0 for line in side] for side in (lines[::2], lines[1::2])]
-    if any("crashed" in line for line in lines):
-        return wins(lines)
-    per_pass = [sum(line["seconds"] for line in side) / (sum(line["passed"] for line in side) + 0.5) for side in (lines[::2], lines[1::2])]
-    won, lost = wins(lines)
-    for mine, theirs, *times in zip(lines[::2], lines[1::2], *judged):
-        for winner, loser, sign in ((0, 1, -1), (1, 0, 1)):
-            if wins([mine, theirs])[winner]:
-                passes_meanwhile = 1 - math.exp(-max(times[winner] - times[loser], 0) / per_pass[loser])
-                won, lost = won + sign * passes_meanwhile, lost - sign * passes_meanwhile
-    return won, lost
+    """(duels won, lost) by the change, of forks' lines, two by two: the change's, then main's."""
+    won = [winner(*duel) for duel in zip(lines[::2], lines[1::2])]
+    return won.count("change"), won.count("main")
 
 
 def evidence(won, lost, chance=0.5):
@@ -450,9 +431,7 @@ def table(lines, idea, against, bar, changes, developed_on=()):
     for part, why in (("checks", "for harm, decides nothing"), ("developed on", f"{', '.join(developed_on)}: decides nothing")):
         if any(counted[part]):
             out.append(f"{part:27}" + verdict(*counted[part], overall) + f" ({why})")
-    judged = [wins_judging_counted(of(version)) for version in scores if part_of(*version, changes, developed_on) == "decides"]
-    out.append(f"{'  its judging counted in':27}" + verdict(*(round(sum(side)) for side in zip(*judged)), overall) + " (OVERALL had each side's relearning been on the clock: estimated; a run pays it once each time its saves double)" if judged else "")
-    can_harm = {version: score for version, score in scores.items() if version[0] not in developed_on and version not in {(v.case, v.kind) for v in versions(full=True) + versions(full=True, sealed=True) if v.rare}}
+    can_harm = {version: score for version, score in scores.items() if version[0] not in developed_on and version not in {(v.case, v.kind) for v in versions(full=True) if v.rare}}
     worst = min(can_harm or scores, key=lambda version: times_faster(*scores[version], settled)[1])
     out.append(f"{'WORST ' + ' '.join(worst):27}" + verdict(*scores[worst], settled))
     for version, score in scores.items():
@@ -475,7 +454,7 @@ def report_cases(main_arm):
     kept = [json.loads(line) for line in FORKS.read_text().splitlines()]
     mine = [line for line in kept if line.get("suite") == suite_code()[0] and line["code"] == main_arm.code and not line.get("aim") and "crashed" not in line]
     cost, passes_seen, out = {}, {}, [f"main ({main_arm.commit}), {len(mine)} forks"]
-    for version in versions(full=True) + versions(full=True, sealed=True):
+    for version in versions(full=True):
         found = [line for line in mine if (line["case"], line["kind"], line["allowed"], line["settings"]) == (version.case, version.kind, version.seconds, SETTINGS)]
         passed = sum(line["passed"] for line in found)
         if found:  # never passed: the least it can cost at 95%, passes being Poisson
@@ -641,7 +620,6 @@ def main():
     parser.add_argument("--by", help="starts: made by this arm's code, for a change whose archives hold more than main's")
     parser.add_argument("--relearn-counts", action="store_true", help="a fork's relearning is on the clock: for a change to relearning itself")
     parser.add_argument("--whole", action="store_true", help="race all the tier's minutes even once the change is shown better: to look for harm at each spot")
-    parser.add_argument("--sealed", action="store_true", help="race the sealed cases instead: once, for a change about to merge")
     args = parser.parse_args()
     global RELEARN_COUNTS
     RELEARN_COUNTS = args.relearn_counts
@@ -655,7 +633,7 @@ def main():
         return print(report_cases(arm_of("main")))
     idea = arm_of(args.idea)
     against = arm_of(args.against) if args.against else dataclasses.replace(arm_of(left_main(idea)), text="main")
-    chosen = versions(only, full=args.tier == "full" or bool(only), sealed=args.sealed, kinds=names(args.kinds))
+    chosen = versions(only, full=args.tier == "full" or bool(only), kinds=names(args.kinds))
     if not args.against and (idea.code, idea.flags, idea.aim) == (against.code, against.flags, against.aim):
         raise SystemExit(f"{idea.text} plays exactly as main ({against.commit}) does: merged already? Say --against main to race main with itself")
     developed_on = names(args.developed_on)
@@ -668,7 +646,7 @@ def main():
     lines, bar = race(idea, against, chosen, args.tier, args.changes, args.whole, developed_on)
     result = table(lines, idea, against, bar, args.changes, developed_on)
     print(result)
-    when = f"{time.strftime('%F %H:%M')} {args.tier}{' sealed' if args.sealed else ''}{f' only {args.only}' if only else ''}{f' {args.kinds}' if args.kinds else ''}{' relearn counts' if args.relearn_counts else ''}"
+    when = f"{time.strftime('%F %H:%M')} {args.tier}{f' only {args.only}' if only else ''}{f' {args.kinds}' if args.kinds else ''}{' relearn counts' if args.relearn_counts else ''}"
     with open(RESULTS, "a") as log:
         log.write(f"{when}\n{result}\n\n")
     with open(LEDGER, "a") as log:  # every race, so a lucky one can be seen among how many it is
