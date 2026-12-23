@@ -323,6 +323,24 @@ def odds_of(style):
     return odds / odds.sum()
 
 
+def one_even_draw(odds, steps):
+    """odds with one of the draws a try of steps steps makes on average at even odds, so that no button is lost for good."""
+    draws = 1 + steps * (1 - GAME.repeat_probability + GAME.repeat_spread / 2)
+    return odds + (1 / len(odds) - odds) / draws
+
+
+def lent_style(style, steps):
+    """The style a save lends under --lend-even: its own with one even draw a try."""
+    return None if style is None else np.log(one_even_draw(odds_of(style_values(style)), steps)).astype(np.float16).tobytes()
+
+
+def own_style(own, lent, tried):
+    """The style a save hands on to what a try pressing lent's odds found (--lend-once): its own, changed as the try changed
+    lent (tried)."""
+    values = [np.zeros(len(style_values(tried))) if style is None else np.resize(style_values(style), len(style_values(tried))) for style in (own, lent)]
+    return (values[0] + style_values(tried) - values[1]).astype(np.float16).tobytes()
+
+
 def habit_variety(styles, rng, pairs=1000):
     """How much the button odds of two random saves differ, on average: 0 all alike, 1 nothing in common (total
     variation). None without two saves that have any. Watched because --borrow-habits could make every line alike."""
@@ -475,8 +493,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
         style = inherited + rng.normal(0, GAME.style_mutation, choices)
     odds = odds_of(style)
     if settings.even_draw:
-        draws = 1 + settings.steps_per_segment * (1 - GAME.repeat_probability + GAME.repeat_spread / 2)  # a try makes on average
-        odds += (1 / choices - odds) / draws
+        odds = one_even_draw(odds, settings.steps_per_segment)
     action = rng.choice(choices, p=odds)
     stale = 0
     idle_steps = 0

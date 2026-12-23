@@ -40,7 +40,7 @@ import numpy as np
 from emulator import Emulator, png
 from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
-from explorers import BEATEN, NOTHING_SEEN, ROM, SNAPSHOTS, brings, habit_variety, noted, Explorers, Settings, place_of_state, place_width
+from explorers import BEATEN, NOTHING_SEEN, ROM, SNAPSHOTS, brings, habit_variety, lent_style, noted, own_style, Explorers, Settings, place_of_state, place_width
 import game
 import grading
 from archive import Archive
@@ -267,6 +267,9 @@ def parse_arguments(argv=None):
     parser.add_argument("--gear-items", action="store_true", help="temporary: item sets (hoard.items_held: first sightings, room groups, acquisitions) leave out the item entries judged not gear, whose clearing changes how no tries end (supplies.gear_test); hoarded still")
     parser.add_argument("--place-tries", action="store_true", help="bare-ward: a choice group weighs by its own tries, split evenly among its saves, with no look novelty (choice.Choice)")
     parser.add_argument("--borrow-habits", action="store_true", help="temporary: half the tries press buttons by a random live save's odds instead of their start's (choice.Choice.lender)")
+    parser.add_argument("--lend-once", action="store_true", help="temporary, with --borrow-habits: what a borrowed try finds keeps its own line's odds, not the lent ones (explorers.own_style)")
+    parser.add_argument("--lend-even", action="store_true", help="temporary, with --lend-once: a borrowed try makes one draw on average at even odds (explorers.lent_style); a line's own tries never do")
+    parser.add_argument("--lend-near", action="store_true", help="temporary, with --borrow-habits: only saves in the same room lend their odds (choice.Choice.lender)")
     parser.add_argument("--thin-interior", action="store_true", help="temporary: after each try, retire a save whose 4 grid neighbours each hold a live save covering it (go_explore.thin_interior); its place stays visited")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts")
     parser.add_argument("--keep-saves", type=int, default=KEEP_SAVES, help="live saves kept at most (Cap): past it, the least valuable are pruned during the run")
@@ -293,6 +296,10 @@ def parse_arguments(argv=None):
     settings = Settings(**{f.name: getattr(args, f.name) for f in dataclasses.fields(Settings)})
     if args.thin_interior and not settings.player_world:
         parser.error("--thin-interior needs --player-world: its neighbours are cells of the player's world position")
+    if (args.lend_once or args.lend_near) and not args.borrow_habits:
+        parser.error("--lend-once and --lend-near change how --borrow-habits borrows: they need it")
+    if args.lend_even and (args.even_draw or not args.lend_once):
+        parser.error("--lend-even needs --lend-once (nothing of a borrowed try's odds is handed on) and replaces --even-draw")
     return args, settings
 
 
@@ -612,6 +619,9 @@ class Policy:
     gear_items: bool
     place_tries: bool
     borrow_habits: bool
+    lend_once: bool
+    lend_even: bool
+    lend_near: bool
     plain_tries: bool
     even_draw: bool
     keep_saves: int
@@ -677,7 +687,7 @@ def explore_chunk(explorer, args, run_dir):
     pin_policy(connection, run, policy)
     archive.keep_rule = policy.keep_rule  # a fork's replay kept its source run's saves by that run's rule
     archive.thin_grain = policy.place_grain if policy.thin_interior else None
-    choice = Choice(archive, pair_fresh=policy.pair_fresh, pair_power=policy.pair_power, place_tries=policy.place_tries)
+    choice = Choice(archive, pair_fresh=policy.pair_fresh, pair_power=policy.pair_power, place_tries=policy.place_tries, lend_near=policy.lend_near)
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume))
     cap, forgetting = Cap(archive, policy), Forgetting(archive)
     cap.hold()
@@ -693,7 +703,7 @@ def explore_chunk(explorer, args, run_dir):
 
     # Each worker's queued tries (a try's start may be retired while the worker explores from it). With PREFETCH tasks each worker holds, it
     # starts the next while the main process handles the last (one at a time, the unit's workers sat idle ~40%).
-    # (start, try number, frames when chosen) per queued task
+    # (start, try number, frames when chosen, (own, lent) styles when it borrows under --lend-once) per queued task
     queued = [deque() for _ in range(explorers.count)]
 
     picks = {"all": 0, "fresh pair": 0}
@@ -703,9 +713,13 @@ def explore_chunk(explorer, args, run_dir):
         count_pick(picks, archive.crowds, index)
         lender = choice.lender(index, rng) if policy.borrow_habits else index
         number = journal.choose()
-        queued[worker_index].append((index, number, frames))
+        style = archive.styles[lender]
+        if policy.lend_even and lender != index:
+            style = lent_style(style, settings.steps_per_segment)
+        borrowed = (archive.styles[index], style) if policy.lend_once and lender != index else None
+        queued[worker_index].append((index, number, frames, borrowed))
         explorers.send(worker_index, index, archive.state(index), archive.path_length(index), archive.places[index],
-                       archive.positions[index], archive.styles[lender], archive.worker_log.updates, archive.anchor_log)
+                       archive.positions[index], style, archive.worker_log.updates, archive.anchor_log)
 
     for _ in range(PREFETCH):
         for worker_index in range(explorers.count):
@@ -734,7 +748,8 @@ def explore_chunk(explorer, args, run_dir):
                 for look, origin in (segment.anchors or {}).items():
                     archive.adopt_anchor(look, origin)
                 gaps.extend(segment.gaps)
-                _, number, chosen_at = queued[worker_index].popleft()
+                _, number, chosen_at, borrowed = queued[worker_index].popleft()
+                handed_on = segment.style if borrowed is None else own_style(*borrowed, segment.style)
                 start_path = archive.paths[segment.start]
                 outcomes = []  # what offer made of each find
                 if segment.watched or segment.milestones or segment.blips:  # per try: kept saves lose what a dominated save saw (a damaged Kraid that cost missiles)
@@ -751,7 +766,7 @@ def explore_chunk(explorer, args, run_dir):
                     # Saves past the step a respawn re-placed the try (or whose start's lineage respawned) carry it.
                     respawned = archive.respawned[segment.start] or (
                         segment.respawned_at is not None and length - archive.path_length(segment.start) > segment.respawned_at)
-                    outcomes.append(archive.offer(place, state, held, segment.start, style=segment.style,
+                    outcomes.append(archive.offer(place, state, held, segment.start, style=handed_on,
                                                   look=look, path=
                                                   None if start_path is None else archive.routes.add(start_path, segment.actions[:length - archive.routes.length[start_path]]),
                                                   position=position, respawned=respawned, copy_kind=alike))
@@ -812,7 +827,7 @@ def explore_chunk(explorer, args, run_dir):
     memory = memory_use.breakdown(archive, journal, explorers.pids(), f"{SNAPSHOTS}-{os.getpid()}")  # near its peak: before the facts are written and retired saves forgotten
     explorers.close()
     for queue in queued:  # chosen, but the chunk ended first
-        for start, number, chosen_at in queue:
+        for start, number, chosen_at, _ in queue:
             journal.tried(number, start, chosen_at, None)
     furthest = None if args.fork else grading.save_furthest(run_dir, archive, emulator)  # a fork is thrown away
     written = time.perf_counter()

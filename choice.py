@@ -19,17 +19,19 @@ WEIGHTS_REUSE = 200
 
 
 class Choice:
-    def __init__(self, archive, pair_fresh=False, pair_power=None, place_tries=False):
+    def __init__(self, archive, pair_fresh=False, pair_power=None, place_tries=False, lend_near=False):
         """pair_fresh (--pair-fresh): a save's weight also falls, like with its own tries (tries_penalty), with the tries
         started from the least tried (item entry, room) pair it is of (Crowds.least_pair_tries): Go-Explore's cell that
         includes what you hold, so the few holders of a new item get the tries wherever they carry it, with no share
         set by hand. pair_power (--pair-power): that fall's power, the per-save tries' own when None.
         place_tries (--place-tries): the bare explorer's rule: a choice group weighs by its own tries (tries_penalty),
-        split evenly among its saves, with no look novelty."""
-        self.archive, self.place_tries = archive, place_tries
+        split evenly among its saves, with no look novelty.
+        lend_near (--lend-near): lender only borrows from the save's own room."""
+        self.archive, self.place_tries, self.lend_near = archive, place_tries, lend_near
         self.pair_fresh, self.pair_power = pair_fresh, pair_power
         self.cached = None  # (archive size, live rows of some weight, their cumulative weights, uses)
-        self.lenders = None  # every live row, as of the same moment
+        self.lenders = None  # every live row, as of the same moment (under lend_near, room by room)
+        self.lenders_rooms = None  # under lend_near: the room of each
 
     def pick(self, rng):
         """The save to try next. The weights take time proportional to the archive, so they are reused for
@@ -40,6 +42,10 @@ class Choice:
             weights = self.weights(live)
             rows, cumulative = live[weights > 0], cumulative_of(weights[weights > 0])
             size, uses, self.lenders = len(self.archive.places), 0, live
+            if self.lend_near:
+                rooms = self.archive.crowds.rooms(live)
+                by_room = np.argsort(rooms, kind="stable")
+                self.lenders, self.lenders_rooms = live[by_room], rooms[by_room]
         position = int(cumulative.searchsorted(rng.random(), side="right"))
         index = int(rows[position])
         if not self.archive.states.live(index):  # retired since the weights were computed: recompute
@@ -54,7 +60,11 @@ class Choice:
         A line's odds outlive what shaped them, and its tries go on pressing them where they no longer help."""
         if rng.random() < 0.5:
             return index
-        while not self.archive.active[other := int(rng.choice(self.lenders))]:  # retired since the weights were computed
+        lenders = self.lenders
+        if self.lend_near:
+            room = self.archive.crowds.rooms([index])[0]
+            lenders = lenders[slice(*self.lenders_rooms.searchsorted([room, room + 1]))]
+        while not self.archive.active[other := int(rng.choice(lenders))]:  # retired since the weights were computed
             pass
         return other
 
@@ -179,6 +189,10 @@ class Crowds(Watcher):
             self.room_of_group.append(room)
             self.entries_of_group.append(pair_entries(items))
         return number
+
+    def rooms(self, rows):
+        """The room numbers of live saves rows."""
+        return self.room_of_group.view()[self.room_group_of.at(np.asarray(rows, np.int64))]
 
     def stands(self, group):
         """A save of room group `group` stands in its room: holders of each item entry it holds have now stood there."""
