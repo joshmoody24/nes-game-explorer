@@ -74,8 +74,10 @@ def rivals(rule, visit, visits, hoard_list):
 
 
 def contest(rule, visit, visits, hoard_list):
-    """visit joining visits (the saves at its place) under rule: (whether a rival keeps it out, the
-    positions of the rivals it retires: all of them). It must be healthier than each rival."""
+    """visit joining visits (the saves at its place) under rule: (whether one of them keeps it out, the positions of those
+    it retires). It must be beaten by nobody and healthier than each rival, and then retires all its rivals."""
+    if any(beats(old, visit) for old in visits):
+        return True, []
     competing = rivals(rule, visit, visits, hoard_list)
     kept_out = not all(healthier(visit, visits[k], hoard_list, rule) for k in competing)
     return kept_out, [] if kept_out else competing

@@ -1,18 +1,45 @@
-"""Generic code reaches a game only through its GameProfile (game.py), so a run of another game never loads Metroid."""
+"""Who may import whom (ARCHITECTURE.md), and that generic code reaches a game only through its GameProfile (game.py)."""
 import ast
 from pathlib import Path
 
+import pytest
+
 GENERIC = [*Path(".").glob("*.py"), *Path("viewer").glob("*.py")]
+GAMES = {folder.parent.name for folder in Path(".").glob("*/cases.py")}
+TOOLS = {"fork", "lanes", "pack_facts", "playthrough", "ratchets", "refcheck", "run", "run_progress", "starts", "suite", "suite_fork", "wall", "write_budget", "checks", "viewer"}
+CORE = sorted({path.stem for path in Path(".").glob("*.py")} - TOOLS)
+MUST_NOT_KNOW = {
+    "places": {"archive", "choice", "emulator", "explorers", "facts", "hoard", "keep"},
+    "reckoning": {"archive", "choice", "explorers", "facts", "hoard", "keep", "places"},
+    "keep": {"archive", "choice", "emulator", "explorers", "facts", "states"},
+    "history": {"archive", "choice", "emulator", "explorers", "facts", "states"},
+    "choice": {"archive", "emulator", "explorers", "facts", "states"},
+    "explorers": {"archive", "choice", "facts", "journal", "states"},
+    "workers": {"archive", "choice", "facts", "journal", "states"},
+    "hoard": {"archive", "choice", "explorers", "facts"},
+    "supplies": {"archive", "choice", "facts"},
+    "archive": {"facts", "journal"},
+}
 
 
 def imported(path):
     for node in ast.walk(ast.parse(path.read_text())):
         if isinstance(node, ast.Import):
-            yield from (alias.name for alias in node.names)
+            yield from (alias.name.split(".")[0] for alias in node.names)
         elif isinstance(node, ast.ImportFrom) and node.level == 0:
-            yield node.module
+            yield node.module.split(".")[0]
 
 
-def test_generic_code_never_imports_metroid():
-    assert len(GENERIC) > 20
-    assert {str(p) for p in GENERIC if any(name.split(".")[0] == "metroid" for name in imported(p))} == set()
+def test_generic_code_never_imports_a_game():
+    assert len(GENERIC) > 20 and "metroid" in GAMES
+    assert {str(path): games for path in GENERIC if (games := GAMES & set(imported(path)))} == {}
+
+
+@pytest.mark.parametrize("module", CORE)
+def test_the_core_never_imports_a_tool(module):
+    assert TOOLS & set(imported(Path(f"{module}.py"))) == set()
+
+
+@pytest.mark.parametrize("module", sorted(MUST_NOT_KNOW))
+def test_a_module_doesnt_import_what_it_must_not_know(module):
+    assert MUST_NOT_KNOW[module] & set(imported(Path(f"{module}.py"))) == set()

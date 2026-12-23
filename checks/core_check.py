@@ -23,7 +23,8 @@ import states
 import workers
 from controls import FRAMES_PER_STEP, actions
 from emulator import Emulator
-from explorers import Settings, explore, place_of_state, room_load
+from explorers import Settings, explore, place_of_state
+from reckoning import room_load
 from shared_places import Known
 
 GAME = game.current()
@@ -45,6 +46,7 @@ class Twins(Emulator):
             shutil.copy(os.environ["SHIM"], shim.name)
             self.stock = Emulator(os.environ["STOCK_QUICKNES_CORE"], rom, shim_path=shim.name)
         self.frames, self.seen, self._saves, self._last_scroll = 0, Counter(), 0, None
+        self.compared()  # as switched on: a game's start loads that state (nes.start_game)
 
     def run(self, buttons=0, frames=1, picture=False):
         super().run(buttons, frames, picture)

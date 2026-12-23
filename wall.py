@@ -43,10 +43,11 @@ import supplies
 import workers
 from controls import FRAMES_PER_STEP, actions, pickable
 from emulator import BUTTONS, button_mask
-from explorers import explore, frozen, moved, odds_of, room_load, style_values
+from explorers import explore, frozen, odds_of, style_values
 from looks import visible
 from nes import BLOCK
 from places import read
+from reckoning import moved, room_load
 from shared_places import Known
 from suite_fork import module_from
 
@@ -393,9 +394,9 @@ def kept_of(tries, live, rule):
 
 def beaten_by(rule, visit, visits, hoard_list):
     """Why the keep rule turns visit away from a place where visits live, or None: it is kept."""
-    if not any(keep.beats(old, visit) for old in visits) and not keep.contest(rule, visit, visits, hoard_list)[0]:
+    if not keep.contest(rule, visit, visits, hoard_list)[0]:
         return None
-    alone = [old for old in visits if keep.beats(old, visit) or keep.contest(rule, visit, [old], hoard_list)[0]]
+    alone = [old for old in visits if keep.contest(rule, visit, [old], hoard_list)[0]]
     return why_beaten(visit, alone[0], hoard_list) if alone else "several there together"
 
 
@@ -629,6 +630,8 @@ def main():
     parser.add_argument("--json", help="also write the look to this file")
     args = parser.parse_args()
     if args.code and Path(facts.__file__).resolve().parent != Path(args.code).resolve():
+        if not (Path(args.code) / "reckoning.py").exists():
+            parser.error(f"{args.code} is older than this wall.py can play by (Dec 23): use wall.py of commit 85b6318")
         paths = {"facts": args.facts, "--json": args.json}
         argv = [str(Path(a).resolve()) if a in paths.values() else a for a in sys.argv[1:]]
         os.chdir(args.code)

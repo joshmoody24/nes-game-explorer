@@ -31,7 +31,7 @@ states        each live save's emulator state, packed (states.py). Not a fact: a
 hoardings     each list of hoarded bytes the run used (GAME.holdings), from when. added: what each save live then held of
               the entries the list added (read from its state), in row order, float64, zlib: a replay can't read
               those states (replay.py).
-anchors       looks adopted as room anchors (explorers.recognise), in order; origin None marks one found ambiguous.
+anchors       looks adopted as room anchors (reckoning.recognise), in order; origin None marks one found ambiguous.
 acquisitions  a byte's value new beside everything its worker had seen and the run's earlier acquisitions of it
               (explorers.brings: higher, or a new bit) while the game ignored input for a while (an item's jingle:
               the game profile's long_freeze), and held when the game listened again by itself, with the first kept save holding
