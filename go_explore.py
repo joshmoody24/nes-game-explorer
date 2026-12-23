@@ -400,7 +400,7 @@ def changed_while_idle(emulator, state):
     return changed
 
 
-def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play, inherited, refill, gear_items=False, rng=None):
+def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play, inherited, refill, gear_items=False, rng=None, trial=()):
     """Relearns which bytes to hoard from the tally (hoard.learn), the item bytes among them (items_with), and with
     gear_items which item entries are gear (supplies.gear_test). When the list changes, the archive adopts it and
     workers resync from a rebuilt log. Returns the settings, what happened (for the metrics log) and the values
@@ -420,7 +420,7 @@ def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_p
                     len(archive.places), supplies.gear_candidates(held_by), supplies.gear_test(emulator, settings, archive, held_by, rng, pool.map))[1]]
         for line in said:
             print(line, file=sys.stderr, flush=True)
-    hoard_list = hoard.hoard_list(archive.tally, freezes, items, refill=refill, junk=junk)
+    hoard_list = hoard.hoard_list(archive.tally, freezes, items, refill=refill, junk=junk, trial=trial)
     if gear_items:
         hoard_list = hoard.marked(hoard_list, archive.gear_verdicts.junk())
     if hoard.item_listing(archive.tally, items) != hoard.item_entries_listed(archive.hoard_list):
@@ -815,11 +815,15 @@ def explore_chunk(explorer, args, run_dir):
                 assign(worker_index)
             now = time.perf_counter()
             if frames - learned_at > max(LEARN_KEEP_EVERY_FRAMES, GAME.learn_keep_frames_per_save * len(archive.index)):
+                trial = ()
                 if carried:
+                    began = time.perf_counter()
                     carried.watch()
+                    trial = carried.on_trial()
+                    carried_seconds += time.perf_counter() - began
                 settings, event, added = relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play=in_play, inherited=vouched(),
                                                       refill=policy.refill_prior, gear_items=policy.gear_items,
-                                                      rng=np.random.default_rng(frames))
+                                                      rng=np.random.default_rng(frames), trial=trial)
                 learned_at = frames
                 journal.hoarding(archive.hoard_list, frames, added)
                 metrics.write(json.dumps({"frames": frames} | event) + "\n")  # run.py drops stdout

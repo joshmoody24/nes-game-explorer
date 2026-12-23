@@ -326,8 +326,8 @@ def begun(script, database, monkeypatch):
     monkeypatch.setattr(supplies, "supply_test", lambda *_: lambda listed: {byte: [] for byte in listed})  # the made-up game cannot run the probe tries
     monkeypatch.setattr(supplies, "changes_play", lambda emulator, settings, sites, entry, map_: hoard.mask(entry) == 1)
     monkeypatch.setattr(supplies, "gear_candidates", lambda held_by: sorted(held_by))  # the made-up run has few holders
-    monkeypatch.setattr(hoard, "hoard_list", lambda tally, freezes, items=(), refill=False, junk=():
-                        ",".join([script.hoard_list] + [e for b in items for e in hoard.item_entries(b)]))
+    monkeypatch.setattr(hoard, "hoard_list", lambda tally, freezes, items=(), refill=False, junk=(), trial=():
+                        ",".join([script.hoard_list] + [e for b in items for e in hoard.item_entries(b)] + [str(b) for b in sorted(set(trial) - set(items))]))
     monkeypatch.setattr(hoard, "item_bytes", lambda tally, freezes, in_play=(): sorted({int(b) for f in freezes for b in f if int(b) in listed} - set(in_play)))
     monkeypatch.setattr(hoard, "goes_up_and_stays", lambda tally: np.isin(np.arange(len(tally["up"])), (CARRIED_BYTE, FLAG_BYTE)))
     monkeypatch.setattr(Carried, "changes", lambda self, i, b, played: b == CARRIED_BYTE)

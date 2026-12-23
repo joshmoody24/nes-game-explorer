@@ -5,6 +5,10 @@ room a live save holds it in: press the same buttons with it and with it put bac
 emulator is exact, so any difference in what's drawn is the byte's doing. A room answers once, so a flag's home can't
 prove it by answering again and again. That it stays is proven first, by the saves its holders lead to: a young tally takes
 a busy byte for one that seldom changes (Zelda, Dec 22: three such within 1.3M frames).
+
+An item nobody hoards is lost on known ground, where a longer path to the same place loses: Zelda's sword was kept at 5.5M
+frames and stood in four rooms only by 60M. So a byte not settled yet that changes play where it is held is hoarded
+meanwhile, as an amount, not an item (on_trial).
 """
 import math
 
@@ -40,6 +44,8 @@ class Carried:
         self.staying[list(listed)] = MOST
         self.unasked, self.asked = {}, {}  # byte -> {room: the newest save there holding it}; -> rooms that answered
         self.ripe = set()  # bytes that stay, whose unasked rooms could prove them
+        self.tried_at = {}  # byte -> saves made when it was last asked for a trial
+        self.promising = set()  # bytes that changed play then
         self.watch()
         for i in np.flatnonzero(archive.active.view()).tolist():
             self.note(i, emulator.memory(archive.state(i)), room_of(archive.places[i]))
@@ -70,6 +76,19 @@ class Carried:
                 self.unasked.setdefault(b, {})[room] = i
             if self.staying[b] >= SURE and len(self.unasked.get(b, ())) >= self.needed(b):
                 self.ripe.add(b)
+
+    def on_trial(self):
+        """The bytes to hoard until they are settled: each asked once, at the newest live save holding it, and again once the
+        archive has made twice the saves."""
+        made, played = len(self.archive.places), {}
+        open_ = {b for b in self.stays if self.evidence.verdict(b) == "can't tell" and self.staying[b] > -SURE}
+        for b in open_:
+            live = [i for i in self.unasked.get(b, {}).values() if self.archive.active[i]]
+            if live and made >= 2 * self.tried_at.get(b, 0):
+                self.tried_at[b] = made
+                if self.changes(max(live), b, played):
+                    self.promising.add(b)
+        return self.promising & open_
 
     def needed(self, b):
         """The rooms that would prove b if all said yes."""

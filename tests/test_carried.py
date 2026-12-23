@@ -130,6 +130,16 @@ def test_an_item_that_stops_staying_is_none(saves):
     assert known.items() == set()
 
 
+def test_a_byte_is_on_trial_from_its_first_rise_if_it_does_something_until_its_settled(saves):
+    known = knowledge_of(saves)
+    saves.keep(known, ("room", 5, 0), SWORD, FLAG, DULL)
+    assert known.on_trial() == {SWORD}
+    for x in range(12):
+        saves.keep(known, ("room", x, 0), SWORD)
+    known.judge()
+    assert known.items() == {SWORD} and known.on_trial() == set()
+
+
 def test_carried_items_is_off_by_default():
     assert not go_explore.policy_of(go_explore.parse_arguments(["a-run"])[0]).carried_items
 
