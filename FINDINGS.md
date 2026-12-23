@@ -12333,3 +12333,45 @@ The three tests that could kill the ideas of "Missions, dreams and a map with ne
 - So the missing aim rule is still missing. Clearing picks where to go, not who is worth sending; a next version would have to ask how strong the traveller is.
 
 Limits: frozen archives of one game; most counts are 2-5 seeds; the fork shares P1's history. Zelda not played.
+
+## Work songs dropped; their simpler cousin --odd-tries beats main at most spots when every try starts there, Ridley too, but can't be told from --even-draw (Dec 23 ~09:00; tag: single tries, then aimed forks, marks first; ~/metroid-work/songs)
+
+**The idea:** some tries make up a tune of a few random buttons and loop it, so a rare habit is held long enough to matter. Every rule here leaves the odds a find inherits alone, and all are off by default.
+- **--songs** (branch work-songs): half the tries sing; one note, and another while a coin says so.
+- **--odd-tries** (branch odd-tries-main, on today's main): half the tries press own habits, a quarter hold one random button to the end, a quarter draw every button at even odds. Noticed in the single tries, so it has its own marks.
+- **--even-draw** (on main): one even draw a try.
+
+**Single tries of 200 steps**, no explorer, wins per 10,000 (4,000 tries an arm, 2,000 where own is 0; all 51 wins of a first pass came in 200-step tries, one try in ten of a run's)
+
+| | own, own again | one even draw | all even | 1 note | 2 notes | 3 notes |
+|---|---|---|---|---|---|---|
+| Bombs' door, P1 / F1 | 0, 0 / 0, 0 | 10 / 48 | 38 / 60 | 0 / 0 | 50 / 15 | 50 / 40 |
+| Kraid's red door, P1 at 5,234M | 0, 0 | 8 | 78 | 0 | 38 | 35 |
+| Ridley, OR3 | 43, 43 | 15 | 1 | 68 | 10 | 3 |
+| Kraid, F4's saves / P1's with its Ice holders' gear and habits | 3, 0 / 48, 55 | 3 / 48 | 5 / 10 | 58 / 105 | 15 / 10 | 8 / 8 |
+
+- **Bosses want one button held, doors want even odds.** The looping itself helps at neither.
+
+**Forks, every try at the spot, one worker** (main also played twice; passes, or kills made, per million frames; 95% by redrawing forks)
+
+| | main | --odd-tries | --even-draw | odd v main |
+|---|---|---|---|---|
+| three red doors | 0.007 (1 of 36 forks) | 0.31 (13 of 18) | 0.59 (17 of 18) | x43 (12-121) |
+| of them the Long Beam's | 0 of 12 | 1 of 6 | 6 of 6 | |
+| Kraid, F4's saves | 0.22 | 0.64 | 0.47 | x3.0 (1.2-9.9) |
+| Ridley, fresh seeds, kills | 0.50 (52 in 18 forks) | 0.88 (86 in 18) | 0.32 (21 in 12) | x1.8 (1.3-2.4) |
+| elevator shaft | 0.07 (4 of 18) | 0.32 (10 of 12) | 0.34 (5 of 6) | x4.7 (1.9-23) |
+| first shaft, power-on | 0.22 | 0.33 | 0.32 | x1.5 (1.0-2.7) |
+| SMB 1-2, power-on | 0.48 | 0.49 | 0.53 | x1.0 (0.6-1.6) |
+| Zelda, Lost Hills | 0.32 | 0.71 | 0.35 | x2.2 (1.3-4.1) |
+
+- **--songs: DROPPED.** It met every mark on the first history (P1's doors 8 of 12 forks v 1 of 24) and missed both on the second: F1's door 3 of 6 v 0 of 12, p 0.023 (mark 0.01); Kraid from P1's saves x0.6 (mark 1; within luck).
+- **--odd-tries met every mark against main**, on both histories, and no spot shows harm. Kraid from P1's saves is x1.7 (within luck; about x1 is expected, those saves already have the winning habit).
+- **Odd v even: NOT TOLD APART.** Mean ratio over the seven skills 1.21 (0.91-1.58). Even is better at doors (x1.9), odd at Ridley (x2.7) and Lost Hills (x2.1). By the rule written first, --even-draw stands, being on main already.
+  My mark "odd at least as good as even at the doors" was missed. --even-draw kills Ridley x0.65 (0.37-1.01) as often as main: earlier losses there agree.
+- **Corrects a first look:** Ridley x0.69 for odd in round one (25 kills v 55, clustered) turned round on 18 fresh seeds.
+- **What flatters all of this:** the start saves stand where their own lines kept failing, so their habits are wrong there by selection; and every try starts at the spot. Nothing here says a run gets further. That is the crowd test, not run:
+  plan and time in CROWD-ESTIMATE.md.
+- **Typed numbers left:** the two halves. A coin between two things we can't rank is the no-opinion choice, and the first is the coin --borrow-habits uses. Letting finds set the share is tempting but finds aren't wins (see "Tries since a find").
+  Drawing the hold chance from never-let-go down to a new button each step would replace the second coin; not tried.
+- Limits: one worker a fork; Ridley and the elevator shaft are one history each; 0 of 20,846 at Kraid's red door is another set of saves (P1 at 5,580M, Ice), not on unit.
