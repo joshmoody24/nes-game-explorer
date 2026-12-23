@@ -2,9 +2,11 @@
 import numpy as np
 
 import hoard
+import workers
 from archive import IN_ITS_LINE, IN_ITS_TRY, Archive
 from choice import Choice
 from errands import Errands, costs
+from explorers import Explorers, Settings
 from states import Store
 
 HALL, DOOR, BEYOND, FAR = (("scroll", x, 0, 16 * x, 0) for x in range(4))
@@ -108,3 +110,19 @@ def test_a_deaf_save_is_not_sent_again():
 def test_an_errand_can_borrow_habits_before_any_ordinary_try():
     choice, rng = Choice(archive(*WEAK_AHEAD), errands=True), np.random.default_rng(0)
     assert {choice.lender(3, rng) for _ in range(50)} == {1, 2, 3}
+
+
+def test_a_worker_makes_no_errand_try_from_a_save_that_ignores_the_buttons():
+    title = workers.emulator()
+    title.run(0, 600)
+    deaf, playing = title.save(), open("cache/power-on.state", "rb").read()
+    explorers = Explorers(1, Settings(), seed=1)
+    try:
+        said = []
+        for state, errand in ((deaf, True), (deaf, False), (playing, True)):
+            explorers.send(0, 0, state, 0, ("scroll", 0, 0, 0, 0), (0, 0), None, [], errand=errand)
+            (_, segment), = explorers.finished()
+            said.append((segment.deaf, segment.frames < 100, bool(segment.actions)))
+        assert said == [(True, True, False), (False, False, True), (False, False, True)]
+    finally:
+        explorers.close()
