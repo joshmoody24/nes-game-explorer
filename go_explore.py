@@ -268,8 +268,11 @@ def place_grain_of(file, run):
 
 def differences(connection, source, policy):
     """What a run from source's saves does otherwise than source did, in words: options it was asked for, or left at today's defaults."""
-    noted = facts.policy(connection, source)
-    return ", ".join(f"{name} {mine} (there {noted[name]})" for name, mine in dataclasses.asdict(policy).items() if noted.get(name, mine) != mine)
+    noted, mine = facts.policy(connection, source), as_noted(policy)
+    if not noted:
+        return "not known, it noted no policy"
+    noted = in_todays_names(noted | {"keep_rule": noted.get("keep_rule", "an older one")})
+    return ", ".join(f"{name} {mine.get(name, 'gone')} (there {noted.get(name, 'off')})" for name in changed(noted, mine)) or "nothing"
 
 
 def start_of(args):
@@ -527,7 +530,7 @@ def started(args, settings):
         archive = imported(connection, emulator, settings, new_archive(connection, run, policy_of(args)), args.start_saves, rows)
         print(f"imported {len(archive.places)} saves ({np.count_nonzero(archive.active.view())} live) of run {args.start_saves} in "
               f"{time.perf_counter() - load_started:.0f}s; places are {settings.place_grain:g} blocks wide; otherwise than that run: "
-              f"{differences(connection, args.start_saves, policy_of(args)) or 'nothing'}", file=sys.stderr, flush=True)
+              f"{differences(connection, args.start_saves, policy_of(args))}", file=sys.stderr, flush=True)
     else:
         archive = new_archive(connection, run, policy_of(args))
         archive.hoard_list = settings.hoard_list
@@ -598,21 +601,26 @@ def as_noted(policy):
     return dict.fromkeys(BUILT_IN, True) | dataclasses.asdict(policy)
 
 
+def changed(noted, mine):
+    """The options two policies (as_noted, in_todays_names) differ in. One that either doesn't name is off there: newer than the run, whatever
+    its default now, or deleted since (built in: named, as_noted)."""
+    return [name for name in sorted(noted.keys() | mine.keys())
+            if (noted[name] != mine[name] if name in noted and name in mine else noted.get(name) or mine.get(name))]
+
+
 def check_policy(connection, run, policy):
-    """Refuses a chunk of run with another policy than the run's. An option either of them doesn't name is off there: newer
-    than the run, whatever its default now, or deleted since (built in: named, as_noted)."""
+    """Refuses a chunk of run with another policy than the run's."""
     mine, noted = as_noted(policy), policy_today(connection, run)
     if not noted:
         return
-    changed = [name for name in sorted(noted.keys() | mine.keys())
-               if (noted[name] != mine[name] if name in noted and name in mine else noted.get(name) or mine.get(name))]
-    refuse_deleted(run, noted, changed)
+    others = changed(noted, mine)
+    refuse_deleted(run, noted, others)
     if noted["keep_rule"] != policy.keep_rule:
         raise SystemExit(f"run {run} keeps saves by another rule ({noted['keep_rule']}) than this code does ({policy.keep_rule}): go on with it "
                          f"with its pinned commit, or fork it (fork.py, or --fork for a throwaway one): a fork replays its saves by its rule and keeps new ones by this one")
-    if changed:
-        differences = ", ".join(f"--{name.replace('_', '-')} {noted.get(name, 'off (older than the option)')}, not {mine[name]}" for name in changed)
-        raise SystemExit(f"run {run} runs with {differences} as this chunk asked: a run's policy is fixed (fork to change it)")
+    if others:
+        said = ", ".join(f"--{name.replace('_', '-')} {noted.get(name, 'off (older than the option)')}, not {mine[name]}" for name in others)
+        raise SystemExit(f"run {run} runs with {said} as this chunk asked: a run's policy is fixed (fork to change it)")
 
 
 def policy_today(connection, run):
@@ -624,9 +632,12 @@ def policy_today(connection, run):
     if "value_shuffled" in noted and not noted.get("value_off"):  # every policy pinned while there was a learned value names it
         raise SystemExit(f"run {run} chose saves by the learned value, which this code no longer has (retired Dec 20 for the "
                          f"young-places rank): resume or fork it with its pinned commit, or start a new run from its saves (--start-saves)")
-    noted |= {name: True for name in BUILT_IN_UNNAMED if name not in noted}
-    noted["keep_by"] = noted.get("keep_by") == "health"  # its other value, "productive", is the behaviour
-    return noted
+    return in_todays_names(noted)
+
+
+def in_todays_names(noted):
+    """keep_by's other value, "productive", is the behaviour."""
+    return dict.fromkeys(BUILT_IN_UNNAMED, True) | noted | {"keep_by": noted.get("keep_by") == "health"}
 
 
 def refuse_deleted(run, noted, names):

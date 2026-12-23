@@ -221,7 +221,9 @@ def begin(starts, start, facts_file):
         return ["--start-state", start], None
     if is_alone_file(start):
         shutil.copy(start, facts_file)
-        return ["--start-saves", str(facts.connect(facts_file).execute("SELECT max(run) FROM saves").fetchone()[0])], None
+        run, policy = facts.connect(facts_file).execute("SELECT id, policy FROM runs WHERE id = (SELECT max(run) FROM saves)").fetchone()
+        size = ["--place-grain", str(json.loads(policy).get("place_grain", 1))] if policy else []  # older arms take their default, not the run's
+        return ["--start-saves", str(run), *size], None
     connection = facts.connect(facts_file)
     run, archive = starts.opened(start, connection)
     fork = facts.new_run(connection, "a fork of the suite", parent_run=run)
