@@ -42,12 +42,19 @@ def test_a_killed_main_process_takes_its_judging_helpers_with_it():
 
 @pytest.mark.parametrize("name", ["metroid", "zelda", "smb"])
 def test_a_game_starts_the_same_whatever_was_played_on_its_emulator_before(name):
-    """wall's look failed when an earlier test had left the shared emulator in the middle of the game (Dec 23)."""
+    """The shared emulator (workers.emulator) may have been left in the middle of the game."""
     profile = game.load(name)
     emulator = Emulator(os.environ["QUICKNES_CORE"], profile.rom)
     start = profile.start_game(emulator)
     emulator.run(frames=100)
     assert profile.start_game(emulator) == start
+
+
+def test_an_emulators_ram_is_the_cores_though_the_game_was_opened_again_since():
+    first = workers.emulator()
+    for k in range(4):  # the core's memory moves at one of these
+        Emulator(os.environ["QUICKNES_CORE"], game.current().rom).run(frames=50 * (k + 1))
+        assert first.ram.tolist() == first.memory()[:2048].tolist()
 
 
 def test_an_emulator_whose_core_took_another_game_says_so_and_a_worker_opens_its_own_again():
