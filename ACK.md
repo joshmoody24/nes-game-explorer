@@ -428,7 +428,7 @@ Review: /home/josh/metroid-work/reports/complexity-dec21.md. Each deletion leave
 - **Deleted --item-places.** 0 of 2 at the lava corridor, and a resume broke on it (FINDINGS Dec 19).
 - **Deleted as unused:** checks/kraid_race.py (go_explore refuses the way it resumes), kraid_lib.py, rebase_seed.py, and jax and ROCm.
 
-**Branches not merged. None of these is deleted.**
+**Branches not merged. None of these is deleted.** (Dec 22: the rejected and parked ones now are, each kept as a tag archive/<branch>.)
 
 Live (6):
 - lean, suite: started today (storage format; central benchmark suite).
@@ -502,7 +502,8 @@ and its last commit; `git branch <name> <commit>` brings one back:
 - Runs from before Dec 19 can no longer be resumed, forked or replayed by new code (done Dec 22): one message says to use the commit they
   ran on. Their facts stay readable by SQL and the viewer, and --start-saves still imports their saves. OR3's rule (one healthiest save per
   place) stays. OR3 and F1 were replayed whole on this code; F1 gave its recorded fingerprint.
-- Rejected, superseded and live branches stay, and so do all tags.
+- Rejected, superseded and live branches stay, and so do all tags. (Dec 22, changed: 119 merged, rejected or parked branches are deleted and kept as
+  tags; `git branch <name> archive/<name>` brings one back.)
 
 **Dropped Dec 22 (aim):** --unfinished-rooms, "others got further in this room than I have". It helps an item set walking ground others know, and has
 nothing to say at 32 of 62 walls. Also dropped: ranking rooms by map edges, dead ends, few tries, work to reach, recent finds, and turns for item sets
