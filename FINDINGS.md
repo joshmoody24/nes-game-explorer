@@ -11472,6 +11472,8 @@ found something (the facts' flag), from its save, its place, or its (room, item 
 
 ## --extra-saves: beside the healthiest save, the one with the most of each supply, kept while at the edge: wins row 7, corridor not lost (Dec 22 ~16:40; tag: offline 4 runs, 12 + 36 live forks, no race; ~/metroid-work/keep-health/REPORT-extra.md)
 
+**Superseded: dropped after its suite race the same night (last entry on --extra-saves).**
+
 Branch extra-saves (f304320), off by default, not merged. What missiles are worth depends on where the line is going, so no exchange rate between supplies is right (Josh). An extra save stays only
 while no NEIGHBOURING place found later had as much of its supply, and takes no share of tries from the healthiest. "No later place anywhere" kept almost none (+0% in P1 and Zelda).
 
@@ -11644,3 +11646,23 @@ Lost Woods 2 v 0, Lost Hills 12 v 11, Zelda from power-on 12 v 11, SMB 1-2 11 v 
 - --lend-even v --lend-once: 224 v 164, x1.36 (1.11-1.67), nothing settled against it. --lend-once v main: 227 v 144, but Ridley 19 v 45, WORSE.
 - What it is good at: red doors (26 v 1 over three doors and two histories). Come back to it if a run stalls at one.
 - The rule's own weakness, seen afterwards: 1 in 20 a spot over 17 spots trips on an even change 37% of the time, given the duels these spots had. Next time, set the bar for all spots together.
+
+## --extra-saves: DROPPED, its win on row 7 did not carry over (Dec 22 21:37; tag: suite, full tier, 1 h, main db2e24e; unit ~/suite/results.txt)
+
+34 duels won v 49 lost in the deciding cases, win odds x0.70 (0.45-1.08). The suite's own verdict is NOT SHOWN; it is dropped by rules written before the race (~/metroid-work/keep-health/PLAN-extra.md).
+
+| rule | result |
+|---|---|
+| overall win odds 1.0 or more | **0.70: fails** |
+| missiles-to-door and F1's Bombs' door: more than half of 8+ duels | **3 v 7: fails** (all from missiles-to-door; nobody passed F1's door) |
+| lava corridor no clear loss | 1 v 4: under 8 duels, can't tell |
+| Ridley no clear loss | 3 v 0 |
+| crowd cases: median live saves and memory at most +25% | live saves +24%, just under (first shaft +52%); memory +18% (at most +34%) |
+
+- **Row 7 from OR3, a run it wasn't made on: 2 v 5** with every try there, 0 v 0 from the whole archive. The win on P1's row 7 (4 forks an arm, one archive) was particular to that archive, or luck.
+- No case settles alone. Worst: first shaft from the whole archive 0 v 6. Best: Zelda from power-on 5 v 1, Kraid 5 v 2.
+- A lead, not tested: at the first shaft and the missiles door from whole archives, and from power-on, the front got about half main's share of tries or less (3.7 v 7.0%, 0.35 v 0.84%, 0.45 v 1.34%).
+  Extra saves take a share of their own, so they thin out everyone else's: "the healthiest keeps its place's share" does not keep its share of all tries.
+- Zelda's big archives: 2.1 v 1.2 GB, and 33 v 13 s of judging.
+- What stands: missiles + energy in one sum does turn away armed finds on row 7. Keeping those finds this way doesn't make the explorer faster.
+- Lesson: a gain on the one archive a change was made on needs a second history before it is called a win.

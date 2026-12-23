@@ -438,8 +438,8 @@ Live (6):
 - keep-at-rest: judged next by the central suite (FINDINGS "newest-half smoke" entry; guard stopped at 3 of 10 pairs).
 - newest-half: contains keep-at-rest; one smoke seed, not raced (FINDINGS "--newest-half: built").
 - settled-health: raced even (34-33). Folded into --proven-first (branch proven-health), not merged; the old branch needn't be.
-- --proven-first: junk no longer outweighs proven supplies; fails two of its own bars offline, waits for a race (FINDINGS "The keep rule: junk").
-- Keeping both saves, one per proven supply: became --extra-saves (branch extra-saves), kept only at the edge. Wins row 7, waits for its race (FINDINGS "--extra-saves").
+- --proven-first: PARKED, never raced. Fails two of its own bars offline, and its branch calls the old judge, since deleted. The dying-save fix (settled-health) is parked with it: right, but even in play (FINDINGS "The keep rule: junk").
+- --extra-saves (keeping a second save per supply): DROPPED. Lost its race 34-49, and 2-5 on another run's row 7 (FINDINGS "--extra-saves: DROPPED"). Branch extra-saves (f304320) stays unmerged for reading.
 - vouched-stays: keeps the statue flags on the item list (FINDINGS "DIAGNOSTIC scout"); tested, not raced.
 
 No verdict yet (2):
