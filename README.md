@@ -21,8 +21,8 @@ on other games. `MILESTONES.md` has the evidence.
 ## Working on it
 
 - `tools/capped 24G tools/dev python suite.py race "<branch> --flags" --changes aim|skill|keeping`: is a change better or worse over the hard spots of every game (`<game>/cases.py`)? Duels against main from stored starts, on the unit.
-- `tools/capped 4G tools/dev python wall.py <facts> <run> --group '<who>' --goal '<where to>'`: before any race, what stops these saves? Two minutes on 4 cores of the unit: too few tries, lost buttons, the keep rule, strength, dying, or skill.
 - `LONG="a trial" LONG_MINUTES=120 tools/capped 14G tools/dev python trial.py trials/<name>.toml --rehearse`, then the same without `--rehearse`: the one way to test an option. A small file (`trials/example.toml`; the fields are at the head of `trial.py`) names one change; some minutes of rehearsal say READY or REFUSED (exit 1) and why; then forks with and without it are played side by side until it can say BETTER, WORSE or CAN'T SAY. The stored yes and no states lie in `~/explorer/starts/<game>/known`, never here.
+- `tools/capped 4G tools/dev python wall.py <facts> <run> --group '<who>' --goal '<where to>'`: before any race, what stops these saves? Two minutes on 4 cores of the unit: too few tries, lost buttons, the keep rule, strength, dying, or skill.
   Who and where are Python about a save's memory `m`: `--group 'kraid_dead(m) and energy(m) >= 200'`, `--goal 'within(m, BRINSTAR, range(14), range(32))'`, or a hard spot's own `case_at("ridley")(m)` and `case_passed("ridley")(m)`.
   A run made on a branch: add `--code <its checkout>`. A flag's keep rule or tries before racing it: `--options=--odd-tries`. Read-only, on finished or paused runs.
 - `ratchets.py`: numbers every change must leave alone or improve (false copies, lost buttons, CPU work), on a fixed short run of each game.

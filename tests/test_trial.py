@@ -2,19 +2,19 @@
 import copy
 import dataclasses
 import json
-import math
+import time
 from types import SimpleNamespace
 
-import numpy as np
 import pytest
 
 import links
 import suite_fork
 import trial
 import trial_fork
-from explorers import Segment
+from explorers import Segment, Settings
 
 GIGA = 2**30
+STRFTIME = time.strftime
 FILE = """question = "Is it faster?"
 base = "aaaaaaaaa"
 change = "--odd-tries"
@@ -53,7 +53,7 @@ def test_the_trials_kept_here_can_be_asked():
 
 
 def test_an_options_values_stay_with_it():
-    assert trial.options_in("--place-grain 2  --item-age") == ["--place-grain 2", "--item-age"]
+    assert trial.options_in("--place-grain 2  --item-age") == trial.options_in("--place-grain=2 --item-age") == trial.options_in("--place-grain  2 --item-age") == ["--place-grain 2", "--item-age"]
 
 
 # --- what both sides have ---
@@ -216,6 +216,81 @@ def test_a_rise_that_noise_could_hide_is_a_doubt(asked, told):
     assert links.memory_lasts(asked, "with", told["with"]).ok is None
 
 
+@pytest.fixture
+def rehearsing(file, tmp_path, monkeypatch, told):
+    """(a trial, what its two forks tell, what they were asked): rehearse and play for real, but for the forks and the games."""
+    jobs = {}
+
+    def played(its, asked, *_):
+        jobs.update(asked)
+        return ((name, copy.deepcopy(told[name]) if job["do"] == "rehearse" else ended(job)) for name, job in asked.items())
+    monkeypatch.setattr(trial, "played", played)
+    monkeypatch.setattr(trial, "pretended", lambda sets, commit: ({options: {"FAR_KEY": MIDDLE} for options in sets}, []))
+    monkeypatch.setattr(trial.write_budget, "left_inside", lambda: 7 * GIGA)
+    monkeypatch.setattr(trial, "minutes_left", lambda: 600)
+    monkeypatch.setattr(trial.suite, "known_states", lambda *_: {"yes": ["a.state"], "no": ["b.state"]})
+    monkeypatch.setattr(trial.suite, "prove_marks", lambda _: None)
+    monkeypatch.setattr(trial, "HOME", tmp_path / "home")
+    (tmp_path / "home/this").mkdir(parents=True)
+    for its in told.values():
+        its["start"]["fingerprint"] = "f"
+    return trial.Asked(trial.read(file), "a" * 9, "metroid", {}, "", tmp_path / "home/this"), told, jobs
+
+
+def test_a_rehearsal_that_holds_lets_the_rounds_be_played_and_asks_the_forks_the_right_thing(rehearsing):
+    its, _, jobs = rehearsing
+    assert trial.rehearse(its)
+    assert jobs["with"]["stored wins"] == jobs["without"]["stored wins"] == ["a.state"]
+    assert (jobs["with"]["options"], jobs["without"]["options"]) == (["--odd-tries"], [])
+    trial.play(its)
+    assert json.loads((its.folder / "verdict.json").read_text())["word"] == "BETTER"
+
+
+def test_a_rehearsal_with_a_broken_link_lets_no_round_be_played(rehearsing):
+    its, told, _ = rehearsing
+    told["with"]["stored wins"]["a"] = False
+    assert not trial.rehearse(its)
+    with pytest.raises(trial.Refused, match="rehearse first"):
+        trial.play(its)
+
+
+def test_what_both_sides_have_unproven_stops_it_before_any_fork(rehearsing):
+    its, _, jobs = rehearsing
+    assert not trial.rehearse(dataclasses.replace(its, trial=dataclasses.replace(its.trial, both=AGE)))
+    assert jobs == {}
+
+
+def test_marks_that_dont_prove_right_stop_it(rehearsing, monkeypatch):
+    def wrong(spots):
+        raise trial.Refused(f"{spots[0].case}'s mark is wrong")
+    monkeypatch.setattr(trial.suite, "prove_marks", wrong)
+    with pytest.raises(trial.Refused, match="ridley's mark is wrong"):
+        trial.rehearse(rehearsing[0])
+
+
+def test_a_verdict_names_every_other_trial_of_the_same_option(rehearsing):
+    """Three rehearsed before the first was played: the third once said BETTER and no word of the others."""
+    first = rehearsing[0]
+    second = dataclasses.replace(first, folder=first.folder.with_name("second"))
+    second.folder.mkdir()
+    for its in (first, second):
+        assert trial.rehearse(its)
+    trial.play(first)
+    trial.play(second)
+    said = json.loads((second.folder / "verdict.json").read_text())
+    assert "BETTER in trial this" in said["said"] and len(said["others"]) == 1 and "no other trial" in (first.folder / "verdict.json").read_text()
+
+
+def test_the_last_rehearsal_decides_over_the_turn_of_the_year(rehearsing, monkeypatch):
+    its, told, _ = rehearsing
+    monkeypatch.setattr(trial.time, "strftime", lambda form: STRFTIME(form, trial.time.struct_time((*day, 0, 0, 0, 0, 0, 0))))
+    day = (2026, 12, 31)
+    assert trial.rehearse(its)
+    day = (2027, 1, 1)
+    told["with"]["stored wins"]["a"] = False
+    assert not trial.rehearse(its) and not trial.rehearsals(its)[-1]["holds"]
+
+
 # --- how a fork is watched ---
 
 class Archive:
@@ -293,6 +368,44 @@ def test_who_died_and_came_back_past_the_mark_didnt_win_nor_does_what_comes_afte
 def test_a_line_that_died_long_before_can_win(fork):
     """98.7% of an old run's live saves have a game over on their line."""
     assert fork(respawned=True)[0](0, b"past") == (1, 1)
+
+
+@pytest.fixture
+def stored_win(fork, monkeypatch):
+    """Offers a state to a watched fork as a try's find, whose archive keeps it or not: trial_fork.counts' answer."""
+    def offered(state, keep=take_in):
+        _, watch = fork()
+        archive = watch.archive
+        archive.hoard_list, archive.styles = "", [None]
+        emulator = SimpleNamespace(memory=lambda state: bytearray(state), scroll=lambda state: (0, 0), view=lambda state: state)
+        watch.emulator = SimpleNamespace(memory=lambda state: state)
+        profile = SimpleNamespace(place=lambda *_: "nowhere", copy_kind=lambda *_: 0, holdings=lambda *_: ())
+        monkeypatch.setattr(trial_fork, "game", SimpleNamespace(current=lambda: profile))
+        monkeypatch.setattr(trial_fork, "sprite_look", lambda view: None)
+        monkeypatch.setattr(trial_fork.go_explore, "take_in", watch.watching(keep))
+        return trial_fork.counts(SimpleNamespace(archive=archive, emulator=emulator, settings=Settings()), watch, state)
+    return offered
+
+
+def test_a_stored_win_counts_only_when_it_is_kept_and_stands(stored_win):
+    assert stored_win(b"past")
+    assert not stored_win(b"past for a moment") and not stored_win(b"here")
+    assert not stored_win(b"past", keep=lambda *_: [])
+
+
+@pytest.mark.parametrize("aimed", [True, False])
+def test_a_fork_plays_by_the_options_it_is_given_and_is_aimed_only_when_asked(fork, monkeypatch, aimed):
+    asked, archive = [], Archive()
+    explore = SimpleNamespace(parse_arguments=lambda words: (asked.extend(words), None), started=lambda args, settings: (SimpleNamespace(archive=archive), "folder"),
+                              Emulator=lambda *_: SimpleNamespace(memory=lambda state: state), ROM="", take_in=take_in, Explorers=object, Choice="its own")
+    marks = SimpleNamespace(case_named=lambda name: {"at": lambda memory: True}, looks_past=lambda *_: False)
+    forks = SimpleNamespace(begin=lambda *_: (["--resume", "1"], None), aimed=lambda choice, watch, aim: (choice, aim), Lines=suite_fork.Lines, restarted=suite_fork.restarted)
+    monkeypatch.setattr(trial_fork, "go_explore", explore)
+    monkeypatch.setattr(trial_fork.grading, "Grader", trial_fork.grading.Grader)
+    monkeypatch.setattr(trial_fork, "beside", {"marks": marks, "suite_fork": forks, "starts": None}.get)
+    trial_fork.opened({"event": "ridley", "start": "", "facts": "f", "seed": 1, "workers": 2, "options": ["--odd-tries", "--place-grain", "2"], "aimed": aimed, "do": "play"})
+    assert asked[:7] == ["fork", "--fork", "--resume", "1", "--odd-tries", "--place-grain", "2"]
+    assert explore.Choice == (("its own", "at") if aimed else "its own") and explore.take_in is not take_in
 
 
 # --- the rounds ---

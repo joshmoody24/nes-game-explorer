@@ -10,7 +10,7 @@ says stop.
 
 The file's fields are Trial's; trials/example.toml is one to copy. What it claims in words proves nothing: only what a program measured is ok.
 A trial's folder (HOME) is named by what is played and the code that judges it: marks changed after a start are another trial, and every
-trial that began its rounds is told to whoever asks the same again.
+trial that began its rounds is told to whoever asks the same again, on the same machine: another one's results aren't seen.
 """
 import argparse
 import dataclasses
@@ -73,8 +73,8 @@ class Trial:
 
 
 def options_in(text):
-    """The options in a text, each with its values."""
-    return re.findall(r"--\S+(?: +(?!--)\S+)*", text)
+    """The options in a text, each with its values and written one way: --x=2 is --x 2."""
+    return [" ".join(option.split()) for option in re.findall(r"--\S+(?:\s+(?!--)\S+)*", re.sub(r"(--[\w-]+)=", r"\1 ", text))]
 
 
 # --- the file, before any play ---
@@ -126,7 +126,7 @@ def start_of(start, game):
     if start == "power-on":
         return ""
     file, _, run = start.rpartition(":")
-    path = Path(file if run.isdigit() else start if "/" in start else suite.start_file(game, start)).expanduser()
+    path = Path(file if run.isdigit() else start if "/" in start else suite.start_file(game, start)).expanduser().resolve()  # forks run elsewhere
     if not path.exists():
         raise Refused(f"this machine has no start {path}")
     return f"{path}:{run}" if run.isdigit() else str(path)
@@ -143,11 +143,13 @@ def pretended(sets, commit):
     return dict(zip(sets, told["games"])), told["unplayed"]
 
 
-def verdicts():
+def verdicts(but=None):
     """{(the options with, those without): [(what came of a trial of just these, whether it compared them)]}, for every trial that began
-    its rounds, by when it did."""
+    its rounds, by when it did, but for the one in a folder."""
     found = {}
     for file, its in sorted(((file, json.loads(file.read_text())) for file in HOME.glob("*/begun.json")), key=lambda both: both[1]["at"]):
+        if file.parent == but:
+            continue
         ended = file.with_name("verdict.json")
         said = json.loads(ended.read_text()) if ended.exists() else {"word": "unfinished", "would see": "nothing yet", "compared": False}
         pair = frozenset(its["with"]), frozenset(its["without"])
@@ -209,7 +211,7 @@ def rehearse(its):
     if holds:
         says += f"; {minutes:,.0f} minutes for a fork that never passes, up to {trial.rounds} rounds, {rounds_at_once(trial)} at once"
     print(f"\n{says} ({(time.time() - began) / 60:.0f} minutes)", flush=True)
-    write_once(its.folder / f"rehearsal-{time.strftime('%m%d-%H%M%S')}.json",
+    write_once(its.folder / f"rehearsal-{time.strftime('%Y%m%d-%H%M%S')}.json",
                {"holds": holds, "says": says, "minutes": minutes, "links": [str(link) for link in found], "told": told})
     return holds
 
@@ -271,12 +273,13 @@ def play(its):
             log.add({"called off": str(refused)})
             raise
     word, report = verdict.judged(trial, log.lines, ended)
-    report += f"\nRehearsed: {rehearsed['says']}"
+    others = [said for said, _ in verdicts(but=its.folder).get((trial.options["with"], trial.options["without"]), [])]
+    report += f"\nRehearsed: {rehearsed['says']}\nThe same option was also asked about in: {'; '.join(others) or 'no other trial on this machine'}"
     print(f"\n{report}", flush=True)
     if not (its.folder / "verdict.json").exists():
         sees = verdict.power(trial, log.lines)
         compared = word in ("BETTER", "WORSE") or word != "VOID" and links.clears(sees)
-        write_once(its.folder / "verdict.json", {"word": word, "said": report, "would see": verdict.said(sees), "compared": compared})
+        write_once(its.folder / "verdict.json", {"word": word, "said": report, "would see": verdict.said(sees), "compared": compared, "others": others})
 
 
 class Log:
