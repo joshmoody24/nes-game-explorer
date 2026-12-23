@@ -196,6 +196,7 @@ def test_tries_are_counted_along_the_line_while_it_was_as_strong(tmp_path):
     least = living(("start", 50, 70, 95, True, False)).least_held()
     assert share_of(connection, run, np.array([3]), least) == {"group": 7 + 20 + 3, "of": len(starts)}
     assert share_of(connection, run, np.array([4]), least)["group"] == 500
+    assert share_of(connection, run, np.array([2, 3]), least)["group"] == 7 + 20 + 3  # 2 lives on beside the save that took over from it: its tries count once
 
 
 def test_a_strong_save_turned_away_for_five_missiles_of_room_says_so():
