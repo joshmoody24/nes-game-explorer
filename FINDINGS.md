@@ -12184,3 +12184,51 @@ Read-only, from the laptop's reports; about 800 words. Its main points and what 
 - **Stopped:** re-press (marks missed), resting near the front (dropped), the empty look (filed), dreams for red doors, the byte table's next step until --proven-health is decided.
 - Housekeeping: 20 old branches are now tags `archive/<branch>`.
 - Open from last time: --gear-items, --borrow-habits and --refill-prior are still options; Kraid 7 v 15 against --refill-prior is unsettled (now an arm of the race).
+
+## Blank screens cost a save 12,000-fold, but no look rule rescues the restarted Kraid save in P1: --blank-looks parked, not merged (Dec 23 ~06:50; tag: offline on five runs, nothing played live; marks and later changes in ~/metroid-work/empty-look/MARKS.md)
+
+A save showing no sprite shares its look with every game-over screen, and its weight is divided by that crowd: 12,363 saves in P1. The case: P1's 12466586, Kraid dead above the floor of (14,6), 0 tries.
+
+**P1 as it runs, at 8,202M (175,153 live saves), share of the choice's weight:**
+
+| rule | 12466586 gets | game overs | taken from saves in play |
+|---|---|---|---|
+| today | 1 try in 632 billion | 0.12% | |
+| a blank screen has no look | 1 in 108 million | 52.6% | 52.5% |
+| the exact background as its look | 1 in 201 million | 23.6% | 23.5% |
+| the background's colours, first version | 1 in 103 million | 1.0% | 0.9% |
+
+- **Fails its first mark, an ordinary share.** With no look at all the save weighs 0.6% of the middle save in play. What is left is its ground: the oldest in the game (choice.youngness). No look rule can mend that.
+- **The exact background fails** because Metroid's game over prints a password: 3,419 different screens among OR3's 5,968 blank game overs.
+- **The first colour version failed the second mark on OR3** (game overs 0.12% -> 1.06%, bar 0.5%): the last room's colours stay off screen, 76 looks. Counting only what is on screen leaves 2. That version was picked on OR3 after the failure.
+
+**--blank-looks as it stands (branch empty-look, 196897c, default off): a blank save's look is the palettes of its background on screen.**
+
+| run | live saves | blank | their share today | with it | taken from play |
+|---|---|---|---|---|---|
+| OR3 (tuned on) | 88,350 | 5,982, 5,968 of them game overs | 0.01% | game overs 0.122% -> 0.135% | 0.10% |
+| SMB S1 | 73,447 | 37 | 0.02% | not measured; first version 0.22% | first version 0.16%, at most 0.70% |
+| Zelda Z2 | 195,489 | 35 | 0.01% | not measured; first version 0.06% | first version 0.05%, at most 0.40% |
+| Zelda Z1 | 398,892 | 1,059 | 0.01% | not measured; first version 0.08% | first version 0.08%, at most 8.4% |
+
+"At most" is every blank save having a look of its own. The on-screen version was never confirmed on a run it wasn't picked on: P1's check died at its memory cap.
+
+- **Still to show, with --item-age on** (there the save's ground counts as new, and the look was what was left): 12466586 at least the middle save's weight, game overs under 0.5%, play paying under 5%; then live, 10+ tries in 3 of 4 forks of 20M frames,
+  and no harm from power-on in three games. The replay this needs was stopped: the machine was wanted for races.
+- **Not run:** the full suite, refA and refB. The quick tests had no failure but were cut at 4 minutes, about 94% through, before the on-screen version was committed.
+
+**The other rule, "keep a save only once buttons work, and not at all if they never do": easier to explain, not built.**
+- It drops game overs, and those serve. 12466586's own line goes through one (11146529, in Kraid's Lair at 6,654M). From the save before it the restart was 39 + 199 steps away, and no try is longer than 200. In OR3 98.7% of the live saves in play descend from a game over.
+  Only 0.2% descend from a blank one: dropping blank saves alone would have cost little there. (One line, and one trunk: other lines might have got through.)
+- It would move or drop 36% of Z2's live saves, mostly deaf for 1-7 steps.
+
+**Live saves still deaf after 128 steps left alone (right v left + A), what they are:**
+
+| run | saves | weight | |
+|---|---|---|---|
+| SMB S1 | 14,718 (20%) | 14% | dying Marios, then Luigi's turn |
+| Metroid OR3 | 6,084 (7%) | not split out; game overs 0.12% | game overs but for 22 |
+| Zelda Z2 | 6,619 (3%) | 0.6% | dying Links, then the CONTINUE menu, which waits for START (12 pictures: 11 so, 1 a slow door) |
+
+- **SMB is being played as a two-player game:** 273 of 300 live saves of S1. Luigi is on the second controller, which we never press, so he stands until his time is up: about 2,608 steps (174 s, 52 ordinary tries) from a Mario's death until Mario moves again (12 saves).
+  A death there is nearly a dead end. The start script begins a one-player game; that SELECT on the title screen after a game over switched it is a guess, not traced. Every SMB result from such saves carries it, both arms alike.

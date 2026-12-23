@@ -6,6 +6,9 @@ move to the bottom with the date.
 
 ## Not yet acknowledged
 
+- **Dec 23: --blank-looks parked, not merged** (branch empty-look, 196897c, default off: a save showing no sprite is as common as its background's colours, not as every blank screen). Blank saves weigh 12,000 times less than they
+  should, but in P1 the restarted Kraid save stays starved by its old ground whatever its look. It comes back if --item-age becomes the way runs are played, or if a run with it again keeps a restarted save that gets no tries: first score it
+  with --item-age on a run it wasn't tuned on. Also open, not started: SMB runs end up in two-player mode, where a death costs 174 s of Luigi standing still. FINDINGS "Blank screens cost a save 12,000-fold".
 - **Dec 22: two cures for lost button habits parked, neither tested.** *A fresh start at a new item ("gain")*: the floor of (14,6) it was meant for is first an attention problem (P1's Ice holders got 46 tries there), and the
   debt test is on that. *A steady pull of every line's odds back towards even*, one rule in place of the even draw: marks written, no try played. Either comes back if lines at a wall still lack a button once they get
   tries. How to run them: ~/metroid-work/attention/pull/HANDOVER.md.
