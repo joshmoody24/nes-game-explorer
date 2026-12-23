@@ -256,7 +256,7 @@ def begin(arm, version, seed, race, folder, rival):
            "seed": seed, "workers": WORKERS, "flags": list(arm.flags), "facts": str(folder / "facts.sqlite"), "rival": str(rival), "aim": arm.aim or ("at" if version.kind == "alone" else ""),
            "relearn counts": RELEARN_COUNTS}
     (folder / "job.json").write_text(json.dumps(job))
-    environment = os.environ | {"PYTHONDONTWRITEBYTECODE": "1", "EXPLORER_GAME": version.game,
+    environment = os.environ | {"TMPDIR": str(folder), "PYTHONDONTWRITEBYTECODE": "1", "EXPLORER_GAME": version.game,
                                 "LONG": f"suite {race}: {version.name}", "LONG_MINUTES": str(round(version.seconds / 60) + 15)}
     log = HOME / "logs" / race / f"{version.case}-{version.kind}-{seed}-{folder.name}.log"
     log.parent.mkdir(parents=True, exist_ok=True)
