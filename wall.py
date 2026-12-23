@@ -47,13 +47,9 @@ from explorers import explore, frozen, odds_of, style_values
 from looks import visible
 from nes import BLOCK
 from places import read
+from reckoning import moved, room_load
 from shared_places import Known
 from suite_fork import module_from
-
-try:
-    from reckoning import moved, room_load
-except ModuleNotFoundError:  # --code: a run's code from before Dec 23
-    from explorers import moved, room_load
 
 GAME = game.current()
 ARMS = {"own": "their own habits", "odd": "--odd-tries", "even": "even odds", "lent": "own habits, supplies lent", "cut": "own habits, supplies cut"}
@@ -634,6 +630,8 @@ def main():
     parser.add_argument("--json", help="also write the look to this file")
     args = parser.parse_args()
     if args.code and Path(facts.__file__).resolve().parent != Path(args.code).resolve():
+        if not (Path(args.code) / "reckoning.py").exists():
+            parser.error(f"{args.code} is older than this wall.py can play by (Dec 23): use wall.py of commit 85b6318")
         paths = {"facts": args.facts, "--json": args.json}
         argv = [str(Path(a).resolve()) if a in paths.values() else a for a in sys.argv[1:]]
         os.chdir(args.code)

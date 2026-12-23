@@ -89,31 +89,32 @@ class Reckoning:
         self.emulator, self.anchors = emulator, anchors
         self.position, self.scroll, self.sure = position, emulator.scroll(state), True
         self.new_anchors = {}  # what this try added to anchors
-        self.respawned_at = None  # the step a known look re-placed the try far from where it went lost
+        self.respawned_at = None  # the step (from 0) at which a known look re-placed the try far from where it went lost
         self._steps = self._settling = self._still = 0
         self._lost, self._lost_at = False, None  # since the game waited, until a known look places the try
 
     def lose(self):
         """The game waited (a game over, a title screen): where it goes on is for a known look to say."""
         if not self._lost:
-            self._lost, self._lost_at = True, self.position
+            self._lost, self._lost_at, self.sure = True, self.position, False
 
     def step(self, state):
-        before, self.scroll = self.scroll, self.emulator.scroll(state)
-        settled = False
-        if self.scroll != before:
-            self.position, self._still = moved(self.position, before, self.scroll, BLOCK), 0
+        self._steps += 1
+        before, scroll = self.scroll, self.emulator.scroll(state)
+        if scroll == before and not self._settling and self._still >= GAME.settle_steps:  # most steps: it stood, and stands
+            return
+        settled = self._settling == 1
+        if scroll != before:
+            self.position, self.scroll, self._still = moved(self.position, before, scroll, BLOCK), scroll, 0
+            if room_load(before, scroll):
+                self._settling, self.sure = GAME.settle_steps, False
+                return
         else:
             self._still += 1
-        if self.scroll != before and room_load(before, self.scroll):
-            self._settling = GAME.settle_steps
-        elif self._settling:
-            self._settling -= 1
-            settled = not self._settling
+        self._settling = max(self._settling - 1, 0)
         if settled or (self._still == GAME.settle_steps and not self._settling):
             self._look(state, settled)
         self.sure = not self._settling and not self._lost
-        self._steps += 1
 
     def _look(self, state, settled):
         was_lost = self._lost
@@ -122,4 +123,4 @@ class Reckoning:
         # Re-placed more than a screen from where it went lost: a respawn (a game over resumes at the area's
         # entrance). A door or an item's jingle is re-placed at or next to the same spot.
         if was_lost and not self._lost and self.respawned_at is None and not within_a_screen(self._lost_at, self.position):
-            self.respawned_at = self._steps
+            self.respawned_at = self._steps - 1
