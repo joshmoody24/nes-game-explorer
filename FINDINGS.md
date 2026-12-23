@@ -12632,3 +12632,21 @@ Also F4's first errands seed (SE-21): **supplies**, energy proven in the big run
 - Ridley (OR3, 1,280M) and the Bombs' door (P1, 985M), both known to be passed: no link says NO, right; 2 kills in 12,000 tries, both kept (known: 1 in 5,400). The first look at Ridley also showed a kill left out, because the group itself stands where he dies: mended.
 - The Long Beam's door, known to be buttons: it says strength, and names SELECT as lost without being able to show it matters. A pass takes 17,700 tries, it plays 4,000. **A wall that takes more than about 1,000 tries to pass can be named wrongly.**
 - Tourian's first rooms, known to be health: it says buttons (RIGHT is lost: 9% reach new ground, 32% with it given back), and strength is NO as well. My case was unclean: the known deaths are at (7,4), these saves stand in rows 3 to 5.
+
+## Errands and --keep-unmatched: ready for their crowd test, and a warning from the pretend games (Dec 23 ~15:00; tag: pretend games 20 seeds a world, 40 for FEW_BEHIND_MANY; a rehearsal of 6M frames an arm on P1's fork; branch errands, 558dad9; ~/metroid-work/errands/MARKS2.md, rehearsal/)
+
+- **The rehearsal passes:** the small worlds' three winning lines, pressed again button by button, are kept in the lift's column, in Brinstar and in row 13 or higher in both arms, and the grader counts them (355 energy, standing after 3 s). The same lines with 30 energy aren't counted. Only energy and missiles are proven. The arms differ in --errands alone.
+- **Errands reach the way out:** strong Kraid-dead saves begin 1.35% of all tries at (21,7) with errands, 0.006% without (17,287 and 16,806 tries).
+- **The warning: --keep-unmatched is slower in two of 14 pretend worlds.** Tries to win, middle seed:
+
+| world | today | --proven-health | --keep-unmatched | errands + --proven-health | errands + --keep-unmatched |
+|---|---|---|---|---|---|
+| TWO_BOSSES | 160 | 160 | **287** (p 0.0015) | 198 | **406** (p 0.0003) |
+| FAR_KEY | 206 | 206 | **282** (p 0.03) | 170 | 194 |
+| SHOT_DOOR_JUNK | never in 19 of 20 | 431 | 337 | 310 | 344 |
+| FEW_BEHIND_MANY | 9,266 | 9,266 | 8,468 | 4,618 (p 1e-6) | 4,736 (p 1e-6) |
+
+  The other ten: no clear difference (p 0.05 or more). About 70 comparisons were made, so FAR_KEY's could be chance; TWO_BOSSES' hardly. A likely reason, not looked at: more saves share each place's tries, so the best one there gets fewer.
+- **So errands' gain in these games doesn't need --keep-unmatched,** and the keep rule has a cost of its own. Its race must look at bosses first.
+- Worker's look before an errand: 519 of 5,528 saves sent (9.4%) ignored the buttons, nearly all game overs, and cost no try.
+- Live saves in 6M frames: 188,000 to 206,270 with errands, to 203,480 without.
