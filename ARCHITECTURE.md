@@ -29,7 +29,7 @@ True of the commit it sits in: whoever moves a decision changes this page with i
 | `game.py` | what the explorer asks about a game; `metroid/`, `zelda/`, `smb/` answer | a game's facts (its default game is Metroid) |
 | `go_explore.py` | the order of all this within one chunk; which saves go when the run is over its cap (`Cap`) | |
 
-Tools stand around the core: `run.py` and `served.py` chain chunks into a run; `suite.py`, `lanes.py`, `wall.py` and `ratchets.py` measure;
+Tools stand around the core: `run.py` and `served.py` chain chunks into a run; `trial.py`, `suite.py`, `lanes.py`, `wall.py` and `ratchets.py` measure;
 `starts.py` and `fork.py` make something to go on from; `grading.py` and each game's `cases.py` say how far a save got; `viewer/` shows a run.
 They read the core. The core doesn't import them *(tested)*, but for `served.py` and for `grading.py`, which says when to stop and which rooms had the
 latest finds. No generic file imports a game's package *(tested)*.

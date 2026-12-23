@@ -1,0 +1,12 @@
+# Where --proven-stays could do harm, written before any play: its list is longer by bytes kept on doubt, many of them enemy slots, and the
+# keep rule adds them all up. That costs most in a fight won over many saves, each a little ahead of the last: Kraid. There the judge also
+# proved a junk byte (4487, FINDINGS Dec 23). Ridley falls in one try, so he would hide it.
+question = "Does keeping proven supplies on the list for good cost kills of Kraid?"
+base = "main"
+both = "--item-age --odd-tries"
+change = "--proven-stays"
+start = "kraid-alone"
+event = "kraid"
+aimed = true
+frames = 40_000_000
+rounds = 20
