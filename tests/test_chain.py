@@ -285,6 +285,8 @@ def test_a_byte_marked_outside_a_pickup_returns_with_a_later_pickup(tmp_path, it
 
 def test_facts_from_when_a_byte_was_marked_once_take_it_again(tmp_path):
     c = facts.connect(tmp_path / "facts.sqlite")
+    with c:
+        facts.append_blocks(c, 1, 0, [facts.Block.of("saves", {"row": [0], "place": ["('scroll', 0, 0, 0, 0)"]})])  # SQLite won't rename a table beside packed ones
     c.execute("DROP TABLE outside_pickups")
     c.execute("CREATE TABLE outside_pickups (run INTEGER, byte INTEGER, at_frames INTEGER, PRIMARY KEY (run, byte))")
     c.execute("INSERT INTO outside_pickups VALUES (1, 4230, 5), (1, 7, 0)")

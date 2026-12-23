@@ -135,18 +135,22 @@ def connect(file=DATABASE, check_same_thread=True):
             have = {r[1] for r in connection.execute(f"PRAGMA table_info({table})")}
             for name in columns.keys() - have:
                 connection.execute(f'ALTER TABLE {table} ADD COLUMN "{name}" {columns[name]}')
-        _hold_every_mark(connection)
+    _hold_every_mark(connection)
     return connection
 
 
 def _hold_every_mark(connection):
-    """outside_pickups took a byte once per run until --items-return (Dec 23): its key is widened, its rows kept."""
-    key = [name for _, name, _, _, _, part in connection.execute("PRAGMA table_info(outside_pickups)") if part]
-    if key == ["run", "byte"]:
-        connection.execute("ALTER TABLE outside_pickups RENAME TO marked_once")
-        create(connection, "outside_pickups")
-        connection.execute("INSERT INTO outside_pickups (run, byte, at_frames) SELECT run, byte, at_frames FROM marked_once ORDER BY rowid")
-        connection.execute("DROP TABLE marked_once")
+    """outside_pickups took a byte once per run until --items-return (Dec 23): its key is widened, its rows kept. Not by
+    renaming it, which SQLite refuses beside packed tables' views (point_to_unpacked)."""
+    once = lambda: [name for _, name, _, _, _, part in connection.execute("PRAGMA table_info(outside_pickups)") if part] == ["run", "byte"]
+    if not once():
+        return
+    with writing(connection):
+        if once():  # nobody else widened it meanwhile
+            marks = connection.execute("SELECT run, byte, at_frames FROM outside_pickups ORDER BY rowid").fetchall()
+            connection.execute("DROP TABLE outside_pickups")
+            create(connection, "outside_pickups")
+            connection.executemany("INSERT INTO outside_pickups (run, byte, at_frames) VALUES (?, ?, ?)", marks)
 
 
 def _opened(file, **options):
