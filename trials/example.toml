@@ -1,0 +1,16 @@
+# Ridley by even draws: known from the suite, so it shows what a trial says of a harmless option at a spot main passes often.
+question = "Does one draw at even odds a try, on average, kill Ridley sooner?"
+base = "main"
+both = "--keep-saves 10000000"
+control = "plain"
+starts = ["or3-1280M"]
+event = "ridley"
+aimed = true
+frames = 40_000_000
+rounds = 12
+least = "twice as fast"
+before = "an example: Ridley under --even-draw is known"
+
+[arms]
+plain = ""
+even = "--even-draw"

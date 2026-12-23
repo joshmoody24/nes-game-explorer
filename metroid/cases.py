@@ -84,7 +84,8 @@ CASES = [
     # SELECT, then 5 hits: the one case that needs a rarely pressed button.
     {"name": "bombs-door", "group": "red door", "start": "p1-985M", "source": (P1, 1, 985_000_000), "versions": ("crowd", "alone"), "seconds": {"crowd": 240, "alone": 120},
      "at": lambda m: within(m, BRINSTAR, (5,), (26,)) and armed(m),
-     "passed": lambda m: within(m, BRINSTAR, (5,), (25,))},
+     "passed": lambda m: within(m, BRINSTAR, (5,), (25,)),
+     "yes": ("162e962405eb", "95f990afde30", "5a43fa54e646", "7f7408efe007"), "no": ("eed5590b54d4", "4ebbc0607c08", "bb15a3d31b7e", "def4cdd441bc")},  # no: she dies behind it
     # The other door that takes 5 missiles, halfway from P1's first armed save beside it to its pass at 964M: 15 saves.
     {"name": "beam-door", "group": "red door", "start": "p1-961M", "source": (P1, 1, 961_236_184), "versions": ("crowd", "alone"), "seconds": {"crowd": 240, "alone": 120},
      "at": lambda m: within(m, BRINSTAR, (5,), (8,)) and armed(m),
@@ -98,7 +99,7 @@ CASES = [
     # Rare aimed too, until main keeps his kills as it did with --refill-prior (FINDINGS Dec 23).
     {"name": "ridley", "start": "or3-1280M", "source": (OR3, 1, 1_280_000_000), "versions": ("crowd", "alone"), "seconds": 120, "rare": ("crowd", "alone"),
      "at": lambda m: within(m, RIDLEYS_LAIR, (29,), (16, 17)) and not ridley_dead(m),
-     "passed": ridley_dead},
+     "passed": ridley_dead, "yes": ("85e19aafc4c2", "9f6946d9f80e"), "no": ("7d695102a934", "398a82d16a4e", "b540e963a168")},  # no: she dies with him
     {"name": "kraid", "start": "or3-1280M", "source": (F4, 2, 478_000_000, (KRAIDS_LAIR, 29, 8)), "versions": ("alone",), "seconds": 240,
      "at": lambda m: in_kraid_room(m) and spot(m) is not None and not kraid_dead(m),
      "passed": kraid_dead},
@@ -141,7 +142,7 @@ CASES = [
      "rungs": {"in Brinstar": lambda m: strong_since_kraid(m) and within(m, BRINSTAR, range(32), range(32)),
                "under the blocks": lambda m: strong_since_kraid(m) and within(m, BRINSTAR, (14,), (6,))},
      "passed": lambda m: strong_since_kraid(m) and within(m, BRINSTAR, range(0, 14), range(32)),
-     "yes": (), "no": ()},
+     "yes": ("16f5349a30ac", "7d8e4aebea4e"), "no": ("4c46095b1d38", "c185a6822713")},  # yes: true places, the energy lent; no: under the blocks
     {"name": "escape", "source": "cache/escape-honest.state", "versions": ("alone",), "seconds": 120, "rare": ("alone",), "full_only": True,
      "at": lambda m: area_of(m) == TOURIAN,
      "passed": lambda m: bool(m[at(0x6883)])},
