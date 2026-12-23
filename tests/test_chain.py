@@ -12,7 +12,10 @@ import go_explore
 import facts
 import hoard
 import keep
+import starts
+from archive import Archive
 from finds import Taken
+from states import Store
 
 
 def kept_save(index, step, memory):
@@ -447,8 +450,10 @@ def test_a_run_whose_list_left_items_out_is_refused_wherever_its_saves_would_be_
     with connection:
         facts.append(connection, "saves", {"run": [run], "row": [0], "place": ["('scroll', 0, 0, 0, 0)"], "inherits": [0]})
         facts.append(connection, "hoardings", {"run": [run], "id": [0], "at_frames": [0], "list": ["263,4216&1,4231&2~"], "chunk": [0]})
+    starts.write(connection, run, Archive(states=Store(connection), run=run, hoard_list="263,4216&1,4231&2~"), tmp_path / "start.sqlite")
     for read in (lambda: go_explore.check_policy(connection, run, all_off()), lambda: go_explore.resumed(connection, run, fork=run + 1),
-                 lambda: go_explore.imported(connection, None, None, go_explore.new_archive(connection, run + 1, all_off()), run)):
+                 lambda: go_explore.imported(connection, None, None, go_explore.new_archive(connection, run + 1, all_off()), run),
+                 lambda: starts.opened(tmp_path / "start.sqlite", facts.connect(tmp_path / "fork.sqlite"))):
         with pytest.raises(SystemExit, match="gear-items"):
             read()
     assert hoard.entries("263,4216&1,4231&2~") == ["263", "4216&1", "4231&2"]  # its facts are still read (viewer)

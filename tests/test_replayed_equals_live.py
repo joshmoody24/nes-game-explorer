@@ -43,7 +43,7 @@ MEMORY, CLOCK, X, Y = 0x2800, 7, 50, 51
 SUPPLY_BYTES, ITEM_BYTES = (100, 101, 102, 103), (200, 201, 202, 203, 204, 205)
 NAME, KEEP = "test-replayed-equals-live", "60"
 SEEDS, STEPS = range(20), 12
-# --place-grain and --plain-tries change only real tries (explorers.explore), which the script stands in for.
+# --place-grain and --odd-tries change only real tries (explorers.explore), which the script stands in for.
 BARE_WARD = [[], ["--place-grain", "0.5"], ["--odd-tries"]]
 pytestmark = pytest.mark.filterwarnings("ignore:invalid value encountered in divide")  # hoard's log line on a tally of no steps
 
@@ -105,7 +105,7 @@ def assert_kept_equals_scanned(archive):
 
 
 ALL_SAVES = ("active", "alive")  # whether each save made is live: kept for all of them
-PER_GROUP = ("saves_at", "room_of_group", "counts")
+PER_GROUP = ("saves_at", "counts")
 
 
 def assert_holds_live_saves_only(archive):

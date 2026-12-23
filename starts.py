@@ -77,6 +77,7 @@ def opened(path, connection):
         for table in ("runs", *SMALL_TABLES, "dictionaries"):
             copy_rows(start, connection, table, "1", ())
     archive = unpacked(blob)
+    hoard.refuse_older(run, archive.hoard_list)
     archive.states.connection = start
     return run, archive
 
