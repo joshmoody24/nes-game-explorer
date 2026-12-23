@@ -11789,3 +11789,15 @@ P4 is worth starting, but the shortest path to the end of the game is P1's line 
 7. **To delete after that merge:** --borrow-habits, --even-draw (tag lend-even-main stays for red doors), and --pair-fresh, --pair-power, --gear-items, --thin-interior, --place-tries, --keep-by
    unless someone names a use. --refill-prior waits for its race.
 8. **Agents:** those with 500-900K tokens of context retire with hand-over notes. Zelda's items and the learned position finish what is queued, then stop.
+
+## Code review (Dec 23 ~01:15; main 22e9230..854e0c8) — two reviewers
+
+**The largest: without --refill-prior, main hardly ever kills Ridley** (from stored races, same start, every try at him, recounted before filing: 1 of 18 forks passed against
+314 of 447 with it, about 228,000 tries a kill against 2,900; Kraid 135 s a kill against 69). When the suite's settings dropped the option on Dec 22, no verdict showed it. P4 plays
+without it. Likely cause, untested: keep.health adds up every listed byte, 40-100 of them, of which 3-4 are proven supplies. An agent tests that and the cure (count only what's proven).
+**The suite** (nothing decided on Dec 22 changes): results at Ridley after 16:30 say nothing; spots.py never calls a spot bad that is lost 0 v 7; the summed OVERALL drifts to the undecided
+spots, so three BETTERs become "not shown" with each spot counted once; --lend-even's 17 spots came from two setups, and with the three doors as one skill it isn't shown better.
+**The core:** a resume forgets the supply judge's evidence, so junk returns to the list and a proof can be lost; --proven-stays has two junk bytes proven in P4 (815, 1366);
+the daily sweep takes a file copied in today with its old date, and a worktree whose ignored runs/ holds facts (both reproduced here); --start-saves keeps the source's save table in memory;
+the write ledger can under-count; the write budget's day of grace is over.
+All are with agents: the judge's two with --proven-stays, the suite's with its new keeper, the rest on branch review-fixes-dec23.
