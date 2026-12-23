@@ -19,7 +19,7 @@ class Rule(NamedTuple):
     moves_between_groups: bool  # it may change a choice group's total weight
 
 
-# Every Choice option must have a rule here (test_every_choice_option_has_a_rule).
+# Every weighting option must have a rule here (test_every_choice_option_has_a_rule).
 RULES = {
     "item age": Rule({"item_age": True}, moves_between_groups=True),
 }
@@ -84,5 +84,5 @@ def test_the_checks_catch_a_rule_that_gives_each_save_a_whole_groups_share():
 
 
 def test_every_choice_option_has_a_rule():
-    options = set(inspect.signature(Choice).parameters) - {"archive"}
+    options = set(inspect.signature(Choice).parameters) - {"archive", "errands"}  # errands send a try before any weighing
     assert options <= {name for rule in RULES.values() for name in rule.options}
