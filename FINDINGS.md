@@ -12275,3 +12275,61 @@ A stronger save presses the stored buttons that once led out of its place, where
 - **Flips, live:** P4 forked with the option and played on for one normal 15-minute chunk (134M frames): the item list changed 4 times. Two history slots came back and left again, once each. Missile room came back and stayed, and so did three history slots (4245, 4246, 4250), junk that splits item sets: 236 of them became 272, by how much through the option isn't known (no chunk without it was played beside).
 - **Not mended:** saves that lost their place while the byte was marked stay lost; P4's kill is one. The tanks come back only at the next tank.
 - **References:** refA and refB unchanged, with the option off and on. No byte came back in them, so "on" says little.
+
+## Resting near a front, dreaming in pairs, clearing the list: all three fail their marks (Dec 23; tag: offline, real tries thrown away, P1, OR3, F1, P1's fork, P4; marks first; ~/metroid-work/rest/MARKS.md)
+
+The three tests that could kill the ideas of "Missions, dreams and a map with needs". "Stood in" and "energy" always mean: still so after 180 frames with no buttons.
+
+**1. Rest near the front: DROPPED.** 20 weak Ice holders (14 energy) at P1's front, 5,234M, 5,000 tries, 5 seeds. Health = what the supply judge proves there (bytes 263 and 4217), added up as shares of their usual most.
+
+| best energy gained, per seed | | middle (mark 150) |
+|---|---|---|
+| rest where rooms gave before | 18, 10, 20, 0, 0 | 10 |
+| random place | 15, 20, 0, 0, 0 | 0 |
+| always the healthiest, rooms unknown | 5, 15, 30, 0, 15 | 15 |
+| only the 20 themselves | 0, 0, 0, 10, 0 | 0 |
+
+- This is the second version; the first charged a failed walk to one goal only and never rested (15, 0, 0, 5, 5).
+- 10 of 1,500 tries there gain energy, 5 each: 150 needs about 4,500 tries with nothing ever lost. The "1,300-2,000 tries for 200" of the earlier entry was far too low.
+- **A lead, NOT a pass:** byte 263 counts tens, so 14 to 19 looks like nothing and is thrown away. With energy read to the unit by hand: rest 35, 5, 70, 155, 190 (middle 70), always the healthiest 25, 90, 15, 95, 15. Still under the mark.
+  The low digit went to the agent building the byte table.
+
+**2. Dream in pairs, 300 pairs a room: DROPPED on F1**, 4 of 10 locks where the mark was half. Named = the background changed in 3+ pairs.
+
+| Bombs | F1 | P1 | OR3 |
+|---|---|---|---|
+| rooms named | 8 of 144 | 12 of 141 | 9 of 142 |
+| real locks among them (at random) | 4 of 10 (0.6) | 8 of 13 (1.1) | 6 of 18 (1.1) |
+| without elevators, map copies, restarts | 2 of 3 | 5 of 6 | 4 of 9 |
+| pairs that show the bombed floor (14,6) | 9 | 37 | 5 |
+| rooms named by a placebo byte; locks among them (at random) | 21; 2 (1.5) | 54; 1 (5.0) | 64; 7 (8.1) |
+
+- What it names is far above chance, and more pairs help slowly (F1: 1 lock at 60 pairs, 4 at 300).
+- A changed picture alone says little: the placebo changes more rooms than the Bombs do.
+- The elevator filter was mended after F1 and P1 were seen; as first written it gave 2 of 4 and 5 of 8.
+- **Red doors: a sign was tried once and failed.** The background never changes when one opens. "A sprite that stood still is gone" showed in the 3 real openings it was made from; with 5 missiles lent at P1's 700M it named all 3 rooms at the two doors and 60 of the 91 others (mark: a tenth).
+
+**3. Clear the list: FAILED in both runs.** Holders go to each listed room in turn, equal turns that double, old moves first. From the first Ice Beam holders, 40,000 tries. Mark: twice the better control.
+
+| listed rooms stood in, seeds 1, 2 | clear | random place | room with fewest tries |
+|---|---|---|---|
+| P1, 460 listed | 7, 7 | 7, 7 | 7, 54 |
+| OR3, 390 listed | 7, 6 | 6, 6 | 7, 6 |
+
+- The third marked seed wasn't played: it couldn't change the verdict. A first attempt at seed 1 was stopped for a fault that turned out not to be one; it had the same counts.
+- **In P1 it never got to start:** at most 1 of 40,000 tries found an old move to use. Getting away from the Ice Beam is itself a hard spot. P1's own holders stood in 8 listed rooms after 10,000 of their tries, 35 after 40,000.
+- **Two fronts, on P1's fork at 8,137M (bar for a full run: 0.3% of tries at both): MISSED.** The 66 strong Ice holders at (15,6) got 0 of 10,000 tries, the 24 strong Kraid-dead ones at (21,7) 0 of 10,000. The rule starts from whoever stands nearest, and those are weak.
+  Equal turns by room, no aim: 0.19% and 0.14%.
+- **A lead, NOT a pass:** where holders have spread out, it reaches listed rooms and equal turns don't. 10,000 tries each:
+
+| | clear | equal turns by room |
+|---|---|---|
+| fork, Kraid dead, 463 listed, seed 1 (seen first) | 8 | 0 |
+| the same, seeds 2-4 | 1, 1, 7 | 0, 0, 0 |
+| P4 at 3,476M, Ice, 34 listed, seeds 1-3 | 2, 2, 13 | 0, 0, 0 |
+| fork, Ice, 172 listed, seed 1 | 3 | 0 |
+
+  The mark for seeds 2-4 and P4 (middle seed 3 rooms or more in both) is missed: 1 and 2. In 2 of the 4 Kraid-dead seeds weak saves went up through the floor of (14,6) and stood in row 14.
+- So the missing aim rule is still missing. Clearing picks where to go, not who is worth sending; a next version would have to ask how strong the traveller is.
+
+Limits: frozen archives of one game; most counts are 2-5 seeds; the fork shares P1's history. Zelda not played.

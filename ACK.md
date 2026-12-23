@@ -6,6 +6,9 @@ move to the bottom with the date.
 
 ## Not yet acknowledged
 
+- **Dec 23: three ideas for spending tries where they matter dropped, each by its own test.** *Resting near a front*: middle gain 10 energy, mark 150. *Dreaming in pairs* (your idea): at 300 pairs a room it named 4 of F1's 10 bomb
+  locks, mark half; what it names is well above chance, but it misses too many. *Clearing the list*: no more rooms than ordinary tries from the first Ice Beam holders, and no tries at all for the strong saves at two fronts. Each left a lead: resting
+  comes back if the judge learns a supply's low digit, dreams if hints that miss half the locks are enough for a use, clearing if a rule also asks how strong the traveller is. FINDINGS "Resting near a front, dreaming in pairs, clearing the list".
 - **Dec 23: --blank-looks parked, not merged** (branch empty-look, 196897c, default off: a save showing no sprite is as common as its background's colours, not as every blank screen). Blank saves weigh 12,000 times less than they
   should, but in P1 the restarted Kraid save stays starved by its old ground whatever its look. It comes back if --item-age becomes the way runs are played, or if a run with it again keeps a restarted save that gets no tries: first score it
   with --item-age on a run it wasn't tuned on. Also open, not started: SMB runs end up in two-player mode, where a death costs 174 s of Luigi standing still. FINDINGS "Blank screens cost a save 12,000-fold".
