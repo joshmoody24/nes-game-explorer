@@ -64,6 +64,10 @@ CASES = [
     {"name": "missiles-to-door", "start": "or3-104M", "source": (OR3, 1, 104_000_000), "versions": ("crowd", "alone"), "seconds": {"crowd": 240, "alone": 90}, "rare": ("crowd",),
      "at": lambda m: within(m, BRINSTAR, range(5, 13), range(11, 15)) and armed(m),
      "passed": lambda m: within(m, BRINSTAR, (5,), range(7, 11)) and armed(m)},
+    # Carrying 5 missiles twelve rooms along row 7, past what drains them, toward the Bombs' door: OR3 did it from 100M to 112M.
+    {"name": "missiles-along-row-7", "start": "or3-104M", "source": (OR3, 1, 104_000_000), "versions": ("crowd", "alone"), "seconds": {"crowd": 240, "alone": 120},
+     "at": lambda m: within(m, BRINSTAR, (7,), range(13, 29)) and armed(m),
+     "passed": lambda m: within(m, BRINSTAR, (5, 6, 7), range(29, 32)) and armed(m)},
     {"name": "lava-corridor", "start": "or3-585M", "source": (OR3, 1, 585_000_000), "versions": ("crowd", "alone"), "seconds": {"crowd": 240, "alone": 30}, "rare": ("crowd",),
      "at": lambda m: within(m, BRINSTAR, (11,), range(14, 20)) and holds(m, BOMBS),
      "passed": lambda m: within(m, BRINSTAR, (11,), range(20, 23)) and holds(m, BOMBS)},
