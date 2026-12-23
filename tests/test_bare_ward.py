@@ -112,6 +112,18 @@ def test_half_the_tries_loop_a_tune_and_hand_on_their_lines_habits():
     assert all(np.frombuffer(segment.style, np.float16).argmax() == habit for segment in sung)
 
 
+def test_half_the_tries_are_odd_and_half_of_those_hold_one_button():
+    habit = 6
+    habits = np.full(pickable(actions(True)), -20, np.float16)
+    habits[habit] = 0
+    tries = [tried(Settings(odd_tries=True, steps_per_segment=100), seed, habits.tobytes()) for seed in range(80)]
+    pressed = [set(segment.actions) - {len(actions(True)) - 1} for segment in tries]
+    held = [buttons for buttons in pressed if len(buttons) == 1 and buttons != {habit}]
+    assert 10 < len(held) < 35
+    assert 8 < sum(len(buttons) > 1 for buttons in pressed) < 35
+    assert all(np.frombuffer(segment.style, np.float16).argmax() == habit for segment in tries)
+
+
 def test_a_tune_is_whole_notes_of_any_button():
     tunes = [made_up_tune(np.random.default_rng(seed), 40, 0.9) for seed in range(500)]
     assert set(np.concatenate(tunes)) == set(range(40))

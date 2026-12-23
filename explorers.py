@@ -61,6 +61,7 @@ class Settings:
     plain_tries: bool = False  # every try presses the plain buttons (no turbo copies) at even odds, with one repeat chance and one length: no inherited styles, no long tries
     even_draw: bool = False  # temporary: one of a try's draws of the buttons, on average, is at even odds whatever its habits, so no line stops pressing one for good
     songs: bool = False  # half the tries loop a tune (made_up_tune) instead of pressing their line's habits; a find still inherits those
+    odd_tries: bool = False  # half the tries drop their line's habits: half of those hold one random button, half draw at even odds; a find still inherits the line's
 
 
 SCROLL_RANGE = tuple(2 * s for s in SCREEN_SIZE)  # the picture chip scrolls over two name tables each way
@@ -501,6 +502,10 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     else:
         repeat_probability = GAME.repeat_probability - rng.random() * GAME.repeat_spread
         length = settings.steps_per_segment * (GAME.long_try_factor if rng.random() < GAME.long_try_share else 1)
+    if settings.odd_tries and rng.random() < 0.5:
+        odds = np.full(choices, 1 / choices)
+        action = rng.choice(choices)
+        repeat_probability = rng.choice([repeat_probability, 1])
     tune = made_up_tune(rng, choices, repeat_probability) if settings.songs and rng.random() < 0.5 else None
     for step in range(length):
         if tune is not None:
