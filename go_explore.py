@@ -32,6 +32,7 @@ import sys
 import time
 
 from collections import Counter, deque
+from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -247,10 +248,19 @@ def parse_arguments(argv=None):
             parser.add_argument(flag, action=argparse.BooleanOptionalAction, default=setting.default)
         else:
             parser.add_argument(flag, type=type(setting.default), default=setting.default)
+    parser.set_defaults(place_grain=None)
     parser.add_argument("--serve", help="stay up after the chunk, keeping the archive in memory, and explore a chunk per order on this name (served.py)")
     args = parser.parse_args(argv)
+    if args.place_grain is None:
+        args.place_grain = Settings.place_grain if args.start_saves is None else place_grain_of(args.facts, args.start_saves)
     settings = Settings(**{setting.name: getattr(args, setting.name) for setting in options})
     return args, settings
+
+
+def place_grain_of(file, run):
+    """What a run from run's saves plays by unless told otherwise: at another grain the ground run knew counts as new."""
+    with closing(facts.reader(file)) as source:
+        return facts.policy(source, run).get("place_grain", Settings.place_grain)
 
 
 def start_of(args):

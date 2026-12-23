@@ -63,3 +63,13 @@ def test_dropping_hoarded_bytes_matches_reading_the_states(chain):
     for i in range(len(archive.places)):
         if archive.active[i]:
             assert archive.holdings[i] == holdings(emulator.view(archive.state(i)), settings)
+
+
+@pytest.mark.parametrize("policy, flags, grain", [
+    ({"place_grain": 0.5}, [], 0.5), ({"place_grain": 0.5}, ["--place-grain", "1"], 1), ({"place_grain": 1}, [], 1), ({"keep_saves": 9}, [], 1), (None, [], 1)])
+def test_a_run_from_anothers_saves_keeps_the_size_of_its_places_unless_told(tmp_path, policy, flags, grain):
+    """F1's places are half a block wide: at the default nearly all the ground it knew counted as new, unseen for days (Dec 23)."""
+    file = tmp_path / "facts.sqlite"
+    source = facts.new_run(facts.connect(file), "a run", policy=policy)
+    args, settings = go_explore.parse_arguments(["new", "--facts", str(file), "--start-saves", str(source), *flags])
+    assert args.place_grain == settings.place_grain == grain
