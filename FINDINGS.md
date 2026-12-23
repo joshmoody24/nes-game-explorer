@@ -12143,9 +12143,11 @@ all counted bytes, mostly junk, decided. It threw away Ridley's kills.
 - **Junk among the counters doesn't rule the order.** In two live forks every contest was judged by both rules: 0 of 647,046 (P3 at 944M) and 2 of 436,225 (P1 at 961M) came out otherwise by a junk counter alone (4233, 4234), and in both the better save won. My limit was 1%.
 - **It doesn't help where the items are the same.** Of the strong saves P1-item-age retired at (15,6), 33 lost 200+ energy to a weak one and 57 to a plainly worse one, by junk in the sum: none turns round under this rule, all 90 under --proven-health's order (offline, pair by pair, not raced).
 - **What it can't keep:** a win that raises no byte listed yet (a boss's flag alone). The pretend games hold that fault (tests/test_pretend.py).
+- **"Built in" doesn't yet mean every run keeps its kills (P4, later on Dec 23):** the rule needs missile room to count as an item. P4 had marked it "seen changing outside a pickup", for good, and there this rule keeps its Ridley kill at the same 20 of 168 places as the old one. See "Long forks can change the keep rule" below.
 - **Older runs** keep their rule: the code replays them by it (also for a fork or a suite start), and refuses to go on with them by another. Their old counting stays in keep.health for that; no option chooses it.
 - **References:** refA unchanged. refB 26048 saves -> 25550; with the rule before put back, the same code gives the old numbers exactly, so nothing else changed.
 
+<<<<<<< HEAD
 ## One table that says what each RAM byte is, from experiments: lists of 4-7 bytes, nearly all real, where today's are 58-130; it loses missile room, so it can't replace today's rules yet; NOT BUILT (Dec 23 06:50; tag: offline, 12 stored archives of 3 games, marks first; ~/metroid-work/roles/REPORT.md)
 
 Four experiments. Watch random tries: what rises, what falls? Push opposite buttons: does it go opposite ways, or move with none? Change the byte and press the same buttons: does the picture or the end differ, and in how many rooms?
@@ -12232,3 +12234,12 @@ A save showing no sprite shares its look with every game-over screen, and its we
 
 - **SMB is being played as a two-player game:** 273 of 300 live saves of S1. Luigi is on the second controller, which we never press, so he stands until his time is up: about 2,608 steps (174 s, 52 ordinary tries) from a Mario's death until Mario moves again (12 saves).
   A death there is nearly a dead end. The start script begins a one-player game; that SELECT on the title screen after a game over switched it is a guess, not traced. Every SMB result from such saves carries it, both arms alike.
+||||||| parent of 790049e (FINDINGS: long forks can change the keep rule; it has no grip on P4's Ridley kill)
+=======
+## Long forks can change the keep rule; but in P4 today's rule would keep its Ridley kill at no more places than the old one (Dec 23; tag: P4's facts after chunk 15, one kill state, offline, plus 13M frames of play; commit e94b002; ~/metroid-work/rule-change)
+- **How:** each chunk notes the rule it ran by (chunk_codes.keep_rule) and a replay follows it. `python fork.py` makes a long fork by copying a run's facts. On P4 (6.7M saves made) the fork's 66,391 live saves are P4's own, with the same tries, places, holdings and hoard list; a kill -9 and a resume lose nothing.
+- **The rule has no grip there.** It helps a boss kill only if missile room (byte 4218) is an item. P4 saw 4218 change outside a pickup once, at 1,831M frames, and that note is for good (outside_pickups), so 4218 is a plain number in the sum with the junk. Offered at the 168 places with live saves in Ridley's map cell, P4's stored kill is kept at 20 by either rule; at the other 148 it ties on items and loses by the sum.
+- **Limits:** one state, its path length made up, the list as after chunk 15 and not as at the kill. In 13M frames of the fork's play the two rules never disagreed (0 of 16,811 contests), so that play says nothing about the rule.
+- **A fork of older facts re-judges its supplies:** P4's facts are from before the judges' evidence was kept, so its hoard list went from 95 entries to 115 in the first chunk. Missiles, energy and tanks stayed.
+- **The write budget's tests need a checkout on a disk:** in /dev/shm nothing written counts, and 6 of them fail.
+>>>>>>> 790049e (FINDINGS: long forks can change the keep rule; it has no grip on P4's Ridley kill)
