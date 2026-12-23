@@ -11771,3 +11771,21 @@ row 14 and not up from the Lair.
 - One run against one, and the fork's code is newer (the supply judge) and its seed another: a lead that agrees with the suite's 25x more tries for these saves, not proof.
 - At 6,877M, 8M later, 47 live saves of that line stand in (15,6) with 246-262 energy and 6 missiles; none further down yet.
 - Its other marks said nothing: P1 had strong holders in the Lair before the copy (refilled there, 379-399 energy), and got Kraid's killers into Brinstar 1.5M after it.
+
+## Audit (Dec 23 ~00:55) — acting on
+
+P4 is worth starting, but the shortest path to the end of the game is P1's line with --item-age. In order of worth:
+1. **P1's next safety copy would have failed about 01:30** (545 MB by the auditor's sum, limit 0.5 GB, no fall-back). Acting: a new base link, a higher limit, a fall-back.
+2. **P1-item-age gets the 12 fast cores, P1 the four slow ones.** P1 has found no new room for 1.09B frames; its fork has the only strong Ice holder below (14,6).
+   A fork with an option switched on by us isn't hands-off proof; it shows what lies past Kraid.
+3. **P4 gets stops:** no Bombs by 1,500M frames, or 2,000 armed tries at the door without a pass. Kraid by 3,270M is its headline; the rank mark is met by luck
+   1 time in 3-4. Power-on runs find walls; paired forks from one archive rank options.
+4. **One judge for supplies, in the list and in the health sum.** At P3's 944M the list held 56-59 counted bytes, 3-4 of them proven, and keep.health adds them all. Acting: an
+   offline test of "items, then proven supplies only".
+5. **Typed numbers likely to bite next:** spent_ratio = 2 (bit P3); the plain health sum; rare = 0.01 and one_way = 0.9 (an item byte that falls when Ice and Wave swap);
+   a verdict asked again only at twice the saves; small = 16 and small_share = 0.99; the 32-step pickup freeze (missed Zelda's items); START after 30 idle steps. Acting: an alarm
+   when a proven supply or known item leaves the list.
+6. **--proven-stays before its merge:** is Zelda's byte 224, kept as proven, the pause flag? The missed cost mark is filed as missed.
+7. **To delete after that merge:** --borrow-habits, --even-draw (tag lend-even-main stays for red doors), and --pair-fresh, --pair-power, --gear-items, --thin-interior, --place-tries, --keep-by
+   unless someone names a use. --refill-prior waits for its race.
+8. **Agents:** those with 500-900K tokens of context retire with hand-over notes. Zelda's items and the learned position finish what is queued, then stop.
