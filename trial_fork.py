@@ -90,7 +90,7 @@ class Score:
         self.memory_used, self.sampled = [], 0
 
     def follow(self, archive):
-        self.archive, chosen, offer = archive, archive.chosen, archive.offer
+        self.archive, offer = archive, archive.offer
         for saves in archive.index.values():
             for i in saves:
                 memory = emulator_memory(self.emulator, archive, i)
@@ -98,15 +98,11 @@ class Score:
                 for k, (_, test) in enumerate(self.steps):
                     self.true_of[k] += bool(test(memory))
 
-        def noted_choice(i, times=1):
-            self.group_tries += times * self.in_group[i]
-            return chosen(i, times)
-
         def noted_offer(place, state, held, parent=-1, *more, **named):
             outcome = offer(place, state, held, parent, *more, **named)
             self.offered(state, parent, outcome)
             return outcome
-        archive.chosen, archive.offer = noted_choice, noted_offer
+        archive.offer = noted_offer
 
     def along(self, memory):
         """How many steps along a memory is: the number of the last one true of it."""
@@ -124,6 +120,7 @@ class Score:
         self.finds.clear()
         for segment in segments:
             self.frames += segment.frames
+            self.group_tries += self.in_group[segment.start]
             begun = self.archive.path_length(segment.start)
             this = Try(segment.start, self.archive.rows[segment.start], zlib.crc32(segment.actions))
             self.tries.append(this)

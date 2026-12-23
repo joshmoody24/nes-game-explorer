@@ -1,0 +1,195 @@
+"""trial.py refuses the experiments that once came out void (/home/josh/metroid-work/trial/TABLE.md), and lets a good one through."""
+import copy
+import dataclasses
+
+import numpy as np
+import pytest
+
+import suite
+import trial
+import trial_fork
+
+GIGA = 2**30
+FILE = """kind = "part"
+question = "Is it faster?"
+base = "main"
+control = "plain"
+starts = ["a-start"]
+event = "ridley"
+frames = 40_000_000
+rounds = 12
+least = "twice as fast"
+[arms]
+plain = ""
+even = "--even-draw"
+"""
+
+
+@pytest.fixture
+def asked(tmp_path):
+    (tmp_path / "good.toml").write_text(FILE)
+    return trial.read(tmp_path / "good.toml")
+
+
+def looked(**broken):
+    links = [{"link": name, "ok": broken.get(name, True), "why": name} for name in trial.MUST_HOLD]
+    return {"links": links, "played as": "own", "passed": {"own": {"the goal": 5}}, "tries": {"own": 2000}}
+
+
+def arm(buttons):
+    """What the rehearsal of a sound arm tells."""
+    states = lambda counted: [{"state": "a", "counted": counted, "kept": True, "lived there": 1, "reached": 1, "a rival held": [{}]}]
+    return {"run": 2, "start": {"live saves": 100, "fingerprint": "f", "group": 10, "past already": 0}, "acts": [[1, 5, "n"], [2, buttons, "n"]],
+            "pieces": [{"tries": 1000}, {"tries": 9000}], "frames": 4_000_000, "memory": [(k * 10**5, GIGA) for k in range(40)], "true of": [0], "steps": ["the event"],
+            "group tries": 2000, "made": [5], "kept": [5], "first": [None], "yes": states(True), "no": states(False), "wall": looked()}
+
+
+@pytest.fixture
+def told():
+    return {"plain": arm(6), "even": arm(7)}
+
+
+def refused(asked, told):
+    return {link.name for link in trial.judged(asked, told) if link.ok is False}
+
+
+def test_a_sound_trial_is_let_through(asked, told):
+    assert all(link.ok for link in trial.judged(asked, told))
+
+
+def test_an_option_that_does_nothing_is_refused(asked, told):
+    told["even"]["acts"] = copy.deepcopy(told["plain"]["acts"])
+    assert refused(asked, told) == {"acts: even"}
+
+
+def test_main_against_main_is_let_through_only_when_said_and_only_while_alike(asked, told):
+    alike = dataclasses.replace(asked, same="is main even with itself?")
+    assert refused(alike, told) == {"acts: even"}
+    told["even"] = copy.deepcopy(told["plain"])
+    assert not refused(alike, told)
+
+
+def test_a_start_past_the_mark_is_refused(asked, told):
+    told["plain"]["start"]["past already"] = 3
+    assert refused(asked, told) == {"start"}
+
+
+def test_a_blind_grader_is_refused(asked, told):
+    told["even"]["yes"][0]["counted"] = False
+    assert refused(asked, told) == {"a win counts: even"}
+
+
+def test_a_grader_that_counts_look_alikes_is_refused(asked, told):
+    told["plain"]["no"][0]["counted"] = True
+    assert refused(asked, told) == {"no false win: plain"}
+
+
+def test_wins_that_are_all_thrown_away_are_refused(asked, told):
+    told["even"]["yes"][0]["kept"] = False
+    assert refused(asked, told) == {"a win is kept: even"}
+
+
+def test_a_memory_limit_the_whole_fork_would_outgrow_is_refused(asked, told):
+    told["even"]["memory"] = [(k * 10**5, GIGA + k * GIGA // 100) for k in range(40)]  # 1.4 GB after 4M frames, 5 at 40M
+    assert refused(asked, told) == {"memory: even"}
+
+
+def test_a_killed_arm_is_refused(asked, told):
+    told["even"] = {"crashed": 137, "log": "killed"}
+    assert refused(asked, told) == {"plays: even"}
+
+
+def test_a_lost_button_refuses_only_where_no_arm_presses_it(asked, told):
+    told["plain"]["wall"] = looked(buttons=False)
+    assert not refused(asked, told) and any(link.name == "buttons" and link.ok is None for link in trial.judged(asked, told))
+    told["even"]["wall"] = looked(buttons=False)
+    assert refused(asked, told) == {"buttons"}
+
+
+def test_too_few_tries_for_a_win_to_show_is_refused_unless_said_why(asked, told):
+    few = dataclasses.replace(asked, frames=100_000)
+    assert refused(few, told) == {"reach"}
+    assert not refused(dataclasses.replace(few, anyway="a look, not a race"), told)
+
+
+def test_a_pass_nobody_has_seen_needs_odds_and_these_decide(asked, told):
+    for its in told.values():
+        its["kept"], its["wall"]["passed"] = [0], {"own": {}}
+    assert refused(asked, told) == {"reach"}
+    assert not refused(dataclasses.replace(asked, odds=5_000, odds_from="the record"), told)  # 20,000 tries from the group in the budget
+    assert refused(dataclasses.replace(asked, odds=72_000, odds_from="the record"), told) == {"reach"}
+
+
+def test_arms_that_differ_in_two_things_or_in_nothing_say_why(asked):
+    control = {"item_age": False, "even_draw": False}
+    ok = lambda settings, **said: trial.fair(dataclasses.replace(asked, **said), {"plain": control, "even": control | settings})[0].ok
+    assert ok({"even_draw": True}) and not ok({}) and not ok({"even_draw": True, "item_age": True})
+    assert ok({}, same="why") and ok({"even_draw": True, "item_age": True}, together="why")
+
+
+def test_an_option_in_the_record_needs_a_reason(asked):
+    record = {"FINDINGS.md": "tried --even-draw: even\nand --even-drawn too"}
+    assert not trial.in_the_record(asked, record).ok and trial.in_the_record(dataclasses.replace(asked, before="new start"), record).ok
+    assert trial.in_the_record(asked, {"FINDINGS.md": "--even-drawn"}).ok
+
+
+@pytest.mark.parametrize("change, said", [(("least =", "less ="), "no least, unknown less"), (('control = "plain"', 'control = "main"'), "control"), (('kind = "part"', 'kind = "small"'), "kind")])
+def test_a_file_that_isnt_whole_is_refused(tmp_path, change, said):
+    (tmp_path / "bad.toml").write_text(FILE.replace(*change))
+    with pytest.raises(trial.Refused, match=said):
+        trial.read(tmp_path / "bad.toml")
+
+
+CASES = [(game, case) for game, case in suite.cases() if case.get("yes")]
+
+
+@pytest.mark.parametrize("game_name, case", CASES, ids=[case["name"] for _, case in CASES])
+def test_every_stored_yes_and_no_state_is_graded_so(game_name, case):
+    import os
+    import game
+    from emulator import Emulator
+    profile, folder = game.load(game_name), suite.Path.home() / "explorer/starts" / game_name / trial.KNOWN  # not EXPLORER_HOME, which tests have to themselves
+    if not folder.exists():
+        pytest.skip("no stored states on this machine")
+    emulator = Emulator(os.environ["QUICKNES_CORE"], profile.rom)
+    playing = lambda memory: profile.labels(memory)[-1] == profile.playing_mode
+    for kind, wanted in (("yes", True), ("no", False)):
+        for name in case[kind]:
+            assert trial_fork.stands(emulator, (folder / f"{name}.state").read_bytes(), case["passed"], playing) == wanted, name
+
+
+def test_a_death_on_the_way_is_no_pass(monkeypatch):
+    """A restart after a death can stand past a wall."""
+    class Archive:
+        def __init__(self):
+            self.index, self.rows, self.places = {"here": [0]}, [0], ["here"]
+        def state(self, i): return b"start"
+        def path_length(self, i): return 10
+        def offer(self, place, state, held, parent=-1):
+            self.rows.append(len(self.places)), self.places.append(place)
+            return "new"
+    class Game:
+        labels, playing_mode = staticmethod(lambda memory: (0, 0, 0, 0, 3)), 3
+    class Memories:
+        def memory(self, state=None): return state
+    monkeypatch.setattr(trial_fork, "stands", lambda *_: True)
+    score, archive = trial_fork.Score({"passed": lambda m: m == b"past", "at": None}, lambda m: True, Game, Memories()), Archive()
+    score.follow(archive)
+    segment = lambda start, died: trial_fork.SimpleNamespace(start=start, frames=9, actions=b"", respawned_at=5 if died else None, candidates=[(("p", 0), (b"past", 17, (), None, None))])
+    def tried(start, died):
+        ended = segment(start, died)
+        score.came_in([ended])
+        archive.offer("p", ended.candidates[0][1][0], (), start)
+    tried(0, died=True)
+    assert score.made == score.kept == [0]
+    tried(1, died=False)  # from the one that died
+    assert score.made == score.kept == [0]
+    tried(0, died=False)
+    assert score.made == score.kept == [1] and score.first[0]["tries"] == 3
+
+
+def test_memory_that_falls_and_rises_is_forecast_by_its_trend():
+    saw = [(k, 1000 + k % 10) for k in range(100)]
+    end, slope = trial.memory_forecast(saw, 10_000)
+    assert end < 1100 and np.isfinite(slope)
+    assert trial.memory_forecast([(5, None)] * 9, 100) is None

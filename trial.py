@@ -6,6 +6,7 @@ has shown that the test could answer it.
 
 The file (fields: FIELDS below; trials/example.toml):
 
+    kind = "part"                            # one spot: does the part work? Or "whole": ordinary runs, everything competing (WHAT_IT_SAYS)
     question = "Do rare even draws kill Ridley sooner?"
     base = "main"                            # the commit both arms play
     both = "--keep-saves 10000000"           # the options of both
@@ -50,10 +51,15 @@ WALL_SECONDS = 40  # of tries, for wall.py: some thousands
 MUST_HOLD = ("alive", "listed", "buttons", "kept")  # wall.py's links that no arm can win without
 MINUTES_TO_OPEN = 20  # a fork's start, judging included, took up to 6 min; past this it hangs
 
+# What a verdict of each kind of trial can say (Josh, Dec 23): some ideas exist only because of the crowd.
+WHAT_IT_SAYS = {"part": "PART: whether the part works at this spot. It can stop a broken build; it can never adopt or drop an idea that is about the whole crowd",
+                "whole": "WHOLE: what the change does to ordinary runs, everything competing"}
+
 
 @dataclasses.dataclass(frozen=True)
 class Trial:
     """A trial's file. Fields without a default must be there."""
+    kind: str  # "part" or "whole"
     question: str
     base: str
     control: str
@@ -108,6 +114,8 @@ def read(path):
     if wrong := [f"no {name}" for name in needed if name not in told] + [f"unknown {name}" for name in told if name not in fields]:
         raise Refused(f"{path}: {', '.join(wrong)}")
     trial = Trial(**told)
+    if trial.kind not in WHAT_IT_SAYS or trial.kind == "whole" and trial.aimed:
+        raise Refused(f"{path}: kind is {' or '.join(WHAT_IT_SAYS)}, and a whole run isn't aimed")
     if trial.control not in trial.arms or len(trial.arms) < 2:
         raise Refused(f"{path}: the control ({trial.control}) and at least one more arm must be in [arms]")
     return trial
@@ -325,13 +333,15 @@ def true_of_something(its):
 
 def memory_forecast(samples, frames):
     """(bytes a fork holds at its end, bytes more it takes for each frame), from [(frames, bytes)]: a line through the later half, the
-    first being the start and its judging. It falls and rises as retired saves are forgotten, so a line, not two points."""
+    first being the start and its judging. It falls and rises as retired saves are forgotten: a rise lost in that is none."""
     known = [(at, held) for at, held in samples if held is not None]
     later = [(at, held) for at, held in known if at >= known[-1][0] / 2] if known else []
     if len({at for at, _ in later}) < 3:
         return None
     mean_at, mean_held = (sum(values) / len(later) for values in zip(*later))
     slope = max(sum((at - mean_at) * (held - mean_held) for at, held in later) / sum((at - mean_at) ** 2 for at, _ in later), 0)
+    scatter = math.sqrt(sum((held - mean_held - slope * (at - mean_at)) ** 2 for at, held in later) / len(later))
+    slope = slope if slope * (later[-1][0] - later[0][0]) > 2 * scatter else 0
     return max(max(held for _, held in known), mean_held + slope * (frames - mean_at)), slope
 
 
@@ -384,7 +394,7 @@ def rehearse(path):
     trial, began = read(path), time.time()
     case, base = case_of(trial), commit_of(trial.base)
     known, starts, code = known_states(trial, case), [start_of(trial, start) for start in trial.starts], suite.code_at(base)
-    print(f"{trial.question}\n{trial.base} is {base[:9]}; {', '.join(f'{arm}: {options or chr(34) * 2}' for arm, options in trial.arms.items())}; both: {trial.both or 'nothing'}", flush=True)
+    print(f"{trial.question}\n{trial.base} is {base[:9]}; {', '.join(f'{arm}: {options or chr(34) * 2}' for arm, options in trial.arms.items())}; both: {trial.both or 'nothing'}\n{WHAT_IT_SAYS[trial.kind]}", flush=True)
     links = [*fair(trial, policies(trial, code)), in_the_record(trial)]
     print("\n".join(map(str, links)), flush=True)
     if any(link.ok is False for link in links):
