@@ -43,12 +43,17 @@ import supplies
 import workers
 from controls import FRAMES_PER_STEP, actions, pickable
 from emulator import BUTTONS, button_mask
-from explorers import explore, frozen, moved, odds_of, room_load, style_values
+from explorers import explore, frozen, odds_of, style_values
 from looks import visible
 from nes import BLOCK
 from places import read
 from shared_places import Known
 from suite_fork import module_from
+
+try:
+    from reckoning import moved, room_load
+except ModuleNotFoundError:  # --code: a run's code from before Dec 23
+    from explorers import moved, room_load
 
 GAME = game.current()
 ARMS = {"own": "their own habits", "odd": "--odd-tries", "even": "even odds", "lent": "own habits, supplies lent", "cut": "own habits, supplies cut"}
