@@ -5,6 +5,7 @@ Nothing here plays or reads a file (trial.py does).
 """
 import dataclasses
 import math
+from typing import NamedTuple
 
 import numpy as np
 
@@ -42,26 +43,34 @@ def pairs(both):
     return {option: [(frozenset(both[:k + 1]), frozenset(both[:k])), (whole, whole - {option})] for k, option in enumerate(both)}
 
 
-def shared(trial, games, unplayed, verdicts):
+class Earlier(NamedTuple):
+    """A trial that began before."""
+    trial: object  # trial.Trial
+    word: str  # what it came to
+    compared: bool  # whether it could see harm
+    said: str
+
+
+def shared(trial, games, unplayed, earlier):
     """games: {set of options: {pretend world: tries to its goal, seed by seed}}; unplayed: the options those can't play;
-    verdicts: {(with, without): [(what a trial said of just these, whether it could see harm)], the latest last}."""
+    earlier: [Earlier], the latest last."""
     links = []
     for option, compared in pairs(trial.shared).items():
-        trials = [verdicts.get(pair, []) for pair in dict.fromkeys(compared)]
-        said = [said for its in trials for said, _ in its]
-        last = [[said for said, could_see in its if could_see][-1] for its in trials if any(could_see for _, could_see in its)]  # it may have been mended since the earlier ones
-        shown = bool(last)
+        same = [[its for its in earlier if (its.trial.options["with"], its.trial.options["without"]) == pair] for pair in dict.fromkeys(compared)]
+        said = [its.said for trials in same for its in trials]
+        last = [[its.word for its in trials if its.compared][-1:] for trials in same]  # it may have been mended since the ones before
+        shown = any(last)
         lost = [world for more, less in compared for world in slower(games[more], games[less])]
         if any(games[more] != games[less] for more, less in compared):
             shown = True
             said.append(f"slower in the pretend games: {', '.join(dict.fromkeys(lost))}" if lost else "nowhere slower in the pretend games")
-        harms = bool(lost) or any(word.startswith("WORSE") for word in last)
+        harms = bool(lost) or ["WORSE"] in last
         why = "cannot play it" if option in unplayed else "aren't changed by it"
         first = f"nothing compared it beside {' '.join(sorted(compared[0][1])) or 'nothing'}, so its harm would go unseen: the pretend games {why}; a trial of its own first"
         links.append(Link(f"both: {option}", False if harms or not shown else None, "; ".join(said + [first] * (not shown))))
     more, less = trial.options["with"], trial.options["without"]
-    if before := verdicts.get((more, less)):
-        links.append(Link("asked before", None, "; ".join(said for said, _ in before)))
+    if before := [its.said for its in earlier if its.trial.asks == trial.asks]:
+        links.append(Link("asked before", None, "; ".join(before)))
     if lost := slower(games[more], games[less]):  # a win there counts for nothing: one rule won there and was dead on the real archive
         links.append(Link("pretend games", None, f"the change is slower in {', '.join(lost)}: why?"))
     return links
@@ -84,8 +93,12 @@ def judged(trial, told):
     return [Link("same start", same, f"{start['live']:,} live saves" if same else f"the sides opened {told['with']['start']} and {start}"),
             Link("start", not start["the event"], f"{start['the event']:,} of its live saves are past the mark"),
             Link("group", start["at the spot"] > 0, f"{start['at the spot']:,} of its live saves are at the spot"),
-            Link("supplies", True, "; ".join(f"{side} counts {', '.join(map(str, its['supplies'])) or 'none'}" for side, its in told.items())),
             acts(told), *(win_counts(side, its) for side, its in told.items()), *(memory_lasts(trial, side, its) for side, its in told.items()), reach(trial, told)]
+
+
+def supplies(told):
+    """What each side's judge has proven a supply, for whoever reads it: junk there spoils what "strong" means. It refuses nothing."""
+    return "supplies counted: " + "; ".join(f"{side} {', '.join(map(str, its.get('supplies', []))) or 'none'}" for side, its in told.items())
 
 
 def acts(told):

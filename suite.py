@@ -94,7 +94,7 @@ won_by = lambda times_slower: 1 / (1 + times_slower**1.4)
 HALF_AS_FAST = won_by(2)
 SHOWN = 0.8  # how often duels_to_see harm must show; report_cases says it in words
 # Files a fork never runs: the suite itself, notes, tests and tools.
-NOT_PLAYED = re.compile(r"^(suite|suite_fork|trial|trial_fork|links|verdict|marks|wall|starts|lanes|run|run_progress|playthrough|refcheck|ratchets)\.py$|cases\.py$|^(tests|checks|viewer|tools|agents)/|\.(md|json|png|mp4)$|^LICENSE$")
+NOT_PLAYED = re.compile(r"^(suite|suite_fork|trial|trial_fork|links|verdict|marks|wall|starts|lanes|run|run_progress|playthrough|refcheck|ratchets)\.py$|cases\.py$|^(tests|checks|viewer|tools|agents|trials)/|\.(md|json|png|mp4)$|^LICENSE$")
 
 
 @dataclass(frozen=True)

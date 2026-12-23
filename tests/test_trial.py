@@ -42,14 +42,19 @@ def test_a_file_that_asks_no_single_question_is_refused(file, change, said):
         trial.read(file)
 
 
-def test_a_change_both_sides_have_is_refused(file):
-    file.write_text(FILE + 'both = "--item-age --odd-tries"')
-    with pytest.raises(trial.Refused, match="both hasn't got"):
+@pytest.mark.parametrize("change, both", [("--odd-tries", "--item-age --odd-tries"), ("--place-grain 1", "--place-grain 2"), ("--no-item-age", "--item-age")])
+def test_a_change_of_what_both_sides_set_is_refused(file, change, both):
+    file.write_text(FILE.replace("--odd-tries", change) + f'both = "{both}"')
+    with pytest.raises(trial.Refused, match="both sides have"):
         trial.read(file)
 
 
 def test_the_trials_kept_here_can_be_asked():
-    assert [trial.read(file) for file in trial.HERE.glob("trials/*.toml")]
+    """Their base must have what a trial sees its tries by."""
+    kept = [trial.read(file) for file in trial.HERE.glob("trials/*.toml")]
+    assert kept
+    for its in kept:
+        trial.suite.git("cat-file", "-e", f"{its.base}:checks/pretend_sets.py")
 
 
 def test_an_options_values_stay_with_it():
@@ -63,10 +68,15 @@ NOTHING = frozenset()
 FAST, MIDDLE, SLOW = (list(range(least, least + 20)) for least in (50, 100, 200))
 
 
-def shared(both, games, unplayed=(), verdicts=None):
+def before(change, both, word, compared=True):
+    """A trial that began before."""
+    asked = dataclasses.replace(trial.Trial(**trial.tomllib.loads(FILE)), change=change, both=" ".join(both))
+    return links.Earlier(asked, word, compared, f"{word} in trial x")
+
+
+def shared(both, games, unplayed=(), earlier=()):
     """{what is said of: its link}; games: tries by set of options, in one pretend world."""
-    asks = SimpleNamespace(shared=both, options={"with": frozenset([*both, NEW]), "without": frozenset(both)})
-    said = links.shared(asks, {frozenset(options): {"FAR_KEY": tries} for options, tries in games.items()}, unplayed, verdicts or {})
+    said = links.shared(before(NEW, both, "").trial, {frozenset(options): {"FAR_KEY": tries} for options, tries in games.items()}, unplayed, earlier)
     return {link.name: link for link in said}
 
 
@@ -86,7 +96,7 @@ def test_a_harmful_option_is_refused_though_a_helpful_one_beside_it_hides_it():
 
 def test_a_trial_of_just_that_difference_counts_if_it_could_see_harm_and_one_that_came_out_worse_refuses():
     games = {(): MIDDLE, (AGE, KEEP): MIDDLE, (AGE,): MIDDLE, (KEEP,): SLOW, (AGE, KEEP, NEW): MIDDLE}
-    ok = lambda less, word, compared=True: shared([AGE, KEEP], games, verdicts={(frozenset([AGE, KEEP]), frozenset(less)): [(f"{word} in trial x", compared)]})[f"both: {KEEP}"].ok
+    ok = lambda less, word, compared=True: shared([AGE, KEEP], games, earlier=[before(KEEP, less, word, compared)])[f"both: {KEEP}"].ok
     assert ok([AGE], "CAN'T SAY") is None and ok([AGE], "WORSE") is False
     assert ok([], "BETTER") is False  # another comparison
     assert ok([AGE], "CAN'T SAY", compared=False) is False
@@ -95,8 +105,8 @@ def test_a_trial_of_just_that_difference_counts_if_it_could_see_harm_and_one_tha
 def test_the_latest_trial_that_could_see_harm_decides():
     """An option once WORSE may have been mended since."""
     games = dict.fromkeys([(), (AGE,), (AGE, NEW)], MIDDLE)
-    ok = lambda *trials: shared([AGE], games, verdicts={(frozenset([AGE]), NOTHING): list(trials)})[f"both: {AGE}"].ok
-    worse, mended, blind = ("WORSE in trial x", True), ("CAN'T SAY in trial y", True), ("CAN'T SAY in trial z", False)
+    ok = lambda *trials: shared([AGE], games, earlier=trials)[f"both: {AGE}"].ok
+    worse, mended, blind = before(AGE, [], "WORSE"), before(AGE, [], "CAN'T SAY"), before(AGE, [], "CAN'T SAY", compared=False)
     assert ok(worse, mended) is None and ok(mended, worse) is False and ok(worse, blind) is False
 
 
@@ -108,26 +118,42 @@ def test_a_change_slower_in_a_pretend_game_is_asked_about_and_a_win_says_nothing
 def test_an_option_compared_beside_those_named_before_it_is_enough():
     """Else two that the pretend games can't tell apart could never be compared: each would need the other compared first."""
     games = dict.fromkeys([(), (AGE,), (KEEP,), (AGE, KEEP), (AGE, KEEP, NEW)], MIDDLE)
-    verdicts = {(frozenset([AGE]), NOTHING): [("CAN'T SAY in trial x", True)], (frozenset([AGE, KEEP]), frozenset([AGE])): [("BETTER in trial y", True)]}
-    assert all(link.ok is None for link in shared([AGE, KEEP], games, verdicts=verdicts).values())
-    assert shared([KEEP, AGE], games, verdicts=verdicts)[f"both: {KEEP}"].ok is None and shared([KEEP, AGE], games, verdicts=verdicts)[f"both: {AGE}"].ok is False
+    earlier = [before(AGE, [], "CAN'T SAY"), before(KEEP, [AGE], "BETTER")]
+    ok = lambda both, option: shared(both, games, earlier=earlier)[f"both: {option}"].ok
+    assert ok([AGE, KEEP], AGE) is None and ok([AGE, KEEP], KEEP) is None
+    assert ok([KEEP, AGE], KEEP) is None and ok([KEEP, AGE], AGE) is False
 
 
-def test_a_question_asked_before_says_what_came_of_it():
-    assert shared([], {(): MIDDLE, (NEW,): MIDDLE}, verdicts={(frozenset([NEW]), NOTHING): [("CAN'T SAY in trial x", True)]})["asked before"].said == "CAN'T SAY in trial x"
+def test_an_option_asked_about_before_is_told_whatever_it_stood_beside():
+    asked = [before(NEW, [AGE], "CAN'T SAY"), before("--no-errands", [], "WORSE"), before(AGE, [], "BETTER")]
+    assert shared([], {(): MIDDLE, (NEW,): MIDDLE}, earlier=asked)["asked before"].said == "CAN'T SAY in trial x; WORSE in trial x"
 
 
-def test_every_trial_that_began_is_told_to_who_asks_the_same_again(tmp_path, monkeypatch):
+def test_a_change_slower_in_a_pretend_game_is_asked_about_and_a_win_says_nothing():
+    assert shared([], {(): MIDDLE, (NEW,): SLOW})["pretend games"].ok is None
+    assert shared([], {(): MIDDLE, (NEW,): FAST}) == {}
+
+
+def test_an_option_compared_beside_those_named_before_it_is_enough():
+    """Else two that the pretend games can't tell apart could never be compared: each would need the other compared first."""
+    games = dict.fromkeys([(), (AGE,), (KEEP,), (AGE, KEEP), (AGE, KEEP, NEW)], MIDDLE)
+    earlier = [before(AGE, [], "CAN'T SAY"), before(KEEP, [AGE], "BETTER")]
+    ok = lambda both, option: shared(both, games, earlier=earlier)[f"both: {option}"].ok
+    assert ok([AGE, KEEP], AGE) is None and ok([AGE, KEEP], KEEP) is None
+    assert ok([KEEP, AGE], KEEP) is None and ok([KEEP, AGE], AGE) is False
+
+
+def test_every_trial_that_began_is_read_by_when_it_did(tmp_path, monkeypatch):
     monkeypatch.setattr(trial, "HOME", tmp_path)
-    for at, name in ((2, "open"), (1, "slow")):
+    asked = dataclasses.asdict(before(AGE, [KEEP], "").trial)
+    for at, name in ((2, "open"), (1, "slow"), (3, "mine")):
         (tmp_path / name).mkdir()
-        trial.write_once(tmp_path / name / "begun.json", {"with": [AGE], "without": [], "at": at})
+        trial.write_once(tmp_path / name / "begun.json", {"trial": asked | {"a field that went": 1}, "at": at})
     trial.write_once(tmp_path / "slow/verdict.json", {"word": "WORSE", "would see": "would see much", "compared": True})
     (tmp_path / "rehearsed").mkdir()
-    assert list(trial.verdicts()) == [(frozenset([AGE]), NOTHING)]
-    assert trial.verdicts()[frozenset([AGE]), NOTHING] == [("WORSE in trial slow (would see much)", True), ("unfinished in trial open (nothing yet)", False)]
-    with pytest.raises(FileExistsError):
-        trial.write_once(tmp_path / "slow/verdict.json", {})
+    slow, unfinished = trial.earlier(but=tmp_path / "mine")
+    assert (slow.word, slow.compared, slow.said) == ("WORSE", True, "WORSE in trial slow: --item-age at ridley, both sides --keep-unmatched (would see much)")
+    assert (unfinished.word, unfinished.compared) == ("unfinished", False)
 
 
 # --- the rehearsal ---
@@ -246,6 +272,19 @@ def test_a_rehearsal_that_holds_lets_the_rounds_be_played_and_asks_the_forks_the
     assert json.loads((its.folder / "verdict.json").read_text())["word"] == "BETTER"
 
 
+def test_rehearsals_of_one_trial_add_up_and_each_plays_other_seeds(rehearsing):
+    its, told, jobs = rehearsing
+    for side in told.values():
+        side["kept"] = 1
+    seeds = []
+    for _ in range(4):
+        held = trial.rehearse(its)
+        seeds.append(jobs["with"]["seed"])
+        assert trial.rehearsals(its)[-1]["told"]["with"]["kept"] == len(seeds)
+        trial.time.sleep(1.1)  # its file is named by the second
+    assert held and seeds == [1, 2, 3, 4]
+
+
 def test_a_rehearsal_with_a_broken_link_lets_no_round_be_played(rehearsing):
     its, told, _ = rehearsing
     told["with"]["stored wins"]["a"] = False
@@ -271,14 +310,14 @@ def test_marks_that_dont_prove_right_stop_it(rehearsing, monkeypatch):
 def test_a_verdict_names_every_other_trial_of_the_same_option(rehearsing):
     """Three rehearsed before the first was played: the third once said BETTER and no word of the others."""
     first = rehearsing[0]
-    second = dataclasses.replace(first, folder=first.folder.with_name("second"))
+    second = dataclasses.replace(first, trial=dataclasses.replace(first.trial, event="kraid"), folder=first.folder.with_name("second"))
     second.folder.mkdir()
     for its in (first, second):
         assert trial.rehearse(its)
     trial.play(first)
     trial.play(second)
     said = json.loads((second.folder / "verdict.json").read_text())
-    assert "BETTER in trial this" in said["said"] and len(said["others"]) == 1 and "no other trial" in (first.folder / "verdict.json").read_text()
+    assert "BETTER in trial this: --odd-tries at ridley" in said["said"] and len(said["others"]) == 1 and "this machine: none" in (first.folder / "verdict.json").read_text()
 
 
 def test_the_last_rehearsal_decides_over_the_turn_of_the_year(rehearsing, monkeypatch):
@@ -342,8 +381,8 @@ def test_a_try_that_keeps_two_winning_saves_is_one_win_and_the_first_is_the_fork
 
 
 def test_a_save_that_only_looks_past_is_no_win_and_may_try_again(fork):
-    tried, _ = fork()
-    assert tried(0, b"past for a moment") == (0, 0)
+    tried, watch = fork()
+    assert tried(0, b"past for a moment") == (0, 0) and watch.at_spot[1]
     assert tried(1, b"past") == (1, 1)
 
 
@@ -395,17 +434,17 @@ def test_a_stored_win_counts_only_when_it_is_kept_and_stands(stored_win):
 
 @pytest.mark.parametrize("aimed", [True, False])
 def test_a_fork_plays_by_the_options_it_is_given_and_is_aimed_only_when_asked(fork, monkeypatch, aimed):
-    asked, archive = [], Archive()
+    asked, archive, stored = [], Archive(), object()
     explore = SimpleNamespace(parse_arguments=lambda words: (asked.extend(words), None), started=lambda args, settings: (SimpleNamespace(archive=archive), "folder"),
                               Emulator=lambda *_: SimpleNamespace(memory=lambda state: state), ROM="", take_in=take_in, Explorers=object, Choice="its own")
     marks = SimpleNamespace(case_named=lambda name: {"at": lambda memory: True}, looks_past=lambda *_: False)
-    forks = SimpleNamespace(begin=lambda *_: (["--resume", "1"], None), aimed=lambda choice, watch, aim: (choice, aim), Lines=suite_fork.Lines, restarted=suite_fork.restarted)
+    forks = SimpleNamespace(begin=lambda *_: (["--resume", "1"], stored), aimed=lambda choice, watch, aim: (choice, aim), Lines=suite_fork.Lines, restarted=suite_fork.restarted)
     monkeypatch.setattr(trial_fork, "go_explore", explore)
     monkeypatch.setattr(trial_fork.grading, "Grader", trial_fork.grading.Grader)
     monkeypatch.setattr(trial_fork, "beside", {"marks": marks, "suite_fork": forks, "starts": None}.get)
     trial_fork.opened({"event": "ridley", "start": "", "facts": "f", "seed": 1, "workers": 2, "options": ["--odd-tries", "--place-grain", "2"], "aimed": aimed, "do": "play"})
     assert asked[:7] == ["fork", "--fork", "--resume", "1", "--odd-tries", "--place-grain", "2"]
-    assert explore.Choice == (("its own", "at") if aimed else "its own") and explore.take_in is not take_in
+    assert explore.Choice == (("its own", "at") if aimed else "its own") and explore.take_in is not take_in and explore.resumed(None, 1) is stored
 
 
 # --- the rounds ---
@@ -433,7 +472,7 @@ def lines(its):
 def test_rounds_are_played_until_the_verdict(its):
     trial.play(its)
     said = json.loads((its.folder / "verdict.json").read_text())
-    assert said["word"] == "BETTER" and "passed in 4 of 4 forks" in said["said"] and "from another start than a-start" in said["said"]
+    assert said["word"] == "BETTER" and "passed in 5 of 5 forks" in said["said"] and "from another start than a-start" in said["said"]
 
 
 def test_a_trial_that_broke_off_plays_only_the_forks_it_lacks_and_says_what_was_lost(its, monkeypatch):
@@ -551,11 +590,16 @@ def test_a_trial_is_named_by_what_is_played_and_how_it_is_judged(file, monkeypat
     file.write_text(FILE.replace("aaaaaaaaa", "main"))
     with pytest.raises(trial.Refused, match="main is aaaaaaaaa now"):  # a fetch between two starts would make it another trial
         folder()
+    monkeypatch.setattr(trial.suite, "code_at", lambda commit: file.parent)
+    file.write_text(FILE)
+    with pytest.raises(trial.Refused, match="from before trial.py"):
+        folder()
 
 
 def fork_told(tmp_path, monkeypatch, status, *files):
     """What trial.played says of one fork that ends with this status and leaves these files."""
     def launch(job, driver, commit, folder, log, *_):
+        assert (job["game"], job["event"], job["aimed"], job["start"], job["workers"], job["do"], commit, driver) == ("metroid", "ridley", True, "a start", 2, "play", "c", tmp_path / "trial_fork.py")
         folder.mkdir()
         log.write_text("its log")
         for name, text in files:
@@ -563,8 +607,31 @@ def fork_told(tmp_path, monkeypatch, status, *files):
         return SimpleNamespace(wait=lambda: status, terminate=lambda: None)
     monkeypatch.setattr(trial.suite, "launch", launch)
     monkeypatch.setattr(trial.suite, "suite_code", lambda *_: ("", tmp_path))
-    its = trial.Asked(SimpleNamespace(event="ridley", aimed=True, workers=2, memory="3G", question="?"), "c", "metroid", {}, "", tmp_path)
+    its = trial.Asked(SimpleNamespace(event="ridley", aimed=True, workers=2, memory="3G", question="?"), "c", "metroid", {}, "a start", tmp_path)
     return dict(trial.played(its, {"with-1": {"do": "play"}}, 1))["with-1"]
+
+
+def test_every_fork_of_the_rounds_has_a_seed_of_its_own(its, monkeypatch):
+    whole, seeds = trial.played, []
+    monkeypatch.setattr(trial, "played", lambda its, jobs, *more: seeds.extend(job["seed"] for job in jobs.values()) or whole(its, jobs, *more))
+    trial.play(its)
+    assert len(set(seeds)) == len(seeds) == 10
+
+
+def test_a_trial_that_could_see_little_compared_nothing(its, monkeypatch):
+    monkeypatch.setattr(trial, "played", lambda its, jobs, *_: ((name, ended(job) | {"passed": None, "frames": job["frames"]}) for name, job in jobs.items()))
+    trial.play(its)
+    said = json.loads((its.folder / "verdict.json").read_text())
+    assert (said["word"], said["compared"]) == ("CAN'T SAY", False)
+
+
+def test_a_start_is_found_wherever_the_forks_run(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "here").mkdir()
+    (tmp_path / "here/start.sqlite").touch()
+    assert trial.start_of("here/start.sqlite:3", "metroid") == f"{tmp_path}/here/start.sqlite:3" and trial.start_of("power-on", "metroid") == ""
+    with pytest.raises(trial.Refused, match="no start"):
+        trial.start_of("here/none.sqlite", "metroid")
 
 
 def test_every_pass_keeps_its_save(tmp_path, monkeypatch):

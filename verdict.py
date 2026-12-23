@@ -41,9 +41,9 @@ def listed_z(with_it, without):
     return ahead / np.sqrt(np.where(spread > 0, spread, np.inf))
 
 
-def simulated(chance, times_as_fast, rounds, trials):
+def simulated(chance, times_as_fast, rounds, trials, seed=1):
     """looks at trials whose forks pass at an even rate: without the change with this chance, with it that many times as fast."""
-    rng, rate = np.random.default_rng(1), -math.log(1 - chance)
+    rng, rate = np.random.default_rng(seed), -math.log(1 - chance)
     with_it, without = rng.exponential(1 / (rate * times_as_fast), (trials, rounds)), rng.exponential(1 / rate, (trials, rounds))
     return looks(*(np.where(times < 1, times, np.inf) for times in (with_it, without)))
 
@@ -51,7 +51,14 @@ def simulated(chance, times_as_fast, rounds, trials):
 @functools.cache
 def bar(rounds):
     """The z that settles a trial of at most this many rounds."""
-    return max(float(np.quantile(np.abs(simulated(chance, 1, rounds, SIMULATED)).max(1), 1 - FALSE_ALARMS)) for chance in CHANCES)
+    return max(seldom_reached(np.abs(simulated(chance, 1, rounds, SIMULATED)).max(1)) for chance in CHANCES)
+
+
+def seldom_reached(values):
+    """The least of them that at most FALSE_ALARMS of them reach. Few rounds give few different z, so a quantile's own value may be a step that more reach."""
+    ordered = np.sort(values.round(9))
+    steps = np.append(np.unique(ordered), np.inf)
+    return float(steps[1 - np.searchsorted(ordered, steps) / len(ordered) <= FALSE_ALARMS][0]) - 1e-9  # what the rounding took
 
 
 def would_see(chance, rounds):

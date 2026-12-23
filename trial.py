@@ -71,10 +71,20 @@ class Trial:
         """{side: the set of options it plays by}."""
         return {"with": frozenset(self.shared + options_in(self.change)), "without": frozenset(self.shared)}
 
+    @property
+    def asks(self):
+        """The name of the option it asks about, whatever its value."""
+        return name_of(self.change)
+
 
 def options_in(text):
     """The options in a text, each with its values and written one way: --x=2 is --x 2."""
     return [" ".join(option.split()) for option in re.findall(r"--\S+(?:\s+(?!--)\S+)*", re.sub(r"(--[\w-]+)=", r"\1 ", text))]
+
+
+def name_of(option):
+    """What an option sets: --x 2 and --no-x set x."""
+    return option.split()[0].removeprefix("--").removeprefix("no-")
 
 
 # --- the file, before any play ---
@@ -86,8 +96,10 @@ def read(path):
         raise Refused(f"{path}: {', '.join(wrong)}. A trial is one option, with it against without it, from one start: "
                       "sides that differ in their start or their code can't be asked yet")
     trial = Trial(**told)
-    if len(options_in(trial.change)) != 1 or trial.options["with"] == trial.options["without"]:
-        raise Refused(f"{path}: change is one option that both hasn't got ({trial.change!r}); two are two trials")
+    if len(options_in(trial.change)) != 1:
+        raise Refused(f"{path}: change is one option ({trial.change!r}); two are two trials")
+    if trial.asks in map(name_of, trial.shared):
+        raise Refused(f"{path}: both sides have {trial.asks} already, so nobody could tell which of the two counts")
     if trial.rounds < verdict.FIRST:
         raise Refused(f"{path}: nothing can be said before {verdict.FIRST} rounds")
     return trial
@@ -119,7 +131,7 @@ def asked(path):
     (game, case), = found
     played = {name: value for name, value in dataclasses.asdict(trial).items() if name not in NOT_PLAYED}
     named = hashlib.sha256(json.dumps([played | {"base": commit}, suite.suite_code(*JUDGE)[0]], sort_keys=True).encode()).hexdigest()[:8]
-    return Asked(trial, commit, game, case, start_of(trial.start, game), HOME / f"{trial.change.split()[0].strip('-')}-at-{trial.event}-{named}")
+    return Asked(trial, commit, game, case, start_of(trial.start, game), HOME / f"{trial.asks}-at-{trial.event}-{named}")
 
 
 def start_of(start, game):
@@ -143,17 +155,16 @@ def pretended(sets, commit):
     return dict(zip(sets, told["games"])), told["unplayed"]
 
 
-def verdicts(but=None):
-    """{(the options with, those without): [(what came of a trial of just these, whether it compared them)]}, for every trial that began
-    its rounds, by when it did, but for the one in a folder."""
-    found = {}
-    for file, its in sorted(((file, json.loads(file.read_text())) for file in HOME.glob("*/begun.json")), key=lambda both: both[1]["at"]):
-        if file.parent == but:
-            continue
-        ended = file.with_name("verdict.json")
+def earlier(but=None):
+    """Every trial on this machine that began its rounds (links.Earlier), by when it did, but for the one in a folder."""
+    begun = [(file.parent, json.loads(file.read_text())) for file in HOME.glob("*/begun.json") if file.parent != but]
+    found = []
+    for folder, its in sorted(begun, key=lambda each: each[1]["at"]):
+        asked = Trial(**{name: value for name, value in its["trial"].items() if name in Trial.__annotations__})  # one from before a field went
+        ended = folder / "verdict.json"
         said = json.loads(ended.read_text()) if ended.exists() else {"word": "unfinished", "would see": "nothing yet", "compared": False}
-        pair = frozenset(its["with"]), frozenset(its["without"])
-        found.setdefault(pair, []).append((f"{said['word']} in trial {file.parent.name} ({said['would see']})", said["compared"]))
+        found.append(links.Earlier(asked, said["word"], said["compared"], f"{said['word']} in trial {folder.name}: {asked.change} at {asked.event}, "
+                                   f"both sides {asked.both or 'nothing'} ({said['would see']})"))
     return found
 
 
@@ -197,14 +208,14 @@ def rehearse(its):
     known, compared = suite.known_states(its.game, its.case), links.pairs(trial.shared).values()
     suite.prove_marks([argparse.Namespace(game=its.game, case=trial.event)])
     games, unplayed = pretended({*trial.options.values(), *(options for pairs in compared for pair in pairs for options in pair)}, its.commit)
-    found, told = links.shared(trial, games, unplayed, verdicts()), {}
+    found, told = links.shared(trial, games, unplayed, earlier()), {}
     print(f"{trial.question}\n{its.commit}: with and without {trial.change}; both sides: {trial.both or 'nothing'}\n", *found, sep="\n", flush=True)
     if links.hold(found):
         job = {"do": "rehearse", "seed": 1 + len(before), "minutes": trial.minutes, "minutes at most": MINUTES_TO_OPEN, "stored wins": known["yes"]}
         told = dict(played(its, {side: job | {"options": words(its, side)} for side in verdict.SIDES}, MINUTES_TO_OPEN + trial.minutes))
         told = {side: added_up(told[side], [earlier["told"][side] for earlier in before if earlier["told"]]) for side in verdict.SIDES}
         judged = links.judged(trial, told)
-        print(*judged, sep="\n", flush=True)
+        print(*judged, links.supplies(told), sep="\n", flush=True)
         found += judged
     holds, says = links.hold(found), links.verdict_of(found)
     minutes = links.minutes_a_fork(trial, told) if holds else None
@@ -249,7 +260,7 @@ def play(its):
         raise Refused("this trial, on this base and judged by this code, hasn't passed a rehearsal: --rehearse first")
     minutes = SLOWER * rehearsed["minutes"]
     if not (its.folder / "begun.json").exists():
-        write_once(its.folder / "begun.json", {side: sorted(options) for side, options in trial.options.items()} | {"at": time.time(), "trial": dataclasses.asdict(trial), "commit": its.commit})
+        write_once(its.folder / "begun.json", {"at": time.time(), "trial": dataclasses.asdict(trial), "commit": its.commit})
     log = Log(its.folder / "forks.jsonl")
     print(f"{trial.question}\n{rehearsed['says']}", flush=True)
     while not (ended := verdict.why_over(trial, log.lines)):
@@ -273,8 +284,8 @@ def play(its):
             log.add({"called off": str(refused)})
             raise
     word, report = verdict.judged(trial, log.lines, ended)
-    others = [said for said, _ in verdicts(but=its.folder).get((trial.options["with"], trial.options["without"]), [])]
-    report += f"\nRehearsed: {rehearsed['says']}\nThe same option was also asked about in: {'; '.join(others) or 'no other trial on this machine'}"
+    others = [its.said for its in earlier(but=its.folder) if its.trial.asks == trial.asks]
+    report += f"\nRehearsed: {rehearsed['says']}\nOther trials of {trial.asks} on this machine: {'; '.join(others) or 'none'}"
     print(f"\n{report}", flush=True)
     if not (its.folder / "verdict.json").exists():
         sees = verdict.power(trial, log.lines)
