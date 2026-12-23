@@ -12171,3 +12171,16 @@ Leave the screen: is the change still there? Rows: position, supply, item, flag,
   Who was armed is noted only for the 41% of saves made while missiles were listed; every kept save again is 188M frames.
 - **For finds turned away:** note a try when a byte that tries hardly move ends on a value nobody had: 1.25% of 6,000 tries in P3, 0.75% of the last fifth (an overcount: only live saves' values were known). It would keep the first of Ridley's kills, not the later ones, and no new mix of old values.
 - **First step, if wanted (default off):** only keep.health listens: settled supplies and items add, scene and junk don't, "not sure" adds as today, energy's digits in order. The hoard list and item sets stay, so nothing needs bringing back.
+
+## Audit (Dec 23 ~07:00) — acting on
+
+Read-only, from the laptop's reports; about 800 words. Its main points and what follows:
+
+- **What stands between us and both bosses is mostly aim.** Strong Kraid-dead saves in P1's fork aren't lost by the keep rule (Lair (21,7): 24, 27, 123, 137 in turn), they get about 28 tries a chunk; with every try aimed the elevator took a median of 3,655. At (15,6) it is both: strong saves fell 66, 23, 5, 3 by bad swaps, and got 211 of 2.2M tries. Two fronts, one line, one run. ACTING: aimed test, today's keep rule v --proven-health, with each rule's ordinary share beside it.
+- **"The plainly worse save wins 52% of contests" (P1, 961M) is a real fault of unknown size.** It leaves out the easy contests, counts one junk-rich save each time it turns another away, and calls a save worse that has just spent missiles on a boss. ACTING: recount by place, before the race.
+- **Dying saves.** Energy that wraps to 990+ isn't filtered in keep.health; with proven supplies first such a save would hold its place for good. ACTING: mended in the version that races.
+- **Work songs: the tune isn't what works.** Even draws win at doors, one held button at bosses. --odd-tries (no tune) is the better design; at Kraid mark B used the wrong control. ACTING: --even-draw arm, more Ridley seeds, a Zelda and an SMB spot, rebase before a crowd test.
+- **No aim idea is alive** but clearing the list of missions. Bar for the next run from power-on: 0.3% of tries on strong saves at two fronts, on archives the rule wasn't tuned on; kills kept in a crowd fork; no dying save winning a place; Zelda and SMB unharmed.
+- **Stopped:** re-press (marks missed), resting near the front (dropped), the empty look (filed), dreams for red doors, the byte table's next step until --proven-health is decided.
+- Housekeeping: 20 old branches are now tags `archive/<branch>`.
+- Open from last time: --gear-items, --borrow-habits and --refill-prior are still options; Kraid 7 v 15 against --refill-prior is unsettled (now an arm of the race).
