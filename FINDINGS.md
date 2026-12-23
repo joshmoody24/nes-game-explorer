@@ -11968,3 +11968,11 @@ Checks: --item-age's ages rebuilt equal to the code's on 98,087 of 98,087 saves;
 - **Ridley can be reached without High Jump:** 311 of P1's and 285 of the fork's Ice saves without it stand in (29,17), half of his room. Whether he can be beaten without it isn't known: every killer so far had it.
 - **Ridley-killers in Brinstar:** the fork's reach (7,13), up the first shaft (32 energy at most in the common ones); P1's column 18 of row 11.
 - No save with both bosses in either. One run against one run.
+
+## First touch of (14,6) from below by P1's Kraid-dead line, 8,355M: it falls back within a second; no Kraid-dead save stands there yet (Dec 23 03:50; tag: one live P1 file, the route replayed from power-on, 3 s of no buttons; ~/metroid-work/kraid/climb_proof.py)
+
+- Saves 14041660 and 14041661 (chunk 82, 22 energy, 2 tanks, 87/95 missiles, Ball, Bombs, Ice Beam, Kraid's flag $01, Ridley alive) are in (14,6) when stored. The route from power-on plays again to the same save (29,183 steps, 32.4 minutes of play, 2 deaths); the first 27,962 steps are the Kraid kill's own.
+- After 1 s with no buttons both are in (15,6): they were caught mid-jump. This is a touch of the room from below, not a pass. It was first written up as a milestone and taken out again.
+- **The test for any "got through", in both runs: a Kraid-dead save that stands in (14,6) or beyond after 3 s with no buttons.** None does yet. (The entry of 03:20 above says "climbs through"; read it with this one.)
+- 14041660 has had 1 try so far; its look is shared by 148 saves, ordinary crowding, not the empty-screen fault (that one is ~12,000 saves).
+- The fork's 10,135 saves with 200+ energy are all Kraid dead (the flag, counted by to_ridley.py: 17,627 Kraid-dead saves in the fork, 10,135 with 200+ energy, all in the Lair). P1 has 8,577 Kraid-dead saves, 0 with 200+ energy.
