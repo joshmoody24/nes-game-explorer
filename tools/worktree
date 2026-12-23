@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # A worktree at ~/explorer/worktrees/<name>, with the main checkout's ROMs and start states linked in. write_budget.py
-# sweeps it away once nobody has touched it for days and its commits are on a branch.
+# sweeps it away once nobody has touched it for days, its commits are on a branch and no run's files are in it.
 # Usage: tools/worktree <name> [ref, default github/main]
 set -euo pipefail
 cd "$(dirname "$0")/.."

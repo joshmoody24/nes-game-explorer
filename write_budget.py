@@ -35,6 +35,7 @@ GB = 10**9
 DAILY_GB = {"unit": 50, "joshm-thinkpad": 15, "joshm-framework": 0.5}
 SPACE_GB = {"unit": 60, "joshm-thinkpad": 20, "joshm-framework": 5}
 KEEP_DAYS = 3
+REPLACEABLE = {"roms", "cache", "__pycache__", ".pytest_cache", "long-runs.log"}  # what a finished worktree may hold besides commits
 JOB_GB = 1
 # Until STRICT_FROM a job that set no WRITE_GB is only warned at JOB_GB, and stopped at GRACE_GB: scripts written before
 # the budget get a day to say what they need. After it, delete both (and stop_gb).
@@ -107,10 +108,11 @@ def _untouched(folder, since):
 
 
 def _finished(worktree):
-    """Nothing uncommitted (the links tools/worktree makes don't count), and a branch holds its commits."""
+    """Nothing in it that git doesn't hold (ignored files count too: a run's facts are among them), REPLACEABLE aside."""
     git = lambda *words: subprocess.run(["git", "-C", str(worktree), *words], capture_output=True, text=True, check=True).stdout
     try:
-        return not set(git("status", "--porcelain").splitlines()) - {"?? roms", "?? cache"} and bool(
+        changed = [line.split(maxsplit=1) for line in git("status", "--porcelain", "--ignored", "--untracked-files=all").splitlines()]
+        return all(kind in ("??", "!!") and REPLACEABLE & set(Path(path).parts) for kind, path in changed) and bool(
             git("for-each-ref", "--contains", "HEAD", "refs/heads", "refs/remotes"))
     except subprocess.CalledProcessError:
         return False
