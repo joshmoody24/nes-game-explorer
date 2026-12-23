@@ -19,14 +19,16 @@ WEIGHTS_REUSE = 200
 
 
 class Choice:
-    def __init__(self, archive, pair_fresh=False, pair_power=None, place_tries=False):
+    def __init__(self, archive, pair_fresh=False, pair_power=None, place_tries=False, item_age=False):
         """pair_fresh (--pair-fresh): a save's weight also falls, like with its own tries (tries_penalty), with the tries
         started from the least tried (item entry, room) pair it is of (Crowds.least_pair_tries): Go-Explore's cell that
         includes what you hold, so the few holders of a new item get the tries wherever they carry it, with no share
         set by hand. pair_power (--pair-power): that fall's power, the per-save tries' own when None.
         place_tries (--place-tries): the bare explorer's rule: a choice group weighs by its own tries (tries_penalty),
-        split evenly among its saves, with no look novelty."""
-        self.archive, self.place_tries = archive, place_tries
+        split evenly among its saves, with no look novelty.
+        item_age (--item-age): to a save, old ground is young again when it holds an item no save had brought to that room
+        before (Crowds.item_first): doors, floors and bosses there may open to it."""
+        self.archive, self.place_tries, self.item_age = archive, place_tries, item_age
         self.pair_fresh, self.pair_power = pair_fresh, pair_power
         self.cached = None  # (archive size, live rows of some weight, their cumulative weights, uses)
         self.lenders = None  # every live row, as of the same moment
@@ -76,7 +78,7 @@ class Choice:
             weights = weights * tries_penalty(archive.crowds.least_pair_tries(rows), self.pair_power)
         # Young places pay 10-100x the oldest in map finds (FINDINGS Dec 16); this fixed rank tied the learned value it
         # replaced (FINDINGS Dec 20).
-        return weights * youngness(place_age(archive, rows))
+        return weights * youngness(place_age(archive, rows, self.item_age))
 
     def place_shares(self, rows):
         """Each live save's share of its place: equal."""
@@ -126,9 +128,11 @@ class Attention(Watcher):
             counts.keep_only(live)
 
 
-def place_age(archive, rows):
-    """Each save's place's age: saves made since the place was first found."""
-    return len(archive.places) - archive.crowds.first_at.at(np.asarray(rows, np.int64))
+def place_age(archive, rows, item_age=False):
+    """Each save's place's age: saves made since the place was first found, or (item_age) since the last of the save's items
+    to be brought to its room first was."""
+    crowds = archive.crowds
+    return len(archive.places) - (crowds.item_first_at if item_age else crowds.first_at).at(np.asarray(rows, np.int64))
 
 
 class Crowds(Watcher):
@@ -142,6 +146,8 @@ class Crowds(Watcher):
         self.group_of = Column()  # each save's group number
         self.first_of_place = {}  # place -> the first save there
         self.first_at = Column()  # each save's place's first save (place_age)
+        self.first_with = {}  # item entry -> {room number: the first save there holding it}
+        self.item_first_at = Column()  # first_at, or a later save that first brought an item it holds to its room (item_first)
         self.saves_at = Column()  # group number -> how many live saves it has
         self.tried_at = Column()  # group number -> tries started from its saves, ever
         self.room_group_numbers = {}  # (room, item set) -> a small number
@@ -162,14 +168,20 @@ class Crowds(Watcher):
                 counts.append(0)
         self.saves_at[number] += 1
         self.room_group_of.append(self.room_group(save.place, save.items))
+        self.item_first_at.append(self.item_first(save.index, save.items, save.index))
         self.stands(self.room_group_of[save.index])
 
     def retired(self, i):
         self.saves_at[self.group_of[i]] -= 1
 
     def forget(self, live):
-        for column in (self.group_of, self.first_at, self.room_group_of):
+        for column in (self.group_of, self.first_at, self.item_first_at, self.room_group_of):
             column.keep_only(live)
+
+    def item_first(self, i, items, since):
+        """What item_first_at holds for save i, holding items: an item not known in its room yet came with save since."""
+        room = self.room_of_group[self.room_group_of[i]]
+        return max([self.first_at[i]] + [self.first_with.setdefault(entry, {}).setdefault(room, since) for entry, _ in items])
 
     def room_group(self, place, items):
         """The number of the room group of a save at place holding items."""
@@ -231,6 +243,7 @@ class Crowds(Watcher):
         """Live save i, at place, holds items under a relearned hoard list: its room group is theirs."""
         self.room_group_of[i] = self.room_group(place, items)
         self.stands(self.room_group_of[i])
+        self.item_first_at[i] = self.item_first(i, items, self.item_first_at[i])
 
 
 class Looks(Watcher):
