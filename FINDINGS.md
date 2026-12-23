@@ -12022,3 +12022,38 @@ It found Metroid's map column and row, Zelda's screen byte as row and column wit
 - SMB's 0x750, which I and smb_score.py used as "which area", is where the next pipe leads. By the right bytes main's false copies in SMB at 10M were 84 and 58%, not 54 and 50%.
 - Open: saves that can't be placed (menu open, between screens) keep old spots; Zelda's caves split in two. Not tested: Metroid from power-on, over 60M frames, many workers, a fourth game.
 - **Josh: it becomes the behaviour** once those two are fixed and a 300M-frame Zelda run holds up by its written mark (playing now). It's more code (whereabouts.py, 490 lines) for about 165 deleted. Steps: ~/metroid-work/position/HANDOVER.md; report beside it.
+
+## Missions, dreams and a map with needs: the right mission can't be told apart, but the list is short enough to clear; lending an item names its locks early (Dec 23; tag: offline, OR3, P1, F1, F4, P1's fork; dreams are real tries from rebuilt saves, thrown away; marks first; ~/metroid-work/aim/PAGE.md)
+
+A mission = a holder of an item set to a room others have stood in and no holder of it has. 105 moments at 10-90% of the wait before each first item or boss, about 20 separate waits.
+
+| | OR3 | P1 | F1 |
+|---|---|---|---|
+| share of the wait in which the line's next first was such a room | 71% | 72% | 52% |
+| missions open, middle moment, best-equipped sets only | 67 | 86 | 65 |
+| the last known room on the winning line's way in the first 15, best order on OR3 / shuffled | 20 / 14% | 12 / 12% | 26 / 20% |
+| the prize's own room still new to everybody | 48% | 95% | 61% |
+
+- **Ranking missions is dead.** 11 orders without game facts, none better than shuffled (mark 3x); random saves' next rooms rank as high as the winner's. Best case in hindsight 2-3.5x on the wait, not 10x.
+- **Clearing the list isn't dead:** 65-86 rooms, against 930,000 owed moves. Not played yet.
+- **When to stop:** the rate at which others crossed a door says nothing useful: 3 times what they needed keeps 73 / 57 / 65% of the crossings (P1 / F1 / OR3; mark 80%), and the same number for every door does as well for 3-7 times fewer tries. So equal turns, doubling. Middle door 41-86 tries, nine in ten under 1,400-2,800.
+- **Rest near the front, a lead:** in Kraid's Lair 200 energy costs about 1,300-2,000 tries for a weak Ice holder, the walk included (kept gains added up, so it leans cheap). A Kraid kill costs ~7,000 tries at 230 energy, ~74,000 at 34. Next test: 5,000 tries from 20 weak holders.
+
+**Dreaming (Josh): when an item is first held, lend it to 10 saves in every room, play, throw the saves away.** In pairs: same save, same buttons, with and without it; the sign is that the background changes while both cameras stand at the same spot.
+
+| bombs, 60 pairs a room | rooms | named (2+ tries) | real locks among them | by chance | real locks in all |
+|---|---|---|---|---|---|
+| P1 | 141 | 6 | 5 | 0.6 | 13 |
+| F1 | 144 | 3 | 1 | 0.2 | 10 |
+| OR3 | 142 | 5 | 4 | 0.6 | 18 |
+
+- "Real" = first crossed later by a bomb holder, never by anyone without, up to 1,753M frames after the dream. The rule also counts some elevators and map copies.
+- **What it names is mostly right, what it misses means nothing.** The mark (half of the locks, at 3+ tries) is MISSED: 3, 1 and 2.
+- Counting passes instead, P1, 300 lent tries a room: 5 of 13 locks and one more room only bomb holders opened later. Unlent tries and a placebo byte: no pass in 120 a room.
+- No aiming needed: 300 tries in every room is 42,000-138,000 tries an item. "Most tries without a new way out" puts the rooms that showed at ranks 98-128 of 141.
+- **Blind to red doors:** 0 of 1,800 pairs at two of them, though 5 missiles were fired in 150. Blind to "more" too: a 1-in-7,000 fight needs ~20,000 tries an arm.
+
+**One map with needs and costs (Josh).** P1's fork at 8,137M: 3,316 crossings kept 3+ times. Read from what every crosser held, 3,296 have a "need", but for 2,592 nobody without it ever tried there: that is only who went first. So needs must be shown (360) or dreamt.
+- On the known case it picks strong Kraid-dead saves to Ridley over Ridley-dead ones to Kraid (7,200 v 11,200 tries, fights included). With 200+ energy asked for, walking only, that holds in 88% of draws with every cost off by about 5x; without energy in 44%. Whether Ridley falls without High Jump isn't known.
+- No save ever lost an item to another in 60M saves, and none held Ice and Wave together. They replace each other in the game: compare sets, don't count.
+- Zelda not judged: the item lists there are too poor.
