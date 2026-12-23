@@ -91,7 +91,7 @@ def _folded(connection, run):
     return fold
 
 
-# Copied whole for the run and the runs it comes from (compact): small, and read by a fork beside its fold.
+# Copied whole for the run and the runs it comes from (compact, and starts.py's files): small, and read by a fork beside its fold.
 SMALL_TABLES = ("hoardings", "tallies", "anchors", "acquisitions", "outside_pickups", "chunk_codes")
 
 

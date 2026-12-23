@@ -1,4 +1,6 @@
 """A start (starts.py) is the run's archive as it stood, and goes on as the run's own facts do."""
+import contextlib
+import dataclasses
 import os
 import shutil
 import subprocess
@@ -7,7 +9,9 @@ import numpy as np
 import pytest
 
 import facts
+import fork
 import go_explore
+import keep
 import replay
 import starts
 import states
@@ -54,6 +58,27 @@ def test_a_start_is_the_archive_the_facts_replay_to(run, tmp_path, moment):
     assert mine.keys() == theirs.keys() and mine["steps"] == theirs["steps"]
     assert all(np.array_equal(mine[name], theirs[name]) for name in ("origin", "up", "down", "small", "cleared"))
     assert all(np.array_equal(mine[name][room], held) for name in ("away", "refilled") for room, held in theirs[name].items())
+    states.use(None)
+
+
+@pytest.mark.slow
+def test_a_start_of_a_fork_under_another_keep_rule_replays_each_chunk_by_the_rule_it_ran_by(run, tmp_path, monkeypatch):
+    source, run = run
+    file, policy_of = tmp_path / "fork.sqlite", go_explore.policy_of
+    monkeypatch.setattr(go_explore, "policy_of", lambda args: dataclasses.replace(policy_of(args), keep_rule=keep.HEALTHIEST))
+    fork.fork(facts.reader(source.with_name("first-chunk.sqlite")), run, file, "test-starts", "test", [])
+    by_the_rule = "import keep, runpy; keep.RULE = keep.HEALTHIEST; runpy.run_path('go_explore.py', run_name='__main__')"
+    subprocess.run(["python", "-u", "-c", by_the_rule, "test-starts", "--minutes", "3", "--segments", "300", "--workers", "2", "--facts", str(file),
+                    "--seed", "2", "--resume", "1", "--chunk", "1"], check=True, capture_output=True)
+    connection = facts.connect(file)
+    assert facts.keep_rules(connection, run) == {0: keep.RULE, 1: keep.HEALTHIEST}
+    states.use(connection)
+    archive = replay.replayed(connection, run)
+    starts.extract(file, run, facts.frames_so_far(connection, run), tmp_path / "start.sqlite", processes=2)
+    with contextlib.closing(facts.connect(tmp_path / "start.sqlite")) as start:
+        assert facts.keep_rules(start, run) == facts.keep_rules(connection, run)
+    opened_run, opened = starts.opened(tmp_path / "start.sqlite", facts.connect(tmp_path / "played.sqlite"))
+    assert go_explore.fingerprint(opened) == go_explore.fingerprint(archive)
     states.use(None)
 
 
