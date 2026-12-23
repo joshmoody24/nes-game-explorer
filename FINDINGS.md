@@ -11547,3 +11547,25 @@ All four: built in as the one behaviour, and --borrow-habits, --lend-once, --len
   tries, and all ~1,970 tries from them in the last 13 chunks died. A small waste, not Kraid's problem.
 - **Does health follow the front? No.** Ice holders that came into the Lair had ~120 energy (chunks 49-50: 102 saves), then none came for two chunks, then 61 with 30. None in the Lair ever had 130, while thousands in Brinstar and Norfair
   have 200+. The front fills up a little by itself: saves kept there 20, 40, 30, 50 in the middle over four chunks; live now 70, none more.
+
+## Ridley: half the tries cost about half the kills; nothing leaks from the borrowed half (Dec 22 ~19:15; tag: aimed forks, 10 + 10 + 10, one start; ~/metroid-work/attention/pull, MARKS-ridley.md and MARKS-leak.md first)
+
+OR3's archive at 1,280M, every try from his room, forks of 90 s that play on after a kill, code 019b3c7. All five arms four times; then none, --lend-once and --lend-even six times more, noting for each try whether it borrowed and who
+found its start save.
+
+| arm | forks | kills | kills per 10,000 tries, against none [95%, redrawing forks] |
+|---|---|---|---|
+| none | 10 | 39 | |
+| --borrow-habits | 4 | 2 | 0.13 [0.00-0.32] |
+| + --lend-once | 10 | 27 | 0.71 [0.37-1.48] |
+| + --lend-once --lend-even | 10 | 14 | 0.37 [0.14-0.81] |
+| --even-draw alone | 4 | 10 | 0.61 [0.32-1.24] |
+
+- **The move:** "left + mash fire", held for most of a 200-step try. In the first round 44 of 47 kills came from tries pressing it at 20% odds or more. Borrowing alone cut that habit to 0.04 in saves 4+ tries deep; here it goes with the kills,
+  at Kraid it doesn't.
+- **No leak** (18 forks). Own tries start on the spots that kill as often as without borrowing (1.07x with --lend-once, 0.99x with --lend-even). Borrowed tries' finds do take those spots over: they retired 100 of the 180 saves there at the start,
+  and 62% of own tries there begin from one. But those kill no worse: 34 in 10,000, against 19 from own tries' finds. Without borrowing all 180 are replaced too, by own finds.
+- **So the loss is the half share plus luck.** A true x0.5 gives SUITE's 19-45 or worse 1 time in 3.
+- **Withdrawn:** a first-round hint that strong tries kill less than half as well with --lend-once (2.9 v 6.7 in 10,000). It didn't repeat: 22 kills v 13 the other way in the second round. Kills come in clusters, 0 to 9 a fork.
+- Whether --lend-even costs more than --lend-once at Ridley is not settled here (14 v 27 kills, the ranges overlap), and points the other way from the duels against main.
+- Limits: the killing spots were picked from these same kills; "kills no worse" rests on 15 and 5 kills.
