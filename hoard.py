@@ -21,11 +21,12 @@ import game
 
 
 NOT_GEAR = "~"  # ends an item entry judged not gear (--gear-items, supplies.gear_test): hoarded, but in no item set
+PROVEN = "+"  # ends a spendable entry judged a supply beyond doubt (--proven-health, supplies.Evidence): it comes first in a save's health
 
 
 def entries(hoard_list):
-    """A hoard list's entries ("byte", "byte:scale" or "byte&mask"), without their NOT_GEAR marks."""
-    return [e.removesuffix(NOT_GEAR) for e in hoard_list.split(",") if e and e != "none"]
+    """A hoard list's entries ("byte", "byte:scale" or "byte&mask"), without their marks."""
+    return [e.rstrip(NOT_GEAR + PROVEN) for e in hoard_list.split(",") if e and e != "none"]
 
 
 def not_gear(hoard_list):
@@ -33,9 +34,9 @@ def not_gear(hoard_list):
     return frozenset(e.removesuffix(NOT_GEAR) for e in hoard_list.split(",") if e.endswith(NOT_GEAR))
 
 
-def marked(hoard_list, not_gear):
-    """hoard_list with the entries in not_gear marked NOT_GEAR."""
-    return ",".join(e + NOT_GEAR if e in not_gear else e for e in entries(hoard_list)) or hoard_list
+def marked(hoard_list, chosen, mark=NOT_GEAR):
+    """hoard_list with mark on the entries in chosen and on no others."""
+    return ",".join((plain := e.removesuffix(mark)) + mark * (plain in chosen) for e in hoard_list.split(","))
 
 
 @functools.lru_cache(maxsize=8)
@@ -109,6 +110,12 @@ def gear_entries_listed(hoard_list):
 def spendable_entries(hoard_list):
     """(position, entry) of a hoard list's entries that aren't item entries."""
     return tuple((k, e) for k, e in enumerate(entries(hoard_list)) if "&" not in e)
+
+
+@functools.lru_cache(maxsize=8)
+def proven_entries(hoard_list):
+    """The spendable_entries marked PROVEN."""
+    return tuple((k, e) for k, e in spendable_entries(hoard_list) if f"{e}{PROVEN}" in hoard_list.split(","))
 
 
 _item_sets = {}

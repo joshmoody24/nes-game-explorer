@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 import facts
+import hoard
 import keep
 import states
 from archive import Archive
@@ -33,6 +34,16 @@ def test_a_place_keeps_its_healthiest_save_items_first_and_a_replacement_takes_i
     assert a.index[SPOT] == [1] and a.attention.times_chosen[1] == 4
     assert a.offer(SPOT, b"", (1, 0, 1)) == "new"  # an item outranks supplies; a new item set starts untried
     assert a.index[SPOT] == [2] and a.attention.times_chosen[2] == 0
+
+
+def test_what_is_proven_comes_before_what_is_merely_counted_and_that_breaks_ties():
+    a = Archive(states=Store(None))
+    a.hoard_list = hoard.marked(LIST, {hoard.entries(LIST)[0]}, hoard.PROVEN)
+    assert a.offer(SPOT, b"", (5, 0, 0)) == "new"
+    assert a.offer(SPOT, b"", (4, 200, 0)) is None  # less of what is proven, however much of the rest
+    assert a.offer(SPOT, b"", (6, 0, 0)) == "better"
+    assert a.offer(SPOT, b"", (6, 1, 0)) == "better"
+    assert a.offer(SPOT, b"", (0, 0, 1)) == "new"  # an item still outranks it
 
 
 def test_saves_holding_items_neither_holds_all_of_both_stay_and_one_holding_both_retires_them():
