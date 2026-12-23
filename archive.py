@@ -10,7 +10,7 @@ from column import Column
 from grading import Rooms
 from history import History
 import keep
-from keep import Kept, Visit, beats
+from keep import Kept, Visit
 from reckoning import anchored
 from routes import Routes
 from shared_places import WorkerLog
@@ -90,7 +90,7 @@ class Archive:
         held = hoard.shared(held)
         visit = Visit(held, self.length(path), copy_kind)
         here = self.index.get(place, [])
-        if self.history.beats(place, visit) or any(beats(self.visit(i), visit) for i in here):
+        if self.history.beats(place, visit):
             return None
         kept_out, retired = keep.contest(self.keep_rule, visit, [self.visit(i) for i in here], self.hoard_list)
         if kept_out:

@@ -394,9 +394,9 @@ def kept_of(tries, live, rule):
 
 def beaten_by(rule, visit, visits, hoard_list):
     """Why the keep rule turns visit away from a place where visits live, or None: it is kept."""
-    if not any(keep.beats(old, visit) for old in visits) and not keep.contest(rule, visit, visits, hoard_list)[0]:
+    if not keep.contest(rule, visit, visits, hoard_list)[0]:
         return None
-    alone = [old for old in visits if keep.beats(old, visit) or keep.contest(rule, visit, [old], hoard_list)[0]]
+    alone = [old for old in visits if keep.contest(rule, visit, [old], hoard_list)[0]]
     return why_beaten(visit, alone[0], hoard_list) if alone else "several there together"
 
 
