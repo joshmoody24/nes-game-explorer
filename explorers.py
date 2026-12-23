@@ -24,7 +24,7 @@ from controls import FRAMES_PER_STEP, actions, pickable
 from emulator import Emulator, button_mask
 import hoard
 from keep import Visit, beats
-from nes import BLOCK, SCREEN_SIZE, player_part, player_values, scroll_place, sprite_look
+from nes import BLOCK, SCREEN_SIZE, player_part, player_values, scroll_place, shown_look
 import shared_places
 import workers
 
@@ -60,6 +60,7 @@ class Settings:
     # Bare-ward options (FINDINGS Dec 18 "Bisect"): a bare Go-Explore crossed Brinstar's lava corridor where this one stalled.
     plain_tries: bool = False  # every try presses the plain buttons (no turbo copies) at even odds, with one repeat chance and one length: no inherited styles, no long tries
     even_draw: bool = False  # temporary: one of a try's draws of the buttons, on average, is at even odds whatever its habits, so no line stops pressing one for good
+    blank_looks: bool = False  # temporary: a save showing no sprite is as common as its background's colours, not as every blank screen (nes.shown_look)
 
 
 SCROLL_RANGE = tuple(2 * s for s in SCREEN_SIZE)  # the picture chip scrolls over two name tables each way
@@ -634,7 +635,7 @@ def worker(connection, settings, seed, index):
             anchors[look] = origin  # the main process's choice wins over this worker's own first sighting
         segment = explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position, start_style, anchors)
         segment.hoard_list = settings.hoard_list
-        segment.candidates = [(key, (state, length, held, position, sprite_look(emulator.view(state))))
+        segment.candidates = [(key, (state, length, held, position, shown_look(emulator, state, settings.blank_looks)))
                          for key, finds in segment.candidates.items() for state, length, held, position in finds]
         if profile:
             profile.disable()

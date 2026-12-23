@@ -9,6 +9,7 @@ import numpy as np
 from controls import FRAMES_PER_STEP, actions, pickable
 from emulator import button_mask
 import hoard
+from looks import colour_look
 from places import SCREEN
 
 SCREEN_SIZE = (256, 240)  # px of one name table
@@ -87,6 +88,16 @@ def sprite_look(memory):
     """What's on screen, as the set of visible sprite tiles: a boss's tiles appear nowhere else."""
     oam = memory.take(SPRITE_PAGE).reshape(64, 4)
     return hash(frozenset(oam[oam[:, 0] < 0xEF, 1].tolist()))
+
+
+NO_SPRITES = hash(frozenset())
+
+
+def shown_look(emulator, state, blank_looks):
+    """sprite_look, or with blank_looks (--blank-looks) the background's colours when no sprite shows: a room about to
+    reappear is then not as common as every game-over screen (FINDINGS Dec 23)."""
+    look = sprite_look(emulator.view(state))
+    return colour_look(emulator.nametable(state)) if blank_looks and look == NO_SPRITES else look
 
 
 def copy_kind(memory, settings):

@@ -46,7 +46,7 @@ import grading
 from archive import Archive
 import keep
 from keep import health
-from nes import first_drift, scroll_neighbours, sprite_look, world_position
+from nes import first_drift, NO_SPRITES, scroll_neighbours, shown_look, world_position
 from places import room_of
 import states
 import supplies
@@ -532,6 +532,8 @@ def started(args, settings):
             check_policy(connection, run, policy_of(args))  # before a replay that may take minutes
             replay_cache.note_resume(connection, run)
         archive = resumed(connection, resumed_run, fork=run if run != resumed_run else None)
+        if settings.blank_looks:
+            relook(archive, emulator)
         resume_seconds = time.perf_counter() - load_started
         # Resumed places must be keyed as new ones are, or nothing found again matches (a place setting a run was
         # saved without made every find "new"; audit, Dec 4 ~23:30). Live saves only: the start save's place_of_state
@@ -568,6 +570,12 @@ def started(args, settings):
                     resume_seconds=resume_seconds), run_dir
 
 
+def relook(archive, emulator):
+    """Gives the live saves kept with no sprite before --blank-looks the look it gives them."""
+    for i in archive.looks.showing(NO_SPRITES, np.flatnonzero(archive.active.view())).tolist():
+        archive.looks.shows(i, shown_look(emulator, archive.state(i), blank_looks=True))
+
+
 def new_archive(connection, run, policy):
     """An empty archive that keeps saves by policy from its first offer: the run's replay keeps them by it
     (replay.replayed), and an import kept by another rule diverged from it (F2's saves, Dec 20)."""
@@ -593,7 +601,7 @@ def imported(connection, emulator, settings, archive, source, rows=None):
         memory = emulator.view(state)
         place = GAME.place((x, y), emulator.scroll(state), memory, settings)
         archive.offer(place, state, GAME.holdings(memory, settings),
-                      path=archive.routes.add(ROOT, b""), position=(x, y), style=style, look=sprite_look(memory), copy_kind=GAME.copy_kind(memory, settings))
+                      path=archive.routes.add(ROOT, b""), position=(x, y), style=style, look=shown_look(emulator, state, settings.blank_looks), copy_kind=GAME.copy_kind(memory, settings))
     bare = sum(style is None for style in archive.styles.view())
     if bare:
         print(f"WARNING: {bare} of the {len(archive.places)} saves imported from run {source} carry no button odds: their tries start from even odds",
@@ -616,6 +624,7 @@ class Policy:
     borrow_habits: bool
     plain_tries: bool
     even_draw: bool
+    blank_looks: bool
     keep_saves: int
     keep_by: str
     keep_rule: str = keep.RULE  # older runs pinned older rules (keep.rule_of)

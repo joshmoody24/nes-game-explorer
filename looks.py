@@ -18,6 +18,11 @@ def visible(nametable, scroll):
 ROWS, COLUMNS = np.arange(30), np.arange(32)
 
 
+def colour_look(nametable):
+    """How the background is coloured (the name tables' attribute bytes) as one number: text on it changes nothing."""
+    return zlib.crc32(bytes(nametable[960:1024]) + bytes(nametable[1984:2048]))
+
+
 def screen_look(nametable, scroll):
     """The exact background on screen as one number: cheap enough to take at every stop (block summaries cost ~370 us,
     6% of a step's time)."""

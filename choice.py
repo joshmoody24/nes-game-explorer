@@ -281,6 +281,15 @@ class Looks(Watcher):
         self.counts[number] += 1
         return number
 
+    def showing(self, look, live):
+        """Which of the live saves live show look."""
+        return live[self.look_of.at(live) == self.ids.get(look, len(self.ids))]
+
+    def shows(self, i, look):
+        """Live save i shows look, not what it was kept with."""
+        self.retired(i)
+        self.look_of[i] = self._shown(look)
+
     def of(self, i):
         """The look save i shows (None: none, or retired)."""
         return None if self.look_of[i] < 0 else self.looks[self.look_of[i]]
