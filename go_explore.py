@@ -173,6 +173,14 @@ def confirm_acquisitions(pending, segment, kept, acquired, rows):
     return sorted(found)
 
 
+def newly_outside(segment, in_play, pending):
+    """The bytes the try saw change outside a pickup, but those known to (in_play). Their pickups still pending
+    (confirm_acquisitions) were made before that, so they mustn't bring them back once a save holds them (hoard.returned)."""
+    outside = sorted(set(segment.in_play or ()) - in_play.keys())
+    pending.difference_update([(b, v) for b, v in pending if b in outside])
+    return outside
+
+
 class Forgetting:
     """Holds a chunk's memory to its live saves': the archive forgets the retired ones (Archive.forget_retired) each time
     as many saves were made as were live. Only forgotten at its end, a 4 h chunk held 2 GB of them."""
@@ -627,8 +635,8 @@ def refuse_deleted(run, noted, names):
 
 
 # Options deleted because they are now the behaviour, always on. value_off and prefer_young: the learned value was retired
-# for the young-places rank (Dec 20). judge_moments: supplies.Evidence (Dec 22).
-BUILT_IN = frozenset({"freeze_items", "value_off", "prefer_young", "judge_moments"})
+# for the young-places rank (Dec 20). judge_moments: supplies.Evidence (Dec 22). items_return: hoard.returned (Dec 23).
+BUILT_IN = frozenset({"freeze_items", "value_off", "prefer_young", "judge_moments", "items_return"})
 # Those built in before policies named them (Dec 22): a policy without one is of a run that had it. No others belong here.
 BUILT_IN_UNNAMED = frozenset({"freeze_items", "value_off", "prefer_young"})
 
@@ -640,12 +648,13 @@ def explore_chunk(explorer, args, run_dir):
     settings = dataclasses.replace(explorer.settings, hoard_list=archive.hoard_list)
     probed = archive.in_play is None  # once per run: afterwards the facts and a long-lived archive keep them
     if probed:
-        archive.in_play = changed_while_idle(emulator, start)
-    archive.in_play |= facts.outside_pickups(connection, run) or set()
+        archive.in_play = dict.fromkeys(sorted(changed_while_idle(emulator, start)), 0)
     inherited = inherited_items(connection, run)
     explorer.chunks += 1
     policy = policy_of(args)
     pin_policy(connection, run, policy)
+    noted = facts.outside_pickups(connection, run)
+    archive.in_play = (noted or {}) | archive.in_play if probed else noted or archive.in_play
     archive.keep_rule = policy.keep_rule  # a fork's replay kept its source run's saves by that run's rule
     choice = Choice(archive, item_age=policy.item_age)
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume))
@@ -653,7 +662,7 @@ def explore_chunk(explorer, args, run_dir):
     cap.hold()
     journal.taken(0)  # stamped at the chunk's start, before its saves: a replay prunes them again (replay.py)
     if probed:
-        journal.outside(archive.in_play, 0)
+        journal.outside(archive.in_play, 0)  # not the frame count: they change while nobody plays (hoard.returned)
     rng = np.random.default_rng(args.seed)
     frames = 0
     gaps = []
@@ -740,11 +749,13 @@ def explore_chunk(explorer, args, run_dir):
                 confirmed = confirm_acquisitions(pending, segment, kept, acquired, archive.rows)
                 for row, b, v in confirmed:
                     journal.acquired(row, b, v, frames)
+                    if hoard.returned(in_play, b):
+                        del in_play[b]
                 freezes += list(hoard.freezes_by_save((row, frames, b, v) for row, b, v in confirmed).values())
-                outside = set(segment.in_play or ()) - in_play
+                outside = newly_outside(segment, in_play, pending)
                 if outside:
-                    journal.outside(outside, frames)
-                    in_play |= outside
+                    in_play |= dict.fromkeys(outside, journal.frames(frames))
+                    journal.outside(outside, journal.frames(frames))
                 if (confirmed or outside) and (hoard.item_listing(archive.tally, items_with(inherited, archive.tally, freezes, in_play))
                                                != hoard.item_entries_listed(archive.hoard_list)):
                     learned_at = -math.inf  # a new item byte, or one found to count, counts at once

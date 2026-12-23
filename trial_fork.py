@@ -7,8 +7,7 @@ try for try; then a short one with all workers. Then the controls: stored states
 past it (no) are offered to this very archive as a try would, in a copy of the process that is thrown away.
 """
 import dataclasses
-import importlib
-import importlib.util
+import functools
 import json
 import os
 import shutil
@@ -18,47 +17,18 @@ import zlib
 from pathlib import Path
 from types import SimpleNamespace
 
+import game
+from suite_fork import module_from
+
 HERE = Path(__file__).resolve().parent
 SAMPLE_SECONDS = 2  # between looks at the memory used
-STEP_FRAMES = 20  # a boss's death freezes the game (~230 frames of Metroid): waited out in steps of this many...
-FREEZE_FRAMES = 600  # ... and at most this long
 NOWHERE = 1 << 30  # px: no save is there
-STANDS_FRAMES = 180  # then left alone for 3 s: who is still past the mark got there
 
 
-def module_from(path, name):
-    """The trial's own module at path, whatever the arm's code holds under that name."""
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-def words(game, cases):
-    """What a trial's group can name: everything in the game's memory.py, grading.py and cases.py, and its hard spots."""
-    found = {}
-    for name in ("memory", "grading"):
-        if importlib.util.find_spec(f"{game}.{name}"):
-            found |= vars(importlib.import_module(f"{game}.{name}"))
-    spots = {case["name"]: case for case in cases.CASES}
-    return found | vars(cases) | {"case_at": lambda name: spots[name]["at"], "case_passed": lambda name: spots[name]["passed"]}
-
-
-def stands(emulator, state, passed, playing):
-    """Whether a state is past the mark for good: once the game plays again, and still after 3 s without buttons."""
-    emulator.load(state)
-    for _ in range(0, FREEZE_FRAMES, STEP_FRAMES):
-        if playing(emulator.memory()):
-            break
-        emulator.run(0, STEP_FRAMES)
-    def there():
-        memory = emulator.memory()
-        return bool(playing(memory) and passed(memory))
-    if not there():
-        return False
-    emulator.run(0, STANDS_FRAMES)
-    return there()
+@functools.cache
+def beside(name):
+    """The trial's own module, from beside this file, whatever the arm's code holds under that name."""
+    return module_from(HERE / f"{name}.py", f"trials_{name}")
 
 
 @dataclasses.dataclass
@@ -74,10 +44,9 @@ class Try:
 class Score:
     """What an arm did, seen from outside: how far each save is, which tries got further, and what of that was kept."""
 
-    def __init__(self, case, group, game, emulator):
+    def __init__(self, case, group, stands, emulator):
         self.steps = [*case.get("rungs", {}).items(), ("the event", case["passed"])]
-        self.group, self.emulator, self.labels = group, emulator, game.labels
-        self.playing = lambda memory: game.labels(memory)[-1] == game.playing_mode
+        self.group, self.stands, self.emulator, self.labels = group, stands, emulator, game.current().labels
         self.in_group, self.reached, self.room = {}, {}, {}  # by save: in the group? how many steps it is along? its map room
         self.fell = set()  # saves with a death on their line since the start
         self.tries, self.finds = [], {}  # Trys; the find of a try being offered, by its state's id -> (Try, steps along, died before it)
@@ -136,7 +105,7 @@ class Score:
 
     def counts(self, state, start, died):
         """Whether a find that looks past the mark is: nobody died on the way since the start, and it stands."""
-        return not died and start not in self.fell and stands(self.emulator, state, self.steps[-1][1], self.playing)
+        return not died and start not in self.fell and self.stands(state)
 
     def offered(self, state, parent, outcome):
         this, along, died = self.finds[id(state)]
@@ -174,20 +143,19 @@ def memory_held():
 
 def opened(job):
     """(the arm's Explorer at the job's start, its folder, its arguments, the Score that watches it, what the start holds)."""
-    suite_fork, starts = (module_from(HERE / f"{name}.py", f"trials_{name}") for name in ("suite_fork", "starts"))
-    cases = module_from(HERE / job["game"] / "cases.py", "trials_cases")
-    import game
+    suite_fork, graders = beside("suite_fork"), beside("graders")
     import go_explore
     import grading
     import workers
-    case = next(case for case in cases.CASES if case["name"] == job["event"])
-    group = eval(f"lambda m: {job['group']}", words(job["game"], cases)) if job["group"] else case["at"]
-    options, archive = suite_fork.begin(starts, job["start"], job["facts"])
+    case = graders.case_named(job["event"])
+    group = (lambda memory: graders.says(job["group"], memory)) if job["group"] else case["at"]
+    options, archive = suite_fork.begin(beside("starts"), job["start"], job["facts"])
     if archive is not None:
         go_explore.resumed = lambda connection, run, fork=None: archive
     args, settings = go_explore.parse_arguments(["fork", "--fork", *options, "--facts", job["facts"], "--seed", str(job["seed"]), "--workers", str(job["workers"]), *job["options"]])
     explorer, run_dir = go_explore.started(args, settings)
-    score = Score(case, group, game.current(), go_explore.Emulator(os.environ["QUICKNES_CORE"], go_explore.ROM))
+    emulator = go_explore.Emulator(os.environ["QUICKNES_CORE"], go_explore.ROM)
+    score = Score(case, group, lambda state: graders.stands(emulator, state, case["passed"]), emulator)
     score.follow(explorer.archive)
 
     class Watched(go_explore.Explorers):
@@ -232,7 +200,6 @@ def play(job):
 def rehearse(job):
     """The two pieces and the controls, and the arm's archive left for wall.py (job["living"])."""
     import go_explore
-    from trials_starts import write_living
     explorer, run_dir, args, score, start = opened(job)
     pieces = []
     for args.chunk, (args.workers, args.segments, args.minutes) in enumerate(((1, job["tries to act"], job["minutes at most"]), (job["workers"], 0, job["minutes"]))):
@@ -241,7 +208,7 @@ def rehearse(job):
         go_explore.explore_chunk(explorer, args, run_dir)
         pieces.append({"seconds": round(time.perf_counter() - played, 1), "frames": score.frames - before[0], "tries": len(score.tries) - before[1],
                        "group tries": score.group_tries - before[2]})
-    write_living(explorer.connection, explorer.run, explorer.archive, job["living"])
+    beside("starts").write_living(explorer.connection, explorer.run, explorer.archive, job["living"])
     controls = {kind: [control(explorer, score, Path(state)) for state in job[kind]] for kind in ("yes", "no")}
     return score.told() | controls | {"run": explorer.run, "start": start, "acts": [[t.row, t.pressed, t.outcomes] for t in score.tries[:pieces[0]["tries"]]], "pieces": pieces,
                                       "memory": score.memory_used, "true of": score.true_of, "live saves": live_saves(explorer.archive), "proven": proven(explorer.archive)}
@@ -267,7 +234,6 @@ def control(explorer, score, file):
 
 def offered_as_a_find(explorer, score, state):
     """The state goes the way of every find: seen by the score, offered to the archive, its fate read from the score."""
-    import game
     from explorers import camera_move
     from nes import sprite_look
     archive, emulator, profile = explorer.archive, explorer.emulator, game.current()

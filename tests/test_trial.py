@@ -5,6 +5,7 @@ import dataclasses
 import numpy as np
 import pytest
 
+import graders
 import links
 import suite
 import trial
@@ -154,7 +155,7 @@ CASES = [(game, case) for game, case in suite.cases() if case.get("yes")]
 
 
 @pytest.mark.parametrize("game_name, case", CASES, ids=[case["name"] for _, case in CASES])
-def test_every_stored_yes_and_no_state_is_graded_so(game_name, case):
+def test_every_stored_yes_and_no_state_is_graded_so(game_name, case, monkeypatch):
     import os
     import game
     from emulator import Emulator
@@ -162,13 +163,13 @@ def test_every_stored_yes_and_no_state_is_graded_so(game_name, case):
     if not folder.exists():
         pytest.skip("no stored states on this machine")
     emulator = Emulator(os.environ["QUICKNES_CORE"], profile.rom)
-    playing = lambda memory: profile.labels(memory)[-1] == profile.playing_mode
+    monkeypatch.setenv("EXPLORER_GAME", game_name)
     for kind, wanted in (("yes", True), ("no", False)):
         for name in case[kind]:
-            assert trial_fork.stands(emulator, (folder / f"{name}.state").read_bytes(), case["passed"], playing) == wanted, name
+            assert graders.stands(emulator, (folder / f"{name}.state").read_bytes(), case["passed"]) == wanted, name
 
 
-def test_a_death_on_the_way_is_no_pass(monkeypatch):
+def test_a_death_on_the_way_is_no_pass():
     """A restart after a death can stand past a wall."""
     class Archive:
         def __init__(self):
@@ -178,12 +179,10 @@ def test_a_death_on_the_way_is_no_pass(monkeypatch):
         def offer(self, place, state, held, parent=-1):
             self.rows.append(len(self.places)), self.places.append(place)
             return "new"
-    class Game:
-        labels, playing_mode = staticmethod(lambda memory: (0, 0, 0, 0, 3)), 3
     class Memories:
         def memory(self, state=None): return state
-    monkeypatch.setattr(trial_fork, "stands", lambda *_: True)
-    score, archive = trial_fork.Score({"passed": lambda m: m == b"past", "at": None}, lambda m: True, Game, Memories()), Archive()
+    score, archive = trial_fork.Score({"passed": lambda m: m == b"past"}, lambda m: True, lambda state: True, Memories()), Archive()
+    score.labels = lambda memory: (0, 0, 0, 0, 3)
     score.follow(archive)
     segment = lambda start, died: trial_fork.SimpleNamespace(start=start, frames=9, actions=b"", respawned_at=5 if died else None, candidates=[(("p", 0), (b"past", 17, (), None, None))])
     def tried(start, died):

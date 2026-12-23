@@ -22,7 +22,6 @@ import one_thread  # noqa: F401  (first: before numpy loads)
 import argparse
 import dataclasses
 import functools
-import importlib
 import json
 import os
 import sys
@@ -50,6 +49,8 @@ from places import read
 from shared_places import Known
 from suite_fork import module_from
 
+graders = module_from(Path(__file__).resolve().parent / "graders.py", "wall_graders")  # with --code they may be newer than the run's own
+words, says = graders.words, graders.says
 GAME = game.current()
 ARMS = {"own": "their own habits", "odd": "--odd-tries", "even": "even odds", "lent": "own habits, supplies lent", "cut": "own habits, supplies cut"}
 GOAL, GROUND = "the goal", "new ground"
@@ -105,29 +106,6 @@ def facts_at(path):
     connection = facts.reader(path)
     states.use(connection)
     return connection
-
-
-@functools.cache
-def words():
-    """What an expression can name: everything in the game's own files, and its hard spots. The graders are those beside this file:
-    with --code they may be newer than the run's own."""
-    folder = Path(__file__).resolve().parent / game.current_name()
-    found = vars(importlib.import_module(f"{game.current_name()}.memory")).copy() if (folder / "memory.py").exists() else {}
-    for file in ("grading", "cases"):
-        if (folder / f"{file}.py").exists():
-            found |= vars(module_from(folder / f"{file}.py", f"asked_{file}"))
-    spots = {case["name"]: case for case in found.get("CASES", ())}
-    return found | {"case_at": lambda name: spots[name]["at"], "case_passed": lambda name: spots[name]["passed"]}
-
-
-@functools.cache
-def compiled(expression):
-    return compile(expression, "<asked>", "eval")
-
-
-def says(expression, memory, **save):
-    held = lambda entry: int(memory[hoard.byte(entry)]) & hoard.mask(entry)
-    return bool(eval(compiled(expression), words() | {"m": memory, "held": held} | save))
 
 
 def scanned(question, rows):
@@ -238,7 +216,7 @@ def look(path, run, group, goal="", steps=None, options=(), supplies_named=(), t
         read_in = time.time() - began
         amounts = {arm: dict(zip(proven, live.supplies_at(share))) for arm, share in (("lent", 99), ("cut", 10))}
         outcomes = play(pool, question, saves, amounts if proven else {}, tries, seconds, cores, seed)
-    ground = live.places_of_equals()
+    ground = live.places_of_the_as_good()
     told = {arm: [counted(t, live, ground) for t in done] for arm, done in outcomes.items()}
     own = "odd" if getattr(settings, "odd_tries", False) else "own"
     arrivals = kept_of([t for arm in ("own", "odd") for t in told[arm]], live, rule)
@@ -315,12 +293,12 @@ class Living:
         for k, (_, place, _) in enumerate(self.saves):
             self.at[place].append(k)
 
-    def equals(self, items, amounts):
+    def as_good_as_the_group(self, items, amounts):
         """Whether each holds every item all of the group hold, and as much of each supply as its weakest."""
         return (items >= self.least[0]).all(-1) & (amounts >= self.least[1]).all(-1)
 
-    def places_of_equals(self):
-        return {self.saves[k][1] for k in np.flatnonzero(self.equals(self.holdings[:, self.items], self.supplies))}
+    def places_of_the_as_good(self):
+        return {self.saves[k][1] for k in np.flatnonzero(self.as_good_as_the_group(self.holdings[:, self.items], self.supplies))}
 
     def visits(self, place):
         return [keep.Visit(tuple(self.holdings[k].tolist()), SAME_HOLDINGS_PATH, self.saves[k][2]) for k in self.at.get(place, ())]
@@ -375,7 +353,7 @@ class Counted(NamedTuple):
 def counted(t, live, ground):
     visit = lambda blob, kind: keep.Visit(hoard.shared(hoard.stored_holdings(blob, live.hoard_list)), SAME_HOLDINGS_PATH, kind)
     finds = [(place, visit(blob, kind), at_goal, amounts) for place, blob, kind, at_goal, amounts in t.finds if at_goal or place not in ground]
-    fresh = [(place, v) for place, v, _, amounts in finds if place not in ground and live.equals(np.array(v.holdings)[live.items], np.array(amounts))]
+    fresh = [(place, v) for place, v, _, amounts in finds if place not in ground and live.as_good_as_the_group(np.array(v.holdings)[live.items], np.array(amounts))]
     return Counted(t.passed | ({GROUND} if fresh else set()), t.blocks, t.lowest, t.pressed, t.died, [(p, v) for p, v, at_goal, _ in finds if at_goal], fresh)
 
 
@@ -509,6 +487,7 @@ def links(r):
         return {"link": name, "ok": ok, "number": number, "needed": needed, "why": why}
     own, passed, tries = r["played as"], r["passed"], r["tries"]
     plays = r["left alone"].get("plays", 0) / r["saves"]
+    died = r["died"]["own"] / tries["own"]
     unlisted = [byte for byte, s in r["supplies"].items() if not s["listed"]]
     alike = [byte for byte, s in r["supplies"].items() if s["all live"]["least"] * 2 > s["all live"]["most"]]
     lost = [b for b, p in r["buttons"].items() if p["group"] is not None and p["group"] < LOST * p["even"]]
@@ -524,7 +503,8 @@ def links(r):
     arrived, kept, beaten = (r["kept"][where][k] for k in ("tries that arrived", "with one kept", "beaten by"))
     return [
         link("group", True, r["saves"], 1, f"{r['saves']} live saves, most in {next(iter(r['rooms']))}"),
-        link("alive", plays >= 0.5, round(plays, 3), 0.5, f"{plays:.0%} still play when left alone for {SECONDS_ALONE} s"),
+        link("alive", True if plays >= 0.5 else False if died >= 0.5 else None, round(plays, 3), 0.5,  # in front of a boss standing still is death, and playing on isn't
+             f"{plays:.0%} still play when left alone for {SECONDS_ALONE} s; {died:.0%} of their own tries die"),
         link("listed", None if not r["supplies"] or alike and not unlisted else not unlisted, len(unlisted), 0,
              f"not on the hoard list: {', '.join(map(named, unlisted))}" if unlisted else
              f"every live save holds nearly as much of {', '.join(map(named, alike))}: a judge asked here sees no difference and may call it junk" if alike else "what the group is strong in is listed" if r["supplies"] else "no supply is proven"),

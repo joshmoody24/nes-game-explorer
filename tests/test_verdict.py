@@ -36,9 +36,9 @@ def test_ten_times_as_fast_is_nearly_always_seen_and_twice_rarely():
 
 
 def test_an_arm_that_always_passes_where_the_other_never_does_ends_early():
-    forks = played([None] * 12, [5] * 12)
+    forks = played([None] * 12, range(5, 17))
     ends = next(n for n in range(1, 13) if verdict.over(asked(), forks[:2 * n]))
-    assert 4 <= ends <= 6 and word(asked(), forks) == "BETTER" and "of 5 passed" in verdict.judged(asked(), forks)[0].replace("of 4", "of 5")
+    assert 4 <= ends <= 6 and word(asked(), forks) == "BETTER" and f"{ends} v 0 of {ends} passed" in verdict.judged(asked(), forks)[0]
 
 
 def test_worse_is_called_too():

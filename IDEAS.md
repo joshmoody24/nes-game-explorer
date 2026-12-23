@@ -8,15 +8,14 @@ Numbers and reports are in FINDINGS.
 
 | idea | in one sentence | stands | next |
 |---|---|---|---|
-| Errands (J: locks, keys, a map with costs) | the nearest strong enough save goes to a room its kind never reached | small world: 3 of 3 v 0 of 3; on a second run (F4) 0 of 1 v 1 of 1, held | F4 again through `trial`, the judge mended; inside one crowded run; no harm in a young run, Zelda, SMB |
+| Errands (J: locks, keys, a map with costs) | the nearest strong enough save goes to a room its kind never reached | small world: 3 of 3 v 0 of 3 on the run it was made on; behind the plain world on F4, one seed each | judged in whole runs (J): a coin inside one run, served against held; small worlds only check parts |
 | One question for keeping (--keep-unmatched) | a save stays if nobody with its items ever had as much of a proven supply there | takes the place of --proven-health, which won strong-toward-kraid 67 v 4 and harmed no spot raced, but can't mend Kraid's lift; both keep P4's Ridley kill at 168 of 168 places | costs about 2x live saves. Race it as ~/metroid-work/proven-health/HANDOVER.md says: it must beat main and not lose to --proven-health at strong-toward-kraid; then a cheaper form |
-| Dreaming (J) | lend an item in a throwaway world and see which places nobody ever reached it opens | one-try dreams by changed picture: 18 of 29 named rooms real, half the locks missed | longer dreams scored by discovery; then the order for errands |
+| Dreaming (J) | lend an item in a throwaway world and see which places nobody ever reached it opens | first long dream (P1, Bombs, 17 minutes): 46 map cells nobody had seen, 312M-1,758M frames before the run got there; the two control worlds are playing | controls; then in whole runs, half of the named rooms visited first |
 | Dreaming "more" (J) | lend energy in steps: does this place ask for more of something? | untested | Kraid, lower Norfair's lava |
 | Actions (J) | "use item X", or any wanted change, as a learned piece of buttons | untested | the red door, the blocks of (14,6) |
-| Position from the game's own bytes (J) | places come from where the game says you are | Zelda 31 dungeon rooms v 8; dying saves piled up, mended | 8 v 8 runs, a 300M run, then the behaviour (J: yes) |
+| Position from the game's own bytes (J) | places come from where the game says you are | Zelda 31 dungeon rooms v 8; dying saves mended (1.1% of live); paused after 5 of 8 pairs; costs 19-23% more CPU, mark 5% | find where the time goes; 3 pairs, a 300M run, then the behaviour (J: yes) |
 | `trial`: one way to run an experiment (J: 10x at testing ideas) | a rehearsal of minutes refuses a test that couldn't answer; then rounds with an honest stop | `--rehearse` works: refused an idle option, a passed start, too little memory and too few tries on real files | rounds and the verdict; then whole runs with the coin tossed inside (J) |
 | --odd-tries | half the tries keep their habits, a quarter hold one button, a quarter are random | 1.33x in normal play (0.82-2.11) | a long run, then the behaviour (J: yes) |
-| --items-return | an item that lost its place gets it back at the next real pickup | keeps Ridley's kills in 7 of 8 forks v 0 of 8 | two small mends, then the behaviour (J: yes) |
 | Old ground is new for a new item: --item-age (J: debt) | a room is young for a holder nobody of its kind has been there | 12,421 strong Kraid-dead saves v 0 at the same frames, one run each | the fork's end (21:50); then power-on, off against on |
 
 ## Agreed or promising, nobody on it yet
@@ -35,7 +34,7 @@ Numbers and reports are in FINDINGS.
 | SMB plays two-player | nobody holds controller 2; 14% of its attention | press both controllers, or keep SELECT off the title |
 | Look at pictures on a timer | three false "through the floor" in one day | looks/looks.sh every few hours |
 | Give up, come back stronger; alternate breadth and depth (J) | errands say where; nothing says when to stop pushing | read the old test again with errands in hand |
-| Next run from power-on | the only proof that counts | --odd-tries, --items-return, --item-age, the keep rule; errands once they pass |
+| Next run from power-on | the only proof that counts | --odd-tries, --item-age, the keep rule; errands once they pass |
 | Options to delete | --gear-items, --borrow-habits, --refill-prior, --even-draw | after the next long run |
 
 ## Found again (sweep of every message and note, Dec 23; ideas/forgotten.md has sources)

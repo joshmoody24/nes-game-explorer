@@ -73,6 +73,7 @@ from pathlib import Path
 
 import numpy as np
 
+import hoard
 import packed
 
 # EXPLORER_FACTS: a throwaway database for the reference run and tests, so they don't grow the machine's real one.
@@ -110,7 +111,7 @@ TABLES = {
 }
 PACKED = ("saves", "tries", "retirements", "labels")  # the tables a run's history is packed into blocks from
 KEYS = {"chunk_codes": "run, chunk", "saves": "run, row", "tries": "run, try", "retirements": "run, row", "labels": "run, row", "states": "run, row",
-        "hoardings": "run, id", "anchors": "run, look, origin", "outside_pickups": "run, byte",
+        "hoardings": "run, id", "anchors": "run, look, origin", "outside_pickups": "run, byte, at_frames",
         "blocks": 'run, "table", id, "column"'}
 KEY = {"saves": "row", "tries": "try", "retirements": "row", "labels": "row"}  # what a packed table's rows are known by
 
@@ -134,7 +135,22 @@ def connect(file=DATABASE, check_same_thread=True):
             have = {r[1] for r in connection.execute(f"PRAGMA table_info({table})")}
             for name in columns.keys() - have:
                 connection.execute(f'ALTER TABLE {table} ADD COLUMN "{name}" {columns[name]}')
+    _hold_every_mark(connection)
     return connection
+
+
+def _hold_every_mark(connection):
+    """outside_pickups took a byte once per run until marked bytes could return (hoard.returned, Dec 23): its key is widened, its rows kept. Not by
+    renaming it, which SQLite refuses beside packed tables' views (point_to_unpacked)."""
+    once = lambda: [name for _, name, _, _, _, part in connection.execute("PRAGMA table_info(outside_pickups)") if part] == ["run", "byte"]
+    if not once():
+        return
+    with writing(connection):
+        if once():  # nobody else widened it meanwhile
+            marks = connection.execute("SELECT run, byte, at_frames FROM outside_pickups ORDER BY rowid").fetchall()
+            connection.execute("DROP TABLE outside_pickups")
+            create(connection, "outside_pickups")
+            connection.executemany("INSERT INTO outside_pickups (run, byte, at_frames) VALUES (?, ?, ?)", marks)
 
 
 def _opened(file, **options):
@@ -565,13 +581,21 @@ def evidence(connection, run):
 
 
 def outside_pickups(connection, run):
-    """The bytes the run, or a run it comes from (parent_run), saw change outside a pickup (journal.outside), or None
-    before its first chunk wrote any. A parent's count too: a run lists its parent's item bytes (go_explore.
-    inherited_items), so a byte the parent drops later must leave the run's own list as well."""
-    found = {b for (b,) in connection.execute("SELECT byte FROM outside_pickups WHERE run = ?", (run,))}
+    """{byte: when} of the bytes the run, or a run it comes from (parent_run), saw change outside a pickup (journal.outside),
+    or None before its first chunk wrote any. A parent's count too: a run lists its parent's item bytes (go_explore.
+    inherited_items), so a byte the parent drops later must leave the run's own list as well.
+    A later pickup takes a byte out (hoard.returned)."""
     parent = parent_run(connection, run)
-    inherited = outside_pickups(connection, parent) if parent is not None else None
-    return (found | (inherited or set())) or None
+    marked = dict((outside_pickups(connection, parent) if parent is not None else None) or {})
+    PICKUP, MARK = range(2)  # a try's pickups are noted before its marks (go_explore.explore_chunk)
+    marks = connection.execute("SELECT at_frames, byte FROM outside_pickups WHERE run = ?", (run,)).fetchall()
+    pickups = connection.execute("SELECT at_frames, byte FROM acquisitions WHERE run = ?", (run,)).fetchall()
+    for at, event, byte in sorted([(at, MARK, b) for at, b in marks] + [(at, PICKUP, b) for at, b in pickups]):
+        if event == MARK:
+            marked[byte] = at
+        elif hoard.returned(marked, byte):
+            del marked[byte]
+    return marked or None
 
 
 def anchors(connection, run):

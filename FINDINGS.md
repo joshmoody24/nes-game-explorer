@@ -12266,7 +12266,7 @@ A stronger save presses the stored buttons that once led out of its place, where
 - **For whoever goes on:** most tries went to hard spots, where only aim helps. Ordinary tries from the furthest room did both Kraid-dead marks too; P1's strong Ice holders got about 200 tries in 500M frames.
 - Limits: one moment each of two histories (the fork shares P1's); the archive stands still but for the wave's own saves; memory for a live rule not measured. Josh has allowed tries to press buttons from our own runs again.
 
-## A pickup taken while dying cost P4 its missile room; --items-return gives such a byte back at its next pickup: 7 v 0 kept Ridley kills (Dec 23; tag: metroid only, branch items-return d2fdf8f, default off, NOT merged: Josh decides; marks first; ~/metroid-work/rule-change/MARKS-items-return.md)
+## A pickup taken while dying cost P4 its missile room; --items-return gives such a byte back at its next pickup: 7 v 0 kept Ridley kills (Dec 23; tag: metroid only, branch items-return d2fdf8f; built in the same day, see "built in" at the end; marks first; ~/metroid-work/rule-change/MARKS-items-return.md)
 - **The cause:** a byte seen changing with no pickup's pause after it was never an item again (0be621b, Dec 7: for clocks and for lists that also record doors). At 1,831M frames of P4 she died on the very step she took a missile pack (room 25 -> 30, energy 0): the jingle never came, and missile room was out for good. The tanks went the same way at 1,450M. Both tries were played again from power-on. No other Metroid run looked at had either mark (P1, P1-item-age, P2, P3, OR3, F1, F4).
 - **The change:** a later pickup that raises the byte takes the mark away; the next change outside a pickup sets it again. Bytes the clock check found (they change while nobody plays) stay out: 80-171 of them a Metroid run would come back. The death itself isn't a special case: one mechanism for every wrong mark.
 - **Test with real kills:** the suite's Ridley start (OR3 at 1,280M) with P4's mark put in by hand, tries aimed at him, 120 s, 8 seeds. A kill made and kept: no mark 7 of 8; mark 0 of 8 (30 kills made, all lost); mark and --items-return 7 of 8.
@@ -12511,7 +12511,7 @@ Each was checked first with a test that fails on 9d75c06, unless said otherwise.
 **The second review, of branches errands, proven-health-2 and items-return** (the coordinator's words, not checked here):
 - errands: no bug that would make a pass wrong. Found, handed to the errands agent: strong saves can be turned away because supplies are added up raw; most old death moves still count as walks on its map;
   a way's price is tries per save kept.
-- items-return: an old pickup can clear a newer mark; a resumed run without marks stores the wrong time for a clock; a byte comes back only on a value never had before. Being mended on its branch, which waits for Josh.
+- items-return: an old pickup can clear a newer mark; a resumed run without marks stores the wrong time for a clock; a byte comes back only on a value never had before. All three hold; see "--items-return is built in" below.
 
 ## --proven-health: strong saves get down to (15,6) in P1's archive 67 v 4, no spot shown worse; not merged, --keep-unmatched is to take its place (Dec 23 ~14:20; tag: suite races, live offers, marks first; ~/metroid-work/proven-health)
 
@@ -12586,3 +12586,38 @@ Start: F4's 1,012 live saves with Kraid dead, all in 7 rooms of his Lair, 402-47
   - With the proven ones held fast, the judge still "proved" 986, 1002 and 1018, which the big run had called junk, in both arms with errands and not in the plain one. They count as strength, and may be why errands spent 46-57% of their tries collecting in the first rooms (plain: 4%).
 - **A weakness of errands' map:** places are positions, and this history has the Lair in shifted copies. One place can be two real rooms, so the cheapest way out joins moves that don't meet.
 - In passing: the first test's SE-12 also stood in the statue room, after 270,011 tries with 294 energy (Kraid dead only).
+
+## --items-return is built in: a byte wrongly marked "changes outside a pickup" is an item byte again at its next new pickup (Dec 23; Josh: yes, passed on by the coordinator; tests, and one live run with two kill -9)
+
+The rule and its evidence: "A pickup taken while dying cost P4 its missile room" above. The flag is gone. Mended first, each with a test that failed:
+- **An old pickup could clear a newer mark:** picked up in try 10, marked in try 11, the first save holding it kept in try 12. Such a waiting pickup is now dropped when the mark comes.
+- **A clock found by a later chunk could count as an item after the next resume:** the facts stored the chunk's frame count for it where the live run had 0. Now 0 in both.
+- **Only a value never picked up before brings a byte back,** not any pickup: the workers report nothing else. Left so and said in the code: the same missile pack again doesn't do it, the next one does.
+
+**What comes back** at the end of old runs: P4's missile room, the only real item. 2 to 7 bytes of pickup history in four of the five old Metroid runs (P4 5, P1 7, OR3 2, F1 4, P3 none): junk that splits item sets. Nothing in Zelda and SMB.
+**Live:** the Morph Ball's byte and missile room marked by hand at 11,016 frames, before anybody had either. A chunk killed -9, one played: the Morph Ball came back at its pickup and was listed; missile room, not picked up, stayed out.
+Another kill and resume: the same archive (dfce879d41c5efb0), the ball still listed.
+**Older runs** go on with their pinned code or as forks (a resume says so); a fork takes the new rule. Facts that hold a byte's mark once per run are widened when opened for writing.
+refA and refB unchanged: no byte comes back in them. No line in MILESTONES: it mends a fault one run is known to have had, and hasn't yet won anything in a long run.
+
+## `wall.py`: what stops a group of saves, in one to two minutes instead of hours; right on 4 of the 5 cases we knew, and a fair "can't say more" on the fifth (Dec 23 ~14:40; tag: tool, unit, 4 busy cores, 2,000 thrown-away tries an arm; ~/metroid-work/wall/out)
+
+From the group's saves it plays the same starts and seeds five ways: their own habits, --odd-tries, even odds, and with the proven supplies lent and cut. The facts give the tries, the habits and who lives where. Nothing is written.
+
+| case, known answer | what it said | seconds | what showed it |
+|---|---|---|---|
+| 55 strong Kraid-dead saves beside the lift, E-1: keeping | **keeping** (likely) | 42-64 | 27 tries reached Brinstar strong, 0 would be kept; 888 stood on new ground, 3 kept; all lost to one with missile room 100 v 95 |
+| 61 strong saves under the blocks of (14,6), first errands seed: buttons | **buttons** (sure) | 46-50 | Up 0.02% a draw; a block changed in 33 of 2,000 tries at even odds, 0 with their own habits; those tries all pressed Up |
+| 24 at (21,7), P1's fork at 8,137M: tries | **tries** (likely) | 66 | 31 tries ever, of 28.4M; 1 in 16 makes a kept step onto new ground |
+| 129 facing Kraid with 20-59 energy, P1 at its end: strength | **strength** (likely) | 43 | 10% of tries die, 0 with energy and missiles lent; he is hurt in 12% and 16% |
+| 425 in the Lair's shaft, F4's end: skill? | **skill** (likely) | 59 | nothing in any arm, no step either; all it can say is "more than 543 tries" (known: 13,000 to 72,000) |
+
+Also F4's first errands seed (SE-21): **supplies**, energy proven in the big run and not on this list.
+
+**Where it was wrong on the way, and mended:** at the lift it first said "tries" (a group too wide, and "enough tries" set too high); in front of Kraid "dying", because saves left alone for 3 s there die, though 90% of their tries don't; at (21,7) "skill", until a goal several tries away was told by steps onto new ground. So the rules were fitted on these five cases: the next cases are its real test.
+
+**What it can't see**
+- Walls more than one try away. From (21,7) it doesn't know that today's rule turns strong saves away at the lift: ask again from there.
+- Why a fight is lost over many saves, but by its steps (hit points, dying).
+- Saves the cap pruned, and finds of these tries competing with each other.
+- A run that proved no supply (older ones): name them with --supplies.

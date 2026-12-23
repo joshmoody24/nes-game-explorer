@@ -13,7 +13,7 @@ from wall import GOAL, GROUND, Background, between, beaten_by, is_better, links,
 LIST = "263,4217,4218&255"  # energy, missiles, room for missiles
 
 
-def looked(own=0, odd=0, even=0, lent=0, arrived=0, kept=0, had=1000, plays=60, up=0.2, step=None, unlisted=False, on_ground=0, ground_kept=None, of=2000):
+def looked(own=0, odd=0, even=0, lent=0, arrived=0, kept=0, had=1000, plays=60, up=0.2, step=None, unlisted=False, on_ground=0, ground_kept=None, died=0, of=2000):
     """A look's numbers: how many of 2,000 tries an arm reached the goal, what was kept of those that arrived, the tries the group had."""
     def helped(arm, did, name=GOAL, own_did=own):
         chance = is_better(did, of, own_did, of)
@@ -23,7 +23,7 @@ def looked(own=0, odd=0, even=0, lent=0, arrived=0, kept=0, had=1000, plays=60, 
               "left alone": {"plays": plays, "dies": 60 - plays}, "share": had is not None and {"all": {"group": had, "of": 10 ** 6}} or None,
               "buttons": {"UP": {"group": up, "even": 0.2, "past": None}}, "supplies": {"263": supply}, "amounts": {"lent": {263: 56}, "cut": {263: 1}},
               "tries": dict.fromkeys(wall.ARMS, of), "passed": {"own": {GOAL: own}, "odd": {GOAL: odd}, "even": {GOAL: even}, "lent": {GOAL: lent}, "cut": {}},
-              "died": dict.fromkeys(wall.ARMS, 0), "lowest": {arm: {} for arm in wall.ARMS},
+              "died": dict.fromkeys(wall.ARMS, died), "lowest": {arm: {} for arm in wall.ARMS},
               "helps": {"buttons": step and helped("even", step, ("block", 88, 20)) or helped("even", even), "strength": helped("lent", lent)},
               "kept": {GOAL: {"tries that arrived": arrived, "with one kept": kept, "finds": arrived, "finds kept": kept, "beaten by": []},
                        GROUND: {"tries that arrived": on_ground, "with one kept": on_ground if ground_kept is None else ground_kept, "finds": on_ground, "finds kept": on_ground, "beaten by": []}}, "seconds": {"reading": 1, "all": 2}, "cores": 4}
@@ -45,7 +45,8 @@ def looked(own=0, odd=0, even=0, lent=0, arrived=0, kept=0, had=1000, plays=60, 
     (dict(on_ground=200, ground_kept=0), "keeping", "skill"),  # turned away on the way: a guess
     (dict(on_ground=200, had=31), "tries", "skill"),  # the goal is several tries away, and they had few
     (dict(on_ground=200, had=9000), "skill", None),
-    (dict(own=13, arrived=26, kept=20, plays=10), "alive", None),
+    (dict(plays=10, died=1200), "alive", "skill"),
+    (dict(plays=10, died=200, lent=40), "strength", "skill"),  # standing still kills them, playing on doesn't
     (dict(own=13, arrived=26, kept=20, had=None), "tries", None)])  # nobody can say how many tries they had
 def test_the_wall_and_the_one_behind_it(numbers, wall, behind):
     result = looked(**numbers)
