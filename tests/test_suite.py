@@ -1,8 +1,11 @@
 """The suite's verdicts: false alarms stay as rare as they are said to be, and real effects show."""
 import json
 import os
+import signal
 import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 
 import numpy as np
@@ -100,8 +103,8 @@ def test_a_spot_says_when_it_cant_show_harm():
 
 
 def test_mains_past_is_every_fork_of_plain_main_at_the_same_start_and_seconds():
-    fork = {"race": "old", "role": "main", "arm": "main", "case": "ridley", "kind": "alone", "allowed": 120, "began from": "a", "workers": 2}
-    others = [fork | change for change in ({"race": "now"}, {"role": "change"}, {"arm": "main --even-draw"}, {"began from": "b"}, {"allowed": 90})]
+    fork = {"race": "old", "role": "main", "arm": "main", "commit": suite.git("rev-parse", "HEAD~50"), "case": "ridley", "kind": "alone", "allowed": 120, "began from": "a", "workers": 2}
+    others = [fork | change for change in ({"race": "now"}, {"role": "change"}, {"arm": "main --even-draw"}, {"began from": "b"}, {"allowed": 90}, {"arm": "a branch", "commit": "0123abc"})]
     then = fork | {"settings": ["--refill-prior"], "suite": "older", "arm": "6500754"}
     assert suite.pasts([fork | {"race": "now"}], [{"race": "from before roles"}, then, *others]) == [then]
 
@@ -128,8 +131,52 @@ def test_a_race_whose_lane_dies_has_no_verdict(monkeypatch, tmp_path):
         suite.race("name", None, None, [suite.Version("game", "case", "power-on", "", 90, rare=False)], "smoke", "aim")
 
 
+def test_a_race_whose_lane_dies_begins_no_more_duels(monkeypatch, tmp_path):
+    monkeypatch.setattr(suite, "HOME", tmp_path)
+    monkeypatch.setattr(suite, "FORKS", tmp_path / "forks.jsonl")
+    monkeypatch.setattr(suite, "LANES", 4)
+    began, broke = [], threading.Event()
+    def duel(arms, version, seed, race):
+        began.append(seed)
+        if len(began) > 1:
+            broke.set()
+            raise OSError("disk full")
+        broke.wait()
+        time.sleep(0.2)
+        return [line | {"case": "case", "kind": "power-on", "arm": "", "tries": 1, "fps": 1, "peak GB": 1} for line in lines([(1, None)])]
+    monkeypatch.setattr(suite, "duel", duel)
+    with pytest.raises(SystemExit, match="1 of the race's lanes died"):
+        suite.race("name", None, None, [suite.Version("game", "case", "power-on", "", 90, rare=False)], "smoke", "aim")
+    assert len(began) == 2
+
+
+@pytest.mark.parametrize("broken", [["sh", "-c", "exit 75"], ["no-such-program"]])
+def test_a_duel_that_breaks_off_leaves_neither_side_playing(monkeypatch, tmp_path, broken):
+    monkeypatch.setattr(suite.random, "sample", lambda *_: ["b", "a"])  # main begins first
+    (tmp_path / "log").touch()
+    forks = []
+    def begin(arm, *_):
+        forks.append(subprocess.Popen(["sleep", "60"] if arm == "main" else broken))
+        return forks[-1], tmp_path / "log"
+    monkeypatch.setattr(suite, "begin", begin)
+    with pytest.raises((SystemExit, FileNotFoundError)):
+        suite.duel(("change", "main"), None, 1, "race")
+    assert forks[0].args == ["sleep", "60"] and forks[0].returncode == -signal.SIGTERM
+
+
+def test_a_race_runs_only_where_all_its_forks_have_room_to_the_end(monkeypatch):
+    monkeypatch.setattr(suite, "LANES", 8)
+    monkeypatch.setattr(suite, "MEMORY", "3G")
+    for left, refusal in ((None, "no tools/capped"), (20 * 2**30, "20.0 left")):
+        monkeypatch.setattr(suite.write_budget, "left_inside", lambda: left)
+        with pytest.raises(SystemExit, match=f"need 24.0 GB.*{refusal}.*24576M"):
+            suite.hold_memory()
+    monkeypatch.setattr(suite.write_budget, "left_inside", lambda: 24 * 2**30)
+    suite.hold_memory()
+
+
 def played(case, outcomes, kind="crowd", race="now"):
-    more = {"race": race, "allowed": 90, "case": case, "kind": kind, "arm": "idea", "live saves": 3, "tries": 10, "fps": 1, "peak GB": 1, "wall share": [1.0],
+    more = {"race": race, "allowed": 90, "case": case, "kind": kind, "arm": "idea", "commit": "c", "live saves": 3, "tries": 10, "fps": 1, "peak GB": 1, "wall share": [1.0],
             "passed from": (0, 1, 2), "tries from": [[0, 1, 2, 4], [0, 1, 3, 6]]}
     return [line | more for line in lines(outcomes)]
 

@@ -11877,7 +11877,7 @@ Which saves compete reads how high a counter stands (keep.holds_every_item); whi
 - **Junk counters (offline, swaps the runs made):** they decide 0.07% of P3's (4233 with 4234), 0.6% of Z2's (1737), under 0.05% of OR3's. Finds turned away aren't in the facts, so this is a low count. P4 lists 4233 and 4234 too. Z1 and S1 never listed a counter.
 - **Items that swap (Ice for Wave)** are held neither way, so such saves don't compete and both stay, as today.
 - **--proven-health's two old bars, live offers, one seed each:** P1 at 961M: places keeping a save plainly worse than one offered 25.9 -> 0.0% (met). Z1 at 840M: 9.7 -> 1.0%, hearts 1.89 -> 2.12, rupees 2.95 -> 1.55, -47% (bar -10%: missed again).
-- Branches, both off by default and not merged: higher-counters (0dcf811, on main), proven-sum (--proven-health and --higher-counters, on proven-stays). Quick tests pass on both, live == replayed with counters among them. The races, refcheck and the full suite are still to run.
+- (Since raced and built in: "A higher item counter is more items", below.) Branches then, both off by default: higher-counters (0dcf811, on main), proven-sum (--proven-health and --higher-counters, on proven-stays). Quick tests pass on both, live == replayed with counters among them. The races, refcheck and the full suite are still to run.
 
 ## A save kept as she reappears after a death is starved by its empty screen, not by age: weight 1/12,284 (Dec 23 02:20; tag: two live runs, facts and code read; ~/metroid-work/kraid/look_share.py, why_none.py)
 
@@ -11932,6 +11932,8 @@ position on any list. The last fix came after all had been read, so for it only 
 
 **Evidence lasts through a resume now, for every run, not only with the option:** what the judges were told is kept beside the tally (tallies.evidence); the special case that read the not-gear marks back is gone. A run from before has none: its
 evidence starts empty when it is resumed, as until now, and the log says so. An import's saves are asked again once its own saves double.
+
+**A timer was proven once (P4, Dec 23 04:45; tag: P4's log, 6 live saves watched with no buttons; ~/metroid-work/power-on/byte44.py):** byte 44 is a countdown, not a supply. Of 400 live saves 19 hold 15 and 381 hold 0; the 19 are in game mode 4 and, with no buttons, fall 15, 14, 12, 11, 9, 8, 6, 5, 3 every 15 frames (6 of 6); in play (mode 3) it stays 0. The judge said "can't tell" (+6, 24 answers), then "proven" (+19, past the +15 bar, 24 answers), then "can't tell" again (+5, 24 answers) at 5.79M saves made, so it left the list at 3,244M. Its up/down counts in the hoard line: 212,238 up, 6,804 down, 450 rooms, small share 0.989. Leaving was right; why a +19 once is not explained: the bar of 15 let a timer through on one draw, so a proof needs to hold on a second judging before it counts.
 
 **Checks:** refA and refB unchanged with it off. Live == replayed == rebuilt after a chunk, a kill -9 and a resume, in Metroid and Zelda, the evidence compared too in the made-up game's test. The full suite failed once on
 test_a_run_survives_kill_9_mid_chunk (a dead process's snapshot folder in /dev/shm, owner not found; that check counts any on the machine), passed alone 3 of 3 and then in full.
@@ -12020,3 +12022,735 @@ It found Metroid's map column and row, Zelda's screen byte as row and column wit
 - SMB's 0x750, which I and smb_score.py used as "which area", is where the next pipe leads. By the right bytes main's false copies in SMB at 10M were 84 and 58%, not 54 and 50%.
 - Open: saves that can't be placed (menu open, between screens) keep old spots; Zelda's caves split in two. Not tested: Metroid from power-on, over 60M frames, many workers, a fourth game.
 - **Josh: it becomes the behaviour** once those two are fixed and a 300M-frame Zelda run holds up by its written mark (playing now). It's more code (whereabouts.py, 490 lines) for about 165 deleted. Steps: ~/metroid-work/position/HANDOVER.md; report beside it.
+
+## Missions, dreams and a map with needs: the right mission can't be told apart, but the list is short enough to clear; lending an item names its locks early (Dec 23; tag: offline, OR3, P1, F1, F4, P1's fork; dreams are real tries from rebuilt saves, thrown away; marks first; ~/metroid-work/aim/PAGE.md)
+
+A mission = a holder of an item set to a room others have stood in and no holder of it has. 105 moments at 10-90% of the wait before each first item or boss, about 20 separate waits.
+
+| | OR3 | P1 | F1 |
+|---|---|---|---|
+| share of the wait in which the line's next first was such a room | 71% | 72% | 52% |
+| missions open, middle moment, best-equipped sets only | 67 | 86 | 65 |
+| the last known room on the winning line's way in the first 15, best order on OR3 / shuffled | 20 / 14% | 12 / 12% | 26 / 20% |
+| the prize's own room still new to everybody | 48% | 95% | 61% |
+
+- **Ranking missions is dead.** 11 orders without game facts, none better than shuffled (mark 3x); random saves' next rooms rank as high as the winner's. Best case in hindsight 2-3.5x on the wait, not 10x.
+- **Clearing the list isn't dead:** 65-86 rooms, against 930,000 owed moves. Not played yet.
+- **When to stop:** the rate at which others crossed a door says nothing useful: 3 times what they needed keeps 73 / 57 / 65% of the crossings (P1 / F1 / OR3; mark 80%), and the same number for every door does as well for 3-7 times fewer tries. So equal turns, doubling. Middle door 41-86 tries, nine in ten under 1,400-2,800.
+- **Rest near the front, a lead:** in Kraid's Lair 200 energy costs about 1,300-2,000 tries for a weak Ice holder, the walk included (kept gains added up, so it leans cheap). A Kraid kill costs ~7,000 tries at 230 energy, ~74,000 at 34. Next test: 5,000 tries from 20 weak holders.
+
+**Dreaming (Josh): when an item is first held, lend it to 10 saves in every room, play, throw the saves away.** In pairs: same save, same buttons, with and without it; the sign is that the background changes while both cameras stand at the same spot.
+
+| bombs, 60 pairs a room | rooms | named (2+ tries) | real locks among them | by chance | real locks in all |
+|---|---|---|---|---|---|
+| P1 | 141 | 6 | 5 | 0.6 | 13 |
+| F1 | 144 | 3 | 1 | 0.2 | 10 |
+| OR3 | 142 | 5 | 4 | 0.6 | 18 |
+
+- "Real" = first crossed later by a bomb holder, never by anyone without, up to 1,753M frames after the dream. The rule also counts some elevators and map copies.
+- **What it names is mostly right, what it misses means nothing.** The mark (half of the locks, at 3+ tries) is MISSED: 3, 1 and 2.
+- Counting passes instead, P1, 300 lent tries a room: 5 of 13 locks and one more room only bomb holders opened later. Unlent tries and a placebo byte: no pass in 120 a room.
+- Negative control, P1's Ice Beam, which opened no lock later by that rule: 1 of 461 rooms named at 2+, on 20 pairs a room only.
+- No aiming needed: 300 tries in every room is 42,000-138,000 tries an item. "Most tries without a new way out" puts the rooms that showed at ranks 98-128 of 141.
+- **Blind to red doors:** 0 of 1,800 pairs at two of them, though 5 missiles were fired in 150. Blind to "more" too: a 1-in-7,000 fight needs ~20,000 tries an arm.
+
+**One map with needs and costs (Josh).** P1's fork at 8,137M: 3,316 crossings kept 3+ times. Read from what every crosser held, 3,296 have a "need", but for 2,592 nobody without it ever tried there: that is only who went first. So needs must be shown (360) or dreamt.
+- On the known case it picks strong Kraid-dead saves to Ridley over Ridley-dead ones to Kraid (7,200 v 11,200 tries, fights included). With 200+ energy asked for, walking only, that holds in 88% of draws with every cost off by about 5x; without energy in 44%. Whether Ridley falls without High Jump isn't known.
+- No save ever lost an item to another in 60M saves, and none held Ice and Wave together. They replace each other in the game: compare sets, don't count.
+- Zelda not judged: the item lists there are too poor.
+
+## Pretend games: main's known faults show up in seconds; a call for help from the front mends the few-strong-among-many world 3-5x, and still needs its real test (Dec 23; tag: pretend worlds only, no NES play; ~/metroid-work/toy)
+
+`pretend.py` is a tiny game, `pretend_worlds.py` its worlds, played by the real keep rule and choice. `python -m checks.pretend_check` prints the table.
+
+**Faults reproduced** (40 seeds unless said): a boss win thrown away by junk (27 of 61 kept, 20 of 21 with --higher-counters, 20 seeds); a win that sets a flag nobody has listed (51 of 176 kept, not mended by it); a far key's old ground
+(186 tries, 58 with --item-age); a strong line behind a weak one (1,602 tries v 1,754 with --item-age, 200 seeds); a door's shots drowned by junk (never, 20 of 20); a wide dead end (2,189 tries, 110 without it); a restart on an empty screen (never in 30 of 40).
+
+**One keep rule: stopped.** keep.py's four functions fold into three, 7 lines shorter, with the same answer on 200,000 random visits under all three rules. go_explore still needs `rivals`, so nothing is gained. keep.py already is the one rule.
+
+**Aim.** FEW_BEHIND_MANY has (15,6)'s shape: a weak line is through a hard passage, 4 strong saves before it stand among 1,200, get 0.3% of tries (an even split: 0.3%). Best single factor to leave out: age, 1.9x (2.7x is the real ceiling there).
+Rules were picked on seeds 0-19; these are seeds 100-139, 12,000 tries at most. Tries per win = all tries / wins.
+
+| rule | tries per win | never |
+|---|---|---|
+| today | 14,300 | 15 of 40 |
+| no age | 7,500 | 1 |
+| **calls**: on a coin, start from the nearest place back along the picked save's line whose save holds more energy | 4,900 | 2 |
+| placebo: any place back along its line | 3,900 | 0 |
+| owed: half the tries where a known road would bring more than stands at its end | 4,400 | 1 |
+| half by kind: half the tries split evenly over room x items x doubling of energy | 11,000 | 13 |
+| **calls + half by kind** | 2,500 | 0 |
+
+- **The placebo does as well there**, so that world doesn't show that strength matters, only that going back along a front's line does. With a long winding road past the passage (the front 12 saves on, 20 seeds): today 74,000 (3 wins), calls 9,900,
+  any place back 15,500, the nearest place back 31,600, calls + kind 7,500, any place + kind 7,500. Calls against any place back isn't settled.
+- **Harm, nine other worlds, 40 seeds:** calls alone is worse in the dead end (never 9 v 1, p 0.05), no worse elsewhere. Calls + kind is worse nowhere (new ground hall after hall: 958 v 920 tries, p 0.8) and 2x faster in the dead end, 2.3x for the far key.
+- **Tried and no better than 2x on the tuning seeds:** leagues, a share per room, per kind, 1 / tries per room since its last find, --item-age. Stronger first by rank: never, 20 of 20.
+- **Half by kind can't be what mends (15,6):** the real archive has far more kinds than 100 or so, so an even share is tiny, and "each screen x item set an equal share" was null in real play (Dec 18). Calls doesn't thin with the archive: it gets
+  half of what the front gets.
+- Limits: 1,200 saves, not 160,000; lines of 3-20 saves, not hundreds; energy is the only supply, with no junk; the world was tuned until today's rule was slow and no factor mended it.
+- **The real test was done the same day, offline: calls is dead** ("Calls for help on real archives", below).
+
+## Calls for help on real archives: DEAD. (15,6) gets 0.002-0.019% of tries where 0.3% was the mark; the nearest stronger save stands beside the front (Dec 23; tag: offline, P1 and its fork P1-item-age to 8,120M, OR3 at 4,560M, marks first; ~/metroid-work/calls)
+
+Rule: choice picks a save; on a coin flip the try starts instead from the nearest place back along its line where a live save holds more of the supply. Placebo: any place back along the line, stronger or not.
+
+Checks: expected tries by today's weights against the real ones: middle room 0.99-1.00 at six moments of seven, 96-99% of rooms near (7,800M is 0.967, just outside my 3%, and isn't used). Strong saves at (15,6): 22 expected, 25 given; row 14: 200 and 202.
+400 calls a moment worked out a second, slow way: 0 differ. OR3 was played by another rule (73% of rooms don't match), so it only supports.
+
+"More" counts supplies the judge proved (asked offline on P1 at 961M and OR3 at 585M: energy and missiles). Main form: more of one, no less of the other, and none of the caller's items missing.
+
+| share of all tries | none | calls, main form | energy alone, items kept | energy alone, items ignored | placebo |
+|---|---|---|---|---|---|
+| (15,6), Ice, 200+ energy, 8,120M, today's rule | 0.005% | 0.003% | 0.003% | 0.016% | 0.007% |
+| the same with --item-age | 0.004% | 0.002% | 0.003% | **0.019%** (mark 0.3%) | 0.006% |
+| Lair (21,7), Kraid dead, 200+, --item-age | 0.007% | 0.007% | 0.007% | 0.005% | 0.006% |
+| row 14, Ice, 200+, P1 at 6,650M, today's rule | 0.006% | 0.011% | 0.021% | 0.036% | 0.29% |
+| the same with --item-age | 0.13% | 0.26% | 0.29% | 0.20% | 0.36% |
+| Norfair row 14, Ice, 200+, OR3, today's rule | 1.7% | 1.8% | 4.3% | 4.3% | 6.4% |
+| the same with --item-age | 5.0% | 4.8% | 7.7% | 7.7% | 7.9% |
+
+- **The best of ten forms at any moment used is 0.060%** at (15,6) (energy alone, items ignored, --item-age, 7,500M): a fifth of the mark. With items kept, calls leaves (15,6) 0.5-0.9x of what it gets now: whoever is past it also carries more items.
+- **Where the calls go:** the middle call goes 5-6 saves and one room back, to a save with 10-17 more energy (30 to 43, say). Saves whose line went through (15,6) get 30% of picks; half or more of their calls stop in their own room or the next, in the Lair, among saves
+  that refilled there. Almost none (under 0.01%) reaches the strong saves at (15,6), though the lines of 26% of picks do pass a spot where one stands. The doubt was right: "nearest" is what breaks it.
+- **It isn't about strength.** Any place back along the line beats calls at (15,6), in row 14 and in OR3 in every form with items kept. Only energy alone with items ignored beats it at (15,6), 3-7x, and that is still 0.06% at most. The placebo isn't a way there either: 0.006%.
+- **It piles up:** 100 saves get about a fifth of all tries (placebo: 3%), and a call doesn't remember that it failed.
+- **The whole junk-filled list** (12-22 spendables, what main has): the same at (15,6), 0.002%; where calls did help, the gain goes (Norfair row 14 at 6,650M: 0.03% to 0.31% with the proven list, 0.05% with the whole one).
+- **Why the pretend world said yes:** its lines are 3-20 saves and nobody refills past the passage, so the nearest stronger save IS the one before it. Real lines are 1,077 saves long in the middle, and a slightly stronger one nearly always stands within a room or so.
+- Not shown: what new saves the called tries would make (frozen archives); other ways to choose among those behind (the strongest, the one before the biggest drop): not scored. One line of one run for (15,6).
+
+## A higher item counter is more items: built in (Josh, Dec 23). Ridley 18 v 0, no harm shown at five other spots; Kraid 7 v 15 against --refill-prior, a missed mark (tag: suite, 4 races, 3 h, commit 07d401d on main c1425a1; marks first; ~/metroid-work/proven-sum/MARKS.md)
+
+Of two saves at a place where one holds every item of the other, the one holding strictly more wins, a counter standing higher included. Until now the items were counted, so missile room 85 tied with 10 and the sum of
+all counted bytes, mostly junk, decided. It threw away Ridley's kills.
+
+| race, one duel at a time | spot | won v lost | kills made / kept, new rule | made / kept, other side | seconds a pass, new v other |
+|---|---|---|---|---|---|
+| v main, 30 min | Ridley alone | **18 v 0** | 18 / 18 | **28 / 0** | 34 v none in 673 s |
+| | Kraid alone | 9 v 10 | 9 / 9 | 10 / 10 | 65 v 59 |
+| v --refill-prior, 30 min | Ridley alone | 11 v 12 | 14 / 14 | 15 / 15 | 18 v 17 |
+| | Kraid alone | **7 v 15** | 7 / 7 | 15 / 15 | 125 v 58 |
+
+| harm, v main, two hours added up | won v lost | half as fast would have shown |
+|---|---|---|
+| lava corridor, aimed | 16 v 18 | 58% |
+| Lost Woods, reached from power-on | 15 v 16 | 40% |
+| first missiles to the door, aimed | 17 v 17 | 62% |
+| SMB 1-2, from power-on | 19 v 14 | 48% |
+| first shaft, from power-on | 20 v 14 | 55% |
+
+- **Mark missed: at least half as fast as --refill-prior at both bosses.** At Kraid it was 2.15 times slower. 7 v 15 comes up by luck about 1 time in 8, and against main Kraid is even, so it may be the flag that helps there, not this rule that hurts. Not settled.
+- **Harm: no bad spot, OVERALL 0.523 (0.457-0.589), not shown.** A change half as fast at one spot would have been missed about every second time, so a smaller harm could hide. No crowd spot was raced: they hardly pass in the time.
+- **Junk among the counters doesn't rule the order.** In two live forks every contest was judged by both rules: 0 of 647,046 (P3 at 944M) and 2 of 436,225 (P1 at 961M) came out otherwise by a junk counter alone (4233, 4234), and in both the better save won. My limit was 1%.
+- **It doesn't help where the items are the same.** Of the strong saves P1-item-age retired at (15,6), 33 lost 200+ energy to a weak one and 57 to a plainly worse one, by junk in the sum: none turns round under this rule, all 90 under --proven-health's order (offline, pair by pair, not raced).
+- **What it can't keep:** a win that raises no byte listed yet (a boss's flag alone). The pretend games hold that fault (tests/test_pretend.py).
+- **"Built in" doesn't yet mean every run keeps its kills (P4, later on Dec 23):** the rule needs missile room to count as an item. P4 had marked it "seen changing outside a pickup", for good, and there this rule keeps its Ridley kill at the same 20 of 168 places as the old one. See "Long forks can change the keep rule" below.
+- **Older runs** keep their rule: the code replays them by it (also for a fork or a suite start), and refuses to go on with them by another. Their old counting stays in keep.health for that; no option chooses it.
+- **References:** refA unchanged. refB 26048 saves -> 25550; with the rule before put back, the same code gives the old numbers exactly, so nothing else changed.
+
+## One table that says what each RAM byte is, from experiments: lists of 4-7 bytes, nearly all real, where today's are 58-130; it loses missile room, so it can't replace today's rules yet; NOT BUILT (Dec 23 06:50; tag: offline, 12 stored archives of 3 games, marks first; ~/metroid-work/roles/REPORT.md)
+
+Four experiments. Watch random tries: what rises, what falls? Push opposite buttons: does it go opposite ways, or move with none? Change the byte and press the same buttons: does the picture or the end differ, and in how many rooms?
+Leave the screen: is the change still there? Rows: position, supply, item, flag, scene (what moves by itself), junk, not sure. The odds and the 1000:1 bar are the ones supplies.py and --carried-items have.
+
+| supplies and items listed | table | today | |
+|---|---|---|---|
+| **F4 603M, read by no version before** | energy, missiles, tanks, items | 104 | **missile room called a flag** |
+| **OR3 22M, young, read by no version before** | nothing | 54 | energy and items "not sure" |
+| OR3, P1 (two moments), F1, P3 | the same four or five, once or twice 1 byte more (61, 1189) | 63-130 | P3's today lacks missiles |
+| Zelda Z1 (two moments), Z2 | sword, letter, hearts, rupees, bombs; in Z2 keys and part-hearts too | 58-91 | Z1's today lacks sword and letter |
+| Super Mario | nothing | 15 | loses power, which today has |
+
+- **FAILS its marks.** Nothing today's rules find may be lost: the frozen version lost Metroid's items byte on OR3, the fourth lost missile room on F4. Known bytes: 72% right (mark 70), 7% wrong (mark 5) on the two unread archives; 69% and 11% for the frozen version on four.
+  Three changes were made after failures, so only F4 and OR3 22M test the last one. The frozen version's Z2 list, seven of seven real, was a fair test too.
+- **A byte can be given.** One save with the sword is enough: put into saves of 24 rooms it matters in 24. --carried-items needed holders to walk there.
+- **Can't be told apart:** rupees and keys from items (nobody in Zelda ever spent one); door flags from junk; enemies' health from anything that moves; anything in a young run.
+- **Byte 44 (the countdown):** never a supply in nine readings. A supply needs three yeses here (only falls, matters, still there after leaving); today's judge takes any one.
+- **Two bytes that are one number can be found.** When a supply falls, the low digit goes up at that step; full, it takes the loss itself; and it stays after leaving. Metroid's 262 under 263 (51 of 60), Zelda's 1648 under 1647 (115 of 120); missiles have none, rightly.
+  A "just been hit" timer passes the first two and fails the last. By its own row 262 is "scene", wrong. Compare high first. To add it to other supplies, count which value it is among those ever held (16 is the 11th, so 100 energy counts as ten times 10).
+- **Price:** 5-10M frames, 1.5-5 minutes on one core; the later versions 9-22M (mark 20M), 48M in Z1 840M.
+- **Ignoring now, bringing back later works for kept saves:** P3's 1,000 most armed retired saves, one a place, played again from their buttons in 18 s on one core, all 1,000 with exactly their missiles. All 336,276: 35M frames.
+  Who was armed is noted only for the 41% of saves made while missiles were listed; every kept save again is 188M frames.
+- **For finds turned away:** note a try when a byte that tries hardly move ends on a value nobody had: 1.25% of 6,000 tries in P3, 0.75% of the last fifth (an overcount: only live saves' values were known). It would keep the first of Ridley's kills, not the later ones, and no new mix of old values.
+- **First step, if wanted (default off):** only keep.health listens: settled supplies and items add, scene and junk don't, "not sure" adds as today, energy's digits in order. The hoard list and item sets stay, so nothing needs bringing back.
+
+## Audit (Dec 23 ~07:00) — acting on
+
+Read-only, from the laptop's reports; about 800 words. Its main points and what follows:
+
+- **What stands between us and both bosses is mostly aim.** Strong Kraid-dead saves in P1's fork aren't lost by the keep rule (Lair (21,7): 24, 27, 123, 137 in turn), they get about 28 tries a chunk; with every try aimed the elevator took a median of 3,655. At (15,6) it is both: strong saves fell 66, 23, 5, 3 by bad swaps, and got 211 of 2.2M tries. Two fronts, one line, one run. ACTING: aimed test, today's keep rule v --proven-health, with each rule's ordinary share beside it.
+- **"The plainly worse save wins 52% of contests" (P1, 961M) is a real fault of unknown size.** It leaves out the easy contests, counts one junk-rich save each time it turns another away, and calls a save worse that has just spent missiles on a boss. ACTING: recount by place, before the race.
+- **Dying saves.** Energy that wraps to 990+ isn't filtered in keep.health; with proven supplies first such a save would hold its place for good. ACTING: mended in the version that races.
+- **Work songs: the tune isn't what works.** Even draws win at doors, one held button at bosses. --odd-tries (no tune) is the better design; at Kraid mark B used the wrong control. ACTING: --even-draw arm, more Ridley seeds, a Zelda and an SMB spot, rebase before a crowd test.
+- **No aim idea is alive** but clearing the list of missions. Bar for the next run from power-on: 0.3% of tries on strong saves at two fronts, on archives the rule wasn't tuned on; kills kept in a crowd fork; no dying save winning a place; Zelda and SMB unharmed.
+- **Stopped:** re-press (marks missed), resting near the front (dropped), the empty look (filed), dreams for red doors, the byte table's next step until --proven-health is decided.
+- Housekeeping: 20 old branches are now tags `archive/<branch>`.
+- Open from last time: --gear-items, --borrow-habits and --refill-prior are still options; Kraid 7 v 15 against --refill-prior is unsettled (now an arm of the race).
+
+## Blank screens cost a save 12,000-fold, but no look rule rescues the restarted Kraid save in P1: --blank-looks parked, not merged (Dec 23 ~06:50; tag: offline on five runs, nothing played live; marks and later changes in ~/metroid-work/empty-look/MARKS.md)
+
+A save showing no sprite shares its look with every game-over screen, and its weight is divided by that crowd: 12,363 saves in P1. The case: P1's 12466586, Kraid dead above the floor of (14,6), 0 tries.
+
+**P1 as it runs, at 8,202M (175,153 live saves), share of the choice's weight:**
+
+| rule | 12466586 gets | game overs | taken from saves in play |
+|---|---|---|---|
+| today | 1 try in 632 billion | 0.12% | |
+| a blank screen has no look | 1 in 108 million | 52.6% | 52.5% |
+| the exact background as its look | 1 in 201 million | 23.6% | 23.5% |
+| the background's colours, first version | 1 in 103 million | 1.0% | 0.9% |
+
+- **Fails its first mark, an ordinary share.** With no look at all the save weighs 0.6% of the middle save in play. What is left is its ground: the oldest in the game (choice.youngness). No look rule can mend that.
+- **The exact background fails** because Metroid's game over prints a password: 3,419 different screens among OR3's 5,968 blank game overs.
+- **The first colour version failed the second mark on OR3** (game overs 0.12% -> 1.06%, bar 0.5%): the last room's colours stay off screen, 76 looks. Counting only what is on screen leaves 2. That version was picked on OR3 after the failure.
+
+**--blank-looks as it stands (branch empty-look, 196897c, default off): a blank save's look is the palettes of its background on screen.**
+
+| run | live saves | blank | their share today | with it | taken from play |
+|---|---|---|---|---|---|
+| OR3 (tuned on) | 88,350 | 5,982, 5,968 of them game overs | 0.01% | game overs 0.122% -> 0.135% | 0.10% |
+| SMB S1 | 73,447 | 37 | 0.02% | not measured; first version 0.22% | first version 0.16%, at most 0.70% |
+| Zelda Z2 | 195,489 | 35 | 0.01% | not measured; first version 0.06% | first version 0.05%, at most 0.40% |
+| Zelda Z1 | 398,892 | 1,059 | 0.01% | not measured; first version 0.08% | first version 0.08%, at most 8.4% |
+
+"At most" is every blank save having a look of its own. The on-screen version was never confirmed on a run it wasn't picked on: P1's check died at its memory cap.
+
+- **Still to show, with --item-age on** (there the save's ground counts as new, and the look was what was left): 12466586 at least the middle save's weight, game overs under 0.5%, play paying under 5%; then live, 10+ tries in 3 of 4 forks of 20M frames,
+  and no harm from power-on in three games. The replay this needs was stopped: the machine was wanted for races.
+- **Not run:** the full suite, refA and refB. The quick tests had no failure but were cut at 4 minutes, about 94% through, before the on-screen version was committed.
+
+**The other rule, "keep a save only once buttons work, and not at all if they never do": easier to explain, not built.**
+- It drops game overs, and those serve. 12466586's own line goes through one (11146529, in Kraid's Lair at 6,654M). From the save before it the restart was 39 + 199 steps away, and no try is longer than 200. In OR3 98.7% of the live saves in play descend from a game over.
+  Only 0.2% descend from a blank one: dropping blank saves alone would have cost little there. (One line, and one trunk: other lines might have got through.)
+- It would move or drop 36% of Z2's live saves, mostly deaf for 1-7 steps.
+
+**Live saves still deaf after 128 steps left alone (right v left + A), what they are:**
+
+| run | saves | weight | |
+|---|---|---|---|
+| SMB S1 | 14,718 (20%) | 14% | dying Marios, then Luigi's turn |
+| Metroid OR3 | 6,084 (7%) | not split out; game overs 0.12% | game overs but for 22 |
+| Zelda Z2 | 6,619 (3%) | 0.6% | dying Links, then the CONTINUE menu, which waits for START (12 pictures: 11 so, 1 a slow door) |
+
+- **SMB is being played as a two-player game:** 273 of 300 live saves of S1. Luigi is on the second controller, which we never press, so he stands until his time is up: about 2,608 steps (174 s, 52 ordinary tries) from a Mario's death until Mario moves again (12 saves).
+  A death there is nearly a dead end. The start script begins a one-player game; that SELECT on the title screen after a game over switched it is a guess, not traced. Every SMB result from such saves carries it, both arms alike.
+
+## Long forks can change the keep rule; but in P4 today's rule would keep its Ridley kill at no more places than the old one (Dec 23; tag: P4's facts after chunk 15, one kill state, offline, plus 13M frames of play; commit e94b002; ~/metroid-work/rule-change)
+- **How:** each chunk notes the rule it ran by (chunk_codes.keep_rule) and a replay follows it. `python fork.py` makes a long fork by copying a run's facts. On P4 (6.7M saves made) the fork's 66,391 live saves are P4's own, with the same tries, places, holdings and hoard list; a kill -9 and a resume lose nothing.
+- **The rule has no grip there.** It helps a boss kill only if missile room (byte 4218) is an item. P4 saw 4218 change outside a pickup once, at 1,831M frames, and that note is for good (outside_pickups), so 4218 is a plain number in the sum with the junk. Offered at the 168 places with live saves in Ridley's map cell, P4's stored kill is kept at 20 by either rule; at the other 148 it ties on items and loses by the sum.
+- **Limits:** one state, its path length made up, the list as after chunk 15 and not as at the kill. In 13M frames of the fork's play the two rules never disagreed (0 of 16,811 contests), so that play says nothing about the rule.
+- **A fork of older facts re-judges its supplies:** P4's facts are from before the judges' evidence was kept, so its hoard list went from 95 entries to 115 in the first chunk. Missiles, energy and tanks stayed.
+- **The write budget's tests need a checkout on a disk:** in /dev/shm nothing written counts, and 6 of them fail.
+
+## Pressing old buttons again so strength catches up: every version fails its mark; NOT BUILT. Old buttons make known ground cheap and don't help at a hard spot (Dec 23 ~07:00; tag: offline counts and probes on copies, P1, its fork and OR3, marks first; ~/metroid-work/repress/REPORT.md)
+
+A stronger save presses the stored buttons that once led out of its place, where it should arrive stronger than what stands there. All rooms are true positions, still held after 180 frames with no buttons.
+
+- **Paying every owed move: killed.** 926,604 owed at once in P1 at 5,234M, 192,073 to 598,443 in OR3; the limit was 125,000. About 260,000 presses would pay all, since one passes 2.6 places. Only moves to touching places come under it (44,481), a rule thought of after the count.
+- **Only on the way to a front: cheap enough, then killed.** Front = for each listed item, the save that made its newest first in a room. A median 11,503 tries a chunk in P1, 10,029 in OR3 (limit 12,500). But from P1's 281 strong Ice holders in row 14 a known move improves 1.40x as many
+  places a try as an ordinary one (1.15-1.71; mark 3x), 1.54x as many as moves of other places.
+- **Waves, exploratory after that kill:** presses along the front's way, ordinary tries where nothing is owed. Control: ordinary tries always from the furthest room (perfect aim, by hand). Tries of both kinds, 5 seeds, median:
+
+| from, to | wave | control | mark (200+ energy, under 500 tries and a tenth of the control) |
+|---|---|---|---|
+| P1 row 14, below (14,6) | 21 | not in 20,000 (2 of 5 did) | not met: 184-207 energy, one seed of 5 had 200+ |
+| P1 row 14, the Lair's (27,1) | 274 | not reached (2 of 5 did) | no mark; 96-148 energy, the weak front had 74 |
+| OR3 Norfair row 14, new ground (17,24) | 5,287 | 8,421 | not met |
+| the same, its front (22,20) | 17,033 | 22,394 | no mark |
+| fork, Kraid dead, up the elevator | 2,342 | 3,655 | not met |
+| fork, Kraid dead, above the floor of (14,6) | 14,140 (3 of 5 did) | not reached (2 of 5 did, 22,254 and 33,215) | not met |
+
+- **The floor of (14,6) is no wall going down** for whoever gets tries there. P1's is (27,3) to (28,3) in the Lair: no wave passed it, nor 20,000 ordinary tries in each. OR3's was (17,25).
+- **Strong Kraid-dead saves can get above that floor, 361-389 energy and 60-79 missiles.** Kept with their buttons, all 15 proved by replay: unit ~/explorer/runs/kraid-dead-above-floor. All ten runs' saves come from one start, row 14004821: it held the most missiles (79), so its
+  descendants took the others' places.
+- **By hand in the Kraid-dead wave:** the goal above the floor (its front ends below it), and the way lengthened by the shortest chain of old moves, without which nothing was owed: 0 presses in 20,000 tries. A rule would need its own roads over old moves (travel, parked).
+- **For whoever goes on:** most tries went to hard spots, where only aim helps. Ordinary tries from the furthest room did both Kraid-dead marks too; P1's strong Ice holders got about 200 tries in 500M frames.
+- Limits: one moment each of two histories (the fork shares P1's); the archive stands still but for the wave's own saves; memory for a live rule not measured. Josh has allowed tries to press buttons from our own runs again.
+
+## A pickup taken while dying cost P4 its missile room; --items-return gives such a byte back at its next pickup: 7 v 0 kept Ridley kills (Dec 23; tag: metroid only, branch items-return d2fdf8f; built in the same day, see "built in" at the end; marks first; ~/metroid-work/rule-change/MARKS-items-return.md)
+- **The cause:** a byte seen changing with no pickup's pause after it was never an item again (0be621b, Dec 7: for clocks and for lists that also record doors). At 1,831M frames of P4 she died on the very step she took a missile pack (room 25 -> 30, energy 0): the jingle never came, and missile room was out for good. The tanks went the same way at 1,450M. Both tries were played again from power-on. No other Metroid run looked at had either mark (P1, P1-item-age, P2, P3, OR3, F1, F4).
+- **The change:** a later pickup that raises the byte takes the mark away; the next change outside a pickup sets it again. Bytes the clock check found (they change while nobody plays) stay out: 80-171 of them a Metroid run would come back. The death itself isn't a special case: one mechanism for every wrong mark.
+- **Test with real kills:** the suite's Ridley start (OR3 at 1,280M) with P4's mark put in by hand, tries aimed at him, 120 s, 8 seeds. A kill made and kept: no mark 7 of 8; mark 0 of 8 (30 kills made, all lost); mark and --items-return 7 of 8.
+- **P4's own saves:** the kill offline at the 168 places of his room: 20 kept as it is, 168 with missile room an item and the counters rule, 168 with --proven-health alone (124 if no missiles were left). Played live from those 168 saves for 20 minutes, no kill in either arm (90M and 75M frames), so nothing live about P4's kills. Missile room did count again: 94% of the live saves ended with room 40, against 4% without.
+- **What comes back at the end of old runs (from their facts):** a real item only in P4, missile room. Pickup-history slots, which also record doors, or their count: P4 5, P1 7, OR3 2, F1 4, P3 none. Zelda (Z1, Z2) and SMB (S1): nothing. Old facts note only a byte's first mark, so a door may have marked these again since.
+- **Flips, live:** P4 forked with the option and played on for one normal 15-minute chunk (134M frames): the item list changed 4 times. Two history slots came back and left again, once each. Missile room came back and stayed, and so did three history slots (4245, 4246, 4250), junk that splits item sets: 236 of them became 272, by how much through the option isn't known (no chunk without it was played beside).
+- **Not mended:** saves that lost their place while the byte was marked stay lost; P4's kill is one. The tanks come back only at the next tank.
+- **References:** refA and refB unchanged, with the option off and on. No byte came back in them, so "on" says little.
+
+## Resting near a front, dreaming in pairs, clearing the list: all three fail their marks (Dec 23; tag: offline, real tries thrown away, P1, OR3, F1, P1's fork, P4; marks first; ~/metroid-work/rest/MARKS.md)
+
+The three tests that could kill the ideas of "Missions, dreams and a map with needs". "Stood in" and "energy" always mean: still so after 180 frames with no buttons.
+
+**1. Rest near the front: DROPPED.** 20 weak Ice holders (14 energy) at P1's front, 5,234M, 5,000 tries, 5 seeds. Health = what the supply judge proves there (bytes 263 and 4217), added up as shares of their usual most.
+
+| best energy gained, per seed | | middle (mark 150) |
+|---|---|---|
+| rest where rooms gave before | 18, 10, 20, 0, 0 | 10 |
+| random place | 15, 20, 0, 0, 0 | 0 |
+| always the healthiest, rooms unknown | 5, 15, 30, 0, 15 | 15 |
+| only the 20 themselves | 0, 0, 0, 10, 0 | 0 |
+
+- This is the second version; the first charged a failed walk to one goal only and never rested (15, 0, 0, 5, 5).
+- 10 of 1,500 tries there gain energy, 5 each: 150 needs about 4,500 tries with nothing ever lost. The "1,300-2,000 tries for 200" of the earlier entry was far too low.
+- **A lead, NOT a pass:** byte 263 counts tens, so 14 to 19 looks like nothing and is thrown away. With energy read to the unit by hand: rest 35, 5, 70, 155, 190 (middle 70), always the healthiest 25, 90, 15, 95, 15. Still under the mark.
+  The low digit went to the agent building the byte table.
+
+**2. Dream in pairs, 300 pairs a room: missed its mark on F1** (first filed as dropped; alive, see "Dreams, second look"), 4 of 10 locks where the mark was half. Named = the background changed in 3+ pairs.
+
+| Bombs | F1 | P1 | OR3 |
+|---|---|---|---|
+| rooms named | 8 of 144 | 12 of 141 | 9 of 142 |
+| real locks among them (at random) | 4 of 10 (0.6) | 8 of 13 (1.1) | 6 of 18 (1.1) |
+| without elevators, map copies, restarts | 2 of 3 | 5 of 6 | 4 of 9 |
+| pairs that show the bombed floor (14,6) | 9 | 37 | 5 |
+| rooms named by a placebo byte; locks among them (at random) | 21; 2 (1.5) | 54; 1 (5.0) | 64; 7 (8.1) |
+
+- What it names is far above chance, and more pairs help slowly (F1: 1 lock at 60 pairs, 4 at 300).
+- A changed picture alone says little: the placebo changes more rooms than the Bombs do.
+- The elevator filter was mended after F1 and P1 were seen; as first written it gave 2 of 4 and 5 of 8.
+- **Red doors: a sign was tried once and failed.** The background never changes when one opens. "A sprite that stood still is gone" showed in the 3 real openings it was made from; with 5 missiles lent at P1's 700M it named all 3 rooms at the two doors and 60 of the 91 others (mark: a tenth).
+
+**3. Clear the list: FAILED in both runs.** Holders go to each listed room in turn, equal turns that double, old moves first. From the first Ice Beam holders, 40,000 tries. Mark: twice the better control.
+
+| listed rooms stood in, seeds 1, 2 | clear | random place | room with fewest tries |
+|---|---|---|---|
+| P1, 460 listed | 7, 7 | 7, 7 | 7, 54 |
+| OR3, 390 listed | 7, 6 | 6, 6 | 7, 6 |
+
+- The third marked seed wasn't played: it couldn't change the verdict. A first attempt at seed 1 was stopped for a fault that turned out not to be one; it had the same counts.
+- **In P1 it never got to start:** at most 1 of 40,000 tries found an old move to use. Getting away from the Ice Beam is itself a hard spot. P1's own holders stood in 8 listed rooms after 10,000 of their tries, 35 after 40,000.
+- **Two fronts, on P1's fork at 8,137M (bar for a full run: 0.3% of tries at both): MISSED.** The 66 strong Ice holders at (15,6) got 0 of 10,000 tries, the 24 strong Kraid-dead ones at (21,7) 0 of 10,000. The rule starts from whoever stands nearest, and those are weak.
+  Equal turns by room, no aim: 0.19% and 0.14%.
+- **A lead, NOT a pass:** where holders have spread out, it reaches listed rooms and equal turns don't. 10,000 tries each:
+
+| | clear | equal turns by room |
+|---|---|---|
+| fork, Kraid dead, 463 listed, seed 1 (seen first) | 8 | 0 |
+| the same, seeds 2-4 | 1, 1, 7 | 0, 0, 0 |
+| P4 at 3,476M, Ice, 34 listed, seeds 1-3 | 2, 2, 13 | 0, 0, 0 |
+| fork, Ice, 172 listed, seed 1 | 3 | 0 |
+
+  The mark for seeds 2-4 and P4 (middle seed 3 rooms or more in both) is missed: 1 and 2. In 2 of the 4 Kraid-dead seeds weak saves went up through the floor of (14,6) and stood in row 14.
+- So the missing aim rule is still missing. Clearing picks where to go, not who is worth sending; a next version would have to ask how strong the traveller is.
+
+Limits: frozen archives of one game; most counts are 2-5 seeds; the fork shares P1's history. Zelda not played.
+
+## Work songs dropped; their simpler cousin --odd-tries beats main at most spots when every try starts there, Ridley too, but can't be told from --even-draw (Dec 23 ~09:00; tag: single tries, then aimed forks, marks first; ~/metroid-work/songs)
+
+**The idea:** some tries make up a tune of a few random buttons and loop it, so a rare habit is held long enough to matter. Every rule here leaves the odds a find inherits alone, and all are off by default.
+- **--songs** (branch work-songs): half the tries sing; one note, and another while a coin says so.
+- **--odd-tries** (branch odd-tries-main, on today's main): half the tries press own habits, a quarter hold one random button to the end, a quarter draw every button at even odds. Noticed in the single tries, so it has its own marks.
+- **--even-draw** (on main): one even draw a try.
+
+**Single tries of 200 steps**, no explorer, wins per 10,000 (4,000 tries an arm, 2,000 where own is 0; all 51 wins of a first pass came in 200-step tries, one try in ten of a run's)
+
+| | own, own again | one even draw | all even | 1 note | 2 notes | 3 notes |
+|---|---|---|---|---|---|---|
+| Bombs' door, P1 / F1 | 0, 0 / 0, 0 | 10 / 48 | 38 / 60 | 0 / 0 | 50 / 15 | 50 / 40 |
+| Kraid's red door, P1 at 5,234M | 0, 0 | 8 | 78 | 0 | 38 | 35 |
+| Ridley, OR3 | 43, 43 | 15 | 1 | 68 | 10 | 3 |
+| Kraid, F4's saves / P1's with its Ice holders' gear and habits | 3, 0 / 48, 55 | 3 / 48 | 5 / 10 | 58 / 105 | 15 / 10 | 8 / 8 |
+
+- **Bosses want one button held, doors want even odds.** The looping itself helps at neither.
+
+**Forks, every try at the spot, one worker** (main also played twice; passes, or kills made, per million frames; 95% by redrawing forks)
+
+| | main | --odd-tries | --even-draw | odd v main |
+|---|---|---|---|---|
+| three red doors | 0.007 (1 of 36 forks) | 0.31 (13 of 18) | 0.59 (17 of 18) | x43 (12-121) |
+| of them the Long Beam's | 0 of 12 | 1 of 6 | 6 of 6 | |
+| Kraid, F4's saves | 0.22 | 0.64 | 0.47 | x3.0 (1.2-9.9) |
+| Ridley, fresh seeds, kills | 0.50 (52 in 18 forks) | 0.88 (86 in 18) | 0.32 (21 in 12) | x1.8 (1.3-2.4) |
+| elevator shaft | 0.07 (4 of 18) | 0.32 (10 of 12) | 0.34 (5 of 6) | x4.7 (1.9-23) |
+| first shaft, power-on | 0.22 | 0.33 | 0.32 | x1.5 (1.0-2.7) |
+| SMB 1-2, power-on | 0.48 | 0.49 | 0.53 | x1.0 (0.6-1.6) |
+| Zelda, Lost Hills | 0.32 | 0.71 | 0.35 | x2.2 (1.3-4.1) |
+
+- **--songs: DROPPED.** It met every mark on the first history (P1's doors 8 of 12 forks v 1 of 24) and missed both on the second: F1's door 3 of 6 v 0 of 12, p 0.023 (mark 0.01); Kraid from P1's saves x0.6 (mark 1; within luck).
+- **--odd-tries met every mark against main**, on both histories, and no spot shows harm. Kraid from P1's saves is x1.7 (within luck; about x1 is expected, those saves already have the winning habit).
+- **Odd v even: NOT TOLD APART.** Mean ratio over the seven skills 1.21 (0.91-1.58). Even is better at doors (x1.9), odd at Ridley (x2.7) and Lost Hills (x2.1). By the rule written first, --even-draw stands, being on main already.
+  My mark "odd at least as good as even at the doors" was missed. --even-draw kills Ridley x0.65 (0.37-1.01) as often as main: earlier losses there agree.
+- **Corrects a first look:** Ridley x0.69 for odd in round one (25 kills v 55, clustered) turned round on 18 fresh seeds.
+- **What flatters all of this:** the start saves stand where their own lines kept failing, so their habits are wrong there by selection; and every try starts at the spot. Nothing here says a run gets further. That is the crowd test, not run:
+  plan and time in CROWD-ESTIMATE.md.
+- **Typed numbers left:** the two halves. A coin between two things we can't rank is the no-opinion choice, and the first is the coin --borrow-habits uses. Letting finds set the share is tempting but finds aren't wins (see "Tries since a find").
+  Drawing the hold chance from never-let-go down to a new button each step would replace the second coin; not tried.
+- Limits: one worker a fork; Ridley and the elevator shaft are one history each; 0 of 20,846 at Kraid's red door is another set of saves (P1 at 5,580M, Ice), not on unit.
+
+## P1's Kraid-dead line stands in (14,6) after 3 s; the fork's strong one stands in Brinstar; a fork Ridley-killer stands in the statue room (Dec 23 10:40; tag: two live runs, one look each, the 3-second no-buttons test, routes replayed from power-on; ~/metroid-work/kraid: climb_proof.py, brinstar_strong.py, p1-kill/)
+
+All three stand where they are after 3 s with no buttons (the 8,355M saves of the 03:50 entry fell to (15,6) within 1 s). **(Since Dec 23 13:25 the one test is `metroid.grading.through_the_blocks`, stricter than what follows: only row 13 or above counts, row 14 never.) The test for "through" (coordinator, Dec 23): a Kraid-dead save standing 3 s with no buttons in row 14 with her y above the blocks, under 115 (map row y <= 6 in 16-pixel steps; the blocks lie at y 120-135, and the first number given here, 10, was too loose), or in row 13 or above.** Standing in room (14,6) is not enough: P1's 15823685 is at map row y 13 and under the bubble row. None has both bosses dead; no milestone until a hands-off run has one save with both.
+- **P1 (hands-off), save 15823685, kept at 9,409.2M:** Kraid dead (flag $01), Ridley alive, 30 energy, 2 tanks, 87/95 missiles, Ball, Bombs, Ice Beam. Stored in (14,6) and still there at 1, 2 and 3 s. The route plays again from power-on (29,049 steps, 32.3 minutes, 2 deaths) to the stored save. In the picture (p1-kill/climb-15823685.png, stored and after 3 s) she stands on a bubble-block ledge in the middle of the shaft room, **under a whole row of bubble blocks across the top of the screen, which is probably the bombed floor: so she stands in (14,6) for 3 s but is not through it** (corrected Dec 23 10:45 after the coordinator's read; my first wording said above the floor, argued from her y of 209 against the 235-239 of the saves that fell, which only shows she is higher than those). The re-press agent's reference save wave0-above-floor (unit ~/explorer/runs/kraid-dead-above-floor), which its script graded 'above the floor' by room row <= 14, stands on the same ledge in the same picture (p1-kill/ref-above-floor-wave0.png), the screen scrolled about 13 px differently: so that grade is the same room test as hers and does not show passing the bubble row either. Of three (14,6) saves tried in the same look, two fell to (15,6). It has had no tries yet; whether it gets them is the thing to watch (8 new saves at (14,6) in 9,406-9,409M, all at 30 energy and 0 tries).
+- **The --item-age fork, 10,063M: strong Kraid-dead saves out of the Lair:** 256 saves with 384 energy and 75 missiles in Brinstar rooms (17,6) 31, (18,6) 162, (18,7) 56, (19,7) 7. Those tested in (17,6), (18,6) and (18,7) stand 3 s; the two tested in (19,7) pass through it upwards (in (19,7) at 1 s, (18,7) at 2 s). Save 17830837 in (17,6) plays again from power-on (29,911 steps, 2 deaths): the Kraid kill's own route (ends at 10 energy), then 1,950 steps to 384 energy and 75 missiles; how it refilled is not looked at. Ridley alive. The fork is not hands-off proof (its option was switched on in the middle of P1's run).
+- **The fork, 10:17: a Ridley-killer in the statue room (2,4):** save 20352668, Ridley dead, Kraid alive, 12 energy, 3 tanks, 0/130 missiles, items 0x93; "Ridley's statue raised" in the holds file. Standing 3 s. Weak, and the way past the statues needs both bosses.
+
+## --odd-tries holds up in normal play from whole archives, --even-draw doesn't; worth trying in a long run, not yet shown faster (Dec 23 ~11:50; tag: 144 forks, choice of saves as in a run, marks first; ~/metroid-work/songs/MARKS-crowd.md)
+
+Follows "Work songs dropped" above, where every try started at the spot. Here nothing is aimed. 12 forks an arm a spot, one worker; passes per million frames (forks that passed); ranges by redrawing forks.
+
+| | main | --odd-tries | --even-draw | odd v main | even v main |
+|---|---|---|---|---|---|
+| first shaft, OR3 at 22M | 0.16 (8) | 0.19 (10) | 0.25 (10) | x1.2 (0.6-2.4) | x1.6 (0.8-3.5) |
+| lava corridor, OR3 at 585M | 0.044 (6) | 0.097 (10) | 0.045 (6) | x2.2 (1.1-6.1) | x1.0 (0.3-3.0) |
+| missiles to the door, OR3 at 104M | 0.050 (7) | 0.030 (4) | 0.013 (2) | x0.6 (0.1-1.9) | **x0.26 (0.05-0.82)** |
+| Zelda from power-on to the Lost Woods | 0.18 (11) | 0.36 (12) | 0.13 (11) | x2.0 (1.0-4.0) | x0.7 (0.3-1.5) |
+| mean ratio over the four | | | | **x1.33 (0.82-2.11)** | **x0.74 (0.42-1.19)** |
+
+- **--odd-tries: all three marks met** (mean at least 1; a loss of a third ruled out; no spot clearly below half). The range includes 1, so it is NOT shown faster than main in normal play, only safe enough to carry in a long run.
+- **--even-draw: all three missed:** mean 0.74, low end 0.42, and missiles-to-door clearly below main. Against it --odd-tries is x1.8 (1.1-3.2). This overturns "not told apart, --even-draw stands" above.
+- **The doubt:** missiles-to-door is x0.6 for odd as well, from 4 passes against 7. That wall is carrying 5 missiles to a door unspent; pressing odd buttons may spend them (a guess, not looked at). A red door needs both: arriving armed, then pressing SELECT.
+- **Default off, ready to merge:** branch odd-tries-main (e2d3646), 468 tests pass, refcheck refA and refB unchanged. --even-draw can go once --odd-tries is on main.
+- **Not run:** the Bombs' door from P1's whole archive (~5 h on 4 cores). A long run that carries --odd-tries could answer it; watch when armed saves reach red doors and how long they stand there.
+- Untried: one draw of how long to hold, from a new button each step to never letting go, in place of the coin between hold and even odds.
+- Limits: the three Metroid spots are one history (OR3); main's two rare spots rest on 2-10 passes an arm; four spots, two games.
+
+## Audit (Dec 23 ~12:50) — acting on
+
+Read-only, from the laptop's reports. Its main points and what follows:
+
+- **Errands branch: dying saves eat its turns.** 66 saves with wrapped energy (900+) got 4.44% of errand turns, all 10,141 strong Kraid-dead ones 4.83%; 990 as "most ever held here" closes a room for good. ACTING: mended and counted again before the crowd test.
+- **The crowd test isn't the small-world test at half dose:** keep order, known ground, buttons and map all differ, so a fail couldn't be blamed on errands. ACTING: --proven-health, --odd-tries, --item-age and --proven-stays in both arms, errands the only difference. About 1.2% of errand turns at (21,7): leaving the Lair is likely, the blocks are open. Harm is read by new places, not new rooms.
+- **The small world's effect is real, its credit isn't settled.** SE differs from PE in choice and in keeping; the map comes from 8.1B frames; the wins go back to two start saves; the rule was designed at this edge. ACTING: a second history (F4) with the rule frozen and an arm with errands' choice and ordinary keeping, then the placebo; the present chain stops if PE 13 misses.
+- **Lost buttons are common and seldom the wall.** Up or Down nearly lost in 38-53% of saves at most moments past 500M (Dec 22); shown as a wall at the lift, S1's blocks and SELECT at the Bombs' door. The fork's strong saves at the blocks still press Up 7-14%: they lack tries. No guard built; --odd-tries already gives every button even odds in a quarter of tries.
+- **"Through the floor" was claimed wrongly three times today,** each script with its own rule. ACTING: one graded function, room row 13 or higher, standing 3 s; row 14 never counts.
+- **Stopped:** P1 (paused: one new room in 8 hours). The fork plays on.
+- Next run from power-on: --odd-tries; --proven-health if its lava replay is clean; --items-return if Josh agrees; errands only after the crowd test, F4 and a no-harm check on a young archive and Zelda.
+- The recount of "the plainly worse save wins": each place once, all contests, 28% in P1 and 16% in P4 (not 52%).
+
+## Errands get strong Kraid-dead saves out of his Lair and into Ridley's room, once a line can't forget a button: 3 of 3 seeds against 0 of 3; and a line that forgets a button is a wall by itself (Dec 23 ~13:00; tag: small worlds, 400,000 tries a seed, marks first, stopped after 3 pairs; plus a hand-started diagnostic; branch closed-ground cccc15e; ~/metroid-work/incubator/TEST.md)
+
+**An errand:** a room the big run knows, but where no save of this kind (here: Kraid dead) this strong has stood, gets an equal turn. The nearest save strong enough is played, near by the big run's own old moves. "This strong" = as strong as a live save drawn at random.
+Both arms start from all 17,566 Kraid-dead saves in play of P1's fork at 8,137M; nothing is picked by hand. SE = errands, and nothing kept on known ground unless it's a new best. PE = the same small world with main's own choice and keep rule. Both with --even-draw.
+
+| own tries to | SE, seeds 11 / 12 / 13 | PE, seeds 11 / 12 / 13 | the big run's crowd |
+|---|---|---|---|
+| 200+ energy in Brinstar | 1,222 / 914 / 849 | 385,711 / never / 209,564 | 453,782 |
+| **200+ energy above the blocks of (14,6), row 13 or higher, 3 s later too, no death on the way: decides** | **8,885 / 4,953 / 15,679** | **never / never / never** | never in 503,235 |
+| Norfair | 50,200 / 35,852 / 39,261 | never | never |
+| Ridley's Lair | 113,489 / 84,387 / 92,408 | never | never |
+| Ridley's room | never / 179,071 / 256,184 (264 and 273 energy) | never | never |
+
+By the marks: SE passes (3 or more of 5), and it is the errands' own (PE 3 seeds behind). Deciding saves were played again from their start save, equal byte for byte.
+
+**What it doesn't show:**
+- which of SE's two rules did it, choice or keeping;
+- that a run could do it with its own map: this one comes from 8.1 billion frames, part of it from saves that had already been beyond;
+- much luck in the start: the crossings go back to two start saves (one later line to a third);
+- that it works elsewhere: the rule was designed on this edge. One history, one kind; no placebo yet, no second history yet;
+- that it works without even draws: errands alone were played once and missed (next part).
+
+**Lost buttons: the find behind it.** A line inherits its button odds, and they can drift until a button is as good as gone. Then a spot that needs it is a wall, however many tries go there.
+
+| spot | what it needs | chance of any Up per draw (even odds 20%) |
+|---|---|---|
+| blocks over Brinstar's (14,6) | point Up in the air and shoot | errands without even draws: 61 strong saves under the blocks, 0.02%; their start save 7.7%; real crossers 4-15% |
+| the lift out of Ridley's Lair | one press of Up | under 0.1% for 97% of the Lair's live saves, from the first 200M frames there on |
+| Kraid's lift, P1's fork: NOT a case | Up | 2-8% |
+
+6,000 tries an arm from those 61 saves, thrown away: a block of the top row opened in 0 with their own habits, 100 with --even-draw, 143 with --odd-tries, 28 with the crossers' habits, 441 with every draw even.
+The first errands test (no even draws) was stopped after one pair for this reason: about 136,000 tries began right under the blocks and no strong save got through. Its weak saves "above the blocks" had died and restarted at the game's start with 30 energy. **So grade "through" with deaths told apart.**
+
+**The diagnostic, ceiling-map: hand-started, no milestone.** From 15 strong Kraid-dead saves reached with aim by hand (standing UNDER the blocks, not above as first written), known ground closed, 1,771M frames:
+- through the blocks at 5.6M, Ridley's Lair at 145M with 1 energy, his room at 276M; both bosses dead in one save at 977M (12 energy); three Ridley kills in all.
+- Strength came back once, by the energy tank in Ridley's Lair (25,17): 99 to 499. That line stood in his room with 325 energy at 1,229M.
+- At the end 8,075 live saves had both bosses dead, all still in the Lair: 794M frames, none out.
+- **Then a fork with --even-draw as the only change of rules:** the first ride up that lift came after 14.6M frames (none in 1,626M before), and a both-bosses-dead save stood in Norfair after 300.5M (30 energy, 4 deaths on its line). One run, no copy without the flag beside it. It was paused by hand at 14:19 the same day, about 2,750M frames in the run's own count, with 1,469 both-bosses-dead saves live in Norfair (30 energy at most) and none in Brinstar, the statue room or Tourian: the entry below has the end.
+
+**Not ready for an ordinary run** (offline counts on whole archives, no play; ERRANDS-IN-A-RUN.md):
+- With everybody in one archive the strong Kraid-dead saves at (21,7) would get 2.8-4% of tries (0.003-0.007% today), but the strong Ice holders at (15,6) 0-0.01% (bar 0.3%): others as well equipped stand nearer to what is owed. Turns by kind first: 0-0.18% there, 1.3-1.5% at (21,7).
+- A save drawn at random owes 71% of the known rooms that late, so new ground would get under a third of the tries. 19% of tries would go to rooms only better-equipped saves ever stood in.
+- The map can be one more archive watcher: 4.6M moves in 55 MB, 16 s a chunk for all distances, 0.2 ms a pick.
+- Zelda and SMB: next to nothing would be owed, as their stored runs list no real item and no proven supply.
+
+**Trap for scripts:** two Emulators in one process share one game; drawing with one moves the other, and frame(0) plays a frame.
+
+## P1 (hands-off, no switches) paused at 9,774M: Kraid dead at 6,540M, then no strong Kraid-dead save and 4 new rooms in 3,200M; the fork beside it had 12,421 (Dec 23 13:01; tag: one run each, the fork's --item-age was switched on mid-run, so this is no clean comparison; ~/metroid-work/kraid/after-kill-looks.txt, fork-looks.txt)
+**What it is:** power-on, 7badcec, seed 79, --refill-prior, thinkpad cores 13-16 with 4 workers since 00:57 (10 before), ~38M frames a 15-minute chunk. Stopped with tools/stop at chunk 120's end (13:01; audit: stood still), nothing deleted; last piece 008.sqlite (161.7 MB) proved on disk (original + chain rebuilt and equal in all 11 tables, through chunk 120); the live file is still in /dev/shm/p1.
+- **What it reached:** Ridley killed at 2,212M; an Ice holder in Kraid's room 6,267M; Kraid killed hands-off at 6,540.1M (Dec 22 21:34, 104 live saves then). At the stop 488 rooms (484 at chunk 64, 488 by chunk 100, 0 new in chunk 100-120), 85,718 places, 207,420 live saves.
+- **At the stop:** Kraid dead in 9,212 live saves, 1,492 of them in Brinstar, none with 200+ energy (83 at most; the 996-998 values are a dying frame's wrap). Furthest: room (14,6), 30 energy, 87 missiles, standing under the bubble blocks (not through; the 3-second test and the picture). Ridley dead in 72,972 live saves; 1,188 in Brinstar; Ridley dead with Ice 553, all in Norfair (15 energy at most, 0-7 missiles). No save with both bosses dead, ever. The Kraid-dead line got 1.96% of tries in chunk 120.
+- **The fork at about the same frames** (P1-item-age, a copy of P1 at 6,669.5M with --item-age switched on from there, seed 81; look at 9,583M): Kraid dead in 15,727 live saves, 12,421 with 200+ energy (up to 384, mostly in Kraid's Lair), 628 in Brinstar, 6 weak ones ever above (14,6)'s floor row; Ridley-killers in Brinstar 14,251. P1 at 9,774M: 9,212, 0, 1,492, 112 weak, 1,188. One run each, one seed each, and the fork's option came on mid-run, so this is a reading, not a proof, that the option mattered; P1's 6,669.5M onward is the plain-rules line.
+- **Cost, per hour:** disk links 005-008 on the thinkpad: 932 MB (367, 199, 204, 162) over the 13 hours since 00:15, about 72 MB an hour; unit pieces about 140 MB each every two hours, built in memory first (0.1 GB a job). Today's write budget on 13:00: 2.3 GB written of 15 for both runs and their keepers. Memory: main process 1.34 GB, facts 1.4 GB in /dev/shm, the scope's peak 3.3 GB of a 10.1 GB limit, the keeper's save jobs 1.7-2.0 GB at fullest.
+
+## Strong Kraid-dead lines do ride the lift out of his Lair, and the keep rule throws them away: 380 energy loses to 30, for 5 missiles of room (Dec 23 ~14:00; tag: metroid, P1's fork at 8,137M + 86M frames with --errands, facts and throwaway tries; ~/metroid-work/errands/look)
+
+The first crowd test of errands (E-1, 295,826 tries) stalled at the lift: no strong save (200+ energy) left the Lair. Three suspects, looked at one by one:
+
+- **Who lives there: the cause.** The lift is block column 72, heights 88-97. At all ten heights the one Kraid-dead resident has 30 energy, 50 missiles and missile room 100. The strong ones have 380 energy, mostly 79 missiles, and room 95.
+  Room counts as an item, and more items win before any supply is looked at. 1,500 throwaway tries from the 55 strong saves beside the lift: 291 brought a strong find into the column, every one turned away. In 6,000 more: 4,228 such finds, all turned away for those 5 of room.
+- **They press Up enough:** 6.4% a draw in the middle (even odds 20%; the weak ones 0.7%). 39 of the 6,000 tries (0.65%) stood in Brinstar, strong and alive; all 39 turned away there too, for the same reason. From the turned-away saves in the column, 502 of 2,000 (25%) got out; 7 would have been kept.
+- **Errands do start near it:** about 1,970 of 5,062 strong tries in the shaft began within 6 blocks of the lift's top. By the 0.65%, some 13 of them should have got out in E-1. Reckoned, not seen: a find turned away leaves no fact.
+- **It is everywhere.** 1,500 errand tries, finds with more of a proven supply than anyone with their items had at that place: energy 582, of which 440 lost to more items, 108 to energy + missiles in one sum, 34 kept; missiles 627, 306 and 165 and 156.
+- **Corrects two older lines:** "strong Kraid-dead saves in P1's fork aren't lost by the keep rule" (Dec 23, both bosses): that was asked in (21,7), not on the lift. And the tries an aimed probe needed to leave the Lair measure the lift, not what a run would have kept.
+
+**The mend: --keep-unmatched** (branch errands, 8f824c3, default off, not raced). A place keeps every save that nobody there holding all its items matches in some proven supply: the question errands ask of a room. Ties go to the healthiest; with no proven supply it is today's rule. It would take the place of --proven-health.
+- P4's Ridley kill at the 168 places of his room: kept at all 168, as under --proven-health (today's rule: 20). With its missiles all spent both keep 124. No save there throws it out again where it was kept.
+- The strong saves P1-item-age retired at (15,6), 320 with a successor: 57 lost to a plainly worse one, 0 would now. 94 would still go; under --proven-health 247.
+- **The price: about twice the live saves.** Every save the fork ever made (14.1M) at 1 place in 100 through both rules: 3,723 live against 1,863 (middle place 4 against 2, most 12 against 5). A floor, as finds turned away left no facts. Room and tanks as amounts instead of items: 1.86x; left out: 1.72x. Not built.
+- --extra-saves (dropped Dec 22) compared only saves with the same items, so it would have lost these too; it did it for every spendable, junk among them, and its extras got tries on top.
+- Can't tell yet: whether it makes a run faster. The next crowd test has it in both arms, so it doesn't ask that. It needs its own race.
+
+## Code review (Dec 23 ~13:15; main 854e0c8..9d75c06)
+
+Each was checked first with a test that fails on 9d75c06, unless said otherwise. A run plays as before.
+
+- **A job waiting for memory broke a running suite race:** confirmed; 7681279. The gate refused the race's next fork, one lane died, the others went on, no verdict, and the fork's rival played on
+  while its folder was deleted. Now a race starts only inside one tools/capped whose limit holds all its forks (24G for 8 lanes of 3G; it says how much), and keeps that room to its end.
+  When a lane still breaks, its other fork is stopped and no lane starts another duel. Played for real too: 24 forks one after another in a limit that fits exactly, none refused;
+  a race broken off after 25 s left no process.
+- **A refused job ended a whole bench, for memory too:** confirmed; 851d827. Its jobs now wait for memory.
+- **A start cut from a fork lost each chunk's keep rule:** confirmed with a fork under another rule; 7280274. replay.compact and starts.py now share one list of tables. The stored starts are fine: all but one
+  were made before a run could hold two rules, and that one (p1x-8137M) comes from a run with one rule.
+- **A branch raced with --against counted as main's past:** confirmed; 7681279. Only commits that main holds count now. 552 forks were mislabelled (ed62602: 338, 07d401d: 214).
+  **11 tables printed a wrong "was", and no verdict or MAIN FELL line changes.** Races Dec23-024149, -031229, -044414, -070642, -073752, -083800, -090856, -100918, -103927, -110959
+  and the added-up 073752+090856. Small shifts mostly (Ridley alone "316 of 487", rightly 315 of 462). In the last three (buy-bombs, strong-from-15-6, strong-toward-kraid) all of the "was" was the branch's: main never raced there.
+- **An import asked every judge again at once:** confirmed; 3369e98, the line from closed-ground. The judges are asked again when the import's own saves double.
+- **Two ways to wait for ever:** confirmed; 179dfab. A job started inside another is refused when that one's limit has no room for it (after 20 s, as one that just ended still counts for a moment). A stopped waiter is passed over.
+- **Jobs shutting down hold memory and weren't counted:** confirmed with a job that ignores the stop; 179dfab.
+- **A waiter gave up after 20 s without the lock:** confirmed; 179dfab. It says who holds it, and waits on.
+- **fork.py dropped a deleted option in silence; exported saves lost the judges' evidence:** both confirmed; 3369e98. fork.py now refuses F1 and OR3 (learned value on): use their pinned commit or --start-saves.
+
+**The second review, of branches errands, proven-health-2 and items-return** (the coordinator's words, not checked here):
+- errands: no bug that would make a pass wrong. Found, handed to the errands agent: strong saves can be turned away because supplies are added up raw; most old death moves still count as walks on its map;
+  a way's price is tries per save kept.
+- items-return: an old pickup can clear a newer mark; a resumed run without marks stores the wrong time for a clock; a byte comes back only on a value never had before. All three hold; see "--items-return is built in" below.
+
+## --proven-health: strong saves get down to (15,6) in P1's archive 67 v 4, no spot shown worse; not merged, --keep-unmatched is to take its place (Dec 23 ~14:20; tag: suite races, live offers, marks first; ~/metroid-work/proven-health)
+
+**What it is:** of two saves at a place with the same items, keep the one with more of the PROVEN supplies (energy, missiles); the 60-110 other counted bytes only break ties. A proven supply's rise counts once it has held for 3 steps. Raced: ed62602 with the option against ed62602 without.
+
+| spot | new v today | |
+|---|---|---|
+| **strong-toward-kraid, aimed, 1 h** | **67 v 4** | GOOD SPOT. All 71 alive after 3 s with no buttons; still at 200+ energy then: 50 of 67 v 1 of 4 |
+| Ridley, aimed, half an hour | 15 v 8 | not shown. 16 v 10 of 23 forks killed him, 13.5 v 23.9 s a kill |
+| Kraid, aimed | 12 v 11 | not shown |
+| Kraid, against --refill-prior | 17 v 17 | the 7 v 15 of the night didn't come back |
+| Lost Woods, power-on, 2 h with the next two | 19 v 10 | not shown |
+| row 7 with missiles | 15 v 14 | not shown |
+| first shaft, power-on | 14 v 15 | not shown |
+| lava corridor | 11 v 19, then half an hour alone: 47 v 44 | together 58 v 63: no harm; half as fast would have shown |
+| Zelda's bomb shop (new) | 32 v 35 | no harm; half as fast would have shown 98% of the time |
+| from (15,6) downwards, strong (new) | 2 v 1 in 13 duels | too hard to say anything |
+
+- By the marks this passed: one good spot, no bad one. **Its good spot isn't blind:** the option was made after looking at this stretch in P1's fork.
+- **Refused contests, live offers.** Of the contests where each save holds more of something, all counted: P1 961M 211,300 of 258,954, P4 3,475M 207,904 of 240,326. The plainly worse save (no more energy, missiles or gear, less of one) wins 39% of all contests in P1 and 36% in P4 today; 6 and 3,177 contests under the new order.
+  **Each place counted once: 28% of a place's contests go wrong in P1, 16% in P4** (0.01% and 0.9% after).
+- **Many of today's wrong winners stand on the game-over screen:** they beat a live save in 39,564 contests in P1 and 89,572 in P4 (10,217 and 18,995 under the new order).
+- **A save that just spent missiles** won 6% of today's wrong contests in P1 and 2% in P4; the new order throws it out. Aimed at Ridley that is 3,788 of 83,046. Of pairs with different Ridley health the lower one wins 56% under the new order, 51% today; Kraid 66% and 68%.
+
+**Dying saves.** Energy reads 990+ for exactly one step as she dies (62 of 62 such live saves). They hold 28 places in P4's archive, 33 in P1's at 5,234M. Without the mend the new order let 6 more in where today's let 3. The mend is archive/settled-health's:
+it wasn't dropped for its cost but because it raced even (34 v 33). It costs 0.2% time on P1's saves, 1.5% on Z2's (400 tries, near the noise). Saves already in an old archive stay.
+
+**A false proof does less harm than today's junk, everywhere tried.** Wrong contests:
+| | today | true proofs only | with a false one |
+|---|---|---|---|
+| P1 | 100,692 | 6 | byte 44, the timer: 140 |
+| P4 | 86,377 | 3,177 | 44: 3,928; 815+1301+1304: 3,640 |
+| Z1 1,361M | 33,713 | 7,564 | 1622, which the judge proved by itself: 7,564 |
+| Ridley, aimed | 83,046 | 0 | 44: 1,067 |
+Z1's count has keys added to every order's list. The worst: at Ridley, with the timer proven, 30% of places keep a plainly worse save (0% without, 54% today). Not scored: 812, 1285 and 1286, which --proven-stays proved in P4's archive, and 4487, proved at Kraid.
+
+**Rupees: the bar of 10% is missed, for a reason.** Held: -47% (Z1 840M), -23% (1,361M). They are never proven, because they are hardly ever spent: 63 falls in 3.1M saves of Z1, 1 in 1.1M of Z2. What Z1 bought is bombs, 20 rupees for 4, about 12 times; nothing lasting. Saves with 60+ rupees fell from 49 to 15 of 70,793 places.
+Buying bombs isn't slower. With rupees marked as proven too, they are held as much as today (3.24 v 3.08) with hearts still up. Two power-on pairs of 10 minutes were mixed (90, 88 screens v 89, 97; 1, 6 dungeon rooms v 3, 6; a sword once, without the option); they ran before the dying-save mend.
+
+**Aim or keep, from the strong Kraid-dead saves round (21,7) of P1's fork at 8,137M, every try there, until one stood in Brinstar for 3 s with 200+ energy.** First version WRONG: it counted a save when it was offered, kept or not (medians 5,408 new v 5,320 today). Again, counting only what the place kept: 5,822 v 4,158,
+8 seeds an arm, the first one offered was kept in all 16. So the order doesn't help here. Ordinary choice gives the strong ones at (21,7) 0.007% and 0.003% of tries (11 and 5 tries). It fits the lift finding above: that is 86M frames later, when a weak save with 5 more missile room lives on the lift. This order wouldn't mend that; items come first.
+
+**Checks:** a real kill -9 and resume with the option on and off: live, replayed and rebuilt from nothing the same. Full suite on b2fb8e5: 473 passed, one failure, a merge marker in FINDINGS.md that came from main and is gone. refA and refB unchanged. Rebased onto main of 14:00 (2632f7e) only the tests it touches ran.
+
+**Not known:** whether a long run gets further with it; the crowd versions of any spot; Zelda's ground in enough pairs; how many strong saves stay near the bosses (one seed read, no difference: the count was stopped).
+
+**What is left if the byte table replaces the judge:** the order and the mend for dying saves; only who says "proven" changes. The table calls rupees supplies in Z1 (items in some readings), which would mend the rupees.
+
+## P1-item-age (--item-age switched on at 6,669.5M) paused at 13,164M: Varia found, 15,156 strong Kraid-dead saves, none through the blocks; ceiling-map-even paused at 14:19, both-dead saves in Norfair only (Dec 23 14:20; tag: one run each, both hand-paused for Josh's test-quality-first order; ~/metroid-work/kraid/fork-looks.txt, unit /dev/shm/ceilmap/ceiling-map-even.grade.txt)
+**P1-item-age:** a copy of P1 at 6,669.5M played on with --item-age (switched on there, mid-run: no hands-off proof), seed 81, thinkpad cores 13-16 with 4 workers at first, cores 0-11 since 00:57, ~120M frames a 15-minute chunk. Stopped with tools/stop at chunk 123's end (14:10; chunk 124 not written), 13,163.6M frames, last piece 008.sqlite (398.7 MB) proved on disk through chunk 123; nothing deleted; live file in /dev/shm/P1-item-age.
+- **Reached:** 487 rooms, 86,227 places, 288,860 live saves. Kraid dead in 19,373 live saves, 15,156 with 200+ energy (up to 399), 1,549 in Brinstar: strong ones in (14,6) 57, (15,6) 162, (16,6) 212, (17,6) 323, (18,6) 333, (18,7) 84, (19,7) 16. Items: Ice, High Jump, Screw Attack (Dec 23 02:32), Wave Beam (01:15), Varia (12:06, save 21995970). Ridley-killers live in Brinstar 36,011; one stood in the statue room (2,4) with Kraid alive (10:17). Both bosses dead in one save: never.
+- **The blocks over (14,6):** the 57 strong saves in (14,6) (367-375 energy) and their neighbours in (14,7) got 1-12 tries each in the last hours (up to 12), and none went through: the tested ones fell back to (15,6) or stood under the row of bubble blocks (22175992 stood 3 s at map row y 10, under the blocks at y 120-135: the first rule's y <= 10 was too loose, now corrected). Their habits press Up 7-14% of the time, so the missing piece was tries, not a button (liftodds/up_odds.py).
+- **Cost, per hour:** disk links 005-008: 366 + 443 + 441 + 399 MB over Dec 23 03:20-14:12, about 150 MB an hour; unit pieces 349 MB every ~2 h, built in memory (WRITE_GB 0.1); the keeper's save jobs peaked at 2.5 GB, the scope 3.3 GB.
+**ceiling-map-even (unit, cores 0-3, hand-started, never a milestone):** paused by tools/stop at a chunk's end 14:19 (planned end was 14:45), 4 workers, cores 0-3; the keeper's last piece 006.sqlite (88.0 MB) proved through chunk 28 (14:19), pieces 001-005 on the unit's disk (~/explorer/runs/ceiling-map-even/chain); live file in /dev/shm/ceilmap.
+- **At the last grading (14:08):** both bosses dead in 16,426 live saves, 1,469 of them in Norfair, 30 energy at most there (the most energy of any both-dead save, 599 with 65 missiles, is in the Lair); the first in Norfair at 2,071.6M. None with both dead in Brinstar, the statue room, past the statues or Tourian. Ridley-killed pictures: one made by a try (ridley-killed-2295109472.png). The unit was short of memory for the run's chunk jobs from 13:17 on (capped waited for 12 GB beside 33 of 40; the run kept playing).
+
+## Errands on a second history (F4): behind the plain small world so far, 0 of 1 against 1 of 1, NO VERDICT; a small world must not judge supplies again (Dec 23 14:30; tag: one valid seed an arm, marks first, held for the new test tools; branch closed-ground 20aa6f6; ~/metroid-work/incubator/F4.md)
+
+Start: F4's 1,012 live saves with Kraid dead, all in 7 rooms of his Lair, 402-475 energy; Ridley is dead in them too. Map from OR3 and F4, made by saves with Kraid alive only. The rule as it was in the first test. All arms: --odd-tries, --proven-stays, --proven-health, 400,000 tries. SC = errands' choice with ordinary keeping.
+
+| own tries to | SE-31 (errands) | SC-31 | PE-31 (plain) | before |
+|---|---|---|---|---|
+| past the Lair's shaft, still there 3 s later | later than 88,994 | 118,965 | later than 23,121 | F4: never in 118,556 |
+| **outside the Lair with 200+ energy, 3 s later too, no death on the way: decides** | never | never | **140,636 (329 energy)** | Dec 21: 454,000, 30 energy, by a death |
+| through the blocks of (14,6), 200+ | never | never | 292,999 (286 energy, best 334) | Dec 21: 974,000, 19 energy |
+| statue room | never | never | never | Dec 21: 1,950,000, 2 energy |
+
+- **The plain small world brought a strong save with both bosses dead through the blocks:** 334 energy, 228 missiles, in Brinstar's (13,11), played again from its start save. A diagnostic: the start was picked by hand (every Kraid-dead save). All of it goes back to one start save.
+- **Errands are behind in the one valid trio.** SC did like SE, so if it is harm it is in the choice. Too few seeds to say; the next fault is in the comparison too.
+- **Rule for any small world: what the big run's judge has decided is not asked again there, proven or junk.** All its saves are alike, so its own tries can't tell.
+  - In the first two seeds (SE-21, PE-21, void) energy lost its mark, because every save was strong and less of it changed nothing. The ceiling run had the same fault. "Strongest" then meant missiles.
+  - With the proven ones held fast, the judge still "proved" 986, 1002 and 1018, which the big run had called junk, in both arms with errands and not in the plain one. They count as strength, and may be why errands spent 46-57% of their tries collecting in the first rooms (plain: 4%).
+- **A weakness of errands' map:** places are positions, and this history has the Lair in shifted copies. One place can be two real rooms, so the cheapest way out joins moves that don't meet.
+- In passing: the first test's SE-12 also stood in the statue room, after 270,011 tries with 294 energy (Kraid dead only).
+
+## --items-return is built in: a byte wrongly marked "changes outside a pickup" is an item byte again at its next new pickup (Dec 23; Josh: yes, passed on by the coordinator; tests, and one live run with two kill -9)
+
+The rule and its evidence: "A pickup taken while dying cost P4 its missile room" above. The flag is gone. Mended first, each with a test that failed:
+- **An old pickup could clear a newer mark:** picked up in try 10, marked in try 11, the first save holding it kept in try 12. Such a waiting pickup is now dropped when the mark comes.
+- **A clock found by a later chunk could count as an item after the next resume:** the facts stored the chunk's frame count for it where the live run had 0. Now 0 in both.
+- **Only a value never picked up before brings a byte back,** not any pickup: the workers report nothing else. Left so and said in the code: the same missile pack again doesn't do it, the next one does.
+
+**What comes back** at the end of old runs: P4's missile room, the only real item. 2 to 7 bytes of pickup history in four of the five old Metroid runs (P4 5, P1 7, OR3 2, F1 4, P3 none): junk that splits item sets. Nothing in Zelda and SMB.
+**Live:** the Morph Ball's byte and missile room marked by hand at 11,016 frames, before anybody had either. A chunk killed -9, one played: the Morph Ball came back at its pickup and was listed; missile room, not picked up, stayed out.
+Another kill and resume: the same archive (dfce879d41c5efb0), the ball still listed.
+**Older runs** go on with their pinned code or as forks (a resume says so); a fork takes the new rule. Facts that hold a byte's mark once per run are widened when opened for writing.
+refA and refB unchanged: no byte comes back in them. No line in MILESTONES: it mends a fault one run is known to have had, and hasn't yet won anything in a long run.
+
+## `wall.py`: what stops a group of saves, in one to two minutes instead of hours; right on 4 of the 5 cases we knew, and a fair "can't say more" on the fifth (Dec 23 ~14:40; tag: tool, unit, 4 busy cores, 2,000 thrown-away tries an arm; ~/metroid-work/wall/out)
+
+From the group's saves it plays the same starts and seeds five ways: their own habits, --odd-tries, even odds, and with the proven supplies lent and cut. The facts give the tries, the habits and who lives where. Nothing is written.
+
+| case, known answer | what it said | seconds | what showed it |
+|---|---|---|---|
+| 55 strong Kraid-dead saves beside the lift, E-1: keeping | **keeping** (likely) | 42-64 | 27 tries reached Brinstar strong, 0 would be kept; 888 stood on new ground, 3 kept; all lost to one with missile room 100 v 95 |
+| 61 strong saves under the blocks of (14,6), first errands seed: buttons | **buttons** (sure) | 46-50 | Up 0.02% a draw; a block changed in 33 of 2,000 tries at even odds, 0 with their own habits; those tries all pressed Up |
+| 24 at (21,7), P1's fork at 8,137M: tries | **tries** (likely) | 66 | 31 tries ever, of 28.4M; 1 in 16 makes a kept step onto new ground |
+| 129 facing Kraid with 20-59 energy, P1 at its end: strength | **strength** (likely) | 43 | 10% of tries die, 0 with energy and missiles lent; he is hurt in 12% and 16% |
+| 425 in the Lair's shaft, F4's end: skill? | **skill** (likely) | 59 | nothing in any arm, no step either; all it can say is "more than 543 tries" (known: 13,000 to 72,000) |
+
+Also F4's first errands seed (SE-21): **supplies**, energy proven in the big run and not on this list.
+
+**Where it was wrong on the way, and mended:** at the lift it first said "tries" (a group too wide, and "enough tries" set too high); in front of Kraid "dying", because saves left alone for 3 s there die, though 90% of their tries don't; at (21,7) "skill", until a goal several tries away was told by steps onto new ground. So the rules were fitted on these five cases: the next cases are its real test.
+
+**What it can't see**
+- Walls more than one try away. From (21,7) it doesn't know that today's rule turns strong saves away at the lift: ask again from there.
+- Why a fight is lost over many saves, but by its steps (hit points, dying).
+- Saves the cap pruned, and finds of these tries competing with each other.
+- A run that proved no supply (older ones): name them with --supplies.
+
+## Errands and --keep-unmatched: ready for their crowd test, and a warning from the pretend games (Dec 23 ~15:00; tag: pretend games 20 seeds a world, 40 for FEW_BEHIND_MANY; a rehearsal of 6M frames an arm on P1's fork; branch errands, 558dad9; ~/metroid-work/errands/MARKS2.md, rehearsal/)
+
+- **The rehearsal passes:** the small worlds' three winning lines, pressed again button by button, are kept in the lift's column, in Brinstar and in row 13 or higher in both arms, and the grader counts them (355 energy, standing after 3 s). The same lines with 30 energy aren't counted. Only energy and missiles are proven. The arms differ in --errands alone.
+- **Errands reach the way out:** strong Kraid-dead saves begin 1.35% of all tries at (21,7) with errands, 0.006% without (17,287 and 16,806 tries).
+- **The warning: --keep-unmatched is slower in two of 14 pretend worlds.** Tries to win, middle seed:
+
+| world | today | --proven-health | --keep-unmatched | errands + --proven-health | errands + --keep-unmatched |
+|---|---|---|---|---|---|
+| TWO_BOSSES | 160 | 160 | **287** (p 0.0015) | 198 | **406** (p 0.0003) |
+| FAR_KEY | 206 | 206 | **282** (p 0.03) | 170 | 194 |
+| SHOT_DOOR_JUNK | never in 19 of 20 | 431 | 337 | 310 | 344 |
+| FEW_BEHIND_MANY | 9,266 | 9,266 | 8,468 | 4,618 (p 1e-6) | 4,736 (p 1e-6) |
+
+  The other ten: no clear difference (p 0.05 or more). About 70 comparisons were made, so FAR_KEY's could be chance; TWO_BOSSES' hardly. A likely reason, not looked at: more saves share each place's tries, so the best one there gets fewer.
+- **So errands' gain in these games doesn't need --keep-unmatched,** and the keep rule has a cost of its own. Its race must look at bosses first.
+- Worker's look before an errand: 519 of 5,528 saves sent (9.4%) ignored the buttons, nearly all game overs, and cost no try.
+- Live saves in 6M frames: 188,000 to 206,270 with errands, to 203,480 without.
+
+## Why --keep-unmatched is slower: its extra saves are worth nothing in TWO_BOSSES and take 34-57% of the tries. --item-age doesn't hide it: that reading compared the wrong pair (Dec 23 ~15:30; tag: pretend games only, 60 to 400 fresh seeds an arm; code 558dad9; ~/metroid-work/errands/TWO-BOSSES.md, tables by two-bosses/table.py from results/)
+
+The warning two entries up is real. Tries to win, middle seed; each line is the same seeds with and without the rule, everything else alike:
+
+| world, seeds | beside | without the rule | with it | | p |
+|---|---|---|---|---|---|
+| TWO_BOSSES, 1000-1299 | nothing | 196 | 364 | 1.86x | 8e-41 |
+| TWO_BOSSES, 1000-1299 | --item-age | 135 | 222 | 1.64x | 2e-27 |
+| TWO_BOSSES, 1000-1299 | errands | 180 | 344 | 1.91x | 3e-41 |
+| TWO_BOSSES, 6000-6399 | nothing | 202 | 372 | 1.84x | 5e-59 |
+| TWO_BOSSES, 6000-6399 | --item-age | 144 | 216 | 1.49x | 9e-33 |
+| TWO_BOSSES, 0-79 | nothing | 194 | 369 | 1.90x | 3e-14 |
+| TWO_BOSSES, 0-79 | --item-age | 147 | 201 | 1.37x | 4e-06 |
+| STRONG_BOSSES, 4000-4059 | nothing | 246 | 610 | 2.47x | 3e-16 |
+| FAR_KEY, 1000-1199 | nothing | 163 | 241 | 1.48x | 9e-05 |
+| FAR_KEY, 1000-1199 | --item-age | 60 | 80 | 1.31x | 0.0001 |
+| FAR_KEY, 1000-1199 | errands | 180 | 212 | 1.18x | 0.03 |
+| FAR_KEY, 2000-2199 | nothing | 204 | 201 | 0.99x | 0.5 |
+| FAR_KEY, 3000-3499 | nothing | 187 | 207 | 1.11x | 0.005 |
+
+(STRONG_BOSSES: TWO_BOSSES with bosses that need 55 energy. "Errands" without the rule run with --proven-health.)
+
+- **Corrects "beside --item-age no loss, 201 v 194"** (trial, 80 seeds, Dec 23): seeds 0-79 give those very numbers, but 194 is today's rule WITHOUT --item-age. With it today's rule takes 147. --item-age speeds up both; the loss stays.
+- **Corrects "it helps with few strong behind many, 4,736 v 9,266"** (said in passing, not in an entry): that is errands' gain (4,618 with --proven-health). The rule alone: 8,468 v 9,266, p 0.77.
+- **The cause.** With one boss dead 34% of tries begin from extra saves (ones today's rule wouldn't have there), with both dead 57%. The exact chance that such a try ends the stage is 0.02-0.04%, against 1-2% from the others, which are all still there. Most extra ones are a boss behind, kept for a little more energy or shots.
+- **Shown by changing one thing at a time** (300 seeds): extra ones kept but never picked, 196 tries (today 200, the rule 350). What they find thrown away: still slow (324 v 338), so they cost by taking tries, not by breeding. Their tries not counted from 0: slower still (434). Only energy proven: 272.
+- **Real Metroid:** the choice shares a place's tries evenly over its saves, so the number of live saves doesn't thin the tax. Every save made at 1 place in 100 through both rules: extra ones would get 44% of tries in P1 (5.2B frames), 29% in F4's own saves. A floor. How many of them are worth something there (the lift's strong ones are) isn't measured.
+- **The mend, tried in a throwaway copy:** keep them, but only errands start from them. TWO_BOSSES with --item-age and errands: 154 (without the rule 133, unmended 214). A world like Kraid's lift, 84 seeds: --proven-health 9,214, the rule 7,110, with the mend 7,477. Being built on branch errands.
+
+## Dreams, second look: lent the Bombs, a small world of its own finds stands on ground nobody had seen, in all three runs; P1 and F1 meet the mark, OR3 misses it narrowly; a red door seen (Dec 23 15:30; tag: throwaway worlds from rebuilt saves, one seed, marks first; ~/metroid-work/dreams/MARKS.md)
+
+Follows "Resting near a front, dreaming in pairs, clearing the list", where dreaming was filed as dropped. It isn't: Josh decides. That test asked for a complete list of locks; this one asks for new ground, his better sign.
+
+**The longer dream.** At a run's first Bombs, up to 10 saves in every room get the item, and ordinary tries go on from their own finds. Only places nobody in the run had stood in are kept (branch closed-ground, --known-ground, --odd-tries). The same world is played as it was, and with another byte changed.
+A map cell counts if a live save still stands there after 3 s without buttons. Table by dreams/report.py; the mark: both control worlds together at most a quarter of the lent one.
+
+| run, thing lent | tries a world | new map cells: lent | new map cells: as it was | new map cells: placebo byte | different cells in the two control worlds | a quarter of lent |
+|---|---|---|---|---|---|---|
+| F1, bombs | 40,001 | 12 | 0 | 1 | 1 | 3 |
+| F1, 5 missiles | 11,201 | 4 | 2 | 2 | 2 | 1 |
+| OR3, bombs | 40,001 | 31 | 1 | 8 | 8 | 7.75 |
+| P1, bombs | 40,001 | 46 | 0 | 0 | 0 | 11.5 |
+
+- **P1 was the first look, so its mark was written after its lent world was read, before its controls:** met. **F1: met. OR3: MISSED**, 8 cells against 7.75 allowed. So by the rule written first "the dream finds openings" stays open.
+- **OR3's control cells came from bytes that do something.** The placebo was another byte of the game per save, never checked. Five of its lines traced (OR3 and F1): four need the changed byte (61 or 800), the fifth went through a red door anybody with missiles can open.
+- **Missiles, F1 at 14M: MARK MET.** Behind the Long Beam's red door at try 476; neither control world was. F1 itself got there at 746M. The pair dream couldn't see red doors at all.
+- How early: the run entered the Bombs' cells 32M to 1,758M frames after the dream's moment. A world costs 11M frames, 6-17 minutes on one core.
+- The lent worlds' lines, played again from their start saves: 89 of 89 stand in the same cell with the Bombs, 1 of 89 without (that red door).
+- **Deep, not wide.** Start saves got 10,842 (P1), 11,289 (OR3) and 620 (F1) of 40,000 tries; the rest went to the dream's own finds. In young F1 even the world as it was found 36,000 new places inside known rooms: count cells, not places.
+
+**The answer key was too loose.** "First crossed by a holder, never by anyone without" can also just say who went first. Lines that crossed one of the 18 locks for the first time were played again with the Bombs taken away (key.py):
+
+| the 18 locks | how many |
+|---|---|
+| need the Bombs (0 of 32-60 lines cross without) | 8 |
+| don't (OR3's red door: 30 of 30 cross without) | 1 |
+| unsure (OR3's (7,22): 5 lines, and a placebo line crossed) | 1 |
+| can't be asked: every line there had been past another lock before | 8 |
+
+| clean lock (needs the Bombs) | first stood behind at try, lent world | in a control world |
+|---|---|---|
+| F1 (14,6) | 18230 | no |
+| P1 (14,6) | 13014 | no |
+| P1 (7,18) | not | no |
+| P1 (14,16) | not | no |
+| P1 (3,16) | 6974 | no |
+| OR3 (14,6) | not | no |
+| OR3 (3,16) | 23690 | no |
+| OR3 (15,23) | 20626 | no |
+
+- Against marks: 9 of the 18 opened was asked (13:58): MISSED with 6. Against the 8 clean ones: the longer dream 5, the picture dream (background changed in 3+ of 300 pairs) 8. That key was made afterwards, so it is no pass.
+- Autopsy of the picture dream's 23 misses, stored results only: 12 second copies of known rooms, 4 elevators, 1 red door, 2 crossed from another floor, 4 with every dream save 70-170 pixels short. "Never under the placebo" takes 29 names to 22 and loses 3 locks.
+
+**As an order for errands: MISSED** (counts, no play). A first lock takes real holders a middle 5,800 / 9,700 / 11,200 tries in random order (F1 / P1 / OR3). The dream's own tries (17,000 for pairs, 10,000+ for the longer one) cost more than any order saves. Over all 18 locks it doesn't pay either.
+A lead, seen after counting: 6 pairs a room (1,700 tries) come to 3,600 / 4,800 / 10,300 with their own tries.
+What it can give instead is what random order can't name: new ground.
+
+**"More" of something** (energy and missiles lent in steps, same saves and buttons, 700 tries of 200 steps an arm a wall):
+
+| | as it is | 130 energy | 230 energy | 60 missiles | placebo |
+|---|---|---|---|---|---|
+| Kraid: health he loses in a try | 0.6 | 2.3 | 2.4 | 0.6 | 0.6 |
+| lower Norfair's lava: pixels from the start | 205 | 267 | 267 | 205 | 205 |
+| control, the bombed floor without Bombs: pixels | 247 | 262 | 264 | 247 | 247 |
+
+- "Needs energy" is said within 50-100 tries (p under 0.001), as marked. **USEFUL: MISSED**, the control says it too. The size tells them apart (x4, +30%, +7%), found afterwards. No kill in 4,900 tries; past 130 energy nothing more shows in a 200-step try.
+
+**Ranked (Josh: a value and how sure it is): MISSED on these results, and too thin to judge.** Value = a draw from the chance that a try finds new ground, less the control's, times the new places behind it. Real places among the first five: 2, 0, 2 (F1 in the middle; mark 3); the placebo got among them in F1 and OR3. Kraid, lava, control come out in that order in 100% of draws.
+In P1 and OR3 the rooms that opened had one hit each: ask again once every room has had its turns. No honest common unit between "opens something" and "more" was found, so each kind gets its own list.
+
+**A placebo must be proven to do nothing.** placebo.py: 400 tries, the same buttons with and without the change, every other byte of memory equal after every step. Bytes 61, 800 and energy fail; of 102 candidates in the three runs 24 passed. The scripts refuse a placebo world without at least 3 such bytes. The controls above were played before this check existed.
+
+**Not tested:** other seeds; other items; missiles in P1 and OR3; that a real holder gets further because of a dream; actions (written, not played). Marks for the next arm (turns by room, a named room closes, an untouched start) and five lines on the split run: MARKS.md 6 and 7.
+
+## --proven-stays asks four times as many bytes, so junk gets proven more often; it isn't kept for good, but in a grown archive for a long time (Dec 23 ~17:00; two to three minutes from saved starts, 2 seeds each)
+
+Seen by a trial's rehearsal at Kraid, which prints what each side's judge has proven: 1004 and 1020 beside energy and missiles, only with the option.
+
+| start | --proven-stays | judgings | bytes asked in each | junk proven: byte and its log odds (the bar is 6.9) |
+|---|---|---|---|---|
+| Kraid, 230 saves | no | 7 | 104 | 4487 five times (+8, +9), 928 once (+8) |
+| Kraid, 230 saves | yes | 7 | 401 | first judging of both seeds: 255 +9, 1004 +9, 1020 +12, 4487 +8; then in one seed 255 +9, 1004 +17, 1020 +21, 1020 +8, 1305 +12 |
+| OR3 at 1,280M | no | 2 | 122 | none |
+| OR3 at 1,280M | yes | 2 | 399 | 812 +8, in one seed |
+| P1 at 985M | no | 2 | 80 | none |
+| P1 at 985M | yes | 2 | 356 | 800 +7, in one seed |
+
+- **What they are:** 1004 and 1020 are 0 or 1 and fall when she shoots: $3EC and $3FC, the same byte of two neighbouring object slots of 16 bytes. 986, 1002 and 1018, which spoiled F4's errands, are another byte of three such slots; 800 and 812 lie in one such slot too. (From the numbers; no disassembly was read.)
+- **It lets go again:** 1004 and 1020 were junk at the second judging in one seed, at the third and fourth in the other. But a byte is asked again only when the archive has made twice the saves: at P1's start after 1.3M more, at OR3's after 2.9M more, about as many as each had made in its whole life. Until then a false proof counts as strength.
+- **Why more:** the bar (1,000 to 1) is the same however many bytes are asked, and the option asks about 400 instead of 100. The two real supplies scored +12 (missiles, at the first judging of 230 saves) and +15 to +21 otherwise; the junk of the grown archives +7 and +8.
+- **Rises tell too, and are read too mildly:** missiles rose in 0-4 of 150-300 tries that moved them, 1004 and 1020 in 1 of 20 up to half. The test counts rises against a byte only past about 1 in 5.
+- **Least mend, not built:** let the bar grow with the number of bytes asked, log(1,000 x asked): about 12.9 at 400. It would have stopped 812, 800, 255, 4487, 928, 1305 and the first 1004 and 1020, and passed both real supplies in the grown archives; missiles at the very first judging would wait for the second. 1004 (+17) and 1020 (+21) would still pass once in one seed.
+- Not shown: how much a false supply costs in kills or frames; that errands' or F4's trouble came from this option (both sides had it).
+- Scripts, logs, table: metroid-work/trial/junk (probe.py, four.sh, table.py). OR3's and P1's judgings are few: 1 in 2 with the option, 0 in 2 without.

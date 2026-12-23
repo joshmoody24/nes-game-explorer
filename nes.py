@@ -49,11 +49,18 @@ def scroll_place(position, grain=1):
     return ("scroll",) + tuple(p // SCREEN for p in position) + tuple(p // int(cell) for p in position)
 
 
+def position_of(place, scroll):
+    """The exact position a BLOCK-wide scroll place stands for, with the scroll of a save there: scroll_place undone. The scroll itself for any
+    other place."""
+    if place[0] != "scroll":
+        return scroll
+    return tuple(b * BLOCK + s % BLOCK for b, s in zip(place[3:5], scroll))
+
+
 def place(position, scroll, memory, settings):
-    """The place of a save in play: its dead-reckoned camera position, the scroll and its memory."""
-    if settings.player_world:
-        return scroll_place(world_position(position, scroll, memory, settings), settings.place_grain)
-    return scroll_place(position) + player_part(player_values(memory, settings))
+    """The place of a save in play: where the player is in the world, from the camera's position, the scroll and the save's memory. One
+    measurement per axis: with a separate player part, the camera and a player byte counted the same move twice."""
+    return scroll_place(world_position(position, scroll, memory, settings), settings.place_grain)
 
 
 def holdings(memory, settings):
@@ -91,6 +98,7 @@ def copy_kind(memory, settings):
 def start_game(emulator):
     """From power-on, waits out the intro and presses START a few times: the way into most NES games, reading nothing.
     What comes after (a menu, a name screen) is left to the explorer's own play."""
+    emulator.load(emulator.power_on)  # whatever was played on it before
     emulator.run(frames=3000)
     for _ in range(4):
         emulator.run(button_mask("START"), frames=5)

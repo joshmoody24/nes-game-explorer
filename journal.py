@@ -66,7 +66,7 @@ class Journal:
             self.rows["hoardings"].append((self.run, self.hoarding_id, self.frames(frames), hoarded, self.chunk, blob))
 
     def looked_for_whereabouts(self, number, saves_made, model, found, frames):
-        """The run looked for how the game keeps its position (go_explore.look_for_whereabouts) and goes by model from its next chunk on."""
+        """The run looked for how the game keeps its position (filing.look) and goes by model from its next chunk on."""
         self.rows["whereabouts"].append((self.run, number, self.frames(frames), self.chunk, saves_made, model, found))
 
     def choose(self):
@@ -75,8 +75,7 @@ class Journal:
         return self.next_try - 1
 
     def tried(self, number, start, chosen_at, worker, frames_at_end=None, new_places=None, died=None, found=None):
-        """A try that ended (or, with no end, one the chunk ended before it finished); found: whether it found something
-        (finds.found_something), which a replay credits as it was decided."""
+        """A try that ended (or, with no end, one the chunk ended before it finished); found: finds.found_something."""
         self.rows["tries"].append((self.run, number, self.chunk, self.archive.rows[start], self.frames(chosen_at),
                                    None if frames_at_end is None else self.frames(frames_at_end), new_places,
                                    None if died is None else int(died), worker, None if found is None else int(found)))
@@ -99,9 +98,9 @@ class Journal:
         else:
             self.rows["labels"].append((self.run, row, *GAME.labels(memory)))
 
-    def outside(self, changed, frames):
-        """Bytes seen changing outside a pickup (Archive.in_play): never item bytes, for the run's later chunks too."""
-        self.rows["outside_pickups"] += [(self.run, int(b), self.frames(frames)) for b in sorted(changed)]
+    def outside(self, changed, at):
+        """Bytes seen changing outside a pickup at the run's frame count at (Archive.in_play): not item bytes, in the run's later chunks too."""
+        self.rows["outside_pickups"] += [(self.run, int(b), at) for b in sorted(changed)]
 
     def acquired(self, row, byte, value, frames):
         self.rows["acquisitions"].append((self.run, self.chunk, row, byte, value, self.frames(frames)))
@@ -167,8 +166,9 @@ class Journal:
             if not self.fork:
                 self.connection.executemany("INSERT OR REPLACE INTO states (run, row, state) VALUES (?, ?, ?)", a.states.take_waiting())
                 self.connection.executemany("DELETE FROM states WHERE run = ? AND row = ?", ((self.run, row) for row in self.retired_before))
-            self.connection.execute("INSERT INTO chunk_codes (run, chunk, core) VALUES (?, ?, ?) ON CONFLICT (run, chunk) DO UPDATE SET core = excluded.core",
-                                    (self.run, self.chunk, os.environ.get("QUICKNES_CORE")))
+            self.connection.execute("INSERT INTO chunk_codes (run, chunk, core, keep_rule) VALUES (?, ?, ?, ?) "
+                                    "ON CONFLICT (run, chunk) DO UPDATE SET core = excluded.core, keep_rule = excluded.keep_rule",
+                                    (self.run, self.chunk, os.environ.get("QUICKNES_CORE"), a.keep_rule))
             packed = lambda kept: zlib.compress(pickle.dumps(kept, pickle.HIGHEST_PROTOCOL), 1)
             evidence = {name: (judge.questions, judge.odds, judge.made) for name in JUDGES for judge in [getattr(a, name)]}
             self.connection.execute("INSERT OR REPLACE INTO tallies (run, at_frames, tally, evidence) VALUES (?, ?, ?, ?)",

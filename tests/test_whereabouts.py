@@ -5,7 +5,8 @@ import struct
 import numpy as np
 import pytest
 
-from explorers import moved
+from nes import BLOCK
+from reckoning import moved
 import whereabouts
 from whereabouts import Axis, Model, Play
 
@@ -91,7 +92,7 @@ def memory_of(size=whereabouts.RAM, **values):
 
 
 def test_nothing_is_kept_after_a_layer_change_until_the_player_moves():
-    follower = whereabouts.Follower(Model((Axis(PAGE, 1, FINE), None), (SONG,)), (PLAYER,), MemoryOnly, memory_of(SONG=1, PLAYER=5), (0, 0), moved)
+    follower = whereabouts.Follower(Model((Axis(PAGE, 1, FINE), None), (SONG,)), (PLAYER,), MemoryOnly, memory_of(SONG=1, PLAYER=5), (0, 0))
     walks, dies, lies, starts_again, walks_on = (1, 6), (0, 6), (0, 6), (1, 9), (1, 10)
     def sure(song, player):
         follower.step(memory_of(SONG=song, PLAYER=player))
@@ -110,13 +111,13 @@ def test_a_try_is_followed_to_where_the_model_puts_it(model):
     memories[:, [DIRECTION, LAYER, SONG]] %= 3
     order = rng.integers(500, size=2000)
     position, before = (1000, 2000), MemoryOnly.scroll(memories[order[0]].tobytes())
-    follower = whereabouts.Follower(model, (), MemoryOnly, memories[order[0]].tobytes(), position, moved)
+    follower = whereabouts.Follower(model, (), MemoryOnly, memories[order[0]].tobytes(), position)
     for memory in memories[order[1:]]:
         scroll = MemoryOnly.scroll(memory.tobytes())
-        position, known = model.position(memory, scroll, moved(position, before, scroll))
+        position, known = model.position(memory, scroll, moved(position, before, scroll, BLOCK))
         before = scroll
         follower.step(memory.tobytes())
-        assert (follower.position, follower.scroll) == (position, whereabouts.scroll_at(model, position, scroll))
+        assert (follower.position, follower.scroll) == (position, whereabouts.scroll_at(model.text(), position, scroll))
         assert known or not follower.sure
 
 

@@ -7,11 +7,11 @@ import hoard
 from choice import Attention, Crowds, Looks
 from supplies import GEAR_QUESTIONS, Evidence
 from column import Column
-from explorers import anchored
 from grading import Rooms
 from history import History
 import keep
-from keep import Kept, Visit, beats
+from keep import Kept, Visit
+from reckoning import anchored
 from routes import Routes
 from shared_places import WorkerLog
 from states import Store, pack, unpack
@@ -52,16 +52,16 @@ class Archive:
     retired_rows: list = field(default_factory=list)  # facts rows retired since journal.py last took them
     hoard_list: str = ""  # the current hoard list (rehoard); every live save's supplies follow it
     tally: dict = None  # how kept saves' bytes changed (hoard.count): what the list is learned from
-    anchors: dict = field(default_factory=dict)  # look after a room load -> origin, first sighting wins (see explorers.recognise)
+    anchors: dict = field(default_factory=dict)  # look after a room load -> origin, first sighting wins (see reckoning.recognise)
     anchor_log: list = field(default_factory=list)  # (look, origin) in the order adopted: what workers sync from
-    in_play: set = None  # bytes seen changing outside a pickup, never item bytes (hoard.item_bytes): None until the first chunk
+    in_play: dict = None  # byte -> when it was seen changing outside a pickup: not an item byte (hoard.item_bytes). None until the first chunk
     attention: Attention = field(default_factory=Attention)
     crowds: Crowds = field(default_factory=Crowds)
     looks: Looks = field(default_factory=Looks)
     rooms: Rooms = field(default_factory=Rooms)
     history: History = field(default_factory=History)
     worker_log: WorkerLog = field(default_factory=WorkerLog)
-    keep_rule: str = keep.RULE  # how a place's saves compete; a replay uses the one its run pinned (keep.rule_of)
+    keep_rule: str = keep.RULE  # how a place's saves compete; a replay uses each chunk's own (replay.rules)
 
     def watchers(self):
         return self.attention, self.crowds, self.looks, self.rooms, self.history, self.worker_log
@@ -90,7 +90,7 @@ class Archive:
         held = hoard.shared(held)
         visit = Visit(held, self.length(path), copy_kind)
         here = self.index.get(place, [])
-        if self.history.beats(place, visit) or any(beats(self.visit(i), visit) for i in here):
+        if self.history.beats(place, visit):
             return None
         kept_out, retired = keep.contest(self.keep_rule, visit, [self.visit(i) for i in here], self.hoard_list)
         if kept_out:

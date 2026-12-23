@@ -1,11 +1,43 @@
 # Waiting for Josh's acknowledgement
 
+Live ideas are in IDEAS.md.
+
 Every idea dropped, parked, or pivoted away from goes here the moment it happens, with why. Claude may change direction
 without asking, but each entry stays here, and is shown to Josh again, until he acknowledges it. Acknowledged entries
 move to the bottom with the date.
 
+## Refactors to acknowledge
+
+Each moved code without changing how a run plays or what it keeps. Josh needn't approve them beforehand; they stay here until he has seen them.
+
+- **Dec 23: "where am I" is one object** (6f3654c, 5cd564d).
+  - *Moved:* dead reckoning, from explorers.py to reckoning.py.
+  - *Interface:* made from a save, its position and the known looks; `step(state)` after each step, `lose()` when the game waited; then read `position`, `scroll` and `sure`.
+  - *Simpler:* `explore()` went from 137 lines to 111, with about ten loose variables fewer. Position from the game's own bytes becomes a second object of the same shape.
+  - *Unchanged:* refA and refB; 600 tries from OR3's saves found the same to the byte; no slower (18.62 against 18.68 microseconds a frame). Two fresh reviewers replayed 44,000 made-up tries against the old code.
+- **Dec 23: one way in for a try's finds** (76c38c3, 9781817).
+  - *Moved:* from the middle of `explore_chunk()` to `finds.take_in`.
+  - *Interface:* the archive and a finished try in, the saves it kept out; each is also handed on at once, while it is the newest.
+  - *Simpler:* `explore_chunk()` went from 169 lines to 149. A trial can plant a known win by the same way real finds take, so its check can't drift from the real thing.
+  - *Unchanged:* refA and refB; live equals replayed.
+- **Dec 23: who stays at a place is asked in one function** (7fcaa1a).
+  - *Moved:* the check "does anybody here beat it?" from archive.py and wall.py into `keep.contest`.
+  - *Interface:* a save and those at its place in; whether it is kept out, and whom it retires, out.
+  - *Simpler:* a new keep rule is written in keep.py and nowhere else.
+  - *Unchanged:* refA and refB; a reviewer compared 200,000 random contests.
+- **Dec 23: six options nobody ever gave are gone** (4f72597): --hoard-list, --player-bytes, --player-y-screen, --player-x-scrolled, --player-per-axis, --player-world. The run finds these by itself. *Unchanged:* refA and refB.
+- **Dec 23: ARCHITECTURE.md** says in seven sentences how the explorer works, which file decides what, and what our words mean. tests/test_boundary.py fails when a file imports what it must not know.
+
 ## Not yet acknowledged
 
+- **Dec 23: "work songs" dropped (tries that loop a made-up tune of random buttons; branch work-songs, never merged).** Good on P1's doors and at Kraid, but it missed both marks on a second history (F1's door 3 of 6 forks, p 0.023 against a mark of 0.01; Kraid x0.6).
+  The looping wasn't what helped. What was left without it, --odd-tries (hold one random button, or press at even odds), does better and is still open: it held up in normal play from whole archives, where --even-draw failed (FINDINGS "--odd-tries holds up"). FINDINGS "Work songs dropped".
+- **Dec 23: two ideas for spending tries where they matter dropped, each by its own test; dreaming is NOT dropped.** *Resting near a front*: middle gain 10 energy, mark 150. *Dreaming* (your idea): alive, being tested as a hint for where new
+  ground lies, not as a complete list of locks: lent the Bombs, a small world stood on 12-46 map cells nobody had seen in each of three runs; P1 and F1 meet the mark, OR3 misses it narrowly (FINDINGS "Dreams, second look"). *Clearing the list*: no more rooms than ordinary tries from the first Ice Beam holders, and no tries at all for the strong saves at two fronts. Each left a lead: resting
+  comes back if the judge learns a supply's low digit, clearing if a rule also asks how strong the traveller is. FINDINGS "Resting near a front, dreaming in pairs, clearing the list".
+- **Dec 23: --blank-looks parked, not merged** (branch empty-look, 196897c, default off: a save showing no sprite is as common as its background's colours, not as every blank screen). Blank saves weigh 12,000 times less than they
+  should, but in P1 the restarted Kraid save stays starved by its old ground whatever its look. It comes back if --item-age becomes the way runs are played, or if a run with it again keeps a restarted save that gets no tries: first score it
+  with --item-age on a run it wasn't tuned on. Also open, not started: SMB runs end up in two-player mode, where a death costs 174 s of Luigi standing still. FINDINGS "Blank screens cost a save 12,000-fold".
 - **Dec 22: two cures for lost button habits parked, neither tested.** *A fresh start at a new item ("gain")*: the floor of (14,6) it was meant for is first an attention problem (P1's Ice holders got 46 tries there), and the
   debt test is on that. *A steady pull of every line's odds back towards even*, one rule in place of the even draw: marks written, no try played. Either comes back if lines at a wall still lack a button once they get
   tries. How to run them: ~/metroid-work/attention/pull/HANDOVER.md.
@@ -437,6 +469,7 @@ Live (6):
 - lean, suite: started today (storage format; central benchmark suite).
 - keep-at-rest: judged next by the central suite (FINDINGS "newest-half smoke" entry; guard stopped at 3 of 10 pairs).
 - newest-half: contains keep-at-rest; one smoke seed, not raced (FINDINGS "--newest-half: built").
+- --proven-health (branch proven-health-2, raced at ed62602; proven-health-cases has it on the main of Dec 23 with two new suite cases): WON strong-toward-kraid 67-4, no bad spot, not merged: --keep-unmatched, which keeps P4's Ridley kill as well and also mends Kraid's lift, is to take its place. If that one fails its race, this is ready (FINDINGS "--proven-health", Dec 23).
 - settled-health: raced even (34-33). Folded into --proven-first (branch proven-health), not merged; the old branch needn't be.
 - --proven-first: PARKED, never raced. Fails two of its own bars offline, and its branch calls the old judge, since deleted. The dying-save fix (settled-health) is parked with it: right, but even in play (FINDINGS "The keep rule: junk").
 - --extra-saves (keeping a second save per supply): DROPPED. Lost its race 34-49, and 2-5 on another run's row 7 (FINDINGS "--extra-saves: DROPPED"). Branch extra-saves (f304320) stays unmerged for reading.
@@ -543,4 +576,12 @@ explain a loss that five seeds didn't confirm.
 opens red doors 26 v 1, but loses at Ridley (about 0.7x) and went 7 v 16 from Metroid's power-on, which failed the rule set beforehand by one duel. The first two stay on main, off by default, while P2 runs with them;
 their deletion is decided Dec 23. Come back to it if a run stalls at a red door (FINDINGS "Verdict on --lend-even").
 
+**Dropped Dec 23 (aim):** calls for help (on a coin flip, start from the nearest stronger save back along the picked save's line). 3x better in a pretend world, but on P1's real archive it sends 0.002-0.019% of tries to the strong saves at (15,6),
+where 0.3% was the mark: the nearest stronger save stands right beside the front. Never built into the explorer (FINDINGS "Calls for help on real archives").
+
 **Deleted Dec 23 (Josh: yes):** `--pair-fresh`, `--pair-power`, `--thin-interior`, `--place-tries` and `--keep-by`, never raced in the suite. The code as it was: c8a1477.
+
+**Dropped Dec 23 (errands), two side ideas:** turns over kinds (item sets) first, which doesn't bring tries to the Ice front (0-0.18% where 0.3% was the mark) and costs the Kraid front two thirds; and "a byte that rises only together with a commoner one is junk", which removes no kind and would drop both boss flags.
+**Parked:** refilling energy as an errand of its own; "rest near the front" was that, and failed. Errands themselves are alive: they passed their first test (FINDINGS "Errands get strong Kraid-dead saves out").
+
+**Held Dec 23 (errands on F4):** after one valid seed an arm (errands 0 of 1, plain small world 1 of 1), for the new test tools. It goes on through `trial`, once a small world no longer asks the supply judge again. Not dropped. The placebo waits until errands pass there. FINDINGS "Errands on a second history (F4)".

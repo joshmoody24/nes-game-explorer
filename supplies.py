@@ -129,8 +129,9 @@ def answers(settings, asked):
 
 def reach(emulator, settings, state, buttons):
     """How far pressing buttons gets: (whether the game still listens at the end, how many places it saw). Dying is neither."""
-    from explorers import frozen, moved
+    from explorers import frozen
     from nes import BLOCK
+    from reckoning import moved
     profile = game.current()
     emulator.load(state)
     scroll = position = emulator.scroll(state)

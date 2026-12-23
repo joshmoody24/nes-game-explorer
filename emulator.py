@@ -82,6 +82,9 @@ TURBO = 1 << 15  # not a real button: Emulator.run presses A and B for only the 
 TURBO_BUTTONS = button_mask("A", "B")
 
 
+_game_in = {}  # core file -> the ROM last opened in it
+
+
 class Emulator:
     """
     One emulator per process: libretro cores keep their state in globals, so a second instance in
@@ -111,6 +114,8 @@ class Emulator:
         self._rom = open(rom_path, "rb").read()
         game = GameInfo(rom_path.encode(), ctypes.cast(ctypes.c_char_p(self._rom), ctypes.c_void_p),
                         len(self._rom), None)
+        self._core_path, self._rom_path = map(os.path.realpath, (core_path, rom_path))
+        _game_in[self._core_path] = self._rom_path  # before it loads: a ROM that fails to has changed the core too
         if not self._core.retro_load_game(ctypes.byref(game)):
             raise RuntimeError(f"Core {core_path} failed to load {rom_path}")
         self._core.retro_serialize_size.restype = ctypes.c_size_t
@@ -118,14 +123,11 @@ class Emulator:
         self._core.retro_get_memory_size.restype = ctypes.c_size_t
         self.state_size = self._core.retro_serialize_size()
         self._state_buffer = ctypes.create_string_buffer(self.state_size)
-        ram_pointer = self._core.retro_get_memory_data(SYSTEM_RAM)
-        ram_size = self._core.retro_get_memory_size(SYSTEM_RAM)
-        if not ram_pointer or ram_size != 2048:
+        if (ram_size := self._core.retro_get_memory_size(SYSTEM_RAM)) != 2048 or not self._core.retro_get_memory_data(SYSTEM_RAM):
             raise RuntimeError(f"Core {core_path} exposes no 2 KB system RAM (got {ram_size} bytes)")
-        # A live view: it always shows the current RAM, no copying.
-        self.ram = np.ctypeslib.as_array(ctypes.cast(ram_pointer, ctypes.POINTER(ctypes.c_uint8)), (ram_size,))
         # The core doesn't expose cartridge RAM ($6000-$7FFF) directly, but save states include it.
-        blocks = state_blocks(self.save())
+        self.power_on = self.save()  # the game as switched on
+        blocks = state_blocks(self.power_on)
         if "SRAM" not in blocks:
             raise RuntimeError(f"Save states from {core_path} have no cartridge RAM block")
         # Every state from this core and game has the same layout, so the offsets are found once.
@@ -134,6 +136,22 @@ class Emulator:
         self._nametable_slice = slice(blocks["NTAB"][0], sum(blocks["NTAB"]))
         self._ppu_start = blocks["PPUR"][0]
         self._blocks = blocks
+
+    @property
+    def holds_its_game(self):
+        """Not once another game was opened in this process's one core: every read and press would be of that one."""
+        return _game_in[self._core_path] == self._rom_path
+
+    @property
+    def ram(self):
+        """The current system RAM, not copied. Asked of the core each time: it moves when the game is opened again, and an older view then read
+        freed memory (wall's look, Dec 23)."""
+        self._check_game()
+        return np.ctypeslib.as_array(ctypes.cast(self._core.retro_get_memory_data(SYSTEM_RAM), ctypes.POINTER(ctypes.c_uint8)), (2048,))
+
+    def _check_game(self):
+        if not self.holds_its_game:
+            raise RuntimeError(f"this emulator opened {self._rom_path}, and since then {_game_in[self._core_path]} was opened in the same core: open it again")
 
     @property
     def _pixel_format(self):
@@ -147,6 +165,7 @@ class Emulator:
         """Holds buttons for frames frames. The loop runs in C. With TURBO set, A and B are let go for the second
         half: most games act once per press, so holding fire fires once. picture=True draws the last frame (see
         picture()); drawing every frame costs ~7x."""
+        self._check_game()
         if buttons & TURBO:
             held = buttons & ~TURBO
             pressed = frames // 2
@@ -163,6 +182,7 @@ class Emulator:
             self._shim.shim_run(self._retro_run, buttons, frames)
 
     def save(self):
+        self._check_game()
         if not self._core.retro_serialize(self._state_buffer, self.state_size):
             raise RuntimeError("Save state failed")
         return self._state_buffer.raw
@@ -202,6 +222,7 @@ class Emulator:
         return x, min(y, 479)
 
     def load(self, state):
+        self._check_game()
         if not self._core.retro_unserialize(state, len(state)):
             raise RuntimeError("Load state failed")
 

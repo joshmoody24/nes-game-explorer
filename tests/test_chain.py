@@ -12,6 +12,11 @@ import go_explore
 import facts
 import hoard
 import keep
+from finds import Taken
+
+
+def kept_save(index, step, memory):
+    return Taken(index, new=False, state=b"", memory=memory, player=(None, None), step=step)
 
 
 def tally_with_gained(gained, size=4096):
@@ -30,9 +35,9 @@ def test_an_acquisition_waits_for_the_first_kept_save_holding_exactly_its_value(
     rows = list(range(100, 110))
     pending, acquired = set(), {}
     pickup = SimpleNamespace(acquired=[(1, 16)])  # its try kept no save holding it
-    assert go_explore.confirm_acquisitions(pending, pickup, [(1, 5, memory(0))], acquired, rows) == []
+    assert go_explore.confirm_acquisitions(pending, pickup, [kept_save(1, 5, memory(0))], acquired, rows) == []
     later = SimpleNamespace(acquired=[])
-    assert go_explore.confirm_acquisitions(pending, later, [(2, 9, memory(20)), (3, 7, memory(16))], acquired, rows) == [(103, 1, 16)]
+    assert go_explore.confirm_acquisitions(pending, later, [kept_save(2, 9, memory(20)), kept_save(3, 7, memory(16))], acquired, rows) == [(103, 1, 16)]
     assert pending == set()
 
 
@@ -53,7 +58,7 @@ def test_an_item_bit_below_the_highest_is_still_an_acquisition():
     pending, acquired, noted = set(), {}, []
     for value, row in ((16, 100), (20, 101), (17, 102), (16, 103)):
         try_ = SimpleNamespace(acquired=[(1, value)])
-        noted += go_explore.confirm_acquisitions(pending, try_, [(row - 100, 3, memory(value))], acquired, list(range(100, 110)))
+        noted += go_explore.confirm_acquisitions(pending, try_, [kept_save(row - 100, 3, memory(value))], acquired, list(range(100, 110)))
     assert noted == [(100, 1, 16), (101, 1, 20), (102, 1, 17)]
     seen = explorers.seeing((np.array([16], np.uint8),) * 2, np.array([20], np.uint8))  # a worker that saw both
     assert explorers.brings(np.array([17], np.uint8), seen).tolist() == [True]
@@ -112,10 +117,10 @@ def test_run_py_tidies_chunk_folders_only_and_stops_its_leftovers(tmp_path):
 
 
 def test_a_name_table_flip_is_no_camera_move():
-    import explorers
-    assert explorers.camera_move((0, 0), (0, 240)) == (0, 0) and explorers.camera_move((0, 0), (8, 0)) == (8, 0)
-    assert explorers.camera_move((500, 0), (4, 0)) == (16, 0)  # the short way round
-    assert not explorers.room_load((0, 0), (256, 0)) and explorers.room_load((0, 0), (100, 0))
+    import reckoning
+    assert reckoning.camera_move((0, 0), (0, 240)) == (0, 0) and reckoning.camera_move((0, 0), (8, 0)) == (8, 0)
+    assert reckoning.camera_move((500, 0), (4, 0)) == (16, 0)  # the short way round
+    assert not reckoning.room_load((0, 0), (256, 0)) and reckoning.room_load((0, 0), (100, 0))
 
 
 def test_run_py_refuses_to_move_a_run_back_to_older_code_unless_told(tmp_path, capsys):
@@ -264,6 +269,55 @@ def test_item_bytes_are_pickup_bytes_that_stay_not_ammo():
     assert hoard.item_bytes(tally, freezes) == [1]
 
 
+@pytest.mark.parametrize("events, marked", [
+    ([("mark", 5), ("pickup", 9)], False),  # P4's missile room: marked when she died on a pickup's step
+    ([("pickup", 3), ("mark", 5)], True),
+    ([("mark", 5), ("pickup", 9), ("mark", 12)], True),  # a list that records doors too
+    ([("mark", 5), ("pickup", 9), ("mark", 9)], True),  # one try's
+    ([("mark", 0), ("pickup", 9)], True)])  # a clock: it changed while nobody played
+def test_a_byte_marked_outside_a_pickup_returns_with_a_later_pickup(tmp_path, events, marked):
+    c = facts.connect(tmp_path / "facts.sqlite")
+    parent = facts.new_run(c, "a run")
+    child = facts.new_run(c, "its fork", parent_run=parent)
+    with c:
+        for event, at in events:
+            facts.append(c, "outside_pickups", {"run": [parent], "byte": [4218], "at_frames": [at]}) if event == "mark" else facts.append(
+                c, "acquisitions", {"run": [parent], "chunk": [0], "row": [0], "byte": [4218], "value": [at], "at_frames": [at]})
+    for run in (parent, child):
+        assert (4218 in (facts.outside_pickups(c, run) or {})) == marked
+
+
+def test_a_pickup_made_before_a_mark_but_confirmed_after_it_doesnt_bring_the_byte_back():
+    """Three tries: picked up, changed outside a pickup, the first kept save holding it."""
+    from types import SimpleNamespace
+    memory = np.zeros(8192, np.uint8)
+    memory[4218] = 5
+    pending, acquired, in_play = set(), {}, {}
+    came_back = []
+    for at, (picked_up, changed, kept) in enumerate([([(4218, 5)], (), []), ((), {4218}, []), ((), (), [kept_save(0, 3, memory)])], start=10):
+        try_ = SimpleNamespace(acquired=picked_up, in_play=changed)
+        came_back += [b for _, b, _ in go_explore.confirm_acquisitions(pending, try_, kept, acquired, [100]) if hoard.returned(in_play, b)]
+        in_play |= dict.fromkeys(go_explore.newly_outside(try_, in_play, pending), at)
+    assert not came_back and in_play == {4218: 11}
+
+
+def test_facts_from_when_a_byte_was_marked_once_take_it_again(tmp_path):
+    c = facts.connect(tmp_path / "facts.sqlite")
+    with c:
+        facts.append_blocks(c, 1, 0, [facts.Block.of("saves", {"row": [0], "place": ["('scroll', 0, 0, 0, 0)"]})])  # SQLite won't rename a table beside packed ones
+    c.execute("DROP TABLE outside_pickups")
+    c.execute("CREATE TABLE outside_pickups (run INTEGER, byte INTEGER, at_frames INTEGER, PRIMARY KEY (run, byte))")
+    c.execute("INSERT INTO outside_pickups VALUES (1, 4230, 5), (1, 7, 0)")
+    c.commit()
+    c.close()
+    for _ in range(2):
+        c = facts.connect(tmp_path / "facts.sqlite")
+        with c:
+            facts.append(c, "outside_pickups", {"run": [1], "byte": [4230], "at_frames": [9]}, otherwise="IGNORE")
+        assert c.execute("SELECT byte, at_frames FROM outside_pickups ORDER BY rowid").fetchall() == [(4230, 5), (7, 0), (4230, 9)]
+        c.close()
+
+
 def test_item_bytes_leave_out_bytes_seen_changing_outside_a_pickup():
     import numpy as np
     import hoard
@@ -334,7 +388,7 @@ def test_a_child_run_drops_an_item_byte_its_parent_drops(tmp_path):
         c.execute("INSERT INTO outside_pickups (run, byte, at_frames) VALUES (?, 4230, 100)", (run,))
     assert set(go_explore.item_list(c, run)) == {4215}
     assert set(go_explore.item_list(c, archive)) == {4215}
-    assert facts.outside_pickups(c, archive) == {7, 4230}  # what its explorer takes up at its next chunk (go_explore.explore_chunk)
+    assert facts.outside_pickups(c, archive).keys() == {7, 4230}  # what its explorer takes up at its next chunk (go_explore.explore_chunk)
     assert facts.outside_pickups(c, facts.new_run(c, "a run before its first chunk")) is None
 
 
@@ -411,7 +465,7 @@ def test_a_run_refuses_a_changed_option(tmp_path):
         go_explore.pin_policy(connection, run, dataclasses.replace(policy, item_age=True))
 
 
-NEWER = ["gear_items", "plain_tries", "borrow_habits", "even_draw", "item_age", "proven_stays"]
+NEWER = ["gear_items", "plain_tries", "borrow_habits", "even_draw", "odd_tries", "item_age", "proven_stays"]
 
 
 @pytest.mark.parametrize("name", NEWER)
@@ -457,7 +511,7 @@ def test_a_run_that_never_named_an_option_now_the_behaviour_goes_on_only_if_poli
             go_explore.pin_policy(connection, run, all_off())
 
 
-@pytest.mark.parametrize("option", ["plain_tries", "borrow_habits", "even_draw"])
+@pytest.mark.parametrize("option", ["plain_tries", "borrow_habits", "even_draw", "odd_tries"])
 def test_a_run_keeps_its_bare_ward_options(tmp_path, option):
     connection = facts.connect(tmp_path / "facts.sqlite")
     run = facts.new_run(connection, "test")
@@ -479,6 +533,15 @@ def test_a_run_resumes_after_an_option_is_built_in_only_if_it_had_it_on(tmp_path
     facts.update_run(connection, run, policy=json.dumps(go_explore.as_noted(policy) | {built_in: False}))
     with pytest.raises(SystemExit):
         go_explore.pin_policy(connection, run, policy)
+
+
+def test_a_run_kept_by_the_rule_before_higher_counters_goes_on_only_as_a_fork(tmp_path):
+    connection = facts.connect(tmp_path / "facts.sqlite")
+    run = facts.new_run(connection, "P4")
+    facts.update_run(connection, run, policy=json.dumps(go_explore.as_noted(all_off()) | {"keep_rule": keep.NESTED_ITEMS}))
+    with pytest.raises(SystemExit, match="another rule"):
+        go_explore.pin_policy(connection, run, all_off())
+    assert keep.rule_of(facts.policy(connection, run)) == keep.NESTED_ITEMS  # what replays it, for a fork too
 
 
 @pytest.mark.parametrize("noted, refusal", [({}, "every save none beats"), ({"one_per_place": False, "records": True}, "every save none beats"),

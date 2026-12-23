@@ -1,14 +1,6 @@
 """
-The explorer's words, and the functions that read them out of a place. Places are plain tuples, so they pickle as
-plain data and work as dictionary keys; these functions are the only code that knows their layout.
-
-save      a game state plus the buttons that reached it from the start state
-place     where a save is, not what it holds: saves at the same place compete (keep.beats)
-room      a place's coarse part (see room_of)
-holdings  what a save holds (see GAME.holdings; the facts column is supplies): spendable things (missiles, energy), and its items bit by bit
-          (hoard.item_entries). Of two saves at one place, the one holding at least as much of everything is kept
-new       a save at a place not yet seen holding its item set: a new item makes the whole map new again
-          (archive.Archive.offer)
+What a place's tuple says (ARCHITECTURE.md has the words). Places are plain tuples, so they pickle as plain data and work as dictionary keys; these
+functions and nes.py, which makes them, are the only code that knows their layout.
 """
 import ast
 

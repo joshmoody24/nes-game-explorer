@@ -36,8 +36,8 @@ from archive import JUDGES, Archive
 from controls import FRAMES_PER_STEP, actions
 from emulator import Emulator
 from places import room_of
+from replay import SMALL_TABLES
 
-SMALL = ("hoardings", "tallies", "acquisitions", "outside_pickups")  # per run: what a fork reads beside the archive
 # Attributes older starts hold that later code dropped, by Archive field ("archive": its own).
 GONE = {"attention": ("found", "took_over"), "crowds": ("live_at", "tried_at", "entries_of_group", "stood", "pair_tries", "pairs_of"),
         "archive": ("thin_grain",)}
@@ -56,7 +56,7 @@ def write(connection, run, archive, path):
     with closing(facts.connect(partial)) as target:
         with target:
             copy_rows(connection, target, "runs", f"id IN ({marks(lineage)})", lineage)
-            for table in SMALL:
+            for table in SMALL_TABLES:
                 copy_rows(connection, target, table, f"run IN ({marks(lineage)})", lineage)
             copy_rows(connection, target, "states", "run = ?", (run,))
             copy_rows(connection, target, "dictionaries", "1", ())
@@ -73,7 +73,7 @@ def opened(path, connection):
     start = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
     run, blob = start.execute("SELECT run, archive FROM archive").fetchone()
     with connection:
-        for table in ("runs", *SMALL, "dictionaries"):
+        for table in ("runs", *SMALL_TABLES, "dictionaries"):
             copy_rows(start, connection, table, "1", ())
     archive = unpacked(blob)
     archive.states.connection = start
@@ -205,15 +205,14 @@ def cut_at(full, cut, run, frames):
     with cut:
         copy_rows(full, cut, "runs", "1", ())
         copy_rows(full, cut, "dictionaries", "1", ())
-        for table, at in {"saves": "found_at_frames", "retirements": "at_frames", "tries": "chosen_at_frames", "hoardings": "at_frames",
-                          "acquisitions": "at_frames", "outside_pickups": "at_frames", "anchors": "at_frames"}.items():
+        for table in (*WHEN, *(table for table in SMALL_TABLES if table != "tallies")):  # the tally is counted again (replayed)
             readable(full, run, table, frames)
             writable(cut, table)
-            in_time = f"{at} <= {int(frames)}" + (f" AND chunk <= {chunk}" if "chunk" in facts.TABLES[table] else "")
+            in_time = " AND ".join(f"{column} <= {limit}" for column, limit in ((WHEN.get(table, "at_frames"), int(frames)), ("chunk", chunk)) if column in facts.TABLES[table])
             copy_rows(full, cut, table, f"run = ? AND {in_time} ORDER BY rowid", (run,))
         cut.execute("UPDATE tries SET frames_at_end = NULL, new_places = NULL, died = NULL, found = NULL WHERE frames_at_end > ?", (frames,))
         for parent in lineage_of(full, run)[1:]:
-            for table in SMALL:
+            for table in SMALL_TABLES:
                 copy_rows(full, cut, table, "run = ?", (parent,))
 
 
@@ -376,10 +375,9 @@ def copy_lineage(full, target, run, start, frames=None):
     with target:
         copy_rows(full, target, "runs", f"id IN ({marks(lineage)})", lineage)
         copy_rows(full, target, "dictionaries", "1", ())
-        for table in (*SMALL, "anchors"):
-            if table != "anchors":  # a fresh run reads only the run's own
-                copy_rows(full, target, table, f"run IN ({marks(lineage[1:])})", lineage[1:])
-            copy_rows(full, target, table, "run = ?" + ("" if frames is None else f" AND at_frames <= {int(frames)}") + " ORDER BY rowid", (run,))
+        for table in SMALL_TABLES:
+            copy_rows(full, target, table, f"run IN ({marks(lineage[1:])})", lineage[1:])
+            copy_rows(full, target, table, "run = ?" + ("" if frames is None or "at_frames" not in facts.TABLES[table] else f" AND at_frames <= {int(frames)}") + " ORDER BY rowid", (run,))
         with closing(sqlite3.connect(f"file:{start}?mode=ro", uri=True)) as made:
             if frames is not None and not target.execute("SELECT 1 FROM tallies WHERE run = ?", (run,)).fetchone():
                 copy_rows(made, target, "tallies", "run = ? AND at_frames <= ?", (run, frames))

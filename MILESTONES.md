@@ -49,6 +49,9 @@ one-line claim, the evidence, and where the details are. Experiments that didn't
   setup but not yet shown in single runs (FINDINGS "Item sets by default"). Rechecked on the current long-lived run.py (30 s
   chunks, 8 seeds): 8/8 past the passage vs plain 2/8, rooms 13-14 vs 9 (p < 0.001); plain spends only 0-18% of its
   tries on Morph Ball saves there. Merged as the default (chain-v4 02ff1d2). FINDINGS "Item sets on the current run.py".
+- **A higher item counter is more items** (Dec 23, commit 2976748). A place's save with more missile room or another tank now wins; items were only counted, so it tied and junk bytes decided. Main killed Ridley
+  and threw the save away: 77 kills made and 3 kept in stored races. In the race this rule won 18 v 0 there and kept 18 of 18 kills, main none of 28. No harm shown at five other spots in two hours, but one half as
+  fast would have been missed about every second time; Kraid even with main, 7 v 15 against --refill-prior. FINDINGS "A higher item counter is more items".
 
 ## Game progress
 

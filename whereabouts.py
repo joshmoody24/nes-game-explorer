@@ -8,7 +8,7 @@ the byte that holds the scroll (none in a game that only flips from screen to sc
 replaced and without which one position shows two pictures.
 
 Every claim is checked against the picture chip: how far the scroll travelled, and what the screen shows. What doesn't
-add up is no answer (learned returns None), and the run goes on with dead reckoning (explorers.moved).
+add up is no answer (learned returns None), and the run goes on with dead reckoning (reckoning.py).
 """
 import collections
 import dataclasses
@@ -24,7 +24,8 @@ import numpy as np
 import zstandard
 
 from looks import visible
-from nes import SCREEN_SIZE
+from nes import BLOCK, SCREEN_SIZE
+from reckoning import moved
 
 SIZE = np.array(SCREEN_SIZE)
 TILE = 8
@@ -115,9 +116,10 @@ def _patch(model, values):
     return tuple(number * PATCH * size if axis else 0 for axis, size in zip(model.axes, SCREEN_SIZE))
 
 
-def scroll_at(model, position, scroll):
-    """The scroll a position goes with (nes.world_position): on an axis model reads, from the game's own byte, which can
-    be a step ahead of the picture chip's."""
+def scroll_at(text, position, scroll):
+    """The scroll a position goes with (nes.place, nes.world_position) under Settings.whereabouts text: on an axis its model reads, from the
+    game's own byte, which can be a step ahead of the picture chip's."""
+    model = read(text)
     return scroll if model is None else tuple(p % size if axis else s for axis, p, size, s in zip(model.axes, position, SCREEN_SIZE, scroll))
 
 
@@ -132,18 +134,22 @@ def read(text):
 
 
 class Follower:
-    """Where a try is, step by step from its start save, by the game's own bytes: position and scroll as Model.position and
-    scroll_at have them, and whether a save may be kept there (sure). Every step asks and few bring anything new, so each
+    """What reckoning.Reckoning is, by the game's own bytes: where a try is, step by step from its start save: position and scroll as
+    Model.position and scroll_at have them, and whether a save may be kept there (sure). Every step asks and few bring anything new, so each
     axis is worked out once for all steps that hold the same bytes.
 
     No save is kept after the layer changed until the player has moved: Zelda's song, which tells its caves apart, also
     stops at a death, so every spot looked new to a dying player (38% of a run's live saves)."""
 
-    def __init__(self, model, player, emulator, state, position, moved):
-        """moved (explorers.moved): dead reckoning, for an axis the model doesn't read."""
+    new_anchors = {}  # it needs no looks
+    # TODO before --game-position is raced or turned on: never set, so a save reached by dying and starting over passes for a way there
+    # (suite_fork.Lines, errands). A respawn: lost, then a leap of over a screen, then a sure step that far from where it was lost, the layer's patch left out.
+    respawned_at = None
+
+    def __init__(self, model, player, emulator, state, position):
         self.position, self.scroll, self.sure = position, emulator.scroll(state), True
         self._scroll_of, self._hardware_scroll = emulator.scroll, self.scroll
-        self._moved = None if all(model.axes) else moved
+        self._reckons = not all(model.axes)  # an axis the model doesn't read goes by dead reckoning
         self._across, self._down = _remembered(model)
         parts = [*map(_bytes_of, model.axes), model.layer, player]
         ends = np.cumsum([1, *map(len, parts)]).tolist()
@@ -151,6 +157,9 @@ class Follower:
         self._held = operator.itemgetter(0, *emulator.state_offsets(np.concatenate(parts).astype(int)).tolist())  # with the state's first byte: a tuple even of one
         held, (_, _, layer, stands) = self._held(state), self._parts
         self._arrived, self._layer, self._stands = True, held[layer], held[stands]
+
+    def lose(self):
+        """The game waited: its bytes go on saying where the try is."""
 
     def step(self, state):
         held, scroll = self._held(state), self._scroll_of(state)
@@ -160,8 +169,8 @@ class Follower:
         self._layer, self._stands = layer, stands
         x, scroll_x, known_x = self._across(held[across], layer, scroll[0])
         y, scroll_y, known_y = self._down(held[down], layer, scroll[1])
-        if self._moved:
-            reckoned = self._moved(self.position, self._hardware_scroll, scroll) if scroll != self._hardware_scroll else self.position
+        if self._reckons:
+            reckoned = moved(self.position, self._hardware_scroll, scroll, BLOCK) if scroll != self._hardware_scroll else self.position
             x, y = reckoned[0] if x is None else x, reckoned[1] if y is None else y
             self._hardware_scroll = scroll
         self.position, self.scroll, self.sure = (x, y), (scroll_x, scroll_y), known_x and known_y and self._arrived

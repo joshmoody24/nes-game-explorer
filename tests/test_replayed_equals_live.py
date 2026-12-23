@@ -23,6 +23,7 @@ import numpy as np
 import pytest
 
 import facts
+import fork
 import go_explore
 import hoard
 import keep
@@ -37,6 +38,7 @@ from explorers import Settings
 from nes import holdings
 from replay import replayed
 from routes import ROOT
+import filing
 import whereabouts
 
 MEMORY, CLOCK, X, Y, BETWEEN = 0x2800, 7, 50, 51, 52  # BETWEEN: the camera is between two screens, where no model knows it
@@ -322,15 +324,16 @@ def begun(script, database, monkeypatch):
     monkeypatch.setattr(supplies, "changes_play", lambda emulator, settings, sites, entry, map_: hoard.mask(entry) == 1)
     monkeypatch.setattr(supplies, "gear_candidates", lambda held_by: sorted(held_by))  # the made-up run has few holders
     monkeypatch.setattr(hoard, "hoard_list", lambda tally, freezes, items=(), refill=False, junk=(), proven=None:
-                        ",".join([script.hoard_list] + [e for b in items for e in hoard.item_entries(b)]))
+                        ",".join([script.hoard_list, *hoard.item_listing(tally, items)]))
     monkeypatch.setattr(hoard, "item_bytes", lambda tally, freezes, in_play=(): sorted({int(b) for f in freezes for b in f if int(b) in listed} - set(in_play)))
     monkeypatch.setattr(go_explore, "RUNS", database.parent / "runs")
     connection = facts.connect(database)
     facts.new_run(connection, "replayed equals live")
     states.use(connection)
     order = lambda chunk: [NAME, "--segments", "40", "--workers", "2", "--seed", str(script.seed), "--chunk", str(chunk), "--run-id", "1", "--resume", "1",
-                           "--keep-saves", KEEP, "--facts", str(database)] + (["--gear-items"] if script.seed % 4 in (1, 2) else []) + (["--item-age"] if script.seed % 3 == 0 else []) + BARE_WARD[script.seed % len(BARE_WARD)] + (["--game-position"] if script.seed % 2 == 0 else [])
-    monkeypatch.setattr(go_explore, "LEARN_STEPS", 1)
+                           "--keep-saves", KEEP, "--facts", str(database)] + (["--gear-items"] if script.seed % 4 in (1, 2) else []) + (["--item-age"] if script.seed % 3 == 0 else []) + BARE_WARD[script.seed % len(BARE_WARD)] + (
+                               ["--game-position"] if script.seed % 2 == 0 else [])
+    monkeypatch.setattr(filing, "LEARN_STEPS", 1)
     monkeypatch.setattr(whereabouts.Recordings, "play", lambda *_: None)
     monkeypatch.setattr(whereabouts, "better", lambda play, old, rng, log: MODELS[int(rng.integers(len(MODELS)))] or old)
     settings = go_explore.parse_arguments(order(0))[1]
@@ -370,9 +373,10 @@ def covered(seed, coverage_folder, monkeypatch):
 
     plain_healthier = keep.healthier
 
-    def healthier(a, b, hoard_list):
-        replaces = plain_healthier(a, b, hoard_list)
+    def healthier(a, b, hoard_list, rule):
+        replaces = plain_healthier(a, b, hoard_list, rule)
         counts.update(["healthier, not beating"] if replaces and not keep.beats(a, b) else [])
+        counts.update(["a higher counter won"] if replaces and not plain_healthier(a, b, hoard_list, keep.NESTED_ITEMS) else [])
         return replaces
     monkeypatch.setattr(keep, "healthier", healthier)
     rivals = keep.rivals
@@ -416,6 +420,7 @@ def test_the_archive_replayed_from_the_facts_is_the_live_one(seed, tmp_path, mon
         covered.update({"kind 1": connection.execute("SELECT count(*) FROM saves WHERE kind = 1").fetchone()[0],
                         "models found": connection.execute("SELECT count(DISTINCT model) FROM whereabouts").fetchone()[0],
                         "relearns adding entries": connection.execute("SELECT count(*) FROM hoardings WHERE length(added) > 0 AND id > 0").fetchone()[0],
+                        "items marked again": connection.execute("SELECT count(*) - count(DISTINCT byte) FROM outside_pickups").fetchone()[0],
                         "lists with entries not gear": connection.execute("SELECT count(*) FROM hoardings WHERE list LIKE ?", (f"%{hoard.NOT_GEAR}%",)).fetchone()[0]})
     except AssertionError as error:
         raise AssertionError(f"seed {seed}, after step {len(steps) - 1} of {steps}: {error}") from error
@@ -424,10 +429,89 @@ def test_the_archive_replayed_from_the_facts_is_the_live_one(seed, tmp_path, mon
         connection.close()
 
 
+def ruled(rule, monkeypatch):
+    """The code's keep rule from here on."""
+    policy_of = go_explore.policy_of
+    monkeypatch.setattr(go_explore, "policy_of", lambda args: dataclasses.replace(policy_of(args), keep_rule=rule))
+
+
+def as_from_before_chunks_noted_rules(connection):
+    """chunk_codes as facts from before Dec 23 hold it."""
+    connection.execute("DROP TABLE chunk_codes")
+    connection.execute("CREATE TABLE chunk_codes (run INTEGER, chunk INTEGER, code TEXT, core TEXT, PRIMARY KEY (run, chunk))")
+    connection.commit()
+    replay_cache.remove(connection, 1)
+
+
+@pytest.mark.parametrize("seed", range(12))
+def test_a_fork_under_another_keep_rule_replays_each_chunk_by_the_rule_it_ran_by(seed, tmp_path, monkeypatch):
+    """Chunks by an older rule, a fork (fork.py), then chunks, restarts and kills by today's: always the live archive."""
+    script, old_rule, files = Script(seed), (keep.NESTED_ITEMS, keep.HEALTHIEST)[seed % 2], (tmp_path / "source.sqlite", tmp_path / "fork.sqlite")
+    ruled(old_rule, monkeypatch)
+    explorer, source, order = begun(script, files[0], monkeypatch)
+    old_chunks = 1 + seed % 3
+    steps = ["restart", "chunk", *script.rng.choice(["chunk", "restart", "kill"], 4).tolist(), "kill", "chunk"]
+    try:
+        for chunk in range(old_chunks):
+            go_explore.take_order(explorer, order(chunk))
+        as_from_before_chunks_noted_rules(source)
+        before = files[0].read_bytes()
+        with contextlib.closing(facts.reader(files[0])) as only_read:
+            assert_same_archive(explorer.archive, replayed(only_read, 1))
+        ruled(keep.RULE, monkeypatch)
+        with pytest.raises(SystemExit, match="another rule"):
+            go_explore.take_order(explorer, order(old_chunks))
+        fork.fork(source, 1, files[1], "the fork", "test", order(0)[1:])
+        assert files[0].read_bytes() == before
+    finally:
+        states.use(None)
+        source.close()
+    connection = facts.connect(files[1])
+    states.use(connection)
+    try:
+        forked = None
+        for k, step in enumerate(steps):
+            if step == "restart":
+                forked = None
+                continue
+            script.tries_until_kill = int(script.rng.integers(0, 40)) if step == "kill" else None
+            forked = forked or go_explore.Explorer(connection, explorer.emulator, explorer.settings, 1, 1, explorer.start, go_explore.resumed(connection, 1))
+            try:
+                go_explore.take_order(forked, order(facts.chunks_written(connection, 1)))
+            except Killed:
+                forked = None
+            else:
+                assert_replays(forked.archive, connection, np.random.default_rng([seed, k]))
+        chunks = facts.chunks_written(connection, 1)
+        assert facts.keep_rules(connection, 1) == {chunk: old_rule if chunk < old_chunks else keep.RULE for chunk in range(chunks)}
+        assert chunks > old_chunks + 1
+    except AssertionError as error:
+        raise AssertionError(f"seed {seed}, {old_chunks} old chunks, then {steps}: {error}") from error
+    finally:
+        states.use(None)
+        connection.close()
+
+
+def test_a_clock_first_found_by_a_later_chunk_never_counts_as_an_item(tmp_path, monkeypatch):
+    """It changes while nobody plays, which 0 says (hoard.returned): the facts said when the chunk began."""
+    script = Script(1)
+    explorer, connection, order = begun(script, tmp_path / "facts.sqlite", monkeypatch)
+    try:
+        go_explore.take_order(explorer, order(0))
+        connection.execute("DELETE FROM outside_pickups")  # a run from before they were noted
+        connection.commit()
+        resumed = go_explore.Explorer(connection, explorer.emulator, explorer.settings, 1, 1, explorer.start, go_explore.resumed(connection, 1))
+        go_explore.take_order(resumed, order(1))
+        assert resumed.archive.in_play[CLOCK] == 0 and facts.outside_pickups(connection, 1)[CLOCK] == 0
+    finally:
+        states.use(None)
+        connection.close()
+
+
 def test_the_seeds_cover_what_broke_resumes(request, coverage_folder):
     """A positive control: the sequences above pruned, relearned lists adding entries, kept saves of a second kind,
-    marked item entries not gear (--gear-items), replaced a place's save with a healthier one it didn't beat, kept saves at
-    one place holding items neither holds all of the other's (keep.rivals), and wrote checkpoints from the live archive."""
+    marked item entries not gear (--gear-items), replaced a place's save with a healthier one it didn't beat (one of
+    them for a higher counter), kept saves at one place holding items neither holds all of the other's (keep.rivals), and wrote checkpoints from the live archive."""
     seeds_test = test_the_archive_replayed_from_the_facts_is_the_live_one.__name__
     if sum(getattr(item, "originalname", None) == seeds_test for item in request.session.items) < len(SEEDS):
         pytest.skip("only some seeds were selected")
@@ -438,7 +522,7 @@ def test_the_seeds_cover_what_broke_resumes(request, coverage_folder):
         time.sleep(0.05)
     total = sum((Counter(json.loads(report.read_text())) for report in reports()), Counter())
     assert all(total[k] > 0 for k in ("prunes", "live checkpoints", "resumed from a whole checkpoint", "kind 1", "relearns adding entries",
-                                                 "lists with entries not gear", "healthier, not beating", "items neither way", "forgot mid-chunk",
+                                                 "lists with entries not gear", "items marked again", "healthier, not beating", "a higher counter won", "items neither way", "forgot mid-chunk",
                                                  "forgot around a retired start", "models found")), total
 
 
