@@ -326,7 +326,7 @@ def begun(script, database, monkeypatch):
     facts.new_run(connection, "replayed equals live")
     states.use(connection)
     order = lambda chunk: [NAME, "--segments", "40", "--workers", "2", "--seed", str(script.seed), "--chunk", str(chunk), "--run-id", "1", "--resume", "1",
-                           "--keep-saves", KEEP, "--facts", str(database)] + (["--gear-items"] if script.seed % 4 in (1, 2) else []) + (["--item-age"] if script.seed % 3 == 0 else []) + BARE_WARD[script.seed % len(BARE_WARD)]
+                           "--keep-saves", KEEP, "--facts", str(database)] + (["--gear-items"] if script.seed % 4 in (1, 2) else []) + (["--item-age"] if script.seed % 3 == 0 else []) + (["--items-return"] if script.seed % 2 else []) + BARE_WARD[script.seed % len(BARE_WARD)]
     settings = go_explore.parse_arguments(order(0))[1]
     start = game.save()
     archive = Archive(states=states.Store(connection), run=1)
@@ -410,6 +410,7 @@ def test_the_archive_replayed_from_the_facts_is_the_live_one(seed, tmp_path, mon
         facts.unpacked(connection, 1, "saves")
         covered.update({"kind 1": connection.execute("SELECT count(*) FROM saves WHERE kind = 1").fetchone()[0],
                         "relearns adding entries": connection.execute("SELECT count(*) FROM hoardings WHERE length(added) > 0 AND id > 0").fetchone()[0],
+                        "items marked again": connection.execute("SELECT count(*) - count(DISTINCT byte) FROM outside_pickups").fetchone()[0],
                         "lists with entries not gear": connection.execute("SELECT count(*) FROM hoardings WHERE list LIKE ?", (f"%{hoard.NOT_GEAR}%",)).fetchone()[0]})
     except AssertionError as error:
         raise AssertionError(f"seed {seed}, after step {len(steps) - 1} of {steps}: {error}") from error
@@ -495,7 +496,7 @@ def test_the_seeds_cover_what_broke_resumes(request, coverage_folder):
         time.sleep(0.05)
     total = sum((Counter(json.loads(report.read_text())) for report in reports()), Counter())
     assert all(total[k] > 0 for k in ("prunes", "live checkpoints", "resumed from a whole checkpoint", "kind 1", "relearns adding entries",
-                                                 "lists with entries not gear", "healthier, not beating", "a higher counter won", "items neither way", "forgot mid-chunk",
+                                                 "lists with entries not gear", "items marked again", "healthier, not beating", "a higher counter won", "items neither way", "forgot mid-chunk",
                                                  "forgot around a retired start")), total
 
 

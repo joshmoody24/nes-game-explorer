@@ -271,6 +271,13 @@ def item_bytes(tally, freezes, in_play=()):
     return sorted({int(b) for f in freezes for b in f if gained[int(b)] and not drops[int(b)]} - set(in_play))
 
 
+def returned(in_play, byte):
+    """Whether a pickup that raised byte makes it an item byte again though it once changed outside one (in_play: {byte:
+    when}; --items-return): dying on the pickup's step cuts its freeze short, which marked P4's missile room for good. Not
+    a byte that changed while nobody played (0: go_explore.changed_while_idle)."""
+    return in_play.get(byte, 0) > 0
+
+
 def why_not_listed(tally, byte):
     """Why learn leaves byte out, for the log: its counts against each test, and the bytes it moved together with."""
     up, down, small = int(tally["up"][byte]), int(tally["down"][byte]), int(tally["small"][byte])

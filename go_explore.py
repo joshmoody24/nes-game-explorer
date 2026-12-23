@@ -219,6 +219,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--workers", type=int, default=WORKERS)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--refill-prior", action="store_true", help="temporary (robust keep): a spendable is hoarded only if topped up in small steps in many rooms where it's held, and a byte that goes up and stays only if a pickup raised it (hoard.kinds, hoard.learn)")
+    parser.add_argument("--items-return", action="store_true", help="temporary: a byte once seen changing outside a pickup is an item byte again when a later pickup raises it, until it next changes outside one (hoard.returned)")
     parser.add_argument("--proven-stays", action="store_true", help="temporary: every byte that moves both ways in small steps is judged by trying it (supplies.Evidence): proven, it is hoarded however often kept saves refill it; junk, as when tries raise it as readily as they lower it, never; in doubt, while spent more often than refilled")
     parser.add_argument("--gear-items", action="store_true", help="temporary: item sets (hoard.items_held: first sightings, room groups, acquisitions) leave out the item entries judged not gear, whose clearing changes how no tries end (supplies.gear_test); hoarded still")
     parser.add_argument("--item-age", action="store_true", help="temporary: to a save holding an item that nobody had brought to its room before, its place counts as found only then, not when anybody first stood there (choice.place_age)")
@@ -563,6 +564,7 @@ class Policy:
     refill_prior: bool
     place_grain: float
     proven_stays: bool
+    items_return: bool
     gear_items: bool
     item_age: bool
     borrow_habits: bool
@@ -640,12 +642,13 @@ def explore_chunk(explorer, args, run_dir):
     settings = dataclasses.replace(explorer.settings, hoard_list=archive.hoard_list)
     probed = archive.in_play is None  # once per run: afterwards the facts and a long-lived archive keep them
     if probed:
-        archive.in_play = changed_while_idle(emulator, start)
-    archive.in_play |= facts.outside_pickups(connection, run) or set()
+        archive.in_play = dict.fromkeys(sorted(changed_while_idle(emulator, start)), 0)
     inherited = inherited_items(connection, run)
     explorer.chunks += 1
     policy = policy_of(args)
     pin_policy(connection, run, policy)
+    noted = facts.outside_pickups(connection, run, policy.items_return)
+    archive.in_play = archive.in_play | (noted or {}) if probed else noted or archive.in_play
     archive.keep_rule = policy.keep_rule  # a fork's replay kept its source run's saves by that run's rule
     choice = Choice(archive, item_age=policy.item_age)
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume))
@@ -740,11 +743,13 @@ def explore_chunk(explorer, args, run_dir):
                 confirmed = confirm_acquisitions(pending, segment, kept, acquired, archive.rows)
                 for row, b, v in confirmed:
                     journal.acquired(row, b, v, frames)
+                    if policy.items_return and hoard.returned(in_play, b):
+                        del in_play[b]
                 freezes += list(hoard.freezes_by_save((row, frames, b, v) for row, b, v in confirmed).values())
-                outside = set(segment.in_play or ()) - in_play
+                outside = sorted(set(segment.in_play or ()) - in_play.keys())
                 if outside:
                     journal.outside(outside, frames)
-                    in_play |= outside
+                    in_play |= dict.fromkeys(outside, journal.frames(frames))
                 if (confirmed or outside) and (hoard.item_listing(archive.tally, items_with(inherited, archive.tally, freezes, in_play))
                                                != hoard.item_entries_listed(archive.hoard_list)):
                     learned_at = -math.inf  # a new item byte, or one found to count, counts at once

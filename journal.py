@@ -96,7 +96,7 @@ class Journal:
             self.rows["labels"].append((self.run, row, *GAME.labels(memory)))
 
     def outside(self, changed, frames):
-        """Bytes seen changing outside a pickup (Archive.in_play): never item bytes, for the run's later chunks too."""
+        """Bytes seen changing outside a pickup (Archive.in_play): not item bytes, in the run's later chunks too."""
         self.rows["outside_pickups"] += [(self.run, int(b), self.frames(frames)) for b in sorted(changed)]
 
     def acquired(self, row, byte, value, frames):

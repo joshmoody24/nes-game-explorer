@@ -54,7 +54,7 @@ class Archive:
     tally: dict = None  # how kept saves' bytes changed (hoard.count): what the list is learned from
     anchors: dict = field(default_factory=dict)  # look after a room load -> origin, first sighting wins (see explorers.recognise)
     anchor_log: list = field(default_factory=list)  # (look, origin) in the order adopted: what workers sync from
-    in_play: set = None  # bytes seen changing outside a pickup, never item bytes (hoard.item_bytes): None until the first chunk
+    in_play: dict = None  # byte -> when it was seen changing outside a pickup: not an item byte (hoard.item_bytes). None until the first chunk
     attention: Attention = field(default_factory=Attention)
     crowds: Crowds = field(default_factory=Crowds)
     looks: Looks = field(default_factory=Looks)
