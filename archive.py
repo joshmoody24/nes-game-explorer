@@ -222,7 +222,8 @@ class Archive:
         old_list, self.hoard_list = self.hoard_list, hoard_list
         if hoard.gear_entries_listed(old_list) != hoard.gear_entries_listed(hoard_list):
             self.crowds.relisted(set(hoard.gear_entries_listed(hoard_list)))
-            for i in live:
+            # Longest there first: an entry listed only now makes no ground young where a holder already stood (Crowds.item_first).
+            for i in sorted(live, key=self.crowds.item_first_at.__getitem__):
                 items = hoard.items_held(self.holdings[i], hoard_list)
                 self.crowds.holds(i, self.places[i], items)
         self.restart_worker_log(live)

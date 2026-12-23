@@ -11666,3 +11666,126 @@ Lost Woods 2 v 0, Lost Hills 12 v 11, Zelda from power-on 12 v 11, SMB 1-2 11 v 
 - Zelda's big archives: 2.1 v 1.2 GB, and 33 v 13 s of judging.
 - What stands: missiles + energy in one sum does turn away armed finds on row 7. Keeping those finds this way doesn't make the explorer faster.
 - Lesson: a gain on the one archive a change was made on needs a second history before it is called a win.
+
+## --item-age: old ground is young again for who brings an item there first (Dec 22 22:40; off by default; tag: offline P1 and OR3, live 12 forks from P1's end, power-on 14 pairs, marks first; SECOND ZELDA RACE PENDING; ~/metroid-work/item-age)
+
+Choice ranks saves by the age of their place, so whoever carries a new item back over old ground gets almost no tries (entry "Why strong saves behind a front"). With the option a save's place counts as found when an item it holds was
+first brought to that ROOM, if that was later. "Item" is an entry of the run's own list: one bit, or one counter.
+
+- **Why not by item set:** a set changes with every pack and every byte of Metroid's pickup log. By P1's end 91% of live saves would stand on renewed ground and take 93% of tries (85% now). By entry it's 68% and 77% (56% now): a
+  second pack or tank renews nothing. Counting by place instead of room gives the same shares for 1.6 million numbers kept instead of 14,000.
+- **List changes** (340 lists in P1, about 60 changed item entries): a live save keeps the age it had. The price: ground walked between a pickup and its listing stays old.
+- **It does nothing in SMB, and nothing in the long Zelda run Z1:** no item was ever listed there. **Corrected Dec 22 23:00: young Zelda runs do list items** (bytes 91, 1308 and others, probably junk) for a while, and it acts on those.
+
+| offline, share of tries against today's | P1 (47 moments) | OR3 (15, to 3,335M) |
+|---|---|---|
+| strong Ice holders in row 14 (mark: 10x) | 28x | none there yet |
+| saves about to find a first-ever room, median / lowest, moments with 5+ of them | 0.93 / 0.87 (5 moments) | 0.84 (1 moment) |
+| single such saves that lose more than half | 0 | 6 of about 29, one 14x |
+| youngest tenth of places, median / lowest (my mark: never under half) | 0.80 / **0.41** | 0.76 / **0.33** |
+
+- **The last mark fails**, for every meaning tried. That and OR3's six are where harm would come from: the front of a young run, whose places are the newest and hold nothing new.
+- **At P1's end Ice holders go from 22% to 45% of all tries** (22% of live saves). Everybody else pays.
+- **Live from P1's end** (10-minute forks, 1 worker): the followers get 0.45% of tries (4 forks) against 0.022% (8), 20x; every fork above every main. They make 2,400 new strong saves there against 205 in twice the forks, but the wave
+  fills up behind: one save in column 8, none further west. Nobody passed (14,6), and nobody could be expected to.
+- **What it would buy at Kraid:** 11,000 aimed tries a pass (two passes: 5,000 and 17,000) at 0.45% is about 700M frames, range 200M-2,000M; without it 14,000M. A forecast, not a result.
+- **It fades.** The age counts from when an item first came to a room. At 6,550M, after Kraid's death (another agent's table, not repeated by me), the same followers get 0.166% against 0.010%, and Ice holders together 24% against 22%. From
+  there the sum for a pass is about 1,900M frames.
+- **A dead boss counts:** Kraid's flag was on P1's list 200 frames after the kill, Ridley's at once, so every room outside theirs is new to the kill's holders. While they stand in his room they get less than today (0.29% v 0.40%).
+- **From power-on to the first shaft:** the option is there first in 11 of 14 seeds (1 in 17 by luck, both ways counted), median 2.3M frames against 3.5M. One seed never got there with it, in 10.0M frames, where main took
+  1.8M; main's own slowest took 10.0M. My two identical main arms were
+  worthless there: with one worker a fork repeats exactly.
+- **Cost:** none measurable per choice (13 ms a recomputing at 98,000 live saves, on or off), 3 us a kept save. The ages are kept whether it's on or off, so any fork can turn it on. A start or fold made by older code is refused.
+- **Checked:** refA and refB unchanged when off; live equals replayed with it on; P1 folded whole by the code gives the ages a separate script worked out, 98,087 of 98,087.
+- **First suite race** (6500754 with it against without, an hour, 19 versions): 28 v 27, no case settled. To the Lost Woods from power-on **2 v 8**: under a third, so that case is raced again, and a second such result drops the option. In 6 of
+  its 10 forks there an item was listed; it lost all 6, and 2 of the other 4. Lava corridor from the whole archive 8 v 1 (the best of 19 cases), first shaft 4 v 5 and 6 v 4 from power-on, Kraid 4 v 0, Ridley 1 v 1, missiles to the door 3 v 3 and 0 v 4 aimed.
+  SMB 4 v 6 is luck: nothing listed. The strong followers' own case crashed on a missing start; raced again, 5 duels: **0.489% of
+  tries against 0.020%, 25x**, no passes, so its share rule (10x) is met.
+- **Is Zelda's 2 v 8 its doing? Not shown either way.** What young runs list is junk (none of it in Zelda's inventory). In 8 forks of my own something was listed in 5, and the option moved at most 0.2% of tries in 7 of 8, 6.6% in one; 7 of 8
+  reached the woods in 4 minutes. The forks that lost are gone, so what it moved there is unknown. The second race decides.
+- **After Kraid's death, P1 at chunk 66** (another agent's table, weights at one moment): saves with him dead get 2.7x their tries outside his room (2.45% to 6.55%), 0.9x in it.
+- **Would be dropped** if the suite calls a power-on case, the first shaft's crowd or a boss WORSE (or under a third of 8+ duels won, twice), or if the followers' share there stays under 10x.
+
+## Tries that begin while the game ignores the buttons cost 0.5% of steps in Metroid, 0.1% in Zelda: no fix worth it (Dec 23 ~00:05; tag: offline, P1 at 7,658M, Z1 at 5,596M, Z2 at 589M; ~/metroid-work/kraid/deaf.py)
+
+Asked because P1's only Kraid-dead save past the bombed floor of (14,6) was kept during the 7.2 s of "Samus appears" (105 steps; an ordinary try is 50), and had 0 tries in 216M frames. The idea: count a try's length from the first
+step on which buttons do anything. Measured with the explorer's own probe (probe_input: two different presses leave at most frozen_diff bytes apart), the save left alone and probed each step up to 160.
+
+| leaving out starts deaf for all 160 steps | live saves deaf at the start | tries deaf at the start | their middle wait | a whole ordinary try or more | steps lost, of all tried |
+|---|---|---|---|---|---|
+| Metroid P1 | 1.5% | 1.9% | 5 steps | 0.12% of tries | 0.52% |
+| Zelda Z1 | 28% | 0.7% | 4 steps | none | 0.10% |
+| Zelda Z2 | 33% | 0.6% | 6 steps | none | 0.14% |
+
+- **So the fix could give back about half a percent at best.** The case that raised it is real and rare: 1 try in 800 in Metroid, none in 5,000 sampled in Zelda.
+- Its save is starved by its place first (found at frame 0, the oldest there is); the music only comes after.
+- **Deaf for all 160 steps:** 8% of P1's live saves and 1.2% of its tries, 17% and 0.4% in Z1, 3% and 0.5% in Z2. In Metroid they are mostly game-over screens (226 of the 286 deaf saves sampled were in the game-over mode); they wait for START, which tries
+  press by themselves after 30 idle steps. Not looked at in Zelda. Another question from this one: 8% of P1's live saves standing on a game over.
+- A third of Zelda's live saves are deaf for a few steps (doors, stairs, poses: not told apart), yet they get under 1% of tries: why wasn't looked at.
+- Check: P1's known save reads 105 steps by the probe and 433 frames (108 steps) by the game's mode. Exact for all of P1's last 1.7M tries, by the game's mode: 0.40% began on a game over, 0.04% in a pickup's or a kill's freeze.
+- Limits: tries are sampled from starts still live (35% of P1's tries, 43-61% of Zelda's). The probe asks only right v left + A, so a spot where those do the same reads as deaf.
+
+## --item-age in the suite: 25x the tries for strong saves behind a front, about even elsewhere, not dropped (Dec 23 00:10; tag: suite; ledger on unit)
+
+6500754 `--item-age` (old ground is young again to a save holding an item nobody had brought to its room) against the same commit without it. Its drop rules were accepted before the race.
+
+- **strong-toward-kraid** (P1 at 5,234M: 281 Ice Beam holders with 200+ energy in Brinstar row 14, none below): **0.489% of tries start there, 0.020% without it: 24.9x**, five forks a side of 5 minutes, every fork with it above every
+  fork without. Nobody passed, as expected: aimed, a pass takes about 11,000 tries (two forks). The rule asked for 10x.
+- Crowd and power-on, which decide an aim change, won v lost: lava corridor 8 v 1 (6.1% of its tries there v 1.7%), missiles 3 v 3 (12.4% v 4.4%), first shaft 4 v 5, both red doors nobody, Ridley 1 v 0, Metroid from power-on
+  6 v 4, SMB 1-2 4 v 6 (lists no items: nothing to act on), Zelda to the Lost Woods 2 v 8, **raced again for an hour: 30 v 27**. Junk "items" are listed in over half of Zelda's young forks, so the option does act there: 16 v 10 where
+  something was listed, 14 v 17 where nothing was.
+- Together, with Zelda's second race instead of its first: 56 v 46, x1.2, not shown. Harm up to about 1.8x in win odds could hide. Aimed checks 11 v 9.
+- Not merged: there was no rule for that, and what it is for takes hundreds of millions of frames. The long run P3 is the test.
+
+## P3 threw its missiles away: a supply that is refilled more than half as often as it is spent falls off the hoard list, proven or not (Dec 23 00:15; tag: read of a power-on run at 944M, a proved copy; ~/metroid-work/power-on/p3-stall)
+
+P3 (power-on, 6500754 `--item-age`, no `--refill-prior`, seed 82) got the Long Beam at 288M, sooner than any run before, then found no new room from 477M to 944M (106 rooms), before the Bombs' red door, which takes 5 missiles.
+
+- **Cause:** hoard.byte_roles lists a spendable only if it falls at least twice as often as it rises (spent_ratio 2). P3's missiles (4217) fell 15,786 times and rose 8,209: 1.92. P1's: 127,763 and 36,976, 3.5. The new supply judge called them "proven" at
+  every look, but a verdict can only take a byte off the list (junk), never keep one on.
+- **On and off the list:** P3's missiles left it 23 times or more and were off nearly all the time from 354M on, with 43-68 other counted bytes on it. P1's stayed on from 205M (4-16 counted bytes), P2's from 21M (5-21). Both had `--refill-prior`, which
+  only takes more bytes off, so it isn't what kept missiles on; whether it moved the ratio wasn't looked at.
+
+| the Bombs' door, room (5,26) | first armed save (5+ missiles) | armed tries there | passed |
+|---|---|---|---|
+| P1 | 972M | 1,037 to 1,007M | 1,000M |
+| P2 | 401M | 1,209 to 452M | 440M |
+| P3 | 330M | 784, all from 330M to 381M | not by 944M |
+
+- **Live at 944M:** 76 saves in the door's room, all with 2 missiles and most with 190 energy; 12 armed saves on the whole way there against some 3,840 unarmed ones. So the healthy unarmed saves had taken their places.
+- **SELECT is nearly forgotten there too:** median 0.15% of draws at the door (even odds: 12.5%), under 1% in all 76, missiles switched on in one. It would be the next wall; with 2 missiles the door can't open anyway.
+- **`--item-age` isn't the cause:** 97% of the Long Beam's holders find old ground young again, which is nearly every save, so the choice hardly changes: the door's room 0.57% -> 0.67%, armed saves 9.1% -> 9.5%.
+- Limits: one run. Armed tries are counted by the hoard list's own notes, so they run low while missiles are off it; the live counts don't. Why P3 refills more than P1 wasn't looked at.
+- **Ended at 1,416M (Dec 23 00:40): failed.** Still 106 rooms, stalled before the Bombs' door from about 350M on; missiles were on the list for 3.5% of the frames after 354M. By the rules set before it started (~/metroid-work/power-on/P3.md): Long Beam 288M, first
+  of six; first missiles 30M, third; the other seven landmarks never, so median rank 6; Kraid never. Neither mark met. It says nothing against `--item-age`.
+- A fix is being tried by another agent (default off): what the judge calls proven stays on the list whatever the ratio. Test bed: unit ~/explorer/runs/P3-missiles-off-list/P3-c03.sqlite.
+
+## --item-age brought a strong Ice Beam holder below (14,6) after 200M frames; P1 without it hadn't in 890M (Dec 23 00:15; tag: one long fork against its own source, marks first; ~/metroid-work/item-age/LONG-FORK-MARKS.md)
+
+P1-item-age is P1 copied after chunk 64 (6,669.5M frames) and played on with 6500754 `--item-age`; P1 itself (7badcec) played on beside it. The mark: the first save with the Ice Beam and 200+ energy in Brinstar rows 15-19, columns 5-8, that came down from
+row 14 and not up from the Lair.
+
+- **Met at 6,869.3M, 199.8M after the start:** save 11619080, room (15,6), 262 energy, 6 of 10 missiles. Its line stood strong in row 14 (262-292 energy) for 168M frames and never entered the Lair.
+- The forecast was +1,900M (500M to 5,500M), so sooner than its whole range: too gloomy a sum, or luck.
+- **P1 beside it: none by about 7,560M**, 890M after the same point.
+- One run against one, and the fork's code is newer (the supply judge) and its seed another: a lead that agrees with the suite's 25x more tries for these saves, not proof.
+- At 6,877M, 8M later, 47 live saves of that line stand in (15,6) with 246-262 energy and 6 missiles; none further down yet.
+- Its other marks said nothing: P1 had strong holders in the Lair before the copy (refilled there, 379-399 energy), and got Kraid's killers into Brinstar 1.5M after it.
+
+## Audit (Dec 23 ~00:55) — acting on
+
+P4 is worth starting, but the shortest path to the end of the game is P1's line with --item-age. In order of worth:
+1. **P1's next safety copy would have failed about 01:30** (545 MB by the auditor's sum, limit 0.5 GB, no fall-back). Acting: a new base link, a higher limit, a fall-back.
+2. **P1-item-age gets the 12 fast cores, P1 the four slow ones.** P1 has found no new room for 1.09B frames; its fork has the only strong Ice holder below (14,6).
+   A fork with an option switched on by us isn't hands-off proof; it shows what lies past Kraid.
+3. **P4 gets stops:** no Bombs by 1,500M frames, or 2,000 armed tries at the door without a pass. Kraid by 3,270M is its headline; the rank mark is met by luck
+   1 time in 3-4. Power-on runs find walls; paired forks from one archive rank options.
+4. **One judge for supplies, in the list and in the health sum.** At P3's 944M the list held 56-59 counted bytes, 3-4 of them proven, and keep.health adds them all. Acting: an
+   offline test of "items, then proven supplies only".
+5. **Typed numbers likely to bite next:** spent_ratio = 2 (bit P3); the plain health sum; rare = 0.01 and one_way = 0.9 (an item byte that falls when Ice and Wave swap);
+   a verdict asked again only at twice the saves; small = 16 and small_share = 0.99; the 32-step pickup freeze (missed Zelda's items); START after 30 idle steps. Acting: an alarm
+   when a proven supply or known item leaves the list.
+6. **--proven-stays before its merge:** is Zelda's byte 224, kept as proven, the pause flag? The missed cost mark is filed as missed.
+7. **To delete after that merge:** --borrow-habits, --even-draw (tag lend-even-main stays for red doors), and --pair-fresh, --pair-power, --gear-items, --thin-interior, --place-tries, --keep-by
+   unless someone names a use. --refill-prior waits for its race.
+8. **Agents:** those with 500-900K tokens of context retire with hand-over notes. Zelda's items and the learned position finish what is queued, then stop.
