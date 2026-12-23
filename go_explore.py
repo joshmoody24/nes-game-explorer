@@ -699,6 +699,19 @@ def explore_chunk(explorer, args, run_dir):
     acquired, freezes = acquired_so_far(connection, *sources), acquisition_freezes(connection, *sources)
     pending = set()  # see confirm_acquisitions
     in_play = archive.in_play  # see hoard.item_bytes
+
+    def keep_note(save, number):
+        """A find just kept (finds.take_in): into the journal, and to the grader, which may end the chunk."""
+        nonlocal deadline
+        journal.save(save.index, frames, number, save.memory, save.player)
+        why = "the game is beaten" if archive.places[save.index] == BEATEN else grader.saw(save.memory)
+        if why:
+            # The save that passed, as small files: the run's final video.
+            (run_dir / "goal.steps").write_bytes(bytes(archive.routes.buttons(archive.paths[save.index])))
+            (run_dir / "goal.state").write_bytes(save.state)
+            print(f"stopping: {why} after {time.perf_counter() - started:.0f}s", flush=True)
+            deadline = time.perf_counter()
+
     with open(run_dir / "metrics.jsonl", "a") as metrics:
         while time.perf_counter() < deadline:
             for worker_index, segment in explorers.finished():
@@ -711,17 +724,7 @@ def explore_chunk(explorer, args, run_dir):
                     with open(run_dir / "watch.jsonl", "a") as side:
                         side.write(json.dumps({"frames": journal.frames(frames)} | segment.watched | noted_milestones(
                             run_dir, emulator, segment, journal.frames(frames))) + "\n")
-                kept = []
-                for save in take_in(archive, emulator, settings, segment):
-                    journal.save(save.index, frames, number, save.memory, save.player)
-                    kept.append(save)
-                    why = "the game is beaten" if archive.places[save.index] == BEATEN else grader.saw(save.memory)
-                    if why:
-                        # The save that passed, as small files: the run's final video.
-                        (run_dir / "goal.steps").write_bytes(bytes(archive.routes.buttons(archive.paths[save.index])))
-                        (run_dir / "goal.state").write_bytes(save.state)
-                        print(f"stopping: {why} after {time.perf_counter() - started:.0f}s", flush=True)
-                        deadline = time.perf_counter()
+                kept = take_in(archive, emulator, settings, segment, lambda save: keep_note(save, number))
                 confirmed = confirm_acquisitions(pending, segment, kept if archive.paths[segment.start] is not None else [], acquired, archive.rows)
                 for row, b, v in confirmed:
                     journal.acquired(row, b, v, frames)

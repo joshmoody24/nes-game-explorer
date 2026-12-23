@@ -19,9 +19,10 @@ class Taken(NamedTuple):
     step: int  # of the try, from 0
 
 
-def take_in(archive, emulator, settings, segment):
-    """Offers the archive each find of segment (explorers.Segment) in order, and counts what changed in the bytes it kept. Yields each it kept
-    (Taken) before the next is offered, which may retire it: the journal must read it first."""
+def take_in(archive, emulator, settings, segment, noted=lambda save: None):
+    """Offers the archive each find of segment (explorers.Segment) in order, and counts what changed in the bytes of those it kept:
+    [Taken]. noted gets each as soon as it is kept, while it is the archive's newest save: a later find of the try may retire it."""
+    taken = []
     start, route = segment.start, archive.paths[segment.start]
     begun, start_state = archive.path_length(start), archive.state(start)  # b"" once retired: its children are tallied without a step
     start_memory = emulator.memory(start_state) if start_state else None
@@ -36,7 +37,9 @@ def take_in(archive, emulator, settings, segment):
             memory = emulator.memory(state)
             hoard.count(archive.tally, start_memory, memory, room_of(place))
             player = (None, None) if position is None else world_position(position, emulator.scroll(state), memory, settings)
-            yield Taken(len(archive.places) - 1, outcome == "new", state, memory, player, length - begun - 1)
+            taken.append(Taken(len(archive.places) - 1, outcome == "new", state, memory, player, length - begun - 1))
+            noted(taken[-1])
+    return taken
 
 
 def found_something(archive, taken):
