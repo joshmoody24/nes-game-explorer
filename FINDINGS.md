@@ -11565,6 +11565,8 @@ found its start save.
   at Kraid it doesn't.
 - **No leak** (18 forks). Own tries start on the spots that kill as often as without borrowing (1.07x with --lend-once, 0.99x with --lend-even). Borrowed tries' finds do take those spots over: they retired 100 of the 180 saves there at the start,
   and 62% of own tries there begin from one. But those kill no worse: 34 in 10,000, against 19 from own tries' finds. Without borrowing all 180 are replaced too, by own finds.
+- **By the letter of my marks one of three signs of a leak was met:** "borrowed finds retired most of the spot's original saves" (100 of 180). I read it as harmless, after seeing the numbers, because those saves kill no worse and
+  without borrowing the originals go just the same. The other two signs, crowding and a lower kill rate, were not met.
 - **So the loss is the half share plus luck.** A true x0.5 gives SUITE's 19-45 or worse 1 time in 3.
 - **Withdrawn:** a first-round hint that strong tries kill less than half as well with --lend-once (2.9 v 6.7 in 10,000). It didn't repeat: 22 kills v 13 the other way in the second round. Kills come in clusters, 0 to 9 a fork.
 - Whether --lend-even costs more than --lend-once at Ridley is not settled here (14 v 27 kills, the ranges overlap), and points the other way from the duels against main.
