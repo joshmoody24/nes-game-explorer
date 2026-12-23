@@ -411,7 +411,7 @@ def test_a_run_refuses_a_changed_option(tmp_path):
         go_explore.pin_policy(connection, run, dataclasses.replace(policy, item_age=True))
 
 
-NEWER = ["gear_items", "plain_tries", "borrow_habits", "even_draw", "item_age", "proven_stays"]
+NEWER = ["gear_items", "plain_tries", "borrow_habits", "even_draw", "odd_tries", "item_age", "proven_stays"]
 
 
 @pytest.mark.parametrize("name", NEWER)
@@ -457,7 +457,7 @@ def test_a_run_that_never_named_an_option_now_the_behaviour_goes_on_only_if_poli
             go_explore.pin_policy(connection, run, all_off())
 
 
-@pytest.mark.parametrize("option", ["plain_tries", "borrow_habits", "even_draw"])
+@pytest.mark.parametrize("option", ["plain_tries", "borrow_habits", "even_draw", "odd_tries"])
 def test_a_run_keeps_its_bare_ward_options(tmp_path, option):
     connection = facts.connect(tmp_path / "facts.sqlite")
     run = facts.new_run(connection, "test")
