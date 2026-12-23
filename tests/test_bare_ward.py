@@ -46,6 +46,19 @@ def test_what_is_proven_comes_before_what_is_merely_counted_and_that_breaks_ties
     assert a.offer(SPOT, b"", (0, 0, 1)) == "new"  # an item still outranks it
 
 
+def test_nothing_is_kept_at_a_closed_place_whatever_it_holds_and_those_living_there_stay():
+    a = Archive(states=Store(None))
+    a.hoard_list = LIST
+    a.offer(SPOT, b"", (5, 0, 0))
+    a.close([SPOT])
+    richer = "263,4217,4218,4216&1"
+    assert a.offer(SPOT, b"", (99, 99, 1)) is None
+    a.rehoard(richer, [[0]])
+    assert a.offer(SPOT, b"", (99, 99, 99, 1)) is None
+    assert a.index[SPOT] == [0] and a.active[0]
+    assert a.offer(("scroll", 1, 1, 11, 10), b"", (1, 0, 0, 0)) == "new"
+
+
 def test_saves_holding_items_neither_holds_all_of_both_stay_and_one_holding_both_retires_them():
     """OR3 (Dec 19): a save holding the Ice Beam lost its place to one holding High Jump and more energy, and the run held
     no Ice Beam for 1.4B frames."""

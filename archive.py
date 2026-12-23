@@ -1,5 +1,6 @@
 """The archive: every save worth keeping by the keep rule (keep.beats), and the watchers it tells what it kept and retired."""
 from dataclasses import dataclass, field
+import math
 
 import numpy as np
 
@@ -165,6 +166,12 @@ class Archive:
         visit = self.visit(i)
         self.retire(i)
         self.history.remember(self.places[i], visit)
+
+    def close(self, places):
+        """From now on no save is kept at places; those living there stay. A closed place is pruned history no visit beats."""
+        unbeatable = Visit((math.inf,) * len(hoard.entries(self.hoard_list)), 0, 0)
+        self.history.known.update({place: [unbeatable] for place in places})
+        self.restart_worker_log(np.flatnonzero(self.active.view()).tolist())
 
     def forget_retired(self, still_read=()):
         """

@@ -1,9 +1,11 @@
 """Archives replayed from a run's facts (replay.py), from a few hand-made saves."""
 import itertools
 import os
+import pickle
 import sqlite3
 import subprocess
 import sys
+import zlib
 from pathlib import Path
 
 import numpy as np
@@ -22,6 +24,7 @@ from journal import Journal
 from places import read, room_of
 from replay import Diverged, replayed
 from states import Store
+from supplies import MOST, QUESTIONS
 
 OLD_ROOM, NEW_ROOM = ("scroll", 0, 0, 1, 1), ("scroll", 5, 0, 81, 1)
 
@@ -138,6 +141,18 @@ def test_a_saves_button_odds_survive_a_compact_file_and_start_saves(tmp_path, ca
     assert connection.execute("SELECT count(*) FROM temp.sqlite_master").fetchone() == (0,), "kept in memory as long as the run"
     said = capsys.readouterr().err
     assert warned in said if warned else "WARNING" not in said
+    states.use(None)
+
+
+def test_what_the_judges_proved_comes_with_start_saves_and_is_asked_again_once_the_saves_double(tmp_path):
+    connection, source = run_with_saves(tmp_path, [OLD_ROOM, NEW_ROOM], [b"\0\0"] * 2, Path("cache/col11-bottom.state").read_bytes())
+    proven = {263: np.full(len(QUESTIONS), MOST)}
+    packed = lambda thing: zlib.compress(pickle.dumps(thing))
+    with connection:
+        connection.execute("INSERT INTO tallies (run, at_frames, tally, evidence) VALUES (?, 0, ?, ?)",
+                           (source, packed({}), packed({"supply_verdicts": (QUESTIONS, proven, {263: 5000})})))
+    archive = imported(connection, Emulator(os.environ["QUICKNES_CORE"], ROM), Settings(), Archive(states=Store(connection), run=source + 1), source)
+    assert archive.supply_verdicts.proven() == {263} and archive.supply_verdicts.made == {263: 2}
     states.use(None)
 
 

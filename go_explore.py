@@ -46,6 +46,7 @@ import grading
 from archive import Archive
 import keep
 from nes import first_drift, sprite_look, world_position
+import places
 from places import room_of
 import states
 import supplies
@@ -233,6 +234,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--start-state", help="a file holding a save state to explore from, instead of power-on")
     parser.add_argument("--start-saves", type=int, help="a facts run id: start from that run's live saves as fresh saves of a new run (imported), instead of power-on")
     parser.add_argument("--start-rows", help="with --start-saves: a file of the save rows to take (one per line; default: every live save)")
+    parser.add_argument("--closed-places", help="temporary: a file of places, one a line, where no save is kept, such as the ground other holders of these saves' items already know (archive.Archive.close)")
     parser.add_argument("--purpose", help="why this run: one plain sentence, kept in its runs row (default: from the options)")
     parser.add_argument("--run-id", type=int, help="the facts run this is a chunk of (run.py, suite_fork.py); default: a new run")
     parser.add_argument("--chunk", type=int, default=0, help="with --run-id: this chunk's number in the run")
@@ -523,6 +525,8 @@ def started(args, settings):
         place = place_of_state(emulator, start, settings)
         archive.offer(place, start, GAME.holdings(memory, settings), path=archive.routes.add(ROOT, b""),
                       position=emulator.scroll(start))
+    if args.closed_places:
+        archive.close(map(places.read, Path(args.closed_places).read_text().splitlines()))
     return Explorer(connection, emulator, settings, run, resumed_run, start, archive, getattr(args, "conventions", None),
                     resume_seconds=resume_seconds), run_dir
 
@@ -540,7 +544,6 @@ def imported(connection, emulator, settings, archive, source, rows=None):
     archive.hoard_list = facts.latest_hoarding(connection, source)[1]
     if "@" in archive.hoard_list:
         raise SystemExit(f"run {source}'s hoard list has --fight-progress entries, deleted Dec 21: import it with the commit it ran on")
-    replay.load_the_rest(connection, source, archive)
     settings = dataclasses.replace(settings, hoard_list=archive.hoard_list)
     # Not facts.unpacked: its table of every save ever made stays in memory for the whole run (3.5 GB for OR3).
     live = [row for row, in connection.execute("SELECT row FROM states WHERE run = ?", (source,)) if rows is None or row in rows]
@@ -552,6 +555,7 @@ def imported(connection, emulator, settings, archive, source, rows=None):
         place = GAME.place((x, y), emulator.scroll(state), memory, settings)
         archive.offer(place, state, GAME.holdings(memory, settings),
                       path=archive.routes.add(ROOT, b""), position=(x, y), style=style, look=sprite_look(memory), copy_kind=GAME.copy_kind(memory, settings))
+    replay.load_the_rest(connection, source, archive)  # after the saves: it counts them, to know when the judges are asked again
     bare = sum(style is None for style in archive.styles.view())
     if bare:
         print(f"WARNING: {bare} of the {len(archive.places)} saves imported from run {source} carry no button odds: their tries start from even odds",
