@@ -12462,3 +12462,28 @@ The first errands test (no even draws) was stopped after one pair for this reaso
 - Zelda and SMB: next to nothing would be owed, as their stored runs list no real item and no proven supply.
 
 **Trap for scripts:** two Emulators in one process share one game; drawing with one moves the other, and frame(0) plays a frame.
+
+## Code review (Dec 23 ~13:15; main 854e0c8..9d75c06)
+
+Each was checked first with a test that fails on 9d75c06, unless said otherwise. A run plays as before.
+
+- **A job waiting for memory broke a running suite race:** confirmed; 7681279. The gate refused the race's next fork, one lane died, the others went on, no verdict, and the fork's rival played on
+  while its folder was deleted. Now a race starts only inside one tools/capped whose limit holds all its forks (24G for 8 lanes of 3G; it says how much), and keeps that room to its end.
+  When a lane still breaks, its other fork is stopped and no lane starts another duel. Played for real too: 24 forks one after another in a limit that fits exactly, none refused;
+  a race broken off after 25 s left no process.
+- **A refused job ended a whole bench, for memory too:** confirmed; 851d827. Its jobs now wait for memory.
+- **A start cut from a fork lost each chunk's keep rule:** confirmed with a fork under another rule; 7280274. replay.compact and starts.py now share one list of tables. The stored starts are fine: all but one
+  were made before a run could hold two rules, and that one (p1x-8137M) comes from a run with one rule.
+- **A branch raced with --against counted as main's past:** confirmed; 7681279. Only commits that main holds count now. 552 forks were mislabelled (ed62602: 338, 07d401d: 214).
+  **11 tables printed a wrong "was", and no verdict or MAIN FELL line changes.** Races Dec23-024149, -031229, -044414, -070642, -073752, -083800, -090856, -100918, -103927, -110959
+  and the added-up 073752+090856. Small shifts mostly (Ridley alone "316 of 487", rightly 315 of 462). In the last three (buy-bombs, strong-from-15-6, strong-toward-kraid) all of the "was" was the branch's: main never raced there.
+- **An import asked every judge again at once:** confirmed; 3369e98, the line from closed-ground. The judges are asked again when the import's own saves double.
+- **Two ways to wait for ever:** confirmed; 179dfab. A job started inside another is refused when that one's limit has no room for it (after 20 s, as one that just ended still counts for a moment). A stopped waiter is passed over.
+- **Jobs shutting down hold memory and weren't counted:** confirmed with a job that ignores the stop; 179dfab.
+- **A waiter gave up after 20 s without the lock:** confirmed; 179dfab. It says who holds it, and waits on.
+- **fork.py dropped a deleted option in silence; exported saves lost the judges' evidence:** both confirmed; 3369e98. fork.py now refuses F1 and OR3 (learned value on): use their pinned commit or --start-saves.
+
+**The second review, of branches errands, proven-health-2 and items-return** (the coordinator's words, not checked here):
+- errands: no bug that would make a pass wrong. Found, handed to the errands agent: strong saves can be turned away because supplies are added up raw; most old death moves still count as walks on its map;
+  a way's price is tries per save kept.
+- items-return: an old pickup can clear a newer mark; a resumed run without marks stores the wrong time for a clock; a byte comes back only on a value never had before. Being mended on its branch, which waits for Josh.
