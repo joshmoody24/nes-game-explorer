@@ -31,7 +31,8 @@ True of the commit it sits in: whoever moves a decision changes this page with i
 | `game.py` | what the explorer asks about a game; `metroid/`, `zelda/`, `smb/` answer | a game's facts (its default game is Metroid) |
 | `go_explore.py` | the order of all this within one chunk; which saves go when the run is over its cap (`Cap`) | |
 
-Tools stand around the core: `run.py` and `served.py` chain chunks into a run, `run_progress.py` and `playthrough.py` show how far it got; `suite.py` (`suite_fork.py`),
+Tools stand around the core: `run.py` and `served.py` chain chunks into a run, `run_progress.py` and `playthrough.py` show how far it got; `trial.py` (`trial_fork.py`, `links.py`, `verdict.py`) asks whether one
+option is better; `suite.py` (`suite_fork.py`),
 `lanes.py`, `wall.py` and `ratchets.py` measure; `refcheck.py` says whether play is unchanged; `pretend.py` and `pretend_worlds.py` try the real keep and choice rules in
 made-up games; `starts.py` and `fork.py` make something to go on from; `pack_facts.py` packs older facts; `write_budget.py` guards a machine's disk and memory, `one_thread.py`
 its cores; `marks.py` alone says whether a save is past a hard spot (past its mark, and still there 3 s later) *(tested)*, but `--stop-when` stops a run on the

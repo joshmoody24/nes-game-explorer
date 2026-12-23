@@ -94,7 +94,7 @@ won_by = lambda times_slower: 1 / (1 + times_slower**1.4)
 HALF_AS_FAST = won_by(2)
 SHOWN = 0.8  # how often duels_to_see harm must show; report_cases says it in words
 # Files a fork never runs: the suite itself, notes, tests and tools.
-NOT_PLAYED = re.compile(r"^(suite|suite_fork|marks|wall|starts|lanes|run|run_progress|playthrough|refcheck|ratchets)\.py$|cases\.py$|^(tests|checks|viewer|tools|agents)/|\.(md|json|png|mp4)$|^LICENSE$")
+NOT_PLAYED = re.compile(r"^(suite|suite_fork|trial|trial_fork|links|verdict|marks|wall|starts|lanes|run|run_progress|playthrough|refcheck|ratchets)\.py$|cases\.py$|^(tests|checks|viewer|tools|agents|trials)/|\.(md|json|png|mp4)$|^LICENSE$")
 
 
 @dataclass(frozen=True)
@@ -289,10 +289,11 @@ def duel(arms, version, seed, race):
 
 
 @functools.cache  # read once: a race plays the suite it began with
-def suite_code():
+def suite_code(*more):
     """(a hash of what decides a fork's result besides the arm's code, a copy of it no checkout can change): the driver,
-    the starts' format and every game's graders. Forks pool only when this is equal."""
-    files = [HERE / "suite_fork.py", HERE / "starts.py", HERE / "marks.py", *sorted(HERE.glob("*/cases.py")), *sorted(HERE.glob("*/grading.py"))]
+    the starts' format and every game's graders. Forks pool only when this is equal.
+    more: what another program judges by beside these (trial.JUDGE)."""
+    files = [*(HERE / name for name in more), HERE / "suite_fork.py", HERE / "starts.py", HERE / "marks.py", *sorted(HERE.glob("*/cases.py")), *sorted(HERE.glob("*/grading.py"))]
     digest = hashlib.sha256(b"".join(file.read_bytes() for file in files)).hexdigest()[:12]
     copy = HOME / "suite-code" / digest
     if not copy.exists():
@@ -307,14 +308,14 @@ def suite_code():
 
 
 def launch(job, driver, commit, folder, log, memory, why, minutes):
-    """Starts driver (one of suite_code's) on job in a new folder, in a tools/capped of its own, playing the code of commit: the process."""
+    """Starts driver (a file of suite_code's copy) on job in a new folder, in a tools/capped of its own, playing the code of commit: the process."""
     folder.mkdir()
     for name in ("roms", "cache"):
         (folder / name).symlink_to(HERE / name)
     (folder / "job.json").write_text(json.dumps(job))
     environment = os.environ | {"TMPDIR": str(folder), "PYTHONDONTWRITEBYTECODE": "1", "EXPLORER_GAME": job["game"], "LONG": why, "LONG_MINUTES": str(round(minutes))}
     command = ["nice", "-n", "19", str(HERE / "tools/capped"), memory, "env", f"PYTHONPATH={code_at(commit)}",  # not above: capped would import the arm's old write_budget.py
-               str(code_at(commit) / "tools/dev"), "python", "-P", str(suite_code()[1] / driver), "job.json", "result.json"]
+               str(code_at(commit) / "tools/dev"), "python", "-P", str(driver), "job.json", "result.json"]
     with open(log, "w") as out:
         return subprocess.Popen(command, cwd=folder, env=environment, stdout=out, stderr=out)
 
@@ -326,7 +327,7 @@ def begin(arm, version, seed, race, folder, rival):
            "relearn counts": RELEARN_COUNTS}
     log = log_of(race, version.case, version.kind, seed, folder.name)
     log.parent.mkdir(parents=True, exist_ok=True)
-    fork = launch(job, "suite_fork.py", arm.commit, folder, log, MEMORY, f"suite {race}: {version.name}", version.seconds / 60 + 15)
+    fork = launch(job, suite_code()[1] / "suite_fork.py", arm.commit, folder, log, MEMORY, f"suite {race}: {version.name}", version.seconds / 60 + 15)
     (folder / "pid").write_text(str(fork.pid))
     return fork, log
 
