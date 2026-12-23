@@ -11529,3 +11529,21 @@ are the two bosses, so their sum (285 v 248) says little of the rest.
 4. a6728eeac64e67a80's leak test at Ridley shows no leak of the lent habits. If it does, that is a bug: mended first, and raced again.
 
 All four: built in as the one behaviour, and --borrow-habits, --lend-once, --lend-near and --even-draw go the same day. Anything else: stays off, and these spots aren't looked at again for it.
+
+## Energy is what P1's Ice holders lack at Kraid, and healthier ones don't come after them (Dec 22 ~19:10; tag: aimed forks, energy edited for diagnosis, marks first; one live run; ~/metroid-work/kraid/)
+
+**Test:** P1's 136 saves in his room, each given everything one real Ice holder at P1's front held (18:37: 14-74 energy, mostly 34; 13 missiles; its habits); the other arm is the same byte for byte but for 230 energy. 10 minutes, 2 workers each.
+
+| energy | tries | kills | tries a kill (95%) |
+|---|---|---|---|
+| as the front holds it | 74,000 | 1 | 74,000 (13,000-2.9M) |
+| 230 | 63,000 | 9 | 7,000 (3,700-15,400) |
+
+- Energy raises the kill rate, about 1 in 200 by luck; by how much is loose: 1.5x at least (95%), ~10x at best guess. All 10 kills seen on screen and replayed.
+- **Thin in one way:** 7 of the 9 kills began at one start save, which in the weak arm had drawn a holder with 14 energy: one 20-point hit kills it. 5 of the 9 fights cost 40 or less, so a holder with 70 can win too; the weak arm's kill did (74 -> 34).
+- **Dying saves that read 990-999** (the wrap): one fork of the weak arm kept some, none of the strong arm's 10. The weak arm's kill has none in its line, and its other fork kept none, so they don't explain the result. Forks from weak saves
+  keep them often (P1's own weak saves: 7 of 9 forks), strong ones never.
+- **In P1 itself (5,348M, live):** 34 wrapped live saves, none among the 6,926 Ice holders in the Lair; 11 on other lines there (1 alone at its place), 21 in Ridley's Lair (18 alone at theirs). They took 276 of the last chunk's 411,767
+  tries, and all ~1,970 tries from them in the last 13 chunks died. A small waste, not Kraid's problem.
+- **Does health follow the front? No.** Ice holders that came into the Lair had ~120 energy (chunks 49-50: 102 saves), then none came for two chunks, then 61 with 30. None in the Lair ever had 130, while thousands in Brinstar and Norfair
+  have 200+. The front fills up a little by itself: saves kept there 20, 40, 30, 50 in the middle over four chunks; live now 70, none more.
