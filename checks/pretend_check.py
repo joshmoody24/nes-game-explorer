@@ -9,10 +9,12 @@ from statistics import median
 from scipy.stats import mannwhitneyu
 
 import pretend_worlds
+import keep
 from pretend import World, play, play_blind, play_knowing, steps_to_goal
 
 WORLDS = {name: world for name, world in vars(pretend_worlds).items() if isinstance(world, World)}
-RULES = {"today": {}, "--item-age": {"item_age": True}, "--proven-health": {"proven_health": True}, "--errands": {"errands": True}}
+RULES = {"today": {}, "--item-age": {"item_age": True}, "--proven-health": {"proven_health": True}, "--keep-unmatched": {"keep_rule": keep.UNMATCHED},
+         "--errands --proven-health": {"errands": True}, "--errands --keep-unmatched": {"errands": True, "keep_rule": keep.UNMATCHED}}
 
 
 def middle(tries, most_tries):
@@ -23,9 +25,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("worlds", nargs="*", default=list(WORLDS))
     parser.add_argument("--seeds", type=int, default=20)
+    parser.add_argument("--first-seed", type=int, default=0)
     parser.add_argument("--most-tries", type=int, default=4000)
     args = parser.parse_args()
-    seeds, most = range(args.seeds), args.most_tries
+    seeds, most = range(args.first_seed, args.first_seed + args.seeds), args.most_tries
     print("| world | rule | tries, middle seed | never | wins made / kept | v today (p) |\n|---|---|---|---|---|---|")
     for name in args.worlds:
         world = WORLDS[name]
