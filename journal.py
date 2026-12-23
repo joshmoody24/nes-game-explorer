@@ -71,8 +71,7 @@ class Journal:
         return self.next_try - 1
 
     def tried(self, number, start, chosen_at, worker, frames_at_end=None, new_places=None, died=None, found=None):
-        """A try that ended (or, with no end, one the chunk ended before it finished); found: whether it found something
-        (finds.found_something), which a replay credits as it was decided."""
+        """A try that ended (or, with no end, one the chunk ended before it finished); found: finds.found_something."""
         self.rows["tries"].append((self.run, number, self.chunk, self.archive.rows[start], self.frames(chosen_at),
                                    None if frames_at_end is None else self.frames(frames_at_end), new_places,
                                    None if died is None else int(died), worker, None if found is None else int(found)))

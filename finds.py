@@ -43,6 +43,6 @@ def take_in(archive, emulator, settings, segment, noted=lambda save: None):
 
 
 def found_something(archive, taken):
-    """Whether a try found something, noted in the facts (Josh, Dec 14: only tries that didn't should count against a save): one of the
-    saves it left (Taken) is new, or holds more than the save it beat. A shorter path to the same holdings isn't."""
+    """Whether one of the saves a try left (Taken) is new, or holds more than the save it beat. A shorter path to the same holdings isn't.
+    Only noted in the facts (tries.found), for whoever reads a run afterwards: the explorer never does."""
     return any(save.new or archive.holds_more(save.index) for save in taken)

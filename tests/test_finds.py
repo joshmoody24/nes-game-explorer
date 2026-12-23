@@ -48,5 +48,14 @@ def test_a_finds_route_is_its_starts_and_the_buttons_up_to_its_step():
 def test_each_kept_find_is_noted_while_it_is_the_newest_save_and_a_turned_away_one_never():
     archive, noted = begun(), []
     taken = finds.take_in(archive, EMULATOR, Settings(), tried((4, 2, 3), same_place=True), lambda save: noted.append((save.index, len(archive.places) - 1, archive.active[save.index])))
-    assert noted == [(1, 1, True), (2, 2, True)] and [save.index for save in taken] == [1, 2]
+    assert noted == [(1, 1, True), (2, 2, True)] and [(save.index, save.new) for save in taken] == [(1, True), (2, False)]
     assert not archive.active[1]  # the shorter path of the same try beat it
+
+
+def test_a_find_tells_where_the_player_is_not_the_camera():
+    memory = bytearray(STATE)
+    memory[7], memory[9] = 100, 60
+    try_ = tried((1,))
+    try_.candidates = [(key, (bytes(memory), *find[1:])) for key, find in try_.candidates]
+    save, = finds.take_in(begun(), EMULATOR, Settings(player_bytes="7,9"), try_)
+    assert save.player == (100, 60)
