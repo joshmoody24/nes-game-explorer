@@ -89,7 +89,7 @@ def shown_look(emulator, state, blank_looks):
     """sprite_look, or with blank_looks (--blank-looks) the background's colours when no sprite shows: a room about to
     reappear is then not as common as every game-over screen (FINDINGS Dec 23)."""
     look = sprite_look(emulator.view(state))
-    return colour_look(emulator.nametable(state)) if blank_looks and look == NO_SPRITES else look
+    return colour_look(emulator.nametable(state), emulator.scroll(state)) if blank_looks and look == NO_SPRITES else look
 
 
 def copy_kind(memory, settings):

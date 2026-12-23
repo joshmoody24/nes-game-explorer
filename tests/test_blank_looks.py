@@ -9,7 +9,7 @@ from nes import NO_SPRITES, shown_look
 from states import Store
 
 PLACES = [("scroll", 1, y, 256, 17) for y in range(4)]
-TEXT, COLOURS = 40, 960  # bytes of a name table: a tile, a colour area
+TEXT, COLOURS, OFF_SCREEN = 40, 960, 1984  # bytes of the name tables: a tile, a colour area, one of the table not on screen
 
 
 class Screen:
@@ -21,6 +21,9 @@ class Screen:
     def nametable(self, state):
         return state[256:]
 
+    def scroll(self, state):
+        return 0, 0
+
 
 def state(sprite=None, **background):
     sprites = np.full(256, 0xFF, np.uint8)
@@ -28,7 +31,7 @@ def state(sprite=None, **background):
         sprites[:2] = 100, sprite
     tables = np.zeros(2048, np.uint8)
     for byte, value in background.items():
-        tables[{"text": TEXT, "colours": COLOURS}[byte]] = value
+        tables[{"text": TEXT, "colours": COLOURS, "off_screen": OFF_SCREEN}[byte]] = value
     return sprites.tobytes() + tables.tobytes()
 
 
@@ -37,10 +40,10 @@ def sprites_first(monkeypatch):
     monkeypatch.setattr("nes.SPRITE_PAGE", np.arange(256))
 
 
-def test_only_a_blank_screen_takes_its_look_from_the_background_and_text_on_it_changes_nothing():
+def test_only_a_blank_screen_takes_its_look_from_the_background_and_neither_text_nor_what_is_off_screen_changes_it():
     look = lambda s, blank_looks=True: shown_look(Screen(), s, blank_looks)
     assert look(state(), False) == look(state(colours=1), False) == NO_SPRITES
-    assert look(state()) == look(state(text=1)) != look(state(colours=1))
+    assert look(state()) == look(state(text=1)) == look(state(off_screen=1)) != look(state(colours=1))
     assert look(state(5)) == look(state(5, colours=1)) == look(state(5), False)
 
 
