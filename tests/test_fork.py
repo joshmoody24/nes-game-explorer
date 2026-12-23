@@ -47,6 +47,13 @@ def test_a_fork_cant_change_what_its_old_chunks_replay_by(source, tmp_path, flag
     assert not (tmp_path / "fork.sqlite").exists()
 
 
+def test_a_run_with_a_deleted_option_on_isnt_forked(source, tmp_path):
+    facts.update_run(source, 1, policy=json.dumps(P4 | {"pair_fresh": True}))
+    with pytest.raises(SystemExit, match="ran with --pair-fresh on, which this code no longer has"):
+        fork.fork(source, 1, tmp_path / "fork.sqlite", "P5", "why", FLAGS)
+    assert not (tmp_path / "fork.sqlite").exists()
+
+
 def test_a_fork_never_writes_over_a_file(source, tmp_path):
     with pytest.raises(SystemExit, match="exists"):
         fork.fork(source, 1, tmp_path / "source.sqlite", "P5", "why", FLAGS)

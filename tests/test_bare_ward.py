@@ -1,6 +1,8 @@
 """Bare-ward options (FINDINGS Dec 18 "Bisect"): a place's healthiest save (built in Dec 19, keep.RULE), plain
 tries, and a run started from another run's stored saves (go_explore --start-saves)."""
 import os
+import pickle
+import zlib
 
 import numpy as np
 import pytest
@@ -8,6 +10,7 @@ import pytest
 import facts
 import keep
 import states
+import supplies
 from archive import Archive
 from controls import actions, pickable
 from emulator import Emulator
@@ -136,11 +139,16 @@ def test_a_run_started_from_stored_saves_holds_them_fresh_at_their_places(tmp_pa
         for row, x in enumerate((100, 400, None)):
             facts.append(connection, "saves", {"run": [source], "row": [row], "x": [x], "y": [None if x is None else 30], "place": ["('elsewhere',)"]})
             connection.execute("INSERT INTO states (run, row, state) VALUES (?, ?, ?)", (source, row, states.pack(state)))
+        judged = supplies.Evidence(odds={0x10: np.zeros(len(supplies.QUESTIONS))}, made={0x10: 10_000_000})
+        packed = lambda kept: zlib.compress(pickle.dumps(kept))
+        connection.execute("INSERT INTO tallies (run, at_frames, tally, evidence) VALUES (?, 9, ?, ?)",
+                           (source, packed({}), packed({"supply_verdicts": (judged.questions, judged.odds, judged.made)})))
     run = facts.new_run(connection, "importer", parent_run=source)
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
     archive = imported(connection, emulator, Settings(), Archive(states=Store(connection), run=run), source, rows={0, 2})  # row 2 has no position: left out
     assert archive.hoard_list == "263" and len(archive.places) == 1 and archive.active[0]
     assert archive.positions[0] == (100, 30) and archive.places[0][0] == "scroll"  # placed anew, not the source's place
+    assert archive.supply_verdicts.made == {0x10: 1}  # asked again at 2 saves made: not at 20M, nor at once
     assert archive.attention.times_chosen[0] == 0 and archive.path_length(0) == 0 and archive.states[0]
     states.use(None)
 
