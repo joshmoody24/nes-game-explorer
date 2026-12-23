@@ -260,7 +260,16 @@ def parse_arguments(argv=None):
 def place_grain_of(file, run):
     """What a run from run's saves plays by unless told otherwise: at another grain the ground run knew counts as new."""
     with closing(facts.reader(file)) as source:
-        return facts.policy(source, run).get("place_grain", Settings.place_grain)
+        noted = (facts.run_row(source, run) or {}).get("policy")
+    if not noted:
+        raise SystemExit(f"{file} doesn't say how wide the places of run {run} are (no such run, or one that noted no policy): name it with --place-grain")
+    return json.loads(noted).get("place_grain", Settings.place_grain)
+
+
+def differences(connection, source, policy):
+    """What a run from source's saves does otherwise than source did, in words: options it was asked for, or left at today's defaults."""
+    noted = facts.policy(connection, source)
+    return ", ".join(f"{name} {mine} (there {noted[name]})" for name, mine in dataclasses.asdict(policy).items() if noted.get(name, mine) != mine)
 
 
 def start_of(args):
@@ -517,7 +526,8 @@ def started(args, settings):
         rows = None if not args.start_rows else {int(line) for line in Path(args.start_rows).read_text().split()}
         archive = imported(connection, emulator, settings, new_archive(connection, run, policy_of(args)), args.start_saves, rows)
         print(f"imported {len(archive.places)} saves ({np.count_nonzero(archive.active.view())} live) of run {args.start_saves} in "
-              f"{time.perf_counter() - load_started:.0f}s", file=sys.stderr, flush=True)
+              f"{time.perf_counter() - load_started:.0f}s; places are {settings.place_grain:g} blocks wide; otherwise than that run: "
+              f"{differences(connection, args.start_saves, policy_of(args)) or 'nothing'}", file=sys.stderr, flush=True)
     else:
         archive = new_archive(connection, run, policy_of(args))
         archive.hoard_list = settings.hoard_list
