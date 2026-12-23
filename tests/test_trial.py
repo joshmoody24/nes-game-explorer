@@ -6,7 +6,7 @@ import json
 import numpy as np
 import pytest
 
-import graders
+import marks
 import links
 import suite
 import trial
@@ -175,7 +175,7 @@ def test_every_stored_yes_and_no_state_is_graded_so(game_name, case, monkeypatch
     monkeypatch.setenv("EXPLORER_GAME", game_name)
     for kind, wanted in (("yes", True), ("no", False)):
         for name in case[kind]:
-            assert graders.stands(emulator, (folder / f"{name}.state").read_bytes(), case) == wanted, name
+            assert marks.stands(emulator, (folder / f"{name}.state").read_bytes(), case) == wanted, name
 
 
 def test_a_death_on_the_way_is_no_pass():

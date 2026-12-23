@@ -207,7 +207,7 @@ def main(job_file, result_file):
     import go_explore
     import grading
     starts = module_from(HERE / "starts.py", "suite_starts")
-    watch = Watch(case, job["seconds"], Path(job["rival"]), go_explore.GAME.labels, job["relearn counts"], module_from(HERE / "graders.py", "suite_graders").stands)
+    watch = Watch(case, job["seconds"], Path(job["rival"]), go_explore.GAME.labels, job["relearn counts"], module_from(HERE / "marks.py", "suite_marks").stands)
     options, archive = begin(starts, job["start"], job["facts"])
 
     class CaseGrader(grading.Grader):

@@ -84,7 +84,7 @@ FELL = 5  # times rarer than it used to pass, for main to be said to have fallen
 # for each it loses (the shape fitted on ~400 past runs, EFFICIENCY.md).
 HALF_AS_FAST = 1 / (1 + 2**1.4)
 # Files a fork never runs: the suite itself, notes, tests and tools.
-NOT_PLAYED = re.compile(r"^(suite|suite_fork|trial|trial_fork|graders|links|verdict|wall|starts|lanes|run|run_progress|playthrough|refcheck|ratchets)\.py$|cases\.py$|^(tests|checks|viewer|tools|agents)/|\.(md|json|png|mp4)$|^LICENSE$")
+NOT_PLAYED = re.compile(r"^(suite|suite_fork|trial|trial_fork|marks|links|verdict|wall|starts|lanes|run|run_progress|playthrough|refcheck|ratchets)\.py$|cases\.py$|^(tests|checks|viewer|tools|agents)/|\.(md|json|png|mp4)$|^LICENSE$")
 
 
 @dataclass(frozen=True)
@@ -248,7 +248,7 @@ def duel(arms, version, seed, race):
 def suite_code():
     """(a hash of what decides a fork's result besides the arm's code, a copy of it no checkout can change): the drivers,
     the starts' format and every game's graders. Forks pool only when this is equal."""
-    files = [HERE / "suite_fork.py", HERE / "trial_fork.py", HERE / "starts.py", HERE / "graders.py", *sorted(HERE.glob("*/cases.py")), *sorted(HERE.glob("*/grading.py"))]
+    files = [HERE / "suite_fork.py", HERE / "trial_fork.py", HERE / "starts.py", HERE / "marks.py", *sorted(HERE.glob("*/cases.py")), *sorted(HERE.glob("*/grading.py"))]
     digest = hashlib.sha256(b"".join(file.read_bytes() for file in files)).hexdigest()[:12]
     copy = HOME / "suite-code" / digest
     if not copy.exists():

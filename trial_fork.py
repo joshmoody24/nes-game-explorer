@@ -145,19 +145,19 @@ def memory_held():
 
 def opened(job):
     """(the arm's Explorer at the job's start, its folder, its arguments, the Score that watches it, what the start holds)."""
-    suite_fork, graders = beside("suite_fork"), beside("graders")
+    suite_fork, marks = beside("suite_fork"), beside("marks")
     import go_explore
     import grading
     import workers
-    case = graders.case_named(job["event"])
-    group = (lambda memory: graders.says(job["group"], memory)) if job["group"] else case["at"]
+    case = marks.case_named(job["event"])
+    group = (lambda memory: marks.says(job["group"], memory)) if job["group"] else case["at"]
     options, archive = suite_fork.begin(beside("starts"), job["start"], job["facts"])
     if archive is not None:
         go_explore.resumed = lambda connection, run, fork=None: archive
     args, settings = go_explore.parse_arguments(["fork", "--fork", *options, "--facts", job["facts"], "--seed", str(job["seed"]), "--workers", str(job["workers"]), *job["options"]])
     explorer, run_dir = go_explore.started(args, settings)
     emulator = go_explore.Emulator(os.environ["QUICKNES_CORE"], go_explore.ROM)
-    score = Score(case, group, lambda state: graders.stands(emulator, state, case), emulator)
+    score = Score(case, group, lambda state: marks.stands(emulator, state, case), emulator)
     score.follow(explorer.archive)
 
     class Watched(go_explore.Explorers):

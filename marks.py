@@ -1,6 +1,6 @@
 """
-What a grader can say of a game's save, for the programs that play one checkout's code but judge by another's graders (trial_fork.py,
-wall.py; they load this file from beside them, not by name). The words are those of the game's own files; the hard spots are cases.py's.
+What a game's own files say of a save: is it past a hard spot's mark, and does it stand there. For the programs that play one checkout's
+code but judge by another's marks (suite_fork.py, trial_fork.py, wall.py; they load this file from beside them, not by name).
 """
 import functools
 import importlib.util

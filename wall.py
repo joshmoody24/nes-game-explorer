@@ -49,8 +49,8 @@ from places import read
 from shared_places import Known
 from suite_fork import module_from
 
-graders = module_from(Path(__file__).resolve().parent / "graders.py", "wall_graders")  # with --code they may be newer than the run's own
-words, says = graders.words, graders.says
+marks = module_from(Path(__file__).resolve().parent / "marks.py", "wall_marks")  # with --code they may be newer than the run's own
+words, says = marks.words, marks.says
 GAME = game.current()
 ARMS = {"own": "their own habits", "odd": "--odd-tries", "even": "even odds", "lent": "own habits, supplies lent", "cut": "own habits, supplies cut"}
 GOAL, GROUND = "the goal", "new ground"
