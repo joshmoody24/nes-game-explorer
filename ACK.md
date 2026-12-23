@@ -555,3 +555,6 @@ their deletion is decided Dec 23. Come back to it if a run stalls at a red door 
 where 0.3% was the mark: the nearest stronger save stands right beside the front. Never built into the explorer (FINDINGS "Calls for help on real archives").
 
 **Deleted Dec 23 (Josh: yes):** `--pair-fresh`, `--pair-power`, `--thin-interior`, `--place-tries` and `--keep-by`, never raced in the suite. The code as it was: c8a1477.
+
+**Dropped Dec 23 (errands), two side ideas:** turns over kinds (item sets) first, which doesn't bring tries to the Ice front (0-0.18% where 0.3% was the mark) and costs the Kraid front two thirds; and "a byte that rises only together with a commoner one is junk", which removes no kind and would drop both boss flags.
+**Parked:** refilling energy as an errand of its own; "rest near the front" was that, and failed. Errands themselves are alive: they passed their first test (FINDINGS "Errands get strong Kraid-dead saves out").

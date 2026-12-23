@@ -12415,3 +12415,50 @@ Read-only, from the laptop's reports. Its main points and what follows:
 - **Stopped:** P1 (paused: one new room in 8 hours). The fork plays on.
 - Next run from power-on: --odd-tries; --proven-health if its lava replay is clean; --items-return if Josh agrees; errands only after the crowd test, F4 and a no-harm check on a young archive and Zelda.
 - The recount of "the plainly worse save wins": each place once, all contests, 28% in P1 and 16% in P4 (not 52%).
+
+## Errands get strong Kraid-dead saves out of his Lair and into Ridley's room, once a line can't forget a button: 3 of 3 seeds against 0 of 3; and a line that forgets a button is a wall by itself (Dec 23 ~13:00; tag: small worlds, 400,000 tries a seed, marks first, stopped after 3 pairs; plus a hand-started diagnostic; branch closed-ground cccc15e; ~/metroid-work/incubator/TEST.md)
+
+**An errand:** a room the big run knows, but where no save of this kind (here: Kraid dead) this strong has stood, gets an equal turn. The nearest save strong enough is played, near by the big run's own old moves. "This strong" = as strong as a live save drawn at random.
+Both arms start from all 17,566 Kraid-dead saves in play of P1's fork at 8,137M; nothing is picked by hand. SE = errands, and nothing kept on known ground unless it's a new best. PE = the same small world with main's own choice and keep rule. Both with --even-draw.
+
+| own tries to | SE, seeds 11 / 12 / 13 | PE, seeds 11 / 12 / 13 | the big run's crowd |
+|---|---|---|---|
+| 200+ energy in Brinstar | 1,222 / 914 / 849 | 385,711 / never / 209,564 | 453,782 |
+| **200+ energy above the blocks of (14,6), row 13 or higher, 3 s later too, no death on the way: decides** | **8,885 / 4,953 / 15,679** | **never / never / never** | never in 503,235 |
+| Norfair | 50,200 / 35,852 / 39,261 | never | never |
+| Ridley's Lair | 113,489 / 84,387 / 92,408 | never | never |
+| Ridley's room | never / 179,071 / 256,184 (264 and 273 energy) | never | never |
+
+By the marks: SE passes (3 or more of 5), and it is the errands' own (PE 3 seeds behind). Deciding saves were played again from their start save, equal byte for byte.
+
+**What it doesn't show:**
+- which of SE's two rules did it, choice or keeping;
+- that a run could do it with its own map: this one comes from 8.1 billion frames, part of it from saves that had already been beyond;
+- much luck in the start: the crossings go back to two start saves (one later line to a third);
+- that it works elsewhere: the rule was designed on this edge. One history, one kind; no placebo yet, no second history yet;
+- that it works without even draws: errands alone were played once and missed (next part).
+
+**Lost buttons: the find behind it.** A line inherits its button odds, and they can drift until a button is as good as gone. Then a spot that needs it is a wall, however many tries go there.
+
+| spot | what it needs | chance of any Up per draw (even odds 20%) |
+|---|---|---|
+| blocks over Brinstar's (14,6) | point Up in the air and shoot | errands without even draws: 61 strong saves under the blocks, 0.02%; their start save 7.7%; real crossers 4-15% |
+| the lift out of Ridley's Lair | one press of Up | under 0.1% for 97% of the Lair's live saves, from the first 200M frames there on |
+| Kraid's lift, P1's fork: NOT a case | Up | 2-8% |
+
+6,000 tries an arm from those 61 saves, thrown away: a block of the top row opened in 0 with their own habits, 100 with --even-draw, 143 with --odd-tries, 28 with the crossers' habits, 441 with every draw even.
+The first errands test (no even draws) was stopped after one pair for this reason: about 136,000 tries began right under the blocks and no strong save got through. Its weak saves "above the blocks" had died and restarted at the game's start with 30 energy. **So grade "through" with deaths told apart.**
+
+**The diagnostic, ceiling-map: hand-started, no milestone.** From 15 strong Kraid-dead saves reached with aim by hand (standing UNDER the blocks, not above as first written), known ground closed, 1,771M frames:
+- through the blocks at 5.6M, Ridley's Lair at 145M with 1 energy, his room at 276M; both bosses dead in one save at 977M (12 energy); three Ridley kills in all.
+- Strength came back once, by the energy tank in Ridley's Lair (25,17): 99 to 499. That line stood in his room with 325 energy at 1,229M.
+- At the end 8,075 live saves had both bosses dead, all still in the Lair: 794M frames, none out.
+- **Then a fork with --even-draw as the only change of rules:** the first ride up that lift came after 14.6M frames (none in 1,626M before), and a both-bosses-dead save stood in Norfair after 300.5M (30 energy, 4 deaths on its line). One run, no copy without the flag beside it. It was playing on when this was written.
+
+**Not ready for an ordinary run** (offline counts on whole archives, no play; ERRANDS-IN-A-RUN.md):
+- With everybody in one archive the strong Kraid-dead saves at (21,7) would get 2.8-4% of tries (0.003-0.007% today), but the strong Ice holders at (15,6) 0-0.01% (bar 0.3%): others as well equipped stand nearer to what is owed. Turns by kind first: 0-0.18% there, 1.3-1.5% at (21,7).
+- A save drawn at random owes 71% of the known rooms that late, so new ground would get under a third of the tries. 19% of tries would go to rooms only better-equipped saves ever stood in.
+- The map can be one more archive watcher: 4.6M moves in 55 MB, 16 s a chunk for all distances, 0.2 ms a pick.
+- Zelda and SMB: next to nothing would be owed, as their stored runs list no real item and no proven supply.
+
+**Trap for scripts:** two Emulators in one process share one game; drawing with one moves the other, and frame(0) plays a frame.
