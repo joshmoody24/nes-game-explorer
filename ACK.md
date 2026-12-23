@@ -561,3 +561,5 @@ where 0.3% was the mark: the nearest stronger save stands right beside the front
 
 **Dropped Dec 23 (errands), two side ideas:** turns over kinds (item sets) first, which doesn't bring tries to the Ice front (0-0.18% where 0.3% was the mark) and costs the Kraid front two thirds; and "a byte that rises only together with a commoner one is junk", which removes no kind and would drop both boss flags.
 **Parked:** refilling energy as an errand of its own; "rest near the front" was that, and failed. Errands themselves are alive: they passed their first test (FINDINGS "Errands get strong Kraid-dead saves out").
+
+**Held Dec 23 (errands on F4):** after one valid seed an arm (errands 0 of 1, plain small world 1 of 1), for the new test tools. It goes on through `trial`, once a small world no longer asks the supply judge again. Not dropped. The placebo waits until errands pass there. FINDINGS "Errands on a second history (F4)".
