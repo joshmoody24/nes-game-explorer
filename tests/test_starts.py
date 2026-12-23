@@ -3,6 +3,7 @@ import contextlib
 import dataclasses
 import os
 import shutil
+import sqlite3
 import subprocess
 
 import numpy as np
@@ -129,6 +130,16 @@ def test_a_start_opens_though_the_class_it_had_judged_with_is_gone(monkeypatch):
         archive.supply_verdicts = gone()
         blob = starts.packed(archive)
     assert vars(starts.unpacked(blob).supply_verdicts) == vars(Archive(states=states.Store(None)).supply_verdicts)
+
+
+@pytest.mark.parametrize("table", replay.SMALL_TABLES)
+def test_a_start_opens_though_it_is_from_before_a_table(tmp_path, table):
+    connection = facts.connect(tmp_path / "facts.sqlite")
+    run = facts.new_run(connection, "test")
+    starts.write(connection, run, Archive(states=states.Store(connection), run=run, hoard_list="263"), tmp_path / "start.sqlite")
+    with sqlite3.connect(tmp_path / "start.sqlite") as start:
+        start.execute(f"DROP TABLE {table}")
+    assert starts.opened(tmp_path / "start.sqlite", facts.connect(tmp_path / "fork.sqlite"))[1].hoard_list == "263"
 
 
 def test_a_start_opens_though_later_code_dropped_attributes_it_holds():
