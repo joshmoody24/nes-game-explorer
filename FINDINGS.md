@@ -12294,7 +12294,7 @@ The three tests that could kill the ideas of "Missions, dreams and a map with ne
 - **A lead, NOT a pass:** byte 263 counts tens, so 14 to 19 looks like nothing and is thrown away. With energy read to the unit by hand: rest 35, 5, 70, 155, 190 (middle 70), always the healthiest 25, 90, 15, 95, 15. Still under the mark.
   The low digit went to the agent building the byte table.
 
-**2. Dream in pairs, 300 pairs a room: DROPPED on F1**, 4 of 10 locks where the mark was half. Named = the background changed in 3+ pairs.
+**2. Dream in pairs, 300 pairs a room: missed its mark on F1** (first filed as dropped; alive, see "Dreams, second look"), 4 of 10 locks where the mark was half. Named = the background changed in 3+ pairs.
 
 | Bombs | F1 | P1 | OR3 |
 |---|---|---|---|
@@ -12668,3 +12668,68 @@ The warning two entries up is real. Tries to win, middle seed; each line is the 
 - **Shown by changing one thing at a time** (300 seeds): extra ones kept but never picked, 196 tries (today 200, the rule 350). What they find thrown away: still slow (324 v 338), so they cost by taking tries, not by breeding. Their tries not counted from 0: slower still (434). Only energy proven: 272.
 - **Real Metroid:** the choice shares a place's tries evenly over its saves, so the number of live saves doesn't thin the tax. Every save made at 1 place in 100 through both rules: extra ones would get 44% of tries in P1 (5.2B frames), 29% in F4's own saves. A floor. How many of them are worth something there (the lift's strong ones are) isn't measured.
 - **The mend, tried in a throwaway copy:** keep them, but only errands start from them. TWO_BOSSES with --item-age and errands: 154 (without the rule 133, unmended 214). A world like Kraid's lift, 84 seeds: --proven-health 9,214, the rule 7,110, with the mend 7,477. Being built on branch errands.
+
+## Dreams, second look: lent the Bombs, a small world of its own finds stands on ground nobody had seen, in all three runs; P1 and F1 meet the mark, OR3 misses it narrowly; a red door seen (Dec 23 15:30; tag: throwaway worlds from rebuilt saves, one seed, marks first; ~/metroid-work/dreams/MARKS.md)
+
+Follows "Resting near a front, dreaming in pairs, clearing the list", where dreaming was filed as dropped. It isn't: Josh decides. That test asked for a complete list of locks; this one asks for new ground, his better sign.
+
+**The longer dream.** At a run's first Bombs, up to 10 saves in every room get the item, and ordinary tries go on from their own finds. Only places nobody in the run had stood in are kept (branch closed-ground, --known-ground, --odd-tries). The same world is played as it was, and with another byte changed.
+A map cell counts if a live save still stands there after 3 s without buttons. Table by dreams/report.py; the mark: both control worlds together at most a quarter of the lent one.
+
+| run, thing lent | tries a world | new map cells: lent | new map cells: as it was | new map cells: placebo byte | different cells in the two control worlds | a quarter of lent |
+|---|---|---|---|---|---|---|
+| F1, bombs | 40,001 | 12 | 0 | 1 | 1 | 3 |
+| F1, 5 missiles | 11,201 | 4 | 2 | 2 | 2 | 1 |
+| OR3, bombs | 40,001 | 31 | 1 | 8 | 8 | 7.75 |
+| P1, bombs | 40,001 | 46 | 0 | 0 | 0 | 11.5 |
+
+- **P1 was the first look, so its mark was written after its lent world was read, before its controls:** met. **F1: met. OR3: MISSED**, 8 cells against 7.75 allowed. So by the rule written first "the dream finds openings" stays open.
+- **OR3's control cells came from bytes that do something.** The placebo was another byte of the game per save, never checked. Five of its lines traced (OR3 and F1): four need the changed byte (61 or 800), the fifth went through a red door anybody with missiles can open.
+- **Missiles, F1 at 14M: MARK MET.** Behind the Long Beam's red door at try 476; neither control world was. F1 itself got there at 746M. The pair dream couldn't see red doors at all.
+- How early: the run entered the Bombs' cells 32M to 1,758M frames after the dream's moment. A world costs 11M frames, 6-17 minutes on one core.
+- The lent worlds' lines, played again from their start saves: 89 of 89 stand in the same cell with the Bombs, 1 of 89 without (that red door).
+- **Deep, not wide.** Start saves got 10,842 (P1), 11,289 (OR3) and 620 (F1) of 40,000 tries; the rest went to the dream's own finds. In young F1 even the world as it was found 36,000 new places inside known rooms: count cells, not places.
+
+**The answer key was too loose.** "First crossed by a holder, never by anyone without" can also just say who went first. Lines that crossed one of the 18 locks for the first time were played again with the Bombs taken away (key.py):
+
+| the 18 locks | how many |
+|---|---|
+| need the Bombs (0 of 32-60 lines cross without) | 8 |
+| don't (OR3's red door: 30 of 30 cross without) | 1 |
+| unsure (OR3's (7,22): 5 lines, and a placebo line crossed) | 1 |
+| can't be asked: every line there had been past another lock before | 8 |
+
+| clean lock (needs the Bombs) | first stood behind at try, lent world | in a control world |
+|---|---|---|
+| F1 (14,6) | 18230 | no |
+| P1 (14,6) | 13014 | no |
+| P1 (7,18) | not | no |
+| P1 (14,16) | not | no |
+| P1 (3,16) | 6974 | no |
+| OR3 (14,6) | not | no |
+| OR3 (3,16) | 23690 | no |
+| OR3 (15,23) | 20626 | no |
+
+- Against marks: 9 of the 18 opened was asked (13:58): MISSED with 6. Against the 8 clean ones: the longer dream 5, the picture dream (background changed in 3+ of 300 pairs) 8. That key was made afterwards, so it is no pass.
+- Autopsy of the picture dream's 23 misses, stored results only: 12 second copies of known rooms, 4 elevators, 1 red door, 2 crossed from another floor, 4 with every dream save 70-170 pixels short. "Never under the placebo" takes 29 names to 22 and loses 3 locks.
+
+**As an order for errands: MISSED** (counts, no play). A first lock takes real holders a middle 5,800 / 9,700 / 11,200 tries in random order (F1 / P1 / OR3). The dream's own tries (17,000 for pairs, 10,000+ for the longer one) cost more than any order saves. Over all 18 locks it doesn't pay either.
+A lead, seen after counting: 6 pairs a room (1,700 tries) come to 3,600 / 4,800 / 10,300 with their own tries.
+What it can give instead is what random order can't name: new ground.
+
+**"More" of something** (energy and missiles lent in steps, same saves and buttons, 700 tries of 200 steps an arm a wall):
+
+| | as it is | 130 energy | 230 energy | 60 missiles | placebo |
+|---|---|---|---|---|---|
+| Kraid: health he loses in a try | 0.6 | 2.3 | 2.4 | 0.6 | 0.6 |
+| lower Norfair's lava: pixels from the start | 205 | 267 | 267 | 205 | 205 |
+| control, the bombed floor without Bombs: pixels | 247 | 262 | 264 | 247 | 247 |
+
+- "Needs energy" is said within 50-100 tries (p under 0.001), as marked. **USEFUL: MISSED**, the control says it too. The size tells them apart (x4, +30%, +7%), found afterwards. No kill in 4,900 tries; past 130 energy nothing more shows in a 200-step try.
+
+**Ranked (Josh: a value and how sure it is): MISSED on these results, and too thin to judge.** Value = a draw from the chance that a try finds new ground, less the control's, times the new places behind it. Real places among the first five: 2, 0, 2 (F1 in the middle; mark 3); the placebo got among them in F1 and OR3. Kraid, lava, control come out in that order in 100% of draws.
+In P1 and OR3 the rooms that opened had one hit each: ask again once every room has had its turns. No honest common unit between "opens something" and "more" was found, so each kind gets its own list.
+
+**A placebo must be proven to do nothing.** placebo.py: 400 tries, the same buttons with and without the change, every other byte of memory equal after every step. Bytes 61, 800 and energy fail; of 102 candidates in the three runs 24 passed. The scripts refuse a placebo world without at least 3 such bytes. The controls above were played before this check existed.
+
+**Not tested:** other seeds; other items; missiles in P1 and OR3; that a real holder gets further because of a dream; actions (written, not played). Marks for the next arm (turns by room, a named room closes, an untouched start) and five lines on the split run: MARKS.md 6 and 7.
