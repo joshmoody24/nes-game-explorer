@@ -3,7 +3,7 @@
 Runs a command under three caps, so a runaway experiment ends instead of the machine or its disk:
 - memory: past the limit the kernel kills it. A job whose limit doesn't fit beside those of the running ones is refused
   (exit 75; write_budget.MEMORY_GB), or with WAIT_FOR_MEMORY=1 waits its turn. A job that starts others in tools/capped
-  needs a limit that holds theirs together;
+  needs a limit that holds theirs together: one that would outgrow it is refused, WAIT_FOR_MEMORY or not;
 - time: 4 minutes (a 3-minute exploration plus startup and saving), because long runs are usually waste when a
   seconds-long probe from a saved state would answer the question. A longer run needs LONG="why this can't be a short
   probe" (optionally LONG_MINUTES, default 30); each one is logged to runs/long-runs.log;
@@ -34,12 +34,6 @@ PASSED_ON = (signal.SIGTERM, signal.SIGINT, signal.SIGHUP)
 PR_SET_CHILD_SUBREAPER = 36
 
 
-def bytes_of(limit):
-    """16G, 1.5G, 100M or plain bytes."""
-    unit = " KMGT".find(limit[-1])
-    return float(limit[:-1]) * 1024**unit if unit > 0 else float(limit)
-
-
 def ended_children():
     """{pid: exit code} of the children that ended, orphans of the job among them."""
     ended = {}
@@ -62,7 +56,7 @@ def say(message, label):
 def started(limit, minutes, write_gb, label, command):
     """(the job in the ledger, its scope, its pid, the signals waited for, the mask before them), or None when refused."""
     wait_and_tell = (lambda why: say(f"waiting: {why}", label)) if os.environ.get("WAIT_FOR_MEMORY") else None
-    with write_budget.room_in_memory(bytes_of(limit), wait_and_tell) as refused:
+    with write_budget.room_in_memory(write_budget.bytes_of(limit), wait_and_tell) as refused:
         job, refused = (None, refused) if refused else write_budget.start(label or " ".join(command), write_gb * write_budget.GB)
         if refused:
             say(f"not started: {refused}", label)
@@ -71,7 +65,7 @@ def started(limit, minutes, write_gb, label, command):
         ctypes.CDLL(None).prctl(PR_SET_CHILD_SUBREAPER, 1)
         # A unit name of its own, so its result (time or memory cap) can be read once the job has ended.
         unit = f"capped-{os.getpid()}-{time.time_ns()}.scope"
-        caps = {"MemoryMax": limit, "MemoryHigh": int(bytes_of(limit) * MEMORY_HIGH_SHARE), "MemorySwapMax": 0, "OOMPolicy": "stop",
+        caps = {"MemoryMax": limit, "MemoryHigh": int(write_budget.bytes_of(limit) * MEMORY_HIGH_SHARE), "MemorySwapMax": 0, "OOMPolicy": "stop",
                 "RuntimeMaxSec": int(float(minutes) * 60)}
         waited_for = {signal.SIGCHLD, *(s for s in PASSED_ON if signal.getsignal(s) != signal.SIG_IGN)}
         mask = signal.pthread_sigmask(signal.SIG_BLOCK, waited_for)

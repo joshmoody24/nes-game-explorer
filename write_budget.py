@@ -24,6 +24,7 @@ deleted before it reached the disk does). The kernel adds a dead child's count t
 import fcntl
 import itertools
 import json
+import math
 import os
 import re
 import shutil
@@ -40,12 +41,14 @@ GB = 10**9
 DAILY_GB = {"unit": 50, "joshm-thinkpad": 15, "joshm-framework": 0.5}
 SPACE_GB = {"unit": 60, "joshm-thinkpad": 20, "joshm-framework": 5}
 MEMORY_GB = {"unit": 40, "joshm-thinkpad": 20, "joshm-framework": 8}  # tools/capped's limits together, in its G (2**30)
+MEMORY_FOR_TESTS = "EXPLORER_MEMORY_GB"  # set, it takes their place
 KEEP_DAYS = 3
 REPLACEABLE = {"roms", "cache", "__pycache__", ".pytest_cache", "long-runs.log"}  # what a finished worktree may hold besides commits
 JOB_GB = 1
 MIN_FREE_GB = 100
 LOCK_SECONDS = 20  # the ledger is held for milliseconds: one that holds it longer is stopped or stuck
 MEMORY_WAIT_SECONDS = 5  # between looks for room in memory
+INSIDE_SECONDS = 20  # that a job waits for others in the same outer job to end: one that just did still counts for a moment
 TURN_SECONDS = 1  # a running job's budget goes unchecked meanwhile
 HOME = Path(os.environ.get("EXPLORER_HOME") or Path.home() / "explorer")
 REFUSED = 75  # exit status of a job tools/capped didn't start (EX_TEMPFAIL: tomorrow it may fit)
@@ -156,15 +159,20 @@ class Locked(Exception):
 
 
 @contextmanager
-def _locked(seconds=None, name="lock"):
+def _locked(seconds=None, name="lock", wait_and_tell=None):
+    """wait_and_tell: past seconds, call this with who holds the lock, once, and wait on."""
     seconds = LOCK_SECONDS if seconds is None else seconds
     FOLDER.mkdir(parents=True, exist_ok=True)
     with open(FOLDER / name, "w") as lock:
         give_up = time.monotonic() + seconds
         while not _took(lock):
             if time.monotonic() > give_up:
-                raise Locked(f"{lock.name} stayed locked for {seconds:g} s by {_holder(lock)}: if that is stopped, let it go on "
-                             f"(kill -CONT) or end it")
+                locked = Locked(f"{lock.name} stayed locked for {seconds:g} s by {_holder(lock)}: if that is stopped, let it go on "
+                                f"(kill -CONT) or end it")
+                if not wait_and_tell:
+                    raise locked
+                wait_and_tell(str(locked))
+                give_up = math.inf
             time.sleep(0.05)
         yield
 
@@ -193,12 +201,12 @@ def _command(pid):
 
 
 def _status(pid):
-    """(parent pid, start time) of a process, or None once it is gone."""
+    """(parent pid, start time, state letter) of a process, or None once it is gone."""
     try:
         fields = Path(f"/proc/{pid}/stat").read_text().rpartition(")")[2].split()
     except OSError:
         return None
-    return int(fields[1]), int(fields[19])
+    return int(fields[1]), int(fields[19]), fields[0]
 
 
 def _add_to_ledger(day, count, name):
@@ -269,6 +277,12 @@ def _within(jobs):
     return pid in pids
 
 
+def bytes_of(limit):
+    """16G, 1.5G, 100M or plain bytes."""
+    unit = " KMGT".find(limit[-1])
+    return float(limit[:-1]) * 1024**unit if unit > 0 else float(limit)
+
+
 def scope_of(pid):
     """The tools/capped scope a process runs in, or None."""
     try:
@@ -280,7 +294,7 @@ def scope_of(pid):
 
 def _scopes():
     """{running tools/capped scope: (its memory limit, the scope its tools/capped was started in or None)}."""
-    shown = subprocess.run(["systemctl", "--user", "show", "capped-*.scope", "--state=active", "-p", "Id", "-p", "MemoryMax"],
+    shown = subprocess.run(["systemctl", "--user", "show", "capped-*.scope", "--state=active,deactivating", "-p", "Id", "-p", "MemoryMax"],
                            capture_output=True, text=True, check=True).stdout
     limits = [dict(line.split("=", 1) for line in block.splitlines()) for block in shown.strip().split("\n\n") if block]
     return {unit["Id"]: (float(unit["MemoryMax"]), scope_of(unit["Id"].split("-")[1])) for unit in limits}
@@ -288,37 +302,42 @@ def _scopes():
 
 def _memory_held(scopes):
     """What scopes may take. systemd puts a job started inside another's scope beside it, under a limit of its own, so a
-    job and those inside it count once, as the greater of its limit and theirs together."""
-    inside = Counter()
-    for scope, (limit, outer) in scopes.items():
-        while outer in scopes:
-            scope, outer = outer, scopes[outer][1]
-            if outer not in scopes:
-                inside[scope] += limit
-    return sum(max(limit, inside[scope]) for scope, (limit, outer) in scopes.items() if outer not in scopes)
+    job and those inside it count once, as the greater of its limit and theirs together (code from before Dec 23 let them outgrow it)."""
+    held = lambda scope: max(scopes[scope][0], sum(held(inner) for inner, (_, outer) in scopes.items() if outer == scope))
+    return sum(held(scope) for scope, (_, outer) in scopes.items() if outer not in scopes)
+
+
+def left_inside(scopes=None):
+    """What the tools/capped job this process runs in has left of its memory limit for jobs started inside it; None: it runs in none."""
+    if MEMORY_FOR_TESTS in os.environ:  # else a test's jobs would need room in the job the tests run in
+        return None
+    scopes, outer = _scopes() if scopes is None else scopes, scope_of("self")
+    return scopes[outer][0] - sum(limit for limit, its_outer in scopes.values() if its_outer == outer) if outer in scopes else None
 
 
 def _memory_limit():
-    asked = os.environ.get("EXPLORER_MEMORY_GB")  # for tests
+    asked = os.environ.get(MEMORY_FOR_TESTS)
     return float(asked or MEMORY_GB.get(socket.gethostname(), min(MEMORY_GB.values()))) * 2**30
 
 
 def _no_room(limit, ahead):
-    """Why a job of this memory limit can't start now, or None. One its outer job's limit has room for always can."""
+    """(why a job of this memory limit can't start now or None, the seconds that waiting may help). One started inside another job
+    waits behind nobody: they may be waiting for that one to end."""
     running = _scopes()
-    held, then = _memory_held(running), _memory_held(running | {"this job": (limit, scope_of("self"))})
-    if then <= held:
-        return None
+    if (left := left_inside(running)) is not None:
+        return None if limit <= left else (f"no room for {limit / 2**30:.1f} GB of memory in the {max(left, 0) / 2**30:.1f} left of the limit of the "
+                                           f"tools/capped job it was started in: give that one more"), INSIDE_SECONDS
+    held = _memory_held(running)
     gigabytes = f"{limit / 2**30:.1f} GB of memory beside the {held / 2**30:.1f} of running jobs, of {_memory_limit() / 2**30:g}"
-    if then > _memory_limit():
-        return f"no room for {gigabytes}"
-    return f"{len(ahead)} already waiting for memory ({gigabytes})" if ahead else None
+    if held + limit > _memory_limit():
+        return f"no room for {gigabytes}", math.inf if limit <= _memory_limit() else 0
+    return f"{len(ahead)} already waiting for memory ({gigabytes})" if ahead else None, math.inf
 
 
 def _waiting():
-    """(start time, pid) of each tools/capped that waits for memory, the first come first."""
+    """(start time, pid) of each tools/capped that waits for memory, the first come first; not a stopped one, which would hold up the rest."""
     tickets = [tuple(map(int, ticket.name.split("-"))) for ticket in (FOLDER / "waiting").glob("*")]
-    return sorted((started, pid) for started, pid in tickets if (_status(pid) or (0, 0))[1] == started)
+    return sorted((started, pid) for started, pid in tickets if (status := _status(pid)) and status[1] == started and status[2] != "T")
 
 
 @contextmanager
@@ -332,17 +351,17 @@ def room_in_memory(limit, wait_and_tell=None):
         if wait_and_tell:
             ticket.parent.mkdir(parents=True, exist_ok=True)
             ticket.touch()
-        told = False
+        told, began = False, time.monotonic()
         while True:
-            with _locked(name="memory.lock"):
-                why = _no_room(limit, list(itertools.takewhile(lambda other: other != me, _waiting())))
-                if why is None or not wait_and_tell or limit > _memory_limit():
+            with _locked(name="memory.lock", wait_and_tell=wait_and_tell):
+                why, may_help = _no_room(limit, list(itertools.takewhile(lambda other: other != me, _waiting())))
+                if why is None or time.monotonic() - began >= may_help or may_help == math.inf and not wait_and_tell:
                     yield why
                     return
-            if not told:
+            if wait_and_tell and not told and may_help == math.inf:
                 told = True
                 wait_and_tell(why)
-            time.sleep(MEMORY_WAIT_SECONDS)
+            time.sleep(min(MEMORY_WAIT_SECONDS, may_help / 40))
     finally:
         ticket.unlink(missing_ok=True)
 
