@@ -12396,7 +12396,7 @@ Follows "Work songs dropped" above, where every try started at the spot. Here no
 | mean ratio over the four | | | | **x1.33 (0.82-2.11)** | **x0.74 (0.42-1.19)** |
 
 - **--odd-tries: all three marks met** (mean at least 1; a loss of a third ruled out; no spot clearly below half). The range includes 1, so it is NOT shown faster than main in normal play, only safe enough to carry in a long run.
-- **--even-draw: two of three missed for certain, the third too:** mean 0.74, low end 0.42, and missiles-to-door clearly below main. Against it --odd-tries is x1.8 (1.1-3.2). This overturns "not told apart, --even-draw stands" above.
+- **--even-draw: all three missed:** mean 0.74, low end 0.42, and missiles-to-door clearly below main. Against it --odd-tries is x1.8 (1.1-3.2). This overturns "not told apart, --even-draw stands" above.
 - **The doubt:** missiles-to-door is x0.6 for odd as well, from 4 passes against 7. That wall is carrying 5 missiles to a door unspent; pressing odd buttons may spend them (a guess, not looked at). A red door needs both: arriving armed, then pressing SELECT.
 - **Default off, ready to merge:** branch odd-tries-main (e2d3646), 468 tests pass, refcheck refA and refB unchanged. --even-draw can go once --odd-tries is on main.
 - **Not run:** the Bombs' door from P1's whole archive (~5 h on 4 cores). A long run that carries --odd-tries could answer it; watch when armed saves reach red doors and how long they stand there.
