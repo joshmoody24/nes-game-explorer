@@ -453,7 +453,8 @@ def filed_by_whereabouts(archive, emulator, settings, journal, connection, runs)
     settings = dataclasses.replace(settings, whereabouts=models[-1] or "")
     if len(looks) and models[-1] != models[-2] and looks[-1][0] == facts.chunks_written(connection, run) - 1:
         live = np.count_nonzero(archive.active.view())
-        print(f"filed {refile(archive, emulator, settings, journal)} of {live} live saves again", file=sys.stderr, flush=True)
+        filed, left = refile(archive, emulator, settings, journal)
+        print(f"filed {filed} of {live} live saves again; {left} it can't place are left, for the items they hold", file=sys.stderr, flush=True)
     return settings
 
 
@@ -472,23 +473,28 @@ def look_for_whereabouts(archive, recordings, settings, journal, connection, run
 
 def refile(archive, emulator, settings, journal):
     """Every live save offered again where settings.whereabouts says it is, as a save of its own (its route, habits and
-    supplies; no tries yet), and the old one pruned. One the model can't place (between two screens) stays as it is.
-    Returns how many it filed. In the order a replay plays them again: the saves, then what was pruned (replay._events)."""
-    where, filed = whereabouts.read(settings.whereabouts), []
+    supplies; no tries yet), and the old one pruned. One the model can't place (a menu, between two screens) is pruned too,
+    unless it holds items no save filed holds. Returns how many it filed and how many of the others it left. In the order a
+    replay plays them again: the saves, then what was pruned (replay._events)."""
+    where, first, filed, unplaced = whereabouts.read(settings.whereabouts), len(archive.places), [], []
     for i in np.flatnonzero(archive.active.view()).tolist():
         state = archive.state(i)
         memory, scroll = emulator.view(state), emulator.scroll(state)
         position, known = where.position(memory, scroll, archive.positions[i] or scroll)
-        if not known or archive.places[i] == BEATEN:
+        if archive.places[i] == BEATEN:
             continue
-        filed.append(i)
+        (filed if known else unplaced).append(i)
+        if not known:
+            continue
         seen = whereabouts.scroll_at(where, position, scroll)
         if archive.offer(GAME.place(position, seen, memory, settings), state, archive.holdings[i], path=archive.paths[i], position=position,
                          style=archive.styles[i], look=archive.looks.of(i), respawned=archive.respawned[i], copy_kind=archive.copy_kinds[i]):
             journal.save(len(archive.places) - 1, 0, player=world_position(position, seen, memory, settings))
-    for i in filed:
+    item_sets = {hoard.items_held(held, archive.hoard_list): held for held in archive.holdings.at(range(first, len(archive.places)))}
+    lone = [i for i in unplaced if not any(keep.holds_every_item(held, archive.holdings[i], archive.hoard_list) for held in item_sets.values())]
+    for i in sorted({*filed, *unplaced} - {*lone}):
         archive.prune(i)
-    return len(filed)
+    return len(filed), len(lone)
 
 
 def noted_milestones(run_dir, emulator, segment, frames):

@@ -39,7 +39,7 @@ from replay import replayed
 from routes import ROOT
 import whereabouts
 
-MEMORY, CLOCK, X, Y = 0x2800, 7, 50, 51
+MEMORY, CLOCK, X, Y, BETWEEN = 0x2800, 7, 50, 51, 52  # BETWEEN: the camera is between two screens, where no model knows it
 SUPPLY_BYTES, ITEM_BYTES = (100, 101, 102, 103), (200, 201, 202, 203, 204, 205)
 NAME, KEEP = "test-replayed-equals-live", "60"
 SEEDS, STEPS = range(20), 12
@@ -227,7 +227,7 @@ class Game:
         return self.now.tobytes()
 
     def scroll(self, state):
-        return (0, 0)
+        return (8 * int(state[BETWEEN]), 0)
 
 
 class Script:
@@ -257,6 +257,7 @@ class Script:
         for step in range(steps):
             memory = memory.copy()
             x, y = memory[X], memory[Y] = rng.integers(0, self.width), rng.integers(0, self.height)
+            memory[BETWEEN] = rng.random() < 0.2
             self.spend(memory)
             if rng.random() < self.pickup_chance:
                 b = int(rng.choice(ITEM_BYTES))
