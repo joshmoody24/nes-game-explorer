@@ -11958,3 +11958,13 @@ Checks: --item-age's ages rebuilt equal to the code's on 98,087 of 98,087 saves;
 - Memory: about 5.5 steps a staircase, 136,000-203,000 steps a supply after 11-12M saves: nothing.
 - Limits: one line of one run; a frozen archive doesn't show the saves extra tries would make. OR3 ran another choice rule, so there only "who would pay" counts: the same as --item-age.
 - So for (15,6) age is the wrong lever. What's left: aim that isn't a tilt of today's four factors, or cheaper crossings.
+
+## P1's Kraid-dead line climbs through the bombed floor of (14,6) on its own; the fork's strong one spreads inside the Lair (Dec 23 03:20; tag: two live runs, one look each, true rooms; ~/metroid-work/kraid)
+
+- **P1 (hands-off), 8,355M:** two live saves with Kraid dead in (14,6), in play, 22 energy, 87 missiles, no death on the way up. It is the November wall. 1,560M frames after the line's first save in Brinstar (6,795M), ~600-2,200 tries a
+  chunk in the shaft, in row 15 from chunk 76. Seven saves were ever kept above the floor, five of them restarts at (14,3), none of those ever tried (entry of 02:20). No forecast was written for this.
+- **The --item-age fork, 8,137M (+1,467M):** its Kraid-dead line took the Lair's energy tank: 10,135 live saves with 200-399 energy and up to 83 missiles, 11-19% of all tries in the last five chunks. None has left the Lair: the option makes every
+  room there new to Kraid's flag, and they spread down it again, into his empty room (191 strong ones there), nearest to the elevator (21,7). Its weak ones reach row 16 of the shaft. So far P1 is ahead at the floor, the fork far ahead in strength.
+- **Ridley can be reached without High Jump:** 311 of P1's and 285 of the fork's Ice saves without it stand in (29,17), half of his room. Whether he can be beaten without it isn't known: every killer so far had it.
+- **Ridley-killers in Brinstar:** the fork's reach (7,13), up the first shaft (32 energy at most in the common ones); P1's column 18 of row 11.
+- No save with both bosses in either. One run against one run.
