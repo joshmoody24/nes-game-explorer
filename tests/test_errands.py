@@ -93,3 +93,15 @@ def test_every_other_try_is_for_errands_and_a_retired_save_is_never_sent():
     assert choice.errands.turns == 25 and 0 < choice.errands.sent < 25
     a.offer(HALL, b"", (90, *NOTHING))
     assert 3 not in {choice.pick(rng) for _ in range(100)}
+
+
+def test_a_save_that_has_run_out_of_what_the_drawn_one_still_has_is_not_sent():
+    """Dying saves went for their missiles (P1's fork, Dec 23: 15% of errands began on saves with next to no energy)."""
+    a = Archive(states=Store(None), hoard_list=hoard.marked("263,4217", {"263", "4217"}, hoard.PROVEN))
+    for place, held, parent in ((HALL, (30, 5), -1), (DOOR, (0, 9), 0), (BEYOND, (1, 0), 1), (HALL, (40, 9), -1)):
+        a.offer(place, b"", held, parent)
+    errands = Errands(a)
+    errands.catch_up()
+    a.chosen(3, 1000)  # the one with no energy is nearer and has had fewer tries
+    asked = {errands.nearest(errands.numbers[("room", 2, 0)], frozenset(), needs) for needs in ([np.nextafter(0, 1), 5], [0, 5])}
+    assert asked == {3, 1}

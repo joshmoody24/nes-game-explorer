@@ -60,13 +60,15 @@ class Errands:
         while not self.archive.active[asker := int(self.saves[int(rng.integers(len(self.saves)))])]:
             pass
         keys = hoard.items_held(self.archive.holdings[asker], self.hoard_list)
+        held = [self.archive.holdings[asker][k] for k, _ in self.supplies]
         supply = int(rng.integers(len(self.supplies))) if self.supplies else None
         while not self.opens(keys, target := int(rng.integers(len(self.rooms)))):
             pass
-        amount = 0 if supply is None else self.archive.holdings[asker][self.supplies[supply][0]]
-        if self.somebody_was_there(self.rooms[target], keys, supply, amount):
+        if self.somebody_was_there(self.rooms[target], keys, supply, 0 if supply is None else held[supply]):
             return None
-        sent = self.nearest(target, keys, supply, amount)
+        # As much of the supply drawn, and some of each other the drawn save has: with its missiles alone a dying save was sent.
+        needs = [amount if k == supply else np.nextafter(0, 1) if amount else 0 for k, amount in enumerate(held)]
+        sent = self.nearest(target, keys, needs)
         self.sent += sent is not None
         return sent
 
@@ -78,8 +80,8 @@ class Errands:
         entry = None if supply is None else self.supplies[supply][1]
         return any(most.get(entry, 0) >= amount and self.covers(theirs, keys) for theirs, most in self.map.visitors[room].items())
 
-    def nearest(self, target, keys, supply, amount):
-        """The live save with these keys and that much of the supply for which the way to the room costs least, counting the
+    def nearest(self, target, keys, needs):
+        """The live save with these keys and what it needs of each supply for which the way to the room costs least, counting the
         tries it has had: each that fails puts the next save nearer."""
         ways, best, least = self.cost[:, target].tolist(), None, np.inf
         able_crews = ((ways[room], crew) for theirs, crews in self.crews.items() if self.covers(theirs, keys) for room, crew in crews.items())
@@ -87,8 +89,8 @@ class Errands:
             if way >= least:
                 break
             able = self.archive.active.view()[crew.saves.view()]
-            if supply is not None:
-                able = able & (crew.held[supply].view() >= amount)
+            for held, need in zip(crew.held, needs):
+                able = able & (held.view() >= need)
             saves = crew.saves.view()[able]
             if len(saves):
                 tries = self.archive.attention.times_chosen.at(saves)
