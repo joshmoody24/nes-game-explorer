@@ -332,6 +332,7 @@ def begun(script, database, monkeypatch):
     monkeypatch.setattr(hoard, "goes_up_and_stays", lambda tally: np.isin(np.arange(len(tally["up"])), (CARRIED_BYTE, FLAG_BYTE)))
     monkeypatch.setattr(Carried, "changes", lambda self, i, b, played: b == CARRIED_BYTE)
     monkeypatch.setattr(Carried, "needed", lambda self, b: 2)  # the made-up world has three rooms
+    monkeypatch.setattr(carried, "KEPT", {True: carried.SURE, False: -1})
     monkeypatch.setattr(carried, "CHANGED", {True: carried.SURE / 2 + 0.01, False: -1})
     monkeypatch.setattr(go_explore, "RUNS", database.parent / "runs")
     connection = facts.connect(database)

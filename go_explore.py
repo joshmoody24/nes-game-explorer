@@ -766,7 +766,7 @@ def explore_chunk(explorer, args, run_dir):
                         memory = emulator.memory(state)
                         hoard.count(archive.tally, parent_memory, memory, room_of(place))
                         if carried:
-                            carried.kept(len(archive.places) - 1, memory, room_of(place))
+                            carried.kept(len(archive.places) - 1, memory, room_of(place), parent_memory)
                         player = (None, None) if position is None else world_position(position, emulator.scroll(state), memory, settings)
                         journal.save(len(archive.places) - 1, frames, number, memory, player)
                         kept_indices.append(len(archive.places) - 1)

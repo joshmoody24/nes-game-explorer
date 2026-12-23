@@ -23,13 +23,13 @@ class Saves:
         self.tally["away"] = {HOME: np.ones(0x2800, bool)}
         self.places, self.active, self.states = [], np.zeros(0, bool), []
 
-    def keep(self, knowledge, room, *held):
+    def keep(self, knowledge, room, *held, parent=None):
         memory = np.zeros(0x2800, np.uint8)
         memory[list(held)] = 1
         self.places.append(room)
         self.active = np.append(self.active, True)
         self.states.append(memory)
-        knowledge.kept(len(self.places) - 1, memory, room)
+        knowledge.kept(len(self.places) - 1, memory, room, parent)
 
     def state(self, i):
         return self.states[i]
@@ -43,8 +43,11 @@ def saves(monkeypatch):
     return held
 
 
-def knowledge_of(saves, listed=()):
-    return Carried(saves, listed, SimpleNamespace(memory=lambda state: state))
+def knowledge_of(saves, listed=(), staying=carried.MOST):
+    """staying: how surely each byte stays, already."""
+    known = Carried(saves, listed, SimpleNamespace(memory=lambda state: state))
+    known.staying[:] = staying
+    return known
 
 
 def test_an_item_works_wherever_its_carried_and_a_flag_only_at_home(saves):
@@ -95,7 +98,7 @@ def test_a_resumed_run_keeps_its_items_and_knows_its_live_holders(saves):
         saves.keep(known, ("room", x, 0), SWORD, DULL)
     again = knowledge_of(saves, {SWORD})
     assert again.items() == {SWORD}
-    assert len(again.holders[DULL]) == 6
+    assert len(again.unasked[DULL]) == 6
 
 
 def test_a_byte_that_rises_later_is_watched_from_its_first_rise(saves):
@@ -103,7 +106,19 @@ def test_a_byte_that_rises_later_is_watched_from_its_first_rise(saves):
     known = knowledge_of(saves)
     saves.tally["up"][late] = 1
     saves.keep(known, HOME, late)
-    assert list(known.holders[late]) == [HOME]
+    assert list(known.unasked[late]) == [HOME]
+
+
+def test_a_byte_whose_holders_dont_keep_it_isnt_asked_and_one_they_keep_is(saves):
+    known = knowledge_of(saves, staying=0)
+    before = np.zeros(0x2800, np.uint8)
+    before[[SWORD, FLAG]] = 1, 2  # the flag is another value in each save
+    asked = set()
+    for k in range(200):
+        saves.keep(known, ("room", k % 6, 0), SWORD, FLAG, parent=before)
+        asked |= known.ripe
+    assert asked == {SWORD}
+    assert known.judge()[0] and known.items() == {SWORD}
 
 
 def test_an_item_that_stops_staying_is_none(saves):
@@ -135,5 +150,8 @@ def test_real_saves_metroids_items_change_play_and_its_pickup_log_does_not():
     held = Saves((items, log))
     held.states, held.places, held.active = states, [("room", k, 0) for k in range(len(states))], np.ones(len(states), bool)
     known = Carried(held, (), emulator)
+    known.staying[:] = carried.MOST
+    for k, state in enumerate(states):
+        known.note(k, emulator.memory(state), held.places[k])
     known.judge()
     assert known.items() == {items}
