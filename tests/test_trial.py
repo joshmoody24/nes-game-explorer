@@ -40,7 +40,7 @@ def looked(**broken):
 def arm(buttons):
     """What the rehearsal of a sound arm tells."""
     states = lambda counted: [{"state": "a", "counted": counted, "kept": True, "lived there": 1, "reached": 1, "a rival held": [{}]}]
-    return {"run": 2, "start": {"live saves": 100, "fingerprint": "f", "group": 10, "past already": 0}, "acts": [[1, 5, "n"], [2, buttons, "n"]],
+    return {"run": 2, "start": {"live saves": 100, "fingerprint": "f", "group": 10, "past already": 0}, "proven": [263], "acts": [[1, 5, "n"], [2, buttons, "n"]],
             "pieces": [{"tries": 1000}, {"tries": 9000}], "frames": 4_000_000, "memory": [(k * 10**5, GIGA) for k in range(40)], "true of": [0], "steps": ["the event"],
             "group tries": 2000, "made": [5], "kept": [5], "first": [None], "yes": states(True), "no": states(False), "wall": looked()}
 
@@ -111,6 +111,11 @@ def test_a_lost_button_refuses_only_where_no_arm_presses_it(asked, told):
     assert refused(asked, told) == {"buttons"}
 
 
+def test_arms_whose_judges_proved_different_supplies_are_doubted(asked, told):
+    told["even"]["proven"] = [263, 986]
+    assert not refused(asked, told) and [link.name for link in links.judged(asked, told) if link.ok is None] == ["same supplies"]
+
+
 def test_too_few_tries_for_a_win_to_show_is_refused_unless_said_why(asked, told):
     few = dataclasses.replace(asked, frames=100_000)
     assert refused(few, told) == {"reach"}
@@ -121,8 +126,8 @@ def test_a_pass_nobody_has_seen_needs_odds_and_these_decide(asked, told):
     for its in told.values():
         its["kept"], its["wall"]["passed"] = [0], {"own": {}}
     assert refused(asked, told) == {"reach"}
-    assert not refused(dataclasses.replace(asked, odds=5_000, odds_from="the record"), told)  # 20,000 tries from the group in the budget
-    assert refused(dataclasses.replace(asked, odds=72_000, odds_from="the record"), told) == {"reach"}
+    assert not refused(dataclasses.replace(asked, odds={"plain": 5_000}, odds_from="the record"), told)  # 20,000 tries from the group in the budget
+    assert refused(dataclasses.replace(asked, odds={"plain": 72_000, "even": 72_000}, odds_from="the record"), told) == {"reach"}
 
 
 def test_arms_that_differ_in_two_things_or_in_nothing_say_why(asked):

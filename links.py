@@ -82,7 +82,7 @@ def judged(trial, told):
     links = [same_start(told), *start_holds(trial, control), *(acts(trial, arm, told[arm], control) for arm in told if arm != trial.control)]
     for arm, its in told.items():
         links += [*grader_sees(arm, its), win_is_kept(arm, its), memory_lasts(trial, arm, its)]
-    return links + [*walls(told), true_of_something(control), reach(trial, told)]
+    return links + [same_supplies(told), *walls(told), true_of_something(control), reach(trial, told)]
 
 
 def won(its):
@@ -105,6 +105,13 @@ def walls(told):
 def same_start(told):
     starts = {its["start"]["fingerprint"] for its in told.values()}
     return Link("same start", len(starts) == 1, f"{'the arms opened the same' if len(starts) == 1 else 'the arms opened different'} {told[next(iter(told))]['start']['live saves']:,} live saves")
+
+
+def same_supplies(told):
+    """What each arm's judge proved a supply decides what "strong" means there: a chance slip in one arm makes it another game."""
+    proven = {arm: its["proven"] for arm, its in told.items()}
+    alike = len(set(map(tuple, proven.values()))) == 1
+    return Link("same supplies", alike or None, "; ".join(f"{arm} proved {', '.join(map(str, its)) or 'none'}" for arm, its in proven.items()))
 
 
 def start_holds(trial, its):
@@ -174,7 +181,7 @@ def memory_lasts(trial, arm, its):
                 + ("" if end <= limit else f": it would be killed; ask for {math.ceil(end * 1.2 / 2**30)}G"))
 
 
-def passes_forecast(trial, its):
+def passes_forecast(trial, arm, its):
     """(passes a fork may expect, whether that is only the most it can be), from the tries of the short piece and the budget."""
     tries = sum(piece["tries"] for piece in its["pieces"])
     budget = trial.frames / its["frames"] * tries
@@ -184,8 +191,8 @@ def passes_forecast(trial, its):
         did, of = wall["passed"][wall["played as"]].get("the goal", 0), wall["tries"][wall["played as"]]
         if did:
             return its["group tries"] / tries * budget * did / of, False
-    if trial.odds:
-        return its["group tries"] / tries * budget / trial.odds, False
+    if arm in trial.odds:
+        return its["group tries"] / tries * budget / trial.odds[arm], False
     return NONE_SEEN / tries * budget, True
 
 
@@ -198,11 +205,11 @@ def reach(trial, told):
     said, best, known = [], 0, False
     for arm, its in told.items():
         tries = sum(piece["tries"] for piece in its["pieces"])
-        passes, most = passes_forecast(trial, its)
+        passes, most = passes_forecast(trial, arm, its)
         best, known = max(best, chance(passes)), known or not most
         said.append(f"{arm}: {its['group tries'] / tries:.1%} of {tries:,} tries from the group; steps made {its['made']}, kept {its['kept']}; "
                     f"{'at most ' if most else ''}{chance(passes):.0%} of forks would pass in {trial.frames / 1e6:,.0f}M frames ({passes:.1f} passes)")
     ok = best >= HALF and (known or None)
     more = "" if ok else f"; going on anyway: {trial.anyway}" if trial.anyway else "; under half: a longer budget, a nearer start, or say why in anyway" if ok is False \
         else "; nobody passed, so only the most is known: say in odds how many tries from the group a pass takes, and in odds_from who says so"
-    return Link("reach", bool(trial.anyway) or bool(ok), "\n".join(said + ([f"by the file, a pass takes {trial.odds:,.0f} tries from the group ({trial.odds_from})"] if trial.odds else [])).replace("\n", f"\n{'':22}") + more)
+    return Link("reach", bool(trial.anyway) or bool(ok), "\n".join(said + ([f"by the file, a pass takes {trial.odds} tries from the group ({trial.odds_from})"] if trial.odds else [])).replace("\n", f"\n{'':22}") + more)

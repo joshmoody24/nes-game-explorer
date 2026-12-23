@@ -75,7 +75,7 @@ class Trial:
     tries_to_act: int = 1000  # tries within which an option must have changed something
     worlds: list = dataclasses.field(default_factory=list)  # pretend worlds for gate zero
     before: str = ""  # an option already in the record: why again
-    odds: float = 0  # where nobody has seen a pass: tries from the group one takes, and...
+    odds: dict = dataclasses.field(default_factory=dict)  # where nobody has seen a pass: arm -> tries from the group one takes, and...
     odds_from: str = ""  # ... who says so
     same: str = ""  # why two arms are alike on purpose
     together: str = ""  # why an arm changes several things at once
@@ -180,13 +180,19 @@ def look(trial, commit, folder, run):
     return json.loads(answer.read_text()) if answer.exists() else None
 
 
+def job_of(trial, arm, start, folder, seed):
+    """What a fork is told whatever it does (trial_fork.py)."""
+    return {"game": trial.game, "event": trial.event, "group": trial.group, "aimed": trial.aimed, "start": start, "options": trial.options[arm], "seed": seed, "workers": trial.workers,
+            "facts": str(folder / "facts.sqlite")}
+
+
 def play_arms(trial, commit, start, known, folder):
     """{arm: what its rehearsal told (trial_fork.py), with wall.py's look, or {"crashed": status, "log": its end}}, all arms side by side."""
     forks = {}
     try:
-        for arm, options in trial.options.items():
-            job = {"game": trial.game, "event": trial.event, "group": trial.group, "aimed": trial.aimed, "start": start, "options": options, "seed": 1, "workers": trial.workers, "minutes": trial.minutes,
-                   "minutes at most": MINUTES_TO_OPEN, "tries to act": trial.tries_to_act, "facts": str(folder / arm / "facts.sqlite"), "living": str(folder / arm / "living.sqlite")} | known
+        for arm in trial.arms:
+            job = job_of(trial, arm, start, folder / arm, seed=1) | {"do": "rehearse", "ends at the event": False, "minutes": trial.minutes, "minutes at most": MINUTES_TO_OPEN,
+                                                                     "tries to act": trial.tries_to_act, "living": str(folder / arm / "living.sqlite")} | known
             forks[arm] = suite.launch(job, "trial_fork.py", commit, folder / arm, folder / f"{arm}.log", trial.memory, f"rehearsal of a trial, {arm}: {trial.question}", 2 * MINUTES_TO_OPEN + trial.minutes)
         for fork in forks.values():
             fork.wait()

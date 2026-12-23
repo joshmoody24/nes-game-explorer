@@ -2,7 +2,7 @@
 One fork of a trial (trial.py): plays one arm's code, the one on PYTHONPATH, from one start, watched from outside, and writes what
 happened to a JSON file. Usage (trial.py runs it): python -P trial_fork.py <job.json> <result.json>
 
-A rehearsal plays two pieces: the first with one worker, a set number of tries, so that two arms that do the same are the same
+play: to the event or through its frames. rehearse: two pieces, the first with one worker, a set number of tries, so that two arms that do the same are the same
 try for try; then a short one with all workers. Then the controls: stored states known to be past the mark (yes) or only looking
 past it (no) are offered to this very archive as a try would, in a copy of the process that is thrown away.
 """
@@ -171,25 +171,23 @@ def memory_held():
     return int(held["anon"]) + int(held["shmem"])
 
 
-def rehearse(job):
+def opened(job):
+    """(the arm's Explorer at the job's start, its folder, its arguments, the Score that watches it, what the start holds)."""
     suite_fork, starts = (module_from(HERE / f"{name}.py", f"trials_{name}") for name in ("suite_fork", "starts"))
     cases = module_from(HERE / job["game"] / "cases.py", "trials_cases")
     import game
     import go_explore
+    import grading
     import workers
     case = next(case for case in cases.CASES if case["name"] == job["event"])
     group = eval(f"lambda m: {job['group']}", words(job["game"], cases)) if job["group"] else case["at"]
-    began = time.perf_counter()
-    options, opened = suite_fork.begin(starts, job["start"], job["facts"])
-    if opened is not None:
-        go_explore.resumed = lambda connection, run, fork=None: opened
-    args, settings = go_explore.parse_arguments(["fork", "--fork", *options, "--facts", job["facts"], "--seed", str(job["seed"]), *job["options"]])
+    options, archive = suite_fork.begin(starts, job["start"], job["facts"])
+    if archive is not None:
+        go_explore.resumed = lambda connection, run, fork=None: archive
+    args, settings = go_explore.parse_arguments(["fork", "--fork", *options, "--facts", job["facts"], "--seed", str(job["seed"]), "--workers", str(job["workers"]), *job["options"]])
     explorer, run_dir = go_explore.started(args, settings)
-    archive = explorer.archive
     score = Score(case, group, game.current(), go_explore.Emulator(os.environ["QUICKNES_CORE"], go_explore.ROM))
-    start = {"live saves": sum(map(len, archive.index.values())), "fingerprint": go_explore.fingerprint(archive), "opened in": round(time.perf_counter() - began)}
-    score.follow(archive)
-    start |= {"group": sum(score.in_group.values()), "past already": score.true_of[-1], "seconds": round(time.perf_counter() - began)}
+    score.follow(explorer.archive)
 
     class Watched(go_explore.Explorers):
         def finished(self):
@@ -201,9 +199,40 @@ def rehearse(job):
         def spare(self):  # the judge's pool, as big when one worker plays
             return workers.pool(job["workers"])
 
-    go_explore.Explorers = Watched
+    class Ends(grading.Grader):
+        def saw(self, memory):
+            return "the event" if job["ends at the event"] and score.first[-1] else None
+
+    go_explore.Explorers, grading.Grader = Watched, Ends
     if job["aimed"]:
         go_explore.Choice = suite_fork.aimed(go_explore.Choice, score, "at")
+    return explorer, run_dir, args, score, {"live saves": live_saves(explorer.archive), "fingerprint": go_explore.fingerprint(explorer.archive),
+                                            "group": sum(score.in_group.values()), "past already": score.true_of[-1]}
+
+
+def live_saves(archive):
+    return sum(map(len, archive.index.values()))
+
+
+def proven(archive):
+    return sorted(int(byte) for byte in archive.supply_verdicts.proven())
+
+
+def play(job):
+    """One fork of a round: to the event or through its frames."""
+    import go_explore
+    explorer, run_dir, args, score, start = opened(job)
+    args.max_frames, args.minutes, began = job["frames"], job["minutes at most"], time.perf_counter()
+    go_explore.explore_chunk(explorer, args, run_dir)
+    return score.told() | {"start": start, "seconds": round(time.perf_counter() - began, 1), "live saves": live_saves(explorer.archive), "proven": proven(explorer.archive),
+                           "peak": max((held for _, held in score.memory_used if held), default=None)}
+
+
+def rehearse(job):
+    """The two pieces and the controls, and the arm's archive left for wall.py (job["living"])."""
+    import go_explore
+    from trials_starts import write_living
+    explorer, run_dir, args, score, start = opened(job)
     pieces = []
     for args.chunk, (args.workers, args.segments, args.minutes) in enumerate(((1, job["tries to act"], job["minutes at most"]), (job["workers"], 0, job["minutes"]))):
         args.seed, played = job["seed"] + args.chunk, time.perf_counter()
@@ -211,12 +240,10 @@ def rehearse(job):
         go_explore.explore_chunk(explorer, args, run_dir)
         pieces.append({"seconds": round(time.perf_counter() - played, 1), "frames": score.frames - before[0], "tries": len(score.tries) - before[1],
                        "group tries": score.group_tries - before[2]})
-        if not args.chunk:
-            acts = [[t.row, t.pressed, t.outcomes] for t in score.tries]
-    told = score.told()
-    starts.write_living(explorer.connection, explorer.run, archive, job["living"])
-    return {"run": explorer.run, "start": start, "acts": acts, "pieces": pieces, "memory": score.memory_used, "true of": score.true_of} | told | {
-        "yes": [control(explorer, score, Path(state)) for state in job["yes"]], "no": [control(explorer, score, Path(state)) for state in job["no"]]}
+    write_living(explorer.connection, explorer.run, explorer.archive, job["living"])
+    controls = {kind: [control(explorer, score, Path(state)) for state in job[kind]] for kind in ("yes", "no")}
+    return score.told() | controls | {"run": explorer.run, "start": start, "acts": [[t.row, t.pressed, t.outcomes] for t in score.tries[:pieces[0]["tries"]]], "pieces": pieces,
+                                      "memory": score.memory_used, "true of": score.true_of, "live saves": live_saves(explorer.archive), "proven": proven(explorer.archive)}
 
 
 def control(explorer, score, file):
@@ -269,7 +296,7 @@ def offered_as_a_find(explorer, score, state):
 
 def main(job_file, result_file):
     job = json.loads(Path(job_file).read_text())
-    result = rehearse(job)
+    result = {"rehearse": rehearse, "play": play}[job["do"]](job)
     partial = Path(f"{result_file}.partial")
     partial.write_text(json.dumps(result))
     partial.replace(result_file)  # whole or not there
