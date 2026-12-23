@@ -29,7 +29,7 @@ RAM = 2048  # the console's own memory: cartridge memory isn't searched
 SPRITES = slice(0x200, 0x300)  # where most games keep the sprites to draw (nes.SPRITE_PAGE): drawn from the position, not it
 
 COMPARE_EVERY = 10  # steps
-BUSY_NEAR = 5  # steps
+PLAYED_NEAR = 5  # steps
 SETTLE = 3  # steps the camera stands before a stay counts
 FIRST_STAY = 40  # ... a try's first: it may begin in the middle of a door
 EMPTY = .04  # a screen drawing on less than this share of its tiles is empty: no place to compare
@@ -41,8 +41,8 @@ NEAR_TIE = .05
 LAYER_PARTS = .2  # a layer byte tells apart at least this share of what's left,
 LAYER_SCREENS = 4  # on at least this many screens,
 LAYER_TRIES = 30  # in at least this many tries
-AT_CUTS = .95  # share of a layer byte's changes that come with a new picture
-NEAR = 15  # steps from it
+AT_CUTS = .95  # share of a layer byte's changes in play that come with a new picture
+NEAR = 30  # steps from it (Zelda's way down a stair is 24)
 PATCHES = 1 << 20  # layers are laid out as patches of one map, this many side by side ...
 PATCH = 256  # ... each this many screens wide
 
@@ -169,8 +169,8 @@ class Recordings:
     def steps(self):
         return sum(steps for steps, _ in self.kept)
 
-    def play(self, most_steps, quiet):
-        """The first most_steps of them as a Play (quiet: see Play)."""
+    def play(self, most_steps, player):
+        """The first most_steps of them as a Play (player: see Play)."""
         rows = np.zeros((min(self.steps(), most_steps), RAM + 960 + 8), np.uint8)
         tries, at = np.zeros(len(rows), int), 0
         for number, (steps, blob) in enumerate(self.kept):
@@ -180,7 +180,7 @@ class Recordings:
             at += some
             if at == len(rows):
                 break
-        return Play(rows[:, :RAM], rows[:, -8:].copy().view("<i4").astype(int), rows[:, RAM:-8].reshape(-1, 30, 32), tries, quiet)
+        return Play(rows[:, :RAM], rows[:, -8:].copy().view("<i4").astype(int), rows[:, RAM:-8].reshape(-1, 30, 32), tries, [b for b in player if b < RAM])
 
 
 def wrap(d, size=256):
@@ -189,23 +189,24 @@ def wrap(d, size=256):
 
 
 class Play:
-    """Steps of play, a row each: memory, the hardware scroll, the tiles on screen and the try. quiet: a step changing more
-    bytes than this is play, not a menu or a frozen game (GameProfile.quiet_changes)."""
+    """Steps of play, a row each: memory, the hardware scroll, the tiles on screen and the try. player: the bytes the player's
+    own position is in (Settings.player_bytes), if known."""
 
-    def __init__(self, memory, scroll, tiles, tries, quiet):
+    def __init__(self, memory, scroll, tiles, tries, player=()):
         self.memory, self.tiles, self.tries = memory, tiles, tries
         self.scroll = scroll % SIZE
         self.steps = n = len(tries)
         self.begins = np.r_[True, tries[1:] != tries[:-1]]
-        # Pictures are compared at some steps, all of them in play (a menu is no place): with a step that changed much shortly before and after.
-        busy = np.zeros(n, bool)
+        # In play: the player moves shortly before and after. Not in a menu, nor dying (Zelda's song stops then, the byte that tells its caves apart).
+        moved, player = np.zeros(n, bool), list(player) or slice(None)
         for some in np.array_split(np.arange(1, n), n // 20000 + 1):
-            busy[some] = (memory[some] != memory[some - 1]).sum(1) > quiet
-        so_far = np.r_[0, np.cumsum(busy & ~self.begins)]
+            moved[some] = (memory[some][:, player] != memory[some - 1][:, player]).any(1)
+        so_far = np.r_[0, np.cumsum(moved & ~self.begins)]
         steps = np.arange(n)
-        before = so_far[steps + 1] > so_far[np.maximum(steps - BUSY_NEAR, 0)]
-        after = so_far[np.minimum(steps + BUSY_NEAR + 1, n)] > so_far[steps + 1]
-        self.compared = (steps % COMPARE_EVERY == 0) & before & after
+        before = so_far[steps + 1] > so_far[np.maximum(steps - PLAYED_NEAR, 0)]
+        after = so_far[np.minimum(steps + PLAYED_NEAR + 1, n)] > so_far[steps + 1]
+        self.in_play = before & after
+        self.compared = (steps % COMPARE_EVERY == 0) & self.in_play  # pictures are
         moves = np.zeros((n, 2), int)
         moves[1:] = wrap(self.scroll[1:] - self.scroll[:-1], SIZE)
         moves[self.begins] = 0
@@ -450,12 +451,12 @@ def cuts(play, known, over=8):
 
 
 def only_at_cuts(play, cut):
-    """[bytes]: whether a byte changes only within a few steps of a cut (one that never changes: no evidence against it)."""
+    """[bytes]: whether a byte changes in play only within some steps of a cut (one that never changes: no evidence against it)."""
     so_far = np.r_[0, np.cumsum(cut)]
     steps = np.arange(play.steps)
     near = so_far[np.minimum(steps + NEAR, play.steps)] > so_far[np.maximum(steps - NEAR, 0)]
     def elsewhere(byte):
-        changed = np.flatnonzero((play.memory[1:, byte] != play.memory[:-1, byte]) & ~play.begins[1:]) + 1
+        changed = np.flatnonzero((play.memory[1:, byte] != play.memory[:-1, byte]) & ~play.begins[1:] & play.in_play[1:]) + 1
         return (~near[changed]).sum() / max(len(changed), 50)
     return np.array([elsewhere(byte) <= 1 - AT_CUTS for byte in range(RAM)])
 

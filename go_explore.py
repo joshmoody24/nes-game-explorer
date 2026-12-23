@@ -45,7 +45,7 @@ import game
 import grading
 from archive import Archive
 import keep
-from nes import first_drift, sprite_look, world_position
+from nes import first_drift, player_indices, sprite_look, world_position
 from places import room_of
 import states
 import supplies
@@ -466,7 +466,7 @@ def look_for_whereabouts(archive, recordings, settings, journal, connection, run
     if recordings.steps() < LEARN_STEPS or (looks and len(archive.places) < 2 * looks[-1][1]):
         return
     began, said = time.perf_counter(), []
-    model = whereabouts.better(recordings.play(LEARN_STEPS, GAME.quiet_changes), whereabouts.read(settings.whereabouts), rng, said.append)
+    model = whereabouts.better(recordings.play(LEARN_STEPS, player_indices(settings.player_bytes)), whereabouts.read(settings.whereabouts), rng, said.append)
     print(f"game position: {'; '.join(said)} ({time.perf_counter() - began:.0f} s)", file=sys.stderr, flush=True)
     journal.looked_for_whereabouts(len(looks), len(archive.places), model and model.text(), "; ".join(said), frames)
 

@@ -8,12 +8,14 @@ import whereabouts
 from whereabouts import Axis, Model, Play
 
 SCREENS = 8  # a layer's world: a row of these
-PAGE, FINE, DIRECTION, LAYER, LIVES, CLOCK, PALETTE = 40, 41, 42, 43, 44, 45, 46
+PAGE, FINE, DIRECTION, LAYER, LIVES, CLOCK, PALETTE, PLAYER, SONG = 40, 41, 42, 43, 44, 45, 46, 47, 48
+DYING = 30  # steps at the end of some tries
 AWAY = 20  # Metroid names the screen it scrolls towards: the page runs ahead while the camera goes right
 
 
-def played(rng, flips=False, leads=False, scrambled=False, steps=40_000):
-    """Random walks over three layers of screens of random tiles, a door between layers now and then."""
+def played(rng, flips=False, leads=False, scrambled=False, song=False, steps=40_000):
+    """Random walks over three layers of screens of random tiles, a door between layers now and then. song: only the song tells
+    the layers apart, and it stops while the player lies dying."""
     world = rng.integers(1, 250, (3, 30, (SCREENS + 1) * 32)).astype(np.uint8)
     memory, scroll, tiles = np.zeros((steps, whereabouts.RAM), np.uint8), np.zeros((steps, 2), int), np.zeros((steps, 30, 32), np.uint8)
     tries = np.arange(steps) // 100
@@ -31,9 +33,14 @@ def played(rng, flips=False, leads=False, scrambled=False, steps=40_000):
         direction = memory[n - 1, DIRECTION] if n % 100 and not going else int(going > 0)
         memory[n, [PAGE, FINE, DIRECTION, LAYER, LIVES, CLOCK, PALETTE]] = (x // 256 + (leads and direction == 1 and x % 256 > 0), 0 if flips else x % 256, direction, layer, lives, n % 256, 7 * layer)
         scroll[n], tiles[n] = (x % 512, 0), world[layer, :, x // 8:x // 8 + 32]
+    memory[:, PLAYER] = np.arange(steps)
+    if song:
+        dying = (tries % 3 == 0) & (np.arange(steps) % 100 >= 100 - DYING)
+        memory[:, SONG], memory[:, [LAYER, PALETTE]] = np.where(dying, 0, memory[:, LAYER] + 1), 0
+        memory[dying, PLAYER] = 0
     if scrambled:
         memory[:, [PAGE, LAYER, PALETTE]] = rng.permuted(memory[:, [PAGE, LAYER, PALETTE]], axis=0)
-    return Play(memory, scroll, tiles, tries, quiet=24)
+    return Play(memory, scroll, tiles, tries, [PLAYER])
 
 
 @pytest.mark.parametrize("how, axis", [
@@ -43,6 +50,12 @@ def played(rng, flips=False, leads=False, scrambled=False, steps=40_000):
 def test_finds_how_a_game_keeps_its_position(how, axis):
     model, wrong = whereabouts.learned(played(np.random.default_rng(1), **how), np.random.default_rng(0))
     assert model == Model((axis, None), (LAYER,)), f"disagreement {wrong}"
+
+
+def test_a_song_that_stops_as_the_player_dies_still_tells_layers_apart():
+    """Zelda's (Dec 23): with the steps of dying judged as play, runs took bytes that split a cave in two."""
+    model, _ = whereabouts.learned(played(np.random.default_rng(1), song=True), np.random.default_rng(0))
+    assert model == Model((Axis(PAGE, 1, FINE, 0), None), (SONG,))
 
 
 def test_says_so_when_no_byte_holds_it():
@@ -98,7 +111,7 @@ def test_a_recorded_try_plays_back_as_it_was():
         for m, s, t in zip(memory, scroll.tolist(), nametable):
             recorder.step(m, tuple(s), t.tobytes())
         recordings.add(recorder.packed())
-    play = recordings.play(70, quiet=24)
+    play = recordings.play(70, ())
     assert (play.memory == np.concatenate([m for m, *_ in tries])[:70, :whereabouts.RAM]).all()
     assert (play.scroll == np.concatenate([s for _, s, _ in tries])[:70] % whereabouts.SIZE).all()
     assert (play.tiles[35] == whereabouts.visible(tries[1][2][5].tobytes(), tries[1][1][5])).all()
@@ -127,7 +140,7 @@ def test_play_from_one_corner_never_gets_a_wrong_row_byte(corner):
     """A live run's first look, at play from 433 saves in one corner of Kraid's Lair, took byte 0x0b for the map's row and
     filed by it for 2M frames (Dec 22). No answer is fine; a wrong one isn't, nor losing a right one."""
     held = np.load(corner)
-    play = Play(held["memory"], held["scroll"], held["tiles"], held["tries"], quiet=24)
+    play = Play(held["memory"], held["scroll"], held["tiles"], held["tries"], [0x30E, 0x30D])
     column = Axis(0x50, 1, 0xFD, 0, 0x49, ((0, 1), (1, 1), (3, 1)))
     right = Model((column, Axis(0x4F, 1, 0xFC, 0, 0x49, ((1, 1), (2, 1), (3, 1)))), ())
     found, _ = whereabouts.learned(play, np.random.default_rng(0))
@@ -145,5 +158,5 @@ def test_one_odd_screen_makes_no_layer(look):
     """What a live run's first two looks read. A few tries that died showed another picture at the map's corner, and a junk
     byte that happened to differ (0x786) was taken for a layer: the next look saw it split half of all equal pictures."""
     held = np.load(look)
-    found, _ = whereabouts.learned(Play(held["memory"], held["scroll"], held["tiles"], held["tries"], quiet=24), np.random.default_rng(0))
+    found, _ = whereabouts.learned(Play(held["memory"], held["scroll"], held["tiles"], held["tries"], [0x30E, 0x30D]), np.random.default_rng(0))
     assert [axis.page for axis in found.axes] == [0x50, 0x4F] and found.layer == (), found
