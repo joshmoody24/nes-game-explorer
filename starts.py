@@ -1,6 +1,7 @@
 """
 Starts: a run's archive as it stood at one moment, in a file any later commit can open, so two versions of the code can
-go on from the same archive (suite.py). replay.compact's files open only under the code that made them.
+go on from the same archive (suite.py). replay.compact's files open only under the code that made them. The suite runs this file on
+older commits' modules: a name they may lack is asked for, not taken for granted.
 
 A start is a facts file (facts.py) holding the live saves' states, the small tables of the run and the runs it comes
 from, and the archive itself (table archive), pickled: each object as its class's name and its attributes. It opens
@@ -77,7 +78,7 @@ def opened(path, connection):
         for table in ("runs", *SMALL_TABLES, "dictionaries"):
             copy_rows(start, connection, table, "1", ())
     archive = unpacked(blob)
-    hoard.refuse_older(run, archive.hoard_list)
+    getattr(hoard, "refuse_older", lambda *_: None)(run, archive.hoard_list)  # an arm's older code still knows its marks
     archive.states.connection = start
     return run, archive
 

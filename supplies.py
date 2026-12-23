@@ -66,7 +66,7 @@ def moves(watched, play):
 
 
 def even_odds(rng, steps):
-    """Buttons for a try at even odds, each held as long as plain tries hold theirs (explorers.explore)."""
+    """Buttons for a try at even odds, each held as briefly as a try ever holds them: the lowest repeat chance of explorers.explore."""
     profile = game.current()
     new = rng.random(steps) > profile.repeat_probability - profile.repeat_spread
     new[0] = True

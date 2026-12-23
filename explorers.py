@@ -240,17 +240,6 @@ def odds_of(style):
     return odds / odds.sum()
 
 
-def habit_variety(styles, rng, pairs=1000):
-    """How much the button odds of two random saves differ, on average: 0 all alike, 1 nothing in common (total
-    variation). None without two saves that have any."""
-    known = [style_values(style) for style in styles if style is not None]
-    if len(known) < 2:
-        return None
-    choices = len(known[-1])  # the newest save's: what this run's tries draw from (explore)
-    apart = lambda a, b: np.abs(odds_of(np.resize(a, choices)) - odds_of(np.resize(b, choices))).sum() / 2
-    return float(np.mean([apart(*(known[i] for i in rng.choice(len(known), 2, replace=False))) for _ in range(pairs)]))
-
-
 class Pickups:
     """
     A try's acquisitions (an item, a tank): a byte new beside anything its worker has seen (brings) while the game ignores

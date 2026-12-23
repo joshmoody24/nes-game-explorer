@@ -131,6 +131,15 @@ def test_a_start_opens_though_the_class_it_had_judged_with_is_gone(monkeypatch):
     assert vars(starts.unpacked(blob).supply_verdicts) == vars(Archive(states=states.Store(None)).supply_verdicts)
 
 
+def test_a_start_opens_under_an_arms_older_code_that_cant_refuse_older_lists(tmp_path, monkeypatch):
+    """The suite runs starts.py on each arm's own modules: every crowd start of a race against older code would have crashed."""
+    connection = facts.connect(tmp_path / "facts.sqlite")
+    run = facts.new_run(connection, "test")
+    starts.write(connection, run, Archive(states=states.Store(connection), run=run, hoard_list="263"), tmp_path / "start.sqlite")
+    monkeypatch.delattr("hoard.refuse_older")
+    assert starts.opened(tmp_path / "start.sqlite", facts.connect(tmp_path / "fork.sqlite"))[1].hoard_list == "263"
+
+
 def test_a_start_opens_though_later_code_dropped_attributes_it_holds():
     archive = Archive(states=states.Store(None))
     for field in ("attention", "crowds"):

@@ -1,5 +1,5 @@
-"""Bare-ward options (FINDINGS Dec 18 "Bisect"): a place's healthiest save (built in Dec 19, keep.RULE), plain
-tries, and a run started from another run's stored saves (go_explore --start-saves)."""
+"""What the bare ward taught (FINDINGS Dec 18 "Bisect"): a place's healthiest save (keep.RULE), tries that drop their line's habits, and a
+run started from another run's stored saves (go_explore --start-saves)."""
 import dataclasses
 import itertools
 import os

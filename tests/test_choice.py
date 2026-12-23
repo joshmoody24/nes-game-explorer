@@ -28,23 +28,6 @@ def test_a_pick_draws_live_saves_by_their_weights():
     assert {choice.pick(rng) for _ in range(20)} == {2}
 
 
-def test_habit_variety_runs_from_all_alike_to_nothing_in_common():
-    from explorers import habit_variety
-    presses = lambda action: np.where(np.arange(5) == action, 0, -50).astype(np.float16).tobytes()
-    rng = np.random.default_rng(0)
-    assert habit_variety([presses(1)] * 9, rng) == 0
-    assert habit_variety([presses(k) for k in range(5)], rng) > 0.99
-    assert habit_variety([None, presses(1)], rng) is None
-
-
-def test_habit_variety_reads_odds_of_another_length_as_a_try_would():
-    """A --plain-tries run started from a normal one's saves (--start-saves) died at its chunk's end, its facts written."""
-    from explorers import habit_variety
-    normal, plain = np.arange(40.0).astype(np.float16), np.arange(25.0).astype(np.float16)
-    assert habit_variety([normal.tobytes(), plain.tobytes()], np.random.default_rng(0)) == 0
-    assert habit_variety([plain.tobytes(), normal.tobytes()], np.random.default_rng(0)) > 0
-
-
 def test_a_save_holding_more_than_the_one_it_beats_takes_over_its_tries_and_found_something():
     better = Taken(1, new=False, state=b"", memory=None, player=(None, None), step=0)
     from explorers import Settings
