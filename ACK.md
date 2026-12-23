@@ -6,6 +6,9 @@ move to the bottom with the date.
 
 ## Not yet acknowledged
 
+- **Dec 22: two cures for lost button habits parked, neither tested.** *A fresh start at a new item ("gain")*: the floor of (14,6) it was meant for is first an attention problem (P1's Ice holders got 46 tries there), and the
+  debt test is on that. *A steady pull of every line's odds back towards even*, one rule in place of the even draw: marks written, no try played. Either comes back if lines at a wall still lack a button once they get
+  tries. How to run them: ~/metroid-work/attention/pull/HANDOVER.md.
 - **Dec 22: two habit ideas dropped.** *Lending only within a room (--lend-near)*: in Kraid's room it kept 0.59 of the winning habit, under its 0.75 mark, where --lend-once kept it all.
   *Borrowing only once a line's tries stop finding anything*: on paper the bosses' rooms look deader than the walls we are stuck at, so the rule would do the opposite of what we want.
   FINDINGS "Borrowing washes out the habit that kills Kraid".
