@@ -46,6 +46,7 @@ import grading
 from archive import Archive
 import keep
 from nes import first_drift, sprite_look, world_position
+import places
 from places import room_of
 import states
 import supplies
@@ -523,8 +524,21 @@ def started(args, settings):
         place = place_of_state(emulator, start, settings)
         archive.offer(place, start, GAME.holdings(memory, settings), path=archive.routes.add(ROOT, b""),
                       position=emulator.scroll(start))
+    if old_ground := os.environ.get("OLD_GROUND"):
+        close(archive, old_ground)
     return Explorer(connection, emulator, settings, run, resumed_run, start, archive, getattr(args, "conventions", None),
                     resume_seconds=resume_seconds), run_dir
+
+
+def close(archive, old_ground):
+    """Scratch (ceiling-map): no save is kept any more at the places listed in the file old_ground, except where one lives now. They stand
+    as pruned history (History.known) that no save can better, which workers are told and every relist carries over."""
+    live = np.flatnonzero(archive.active.view()).tolist()
+    unbeatable = keep.Visit((math.inf,) * len(hoard.entries(archive.hoard_list)), 0, 0)
+    closed = {places.read(text) for text in Path(old_ground).read_text().splitlines()} - {archive.places[i] for i in live}
+    archive.history.known.update({place: [unbeatable] for place in closed})
+    archive.restart_worker_log(live)
+    print(f"closed {len(closed)} places where others had stood", file=sys.stderr, flush=True)
 
 
 def new_archive(connection, run, policy):
