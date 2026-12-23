@@ -18,10 +18,10 @@ Metroid's hard spots for the suite (suite.py), in game order. Plain data:
     seconds      what a fork may play, or {version: seconds}: about 4 times what main takes to pass; 240 where it hardly
                  ever does, so a change that passes in a minute or two isn't cut off
 """
-from metroid.memory import CURRENT_MISSILES, GAME_MODE, ITEMS, PLAYING, ROOM_X, ROOM_Y, area_of, at, in_kraid_room, kraid_dead, ridley_dead, true_cell
+from metroid.memory import CURRENT_MISSILES, GAME_MODE, ITEMS, PLAYING, ROOM_X, ROOM_Y, area_of, at, energy_of, in_kraid_room, kraid_dead, ridley_dead, true_cell
 
 BRINSTAR, NORFAIR, KRAIDS_LAIR, TOURIAN, RIDLEYS_LAIR = range(5)
-BOMBS, LONG_BEAM = 0x01, 0x04
+BOMBS, LONG_BEAM, ICE_BEAM = 0x01, 0x04, 0x80
 OR3 = "~/pairs/OR3.sqlite"  # hands-off from power-on, Dec 19
 F1 = "~/pairs/F1.sqlite"  # hands-off from power-on, Dec 20
 F4 = "~/pairs/F4.sqlite"  # hands-off on from OR3's saves, Dec 21
@@ -34,6 +34,11 @@ def spot(memory):
     dying save's, wrapped. Not the room the game names: it changes once the screen starts to scroll there, half a wall early."""
     digits = int(memory[0x107]) << 8 | int(memory[0x106])
     return (area_of(memory), *true_cell(memory)) if memory[GAME_MODE] == PLAYING and 0 < digits < 0x9000 else None
+
+
+def energy(memory):
+    """With the full tanks counted: 100 each."""
+    return 100 * (int(memory[0x107]) >> 4) + energy_of(memory)
 
 
 def within(memory, area, rows, columns):
@@ -92,6 +97,11 @@ CASES = [
     {"name": "kraid", "group": "lair", "start": "or3-1280M", "source": (F4, 2, 478_000_000, (KRAIDS_LAIR, 29, 8)), "versions": ("alone",), "seconds": 240,
      "at": lambda m: in_kraid_room(m) and spot(m) is not None and not kraid_dead(m),
      "passed": kraid_dead},
+    # P1's end: 281 Ice Beam holders with 200+ energy stand in row 14 and none below, where only weak ones went, 800M frames
+    # ahead of them. For a change that lets strong saves catch up with a weak front.
+    {"name": "strong-toward-kraid", "start": "p1-5234M", "source": (P1, 1, 5_234_208_928), "versions": ("crowd", "alone"), "seconds": {"crowd": 300, "alone": 120}, "rare": ("crowd",),
+     "at": lambda m: within(m, BRINSTAR, (14,), range(32)) and holds(m, ICE_BEAM) and energy(m) >= 200,
+     "passed": lambda m: within(m, BRINSTAR, range(15, 21), range(5, 10)) and holds(m, ICE_BEAM) and energy(m) >= 200},
     # One live save has Kraid dead. The shaft is 72K tries on average even with every try on such saves (FINDINGS Dec 21).
     {"name": "lair-shaft", "group": "lair", "start": "f4-603M", "source": (F4, 2, 603_220_880), "versions": ("crowd",), "seconds": 300, "rare": ("crowd",), "full_only": True,
      "at": lambda m: kraid_dead(m) and within(m, KRAIDS_LAIR, range(27, 32), range(32)),
