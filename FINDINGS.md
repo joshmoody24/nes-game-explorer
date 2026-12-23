@@ -12733,3 +12733,24 @@ In P1 and OR3 the rooms that opened had one hit each: ask again once every room 
 **A placebo must be proven to do nothing.** placebo.py: 400 tries, the same buttons with and without the change, every other byte of memory equal after every step. Bytes 61, 800 and energy fail; of 102 candidates in the three runs 24 passed. The scripts refuse a placebo world without at least 3 such bytes. The controls above were played before this check existed.
 
 **Not tested:** other seeds; other items; missiles in P1 and OR3; that a real holder gets further because of a dream; actions (written, not played). Marks for the next arm (turns by room, a named room closes, an untouched start) and five lines on the split run: MARKS.md 6 and 7.
+
+## --proven-stays asks four times as many bytes, so junk gets proven more often; it isn't kept for good, but in a grown archive for a long time (Dec 23 ~17:00; two to three minutes from saved starts, 2 seeds each)
+
+Seen by a trial's rehearsal at Kraid, which prints what each side's judge has proven: 1004 and 1020 beside energy and missiles, only with the option.
+
+| start | --proven-stays | judgings | bytes asked in each | junk proven: byte and its log odds (the bar is 6.9) |
+|---|---|---|---|---|
+| Kraid, 230 saves | no | 7 | 104 | 4487 five times (+8, +9), 928 once (+8) |
+| Kraid, 230 saves | yes | 7 | 401 | first judging of both seeds: 255 +9, 1004 +9, 1020 +12, 4487 +8; then in one seed 255 +9, 1004 +17, 1020 +21, 1020 +8, 1305 +12 |
+| OR3 at 1,280M | no | 2 | 122 | none |
+| OR3 at 1,280M | yes | 2 | 399 | 812 +8, in one seed |
+| P1 at 985M | no | 2 | 80 | none |
+| P1 at 985M | yes | 2 | 356 | 800 +7, in one seed |
+
+- **What they are:** 1004 and 1020 are 0 or 1 and fall when she shoots: $3EC and $3FC, the same byte of two neighbouring object slots of 16 bytes. 986, 1002 and 1018, which spoiled F4's errands, are another byte of three such slots; 800 and 812 lie in one such slot too. (From the numbers; no disassembly was read.)
+- **It lets go again:** 1004 and 1020 were junk at the second judging in one seed, at the third and fourth in the other. But a byte is asked again only when the archive has made twice the saves: at P1's start after 1.3M more, at OR3's after 2.9M more, about as many as each had made in its whole life. Until then a false proof counts as strength.
+- **Why more:** the bar (1,000 to 1) is the same however many bytes are asked, and the option asks about 400 instead of 100. The two real supplies scored +12 (missiles, at the first judging of 230 saves) and +15 to +21 otherwise; the junk of the grown archives +7 and +8.
+- **Rises tell too, and are read too mildly:** missiles rose in 0-4 of 150-300 tries that moved them, 1004 and 1020 in 1 of 20 up to half. The test counts rises against a byte only past about 1 in 5.
+- **Least mend, not built:** let the bar grow with the number of bytes asked, log(1,000 x asked): about 12.9 at 400. It would have stopped 812, 800, 255, 4487, 928, 1305 and the first 1004 and 1020, and passed both real supplies in the grown archives; missiles at the very first judging would wait for the second. 1004 (+17) and 1020 (+21) would still pass once in one seed.
+- Not shown: how much a false supply costs in kills or frames; that errands' or F4's trouble came from this option (both sides had it).
+- Scripts, logs, table: metroid-work/trial/junk (probe.py, four.sh, table.py). OR3's and P1's judgings are few: 1 in 2 with the option, 0 in 2 without.
