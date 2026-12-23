@@ -30,13 +30,13 @@ Each moved code without changing how a run plays or what it keeps. Josh needn't 
 
 ## Not yet acknowledged
 
-- **Dec 23: eleven options deleted** (Josh said yes to all; the default explorer plays as before). The last commit that has them: fe28439 for the first five, 85b6318 for the six. A run that had one of the five on goes on with its pinned code; today's refuses it by name.
+- **Dec 23: five more options deleted** (Josh said yes; the default explorer plays as before). d4c30aa is the last commit on main that has them. A run that had one of them on goes on with its pinned code;
+  today's refuses it by name.
   - *--refill-prior*: a supply was hoarded only if topped up in many rooms where it's held. Last race even at Kraid, 17 v 17; --proven-stays asks the question better.
   - *--gear-items*: item entries whose clearing changed no try left the item sets. "Adds nothing visible"; its judge and its probe tries went too.
   - *--borrow-habits*: half the tries pressed buttons by another save's odds. No clear gain, and it washed out the habit that kills Kraid.
   - *--even-draw*: one draw a try at even odds. --odd-tries does better in normal play.
   - *--plain-tries*: no habits, no turbo, one length: four changes in one switch, for one experiment of Dec 18.
-  - *--hoard-list, --player-bytes, --player-y-screen, --player-x-scrolled, --player-per-axis, --player-world*: the run finds these by itself or always used the default; nobody gave them.
 - **Dec 23: "work songs" dropped (tries that loop a made-up tune of random buttons; branch work-songs, never merged).** Good on P1's doors and at Kraid, but it missed both marks on a second history (F1's door 3 of 6 forks, p 0.023 against a mark of 0.01; Kraid x0.6).
   The looping wasn't what helped. What was left without it, --odd-tries (hold one random button, or press at even odds), does better and is still open: it held up in normal play from whole archives, where --even-draw failed (FINDINGS "--odd-tries holds up"). FINDINGS "Work songs dropped".
 - **Dec 23: two ideas for spending tries where they matter dropped, each by its own test; dreaming is NOT dropped.** *Resting near a front*: middle gain 10 energy, mark 150. *Dreaming* (your idea): alive, being tested as a hint for where new
