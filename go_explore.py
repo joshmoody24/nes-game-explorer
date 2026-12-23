@@ -264,7 +264,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--refill-prior", action="store_true", help="temporary (robust keep): a spendable is hoarded only if topped up in small steps in many rooms where it's held, and a byte that goes up and stays only if a pickup raised it (hoard.kinds, hoard.learn)")
     parser.add_argument("--pair-fresh", action="store_true", help="temporary: a save's choice weight also falls, with the same power as with its own tries, with the tries started from the least tried (item entry, room) pair it is of: saves in its room holding one of the item entries it holds (choice.Crowds.least_pair_tries)")
     parser.add_argument("--pair-power", type=float, default=None, help="temporary, with --pair-fresh: the power its fall takes (default: the per-save tries' own, game.choice_power)")
-    parser.add_argument("--proven-stays", action="store_true", help="temporary: a spendable is hoarded only while proven by trying it (supplies.Evidence), however often kept saves refill it, and one that tries raise too readily isn't proven")
+    parser.add_argument("--proven-stays", action="store_true", help="temporary: every byte that moves both ways in small steps is judged by trying it (supplies.Evidence): proven, it is hoarded however often kept saves refill it; junk, as when tries raise it as readily as they lower it, never; in doubt, while spent more often than refilled")
     parser.add_argument("--gear-items", action="store_true", help="temporary: item sets (hoard.items_held: first sightings, room groups, acquisitions) leave out the item entries judged not gear, whose clearing changes how no tries end (supplies.gear_test); hoarded still")
     parser.add_argument("--place-tries", action="store_true", help="bare-ward: a choice group weighs by its own tries, split evenly among its saves, with no look novelty (choice.Choice)")
     parser.add_argument("--item-age", action="store_true", help="temporary: to a save holding an item that nobody had brought to its room before, its place counts as found only then, not when anybody first stood there (choice.place_age)")
@@ -403,7 +403,7 @@ def changed_while_idle(emulator, state):
 def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play, inherited, refill, gear_items=False, rng=None, proven_stays=False):
     """Relearns which bytes to hoard from the tally (hoard.learn), the item bytes among them (items_with), and with
     gear_items which item entries are gear (supplies.gear_test). proven_stays: every byte that moves both ways in
-    small steps is judged, and the proven ones are the supplies. When the list changes, the archive adopts it and workers
+    small steps is judged, and what the judge says outranks its counts. When the list changes, the archive adopts it and workers
     resync from a rebuilt log. Returns the settings, what happened (for the metrics log) and the values
     adopt_hoarded read (None: unchanged)."""
     started = time.perf_counter()

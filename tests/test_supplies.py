@@ -130,9 +130,10 @@ def test_junk_leaves_the_learned_list_and_its_twin_with_it(together, listed, jun
     assert hoard.learn(tally, (), False, junk=junk) == hoard.learn(tally, junk, False, junk=junk) == left  # junk outranks the run having acquired it
 
 
-@pytest.mark.parametrize("proven_stays, answered, left", [
-    (True, [FIRED] * 24, "1"), (True, [], ""), (True, [NOTHING] * 24, ""), (False, [FIRED] * 24, "")])
-def test_a_supply_refilled_as_often_as_spent_is_listed_once_proven(monkeypatch, proven_stays, answered, left):
+@pytest.mark.parametrize("proven_stays, up, answered, left", [
+    (True, 200, [FIRED] * 24, "1"), (True, 200, [], ""), (True, 200, [NOTHING] * 24, ""), (False, 200, [FIRED] * 24, ""),
+    (True, 198, [], "1"), (True, 198, [NOTHING] * 24, ""), (False, 198, [], "")])
+def test_what_trying_a_supply_says_outranks_its_counts_and_doubt_goes_by_them(monkeypatch, proven_stays, up, answered, left):
     import go_explore
     import workers
     from archive import Archive
@@ -140,7 +141,7 @@ def test_a_supply_refilled_as_often_as_spent_is_listed_once_proven(monkeypatch, 
     size, rooms = len(emulator.memory()), [("room", x, 0) for x in range(3)]
     archive = Archive(states=states.Store(connection), run=1)
     archive.tally = hoard.new_tally(np.zeros(size, np.uint8)) | {"steps": 10_000, "away": dict.fromkeys(rooms, np.ones(size, bool))}
-    archive.tally["up"][1], archive.tally["down"][1], archive.tally["small"][1] = 200, 199, 399
+    archive.tally["up"][1], archive.tally["down"][1], archive.tally["small"][1] = up, 199, up + 199
     monkeypatch.setattr(supplies, "supply_test", lambda *_: lambda asked: dict.fromkeys(asked, answered))
     explorers = SimpleNamespace(spare=lambda: ThreadPoolExecutor(1), relearned=lambda *_: None)
     go_explore.relearn_keep(archive, Settings(), explorers, emulator, set(), [], set(), (), False, proven_stays=proven_stays)

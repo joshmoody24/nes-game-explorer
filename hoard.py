@@ -231,8 +231,9 @@ def holdings_by_byte(hoard_list, blob):
 
 def hoard_list(tally, freezes, items, refill, junk=(), proven=None):
     """The hoard list (hoard_list) from the tally, keeping what the run's pickups gave (acquired) and its item bytes
-    (items, see item_entries). refill, junk: see learn. proven (--proven-stays): the only spendables listed."""
-    return ",".join(e for b in learn(tally, acquired(tally, freezes) | set(items) | set(proven or ()), refill, junk, None if proven is None else np.inf)
+    (items, see item_entries). refill, junk: see learn. proven (--proven-stays): supplies whatever their counts; one neither
+    proven nor junk is listed while it was spent more often than refilled."""
+    return ",".join(e for b in learn(tally, acquired(tally, freezes) | set(items) | set(proven or ()), refill, junk, None if proven is None else 1)
                     for e in (item_entries(b, is_counter(tally, b)) if int(b) in items else (b,)))
 
 
@@ -302,7 +303,7 @@ def byte_roles(tally, min_rooms=None, spent_ratio=None):
     small = tally["small"] / np.maximum(up + down, 1)
     # No cap on how often a spendable changes: a 10% cap, tuned on gen6 (energy 9.5%), shut energy out of every run
     # stuck on the first shaft (10.5-13%), whose top saves then held 1-8 energy (FINDINGS "Shaft autopsy").
-    spent = seen & (down >= (profile.spent_ratio if spent_ratio is None else spent_ratio) * np.maximum(up, 1)) & (up >= 1) & (small >= profile.small_share)
+    spent = seen & (down >= (profile.spent_ratio if spent_ratio is None else spent_ratio) * up) & (up >= 1) & (small >= profile.small_share)
     return rate, gained, spent
 
 
