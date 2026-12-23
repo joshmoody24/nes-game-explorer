@@ -11933,6 +11933,8 @@ position on any list. The last fix came after all had been read, so for it only 
 **Evidence lasts through a resume now, for every run, not only with the option:** what the judges were told is kept beside the tally (tallies.evidence); the special case that read the not-gear marks back is gone. A run from before has none: its
 evidence starts empty when it is resumed, as until now, and the log says so. An import's saves are asked again once its own saves double.
 
+**A timer was proven once (P4, Dec 23 04:45; tag: P4's log, 6 live saves watched with no buttons; ~/metroid-work/power-on/byte44.py):** byte 44 is a countdown, not a supply. Of 400 live saves 19 hold 15 and 381 hold 0; the 19 are in game mode 4 and, with no buttons, fall 15, 14, 12, 11, 9, 8, 6, 5, 3 every 15 frames (6 of 6); in play (mode 3) it stays 0. The judge said "can't tell" (+6, 24 answers), then "proven" (+19, past the +15 bar, 24 answers), then "can't tell" again (+5, 24 answers) at 5.79M saves made, so it left the list at 3,244M. Its up/down counts in the hoard line: 212,238 up, 6,804 down, 450 rooms, small share 0.989. Leaving was right; why a +19 once is not explained: the bar of 15 let a timer through on one draw, so a proof needs to hold on a second judging before it counts.
+
 **Checks:** refA and refB unchanged with it off. Live == replayed == rebuilt after a chunk, a kill -9 and a resume, in Metroid and Zelda, the evidence compared too in the made-up game's test. The full suite failed once on
 test_a_run_survives_kill_9_mid_chunk (a dead process's snapshot folder in /dev/shm, owner not found; that check counts any on the machine), passed alone 3 of 3 and then in full.
 
