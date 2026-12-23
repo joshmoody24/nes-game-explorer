@@ -1,3 +1,4 @@
+import ctypes
 import os
 import signal
 import subprocess
@@ -50,11 +51,11 @@ def test_a_game_starts_the_same_whatever_was_played_on_its_emulator_before(name)
     assert profile.start_game(emulator) == start
 
 
-def test_an_emulators_ram_is_the_cores_though_the_game_was_opened_again_since():
-    first = workers.emulator()
-    for k in range(4):  # the core's memory moves at one of these
-        Emulator(os.environ["QUICKNES_CORE"], game.current().rom).run(frames=50 * (k + 1))
-        assert first.ram.tolist() == first.memory()[:2048].tolist()
+def test_an_emulators_ram_follows_the_core_when_its_memory_moves(monkeypatch):
+    """It moves at some openings of the same game, by what else the process holds: here it is moved by hand."""
+    emulator, elsewhere = workers.emulator(), (ctypes.c_uint8 * 2048)(*range(200))
+    monkeypatch.setattr(emulator._core, "retro_get_memory_data", lambda kind: ctypes.addressof(elsewhere))
+    assert emulator.ram[:200].tolist() == list(range(200))
 
 
 def test_an_emulator_whose_core_took_another_game_says_so_and_a_worker_opens_its_own_again():
