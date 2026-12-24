@@ -94,13 +94,16 @@ def test_a_store_keeps_new_states_waiting_until_taken(tmp_path):
     connection = facts.connect(tmp_path / "facts.sqlite")
     with connection:
         connection.execute("INSERT INTO states (run, row, state) VALUES (1, 0, ?)", (b"old",))
+    states.use(connection)
     store = states.Store(connection)
     store.refer((1, 0))
     store.append(b"new", (1, 1))
     store.append(b"gone", (1, 2))
     store.free(2)
-    assert [store[i] for i in range(3)] == [b"old", b"new", b""] and not store.live(2)
-    assert store.take_waiting() == [(1, 1, b"new")] and store.take_waiting() == []
+    assert [store[0], states.unpack(store[1]), store[2]] == [b"old", b"new", b""] and not store.live(2)
+    packed = store[1]
+    assert store.take_waiting() == [(1, 1, packed)] and store.take_waiting() == []
+    states.use(None)
 
 
 def test_threads_unpack_at_once(tmp_path):

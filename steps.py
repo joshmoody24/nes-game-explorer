@@ -3,7 +3,7 @@ from collections import Counter
 from typing import NamedTuple
 
 from keep import Watcher
-from places import room_of
+from places import is_arrival, room_of
 from stand import Stand
 
 
@@ -21,12 +21,15 @@ class Steps(Watcher):
         self.tries = Counter()  # Stand -> tries begun there
         self.did = {}  # Did -> None, in the order first done: a set's order changes with each start of Python, and the plan's choice among equals with it
         self.quiet = 0  # tries begun since a room was last found
+        self.arrivals = set()  # live saves at places of a trip's (places.arrival)
 
     def kept(self, save):
         room = room_of(save.place)
         if room not in self.stood_in:
             self.stood_in.add(room)
             self.quiet = 0
+        if is_arrival(save.place):
+            self.arrivals.add(save.index)
         if save.parent >= 0 and save.parent not in self.stands:
             return
         began = None if save.parent < 0 or save.came_back else self.stands[save.parent]  # dying and starting over is no road
@@ -38,6 +41,9 @@ class Steps(Watcher):
             return
         for gained in (*([None] if stand != began else []), *save.rose):
             self.did[Did(began, stand, gained)] = None
+
+    def retired(self, i):
+        self.arrivals.discard(i)
 
     def forget(self, live):
         self.stands = {i: self.stands[i] for i in live.tolist() if i in self.stands}

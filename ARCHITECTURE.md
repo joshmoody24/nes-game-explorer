@@ -33,6 +33,9 @@ True of the commit it sits in: whoever moves a decision changes this page with i
 | `facts.py`, `journal.py`, `replay.py` | what is written down, when, and the way back from it | why a save was kept or chosen |
 | `states.py`, `column.py`, `routes.py`, `shared_places.py`, `packed.py`, `replay_cache.py`, `memory_use.py` | how to hold all this in little memory, and how much it takes | the search |
 | `moment.py` | what a planner may do with a game: press, read memory, change it, ask where the player is | places' layout, saves, who asks |
+| `goals.py` | with `--goals`, a chunk's first turn: which way is walked, by whom, when it is time, and what of it enters the run | the facts, the emulator's memory map |
+| `roads.py` | what the saves that got to a room pressed, and from which places it leads there | who walks them, and why *(tested)* |
+| `trips.py` | how a few saves are taken to a room in a small world of their own | the run's archive, the facts *(tested)* |
 | `plan.py` | what the run knows now: the goals and the cheapest way to each, printed or walked | how a way is walked |
 | `cards.py` | from answered questions, trips and the run's own crossings: what there is to do, what it needs and costs, and the cheapest way to a goal | the emulator, the archive, files *(tested)* |
 | `emulator.py`, `controls.py`, `looks.py` | playing the console: its core, its buttons, its screen | places, saves |

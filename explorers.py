@@ -160,8 +160,19 @@ def held_and_drawn(rng, odds, button, stay, known=()):
             memory = yield press
 
 
-def explore(emulator, rng, settings, known, experience, start, start_state, start_path_length, start_place, start_position=None, start_style=None, anchors=None):
-    """known: the archive's kept visits per place (shared_places.Known). experience: the one object all of a worker's tries share."""
+def told_try(buttons):
+    """As drawn_try, but the try presses these buttons."""
+    def presses():
+        yield
+        for press in buttons:
+            yield press
+    told = presses()
+    next(told)
+    return len(buttons), told
+
+
+def explore(emulator, rng, settings, known, experience, start, start_state, start_path_length, start_place, start_position=None, start_style=None, anchors=None, told=None):
+    """known: the archive's kept visits per place (shared_places.Known). experience: the one object all of a worker's tries share. told: what to press, instead of buttons drawn."""
     died = False
     emulator.load(start_state)
     start_memory = emulator.memory(start_state)
@@ -182,7 +193,7 @@ def explore(emulator, rng, settings, known, experience, start, start_state, star
     choices = pickable(buttons)
     inherited = np.zeros(choices) if start_style is None else np.resize(style_values(start_style), choices)
     style = inherited + rng.normal(0, GAME.style_mutation, choices)
-    steps, presses = drawn_try(rng, odds_of(style), settings)
+    steps, presses = drawn_try(rng, odds_of(style), settings) if told is None else told_try(told)
     stale = 0
     idle_steps = 0
     assert start_position is not None or settings.place_grain == 1, "only a BLOCK-wide place stands for an exact position (--place-grain)"

@@ -24,6 +24,8 @@ MUST_NOT_KNOW = {
     "hoard": {"archive", "choice", "explorers", "facts"},
     "supplies": {"archive", "choice", "facts"},
     "archive": {"facts", "journal"},
+    "trips": {"facts", "journal", "go_explore", "plan"},
+    "goals": {"facts", "journal", "go_explore"},
 }
 
 

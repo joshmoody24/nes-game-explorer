@@ -14,7 +14,7 @@ from keep import Kept, Visit
 from reckoning import anchored
 from routes import Routes
 from shared_places import WorkerLog
-from states import Store, pack, unpack
+from states import Store, unpack
 from steps import Steps
 
 UNKNOWN_PATH_LENGTH = 10**9  # ranks a save from an older run's facts, whose path is unknown, below any save with one
@@ -125,7 +125,7 @@ class Archive:
         if stored is not None:
             self.states.refer(stored)
         else:
-            self.states.append(pack(state), (self.run, self.rows[index]))
+            self.states.append(state, (self.run, self.rows[index]))
         self.positions.append(position)
         self.styles.append(style)
         self.parents.append(parent)

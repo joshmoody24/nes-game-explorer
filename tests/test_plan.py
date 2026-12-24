@@ -3,6 +3,7 @@ import pytest
 
 import cards
 import facts
+import places
 import plan
 from archive import Archive
 from cards import AT
@@ -91,6 +92,12 @@ def test_starting_over_is_no_road_either_where_the_line_had_died_before(archive)
 def test_an_arrival_in_a_new_room_is_no_road_there_from_where_it_set_out(archive):
     keep(archive, at(2), 6, keep(archive, at(0), 0), found_by=None)
     assert BEHIND in archive.steps.stood_in and not archive.steps.did
+
+
+def test_an_arrival_stands_in_its_real_room_and_makes_no_step(archive):
+    keep(archive, places.arrival(3, 0, BEHIND), 6, keep(archive, at(0), 0), found_by=None)
+    assert BEHIND in archive.steps.stood_in and not archive.steps.did
+    assert told(archive)[0].goals == []
 
 
 def shaft(archive):
