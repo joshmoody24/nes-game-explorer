@@ -91,6 +91,16 @@ class Watch:
     def played(self):
         return 0 if self.began is None else time.perf_counter() - self.began
 
+    def paused(self, learn):
+        """learn, left out of the seconds played."""
+        def timed(*args, **kwargs):
+            started = time.perf_counter()
+            result = learn(*args, **kwargs)
+            self.relearning += time.perf_counter() - started
+            self.began += time.perf_counter() - started
+            return result
+        return timed
+
     def uncounted(self, relearn):
         """relearn (go_explore.relearn_keep), left out of the seconds played: every fork relearns at once, judging anew what
         its run judged long ago (up to 372 s), where a long run hardly notices it. A small archive imported afresh judges
@@ -270,6 +280,8 @@ def main(job_file, result_file):
     grading.Grader, go_explore.Explorers = CaseGrader, CaseExplorers
     if not job["relearn counts"]:
         go_explore.relearn_keep = watch.uncounted(go_explore.relearn_keep)
+        if hasattr(go_explore, "relearn_skills"):  # code from before Dec 23 has none
+            go_explore.relearn_skills = watch.paused(go_explore.relearn_skills)
     if job["aim"]:
         go_explore.Choice = aimed(go_explore.Choice, watch, job["aim"])
     if archive is not None:

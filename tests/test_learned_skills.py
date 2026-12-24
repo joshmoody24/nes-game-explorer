@@ -9,15 +9,16 @@ import skills
 import workers
 from emulator import BUTTONS
 
-AMMO, GUN, HELD, ROOM, SIZE = 40, 41, 42, 43, 0x2800  # HELD: the buttons of the step before
+AMMO, GUN, HELD, ROOM, AWAY, SIZE = 40, 41, 42, 43, 44, 0x2800  # HELD: the buttons of the step before; AWAY: see Hurts
+MODE, GAME_OVER = 0x1E, 4
 PRESSED = lambda mask, name: mask >> BUTTONS[name] & 1
 
 
 class Console:
-    """works: whether a shot costs ammo in a room."""
+    """works: whether a shot costs ammo in a room. kills: it ends the game too. leaks: a round is lost at every step anyway."""
 
-    def __init__(self, works=lambda room: True):
-        self.works, self.ram = works, bytearray(SIZE)
+    def __init__(self, works=lambda room: True, kills=False, leaks=False):
+        self.works, self.kills, self.leaks, self.ram = works, kills, leaks, bytearray(SIZE)
 
     def load(self, state):
         self.ram = bytearray(state)
@@ -36,15 +37,27 @@ class Console:
         ram[GUN] ^= PRESSED(fresh, "SELECT")
         if PRESSED(fresh, "B") and ram[GUN] and ram[AMMO] and self.works(ram[ROOM]):
             ram[AMMO] -= 1
+            ram[MODE] = GAME_OVER if self.kills else ram[MODE]
+        if self.leaks and ram[AMMO]:
+            ram[AMMO] -= 1
         ram[HELD] = mask & 255
 
 
-def archive(rooms=24, saves=20, ammo=9):
-    """saves live saves in each room; everything the console doesn't use is noise."""
+class Hurts(Console):
+    """No button is special: something waits a few steps away and costs one, once, as she moves."""
+
+    def run(self, mask, frames):
+        if mask and self.ram[AWAY]:
+            self.ram[AWAY] -= 1
+            self.ram[AMMO] -= self.ram[AWAY] == 0
+
+
+def archive(rooms=24, saves=20, ammo=9, away=range(1, 2)):
+    """saves live saves in each room; everything the console doesn't use is noise. away: one of these, for Hurts."""
     rng, states = np.random.default_rng(0), []
     for k in range(rooms * saves):
         ram = rng.integers(256, size=SIZE, dtype=np.uint8)
-        ram[0x1E], ram[AMMO], ram[GUN], ram[HELD], ram[ROOM] = 3, ammo, 0, 0, k // saves
+        ram[MODE], ram[AMMO], ram[GUN], ram[HELD], ram[ROOM], ram[AWAY] = 3, ammo, 0, 0, k // saves, rng.choice(away)
         states.append(ram.tobytes())
     return types.SimpleNamespace(places=[(0, k // saves * 100, 0) for k in range(len(states))], active=np.ones(len(states), bool), state=states.__getitem__)
 
@@ -70,8 +83,8 @@ def test_it_learns_to_switch_the_gun_on_and_not_to_switch_it_off_again(monkeypat
     assert pressed == {0: 8, 1: 8}, said
 
 
-@pytest.mark.parametrize("works", [lambda room: room == 0, lambda room: room in (0, 1)])
-def test_a_piece_that_spends_it_in_only_one_or_two_rooms_isnt_taken(monkeypatch, works):
+@pytest.mark.parametrize("works", [lambda room: room == 0, lambda room: room in (0, 1), lambda room: room % 5 == 0])
+def test_a_piece_that_spends_it_in_few_of_the_rooms_isnt_taken(monkeypatch, works):
     text, said = learned(monkeypatch, Console(works), archive())
     assert text == "" and "%" in said or "none of" in said
 
@@ -87,13 +100,75 @@ def test_a_supply_no_button_spends_gets_no_skill(monkeypatch):
     assert text == "" and said.startswith("none of")
 
 
-def test_among_ten_thousand_bytes_that_say_nothing_a_condition_is_seldom_found():
+def test_pieces_are_cut_learned_and_checked_in_rooms_of_their_own(monkeypatch):
+    monkeypatch.setattr(workers, "emulator", Console)
+    monkeypatch.setattr(learned_skills, "room_of", lambda place: place[1])
+    groups = [{state[ROOM] for _, state in saves} for saves in learned_skills.holders(archive(), AMMO, np.random.default_rng(0))]
+    assert sorted(map(len, groups)) == [6, 6, 12] and len(set.union(*groups)) == 24
+
+
+def test_what_ends_the_game_or_happens_anyway_is_no_skill(monkeypatch):
+    for console in (Console(kills=True), Console(leaks=True)):
+        text, said = learned(monkeypatch, console, archive())
+        assert text == "" and said.startswith("none of")
+
+
+@pytest.mark.parametrize("away", [range(1, 9), range(3, 7), range(4, 9), range(5, 8)])
+def test_where_any_buttons_do_as_well_there_is_no_skill(monkeypatch, away):
+    text, said = learned(monkeypatch, Hurts(), archive(away=away))
+    assert text == "" and "not taken" in said
+
+
+def test_a_save_that_loses_it_anyway_proves_nothing(monkeypatch):
+    fires = [skills.read("SELECT,B")[0][-1][1]]
+    for leaks in (False, True):
+        monkeypatch.setattr(workers, "emulator", lambda: Console(leaks=leaks))
+        assert (learned_skills.spent_by(AMMO, fires, (archive().state(0), 0)) is None) == leaks
+
+
+def test_a_share_counts_rooms_not_saves():
+    assert learned_skills.room_share(np.array([1, 1, 1, 1, 0]), np.array([3, 3, 3, 3, 7])) == 0.5
+
+
+def tried(rng, rooms, rates, memory=lambda room: np.zeros(0, np.uint8), saves=8):
+    """saves tries in each of rooms: rates(room), how often each of the pieces works there; memory(room), what the bytes read there."""
+    room = np.repeat(rooms, saves)
+    works = np.array([rng.random(len(rates(r))) < rates(r) for r in room])
+    return learned_skills.Tried(room, np.array([memory(r) for r in room]), works, works)
+
+
+def conditions(learn, check):
+    return len(learned_skills.when_to_press(learn, check, np.ones(learn.works.shape[1]))) - 1
+
+
+def test_a_byte_that_only_names_the_room_is_no_condition():
+    """Each room has its own piece that works, and 2,000 bytes that read the same all over it."""
     found = 0
     for seed in range(40):
         rng = np.random.default_rng(seed)
-        memory, order = rng.integers(8, size=(300, 10_000), dtype=np.uint8), rng.permutation(300)
-        found += len(learned_skills.when_to_press(memory, 1.0 * (rng.random((300, 5)) < [0.5, 0.45, 0.4, 0.3, 0.2]), order[::2], order[1::2])) > 1
-    assert found <= 6  # each search gets one try at 5%
+        rates, bytes_ = rng.random((40, 5)) < 0.35, rng.integers(8, size=(40, 2000), dtype=np.uint8)
+        learn, check = (tried(rng, rooms, rates.__getitem__, bytes_.__getitem__) for rooms in (range(20), range(20, 40)))
+        found += conditions(learn, check) > 0
+    assert found <= 6  # one try at 5% a seed
+
+
+def test_many_saves_of_one_room_are_one_voice():
+    """A second piece works better when a byte is 1, but only in one of the rooms it was checked in, which has 60 saves."""
+    rng = np.random.default_rng(0)
+    both = lambda rooms, better, saves: tried(rng, rooms, lambda room: [0.5, better(room)], lambda room: rng.integers(2, size=1, dtype=np.uint8), saves)
+    learn = both(range(10), lambda room: 1.0, 20)
+    crowd, others = both([10], lambda room: 1.0, 60), both(range(11, 20), lambda room: 0.5, 4)
+    check = learned_skills.Tried(*(np.concatenate(columns) for columns in zip(crowd, others)))
+    assert conditions(learn, check) == 0
+
+
+def test_a_switch_is_found_among_ten_thousand_bytes_that_say_nothing():
+    rng = np.random.default_rng(0)
+    def tries(rooms):
+        room, memory = np.repeat(rooms, 10), rng.integers(8, size=(10 * len(rooms), 10_000), dtype=np.uint8)
+        works = np.stack([memory[:, GUN] == 1, rng.random(len(room)) < 0.5], 1)
+        return learned_skills.Tried(room, memory, works, works)
+    assert learned_skills.when_to_press(tries(range(20)), tries(range(20, 40)), np.ones(2)) == [(GUN, 1, 0), (None, None, 1)]
 
 
 def relearned(monkeypatch, proven, asked, known, finds):
@@ -126,4 +201,7 @@ def test_a_resume_and_a_fork_go_on_with_the_skills_the_run_had_last(tmp_path):
         connection.executemany("INSERT INTO skills (run, chunk, byte, at_frames, text) VALUES (?, ?, ?, ?, ?)", [(run, 0, 5, 10, "B"), (run, 0, 6, 10, "A"), (run, 1, 5, 20, ""), (run, 2, 6, 30, "DOWN")])
     fork = facts.new_run(connection, "a fork", parent_run=run)
     assert facts.skills(connection, run) == facts.skills(connection, fork) == {5: "", 6: "DOWN"}
+    with connection:
+        connection.execute("INSERT INTO skills (run, chunk, byte, at_frames, text) VALUES (?, 0, 5, 40, 'B')", (fork,))
+    assert facts.skills(connection, fork) == {5: "B", 6: "DOWN"} and facts.skills(connection, run) == {5: "", 6: "DOWN"}
     assert facts.skills(connection, facts.new_run(connection, "another")) == {}

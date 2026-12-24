@@ -426,12 +426,11 @@ def relearn_skills(archive, explorers, asked, known, rng, note):
     proven = archive.supply_verdicts.proven()
     texts = {byte: "" for byte in known if byte not in proven}
     if due := sorted(byte for byte in proven if byte in asked or byte not in known):
-        started = time.perf_counter()
         with explorers.spare() as pool:
             for byte in due:
+                started = time.perf_counter()
                 texts[byte], said = learned_skills.learned(archive, byte, rng, functools.partial(pool.map, chunksize=8))
-                print(f"skill, to spend {byte}: {said}", file=sys.stderr, flush=True)
-        print(f"skills learned in {time.perf_counter() - started:.0f}s", file=sys.stderr, flush=True)
+                print(f"skill, to spend {byte}: {said}; {time.perf_counter() - started:.0f}s", file=sys.stderr, flush=True)
     for byte, text in texts.items():
         if known.get(byte) != text:
             note(byte, text)
