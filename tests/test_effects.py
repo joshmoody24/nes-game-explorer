@@ -1,0 +1,134 @@
+import numpy as np
+import pytest
+
+import effects
+import explorers
+from controls import FRAMES_PER_STEP
+from listening import Experience
+
+HEALTH, ENERGY, CLOCK, SHOT, X, SIZE = 1000, 1001, 1002, 1003, 1004, 1100
+NOTHING, FIRE, LEFT, RIGHT = 0, 1, 2, 3
+
+
+class Toy:
+    """A game of a few bytes. Its state is its memory. What each press does is a function of memory, which changes it."""
+
+    def __init__(self, rules):
+        self.rules, self.now = rules, None
+
+    def load(self, state):
+        self.now = np.frombuffer(state, np.uint8).copy()
+
+    def run(self, press, frames):
+        assert frames == FRAMES_PER_STEP
+        self.rules(self.now, press)
+
+    def save(self):
+        return self.now.tobytes()
+
+    def memory(self, state=None):
+        return self.now.copy() if state is None else np.frombuffer(state, np.uint8)
+
+
+def memory(**bytes_):
+    now = np.zeros(SIZE, np.uint8)
+    for name, value in bytes_.items():
+        now[globals()[name]] = value
+    return now
+
+
+def tried(rules, start, press, steps=10, held=None, experience=None, most=2000):
+    """(how many steps a try lasts that holds press for held steps and then would draw nothing at each step, the step at which it lets go, its Effects)."""
+    toy, hers = Toy(rules), np.zeros(SIZE, bool)
+    hers[ENERGY] = True
+    toy.load(start.tobytes())
+    doing = effects.Effects(toy, toy.save(), toy.memory(toy.save()), hers, experience or Experience(), np.random.default_rng(0))
+    step, let_go = 0, None
+    while doing.lasts(step, steps):
+        assert step < most
+        if held is not None and step >= held and let_go is None and not doing.holds_on():
+            let_go = step
+        toy.run(press if let_go is None else NOTHING, FRAMES_PER_STEP)
+        doing.step(toy.save(), toy.memory(toy.save()))
+        step += 1
+    return step, let_go, doing
+
+
+def hurts(now, press):
+    if press == FIRE and now[HEALTH]:
+        now[HEALTH] -= 1
+
+
+def test_a_try_goes_on_while_something_loses_health_and_for_its_steps_after_it_is_dead():
+    assert tried(hurts, memory(HEALTH=200), FIRE)[0] == 200 + 10
+    assert tried(hurts, memory(HEALTH=200), NOTHING)[0] == 10
+
+
+def test_the_button_stays_while_it_works_and_goes_soon_after():
+    assert tried(hurts, memory(HEALTH=30), FIRE, held=5)[1] == 32
+    assert tried(hurts, memory(HEALTH=0), FIRE, held=5)[1] == 5
+
+
+@pytest.mark.parametrize("why, rules, start", [
+    ("it falls by itself", lambda now, press: now.__setitem__(CLOCK, max(int(now[CLOCK]) - 1, 0)), memory(CLOCK=250)),
+    ("it is her own energy", lambda now, press: now.__setitem__(ENERGY, max(int(now[ENERGY]) - (press == FIRE), 0)), memory(ENERGY=250)),
+    ("her press set it going", lambda now, press: now.__setitem__(SHOT, 20 if press == FIRE and not now[SHOT] else max(int(now[SHOT]) - 1, 0)), memory()),
+    ("it fell once", lambda now, press: now.__setitem__(HEALTH, 1), memory(HEALTH=2)),
+])
+def test_what_isnt_an_effect_of_hers_keeps_no_button_and_adds_no_step(why, rules, start):
+    assert tried(rules, start, FIRE, held=8)[:2] == (10, 8), why
+
+
+def test_a_door_that_opens_by_a_rise_gives_the_try_its_steps_to_walk_through():
+    def door(now, press):  # Metroid's red door: 5, 4, 3, 2, 1, 80, a hit every 3 steps
+        now[CLOCK] += press == FIRE
+        if press == FIRE and now[CLOCK] % 3 == 0 and now[HEALTH] < 80:
+            now[HEALTH] = 80 if now[HEALTH] == 1 else now[HEALTH] - 1
+    lasted, let_go, _ = tried(door, memory(HEALTH=5), FIRE, held=12)
+    assert lasted == 15 + 10 and let_go == 15
+
+
+def walks(now, press):
+    now[X] += (press == RIGHT) - (press == LEFT)
+
+
+def test_walking_left_isnt_an_effect_once_a_try_walked_right():
+    """A position falls to the left like a health and only while she walks: told by its climbing."""
+    experience = Experience()
+    assert tried(walks, memory(X=200), LEFT)[0] > 10  # nobody has seen it climb yet
+    assert tried(walks, memory(X=20), RIGHT, experience=experience)[0] == 10
+    assert tried(walks, memory(X=200), LEFT, experience=experience)[:2] == tried(walks, memory(X=200), RIGHT, experience=experience)[:2]
+
+
+def test_a_try_ends_though_something_falls_for_ever():
+    lasted, _, doing = tried(lambda now, press: now.__setitem__(HEALTH, (int(now[HEALTH]) - (press == FIRE)) % 256), memory(HEALTH=200), FIRE)
+    assert lasted == 201 + 10 and doing.falling[HEALTH].over  # from 0 to 255 is a rise
+
+
+def test_the_moments_played_again_count_as_frames_and_the_try_goes_on_from_where_it_was():
+    _, _, doing = tried(hurts, memory(HEALTH=9), FIRE, held=4)
+    assert doing.probe_frames == 2 * FRAMES_PER_STEP
+    assert doing.memories[-1][HEALTH] == 0
+
+
+def test_what_falls_by_itself_is_asked_about_less_and_less_but_always_sometimes():
+    experience = Experience()
+    clock = lambda now, press: now.__setitem__(CLOCK, max(int(now[CLOCK]) - 1, 0))
+    asked = [bool(tried(clock, memory(CLOCK=250), FIRE, experience=experience)[2].probe_frames) for _ in range(300)]
+    assert asked[0] and 0 < sum(asked[100:]) < 20
+
+
+def test_alike_holds_a_change_against_the_last_one_however_long_ago():
+    column = lambda *values: np.array(values, np.uint8)[:, None]
+    assert effects.alike(column(9, 9, 7, 7, 7, 5, 5)) == ([], {0: [2, 5]})
+    assert effects.alike(column(9, 8, 6, 5)) == ([], {})  # never twice running by the same amount
+    assert effects.alike(column(1, 9, 8, 7)) == ([], {})  # it rose first
+    assert effects.alike(column(9, 8, 7, 80, 79, 78)) == ([], {0: [1, 2]})
+    assert effects.alike(column(1, 1, 2, 3)) == ([0], {})
+
+
+def test_without_the_option_a_try_draws_and_lasts_as_before():
+    """The dice are thrown in the same order, so the same seed plays the same try."""
+    doing = effects.Unwatched()
+    assert [doing.lasts(step, 3) for step in range(5)] == [True] * 3 + [False] * 2 and not doing.holds_on() and not doing.probe_frames
+    assert explorers.Settings().keep_going is False
