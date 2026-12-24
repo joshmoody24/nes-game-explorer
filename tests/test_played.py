@@ -199,7 +199,7 @@ def test_a_hand_made_state_is_known_by_its_content_and_a_pressed_in_one_is_power
     write(suite.FORKS, {"race": "r", "game": "metroid", "case": "c", "kind": "alone", "start": "mine", "saves": suite_fork.held_by(str(mine), known_starts.HELD), "arm": "main --idea", "passed": True})
     assert played.fresh("idea", "metroid", str(copy))[0] is False and played.fresh("idea", "metroid", str(other))[0] is True
     monkeypatch.setattr(known_starts, "is_entered", lambda path: path == str(mine))
-    assert suite_fork.held_by(str(mine), known_starts.HELD) == suite_fork.POWER_ON
+    assert played.saves_at(str(mine)) == suite_fork.POWER_ON
 
 
 def test_only_a_start_pressed_in_from_power_on_is_entered():

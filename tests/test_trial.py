@@ -191,7 +191,7 @@ def test_every_trial_that_began_is_read_by_when_it_did(tmp_path, monkeypatch):
 def side(buttons):
     """What the rehearsal of a sound side tells."""
     there = {"live": 100, "at the spot": 10, "the event": 0}
-    return {"start": there, "alive": there | {"the event": 4}, "supplies": [263], "acts": [[1, 5, []], [2, buttons, []]], "tries": 9000, "from the spot": 2000, "frames": 4_000_000, "made": 6, "kept": 5,
+    return {"start": there | {"known past": 0}, "alive": there | {"the event": 4}, "supplies": [263], "acts": [[1, 5, []], [2, buttons, []]], "tries": 9000, "from the spot": 2000, "frames": 4_000_000, "made": 6, "kept": 5,
             "memory": [(k * 10**5, GIGA) for k in range(40)], "stored wins": {"a": True}, "frames a second": 50_000}
 
 
@@ -211,6 +211,14 @@ def refused(asked, told):
 
 def test_a_sound_trial_is_let_through(asked, told):
     assert all(link.ok for link in links.judged(asked, told))
+
+
+@pytest.mark.parametrize("past, known, sound", [(4, 4, True), (4, 0, False), (3, 4, False), (0, 0, True)])
+def test_a_start_may_hold_as_many_saves_past_the_mark_as_its_case_says(asked, told, past, known, sound):
+    """Mario's first castle starts with 4 in the next world: the suite raced it, a trial refused it (code review Dec 24)."""
+    for its in told.values():
+        its["start"].update({"the event": past, "known past": known})
+    assert refused(asked, told) == (set() if sound else {"start"})
 
 
 BREAKS = {
@@ -259,6 +267,20 @@ def test_one_win_or_none_is_not_enough_seen_and_more_rehearsals_add_up(asked, to
 def test_a_ready_trial_says_what_it_would_see(asked, told):
     said = lambda rounds: links.reach(dataclasses.replace(asked, rounds=rounds), told).said
     assert "CAN'T SAY would not count as having compared" in said(4) and "CAN'T SAY would count" in said(20)
+
+
+@pytest.mark.parametrize("rounds, count", [(4, "would not"), (20, "may or may not")])
+def test_after_no_win_without_the_change_both_ends_of_what_it_would_see_are_said(asked, told, rounds, count):
+    told["without"]["kept"] = 0
+    said = links.reach(dataclasses.replace(asked, rounds=rounds), told).said
+    for chance, at_10x in ((.02, "18%"), (.98, "100%")):
+        assert f"if {chance:.0%} of forks without the change pass (at 10x {at_10x} would), they {links.verdict.said(links.verdict.would_see(chance, rounds))}" in said
+    assert f"CAN'T SAY {count} count" in said
+
+
+def test_a_case_without_a_stored_win_is_a_doubt(asked, told):
+    told["with"]["stored wins"] = {}
+    assert links.win_counts("with", told["with"]).ok is None
 
 
 def test_memory_that_falls_and_rises_is_forecast_by_its_trend(asked):
@@ -406,8 +428,9 @@ def take_in(archive, emulator, settings, segment, noted):
 @pytest.fixture
 def fork(monkeypatch, tmp_path):
     """A watched fork: (tried, watch). tried plays a try from a save that finds these states after 17 steps: the watch's (made, kept)."""
-    judge = SimpleNamespace(looks_past=lambda case, memory: memory.startswith(b"past"), stands=lambda emulator, state, case: state != b"past for a moment", restarted=marks.restarted)
-    monkeypatch.setattr(trial_fork, "beside", {"marks": judge, "suite_fork": suite_fork}.get)
+    monkeypatch.setattr(marks, "looks_past", lambda case, memory: memory.startswith(b"past"))
+    monkeypatch.setattr(marks, "stands", lambda emulator, state, case: state != b"past for a moment")
+    monkeypatch.setattr(trial_fork, "beside", {"marks": marks, "suite_fork": suite_fork}.get)
     monkeypatch.setattr(trial_fork, "memory_held", lambda: 1)
     monkeypatch.chdir(tmp_path)
 
@@ -468,19 +491,23 @@ def test_a_fork_tells_what_its_tries_learned_and_the_seconds_it_took(fork, monke
 
 
 @pytest.fixture
-def stored_win(fork, monkeypatch):
-    """Offers a state to a watched fork as a try's find, whose archive keeps it or not: trial_fork.counts' answer."""
-    def offered(state, keep=take_in):
+def stored_win(fork, monkeypatch, tmp_path):
+    """Offers states to a watched fork as tries' finds, whose archive keeps them or not: trial_fork.stored_wins' answers, or the one."""
+    def offered(*states, keep=take_in):
         _, watch = fork()
         archive = watch.archive
         archive.hoard_list, archive.styles = "", [None]
         emulator = SimpleNamespace(memory=lambda state: bytearray(state), scroll=lambda state: (0, 0), view=lambda state: state)
         watch.emulator = SimpleNamespace(memory=lambda state: state)
-        profile = SimpleNamespace(place=lambda *_: "nowhere", copy_kind=lambda *_: 0, holdings=lambda *_: ())
+        profile = SimpleNamespace(place=lambda position, *_: tuple(px // 256 for px in position), copy_kind=lambda *_: 0, holdings=lambda *_: ())
         monkeypatch.setattr(trial_fork, "game", SimpleNamespace(current=lambda: profile))
         monkeypatch.setattr(trial_fork, "sprite_look", lambda view: None)
         monkeypatch.setattr(trial_fork.go_explore, "take_in", watch.watching(keep))
-        return trial_fork.counts(SimpleNamespace(archive=archive, emulator=emulator, settings=Settings()), watch, state)
+        files = [tmp_path / f"{n}.state" for n in range(len(states))]
+        for file, state in zip(files, states):
+            file.write_bytes(state)
+        answers = [*trial_fork.stored_wins(SimpleNamespace(archive=archive, emulator=emulator, settings=Settings()), watch, files).values()]
+        return answers if len(states) > 1 else answers[0]
     return offered
 
 
@@ -488,6 +515,16 @@ def test_a_stored_win_counts_only_when_it_is_kept_and_stands(stored_win):
     assert stored_win(b"past")
     assert not stored_win(b"past for a moment") and not stored_win(b"here")
     assert not stored_win(b"past", keep=lambda *_: [])
+
+
+def test_a_stored_win_doesnt_turn_the_next_away(stored_win):
+    """The first shaft was refused twice for it: two wins that hold the same stood at one place, where only the first is kept."""
+    lived = set()
+
+    def one_a_place(archive, emulator, settings, segment, noted):
+        (((place, _), _),) = segment.candidates
+        return [] if place in lived else lived.add(place) or take_in(archive, emulator, settings, segment, noted)
+    assert stored_win(b"past", b"past", keep=one_a_place) == [True, True]
 
 
 @pytest.mark.parametrize("aimed", [True, False])
@@ -499,9 +536,9 @@ def test_a_fork_plays_by_the_options_it_is_given_and_is_aimed_only_when_asked(fo
     forks = SimpleNamespace(begin=lambda *_: (["--resume", "1"], stored), aimed=lambda choice, watch, aim: (choice, aim), Lines=suite_fork.Lines, held_by=lambda *asked: asked)
     monkeypatch.setattr(trial_fork, "go_explore", explore)
     monkeypatch.setattr(trial_fork.grading, "Grader", trial_fork.grading.Grader)
-    monkeypatch.setattr(trial_fork, "beside", {"marks": SimpleNamespace(looks_past=lambda *_: False), "asked": asked_of, "suite_fork": forks, "starts": None}.get)
-    job = {"event": "ridley", "start": "", "facts": "f", "held": "held", "seed": 1, "workers": 2, "options": ["--odd-tries", "--place-grain", "2"], "aimed": aimed, "do": "play"}
-    assert trial_fork.opened(job)[-1] == ("", "held")
+    monkeypatch.setattr(trial_fork, "beside", {"marks": SimpleNamespace(looks_past=lambda *_: False, is_past=lambda *_: False), "asked": asked_of, "suite_fork": forks, "starts": None}.get)
+    job = {"event": "ridley", "start": "", "facts": "f", "held": "held", "entered": False, "seed": 1, "workers": 2, "options": ["--odd-tries", "--place-grain", "2"], "aimed": aimed, "do": "play"}
+    assert trial_fork.opened(job)[-1] == ("", "held", False)
     assert asked[:7] == ["fork", "--fork", "--resume", "1", "--odd-tries", "--place-grain", "2"]
     assert explore.Choice == (("its own", "at") if aimed else "its own") and explore.take_in is not take_in and explore.resumed(None, 1) is stored
     assert [trial_fork.opened(job | {"start": start})[-1][0] for start in ("a run.sqlite:3", "a start.sqlite")] == ["f:3", "a start.sqlite"]

@@ -311,7 +311,7 @@ def launch(job, driver, commit, folder, log, memory, why, minutes):
 def begin(arm, version, seed, race, folder, rival):
     """Starts one fork in folder: (its process, its log)."""
     job = {"game": version.game, "case": version.case, "start": start_for(arm, version), "seconds": version.seconds,
-           "seed": seed, "workers": WORKERS, "held": str(known_starts.HELD), "flags": list(arm.flags), "facts": str(folder / "facts.sqlite"), "rival": str(rival), "aim": arm.aim or ("at" if version.kind == "alone" else ""),
+           "seed": seed, "workers": WORKERS, "held": str(known_starts.HELD), "entered": known_starts.is_entered(start_for(arm, version)), "flags": list(arm.flags), "facts": str(folder / "facts.sqlite"), "rival": str(rival), "aim": arm.aim or ("at" if version.kind == "alone" else ""),
            "relearn counts": RELEARN_COUNTS}
     log = log_of(race, version.case, version.kind, seed, folder.name)
     log.parent.mkdir(parents=True, exist_ok=True)
@@ -426,10 +426,6 @@ def part_of(case, kind, changes, developed_on):
         return "developed on"
     forgetful = changes == "skill" and kind != "power-on" and case in {c["name"] for _, c in cases() if c.get("no_habits")}
     return "decides" if kind in DECIDE[changes] and not forgetful else "checks"
-
-
-def of_part(lines, part, changes, developed_on):
-    return [line for line in lines if part_of(line["case"], line["kind"], changes, developed_on) == part]
 
 
 def said(line):
@@ -859,9 +855,9 @@ def refuse_passed(case, file):
     import starts
     if file.suffix != ".sqlite" or not file.exists():
         return
-    past = starts.live_where(file, functools.partial(marks.looks_past, case))
+    past = starts.live_where(file, functools.partial(marks.is_past, case=case))
     print(f"{case['name']}: {past} live saves already past it", flush=True)
-    if past != case.get("already_past", 0):
+    if past != marks.already_past(case, file):
         raise SystemExit(f"{case['name']}: {file} holds {past} saves already past it: cut its run earlier, or say why in already_past")
 
 

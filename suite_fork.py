@@ -6,6 +6,7 @@ race without the suite merged into it. Code that lacks a name it uses fails the 
 Usage (suite.py runs it): python -P suite_fork.py <job.json> <result.json>
 """
 import contextlib
+import dataclasses
 import gzip
 import hashlib
 import importlib.util
@@ -219,12 +220,23 @@ def is_alone_file(start):
     return start.endswith("-alone.sqlite")
 
 
+def placed_as(policy):
+    """The go_explore flags that call places as a run of this policy did, which going on from it needs; a policy older than --place-grain means 1. The
+    code played may be older too: one that can't call them so is refused."""
+    import go_explore
+    if policy.get("game_position") and "game_position" not in {field.name for field in dataclasses.fields(go_explore.Policy)}:
+        raise SystemExit("this run's places go by the game's own position bytes, and this code can't read those: play it by the run's checkout (wall.py --code)")
+    noted = {"place_grain": 1} | policy if policy else {}
+    return [part for name in getattr(go_explore, "PLACED_BY", ("place_grain",)) if name in noted for part in (f"--{name.replace('_', '-')}", str(noted[name]))]
+
+
 def begin(starts, start, facts_file):
     """Puts the start's facts in facts_file: (the go_explore options that play on from it, its archive if it has one). start: a file of
     starts.py, a run in a facts file (<file>:<run>), a save state, or "" for power-on."""
     import facts
     if not start:
         return [], None
+    placed = lambda connection, run: placed_as(facts.policy(connection, run))
     file, _, run = start.rpartition(":")
     if run.isdigit():
         with contextlib.closing(facts.reader(file)) as source, contextlib.closing(sqlite3.connect(facts_file)) as copy:
@@ -232,20 +244,21 @@ def begin(starts, start, facts_file):
         for fold in (f".replay-{run}", f".replay-costs-{run}.json"):  # without it the run is folded anew, for minutes
             if Path(file + fold).exists():
                 shutil.copy(file + fold, facts_file + fold)
-        fork = facts.new_run(facts.connect(facts_file), "a fork", parent_run=int(run))
-        return ["--resume", run, "--run-id", str(fork)], None
+        connection = facts.connect(facts_file)
+        fork = facts.new_run(connection, "a fork", parent_run=int(run))
+        return ["--resume", run, "--run-id", str(fork), *placed(connection, int(run))], None
     if start.endswith(".state"):
         return ["--start-state", start], None
     if is_alone_file(start):
         shutil.copy(start, facts_file)
-        run, policy = facts.connect(facts_file).execute("SELECT id, policy FROM runs WHERE id = (SELECT max(run) FROM saves)").fetchone()
-        size = ["--place-grain", str(json.loads(policy).get("place_grain", 1))] if policy else []  # older arms take their default, not the run's
-        return ["--start-saves", str(run), *size], None
+        connection = facts.connect(facts_file)
+        run, = connection.execute("SELECT max(run) FROM saves").fetchone()
+        return ["--start-saves", str(run), *placed(connection, run)], None
     connection = facts.connect(facts_file)
     run, archive = starts.opened(start, connection)
     fork = facts.new_run(connection, "a fork of the suite", parent_run=run)
     archive.run = fork
-    return ["--resume", str(run), "--run-id", str(fork)], archive
+    return ["--resume", str(run), "--run-id", str(fork), *placed(connection, run)], archive
 
 
 POWER_ON, CANT_SAY = "power-on", None  # held_by's answers where no file of saves is written: no save was there before, or nobody knows which
@@ -263,12 +276,12 @@ def saves_of_run(file, run):
     return json.dumps({"saves": {runs[run][1]: rows}, "line": {runs[id][1]: runs[id][0] for id in line}}).encode() if rows else None
 
 
-def held_by(start, folder):
+def held_by(start, folder, entered=False):
     """Which saves a fork's start holds live, for played.py: the name of the file in folder that says it, or POWER_ON or CANT_SAY. A save is known by
     when its run began and its number there, which a copy with edited memory keeps. The file is written once for every start of the same saves:
-    {"saves": {when the run began: [number]}, "line": {when each run that led to it began: its name}}. Never fails: the fork is played all the same."""
-    import known_starts
-    if not start or known_starts.is_entered(start):
+    {"saves": {when the run began: [number]}, "line": {when each run that led to it began: its name}}. Never fails: the fork is played all the same.
+    entered: known_starts.is_entered, asked by the caller: a fork plays by older code, which may have no such list."""
+    if not start or entered:
         return POWER_ON
     file, _, run = start.rpartition(":")
     try:
@@ -300,7 +313,7 @@ def main(job_file, result_file):
     starts = module_from(HERE / "starts.py", "suite_starts")
     watch = Watch(case, job["seconds"], Path(job["rival"]), go_explore.GAME.labels, job["relearn counts"], module_from(HERE / "marks.py", "suite_marks"))
     options, archive = begin(starts, job["start"], job["facts"])
-    held = held_by(job["start"], job["held"])
+    held = held_by(job["start"], job["held"], job["entered"])
 
     class CaseGrader(grading.Grader):
         def saw(self, memory):

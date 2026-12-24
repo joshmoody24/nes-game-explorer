@@ -99,6 +99,10 @@ def play_of(test, game, start, saves, sides):
     return Play(test, game, start, saves, frozenset().union(*sides) - shared, shared)
 
 
+def saves_at(start):
+    return suite_fork.held_by(start, known_starts.HELD, known_starts.is_entered(start))
+
+
 @functools.cache
 def held(saves):
     """(the saves, the runs that led to them) a record names; None where nobody can tell."""
@@ -111,7 +115,7 @@ def held(saves):
 
 def fresh(idea, game, start, test=""):
     """(whether no other test is known to have played the idea on any save of a start file, that in words). test: the one that asks."""
-    idea, name, saves = one_way(idea), Path(start).stem, suite_fork.held_by(start, known_starts.HELD)
+    idea, name, saves = one_way(idea), Path(start).stem, saves_at(start)
     if saves == suite_fork.POWER_ON:
         return True, "power-on: every run from there is a new history"
     cant_tell = f"nobody can tell whether {name} is fresh for {idea}"
@@ -146,7 +150,7 @@ def note(idea, game, start, test, **more):
     file = known_starts.named(game, start).file
     _, words = fresh(idea, game, str(file), test)
     NOTES.parent.mkdir(parents=True, exist_ok=True)
-    suite.added(NOTES, json.dumps({"at": time.strftime("%F %H:%M"), "idea": idea, "game": game, "start": start, "saves": suite_fork.held_by(str(file), known_starts.HELD), "test": test} | more) + "\n")
+    suite.added(NOTES, json.dumps({"at": time.strftime("%F %H:%M"), "idea": idea, "game": game, "start": start, "saves": saves_at(str(file)), "test": test} | more) + "\n")
     return words
 
 

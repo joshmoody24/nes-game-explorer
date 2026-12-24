@@ -17,7 +17,7 @@ import wall
 from archive import Archive
 from explorers import Settings
 from game_position import Axis, Follower, Model
-from hoard import new_tally
+from hoard import count, new_tally
 from states import Store
 
 RAM = 2048
@@ -186,6 +186,22 @@ def test_the_saves_an_import_doesnt_hold_at_its_end_are_all_counted(source):
     new = go_explore.imported(connection, MemoryOnly, Settings(game_position=FLIPS.text()), Archive(states=Store(connection), run=run + 1), run, rows={0, 1, 2, 3, 9})
     assert list(new.came_from.values()) == [0, 1, 3] and np.count_nonzero(new.archive.active.view()) == 1
     assert dict(new.lost) == {"no longer live there": 1, "without a row in its facts": 1, "beaten by another of them at their place": 2}
+
+
+@pytest.mark.parametrize("asked, rooms", [
+    ({"game_position": FLIPS.text()}, 1),  # held in one of its rooms: the other two spelled the same ground otherwise
+    ({}, 2), ({"place_grain": 0.5}, 2)])  # its rooms are the source's
+def test_a_supplys_rooms_are_counted_under_one_way_to_name_them(source, asked, rooms):
+    """The source's names were kept beside the new ones, so a byte seen in one room passed as seen in two (code review Dec 24)."""
+    connection, run = source
+    tally = new_tally(np.zeros(0x2800, np.uint8))
+    for screen in (0, 1):
+        count(tally, None, np.frombuffer(memory_of(0x2800, ITEM=7), np.uint8), ("room", screen, 0))
+    with connection:
+        connection.execute("UPDATE tallies SET tally = ? WHERE run = ?", (zlib.compress(pickle.dumps(tally)), run))
+        connection.execute("UPDATE states SET state = ? WHERE row = 3", (states.pack(memory_of(0x2800, PAGE=4, ITEM=7)),))
+    archive = go_explore.imported(connection, MemoryOnly, Settings(**asked), Archive(states=Store(connection), run=run + 1), run).archive
+    assert sum(bool(away[ITEM]) for away in archive.tally["away"].values()) == rooms
 
 
 def test_an_imported_save_gets_the_place_a_try_gives_it(source):
