@@ -69,6 +69,20 @@ def test_a_try_that_starts_over_far_away_after_a_wait_is_marked(waits, pages_and
     assert follower.respawned_at == respawned_at
 
 
+@pytest.mark.parametrize("pages_and_players, respawned_at", [
+    ([(9, 5), (9, 6), (3, 7)], None),  # after a menu, say, he walks through a dungeon's door
+    ([(9, 5), (9, 5), (3, 7)], 2),  # he moved only when he stood far off
+    ([(9, 5), (8, 5), (7, 5), (6, 5)], None),  # a picture that slides away while he stands is no leap
+    ([(9, 6), (9, 6), "waits", (9, 6), (3, 7)], 3)])  # a menu, he goes on, and dies
+def test_a_leap_after_a_wait_is_a_death_only_if_the_player_had_not_moved_on_first(pages_and_players, respawned_at):
+    """2 of 3 dungeon doors after a wait were marked, and a fork of the suite refused a true pass (FINDINGS "Position given at the start")."""
+    follower = Follower(Model((Axis(PAGE, 1, FINE), None), (LAYER,)), (PLAYER,), MemoryOnly, memory_of(PAGE=9, PLAYER=5))
+    follower.lose()
+    for now in pages_and_players:
+        follower.lose() if now == "waits" else follower.step(memory_of(PAGE=now[0], PLAYER=now[1]))
+    assert follower.respawned_at == respawned_at
+
+
 @pytest.mark.parametrize("model", [
     Model((Axis(PAGE, 1, FINE, DIRECTION, ((1, 1), (2, -1))), None), (LAYER, SONG)),
     Model((Axis(PAGE, 1), Axis(PAGE, 16)), (LAYER,)),
