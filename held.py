@@ -40,7 +40,28 @@ def label(entry):
     return GAME.names.get(entry) or (GAME.names.get(byte) if whole else None) or f"byte {byte if whole else entry}"
 
 
-def live_columns(archive, emulator=None):
+class Kills:
+    """Which of the game's kills each live save's state shows. A stored save never changes, so each is read once (~16 us): a run may hold kills it wasn't seen to make."""
+
+    def __init__(self, archive, emulator):
+        self._archive, self._emulator = archive, emulator
+        self._saves, self._shown = np.zeros(0, np.int64), self._read(())
+
+    def of(self, live):
+        """A row for each of live (archive indices, ascending), a column for each kill. Only these stay known."""
+        known = np.isin(live, self._saves)
+        shown = np.empty((len(live), len(GAME.milestones)), bool)
+        shown[known] = self._shown[np.isin(self._saves, live)]
+        shown[~known] = self._read(live[~known].tolist())
+        self._saves, self._shown = live, shown
+        return shown
+
+    def _read(self, saves):
+        memories = map(self._emulator.memory, map(self._archive.state, saves))
+        return np.array([[test(memory) for test in GAME.milestones.values()] for memory in memories], bool).reshape(len(saves), len(GAME.milestones))
+
+
+def live_columns(archive, kills=None):
     """What each live save holds of every item, trusted supply and kill (a group of saves too), and whether its line still presses each button."""
     live = np.flatnonzero(archive.active.view())
     listed, sure = hoard.listed(archive.hoard_list), trusted(archive)
@@ -51,9 +72,9 @@ def live_columns(archive, emulator=None):
             amounts[label(entry)] = held if hoard.mask(entry) == hoard.COUNTER else (held > 0).astype(np.float32)
             if "&" in entry:
                 groups.add(label(entry))
-    if emulator and GAME.milestones:  # every state, ~16 us a save: a run may hold kills it wasn't seen to make
-        done = np.array([[test(memory) for test in GAME.milestones.values()] for memory in map(emulator.memory, map(archive.state, live.tolist()))], bool).reshape(len(live), len(GAME.milestones))
-        amounts |= {name: done[:, k].astype(np.float32) for k, name in enumerate(GAME.milestones)}
+    if kills and GAME.milestones:
+        shown = kills.of(live)
+        amounts |= {name: shown[:, k].astype(np.float32) for k, name in enumerate(GAME.milestones)}
         groups |= GAME.milestones.keys()
     amounts |= {PRESSING + button: presses.astype(np.float32) for button, presses in pressing(archive.styles.at(live).tolist()).items()}
     return len(live), amounts, groups
@@ -144,11 +165,11 @@ def said(rows, frames, since=None, last=None):
     return lines + ["  NOT COUNTED from now: " + ", ".join(told[:SHOWN]) + f" and {len(told) - SHOWN} more" * (len(told) > SHOWN)] * bool(told)
 
 
-def measured(archive, frames, emulator=None, before=None, reached=()):
-    """The rows at a chunk's end (before: those of the chunk before; reached: kills a try made this chunk, which no save may hold now)."""
+def measured(archive, frames, kills=None, before=None, reached=()):
+    """The rows at a chunk's end (kills: Kills of the archive; before: the rows of the chunk before; reached: kills a try made this chunk, which no save may hold now)."""
     ever, before = {(name, 1, ALL): 1 for name in reached}, before or {}
-    kills = {(name, 1, ALL) for name in GAME.milestones}  # asked for with no emulator too, so that a stored run says they aren't counted
-    return carry(before, counts(live_columns(archive, emulator), before.keys() | ever.keys() | kills), frames, ever)
+    asked = {(name, 1, ALL) for name in GAME.milestones}  # with no kills to read too, so that a stored run says they aren't counted
+    return carry(before, counts(live_columns(archive, kills), before.keys() | ever.keys() | asked), frames, ever)
 
 
 def stored(rows, frames, since):
@@ -159,23 +180,23 @@ def loaded(table):
     return {tuple(row[:3]): row[3:] for row in table["rows"]}
 
 
-def begun(connection, run, archive, emulator):
+def begun(connection, run, archive, kills):
     """(the rows a chunk goes on from, lines): the run's last, or of a run without any (new, forked, or from before there were rows) what its saves hold now.
     None if they can't be made, and why."""
     try:
         table, so_far = json.loads(facts.run_row(connection, run)["outcome"] or "{}").get("held"), facts.frames_so_far(connection, run)
         if not table:
-            return stored(measured(archive, so_far, emulator), so_far, so_far), ["held: no earlier rows: the most ever held starts from what the live saves hold now"]
+            return stored(measured(archive, so_far, kills), so_far, so_far), ["held: no earlier rows: the most ever held starts from what the live saves hold now"]
         missed = so_far - table["frames"]  # a chunk whose report failed, or that died once its facts were written
         return table, [f"held: the {missed / 1e6:,.0f}M frames since the last rows aren't counted"] * bool(missed)
     except Exception:
         return None, ["held: NO ROWS to begin with, the run goes on:", traceback.format_exc()]
 
 
-def report(before, archive, frames, emulator, reached):
+def report(before, archive, frames, kills, reached):
     """(the rows at a chunk's end, for the run's outcome, and them in lines). Whatever goes wrong in it is a line, never the run's end, and the rows before stand."""
     try:
-        table = stored(measured(archive, frames, emulator, loaded(before) if before else None, reached), frames, before["since"] if before else frames)
+        table = stored(measured(archive, frames, kills, loaded(before) if before else None, reached), frames, before["since"] if before else frames)
         return json.loads(json.dumps(table)), said(loaded(table), frames, table["since"], before["frames"] if before else None)
     except Exception:
         return before, [f"held: NO ROWS at {frames / 1e6:,.0f}M frames, the run goes on:", traceback.format_exc()]

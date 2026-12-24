@@ -423,11 +423,18 @@ def test_a_fork_writes_the_skills_it_learns(tmp_path, monkeypatch):
 def test_the_archive_replayed_from_the_facts_is_the_live_one(seed, tmp_path, monkeypatch, covered):
     script = Script(seed)
     monkeypatch.setattr(held, "trusted", lambda archive: set(map(str, SUPPLY_BYTES)))  # the facts say only what was trusted last
+    killed = lambda memory: int(np.sum(memory)) % 2 == 1
+    monkeypatch.setattr(held, "GAME", dataclasses.replace(held.GAME, milestones={"a kill": killed, "as it began": lambda memory: np.array_equal(memory, game.memory(start))}))
+    def assert_kills_counted(archive):
+        rows = held.loaded(json.loads(facts.run_row(connection, 1)["outcome"])["held"])
+        assert rows["a kill", 1, held.ALL][0] == sum(killed(game.memory(archive.state(i))) for i in np.flatnonzero(archive.active.view()).tolist()), "the kills a chunk's end counted"
+        assert rows["as it began", 1, held.ALL][1] >= 1, "the kills the run's first saves held"
     explorer, connection, order = begun(script, tmp_path / "facts.sqlite", monkeypatch)
     game, settings, start = explorer.emulator, explorer.settings, explorer.start
     rng, chunk, steps = script.rng, 0, ["chunk"]
     try:
         go_explore.take_order(explorer, order(chunk))
+        assert_kills_counted(explorer.archive)
         covered.update(["resumed from a whole checkpoint"] * assert_replays(explorer.archive, connection, np.random.default_rng([seed, len(steps)])))
         for _ in range(STEPS):
             steps.append(str(rng.choice(["chunk", "chunk", "restart", "kill"])))
@@ -443,6 +450,7 @@ def test_the_archive_replayed_from_the_facts_is_the_live_one(seed, tmp_path, mon
                 except Killed:
                     explorer = None
             if explorer:
+                assert_kills_counted(explorer.archive)
                 covered.update(["resumed from a whole checkpoint"] * assert_replays(explorer.archive, connection, np.random.default_rng([seed, len(steps)])))
         noted, (_, replayed) = held.loaded(json.loads(facts.run_row(connection, 1)["outcome"])["held"]), [*held.of_stored_run(connection, 1)][-1]
         assert {row: now for row, (now, *_) in replayed.items() if row[0] not in held.GAME.milestones} == {row: noted[row][0] for row in replayed if row[0] not in held.GAME.milestones}, "the rows each chunk made of the last one"  # a stored run can't look at kills

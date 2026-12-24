@@ -165,18 +165,36 @@ def test_9_the_strong_saves_that_made_a_kill_are_missed_though_weak_ones_still_h
     a = archive([save(missiles=64)] * 300 + [save(missiles=5)] * 300 + [save()] * 100)
     a.state = lambda i: i
     monkeypatch.setattr(held, "GAME", SimpleNamespace(names=NAMES, milestones={"kraid killed": lambda memory: memory < 600}))
-    first = at(a, 1, emulator=Emulator)
+    kills = held.Kills(a, Emulator)
+    first = at(a, 1, kills=kills)
     lose(a, range(300))
-    assert "NEARLY GONE since 2M: missiles 64+ among kraid killed: 0 now, once 300" in loud(at(a, 2, first, emulator=Emulator), 2)
+    assert "NEARLY GONE since 2M: missiles 64+ among kraid killed: 0 now, once 300" in loud(at(a, 2, first, kills=kills), 2)
 
 
 def test_9b_a_kill_a_try_made_that_no_save_holds_is_missed(monkeypatch):
     a = archive([save()] * 5)
     monkeypatch.setattr(held, "GAME", SimpleNamespace(names=NAMES, milestones={"kraid killed": lambda memory: False}))
     a.state = lambda i: i
-    first = at(a, 1, emulator=Emulator, reached=["kraid killed"])
+    kills = held.Kills(a, Emulator)
+    first = at(a, 1, kills=kills, reached=["kraid killed"])
     assert "nearly gone now: kraid killed: 0 now, once 1" in quiet(first, 1)
-    assert "NEARLY GONE since 1M: kraid killed: 0 now, once 1" in loud(at(a, 2, first, emulator=Emulator), 2)
+    assert "NEARLY GONE since 1M: kraid killed: 0 now, once 1" in loud(at(a, 2, first, kills=kills), 2)
+
+
+def test_each_saves_kills_are_read_once_and_are_the_same_as_read_anew(monkeypatch):
+    monkeypatch.setattr(held, "GAME", SimpleNamespace(names=NAMES, milestones={"kraid killed": lambda memory: memory % 3 == 0, "ridley killed": lambda memory: memory % 5 == 0}))
+    a, rng, read = archive([save()] * 20), np.random.default_rng(0), []
+    a.state = lambda i: i
+    kills = held.Kills(a, SimpleNamespace(memory=lambda state: read.append(state) or state))
+    for _ in range(6):  # chunks: some saves come, some go, and what is retired is forgotten
+        live = np.flatnonzero(a.active.view())
+        assert np.array_equal(kills.of(live), held.Kills(a, Emulator).of(live))
+        archive([save()] * 10, before=a)
+        lose(a, rng.choice(live, 5, replace=False).tolist())
+        a.forget_retired()
+    assert len(read) == len(set(read)) == len(a.places) - 10
+    lose(a, np.flatnonzero(a.active.view()).tolist())
+    assert kills.of(np.flatnonzero(a.active.view())).shape == (0, 2)
 
 
 def test_10_the_saves_holding_two_items_together_are_missed_when_each_item_alone_is_not():
@@ -251,9 +269,10 @@ def test_an_archive_with_no_live_save_says_all_is_lost(monkeypatch):
     monkeypatch.setattr(held, "GAME", SimpleNamespace(names=NAMES, milestones={"kraid killed": lambda memory: True}))
     a = archive([save()] * 5)
     a.state = lambda i: i
-    first = at(a, 1, emulator=Emulator)
+    kills = held.Kills(a, Emulator)
+    first = at(a, 1, kills=kills)
     lose(a, range(5))
-    text = "\n".join(loud(at(a, 2, first, emulator=Emulator), 2))
+    text = "\n".join(loud(at(a, 2, first, kills=kills), 2))
     assert "missiles 5+: 0 now, once 5" in text and "kraid killed: 0 now, once 5" in text
 
 
