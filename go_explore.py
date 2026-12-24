@@ -847,7 +847,7 @@ def explore_chunk(explorer, args, run_dir):
                     archive.adopt_anchor(look, origin)
                 gaps.extend(segment.gaps)
                 _, number, chosen_at = queued[worker_index].popleft()
-                kept = take_in(archive, emulator, settings, segment, lambda save: keep_note(save, number))
+                kept = take_in(archive, emulator, settings, segment, lambda save: keep_note(save, number), number)
                 if watched := segment.watched | milestones.told(segment, kept, journal.frames(frames)):  # per try: kept saves lose what a dominated save saw (a damaged Kraid that cost missiles)
                     with open(run_dir / "watch.jsonl", "a") as side:
                         side.write(json.dumps({"frames": journal.frames(frames)} | watched) + "\n")
