@@ -89,7 +89,7 @@ def test_a_door_that_opens_by_a_rise_gives_the_try_its_steps_to_walk_through():
 
 
 def walks(now, press):
-    now[X] += (press == RIGHT) - (press == LEFT)
+    now[X] = int(now[X]) + (press == RIGHT) - (press == LEFT)
 
 
 def test_walking_left_isnt_an_effect_once_a_try_walked_right():

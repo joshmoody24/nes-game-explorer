@@ -106,7 +106,7 @@ class Effects:
             without.append(self.emulator.memory()[bytes_].copy())
         self.emulator.load(self.states[-1])
         self.probe_frames += (len(with_her) - 1) * FRAMES_PER_STEP
-        most_hers = 2 * _falls(np.array(without)) < _falls(with_her)  # a quarter as often, or just less often, does as well (FINDINGS Dec 23)
+        most_hers = (2 * _falls(np.array(without)) < _falls(with_her)).tolist()  # a quarter as often, or just less often, does as well (FINDINGS Dec 23)
         for byte, hers in zip(bytes_, most_hers):
             self.experience.answers[byte][hers] += 1
         return [byte for byte, hers in zip(bytes_, most_hers) if hers]
