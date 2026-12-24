@@ -81,8 +81,9 @@ def opened(memory):
     return memory[X] >= BEHIND
 
 
-def asked(gives, kind="which", offers=(ALL,), starts=20, together=1, opened=opened, most=MOST, seed=1, **world):
-    saves = tuple(Start(k // together, World((WALL - 1, 0, 0, 0, k, *[0] * (BYTES - 5)), gives, **world)) for k in range(starts))
+def asked(gives, kind="which", offers=(ALL,), starts=20, together=1, opened=opened, most=MOST, seed=1, own={}, **world):
+    """own: {byte: what each save has there}."""
+    saves = tuple(Start(k // together, World((WALL - 1, 0, 0, 0, k, *[0] * (BYTES - 5)), gives, **world).changed({byte: values[k] for byte, values in own.items()})) for k in range(starts))
     FRAMES.clear()
     row = dream(Question(kind, "a pretend wall", saves, opened, "the world itself", offers, most), seed)
     assert row.frames == sum(FRAMES)  # shrinking, checks and copies unchanged among them
@@ -111,6 +112,21 @@ def test_two_things_needed_together_are_named_together():
 
 def test_two_things_that_each_will_do_are_both_named():
     assert sorted(map(sorted, named(asked(lambda m: m[SHOTS] >= 5 or m[KEY] > 0)))) == [[SHOTS], [KEY]]
+
+
+def test_what_only_few_saves_got_through_with_is_doubtful_beside_the_one_that_holds():
+    offers, here = ({BOMB: np.arange(1, 10), KEY: np.arange(1, 10)},), BYTES - 1
+    row = asked(lambda m: m[BOMB] > 0 or m[KEY] > 0 and m[here] < 3, offers=offers, own={here: range(20)})
+    assert named(row) == [{BOMB}] and [set(answer.lent) for answer in row.doubtful] == [{KEY}]
+    assert row.doubtful[0].saves_for == 3
+
+
+def test_a_save_that_gets_through_either_way_speaks_for_neither():
+    question = Question("which", "", tuple(Start(k, World((WALL - 1, 0, 0, 0, k, *[0] * 15), lambda m: True)) for k in range(9)), opened, "", (ALL,), 100)
+    answer, _ = dreams.compared(question, 1, {KEY}, [dreams.Win(0, {KEY: (0, 5, 1)}, False)], 90, map)
+    assert answer.through == answer.through_unchanged > 9 and (answer.saves_for, answer.saves_against, answer.lines_for, answer.chance) == (0, 0, 0, 1)
+    other, _ = dreams.compared(question._replace(starts=tuple(s._replace(world=s.world._replace(gives=lambda m: m[KEY] == 0)) for s in question.starts)), 1, {KEY}, [dreams.Win(0, {KEY: (0, 5, 1)}, False)], 90, map)
+    assert (other.saves_for, other.saves_against) == (0, 9)
 
 
 def test_what_only_carries_her_off_is_no_need():
