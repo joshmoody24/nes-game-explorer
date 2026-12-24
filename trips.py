@@ -133,8 +133,7 @@ def trip(savers, errand, settings, most, seed):
     while sum(frames.values()) < most and not arrived:
         standing = {i: one for i, one in standing.items() if archive.active[i]}
         weaknesses = {weakness for _, weakness in spent}
-        had = lambda room, weakness: sum(turns[room, theirs] for theirs in weaknesses if theirs <= weakness)
-        whose = min(ahead([(near, weakness, (room_of(place), weakness)) for near, weakness, place, _ in standing.values()]), key=lambda whose: (had(*whose), whose[1]))
+        whose = min(ahead([(near, weakness, (room_of(place), weakness)) for near, weakness, place, _ in standing.values()]), key=lambda whose: (turns[whose], whose[1]))
         def price(one):
             near, weakness, place, where = one
             return pace * near + sum(spent[place, theirs] for theirs in weaknesses if theirs <= weakness), weakness, place, str(where)

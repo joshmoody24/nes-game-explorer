@@ -117,6 +117,13 @@ def test_the_strongest_have_their_turn_before_the_weak_run_ahead(corridor):
     assert corridor[0][0] == 0 and {x // WIDE for x, _ in corridor[:40]} >= {0, 2}
 
 
+def test_a_weaker_one_further_on_in_the_same_room_has_her_turn_too(corridor):
+    """Charged for the stronger one's tries as well, those with 32 energy were never tried while the ones with 40 stuck at the room's door were, 800 times each."""
+    road = Roads([Stretch(b"", (0, 0), b"aabbcccc")], [[(spot(4), 0), (spot(5), 2), (spot(7), 6), (spot(12), 8)]], room(3))
+    walk([saver(4, 9, 0), saver(7, 3, 1)], errand(road)._replace(goal=room(9)), 1_000)
+    assert {x for x, _ in corridor[:2]} == {4, 7}
+
+
 def test_old_buttons_are_pressed_from_an_old_road_half_the_time(corridor):
     stretch = Stretch(b"", (0, 0), bytes(range(1, 13)))
     old = Roads([stretch], [[(spot(x), x) for x in range(13)]], room(3))
