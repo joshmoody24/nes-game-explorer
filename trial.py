@@ -74,7 +74,7 @@ class Trial:
     @property
     def asks(self):
         """The name of the option it asks about, whatever its value."""
-        return name_of(self.change)
+        return name_of(options_in(self.change)[0])
 
 
 def options_in(text):
@@ -99,6 +99,8 @@ def read(path):
                if type(value) is not fields[name].type and (type(value), fields[name].type) != (int, float)]:
         raise Refused(f"{path}: {', '.join(odd)}")
     trial = Trial(**told)
+    if not re.fullmatch("[0-9a-f]{7,40}", trial.base):
+        raise Refused(f"{path}: base is a commit and nothing else, 7 to 40 characters of its hash, as a branch moves: {trial.base!r}")
     if len(options_in(trial.change)) != 1:
         raise Refused(f"{path}: change is one option ({trial.change!r}); two are two trials")
     if trial.asks in map(name_of, trial.shared):
@@ -127,8 +129,6 @@ def asked(path):
         commit = suite.arm_of(trial.base).commit
     except subprocess.CalledProcessError:
         raise Refused(f"this machine has no commit {trial.base}: git fetch first") from None
-    if not commit.startswith(trial.base[:9]):
-        raise Refused(f"{path}: base is a commit, as a branch moves: {trial.base} is {commit} now")
     if not (suite.code_at(commit) / "checks/pretend_sets.py").exists():
         raise Refused(f"{trial.base} is from before trial.py, and lacks what a trial sees its tries by: merge main into it")
     known = option_names(commit, [trial.both, trial.change])

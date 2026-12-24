@@ -66,7 +66,7 @@ def test_a_slip_in_an_option_is_refused_by_the_parser_of_the_code_that_plays(fil
         trial.asked(file)
 
 
-@pytest.mark.parametrize("change, both", [("--odd-tries", "--item-age --odd-tries"), ("--place-grain 1", "--place-grain 2"), ("--no-item-age", "--item-age")])
+@pytest.mark.parametrize("change, both", [("--odd-tries", "--item-age --odd-tries"), ("--place-grain 1", "--place-grain 2"), ("--place-grain=1", "--place-grain 2"), ("--no-item-age", "--item-age")])
 def test_a_change_of_what_both_sides_set_is_refused(file, change, both):
     file.write_text(FILE.replace("--odd-tries", change) + f'both = "{both}"')
     with pytest.raises(trial.Refused, match="both sides have"):
@@ -79,6 +79,14 @@ def test_the_trials_kept_here_can_be_asked():
     assert kept
     for its in kept:
         trial.suite.git("cat-file", "-e", f"{its.base}:checks/pretend_sets.py")
+
+
+@pytest.mark.parametrize("base", ["", "main", "aaaaaaaaa --item-age", "aaaaaa"])
+def test_a_base_that_isnt_just_a_commit_is_refused(file, base):
+    """A branch moves between two starts, and an option behind the commit was dropped without a word."""
+    file.write_text(FILE.replace("aaaaaaaaa", base))
+    with pytest.raises(trial.Refused, match="base is a commit and nothing else"):
+        trial.read(file)
 
 
 def test_an_options_values_stay_with_it():
@@ -130,7 +138,9 @@ def test_an_aimed_trial_doesnt_clear_an_option_for_ordinary_play_but_its_harm_co
     games = {frozenset(its): {"FAR_KEY": MIDDLE} for its in [(), (AGE,), (AGE, NEW)]}
     def ok(aimed, word):
         now = before(NEW, [AGE], "", aimed=aimed).trial
-        return links.shared(now, games, [], [before(AGE, [], word, aimed=True)])[0].ok
+        link = links.shared(now, games, [], [before(AGE, [], word, aimed=True)])[0]
+        assert ("only aimed tries compared it" in link.said) == (not aimed and word != "WORSE")
+        return link.ok
     assert ok(True, "CAN'T SAY") is None and ok(False, "CAN'T SAY") is False and ok(False, "WORSE") is False
 
 
@@ -159,6 +169,7 @@ def test_an_option_compared_beside_those_named_before_it_is_enough():
 def test_an_option_asked_about_before_is_told_whatever_it_stood_beside():
     asked = [before(NEW, [AGE], "CAN'T SAY"), before("--no-errands", [], "WORSE"), before(AGE, [], "BETTER")]
     assert shared([], {(): MIDDLE, (NEW,): MIDDLE}, earlier=asked)["asked before"].said == "CAN'T SAY in trial x; WORSE in trial x"
+    assert before("--place-grain=2", [], "").trial.asks == before("--place-grain 1", [], "").trial.asks == "place-grain"
 
 
 def test_a_change_slower_in_a_pretend_game_is_asked_about_and_a_win_says_nothing():
@@ -639,9 +650,6 @@ def test_a_trial_is_named_by_what_is_played_and_how_it_is_judged(file, monkeypat
     judge.insert(0, "k")
     folders.add(folder())
     assert len(folders) == 4
-    file.write_text(FILE.replace("aaaaaaaaa", "main"))
-    with pytest.raises(trial.Refused, match="main is aaaaaaaaa now"):  # a fetch between two starts would make it another trial
-        folder()
     monkeypatch.setattr(trial.suite, "code_at", lambda commit: file.parent)
     file.write_text(FILE)
     with pytest.raises(trial.Refused, match="from before trial.py"):

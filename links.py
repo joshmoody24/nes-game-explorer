@@ -67,7 +67,9 @@ def shared(trial, games, unplayed, earlier):
             said.append(f"slower in the pretend games: {', '.join(dict.fromkeys(lost))}" if lost else "nowhere slower in the pretend games")
         harms = bool(lost) or ["WORSE"] in last
         why = "cannot play it" if option in unplayed else "aren't changed by it"
-        first = f"nothing compared it beside {' '.join(sorted(compared[0][1])) or 'nothing'}, so its harm would go unseen: the pretend games {why}; a trial of its own first"
+        so_far = "only aimed tries compared it, which can't clear it for ordinary play" if any(its.compared for trials in same for its in trials) else (
+            f"nothing compared it beside {' '.join(sorted(compared[0][1])) or 'nothing'}")
+        first = f"{so_far}, so its harm would go unseen: the pretend games {why}; a trial of its own first"
         links.append(Link(f"both: {option}", False if harms or not shown else None, "; ".join(said + [first] * (not shown))))
     more, less = trial.options["with"], trial.options["without"]
     if before := [its.said for its in earlier if its.trial.asks == trial.asks]:
