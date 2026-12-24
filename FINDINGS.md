@@ -14220,3 +14220,10 @@ dreams.py asks what one wall needs, edges.py what would let anybody out of a stu
 - **A stranger's 27 made worlds:** plain ones 30 of 30. A listed junk thing that harms her at the most: "nobody got out" 30 of 30, also where the way is free. One press in 300 slips by: "can't say" 29-30 of 30.
 - **Known wrong, now shown in the row, not cured:** junk named beside the true need ("checked by 0 saves"), a need that every copy already met, a need that isn't on the run's hoard list (10 of 20 saves got there).
 - **Not checked:** the mended code in a real game; that a plan does better with these rows; other needs than missiles with nothing named; how often it is wrong in real play.
+
+## Audit (Dec 24, 12:52)
+- **We fit the solver to one start.** Every goals run since the morning began at P1 583M. Acting: clean starts from N1 (plain, untuned) at 154M, 1,098M and 2,411M frames; at 4,088M too little is left but bosses, and the plan has no boss cards.
+- **The deciding test** for "goals pay off in a big archive" (Josh): 1,098M v 2,411M, plain v goals with nothing told, 3 seeds each, 450M frames, new rooms counted by the game's own room number; marks first. It can show that goals help at a size, not yet that the gain grows.
+- **Land the mark for a second death now:** without it each plain run makes a start whose deaths look like roads. Acting.
+- **Claims corrected:** goals and plain both reached a red door in 1 of 3 (first race; doors told to goals); plain found more new rooms (9, 1, 6 against 2, 2, 0; not a marked measure, two runs stopped early). "Five needs named" is five answers to three doors with one need, missiles; four also name energy. "211 bets, none true": 134 of them were hardly tried.
+- **Machines:** 46 of the unit's 50 GB of writes used today; 455 leftover worktrees there.
