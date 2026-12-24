@@ -83,16 +83,16 @@ def test_a_start_of_a_fork_under_another_keep_rule_replays_each_chunk_by_the_rul
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("older", [False, True])
-def test_a_start_holds_the_skills_of_its_moment_and_one_of_a_file_from_before_them_none(run, tmp_path, older):
+@pytest.mark.parametrize("missing", [None, *sorted(set(starts.SMALL_TABLES) - {"hoardings"})])
+def test_a_start_holds_the_skills_of_its_moment_and_opens_from_a_file_older_than_a_table(run, tmp_path, missing):
     file, run = shutil.copy(run[0].with_name("first-chunk.sqlite"), tmp_path / "facts.sqlite"), run[1]
     with contextlib.closing(facts.connect(file)) as connection, connection:
         connection.executemany("INSERT INTO skills (run, chunk, byte, at_frames, text) VALUES (?, 0, 5, ?, ?)", [(run, 0, "B"), (run, 1 << 40, "A")])
-        connection.execute("DROP TABLE skills") if older else None
+        connection.execute(f"DROP TABLE {missing}") if missing else None
     starts.extract(file, run, 100_000, tmp_path / "start.sqlite", processes=2)
     fork = facts.connect(tmp_path / "fork.sqlite")
     starts.opened(tmp_path / "start.sqlite", fork)
-    assert facts.skills(fork, run) == ({} if older else {5: "B"})
+    assert facts.skills(fork, run) == ({} if missing == "skills" else {5: "B"})
     states.use(None)
 
 

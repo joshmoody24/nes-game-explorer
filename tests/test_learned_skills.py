@@ -204,7 +204,7 @@ def relearned(monkeypatch, proven, asked, known, finds, junk=()):
 def test_a_supply_is_learned_when_it_is_asked_anew_or_new_and_forgotten_once_it_is_junk(monkeypatch):
     now, notes, learned_now = relearned(monkeypatch, proven=[1, 2, 3], asked=[2, 9], known={1: "A", 2: "B", 4: "DOWN"}, finds={2: "SELECT,B", 3: ""}, junk=[4])
     assert learned_now == [2, 3]  # 1 wasn't asked, 9 isn't proven
-    assert now == {1: "A", 2: "SELECT,B", 3: "", 4: ""} and sorted(notes) == [(2, "SELECT,B"), (3, ""), (4, "")]
+    assert now == {1: "A", 2: "SELECT,B", 3: ""} and sorted(notes) == [(2, "SELECT,B"), (3, ""), (4, None)]
     assert learned_skills.together(now) == "A;SELECT,B"
 
 
@@ -221,6 +221,12 @@ def test_a_fork_whose_judge_hasnt_asked_yet_keeps_the_skills_it_inherits(monkeyp
     assert relearned(monkeypatch, proven=[], asked=[1], known={1: "A"}, finds={}) == ({1: "A"}, [], [])
 
 
+def test_what_was_junk_and_is_proven_again_is_asked_until_the_learning_can_say(monkeypatch):
+    known, _, _ = relearned(monkeypatch, proven=[], asked=[], known={1: "B"}, finds={}, junk=[1])
+    known, _, learned_now = relearned(monkeypatch, proven=[1], asked=[], known=known, finds={1: None})
+    assert learned_now == [1] and relearned(monkeypatch, proven=[1], asked=[], known=known, finds={1: "B"})[0] == {1: "B"}
+
+
 def test_a_resume_and_a_fork_go_on_with_the_skills_the_run_had_last(tmp_path):
     import facts
     connection = facts.connect(tmp_path / "facts.sqlite")
@@ -232,4 +238,7 @@ def test_a_resume_and_a_fork_go_on_with_the_skills_the_run_had_last(tmp_path):
     with connection:
         connection.execute("INSERT INTO skills (run, chunk, byte, at_frames, text) VALUES (?, 0, 5, 40, 'B')", (fork,))
     assert facts.skills(connection, fork) == {5: "B", 6: "DOWN"} and facts.skills(connection, run) == {5: "", 6: "DOWN"}
+    with connection:
+        connection.execute("INSERT INTO skills (run, chunk, byte, at_frames, text) VALUES (?, 1, 6, 50, NULL)", (fork,))
+    assert facts.skills(connection, fork) == {5: "B"}
     assert facts.skills(connection, facts.new_run(connection, "another")) == {}

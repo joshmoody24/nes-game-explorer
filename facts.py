@@ -41,7 +41,7 @@ acquisitions  a byte's value new beside everything its worker had seen and the r
 chunk_codes   what each of a run's chunks ran on: the code (short git SHA, run.py), the emulator core (its file, whose
               nix store path names the build; journal.py) and keep_rule, how its saves were kept (keep.py; NULL: by the rule
               in the run's policy). Only a fork by copy (fork.py) has chunks of different rules.
-skills        what spends a proven supply (byte), each time that changed (skills.py; learned_skills.py; empty: nothing found), with --learn-skills.
+skills        what spends a proven supply (byte), each time that changed (skills.py; learned_skills.py; empty: nothing does; NULL: not known), with --learn-skills.
 dictionaries  zstd dictionaries states are packed with (states.py), named by their id; shared by all runs.
 blocks        the saves, tries, retirements and labels of runs since Dec 22, a column of many rows at a time, compressed
               (packed.py): a tenth of their size as rows, and written once with no index to rewrite. chunk's rows from key
@@ -237,6 +237,13 @@ def rows_table(connection, table):
 
 def _has(connection, kind, name):
     return connection.execute("SELECT 1 FROM main.sqlite_master WHERE type = ? AND name = ?", (kind, name)).fetchone() is not None
+
+
+def columns_held(connection, table):
+    """The columns of table ("source.saves": of an attached file) that are there: older files lack some, or the whole table (none, so nothing of it to copy)."""
+    schema, _, table = table.rpartition(".")
+    held = {name for _, name, *_ in connection.execute(f"PRAGMA {schema and schema + '.'}table_info({table})")}
+    return [name for name in TABLES[table] if name in held]
 
 
 def point_to_unpacked(connection):
@@ -615,11 +622,15 @@ def anchors(connection, run):
 
 
 def skills(connection, run):
-    """{supply byte: the text of the skill that spends it} as the run last had them: a fork's own over those of the run it goes on from."""
+    """{supply byte: the text of the skill that spends it, "" where nothing does} as the run last knew them: a fork's own over those of the run it goes on from."""
+    return {byte: text for byte, text in _last_skills(connection, run).items() if text is not None}
+
+
+def _last_skills(connection, run):
     if not _has(connection, "table", "skills"):  # facts from before Dec 23
         return {}
     parent = parent_run(connection, run)
-    before = {} if parent is None else skills(connection, parent)
+    before = {} if parent is None else _last_skills(connection, parent)
     return before | dict(connection.execute("SELECT byte, text FROM skills WHERE run = ? ORDER BY rowid", (run,)).fetchall())
 
 
