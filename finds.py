@@ -30,7 +30,7 @@ def take_in(archive, emulator, settings, segment, noted=lambda save: None):
         if segment.hoard_list != settings.hoard_list:  # explored before a relearn
             held = lasting_holdings(emulator, state, settings, checked_by=segment.hoard_list)
         # Saves past the step a respawn re-placed the try (or whose start's lineage respawned) carry it.
-        respawned = archive.respawned[start] or marks.restarted(segment, length, begun)
+        respawned = 2 if marks.restarted(segment, length, begun) else int(bool(archive.respawned[start]))
         path = None if route is None else archive.routes.add(route, segment.actions[:length - begun])
         outcome = archive.offer(place, state, held, start, style=segment.style, look=look, path=path, position=position, respawned=respawned, copy_kind=alike)
         if outcome:

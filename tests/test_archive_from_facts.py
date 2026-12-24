@@ -74,17 +74,18 @@ def test_two_saves_on_one_row_fail_loudly(tmp_path):
     states.use(None)
 
 
-def test_a_respawned_lineage_is_written_respawned(tmp_path):
+@pytest.mark.parametrize("where", [1, 2])
+def test_a_respawned_lineage_is_written_respawned(tmp_path, where):
     """The flag was set after journal.save had written the row: every save of the unit's runs read 0."""
     connection, run = run_with_saves(tmp_path, [OLD_ROOM])
     archive = replayed(connection, run)
     journal = Journal(connection, run, 1, archive, None)
-    archive.offer(NEW_ROOM, bytes(100), (), parent=0, look=7, respawned=True)
+    archive.offer(NEW_ROOM, bytes(100), (), parent=0, look=7, respawned=where)
     journal.save(len(archive.places) - 1, 0, memory=np.zeros(0x10000, np.uint8))
     journal.write(0)
     facts.unpacked(connection, run, "saves")
-    assert connection.execute("SELECT respawned FROM saves WHERE run = ? AND row = ?", (run, archive.rows[-1])).fetchone() == (1,)
-    assert replayed(connection, run).respawned[-1]
+    assert connection.execute("SELECT respawned FROM saves WHERE run = ? AND row = ?", (run, archive.rows[-1])).fetchone() == (where,)
+    assert replayed(connection, run).respawned[-1] == where
     states.use(None)
 
 

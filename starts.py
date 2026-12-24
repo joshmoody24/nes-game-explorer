@@ -110,8 +110,17 @@ def unpacked(blob):
         for name in names:
             if name not in vars(mine):
                 vars(theirs).pop(name, None)
+    archive.respawned = held_as(archive.respawned, code.respawned)
     check_names(archive, code)
     return archive
+
+
+def held_as(column, codes):
+    """column in the type this code gives it (codes: its own, empty): a yes-or-no column would take a 2 for a yes. By way of what a pickle
+    of it holds, as an arm's older column.py has no other."""
+    restored, (_, start, kept, kept_values, recent) = column.__reduce__()
+    type_ = np.asarray(codes).dtype
+    return restored(type_, start, kept, kept_values.astype(type_), recent.astype(type_))
 
 
 def check_names(archive, code):

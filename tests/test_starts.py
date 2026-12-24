@@ -17,6 +17,7 @@ import starts
 import states
 from archive import Archive
 from choice import Choice
+from column import Column
 from emulator import Emulator
 from explorers import ROM
 
@@ -175,3 +176,16 @@ def test_a_start_opens_though_later_code_dropped_attributes_it_holds():
         vars(getattr(archive, field)).update(dict.fromkeys(starts.GONE[field]))
     opened = starts.unpacked(starts.packed(archive))
     assert vars(opened.crowds).keys() == vars(Archive(states=states.Store(None)).crowds).keys()
+
+
+@pytest.mark.parametrize("written, opens, then", [(bool, np.int8, [1, 2]), (np.int8, bool, [1, 1])])
+def test_a_start_goes_on_in_what_this_code_holds_a_death_in(monkeypatch, written, opens, then):
+    """Before Dec 24 a save's line had died or not; now 2 is a death in its own try. An arm's older code opens newer starts too."""
+    archive = Archive(states=states.Store(None), respawned=Column(written))
+    for died in (0, 1):
+        archive.respawned.append(died)
+    archive.respawned.keep_only([1])  # as after a chunk that retired the first
+    monkeypatch.setattr(starts, "Archive", lambda **fields: Archive(**fields, respawned=Column(opens)))
+    respawned = starts.unpacked(starts.packed(archive)).respawned
+    respawned.append(2)
+    assert respawned.items() == [(1, then[0]), (2, then[1])]

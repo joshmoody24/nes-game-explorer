@@ -17,7 +17,7 @@ saves         one per save the archive kept, in the order found. row numbers a s
               whole run, all chunks). x, y is the camera (reckoning.py, or game_position.py; the screen's top-left in the world: what a
               resumed try restarts from); player_x, player_y is the player's world position (nes.world_position,
               what scroll places are cut from), NULL for saves found before Dec 5 and for saves a chunk adopted.
-              respawned: the save's lineage went through a respawn (a game over's continue: explorers.explore).
+              respawned: the save's lineage went through a respawn (a game over's continue: explorers.explore); 2 (since Dec 24): in its own try.
               came_from: the row it had in the run it was imported from (parent_run, go_explore --start-saves): its buttons go on from that save's.
               NULL for other saves, and for all before Dec 24.
               kind: GAME.copy_kind (saves holding the same are copies only when of the same kind); NULL in rows before Dec 14: 0.

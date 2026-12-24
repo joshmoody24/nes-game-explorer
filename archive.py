@@ -42,7 +42,7 @@ class Archive:
     active: Column = field(default_factory=lambda: Column(bool))  # False once another visit to the same place beats it
     index: dict = field(default_factory=dict)  # place -> positions of its live visits in the lists above (every place ever kept at has an entry)
     positions: Column = field(default_factory=lambda: Column(object))  # each visit's exact dead-reckoned position (scroll places), or None
-    respawned: Column = field(default_factory=lambda: Column(bool))  # per save: its lineage passed through a respawn (explorers.explore)
+    respawned: Column = field(default_factory=lambda: Column(np.int8))  # per save: whether its lineage passed through a respawn (explorers.explore): 0 no, 1 yes, 2 in its own try
     styles: Column = field(default_factory=lambda: Column(object))  # each visit's inherited button odds (see explorers.explore), or None
     run: int = None  # the run (facts.py) whose saves these are
     rows: Column = field(default_factory=Column)  # each save's row in its run's facts
@@ -80,12 +80,12 @@ class Archive:
         return self.replaces[i] >= 0 and self.holdings[i] != self.holdings[self.replaces[i]]
 
     def offer(self, place, state, held, parent=-1, path=None, position=None, style=None, stored=None, look=None, row=None,
-              respawned=False, copy_kind=0, inherits=None):
+              respawned=0, copy_kind=0, inherits=None):
         """Keeps the visit unless one already kept there, or pruned history there, beats it. The saves it beats are
         retired, and it takes over the attention of the first unless it is new: the first save at place holding its item
         set (History.first_sighting). Returns "new", "better" or None.
         stored, row: a replayed save's (run, row) of its state in the facts and its row (replay.py); a new save's state is
-        packed and it gets the next row. respawned: its lineage passed through a respawn. copy_kind: see GAME.copy_kind."""
+        packed and it gets the next row. respawned: as the field. copy_kind: see GAME.copy_kind."""
         held = hoard.shared(held)
         visit = Visit(held, self.length(path), copy_kind)
         here = self.index.get(place, [])

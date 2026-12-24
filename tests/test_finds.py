@@ -20,7 +20,7 @@ def place(k):
     return "scroll", k, 0, 16 * k, 0
 
 
-def begun(respawned=False):
+def begun(respawned=0):
     archive = Archive(states=Store(None), tally=hoard.new_tally(EMULATOR.memory(STATE)))
     archive.offer(place(0), STATE, (), path=archive.routes.add(ROOT, bytes(BEGUN)), respawned=respawned)
     return archive
@@ -32,11 +32,11 @@ def tried(steps, respawned_at=None, same_place=False):
     return SimpleNamespace(start=0, candidates=found, actions=bytes(range(10)), hoard_list="", style=None, respawned_at=respawned_at)
 
 
-@pytest.mark.parametrize("line, at, marks", [(False, None, [False] * 4), (False, RESPAWNED_AT, [False, False, True, True]), (True, None, [True] * 4)])
+@pytest.mark.parametrize("line, at, marks", [(0, None, [0] * 4), (0, RESPAWNED_AT, [0, 0, 2, 2]), (1, None, [1] * 4), (2, None, [1] * 4), (1, RESPAWNED_AT, [1, 1, 2, 2])])
 def test_a_find_carries_a_respawn_from_the_step_that_placed_the_try_anew_or_from_its_start(line, at, marks):
     archive = begun(respawned=line)
     taken = finds.take_in(archive, EMULATOR, Settings(), tried((1, 2, 3, 4), respawned_at=at))
-    assert [bool(archive.respawned[save.index]) for save in taken] == marks
+    assert [archive.respawned[save.index] for save in taken] == marks
 
 
 def test_a_finds_route_is_its_starts_and_the_buttons_up_to_its_step():
