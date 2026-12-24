@@ -43,7 +43,7 @@ class Effects:
     def __init__(self, emulator, state, memory, hers, experience, rng):
         """hers: a mask of memory, the bytes of her own supplies and position. experience: listening.Experience."""
         self.emulator, self.experience, self.rng = emulator, experience, rng
-        self.watched = ~(hers | among(SPRITE_PAGE.tolist(), len(memory)))
+        self.watched = ~(hers | among(experience.climbs.union(SPRITE_PAGE.tolist()), len(memory)))
         self.now, self.falling, self.probe_frames = 0, {}, 0
         self._take(state, memory)
 
@@ -85,9 +85,11 @@ class Effects:
         if self.judged or len(self.memories) < 3:
             return
         self.judged = True
-        climbs, falls = alike(self.memories, np.unique(np.concatenate(self.changed)))
+        twice = np.bincount(np.concatenate(self.changed), minlength=len(self.watched)) > 1
+        climbs, falls = alike(self.memories, np.flatnonzero(twice & self.watched))
         self.experience.climbs.update(climbs)
-        doubtful = [byte for byte in falls if self.watched[byte] and byte not in self.falling and byte not in self.experience.climbs]
+        self.watched[climbs] = False
+        doubtful = [byte for byte in falls if self.watched[byte] and byte not in self.falling]
         if doubtful and self.rng.random() < max(map(self.experience.worth_asking, doubtful)):
             self.falling |= {byte: self._since(byte, falls[byte]) for byte in self._by_her(doubtful)}
 
@@ -122,6 +124,8 @@ def _falls(values):
 def alike(memories, moved):
     """(the bytes that climb twice running by the same amount; {byte that falls so before it ever rises: the rows of its falls until then}), of
     the bytes moved in memories, one a step. A change is held against the byte's last one, however long ago."""
+    if not len(moved):
+        return [], {}
     change = np.diff(np.array([memory[moved] for memory in memories], np.int16), axis=0)
     last_change = np.maximum.accumulate(np.where(change != 0, np.arange(len(change))[:, None], 0))
     again = (change[1:] != 0) & (change[1:] == np.take_along_axis(change, last_change[:-1], 0))
