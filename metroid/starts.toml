@@ -141,7 +141,7 @@ run = "/dev/shm/P4-item-age-proven/P4-item-age-proven.sqlite"
 saves_at = "lava-corridor"
 verdicts_of = "p4-235M"
 
-# Made by hand for the end of the game, from no run.
+# From the chain that first beat the game (FINDINGS, Nov 26). Its runs are no longer known, so nobody can tell whether they are fresh.
 [zebetites]
 state = "cache/mb-rich2.state"
 

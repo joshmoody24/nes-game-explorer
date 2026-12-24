@@ -200,13 +200,12 @@ def test_a_note_settles_only_its_own_idea(library):
 
 @pytest.fixture
 def states(library, tmp_path, monkeypatch):
-    """Files of lone states {name: file}, those named hand... and pressed... listed as such."""
+    """Files of lone states {name: file}, the one named pressed as pressed in from power-on."""
     library("PJ", P1, ROOM)
-    files = {name: tmp_path / f"{name}.state" for name in ("hand", "hand2", "pressed", "cut", "cut2")}
+    files = {name: tmp_path / f"{name}.state" for name in ("played on", "other", "pressed")}
     for name, file in files.items():
         file.write_bytes(name.encode())
-    listed = {str(files["hand"]): "state", str(files["hand2"]): "state", str(files["pressed"]): "entered"}
-    monkeypatch.setattr(known_starts, "listed_as", lambda path: listed.get(str(path), ""))
+    monkeypatch.setattr(known_starts, "is_entered", lambda path: str(path) == str(files["pressed"]))
     return files
 
 
@@ -214,24 +213,30 @@ def race_on(file):
     write(suite.FORKS, {"race": "r", "game": "metroid", "case": "c", "kind": "alone", "start": file.stem, "saves": played.saves_at(str(file)), "arm": "main --idea", "passed": True})
 
 
-def test_a_listed_state_is_known_by_its_content_and_a_pressed_in_one_is_power_on(states, tmp_path):
-    race_on(states["hand"])
+def test_a_lone_state_is_never_fresh_and_its_own_copy_is_told(states, tmp_path):
+    """A trial's passed.state, given by its path, may be of the very run the idea was made on."""
+    race_on(states["played on"])
     copy = tmp_path / "copy.state"
-    copy.write_bytes(b"hand")
+    copy.write_bytes(b"played on")
     says = lambda file: played.fresh("idea", "metroid", str(file))
-    assert not says(copy)[0] and "NOT FRESH" in says(copy)[1] and says(states["hand2"])[0] and ask("idea", "PJ")[0]
+    assert not says(copy)[0] and "NOT FRESH" in says(copy)[1]
+    assert not says(states["other"])[0] and not played.fresh("another-idea", "metroid", str(states["other"]))[0]
+    assert "doesn't say which run" in played.fresh("another-idea", "metroid", str(states["other"]))[1]
+
+
+def test_after_a_play_on_a_lone_state_nobody_can_tell_until_a_note_settles_it(states):
+    race_on(states["played on"])
+    assert not ask("idea", "PJ")[0] and "played on by race r" in ask("idea", "PJ")[1]
+    played.note("another-idea", "metroid", "PJ", "race r", settles="race r", settles_start="played on")
+    assert not ask("idea", "PJ")[0]  # the note was about another idea
+    played.note("idea", "metroid", "elsewhere", "race r", settles="race r", settles_start="played on")
+    assert ask("idea", "PJ")[0]
+
+
+def test_a_start_pressed_in_is_power_on(states):
     assert played.saves_at(str(states["pressed"])) == suite_fork.POWER_ON
 
 
-def test_a_state_cut_from_some_run_is_never_fresh_nor_is_a_run_after_a_play_on_it(states):
-    """A trial's passed.state, given by its path, may be of the very run the idea was made on."""
-    race_on(states["hand"])
-    assert played.fresh("idea", "metroid", str(states["cut"]))[0] is False and "doesn't say which run" in played.fresh("idea", "metroid", str(states["cut"]))[1]
-    race_on(states["cut2"])
-    assert not ask("idea", "PJ")[0] and "cut2" in ask("idea", "PJ")[1]
-
-
-def test_only_starts_of_no_run_are_listed_as_such():
+def test_only_a_start_pressed_in_from_power_on_is_entered():
     listed = [start for game in ("metroid", "zelda") for start in known_starts.of_game(game).values()]
-    assert all(known_starts.listed_as(start.file) == ("entered" if start.entered else "state" if start.state else "") for start in listed)
-    assert {known_starts.listed_as(start.file) for start in listed} == {"entered", "state", ""}
+    assert [start.name for start in listed if known_starts.is_entered(start.file)] == [start.name for start in listed if start.entered] != []

@@ -127,7 +127,7 @@ def opened(job):
     suite_fork, case = beside("suite_fork"), beside("asked").case_named(job["event"])
     options, archive = suite_fork.begin(beside("starts"), job["start"], job["facts"])
     run = job["start"].rpartition(":")[2]
-    held = suite_fork.held_by(f"{job['facts']}:{run}" if run.isdigit() else job["start"], job["held"], job["listed as"])  # a run's file may grow: its copy is what is played
+    held = suite_fork.held_by(f"{job['facts']}:{run}" if run.isdigit() else job["start"], job["held"], job["entered"])  # a run's file may grow: its copy is what is played
     if archive is not None:
         go_explore.resumed = lambda connection, run, fork=None: archive
     args, settings = go_explore.parse_arguments(["fork", "--fork", *options, *job["options"], "--facts", job["facts"], "--seed", str(job["seed"]),

@@ -66,13 +66,13 @@ def lines_of(file):
 
 
 def plays():
-    """Every play recorded on this machine that told something. One without saves that a note settles (its test, at its start) speaks through that
+    """Every play recorded on this machine that told something. One that doesn't say whose saves it was on and that a note settles (its test, at its start) speaks through that
     note, for the note's idea alone."""
     settled = collections.defaultdict(set)
     for line in lines_of(NOTES):
         if "settles" in line:
             settled[line["settles"], line.get("settles_start", line["start"])].add(one_way(line["idea"]))
-    left = lambda play: settled[play.test, play.start] if play.saves is None else set()
+    left = lambda play: settled[play.test, play.start] if not says_whose(play.saves) else set()
     return [dataclasses.replace(play, asked=play.asked - left(play), shared=play.shared - left(play)) for play in [*of_races(), *of_trials()]] + of_notes()
 
 
@@ -105,7 +105,7 @@ def play_of(test, game, start, saves, sides):
 
 
 def saves_at(start):
-    return suite_fork.held_by(start, known_starts.HELD, known_starts.listed_as(start))
+    return suite_fork.held_by(start, known_starts.HELD, known_starts.is_entered(start))
 
 
 @functools.cache
@@ -146,7 +146,7 @@ def fresh(idea, game, start, test=""):
     else:
         words = f"{name} is fresh for {idea}: no record on this machine of its being played on any of these {len(mine):,} saves"
         if suite_fork.NO_RUN_KNOWN in line.values():
-            words = f"{cant_tell}: it is a lone state that doesn't say which run it is from (one made by hand belongs in the list of starts)"
+            words = f"{cant_tell}: it is a lone state that doesn't say which run it is from"
         if same:
             words = f"{cant_tell}: it is of the SAME RUN, or one gone on from it, as {', '.join(same)}, where it was played, and its saves there are copies with numbers of their own"
     if twins := sorted({f"{play.start} ({share(play):,} of {len(mine):,})" for play in of_idea if play.test == test and play.saves != saves and share(play)} |

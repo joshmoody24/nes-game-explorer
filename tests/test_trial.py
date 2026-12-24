@@ -537,8 +537,8 @@ def test_a_fork_plays_by_the_options_it_is_given_and_is_aimed_only_when_asked(fo
     monkeypatch.setattr(trial_fork, "go_explore", explore)
     monkeypatch.setattr(trial_fork.grading, "Grader", trial_fork.grading.Grader)
     monkeypatch.setattr(trial_fork, "beside", {"marks": SimpleNamespace(looks_past=lambda *_: False, is_past=lambda *_: False), "asked": asked_of, "suite_fork": forks, "starts": None}.get)
-    job = {"event": "ridley", "start": "", "facts": "f", "held": "held", "listed as": "", "seed": 1, "workers": 2, "options": ["--odd-tries", "--place-grain", "2"], "aimed": aimed, "do": "play"}
-    assert trial_fork.opened(job)[-1] == ("", "held", "")
+    job = {"event": "ridley", "start": "", "facts": "f", "held": "held", "entered": False, "seed": 1, "workers": 2, "options": ["--odd-tries", "--place-grain", "2"], "aimed": aimed, "do": "play"}
+    assert trial_fork.opened(job)[-1] == ("", "held", False)
     assert asked[:7] == ["fork", "--fork", "--resume", "1", "--odd-tries", "--place-grain", "2"]
     assert explore.Choice == (("its own", "at") if aimed else "its own") and explore.take_in is not take_in and explore.resumed(None, 1) is stored
     assert [trial_fork.opened(job | {"start": start})[-1][0] for start in ("a run.sqlite:3", "a start.sqlite")] == ["f:3", "a start.sqlite"]

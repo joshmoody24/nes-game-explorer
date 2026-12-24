@@ -279,18 +279,18 @@ def saves_of_run(file, run):
     return json.dumps({"saves": {runs[run][1]: rows}, "line": {runs[id][1]: runs[id][0] for id in line}}).encode() if rows else None
 
 
-def held_by(start, folder, listed_as=""):
+def held_by(start, folder, entered=False):
     """Which saves a fork's start holds live, for played.py: the name of the file in folder that says it, or POWER_ON or CANT_SAY. A save is known by
     when its run began and its number there, which a copy with edited memory keeps. The file is written once for every start of the same saves:
     {"saves": {when the run began: [number]}, "line": {when each run that led to it began: its name}}. Never fails: the fork is played all the same.
-    listed_as: known_starts.listed_as, asked by the caller: a fork plays by older code, which may have no such list."""
-    if not start or listed_as == "entered":
+    entered: known_starts.is_entered, asked by the caller: a fork plays by older code, which may have no such list."""
+    if not start or entered:
         return POWER_ON
     file, _, run = start.rpartition(":")
     try:
         if start.endswith(".state"):  # known by what it holds
             began = f"state {hashlib.sha256(Path(start).read_bytes()).hexdigest()[:12]}"
-            told = json.dumps({"saves": {began: [0]}, "line": {began: "a state made by hand" if listed_as == "state" else NO_RUN_KNOWN}}).encode()
+            told = json.dumps({"saves": {began: [0]}, "line": {began: NO_RUN_KNOWN}}).encode()
         else:
             told = saves_of_run(file if run.isdigit() else start, run)
         if not told:
@@ -316,7 +316,7 @@ def main(job_file, result_file):
     starts = module_from(HERE / "starts.py", "suite_starts")
     watch = Watch(case, job["seconds"], Path(job["rival"]), go_explore.GAME.labels, job["relearn counts"], module_from(HERE / "marks.py", "suite_marks"))
     options, archive = begin(starts, job["start"], job["facts"])
-    held = held_by(job["start"], job["held"], job["listed as"])
+    held = held_by(job["start"], job["held"], job["entered"])
 
     class CaseGrader(grading.Grader):
         def saw(self, memory):

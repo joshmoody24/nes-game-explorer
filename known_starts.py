@@ -8,7 +8,7 @@ The files aren't in the repo. A start is one of
     run, id, frames     the whole archive of a run (its number in a facts file) as it stood at a frame count
     run, id, saves_at   only its live saves at a hard spot (the case's from, or its at): of the moment frames and the room {area, row, column},
                         any left out being any, or without frames as the file is now. verdicts_of: the start whose supply verdicts they take
-    state               a save state made by hand, by its path in the repo's folder (in cache/, which isn't committed)
+    state               a lone save state, of a run nobody knows, by its path in the repo's folder (in cache/, which isn't committed)
     entered             module.function that presses the way into the game from power-on
     copy_of             the saves of another start with things put into their memory by hand: edited says what, by which script did it. Nothing
                         here can make it again
@@ -80,11 +80,9 @@ def located(text, game):
     return f"{path}:{run}" if run.isdigit() else str(path)
 
 
-def listed_as(path):
-    """"entered" for the file of a start pressed in from power-on, "state" for one made by hand: neither holds a save of any run. "" for all others."""
-    kinds = ("entered" if start.entered else "state" for list_ in HERE.glob("*/starts.toml") for start in of_game(list_.parent.name).values()
-             if (start.entered or start.state) and start.file.resolve() == Path(path).resolve())
-    return next(kinds, "")
+def is_entered(path):
+    """Whether a file is the state of a start pressed in from power-on, which holds no save of any run."""
+    return any(start.entered and start.file.resolve() == Path(path).resolve() for list_ in HERE.glob("*/starts.toml") for start in of_game(list_.parent.name).values())
 
 
 def whereabouts(start):

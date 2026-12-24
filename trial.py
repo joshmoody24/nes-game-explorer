@@ -197,7 +197,7 @@ def played(its, jobs, minutes):
     """Plays jobs {name: what trial_fork.py is told besides}, all at once, begun in an order drawn by lot: (name, what it told or
     {"crashed": status, "log": its end}) of each as it ends. One the machine had no room for refuses: that is no result."""
     trial, forks = its.trial, {}
-    same = {"game": its.game, "event": trial.event, "aimed": trial.aimed, "start": its.start, "workers": trial.workers, "held": str(known_starts.HELD), "listed as": known_starts.listed_as(its.start)}
+    same = {"game": its.game, "event": trial.event, "aimed": trial.aimed, "start": its.start, "workers": trial.workers, "held": str(known_starts.HELD), "entered": known_starts.is_entered(its.start)}
     with tempfile.TemporaryDirectory(prefix="trial-", dir="/dev/shm") as shared, ThreadPoolExecutor(len(jobs)) as pool:
         folder = lambda name: Path(shared) / name
         try:
