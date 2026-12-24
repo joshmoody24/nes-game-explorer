@@ -3,7 +3,6 @@ How sets of options do in the pretend games (pretend_worlds.py), for trial.py. U
 prints {"games": [{world: tries to its goal, seed by seed} of each set], "unplayed": the options no pretend game can play}.
 """
 import dataclasses
-import functools
 import inspect
 import json
 import multiprocessing

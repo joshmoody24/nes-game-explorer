@@ -102,3 +102,11 @@ def test_a_whole_look(tmp_path):
     assert not any("in play" in passed for passed in result["passed"].values())  # true from the start: not something reached
     assert result["kept"][GROUND]["tries that arrived"] > 0 and len(list(page(result))) > 10
     states.use(None)
+
+
+def test_a_checkout_without_a_module_wall_plays_by_is_refused(tmp_path):
+    for module in Path(wall.__file__).parent.glob("*.py"):
+        (tmp_path / module.name).touch()
+    assert wall.too_old(tmp_path) is None
+    (tmp_path / "listening.py").unlink()
+    assert "has no listening," in wall.too_old(tmp_path)

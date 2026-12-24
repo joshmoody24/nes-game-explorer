@@ -135,7 +135,7 @@ def saves(paths, rng, count):
 
 def compare(paths, frames, unbroken, seed):
     """One worker's share: what its play went through (Twins.seen)."""
-    twins, rng, settings = Twins(GAME.rom), np.random.default_rng(seed), Settings()
+    twins, rng, settings, experience = Twins(GAME.rom), np.random.default_rng(seed), Settings(), Experience()
     power_on = twins.save()
     random_play(twins, rng, int(frames * POWER_ON_SHARE), start_share=0.3)
     twins.load(power_on)
@@ -146,7 +146,7 @@ def compare(paths, frames, unbroken, seed):
     while twins.frames < until:
         for state, style in saves(paths, rng, 100):
             twins.load(state)
-            segment = explore(twins, rng, settings, Known(), Experience(), 0, state, 0, place_of_state(twins, state, settings), twins.scroll(state), style)
+            segment = explore(twins, rng, settings, Known(), experience, 0, state, 0, place_of_state(twins, state, settings), twins.scroll(state), style)
             random_play(twins, rng, 100, start_share=0.05, exchanges=True)
             tries += 1
             twins.seen["tries that died"] += segment.died

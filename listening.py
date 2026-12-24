@@ -52,7 +52,7 @@ def watched_freeze(waiting, frozen_since, frozen_at, step, frozen_now, candidate
     for the freeze to end, from its start (frozen_since). Not frozen: the game listens, so what waited is decided now,
     by how long the freeze lasted. Before, such a probe decided nothing, so a short junk freeze (gen13's 1382 = 7) could
     stay waiting into the next pickup's freeze and pass as long, keying a chain on the junk save. (The listen probe in
-    explore, every GAME.listen_every steps of a freeze, also keeps frozen_at current.)
+    Pickups.step, every GAME.listen_every steps of a freeze, also keeps frozen_at current.)
     """
     acquired = []
     if waiting and not frozen_now:

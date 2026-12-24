@@ -94,11 +94,6 @@ def watching(ranges, values):
 BEATEN = ("beaten",)  # the place of a try's last save when the game was beaten (listening.beaten): the run's goal
 
 
-# Go-Explore's random exploration repeats the previous action most of the time, so it makes sustained moves (a full
-# jump, a run across a room) instead of jittering in place. Each try lowers it by a random amount up to GAME.repeat_spread, so
-# some tries jitter: tapping a button many times in a row (firing several shots) is near impossible with long holds.
-# A share of tries runs GAME.long_try_factor times longer: pauses (an item jingle, a door) can outlast a normal try, and a
-# try that ends inside one finds nothing new, so the lineage would stop there.
 def style_values(style):
     """A style as floats. Stored as float16 bytes: a tuple of ~70 Python floats per save was 1.4 GB of a 1M-save archive
     (every try mutates its style, so none are shared); older checkpoints hold tuples."""
@@ -140,6 +135,10 @@ def explore(emulator, rng, settings, known, experience, start, start_state, star
     position = start_position if start_position is not None else position_of(start_place, emulator.scroll(start_state))
     camera = Reckoning(emulator, start_state, position, {} if anchors is None else anchors)
     pressed = bytearray()
+    # Go-Explore's random exploration repeats the previous action most of the time, so it makes sustained moves (a full jump, a run across a room)
+    # instead of jittering in place. Each try lowers it by a random amount up to GAME.repeat_spread, so some tries jitter: tapping a button many
+    # times in a row (firing several shots) is near impossible with long holds. A share of tries runs GAME.long_try_factor times longer: pauses
+    # (an item jingle, a door) can outlast a normal try, and a try that ends inside one finds nothing new, so the lineage would stop there.
     repeat_probability = GAME.repeat_probability - rng.random() * GAME.repeat_spread
     length = settings.steps_per_segment * (GAME.long_try_factor if rng.random() < GAME.long_try_share else 1)
     if settings.odd_tries and rng.random() < 0.5:
