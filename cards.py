@@ -84,7 +84,8 @@ def cards_from(dreams, turns, crossings, rises, spent):
     """
     Every card the rows are good for.
     crossings: (room, room) -> how often the crowd's saves stepped across; rises: (room, thing, amount) -> how often it went up by that much there.
-    spent(room): the frames of the tries the crowd began there.
+    spent(room): the frames of the tries the crowd began there. What it did counts as having worked once, at what that cost it: its saves weren't those a trip sends,
+    and a thousand of their steps would hide that no trip gets through.
     """
     asked, walked = defaultdict(list), defaultdict(list)
     for dream in dreams:
@@ -96,9 +97,9 @@ def cards_from(dreams, turns, crossings, rises, spent):
         yield from locks(*step, about, walked[step], crossings.get(step, 0), spent)
     for (start, end), times in crossings.items():
         if (start, end) not in asked:  # whoever crossed a lock had what it needs, or found it open: that makes no free road
-            yield Card("road", start, end, {}, {}, {}, spent(start) + sum(turn.frames for turn in walked[start, end]), times + sum(turn.worked for turn in walked[start, end]))
+            yield Card("road", start, end, {}, {}, {}, spent(start) / times + sum(turn.frames for turn in walked[start, end]), 1 + sum(turn.worked for turn in walked[start, end]))
     for (room, thing, amount), times in rises.items():
-        yield Card("rise", room, room, {}, {}, {thing: amount}, spent(room) + sum(turn.frames for turn in walked[room, room]), times + sum(turn.worked for turn in walked[room, room]))
+        yield Card("rise", room, room, {}, {}, {thing: amount}, spent(room) / times + sum(turn.frames for turn in walked[room, room]), 1 + sum(turn.worked for turn in walked[room, room]))
 
 
 def locks(start, goal, asked, walked, crossed, spent):

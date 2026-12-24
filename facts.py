@@ -673,7 +673,8 @@ def _value(text):
 def frames_played(connection, run):
     """The frames of the run and of those it goes on from: all that its archive's tries cost."""
     parent, kind = connection.execute("SELECT parent_run, start_kind FROM runs WHERE id = ?", (run,)).fetchone()
-    return frames_so_far(connection, run) + (0 if parent is None or kind == RUN_SAVES else frames_played(connection, parent))
+    own = frames_so_far(connection, run) or (connection.execute("SELECT max(at_frames) FROM tallies WHERE run = ?", (run,)).fetchone()[0] or 0)  # a start holds no tries
+    return own + (0 if parent is None or kind == RUN_SAVES else frames_played(connection, parent))
 
 
 def latest_hoarding(connection, run):
