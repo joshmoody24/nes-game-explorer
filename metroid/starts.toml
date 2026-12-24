@@ -134,17 +134,8 @@ frames = 944_261_360
 run = "~/explorer/runs/P4-item-age-proven/base.sqlite"
 frames = 234_646_712
 
-# P4's own saves at two red doors and the lava corridor, from its live file as it was paused at 3,475M. Its saves in Kraid's and Ridley's rooms are nearly dead.
-[bombs-door-p4-alone]
-run = "/dev/shm/P4-item-age-proven/P4-item-age-proven.sqlite"
-saves_at = "bombs-door"
-verdicts_of = "p4-235M"
-
-[beam-door-p4-alone]
-run = "/dev/shm/P4-item-age-proven/P4-item-age-proven.sqlite"
-saves_at = "beam-door"
-verdicts_of = "p4-235M"
-
+# P4's own saves in the lava corridor, from its live file as it was paused at 3,475M. At the red doors its lines had opened them long before, and in
+# Kraid's and Ridley's rooms they are nearly dead.
 [lava-corridor-p4-alone]
 run = "/dev/shm/P4-item-age-proven/P4-item-age-proven.sqlite"
 saves_at = "lava-corridor"

@@ -13767,3 +13767,48 @@ So Z1's middle is 6 questions against 12, OR3's 23 against 27: the mark asked fo
 - **Claim 3:** what other lines hold and the story lacks was real in P1 and OR3 (30 of 57 and 27 of 47 by the stricter count); Z1 lists nothing, so the carrier would sleep there.
 - **After the marks, a look:** no live save with 200+ energy (and all else he needs) stood in Kraid's room for 40% of all frames since the first got there, with 100+ for 24%. What runs wait for looks like strength at a known room, not things to be collected. The share hangs on the number chosen.
 - **For whoever builds a relay:** ten failed presses throw a good spot (4.4% a press) away 64% of the time; go on from the strongest of several arrivals, not from the first (untested).
+
+## A start of a test is fresh only if the code says so: 17 of 39 written "fresh" claims of Dec 22-24 were on saves the idea had been made on; two verdicts change (Dec 24; tag: files compared, nothing played; ~/metroid-work/starts)
+
+Every start now has one home (<game>/starts.toml, known_starts.py), and played.py measures whether an idea was played on its saves before. A save is known by when its run began and its number there; edited copies keep both.
+Counted by code over the claims whose files still exist: 17 share saves with a start the idea was made on, 7 more are of the same run (or one gone on from it) with no save shared, 15 have nothing known in common.
+
+| told as fresh or held out | what it was | result told | what still stands | verdict |
+|---|---|---|---|---|
+| keep-going at Kraid, "three unused sets" (G, K, LO) | 136 of 136 saves are those it was made on (PJ), with other items or energy put in by hand | 12 kills v 0; HOLDS | the three sets are one start, and not fresh. F1's red door is fresh: 46 v 12 | **changes:** holds at a red door; at Kraid not shown on unused saves |
+| kraid-kills, "ten times cheaper", from HI | the same 136 | 28 kills in 3.0M frames v 1 in 4.0M | F4's saves share none: 8 in 3.0M v 0 in 4.0M, at least 2.3x where the mark asked for 3x. Ridley, at least 11x, stands | **changes:** "ten times" not shown; "general" stands |
+| keep-going, first test: HI and P1's poor saves (A) | the same 136 | 54 and 7 kills; the whole test MISSED at F4 | nothing hung on them | none |
+| learned actions at P1 961M | 6,524 of its 16,307 saves are in P1 985M | a skill found; doors can't be measured there | F1's door, fresh at its first look: 6 of 6 learnings as good as the plain rule | none |
+| the judge of moments, "9 held-out archives" | 6 of the 9 share saves with those it was made on: Z1 1,361M 36%, Z1's end 9%, four under 4% | supplies proven 74% v 46%, called junk 0% v 6% | the three that share none (F4 at 603M and its end, Z2): 71% v 59%, and 0% v 4%. Its races (57 v 31, 75 v 66) never leaned on this | none: it stays |
+| --proven-stays, five archives held out | Z1's end shares 60,501 of 398,892 with Z1 1,361M | no real supply lost | the other four | none |
+| what each byte is (roles) | S1's end 527 of 73,447; Z1 840M 78,761 of 169,472; OR3 22M 22 of 1,615 | 69% and 72% right | not counted again without them | none: it wasn't built |
+
+- **One shared save is enough to lose the word,** and the refusal says how many of how many: 22 of 1,615 reads differently from 136 of 136. A test may still be played there; it just isn't called fresh.
+- **Every play counts as tuning,** as whoever saw the result may have changed the idea by it. So fresh starts run out. The table says where a new run would be worth playing.
+
+| histories with a live save at the spot (runs gone on from one another are one) | hard spots | no idea played there yet |
+|---|---|---|
+| 5: F1, OR3 (with F4 and scout1), P1 (with P1x), P3, P4 | to-first-shaft, first-shaft, missiles-to-door | P4 at 235M: 1,181, 1,266 and 590 saves |
+| 4: F1, OR3, P1, P3 | missiles-along-row-7 | none |
+| 3: F1, OR3, P1 | the three red doors | none |
+| 2: OR3, P1 | lava-corridor, ridley, kraid, strong-toward-kraid, lair-climb, elevator-shaft, strong-through-the-blocks | none |
+| 1: OR3 | to-statues, first-metroids, zebetites, mother-brain, escape | none (the last three also begin from lone states whose run nobody knows) |
+| 1: P1 | lair-shaft (its own start's one save with Kraid dead stands frozen in the moment of the kill) | none |
+| 2: Z1, Z2 | all of Zelda's | none |
+| 1: S1 | both of Mario's | none |
+
+**So past the first missiles nothing unplayed was left in the list.** "No idea" is a hard bar: a start used up for one idea can still be fresh for another. The table was made by a script of its own (Dec 24, 01:10), not by code in the repo; plays it doesn't know of would lower it.
+
+**P4's paused run gives one unplayed start.** Its live saves at 3,475M were counted at five spots, none of them in the dreams' P4 starts:
+
+| P4's saves at | saves | energy (10th / 50th / 90th in 100) | use |
+|---|---|---|---|
+| the lava corridor | 994 | 21 / 67 / 80 | in the list: lava-corridor-p4-alone |
+| the Bombs' door, the Long Beam's door | 136, 142 | 292 / 292 / 292, 145 / 183 / 191 | none: all hold the Bombs and the Long Beam, so these doors are open already |
+| Kraid's room, Ridley's room | 113, 108 | 1 / 1 / 16, 1 / 6 / 149 | none: nearly dead |
+
+So a new run is worth playing for the red doors (from before they open) and for the bosses and all behind them: each has two or three histories, all played.
+
+- **What it can't see:** plays on another machine; an idea under a new name (it prints every idea played on those saves); which saves a race or trial from before today held (then it says "nobody can tell", not "fresh"); saves that got new numbers, as the first ones of a run gone on from another's have (it says "same run"); scripts that open a file by its path.
+- **Not in the list:** the dreams' own starts, the pickles (door chains, travel pools, whatif), ten of the sixteen hand files of Kraid's room.
+- **Price:** the suite's hash changes with the list, and with played.py's records. Races before and after can't be added up.
