@@ -1,0 +1,96 @@
+"""Learning how to spend a supply, in a made-up console: SELECT switches the gun on and off, B fires it when on, and each shot costs one."""
+import types
+
+import numpy as np
+import pytest
+
+import learned_skills
+import skills
+import workers
+from emulator import BUTTONS
+
+AMMO, GUN, HELD, ROOM, SIZE = 40, 41, 42, 43, 0x2800  # HELD: the buttons of the step before
+PRESSED = lambda mask, name: mask >> BUTTONS[name] & 1
+
+
+class Console:
+    """works: whether a shot costs ammo in a room."""
+
+    def __init__(self, works=lambda room: True):
+        self.works, self.ram = works, bytearray(SIZE)
+
+    def load(self, state):
+        self.ram = bytearray(state)
+
+    def save(self):
+        return bytes(self.ram)
+
+    def view(self, state):
+        return state
+
+    def memory(self, state):
+        return np.frombuffer(state, np.uint8)
+
+    def run(self, mask, frames):
+        ram, fresh = self.ram, mask & ~self.ram[HELD]
+        ram[GUN] ^= PRESSED(fresh, "SELECT")
+        if PRESSED(fresh, "B") and ram[GUN] and ram[AMMO] and self.works(ram[ROOM]):
+            ram[AMMO] -= 1
+        ram[HELD] = mask & 255
+
+
+def archive(rooms=24, saves=20, ammo=9):
+    """saves live saves in each room; everything the console doesn't use is noise."""
+    rng, states = np.random.default_rng(0), []
+    for k in range(rooms * saves):
+        ram = rng.integers(256, size=SIZE, dtype=np.uint8)
+        ram[0x1E], ram[AMMO], ram[GUN], ram[HELD], ram[ROOM] = 3, ammo, 0, 0, k // saves
+        states.append(ram.tobytes())
+    return types.SimpleNamespace(places=[(0, k // saves * 100, 0) for k in range(len(states))], active=np.ones(len(states), bool), state=states.__getitem__)
+
+
+def learned(monkeypatch, console, saves):
+    monkeypatch.setattr(workers, "emulator", lambda: console)
+    monkeypatch.setattr(learned_skills, "room_of", lambda place: place[1])
+    return learned_skills.learned(saves, AMMO, np.random.default_rng(0), lambda f, jobs: list(map(f, jobs)))
+
+
+def test_it_learns_to_switch_the_gun_on_and_not_to_switch_it_off_again(monkeypatch):
+    text, said = learned(monkeypatch, Console(), archive())
+    pieces = skills.read(text)[0]
+    memory = np.zeros(SIZE, np.uint8)
+    pressed = {}
+    for on in (0, 1):
+        memory[GUN] = on
+        console = Console()
+        console.ram[GUN], console.ram[AMMO] = on, 9
+        for press in next(steps for when, steps in pieces if when is None or memory[when[0]] == when[1]):
+            console.run(press, 4)
+        pressed[on] = console.ram[AMMO]
+    assert pressed == {0: 8, 1: 8}, said
+
+
+@pytest.mark.parametrize("works", [lambda room: room == 0, lambda room: room in (0, 1)])
+def test_a_piece_that_spends_it_in_only_one_or_two_rooms_isnt_taken(monkeypatch, works):
+    text, said = learned(monkeypatch, Console(works), archive())
+    assert text == "" and "%" in said or "none of" in said
+
+
+def test_too_few_saves_or_nobody_holding_any_is_said_as_such(monkeypatch):
+    for few in (archive(rooms=2, saves=3), archive(ammo=0)):
+        text, said = learned(monkeypatch, Console(), few)
+        assert text == "" and said.startswith("too few rooms to say")
+
+
+def test_a_supply_no_button_spends_gets_no_skill(monkeypatch):
+    text, said = learned(monkeypatch, Console(lambda room: False), archive())
+    assert text == "" and said.startswith("none of")
+
+
+def test_among_ten_thousand_bytes_that_say_nothing_a_condition_is_seldom_found():
+    found = 0
+    for seed in range(40):
+        rng = np.random.default_rng(seed)
+        memory, order = rng.integers(8, size=(300, 10_000), dtype=np.uint8), rng.permutation(300)
+        found += len(learned_skills.when_to_press(memory, 1.0 * (rng.random((300, 5)) < [0.5, 0.45, 0.4, 0.3, 0.2]), order[::2], order[1::2])) > 1
+    assert found <= 6  # each search gets one try at 5%
