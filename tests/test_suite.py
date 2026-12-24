@@ -105,7 +105,6 @@ def test_every_case_is_whole_and_named_once():
     found = [case for _, case in suite.cases()]
     assert len({case["name"] for case in found}) == len(found)
     assert all({"name", "versions", "seconds", "at", "looks_past"} <= case.keys() for case in found)
-    assert all("source" in case for case in found if "start" in case)
 
 
 def test_main_fell_where_it_passes_5_times_rarer_than_it_did_and_not_by_luck():

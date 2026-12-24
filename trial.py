@@ -31,6 +31,7 @@ import tomllib
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
+import known_starts
 import links
 import suite
 import verdict
@@ -51,7 +52,7 @@ class Trial:
     question: str
     base: str  # the commit both sides play, not a branch: that moves
     change: str  # the one option asked about
-    start: str  # a start of starts.py by name, a facts file's run (<file>:<run>), or "power-on"
+    start: str  # a start of <game>/starts.toml by name, a facts file's run (<file>:<run>), or "power-on"
     event: str  # a hard spot of <game>/cases.py, whose mark decides
     frames: int  # a fork's budget
     rounds: int  # at most
@@ -164,7 +165,7 @@ def start_of(start, game):
     if start == "power-on":
         return ""
     file, _, run = start.rpartition(":")
-    path = Path(file if run.isdigit() else start if "/" in start else suite.start_file(game, start)).expanduser().resolve()  # forks run elsewhere
+    path = Path(file if run.isdigit() else start if "/" in start else known_starts.named(game, start).file).expanduser().resolve()  # forks run elsewhere
     if not path.exists():
         raise Refused(f"this machine has no start {path}")
     return f"{path}:{run}" if run.isdigit() else str(path)

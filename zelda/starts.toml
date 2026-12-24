@@ -1,0 +1,18 @@
+# Zelda's starts (known_starts.py says what the fields mean).
+
+[name-screen]
+entered = "nes.start_game"
+
+# Z1: hands-off through the name screen, Dec 20-21.
+[z1-840M]
+run = "~/explorer/runs/Z1.sqlite"
+frames = 840_000_000
+
+[z1-1361M]
+run = "~/explorer/runs/Z1.sqlite"
+frames = 1_361_000_000
+
+# Z2: hands-off from power-on, Dec 22: its tries inherit button odds, as today's do.
+[z2-589M]
+run = "~/explorer/runs/Z2.sqlite"
+frames = 589_453_928

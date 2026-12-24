@@ -37,6 +37,7 @@ import dataclasses
 import fcntl
 import functools
 import hashlib
+import importlib
 import importlib.util
 import itertools
 import json
@@ -56,13 +57,14 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
+import known_starts
 import marks
 import write_budget
 from suite_fork import is_alone_file
 
 HERE = Path(__file__).resolve().parent
-EXPLORER = Path(os.environ.get("EXPLORER_HOME", Path.home() / "explorer"))  # everything of ours on a machine (write_budget.py)
-HOME, STARTS = EXPLORER / "work/suite", EXPLORER / "starts"  # results and arms' code; the archives forks begin from
+EXPLORER, STARTS = write_budget.HOME, known_starts.FOLDER
+HOME = EXPLORER / "work/suite"  # results and arms' code
 KNOWN = "known"  # the folder of stored yes and no states beside a game's starts
 FORKS, RACES, RESULTS, LEDGER = HOME / "forks.jsonl", HOME / "races.jsonl", HOME / "results.txt", HOME / "ledger.txt"
 
@@ -97,7 +99,7 @@ SHOWN = 0.8  # how often a slowdown must show for duels to be said to show it; t
 SLOWDOWNS = [tenths / 10 for tenths in range(11, 101)]  # tried by smallest_shown
 PLAYED_OUT = 1000  # made-up races, to say how often a mean score says WORSE: right to 1.3% about 2 times in 3
 # Files a fork never runs: the suite itself, notes, tests and tools.
-NOT_PLAYED = re.compile(r"^(suite|suite_fork|trial|trial_fork|links|verdict|asked|wall|starts|lanes|run|run_progress|playthrough|refcheck|ratchets)\.py$|cases\.py$|^(tests|checks|viewer|tools|agents|trials)/|\.(md|json|png|mp4)$|^LICENSE$")
+NOT_PLAYED = re.compile(r"^(suite|suite_fork|trial|trial_fork|links|verdict|asked|wall|starts|known_starts|lanes|run|run_progress|playthrough|refcheck|ratchets)\.py$|cases\.py$|starts\.toml$|^(tests|checks|viewer|tools|agents|trials)/|\.(md|json|png|mp4)$|^LICENSE$")
 
 
 @dataclass(frozen=True)
@@ -144,13 +146,12 @@ def versions(only=(), full=False, kinds=(), changes=None):
     for game, case in cases():
         if only and case["name"] not in only or case.get("full_only") and not full:
             continue
-        start = case.get("start", "")
+        start = start_of(game, case)
         for kind in case["versions"]:
-            if kinds and kind not in kinds or changes == "aim" and kind == "alone" and not is_cut(case):
+            if kinds and kind not in kinds or changes == "aim" and kind == "alone" and not start.is_whole:
                 continue
-            file = {"power-on": start and str(state_file(game, start)), "crowd": str(start_file(game, start)), "alone": str(alone_file(game, case))}[kind]
             seconds = case["seconds"][kind] if isinstance(case["seconds"], dict) else case["seconds"]
-            found.append(Version(game, case["name"], kind, file, seconds, kind in case.get("rare", ())))
+            found.append(Version(game, case["name"], kind, str(start.file) if start else "", seconds, kind in case.get("rare", ())))
     return found
 
 
@@ -188,35 +189,20 @@ def prove_marks(chosen):
         raise Refused(f"no race: {'; '.join(wrong)}")
 
 
-def start_file(game, start, code=None):
-    """A crowd start; code: the one that code made for itself (suite.py starts --by)."""
-    return STARTS / game / (f"{start}.sqlite" if code is None else f"{start}-by-{code}.sqlite")
+def start_of(game, case):
+    """The start (known_starts.Start) a case is asked from; None: power-on. crowd and alone take the same file where it is a whole archive, so
+    nothing but the aim differs; where no archive stands for the case it holds the saves at the spot (starts.alone_*)."""
+    return known_starts.named(game, case["start"]) if "start" in case else None
+
+
+def made_by(start, code):
+    """Where the start file that code made for itself lies (suite.py starts --by)."""
+    return Path(f"{str(start).removesuffix('.sqlite')}-by-{code}.sqlite")
 
 
 def start_for(arm, version):
-    own = Path(version.start.removesuffix(".sqlite") + f"-by-{arm.code}.sqlite")
+    own = made_by(version.start, arm.code)
     return str(own) if own.exists() else version.start
-
-
-def state_file(game, start):
-    return STARTS / game / f"{start}.state"
-
-
-def is_cut(case):
-    """Whether the case starts from a run's whole archive at a frame count, which each code can also make for itself."""
-    source = case.get("source")
-    return isinstance(source, tuple) and len(source) == 3 and source[2] is not None
-
-
-def alone_file(game, case):
-    """What an alone fork starts from: the case's whole archive, its tries aimed at the spot, so nothing but the aim
-    differs from crowd; or, where no archive stands for one, a file of the saves at the spot (starts.alone_*)."""
-    source = case.get("source")
-    if isinstance(source, str):
-        return state_file(game, case["name"])
-    if is_cut(case):
-        return start_file(game, case["start"])
-    return STARTS / game / f"{case['name']}-alone.sqlite"
 
 
 def git(*args):
@@ -294,10 +280,11 @@ def duel(arms, version, seed, race):
 @functools.cache  # read once: a race plays the suite it began with
 def suite_code(*more):
     """(a hash of what decides a fork's result besides the arm's code, a copy of it no checkout can change): the driver,
-    the starts' format and every game's graders. Forks pool only when this is equal.
+    the starts' format, where the cases' starts come from and every game's graders. Forks pool only when this is equal.
     more: what another program judges by beside these (trial.JUDGE)."""
     files = [*(HERE / name for name in more), HERE / "suite_fork.py", HERE / "starts.py", HERE / "marks.py", HERE / "asked.py", *sorted(HERE.glob("*/cases.py")), *sorted(HERE.glob("*/grading.py"))]
-    digest = hashlib.sha256(b"".join(file.read_bytes() for file in files)).hexdigest()[:12]
+    asked_from = [dataclasses.asdict(start) for start in (start_of(game, case) for game, case in cases()) if start]  # not the whole lists: one more start changes no result
+    digest = hashlib.sha256(b"".join(file.read_bytes() for file in files) + json.dumps(asked_from, sort_keys=True).encode()).hexdigest()[:12]
     copy = HOME / "suite-code" / digest
     if not copy.exists():
         copy.parent.mkdir(parents=True, exist_ok=True)
@@ -798,7 +785,7 @@ def ours(name):
     sys.modules[name] = module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-marks, starts, suite = ours("marks"), ours("starts"), ours("suite")"""
+_, _, marks, starts, suite = map(ours, ("write_budget", "known_starts", "marks", "starts", "suite"))"""
 
 
 def make_starts(only, by=None):
@@ -832,44 +819,52 @@ def fit_start(arm, version):
 
 
 def make_starts_of(game, only, code):
+    chosen = [case for its_game, case in cases() if its_game == game and "start" in case and (not only or case["name"] in only)]
+    for start in {case["start"]: start_of(game, case) for case in chosen}.values():
+        if not code:
+            make_start(start)
+        elif start.is_whole and start.source.exists() and not made_by(start.file, code).exists():
+            import starts
+            starts.extract(start.source, start.id, start.frames, made_by(start.file, code), like=start.file)
+    for case in chosen if not code else ():
+        refuse_passed(case, start_of(game, case).file)
+
+
+def make_start(start):
+    """Makes the file of a start (known_starts.Start) if this machine lacks it and has what it comes from."""
     import starts
-    if code:
-        for start, source in {case["start"]: case["source"] for its_game, case in cases() if its_game == game and is_cut(case)
-                              and (not only or case["name"] in only)}.items():
-            own, (facts_file, run, frames, *_) = start_file(game, start, code), source
-            if not own.exists() and Path(facts_file).expanduser().exists():
-                starts.extract(Path(facts_file).expanduser(), run, frames, own, like=start_file(game, start))
+    if start.file.exists():
         return
-    for case in (case for its_game, case in cases() if its_game == game):
-        if only and case["name"] not in only or "source" not in case:
-            continue
-        if callable(case["source"]):  # a way into the game, by buttons
-            make_state(game, case["source"], state_file(game, case["start"]))
-            continue
-        if isinstance(case["source"], str):
-            shutil.copy(HERE / case["source"], state_file(game, case["name"]))
-            continue
-        source, run, frames, *room = case["source"]
-        crowd, alone = start_file(game, case.get("start")), alone_file(game, case)
-        source = Path(source).expanduser()
-        if not source.exists() and (frames is None or not crowd.exists()):
-            print(f"{case['name']}: its run {source} isn't on this machine")
-            continue
-        if frames is not None and not room and not crowd.exists():
-            starts.extract(source, run, frames, crowd, PROCESSES)
-        if not crowd.exists():
-            print(f"{case['name']}: {crowd} first (its tally)")
-            continue
-        if "alone" in case["versions"] and not alone.exists():
-            begin_at = case.get("from", case["at"])
-            there = starts.alone_then(source, run, frames, *room, crowd, begin_at, alone, PROCESSES) if room else starts.alone_now(source, run, crowd, begin_at, alone)
-            print(f"{case['name']}: {there} saves at the wall", flush=True)
-        for kind, start in (("crowd", crowd), ("alone", alone)):
-            if kind in case["versions"]:
-                past = starts.live_where(start, functools.partial(marks.looks_past, case))
-                print(f"{case['name']} {kind}: {past} live saves already past it", flush=True)
-                if past != case.get("already_past", 0):
-                    raise SystemExit(f"{case['name']}: {start} holds {past} saves already past it: cut its run earlier, or say why in already_past")
+    if start.source and not start.source.exists():
+        return print(f"{start.name}: {start.source} isn't on this machine")
+    if start.entered:
+        module, function = start.entered.split(".")
+        make_state(start.game, getattr(importlib.import_module(module), function), start.file)
+    elif start.state:
+        start.file.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(start.source, start.file)
+    elif start.is_whole:
+        starts.extract(start.source, start.id, start.frames, start.file, PROCESSES)
+    else:
+        verdicts, case = known_starts.named(start.game, start.verdicts_of), next(case for _, case in cases() if case["name"] == start.saves_at)
+        make_start(verdicts)
+        if not verdicts.file.exists():
+            return print(f"{start.name}: {verdicts.name} first (its tally)")
+        there, room = case.get("from", case["at"]), tuple(start.room.get(part) for part in ("area", "row", "column"))
+        held = (starts.alone_now(start.source, start.id, verdicts.file, there, start.file) if start.frames is None else
+                starts.alone_then(start.source, start.id, start.frames, room, verdicts.file, there, start.file, PROCESSES))
+        print(f"{start.name}: {held} saves at the wall", flush=True)
+
+
+def refuse_passed(case, file):
+    """Refuses a start whose saves are past the case's mark already, but for as many as the case says."""
+    import starts
+    if file.suffix != ".sqlite" or not file.exists():
+        return
+    past = starts.live_where(file, functools.partial(marks.looks_past, case))
+    print(f"{case['name']}: {past} live saves already past it", flush=True)
+    if past != case.get("already_past", 0):
+        raise SystemExit(f"{case['name']}: {file} holds {past} saves already past it: cut its run earlier, or say why in already_past")
 
 
 def make_state(name, enter, path):

@@ -1,0 +1,93 @@
+# Metroid's starts (known_starts.py says what the fields mean).
+
+# OR3: hands-off from power-on, Dec 19.
+[or3-22M]
+run = "~/explorer/runs/OR3.sqlite"
+frames = 22_000_000
+
+[or3-104M]
+run = "~/explorer/runs/OR3.sqlite"
+frames = 104_000_000
+
+[or3-585M]
+run = "~/explorer/runs/OR3.sqlite"
+frames = 585_000_000
+
+[or3-1280M]
+run = "~/explorer/runs/OR3.sqlite"
+frames = 1_280_000_000
+
+[lair-climb-alone]
+run = "~/explorer/runs/OR3.sqlite"
+frames = 2_706_300_000
+saves_at = "lair-climb"
+room = { area = 2, column = 12 }
+verdicts_of = "or3-1280M"
+
+# F1: hands-off from power-on, Dec 20.
+[f1-204M]
+run = "~/explorer/runs/F1.sqlite"
+frames = 204_840_788
+
+[bombs-door-f1-alone]
+run = "~/explorer/runs/F1.sqlite"
+frames = 204_840_788
+saves_at = "bombs-door-f1"
+room = { area = 0, row = 5, column = 26 }
+verdicts_of = "f1-204M"
+
+# F4: hands-off on from OR3's saves, Dec 21.
+[f4-603M]
+run = "~/explorer/runs/F4.sqlite"
+id = 2
+frames = 603_220_880
+
+[kraid-alone]
+run = "~/explorer/runs/F4.sqlite"
+id = 2
+frames = 478_000_000
+saves_at = "kraid"
+room = { area = 2, row = 29, column = 8 }
+verdicts_of = "or3-1280M"
+
+# scout1: a diagnostic scout on from F4's post-Kraid saves, hand-picked: never a whole archive.
+[elevator-shaft-alone]
+run = "~/explorer/runs/scout1.sqlite"
+id = 3
+saves_at = "elevator-shaft"
+verdicts_of = "or3-1280M"
+
+[to-statues-alone]
+run = "~/explorer/runs/scout1.sqlite"
+id = 3
+saves_at = "to-statues"
+verdicts_of = "or3-1280M"
+
+[first-metroids-alone]
+run = "~/explorer/runs/scout1.sqlite"
+id = 3
+saves_at = "first-metroids"
+verdicts_of = "or3-1280M"
+
+# P1: one hands-off run from power-on with F4's rules, Dec 22.
+[p1-961M]
+run = "~/explorer/runs/P1.sqlite"
+frames = 961_236_184
+
+[p1-985M]
+run = "~/explorer/runs/P1.sqlite"
+frames = 985_000_000
+
+[p1-5234M]
+run = "~/explorer/runs/P1.sqlite"
+frames = 5_234_208_928
+
+# Made by hand for the end of the game, from no run.
+[zebetites]
+state = "cache/mb-rich2.state"
+
+[mother-brain]
+state = "cache/mb-rich3.state"
+
+[escape]
+state = "cache/escape-honest.state"
