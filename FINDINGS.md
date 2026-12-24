@@ -13171,3 +13171,77 @@ Every save made at 1 place in 100 (P1, OR3: 200) through main's rule, in order. 
 - **Found in review, mended (7575642):** tries under way when energy became proven let dying saves in for good, reading 990; so did saves taken over from a run whose list was marked. Now one function says what a save holds of a proven supply, what lasts
   (listening.lasting_holdings), and every way into the archive reads by it or was asked by Refills. The count above was made before that mend.
 - **Two reads stay raw.** The find "the game is beaten": it is taken only when the game goes on by itself and ignores every button (from reading; not tested). And what a try's start holds, for Refills: a dying start's false energy counts as held already, but it lasts one step.
+
+## --supplies-stay: a proven supply stays on the hoard list when its counts drop it. In the stored archives it changes almost nothing; its case is P3 (Dec 23 evening; off by default; tag: stored judgings and stored power-on runs counted again, no run played with it; marks first; ~/metroid-work/supplies-stay)
+
+**How missiles stay listed today:** only by a count over kept saves, "spent at least twice as often as refilled" (spent_ratio). A proof can take a byte off the list, never keep it on. P3 stood at 15,925 falls to 8,256 rises at 944M: 1.93.
+
+**The rule with the option on.** A byte proven while it was listed stays while it is proven. Only listed and proven bytes are asked. When its counts have dropped it, the judge's own tries must also lower it more readily than they raise it, or it is junk.
+
+**How often does today's rule lose missiles before the Bombs? In 1 of 6 runs from power-on** (3% to 56% by a 95% range). Each run's kept saves counted again; the ratio alone, no verdict of the judge.
+
+| run | its options | Bombs at, M frames | off its OWN list from first listing to the Bombs, share of frames | off by today's ratio rule on its own facts | lowest falls per rise after the first listing (the rule needs 2) |
+|---|---|---|---|---|---|
+| P1 | --refill-prior | 999.6 | 1% | 0% | 2.62 |
+| P2 | --refill-prior, borrowed habits | 439.6 | 0% | 0% | 3.38 |
+| OR3 | --refill-prior | 533.0 | 40% | 0% | 3.22 |
+| F1 | --refill-prior | 278.8 | 8% | 0% | 2.11 |
+| P4 | --item-age --proven-stays (first version) | 627.4 | 0% | 0% | 2.36 |
+| P3 | --item-age | never | 72% | 72%: its own list is today's rule | 1.93, at 944M only |
+
+- F1 came within 5% of the line. The five that never lost missiles each had --refill-prior or --proven-stays; the one without either is the one that lost them.
+- A run's own list came from its own options, so "own" and "today's rule" differ. The play was steered by those options too: these are not runs of today's defaults.
+- P3's own list is today's rule. New rooms had nearly stopped before its missiles left for good at 354M: the loss took away what would have ended the wait, it didn't start it.
+- OR3 got to the Bombs although its own list lacked missiles for 40% of the time. The plain ratio would have kept them on, so its own options took them off; --refill-prior, which could only take bytes off, is the likely one (the deleted rule wasn't replayed). In OR3 and F1 it seems to have cost missiles, not kept them.
+- The counts are exact where they can be compared: OR3 at 104M, 253,274 steps, every byte the same as the code's own tally.
+
+**The rules over the stored judgings** (honest-supplies/out, summed over 180 judgings)
+
+| game | rule | bytes asked, mean a judging | real supplies listed | real ones off the list at a judging after their proof | junk listed | junk proven |
+|---|---|---|---|---|---|---|
+| Metroid | today | 74 | 94 | 0 | 3837 | 4 |
+| Metroid | --proven-stays | 279 | 94 | 0 | 3476 | 21 |
+| Metroid | a proven one stays, tries not asked | 74 | 94 | 0 | 3837 | 4 |
+| Metroid | --supplies-stay as first built | 74 | 94 | 0 | 3837 | 4 |
+| Metroid | **--supplies-stay now** | 74 | 94 | 0 | 3705 | 4 |
+| Metroid | the tries' question put to every byte | 74 | 94 | 0 | 3635 | 3 |
+| Metroid | as first built, with the higher bar (x bytes asked) | 74 | 94 | 0 | 3837 | 1 |
+| Zelda | today | 26 | 76 | 0 | 1052 | 7 |
+| Zelda | --proven-stays | 111 | 76 | 0 | 928 | 7 |
+| Zelda | a proven one stays, tries not asked | 26 | 76 | 0 | 1064 | 19 |
+| Zelda | --supplies-stay as first built | 26 | 76 | 0 | 1052 | 7 |
+| Zelda | **--supplies-stay now** | 26 | 76 | 0 | 986 | 3 |
+| Zelda | the tries' question put to every byte | 26 | 76 | 0 | 934 | 2 |
+| Zelda | as first built, with the higher bar (x bytes asked) | 26 | 76 | 0 | 1052 | 6 |
+| Mario | today | 46 | 22 | 4 | 752 | 35 |
+| Mario | --proven-stays | 150 | 18 | 4 | 627 | 22 |
+| Mario | a proven one stays, tries not asked | 46 | 26 | 0 | 754 | 37 |
+| Mario | --supplies-stay as first built | 46 | 24 | 2 | 750 | 34 |
+| Mario | **--supplies-stay now** | 46 | 24 | 2 | 714 | 34 |
+| Mario | the tries' question put to every byte | 46 | 20 | 2 | 621 | 6 |
+| Mario | as first built, with the higher bar (x bytes asked) | 46 | 24 | 2 | 751 | 25 |
+
+For --proven-stays, junk listed is too low: those files don't say which bytes in doubt fell more often than they rose, and it would list them.
+
+- **Mark missed:** no real supply may leave once proven. Mario's lives do, in one run, at one moment (two seeds): tries raise them nearly as often as they lower them. Today loses them at twice as many judgings.
+- **Without the tries' question** nothing real is lost, but Zelda's pause flag (224) stays for 12 more judgings. It was proven while kept saves had only seen it set.
+- **Metroid's timer (byte 44)** was proven by luck in a rehearsal of the long run with the first build, and 1,945 of 1,962 contests that lost a plainly better save came from it (counted by the keeper). Its counts say it goes up and stays, because kept saves mostly saw it set. Such a byte is now junk when tries move it both ways: at once in all 10 stored judgings of it (tries lowered it 26-106 times, raised it 14-96 times). The rule was chosen on these. On P2, not used for choosing (8 judgings, 1M-17M frames), it lost nothing real and took junk listed from 314 to 280, but 44 was no candidate there: **the cure for 44 is not yet confirmed on fresh data.**
+- A proof at the cap (+21) outlives one mild contrary judging (32 falls to 14 rises is -12).
+- The higher bar on top cuts only proven junk. Not taken: one idea more, for bytes that ordinary runs don't treat differently.
+- **Not scored:** ratio 1 instead of 2.
+- **Slipping from proven to "can't tell" while the counts say no** takes a byte off the list, and it isn't asked again. Of 92 times a proven real supply was judged again it never happened. A reader's simulation says it could for a supply rarely spent (keys, bombs).
+- A dropped byte is asked again only once the saves made have doubled. A start file drops the evidence, so forks of the suite show less than a real run would.
+
+**The second loss: armed saves (5+ missiles) that lost their place to one with fewer than 5 WHILE missiles were listed**
+
+| run, M frames | losses compared | winner held more items | more energy than the missiles lost | other bytes decided | the armed one would stay if only energy and missiles were summed |
+|---|---|---|---|---|---|
+| P3, 150-944 | 6,736 | 76% | 7% | 17% | 17% |
+| P1, 205-1000 | 18,608 | 34% | 23% | 43% | 43% |
+| P2, 30-439 | 23,582 | 51% | 5% | 44% | 44% |
+| P4, 60-628 | 37,489 | 29% | 14% | 56% | 56% |
+
+- The last column is the pair "supplies stay, and only proven ones weigh", asked of each contest alone, not played. Item entry 4216&4 decided most of P3's: the winner held one item more and few missiles, which that pair doesn't mend.
+- Energy is counted in tens here, as the byte is stored. OR3 isn't in the table: its read ended without a result under a 3.5 GB cap. P3's own archive wasn't judged again yet when this was written.
+
+**Checks:** quick tests; twelve deliberate breaks each fail a test; a fifth of the made-up runs that compare live with replayed play with it; on 032e359 refA and refB unchanged. The timer mend (a35fb53) had passed its own tests and test_chain's quick ones when this was written; its full check is the structure gate's.
