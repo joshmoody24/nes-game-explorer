@@ -244,7 +244,7 @@ def test_a_start_from_before_deaths_in_a_saves_own_try_were_noted_is_played_on()
     opened.states = store
     opened.chosen(0)
     assert opened.offer(("scroll", 1, 0, 0, 0), b"state", (), 0, path=opened.routes.add(opened.paths[0], b"a"), respawned=2, found_by=1) == "new"
-    assert opened.respawned[1] and opened.steps.quiet == 0
+    assert opened.respawned[1]
 
 
 def test_a_start_from_before_steps_were_counted_opens_with_none():

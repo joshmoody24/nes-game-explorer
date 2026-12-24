@@ -20,14 +20,11 @@ class Steps(Watcher):
         self.stands = {}  # live save -> its stand.Stand; none for the line of a save from before anybody counted
         self.tries = Counter()  # Stand -> tries begun there
         self.did = {}  # Did -> None, in the order first done: a set's order changes with each start of Python, and the plan's choice among equals with it
-        self.quiet = 0  # tries begun since a room was last found
         self.arrivals = set()  # live saves at places of a trip's (places.arrival)
 
     def kept(self, save):
         room = room_of(save.place)
-        if room not in self.stood_in:
-            self.stood_in.add(room)
-            self.quiet = 0
+        self.stood_in.add(room)
         if is_arrival(save.place):
             self.arrivals.add(save.index)
         if save.parent >= 0 and save.parent not in self.stands:
@@ -51,4 +48,3 @@ class Steps(Watcher):
     def begun(self, i, times):
         if i in self.stands:
             self.tries[self.stands[i]] += times
-        self.quiet += times

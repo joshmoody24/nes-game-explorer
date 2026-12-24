@@ -59,8 +59,8 @@ latest finds. No generic file imports a game's package *(tested)*.
 Without it, all play is the crowd's: saves drawn by `choice.py`, random buttons. With it, each chunk first takes a **turn**: the run waits, asks or walks. Then the crowd plays as always.
 
 1. **What does she know?** `steps.py` counts, as saves are kept, which rooms were reached from which. `cards.py` makes **cards** of that and of earlier questions and trips: a road, a lock, or something picked up. A card says what it needs, uses up, gives and costs.
-2. **Where to?** `plan.py` looks for the cheapest way of cards to a **goal**, a room a question led to and no save has stood in, backwards from the goal. It prints the plan; what nobody has done yet is called a bet.
-3. **Is it time?** Not until the crowd has played as many frames without finding a room as the cheaper of asking and walking would cost. Until then the turn does nothing.
+2. **Where to?** `plan.py` looks for the cheapest way of cards to a **goal**, a room a question led to and no save has stood in, backwards from the goal. It prints the plan; what nobody has done yet is called a bet. Of several goals `goals.py` takes the one whose whole turn costs least, for all ten who would go.
+3. **Is it time?** Walking and asking each have a clock: the crowd's frames since the last of its kind. One is due when its clock shows what it would cost; of two that are due, the one that waited longer. If none is due, the turn does nothing.
 4. **Asking** (`asking.py`, `edges.py`, `dreams.py`): throwaway copies of saves are lent things, to see what gets them out of a room beside unknown ground. Only the answer comes back, a maybe, never a state.
 5. **Walking** (`goals.py`): the way is cut into **legs**. For each leg ten **trips** set out (`trips.py`), each with one save in a small world of its own, helped by the buttons that once led there (`roads.py`). Those that arrive join the archive, after
    their buttons, pressed again from the run's own save, have given the same memory. The next leg begins from there.

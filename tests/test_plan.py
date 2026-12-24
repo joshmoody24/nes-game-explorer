@@ -139,14 +139,12 @@ def test_a_line_keeps_its_way_in_while_it_stays(archive):
     assert archive.steps.stands[second] == Stand(DOOR, HALL) and first not in archive.steps.stands
 
 
-def test_quiet_is_the_tries_since_a_room_was_last_found(archive):
+def test_the_crowds_tries_are_counted_where_they_begin(archive):
     hall = keep(archive, at(0), 0)
     archive.chosen(hall, 3)
     keep(archive, at(0, 1), 0, hall)
     archive.chosen(hall)
-    assert archive.steps.quiet == 4 and archive.steps.tries == {began(HALL): 4}
-    keep(archive, at(1), 0, hall)
-    assert archive.steps.quiet == 0
+    assert archive.steps.tries == {began(HALL): 4}
 
 
 def test_the_plan_walks_to_the_door_and_opens_it(archive):
@@ -254,7 +252,7 @@ def test_a_run_goes_on_from_a_start_from_before_steps_were_counted(archive):
     archive.chosen(child)
     keep(archive, at(1), 7, child)
     archive.forget_retired()
-    assert not archive.steps.did and not archive.steps.tries and not archive.steps.stands and archive.steps.quiet == 1
+    assert not archive.steps.did and not archive.steps.tries and not archive.steps.stands
 
 
 def test_the_page_word_for_word(archive):
