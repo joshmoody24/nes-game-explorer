@@ -13319,6 +13319,18 @@ For --proven-stays, junk listed is too low: those files don't say which bytes in
 - **Slipping from proven to "can't tell" while the counts say no** takes a byte off the list, and it isn't asked again. Of 92 times a proven real supply was judged again it never happened. A reader's simulation says it could for a supply rarely spent (keys, bombs).
 - A dropped byte is asked again only once the saves made have doubled. A start file drops the evidence, so forks of the suite show less than a real run would.
 
+**P3 and P2 judged again as they grew** (judged after the rules were built, though P3's fault is what the option was made for; 2 seeds each; P3 at 1M to 54M and at 944M, P2 at 1M to 58M). Both seeds say the same about missiles:
+
+| P3 at M frames | falls per rise in kept saves | tries that lowered / raised missiles, seed 1 and 2 | listed today | listed with --supplies-stay |
+|---|---|---|---|---|
+| 28 | 2.19 | 24 / 0 and 26 / 4 | yes | yes, proven |
+| 54 | 1.82 | 35 / 2 and 25 / 3 | no | yes, proven |
+| 944 | 1.93 | 125 / 1 and 119 / 0 | no | yes, proven |
+
+- So on P3's own facts the option does what it is for. Between 54M and 944M nothing was judged, and P3's play was that of a run without the option: it says missiles stay listed, not that P3 would have reached the Bombs.
+- All 26 judgings together, today against the option now: real supplies listed 32 and 36, junk listed 1,341 and 1,280, junk proven 8 and 8, bytes asked 68 and 68. The higher bar would take junk proven to 0 here.
+- The timer (44) was asked about only at P3's end. In one seed the option called it junk (8 tries lowered it, 4 raised it) where today's rule lists it in doubt; in the other both call it junk. It was proven in neither, so this is no test of the cure for a wrong proof.
+
 **The second loss: armed saves (5+ missiles) that lost their place to one with fewer than 5 WHILE missiles were listed**
 
 | run, M frames | losses compared | winner held more items | more energy than the missiles lost | other bytes decided | the armed one would stay if only energy and missiles were summed |
@@ -13331,7 +13343,7 @@ For --proven-stays, junk listed is too low: those files don't say which bytes in
 | OR3, 300-533 | 3 | 1 of 3 | 0 of 3 | 2 of 3 | 2 of 3 |
 
 - The last column is the pair "supplies stay, and only proven ones weigh", asked of each contest alone, not played. Item entry 4216&4 decided most of P3's: the winner held one item more and few missiles, which that pair doesn't mend. It would keep about half of the losses in P1, P2 and P4, a sixth in P3 and a ninth in F1.
-- Energy is counted in tens here, as the byte is stored. P3's own archive wasn't judged again yet when this was written.
+- Energy is counted in tens here, as the byte is stored.
 
 **Checks:** quick tests; twelve deliberate breaks each fail a test; a fifth of the made-up runs that compare live with replayed play with it; on 032e359 refA and refB unchanged. The timer mend (a35fb53) had passed its own tests and test_chain's quick ones when this was written; its full check is the structure gate's.
 
