@@ -19,8 +19,8 @@ from pathlib import Path
 import numpy as np
 
 import game
-from nes import SCREEN_SIZE
-from reckoning import within_a_screen
+from nes import SCREEN_SIZE, player_indices
+from reckoning import Reckoning, within_a_screen
 
 PATCHES = 1 << 14  # layers are laid out as patches of one map, this many each way: a position still fits 32 bits (viewer/queries.py)
 PATCH = 256  # screens a patch is wide and high: all a page byte can count
@@ -118,6 +118,14 @@ def scroll_at(text, position, scroll):
     """The scroll a position goes with (nes.place, nes.world_position) under Settings.game_position text: the game's own, which can be a step
     ahead of the picture chip's."""
     return tuple(p % size for p, size in zip(position, SCREEN_SIZE)) if text else scroll
+
+
+def followed(settings, emulator, state, position, anchors=None):
+    """What follows the camera from a save that stands at position: by the game's own bytes when the run was given them, else by dead reckoning
+    (anchors: its looks). Stepped on state by state; a copy goes on by itself."""
+    model = read(settings.game_position)
+    return (Follower(model, player_indices(settings.player_bytes), emulator, state) if model
+            else Reckoning(emulator, state, position, {} if anchors is None else anchors))
 
 
 class Follower:

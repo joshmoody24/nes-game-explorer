@@ -2,6 +2,8 @@
 Dead reckoning: where the camera is in the world, from the picture chip's scroll alone. A try's moves add up (moved), and what the
 screen shows where the camera settles or stops is held against the looks seen before (recognise).
 """
+from collections import ChainMap
+
 import game
 from looks import screen_look
 from nes import BLOCK, SCREEN_SIZE
@@ -85,6 +87,14 @@ class Reckoning:
         self.respawned_at = None  # the step (from 0) at which a known look re-placed the try far from where it went lost
         self._steps = self._settling = self._still = 0
         self._lost, self._lost_at = False, None  # since the game waited, until a known look places the try
+
+    def __copy__(self):
+        """Goes on by itself: what the copy sees later, this one doesn't know."""
+        other = object.__new__(Reckoning)
+        vars(other).update(vars(self))
+        other.new_anchors = dict(self.new_anchors)
+        other.anchors = ChainMap(other.new_anchors, self.anchors.maps[1] if isinstance(self.anchors, ChainMap) else self.anchors)
+        return other
 
     def lose(self):
         """The game waited (a game over, a title screen): where it goes on is for a known look to say."""

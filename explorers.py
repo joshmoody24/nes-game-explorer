@@ -25,14 +25,13 @@ import hoard
 import game_position
 from keep import Visit, beats
 from listening import Experience, ItemsInPlay, Pickups, Refills, among, beaten_at_end, presses_start
-from nes import player_indices, player_part, player_values, position_of, scroll_place, sprite_look
+from nes import player_part, player_values, position_of, scroll_place, sprite_look
 import shared_places
 import skills
 import workers
 
 import game
 from places import room_of
-from reckoning import Reckoning
 
 
 GAME = game.current()
@@ -172,9 +171,7 @@ def explore(emulator, rng, settings, known, experience, start, start_state, star
     idle_steps = 0
     assert start_position is not None or settings.place_grain == 1, "only a BLOCK-wide place stands for an exact position (--place-grain)"
     position = start_position if start_position is not None else position_of(start_place, emulator.scroll(start_state))
-    model = game_position.read(settings.game_position)
-    camera = (game_position.Follower(model, player_indices(settings.player_bytes), emulator, start_state) if model
-              else Reckoning(emulator, start_state, position, {} if anchors is None else anchors))
+    camera = game_position.followed(settings, emulator, start_state, position, anchors)
     pressed = bytearray()
     for step in range(steps):
         press = presses.send(start_memory if previous_memory is None else previous_memory)
