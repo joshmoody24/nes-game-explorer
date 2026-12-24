@@ -12950,3 +12950,18 @@ Follows "Dreams, second look". Josh decides what it's used for; nothing of it is
 
 - **Ordinary runs:** main reads "proven" only with --proven-stays. refA and refB are unchanged. refB played with --proven-stays gives the same saves and lists under both bars (old-bar 24966 saves f81237461d64d918 6 hoard lists ed207bec6e48a563 asked 307 proven [263, 4217]; new-bar 24966 saves f81237461d64d918 6 hoard lists ed207bec6e48a563 asked 307 proven [263, 4217]).
 - Not judged: P1, OR3 and P4 past the starts named; four Zelda runs broke off at their fourth cut (starts.extract finds saves whose routes don't lead back; cause not looked for); F1 stopped at 25M by its time limit. The seeds of a cut share its saves, so they are no separate runs.
+
+## The first trial: --odd-tries at Ridley, every try aimed: CAN'T SAY, leaning to about twice as slow (Dec 23, 17:51-18:05; `trials/example.toml` at b50f847; tag: trial)
+
+Do tries that drop their line's button habits kill Ridley sooner, or cost kills? Both sides with --item-age, from OR3 at 1,280M. The rehearsal took 3 minutes, 36 forks 13 minutes on 8 cores.
+
+| | --odd-tries | without |
+|---|---|---|
+| forks that killed him and kept it, of 18 | 18 | 18 |
+| frames to the kill, middle fork | 1.59M | 0.72M |
+| frames to the kill, mean | 2.38M | 1.17M |
+
+- z -1.55, the bar is 2.73: no difference is shown. It stopped after 18 of 20 rounds, as nothing that could still come would have crossed the bar.
+- **What it could have seen:** 3x slower 75% of the time, 2x slower 38% (at 12 rounds 47% and 22%); 3x faster 76%, 2x 37%. So being about 2x slower here is neither shown nor ruled out.
+- It fits what the option does: he falls to one learned habit from one safe spot, and half the tries drop the habits. It says nothing about ordinary play (there: 1.33x, 0.82-2.11, Dec 23 above), nor about walls that need a lost button.
+- Both judges counted energy and missiles only (263, 4217). No fork was lost.
