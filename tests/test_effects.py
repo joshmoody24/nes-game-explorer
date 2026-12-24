@@ -37,15 +37,15 @@ def memory(**bytes_):
     return now
 
 
-def tried(rules, start, press, steps=10, held=None, experience=None, most=2000):
+def tried(rules, start, press, steps=10, held=None, experience=None, seed=0):
     """(how many steps a try lasts that holds press for held steps and then would draw nothing at each step, the step at which it lets go, its Effects)."""
     toy, hers = Toy(rules), np.zeros(SIZE, bool)
     hers[ENERGY] = True
     toy.load(start.tobytes())
-    doing = effects.Effects(toy, toy.save(), toy.memory(toy.save()), hers, experience or Experience(), np.random.default_rng(0))
+    doing = effects.Effects(toy, toy.save(), toy.memory(toy.save()), hers, experience or Experience(), np.random.default_rng(seed))
     step, let_go = 0, None
     while doing.lasts(step, steps):
-        assert step < most
+        assert step < 2000
         if held is not None and step >= held and let_go is None and not doing.holds_on():
             let_go = step
         toy.run(press if let_go is None else NOTHING, FRAMES_PER_STEP)
@@ -114,7 +114,7 @@ def test_the_moments_played_again_count_as_frames_and_the_try_goes_on_from_where
 def test_what_falls_by_itself_is_asked_about_less_and_less_but_always_sometimes():
     experience = Experience()
     clock = lambda now, press: now.__setitem__(CLOCK, max(int(now[CLOCK]) - 1, 0))
-    asked = [bool(tried(clock, memory(CLOCK=250), FIRE, experience=experience)[2].probe_frames) for _ in range(300)]
+    asked = [bool(tried(clock, memory(CLOCK=250), FIRE, experience=experience, seed=seed)[2].probe_frames) for seed in range(300)]
     assert asked[0] and 0 < sum(asked[100:]) < 20
 
 
