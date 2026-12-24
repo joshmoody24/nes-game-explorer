@@ -13767,3 +13767,17 @@ So Z1's middle is 6 questions against 12, OR3's 23 against 27: the mark asked fo
 - **Claim 3:** what other lines hold and the story lacks was real in P1 and OR3 (30 of 57 and 27 of 47 by the stricter count); Z1 lists nothing, so the carrier would sleep there.
 - **After the marks, a look:** no live save with 200+ energy (and all else he needs) stood in Kraid's room for 40% of all frames since the first got there, with 100+ for 24%. What runs wait for looks like strength at a known room, not things to be collected. The share hangs on the number chosen.
 - **For whoever builds a relay:** ten failed presses throw a good spot (4.4% a press) away 64% of the time; go on from the strongest of several arrivals, not from the first (untested).
+
+## Code review (Dec 24 ~02:15): six faults found and mended; no result in this file is known to change (tag: read from the code, each shown by a test that fails without its mend; branches review-dec24 and review-dec24-suite)
+
+| what was wrong | what happens now | past results it could have touched |
+|---|---|---|
+| `wall.py` on a run with --learn-skills pressed none of the skills the run had learned | its tries press them; a run that has learned none yet is said to have none | none found: no looked-at run that is still stored has the option (F4, P1, scout1, and the starts cut from P1 and OR3). The small worlds of Dec 23 are gone; no script that made them turns it on |
+| `wall.py --options "--proven-health"` crashed | it plays. What is proven is now asked of the judge itself | none: it crashed, so it never gave a number |
+| A fork from a whole archive, or from a run in a facts file, wasn't told how that run names its places. From F1 (half-block places) every fork was refused | it is told, whatever kind of start | none: refused, so nothing was played. With the mend F1's archive at 204M opens as it was (1.6M saves, half-block places). Its file is older than --item-age: a race makes its own, but a trial can't take it before it is made anew |
+| Mario's first castle starts with 4 live saves past its mark. The suite knew; a trial refused the start | one number, said by the case, for both. All 4 look past the mark and still stand there 3 s later. It holds for the case's own start only | none: refused |
+| A run started from another's saves, with places named another way (--game-position), kept the old room names beside the new. One room could count as two, and a supply needs two to be listed | rooms are counted anew from the saves it was given | runs of the position branch that began from Metroid's Norfair saves with --game-position: their list of supplies may have had a byte too many. Not checked again; no decision rests on them |
+| The viewer broke on runs of that branch, whose notes don't say which bytes they went by | it says so, with the run's number | none |
+
+- Ordinary play is the same: the room mend acts only when such an import names places otherwise. A finer or coarser --place-grain changes no room.
+- **Left for the structure keeper:** what counts as a win is written twice, in the Watch of `suite_fork.py` and in that of `trial_fork.py`.
