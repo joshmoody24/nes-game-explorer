@@ -23,7 +23,7 @@ def broken(tmp_path):
         git("add", "code.py")
         git("commit", "--quiet", "-m", "after")
         ran = subprocess.run([sys.executable, BREAKS, "main", "--", sys.executable, "-c", f"import code; {check}"], cwd=tmp_path, capture_output=True, text=True)
-        assert (tmp_path / "code.py").read_text() == code
+        assert (tmp_path / "code.py").read_text() == code and git("status", "--porcelain").stdout == b""
         return ran.returncode, ran.stdout + ran.stderr
     return said
 

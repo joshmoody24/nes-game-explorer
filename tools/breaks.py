@@ -3,7 +3,7 @@
 
     tools/breaks.py github/main -- tools/dev python -m pytest -q -x tests/test_held.py
 
-Each break is made in a throwaway clone of HEAD, one at a time. Exit 1 if any goes unnoticed. It sees changed .py files only.
+Each break is made in a throwaway worktree of HEAD, one at a time. Exit 1 if any goes unnoticed. It sees changed .py files only.
 """
 import argparse
 import ast
@@ -77,8 +77,7 @@ def main():
 
     with tempfile.TemporaryDirectory(dir="/dev/shm", prefix="breaks-") as copy:
         repo = Path(git("rev-parse", "--show-toplevel").strip())
-        git("clone", "--quiet", "--shared", "--no-checkout", str(repo), copy)  # tests ask git too
-        git("-C", copy, "checkout", "--quiet", "--detach", git("rev-parse", "HEAD").strip())
+        git("worktree", "add", "--quiet", "--detach", copy, "HEAD")  # not a plain copy: tests ask git too
         for name in ("roms", "cache"):
             if (repo / name).exists() and not (Path(copy) / name).exists():
                 (Path(copy) / name).symlink_to((repo / name).resolve())
@@ -112,6 +111,7 @@ def main():
                 missed.append((file, line, old, new))
             path.write_text(whole)
 
+    git("worktree", "prune")
     for file, line, old, new in missed:
         print(f"MISSED {file}:{line}: {' '.join(old.split())}  ->  {' '.join(new.split())}")
     print(f"{len(tried) - len(missed)} of {len(tried)} breaks noticed ({len(breaks)} possible)")
