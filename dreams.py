@@ -43,7 +43,7 @@ SILENT, NOTHING, CANT_SAY, MAYBE = "silent: nobody got there", "it opens without
 
 class Start(NamedTuple):
     """A real save to dream from."""
-    came_in: int  # the save by which its line came to the wall: those that came in together have most else in common
+    came_in: int | None  # the save by which its line came to the wall, None: not looked up. Those that came in together have most else in common
     state: bytes
     position: tuple
     settings: object
@@ -58,14 +58,16 @@ class Question(NamedTuple):
     kind: str  # of SHARES
     about: str  # run and wall, for who reads the row
     starts: tuple
-    opened: Callable  # memory -> is she there
+    opened: Callable  # memory -> is she there; what it says when she is may differ from place to place
     judge: str  # what says so
     offers: tuple  # {byte: values it may get}, each try is lent from one of them
     most: int  # tries, at most, until WINS got there
+    more: bool = False  # the things are such that more is better: nobody is lent less than she has, or asked about what she holds enough of
 
 
 class Win(NamedTuple):
     start: int
+    where: object  # what opened said of it
     needed: dict  # {byte: (own value, the lent one, the one nearest to its own that still did)}; empty: nothing was
     moves_her: bool  # one step after the lending she already stood elsewhere
 
@@ -78,10 +80,13 @@ class Maybe(NamedTuple):
     saves_for: int  # that got there more often with it: tries from one save are no more than one witness
     saves_against: int
     lines_for: int  # how many times saves_for came to the wall separately
+    spent: dict  # {byte: the least of it that anybody who got there had used up}
     chance: float  # that as many or more go its way if it does nothing
     through: int
     through_unchanged: int
     tries: int
+    frames: int
+    frames_unchanged: int
 
 
 class Row(NamedTuple):
@@ -91,7 +96,7 @@ class Row(NamedTuple):
     opened_by: str
     seed: int
     starts: int
-    lines: int  # how many times they came to the wall separately
+    lines: int  # how many times they came to the wall separately, 0: not looked up
     bytes_offered: int
     said: str
     maybes: list
@@ -107,7 +112,7 @@ class Row(NamedTuple):
 # --- one try ---
 
 def arrives(moment, presses, opened):
-    """(whether she gets there and still stands there 3 s later, the frames played)."""
+    """(the moment she gets to where she still stands 3 s later, or None; the frames played)."""
     frames = 0
     for button in presses:
         moment, frames = moment.press(button), frames + FRAMES_PER_STEP
@@ -115,8 +120,8 @@ def arrives(moment, presses, opened):
             stands, waited = moment.lasts(opened)
             frames += waited
             if stands:
-                return True, frames
-    return False, frames
+                return moment, frames
+    return None, frames
 
 
 def least_part(things, still):
@@ -145,7 +150,7 @@ def drawn(question, luck, memory):
     """What one try is lent: {byte: value}, where that isn't what she has."""
     offer = question.offers[luck.integers(len(question.offers))]
     picked = ((byte, int(luck.choice(values))) for byte, values in offer.items() if luck.random() < SHARES[question.kind])
-    return {byte: value for byte, value in picked if value != memory[byte]}
+    return {byte: value for byte, value in picked if (value > memory[byte] if question.more else value != memory[byte])}
 
 
 def tried(question, seed, k):
@@ -155,31 +160,45 @@ def tried(question, seed, k):
     memory, presses = moment.memory(), even_odds(luck, STEPS)
     things = drawn(question, luck, memory)
 
-    def still(part):
+    def leads(part):
         copy = moment.changed(part)
         if question.opened(copy.memory()):  # the lending itself says so: nobody went anywhere
-            return False
+            return None
         there, frames = arrives(copy, presses, question.opened)
         spent.append(frames)
-        return there
+        return there and question.opened(there.memory())
 
-    if not still(things):
+    where = leads(things)
+    if not where:
         return None, sum(spent)
+    still = lambda part: leads(part) == where
     needed = least_part(list(things), lambda part: still({byte: things[byte] for byte in part}))
     part = {byte: things[byte] for byte in needed}
     least = {byte: nearest(int(memory[byte]), part[byte], lambda value: still(part | {byte: value})) for byte in needed}
     after_one = [copy.press(presses[0]).place() for copy in (moment, moment.changed(part))]
     spent.append(len(after_one) * FRAMES_PER_STEP)
-    return Win(start, {byte: (int(memory[byte]), part[byte], least[byte]) for byte in needed}, after_one[0] != after_one[1]), sum(spent)
+    return Win(start, where, {byte: (int(memory[byte]), part[byte], least[byte]) for byte in needed}, after_one[0] != after_one[1]), sum(spent)
 
 
-def beside_nothing(question, seed, lent, k):
-    """(start, got there with one of lent, got there unchanged, frames): the same buttons for both."""
-    luck, start = np.random.default_rng((seed, k)), k % len(question.starts)
+class Pair(NamedTuple):
+    """One save with something and the same save unchanged, the same buttons pressed."""
+    start: int
+    got_there: bool
+    unchanged: bool
+    frames: int
+    frames_unchanged: int
+    spent: dict | None  # {byte: how much of it was used up}, if she got there
+
+
+def beside_nothing(question, seed, lent, starts, k):
+    """The Pair of try k, with one of lent. starts: which of the question's."""
+    luck, start = np.random.default_rng((seed, k)), starts[k % len(starts)]
     moment, presses = question.starts[start].begin(), even_odds(luck, STEPS)
-    with_it, frames = arrives(moment.changed(lent[luck.integers(len(lent))]), presses, question.opened)
-    without, more = arrives(moment, presses, question.opened)
-    return start, with_it, without, frames + more
+    given = lent[luck.integers(len(lent))]
+    there, frames = arrives(moment.changed(given), presses, question.opened)
+    unchanged, more = arrives(moment, presses, question.opened)
+    left = there and there.memory()
+    return Pair(start, there is not None, unchanged is not None, frames, more, there and {byte: max(0, value - int(left[byte])) for byte, value in given.items()})
 
 
 # --- what the tries come to ---
@@ -203,16 +222,33 @@ def chance_of(ups, downs):
 
 
 def compared(question, seed, some, explained, tries, map_):
-    """(the Maybe that some would be, the frames it took)."""
+    """The Maybe that some would be."""
     lent = [{byte: win.needed[byte][1] for byte in sorted(some)} for win in explained]
-    told = list(map_(functools.partial(beside_nothing, question, seed, lent), range(tries)))
-    ahead = collections.Counter()
-    for start, with_it, without, _ in told:
-        ahead[start] += with_it - without
-    ups, downs = [start for start, n in ahead.items() if n > 0], sum(n < 0 for n in ahead.values())
     least = {byte: min((win.needed[byte] for win in explained), key=lambda had: abs(had[2] - had[0]))[2] for byte in sorted(some)}
-    return Maybe({byte: sorted({one[byte] for one in lent}) for byte in sorted(some)}, least, len({win.start for win in explained}), len(ups), downs, len({question.starts[start].came_in for start in ups}), chance_of(len(ups), downs),
-                 sum(t[1] for t in told), sum(t[2] for t in told), tries), sum(t[3] for t in told)
+    starts = tuple(k for k, start in enumerate(question.starts) if not question.more or lacks(start.begin().memory(), least))
+    pairs = list(map_(functools.partial(beside_nothing, question, seed, lent, starts), range(tries)))
+    ahead = collections.Counter()
+    for pair in pairs:
+        ahead[pair.start] += pair.got_there - pair.unchanged
+    ups, downs = [start for start, n in ahead.items() if n > 0], sum(n < 0 for n in ahead.values())
+    through = [pair.spent for pair in pairs if pair.got_there]
+    return Maybe({byte: sorted({one[byte] for one in lent}) for byte in sorted(some)}, least, len({win.start for win in explained}), len(ups), downs, lines([question.starts[start] for start in ups]),
+                 {byte: min((spent[byte] for spent in through), default=0) for byte in sorted(some)}, chance_of(len(ups), downs), len(through), sum(pair.unchanged for pair in pairs), tries,
+                 sum(pair.frames for pair in pairs), sum(pair.frames_unchanged for pair in pairs))
+
+
+def lacks(memory, least):
+    return any(memory[byte] < amount for byte, amount in least.items())
+
+
+def lines(starts):
+    return len({start.came_in for start in starts} - {None})
+
+
+def played(question, seed, tries, map_):
+    """(the wins of these tries, their frames)."""
+    told = list(map_(functools.partial(tried, question, seed), tries))
+    return [win for win, _ in told if win is not None], sum(frames for _, frames in told)
 
 
 def dream(question, seed, map_=map):
@@ -224,22 +260,23 @@ def dream(question, seed, map_=map):
     wins, tries, frames = [], 0, 0
     while len(wins) < WINS and tries < question.most:
         batch = range(tries, min(tries + BATCH, question.most))
-        for win, played in map_(functools.partial(tried, question, seed), batch):
-            wins, frames = wins + [win] * (win is not None), frames + played
-        tries = batch.stop
-    bare = sum(not win.needed for win in wins)
-    by_itself = 2 * bare >= len(wins)
+        won, cost = played(question, seed, batch, map_)
+        wins, frames, tries = wins + won, frames + cost, batch.stop
+    return answered(question, seed, wins, tries, frames, map_)
+
+
+def answered(question, seed, wins, tries, frames, map_):
+    """The Row, once tries brought wins and took frames: what they needed is lent alone, as many tries again."""
+    bare = [win.start for win in wins if not win.needed]
+    by_itself = 2 * len(set(bare)) >= len({win.start for win in wins})  # by saves: a few that have it already get there again and again
     asked = [] if by_itself else suspects(wins)
     moves = [some for some, explained in asked if 2 * sum(win.moves_her for win in explained) >= len(explained)]
-    answers = []
-    for some, explained in asked:
-        if some not in moves:
-            answer, played = compared(question, seed + 1, some, explained, tries, map_)
-            answers, frames = answers + [answer], frames + played
+    answers = [compared(question, seed + 1, some, explained, tries, map_) for some, explained in asked if some not in moves]
     held = [a.chance <= WRONG / NEEDS for a in answers]
     said = SILENT if not wins else NOTHING if by_itself else MAYBE if any(held) else CANT_SAY
-    return Row(question.kind, question.about, question.judge, seed, len(question.starts), len({start.came_in for start in question.starts}), len(set().union(*question.offers)), said,
-               [a for a, holds in zip(answers, held) if holds], [a for a, holds in zip(answers, held) if not holds], [sorted(some) for some in moves], NOT_ASKED, tries, len(wins), bare, frames)
+    return Row(question.kind, question.about, question.judge, seed, len(question.starts), lines(question.starts), len(set().union(*question.offers)), said,
+               [a for a, holds in zip(answers, held) if holds], [a for a, holds in zip(answers, held) if not holds], [sorted(some) for some in moves], NOT_ASKED, tries, len(wins), len(bare),
+               frames + sum(a.frames + a.frames_unchanged for a in answers))
 
 
 def price(kind, rows):
@@ -269,22 +306,29 @@ def came_in(told, saves):
         first |= further
 
 
-def stored(path, history, wall, opened):
-    """The Starts of a start file (starts.py): its live saves of which wall is true and opened isn't. history: the facts of its run, which know the
-    saves that led to them."""
+def opened_start(path):
+    """(run, archive, settings, connection) of a start file (starts.py)."""
     import facts
     import starts
     import states
-    import workers
-    from asked import says
-    from places import read, room_of
     from wall import as_the_run_plays
     connection = facts.reader(path)
     states.use(connection)
     run, blob = connection.execute("SELECT run, archive FROM archive").fetchone()
-    archive, emulator = starts.unpacked(blob), workers.emulator()
-    settings = as_the_run_plays(connection, run, (), ())[0]
-    index = {int(archive.rows[i]): i for i in np.flatnonzero(archive.active.view()).tolist()}
+    archive = starts.unpacked(blob)
+    archive.states.connection = connection
+    return run, archive, as_the_run_plays(connection, run, (), ())[0], connection
+
+
+def stored(path, history, wall, opened):
+    """The Starts of a start file: its live saves of which wall is true and opened isn't. history: the facts of its run, which know the saves that led to them."""
+    import facts
+    import states
+    import workers
+    from asked import says
+    from places import read, room_of
+    run, archive, settings, connection = opened_start(path)
+    emulator, index = workers.emulator(), {int(archive.rows[i]): i for i in np.flatnonzero(archive.active.view()).tolist()}
     standing = {}
     for row, packed in connection.execute("SELECT row, state FROM states WHERE run = ? ORDER BY row", (run,)):
         state = states.unpack(packed)

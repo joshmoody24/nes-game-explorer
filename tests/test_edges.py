@@ -1,0 +1,146 @@
+"""Asking a stuck run with nothing named (edges.py), in the pretend corridor of test_dreams.py: the lock is found, what it needs is a row a plan can use, and a wall says nothing."""
+import functools
+import pickle
+
+import numpy as np
+import pytest
+
+import dreams
+import edges
+from controls import FRAMES_PER_STEP
+from emulator import button_mask
+from moment import BUTTONS, PRESSES
+from test_dreams import BEHIND, FRAMES, LUCK, SHOTS, WALL, X, World, short_tries  # noqa: F401  (short_tries: a fixture)
+
+LOCKED, SOLID, OPEN = (("room", WALL, y) for y in (0, 1, 2))
+FLAG = 6  # a byte of two bits that matter
+OFFERS = {f"{SHOTS}": np.arange(1, 10), f"{FLAG}&2": np.array([1]), f"{FLAG}&8": np.array([1])}
+GIVES = {0: lambda m: m[SHOTS] >= 5, 1: lambda m: False, 2: lambda m: True}
+
+
+class Corridor(World):
+    """The same, each in a row of its own; the wall takes 5 shots of who comes through."""
+    row = property(lambda self: self.memory_[9])
+
+    def press(self, button):
+        after = super().press(button)
+        went = after.memory_[X] == BEHIND != self.memory_[X]
+        return after.changed({SHOTS: self.memory_[SHOTS] - 5}) if went and self.row == 0 else after
+
+    def place(self):
+        return ("room", self.memory_[X], self.row, 0) if self.memory_[LUCK] % 7 else None  # now and then nobody can say
+
+
+class At(dreams.NamedTuple):
+    room: tuple
+    world: Corridor
+    came_in = None
+
+    def begin(self):
+        return edges.Sight(self.world, self.room)
+
+
+def rooms(*names, shots=lambda k: 0, offers=OFFERS):
+    known = frozenset(("room", x, y) for x in range(WALL + 1) for y in range(3))
+    def saves(room):  # one step from the wall: who is through at the first press counts as carried off by the lending
+        memory = lambda k: tuple({X: WALL - 1, SHOTS: shots(k), LUCK: 1 + k, FLAG: 1, 9: room[2]}.get(byte, 0) for byte in range(20))
+        return tuple(At(("room", WALL - 1, room[2]), Corridor(memory(k), GIVES[room[2]])) for k in range(20))
+    return {name: edges.Room(edges.question_of(name, known, saves(name), (offers,)), known) for name in names}
+
+
+def ask(asked, most=2_000_000, seed=1):
+    FRAMES.clear()
+    rows = edges.asked(asked, 77, seed, most, map, lambda line: None)
+    assert sum(row["frames"] + row["frames_without"] for row in rows) == sum(FRAMES)  # what every room and every doubtful answer took
+    return rows
+
+
+def test_the_lock_is_found_and_its_row_says_what_it_needs_and_takes():
+    row, *silent = ask(rooms(LOCKED, SOLID))
+    assert {name: row[name] for name in ("at_frames", "start", "goal", "lent", "spent", "passes_without")} == {
+        "at_frames": 77, "start": LOCKED, "goal": ("room", BEHIND, 0), "lent": {f"{SHOTS}": 5}, "spent": {f"{SHOTS}": 5}, "passes_without": 0}
+    assert row["passes"] > 0 and {(one["start"], one["goal"], one["passes"]) for one in silent} == {(LOCKED, None, 0), (SOLID, None, 0)}
+
+
+def test_who_holds_enough_already_doesnt_hide_the_need():
+    row = ask(rooms(LOCKED, shots=lambda k: 5 * (k < 4)))[0]
+    assert row["lent"] == {f"{SHOTS}": 5} and row["passes_without"] == 0
+
+
+def test_what_opens_by_itself_is_a_row_without_needs():
+    row = ask(rooms(OPEN))[0]
+    assert row["lent"] == {} and row["passes_without"] >= dreams.WINS and row["frames"] > 0
+
+
+def test_the_room_where_somebody_got_out_goes_before_those_where_nobody_did():
+    both, seen = rooms(LOCKED, SOLID), []
+    edges.asked(both, 0, 1, 400_000, map, lambda line: seen.append((both[LOCKED].tries, both[SOLID].tries)))
+    assert seen[0][0] > seen[0][1] <= edges.BATCH
+    assert both[SOLID].tries > both[LOCKED].tries  # answered, it is a room where nothing comes, and the dearer of the two
+
+
+def test_no_round_is_begun_that_could_go_over_the_frames_given():
+    assert ask(rooms(LOCKED, SOLID), most=edges.BATCH * dreams.STEPS * FRAMES_PER_STEP - 1) == []
+
+
+def test_an_answer_is_likelier_dear_the_longer_nothing_comes():
+    assert edges.price(100, 1) == 2 * edges.price(50, 1) == 4 * edges.price(50, 2)
+    assert edges.price(100, 1, 10) == dreams.WINS * 100 * 3 * 10
+
+
+def test_only_rooms_beside_an_unknown_one_are_asked():
+    known = {("room", x, y) for x in range(5) for y in range(5)}
+    assert edges.beside_unknown([("room", 2, 2), ("room", 4, 2), ("room", 2, 0)], known) == [("room", 2, 0), ("room", 4, 2)]
+
+
+def sight(**own):
+    return next(iter(rooms(SOLID).values())).question.starts[0].begin()
+
+
+def test_a_hoard_entry_is_read_and_lent_by_its_bits():
+    here = sight()
+    assert (here[f"{FLAG}&1"], here[f"{FLAG}&2"], here[f"{FLAG}"]) == (1, 0, 1)
+    lent = here.changed({f"{FLAG}&2": 1, f"{FLAG}&8": 1, f"{SHOTS}": 7})
+    assert int(lent.moment.memory()[FLAG]) == 0b1011 and lent[f"{SHOTS}"] == 7 and lent[f"{FLAG}&8"] == 1 and here[f"{SHOTS}"] == 0
+
+
+def test_new_ground_is_told_by_the_room_she_came_from():
+    known = frozenset({LOCKED, SOLID})
+    behind = ("room", BEHIND, 0)
+    there = sight().__class__(None, behind, LOCKED)
+    assert edges.new_ground(LOCKED, known, there) == behind and edges.new_ground(SOLID, known, there) is None and edges.new_ground(LOCKED, known | {behind}, there) is None
+    assert edges.in_room(LOCKED, behind, there) and not edges.in_room(SOLID, behind, there) and not edges.in_room(LOCKED, SOLID, there)
+
+
+def test_where_nobody_can_say_she_is_still_in_the_last_room():
+    class Walks(dreams.NamedTuple):
+        places: tuple
+
+        def press(self, button):
+            return Walks(self.places[1:])
+
+        def place(self):
+            return self.places[0]
+    a, b = ("room", 0, 0, 1), ("room", 1, 0, 1)
+    seen = [edges.Sight(Walks((a, a, None, b, b, a) + (None,) * 60), a[:3])]
+    for _ in range(5):
+        seen.append(seen[-1].press(0))
+    assert [(one.room[1], one.before and one.before[1]) for one in seen] == [(0, None), (0, None), (0, None), (1, 0), (1, 0), (0, 1)]
+    assert seen[-1].lasts(lambda sight: True) == (False, 180)  # nobody can say where she is, 3 s later
+
+
+def test_what_is_asked_can_be_sent_to_other_processes():
+    question = edges.question_of(LOCKED, frozenset({LOCKED}), (), (OFFERS,))
+    assert pickle.loads(pickle.dumps(question)).opened.args == (LOCKED, frozenset({LOCKED}))
+    pickle.dumps(functools.partial(edges.in_room, LOCKED, SOLID))
+
+
+def test_waiting_presses_no_button():
+    assert PRESSES[edges.WAIT] == button_mask() and edges.WAIT in BUTTONS
+
+
+@pytest.mark.parametrize("said, rows", [(dreams.SILENT, 0), (dreams.CANT_SAY, 0), (dreams.NOTHING, 1)])
+def test_only_what_a_plan_may_use_becomes_a_row(said, rows):
+    answer = dreams.Row("which", "", "", 1, 9, 0, 3, said, [], ["doubtful"], [], "", 50, 20, 11, 1000)
+    told = edges.opened_rows(answer, 500)
+    assert len(told) == rows and all(row["passes_without"] == 11 and row["frames"] == 500 for row in told)

@@ -1,0 +1,217 @@
+"""
+What would let somebody out, asked of a stuck run with nothing named? From every room beside one that no save ever stood in, copies are lent more of what the
+run hoards (dreams.py) and play on; who comes out into such a room has found a lock, and what it needs is then asked of that lock.
+
+    python edges.py <start> <facts> --frames 60e6 --rows rows.jsonl
+
+Rooms are those of the run's own map (places.room_of), needs are entries of its own hoard list: what a plan can look up and bring (cards.py). So a need off that
+list stays unnamed, and what the map can't tell apart (a cave from its door) isn't seen as new ground. A row is a cards.Dream by its fields; nothing lent leaves dreams.py.
+"""
+import one_thread  # noqa: F401  (first: before numpy loads)
+
+import argparse
+import collections
+import dataclasses
+import functools
+import json
+import math
+import os
+from pathlib import Path
+
+import numpy as np
+
+import dreams
+import hoard
+import marks
+from controls import FRAMES_PER_STEP
+from dreams import MAYBE, NOTHING, Question
+from places import room_of
+
+BATCH = 50  # tries a room gets before the rooms are compared again
+WAIT = 0  # the button that presses none (controls.actions)
+
+
+# --- a moment in the run's own words ---
+
+@dataclasses.dataclass(frozen=True, slots=True)
+class Sight:
+    """A moment, its map's rooms and its hoard: what dreams.py presses, reads and lends to. sight[entry]: how much she has of an entry of the hoard list, a bit counting as 1."""
+    moment: object
+    room: tuple  # where she was last sure to be
+    before: tuple | None = None  # the room she came into it from
+
+    def press(self, button):
+        moment = self.moment.press(button)
+        place = moment.place()
+        room = self.room if place is None else room_of(place)
+        return Sight(moment, room, self.before if room == self.room else self.room)
+
+    def memory(self):
+        return self
+
+    def __getitem__(self, entry):
+        byte, mask, unit = _read(entry)
+        return (int(self.moment.memory()[byte]) & mask) // unit
+
+    def changed(self, amounts):
+        memory, values = self.moment.memory(), {}
+        for entry, amount in amounts.items():
+            byte, mask, unit = _read(entry)
+            values[byte] = values.get(byte, int(memory[byte])) & ~mask | amount * unit
+        return dataclasses.replace(self, moment=self.moment.changed(values))
+
+    def place(self):
+        return self.moment.place()
+
+    def lasts(self, test):
+        later = self
+        for _ in range(0, marks.STANDS_FRAMES, FRAMES_PER_STEP):
+            later = later.press(WAIT)
+        return later.place() is not None and bool(test(later)), marks.STANDS_FRAMES
+
+
+@functools.lru_cache(maxsize=1024)
+def _read(entry):
+    """(byte, mask, what one of it adds to the byte)."""
+    mask = hoard.mask(entry)
+    return hoard.byte(entry), mask, mask & -mask
+
+
+@dataclasses.dataclass(frozen=True)
+class Start:
+    room: tuple
+    start: dreams.Start
+    came_in = None
+
+    def begin(self):
+        return Sight(self.start.begin(), self.room)
+
+
+def new_ground(room, known, sight):
+    """The room she stands in, if she came from room and it isn't known."""
+    return sight.room if sight.before == room and sight.room not in known else None
+
+
+def in_room(room, goal, sight):
+    return sight.before == room and sight.room == goal
+
+
+# --- which room next ---
+
+@dataclasses.dataclass
+class Room:
+    """What asking a room has brought so far."""
+    question: Question
+    known: frozenset  # rooms that are no goal from here (any more)
+    wins: list = dataclasses.field(default_factory=list)
+    tries: int = 0
+    frames: int = 0  # not in a row yet
+    spent: int = 0
+
+    def likely(self):
+        """The frames until it has an answer, were its next win one batch away: what brings nothing gets dearer by itself."""
+        return price(self.tries + BATCH, len(self.wins) + 1, self.spent / self.tries if self.tries else None)
+
+
+def price(tries, wins, frames_a_try=None):
+    """The frames an answer costs where tries brought wins: dreams.WINS of them, and as many tries again for something lent alone and for nothing lent."""
+    return dreams.WINS * tries / wins * 3 * (frames_a_try or dreams.STEPS * FRAMES_PER_STEP)
+
+
+def beside_unknown(rooms, stood_in):
+    """Those of rooms with a neighbour nobody stood in."""
+    return sorted(room for room in rooms if any((*room[:-2], room[-2] + x, room[-1] + y) not in stood_in for x, y in ((1, 0), (-1, 0), (0, 1), (0, -1))))
+
+
+def ask(archive, settings, stood_in, at_frames, seed, most_frames, map_=map, say=print):
+    """The rows (cards.Dream's fields) of asking the archive's rooms, the likely cheapest answer first, until the next one goes over most_frames. All frames played are in them."""
+    live = np.flatnonzero(archive.active.view())
+    saves = collections.defaultdict(list)
+    for i, place in zip(live.tolist(), archive.places.at(live).tolist()):
+        saves[room_of(place)].append(i)
+    offers, known = (hoarded(archive, live),), frozenset(stood_in)
+    starts = lambda room: tuple(Start(room, dreams.Start(None, archive.state(i), archive.positions[i], settings, archive.anchors)) for i in saves[room])
+    rooms = {room: Room(question_of(room, known, starts(room), offers), known) for room in beside_unknown(saves, known)}
+    say(f"{len(rooms)} of {len(saves)} rooms have an unknown one beside them; a first round is at most {len(rooms) * BATCH * dreams.STEPS * FRAMES_PER_STEP / 1e6:.0f}M frames, unless somebody gets out")
+    return asked(rooms, at_frames, seed, most_frames, map_, say)
+
+
+def question_of(room, known, starts, offers):
+    return Question("which", f"out of {room}", starts, functools.partial(new_ground, room, known), "a room of the run's own map that no save stood in", offers, 0, more=True)
+
+
+def hoarded(archive, live):
+    """{entry of the hoard list: the amounts of it that live saves hold}, those somebody has."""
+    held = np.array(archive.holdings.at(live).tolist())
+    listed = hoard.entries(archive.hoard_list)
+    units = {entry: hoard.mask(entry) & -hoard.mask(entry) for entry in listed}
+    amounts = {entry: np.unique(held[:, k][held[:, k] > 0]).astype(int) // units[entry] for k, entry in enumerate(listed)}
+    return {entry: values for entry, values in amounts.items() if len(values)}
+
+
+def asked(rooms, at_frames, seed, most_frames, map_, say):
+    rows, spent = [], 0
+    while rooms:
+        name, room = min(rooms.items(), key=lambda one: (one[1].likely(), one[1].tries, one[0]))
+        if spent + BATCH * dreams.STEPS * FRAMES_PER_STEP > most_frames:
+            break
+        wins, frames = dreams.played(room.question, seed, range(room.tries, room.tries + BATCH), map_)
+        room.wins, room.tries, room.frames, room.spent, spent = room.wins + wins, room.tries + BATCH, room.frames + frames, room.spent + frames, spent + frames
+        for goal, count in collections.Counter(win.where for win in room.wins).items():
+            if count >= dreams.WINS:
+                say(f"{spent / 1e6:.1f}M  {name} -> {goal}: {count} of {room.tries} got there, asking what it needs for about {price(room.tries, count, room.spent / room.tries) * 2 / 3 / 1e6:.1f}M a suspect")
+                answer = dreams.answered(room.question._replace(opened=functools.partial(in_room, name, goal)), seed, [win for win in room.wins if win.where == goal], room.tries, 0, map_)
+                about = {"at_frames": at_frames, "start": name, "goal": goal}
+                found = opened_rows(answer, room.frames)
+                rows += [about | row for row in found]
+                room.frames += answer.frames - sum(row["frames"] + row["frames_without"] for row in found)
+                room.spent, spent = room.spent + answer.frames, spent + answer.frames
+                room.known |= {goal}
+                room.wins = [win for win in room.wins if win.where != goal]
+                room.question = room.question._replace(opened=functools.partial(new_ground, name, room.known))
+                say(f"{spent / 1e6:.1f}M  {json.dumps(dreams.as_json(answer))}")
+    return rows + [{"at_frames": at_frames, "start": name, "goal": None} | _row(frames=room.frames) for name, room in rooms.items() if room.tries]
+
+
+def opened_rows(answer, frames):
+    """What an answer says to a plan: a row for each thing that alone was enough, one without needs if it opens by itself (frames: what finding that out took), none if it can't say."""
+    if answer.said == NOTHING:
+        return [_row(frames=frames, passes_without=answer.wins_with_nothing)]
+    return [_row(maybe.least, maybe.spent, maybe.frames, maybe.through, maybe.frames_unchanged, maybe.through_unchanged) for maybe in answer.maybes]
+
+
+def _row(lent=(), spent=(), frames=0, passes=0, frames_without=0, passes_without=0):
+    return {"lent": dict(lent), "spent": dict(spent), "frames": frames, "passes": passes, "frames_without": frames_without, "passes_without": passes_without}
+
+
+# --- a stored run ---
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("start", help="the run at one moment (starts.py)")
+    parser.add_argument("history", help="the facts of the run it was made from")
+    parser.add_argument("--frames", type=float, required=True, help="no new round after this many")
+    parser.add_argument("--rows", required=True, help="the rows are added here")
+    parser.add_argument("--seed", type=int, default=1)
+    parser.add_argument("--cores", type=int, default=len(os.sched_getaffinity(0)))
+    args = parser.parse_args()
+    import facts
+    import workers
+    run, archive, settings, _ = dreams.opened_start(args.start)
+    stood_in = rooms_until(facts.reader(args.history), run, int(archive.rows[len(archive.rows) - 1]))
+    with workers.pool(args.cores) as pool:
+        rows = ask(archive, settings, stood_in, 0, args.seed, args.frames, functools.partial(pool.map, chunksize=math.ceil(BATCH / args.cores / 2)), functools.partial(print, flush=True))
+    with Path(args.rows).open("a") as file:
+        file.writelines(json.dumps(row) + "\n" for row in rows)
+
+
+def rooms_until(connection, run, last):
+    """The rooms the run's saves stood in, up to this save."""
+    import facts
+    from places import read
+    places = {place for _, (rows, there) in facts.columns(connection, run, "saves", ("row", "place")) for row, place in zip(rows, there) if row <= last}
+    return {room_of(read(place)) for place in places}
+
+
+if __name__ == "__main__":
+    main()

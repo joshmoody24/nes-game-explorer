@@ -123,9 +123,9 @@ def test_what_only_few_saves_got_through_with_is_doubtful_beside_the_one_that_ho
 
 def test_a_save_that_gets_through_either_way_speaks_for_neither():
     question = Question("which", "", tuple(Start(k, World((WALL - 1, 0, 0, 0, k, *[0] * 15), lambda m: True)) for k in range(9)), opened, "", (ALL,), 100)
-    answer, _ = dreams.compared(question, 1, {KEY}, [dreams.Win(0, {KEY: (0, 5, 1)}, False)], 90, map)
+    answer = dreams.compared(question, 1, {KEY}, [dreams.Win(0, True, {KEY: (0, 5, 1)}, False)], 90, map)
     assert answer.through == answer.through_unchanged > 9 and (answer.saves_for, answer.saves_against, answer.lines_for, answer.chance) == (0, 0, 0, 1)
-    other, _ = dreams.compared(question._replace(starts=tuple(s._replace(world=s.world._replace(gives=lambda m: m[KEY] == 0)) for s in question.starts)), 1, {KEY}, [dreams.Win(0, {KEY: (0, 5, 1)}, False)], 90, map)
+    other = dreams.compared(question._replace(starts=tuple(s._replace(world=s.world._replace(gives=lambda m: m[KEY] == 0)) for s in question.starts)), 1, {KEY}, [dreams.Win(0, True, {KEY: (0, 5, 1)}, False)], 90, map)
     assert (other.saves_for, other.saves_against) == (0, 9)
 
 
@@ -269,5 +269,25 @@ def test_arriving_counts_the_frames_of_every_look():
     world = World((WALL - 1, 0, 0, 0, 0), lambda m: True)
     right, b = PRESSES.index(RIGHT), PRESSES.index(B)
     assert right in BUTTONS and b in BUTTONS
-    assert arrives(world, [right, b, right, right], opened) == (True, 8 + 180)
-    assert arrives(world._replace(falls_back=True), [right, b, right], opened) == (False, 12 + 2 * 180)
+    assert arrives(world, [right, b, right, right], opened) == (world._replace(memory_=(BEHIND, 0, 0, 0, arrives(world, [right, b], opened)[0].memory_[LUCK])), 8 + 180)
+    assert arrives(world._replace(falls_back=True), [right, b, right], opened) == (None, 12 + 2 * 180)
+
+
+def test_more_is_better_so_who_has_enough_isnt_asked_and_nobody_is_lent_less():
+    """Half of the saves hold 6 shots and get through by themselves."""
+    own, takes_five = {SHOTS: [0, 6] * 10}, lambda m: m[SHOTS] >= 5
+    question = Question("which", "", tuple(Start(k, World((WALL - 1, 0, shots, 0, k, *[0] * 15), takes_five)) for k, shots in enumerate([0, 6] * 10)), opened, "", (ALL,), MOST, more=True)
+    maybe = dreams.compared(question, 1, {SHOTS}, [dreams.Win(0, True, {SHOTS: (0, 9, 5)}, False)], 100, map)
+    assert maybe.through_unchanged == 0 and maybe.saves_for == 10
+    assert all(value > 6 for seed in range(50) for byte, value in dreams.drawn(question, np.random.default_rng(seed), [6] * BYTES).items())
+    assert asked(takes_five, own=own).said == NOTHING
+
+
+def test_what_was_used_up_on_the_way():
+    class Toll(World):
+        def press(self, button):
+            after, m = super().press(button), self.memory_
+            return after._replace(memory_=after.memory_[:SHOTS] + (m[SHOTS] - 5,) + after.memory_[SHOTS + 1:]) if m[X] == WALL and after.memory_[X] == BEHIND else after
+    question = Question("which", "", tuple(Start(k, Toll((WALL - 1, 0, 0, 0, k, *[0] * 15), lambda m: m[SHOTS] >= 5)) for k in range(9)), opened, "", (ALL,), MOST)
+    maybe, = dream(question, 1).maybes
+    assert maybe.least == maybe.spent == {SHOTS: 5}
