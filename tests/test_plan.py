@@ -170,6 +170,7 @@ def test_a_bet_on_a_pick_up_says_nobody_picked_it_up(archive):
     made, _ = told(archive)
     bet = next(card for card in made.known if card.kind == "rise" and not card.done)
     assert "goes up by 6   (a bet: nobody picked it up who came from room 0,0, about" in made._said_card(bet)
+    assert "(by trips 1,200 times, about" in made._said_card(bet._replace(arrivals=1_200, done=True))
 
 
 def test_a_real_save_behind_the_door_closes_the_goal(archive):
