@@ -648,6 +648,7 @@ class Policy:
     item_age: bool
     odd_tries: bool
     learn_skills: bool
+    try_lasts_on: bool
     keep_saves: int
     keep_rule: str = keep.RULE  # older runs pinned older rules (keep.rule_of)
 
