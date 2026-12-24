@@ -54,7 +54,7 @@ def _built(knobs):
         (folder / "rooms.h").write_text(f"static const unsigned char ROOMS[12][240] = {{\n{cells}}};\n")
         flags = [f"-D{name}={value}" for name, value in knobs]
         run = functools.partial(subprocess.run, cwd=folder, check=True)
-        run(["cc65", "-t", "none", "-O", "-g", "-I", folder, *flags, HERE / "world.c", "-o", "world.s"])
+        run(["cc65", "-t", "none", "-O", "-g", "-W", "-const-comparison", "-I", folder, *flags, HERE / "world.c", "-o", "world.s"])
         run(["ca65", "world.s"])
         run(["ca65", HERE / "start.s", "-o", "start.o"])
         run(["ld65", "-C", HERE / "nes.cfg", "start.o", "world.o", "none.lib", "-Ln", "labels", "-o", "tiny.nes"])
