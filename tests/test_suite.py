@@ -80,11 +80,18 @@ def test_a_spot_lost_every_time_is_called_bad_within_the_hour():
     assert all(spot in judged(raced(rng, 60, {spot: 0}))[0] for spot in (0, 7, 11) for _ in range(20))
 
 
-def test_how_often_half_as_fast_would_show_is_what_it_says():
-    rng = np.random.default_rng(0)
-    bar = suite.bar_for([60] * 17)
-    lost = rng.random((4000, 60)) >= suite.HALF_AS_FAST
-    assert np.mean([suite.as_few(60 - int(its), 60) <= bar for its in lost.sum(1)]) == pytest.approx(suite.seen_half_as_fast(60, bar), abs=0.03)
+def test_the_smallest_slowdown_shown_is_the_one_that_shows_4_times_in_5():
+    """In races played out second by second, at one spot of 17 and by the mean over all."""
+    rng, main, bar = np.random.default_rng(0), suite.Pace(60, 60, 5400), suite.bar_for([50] * 17)
+    def won(slower, races, spots):
+        """(won, lost) at each spot of each race, a change won_by says that share of duels for against main's pace."""
+        ends = rng.binomial(60, suite.decided(1, 90, main, slower), (races, spots))
+        mine = rng.binomial(ends, suite.won_by(slower))
+        return np.stack([mine, ends - mine], -1)
+    at_one, together = float(suite.shown_at((60, 90, main), bar)[:-1]), float(suite.shown_together({(f"spot {k}", "alone"): (60, 90, main) for k in range(5)})[:-1])
+    bad = lambda slower: np.mean([suite.as_few(int(w), int(w + l)) <= bar for (w, l), in won(slower, 4000, 1)])
+    worse = lambda slower: np.mean([suite.says_worse({(f"spot {k}", "alone"): suite.score(*its) for k, its in enumerate(race)}) for race in won(slower, 1000, 5)])
+    assert bad(at_one) > 0.72 and bad(at_one - 0.4) < 0.75 and worse(together) > 0.75 and worse(together - 0.1) < 0.8 and together < at_one
 
 
 def test_the_mean_counts_each_spot_once_and_the_red_doors_as_one():
@@ -109,8 +116,37 @@ def test_main_fell_where_it_passes_5_times_rarer_than_it_did_and_not_by_luck():
 
 def test_a_spot_says_when_it_cant_show_harm():
     bar = suite.bar_for([24] * 17)
-    assert "CAN'T SHOW HARM" in suite.harm_shown(120, suite.Pace(18, 1, 1212), bar) and "CAN'T" in suite.harm_shown(120, suite.Pace(5, 5, 60), bar)
-    assert "half as fast would show" in suite.harm_shown(120, suite.Pace(24, 17, 249), bar)
+    shown = lambda main: suite.shown_at((main.forks, 120, main), bar)
+    assert shown(suite.Pace(18, 1, 1212)) == shown(suite.Pace(5, 5, 60)) == "none up to 10x" != shown(suite.Pace(24, 17, 249))
+    assert suite.shown_at((41, 90, suite.Pace(41, 2, 3592)), suite.FALSE_ALARMS) == "none up to 10x"  # two passes are too few for any number, the spot alone too
+
+
+def slowdowns(text):
+    """{the first words of a verdict's line: the smallest slowdown it names}"""
+    return {line[:27].strip(): line.split("could have shown: ")[1].split(",")[0].split(" |")[0].split(" [")[0] for line in text.splitlines() if "could have shown: " in line}
+
+
+def test_what_the_change_won_shows_nothing_of_harm(kept_here):
+    """10 v 0 at five spots where main never passes: a slower change would have looked the same as main there."""
+    names = [f"new{k}" for k in range(5)]
+    kept_here([line for name in names for line in played(name, [(5, None)] * 10)], {"now": {"spots": [[name, "crowd"] for name in names]}})
+    assert set(slowdowns(suite.verdict(["now"])).values()) == {"none up to 10x"}
+
+
+def test_the_same_duels_show_less_among_many_spots_and_a_mean_over_one_spot_shows_nothing(kept_here):
+    names, even = [f"new{k}" for k in range(17)], [(5, None), (None, 5)] * 15
+    kept_here([line for name in names for line in played(name, even)], {"now": {"spots": [[name, "crowd"] for name in names]}})
+    among = slowdowns(suite.verdict(["now"]))
+    kept_here(played("new0", even), {"now": {"spots": [["new0", "crowd"]]}})
+    alone = slowdowns(suite.verdict(["now"]))
+    one, many, together = (float(its.rstrip("x")) for its in (alone["new0 crowd"], among["new0 crowd"], next(its for name, its in among.items() if name.startswith("OVERALL"))))
+    assert together < one < many and next(its for name, its in alone.items() if name.startswith("OVERALL")) == "none up to 10x"
+
+
+def test_a_race_without_a_duel_names_no_slowdown(kept_here):
+    kept_here([], {"now": {"spots": [["new", "crowd"]]}})
+    text = suite.verdict(["now"])
+    assert slowdowns(text) == {} and "new crowd: nothing is known there" in text
 
 
 def test_mains_past_is_every_fork_of_plain_main_at_the_same_start_and_seconds():
@@ -369,7 +405,7 @@ def test_the_duels_said_to_show_harm_do(kept_here):
     needed = suite.duels_to_see(2, 90, main)
     ends = 1 - np.exp(-90 / 90 * 1.5)
     decided = rng.binomial(needed, ends, 4000)
-    lost = [suite.as_few(int(rng.binomial(its, suite.HALF_AS_FAST)), int(its)) <= suite.FALSE_ALARMS for its in decided]
+    lost = [suite.as_few(int(rng.binomial(its, suite.won_by(2))), int(its)) <= suite.FALSE_ALARMS for its in decided]
     assert 0.75 < np.mean(lost) < 0.9 and suite.duels_to_see(1.5, 90, main) > needed and suite.duels_to_see(2, 90, suite.Pace(5, 0, 450)) is None
 
 

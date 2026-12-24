@@ -12378,14 +12378,14 @@ Limits: frozen archives of one game; most counts are 2-5 seeds; the fork shares 
 
 ## P1's Kraid-dead line stands in (14,6) after 3 s; the fork's strong one stands in Brinstar; a fork Ridley-killer stands in the statue room (Dec 23 10:40; tag: two live runs, one look each, the 3-second no-buttons test, routes replayed from power-on; ~/metroid-work/kraid: climb_proof.py, brinstar_strong.py, p1-kill/)
 
-All three stand where they are after 3 s with no buttons (the 8,355M saves of the 03:50 entry fell to (15,6) within 1 s). **(Since Dec 23 13:25 the one test is `metroid.grading.through_the_blocks`, stricter than what follows: only row 13 or above counts, row 14 never.) The test for "through" (coordinator, Dec 23): a Kraid-dead save standing 3 s with no buttons in row 14 with her y above the blocks, under 115 (map row y <= 6 in 16-pixel steps; the blocks lie at y 120-135, and the first number given here, 10, was too loose), or in row 13 or above.** Standing in room (14,6) is not enough: P1's 15823685 is at map row y 13 and under the bubble row. None has both bosses dead; no milestone until a hands-off run has one save with both.
+All three stand where they are after 3 s with no buttons (the 8,355M saves of the 03:50 entry fell to (15,6) within 1 s). **(The one test now is `marks.stands` with the case strong-through-the-blocks of metroid/cases.py, stricter than what follows: only row 13 or above counts, row 14 never.) The test for "through" (coordinator, Dec 23): a Kraid-dead save standing 3 s with no buttons in row 14 with her y above the blocks, under 115 (map row y <= 6 in 16-pixel steps; the blocks lie at y 120-135, and the first number given here, 10, was too loose), or in row 13 or above.** Standing in room (14,6) is not enough: P1's 15823685 is at map row y 13 and under the bubble row. None has both bosses dead; no milestone until a hands-off run has one save with both.
 - **P1 (hands-off), save 15823685, kept at 9,409.2M:** Kraid dead (flag $01), Ridley alive, 30 energy, 2 tanks, 87/95 missiles, Ball, Bombs, Ice Beam. Stored in (14,6) and still there at 1, 2 and 3 s. The route plays again from power-on (29,049 steps, 32.3 minutes, 2 deaths) to the stored save. In the picture (p1-kill/climb-15823685.png, stored and after 3 s) she stands on a bubble-block ledge in the middle of the shaft room, **under a whole row of bubble blocks across the top of the screen, which is probably the bombed floor: so she stands in (14,6) for 3 s but is not through it** (corrected Dec 23 10:45 after the coordinator's read; my first wording said above the floor, argued from her y of 209 against the 235-239 of the saves that fell, which only shows she is higher than those). The re-press agent's reference save wave0-above-floor (unit ~/explorer/runs/kraid-dead-above-floor), which its script graded 'above the floor' by room row <= 14, stands on the same ledge in the same picture (p1-kill/ref-above-floor-wave0.png), the screen scrolled about 13 px differently: so that grade is the same room test as hers and does not show passing the bubble row either. Of three (14,6) saves tried in the same look, two fell to (15,6). It has had no tries yet; whether it gets them is the thing to watch (8 new saves at (14,6) in 9,406-9,409M, all at 30 energy and 0 tries).
 - **The --item-age fork, 10,063M: strong Kraid-dead saves out of the Lair:** 256 saves with 384 energy and 75 missiles in Brinstar rooms (17,6) 31, (18,6) 162, (18,7) 56, (19,7) 7. Those tested in (17,6), (18,6) and (18,7) stand 3 s; the two tested in (19,7) pass through it upwards (in (19,7) at 1 s, (18,7) at 2 s). Save 17830837 in (17,6) plays again from power-on (29,911 steps, 2 deaths): the Kraid kill's own route (ends at 10 energy), then 1,950 steps to 384 energy and 75 missiles; how it refilled is not looked at. Ridley alive. The fork is not hands-off proof (its option was switched on in the middle of P1's run).
 - **The fork, 10:17: a Ridley-killer in the statue room (2,4):** save 20352668, Ridley dead, Kraid alive, 12 energy, 3 tanks, 0/130 missiles, items 0x93; "Ridley's statue raised" in the holds file. Standing 3 s. Weak, and the way past the statues needs both bosses.
 
 ## --odd-tries holds up in normal play from whole archives, --even-draw doesn't; worth trying in a long run, not yet shown faster (Dec 23 ~11:50; tag: 144 forks, choice of saves as in a run, marks first; ~/metroid-work/songs/MARKS-crowd.md)
 
-Follows "Work songs dropped" above, where every try started at the spot. Here nothing is aimed. 12 forks an arm a spot, one worker; passes per million frames (forks that passed); ranges by redrawing forks.
+**(Later that day: its forks at the first shaft, the lava and the Lost Woods kept no saves, so their passes can't be checked. Played again: "The suite counted passes that weren't".)** Follows "Work songs dropped" above, where every try started at the spot. Here nothing is aimed. 12 forks an arm a spot, one worker; passes per million frames (forks that passed); ranges by redrawing forks.
 
 | | main | --odd-tries | --even-draw | odd v main | even v main |
 |---|---|---|---|---|---|
@@ -12972,3 +12972,79 @@ Do tries that drop their line's button habits kill Ridley sooner, or cost kills?
 - **Size, average bytes a state, samples packed again (by the reviewer, on local facts files):** OC2 1,490 with the one it took, 932 with the newest; OR5 1,371 and 761. Wrong in 13 of 17 local files that hold several dictionaries (some are copies of one another).
 - **Mended:** the one trained last. What a run plays and keeps is the same; states already packed stay as they are and stay readable. Not measured: what it saves a long run in memory or disk.
 - **Beside it:** a program that switched databases went on packing with the last one's dictionary, and such a state can't be read again. No lost save is known of; `starts.py` had mended it by hand in two places. Now another database gets its own packer.
+
+## The suite counted passes that weren't: 0 of 237 stored ones at the first shaft were true. No decision turns round, but some checks for harm are lost (Dec 23; tag: every stored pass of the suite's races to Dec 23 14:00 asked again by today's check, on the unit; tables by code: ~/metroid-work/suite-close/findings.py from ~/metroid-work/trial/stands/recount-all.md)
+
+**The fault.** A pass was one look at one moment's memory: the top of a jump past the mark, or a player already dying behind it, won the duel. **Since d3bee44** a pass is a save that still stands past the mark 3 s later with no buttons (`marks.stands`), is stored so that anybody can ask again, and doesn't come from a try that died and restarted. A race refuses a spot without stored states that are truly past it and ones that only look so.
+
+**Which graders were wrong.** All spots together: 5213 passes counted; 4665 have a stored save that can be asked: 3798 still there after 3 s, 867 not; 548 can't be asked. Spots where no pass at all can be asked are left out of the table (201 of those 548). The last column is written by hand.
+
+| spot | stored passes | of them still there 3 s later | passes with no stored save, or no such spot now: can't be asked | what the false ones were |
+|---|---|---|---|---|
+| first-shaft | 237 | 0 | 87 | tops of jumps from the platform below, and deaths |
+| first-metroids | 80 | 0 | 2 | falling into the acid; now only dry ground counts |
+| lair-climb | 154 | 1 | 9 | tops of jumps, and deaths |
+| missiles-along-row-7 | 36 | 3 | 0 | in the lava at the mark's edge; now only dry ground counts |
+| lost-woods-habits | 9 | 4 | 0 | Link dies there |
+| lost-woods | 21 | 10 | 3 | Link dies there |
+| lost-hills | 4 | 2 | 0 | Link dies there |
+| lost-hills-habits | 91 | 46 | 0 | Link dies there |
+| lava-corridor | 423 | 265 | 74 | knocked back into the lava, or dying; now only the far bank counts |
+| strong-toward-kraid | 73 | 53 | 0 | weak a moment later, or back above the blocks |
+| to-lost-woods | 246 | 195 | 0 | Link dies there |
+| to-first-shaft | 256 | 206 | 0 | dead at once, or back out of the door |
+| beam-door | 82 | 77 | 0 | she dies there |
+| bombs-door | 113 | 108 | 0 | she dies there |
+| to-statues | 252 | 248 | 8 | she dies there |
+| missiles-to-door | 338 | 335 | 37 | she dies there |
+| elevator-shaft | 243 | 241 | 8 | back under the floor |
+| ridley | 644 | 641 | 12 | she dies with him |
+| first-castle | 128 | 128 | 69 |  |
+| world-1-2 | 396 | 396 | 20 |  |
+| dungeon-with-sword | 34 | 34 | 10 |  |
+| kraid | 737 | 737 | 8 |  |
+| bombs-door-f1 | 68 | 68 | 0 |  |
+
+- **Found in review and mended before it landed:** a restart beyond the wall counted as a pass; a pass out of an open doorway was refused; the recount paired forks by their order in the file; a race voided for an unstored pass never reached the ledger.
+- **The same fault outside the suite, mended too:** --stop-when stopped a run at a jump's top or beside a dying winner; MILESTONE lines and the furthest save believed one moment as well. All three ask `marks.py` now (438d64d to 80d3f3f). `wall.py`'s "reached the goal" still counts looks past, not passes.
+- **Announced boss kills: none shown false; nine lines can't be checked** (~/metroid-work/trial/stands/kills.md), as nothing of them is stored any more or nobody living descends from them. Two of the nine are OR3's Ridley at 1,285M and F1's at 3,445M; of 40 saves from other Ridley kills in each run, 40 and 33 stand.
+- **A death that restarts (asked Dec 23):** in SMB the game goes on without START, so the explorer never marks the restart (0 of 3,016 seen). None of what came after stood past a mark, and all 524 stored SMB passes are true. In Metroid 99 of 165 restarts from P1's weak saves went unmarked, and none of those 99 tries offered a save afterwards.
+
+**Which past results lose their ground.** A false pass ended its fork, which might have passed later: the third column is the least that is true. Lost means unknown, never "no effect". "Stands" for a check for harm means only that it still shows none, on the duels left.
+
+| result | duels won v lost, as counted then | by passes with a stored save that is still there after 3 s | does the decision stand? |
+|---|---|---|---|
+| counters rule (built in): Ridley, its judged race (18 v 0) and the one before | 22 v 1 | 22 v 1 | **stands**: it rests on this row |
+| its harm check: lava, aimed | 16 v 18 | 14 v 14 | stands, on fewer duels |
+| its harm check: Lost Woods from power-on | 15 v 16 | 11 v 12 | stands, on fewer duels |
+| its harm check: first missiles, SMB 1-2, first shaft from power-on | 56 v 45 | 56 v 45 | stands |
+| --proven-health: strong saves toward Kraid | 69 v 4 | 52 v 1 | stands (not merged; --keep-unmatched is to take its place) |
+| its lava, aimed | 58 v 63 | 54 v 47 | stands |
+| its Lost Woods from power-on | 19 v 10 | 18 v 6 | stands |
+| its row 7, aimed | 15 v 14 | 0 v 1 | **this check is lost**: nothing is known there |
+| its first shaft from power-on, Kraid, Ridley | 41 v 34 | 41 v 34 | stands |
+| its bomb shop (Zelda) | 35 v 36 | 0 v 0 | **this check is lost**: that spot is gone, so its passes can't be asked |
+| --judge-moments (built in): its judged race, from power-on | 57 v 31 | 51 v 30 | **stands** |
+| its harm check, 25 versions | 75 v 66 | 50 v 46 | stands, on fewer duels; nothing is known at the first shaft, the lava and the Lair's climb |
+| --item-age (an open option): the Lost Woods from power-on, both races | 32 v 35 | 23 v 31 | still open |
+| its first shaft, crowd and aimed | 7 v 6 | 0 v 0 | **lost**: nothing is known there |
+| --mend-map: from power-on, for harm | 80 v 69 | 56 v 40 | it stays off for another reason (not safe over long runs); of its Metroid part, 28 v 23, 6 v 2 is left |
+| --extra-saves (dropped): every spot | 37 v 56 | 31 v 35 | stays dropped: the lead it was tried again for (row 7) didn't come back |
+| --refill-prior: every spot of its hour | 52 v 36 | 33 v 19 | deleted since |
+| --borrow-habits: every spot of its hour | 159 v 109 | 100 v 75 | deleted since |
+| --borrow-habits --even-draw: first shaft, first Metroids | 38 v 14 | 0 v 0 | deleted since; these legs were worth nothing |
+| --lend-even v --lend-once: first Metroids | 32 v 11 | 0 v 0 | deleted since; the same |
+| --lend-even v neither: first shaft, the Lair's climb | 20 v 27 | 0 v 0 | deleted since; the same |
+
+**--odd-tries played again, by passes that stand** (Dec 23 16:34 to 18:09, thinkpad, d3bee44 with it against without it, nothing aimed; marks first: ~/metroid-work/trial/stands/odd/MARKS.md). "The older check" of 11:50, x1.2 at the first shaft, x2.2 in the lava, x2.0 at the Lost Woods, kept no saves there and can't be recounted.
+
+| spot | duels | won by --odd-tries | lost | p: a harmless change wins that few | by the marks | least harm these duels show 4 times in 5 | twice as slow would show | 1.5x as slow would show | --odd-tries' passes | main's passes |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| first-shaft | 41 | 5 | 2 | 0.938 | NOT SHOWN | 11.60x | 11% | 4% | 5 passes in 41 forks, 718s a pass | 2 passes in 41 forks, 1796s a pass |
+| lava-corridor | 24 | 1 | 1 | 0.750 | NOT SHOWN | not even 20x | 0% | 0% | 1 passes in 24 forks, 5606s a pass | 1 passes in 24 forks, 5598s a pass |
+| to-lost-woods | 41 | 20 | 16 | 0.797 | NOT SHOWN | 1.95x | 84% | 43% | 20 passes in 41 forks, 225s a pass | 16 passes in 41 forks, 284s a pass |
+| all three together | 106 | 26 | 19 | 0.884 | NOT SHOWN | 1.80x | 91% | 53% | 26 passes in 106 forks, 527s a pass | 19 passes in 106 forks, 723s a pass |
+
+- **No harm shown, which is not "no harm".** At the Lost Woods twice as slow would have shown 84% of the time, so by the marks it isn't twice as slow there. **First shaft and lava: unknown**, main itself passed 2 of 41 and 1 of 24 forks. For all three together, "not 1.5 times as slow" can't be said (53%; the marks ask 80%).
+- **It stays off, and these duels aren't looked at again.** The next check, and measuring main's true rates before it, are POSTPONED: learned actions may replace the option. Nobody start them.
+- The suite's own bar covers all three spots at once, so its table is stricter: the smallest slowdown the Lost Woods could have shown is 2.3x there.
