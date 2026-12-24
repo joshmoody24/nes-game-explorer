@@ -12,6 +12,8 @@ os.environ["EXPLORER_IN_MEMORY"] = "/no such folder"  # tools/test keeps the tes
 os.environ["EXPLORER_WRITES"] = tempfile.mkdtemp()  # nor into the machine's ledger of writes: a capped test run counts them as its own
 os.environ["EXPLORER_HOME"] = tempfile.mkdtemp()  # nor may a test's job measure or sweep the machine's real folder
 os.environ["EXPLORER_MEMORY_GB"] = "1000"  # nor may other jobs' memory limits keep a test's job from starting
+for ours in ("LONG", "LONG_MINUTES", "WRITE_GB", "WAIT_FOR_MEMORY", "REPORT_TO"):  # what the tests' own tools/capped was told isn't meant for theirs
+    os.environ.pop(ours, None)
 os.environ["EXPLORER_FACTS"] = os.path.join(tempfile.mkdtemp(), "facts.sqlite")  # never a value left in the shell
 
 # These play real chunks in subprocesses (or many real tries), most of the suite's time: tools/test leaves them out,

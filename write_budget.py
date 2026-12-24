@@ -294,10 +294,11 @@ def scope_of(pid):
 
 def _scopes():
     """{running tools/capped scope: (its memory limit, the scope its tools/capped was started in or None)}."""
-    shown = subprocess.run(["systemctl", "--user", "show", "capped-*.scope", "--state=active,deactivating", "-p", "Id", "-p", "MemoryMax"],
+    shown = subprocess.run(["systemctl", "--user", "show", "capped-*.scope", "--state=active,deactivating", "-p", "Id", "-p", "MemoryMax", "-p", "LoadState"],
                            capture_output=True, text=True, check=True).stdout
-    limits = [dict(line.split("=", 1) for line in block.splitlines()) for block in shown.strip().split("\n\n") if block]
-    return {unit["Id"]: (float(unit["MemoryMax"]), scope_of(unit["Id"].split("-")[1])) for unit in limits}
+    units = [dict(line.split("=", 1) for line in block.splitlines()) for block in shown.strip().split("\n\n") if block]
+    running = [unit for unit in units if unit["LoadState"] == "loaded"]  # one that ends as systemd answers is told without its limit, as if it had none
+    return {unit["Id"]: (float(unit["MemoryMax"]), scope_of(unit["Id"].split("-")[1])) for unit in running}
 
 
 def _memory_held(scopes):
