@@ -14227,3 +14227,11 @@ dreams.py asks what one wall needs, edges.py what would let anybody out of a stu
 - **Land the mark for a second death now:** without it each plain run makes a start whose deaths look like roads. Acting.
 - **Claims corrected:** goals and plain both reached a red door in 1 of 3 (first race; doors told to goals); plain found more new rooms (9, 1, 6 against 2, 2, 0; not a marked measure, two runs stopped early). "Five needs named" is five answers to three doors with one need, missiles; four also name energy. "211 bets, none true": 134 of them were hardly tried.
 - **Machines:** 46 of the unit's 50 GB of writes used today; 455 leftover worktrees there.
+
+## 2026-12-24: which amount to lend: the least that did for anybody, or what did for half of them? Neither alone (tag: first look; 27 worlds with a known truth, 30 seeds each, and the eight known walls; ~/metroid-work/architecture/dreams-amounts.md)
+Asked because 5 missiles, lent without the energy to stand at a red door, got 3 of 20,800 through. The change (branch goals-door) lends what did for half of the winners, and what most of them needed beside it. Not on main.
+- **The eight walls hold** (seed 21): the true need at all eight, no new false name. P1's red door says 6 missiles, true is 5.
+- **Where something slips by now and then it is far better:** 0 or 11 right of 30 before, 30 now, in four worlds.
+- **Where a door is hard to open it is wrong:** 5 shots and 1 press in 30: 30 right before, 0 now, with amounts to 20. Better with more than 5: says 7 in 30 of 30. Winners there kept more than they needed, as their luck hung on their buttons.
+- **All worlds, dreams.py:** right 358 -> 429 of 810, wrong 180 -> 181. The sum looks good and hides the new kind of mistake.
+- **Not checked:** asking the least first and the middle only if that can't say; how often real doors are of either kind.
