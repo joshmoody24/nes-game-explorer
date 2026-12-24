@@ -40,15 +40,16 @@ def corridor(monkeypatch):
         before = len(archive.places)
         if there >= 0 and archive.offer(spot(there), f"{there} {holds}".encode(), (holds,), i, path=archive.routes.add(archive.paths[i], b"a"), position=(there, 0)):
             world._note(before, world.starts[i])
-        return [SimpleNamespace(index=k, state=archive.state(k)) for k in range(before, len(archive.places))], SimpleNamespace(frames=100, acquired=[(7, 1)])
+        return [SimpleNamespace(index=k, state=archive.state(k), memory=archive.state(k)) for k in range(before, len(archive.places))], SimpleNamespace(frames=100, acquired=[(7, 1)])
 
     monkeypatch.setattr(trips.World, "one_try", one_try)
     monkeypatch.setattr(workers, "emulator", lambda: SimpleNamespace(memory=lambda state: np.zeros(20, np.uint8)))
+    monkeypatch.setattr(trips, "GAME", SimpleNamespace(alive=lambda memory: not memory.endswith(b" -1"), long_try_factor=trips.GAME.long_try_factor))
     monkeypatch.setattr(trips.marks, "lasts", lambda emulator, state, test: state.split()[1] != b"0")
     return begun
 
 
-SETTINGS = explorers.Settings(hoard_list="9")
+SETTINGS = explorers.Settings(hoard_list="9" + trips.hoard.PROVEN)
 walk = lambda savers, errand, most=1_000_000, seed=0: trips.trip(savers, errand, SETTINGS, most, (seed, 0, 0))
 
 
@@ -63,6 +64,16 @@ def test_a_trip_ends_with_its_first_arrival_and_tells_what_each_step_took(corrid
 def test_the_dead_dont_get_any_further(corridor):
     came = walk([saver(3, 0)], errand(), 20_000)
     assert came.arrival is None and came.worked == {(room(0), room(1)): 0} and {x // WIDE for x, _ in corridor} == {0}
+
+
+def test_who_is_at_game_over_stands_nowhere(corridor):
+    assert walk([saver(1, -1)], errand(), 1_000).arrival is None and {x for x, _ in corridor} == {1}
+
+
+def test_what_the_way_asks_for_is_no_strength():
+    settings = explorers.Settings(hoard_list=",".join(entry + trips.hoard.PROVEN for entry in ("9", "10")) + ",11")
+    assert trips.strength((5, 3, 700), settings, errand(needs=((0, 5),))) == 3
+    assert trips.strength((5, 3, 700), explorers.Settings(hoard_list="9,10,11"), errand()) == 0
 
 
 def test_who_holds_too_little_is_no_longer_on_her_way(corridor):
@@ -85,7 +96,7 @@ def test_old_buttons_are_pressed_from_an_old_road_half_the_time(corridor):
     told = [told for _, told in corridor]
     assert 0.3 < sum(map(bool, told)) / len(told) < 0.7 and set(b"".join(filter(None, told))) == set(stretch.buttons)
     corridor.clear()
-    walk([saver(0, 5)], errand(Roads([stretch], [[(spot(5), 0), (spot(12), 7)]], room(3))), 1_000)
+    walk([saver(0, 5)], errand(Roads([stretch], [[(spot(5), 0), (spot(12), 7)]], room(3))), 400)  # too short to come upon it
     assert not any(told for _, told in corridor)
 
 

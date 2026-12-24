@@ -19,6 +19,7 @@ import trips
 import workers
 from archive import Archive
 from cards import AT, Card
+from routes import ROOT
 from states import Store
 from test_replayed_equals_live import SEEDS, X, Killed, Script, assert_same_archive, begun
 
@@ -165,9 +166,16 @@ def test_a_frame_of_an_old_road_is_as_dear_as_the_way_from_its_far_end_was_to_th
     assert errand.dear == 160 / 16 and frames == 16
 
 
-def test_the_nearest_go_and_those_stronger_from_further_back():
-    able = [(1, [-2], "near and weak"), (1, [-3], "near"), (5, [-3], "no stronger"), (9, [-7], "far and strong")]
-    assert list(goals.in_layers(able)) == ["near", "far and strong", "near and weak", "no stronger"]
+def test_the_strongest_go_of_equals_the_nearest_and_who_can_by_an_old_road(monkeypatch):
+    monkeypatch.setattr(goals.marks, "lasts", lambda emulator, state, test: state != b"dying")
+    monkeypatch.setattr(workers, "emulator", lambda: None)
+    archive = Archive(states=Store(None), hoard_list="9*,10*".replace("*", goals.hoard.PROVEN))
+    for x, state, holds in ((4, b"near", (5, 1)), (0, b"far", (5, 3)), (5, b"nearer", (5, 3)), (2, b"dying", (5, 9)), (1, b"unarmed", (4, 9)), (12, b"no old road", (5, 9))):
+        archive.offer(("scroll", x // 4, 0, x, 0), state, tuple(map(float, holds)), path=archive.routes.add(ROOT, b"a"), position=(x, 0))
+    old = roads.Roads([roads.Stretch(b"", (0, 0), b"ab")], [[(("scroll", 0, 0, 0, 0), 0), (("scroll", 1, 0, 4, 0), 1), (("scroll", 2, 0, 8, 0), 2)]], room(2))
+    errand = trips.Errand(room(2), {room(0): (20, room(1)), room(1): (10, room(2)), room(3): (1, room(2))}, old, room(2), ((0, 5),), ((0, 5),), ())
+    settings = type("Settings", (), {"hoard_list": archive.hoard_list})
+    assert [saver.start for saver in goals.who_goes(archive, settings, {AT: room(0), "9": 5}, errand)] == [2, 1, 0]
 
 
 def test_an_arrival_its_buttons_dont_lead_to_is_refused(playing, monkeypatch):
