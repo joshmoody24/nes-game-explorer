@@ -15,7 +15,7 @@ import facts
 import go_explore
 import replay
 
-REPLAYED = {"place_grain": 1, "keep_saves": None}  # what a replay of the old chunks reads of the policy, and what a policy without it means
+REPLAYED = {name: getattr(go_explore.Settings, name) for name in go_explore.PLACED_BY} | {"keep_saves": None}  # what a replay of the old chunks reads of the policy, and what a policy without it means
 
 
 def fork(source, run, target, name, why, flags):

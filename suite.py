@@ -58,6 +58,7 @@ from pathlib import Path
 
 import marks
 import write_budget
+from suite_fork import is_alone_file
 
 HERE = Path(__file__).resolve().parent
 EXPLORER = Path(os.environ.get("EXPLORER_HOME", Path.home() / "explorer"))  # everything of ours on a machine (write_budget.py)
@@ -384,6 +385,7 @@ def race(name, idea, against, chosen, tier, changes, developed_on=()):
     began = time.monotonic()
     if missing := [version.name for version in chosen if version.start and not Path(version.start).exists()]:
         raise SystemExit(f"this machine has no start for {', '.join(missing)}: python suite.py starts, or leave them out with --only")
+    refuse_places_of_another_kind((idea, against), chosen)
     suite_code()  # before the lanes, which would each make the copy
     prove_marks(chosen)
     minutes, broken = MINUTES[tier], []
@@ -875,6 +877,15 @@ def make_state(name, enter, path):
     from emulator import Emulator
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(enter(Emulator(os.environ["QUICKNES_CORE"], game.load(name).rom)))
+
+
+def refuse_places_of_another_kind(arms, chosen):
+    """A crowd start is a run's archive with its places as they were: an arm that names places otherwise couldn't go on from it."""
+    from go_explore import PLACED_BY
+    naming = {f"--{name.replace('_', '-')}" for name in PLACED_BY}
+    crowds = [version.name for version in chosen if version.start.endswith(".sqlite") and not is_alone_file(version.start)]
+    if crowds and (asked := sorted(naming & {flag.partition("=")[0] for arm in arms for flag in arm.flags})):
+        raise Refused(f"{' and '.join(asked)} can't be raced from {', '.join(crowds)}: those archives' saves have their places already. --kinds alone,power-on files them anew")
 
 
 def main():

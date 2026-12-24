@@ -240,11 +240,10 @@ def look(path, run, group, goal="", steps=None, options=(), supplies_named=(), t
 def as_the_run_plays(connection, run, options, supplies_named):
     """(the settings of the run's tries with its latest hoard list, its keep rule, its proven supplies' bytes, what to know about these)."""
     policy, notes = facts.policy(connection, run), []
-    known = {field.name for field in dataclasses.fields(go_explore.Policy)} | set(getattr(go_explore, "BUILT_IN", ()))
+    known = known_options()
     if missing := sorted(name for name, on in policy.items() if on is True and name not in known):
         notes.append(f"the run played with {', '.join(missing)}, which this code doesn't have: --code <the run's checkout>")
-    flags = [f"--{name.replace('_', '-')}" for name, on in policy.items() if on is True and name in {f.name for f in dataclasses.fields(go_explore.Policy)}]
-    args, settings = go_explore.parse_arguments(["wall", *flags, "--place-grain", str(policy.get("place_grain", 1)), *options])
+    args, settings = go_explore.parse_arguments(["wall", *flags_of(policy), *options])
     listed = facts.latest_hoarding(connection, run)[1]
     here, before = proven_in(connection, run), proven_before(connection, run)
     if before - here:
@@ -258,6 +257,19 @@ def as_the_run_plays(connection, run, options, supplies_named):
     settings, _ = go_explore.player_settings(workers.emulator(), GAME.start_game(workers.emulator()), dataclasses.replace(settings, hoard_list=listed))
     rule = go_explore.policy_of(args).keep_rule if options else last_rule(connection, run, policy)
     return settings, rule, sorted(map(int, supplies_named)) or sorted(here | before), notes
+
+
+def known_options():
+    return {field.name for field in dataclasses.fields(go_explore.Policy)} | set(getattr(go_explore, "BUILT_IN", ()))
+
+
+def flags_of(policy):
+    """The go_explore flags that make tries and places as under policy, for this code or the older one of --code."""
+    if policy.get("game_position") and "game_position" not in known_options():
+        raise SystemExit("this run's places go by the game's own position bytes, and this code can't read those: --code <the run's checkout>")
+    fields, flag = {f.name for f in dataclasses.fields(go_explore.Policy)}, lambda name: f"--{name.replace('_', '-')}"
+    placed = [part for name in getattr(go_explore, "PLACED_BY", ("place_grain",)) if name in policy for part in (flag(name), str(policy[name]))]
+    return [flag(name) for name, on in policy.items() if on is True and name in fields] + placed
 
 
 def proven_in(connection, run):

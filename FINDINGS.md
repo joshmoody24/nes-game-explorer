@@ -13330,3 +13330,31 @@ For --proven-stays, junk listed is too low: those files don't say which bytes in
 - Energy is counted in tens here, as the byte is stored. P3's own archive wasn't judged again yet when this was written.
 
 **Checks:** quick tests; twelve deliberate breaks each fail a test; a fifth of the made-up runs that compare live with replayed play with it; on 032e359 refA and refB unchanged. The timer mend (a35fb53) had passed its own tests and test_chain's quick ones when this was written; its full check is the structure gate's.
+
+## Position given at the start: filing again is gone, and a young run's bytes can't be trusted (Dec 23 evening; tag: 5 Zelda runs replayed, about 100 looks at stored runs; F1's history broke off after 20M, Z2's after 40M, Z1's after 80M at a cap on disk writes; branch position-simple, --game-position, off by default)
+
+How a run by the game's own position works now: `find_game_position.py` finds the bytes in any stored run, and a new run is given them at its start and keeps them. Before, a run looked for them itself and filed every save again at each new answer.
+
+- **What filing again dropped** (Zelda, seeds 301-305, first filing at 5M frames, every save of that moment played again from power-on): 37-41% of the live saves, all but one of about 10,100 caught while the screen slid to the next. No item set was lost. 1-7 screens of 63-73 were held only by dropped saves; all were held again at 60M, and so were 71-78% of the 16 px spots. The bigger fault was the lost routes: some live saves couldn't be played from power-on any more.
+- **Finding the bytes:** two draws of 200K steps each, at the same moment of a run. Wrong = over 1 point more of the steps misplaced or merged than by the best bytes known, on play from grown runs.
+
+| run | both draws the same, and wrong | the draws differ, or nothing found | both the same, and right |
+|---|---|---|---|
+| Metroid OR3 | 5, 10, 20M | 40, 80M | 104M |
+| Metroid P1 | 5, 10, 20M | 40, 80, 160M | |
+| Metroid F1 | 5M | 10M | 20M |
+| Zelda Z1 | 5M | 10, 20, 40M | 80M |
+| Zelda Z2 | | 5M | 10, 20, 40M |
+| Mario S1 | 1.25M | | 2.5 to 80M |
+| Mario, four more runs | one at 10M | | three at 10M |
+
+  - A wrong answer here merges 2-65% of the steps. The worst single look (Z1, 40M, one draw of two) took a junk byte: 24-62% misplaced. The tool now looks twice for that reason; I added it after seeing this table, so the table is no test of it.
+  - Frames say little about age: P1 held 2,360 live saves at 160M, F1 25,650 at 20M.
+- **A rule for a run that finds its bytes itself FAILS its written mark:** "stop when two looks at doubling ages file the newest play alike", no wrong bytes accepted in any history. It accepted wrong ones in three of six: OR3 at 10M, P1 at 40M, Z1 at 10M. A run can't see what it hasn't reached. So run.py doesn't scout.
+- **What a run can see later:** its share of "one spot, two pictures" doesn't tell right (1.0-3.4%) from wrong (1.7-10%) in Zelda. A fresh look at the same later play does, in 11 recordings of 11, but those looks were all right themselves.
+- **If the layer byte (cave or ground, which level) is missing:** Zelda merges 2-4% of its steps, but 82-97% of those in caves; Mario 39-86%. The exact picture as the layer splits 45-96%.
+- **Cost:** on the same 600 tries -0.4% instructions a step in Metroid, +0.3% in Zelda (within the error), and tries are over 90% of a chunk's work. The 11% a frame first seen in Metroid was load: two pairs of whole chunks counted by instructions (20M frames, seeds 78, 79) give +2.4% and +4.5%, while the two runs without it differ from each other by 7%: the arms play in different rooms. Two pairs can't show it is under 2%; the same tries say it is about 0.
+- **The mark for a try that died and started over** (suite forks refuse such a pass) is back, by the rule of respawn/RULES.md. Metroid 149 deaths marked and none missed; Zelda none marked in 200 tries, but 2 of 3 dungeon doors after a wait are, wrongly, and a fork then refuses a true pass; Mario's restarts are missed, since he starts again by himself. Measured on the code before this one, with the same rule.
+- **Stored now**, by the tool, from the oldest run of each game (Z1 5.6B frames, F1 4.2B, S1): zelda/, metroid/ and smb/position.txt, for `--game-position stored`. Mario's own answer still merges 4-5% of steps in two recordings: levels that share a map.
+- **Not tested:** any long run on this code. Metroid's bytes on ground older than F1's. Whether starting from known bytes gets a run further: that is what the 300M-frame Zelda run is for.
+- **Scripts:** ~/metroid-work/position-simple (draws/ages.py, looks.py, selfcheck.py, dropped.py, cost/); marks in MARKS.md there.

@@ -120,6 +120,16 @@ def test_only_a_rooms_saves_of_a_past_moment_are_rebuilt_from_their_buttons(run,
     states.use(None)
 
 
+def test_a_run_from_anothers_saves_begins_from_those_it_took_in_not_from_the_first_so_many(tmp_path):
+    connection = facts.connect(tmp_path / "facts.sqlite")
+    source = facts.new_run(connection, "source")
+    run = facts.new_run(connection, "from its saves", parent_run=source, start_kind=facts.RUN_SAVES)
+    with connection:
+        connection.executemany("INSERT INTO states (run, row, state) VALUES (?, ?, ?)", [(source, row, states.pack(bytes([row]))) for row in (3, 5, 8)])
+        facts.append(connection, "saves", {"run": [source] * 3 + [run] * 3, "row": [3, 5, 8, 0, 1, 2], "x": [0] * 6, "came_from": [None, None, None, 8, 5, None]})
+    assert sorted(starts.first_states(connection, run)) == [(0, bytes([8])), (1, bytes([5]))]
+
+
 def test_a_start_opens_though_the_class_it_had_judged_with_is_gone(monkeypatch):
     archive = Archive(states=states.Store(None))
     with monkeypatch.context() as then:
