@@ -13761,3 +13761,9 @@ So Z1's middle is 6 questions against 12, OR3's 23 against 27: the mark asked fo
 - Limits: which locks exist is hindsight; Kraid's and Ridley's need (200 energy) is my guess; Zelda had too few firsts to judge.
 
 **So:** don't build a wall list from tries. Let a sweep or dreams name the locks; the goal rule is good enough for a first loop, once failures report back. A grading fault (dates of a lock's far side) was mended after the first tables; rule and marks stayed.
+
+## The story and its carrier are dropped by their own mark: runs rarely wait for things that lie on different lines (Dec 24 ~01:03; tag: offline, stored facts, marks first; ~/metroid-work/rival-tiers/MARKS.md)
+- **Claim 2, missed.** Share of frames in which a run had found all a next step needs but no live save held it together: P1 33%, OR3 0%, F1 0%, P4 0%; together 12.2% (mark: a third). Nearly all is one wait, P1's two bosses dead on different lines.
+- **Claim 3:** what other lines hold and the story lacks was real in P1 and OR3 (30 of 57 and 27 of 47 by the stricter count); Z1 lists nothing, so the carrier would sleep there.
+- **After the marks, a look:** no live save with 200+ energy (and all else he needs) stood in Kraid's room for 40% of all frames since the first got there, with 100+ for 24%. What runs wait for looks like strength at a known room, not things to be collected. The share hangs on the number chosen.
+- **For whoever builds a relay:** ten failed presses throw a good spot (4.4% a press) away 64% of the time; go on from the strongest of several arrivals, not from the first (untested).
