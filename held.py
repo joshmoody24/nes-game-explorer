@@ -4,9 +4,10 @@ stopped a run from losing what it had, and each such loss was found late and by 
 
 A row is (what, at least, among) -> [live saves holding at least that much of a thing among those holding another (None: not counted this chunk),
 the most so far, since when it is nearly gone or not counted]. Supplies, items, kills and buttons all become rows, and no row is ever dropped.
-Not watched: single rooms, groups of three items (pairs are), kills of a stored run (a retired save's state is gone).
+Not watched: single rooms, groups of three items (pairs are), kills of a stored run (a retired save's state is gone), and where a thing has
+more than CUTS amounts, those between two doublings: of a supply, and of an item counter within a group.
 
-of_stored_run gives the rows at each chunk's end of a stored run, by the supplies its judge was sure of last.
+of_stored_run gives the rows at each chunk's end of a stored run, by the supplies its judge was sure of last; what saves it was given at its start held and lost within the first chunk only the live run saw.
 """
 import json
 import traceback
@@ -51,16 +52,16 @@ def live_columns(archive, emulator=None):
             if "&" in entry:
                 groups.add(label(entry))
     if emulator and GAME.milestones:  # every state, ~16 us a save: a run may hold kills it wasn't seen to make
-        done = np.array([[test(memory) for test in GAME.milestones.values()] for memory in map(emulator.memory, map(archive.state, live.tolist()))], bool)
+        done = np.array([[test(memory) for test in GAME.milestones.values()] for memory in map(emulator.memory, map(archive.state, live.tolist()))], bool).reshape(len(live), len(GAME.milestones))
         amounts |= {name: done[:, k].astype(np.float32) for k, name in enumerate(GAME.milestones)}
         groups |= GAME.milestones.keys()
     amounts |= {PRESSING + button: presses.astype(np.float32) for button, presses in pressing(archive.styles.at(live).tolist()).items()}
     return len(live), amounts, groups
 
 
-def cuts(amount):
+def cuts(amount, each=False):
     seen = np.unique(amount[amount > 0])
-    return seen.tolist() if len(seen) <= CUTS else [1 << k for k in range(max(int(seen[-1]), 1).bit_length())]
+    return seen.tolist() if each or len(seen) <= CUTS else [1 << k for k in range(max(int(seen[-1]), 1).bit_length())]
 
 
 def counts(live, wanted):
@@ -73,10 +74,12 @@ def counts(live, wanted):
             return None
         saves = members[among]
         if what.startswith(PRESSING):  # a small group's habits are one ancestor's
-            return round(1000 * np.count_nonzero((amounts[what] > 0) & saves) / np.count_nonzero(saves)) if np.count_nonzero(saves) >= LOST * size else None
+            group = np.count_nonzero(saves)
+            return round(1000 * np.count_nonzero((amounts[what] > 0) & saves) / group) if group and group >= LOST * size else None
         return int(np.count_nonzero((amounts[what] >= at) & saves))
 
-    seen = {(what, at, among) for what, amount in amounts.items() for at in ([1] if what.startswith(PRESSING) else cuts(amount)) for among in members
+    seen = {(what, at, among) for what, amount in amounts.items() for among in members
+            for at in ([1] if what.startswith(PRESSING) else cuts(amount, each=what in groups and among == ALL))
             if among != what and not (at == 1 and what in groups and among in groups and what > among)}
     found = {row: count(*row) for row in seen}
     return {row: count(*row) for row in wanted} | {row: n for row, n in found.items() if n}
@@ -103,26 +106,27 @@ def named(what, at_least, among):
     return " ".join([what] + [f"{at_least:g}+"] * (at_least != 1 and not what.startswith(PRESSING)) + [f"among {among}"] * (among != ALL))
 
 
-def losses(rows, frames):
-    """The nearly gone rows, a thing's biggest among each group, biggest first, but none among a group that is itself nearly gone (its loss, said once).
-    Each is (loud, share lost, most, row); loud once still so a chunk later or when nothing is left (strong saves come and go around the mark: FINDINGS Dec 23)."""
+def losses(rows, last):
+    """The nearly gone rows as (new, saves lost, most, row): those that got so after frames last first, then by the saves lost. Of a thing among one group only the
+    first of these, and none that a group took along when it was itself all but lost (that loss is said once)."""
     smallest = {}
     for what, at, among in rows:
         smallest[what] = min(at, smallest.get(what, at))
-    gone = {what for (what, at, among), (now, most, _) in rows.items() if among == ALL and at == smallest[what] and trouble(now, most) == "nearly gone"}
+    gone = {what: since for (what, at, among), (now, most, since) in rows.items() if among == ALL and at == smallest[what] and trouble(now, most) == "nearly gone"}
     worst = {}
-    for row, (now, most, at) in rows.items():
-        if trouble(now, most) == "nearly gone" and row[2] not in gone:
-            loss = (not now or at < frames, 1 - now / most, most, row)
-            worst[row[0], row[2]] = max(worst.get((row[0], row[2]), loss), loss)
+    for row, (now, most, since) in rows.items():
+        what, _, among = row
+        if trouble(now, most) == "nearly gone" and since > gone.get(among, -1):
+            loss = (since >= last, most - now, most, row)
+            worst[what, among] = max(worst.get((what, among), loss), loss)
     return sorted(worst.values(), reverse=True)
 
 
-def said(rows, frames, since=None):
-    """The rows in lines for a tired person: each thing (what) named once by its biggest loss, the others counted, at most SHOWN more lines. What
-    can't be counted is told in the chunk it first can't, and counted in the head after."""
+def said(rows, frames, since=None, last=None):
+    """The rows in lines for a tired person: each thing (what) named once by its first loss, the others counted, at most SHOWN more lines. last: frames at the
+    end of the chunk before: a loss is still new one chunk later, when it is said loudly. What can't be counted is told in the chunk it first can't, and counted in the head after."""
     million = lambda at: f"{at / 1e6:,.0f}M"
-    gone = losses(rows, frames)
+    gone = losses(rows, frames if last is None else last)
     firsts = list({loss[3][0]: loss for loss in reversed(gone)}.values())
     chosen = firsts + [loss for loss in gone if loss not in firsts][:SHOWN]
     rest = Counter(loss[3][0] for loss in gone if loss not in chosen)
@@ -130,8 +134,9 @@ def said(rows, frames, since=None):
     counted = {name for (what, _, among), (now, *_) in rows.items() if now is not None for name in (what, among)}
     told = sorted({name for (what, _, among), (now, _, at) in rows.items() if now is None and at == frames for name in (what, among) if name not in counted | {ALL}}, key=lambda name: (name.startswith("byte "), name))
     lines = [f"held at {million(frames)} frames: {len(rows):,} rows" + (f" since {million(since)}" if since is not None else "") + f", {len(gone)} nearly gone" + f", {len(unseen)} not counted" * bool(unseen)]
-    for loud, _, _, row in sorted(chosen, reverse=True):
+    for _, _, _, row in sorted(chosen, reverse=True):
         now, most, since_when = rows[row]
+        loud = since_when < frames or not now and most > 1  # strong saves come and go around the mark, and one alone all the time: FINDINGS Dec 23
         how_much = (lambda n: f"{n / 10:.0f}%") if row[0].startswith(PRESSING) else "{:,}".format
         lines.append(f"  {f'NEARLY GONE since {million(since_when)}' if loud else 'nearly gone now'}: {named(*row)}: {how_much(now)} now, once {how_much(most)}")
     lines += [f"  and {sum(rest.values())} more nearly gone: " + ", ".join(f"{what} {n}" for what, n in rest.items())] * bool(rest)
@@ -170,7 +175,7 @@ def report(before, archive, frames, emulator, reached):
     """(the rows at a chunk's end, for the run's outcome, and them in lines). Whatever goes wrong in it is a line, never the run's end, and the rows before stand."""
     try:
         table = stored(measured(archive, frames, emulator, loaded(before) if before else None, reached), frames, before["since"] if before else frames)
-        return json.loads(json.dumps(table)), said(loaded(table), frames, table["since"])
+        return json.loads(json.dumps(table)), said(loaded(table), frames, table["since"], before["frames"] if before else None)
     except Exception:
         return before, [f"held: NO ROWS at {frames / 1e6:,.0f}M frames, the run goes on:", traceback.format_exc()]
 

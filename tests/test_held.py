@@ -57,8 +57,8 @@ def at(a, frames, before=None, **kwargs):
     return rows
 
 
-def lines(rows, frames, mark):
-    return [line.strip() for line in held.said(rows, frames * MILLION) if mark in line]
+def lines(rows, frames, mark, last=None):
+    return [line.strip() for line in held.said(rows, frames * MILLION, last=last and last * MILLION) if mark in line]
 
 
 def loud(rows, frames):
@@ -170,11 +170,13 @@ def test_9_the_strong_saves_that_made_a_kill_are_missed_though_weak_ones_still_h
     assert "NEARLY GONE since 2M: missiles 64+ among kraid killed: 0 now, once 300" in loud(at(a, 2, first, emulator=Emulator), 2)
 
 
-def test_9b_a_kill_a_try_made_that_no_save_holds_is_missed_at_once(monkeypatch):
+def test_9b_a_kill_a_try_made_that_no_save_holds_is_missed(monkeypatch):
     a = archive([save()] * 5)
     monkeypatch.setattr(held, "GAME", SimpleNamespace(names=NAMES, milestones={"kraid killed": lambda memory: False}))
     a.state = lambda i: i
-    assert "NEARLY GONE since 1M: kraid killed: 0 now, once 1" in loud(at(a, 1, emulator=Emulator, reached=["kraid killed"]), 1)
+    first = at(a, 1, emulator=Emulator, reached=["kraid killed"])
+    assert "nearly gone now: kraid killed: 0 now, once 1" in quiet(first, 1)
+    assert "NEARLY GONE since 1M: kraid killed: 0 now, once 1" in loud(at(a, 2, first, emulator=Emulator), 2)
 
 
 def test_10_the_saves_holding_two_items_together_are_missed_when_each_item_alone_is_not():
@@ -182,6 +184,78 @@ def test_10_the_saves_holding_two_items_together_are_missed_when_each_item_alone
     first = at(a, 1)
     lose(a, range(200, 300))
     assert "NEARLY GONE since 2M: ice beam among varia: 0 now, once 100" in loud(at(a, 2, first), 2)
+
+
+def test_11_one_save_lost_before_hides_no_crowd_of_the_same_thing_lost_after():
+    a = archive([save(tanks=4)] + [save(tanks=1)] * 4000 + [save()] * 100)
+    first = at(a, 1)
+    lose(a, [0])
+    second = at(a, 2, first)
+    lose(a, range(1, 3951))
+    third = at(a, 3, second)
+    assert any("energy tanks: 50 now, once 4,001" in line for line in quiet(third, 3))
+    assert any("energy tanks: 50 now, once 4,001" in line for line in lines(at(a, 4, third), 4, "NEARLY GONE", last=3))
+
+
+def test_12_a_new_loss_is_said_before_older_and_bigger_ones(monkeypatch):
+    monkeypatch.setattr(held, "SHOWN", 1)
+    bits = [1 << k for k in range(6)]
+    holding = lambda own, missiles: (missiles, *[bit * (bit == own) for bit in bits])
+    a = archive([holding(own, 64) for own in bits[:5] for _ in range(40)] + [holding(32, 64)] * 30
+                + [holding(own, 0) for own in bits for _ in range(100)] + [holding(0, 64)] * 500, hoard_list=f"{MISSILES}," + ",".join(f"4216&{bit}" for bit in bits))
+    first = at(a, 1)
+    lose(a, range(200))
+    second = at(a, 2, first)
+    lose(a, range(200, 228))
+    third = at(a, 3, second)
+    new = "missiles 64+ among varia: 2 now, once 30"
+    assert any(new in line for line in quiet(third, 3)) and any(new in line for line in lines(at(a, 4, third), 4, "NEARLY GONE", last=3))
+    assert not any(new in line for line in lines(at(a, 5, at(a, 4, third)), 5, "", last=4))
+
+
+def test_13_a_loss_within_a_group_after_the_group_itself_shrank_is_a_loss_of_its_own():
+    a = archive([save(ice=128, missiles=64)] * 400 + [save(ice=128, missiles=0)] * 4600 + [save(missiles=64)] * 1000)
+    first = at(a, 1)
+    lose(a, range(400, 5000))
+    second = at(a, 2, first)
+    lose(a, range(390))
+    assert any("missiles 64+ among ice beam: 10 now, once 400" in line for line in quiet(at(a, 3, second), 3))
+
+
+def test_14_the_biggest_missile_room_is_missed_however_many_smaller_ones_there_are():
+    a = archive([save(room=120)] * 300 + [save(room=5 * (1 + k % 14)) for k in range(700)])
+    first = at(a, 1)
+    lose(a, range(300))
+    assert "NEARLY GONE since 2M: missile room 120+: 0 now, once 300" in loud(at(a, 2, first), 2)
+
+
+def test_16_a_single_save_that_comes_and_goes_is_never_loud():
+    rows, a = None, archive([save()] * 50)
+    for frames in range(1, 7):
+        if frames % 2:
+            archive([save(missiles=64)], before=a)
+        else:
+            lose(a, [len(a.places) - 1])
+        rows = at(a, frames, rows)
+        assert not loud(rows, frames)
+
+
+def test_an_archive_with_no_live_save_says_all_is_lost(monkeypatch):
+    monkeypatch.setattr(held, "GAME", SimpleNamespace(names=NAMES, milestones={"kraid killed": lambda memory: True}))
+    a = archive([save()] * 5)
+    a.state = lambda i: i
+    first = at(a, 1, emulator=Emulator)
+    lose(a, range(5))
+    text = "\n".join(loud(at(a, 2, first, emulator=Emulator), 2))
+    assert "missiles 5+: 0 now, once 5" in text and "kraid killed: 0 now, once 5" in text
+
+
+def test_the_report_knows_a_loss_of_the_chunk_before_as_new(monkeypatch):
+    a, asked = archive([save()] * 5), []
+    first = held.stored(at(a, 1), MILLION, MILLION)
+    monkeypatch.setattr(held, "said", lambda *given: asked.append(given[1:]) or [])
+    held.report(first, a, 2 * MILLION, None, ())
+    assert asked == [(2 * MILLION, MILLION, MILLION)]
 
 
 def test_a_button_every_line_stopped_pressing_is_missed_though_the_saves_are_as_many():
