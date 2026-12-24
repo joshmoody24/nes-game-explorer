@@ -2,21 +2,22 @@
 Cards, and the plan made of them: what she knows how to do, and the cheapest way from what somebody has now to a goal, searched from the goal backwards.
 
 A need is a thing and its least amount; AT is the stand.Stand she must be in. A goal is needs too. A card says: with these needs met, this costs that much of
-these (spends) and leaves her with those (gives), there (end); so many frames went into it and it worked so often. All cards are of this one kind: a road between
-rooms, a lock that opens, something picked up. Amounts add up backwards by themselves: what a card spends is asked for before it, what it gives is taken off.
+these (spends) and leaves her with those (gives), there (end); so many frames went into it and it worked so often. All cards are of this one kind and have one
+price: a road between rooms, a lock that opens, something picked up. Amounts add up backwards by themselves: what a card spends is asked for before it, what it gives is taken off.
 
 Cards aren't stored. They are worked out each time from the rows of questions and trips (facts.Question, facts.TripStep) and from what the crowd's saves did (steps.py). A need nobody knew to
 ask for isn't in them.
 
 A room counts as another one for each room she came into it from: 310 saves of P1 left 10,-6 upwards, and not one had come from below; they had dropped in over the
-edge and hopped back (Dec 24). What was done in a room, but by nobody who came in from there, has a card too: worked 0 times, as dear as all that was spent in the room.
+edge and hopped back (Dec 24). What was done in a room, but by nobody who came in from there, has a card too: a bet, worked 0 times, as dear as all that was spent in the room.
 """
-from collections import defaultdict
+from collections import Counter, defaultdict
 from heapq import heappop, heappush
 from itertools import count
 from typing import NamedTuple
 
 from stand import Stand
+from steps import Did
 
 AT = "at"
 MOST_WAYS = 10_000  # looked at for one goal, some 2 s of search (it grows with the square); past it the answer is that nobody looked further, not that there is no way
@@ -34,11 +35,13 @@ class Card(NamedTuple):
     spends: dict
     gives: dict
     frames: int
-    worked: int  # times a real save got through
+    worked: int  # times a trip got through, and once for all the times the crowd did
+    tries: int = 0  # those of the crowd that its price counts
+    times: int = 0  # how many of them did it
 
     @property
     def price(self):
-        """Frames it takes to work once. One that only ever worked in a dream costs all that was spent on it, so it gets dearer with each failure."""
+        """Frames it takes to work once. One that never did costs all that was spent on it, so it gets dearer with each failure."""
         return self.frames / max(self.worked, 1)
 
     def before(self, wanted):
@@ -59,42 +62,36 @@ def is_met(needs, holds):
     return all(holds.get(thing, 0) >= least for thing, least in needs.items())
 
 
-def cards_from(questions, trip_steps, crossings, rises, spent):
+def cards_from(questions, trip_steps, did, tries, frames_a_try):
     """
-    Every card the rows are good for.
-    crossings: (Stand, room) -> how many of the crowd's tries stepped across; rises: (Stand, thing, amount) -> how many went up by that much there.
-    spent: Stand -> the frames of the tries the crowd began there, for all somebody was in. What it did counts as having worked once, at what that cost it: its saves weren't those a trip sends,
-    and a thousand of their steps would hide that no trip gets through.
+    Every card the rows are good for. did: steps.Did -> how many of the crowd's tries did it; tries: Stand -> those begun there, for all somebody was in.
+    What the crowd did counts as having worked once, at what that cost it: its saves weren't those a trip sends, and a thousand of their steps would hide that no trip gets through.
     """
-    asked, walked = defaultdict(list), defaultdict(list)
+    opened, walked, stands = defaultdict(list), defaultdict(list), defaultdict(dict)
     for question in questions:
         if question.passes or question.passes_without:
-            asked[question.start, question.goal].append(question)
+            opened[question.start, question.goal].append(question)
     for step in trip_steps:
-        walked[step.start, step.goal].append(step)
-    stands = defaultdict(dict)  # room -> its Stands, in order
-    for stand in (*spent, *(Stand(end, start) for start, end in asked)):
+        walked[step.start, step.goal, step.gained].append(step)
+    for stand in (*tries, *(Stand(end, start) for start, end in opened)):
         stands[stand.room][stand] = None
-
-    def done(kind, stand, end, gives, times):
-        trips = walked[stand, end.room]
-        came_through = sum(step.worked for step in trips)
-        if times:
-            crowd = spent[stand] / times
-        else:
-            crowd = 0 if came_through else sum(spent.get(other, 0) for other in stands[stand.room])
-        return Card(kind, stand, end, {}, {}, gives, crowd + sum(step.frames for step in trips), (times > 0) + came_through)
-
-    for (start, end), about in asked.items():
+    begun_in = Counter()
+    for stand, begun in tries.items():
+        begun_in[stand.room] += begun
+    crowds = dict.fromkeys((one.began.room, one.reached.room, one.gained) for one in did)
+    for outcome in crowds | dict.fromkeys((*step, None) for step in opened):
+        start, end, gained = outcome
+        about = opened.get((start, end))  # whoever crossed a lock had what it needs, or found it open: that makes no free road, nor what was picked up behind it a free thing
+        kind = "rise" if gained else "lock" if about else "road"
         for stand in stands[start]:
-            yield from locks(stand, Stand(end, start), about, walked[stand, end], crossings.get((stand, end), 0), spent)
-    for start, end in dict.fromkeys((stand.room, end) for stand, end in crossings):
-        if (start, end) not in asked:  # whoever crossed a lock had what it needs, or found it open: that makes no free road
-            for stand in stands[start]:
-                yield done("road", stand, Stand(end, start), {}, crossings.get((stand, end), 0))
-    for room, thing, amount in dict.fromkeys((stand.room, thing, amount) for stand, thing, amount in rises):
-        for stand in stands[room]:
-            yield done("rise", stand, stand, {thing: amount}, rises.get((stand, thing, amount), 0))
+            reached = stand if end == start else Stand(end, start)
+            times = did.get(Did(stand, reached, gained), 0)
+            for needs, spends, asked in locks(about) if about else [({}, {}, 0)]:
+                steps = [step for step in walked[stand, end, gained] if is_met(needs, step.needs)]  # who set out with too little says nothing about who has enough
+                came_through = sum(step.times for step in steps)
+                counted = tries[stand] if times else 0 if came_through or outcome not in crowds else begun_in[start]
+                frames = asked + counted * frames_a_try / max(times, 1) + sum(step.frames for step in steps)
+                yield Card(kind, stand, reached, needs, spends, dict([gained] if gained else []), frames, (times > 0) + came_through, counted, times)
 
 
 def ends_in(room, cards):
@@ -102,19 +99,14 @@ def ends_in(room, cards):
     return list(dict.fromkeys(card.end for card in cards if card.end.room == room))
 
 
-def locks(start, goal, asked, walked, crossed, spent):
-    """One card for each thing that opened this step when lent and never without. When there is none, some copies got through as they were: a card without needs."""
+def locks(questions):
+    """[(needs, what is used up, frames asked)] for each thing that opened this step when lent and never without. When there is none, some copies got through as they were: no needs."""
     needed = defaultdict(list)
-    for question in asked:
+    for question in questions:
         if not question.passes_without:
             needed[tuple(sorted(question.lent.items()))].append(question)
-    crowd = spent[start] if crossed else 0  # until somebody of the crowd got through, its tries there say nothing: it wasn't after this
-    for lent, questions in (needed or {(): asked}).items():
-        needs = dict(lent)
-        able = [step for step in walked if is_met(needs, step.needs)]  # a weaker one's failures say nothing about a stronger one
-        uses = {thing: max(question.spent.get(thing, 0) for question in questions) for thing in needs}
-        yield Card("lock", start, goal, needs, uses, {}, sum(question.frames + question.frames_without for question in questions) + crowd + sum(step.frames for step in able),
-                   crossed + sum(step.worked for step in able))
+    return [(dict(lent), {thing: max(question.spent.get(thing, 0) for question in about) for thing, _ in lent}, sum(question.frames + question.frames_without for question in about))
+            for lent, about in (needed or {(): questions}).items()]
 
 
 def ways_to(goals, cards, holders=None):

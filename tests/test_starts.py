@@ -1,4 +1,5 @@
 """A start (starts.py) is the run's archive as it stood, and goes on as the run's own facts do."""
+import importlib.util
 import contextlib
 import dataclasses
 import os
@@ -21,6 +22,7 @@ from archive import Archive
 from choice import Choice
 from emulator import Emulator
 from explorers import ROM
+from stand import Stand
 
 
 @pytest.fixture(scope="module")
@@ -200,6 +202,21 @@ def test_a_start_opens_under_an_arms_older_code_that_counts_no_steps(monkeypatch
     store = states.Store(None)
     blob = zstandard.ZstdCompressor().compress(pickle.dumps((older(states=None), {"keys": store.keys, "alive": store.alive})))
     monkeypatch.setattr(starts, "Archive", older)
+    assert not hasattr(starts.unpacked(blob), "steps")
+
+
+def test_a_start_that_counts_steps_opens_under_an_arms_older_code(monkeypatch):
+    """The suite opens it with this file on each arm's own modules, which lack steps.py and stand.py."""
+    archive, store = Archive(states=None), states.Store(None)
+    archive.steps.tries[Stand(("room", 0, 0), None)] = 3
+    blob = zstandard.ZstdCompressor().compress(pickle.dumps((archive, {"keys": store.keys, "alive": store.alive})))
+    def older(**fields):
+        made = Archive(**fields)
+        del made.steps
+        return made
+    there = importlib.util.find_spec
+    monkeypatch.setattr(starts, "Archive", older)
+    monkeypatch.setattr(importlib.util, "find_spec", lambda module: None if module in ("steps", "stand") else there(module))
     assert not hasattr(starts.unpacked(blob), "steps")
 
 

@@ -115,8 +115,8 @@ TABLES = {
     "skills": {"run": "INTEGER", "chunk": "INTEGER", "byte": "INTEGER", "at_frames": "INTEGER", "text": "TEXT"},
     "questions": {"run": "INTEGER", "chunk": "INTEGER", "at_frames": "INTEGER", "start": "TEXT", "goal": "TEXT", "lent": "TEXT", "spent": "TEXT", "frames": "INTEGER",
               "passes": "INTEGER", "frames_without": "INTEGER", "passes_without": "INTEGER"},
-    "trip_steps": {"run": "INTEGER", "chunk": "INTEGER", "at_frames": "INTEGER", "turn": "INTEGER", "start": "TEXT", "goal": "TEXT", "needs": "TEXT", "frames": "INTEGER",
-              "worked": "INTEGER", "found": "TEXT", "why": "TEXT"},
+    "trip_steps": {"run": "INTEGER", "chunk": "INTEGER", "at_frames": "INTEGER", "turn": "INTEGER", "start": "TEXT", "goal": "TEXT", "gained": "TEXT", "needs": "TEXT",
+              "supplies": "TEXT", "frames": "INTEGER", "worked": "TEXT", "found": "TEXT", "why": "TEXT"},
     "chunk_codes": {"run": "INTEGER", "chunk": "INTEGER", "code": "TEXT", "core": "TEXT", "keep_rule": "TEXT"},
     "blocks": {"run": "INTEGER", "table": "TEXT", "id": "INTEGER", "column": "TEXT", "chunk": "INTEGER", "rows": "INTEGER",
                "first": "INTEGER", "last": "INTEGER", "data": "BLOB"},
@@ -346,6 +346,14 @@ def next_key(connection, run, table):
     if plain := rows_table(connection, table):
         ends.append(connection.execute(f"SELECT max({KEY[table]}) FROM main.{plain} WHERE run = ?", (run,)).fetchone()[0])
     return max((end + 1 for end in ends if end is not None), default=0)
+
+
+def first_key(connection, run, table):
+    """The number of its first save or try, None when it has none."""
+    firsts = _of_blocks(connection, 'SELECT min(first) FROM blocks WHERE run = ? AND "table" = ?', (run, table))
+    if plain := rows_table(connection, table):
+        firsts += connection.execute(f"SELECT min({KEY[table]}) FROM main.{plain} WHERE run = ?", (run,)).fetchall()
+    return min((first for first, in firsts if first is not None), default=None)
 
 
 def blocks_of(connection, run, table, names, from_chunk=0, from_key=0):
@@ -651,16 +659,22 @@ class Question(NamedTuple):
 
 
 class TripStep(NamedTuple):
-    """One step of a trip: from saves that met needs in start, was goal reached?"""
+    """One step of a turn's trips: of the tries begun in start by saves that met needs, how many did what it was for?"""
     at_frames: int
     turn: int
     start: tuple  # a stand.Stand
     goal: tuple  # a room
+    gained: tuple | None  # (thing, amount) if it was for that, to be held in goal
     needs: dict
+    supplies: tuple  # the proven ones they set out with: ((hoard entry, amount), ...)
     frames: int
-    worked: int
+    worked: tuple  # ((the supplies its strongest arrived with, how many tries), ...)
     found: tuple  # the saves rows it brought into the archive
     why: str
+
+    @property
+    def times(self):
+        return sum(times for _, times in self.worked)
 
 
 def questions(connection, run):
@@ -685,7 +699,7 @@ def _rows_as(connection, run, table, kind):
 def _value(text):
     """Lists as tuples, to know a room or a Stand again."""
     as_tuples = lambda value: tuple(map(as_tuples, value)) if isinstance(value, list) else value
-    return as_tuples(json.loads(text))
+    return None if text is None else as_tuples(json.loads(text))
 
 
 def clocks(connection, run):
@@ -695,7 +709,10 @@ def clocks(connection, run):
     while before is not None:
         line.insert(0, before)
         parent, kind = connection.execute("SELECT parent_run, start_kind FROM runs WHERE id = ?", (before,)).fetchone()
-        before = None if kind == RUN_SAVES else parent
+        parent = None if kind == RUN_SAVES else parent
+        if parent is not None and (first := first_key(connection, before, "saves")) is not None and next_key(connection, parent, "saves") > first:
+            raise SystemExit(f"run {parent} went on after run {before} was forked from it, and these facts don't say what it had played, asked and walked until then")
+        before = parent
     return list(zip(line, itertools.accumulate((_own_frames(connection, one) for one in line), initial=0)))
 
 

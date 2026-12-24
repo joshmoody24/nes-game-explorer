@@ -1,10 +1,13 @@
 """The plan of three stories from solver/DESIGN.md, and what a plan must never do."""
+from collections import Counter
+
 import pytest
 
 import cards
 from cards import AT, Card
 from facts import Question, TripStep
 from stand import Stand
+from steps import Did
 
 ONE = 1_000  # frames
 
@@ -15,18 +18,18 @@ def dream(start, goal, lent, spent=None, passes=1, passes_without=0):
 
 def cards_of(dreams=(), crossings=(), rises=None, turns=()):
     """Each room is one Stand here: from wherever she came, every step was done from there."""
-    came = lambda known: {room: None for room in known}
-    return [here(card) for card in cards.cards_from(dreams, turns, {(Stand(a, None), b): 1 for a, b in crossings}, {(Stand(room, None), *rose): n for (room, *rose), n in (rises or {}).items()},
-                                                    {Stand(room, None): ONE for room in came([a for a, _ in crossings] + [b for _, b in crossings] + [room for room, *_ in rises or {}] + [one.start for one in dreams])})
-            if card.start.came_from is None]
+    began = lambda room: Stand(room, None)
+    did = {Did(began(a), Stand(b, a), None): 1 for a, b in crossings} | {Did(began(room), began(room), (thing, amount)): n for (room, thing, amount), n in (rises or {}).items()}
+    rooms = [a for a, _ in crossings] + [b for _, b in crossings] + [room for room, *_ in rises or {}] + [one.start for one in dreams]
+    return [here(card) for card in cards.cards_from(dreams, turns, did, Counter({began(room): 1 for room in rooms}), ONE) if card.start.came_from is None]
 
 
 def here(card):
     return card._replace(start=card.start.room, end=card.end.room)
 
 
-def turn(start, goal, needs, worked, frames=ONE):
-    return TripStep(0, 0, Stand(start, None), goal, needs, frames, worked, [], "")
+def turn(start, goal, needs, worked, frames=ONE, gained=None, came_from=None):
+    return TripStep(0, 0, Stand(start, came_from), goal, gained, needs, (), frames, (((), worked),) if worked else (), [], "")
 
 
 def best(goal, known, holders):
@@ -133,37 +136,69 @@ def test_a_road_trips_fail_on_gets_dearer():
     assert cards_of(crossings=[("a", "b")], turns=[turn("a", "b", {}, 0, 9 * ONE)])[0].price == 10 * ONE
 
 
-SHAFT = {(Stand("below", None), "ledge"): 2, (Stand("ledge", "top"), "top"): 310, (Stand("below", None), "far"): 1, (Stand("far", "below"), "top"): 1}
-SPENT = {Stand("below", None): ONE, Stand("ledge", "below"): ONE, Stand("ledge", "top"): 8 * ONE, Stand("far", "below"): 9 * ONE, Stand("top", "ledge"): 0, Stand("top", "far"): 0}
+def went(start, came_from, room):
+    return Did(Stand(start, came_from), Stand(room, start), None)
 
 
-def up_the_shaft(*turns, crossings=SHAFT):
-    known = list(cards.cards_from([], turns, crossings, {}, SPENT))
+SHAFT = {went("below", None, "ledge"): 2, went("ledge", "top", "top"): 310, went("below", None, "far"): 1, went("far", "below", "top"): 1}
+BEGUN = Counter({Stand("below", None): 1, Stand("ledge", "below"): 1, Stand("ledge", "top"): 8, Stand("far", "below"): 9, Stand("top", "ledge"): 0, Stand("top", "far"): 0})
+
+
+def up_the_shaft(*turns, did=SHAFT):
+    known = list(cards.cards_from([], turns, did, BEGUN, ONE))
     return next(cards.walks([{AT: stand} for stand in cards.ends_in("top", known)], known, {Stand("below", None): [{}]}))
+
+
+@pytest.mark.parametrize("kind", ["road", "lock", "rise", "rise in the next room", "rise behind a lock"])
+def test_whatever_its_kind_a_card_costs_what_the_tries_begun_there_for_it_cost(kind):
+    """In a room with two ways in 40 tries of 1,000 frames began by the first and 8 of them did it, 60 by the second and none did. A trip spent 3,000 and did it once,
+    another 5,000 for nothing, both by the second; one that was for something else says nothing."""
+    behind, gained = "lock" in kind, ("bombs", 2) if "rise" in kind else None
+    end = "a" if kind == "rise" else "b"
+    first, second = Stand("a", "first"), Stand("a", "second")
+    reached = first if end == "a" else Stand("b", "a")
+    begun = Counter({first: 40, second: 60, Stand("b", "a"): 7})
+    questions, asked = ([dream("a", "b", {"key": 1})], 2 * ONE) if behind else ([], 0)
+    needs = {"key": 1} if behind else {}
+    def card(stand, *turns, did=None):
+        made = cards.cards_from(questions, turns, did if did is not None else {Did(first, reached, gained): 8}, begun, ONE)
+        return next(card for card in made if card.start == stand and card.end.room == end and card.gives == dict([gained] if gained else []))
+    other = turn("a", end, needs, 9, 70 * ONE, None if gained else ("bombs", 2), "second")
+    won, lost = (turn("a", end, needs, worked, frames, gained, "second") for worked, frames in ((1, 3 * ONE), (0, 5 * ONE)))
+    told = lambda card: (card.price, card.worked, card.tries, card.times)
+    assert told(card(first)) == (asked + 5 * ONE, 1, 40, 8)
+    assert told(card(second, other)) == (asked + 100 * ONE, 0, 100, 0)
+    assert told(card(second, lost)) == (asked + 105 * ONE, 0, 100, 0)
+    assert told(card(second, lost, won)) == (asked + 8 * ONE, 1, 0, 0)
+    assert told(card(first, lost, won)) == (asked + 5 * ONE, 1, 40, 8)
+    assert told(card(first, turn("a", end, needs, 1, 9 * ONE, gained, "first"))) == ((asked + 14 * ONE) / 2, 2, 40, 8)
+    if behind and not gained:
+        assert told(card(second, did={})) == (asked, 0, 0, 0)
+        assert told(card(second, turn("a", "b", {}, 0, 5 * ONE, None, "second"), did={})) == (asked, 0, 0, 0)  # it had no key
 
 
 def test_who_hopped_back_over_the_edge_makes_no_step_up_from_below_cheap():
     """310 of P1's saves left 10,-6 upwards, none had come from below: the plan took it for a road of 28 tries, and half the journeys stopped there."""
     straight = up_the_shaft()
     assert [card.end.room for card in straight.cards] == ["ledge", "top"] and straight.cards[1].worked == 0 and straight.cards[1].price == 9 * ONE
-    assert up_the_shaft(crossings=SHAFT | {(Stand("ledge", "below"), "top"): 2}).cards[1].price == ONE / 2
+    assert up_the_shaft(did=SHAFT | {went("ledge", "below", "top"): 2}).cards[1].price == ONE / 2
 
 
 def test_three_trips_that_fail_where_nobody_has_walked_make_her_take_another_way():
-    failed = TripStep(0, 0, Stand("ledge", "below"), "top", {}, ONE, 0, [], "")
+    failed = turn("ledge", "top", {}, 0, came_from="below")
     assert [card.end.room for card in up_the_shaft(failed, failed, failed).cards] == ["far", "top"]
 
 
 def test_three_trips_that_fail_on_a_false_road_the_crowd_did_walk_make_her_take_another_way_too():
     """One that fell in from above and was kept there first counts as come from below."""
-    fell_in = SHAFT | {(Stand("ledge", "below"), "top"): 1}
-    failed = TripStep(0, 0, Stand("ledge", "below"), "top", {}, 3 * ONE, 0, [], "")
-    ways = [[card.end.room for card in up_the_shaft(*[failed] * times, crossings=fell_in).cards] for times in (0, 3)]
+    fell_in = SHAFT | {went("ledge", "below", "top"): 1}
+    failed = turn("ledge", "top", {}, 0, 3 * ONE, came_from="below")
+    ways = [[card.end.room for card in up_the_shaft(*[failed] * times, did=fell_in).cards] for times in (0, 3)]
     assert ways == [["ledge", "top"], ["far", "top"]]
 
 
 def test_once_a_trip_got_through_the_trips_alone_make_the_price():
-    failed, through = (TripStep(0, 0, Stand("ledge", "below"), "top", {}, ONE, worked, [], "") for worked in (0, 1))
+    failed, through = (turn("ledge", "top", {}, worked, came_from="below") for worked in (0, 1))
     assert up_the_shaft(failed, through).cards[1].price == 2 * ONE
 
 

@@ -23,7 +23,16 @@ NO_ROADS = Roads([], [], room(9))
 
 def errand(old=NO_ROADS, needs=(), left=(), after=()):
     """To room 3; the rooms cost 1,000 each."""
-    return trips.Errand(room(3), {room(k): (1_000 * (3 - k), room(k + 1)) for k in range(3)}, old, room(3), needs, left, after)
+    return trips.Errand(room(3), {room(k): trips.Ahead(1_000 * (3 - k), 1_000, room(k + 1), None) for k in range(3)}, old, needs, left, after)
+
+
+def tries_of(told, step=lambda one: (one.start, one.goal)):
+    """Of a trip's frames, or of what worked, added up by start and goal."""
+    added = {}
+    for key, n in told.items():
+        key = step(key[0] if isinstance(key[0], trips.Step) else key)
+        added[key] = added.get(key, 0) + n
+    return added
 
 
 def saver(x, holds=0, start=0):
@@ -58,14 +67,14 @@ walk = lambda savers, errand, most=1_000_000, seed=0: trips.trip(savers, errand,
 def test_a_trip_ends_with_its_first_arrival_and_tells_what_each_step_took(corridor):
     came = walk([saver(0, 5, start=8)], errand())
     assert came.arrival.place == spot(12) and came.arrival.start == 8 and came.arrival.held == (5,) and came.acquired == [(7, 1)]
-    assert {(stand(0), room(1)), (stand(1, 0), room(2)), (stand(2, 1), room(3))} <= came.frames.keys() and came.arrival.stand == stand(3, 2)
+    assert {(stand(0), room(1)), (stand(1, 0), room(2)), (stand(2, 1), room(3))} <= tries_of(came.frames).keys() and came.arrival.stand == stand(3, 2)
     assert sum(came.frames.values()) >= 100 * came.tries == 100 * len(corridor)
     assert len(came.arrival.line) >= 12
 
 
 def test_the_dead_dont_get_any_further(corridor):
     came = walk([saver(3, 0)], errand(), 20_000)
-    assert came.arrival is None and came.worked == {(stand(0), room(1)): 0} and {x // WIDE for x, _ in corridor} == {0}
+    assert came.arrival is None and came.worked == {} and tries_of(came.frames).keys() == {(stand(0), room(1))} and {x // WIDE for x, _ in corridor} == {0}
 
 
 def test_who_is_at_game_over_stands_nowhere(corridor):
@@ -79,7 +88,7 @@ def test_what_the_way_asks_for_is_no_strength():
 
 
 def test_who_holds_too_little_is_no_longer_on_her_way(corridor):
-    assert walk([saver(3, 4)], errand(needs=((0, 5),)), 20_000).worked == {(stand(0), room(1)): 0}
+    assert walk([saver(3, 4)], errand(needs=((0, 5),)), 20_000).worked == {}
 
 
 def test_what_is_asked_for_there_is_asked(corridor):
@@ -114,15 +123,27 @@ def test_roads_know_the_shortest_way_from_every_place_they_pass():
     old = Roads([long, short], [[(spot(0), 0), (spot(5), 2), (spot(12), 10)], [(spot(5), 0), (spot(13), 2)]], room(3))
     assert old.near == {spot(12): 0, spot(13): 0, spot(5): 8, spot(0): 16}
     assert old.buttons(spot(0), 99) == b"aacd" and old.buttons(spot(0), 3) == b"aac" and old.buttons(spot(12), 9) == b""
-    assert old.next_room(spot(0)) == room(1) and old.next_room(spot(5)) == room(3)
-    assert old.entered == {room(3): 0, room(1): 8, room(0): 16}
+    assert old.entered == {room(3): 0, room(1): 8, room(0): 16} and old.share(spot(0)) == 1
 
 
-def test_beside_a_road_a_save_is_as_far_as_its_way_says():
-    old = Roads([Stretch(b"", (0, 0), b"aabb")], [[(spot(4), 0), (spot(5), 2), (spot(12), 4)]], room(3))
+def test_on_an_old_road_the_way_through_the_room_gets_shorter_from_place_to_place():
+    """One scale for both, the plan's: P1's 7,-9 lay beside the road at the crowd's price, 6,-8 on it at the road's own, and who had gone on looked further away."""
+    old = Roads([Stretch(b"", (0, 0), b"aabbcccc")], [[(spot(4), 0), (spot(5), 2), (spot(6), 4), (spot(12), 8)]], room(3))
     way = errand(old)
-    assert [way.near(way.spot(spot(x), stand(x // WIDE)), 3) for x in (5, 7, 0, 12)] == [24, 6_000, 9_000, 0]
-    assert way._replace(dear=10).near(spot(5), 3) == 240
+    assert [way.near(spot(x), stand(x // WIDE)) for x in (4, 5, 6, 7, 0, 8)] == [2_000, 1_500, 1_000, 2_000, 3_000, 1_000]
+
+
+def test_a_step_tells_with_what_she_set_out_and_with_what_she_got_there(corridor):
+    came = walk([saver(3, 5)], errand())
+    assert {step.supplies for step in came.frames} == {(("9", 5),)} == {held for _, held in came.worked}
+    assert tries_of(came.worked)[stand(0), room(1)] >= 1
+
+
+def test_a_trip_for_a_thing_works_by_that_alone(corridor):
+    """To hold 9 more of it in the room next door: getting there is not it."""
+    fetch = errand(after=((0, 9),))._replace(goal=room(1), ways={room(0): trips.Ahead(1_000, 1_000, room(1), ("9", 9)), room(1): trips.Ahead(1_000, 1_000, room(1), ("9", 9))})
+    came = walk([saver(3, 5)], fetch, 5_000)
+    assert came.arrival is None and came.worked == {} and {step.gained for step in came.frames} == {("9", 9)}
 
 
 def test_the_lines_are_cut_at_their_live_saves_and_none_is_pressed_twice():

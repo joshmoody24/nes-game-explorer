@@ -6,6 +6,7 @@ Everything is decided from the archive and the rows, and by dice of the turn's o
 """
 import functools
 import itertools
+from collections import Counter
 from typing import NamedTuple
 
 import cards
@@ -19,7 +20,6 @@ import trips
 import workers
 from cards import AT
 from explorers import GAME, Segment
-from stand import Stand
 
 ARRIVALS = 10  # trips begun afresh a leg, the strongest arrival goes on: 40 of 40 got past in the pretend game (four-tiers, Dec 24)
 
@@ -49,9 +49,8 @@ def take_turn(archive, settings, made, say, map_, arrived, stepped):
     turn, spent, acquired = 1 + max((step.turn for step in made.trip_steps), default=-1), 0, set()
     why = f"{plan.said_room(goal.room)} is where a question led and nobody has stood; it is the cheapest of {len(made.goals)} goals, {plan.millions(goal.way.price)} a time"
     say(f"NEXT  turn {turn}: {why}")
-    known = [card for card in made.known if card.kind == "road"]
     for number, leg in enumerate(legs(goal.way)):
-        errand, played = errand_of(archive, settings, leg, known, map_)
+        errand, played = errand_of(archive, settings, leg, made.known, map_)
         spent += played
         savers = who_goes(archive, settings, leg.needs, errand)
         if not savers:
@@ -62,9 +61,10 @@ def take_turn(archive, settings, made, say, map_, arrived, stepped):
         before, spent = spent, spent + sum(sum(trip.frames.values()) for trip in came)
         acquired |= {pair for trip in came for pair in trip.acquired}
         found = [arrived(segment_of(archive, settings, trip.arrival, (turn, number * ARRIVALS + k), archive.steps.stood_in), spent) for k, trip in enumerate(came) if trip.arrival]
-        for step in sorted({step for trip in came for step in trip.frames}, key=str):
-            stepped({"turn": turn, "start": step[0], "goal": step[1], "needs": cards.without_room(leg.needs), "frames": sum(trip.frames.get(step, 0) for trip in came),
-                     "worked": sum(trip.worked.get(step, 0) for trip in came), "found": found if step[1] == errand.goal else [], "why": why}, spent)
+        frames, worked = (sum((Counter(told) for told in tolds), Counter()) for tolds in ([trip.frames for trip in came], [trip.worked for trip in came]))
+        for step in sorted(frames, key=str):
+            stepped(step._asdict() | {"turn": turn, "needs": cards.without_room(leg.needs), "frames": frames[step], "worked": sorted((with_, times) for (one, with_), times in worked.items() if one == step),
+                                      "found": found if step.goal == errand.goal else [], "why": why}, spent)
         say(f"  {said(leg)}: {len(found)} of {ARRIVALS} trips got there, {plan.millions(spent - before)} frames, {sum(trip.tries for trip in came):,} tries, "
             f"from {', '.join(plan.said_room(room) for room in dict.fromkeys(places.room_of(saver.place) for saver in savers))}")
         if not found:
@@ -95,42 +95,28 @@ def said(leg):
 
 
 def errand_of(archive, settings, leg, known, map_):
-    """(the trips.Errand of a leg, the frames it took to press the old lines again). known: the road cards."""
-    by_road = leg.card.kind == "road"
-    last, rest = (leg.card.end.room, 0) if by_road else (leg.card.start.room, leg.card.price)
-    ways = {} if by_road else {last: (rest, leg.card.end.room)}
-    for way in cards.ways_to([{AT: stand} for stand in cards.ends_in(last, known)], known):  # the cheapest first
-        if way.cards and way.needs[AT].room != last:
-            ways[way.needs[AT]] = ways[way.needs[AT].room] = way.price + rest, way.cards[0].end.room
-    nearest = {}
-    for spot, (price, _) in ways.items():
-        if isinstance(spot, Stand):
-            nearest.setdefault(spot.room, price)
-    stretches = roads.stretches(archive, last)
-    passed = map_(functools.partial(roads.walked, settings, archive.anchors), stretches)
+    """(the trips.Errand of a leg, the frames it took to press the old lines again). known: the plan's cards."""
+    ways, passed = ways_there(leg, known), leg.after[AT].room if leg.card.kind == "road" else leg.card.start.room
+    stretches = roads.stretches(archive, passed)
+    came_by = map_(functools.partial(roads.walked, settings, archive.anchors), stretches)
     listed, needs = hoard.entries(archive.hoard_list), cards.without_room(leg.needs)
     entries = lambda wanted: tuple((listed.index(thing), least) for thing, least in wanted.items())
     left = {thing: least - leg.card.spends.get(thing, 0) for thing, least in needs.items()}
-    old = roads.Roads(stretches, passed, last)
-    dear = max(((frames, (nearest[room] - rest) / frames) for room, frames in old.entered.items() if frames and room in nearest), default=(0, 1))[1]  # from the furthest room on
-    return (trips.Errand(leg.after[AT].room, on_one_scale(ways, old, last, rest, dear), old, last, entries(needs), entries(left), entries(cards.without_room(leg.after)), dear),
+    return (trips.Errand(leg.after[AT].room, ways, roads.Roads(stretches, came_by, passed), entries(needs), entries(left), entries(cards.without_room(leg.after))),
             sum(len(stretch.buttons) for stretch in stretches) * controls.FRAMES_PER_STEP)
 
 
-def on_one_scale(ways, old, last, rest, dear):
-    """The ways with an old road's own price in the rooms it passes, and elsewhere that of the steps until the way comes to such a room: whoever goes on gets nearer.
-    With the crowd's price beside a road and the road's on it, 66 saves one room before the goal looked further from it than those behind them (Dec 24)."""
-    priced = {last: ways[last]} if last in ways else {}
-    for stand, (price, onward) in ways.items():  # the cheapest first: the next room's is known by then, and a room keeps its dearest
-        if not isinstance(stand, Stand):
-            continue
-        if stand.room in old.entered:
-            price = rest + old.entered[stand.room] * dear
-        elif onward != last:
-            after = Stand(onward, stand.room)
-            price += priced[after][0] - ways[after][0]
-        priced[stand] = priced[stand.room] = price, onward
-    return priced
+def ways_there(leg, known):
+    """trips.Errand's ways: the plan's own prices, by known roads and at last whatever the leg is for (a road, its lock or its rise)."""
+    goal, there = leg.after[AT].room, "there"
+    does = lambda card: (card.kind, card.end.room, card.needs, card.gives)
+    steps = [card for card in known if card.kind == "road" and card.start.room != goal] + [card._replace(end=there) for card in known if does(card) == does(leg.card)]
+    ways = {}
+    for way in cards.ways_to([{AT: there}], steps):  # the cheapest first
+        if way.cards:
+            first = way.cards[0]
+            ways[way.needs[AT]] = ways[way.needs[AT].room] = trips.Ahead(way.price, first.price, goal if first.end == there else first.end.room, next(iter(first.gives.items()), None))
+    return ways
 
 
 def who_goes(archive, settings, needs, errand):
@@ -138,7 +124,7 @@ def who_goes(archive, settings, needs, errand):
     Who can go by an old road goes before all others. Who would be dead 3 s later stays at home."""
     listed, wanted, emulator = hoard.entries(archive.hoard_list), cards.without_room(needs), workers.emulator()
     holds = lambda i: {thing: plan.amount(thing, archive.holdings[i][listed.index(thing)]) for thing in wanted}
-    able = [(-trips.strength(archive.holdings[i], settings, errand), errand.near(errand.spot(place, archive.steps.stands[i])), i) for place, standing in archive.index.items()
+    able = [(-trips.strength(archive.holdings[i], settings, errand), errand.near(place, archive.steps.stands[i]), i) for place, standing in archive.index.items()
             if places.room_of(place) in errand.ways for i in standing if cards.is_met(wanted, holds(i))]
     able = [one for one in able if places.room_of(archive.places[one[2]]) in errand.roads.entered] or able
     fit = (i for *_, i in sorted(able) if marks.lasts(emulator, archive.state(i), GAME.alive))

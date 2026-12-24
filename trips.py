@@ -40,40 +40,44 @@ class Saver(NamedTuple):
     line: bytes  # the buttons since
 
 
+class Ahead(NamedTuple):
+    """What the cheapest known way from a Stand asks for first."""
+    price: float  # of the way to the errand's goal
+    first: float  # of its first step alone
+    room: tuple  # where that leads
+    gained: tuple | None  # (thing, amount) if it is for picking that up
+
+
 class Errand(NamedTuple):
     """What a trip is for: a save standing in goal that meets after. What is held is asked as ((the entry's place on the hoard list, the least), ...)."""
     goal: tuple  # a room
-    ways: dict  # Stand -> (what the way from there to goal costs, the next room on it), for each with a known way; and room -> that of its dearest, for who came into it as nobody had
-    roads: object  # old roads.Roads to the room last
-    last: tuple  # where they end: goal, or the room before it when no old road goes on from there
+    ways: dict  # Stand -> Ahead, for each with a known way; and room -> that of its dearest, for who came into it as nobody had
+    roads: object  # old roads.Roads
     needs: tuple  # to be held anywhere on the way
     left: tuple  # what must still be there in the room a try set out from: a door half shot open has spent a part already
     after: tuple
-    dear: float = 1  # the frames it cost the crowd to get one frame of the old roads further
 
-    def spot(self, place, stand):
-        """What tells apart where saves are: the place on an old road, else the Stand."""
-        return place if place in self.roads.near and room_of(place) != self.last else stand
-
-    def near(self, spot, pace=1):
-        """The frames from there to goal, as far as anybody knows. pace: how many times that it takes so far."""
-        rest = 0 if self.last == self.goal else self.ways[self.last][0]
-        beside = isinstance(spot, Stand)
-        if beside and spot.room in (self.goal, self.last):
-            return 0 if spot.room == self.goal else rest
-        return rest + pace * (self._way(spot)[0] - rest if beside else self.roads.near[spot] * self.dear)
-
-    def next_room(self, spot):
-        return self._way(spot)[1] if isinstance(spot, Stand) else self.roads.next_room(spot)
-
-    def _way(self, stand):
+    def ahead(self, stand):
         return self.ways.get(stand) or self.ways[stand.room]
+
+    def near(self, place, stand):
+        """The frames from there to goal, as far as anybody knows: the plan's price, less the part of the first step that an old road says is behind her."""
+        ahead = self.ahead(stand)
+        return ahead.price - ahead.first * (1 - self.roads.share(place))
+
+
+class Step(NamedTuple):
+    """What tries of a trip were for: facts.TripStep's first columns."""
+    start: Stand
+    goal: tuple
+    gained: tuple | None
+    supplies: tuple
 
 
 class Trip(NamedTuple):
     tries: int
-    frames: dict  # (Stand, the next room on the way) -> those of the tries begun there
-    worked: dict  # the same -> how many of them got a save into that next one
+    frames: dict  # Step -> those of its tries
+    worked: dict  # (Step, the supplies the strongest arrived with) -> how many tries
     arrival: Saver | None  # the strongest of the first try that got there
     acquired: list  # (byte, value) picked up on the way (explorers.Segment)
 
@@ -119,26 +123,26 @@ def trip(savers, errand, settings, most, seed):
     rng, world = np.random.default_rng(seed), World(savers, dataclasses.replace(settings, odd_tries=True))  # what she needs there her line may never have pressed
     archive, emulator = world.archive, workers.emulator()
     def stand(i):
-        spot = errand.spot(archive.places[i], archive.steps.stands[i])
-        return errand.near(spot), -strength(archive.holdings[i], settings, errand), archive.places[i], spot
+        place, where = archive.places[i], archive.steps.stands[i]
+        return errand.near(place, where), -strength(archive.holdings[i], settings, errand), place, where
     standing = {i: stand(i) for i in world.starts}
     start = nearest = min(near for near, *_ in standing.values())
-    pace = 1  # as it was when somebody last got nearer: being stuck since says nothing about the way behind
+    pace = 1  # how many times what the way should take it takes so far, when somebody last got nearer: being stuck since says nothing about the way behind
     tries, spent, frames, worked, acquired, arrived = 0, Counter(), Counter(), Counter(), set(), []
     while sum(frames.values()) < most and not arrived:
         standing = {i: one for i, one in standing.items() if archive.active[i]}
         rooms = set(ahead([(near, weakness, room_of(place)) for near, weakness, place, _ in standing.values()]))
         weaknesses = {weakness for _, weakness in spent}
         def price(one):
-            _, weakness, place, spot = one
-            return errand.near(spot, pace) + sum(spent[place, theirs] for theirs in weaknesses if theirs <= weakness), weakness, place, str(spot)
-        _, weakness, place, spot = min({one for one in standing.values() if room_of(one[2]) in rooms}, key=price)
-        here = [i for i, (_, *theirs) in standing.items() if theirs == [weakness, place, spot]]
+            near, weakness, place, where = one
+            return pace * near + sum(spent[place, theirs] for theirs in weaknesses if theirs <= weakness), weakness, place, str(where)
+        _, weakness, place, where = min({one for one in standing.values() if room_of(one[2]) in rooms}, key=price)
+        here = [i for i, (_, *theirs) in standing.items() if theirs == [weakness, place, where]]
         weights = world.choice.weights(np.array(here))
         i = int(rng.choice(here, p=weights / weights.sum()))
-        told = jiggled(errand.roads.buttons(spot, settings.steps_per_segment * GAME.long_try_factor), rng) if spot in errand.roads.near and rng.random() < 0.5 else None
+        told = jiggled(errand.roads.buttons(place, settings.steps_per_segment * GAME.long_try_factor), rng) if place in errand.roads.near and rng.random() < 0.5 else None
         finds, segment = world.one_try(i, rng, told or None)
-        room, step = room_of(archive.places[i]), (archive.steps.stands[i], errand.next_room(spot))
+        room, step = room_of(place), Step(where, errand.ahead(where).room, errand.ahead(where).gained, supplies(archive.holdings[i], settings))
         came = {find.index: find for find in finds if GAME.alive(find.memory) and not archive.respawned[find.index] and stands(errand, room, room_of(archive.places[find.index]), archive.holdings[find.index])}
         further = [find for find in came.values() if room_of(archive.places[find.index]) != room or room == errand.goal]
         for find in further:
@@ -146,12 +150,16 @@ def trip(savers, errand, settings, most, seed):
                 del came[find.index]
         cost = segment.frames + len(further) * marks.STANDS_FRAMES
         tries, spent[place, weakness], frames[step], acquired = tries + 1, spent[place, weakness] + cost, frames[step] + cost, acquired | set(segment.acquired or ())
-        standing |= {i: stand(i) for i in came}
-        if (now := min([nearest, *(standing[i][0] for i in came)])) < nearest:
+        standing |= {i: stand(i) for i in came if room_of(archive.places[i]) in errand.ways}
+        if (now := min([nearest, *(standing[i][0] for i in came if i in standing)])) < nearest:
             nearest, pace = now, max(1, sum(frames.values()) / (start - now))
-        arrived = [world.saver(find.index, find.state) for find in came.values() if there(errand, room_of(archive.places[find.index]), archive.holdings[find.index])]
-        worked[step] += bool(arrived) or step[1] != room and any(room_of(archive.places[i]) == step[1] for i in came)
-    return Trip(tries, dict(frames), dict(worked), max(arrived, key=lambda saver: strength(saver.held, settings, errand), default=None), sorted(acquired))
+        held = lambda index: archive.holdings[index]
+        arrived = [i for i in came if there(errand, room_of(archive.places[i]), held(i))]
+        did = arrived if step.gained or step.goal == errand.goal else [i for i in came if room_of(archive.places[i]) == step.goal]
+        if did or arrived:  # who got to the goal past the next room has done this step too
+            worked[step, supplies(held(max(did or arrived, key=lambda i: strength(held(i), settings, errand))), settings)] += 1
+    best = max(arrived, key=lambda i: strength(archive.holdings[i], settings, errand), default=None)
+    return Trip(tries, dict(frames), dict(worked), None if best is None else world.saver(best, archive.state(best)), sorted(acquired))
 
 
 def ahead(standing):
@@ -180,6 +188,11 @@ def there(errand, room, held):
 
 def meets(needs, held):
     return all(held[entry] >= least for entry, least in needs)
+
+
+def supplies(held, settings):
+    """The proven ones: ((hoard entry, amount), ...)."""
+    return tuple((entry, held[k]) for k, entry in hoard.proven_entries(settings.hoard_list))
 
 
 def strength(held, settings, errand):

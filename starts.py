@@ -15,6 +15,7 @@ stood then (the facts keep only the last one).
 """
 import dataclasses
 import gc
+import importlib.util
 import io
 import multiprocessing
 import os
@@ -42,7 +43,7 @@ from replay import SMALL_TABLES
 # Attributes older starts hold that later code dropped, by Archive field ("archive": its own).
 GONE = {"attention": ("found", "took_over"), "crowds": ("live_at", "tried_at", "entries_of_group", "stood", "pair_tries", "pairs_of", "room_group_numbers",
                                                           "room_group_of", "room_of_group", "saves_at"),
-        "looks": ("counts",), "archive": ("thin_grain", "gear_verdicts")}
+        "looks": ("counts",), "archive": ("thin_grain", "gear_verdicts", "steps")}
 PLAYED_AT_ONCE = 200  # saves a job plays before it hands the rest of its branch back, so a long branch spreads over the pool
 
 
@@ -84,9 +85,11 @@ def opened(path, connection):
 
 
 class Reader(pickle.Unpickler):
-    """Reads an older start whose archive still holds what it had judged, by a class that may be gone."""
+    """Reads a start whose archive holds things of classes this code hasn't: what an older one had judged, what a newer one counted (the suite opens starts for each arm's own code)."""
     def find_class(self, module, name):
-        return type(name, (), {}) if module == "supplies" else super().find_class(module, name)
+        if module == "supplies" or importlib.util.find_spec(module) is None:
+            return type(name, (), {"__new__": lambda cls, *_: object.__new__(cls)})
+        return super().find_class(module, name)
 
 
 def packed(archive):

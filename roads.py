@@ -30,7 +30,7 @@ class Roads:
             for (place, step), (after, end) in zip(came_by, came_by[1:]):
                 into[after].append((place, stretch.buttons[step:end]))
                 places |= {place, after}
-        self.near, self.onward, order = {}, {}, 0  # place -> the frames from there to goal; -> (the buttons that lead on, the place they led to)
+        self.near, self.onward = {}, {}  # place -> the frames from there to goal; -> (the buttons that lead on, the place they led to)
         queue = [(0, k, place, None) for k, place in enumerate(sorted(place for place in places if room_of(place) == goal))]
         order = len(queue)
         while queue:
@@ -41,9 +41,17 @@ class Roads:
             for before, buttons in into[place]:
                 heappush(queue, (frames + len(buttons) * FRAMES_PER_STEP, order := order + 1, before, (buttons, place)))
 
-        self.entered = {}  # room -> the most frames from a place of it to goal
+        self.entered, self.left = {}, {}  # room -> the most and the least frames from a place of it to goal
         for place, frames in self.near.items():
             self.entered[room_of(place)] = max(frames, self.entered.get(room_of(place), 0))
+            self.left[room_of(place)] = min(frames, self.left.get(room_of(place), frames))
+
+    def share(self, place):
+        """How much of the way through its room is still ahead of place: all of it, as far as anybody knows, beside the roads."""
+        room = room_of(place)
+        if place not in self.near or self.entered[room] == self.left[room]:
+            return 1
+        return (self.near[place] - self.left[room]) / (self.entered[room] - self.left[room])
 
     def buttons(self, place, steps):
         """What to press from place on, at most so many steps of it."""
@@ -51,12 +59,6 @@ class Roads:
         while (onward := self.onward[place]) and len(pressed) < steps:
             pressed, place = pressed + onward[0], onward[1]
         return pressed[:steps]
-
-    def next_room(self, place):
-        room, at = room_of(place), place
-        while (onward := self.onward[at]) and room_of(at) == room:
-            at = onward[1]
-        return room_of(at)
 
 
 def stretches(archive, goal):

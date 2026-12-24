@@ -16,6 +16,7 @@ import facts
 import hoard
 from cards import AT
 from stand import Stand
+from steps import Did
 
 
 class Goal(NamedTuple):
@@ -31,7 +32,7 @@ class Plan:
 
     def __init__(self, archive, questions, trip_steps, frames, crowds_frames):
         steps, self.frames = archive.steps, frames
-        self.questions, self.trip_steps, self.crossings = questions, trip_steps, steps.crossings
+        self.questions, self.trip_steps, self.did = questions, trip_steps, steps.did
         self.live = np.flatnonzero(archive.active.view())
         if missing := set(self.live.tolist()) - steps.stands.keys():
             raise SystemExit(f"nobody counted what this run's saves did between rooms ({len(missing)} saves unknown): its start was made before Dec 24, make it again")
@@ -45,12 +46,8 @@ class Plan:
         self.holders = defaultdict(list)
         for stand, kinds in self._counted().items():
             self.holders[stand] = [dict(holds) for holds in kinds]
-        rises = Counter()
-        for (stand, thing, more), times in steps.rises.items():
-            if thing in asked:
-                rises[stand, thing, amount(thing, more)] += times
-        spent = {stand: self.frames_a_try * tries for stand, tries in steps.tries.items()}
-        self.known = list(cards.cards_from(self.questions, trip_steps, steps.crossings, rises, spent))
+        did = {one._replace(gained=one.gained and (one.gained[0], amount(*one.gained))): times for one, times in steps.did.items() if one.gained is None or one.gained[0] in asked}
+        self.known = list(cards.cards_from(self.questions, trip_steps, did, steps.tries, self.frames_a_try))
         self.goals = sorted((self._goal(room) for room in sorted({question.goal for question in self.questions if question.passes or question.passes_without} - self.stood_in)),
                             key=lambda goal: goal.way.price if goal.way else float("inf"))
 
@@ -93,11 +90,13 @@ class Plan:
         yield f"  start   {said_stand(way.needs[AT])}: {len(self.able(way.needs)):,} saves{f' with {said_needs(needs)}' if needs else ''}"
         for kind, group in itertools.groupby(way.cards, key=lambda card: card.kind):
             yield from self._roads(list(group)) if kind == "road" else map(self._said_card, group)
-        unwalked = sum(not card.worked for card in way.cards if card.kind != "lock")
+        unwalked = sum(not card.worked for card in way.cards)
         yield f"  price   about {millions(way.price)} frames{f', a bet on {unwalked} of its {len(way.cards)} steps that nobody has walked so' if unwalked else ''}"
 
     def _roads(self, roads):
-        yield f"  road    {len(roads)} known {'step' if len(roads) == 1 else 'steps'} to {said_room(roads[-1].end.room)}, about {millions(sum(card.price for card in roads))}"
+        never = sum(not card.worked for card in roads)
+        yield (f"  road    {len(roads)} {'step' if len(roads) == 1 else 'steps'} to {said_room(roads[-1].end.room)}{f', {never} never walked so' if never else ''}, "
+               f"about {millions(sum(card.price for card in roads))}")
         yield from (self._said_card(card) for card in roads if not card.worked)
 
     def _stuck(self, goal):
@@ -117,9 +116,18 @@ class Plan:
     def _said_card(self, card):
         does = f"goes up by {card.gives[thing]}" if (thing := next(iter(card.gives), None)) else f"needs {said_needs(card.needs)}"
         what = f"{said_thing(thing)} in {said_room(card.end.room)}" if thing else f"{said_room(card.start.room)} -> {said_room(card.end.room)}"
-        hopped = self.crossings[Stand(card.start.room, card.end.room), card.end.room]
-        never = "only in questions so far" if card.kind == "lock" else f"nobody who {said_way_in(card.start)} has done it" + (f"; {hopped} hopped back" if hopped else "")
-        return f"  {card.kind:<7} {what}: {does}   ({f'worked {card.worked:,} times' if card.worked else never}, {millions(card.frames)} frames)"
+        return f"  {card.kind:<7} {what}: {does}   ({', '.join(self._how_often(card))}, {millions(card.frames)} frames)"
+
+    def _how_often(self, card):
+        if card.times:
+            yield f"done in {card.times:,} of {card.tries:,} tries"
+        elif card.tries:
+            hopped = self.did[Did(Stand(card.start.room, card.end.room), Stand(card.end.room, card.start.room), None)]
+            yield f"nobody who {said_way_in(card.start)} has done it in {card.tries:,} tries there" + (f"; {hopped} hopped back" if hopped else "")
+        elif not card.worked:
+            yield "only in questions so far"
+        if trips := card.worked - (card.times > 0):
+            yield f"by trips {trips:,} times"
 
 
 def amount(thing, held):
