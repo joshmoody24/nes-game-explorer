@@ -42,6 +42,9 @@ chunk_codes   what each of a run's chunks ran on: the code (short git SHA, run.p
               nix store path names the build; journal.py) and keep_rule, how its saves were kept (keep.py; NULL: by the rule
               in the run's policy). Only a fork by copy (fork.py) has chunks of different rules.
 skills        what spends a proven supply (byte), each time that changed (skills.py; learned_skills.py; empty: nothing does; NULL: not known), with --learn-skills.
+questions     one per question asked in throwaway copies of saves (Question): whether lending this opened the way from one room to the next.
+trip_steps    one per step of a trip (TripStep): from a room to the next with what that needed, the frames played from there and how often
+              it came through; found: the saves rows it brought into the archive. A trip's own tries aren't in tries: they began from saves of a small world.
 dictionaries  zstd dictionaries states are packed with (states.py), named by their id; shared by all runs.
 blocks        the saves, tries, retirements and labels of runs since Dec 22, a column of many rows at a time, compressed
               (packed.py): a tenth of their size as rows, and written once with no index to rewrite. chunk's rows from key
@@ -73,6 +76,7 @@ from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
 
@@ -109,6 +113,10 @@ TABLES = {
                      "at_frames": "INTEGER"},
     "outside_pickups": {"run": "INTEGER", "byte": "INTEGER", "at_frames": "INTEGER"},
     "skills": {"run": "INTEGER", "chunk": "INTEGER", "byte": "INTEGER", "at_frames": "INTEGER", "text": "TEXT"},
+    "questions": {"run": "INTEGER", "chunk": "INTEGER", "at_frames": "INTEGER", "start": "TEXT", "goal": "TEXT", "lent": "TEXT", "spent": "TEXT", "frames": "INTEGER",
+              "passes": "INTEGER", "frames_without": "INTEGER", "passes_without": "INTEGER"},
+    "trip_steps": {"run": "INTEGER", "chunk": "INTEGER", "at_frames": "INTEGER", "turn": "INTEGER", "start": "TEXT", "goal": "TEXT", "gained": "TEXT", "needs": "TEXT",
+              "supplies": "TEXT", "frames": "INTEGER", "worked": "TEXT", "found": "TEXT", "why": "TEXT"},
     "chunk_codes": {"run": "INTEGER", "chunk": "INTEGER", "code": "TEXT", "core": "TEXT", "keep_rule": "TEXT"},
     "blocks": {"run": "INTEGER", "table": "TEXT", "id": "INTEGER", "column": "TEXT", "chunk": "INTEGER", "rows": "INTEGER",
                "first": "INTEGER", "last": "INTEGER", "data": "BLOB"},
@@ -338,6 +346,14 @@ def next_key(connection, run, table):
     if plain := rows_table(connection, table):
         ends.append(connection.execute(f"SELECT max({KEY[table]}) FROM main.{plain} WHERE run = ?", (run,)).fetchone()[0])
     return max((end + 1 for end in ends if end is not None), default=0)
+
+
+def first_key(connection, run, table):
+    """The number of its first save or try, None when it has none."""
+    firsts = _of_blocks(connection, 'SELECT min(first) FROM blocks WHERE run = ? AND "table" = ?', (run, table))
+    if plain := rows_table(connection, table):
+        firsts += connection.execute(f"SELECT min({KEY[table]}) FROM main.{plain} WHERE run = ?", (run,)).fetchall()
+    return min((first for first, in firsts if first is not None), default=None)
 
 
 def blocks_of(connection, run, table, names, from_chunk=0, from_key=0):
@@ -627,6 +643,94 @@ def _last_skills(connection, run):
     parent = parent_run(connection, run)
     before = {} if parent is None else _last_skills(connection, parent)
     return before | dict(connection.execute("SELECT byte, text FROM skills WHERE run = ? ORDER BY rowid", (run,)).fetchall())
+
+
+class Question(NamedTuple):
+    """One question asked in throwaway copies of saves: does lending this open that?"""
+    at_frames: int
+    start: tuple  # the room the copies stood in
+    goal: tuple  # the room asked about
+    lent: dict  # thing -> amount
+    spent: dict  # thing -> how much of it those that got through used up
+    frames: int
+    passes: int
+    frames_without: int  # the same copies with nothing lent
+    passes_without: int
+
+
+class TripStep(NamedTuple):
+    """One step of a turn's trips: of the tries begun in start by saves that met needs, how many did what it was for?"""
+    at_frames: int
+    turn: int
+    start: tuple  # a stand.Stand
+    goal: tuple  # a room
+    gained: tuple | None  # (thing, amount) if it was for that, to be held in goal
+    needs: dict
+    supplies: tuple  # the proven ones they set out with: ((hoard entry, amount), ...)
+    frames: int
+    worked: tuple  # ((the supplies its strongest arrived with, how many tries), ...)
+    found: tuple  # the saves rows it brought into the archive
+    why: str
+
+    @property
+    def times(self):
+        return sum(times for _, times in self.worked)
+
+
+def questions(connection, run):
+    """The run's Questions in the order asked, those of the runs it goes on from first."""
+    return _rows_as(connection, run, "questions", Question)
+
+
+def trip_steps(connection, run):
+    """Its TripSteps, likewise."""
+    return _rows_as(connection, run, "trip_steps", TripStep)
+
+
+def _rows_as(connection, run, table, kind):
+    if not _has(connection, "table", table):  # facts from before Dec 24
+        return []
+    said = {name for name in kind._fields if TABLES[table][name] == "TEXT" and name != "why"}
+    return [kind(*(_value(v) if name in said else v + began if name == "at_frames" else v for name, v in zip(kind._fields, row)))
+            for one, began in clocks(connection, run)
+            for row in connection.execute(f"SELECT {', '.join(kind._fields)} FROM {table} WHERE run = ? ORDER BY rowid", (one,)).fetchall()]
+
+
+def _value(text):
+    """Lists as tuples, to know a room or a Stand again."""
+    as_tuples = lambda value: tuple(map(as_tuples, value)) if isinstance(value, list) else value
+    return None if text is None else as_tuples(json.loads(text))
+
+
+def clocks(connection, run):
+    """[(run, the frames played before it began)] of the run and those it goes on from, the oldest first. One begun from another's
+    saves (RUN_SAVES) goes on from none: its frames begin at 0, and its rooms may have other names."""
+    line, before = [], run
+    while before is not None:
+        line.insert(0, before)
+        parent, kind = connection.execute("SELECT parent_run, start_kind FROM runs WHERE id = ?", (before,)).fetchone()
+        parent = None if kind == RUN_SAVES else parent
+        if parent is not None and (first := first_key(connection, before, "saves")) is not None and next_key(connection, parent, "saves") > first:
+            raise SystemExit(f"run {parent} went on after run {before} was forked from it, and these facts don't say what it had played, asked and walked until then")
+        before = parent
+    return list(zip(line, itertools.accumulate((_own_frames(connection, one) for one in line), initial=0)))
+
+
+def _own_frames(connection, run):
+    return frames_so_far(connection, run) or (connection.execute("SELECT max(at_frames) FROM tallies WHERE run = ?", (run,)).fetchone()[0] or 0)  # a start holds no tries
+
+
+def frames_played(connection, run):
+    """The frames of the run and of those it goes on from."""
+    return clocks(connection, run)[-1][1] + _own_frames(connection, run)
+
+
+def crowds_frames(connection, run):
+    """Those of frames_played that the tries took: not its trips', nor its questions'. A question told by hand (chunk NULL) took none."""
+    beside = {"questions": "frames + frames_without", "trip_steps": "frames"}
+    return frames_played(connection, run) - sum(
+        connection.execute(f"SELECT total({frames}) FROM {table} WHERE run = ? AND chunk IS NOT NULL", (one,)).fetchone()[0]
+        for one, _ in clocks(connection, run) for table, frames in beside.items() if _has(connection, "table", table))
 
 
 def latest_hoarding(connection, run):
