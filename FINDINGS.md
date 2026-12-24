@@ -12673,6 +12673,8 @@ The warning two entries up is real. Tries to win, middle seed; each line is the 
 
 Follows "Resting near a front, dreaming in pairs, clearing the list", where dreaming was filed as dropped. It isn't: Josh decides. That test asked for a complete list of locks; this one asks for new ground, his better sign.
 
+**Corrected Dec 23, 17:30: F1's worlds here, Bombs and missiles, were played with places twice as wide as the run's own, so almost everything counted as new.** The map cells are true, the tries were badly spent, and the red door hasn't opened again at the right size. See "Dreams, taking turns by room".
+
 **The longer dream.** At a run's first Bombs, up to 10 saves in every room get the item, and ordinary tries go on from their own finds. Only places nobody in the run had stood in are kept (branch closed-ground, --known-ground, --odd-tries). The same world is played as it was, and with another byte changed.
 A map cell counts if a live save still stands there after 3 s without buttons. Table by dreams/report.py; the mark: both control worlds together at most a quarter of the lent one.
 
@@ -12799,3 +12801,65 @@ The question: junk bytes get proven as supplies because they fall and come back.
 - **What's left, seen afterwards and not tested:** ask "the last one" only of bytes proven by the button question. There it kept missiles (Kraid) and Zelda's bombs and stopped 1004, 1020 and 168; 1622 passes. That is 2 real and 4 junk bytes, too few to build on.
 - **Cost:** at most 48 tries of 100 steps for each proven byte at a judging: about 2% of the frames at the first judgings (up to 4%), 0.1-0.6% over the runs of 39M frames and more or F1's first 13M.
 - **Not tested:** a second seed of these loans; fresh junk for the narrow form; whether mending the wrap lets "less of it" prove missiles; whether a cleaner list helps a run. Zelda's keys never had a moment to ask about. 4487 couldn't be asked either.
+
+## Dreams, taking turns by room: the dream finds openings, by marks written first, on a start nothing was tuned on too; twice the locks for the same tries, but less far behind them. The ranking still misses its marks (Dec 23 17:30; tag: throwaway worlds from rebuilt saves, 4 starts, 2 seeds, marks first; ~/metroid-work/dreams/MARKS.md 6-9)
+
+Follows "Dreams, second look". Josh decides what it's used for; nothing of it is in a run yet.
+
+**What was played.** Bombs lent to up to 10 saves in every room, at the first Bombs of F1, P1, OR3, and of P4, which no dream had seen. *One world:* all rooms together, ordinary choice, as before. *Turns:* each room has a world of its own and the same number of tries, in rounds that double. 40,000 tries each, about 11-14M frames. A map cell counts if a live save still stands there after 3 s without buttons. A clean lock is one that no line of the run crosses without the Bombs. Table by dreams/summary.py:
+
+| start | clean locks | seed | locks opened: one world | locks opened: turns by room | new map cells: one world, lent | new map cells: turns, lent | new map cells: turns, nothing lent |
+|---|---|---|---|---|---|---|---|
+| P4 | 3 | 2 | 1 | 2 | 17 | 11 | 0 |
+| P4 | 3 | 3 | 0 | 2 | 16 | 20 | 0 |
+| F1 | 1 | 2 | 0 | 0 | 19 | 16 | 1 |
+| F1 | 1 | 3 | 0 | 0 | 8 | 6 | 0 |
+| P1 | 4 | 2 | 1 | 3 | 51 | 24 | 0 |
+| P1 | 4 | 3 | 2 | 3 | 61 | 24 | 0 |
+| OR3 | 3 | 2 | 1 | 3 | 16 | 19 | 1 |
+| OR3 | 3 | 3 | 3 | 3 | 45 | 20 | 1 |
+
+- **FASTER: MET, barely.** Turns open a lock sooner 12 times, later 4 times, 6 were opened by neither (sign test 0.038, mark 0.05). It was 8 to 0 at seed 2 and 4 to 4 at seed 3. P4: 4 to 0. Locks of one start share a world, so the 22 aren't independent.
+- **FINDS: MET.** 12 of 16 on the three old starts (11 asked), 2 of 3 on P4 at both seeds (half asked). One world: 8 of all 22; turns: 16.
+- **CLEAN: MET** in all eight worlds, nothing lent gives 0 or 1 new cell. The one cell is always (0:5,7), behind the Long Beam's red door: real missiles open that.
+- So "the dream finds openings" stands by the rule written at 15:27.
+- **Less far:** P1's one world saw 51 and 61 new cells, turns 24 and 24. Turns find the doors, one world runs through them. Untested: turns first, then all tries from the named rooms.
+- **Closing a room once it's named isn't worth it:** 1% fewer tries, and fewer new cells in every world. (Its mark is met, 7 to 0, but on shared worlds it had to be.)
+- **Never opened:** F1's (14,6), P4's (15,24), P1's (7,18). At the last one a save stood one cell further on, at seed 2; it isn't counted.
+- **A placebo proven to do nothing gives the very same cells as lending nothing**, in all four starts. So it says nothing extra and was left out at seed 3.
+
+**A fault in every F1 dream before this one, "second look" too.** F1's places are 8 pixels wide; the dreams played it at 16, so 1,385 of 1,396 start places weren't known ground and almost everything counted as new. That is where the 36,000 "new places" and the 620 tries from start saves came from.
+- F1 was played again at 8 pixels, and only that is in the table. The scripts take the size from the run now, and stop if a start save isn't on known ground. go_explore itself doesn't refuse it yet: the structure keeper has it.
+- **The missile dream was touched too.** At 8 pixels (same seed, 11,200 tries) the Long Beam's red door did NOT open again. 15 new cells, 2 with nothing lent, but the same buttons reach 11 of the 15 without missiles. So "sees red doors" rests on one opening, at the wrong size.
+- Not touched: the counts of stuck and unusual rooms below (they use the run's own places), and the picture dreams (they use no places). F1's longer dream as an order and as a ranked list, in "second look", did use the bad world.
+
+**The dreams as a ranked list: MISSED in all four starts, both seeds.** Value = new places a try, drawn from its range, less what nothing lent gives. Asked: 3 clean locks among the first five (1 in F1), a placebo entry there in at most 5% of draws.
+
+| start | clean locks among the first five, middle: seed 2, seed 3 | asked | draws with a placebo entry among them: seed 2, seed 3 |
+|---|---|---|---|
+| P4 | 1, 2 | 3 | 0%, 0% |
+| F1 | 0, 0 | 1 | 18%, 45% |
+| P1 | 2, 2 | 3 | 0%, 0% |
+| OR3 | 2, 2 | 3 | 6%, 2% |
+
+- Real openings do come above the placebo in P1, P4 and mostly OR3. What fails is their order: a lock opened late in its turns ranks low, and rooms the key can't judge take places in the first five (P4's (3,16), OR3's (14,16)).
+- F1's only clean lock never opened, so nothing could rank it.
+- Seed 3's placebo entries are seed 2's worlds.
+- The picture dreams can't be ranked this way: 6-8 of the first ten in the joint list are placebo entries (under 2 asked).
+
+**When to dream, and about what (Josh: "only about areas that are unusual and also stuck"?)** Stored tries, and 80 frames of each save to see and hear its room. Where do the rooms of the 8 clean locks of P1, F1 and OR3 stand in each list? Asked: under 1.7% of shuffles do as well.
+
+| list | mean place of the 8 (0 first, 1 last) | range by redrawing the 8 | shuffles that do as well | of the 8 in the lower half |
+|---|---|---|---|---|
+| stuck (many tries, long since new ground, neighbours too) | 0.55 | 0.35-0.74 | 67.7% | 5 |
+| unusual (rare sprites, background, notes) | 0.35 | 0.23-0.47 | 6.8% | 3 |
+| both | 0.46 | 0.34-0.59 | 34.4% | 3 |
+
+- **No list passes.** Rooms of real locks have FEWER tries than most.
+- **As a filter "unusual" is harmful:** the more unusual half would lose 3 of the 8. The bombed floor of (14,6) looks ordinary: 76th, 74th, 84th of ~142, and 126th of 143 in P4.
+- **A lead from this was tested and didn't hold:** rooms whose neighbours all stopped giving stood at 0.27. On the new ground the dreams found away from the known locks, the first half of that list gives 49% and 62% (seeds 2, 3): shuffles do as well in 71% and 26%.
+- **Unusual leans right a second time, and just misses again:** its first half of the rooms gives 89% and 86% of that ground. At seed 2, which decides, 3.4% of shuffles do as well (2.5% asked); at seed 3 0.8%, but it is below chance in OR3. So a dream can't safely be halved yet. "Unusual and stuck" isn't dropped.
+- **When:** a run has 7-11 moments when somebody first holds a new kind of thing. A dream at each costs 1.4-2.3% of the run's frames (F1, P1, OR3, P4). The first room only holders ever entered came 166M / 7M / 497M / 167M frames later in the middle, but that old rule often just says who went first.
+
+**Not tested:** that a run gets further because of a dream (plan: MARKS.md 9, a coin for each named room inside one run; it takes about 36 named rooms to see 4x, a dream names 4-10); any other item with turns; turns first and depth after; actions.
+401 counted wins are kept with their states (unit, ~/explorer/work/dreams/wins.sqlite); each stands on its cell 3 s later.
