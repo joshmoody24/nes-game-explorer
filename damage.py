@@ -26,23 +26,24 @@ NO_SKILL = ""  # ordinary presses: one of the candidates
 
 def most_damage(archive, rooms, byte, candidates, rng, map_):
     """(the candidate, a skill's text, that does most damage by spending the supply byte; "": presses without a skill do as much; None: nothing it damages
-    was found; why). rooms: a list of saves each. map_: as supplies.supply_test's. Found and chosen on half of the saves of the rooms where something has
-    health, and its lead over no skill counted on the other half."""
+    was found, or in too few saves to say; why). rooms: a list of saves each. map_: as supplies.supply_test's. Chosen on half of the saves of the rooms where
+    something has health, and its lead over no skill counted on the other half."""
     offset = int(_emulator().state_offsets([byte])[0])
     turns = [(room, i) for turn in itertools.zip_longest(*([(room, i) for i in saves] for room, saves in enumerate(rooms))) for room, i in filter(None, turn)]
+    armed = lambda among=range(len(rooms)): ((room, i) for room, i in turns if room in among and archive.state(i)[offset] >= SHOTS)
     known = [skills.read(candidate)[0] for candidate in candidates]
 
     def shoot(shots):  # (room, save, which candidate)
         found = map_(functools.partial(shot, byte, offset), ((known[k], archive.state(i)) for *_, i, k in shots))
         return [(room, i, each) for (room, i, _), each in zip(shots, found) if each]
-    first = [(room, i, int(rng.integers(len(known)))) for room, i in turns[:LOOKED_AT]]  # by any of the candidates: one may miss everywhere
+    first = [(room, i, int(rng.integers(len(known)))) for room, i in itertools.islice(armed(), LOOKED_AT)]  # by any of the candidates: one may miss everywhere
     seen, first_shots = shoot(first), set(first)
     where = {room for room, _, (hits, _) in seen if hits}
-    seen += shoot([each for room, i in turns if room in where for k in range(len(known)) if (each := (room, i, k)) not in first_shots][:LOOKED_AT])
+    seen += shoot([each for room, i in armed(where) for k in range(len(known)) if (each := (room, i, k)) not in first_shots][:LOOKED_AT])
     health = {room: known for room in where if (known := healths([each for each in seen if each[0] == room], archive.parents))}
     if not health:
         return None, f"nothing it damages was found, by shots from {len(seen)} saves of {len({room for room, *_ in seen})} rooms"
-    there = [*dict.fromkeys((room, i) for room, i, _ in seen if room in health)]
+    there = [*armed(health)]
     chosen_on, led_on = there[::2], there[1::2]
     tries = lambda saves: [(archive.state(i), health[room], seed) for seed, (room, i) in enumerate(itertools.islice(itertools.cycle(saves), PLAYED // 2))]
     does = lambda candidate, plays: np.array(list(map_(functools.partial(damage, skills.read(candidate)), plays)))
@@ -54,6 +55,8 @@ def most_damage(archive, rooms, byte, candidates, rng, map_):
     more, less = ([i for i, gain in by_save if sign * gain > 0] for sign in (1, -1))
     said = (f"does {done[best]:.2f} of damage a try, no skill {done[NO_SKILL]:.2f}, in {len(health)} rooms where something has health (bytes "
             f"{', '.join(map(str, sorted({b for known in health.values() for b in known})))}); more than no skill from {len(more)} other saves, less from {len(less)}")
+    if best != NO_SKILL and not seldom_luck(witnesses([*more, *less], archive.parents), 0):
+        return None, f"{said}: too few to say"
     return (best if seldom_luck(witnesses(more, archive.parents), len(less)) else NO_SKILL), said
 
 

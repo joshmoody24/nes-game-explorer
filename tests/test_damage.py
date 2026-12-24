@@ -58,6 +58,11 @@ def test_where_nothing_has_health_nothing_can_be_said(monkeypatch):
     assert text is None and "nothing it damages was found" in said
 
 
+def test_a_lead_from_too_few_saves_says_nothing(monkeypatch):
+    text, said = most_damage(monkeypatch, [FIRES], archive(rooms=1, saves=8))
+    assert text is None and "too few to say" in said
+
+
 def shots(hits, otherwise, line=False):
     """What healths is told of one room, and each save's parent: saves on one line if line."""
     seen = [("room", i, ({HEALTH: 3}, [])) for i in range(hits)] + [("room", hits + i, ({}, [HEALTH])) for i in range(otherwise)]
