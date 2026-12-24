@@ -200,3 +200,8 @@ def test_a_hand_made_state_is_known_by_its_content_and_a_pressed_in_one_is_power
     assert played.fresh("idea", "metroid", str(copy))[0] is False and played.fresh("idea", "metroid", str(other))[0] is True
     monkeypatch.setattr(known_starts, "is_entered", lambda path: path == str(mine))
     assert suite_fork.held_by(str(mine), known_starts.HELD) == suite_fork.POWER_ON
+
+
+def test_only_a_start_pressed_in_from_power_on_is_entered():
+    listed = [(game, start) for game in ("metroid", "zelda") for start in known_starts.of_game(game).values()]
+    assert [start.name for game, start in listed if known_starts.is_entered(start.file)] == [start.name for game, start in listed if start.entered] != []
