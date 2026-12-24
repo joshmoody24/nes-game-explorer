@@ -47,7 +47,7 @@ Numbers and reports are in FINDINGS.
 
 | idea | what happened to it | why now |
 |---|---|---|
-| A burst of tries for a rare find (J, Nov 25, Dec 21) | never tried | the cheapest aim idea left: no map, supply list or keep rule needed; F4's saves with both bosses dead led alone for 9M frames. The auditor would test it first: next through `trial` |
+| A burst of tries for a rare find (J, Nov 25, Dec 21) | tried after all: as --newest-half (Dec 21-22), it gave a fresh Kraid kill 28-50% of tries v 0, and the Lair's shaft (72,000 tries) stopped it. Counted now: 4 of 22 newcomers waited over 100M frames for 1,000 tries, at most 4-6% of a run; at (14,6) --item-age cures it (327M frames to 7M) | not played: marks missed. Reopen once a boss kill's saves get out of the Lair in thousands of tries |
 | Unusual and pushable draws attention (J, Dec 7) | its halves were tested apart, never together | runs reach the bosses now: give a room where something can be hurt a floor of attention |
 | A value on trial gets a few tries until it's settled; review old verdicts now and then (J, Dec 7) | never tried | Zelda's sword must be carried to be listed, and listed to be carried |
 | No start scripts: let START be learned (J, Dec 20) | forgotten | Zelda and SMB still begin by a script; pressing at even odds now and then, as --odd-tries does, could bring a rare press back |
