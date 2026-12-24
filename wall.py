@@ -245,6 +245,8 @@ def as_the_run_plays(connection, run, options, supplies_named):
         notes.append(f"the run played with {', '.join(missing)}, which this code doesn't have: --code <the run's checkout>")
     args, settings = go_explore.parse_arguments(["wall", *flags_of(policy), *options])
     listed = facts.latest_hoarding(connection, run)[1]
+    if not hasattr(supplies.Evidence, "proven"):
+        raise SystemExit(f"{Path(supplies.__file__).parent} is too old for this wall.py: its judge can't say what is proven (before Dec 23). Use the wall.py of that checkout's own time")
     here, before = proven_in(connection, run), proven_before(connection, run)
     if before - here:
         notes.append(f"proven in the run it comes from, not in this one: {', '.join(map(named, map(str, sorted(before - here))))}")
