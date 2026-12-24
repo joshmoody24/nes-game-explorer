@@ -13723,3 +13723,7 @@ A crossing = a line's first save in one room of the explorer's own map to its fi
 
 **Not shown:** that a trip with such a card does better; that wandering on any second road; the price in Zelda. All six lines come from two start saves of one history. Three trips is a choice, not a measured number.
 **Next:** a trip that doesn't go on from its first arrival, but collects several and sends the strongest; the same tries for both arms.
+
+**Correction to "What a road costs" (Dec 24, after a helper's remark): the averages over all lines there are too low.** A crossing is stored only if she paid less than she had, so weak lines hide dear roads. Same stretches, mean energy lost by the weakest / middle / strongest third at the start: P1 1.10 / 3.20 / 3.96, OR3 1.02 / 3.37 / 2.98. In F4, where even the weakest third goes up to 288 energy, it doesn't show (2.11 / 2.08 / 1.39).
+- The card's price stands: it already uses only lines with 100+ energy. The tables of single stretches and sums used all lines. A higher price would miss the stored chains by more, so that mark stays missed.
+- Where strong lines are few: Lynden-Bell's estimate for cut-off data (arxiv.org/pdf/1205.2064). The helper's numbers, not checked by me: weak lines as stored / corrected / strong lines, P1 2.30 / 4.01 / 3.71, OR3 1.66 / 3.37 / 2.63. It overshoots in OR3, ranks stretches no better, assumes cost doesn't depend on her strength, and can't see costs above what anyone started with.
