@@ -65,7 +65,12 @@ def shots(hits, otherwise, line=False):
 
 
 def test_health_loses_the_same_from_more_saves_than_luck_and_a_line_is_one_witness():
-    assert shots(5, 0) == {HEALTH: 3} and shots(4, 0) == {} and shots(5, 3) == {} and shots(20, 0, line=True) == {}
+    assert shots(5, 0) == {HEALTH: {3}} and shots(4, 0) == {} and shots(5, 3) == {} and shots(20, 0, line=True) == {}
+
+
+def test_two_weapons_that_take_different_amounts_show_the_same_health():
+    seen = [("room", i, ({HEALTH: 1 + 3 * (i % 2)}, [])) for i in range(6)]
+    assert damage.healths(seen, [-1] * 6) == {HEALTH: {1, 4}}
 
 
 def test_the_state_whose_supply_was_taken_by_hand_stays_inside(monkeypatch):

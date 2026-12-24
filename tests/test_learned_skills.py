@@ -95,7 +95,7 @@ def test_a_piece_that_spends_it_in_few_of_the_rooms_isnt_taken(monkeypatch, work
 
 
 def test_rooms_where_it_cant_be_spent_at_all_dont_speak_against_a_skill(monkeypatch):
-    text, said = learned(monkeypatch, Console(lambda room: room % 4 == 0), archive(rooms=100, saves=12))
+    text, said = learned(monkeypatch, Console(lambda room: room % 4 == 0), archive(rooms=160, saves=10))
     assert text and " from 100% " in said
 
 

@@ -56,14 +56,14 @@ def most_damage(archive, rooms, byte, candidates, rng, map_):
 
 
 def healths(seen, parents):
-    """{byte: what a shot takes of it} of one room, from its shots (room, save, what shot says): what lost the same more often than it changed otherwise, by
-    more than luck."""
-    hits, otherwise = collections.defaultdict(list), collections.Counter()
+    """{byte: what shots take of it, by weapon} of one room, from its shots (room, save, what shot says): what lost the same shot after shot more often than
+    it changed otherwise, by more than luck."""
+    hits, otherwise = collections.defaultdict(dict), collections.Counter()
     for _, i, (hit, changed) in seen:
         for byte, size in hit.items():
-            hits[byte, size].append(i)
-        otherwise.update([*changed, *hit])
-    return {byte: size for (byte, size), saves in hits.items() if seldom_luck(witnesses(saves, parents), otherwise[byte] - len(saves))}
+            hits[byte][i] = size
+        otherwise.update(changed)
+    return {byte: set(by_save.values()) for byte, by_save in hits.items() if seldom_luck(witnesses(by_save, parents), otherwise[byte])}
 
 
 def witnesses(saves, parents):
@@ -78,20 +78,20 @@ def seldom_luck(better, worse):
 
 
 def damage(known, play):
-    """What a try does that presses the skills known as tries do (explorers.drawn_try), or none, from play: (a state, {byte: what a hit takes}, a seed). Hits on
-    one thing count as their square: health must go in one try, as it comes back or she has to leave."""
+    """What a try does that presses the skills known as tries do (explorers.drawn_try), or none, from play: (a state, {byte: what a hit takes, by weapon}, a seed).
+    What one thing lost counts as its square: health must go in one try, as it comes back or she has to leave."""
     state, health, seed = play
     emulator, profile, rng = _emulator(), game.current(), np.random.default_rng(seed)
     choices = pickable(PRESSES)
     presses = held_and_drawn(rng, np.full(choices, 1 / choices), rng.choice(choices), profile.repeat_probability - rng.random() * profile.repeat_spread, known)
     next(presses)
     emulator.load(state)
-    memory, hits = emulator.memory(state).copy(), collections.Counter()
+    memory, lost = emulator.memory(state).copy(), collections.Counter()
     for _ in range(Settings().steps_per_segment):
         emulator.run(PRESSES[presses.send(memory)], FRAMES_PER_STEP)
         before, memory = memory, emulator.memory(emulator.save()).copy()
-        hits.update(byte for byte, size in health.items() if int(before[byte]) - int(memory[byte]) == size)
-    return sum(n ** 2 for n in hits.values())
+        lost.update({byte: fell for byte, sizes in health.items() if (fell := int(before[byte]) - int(memory[byte])) in sizes})
+    return sum(total ** 2 for total in lost.values())
 
 
 def _emulator():
