@@ -26,11 +26,13 @@ def test_every_start_says_one_thing_it_comes_from_and_names_only_what_there_is()
     cases = {case["name"] for _, case in suite.cases()}
     every = [start for game in {game for game, _ in suite.cases()} for start in known_starts.of_game(game).values()]
     for start in every:
-        assert sum(map(bool, (start.run, start.state, start.entered))) == 1, start
+        assert sum(map(bool, (start.run, start.state, start.entered, start.copy_of))) == 1, start
         assert start.frames or start.saves_at or not start.run, start
         if start.saves_at:
             assert start.saves_at in cases and known_starts.named(start.game, start.verdicts_of).is_whole
-        assert suite.is_alone_file(str(start.file)) == bool(start.saves_at), "a fork tells by the name which kind a file is (suite_fork.begin)"
+        if start.copy_of:
+            assert start.edited and start.by and not known_starts.named(start.game, start.copy_of).copy_of
+        assert suite.is_alone_file(str(start.file)) == bool(start.saves_at or start.copy_of), "a fork tells by the name which kind a file is (suite_fork.begin)"
 
 
 def test_a_name_that_isnt_in_the_list_is_refused():
@@ -69,6 +71,8 @@ def test_a_missing_file_is_told_and_made_with_what_it_needs(machine, tmp_path):
     assert known_starts.whereabouts(part) == "here"
     suite.make_start(part)
     assert len(made) == 2
+    copy = known_starts.Start("game", "copy-alone", copy_of="case-alone", edited="its energy", by="a script")
+    assert known_starts.whereabouts(copy) == "LOST to this machine: a script made it by hand from case-alone"
 
 
 def test_a_start_nearly_past_its_spot_is_cut_from_where_the_case_says(machine, monkeypatch, tmp_path):

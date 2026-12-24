@@ -6,6 +6,8 @@ race without the suite merged into it. Code that lacks a name it uses fails the 
 Usage (suite.py runs it): python -P suite_fork.py <job.json> <result.json>
 """
 import contextlib
+import gzip
+import hashlib
 import importlib.util
 import json
 import os
@@ -246,6 +248,40 @@ def begin(starts, start, facts_file):
     return ["--resume", str(run), "--run-id", str(fork)], archive
 
 
+POWER_ON, CANT_SAY = "power-on", None  # held_by's answers where no file of saves is written: no save was there before, or nobody knows which
+
+
+def held_by(start, folder):
+    """Which saves a fork's start holds live, for played.py: the name of the file in folder that says it, or POWER_ON or CANT_SAY. A save is known by
+    when its run began and its number there, which a copy with edited memory keeps. The file is written once for every start of the same saves:
+    {"saves": {when the run began: [number]}, "line": {when each run that led to it began: its name}}. Never fails: the fork is played all the same."""
+    if not start:
+        return POWER_ON
+    file, _, run = start.rpartition(":")
+    try:
+        with contextlib.closing(sqlite3.connect(f"file:{file if run.isdigit() else start}?mode=ro", uri=True)) as source:
+            run = int(run) if run.isdigit() else source.execute("SELECT max(run) FROM states").fetchone()[0]
+            runs = {id: (name, began, parent) for id, name, began, parent in source.execute("SELECT id, name, started_at, parent_run FROM runs")}
+            line = [run]
+            while (parent := runs[line[-1]][2]) is not None:
+                line.append(parent)
+            rows = [row for row, in source.execute("SELECT row FROM states WHERE run = ? ORDER BY row", (run,))]
+        if not rows:
+            return CANT_SAY
+        told = json.dumps({"saves": {runs[run][1]: rows}, "line": {runs[id][1]: runs[id][0] for id in line}}).encode()
+        name = hashlib.sha256(told).hexdigest()[:12]
+        kept = Path(folder) / f"{name}.json.gz"
+        if not kept.exists():
+            kept.parent.mkdir(parents=True, exist_ok=True)
+            partial = kept.with_name(f"{kept.name}.{os.getpid()}")
+            partial.write_bytes(gzip.compress(told, mtime=0))
+            partial.replace(kept)
+        return name
+    except (sqlite3.Error, OSError, LookupError) as error:
+        print(f"nobody will know which saves {start} held: {error!r}", flush=True)
+        return CANT_SAY
+
+
 def main(job_file, result_file):
     job = json.loads(Path(job_file).read_text())
     case = next(c for c in module_from(HERE / job["game"] / "cases.py", "suite_cases").CASES if c["name"] == job["case"])
@@ -254,6 +290,7 @@ def main(job_file, result_file):
     starts = module_from(HERE / "starts.py", "suite_starts")
     watch = Watch(case, job["seconds"], Path(job["rival"]), go_explore.GAME.labels, job["relearn counts"], module_from(HERE / "marks.py", "suite_marks"))
     options, archive = begin(starts, job["start"], job["facts"])
+    held = held_by(job["start"], job["held"])
 
     class CaseGrader(grading.Grader):
         def saw(self, memory):
@@ -270,7 +307,7 @@ def main(job_file, result_file):
                 yield worker, segment
 
         def close(self):  # the chunk's play is over; a fork is thrown away, so what go_explore writes next isn't needed
-            result = watch.result() | {"live saves": len(archive_live(watch.archive)), "saves made": len(watch.archive.places), "peak GB": peak_gigabytes([os.getpid(), *self.pids()])}
+            result = watch.result() | {"saves": held, "live saves": len(archive_live(watch.archive)), "saves made": len(watch.archive.places), "peak GB": peak_gigabytes([os.getpid(), *self.pids()])}
             super().close()
             partial = Path(f"{result_file}.partial")
             partial.write_text(json.dumps(result))

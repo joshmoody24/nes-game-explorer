@@ -33,18 +33,20 @@ from pathlib import Path
 
 import known_starts
 import links
+import played as already
 import suite
 import verdict
 import write_budget
+from played import name_of, options_in
 from suite import Refused
 
 HERE = Path(__file__).resolve().parent
-HOME = suite.EXPLORER / "work/trial"
+HOME = already.TRIALS
 SLOWER = 3  # times, a fork may play beside others than in the rehearsal, before it hangs
 BEGAN = time.time()
 MINUTES_TO_OPEN = 20  # a fork's start, judging included, took up to 6; past this it hangs
 JUDGE = "trial_fork.py", "links.py", "verdict.py"  # and what every race is judged by (suite.suite_code)
-NOT_PLAYED = "question", "anyway", "minutes"  # fields that change nothing in the rounds
+NOT_PLAYED = "question", "anyway", "minutes", "fresh"  # fields that change nothing in the rounds
 
 
 @dataclasses.dataclass(frozen=True)
@@ -61,6 +63,7 @@ class Trial:
     workers: int = 2
     memory: str = "3G"  # a fork's limit
     minutes: float = 2  # each side's short piece of the rehearsal
+    fresh: bool = False  # its claim that the idea was never played on these saves: refused where that isn't so (played.py)
     anyway: str = ""  # why to go on though the forecast says too few would pass
 
     @property
@@ -76,16 +79,6 @@ class Trial:
     def asks(self):
         """The name of the option it asks about, whatever its value."""
         return name_of(options_in(self.change)[0])
-
-
-def options_in(text):
-    """The options in a text, each with its values and written one way: --x=2 is --x 2."""
-    return [" ".join(option.split()) for option in re.findall(r"--\S+(?:\s+(?!--)\S+)*", re.sub(r"(--[\w-]+)=", r"\1 ", text))]
-
-
-def name_of(option):
-    """What an option sets: --x 2 and --no-x set x."""
-    return option.split()[0].removeprefix("--").removeprefix("no-")
 
 
 # --- the file, before any play ---
@@ -164,11 +157,10 @@ def by_code(commit, words, does):
 def start_of(start, game):
     if start == "power-on":
         return ""
-    file, _, run = start.rpartition(":")
-    path = Path(file if run.isdigit() else start if "/" in start else known_starts.named(game, start).file).expanduser().resolve()  # forks run elsewhere
-    if not path.exists():
-        raise Refused(f"this machine has no start {path}")
-    return f"{path}:{run}" if run.isdigit() else str(path)
+    found = known_starts.located(start, game)
+    if not Path(re.sub(r":\d+$", "", found)).exists():
+        raise Refused(f"this machine has no start {found}: python known_starts.py says whether it can be made here")
+    return found
 
 
 def pretended(sets, commit):
@@ -191,13 +183,21 @@ def earlier(but=None):
     return found
 
 
+def freshness(its):
+    """Whether its idea was played on its start's saves by any other test, in words; refused if the file claims it wasn't."""
+    is_fresh, says = already.fresh(its.trial.asks, its.game, its.start, test=its.folder.name)
+    if its.trial.fresh and not is_fresh:
+        raise Refused(f"fresh = true, but {says}")
+    return says
+
+
 # --- the forks ---
 
 def played(its, jobs, minutes):
     """Plays jobs {name: what trial_fork.py is told besides}, all at once, begun in an order drawn by lot: (name, what it told or
     {"crashed": status, "log": its end}) of each as it ends. One the machine had no room for refuses: that is no result."""
     trial, forks = its.trial, {}
-    same = {"game": its.game, "event": trial.event, "aimed": trial.aimed, "start": its.start, "workers": trial.workers}
+    same = {"game": its.game, "event": trial.event, "aimed": trial.aimed, "start": its.start, "workers": trial.workers, "held": str(known_starts.HELD)}
     with tempfile.TemporaryDirectory(prefix="trial-", dir="/dev/shm") as shared, ThreadPoolExecutor(len(jobs)) as pool:
         folder = lambda name: Path(shared) / name
         try:
@@ -227,12 +227,12 @@ def words(its, side):
 
 def rehearse(its):
     """Whether the trial can answer: prints every link, and keeps them with all the forks told."""
-    trial, began, before = its.trial, time.time(), rehearsals(its)
+    trial, began, before, start = its.trial, time.time(), rehearsals(its), freshness(its)
     known, compared = suite.known_states(its.game, its.case), links.pairs(trial.shared).values()
     suite.prove_marks([argparse.Namespace(game=its.game, case=trial.event)])
     games, unplayed = pretended({*trial.options.values(), *(options for pairs in compared for pair in pairs for options in pair)}, its.commit)
     found, told = links.shared(trial, games, unplayed, earlier(but=its.folder)), {}
-    print(f"{trial.question}\n{its.commit}: with and without {trial.change}; both sides: {trial.both or 'nothing'}\n", *found, sep="\n", flush=True)
+    print(f"{trial.question}\n{its.commit}: with and without {trial.change}; both sides: {trial.both or 'nothing'}\n{start}\n", *found, sep="\n", flush=True)
     if links.hold(found):
         job = {"do": "rehearse", "seed": 1 + len(before), "minutes": trial.minutes, "minutes at most": MINUTES_TO_OPEN, "stored wins": known["yes"]}
         told = dict(played(its, {side: job | {"options": words(its, side)} for side in verdict.SIDES}, MINUTES_TO_OPEN + trial.minutes))
@@ -286,7 +286,7 @@ def write_once(file, told):
 def play(its):
     """Plays rounds until verdict.py says they are over. Which forks begin and how each ended is logged, so a trial that broke off plays
     only the forks it lacks; what was lost stays in the log, and too much of it voids the trial."""
-    trial = its.trial
+    trial, start = its.trial, freshness(its)
     before = rehearsals(its)
     rehearsed = (before or [{"holds": False}])[-1]
     if not rehearsed["holds"]:
@@ -317,7 +317,7 @@ def play(its):
             raise
     word, report = verdict.judged(trial, log.lines, ended)
     others = [its.said for its in earlier(but=its.folder) if its.trial.asks == trial.asks]
-    report += f"\nRehearsed: {rehearsed['says']}\nOther trials of {trial.asks} on this machine: {'; '.join(others) or 'none'}"
+    report += f"\nIts start: {start}\nRehearsed: {rehearsed['says']}\nOther trials of {trial.asks} on this machine: {'; '.join(others) or 'none'}"
     print(f"\n{report}", flush=True)
     if not (its.folder / "verdict.json").exists():
         sees = verdict.power(trial, log.lines)

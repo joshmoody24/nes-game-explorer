@@ -538,7 +538,7 @@ def fork(folder, seconds):
     (folder / "roms").symlink_to(Path("roms").resolve())
     (folder / "job.json").write_text(json.dumps({
         "game": "metroid", "case": "first-shaft", "start": "", "seconds": seconds, "seed": 1, "workers": 1, "aim": "at", "relearn counts": False,
-        "flags": suite.SETTINGS, "facts": str(folder / "facts.sqlite"), "rival": str(folder / "rival.json")}))
+        "flags": suite.SETTINGS, "facts": str(folder / "facts.sqlite"), "rival": str(folder / "rival.json"), "held": str(folder / "held")}))
     subprocess.run([sys.executable, "-P", str(Path("suite_fork.py").resolve()), "job.json", "result.json"], cwd=folder, check=True, timeout=120,
                    env=os.environ | {"PYTHONPATH": str(Path.cwd()), "EXPLORER_GAME": "metroid"})
     return json.loads((folder / "result.json").read_text())
@@ -550,6 +550,7 @@ def test_a_fork_plays_its_seconds_and_stops_once_its_rival_passed_in_fewer(tmp_p
     for name in ("alone", "beaten"):
         (tmp_path / name).mkdir()
     played = fork(tmp_path / "alone", 5)
+    assert played["saves"] == suite_fork.POWER_ON
     assert not played["passed"] and 5 <= played["seconds"] < 8 and played["tries"] > 0 and played["frames"] > 0
     (tmp_path / "beaten" / "rival.json").write_text(json.dumps({"passed": True, "seconds": 1}))
     assert fork(tmp_path / "beaten", 30)["seconds"] < 5

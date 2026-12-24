@@ -10,6 +10,9 @@ The files aren't in the repo. A start is one of
                         any left out being any, or without frames as the file is now. verdicts_of: the start whose supply verdicts they take
     state               a save state made by hand, by its path in the repo's folder (in cache/, which isn't committed)
     entered             module.function that presses the way into the game from power-on
+    copy_of             the saves of another start with things put into their memory by hand: edited says what, by which script did it. Nothing
+                        here can make it again
+Whether a start is fresh for an idea: played.py.
 """
 import dataclasses
 import functools
@@ -20,6 +23,11 @@ import write_budget
 
 HERE = Path(__file__).resolve().parent
 FOLDER = write_budget.HOME / "starts"
+HELD = FOLDER / "held"  # which saves each start played held (suite_fork.held_by)
+
+
+class Refused(SystemExit):
+    """What was asked can't be played or believed as it is."""
 
 
 @dataclasses.dataclass(frozen=True)
@@ -34,6 +42,9 @@ class Start:
     verdicts_of: str = ""
     state: str = ""
     entered: str = ""
+    copy_of: str = ""
+    edited: str = ""
+    by: str = ""
 
     @property
     def is_whole(self):
@@ -59,13 +70,22 @@ def of_game(game):
 
 def named(game, name):
     if name not in of_game(game):
-        raise SystemExit(f"{game}/starts.toml has no start {name}; it has {', '.join(of_game(game)) or 'none'}")
+        raise Refused(f"{game}/starts.toml has no start {name}; it has {', '.join(of_game(game)) or 'none'}")
     return of_game(game)[name]
+
+
+def located(text, game):
+    """The file of a start as a trial or a note names it: a name in the list, a path, or a run in a facts file (<file>:<run>)."""
+    file, _, run = text.rpartition(":")
+    path = Path(file if run.isdigit() else text if "/" in text else named(game, text).file).expanduser().resolve()  # forks run elsewhere
+    return f"{path}:{run}" if run.isdigit() else str(path)
 
 
 def whereabouts(start):
     if start.file.exists():
         return "here"
+    if start.copy_of:
+        return f"LOST to this machine: {start.by} made it by hand from {start.copy_of}"
     return "can be made here" if start.source is None or start.source.exists() else f"LOST to this machine: neither it nor {start.source}"
 
 

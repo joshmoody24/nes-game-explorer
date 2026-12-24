@@ -9,6 +9,10 @@ frames = 22_000_000
 run = "~/explorer/runs/OR3.sqlite"
 frames = 104_000_000
 
+[or3-200M]
+run = "~/explorer/runs/OR3.sqlite"
+frames = 200_000_000
+
 [or3-585M]
 run = "~/explorer/runs/OR3.sqlite"
 frames = 585_000_000
@@ -81,6 +85,70 @@ frames = 985_000_000
 [p1-5234M]
 run = "~/explorer/runs/P1.sqlite"
 frames = 5_234_208_928
+
+# P1 gone on with --item-age, Dec 23.
+[p1x-8137M]
+run = "~/explorer/runs/errands-crowd2/start/start.sqlite"
+frames = 8_136_751_808
+
+# P1's 136 weak saves in Kraid's room: no Ice Beam, about 40 energy. Its strong ones never came there; the copies below stand in for them, each on
+# these very spots. What was put in: energy, tanks, missiles and capacity, items, and the button odds, but where it says otherwise.
+[kraid-p1-alone]
+run = "~/explorer/runs/P1.sqlite"
+frames = 4_913_823_808
+saves_at = "kraid"
+room = { area = 2, row = 29, column = 8 }
+verdicts_of = "p1-985M"
+
+[kraid-p1-ice-alone]
+copy_of = "kraid-p1-alone"
+edited = "all that a random Ice Beam holder of P1 held; missiles off where it had none (PJ)"
+by = "metroid-work/kraid/make_ice.py"
+
+[kraid-p1-ice-front-alone]
+copy_of = "kraid-p1-alone"
+edited = "all that a random Ice Beam holder at P1's front held, about 34 energy (LO)"
+by = "metroid-work/kraid/make_ice.py"
+
+[kraid-p1-ice-front-230-alone]
+copy_of = "kraid-p1-alone"
+edited = "the same, but 230 energy (HI)"
+by = "metroid-work/kraid/make_ice.py"
+
+[kraid-p1-supplies-alone]
+copy_of = "kraid-p1-alone"
+edited = "the most P1's strong line could bring: 3 tanks, 380 energy, 100 of 105 missiles; items and odds its own (K)"
+by = "metroid-work/kraid/make_starts.py"
+
+[kraid-p1-items-alone]
+copy_of = "kraid-p1-alone"
+edited = "F4's items alone (G)"
+by = "metroid-work/kraid/make_starts.py"
+
+# P3 and P4: runs from power-on with --item-age, Dec 22 and 23.
+[p3-944M]
+run = "~/explorer/runs/P3-missiles-off-list/P3-c03.sqlite"
+frames = 944_261_360
+
+[p4-235M]
+run = "~/explorer/runs/P4-item-age-proven/base.sqlite"
+frames = 234_646_712
+
+# P4's own saves at two red doors and the lava corridor, from its live file as it was paused at 3,475M. Its saves in Kraid's and Ridley's rooms are nearly dead.
+[bombs-door-p4-alone]
+run = "/dev/shm/P4-item-age-proven/P4-item-age-proven.sqlite"
+saves_at = "bombs-door"
+verdicts_of = "p4-235M"
+
+[beam-door-p4-alone]
+run = "/dev/shm/P4-item-age-proven/P4-item-age-proven.sqlite"
+saves_at = "beam-door"
+verdicts_of = "p4-235M"
+
+[lava-corridor-p4-alone]
+run = "/dev/shm/P4-item-age-proven/P4-item-age-proven.sqlite"
+saves_at = "lava-corridor"
+verdicts_of = "p4-235M"
 
 # Made by hand for the end of the game, from no run.
 [zebetites]

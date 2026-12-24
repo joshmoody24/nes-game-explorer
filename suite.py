@@ -60,6 +60,7 @@ from pathlib import Path
 import known_starts
 import marks
 import write_budget
+from known_starts import Refused
 from suite_fork import is_alone_file
 
 HERE = Path(__file__).resolve().parent
@@ -99,7 +100,7 @@ SHOWN = 0.8  # how often a slowdown must show for duels to be said to show it; t
 SLOWDOWNS = [tenths / 10 for tenths in range(11, 101)]  # tried by smallest_shown
 PLAYED_OUT = 1000  # made-up races, to say how often a mean score says WORSE: right to 1.3% about 2 times in 3
 # Files a fork never runs: the suite itself, notes, tests and tools.
-NOT_PLAYED = re.compile(r"^(suite|suite_fork|trial|trial_fork|links|verdict|asked|wall|starts|known_starts|lanes|run|run_progress|playthrough|refcheck|ratchets)\.py$|cases\.py$|starts\.toml$|^(tests|checks|viewer|tools|agents|trials)/|\.(md|json|png|mp4)$|^LICENSE$")
+NOT_PLAYED = re.compile(r"^(suite|suite_fork|trial|trial_fork|links|verdict|asked|wall|starts|known_starts|played|lanes|run|run_progress|playthrough|refcheck|ratchets)\.py$|cases\.py$|starts\.toml$|^(tests|checks|viewer|tools|agents|trials)/|\.(md|json|png|mp4)$|^LICENSE$")
 
 
 @dataclass(frozen=True)
@@ -153,10 +154,6 @@ def versions(only=(), full=False, kinds=(), changes=None):
             seconds = case["seconds"][kind] if isinstance(case["seconds"], dict) else case["seconds"]
             found.append(Version(game, case["name"], kind, str(start.file) if start else "", seconds, kind in case.get("rare", ())))
     return found
-
-
-class Refused(SystemExit):
-    """What was asked can't be played or believed as it is."""
 
 
 def known_states(game, case):
@@ -267,7 +264,7 @@ def duel(arms, version, seed, race):
             if outcome.get("passed"):
                 shutil.copy(scratch / side / "passed.state", save_of(log))
             lines.append({"race": race, "suite": suite_code()[0], "role": ROLES[k], "side": side, "launched first": launch[0] == k, "machine": socket.gethostname(), "arm": arm.text, "commit": arm.commit, "code": arm.code, "aim": arm.aim,
-                          "settings": list(arm.flags), "workers": WORKERS, "game": version.game, "case": version.case, "kind": version.kind,
+                          "settings": list(arm.flags), "workers": WORKERS, "game": version.game, "case": version.case, "kind": version.kind, "start": Path(version.start).stem or "power-on",
                           "allowed": version.seconds, "relearn counts": RELEARN_COUNTS, "seed": seed, "load": round(os.getloadavg()[0], 1)} | outcome)
         return lines
     finally:
@@ -314,7 +311,7 @@ def launch(job, driver, commit, folder, log, memory, why, minutes):
 def begin(arm, version, seed, race, folder, rival):
     """Starts one fork in folder: (its process, its log)."""
     job = {"game": version.game, "case": version.case, "start": start_for(arm, version), "seconds": version.seconds,
-           "seed": seed, "workers": WORKERS, "flags": list(arm.flags), "facts": str(folder / "facts.sqlite"), "rival": str(rival), "aim": arm.aim or ("at" if version.kind == "alone" else ""),
+           "seed": seed, "workers": WORKERS, "held": str(known_starts.HELD), "flags": list(arm.flags), "facts": str(folder / "facts.sqlite"), "rival": str(rival), "aim": arm.aim or ("at" if version.kind == "alone" else ""),
            "relearn counts": RELEARN_COUNTS}
     log = log_of(race, version.case, version.kind, seed, folder.name)
     log.parent.mkdir(parents=True, exist_ok=True)

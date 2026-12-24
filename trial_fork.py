@@ -123,9 +123,11 @@ def memory_held():
 
 
 def opened(job):
-    """(the Explorer at the job's start, its folder, its arguments, the Watch on it)."""
+    """(the Explorer at the job's start, its folder, its arguments, the Watch on it, which saves the start held)."""
     suite_fork, case = beside("suite_fork"), beside("asked").case_named(job["event"])
     options, archive = suite_fork.begin(beside("starts"), job["start"], job["facts"])
+    run = job["start"].rpartition(":")[2]
+    held = suite_fork.held_by(f"{job['facts']}:{run}" if run.isdigit() else job["start"], job["held"])  # a run's file may grow: its copy is what is played
     if archive is not None:
         go_explore.resumed = lambda connection, run, fork=None: archive
     args, settings = go_explore.parse_arguments(["fork", "--fork", *options, *job["options"], "--facts", job["facts"], "--seed", str(job["seed"]),
@@ -147,19 +149,19 @@ def opened(job):
     go_explore.Explorers, grading.Grader = Explorers, AtTheWin
     if job["aimed"]:
         go_explore.Choice = suite_fork.aimed(go_explore.Choice, watch, "at")
-    return explorer, run_dir, args, watch
+    return explorer, run_dir, args, watch, held
 
 
 def play(job):
-    explorer, run_dir, args, watch = opened(job)
+    explorer, run_dir, args, watch, held = opened(job)
     start = {"fingerprint": go_explore.fingerprint(explorer.archive)}
     args.max_frames, args.minutes, began = job["frames"], job["minutes"], time.perf_counter()
     go_explore.explore_chunk(explorer, args, run_dir)
-    return watch.told() | {"start": start, "seconds": time.perf_counter() - began}
+    return watch.told() | {"saves": held, "start": start, "seconds": time.perf_counter() - began}
 
 
 def rehearse(job):
-    explorer, run_dir, args, watch = opened(job)
+    explorer, run_dir, args, watch, _ = opened(job)
     start = watch.alive() | {"fingerprint": go_explore.fingerprint(explorer.archive)}
     args.workers, args.segments, args.minutes = 1, ACT_TRIES, job["minutes at most"]
     go_explore.explore_chunk(explorer, args, run_dir)
