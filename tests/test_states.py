@@ -11,7 +11,6 @@ import states
 def test_states_unpack_as_they_were_packed_before_and_after_a_dictionary(tmp_path, monkeypatch):
     connection = facts.connect(tmp_path / "facts.sqlite")
     states.use(connection)
-    monkeypatch.setattr(states, "_packer", states._Packer())
     base = np.frombuffer(open("cache/power-on.state", "rb").read(), np.uint8)
     rng = np.random.default_rng(0)
     raws = []
@@ -51,12 +50,11 @@ def test_a_new_process_goes_on_from_the_databases_dictionary_and_states(tmp_path
     states.use(None)
 
 
-def test_a_packed_state_takes_the_memory_of_its_own_bytes(tmp_path, monkeypatch):
+def test_a_packed_state_takes_the_memory_of_its_own_bytes(tmp_path):
     """The compressor hands back a buffer sized for the worst case (the raw state's ~21 KB) holding the ~0.6 KB: a
     chunk's unwritten states took ~21 KB each in the main process, where their sizes said 0.6."""
     import tracemalloc
     states.use(facts.connect(tmp_path / "facts.sqlite"))
-    monkeypatch.setattr(states, "_packer", states._Packer())
     raw = open("cache/power-on.state", "rb").read()
     tracemalloc.start()
     before = tracemalloc.get_traced_memory()[0]
@@ -105,10 +103,9 @@ def test_a_store_keeps_new_states_waiting_until_taken(tmp_path):
     assert store.take_waiting() == [(1, 1, b"new")] and store.take_waiting() == []
 
 
-def test_threads_unpack_at_once(tmp_path, monkeypatch):
+def test_threads_unpack_at_once(tmp_path):
     connection = facts.connect(tmp_path / "facts.sqlite", check_same_thread=False)
     states.use(connection)
-    monkeypatch.setattr(states, "_packer", states._Packer())
     rng = np.random.default_rng(0)
     raws = [(rng.integers(0, 256, 64, np.uint8).tobytes() * 300 + bytes([i % 256]) * 2000) for i in range(states.TRAIN_ON + 500)]
     packed = [states.pack(raw) for raw in raws][-400:]
@@ -119,4 +116,22 @@ def test_threads_unpack_at_once(tmp_path, monkeypatch):
 
     with ThreadPoolExecutor(8) as threads:  # a result re-raises what its thread raised
         assert not any(threads.map(wrongly_unpacked, range(8)))
+    states.use(None)
+
+
+def test_a_state_packed_for_another_database_unpacks_from_that_one(tmp_path, monkeypatch):
+    """The packer went on with the last database's dictionary, which the new one lacks (test_wall failed after a test that trained one, Dec 23)."""
+    monkeypatch.setattr(states, "TRAIN_ON", 20)
+    monkeypatch.setattr(states, "DICTIONARY_BYTES", 4000)
+    parts = np.random.default_rng(0).integers(0, 256, (10, 50), np.uint8)
+    raws = [b"".join(parts[k].tobytes() for k in np.random.default_rng(i).integers(0, 10, 40)) for i in range(30)]
+    first, second = facts.connect(tmp_path / "first.sqlite"), facts.connect(tmp_path / "second.sqlite")
+    states.use(first)
+    for raw in raws:
+        states.pack(raw)
+    assert first.execute("SELECT count(*) FROM dictionaries").fetchone()[0] == 1
+    states.use(second)
+    packed = states.pack(raws[0])
+    monkeypatch.setattr(states, "_decompressors", states._Decompressors())  # as in another process
+    assert states.unpack(packed) == raws[0]
     states.use(None)
