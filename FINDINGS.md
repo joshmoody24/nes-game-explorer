@@ -13051,7 +13051,7 @@ Do tries that drop their line's button habits kill Ridley sooner, or cost kills?
 
 ## Errands' extra saves, asleep or awake: neither will do yet (Dec 23 ~19:00; tag: pretend games, 200 to 400 fresh seeds an arm, all beside --item-age; a look at the real start, 6M frames an arm; branch errands-sleep, not merged; ~/metroid-work/errands/HANDOVER.md, MARKS-MEND.md)
 
-Built: `--errands` alone keeps, beside today's saves, every one that nobody at its place matches in some proven supply; ordinary tries start only from the ones today's rule would have left ("asleep"). `--keep-unmatched` is gone. Middle number of tries (never won); empty: still being played:
+Built: `--errands` alone keeps, beside today's saves, every one that nobody at its place matches in some proven supply; ordinary tries start only from the ones today's rule would have left ("asleep"). `--keep-unmatched` is gone. Middle number of tries (never won):
 
 | world | games | today | --proven-health | errands, today's keep rule | errands, extras asleep | errands, extras awake | awake over today's keep rule, p |
 |---|---|---|---|---|---|---|---|
@@ -13060,15 +13060,15 @@ Built: `--errands` alone keeps, beside today's saves, every one that nobody at i
 | BOSS_FLAG_UNLISTED_NO_JUNK | 400 | 426 (1) | 426 (1) | 398 | 385 | 358 | 0.90x, 0.2 |
 | BOSS_PAYS | 400 | 70 | 50 | 46 | 45 | 59 | 1.28x, 0.0001 |
 | BOSS_PAYS_NO_JUNK | 400 | 50 | 50 | 48 | 49 | 62 | 1.28x, 5e-06 |
-| DEAD_END | 400 | 1,902 (41) |  | 1,960 (47) | 1,960 (47) |  |  |
+| DEAD_END | 400 | 1,902 (41) | 1,902 (41) | 1,960 (47) | 1,960 (47) | 1,960 (47) | the same |
 | FAR_FRONT | 400 | 874 | 874 | 886 | 886 | 886 | the same |
 | FAR_KEY | 400 | 61 | 61 | 62 | 63 | 82 | 1.31x, 1e-09 |
-| FEW_BEHIND_MANY | 200 | 9,018 (39) |  | 4,056 (4) | 4,078 (3) |  |  |
-| LIFT | 200 |  |  | over 16,000 (196) | over 16,000 (185) | 742 | 0.05x, 4e-70 |
+| FEW_BEHIND_MANY | 200 | 9,018 (39) | 9,018 (39) | 4,056 (4) | 4,078 (3) | 4,131 (3) | 1.02x, 0.8 |
+| LIFT | 200 | over 16,000 (194) | over 16,000 (194) | over 16,000 (196) | over 16,000 (185) | 742 | 0.05x, 4e-70 |
 | NO_DEAD_END | 400 | 113 | 113 | 122 | 122 | 122 | the same |
 | SHOT_DOOR | 400 | 484 | 484 | 246 | 256 | 247 | 1.00x, 0.4 |
 | SHOT_DOOR_JUNK | 400 | over 4,000 (397) | 434 | 262 | 258 | 259 | 0.99x, 1 |
-| STARVED_RESTART | 200 | over 8,000 (146) |  | over 8,000 (154) | over 8,000 (159) |  |  |
+| STARVED_RESTART | 200 | over 8,000 (146) | over 8,000 (146) | over 8,000 (154) | over 8,000 (159) | over 8,000 (148) | 1.00x, 0.3 |
 | STRONG_BOSSES | 400 | 203 | 203 | 199 | 198 | 348 | 1.75x, 5e-73 |
 | STRONG_FAR | 400 | 436 | 436 | 428 | 457 | 604 | 1.41x, 6e-41 |
 | STRONG_FIRST | 400 | 328 (2) | 328 (2) | 292 (1) | 289 (1) | 319 | 1.09x, 0.1 |
