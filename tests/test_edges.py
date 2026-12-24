@@ -87,7 +87,7 @@ def test_a_row_says_what_every_copy_held_and_how_many_saves_got_there(monkeypatc
         start._replace(world=start.world._replace(gives=helped if k > 2 else lambda m: False)) for k, start in enumerate(asked[LOCKED].question.starts)))
     row, rest = ask(asked)
     assert row["lent"] == {f"{SHOTS}": 5} and row["held_by_all"] == rest["held_by_all"] == {f"{FLAG}&2": 1}
-    assert (row["saves_asked"], row["saves_through"], rest["saves_asked"], rest["saves_through"]) == (20, 17, 20, 0)
+    assert (row["saves_asked"], row["saves_through"], rest["saves_asked"], rest["saves_through"]) == (20, 16, 20, 0)  # one got there just as nobody could say where she stood
 
 
 def test_only_saves_that_were_tried_count_as_asked():

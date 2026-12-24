@@ -125,11 +125,13 @@ class Row(NamedTuple):
 # --- one try ---
 
 def arrives(moment, presses, opened):
-    """(the moment she gets to where she still stands 3 s later, or None; the frames played)."""
-    frames = 0
+    """(the moment she gets to where she still stands 3 s later, or None; the frames played). Who came there without staying isn't looked at again until she has left:
+    3 s at every step made of 50,000 frames asked 1,098,040 played (a made world, Dec 24)."""
+    frames, was = 0, opened(moment.memory())
     for button in presses:
         moment, frames = moment.press(button), frames + FRAMES_PER_STEP
-        if opened(moment.memory()):
+        before, was = was, opened(moment.memory())
+        if was and was != before:
             stands, waited = moment.lasts(opened)
             frames += waited
             if stands:
@@ -170,10 +172,16 @@ def drawn(question, luck, memory):
     return lacking({byte: int(luck.choice(values)) for byte, values in offer.items() if luck.random() < SHARES[question.kind]}, memory)
 
 
-def tried(question, seed, k):
-    """(a Win or None, the frames played) for try k: each start as often as the others."""
-    luck, start = np.random.default_rng((seed, k)), k % len(question.starts)
-    moment, spent = question.begin(start), []
+def with_own_starts(question, tries):
+    """[(question with only the start of try k, which start that is, k)], each start as often as the others: all of a room's saves would go to the processes with every bundle of tries."""
+    return [(question._replace(starts=(question.starts[start],)), start, k) for k in tries for start in [k % len(question.starts)]]
+
+
+def tried(seed, one):
+    """(a Win or None, the frames played) for one of with_own_starts."""
+    question, start, k = one
+    luck = np.random.default_rng((seed, k))
+    moment, spent = question.begin(0), []
     memory, presses = moment.memory(), even_odds(luck, STEPS)
     things = drawn(question, luck, memory)
 
@@ -207,10 +215,10 @@ class Pair(NamedTuple):
     spent: dict | None  # {byte: how much of it was used up}, if she got there
 
 
-def beside_nothing(question, seed, things, tries, asking, k):
-    """The Pair of try k with things. tries: how many found the things, asking: which time things are lent alone; both make these draws of their own."""
-    luck, start = np.random.default_rng((seed, k, tries, asking)), k % len(question.starts)
-    moment, presses = question.begin(start), even_odds(luck, STEPS)
+def beside_nothing(seed, things, tries, asking, one):
+    """The Pair that things make of one of with_own_starts. tries: how many found the things, asking: which time things are lent alone; both make these draws of their own."""
+    question, start, k = one
+    moment, presses = question.begin(0), even_odds(np.random.default_rng((seed, k, tries, asking)), STEPS)
     lent = moment.changed(things)
     there, frames = arrives(lent, presses, question.opened)
     unchanged, more = arrives(moment, presses, question.opened)
@@ -269,7 +277,7 @@ def compared(question, seed, things, votes, tries, map_):
 
 def paired(question, seed, things, tries, map_, asking=0):
     """The Pairs of so many tries, each start as often as the others."""
-    return list(map_(functools.partial(beside_nothing, question, seed, things, tries, asking), range(tries)))
+    return list(map_(functools.partial(beside_nothing, seed, things, tries, asking), with_own_starts(question, range(tries))))
 
 
 def shown(question, things, votes, pairs):
@@ -322,7 +330,7 @@ def lines(starts):
 
 def played(question, seed, tries, map_):
     """(the wins of these tries, their frames)."""
-    told = list(map_(functools.partial(tried, question, seed), tries))
+    told = list(map_(functools.partial(tried, seed), with_own_starts(question, tries)))
     return [win for win, _ in told if win is not None], sum(frames for _, frames in told)
 
 

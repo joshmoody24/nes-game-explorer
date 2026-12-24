@@ -417,7 +417,7 @@ def test_arriving_counts_the_frames_of_every_look():
     right, b = PRESSES.index(RIGHT), PRESSES.index(B)
     assert right in BUTTONS and b in BUTTONS
     assert arrives(world, [right, b, right, right], opened) == (world._replace(memory_=(BEHIND, 0, 0, 0, arrives(world, [right, b], opened)[0].memory_[LUCK])), 8 + 180)
-    assert arrives(world._replace(falls_back=True), [right, b, right], opened) == (None, 12 + 2 * 180)
+    assert arrives(world._replace(falls_back=True), [right, b, right], opened) == (None, 12 + 180)
 
 
 def test_what_was_used_up_on_the_way():
@@ -439,6 +439,24 @@ def test_nobody_through_used_up_nothing():
     question = Question("opens", "", tuple(Start(k, World((WALL - 1, 0, 0, 0, k), lambda m: False)) for k in range(9)), opened, "", (ALL,), MOST)
     maybe = dreams.compared(question, 1, {SHOTS: 5}, 1, 90, map)
     assert maybe.spent == {SHOTS: 0} and maybe.through == 0 and maybe.chance == 1
+
+
+def test_who_doesnt_stay_is_looked_at_again_only_once_she_has_left():
+    there = World((WALL - 1, 0, 0, 0, 0), lambda m: True, falls_back=True)
+    walk = [next(k for k, press in enumerate(PRESSES) if press == wanted) for wanted in (RIGHT, B, LEFT, RIGHT)]
+    looks = lambda presses, opened: dreams.arrives(there, presses, opened)[1] - 4 * len(presses)
+    assert looks([walk[0], walk[1], *walk[2:] * 5], opened) == 180
+    assert looks([walk[0], walk[2]] * 3, lambda m: m[X] == WALL) == 3 * 180
+
+
+def test_a_try_is_sent_only_its_own_save():
+    sent, question = [], Question("which", "", tuple(Start(k, World((WALL - 1, 0, 0, 0, k, *[0] * 15), lambda m: False)) for k in range(3)), opened, "", (ALL,), 6)
+    def map_(do, ones):
+        sent.extend(ones := list(ones))
+        return map(do, ones)
+    dreams.played(question, 1, range(6), map_)
+    dreams.paired(question, 1, {KEY: 1}, 6, map_)
+    assert [([start.came_in for start in one.starts], start, k) for one, start, k in sent] == [([k % 3], k % 3, k) for k in range(6)] * 2
 
 
 def test_where_the_least_cant_say_what_did_for_half_of_them_does():
