@@ -14,6 +14,7 @@ from pathlib import Path
 import facts
 import go_explore
 import replay
+from suite_fork import placed_as
 
 REPLAYED = {name: getattr(go_explore.Settings, name) for name in go_explore.PLACED_BY} | {"keep_saves": None}  # what a replay of the old chunks reads of the policy, and what a policy without it means
 
@@ -23,7 +24,7 @@ def fork(source, run, target, name, why, flags):
     if Path(target).exists():
         raise SystemExit(f"{target} exists: fork into a new file")
     row, old = facts.run_row(source, run), facts.policy(source, run)
-    new = go_explore.as_noted(go_explore.policy_of(go_explore.parse_arguments([name, *flags])[0]))
+    new = go_explore.as_noted(go_explore.policy_of(go_explore.parse_arguments([name, *placed_as(old), *flags])[0]))
     if row.get("compacted"):
         raise SystemExit(f"run {run}'s facts were compacted (replay.compact): fork the full ones")
     ran_with = go_explore.policy_today(source, run)

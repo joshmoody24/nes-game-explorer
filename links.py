@@ -94,7 +94,7 @@ def judged(trial, told):
     start = told["without"]["start"]
     same = told["with"]["start"] == start
     return [Link("same start", same, f"{start['live']:,} live saves" if same else f"the sides opened {told['with']['start']} and {start}"),
-            Link("start", not start["the event"], f"{start['the event']:,} of its live saves are past the mark"),
+            Link("start", start["the event"] == start["known past"], f"{start['the event']:,} of its live saves are past the mark, and its case says {start['known past']:,}"),
             Link("group", start["at the spot"] > 0, f"{start['at the spot']:,} of its live saves are at the spot"),
             acts(told), *(win_counts(side, its) for side, its in told.items()), *(memory_lasts(trial, side, its) for side, its in told.items()), reach(trial, told)]
 

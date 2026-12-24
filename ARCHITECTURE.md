@@ -19,7 +19,7 @@ True of the commit it sits in: whoever moves a decision changes this page with i
 | `places.py`, `nes.py` | what a place is called, from position and memory | who is kept or chosen |
 | `contingency.py` | which bytes hold the player's position, by pressing buttons at a run's start | places, saves |
 | `reckoning.py` | where the camera is in the world, and when that isn't sure | places, saves |
-| `game_position.py` | the same from the bytes in which the game keeps it, for a run that is given them (`--game-position`) | places, saves |
+| `game_position.py` | the same from the bytes in which the game keeps it, for a run that is given them (`--game-position`) and for every new run of a game whose long runs by them held up (`own_position` in its profile: Zelda) | places, saves |
 | `keep.py`, `history.py` | who stays at a place; what pruned saves still turn away | tries, the emulator, files *(tested)* |
 | `choice.py` | which save is next | how a try is played *(tested)* |
 | `listening.py` | whether the game listens to the buttons: a freeze and what was picked up in it, when START is due, the end; whether a rise of a supply lasts, and so what a save holds of a proven one | places, saves |
@@ -40,7 +40,7 @@ After each chunk `held.py` prints what the run still holds beside the most it ev
 Tools stand around the core: `run.py` and `served.py` chain chunks into a run, `run_progress.py` and `playthrough.py` show how far it got; `trial.py` (`trial_fork.py`, `links.py`, `verdict.py`) asks whether one
 option is better; `suite.py` (`suite_fork.py`),
 `lanes.py`, `wall.py` and `ratchets.py` measure; `refcheck.py` says whether play is unchanged; `pretend.py` and `pretend_worlds.py` try the real keep and choice rules in
-made-up games; `starts.py` and `fork.py` make something to go on from; `pack_facts.py` packs older facts; `write_budget.py` guards a machine's disk and memory, `one_thread.py`
+made-up games; `starts.py` and `fork.py` make something to go on from, `known_starts.py` says by name (`<game>/starts.toml`) which a test can begin from, `played.py` whether an idea was played on its saves before; `pack_facts.py` packs older facts; `write_budget.py` guards a machine's disk and memory, `one_thread.py`
 its cores; `asked.py` answers questions about saves in the words of a game's own files; `grading.py` and each game's `cases.py` say how far a save got; `viewer/` shows a run.
 They read the core. The core doesn't import them *(tested)*, but for `served.py` and for `grading.py`, which says when to stop and which rooms had the
 latest finds. No generic file imports a game's package *(tested)*.
