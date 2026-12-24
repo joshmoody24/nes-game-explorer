@@ -291,11 +291,11 @@ def test_a_forks_rows_begin_with_its_parents_on_one_clock(tmp_path):
     with connection:
         for run, frames in ((1, 700), (2, 50)):
             connection.execute("INSERT INTO questions VALUES (?, 0, ?, '[\"room\", 1, 0]', '[\"room\", 2, 0]', '{\"9\": 5}', '{}', 9, 1, 9, 0)", (run, frames))
-            connection.execute("INSERT INTO trip_steps VALUES (?, 0, ?, 0, '[[\"room\", 1, 0], null]', '[\"room\", 2, 0]', '[\"9\", 2]', '{\"9\": 5}', '[[\"263\", 9]]', 9, '[[[[\"263\", 3]], 1]]', '[4]', '[why]', '[[3, 1]]')", (run, frames))
+            connection.execute("INSERT INTO trip_steps VALUES (?, 0, ?, 0, '[[\"room\", 1, 0], null]', '[\"room\", 2, 0]', '[\"9\", 2]', '{\"9\": 5}', '[[\"263\", 9]]', 9, '[[[[\"263\", 3]], 1]]', '[4]', '[why]', '[[3, 1]]', '[[[\"room\", 1, 0], null], [\"room\", 2, 0], null]')", (run, frames))
         connection.execute("INSERT INTO tallies (run, at_frames, tally) VALUES (1, 1000, NULL)")  # what a start tells of its frames
     asked = Question(700, DOOR, BEHIND, {"9": 5}, {}, 9, 1, 9, 0)
     assert facts.questions(connection, 1) == [asked] and facts.questions(connection, 2) == [asked, asked._replace(at_frames=1_050)]
-    assert facts.trip_steps(connection, 2) == [TripStep(at, 0, began(DOOR), BEHIND, ("9", 2), {"9": 5}, (("263", 9),), 9, (((("263", 3),), 1),), (4,), "[why]", ((3, 1),)) for at in (700, 1_050)]
+    assert facts.trip_steps(connection, 2) == [TripStep(at, 0, began(DOOR), BEHIND, ("9", 2), {"9": 5}, (("263", 9),), 9, (((("263", 3),), 1),), (4,), "[why]", ((3, 1),), (began(DOOR), BEHIND, None)) for at in (700, 1_050)]
     assert facts.frames_played(connection, 2) == 1_000
     connection.execute("UPDATE runs SET start_kind = ? WHERE id = 2", (facts.RUN_SAVES,))
     assert facts.frames_played(connection, 2) == 0 and [one.at_frames for one in facts.questions(connection, 2)] == [50]

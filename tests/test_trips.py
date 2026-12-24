@@ -177,6 +177,12 @@ def test_a_step_gets_all_frames_until_its_line_is_there_through_whatever_rooms(c
     assert set(tries_of(came.frames)) == set(tries_of(came.worked)) and any(4 <= x < 8 for x, _ in corridor)
 
 
+def test_a_step_remembers_the_planned_one_it_was_sent_for(corridor):
+    planned = ((stand(0), room(1), None), (stand(1, 7), room(2), None))  # the plan comes into room 1 from elsewhere, and knows nothing of room 2 on
+    sent = {(step.start, step.goal): step.sent for step in walk([saver(0, 5)], errand()._replace(planned=planned)).frames}
+    assert sent == {(stand(0), room(1)): planned[0], (stand(1, 0), room(2)): planned[1], (stand(2, 1), room(3)): planned[1]}
+
+
 def test_a_trip_for_a_thing_tells_how_much_more_the_try_held_than_the_save_it_set_out_with(corridor, monkeypatch):
     plain, there = trips.World.one_try, trips.GAME.alive
     def one_try(world, i, rng, told=None):

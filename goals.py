@@ -30,6 +30,7 @@ class Leg(NamedTuple):
     card: cards.Card  # the last of it
     needs: dict  # AT too, where its cheapest way begins
     after: dict  # AT too
+    cards: tuple = ()  # all of them
 
 
 def take_turn(archive, settings, made, say, map_, arrived, stepped):
@@ -86,9 +87,9 @@ def legs(way):
     for card in reversed(way.cards):
         needs = {AT: card.start, **card.before(cards.without_room(after))}
         if card.kind == "road" and rounds and rounds[0].card.kind == "road":
-            rounds[0] = rounds[0]._replace(needs=needs)
+            rounds[0] = rounds[0]._replace(needs=needs, cards=(card, *rounds[0].cards))
         else:
-            rounds.insert(0, Leg(card, needs, after))
+            rounds.insert(0, Leg(card, needs, after, (card,)))
         after = needs
     return rounds
 
@@ -105,7 +106,8 @@ def errand_of(archive, settings, leg, known, map_):
     listed, needs = hoard.entries(archive.hoard_list), cards.without_room(leg.needs)
     entries = lambda wanted: tuple((listed.index(thing), least) for thing, least in wanted.items())
     left = {thing: least - leg.card.spends.get(thing, 0) for thing, least in needs.items()}
-    return (trips.Errand(leg.after[AT].room, ways, roads.Roads(stretches, came_by, passed), entries(needs), entries(left), entries(cards.without_room(leg.after))),
+    return (trips.Errand(leg.after[AT].room, ways, roads.Roads(stretches, came_by, passed), entries(needs), entries(left), entries(cards.without_room(leg.after)),
+                         tuple((card.start, card.end.room, asked_of(card, leg)) for card in leg.cards)),
             sum(len(stretch.buttons) for stretch in stretches) * controls.FRAMES_PER_STEP)
 
 
@@ -118,8 +120,13 @@ def ways_there(leg, known):
     for way in cards.ways_to([{AT: there}], steps):  # the cheapest first
         if way.cards:
             first = way.cards[0]
-            ways[way.needs[AT]] = ways[way.needs[AT].room] = trips.Ahead(way.price, first.price, goal if first.end == there else first.end.room, next(((thing, min(gives, leg.after.get(thing, gives))) for thing, gives in first.gives.items()), None))
+            ways[way.needs[AT]] = ways[way.needs[AT].room] = trips.Ahead(way.price, first.price, goal if first.end == there else first.end.room, asked_of(first, leg))
     return ways
+
+
+def asked_of(card, leg):
+    """(thing, how much of it the leg must hold after it) of a card that gives something."""
+    return next(((thing, min(gives, leg.after.get(thing, gives))) for thing, gives in card.gives.items()), None)
 
 
 def who_goes(archive, settings, needs, errand, before=None):

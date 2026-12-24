@@ -143,6 +143,7 @@ def test_roads_in_a_row_are_one_leg_and_a_lock_its_own():
     lock = Card("lock", stand(2, 1), stand(3, 2), {"9": 5}, {"9": 5}, {}, 100, 1)
     rise = Card("rise", stand(0), stand(0), {}, {}, {"9": 5}, 10, 1)
     rounds = goals.legs(cards.Way(130, {AT: stand(0)}, (rise, road(0, 1), road(1, 2, before=0), lock)))
+    assert [[card.end.room for card in leg.cards] for leg in rounds] == [[room(0)], [room(1), room(2)], [room(3)]]
     armed = lambda *there: {AT: stand(*there), "9": 5}
     assert [(leg.card.kind, leg.needs, leg.after) for leg in rounds] == [
         ("rise", {AT: stand(0)}, armed(0)), ("road", armed(0), armed(2, 1)), ("lock", armed(2, 1), {AT: stand(3, 2)})]
@@ -162,6 +163,7 @@ def test_an_errand_says_how_far_everybody_with_a_known_way_is(monkeypatch):
     assert near(1, 0) == 120 and near(1, 5) == 170 and near(2, 9) == 300
     assert (through.needs, through.left, through.after) == (((0, 5), (1, 1)), ((0, 1), (1, 1)), ((1, 1),))
     along, _ = goals.errand_of(archive, None, goals.Leg(known[1], {AT: stand(0)}, {AT: stand(2, 1)}), known[:2], map)
+    assert along.planned == ()
     assert along.near(None, stand(1, 0)) == 20 and along.near(None, stand(0)) == 30 and along.goal == room(2)
 
 

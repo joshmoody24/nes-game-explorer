@@ -4,7 +4,7 @@ Cards, and the plan made of them: what she knows how to do, and the cheapest way
 A need is a thing and its least amount; AT is the stand.Stand she must be in. A goal is needs too. A card says: with these needs met, this costs that much of
 these (spends) and leaves her with those (gives), there (end). All cards are of this one kind: a road between rooms, a lock that opens, something picked up. Amounts add up backwards by themselves: what a card spends is asked for before it, what it gives is taken off.
 
-Price = (what such a card costs at first + frames spent on it) / (1 + arrivals). Frames and arrivals are those of the trips sent for that very step. The crowd's
+Price = (what such a card costs at first + frames spent on it) / (1 + arrivals). Frames are those of the trips sent for that very step, or played on it on the way of another; arrivals those that did it from there. The crowd's
 tries weren't: they were for nothing in particular, by saves with and without what it takes, and only saves worth keeping were counted. So from the crowd a card
 only has whether it was done from there (steps.py), and no rate.
 
@@ -72,6 +72,10 @@ def cards_from(questions, trip_steps, did, tries, frames_a_try):
         thing, amount = one.gained or (None, 0)
         outcomes[one.began, one.reached.room, thing].add(amount)
     first = first_price(opened.values(), walked.values(), frames_a_try)
+    for step in trip_steps:
+        if step.sent and step.sent != (step.start, step.goal, step.gained):  # what it took is the planned step's price too, or a plan that always ends elsewhere stays cheap
+            start, goal, gained = step.sent
+            walked[start, goal, gained and gained[0]].append(step._replace(start=start, goal=goal, gained=gained, worked=(), brought=()))
     anybodys = dict.fromkeys((stand.room, end, thing) for stand, end, thing in outcomes) | dict.fromkeys((*step, None) for step in opened)
     for start, end, thing in anybodys:
         about = opened.get((start, end))  # whoever crossed a lock had what it needs, or found it open: that makes no free road, nor what was picked up behind it a free thing

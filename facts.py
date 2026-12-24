@@ -116,7 +116,7 @@ TABLES = {
     "questions": {"run": "INTEGER", "chunk": "INTEGER", "at_frames": "INTEGER", "start": "TEXT", "goal": "TEXT", "lent": "TEXT", "spent": "TEXT", "frames": "INTEGER",
               "passes": "INTEGER", "frames_without": "INTEGER", "passes_without": "INTEGER"},
     "trip_steps": {"run": "INTEGER", "chunk": "INTEGER", "at_frames": "INTEGER", "turn": "INTEGER", "start": "TEXT", "goal": "TEXT", "gained": "TEXT", "needs": "TEXT",
-              "supplies": "TEXT", "frames": "INTEGER", "worked": "TEXT", "found": "TEXT", "why": "TEXT", "brought": "TEXT"},
+              "supplies": "TEXT", "frames": "INTEGER", "worked": "TEXT", "found": "TEXT", "why": "TEXT", "brought": "TEXT", "sent": "TEXT"},
     "chunk_codes": {"run": "INTEGER", "chunk": "INTEGER", "code": "TEXT", "core": "TEXT", "keep_rule": "TEXT"},
     "blocks": {"run": "INTEGER", "table": "TEXT", "id": "INTEGER", "column": "TEXT", "chunk": "INTEGER", "rows": "INTEGER",
                "first": "INTEGER", "last": "INTEGER", "data": "BLOB"},
@@ -681,6 +681,7 @@ class TripStep(NamedTuple):
     found: tuple  # the saves rows it brought into the archive
     why: str
     brought: tuple = ()  # if it was for picking something up: ((how much more of it, how many times), ...)
+    sent: tuple | None = None  # (start, goal, gained) of the plan's step it was sent for: she may stand elsewhere, or have come in another way
 
     @property
     def times(self):

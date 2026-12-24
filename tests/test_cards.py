@@ -40,6 +40,17 @@ def steps(way):
     return [(card.kind, card.start, card.end) for card in way.cards]
 
 
+def test_a_plan_whose_trips_always_come_in_another_way_and_fail_gets_dearer():
+    """The keeper's world (Dec 24): 0 -> 1 -> 2, a lock from 2 to 3. Ten trips get to 1, but by room 4, and none gets on."""
+    by_4, planned = turn("1", "2", {}, 0, 5_000_000, came_from="4"), (Stand("1", "0"), "2", None)
+    did = [Did(Stand("0", None), Stand("1", "0"), None), Did(Stand("1", "0"), Stand("2", "1"), None)]
+    tries = Counter({Stand("0", None): 10, Stand("1", "0"): 10, Stand("2", "1"): 10, Stand("1", "4"): 1})
+    price = lambda steps: best({AT: Stand("3", "2")}, list(cards.cards_from([dream("2", "3", {"9": 1})], steps, did, tries, ONE)), {Stand("0", None): [{"9": 1}]}).price
+    came = turn("0", "1", {}, 10, 1_000)
+    assert price([came, by_4]) < 10_000 < 5_000_000 < price([came, by_4._replace(sent=planned)])
+    assert price([came, by_4._replace(sent=planned)]) == price([came, by_4._replace(start=planned[0])])
+
+
 def test_red_door_fetches_missiles_first():
     known = cards_of([dream("door", "behind", {"missiles": 5}, {"missiles": 5})], [("hall", "door"), ("packs", "hall")], [("packs", "missiles", 5)])
     way = best({AT: "behind"}, known, {"door": [{"missiles": 4}], "packs": [{"missiles": 0}]})

@@ -56,9 +56,15 @@ class Errand(NamedTuple):
     needs: tuple  # to be held anywhere on the way
     left: tuple  # what must still be there in the room a try set out from: a door half shot open has spent a part already
     after: tuple
+    planned: tuple = ()  # the plan's own steps, in order: (start, goal, gained)
 
     def ahead(self, stand):
         return self.ways.get(stand) or self.ways[stand.room]
+
+    def sent(self, stand, before=None):
+        """The planned step that who stands there is on: the one from there, or from that room, else still the one before."""
+        there = [step for step in self.planned if step[0] == stand] or [step for step in self.planned if step[0].room == stand.room]
+        return there[0] if there else before or next(iter(self.planned), None)
 
     def near(self, place, stand):
         """The frames from there to goal, as far as anybody knows: the plan's price, less the part of the first step that an old road says is behind her."""
@@ -72,6 +78,7 @@ class Step(NamedTuple):
     goal: tuple
     gained: tuple | None
     supplies: tuple
+    sent: tuple | None = None
 
 
 class Trip(NamedTuple):
@@ -126,10 +133,10 @@ def trip(savers, errand, settings, most, seed):
     archive, emulator = world.archive, workers.emulator()
     held = lambda i: archive.holdings[i]
     set_out = {world.starts[i]: held(i) for i in world.starts}
-    def next_step(i):
+    def next_step(i, before=None):
         where = archive.steps.stands[i]
         ahead = errand.ahead(where)
-        return Step(where, ahead.room, ahead.gained, supplies(held(i), settings))
+        return Step(where, ahead.room, ahead.gained, supplies(held(i), settings), errand.sent(where, before))
     def more(step, i):
         entry = hoard.entries(settings.hoard_list).index(step.gained[0])
         return held(i)[entry] - set_out[world.starts[i]][entry]
@@ -169,7 +176,7 @@ def trip(savers, errand, settings, most, seed):
             nearest, pace = now, max(1, sum(frames.values()) / (start - now))
         arrived = [i for i in came if there(errand, room_of(archive.places[i]), held(i))]
         did = [i for i in came if does(step, i)]
-        steps |= {i: next_step(i) if i in did else step for i in came if i in standing}
+        steps |= {i: next_step(i, step.sent) if i in did else step for i in came if i in standing}
         if step.gained and (most_more := max((more(step, i) for i in came if room_of(archive.places[i]) == step.goal), default=0)) > 0:
             brought[step, most_more] += 1
         if did or arrived:  # who got to the goal past the next room has done this step too
