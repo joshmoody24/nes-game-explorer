@@ -114,25 +114,14 @@ def errand_of(archive, settings, leg, known, map_):
 
 
 def who_goes(archive, settings, needs, errand):
-    """The savers of a leg: whoever meets its needs, somewhere on a known way: from the nearest on the ones stronger than all who are nearer, then the same of the others, and so on.
-    Who can go by an old road goes by it, and who would be dead 3 s later stays at home."""
+    """The savers of a leg: whoever meets its needs, somewhere on a known way: the strongest, of equals the nearest. Who would be dead 3 s later stays at home."""
     listed, wanted, emulator = hoard.entries(archive.hoard_list), cards.without_room(needs), workers.emulator()
     holds = lambda i: {thing: plan.amount(thing, archive.holdings[i][listed.index(thing)]) for thing in wanted}
-    able = [(errand.near(errand.spot(place)), [-part for part in trips.strength(archive.visit(i), settings)], i) for place, standing in archive.index.items()
+    able = [(-trips.strength(archive.holdings[i], settings, errand), errand.near(errand.spot(place)), i) for place, standing in archive.index.items()
             if places.room_of(place) in errand.ways for i in standing if cards.is_met(wanted, holds(i))]
-    # Somebody's own buttons are surer than the crowd's count of steps between rooms: that a room was left upwards doesn't say that who stands low in it can (P1's shaft, Dec 24).
-    able = [one for one in able if places.room_of(archive.places[one[2]]) in errand.roads.entered] or able
-    fit = (i for i in in_layers(able) if marks.lasts(emulator, archive.state(i), GAME.alive))
+    fit = (i for *_, i in sorted(able) if marks.lasts(emulator, archive.state(i), GAME.alive))
     return [trips.Saver(archive.places[i], archive.state(i), archive.holdings[i], archive.positions[i], archive.styles[i], archive.looks.of(i), archive.copy_kinds[i], i, b"")
             for i in itertools.islice(fit, ARRIVALS)]
-
-
-def in_layers(able):
-    """The last of each (way to go, weakness, save): those not outdone by another in both, then the same of the others, and so on."""
-    while able:
-        layer = trips.ahead(able)
-        yield from layer
-        able = [one for one in able if one[2] not in layer]
 
 
 class NotPlayed(Exception):
