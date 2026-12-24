@@ -48,12 +48,14 @@ def most_damage(archive, rooms, byte, candidates, rng, map_):
     tries = lambda saves: [(archive.state(i), health[room], seed) for seed, (room, i) in enumerate(itertools.islice(itertools.cycle(saves), PLAYED // 2))]
     does = lambda candidate, plays: np.array(list(map_(functools.partial(damage, skills.read(candidate)), plays)))
     plays = tries(chosen_on)
-    done = {candidate: does(candidate, plays).mean() for candidate in (*candidates, NO_SKILL)}
-    best = max(done, key=done.get)
+    done = {candidate: does(candidate, plays) for candidate in (NO_SKILL, *candidates)}
+    most = max(done.values(), key=np.mean)
+    as_good = [candidate for candidate, each in done.items() if most.mean() - each.mean() <= np.sqrt((most.var() + each.var()) / len(plays))]
+    best = min(as_good, key=len)  # the shortest of those one standard error can't tell from the most
     lead = does(best, tries(led_on)) - does(NO_SKILL, tries(led_on))
     by_save = [(i, lead[k::len(led_on)].sum()) for k, (_, i) in enumerate(led_on)]
     more, less = ([i for i, gain in by_save if sign * gain > 0] for sign in (1, -1))
-    said = (f"does {done[best]:.2f} of damage a try, no skill {done[NO_SKILL]:.2f}, in {len(health)} rooms where something has health (bytes "
+    said = (f"does {done[best].mean():.2f} of damage a try, the most {most.mean():.2f}, no skill {done[NO_SKILL].mean():.2f}, in {len(health)} rooms where something has health (bytes "
             f"{', '.join(map(str, sorted({b for known in health.values() for b in known})))}); more than no skill from {len(more)} other saves, less from {len(less)}")
     if best != NO_SKILL and not seldom_luck(witnesses([*more, *less], archive.parents), 0):
         return None, f"{said}: too few to say"
@@ -91,11 +93,16 @@ def damage(known, play):
     presses = held_and_drawn(rng, np.full(choices, 1 / choices), rng.choice(choices), profile.repeat_probability - rng.random() * profile.repeat_spread, known)
     next(presses)
     emulator.load(state)
-    memory, lost = emulator.memory(state).copy(), collections.Counter()
+    memory, lost, gone = emulator.memory(state).copy(), collections.Counter(), set()
     for _ in range(Settings().steps_per_segment):
         emulator.run(PRESSES[presses.send(memory)], FRAMES_PER_STEP)
         before, memory = memory, emulator.memory(emulator.save()).copy()
-        lost.update({byte: fell for byte, sizes in health.items() if (fell := int(before[byte]) - int(memory[byte])) in sizes})
+        for byte in health.keys() - gone:
+            if lost[byte] and before[byte] <= max(health[byte]) and memory[byte] != before[byte]:  # the last hit: the byte is free for something else
+                lost[byte] += int(before[byte])
+                gone.add(byte)
+            elif (fell := int(before[byte]) - int(memory[byte])) in health[byte]:
+                lost[byte] += fell
     return sum((total / max(health[byte])) ** 2 for byte, total in lost.items())
 
 
