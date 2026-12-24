@@ -13908,3 +13908,46 @@ Asking a wall by changed bytes also gives lies: the lift's bytes, a block that o
 - **A thing nobody has found can't be named:** only values live saves hold are ever tried.
 
 **Not tested:** a third seed; any wall the rule wasn't built around; fresh walls of other kinds, placebo walls and the stuck walls of P1, F4 and Zelda. Seed 1 went into building the rule, which was changed several times on these same walls; only seed 2 is graded. The scripts for the next steps are written but have never run (HANDOVER.md there).
+
+## One rule finds the useful actions of three games by itself: 10 of the 14 lines in reach in Zelda and Mario, read once. Working backward from a goal, she fires a missile from either mode and lays a bomb through Zelda's menu (first look, Dec 24, 01:17-02:45; stored starts P1 961M, OR3 585M, Z1 1361M, S1 18M; marks first, rule frozen on P1; ~/metroid-work/actions-language)
+
+**The idea (Josh):** a goal, then backward to what it needs; give up when no action brings it, or it was tried enough. An action is a change she can bring on purpose, what memory must say first, and a press.
+
+**The look:** from a save, all 26 button sets as a tap and held for 80 frames, every film 160 frames. A change counts if most other presses from that save don't leave it; it must come more often than not, in rooms it wasn't learned in (5 rooms at least). Then once more from where the found actions left her. 240 + 480 saves, 6M frames a start.
+
+| start | lines out / in reach / all but cards | first look alone | found | strict junk | junk a line | shuffled names, 5 times |
+|---|---|---|---|---|---|---|
+| Metroid P1 (built on) | 10 / 11 / 12 | 6 | 83 | 75 | 7.5 | 7, 1, 2, 2, 2 |
+| Metroid OR3 | 12 / 12 / 12 | 6 | 100 | 90 | 7.5 | 2, 2, 1, 1, 2 |
+| Zelda Z1 | 4 / 6 / 11 | 3 | 31 | 24 | 6.0 | 1, 0, 0, 0, 1 |
+| Mario S1 | 6 / 8 / 11 | 2 | 28 | 24 | 4.0 | 1, 0, 0, 1, 2 |
+
+- **Bars:** not killed (10 of 14; killed at 4 or fewer; 10 of 22 with those nobody in the start can do). Placebo met. "Better than discover.py" half met: 10 lines, not 6, but 7.5 junk ones a line, not 5.7.
+- **This grading is kind:** an action counts if its press shows the line, whatever byte named it. Asked by the line's own change, as a card would, hers bring it in P1 9 of 11, OR3 8 of 12, Zelda 4 of 6 (turn, sword, menu, pause), Mario 3 of 8 (jump, turn, pause): 7 of 14. This stricter count was written after the held-out starts were read.
+- **Missed when asked:** walking (three of four ways in Zelda, left in Mario: held keys bring it from about half the saves, as many saves stand at walls or are dying); running; ducking (few big Marios); Zelda's bomb (hardly anybody holds one); jump high against jump (a change says up, not how far).
+- **Second look earns its place:** jumping needs ground under her, and most saves hang in the air (Mario: 1 in 10 stands).
+- **Junk:** in Metroid three in four are a true press named by a sprite or sound byte; in Zelda 11 of 24 and in Mario 6 of 24. The rest shows nothing on the list (some of it real, such as unpausing).
+
+**A start is found by changing one byte alone.** Metroid, "missiles go down": 17,920 starts one could name, 166 split it in learning rooms, 19 in others, 8 her actions can set; put in alone, byte 270 made B fire from 83% of 24 saves and taken out from 0%. The other 18 did nothing.
+
+| from | saves | she, backward | told "270=1? B : SELECT, B" | SELECT, B blind | B alone |
+|---|---|---|---|---|---|
+| P1, missiles on / off | 54 / 49 | 96% / 98% | 96% / 96% | 11% / 96% | 96% / 0% |
+| OR3, on / off | 94 / 94 | 96% / 96% | 96% / 97% | 1% / 97% | 96% / 0% |
+
+She never pressed SELECT with missiles on.
+
+**Zelda's menu, items lent in throwaway copies (outside the bars).** "Bombs go down" led her to: the chosen item is bombs (1622 is 1), not paused, menu shut (225 is 0). To choose: menu open (225 is 8), by START; LEFT again and again. Seen in pictures.
+
+| cursor on | she | by hand | random with START | steps, she / hand (middle) |
+|---|---|---|---|---|
+| boomerang | 80% | 80% | 0-5% | 42 / 35 |
+| bombs | 85% | 85% | 60-72% | 2 / 1 |
+| candle | 90% | 92% | 0-5% | 38 / 39 |
+| flute | 82% | 85% | 0% | 40 / 37 |
+
+- No bombs at all: she goes round the cursor once and stops, after 24 steps in the middle, 58 at worst, of 1,000 given.
+- **Two of three splits of the rooms.** In the third she never learned "menu shut" and got 0% from the other items: only about 7 learning saves had the menu open.
+- The search for starts was changed twice after it failed here (go on after the first; no way from fewer than 5 rooms), so this is a first look.
+
+**Not shown:** that actions get anybody further; that cards find pipes and blocks; the menu with really found items. One start each for Zelda and Mario.
