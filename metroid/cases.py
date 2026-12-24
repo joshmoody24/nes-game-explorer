@@ -85,6 +85,18 @@ CASES = [
      "looks_past": lambda m: within(m, BRINSTAR, range(0, 11), (11,)),
      "rungs": {f"row {row}": lambda m, row=row: within(m, BRINSTAR, range(0, row + 1), (11,)) for row in (13, 12, 11)},
      "yes": ("fa02d0fd3fd4", "e18b57bd651e"), "no": ("20d3d0e87c88", "78afd5d77701", "0dbe80f5aad2")},  # no: the top of a jump from the platform below
+    # Ordinary play, no wall: P1 spreading through open ground, each a few million frames after it got in. For harm a change does between the hard spots.
+    {"name": "along-row-7", "start": "p1-181M", "source": (P1, 1, 181_500_000), "versions": ("crowd",), "seconds": 240,
+     "at": lambda m: within(m, BRINSTAR, range(5, 14), range(11, 23)),
+     "looks_past": lambda m: within(m, BRINSTAR, (5, 6, 7), range(24, 32)) and dry(m),
+     "yes": ("6d9739d3e752", "99a15d244e0e", "a0a93cf4065d"), "no": ("1d636e3111f7", "8d98db866481", "c3c9fad231ad")},  # no: falls into the lava
+    {"name": "into-norfair", "start": "p1-180M", "source": (P1, 1, 180_000_000), "versions": ("crowd",), "seconds": 240,
+     "at": lambda m: within(m, NORFAIR, range(12, 16), range(18, 25)) or within(m, BRINSTAR, (10, 11, 12), range(19, 23)),
+     "looks_past": lambda m: within(m, NORFAIR, (14, 15), range(25, 32)) and dry(m),
+     "yes": ("b0f392e86eb1", "9977df622a78", "fee98b0ba2cc"), "no": ("1c3e95e10dde", "6917a3975c11", "0c9081dc9170")},  # no: falls into the lava
+    {"name": "across-row-2", "start": "p1-379M", "source": (P1, 1, 378_800_000), "versions": ("crowd",), "seconds": 240,
+     "at": lambda m: within(m, BRINSTAR, range(1, 5), range(7, 14)),
+     "looks_past": lambda m: within(m, BRINSTAR, (2,), range(3, 6))},
     {"name": "missiles-to-door", "start": "or3-104M", "source": (OR3, 1, 104_000_000), "versions": ("crowd", "alone"), "seconds": {"crowd": 240, "alone": 90}, "rare": ("crowd",),
      "at": lambda m: within(m, BRINSTAR, range(5, 13), range(11, 15)) and armed(m),
      "looks_past": lambda m: within(m, BRINSTAR, (5,), range(7, 11)) and armed(m),

@@ -31,6 +31,11 @@ CASES = [
      "at": lambda m: playing(m, 0) and m[SCREEN] != WOODS,
      "looks_past": lambda m: playing(m, 0) and m[SCREEN] == WOODS,
      "yes": ("f093b504311d", "5c0ed9afb3d7"), "no": ("bf0914bcec5e", "cddee3d65b54", "0a651ef01d01")},  # no: Link dies there; the menu after a death there
+    # Ordinary play, no wall: Z2 stood in its first dungeon at 2.9M frames.
+    {"name": "to-first-dungeon", "versions": ("power-on",), "seconds": 240,
+     "at": lambda m: playing(m, 0),
+     "looks_past": lambda m: m[MODE] == PLAYING and 1 <= m[LEVEL] <= 9,
+     "yes": ("76751fa79c5f", "5b99b74b16a1", "64280f420277"), "no": ("6d63bb3e3e9a", "8801a1fb13ab", "5a2d7af42f03")},  # no: Link dies there
     # The whole way there and through, for a change to places: a stored start keeps the map it was made on.
     {"name": "through-lost-hills", "group": "maze", "versions": ("power-on",), "seconds": 600, "rare": ("power-on",), "full_only": True,
      "at": lambda m: playing(m, 0) and m[SCREEN] == HILLS,
