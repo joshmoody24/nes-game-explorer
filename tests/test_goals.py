@@ -141,8 +141,8 @@ def test_roads_in_a_row_are_one_leg_and_a_lock_its_own():
     rise = Card("rise", room(0), room(0), {}, {}, {"9": 5}, 10, 1)
     rounds = goals.legs(cards.Way(130, {AT: room(0)}, (rise, road(0, 1), road(1, 2), lock)), room(3))
     armed = lambda x: {AT: room(x), "9": 5}
-    assert [(leg.card.kind, leg.needs, leg.after, leg.price) for leg in rounds] == [
-        ("rise", {AT: room(0)}, armed(0), 10), ("road", armed(0), armed(2), 20), ("lock", armed(2), {AT: room(3)}, 100)]
+    assert [(leg.card.kind, leg.needs, leg.after) for leg in rounds] == [
+        ("rise", {AT: room(0)}, armed(0)), ("road", armed(0), armed(2)), ("lock", armed(2), {AT: room(3)})]
 
 
 def test_an_errand_says_how_far_every_room_with_a_known_way_is(monkeypatch):
@@ -150,10 +150,10 @@ def test_an_errand_says_how_far_every_room_with_a_known_way_is(monkeypatch):
     archive = Archive(states=Store(None), hoard_list="9,10")
     known = [Card("road", room(0), room(1), {}, {}, {}, 10, 1), Card("road", room(1), room(2), {}, {}, {}, 20, 1), Card("road", room(5), room(6), {}, {}, {}, 20, 1)]
     lock = Card("lock", room(2), room(3), {"9": 5}, {"9": 4}, {}, 100, 1)
-    through, _ = goals.errand_of(archive, None, goals.Leg(lock, {AT: room(2), "9": 5, "10": 1}, {AT: room(3), "10": 1}, 100), known, map)
+    through, _ = goals.errand_of(archive, None, goals.Leg(lock, {AT: room(2), "9": 5, "10": 1}, {AT: room(3), "10": 1}), known, map)
     assert through.ways == {room(2): (100, room(3)), room(1): (120, room(2)), room(0): (130, room(1))}
     assert (through.needs, through.left, through.after) == (((0, 5), (1, 1)), ((0, 1), (1, 1)), ((1, 1),))
-    along, _ = goals.errand_of(archive, None, goals.Leg(known[1], {AT: room(0)}, {AT: room(2)}, 30), known, map)
+    along, _ = goals.errand_of(archive, None, goals.Leg(known[1], {AT: room(0)}, {AT: room(2)}), known, map)
     assert along.ways == {room(1): (20, room(2)), room(0): (30, room(1))} and along.goal == along.last == room(2)
 
 

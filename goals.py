@@ -28,7 +28,6 @@ class Leg(NamedTuple):
     card: cards.Card  # the last of it
     needs: dict  # AT too, where its cheapest way begins
     after: dict  # AT too
-    price: float
 
 
 def take_turn(archive, settings, dreams, turns, frames, say, map_, arrived, stepped):
@@ -58,7 +57,7 @@ def take_turn(archive, settings, dreams, turns, frames, say, map_, arrived, step
         if not savers:
             say(f"  nobody can begin {said(leg)}: the turn ends")
             break
-        play = functools.partial(trips.trip, savers, errand, settings, leg.price)
+        play = functools.partial(trips.trip, savers, errand, settings, (cost - spent) / ARRIVALS)  # a turn takes what the crowd played for it, whichever leg needs it
         came = list(map_(play, [(turn, number, k) for k in range(ARRIVALS)]))
         before, spent = spent, spent + sum(sum(trip.frames.values()) for trip in came)
         acquired |= {pair for trip in came for pair in trip.acquired}
@@ -84,9 +83,9 @@ def legs(way, goal):
     for card in reversed(way.cards):
         needs = {AT: card.start, **card.before(cards.without_room(after))}
         if card.kind == "road" and rounds and rounds[0].card.kind == "road":
-            rounds[0] = rounds[0]._replace(needs=needs, price=rounds[0].price + card.price)
+            rounds[0] = rounds[0]._replace(needs=needs)
         else:
-            rounds.insert(0, Leg(card, needs, after, card.price))
+            rounds.insert(0, Leg(card, needs, after))
         after = needs
     return rounds
 
