@@ -25,6 +25,7 @@ import hoard
 from keep import Visit, beats
 from nes import player_part, player_values, position_of, scroll_place, sprite_look
 import shared_places
+import skills
 import workers
 
 import game
@@ -54,6 +55,7 @@ class Settings:
     # Below 1 is finer than BLOCK: 0.5 is 8 px.
     place_grain: float = 1.0
     odd_tries: bool = False  # half the tries drop their line's habits: half of those hold one random button, half draw at even odds; a find still inherits the line's
+    skills: str = ""  # pieces of buttons by their effect (skills.py): half the tries, or a third of the odd half with odd_tries, draw them beside the buttons
 
 FOUND_IN_PLAY = ("hoard_list", "player_bytes", "player_y_screen", "player_x_scrolled")  # Settings a run finds by itself: no options
 
@@ -352,15 +354,23 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     pressed = bytearray()
     repeat_probability = GAME.repeat_probability - rng.random() * GAME.repeat_spread
     length = settings.steps_per_segment * (GAME.long_try_factor if rng.random() < GAME.long_try_share else 1)
-    if settings.odd_tries and rng.random() < 0.5:
+    presser = None
+    if (settings.odd_tries or settings.skills) and rng.random() < 0.5:
         odds = np.full(choices, 1 / choices)
         action = rng.choice(choices)
-        repeat_probability = rng.choice([repeat_probability, 1])
+        if settings.skills and rng.random() < (1 / 3 if settings.odd_tries else 1):
+            presser = skills.Presser(skills.read(settings.skills))
+            presser.drawn(rng)
+        else:
+            repeat_probability = rng.choice([repeat_probability, 1])
     for step in range(length):
-        if rng.random() > repeat_probability:
+        if not (presser and presser.left) and rng.random() > repeat_probability:
             action = rng.choice(choices, p=odds)
-        press = len(buttons) - 1 if idle_steps >= GAME.idle_steps and presses_start(idle_steps, pickups.waiting, step - pickups.frozen_since) else action  # START: see the idle check below
-        if press != action:
+            if presser:
+                presser.drawn(rng)
+        starts = idle_steps >= GAME.idle_steps and presses_start(idle_steps, pickups.waiting, step - pickups.frozen_since)  # see the idle check below
+        press = len(buttons) - 1 if starts else presser.press(action, start_memory if previous_memory is None else previous_memory) if presser else action
+        if starts:
             camera.lose()
             idle_steps, pickups.waiting = 0, []
         emulator.run(buttons[press], FRAMES_PER_STEP)
