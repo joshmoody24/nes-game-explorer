@@ -42,7 +42,8 @@ class Rooms(Watcher):
 
 
 class Grader:
-    """Sees each save a chunk keeps, and stops the run at one past a hard spot (run control, not search): --stop-when."""
+    """Sees each save a chunk keeps, and stops the run at one past a hard spot (run control, not search): --stop-when.
+    However it got there: a save that a restart put past the mark isn't doubted, as the next try from it would stop the run anyway."""
 
     def __init__(self, stop_when, archive, emulator):
         self.case, self.archive, self.emulator = stop_when and hard_spots()[stop_when], archive, emulator
