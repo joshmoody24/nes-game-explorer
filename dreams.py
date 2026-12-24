@@ -35,7 +35,7 @@ SHARES = {"opens": 1, "which": 1 / 2, "needed": 1}  # of what may be lent, in on
 STEPS = 200  # buttons a try presses
 WINS = 20  # enough that the right thing led the votes in 95 draws of 100 (FINDINGS "Ask a wall what it needs")
 BATCH = 500  # tries between looks at how many won
-WRONG = 1 / 20  # questions that may name something that does nothing: a wrong maybe costs its plan one turn, and 7 starts all one way pass
+WRONG = 1 / 20  # questions that may name something that does nothing: a wrong maybe costs its plan one turn, and 7 saves all one way pass
 NEEDS = 5  # asked alone, at most: they share WRONG
 NOT_ASKED = "could a save that earned it bring it here, and does any save hold it with the rest of what she has"
 SILENT, NOTHING, CANT_SAY, MAYBE = "silent: nobody got there", "it opens without anything lent", "can't say: nothing lent alone did clearly better than nothing", "maybe"
@@ -43,7 +43,7 @@ SILENT, NOTHING, CANT_SAY, MAYBE = "silent: nobody got there", "it opens without
 
 class Start(NamedTuple):
     """A real save to dream from."""
-    came_in: int  # the save by which its line came to the wall: those that came in together are one witness
+    came_in: int  # the save by which its line came to the wall: those that came in together have most else in common
     state: bytes
     position: tuple
     settings: object
@@ -74,9 +74,10 @@ class Maybe(NamedTuple):
     """Something that, lent alone, got her there more often than nothing did."""
     lent: dict  # {byte: the values}
     least: dict  # {byte: the value nearest to her own that still did, in a try of its own}
-    votes: int  # witnesses that needed it, of those that got there
-    witnesses_for: int  # who got there more often with it
-    witnesses_against: int
+    votes: int  # saves that needed it, of those that got there
+    saves_for: int  # that got there more often with it: tries from one save are no more than one witness
+    saves_against: int
+    lines_for: int  # how many times saves_for came to the wall separately
     chance: float  # that as many or more go its way if it does nothing
     through: int
     through_unchanged: int
@@ -90,7 +91,7 @@ class Row(NamedTuple):
     opened_by: str
     seed: int
     starts: int
-    witnesses: int
+    lines: int  # how many times they came to the wall separately
     bytes_offered: int
     said: str
     maybes: list
@@ -183,14 +184,14 @@ def beside_nothing(question, seed, lent, k):
 
 # --- what the tries come to ---
 
-def suspects(wins, witness):
-    """What to lend alone: the bytes that most witnesses needed, then what most of the rest did, NEEDS at most. Things needed together stay together,
+def suspects(wins):
+    """What to lend alone: the bytes that most saves needed, then what most of the rest did, NEEDS at most. Things needed together stay together,
     unless they were needed with others too. [(bytes, the wins it accounts for)]"""
     out, rest = [], [win for win in wins if win.needed]
     while rest and len(out) < NEEDS:
         sets = {frozenset(a.needed) & frozenset(b.needed) for a, b in itertools.combinations_with_replacement(rest, 2)} - {frozenset()}
         explains = {some: [win for win in rest if some <= win.needed.keys()] for some in sets}
-        best = max(sets, key=lambda some: (len({witness(win.start) for win in explains[some]}), len(explains[some]), len(some), sorted(some)))
+        best = max(sets, key=lambda some: (len({win.start for win in explains[some]}), len(explains[some]), len(some), sorted(some)))
         out.append((best, explains[best]))
         rest = [win for win in rest if win not in explains[best]]
     return out
@@ -201,16 +202,16 @@ def chance_of(ups, downs):
     return sum(math.comb(ups + downs, k) for k in range(ups, ups + downs + 1)) / 2 ** (ups + downs)
 
 
-def compared(question, seed, some, explained, tries, witness, map_):
+def compared(question, seed, some, explained, tries, map_):
     """(the Maybe that some would be, the frames it took)."""
     lent = [{byte: win.needed[byte][1] for byte in sorted(some)} for win in explained]
     told = list(map_(functools.partial(beside_nothing, question, seed, lent), range(tries)))
     ahead = collections.Counter()
     for start, with_it, without, _ in told:
-        ahead[witness(start)] += with_it - without
-    ups, downs = sum(n > 0 for n in ahead.values()), sum(n < 0 for n in ahead.values())
+        ahead[start] += with_it - without
+    ups, downs = [start for start, n in ahead.items() if n > 0], sum(n < 0 for n in ahead.values())
     least = {byte: min((win.needed[byte] for win in explained), key=lambda had: abs(had[2] - had[0]))[2] for byte in sorted(some)}
-    return Maybe({byte: sorted({one[byte] for one in lent}) for byte in sorted(some)}, least, len({witness(win.start) for win in explained}), ups, downs, chance_of(ups, downs),
+    return Maybe({byte: sorted({one[byte] for one in lent}) for byte in sorted(some)}, least, len({win.start for win in explained}), len(ups), downs, len({question.starts[start].came_in for start in ups}), chance_of(len(ups), downs),
                  sum(t[1] for t in told), sum(t[2] for t in told), tries), sum(t[3] for t in told)
 
 
@@ -220,7 +221,6 @@ def dream(question, seed, map_=map):
         raise ValueError(f"nobody stands there: {question.about}")
     if any(question.opened(start.begin().memory()) for start in question.starts):
         raise ValueError(f"some are there already: {question.about}")
-    witness = lambda start: question.starts[start].came_in
     wins, tries, frames = [], 0, 0
     while len(wins) < WINS and tries < question.most:
         batch = range(tries, min(tries + BATCH, question.most))
@@ -229,12 +229,12 @@ def dream(question, seed, map_=map):
         tries = batch.stop
     bare = sum(not win.needed for win in wins)
     by_itself = 2 * bare >= len(wins)
-    asked = [] if by_itself else suspects(wins, witness)
+    asked = [] if by_itself else suspects(wins)
     moves = [some for some, explained in asked if 2 * sum(win.moves_her for win in explained) >= len(explained)]
     answers = []
     for some, explained in asked:
         if some not in moves:
-            answer, played = compared(question, seed + 1, some, explained, tries, witness, map_)
+            answer, played = compared(question, seed + 1, some, explained, tries, map_)
             answers, frames = answers + [answer], frames + played
     held = [a.chance <= WRONG / NEEDS for a in answers]
     said = SILENT if not wins else NOTHING if by_itself else MAYBE if any(held) else CANT_SAY

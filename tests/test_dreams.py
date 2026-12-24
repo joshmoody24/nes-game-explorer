@@ -97,7 +97,7 @@ def test_the_thing_a_wall_needs_is_named_and_only_that():
     row = asked(lambda m: m[BOMB] > 0)
     assert row.said == MAYBE and named(row) == [{BOMB}] and not row.doubtful
     maybe, = row.maybes
-    assert maybe.through_unchanged == 0 < maybe.through and maybe.witnesses_for >= 7 and maybe.witnesses_against == 0
+    assert maybe.through_unchanged == 0 < maybe.through and maybe.saves_for >= 7 and maybe.saves_against == 0
 
 
 def test_how_much_it_takes():
@@ -148,11 +148,11 @@ def test_what_happens_to_help_now_and_then_is_doubtful():
     assert not row.maybes
 
 
-def test_saves_that_came_in_together_are_one_witness():
-    alone, together = (asked(lambda m: m[BOMB] > 0, together=n) for n in (1, 5))
-    assert (alone.said, alone.witnesses) == (MAYBE, 20)
-    assert (together.said, together.witnesses, together.starts) == (CANT_SAY, 4, 20)
-    assert [set(answer.lent) for answer in together.doubtful] == [{BOMB}]
+def test_tries_from_few_saves_say_little_and_a_maybe_says_how_many_lines_it_rests_on():
+    few = asked(lambda m: m[BOMB] > 0, starts=6)
+    assert few.said == CANT_SAY and [set(answer.lent) for answer in few.doubtful] == [{BOMB}] and few.doubtful[0].through > 50
+    maybe, = asked(lambda m: m[BOMB] > 0, together=5).maybes
+    assert (maybe.saves_for, maybe.lines_for) == (20, 4)
 
 
 def test_does_this_one_open_it():
@@ -187,7 +187,7 @@ def test_a_row_says_maybe_and_what_wasnt_asked_and_takes_only_text_and_numbers()
         json.dumps(as_json(row._replace(about=b"a state")))
 
 
-def test_witnesses_are_told_apart_by_how_they_came_in():
+def test_lines_are_told_apart_by_how_they_came_in():
     """Saves 1 to 5 stand at the wall. 1 and 2 come from 3, 3 from the hall; 4 from 9, which stood there too and is gone; 5 is the run's first."""
     lines = {1: (3, "wall"), 2: (3, "wall"), 3: (8, "wall"), 4: (9, "wall"), 5: (None, "wall"), 8: (None, "hall"), 9: (8, "wall")}
     read = []
@@ -244,7 +244,7 @@ def test_the_nearest_value_that_still_does(own, lent, least):
     assert nearest(own, lent, lambda value: (value >= least) if own < lent else value <= least) == least
 
 
-def test_a_chance_and_the_witnesses_it_takes():
+def test_a_chance_and_the_saves_it_takes():
     assert chance_of(0, 0) == 1 and chance_of(1, 1) == 0.75 and chance_of(3, 0) == 0.125
     assert chance_of(6, 0) > dreams.WRONG / dreams.NEEDS >= chance_of(7, 0)
 
