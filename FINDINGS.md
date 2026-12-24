@@ -13474,3 +13474,123 @@ LIFT_ROOM is the pretend lift with the real fault: the weak hold room for 100 mi
 - **Counting items are the trouble, not only missile room:** byte 4230 goes up when a red door is shot open, so a save that spent its missiles there beats every armed one, anywhere (119 of 119 armed saves lost at the Bombs' door in one fork with a learned "fire a missile" action). In two forks without it most there lost to saves back with the Bombs, a real item: 164, against 10 by the opened door.
 - **Errands in the first pretend lift, counted:** of 32,000 tries 16,000 were errands' turns; in 87% of those nobody was sent; 145 tries began at the strong saves beyond the wall, the only ones that can win. Three other ways to aim them won 2 or 3 of 24 games, today's 1, awake extra saves 24.
 - Decided (Josh, Dec 23): no further keep rule; a record of what helps where, learned from fair tests, is being designed instead.
+
+## A turn for the rare newcomer (J: burst, debt): NOT PLAYED, two of its four marks fail. At (14,6) --item-age already is the cure; a kind's turn has been built and raced once before, as --newest-half (Dec 23 22:40; tag: offline, P1 to 8,202M, OR3 to 4,542M, F4, P4, Zelda Z1, one run each, marks first; ~/metroid-work/newcomer)
+
+Newcomer = the first saves to hold a real item or to have beaten a boss; packs, tanks and list changes don't count. Starved = under 100 tries in its first 100M frames.
+Checks: P1's Ice at (14,6) from 4,773M to 5,100M with 46 tries, as known; choice's weights rebuilt from the facts give 1.00 of a kind's real tries in the middle window in every run (10th to 90th: 0.81 to 1.05).
+
+**1. Most newcomers aren't short of tries.** Printed by summary.py; bold = over 100M frames to 1,000 tries.
+
+| run | newcomer | at | tries in its first 1M / 10M / 100M frames | wait to 100 tries | to 1,000 | expected in 100M without / with --item-age |
+|---|---|---|---|---|---|---|
+| P1 | morph | 0M | 14 / 18,646 / 345,847 | 2M | 4M | 213,220 / 253,630 |
+| P1 | longbeam | 981M | 4 / 18 / 68,259 | 17M | 20M | 42,388 / 81,425 |
+| P1 | bombs | 1,000M | 53 / 3,375 / 75,265 | 1M | 4M | 66,785 / 90,598 |
+| P1 | highjump | 1,598M | 19 / 1,437 / 15,585 | 2M | 8M | 16,963 / 17,618 |
+| P1 | ridley dead | 2,212M | 3 / 316 / 21,157 | 5M | 17M | 14,352 / 14,571 |
+| P1 | ice | 3,445M | 2 / 35 / 5,513 | 13M | 23M | 4,378 / 4,084 |
+| P1 | kraid dead | 6,540M | 1 / 73 / **783** | 12M | **151M** | 754 / 642 |
+| P1 | screw | 6,892M | 0 / 2 / **273** | 79M | **215M** | 91 / 88 |
+| P1 | wave | 6,919M | 3 / 195 / 4,943 | 7M | 27M | 4,584 / 4,468 |
+| OR3 | morph | 0M | 0 / 0 / 314,519 | 14M | 14M | 182,188 / 183,676 |
+| OR3 | bombs | 533M | 2,315 / 35,488 / 359,548 | 0M | 0M | 257,410 / 301,240 |
+| OR3 | longbeam | 846M | 170 / 28,078 / 316,913 | 1M | 2M | 122,947 / 207,418 |
+| OR3 | ice | 1,223M | 179 / 5,758 / 9,966 | 1M | 2M | 5,590 / 9,317 |
+| OR3 | highjump | 1,284M | 5 / 5 / **15** | 274M | **275M** | 47 / 46 |
+| OR3 | ridley dead | 1,285M | can't be counted: flag not listed | | | |
+| OR3 | varia | 4,096M | 404 / 12,691 / 303,911 | 1M | 1M | 90,507 / 160,117 |
+| F4 | kraid dead | 481M | 0 / 2 / **7** | 189M | **238M** | 9 / 8 |
+| P4 (played with --item-age) | morph | 1M | 20 / 28,920 / 356,369 | 1M | 2M | 286,507 / 288,874 |
+| P4 (played with --item-age) | longbeam | 451M | 7 / 1,583 / 134,216 | 2M | 6M | 51,257 / 100,516 |
+| P4 (played with --item-age) | bombs | 616M | 2 / 1,635 / 124,674 | 3M | 7M | 59,353 / 78,030 |
+| P4 (played with --item-age) | ice | 1,074M | 9 / 310 / 25,247 | 7M | 17M | 18,115 / 18,468 |
+| P4 (played with --item-age) | highjump | 1,824M | 1 / 525 / 93,610 | 8M | 13M | 33,171 / 52,623 |
+| Zelda Z1 | letter | 2,107M | 2 / 47 / 2,759 | 22M | 70M | 1,278 / 1,278 |
+
+- **Marks:** (1) 3 starved in 2 runs: FAILS, 2 (OR3's High Jump, F4's Kraid). (2) in 2 runs a starved one found a first-ever room or item once it had 100 tries: FAILS, 1 (OR3's High Jump). (3) 1,000 tries each under 5% of the run's: passes, 0.005-0.04%.
+  (4) beside --item-age they would still starve: passes, 46 and 8 tries. Their room is already young; one save among a hundred thousand is simply rarely drawn.
+- **4 of 22 waited over 100M frames for 1,000 tries.** Had they got them at once: at most 4.5% of P1's frames, 6.1% of OR3's, 4.6% of F4's. No `trial` could see that little (it sees 2-3x).
+- Can't be counted: OR3's Ridley (his flag wasn't listed until 7,647M), P4's Ridley kill at 3,426M (none of its saves is in the archive), Zelda's sword (never listed in Z1). In Zelda the rule would have nothing to go by: Z1 lists no item. The letter took 70M frames to 1,000 tries.
+
+**2. At (14,6) it was another illness: newcomers to a ROOM, long after the item.** P1 had held Ice for 1,330M frames when its holders first stood there. Such newcomers starve in 153 of 1,157 rooms in P1, 50 of 1,394 in OR3, 30 of 876 in P4.
+Ice at (14,6) until below its floor, 46 tries: as played 327M frames, with --item-age 7M, that and 100 tries at once 0M, that and half of all tries for Ice 3M. So the trial asked for there, --item-age on both sides, could show nothing: it was not played.
+
+The 19 rooms in P1 (to 5,234M) whose newcomers got out only after 100M+ frames, for the tries they needed (looked at after the marks; frozen archives, which don't show the saves more tries would make):
+
+| remedy | middle wait | waits over 100M | over 30M |
+|---|---|---|---|
+| as played | 435M | 19 | 19 |
+| with --item-age | 79M | 8 | 12 |
+| that, and 100 tries at once | 66M | 7 | 10 |
+| that, and half of all tries for this kind | 37M | 6 | 11 |
+
+- 13 of the 19 needed more than 100 tries, so a small burst adds little to --item-age; 1,000 for every kind in every room costs 4-10% of all tries.
+- Most room newcomers that starve lead nowhere: they stay under 100 tries with --item-age too (58% in P1, all in P4), and only 2 rooms each in OR3 and P4 held anybody up.
+
+**3. IDEAS.md said "never tried". It was:** --newest-half (branch newest-half cd62d8c, Dec 21-22) gives half of all tries to whoever holds the newest thing nobody held before. Just after F4's Kraid kill, where the illness is real, it put 50% of tries (smoke) and 28-49% (suite) on
+the kill's saves, against 0.03% and 0%. In the suite nobody passed the Lair's shaft in 300 s; in the smoke run it was crossed after 100,000 tries, and nobody left the Lair. All crowd cases together: 4 v 7 (x0.60, 0.17-1.88).
+
+**Verdict: works for getting a fresh boss kill its tries; stopped by the Lair's shaft (about 72,000 tries from its foot), next to which 1,000 are nothing.** Also stopped, as half of all tries, by small pickups that take the lead from the thing that matters.
+Reopen when a boss kill's saves walk out by a skill or an errand in thousands of tries, not tens of thousands: then the 150-240M frames they wait first are the larger part. The cheap form would be a bounded turn, since every item entry ever listed (239-343 a run) at 1,000 tries is
+1-2% of all tries, so list changes couldn't feed it.
+Limits: one history a run; OR3 chose by an older rule, so its High Jump's 15 tries aren't today's (reckoned: 47).
+
+## Ask a wall what it needs, by changing memory (Dec 23, 19:55-23:30; tag: throwaway copies of stored saves of P1, OR3, F1, Zelda; marks first, one seed a wall; nothing built into the explorer; ~/metroid-work/ask-walls)
+
+Josh: "Fiddling with ram data seems like a really powerful way to testing hypotheses." A dream lends one known thing and plays everywhere. This turns it round: stand at one wall and ask every byte, with no list of items or supplies given.
+
+**Yes, a bomb wall can say it needs bombs.** Version 3, written before any of these walls was asked, passed 5 of 5 bomb walls: 2 in Metroid, 3 in Zelda.
+
+| bomb walls, never asked before | the right thing alone, 20,000 tries (control) | wins that needed it | fresh check: tries through with it v without | named |
+|---|---|---|---|---|
+| P1 at 5,234M, (0:3,16) | 50 | 20 of 20 | 17 v 0 of 4,000 | the Bombs, nothing else |
+| OR3 at 585M, (0:3,16) | 54 | 7 of 20 | 14 v 0 of 4,000 | byte 86 first (34 v 0 of 2,000, false, see below), then the Bombs |
+| Zelda Z2 at 589M, cave under 0x27 | 194 | 20 of 20 | 16 v 0 of 2,000 | bombs, nothing else |
+| the same, cave under 0x2c | 86 | 20 of 20 | 13 v 0 of 2,000 | bombs, nothing else |
+| the same, cave under 0x2d | 52 | 20 of 20 | 16 v 0 of 8,000 | bombs, and bombs with byte 24, which is no better |
+
+A sixth, High Jump at (4:25,19), wasn't graded: with High Jump lent, 0 of 20,000 random tries got through. P1's was stopped by its time cap once and played again.
+
+**Other things, seen while it was being built, so weaker proof:** missiles at two red doors, energy at Kraid, keys at Zelda's locked door, the Bombs at (0:14,6), bombs at three more caves. Shrinking (below) named the right byte among the first three votes at all 8.
+
+**How it works.** (1) Once an archive: change each byte alone in 24 saves and see whether the change stays while she walks on. 160 bytes in Z2, 370-530 in Metroid, are left. (2) At the wall, change a random half of them at once, to values play has reached, and press 200 random steps, until 20 tries get through.
+(3) Shrink each: put changes back by halves, same buttons, until only what's needed is left, about 10-14 replays. (4) The byte most wins needed, then the most needed among the wins that didn't need it. (5) Those alone, on fresh tries, beside the same tries unchanged.
+A wall costs about 9-38M frames, 1-7 minutes on 9 busy cores.
+
+**Two versions failed first**, by their marks. Version 1: Metroid 3 of 3, Zelda 0 of 2. Version 2: 3 of 9, and 0 of 4 on walls it hadn't seen. The mix mostly had the right byte; the weeding around it lost it: bombs all thrown before the check whether they stay; a dead Link read as a broken game; keys called
+"a fact of the place"; a last check of 2,000 tries where a door lets through 2 in 1,000. Explaining each win once and shrinking came from the research report and replaced most of that weeding.
+
+- **Pairs come out by themselves.** At the cave under 0x7b half the wins needed Link's hearts beside the bombs (most of those Links are dying): bombs alone 7 of 6,000, hearts alone 0, both 26. No list of pairs was tried.
+- **Amounts,** the thing alone, the same tries for each value:
+
+| wall | tries each | 0 to 4 missiles | 5 | 6 | 7 | 8 | 9 | 10 |
+|---|---|---|---|---|---|---|---|---|
+| P1's red door (0:5,8) | 6,000 | 0 | 32 | 92 | 133 | 158 | 181 | 195 |
+| F1's red door (0:5,26) | 6,000 | 0 | 7 | 17 | 22 | 29 | 32 | 33 |
+
+  Zelda, cave under 0x7b, 20,000 tries each: no bomb 0, one 17, two 22, three 27, four 27.
+
+- **Silent walls:** what 200 random steps can't pass even with the right thing says nothing. The bombed floor at (0:7,18): 0 wins in 100,000 tries.
+
+**At the late front it found no real need.** 439 rooms of P1's fork at 8,137M, 160 tries each; the three walls asked gave only false answers. F4 at 603M, 436 rooms, without byte 815: only two rooms reached unseen ones three times or more, both at a lift, so nothing was asked there.
+
+| false answer | what it is | what catches it |
+|---|---|---|
+| 270 at red doors | missiles switched on with none held; the count wraps to 255 | no live save holds both |
+| 61, 62, 63, 67 | the place's own tiles and pictures | the same in all saves of a room |
+| 86 at (0:3,16) | lasts only a moment, probably "going through a door": 4 of 21,391 saves hold it, 0 of 5 still do elsewhere | "could she bring it?": put it in next door and walk in; 26 of 129 still had it, the Bombs 100 of 100 |
+| 815 and its neighbours, at lifts | where the lift goes: one byte sends her into a jumbled world that isn't on the map | nothing yet; it survives the walk in (672 of 680) |
+| 1368 to 1482 at (1:20,24), (0:3,16) | the slot of a block that grows back, pointed at the game's working memory, which it then overwrites, the area number too: the game believes she is elsewhere | nothing yet. Untested idea: judge new ground by the run's own map, which follows the camera, not by the game's room number |
+
+**What does each byte do? (P1 at 5,234M, 3,395 bytes that ever vary, 24 saves each, all buttons.)** 2,803 are simply overwritten in half the saves or more; about 600 stay.
+
+| byte | what the table says | would it have shown it at once? |
+|---|---|---|
+| 1004, 1020 (thought supplies once) | overwritten in 24 and 23 of 24 saves | yes |
+| 44 | the same value in every stored save, can't be asked | no |
+| 1052 | stays in 19 of 24, does nothing in 23 | no: it reads "stays, does nothing" |
+| 4230 (counts opened red doors) | stays in 24, does nothing in 22 | no, as said beforehand |
+| 263 energy, 4217 missiles, 4216 items, 4215 tanks | stay in all, and change something | yes, as "hers" |
+
+**Not tested:** a second seed for any version 3 wall; a new wall for anything but bombs; asking inside a run; anything that needs more than 200 steps or a held button.
