@@ -447,6 +447,17 @@ def watched(monkeypatch, tmp_path):
     return follow
 
 
+def test_learning_a_skill_is_left_out_of_the_seconds_played(watched, monkeypatch):
+    clock = [100.0]
+    monkeypatch.setattr(suite_fork.time, "perf_counter", lambda: clock[0])
+    _, watch, _ = watched("wall")
+    watch.began = 90.0
+    def learn(byte):
+        clock[0] += 40
+        return byte
+    assert watch.paused(learn)(5) == 5 and watch.played() == 10 and watch.relearning == 40
+
+
 def test_the_top_of_a_jump_past_the_mark_ends_no_fork_and_a_try_from_it_can_still_pass(watched):
     archive, watch, _ = watched("wall")
     assert archive.finds(watch, 0, "back") is None and watch.fell_back == 1 and watch.passed_after is None

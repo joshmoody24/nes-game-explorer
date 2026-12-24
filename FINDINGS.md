@@ -13403,7 +13403,7 @@ Corrected on the way: "2 passes in 41 forks" is the first shaft from OR3's archi
 | **that save is kept** | **12 of 247 finds; 231 lose to an armed save at their place** (every try begun at the door, 0.8M frames) |
 
 - It loses because it has fewer missiles, and an opened door is an item only while byte 4230 happens to be listed as one: doors raise it without a pickup's pause, so it is struck off. That luck explains part of the spread between forks.
-- **The mend (in --learn-skills): the try's clock starts again** when one of its actions spent its supply. 4,000 single tries a line:
+- **The mend (--try-lasts-on, branch tries-last-on, apart from --learn-skills): the try's clock starts again** when one of its actions spent its supply. 4,000 single tries a line:
 
 | a try lasts | OR3: passes in 10M frames | P1: passes in 10M frames |
 |---|---|---|
