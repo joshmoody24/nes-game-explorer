@@ -111,6 +111,26 @@ def test_a_file_compacted_by_the_command_opens_elsewhere(tmp_path):
     states.use(None)
 
 
+def test_a_compact_file_keeps_the_skills(tmp_path):
+    connection, run = run_with_saves(tmp_path, [OLD_ROOM, NEW_ROOM])
+    with connection:
+        connection.execute("INSERT INTO skills (run, chunk, byte, at_frames, text) VALUES (?, 0, 5, 40, 'B')", (run,))
+    replay.compact(connection, run, tmp_path / "small.sqlite")
+    assert facts.skills(facts.connect(tmp_path / "small.sqlite"), run) == {5: "B"}
+    states.use(None)
+
+
+@pytest.mark.parametrize("table", sorted(set(replay.SMALL_TABLES) - {"hoardings"}))  # no run was ever without that one
+def test_a_file_from_before_a_table_is_compacted(tmp_path, table):
+    connection, run = run_with_saves(tmp_path, [OLD_ROOM, NEW_ROOM])
+    live = replayed(connection, run).places.at([0, 1]).tolist()
+    with connection:
+        connection.execute(f"DROP TABLE {table}")
+    replay.compact(connection, run, tmp_path / "small.sqlite")
+    assert replayed(facts.connect(tmp_path / "small.sqlite"), run).places.at([0, 1]).tolist() == live
+    states.use(None)
+
+
 @pytest.mark.parametrize("why, spoil", [("missing", lambda fold, patch: fold.unlink()), ("unreadable", lambda fold, patch: fold.write_bytes(b"not a fold")),
                                        ("other code", lambda fold, patch: patch.setattr(replay_cache, "_code", lambda: "other code"))])
 def test_a_compact_file_that_cannot_be_forked_says_why(tmp_path, monkeypatch, why, spoil):
@@ -133,7 +153,7 @@ def test_a_saves_button_odds_survive_a_compact_file_and_start_saves(tmp_path, ca
         replay.compact(connection, source, tmp_path / "small.sqlite")
         connection = facts.connect(tmp_path / "small.sqlite")
         states.use(connection)
-    archive = imported(connection, Emulator(os.environ["QUICKNES_CORE"], ROM), Settings(), Archive(states=Store(connection), run=source + 1), source)
+    archive = imported(connection, Emulator(os.environ["QUICKNES_CORE"], ROM), Settings(), Archive(states=Store(connection), run=source + 1), source).archive
     assert archive.styles.view().tolist() == odds
     assert connection.execute("SELECT count(*) FROM temp.sqlite_master").fetchone() == (0,), "kept in memory as long as the run"
     said = capsys.readouterr().err

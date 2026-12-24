@@ -44,6 +44,7 @@ class Watch:
         self.lines = beside("suite_fork").Lines(self.stands_at_wall)
         self.frames = self.tries = self.from_spot = self.made = self.kept = 0
         self.passed = None  # the frames played when the first win was kept
+        self.learned, self.learning_seconds = {}, 0  # the skills its tries had last; what learning them took: time that frames don't show
         self.acts, self.memory, self.sampled = [], [], 0  # what the first tries did; the memory used, now and then
         for i in archive_live(archive):
             self.sees(i, archive.state(i))
@@ -87,6 +88,15 @@ class Watch:
             return taken
         return watched
 
+    def timing(self, relearn):
+        """go_explore.relearn_skills, with what it learned and the seconds it took seen."""
+        def timed(*args):
+            began = time.perf_counter()
+            self.learned = relearn(*args)
+            self.learning_seconds += time.perf_counter() - began
+            return self.learned
+        return timed
+
     def sample_memory(self):
         if time.perf_counter() - self.sampled >= SAMPLE_SECONDS:
             self.sampled = time.perf_counter()
@@ -101,7 +111,7 @@ class Watch:
 
     def told(self):
         return {"tries": self.tries, "frames": self.frames, "from the spot": self.from_spot, "made": self.made, "kept": self.kept, "passed": self.passed,
-                "alive": self.alive(), "peak": max(held for _, held in self.memory)}
+                "learned": self.learned, "learning seconds": self.learning_seconds, "alive": self.alive(), "peak": max(held for _, held in self.memory)}
 
 
 def memory_held():
@@ -123,6 +133,8 @@ def opened(job):
     explorer, run_dir = go_explore.started(args, settings)
     watch = Watch(case, go_explore.Emulator(os.environ["QUICKNES_CORE"], go_explore.ROM), explorer.archive)
     go_explore.take_in = watch.watching(go_explore.take_in)
+    if hasattr(go_explore, "relearn_skills"):  # code from before Dec 23 has none
+        go_explore.relearn_skills = watch.timing(go_explore.relearn_skills)
 
     class Explorers(go_explore.Explorers):
         def spare(self):  # the judge's pool, as big when one worker plays

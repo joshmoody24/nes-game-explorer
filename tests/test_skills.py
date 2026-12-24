@@ -1,15 +1,17 @@
 import dataclasses
 import itertools
+import os
+from pathlib import Path
 
 import numpy as np
 import pytest
 
 import explorers
 import skills
-from controls import actions, pickable
-from emulator import button_mask
-from explorers import Settings, drawn_try
-from test_bare_ward import tried
+from controls import FRAMES_PER_STEP, actions, pickable
+from emulator import Emulator, button_mask
+from explorers import ROM, Settings, drawn_try, place_of_state
+from test_bare_ward import STATE, tried
 
 PRESSES = actions(True)
 AMMO, GUN = 260, 270
@@ -134,3 +136,30 @@ def test_a_real_try_presses_its_skill_and_what_it_finds_still_inherits_its_lines
     assert any(set(segment.actions) == {HABIT} for segment in tries)
     assert all(np.frombuffer(segment.style, np.float16).argmax() == HABIT for segment in tries)
     assert [segment.actions for segment in tries] == [tried(dataclasses.replace(settings), seed, habits.tobytes()).actions for seed in range(12)]
+
+
+def test_a_real_try_looks_at_the_memory_of_each_moment():
+    """A skill that jumps while the game's step counter reads what it did at the start: a try that went by the start's memory would never do else."""
+    emulator, start = Emulator(os.environ["QUICKNES_CORE"], ROM), Path(STATE).read_bytes()
+    emulator.load(start)
+    emulator.run(0, FRAMES_PER_STEP)
+    memories = emulator.memory(start).copy(), emulator.memory(emulator.save()).copy()
+    counter = int(np.flatnonzero(memories[0] != memories[1])[0])
+    settings = Settings(skills=f"{AMMO} by {counter}={memories[0][counter]}?A,wait,A:DOWN,wait,DOWN")
+    down = PRESSES.index(button_mask("DOWN"))
+    assert any(bytes([down, 0, down] * 3) in tried(settings, seed).actions for seed in range(12))
+
+
+def test_a_worker_presses_the_skills_its_task_names():
+    """They come with each task: a worker that went on with those it was started with would press none."""
+    start, down = Path(STATE).read_bytes(), PRESSES.index(button_mask("DOWN"))
+    emulator, settings = Emulator(os.environ["QUICKNES_CORE"], ROM), Settings()
+    pool = explorers.Explorers(1, settings, 0)
+    try:
+        pool.skills = f"{AMMO} by DOWN,wait,DOWN"
+        updates = []
+        for _ in range(12):
+            pool.send(0, 0, start, 0, place_of_state(emulator, start, settings), emulator.scroll(start), None, updates)
+        assert any(bytes([down, 0, down] * 3) in pool.finished()[0][1].actions for _ in range(12))
+    finally:
+        pool.close()

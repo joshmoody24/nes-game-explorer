@@ -83,6 +83,20 @@ def test_a_start_of_a_fork_under_another_keep_rule_replays_each_chunk_by_the_rul
 
 
 @pytest.mark.slow
+@pytest.mark.parametrize("missing", [None, *sorted(set(starts.SMALL_TABLES) - {"hoardings"})])
+def test_a_start_holds_the_skills_of_its_moment_and_opens_from_a_file_older_than_a_table(run, tmp_path, missing):
+    file, run = shutil.copy(run[0].with_name("first-chunk.sqlite"), tmp_path / "facts.sqlite"), run[1]
+    with contextlib.closing(facts.connect(file)) as connection, connection:
+        connection.executemany("INSERT INTO skills (run, chunk, byte, at_frames, text) VALUES (?, 0, 5, ?, ?)", [(run, 0, "B"), (run, 1 << 40, "A")])
+        connection.execute(f"DROP TABLE {missing}") if missing else None
+    starts.extract(file, run, 100_000, tmp_path / "start.sqlite", processes=2)
+    fork = facts.connect(tmp_path / "fork.sqlite")
+    starts.opened(tmp_path / "start.sqlite", fork)
+    assert facts.skills(fork, run) == ({} if missing == "skills" else {5: "B"})
+    states.use(None)
+
+
+@pytest.mark.slow
 def test_a_start_this_code_names_differently_is_refused(run, tmp_path):
     file, run = run
     starts.extract(file, run, 100_000, tmp_path / "start.sqlite", processes=2)
@@ -118,6 +132,20 @@ def test_only_a_rooms_saves_of_a_past_moment_are_rebuilt_from_their_buttons(run,
     kept_odds = facts.connect(tmp_path / "room.sqlite").execute("SELECT style FROM saves ORDER BY row")
     assert [style for style, in kept_odds] == odds and any(odds)
     states.use(None)
+
+
+def test_a_run_from_anothers_saves_begins_from_those_it_took_in_not_from_the_first_so_many(tmp_path):
+    connection = facts.connect(tmp_path / "facts.sqlite")
+    source = facts.new_run(connection, "source")
+    run = facts.new_run(connection, "from its saves", parent_run=source, start_kind=facts.RUN_SAVES)
+    with connection:
+        connection.executemany("INSERT INTO states (run, row, state) VALUES (?, ?, ?)", [(source, row, states.pack(bytes([row]))) for row in (3, 5, 8)])
+        facts.append(connection, "saves", {"run": [source] * 3 + [run] * 3, "row": [3, 5, 8, 0, 1, 2], "x": [0] * 6, "came_from": [None, None, None, 8, 5, None]})
+    assert sorted(starts.first_states(connection, run)) == [(0, bytes([8])), (1, bytes([5]))]
+    with connection:
+        connection.execute("DELETE FROM states WHERE row = 5")
+    with pytest.raises(SystemExit, match="dropped 1 of the 2 saves"):
+        starts.first_states(connection, run)
 
 
 def test_a_start_opens_though_the_class_it_had_judged_with_is_gone(monkeypatch):

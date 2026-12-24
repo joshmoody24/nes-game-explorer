@@ -98,7 +98,8 @@ SMALL_TABLES = ("hoardings", "tallies", "anchors", "acquisitions", "outside_pick
 def compact(connection, run, path):
     """A facts file at path holding what a fork of run (go_explore --resume run --fork) reads: run's fold (replay_cache.py)
     in place of every fact it folded, the live saves' rows, states and labels, the rows their routes pass through
-    (facts.buttons) with their retirements, and the small tables of run and the runs it comes from. A fork from it replays by the same path (replayed) to the same archive, without a 10M-save history.
+    (facts.buttons) with their retirements, and the small tables of run and the runs it comes from: no save of those, so an imported save's
+    buttons can't be read here (LookupError). A fork from it replays by the same path (replayed) to the same archive, without a 10M-save history.
     Only this code can fork it (the fold's file is this code's). Returns its size in bytes."""
     path = Path(path)
     if path.exists():
@@ -137,9 +138,8 @@ def _copied(connection, run, path, chunk, live, blocks):
         target.execute("CREATE TEMP TABLE live (row INTEGER PRIMARY KEY)")
         target.executemany("INSERT INTO live VALUES (?)", ((r,) for r in live))
         def copy(table, where, args):
-            have = {r[1] for r in target.execute(f"PRAGMA source.table_info({table})")}
-            names = ", ".join(f'"{n}"' for n in facts.TABLES[table] if n in have)
-            target.execute(f"INSERT INTO main.{table} ({names}) SELECT {names} FROM source.{table} WHERE {where}", args)
+            if names := ", ".join(f'"{n}"' for n in facts.columns_held(target, f"source.{table}")):
+                target.execute(f"INSERT INTO main.{table} ({names}) SELECT {names} FROM source.{table} WHERE {where}", args)
         copy("runs", f"id IN ({marks})", lineage)
         for table in SMALL_TABLES:
             copy(table, f"run IN ({marks})", lineage)

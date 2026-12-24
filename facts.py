@@ -14,10 +14,12 @@ saves         one per save the archive kept, in the order found. row numbers a s
               whose parent is unknown (imported, resumed from an older run). replaces is the save it beat and took the tries and
               children of (go_explore Archive.offer). supplies are one byte per entry of hoarding (the list in hoardings; hoard.holdings_blob).
               found_by is the try that found it; found_at_frames the run's frame count then (frames count over the
-              whole run, all chunks). x, y is the dead-reckoned camera (the screen's top-left in the world: what a
+              whole run, all chunks). x, y is the camera (reckoning.py, or game_position.py; the screen's top-left in the world: what a
               resumed try restarts from); player_x, player_y is the player's world position (nes.world_position,
               what scroll places are cut from), NULL for saves found before Dec 5 and for saves a chunk adopted.
               respawned: the save's lineage went through a respawn (a game over's continue: explorers.explore).
+              came_from: the row it had in the run it was imported from (parent_run, go_explore --start-saves): its buttons go on from that save's.
+              NULL for other saves, and for all before Dec 24.
               kind: GAME.copy_kind (saves holding the same are copies only when of the same kind); NULL in rows before Dec 14: 0.
               A fork (go_explore --fork) notes only its own saves, without states or labels.
               A fork resumed from a snapshot keeps the snapshot's rows for the saves it resumed (rows of the snapshot's
@@ -39,7 +41,7 @@ acquisitions  a byte's value new beside everything its worker had seen and the r
 chunk_codes   what each of a run's chunks ran on: the code (short git SHA, run.py), the emulator core (its file, whose
               nix store path names the build; journal.py) and keep_rule, how its saves were kept (keep.py; NULL: by the rule
               in the run's policy). Only a fork by copy (fork.py) has chunks of different rules.
-skills        what spends a proven supply (byte), each time that changed (skills.py; learned_skills.py; empty: nothing found), with --learn-skills.
+skills        what spends a proven supply (byte), each time that changed (skills.py; learned_skills.py; empty: nothing does; NULL: not known), with --learn-skills.
 dictionaries  zstd dictionaries states are packed with (states.py), named by their id; shared by all runs.
 blocks        the saves, tries, retirements and labels of runs since Dec 22, a column of many rows at a time, compressed
               (packed.py): a tenth of their size as rows, and written once with no index to rewrite. chunk's rows from key
@@ -91,7 +93,7 @@ TABLES = {
               "parent": "INTEGER", "replaces": "INTEGER", "route_from": "INTEGER", "tail": "BLOB", "supplies": "BLOB",
               "hoarding": "INTEGER", "look": "INTEGER", "style": "BLOB", "found_at_frames": "INTEGER",
               "found_by": "INTEGER", "player_x": "INTEGER", "player_y": "INTEGER", "respawned": "INTEGER", "kind": "INTEGER",
-              "inherits": "INTEGER"},
+              "inherits": "INTEGER", "came_from": "INTEGER"},
     "tries": {"run": "INTEGER", "try": "INTEGER", "chunk": "INTEGER", "start": "INTEGER",
               "chosen_at_frames": "INTEGER", "frames_at_end": "INTEGER", "new_places": "INTEGER", "died": "INTEGER",
               "worker": "INTEGER", "found": "INTEGER"},
@@ -235,6 +237,13 @@ def rows_table(connection, table):
 
 def _has(connection, kind, name):
     return connection.execute("SELECT 1 FROM main.sqlite_master WHERE type = ? AND name = ?", (kind, name)).fetchone() is not None
+
+
+def columns_held(connection, table):
+    """The columns of table ("source.saves": of an attached file) that are there: older files lack some, or the whole table (none, so nothing of it to copy)."""
+    schema, _, table = table.rpartition(".")
+    held = {name for _, name, *_ in connection.execute(f"PRAGMA {schema and schema + '.'}table_info({table})")}
+    return [name for name in TABLES[table] if name in held]
 
 
 def point_to_unpacked(connection):
@@ -452,6 +461,9 @@ def code_version():
     return subprocess.run(["git", "describe", "--always", "--dirty"], capture_output=True, text=True).stdout.strip()
 
 
+RUN_SAVES = "run saves"  # the start_kind of a run begun from another's live saves (go_explore --start-saves)
+
+
 def new_run(connection, purpose, **fields):
     """A runs row (see TABLES["runs"]); settings and outcome may be given as dicts. Returns its id."""
     assert purpose and purpose.strip(), "a run needs a purpose: one plain sentence saying why it ran"
@@ -502,33 +514,36 @@ def run_named(connection, name):
 
 def buttons(connection, run, row):
     """A save's route: the buttons (controls.actions(True) indices) from its run's start state. A fork's route leads
-    into the saves it resumed, its parent run's."""
+    into the saves it resumed, an imported save's into the one it came from: their parent run's. A route these facts
+    don't hold whole is a LookupError, never a shorter one."""
     pieces, blocks = [], functools.lru_cache(maxsize=64)(lambda *block: _routes_of(connection, *block))
     while row is not None:
         found = _route_step(connection, blocks, run, row)
-        if found is None:
-            parent = parent_run(connection, run)
-            if parent is None:
-                raise LookupError(f"no route: it leads through save {row} of run {run}, which these facts don't hold")
+        parent, start_kind = connection.execute("SELECT parent_run, start_kind FROM runs WHERE id = ?", (run,)).fetchone() or (None, None)
+        if found is None and parent is not None and start_kind != RUN_SAVES:  # an importing run numbers its saves anew, a fork goes on
             run = parent
             continue
-        row, tail = found
+        before, tail, came_from = found or (None, None, None)
+        if tail is None or (start_kind == RUN_SAVES and before is None and came_from is None):
+            raise LookupError(f"no route: it leads through save {row} of run {run}, and these facts don't hold how that was reached")
         pieces.append(tail)
+        run, row = (run, before) if came_from is None else (parent, came_from)
     return b"".join(reversed(pieces))
 
 
 def _route_step(connection, blocks, run, row):
-    """(route_from, tail) of a save, or None when run doesn't hold it."""
+    """(route_from, tail, came_from) of a save, or None when run doesn't hold it."""
     for block, in _of_blocks(connection, """SELECT id FROM blocks WHERE run = ? AND "table" = 'saves' AND first <= ? AND last >= ? LIMIT 1""", (run, row, row)):
         return blocks(run, block).get(row)
     if plain := rows_table(connection, "saves"):
-        return connection.execute(f"SELECT route_from, tail FROM main.{plain} WHERE run = ? AND row = ?", (run, row)).fetchone()
+        return connection.execute(f"SELECT {_picked(connection, plain, ('route_from', 'tail', 'came_from'))} FROM main.{plain} WHERE run = ? AND row = ?", (run, row)).fetchone()
 
 
 def _routes_of(connection, run, block):
     held = dict(connection.execute("""SELECT "column", data FROM blocks WHERE run = ? AND "table" = 'saves' AND id = ?
-                                      AND "column" IN ('row', 'route_from', 'tail')""", (run, block)))
-    return dict(zip(packed.unpack(held["row"]), zip(packed.unpack(held["route_from"]), packed.unpack(held["tail"]))))
+                                      AND "column" IN ('row', 'route_from', 'tail', 'came_from')""", (run, block)))
+    rows, before, tails = (packed.unpack(held[name]) for name in ("row", "route_from", "tail"))
+    return dict(zip(rows, zip(before, tails, packed.unpack(held["came_from"]) if "came_from" in held else itertools.repeat(None))))
 
 
 def beaten_rows(connection, run, from_row=0):
@@ -607,11 +622,15 @@ def anchors(connection, run):
 
 
 def skills(connection, run):
-    """{supply byte: the text of the skill that spends it} as the run last had them: a fork's own over those of the run it goes on from."""
+    """{supply byte: the text of the skill that spends it, "" where nothing does} as the run last knew them: a fork's own over those of the run it goes on from."""
+    return {byte: text for byte, text in _last_skills(connection, run).items() if text is not None}
+
+
+def _last_skills(connection, run):
     if not _has(connection, "table", "skills"):  # facts from before Dec 23
         return {}
     parent = parent_run(connection, run)
-    before = {} if parent is None else skills(connection, parent)
+    before = {} if parent is None else _last_skills(connection, parent)
     return before | dict(connection.execute("SELECT byte, text FROM skills WHERE run = ? ORDER BY rowid", (run,)).fetchall())
 
 

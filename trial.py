@@ -345,7 +345,13 @@ def said(line):
     if "crashed" in line:
         return f"{name} CRASHED ({line['crashed']}): {line['log'][-300:]}"
     return (f"{name} {'passed at' if line['passed'] else 'not in'} {(line['passed'] or line['frames']) / 1e6:,.1f}M frames, "
-            f"{line['seconds'] / 60:.1f} minutes, {line['alive']['live']:,} live saves, {line['peak'] / 2**30:.1f} GB")
+            f"{line['seconds'] / 60:.1f} minutes{learning(line)}, {line['alive']['live']:,} live saves, {line['peak'] / 2**30:.1f} GB")
+
+
+def learning(line):
+    """The part of a fork's minutes that its frames don't count, and what came of it."""
+    skills = "; ".join(f"{byte} by {text or 'no buttons'}" for byte, text in line.get("learned", {}).items())
+    return f" ({line['learning seconds']:.0f} s of them learning skills: {skills or 'nothing yet'})" if line.get("learning seconds") else ""
 
 
 def minutes_left():

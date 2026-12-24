@@ -86,7 +86,7 @@ def test_it_learns_to_switch_the_gun_on_and_not_to_switch_it_off_again(monkeypat
 @pytest.mark.parametrize("works", [lambda room: room == 0, lambda room: room in (0, 1), lambda room: room % 5 == 0])
 def test_a_piece_that_spends_it_in_few_of_the_rooms_isnt_taken(monkeypatch, works):
     text, said = learned(monkeypatch, Console(works), archive())
-    assert text == "" and said.startswith(("too few rooms to say", "none of"))
+    assert (text, said[:7]) in ((None, "too few"), ("", "none of"))
 
 
 def test_rooms_where_it_cant_be_spent_at_all_dont_speak_against_a_skill(monkeypatch):
@@ -110,7 +110,7 @@ def test_a_skill_works_more_often_than_not_where_it_can(monkeypatch):
 def test_too_few_saves_or_nobody_holding_any_is_said_as_such(monkeypatch):
     for few in (archive(rooms=2, saves=3), archive(ammo=0)):
         text, said = learned(monkeypatch, Console(), few)
-        assert text == "" and said.startswith("too few rooms to say")
+        assert text is None and said.startswith("too few rooms to say")
 
 
 def test_a_supply_no_button_spends_gets_no_skill(monkeypatch):
@@ -189,26 +189,41 @@ def test_a_switch_is_found_among_ten_thousand_bytes_that_say_nothing():
     assert learned_skills.when_to_press(tries(range(20)), tries(range(20, 40)), np.ones(2)) == [(GUN, 1, 0), (None, None, 1)]
 
 
-def relearned(monkeypatch, proven, asked, known, finds):
+def relearned(monkeypatch, proven, asked, known, finds, junk=()):
     import contextlib
     import go_explore
     notes, learned_now = [], []
-    monkeypatch.setattr(learned_skills, "learned", lambda archive, byte, rng, map_: learned_now.append(byte) or (finds.get(byte, ""), "said"))
-    run = types.SimpleNamespace(supply_verdicts=types.SimpleNamespace(proven=lambda: set(proven)))
+    monkeypatch.setattr(learned_skills, "learned", lambda archive, byte, rng, map_: learned_now.append(byte) or (finds[byte], "said"))
+    run = types.SimpleNamespace(supply_verdicts=types.SimpleNamespace(proven=lambda: set(proven), junk=lambda: set(junk)))
     explorers = types.SimpleNamespace(spare=lambda: contextlib.nullcontext(types.SimpleNamespace(map=map)))
     now = go_explore.relearn_skills(run, explorers, asked, known, None, lambda *what: notes.append(what))
     return now, notes, learned_now
 
 
-def test_a_supply_is_learned_when_it_is_asked_anew_or_new_and_forgotten_once_no_longer_proven(monkeypatch):
-    now, notes, learned_now = relearned(monkeypatch, proven=[1, 2, 3], asked=[2, 9], known={1: "A", 2: "B", 4: "DOWN"}, finds={2: "SELECT,B", 3: ""})
+def test_a_supply_is_learned_when_it_is_asked_anew_or_new_and_forgotten_once_it_is_junk(monkeypatch):
+    now, notes, learned_now = relearned(monkeypatch, proven=[1, 2, 3], asked=[2, 9], known={1: "A", 2: "B", 4: "DOWN"}, finds={2: "SELECT,B", 3: ""}, junk=[4])
     assert learned_now == [2, 3]  # 1 wasn't asked, 9 isn't proven
-    assert now == {1: "A", 2: "SELECT,B", 3: "", 4: ""} and sorted(notes) == [(2, "SELECT,B"), (3, ""), (4, "")]
+    assert now == {1: "A", 2: "SELECT,B", 3: ""} and sorted(notes) == [(2, "SELECT,B"), (3, ""), (4, None)]
     assert learned_skills.together(now) == "1 by A;2 by SELECT,B"
 
 
 def test_a_supply_that_nothing_was_found_for_isnt_learned_again_before_it_is_asked_again(monkeypatch):
     assert relearned(monkeypatch, proven=[3], asked=[], known={3: ""}, finds={3: "B"}) == ({3: ""}, [], [])
+
+
+def test_what_was_known_stands_where_the_learning_cant_say_and_is_asked_again(monkeypatch):
+    assert relearned(monkeypatch, proven=[1, 2], asked=[1], known={1: "A"}, finds={1: None, 2: None}) == ({1: "A"}, [], [1, 2])
+    assert relearned(monkeypatch, proven=[1, 2], asked=[], known={1: "A"}, finds={2: "B"}) == ({1: "A", 2: "B"}, [(2, "B")], [2])
+
+
+def test_a_fork_whose_judge_hasnt_asked_yet_keeps_the_skills_it_inherits(monkeypatch):
+    assert relearned(monkeypatch, proven=[], asked=[1], known={1: "A"}, finds={}) == ({1: "A"}, [], [])
+
+
+def test_what_was_junk_and_is_proven_again_is_asked_until_the_learning_can_say(monkeypatch):
+    known, _, _ = relearned(monkeypatch, proven=[], asked=[], known={1: "B"}, finds={}, junk=[1])
+    known, _, learned_now = relearned(monkeypatch, proven=[1], asked=[], known=known, finds={1: None})
+    assert learned_now == [1] and relearned(monkeypatch, proven=[1], asked=[], known=known, finds={1: "B"})[0] == {1: "B"}
 
 
 def test_a_resume_and_a_fork_go_on_with_the_skills_the_run_had_last(tmp_path):
@@ -222,4 +237,7 @@ def test_a_resume_and_a_fork_go_on_with_the_skills_the_run_had_last(tmp_path):
     with connection:
         connection.execute("INSERT INTO skills (run, chunk, byte, at_frames, text) VALUES (?, 0, 5, 40, 'B')", (fork,))
     assert facts.skills(connection, fork) == {5: "B", 6: "DOWN"} and facts.skills(connection, run) == {5: "", 6: "DOWN"}
+    with connection:
+        connection.execute("INSERT INTO skills (run, chunk, byte, at_frames, text) VALUES (?, 1, 6, 50, NULL)", (fork,))
+    assert facts.skills(connection, fork) == {5: "B"}
     assert facts.skills(connection, facts.new_run(connection, "another")) == {}

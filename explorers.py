@@ -23,9 +23,10 @@ import numpy as np
 from controls import FRAMES_PER_STEP, actions, pickable
 from emulator import Emulator
 import hoard
+import game_position
 from keep import Visit, beats
 from listening import Experience, ItemsInPlay, Pickups, Refills, among, beaten_at_end, presses_start
-from nes import player_part, player_values, position_of, scroll_place, sprite_look
+from nes import player_indices, player_part, player_values, position_of, scroll_place, sprite_look
 import shared_places
 import skills
 import workers
@@ -56,6 +57,9 @@ class Settings:
     # A try starts from its save's exact position (archive.positions), so a coarser place doesn't lose dead reckoning.
     # Below 1 is finer than BLOCK: 0.5 is 8 px.
     place_grain: float = 1.0
+    # The bytes in which the game itself keeps the camera's position (game_position.Model.text), for a run's whole life; empty: dead reckoning.
+    # As an option also "stored" (game_position.named).
+    game_position: str = ""
     odd_tries: bool = False  # half the tries drop their line's habits: half of those hold one random button, half draw at even odds; a find still inherits the line's
     learn_skills: bool = False  # what spends a proven supply is learned (learned_skills.py), and tries may press it as one button (drawn_try)
     try_lasts_on: bool = False  # a try of skills lasts on from the moment one of them spent its supply (as_long_as_it_brings)
@@ -184,7 +188,9 @@ def explore(emulator, rng, settings, known, experience, start, start_state, star
     idle_steps = 0
     assert start_position is not None or settings.place_grain == 1, "only a BLOCK-wide place stands for an exact position (--place-grain)"
     position = start_position if start_position is not None else position_of(start_place, emulator.scroll(start_state))
-    camera = Reckoning(emulator, start_state, position, {} if anchors is None else anchors)
+    model = game_position.read(settings.game_position)
+    camera = (game_position.Follower(model, player_indices(settings.player_bytes), emulator, start_state) if model
+              else Reckoning(emulator, start_state, position, {} if anchors is None else anchors))
     pressed = bytearray()
     press = presses.send(start_memory)
     for step in itertools.count():

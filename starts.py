@@ -156,8 +156,8 @@ def writable(target, table):
 
 
 def copy_rows(source, target, table, where, args):
-    names = [n for n in facts.TABLES[table] if n in {r[1] for r in source.execute(f"PRAGMA table_info({table})")}]
-    if not names:  # older than the table
+    names = facts.columns_held(source, table)
+    if not names:
         return
     columns = ", ".join(f'"{n}"' for n in names)
     target.executemany(f"INSERT OR IGNORE INTO {table} ({columns}) VALUES ({marks(names)})",
@@ -265,10 +265,16 @@ def _play(waiting):
 
 
 def first_states(full, run):
-    """[(row, state)] of the saves no other led to: the saves the run was started from (its parent run's live ones, in order:
-    go_explore.imported), or its start: as stored while still live, since the code's way into the game may have changed."""
+    """[(row, state)] of the saves no other led to: the saves the run was started from (its parent run's live ones, go_explore.imported; before Dec 24
+    unnamed, taken in order), or its start: as stored while still live, since the code's way into the game may have changed."""
     row = facts.run_row(full, run)
-    if row["start_kind"] == "run saves":
+    if row["start_kind"] == facts.RUN_SAVES:
+        came_from = {came_from: row for _, held in facts.columns(full, run, "saves", ("row", "came_from")) for row, came_from in zip(*held) if came_from is not None}
+        if came_from:
+            kept = dict(full.execute("SELECT row, state FROM states WHERE run = ?", (row["parent_run"],)))
+            if gone := len(came_from.keys() - kept.keys()):
+                raise SystemExit(f"run {run} can't be played again: run {row['parent_run']} has since dropped {gone} of the {len(came_from)} saves it began from")
+            return [(row, states.unpack(kept[theirs])) for theirs, row in sorted(came_from.items())]
         readable(full, row["parent_run"], "saves")
         return enumerate(states.unpack(packed) for packed, in full.execute(
             "SELECT state FROM saves JOIN states USING (run, row) WHERE run = ? AND x IS NOT NULL ORDER BY row", (row["parent_run"],)))

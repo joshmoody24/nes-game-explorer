@@ -234,14 +234,23 @@ function fit() {
   const boxes = tiles.length ? tiles.map(t => [t.left, t.top, t.left + 256, t.top + 240])
     : sum.cells.x.map((x, c) => [x * sum.cell, sum.cells.y[c] * sum.cell, (x + 1) * sum.cell, (sum.cells.y[c] + 1) * sum.cell]);
   if (!boxes.length) return;
+  for (const box of boxes) { const [dx, dy] = shiftOf(box[0], box[1]); box[0] += dx; box[1] += dy; box[2] += dx; box[3] += dy; }
   const x0 = Math.min(...boxes.map(b => b[0])), y0 = Math.min(...boxes.map(b => b[1]));
   const x1 = Math.max(...boxes.map(b => b[2])), y1 = Math.max(...boxes.map(b => b[3]));
   view.scale = Math.min(canvas.width / (x1 - x0), canvas.height / (y1 - y0)) * 0.95;
   view.x = (x0 + x1) / 2; view.y = (y0 + y1) / 2;
 }
 
-const toScreen = (x, y) => [(x - view.x) * view.scale + canvas.width / 2, (y - view.y) * view.scale + canvas.height / 2];
-const toWorld = (sx, sy) => [(sx - canvas.width / 2) / view.scale + view.x, (sy - canvas.height / 2) / view.scale + view.y];
+// The view is of the map as drawn, where layers that lie far apart on the stored map stand side by side (queries.py patches).
+const shiftOf = (x, y) => (sum.patches.find(p => Math.floor(x / p.size[0]) === p.patch[0] && Math.floor(y / p.size[1]) === p.patch[1]) || { shift: [0, 0] }).shift;
+const drawnAt = (x, y) => { const [dx, dy] = shiftOf(x, y); return [x + dx, y + dy]; };
+const toScreen = (x, y) => { const [dx, dy] = drawnAt(x, y); return [(dx - view.x) * view.scale + canvas.width / 2, (dy - view.y) * view.scale + canvas.height / 2]; };
+const toView = (sx, sy) => [(sx - canvas.width / 2) / view.scale + view.x, (sy - canvas.height / 2) / view.scale + view.y];
+const toWorld = (sx, sy) => {
+  const [x, y] = toView(sx, sy);
+  const { shift } = sum.patches.find(p => x >= p.box[0] + p.shift[0] && x < p.box[2] + p.shift[0] && y >= p.box[1] + p.shift[1] && y < p.box[3] + p.shift[1]) || { shift: [0, 0] };
+  return [x - shift[0], y - shift[1]];
+};
 
 // Per-cell counts of the tries in [from, to), moved one try at a time as the timeline moves (recounting millions of
 // tries every frame stalled playback).
@@ -441,7 +450,7 @@ async function showSave(row, center = false) {
   if (!s) return;
   selectedSave = s; dirty = true;
   document.querySelectorAll("#cell tr.pick").forEach(tr => tr.classList.toggle("chosen", +tr.dataset.row === row));
-  if (center && s.at_x !== null) { view.x = s.at_x; view.y = s.at_y; }
+  if (center && s.at_x !== null) { [view.x, view.y] = drawnAt(s.at_x, s.at_y); }
   $("save").classList.remove("note");
   $("save").innerHTML = `<dl>
       <dt>save</dt><dd>${s.row}${s.retired ? ` (retired${s.retired_at_frames !== null ? ` at ${frames(s.retired_at_frames)} frames` : ""})` : ""}</dd>
@@ -481,7 +490,7 @@ addEventListener("mouseup", e => {
 canvas.addEventListener("wheel", e => {
   e.preventDefault();
   const rect = canvas.getBoundingClientRect(), sx = (e.clientX - rect.left) * devicePixelRatio, sy = (e.clientY - rect.top) * devicePixelRatio;
-  const [wx, wy] = toWorld(sx, sy);
+  const [wx, wy] = toView(sx, sy);
   view.scale *= Math.exp(-e.deltaY * 0.0015);
   view.x = wx - (sx - canvas.width / 2) / view.scale; view.y = wy - (sy - canvas.height / 2) / view.scale;
   dirty = true;

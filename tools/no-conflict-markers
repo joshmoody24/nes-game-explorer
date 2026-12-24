@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# A git hook, installed as pre-commit and as pre-push (README.md): refuses files that hold merge conflict markers, and names them.
+# The push is checked too, because a rebase, a cherry-pick or a clean merge makes commits without asking pre-commit.
+refuse_markers() {
+  git grep -nE -e '^(<{7}|\|{7}|>{7})( |$)' "$@"
+  [ $? -eq 1 ] || { echo "$(basename "$0"): refused, take these conflict markers out first" >&2; exit 1; }
+}
+if [ "$(basename "$0")" = pre-push ]; then
+  while read -r _ pushed _; do
+    [ -z "${pushed//0/}" ] || refuse_markers "$pushed" >&2  # all zeros: a branch is deleted
+  done
+else
+  refuse_markers --cached >&2
+fi
