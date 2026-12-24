@@ -261,6 +261,20 @@ def test_a_ready_trial_says_what_it_would_see(asked, told):
     assert "CAN'T SAY would not count as having compared" in said(4) and "CAN'T SAY would count" in said(20)
 
 
+@pytest.mark.parametrize("rounds, count", [(4, "would not"), (20, "may or may not")])
+def test_after_no_win_without_the_change_both_ends_of_what_it_would_see_are_said(asked, told, rounds, count):
+    told["without"]["kept"] = 0
+    said = links.reach(dataclasses.replace(asked, rounds=rounds), told).said
+    for chance, at_10x in ((.02, "18%"), (.98, "100%")):
+        assert f"if {chance:.0%} of forks without the change pass (at 10x {at_10x} would), they {links.verdict.said(links.verdict.would_see(chance, rounds))}" in said
+    assert f"CAN'T SAY {count} count" in said
+
+
+def test_a_case_without_a_stored_win_is_a_doubt(asked, told):
+    told["with"]["stored wins"] = {}
+    assert links.win_counts("with", told["with"]).ok is None
+
+
 def test_memory_that_falls_and_rises_is_forecast_by_its_trend(asked):
     assert links.memory_forecast([(k, 1000 + k % 10) for k in range(100)], 200)[1] < 1100
     assert links.memory_forecast([(5, 1)] * 9, 100) is None
@@ -468,19 +482,23 @@ def test_a_fork_tells_what_its_tries_learned_and_the_seconds_it_took(fork, monke
 
 
 @pytest.fixture
-def stored_win(fork, monkeypatch):
-    """Offers a state to a watched fork as a try's find, whose archive keeps it or not: trial_fork.counts' answer."""
-    def offered(state, keep=take_in):
+def stored_win(fork, monkeypatch, tmp_path):
+    """Offers states to a watched fork as tries' finds, whose archive keeps them or not: trial_fork.stored_wins' answers, or the one."""
+    def offered(*states, keep=take_in):
         _, watch = fork()
         archive = watch.archive
         archive.hoard_list, archive.styles = "", [None]
         emulator = SimpleNamespace(memory=lambda state: bytearray(state), scroll=lambda state: (0, 0), view=lambda state: state)
         watch.emulator = SimpleNamespace(memory=lambda state: state)
-        profile = SimpleNamespace(place=lambda *_: "nowhere", copy_kind=lambda *_: 0, holdings=lambda *_: ())
+        profile = SimpleNamespace(place=lambda position, *_: tuple(px // 256 for px in position), copy_kind=lambda *_: 0, holdings=lambda *_: ())
         monkeypatch.setattr(trial_fork, "game", SimpleNamespace(current=lambda: profile))
         monkeypatch.setattr(trial_fork, "sprite_look", lambda view: None)
         monkeypatch.setattr(trial_fork.go_explore, "take_in", watch.watching(keep))
-        return trial_fork.counts(SimpleNamespace(archive=archive, emulator=emulator, settings=Settings()), watch, state)
+        files = [tmp_path / f"{n}.state" for n in range(len(states))]
+        for file, state in zip(files, states):
+            file.write_bytes(state)
+        answers = [*trial_fork.stored_wins(SimpleNamespace(archive=archive, emulator=emulator, settings=Settings()), watch, files).values()]
+        return answers if len(states) > 1 else answers[0]
     return offered
 
 
@@ -488,6 +506,16 @@ def test_a_stored_win_counts_only_when_it_is_kept_and_stands(stored_win):
     assert stored_win(b"past")
     assert not stored_win(b"past for a moment") and not stored_win(b"here")
     assert not stored_win(b"past", keep=lambda *_: [])
+
+
+def test_a_stored_win_doesnt_turn_the_next_away(stored_win):
+    """The first shaft was refused twice for it: two wins that hold the same stood at one place, where only the first is kept."""
+    lived = set()
+
+    def one_a_place(archive, emulator, settings, segment, noted):
+        (((place, _), _),) = segment.candidates
+        return [] if place in lived else lived.add(place) or take_in(archive, emulator, settings, segment, noted)
+    assert stored_win(b"past", b"past", keep=one_a_place) == [True, True]
 
 
 @pytest.mark.parametrize("aimed", [True, False])
