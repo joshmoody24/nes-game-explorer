@@ -50,6 +50,13 @@ def test_a_try_counts_once_however_many_saves_it_leaves(archive):
     assert archive.steps.crossings == {(began(HALL), DOOR): 2} and archive.steps.rises == {(Stand(DOOR, HALL), "9", 6): 2}
 
 
+def test_what_a_save_lost_is_no_rise(archive):
+    archive.hoard_list = "9,10"
+    for spot, holds in ((0, (5.0, 0.0)), (1, (3.0, 2.0))):
+        archive.offer(at(0, spot), b"state", holds, spot - 1, path=archive.routes.add(ROOT, b"a"), position=(0, 0), found_by=spot or None)
+    assert archive.steps.rises == {(began(HALL), "10", 2): 1}
+
+
 def test_a_forks_tries_are_numbered_anew(archive):
     hall = keep(archive, at(0), 0)
     keep(archive, at(1), 6, hall, found_by=7)
@@ -98,6 +105,14 @@ def test_a_step_nobody_walked_so_costs_all_that_was_spent_in_the_room_and_is_tol
     way = made.goals[0].way
     assert [(card.start, card.worked, card.price) for card in way.cards if card.kind == "road"][-2:] == [(Stand(DOOR, HALL), 0, 1_000), (Stand(BEHIND, DOOR), 0, 0)]
     assert "room 1,0 -> room 2,0: needs nothing special   (nobody who came from room 0,0 has done it; 3 hopped back," in text and "a bet on 2 of its" in text
+
+
+def test_nobody_is_said_to_have_hopped_back_where_nobody_did(archive):
+    aside = keep(archive, at(1), 0, keep(archive, at(3), 0))
+    keep(archive, at(2), 0, aside)
+    archive.chosen(keep(archive, at(1, 1), 0, keep(archive, at(0), 6)), 50)
+    text = told(archive, [ASKED._replace(start=BEHIND, goal=room(4))])[1]
+    assert "came from room 0,0" in text and "hopped" not in text
 
 
 def test_a_room_entered_from_a_third_side_is_a_third_stand(archive):
