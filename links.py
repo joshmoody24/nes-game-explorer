@@ -58,7 +58,8 @@ def shared(trial, games, unplayed, earlier):
     for option, compared in pairs(trial.shared).items():
         same = [[its for its in earlier if (its.trial.options["with"], its.trial.options["without"]) == pair] for pair in dict.fromkeys(compared)]
         said = [its.said for trials in same for its in trials]
-        last = [[its.word for its in trials if its.compared][-1:] for trials in same]  # it may have been mended since the ones before
+        # The last decides, as it may have been mended since the ones before; but aimed tries can't clear it for ordinary play.
+        last = [[its.word for its in trials if its.compared and (its.word == "WORSE" or trial.aimed or not its.trial.aimed)][-1:] for trials in same]
         shown = any(last)
         lost = [world for more, less in compared for world in slower(games[more], games[less])]
         if any(games[more] != games[less] for more, less in compared):
@@ -66,7 +67,9 @@ def shared(trial, games, unplayed, earlier):
             said.append(f"slower in the pretend games: {', '.join(dict.fromkeys(lost))}" if lost else "nowhere slower in the pretend games")
         harms = bool(lost) or ["WORSE"] in last
         why = "cannot play it" if option in unplayed else "aren't changed by it"
-        first = f"nothing compared it beside {' '.join(sorted(compared[0][1])) or 'nothing'}, so its harm would go unseen: the pretend games {why}; a trial of its own first"
+        so_far = "only aimed tries compared it, which can't clear it for ordinary play" if any(its.compared for trials in same for its in trials) else (
+            f"nothing compared it beside {' '.join(sorted(compared[0][1])) or 'nothing'}")
+        first = f"{so_far}, so its harm would go unseen: the pretend games {why}; a trial of its own first"
         links.append(Link(f"both: {option}", False if harms or not shown else None, "; ".join(said + [first] * (not shown))))
     more, less = trial.options["with"], trial.options["without"]
     if before := [its.said for its in earlier if its.trial.asks == trial.asks]:

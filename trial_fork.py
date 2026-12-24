@@ -140,7 +140,7 @@ def opened(job):
 
 def play(job):
     explorer, run_dir, args, watch = opened(job)
-    start = go_explore.fingerprint(explorer.archive)
+    start = {"fingerprint": go_explore.fingerprint(explorer.archive)}
     args.max_frames, args.minutes, began = job["frames"], job["minutes"], time.perf_counter()
     go_explore.explore_chunk(explorer, args, run_dir)
     return watch.told() | {"start": start, "seconds": time.perf_counter() - began}

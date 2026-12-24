@@ -74,7 +74,7 @@ class Trial:
     @property
     def asks(self):
         """The name of the option it asks about, whatever its value."""
-        return name_of(self.change)
+        return name_of(options_in(self.change)[0])
 
 
 def options_in(text):
@@ -95,7 +95,12 @@ def read(path):
     if wrong := wrong + [f"unknown {name}" for name in told if name not in fields]:
         raise Refused(f"{path}: {', '.join(wrong)}. A trial is one option, with it against without it, from one start: "
                       "sides that differ in their start or their code can't be asked yet")
+    if odd := [f"{name} is {value!r}, not {fields[name].type.__name__}" for name, value in told.items()
+               if type(value) is not fields[name].type and (type(value), fields[name].type) != (int, float)]:
+        raise Refused(f"{path}: {', '.join(odd)}")
     trial = Trial(**told)
+    if not re.fullmatch("[0-9a-f]{7,40}", trial.base):
+        raise Refused(f"{path}: base is a commit and nothing else, 7 to 40 characters of its hash, as a branch moves: {trial.base!r}")
     if len(options_in(trial.change)) != 1:
         raise Refused(f"{path}: change is one option ({trial.change!r}); two are two trials")
     if trial.asks in map(name_of, trial.shared):
@@ -124,14 +129,35 @@ def asked(path):
         commit = suite.arm_of(trial.base).commit
     except subprocess.CalledProcessError:
         raise Refused(f"this machine has no commit {trial.base}: git fetch first") from None
-    if not commit.startswith(trial.base[:9]):
-        raise Refused(f"{path}: base is a commit, as a branch moves: {trial.base} is {commit} now")
     if not (suite.code_at(commit) / "checks/pretend_sets.py").exists():
         raise Refused(f"{trial.base} is from before trial.py, and lacks what a trial sees its tries by: merge main into it")
+    known = option_names(commit, [trial.both, trial.change])
+    if short := [option for option in trial.shared + options_in(trial.change) if name_of(option).replace("-", "_") not in known]:
+        raise Refused(f"{path}: {', '.join(short)}: write the option's whole name, or other trials of it wouldn't be known")
     (game, case), = found
     played = {name: value for name, value in dataclasses.asdict(trial).items() if name not in NOT_PLAYED}
     named = hashlib.sha256(json.dumps([played | {"base": commit}, suite.suite_code(*JUDGE)[0]], sort_keys=True).encode()).hexdigest()[:8]
     return Asked(trial, commit, game, case, start_of(trial.start, game), HOME / f"{trial.asks}-at-{trial.event}-{named}")
+
+
+NAMES = """import json, sys, go_explore
+for text in json.loads(sys.argv[1]):
+    go_explore.parse_arguments(["trial", *text.split()])
+print(json.dumps(list(vars(go_explore.parse_arguments(["trial"])[0]))))"""
+
+
+def option_names(commit, texts):
+    """The names of all the options the code of commit has. Its own parser reads the texts first, and what it can't is refused."""
+    return json.loads(by_code(commit, ["-c", NAMES, json.dumps(texts)], "reads these options"))
+
+
+def by_code(commit, words, does):
+    """The last line that python says to these words by the code of commit."""
+    code = suite.code_at(commit)
+    said = subprocess.run([str(code / "tools/dev"), "python", *words], cwd=code, capture_output=True, text=True, env=os.environ | {"PYTHONPATH": str(code), "PYTHONDONTWRITEBYTECODE": "1"})
+    if said.returncode:
+        raise Refused(f"no fork of {commit} {does}: {said.stderr.strip().splitlines()[-1]}")
+    return said.stdout.splitlines()[-1]
 
 
 def start_of(start, game):
@@ -146,12 +172,8 @@ def start_of(start, game):
 
 def pretended(sets, commit):
     """({set of options: {pretend world: tries to its goal, seed by seed}}, the options no pretend game can play), by the code of commit."""
-    code, sets = suite.code_at(commit), list(sets)
-    said = subprocess.run([str(code / "tools/dev"), "python", "-m", "checks.pretend_sets", json.dumps([sorted(its) for its in sets])],
-                          cwd=code, capture_output=True, text=True, env=os.environ | {"PYTHONPATH": str(code), "PYTHONDONTWRITEBYTECODE": "1"})
-    if said.returncode:
-        raise Refused(f"{commit} can't play the pretend games by these options: {said.stderr.strip().splitlines()[-1]}")
-    told = json.loads(said.stdout.splitlines()[-1])
+    sets = list(sets)
+    told = json.loads(by_code(commit, ["-m", "checks.pretend_sets", json.dumps([sorted(its) for its in sets])], "plays the pretend games by these options"))
     return dict(zip(sets, told["games"])), told["unplayed"]
 
 
@@ -163,7 +185,7 @@ def earlier(but=None):
         asked = Trial(**{name: value for name, value in its["trial"].items() if name in Trial.__annotations__})  # one from before a field went
         ended = folder / "verdict.json"
         said = json.loads(ended.read_text()) if ended.exists() else {"word": "unfinished", "would see": "nothing yet", "compared": False}
-        found.append(links.Earlier(asked, said["word"], said["compared"], f"{said['word']} in trial {folder.name}: {asked.change} at {asked.event}, "
+        found.append(links.Earlier(asked, said["word"], said["compared"], f"{said['word']} in trial {folder.name}: {asked.change} at {asked.event}{', aimed' * asked.aimed}, "
                                    f"both sides {asked.both or 'nothing'} ({said['would see']})"))
     return found
 
@@ -208,11 +230,13 @@ def rehearse(its):
     known, compared = suite.known_states(its.game, its.case), links.pairs(trial.shared).values()
     suite.prove_marks([argparse.Namespace(game=its.game, case=trial.event)])
     games, unplayed = pretended({*trial.options.values(), *(options for pairs in compared for pair in pairs for options in pair)}, its.commit)
-    found, told = links.shared(trial, games, unplayed, earlier()), {}
+    found, told = links.shared(trial, games, unplayed, earlier(but=its.folder)), {}
     print(f"{trial.question}\n{its.commit}: with and without {trial.change}; both sides: {trial.both or 'nothing'}\n", *found, sep="\n", flush=True)
     if links.hold(found):
         job = {"do": "rehearse", "seed": 1 + len(before), "minutes": trial.minutes, "minutes at most": MINUTES_TO_OPEN, "stored wins": known["yes"]}
         told = dict(played(its, {side: job | {"options": words(its, side)} for side in verdict.SIDES}, MINUTES_TO_OPEN + trial.minutes))
+        for side in verdict.SIDES:
+            same_start(before, side, told[side])
         told = {side: added_up(told[side], [earlier["told"][side] for earlier in before if earlier["told"]]) for side in verdict.SIDES}
         judged = links.judged(trial, told)
         print(*judged, links.supplies(told), sep="\n", flush=True)
@@ -229,6 +253,13 @@ def rehearse(its):
 
 def rehearsals(its):
     return [json.loads(file.read_text()) for file in sorted(its.folder.glob("rehearsal-*.json"))]
+
+
+def same_start(before, side, told):
+    """Refuses a fork whose start isn't the one the trial's first rehearsal opened: a file made anew, or one that still grows."""
+    first = next((rehearsed["told"][side]["start"] for rehearsed in before if "start" in rehearsed["told"].get(side, {})), None)
+    if first and "start" in told and told["start"]["fingerprint"] != first["fingerprint"]:
+        raise Refused("this isn't the start that was rehearsed: another start is another trial, so give it another name")
 
 
 def added_up(told, before):
@@ -255,7 +286,8 @@ def play(its):
     """Plays rounds until verdict.py says they are over. Which forks begin and how each ended is logged, so a trial that broke off plays
     only the forks it lacks; what was lost stays in the log, and too much of it voids the trial."""
     trial = its.trial
-    rehearsed = (rehearsals(its) or [{"holds": False}])[-1]
+    before = rehearsals(its)
+    rehearsed = (before or [{"holds": False}])[-1]
     if not rehearsed["holds"]:
         raise Refused("this trial, on this base and judged by this code, hasn't passed a rehearsal: --rehearse first")
     minutes = SLOWER * rehearsed["minutes"]
@@ -274,8 +306,7 @@ def play(its):
         try:
             for name, told in played(its, jobs, minutes):
                 side, n = name.split("-")
-                if "crashed" not in told and told["start"] != rehearsed["told"][side]["start"]["fingerprint"]:
-                    raise Refused(f"{trial.start} isn't the start that was rehearsed")
+                same_start(before, side, told)
                 if "crashed" not in told and not told["passed"] and told["frames"] < trial.frames:
                     told = {"crashed": "ended short", "log": f"{told['frames']:,} frames"}
                 log.add({"round": int(n), "side": side} | told)
