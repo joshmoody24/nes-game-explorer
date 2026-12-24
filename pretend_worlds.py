@@ -125,7 +125,7 @@ LIFT = World("""
     #S.....+...W...R.......1...............2...........BG#
     ####################################################r#
     ######################################################
-    """, {"r": Prize("room"), "W": Fight(hits=8, hurts=4, shuts=True), "B": Fight(hits=5, hurts=8, prize=Prize("dead"))},
+    """, {"r": Prize("room"), "W": Fight(hits=6, hurts=5, shuts=True), "B": Fight(hits=4, hurts=8, prize=Prize("dead"))},
     capacity=0, line=((25, "r"), (12, "r")), restarts_at_r="room")
 
 # (i) Nothing but new ground, hall after hall: whoever leaves the front alone is slow here.
