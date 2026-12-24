@@ -495,7 +495,7 @@ def test_a_run_refuses_a_changed_option(tmp_path):
         go_explore.pin_policy(connection, run, dataclasses.replace(policy, item_age=True))
 
 
-NEWER = ["odd_tries", "item_age", "proven_stays", "proven_health"]
+NEWER = ["odd_tries", "item_age", "proven_stays", "supplies_stay", "proven_health"]
 
 
 @pytest.mark.parametrize("name", NEWER)
@@ -551,6 +551,12 @@ def test_a_run_keeps_its_options(tmp_path, option):
     go_explore.pin_policy(connection, run, policy)
     with pytest.raises(SystemExit):
         go_explore.pin_policy(connection, run, dataclasses.replace(policy, **{option: not getattr(policy, option)}))
+
+
+def test_an_option_and_the_one_that_takes_its_place_are_refused_together(capsys):
+    with pytest.raises(SystemExit):
+        go_explore.parse_arguments(["test", "--proven-stays", "--supplies-stay"])
+    assert "give one of them" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("built_in", sorted(go_explore.BUILT_IN))
