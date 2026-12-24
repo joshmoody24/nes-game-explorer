@@ -116,10 +116,10 @@ def trip(savers, errand, settings, most, seed):
         return errand.near(spot), [-part for part in strength(archive.visit(i), settings)], room_of(archive.places[i]), spot
     standing = {i: stand(i) for i in world.starts}
     start = nearest = min(near for near, *_ in standing.values())
+    pace = 1  # as it was when somebody last got nearer: being stuck since says nothing about the way behind
     tries, spent, frames, worked, acquired, arrived = 0, Counter(), Counter(), Counter(), set(), []
     while sum(frames.values()) < most and not arrived:
         standing = {i: one for i, one in standing.items() if archive.active[i]}
-        pace = max(1, sum(frames.values()) / (start - nearest)) if start > nearest else 1
         rooms = set(ahead([one[:3] for one in standing.values()]))
         spot = min(sorted({spot for *_, room, spot in standing.values() if room in rooms}), key=lambda spot: errand.near(spot, pace) + spent[spot])
         here = [i for i, (*_, at) in standing.items() if at == spot]
@@ -136,7 +136,8 @@ def trip(savers, errand, settings, most, seed):
         cost = segment.frames + len(further) * marks.STANDS_FRAMES
         tries, spent[spot], frames[step], acquired = tries + 1, spent[spot] + cost, frames[step] + cost, acquired | set(segment.acquired or ())
         standing |= {i: stand(i) for i in came}
-        nearest = min([nearest, *(standing[i][0] for i in came)])
+        if (now := min([nearest, *(standing[i][0] for i in came)])) < nearest:
+            nearest, pace = now, max(1, sum(frames.values()) / (start - now))
         arrived = [world.saver(find.index, find.state) for find in came.values() if there(errand, room_of(archive.places[find.index]), archive.holdings[find.index])]
         worked[step] += bool(arrived) or step[1] != room and any(room_of(archive.places[i]) == step[1] for i in came)
     return Trip(tries, dict(frames), dict(worked), max(arrived, key=lambda saver: strength(seen(saver), settings), default=None), sorted(acquired))
