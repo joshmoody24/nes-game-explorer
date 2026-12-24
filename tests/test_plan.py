@@ -290,7 +290,7 @@ def test_a_forks_rows_begin_with_its_parents_on_one_clock(tmp_path):
     facts.new_run(connection, "fork", parent_run=1)
     with connection:
         for run, frames in ((1, 700), (2, 50)):
-            connection.execute("INSERT INTO questions VALUES (?, 0, ?, '[\"room\", 1, 0]', '[\"room\", 2, 0]', '{\"9\": 5}', '{}', 9, 1, 9, 0)", (run, frames))
+            connection.execute("INSERT INTO questions VALUES (?, 0, ?, '[\"room\", 1, 0]', '[\"room\", 2, 0]', '{\"9\": 5}', '{}', 9, 1, 9, 0, NULL)", (run, frames))
             connection.execute("INSERT INTO trip_steps VALUES (?, 0, ?, 0, '[[\"room\", 1, 0], null]', '[\"room\", 2, 0]', '[\"9\", 2]', '{\"9\": 5}', '[[\"263\", 9]]', 9, '[[[[\"263\", 3]], 1]]', '[4]', '[why]', '[[3, 1]]', '[[[\"room\", 1, 0], null], [\"room\", 2, 0], null]')", (run, frames))
         connection.execute("INSERT INTO tallies (run, at_frames, tally) VALUES (1, 1000, NULL)")  # what a start tells of its frames
     asked = Question(700, DOOR, BEHIND, {"9": 5}, {}, 9, 1, 9, 0)
@@ -307,7 +307,7 @@ def test_a_start_puts_a_forks_own_rows_where_the_run_did(tmp_path):
     facts.new_run(connection, "first")
     facts.new_run(connection, "fork", parent_run=1)
     connection.executemany("INSERT INTO tallies (run, at_frames, tally) VALUES (?, ?, NULL)", [(1, 1_000), (2, 500)])
-    connection.execute("INSERT INTO questions VALUES (2, 0, 50, '[\"room\", 1, 0]', '[\"room\", 2, 0]', '{}', '{}', 9, 1, 9, 0)")
+    connection.execute("INSERT INTO questions VALUES (2, 0, 50, '[\"room\", 1, 0]', '[\"room\", 2, 0]', '{}', '{}', 9, 1, 9, 0, NULL)")
     assert facts.questions(connection, 2)[0].at_frames == 1_050 and facts.frames_played(connection, 2) == 1_500
 
 

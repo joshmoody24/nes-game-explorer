@@ -10,7 +10,7 @@ list stays unnamed, and what the map can't tell apart (a cave from its door) isn
 An amount is counted from nothing, not from what the asked saves hold, and a row that lends nothing says a crossing opens by itself: a plan believes it.
 Where every live save holds something, that could be the key, so no such row is written.
 
-A row is a facts.Question by its fields, and more beside them that say how far to trust it:
+A row is a facts.Question by its fields (left: what a later asking of the room goes on from, so that asking in vain isn't done twice), and more beside them that say how far to trust it:
   held_less       {entry it names: how many real saves with less of that very thing were asked too, nothing lent}. 0: none, so nobody could gainsay it
   through_as_they_are  {entry: how often those got through}
   held_by_all     {entry: how much of it every copy began with}: may be needed too, and no row can name it
@@ -40,12 +40,14 @@ import numpy as np
 import dreams
 import hoard
 import marks
+import nes
 from controls import FRAMES_PER_STEP
 from dreams import CANT_SAY, HELD, NOTHING, Question
 from places import room_of
 
 BATCH = 50  # tries a room gets before the rooms are compared again
 WINS = next(n for n in range(1, 100) if dreams.chance_of(n, 0) <= dreams.WRONG / dreams.NEEDS)  # saves: fewer couldn't clear the bar an answer has to
+SIDES = (1, 0), (-1, 0), (0, 1), (0, -1)
 WAIT = 0  # the button that presses none (controls.actions)
 
 
@@ -127,6 +129,8 @@ class Room:
     """What asking a room has brought so far."""
     question: Question
     known: frozenset  # rooms that are no goal from here (any more)
+    rows: tuple  # what its starts are called in the run's facts: by that a win names its save, as a later asking begins from others
+    far: int = 0  # places between the unknown side and the save nearest to it
     wins: list = dataclasses.field(default_factory=list)
     tries: int = 0
     frames: int = 0  # not in a row yet
@@ -134,42 +138,77 @@ class Room:
     got_out: bool = False  # somebody did, once
     held_all_along: list = dataclasses.field(default_factory=list)  # wins to goals where what every live save holds may have been the key: no answer to be had
     again: dict = dataclasses.field(default_factory=dict)  # {goal that was asked and couldn't say: the tries it takes before it is asked again}
+    answered: list = dataclasses.field(default_factory=list)  # goals
+    tries_before: int = 0  # in earlier askings
 
     def likely(self):
         """The frames until it has an answer, were its next win one batch away: what brings nothing gets dearer by itself."""
         return price(self.tries + BATCH, len(self.wins) + 1, self.spent / self.tries if self.tries else None)
 
+    def left(self):
+        """What a later asking goes on from: numbers, and names of rooms and of hoard entries."""
+        return {name: getattr(self, name) for name in ("tries", "spent", "got_out", "answered")} | {
+            "wins": self.wins, "held_all_along": self.held_all_along, "again": list(self.again.items())}
+
+    def going_on_from(self, name, left):
+        """This room, not asked yet, with what earlier askings left. A goal that somebody has stood in since is none any more."""
+        known = self.known | set(left["answered"])
+        wins, held = ([win for win in (dreams.Win(*each) for each in left[name]) if win.where not in self.known] for name in ("wins", "held_all_along"))
+        return dataclasses.replace(self, known=known, question=self.question._replace(opened=functools.partial(new_ground, name, known)), wins=wins, held_all_along=held,
+                                   again=dict(left["again"]), answered=list(left["answered"]), tries=left["tries"], tries_before=left["tries"], spent=left["spent"], got_out=left["got_out"])
+
 
 def price(tries, wins, frames_a_try=None):
     """The frames an answer costs where tries brought wins: WINS of them, and as many tries again for something lent alone, for nothing lent, and for both on real saves."""
-    return WINS * tries / wins * 5 * (frames_a_try or dreams.STEPS * FRAMES_PER_STEP)
+    return WINS * tries / wins * 5 * (frames_a_try or a_try())
+
+
+def a_try():
+    """Its frames, at most, until somebody gets out."""
+    return dreams.STEPS * FRAMES_PER_STEP
 
 
 def cheapest(rooms):
-    """(name, Room) of the likely cheapest answer. Where nobody got out there may be no way at all: it counts as much dearer as few of the rooms asked so far had one."""
+    """(name, Room) of the likely cheapest answer. Where nobody got out there may be no way at all: it counts as much dearer as few of the rooms asked so far had one, and
+    as many places as nobody ever got over towards the unknown side: a wall may be in between (five doors of five lay within two places of a save, FINDINGS, Dec 24)."""
     asked_so_far = [room for room in rooms.values() if room.tries]
     have_one = (1 + sum(room.got_out for room in asked_so_far)) / (1 + len(asked_so_far))
-    return min(rooms.items(), key=lambda one: (one[1].likely() / (1 if one[1].wins else have_one), one[1].tries, one[0]))
+    return min(rooms.items(), key=lambda one: (one[1].likely() / (1 if one[1].wins else have_one) * (1 if one[1].got_out else 1 + one[1].far), one[1].tries, one[0]))
+
+
+def unknown_sides(room, stood_in):
+    """The SIDES on which it has a neighbour nobody stood in."""
+    return [(x, y) for x, y in SIDES if (*room[:-2], room[-2] + x, room[-1] + y) not in stood_in]
 
 
 def beside_unknown(rooms, stood_in):
     """Those of rooms with a neighbour nobody stood in."""
-    return sorted(room for room in rooms if any((*room[:-2], room[-2] + x, room[-1] + y) not in stood_in for x, y in ((1, 0), (-1, 0), (0, 1), (0, -1))))
+    return sorted(room for room in rooms if unknown_sides(room, stood_in))
 
 
-def ask(archive, settings, stood_in, at_frames, seed, most_frames, map_=map, say=print):
+def to_ask(archive, stood_in):
+    """{room that can be asked: its live saves}."""
+    live, saves = np.flatnonzero(archive.active.view()), collections.defaultdict(list)
+    for i, place in zip(live.tolist(), archive.places.at(live).tolist()):
+        saves[room_of(place)].append(i)
+    return {room: saves[room] for room in beside_unknown(saves, stood_in) if len(saves[room]) >= WINS}
+
+
+def ask(archive, settings, stood_in, at_frames, seed, most_frames, map_=map, say=print, earlier={}):
     """The rows (facts.Question's fields) of asking the archive's rooms, the likely cheapest answer first, until another batch could go over most_frames; an answer begun
-    is finished. All frames played are in them."""
+    is finished. All frames played are in them. earlier: {room: what its last asking left}."""
     live = np.flatnonzero(archive.active.view())
     if not len(live):
         raise ValueError("no live save to ask")
-    saves = collections.defaultdict(list)
-    for i, place in zip(live.tolist(), archive.places.at(live).tolist()):
-        saves[room_of(place)].append(i)
-    (least, most), known = hoarded(archive, live), frozenset(stood_in)
-    starts = lambda room: tuple(Start(room, known, dreams.Start(None, archive.state(i), archive.positions[i], settings, archive.anchors)) for i in saves[room])
-    rooms = {room: Room(question_of(room, known, starts(room), least, most), known) for room in beside_unknown(saves, known) if len(saves[room]) >= WINS}
-    say(f"{len(rooms)} of {len(saves)} rooms have an unknown one beside them and the {WINS} saves an answer takes; a first round is at most {len(rooms) * BATCH * dreams.STEPS * FRAMES_PER_STEP / 1e6:.0f}M frames, unless somebody gets out")
+    (least, most), known, saves = hoarded(archive, live), frozenset(stood_in), to_ask(archive, stood_in)
+
+    def room_asked(name):
+        starts = tuple(Start(name, known, dreams.Start(None, archive.state(i), archive.positions[i], settings, archive.anchors)) for i in saves[name])
+        far = min(nes.places_to_side(archive.places[i], side, settings.place_grain) for i in saves[name] for side in unknown_sides(name, known))
+        room = Room(question_of(name, known, starts, least, most), known, tuple(archive.rows[i] for i in saves[name]), far)
+        return room.going_on_from(name, earlier[name]) if name in earlier else room
+    rooms = {name: room_asked(name) for name in saves}
+    say(f"{len(rooms)} rooms have an unknown one beside them and the {WINS} saves an answer takes, {sum(room.tries > 0 for room in rooms.values())} of them asked before; a round is at most {len(rooms) * BATCH * a_try() / 1e6:.0f}M frames, unless somebody gets out")
     return asked(rooms, at_frames, seed, most_frames, map_, say)
 
 
@@ -191,9 +230,10 @@ def asked(rooms, at_frames, seed, most_frames, map_, say):
     rows, spent = [], 0
     while rooms:
         name, room = cheapest(rooms)
-        if spent + BATCH * dreams.STEPS * FRAMES_PER_STEP > most_frames:
+        if spent + BATCH * a_try() > most_frames:
             break
         wins, frames = dreams.played(room.question, seed, range(room.tries, room.tries + BATCH), map_)
+        wins = [win._replace(start=room.rows[win.start]) for win in wins]
         room.wins, room.tries, room.frames, room.spent, spent = room.wins + wins, room.tries + BATCH, room.frames + frames, room.spent + frames, spent + frames
         room.got_out |= bool(wins)
         for goal, count in reached(room.wins):
@@ -210,10 +250,11 @@ def asked(rooms, at_frames, seed, most_frames, map_, say):
                     room.again[goal] = 2 * room.tries
                     continue
                 room.known |= {goal}
+                room.answered.append(goal)
                 room.held_all_along += [win for win in room.wins if win.where == goal and answer.said == HELD]
                 room.wins = [win for win in room.wins if win.where != goal]
                 room.question = room.question._replace(opened=functools.partial(new_ground, name, room.known))
-    return rows + [_about(at_frames, name, room, None) | _row(frames=room.frames, unsettled=reached(room.held_all_along + room.wins)) for name, room in rooms.items() if room.tries]
+    return rows + [_about(at_frames, name, room, None) | _row(frames=room.frames, unsettled=reached(room.held_all_along + room.wins), left=room.left()) for name, room in rooms.items() if room.tries > room.tries_before]
 
 
 def reached(wins):
@@ -234,8 +275,8 @@ def _about(at_frames, name, room, goal):
             "saves_asked": min(room.tries, len(room.question.starts)), "saves_through": len({win.start for win in (*room.held_all_along, *room.wins) if goal in (None, win.where)})}
 
 
-def _row(lent=(), spent=(), frames=0, passes=0, frames_without=0, passes_without=0, held_less=(), through_as_they_are=(), unsettled=()):
-    return {"lent": dict(lent), "spent": dict(spent), "frames": frames, "passes": passes, "frames_without": frames_without, "passes_without": passes_without, "held_less": dict(held_less), "through_as_they_are": dict(through_as_they_are), "unsettled": list(unsettled)}
+def _row(lent=(), spent=(), frames=0, passes=0, frames_without=0, passes_without=0, held_less=(), through_as_they_are=(), unsettled=(), left=None):
+    return {"lent": dict(lent), "spent": dict(spent), "frames": frames, "passes": passes, "frames_without": frames_without, "passes_without": passes_without, "held_less": dict(held_less), "through_as_they_are": dict(through_as_they_are), "unsettled": list(unsettled), "left": left}
 
 
 # --- a stored run ---

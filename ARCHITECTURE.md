@@ -34,6 +34,7 @@ True of the commit it sits in: whoever moves a decision changes this page with i
 | `states.py`, `column.py`, `routes.py`, `shared_places.py`, `packed.py`, `replay_cache.py`, `memory_use.py` | how to hold all this in little memory, and how much it takes | the search |
 | `moment.py` | what a planner may do with a game: press, read memory, change it, ask where the player is | places' layout, saves, who asks |
 | `goals.py` | with `--goals`, a chunk's first turn: which way is walked, by whom, when it is time, and what of it enters the run | the facts, the emulator's memory map |
+| `asking.py` | the goals' other turn: what asking (`edges.py`) costs next, and that it goes on from the run's own rows | who walks |
 | `roads.py` | what the saves that got to a room pressed, and from which places it leads there | who walks them, and why *(tested)* |
 | `trips.py` | how a few saves are taken to a room in a small world of their own | the run's archive, the facts *(tested)* |
 | `plan.py` | what the run knows now: the goals and the cheapest way to each, printed or walked | how a way is walked |
@@ -50,7 +51,7 @@ option is better; `suite.py` (`suite_fork.py`),
 `lanes.py`, `wall.py` and `ratchets.py` measure; `dreams.py` asks in throwaway copies what would open a wall, and answers with a maybe; `edges.py` asks that of every room beside unknown ground, with nothing named; `refcheck.py` says whether play is unchanged; `pretend.py` and `pretend_worlds.py` try the real keep and choice rules in
 made-up games; `starts.py` and `fork.py` make something to go on from, `known_starts.py` says by name (`<game>/starts.toml`) which a test can begin from, `played.py` whether an idea was played on its saves before; `pack_facts.py` packs older facts; `write_budget.py` guards a machine's disk and memory, `one_thread.py`
 its cores; `asked.py` answers questions about saves in the words of a game's own files; `grading.py` and each game's `cases.py` say how far a save got; `viewer/` shows a run.
-They read the core. The core doesn't import them *(tested)*, but for `served.py` and for `grading.py`, which says when to stop and which rooms had the
+They read the core. The core doesn't import them *(tested)*, but for `edges.py`, which `asking.py` asks with, `served.py` and for `grading.py`, which says when to stop and which rooms had the
 latest finds. No generic file imports a game's package *(tested)*.
 
 ## Words

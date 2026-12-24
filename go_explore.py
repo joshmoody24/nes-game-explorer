@@ -852,7 +852,7 @@ def explore_chunk(explorer, args, run_dir):
             return archive.rows[kept.index]
         with explorers.spare() as pool:
             frames, brought = goals.take_turn(archive, settings, plan.of_run(connection, run, archive),
-                                              lambda line: print(f"goals: {line}", file=sys.stderr, flush=True), pool.map, arrived, lambda row, played: journal.of_goals("trip_steps", row, played))
+                                              lambda line: print(f"goals: {line}", file=sys.stderr, flush=True), pool.map, arrived, lambda row, played: journal.of_goals("trip_steps", row, played), lambda row, played: journal.of_goals("questions", row, played))
         pending |= set(brought)
         journal.taken(frames)
         if deadline == math.inf:  # else the run ends: an arrival was what it was to stop at

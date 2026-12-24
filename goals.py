@@ -6,9 +6,11 @@ Everything is decided from the archive and the rows, and by dice of the turn's o
 """
 import dataclasses
 import functools
+import math
 from collections import Counter, defaultdict
 from typing import NamedTuple
 
+import asking
 import cards
 import controls
 import hoard
@@ -38,24 +40,29 @@ class Leg(NamedTuple):
     cards: tuple = ()  # all of them
 
 
-def take_turn(archive, settings, made, say, map_, arrived, stepped):
+def take_turn(archive, settings, made, say, map_, arrived, stepped, asked):
     """
     Plays the next turn, if it is time for one. made: the plan.Plan of now. say(line); arrived(segment, frames): keeps one arrival, its frames counted from the
-    turn's start; stepped(row, frames): keeps a facts.TripStep as {column: value}. Returns (frames played, what was picked up on the way).
+    turn's start; stepped(row, frames): keeps a facts.TripStep as {column: value}; asked(row, frames): a facts.Question. Returns (frames played, what was picked up on the way).
     """
     for line in made.text():
         say(line)
     goal = next((goal for goal in made.goals if goal.way), None)
-    if goal is None:
-        say("NEXT  the crowd plays: no way she knows of")
+    rounds, waited, asking_costs = legs(goal.way) if goal else [], crowds_wait(archive, made), asking.price(archive, made.questions)
+    errand = errand_of(archive, rounds[0], made.known) if goal else None
+    going = who_goes(archive, settings, rounds[0], errand) if goal else []
+    cost = sum(one.price for one in going) + ARRIVALS * sum(card.price for leg in rounds[1:] for card in leg.cards) if going else math.inf
+    prices = f"price of the way: {said_price(cost)}, asking {said_price(asking_costs)}"
+    if waited < min(cost, asking_costs):
+        say(f"NEXT  the crowd plays: it has played {plan.millions(waited)} frames since it found a room or a turn ended; {prices}")
         return 0, ()
-    rounds, waited = legs(goal.way), crowds_wait(archive, made)
-    errand = errand_of(archive, rounds[0], made.known)
-    going = who_goes(archive, settings, rounds[0], errand)
-    cost = sum(one.price for one in going) + ARRIVALS * sum(card.price for leg in rounds[1:] for card in leg.cards)
-    if waited < cost:
-        say(f"NEXT  the crowd plays: it has played {plan.millions(waited)} frames since it found a room or a turn ended, and the way would cost {plan.millions(cost)}")
-        return 0, ()
+    if asking_costs < cost:
+        say(f"NEXT  asking what would let her out of the rooms beside unknown ground: {prices}")
+        rows = asking.play(archive, settings, made.questions, asking_costs, map_, say)
+        spent = sum(row["frames"] + row["frames_without"] for row in rows)
+        for row in rows:
+            asked(row, spent)
+        return spent, ()
     turn, spent, acquired = 1 + max((step.turn for step in made.trip_steps), default=-1), 0, set()
     why = f"{plan.said_room(goal.room)} is where a question led and nobody has stood; it is the cheapest of {len(made.goals)} goals, {plan.millions(goal.way.price)} from the nearest, {plan.millions(cost)} for all who go"
     say(f"NEXT  turn {turn}: {why}")
@@ -87,13 +94,17 @@ def take_turn(archive, settings, made, say, map_, arrived, stepped):
     return spent, acquired
 
 
+def said_price(frames):
+    return plan.millions(frames) if math.isfinite(frames) else "can't be begun"
+
+
 def play_one(errand, settings, pace, one, seed):
     return trips.trip([one.saver], errand, settings, pace * one.price, seed)
 
 
 def crowds_wait(archive, made):
-    """Frames the crowd has played since it found a room, or since the last turn ended if that is less."""
-    return min(archive.steps.quiet * made.frames_a_try, made.frames - max((step.at_frames for step in made.trip_steps), default=0))
+    """Frames the crowd has played since it found a room, or since the last turn or asking ended if that is less."""
+    return min(archive.steps.quiet * made.frames_a_try, made.frames - max(asking.last_asked(made.questions), *(step.at_frames for step in made.trip_steps), 0))
 
 
 def legs(way):

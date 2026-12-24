@@ -1,6 +1,7 @@
 """Asking a stuck run with nothing named (edges.py), in the pretend corridor of test_dreams.py: the lock is found, what it needs is a row a plan can use, and a wall says nothing."""
 import dataclasses
 import functools
+import json
 import pickle
 from pathlib import Path
 
@@ -9,10 +10,13 @@ import pytest
 import dreams
 import edges
 import facts
+import nes
 from archive import Archive
 from controls import FRAMES_PER_STEP
 from emulator import button_mask
+from explorers import Settings
 from moment import BUTTONS, PRESSES
+from places import arrival
 from states import Store
 from test_dreams import BEHIND, FRAMES, LUCK, SHOTS, WALL, X, World, short_tries  # noqa: F401  (short_tries: a fixture)
 
@@ -21,6 +25,7 @@ KNOWN = frozenset(("room", x, y) for x in range(WALL + 1) for y in range(3))
 FLAG = 6  # a byte of two bits that matter
 CARRIES = {f"{SHOTS}": 9, f"{FLAG}&2": 1, f"{FLAG}&8": 1}
 NOBODY = dict.fromkeys(CARRIES, 0)
+SETTINGS = Settings()
 GIVES = {0: lambda m: m[SHOTS] >= 5, 1: lambda m: False, 2: lambda m: True}
 
 
@@ -50,7 +55,7 @@ def rooms(*names, shots=lambda k: 0, least=NOBODY, most=CARRIES):
     def saves(room):  # one step from the wall: who is through at the first press counts as carried off by the lending
         memory = lambda k: tuple({X: WALL - 1, SHOTS: shots(k), LUCK: 1 + k, FLAG: 1, 9: room[2]}.get(byte, 0) for byte in range(20))
         return tuple(At(("room", WALL - 1, room[2]), Corridor(memory(k), GIVES[room[2]])) for k in range(20))
-    return {name: edges.Room(edges.question_of(name, KNOWN, saves(name), least, most), KNOWN) for name in names}
+    return {name: edges.Room(edges.question_of(name, KNOWN, saves(name), least, most), KNOWN, tuple(range(100, 120))) for name in names}
 
 
 def ask(asked, most=2_000_000, seed=1):
@@ -211,7 +216,7 @@ def test_only_what_a_plan_may_use_becomes_a_row(said, rows):
 def test_where_nobody_got_out_waits_the_longer_the_fewer_rooms_have_a_way():
     """A room with a win is asked on though the others had a fifth of its tries, until its next one is as dear as finding another lock."""
     def room(tries, wins=0):
-        return edges.Room(None, frozenset(), [None] * wins, tries, 0, tries * 800, wins > 0)
+        return edges.Room(None, frozenset(), (), 0, [None] * wins, tries, 0, tries * 800, wins > 0)
     silent = {("room", 9, k): room(100) for k in range(19)}
     assert edges.cheapest(silent | {LOCKED: room(500, 1)})[0] == LOCKED
     assert edges.cheapest(silent | {LOCKED: room(5000, 1)})[0] == ("room", 9, 0)
@@ -237,7 +242,7 @@ def test_two_ways_out_of_one_room_are_two_questions(monkeypatch):
         place = fork
     saves = tuple(At(("room", WALL - 1, 0), Fork(tuple({X: WALL - 1, SHOTS: 9, LUCK: 1 + k}.get(byte, 0) for byte in range(20)), lambda m: True)) for k in range(20))
     question = edges.question_of(LOCKED, KNOWN, saves, {f"{SHOTS}": 0}, {f"{SHOTS}": 10})
-    both = {LOCKED: edges.Room(question, KNOWN)}
+    both = {LOCKED: edges.Room(question, KNOWN, tuple(range(20)))}
     both[LOCKED].wins = [dreams.Win(k % 20, ("room", BEHIND, 9), {f"{SHOTS}": (9, 10, 10)}, False) for k in range(edges.WINS - 1)]
     seen, answered = [], dreams.answered
     monkeypatch.setattr(dreams, "answered", lambda question, seed, wins, *rest: seen.append({win.where for win in wins}) or answered(question, seed, wins, *rest))
@@ -254,16 +259,16 @@ def test_a_run_is_asked_from_its_saves_and_its_own_hoard_list(monkeypatch):
         archive.offer(("scroll", k, 0, 16 * k, 0), blank, held, parent=k - 1, position=(256 * k, 0))
     archive.retire(2)
     monkeypatch.setattr(edges, "asked", lambda rooms, *rest: (rooms, rest))
-    assert edges.ask(archive, "settings", {("room", 1, 0)}, 5, 6, 7, map, lambda line: None)[0] == {}  # one save is too few for an answer
+    assert edges.ask(archive, SETTINGS, {("room", 1, 0)}, 5, 6, 7, map, lambda line: None)[0] == {}  # one save is too few for an answer
     monkeypatch.setattr(edges, "WINS", 1)
     stood_in = {("room", x, y) for x in (-1, 0, 1) for y in (-1, 0, 1)}
-    found, rest = edges.ask(archive, "settings", stood_in, 5, 6, 7, map, say := lambda line: None)
+    found, rest = edges.ask(archive, SETTINGS, stood_in, 5, 6, 7, map, say := lambda line: None)
     (name, room), = found.items()
     assert name == ("room", 1, 0) and rest == (5, 6, 7, map, say) and room.known == stood_in
     assert {entry: list(amount) for entry, amount in room.question.offers[0].items()} == {f"{SHOTS}": [7], f"{FLAG}&2": [1]}
     assert room.question.level == {f"{SHOTS}": 3, f"{FLAG}&2": 0, f"{FLAG}&8": 0}
     start, = room.question.starts
-    assert start.room == name and start.stood_in == stood_in and (start.start.state, start.start.position, start.start.settings) == (blank, (256, 0), "settings")
+    assert start.room == name and start.stood_in == stood_in and (start.start.state, start.start.position, start.start.settings) == (blank, (256, 0), SETTINGS)
 
 
 def test_a_start_sees_from_its_room(monkeypatch):
@@ -308,7 +313,7 @@ class Fork(Corridor):
 
 def forked(gives):
     saves = tuple(At(("room", WALL - 1, 0), Fork(tuple({X: WALL - 1, LUCK: 1 + k}.get(byte, 0) for byte in range(20)), gives)) for k in range(20))
-    return {LOCKED: edges.Room(edges.question_of(LOCKED, KNOWN, saves, {f"{SHOTS}": 0}, {f"{SHOTS}": 10}), KNOWN)}
+    return {LOCKED: edges.Room(edges.question_of(LOCKED, KNOWN, saves, {f"{SHOTS}": 0}, {f"{SHOTS}": 10}), KNOWN, tuple(range(20)))}
 
 
 def test_two_ways_found_at_once_share_what_finding_them_took(monkeypatch):
@@ -378,6 +383,48 @@ def test_a_whole_row_is_what_the_world_counted():
     tolls = [toll for who, _, toll in NOTED if who == (0, 8) and toll]
     row, = edges.opened_rows(answer, 1)
     assert row == {"lent": {f"{SHOTS}": 8}, "spent": {f"{SHOTS}": min(tolls)}, "frames": frames(0, 8), "passes": len(tolls),
-                   "frames_without": frames(0), "passes_without": 0, "held_less": {f"{SHOTS}": 18}, "through_as_they_are": {f"{SHOTS}": 0}, "unsettled": []}
+                   "frames_without": frames(0), "passes_without": 0, "held_less": {f"{SHOTS}": 18}, "through_as_they_are": {f"{SHOTS}": 0}, "unsettled": [], "left": None}
     assert min(tolls) < max(tolls) and len(tolls) > 20 and frames(0, 8) != frames(0)
     assert answer.frames == sum(cost for _, cost, _ in NOTED)
+
+
+def test_the_nearer_the_unknown_side_the_sooner_but_nobody_is_shut_out():
+    def room(tries, far, got_out=False):
+        return edges.Room(None, frozenset(), (), far, tries=tries, spent=tries * 800, got_out=got_out)
+    near, far = ("room", 0, 0), ("room", 1, 0)
+    assert edges.cheapest({near: room(0, 1), far: room(0, 9)})[0] == near
+    assert edges.cheapest({near: room(500, 1), far: room(0, 9)})[0] == far
+    assert edges.cheapest({near: room(500, 1), far: room(500, 9, got_out=True)})[0] == far  # so no wall is in between
+
+
+def test_a_later_asking_goes_on_from_what_the_earlier_ones_left():
+    """As its rows say it in the facts."""
+    count = lambda rows: sum(row["frames"] + row["frames_without"] for row in rows)
+    asked, tries, earlier, answers = rooms(LOCKED, SOLID), 0, {}, []
+    for asking in range(12):
+        asked = {name: room.going_on_from(name, earlier[name]) if name in earlier else room for name, room in rooms(LOCKED, SOLID).items()}
+        rows = ask(asked, most=edges.BATCH * edges.a_try())  # one batch each time
+        answers += [row for row in rows if row["goal"]]
+        earlier |= {row["start"]: facts._value(json.dumps(row["left"])) for row in rows if row["left"]}
+        assert sum(left["tries"] for left in earlier.values()) == (asking + 1) * edges.BATCH and count(rows) > 0
+    answer, = answers  # once, though the lock was there to be asked again and again
+    assert answer["goal"] == ("room", BEHIND, 0) and answer["lent"] == {f"{SHOTS}": 5}
+    assert earlier[LOCKED]["answered"] == (("room", BEHIND, 0),) and earlier[SOLID]["tries"] > edges.BATCH
+
+
+def test_what_somebody_stood_in_since_is_no_find_any_more():
+    behind, other = ("room", BEHIND, 0), ("room", BEHIND, 9)
+    room = rooms(LOCKED)[LOCKED]
+    room.wins, room.tries = [dreams.Win(100 + k, goal, {f"{SHOTS}": (0, 9, 5)}, False) for k, goal in enumerate((behind, other))], 50
+    left = facts._value(json.dumps(room.left()))
+    assert rooms(LOCKED)[LOCKED].going_on_from(LOCKED, left).wins == room.wins
+    fresh = dataclasses.replace(rooms(LOCKED)[LOCKED], known=KNOWN | {behind})
+    assert [win.where for win in fresh.going_on_from(LOCKED, left).wins] == [other]
+
+
+def test_how_far_the_unknown_side_is_in_places():
+    right, left, down = (1, 0), (-1, 0), (0, 1)
+    place = nes.scroll_place((256 + 16 * 3, -16))  # the fourth place of its room, in the last row of the one above
+    assert [nes.places_to_side(place, side) for side in (right, left, down)] == [12, 3, 0]
+    assert nes.places_to_side(nes.scroll_place((256 + 16 * 3, 0), 0.5), left, 0.5) == 6
+    assert nes.places_to_side(("screen", 3, 4), right) == 0 < nes.places_to_side(arrival(1, 2, ("room", 0, 0)), left) == 15

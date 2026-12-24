@@ -3,11 +3,16 @@ The goals' turn (--goals) in the real main loop over the made-up game of test_re
 those its facts give, its frames are on the run's one clock, and nothing enters the archive that its own buttons don't lead to.
 """
 import json
+from types import SimpleNamespace
+from typing import NamedTuple
 
 import numpy as np
 import pytest
 
+import asking
 import cards
+import dreams
+import edges
 import facts
 import go_explore
 import goals
@@ -15,14 +20,18 @@ import places
 import plan
 import replay
 import roads
+import states
 import trips
 import workers
 from archive import Archive
 from cards import AT, Card
+from emulator import button_mask
+from journal import Journal
+from moment import PRESSES
 from stand import Stand
 from routes import ROOT
 from states import Store
-from test_replayed_equals_live import SEEDS, X, Killed, Script, assert_same_archive, begun
+from test_replayed_equals_live import SEEDS, X, Killed, Script, assert_same_archive, begun, described
 
 FRAMES = 1_000  # of each made-up trip
 room = lambda x: ("room", x, 0)
@@ -54,14 +63,14 @@ def playing(tmp_path, monkeypatch):
     monkeypatch.setattr(goals.marks, "lasts", lambda emulator, state, test: True)
     monkeypatch.setattr(workers, "emulator", lambda: None)
     monkeypatch.setattr(goals, "same_again", lambda archive, saver: True)
-    monkeypatch.setattr(goals, "crowds_wait", lambda archive, made: float("inf"))
+    monkeypatch.setattr(goals, "crowds_wait", lambda archive, made: 1e15)
 
-    def start(seed, name="facts"):
+    def start(seed, name="facts", told=True):
         explorer, connection, order = begun(Script(seed), tmp_path / name / "facts.sqlite", monkeypatch)
         rooms = [(room(0), room(7), {}), (room(2), room(8), {"100": 2}), (room(8), room(9), {}), (room(1), room(6), {"100": 1, "101": 9})]
         with connection:
-            for start_room, goal, lent in rooms:
-                connection.execute("INSERT INTO questions VALUES (1, NULL, 0, ?, ?, ?, ?, 50, 1, 50, 0)", tuple(map(json.dumps, (start_room, goal, lent, lent))))
+            for start_room, goal, lent in rooms if told else ():
+                connection.execute("INSERT INTO questions VALUES (1, NULL, 0, ?, ?, ?, ?, 50, 1, 50, 0, NULL)", tuple(map(json.dumps, (start_room, goal, lent, lent))))
         return explorer, connection, lambda explorer, chunk: go_explore.take_order(explorer, [*order(chunk), "--goals"])
     return start
 
@@ -134,6 +143,113 @@ def test_what_the_crowd_played_since_the_last_find_or_turn_is_its_wait(playing):
     assert WAIT(explorer.archive, made) == 500
     made.trip_steps = [facts.TripStep(900, 0, stand(0), room(1), None, {}, (), 1, (), (), "")]
     assert WAIT(explorer.archive, made) == 100
+
+
+LENT, SUPPLY, SHOTS = 60, 100, 3  # a byte that nothing but a loan sets; what the way to the next room takes
+
+
+class Corridor(NamedTuple):
+    """The made-up game as a moment: past its last room lies another, for who holds enough."""
+    memory_: bytes
+
+    def press(self, button):
+        memory = bytearray(self.memory_)
+        if PRESSES[button] & button_mask("RIGHT") and (memory[X] < 11 or memory[X] == 11 and memory[SUPPLY] >= SHOTS):
+            memory[X] += 1
+        return Corridor(bytes(memory))
+
+    def memory(self):
+        return np.frombuffer(self.memory_, np.uint8)
+
+    def changed(self, values):
+        memory = bytearray(self.memory_)
+        for byte, value in ({LENT: 1} | values).items():
+            memory[byte] = value
+        return Corridor(bytes(memory))
+
+    def place(self):
+        return "scroll", self.memory_[X] // 4, 0, self.memory_[X], 0
+
+    def lasts(self, test):
+        return bool(test(None)), 180
+
+
+@pytest.fixture
+def curious(playing, monkeypatch):
+    """The same, told nothing, but able to ask."""
+    monkeypatch.setattr(dreams, "STEPS", 40)
+    monkeypatch.setattr(dreams.Start, "begin", lambda start: Corridor(start.state))
+    return lambda seed, name="facts": playing(seed, name, told=False)
+
+
+def test_a_run_told_nothing_asks_and_walks_where_the_answer_leads(curious, monkeypatch):
+    explorer, connection, chunk = curious(1)
+    asked = asking.play
+    def unchanged(archive, *rest):
+        before = described(archive)
+        rows = asked(archive, *rest)
+        assert described(archive) == before
+        return rows
+    monkeypatch.setattr(asking, "play", unchanged)
+    for number in range(6):
+        chunk(explorer, number)
+        rebuilt = replay.replayed(connection, 1)
+        assert_same_archive(explorer.archive, rebuilt)
+        assert page(connection, explorer.archive) == page(connection, rebuilt)
+    questions = facts.questions(connection, 1)
+    named = {(question.start, question.goal): question.lent for question in questions if question.opened}
+    assert named == {(room(2), room(3)): {str(SUPPLY): SHOTS}}
+    assert room(3) in explorer.archive.steps.stood_in and any(step.goal == room(3) for step in facts.trip_steps(connection, 1))
+    states_held = [memory for memory, in connection.execute("SELECT state FROM states WHERE run = 1")]
+    assert states_held and not any(states.unpack(state)[LENT] for state in states_held)
+    asked_frames = sum(question.frames + question.frames_without for question in questions)
+    assert asked_frames and facts.crowds_frames(connection, 1) == facts.frames_played(connection, 1) - asked_frames - sum(step.frames for step in facts.trip_steps(connection, 1))
+
+
+@pytest.mark.parametrize("seed", SEEDS[1:4])
+def test_a_run_killed_in_an_asking_is_once_resumed_the_one_never_killed(seed, curious, monkeypatch):
+    askings, played = [], dreams.played
+    def counted(question, *rest):
+        askings.append(None)
+        if len(askings) == killed_at:
+            raise Killed
+        return played(question, *rest)
+    monkeypatch.setattr(dreams, "played", counted)
+    explorer, whole, chunk = curious(seed, "whole")
+    killed_at, begun_with = None, []
+    for number in range(5):
+        begun_with.append(len(askings))
+        chunk(explorer, number)
+    last = max(number for number in range(5) if begun_with[number] < (begun_with + [len(askings)])[number + 1])
+    assert last > 0  # one that goes on from another's rows
+    killed_at, askings[:] = begun_with[last] + 2, []
+    explorer, killed, chunk = curious(seed, "killed")
+    with pytest.raises(Killed):
+        for number in range(5):
+            chunk(explorer, number)
+    assert number == last
+    explorer = go_explore.Explorer(killed, explorer.emulator, explorer.settings, 1, 1, explorer.start, go_explore.resumed(killed, 1))
+    for number in range(number, 5):
+        chunk(explorer, number)
+    assert facts.questions(killed, 1) == facts.questions(whole, 1) and any(question.left for question in facts.questions(whole, 1))
+    assert page(killed, replay.replayed(killed, 1)) == page(whole, replay.replayed(whole, 1))
+
+
+def test_a_row_of_an_asking_holds_no_state(playing):
+    explorer, connection, _ = playing(1)
+    journal = Journal(connection, 1, 0, explorer.archive, explorer.emulator)
+    row = dict.fromkeys(facts.Question._fields) | {"left": {"wins": [(1, room(3), {}, explorer.archive.state(0))]}}
+    with pytest.raises(TypeError):
+        journal.of_goals("questions", row, 0)
+
+
+def test_asking_gets_dearer_in_vain_and_cheaper_by_what_it_finds(monkeypatch):
+    monkeypatch.setattr(edges, "to_ask", lambda archive, stood_in: dict.fromkeys(range(3)))
+    archive, first = SimpleNamespace(steps=SimpleNamespace(stood_in=set())), 3 * edges.BATCH * edges.a_try()
+    row = lambda frames, passes=0: facts.Question(9, room(0), room(1), {"9": 1}, {}, frames, passes, 0, 0)
+    assert [asking.price(archive, rows) for rows in ([], [row(first)], [row(first), row(2 * first)], [row(first), row(first, passes=1)])] == [first, 2 * first, 4 * first, 1.5 * first]
+    monkeypatch.setattr(edges, "to_ask", lambda archive, stood_in: {})
+    assert asking.price(archive, []) == float("inf")
 
 
 WAIT = goals.crowds_wait  # before a test stands in for it

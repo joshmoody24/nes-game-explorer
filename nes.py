@@ -9,7 +9,7 @@ import numpy as np
 from controls import FRAMES_PER_STEP, actions, pickable
 from emulator import button_mask
 import hoard
-from places import SCREEN
+from places import SCREEN, is_arrival
 
 SCREEN_SIZE = (256, 240)  # px of one name table
 
@@ -47,6 +47,16 @@ def scroll_place(position, grain=1):
     cell = BLOCK * grain
     assert cell == int(cell) >= 1, f"a place's cell must be whole pixels (--place-grain {grain})"
     return ("scroll",) + tuple(p // SCREEN for p in position) + tuple(p // int(cell) for p in position)
+
+
+def places_to_side(place, side, grain=1):
+    """How many places lie between this one and the next room on that side, (1, 0) being the right; 0 where a place says no more than its room."""
+    cells = SCREEN // int(BLOCK * grain)
+    if is_arrival(place):  # it no longer says where in the room: as far as can be
+        return cells - 1
+    if place[0] != "scroll":
+        return 0
+    return next(cell % cells if way < 0 else cells - 1 - cell % cells for cell, way in zip(place[3:5], side) if way)
 
 
 def position_of(place, scroll):

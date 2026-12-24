@@ -114,7 +114,7 @@ TABLES = {
     "outside_pickups": {"run": "INTEGER", "byte": "INTEGER", "at_frames": "INTEGER"},
     "skills": {"run": "INTEGER", "chunk": "INTEGER", "byte": "INTEGER", "at_frames": "INTEGER", "text": "TEXT"},
     "questions": {"run": "INTEGER", "chunk": "INTEGER", "at_frames": "INTEGER", "start": "TEXT", "goal": "TEXT", "lent": "TEXT", "spent": "TEXT", "frames": "INTEGER",
-              "passes": "INTEGER", "frames_without": "INTEGER", "passes_without": "INTEGER"},
+              "passes": "INTEGER", "frames_without": "INTEGER", "passes_without": "INTEGER", "left": "TEXT"},
     "trip_steps": {"run": "INTEGER", "chunk": "INTEGER", "at_frames": "INTEGER", "turn": "INTEGER", "start": "TEXT", "goal": "TEXT", "gained": "TEXT", "needs": "TEXT",
               "supplies": "TEXT", "frames": "INTEGER", "worked": "TEXT", "found": "TEXT", "why": "TEXT", "brought": "TEXT", "sent": "TEXT"},
     "chunk_codes": {"run": "INTEGER", "chunk": "INTEGER", "code": "TEXT", "core": "TEXT", "keep_rule": "TEXT"},
@@ -649,13 +649,14 @@ class Question(NamedTuple):
     """One question asked in throwaway copies of saves, and what its asker found: that this must be held to get there, or, nothing lent, that the way opens by itself."""
     at_frames: int
     start: tuple  # the room the copies stood in
-    goal: tuple  # the room asked about
+    goal: tuple | None  # the room asked about; None: whatever lies beside start and nobody stood in
     lent: dict  # thing -> amount
     spent: dict  # thing -> how much of it those that got through used up
     frames: int
     passes: int
     frames_without: int  # the same copies with nothing lent
     passes_without: int  # beside something lent these are slips: the asker weighed them
+    left: dict | None = None  # one of the run's own askings, and what the next one of start goes on from (edges.Room.left): the row that ends it for this room, without a goal
 
     @property
     def spent_on_it(self):
@@ -709,7 +710,7 @@ def _rows_as(connection, run, table, kind):
 
 def _value(text):
     """Lists as tuples, to know a room or a Stand again."""
-    as_tuples = lambda value: tuple(map(as_tuples, value)) if isinstance(value, list) else value
+    as_tuples = lambda value: tuple(map(as_tuples, value)) if isinstance(value, list) else {k: as_tuples(v) for k, v in value.items()} if isinstance(value, dict) else value
     return None if text is None else as_tuples(json.loads(text))
 
 
