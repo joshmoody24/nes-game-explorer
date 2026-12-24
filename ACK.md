@@ -25,6 +25,8 @@ Each moved code without changing how a run plays or what it keeps. Josh needn't 
 
 ## Not yet acknowledged
 
+- **Dec 24 ~01:03, dropped by its own mark: the rival design (one story, a carrier that collects what others found).** Runs waited for things on different lines in 12% of frames; a third was asked. Kept from it: bringing strength to a known hard room. (~/metroid-work/rival-tiers)
+
 - **Dec 24 00:55, paused with Josh's yes:** new Metroid experiments on trips and keep rules, until the four-tier planner runs in the pretend game. Holds only if the pretend game shows faults much faster than Metroid does. The crowd stays underneath as the one that finds new ground. (~/metroid-work/four-tiers/FOUR-TIERS.md)
 
 - **Dec 24 00:05, dropped: trips as the pretend games played them** (only a save nearer than any before presses old buttons; ordinary tries go anywhere). 0 of 3 above the floor of (14,6) in 100,000 tries: 83% of the ordinary tries looked at ran back into Kraid's Lair. A mended form goes on instead (FINDINGS, last entry).

@@ -13724,6 +13724,10 @@ A crossing = a line's first save in one room of the explorer's own map to its fi
 **Not shown:** that a trip with such a card does better; that wandering on any second road; the price in Zelda. All six lines come from two start saves of one history. Three trips is a choice, not a measured number.
 **Next:** a trip that doesn't go on from its first arrival, but collects several and sends the strongest; the same tries for both arms.
 
+**Correction to "What a road costs" (Dec 24, after a helper's remark): the averages over all lines there are too low.** A crossing is stored only if she paid less than she had, so weak lines hide dear roads. Same stretches, mean energy lost by the weakest / middle / strongest third at the start: P1 1.10 / 3.20 / 3.96, OR3 1.02 / 3.37 / 2.98. In F4, where even the weakest third goes up to 288 energy, it doesn't show (2.11 / 2.08 / 1.39).
+- The card's price stands: it already uses only lines with 100+ energy. The tables of single stretches and sums used all lines. A higher price would miss the stored chains by more, so that mark stays missed.
+- Where strong lines are few: Lynden-Bell's estimate for cut-off data (arxiv.org/pdf/1205.2064). Rebuilt and run again, same numbers (prices/s/lb.py; 565 and 1,334 stretches with 30+ lines under 100 energy and 30+ at 150 or more): mean energy lost by weak lines as stored / corrected / strong lines, P1 2.30 / 4.01 / 3.71, OR3 1.66 / 3.37 / 2.63. It overshoots, by 8% in P1 and 28% in OR3, ranks stretches no better, assumes cost doesn't depend on her strength, and can't see costs above what anyone started with.
+
 ## Could the map pick the goal itself? Which wall to ask can't be read from the tries; which named lock comes next, roughly (Dec 24 01:00; tag: offline, stored runs only, marks first; OR3 and Z1 held out, P1 and Z2 practice; ~/metroid-work/goals/MARKS.md, out/)
 
 **Rule for walls:** rooms with the fewest open sides first; among equals the one most tried. **Rule for goals:** of the named locks whose far side nobody has seen, take the one nearest to a live save that has what it needs; if nobody has it, getting the thing most of them need is the goal.
@@ -13757,3 +13761,9 @@ So Z1's middle is 6 questions against 12, OR3's 23 against 27: the mark asked fo
 - Limits: which locks exist is hindsight; Kraid's and Ridley's need (200 energy) is my guess; Zelda had too few firsts to judge.
 
 **So:** don't build a wall list from tries. Let a sweep or dreams name the locks; the goal rule is good enough for a first loop, once failures report back. A grading fault (dates of a lock's far side) was mended after the first tables; rule and marks stayed.
+
+## The story and its carrier are dropped by their own mark: runs rarely wait for things that lie on different lines (Dec 24 ~01:03; tag: offline, stored facts, marks first; ~/metroid-work/rival-tiers/MARKS.md)
+- **Claim 2, missed.** Share of frames in which a run had found all a next step needs but no live save held it together: P1 33%, OR3 0%, F1 0%, P4 0%; together 12.2% (mark: a third). Nearly all is one wait, P1's two bosses dead on different lines.
+- **Claim 3:** what other lines hold and the story lacks was real in P1 and OR3 (30 of 57 and 27 of 47 by the stricter count); Z1 lists nothing, so the carrier would sleep there.
+- **After the marks, a look:** no live save with 200+ energy (and all else he needs) stood in Kraid's room for 40% of all frames since the first got there, with 100+ for 24%. What runs wait for looks like strength at a known room, not things to be collected. The share hangs on the number chosen.
+- **For whoever builds a relay:** ten failed presses throw a good spot (4.4% a press) away 64% of the time; go on from the strongest of several arrivals, not from the first (untested).
