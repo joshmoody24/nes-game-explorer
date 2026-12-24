@@ -906,7 +906,7 @@ def explore_chunk(explorer, args, run_dir):
                 learned_at = frames
                 journal.hoarding(archive.hoard_list, frames, added)
                 if settings.learn_skills:
-                    known_skills = relearn_skills(archive, explorers, event["asked"], known_skills, np.random.default_rng([frames, 1]),
+                    known_skills = relearn_skills(archive, explorers, event["asked"], known_skills, np.random.default_rng([args.seed, frames, 1]),
                                                   lambda byte, text: journal.skill(byte, text, frames))
                     settings = dataclasses.replace(settings, skills=learned_skills.together(known_skills))
                     explorers.skills = settings.skills

@@ -180,7 +180,7 @@ def test_whatever_its_kind_a_card_costs_its_first_price_and_its_own_trips(kind):
         return card.price, card.done, card.arrivals
     sent = lambda worked, frames, came_from="second", gained=gained: turn("a", end, needs, 0 if gained else worked, frames, gained, came_from, ((2, worked),) if gained and worked else ())
     won, lost, other = sent(1, 3 * ONE), sent(0, 5 * ONE), sent(9, 9 * ONE, gained=None if gained else ("bombs", 2))
-    in_vain = 60 * ONE if kind == "road" else 0  # many of who picked nothing up held it already, many of who opened nothing had no key
+    in_vain = 60 * ONE * ((not behind) + (kind == "road"))  # what bets cost, this one is the only one; and a road's own, but many of who picked nothing up held it already
     assert told(first) == (at_first, True, 0)
     assert told(second) == told(second, other) == (at_first + in_vain, False, 0)
     assert told(second, lost) == (at_first + in_vain + 5 * ONE, False, 0)
@@ -233,7 +233,7 @@ def test_who_hopped_back_over_the_edge_makes_no_step_up_from_below_cheap():
     """310 of P1's saves left 10,-6 upwards, none had come from below: the plan took it for a road of 28 tries, and half the journeys stopped there."""
     assert [(card.end.room, card.done, card.price) for card in up_the_shaft().cards] == [("far", True, ONE), ("top", True, ONE)]
     straight = up_the_shaft(did=SHAFT[:2])
-    assert [(card.end.room, card.done, card.price) for card in straight.cards] == [("ledge", True, ONE), ("top", False, 2 * ONE)]
+    assert [(card.end.room, card.done, card.price) for card in straight.cards] == [("ledge", True, ONE), ("top", False, 3 * ONE)]
     assert up_the_shaft(did=[*SHAFT[:2], went("ledge", "below", "top")]).cards[1].price == ONE
 
 
@@ -294,3 +294,16 @@ def test_a_search_that_was_stopped_says_so(monkeypatch):
     monkeypatch.setattr(cards, "MOST_WAYS", 20)
     with pytest.raises(cards.GaveUp):
         best({AT: "behind"}, everything_lent([f"thing {k}" for k in range(4)]), {"elsewhere": [{}]})
+
+
+@pytest.mark.parametrize("came_true, begins", [(1, "far"), (9, "near")])
+def test_a_bet_costs_what_bets_cost_here(came_true, begins):
+    """Two steps, one of them a bet, against three that somebody did. Elsewhere a room has eleven ways in, 100 tries of 100 frames begun by each: one led on, which made the step known, and then so
+    many of the other ten. Where few came true the plan takes the road somebody walked (P1's first turn set out by three bets, Dec 24)."""
+    into_hub = [Stand("hub", str(k)) for k in range(11)]
+    did = [Did(Stand("far", None), Stand("r", "far"), None), Did(Stand("r", "far"), Stand("a", "r"), None), Did(Stand("a", "r"), Stand("b", "a"), None), Did(Stand("near", None), Stand("a", "near"), None)]
+    begun = Counter({one.began: 1 for one in did} | {Stand("a", "near"): 1, Stand("b", "a"): 1} | dict.fromkeys(into_hub, 100))
+    did += [Did(way, Stand("on", "hub"), None) for way in into_hub[:1 + came_true]]
+    known = list(cards.cards_from([dream("b", "behind", {"key": 1})], [], did, begun, 100))
+    way = best({AT: Stand("behind", "b")}, known, {Stand("far", None): [{"key": 1}], Stand("near", None): [{"key": 1}]})
+    assert way.cards[0].start.room == begins

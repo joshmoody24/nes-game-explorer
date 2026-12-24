@@ -13,7 +13,7 @@ Cards aren't stored. They are worked out each time from the rows of questions an
 A room counts as another one for each room she came into it from: 310 saves of P1 left 10,-6 upwards, and not one had come from below; they had dropped in over the
 edge and hopped back (Dec 24). A road is from where a line's save stood to where its next one did, so it can pass rooms where nobody left a save. What was done in a room, but not by who came in from there, has a card too: a bet.
 """
-from collections import defaultdict
+from collections import Counter, defaultdict
 from heapq import heappop, heappush
 from itertools import count
 from statistics import median_low
@@ -77,6 +77,7 @@ def cards_from(questions, trip_steps, did, tries, frames_a_try):
             start, goal, gained = step.sent
             walked[start, goal, gained and gained[0]].append(step._replace(start=start, goal=goal, gained=gained, worked=(), brought=()))
     anybodys = dict.fromkeys((stand.room, end, thing) for stand, end, thing in outcomes) | dict.fromkeys((*step, None) for step in opened)
+    bet = bets([step for step in anybodys if step[:2] not in opened], outcomes, stands, tries, frames_a_try, first)
     for start, end, thing in anybodys:
         about = opened.get((start, end))  # whoever crossed a lock had what it needs, or found it open: that makes no free road, nor what was picked up behind it a free thing
         for needs, spends, at_first in locks(about) if about else [({}, {}, first)]:
@@ -86,7 +87,7 @@ def cards_from(questions, trip_steps, did, tries, frames_a_try):
                 amounts = (here or set().union(*(outcomes.get((other, end, thing), {0}) for other in stands[start]))) | {sent_for(step) for step in steps}
                 like = Card("rise" if thing else "lock" if about else "road", stand, stand if end == start else Stand(end, start), needs, spends, {}, at_first)
                 # What the crowd played there and nobody did it: such steps cost it 30 to 80 times as much afterwards as others (FINDINGS, Dec 24). Of those who didn't pick a thing up many held it already.
-                in_vain = tries[stand] * frames_a_try if like.kind == "road" and not here else 0
+                in_vain = 0 if here or like.kind == "lock" else bet[like.kind] - first + (tries[stand] * frames_a_try if like.kind == "road" else 0)
                 yield from worth_having([tried(like, in_vain, thing, amount, steps, here) for amount in sorted(amounts) if amount or not thing])
 
 
@@ -96,6 +97,17 @@ def tried(card, in_vain, thing, amount, steps, here):
     arrivals = sum(arrived(step, amount) for step in steps)
     price = (card.price + (0 if arrivals else in_vain) + sum(step.frames for step in steps)) / (1 + arrivals)
     return card._replace(gives={thing: amount} if thing else {}, price=price, done=arrivals > 0 or max(here, default=-1) >= amount, arrivals=arrivals)
+
+
+def bets(steps, outcomes, stands, tries, frames_a_try, first):
+    """{kind: what a step costs that was done from another way into its room, never from this one}: a card's own formula over all of them, the crowd's frames where nobody did it by how often a
+    second way in did. At the price of a step that is done, the plan set out by untried ones, though people who held everything had walked a road to the lock (P1, Dec 24)."""
+    in_vain, came_true = Counter(), Counter()
+    for start, end, thing in steps:
+        kind, done = "rise" if thing else "road", [stand for stand in stands[start] if (stand, end, thing) in outcomes]
+        in_vain[kind] += sum(tries[stand] for stand in stands[start]) - sum(tries[stand] for stand in done)
+        came_true[kind] += len(done) - 1  # the first only made it known
+    return {kind: (first + in_vain[kind] * frames_a_try) / (1 + came_true[kind]) for kind in ("road", "rise")}
 
 
 def first_price(asked, walked, frames_a_try):

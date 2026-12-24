@@ -122,7 +122,7 @@ def test_a_step_nobody_did_costs_what_was_spent_there_in_vain_and_is_told_as_a_b
     shaft(archive)
     made, text = told(archive, [ASKED._replace(start=room(3), goal=room(4))])
     roads = [card for card in made.goals[0].way.cards if card.kind == "road"]
-    assert [(card.start, card.done, card.price) for card in roads][-2:] == [(Stand(DOOR, HALL), False, 1_500), (Stand(BEHIND, DOOR), False, 1_000)]  # 100 tries in 1,000 frames, 50 of them there
+    assert [(card.start, card.done, card.price) for card in roads][-2:] == [(Stand(DOOR, HALL), False, 2_000), (Stand(BEHIND, DOOR), False, 1_500)]  # 100 tries in 1,000 frames, 50 of them there; what bets cost here, 1,500, and their own
     assert "room 1,0 -> room 2,0: needs nothing special   (a bet: nobody left a save there who came from room 0,0, about" in text and "a bet on 3 of its" in text and "2 of them bets" in text
 
 
