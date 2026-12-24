@@ -382,8 +382,7 @@ def covered(seed, coverage_folder, monkeypatch):
 def test_workers_press_what_the_run_learned_last_and_a_resume_goes_on_with_it(tmp_path, monkeypatch):
     script = Script(0)
     explorer, connection, order = begun(script, tmp_path / "facts.sqlite", monkeypatch)
-    sure = np.full((1, len(supplies.QUESTIONS)), 2 * supplies.SURE)
-    monkeypatch.setattr(supplies, "supply_test", lambda *_: lambda listed: {byte: sure for byte in listed})  # all are supplies
+    monkeypatch.setattr(supplies.Evidence, "proven", lambda self: set(SUPPLY_BYTES))
     monkeypatch.setattr(hoard, "learn", lambda *_, **__: list(map(str, SUPPLY_BYTES)))
     given, pressed = [], []  # every skill learned is another; what each try pressed, in order
     monkeypatch.setattr(go_explore.learned_skills, "learned", lambda archive, byte, rng, map_: given.append(",".join(["A"] * (len(given) + 1))) or (given[-1], "said"))
