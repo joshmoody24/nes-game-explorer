@@ -13,10 +13,14 @@ import starts
 import states
 from controls import FRAMES_PER_STEP, actions
 from emulator import Emulator
-from explorers import ROM
+from explorers import ROM, Settings, explore, place_of_state
 from game_position import Axis, Model
+from listening import Experience
 from metroid.grading import progress
 from metroid.memory import KRAID_STATUE, RIDLEY_STATUE, at, kraid_dead, ridley_dead
+from shared_places import Known
+
+SAMUS_X, NEVER_CHANGES = 0x30E, 0x7F0
 
 
 def memory_with(**statues):
@@ -39,6 +43,23 @@ def test_no_boss_is_dead_at_the_start():
     assert not kraid_dead(memory_with()) and not ridley_dead(memory_with())
 
 
+@pytest.mark.parametrize("layer", [(), (SAMUS_X,)])
+def test_a_try_keeps_nothing_from_a_change_of_the_layer_until_the_player_moves(layer):
+    """Zelda's song, which tells its caves apart, stops at a death: 38% of a run's live saves were dying ones. Here the player's byte stands still for good."""
+    model, emulator = Model((Axis(0x50, 1, 0xFD), Axis(0x4F, 1, 0xFC)), layer), Emulator(os.environ["QUICKNES_CORE"], ROM)
+    settings, state = Settings(game_position=model.text(), player_bytes=str(NEVER_CHANGES)), game.current().start_game(emulator)
+    before, late = emulator.memory(state)[SAMUS_X], []
+    for seed in range(8):
+        segment = explore(emulator, np.random.default_rng(seed), settings, Known(), Experience(), 0, state, 0, place_of_state(emulator, state, settings), emulator.scroll(state))
+        emulator.load(state)
+        for steps, button in enumerate(segment.actions, 1):
+            emulator.run(actions(True)[button], FRAMES_PER_STEP)
+            if emulator.memory(emulator.save())[SAMUS_X] != before:
+                late += [length for finds in segment.candidates.values() for _, length, *_ in finds if length >= steps]
+                break
+    assert bool(late) == (not layer)
+
+
 @pytest.mark.slow
 def test_a_run_by_the_games_own_position_replays_and_leads_back_to_power_on(tmp_path):
     """Two chunks by Metroid's bytes, then a run from their live saves: each save of either stands where its own bytes say, a replay gives the
@@ -50,8 +71,10 @@ def test_a_run_by_the_games_own_position_replays_and_leads_back_to_power_on(tmp_
                               check=True, capture_output=True, text=True).stderr
     play("--game-position", model.text())
     play("--game-position", model.text(), "--resume", "1", "--chunk", "1", "--seed", "1")
-    said = play("--start-saves", "1", "--seed", "2")
     connection, emulator = facts.connect(file), Emulator(os.environ["QUICKNES_CORE"], ROM)
+    (tmp_path / "rows").write_text("\n".join(str(row) for row, in connection.execute("SELECT row FROM states WHERE run = 1")) + "\n1000000")
+    said = play("--start-saves", "1", "--start-rows", str(tmp_path / "rows"), "--seed", "2")
+    assert "1 no longer live there" in said
     fork = facts.new_run(connection, "a fork by dead reckoning", parent_run=1, start_kind="run")
     with pytest.raises(subprocess.CalledProcessError) as refused:  # a fork may have another policy, but not other places
         play("--resume", "1", "--run-id", str(fork), "--fork", "--game-position", "")

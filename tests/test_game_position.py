@@ -55,6 +55,7 @@ DIES, WALKS_ON, ENTERS_A_CAVE = [(9, 0), (0, 0), (2, 0), (2, 0)], [(9, 0), (9, 0
     (True, DIES, 1),  # a menu at 0 first, then the start: the mark comes with the first leap
     (False, DIES, None),
     (True, WALKS_ON, None),
+    (True, [(9, 0), (8, 0), (7, 0), (6, 0), (9, 0)], None),  # back at once where it waited
     (True, ENTERS_A_CAVE, None),
     (True, [(9, 0), (9, 0), (8, 0), (9, 0)], None)])
 def test_a_try_that_starts_over_far_away_after_a_wait_is_marked(waits, pages_and_layers, respawned_at):
@@ -211,6 +212,7 @@ def test_no_archive_is_gone_on_from_by_another_model(tmp_path):
     found = facts.new_run(connection, "by the bytes", policy={"place_grain": 1.0, "game_position": FLIPS.text()})
     go_explore.check_places(connection, old, Settings())
     go_explore.check_places(connection, found, Settings(game_position=FLIPS.text()))
+    go_explore.check_places(connection, facts.new_run(connection, "noted no policy"), Settings(place_grain=.5))
     for run, settings in ((old, Settings(game_position=FLIPS.text())), (found, Settings()), (old, Settings(place_grain=.5))):
         with pytest.raises(SystemExit, match="start a new run from its saves"):
             go_explore.check_places(connection, run, settings)

@@ -269,8 +269,10 @@ def first_states(full, run):
     if row["start_kind"] == facts.RUN_SAVES:
         came_from = {came_from: row for _, held in facts.columns(full, run, "saves", ("row", "came_from")) for row, came_from in zip(*held) if came_from is not None}
         if came_from:
-            return [(came_from[row], states.unpack(packed)) for row, packed in full.execute("SELECT row, state FROM states WHERE run = ? ORDER BY row", (row["parent_run"],))
-                    if row in came_from]
+            kept = dict(full.execute("SELECT row, state FROM states WHERE run = ?", (row["parent_run"],)))
+            if gone := len(came_from.keys() - kept.keys()):
+                raise SystemExit(f"run {run} can't be played again: run {row['parent_run']} has since dropped {gone} of the {len(came_from)} saves it began from")
+            return [(row, states.unpack(kept[theirs])) for theirs, row in sorted(came_from.items())]
         readable(full, row["parent_run"], "saves")
         return enumerate(states.unpack(packed) for packed, in full.execute(
             "SELECT state FROM saves JOIN states USING (run, row) WHERE run = ? AND x IS NOT NULL ORDER BY row", (row["parent_run"],)))
