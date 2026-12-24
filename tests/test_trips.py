@@ -34,7 +34,7 @@ def corridor(monkeypatch):
     begun = []
 
     def one_try(world, i, rng, told=None):
-        archive, x, holds = world.archive, world.archive.places[i][3], world.archive.holdings[i][0]
+        archive, x, holds = world.archive, world.archive.places[i][3], int(world.archive.holdings[i][0])  # an equal tuple of floats may stand in for it (hoard.shared)
         begun.append((x, told))
         there = x + (len(told) if told else int(rng.choice([-1, 1])))
         before = len(archive.places)
