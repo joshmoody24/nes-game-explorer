@@ -201,7 +201,7 @@ def explore(emulator, rng, settings, known, experience, start, start_state, star
             fresh = changed if changed_before is not None else np.arange(len(full_memory))  # the first step's bytes all count
             pickups.step(emulator, state, step, changed, fresh, full_memory)
             items.step(emulator, state, step, changed)
-        doing.step(state, full_memory)
+        doing.step(state, full_memory, np.flatnonzero(full_memory != start_memory) if changed is None else changed)
         previous_memory = full_memory
         watched = watching(watched, GAME.watch(full_memory))
         for name, test in unmet.items():

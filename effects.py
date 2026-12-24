@@ -24,7 +24,7 @@ class Unwatched:
     def holds_on(self):
         return False
 
-    def step(self, state, memory):
+    def step(self, state, memory, changed):
         pass
 
 
@@ -49,10 +49,12 @@ class Effects:
 
     def _take(self, state, memory):
         """Another button is taken in this state."""
-        self.taken, self.states, self.memories, self.judged = self.now, [state], [memory], False
+        self.taken, self.states, self.memories, self.changed, self.judged = self.now, [state], [memory], [], False
 
-    def step(self, state, memory):
+    def step(self, state, memory, changed):
+        """A step on: changed, the bytes of memory that it changed."""
         self.now += 1
+        self.changed.append(changed)
         self.states.append(state)
         self.memories.append(memory)
         for byte, thing in self.falling.items():
@@ -83,7 +85,7 @@ class Effects:
         if self.judged or len(self.memories) < 3:
             return
         self.judged = True
-        climbs, falls = alike(np.array(self.memories))
+        climbs, falls = alike(self.memories, np.unique(np.concatenate(self.changed)))
         self.experience.climbs.update(climbs)
         doubtful = [byte for byte in falls if self.watched[byte] and byte not in self.falling and byte not in self.experience.climbs]
         if doubtful and self.rng.random() < max(map(self.experience.worth_asking, doubtful)):
@@ -117,11 +119,10 @@ def _falls(values):
     return (values[1:] < values[:-1]).sum(0)
 
 
-def alike(memories):
-    """(the bytes that climb twice running by the same amount; {byte that falls so before it ever rises: the rows of its falls until then}), from
-    memories, one row a step. A change is held against the byte's last one, however long ago."""
-    moved = np.flatnonzero((memories[1:] != memories[:-1]).any(0))
-    change = np.diff(memories[:, moved].astype(np.int16), axis=0)
+def alike(memories, moved):
+    """(the bytes that climb twice running by the same amount; {byte that falls so before it ever rises: the rows of its falls until then}), of
+    the bytes moved in memories, one a step. A change is held against the byte's last one, however long ago."""
+    change = np.diff(np.array([memory[moved] for memory in memories], np.int16), axis=0)
     last_change = np.maximum.accumulate(np.where(change != 0, np.arange(len(change))[:, None], 0))
     again = (change[1:] != 0) & (change[1:] == np.take_along_axis(change, last_change[:-1], 0))
     falls = (change < 0) & ~np.logical_or.accumulate(change > 0)

@@ -48,8 +48,9 @@ def tried(rules, start, press, steps=10, held=None, experience=None, seed=0):
         assert step < 2000
         if held is not None and step >= held and let_go is None and not doing.holds_on():
             let_go = step
+        before = toy.memory()
         toy.run(press if let_go is None else NOTHING, FRAMES_PER_STEP)
-        doing.step(toy.save(), toy.memory(toy.save()))
+        doing.step(toy.save(), toy.memory(toy.save()), np.flatnonzero(toy.memory() != before))
         step += 1
     return step, let_go, doing
 
@@ -119,12 +120,12 @@ def test_what_falls_by_itself_is_asked_about_less_and_less_but_always_sometimes(
 
 
 def test_alike_holds_a_change_against_the_last_one_however_long_ago():
-    column = lambda *values: np.array(values, np.uint8)[:, None]
-    assert effects.alike(column(9, 9, 7, 7, 7, 5, 5)) == ([], {0: [2, 5]})
-    assert effects.alike(column(9, 8, 6, 5)) == ([], {})  # never twice running by the same amount
-    assert effects.alike(column(1, 9, 8, 7)) == ([], {})  # it rose first
-    assert effects.alike(column(9, 8, 7, 80, 79, 78)) == ([], {0: [1, 2]})
-    assert effects.alike(column(1, 1, 2, 3)) == ([0], {})
+    of = lambda *values: effects.alike(np.array(values, np.uint8)[:, None], np.array([0]))
+    assert of(9, 9, 7, 7, 7, 5, 5) == ([], {0: [2, 5]})
+    assert of(9, 8, 6, 5) == ([], {})  # never twice running by the same amount
+    assert of(1, 9, 8, 7) == ([], {})  # it rose first
+    assert of(9, 8, 7, 80, 79, 78) == ([], {0: [1, 2]})
+    assert of(1, 1, 2, 3) == ([0], {})
 
 
 def test_without_the_option_a_try_draws_and_lasts_as_before():
