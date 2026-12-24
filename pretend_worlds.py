@@ -118,11 +118,15 @@ FEW_BEHIND_MANY = World("""
     """, {"k": Prize("key"), "W": Fight(hits=12, hurts=1, shuts=True), "B": Fight(hits=5, hurts=12, prize=Prize("dead"))},
     capacity=0, line=((25, "k"), (12, "k"), (10, "k")))
 
-# (d3) Kraid's lift: the weak beyond W hold one item more (room for 5 missiles) that the strong can't fetch. They restart beyond W and
-# have too little energy to come back through it, or for the boss.
-LIFT = replace(FEW_BEHIND_MANY, map=FEW_BEHIND_MANY.map.replace("#G#", "rG#").replace("^.^.##.......", "^.^.##......R", 1),
-               things={**FEW_BEHIND_MANY.things, "r": Prize("room"), "W": Fight(hits=12, hurts=3, shuts=True), "B": Fight(hits=5, hurts=8, prize=Prize("dead"))},
-               line=((25, "k"), (12, "kr"), (10, "kr")), restarts_at_r="room")
+# (d3) Kraid's lift: the weak in the corridor beyond W hold one item more (room for 5 missiles) that the strong can't fetch. The corridor
+# is too long for one try, W and the boss cost more than a weak one has, and it restarts beyond W.
+LIFT = World("""
+    ######################################################
+    #S.....+...W...R.......1...............2...........BG#
+    ####################################################r#
+    ######################################################
+    """, {"r": Prize("room"), "W": Fight(hits=8, hurts=4, shuts=True), "B": Fight(hits=5, hurts=8, prize=Prize("dead"))},
+    capacity=0, line=((25, "r"), (12, "r")), restarts_at_r="room")
 
 # (i) Nothing but new ground, hall after hall: whoever leaves the front alone is slow here.
 FAR_FRONT = World("""
