@@ -1,0 +1,271 @@
+"""held.py: what a run once held in number and all but lost is said, whichever way it is counted, and nothing else is."""
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+import json
+
+import held
+from archive import Archive
+from held import ALL
+from controls import actions, pickable
+from emulator import TURBO, button_mask
+from states import Store
+
+ENERGY, ICE, VARIA, MISSILES, TANKS, ROOM = "263", "4216&128", "4216&32", "4217", "4219&255", "4218&255"
+LISTED = f"{ENERGY},{ICE},{VARIA},{MISSILES},{TANKS},{ROOM}"
+MILLION = 1_000_000
+NAMES = {ENERGY: "energy", ICE: "ice beam", VARIA: "varia", MISSILES: "missiles", "4219": "energy tanks", ROOM: "missile room", "17": "bombs"}
+
+
+@pytest.fixture(autouse=True)
+def a_game(monkeypatch):
+    monkeypatch.setattr(held, "GAME", SimpleNamespace(names=NAMES, milestones={}))
+    monkeypatch.setattr(held, "trusted", lambda archive: {ENERGY, MISSILES})
+
+
+def save(energy=3, ice=0, varia=0, missiles=5, tanks=0, room=0):
+    return energy, ice, varia, missiles, tanks, room
+
+
+def archive(saves, hoard_list=LISTED, before=None, style=None):
+    """One more save at a place of its own for each of saves, its holdings."""
+    a = before or Archive(states=Store(None))
+    a.hoard_list = hoard_list
+    for holdings in saves:
+        a.offer(("scroll", len(a.places) // 7, 0, 16 * len(a.places), 0), bytes(8), holdings, style=style)
+    return a
+
+
+def lose(a, saves):
+    for i in saves:
+        a.retire(i)
+
+
+def relist(a, hoard_list, value=5):
+    live = int(np.count_nonzero(a.active.view()))
+    read = len(held.hoard.read_anew(a.hoard_list, hoard_list))
+    a.rehoard(hoard_list, np.full((live, read), value))
+
+
+def at(a, frames, before=None, **kwargs):
+    """The rows at a chunk's end: and none of before's is ever dropped."""
+    rows = held.measured(a, frames * MILLION, before=before, **kwargs)
+    assert before is None or before.keys() <= rows.keys()
+    return rows
+
+
+def lines(rows, frames, mark):
+    return [line.strip() for line in held.said(rows, frames * MILLION) if mark in line]
+
+
+def loud(rows, frames):
+    return lines(rows, frames, "NEARLY GONE")
+
+
+def quiet(rows, frames):
+    return lines(rows, frames, "nearly gone now")
+
+
+def test_1_a_crowd_falling_to_a_fortieth_is_said_quietly_then_loudly():
+    a = archive([save()] * 4000)
+    first = at(a, 1)
+    lose(a, range(3900))
+    second = at(a, 2, first)
+    third = at(a, 3, second)
+    assert not loud(second, 2) and "nearly gone now: missiles 5+: 100 now, once 4,000" in quiet(second, 2)[0]
+    assert "NEARLY GONE since 2M: missiles 5+: 100 now, once 4,000" in loud(third, 3)[0]
+
+
+def test_2_strong_saves_hovering_round_a_tenth_are_quiet_each_time():
+    a = archive([save(missiles=64)] * 100)
+    rows, live = at(a, 1), list(range(100))
+    for frames in range(2, 8, 2):
+        lose(a, live[:-9])
+        rows = at(a, frames, rows)
+        assert quiet(rows, frames) and not loud(rows, frames)
+        live = live[-9:] + list(range(len(a.places), len(a.places) + 80))
+        archive([save(missiles=64)] * 80, before=a)
+        rows = at(a, frames + 1, rows)
+        assert not quiet(rows, frames + 1)
+
+
+def test_3_a_few_strong_saves_and_a_crowd_with_an_item_lost_together_are_both_named():
+    a = archive([save(missiles=64)] * 30 + [save(ice=128)] * 3000 + [save()] * 300)
+    first = at(a, 1)
+    lose(a, range(30))
+    lose(a, range(30, 2930))
+    text = "\n".join(lines(at(a, 2, first), 2, ""))
+    assert "missiles 64+: 0 now, once 30" in text and "ice beam: 100 now, once 3,000" in text
+
+
+def test_4_an_item_off_the_list_for_a_chunk_and_back_is_said_when_its_strong_saves_went_meanwhile():
+    a = archive([save(ice=128, missiles=64)] * 300 + [save()] * 300)
+    first = at(a, 1)
+    relist(a, f"{ENERGY},{VARIA},{MISSILES},{TANKS},{ROOM}")
+    lose(a, range(300))
+    off = at(a, 2, first)
+    assert "ice beam" in lines(off, 2, "NOT COUNTED")[0]
+    relist(a, LISTED, 0)
+    back = at(a, 3, off)
+    assert back["ice beam", 1, ALL][0] == 0 and any("ice beam" in line for line in loud(back, 3))
+
+
+def test_5_missiles_listed_as_an_item_instead_are_still_followed():
+    a = archive([save()] * 40)
+    first = at(a, 1)
+    relist(a, f"{ENERGY},{ICE},{VARIA},4217&255,{TANKS},{ROOM}")
+    lose(a, range(39))
+    second = at(a, 2, first)
+    third = at(a, 3, second)
+    assert "missiles" in "".join(quiet(second, 2)) and any("missiles" in line for line in loud(third, 3))
+
+
+def test_6_an_unnamed_supply_listed_as_an_item_instead_breaks_nothing(monkeypatch):
+    monkeypatch.setattr(held, "trusted", lambda archive: {ENERGY, MISSILES, "17"})
+    a = archive([(3, 0, 0, 5, 0, 0, 9)] * 40, hoard_list=LISTED + ",17")
+    first = at(a, 1)
+    relist(a, LISTED + ",17&255", 9)
+    lose(a, range(39))
+    second = at(a, 2, first)
+    assert any("bombs" in line for line in quiet(second, 2)) and any("bombs" in line for line in loud(at(a, 3, second), 3))
+    relist(a, LISTED)
+    off = at(a, 4, second)
+    assert "bombs" in lines(off, 4, "NOT COUNTED")[0]
+    later = at(a, 5, off)
+    assert not lines(later, 5, "NOT COUNTED") and "not counted" in lines(later, 5, "held at")[0]
+
+
+def test_7_the_last_holders_of_a_third_tank_or_a_bigger_missile_room_are_missed_though_others_have_less():
+    a = archive([save(tanks=3, room=85)] * 500 + [save(tanks=2, room=75)] * 500)
+    first = at(a, 1)
+    lose(a, range(500))
+    second = at(a, 2, first)
+    text = "\n".join(lines(second, 2, ""))
+    assert "energy tanks 3+: 0 now, once 500" in text and "missile room 85+: 0 now, once 500" in text
+    assert any("energy tanks 3+: 0 now, once 500" in line for line in loud(at(a, 4, at(a, 3, second)), 4))
+
+
+def test_8_every_save_with_missiles_gone_while_others_live_is_loud_at_once():
+    a = archive([save(missiles=5)] * 9 + [save(missiles=0)] * 91)
+    first = at(a, 1)
+    lose(a, range(9))
+    assert "NEARLY GONE since 2M: missiles 5+: 0 now, once 9" in loud(at(a, 2, first), 2)
+
+
+class Emulator:
+    @staticmethod
+    def memory(state):
+        return state
+
+
+def test_9_the_strong_saves_that_made_a_kill_are_missed_though_weak_ones_still_hold_it(monkeypatch):
+    a = archive([save(missiles=64)] * 300 + [save(missiles=5)] * 300 + [save()] * 100)
+    a.state = lambda i: i
+    monkeypatch.setattr(held, "GAME", SimpleNamespace(names=NAMES, milestones={"kraid killed": lambda memory: memory < 600}))
+    first = at(a, 1, emulator=Emulator)
+    lose(a, range(300))
+    assert "NEARLY GONE since 2M: missiles 64+ among kraid killed: 0 now, once 300" in loud(at(a, 2, first, emulator=Emulator), 2)
+
+
+def test_9b_a_kill_a_try_made_that_no_save_holds_is_missed_at_once(monkeypatch):
+    a = archive([save()] * 5)
+    monkeypatch.setattr(held, "GAME", SimpleNamespace(names=NAMES, milestones={"kraid killed": lambda memory: False}))
+    a.state = lambda i: i
+    assert "NEARLY GONE since 1M: kraid killed: 0 now, once 1" in loud(at(a, 1, emulator=Emulator, reached=["kraid killed"]), 1)
+
+
+def test_10_the_saves_holding_two_items_together_are_missed_when_each_item_alone_is_not():
+    a = archive([save(ice=128)] * 100 + [save(varia=32)] * 100 + [save(ice=128, varia=32)] * 100)
+    first = at(a, 1)
+    lose(a, range(200, 300))
+    assert "NEARLY GONE since 2M: ice beam among varia: 0 now, once 100" in loud(at(a, 2, first), 2)
+
+
+def test_a_button_every_line_stopped_pressing_is_missed_though_the_saves_are_as_many():
+    choices = np.array(actions(True)[:pickable(actions(True))]) & ~TURBO
+    down_lost = np.where((choices & button_mask("DOWN")) > 0, -30.0, 0.0).astype(np.float16).tobytes()
+    a = archive([save()] * 100, style=np.zeros(len(choices), np.float16).tobytes())
+    first = at(a, 1)
+    archive([save()] * 100, before=a, style=down_lost)
+    lose(a, range(100))
+    assert "NEARLY GONE since 2M: saves pressing DOWN: 0% now, once 100%" in loud(at(a, 2, first), 2)
+
+
+def test_what_went_wrong_in_counting_is_a_line_and_the_rows_before_stand(monkeypatch):
+    a = archive([save()] * 5)
+    first = held.stored(at(a, 1), MILLION, MILLION)
+    monkeypatch.setattr(held, "counts", lambda *_: 1 / 0)
+    rows, said = held.report(first, a, 2 * MILLION, None, ())
+    assert rows == first and "NO ROWS at 2M frames" in said[0]
+
+
+def test_rows_are_the_same_through_json():
+    table = held.stored(at(archive([save(ice=128)] * 5), 1), MILLION, MILLION)
+    assert held.loaded(json.loads(json.dumps(table))) == held.loaded(table)
+
+
+def test_every_thing_that_lost_something_is_named():
+    a = archive([save(energy=40, ice=128, missiles=64, varia=32)] * 200 + [save(energy=1, missiles=1)] * 50)
+    first = at(a, 1)
+    lose(a, range(200))
+    text = "\n".join(lines(at(a, 2, first), 2, ""))
+    assert all(f"{thing}" in text for thing in ("energy", "missiles", "ice beam", "varia"))
+
+
+def test_the_most_a_save_group_shows_is_never_less_than_any_chunk_saw_and_every_count_is_the_true_one():
+    rng = np.random.default_rng(7)
+    a, rows, kept = archive([save(*rng.integers(0, 3, 6) * (1, 128, 32, 20, 1, 1))] * 20), None, {}
+    for chunk in range(1, 25):
+        archive([save(energy=int(rng.integers(0, 6)), ice=128 * int(rng.integers(0, 2)), varia=32 * int(rng.integers(0, 2)), missiles=int(rng.integers(0, 70)))
+                 for _ in range(int(rng.integers(0, 30)))], before=a)
+        lose(a, [i for i in range(len(a.places)) if a.active[i] and rng.random() < rng.random() / 2])
+        if a.active.view().sum() == 0:
+            break
+        rows = at(a, chunk, rows)
+        holdings = np.array([a.holdings[i] for i in np.flatnonzero(a.active.view())], float)
+        column = {"energy": holdings[:, 0], "ice beam": holdings[:, 1] > 0, "varia": holdings[:, 2] > 0, "missiles": holdings[:, 3]}
+        for (what, at_least, among), (now, most, since) in rows.items():
+            if what in column and (among == ALL or among in column):
+                assert now == np.count_nonzero((column[what] >= at_least) & (column[among] > 0 if among != ALL else True))
+            kept[what, at_least, among] = max(kept.get((what, at_least, among), 0), now or 0)
+            assert most >= kept[what, at_least, among] and (since is not None) == (now is None or now < held.LOST * most)
+
+
+def beginning(monkeypatch, a, outcome, so_far):
+    monkeypatch.setattr(held.facts, "run_row", lambda connection, run: {"outcome": outcome})
+    monkeypatch.setattr(held.facts, "frames_so_far", lambda connection, run: so_far)
+    return held.begun(None, 1, a, None)
+
+
+def test_a_run_with_no_rows_yet_starts_from_its_live_saves_and_says_so(monkeypatch):
+    table, said = beginning(monkeypatch, archive([save()] * 5), None, 7 * MILLION)
+    assert said == ["held: no earlier rows: the most ever held starts from what the live saves hold now"]
+    assert held.loaded(table)["missiles", 5, ALL][:2] == [5, 5] and table["since"] == 7 * MILLION
+
+
+def test_rows_from_before_stand_and_a_chunk_without_them_is_said_to_be_missed(monkeypatch):
+    a = archive([save()] * 100)
+    before = held.stored(at(a, 1), MILLION, MILLION)
+    lose(a, range(95))
+    table, said = beginning(monkeypatch, a, json.dumps({"held": before}), 3 * MILLION)
+    assert table == before and said == ["held: the 2M frames since the last rows aren't counted"]
+    rows, _ = held.report(table, a, 3 * MILLION, None, ())
+    assert held.loaded(rows)["missiles", 5, ALL][1] == 100 and quiet(held.loaded(rows), 3)
+
+
+def test_rows_that_cannot_be_made_to_begin_with_are_a_line_and_the_run_goes_on(monkeypatch):
+    monkeypatch.setattr(held.facts, "run_row", lambda connection, run: 1 / 0)
+    table, said = held.begun(None, 1, archive([save()]), None)
+    assert table is None and "NO ROWS to begin with" in said[0]
+    rows, said = held.report(table, archive([save()]), MILLION, None, ())
+    assert held.loaded(rows) and rows["since"] == MILLION
+
+
+def test_a_loss_among_a_group_that_is_itself_nearly_gone_is_the_groups_loss_said_once():
+    a = archive([save(ice=128, missiles=64)] * 200 + [save(missiles=64)] * 200)
+    first = at(a, 1)
+    lose(a, range(200))
+    text = "\n".join(lines(at(a, 2, first), 2, ""))
+    assert "ice beam: 0 now, once 200" in text and "among ice beam" not in text

@@ -20,7 +20,7 @@ from multiprocessing.connection import wait
 import numpy as np
 
 from controls import FRAMES_PER_STEP, actions, pickable
-from emulator import Emulator
+from emulator import BUTTONS, TURBO, Emulator, button_mask
 import hoard
 import game_position
 from keep import Visit, beats
@@ -108,9 +108,25 @@ def style_values(style):
 
 
 def odds_of(style):
-    """The chance of each action under a style (its log weights)."""
-    odds = np.exp(style - style.max())
-    return odds / odds.sum()
+    """The chance of each action under a style (its log weights), or under each of several."""
+    odds = np.exp(style - style.max(-1, keepdims=True))
+    return odds / odds.sum(-1, keepdims=True)
+
+
+LOST = 0.1  # of a button's even share, or of the most a run ever held of something: less is as good as lost
+
+
+def pressing(styles):
+    """{button: for each of styles (None: even odds), whether tries by it still press the button, at least LOST of its even share}."""
+    choices = np.array(actions(True)[:pickable(actions(True))]) & ~TURBO
+    buttons = {name: (choices & button_mask(name)) > 0 for name in BUTTONS if name != "START"}
+    still = np.ones((len(styles), len(buttons)), bool)
+    at_once = 10_000  # a few MB: 474,000 at once took 620
+    for begin in range(0, len(styles), at_once):
+        some = styles[begin:begin + at_once]
+        odds = odds_of(np.array([np.zeros(len(choices)) if style is None else np.resize(style_values(style), len(choices)) for style in some]))
+        still[begin:begin + len(some)] = np.stack([odds[:, presses].sum(1) >= LOST * presses.mean() for presses in buttons.values()], 1)
+    return dict(zip(buttons, still.T))
 
 
 def drawn_try(rng, odds, settings):

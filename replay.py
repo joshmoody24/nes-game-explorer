@@ -75,11 +75,7 @@ def _folded(connection, run):
     _check_replayable(connection, run)
     fold = replay_cache.load(connection, run)
     if fold is None or facts.written(connection, run, fold.chunk) != fold.counted:
-        if facts.run_row(connection, run)["compacted"]:
-            raise SystemExit(f"run {run}'s facts were compacted (replay.compact) and can't be folded again without its fold file: "
-                             f"{replay_cache.why_not(connection, run)}. Compact the full facts again with this code")
-        fold = Fold(Archive(states=Store(connection), run=run))
-        fold.archive.hoard_list = connection.execute("SELECT list FROM hoardings WHERE run = ? AND id = 0", (run,)).fetchone()[0]
+        fold = nothing_folded(connection, run)
     started = time.perf_counter()
     folded = fold.through(connection, run)
     seconds = time.perf_counter() - started
@@ -88,6 +84,16 @@ def _folded(connection, run):
         if replay_cache.worth_writing(connection, run, seconds):
             fold.counted = facts.written(connection, run, fold.chunk)
             replay_cache.save(connection, run, fold, _rows_in(fold.counted))
+    return fold
+
+
+def nothing_folded(connection, run):
+    """The fold of none of run's chunks yet."""
+    if facts.run_row(connection, run)["compacted"]:
+        raise SystemExit(f"run {run}'s facts were compacted (replay.compact) and can't be folded again without its fold file: "
+                         f"{replay_cache.why_not(connection, run)}. Compact the full facts again with this code")
+    fold = Fold(Archive(states=Store(connection), run=run))
+    fold.archive.hoard_list = connection.execute("SELECT list FROM hoardings WHERE run = ? AND id = 0", (run,)).fetchone()[0]
     return fold
 
 
@@ -255,10 +261,10 @@ class Fold:
     counted: dict = None  # the facts folded (facts.written)
     listed: int = 0  # the hoard list saves come under
 
-    def through(self, connection, run):
-        """Folds the run's chunks after chunk, those written by now; how many facts rows they were."""
+    def through(self, connection, run, last=None):
+        """Folds the run's chunks after chunk through chunk last (None: those written by now); how many facts rows they were."""
         archive, folded = self.archive, 0
-        last = facts.chunks_written(connection, run) - 1
+        last = facts.chunks_written(connection, run) - 1 if last is None else last
         policy = facts.policy(connection, run)
         trim = CapTrim(policy.get("keep_saves"))  # None: pinned before the cap held during chunks
         noted_rules, policy_rule = rules(connection, run)
