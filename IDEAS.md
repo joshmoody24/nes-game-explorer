@@ -25,6 +25,7 @@ Numbers and reports are in FINDINGS.
 
 | idea | why | first step |
 |---|---|---|
+| A readable map of the game (J: a core goal) | which room, with which thing, opens which ground, how sure: an output for people, and what errands plan over | dreams name openings with the Bombs; missiles don't show the red doors yet, and that's a fault of ours to find, not of the idea | why do dreams miss red doors, link by link; then a first table from dreams and real play |
 | The whole graph: needs that chain (J) | errands plan one hop; "get High Jump, then the lock" takes two | after dreams give needs: plan over them, Kraid-then-Ridley as the known case |
 | A small world that opens and closes by itself (J: incubator) | a plain one failed at P1's edge and worked at F4's (one seed); one that knows the map the other way round | only if errands fail in the crowd |
 | One place that says what a byte is (J: the 54 "supplies") | lists of 4-7 real bytes for 58-130; sees Zelda's sword | second opinion for "what is a supply", three yeses instead of one |
