@@ -5,7 +5,9 @@ import numpy as np
 import pytest
 
 import explorers
+import facts
 import roads
+import states
 import trips
 import workers
 from archive import Archive
@@ -70,6 +72,15 @@ def test_a_trip_ends_with_its_first_arrival_and_tells_what_each_step_took(corrid
     assert {(stand(0), room(1)), (stand(1, 0), room(2)), (stand(2, 1), room(3))} <= tries_of(came.frames).keys() and came.arrival.stand == stand(3, 2)
     assert sum(came.frames.values()) >= 100 * came.tries == 100 * len(corridor)
     assert len(came.arrival.line) >= 12
+
+
+def test_a_trips_world_opens_no_facts_file(corridor, monkeypatch):
+    """In a worker the only one is the machine's default, some other run's."""
+    monkeypatch.setattr(states, "_connection", None)
+    monkeypatch.setattr(states, "_packer", states._Packer())
+    for opens in ("connect", "reader"):
+        monkeypatch.setattr(facts, opens, lambda *_, **__: pytest.fail("a facts file was opened"))
+    assert walk([saver(0, 5)], errand()).arrival
 
 
 def test_the_dead_dont_get_any_further(corridor):

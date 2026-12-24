@@ -75,6 +75,12 @@ def unpack(packed):
     return mine[number].decompress(packed)
 
 
+def compressed(compressor, raw):
+    """Copied: the compressor's result keeps its whole worst-case buffer (the raw state's ~21 KB for ~0.6 KB packed), so a chunk's
+    unwritten states took most of the main process's memory per row."""
+    return bytes(memoryview(compressor.compress(raw)))
+
+
 class _Packer:
     def __init__(self):
         self.compressor = None  # set on first use, from the newest dictionary in the database
@@ -86,9 +92,7 @@ class _Packer:
     def pack(self, raw):
         if self.compressor is None:
             self._start()
-        # Copied: the compressor's result keeps its whole worst-case buffer (the raw state's ~21 KB for ~0.6 KB packed),
-        # so a chunk's unwritten states took most of the main process's memory per row.
-        packed = bytes(memoryview(self.compressor.compress(raw)))
+        packed = compressed(self.compressor, raw)
         if raw:  # a test's stateless save: training on 2,000 of them crashed zstd
             self._see(packed)
         return packed
@@ -138,6 +142,7 @@ class Store:
     An archive's states, packed, in the facts database (table states) under (run, row); it acts like a list of them
     (b"" once freed). A new save's state waits in memory until its chunk's facts are written (journal.py takes it
     then, in the same transaction), so a crashed chunk leaves none behind.
+    A store of no database (a trip's small world, in a worker) packs without a dictionary: one could only come from, and go to, the machine's default file.
     """
 
     def __init__(self, connection):
@@ -146,8 +151,8 @@ class Store:
         self.alive = Column(bool)
         self.waiting = {}  # save -> packed state not yet written
 
-    def append(self, packed, key):
-        self.waiting[len(self.keys)] = packed
+    def append(self, raw, key):
+        self.waiting[len(self.keys)] = pack(raw) if self.connection else compressed(zstd.ZstdCompressor(level=LEVEL), raw)
         self.refer(key)
 
     def refer(self, key):
