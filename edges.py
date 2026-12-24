@@ -9,9 +9,8 @@ list stays unnamed, and what the map can't tell apart (a cave from its door) isn
 
 An amount is counted from nothing, not from what the asked saves hold, and a row that lends nothing says a crossing opens by itself: a plan believes it.
 Where every live save holds something, that could be the key, so no such row is written.
-A lowered byte that isn't a supply can break a save, and is then named as if the lock needed it.
 
-A row is a facts.Question by its fields, and unsettled beside them. It is a maybe until a save that earned the thing gets through. Without a goal it says what was asked of
+A row is a facts.Question by its fields, and two beside them: unsettled, and held_less: how many real saves with less than it names were asked too and didn't gainsay it, 0: there were none. It is a maybe until a save that earned the thing gets through. Without a goal it says what was asked of
 a room in vain: so many frames, and in unsettled the rooms somebody did get to, how often, without an answer to what that takes. None there: nobody got out, which isn't "no way".
 
 How often it may be wrong: an answer names a thing that does nothing in 1 of 20 askings at most (dreams.WRONG), and a room that can't say is asked again, on fresh buttons,
@@ -39,7 +38,7 @@ from dreams import CANT_SAY, HELD, NOTHING, Question
 from places import room_of
 
 BATCH = 50  # tries a room gets before the rooms are compared again
-WINS = next(n for n in range(1, 100) if dreams.chance_of(n, 0) <= dreams.WRONG / dreams.NEEDS)  # somebody got out: fewer couldn't clear the bar an answer has to
+WINS = next(n for n in range(1, 100) if dreams.chance_of(n, 0) <= dreams.WRONG / dreams.NEEDS)  # saves: fewer couldn't clear the bar an answer has to
 WAIT = 0  # the button that presses none (controls.actions)
 
 
@@ -135,8 +134,8 @@ class Room:
 
 
 def price(tries, wins, frames_a_try=None):
-    """The frames an answer costs where tries brought wins: WINS of them, and as many tries again for something lent alone and for nothing lent."""
-    return WINS * tries / wins * 3 * (frames_a_try or dreams.STEPS * FRAMES_PER_STEP)
+    """The frames an answer costs where tries brought wins: WINS of them, and as many tries again for something lent alone, for nothing lent, and for both on real saves."""
+    return WINS * tries / wins * 5 * (frames_a_try or dreams.STEPS * FRAMES_PER_STEP)
 
 
 def cheapest(rooms):
@@ -155,13 +154,15 @@ def ask(archive, settings, stood_in, at_frames, seed, most_frames, map_=map, say
     """The rows (facts.Question's fields) of asking the archive's rooms, the likely cheapest answer first, until another batch could go over most_frames; an answer begun
     is finished. All frames played are in them."""
     live = np.flatnonzero(archive.active.view())
+    if not len(live):
+        raise ValueError("no live save to ask")
     saves = collections.defaultdict(list)
     for i, place in zip(live.tolist(), archive.places.at(live).tolist()):
         saves[room_of(place)].append(i)
     (least, most), known = hoarded(archive, live), frozenset(stood_in)
     starts = lambda room: tuple(Start(room, known, dreams.Start(None, archive.state(i), archive.positions[i], settings, archive.anchors)) for i in saves[room])
-    rooms = {room: Room(question_of(room, known, starts(room), least, most), known) for room in beside_unknown(saves, known)}
-    say(f"{len(rooms)} of {len(saves)} rooms have an unknown one beside them; a first round is at most {len(rooms) * BATCH * dreams.STEPS * FRAMES_PER_STEP / 1e6:.0f}M frames, unless somebody gets out")
+    rooms = {room: Room(question_of(room, known, starts(room), least, most), known) for room in beside_unknown(saves, known) if len(saves[room]) >= WINS}
+    say(f"{len(rooms)} of {len(saves)} rooms have an unknown one beside them and the {WINS} saves an answer takes; a first round is at most {len(rooms) * BATCH * dreams.STEPS * FRAMES_PER_STEP / 1e6:.0f}M frames, unless somebody gets out")
     return asked(rooms, at_frames, seed, most_frames, map_, say)
 
 
@@ -187,8 +188,8 @@ def asked(rooms, at_frames, seed, most_frames, map_, say):
         room.wins, room.tries, room.frames, room.spent, spent = room.wins + wins, room.tries + BATCH, room.frames + frames, room.spent + frames, spent + frames
         room.got_out |= bool(wins)
         for goal, count in reached(room.wins):
-            if count >= WINS and room.tries >= room.again.get(goal, 0):
-                say(f"{spent / 1e6:.1f}M  {name} -> {goal}: {count} of {room.tries} got there, asking what it needs for about {price(room.tries, count, room.spent / room.tries) * 2 / 3 / 1e6:.1f}M a suspect")
+            if len({win.start for win in room.wins if win.where == goal}) >= WINS and room.tries >= room.again.get(goal, 0):
+                say(f"{spent / 1e6:.1f}M  {name} -> {goal}: {count} of {room.tries} got there, asking what it needs for about {price(room.tries, count, room.spent / room.tries) * 4 / 5 / 1e6:.1f}M a suspect")
                 answer = dreams.answered(room.question._replace(opened=functools.partial(in_room, name, goal)), seed, [win for win in room.wins if win.where == goal], room.tries, 0, map_)
                 about = {"at_frames": at_frames, "start": name, "goal": goal}
                 found = opened_rows(answer, room.frames * count // len(room.wins))
@@ -215,11 +216,11 @@ def opened_rows(answer, frames):
     """What an answer says to a plan: a row for each thing that alone was enough, one without needs if it opens by itself (frames: its share of what the wins took), none if it can't say."""
     if answer.said == NOTHING:
         return [_row(frames=frames, passes_without=answer.wins_with_nothing)]
-    return [_row(maybe.lent, maybe.spent, maybe.frames, maybe.through, maybe.frames_unchanged, maybe.through_unchanged) for maybe in answer.maybes]
+    return [_row(maybe.lent, maybe.spent, maybe.frames, maybe.through, maybe.frames_unchanged, maybe.through_unchanged, maybe.held_less) for maybe in answer.maybes]
 
 
-def _row(lent=(), spent=(), frames=0, passes=0, frames_without=0, passes_without=0, unsettled=()):
-    return {"lent": dict(lent), "spent": dict(spent), "frames": frames, "passes": passes, "frames_without": frames_without, "passes_without": passes_without, "unsettled": list(unsettled)}
+def _row(lent=(), spent=(), frames=0, passes=0, frames_without=0, passes_without=0, held_less=0, unsettled=()):
+    return {"lent": dict(lent), "spent": dict(spent), "frames": frames, "passes": passes, "frames_without": frames_without, "passes_without": passes_without, "held_less": held_less, "unsettled": list(unsettled)}
 
 
 # --- a stored run ---
@@ -235,10 +236,11 @@ def main():
     args = parser.parse_args()
     import facts
     import workers
-    run, archive, settings, _ = dreams.opened_start(args.start)
+    run, archive, settings, connection = dreams.opened_start(args.start)
     stood_in = rooms_until(facts.reader(args.history), run, int(archive.rows[len(archive.rows) - 1]))
+    at_frames, = connection.execute("SELECT at_frames FROM tallies WHERE run = ?", (run,)).fetchone()
     with workers.pool(args.cores) as pool:
-        rows = ask(archive, settings, stood_in, 0, args.seed, args.frames, functools.partial(pool.map, chunksize=math.ceil(BATCH / args.cores / 2)), functools.partial(print, flush=True))
+        rows = ask(archive, settings, stood_in, at_frames, args.seed, args.frames, functools.partial(pool.map, chunksize=math.ceil(BATCH / args.cores / 2)), functools.partial(print, flush=True))
     with Path(args.rows).open("a") as file:
         file.writelines(json.dumps(row) + "\n" for row in rows)
 

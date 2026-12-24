@@ -134,6 +134,31 @@ def test_a_need_that_some_already_meet_is_named_with_the_other(own):
     assert [maybe.lent for maybe in asked(lambda m: m[SHOTS] >= 5 and m[KEY] > 0, "opens", CARRIES, own=own, level=EMPTY).maybes] == [{SHOTS: 5, KEY: 1}]
 
 
+FRAGILE, BESIDE = 6, 7  # a byte that breaks her when it is lowered below the one beside it
+
+
+def test_a_need_that_only_the_lowering_made_isnt_named():
+    beside = [0] * 6 + [3] * 14
+    row = asked(lambda m: m[FRAGILE] >= m[BESIDE], "opens", ({FRAGILE: np.array([9])},), own={FRAGILE: beside, BESIDE: beside}, level={FRAGILE: 0})
+    answer, = row.doubtful
+    assert row.said == CANT_SAY and dreams.clear(answer) and (answer.lent, answer.held_less) == ({FRAGILE: 3}, 6) and answer.through_as_they_are > 0
+
+
+def test_real_saves_that_hold_less_and_dont_get_there_leave_a_need_standing():
+    maybe, = asked(lambda m: m[SHOTS] >= 5, "opens", CARRIES, own={SHOTS: [0, 3, 9, 4] * 5}, level=EMPTY).maybes
+    assert (maybe.lent, maybe.held_less, maybe.through_as_they_are) == ({SHOTS: 5}, 15, 0) and maybe.frames_as_they_are > maybe.frames
+
+
+def test_of_two_that_each_will_do_one_stands_though_some_get_there_by_the_other():
+    row = asked(lambda m: m[SHOTS] >= 5 or m[KEY] > 0, "opens", CARRIES, own={KEY: [0, 1] * 10}, level=EMPTY)
+    assert {SHOTS: 5} in [maybe.lent for maybe in row.maybes] or {KEY: 1} in [maybe.lent for maybe in row.maybes]
+
+
+def test_where_nobody_holds_less_a_need_is_marked_unchecked():
+    maybe, = asked(lambda m: m[SHOTS] >= 5, "opens", CARRIES, own={SHOTS: [9] * 20}, level=EMPTY).maybes
+    assert maybe.held_less == 0
+
+
 def test_what_every_copy_held_may_be_the_key():
     """So it isn't said to open by itself."""
     row = asked(lambda m: m[KEY] > 0, "opens", ({SHOTS: np.array([99])},), level={SHOTS: 0, KEY: 1})
@@ -255,6 +280,8 @@ def test_nobody_to_ask_and_nothing_to_ask_are_refused():
         asked(lambda m: True, starts=0)
     with pytest.raises(ValueError, match="there already"):
         asked(lambda m: True, opened=lambda m: True)
+    with pytest.raises(ValueError, match="nothing to lend"):
+        asked(lambda m: True, offers=())
 
 
 def test_the_same_question_brings_the_same_row_however_its_tries_are_spread():

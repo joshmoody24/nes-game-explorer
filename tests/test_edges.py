@@ -100,7 +100,7 @@ def test_no_round_is_begun_that_could_go_over_the_frames_given():
 
 def test_an_answer_is_likelier_dear_the_longer_nothing_comes():
     assert edges.price(100, 1) == 2 * edges.price(50, 1) == 4 * edges.price(50, 2)
-    assert edges.price(100, 1, 10) == edges.WINS * 100 * 3 * 10
+    assert edges.price(100, 1, 10) == edges.WINS * 100 * 5 * 10
 
 
 def test_only_rooms_beside_an_unknown_one_are_asked():
@@ -231,6 +231,8 @@ def test_a_run_is_asked_from_its_saves_and_its_own_hoard_list(monkeypatch):
         archive.offer(("scroll", k, 0, 16 * k, 0), blank, held, parent=k - 1, position=(256 * k, 0))
     archive.retire(2)
     monkeypatch.setattr(edges, "asked", lambda rooms, *rest: (rooms, rest))
+    assert edges.ask(archive, "settings", {("room", 1, 0)}, 5, 6, 7, map, lambda line: None)[0] == {}  # one save is too few for an answer
+    monkeypatch.setattr(edges, "WINS", 1)
     stood_in = {("room", x, y) for x in (-1, 0, 1) for y in (-1, 0, 1)}
     found, rest = edges.ask(archive, "settings", stood_in, 5, 6, 7, map, say := lambda line: None)
     (name, room), = found.items()
@@ -248,8 +250,8 @@ def test_a_start_sees_from_its_room(monkeypatch):
 
 def test_seven_wins_are_enough_to_ask(monkeypatch):
     one, seen = rooms(LOCKED), []
-    way = dreams.Win(0, ("room", BEHIND, 0), {f"{SHOTS}": (0, 9, 5)}, False)
-    monkeypatch.setattr(dreams, "played", lambda *_: ([way] * 7, 1000))
+    ways = [dreams.Win(k, ("room", BEHIND, 0), {f"{SHOTS}": (0, 9, 5)}, False) for k in range(7)]
+    monkeypatch.setattr(dreams, "played", lambda *_: (ways, 1000))
     monkeypatch.setattr(dreams, "answered", lambda question, seed, wins, tries, *_: seen.append((len(wins), tries)) or dreams.Row("", "", "", 1, 1, 0, 1, dreams.NOTHING, [], [], [], "", tries, 7, 7, 0))
     edges.asked(one, 0, 1, edges.BATCH * dreams.STEPS * FRAMES_PER_STEP, map, lambda line: None)
     assert edges.WINS == 7 and seen == [(7, edges.BATCH)]
@@ -301,3 +303,58 @@ def test_a_need_is_asked_of_one_way_out_at_a_time(monkeypatch):
     ask(forked(lambda m: m[SHOTS] >= 5), 400_000)
     behind = [edges.Sight(None, ("room", BEHIND, way), KNOWN, LOCKED) for way in (0, 1)]
     assert {tuple(bool(opened(sight)) for sight in behind) for opened in asked} == {(True, False), (False, True)}
+
+
+def test_wins_of_fewer_saves_than_an_answer_takes_ask_nothing(monkeypatch):
+    one = rooms(LOCKED)
+    one[LOCKED].wins = [dreams.Win(k % (edges.WINS - 1), ("room", BEHIND, 0), {f"{SHOTS}": (0, 9, 5)}, False) for k in range(100)]
+    monkeypatch.setattr(dreams, "played", lambda *_: ([], 1000))
+    monkeypatch.setattr(dreams, "answered", None)
+    row, = edges.asked(one, 0, 1, edges.BATCH * dreams.STEPS * FRAMES_PER_STEP, map, lambda line: None)
+    assert row["unsettled"] == [(("room", BEHIND, 0), 100)]
+
+
+def test_no_live_save_is_refused_in_words():
+    with pytest.raises(ValueError, match="no live save"):
+        edges.ask(Archive(states=Store(None), hoard_list=f"{SHOTS}"), None, set(), 0, 1, 1)
+
+
+class Toll(Corridor):
+    """The wall takes 5 to 7 shots by luck; what copies did is noted under the shots each began with: (level, then lent)."""
+    def changed(self, values):
+        return super().changed(values)._replace(falls_back=(*(self.falls_back or ()), values.get(SHOTS)))
+
+    def press(self, button):
+        after = World.press(self, button)
+        NOTED.append((self.falls_back, 4, None))
+        if after.memory_[X] != BEHIND or self.memory_[X] == BEHIND:
+            return after
+        toll = 5 + self.memory_[LUCK] % 3
+        NOTED.append((self.falls_back, 0, toll))
+        return after._replace(memory_=(*after.memory_[:SHOTS], after.memory_[SHOTS] - toll, *after.memory_[SHOTS + 1:]))
+
+    def place(self):
+        return ("room", self.memory_[X], 0, 0)
+
+    def lasts(self, test):
+        NOTED.append((self.falls_back, 180, None))
+        return test(self.memory()), 180
+
+
+NOTED = []
+
+
+def test_a_whole_row_is_what_the_world_counted():
+    """Two saves hold the shots and slip through as they are; the others lack them."""
+    NOTED.clear()
+    saves = tuple(At(LOCKED, Toll(tuple({X: WALL - 1, SHOTS: 9 * (k < 2), LUCK: 1 + k}.get(byte, 0) for byte in range(20)), lambda m: m[SHOTS] >= 7, ())) for k in range(20))
+    question = edges.question_of(LOCKED, KNOWN, saves, {f"{SHOTS}": 0}, {f"{SHOTS}": 9})
+    wins = [dreams.Win(k, ("room", BEHIND, 0), {f"{SHOTS}": (0, 9, 8)}, False) for k in range(20)]
+    answer = dreams.answered(question, 1, wins, 200, 0, map)
+    frames = lambda *began: sum(cost for who, cost, _ in NOTED if who == began)
+    tolls = [toll for who, _, toll in NOTED if who == (0, 8) and toll]
+    row, = edges.opened_rows(answer, 1)
+    assert row == {"lent": {f"{SHOTS}": 8}, "spent": {f"{SHOTS}": min(tolls)}, "frames": frames(0, 8), "passes": len(tolls),
+                   "frames_without": frames(0), "passes_without": 0, "held_less": 18, "unsettled": []}
+    assert min(tolls) < max(tolls) and len(tolls) > 20 and frames(0, 8) != frames(0)
+    assert answer.frames == sum(cost for _, cost, _ in NOTED)

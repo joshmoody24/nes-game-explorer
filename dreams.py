@@ -12,6 +12,8 @@ pressed, until nothing more can go. What many saves needed, and the least of it 
 unchanged beside it: a row names an amount only by the tries that had that much.
 Saves that hold different amounts of a thing would answer different questions, so copies can be put at one level first (Question.level); without a level,
 ask only saves that lack the thing.
+Lowering a byte that isn't a supply can break a save, which then seems to need it. So real saves that hold less than an answer names are asked too, nothing lowered:
+if they get there and lending doesn't clearly help them, it is no answer. Where such a byte stands beside a true need, that need too may end as "can't say".
 Taking away needs no question of its own: the putting back is that.
 
 An answer is only ever a maybe. Not asked here: whether a save that earned the thing could bring it (NOT_ASKED). The proof is a real save that does.
@@ -92,6 +94,9 @@ class Maybe(NamedTuple):
     tries: int
     frames: int
     frames_unchanged: int
+    held_less: int = 0  # real saves with less than lent that were asked as they are, 0: nobody had less, so it is unchecked whether the lowering made the need
+    through_as_they_are: int = 0
+    frames_as_they_are: int = 0
 
 
 class Row(NamedTuple):
@@ -199,9 +204,9 @@ class Pair(NamedTuple):
     spent: dict | None  # {byte: how much of it was used up}, if she got there
 
 
-def beside_nothing(question, seed, things, tries, k):
-    """The Pair of try k with things. tries: how many found the things, which makes these draws of their own."""
-    luck, start = np.random.default_rng((seed, k, tries)), k % len(question.starts)
+def beside_nothing(question, seed, things, tries, asking, k):
+    """The Pair of try k with things. tries: how many found the things, asking: which time things are lent alone; both make these draws of their own."""
+    luck, start = np.random.default_rng((seed, k, tries, asking)), k % len(question.starts)
     moment, presses = question.begin(start), even_odds(luck, STEPS)
     lent = moment.changed(things)
     there, frames = arrives(lent, presses, question.opened)
@@ -238,15 +243,28 @@ def opens_by_itself(wins):
     return 2 * sum(2 * sum(each) > len(each) for each in bare.values()) >= len(bare)
 
 
-def compared(question, seed, things, votes, tries, map_):
+def compared(question, seed, things, votes, tries, map_, asking=0):
     """The Maybe that things would be, by as many tries as found them."""
-    pairs, ahead = list(map_(functools.partial(beside_nothing, question, seed, things, tries), range(tries))), collections.Counter()
+    pairs, ahead = list(map_(functools.partial(beside_nothing, question, seed, things, tries, asking), range(tries))), collections.Counter()
     for pair in pairs:
         ahead[pair.start] += pair.got_there - pair.unchanged
     ups, downs = [start for start, n in ahead.items() if n > 0], sum(n < 0 for n in ahead.values())
     through = [pair.spent for pair in pairs if pair.got_there]
     return Maybe(things, votes, len(ups), downs, lines([question.starts[start] for start in ups]), {byte: min((spent[byte] for spent in through), default=0) for byte in things},
                  chance_of(len(ups), downs), len(through), sum(pair.unchanged for pair in pairs), len(pairs), sum(pair.frames for pair in pairs), sum(pair.frames_unchanged for pair in pairs))
+
+
+def clear(maybe):
+    return maybe.chance <= WRONG / NEEDS
+
+
+def checked(question, seed, maybe, map_):
+    """(maybe with what real saves did that hold less than it names, whether it holds beside them). Without a level nothing was lowered: the unchanged were real."""
+    short = tuple(start for start in question.starts if any(start.begin().memory()[byte] < value for byte, value in maybe.lent.items())) if question.level else ()
+    if not short or not clear(maybe):
+        return maybe, clear(maybe)
+    real = compared(question._replace(starts=short, level={}), seed, maybe.lent, 0, maybe.tries, map_, asking=1)
+    return maybe._replace(held_less=len(short), through_as_they_are=real.through_unchanged, frames_as_they_are=real.frames + real.frames_unchanged), clear(real) or not real.through_unchanged
 
 
 def lines(starts):
@@ -263,6 +281,8 @@ def dream(question, seed, map_=map):
     """The Row a question brings. map_: a pool's map spreads the tries over its processes, with the same result."""
     if not question.starts:
         raise ValueError(f"nobody stands there: {question.about}")
+    if not question.offers:
+        raise ValueError(f"nothing to lend: {question.about}")
     if any(question.opened(question.begin(start).memory()) for start in range(len(question.starts))):
         raise ValueError(f"some are there already: {question.about}")
     wins, tries, frames = [], 0, 0
@@ -277,12 +297,12 @@ def answered(question, seed, wins, tries, frames, map_):
     """The Row, once tries brought wins and took frames: what they needed is lent alone, as many tries again."""
     asked = [] if opens_by_itself(wins) else suspects(wins)
     moves = [things for things, explained in asked if 2 * sum(win.moves_her for win in explained) >= len(explained)]
-    answers = [compared(question, seed, things, len({win.start for win in explained}), tries, map_) for things, explained in asked if things not in moves]
-    held = [a.chance <= WRONG / NEEDS for a in answers]
-    said = SILENT if not wins else (HELD if any(question.level.values()) else NOTHING) if not asked else MAYBE if any(held) else CANT_SAY
+    answers = [checked(question, seed, compared(question, seed, things, len({win.start for win in explained}), tries, map_), map_) for things, explained in asked if things not in moves]
+    maybes, doubtful = ([answer for answer, holds in answers if holds is wanted] for wanted in (True, False))
+    said = SILENT if not wins else (HELD if any(question.level.values()) else NOTHING) if not asked else MAYBE if maybes else CANT_SAY
     return Row(question.kind, question.about, question.judge, seed, len(question.starts), lines(question.starts), len(set().union(*question.offers)), said,
-               [a for a, holds in zip(answers, held) if holds], [a for a, holds in zip(answers, held) if not holds], [sorted(things) for things in moves], NOT_ASKED, tries, len(wins), sum(not win.needed for win in wins),
-               frames + sum(a.frames + a.frames_unchanged for a in answers))
+               maybes, doubtful, [sorted(things) for things in moves], NOT_ASKED, tries, len(wins), sum(not win.needed for win in wins),
+               frames + sum(a.frames + a.frames_unchanged + a.frames_as_they_are for a, _ in answers))
 
 
 def price(kind, rows):
