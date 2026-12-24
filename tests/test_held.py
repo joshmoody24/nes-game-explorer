@@ -6,6 +6,7 @@ import pytest
 
 import json
 
+import explorers
 import held
 from archive import Archive
 from held import ALL
@@ -253,6 +254,7 @@ def test_rows_from_before_stand_and_a_chunk_without_them_is_said_to_be_missed(mo
     assert table == before and said == ["held: the 2M frames since the last rows aren't counted"]
     rows, _ = held.report(table, a, 3 * MILLION, None, ())
     assert held.loaded(rows)["missiles", 5, ALL][1] == 100 and quiet(held.loaded(rows), 3)
+    assert "since 1M" in held.said(held.loaded(rows), 3 * MILLION, rows["since"])[0]
 
 
 def test_rows_that_cannot_be_made_to_begin_with_are_a_line_and_the_run_goes_on(monkeypatch):
@@ -261,6 +263,36 @@ def test_rows_that_cannot_be_made_to_begin_with_are_a_line_and_the_run_goes_on(m
     assert table is None and "NO ROWS to begin with" in said[0]
     rows, said = held.report(table, archive([save()]), MILLION, None, ())
     assert held.loaded(rows) and rows["since"] == MILLION
+
+
+def test_only_things_the_run_trusts_or_lists_as_items_are_counted_and_only_where_something_holds_them(monkeypatch):
+    monkeypatch.setattr(held, "trusted", lambda archive: {MISSILES})
+    rows = at(archive([save(ice=128, varia=32)] * 3), 1)
+    assert not any(what == "energy" for what, *_ in rows) and all(most for _, most, _ in rows.values())
+    assert ("ice beam", 1, "varia") in rows and ("varia", 1, "ice beam") not in rows
+
+
+def test_an_unnamed_bit_is_named_by_its_byte_and_bit_and_a_counter_by_its_byte():
+    assert [held.label(entry) for entry in ("4216&2", "4217&255", "4219&255", "9&255", "9")] == ["byte 4216&2", "missiles", "energy tanks", "byte 9", "byte 9"]
+
+
+def test_many_losses_of_one_thing_are_counted_after_the_first_few():
+    bits = ",".join(f"4216&{1 << k}" for k in range(8))
+    a = archive([(40, *[1] * 8)] * 100 + [(1, *[1] * 8)] * 1000, hoard_list=f"{ENERGY},{bits}")
+    first = at(a, 1)
+    lose(a, range(100))
+    text = lines(at(a, 2, first), 2, "")
+    assert text[0].endswith("9 nearly gone") and text[-1] == "and 2 more nearly gone: energy 2" and "since 0M" not in text[0]
+
+
+@pytest.mark.parametrize("gone, said", [(6, "NOT COUNTED from now: "), (8, "NOT COUNTED from now: ")])
+def test_what_stops_being_counted_is_told_by_name_a_few_at_a_time(gone, said):
+    bits = ",".join(f"4216&{1 << k}" for k in range(8))
+    a = archive([(5, *[1] * 8)] * 10, hoard_list=f"{ENERGY},{bits}")
+    first = at(a, 1)
+    relist(a, f"{ENERGY},{','.join(f'4216&{1 << k}' for k in range(8 - gone))}" if gone < 8 else ENERGY)
+    text = lines(at(a, 2, first), 2, "NOT COUNTED")[0]
+    assert text.count(", ") == min(gone, held.SHOWN) - 1 and text.endswith(f"and {gone - held.SHOWN} more") == (gone > held.SHOWN)
 
 
 def test_a_loss_among_a_group_that_is_itself_nearly_gone_is_the_groups_loss_said_once():
@@ -274,3 +306,10 @@ def test_a_loss_among_a_group_that_is_itself_nearly_gone_is_the_groups_loss_said
 def test_a_stored_run_says_its_kills_are_not_counted(monkeypatch):
     monkeypatch.setattr(held, "GAME", SimpleNamespace(names=NAMES, milestones={"kraid killed": lambda memory: True}))
     assert "NOT COUNTED from now: kraid killed" in lines(at(archive([save()] * 5), 1), 1, "NOT COUNTED")[0]
+
+
+def test_pressing_says_for_each_style_whether_a_button_is_still_pressed_in_batches_too():
+    choices = np.array(actions(True)[:pickable(actions(True))]) & ~TURBO
+    down_lost = np.where((choices & button_mask("DOWN")) > 0, -30.0, 0.0).astype(np.float16).tobytes()
+    assert explorers.pressing([None, down_lost, np.zeros(len(choices), np.float16).tobytes()])["DOWN"].tolist() == [True, False, True]
+    assert explorers.pressing([None] * 10_001)["DOWN"].shape == (10_001,)

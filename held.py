@@ -79,7 +79,7 @@ def counts(live, wanted):
     seen = {(what, at, among) for what, amount in amounts.items() for at in ([1] if what.startswith(PRESSING) else cuts(amount)) for among in members
             if among != what and not (at == 1 and what in groups and among in groups and what > among)}
     found = {row: count(*row) for row in seen}
-    return {row: count(*row) for row in wanted} | {row: n for row, n in found.items() if n or row in wanted}
+    return {row: count(*row) for row in wanted} | {row: n for row, n in found.items() if n}
 
 
 def trouble(now, most):
