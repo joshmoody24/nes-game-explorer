@@ -14254,3 +14254,10 @@ Asked because 5 missiles, lent without the energy to stand at a red door, got 3 
   - In 14 of the 300 the two rules differ, and in all 14 the player came back within a screen of where he died, which isn't to be marked. The old rule marked the dungeon door he took later. In 4 of them he died again, and only the new rule marks that second restart.
   - Mario's restarts are still missed, as before: he starts again by himself, without a wait.
   - Not checked: marks already stored in older Zelda runs keep the old mistake; Zelda deaths that the explorer gets through by itself (none in these tries); a wait in the middle of a door's own slide, where the player moves only afterwards (none seen).
+
+## Changing memory to learn what a byte is: pushing it finds the player's position, 6 of 6; two other probes failed (Dec 24, afternoon; tag: marks first, placebo, the winning rule changed once after a miss and played again on other saves, a few of which may overlap; Metroid, Zelda, Mario; ~/metroid-work/ram-dreams)
+- **Push a byte by 8, press nothing: the true position stays pushed and its copies follow it.** First rule missed (3 of 6, 5 asked). "The byte most others follow" got 6 of 6, picked from groups of 19 to 97 bytes. Not compared with contingency.py yet.
+- **Lowest value ever seen, count deaths:** Metroid's energy came first (4 of 7 died, untouched 0 of 7), but the next byte had 3 of 7; Zelda can't say. Missed.
+- **"A change that lasts is a real supply":** failed; so does nearly everything else on the lists (16 of 16 junk in Metroid, 44 of 49 in Zelda).
+- **Find the ending by changing one byte (0 to 24):** 0 of 3 games.
+- Changed states stayed in throwaway processes. 19 ideas on one page there (IDEAS-RAM.md).
