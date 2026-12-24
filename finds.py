@@ -2,6 +2,7 @@
 from typing import NamedTuple
 
 import hoard
+from game_position import scroll_at
 from listening import lasting_holdings
 import marks
 from nes import world_position
@@ -35,7 +36,7 @@ def take_in(archive, emulator, settings, segment, noted=lambda save: None):
         if outcome:
             memory = emulator.memory(state)
             hoard.count(archive.tally, start_memory, memory, room_of(place))
-            player = (None, None) if position is None else world_position(position, emulator.scroll(state), memory, settings)
+            player = (None, None) if position is None else world_position(position, scroll_at(settings.game_position, position, emulator.scroll(state)), memory, settings)
             taken.append(Taken(len(archive.places) - 1, outcome == "new", state, memory, player, length - begun - 1))
             noted(taken[-1])
     return taken

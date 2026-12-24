@@ -4,6 +4,7 @@ import numpy as np
 
 import facts
 import game
+import game_position
 import pack_facts
 import states
 from viewer import pictures, queries, server
@@ -68,6 +69,22 @@ def test_the_reference_map_is_fitted_to_the_main_copy_and_names_the_others(tmp_p
     fit = queries.reference_fit(queries.History(connection, run))
     assert (round(fit["room_w"]), round(fit["room_h"]), round(fit["left"]), round(fit["top"])) == (256, 240, 1000 - 128, -500 - 120)
     assert [(c["rooms_x"], c["rooms_y"]) for c in fit["other_copies"]] == [(-19, 1)]
+
+
+def test_layers_that_lie_far_apart_are_drawn_side_by_side(tmp_path):
+    model = game_position.Model((game_position.Axis(40, 1), None), (43,))
+    connection = facts.connect(tmp_path / "facts.sqlite")
+    ground, cave = model.patch((1,)), model.patch((2,))
+    at = [(ground[0] + 300, ground[1] + 20), (ground[0] + 900, ground[1] + 100), (cave[0] + 100, cave[1] + 50)]
+    summaries = []
+    for policy in ({}, {"game_position": model.text()}):
+        run = facts.new_run(connection, "test", policy=policy)
+        with connection:
+            facts.append(connection, "saves", {"run": [run] * 3, "row": [0, 1, 2], "x": [0] * 3, "y": [0] * 3, "player_x": [x for x, _ in at], "player_y": [y for _, y in at]})
+        summaries.append(queries.summary(queries.History(connection, run))["patches"])
+    assert summaries[0] == []
+    drawn = [(x + p["shift"][0], y + p["shift"][1]) for x, y in at for p in summaries[1] if p["patch"] == [x // p["size"][0], y // p["size"][1]]]
+    assert drawn == [(12, 4), (612, 84), (884, 2)]  # the ground 624 px wide, a screen of nothing, the cave
 
 
 def test_the_history_of_a_run_nobody_looks_at_is_let_go(tmp_path, monkeypatch):

@@ -13310,6 +13310,7 @@ Mario wasn't looked at.
 For --proven-stays, junk listed is too low: those files don't say which bytes in doubt fell more often than they rose, and it would list them.
 
 - **Mark missed:** no real supply may leave once proven. Mario's lives do, in one run, at one moment (two seeds): tries raise them nearly as often as they lower them. Today loses them at twice as many judgings.
+- **Known limit (found in review):** what tries raise about as readily as they lower can be called junk with this option on. Mario's lives and power do that (107 moves one way, 104 the other), and health that comes back by itself or a shot that recharges would too. In Metroid energy and missiles are far from it (at worst 4 rises to 31 falls). Not mended: work on this option has stopped.
 - **Without the tries' question** nothing real is lost, but Zelda's pause flag (224) stays for 12 more judgings. It was proven while kept saves had only seen it set.
 - **Metroid's timer (byte 44)** was proven by luck in a rehearsal of the long run with the first build, and 1,945 of 1,962 contests that lost a plainly better save came from it (counted by the keeper). Its counts say it goes up and stays, because kept saves mostly saw it set. Such a byte is now junk when tries move it both ways: at once in all 10 stored judgings of it (tries lowered it 26-106 times, raised it 14-96 times). The rule was chosen on these. On P2, not used for choosing (8 judgings, 1M-17M frames), it lost nothing real and took junk listed from 314 to 280, but 44 was no candidate there: **the cure for 44 is not yet confirmed on fresh data.**
 - A proof at the cap (+21) outlives one mild contrary judging (32 falls to 14 rises is -12).
@@ -13333,6 +13334,34 @@ For --proven-stays, junk listed is too low: those files don't say which bytes in
 - Energy is counted in tens here, as the byte is stored. P3's own archive wasn't judged again yet when this was written.
 
 **Checks:** quick tests; twelve deliberate breaks each fail a test; a fifth of the made-up runs that compare live with replayed play with it; on 032e359 refA and refB unchanged. The timer mend (a35fb53) had passed its own tests and test_chain's quick ones when this was written; its full check is the structure gate's.
+
+## Position given at the start: filing again is gone, and a young run's bytes can't be trusted (Dec 23 evening; tag: 5 Zelda runs replayed, about 100 looks at stored runs; F1's history broke off after 20M, Z2's after 40M, Z1's after 80M at a cap on disk writes; branch position-simple, --game-position, off by default)
+
+How a run by the game's own position works now: `find_game_position.py` finds the bytes in any stored run, and a new run is given them at its start and keeps them. Before, a run looked for them itself and filed every save again at each new answer.
+
+- **What filing again dropped** (Zelda, seeds 301-305, first filing at 5M frames, every save of that moment played again from power-on): 37-41% of the live saves, all but one of about 10,100 caught while the screen slid to the next. No item set was lost. 1-7 screens of 63-73 were held only by dropped saves; all were held again at 60M, and so were 71-78% of the 16 px spots. The bigger fault was the lost routes: some live saves couldn't be played from power-on any more.
+- **Finding the bytes:** two draws of 200K steps each, at the same moment of a run. Wrong = over 1 point more of the steps misplaced or merged than by the best bytes known, on play from grown runs.
+
+| run | both draws the same, and wrong | the draws differ, or nothing found | both the same, and right |
+|---|---|---|---|
+| Metroid OR3 | 5, 10, 20M | 40, 80M | 104M |
+| Metroid P1 | 5, 10, 20M | 40, 80, 160M | |
+| Metroid F1 | 5M | 10M | 20M |
+| Zelda Z1 | 5M | 10, 20, 40M | 80M |
+| Zelda Z2 | | 5M | 10, 20, 40M |
+| Mario S1 | 1.25M | | 2.5 to 80M |
+| Mario, four more runs | one at 10M | | three at 10M |
+
+  - A wrong answer here merges 2-65% of the steps. The worst single look (Z1, 40M, one draw of two) took a junk byte: 24-62% misplaced. The tool now looks twice for that reason; I added it after seeing this table, so the table is no test of it.
+  - Frames say little about age: P1 held 2,360 live saves at 160M, F1 25,650 at 20M.
+- **A rule for a run that finds its bytes itself FAILS its written mark:** "stop when two looks at doubling ages file the newest play alike", no wrong bytes accepted in any history. It accepted wrong ones in three of six: OR3 at 10M, P1 at 40M, Z1 at 10M. A run can't see what it hasn't reached. So run.py doesn't scout.
+- **What a run can see later:** its share of "one spot, two pictures" doesn't tell right (1.0-3.4%) from wrong (1.7-10%) in Zelda. A fresh look at the same later play does, in 11 recordings of 11, but those looks were all right themselves.
+- **If the layer byte (cave or ground, which level) is missing:** Zelda merges 2-4% of its steps, but 82-97% of those in caves; Mario 39-86%. The exact picture as the layer splits 45-96%.
+- **Cost:** on the same 600 tries -0.4% instructions a step in Metroid, +0.3% in Zelda (within the error), and tries are over 90% of a chunk's work. The 11% a frame first seen in Metroid was load: two pairs of whole chunks counted by instructions (20M frames, seeds 78, 79) give +2.4% and +4.5%, while the two runs without it differ from each other by 7%: the arms play in different rooms. Two pairs can't show it is under 2%; the same tries say it is about 0.
+- **The mark for a try that died and started over** (suite forks refuse such a pass) is back, by the rule of respawn/RULES.md. Metroid 149 deaths marked and none missed; Zelda none marked in 200 tries, but 2 of 3 dungeon doors after a wait are, wrongly, and a fork then refuses a true pass; Mario's restarts are missed, since he starts again by himself. Measured on the code before this one, with the same rule.
+- **Stored now**, by the tool, from the oldest run of each game (Z1 5.6B frames, F1 4.2B, S1): zelda/, metroid/ and smb/position.txt, for `--game-position stored`. Mario's own answer still merges 4-5% of steps in two recordings: levels that share a map.
+- **Not tested:** any long run on this code. Metroid's bytes on ground older than F1's. Whether starting from known bytes gets a run further: that is what the 300M-frame Zelda run is for.
+- **Scripts:** ~/metroid-work/position-simple (draws/ages.py, looks.py, selfcheck.py, dropped.py, cost/); marks in MARKS.md there.
 
 ## --item-age from power-on to the first shaft: no slowdown shown, 28 duels won and 19 lost, though it moves about 15% of the tries there. Beyond the shaft it is still unknown (Dec 23 20:40; tag: Metroid from power-on, 906aa79 with it against without, one suite race of an hour on the thinkpad, marks first; ~/metroid-work/harm/play)
 
@@ -13429,3 +13458,19 @@ Corrected on the way: "2 passes in 41 forks" is the first shaft from OR3's archi
 - z 2.86, the bar 2.71, stopped by the tool's own rule after 6 rounds.
 - It drops the lines' habits, and these lines have lost SELECT. OR3's own run stood there from 200M to 533M frames.
 - **Not a reason to turn it on by itself:** one start and one spot, where main never passes. Its harm elsewhere is still unknown (the entry on its duels, above). In the pair's shorter forks (9.5M frames, new keep rule) it got through in 1 of 4, learned actions in 3 of 4.
+
+## Three more keep rules for the strong saves a weak one beats, and none is built: no one formula for "strong" or for room serves every place (Dec 23 ~20:00; tag: pretend games beside --item-age, 400 fresh seeds a world and arm, 200 for LIFT_ROOM; stopped after 8 to 10 of 27 worlds; ~/metroid-work/strong, errands/HANDOVER.md)
+
+LIFT_ROOM is the pretend lift with the real fault: the weak hold room for 100 missiles, the strong for 95. SMALL_ROOM's door asks for just those 5. Middle tries over those of the same set without the rule; bold: p < 0.005.
+
+| rule | LIFT_ROOM | STRONG_BOSSES | STRONG_FAR | SMALL_ROOM, without junk | BOSS_PAYS, FAR_KEY, TWO_BOSSES |
+|---|---|---|---|---|---|
+| --proven-health, against main | the same: 198 of 200 never won | the same | the same | **0.77x**, the same | BOSS_PAYS **0.79x**, else the same |
+| main's winner, and beside it the strongest (energy x shots) with the same items but for counters, against main | **all won, 622 tries** | **1.20x** | **1.21x** | 1.11x, **1.26x** | no difference shown |
+| the same, the winner by energy x shots too, against --proven-health | **all won, 652** | **1.35x** | **1.49x** | **1.19x, 1.26x** | no difference shown |
+| that, and nobody beside the winner, against --proven-health | **199 won, 514** | **1.35x** | not played | **8.8x, 9.0x** | no difference shown |
+
+- **Multiplying is what costs in STRONG_BOSSES,** not the extra save: 281 tries with it and without it.
+- **Counting items are the trouble, not only missile room:** byte 4230 goes up when a red door is shot open, so a save that spent its missiles there beats every armed one, anywhere (119 of 119 armed saves lost at the Bombs' door in one fork with a learned "fire a missile" action). In two forks without it most there lost to saves back with the Bombs, a real item: 164, against 10 by the opened door.
+- **Errands in the first pretend lift, counted:** of 32,000 tries 16,000 were errands' turns; in 87% of those nobody was sent; 145 tries began at the strong saves beyond the wall, the only ones that can win. Three other ways to aim them won 2 or 3 of 24 games, today's 1, awake extra saves 24.
+- Decided (Josh, Dec 23): no further keep rule; a record of what helps where, learned from fair tests, is being designed instead.

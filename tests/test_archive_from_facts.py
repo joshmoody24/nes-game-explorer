@@ -133,7 +133,7 @@ def test_a_saves_button_odds_survive_a_compact_file_and_start_saves(tmp_path, ca
         replay.compact(connection, source, tmp_path / "small.sqlite")
         connection = facts.connect(tmp_path / "small.sqlite")
         states.use(connection)
-    archive = imported(connection, Emulator(os.environ["QUICKNES_CORE"], ROM), Settings(), Archive(states=Store(connection), run=source + 1), source)
+    archive = imported(connection, Emulator(os.environ["QUICKNES_CORE"], ROM), Settings(), Archive(states=Store(connection), run=source + 1), source).archive
     assert archive.styles.view().tolist() == odds
     assert connection.execute("SELECT count(*) FROM temp.sqlite_master").fetchone() == (0,), "kept in memory as long as the run"
     said = capsys.readouterr().err

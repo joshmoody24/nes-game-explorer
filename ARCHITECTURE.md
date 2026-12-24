@@ -19,6 +19,7 @@ True of the commit it sits in: whoever moves a decision changes this page with i
 | `places.py`, `nes.py` | what a place is called, from position and memory | who is kept or chosen |
 | `contingency.py` | which bytes hold the player's position, by pressing buttons at a run's start | places, saves |
 | `reckoning.py` | where the camera is in the world, and when that isn't sure | places, saves |
+| `game_position.py` | the same from the bytes in which the game keeps it, for a run that is given them (`--game-position`) | places, saves |
 | `keep.py`, `history.py` | who stays at a place; what pruned saves still turn away | tries, the emulator, files *(tested)* |
 | `choice.py` | which save is next | how a try is played *(tested)* |
 | `listening.py` | whether the game listens to the buttons: a freeze and what was picked up in it, when START is due, the end; whether a rise of a supply lasts, and so what a save holds of a proven one | places, saves |
