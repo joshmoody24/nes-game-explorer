@@ -1,9 +1,11 @@
 """The list of starts (known_starts.py, <game>/starts.toml): which file each hard spot is asked from, and what is said and made where it isn't there."""
 import dataclasses
+from types import SimpleNamespace
 
 import pytest
 
 import known_starts
+import marks
 import nes
 import starts
 import suite
@@ -122,6 +124,12 @@ def test_starts_are_made_and_then_asked_who_is_past_already(machine, monkeypatch
         suite.make_starts_of("game", (), None)
     suite.make_starts_of("game", ("another case",), None)  # not asked for
     suite.refuse_passed({"name": "case"}, tmp_path / "gone.sqlite"), suite.refuse_passed({"name": "case"}, tmp_path / "run.state")  # nothing to ask
+
+
+def test_a_save_is_past_already_when_it_looks_so_now_and_stands_there(monkeypatch):
+    monkeypatch.setattr(marks, "stands", lambda emulator, state, case: state != "a jump's top")
+    case, emulator = {"looks_past": lambda memory: memory != "this side"}, SimpleNamespace(memory=lambda state: state)
+    assert [marks.is_past(emulator, state, case) for state in ("beyond", "a jump's top", "this side")] == [True, False, False]
 
 
 def test_an_arms_own_start_takes_the_states_of_ours(machine, monkeypatch, tmp_path):
