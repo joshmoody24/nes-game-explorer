@@ -25,6 +25,7 @@ Numbers and reports are in FINDINGS.
 
 | idea | why | first step |
 |---|---|---|
+| A readable map of the game (J: a core goal) | which room, with which thing, opens which ground, how sure: an output for people, and what errands plan over | dreams name openings with the Bombs; missiles don't show the red doors yet, and that's a fault of ours to find, not of the idea | why do dreams miss red doors, link by link; then a first table from dreams and real play |
 | The whole graph: needs that chain (J) | errands plan one hop; "get High Jump, then the lock" takes two | after dreams give needs: plan over them, Kraid-then-Ridley as the known case |
 | A small world that opens and closes by itself (J: incubator) | a plain one failed at P1's edge and worked at F4's (one seed); one that knows the map the other way round | only if errands fail in the crowd |
 | One place that says what a byte is (J: the 54 "supplies") | lists of 4-7 real bytes for 58-130; sees Zelda's sword | second opinion for "what is a supply", three yeses instead of one |
@@ -57,7 +58,7 @@ Numbers and reports are in FINDINGS.
 ## Waiting for something else
 
 - **Prove a supply by lending it** (J: dreaming): fails as a general second question (Zelda and Mario: 8 of 16 real cases kept, 7 of 22 junk stopped). Left: ask only the bytes a button spends whether their last one is missed, on
-  junk it hasn't seen; and mend the judge's "less of it", which sets missiles to 0 and gets 255. Waits for the higher bar's verdict.
+  junk it hasn't seen; and mend the judge's "less of it", which sets missiles to 0 and gets 255. The higher bar (branch honest-supplies) missed its marks and won't do this alone: what still passes answers yes for real (FINDINGS "A bar that grows"). Its recorded judgings are kept to test on.
 - **What a supply is worth against another** (J: learned value): measure it by lending, 30 energy against 30 missiles. Waits for a clean list of supplies.
 - **A trained player for short trips** (J): the one thing it did better was shortening a route, 367 steps to 67. Waits until trips are the cost.
 - **Worth = work saved; lean saves; space saves by difficulty** (J, Dec 21). Waits for the keep rule.

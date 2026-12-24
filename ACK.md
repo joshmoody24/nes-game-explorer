@@ -14,6 +14,8 @@ None right now.
 
 ## Not yet acknowledged
 
+- **Dec 23: a higher bar for proving supplies parked, not merged** (branch honest-supplies, c1ca026: 1,000 to 1 times the number of bytes asked). It nearly clears grown Metroid of false supplies, but it missed its marks: with --proven-stays 21 -> 11
+  in Metroid, 22 -> 13 in Mario, and a few real supplies come later or not at all. 1004 and 1020 pass it: firing really lowers them. It comes back if the next kind of proof needs it. Ordinary runs don't change with it. FINDINGS "A bar that grows with the bytes asked".
 - **Dec 23: "work songs" dropped (tries that loop a made-up tune of random buttons; branch work-songs, never merged).** Good on P1's doors and at Kraid, but it missed both marks on a second history (F1's door 3 of 6 forks, p 0.023 against a mark of 0.01; Kraid x0.6).
   The looping wasn't what helped. What was left without it, --odd-tries (hold one random button, or press at even odds), does better and is still open: it held up in normal play from whole archives, where --even-draw failed (FINDINGS "--odd-tries holds up"). FINDINGS "Work songs dropped".
 - **Dec 23: two ideas for spending tries where they matter dropped, each by its own test; dreaming is NOT dropped.** *Resting near a front*: middle gain 10 energy, mark 150. *Dreaming* (your idea): alive, being tested as a hint for where new
