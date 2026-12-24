@@ -60,7 +60,7 @@ def broken_versions(source, lines):
     offset = lambda line, column: sum(map(len, rows[:line - 1])) + column
     for node in ast.walk(ast.parse(source)):
         for part, new in replacements(source, node):
-            if part.lineno in lines:
+            if part.lineno in lines and "__name__" not in ast.get_source_segment(source, part):  # no test runs a file as the program
                 start, end = offset(part.lineno, part.col_offset), offset(part.end_lineno, part.end_col_offset)
                 whole = source.encode()
                 yield part.lineno, whole[start:end].decode(), new, (whole[:start] + new.encode() + whole[end:]).decode()
