@@ -314,7 +314,7 @@ def begun(script, database, monkeypatch):
     monkeypatch.setattr(go_explore.Forgetting, "AT_LEAST", 5)
     monkeypatch.setattr(supplies, "supply_test", lambda *_: lambda listed: {byte: judged.normal(size=(judged.integers(0, 4), len(supplies.QUESTIONS))) for byte in listed})  # the made-up game cannot run the probe tries
     monkeypatch.setattr(supplies.Evidence, "proven", lambda self: {b for b in script.supply_bytes if judged.random() < 0.5})  # its counts make no supply of these
-    monkeypatch.setattr(hoard, "hoard_list", lambda tally, freezes, items=(), junk=(), proven=None:
+    monkeypatch.setattr(hoard, "hoard_list", lambda tally, freezes, items=(), junk=(), proven=None, staying=():
                         ",".join([script.hoard_list, *hoard.item_listing(tally, items)]))
     monkeypatch.setattr(hoard, "item_bytes", lambda tally, freezes, in_play=(): sorted({int(b) for f in freezes for b in f if int(b) in listed} - set(in_play)))
     monkeypatch.setattr(go_explore, "RUNS", database.parent / "runs")
@@ -322,7 +322,7 @@ def begun(script, database, monkeypatch):
     facts.new_run(connection, "replayed equals live")
     states.use(connection)
     order = lambda chunk: [NAME, "--segments", "40", "--workers", "2", "--seed", str(script.seed), "--chunk", str(chunk), "--run-id", "1", "--resume", "1",
-                           "--keep-saves", KEEP, "--facts", str(database)] + (["--item-age"] if script.seed % 3 == 0 else ["--proven-health"]) + BARE_WARD[script.seed % len(BARE_WARD)]
+                           "--keep-saves", KEEP, "--facts", str(database)] + (["--item-age"] if script.seed % 3 == 0 else ["--proven-health"]) + (["--supplies-stay"] if script.seed % 5 == 0 else []) + BARE_WARD[script.seed % len(BARE_WARD)]
     settings = go_explore.parse_arguments(order(0))[1]
     start = game.save()
     archive = Archive(states=states.Store(connection), run=1)
@@ -414,6 +414,21 @@ def test_the_archive_replayed_from_the_facts_is_the_live_one(seed, tmp_path, mon
     finally:
         states.use(None)
         connection.close()
+
+
+@pytest.mark.parametrize("option", ["supplies_stay", "proven_stays"])
+@pytest.mark.parametrize("on", [True, False])
+def test_a_chunk_learns_its_hoard_list_by_the_runs_option(tmp_path, monkeypatch, option, on):
+    """An option that never reaches relearn_keep changes nothing, and nobody would notice."""
+    explorer, connection, order = begun(Script(1), tmp_path / "facts.sqlite", monkeypatch)
+    handed, relearn_keep = [], go_explore.relearn_keep
+    monkeypatch.setattr(go_explore, "relearn_keep", lambda *args, **options: (handed.append(options[option]), relearn_keep(*args, **options))[1])
+    try:
+        go_explore.take_order(explorer, order(0) + [f"--{option.replace('_', '-')}"] * on)
+    finally:
+        states.use(None)
+        connection.close()
+    assert set(handed) == {on}
 
 
 def ruled(rule, monkeypatch):

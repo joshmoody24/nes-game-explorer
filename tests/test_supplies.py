@@ -170,11 +170,12 @@ def test_a_supply_that_turns_out_to_be_junk_loses_its_mark(monkeypatch):
         go_explore.relearn_keep(archive, Settings(), explorers, emulator, set(), [], set(), (), proven_health=True)
         lists.append(archive.hoard_list)
     assert lists[0] == "1+,2" and lists[-1] == "1,2"
-@pytest.mark.parametrize("supplies_stay, says_later, raised_later, later", [
-    (True, [], 2, "1"), (False, [], 2, ""),  # P3's missiles: kept saves refilled them more than half as often as they spent them
-    (True, [FIRED] * 24, 2, "1"), (True, [NOTHING] * 24, 2, ""),  # asked again though its counts have dropped it
-    (True, [FIRED] * 24, 300, "")])  # Zelda's pause flag, proven when kept saves had only seen it set: tries raise it as readily
-def test_a_supply_proven_while_listed_stays_after_a_resume_until_trying_it_says_otherwise(monkeypatch, supplies_stay, says_later, raised_later, later):
+
+
+@pytest.fixture
+def relearned(monkeypatch):
+    """Relearns the hoard list of an archive as byte 1's counts, what trying it says and how many of 300 tries raised it give it: (the list, the bytes asked about).
+    Between two calls the run is resumed from its facts."""
     import go_explore
     import replay
     import workers
@@ -182,24 +183,44 @@ def test_a_supply_proven_while_listed_stays_after_a_resume_until_trying_it_says_
     emulator, connection = workers.emulator(), facts.connect(":memory:")
     run, size, rooms = facts.new_run(connection, "test"), len(emulator.memory()), [("room", x, 0) for x in range(3)]
     explorers = SimpleNamespace(spare=lambda: contextlib.nullcontext(SimpleNamespace(map=map)), relearned=lambda *_: None)
-    archive = Archive(states=states.Store(connection), run=run)
-    archive.tally = hoard.new_tally(np.zeros(size, np.uint8)) | {"steps": 10_000, "away": dict.fromkeys(rooms, np.ones(size, bool))}
-
-    def relearned(archive, up, down, says, raised):
-        archive.tally["up"][1], archive.tally["down"][1], archive.tally["small"][1] = up, down, up + down
-        monkeypatch.setattr(supplies, "moments", lambda emulator, archive, listed, *_: (
-            dict.fromkeys(listed, says), dict.fromkeys(listed, (0, 9)), dict.fromkeys(listed, (300, raised))))
-        monkeypatch.setattr(supplies, "answers", lambda settings, asked: asked[4])
-        go_explore.relearn_keep(archive, Settings(), explorers, emulator, set(), [], {}, (), supplies_stay=supplies_stay)
-        return archive.hoard_list
-    assert relearned(archive, 100, 201, [FIRED] * 24, 2) == "1"
+    tally = hoard.new_tally(np.zeros(size, np.uint8)) | {"steps": 10_000, "away": dict.fromkeys(rooms, np.ones(size, bool))}
     packed = lambda kept: zlib.compress(pickle.dumps(kept))
-    judge = archive.supply_verdicts
-    connection.execute("INSERT INTO tallies (run, at_frames, tally, evidence) VALUES (?, 9, ?, ?)",
-                       (run, packed(archive.tally), packed({"supply_verdicts": (judge.questions, judge.odds, judge.made)})))
-    resumed = Archive(states=states.Store(connection), run=run, hoard_list=archive.hoard_list)
-    replay.load_the_rest(connection, run, resumed)
-    assert relearned(resumed, 208, 400, says_later, raised_later) == later
+    judge = Evidence()
+
+    def relearn(up, down, says, raised, items=(), **options):
+        nonlocal judge
+        tally["up"][1], tally["down"][1], tally["small"][1], asked = up, down, up + down, []
+        connection.execute("INSERT OR REPLACE INTO tallies (run, at_frames, tally, evidence) VALUES (?, 9, ?, ?)",
+                           (run, packed(tally), packed({"supply_verdicts": (judge.questions, judge.odds, judge.made)})))
+        archive = Archive(states=states.Store(connection), run=run)
+        replay.load_the_rest(connection, run, archive)
+        judge = archive.supply_verdicts
+        monkeypatch.setattr(supplies, "moments", lambda emulator, archive, listed, *_: (
+            asked.extend(listed) or dict.fromkeys(listed, says), dict.fromkeys(listed, (0, 9)), dict.fromkeys(listed, (300, raised))))
+        monkeypatch.setattr(supplies, "answers", lambda settings, question: question[4])
+        go_explore.relearn_keep(archive, Settings(), explorers, emulator, set(), [], {}, items, **options)
+        return archive.hoard_list, asked
+    return relearn
+
+
+LISTED, DROPPED = (100, 201), (208, 400)  # rises and falls: spent twice as often as refilled, and 1.92 times
+
+
+@pytest.mark.parametrize("supplies_stay, says, says_later, raised_later, later", [
+    (True, [FIRED] * 24, [], 2, "1"), (False, [FIRED] * 24, [], 2, ""),  # P3's missiles
+    (True, [FIRED] * 4, [], 2, ""),  # never proven
+    (True, [FIRED] * 24, [FIRED] * 24, 2, "1"), (True, [FIRED] * 24, [NOTHING] * 24, 2, ""),  # asked again though its counts have dropped it
+    (True, [FIRED] * 24, [NOTHING] * 8, 2, ""),  # no longer proven, not junk either
+    (True, [FIRED] * 24, [FIRED] * 24, 300, "")])  # Zelda's pause flag, proven when kept saves had only seen it set: tries raise it as readily
+def test_a_supply_proven_while_listed_stays_after_a_resume_until_trying_it_says_otherwise(relearned, supplies_stay, says, says_later, raised_later, later):
+    assert relearned(*LISTED, says, 300, supplies_stay=supplies_stay) == ("1", [1])  # which way tries move it isn't held against a byte its counts list
+    asked = [1] if supplies_stay and len(says) == 24 else []  # only what is proven costs more questions
+    assert relearned(*DROPPED, says_later, raised_later, supplies_stay=supplies_stay) == (later, asked)
+
+
+def test_a_proven_supply_found_to_be_an_item_is_no_longer_judged_as_a_supply(relearned):
+    relearned(*LISTED, [FIRED] * 24, 2, supplies_stay=True)
+    assert relearned(*DROPPED, [NOTHING] * 24, 2, items=(1,), supplies_stay=True) == (",".join(hoard.item_entries(1)), [])
 
 
 @pytest.mark.parametrize("moved, must_prove, verdict", [
