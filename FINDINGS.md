@@ -13867,3 +13867,44 @@ P1 961M got a skill 2 of 2, F4 2 of 3 one form earlier; doors can't be measured 
 **Not checked:** energy and placebos with fresh seeds, F4 at the last form, full suite, refA/refB, a second reader. Known hole: a game that counts its display down by itself would still pass it off as health.
 
 **What carries over to cards (solver/DESIGN.md):** a card says "press this, then that is true". To know that the press did it: (1) the same moments without the press; (2) places where the press did nothing, all over the map; (3) one line of play is one witness (Routes.ends); (4) choose on one half, count on the other; (5) try from a few steps around the save, not only from its own spot. And ready to use: "B if missiles are on, else SELECT, B" as the card for red doors.
+
+## Is a wall's answer true? Stand-ins (Dec 24, 02:20; tag: throwaway copies of stored saves of P1, OR3, F1, Zelda; 21 answers whose truth was known; ~/metroid-work/ask-walls/t)
+
+Asking a wall by changed bytes also gives lies: the lift's bytes, a block that overwrites memory, the state of going through a door. This is a way to judge an answer afterwards, with no address and no game fact in the rule.
+
+**The rule.** (1) Give the wall's saves everything a real holder of the thing carries, and beside them everything its nearest double without it carries: the first must get further in clearly more pairs. (2) Put the holder's goods in four pictures back on a wall save's own line and lead her in, counting only stretches after which she still has it: three walks must arrive.
+
+**Verdict: safe, but not solved.** No false answer came out true and no true one false, but only 3 of 11 true answers were confirmed (mark: 8). The other 8 are "can't say".
+
+| wall | named bytes | known to be | at the wall: pairs with it further, without it further (of) | placebo pairs | walks that kept it and arrived | walks that arrived anyhow | verdict |
+|---|---|---|---|---|---|---|---|
+| bombed-floor | 4216=17,19,21,145 | true | 183, 0 (200) | 0 v 0 | 17 of 20 | not asked | TRUE: needs it, the thing itself |
+| red-door | 4217=5,6,7,8,9 | true | 13, 0 (200) | 0 v 0 | 3 of 40 | not asked | TRUE: needs it, the thing itself |
+| red-door | 270=1 | switch | 6, 10 (200) | 0 v 7 | not asked | not asked | FALSE: a real holder's company undoes it |
+| red-door-f1 | 4217=5,6,7,8,9 | true | 13, 0 (200) | 0 v 0 | 7 of 20 | not asked | TRUE: needs it, the thing itself |
+| bombs-3-16-p1 | 4216=17,19,21,145 | true | 18, 0 (200) | 0 v 0 | 0 of 80 | 0 of 80 | can't say: true at the wall, but 0 of 80 bring it, 0 of 80 arrive anyhow |
+| bombs-3-16-or3 | 4216=17 | true | 17, 0 (200) | 0 v 0 | 0 of 80 | 0 of 80 | can't say: true at the wall, but 0 of 80 bring it, 0 of 80 arrive anyhow |
+| bombs-3-16-or3 | 86=1 | false | 4, 0 (4) | 0 v 2 | not asked | not asked | can't say: stand-ins not sane |
+| kraid | 263=9 | true | 133, 56 (200) | 98 v 63 | 0 of 80 | 8 of 80 | can't say: true at the wall, but 0 of 80 bring it, 8 of 80 arrive anyhow |
+| p1x-8137M/71449 | 815=0,1,2,129,130 | false | 189, 0 (200) | 0 v 0 | not asked | not asked | can't say: stand-ins not sane, the thing itself |
+| p1x-8137M/2838 | 812=1 | false | 107, 45 (193) | 34 v 46 | 0 of 80 | 26 of 40 | FALSE: she can't bring it, 26 arrive and none of 80 that must hold on to it |
+| p1x-8137M/2838 | 813=35,66,68,70,79,212 | false | 18, 2 (20) | 11 v 4 | not asked | not asked | can't say |
+| p1x-8137M/2838 | 803=0 | false | 129, 47 (200) | 51 v 41 | 0 of 80 | 23 of 40 | FALSE: she can't bring it, 23 arrive and none of 80 that must hold on to it |
+| p1x-8137M/70680 | 1385=0 | false | 0, 0 (200) | 0 v 0 | not asked | not asked | FALSE: a real holder's company undoes it |
+| p1x-8137M/70680 | 1368=84+1369=0 | false | no holder |  | not asked | not asked | FALSE: a mix no save ever had, 36 expected by chance |
+| p1x-8137M/70680 | 1448=80,84,220+1449=0 | false | no holder |  | not asked | not asked | unproven: a mix no save has had, 0.4 expected by chance |
+| p1x-8137M/784 | 1481=0+1482=1,2 | false | no holder |  | not asked | not asked | FALSE: a mix no save ever had, 10 expected by chance |
+| zelda-door | 1646=1,2,3,4,5 | true | 20, 0 (177) | 0 v 0 | 0 of 80 | 0 of 80 | can't say: true at the wall, but 0 of 80 bring it, 0 of 80 arrive anyhow |
+| zelda-cave-27 | 1624=1,2,3,4 | true | 16, 0 (21) | 0 v 0 | 0 of 80 | 1 of 80 | can't say: true at the wall, but 0 of 80 bring it, 1 of 80 arrive anyhow |
+| zelda-cave-2c | 1624=1,2,3,4 | true | 11, 0 (21) | 0 v 0 | not asked | not asked | can't say |
+| zelda-cave | 1624=1,2,3,4 | true | 13, 0 (21) | 0 v 0 | 0 of 80 | 0 of 80 | can't say: true at the wall, but 0 of 80 bring it, 0 of 80 arrive anyhow |
+| zelda-cave | 1624=1,2,3,4+1647=33,34 | true | 1, 0 (1) | 0 v 0 | not asked | not asked | can't say |
+
+- **The check at the wall isn't enough alone:** three of the four lift bytes pass it, for a real holder's lift byte does move the lift. Walking in threw out two of them; the third (815) stayed "can't say".
+- **What fails is the walk in:** at 6 of the 8 unconfirmed walls the thing works at the wall, but 0 to 8 of 80 walks get there at all. At the other two too few saves hold bombs (21 in all of Z2).
+- **Walk only with those who still have it:** a line's buttons come from a save that had nothing, so a stand-in shoots its bombs and missiles away. At P1's red door 0 of 16 arrived with 5 missiles, 4 of 16 with any; keeping only stretches after which she still had some, 3 of 40 walks brought them.
+- **Tries from few pairs are few coins:** with 12 pairs Kraid's placebo came to 270 v 182 tries, a 1 in 628 fluke if tries counted. The bet now counts pairs, up to 200. (Pairs from one run are still kin.)
+- **Mixes no save ever had can be thrown out by counting,** without play: 1368 = 84 with 1369 = 0, 36 expected by chance, none seen in 174,391 live saves. The same for the missile switch with 0 missiles: 776 expected, none seen.
+- **A thing nobody has found can't be named:** only values live saves hold are ever tried.
+
+**Not tested:** a third seed; any wall the rule wasn't built around; fresh walls of other kinds, placebo walls and the stuck walls of P1, F4 and Zelda. Seed 1 went into building the rule, which was changed several times on these same walls; only seed 2 is graded. The scripts for the next steps are written but have never run (HANDOVER.md there).
