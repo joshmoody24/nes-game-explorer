@@ -1,5 +1,8 @@
 """Which bytes are supplies (supplies.Evidence): what the answers add up to, where moments come from, what real saves say, and
 hoard.learn leaving junk out."""
+import contextlib
+import pickle
+import zlib
 from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 
@@ -146,6 +149,38 @@ def test_what_trying_a_supply_says_outranks_its_counts_and_doubt_goes_by_them(mo
     explorers = SimpleNamespace(spare=lambda: ThreadPoolExecutor(1), relearned=lambda *_: None)
     go_explore.relearn_keep(archive, Settings(), explorers, emulator, set(), [], set(), (), False, proven_stays=proven_stays)
     assert archive.hoard_list == left
+
+
+@pytest.mark.parametrize("supplies_stay, says_later, raised_later, later", [
+    (True, [], 2, "1"), (False, [], 2, ""),  # P3's missiles: kept saves refilled them more than half as often as they spent them
+    (True, [FIRED] * 24, 2, "1"), (True, [NOTHING] * 24, 2, ""),  # asked again though its counts have dropped it
+    (True, [FIRED] * 24, 300, "")])  # Zelda's pause flag, proven when kept saves had only seen it set: tries raise it as readily
+def test_a_supply_proven_while_listed_stays_after_a_resume_until_trying_it_says_otherwise(monkeypatch, supplies_stay, says_later, raised_later, later):
+    import go_explore
+    import replay
+    import workers
+    from archive import Archive
+    emulator, connection = workers.emulator(), facts.connect(":memory:")
+    run, size, rooms = facts.new_run(connection, "test"), len(emulator.memory()), [("room", x, 0) for x in range(3)]
+    explorers = SimpleNamespace(spare=lambda: contextlib.nullcontext(SimpleNamespace(map=map)), relearned=lambda *_: None)
+    archive = Archive(states=states.Store(connection), run=run)
+    archive.tally = hoard.new_tally(np.zeros(size, np.uint8)) | {"steps": 10_000, "away": dict.fromkeys(rooms, np.ones(size, bool))}
+
+    def relearned(archive, up, down, says, raised):
+        archive.tally["up"][1], archive.tally["down"][1], archive.tally["small"][1] = up, down, up + down
+        monkeypatch.setattr(supplies, "moments", lambda emulator, archive, listed, *_: (
+            dict.fromkeys(listed, says), dict.fromkeys(listed, (0, 9)), dict.fromkeys(listed, (300, raised))))
+        monkeypatch.setattr(supplies, "answers", lambda settings, asked: asked[4])
+        go_explore.relearn_keep(archive, Settings(), explorers, emulator, set(), [], {}, (), supplies_stay=supplies_stay)
+        return archive.hoard_list
+    assert relearned(archive, 100, 201, [FIRED] * 24, 2) == "1"
+    packed = lambda kept: zlib.compress(pickle.dumps(kept))
+    judge = archive.supply_verdicts
+    connection.execute("INSERT INTO tallies (run, at_frames, tally, evidence) VALUES (?, 9, ?, ?)",
+                       (run, packed(archive.tally), packed({"supply_verdicts": (judge.questions, judge.odds, judge.made)})))
+    resumed = Archive(states=states.Store(connection), run=run, hoard_list=archive.hoard_list)
+    replay.load_the_rest(connection, run, resumed)
+    assert relearned(resumed, 208, 400, says_later, raised_later) == later
 
 
 @pytest.mark.parametrize("moved, must_prove, verdict", [
