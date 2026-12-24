@@ -73,6 +73,8 @@ It landed switched off on Dec 24 by a bar written first: with it off nothing cha
 | Arrivals are weak | the first door was opened by a save with 2 energy | race with energy as a need |
 | The doubts of an answer are dropped inside a run | `edges.py` says how many saves got through and which held less; `asking.play`'s rows keep only what facts.Question has | columns for them, once somebody reads them |
 | `trip_steps` keeps columns no code reads | `supplies`, `found`, `why`; of `worked` only the count | drop them when the races are read |
+| Asking crowds out walking when nothing is told | two runs of 462M and 495M frames: asking took 42% of the frames, came first each time and started the wait anew; two turns each, 0 of 40 trips at the door (FINDINGS "Nothing told, twice more") | asking and walking each with a wait of its own |
+| Picking up something once done is priced like a road | energy 0.48M frames a time in truth, roads 0.03M (medians, P1) | a first price for each kind of card |
 | Frames spent pressing old roads again are in no row | they count as the crowd's, and as nobody's try | a column, or a row of their own |
 | Three breaks no test notices | a fork's journal without questions and trips; a stop during a turn that is ignored (dreams.py's share: "half needed it" at exactly half) | a test each |
 | Simpler still | a trip can hold several saves, a run sends one; the room sits among the needs (`cards.AT`); `goals.take_turn` prints, prices, asks and walks in one function | after the long test says it stays |
