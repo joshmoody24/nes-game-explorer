@@ -31,6 +31,13 @@ HIGHER_COUNTERS = "healthiest of nested items, a higher counter being more"  # s
 RULE = HIGHER_COUNTERS  # the one new saves are kept by; the others are only for replaying older runs
 
 
+class Health(NamedTuple):
+    """How healthy a save is (health), by what is compared first."""
+    items: int
+    proven_supplies: int
+    spendables: int
+
+
 def health(visit, hoard_list, rule):
     """How healthy a save is: the items it holds (hoard.items_held), their values added up, so that of two nested sets the one
     holding strictly more comes first (older rules only counted them), then the proven supplies all told (hoard.PROVEN: none
@@ -38,7 +45,7 @@ def health(visit, hoard_list, rule):
     items = hoard.items_held(visit.holdings, hoard_list)
     held = sum(value for _, value in items) if rule == HIGHER_COUNTERS else len(items)
     told = lambda entries: sum(visit.holdings[k] for k, _ in entries)
-    return held, told(hoard.proven_entries(hoard_list)), told(hoard.spendable_entries(hoard_list))
+    return Health(held, told(hoard.proven_entries(hoard_list)), told(hoard.spendable_entries(hoard_list)))
 
 
 def healthier(a, b, hoard_list, rule):
@@ -83,6 +90,21 @@ def contest(rule, visit, visits, hoard_list):
     competing = rivals(rule, visit, visits, hoard_list)
     kept_out = not all(healthier(visit, visits[k], hoard_list, rule) for k in competing)
     return kept_out, [] if kept_out else competing
+
+
+def kept_out_by(rule, visit, visits, hoard_list):
+    """The position in visits of the one that keeps visit out (contest), one that beats it if any does; None: none does."""
+    winners = [k for k in rivals(rule, visit, visits, hoard_list) if not healthier(visit, visits[k], hoard_list, rule)]
+    return next((k for k in winners if beats(visits[k], visit)), winners[0] if winners else None)
+
+
+def decided_by(rule, winner, loser, hoard_list):
+    """What let winner have loser's place, though loser holds more of something: (the first of Health's fields it leads in, the entry of
+    those it leads in most); None: they tie."""
+    lead = dict(zip(hoard.entries(hoard_list), map(operator.sub, winner.holdings, loser.holdings)))
+    counted = Health(hoard.item_entries_listed(hoard_list), [e for _, e in hoard.proven_entries(hoard_list)], [e for _, e in hoard.spendable_entries(hoard_list)])
+    ahead = zip(Health._fields, health(winner, hoard_list, rule), health(loser, hoard_list, rule), counted)
+    return next(((name, max(entries, key=lead.get)) for name, won, lost, entries in ahead if won != lost), None)
 
 
 def kept(visits, visit):

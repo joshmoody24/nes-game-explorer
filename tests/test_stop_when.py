@@ -73,7 +73,8 @@ def reaching(self):
         segment.milestones = {{"a step": (0, state, 1, None)}}
         yield worker, segment
 go_explore.Explorers.finished = reaching
-go_explore.GAME = go_explore.held.GAME = dataclasses.replace(go_explore.GAME, milestones={{"a step": lambda memory: True}})
+import losses
+go_explore.GAME = go_explore.held.GAME = losses.GAME = dataclasses.replace(go_explore.GAME, milestones={{"a step": lambda memory: True}})
 """
     said, _, folder = chunk(changed=false_again, options=())
     assert "MILESTONE a step" in said and any((folder / "milestones").iterdir())

@@ -13586,3 +13586,41 @@ A wall costs about 9-38M frames, 1-7 minutes on 9 busy cores.
 | 263 energy, 4217 missiles, 4216 items, 4215 tanks | stay in all, and change something | yes, as "hers" |
 
 **Not tested:** a second seed for any version 3 wall; a new wall for anything but bombs; asking inside a run; anything that needs more than 200 steps or a held button; F4's fronts.
+
+## Held against once held: every chunk prints what a run still has beside the most it ever had, and says loudly when it is nearly gone (Dec 23, 20:40-23:50; tag: stored runs replayed, live forks at Ridley and at the lift; marks first; ~/metroid-work/held)
+
+`held.py` reads the live saves at a chunk's end: who holds 1, 2, 4, 8 ... of each trusted supply (all saves, with each item, in how many rooms), each item, each boss kill, and which buttons their lines still press.
+Loud: under a tenth of the most at any chunk's end, an item or kill nobody holds any more, a button that nine in ten lines have lost. `losses.py` counts who lost a place to a save with less, and what decided. Neither changes how a run plays: refA and refB unchanged.
+
+**The known losses, would it have said so?**
+| loss | said | how early |
+|---|---|---|
+| P3: missiles off the list at 354M | "missiles 1+: 0 held, once 8,397" | at that chunk's end, 477M; it was found by hand at 944M |
+| P3: SELECT | 63 of the 5,353 saves with one item still press it | first chunk's end, 235M |
+| P1: SELECT, before its red door | 88 of the 6,656 sampled Long Beam holders press it | 1,090M |
+| P1: missiles off the list | "0 held, once 85,732" | at that chunk's end, 4,016M; they came back at about 4,941M |
+| OR3: the Ice Beam's strong saves | 24 with any energy, once 767 | 2,839M (counted by a stand-in with the same rule, not by held.py) |
+| OR3: its one save with 85 missile room | none held, once 1 | 1,516M (the same stand-in) |
+| Ridley's kills under the keep rule of Dec 22, 5 live forks | 50 to 368 kills made, 0 held, in every fork | at the end of the fork |
+| the same under today's rule, 4 live forks | 44 to 464 made, 1 to 3 held: no mark | |
+| strong saves at the lift out of Kraid's Lair, a live fork | **no loud mark.** The quiet line says about 1,250 stronger saves lost to more missile room | |
+
+- **It names the culprit.** Of Ridley's kills that were turned away under the old rule, the winners led by bytes 4879, 4895 and 4911: the junk found by hand on Dec 23.
+- **Why the lift isn't loud:** the mark asks whether a room (256 px) still holds one as strong. The strong saves stood in the lift's own room, below it.
+
+**How often does it cry wolf?** Built on P1, P3 and OR3; the others were held out.
+| run | chunks | marks for things nearly gone | of them gone for 3 chunks or more | marks for buttons |
+|---|---|---|---|---|
+| P1 | 53 | 6 | not counted | 2 |
+| P3 | 4 | 1 | not counted | 2 |
+| F1 (held out) | 55 | 11 | 7 | 7 |
+| Z1, Z2 (held out) | 52 | 0 | | not looked at |
+| S1 (held out) | 45 | 0: nothing to count, no trusted supply and no item | | not looked at |
+
+- The marks set before: at most 1 mark in 5 chunks (F1: 1 in 5 for things, but 1 in 3 with buttons: **missed**), and 2 in 3 of them lasting (F1: 7 of 11: **just missed**). The four short ones are strong saves hovering around a tenth.
+- One mend after looking at F1: a button counts as lost only for a group of a tenth of all saves or more. Before it F1 had 13 button marks, mostly newborn groups with one ancestor's habits. So F1's 7 are no longer held out.
+- For old runs the trusted supplies were named by hand (energy and missiles; Zelda's hearts, rupees and bombs), as their facts hold no verdicts.
+
+**Cost.** The table: 0.1 s for 16,000 saves, 0.4 s for 98,000, 1.8 s for 474,000; once a run has made a kill, reading every state adds about 16 us a save (8 s at 474,000). `losses.py`: 0.1 to 0.5% of the main process. It looks at one try in 32, and at every try that made a kill; looking at all took a tenth.
+
+**Limits.** Finds a worker drops by itself never reach the count: seed 1 made 257 kills and 11 were seen turned away. The counts of `losses.py` are gone if a chunk is killed, and stored runs don't have them. A byte the game doesn't name leaves the table when it leaves the list.

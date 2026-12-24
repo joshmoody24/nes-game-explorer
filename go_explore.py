@@ -23,6 +23,7 @@ import served
 from choice import Choice
 from finds import found_something, take_in
 from journal import Journal
+from losses import Losses
 from routes import ROOT
 import json
 import learned_skills
@@ -818,6 +819,7 @@ def explore_chunk(explorer, args, run_dir):
     acquired, freezes = acquired_so_far(connection, *sources), acquisition_freezes(connection, *sources)
     pending = set()  # see confirm_acquisitions
     reached = Counter()  # milestone -> tries that reached it
+    losses = None if args.fork else Losses(archive, emulator)
     in_play = archive.in_play  # see hoard.item_bytes
 
     def keep_note(save, number):
@@ -840,7 +842,7 @@ def explore_chunk(explorer, args, run_dir):
                     archive.adopt_anchor(look, origin)
                 gaps.extend(segment.gaps)
                 _, number, chosen_at = queued[worker_index].popleft()
-                kept = take_in(archive, emulator, settings, segment, lambda save: keep_note(save, number))
+                kept = take_in(archive, emulator, settings, segment, lambda save: keep_note(save, number), losses and losses.of(segment))
                 told = milestones.told(segment, kept, journal.frames(frames))
                 reached.update(told.get("milestones", ()))
                 if watched := segment.watched | told:  # per try: kept saves lose what a dominated save saw (a damaged Kraid that cost missiles)
@@ -914,7 +916,7 @@ def explore_chunk(explorer, args, run_dir):
     facts.update_run(connection, run, ended_at=facts.now(), outcome=outcome)
     print(json.dumps(final), flush=True)
     if held_now:
-        print("\n".join(held.said(held_now)), file=sys.stderr, flush=True)  # run.py drops stdout
+        print("\n".join(held.said(held_now) + losses.said()), file=sys.stderr, flush=True)  # run.py drops stdout
 
 
 def take_order(explorer, argv):

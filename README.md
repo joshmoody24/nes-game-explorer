@@ -13,6 +13,8 @@ on other games. `MILESTONES.md` has the evidence.
 `ARCHITECTURE.md` says how it works in seven sentences, which file decides what, and what our words mean. Around the core:
 
 - `go_explore.py` runs one chunk of exploring; `run.py` chains chunks into a full run (its docstring has the settings).
+- `held.py` prints after each chunk what the run still holds beside the most it ever held; look for NEARLY GONE and NEARLY LOST in the run's log.
+  `python held.py <facts> <run>` does the same for a stored run.
 - `grading.py` and `metroid/progress.py` say how far a run got. The search never sees them.
 - `tools/lanes` runs long benches from power-on, run by run.
 - `viewer/` is a web page over the facts: each run's tries on its map. Start it with `viewer/serve.sh` on the unit, then

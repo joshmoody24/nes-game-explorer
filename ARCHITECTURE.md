@@ -35,7 +35,7 @@ True of the commit it sits in: whoever moves a decision changes this page with i
 | `game.py` | what the explorer asks about a game; `metroid/`, `zelda/`, `smb/` answer | a game's facts (its default game is Metroid) |
 | `go_explore.py` | the order of all this within one chunk; which saves go when the run is over its cap (`Cap`) | |
 
-After each chunk `held.py` prints what the run still holds beside the most it ever held, loudly where it is nearly gone. Like `grading.py` it only reads.
+After each chunk `held.py` prints what the run still holds beside the most it ever held, loudly where it is nearly gone; `losses.py` counts, as the chunk goes, the saves that lost their place to one with less of a supply, and what decided. Like `grading.py` they only read.
 
 Tools stand around the core: `run.py` and `served.py` chain chunks into a run, `run_progress.py` and `playthrough.py` show how far it got; `trial.py` (`trial_fork.py`, `links.py`, `verdict.py`) asks whether one
 option is better; `suite.py` (`suite_fork.py`),
