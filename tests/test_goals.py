@@ -350,3 +350,9 @@ def test_an_arrival_its_buttons_dont_lead_to_is_refused(playing, monkeypatch):
 
 
 SAME = goals.same_again
+
+
+def test_a_row_told_by_hand_is_no_asking_of_hers():
+    told = facts.Question(1_000, room(0), room(1), {"9": 1}, {}, 5, 1, 5, 0)
+    assert asking.last_asked([]) == asking.last_asked([told]) == 0
+    assert asking.last_asked([told._replace(at_frames=300, goal=None, left={"tries": 50}), told]) == 300
