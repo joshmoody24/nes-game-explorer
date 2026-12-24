@@ -13,6 +13,7 @@ import facts
 import go_explore
 import states
 import suite_fork
+import wall
 from emulator import Emulator
 from explorers import ROM, Settings
 from nes import holdings
@@ -107,7 +108,7 @@ def test_what_a_run_does_otherwise_than_an_older_one_names_what_either_never_hea
     assert "place_grain" not in said and "freeze_items" not in said
 
 
-@pytest.mark.parametrize("policy, size", [({"place_grain": 0.5}, ["--place-grain", "0.5", "--game-position", ""]), ({"keep_saves": 9}, ["--place-grain", "1", "--game-position", ""]), (None, [])])
+@pytest.mark.parametrize("policy, size", [({"place_grain": 0.5}, ["--place-grain", "0.5", "--game-position", ""]), ({"keep_saves": 9}, ["--place-grain", "1", "--game-position", ""]), (None, ["--game-position", ""])])
 def test_a_fork_of_the_suite_is_told_the_place_size_of_its_starts_run(tmp_path, policy, size):
     """An arm from before --start-saves took the source's size plays F1's saves at its default else."""
     start = facts.connect(tmp_path / "f1-alone.sqlite")
@@ -115,6 +116,16 @@ def test_a_fork_of_the_suite_is_told_the_place_size_of_its_starts_run(tmp_path, 
     with start:
         facts.append(start, "saves", {"run": [run], "row": [0]})
     assert suite_fork.begin(None, str(tmp_path / "f1-alone.sqlite"), str(tmp_path / "facts.sqlite")) == (["--start-saves", str(run), *size], None)
+
+
+@pytest.mark.parametrize("policy", [{}, {"keep_saves": 9}, {"game_position": ""}])
+def test_going_on_from_a_run_without_position_bytes_has_none_though_the_games_new_runs_do(monkeypatch, policy):
+    """A run that noted no policy at all was played on by the bytes of today's new Zelda runs (code review Dec 24, afternoon)."""
+    game_now = dataclasses.replace(go_explore.game.current(), own_position=True)
+    monkeypatch.setattr(go_explore.game, "current", lambda: game_now)
+    position = lambda flags: go_explore.parse_arguments(["a run", *flags])[1].game_position
+    assert position([])
+    assert position(suite_fork.placed_as(policy)) == position(wall.flags_of(policy)) == ""
 
 
 @pytest.mark.parametrize("kind", ["alone", "run", "whole"])
