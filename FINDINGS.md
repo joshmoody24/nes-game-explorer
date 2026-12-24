@@ -14069,3 +14069,27 @@ buttons? Then the button stays while it goes on, and the try gets its steps agai
 - **Time:** about the same, 2.8-5.8 hours an arm with it, 2.9-5.5 without (seed 11 on slower cores).
 - **What it doesn't say:** nothing about Metroid or Mario over a long run, nothing past 300M frames. Whether any run finished a dungeon wasn't looked at. Two of the four runs with it still held no sword saves at 300M; without it three of four.
 - **The facts** are on the thinkpad, ~/explorer/runs/position-long (0.8 GB); scripts and results in ~/metroid-work/position-simple/long.
+
+## 2026-12-24: held.py again, as flat rows (held-rows)
+
+The first held.py (made-held, d0de229c) failed three reviews: supplies, items, kills and buttons each had a path of their own, and whatever a path couldn't count was dropped without a word.
+The new one turns everything into rows `(what, at least, among) -> [live saves now, the most, since when]` and never drops one; `None` is "not counted this chunk".
+Ten made-up losses are its tests (`tests/test_held.py`, from `held-round3.md`); all pass, and a version that cuts amounts by doubling or doesn't ask again for rows it once had fails 4 to 8 of them.
+Replayed over the old owner's three stored runs (supplies named by hand, 263 and 4217, as those facts hold no verdicts), on the code of fa3abb4:
+`tools/job add ... -- tools/dev python -u replay.py <facts> 1 263,4217 <run>.jsonl`, then `table.py` (both in /home/josh/metroid-work/held2).
+
+P1.jsonl
+F1.jsonl
+P3.jsonl
+| run | chunks | marks at first sight, new rows | marks at first sight, old things + buttons | loud, new | loud, old | lasting, new | lasting, old | named things told not counted, new | rows at the end | largest outcome (KB) | most seconds a chunk | first chunk end where missiles are told (frames) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| P3 | 4 | 0 | 3 | 0 | 2 | 0 | 2 | 3 | 704 | 43 | 0.13 | 477,164,056 |
+| P1 | 53 | 6 | 10 | 5 | 5 | 3 | 2 | 3 | 3,734 | 235 | 0.96 | 4,016,584,104 |
+| F1 | 55 | 7 | 19 | 6 | 13 | 5 | 9 | 2 | 7,295 | 450 | 6.92 | None |
+
+- A mark is one thing (a supply, item or button) nearly gone for as many chunks in a row as any of its rows is. The old columns are d0de229c's, kills and buttons together; "told not counted" are things that left the list or can't be looked at (these stored runs have no kills: they are told once).
+- P3's and P1's missiles are told at the same chunk ends as d0de229c: 477,164,056 and 4,016,584,104 frames. F1's false alarms fall from 19 first-sight marks to 7 (13 to 6 loud, 9 to 5 lasting), P1's from 10 to 6.
+- The old buttons marks of F1 and P3 are gone on purpose: a group whose lines never pressed a button (DOWN among long beam holders, 0.1% from the group's first chunk) hasn't lost it; and a group under a tenth of the live saves is "not counted" for buttons, as its lines share one ancestor's habits.
+- The rows grow with things times groups (F1: 150 things, 142 groups, 7,295 rows, 450 KB in the run's outcome, up to 7 s a chunk while the unit was busy), and are flat from about the 36th chunk. None is dropped; this is the cost of "no row ever vanishes".
+- Not watched, said in the docstring: single rooms, groups of three items (pairs are), kills of a stored run.
+- Live equals replayed (`test_the_archive_replayed_from_the_facts_is_the_live_one`: the rows of the last chunk are the stored run's, but kills); refA and refB unchanged; full suite 1,032 passed.
