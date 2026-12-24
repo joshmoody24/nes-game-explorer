@@ -13670,3 +13670,11 @@ It counts the live saves at each chunk's end that hold 1, 2, 4, 8 ... of each tr
 - **It named the junk.** Ridley's kills turned away under the old rule all lost to saves ahead in bytes 4879, 4895 or 4911, the junk found by hand on Dec 23.
 - **It sees too little.** One fork made 257 kills and 11 were seen turned away: workers drop a find by themselves when a save they know holds as much of everything on the list, and a boss's death isn't on it until a save that holds it is kept.
 - **Why it's out:** it sits in the search loop (all contests: a tenth of the main process; one try in 32: 0.1 to 0.5%), it breaks `trial` as it stands, and it never counts a kill retired later. If wanted again: a tool switched on when asked for, or Archive.offer saying who won.
+
+## Audit (Dec 24 ~00:50) — acting on
+- **The pretend game missed its second gate twice**, the calibration honest: the mended trips are no better than the first form there (5 of 20 each), and three of five targets set on Metroid's old lines are off, one 20 to 50 times. The pause of Metroid's trips rests on that game being the faster teacher, which isn't shown. Acting: no third setting, a ceiling run first, and Josh is told.
+- **The four-tier test** scores worlds without a real chain and has no rule for "nobody finished". Acting: chains of two or more, the crowd alone first, then all four against shuffled cards and the restarted crowd; other arms only if those are beaten.
+- **--keep-going**: Kraid BETTER, 5 of 5 pairs, on a start it was made on. Ridley's trial stopped (the same again). Next the harm race, then something with health it never met. Only F1's door is a start it hadn't seen.
+- **One guard for wrong numbers told to Josh**: a number goes out only once its marked reading is done, with start, fresh or not, and seeds; before that "early look", without a number.
+- Dead waiters on the unit killed by PID. Times in notes are to be stamped by code: some ran ahead of their files.
+- Not acting: the advisers, the job queue and Mario stay, Josh asked for them.
