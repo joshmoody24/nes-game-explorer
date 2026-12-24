@@ -13394,3 +13394,19 @@ The auditor's question: does the option slow the explorer down before it can hel
 
 **Unknown still:** anything after the shaft, first missiles above all (14 to 176M frames in seven stored runs, over 20 minutes a fork, and no case in cases.py); the option once a second real item is held; Zelda, where the Lost Woods stand at 23 v 31 with junk listed in half the forks.
 Corrected on the way: "2 passes in 41 forks" is the first shaft from OR3's archive at 22M. From power-on main gets there in a minute or two.
+
+## Three more keep rules for the strong saves a weak one beats, and none is built: no one formula for "strong" or for room serves every place (Dec 23 ~20:00; tag: pretend games beside --item-age, 400 fresh seeds a world and arm, 200 for LIFT_ROOM; stopped after 8 to 10 of 27 worlds; ~/metroid-work/strong, errands/HANDOVER.md)
+
+LIFT_ROOM is the pretend lift with the real fault: the weak hold room for 100 missiles, the strong for 95. SMALL_ROOM's door asks for just those 5. Middle tries over those of the same set without the rule; bold: p < 0.005.
+
+| rule | LIFT_ROOM | STRONG_BOSSES | STRONG_FAR | SMALL_ROOM, without junk | BOSS_PAYS, FAR_KEY, TWO_BOSSES |
+|---|---|---|---|---|---|
+| --proven-health, against main | the same: 198 of 200 never won | the same | the same | **0.77x**, the same | BOSS_PAYS **0.79x**, else the same |
+| main's winner, and beside it the strongest (energy x shots) with the same items but for counters, against main | **all won, 622 tries** | **1.20x** | **1.21x** | 1.11x, **1.26x** | no difference shown |
+| the same, the winner by energy x shots too, against --proven-health | **all won, 652** | **1.35x** | **1.49x** | **1.19x, 1.26x** | no difference shown |
+| that, and nobody beside the winner, against --proven-health | **199 won, 514** | **1.35x** | not played | **8.8x, 9.0x** | no difference shown |
+
+- **Multiplying is what costs in STRONG_BOSSES,** not the extra save: 281 tries with it and without it.
+- **Counting items are the trouble, not only missile room:** byte 4230 goes up when a red door is shot open, so a save that spent its missiles there beats every armed one, anywhere (119 of 119 armed saves lost at the Bombs' door in one fork with a learned "fire a missile" action). In two forks without it most there lost to saves back with the Bombs, a real item: 164, against 10 by the opened door.
+- **Errands in the first pretend lift, counted:** of 32,000 tries 16,000 were errands' turns; in 87% of those nobody was sent; 145 tries began at the strong saves beyond the wall, the only ones that can win. Three other ways to aim them won 2 or 3 of 24 games, today's 1, awake extra saves 24.
+- Decided (Josh, Dec 23): no further keep rule; a record of what helps where, learned from fair tests, is being designed instead.
