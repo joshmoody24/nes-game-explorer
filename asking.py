@@ -11,10 +11,11 @@ SENT_AT_ONCE = 10  # tries: a room's saves go along each time
 
 
 def price(archive, questions):
-    """The frames of the next asking, by the cards' own formula (cards.py): a round at first, twice as much each time nothing comes of it, less the more ways were found."""
+    """The frames of the next asking, by the cards' own formula (cards.py): a round at first, twice as much each time nothing comes of it, less the more rooms it led to that
+    were new. Another way into the same one doesn't count: by such two, asking stayed just cheaper than walking and the way was never walked again (P1, Dec 24)."""
     rooms = len(edges.to_ask(archive, archive.steps.stood_in))
     asked = sum(question.frames + question.frames_without for question in questions)
-    return (rooms * edges.BATCH * edges.a_try() + asked) / (1 + sum(question.opened for question in questions)) if rooms else math.inf
+    return (rooms * edges.BATCH * edges.a_try() + asked) / (1 + len({question.goal for question in questions if question.opened})) if rooms else math.inf
 
 
 def last_asked(questions):

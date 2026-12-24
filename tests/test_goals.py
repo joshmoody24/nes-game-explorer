@@ -246,8 +246,9 @@ def test_a_row_of_an_asking_holds_no_state(playing):
 def test_asking_gets_dearer_in_vain_and_cheaper_by_what_it_finds(monkeypatch):
     monkeypatch.setattr(edges, "to_ask", lambda archive, stood_in: dict.fromkeys(range(3)))
     archive, first = SimpleNamespace(steps=SimpleNamespace(stood_in=set())), 3 * edges.BATCH * edges.a_try()
-    row = lambda frames, passes=0: facts.Question(9, room(0), room(1), {"9": 1}, {}, frames, passes, 0, 0)
+    row = lambda frames, passes=0, goal=1: facts.Question(9, room(0), room(goal), {"9": 1}, {}, frames, passes, 0, 0)
     assert [asking.price(archive, rows) for rows in ([], [row(first)], [row(first), row(2 * first)], [row(first), row(first, passes=1)])] == [first, 2 * first, 4 * first, 1.5 * first]
+    assert asking.price(archive, [row(first, 1), row(first, 1)]) == 1.5 * first and asking.price(archive, [row(first, 1), row(first, 1, goal=2)]) == first
     monkeypatch.setattr(edges, "to_ask", lambda archive, stood_in: {})
     assert asking.price(archive, []) == float("inf")
 
