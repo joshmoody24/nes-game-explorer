@@ -657,9 +657,11 @@ def _rows_as(connection, run, table, kind):
     if not _has(connection, "table", table):  # facts from before Dec 24
         return []
     parent = parent_run(connection, run)
+    before = 0 if parent is None else frames_played(connection, run) - frames_so_far(connection, run)
     rows = connection.execute(f"SELECT {', '.join(kind._fields)} FROM {table} WHERE run = ? ORDER BY rowid", (run,)).fetchall()
     said = {name for name in kind._fields if TABLES[table][name] == "TEXT" and name != "why"}
-    return ([] if parent is None else _rows_as(connection, parent, table, kind)) + [kind(*(_value(v) if name in said else v for name, v in zip(kind._fields, row))) for row in rows]
+    return ([] if parent is None else _rows_as(connection, parent, table, kind)) + [
+        kind(*(_value(v) if name in said else v + before if name == "at_frames" else v for name, v in zip(kind._fields, row))) for row in rows]
 
 
 def _value(text):

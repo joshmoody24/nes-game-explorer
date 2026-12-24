@@ -31,13 +31,16 @@ True of the commit it sits in: whoever moves a decision changes this page with i
 | `steps.py` | what the saves did between rooms: crossings, rises, tries, how long since a room was found | what they are worth |
 | `facts.py`, `journal.py`, `replay.py` | what is written down, when, and the way back from it | why a save was kept or chosen |
 | `states.py`, `column.py`, `routes.py`, `shared_places.py`, `packed.py`, `replay_cache.py`, `memory_use.py` | how to hold all this in little memory, and how much it takes | the search |
+| `goals.py` | with `--goals`, a chunk's first turn: which way is walked, by whom, when it is time, and what of it enters the run | the facts, the emulator's memory map |
+| `trips.py` | how a few saves are taken to a room in a small world of their own | the run's archive, the facts *(tested)* |
+| `plan.py` | what the run knows now: the goals and the cheapest way to each, printed or walked | how a way is walked |
 | `cards.py` | from dreams' answers and the run's own crossings: what there is to do, what it needs and costs, and the cheapest way to a goal | the emulator, the archive, files *(tested)* |
 | `emulator.py`, `controls.py`, `looks.py` | playing the console: its core, its buttons, its screen | places, saves |
 | `marks.py` | whether a save is past a hard spot: past its mark, and still there 3 s later *(tested)*; whether a restart put it there. A run's stops and announced wins ask it too | how it got there |
 | `game.py` | what the explorer asks about a game; `metroid/`, `zelda/`, `smb/` answer | a game's facts (its default game is Metroid) |
 | `go_explore.py` | the order of all this within one chunk; which saves go when the run is over its cap (`Cap`) | |
 
-Tools stand around the core: `run.py` and `served.py` chain chunks into a run, `run_progress.py` and `playthrough.py` show how far it got; `plan.py` prints what a stored run could do next, and what is missing; `trial.py` (`trial_fork.py`, `links.py`, `verdict.py`) asks whether one
+Tools stand around the core: `run.py` and `served.py` chain chunks into a run, `run_progress.py` and `playthrough.py` show how far it got; `trial.py` (`trial_fork.py`, `links.py`, `verdict.py`) asks whether one
 option is better; `suite.py` (`suite_fork.py`),
 `lanes.py`, `wall.py` and `ratchets.py` measure; `refcheck.py` says whether play is unchanged; `pretend.py` and `pretend_worlds.py` try the real keep and choice rules in
 made-up games; `starts.py` and `fork.py` make something to go on from; `pack_facts.py` packs older facts; `write_budget.py` guards a machine's disk and memory, `one_thread.py`
