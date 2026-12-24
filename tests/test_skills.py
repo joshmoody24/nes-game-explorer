@@ -1,4 +1,5 @@
 import dataclasses
+import itertools
 
 import numpy as np
 import pytest
@@ -11,7 +12,8 @@ from explorers import Settings, drawn_try
 from test_bare_ward import tried
 
 PRESSES = actions(True)
-FIRE = "270=1?B:SELECT,B"
+AMMO, GUN = 260, 270
+FIRE = "260 by 270=1?B:SELECT,B"
 FIRES = skills.read(FIRE)[0]
 
 
@@ -28,19 +30,20 @@ def test_a_skill_presses_the_piece_whose_byte_has_its_value():
 
 def test_the_try_keeps_its_direction_and_its_jump_where_the_piece_names_none_and_a_press_has_both():
     assert pressed(FIRE, ("LEFT", "A")) == [button_mask("LEFT", "SELECT"), button_mask("LEFT", "A", "B")]
-    assert pressed("DOWN,wait", ("LEFT",)) == [button_mask("DOWN"), 0]
-    assert pressed("A,wait,A", ("A",)) == [button_mask("A"), 0, button_mask("A")]  # let go between, or it's one press
+    assert pressed("260 by DOWN,wait", ("LEFT",)) == [button_mask("DOWN"), 0]
+    assert pressed("260 by A,wait,A", ("A",)) == [button_mask("A"), 0, button_mask("A")]  # let go between, or it's one press
 
 
-@pytest.mark.parametrize("text", [";", "B;", "270?B:SELECT,B", "270=300?B:DOWN", "-1=1?B:DOWN", "270=1=2?B:DOWN", "270=1?B", "SELECT,B:270=1?B", "UP+DOWN", "SELECT+B", "START", "SHOOT"])
+@pytest.mark.parametrize("text", [";", "260 by B;", "270=1?B:SELECT,B", "x by B"] + [f"260 by {pieces}" for pieces in (
+    "", "270?B:SELECT,B", "270=300?B:DOWN", "-1=1?B:DOWN", "270=1=2?B:DOWN", "270=1?B", "SELECT,B:270=1?B", "UP+DOWN", "SELECT+B", "START", "SHOOT")])
 def test_a_text_no_try_could_press_is_refused(text):
     with pytest.raises(ValueError):
         skills.read(text)
 
 
-@pytest.mark.parametrize("text", [FIRE, "976=11?wait,wait,B:270=1?B:SELECT,B", "LEFT+A,wait,DOWN"])
-def test_a_skill_reads_back_as_it_was_written(text):
-    assert skills.written(skills.read(text)[0]) == text
+@pytest.mark.parametrize("pieces", ["270=1?B:SELECT,B", "976=11?wait,wait,B:270=1?B:SELECT,B", "LEFT+A,wait,DOWN"])
+def test_a_skill_reads_back_as_it_was_written(pieces):
+    assert skills.written(skills.read(f"260 by {pieces}")[0].pieces) == pieces
 
 
 HABIT = 6
@@ -50,7 +53,7 @@ def the_presses(settings, seed, memories):
     """What one try presses at each step when it finds these memories."""
     odds = np.zeros(pickable(PRESSES))
     odds[HABIT] = 1
-    _, presses = drawn_try(np.random.default_rng(seed), odds, settings)
+    presses = drawn_try(np.random.default_rng(seed), odds, settings)
     return [int(presses.send(memory)) for memory in memories]
 
 
@@ -85,11 +88,36 @@ def test_a_try_presses_pieces_to_their_end_and_looks_at_memory_as_it_stands_befo
     assert whole > 50 and alone > 500
 
 
+def lasts(ammo, supplies=(AMMO,)):
+    """How many steps a try of 5 steps takes when it finds these amounts before each, the last one from then on."""
+    presses = explorers.as_long_as_it_brings(5, iter_of(0), supplies)
+    next(presses)
+    for step in itertools.count():
+        memory = np.zeros(300, np.uint8)
+        memory[AMMO] = ammo[min(step, len(ammo) - 1)]
+        if presses.send(memory) is None:
+            return step
+
+
+def iter_of(press):
+    while True:
+        yield press
+
+
+def test_a_try_lasts_on_from_the_moment_a_skill_spends_its_supply():
+    assert lasts([9]) == 5
+    assert lasts([9, 9, 9, 8]) == 3 + 5
+    assert lasts([9, 9, 9, 9, 9, 8]) == 5 + 5  # by its last press
+    assert lasts([9, 8, 7]) == 2 + 5
+    assert lasts([9, 8], supplies=()) == 5
+    assert lasts([9, *[8, 9] * 50]) == 1 + 5  # a counter that goes up and down isn't spent anew
+
+
 def test_a_real_try_presses_its_skill_and_what_it_finds_still_inherits_its_lines_habits():
     habits = np.full(pickable(PRESSES), -20, np.float16)
     habits[HABIT] = 0
     down = PRESSES.index(button_mask("DOWN"))
-    settings = Settings(skills="DOWN,wait,DOWN")
+    settings = Settings(skills="260 by DOWN,wait,DOWN")
     tries = [tried(settings, seed, habits.tobytes()) for seed in range(12)]
     assert any(bytes([down, 0, down] * 3) in segment.actions for segment in tries)
     assert any(set(segment.actions) == {HABIT} for segment in tries)
