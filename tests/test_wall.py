@@ -108,6 +108,30 @@ def test_a_whole_look(tmp_path, listed):
     states.use(None)
 
 
+def noted_run(tmp_path, listed=LIST, **policy):
+    """(connection, run) of a run that has played, with this hoard list."""
+    connection = facts.connect(tmp_path / "facts.sqlite")
+    run = facts.new_run(connection, "test", policy={"keep_rule": keep.RULE, "place_grain": 1.0} | policy)
+    with connection:
+        facts.append(connection, "hoardings", {"run": [run], "id": [0], "at_frames": [0], "list": [listed], "chunk": [0]})
+    return connection, run
+
+
+def test_its_tries_press_the_skills_the_run_had_learned_by_the_end(tmp_path):
+    """They pressed none, whatever the run knew (code review Dec 24)."""
+    connection, run = noted_run(tmp_path, learn_skills=True)
+    pressed = lambda run, *options: wall.as_the_run_plays(connection, run, options, ())[0].skills
+    says = lambda run, *options: any("knows no skill" in note for note in wall.as_the_run_plays(connection, run, options, ())[3])
+    assert pressed(run) == "" and says(run)
+    with connection:
+        connection.executemany("INSERT INTO skills (run, at_frames, byte, text) VALUES (?, ?, ?, ?)", [(run, 0, 4217, "SELECT"), (run, 1, 4217, "270=1?B:SELECT,B"), (run, 1, 263, "")])
+    assert pressed(run) == "270=1?B:SELECT,B" and not says(run)
+    assert pressed(run, "--no-learn-skills") == "" and not says(run, "--no-learn-skills")
+    _, without = noted_run(tmp_path)
+    assert pressed(without) == "" and not says(without)
+    assert says(without, "--learn-skills")
+
+
 def test_a_checkout_without_a_module_wall_plays_by_is_refused(tmp_path):
     for module in Path(wall.__file__).parent.glob("*.py"):
         (tmp_path / module.name).touch()

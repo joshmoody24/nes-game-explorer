@@ -254,6 +254,11 @@ def as_the_run_plays(connection, run, options, supplies_named):
         raise SystemExit("this run's hoard list marks its proven supplies, and this code can't read that: --code <the run's checkout>")
     if hasattr(hoard, "PROVEN") and options and policy_marks_proven(args):
         listed = hoard.marked(listed, set(map(str, here)), hoard.PROVEN)
+    if getattr(settings, "learn_skills", False):  # an older checkout (--code) has no skills
+        import learned_skills
+        settings = dataclasses.replace(settings, skills=learned_skills.together(facts.skills(connection, run)))
+        if not settings.skills:
+            notes.append("the run knows no skill yet, so its tries press none: they play without --learn-skills")
     settings, _ = go_explore.player_settings(workers.emulator(), GAME.start_game(workers.emulator()), dataclasses.replace(settings, hoard_list=listed))
     rule = go_explore.policy_of(args).keep_rule if options else last_rule(connection, run, policy)
     return settings, rule, sorted(map(int, supplies_named)) or sorted(here | before), notes
