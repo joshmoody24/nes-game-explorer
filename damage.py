@@ -15,6 +15,7 @@ import game
 import skills
 from controls import FRAMES_PER_STEP, actions, pickable
 from explorers import Settings, held_and_drawn
+from nes import SPRITE_PAGE
 
 PRESSES = actions(True)
 SHOTS = 3
@@ -31,16 +32,17 @@ def most_damage(archive, rooms, byte, candidates, rng, map_):
     turns = [(room, i) for turn in itertools.zip_longest(*([(room, i) for i in saves] for room, saves in enumerate(rooms))) for room, i in filter(None, turn)]
     known = [skills.read(candidate)[0] for candidate in candidates]
 
-    def shoot(saves):  # by any of the candidates: one may miss everywhere
-        shots = ((known[rng.integers(len(known))], archive.state(i)) for _, i in saves)
-        return [(room, i, found) for (room, i), found in zip(saves, map_(functools.partial(shot, byte, offset), shots)) if found]
-    seen = shoot(turns[:LOOKED_AT])
+    def shoot(shots):  # (room, save, which candidate)
+        found = map_(functools.partial(shot, byte, offset), ((known[k], archive.state(i)) for *_, i, k in shots))
+        return [(room, i, each) for (room, i, _), each in zip(shots, found) if each]
+    first = [(room, i, int(rng.integers(len(known)))) for room, i in turns[:LOOKED_AT]]  # by any of the candidates: one may miss everywhere
+    seen, first_shots = shoot(first), set(first)
     where = {room for room, _, (hits, _) in seen if hits}
-    seen += shoot([(room, i) for room, i in turns[LOOKED_AT:] if room in where][:LOOKED_AT])
+    seen += shoot([each for room, i in turns if room in where for k in range(len(known)) if (each := (room, i, k)) not in first_shots][:LOOKED_AT])
     health = {room: known for room in where if (known := healths([each for each in seen if each[0] == room], archive.parents))}
     if not health:
         return None, f"nothing it damages was found, by shots from {len(seen)} saves of {len({room for room, *_ in seen})} rooms"
-    there = [(room, i) for room, i, _ in seen if room in health]
+    there = [*dict.fromkeys((room, i) for room, i, _ in seen if room in health)]
     chosen_on, led_on = there[::2], there[1::2]
     tries = lambda saves: [(archive.state(i), health[room], seed) for seed, (room, i) in enumerate(itertools.islice(itertools.cycle(saves), PLAYED // 2))]
     does = lambda candidate, plays: np.array(list(map_(functools.partial(damage, skills.read(candidate)), plays)))
@@ -79,7 +81,7 @@ def seldom_luck(better, worse):
 
 def damage(known, play):
     """What a try does that presses the skills known as tries do (explorers.drawn_try), or none, from play: (a state, {byte: what a hit takes, by weapon}, a seed).
-    What one thing lost counts as its square: health must go in one try, as it comes back or she has to leave."""
+    What one thing lost, in hits of the weapon that takes most, counts as its square: health must go in one try, as it comes back or she has to leave."""
     state, health, seed = play
     emulator, profile, rng = _emulator(), game.current(), np.random.default_rng(seed)
     choices = pickable(PRESSES)
@@ -91,7 +93,7 @@ def damage(known, play):
         emulator.run(PRESSES[presses.send(memory)], FRAMES_PER_STEP)
         before, memory = memory, emulator.memory(emulator.save()).copy()
         lost.update({byte: fell for byte, sizes in health.items() if (fell := int(before[byte]) - int(memory[byte])) in sizes})
-    return sum(total ** 2 for total in lost.values())
+    return sum((total / max(health[byte])) ** 2 for byte, total in lost.items())
 
 
 def _emulator():
@@ -124,6 +126,7 @@ def shot(byte, offset, play):
         lost.append(emulator.memory(idle).astype(int) - emulator.memory(fired))
     took = np.diff(lost, axis=0, prepend=0)
     size = took.max(0)
+    size[SPRITE_PAGE] = 0  # only a picture
     same = (size > 0) & ((took == 0) | (took == size)).all(0) & (emulator.memory(idle) == before)
     hit = same & ((took == size).sum(0) > 1)
     return {int(b): int(size[b]) for b in np.flatnonzero(hit)}, np.flatnonzero(np.any(lost, axis=0) & ~same).tolist()
