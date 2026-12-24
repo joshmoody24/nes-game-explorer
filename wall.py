@@ -244,6 +244,7 @@ def as_the_run_plays(connection, run, options, supplies_named):
     if missing := sorted(name for name, on in policy.items() if on is True and name not in known):
         notes.append(f"the run played with {', '.join(missing)}, which this code doesn't have: --code <the run's checkout>")
     flags = [f"--{name.replace('_', '-')}" for name, on in policy.items() if on is True and name in {f.name for f in dataclasses.fields(go_explore.Policy)}]
+    flags += ["--keep-strongest"] * (policy.get("keep_rule") == getattr(keep, "WITH_STRONGEST", ...))
     args, settings = go_explore.parse_arguments(["wall", *flags, "--place-grain", str(policy.get("place_grain", 1)), *options])
     listed = facts.latest_hoarding(connection, run)[1]
     here, before = proven_in(connection, run), proven_before(connection, run)

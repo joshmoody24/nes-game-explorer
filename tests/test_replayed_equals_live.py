@@ -322,7 +322,7 @@ def begun(script, database, monkeypatch):
     facts.new_run(connection, "replayed equals live")
     states.use(connection)
     order = lambda chunk: [NAME, "--segments", "40", "--workers", "2", "--seed", str(script.seed), "--chunk", str(chunk), "--run-id", "1", "--resume", "1",
-                           "--keep-saves", KEEP, "--facts", str(database)] + (["--item-age"] if script.seed % 3 == 0 else ["--proven-health"]) + BARE_WARD[script.seed % len(BARE_WARD)]
+                           "--keep-saves", KEEP, "--facts", str(database)] + (["--item-age"] if script.seed % 3 == 0 else ["--proven-health"] + ["--keep-strongest"] * (script.seed % 3 == 2)) + BARE_WARD[script.seed % len(BARE_WARD)]
     settings = go_explore.parse_arguments(order(0))[1]
     start = game.save()
     archive = Archive(states=states.Store(connection), run=1)
@@ -373,6 +373,13 @@ def covered(seed, coverage_folder, monkeypatch):
         counts.update(["items neither way"] if len(competing) < len(visits) else [])
         return competing
     monkeypatch.setattr(keep, "rivals", some_not_rivals)
+    who_stays = keep.who_stays
+
+    def some_beside_the_healthiest(visits, hoard_list):
+        stay = who_stays(visits, hoard_list)
+        counts.update(["a strongest beside the healthiest"] if len({hoard.without_counters(hoard.items_held(visits[k].holdings, hoard_list)) for k in stay}) < len(stay) else [])
+        return stay
+    monkeypatch.setattr(keep, "who_stays", some_beside_the_healthiest)
     yield counts
     unfinished = coverage_folder / f"{seed}.part"
     unfinished.write_text(json.dumps(counts))
@@ -508,7 +515,7 @@ def test_the_seeds_cover_what_broke_resumes(request, coverage_folder):
         assert time.time() < deadline, f"only {len(reports())} of {len(SEEDS)} seeds reported what they covered"
         time.sleep(0.05)
     total = sum((Counter(json.loads(report.read_text())) for report in reports()), Counter())
-    assert all(total[k] > 0 for k in ("prunes", "live checkpoints", "resumed from a whole checkpoint", "kind 1", "relearns adding entries", "supplies proven", "no longer proven",
+    assert all(total[k] > 0 for k in ("prunes", "live checkpoints", "resumed from a whole checkpoint", "kind 1", "relearns adding entries", "supplies proven", "no longer proven", "a strongest beside the healthiest",
                                                  "items marked again", "healthier, not beating", "a higher counter won", "items neither way", "forgot mid-chunk",
                                                  "forgot around a retired start")), total
 

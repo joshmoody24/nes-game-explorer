@@ -230,6 +230,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--proven-stays", action="store_true", help="temporary: every byte that moves both ways in small steps is judged by trying it (supplies.Evidence): proven, it is hoarded however often kept saves refill it; junk, as when tries raise it as readily as they lower it, never; in doubt, while spent more often than refilled")
     parser.add_argument("--proven-health", action="store_true", help="temporary: of two saves with the same items, a place keeps the one with more of the supplies proven by trying them (supplies.Evidence), a rise of which counts once it lasts (listening.Refills); everything else counted only breaks ties (keep.health)")
+    parser.add_argument("--keep-strongest", action="store_true", help="temporary, on top of --proven-health: beside its healthiest save a place keeps the strongest of those with the same items but for counters (tanks, room for missiles), when that is another; strong is having much of every proven supply (keep.WITH_STRONGEST)")
     parser.add_argument("--item-age", action="store_true", help="temporary: to a save holding an item that nobody had brought to its room before, its place counts as found only then, not when anybody first stood there (choice.place_age)")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts")
     parser.add_argument("--keep-saves", type=int, default=KEEP_SAVES, help="live saves kept at most (Cap): past it, the least valuable are pruned during the run")
@@ -254,6 +255,8 @@ def parse_arguments(argv=None):
     parser.set_defaults(place_grain=None)
     parser.add_argument("--serve", help="stay up after the chunk, keeping the archive in memory, and explore a chunk per order on this name (served.py)")
     args = parser.parse_args(argv)
+    if args.keep_strongest and not args.proven_health:
+        parser.error("--keep-strongest needs --proven-health: strong is told by the proven supplies, which only that marks")
     if args.place_grain is None:
         args.place_grain = Settings.place_grain if args.start_saves is None else place_grain_of(args.facts, args.start_saves)
     settings = Settings(**{setting.name: getattr(args, setting.name) for setting in options})
@@ -624,7 +627,8 @@ class Policy:
 
 
 def policy_of(args):
-    return Policy(**{f.name: getattr(args, f.name) for f in dataclasses.fields(Policy) if f.name != "keep_rule"})
+    return Policy(**{f.name: getattr(args, f.name) for f in dataclasses.fields(Policy) if f.name != "keep_rule"},
+                  keep_rule=keep.WITH_STRONGEST if args.keep_strongest else keep.RULE)
 
 
 def pin_policy(connection, run, policy):
@@ -653,7 +657,7 @@ def check_policy(connection, run, policy):
     others = changed(noted, mine)
     refuse_deleted(run, noted, others)
     if noted["keep_rule"] != policy.keep_rule:
-        raise SystemExit(f"run {run} keeps saves by another rule ({noted['keep_rule']}) than this code does ({policy.keep_rule}): go on with it "
+        raise SystemExit(f"run {run} keeps saves by another rule ({noted['keep_rule']}) than this chunk asked ({policy.keep_rule}): go on with it "
                          f"with its pinned commit, or fork it (fork.py, or --fork for a throwaway one): a fork replays its saves by its rule and keeps new ones by this one")
     if others:
         said = ", ".join(f"--{name.replace('_', '-')} {noted.get(name, 'off (older than the option)')}, not {mine[name]}" for name in others)

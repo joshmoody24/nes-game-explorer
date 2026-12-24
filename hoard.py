@@ -126,6 +126,12 @@ def items_held(held, hoard_list):
     return _item_sets.setdefault(found, found)
 
 
+@functools.lru_cache(maxsize=None)
+def without_counters(items):
+    """items (items_held) but for the counters (tanks, room for missiles): more of those makes a save richer, not another kind."""
+    return frozenset((entry, value) for entry, value in items if mask(entry) != COUNTER)
+
+
 def new_tally(origin):
     """origin: memory at the run's start. Plain data, so checkpoints load without this module."""
     origin = np.asarray(origin, np.uint8)
