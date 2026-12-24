@@ -1,11 +1,15 @@
 """
-What would let somebody out, asked of a stuck run with nothing named? From every room beside one that no save ever stood in, copies are lent more of what the
-run hoards (dreams.py) and play on; who comes out into such a room has found a lock, and what it needs is then asked of that lock.
+What would let somebody out, asked of a stuck run with nothing named? From every room beside one that no save ever stood in, copies begin with the least of what
+the run hoards that any live save holds, are lent the most (dreams.py) and play on; who comes out into such a room has found a lock, and what it needs is then asked of that lock.
 
     python edges.py <start> <facts> --frames 60e6 --rows rows.jsonl
 
 Rooms are those of the run's own map (places.room_of), needs are entries of its own hoard list: what a plan can look up and bring (cards.py). So a need off that
 list stays unnamed, and what the map can't tell apart (a cave from its door) isn't seen as new ground. Nothing lent leaves dreams.py.
+
+An amount is counted from nothing, not from what the asked saves hold, and a row that lends nothing says a crossing opens by itself: a plan believes it.
+Where every live save holds something, that could be the key, so no such row is written.
+A lowered byte that isn't a supply can break a save, and is then named as if the lock needed it.
 
 A row is a facts.Question by its fields, and unsettled beside them. It is a maybe until a save that earned the thing gets through. Without a goal it says what was asked of
 a room in vain: so many frames, and in unsettled the rooms somebody did get to, how often, without an answer to what that takes. None there: nobody got out, which isn't "no way".
@@ -31,7 +35,7 @@ import dreams
 import hoard
 import marks
 from controls import FRAMES_PER_STEP
-from dreams import CANT_SAY, NOTHING, Question
+from dreams import CANT_SAY, HELD, NOTHING, Question
 from places import room_of
 
 BATCH = 50  # tries a room gets before the rooms are compared again
@@ -122,6 +126,7 @@ class Room:
     frames: int = 0  # not in a row yet
     spent: int = 0
     got_out: bool = False  # somebody did, once
+    held_all_along: list = dataclasses.field(default_factory=list)  # [(goal, how many got there)] with no more than every live save holds
     again: dict = dataclasses.field(default_factory=dict)  # {goal that was asked and couldn't say: the tries it takes before it is asked again}
 
     def likely(self):
@@ -153,25 +158,23 @@ def ask(archive, settings, stood_in, at_frames, seed, most_frames, map_=map, say
     saves = collections.defaultdict(list)
     for i, place in zip(live.tolist(), archive.places.at(live).tolist()):
         saves[room_of(place)].append(i)
-    offers, known = (hoarded(archive, live),), frozenset(stood_in)
+    (least, most), known = hoarded(archive, live), frozenset(stood_in)
     starts = lambda room: tuple(Start(room, known, dreams.Start(None, archive.state(i), archive.positions[i], settings, archive.anchors)) for i in saves[room])
-    rooms = {room: Room(question_of(room, known, starts(room), offers), known) for room in beside_unknown(saves, known)}
+    rooms = {room: Room(question_of(room, known, starts(room), least, most), known) for room in beside_unknown(saves, known)}
     say(f"{len(rooms)} of {len(saves)} rooms have an unknown one beside them; a first round is at most {len(rooms) * BATCH * dreams.STEPS * FRAMES_PER_STEP / 1e6:.0f}M frames, unless somebody gets out")
     return asked(rooms, at_frames, seed, most_frames, map_, say)
 
 
-def question_of(room, known, starts, offers):
-    return Question("opens", f"out of {room}", starts, functools.partial(new_ground, room, known), "a room of the run's own map that no save stood in", offers, 0, more=True)
+def question_of(room, known, starts, least, most):
+    offer = {entry: np.array([amount]) for entry, amount in most.items() if amount > least[entry]}
+    return Question("opens", f"out of {room}", starts, functools.partial(new_ground, room, known), "a room of the run's own map that no save stood in", (offer,), 0, least)
 
 
 def hoarded(archive, live):
-    """{entry of the hoard list: the most of it that a live save holds}, those somebody has. Lent whole, as more of what is hoarded opens more, and shrinking
+    """({entry of the hoard list: the least of it a live save holds}, {entry: the most}). The most is lent whole, as more of what is hoarded opens more, and shrinking
     finds how little will do: half of it at any amount somebody holds got out 6 times in 3,000 tries, half of the most 21, all of the most 36 (P1 at 961M, Dec 24)."""
-    held = np.array(archive.holdings.at(live).tolist())
-    listed = hoard.entries(archive.hoard_list)
-    units = {entry: hoard.mask(entry) & -hoard.mask(entry) for entry in listed}
-    most = {entry: int(held[:, k].max()) // units[entry] for k, entry in enumerate(listed)}
-    return {entry: np.array([amount]) for entry, amount in most.items() if amount > 0}
+    held, listed = np.array(archive.holdings.at(live).tolist()), hoard.entries(archive.hoard_list)
+    return tuple({entry: int(amount) // (hoard.mask(entry) & -hoard.mask(entry)) for entry, amount in zip(listed, end)} for end in (held.min(0), held.max(0)))
 
 
 def asked(rooms, at_frames, seed, most_frames, map_, say):
@@ -197,9 +200,10 @@ def asked(rooms, at_frames, seed, most_frames, map_, say):
                     room.again[goal] = 2 * room.tries
                     continue
                 room.known |= {goal}
+                room.held_all_along += [(goal, count)] * (answer.said == HELD)
                 room.wins = [win for win in room.wins if win.where != goal]
                 room.question = room.question._replace(opened=functools.partial(new_ground, name, room.known))
-    return rows + [{"at_frames": at_frames, "start": name, "goal": None} | _row(frames=room.frames, unsettled=reached(room.wins)) for name, room in rooms.items() if room.tries]
+    return rows + [{"at_frames": at_frames, "start": name, "goal": None} | _row(frames=room.frames, unsettled=room.held_all_along + reached(room.wins)) for name, room in rooms.items() if room.tries]
 
 
 def reached(wins):

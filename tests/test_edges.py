@@ -20,7 +20,8 @@ from test_dreams import BEHIND, FRAMES, LUCK, SHOTS, WALL, X, World, short_tries
 LOCKED, SOLID, OPEN = (("room", WALL, y) for y in (0, 1, 2))
 KNOWN = frozenset(("room", x, y) for x in range(WALL + 1) for y in range(3))
 FLAG = 6  # a byte of two bits that matter
-OFFERS = {f"{SHOTS}": np.arange(1, 10), f"{FLAG}&2": np.array([1]), f"{FLAG}&8": np.array([1])}
+CARRIES = {f"{SHOTS}": 9, f"{FLAG}&2": 1, f"{FLAG}&8": 1}
+NOBODY = dict.fromkeys(CARRIES, 0)
 GIVES = {0: lambda m: m[SHOTS] >= 5, 1: lambda m: False, 2: lambda m: True}
 
 
@@ -46,11 +47,11 @@ class At(dreams.NamedTuple):
         return edges.Sight(self.world, self.room, KNOWN)
 
 
-def rooms(*names, shots=lambda k: 0, offers=OFFERS):
+def rooms(*names, shots=lambda k: 0, least=NOBODY, most=CARRIES):
     def saves(room):  # one step from the wall: who is through at the first press counts as carried off by the lending
         memory = lambda k: tuple({X: WALL - 1, SHOTS: shots(k), LUCK: 1 + k, FLAG: 1, 9: room[2]}.get(byte, 0) for byte in range(20))
         return tuple(At(("room", WALL - 1, room[2]), Corridor(memory(k), GIVES[room[2]])) for k in range(20))
-    return {name: edges.Room(edges.question_of(name, KNOWN, saves(name), (offers,)), KNOWN) for name in names}
+    return {name: edges.Room(edges.question_of(name, KNOWN, saves(name), least, most), KNOWN) for name in names}
 
 
 def ask(asked, most=2_000_000, seed=1):
@@ -76,6 +77,14 @@ def test_who_holds_enough_already_doesnt_hide_the_need():
 def test_what_opens_by_itself_is_a_row_without_needs():
     row = ask(rooms(OPEN))[0]
     assert row["lent"] == {} and row["passes_without"] >= edges.WINS and row["frames"] > 0
+
+
+def test_where_all_hold_something_no_row_says_it_opens_by_itself():
+    """A plan would take the locked door for a free road."""
+    rows = ask(rooms(LOCKED, shots=lambda k: 9, least=NOBODY | {f"{SHOTS}": 6}))
+    assert [(row["goal"], row["passes_without"]) for row in rows] == [(None, 0)]
+    (goal, count), = rows[0]["unsettled"]
+    assert goal == ("room", BEHIND, 0) and count >= edges.WINS
 
 
 def test_the_room_where_somebody_got_out_goes_before_those_where_nobody_did():
@@ -160,7 +169,7 @@ def test_where_nobody_can_say_she_is_still_in_the_last_room():
 
 
 def test_what_is_asked_can_be_sent_to_other_processes():
-    question = edges.question_of(LOCKED, frozenset({LOCKED}), (), (OFFERS,))
+    question = edges.question_of(LOCKED, frozenset({LOCKED}), (), NOBODY, CARRIES)
     assert pickle.loads(pickle.dumps(question)).opened.args == (LOCKED, frozenset({LOCKED}))
     pickle.dumps(functools.partial(edges.in_room, LOCKED, SOLID))
 
@@ -204,7 +213,7 @@ def test_two_ways_out_of_one_room_are_two_questions(monkeypatch):
     class Fork(Corridor):
         place = fork
     saves = tuple(At(("room", WALL - 1, 0), Fork(tuple({X: WALL - 1, SHOTS: 9, LUCK: 1 + k}.get(byte, 0) for byte in range(20)), lambda m: True)) for k in range(20))
-    question = edges.question_of(LOCKED, KNOWN, saves, ({f"{SHOTS}": np.array([10])},))
+    question = edges.question_of(LOCKED, KNOWN, saves, {f"{SHOTS}": 0}, {f"{SHOTS}": 10})
     both = {LOCKED: edges.Room(question, KNOWN)}
     both[LOCKED].wins = [dreams.Win(k % 20, ("room", BEHIND, 9), {f"{SHOTS}": (9, 10, 10)}, False) for k in range(edges.WINS - 1)]
     seen, answered = [], dreams.answered
@@ -227,6 +236,7 @@ def test_a_run_is_asked_from_its_saves_and_its_own_hoard_list(monkeypatch):
     (name, room), = found.items()
     assert name == ("room", 1, 0) and rest == (5, 6, 7, map, say) and room.known == stood_in
     assert {entry: list(amount) for entry, amount in room.question.offers[0].items()} == {f"{SHOTS}": [7], f"{FLAG}&2": [1]}
+    assert room.question.level == {f"{SHOTS}": 3, f"{FLAG}&2": 0, f"{FLAG}&8": 0}
     start, = room.question.starts
     assert start.room == name and start.stood_in == stood_in and (start.start.state, start.start.position, start.start.settings) == (blank, (256, 0), "settings")
 
@@ -273,7 +283,7 @@ class Fork(Corridor):
 
 def forked(gives):
     saves = tuple(At(("room", WALL - 1, 0), Fork(tuple({X: WALL - 1, LUCK: 1 + k}.get(byte, 0) for byte in range(20)), gives)) for k in range(20))
-    return {LOCKED: edges.Room(edges.question_of(LOCKED, KNOWN, saves, ({f"{SHOTS}": np.array([10])},)), KNOWN)}
+    return {LOCKED: edges.Room(edges.question_of(LOCKED, KNOWN, saves, {f"{SHOTS}": 0}, {f"{SHOTS}": 10}), KNOWN)}
 
 
 def test_two_ways_found_at_once_share_what_finding_them_took(monkeypatch):

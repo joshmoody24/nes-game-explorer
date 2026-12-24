@@ -10,6 +10,8 @@ beside a stored run: files are only read, and nothing lent leaves the process it
 One way of asking for every question: a try is lent a share of the things. When it gets there they are put back by halves, the same buttons
 pressed, until nothing more can go. What many saves needed, and the least of it that did, is then lent alone on fresh buttons, the same copies
 unchanged beside it: a row names an amount only by the tries that had that much.
+Saves that hold different amounts of a thing would answer different questions, so copies can be put at one level first (Question.level); without a level,
+ask only saves that lack the thing.
 Taking away needs no question of its own: the putting back is that.
 
 An answer is only ever a maybe. Not asked here: whether a save that earned the thing could bring it (NOT_ASKED). The proof is a real save that does.
@@ -39,7 +41,7 @@ BATCH = 500  # tries between looks at how many won
 WRONG = 1 / 20  # questions that may name something that does nothing: a wrong maybe costs its plan one turn, and 7 saves all one way pass
 NEEDS = 5  # asked alone, at most: they share WRONG
 NOT_ASKED = "could a save that earned it bring it here, and does any save hold it with the rest of what she has"
-SILENT, NOTHING, CANT_SAY, MAYBE = "silent: nobody got there", "it opens without anything lent", "can't say: nothing lent alone did clearly better than nothing", "maybe"
+SILENT, NOTHING, HELD, CANT_SAY, MAYBE = "silent: nobody got there", "it opens without anything lent", "nothing lent was needed, but every copy held something", "can't say: nothing lent alone did clearly better than nothing", "maybe"
 
 
 class Start(NamedTuple):
@@ -63,7 +65,10 @@ class Question(NamedTuple):
     judge: str  # what says so
     offers: tuple  # {byte: values it may get}, each try is lent from one of them
     most: int  # tries, at most, until WINS got there
-    more: bool = False  # the things are such that more is better: nobody is lent less than she has, or asked about what she holds enough of
+    level: dict = {}  # {byte: what every copy begins with, lent or unchanged}, whatever its save holds
+
+    def begin(self, start):
+        return self.starts[start].begin().changed(self.level)
 
 
 class Win(NamedTuple):
@@ -146,21 +151,21 @@ def nearest(own, lent, still):
     return lent
 
 
-def lacking(question, things, memory):
+def lacking(things, memory):
     """Those of things she would have to be lent."""
-    return {byte: value for byte, value in things.items() if (value > memory[byte] if question.more else value != memory[byte])}
+    return {byte: value for byte, value in things.items() if value != memory[byte]}
 
 
 def drawn(question, luck, memory):
     """What one try is lent."""
     offer = question.offers[luck.integers(len(question.offers))]
-    return lacking(question, {byte: int(luck.choice(values)) for byte, values in offer.items() if luck.random() < SHARES[question.kind]}, memory)
+    return lacking({byte: int(luck.choice(values)) for byte, values in offer.items() if luck.random() < SHARES[question.kind]}, memory)
 
 
 def tried(question, seed, k):
     """(a Win or None, the frames played) for try k: each start as often as the others."""
     luck, start = np.random.default_rng((seed, k)), k % len(question.starts)
-    moment, spent = question.starts[start].begin(), []
+    moment, spent = question.begin(start), []
     memory, presses = moment.memory(), even_odds(luck, STEPS)
     things = drawn(question, luck, memory)
 
@@ -194,11 +199,11 @@ class Pair(NamedTuple):
     spent: dict | None  # {byte: how much of it was used up}, if she got there
 
 
-def beside_nothing(question, seed, things, starts, tries, k):
-    """The Pair of try k with things. starts: which of the question's; tries: how many found the things, which makes these draws of their own."""
-    luck, start = np.random.default_rng((seed, k, tries)), starts[k % len(starts)]
-    moment, presses = question.starts[start].begin(), even_odds(luck, STEPS)
-    lent = moment.changed(lacking(question, things, moment.memory()))
+def beside_nothing(question, seed, things, tries, k):
+    """The Pair of try k with things. tries: how many found the things, which makes these draws of their own."""
+    luck, start = np.random.default_rng((seed, k, tries)), k % len(question.starts)
+    moment, presses = question.begin(start), even_odds(luck, STEPS)
+    lent = moment.changed(things)
     there, frames = arrives(lent, presses, question.opened)
     unchanged, more = arrives(moment, presses, question.opened)
     had, left = lent.memory(), there and there.memory()
@@ -209,7 +214,7 @@ def beside_nothing(question, seed, things, starts, tries, k):
 
 def suspects(wins):
     """What to lend alone: the bytes that most saves needed, then what most of the rest did, NEEDS at most. Things needed together stay together,
-    unless they were needed with others too. [({byte: the value nearest to a save's own that did}, the wins it accounts for)]"""
+    unless they were needed with others too. [({byte: the value nearest to her own that did}, the wins it accounts for)]"""
     out, rest = [], [win for win in wins if win.needed]
     while rest and len(out) < NEEDS:
         sets = {frozenset(a.needed) & frozenset(b.needed) for a, b in itertools.combinations_with_replacement(rest, 2)} - {frozenset()}
@@ -225,20 +230,17 @@ def chance_of(ups, downs):
     return sum(math.comb(ups + downs, k) for k in range(ups, ups + downs + 1)) / 2 ** (ups + downs)
 
 
-def lacks(question, things, start):
-    return bool(lacking(question, things, question.starts[start].begin().memory()))
-
-
-def goes_without(question, things, wins):
-    """Whether most saves that lack things and got there needed nothing. Who holds enough says nothing about it. By saves: a few get there again and again."""
-    lacked = [win for win in wins if lacks(question, things, win.start)]
-    return 2 * len({win.start for win in lacked if not win.needed}) >= len({win.start for win in lacked})
+def opens_by_itself(wins):
+    """Whether most saves that got there mostly needed nothing: by saves, as a few get there again and again, and one lucky time says nothing about its save."""
+    bare = collections.defaultdict(list)
+    for win in wins:
+        bare[win.start].append(not win.needed)
+    return 2 * sum(2 * sum(each) > len(each) for each in bare.values()) >= len(bare)
 
 
 def compared(question, seed, things, votes, tries, map_):
     """The Maybe that things would be, by as many tries as found them."""
-    starts = tuple(k for k in range(len(question.starts)) if lacks(question, things, k))
-    pairs, ahead = list(map_(functools.partial(beside_nothing, question, seed, things, starts, tries), range(tries))), collections.Counter()
+    pairs, ahead = list(map_(functools.partial(beside_nothing, question, seed, things, tries), range(tries))), collections.Counter()
     for pair in pairs:
         ahead[pair.start] += pair.got_there - pair.unchanged
     ups, downs = [start for start, n in ahead.items() if n > 0], sum(n < 0 for n in ahead.values())
@@ -261,7 +263,7 @@ def dream(question, seed, map_=map):
     """The Row a question brings. map_: a pool's map spreads the tries over its processes, with the same result."""
     if not question.starts:
         raise ValueError(f"nobody stands there: {question.about}")
-    if any(question.opened(start.begin().memory()) for start in question.starts):
+    if any(question.opened(question.begin(start).memory()) for start in range(len(question.starts))):
         raise ValueError(f"some are there already: {question.about}")
     wins, tries, frames = [], 0, 0
     while len(wins) < WINS and tries < question.most:
@@ -273,11 +275,11 @@ def dream(question, seed, map_=map):
 
 def answered(question, seed, wins, tries, frames, map_):
     """The Row, once tries brought wins and took frames: what they needed is lent alone, as many tries again."""
-    asked = [(things, explained) for things, explained in suspects(wins) if not goes_without(question, things, wins)]
+    asked = [] if opens_by_itself(wins) else suspects(wins)
     moves = [things for things, explained in asked if 2 * sum(win.moves_her for win in explained) >= len(explained)]
     answers = [compared(question, seed, things, len({win.start for win in explained}), tries, map_) for things, explained in asked if things not in moves]
     held = [a.chance <= WRONG / NEEDS for a in answers]
-    said = SILENT if not wins else NOTHING if not asked else MAYBE if any(held) else CANT_SAY
+    said = SILENT if not wins else (HELD if any(question.level.values()) else NOTHING) if not asked else MAYBE if any(held) else CANT_SAY
     return Row(question.kind, question.about, question.judge, seed, len(question.starts), lines(question.starts), len(set().union(*question.offers)), said,
                [a for a, holds in zip(answers, held) if holds], [a for a, holds in zip(answers, held) if not holds], [sorted(things) for things in moves], NOT_ASKED, tries, len(wins), sum(not win.needed for win in wins),
                frames + sum(a.frames + a.frames_unchanged for a in answers))
