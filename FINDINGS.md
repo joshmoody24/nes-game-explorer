@@ -14328,3 +14328,10 @@ Asked because 5 missiles, lent without the energy to stand at a red door, got 3 
 - **Who is sent:** the nearest, plus whoever is stronger than all who are nearer; each trip is paid from where its save stands. 8 of 12 arrive v 5 of 12, by the mark kept.
 - **Seeds 14-16 cancelled, figures unread:** no answer would have changed what we do; goals are judged in the long run.
 - **Every fork of a run from before Dec 24 needs its second deaths marked.** A turn's later, bigger pieces (86M to 120M) each start afresh while the crowd stands still: open.
+
+## A weak boss can be dreamt, and the dream finds his health by itself at Kraid; what the kill is good for isn't shown (Dec 24, afternoon; tag: marks first, random-byte controls, pictures; P1 at 5,234M and OR3 at 1,280M; the boss rooms were picked with the answer key; ~/metroid-work/boss-dream)
+- **Weak:** his health at 1, she strong: Kraid 171 of 1,000 tries of 800 frames, Ridley 399 (224 of those die unaided); as she is 29 and 58; left alone or another byte at 1: 0. Super strong alone: 0 of 300 long tries at each.
+- **Which byte?** Every byte alone set to 1, 15 tries each, about 60M frames a room. Sign of a win: a byte that never once changed in the whole run changes and stays, she plays on, and the same copy without buttons doesn't show it. **Kraid: his health only, in both runs** (400 new tries: 17% and 14%, next byte 2% and 4%). Ridley: his health and 4 glitches (missed by one). At 15 tries it misses him about 1 time in 3.
+- **Missed:** health by watching what she hurts (rank 1,852 and 4,381 of 12,414); the dial of wildness (a handful of kills at every setting, halving gave no steady answer).
+- **For good:** after leaving the room exactly two bytes stay changed at both bosses: the true kill flag and the missile room.
+- **Worth: not shown.** Lending the bytes makes the statues at the bridge blink at once, but nobody crosses more often than with placebo bytes (2 v 5 of 20,000).
