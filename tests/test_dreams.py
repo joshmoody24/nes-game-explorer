@@ -176,6 +176,14 @@ def test_what_real_saves_did_is_told_of_the_thing_they_had_less_of(monkeypatch):
     assert dreams.checked(question, 1, found._replace(tries=2), map)[0].held_less == {SHOTS: 1, KEY: 2}
 
 
+@pytest.mark.parametrize("level, chance", [(EMPTY, 0.5), ({}, 0.001)])
+def test_real_saves_are_asked_only_of_a_clear_answer_to_copies_that_were_lowered(level, chance):
+    """That nobody real got through doesn't make an unclear answer hold."""
+    question = Question("opens", "", tuple(Start(k, World((0,) * BYTES, None)) for k in range(9)), opened, "", CARRIES, MOST, level)
+    found = dreams.Maybe({SHOTS: 5}, 9, 9, 0, 9, {}, chance, 9, 0, 8, 0, 0)
+    assert dreams.checked(question, 1, found, None) == (found, not level)
+
+
 def test_without_a_level_saves_that_hold_enough_dont_make_it_open_by_itself():
     row = asked(lambda m: m[SHOTS] >= 5, "opens", CARRIES, own={SHOTS: [9] * 17 + [0, 2, 4]})
     assert row.said == HELD and row.held == {SHOTS: (0, 9)}
