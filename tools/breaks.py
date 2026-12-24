@@ -85,15 +85,17 @@ def main():
         # Python takes two files of one size and one second for the same, so a break could run as the code before it.
         environment = os.environ | {"PYTHONDONTWRITEBYTECODE": "1"}
 
-        def passes(limit=None):
+        def failure(limit=None):
+            """What the tests say when they fail, None when they pass."""
             try:
-                return subprocess.run(test, cwd=copy, env=environment, capture_output=True, timeout=limit).returncode == 0
+                ran = subprocess.run(test, cwd=copy, env=environment, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=limit)
+                return ran.stdout or "no words" if ran.returncode else None
             except subprocess.TimeoutExpired:
-                return False
+                return "too slow"
 
         began = time.monotonic()
-        if not passes():
-            sys.exit("the tests fail before anything is broken")
+        if why := failure():
+            sys.exit(f"the tests fail before anything is broken:\n{why[-1500:]}")
         limit = 3 * (time.monotonic() - began) + 10
 
         breaks = [(file, *broken) for file, lines in changed_lines(options.base).items()
@@ -106,7 +108,7 @@ def main():
             path = Path(copy) / file
             whole = path.read_text()
             path.write_text(broken)
-            if passes(limit):
+            if failure(limit) is None:
                 missed.append((file, line, old, new))
             path.write_text(whole)
 

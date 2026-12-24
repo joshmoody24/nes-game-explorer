@@ -37,7 +37,7 @@ def test_a_check_that_notices_all_passes(broken):
     assert broken(STRONG) == (0, "2 of 2 breaks noticed (2 possible)\n")
 
 
-@pytest.mark.parametrize("check, code, why", [("assert False", CODE, "fail before anything is broken"), ("", "size = 3\n", "nothing to break")])
+@pytest.mark.parametrize("check, code, why", [("assert False", CODE, "fail before anything is broken:\nTraceback"), ("", "size = 3\n", "nothing to break")])
 def test_nothing_tried_is_never_a_pass(broken, check, code, why):
     status, said = broken(check, code)
     assert status == 1 and why in said
