@@ -372,7 +372,7 @@ def test_marks_that_dont_prove_right_stop_it(rehearsing, monkeypatch):
 def test_a_verdict_names_every_other_trial_of_the_same_option(rehearsing):
     """Three rehearsed before the first was played: the third once said BETTER and no word of the others."""
     first = rehearsing[0]
-    second = dataclasses.replace(first, trial=dataclasses.replace(first.trial, event="kraid"), folder=first.folder.with_name("second"))
+    second = dataclasses.replace(first, trial=dataclasses.replace(first.trial, event="kraid", change="--no-odd-tries"), folder=first.folder.with_name("second"))
     second.folder.mkdir()
     for its in (first, second):
         assert trial.rehearse(its)
