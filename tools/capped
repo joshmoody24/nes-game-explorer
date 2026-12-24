@@ -69,7 +69,7 @@ def started(limit, minutes, write_gb, label, command):
                 "RuntimeMaxSec": int(float(minutes) * 60)}
         waited_for = {signal.SIGCHLD, *(s for s in PASSED_ON if signal.getsignal(s) != signal.SIG_IGN)}
         mask = signal.pthread_sigmask(signal.SIG_BLOCK, waited_for)
-        child = os.posix_spawnp("systemd-run", ["systemd-run", "--user", "--scope", "--quiet", f"--unit={unit}",
+        child = os.posix_spawnp("systemd-run", ["systemd-run", "--user", "--scope", "--quiet", "--expand-environment=no", f"--unit={unit}",
                                                 *(word for name, value in caps.items() for word in ("-p", f"{name}={value}")), *command],
                                 os.environ, setsigmask=mask, setsigdef=[signal.SIGPIPE, signal.SIGXFSZ])  # Python ignores these two
         while write_budget.scope_of(child) != unit and not os.waitid(os.P_PID, child, os.WEXITED | os.WNOHANG | os.WNOWAIT):
