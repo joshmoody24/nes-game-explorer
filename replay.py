@@ -98,7 +98,8 @@ SMALL_TABLES = ("hoardings", "tallies", "anchors", "acquisitions", "outside_pick
 def compact(connection, run, path):
     """A facts file at path holding what a fork of run (go_explore --resume run --fork) reads: run's fold (replay_cache.py)
     in place of every fact it folded, the live saves' rows, states and labels, the rows their routes pass through
-    (facts.buttons) with their retirements, and the small tables of run and the runs it comes from. A fork from it replays by the same path (replayed) to the same archive, without a 10M-save history.
+    (facts.buttons) with their retirements, and the small tables of run and the runs it comes from: no save of those, so an imported save's
+    buttons can't be read here (LookupError). A fork from it replays by the same path (replayed) to the same archive, without a 10M-save history.
     Only this code can fork it (the fold's file is this code's). Returns its size in bytes."""
     path = Path(path)
     if path.exists():

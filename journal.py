@@ -21,13 +21,13 @@ BLOCK_ROWS = 1 << 16
 
 
 class Journal:
-    def __init__(self, connection, run, chunk, archive, emulator, fork=False, adopt=True):
+    def __init__(self, connection, run, chunk, archive, emulator, fork=False, adopt=True, came_from=None):
         """fork=True: a fork's journal (suite.py), small because the fork is thrown away: its tries,
         acquisitions, tally, the anchors it adopted (not those it resumed) and its own saves, with no states, labels or
         retirements. adopt=False: the saves already
-        in the archive aren't noted here (a fork's resumed saves are its source run's, see facts.py)."""
+        in the archive aren't noted here (a fork's resumed saves are its source run's, see facts.py). came_from: go_explore.Imported's."""
         self.connection, self.run, self.chunk, self.archive, self.emulator = connection, run, chunk, archive, emulator
-        self.fork = fork
+        self.fork, self.came_from = fork, came_from or {}
         if chunk < facts.chunks_written(connection, run):
             raise SystemExit(f"run {run}'s facts hold its chunk {chunk} already")
         facts.refuse_to_strand(connection, run)  # now, not when the chunk is written
@@ -86,7 +86,7 @@ class Journal:
             self.run, row, self.chunk, repr(a.places[i]), position[0], position[1],
             a.rows[a.parents[i]] if a.parents[i] >= 0 else None, a.rows[a.replaces[i]] if a.replaces[i] >= 0 else None,
             route_from, tail, hoard.holdings_blob(a.holdings[i], a.hoard_list), self.hoarding_id,
-            a.looks.of(i), a.styles[i], self.frames(frames), found_by, *player, int(a.respawned[i]), a.copy_kinds[i], int(a.inherits[i])))
+            a.looks.of(i), a.styles[i], self.frames(frames), found_by, *player, int(a.respawned[i]), a.copy_kinds[i], int(a.inherits[i]), self.came_from.get(row)))
         if self.fork:
             return
         if memory is None:

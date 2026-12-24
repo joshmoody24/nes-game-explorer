@@ -53,6 +53,22 @@ def test_a_fork_route_leads_into_the_run_it_resumed(tmp_path):
     assert facts.buttons(c, fork, 2) == b"\x01\x02\x03\x04"
 
 
+def test_an_imported_saves_route_goes_on_in_the_run_it_came_from_or_is_refused(tmp_path):
+    c = facts.connect(tmp_path / "facts.sqlite")
+    first = facts.new_run(c, "power-on")
+    second = facts.new_run(c, "from its saves", parent_run=first, start_kind=facts.RUN_SAVES)
+    third = facts.new_run(c, "from the second's", parent_run=second, start_kind=facts.RUN_SAVES)
+    facts.append(c, "saves", {"run": [first] * 5, "row": [0, 1, 2, 9, 10], "route_from": [None, 0, 1, 1, None], "tail": [b"", b"a", b"b", b"wrong", None]})
+    facts.append(c, "saves", {"run": [second] * 5, "row": [0, 1, 2, 3, 4], "route_from": [None, 0, None, None, 9], "tail": [b"", b"c", b"", b"", b"d"],
+                              "came_from": [2, None, 10, None, None]})
+    facts.append(c, "saves", {"run": [third] * 2, "row": [0, 1], "route_from": [None, 0], "tail": [b"", b"e"], "came_from": [1, None]})
+    assert facts.buttons(c, third, 1) == b"abce"
+    from_a_file_without_tails, from_before_came_from, through_a_row_it_lacks = 2, 3, 4
+    for row in (from_a_file_without_tails, from_before_came_from, through_a_row_it_lacks):
+        with pytest.raises(LookupError, match="no route"):
+            facts.buttons(c, second, row)
+
+
 def test_an_item_bit_below_the_highest_is_still_an_acquisition():
     """Morph Ball (16) then Long Beam (20) on one lineage, Bombs (17) on another: three acquisitions, at every filter."""
     from types import SimpleNamespace

@@ -35,6 +35,7 @@ from collections import Counter, deque
 from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
 
@@ -43,6 +44,7 @@ from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
 from explorers import BEATEN, ROM, SNAPSHOTS, Explorers, FOUND_IN_PLAY, Settings, place_of_state
 import game
+import game_position
 import grading
 from archive import Archive
 import keep
@@ -252,24 +254,41 @@ def parse_arguments(argv=None):
             parser.add_argument(flag, action=argparse.BooleanOptionalAction, default=setting.default)
         else:
             parser.add_argument(flag, type=type(setting.default), default=setting.default)
-    parser.set_defaults(place_grain=None)
+    parser.set_defaults(**dict.fromkeys(PLACED_BY))
     parser.add_argument("--serve", help="stay up after the chunk, keeping the archive in memory, and explore a chunk per order on this name (served.py)")
     args = parser.parse_args(argv)
     if args.proven_stays and args.supplies_stay:
         parser.error("--supplies-stay takes the place of --proven-stays: give one of them")
-    if args.place_grain is None:
-        args.place_grain = Settings.place_grain if args.start_saves is None else place_grain_of(args.facts, args.start_saves)
+    if left_out := [name for name in PLACED_BY if getattr(args, name) is None]:
+        source = {} if args.start_saves is None else placed_by(args.facts, args.start_saves, left_out)
+        vars(args).update({name: source.get(name, getattr(Settings, name)) for name in left_out})
+    args.game_position = game_position.named(args.game_position)
     settings = Settings(**{setting.name: getattr(args, setting.name) for setting in options})
     return args, settings
 
 
-def place_grain_of(file, run):
-    """What a run from run's saves plays by unless told otherwise: at another grain none of its places is one of run's."""
+PLACED_BY = ("place_grain", "game_position")  # the options that say what a save's place is called: each in Settings and in Policy
+
+
+def placed_by(file, run, options):
+    """What run has of these PLACED_BY options: a run from its saves plays by them unless told otherwise, or none of its places is one of run's."""
     with closing(facts.reader(file)) as source:
         noted = (facts.run_row(source, run) or {}).get("policy")
-    if not noted:
+    if not noted and "place_grain" in options:
         raise SystemExit(f"{file} doesn't say how wide the places of run {run} are (no such run, or one that noted no policy): name it with --place-grain")
-    return json.loads(noted).get("place_grain", Settings.place_grain)
+    noted = json.loads(noted or "{}")
+    return {name: noted[name] for name in options if name in noted}
+
+
+def check_places(connection, run, settings):
+    """Refuses to go on from run's archive, in a fork too, if these settings call its places otherwise: by two rules in one archive nearly every
+    find is "new" (code review Dec 16)."""
+    noted = json.loads(facts.run_row(connection, run)["policy"] or "null") or {"place_grain": settings.place_grain}  # an old one: its grain isn't known
+    for name in PLACED_BY:
+        theirs, mine = noted.get(name, getattr(Settings, name)), getattr(settings, name)
+        if theirs != mine:
+            raise SystemExit(f"run {run}'s places go by --{name.replace('_', '-')} {theirs or 'off'}, not {mine or 'off'} as asked: "
+                             f"resume or fork with the same, or start a new run from its saves (--start-saves)")
 
 
 def differences(connection, source, policy):
@@ -288,7 +307,7 @@ def start_of(args):
     if args.resume:
         return "run", args.resume
     if args.start_saves is not None:
-        return "run saves", f"{args.start_saves}{' rows in ' + args.start_rows if args.start_rows else ''}"
+        return facts.RUN_SAVES, f"{args.start_saves}{' rows in ' + args.start_rows if args.start_rows else ''}"
     return ("state file", args.start_state) if args.start_state else ("power-on", None)
 
 
@@ -442,6 +461,7 @@ class Explorer:
     archive: Archive
     conventions: str = None
     chunks: int = 0  # chunks explored
+    came_from: dict = dataclasses.field(default_factory=dict)  # row -> the row it had in the run it was imported from (--start-saves)
     resume_seconds: float = None  # what resuming the archive from the facts took (None: not resumed)
 
 
@@ -540,7 +560,7 @@ def started(args, settings):
         with facts.writing(connection):
             connection.execute("UPDATE runs SET settings = coalesce(settings, ?) WHERE id = ?", (json.dumps(config), run))
     print(f"facts run {run}", flush=True)
-    resume_seconds = None
+    resume_seconds, came_from = None, {}
     if args.resume:
         if run != resumed_run and not args.fork:
             raise SystemExit("--resume into another run is for forks (--fork): a chain's chunks resume their own run")
@@ -557,11 +577,7 @@ def started(args, settings):
         widths = Counter(len(archive.places[i]) for i in np.flatnonzero(archive.active.view()).tolist()
                          if archive.places[i][0] == "scroll" and archive.path_length(i) > 0)
         assert set(widths) <= {width}, f"resumed scroll places are {dict(widths)} long, new ones {width}"
-        noted = facts.run_row(connection, resumed_run)["policy"]
-        if noted is not None and json.loads(noted).get("place_grain", 1) != settings.place_grain:
-            # Every grain gives places of one length: mixing them makes nearly every find "new" (code review Dec 16).
-            raise SystemExit(f"run {resumed_run}'s places are {json.loads(noted).get('place_grain', 1)} blocks wide; this chunk "
-                             f"asked for {settings.place_grain} (--place-grain): resume or fork with the same grain")
+        check_places(connection, resumed_run, settings)
         print(f"resumed {len(archive.places)} saves ({np.count_nonzero(archive.active.view())} live) in "
               f"{resume_seconds:.0f}s; main process {resident_gigabytes():.2f} GB; archive {logged_fingerprint(archive)}",
               file=sys.stderr, flush=True)  # stderr: run.py keeps it
@@ -570,19 +586,21 @@ def started(args, settings):
             raise SystemExit("--start-saves starts a new run: a chunk of a run (--run-id) resumes it instead")
         load_started = time.perf_counter()
         rows = None if not args.start_rows else {int(line) for line in Path(args.start_rows).read_text().split()}
-        archive = imported(connection, emulator, settings, new_archive(connection, run, policy_of(args)), args.start_saves, rows)
-        print(f"imported {len(archive.places)} saves ({np.count_nonzero(archive.active.view())} live) of run {args.start_saves} in "
-              f"{time.perf_counter() - load_started:.0f}s; places are {settings.place_grain:g} blocks wide; otherwise than that run: "
+        archive, came_from, lost = imported(connection, emulator, settings, new_archive(connection, run, policy_of(args)), args.start_saves, rows)
+        live = np.count_nonzero(archive.active.view())
+        print(f"imported {live} of the {live + sum(lost.values())} live saves asked of run {args.start_saves}, "
+              f"{', '.join(f'{count} {why}' for why, count in lost.items()) or 'none'} left out, in {time.perf_counter() - load_started:.0f}s; places are {settings.place_grain:g} blocks wide; otherwise than that run: "
               f"{differences(connection, args.start_saves, policy_of(args))}", file=sys.stderr, flush=True)
     else:
         archive = new_archive(connection, run, policy_of(args))
         archive.hoard_list = settings.hoard_list
         archive.tally = hoard.new_tally(emulator.memory(start))
         place = place_of_state(emulator, start, settings)
+        model = game_position.read(settings.game_position)
         archive.offer(place, start, lasting_holdings(emulator, start, settings), path=archive.routes.add(ROOT, b""),
-                      position=emulator.scroll(start))
+                      position=model.position(emulator.view(start), emulator.scroll(start))[0] if model else emulator.scroll(start))
     return Explorer(connection, emulator, settings, run, resumed_run, start, archive, getattr(args, "conventions", None),
-                    resume_seconds=resume_seconds), run_dir
+                    resume_seconds=resume_seconds, came_from=came_from), run_dir
 
 
 def new_archive(connection, run, policy):
@@ -591,29 +609,44 @@ def new_archive(connection, run, policy):
     return Archive(states=Store(connection), run=run, keep_rule=policy.keep_rule)
 
 
+class Imported(NamedTuple):
+    """Another run's live saves in a new run. Each asked for is live in archive or counted in lost."""
+    archive: Archive
+    came_from: dict  # row here -> its row in the run it came from; also of those another soon pushed out
+    lost: Counter  # why -> how many aren't here
+
+
 def imported(connection, emulator, settings, archive, source, rows=None):
-    """The new run's empty archive (new_archive) holding source's live saves (rows: only these), each offered as a fresh save: no tries, no
-    route before it, its button odds, its place by this run's settings; and what source learned besides its saves (its last hoard
+    """The new run's empty archive (new_archive) holding source's live saves (rows: only these), each offered as a fresh save: no tries, its
+    button odds, its place by this run's settings; and what source learned besides its saves (its last hoard
     list, tally, anchors). A forked replay can't change how saves are kept or placed (replay.Diverged); this can."""
     archive.hoard_list = facts.latest_hoarding(connection, source)[1]
     hoard.refuse_older(source, archive.hoard_list)
-    settings = dataclasses.replace(settings, hoard_list=archive.hoard_list)
+    settings, model = dataclasses.replace(settings, hoard_list=archive.hoard_list), game_position.read(settings.game_position)
+    came_from = {}
     # Not facts.unpacked: its table of every save ever made stays in memory for the whole run (3.5 GB for OR3).
-    live = [row for row, in connection.execute("SELECT row FROM states WHERE run = ?", (source,)) if rows is None or row in rows]
-    for row, (x, y, style) in sorted(facts.rows_at(connection, source, "saves", ("x", "y", "style"), live).items()):
-        if x is None:
-            continue
+    live = {row for row, in connection.execute("SELECT row FROM states WHERE run = ?", (source,))}
+    asked = live if rows is None else rows
+    noted = facts.rows_at(connection, source, "saves", ("x", "y", "style"), sorted(asked & live))
+    lost = Counter({"no longer live there": len(asked - live), "without a row in its facts": len((asked & live) - noted.keys())})
+    for row, (x, y, style) in sorted(noted.items()):
         state = states.unpack(connection.execute("SELECT state FROM states WHERE run = ? AND row = ?", (source, row)).fetchone()[0])
-        memory = emulator.view(state)
-        place = GAME.place((x, y), emulator.scroll(state), memory, settings)
-        archive.offer(place, state, lasting_holdings(emulator, state, settings),
-                      path=archive.routes.add(ROOT, b""), position=(x, y), style=style, look=sprite_look(memory), copy_kind=GAME.copy_kind(memory, settings))
+        memory, scroll = emulator.view(state), emulator.scroll(state)
+        position, known = model.position(memory, scroll) if model else ((x, y), x is not None)
+        if not known:
+            lost["between two screens, where the game's own position isn't known" if model else "without a position in that run"] += 1
+            continue
+        place = GAME.place(position, game_position.scroll_at(settings.game_position, position, scroll), memory, settings)
+        if archive.offer(place, state, lasting_holdings(emulator, state, settings), path=archive.routes.add(ROOT, b""), position=position, style=style,
+                         look=sprite_look(memory), copy_kind=GAME.copy_kind(memory, settings)):
+            came_from[archive.rows[len(archive.places) - 1]] = row
+    lost["beaten by another of them at their place"] = len(asked) - sum(lost.values()) - np.count_nonzero(archive.active.view())
     replay.load_the_rest(connection, source, archive)  # after the saves: it counts them, to know when the judges are asked again
     bare = sum(style is None for style in archive.styles.view())
     if bare:
         print(f"WARNING: {bare} of the {len(archive.places)} saves imported from run {source} carry no button odds: their tries start from even odds",
               file=sys.stderr, flush=True)
-    return archive
+    return Imported(archive, came_from, +lost)
 
 
 @dataclass(frozen=True)
@@ -621,6 +654,7 @@ class Policy:
     """How a run explores, fixed for the whole run (Josh, Dec 15): stored in its runs row, and a chunk or resume with
     another policy is refused. To try a change, fork (a fork is a run of its own) or start a new run."""
     place_grain: float
+    game_position: str
     proven_stays: bool
     proven_health: bool
     supplies_stay: bool
@@ -714,7 +748,7 @@ def explore_chunk(explorer, args, run_dir):
     archive.in_play = (noted or {}) | archive.in_play if probed else noted or archive.in_play
     archive.keep_rule = policy.keep_rule  # a fork's replay kept its source run's saves by that run's rule
     choice = Choice(archive, item_age=policy.item_age)
-    journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume))
+    journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume), came_from=explorer.came_from)
     cap, forgetting = Cap(archive, policy), Forgetting(archive)
     cap.hold()
     journal.taken(0)  # stamped at the chunk's start, before its saves: a replay prunes them again (replay.py)

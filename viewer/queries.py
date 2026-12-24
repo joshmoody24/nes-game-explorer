@@ -9,6 +9,7 @@ import numpy as np
 
 import facts
 import game
+import game_position
 from nes import BLOCK
 
 CELL = 16
@@ -16,6 +17,7 @@ TIMELINE_BUCKETS = 500
 PAIR = 1 << 32  # two numbers in one: a * PAIR + b, b within +-PAIR / 2
 SCREEN = (256, 240)
 NOTHING = np.iinfo(np.int32).min  # stands for None in a column of numbers
+PATCH = tuple(game_position.PATCH * size for size in SCREEN)
 LABELS = ("area", "map_y", "map_x", "energy", "game_mode")
 OUTCOME_SHOWN = ("through", "new rooms", "ladder", "rooms", "places", "furthest", "frames", "goal passed")
 
@@ -195,11 +197,25 @@ def summary(history):
                   "live": np.bincount(cell_of_save, live, len(cells)).astype(int).tolist(),
                   "retired": np.bincount(cell_of_save, ~live, len(cells)).astype(int).tolist(),
                   "game_over": np.bincount(cell_of_save, live & history.game_over[row], len(cells)).astype(int).tolist()},
+        "patches": patches(history.connection, history.run, cells),
         "growth": {"cell": growth[:, 0].tolist(), "bucket": growth[:, 1].tolist(), "saves": growth_counts.tolist()},
         "try_cell": cell_of_row[np.where((starts >= 0) & (starts < rows), starts, rows)].astype(np.int32),
         "try_frames": np.clip(history.chosen_at, 0, 2**32 - 1).astype(np.uint32),
         "try_new": np.clip(history.new_places, 0, 2**16 - 1).astype(np.uint16), "try_died": history.died.clip(0).astype(np.uint8),
     }
+
+
+def patches(connection, run, cells):
+    """Where the page draws each layer of a map whose layers lie far apart (game_position.py): one beside the other, the biggest first. Each as
+    its size and place on the stored map (patch: which one, box: the ground seen on it, in px) and shift, how far from there it is drawn. []: no layers."""
+    model = game_position.read(facts.policy(connection, run).get("game_position", ""))
+    if not (model and model.layer):
+        return []
+    on, which = np.unique(cells // (np.array(PATCH) // CELL), axis=0, return_inverse=True)
+    boxes = [np.concatenate([(here := cells[which.ravel() == k]).min(0), here.max(0) + 1]) * CELL for k in range(len(on))]
+    order = sorted(range(len(on)), key=lambda k: -(which.ravel() == k).sum())
+    edges = np.cumsum([0] + [boxes[k][2] - boxes[k][0] + SCREEN[0] for k in order])
+    return [{"patch": on[k].tolist(), "size": PATCH, "box": boxes[k].tolist(), "shift": [int(left - boxes[k][0]), int(-boxes[k][1])]} for k, left in zip(order, edges)]
 
 
 def saves_in_cell(history, cx, cy, shown=60):
