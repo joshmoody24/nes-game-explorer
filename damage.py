@@ -1,0 +1,124 @@
+"""
+Which of several skills does most damage, with nobody saying what can be damaged. A door's or an enemy's health is a byte that loses the same amount shot
+after shot, and nothing in the same moments without the press; there the supply is taken away by hand, so that whatever only shows how much is left falls in
+both. It is looked for room by room: elsewhere the byte may be another thing's. The skills are then played as tries press them where something has health,
+beside presses without any skill. The states changed by hand are thrown away here.
+"""
+import collections
+import functools
+import itertools
+import math
+
+import numpy as np
+
+import game
+import skills
+from controls import FRAMES_PER_STEP, actions, pickable
+from explorers import Settings, held_and_drawn
+
+PRESSES = actions(True)
+SHOTS = 3
+REST = 25  # steps after a shot, for it to arrive and for what it sets off to be over
+LOOKED_AT, PLAYED = 2000, 1000  # budgets: saves shot from to find the rooms, and again in those; tries of each candidate
+NO_SKILL = ""  # ordinary presses: one of the candidates
+
+
+def most_damage(archive, rooms, byte, candidates, rng, map_):
+    """(the candidate, a skill's text, that does most damage by spending the supply byte; "": presses without a skill do as much; None: nothing it damages
+    was found; why). rooms: a list of saves each. map_: as supplies.supply_test's. Found and chosen on half of the saves of the rooms where something has
+    health, and its lead over no skill counted on the other half."""
+    offset = int(_emulator().state_offsets([byte])[0])
+    turns = [(room, i) for turn in itertools.zip_longest(*([(room, i) for i in saves] for room, saves in enumerate(rooms))) for room, i in filter(None, turn)]
+    shoot = lambda saves: [(room, i, found) for (room, i), found in zip(saves, map_(functools.partial(shot, byte, offset, skills.read(candidates[0])[0]), (archive.state(i) for _, i in saves))) if found]
+    seen = shoot(turns[:LOOKED_AT])
+    where = {room for room, _, (hits, _) in seen if hits}
+    seen += shoot([(room, i) for room, i in turns[LOOKED_AT:] if room in where][:LOOKED_AT])
+    health = {room: known for room in where if (known := healths([each for each in seen if each[0] == room], archive.parents))}
+    if not health:
+        return None, f"nothing it damages was found, by shots from {len(seen)} saves of {len({room for room, *_ in seen})} rooms"
+    there = [(room, i) for room, i, _ in seen if room in health]
+    chosen_on, led_on = there[::2], there[1::2]
+    tries = lambda saves: [(archive.state(i), health[room], seed) for seed, (room, i) in enumerate(itertools.islice(itertools.cycle(saves), PLAYED // 2))]
+    does = lambda candidate, plays: np.array(list(map_(functools.partial(damage, skills.read(candidate)), plays)))
+    plays = tries(chosen_on)
+    done = {candidate: does(candidate, plays).mean() for candidate in (*candidates, NO_SKILL)}
+    best = max(done, key=done.get)
+    lead = does(best, tries(led_on)) - does(NO_SKILL, tries(led_on))
+    by_save = [(i, lead[k::len(led_on)].sum()) for k, (_, i) in enumerate(led_on)]
+    more, less = ([i for i, gain in by_save if sign * gain > 0] for sign in (1, -1))
+    said = (f"does {done[best]:.2f} of damage a try, no skill {done[NO_SKILL]:.2f}, in {len(health)} rooms where something has health (bytes "
+            f"{', '.join(map(str, sorted({b for known in health.values() for b in known})))}); more than no skill from {len(more)} other saves, less from {len(less)}")
+    return (best if seldom_luck(witnesses(more, archive.parents), len(less)) else NO_SKILL), said
+
+
+def healths(seen, parents):
+    """{byte: what a shot takes of it} of one room, from its shots (room, save, what shot says): what lost the same more often than it changed otherwise, by
+    more than luck."""
+    hits, otherwise = collections.defaultdict(list), collections.Counter()
+    for _, i, (hit, changed) in seen:
+        for byte, size in hit.items():
+            hits[byte, size].append(i)
+        otherwise.update([*changed, *hit])
+    return {byte: size for (byte, size), saves in hits.items() if seldom_luck(witnesses(saves, parents), otherwise[byte] - len(saves))}
+
+
+def witnesses(saves, parents):
+    """How many of saves don't come straight from another of them: a save and the next on its line saw the same."""
+    known = set(saves)
+    return sum(int(parents[i]) not in known for i in saves)
+
+
+def seldom_luck(better, worse):
+    """Whether as many coins fall this way at most one time in 20."""
+    return sum(math.comb(better + worse, k) for k in range(better, better + worse + 1)) / 2 ** (better + worse) < 0.05
+
+
+def damage(known, play):
+    """What a try does that presses the skills known as tries do (explorers.drawn_try), or none, from play: (a state, {byte: what a hit takes}, a seed). Hits on
+    one thing count as their square: health must go in one try, as it comes back or she has to leave."""
+    state, health, seed = play
+    emulator, profile, rng = _emulator(), game.current(), np.random.default_rng(seed)
+    choices = pickable(PRESSES)
+    presses = held_and_drawn(rng, np.full(choices, 1 / choices), rng.choice(choices), profile.repeat_probability - rng.random() * profile.repeat_spread, known)
+    next(presses)
+    emulator.load(state)
+    memory, hits = emulator.memory(state).copy(), collections.Counter()
+    for _ in range(Settings().steps_per_segment):
+        emulator.run(PRESSES[presses.send(memory)], FRAMES_PER_STEP)
+        before, memory = memory, emulator.memory(emulator.save()).copy()
+        hits.update(byte for byte, size in health.items() if int(before[byte]) - int(memory[byte]) == size)
+    return sum(n ** 2 for n in hits.values())
+
+
+def _emulator():
+    import workers
+    return workers.emulator()
+
+
+def played(emulator, state, steps):
+    emulator.load(state)
+    for press in steps:
+        emulator.run(press, FRAMES_PER_STEP)
+    return emulator.save()
+
+
+def shot(byte, offset, skill, state):
+    """({byte: what each shot that hit took}, the bytes that changed otherwise) by SHOTS presses of skill from state, or None: not each of them spent the
+    supply byte. offset: that byte's place in a state."""
+    emulator = _emulator()
+    before = emulator.memory(state).copy()
+    fired, idle, lost = state, state, []
+    for _ in range(SHOTS):
+        memory = emulator.memory(fired).copy()
+        piece = skills.piece(skill, memory)
+        fired = played(emulator, fired, (*piece, *[0] * REST))
+        if emulator.memory(fired)[byte] >= memory[byte] or game.current().game_over(emulator.view(fired)):
+            return None
+        idle = played(emulator, idle, (*piece[:-1], 0))
+        idle = played(emulator, idle[:offset] + fired[offset:offset + 1] + idle[offset + 1:], [0] * REST)
+        lost.append(emulator.memory(idle).astype(int) - emulator.memory(fired))
+    took = np.diff(lost, axis=0, prepend=0)
+    size = took.max(0)
+    same = (size > 0) & ((took == 0) | (took == size)).all(0) & (emulator.memory(idle) == before)
+    hit = same & ((took == size).sum(0) > 1)
+    return {int(b): int(size[b]) for b in np.flatnonzero(hit)}, np.flatnonzero(np.any(lost, axis=0) & ~same).tolist()
