@@ -13678,3 +13678,48 @@ It counts the live saves at each chunk's end that hold 1, 2, 4, 8 ... of each tr
 - **One guard for wrong numbers told to Josh**: a number goes out only once its marked reading is done, with start, fresh or not, and seeds; before that "early look", without a number.
 - Dead waiters on the unit killed by PID. Times in notes are to be stamped by code: some ran ahead of their files.
 - Not acting: the advisers, the job queue and Mario stay, Josh asked for them.
+
+## What a road costs: old lines' prices by road are worth little; the same road cost 1 to 41 energy or 237 to 294, depending on how many arrivals there were to pick from (Dec 24, 00:31 to 00:57; tag: stored runs P1, OR3, F4, Z1, Z2, and stored buttons replayed; marks first, one addition marked as such; ~/metroid-work/prices)
+
+A crossing = a line's first save in one room of the explorer's own map to its first save in the next, no restart; one for each first save. Judged on later crossings.
+
+**On one stretch.** 75 to 94% of crossings cost nothing. A few cost a lot. Which stretch it is explains 12-14% of the ups and downs in Metroid, 1-3% in Zelda; being hit 48-89%, length of the way 6-21%, energy at the start 6-14%, all with the stretch counted in. Items add 1-4 points over shuffled ones.
+
+| energy, mean over stretches, learned from 20 lines | P1 | OR3 | F4 |
+|---|---|---|---|
+| paid by later lines | 2.50 | 2.11 | 1.68 |
+| distance: nothing / median / mean / 9 in 10 paid less | 2.86 / 2.99 / 4.19 / 7.61 | 2.48 / 2.68 / 3.80 / 7.57 | 2.24 / 2.27 / 2.99 / 5.69 |
+| distance: run's price a step x length | 4.02 | 3.45 | 2.91 |
+| "9 in 10" was enough for | 92% | 91% | 92% |
+
+- **"Costs nothing" is nearest or ties, and so useless:** the median says 0 to 1 for all of Kraid's lift to Norfair. With big misses counting more, nothing beats the run's price a step by the 5% asked. The cheapest seen is worst of all: it is a line that found a refill.
+- **Believing a stretch's own mean takes 20 to 50 lines;** before that the run's mean is nearer. By the mark (within 5% of n = 50) nothing under 50 is enough. Zelda: hearts are whole ones and rarely lost, can't say.
+- Another run: with 20+ lines a stretch's mean in P1 and OR3 go together (r 0.73, shuffled 0.02 to 0.04; 90% of the names are the same real room). Z1 and Z2 don't (r -0.02).
+- Refills: healing gave back 6 to 12% of what hits took in Metroid, 4 to 16% in Zelda, spread thin (half of it in 48 to 63 rooms in Metroid). No room was a dependable refill; an energy tank fills her up once.
+- Missiles, bombs, rupees: 94 to 100% of crossings spend none. Keys never changed where the lists held them.
+
+**Sums: MARK MISSED (within 20%).** Stored chains of 20 crossings lost 4.1 (P1), 7.7 (OR3), -1.1 (F4) on average; the sum of means said 33, 36, 32. One crossing at a time the same prices were about right. The sum also hardly tells a dear chain from a cheap one (r 0.03 to 0.27). Zelda's chains cost more than their sum instead (5 crossings: 0.7 hearts against 0.3 to 0.4).
+
+**Too kind?**
+- One stretch, the same buttons jiggled from other saves on the same spot: P1 1.7 times the stored price (1.4-2.1), OR3 0.8 (0.7-0.9), Z1 1.1 (0.5-2.0), Z2 1.4 (0.6-2.4). No steady factor. A third or more of the tries never arrived.
+- Long ways are where picking shows. The first line to reach a stretch lost more over its last 10 crossings than those from the 11th on: 37 against 0.6 energy per 1,000 steps in P1, 21 against 0.2 in OR3, 21 against 4 in F4. That half of the added guess holds; that first lines pay the run's full price a step does NOT (they pay 0.2 to 0.7 of it).
+
+**Kraid's lift to Ridley, real lines replayed from their start saves (every one ended on its stored energy):**
+
+| energy lost | mended trips (3) | errands, strong (3) |
+|---|---|---|
+| lift to above the bombed floor | 88, 104, 100 | 79, 42, 40 |
+| above the floor to Norfair | 294, 255, 237 | 1, 40, 41 |
+| Norfair to Ridley's Lair | never got there | 22, 2, 168 |
+| on to the tank in the Lair, which filled them to 499 | | 0, 0, 24 |
+| tank to his room | | not reached, 94, 156 |
+| steps to Norfair | 6,434, 5,663, 6,122 | about 6,040, 4,990, 5,140 |
+
+- The ways are about as long. Trips went on from the first arrival; errands kept a crowd and tried many times more. That is the likely reason, not tested by itself.
+- The old road is 1,081 steps; new lines walked 4.6 to 6 times that. The card's old-road price, 55 to 75, was right for picked lines and 5 times too low for first arrivals. The run's price a step times the steps really walked gives 288 to 327 (trips paid 337 to 382), but nobody knows those steps beforehand.
+- **To set off with, up to the tank:** picked lines needed 102, 84 and 273. All 24 strong saves at the lift's foot had that (344 to 384), and 9,088 of the 17,566 Kraid-dead saves live at 8,137M. Played as trips play, Norfair alone took 337 to 382, and no Kraid-dead save held more than 399: nobody had enough for the whole way. **So asking for more can't mend trips here; arriving cheaper can.**
+
+**The simplest price for a card:** the length of the shortest old road times what the run's lines with 100+ energy lose a step, shown as a floor. Once trips have walked it, the most any of them paid, those that ran out included. Until three trips have, the card says "at least this much, real price unknown", and she goes with the most anyone has.
+
+**Not shown:** that a trip with such a card does better; that wandering on any second road; the price in Zelda. All six lines come from two start saves of one history. Three trips is a choice, not a measured number.
+**Next:** a trip that doesn't go on from its first arrival, but collects several and sends the strongest; the same tries for both arms.
