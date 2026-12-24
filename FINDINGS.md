@@ -13951,3 +13951,103 @@ She never pressed SELECT with missiles on.
 - The search for starts was changed twice after it failed here (go on after the first; no way from fewer than 5 rooms), so this is a first look.
 
 **Not shown:** that actions get anybody further; that cards find pipes and blocks; the menu with really found items. One start each for Zelda and Mario.
+
+## A try that keeps its button while something loses health by it (--keep-going): works in the explorer from a start it was made on; on new ground shown at one door, one seed; HARM on the way to the first shaft, 29 duels won and 46 lost (Dec 23 22:00 - Dec 24 02:55; tag: unit, base b859a94, marks first; ~/metroid-work/keep-going MARKS.md, HANDOVER.md; branch keep-going, off by default)
+
+**The rule** (effects.py): before she lets go, did a byte fall twice running by the same amount since she took the button, without having risen first, and does it fall less than half as often when the last half of that time is played again without
+buttons? Then the button stays while it goes on, and the try gets its steps again. Not hers, not the sprite page, not a byte seen climbing that way.
+
+**In the explorer, every try from the spot** (`trial`; forks that won, not wins inside a fork):
+
+| spot | side | forks | forks that won | M frames to the win, middle (lowest to highest) | verdict |
+|---|---|---|---|---|---|
+| Kraid, F4's saves | --keep-going | 5 | 5 | 0.1 (0.0 to 0.1) | BETTER, after 5 rounds (the bar is crossed); z 3.11, the bar is 2.71 |
+| Kraid, F4's saves | main | 5 | 5 | 4.9 (1.6 to 6.6) |  |
+| Kraid, F4's saves, Dec 23 (NOT side by side) | main, 1 worker | 17 | 13 | 1.2 (0.1 to 6.4) | |
+| Kraid, F4's saves, Dec 23 (NOT side by side) | every long try keeps one button, 1 worker | 30 | 28 | 0.5 (0.0 to 2.6) | |
+
+- Kraid's start is one the rule was made on: this shows it works in the explorer, no more. Ridley's trial was stopped before its first round: no verdict.
+- No ratio: main's own forks took 1.2M frames on Dec 23 and 4.9M here.
+
+**Single tries by the repo's code, starts not used in making it** (seed 51; the door with the missile action):
+
+| spot | way of pressing | tries | wins | wins a million frames (95%) |
+| --- | --- | --- | --- | --- |
+| G | as main | 7653 | 0 | 0.0 (0.0-1.8) |
+| G | half the long tries keep one button | 7464 | 0 | 0.0 (0.0-1.8) |
+| G | --keep-going | 7065 | 1 | 0.5 (0.0-2.8) |
+| LO | as main | 7456 | 0 | 0.0 (0.0-1.8) |
+| LO | half the long tries keep one button | 7199 | 0 | 0.0 (0.0-1.8) |
+| LO | --keep-going | 6865 | 4 | 2.0 (0.5-5.1) |
+| K | as main | 7771 | 0 | 0.0 (0.0-1.8) |
+| K | half the long tries keep one button | 7582 | 0 | 0.0 (0.0-1.8) |
+| K | --keep-going | 7110 | 7 | 3.5 (1.4-7.2) |
+| F1-door | as main | 7588 | 12 | 6.0 (3.1-10.5) |
+| F1-door | half the long tries keep one button | 7424 | 7 | 3.5 (1.4-7.2) |
+| F1-door | --keep-going | 6341 | 46 | 23.0 (16.8-30.7) |
+| the three Kraid sets | as main | 22880 | 0 | 0.0 (0.0-0.6) |
+| the three Kraid sets | half the long tries keep one button | 22245 | 0 | 0.0 (0.0-0.6) |
+| the three Kraid sets | --keep-going | 21040 | 12 | 2.0 (1.0-3.5) |
+
+- **Only F1's door is new ground.** G, LO and K are P1's same 136 spots in Kraid's room with other things put into her memory by hand (K: her strong line filled up; LO: a front Ice holder's, about 34 energy; G: F4's items).
+- The first version missed its mark at F4's saves (1 kill in 2M frames): it judged the copy without buttons by all the worker's asks together. Now each ask by itself.
+
+**New ground where it gives nothing** (seed 61):
+
+| spot | saves | way of pressing | tries | M frames | wins | hits landed |
+|---|---|---|---|---|---|---|
+| Zebetites | 1 | main | 3843 | 1.00 | 0 | 1651 |
+| Zebetites | 1 | --keep-going | 3514 | 1.00 | 0 | 1527 |
+| Mother-Brain | 1 | main | 3824 | 1.00 | 0 | 67 |
+| Mother-Brain | 1 | --keep-going | 3477 | 1.00 | 0 | 54 |
+| Beam-door | 11 | main | 7089 | 2.00 | 0 | not counted |
+| Beam-door | 11 | half the long tries keep one button | 7034 | 2.00 | 0 | not counted |
+| Beam-door | 11 | --keep-going | 6903 | 2.00 | 0 | not counted |
+
+- The Long Beam's door says nothing: nobody passed, main neither.
+- **Zebetites and Mother Brain count their hits UP, so the rule doesn't see them.** Letting it look both ways (memory and its mirror) didn't follow those counters either, and near Mother Brain it held on for other bytes: 1,906 tries against 2,360 in the same frames (Zelda 2,430 v 2,608, P1 2,077 v 2,096). Not built.
+- No stored Zelda save stands near a boss. A supply spent that damages nothing (a bomb on a wall, a key) isn't covered: given up.
+
+**Why each part is there** (single tries on starts it was made on; "rose=0" is the version kept, "copy=none" leaves out the replay without buttons):
+
+| rule | PJ: wins a M frames (95%) | ridley: wins a M frames (95%) | p1-ordinary: wins a M frames (95%) | OR3-door: wins a M frames (95%) | P1-door: wins a M frames (95%) |
+|---|---|---|---|---|---|
+| own | 4.0 (1.1-10.2); +0% longer, 0% copies | 1.2 (0.0-7.0); +0% longer, 0% copies | 0.0 (0.0-4.6); +0% longer, 0% copies | 16.0 (10.3-23.8); +0% longer, 0% copies | 4.7 (1.9-9.6); +0% longer, 0% copies |
+| half | 7.0 (2.8-14.4); +0% longer, 0% copies | 10.0 (4.3-19.7); +0% longer, 0% copies | 0.0 (0.0-4.6); +0% longer, 0% copies | 8.0 (4.1-14.0); +0% longer, 0% copies | 4.7 (1.9-9.6); +0% longer, 0% copies |
+| go | 49.0 (36.3-64.8); +9% longer, 6% copies | 61.2 (45.3-81.0); +8% longer, 4% copies | 0.0 (0.0-4.6); +12% longer, 7% copies | 88.7 (74.2-105.1); +13% longer, 7% copies | 24.0 (16.8-33.2); +23% longer, 10% copies |
+| go,copy=none | 19.0 (11.4-29.7); +78% longer, 0% copies | 202.5 (172.5-236.2); +56% longer, 0% copies | 0.0 (0.0-4.6); +75% longer, 0% copies | 56.7 (45.3-70.1); +60% longer, 0% copies | 26.0 (18.5-35.5); +62% longer, 0% copies |
+| go,rose=0 | 58.0 (44.0-75.0); +6% longer, 3% copies | 107.5 (86.0-132.8); +10% longer, 4% copies | 0.0 (0.0-4.6); +4% longer, 4% copies | 74.0 (60.9-89.1); +6% longer, 4% copies | 19.3 (12.9-27.8); +10% longer, 5% copies |
+| go,rose=0,copy=none | 22.0 (13.8-33.3); +78% longer, 0% copies | 182.5 (154.1-214.6); +57% longer, 0% copies | 0.0 (0.0-4.6); +75% longer, 0% copies | 48.7 (38.1-61.2); +63% longer, 0% copies | 20.0 (13.5-28.6); +64% longer, 0% copies |
+
+- A placebo that holds as often, for a random byte, came out like main at five spots. Three falls alike instead of two: F4 0 kills. A quarter, three quarters or "just less" instead of half: about the same.
+- One rule covers red doors about as well as --try-lasts-on in these single tries (72 and 26 passes a million frames v 81 and 25, an earlier version of the rule). That branch stays until this holds in whole archives.
+
+**Price** (tries with and without by turns, same saves, b859a94):
+
+| spot | CPU us a frame, main | with it | times (95%) | steps a try | frames a try | CPU a try | of its CPU: the replay without buttons | of its CPU: watching bytes |
+|---|---|---|---|---|---|---|---|---|
+| Kraid-G | 41.3 | 43.1 | 1.044 (1.017-1.070) | 1.07 | 1.12 | 1.17 | 2.7% | 4.6% |
+| Kraid-K | 45.0 | 46.7 | 1.038 (1.032-1.043) | 1.10 | 1.18 | 1.22 | 2.9% | 4.6% |
+| Kraid-LO | 34.9 | 37.1 | 1.061 (1.035-1.088) | 1.04 | 1.08 | 1.15 | 2.0% | 5.0% |
+| F1-door | 41.8 | 43.4 | 1.038 (1.028-1.051) | 1.11 | 1.18 | 1.23 | 4.3% | 4.2% |
+| P1-ordinary | 34.6 | 35.9 | 1.038 (1.012-1.063) | 1.05 | 1.12 | 1.17 | 2.6% | 5.1% |
+
+- **The CPU mark (1.10) was MISSED in the marked run** of an earlier, slower build, whose arms were played one after another (1.17 and 1.20; one button, which adds no work, 1.09 and 1.10 there).
+- Being hurt: 152 energy lost in 100 steps against 150. A new worker leans left (positions fall that way) for about its first 50 tries.
+- Live equals replayed (13,684 saves), refA and refB unchanged, full suite passed at f19e990.
+
+**Harm in ordinary play:**
+| first shaft, from power-on (the suite's race; two of an hour, declared together beforehand, added up) | |
+|---|---|
+| duels won / lost by --keep-going | 29 / 46 |
+| by the suite's rule | **BAD** (a harmless change shows one 1 time in 20) |
+| slowdown, by the suite's formula | 1.39x (0.98x to 1.99x) |
+| the two races apart | 11 / 28, then 18 / 18 |
+
+- **By the marks this is harm** (mark: BAD by the suite, or HARMLESS only if the range leaves out 1.5x). It can't become the normal way of playing as it is.
+- **Why isn't known.** In single tries from a young archive (OR3 at 22M) it hardly acts: 2,795 tries against 2,870 in the same frames, something followed 60-odd times in them. That doesn't explain 1.4x. The two races differ much, so the size is loose.
+- The first race's table was seen by mistake before the second had ended; the second was played and read as declared.
+- Zelda's Lost Woods race: running when this was written, not in here.
+
+**Not known:** what it is worth in a whole archive in ordinary play; anything in Zelda but its price.
+`trial` had refused the first shaft: a fault of the tool (its two stored wins turned each other away), mended on main since.
