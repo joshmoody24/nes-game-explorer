@@ -24,6 +24,7 @@ Numbers and reports are in FINDINGS.
 
 | idea | why | first step |
 |---|---|---|
+| One record of what helps, where, how sure (J: yes to the direction, Dec 23) | the map decides instead of being printed at the end: who is kept, where errands go, what is dreamt about; learned only from fair tests, never from kept saves; unsure means keep both | why: junk in the health sum lost better saves in 4-10% of contests, and a count over kept saves made P3 forget missiles | the design (~/metroid-work/record/DESIGN.md), then stored saves through it; first read why the learned value was retired |
 | A readable map of the game (J: a core goal) | which room, with which thing, opens which ground, how sure: an output for people, and what errands plan over | dreams name openings for the Bombs and, at even odds, for missiles | a first table from dreams and real play (script written, not run) |
 | The whole graph: needs that chain (J) | errands plan one hop; "get High Jump, then the lock" takes two | after dreams give needs: plan over them, Kraid-then-Ridley as the known case |
 | A small world that opens and closes by itself (J: incubator) | a plain one failed at P1's edge and worked at F4's (one seed); one that knows the map the other way round | only if errands fail in the crowd |
