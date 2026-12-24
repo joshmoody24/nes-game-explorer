@@ -165,6 +165,12 @@ def test_a_try_under_way_when_a_supply_becomes_proven_lets_no_dying_save_in(play
     assert (a.offer(SPOT, ALIVE, (0x38,)) == "better") == (holds < 0x38)
 
 
+def test_only_what_is_proven_since_is_asked_whether_it_lasts():
+    both = Settings(hoard_list=f"{MARKED},1{hoard.PROVEN}")
+    read = lambda checked_by: listening.lasting_holdings(Dying(), DYING, both, checked_by)
+    assert read(MARKED) == (0x99, 0) and read("0,1") == read("") == (0, 0) and read(both.hoard_list) == (0x99, 0x99)
+
+
 def test_what_a_run_takes_over_from_another_runs_saves_lasts(tmp_path, monkeypatch):
     connection = facts.connect(tmp_path / "facts.sqlite")
     states.use(connection)
