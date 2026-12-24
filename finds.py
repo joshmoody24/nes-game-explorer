@@ -3,6 +3,7 @@ from typing import NamedTuple
 
 import game
 import hoard
+from archive import IN_ITS_LINE, IN_ITS_TRY
 from nes import world_position
 from places import room_of
 
@@ -30,7 +31,8 @@ def take_in(archive, emulator, settings, segment, noted=lambda save: None):
         if segment.hoard_list != settings.hoard_list:  # explored before a relearn
             held = GAME.holdings(emulator.memory(state), settings)
         # Saves past the step a respawn re-placed the try (or whose start's lineage respawned) carry it.
-        respawned = archive.respawned[start] or (segment.respawned_at is not None and length - begun > segment.respawned_at)
+        in_this_try = segment.respawned_at is not None and length - begun > segment.respawned_at
+        respawned = IN_ITS_TRY if in_this_try else IN_ITS_LINE if archive.respawned[start] else 0
         path = None if route is None else archive.routes.add(route, segment.actions[:length - begun])
         outcome = archive.offer(place, state, held, start, style=segment.style, look=look, path=path, position=position, respawned=respawned, copy_kind=alike)
         if outcome:

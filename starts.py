@@ -110,6 +110,7 @@ def unpacked(blob):
         for name in names:
             if name not in vars(mine):
                 vars(theirs).pop(name, None)
+    archive.respawned = archive.respawned.cast(np.int8)  # until Dec 23 only yes or no
     check_names(archive, code)
     return archive
 

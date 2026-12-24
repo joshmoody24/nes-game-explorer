@@ -51,3 +51,14 @@ def test_writes_reach_kept_and_newer_entries(column):
     column[[5, 10]] = 7
     assert column.items() == [(2, 20), (5, 7), (10, 7)]
     assert np.array_equal(column.indices(), [2, 5, 10])
+
+
+def test_cast_keeps_every_entry_the_forgotten_ones_forgotten_and_leaves_the_column_as_it_was():
+    column = Column(bool)
+    for value in (True, False, True):
+        column.append(value)
+    column.keep_only([0, 2])
+    column.append(False)
+    wide = column.cast(np.int8)
+    wide.append(2)
+    assert wide.items() == [(0, 1), (2, 1), (3, 0), (4, 2)] and len(column) == 4

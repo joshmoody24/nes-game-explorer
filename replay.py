@@ -356,7 +356,7 @@ def _offered(archive, fact, place, listed, run):
     path = None if fact["tail"] is None or begun is None else archive.routes.add(begun, fact["tail"])
     outcome = archive.offer(place, None, hoard.stored_holdings(fact["supplies"], listed), -1 if fact["parent"] is None else fact["parent"],
                             path=path, position=None if fact["x"] is None else (fact["x"], fact["y"]), style=fact["style"],
-                            stored=(run, row), look=fact["look"], row=row, respawned=bool(fact["respawned"]), copy_kind=fact["kind"] or 0,
+                            stored=(run, row), look=fact["look"], row=row, respawned=fact["respawned"] or 0, copy_kind=fact["kind"] or 0,
                             inherits=bool(fact["inherits"]))
     replaces = -1 if fact["replaces"] is None else fact["replaces"]
     if not outcome or archive.replaces[row] != replaces:
