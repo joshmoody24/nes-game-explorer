@@ -10,6 +10,14 @@ move to the bottom with the date.
 
 Each moved code without changing how a run plays or what it keeps. Josh needn't approve them beforehand; they stay here until he has seen them.
 
+- **Dec 24: the goal explorer is on main, switched off.** With `--goals` a run stops now and then to ask: which room do I know of that nobody has stood in, what does the way there need, and who can walk it?
+  Then it walks that way in small steps, or lends things to throwaway copies to find out what a lock needs. In between, the crowd plays as always.
+  - *Switch it on:* add `--goals` to a run. Nothing changes without it: same play (refA, refB), same speed, and older files open.
+  - *What you see:* the log prints the plan: each GOAL, the road, the lock and what it needs, the price in frames, and how many steps are bets nobody has done. A line NEXT says whether it plays on, asks or walks, and why.
+    `python plan.py <facts> <run>` prints the plan of a stored run that was played by this code.
+  - *Start reading:* ARCHITECTURE.md, "The goal explorer"; then `goals.take_turn`.
+  - *Knows little yet:* whether it beats plain play in the long run isn't known; your test on a big, late archive decides. What a lock needs is a maybe and can be wrong. What we know to be wrong stands in one list: IDEAS.md, "Open on the goal explorer".
+  - *Beside it:* runs with `--learn-skills` (off too) roll their dice a little differently than before.
 - **Dec 24: an old run that noted no options is judged as it was played.** wall.py gave such a Zelda run today's default place names (the game's own position); now it doesn't. Runs play the same. `placed_as` in suite_fork.py; that file is in the suite's hash, so races and trials from before and after don't add up.
 - **Dec 24: the "what did we once hold" report sorts each thing once** instead of once for every group (held.py): same rows, 0.26 s to 0.04 s on 200,000 made saves.
 - **Dec 24: the same report reads each save's kills once** instead of at every chunk's end (held.Kills). Same rows.
