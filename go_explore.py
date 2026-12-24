@@ -271,6 +271,8 @@ def differences(connection, source, policy):
     noted, mine = facts.policy(connection, source), as_noted(policy)
     if not noted:
         return "not known, it noted no policy"
+    if "value_shuffled" in noted:  # from the days of the learned value, not all of which named these two; policy_today refuses such a run
+        noted = {"value_off": False, "prefer_young": False} | noted
     noted = in_todays_names(noted | {"keep_rule": noted.get("keep_rule", "an older one")})
     return ", ".join(f"{name} {mine.get(name, 'gone')} (there {noted.get(name, 'off')})" for name in changed(noted, mine)) or "nothing"
 
