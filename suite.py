@@ -431,10 +431,6 @@ def part_of(case, kind, changes, developed_on):
     return "decides" if kind in DECIDE[changes] and not forgetful else "checks"
 
 
-def of_part(lines, part, changes, developed_on):
-    return [line for line in lines if part_of(line["case"], line["kind"], changes, developed_on) == part]
-
-
 def said(line):
     if "crashed" in line:
         return f"{line['arm']} CRASHED ({line['log']})"
@@ -862,9 +858,9 @@ def refuse_passed(case, file):
     import starts
     if file.suffix != ".sqlite" or not file.exists():
         return
-    past = starts.live_where(file, functools.partial(marks.looks_past, case))
+    past = starts.live_where(file, functools.partial(marks.is_past, case=case))
     print(f"{case['name']}: {past} live saves already past it", flush=True)
-    if past != case.get("already_past", 0):
+    if past != marks.already_past(case, file):
         raise SystemExit(f"{case['name']}: {file} holds {past} saves already past it: cut its run earlier, or say why in already_past")
 
 

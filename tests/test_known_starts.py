@@ -111,10 +111,13 @@ def test_starts_are_made_and_then_asked_who_is_past_already(machine, monkeypatch
     whole, part, made = machine
     (tmp_path / "run.sqlite").touch()
     past, asked = 0, []
-    monkeypatch.setattr(starts, "live_where", lambda file, passes: asked.append((file, passes.args)) or past)
+    monkeypatch.setattr(starts, "live_where", lambda file, passes: asked.append((file, passes.keywords["case"])) or past)
     suite.make_starts_of("game", (), None)
-    assert [name for name, *_ in made] == ["extract", "alone_then"] and asked == [(part.file, suite.cases()[1][1:])]
+    assert [name for name, *_ in made] == ["extract", "alone_then"] and asked == [(part.file, suite.cases()[1][1])]
     past = 2
+    suite.refuse_passed({"name": "case", "start": part.name, "already_past": 2}, part.file)
+    with pytest.raises(SystemExit, match="holds 2 saves already past it"):
+        suite.refuse_passed({"name": "case", "start": "another", "already_past": 2}, part.file)  # said of its own start only
     with pytest.raises(SystemExit, match="holds 2 saves already past it"):
         suite.make_starts_of("game", (), None)
     suite.make_starts_of("game", ("another case",), None)  # not asked for

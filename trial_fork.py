@@ -55,7 +55,7 @@ class Watch:
         self.at_spot[i] = not self.past[i] and bool(self.case["at"](memory) or beside("marks").looks_past(self.case, memory))
 
     def is_past(self, state):
-        return beside("marks").looks_past(self.case, self.emulator.memory(state)) and beside("marks").stands(self.emulator, state, self.case)
+        return beside("marks").is_past(self.emulator, state, self.case)
 
     def stands_at_wall(self, i):  # as suite_fork.aimed asks
         return self.at_spot[i]
@@ -160,7 +160,7 @@ def play(job):
 
 def rehearse(job):
     explorer, run_dir, args, watch = opened(job)
-    start = watch.alive() | {"fingerprint": go_explore.fingerprint(explorer.archive)}
+    start = watch.alive() | {"fingerprint": go_explore.fingerprint(explorer.archive), "known past": beside("marks").already_past(watch.case, job["start"])}
     args.workers, args.segments, args.minutes = 1, ACT_TRIES, job["minutes at most"]
     go_explore.explore_chunk(explorer, args, run_dir)
     frames, began = watch.frames, time.perf_counter()

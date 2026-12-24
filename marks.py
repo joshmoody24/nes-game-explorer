@@ -4,6 +4,7 @@ way to count a pass. A mark about a place must leave out every place a restart c
 stop at a death. suite_fork.py and asked.py load it from beside them, not by name: they judge an arm's code by today's rule.
 """
 import functools
+from pathlib import Path
 
 import game
 
@@ -38,6 +39,16 @@ def lasts(emulator, state, test, ends_the_game=False):
 def stands(emulator, state, case):
     """Whether a state is past the case's mark for good."""
     return lasts(emulator, state, functools.partial(looks_past, case), case.get("ends_the_game", False))
+
+
+def is_past(emulator, state, case):
+    """Whether a save was past the mark when it was made, and for good."""
+    return looks_past(case, emulator.memory(state)) and stands(emulator, state, case)
+
+
+def already_past(case, start):
+    """How many live saves of a start's file may be past the case's mark before anybody plays: what the case says of its own start, none of another."""
+    return case.get("already_past", 0) if Path(start).stem == case.get("start") else 0
 
 
 def restarted(segment, length, begun):

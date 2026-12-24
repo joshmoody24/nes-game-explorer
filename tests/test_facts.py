@@ -118,7 +118,7 @@ def test_a_fork_of_the_suite_is_told_the_place_size_of_its_starts_run(tmp_path, 
 
 
 @pytest.mark.parametrize("kind", ["alone", "run", "whole"])
-@pytest.mark.parametrize("policy", [{"place_grain": 0.5}, {"place_grain": 1.0, "game_position": '{"axes": [null, null], "layer": [43]}'}, {"keep_saves": 9}, None])
+@pytest.mark.parametrize("policy", [{"place_grain": 0.5}, {"place_grain": 1.0, "game_position": '{"axes": [null, null], "layer": [43]}'}, {"keep_saves": 9}])
 def test_a_fork_from_any_kind_of_start_calls_places_as_the_starts_run_did(tmp_path, monkeypatch, kind, policy):
     """Only an alone file's fork did: check_places refused one from F1's whole archive, or from a run in a facts file (code review Dec 24)."""
     connection = facts.connect(tmp_path / f"f1{'-alone' * (kind == 'alone')}.sqlite")

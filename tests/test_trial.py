@@ -191,7 +191,7 @@ def test_every_trial_that_began_is_read_by_when_it_did(tmp_path, monkeypatch):
 def side(buttons):
     """What the rehearsal of a sound side tells."""
     there = {"live": 100, "at the spot": 10, "the event": 0}
-    return {"start": there, "alive": there | {"the event": 4}, "supplies": [263], "acts": [[1, 5, []], [2, buttons, []]], "tries": 9000, "from the spot": 2000, "frames": 4_000_000, "made": 6, "kept": 5,
+    return {"start": there | {"known past": 0}, "alive": there | {"the event": 4}, "supplies": [263], "acts": [[1, 5, []], [2, buttons, []]], "tries": 9000, "from the spot": 2000, "frames": 4_000_000, "made": 6, "kept": 5,
             "memory": [(k * 10**5, GIGA) for k in range(40)], "stored wins": {"a": True}, "frames a second": 50_000}
 
 
@@ -211,6 +211,14 @@ def refused(asked, told):
 
 def test_a_sound_trial_is_let_through(asked, told):
     assert all(link.ok for link in links.judged(asked, told))
+
+
+@pytest.mark.parametrize("past, known, sound", [(4, 4, True), (4, 0, False), (3, 4, False), (0, 0, True)])
+def test_a_start_may_hold_as_many_saves_past_the_mark_as_its_case_says(asked, told, past, known, sound):
+    """Mario's first castle starts with 4 in the next world: the suite raced it, a trial refused it (code review Dec 24)."""
+    for its in told.values():
+        its["start"].update({"the event": past, "known past": known})
+    assert refused(asked, told) == (set() if sound else {"start"})
 
 
 BREAKS = {
