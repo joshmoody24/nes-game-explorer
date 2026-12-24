@@ -1,6 +1,8 @@
 """The plan of three stories from solver/DESIGN.md, and what a plan must never do."""
+import pytest
+
 import cards
-from cards import AT, Card, Dream
+from cards import AT, Card, Dream, Turn
 
 ONE = 1_000  # frames
 
@@ -9,8 +11,12 @@ def dream(start, goal, lent, spent=None, passes=1, passes_without=0):
     return Dream(0, start, goal, lent, spent or {}, ONE, passes, ONE, passes_without)
 
 
-def cards_of(dreams=(), crossings=(), rises=None):
-    return list(cards.cards_from(dreams, dict.fromkeys(crossings, 1), rises or {}, lambda room, needs: ONE))
+def cards_of(dreams=(), crossings=(), rises=None, turns=()):
+    return list(cards.cards_from(dreams, turns, dict.fromkeys(crossings, 1), rises or {}, lambda room: ONE))
+
+
+def turn(start, goal, needs, worked, frames=ONE):
+    return Turn(0, 0, start, goal, needs, frames, worked, [], "")
 
 
 def best(goal, known, holders):
@@ -98,7 +104,45 @@ def test_a_dream_that_never_opened_it_makes_no_card():
     assert cards_of([dream("door", "behind", {"missiles": 5}, passes=0)]) == []
 
 
-def test_only_those_who_could_have_raise_a_locks_price():
-    spent = {(): 100 * ONE, (("missiles", 5),): ONE}
-    lock, = cards.cards_from([dream("door", "behind", {"missiles": 5})], {}, {}, lambda room, needs: spent[tuple(needs.items())])
-    assert lock.price == 2 * ONE
+def test_a_lock_costs_what_was_spent_until_a_real_save_gets_through():
+    lent = [dream("door", "behind", {"missiles": 5}, passes=100)]
+    failed = turn("door", "behind", {"missiles": 5}, 0, 8 * ONE)
+    price = lambda *turns: cards_of(lent, turns=turns)[0].price
+    assert price() == 2 * ONE  # the copies that were lent something, and those beside them
+    assert price(failed) == 10 * ONE
+    assert price(failed, turn("door", "behind", {"missiles": 5}, 5, 0)) == 2 * ONE
+
+
+def test_a_weaker_saves_failure_says_nothing_about_a_stronger_one():
+    failed = turn("door", "behind", {"missiles": 4}, 0, 100 * ONE)
+    assert cards_of([dream("door", "behind", {"missiles": 5})], turns=[failed])[0].price == 2 * ONE
+
+
+def test_a_road_trips_fail_on_gets_dearer():
+    assert cards_of(crossings=[("a", "b")])[0].price == ONE
+    assert cards_of(crossings=[("a", "b")], turns=[turn("a", "b", {}, 0, 9 * ONE)])[0].price == 10 * ONE
+
+
+def everything_lent(brings=()):
+    things = {f"thing {k}": 2 for k in range(4)}
+    rooms = [f"r{k}" for k in range(6)]
+    roads = [(a, b) for a in (*rooms, "door") for b in (*rooms, "door") if a != b]
+    return cards_of([dream("door", "behind", things, things)], roads, {(room, thing, 1): 1 for room in rooms for thing in brings})
+
+
+def test_a_lock_asking_for_four_things_nobody_has_ends():
+    """The search went on for over 90 s, through ways that differed only in what came before (the keeper's review of Dec 24)."""
+    assert best({AT: "behind"}, everything_lent(), {"r0": [{"thing 0": 1}]}) is None
+    assert best({AT: "behind"}, everything_lent(["thing 0"]), {"r0": [{"thing 0": 1}]}) is None
+
+
+def test_things_that_different_saves_hold_open_nothing_together():
+    holders = {"r0": [{"thing 0": 2, "thing 1": 2}, {"thing 2": 2, "thing 3": 2}]}
+    assert best({AT: "behind"}, everything_lent(), holders) is None
+    assert best({AT: "behind"}, everything_lent(), {"r0": [{f"thing {k}": 2 for k in range(4)}]}) is not None
+
+
+def test_a_search_that_was_stopped_says_so(monkeypatch):
+    monkeypatch.setattr(cards, "MOST_WAYS", 20)
+    with pytest.raises(cards.GaveUp):
+        best({AT: "behind"}, everything_lent([f"thing {k}" for k in range(4)]), {"elsewhere": [{}]})

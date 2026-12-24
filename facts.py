@@ -42,6 +42,9 @@ chunk_codes   what each of a run's chunks ran on: the code (short git SHA, run.p
               nix store path names the build; journal.py) and keep_rule, how its saves were kept (keep.py; NULL: by the rule
               in the run's policy). Only a fork by copy (fork.py) has chunks of different rules.
 skills        what spends a proven supply (byte), each time that changed (skills.py; learned_skills.py; empty: nothing does; NULL: not known), with --learn-skills.
+tests         one per question asked in throwaway copies of saves (cards.Dream), with --goals: whether lending this opened the way from one room to the next.
+turns         one per step of a trip (cards.Turn), with --goals: from a room to the next with what that needed, the frames played from there and how often
+              it came through; found: the saves rows it brought into the archive. A trip's own tries aren't in tries: they began from saves of a small world.
 dictionaries  zstd dictionaries states are packed with (states.py), named by their id; shared by all runs.
 blocks        the saves, tries, retirements and labels of runs since Dec 22, a column of many rows at a time, compressed
               (packed.py): a tenth of their size as rows, and written once with no index to rewrite. chunk's rows from key
@@ -109,6 +112,10 @@ TABLES = {
                      "at_frames": "INTEGER"},
     "outside_pickups": {"run": "INTEGER", "byte": "INTEGER", "at_frames": "INTEGER"},
     "skills": {"run": "INTEGER", "chunk": "INTEGER", "byte": "INTEGER", "at_frames": "INTEGER", "text": "TEXT"},
+    "tests": {"run": "INTEGER", "chunk": "INTEGER", "at_frames": "INTEGER", "start": "TEXT", "goal": "TEXT", "lent": "TEXT", "spent": "TEXT", "frames": "INTEGER",
+              "passes": "INTEGER", "frames_without": "INTEGER", "passes_without": "INTEGER"},
+    "turns": {"run": "INTEGER", "chunk": "INTEGER", "at_frames": "INTEGER", "turn": "INTEGER", "start": "TEXT", "goal": "TEXT", "needs": "TEXT", "frames": "INTEGER",
+              "worked": "INTEGER", "found": "TEXT", "why": "TEXT"},
     "chunk_codes": {"run": "INTEGER", "chunk": "INTEGER", "code": "TEXT", "core": "TEXT", "keep_rule": "TEXT"},
     "blocks": {"run": "INTEGER", "table": "TEXT", "id": "INTEGER", "column": "TEXT", "chunk": "INTEGER", "rows": "INTEGER",
                "first": "INTEGER", "last": "INTEGER", "data": "BLOB"},
@@ -632,6 +639,39 @@ def _last_skills(connection, run):
     parent = parent_run(connection, run)
     before = {} if parent is None else _last_skills(connection, parent)
     return before | dict(connection.execute("SELECT byte, text FROM skills WHERE run = ? ORDER BY rowid", (run,)).fetchall())
+
+
+def dreams(connection, run):
+    """The run's questions (cards.Dream) in the order asked, those of the runs it goes on from first."""
+    from cards import Dream
+    return _rows_as(connection, run, "tests", Dream)
+
+
+def turns(connection, run):
+    """The steps of its trips (cards.Turn), likewise."""
+    from cards import Turn
+    return _rows_as(connection, run, "turns", Turn)
+
+
+def _rows_as(connection, run, table, kind):
+    if not _has(connection, "table", table):  # facts from before Dec 24
+        return []
+    parent = parent_run(connection, run)
+    rows = connection.execute(f"SELECT {', '.join(kind._fields)} FROM {table} WHERE run = ? ORDER BY rowid", (run,)).fetchall()
+    said = {name for name in kind._fields if TABLES[table][name] == "TEXT" and name != "why"}
+    return ([] if parent is None else _rows_as(connection, parent, table, kind)) + [kind(*(_value(v) if name in said else v for name, v in zip(kind._fields, row))) for row in rows]
+
+
+def _value(text):
+    """A list as a tuple, to know a room again."""
+    value = json.loads(text)
+    return tuple(value) if isinstance(value, list) else value
+
+
+def frames_played(connection, run):
+    """The frames of the run and of those it goes on from: all that its archive's tries cost."""
+    parent, kind = connection.execute("SELECT parent_run, start_kind FROM runs WHERE id = ?", (run,)).fetchone()
+    return frames_so_far(connection, run) + (0 if parent is None or kind == RUN_SAVES else frames_played(connection, parent))
 
 
 def latest_hoarding(connection, run):

@@ -1,80 +1,121 @@
-"""plan.py on a small made-up run: only what was known by then, nobody standing where the game was over, no road made of a death."""
-import json
-
-import numpy as np
+"""plan.py and steps.py on a small made-up archive: what the crowd's saves did is counted, and the page says no more than is known."""
 import pytest
 
-import facts
+import cards
+import places
 import plan
+from archive import Archive
+from cards import AT, Dream, Turn
+from routes import ROOT
+from states import Store
 
-DOOR, HALL, BEHIND, GRAVE = (0, 0), (-1, 0), (1, 0), (5, 5)
-DREAM = [10, DOOR, BEHIND, {"9": 5}, {"9": 5}, 1_000, 1, 1_000, 0]
+room = lambda x: ("room", x, 0)
+HALL, DOOR, BEHIND = room(0), room(1), room(2)
+at = lambda x, spot=0: ("scroll", x, 0, spot, 0)
+DREAM = Dream(10, DOOR, BEHIND, {"9": 5}, {"9": 5}, 1_000, 1, 1_000, 0)
 
 
 @pytest.fixture
-def page(tmp_path):
-    """Saves: hall 0 missiles, 1 -> hall 6 missiles, 2 -> door 6 missiles at 100, 3: died from 2 and came back in the grave, 4 -> door again;
-    5: game over behind the door; 6: really behind it at 500."""
-    connection = facts.connect(tmp_path / "f.sqlite")
-    run = facts.new_run(connection, "test", settings=json.dumps({"game": "metroid"}))
-    rooms = [HALL, HALL, DOOR, GRAVE, DOOR, BEHIND, BEHIND]
-    rows, column = list(range(7)), lambda value: [value] * 7
-    with connection:
-        facts.append(connection, "hoardings", {"run": [run], "id": [1], "at_frames": [0], "list": ["9"], "chunk": [0]})
-        facts.append(connection, "saves", {
-            "run": column(run), "row": rows, "chunk": column(0), "place": column(""), "parent": [None, 0, 1, 2, 3, 2, 2], "hoarding": column(1),
-            "supplies": [bytes([held]) for held in (0, 6, 6, 0, 0, 1, 1)], "found_at_frames": [0, 50, 100, 150, 200, 210, 500],
-            "player_x": [x * 256 + 3 for x, _ in rooms], "player_y": [y * 256 + 3 for _, y in rooms], "respawned": [0, 0, 0, 1, 1, 0, 0]})
-        facts.append(connection, "labels", {"run": column(run), "row": rows, "area": column(0), "map_y": column(0), "map_x": column(0), "energy": column(30), "game_mode": [3, 3, 3, 3, 3, 4, 3]})
-        facts.append(connection, "tries", {"run": column(run), "try": rows, "chunk": column(0), "start": [0, 0, 0, 2, 2, 2, 2], "chosen_at_frames": [50 * row for row in rows]})
-    dreams = [plan.cards.Dream(at, *rest) for at, *rest in [DREAM]]
-    history = plan.History(connection, run, ["9"])
-    names = {"things": {"9": "missiles"}, "rooms": {}}
-
-    def told(frames):
-        moment = plan.Moment(history, frames)
-        return moment, plan.goals_at(moment, dreams), "\n".join(plan.Page(moment, names).text(plan.goals_at(moment, dreams)))
-    return told
+def archive():
+    return Archive(states=Store(None), run=1, hoard_list="9")
 
 
-def test_before_the_dream_it_knows_no_goal(page):
-    _, goals, text = page(9)
-    assert goals == [] and "don't know" in text
+def keep(archive, place, missiles, parent=-1, respawned=False):
+    before = ROOT if parent < 0 else archive.paths[parent]
+    assert archive.offer(place, b"state", (missiles,), parent, path=archive.routes.add(before, b"a"), position=(0, 0), respawned=respawned)
+    return len(archive.places) - 1
 
 
-def test_a_need_nobody_meets_is_named_as_missing(page):
-    _, (goal,), text = page(20)
-    assert goal.way is None and "missiles: nobody has enough (best 0)" in text
+def told(archive, dreams=(DREAM,), turns=()):
+    made = plan.Plan(archive, list(dreams), list(turns), 1_000)
+    return made, "\n".join(made.text())
 
 
-def test_the_plan_walks_the_hall_and_opens_the_door(page):
-    _, (goal,), text = page(120)
-    assert [card.kind for card in goal.way.cards] == ["lock"]
-    assert goal.way.needs == {plan.cards.AT: DOOR, "9": 5} and "NEXT  room 0,0 -> room 1,0, with 5 missiles" in text
+def test_crossings_and_rises_are_counted_from_parent_to_child(archive):
+    hall = keep(archive, at(0), 0)
+    armed = keep(archive, at(0, 1), 6, hall)
+    keep(archive, at(1), 6, armed)
+    assert archive.steps.crossings == {(HALL, DOOR): 1} and archive.steps.rises == {(HALL, "9", 6): 1}
 
 
-def test_a_save_at_game_over_stands_nowhere(page):
-    moment, goals, _ = page(300)
-    assert BEHIND not in moment.stood_in and len(goals) == 1
+def test_a_rise_counts_though_the_save_it_came_from_is_beaten_by_it(archive):
+    keep(archive, at(0), 6, keep(archive, at(0), 0))
+    assert not archive.active[0] and archive.steps.rises == {(HALL, "9", 6): 1}
 
 
-def test_a_real_save_behind_the_door_closes_the_goal(page):
-    assert page(500)[1] == []
+def test_starting_over_after_a_death_is_no_road_but_walking_on_is(archive):
+    dead = keep(archive, at(5), 0, keep(archive, at(1), 0), respawned=True)
+    keep(archive, at(1, 1), 0, dead, respawned=True)
+    assert archive.steps.crossings == {(room(5), DOOR): 1}
 
 
-def test_starting_over_after_a_death_is_no_road_but_walking_on_is(page):
-    assert set(page(300)[0].crossings()) == {(HALL, DOOR), (GRAVE, DOOR)}
+def test_an_arrival_stands_in_its_real_room_and_makes_no_step(archive):
+    keep(archive, places.arrival(3, 0, BEHIND), 6, keep(archive, at(0), 0))
+    assert BEHIND in archive.steps.stood_in and not archive.steps.crossings and not archive.steps.rises
+    assert told(archive)[0].goals == []
 
 
-def test_a_rise_is_what_a_child_holds_more_than_its_parent(page):
-    assert page(300)[0].rises() == {(HALL, "9", 6): 1}
+def test_quiet_is_the_tries_since_a_room_was_last_found(archive):
+    hall = keep(archive, at(0), 0)
+    archive.chosen(hall, 3)
+    keep(archive, at(0, 1), 0, hall)
+    archive.chosen(hall)
+    assert archive.steps.quiet == 4 and archive.steps.tries == {HALL: 4}
+    keep(archive, at(1), 0, hall)
+    assert archive.steps.quiet == 0
 
 
-def test_tries_of_those_who_could_not_are_left_out(page):
-    moment = page(300)[0]
-    assert moment.spent(HALL, {"9": 5}) == 0 and moment.spent(HALL, {}) == 3 * moment.frames_a_try
+def test_the_plan_walks_to_the_door_and_opens_it(archive):
+    armed = keep(archive, at(0), 6)
+    keep(archive, at(1), 0, armed)
+    made, text = told(archive)
+    assert [card.kind for card in made.goals[0].way.cards] == ["road", "lock"] and made.able(made.goals[0].way.needs) == [armed]
+    assert "room 0,0: 1 saves with 5 of byte 9" in text
 
 
-def test_rooms_left_of_and_above_the_start_keep_their_numbers():
-    rooms, which = plan.named_apart(np.array([-3, 2, -3]), np.array([5, -7, 5]))
-    assert [rooms[k] for k in which] == [(-3, 5), (2, -7), (-3, 5)]
+def test_a_real_save_behind_the_door_closes_the_goal(archive):
+    keep(archive, at(2), 0, keep(archive, at(1), 6))
+    assert "NO GOAL" in told(archive)[1]
+
+
+def test_a_door_that_opens_by_itself_is_a_goal_too(archive):
+    keep(archive, at(1), 0)
+    made, _ = told(archive, [DREAM._replace(passes=0, passes_without=1)])
+    assert made.goals[0].way.needs == {AT: DOOR}
+
+
+def test_what_the_best_save_holds_is_told_and_no_cause(archive):
+    keep(archive, at(1), 4)
+    made, text = told(archive)
+    assert made.goals[0].way is None and "it asks 5; the most a live save holds: 4" in text and "nobody" not in text
+
+
+def test_a_thing_off_the_list_isnt_said_to_be_missing(archive):
+    keep(archive, at(1), 4)
+    assert "not known" in told(archive, [DREAM._replace(lent={"7": 1}, spent={})])[1]
+
+
+def test_a_bit_counts_as_held_whatever_its_value(archive):
+    archive.hoard_list = "9&4"
+    keep(archive, at(1), 4)
+    made, _ = told(archive, [DREAM._replace(lent={"9&4": 1}, spent={})])
+    assert made.goals[0].way
+
+
+def test_a_stopped_search_is_told_as_one(archive, monkeypatch):
+    monkeypatch.setattr(cards, "MOST_WAYS", 0)
+    keep(archive, at(1), 6)
+    assert "no way found among the 0 cheapest" in told(archive)[1]
+
+
+def test_a_failed_trip_makes_the_way_dearer(archive):
+    keep(archive, at(1), 6)
+    price = lambda *turns: told(archive, turns=turns)[0].goals[0].way.price
+    assert price(Turn(0, 0, DOOR, BEHIND, {"9": 5}, 500, 0, [], "")) == price() + 500
+
+
+def test_a_start_from_before_steps_were_counted_is_refused(archive):
+    keep(archive, at(1), 6)
+    archive.steps.stood_in.clear()
+    with pytest.raises(SystemExit, match="make it again"):
+        told(archive)
