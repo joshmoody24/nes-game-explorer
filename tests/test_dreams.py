@@ -10,12 +10,19 @@ import numpy as np
 import pytest
 
 import dreams
+import facts
+import keep
+import starts
+import states
+import workers
+from archive import Archive
 from dreams import CANT_SAY, MAYBE, NOTHING, SILENT, Question, arrives, as_json, chance_of, dream, least_part, nearest, price
 from emulator import button_mask
 from moment import BUTTONS, PRESSES
 
 X, BOMB, SHOTS, KEY, LUCK = range(5)  # the first bytes of the world's memory; the other 15 do nothing
 BYTES = 20
+UNUSED = 0x1FF0  # of Metroid's memory
 WALL, BEHIND = 5, 7
 RIGHT, LEFT, B = (button_mask(name) for name in ("RIGHT", "LEFT", "B"))
 ALL = {byte: np.arange(1, 10) for byte in range(1, BYTES)}  # what may be lent: anything but where she is
@@ -121,6 +128,11 @@ def test_a_wall_that_opens_by_itself_needs_nothing():
     assert row.said == NOTHING and not row.maybes and row.wins_with_nothing == row.wins
 
 
+def test_a_wall_that_mostly_opens_by_itself_isnt_asked_what_helps_the_rest():
+    row = asked(lambda m: m[LUCK] % 4 > 0 or m[BOMB] > 0)
+    assert row.said == NOTHING and row.wins_with_nothing < row.wins and not row.maybes and not row.doubtful
+
+
 def test_a_wall_that_never_opens_is_silent_and_says_no_need():
     row = asked(lambda m: False)
     assert row.said == SILENT and not row.maybes and row.tries == MOST and row.wins == 0
@@ -185,6 +197,31 @@ def test_witnesses_are_told_apart_by_how_they_came_in():
         return {save: lines[save] for save in saves}
     assert dreams.came_in(told, [1, 2, 3, 4, 5]) == {1: 3, 2: 3, 3: 3, 4: 9, 5: 5}
     assert len(read) == len(set(read))
+
+
+def test_whom_a_stored_run_offers(tmp_path):
+    """Four live saves stand at the wall or not, one more is retired: those there are asked, but the one that has it behind it."""
+    connection = facts.connect(tmp_path / "start.sqlite")
+    states.use(connection)
+    run = facts.new_run(connection, "test", policy={"keep_rule": keep.RULE, "place_grain": 1.0})
+    blank = Path("cache/col11-bottom.state").read_bytes()
+    byte = int(workers.emulator().state_offsets([UNUSED])[0])
+    archive = Archive(states=states.Store(connection), run=run)
+    for row, told in enumerate((1, 1, 2, 3, 1)):  # 1: at the wall, 3: at it and behind it
+        state = blank[:byte] + bytes([told]) + blank[byte + 1:]
+        archive.offer(("scroll", row, 0, 16 * row, 0), state, (), parent=row - 1, position=(256 * row, 0))
+        with connection:
+            connection.execute("INSERT INTO states (run, row, state) VALUES (?, ?, ?)", (run, row, states.pack(state)))
+    archive.retire(4)
+    with connection:
+        facts.append(connection, "hoardings", {"run": [run], "id": [0], "at_frames": [0], "list": [""], "chunk": [0]})
+        facts.append(connection, "saves", {"run": [run] * 5, "row": [*range(5)], "chunk": [0] * 5, "place": [repr(("scroll", row, 0, 16 * row, 0)) for row in range(5)], "parent": [None, 0, 1, 2, 3]})
+        connection.execute("CREATE TABLE archive (run INTEGER, archive BLOB)")
+        connection.execute("INSERT INTO archive VALUES (?, ?)", (run, starts.packed(archive)))
+    found = dreams.stored(tmp_path / "start.sqlite", tmp_path / "start.sqlite", f"m[{UNUSED}] & 1", f"m[{UNUSED}] & 2")
+    assert [(start.came_in, start.position) for start in found] == [(0, (0, 0)), (0, (256, 0))]
+    assert found[1].begin().memory()[UNUSED] == 1
+    states.use(None)
 
 
 def test_what_a_question_is_likely_to_cost():

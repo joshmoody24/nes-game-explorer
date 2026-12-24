@@ -228,7 +228,8 @@ def dream(question, seed, map_=map):
             wins, frames = wins + [win] * (win is not None), frames + played
         tries = batch.stop
     bare = sum(not win.needed for win in wins)
-    asked = suspects(wins, witness) if 2 * bare < len(wins) else []
+    by_itself = 2 * bare >= len(wins)
+    asked = [] if by_itself else suspects(wins, witness)
     moves = [some for some, explained in asked if 2 * sum(win.moves_her for win in explained) >= len(explained)]
     answers = []
     for some, explained in asked:
@@ -236,7 +237,7 @@ def dream(question, seed, map_=map):
             answer, played = compared(question, seed + 1, some, explained, tries, witness, map_)
             answers, frames = answers + [answer], frames + played
     held = [a.chance <= WRONG / NEEDS for a in answers]
-    said = SILENT if not wins else NOTHING if 2 * bare >= len(wins) else MAYBE if any(held) else CANT_SAY
+    said = SILENT if not wins else NOTHING if by_itself else MAYBE if any(held) else CANT_SAY
     return Row(question.kind, question.about, question.judge, seed, len(question.starts), len({start.came_in for start in question.starts}), len(set().union(*question.offers)), said,
                [a for a, holds in zip(answers, held) if holds], [a for a, holds in zip(answers, held) if not holds], [sorted(some) for some in moves], NOT_ASKED, tries, len(wins), bare, frames)
 
