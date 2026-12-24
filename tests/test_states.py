@@ -121,13 +121,12 @@ def test_threads_unpack_at_once(tmp_path):
 
 def test_a_state_packed_for_another_database_unpacks_from_that_one(tmp_path, monkeypatch):
     """The packer went on with the last database's dictionary, which the new one lacks (test_wall failed after a test that trained one, Dec 23)."""
-    monkeypatch.setattr(states, "TRAIN_ON", 20)
     monkeypatch.setattr(states, "DICTIONARY_BYTES", 4000)
     parts = np.random.default_rng(0).integers(0, 256, (10, 50), np.uint8)
     raws = [b"".join(parts[k].tobytes() for k in np.random.default_rng(i).integers(0, 10, 40)) for i in range(30)]
     first, second = facts.connect(tmp_path / "first.sqlite"), facts.connect(tmp_path / "second.sqlite")
     states.use(first)
-    for raw in raws:
+    for raw in raws * (states.TRAIN_ON // len(raws) + 1):
         states.pack(raw)
     assert first.execute("SELECT count(*) FROM dictionaries").fetchone()[0] == 1
     states.use(second)
