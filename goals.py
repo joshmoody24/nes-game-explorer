@@ -128,17 +128,11 @@ def who_goes(archive, settings, needs, errand):
 
 
 def in_layers(able):
-    """The last of each (way to go, weakness, save): layer after layer, those not outdone by another in both."""
-    able = sorted(able)
+    """The last of each (way to go, weakness, save): those not outdone by another in both, then the same of the others, and so on."""
     while able:
-        best, others = None, []
-        for one in able:
-            if best is None or one[1] < best:
-                best = one[1]
-                yield one[2]
-            else:
-                others.append(one)
-        able = others
+        layer = trips.ahead(able)
+        yield from layer
+        able = [one for one in able if one[2] not in layer]
 
 
 class NotPlayed(Exception):

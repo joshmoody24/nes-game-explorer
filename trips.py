@@ -107,18 +107,22 @@ class World:
 def trip(savers, errand, settings, most, seed):
     """
     One trip of savers, of about most frames. Each try begins where the way still to go, at the pace so far, and the frames already spent there come to least: so the nearest go
-    first, and the longer they get no further the further back others begin. On an old road half the tries press its buttons, not quite as they were.
+    first, and the longer they get no further the further back others begin, if somebody there is stronger than all who are nearer. On an old road half the tries press its buttons, not quite as they were.
     """
     rng, world = np.random.default_rng(seed), World(savers, dataclasses.replace(settings, odd_tries=True))  # what she needs there her line may never have pressed
     archive, emulator = world.archive, workers.emulator()
-    standing = {i: errand.spot(archive.places[i]) for i in world.starts}
-    start = nearest = min(map(errand.near, standing.values()))
+    def stand(i):
+        spot = errand.spot(archive.places[i])
+        return errand.near(spot), [-part for part in strength(archive.visit(i), settings)], room_of(archive.places[i]), spot
+    standing = {i: stand(i) for i in world.starts}
+    start = nearest = min(near for near, *_ in standing.values())
     tries, spent, frames, worked, acquired, arrived = 0, Counter(), Counter(), Counter(), set(), []
     while sum(frames.values()) < most and not arrived:
-        standing = {i: spot for i, spot in standing.items() if archive.active[i]}
+        standing = {i: one for i, one in standing.items() if archive.active[i]}
         pace = max(1, sum(frames.values()) / (start - nearest)) if start > nearest else 1
-        spot = min(sorted(set(standing.values())), key=lambda spot: errand.near(spot, pace) + spent[spot])
-        here = [i for i, at in standing.items() if at == spot]
+        rooms = set(ahead([one[:3] for one in standing.values()]))
+        spot = min(sorted({spot for *_, room, spot in standing.values() if room in rooms}), key=lambda spot: errand.near(spot, pace) + spent[spot])
+        here = [i for i, (*_, at) in standing.items() if at == spot]
         weights = world.choice.weights(np.array(here))
         i = int(rng.choice(here, p=weights / weights.sum()))
         told = jiggled(errand.roads.buttons(spot, settings.steps_per_segment * GAME.long_try_factor), rng) if spot in errand.roads.near and rng.random() < 0.5 else None
@@ -131,11 +135,21 @@ def trip(savers, errand, settings, most, seed):
                 del came[find.index]
         cost = segment.frames + len(further) * marks.STANDS_FRAMES
         tries, spent[spot], frames[step], acquired = tries + 1, spent[spot] + cost, frames[step] + cost, acquired | set(segment.acquired or ())
-        standing |= {i: errand.spot(archive.places[i]) for i in came}
-        nearest = min([nearest, *(errand.near(standing[i]) for i in came)])
+        standing |= {i: stand(i) for i in came}
+        nearest = min([nearest, *(standing[i][0] for i in came)])
         arrived = [world.saver(find.index, find.state) for find in came.values() if there(errand, room_of(archive.places[find.index]), archive.holdings[find.index])]
         worked[step] += bool(arrived) or step[1] != room and any(room_of(archive.places[i]) == step[1] for i in came)
     return Trip(tries, dict(frames), dict(worked), max(arrived, key=lambda saver: strength(seen(saver), settings), default=None), sorted(acquired))
+
+
+def ahead(standing):
+    """Of (way to go, weakness, whose): those not outdone by another in both, the nearest first."""
+    best, found = None, []
+    for _, weakness, whose in sorted(standing):
+        if best is None or weakness < best:
+            best = weakness
+            found.append(whose)
+    return found
 
 
 def jiggled(buttons, rng):
