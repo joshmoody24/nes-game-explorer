@@ -74,6 +74,23 @@ def test_a_trip_ends_with_its_first_arrival_and_tells_what_each_step_took(corrid
     assert len(came.arrival.line) >= 12
 
 
+@pytest.mark.parametrize("left", [0, 1], ids=["dead", "too few"])
+def test_a_trip_whose_last_save_is_pushed_out_by_one_that_cant_go_on_ends(corridor, monkeypatch, left):
+    def one_try(world, i, rng, told=None):
+        archive = world.archive
+        archive.retire(i)
+        k = len(archive.places)
+        archive.offer(spot(0), f"0 {left}".encode(), (left,), i, path=archive.routes.add(archive.paths[i], b"a"), position=(0, 0))
+        return [SimpleNamespace(index=k, state=archive.state(k), memory=archive.state(k))], SimpleNamespace(frames=100, acquired=[])
+    monkeypatch.setattr(trips.World, "one_try", one_try)
+    came = walk([saver(0, 5)], errand()._replace(needs=((0, 5),), left=((0, 5),)))
+    assert came.arrival is None and came.tries == 1 and sum(came.frames.values()) >= 100
+
+
+def test_a_trip_without_frames_still_tries_once_and_leaves_a_row(corridor):
+    assert walk([saver(0, 5)], errand(), most=-1).tries == 1
+
+
 def test_a_trips_world_opens_no_facts_file(corridor, monkeypatch):
     """In a worker the only one is the machine's default, some other run's."""
     monkeypatch.setattr(states, "_connection", None)
@@ -193,7 +210,7 @@ def test_a_step_remembers_the_planned_one_it_was_sent_for(corridor):
 
 
 def test_a_trip_for_a_thing_tells_how_much_more_the_try_held_than_the_save_it_set_out_with(corridor, monkeypatch):
-    plain, there = trips.World.one_try, trips.GAME.alive
+    plain = trips.World.one_try
     def one_try(world, i, rng, told=None):
         archive, before = world.archive, len(world.archive.places)
         finds, segment = plain(world, i, rng, told)

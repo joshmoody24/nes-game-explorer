@@ -6,7 +6,7 @@ nothing by luck and plays nothing, so the same facts give the same plan.
 """
 import itertools
 import sys
-from collections import Counter, defaultdict
+from collections import defaultdict
 from typing import NamedTuple
 
 import numpy as np
@@ -15,7 +15,6 @@ import cards
 import facts
 import hoard
 from cards import AT
-from stand import Stand
 
 
 class Goal(NamedTuple):
@@ -41,20 +40,15 @@ class Plan:
         listed = hoard.entries(archive.hoard_list)
         self.unlisted = {thing for question in self.questions for thing in question.lent} - set(listed)
         asked = sorted({thing for question in self.questions for thing in question.lent} & set(listed))
-        self.holds = [{thing: amount(thing, held[listed.index(thing)]) for thing in asked} for held in archive.holdings.at(self.live).tolist()]
-        self.holders = defaultdict(list)
-        for stand, kinds in self._counted().items():
-            self.holders[stand] = [dict(holds) for holds in kinds]
-        did = [one._replace(gained=one.gained and (one.gained[0], amount(*one.gained))) for one in steps.did if one.gained is None or one.gained[0] in asked]
+        self.holds = [{thing: hoard.amount(thing, held[listed.index(thing)]) for thing in asked} for held in archive.holdings.at(self.live).tolist()]
+        kinds = defaultdict(dict)  # stand -> the different holdings there, in the order met
+        for stand, holds in zip(self.stands, self.holds, strict=True):
+            kinds[stand][tuple(holds.items())] = holds
+        self.holders = {stand: list(different.values()) for stand, different in kinds.items()}
+        did = [one._replace(gained=one.gained and (one.gained[0], hoard.amount(*one.gained))) for one in steps.did if one.gained is None or one.gained[0] in asked]
         self.known = list(cards.cards_from(self.questions, trip_steps, did, steps.tries, self.frames_a_try))
         self.goals = sorted((self._goal(room) for room in sorted({question.goal for question in self.questions if question.opened} - self.stood_in)),
                             key=lambda goal: goal.way.price if goal.way else float("inf"))
-
-    def _counted(self):
-        kinds = defaultdict(Counter)
-        for stand, holds in zip(self.stands, self.holds, strict=True):
-            kinds[stand][tuple(holds.items())] += 1
-        return kinds
 
     def _goal(self, room):
         into, ends = [card for card in self.known if card.end.room == room], [{AT: stand} for stand in cards.ends_in(room, self.known)]
@@ -117,13 +111,8 @@ class Plan:
     def _said_card(self, card):
         does = f"goes up by {card.gives[thing]}" if (thing := next(iter(card.gives), None)) else f"needs {said_needs(card.needs)}"
         what = f"{said_thing(thing)} in {said_room(card.end.room)}" if thing else f"{said_room(card.start.room)} -> {said_room(card.end.room)}"
-        how = f"by trips {card.arrivals:,} times" if card.arrivals else "done" if card.done else "only in questions so far" if card.kind == "lock" else f"a bet: nobody {'picked it up' if thing else 'left a save there'} who {said_way_in(card.start)}"
+        how = f"by trips {card.arrivals:,} times" if card.arrivals else "done" if card.done and card.kind != "lock" else "somebody got through, what it needs only questions say" if card.done else "only in questions so far" if card.kind == "lock" else f"a bet: nobody {'picked it up' if thing else 'left a save there'} who {said_way_in(card.start)}"
         return f"  {card.kind:<7} {what}: {does}   ({how}, about {millions(card.price)} frames)"
-
-
-def amount(thing, held):
-    """What is held of an entry: a bit counts as 1 whatever its value."""
-    return int(held > 0) if "&" in thing and hoard.mask(thing) != hoard.COUNTER else int(held)
 
 
 def said_stand(stand):

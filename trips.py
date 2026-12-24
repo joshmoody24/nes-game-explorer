@@ -1,6 +1,6 @@
 """
-A trip: a few saves set out for a room, in a small world of their own where nobody pushes them out, and try until one is there. Several trips of the same
-savers begin afresh, so that the strongest arrival can go on (goals.py picks it).
+A trip: a save sets out for a room, in a small world of its own where nobody pushes out what its line keeps, and tries until one is there (several can set out together;
+a run sends one). What several trips of a leg bring there, goals.py keeps, and sends the next leg's from it.
 
 Knows neither the run's archive nor its facts. What it hands back is real play from the savers' own states: nothing is lent or changed here.
 """
@@ -157,10 +157,12 @@ def trip(savers, errand, settings, most, seed):
     start = nearest = min(near for near, *_ in standing.values())
     pace = 1  # how many times what the way should take it takes so far, when somebody last got nearer: being stuck since says nothing about the way behind
     tries, turns, spent, frames, worked, brought, acquired, arrived = 0, Counter(), Counter(), Counter(), Counter(), Counter(), set(), []
-    while sum(frames.values()) < most and not arrived:
+    while not arrived and (not tries or sum(frames.values()) < most):  # one at least: a turn that tried nothing would leave no row and be taken again for ever
         standing = {i: one for i, one in standing.items() if archive.active[i]}
+        if not standing:  # what pushed the last one out can't go on itself
+            break
         weaknesses = {weakness for _, weakness in spent}
-        whose = min(ahead([(near, weakness, (room_of(place), weakness)) for near, weakness, place, _ in standing.values()]), key=lambda whose: (turns[whose], whose[1]))
+        whose = min(not_outdone([(near, weakness, (room_of(place), weakness)) for near, weakness, place, _ in standing.values()]), key=lambda whose: (turns[whose], whose[1]))
         def price(one):
             near, weakness, place, where = one
             return pace * near + sum(spent[place, theirs] for theirs in weaknesses if theirs <= weakness), weakness, place, str(where)
@@ -192,7 +194,7 @@ def trip(savers, errand, settings, most, seed):
     return Trip(tries, dict(frames), dict(brought), dict(worked), None if best is None else world.saver(best, archive.state(best)), sorted(acquired))
 
 
-def ahead(standing):
+def not_outdone(standing):
     """Of (way to go, weakness, whose): those not outdone by another in both, the nearest first. Who is as near and as weak isn't outdone: rooms that a step passes can look the same."""
     best, found = None, {}
     for near, weakness, whose in sorted(standing):

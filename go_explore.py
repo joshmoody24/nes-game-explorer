@@ -240,7 +240,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--proven-health", action="store_true", help="temporary: of two saves with the same items, a place keeps the one with more of the supplies proven by trying them (supplies.Evidence), a rise of which counts once it lasts (listening.Refills); everything else counted only breaks ties (keep.health)")
     parser.add_argument("--supplies-stay", action="store_true", help="temporary: a supply proven while it was on the hoard list (supplies.Evidence) stays on it when kept saves refill it more than half as often as they spend it, until trying it says otherwise")
     parser.add_argument("--item-age", action="store_true", help="temporary: to a save holding an item that nobody had brought to its room before, its place counts as found only then, not when anybody first stood there (choice.place_age)")
-    parser.add_argument("--goals", action="store_true", help="temporary: each chunk begins with the cheapest way to a place somebody knows of and nobody has stood in, walked by trips (goals.py)")
+    parser.add_argument("--goals", action="store_true", help="temporary: at each chunk's start the run plans the cheapest way to a place somebody knows of and nobody has stood in, and lets the crowd play on, asks what a lock needs or walks it by trips (goals.py)")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts")
     parser.add_argument("--keep-saves", type=int, default=KEEP_SAVES, help="live saves kept at most (Cap): past it, the least valuable are pruned during the run")
     parser.add_argument("--fork", action="store_true", help="a throwaway fork (suite.py): small facts, no checkpoints or furthest save")
@@ -855,7 +855,7 @@ def explore_chunk(explorer, args, run_dir):
             return archive.rows[kept.index]
         with explorers.spare() as pool:
             frames, brought = goals.take_turn(archive, settings, plan.of_run(connection, run, archive),
-                                              lambda line: print(f"goals: {line}", file=sys.stderr, flush=True), pool.map, arrived, lambda row, played: journal.of_goals("trip_steps", row, played), lambda row, played: journal.of_goals("questions", row, played))
+                                              lambda line: print(f"goals: {line}", file=sys.stderr, flush=True), pool.map, arrived, journal.of_goals)
         pending |= set(brought)
         journal.taken(frames)
         if deadline == math.inf:  # else the run ends: an arrival was what it was to stop at

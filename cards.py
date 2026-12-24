@@ -6,7 +6,7 @@ these (spends) and leaves her with those (gives), there (end). All cards are of 
 
 Price = (what such a card costs at first + frames spent on it) / (1 + arrivals). Frames are those of the trips sent for that very step, or played on it on the way of another; arrivals those that did it from there. The crowd's
 tries weren't: they were for nothing in particular, by saves with and without what it takes, and only saves worth keeping were counted. So from the crowd a card
-only has whether it was done from there (steps.py), and no rate.
+only has whether it was done from there (steps.py), and no rate. A road or pick-up nobody did from there also carries what the crowd played there, until a trip does it (tried, bets).
 
 Cards aren't stored. They are worked out each time from the rows of questions and trips (facts.Question, facts.TripStep). A need nobody knew to ask for isn't in them.
 
@@ -46,6 +46,11 @@ class Card(NamedTuple):
         for thing, least in self.needs.items():
             asks[thing] = max(asks.get(thing, 0), least)
         return {thing: least for thing, least in asks.items() if least > 0}
+
+
+def price_of(at_first, frames, times):
+    """What a card costs each time it is done, after so many frames on it and so many times done."""
+    return (at_first + frames) / (1 + times)
 
 
 class Way(NamedTuple):
@@ -107,7 +112,7 @@ def tried(card, in_vain, thing, amount, steps, here):
     """card as the trips sent for at least amount found it. here: what the crowd's tries brought from there."""
     steps = [step for step in steps if sent_for(step) >= amount]
     arrivals = sum(arrived(step, amount) for step in steps)
-    price = (card.price + (0 if arrivals else in_vain) + sum(step.frames for step in steps)) / (1 + arrivals)
+    price = price_of(card.price, (0 if arrivals else in_vain) + sum(step.frames for step in steps), arrivals)
     return card._replace(gives={thing: amount} if thing else {}, price=price, done=arrivals > 0 or max(here, default=-1) >= amount, arrivals=arrivals)
 
 
@@ -119,7 +124,7 @@ def bets(steps, outcomes, stands, tries, frames_a_try, first):
         kind, done = "rise" if thing else "road", [stand for stand in stands[start] if (stand, end, thing) in outcomes]
         in_vain[kind] += sum(tries[stand] for stand in stands[start]) - sum(tries[stand] for stand in done)
         came_true[kind] += len(done) - 1  # the first only made it known
-    return {kind: (first + in_vain[kind] * frames_a_try) / (1 + came_true[kind]) for kind in ("road", "rise")}
+    return {kind: price_of(first, in_vain[kind] * frames_a_try, came_true[kind]) for kind in ("road", "rise")}
 
 
 def first_price(asked, walked, frames_a_try):

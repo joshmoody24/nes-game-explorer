@@ -178,7 +178,9 @@ def cheapest(rooms):
 
 
 def unknown_sides(room, stood_in):
-    """The SIDES on which it has a neighbour nobody stood in."""
+    """The SIDES on which it has a neighbour nobody stood in. The place of who has beaten the game lies beside nothing."""
+    if len(room) < 3:
+        return []
     return [(x, y) for x, y in SIDES if (*room[:-2], room[-2] + x, room[-1] + y) not in stood_in]
 
 
@@ -195,7 +197,7 @@ def to_ask(archive, stood_in):
     return {room: saves[room] for room in beside_unknown(saves, stood_in) if len(saves[room]) >= WINS}
 
 
-def ask(archive, settings, stood_in, at_frames, seed, most_frames, map_=map, say=print, earlier={}):
+def ask(archive, settings, stood_in, seed, most_frames, map_=map, say=print, earlier={}):
     """The rows (facts.Question's fields) of asking the archive's rooms, the likely cheapest answer first, until another batch could go over most_frames; an answer begun
     is finished. All frames played are in them. earlier: {room: what its last asking left}."""
     live = np.flatnonzero(archive.active.view())
@@ -210,7 +212,7 @@ def ask(archive, settings, stood_in, at_frames, seed, most_frames, map_=map, say
         return room.going_on_from(name, earlier[name]) if name in earlier else room
     rooms = {name: room_asked(name) for name in saves}
     say(f"{len(rooms)} rooms have an unknown one beside them and the {WINS} saves an answer takes, {sum(room.tries > 0 for room in rooms.values())} of them asked before; a round is at most {len(rooms) * BATCH * a_try() / 1e6:.0f}M frames, unless somebody gets out")
-    return asked(rooms, at_frames, seed, most_frames, map_, say)
+    return asked(rooms, seed, most_frames, map_, say)
 
 
 def question_of(room, known, starts, least, most):
@@ -224,10 +226,10 @@ def hoarded(archive, live):
     if any(scale != 1 for scale in hoard.scale_list(archive.hoard_list)):
         raise ValueError(f"entries with a scale can't be lent: {archive.hoard_list}")
     held, listed = np.array(archive.holdings.at(live).tolist()), hoard.entries(archive.hoard_list)
-    return tuple({entry: int(amount) // (hoard.mask(entry) & -hoard.mask(entry)) for entry, amount in zip(listed, end)} for end in (held.min(0), held.max(0)))
+    return tuple({entry: hoard.amount(entry, held) for entry, held in zip(listed, end)} for end in (held.min(0), held.max(0)))
 
 
-def asked(rooms, at_frames, seed, most_frames, map_, say):
+def asked(rooms, seed, most_frames, map_, say):
     rows, spent = [], 0
     while rooms:
         name, room = cheapest(rooms)
@@ -241,7 +243,7 @@ def asked(rooms, at_frames, seed, most_frames, map_, say):
             if len({win.start for win in room.wins if win.where == goal}) >= WINS and room.tries >= room.again.get(goal, 0):
                 say(f"{spent / 1e6:.1f}M  {name} -> {goal}: {count} of {room.tries} got there, asking what it needs for about {price(room.tries, count, room.spent / room.tries) * 4 / 5 / 1e6:.1f}M a suspect")
                 answer = dreams.answered(room.question._replace(opened=functools.partial(in_room, name, goal)), seed, [win for win in room.wins if win.where == goal], room.tries, 0, map_)
-                about = _about(at_frames, name, room, goal)
+                about = _about(name, room, goal)
                 found = opened_rows(answer, room.frames * count // len(room.wins))
                 rows += [about | row for row in found]
                 room.frames += answer.frames - sum(row["frames"] + row["frames_without"] for row in found)
@@ -256,7 +258,7 @@ def asked(rooms, at_frames, seed, most_frames, map_, say):
                 room.held_all_along += [win for win in room.wins if win.where == goal and answer.said == HELD]
                 room.wins = [win for win in room.wins if win.where != goal]
                 room.question = room.question._replace(opened=functools.partial(new_ground, name, room.known))
-    return rows + [_about(at_frames, name, room, None) | _row(frames=room.frames, unsettled=reached(room.held_all_along + room.wins), left=room.left()) for name, room in rooms.items() if room.tries > room.tries_before]
+    return rows + [_about(name, room, None) | _row(frames=room.frames, unsettled=reached(room.held_all_along + room.wins), left=room.left()) for name, room in rooms.items() if room.tries > room.tries_before]
 
 
 def reached(wins):
@@ -271,9 +273,9 @@ def opened_rows(answer, frames):
     return [_row(maybe.lent, maybe.spent, maybe.frames, maybe.through, maybe.frames_unchanged, maybe.through_unchanged, maybe.held_less, maybe.through_as_they_are) for maybe in answer.maybes]
 
 
-def _about(at_frames, name, room, goal):
+def _about(name, room, goal):
     """What was asked and of whom. goal None: any way out that has no answer yet."""
-    return {"at_frames": at_frames, "start": name, "goal": goal, "held_by_all": {entry: amount for entry, amount in room.question.level.items() if amount},
+    return {"start": name, "goal": goal, "held_by_all": {entry: amount for entry, amount in room.question.level.items() if amount},
             "saves_asked": min(room.tries, len(room.question.starts)), "saves_through": len({win.start for win in (*room.held_all_along, *room.wins) if goal in (None, win.where)})}
 
 
@@ -298,9 +300,9 @@ def main():
     stood_in = rooms_until(facts.reader(args.history), run, int(archive.rows[len(archive.rows) - 1]))
     at_frames, = connection.execute("SELECT at_frames FROM tallies WHERE run = ?", (run,)).fetchone()
     with workers.pool(args.cores) as pool:
-        rows = ask(archive, settings, stood_in, at_frames, args.seed, args.frames, functools.partial(pool.map, chunksize=math.ceil(BATCH / args.cores / 2)), functools.partial(print, flush=True))
+        rows = ask(archive, settings, stood_in, args.seed, args.frames, functools.partial(pool.map, chunksize=math.ceil(BATCH / args.cores / 2)), functools.partial(print, flush=True))
     with Path(args.rows).open("a") as file:
-        file.writelines(json.dumps(row) + "\n" for row in rows)
+        file.writelines(json.dumps({"at_frames": at_frames} | row) + "\n" for row in rows)
 
 
 def rooms_until(connection, run, last):

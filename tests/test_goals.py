@@ -272,7 +272,7 @@ def test_an_errand_says_how_far_everybody_with_a_known_way_is(monkeypatch):
     archive = Archive(states=Store(None), hoard_list="9,10")
     known = [road(0, 1), road(1, 2, 20, before=0), road(1, 2, 70, before=7), road(5, 6, 20)]
     lock = [Card("lock", stand(2, before), stand(3, 2), {"9": 5}, {"9": 4}, {}, price, 1) for before, price in ((1, 100), (4, 300))]
-    through, _ = errand_of(goals.Leg(lock[0], {AT: stand(2, 1), "9": 5, "10": 1}, {AT: stand(3, 2), "10": 1}), known + lock)
+    through, _ = errand_of(goals.Leg({AT: stand(2, 1), "9": 5, "10": 1}, {AT: stand(3, 2), "10": 1}, (lock[0],)), known + lock)
     ahead = lambda price, first, x: trips.Ahead(price, first, room(x), None)
     assert through.ways == {stand(2, 1): ahead(100, 100, 3), stand(2, 4): ahead(300, 300, 3), room(2): ahead(300, 300, 3), stand(1, 0): ahead(120, 20, 2), stand(1, 7): ahead(170, 70, 2),
                             room(1): ahead(170, 70, 2), stand(0): ahead(130, 10, 1), room(0): ahead(130, 10, 1)}
@@ -280,14 +280,14 @@ def test_an_errand_says_how_far_everybody_with_a_known_way_is(monkeypatch):
     monkeypatch.setattr(roads.Roads, "share", lambda self, *_: 1)
     assert near(1, 0) == 120 and near(1, 5) == 170 and near(2, 9) == 300
     assert (through.needs, through.left, through.after) == (((0, 5), (1, 1)), ((0, 1), (1, 1)), ((1, 1),))
-    along, _ = errand_of(goals.Leg(known[1], {AT: stand(0)}, {AT: stand(2, 1)}), known[:2])
-    assert along.planned == ()
+    along, _ = errand_of(goals.Leg({AT: stand(0)}, {AT: stand(2, 1)}, tuple(known[:2])), known[:2])
+    assert along.planned == ((stand(0), room(1), None), (stand(1, 0), room(2), None))
     assert along.near(None, stand(1, 0)) == 20 and along.near(None, stand(0)) == 30 and along.goal == room(2)
 
 
 def test_an_errand_for_a_thing_ends_with_picking_it_up_whichever_way_she_came_in():
     known = [road(0, 1), road(1, 0, 30, before=0), *(Card("rise", stand(1, before), stand(1, before), {}, {}, {"9": 5}, price, 1) for before, price in ((0, 100), (7, 400)))]
-    ways = goals.ways_there(goals.Leg(known[2], {AT: stand(0)}, {AT: stand(1, 0), "9": 5}), known)
+    ways = goals.ways_there(goals.Leg({AT: stand(0)}, {AT: stand(1, 0), "9": 5}, (known[2],)), known)
     fetch = lambda price: trips.Ahead(price, price, room(1), ("9", 5))
     assert ways == {stand(1, 0): fetch(100), stand(1, 7): fetch(400), room(1): fetch(400), stand(0): trips.Ahead(110, 10, room(1), None), room(0): trips.Ahead(110, 10, room(1), None)}
 
@@ -310,10 +310,10 @@ def standing(monkeypatch):
 def test_the_nearest_go_and_who_is_stronger_than_all_nearer_each_for_its_own_road(standing):
     archive, settings, errand = standing((20, b"dying", (5, 1), 5), (4, b"near", (5, 1), 10), (0, b"far", (5, 3), 80), (8, b"as strong, nearer", (5, 3), 40), (12, b"weak", (5, 2), 50),
                                          (16, b"unarmed", (4, 9), 1), (24, b"strong", (5, 9), 90))
-    leg = goals.Leg(road(1, 2), {AT: stand(1), "9": 5}, {AT: stand(2, 1)})
+    leg = goals.Leg({AT: stand(1), "9": 5}, {AT: stand(2, 1)}, (road(1, 2),))
     going = goals.who_goes(archive, settings, leg, errand)
     assert [(one.saver.state, one.price) for one in going] == [(b"near", 10)] * 3 + [(b"as strong, nearer", 40)] * 4 + [(b"strong", 90)] * 3
-    lock = leg._replace(card=Card("lock", stand(3), stand(2, 3), {}, {}, {}, 1, 1))
+    lock = leg._replace(cards=(Card("lock", stand(3), stand(2, 3), {}, {}, {}, 1, 1),))
     assert {one.saver.state for one in goals.who_goes(archive, settings, lock, errand)} == {b"weak"}  # she is at the door already
     assert goals.who_goes(archive, settings, leg._replace(needs={AT: stand(1), "9": 6}), errand) == []
 
@@ -327,7 +327,7 @@ def test_a_turn_costs_and_gives_what_the_roads_of_those_it_sends_cost(playing, m
     monkeypatch.setattr(trips, "trip", lambda savers, errand, settings, most, seed: given.append((savers, most)) or trip(savers, errand, settings, most, seed))
     chunk(explorer, 0)
     first = sent[0]
-    assert [savers for savers, _ in given[:goals.ARRIVALS]] == [[one.saver] for one in first]
+    assert [savers for savers, _ in given[:goals.TRIPS]] == [[one.saver] for one in first]
     assert len({most / one.price for (_, most), one in zip(given, first)}) == 1 and all(most >= one.price for (_, most), one in zip(given, first))
 
 
@@ -345,8 +345,34 @@ def test_an_arrival_its_buttons_dont_lead_to_is_refused(playing, monkeypatch):
     lent[100] += 5
     assert not SAME(archive, honest._replace(state=lent.tobytes()))
     monkeypatch.setattr(goals, "same_again", SAME)
-    with pytest.raises(goals.NotPlayed):
-        goals.segment_of(archive, explorer.settings, honest._replace(state=lent.tobytes()), (0, 0), set())
+    came, said = trips.Trip(1, {"step": 100}, {("step", 5): 1}, {("step", ()): 1}, honest, [(7, 1)]), []
+    assert goals.really_played(archive, came, said.append) == came and not said
+    assert goals.really_played(archive, came._replace(arrival=honest._replace(state=lent.tobytes())), said.append) == trips.Trip(1, {"step": 100}, {}, {}, None, []) and "WARNING" in said[0]
+
+
+def test_a_run_goes_on_when_every_arrival_is_refused(playing, monkeypatch):
+    monkeypatch.setattr(goals, "same_again", lambda archive, saver: False)
+    explorer, connection, chunk = playing(1)
+    chunk(explorer, 0)
+    chunk(explorer, 1)
+    walked = facts.trip_steps(connection, 1)
+    assert walked and not any(step.found or step.times for step in walked)
+
+
+def test_a_run_that_was_beaten_goes_on(playing):
+    explorer, connection, chunk = playing(1)
+    archive = explorer.archive
+    assert archive.offer(("beaten",), archive.state(0), archive.holdings[0], 0, path=archive.paths[0], position=(0, 0))
+    chunk(explorer, 0)
+    assert ("beaten",) in archive.steps.stood_in and facts.trip_steps(connection, 1)
+
+
+def test_what_was_asked_and_walked_is_in_a_runs_compact_facts(playing, tmp_path):
+    explorer, connection, chunk = playing(1)
+    chunk(explorer, 0)
+    replay.compact(connection, 1, str(tmp_path / "small.sqlite"))
+    small = facts.connect(str(tmp_path / "small.sqlite"))
+    assert facts.trip_steps(small, 1) == facts.trip_steps(connection, 1) != [] and facts.questions(small, 1) == facts.questions(connection, 1) != []
 
 
 SAME = goals.same_again

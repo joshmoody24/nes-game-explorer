@@ -12,7 +12,7 @@ import workers
 from controls import FRAMES_PER_STEP, actions
 from places import room_of
 
-LINES = 10  # as many saves' lines as a trip has savers
+LINES = 10  # saves' lines, as many as trips a leg sends (goals.TRIPS)
 
 
 class Stretch(NamedTuple):

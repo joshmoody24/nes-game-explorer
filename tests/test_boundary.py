@@ -28,6 +28,7 @@ MUST_NOT_KNOW = {
     "archive": {"facts", "journal"},
     "trips": {"facts", "journal", "go_explore", "plan"},
     "goals": {"facts", "journal", "go_explore"},
+    "roads": {"cards", "facts", "goals", "go_explore", "journal", "plan", "trips"},
 }
 
 

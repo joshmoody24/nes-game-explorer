@@ -60,15 +60,15 @@ def rooms(*names, shots=lambda k: 0, least=NOBODY, most=CARRIES):
 
 def ask(asked, most=2_000_000, seed=1):
     FRAMES.clear()
-    rows = edges.asked(asked, 77, seed, most, map, lambda line: None)
+    rows = edges.asked(asked, seed, most, map, lambda line: None)
     assert sum(row["frames"] + row["frames_without"] for row in rows) == sum(FRAMES)  # what every room and every doubtful answer took
     return rows
 
 
 def test_the_lock_is_found_and_its_row_says_what_it_needs_and_takes():
     row, *silent = ask(rooms(LOCKED, SOLID))
-    assert {name: row[name] for name in ("at_frames", "start", "goal", "lent", "spent", "passes_without")} == {
-        "at_frames": 77, "start": LOCKED, "goal": ("room", BEHIND, 0), "lent": {f"{SHOTS}": 5}, "spent": {f"{SHOTS}": 5}, "passes_without": 0}
+    assert {name: row[name] for name in ("start", "goal", "lent", "spent", "passes_without")} == {
+        "start": LOCKED, "goal": ("room", BEHIND, 0), "lent": {f"{SHOTS}": 5}, "spent": {f"{SHOTS}": 5}, "passes_without": 0}
     assert all(one["unsettled"] == [] for one in (row, *silent))
     assert row["passes"] > 0 and {(one["start"], one["goal"], one["passes"]) for one in silent} == {(LOCKED, None, 0), (SOLID, None, 0)}
 
@@ -93,7 +93,7 @@ def test_a_row_says_what_every_copy_held_and_how_many_saves_got_there(monkeypatc
 def test_only_saves_that_were_tried_count_as_asked():
     one = rooms(LOCKED)[LOCKED]
     one.tries, one.wins = 5, [dreams.Win(k, goal, {}, False) for k, goal in ((0, "a"), (0, "a"), (1, "b"), (2, "a"))]
-    assert [edges._about(0, LOCKED, one, goal)[name] for goal in ("a", None) for name in ("saves_asked", "saves_through")] == [5, 2, 5, 3]
+    assert [edges._about(LOCKED, one, goal)[name] for goal in ("a", None) for name in ("saves_asked", "saves_through")] == [5, 2, 5, 3]
 
 
 def test_an_entry_with_a_scale_is_refused():
@@ -117,7 +117,7 @@ def test_where_all_hold_something_no_row_says_it_opens_by_itself():
 
 def test_the_room_where_somebody_got_out_goes_before_those_where_nobody_did():
     both, seen = rooms(LOCKED, SOLID), []
-    edges.asked(both, 0, 1, 400_000, map, lambda line: seen.append((both[LOCKED].tries, both[SOLID].tries)))
+    edges.asked(both, 1, 400_000, map, lambda line: seen.append((both[LOCKED].tries, both[SOLID].tries)))
     assert seen[0][0] > seen[0][1] <= edges.BATCH
     assert both[SOLID].tries > both[LOCKED].tries  # answered, it is a room where nothing comes, and the dearer of the two
 
@@ -228,7 +228,7 @@ def test_who_cant_say_is_asked_again_when_the_tries_have_doubled(monkeypatch):
     one = rooms(LOCKED)
     answer = dreams.Row("which", "", "", 1, 9, 0, 3, dreams.CANT_SAY, [], [], [], "", 50, 20, 9, 0, {}, 0)
     monkeypatch.setattr(dreams, "answered", lambda question, seed, wins, tries, *_: asked_at.append((tries, len(wins), {win.where for win in wins})) or answer)
-    rows = edges.asked(one, 0, 1, 600_000, map, lambda line: None)
+    rows = edges.asked(one, 1, 600_000, map, lambda line: None)
     assert len(asked_at) > 2 and all(later[0] == 2 * before[0] for before, later in zip(asked_at, asked_at[1:]))
     assert all(wins >= edges.WINS and where == {goal} for _, wins, where in asked_at) and [row["goal"] for row in rows] == [None]
     assert rows[0]["unsettled"] == [(goal, asked_at[-1][1] + sum(1 for win in one[LOCKED].wins[asked_at[-1][1]:]))]
@@ -246,9 +246,13 @@ def test_two_ways_out_of_one_room_are_two_questions(monkeypatch):
     both[LOCKED].wins = [dreams.Win(k % 20, ("room", BEHIND, 9), {f"{SHOTS}": (9, 10, 10)}, False) for k in range(edges.WINS - 1)]
     seen, answered = [], dreams.answered
     monkeypatch.setattr(dreams, "answered", lambda question, seed, wins, *rest: seen.append({win.where for win in wins}) or answered(question, seed, wins, *rest))
-    rows = edges.asked(both, 0, 1, 60_000, map, lambda line: None)
+    rows = edges.asked(both, 1, 60_000, map, lambda line: None)
     assert seen[0] == {("room", BEHIND, 0)}
     assert rows[0]["goal"] == ("room", BEHIND, 0) and {win.where for win in both[LOCKED].wins} == {("room", BEHIND, 9)}
+
+
+def test_who_has_beaten_the_game_stands_beside_nothing():
+    assert edges.beside_unknown([("beaten",), ("room", 0, 0)], {("room", 0, 0)}) == [("room", 0, 0)]
 
 
 def test_a_run_is_asked_from_its_saves_and_its_own_hoard_list(monkeypatch):
@@ -259,12 +263,12 @@ def test_a_run_is_asked_from_its_saves_and_its_own_hoard_list(monkeypatch):
         archive.offer(("scroll", k, 0, 16 * k, 0), blank, held, parent=k - 1, position=(256 * k, 0))
     archive.retire(2)
     monkeypatch.setattr(edges, "asked", lambda rooms, *rest: (rooms, rest))
-    assert edges.ask(archive, SETTINGS, {("room", 1, 0)}, 5, 6, 7, map, lambda line: None)[0] == {}  # one save is too few for an answer
+    assert edges.ask(archive, SETTINGS, {("room", 1, 0)}, 6, 7, map, lambda line: None)[0] == {}  # one save is too few for an answer
     monkeypatch.setattr(edges, "WINS", 1)
     stood_in = {("room", x, y) for x in (-1, 0, 1) for y in (-1, 0, 1)}
-    found, rest = edges.ask(archive, SETTINGS, stood_in, 5, 6, 7, map, say := lambda line: None)
+    found, rest = edges.ask(archive, SETTINGS, stood_in, 6, 7, map, say := lambda line: None)
     (name, room), = found.items()
-    assert name == ("room", 1, 0) and rest == (5, 6, 7, map, say) and room.known == stood_in
+    assert name == ("room", 1, 0) and rest == (6, 7, map, say) and room.known == stood_in
     assert {entry: list(amount) for entry, amount in room.question.offers[0].items()} == {f"{SHOTS}": [7], f"{FLAG}&2": [1]}
     assert room.question.level == {f"{SHOTS}": 3, f"{FLAG}&2": 0, f"{FLAG}&8": 0}
     start, = room.question.starts
@@ -281,7 +285,7 @@ def test_seven_wins_are_enough_to_ask(monkeypatch):
     ways = [dreams.Win(k, ("room", BEHIND, 0), {f"{SHOTS}": (0, 9, 5)}, False) for k in range(7)]
     monkeypatch.setattr(dreams, "played", lambda *_: (ways, 1000))
     monkeypatch.setattr(dreams, "answered", lambda question, seed, wins, tries, *_: seen.append((len(wins), tries)) or dreams.Row("", "", "", 1, 1, 0, 1, dreams.NOTHING, [], [], [], "", tries, 7, 7, 7, {}, 0))
-    edges.asked(one, 0, 1, edges.BATCH * dreams.STEPS * FRAMES_PER_STEP, map, lambda line: None)
+    edges.asked(one, 1, edges.BATCH * dreams.STEPS * FRAMES_PER_STEP, map, lambda line: None)
     assert edges.WINS == 7 and seen == [(7, edges.BATCH)]
 
 
@@ -298,7 +302,7 @@ def test_a_room_somebody_got_out_of_doesnt_look_like_one_nobody_did():
     asked, goal = rooms(LOCKED, SOLID), ("room", BEHIND, 0)
     asked[LOCKED].wins = [dreams.Win(0, goal, {f"{SHOTS}": (0, 9, 5)}, False)] * 3
     asked[LOCKED].tries = asked[SOLID].tries = 50
-    assert {row["start"]: (row["goal"], row["unsettled"]) for row in edges.asked(asked, 0, 1, 0, map, print)} == {LOCKED: (None, [(goal, 3)]), SOLID: (None, [])}
+    assert {row["start"]: (row["goal"], row["unsettled"]) for row in edges.asked(asked, 1, 0, map, print)} == {LOCKED: (None, [(goal, 3)]), SOLID: (None, [])}
 
 
 class Fork(Corridor):
@@ -338,13 +342,13 @@ def test_wins_of_fewer_saves_than_an_answer_takes_ask_nothing(monkeypatch):
     one[LOCKED].wins = [dreams.Win(k % (edges.WINS - 1), ("room", BEHIND, 0), {f"{SHOTS}": (0, 9, 5)}, False) for k in range(100)]
     monkeypatch.setattr(dreams, "played", lambda *_: ([], 1000))
     monkeypatch.setattr(dreams, "answered", None)
-    row, = edges.asked(one, 0, 1, edges.BATCH * dreams.STEPS * FRAMES_PER_STEP, map, lambda line: None)
+    row, = edges.asked(one, 1, edges.BATCH * dreams.STEPS * FRAMES_PER_STEP, map, lambda line: None)
     assert row["unsettled"] == [(("room", BEHIND, 0), 100)]
 
 
 def test_no_live_save_is_refused_in_words():
     with pytest.raises(ValueError, match="no live save"):
-        edges.ask(Archive(states=Store(None), hoard_list=f"{SHOTS}"), None, set(), 0, 1, 1)
+        edges.ask(Archive(states=Store(None), hoard_list=f"{SHOTS}"), None, set(), 1, 1)
 
 
 class Toll(Corridor):

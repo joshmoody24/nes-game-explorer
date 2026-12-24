@@ -59,6 +59,26 @@ Numbers and reports are in FINDINGS.
 | Give up, come back stronger; alternate breadth and depth (J) | errands say where; nothing says when to stop pushing | read the old test again with errands in hand |
 | Next run from power-on | the only proof that counts | --item-age, the keep rule; not --odd-tries, which is postponed; errands once they pass |
 
+## Open on the goal explorer (`--goals`; how it works: ARCHITECTURE.md)
+
+It landed switched off on Dec 24 by a bar written first: with it off nothing changes; nothing lent gets into a run; older files open; a killed run goes on; no bet is printed as sure. Everything else known to be wrong is here, and only here.
+
+| what is wrong or missing | what was seen | first step |
+|---|---|---|
+| Two keys for one door: both count as done once the crowd went through with one | a made-up world; never in 88 stored ways | wait for a door that has two |
+| A true way round an asked door is charged like the door | by design: 4 false free roads were worse; it changed 1 of 146 rooms' cheapest ways, the wrong one (FINDINGS "which rows are evidence") | a trip or crossing says what it used up |
+| Things that come back after being picked up count once a way | 10 of 88 ways had used a pick-up twice; nobody asked whether it comes back | ask it: pick up, leave, return |
+| What `dreams.py` names can be wrong | 2 of 27 pretend worlds: 2 shots where 5 are needed when some have hit the door before; junk named beside the true need. 270 at both red doors, 86 at OR3's bombs, known false | ask the least of real saves, nothing lowered, before the middle amount |
+| The map drifts: one door counts as two goals | P1's 4,-8 and 4,-9 are one door, so failures are shared out over two | the game's own position (`--game-position`) |
+| Arrivals are weak | the first door was opened by a save with 2 energy | race with energy as a need |
+| The doubts of an answer are dropped inside a run | `edges.py` says how many saves got through and which held less; `asking.play`'s rows keep only what facts.Question has | columns for them, once somebody reads them |
+| `trip_steps` keeps columns no code reads | `supplies`, `found`, `why`; of `worked` only the count | drop them when the races are read |
+| Frames spent pressing old roads again are in no row | they count as the crowd's, and as nobody's try | a column, or a row of their own |
+| Three breaks no test notices | a fork's journal without questions and trips; a stop during a turn that is ignored (dreams.py's share: "half needed it" at exactly half) | a test each |
+| Simpler still | a trip can hold several saves, a run sends one; the room sits among the needs (`cards.AT`); `goals.take_turn` prints, prices, asks and walks in one function | after the long test says it stays |
+
+**What decides** whether it stays: a long, late archive played on with and without it, comparing the curves (Josh, Dec 24).
+
 ## Found again (sweep of every message and note, Dec 23; ideas/forgotten.md has sources)
 
 | idea | what happened to it | why now |
