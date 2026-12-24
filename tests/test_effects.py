@@ -18,13 +18,14 @@ class Toy:
     """A game of a few bytes. Its state is its memory. What each press does is a function of memory, which changes it."""
 
     def __init__(self, rules):
-        self.rules, self.now = rules, None
+        self.rules, self.now, self.steps_run = rules, None, 0
 
     def load(self, state):
         self.now = np.frombuffer(state, np.uint8).copy()
 
     def run(self, press, frames):
         assert frames == FRAMES_PER_STEP
+        self.steps_run += 1
         self.rules(self.now, press)
 
     def save(self):
@@ -84,6 +85,14 @@ def test_what_isnt_an_effect_of_hers_keeps_no_button_and_adds_no_step(why, rules
     assert tried(rules, start, FIRE, held=8)[:2] == (10, 8), why
 
 
+def test_two_steps_are_enough_to_see_it():
+    assert tried(hurts, memory(HEALTH=9), FIRE, held=2)[1] > 2
+
+
+def test_what_was_over_before_the_last_half_of_a_hold_doesnt_count():
+    assert tried(hurts, memory(HEALTH=3), FIRE, held=9)[:2] == (10, 9)
+
+
 def test_a_door_that_opens_by_a_rise_gives_the_try_its_steps_to_walk_through():
     def door(now, press):  # Metroid's red door: 5, 4, 3, 2, 1, 80, a hit every 3 steps
         now[CLOCK] += press == FIRE
@@ -110,8 +119,45 @@ def test_a_try_ends_though_something_falls_for_ever():
     assert lasted == 201 + 10 and doing.falling[HEALTH].over  # from 0 to 255 is a rise
 
 
+def test_a_thing_that_comes_back_each_time_it_dies_keeps_no_try_going_for_ever():
+    """Metroid's enemies do, from their pipes: only the first of them counts in a try."""
+    toy = Toy(lambda now, press: now.__setitem__(HEALTH, now[HEALTH] - 1 if now[HEALTH] else 5))
+    toy.load(memory(HEALTH=5).tobytes())
+    experience = Experience()
+    experience.worth_asking = lambda byte: 1
+    doing = effects.Effects(toy, toy.save(), toy.memory(), np.zeros(SIZE, bool), experience, np.random.default_rng(0))
+    doing._by_her = lambda bytes_: bytes_
+    step = 0
+    while doing.lasts(step, 10):
+        assert step < 500
+        if step % 4 == 3:
+            doing.holds_on()
+        before = toy.memory()
+        toy.run(FIRE, FRAMES_PER_STEP)
+        doing.step(toy.save(), toy.memory(), np.flatnonzero(toy.memory() != before))
+        step += 1
+    assert step > 10 and doing.falling[HEALTH].over
+
+
+def test_what_falls_and_then_climbs_the_same_way_in_one_hold_isnt_an_effect():
+    def there_and_back(now, press):
+        now[CLOCK] += press == FIRE
+        now[X] = max(int(now[X]) + (-1 if now[CLOCK] <= 4 else 1) * (press == FIRE), 0)
+    assert tried(there_and_back, memory(X=100), FIRE, held=9)[:2] == (10, 9)
+
+
+def test_a_hold_is_judged_once():
+    """At the try's end two ask in the same step: does it last, does she hold on."""
+    def fight(now, press):
+        hurts(now, press)
+        now[CLOCK] = max(int(now[CLOCK]) - 1, 0)
+    for seed in range(5):
+        assert tried(fight, memory(HEALTH=60, CLOCK=50), FIRE, held=10, seed=seed)[2].probe_frames == 5 * FRAMES_PER_STEP
+
+
 def test_the_moments_played_again_count_as_frames_and_the_try_goes_on_from_where_it_was():
-    _, _, doing = tried(hurts, memory(HEALTH=9), FIRE, held=4)
+    lasted, _, doing = tried(hurts, memory(HEALTH=9), FIRE, held=4)
+    assert doing.emulator.steps_run == lasted + doing.probe_frames // FRAMES_PER_STEP
     assert doing.probe_frames == 2 * FRAMES_PER_STEP
     assert doing.memories[-1][HEALTH] == 0
     assert len(doing.memories) == 1  # and of a long try no more than that is kept
@@ -133,8 +179,31 @@ def test_alike_holds_a_change_against_the_last_one_however_long_ago():
     assert of(1, 1, 2, 3) == ([0], {})
 
 
-def test_without_the_option_a_try_draws_and_lasts_as_before():
+def test_a_real_try_with_the_option_is_watched_and_told_each_steps_changes(monkeypatch):
+    told = []
+
+    class Watching(effects.Effects):
+        def step(self, state, memory, changed):
+            told.append(np.array_equal(changed, np.flatnonzero(memory != self.memories[-1])))
+            super().step(state, memory, changed)
+    monkeypatch.setattr(effects, "Effects", Watching)
+    segment = real_try(explorers.Settings(keep_going=True))
+    assert len(told) == len(segment.actions) and all(told)
+
+
+def test_a_button_changes_only_where_another_is_drawn_and_nothing_holds_on():
+    def presses(stay, holds_on):
+        drawn = explorers.held_and_drawn(np.random.default_rng(0), np.full(9, 1 / 9), 4, stay, holds_on=holds_on)
+        next(drawn)
+        return {drawn.send(None) for _ in range(60)}
+    never = lambda: pytest.fail("asked though nothing was drawn")
+    assert presses(1, never) == {4} == presses(0, lambda: True) and len(presses(0, lambda: False)) > 1
+
+
+def test_without_the_option_a_try_draws_and_lasts_as_before(monkeypatch):
     """The dice are thrown in the same order, so the same seed plays the same try."""
+    monkeypatch.setattr(effects, "Effects", lambda *_: pytest.fail("watched though nobody asked for it"))
+    assert len(real_try(explorers.Settings()).actions) == 50
     doing = effects.Unwatched()
     assert [doing.lasts(step, 3) for step in range(5)] == [True] * 3 + [False] * 2 and not doing.holds_on() and not doing.probe_frames
     assert explorers.Settings().keep_going is False
