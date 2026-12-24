@@ -128,8 +128,17 @@ def test_a_change_that_is_no_hit_does_no_damage(monkeypatch, left, a_hit):
     assert not any(damage.damage("wait,B", (bytes(state), {HEALTH: {a_hit}}, seed)) for seed in range(20))
 
 
-def test_a_save_that_cant_fire_three_times_isnt_asked(monkeypatch):
-    assert most_damage(monkeypatch, [FIRES], archive(ammo=2)) == (None, "nothing it damages was found")
+def test_a_line_ends_in_its_last_save_that_can_fire(monkeypatch):
+    saves, asked = archive(ammo=2), []
+    saves.ends_of_lines = lambda armed: asked.append(armed) or armed
+    assert most_damage(monkeypatch, [FIRES], saves) == (None, "nothing it damages was found") and asked == [[]]
+
+
+def test_rooms_where_something_was_hit_are_shot_in_again(monkeypatch):
+    """Once round every save of 24 rooms doesn't hit often enough in one."""
+    monkeypatch.setattr(damage, "SHOT_FROM", 72)
+    text, said = most_damage(monkeypatch, [FIRES], archive())
+    assert text == FIRES, said
 
 
 def test_where_one_piece_misses_the_others_are_shot_too(monkeypatch):
