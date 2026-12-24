@@ -172,6 +172,10 @@ def test_which_saves_a_start_held(library, tmp_path):
     written = [kept.stat().st_mtime_ns for kept in known_starts.HELD.iterdir()]
     assert saves_of("PJ") and [kept.stat().st_mtime_ns for kept in known_starts.HELD.iterdir()] == written  # once
     assert suite_fork.held_by(f"{file}:1", known_starts.HELD) is suite_fork.CANT_SAY  # that run's saves were pruned since
+    with sqlite3.connect(file) as start:
+        start.execute("DELETE FROM runs WHERE id = 1")
+    played.held.cache_clear()
+    assert played.held(saves_of("PJ")) == ({(P1, row) for row in ROOM}, {P1: "its run"})  # a file without the run it went on from
     (tmp_path / "full").touch()
     assert suite_fork.held_by(file, tmp_path / "full") is suite_fork.CANT_SAY  # nowhere to write: the fork is played all the same
 

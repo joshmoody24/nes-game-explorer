@@ -263,7 +263,7 @@ def held_by(start, folder):
             run = int(run) if run.isdigit() else source.execute("SELECT max(run) FROM states").fetchone()[0]
             runs = {id: (name, began, parent) for id, name, began, parent in source.execute("SELECT id, name, started_at, parent_run FROM runs")}
             line = [run]
-            while (parent := runs[line[-1]][2]) is not None:
+            while (parent := runs[line[-1]][2]) in runs:  # one the file lacks ends the line: the saves are known all the same
                 line.append(parent)
             rows = [row for row, in source.execute("SELECT row FROM states WHERE run = ? ORDER BY row", (run,))]
         if not rows:
