@@ -8,6 +8,7 @@ better. The main process keeps an append-only log of (place, visit) updates: wor
 
 import atexit
 import dataclasses
+import itertools
 from collections import deque
 import cProfile
 import os
@@ -110,7 +111,7 @@ def odds_of(style):
 
 
 def drawn_try(rng, odds, settings):
-    """(how many steps a try takes, what it presses at each, a generator that is sent the memory before it). Half of the tries press by their line's odds;
+    """What a try presses, step by step, and then None: a generator, sent the memory before each step. Half of the tries press by their line's odds;
     the other half by one of the ways the settings add, each as often."""
     button = rng.choice(len(odds), p=odds)
     # Go-Explore's random exploration repeats the previous action most of the time, so it makes sustained moves (a full jump, a run across a room)
@@ -124,9 +125,23 @@ def drawn_try(rng, odds, settings):
     if way != "habits":
         odds = np.full(len(odds), 1 / len(odds))
         button = rng.choice(len(odds))
-    presses = held_and_drawn(rng, odds, button, 1 if way == "one button held" else stay, skills.read(settings.skills) if way == "skills" else ())
+    known = skills.read(settings.skills) if way == "skills" else ()
+    presses = as_long_as_it_brings(steps, held_and_drawn(rng, odds, button, 1 if way == "one button held" else stay, known), [skill.spends for skill in known])
     next(presses)
-    return steps, presses
+    return presses
+
+
+def as_long_as_it_brings(steps, presses, supplies):
+    """steps of presses, and as many again from each time one of supplies is lower than ever in the try: what a skill brings about takes time to be of use (a
+    door shot open lets her through 40 steps later, when most tries that opened it were over). A supply can't fall for ever, so a try ends."""
+    next(presses)
+    memory, left = (yield), steps
+    least = [memory[byte] for byte in supplies]
+    while left:
+        memory, left = (yield presses.send(memory)), left - 1
+        if any(memory[byte] < low for byte, low in zip(supplies, least)):
+            least, left = [min(memory[byte], low) for byte, low in zip(supplies, least)], steps
+    yield None
 
 
 def held_and_drawn(rng, odds, button, stay, known=()):
@@ -162,15 +177,15 @@ def explore(emulator, rng, settings, known, experience, start, start_state, star
     choices = pickable(buttons)
     inherited = np.zeros(choices) if start_style is None else np.resize(style_values(start_style), choices)
     style = inherited + rng.normal(0, GAME.style_mutation, choices)
-    steps, presses = drawn_try(rng, odds_of(style), settings)
+    presses = drawn_try(rng, odds_of(style), settings)
     stale = 0
     idle_steps = 0
     assert start_position is not None or settings.place_grain == 1, "only a BLOCK-wide place stands for an exact position (--place-grain)"
     position = start_position if start_position is not None else position_of(start_place, emulator.scroll(start_state))
     camera = Reckoning(emulator, start_state, position, {} if anchors is None else anchors)
     pressed = bytearray()
-    for step in range(steps):
-        press = presses.send(start_memory if previous_memory is None else previous_memory)
+    press = presses.send(start_memory)
+    for step in itertools.count():
         if idle_steps >= GAME.idle_steps and presses_start(idle_steps, pickups.waiting, step - pickups.frozen_since):  # see the idle check below
             press = len(buttons) - 1
             camera.lose()
@@ -217,6 +232,9 @@ def explore(emulator, rng, settings, known, experience, start, start_state, star
             stale = 0
         else:
             stale += 1
+        press = presses.send(full_memory)
+        if press is None:
+            break
     pickups.end(emulator, state, step)
     won, frames = beaten_at_end(emulator, state, room_of(place), changed, died, experience)
     if won:

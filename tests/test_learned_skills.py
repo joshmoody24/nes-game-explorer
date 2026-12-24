@@ -70,7 +70,7 @@ def learned(monkeypatch, console, saves):
 
 def test_it_learns_to_switch_the_gun_on_and_not_to_switch_it_off_again(monkeypatch):
     text, said = learned(monkeypatch, Console(), archive())
-    pieces = skills.read(text)[0]
+    pieces = skills.read(f"{AMMO} by {text}")[0].pieces
     memory = np.zeros(SIZE, np.uint8)
     pressed = {}
     for on in (0, 1):
@@ -138,7 +138,7 @@ def test_where_any_buttons_do_as_well_there_is_no_skill(monkeypatch, away):
 
 
 def test_a_save_that_loses_it_anyway_proves_nothing(monkeypatch):
-    fires = [skills.read("SELECT,B")[0][-1][1]]
+    fires = [skills.read("0 by SELECT,B")[0].pieces[-1][1]]
     for leaks in (False, True):
         monkeypatch.setattr(workers, "emulator", lambda: Console(leaks=leaks))
         assert (learned_skills.spent_by(AMMO, fires, (archive().state(0), 0)) is None) == leaks
@@ -204,7 +204,7 @@ def test_a_supply_is_learned_when_it_is_asked_anew_or_new_and_forgotten_once_no_
     now, notes, learned_now = relearned(monkeypatch, proven=[1, 2, 3], asked=[2, 9], known={1: "A", 2: "B", 4: "DOWN"}, finds={2: "SELECT,B", 3: ""})
     assert learned_now == [2, 3]  # 1 wasn't asked, 9 isn't proven
     assert now == {1: "A", 2: "SELECT,B", 3: "", 4: ""} and sorted(notes) == [(2, "SELECT,B"), (3, ""), (4, "")]
-    assert learned_skills.together(now) == "A;SELECT,B"
+    assert learned_skills.together(now) == "1 by A;2 by SELECT,B"
 
 
 def test_a_supply_that_nothing_was_found_for_isnt_learned_again_before_it_is_asked_again(monkeypatch):
