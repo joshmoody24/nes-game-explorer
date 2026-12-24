@@ -8,8 +8,8 @@ beside a stored run: files are only read, and nothing lent leaves the process it
 {byte: [values]}; each try is lent from one of them.
 
 One way of asking for every question: a try is lent a share of the things. When it gets there they are put back by halves, the same buttons
-pressed, until nothing more can go. What many saves needed, and as much of it as did for half of them, is then lent alone on fresh buttons, the same copies
-unchanged beside it: a row names an amount only by the tries that had that much.
+pressed, until nothing more can go. What many saves needed, the least of it that did, is then lent alone on fresh buttons, the same copies
+unchanged beside it; if that says nothing, as much as did for half of them, with what most needed beside it. A row names an amount only by the tries that had that much.
 Saves that hold different amounts of a thing would answer different questions, so copies can be put at one level first (Question.level); without a level,
 ask only saves that lack the thing.
 Lowering a byte that isn't a supply can break a save, which then seems to need it. So real saves that hold less than an answer names are asked too, nothing lowered:
@@ -83,7 +83,7 @@ class Win(NamedTuple):
 
 class Maybe(NamedTuple):
     """Something that, lent alone, got her there more often than nothing did."""
-    lent: dict  # {byte: a value that did for half the wins}, and all that was lent here
+    lent: dict  # {byte: the least that did for some win, or what did for half of them}, and all that was lent here
     votes: int  # saves that needed it, of those that got there
     saves_for: int  # that got there more often with it: tries from one save are no more than one witness
     saves_against: int
@@ -222,15 +222,18 @@ def beside_nothing(question, seed, things, tries, asking, k):
 
 def suspects(wins):
     """What to lend alone: the bytes that most saves needed, then what most of the rest did, NEEDS at most. Things needed together stay together,
-    unless they were needed with others too; what most of the wins it accounts for needed beside it is lent with it. [({byte: the value that did for half of them}, those wins)]
-    The least that did for anybody, of the least that all needed, said nothing at a red door: 5 missiles without the energy to stand there, 3 of 20,800, where the asking had got 135 through (P1, Dec 24)."""
+    unless they were needed with others too. [([the loans to try in turn, {byte: value}], the wins it accounts for)]
+    First the least that did for anybody: where a door is hard to hit most kept more than they needed (pretend worlds, Dec 24: 5 shots and 1 press in 30). Then what did for half of them, and
+    what most of them needed beside it: 5 missiles without the energy to stand at a red door got 3 of 20,800 through, where the asking had got 135 (P1, Dec 24)."""
     out, rest = [], [win for win in wins if win.needed]
     while rest and len(out) < NEEDS:
         sets = {frozenset(a.needed) & frozenset(b.needed) for a, b in itertools.combinations_with_replacement(rest, 2)} - {frozenset()}
         explains = {some: [win for win in rest if some <= win.needed.keys()] for some in sets}
         best = max(sets, key=lambda some: (len({win.start for win in explains[some]}), len(explains[some]), len(some), sorted(some)))
         needing = {byte: [win.needed[byte] for win in explains[best] if byte in win.needed] for byte in sorted(set().union(*(win.needed for win in explains[best])))}
-        out.append(({byte: sorted(had, key=lambda one: abs(one[2] - one[0]))[(len(had) - 1) // 2][2] for byte, had in needing.items() if 2 * len(had) > len(explains[best])}, explains[best]))
+        ranked = {byte: [value for *_, value in sorted(had, key=lambda one: abs(one[2] - one[0]))] for byte, had in needing.items()}
+        least, middle = {byte: ranked[byte][0] for byte in sorted(best)}, {byte: had[(len(had) - 1) // 2] for byte, had in ranked.items() if 2 * len(had) > len(explains[best])}
+        out.append(([least] + [middle] * (middle != least), explains[best]))
         rest = [win for win in rest if win not in explains[best]]
     return out
 
@@ -246,6 +249,17 @@ def opens_by_itself(wins):
     for win in wins:
         bare[win.start].append(not win.needed)
     return 2 * sum(2 * sum(each) > len(each) for each in bare.values()) >= len(bare)
+
+
+def asked_alone(question, seed, asked, tries, map_):
+    """What checked says of each suspect's loans, the next one only if the one before can't say: NEEDS askings at most in all, as they share WRONG."""
+    more = iter(range(NEEDS - len(asked)))
+    for loans, explained in asked:
+        for things in loans:
+            answer = checked(question, seed, compared(question, seed, things, len({win.start for win in explained}), tries, map_), map_)
+            yield answer
+            if answer[1] or next(more, None) is None:
+                break
 
 
 def compared(question, seed, things, votes, tries, map_):
@@ -331,13 +345,13 @@ def dream(question, seed, map_=map):
 def answered(question, seed, wins, tries, frames, map_):
     """The Row, once tries brought wins and took frames: what they needed is lent alone, as many tries again."""
     asked = [] if opens_by_itself(wins) else suspects(wins)
-    moves = [things for things, explained in asked if 2 * sum(win.moves_her for win in explained) >= len(explained)]
-    answers = [checked(question, seed, compared(question, seed, things, len({win.start for win in explained}), tries, map_), map_) for things, explained in asked if things not in moves]
+    moves = [one for one in asked if 2 * sum(win.moves_her for win in one[1]) >= len(one[1])]
+    answers = list(asked_alone(question, seed, [one for one in asked if one not in moves], tries, map_))
     maybes, doubtful = ([answer for answer, holds in answers if holds is wanted] for wanted in (True, False))
     had = held(question)
     said = SILENT if not wins else (HELD if had else NOTHING) if not asked else MAYBE if maybes else CANT_SAY
     return Row(question.kind, question.about, question.judge, seed, len(question.starts), lines(question.starts), len(set().union(*question.offers)), said,
-               maybes, doubtful, [sorted(things) for things in moves], NOT_ASKED, tries, len(wins), len({win.start for win in wins}), sum(not win.needed for win in wins), had,
+               maybes, doubtful, [sorted(least) for (least, *_), _ in moves], NOT_ASKED, tries, len(wins), len({win.start for win in wins}), sum(not win.needed for win in wins), had,
                frames + sum(a.frames + a.frames_unchanged + a.frames_as_they_are for a, _ in answers))
 
 

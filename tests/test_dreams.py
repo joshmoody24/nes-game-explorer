@@ -213,14 +213,14 @@ def test_what_a_way_nearly_always_took_is_lent_with_what_it_always_took():
     """Without strength she falls before the door is open: few got through without, and never on others' luck."""
     need = lambda **more: {SHOTS: (0, 99, 5)} | {{"key": KEY, "bomb": BOMB}[name]: (0, 9, value) for name, value in more.items()}
     wins = [dreams.Win(k, True, had, False) for k, had in enumerate([need(key=2)] * 4 + [need(key=1, bomb=1)] * 2 + [need(key=3), need()])]
-    assert dreams.suspects(wins) == [({SHOTS: 5, KEY: 2}, wins)]
+    assert dreams.suspects(wins) == [([{SHOTS: 5}, {SHOTS: 5, KEY: 2}], wins)]
     row = asked(lambda m: m[SHOTS] >= 5 and m[LUCK] % 16 < 4 * m[KEY], "opens", ({SHOTS: np.array([99]), KEY: np.array([4])},), level=EMPTY, most=2_000)
     assert named(row) == [{SHOTS, KEY}]
 
 
-def test_an_amount_is_one_that_did_for_half_of_them():
+def test_the_least_that_did_is_asked_first_and_then_what_did_for_half_of_them():
     wins = [dreams.Win(k, True, {SHOTS: (0, 99, least), KEY: (9, 0, 9 - least)}, False) for k, least in enumerate([6, 5, 9])]
-    assert dreams.suspects(wins) == [({SHOTS: 6, KEY: 3}, wins)]
+    assert dreams.suspects(wins) == [([{SHOTS: 5, KEY: 4}, {SHOTS: 6, KEY: 3}], wins)] and dreams.suspects(wins[:1]) == [([{SHOTS: 6, KEY: 3}], wins[:1])]
 
 
 @pytest.mark.parametrize("seed", range(1, 9))
@@ -441,6 +441,19 @@ def test_nobody_through_used_up_nothing():
     assert maybe.spent == {SHOTS: 0} and maybe.through == 0 and maybe.chance == 1
 
 
+def test_where_the_least_cant_say_what_did_for_half_of_them_does():
+    """One save in 20 stands at a door already hit three times."""
+    row = asked(lambda m: m[SHOTS] + m[BYTES - 1] >= 5, "opens", ({SHOTS: np.array([99])},), own={BYTES - 1: [3] + [0] * 19}, level=EMPTY)
+    assert [[answer.lent for answer in answers] for answers in (row.doubtful, row.maybes)] == [[{SHOTS: 2}], [{SHOTS: 5}]]
+
+
 def test_only_so_many_suspects_as_share_the_bar():
     wins = [dreams.Win(k, True, {byte: (0, 5, 5)}, False) for k, byte in enumerate(range(SHOTS, SHOTS + dreams.NEEDS + 2))]
     assert len(dreams.suspects(wins)) == dreams.NEEDS
+
+
+@pytest.mark.parametrize("suspects, amounts", [(1, [1, 2]), (4, [1, 2, 1, 1, 1]), (5, [1] * 5)])
+def test_second_amounts_are_asked_only_while_the_askings_share_the_bar(suspects, amounts):
+    question = Question("opens", "", tuple(Start(k, World((WALL - 1, 0, 0, 0, k), lambda m: False)) for k in range(9)), opened, "", (ALL,), MOST)
+    asked = [([{SHOTS: 1}, {SHOTS: 2}], [])] * suspects
+    assert [maybe.lent[SHOTS] for maybe, _ in dreams.asked_alone(question, 1, asked, 9, map)] == amounts
