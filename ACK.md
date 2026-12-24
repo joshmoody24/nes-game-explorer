@@ -10,6 +10,9 @@ move to the bottom with the date.
 
 Each moved code without changing how a run plays or what it keeps. Josh needn't approve them beforehand; they stay here until he has seen them.
 
+- **Dec 23: "does the game listen to the buttons" has a file of its own, `listening.py`.** Freezes, item jingles, when to press START and whether the game is beaten sat inside `explorers.py`, between the lines that play a try.
+  - *Simpler:* `explorers.py` is about 210 lines shorter and only plays tries. What a worker remembers between tries was two hidden variables; now it is one value handed to each try, so you can see what a try depends on.
+  - *Not only moved:* `wall.py` (the tool that asks what stops a group) shares that memory within ten tries, not a whole process, so its counts can differ slightly from older looks. It also says which file is missing when an older checkout can't be played by it.
 - **Dec 23: one check for "is she really past it", used everywhere.** `marks.py` (past the mark, and still there 3 s later) judged only experiments; now it is part of the explorer, and `--stop-when`, the MILESTONE lines and the furthest save ask it too.
   - *Simpler:* a boss who dies with her, or a jump's top, can't stop a run or be announced any more, because there is no second, laxer check. Questions in a game's own words (`wall.py`, the suite) moved to a file of their own, `asked.py`.
   - *Not only moved:* what a run plays and keeps is the same (refA, refB). When `--stop-when` stops, what is announced and which save is shown as the furthest did change, on purpose.

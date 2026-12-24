@@ -43,11 +43,12 @@ import numpy as np
 from emulator import Emulator, png
 from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
-from explorers import BEATEN, NOTHING_SEEN, ROM, SNAPSHOTS, brings, noted, Explorers, FOUND_IN_PLAY, Settings, place_of_state
+from explorers import BEATEN, ROM, SNAPSHOTS, Explorers, FOUND_IN_PLAY, Settings, place_of_state
 import game
 import grading
 from archive import Archive
 import keep
+from listening import NOTHING_SEEN, brings, noted
 import marks
 from nes import first_drift, scroll_place, sprite_look
 import states
@@ -149,7 +150,7 @@ def acquisition_freezes(connection, *runs):
 
 
 def acquired_so_far(connection, *runs):
-    """{byte: what the runs' acquisitions noted of it (explorers.brings)}, in order."""
+    """{byte: what the runs' acquisitions noted of it (listening.brings)}, in order."""
     acquired = {}
     for run in runs:
         for b, v in connection.execute("SELECT byte, value FROM acquisitions WHERE run = ? ORDER BY rowid", (run,)):
@@ -163,7 +164,7 @@ def confirm_acquisitions(pending, segment, kept, acquired, rows):
     save holding it (its places are old, and an item isn't hoarded yet), so one waits in pending ({(byte, value)}) for
     the first kept save of any later try holding exactly the new value (bits of another item would differ).
     kept: the try's kept saves (finds.Taken);
-    acquired: {byte: what the run acquired of it (explorers.brings)}, updated with what's returned.
+    acquired: {byte: what the run acquired of it (listening.brings)}, updated with what's returned.
     """
     new = lambda b, v: brings(v, acquired.get(b, NOTHING_SEEN))
     pending |= {(b, v) for b, v in segment.acquired or () if new(b, v)}

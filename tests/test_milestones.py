@@ -15,6 +15,7 @@ import go_explore
 import grading
 from emulator import Emulator
 from explorers import ROM, Settings, explore, place_of_state
+from listening import Experience
 from metroid.grading import MILESTONES
 from metroid.memory import kraid_dead
 from shared_places import Known
@@ -33,7 +34,7 @@ def tried(monkeypatch, milestones):
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
     state = open(STATE, "rb").read()
     settings = Settings()
-    return emulator, explore(emulator, np.random.default_rng(0), settings, Known(), 0, state, 0,
+    return emulator, explore(emulator, np.random.default_rng(0), settings, Known(), Experience(), 0, state, 0,
                              place_of_state(emulator, state, settings), emulator.scroll(state))
 
 

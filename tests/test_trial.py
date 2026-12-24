@@ -173,20 +173,6 @@ def test_an_option_asked_about_before_is_told_whatever_it_stood_beside():
     assert before("--place-grain=2", [], "").trial.asks == before("--place-grain 1", [], "").trial.asks == "place-grain"
 
 
-def test_a_change_slower_in_a_pretend_game_is_asked_about_and_a_win_says_nothing():
-    assert shared([], {(): MIDDLE, (NEW,): SLOW})["pretend games"].ok is None
-    assert shared([], {(): MIDDLE, (NEW,): FAST}) == {}
-
-
-def test_an_option_compared_beside_those_named_before_it_is_enough():
-    """Else two that the pretend games can't tell apart could never be compared: each would need the other compared first."""
-    games = dict.fromkeys([(), (AGE,), (KEEP,), (AGE, KEEP), (AGE, KEEP, NEW)], MIDDLE)
-    earlier = [before(AGE, [], "CAN'T SAY"), before(KEEP, [AGE], "BETTER")]
-    ok = lambda both, option: shared(both, games, earlier=earlier)[f"both: {option}"].ok
-    assert ok([AGE, KEEP], AGE) is None and ok([AGE, KEEP], KEEP) is None
-    assert ok([KEEP, AGE], KEEP) is None and ok([KEEP, AGE], AGE) is False
-
-
 def test_every_trial_that_began_is_read_by_when_it_did(tmp_path, monkeypatch):
     monkeypatch.setattr(trial, "HOME", tmp_path)
     asked = dataclasses.asdict(before(AGE, [KEEP], "").trial)

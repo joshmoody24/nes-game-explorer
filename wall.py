@@ -20,6 +20,7 @@ more than one try to show (a fight won over many saves), but for the steps.
 import one_thread  # noqa: F401  (first: before numpy loads)
 
 import argparse
+import ast
 import dataclasses
 import functools
 import json
@@ -42,7 +43,8 @@ import supplies
 import workers
 from controls import FRAMES_PER_STEP, actions, pickable
 from emulator import BUTTONS, button_mask
-from explorers import explore, frozen, odds_of, style_values
+from explorers import explore, odds_of, style_values
+from listening import Experience, frozen
 from looks import visible
 from nes import BLOCK
 from places import read
@@ -140,15 +142,16 @@ def played(question, job):
     """The Trys of a job: (arm, [(save, seed)], {byte: amount} to set at the start)."""
     arm, starts, lent = job
     settings = dataclasses.replace(question.settings, odd_tries=arm == "odd") if hasattr(question.settings, "odd_tries") else question.settings
-    return arm, [one_try(question, settings, save, seed, lent, own_habits=arm != "even") for save, seed in starts]
+    experience = Experience()
+    return arm, [one_try(question, settings, experience, save, seed, lent, own_habits=arm != "even") for save, seed in starts]
 
 
-def one_try(question, settings, save, seed, lent, own_habits):
+def one_try(question, settings, experience, save, seed, lent, own_habits):
     emulator, state = workers.emulator(), bytearray(save.state)
     for offset, amount in zip(emulator.state_offsets(list(lent)), lent.values()) if lent else ():
         state[offset] = amount
     state = bytes(state)
-    segment = explore(emulator, np.random.default_rng(seed), settings, Known(), 0, state, 0, save.place, save.position, save.style if own_habits else None)
+    segment = explore(emulator, np.random.default_rng(seed), settings, Known(), experience, 0, state, 0, save.place, save.position, save.style if own_habits else None)
     passed, blocks, lowest = on_the_way(emulator, question, state, save.position, segment.actions)
     finds = [(place, hoard.holdings_blob(held, settings.hoard_list), kind, bool(question.goal) and says(question.goal, emulator.memory(find)), tuple(emulator.view(find).take(np.array(question.supplies, np.int64)).tolist()))
              for (place, kind), found in segment.candidates.items() for find, _, held, _ in found]
@@ -497,7 +500,7 @@ def links(r):
     did, of = passed[own].get(goal, 0), tries[own]
     low, high = between(did, of)
     played = sum(tries[arm] for arm in ("own", "odd"))
-    share, had = r["share"], r["share"] and r["share"]["all"]["group"]
+    had = r["share"] and r["share"]["all"]["group"]
     at_goal, on_ground = r["kept"][GOAL], r["kept"][GROUND]
     where = GOAL if at_goal["with one kept"] or few_kept(at_goal) or not on_ground["tries that arrived"] else GROUND  # a few arrivals at the goal, none kept, say less than hundreds on the way
     steps_on = on_ground["with one kept"] / played  # kept steps onto new ground, a try
@@ -593,6 +596,15 @@ def page(r):
     yield f"THE WALL: {r['wall'].upper()} ({r['how sure']})" + (f"; behind it {r['behind it']}" if r["behind it"] else "") + f". {r['seconds']['all']} s on {r['cores']} cores, {r['seconds']['reading']} of them reading."
 
 
+def too_old(code):
+    """Why this wall.py can't play by a checkout, None if it can: it runs on that checkout's modules, so all it imports must be there."""
+    imported = {name for node in ast.walk(ast.parse(Path(__file__).read_text())) if isinstance(node, ast.Import | ast.ImportFrom)
+                for name in ([node.module] if isinstance(node, ast.ImportFrom) else [alias.name for alias in node.names])}
+    here = Path(__file__).resolve().parent
+    missing = sorted(name for name in imported if (here / f"{name}.py").exists() and not (code / f"{name}.py").exists())
+    return f"{code} has no {', '.join(missing)}, which this wall.py plays by: use the wall.py of that checkout's own time" if missing else None
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("facts")
@@ -609,8 +621,8 @@ def main():
     parser.add_argument("--json", help="also write the look to this file")
     args = parser.parse_args()
     if args.code and Path(facts.__file__).resolve().parent != Path(args.code).resolve():
-        if not (Path(args.code) / "reckoning.py").exists():
-            parser.error(f"{args.code} is older than this wall.py can play by (Dec 23): use wall.py of commit 85b6318")
+        if why := too_old(Path(args.code)):
+            parser.error(why)
         paths = {"facts": args.facts, "--json": args.json}
         argv = [str(Path(a).resolve()) if a in paths.values() else a for a in sys.argv[1:]]
         os.chdir(args.code)

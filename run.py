@@ -163,13 +163,13 @@ class Discoveries:
 
 def confirmed_wins(run_id, from_row=0):
     """The run's saves that beat the game, among its rows from from_row on (at a boundary: the rows added since the
-    last, not all 19M of gen17's): [(row, state)]. Their place says so and explorers.beaten, asked again from their
+    last, not all 19M of gen17's): [(row, state)]. Their place says so and listening.beaten, asked again from their
     state, agrees: a row may be from a rule that took less for a win, and one whose state is gone (a better win of its
     chunk retired it) can't be asked. The facts say, not a chunk's files."""
     import facts
     import states
     import workers
-    from explorers import beaten
+    from listening import beaten
     connection = connect()
     stored = [(row, states.unpack(packed)) for row in facts.beaten_rows(connection, run_id, from_row)
               for (packed,) in connection.execute("SELECT state FROM states WHERE run = ? AND row = ?", (run_id, row))]
@@ -360,7 +360,7 @@ def run(name):
         print(f"WARNING: started from {REPO} at {short_sha(REPO)}, but the settings' code {settings.get('code')} is "
               f"{short_sha(REPO, settings.get('code', 'HEAD'))}: chunks run the settings' code", flush=True)
     if "goal" in settings:
-        print(f"WARNING: the settings' goal {settings['goal']!r} is ignored: a run stops when the game is beaten (explorers.beaten)", flush=True)
+        print(f"WARNING: the settings' goal {settings['goal']!r} is ignored: a run stops when the game is beaten (listening.beaten)", flush=True)
     if confirmed_wins(run_id):
         print("the game was already beaten: the run is over", flush=True)
         return finish(pin_code(name, settings.get("code", "HEAD")), name, settings, run_id)
