@@ -81,11 +81,11 @@ def opened(memory):
     return memory[X] >= BEHIND
 
 
-def asked(gives, kind="which", offers=(ALL,), starts=20, together=1, opened=opened, most=MOST, seed=1, own={}, **world):
+def asked(gives, kind="which", offers=(ALL,), starts=20, together=1, opened=opened, most=MOST, seed=1, own={}, more=False, **world):
     """own: {byte: what each save has there}."""
     saves = tuple(Start(k // together, World((WALL - 1, 0, 0, 0, k, *[0] * (BYTES - 5)), gives, **world).changed({byte: values[k] for byte, values in own.items()})) for k in range(starts))
     FRAMES.clear()
-    row = dream(Question(kind, "a pretend wall", saves, opened, "the world itself", offers, most), seed)
+    row = dream(Question(kind, "a pretend wall", saves, opened, "the world itself", offers, most, more), seed)
     assert row.frames == sum(FRAMES)  # shrinking, checks and copies unchanged among them
     return row
 
@@ -103,7 +103,55 @@ def test_the_thing_a_wall_needs_is_named_and_only_that():
 
 def test_how_much_it_takes():
     maybe, = asked(lambda m: m[SHOTS] >= 5).maybes
-    assert maybe.least == {SHOTS: 5} and min(maybe.lent[SHOTS]) >= 5
+    assert maybe.lent == {SHOTS: 5}
+
+
+def test_a_row_names_an_amount_by_the_tries_that_had_that_much():
+    """Five shots get her through now and then, as many as she can carry nearly always."""
+    asked_with = []
+
+    def gives(m):
+        asked_with.append(m[SHOTS])
+        return m[SHOTS] >= 5 and m[LUCK] % 8 < m[SHOTS] - 4
+    row = asked(gives, "opens", ({SHOTS: np.array([99])},))
+    maybe, = row.maybes
+    assert maybe.lent == {SHOTS: 5} and 0 < maybe.through < 0.8 * maybe.tries  # with 99 it is all of them
+    assert set(asked_with[-maybe.tries:]) == {0, 5}
+
+
+def test_who_holds_enough_doesnt_hide_the_need():
+    """Half of the saves hold the shots it takes, and get through as they are."""
+    maybe, = asked(lambda m: m[SHOTS] >= 5, "opens", ({SHOTS: np.array([99])},), own={SHOTS: [5, 0] * 10}, more=True).maybes
+    assert maybe.lent == {SHOTS: 5} and maybe.saves_for == 10 and maybe.through_unchanged == 0
+
+
+@pytest.mark.parametrize("seed", range(1, 9))
+def test_who_slips_through_with_less_doesnt_lower_the_need(seed):
+    """One try in 64 or so gets through whatever she holds."""
+    row = asked(lambda m: m[SHOTS] >= 5 or m[LUCK] == 77, "opens", ({SHOTS: np.array([99])},), own={SHOTS: [0, 3, 4, 0] * 5}, more=True, seed=seed)
+    assert [maybe.lent for maybe in row.maybes] == [{SHOTS: 5}] and row.maybes[0].through_unchanged < row.maybes[0].through / 4
+
+
+def test_only_what_she_lacks_is_lent():
+    """Nobody's nine shots are lowered to the five it takes."""
+    question = Question("opens", "", (Start(0, World((WALL, 0, 9, 0, 0), lambda m: m[SHOTS] == 9)),), opened, "", (ALL,), 1, more=True)
+    assert dreams.lacking(question, {SHOTS: 5, KEY: 1}, question.starts[0].begin().memory()) == {KEY: 1}
+    assert dreams.compared(question, 1, {SHOTS: 5, KEY: 1}, 1, 50, map).through > 0
+
+
+def test_no_draw_that_finds_a_need_proves_it_with_any_seed(monkeypatch):
+    drawn, real = [], np.random.default_rng
+    monkeypatch.setattr(np.random, "default_rng", lambda seed: drawn.append(seed) or real(seed))
+    for seed in (1, 2, 3):
+        assert asked(lambda m: m[BOMB] > 0, seed=seed).said == MAYBE
+    assert len(drawn) == len({tuple(np.random.SeedSequence(seed).generate_state(4)) for seed in drawn})
+
+
+@pytest.mark.parametrize("moved, asks", [(2, True), (3, False), (5, False)])
+def test_what_carries_off_half_of_those_it_got_there_isnt_asked(moved, asks):
+    question = Question("which", "", tuple(Start(k, World((WALL - 1, 0, 0, 0, k), lambda m: m[KEY] > 0)) for k in range(6)), opened, "", (ALL,), 100)
+    row = dreams.answered(question, 1, [dreams.Win(k, True, {KEY: (0, 5, 1)}, k < moved) for k in range(6)], 50, 0, map)
+    assert row.moved_her == ([] if asks else [[KEY]]) and bool(row.maybes + row.doubtful) == asks
 
 
 def test_two_things_needed_together_are_named_together():
@@ -123,9 +171,9 @@ def test_what_only_few_saves_got_through_with_is_doubtful_beside_the_one_that_ho
 
 def test_a_save_that_gets_through_either_way_speaks_for_neither():
     question = Question("which", "", tuple(Start(k, World((WALL - 1, 0, 0, 0, k, *[0] * 15), lambda m: True)) for k in range(9)), opened, "", (ALL,), 100)
-    answer = dreams.compared(question, 1, {KEY}, [dreams.Win(0, True, {KEY: (0, 5, 1)}, False)], 90, map)
+    answer = dreams.compared(question, 1, {KEY: 5}, 1, 90, map)
     assert answer.through == answer.through_unchanged > 9 and (answer.saves_for, answer.saves_against, answer.lines_for, answer.chance) == (0, 0, 0, 1)
-    other = dreams.compared(question._replace(starts=tuple(s._replace(world=s.world._replace(gives=lambda m: m[KEY] == 0)) for s in question.starts)), 1, {KEY}, [dreams.Win(0, True, {KEY: (0, 5, 1)}, False)], 90, map)
+    other = dreams.compared(question._replace(starts=tuple(s._replace(world=s.world._replace(gives=lambda m: m[KEY] == 0)) for s in question.starts)), 1, {KEY: 5}, 1, 90, map)
     assert (other.saves_for, other.saves_against) == (0, 9)
 
 
@@ -277,7 +325,7 @@ def test_more_is_better_so_who_has_enough_isnt_asked_and_nobody_is_lent_less():
     """Half of the saves hold 6 shots and get through by themselves."""
     own, takes_five = {SHOTS: [0, 6] * 10}, lambda m: m[SHOTS] >= 5
     question = Question("which", "", tuple(Start(k, World((WALL - 1, 0, shots, 0, k, *[0] * 15), takes_five)) for k, shots in enumerate([0, 6] * 10)), opened, "", (ALL,), MOST, more=True)
-    maybe = dreams.compared(question, 1, {SHOTS}, [dreams.Win(0, True, {SHOTS: (0, 9, 5)}, False)], 100, map)
+    maybe = dreams.compared(question, 1, {SHOTS: 5}, 1, 100, map)
     assert maybe.through_unchanged == 0 and maybe.saves_for == 10
     assert all(value > 6 for seed in range(50) for byte, value in dreams.drawn(question, np.random.default_rng(seed), [6] * BYTES).items())
     assert asked(takes_five, own=own).said == NOTHING
@@ -290,23 +338,7 @@ def test_what_was_used_up_on_the_way():
             return after._replace(memory_=after.memory_[:SHOTS] + (m[SHOTS] - 5,) + after.memory_[SHOTS + 1:]) if m[X] == WALL and after.memory_[X] == BEHIND else after
     question = Question("which", "", tuple(Start(k, Toll((WALL - 1, 0, 0, 0, k, *[0] * 15), lambda m: m[SHOTS] >= 5)) for k in range(9)), opened, "", (ALL,), MOST)
     maybe, = dream(question, 1).maybes
-    assert maybe.least == maybe.spent == {SHOTS: 5}
-
-
-def test_who_gets_there_unchanged_with_less_says_how_little_will_do():
-    """The wins say 8 shots; five saves hold 5 and get through as they are, five hold 4 and don't, ten hold none."""
-    own = [5] * 5 + [4] * 5 + [0] * 10
-    question = Question("opens", "", tuple(Start(k, World((WALL - 1, 0, shots, 0, k, *[0] * 15), lambda m: m[SHOTS] >= 5)) for k, shots in enumerate(own)), opened, "", (ALL,), MOST, more=True)
-    FRAMES.clear()
-    maybe = dreams.compared(question, 1, {SHOTS}, [dreams.Win(12, True, {SHOTS: (0, 9, 8)}, False)], 200, map)
-    assert maybe.least == {SHOTS: 5} and maybe.through_unchanged == 0 and maybe.saves_for == 15 and maybe.tries == 150
-    assert maybe.frames + maybe.frames_unchanged == sum(FRAMES)  # those left out were played too
-
-
-def test_who_needs_none_of_it_leaves_the_need_as_it_was():
-    question = Question("opens", "", tuple(Start(k, World((WALL - 1, 0, 0, 0, k, *[0] * 15), lambda m: True)) for k in range(9)), opened, "", (ALL,), MOST, more=True)
-    maybe = dreams.compared(question, 1, {SHOTS}, [dreams.Win(0, True, {SHOTS: (0, 9, 8)}, False)], 90, map)
-    assert maybe.least == {SHOTS: 8} and maybe.through_unchanged > 0 and maybe.spent == {SHOTS: 0}
+    assert maybe.lent == maybe.spent == {SHOTS: 5}
 
 
 def test_less_may_be_lent_where_more_isnt_better():
@@ -314,11 +346,12 @@ def test_less_may_be_lent_where_more_isnt_better():
     assert dreams.drawn(question, np.random.default_rng(1), [6] * BYTES) == {SHOTS: 3} and dreams.drawn(question._replace(more=True), np.random.default_rng(1), [6] * BYTES) == {}
 
 
-def test_a_need_is_only_brought_down_where_more_is_better():
-    """A save with 5 got through as it was, one win says 8: where more needn't be better, 5 says nothing about 8. Nobody through with it: nothing is known to be used up."""
-    saves = tuple(Start(k, World((WALL - 1, 0, 5, 0, k, *[0] * 15), lambda m: True)) for k in range(9))
-    question = Question("which", "", saves, opened, "", (ALL,), MOST)
-    win = dreams.Win(0, True, {SHOTS: (5, 9, 8)}, False)
-    assert dreams.compared(question, 1, {SHOTS}, [win], 90, map).least == {SHOTS: 8}
-    shut = question._replace(starts=tuple(start._replace(world=start.world._replace(gives=lambda m: False)) for start in saves))
-    assert dreams.compared(shut, 1, {SHOTS}, [win], 90, map).spent == {SHOTS: 0}
+def test_nobody_through_used_up_nothing():
+    question = Question("opens", "", tuple(Start(k, World((WALL - 1, 0, 0, 0, k), lambda m: False)) for k in range(9)), opened, "", (ALL,), MOST, more=True)
+    maybe = dreams.compared(question, 1, {SHOTS: 5}, 1, 90, map)
+    assert maybe.spent == {SHOTS: 0} and maybe.through == 0 and maybe.chance == 1
+
+
+def test_a_need_is_the_nearest_to_her_own_that_did():
+    wins = [dreams.Win(k, True, {SHOTS: had}, False) for k, had in enumerate([(9, 1, 6), (9, 1, 4), (2, 9, 8)])]
+    assert dreams.suspects(wins) == [({SHOTS: 6}, wins)]

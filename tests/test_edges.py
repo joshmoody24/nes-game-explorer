@@ -1,4 +1,5 @@
 """Asking a stuck run with nothing named (edges.py), in the pretend corridor of test_dreams.py: the lock is found, what it needs is a row a plan can use, and a wall says nothing."""
+import dataclasses
 import functools
 import pickle
 from pathlib import Path
@@ -17,6 +18,7 @@ from states import Store
 from test_dreams import BEHIND, FRAMES, LUCK, SHOTS, WALL, X, World, short_tries  # noqa: F401  (short_tries: a fixture)
 
 LOCKED, SOLID, OPEN = (("room", WALL, y) for y in (0, 1, 2))
+KNOWN = frozenset(("room", x, y) for x in range(WALL + 1) for y in range(3))
 FLAG = 6  # a byte of two bits that matter
 OFFERS = {f"{SHOTS}": np.arange(1, 10), f"{FLAG}&2": np.array([1]), f"{FLAG}&8": np.array([1])}
 GIVES = {0: lambda m: m[SHOTS] >= 5, 1: lambda m: False, 2: lambda m: True}
@@ -29,7 +31,7 @@ class Corridor(World):
     def press(self, button):
         after = super().press(button)
         went = after.memory_[X] == BEHIND != self.memory_[X]
-        return after.changed({SHOTS: self.memory_[SHOTS] - 5}) if went and self.row == 0 else after
+        return after.changed({SHOTS: max(0, self.memory_[SHOTS] - 5)}) if went and self.row == 0 else after
 
     def place(self):
         return ("room", self.memory_[X], self.row, 0) if self.memory_[LUCK] % 7 else None  # now and then nobody can say
@@ -41,15 +43,14 @@ class At(dreams.NamedTuple):
     came_in = None
 
     def begin(self):
-        return edges.Sight(self.world, self.room)
+        return edges.Sight(self.world, self.room, KNOWN)
 
 
 def rooms(*names, shots=lambda k: 0, offers=OFFERS):
-    known = frozenset(("room", x, y) for x in range(WALL + 1) for y in range(3))
     def saves(room):  # one step from the wall: who is through at the first press counts as carried off by the lending
         memory = lambda k: tuple({X: WALL - 1, SHOTS: shots(k), LUCK: 1 + k, FLAG: 1, 9: room[2]}.get(byte, 0) for byte in range(20))
         return tuple(At(("room", WALL - 1, room[2]), Corridor(memory(k), GIVES[room[2]])) for k in range(20))
-    return {name: edges.Room(edges.question_of(name, known, saves(name), (offers,)), known) for name in names}
+    return {name: edges.Room(edges.question_of(name, KNOWN, saves(name), (offers,)), KNOWN) for name in names}
 
 
 def ask(asked, most=2_000_000, seed=1):
@@ -63,11 +64,12 @@ def test_the_lock_is_found_and_its_row_says_what_it_needs_and_takes():
     row, *silent = ask(rooms(LOCKED, SOLID))
     assert {name: row[name] for name in ("at_frames", "start", "goal", "lent", "spent", "passes_without")} == {
         "at_frames": 77, "start": LOCKED, "goal": ("room", BEHIND, 0), "lent": {f"{SHOTS}": 5}, "spent": {f"{SHOTS}": 5}, "passes_without": 0}
+    assert all(one["unsettled"] == [] for one in (row, *silent))
     assert row["passes"] > 0 and {(one["start"], one["goal"], one["passes"]) for one in silent} == {(LOCKED, None, 0), (SOLID, None, 0)}
 
 
 def test_who_holds_enough_already_doesnt_hide_the_need():
-    row = ask(rooms(LOCKED, shots=lambda k: 5 * (k < 4)))[0]
+    row = ask(rooms(LOCKED, shots=lambda k: 5 * (k < 10)))[0]
     assert row["lent"] == {f"{SHOTS}": 5} and row["passes_without"] == 0
 
 
@@ -111,26 +113,50 @@ def test_a_hoard_entry_is_read_and_lent_by_its_bits():
 def test_new_ground_is_told_by_the_room_she_came_from():
     known = frozenset({LOCKED, SOLID})
     behind = ("room", BEHIND, 0)
-    there = sight().__class__(None, behind, LOCKED)
+    there = edges.Sight(None, behind, KNOWN, LOCKED)
     assert edges.new_ground(LOCKED, known, there) == behind and edges.new_ground(SOLID, known, there) is None and edges.new_ground(LOCKED, known | {behind}, there) is None
     assert edges.in_room(LOCKED, behind, there) and not edges.in_room(SOLID, behind, there) and not edges.in_room(LOCKED, SOLID, there)
 
 
+class Walks(dreams.NamedTuple):
+    places: tuple
+    dies: bool = False
+
+    def press(self, button):
+        return self._replace(places=self.places[1:] or self.places)
+
+    def place(self):
+        return self.places[0]
+
+    def lasts(self, test):
+        return test(None) and not self.dies, 180
+
+
+def test_the_dead_havent_arrived():
+    """A corpse lies in the new room as sure as ever."""
+    lies = edges.Sight(Walks((("room", BEHIND, 0, 1),)), ("room", BEHIND, 0), KNOWN, LOCKED)
+    test = functools.partial(edges.new_ground, LOCKED, KNOWN)
+    assert lies.lasts(test) == (True, 360) and dataclasses.replace(lies, moment=lies.moment._replace(dies=True)).lasts(test) == (False, 180)
+
+
+def test_who_falls_through_one_unknown_room_has_reached_the_next():
+    """Behind the wall she drops through a shaft no save knows, to where she can stand."""
+    hall, shaft, floor = (*LOCKED, 1), ("room", BEHIND, 0, 1), ("room", BEHIND, 9, 1)
+    start = edges.Sight(Walks((hall, shaft, shaft, floor)), LOCKED, KNOWN)
+    test = functools.partial(edges.new_ground, LOCKED, KNOWN)
+    there, _ = dreams.arrives(start, [0] * 9, test)
+    assert test(there) == floor[:3] and there.left == LOCKED
+    assert not start.press(0).lasts(test)[0]
+    assert dreams.arrives(start, [0] * 9, functools.partial(edges.in_room, LOCKED, shaft[:3]))[0] is None
+
+
 def test_where_nobody_can_say_she_is_still_in_the_last_room():
-    class Walks(dreams.NamedTuple):
-        places: tuple
-
-        def press(self, button):
-            return Walks(self.places[1:])
-
-        def place(self):
-            return self.places[0]
     a, b = ("room", 0, 0, 1), ("room", 1, 0, 1)
-    seen = [edges.Sight(Walks((a, a, None, b, b, a) + (None,) * 60), a[:3])]
+    seen = [edges.Sight(Walks((a, a, None, b, b, a, None)), a[:3], {a[:3], b[:3]})]
     for _ in range(5):
         seen.append(seen[-1].press(0))
-    assert [(one.room[1], one.before and one.before[1]) for one in seen] == [(0, None), (0, None), (0, None), (1, 0), (1, 0), (0, 1)]
-    assert seen[-1].lasts(lambda sight: True) == (False, 180)  # nobody can say where she is, 3 s later
+    assert [(one.room[1], one.left and one.left[1]) for one in seen] == [(0, None), (0, None), (0, None), (1, 0), (1, 0), (0, 1)]
+    assert seen[-1].lasts(lambda sight: True) == (False, 360)  # nobody can say where she is, 3 s later
 
 
 def test_what_is_asked_can_be_sent_to_other_processes():
@@ -168,6 +194,7 @@ def test_who_cant_say_is_asked_again_when_the_tries_have_doubled(monkeypatch):
     rows = edges.asked(one, 0, 1, 600_000, map, lambda line: None)
     assert len(asked_at) > 2 and all(later[0] == 2 * before[0] for before, later in zip(asked_at, asked_at[1:]))
     assert all(wins >= edges.WINS and where == {goal} for _, wins, where in asked_at) and [row["goal"] for row in rows] == [None]
+    assert rows[0]["unsettled"] == [(goal, asked_at[-1][1] + sum(1 for win in one[LOCKED].wins[asked_at[-1][1]:]))]
 
 
 def test_two_ways_out_of_one_room_are_two_questions(monkeypatch):
@@ -176,10 +203,9 @@ def test_two_ways_out_of_one_room_are_two_questions(monkeypatch):
         return ("room", self.memory_[X], self.memory_[FLAG] & 2, 0)
     class Fork(Corridor):
         place = fork
-    known = frozenset(("room", x, y) for x in range(WALL + 1) for y in range(3))
     saves = tuple(At(("room", WALL - 1, 0), Fork(tuple({X: WALL - 1, SHOTS: 9, LUCK: 1 + k}.get(byte, 0) for byte in range(20)), lambda m: True)) for k in range(20))
-    question = edges.question_of(LOCKED, known, saves, ({f"{SHOTS}": np.array([10])},))
-    both = {LOCKED: edges.Room(question, known)}
+    question = edges.question_of(LOCKED, KNOWN, saves, ({f"{SHOTS}": np.array([10])},))
+    both = {LOCKED: edges.Room(question, KNOWN)}
     both[LOCKED].wins = [dreams.Win(k % 20, ("room", BEHIND, 9), {f"{SHOTS}": (9, 10, 10)}, False) for k in range(edges.WINS - 1)]
     seen, answered = [], dreams.answered
     monkeypatch.setattr(dreams, "answered", lambda question, seed, wins, *rest: seen.append({win.where for win in wins}) or answered(question, seed, wins, *rest))
@@ -202,12 +228,12 @@ def test_a_run_is_asked_from_its_saves_and_its_own_hoard_list(monkeypatch):
     assert name == ("room", 1, 0) and rest == (5, 6, 7, map, say) and room.known == stood_in
     assert {entry: list(amount) for entry, amount in room.question.offers[0].items()} == {f"{SHOTS}": [7], f"{FLAG}&2": [1]}
     start, = room.question.starts
-    assert start.room == name and (start.start.state, start.start.position, start.start.settings) == (blank, (256, 0), "settings")
+    assert start.room == name and start.stood_in == stood_in and (start.start.state, start.start.position, start.start.settings) == (blank, (256, 0), "settings")
 
 
 def test_a_start_sees_from_its_room(monkeypatch):
     monkeypatch.setattr(dreams.Start, "begin", lambda self: self.state)
-    assert edges.Start(LOCKED, dreams.Start(None, "the moment", None, None, {})).begin() == edges.Sight("the moment", LOCKED)
+    assert edges.Start(LOCKED, KNOWN, dreams.Start(None, "the moment", None, None, {})).begin() == edges.Sight("the moment", LOCKED, KNOWN)
 
 
 def test_seven_wins_are_enough_to_ask(monkeypatch):
@@ -225,3 +251,43 @@ def test_the_rooms_a_run_had_stood_in_by_some_save(tmp_path):
     with connection:
         facts.append(connection, "saves", {"run": [run] * 4, "row": [*range(4)], "chunk": [0] * 4, "place": [repr(("scroll", k // 2 + k // 3, 0, 16 * k, 0)) for k in range(4)], "parent": [None, 0, 1, 2]})
     assert edges.rooms_until(connection, run, 2) == {("room", 0, 0), ("room", 1, 0)} and len(edges.rooms_until(connection, run, 3)) == 3
+
+
+def test_a_room_somebody_got_out_of_doesnt_look_like_one_nobody_did():
+    """Too few wins to ask what it takes."""
+    asked, goal = rooms(LOCKED, SOLID), ("room", BEHIND, 0)
+    asked[LOCKED].wins = [dreams.Win(0, goal, {f"{SHOTS}": (0, 9, 5)}, False)] * 3
+    asked[LOCKED].tries = asked[SOLID].tries = 50
+    assert {row["start"]: (row["goal"], row["unsettled"]) for row in edges.asked(asked, 0, 1, 0, map, print)} == {LOCKED: (None, [(goal, 3)]), SOLID: (None, [])}
+
+
+class Fork(Corridor):
+    """Behind the wall she comes out in one of two rooms, by luck."""
+    def press(self, button):
+        after = super().press(button)
+        return after.changed({FLAG: after.memory_[LUCK] % 3 % 2}) if after.memory_[X] == BEHIND != self.memory_[X] else after
+
+    def place(self):
+        return ("room", self.memory_[X], self.memory_[FLAG] if self.memory_[X] == BEHIND else self.row, 0)
+
+
+def forked(gives):
+    saves = tuple(At(("room", WALL - 1, 0), Fork(tuple({X: WALL - 1, LUCK: 1 + k}.get(byte, 0) for byte in range(20)), gives)) for k in range(20))
+    return {LOCKED: edges.Room(edges.question_of(LOCKED, KNOWN, saves, ({f"{SHOTS}": np.array([10])},)), KNOWN)}
+
+
+def test_two_ways_found_at_once_share_what_finding_them_took(monkeypatch):
+    monkeypatch.setattr(edges, "BATCH", 100)
+    batch = 100 * dreams.STEPS * FRAMES_PER_STEP
+    ways = [row for row in ask(forked(lambda m: True), batch) if row["goal"]]
+    assert {row["goal"] for row in ways} == {("room", BEHIND, 0), ("room", BEHIND, 1)}
+    assert all(row["frames"] / sum(way["frames"] for way in ways) == pytest.approx(row["passes_without"] / sum(way["passes_without"] for way in ways), abs=0.01) for row in ways)
+
+
+def test_a_need_is_asked_of_one_way_out_at_a_time(monkeypatch):
+    """Who comes out beside the goal hasn't got there."""
+    asked, answered = [], dreams.answered
+    monkeypatch.setattr(dreams, "answered", lambda question, *rest: asked.append(question.opened) or answered(question, *rest))
+    ask(forked(lambda m: m[SHOTS] >= 5), 400_000)
+    behind = [edges.Sight(None, ("room", BEHIND, way), KNOWN, LOCKED) for way in (0, 1)]
+    assert {tuple(bool(opened(sight)) for sight in behind) for opened in asked} == {(True, False), (False, True)}

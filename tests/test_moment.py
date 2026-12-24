@@ -11,6 +11,7 @@ import game_position
 import workers
 from explorers import Settings, explore, place_of_state
 from listening import Experience
+from metroid.memory import GAME_MODE, GAME_OVER
 from moment import BUTTONS, Changed, Moment
 from reckoning import Reckoning
 from shared_places import Known
@@ -87,6 +88,11 @@ def test_where_the_place_isnt_sure_there_is_none(start):
     assert moment.place() is not None
     moment._camera.sure = False
     assert moment.place() is None
+
+
+def test_a_game_over_has_no_place(start):
+    """The camera is as sure there as ever: 9 of 9 real ones gave a place, so the dead counted as arrived (code review Dec 24)."""
+    assert begun(start).place() is not None and begun(start).changed({GAME_MODE: GAME_OVER}).place() is None
 
 
 def test_a_change_is_in_its_memory_and_nowhere_else(start):

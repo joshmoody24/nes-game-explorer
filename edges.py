@@ -5,7 +5,14 @@ run hoards (dreams.py) and play on; who comes out into such a room has found a l
     python edges.py <start> <facts> --frames 60e6 --rows rows.jsonl
 
 Rooms are those of the run's own map (places.room_of), needs are entries of its own hoard list: what a plan can look up and bring (cards.py). So a need off that
-list stays unnamed, and what the map can't tell apart (a cave from its door) isn't seen as new ground. A row is a facts.Question by its fields; nothing lent leaves dreams.py.
+list stays unnamed, and what the map can't tell apart (a cave from its door) isn't seen as new ground. Nothing lent leaves dreams.py.
+
+A row is a facts.Question by its fields, and unsettled beside them. It is a maybe until a save that earned the thing gets through. Without a goal it says what was asked of
+a room in vain: so many frames, and in unsettled the rooms somebody did get to, how often, without an answer to what that takes. None there: nobody got out, which isn't "no way".
+
+How often it may be wrong: an answer names a thing that does nothing in 1 of 20 askings at most (dreams.WRONG), and a room that can't say is asked again, on fresh buttons,
+whenever its tries have doubled. In 30 asks of ten pretend rooms with a chancy way out and nothing needed, no lock was named (Dec 24). A listed entry that is itself
+part of where she stands would move her and fake new ground; none on the lists of two runs of Metroid and two of Zelda does (Dec 24), so nothing here looks for one.
 """
 import one_thread  # noqa: F401  (first: before numpy loads)
 
@@ -39,13 +46,14 @@ class Sight:
     """A moment, its map's rooms and its hoard: what dreams.py presses, reads and lends to. sight[entry]: how much she has of an entry of the hoard list, a bit counting as 1."""
     moment: object
     room: tuple  # where she was last sure to be
-    before: tuple | None = None  # the room she came into it from
+    stood_in: frozenset  # rooms the run knows
+    left: tuple | None = None  # the last of those she went out of: a fall may take her through one unknown room into the next
 
     def press(self, button):
         moment = self.moment.press(button)
         place = moment.place()
         room = self.room if place is None else room_of(place)
-        return Sight(moment, room, self.before if room == self.room else self.room)
+        return dataclasses.replace(self, moment=moment, room=room, left=self.room if room != self.room and self.room in self.stood_in else self.left)
 
     def memory(self):
         return self
@@ -65,10 +73,14 @@ class Sight:
         return self.moment.place()
 
     def lasts(self, test):
+        """As Moment.lasts, which knows the dead; and what test says must be the same later: who is falling isn't there yet."""
+        alive, frames = self.moment.lasts(lambda memory: True)
+        if not alive:
+            return False, frames
         later = self
         for _ in range(0, marks.STANDS_FRAMES, FRAMES_PER_STEP):
             later = later.press(WAIT)
-        return later.place() is not None and bool(test(later)), marks.STANDS_FRAMES
+        return later.place() is not None and bool(test(self)) and test(later) == test(self), frames + marks.STANDS_FRAMES
 
 
 @functools.lru_cache(maxsize=1024)
@@ -81,20 +93,21 @@ def _read(entry):
 @dataclasses.dataclass(frozen=True)
 class Start:
     room: tuple
+    stood_in: frozenset
     start: dreams.Start
     came_in = None
 
     def begin(self):
-        return Sight(self.start.begin(), self.room)
+        return Sight(self.start.begin(), self.room, self.stood_in)
 
 
 def new_ground(room, known, sight):
-    """The room she stands in, if she came from room and it isn't known."""
-    return sight.room if sight.before == room and sight.room not in known else None
+    """The room she stands in, if it isn't known and room is the last known one she left."""
+    return sight.room if sight.left == room and sight.room not in known else None
 
 
 def in_room(room, goal, sight):
-    return sight.before == room and sight.room == goal
+    return sight.left == room and sight.room == goal
 
 
 # --- which room next ---
@@ -141,7 +154,7 @@ def ask(archive, settings, stood_in, at_frames, seed, most_frames, map_=map, say
     for i, place in zip(live.tolist(), archive.places.at(live).tolist()):
         saves[room_of(place)].append(i)
     offers, known = (hoarded(archive, live),), frozenset(stood_in)
-    starts = lambda room: tuple(Start(room, dreams.Start(None, archive.state(i), archive.positions[i], settings, archive.anchors)) for i in saves[room])
+    starts = lambda room: tuple(Start(room, known, dreams.Start(None, archive.state(i), archive.positions[i], settings, archive.anchors)) for i in saves[room])
     rooms = {room: Room(question_of(room, known, starts(room), offers), known) for room in beside_unknown(saves, known)}
     say(f"{len(rooms)} of {len(saves)} rooms have an unknown one beside them; a first round is at most {len(rooms) * BATCH * dreams.STEPS * FRAMES_PER_STEP / 1e6:.0f}M frames, unless somebody gets out")
     return asked(rooms, at_frames, seed, most_frames, map_, say)
@@ -170,12 +183,12 @@ def asked(rooms, at_frames, seed, most_frames, map_, say):
         wins, frames = dreams.played(room.question, seed, range(room.tries, room.tries + BATCH), map_)
         room.wins, room.tries, room.frames, room.spent, spent = room.wins + wins, room.tries + BATCH, room.frames + frames, room.spent + frames, spent + frames
         room.got_out |= bool(wins)
-        for goal, count in collections.Counter(win.where for win in room.wins).items():
+        for goal, count in reached(room.wins):
             if count >= WINS and room.tries >= room.again.get(goal, 0):
                 say(f"{spent / 1e6:.1f}M  {name} -> {goal}: {count} of {room.tries} got there, asking what it needs for about {price(room.tries, count, room.spent / room.tries) * 2 / 3 / 1e6:.1f}M a suspect")
                 answer = dreams.answered(room.question._replace(opened=functools.partial(in_room, name, goal)), seed, [win for win in room.wins if win.where == goal], room.tries, 0, map_)
                 about = {"at_frames": at_frames, "start": name, "goal": goal}
-                found = opened_rows(answer, room.frames)
+                found = opened_rows(answer, room.frames * count // len(room.wins))
                 rows += [about | row for row in found]
                 room.frames += answer.frames - sum(row["frames"] + row["frames_without"] for row in found)
                 room.spent, spent = room.spent + answer.frames, spent + answer.frames
@@ -186,18 +199,23 @@ def asked(rooms, at_frames, seed, most_frames, map_, say):
                 room.known |= {goal}
                 room.wins = [win for win in room.wins if win.where != goal]
                 room.question = room.question._replace(opened=functools.partial(new_ground, name, room.known))
-    return rows + [{"at_frames": at_frames, "start": name, "goal": None} | _row(frames=room.frames) for name, room in rooms.items() if room.tries]
+    return rows + [{"at_frames": at_frames, "start": name, "goal": None} | _row(frames=room.frames, unsettled=reached(room.wins)) for name, room in rooms.items() if room.tries]
+
+
+def reached(wins):
+    """[(room, how many got there)]"""
+    return list(collections.Counter(win.where for win in wins).items())
 
 
 def opened_rows(answer, frames):
-    """What an answer says to a plan: a row for each thing that alone was enough, one without needs if it opens by itself (frames: what finding that out took), none if it can't say."""
+    """What an answer says to a plan: a row for each thing that alone was enough, one without needs if it opens by itself (frames: its share of what the wins took), none if it can't say."""
     if answer.said == NOTHING:
         return [_row(frames=frames, passes_without=answer.wins_with_nothing)]
-    return [_row(maybe.least, maybe.spent, maybe.frames, maybe.through, maybe.frames_unchanged, maybe.through_unchanged) for maybe in answer.maybes]
+    return [_row(maybe.lent, maybe.spent, maybe.frames, maybe.through, maybe.frames_unchanged, maybe.through_unchanged) for maybe in answer.maybes]
 
 
-def _row(lent=(), spent=(), frames=0, passes=0, frames_without=0, passes_without=0):
-    return {"lent": dict(lent), "spent": dict(spent), "frames": frames, "passes": passes, "frames_without": frames_without, "passes_without": passes_without}
+def _row(lent=(), spent=(), frames=0, passes=0, frames_without=0, passes_without=0, unsettled=()):
+    return {"lent": dict(lent), "spent": dict(spent), "frames": frames, "passes": passes, "frames_without": frames_without, "passes_without": passes_without, "unsettled": list(unsettled)}
 
 
 # --- a stored run ---

@@ -61,7 +61,8 @@ class Moment:
 
     def place(self):
         """Where the player is, as the explorer files it; None where that isn't sure (a door, a game over)."""
-        return game.current().place(self._camera.position, self._camera.scroll, self.memory(), self._settings) if self._camera.sure else None
+        memory, profile = self.memory(), game.current()
+        return profile.place(self._camera.position, self._camera.scroll, memory, self._settings) if self._camera.sure and not profile.game_over(memory) else None
 
     def lasts(self, test):
         """(whether test is true of the memory now and 3 s later (marks.lasts), the frames it took to see)."""
