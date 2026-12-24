@@ -113,9 +113,9 @@ def odds_of(style):
     return odds / odds.sum()
 
 
-def drawn_try(rng, odds, settings):
+def drawn_try(rng, odds, settings, way=None):
     """(how many steps a try takes, what it presses at each, a generator that is sent the memory before it). Half of the tries press by their line's odds;
-    the other half by one of the ways the settings add, each as often."""
+    the other half by one of the ways the settings add, each as often; or all of them one way."""
     button = rng.choice(len(odds), p=odds)
     # Go-Explore's random exploration repeats the previous action most of the time, so it makes sustained moves (a full jump, a run across a room)
     # instead of jittering in place. Each try lowers it by a random amount up to GAME.repeat_spread, so some tries jitter: tapping a button many
@@ -124,7 +124,7 @@ def drawn_try(rng, odds, settings):
     stay = GAME.repeat_probability - rng.random() * GAME.repeat_spread
     steps = settings.steps_per_segment * (GAME.long_try_factor if rng.random() < GAME.long_try_share else 1)
     others = ["even odds", "one button held"] * settings.odd_tries + ["skills"] * bool(settings.skills)
-    way = rng.choice(["habits"] * len(others) + others) if others else "habits"
+    way = way or (rng.choice(["habits"] * len(others) + others) if others else "habits")
     if way != "habits":
         odds = np.full(len(odds), 1 / len(odds))
         button = rng.choice(len(odds))

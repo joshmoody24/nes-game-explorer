@@ -64,13 +64,13 @@ def archive(rooms=24, saves=20, ammo=9, away=range(1, 2)):
         ram = rng.integers(256, size=SIZE, dtype=np.uint8)
         ram[MODE], ram[AMMO], ram[GUN], ram[HELD], ram[ROOM], ram[AWAY], ram[HEALTH] = 3, ammo, 0, 0, k // saves, rng.choice(away), 90 * (k // saves % 4 == 0)
         states.append(ram.tobytes())
-    return types.SimpleNamespace(places=[(0, k // saves * 100, 0) for k in range(len(states))], active=np.ones(len(states), bool), parents=[-1] * len(states), state=states.__getitem__)
+    return types.SimpleNamespace(places=[(0, k // saves * 100, 0) for k in range(len(states))], active=np.ones(len(states), bool), ends_of_lines=list, state=states.__getitem__)
 
 
 def learned(monkeypatch, console, saves):
     monkeypatch.setattr(workers, "emulator", lambda: console)
     monkeypatch.setattr(learned_skills, "room_of", lambda place: place[1])
-    return learned_skills.learned(saves, AMMO, np.random.default_rng(0), lambda f, jobs: list(map(f, jobs)))
+    return learned_skills.learned(saves, AMMO, "", np.random.default_rng(0), lambda f, jobs: list(map(f, jobs)))
 
 
 def test_it_learns_to_switch_the_gun_on_and_not_to_switch_it_off_again(monkeypatch):
@@ -194,7 +194,7 @@ def relearned(monkeypatch, proven, asked, known, finds, junk=()):
     import contextlib
     import go_explore
     notes, learned_now = [], []
-    monkeypatch.setattr(learned_skills, "learned", lambda archive, byte, rng, map_: learned_now.append(byte) or (finds[byte], "said"))
+    monkeypatch.setattr(learned_skills, "learned", lambda archive, byte, known, rng, map_: learned_now.append(byte) or (finds[byte], "said"))
     run = types.SimpleNamespace(supply_verdicts=types.SimpleNamespace(proven=lambda: set(proven), junk=lambda: set(junk)))
     explorers = types.SimpleNamespace(spare=lambda: contextlib.nullcontext(types.SimpleNamespace(map=map)))
     now = go_explore.relearn_skills(run, explorers, asked, known, None, lambda *what: notes.append(what))
@@ -204,7 +204,7 @@ def relearned(monkeypatch, proven, asked, known, finds, junk=()):
 def test_a_supply_is_learned_when_it_is_asked_anew_or_new_and_forgotten_once_it_is_junk(monkeypatch):
     now, notes, learned_now = relearned(monkeypatch, proven=[1, 2, 3], asked=[2, 9], known={1: "A", 2: "B", 4: "DOWN"}, finds={2: "SELECT,B", 3: ""}, junk=[4])
     assert learned_now == [2, 3]  # 1 wasn't asked, 9 isn't proven
-    assert now == {1: "A", 2: "SELECT,B", 3: "", 4: None} and sorted(notes) == [(2, "SELECT,B"), (3, ""), (4, None)]
+    assert now == {1: "A", 2: "SELECT,B", 3: ""} and sorted(notes) == [(2, "SELECT,B"), (3, ""), (4, None)]
     assert learned_skills.together(now) == "A;SELECT,B"
 
 
@@ -214,11 +214,30 @@ def test_a_supply_that_nothing_was_found_for_isnt_learned_again_before_it_is_ask
 
 def test_what_was_known_stands_where_the_learning_cant_say_and_it_is_learned_again_when_the_judge_asks(monkeypatch):
     """Not at every relearning: to look for what a supply damages takes up to a minute, and energy damages nothing."""
-    known = {1: "A", 2: None}
-    assert relearned(monkeypatch, proven=[1, 2], asked=[1], known={1: "A"}, finds={1: None, 2: None}) == (known, [], [1, 2])
+    known = {1: "A", 2: ""}
+    assert relearned(monkeypatch, proven=[1, 2], asked=[1], known={1: "A"}, finds={1: None, 2: None}) == (known, [(2, "")], [1, 2])
     assert relearned(monkeypatch, proven=[1, 2], asked=[], known=known, finds={}) == (known, [], [])
     assert relearned(monkeypatch, proven=[1, 2], asked=[2], known=known, finds={2: "B"}) == ({1: "A", 2: "B"}, [(2, "B")], [2])
-    assert relearned(monkeypatch, proven=[1, 2], asked=[], known={1: "A"}, finds={2: "B"}) == ({1: "A", 2: "B"}, [(2, "B")], [2])
+
+
+def test_a_run_resumed_or_forked_anywhere_has_the_same_skills_and_learns_at_the_same_times_as_one_that_ran_through(monkeypatch, tmp_path):
+    import facts
+    connection = facts.connect(tmp_path / "facts.sqlite")
+    for seed in range(20):
+        rng = np.random.default_rng(seed)
+        through, run, broken = {}, facts.new_run(connection, "test"), {}
+        for chunk in range(12):
+            kind = {byte: rng.choice(["proven", "proven", "junk", "neither"]) for byte in range(4)}
+            judged = {"proven": [b for b in kind if kind[b] == "proven"], "junk": [b for b in kind if kind[b] == "junk"], "asked": [b for b in kind if rng.random() < 0.3],
+                      "finds": {b: rng.choice(["A", "B", "", None]) for b in kind}}
+            through, _, learned_now = relearned(monkeypatch, known=through, **judged)
+            broken, notes, learned_too = relearned(monkeypatch, known=broken, **judged)
+            with connection:
+                connection.executemany("INSERT INTO skills (run, chunk, byte, at_frames, text) VALUES (?, ?, ?, 0, ?)", [(run, chunk, *note) for note in notes])
+            assert broken == through and learned_too == learned_now
+            if (way := rng.choice(["on", "resumed", "forked"])) != "on":
+                run = facts.new_run(connection, "fork", parent_run=run) if way == "forked" else run
+                broken = facts.skills(connection, run)
 
 
 def test_a_fork_whose_judge_hasnt_asked_yet_keeps_the_skills_it_inherits(monkeypatch):

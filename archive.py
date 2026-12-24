@@ -144,6 +144,11 @@ class Archive:
         route, before = self.paths[i], self.paths[self.parents[i]]
         return b"" if route is None or before is None else self.routes.since(route, before)
 
+    def ends_of_lines(self, saves):
+        """Those of saves that none of the others goes on from: a save and the next on its line saw the same. A save without a known route is none."""
+        by_route = {route: i for i in saves if (route := self.paths[i]) is not None}
+        return [by_route[route] for route in self.routes.ends(by_route)]
+
     def retire(self, i):
         """Save i is no longer chosen and its state is freed; its row stays (others refer to saves by row)."""
         if not self.active[i]:

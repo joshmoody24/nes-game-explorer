@@ -1,10 +1,13 @@
 """Which skill does most damage, in the made-up console of test_learned_skills: what stands in a room loses 3 a shot, once the gun is on."""
 import numpy as np
+import pytest
 
 import damage
+import skills
 import workers
 from emulator import button_mask
-from test_learned_skills import AMMO, GUN, HEALTH, HELD, PRESSED, ROOM, Console, archive
+from nes import SPRITE_PAGE
+from test_learned_skills import AMMO, AWAY, GUN, HEALTH, HELD, PRESSED, ROOM, Console, archive
 
 FIRES, MISSES = f"{GUN}=1?B:SELECT,B", f"{GUN}=1?B+UP:SELECT,B+UP"
 BUTTON_B = button_mask("B")
@@ -38,26 +41,25 @@ def test_the_skill_that_hits_is_taken_though_another_spends_as_much(monkeypatch)
         assert text == FIRES and f"(bytes {HEALTH})" in said and "in 6 rooms" in said  # neither what shows the rounds left, nor what falls by itself, nor what wanders
 
 
-def test_a_skill_that_does_no_more_than_ordinary_presses_isnt_taken(monkeypatch):
-    class Sprays(Range):
-        """Any button pressed anew fires."""
-        def run(self, mask, frames):
-            self.ram[GUN] = 1
-            super().run(BUTTON_B if mask & 255 & ~self.ram[HELD] else 0, frames)
-            self.ram[HELD] = mask & 255
-    text, said = most_damage(monkeypatch, ["B"], archive(), Sprays)
-    assert text == damage.NO_SKILL, said
+class Sprays(Range):
+    """Any button pressed anew fires."""
+
+    def run(self, mask, frames):
+        self.ram[GUN] = 1
+        super().run(BUTTON_B if mask & 255 & ~self.ram[HELD] else 0, frames)
+        self.ram[HELD] = mask & 255
 
 
-def test_her_own_position_is_no_health(monkeypatch):
-    """It falls evenly when a skill that walks into something is pressed again and again (byte 80 for energy at OR3, Dec 23)."""
+def test_what_falls_in_presses_that_spend_nothing_is_no_health(monkeypatch):
+    """Where she stands falls evenly when a skill that walks into something is pressed again and again (byte 80 for energy at OR3, Dec 23)."""
     class Walks(Console):
+        """In every other room something stands in her way as she walks left."""
         def run(self, mask, frames):
             left, right = PRESSED(mask & ~self.ram[HELD], "LEFT"), PRESSED(mask & ~self.ram[HELD], "RIGHT")
             self.ram[WANDERS] = (self.ram[WANDERS] + right - left) % 256
-            self.ram[AMMO] -= left and self.ram[AMMO] > 0
+            self.ram[AMMO] -= left and self.ram[AMMO] > 0 and self.ram[AWAY] == 1
             self.ram[HELD] = mask & 255
-    text, said = most_damage(monkeypatch, ["wait,LEFT"], archive(), Walks)
+    text, said = most_damage(monkeypatch, ["wait,LEFT"], archive(away=range(1, 3)), Walks)
     assert text is None and "nothing it damages was found" in said
 
 
@@ -71,23 +73,56 @@ def test_where_nothing_has_health_nothing_can_be_said(monkeypatch):
 
 
 def test_a_lead_from_too_few_saves_says_nothing(monkeypatch):
-    text, said = most_damage(monkeypatch, [FIRES], archive(rooms=1, saves=8))
-    assert text is None and "too few to say" in said
+    text, said = most_damage(monkeypatch, [FIRES], archive(rooms=1, saves=9))
+    assert text is None and "from 4 other saves, less from 0" in said
 
 
-def shots(hits, otherwise, line=False):
-    """What healths is told of one room, and each save's parent: saves on one line if line."""
-    seen = [("room", i, ({HEALTH: 3}, [])) for i in range(hits)] + [("room", hits + i, ({}, [HEALTH])) for i in range(otherwise)]
-    return damage.healths(seen, [i - 1 if line else -1 for i in range(hits + otherwise)])
+CHANGED, FELL_AS_MUCH, FELL_LESS = ({}, [HEALTH], []), ({}, [], [(HEALTH, 3)]), ({}, [], [(HEALTH, 1)])
 
 
-def test_health_loses_the_same_from_more_saves_than_luck_and_a_line_is_one_witness():
-    assert shots(5, 0) == {HEALTH: {3}} and shots(4, 0) == {} and shots(5, 3) == {} and shots(20, 0, line=True) == {}
+@pytest.mark.parametrize("hits, others, health", [(5, [], True), (4, [], False), (5, [CHANGED] * 3, False), (5, [FELL_AS_MUCH] * 3, False), (5, [FELL_LESS] * 90, True)])
+def test_health_loses_the_same_from_more_saves_than_speak_against_it(hits, others, health):
+    """What falls less without a shot was hit by a beam (Kraid's and Ridley's: 1, a missile 4)."""
+    assert damage.healths([*enumerate([({HEALTH: 3}, [], [])] * hits + others)]) == ({HEALTH: {3}} if health else {})
+
+
+def test_a_save_shot_from_in_nine_ways_is_one_witness():
+    assert damage.healths([(0, ({HEALTH: 3}, [], []))] * 9) == {}
+
+
+def test_one_line_of_play_is_one_witness(monkeypatch):
+    saves = archive()
+    saves.ends_of_lines = lambda armed: [i for i in armed if i % 20 == 19]
+    text, said = most_damage(monkeypatch, [FIRES], saves)
+    assert text is None and "nothing it damages was found" in said
+
+
+def test_a_lead_on_the_saves_it_was_chosen_on_isnt_enough(monkeypatch):
+    """What it hits stands only in the first, third, ... save of each room."""
+    saves = archive(rooms=1, saves=60)
+    healthy = saves.state
+    saves.state = lambda i: healthy(i) if i % 2 == 0 else healthy(i)[:HEALTH] + b"\0" + healthy(i)[HEALTH + 1:]
+    text, said = most_damage(monkeypatch, [FIRES], saves)
+    assert text is None and "from 0 other saves, less from 0" in said
+
+
+def test_a_skill_that_does_less_than_ordinary_presses_is_refused(monkeypatch):
+    """Not "can't say": a skill known before goes."""
+    text, said = most_damage(monkeypatch, ["B"], archive(), Sprays)
+    assert text == damage.NO_SKILL, said
+
+
+def test_a_save_that_cant_fire_three_times_isnt_asked(monkeypatch):
+    assert most_damage(monkeypatch, [FIRES], archive(ammo=2)) == (None, "nothing it damages was found, from 0 times 3 shots")
+
+
+def test_where_one_piece_misses_the_others_are_shot_too(monkeypatch):
+    text, said = most_damage(monkeypatch, [MISSES, FIRES], archive(rooms=1, saves=12))
+    assert text == FIRES, said
 
 
 def test_two_weapons_that_take_different_amounts_show_the_same_health():
-    seen = [("room", i, ({HEALTH: 1 + 3 * (i % 2)}, [])) for i in range(6)]
-    assert damage.healths(seen, [-1] * 6) == {HEALTH: {1, 4}}
+    assert damage.healths([(i, ({HEALTH: 1 + 3 * (i % 2)}, [], [])) for i in range(6)]) == {HEALTH: {1, 4}}
 
 
 def test_the_last_hit_counts_whatever_the_byte_is_used_for_next(monkeypatch):
@@ -100,8 +135,51 @@ def test_the_last_hit_counts_whatever_the_byte_is_used_for_next(monkeypatch):
     monkeypatch.setattr(workers, "emulator", Door)
     state = bytearray(archive().state(0))
     state[GUN], state[HEALTH] = 1, 6
-    most = max(damage.damage(damage.skills.read("wait,B"), (bytes(state), {HEALTH: {3}}, seed)) for seed in range(20))
+    most = max(damage.damage("wait,B", (bytes(state), {HEALTH: {3}}, seed)) for seed in range(20))
     assert most == (6 / 3) ** 2
+
+
+def shot(monkeypatch, console, skill=FIRES, ram=()):
+    """What one save of a room where something has health says of the skill's pieces."""
+    monkeypatch.setattr(workers, "emulator", console)
+    state = bytearray(archive().state(0))
+    for byte, value in dict(ram).items():
+        state[byte] = value
+    return damage.shot(AMMO, AMMO, ([steps for _, steps in skills.read(skill)[0]], bytes(state)))
+
+
+@pytest.mark.parametrize("missed, health", [([0], {HEALTH: 3}), ([1], {HEALTH: 3}), ([0, 2], {})])
+def test_one_shot_of_three_may_miss(monkeypatch, missed, health):
+    class Misses(Range):
+        def run(self, mask, frames):
+            before = bytes(self.ram)
+            super().run(mask, frames)
+            if self.ram[AMMO] < before[AMMO] and 9 - before[AMMO] in missed:
+                self.ram[HEALTH] = before[HEALTH]
+    assert shot(monkeypatch, Misses)[0] == health
+
+
+def test_a_shot_that_ends_the_game_is_none(monkeypatch):
+    assert shot(monkeypatch, lambda: Range(kills=True))[0] == {}
+
+
+def test_the_moments_without_the_shot_have_its_other_buttons(monkeypatch):
+    """She walks left as she fires: where she stands falls evenly, but not because of the shot."""
+    class Walks(Range):
+        def run(self, mask, frames):
+            super().run(mask, frames)
+            self.ram[AWAY] -= PRESSED(mask, "LEFT")
+    assert shot(monkeypatch, Walks, "LEFT,B", {GUN: 1, AWAY: 200})[0] == {HEALTH: 3}
+
+
+@pytest.mark.parametrize("byte, by_itself", [(AWAY, 1), (int(SPRITE_PAGE[0]), 0)])
+def test_what_moves_by_itself_and_the_picture_are_no_health(monkeypatch, byte, by_itself):
+    class Moves(Range):
+        def run(self, mask, frames):
+            before = self.ram[AMMO]
+            super().run(mask, frames)
+            self.ram[byte] = (self.ram[byte] + by_itself - 5 * (self.ram[AMMO] < before)) % 256
+    assert shot(monkeypatch, Moves, ram={byte: 100})[0] == {HEALTH: 3}
 
 
 def test_the_state_whose_supply_was_taken_by_hand_stays_inside(monkeypatch):
@@ -109,7 +187,5 @@ def test_the_state_whose_supply_was_taken_by_hand_stays_inside(monkeypatch):
     saves = archive(rooms=8)
     before = [saves.state(i) for i in range(len(saves.places))]
     monkeypatch.setattr(workers, "emulator", Range)
-    hits, changed = damage.shot(AMMO, AMMO, ([steps for _, steps in damage.skills.read(FIRES)[0]], before[0]))
-    assert {type(byte) for byte in (*hits, *hits.values(), *changed)} <= {int}
     most_damage(monkeypatch, [FIRES], saves)
     assert before == [saves.state(i) for i in range(len(saves.places))]

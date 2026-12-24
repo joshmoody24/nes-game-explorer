@@ -41,7 +41,8 @@ acquisitions  a byte's value new beside everything its worker had seen and the r
 chunk_codes   what each of a run's chunks ran on: the code (short git SHA, run.py), the emulator core (its file, whose
               nix store path names the build; journal.py) and keep_rule, how its saves were kept (keep.py; NULL: by the rule
               in the run's policy). Only a fork by copy (fork.py) has chunks of different rules.
-skills        what spends a proven supply (byte), each time that changed (skills.py; learned_skills.py; empty: nothing does; NULL: not known), with --learn-skills.
+skills        what spends a proven supply (byte), each time that changed (skills.py; learned_skills.py; empty: tries press none, as nothing
+              does or the learning couldn't say; NULL: judged junk), with --learn-skills.
 dictionaries  zstd dictionaries states are packed with (states.py), named by their id; shared by all runs.
 blocks        the saves, tries, retirements and labels of runs since Dec 22, a column of many rows at a time, compressed
               (packed.py): a tenth of their size as rows, and written once with no index to rewrite. chunk's rows from key
@@ -622,7 +623,7 @@ def anchors(connection, run):
 
 
 def skills(connection, run):
-    """{supply byte: the text of the skill that spends it, "" where nothing does} as the run last knew them: a fork's own over those of the run it goes on from."""
+    """{supply byte: the text of the skill that spends it, "" where tries press none} as the run last knew them: a fork's own over those of the run it goes on from."""
     return {byte: text for byte, text in _last_skills(connection, run).items() if text is not None}
 
 

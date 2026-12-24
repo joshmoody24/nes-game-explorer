@@ -26,8 +26,9 @@ LAG = 2  # steps left alone after a piece, for what it brings about to show
 FEW = 5  # rooms: fewer that all say yes, a coin does too (damage.seldom_luck)
 
 
-def learned(archive, byte, rng, map_):
-    """(the text of the skill that spends the supply byte, "": none does, None: can't say yet; why). map_: as supplies.supply_test's.
+def learned(archive, byte, known, rng, map_):
+    """(the text of the skill that spends the supply byte, "": none does, None: can't say yet; why). known: the skill learned before, one more candidate, or "".
+    map_: as supplies.supply_test's.
     Pieces are cut in some rooms, when to press which is learned in others and has to gain in a third group too: a byte that only names a room says nothing
     about a new one."""
     rooms = saves_by_room(archive, rng)
@@ -50,8 +51,9 @@ def learned(archive, byte, rng, map_):
     learn, check = (Tried(*map(np.array, zip(*found))) for found in tried)
     rule = when_to_press(learn, check, np.array([len(piece) for piece in asked]))
     # What comes before the last press often pays only from the very states saves were stored in, so each is tried without it where memory says when.
-    candidates = [*dict.fromkeys(written([(None, asked[k]) if b is None else ((b, v), asked[k][-1:] if at_once else asked[k]) for b, v, k in rule[fewer:]])
-                                 for at_once in (False, True) for fewer in range(len(rule)))]
+    shorter = [written([(None, asked[k]) if b is None else ((b, v), asked[k][-1:] if at_once else asked[k]) for b, v, k in rule[fewer:]])
+               for at_once in (False, True) for fewer in range(len(rule))]
+    candidates = [*dict.fromkeys([*shorter, known] if known else shorter)]
     text, said = damage.most_damage(archive, rooms, byte, candidates, rng, map_)
     spends = room_share(np.select([held(check, b, v) for b, v, _ in rule], [check.works[:, k] for *_, k in rule]), check.room)
     return text, f"{text or f'none taken, of {len(candidates)}: {candidates[0]}'} {said}; the longest spends it from {spends:.0%} of the saves of {len(set(check.room))} rooms where any did"

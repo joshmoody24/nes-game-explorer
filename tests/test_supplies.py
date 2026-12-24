@@ -116,6 +116,31 @@ def test_the_buttons_since_a_parent_are_the_ones_pressed_after_its_route():
     assert routes.since(first, second) == b""  # no route on from it: unknown
 
 
+def test_a_line_of_play_ends_in_its_last_save():
+    from routes import ROOT, Routes
+    routes = Routes()
+    start = routes.add(ROOT, b"")
+    first, longer, beside = (routes.add(start, tail) for tail in (b"ab", b"abc", b"b"))  # two finds of one try and one of another
+    on, again = routes.add(routes.add(first, b"x"), b"y"), routes.add(start, b"b")  # through a save that isn't asked about
+    assert routes.ends([start, first, longer, beside]) == [longer, beside]
+    assert routes.ends([on, first]) == routes.ends([first, on]) == [on] and routes.ends([first]) == [first]
+    assert len(routes.ends([beside, again])) == 1  # the same buttons twice
+
+
+def test_the_ends_of_random_lines_are_those_no_others_buttons_go_on_from():
+    from routes import ROOT, Routes
+    rng = np.random.default_rng(0)
+    for _ in range(50):
+        routes = Routes()
+        for _ in range(20):  # tries, each with a few finds
+            start, tail = int(rng.integers(ROOT, len(routes.tail))), rng.bytes(6)
+            for end in rng.integers(1, 7, size=3):
+                routes.add(start, tail[:end])
+        ids = rng.permutation(60)[:15].tolist()
+        buttons = {routes.buttons(route) for route in ids}
+        assert sorted(map(routes.buttons, routes.ends(ids))) == sorted(b for b in buttons if not any(other != b and other.startswith(b) for other in buttons))
+
+
 @pytest.mark.parametrize("together, listed, junk, left", [
     (True, ("1",), {1}, ()),  # bytes 1 and 2 move together: one stands for both, and both go
     (False, ("1", "2"), {2}, ("1",))])

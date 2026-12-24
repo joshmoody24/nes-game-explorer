@@ -49,6 +49,21 @@ class Routes:
             route = self.parent[route]
         return b"".join(reversed(pieces)) if route == before else b""
 
+    def ends(self, ids):
+        """Those of ids whose buttons begin no other's, one for each line of play."""
+        beside = {}  # finds of one try hang beside each other, though the buttons of one begin another's
+        for route in ids:
+            beside.setdefault(self.parent[route], {})[self.tail[route]] = route
+        begins, walked = set(), {ROOT}
+        for node in ids:
+            while node not in walked:
+                walked.add(node)
+                begins.update(other for tail, other in beside.get(self.parent[node], {}).items() if self.tail[node].startswith(tail) and tail != self.tail[node])
+                node = self.parent[node]
+                if node != ROOT:
+                    begins.add(beside.get(self.parent[node], {}).get(self.tail[node]))
+        return [route for alike in beside.values() for route in alike.values() if route not in begins]
+
     def subtree(self, ids):
         """
         Only the routes ids use (and their beginnings), renumbered: (Routes, {old id: new id}). A route's parent is always

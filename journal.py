@@ -99,7 +99,7 @@ class Journal:
         self.rows["outside_pickups"] += [(self.run, int(b), at) for b in sorted(changed)]
 
     def skill(self, byte, text, frames):
-        """What spends the supply byte from now on, "": nothing does, None: not known."""
+        """What spends the supply byte from now on, "": tries press nothing for it, None: it is junk."""
         self.rows["skills"].append((self.run, self.chunk, byte, self.frames(frames), text))
 
     def acquired(self, row, byte, value, frames):
