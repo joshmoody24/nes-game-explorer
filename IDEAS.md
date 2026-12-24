@@ -18,7 +18,7 @@ Numbers and reports are in FINDINGS.
 | Actions (J) | "use item X", or any wanted change, as a learned piece of buttons | untested; marks and scripts written (dreams/act_*.py) | through trial: the red door, the blocks of (14,6) |
 | `trial`: one way to run an experiment (J: 10x at testing ideas) | a rehearsal of minutes refuses a test that couldn't answer; then rounds with an honest stop | one change at a time, with it against without it: rehearsal and rounds work | whole runs with the coin tossed inside (J); sides that differ in their start (dreams) |
 | Position from the game's own bytes (J) | places come from where the game says you are | Zelda 31 dungeon rooms v 8; dying saves mended (1.1% of live); paused after 5 of 8 pairs; costs 19-23% more CPU, mark 5% | find where the time goes; 3 pairs, a 300M run, then the behaviour (J: yes) |
-| --odd-tries | half the tries keep their habits, a quarter hold one button, a quarter are random | 1.33x in normal play (0.82-2.11) | a long run, then the behaviour (J: yes) |
+| --odd-tries | half the tries keep their habits, a quarter hold one button, a quarter are random | 1.33x in normal play (0.82-2.11); aimed at Ridley about 2x slower, not shown (18 v 18 kills) | a long run, then the behaviour (J: yes) |
 | Old ground is new for a new item: --item-age (J: debt) | a room is young for a holder nobody of its kind has been there | 12,421 strong Kraid-dead saves v 0 at the same frames, one run each | the fork's end (21:50); then power-on, off against on |
 
 ## Agreed or promising, nobody on it yet

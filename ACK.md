@@ -10,7 +10,9 @@ move to the bottom with the date.
 
 Each moved code without changing how a run plays or what it keeps. Josh needn't approve them beforehand; they stay here until he has seen them.
 
-None right now.
+- **Dec 23: one check for "is she really past it", used everywhere.** `marks.py` (past the mark, and still there 3 s later) judged only experiments; now it is part of the explorer, and `--stop-when`, the MILESTONE lines and the furthest save ask it too.
+  - *Simpler:* a boss who dies with her, or a jump's top, can't stop a run or be announced any more, because there is no second, laxer check. Questions in a game's own words (`wall.py`, the suite) moved to a file of their own, `asked.py`.
+  - *Not only moved:* what a run plays and keeps is the same (refA, refB). When `--stop-when` stops, what is announced and which save is shown as the furthest did change, on purpose.
 
 ## Not yet acknowledged
 
