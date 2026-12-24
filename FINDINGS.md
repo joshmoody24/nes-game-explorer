@@ -13645,3 +13645,28 @@ from the foot of row 14 or below it, 0 of 360 (18 spots). Under a whole floor it
 **Ridley's card, by a fair test** (the only kill in this history, 2,213M, played again): she came to his room with 64 energy and no missiles. The same fight with 29 energy wins 91 of 200 jiggled tries, with 19 none. The facts show 75 missiles at the next save: his prize. **A card read off saves instead of a test would have asked for 75 missiles.**
 
 **Reopen / next:** ask for the energy the presses really cost, not what a weak line lost; ten presses a spot, not a save; then a second history and an arm with ten at random before anything in a whole run.
+
+## Held against once held: what a run still has, beside the most it ever had, would have shown its known losses at the chunk's end they happened in (Dec 23, 20:40 to Dec 24, 00:50; tag: stored runs replayed, live forks at Ridley; marks first; ~/metroid-work/held/HANDOVER.md)
+
+Built twice, landed neither: `held.py` (branch made-held, d0de229c) finds the losses but is being rewritten, as each kind of thing had its own way of going missing in it without a word. What it showed on history stands.
+It counts the live saves at each chunk's end that hold 1, 2, 4, 8 ... of each trusted supply, each item, each boss kill, and whose lines still press each button. Nearly gone: under a tenth of the most ever held.
+
+| loss | what it says | when, and how early |
+|---|---|---|
+| P3: missiles off the hoard list at 354M | off the list, not counted (once 8,397 saves) | 477M, the first chunk's end after it; found by hand at 944M, 467M frames later |
+| P3: SELECT | 1,497 of 16,597 saves still press it; before that, 63 of the 5,353 with one item | 711M; 235M |
+| P1: missiles off the list | off the list, not counted (once 85,732 saves) | 4,017M; they stayed off to about 4,900M |
+| P1: SELECT among Long Beam holders | 101 of 7,916 press it | 1,091M: after both its red doors (964M and 1,000M), so no help there |
+| OR3: the Ice Beam's strong saves | 24 with any energy, once 767 | 2,839M (a stand-in with the same rule) |
+| Ridley's kills under the keep rule of Dec 22, 5 live forks | 50 to 368 made, none held | the fork's end |
+| the same under today's rule, 4 live forks | 44 to 464 made, 1 to 3 held: no mark | |
+
+- **False alarms.** Marks at first sight / still so a chunk later / of those, gone for 3 chunks or to the end: P3 3 / 2 / 2 in 4 chunks, P1 10 / 5 / 2 in 53, F1 19 / 13 / 9 in 55. The bar was 1 mark in 5 chunks and 2 in 3 of them lasting. F1, held out, has 1 in 4 after waiting a chunk (missed) and 9 of 13 lasting (met).
+  Waiting costs the true ones one chunk; a supply off the list needs no waiting.
+- **What it can't see:** what was never held. The strong saves at the lift out of Kraid's Lair were turned away, so nothing is missing.
+- Limits: energy and missiles were named by hand, as old facts hold no verdicts; kills can't be seen in stored runs; Z1, Z2 and S1 gave no mark, but had little or nothing to count.
+
+**Who lost a place to whom (`losses.py`, branch made-held-losses, 757f6644; not landed, by main's decision).** It counted, as the chunk went, each save that lost its place to one with less of a supply or without a kill, and what decided.
+- **It named the junk.** Ridley's kills turned away under the old rule all lost to saves ahead in bytes 4879, 4895 or 4911, the junk found by hand on Dec 23.
+- **It sees too little.** One fork made 257 kills and 11 were seen turned away: workers drop a find by themselves when a save they know holds as much of everything on the list, and a boss's death isn't on it until a save that holds it is kept.
+- **Why it's out:** it sits in the search loop (all contests: a tenth of the main process; one try in 32: 0.1 to 0.5%), it breaks `trial` as it stands, and it never counts a kill retired later. If wanted again: a tool switched on when asked for, or Archive.offer saying who won.
