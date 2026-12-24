@@ -14240,3 +14240,9 @@ A bare explorer from power-on; some bytes are lent again at every try's start. I
   10,-6 -> 10,-7. So a step counts as done when a line of the trip gets to its room, through whatever rooms (facts.TripStep).
 - **Two of OR3's hand-told questions were left out of the 18 moments:** 5,-9 -> 4,-9 and 5,-8 -> 4,-8, bombs lent 2 passes, without them 2. The copies held missiles of their own, so the rows say only that
   bombs weren't needed, not that the red door opens by itself. Loaded as they are, they make the plan at 689M ask for bombs there.
+
+## Audit (Dec 24, 06:55)
+- **The walker was mostly badly measured.** 5.8M frames a trip was too little: one step (8,-6 to 8,-7) costs a weak saver about 6M alone. With 17.4M about half of the first trips arrive (part-read, jobs still playing; early arrivals finish first, so this flatters). Acting: no more tuning; the missing rival is played (the same ten savers, no plan).
+- **The solver is polished too long before the loop has run once.** Acting: one whole run in the real game as plumbing, not proof, before landing the rest.
+- **Claims corrected:** the pretend loop missed its marks against all three rivals on 30 worlds; on 60 new ones it beat shuffled cards 40 to 3 (met, just) but the crowd only 34 of 60 (40 asked), and "helps more with longer chains" wasn't confirmed. "Known walls 8 of 8" stands beside two known false answers. "Nothing named, F1" came in 1 of 3 seeds.
+- **Machines:** 324 finished jobs' worktrees on the unit (1.3 GB; the queue doesn't clear them) and about 5 GB of old files in its memory disk.
