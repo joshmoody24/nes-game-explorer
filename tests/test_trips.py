@@ -109,6 +109,7 @@ def test_beside_a_road_is_as_far_as_where_it_enters_the_room():
     old = Roads([Stretch(b"", (0, 0), b"aabb")], [[(spot(4), 0), (spot(5), 2), (spot(12), 4)]], room(3))
     way = errand(old)
     assert way.near(way.spot(spot(5)), 3) == 24 and way.near(way.spot(spot(7)), 3) == 48 and way.near(way.spot(spot(0)), 3) == 9_000 and way.near(way.spot(spot(12)), 3) == 0
+    assert way._replace(dear=10).near(spot(5), 3) == 240
 
 
 def test_the_lines_are_cut_at_their_live_saves_and_none_is_pressed_twice():

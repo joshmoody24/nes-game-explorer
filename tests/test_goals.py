@@ -157,6 +157,14 @@ def test_an_errand_says_how_far_every_room_with_a_known_way_is(monkeypatch):
     assert along.ways == {room(1): (20, room(2)), room(0): (30, room(1))} and along.goal == along.last == room(2)
 
 
+def test_a_frame_of_an_old_road_is_as_dear_as_the_way_from_its_far_end_was_to_the_crowd(monkeypatch):
+    monkeypatch.setattr(roads, "stretches", lambda archive, goal: [roads.Stretch(b"", (0, 0), b"abcd")])
+    monkeypatch.setattr(roads, "walked", lambda settings, anchors, stretch: [(("scroll", 0, 0, 1, 0), 0), (("scroll", 1, 0, 5, 0), 3), (("scroll", 2, 0, 9, 0), 4)])
+    known = [Card("road", room(0), room(1), {}, {}, {}, 100, 1), Card("road", room(1), room(2), {}, {}, {}, 60, 1)]
+    errand, frames = goals.errand_of(Archive(states=Store(None), hoard_list="9"), None, goals.Leg(known[1], {AT: room(0)}, {AT: room(2)}), known, map)
+    assert errand.dear == 160 / 16 and frames == 16
+
+
 def test_the_nearest_go_and_those_stronger_from_further_back():
     able = [(1, [-2], "near and weak"), (1, [-3], "near"), (5, [-3], "no stronger"), (9, [-7], "far and strong")]
     assert list(goals.in_layers(able)) == ["near", "far and strong", "near and weak", "no stronger"]

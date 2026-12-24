@@ -47,18 +47,19 @@ class Errand(NamedTuple):
     needs: tuple  # to be held anywhere on the way
     left: tuple  # what must still be there in the room a try set out from: a door half shot open has spent a part already
     after: tuple
+    dear: float = 1  # the frames it cost the crowd to get one frame of the old roads further
 
     def spot(self, place):
         """What tells apart where saves stand: the place on an old road, else the room."""
         return place if place in self.roads.near and room_of(place) != self.last else room_of(place)
 
     def near(self, spot, pace=1):
-        """The frames from there to goal, as far as anybody knows. pace: how many it takes to get one of them further on the way to last."""
+        """The frames from there to goal, as far as anybody knows. pace: how many times that it takes so far."""
         rest = 0 if self.last == self.goal else self.ways[self.last][0]
         if spot in (self.goal, self.last):
             return 0 if spot == self.goal else rest
         known = self.roads.near.get(spot, self.roads.entered.get(spot))  # beside the road in one of its rooms: as far as where the road enters that
-        return rest + pace * (self.ways[spot][0] - rest if known is None else known)
+        return rest + pace * (self.ways[spot][0] - rest if known is None else known * self.dear)
 
     def next_room(self, spot):
         return self.ways[spot][1] if spot in self.ways else self.roads.next_room(spot)

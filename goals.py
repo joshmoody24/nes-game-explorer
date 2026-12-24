@@ -107,7 +107,9 @@ def errand_of(archive, settings, leg, known, map_):
     listed, needs = hoard.entries(archive.hoard_list), cards.without_room(leg.needs)
     entries = lambda wanted: tuple((listed.index(thing), least) for thing, least in wanted.items())
     left = {thing: least - leg.card.spends.get(thing, 0) for thing, least in needs.items()}
-    return (trips.Errand(leg.after[AT], ways, roads.Roads(stretches, passed, last), last, entries(needs), entries(left), entries(cards.without_room(leg.after))),
+    old = roads.Roads(stretches, passed, last)
+    dear = max(((frames, (ways[room][0] - rest) / frames) for room, frames in old.entered.items() if frames and room in ways), default=(0, 1))[1]  # from the furthest room on
+    return (trips.Errand(leg.after[AT], ways, old, last, entries(needs), entries(left), entries(cards.without_room(leg.after)), dear),
             sum(len(stretch.buttons) for stretch in stretches) * controls.FRAMES_PER_STEP)
 
 
