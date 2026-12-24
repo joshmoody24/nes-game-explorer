@@ -36,6 +36,14 @@ class Falling:
     longest_wait: int  # between two new lows
     over: bool  # it rose
 
+    def moves(self, value, step):
+        if value < self.lowest:
+            self.longest_wait = max(self.longest_wait, step - self.last)
+            self.lowest = value
+        else:
+            self.over = True
+        self.last = step
+
 
 class Effects:
     """What one try brings about. Asked before each step whether the try lasts, and whenever it would draw another button whether it holds on."""
@@ -54,17 +62,15 @@ class Effects:
     def step(self, state, memory, changed):
         """A step on: changed, the bytes of memory that it changed."""
         self.now += 1
+        before = self.memories[-1]
+        if self.judged:  # nothing more is asked of the steps before
+            self.changed, self.states, self.memories = [], [], []
         self.changed.append(changed)
         self.states.append(state)
         self.memories.append(memory)
         for byte, thing in self.falling.items():
-            value = int(memory[byte])
-            if thing.over or value == self.memories[-2][byte]:
-                continue
-            if value < thing.lowest:
-                thing.lowest, thing.last, thing.longest_wait = value, self.now, max(thing.longest_wait, self.now - thing.last)
-            elif value > self.memories[-2][byte]:
-                thing.over, thing.last = True, self.now
+            if not thing.over and memory[byte] != before[byte]:
+                thing.moves(int(memory[byte]), self.now)
 
     def lasts(self, step, steps):
         """Whether the try goes on: for its steps, and as many again from the last thing it brought about. Each byte has only so many new lows, so it ends."""

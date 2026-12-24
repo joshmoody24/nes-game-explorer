@@ -110,6 +110,7 @@ def test_the_moments_played_again_count_as_frames_and_the_try_goes_on_from_where
     _, _, doing = tried(hurts, memory(HEALTH=9), FIRE, held=4)
     assert doing.probe_frames == 2 * FRAMES_PER_STEP
     assert doing.memories[-1][HEALTH] == 0
+    assert len(doing.memories) == 1  # and of a long try no more than that is kept
 
 
 def test_what_falls_by_itself_is_asked_about_less_and_less_but_always_sometimes():
