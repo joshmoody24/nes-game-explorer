@@ -45,9 +45,11 @@ Numbers and reports are in FINDINGS.
 | Finds turned away leave a note (J: pay attention later) | what's refused is lost for good | first values only, about 1 try in 100 |
 | Readable core, one adapter per game (J) | pretend games play the real rules already | when errands settle: write the core in the words of its one-sentence rules |
 | From both bosses to Tourian | saves with both dead stand in Norfair, 30 energy | F4's strong ones first |
-| Progress markers as a third kind of state (J) | Zelda's maze counter: 8 of 8 forks out v 1 of 5 when it counts | find markers without being told; the Lost Woods stops every Zelda run |
+| Progress markers as a third kind of state (J) | Zelda's maze counter: 8 of 8 forks out v 1 of 5 when it counts. Mario's castle 7-4 has one too: with its count part of the place 3 of 3 forks passed the maze that held S1 for 296M frames, others 1 of 5 (count given by hand) | find markers without being told; the Lost Woods stops every Zelda run |
 | Saves about to die | they get 24-38% of the attention and earn a third | its own question, its own marks |
-| SMB plays two-player (run S1; the suite's power-on spot is one-player) | nobody holds controller 2; 14% of its attention | press both controllers, or keep SELECT off the title |
+| Mario: the title screen's demo swallows a run | a game over leads to a demo that plays itself, each round new ground: 47% of the live saves of a 62.7M run, and none of its tries gets out | --game-position stored from power-on against main, 60M frames; and press START now and then, not only when the game stands still |
+| Mario: his height is read from a scratch byte | 13 bytes tie, the lowest number wins; mend on branch height-ties, not raced | from power-on with it against without, 8M frames, a few seeds (scripts/t3.sh in ~/metroid-work/mario) |
+| Mario plays two-player after SELECT on the title | nobody holds controller 2, so a death is a dead end | keep SELECT off the title, or press both controllers |
 | Look at pictures on a timer | three false "through the floor" in one day | looks/looks.sh every few hours |
 | Give up, come back stronger; alternate breadth and depth (J) | errands say where; nothing says when to stop pushing | read the old test again with errands in hand |
 | Next run from power-on | the only proof that counts | --item-age, the keep rule; not --odd-tries, which is postponed; errands once they pass |

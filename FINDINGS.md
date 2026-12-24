@@ -13767,3 +13767,38 @@ So Z1's middle is 6 questions against 12, OR3's 23 against 27: the mark asked fo
 - **Claim 3:** what other lines hold and the story lacks was real in P1 and OR3 (30 of 57 and 27 of 47 by the stricter count); Z1 lists nothing, so the carrier would sleep there.
 - **After the marks, a look:** no live save with 200+ energy (and all else he needs) stood in Kraid's room for 40% of all frames since the first got there, with 100+ for 24%. What runs wait for looks like strength at a known room, not things to be collected. The share hangs on the number chosen.
 - **For whoever builds a relay:** ten failed presses throw a good spot (4.4% a press) away 64% of the time; go on from the strongest of several arrivals, not from the first (untested).
+
+## Mario as the check on "general": the hands-off run S1 got to castle 7-4 and stuck in a maze that counts in secret; today's main fills up with the title screen's demo and takes the wrong byte for his height (Dec 24 00:30-01:55; tag: S1's stored saves, one fresh run of 62.7M frames, 10 forks of up to 6M frames, marks first; ~/metroid-work/mario)
+
+**S1 (76e16cf, 1,116M frames) got further than written here before:** 1-4 by 17M frames, 5-1 by 211M, 7-4 at 820M, and not out of it in the 296M after. The furthest save came all the way from 1-1 on one life, 22.5 minutes of play.
+
+**Why it stuck.** 7-4 has two mazes. In each he must pass three checks at the right height; one wrong and he is put back 4 screens. The count (0x6D9 right so far, 0x6DA checks so far) shows nowhere on the screen.
+- Dead reckoning filed every lap as new ground: 14 laps, 7,249 live saves on 1,106 true 16 px spots.
+- 7-4 got 1-3% of the tries, though elsewhere next to nothing new was found any more.
+- **Not the clock** (middle save has 294 of 400 left), **not lives** (dying is no way on in a two-player game: Luigi begins 1-1), and **not levels that share a map**: under the stored position bytes the later level's saves mostly win their places.
+
+**Forks from S1's first screen of 7-4** (6M frames, 1 worker, tries at even odds):
+
+| arm | past the second maze | live saves |
+|---|---|---|
+| main | 0 of 1 | 7,944 |
+| --game-position stored (laps fold) | 0 of 2 | 1,684 |
+| the same, laps counted as new ground again (placebo) | 0 of 1 | 7,798 |
+| **folded, and the maze's count is part of the place** | **3 of 3**, at 2.95, 4.95 and 5.26M | 3,320-3,503 |
+| folded, two clock digits part of the place instead (placebo) | 1 of 3, at 3.03M | 12,701-13,473 |
+
+- Mark met: 3 of 3 against at most 1 of 5 of the folded ones. It is a thin one (1 in 14 by luck). The two bytes were **given by hand**: a diagnosis. The mend that finds such bytes itself is --markers (branch progress-markers, Zelda's Lost Woods 5 of 5 v 0 of 5), not tried here.
+- Folding alone didn't get him on: the first maze fell at 0.23M frames to main and 1.53M to the folded one, one seed. What it gave is a fifth of the saves.
+- Looked at: all four passes stand on ground behind the maze (passed.png).
+
+**Today's main from power-on (M1, 873ccc8, 2 workers, 62.7M frames)** came to 2-1 through 1-2's warp zone, at 33.8M; S1's live saves show 2-1 at 19.7M and 2-4 at 63M. One run each, another start and other settings: can't say it is worse. Two faults of its own:
+- **The game that plays itself.** After the last life the title screen's demo walks Mario through 1-1 for ever, deaf to all but START and SELECT. START is only pressed when the game stands still, which here it never does. Each round is new ground to dead reckoning:
+  7,744 of 16,602 live saves on 171 true spots. Of 600 tries played by the run's own code from such saves none pressed START and none ended in play. Of the tries that can still be counted (saves live at the end) they took 3, 11, 17 and 27% in the last four eighths of the run.
+  By the stored position bytes 190 of those saves would keep a place, though they also take 204 places of real 1-1 saves. Offline, not played.
+- **The wrong byte for his height.** 13 bytes tie on contingency's test and the lowest number wins: byte 2, a scratch byte. The height M1 filed has nothing to do with Mario's (correlation -0.01; S1, by luck of its start, 0.99).
+  Mend on branch height-ties (3a55500): of tied bytes the one that jumps least in random play (byte 2 jumps 415 times in 23,400 steps, the true one 7). It picks right in Mario and leaves Metroid's and Zelda's picks alone. **Whether it gets Mario further isn't tested:** its race was stopped as it began.
+
+**Corrections.** "SMB plays two-player": traced now. S1 didn't begin by the start script but at the bare power-on screen, and SELECT on the title made it two-player before play began (step 364). M1 does begin one-player; 6,025 of its live saves are title screens set to two players after a game over.
+"Reached World 1-4" (Dec 20) was the smoke run.
+
+**Not tested:** --markers on Mario, 8-1, whether folding cures the demo in play, the mend in play, a second long run. `playthrough.encode` holds every picture in memory: a 22-minute video stalled at a 1.4 GB cap.
