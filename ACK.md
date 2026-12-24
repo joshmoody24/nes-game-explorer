@@ -25,6 +25,8 @@ Each moved code without changing how a run plays or what it keeps. Josh needn't 
 
 ## Not yet acknowledged
 
+- **Dec 23 22:40, parked: the take-away test as the way to fill cards.** On P4 it showed 2 of 8 known locks (mark: 8 in 10) and called no harmless byte needed. It asks too late, after the floor is bombed or the door shot. Comes back if asking walls fails on its six new walls. (~/metroid-work/record/HANDOVER.md)
+
 - **Dec 23: `--proven-stays` is to be deleted once `--supplies-stay` has held up in a long run.** The new option does its job more simply: a supply proven while it was on the hoard list stays there, and only listed bytes are asked about, about 75 a judging in Metroid instead of 280.
   Both are off by default. Price: a run that noted `--proven-stays` (P4) can then only go on with its pinned commit. FINDINGS "--supplies-stay".
 - **Dec 23: a higher bar for proving supplies parked, not merged** (branch honest-supplies, c1ca026: 1,000 to 1 times the number of bytes asked). It nearly clears grown Metroid of false supplies, but it missed its marks: with --proven-stays 21 -> 11
