@@ -445,8 +445,8 @@ def relearn_skills(archive, explorers, asked, known, rng, note):
 def skills_told(known, settings):
     """What the workers are told to press: the skills learned, or (the experiment --skills-apart) each of their presses as a skill of its own, one step long."""
     text = learned_skills.together(known)
-    presses = {mask for skill in skills.read(text) for _, steps in skill for mask in steps if mask}
-    return ";".join(skills.written([(None, (mask,))]) for mask in sorted(presses)) if settings.skills_apart else text
+    presses = {(skill.spends, mask) for skill in skills.read(text) for _, steps in skill.pieces for mask in steps if mask}
+    return ";".join(f"{byte} by {skills.written([(None, (mask,))])}" for byte, mask in sorted(presses)) if settings.skills_apart else text
 
 
 @dataclass
