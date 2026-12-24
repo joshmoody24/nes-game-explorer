@@ -75,7 +75,7 @@ def of_races():
     for line in lines_of(suite.FORKS):
         if "passed" in line and "case" in line:
             saves = line.get("saves", suite_fork.POWER_ON if line["kind"] == "power-on" else None)
-            sides.setdefault((f"race {line['race']}", line["game"], line.get("start") or f"the start of {line['case']}", saves), {}).setdefault(line.get("role") or line["arm"], ideas_of(line["arm"]))
+            sides.setdefault((f"race {line['race']}", line["game"], line.get("start") or f"the start of {line['case']}", saves), {}).setdefault(line["arm"], ideas_of(line["arm"]))
     return [play_of(*played, sides=list(its.values())) for played, its in sides.items()]
 
 

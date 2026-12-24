@@ -19,7 +19,7 @@ def library(monkeypatch, tmp_path):
     listed = {}
     monkeypatch.setattr(known_starts, "FOLDER", tmp_path), monkeypatch.setattr(known_starts, "HELD", tmp_path / "held")
     monkeypatch.setattr(played, "NOTES", tmp_path / "played.jsonl"), monkeypatch.setattr(played, "TRIALS", tmp_path / "trials")
-    monkeypatch.setattr(suite, "FORKS", tmp_path / "forks.jsonl"), monkeypatch.setattr(suite, "cases", lambda: [("metroid", {"name": "kraid"})])
+    monkeypatch.setattr(suite, "FORKS", tmp_path / "forks.jsonl"), monkeypatch.setattr(suite, "cases", lambda: [("zelda", {"name": "woods"}), ("metroid", {"name": "kraid"})])
     monkeypatch.setattr(known_starts, "of_game", lambda game: listed)
     played.held.cache_clear()
 
@@ -127,12 +127,22 @@ def test_a_race_says_what_it_played_and_on_which_saves(library):
     assert ask("another", "HI")[1].endswith("Other ideas played on some of its saves: 07d401d, aim, young-saves")
 
 
+def test_a_side_whose_rival_told_nothing_asked_about_all_it_played(library):
+    library("PJ", P1, ROOM)
+    write(suite.FORKS, {"race": "r", "game": "metroid", "case": "kraid", "kind": "alone", "start": "PJ", "saves": saves_of("PJ"), "passed": False, "role": "change", "arm": "main --item-age"})
+    assert "NOT FRESH" in ask("item-age", "PJ")[1] and "both sides" not in ask("item-age", "PJ")[1]
+    assert played.ideas_of("main --item-age --aim-away") == {"item-age"} and played.ideas_of("--item-age") == {"item-age"} and played.ideas_of("main") == set()
+
+
 def test_an_old_record_without_its_saves_is_no_silence_until_a_note_settles_it(library):
     library("PJ", P1, ROOM), library("door", F1, ROOM)
     write(suite.FORKS, {"race": "old", "game": "metroid", "case": "buy-bombs", "kind": "alone", "arm": "main --proven-health", "passed": True},
           {"race": "young", "game": "metroid", "case": "to-first-shaft", "kind": "power-on", "arm": "main --keep-going", "passed": True})
     assert "it was played on the start of buy-bombs by race old, and no record says which saves those were" in ask("proven-health", "door")[1]
     assert ask("keep-going", "door")[0] is True  # no save was there before a run from power-on
+    write(suite.FORKS, *({"race": f"old{n}", "game": "metroid", "case": "gone", "kind": "alone", "arm": "main --proven-health", "passed": True} for n in range(5)))
+    assert "by race old0, the start of gone by race old1, the start of gone by race old2 and 2 more, and no record" in ask("proven-health", "door")[1]
+    write(suite.FORKS, {"race": "old", "game": "metroid", "case": "buy-bombs", "kind": "alone", "arm": "main --proven-health", "passed": True})
     played.note("proven-health", "metroid", "PJ", "race old", settles="race old")
     assert ask("proven-health", "door")[0] is True and ask("proven-health", "PJ")[0] is False
 
@@ -146,6 +156,11 @@ def test_a_trial_says_it_too_and_doesnt_refuse_itself(library):
     write(folder / "forks.jsonl", {"round": 1, "side": "with", "passed": None, "saves": saves_of("PJ")})
     assert "where keep-going-at-kraid-1 played it. " in ask("keep-going", "HI")[1] and "on both sides" in ask("item-age", "HI")[1]
     assert ask("keep-going", "HI", test="keep-going-at-kraid-1")[0] is True
+    write(folder / "forks.jsonl", {"round": 1, "side": "with", "passed": None})  # a trial from before its saves were written down
+    assert "nobody can tell" in ask("keep-going", "HI")[1]
+    assert played.fresh("keep-going", "zelda", str(known_starts.named("metroid", "HI").file))[0] is True  # Kraid is Metroid's
+    write(folder / "begun.json", {"trial": {"start": "power-on", "event": "kraid", "change": "--keep-going", "both": ""}})
+    assert ask("keep-going", "HI")[0] is True
 
 
 def test_which_saves_a_start_held(library, tmp_path):
@@ -154,6 +169,8 @@ def test_which_saves_a_start_held(library, tmp_path):
     assert suite_fork.held_by("", tmp_path) == suite_fork.POWER_ON != suite_fork.held_by(str(tmp_path / "lone.state"), tmp_path) == suite_fork.CANT_SAY
     assert suite_fork.held_by(file, known_starts.HELD) == suite_fork.held_by(f"{file}:2", known_starts.HELD) == saves_of("HI")
     assert played.held(saves_of("PJ")) == ({(P1, row) for row in ROOM}, {P1: "its run", F4: "older"})
+    written = [kept.stat().st_mtime_ns for kept in known_starts.HELD.iterdir()]
+    assert saves_of("PJ") and [kept.stat().st_mtime_ns for kept in known_starts.HELD.iterdir()] == written  # once
     assert suite_fork.held_by(f"{file}:1", known_starts.HELD) is suite_fork.CANT_SAY  # that run's saves were pruned since
     (tmp_path / "full").touch()
     assert suite_fork.held_by(file, tmp_path / "full") is suite_fork.CANT_SAY  # nowhere to write: the fork is played all the same

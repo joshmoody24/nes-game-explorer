@@ -40,6 +40,11 @@ def test_a_name_that_isnt_in_the_list_is_refused():
         known_starts.named("metroid", "or3-23M")
 
 
+def test_a_start_is_found_by_its_name_a_path_or_a_run_in_a_file(tmp_path):
+    assert known_starts.located("or3-22M", "metroid") == str(known_starts.FOLDER.resolve() / "metroid/or3-22M.sqlite")
+    assert known_starts.located(f"{tmp_path}/mine.sqlite", "metroid") == f"{tmp_path}/mine.sqlite" and known_starts.located(f"{tmp_path}/run.sqlite:3", "metroid") == f"{tmp_path}/run.sqlite:3"
+
+
 @pytest.fixture
 def machine(monkeypatch, tmp_path):
     """A machine with the run of a start, or without: (the start of a whole archive, the one of its saves at a spot, what was made)."""
