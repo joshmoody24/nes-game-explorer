@@ -110,6 +110,8 @@ def unpacked(blob):
         for name in names:
             if name not in vars(mine):
                 vars(theirs).pop(name, None)
+    if "steps" not in vars(archive):  # made before Dec 24: nobody counted, and goals.py refuses to plan on that
+        archive.steps = code.steps
     check_names(archive, code)
     return archive
 

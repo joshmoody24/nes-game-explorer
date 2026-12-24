@@ -15,6 +15,7 @@ from reckoning import anchored
 from routes import Routes
 from shared_places import WorkerLog
 from states import Store, pack, unpack
+from steps import Steps
 
 UNKNOWN_PATH_LENGTH = 10**9  # ranks a save from an older run's facts, whose path is unknown, below any save with one
 JUDGES = ("supply_verdicts",)  # Archive's fields that are supplies.Evidence
@@ -60,10 +61,11 @@ class Archive:
     rooms: Rooms = field(default_factory=Rooms)
     history: History = field(default_factory=History)
     worker_log: WorkerLog = field(default_factory=WorkerLog)
+    steps: Steps = field(default_factory=Steps)
     keep_rule: str = keep.RULE  # how a place's saves compete; a replay uses each chunk's own (replay.rules)
 
     def watchers(self):
-        return self.attention, self.crowds, self.looks, self.rooms, self.history, self.worker_log
+        return self.attention, self.crowds, self.looks, self.rooms, self.history, self.worker_log, self.steps
 
     def path_length(self, i):
         return self.length(self.paths[i])
@@ -98,14 +100,20 @@ class Archive:
         items = hoard.items_held(held, self.hoard_list)
         new = self.history.first_sighting(place, items)
         replaces = beaten[0] if beaten and not new else -1
+        rose = self.rose(parent, held)  # before its parent is retired
         for i in beaten:
             self.retire(i)
-        saved = self.add(place, state, visit, parent, path, position, style, stored, look, row, respawned, replaces, new, inherits, items)
+        saved = self.add(place, state, visit, parent, path, position, style, stored, look, row, respawned, replaces, new, inherits, items, rose)
         for watcher in self.watchers():
             watcher.kept(saved)
         return "new" if new else "better"
 
-    def add(self, place, state, visit, parent, path, position, style, stored, look, row, respawned, replaces, new, inherits, items):
+    def rose(self, parent, held):
+        if parent < 0 or not self.active[parent] or self.holdings[parent] == held:
+            return ()
+        return tuple((entry, now - before) for entry, before, now in zip(hoard.entries(self.hoard_list), self.holdings[parent], held) if now > before)
+
+    def add(self, place, state, visit, parent, path, position, style, stored, look, row, respawned, replaces, new, inherits, items, rose):
         """A new save's row (a better visit is a new save, never written over an old one: overwriting a save's row in a
         dozen lists missed one, the novelty counts); what the watchers are told of it."""
         index = len(self.places)
@@ -129,11 +137,13 @@ class Archive:
         if inherits is None:  # decided now (a live run); a replay passes what the facts say was decided
             inherits = replaces >= 0
         self.inherits.append(bool(inherits))
-        return Kept(index, place, visit, parent, replaces, self.holds_more(index), look, new, bool(inherits), items)
+        return Kept(index, place, visit, parent, replaces, self.holds_more(index), look, new, bool(inherits), items,
+                    None if parent < 0 else self.places[parent], rose, bool(respawned) and parent >= 0 and not self.respawned[parent])
 
     def chosen(self, i, times=1):
         """Save i was picked for a try (times of them, as a replay counts them): its tries."""
         self.attention.chosen(i, times)
+        self.steps.begun(self.places[i], times)
 
     def state(self, i):
         """Save i's state, raw (b"" once retired)."""
