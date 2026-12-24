@@ -390,7 +390,8 @@ def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_p
     """Relearns which bytes to hoard from the tally (hoard.learn), the item bytes among them (items_with).
     proven_stays: every byte that moves both ways in
     small steps is judged, and what the judge says outranks its counts. supplies_stay: only what the counts list is judged, and what is
-    proven stays listed when they drop it. proven_health: the list marks what is proven. When the list changes, the archive adopts it and workers
+    proven stays listed when they drop it; what they say goes up and stays is junk when tries move it both ways.
+    proven_health: the list marks what is proven. When the list changes, the archive adopts it and workers
     resync from a rebuilt log. Returns the settings, what happened (for the metrics log) and the values
     adopt_hoarded read (None: unchanged)."""
     started = time.perf_counter()
@@ -402,10 +403,11 @@ def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_p
                       | hoard.acquired(archive.tally, freezes)) - set(items)
         dropped = archive.supply_verdicts.proven() - spendables - set(items) if supplies_stay else set()
         spendables |= dropped
-        gained = hoard.byte_roles(archive.tally)[1]
-        must_prove = {b for b in spendables if not gained[b]} if proven_stays else None
+        gained = spendables & set(np.flatnonzero(hoard.byte_roles(archive.tally)[1]).tolist())
+        must_fall = spendables - gained if proven_stays else dropped
+        one_way = gained if proven_stays or supplies_stay else set()
         with explorers.spare() as pool:
-            junk, said = archive.supply_verdicts.judge(len(archive.places), spendables, supplies.supply_test(emulator, settings, archive, rng, pool.map, must_prove, dropped))
+            junk, said = archive.supply_verdicts.judge(len(archive.places), spendables, supplies.supply_test(emulator, settings, archive, rng, pool.map, must_fall, one_way))
             proven = archive.supply_verdicts.proven() & spendables if proven_stays else None
             staying = archive.supply_verdicts.proven() & spendables if supplies_stay else set()
             said = [f"supply rules: {line}" for line in said]

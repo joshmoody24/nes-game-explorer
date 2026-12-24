@@ -170,15 +170,15 @@ def against_one_way(its_way, back):
     return min(0, its_way * ITS_WAY + back * BACK)
 
 
-def supply_test(emulator, settings, archive, rng, map_, must_prove=None, dropped=()):
+def supply_test(emulator, settings, archive, rng, map_, must_fall=(), one_way=()):
     """Evidence.judge's test of spendable bytes, on the archive as it is. map_ runs its presses and tries: a pool's map spreads them
-    over its processes, with the same result. must_prove (--proven-stays; None: off): of these, one that tries raise too readily for a supply answers no to every question.
-    Of the others, kept for going up and staying, one that tries move too readily both ways (Zelda's pause flag). dropped (--supplies-stay):
-    proven supplies whose counts now say no: tries must side against the counts, or it answers no to every question."""
+    over its processes, with the same result. A byte that tries move the wrong way too readily answers no to every question: up, for one of
+    must_fall (nothing but trying it says it is a supply); both ways, for one of one_way (its counts say it goes up and stays, as
+    Zelda's pause flag and Metroid's timer do when kept saves have mostly seen them set)."""
     def test(listed):
         found, amounts, moved = moments(emulator, archive, listed, rng, map_)
-        against = {byte: against_one_way(fell, rose) if byte in dropped or byte in (must_prove or ()) else 0 if must_prove is None
-                   else max(against_one_way(fell, rose), against_one_way(rose, fell)) for byte, (fell, rose) in moved.items()}
+        against = {byte: against_one_way(fell, rose) if byte in must_fall
+                   else max(against_one_way(fell, rose), against_one_way(rose, fell)) if byte in one_way else 0 for byte, (fell, rose) in moved.items()}
         said = {byte: [[no] * len(QUESTIONS)] if no else [] for byte, no in against.items()}
         asked = [(byte, int(emulator.state_offsets([byte])[0]), *amounts[byte], moment, k) for byte in listed if against[byte] > -SURE
                  for k, moment in enumerate(found[byte])]
