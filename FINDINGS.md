@@ -13134,6 +13134,6 @@ LIFT_ROOM is the pretend lift with the real fault: the weak hold room for 100 mi
 | that, and nobody beside the winner, against --proven-health | **199 won, 514** | **1.35x** | not played | **8.8x, 9.0x** | no difference shown |
 
 - **Multiplying is what costs in STRONG_BOSSES,** not the extra save: 281 tries with it and without it.
-- **Counting items are the trouble, not only missile room:** byte 4230 goes up when a red door is shot open, so a save that spent its missiles there beats every armed one, anywhere (seen in one fork).
+- **Counting items are the trouble, not only missile room:** byte 4230 goes up when a red door is shot open, so a save that spent its missiles there beats every armed one, anywhere (119 of 119 armed saves lost at the Bombs' door in one fork with a learned "fire a missile" action). In two forks without it most there lost to saves back with the Bombs, a real item: 164, against 10 by the opened door.
 - **Errands in the first pretend lift, counted:** of 32,000 tries 16,000 were errands' turns; in 87% of those nobody was sent; 145 tries began at the strong saves beyond the wall, the only ones that can win. Three other ways to aim them won 2 or 3 of 24 games, today's 1, awake extra saves 24.
 - Decided (Josh, Dec 23): no further keep rule; a record of what helps where, learned from fair tests, is being designed instead.
