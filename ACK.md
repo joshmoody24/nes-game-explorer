@@ -10,6 +10,9 @@ move to the bottom with the date.
 
 Each moved code without changing how a run plays or what it keeps. Josh needn't approve them beforehand; they stay here until he has seen them.
 
+- **Dec 24: after each chunk a run says what it is losing (`held.py`).** How many live saves hold each thing, beside the most that ever did; "NEARLY GONE" where under a tenth is left. Before, such losses were found late and by hand.
+  - *Not only moved:* it is new. It only prints and writes its table into the run's result (up to 0.45 MB); how a run plays is the same (refA, refB). It adds up to 7 s a chunk on the biggest run.
+  - *Doesn't watch:* single rooms, three items held together, amounts of energy or missiles that lie between two doublings.
 - **Dec 24: one moment of a game is a value now (`moment.py`).** A planner can press a button, read the memory, lend something and ask where she stands, and always come back to the moment before.
   - *Simpler:* the plans and dreams being built need to know nothing else about a game. What follows the camera is chosen in one place, `game_position.followed`, for real tries and for these moments.
   - *Safe:* a moment with something lent refuses to give out its save, so nothing lent can get into a run. How a run plays is the same (refA, refB). Nothing on main uses it yet; `dreams.py` will.
