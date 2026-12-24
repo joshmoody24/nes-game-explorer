@@ -13097,3 +13097,24 @@ Read-only. Its main points and what follows:
 - **Start the next long run soon,** as a progress run, with stop rules written down and the full suite and refcheck clean on its commit. Josh decides: long runs are paused.
 - **IDEAS.md was behind** on actions, dreaming, the map, position and --item-age. DONE. Not moved: a burst of tries for a rare find (next through `trial`), unusual and pushable, a learned START, give up and come back.
 - **Leftovers.** DONE: a file search that had held a unit core for 2 hours, and seven dead waiters on three machines. ACTING: about 14 GB of scratch memory on two machines, once the disk copies are checked; branches a day old.
+
+## --proven-health is on main's code, off by default: junk bytes throw out the plainly better save in 3 to 10% of contests, with proven supplies first in none (Dec 23 ~19:45; tag: samples of whole archives, no play; one real start; commit 527fd16; ~/metroid-work/strong)
+
+**The rule isn't new.** Its race is above ("--proven-health: strong saves get down to (15,6)", ed62602: 67 v 4, 52 v 1 by passes that stand). What differs since: Refills moved to listening.py; dying saves already in an archive lose their false energy
+when it becomes proven (the raced version left them in); the main it sits on. It wasn't raced again.
+
+Every save made at 1 place in 100 (P1, OR3: 200) through main's rule, in order. "Plainly better": every item of the other, no less energy or missiles, more of one. Finds a run turned away left no facts, so these are floors.
+
+| run | contests with somebody there | the plainly better save lost, main's rule | the loser had missiles, the winner under half as many | the plainly better save lost, --proven-health |
+|---|---|---|---|---|
+| P1 | 41,502 | 2,919 (7.0%) | 343 | 0 |
+| OR3 | 102,217 | 3,896 (3.8%) | 522 | 0 |
+| F4 | 162,557 | 4,914 (3.0%) | 321 | 0 |
+| P3 | 19,363 | 1,518 (7.8%) | 437 | 0 |
+| P4 | 67,927 | 6,890 (10.1%) | 2,475 | 0 |
+
+- The 0 is so by construction, not a sign of faster play. Energy and missiles were taken as proven.
+- **One real start, option on** (OR3 at 1,280M, 6.2M frames, one seed): 46,042 live + 20,757 kept - 17,205 gone = 49,594, each one gone with a reason (14,471 for one with as much of everything, 1,976 for more proven supplies, 669 for the tie-break, 89 for more items). 16 live saves read an impossible energy at the start, none at the end.
+- **What it doesn't mend:** Kraid's lift. There the weak save has more room for missiles, which is an item, and items still come first.
+- **Metroid's energy isn't an amount as listed:** byte 263 has tanks in the upper four bits and tens in the lower, so 99 energy reads 9 and 100 reads 16. In a sum with missiles one missile weighs as much as 10 energy.
+- **A fork plays by main's rule until its hoard list is first relearned** (1M frames, later with many saves): a start's list has no marks.
