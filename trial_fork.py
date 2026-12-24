@@ -25,7 +25,7 @@ from suite_fork import archive_live, module_from
 HERE = Path(__file__).resolve().parent
 ACT_TRIES = 1000  # within which an option must have changed something
 SAMPLE_SECONDS = 2  # between looks at the memory used
-NOWHERE = 1 << 30  # px: no save is there
+NOWHERE, APART = 1 << 30, 1 << 20  # px: no save is there; from one stored win to the next
 
 
 @functools.cache
@@ -168,17 +168,22 @@ def rehearse(job):
     go_explore.explore_chunk(explorer, args, run_dir)
     told = watch.told() | {"start": start, "acts": watch.acts, "memory": watch.memory, "frames a second": (watch.frames - frames) / (time.perf_counter() - began),
                            "supplies": sorted(map(int, explorer.archive.supply_verdicts.proven()))}
-    return told | {"stored wins": {Path(file).stem: counts(explorer, watch, Path(file).read_bytes()) for file in job["stored wins"]}}  # last: they stay
+    return told | {"stored wins": stored_wins(explorer, watch, job["stored wins"])}  # last: they stay
 
 
-def counts(explorer, watch, state):
-    """Whether a stored win is kept and counted when a try from the spot finds it, somewhere nobody lives."""
+def stored_wins(explorer, watch, files):
+    """{its name: whether it counts}, each offered at a place of its own: at one place the second was refused as no better than the first."""
+    return {Path(file).stem: counts(explorer, watch, Path(file).read_bytes(), NOWHERE + n * APART) for n, file in enumerate(files)}
+
+
+def counts(explorer, watch, state, nowhere):
+    """Whether a stored win is kept and counted when a try from the spot finds it nowhere, where nobody lives."""
     archive, emulator, profile = explorer.archive, explorer.emulator, game.current()
     settings = dataclasses.replace(explorer.settings, hoard_list=archive.hoard_list)
     memory, scroll = emulator.memory(state).copy(), emulator.scroll(state)
     start = next((i for i in archive_live(archive) if watch.at_spot[i]), archive_live(archive)[0])
-    where = profile.place((NOWHERE, NOWHERE), scroll, memory, settings), profile.copy_kind(memory, settings)
-    find = state, archive.path_length(start) + 1, profile.holdings(memory, settings), (NOWHERE, NOWHERE), sprite_look(emulator.view(state))
+    where = profile.place((nowhere, nowhere), scroll, memory, settings), profile.copy_kind(memory, settings)
+    find = state, archive.path_length(start) + 1, profile.holdings(memory, settings), (nowhere, nowhere), sprite_look(emulator.view(state))
     kept = watch.kept
     go_explore.take_in(archive, emulator, settings, Segment(start, [(where, find)], 0, [], b"\0", style=archive.styles[start], hoard_list=""))  # as if from before the list: take_in reads what it holds itself
     return watch.kept > kept

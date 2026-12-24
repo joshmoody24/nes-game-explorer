@@ -163,10 +163,17 @@ def reach(trial, told):
     if ok is not True:
         said.append(trial.anyway and f"going on anyway: {trial.anyway}" or ("too few wins seen to say: rehearse again, what is kept adds up, or for more minutes"
                     if max(most for _, most in chance.values()) >= HALF else "under half: a longer budget or a nearer start") + ", or say why in anyway")
-    its = told["without"]
-    sees = verdict.would_see(1 - math.exp(-its["kept"] / its["frames"] * trial.frames), trial.rounds)
-    said.append(f"{trial.rounds} rounds {verdict.said(sees)}, so CAN'T SAY {'would' if clears(sees) else 'would not'} count as having compared the option")
-    return Link("reach", ok, f"\n{'':26}".join(said))
+    return Link("reach", ok, f"\n{'':26}".join([*said, power_forecast(trial, chance["without"])]))
+
+
+def power_forecast(trial, chance):
+    """What its rounds would see, by the least and by the most that forks without the change may pass (chance): one number alone once
+    said 1% where the verdict said 98%."""
+    sees = [verdict.would_see(its, trial.rounds) for its in chance]
+    seen = dict(zip(map(verdict.said, sees), chance))
+    each = "; ".join(f"if {its:.0%} of forks without the change pass, they {said}" for said, its in seen.items())
+    count = {(True, True): "would", (False, False): "would not"}.get(tuple(map(clears, sees)), "may or may not")
+    return f"{trial.rounds} rounds: {each}; so CAN'T SAY {count} count as having compared the option"
 
 
 def clears(sees):
