@@ -144,7 +144,7 @@ def shot(monkeypatch, console, skill=FIRES, ram=()):
     state = bytearray(archive().state(0))
     for byte, value in dict(ram).items():
         state[byte] = value
-    return damage.shot(AMMO, AMMO, ([steps for _, steps in skills.read(skill)[0]], bytes(state)))
+    return damage.shot(AMMO, AMMO, [steps for _, steps in skills.read(skill)[0]], bytes(state))
 
 
 @pytest.mark.parametrize("missed, health", [([0], {HEALTH: 3}), ([1], {HEALTH: 3}), ([0, 2], {})])

@@ -17,11 +17,12 @@ import skills
 import workers
 from controls import FRAMES_PER_STEP, actions, pickable
 from nes import SPRITE_PAGE
+from supplies import even_odds
 
 PRESSES = actions(True)
 SHOTS = 3
 REST = 25  # steps after a shot, for it to arrive and for what it sets off to be over
-SHOT_FROM, TRIES = 2000, 1000  # budgets: saves to find the rooms where something has health, and again in those; tries of each skill
+SHOT_FROM, TRIES = 2000, 1000  # budgets: times it is shot to find the rooms where something has health, and again in those; tries of each skill
 NO_SKILL = ""
 
 
@@ -60,17 +61,18 @@ def in_turns(rooms):
 def with_health(archive, rooms, byte, offset, pieces, rng, map_):
     """({number of a room where something has health: {byte: what a hit takes, by weapon}}, how many times it was shot for). pieces: what may spend the supply
     byte. offset: its place in a state."""
-    def shoot(shots):  # (room, save, which piece first: one may miss everywhere)
-        return [*zip(shots, map_(functools.partial(shot, byte, offset), ((pieces[k:] + pieces[:k], archive.state(i)) for _, i, k in shots)))]
-    first = [(room, i, int(rng.integers(len(pieces)))) for room, i in in_turns(rooms)[:SHOT_FROM]]
-    seen, done = shoot(first), set(first)
-    where = {room for (room, *_), (hits, *_) in seen if hits}
-    seen += shoot([each for room, i in in_turns(rooms) if room in where for k in range(len(pieces)) if (each := (room, i, k)) not in done][:SHOT_FROM])
+    def look(rooms):
+        saves = [*itertools.islice(itertools.cycle(in_turns(rooms)), SHOT_FROM)]
+        seeds = rng.integers(2 ** 32, size=len(saves)).tolist()
+        return [*zip(saves, map_(functools.partial(on_a_walk, byte, offset, pieces), ((archive.state(i), seed) for (_, i), seed in zip(saves, seeds))))]
+    seen = look(rooms)
+    where = {room for (room, _), (hits, *_) in seen if hits}
+    seen += look([saves if room in where else [] for room, saves in enumerate(rooms)])
     unfired = collections.defaultdict(set)
-    for (_, i, _), (*_, falls) in seen:
+    for (_, i), (*_, falls) in seen:
         for fall in falls:
             unfired[fall].add(i)
-    health = {room: known for room in where if (known := healths([(i, *said) for (there, i, _), (*said, _) in seen if there == room], unfired))}
+    health = {room: known for room in where if (known := healths([(i, *said) for (there, i), (*said, _) in seen if there == room], unfired))}
     return health, len(seen)
 
 
@@ -89,10 +91,18 @@ def healths(seen, unfired):
     return {byte: sizes[byte] for byte, by_save in hits.items() if seldom_luck(len(by_save), len(no_health(byte)))}
 
 
-def shot(byte, offset, play):
-    """What SHOTS shots from a state say, each by the first of pieces that spends the supply byte there (play: the pieces, the state): ({byte: what each shot
-    that hit took}, the bytes that changed otherwise, [(byte, how much it fell)] in presses that spent nothing). offset: the supply's place in a state."""
-    pieces, state = play
+def on_a_walk(byte, offset, pieces, play):
+    """What shot says from where some presses at even odds lead (play: a state, a seed), pieces in random order: one spot, or one piece, may miss everywhere."""
+    state, seed = play
+    rng = np.random.default_rng(seed)
+    steps = int(rng.integers(1, explorers.Settings().steps_per_segment))
+    there = _played(workers.emulator(), state, [PRESSES[button] for button in even_odds(rng, steps)])
+    return shot(byte, offset, [pieces[k] for k in rng.permutation(len(pieces))], there)
+
+
+def shot(byte, offset, pieces, state):
+    """What SHOTS shots from a state say, each by the first of pieces that spends the supply byte there: ({byte: what each shot that hit took}, the bytes that
+    changed otherwise, [(byte, how much it fell)] in presses that spent nothing). offset: the supply's place in a state."""
     emulator = workers.emulator()
     memory = lambda after: emulator.memory(after).astype(int)
     fired, idle, lost, unfired = state, state, [], []
