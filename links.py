@@ -113,7 +113,7 @@ def acts(told):
 def win_counts(side, its):
     wins = its["stored wins"]
     missed = [state for state, counted in wins.items() if not counted]
-    return Link(f"a win counts: {side}", not missed, f"offered as a find, {len(wins) - len(missed)} of {len(wins)} stored wins are kept and counted"
+    return Link(f"a win counts: {side}", not missed if wins else None, f"offered as a find, {len(wins) - len(missed)} of {len(wins)} stored wins are kept and counted"
                 + f", not {', '.join(missed)}" * bool(missed))
 
 
@@ -166,13 +166,12 @@ def reach(trial, told):
     return Link("reach", ok, f"\n{'':26}".join([*said, power_forecast(trial, chance["without"])]))
 
 
-def power_forecast(trial, chance):
-    """What its rounds would see, by the least and by the most that forks without the change may pass (chance): one number alone once
-    said 1% where the verdict said 98%."""
-    sees = [verdict.would_see(its, trial.rounds) for its in chance]
-    seen = dict(zip(map(verdict.said, sees), chance))
-    each = "; ".join(f"if {its:.0%} of forks without the change pass, they {said}" for said, its in seen.items())
-    count = {(True, True): "would", (False, False): "would not"}.get(tuple(map(clears, sees)), "may or may not")
+def power_forecast(trial, chances):
+    """What its rounds would see, by the least and by the most that forks without the change may pass: one number alone once said 1% where
+    the verdict said 98%. Where few pass without it, even 10x is a small gain, so what that comes to is said too."""
+    ends, most = {verdict.as_simulated(chance): verdict.would_see(chance, trial.rounds) for chance in chances}, max(verdict.SPEEDS)
+    each = "; ".join(f"if {chance:.0%} of forks without the change pass (at {most}x {1 - (1 - chance) ** most:.0%} would), they {verdict.said(sees)}" for chance, sees in ends.items())
+    count = {(True,): "would", (False,): "would not"}.get(tuple({clears(sees) for sees in ends.values()}), "may or may not")
     return f"{trial.rounds} rounds: {each}; so CAN'T SAY {count} count as having compared the option"
 
 

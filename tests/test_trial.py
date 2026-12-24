@@ -265,7 +265,14 @@ def test_a_ready_trial_says_what_it_would_see(asked, told):
 def test_after_no_win_without_the_change_both_ends_of_what_it_would_see_are_said(asked, told, rounds, count):
     told["without"]["kept"] = 0
     said = links.reach(dataclasses.replace(asked, rounds=rounds), told).said
-    assert "if 0% of forks" in said and "if 100% of forks" in said and f"CAN'T SAY {count} count" in said
+    for chance, at_10x in ((.02, "18%"), (.98, "100%")):
+        assert f"if {chance:.0%} of forks without the change pass (at 10x {at_10x} would), they {links.verdict.said(links.verdict.would_see(chance, rounds))}" in said
+    assert f"CAN'T SAY {count} count" in said
+
+
+def test_a_case_without_a_stored_win_is_a_doubt(asked, told):
+    told["with"]["stored wins"] = {}
+    assert links.win_counts("with", told["with"]).ok is None
 
 
 def test_memory_that_falls_and_rises_is_forecast_by_its_trend(asked):
@@ -483,7 +490,7 @@ def stored_win(fork, monkeypatch, tmp_path):
         archive.hoard_list, archive.styles = "", [None]
         emulator = SimpleNamespace(memory=lambda state: bytearray(state), scroll=lambda state: (0, 0), view=lambda state: state)
         watch.emulator = SimpleNamespace(memory=lambda state: state)
-        profile = SimpleNamespace(place=lambda position, *_: position, copy_kind=lambda *_: 0, holdings=lambda *_: ())
+        profile = SimpleNamespace(place=lambda position, *_: tuple(px // 256 for px in position), copy_kind=lambda *_: 0, holdings=lambda *_: ())
         monkeypatch.setattr(trial_fork, "game", SimpleNamespace(current=lambda: profile))
         monkeypatch.setattr(trial_fork, "sprite_look", lambda view: None)
         monkeypatch.setattr(trial_fork.go_explore, "take_in", watch.watching(keep))

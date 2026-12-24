@@ -61,10 +61,15 @@ def seldom_reached(values):
     return float(steps[1 - np.searchsorted(ordered, steps) / len(ordered) <= FALSE_ALARMS][0]) - 1e-9  # what the rounding took
 
 
+def as_simulated(chance):
+    """0 and 1 have no rate."""
+    return min(max(chance, .02), .98)
+
+
 def would_see(chance, rounds):
     """{times as fast: how often a change of that size is called what it is}, where forks without it pass with this chance."""
     def called(speed):
-        ahead = simulated(min(max(chance, .02), .98), speed, rounds, SIMULATED // 10) * (1 if speed > 1 else -1)
+        ahead = simulated(as_simulated(chance), speed, rounds, SIMULATED // 10) * (1 if speed > 1 else -1)
         return float((ahead >= bar(rounds)).any(1).mean())
     return {speed: called(speed) for speed in SPEEDS}
 
