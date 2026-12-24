@@ -578,7 +578,6 @@ def started(args, settings):
         archive = new_archive(connection, run, policy_of(args))
         archive.hoard_list = settings.hoard_list
         archive.tally = hoard.new_tally(emulator.memory(start))
-        memory = emulator.view(start)
         place = place_of_state(emulator, start, settings)
         archive.offer(place, start, lasting_holdings(emulator, start, settings), path=archive.routes.add(ROOT, b""),
                       position=emulator.scroll(start))
