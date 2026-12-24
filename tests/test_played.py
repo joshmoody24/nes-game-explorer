@@ -191,17 +191,47 @@ def test_a_note_settles_only_its_own_test_at_its_own_start(library):
     assert "the start of gone by race old" in says and "buy-bombs" not in says
 
 
-def test_a_hand_made_state_is_known_by_its_content_and_a_pressed_in_one_is_power_on(library, tmp_path, monkeypatch):
-    mine, copy, other = tmp_path / "mine.state", tmp_path / "copy.state", tmp_path / "other.state"
-    mine.write_bytes(b"a"), copy.write_bytes(b"a"), other.write_bytes(b"b")
-    assert suite_fork.held_by(str(mine), known_starts.HELD) == suite_fork.held_by(str(copy), known_starts.HELD) != suite_fork.held_by(str(other), known_starts.HELD)
-    played.note("idea", "metroid", "elsewhere", "a script")
-    write(suite.FORKS, {"race": "r", "game": "metroid", "case": "c", "kind": "alone", "start": "mine", "saves": suite_fork.held_by(str(mine), known_starts.HELD), "arm": "main --idea", "passed": True})
-    assert played.fresh("idea", "metroid", str(copy))[0] is False and played.fresh("idea", "metroid", str(other))[0] is True
-    monkeypatch.setattr(known_starts, "is_entered", lambda path: path == str(mine))
-    assert played.saves_at(str(mine)) == suite_fork.POWER_ON
+def test_a_note_settles_only_its_own_idea(library):
+    library("PJ", P1, ROOM), library("other", F4, range(1000, 1010))
+    write(suite.FORKS, {"race": "old", "game": "metroid", "case": "kraid", "kind": "alone", "arm": "main --proven-health --item-age", "passed": True})
+    played.note("proven-health", "metroid", "PJ", "race old", settles="race old", settles_start="the start of kraid")
+    assert ask("proven-health", "other")[0] and not ask("item-age", "other")[0] and "race old" in ask("item-age", "other")[1]
 
 
-def test_only_a_start_pressed_in_from_power_on_is_entered():
-    listed = [(game, start) for game in ("metroid", "zelda") for start in known_starts.of_game(game).values()]
-    assert [start.name for game, start in listed if known_starts.is_entered(start.file)] == [start.name for game, start in listed if start.entered] != []
+@pytest.fixture
+def states(library, tmp_path, monkeypatch):
+    """Files of lone states {name: file}, those named hand... and pressed... listed as such."""
+    library("PJ", P1, ROOM)
+    files = {name: tmp_path / f"{name}.state" for name in ("hand", "hand2", "pressed", "cut", "cut2")}
+    for name, file in files.items():
+        file.write_bytes(name.encode())
+    listed = {str(files["hand"]): "state", str(files["hand2"]): "state", str(files["pressed"]): "entered"}
+    monkeypatch.setattr(known_starts, "listed_as", lambda path: listed.get(str(path), ""))
+    return files
+
+
+def race_on(file):
+    write(suite.FORKS, {"race": "r", "game": "metroid", "case": "c", "kind": "alone", "start": file.stem, "saves": played.saves_at(str(file)), "arm": "main --idea", "passed": True})
+
+
+def test_a_listed_state_is_known_by_its_content_and_a_pressed_in_one_is_power_on(states, tmp_path):
+    race_on(states["hand"])
+    copy = tmp_path / "copy.state"
+    copy.write_bytes(b"hand")
+    says = lambda file: played.fresh("idea", "metroid", str(file))
+    assert not says(copy)[0] and "NOT FRESH" in says(copy)[1] and says(states["hand2"])[0] and ask("idea", "PJ")[0]
+    assert played.saves_at(str(states["pressed"])) == suite_fork.POWER_ON
+
+
+def test_a_state_cut_from_some_run_is_never_fresh_nor_is_a_run_after_a_play_on_it(states):
+    """A trial's passed.state, given by its path, may be of the very run the idea was made on."""
+    race_on(states["hand"])
+    assert played.fresh("idea", "metroid", str(states["cut"]))[0] is False and "doesn't say which run" in played.fresh("idea", "metroid", str(states["cut"]))[1]
+    race_on(states["cut2"])
+    assert not ask("idea", "PJ")[0] and "cut2" in ask("idea", "PJ")[1]
+
+
+def test_only_starts_of_no_run_are_listed_as_such():
+    listed = [start for game in ("metroid", "zelda") for start in known_starts.of_game(game).values()]
+    assert all(known_starts.listed_as(start.file) == ("entered" if start.entered else "state" if start.state else "") for start in listed)
+    assert {known_starts.listed_as(start.file) for start in listed} == {"entered", "state", ""}

@@ -80,9 +80,11 @@ def located(text, game):
     return f"{path}:{run}" if run.isdigit() else str(path)
 
 
-def is_entered(path):
-    """Whether a file is the state of a start pressed in from power-on, which holds no save of any run."""
-    return any(start.entered and start.file.resolve() == Path(path).resolve() for list_ in HERE.glob("*/starts.toml") for start in of_game(list_.parent.name).values())
+def listed_as(path):
+    """"entered" for the file of a start pressed in from power-on, "state" for one made by hand: neither holds a save of any run. "" for all others."""
+    kinds = ("entered" if start.entered else "state" for list_ in HERE.glob("*/starts.toml") for start in of_game(list_.parent.name).values()
+             if (start.entered or start.state) and start.file.resolve() == Path(path).resolve())
+    return next(kinds, "")
 
 
 def whereabouts(start):

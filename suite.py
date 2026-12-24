@@ -311,7 +311,7 @@ def launch(job, driver, commit, folder, log, memory, why, minutes):
 def begin(arm, version, seed, race, folder, rival):
     """Starts one fork in folder: (its process, its log)."""
     job = {"game": version.game, "case": version.case, "start": start_for(arm, version), "seconds": version.seconds,
-           "seed": seed, "workers": WORKERS, "held": str(known_starts.HELD), "entered": known_starts.is_entered(start_for(arm, version)), "flags": list(arm.flags), "facts": str(folder / "facts.sqlite"), "rival": str(rival), "aim": arm.aim or ("at" if version.kind == "alone" else ""),
+           "seed": seed, "workers": WORKERS, "held": str(known_starts.HELD), "listed as": known_starts.listed_as(start_for(arm, version)), "flags": list(arm.flags), "facts": str(folder / "facts.sqlite"), "rival": str(rival), "aim": arm.aim or ("at" if version.kind == "alone" else ""),
            "relearn counts": RELEARN_COUNTS}
     log = log_of(race, version.case, version.kind, seed, folder.name)
     log.parent.mkdir(parents=True, exist_ok=True)

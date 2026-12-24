@@ -11,6 +11,7 @@ on "three unused sets" of saves that were edited copies of the 136 it had been m
 - It can't see plays on other machines, nor an idea under a new name: so it names every idea played on these saves. The first saves of a run gone on
   from another's are copies with numbers of their own: hence the words on the same run.
 """
+import collections
 import dataclasses
 import functools
 import gzip
@@ -65,10 +66,14 @@ def lines_of(file):
 
 
 def plays():
-    """Every play recorded on this machine that told something. One a note settles (its test, at its start) speaks through that note."""
-    found = [*of_races(), *of_trials()]
-    settled = {(line["settles"], line.get("settles_start", line["start"])) for line in lines_of(NOTES) if "settles" in line}
-    return [play for play in found if play.saves is not None or (play.test, play.start) not in settled] + of_notes()
+    """Every play recorded on this machine that told something. One without saves that a note settles (its test, at its start) speaks through that
+    note, for the note's idea alone."""
+    settled = collections.defaultdict(set)
+    for line in lines_of(NOTES):
+        if "settles" in line:
+            settled[line["settles"], line.get("settles_start", line["start"])].add(one_way(line["idea"]))
+    left = lambda play: settled[play.test, play.start] if play.saves is None else set()
+    return [dataclasses.replace(play, asked=play.asked - left(play), shared=play.shared - left(play)) for play in [*of_races(), *of_trials()]] + of_notes()
 
 
 def of_races():
@@ -100,7 +105,7 @@ def play_of(test, game, start, saves, sides):
 
 
 def saves_at(start):
-    return suite_fork.held_by(start, known_starts.HELD, known_starts.is_entered(start))
+    return suite_fork.held_by(start, known_starts.HELD, known_starts.listed_as(start))
 
 
 @functools.cache
@@ -111,6 +116,10 @@ def held(saves):
         return None
     told = json.loads(gzip.decompress(file.read_bytes()))
     return frozenset((began, row) for began, rows in told["saves"].items() for row in rows), told["line"]
+
+
+def says_whose(saves):
+    return (its := held(saves)) is not None and suite_fork.NO_RUN_KNOWN not in its[1].values()
 
 
 def fresh(idea, game, start, test=""):
@@ -127,7 +136,7 @@ def fresh(idea, game, start, test=""):
     share = lambda play: len(mine & its[0]) if (its := held(play.saves)) else 0
     of_idea = [play for play in before if idea in play.asked | play.shared]
     others = [play for play in of_idea if play.test != test]
-    most, unsure = max(others, key=share, default=None), sorted({f"{play.start} by {play.test}" for play in others if held(play.saves) is None})
+    most, unsure = max(others, key=share, default=None), sorted({f"{play.start} by {play.test}" for play in others if not says_whose(play.saves)})
     same = sorted({play.start for play in others if (its := held(play.saves)) and its[1].keys() & line.keys()})
     if most and share(most):
         words = f"{name} is NOT FRESH for {idea}: {share(most):,} of its {len(mine):,} saves are in {most.start}, where {most.test} played it"
@@ -136,13 +145,15 @@ def fresh(idea, game, start, test=""):
         words = f"{cant_tell}: it was played on {', '.join(unsure[:3])}{f' and {len(unsure) - 3} more' if unsure[3:] else ''}, and no record says which saves those were"
     else:
         words = f"{name} is fresh for {idea}: no record on this machine of its being played on any of these {len(mine):,} saves"
+        if suite_fork.NO_RUN_KNOWN in line.values():
+            words = f"{cant_tell}: it is a lone state that doesn't say which run it is from (one made by hand belongs in the list of starts)"
         if same:
             words = f"{cant_tell}: it is of the SAME RUN, or one gone on from it, as {', '.join(same)}, where it was played, and its saves there are copies with numbers of their own"
     if twins := sorted({f"{play.start} ({share(play):,} of {len(mine):,})" for play in of_idea if play.test == test and play.saves != saves and share(play)} |
                        {f"{play.start} (the very same saves)" for play in of_idea if play.test == test and play.saves == saves and play.start != name}):
         words += f". In this very test it counts as ONE START with {', '.join(twins)}"
     tried = sorted(frozenset().union(*(play.asked for play in before if share(play))) - {idea})
-    return not (most and share(most) or unsure or same), f"{words}. Other ideas played on some of its saves: {', '.join(tried) or 'none known'}"
+    return not (most and share(most) or unsure or same or not says_whose(saves)), f"{words}. Other ideas played on some of its saves: {', '.join(tried) or 'none known'}"
 
 
 def note(idea, game, start, test, **more):

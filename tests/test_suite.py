@@ -547,7 +547,7 @@ def fork(folder, seconds):
     (folder / "roms").symlink_to(Path("roms").resolve())
     (folder / "job.json").write_text(json.dumps({
         "game": "metroid", "case": "first-shaft", "start": "", "seconds": seconds, "seed": 1, "workers": 1, "aim": "at", "relearn counts": False,
-        "flags": suite.SETTINGS, "facts": str(folder / "facts.sqlite"), "rival": str(folder / "rival.json"), "held": str(folder / "held"), "entered": False}))
+        "flags": suite.SETTINGS, "facts": str(folder / "facts.sqlite"), "rival": str(folder / "rival.json"), "held": str(folder / "held"), "listed as": ""}))
     subprocess.run([sys.executable, "-P", str(Path("suite_fork.py").resolve()), "job.json", "result.json"], cwd=folder, check=True, timeout=120,
                    env=os.environ | {"PYTHONPATH": str(Path.cwd()), "EXPLORER_GAME": "metroid"})
     return json.loads((folder / "result.json").read_text())
