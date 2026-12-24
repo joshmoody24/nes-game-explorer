@@ -10,6 +10,9 @@ move to the bottom with the date.
 
 Each moved code without changing how a run plays or what it keeps. Josh needn't approve them beforehand; they stay here until he has seen them.
 
+- **Dec 23: one piece of code says what a try presses next.** Playing a try juggled its line's habits, even odds, one held button and START in the same lines; now `drawn_try` in `explorers.py` chooses the way of pressing and hands over one press at a time.
+  - *Simpler:* the loop that plays a try only asks for the next press, and puts START in its place when the game waits. A new way of pressing goes in one spot.
+  - *Beside it:* a test refuses any option of how a try plays that a run doesn't write down. One branch had such an option.
 - **Dec 23: "does the game listen to the buttons" has a file of its own, `listening.py`.** Freezes, item jingles, when to press START and whether the game is beaten sat inside `explorers.py`, between the lines that play a try.
   - *Simpler:* `explorers.py` is about 210 lines shorter and only plays tries. What a worker remembers between tries was two hidden variables; now it is one value handed to each try, so you can see what a try depends on.
   - *Not only moved:* `wall.py` (the tool that asks what stops a group) shares that memory within ten tries, not a whole process, so its counts can differ slightly from older looks. It also says which file is missing when an older checkout can't be played by it.

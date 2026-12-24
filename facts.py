@@ -607,12 +607,12 @@ def anchors(connection, run):
 
 
 def skills(connection, run):
-    """{supply byte: the text of the skill that spends it} as the run last had them; a fork that has learned none yet has those of the run it goes on from."""
+    """{supply byte: the text of the skill that spends it} as the run last had them: a fork's own over those of the run it goes on from."""
     if not _has(connection, "table", "skills"):  # facts from before Dec 23
         return {}
-    found = dict(connection.execute("SELECT byte, text FROM skills WHERE run = ? ORDER BY rowid", (run,)).fetchall())
-    parent = None if found else parent_run(connection, run)
-    return found if parent is None else skills(connection, parent)
+    parent = parent_run(connection, run)
+    before = {} if parent is None else skills(connection, parent)
+    return before | dict(connection.execute("SELECT byte, text FROM skills WHERE run = ? ORDER BY rowid", (run,)).fetchall())
 
 
 def latest_hoarding(connection, run):

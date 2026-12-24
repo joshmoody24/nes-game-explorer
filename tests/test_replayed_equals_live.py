@@ -271,7 +271,7 @@ class Tries:
     """Stands in for explorers.Explorers: the tasks it is sent come back, one at a time and in turn, as the script's tries."""
 
     def __init__(self, script, count, settings):
-        self.script, self.count, self.hoard_list = script, count, settings.hoard_list
+        self.script, self.count, self.hoard_list, self.skills = script, count, settings.hoard_list, settings.skills
         self.tasks, self.turn = [[] for _ in range(count)], 0
 
     def relearned(self, hoard_list, updates):
@@ -283,7 +283,7 @@ class Tries:
     def send(self, worker, start, state, path_length, place, position, style, updates, anchor_log=()):
         # As shared_places.write asserts: a superseded record pruned after it retired once took stale supplies to workers (GC1).
         assert len({len(visit.holdings) for _, visit in updates}) <= 1, "a snapshot's supplies follow one hoard list"
-        self.tasks[worker].append(SimpleNamespace(start=start, state=state, path_length=path_length, hoard_list=self.hoard_list))
+        self.tasks[worker].append(SimpleNamespace(start=start, state=state, path_length=path_length, hoard_list=self.hoard_list, skills=self.skills))
 
     def finished(self):
         script = self.script
@@ -377,6 +377,28 @@ def covered(seed, coverage_folder, monkeypatch):
     unfinished = coverage_folder / f"{seed}.part"
     unfinished.write_text(json.dumps(counts))
     unfinished.rename(coverage_folder / f"{seed}.json")
+
+
+def test_workers_press_what_the_run_learned_last_and_a_resume_goes_on_with_it(tmp_path, monkeypatch):
+    script = Script(0)
+    explorer, connection, order = begun(script, tmp_path / "facts.sqlite", monkeypatch)
+    sure = np.full((1, len(supplies.QUESTIONS)), 2 * supplies.SURE)
+    monkeypatch.setattr(supplies, "supply_test", lambda *_: lambda listed: {byte: sure for byte in listed})  # all are supplies
+    monkeypatch.setattr(hoard, "learn", lambda *_, **__: list(map(str, SUPPLY_BYTES)))
+    given, pressed = [], []  # every skill learned is another; what each try pressed, in order
+    monkeypatch.setattr(go_explore.learned_skills, "learned", lambda archive, byte, rng, map_: given.append(",".join(["A"] * (len(given) + 1))) or (given[-1], "said"))
+    tried = Script.tried
+    monkeypatch.setattr(Script, "tried", lambda script, task: pressed.append(task.skills) or tried(script, task))
+    learning = lambda chunk: [*order(chunk), "--learn-skills"]
+    settings = go_explore.parse_arguments(learning(0))[1]
+    go_explore.take_order(dataclasses.replace(explorer, settings=settings), learning(0))
+    learned = ";".join(facts.skills(connection, 1).values())
+    assert given and pressed[0] == "" and pressed[-1] == learned == ";".join(given[-len(SUPPLY_BYTES):])
+    pressed.clear()
+    monkeypatch.setattr(go_explore, "relearn_skills", lambda archive, explorers, asked, known, *_: known)
+    resumed = go_explore.Explorer(connection, explorer.emulator, settings, 1, 1, explorer.start, go_explore.resumed(connection, 1))
+    go_explore.take_order(resumed, learning(1))
+    assert set(pressed) == {learned}
 
 
 @pytest.mark.parametrize("seed", SEEDS)
