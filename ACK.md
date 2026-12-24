@@ -10,6 +10,9 @@ move to the bottom with the date.
 
 Each moved code without changing how a run plays or what it keeps. Josh needn't approve them beforehand; they stay here until he has seen them.
 
+- **Dec 24: one list of the saves that tests begin from, and code that says whether a start is fresh.** Where a test's saves came from stood in three places. Now it stands in `<game>/starts.toml`, read by `known_starts.py`. Each race and trial also writes down which saves it began from.
+  - *Simpler:* `python known_starts.py` says which starts a machine has; `python played.py <idea> <game> <start>` says whether the idea was played on those saves before. Before this, 17 of 39 written claims of "fresh" were wrong.
+  - *Not only moved:* it never says "fresh" without a record, so for older races it often says "nobody can tell". Races played before this change and after it can't be added up. How a run plays is the same (refA, refB).
 - **Dec 23: one piece of code says what a try presses next.** Playing a try juggled its line's habits, even odds, one held button and START in the same lines; now `drawn_try` in `explorers.py` chooses the way of pressing and hands over one press at a time.
   - *Simpler:* the loop that plays a try only asks for the next press, and puts START in its place when the game waits. A new way of pressing goes in one spot.
   - *Beside it:* a test refuses any option of how a try plays that a run doesn't write down. One branch had such an option.

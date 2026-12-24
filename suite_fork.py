@@ -6,6 +6,9 @@ race without the suite merged into it. Code that lacks a name it uses fails the 
 Usage (suite.py runs it): python -P suite_fork.py <job.json> <result.json>
 """
 import contextlib
+import dataclasses
+import gzip
+import hashlib
 import importlib.util
 import json
 import os
@@ -217,12 +220,23 @@ def is_alone_file(start):
     return start.endswith("-alone.sqlite")
 
 
+def placed_as(policy):
+    """The go_explore flags that call places as a run of this policy did, which going on from it needs; a policy older than --place-grain means 1. The
+    code played may be older too: one that can't call them so is refused."""
+    import go_explore
+    if policy.get("game_position") and "game_position" not in {field.name for field in dataclasses.fields(go_explore.Policy)}:
+        raise SystemExit("this run's places go by the game's own position bytes, and this code can't read those: play it by the run's checkout (wall.py --code)")
+    noted = {"place_grain": 1} | policy if policy else {}
+    return [part for name in getattr(go_explore, "PLACED_BY", ("place_grain",)) if name in noted for part in (f"--{name.replace('_', '-')}", str(noted[name]))]
+
+
 def begin(starts, start, facts_file):
     """Puts the start's facts in facts_file: (the go_explore options that play on from it, its archive if it has one). start: a file of
     starts.py, a run in a facts file (<file>:<run>), a save state, or "" for power-on."""
     import facts
     if not start:
         return [], None
+    placed = lambda connection, run: placed_as(facts.policy(connection, run))
     file, _, run = start.rpartition(":")
     if run.isdigit():
         with contextlib.closing(facts.reader(file)) as source, contextlib.closing(sqlite3.connect(facts_file)) as copy:
@@ -230,20 +244,68 @@ def begin(starts, start, facts_file):
         for fold in (f".replay-{run}", f".replay-costs-{run}.json"):  # without it the run is folded anew, for minutes
             if Path(file + fold).exists():
                 shutil.copy(file + fold, facts_file + fold)
-        fork = facts.new_run(facts.connect(facts_file), "a fork", parent_run=int(run))
-        return ["--resume", run, "--run-id", str(fork)], None
+        connection = facts.connect(facts_file)
+        fork = facts.new_run(connection, "a fork", parent_run=int(run))
+        return ["--resume", run, "--run-id", str(fork), *placed(connection, int(run))], None
     if start.endswith(".state"):
         return ["--start-state", start], None
     if is_alone_file(start):
         shutil.copy(start, facts_file)
-        run, policy = facts.connect(facts_file).execute("SELECT id, policy FROM runs WHERE id = (SELECT max(run) FROM saves)").fetchone()
-        size = ["--place-grain", str(json.loads(policy).get("place_grain", 1))] if policy else []  # older arms take their default, not the run's
-        return ["--start-saves", str(run), *size], None
+        connection = facts.connect(facts_file)
+        run, = connection.execute("SELECT max(run) FROM saves").fetchone()
+        return ["--start-saves", str(run), *placed(connection, run)], None
     connection = facts.connect(facts_file)
     run, archive = starts.opened(start, connection)
     fork = facts.new_run(connection, "a fork of the suite", parent_run=run)
     archive.run = fork
-    return ["--resume", str(run), "--run-id", str(fork)], archive
+    return ["--resume", str(run), "--run-id", str(fork), *placed(connection, run)], archive
+
+
+POWER_ON, CANT_SAY = "power-on", None  # held_by's answers where no file of saves is written: no save was there before, or nobody knows which
+
+
+NO_RUN_KNOWN = "a state that doesn't say which run it is from"  # in place of a run's name
+
+
+def saves_of_run(file, run):
+    """held_by's record of a run's saves in a facts file (the last run if run isn't a number); None where it has none."""
+    with contextlib.closing(sqlite3.connect(f"file:{file}?mode=ro", uri=True)) as source:
+        run = int(run) if run.isdigit() else source.execute("SELECT max(run) FROM states").fetchone()[0]
+        runs = {id: (name, began, parent) for id, name, began, parent in source.execute("SELECT id, name, started_at, parent_run FROM runs")}
+        line = [run]
+        while (parent := runs[line[-1]][2]) in runs:  # one the file lacks ends the line: the saves are known all the same
+            line.append(parent)
+        rows = [row for row, in source.execute("SELECT row FROM states WHERE run = ? ORDER BY row", (run,))]
+    return json.dumps({"saves": {runs[run][1]: rows}, "line": {runs[id][1]: runs[id][0] for id in line}}).encode() if rows else None
+
+
+def held_by(start, folder, entered=False):
+    """Which saves a fork's start holds live, for played.py: the name of the file in folder that says it, or POWER_ON or CANT_SAY. A save is known by
+    when its run began and its number there, which a copy with edited memory keeps. The file is written once for every start of the same saves:
+    {"saves": {when the run began: [number]}, "line": {when each run that led to it began: its name}}. Never fails: the fork is played all the same.
+    entered: known_starts.is_entered, asked by the caller: a fork plays by older code, which may have no such list."""
+    if not start or entered:
+        return POWER_ON
+    file, _, run = start.rpartition(":")
+    try:
+        if start.endswith(".state"):  # known by what it holds
+            began = f"state {hashlib.sha256(Path(start).read_bytes()).hexdigest()[:12]}"
+            told = json.dumps({"saves": {began: [0]}, "line": {began: NO_RUN_KNOWN}}).encode()
+        else:
+            told = saves_of_run(file if run.isdigit() else start, run)
+        if not told:
+            return CANT_SAY
+        name = hashlib.sha256(told).hexdigest()[:12]
+        kept = Path(folder) / f"{name}.json.gz"
+        if not kept.exists():
+            kept.parent.mkdir(parents=True, exist_ok=True)
+            partial = kept.with_name(f"{kept.name}.{os.getpid()}")
+            partial.write_bytes(gzip.compress(told, mtime=0))
+            partial.replace(kept)
+        return name
+    except (sqlite3.Error, OSError, LookupError) as error:
+        print(f"nobody will know which saves {start} held: {error!r}", flush=True)
+        return CANT_SAY
 
 
 def main(job_file, result_file):
@@ -254,6 +316,7 @@ def main(job_file, result_file):
     starts = module_from(HERE / "starts.py", "suite_starts")
     watch = Watch(case, job["seconds"], Path(job["rival"]), go_explore.GAME.labels, job["relearn counts"], module_from(HERE / "marks.py", "suite_marks"))
     options, archive = begin(starts, job["start"], job["facts"])
+    held = held_by(job["start"], job["held"], job["entered"])
 
     class CaseGrader(grading.Grader):
         def saw(self, memory):
@@ -270,7 +333,7 @@ def main(job_file, result_file):
                 yield worker, segment
 
         def close(self):  # the chunk's play is over; a fork is thrown away, so what go_explore writes next isn't needed
-            result = watch.result() | {"live saves": len(archive_live(watch.archive)), "saves made": len(watch.archive.places), "peak GB": peak_gigabytes([os.getpid(), *self.pids()])}
+            result = watch.result() | {"saves": held, "live saves": len(archive_live(watch.archive)), "saves made": len(watch.archive.places), "peak GB": peak_gigabytes([os.getpid(), *self.pids()])}
             super().close()
             partial = Path(f"{result_file}.partial")
             partial.write_text(json.dumps(result))

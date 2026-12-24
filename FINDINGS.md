@@ -13811,6 +13811,65 @@ So Z1's middle is 6 questions against 12, OR3's 23 against 27: the mark asked fo
 - **After the marks, a look:** no live save with 200+ energy (and all else he needs) stood in Kraid's room for 40% of all frames since the first got there, with 100+ for 24%. What runs wait for looks like strength at a known room, not things to be collected. The share hangs on the number chosen.
 - **For whoever builds a relay:** ten failed presses throw a good spot (4.4% a press) away 64% of the time; go on from the strongest of several arrivals, not from the first (untested).
 
+## A start of a test is fresh only if the code says so: 17 of 39 written "fresh" claims of Dec 22-24 were on saves the idea had been made on; two verdicts change (Dec 24; tag: files compared, nothing played; ~/metroid-work/starts)
+
+Every start now has one home (<game>/starts.toml, known_starts.py), and played.py measures whether an idea was played on its saves before. A save is known by when its run began and its number there; edited copies keep both.
+Counted by code over the claims whose files still exist: 17 share saves with a start the idea was made on, 7 more are of the same run (or one gone on from it) with no save shared, 15 have nothing known in common.
+
+| told as fresh or held out | what it was | result told | what still stands | verdict |
+|---|---|---|---|---|
+| keep-going at Kraid, "three unused sets" (G, K, LO) | 136 of 136 saves are those it was made on (PJ), with other items or energy put in by hand | 12 kills v 0; HOLDS | the three sets are one start, and not fresh. F1's red door is fresh: 46 v 12 | **changes:** holds at a red door; at Kraid not shown on unused saves |
+| kraid-kills, "ten times cheaper", from HI | the same 136 | 28 kills in 3.0M frames v 1 in 4.0M | F4's saves share none: 8 in 3.0M v 0 in 4.0M, at least 2.3x where the mark asked for 3x. Ridley, at least 11x, stands | **changes:** "ten times" not shown; "general" stands |
+| keep-going, first test: HI and P1's poor saves (A) | the same 136 | 54 and 7 kills; the whole test MISSED at F4 | nothing hung on them | none |
+| learned actions at P1 961M | 6,524 of its 16,307 saves are in P1 985M | a skill found; doors can't be measured there | F1's door, fresh at its first look: 6 of 6 learnings as good as the plain rule | none |
+| the judge of moments, "9 held-out archives" | 6 of the 9 share saves with those it was made on: Z1 1,361M 36%, Z1's end 9%, four under 4% | supplies proven 74% v 46%, called junk 0% v 6% | the three that share none (F4 at 603M and its end, Z2): 71% v 59%, and 0% v 4%. Its races (57 v 31, 75 v 66) never leaned on this | none: it stays |
+| --proven-stays, five archives held out | Z1's end shares 60,501 of 398,892 with Z1 1,361M | no real supply lost | the other four | none |
+| what each byte is (roles) | S1's end 527 of 73,447; Z1 840M 78,761 of 169,472; OR3 22M 22 of 1,615 | 69% and 72% right | not counted again without them | none: it wasn't built |
+
+- **One shared save is enough to lose the word,** and the refusal says how many of how many: 22 of 1,615 reads differently from 136 of 136. A test may still be played there; it just isn't called fresh.
+- **Every play counts as tuning,** as whoever saw the result may have changed the idea by it. So fresh starts run out. The table says where a new run would be worth playing.
+
+| histories with a live save at the spot (runs gone on from one another are one) | hard spots | no idea played there yet |
+|---|---|---|
+| 5: F1, OR3 (with F4 and scout1), P1 (with P1x), P3, P4 | to-first-shaft, first-shaft, missiles-to-door | P4 at 235M: 1,181, 1,266 and 590 saves |
+| 4: F1, OR3, P1, P3 | missiles-along-row-7 | none |
+| 3: F1, OR3, P1 | the three red doors | none |
+| 2: OR3, P1 | lava-corridor, ridley, kraid, strong-toward-kraid, lair-climb, elevator-shaft, strong-through-the-blocks | none |
+| 1: OR3 | to-statues, first-metroids, zebetites, mother-brain, escape | none (the last three also begin from lone states whose run nobody knows) |
+| 1: P1 | lair-shaft (its own start's one save with Kraid dead stands frozen in the moment of the kill) | none |
+| 2: Z1, Z2 | all of Zelda's | none |
+| 1: S1 | both of Mario's | none |
+
+**So past the first missiles nothing unplayed was left in the list.** "No idea" is a hard bar: a start used up for one idea can still be fresh for another. The table was made by a script of its own (Dec 24, 01:10), not by code in the repo; plays it doesn't know of would lower it.
+
+**P4's paused run gives one unplayed start.** Its live saves at 3,475M were counted at five spots, none of them in the dreams' P4 starts:
+
+| P4's saves at | saves | energy (10th / 50th / 90th in 100) | use |
+|---|---|---|---|
+| the lava corridor | 994 | 21 / 67 / 80 | in the list: lava-corridor-p4-alone |
+| the Bombs' door, the Long Beam's door | 136, 142 | 292 / 292 / 292, 145 / 183 / 191 | none: all hold the Bombs and the Long Beam, so these doors are open already |
+| Kraid's room, Ridley's room | 113, 108 | 1 / 1 / 16, 1 / 6 / 149 | none: nearly dead |
+
+So a new run is worth playing for the red doors (from before they open) and for the bosses and all behind them: each has two or three histories, all played.
+
+- **What it can't see:** plays on another machine; an idea under a new name (it prints every idea played on those saves); which saves a race or trial from before today held (then it says "nobody can tell", not "fresh"); saves that got new numbers, as the first ones of a run gone on from another's have (it says "same run"); scripts that open a file by its path.
+- **Not in the list:** the dreams' own starts, the pickles (door chains, travel pools, whatif), ten of the sixteen hand files of Kraid's room.
+- **Price:** the suite's hash changes with the list, and with played.py's records. Races before and after can't be added up.
+
+## Code review (Dec 24 ~02:15): six faults found and mended; no result in this file is known to change (tag: read from the code, each shown by a test that fails without its mend; branches review-dec24 and review-dec24-suite)
+
+| what was wrong | what happens now | past results it could have touched |
+|---|---|---|
+| `wall.py` on a run with --learn-skills pressed none of the skills the run had learned | its tries press them; a run that has learned none yet is said to have none | none found: no looked-at run that is still stored has the option (F4, P1, scout1, and the starts cut from P1 and OR3). The small worlds of Dec 23 are gone; no script that made them turns it on |
+| `wall.py --options "--proven-health"` crashed | it plays. What is proven is now asked of the judge itself | none: it crashed, so it never gave a number |
+| A fork from a whole archive, or from a run in a facts file, wasn't told how that run names its places. From F1 (half-block places) every fork was refused | it is told, whatever kind of start | none: refused, so nothing was played. With the mend F1's archive at 204M opens as it was (1.6M saves, half-block places). Its file is older than --item-age: a race makes its own, but a trial can't take it before it is made anew |
+| Mario's first castle starts with 4 live saves past its mark. The suite knew; a trial refused the start | one number, said by the case, for both. All 4 look past the mark and still stand there 3 s later. It holds for the case's own start only | none: refused |
+| A run started from another's saves, with places named another way (--game-position), kept the old room names beside the new. One room could count as two, and a supply needs two to be listed | rooms are counted anew from the saves it was given | runs of the position branch that began from Metroid's Norfair saves with --game-position: their list of supplies may have had a byte too many. Not checked again; no decision rests on them |
+| The viewer broke on runs of that branch, whose notes don't say which bytes they went by | it says so, with the run's number | none |
+
+- Ordinary play is the same: the room mend acts only when such an import names places otherwise. A finer or coarser --place-grain changes no room.
+- **Left for the structure keeper:** what counts as a win is written twice, in the Watch of `suite_fork.py` and in that of `trial_fork.py`.
+
 ## Mario as the check on "general": the hands-off run S1 got to castle 7-4 and stuck in a maze that counts in secret; today's main fills up with the title screen's demo and takes the wrong byte for his height (Dec 24 00:30-01:55; tag: S1's stored saves, one fresh run of 62.7M frames, 10 forks of up to 6M frames, marks first; ~/metroid-work/mario)
 
 **S1 (76e16cf, 1,116M frames) got further than written here before:** 1-4 by 17M frames, 5-1 by 211M, 7-4 at 820M, and not out of it in the 296M after. The furthest save came all the way from 1-1 on one life, 22.5 minutes of play.
@@ -13867,3 +13926,205 @@ P1 961M got a skill 2 of 2, F4 2 of 3 one form earlier; doors can't be measured 
 **Not checked:** energy and placebos with fresh seeds, F4 at the last form, full suite, refA/refB, a second reader. Known hole: a game that counts its display down by itself would still pass it off as health.
 
 **What carries over to cards (solver/DESIGN.md):** a card says "press this, then that is true". To know that the press did it: (1) the same moments without the press; (2) places where the press did nothing, all over the map; (3) one line of play is one witness (Routes.ends); (4) choose on one half, count on the other; (5) try from a few steps around the save, not only from its own spot. And ready to use: "B if missiles are on, else SELECT, B" as the card for red doors.
+
+## Is a wall's answer true? Stand-ins (Dec 24, 02:20; tag: throwaway copies of stored saves of P1, OR3, F1, Zelda; 21 answers whose truth was known; ~/metroid-work/ask-walls/t)
+
+Asking a wall by changed bytes also gives lies: the lift's bytes, a block that overwrites memory, the state of going through a door. This is a way to judge an answer afterwards, with no address and no game fact in the rule.
+
+**The rule.** (1) Give the wall's saves everything a real holder of the thing carries, and beside them everything its nearest double without it carries: the first must get further in clearly more pairs. (2) Put the holder's goods in four pictures back on a wall save's own line and lead her in, counting only stretches after which she still has it: three walks must arrive.
+
+**Verdict: safe, but not solved.** No false answer came out true and no true one false, but only 3 of 11 true answers were confirmed (mark: 8). The other 8 are "can't say".
+
+| wall | named bytes | known to be | at the wall: pairs with it further, without it further (of) | placebo pairs | walks that kept it and arrived | walks that arrived anyhow | verdict |
+|---|---|---|---|---|---|---|---|
+| bombed-floor | 4216=17,19,21,145 | true | 183, 0 (200) | 0 v 0 | 17 of 20 | not asked | TRUE: needs it, the thing itself |
+| red-door | 4217=5,6,7,8,9 | true | 13, 0 (200) | 0 v 0 | 3 of 40 | not asked | TRUE: needs it, the thing itself |
+| red-door | 270=1 | switch | 6, 10 (200) | 0 v 7 | not asked | not asked | FALSE: a real holder's company undoes it |
+| red-door-f1 | 4217=5,6,7,8,9 | true | 13, 0 (200) | 0 v 0 | 7 of 20 | not asked | TRUE: needs it, the thing itself |
+| bombs-3-16-p1 | 4216=17,19,21,145 | true | 18, 0 (200) | 0 v 0 | 0 of 80 | 0 of 80 | can't say: true at the wall, but 0 of 80 bring it, 0 of 80 arrive anyhow |
+| bombs-3-16-or3 | 4216=17 | true | 17, 0 (200) | 0 v 0 | 0 of 80 | 0 of 80 | can't say: true at the wall, but 0 of 80 bring it, 0 of 80 arrive anyhow |
+| bombs-3-16-or3 | 86=1 | false | 4, 0 (4) | 0 v 2 | not asked | not asked | can't say: stand-ins not sane |
+| kraid | 263=9 | true | 133, 56 (200) | 98 v 63 | 0 of 80 | 8 of 80 | can't say: true at the wall, but 0 of 80 bring it, 8 of 80 arrive anyhow |
+| p1x-8137M/71449 | 815=0,1,2,129,130 | false | 189, 0 (200) | 0 v 0 | not asked | not asked | can't say: stand-ins not sane, the thing itself |
+| p1x-8137M/2838 | 812=1 | false | 107, 45 (193) | 34 v 46 | 0 of 80 | 26 of 40 | FALSE: she can't bring it, 26 arrive and none of 80 that must hold on to it |
+| p1x-8137M/2838 | 813=35,66,68,70,79,212 | false | 18, 2 (20) | 11 v 4 | not asked | not asked | can't say |
+| p1x-8137M/2838 | 803=0 | false | 129, 47 (200) | 51 v 41 | 0 of 80 | 23 of 40 | FALSE: she can't bring it, 23 arrive and none of 80 that must hold on to it |
+| p1x-8137M/70680 | 1385=0 | false | 0, 0 (200) | 0 v 0 | not asked | not asked | FALSE: a real holder's company undoes it |
+| p1x-8137M/70680 | 1368=84+1369=0 | false | no holder |  | not asked | not asked | FALSE: a mix no save ever had, 36 expected by chance |
+| p1x-8137M/70680 | 1448=80,84,220+1449=0 | false | no holder |  | not asked | not asked | unproven: a mix no save has had, 0.4 expected by chance |
+| p1x-8137M/784 | 1481=0+1482=1,2 | false | no holder |  | not asked | not asked | FALSE: a mix no save ever had, 10 expected by chance |
+| zelda-door | 1646=1,2,3,4,5 | true | 20, 0 (177) | 0 v 0 | 0 of 80 | 0 of 80 | can't say: true at the wall, but 0 of 80 bring it, 0 of 80 arrive anyhow |
+| zelda-cave-27 | 1624=1,2,3,4 | true | 16, 0 (21) | 0 v 0 | 0 of 80 | 1 of 80 | can't say: true at the wall, but 0 of 80 bring it, 1 of 80 arrive anyhow |
+| zelda-cave-2c | 1624=1,2,3,4 | true | 11, 0 (21) | 0 v 0 | not asked | not asked | can't say |
+| zelda-cave | 1624=1,2,3,4 | true | 13, 0 (21) | 0 v 0 | 0 of 80 | 0 of 80 | can't say: true at the wall, but 0 of 80 bring it, 0 of 80 arrive anyhow |
+| zelda-cave | 1624=1,2,3,4+1647=33,34 | true | 1, 0 (1) | 0 v 0 | not asked | not asked | can't say |
+
+- **The check at the wall isn't enough alone:** three of the four lift bytes pass it, for a real holder's lift byte does move the lift. Walking in threw out two of them; the third (815) stayed "can't say".
+- **What fails is the walk in:** at 6 of the 8 unconfirmed walls the thing works at the wall, but 0 to 8 of 80 walks get there at all. At the other two too few saves hold bombs (21 in all of Z2).
+- **Walk only with those who still have it:** a line's buttons come from a save that had nothing, so a stand-in shoots its bombs and missiles away. At P1's red door 0 of 16 arrived with 5 missiles, 4 of 16 with any; keeping only stretches after which she still had some, 3 of 40 walks brought them.
+- **Tries from few pairs are few coins:** with 12 pairs Kraid's placebo came to 270 v 182 tries, a 1 in 628 fluke if tries counted. The bet now counts pairs, up to 200. (Pairs from one run are still kin.)
+- **Mixes no save ever had can be thrown out by counting,** without play: 1368 = 84 with 1369 = 0, 36 expected by chance, none seen in 174,391 live saves. The same for the missile switch with 0 missiles: 776 expected, none seen.
+- **A thing nobody has found can't be named:** only values live saves hold are ever tried.
+
+**Not tested:** a third seed; any wall the rule wasn't built around; fresh walls of other kinds, placebo walls and the stuck walls of P1, F4 and Zelda. Seed 1 went into building the rule, which was changed several times on these same walls; only seed 2 is graded. The scripts for the next steps are written but have never run (HANDOVER.md there).
+
+## One rule finds the useful actions of three games by itself: 10 of the 14 lines in reach in Zelda and Mario, read once. Working backward from a goal, she fires a missile from either mode and lays a bomb through Zelda's menu (first look, Dec 24, 01:17-02:45; stored starts P1 961M, OR3 585M, Z1 1361M, S1 18M; marks first, rule frozen on P1; ~/metroid-work/actions-language)
+
+**The idea (Josh):** a goal, then backward to what it needs; give up when no action brings it, or it was tried enough. An action is a change she can bring on purpose, what memory must say first, and a press.
+
+**The look:** from a save, all 26 button sets as a tap and held for 80 frames, every film 160 frames. A change counts if most other presses from that save don't leave it; it must come more often than not, in rooms it wasn't learned in (5 rooms at least). Then once more from where the found actions left her. 240 + 480 saves, 6M frames a start.
+
+| start | lines out / in reach / all but cards | first look alone | found | strict junk | junk a line | shuffled names, 5 times |
+|---|---|---|---|---|---|---|
+| Metroid P1 (built on) | 10 / 11 / 12 | 6 | 83 | 75 | 7.5 | 7, 1, 2, 2, 2 |
+| Metroid OR3 | 12 / 12 / 12 | 6 | 100 | 90 | 7.5 | 2, 2, 1, 1, 2 |
+| Zelda Z1 | 4 / 6 / 11 | 3 | 31 | 24 | 6.0 | 1, 0, 0, 0, 1 |
+| Mario S1 | 6 / 8 / 11 | 2 | 28 | 24 | 4.0 | 1, 0, 0, 1, 2 |
+
+- **Bars:** not killed (10 of 14; killed at 4 or fewer; 10 of 22 with those nobody in the start can do). Placebo met. "Better than discover.py" half met: 10 lines, not 6, but 7.5 junk ones a line, not 5.7.
+- **This grading is kind:** an action counts if its press shows the line, whatever byte named it. Asked by the line's own change, as a card would, hers bring it in P1 9 of 11, OR3 8 of 12, Zelda 4 of 6 (turn, sword, menu, pause), Mario 3 of 8 (jump, turn, pause): 7 of 14. This stricter count was written after the held-out starts were read.
+- **Missed when asked:** walking (three of four ways in Zelda, left in Mario: held keys bring it from about half the saves, as many saves stand at walls or are dying); running; ducking (few big Marios); Zelda's bomb (hardly anybody holds one); jump high against jump (a change says up, not how far).
+- **Second look earns its place:** jumping needs ground under her, and most saves hang in the air (Mario: 1 in 10 stands).
+- **Junk:** in Metroid three in four are a true press named by a sprite or sound byte; in Zelda 11 of 24 and in Mario 6 of 24. The rest shows nothing on the list (some of it real, such as unpausing).
+
+**A start is found by changing one byte alone.** Metroid, "missiles go down": 17,920 starts one could name, 166 split it in learning rooms, 19 in others, 8 her actions can set; put in alone, byte 270 made B fire from 83% of 24 saves and taken out from 0%. The other 18 did nothing.
+
+| from | saves | she, backward | told "270=1? B : SELECT, B" | SELECT, B blind | B alone |
+|---|---|---|---|---|---|
+| P1, missiles on / off | 54 / 49 | 96% / 98% | 96% / 96% | 11% / 96% | 96% / 0% |
+| OR3, on / off | 94 / 94 | 96% / 96% | 96% / 97% | 1% / 97% | 96% / 0% |
+
+She never pressed SELECT with missiles on.
+
+**Zelda's menu, items lent in throwaway copies (outside the bars).** "Bombs go down" led her to: the chosen item is bombs (1622 is 1), not paused, menu shut (225 is 0). To choose: menu open (225 is 8), by START; LEFT again and again. Seen in pictures.
+
+| cursor on | she | by hand | random with START | steps, she / hand (middle) |
+|---|---|---|---|---|
+| boomerang | 80% | 80% | 0-5% | 42 / 35 |
+| bombs | 85% | 85% | 60-72% | 2 / 1 |
+| candle | 90% | 92% | 0-5% | 38 / 39 |
+| flute | 82% | 85% | 0% | 40 / 37 |
+
+- No bombs at all: she goes round the cursor once and stops, after 24 steps in the middle, 58 at worst, of 1,000 given.
+- **Two of three splits of the rooms.** In the third she never learned "menu shut" and got 0% from the other items: only about 7 learning saves had the menu open.
+- The search for starts was changed twice after it failed here (go on after the first; no way from fewer than 5 rooms), so this is a first look.
+
+**Not shown:** that actions get anybody further; that cards find pipes and blocks; the menu with really found items. One start each for Zelda and Mario.
+
+## A try that keeps its button while something loses health by it (--keep-going): works in the explorer from a start it was made on; on new ground shown at one door, one seed; HARM on the way to the first shaft, 29 duels won and 46 lost (Dec 23 22:00 - Dec 24 02:55; tag: unit, base b859a94, marks first; ~/metroid-work/keep-going MARKS.md, HANDOVER.md; branch keep-going, off by default)
+
+**The rule** (effects.py): before she lets go, did a byte fall twice running by the same amount since she took the button, without having risen first, and does it fall less than half as often when the last half of that time is played again without
+buttons? Then the button stays while it goes on, and the try gets its steps again. Not hers, not the sprite page, not a byte seen climbing that way.
+
+**In the explorer, every try from the spot** (`trial`; forks that won, not wins inside a fork):
+
+| spot | side | forks | forks that won | M frames to the win, middle (lowest to highest) | verdict |
+|---|---|---|---|---|---|
+| Kraid, F4's saves | --keep-going | 5 | 5 | 0.1 (0.0 to 0.1) | BETTER, after 5 rounds (the bar is crossed); z 3.11, the bar is 2.71 |
+| Kraid, F4's saves | main | 5 | 5 | 4.9 (1.6 to 6.6) |  |
+| Kraid, F4's saves, Dec 23 (NOT side by side) | main, 1 worker | 17 | 13 | 1.2 (0.1 to 6.4) | |
+| Kraid, F4's saves, Dec 23 (NOT side by side) | every long try keeps one button, 1 worker | 30 | 28 | 0.5 (0.0 to 2.6) | |
+
+- Kraid's start is one the rule was made on: this shows it works in the explorer, no more. Ridley's trial was stopped before its first round: no verdict.
+- No ratio: main's own forks took 1.2M frames on Dec 23 and 4.9M here.
+
+**Single tries by the repo's code, starts not used in making it** (seed 51; the door with the missile action):
+
+| spot | way of pressing | tries | wins | wins a million frames (95%) |
+| --- | --- | --- | --- | --- |
+| G | as main | 7653 | 0 | 0.0 (0.0-1.8) |
+| G | half the long tries keep one button | 7464 | 0 | 0.0 (0.0-1.8) |
+| G | --keep-going | 7065 | 1 | 0.5 (0.0-2.8) |
+| LO | as main | 7456 | 0 | 0.0 (0.0-1.8) |
+| LO | half the long tries keep one button | 7199 | 0 | 0.0 (0.0-1.8) |
+| LO | --keep-going | 6865 | 4 | 2.0 (0.5-5.1) |
+| K | as main | 7771 | 0 | 0.0 (0.0-1.8) |
+| K | half the long tries keep one button | 7582 | 0 | 0.0 (0.0-1.8) |
+| K | --keep-going | 7110 | 7 | 3.5 (1.4-7.2) |
+| F1-door | as main | 7588 | 12 | 6.0 (3.1-10.5) |
+| F1-door | half the long tries keep one button | 7424 | 7 | 3.5 (1.4-7.2) |
+| F1-door | --keep-going | 6341 | 46 | 23.0 (16.8-30.7) |
+| the three Kraid sets | as main | 22880 | 0 | 0.0 (0.0-0.6) |
+| the three Kraid sets | half the long tries keep one button | 22245 | 0 | 0.0 (0.0-0.6) |
+| the three Kraid sets | --keep-going | 21040 | 12 | 2.0 (1.0-3.5) |
+
+- **Only F1's door is new ground.** G, LO and K are P1's same 136 spots in Kraid's room with other things put into her memory by hand (K: her strong line filled up; LO: a front Ice holder's, about 34 energy; G: F4's items).
+- The first version missed its mark at F4's saves (1 kill in 2M frames): it judged the copy without buttons by all the worker's asks together. Now each ask by itself.
+
+**New ground where it gives nothing** (seed 61):
+
+| spot | saves | way of pressing | tries | M frames | wins | hits landed |
+|---|---|---|---|---|---|---|
+| Zebetites | 1 | main | 3843 | 1.00 | 0 | 1651 |
+| Zebetites | 1 | --keep-going | 3514 | 1.00 | 0 | 1527 |
+| Mother-Brain | 1 | main | 3824 | 1.00 | 0 | 67 |
+| Mother-Brain | 1 | --keep-going | 3477 | 1.00 | 0 | 54 |
+| Beam-door | 11 | main | 7089 | 2.00 | 0 | not counted |
+| Beam-door | 11 | half the long tries keep one button | 7034 | 2.00 | 0 | not counted |
+| Beam-door | 11 | --keep-going | 6903 | 2.00 | 0 | not counted |
+
+- The Long Beam's door says nothing: nobody passed, main neither.
+- **Zebetites and Mother Brain count their hits UP, so the rule doesn't see them.** Letting it look both ways (memory and its mirror) didn't follow those counters either, and near Mother Brain it held on for other bytes: 1,906 tries against 2,360 in the same frames (Zelda 2,430 v 2,608, P1 2,077 v 2,096). Not built.
+- No stored Zelda save stands near a boss. A supply spent that damages nothing (a bomb on a wall, a key) isn't covered: given up.
+
+**Why each part is there** (single tries on starts it was made on; "rose=0" is the version kept, "copy=none" leaves out the replay without buttons):
+
+| rule | PJ: wins a M frames (95%) | ridley: wins a M frames (95%) | p1-ordinary: wins a M frames (95%) | OR3-door: wins a M frames (95%) | P1-door: wins a M frames (95%) |
+|---|---|---|---|---|---|
+| own | 4.0 (1.1-10.2); +0% longer, 0% copies | 1.2 (0.0-7.0); +0% longer, 0% copies | 0.0 (0.0-4.6); +0% longer, 0% copies | 16.0 (10.3-23.8); +0% longer, 0% copies | 4.7 (1.9-9.6); +0% longer, 0% copies |
+| half | 7.0 (2.8-14.4); +0% longer, 0% copies | 10.0 (4.3-19.7); +0% longer, 0% copies | 0.0 (0.0-4.6); +0% longer, 0% copies | 8.0 (4.1-14.0); +0% longer, 0% copies | 4.7 (1.9-9.6); +0% longer, 0% copies |
+| go | 49.0 (36.3-64.8); +9% longer, 6% copies | 61.2 (45.3-81.0); +8% longer, 4% copies | 0.0 (0.0-4.6); +12% longer, 7% copies | 88.7 (74.2-105.1); +13% longer, 7% copies | 24.0 (16.8-33.2); +23% longer, 10% copies |
+| go,copy=none | 19.0 (11.4-29.7); +78% longer, 0% copies | 202.5 (172.5-236.2); +56% longer, 0% copies | 0.0 (0.0-4.6); +75% longer, 0% copies | 56.7 (45.3-70.1); +60% longer, 0% copies | 26.0 (18.5-35.5); +62% longer, 0% copies |
+| go,rose=0 | 58.0 (44.0-75.0); +6% longer, 3% copies | 107.5 (86.0-132.8); +10% longer, 4% copies | 0.0 (0.0-4.6); +4% longer, 4% copies | 74.0 (60.9-89.1); +6% longer, 4% copies | 19.3 (12.9-27.8); +10% longer, 5% copies |
+| go,rose=0,copy=none | 22.0 (13.8-33.3); +78% longer, 0% copies | 182.5 (154.1-214.6); +57% longer, 0% copies | 0.0 (0.0-4.6); +75% longer, 0% copies | 48.7 (38.1-61.2); +63% longer, 0% copies | 20.0 (13.5-28.6); +64% longer, 0% copies |
+
+- A placebo that holds as often, for a random byte, came out like main at five spots. Three falls alike instead of two: F4 0 kills. A quarter, three quarters or "just less" instead of half: about the same.
+- One rule covers red doors about as well as --try-lasts-on in these single tries (72 and 26 passes a million frames v 81 and 25, an earlier version of the rule). That branch stays until this holds in whole archives.
+
+**Price** (tries with and without by turns, same saves, b859a94):
+
+| spot | CPU us a frame, main | with it | times (95%) | steps a try | frames a try | CPU a try | of its CPU: the replay without buttons | of its CPU: watching bytes |
+|---|---|---|---|---|---|---|---|---|
+| Kraid-G | 41.3 | 43.1 | 1.044 (1.017-1.070) | 1.07 | 1.12 | 1.17 | 2.7% | 4.6% |
+| Kraid-K | 45.0 | 46.7 | 1.038 (1.032-1.043) | 1.10 | 1.18 | 1.22 | 2.9% | 4.6% |
+| Kraid-LO | 34.9 | 37.1 | 1.061 (1.035-1.088) | 1.04 | 1.08 | 1.15 | 2.0% | 5.0% |
+| F1-door | 41.8 | 43.4 | 1.038 (1.028-1.051) | 1.11 | 1.18 | 1.23 | 4.3% | 4.2% |
+| P1-ordinary | 34.6 | 35.9 | 1.038 (1.012-1.063) | 1.05 | 1.12 | 1.17 | 2.6% | 5.1% |
+
+- **The CPU mark (1.10) was MISSED in the marked run** of an earlier, slower build, whose arms were played one after another (1.17 and 1.20; one button, which adds no work, 1.09 and 1.10 there).
+- Being hurt: 152 energy lost in 100 steps against 150. A new worker leans left (positions fall that way) for about its first 50 tries.
+- Live equals replayed (13,684 saves), refA and refB unchanged, full suite passed at f19e990.
+
+**Harm in ordinary play:**
+| first shaft, from power-on (the suite's race; two of an hour, declared together beforehand, added up) | |
+|---|---|
+| duels won / lost by --keep-going | 29 / 46 |
+| by the suite's rule | **BAD** (a harmless change shows one 1 time in 20) |
+| slowdown, by the suite's formula | 1.39x (0.98x to 1.99x) |
+| the two races apart | 11 / 28, then 18 / 18 |
+
+- **By the marks this is harm** (mark: BAD by the suite, or HARMLESS only if the range leaves out 1.5x). It can't become the normal way of playing as it is.
+- **Why isn't known.** In single tries from a young archive (OR3 at 22M) it hardly acts: 2,795 tries against 2,870 in the same frames, something followed 60-odd times in them. That doesn't explain 1.4x. The two races differ much, so the size is loose.
+- The first race's table was seen by mistake before the second had ended; the second was played and read as declared.
+- Zelda's Lost Woods race: running when this was written, not in here.
+
+**Not known:** what it is worth in a whole archive in ordinary play; anything in Zelda but its price.
+`trial` had refused the first shaft: a fault of the tool (its two stored wins turned each other away), mended on main since.
+
+## The long Zelda run by the game's own position holds up: all four marks (Dec 24 03:15; tag: 4 pairs, 300M frames each from power-on, seeds 8-11, thinkpad, commit 20875175, marks and stops written before; --game-position stored against none)
+
+| seed | true 16 px spots, with it / without | dungeon rooms, with / without | live saves, with / without | false copies at the end, with / without |
+|---|---|---|---|---|
+| 8 | 11,654 / 7,223 (1.61x) | 32 / 9 | 15,303 / 135,303 | 2.3% / 94.3% |
+| 9 | 8,800 / 7,791 (1.13x) | 30 / 12 | 11,522 / 125,674 | 2.5% / 93.0% |
+| 10 | 8,882 / 7,122 (1.25x) | 31 / 7 | 11,527 / 133,265 | 0.6% / 94.0% |
+| 11 | 12,120 / 6,945 (1.75x) | 42 / 10 | 15,992 / 137,184 | 0.5% / 93.8% |
+
+- **1. Sound map: passed.** At every 60M frames, in every seed: false copies at most 2.5% (mark 5%), merged 0.00% (mark 1%).
+- **2. As far as main: passed.** Geometric mean 1.41x the spots (mark 0.90x; one standard error 1.27-1.56x), and more dungeon rooms in all four seeds.
+- **3. Nothing lost: passed.** 300 of 300 live saves in each run, played from power-on by their buttons, came out the same to the byte of memory; the facts replayed to the live saves. The same for the runs without it.
+- **4. No pile of dead saves: passed.** Dying saves 1.0-1.9% of the live ones at 300M (mark 5%).
+- **No early stop fired**, no crash, and the machine never slept.
+- **Time:** about the same, 2.8-5.8 hours an arm with it, 2.9-5.5 without (seed 11 on slower cores).
+- **What it doesn't say:** nothing about Metroid or Mario over a long run, nothing past 300M frames. Whether any run finished a dungeon wasn't looked at. Two of the four runs with it still held no sword saves at 300M; without it three of four.
+- **The facts** are on the thinkpad, ~/explorer/runs/position-long (0.8 GB); scripts and results in ~/metroid-work/position-simple/long.

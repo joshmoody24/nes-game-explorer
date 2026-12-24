@@ -397,12 +397,12 @@ def copy_lineage(full, target, run, start, frames=None):
 
 
 def live_where(path, passes):
-    """How many of the saves a start (either kind) holds live have a memory that passes."""
+    """How many of the saves a start (either kind) holds live pass: passes(emulator, state)."""
     with closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True)) as start:
         states.use(start)
         states._decompressors.by_dictionary = {0: zstandard.ZstdDecompressor()}
         emulator = Emulator(os.environ["QUICKNES_CORE"], game.current().rom)
-        return sum(bool(passes(emulator.memory(states.unpack(packed)))) for packed, in start.execute("SELECT state FROM states"))
+        return sum(bool(passes(emulator, states.unpack(packed))) for packed, in start.execute("SELECT state FROM states"))
 
 
 def saves_made(path):
