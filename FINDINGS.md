@@ -13562,10 +13562,18 @@ A wall costs about 9-38M frames, 1-7 minutes on 9 busy cores.
 "a fact of the place"; a last check of 2,000 tries where a door lets through 2 in 1,000. Explaining each win once and shrinking came from the research report and replaced most of that weeding.
 
 - **Pairs come out by themselves.** At the cave under 0x7b half the wins needed Link's hearts beside the bombs (most of those Links are dying): bombs alone 7 of 6,000, hearts alone 0, both 26. No list of pairs was tried.
-- **Amounts:** F1's red door, missiles alone, 6,000 tries each: 0 to 4 missiles 0 through, 5: 7, 6: 17, 7: 22, 8: 29, 9: 32.
+- **Amounts,** the thing alone, the same tries for each value:
+
+| wall | tries each | 0 to 4 missiles | 5 | 6 | 7 | 8 | 9 | 10 |
+|---|---|---|---|---|---|---|---|---|
+| P1's red door (0:5,8) | 6,000 | 0 | 32 | 92 | 133 | 158 | 181 | 195 |
+| F1's red door (0:5,26) | 6,000 | 0 | 7 | 17 | 22 | 29 | 32 | 33 |
+
+  Zelda, cave under 0x7b, 20,000 tries each: no bomb 0, one 17, two 22, three 27, four 27.
+
 - **Silent walls:** what 200 random steps can't pass even with the right thing says nothing. The bombed floor at (0:7,18): 0 wins in 100,000 tries.
 
-**At the late front it found no real need.** 439 rooms of P1's fork at 8,137M, 160 tries each; the three walls asked gave only false answers. F4 wasn't finished.
+**At the late front it found no real need.** 439 rooms of P1's fork at 8,137M, 160 tries each; the three walls asked gave only false answers. F4 at 603M, 436 rooms, without byte 815: only two rooms reached unseen ones three times or more, both at a lift, so nothing was asked there.
 
 | false answer | what it is | what catches it |
 |---|---|---|
@@ -13585,4 +13593,4 @@ A wall costs about 9-38M frames, 1-7 minutes on 9 busy cores.
 | 4230 (counts opened red doors) | stays in 24, does nothing in 22 | no, as said beforehand |
 | 263 energy, 4217 missiles, 4216 items, 4215 tanks | stay in all, and change something | yes, as "hers" |
 
-**Not tested:** a second seed for any version 3 wall; a new wall for anything but bombs; asking inside a run; anything that needs more than 200 steps or a held button; F4's fronts.
+**Not tested:** a second seed for any version 3 wall; a new wall for anything but bombs; asking inside a run; anything that needs more than 200 steps or a held button.
