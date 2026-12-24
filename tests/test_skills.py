@@ -62,6 +62,14 @@ def test_half_the_tries_keep_their_habits_whatever_ways_are_added(ways, others):
     assert abs(odd - 200 * others) < 45
 
 
+def test_a_try_told_its_way_goes_it():
+    odds = np.eye(pickable(PRESSES))[HABIT]
+    for seed in range(20):
+        for way, others in (("habits", 0), ("even odds", 1)):
+            _, presses = drawn_try(np.random.default_rng(seed), odds, Settings(skills=FIRE), way)
+            assert ({int(presses.send(np.zeros(300, np.uint8))) for _ in range(200)} != {HABIT}) == others
+
+
 def test_a_try_presses_pieces_to_their_end_and_looks_at_memory_as_it_stands_before_each():
     """A console whose gun SELECT switches: while a piece is held, each SELECT is followed by B, and B alone comes only with the gun on."""
     select = {k for k, press in enumerate(PRESSES) if press & button_mask("SELECT")}

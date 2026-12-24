@@ -111,6 +111,20 @@ def test_a_skill_that_does_less_than_ordinary_presses_is_refused(monkeypatch):
     assert text == damage.NO_SKILL, said
 
 
+def test_health_is_looked_for_on_half_of_the_saves(monkeypatch):
+    text, said = most_damage(monkeypatch, [FIRES], archive(rooms=1, saves=8))
+    assert text is None and "nothing it damages was found" in said
+
+
+@pytest.mark.parametrize("left, a_hit", [(2, 3), (90, 2)])
+def test_a_change_that_is_no_hit_does_no_damage(monkeypatch, left, a_hit):
+    """The byte was nearly 0 before anything hit it, or it falls by what no hit takes."""
+    monkeypatch.setattr(workers, "emulator", Range)
+    state = bytearray(archive().state(0))
+    state[GUN], state[HEALTH] = 1, left
+    assert not any(damage.damage("wait,B", (bytes(state), {HEALTH: {a_hit}}, seed)) for seed in range(20))
+
+
 def test_a_save_that_cant_fire_three_times_isnt_asked(monkeypatch):
     assert most_damage(monkeypatch, [FIRES], archive(ammo=2)) == (None, "nothing it damages was found, from 0 times 3 shots")
 
