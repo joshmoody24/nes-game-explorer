@@ -13130,7 +13130,7 @@ LIFT_ROOM is the pretend lift with the real fault: the weak hold room for 100 mi
 |---|---|---|---|---|---|
 | --proven-health, against main | the same: 198 of 200 never won | the same | the same | **0.77x**, the same | BOSS_PAYS **0.79x**, else the same |
 | main's winner, and beside it the strongest (energy x shots) with the same items but for counters, against main | **all won, 622 tries** | **1.20x** | **1.21x** | 1.11x, **1.26x** | no difference shown |
-| the same, the winner by energy x shots too, against --proven-health | **all won, 652** | **1.35x** | not played | **1.19x, 1.26x** | no difference shown |
+| the same, the winner by energy x shots too, against --proven-health | **all won, 652** | **1.35x** | **1.49x** | **1.19x, 1.26x** | no difference shown |
 | that, and nobody beside the winner, against --proven-health | **199 won, 514** | **1.35x** | not played | **8.8x, 9.0x** | no difference shown |
 
 - **Multiplying is what costs in STRONG_BOSSES,** not the extra save: 281 tries with it and without it.
