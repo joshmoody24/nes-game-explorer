@@ -24,9 +24,9 @@ CUT_FROM, TESTED_ON = 400, 400  # saves, room after room
 PIECES = 14  # the commonest are tried elsewhere
 LAG = 2  # steps left alone after a piece, for what it brings about to show
 FEW = 5  # rooms: fewer that all say yes, a coin does too (seldom_luck)
-# A skill must spend the supply in OFTEN of the new rooms, THAN_LUCK times as often as random buttons. Seen: missiles in 66-89%, 3 to 5 times as often; energy (by
-# walking into something) in at most 12%; in made-up games where any button does as well, at most 1.2 times as often as random buttons.
-OFTEN, THAN_LUCK = 1 / 3, 2
+# Where the supply can be spent at all, a skill must do it more often than not, and THAN_LUCK times as often as random buttons.
+# Seen: missiles 84-94%, 3.3 to 5 times as often; energy (by walking into something) passed one bar or the other (65% against 31%, 19% against 2%), never both.
+OFTEN, THAN_LUCK = 1 / 2, 3
 
 
 def learned(archive, byte, rng, map_):
@@ -48,13 +48,13 @@ def learned(archive, byte, rng, map_):
     asked = sorted((piece for piece in pieces if piece), key=lambda piece: (-pieces[piece], len(piece)))[:PIECES]
     tried = [tried_from(saves + left(saves), byte, asked, rng, map_) for saves in others]
     if few_rooms(tried):
-        return "", f"too few rooms to say: it falls by itself in all but {' and '.join(str(len({room for room, *_ in found})) for found in tried)}"
+        return "", f"too few rooms to say: {' and '.join(str(len({room for room, *_ in found})) for found in tried)} where buttons spent it"
     learn, check = (Tried(*map(np.array, zip(*found))) for found in tried)
     rule = when_to_press(learn, check, np.array([len(piece) for piece in asked]))
     by_rule = lambda column: np.select([held(check, b, v) for b, v, _ in rule], [column[:, k] for *_, k in rule])
     share, by_luck = room_share(by_rule(check.works), check.room), room_share(by_rule(check.luck), check.room)
     text = written([((b, v) if b is not None else None, asked[k]) for b, v, k in rule])
-    said = f"{text} spends it from {share:.0%} of the saves of {len(set(check.room))} other rooms, random buttons from {by_luck:.0%}"
+    said = f"{text} spends it from {share:.0%} of the saves of {len(set(check.room))} other rooms where any buttons did, random ones from {by_luck:.0%}"
     return (text, said) if share >= OFTEN and share >= THAN_LUCK * by_luck else ("", f"not taken: {said}")
 
 
@@ -63,7 +63,7 @@ Tried = collections.namedtuple("Tried", "room memory works luck")
 
 
 def tried_from(saves, byte, pieces, rng, map_):
-    """What a Tried is made of, for each of saves (room, state) in which the supply doesn't fall by itself."""
+    """What a Tried is made of, for each of saves (room, state) that spent_by says something of."""
     found = map_(functools.partial(spent_by, byte, pieces), [(state, rng.integers(1 << 30)) for _, state in saves])
     return [(room, *each) for (room, _), each in zip(saves, found) if each]
 
@@ -152,8 +152,8 @@ def left_by(byte, piece, state):
 
 
 def spent_by(byte, pieces, asked):
-    """(memory at a state, by piece whether it spends byte from there, by piece whether as many random buttons do), or None where it falls by itself or none is
-    held. asked: the state, a seed."""
+    """(memory at a state, by piece whether it spends byte from there, by piece whether as many random buttons do), or None where that says nothing: none is held,
+    it falls by itself, or no buttons tried spend it. asked: the state, a seed."""
     import workers
     state, seed = asked
     memory = workers.emulator().memory(state)
@@ -161,7 +161,9 @@ def spent_by(byte, pieces, asked):
         return None
     rng = np.random.default_rng(seed)
     spends = lambda piece: falls_at(byte, state, piece) is not None
-    return memory, [spends(piece) for piece in pieces], [spends([PRESSES[button] for button in rng.integers(pickable(PRESSES), size=len(piece))]) for piece in pieces]
+    works = [spends(piece) for piece in pieces]
+    luck = [spends([PRESSES[button] for button in rng.integers(pickable(PRESSES), size=len(piece))]) for piece in pieces]
+    return (memory, works, luck) if any(works + luck) else None
 
 
 def when_to_press(learn, check, lengths):

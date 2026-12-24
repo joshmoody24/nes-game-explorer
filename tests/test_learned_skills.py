@@ -86,7 +86,25 @@ def test_it_learns_to_switch_the_gun_on_and_not_to_switch_it_off_again(monkeypat
 @pytest.mark.parametrize("works", [lambda room: room == 0, lambda room: room in (0, 1), lambda room: room % 5 == 0])
 def test_a_piece_that_spends_it_in_few_of_the_rooms_isnt_taken(monkeypatch, works):
     text, said = learned(monkeypatch, Console(works), archive())
-    assert text == "" and "%" in said or "none of" in said
+    assert text == "" and said.startswith(("too few rooms to say", "none of"))
+
+
+def test_rooms_where_it_cant_be_spent_at_all_dont_speak_against_a_skill(monkeypatch):
+    text, said = learned(monkeypatch, Console(lambda room: room % 4 == 0), archive(rooms=100, saves=5))
+    assert text and " from 100% " in said
+
+
+class Moods(Console):
+    """Which of five buttons, pressed alone, costs a round is up to more bytes together than a condition reads."""
+
+    def run(self, mask, frames):
+        button = ("A", "B", "SELECT", "UP", "DOWN")[int(np.frombuffer(self.ram, np.uint8)[100:110].sum()) % 5]
+        self.ram[AMMO] -= mask == 1 << BUTTONS[button]
+
+
+def test_a_skill_works_more_often_than_not_where_it_can(monkeypatch):
+    text, said = learned(monkeypatch, Moods(), archive())
+    assert text == "" and "not taken" in said
 
 
 def test_too_few_saves_or_nobody_holding_any_is_said_as_such(monkeypatch):
