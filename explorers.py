@@ -55,12 +55,10 @@ class Settings:
     # Below 1 is finer than BLOCK: 0.5 is 8 px.
     place_grain: float = 1.0
     odd_tries: bool = False  # half the tries drop their line's habits: half of those hold one random button, half draw at even odds; a find still inherits the line's
-    skills: str = ""  # pieces of buttons by their effect (skills.py), as printed by the tool that learned them from a run's own saves: a way for tries to press (way_to_press)
+    learn_skills: bool = False  # what spends a proven supply is learned (learned_skills.py), and tries may press it as one button (drawn_try)
+    skills: str = ""  # the skills learned so far (skills.py)
 
-    def __post_init__(self):
-        skills.read(self.skills)  # a text no try could press is refused here, not in a worker
-
-FOUND_IN_PLAY = ("hoard_list", "player_bytes", "player_y_screen", "player_x_scrolled")  # Settings a run finds by itself: no options
+FOUND_IN_PLAY = ("hoard_list", "skills", "player_bytes", "player_y_screen", "player_x_scrolled")  # Settings a run finds by itself: no options
 
 
 def place_of_state(emulator, state, settings):
@@ -326,10 +324,32 @@ def beaten_at_end(emulator, state, room, changed, died):
     return won, frames
 
 
-def way_to_press(settings, rng):
-    """How a try draws its buttons: by its line's habits in half of the tries, and in the other half by one of the ways the settings add, each as often."""
+def drawn_try(rng, odds, settings):
+    """(how many steps a try takes, what it presses at each, a generator that is sent the memory before it). Half of the tries press by their line's odds;
+    the other half by one of the ways the settings add, each as often."""
+    button = rng.choice(len(odds), p=odds)
+    stay = GAME.repeat_probability - rng.random() * GAME.repeat_spread
+    steps = settings.steps_per_segment * (GAME.long_try_factor if rng.random() < GAME.long_try_share else 1)
     others = ["even odds", "one button held"] * settings.odd_tries + ["skills"] * bool(settings.skills)
-    return rng.choice(["habits"] * len(others) + others) if others else "habits"
+    way = rng.choice(["habits"] * len(others) + others) if others else "habits"
+    if way != "habits":
+        odds = np.full(len(odds), 1 / len(odds))
+        button = rng.choice(len(odds))
+    presses = held_and_drawn(rng, odds, button, 1 if way == "one button held" else stay, skills.read(settings.skills) if way == "skills" else ())
+    next(presses)
+    return steps, presses
+
+
+def held_and_drawn(rng, odds, button, stay, known=()):
+    """A button at each step: the last one again with chance stay, else one drawn by odds. With skills known, half of the buttons drawn carry one, which is
+    pressed again and again for as long as the button is held, each time to its end."""
+    drawn = lambda: known[rng.integers(len(known))] if known and rng.random() < 0.5 else None
+    skill, memory = drawn(), (yield)
+    while True:
+        if rng.random() > stay:
+            button, skill = rng.choice(len(odds), p=odds), drawn()
+        for press in skills.pressed(skill, button, memory) if skill else (button,):
+            memory = yield press
 
 
 def explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position=None, start_style=None, anchors=None):
@@ -353,33 +373,17 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     choices = pickable(buttons)
     inherited = np.zeros(choices) if start_style is None else np.resize(style_values(start_style), choices)
     style = inherited + rng.normal(0, GAME.style_mutation, choices)
-    odds = odds_of(style)
-    action = rng.choice(choices, p=odds)
+    steps, presses = drawn_try(rng, odds_of(style), settings)
     stale = 0
     idle_steps = 0
     assert start_position is not None or settings.place_grain == 1, "only a BLOCK-wide place stands for an exact position (--place-grain)"
     position = start_position if start_position is not None else position_of(start_place, emulator.scroll(start_state))
     camera = Reckoning(emulator, start_state, position, {} if anchors is None else anchors)
     pressed = bytearray()
-    repeat_probability = GAME.repeat_probability - rng.random() * GAME.repeat_spread
-    length = settings.steps_per_segment * (GAME.long_try_factor if rng.random() < GAME.long_try_share else 1)
-    way = way_to_press(settings, rng)
-    if way != "habits":
-        odds = np.full(choices, 1 / choices)
-        action = rng.choice(choices)
-    if way == "one button held":
-        repeat_probability = 1
-    presser = skills.Presser(skills.read(settings.skills)) if way == "skills" else None
-    if presser:
-        presser.drawn(rng)
-    for step in range(length):
-        if not (presser and presser.left) and rng.random() > repeat_probability:
-            action = rng.choice(choices, p=odds)
-            if presser:
-                presser.drawn(rng)
-        starts = idle_steps >= GAME.idle_steps and presses_start(idle_steps, pickups.waiting, step - pickups.frozen_since)  # see the idle check below
-        press = len(buttons) - 1 if starts else presser.press(action, start_memory if previous_memory is None else previous_memory) if presser else action
-        if starts:
+    for step in range(steps):
+        press = presses.send(start_memory if previous_memory is None else previous_memory)
+        if idle_steps >= GAME.idle_steps and presses_start(idle_steps, pickups.waiting, step - pickups.frozen_since):  # see the idle check below
+            press = len(buttons) - 1
             camera.lose()
             idle_steps, pickups.waiting = 0, []
         emulator.run(buttons[press], FRAMES_PER_STEP)
@@ -484,8 +488,8 @@ def worker(connection, settings, seed, index):
         if profile:
             profile.enable()
             done += 1
-        start, start_state, start_path_length, start_place, start_position, start_style, snapshot, updates, hoard_list, anchor_updates = task
-        settings = dataclasses.replace(settings, hoard_list=hoard_list)
+        start, start_state, start_path_length, start_place, start_position, start_style, snapshot, updates, hoard_list, skills_known, anchor_updates = task
+        settings = dataclasses.replace(settings, hoard_list=hoard_list, skills=skills_known)
         if snapshot:  # the archive's log so far (shared_places), and from now on only what follows it
             known = shared_places.Known(snapshot)
         for place, visit in updates:
@@ -519,7 +523,7 @@ class Explorers:
         self._updates_sent = [0] * count
         self._anchors_sent = [0] * count
         self.count = count
-        self.hoard_list = settings.hoard_list
+        self.hoard_list, self.skills = settings.hoard_list, settings.skills  # as every task tells its worker
         shared_places.remove_orphans(SNAPSHOTS)
         atexit.register(self._remove_snapshots)  # /dev/shm is memory: an explorer stopped mid-chunk mustn't leave them
         self._snapshots, self._unshared = {}, [False] * count  # snapshot number -> path
@@ -562,7 +566,7 @@ class Explorers:
         batch = updates[sent:sent + UPDATES_PER_TASK]
         anchors = anchor_log[self._anchors_sent[worker_index]:]
         self._connections[worker_index].send((start, start_state, start_path_length, start_place, start_position, start_style, snapshot, batch,
-                                              self.hoard_list, anchors))
+                                              self.hoard_list, self.skills, anchors))
         self._updates_sent[worker_index] = sent + len(batch)
         self._anchors_sent[worker_index] += len(anchors)
 

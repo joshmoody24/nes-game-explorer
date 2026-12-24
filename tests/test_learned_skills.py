@@ -94,3 +94,36 @@ def test_among_ten_thousand_bytes_that_say_nothing_a_condition_is_seldom_found()
         memory, order = rng.integers(8, size=(300, 10_000), dtype=np.uint8), rng.permutation(300)
         found += len(learned_skills.when_to_press(memory, 1.0 * (rng.random((300, 5)) < [0.5, 0.45, 0.4, 0.3, 0.2]), order[::2], order[1::2])) > 1
     assert found <= 6  # each search gets one try at 5%
+
+
+def relearned(monkeypatch, proven, asked, known, finds):
+    import contextlib
+    import go_explore
+    notes, learned_now = [], []
+    monkeypatch.setattr(learned_skills, "learned", lambda archive, byte, rng, map_: learned_now.append(byte) or (finds.get(byte, ""), "said"))
+    run = types.SimpleNamespace(supply_verdicts=types.SimpleNamespace(proven=lambda: set(proven)))
+    explorers = types.SimpleNamespace(spare=lambda: contextlib.nullcontext(types.SimpleNamespace(map=map)))
+    now = go_explore.relearn_skills(run, explorers, asked, known, None, lambda *what: notes.append(what))
+    return now, notes, learned_now
+
+
+def test_a_supply_is_learned_when_it_is_asked_anew_or_new_and_forgotten_once_no_longer_proven(monkeypatch):
+    now, notes, learned_now = relearned(monkeypatch, proven=[1, 2, 3], asked=[2, 9], known={1: "A", 2: "B", 4: "DOWN"}, finds={2: "SELECT,B", 3: ""})
+    assert learned_now == [2, 3]  # 1 wasn't asked, 9 isn't proven
+    assert now == {1: "A", 2: "SELECT,B", 3: "", 4: ""} and sorted(notes) == [(2, "SELECT,B"), (3, ""), (4, "")]
+    assert learned_skills.together(now) == "A;SELECT,B"
+
+
+def test_a_supply_that_nothing_was_found_for_isnt_learned_again_before_it_is_asked_again(monkeypatch):
+    assert relearned(monkeypatch, proven=[3], asked=[], known={3: ""}, finds={3: "B"}) == ({3: ""}, [], [])
+
+
+def test_a_resume_and_a_fork_go_on_with_the_skills_the_run_had_last(tmp_path):
+    import facts
+    connection = facts.connect(tmp_path / "facts.sqlite")
+    run = facts.new_run(connection, "test")
+    with connection:
+        connection.executemany("INSERT INTO skills (run, chunk, byte, at_frames, text) VALUES (?, ?, ?, ?, ?)", [(run, 0, 5, 10, "B"), (run, 0, 6, 10, "A"), (run, 1, 5, 20, ""), (run, 2, 6, 30, "DOWN")])
+    fork = facts.new_run(connection, "a fork", parent_run=run)
+    assert facts.skills(connection, run) == facts.skills(connection, fork) == {5: "", 6: "DOWN"}
+    assert facts.skills(connection, facts.new_run(connection, "another")) == {}

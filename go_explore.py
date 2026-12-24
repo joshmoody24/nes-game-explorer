@@ -13,6 +13,7 @@ import os
 import argparse
 import ctypes
 import dataclasses
+import functools
 import hashlib
 
 import facts
@@ -24,6 +25,7 @@ from finds import found_something, take_in
 from journal import Journal
 from routes import ROOT
 import json
+import learned_skills
 import memory_use
 import shutil
 import signal
@@ -388,7 +390,7 @@ def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_p
     adopt_hoarded read (None: unchanged)."""
     started = time.perf_counter()
     items = items_with(inherited, archive.tally, freezes, in_play)
-    junk, proven = (), None
+    junk, proven, asked = (), None, set()
     if archive.tally is not None and archive.tally["steps"]:
         # Acquired bytes too unless they're items: counters a pickup raised passed unjudged (audit Dec 16: N2's 1337, 1349, 1350).
         spendables = ({int(b) for b in hoard.learn(archive.tally, (), spent_ratio=0 if proven_stays else None)}
@@ -396,7 +398,7 @@ def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_p
         gained = hoard.byte_roles(archive.tally)[1]
         must_prove = {b for b in spendables if not gained[b]} if proven_stays else None
         with explorers.spare() as pool:
-            junk, said = archive.supply_verdicts.judge(len(archive.places), spendables, supplies.supply_test(emulator, settings, archive, rng, pool.map, must_prove))
+            junk, asked, said = archive.supply_verdicts.judge(len(archive.places), spendables, supplies.supply_test(emulator, settings, archive, rng, pool.map, must_prove))
             proven = archive.supply_verdicts.proven() & spendables if proven_stays else None
             said = [f"supply rules: {line}" for line in said]
         for line in said:
@@ -414,7 +416,25 @@ def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_p
     settings, added = adopt_hoarded(archive, hoard_list, settings, emulator)
     if changed:
         explorers.relearned(hoard_list, archive.worker_log.updates)
-    return settings, {"relearned": hoard_list, "changed": changed, "steps": archive.tally["steps"], "seconds": round(time.perf_counter() - started, 2)}, added
+    return settings, {"relearned": hoard_list, "asked": sorted(asked), "changed": changed, "steps": archive.tally["steps"], "seconds": round(time.perf_counter() - started, 2)}, added
+
+
+def relearn_skills(archive, explorers, asked, known, rng, note):
+    """What spends each proven supply (known: {byte: its text, "" where none was found}), learned anew for those the judge asked this time or that were
+    never learned; one that is no longer proven has none. note(byte, text) for each that changed."""
+    proven = archive.supply_verdicts.proven()
+    texts = {byte: "" for byte in known if byte not in proven}
+    if due := sorted(byte for byte in proven if byte in asked or byte not in known):
+        started = time.perf_counter()
+        with explorers.spare() as pool:
+            for byte in due:
+                texts[byte], said = learned_skills.learned(archive, byte, rng, functools.partial(pool.map, chunksize=8))
+                print(f"skill, to spend {byte}: {said}", file=sys.stderr, flush=True)
+        print(f"skills learned in {time.perf_counter() - started:.0f}s", file=sys.stderr, flush=True)
+    for byte, text in texts.items():
+        if known.get(byte) != text:
+            note(byte, text)
+    return known | texts
 
 
 @dataclass
@@ -613,6 +633,7 @@ class Policy:
     proven_stays: bool
     item_age: bool
     odd_tries: bool
+    learn_skills: bool
     keep_saves: int
     keep_rule: str = keep.RULE  # older runs pinned older rules (keep.rule_of)
 
@@ -689,7 +710,8 @@ def explore_chunk(explorer, args, run_dir):
     """One chunk: args' --minutes (or --max-frames, --segments) of exploring from the archive, its facts written at the end."""
     connection, emulator, run, resumed_run, start, archive = (explorer.connection, explorer.emulator, explorer.run, explorer.resumed_run,
                                                                explorer.start, explorer.archive)
-    settings = dataclasses.replace(explorer.settings, hoard_list=archive.hoard_list)
+    known_skills = facts.skills(connection, run) if explorer.settings.learn_skills else {}
+    settings = dataclasses.replace(explorer.settings, hoard_list=archive.hoard_list, skills=learned_skills.together(known_skills))
     probed = archive.in_play is None  # once per run: afterwards the facts and a long-lived archive keep them
     if probed:
         archive.in_play = dict.fromkeys(sorted(changed_while_idle(emulator, start)), 0)
@@ -799,6 +821,11 @@ def explore_chunk(explorer, args, run_dir):
                                                       rng=np.random.default_rng(frames), proven_stays=policy.proven_stays)
                 learned_at = frames
                 journal.hoarding(archive.hoard_list, frames, added)
+                if settings.learn_skills:
+                    known_skills = relearn_skills(archive, explorers, event["asked"], known_skills, np.random.default_rng([frames, 1]),
+                                                  lambda byte, text: journal.skill(byte, text, frames))
+                    settings = dataclasses.replace(settings, skills=learned_skills.together(known_skills))
+                    explorers.skills = settings.skills
                 metrics.write(json.dumps({"frames": frames} | event) + "\n")  # run.py drops stdout
             if now - last_log > LOG_EVERY_SECONDS:
                 line = metrics_line(now)

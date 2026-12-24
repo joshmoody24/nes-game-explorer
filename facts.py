@@ -39,6 +39,7 @@ acquisitions  a byte's value new beside everything its worker had seen and the r
 chunk_codes   what each of a run's chunks ran on: the code (short git SHA, run.py), the emulator core (its file, whose
               nix store path names the build; journal.py) and keep_rule, how its saves were kept (keep.py; NULL: by the rule
               in the run's policy). Only a fork by copy (fork.py) has chunks of different rules.
+skills        what spends a proven supply (byte), each time that changed (skills.py; learned_skills.py; empty: nothing found), with --learn-skills.
 dictionaries  zstd dictionaries states are packed with (states.py), named by their id; shared by all runs.
 blocks        the saves, tries, retirements and labels of runs since Dec 22, a column of many rows at a time, compressed
               (packed.py): a tenth of their size as rows, and written once with no index to rewrite. chunk's rows from key
@@ -105,6 +106,7 @@ TABLES = {
     "acquisitions": {"run": "INTEGER", "chunk": "INTEGER", "row": "INTEGER", "byte": "INTEGER", "value": "INTEGER",
                      "at_frames": "INTEGER"},
     "outside_pickups": {"run": "INTEGER", "byte": "INTEGER", "at_frames": "INTEGER"},
+    "skills": {"run": "INTEGER", "chunk": "INTEGER", "byte": "INTEGER", "at_frames": "INTEGER", "text": "TEXT"},
     "chunk_codes": {"run": "INTEGER", "chunk": "INTEGER", "code": "TEXT", "core": "TEXT", "keep_rule": "TEXT"},
     "blocks": {"run": "INTEGER", "table": "TEXT", "id": "INTEGER", "column": "TEXT", "chunk": "INTEGER", "rows": "INTEGER",
                "first": "INTEGER", "last": "INTEGER", "data": "BLOB"},
@@ -602,6 +604,15 @@ def anchors(connection, run):
     """[(look, origin)] of the run's anchors in the order adopted (origin None: found ambiguous)."""
     import ast
     return [(look, ast.literal_eval(origin)) for look, origin in connection.execute("SELECT look, origin FROM anchors WHERE run = ? ORDER BY rowid", (run,))]
+
+
+def skills(connection, run):
+    """{supply byte: the text of the skill that spends it} as the run last had them; a fork that has learned none yet has those of the run it goes on from."""
+    if not _has(connection, "table", "skills"):  # facts from before Dec 23
+        return {}
+    found = dict(connection.execute("SELECT byte, text FROM skills WHERE run = ? ORDER BY rowid", (run,)).fetchall())
+    parent = None if found else parent_run(connection, run)
+    return found if parent is None else skills(connection, parent)
 
 
 def latest_hoarding(connection, run):

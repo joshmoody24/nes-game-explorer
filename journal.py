@@ -36,8 +36,8 @@ class Journal:
         self.first_new_row = first_new_row = facts.next_key(connection, run, "saves")
         self.hoarding_id, self.hoard_list = facts.latest_hoarding(connection, run)
         self.hoard_list = self.hoard_list if self.hoarding_id is not None else None
-        self.rows = {table: [] for table in ("saves", "tries", "retirements", "labels", "hoardings", "anchors", "acquisitions", "outside_pickups")}
-        self.kept = ("saves", "tries", "hoardings", "acquisitions", "anchors") if fork else tuple(self.rows)
+        self.rows = {table: [] for table in ("saves", "tries", "retirements", "labels", "hoardings", "anchors", "acquisitions", "outside_pickups", "skills")}
+        self.kept = ("saves", "tries", "hoardings", "acquisitions", "anchors", "skills") if fork else tuple(self.rows)
         self.blocks = []  # rows packed so far (facts.Block)
         self.retired_before = []  # retired saves of earlier chunks: their states leave the facts
         self.unlabeled = []
@@ -97,6 +97,10 @@ class Journal:
     def outside(self, changed, at):
         """Bytes seen changing outside a pickup at the run's frame count at (Archive.in_play): not item bytes, in the run's later chunks too."""
         self.rows["outside_pickups"] += [(self.run, int(b), at) for b in sorted(changed)]
+
+    def skill(self, byte, text, frames):
+        """What spends the supply byte from now on, "": nothing known."""
+        self.rows["skills"].append((self.run, self.chunk, byte, self.frames(frames), text))
 
     def acquired(self, row, byte, value, frames):
         self.rows["acquisitions"].append((self.run, self.chunk, row, byte, value, self.frames(frames)))

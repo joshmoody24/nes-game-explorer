@@ -1,54 +1,97 @@
+import dataclasses
+
 import numpy as np
 import pytest
 
+import explorers
 import skills
-from controls import actions
+from controls import actions, pickable
 from emulator import button_mask
-from explorers import Settings, way_to_press
+from explorers import Settings, drawn_try
+from test_bare_ward import tried
 
 PRESSES = actions(True)
 FIRE = "270=1?B:SELECT,B"
+FIRES = skills.read(FIRE)[0]
 
 
-def pressed(text, button, memory, steps):
-    presser = skills.Presser(skills.read(text))
-    presser.skill = presser.skills[0]
-    return [PRESSES[presser.press(PRESSES.index(button_mask(*button)), memory)] for _ in range(steps)]
-
-
-def test_a_skill_presses_the_piece_whose_byte_has_its_value_and_looks_again_each_time():
+def pressed(text, button, gun_on=0):
     memory = np.zeros(300, np.uint8)
-    assert pressed(FIRE, (), memory, 4) == [button_mask("SELECT"), button_mask("B")] * 2
-    memory[270] = 1
-    assert pressed(FIRE, (), memory, 2) == [button_mask("B")] * 2
+    memory[270] = gun_on
+    return [PRESSES[k] for k in skills.pressed(skills.read(text)[0], PRESSES.index(button_mask(*button)), memory)]
 
 
-def test_the_try_keeps_its_direction_and_its_jump_where_a_press_has_both():
-    memory = np.zeros(300, np.uint8)
-    assert pressed(FIRE, ("LEFT", "A"), memory, 2) == [button_mask("LEFT", "SELECT"), button_mask("LEFT", "A", "B")]
-    assert pressed("DOWN", ("LEFT",), memory, 1) == [button_mask("DOWN")]
+def test_a_skill_presses_the_piece_whose_byte_has_its_value():
+    assert pressed(FIRE, ()) == [button_mask("SELECT"), button_mask("B")]
+    assert pressed(FIRE, (), gun_on=1) == [button_mask("B")]
 
 
-def test_half_of_the_buttons_drawn_carry_a_skill():
-    presser, rng = skills.Presser(skills.read(f"{FIRE};DOWN")), np.random.default_rng(0)
-    drawn = [presser.drawn(rng) or presser.skill for _ in range(400)]
-    assert 160 < sum(skill is None for skill in drawn) < 240 and all(any(skill is known for skill in drawn) for known in presser.skills)
+def test_the_try_keeps_its_direction_and_its_jump_where_the_piece_names_none_and_a_press_has_both():
+    assert pressed(FIRE, ("LEFT", "A")) == [button_mask("LEFT", "SELECT"), button_mask("LEFT", "A", "B")]
+    assert pressed("DOWN,wait", ("LEFT",)) == [button_mask("DOWN"), 0]
+    assert pressed("A,wait,A", ("A",)) == [button_mask("A"), 0, button_mask("A")]  # let go between, or it's one press
 
 
-def test_two_steps_of_a_piece_without_buttons_press_nothing():
-    assert skills.read("-,-,DOWN+B") == (((None, (0, 0, button_mask("DOWN", "B"))),),)
-
-
-@pytest.mark.parametrize("text", ["270=1?B", "SELECT,B:270=1?B", "UP+DOWN", "SELECT+B"])
-def test_a_text_no_try_could_press_is_refused_with_the_settings(text):
+@pytest.mark.parametrize("text", [";", "B;", "270?B:SELECT,B", "270=300?B:DOWN", "-1=1?B:DOWN", "270=1=2?B:DOWN", "270=1?B", "SELECT,B:270=1?B", "UP+DOWN", "SELECT+B", "START", "SHOOT"])
+def test_a_text_no_try_could_press_is_refused(text):
     with pytest.raises(ValueError):
-        Settings(skills=text)
+        skills.read(text)
 
 
-@pytest.mark.parametrize("settings, others", [({}, set()), ({"odd_tries": True}, {"even odds", "one button held"}), ({"skills": FIRE}, {"skills"}),
-                                              ({"odd_tries": True, "skills": FIRE}, {"even odds", "one button held", "skills"})])
-def test_half_the_tries_keep_their_habits_whatever_ways_are_added_and_those_share_the_rest(settings, others):
-    rng = np.random.default_rng(0)
-    ways = [way_to_press(Settings(**settings), rng) for _ in range(1200)]
-    assert set(ways) == {"habits"} | others
-    assert all(abs(ways.count(way) - 600 / len(others)) < 80 for way in others) and (not others or abs(ways.count("habits") - 600) < 80)
+@pytest.mark.parametrize("text", [FIRE, "976=11?wait,wait,B:270=1?B:SELECT,B", "LEFT+A,wait,DOWN"])
+def test_a_skill_reads_back_as_it_was_written(text):
+    assert skills.written(skills.read(text)[0]) == text
+
+
+HABIT = 6
+
+
+def the_presses(settings, seed, memories):
+    """What one try presses at each step when it finds these memories."""
+    odds = np.zeros(pickable(PRESSES))
+    odds[HABIT] = 1
+    _, presses = drawn_try(np.random.default_rng(seed), odds, settings)
+    return [int(presses.send(memory)) for memory in memories]
+
+
+@pytest.mark.parametrize("ways, others", [({}, 0), ({"odd_tries": True}, 1), ({"skills": FIRE}, 1), ({"odd_tries": True, "skills": FIRE}, 1)])
+def test_half_the_tries_keep_their_habits_whatever_ways_are_added(ways, others):
+    odd = sum(set(the_presses(Settings(**ways), seed, [np.zeros(300, np.uint8)] * 40)) != {HABIT} for seed in range(400))
+    assert abs(odd - 200 * others) < 45
+
+
+def test_a_try_presses_pieces_to_their_end_and_looks_at_memory_as_it_stands_before_each():
+    """A console whose gun SELECT switches: while a piece is held, each SELECT is followed by B, and B alone comes only with the gun on."""
+    select = {k for k, press in enumerate(PRESSES) if press & button_mask("SELECT")}
+    fire = {k for k, press in enumerate(PRESSES) if press & button_mask("B")}
+    whole = alone = 0
+    for seed in range(200):
+        odds = np.zeros(pickable(PRESSES))
+        odds[0] = 1  # even odds draw SELECT and B too: only what follows a skill's own draw is asked
+        gun, before, memory = 0, None, np.zeros(300, np.uint8)
+        presses = explorers.held_and_drawn(np.random.default_rng(seed), odds, 0, 0.9, (FIRES,))
+        next(presses)
+        for _ in range(60):
+            memory[270] = gun
+            press = int(presses.send(memory))
+            if before in select:
+                assert press in fire
+                whole += 1
+            elif press in fire:
+                assert gun
+                alone += 1
+            gun ^= press in select
+            before = press
+    assert whole > 50 and alone > 500
+
+
+def test_a_real_try_presses_its_skill_and_what_it_finds_still_inherits_its_lines_habits():
+    habits = np.full(pickable(PRESSES), -20, np.float16)
+    habits[HABIT] = 0
+    down = PRESSES.index(button_mask("DOWN"))
+    settings = Settings(skills="DOWN,wait,DOWN")
+    tries = [tried(settings, seed, habits.tobytes()) for seed in range(12)]
+    assert any(bytes([down, 0, down] * 3) in segment.actions for segment in tries)
+    assert any(set(segment.actions) == {HABIT} for segment in tries)
+    assert all(np.frombuffer(segment.style, np.float16).argmax() == HABIT for segment in tries)
+    assert [segment.actions for segment in tries] == [tried(dataclasses.replace(settings), seed, habits.tobytes()).actions for seed in range(12)]

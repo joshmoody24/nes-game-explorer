@@ -32,7 +32,7 @@ FIRED, HURT = says(B=ALONE[True]), says(less_of_it=LESS_IS["worse"])
 def test_a_bytes_answers_add_up_to_a_verdict(judgings, verdict):
     evidence = Evidence()
     for k, answered in enumerate(judgings):
-        junk, _ = evidence.judge(2 ** k, [5], lambda listed: {5: answered})
+        junk, asked, _ = evidence.judge(2 ** k, [5], lambda listed: {5: answered})
     assert evidence.verdict(5) == verdict and junk == ({5} if verdict == "junk" else set())
 
 

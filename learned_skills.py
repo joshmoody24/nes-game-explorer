@@ -15,7 +15,7 @@ import game
 from controls import FRAMES_PER_STEP, actions, pickable
 from emulator import BUTTONS, TURBO
 from places import room_of
-from skills import INDEX
+from skills import INDEX, written
 from supplies import even_odds
 
 PRESSES = actions(True)
@@ -51,9 +51,14 @@ def learned(archive, byte, rng, map_):
     rule = when_to_press(memory, works / [len(piece) for piece in asked], order[::2], order[1::2])
     pressed = np.select([memory[:, b] == v for b, v, _ in rule[:-1]], [works[:, k] for *_, k in rule[:-1]], works[:, rule[-1][2]]) if len(rule) > 1 else works[:, rule[0][2]]
     share, by_luck = pressed[order[1::2]].mean(), luck.mean()
-    text = ":".join((f"{b}={v}?" if b is not None else "") + ",".join(map(spelled, asked[k])) for b, v, k in rule)
+    text = written([((b, v) if b is not None else None, asked[k]) for b, v, k in rule])
     said = f"{text} spends it from {share:.0%} of {len(tried) // 2} saves it wasn't learned from, random buttons from {by_luck:.0%}"
     return (text, said) if share >= OFTEN and share >= THAN_LUCK * by_luck else ("", f"not taken: {said}")
+
+
+def together(known):
+    """One text for skills.read of {byte: the text of what spends it, or ""}."""
+    return ";".join(filter(None, known.values()))
 
 
 def holders(archive, byte, rng):
@@ -145,6 +150,3 @@ def when_to_press(memory, rates, learn, check):
             return rule
         rule, now = [(int(varies[column]), int(value), int(piece)), *rule], now + gain
 
-
-def spelled(press):
-    return "+".join(name for name, bit in BUTTONS.items() if press >> bit & 1) or "-"

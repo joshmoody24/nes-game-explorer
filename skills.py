@@ -1,57 +1,54 @@
 """
-Skills: pieces of buttons known by what they bring about, each with when to press which. A try may press one as if it were a button
-(explorers.explore, --skills). As text: "270=1?B:SELECT,B" presses B when memory byte 270 is 1, else SELECT and then B; ";" parts skills,
-"," steps, "+" the buttons of one step, "-" is a step without any.
+Skills: pieces of buttons known by what they bring about, each with when to press which (learned_skills.py finds them). A try presses one as if it
+were a button (explorers.held_and_drawn). As text: "270=1?B:SELECT,B" presses B when memory byte 270 is 1, else SELECT and then B. ";" parts
+skills, ":" their pieces, "," the steps of one, "+" the buttons of a step, and "wait" is a step without any.
 """
 import functools
+import re
 
-from controls import actions
+from controls import actions, pickable
 from emulator import BUTTONS, TURBO, button_mask
 
-PRESSES = actions(True)
-INDEX = {mask: k for k, mask in enumerate(PRESSES)}
-DIRECTIONS = button_mask("LEFT", "RIGHT", "UP", "DOWN")
-JUMP = button_mask("A")
+PRESSES = actions(True)[:pickable(actions(True))]
+INDEX = {press: k for k, press in enumerate(PRESSES)}
+WAIT = "wait"
+DIRECTIONS, JUMP = button_mask("LEFT", "RIGHT", "UP", "DOWN"), button_mask("A")
+PIECE = re.compile(r"(?:(\d+)=(\d+)\?)?([^?=]+)")
 
 
 @functools.cache
 def read(text):
     """The skills of a text, each ((byte, value) or None, (button mask of each step, ...)) by piece: the first whose byte has its value counts."""
-    skills = tuple(tuple(_piece(part) for part in skill.split(":")) for skill in text.split(";") if skill)
+    skills = tuple(tuple(_piece(part, text) for part in skill.split(":")) for skill in text.split(";")) if text else ()
     for skill in skills:
-        if [when for when, _ in skill].index(None) != len(skill) - 1:
+        if [when is None for when, _ in skill] != [False] * (len(skill) - 1) + [True]:
             raise ValueError(f"a skill's last piece, and only that, has no condition: {text}")
-        if unknown := [step for _, steps in skill for step in steps if step not in INDEX]:
-            raise ValueError(f"no press of controls.actions has these buttons: {unknown} in {text}")
     return skills
 
 
-def _piece(text):
-    when, asked, steps = text.rpartition("?")
-    return (tuple(map(int, when.split("="))) if asked else None,
-            tuple(button_mask(*(step.split("+") if step != "-" else ())) for step in steps.split(",")))
+def _piece(part, text):
+    found = PIECE.fullmatch(part)
+    if not found or found[2] and int(found[2]) > 255:
+        raise ValueError(f"not a piece of a skill: {part!r} in {text!r}")
+    steps = [() if step == WAIT else step.split("+") for step in found[3].split(",")]
+    if unknown := {name for step in steps for name in step} - BUTTONS.keys():
+        raise ValueError(f"no such button: {', '.join(sorted(unknown))} in {text!r}")
+    masks = tuple(button_mask(*step) for step in steps)
+    if not set(masks) <= INDEX.keys():
+        raise ValueError(f"no try presses these buttons together (controls.actions): {part!r} in {text!r}")
+    return (int(found[1]), int(found[2])) if found[1] else None, masks
 
 
-def laid_over(button, step):
-    """The press that has step's buttons, and of button's what the console's list (controls.actions) allows beside them: its direction, its jump."""
+def written(rule):
+    """The text of a skill, from ((byte, value) or None, (button mask of each step, ...)) by piece."""
+    step = lambda mask: "+".join(name for name, bit in BUTTONS.items() if mask >> bit & 1) or WAIT
+    return ":".join((f"{when[0]}={when[1]}?" if when else "") + ",".join(map(step, masks)) for when, masks in rule)
+
+
+def pressed(skill, button, memory):
+    """What a try presses, step by step, that uses skill while it holds button: the piece memory says, and of button's its direction and its jump where
+    the piece names none and the console's list has a press for both."""
+    piece = next(masks for when, masks in skill if when is None or memory[when[0]] == when[1])
     held = PRESSES[button] & ~TURBO
-    direction = 0 if step & DIRECTIONS else held & DIRECTIONS
-    return next(INDEX[press] for press in (step | direction | held & JUMP, step | direction, step) if press in INDEX)
-
-
-class Presser:
-    """What a try presses that lays a skill over half of the buttons it draws, again and again for as long as it holds the button."""
-
-    def __init__(self, skills):
-        self.skills, self.skill, self.left = skills, None, []
-
-    def drawn(self, rng):
-        """The try has drawn a new button."""
-        self.skill = self.skills[rng.integers(len(self.skills))] if rng.random() < 0.5 else None
-
-    def press(self, button, memory):
-        if self.skill is None:
-            return button
-        if not self.left:
-            self.left = list(next(steps for when, steps in self.skill if when is None or memory[when[0]] == when[1]))
-        return laid_over(button, self.left.pop(0))
+    beside = [held & part for part in (DIRECTIONS, JUMP) if not any(mask & part for mask in piece)]
+    return [next(INDEX[press] for press in (mask | sum(beside), mask | sum(beside[:1]), mask) if press in INDEX) for mask in piece]

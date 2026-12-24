@@ -144,7 +144,7 @@ class Evidence:
     made: dict = field(default_factory=dict)  # key -> saves made when last asked
 
     def judge(self, made, candidates, test):
-        """(the candidates that are junk, lines saying what was judged). test: keys -> {key: its answers, each a row of log odds by question}."""
+        """(the candidates that are junk, those asked this time, lines saying what was judged). test: keys -> {key: its answers, each a row of log odds by question}."""
         due = sorted(key for key in set(candidates) if made >= 2 * self.made.get(key, 0))
         said = []
         for key, answered in (test(due) if due else {}).items():
@@ -152,7 +152,7 @@ class Evidence:
             self.made[key] = made
             best = int(np.argmax(self.odds[key]))
             said.append(f"{key}: {self.verdict(key)} ({self.questions[best]}: {self.odds[key][best]:+.0f}; {len(answered)} answers), judged again at {2 * made} saves made")
-        return self.junk() & set(candidates), said
+        return self.junk() & set(candidates), set(due), said
 
     def verdict(self, key):
         best = np.max(self.odds.get(key, 0))
