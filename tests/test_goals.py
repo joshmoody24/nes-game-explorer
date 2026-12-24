@@ -19,12 +19,15 @@ import trips
 import workers
 from archive import Archive
 from cards import AT, Card
+from stand import Stand
 from routes import ROOT
 from states import Store
 from test_replayed_equals_live import SEEDS, X, Killed, Script, assert_same_archive, begun
 
 FRAMES = 1_000  # of each made-up trip
 room = lambda x: ("room", x, 0)
+stand = lambda x, before=None: Stand(room(x), None if before is None else room(before))
+road = lambda a, b, price=10, before=None: Card("road", stand(a, before), stand(b, a), {}, {}, {}, price, 1)
 
 
 def made_up_trip(killed_at=None):
@@ -34,8 +37,7 @@ def made_up_trip(killed_at=None):
         if killed_at and tuple(seed[:2]) == killed_at:
             raise Killed
         saver, x = savers[int(luck.integers(len(savers)))], errand.goal[1]
-        begun_at = places.room_of(saver.place)
-        step, there = (begun_at, errand.next_room(errand.spot(saver.place))), luck.random() < 0.3
+        step, there = (saver.stand, errand.next_room(errand.spot(saver.place, saver.stand))), luck.random() < 0.3
         memory = np.frombuffer(saver.state, np.uint8).copy()
         memory[X] = 4 * x
         arrival = saver._replace(place=("scroll", x, 0, 4 * x, 0), state=memory.tobytes(), position=(64 * x, 0), line=bytes([1, 2, int(luck.integers(9))]))
@@ -126,10 +128,10 @@ def test_without_the_option_no_turn_is_taken(playing, monkeypatch):
 
 def test_what_the_crowd_played_since_the_last_find_or_turn_is_its_wait(playing):
     explorer, connection, _ = playing(1)
-    explorer.archive.steps.tries["somewhere"], explorer.archive.steps.quiet = 10, 5
+    explorer.archive.steps.tries[stand(0)], explorer.archive.steps.quiet = 10, 5
     made = plan.Plan(explorer.archive, [], [], 1_000, 1_000)
     assert WAIT(explorer.archive, made) == 500
-    made.trip_steps = [facts.TripStep(900, 0, room(0), room(1), {}, 1, 0, [], "")]
+    made.trip_steps = [facts.TripStep(900, 0, stand(0), room(1), {}, 1, 0, [], "")]
     assert WAIT(explorer.archive, made) == 100
 
 
@@ -137,32 +139,32 @@ WAIT = goals.crowds_wait  # before a test stands in for it
 
 
 def test_roads_in_a_row_are_one_leg_and_a_lock_its_own():
-    road = lambda a, b: Card("road", room(a), room(b), {}, {}, {}, 10, 1)
-    lock = Card("lock", room(2), room(3), {"9": 5}, {"9": 5}, {}, 100, 1)
-    rise = Card("rise", room(0), room(0), {}, {}, {"9": 5}, 10, 1)
-    rounds = goals.legs(cards.Way(130, {AT: room(0)}, (rise, road(0, 1), road(1, 2), lock)), room(3))
-    armed = lambda x: {AT: room(x), "9": 5}
+    lock = Card("lock", stand(2, 1), stand(3, 2), {"9": 5}, {"9": 5}, {}, 100, 1)
+    rise = Card("rise", stand(0), stand(0), {}, {}, {"9": 5}, 10, 1)
+    rounds = goals.legs(cards.Way(130, {AT: stand(0)}, (rise, road(0, 1), road(1, 2, before=0), lock)))
+    armed = lambda *there: {AT: stand(*there), "9": 5}
     assert [(leg.card.kind, leg.needs, leg.after) for leg in rounds] == [
-        ("rise", {AT: room(0)}, armed(0)), ("road", armed(0), armed(2)), ("lock", armed(2), {AT: room(3)})]
+        ("rise", {AT: stand(0)}, armed(0)), ("road", armed(0), armed(2, 1)), ("lock", armed(2, 1), {AT: stand(3, 2)})]
 
 
-def test_an_errand_says_how_far_every_room_with_a_known_way_is(monkeypatch):
+def test_an_errand_says_how_far_everybody_with_a_known_way_is(monkeypatch):
     monkeypatch.setattr(roads, "stretches", lambda archive, goal: [])
     archive = Archive(states=Store(None), hoard_list="9,10")
-    known = [Card("road", room(0), room(1), {}, {}, {}, 10, 1), Card("road", room(1), room(2), {}, {}, {}, 20, 1), Card("road", room(5), room(6), {}, {}, {}, 20, 1)]
-    lock = Card("lock", room(2), room(3), {"9": 5}, {"9": 4}, {}, 100, 1)
-    through, _ = goals.errand_of(archive, None, goals.Leg(lock, {AT: room(2), "9": 5, "10": 1}, {AT: room(3), "10": 1}), known, map)
-    assert through.ways == {room(2): (100, room(3)), room(1): (120, room(2)), room(0): (130, room(1))}
+    known = [road(0, 1), road(1, 2, 20, before=0), road(1, 2, 70, before=7), road(5, 6, 20)]
+    lock = Card("lock", stand(2, 1), stand(3, 2), {"9": 5}, {"9": 4}, {}, 100, 1)
+    through, _ = goals.errand_of(archive, None, goals.Leg(lock, {AT: stand(2, 1), "9": 5, "10": 1}, {AT: stand(3, 2), "10": 1}), known, map)
+    assert through.ways == {room(2): (100, room(3)), stand(1, 0): (120, room(2)), stand(1, 7): (170, room(2)), room(1): (170, room(2)), stand(0): (130, room(1)), room(0): (130, room(1))}
+    assert through.near(stand(1, 0)) == 120 and through.near(stand(1, 5)) == 170 and through.near(stand(2, 9)) == 100
     assert (through.needs, through.left, through.after) == (((0, 5), (1, 1)), ((0, 1), (1, 1)), ((1, 1),))
-    along, _ = goals.errand_of(archive, None, goals.Leg(known[1], {AT: room(0)}, {AT: room(2)}), known, map)
-    assert along.ways == {room(1): (20, room(2)), room(0): (30, room(1))} and along.goal == along.last == room(2)
+    along, _ = goals.errand_of(archive, None, goals.Leg(known[1], {AT: stand(0)}, {AT: stand(2, 1)}), known[:2], map)
+    assert along.near(stand(1, 0)) == 20 and along.near(stand(0)) == 30 and along.goal == along.last == room(2)
 
 
 def test_a_frame_of_an_old_road_is_as_dear_as_the_way_from_its_far_end_was_to_the_crowd(monkeypatch):
     monkeypatch.setattr(roads, "stretches", lambda archive, goal: [roads.Stretch(b"", (0, 0), b"abcd")])
     monkeypatch.setattr(roads, "walked", lambda settings, anchors, stretch: [(("scroll", 0, 0, 1, 0), 0), (("scroll", 1, 0, 5, 0), 3), (("scroll", 2, 0, 9, 0), 4)])
-    known = [Card("road", room(0), room(1), {}, {}, {}, 100, 1), Card("road", room(1), room(2), {}, {}, {}, 60, 1)]
-    errand, frames = goals.errand_of(Archive(states=Store(None), hoard_list="9"), None, goals.Leg(known[1], {AT: room(0)}, {AT: room(2)}), known, map)
+    known = [road(0, 1, 100), road(1, 2, 60, before=0), road(0, 1, 900, before=8)]
+    errand, frames = goals.errand_of(Archive(states=Store(None), hoard_list="9"), None, goals.Leg(known[1], {AT: stand(0)}, {AT: stand(2, 1)}), known, map)
     assert errand.dear == 160 / 16 and frames == 16
 
 
@@ -175,7 +177,7 @@ def test_the_strongest_go_of_equals_the_nearest_and_who_can_by_an_old_road(monke
     old = roads.Roads([roads.Stretch(b"", (0, 0), b"ab")], [[(("scroll", 0, 0, 0, 0), 0), (("scroll", 1, 0, 4, 0), 1), (("scroll", 2, 0, 8, 0), 2)]], room(2))
     errand = trips.Errand(room(2), {room(0): (20, room(1)), room(1): (10, room(2)), room(3): (1, room(2))}, old, room(2), ((0, 5),), ((0, 5),), ())
     settings = type("Settings", (), {"hoard_list": archive.hoard_list})
-    assert [saver.start for saver in goals.who_goes(archive, settings, {AT: room(0), "9": 5}, errand)] == [2, 1, 0]
+    assert [saver.start for saver in goals.who_goes(archive, settings, {AT: stand(0), "9": 5}, errand)] == [2, 1, 0]
 
 
 def test_an_arrival_its_buttons_dont_lead_to_is_refused(playing, monkeypatch):
@@ -186,7 +188,7 @@ def test_an_arrival_its_buttons_dont_lead_to_is_refused(playing, monkeypatch):
     explorer.emulator.load(archive.state(0))
     for _ in range(3):
         explorer.emulator.run(0, 1)
-    honest = trips.Saver(archive.places[0], explorer.emulator.save(), archive.holdings[0], (0, 0), None, 0, 0, 0, b"aaa".translate(bytes(256)))
+    honest = trips.Saver(archive.places[0], explorer.emulator.save(), archive.holdings[0], (0, 0), None, 0, 0, archive.steps.stands[0], 0, b"aaa".translate(bytes(256)))
     assert SAME(archive, honest)
     lent = np.frombuffer(honest.state, np.uint8).copy()
     lent[100] += 5

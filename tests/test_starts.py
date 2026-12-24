@@ -99,6 +99,26 @@ def test_a_start_holds_the_skills_of_its_moment_and_opens_from_a_file_older_than
 
 
 @pytest.mark.slow
+def test_a_trips_arrivals_are_counted_again_as_the_run_counted_them(run, tmp_path, monkeypatch):
+    """An arrival is a save no try of the crowd found: counted once, against the save it set out from."""
+    file, run = run
+    cut_at, steps = starts.cut_at, []
+
+    def with_arrivals(full, cut, run, frames):
+        cut_at(full, cut, run, frames)
+        with cut:
+            changed = cut.execute("UPDATE saves SET found_by = NULL WHERE found_by IN (SELECT found_by FROM saves GROUP BY found_by HAVING count(*) = 1)").rowcount
+        assert changed > 5
+
+    for name, cutter in (("tries", cut_at), ("arrivals", with_arrivals)):
+        monkeypatch.setattr(starts, "cut_at", cutter)
+        starts.extract(file, run, 100_000, tmp_path / f"{name}.sqlite", processes=2)
+        steps.append(facts.tally(facts.connect(tmp_path / f"{name}.sqlite"), run)["steps"])
+    assert steps[0] == steps[1] > 5
+    states.use(None)
+
+
+@pytest.mark.slow
 def test_a_start_this_code_names_differently_is_refused(run, tmp_path):
     file, run = run
     starts.extract(file, run, 100_000, tmp_path / "start.sqlite", processes=2)

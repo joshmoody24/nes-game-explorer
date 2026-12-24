@@ -4,6 +4,7 @@ import pytest
 import cards
 from cards import AT, Card
 from facts import Question, TripStep
+from stand import Stand
 
 ONE = 1_000  # frames
 
@@ -13,11 +14,19 @@ def dream(start, goal, lent, spent=None, passes=1, passes_without=0):
 
 
 def cards_of(dreams=(), crossings=(), rises=None, turns=()):
-    return list(cards.cards_from(dreams, turns, dict.fromkeys(crossings, 1), rises or {}, lambda room: ONE))
+    """Each room is one Stand here: from wherever she came, every step was done from there."""
+    came = lambda known: {room: None for room in known}
+    return [here(card) for card in cards.cards_from(dreams, turns, {(Stand(a, None), b): 1 for a, b in crossings}, {(Stand(room, None), *rose): n for (room, *rose), n in (rises or {}).items()},
+                                                    {Stand(room, None): ONE for room in came([a for a, _ in crossings] + [b for _, b in crossings] + [room for room, *_ in rises or {}] + [one.start for one in dreams])})
+            if card.start.came_from is None]
+
+
+def here(card):
+    return card._replace(start=card.start.room, end=card.end.room)
 
 
 def turn(start, goal, needs, worked, frames=ONE):
-    return TripStep(0, 0, start, goal, needs, frames, worked, [], "")
+    return TripStep(0, 0, Stand(start, None), goal, needs, frames, worked, [], "")
 
 
 def best(goal, known, holders):
@@ -122,6 +131,40 @@ def test_a_weaker_saves_failure_says_nothing_about_a_stronger_one():
 def test_a_road_trips_fail_on_gets_dearer():
     assert cards_of(crossings=[("a", "b")])[0].price == ONE
     assert cards_of(crossings=[("a", "b")], turns=[turn("a", "b", {}, 0, 9 * ONE)])[0].price == 10 * ONE
+
+
+SHAFT = {(Stand("below", None), "ledge"): 2, (Stand("ledge", "top"), "top"): 310, (Stand("below", None), "far"): 1, (Stand("far", "below"), "top"): 1}
+SPENT = {Stand("below", None): ONE, Stand("ledge", "below"): ONE, Stand("ledge", "top"): 8 * ONE, Stand("far", "below"): 9 * ONE, Stand("top", "ledge"): 0, Stand("top", "far"): 0}
+
+
+def up_the_shaft(*turns, crossings=SHAFT):
+    known = list(cards.cards_from([], turns, crossings, {}, SPENT))
+    return next(cards.walks([{AT: stand} for stand in cards.ends_in("top", known)], known, {Stand("below", None): [{}]}))
+
+
+def test_who_hopped_back_over_the_edge_makes_no_step_up_from_below_cheap():
+    """310 of P1's saves left 10,-6 upwards, none had come from below: the plan took it for a road of 28 tries, and half the journeys stopped there."""
+    straight = up_the_shaft()
+    assert [card.end.room for card in straight.cards] == ["ledge", "top"] and straight.cards[1].worked == 0 and straight.cards[1].price == 9 * ONE
+    assert up_the_shaft(crossings=SHAFT | {(Stand("ledge", "below"), "top"): 2}).cards[1].price == ONE / 2
+
+
+def test_three_trips_that_fail_where_nobody_has_walked_make_her_take_another_way():
+    failed = TripStep(0, 0, Stand("ledge", "below"), "top", {}, ONE, 0, [], "")
+    assert [card.end.room for card in up_the_shaft(failed, failed, failed).cards] == ["far", "top"]
+
+
+def test_three_trips_that_fail_on_a_false_road_the_crowd_did_walk_make_her_take_another_way_too():
+    """One that fell in from above and was kept there first counts as come from below."""
+    fell_in = SHAFT | {(Stand("ledge", "below"), "top"): 1}
+    failed = TripStep(0, 0, Stand("ledge", "below"), "top", {}, 3 * ONE, 0, [], "")
+    ways = [[card.end.room for card in up_the_shaft(*[failed] * times, crossings=fell_in).cards] for times in (0, 3)]
+    assert ways == [["ledge", "top"], ["far", "top"]]
+
+
+def test_once_a_trip_got_through_the_trips_alone_make_the_price():
+    failed, through = (TripStep(0, 0, Stand("ledge", "below"), "top", {}, ONE, worked, [], "") for worked in (0, 1))
+    assert up_the_shaft(failed, through).cards[1].price == 2 * ONE
 
 
 def everything_lent(brings=()):

@@ -654,8 +654,8 @@ class TripStep(NamedTuple):
     """One step of a trip: from saves that met needs in start, was goal reached?"""
     at_frames: int
     turn: int
-    start: tuple
-    goal: tuple
+    start: tuple  # a stand.Stand
+    goal: tuple  # a room
     needs: dict
     frames: int
     worked: int
@@ -683,9 +683,9 @@ def _rows_as(connection, run, table, kind):
 
 
 def _value(text):
-    """A list as a tuple, to know a room again."""
-    value = json.loads(text)
-    return tuple(value) if isinstance(value, list) else value
+    """Lists as tuples, to know a room or a Stand again."""
+    as_tuples = lambda value: tuple(map(as_tuples, value)) if isinstance(value, list) else value
+    return as_tuples(json.loads(text))
 
 
 def clocks(connection, run):

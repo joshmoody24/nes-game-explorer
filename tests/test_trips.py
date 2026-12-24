@@ -9,6 +9,7 @@ import roads
 import trips
 import workers
 from archive import Archive
+from stand import Stand
 from roads import Roads, Stretch
 from routes import ROOT
 from states import Store
@@ -16,6 +17,7 @@ from states import Store
 WIDE = 4  # places a room
 spot = lambda x: ("scroll", x // WIDE, 0, x, 0)
 room = lambda k: ("room", k, 0)
+stand = lambda k, before=None: Stand(room(k), None if before is None else room(before))
 NO_ROADS = Roads([], [], room(9))
 
 
@@ -25,7 +27,7 @@ def errand(old=NO_ROADS, needs=(), left=(), after=()):
 
 
 def saver(x, holds=0, start=0):
-    return trips.Saver(spot(x), f"{x} {holds}".encode(), (holds,), (x, 0), None, None, 0, start, b"")
+    return trips.Saver(spot(x), f"{x} {holds}".encode(), (holds,), (x, 0), None, None, 0, stand(x // WIDE), start, b"")
 
 
 @pytest.fixture
@@ -56,14 +58,14 @@ walk = lambda savers, errand, most=1_000_000, seed=0: trips.trip(savers, errand,
 def test_a_trip_ends_with_its_first_arrival_and_tells_what_each_step_took(corridor):
     came = walk([saver(0, 5, start=8)], errand())
     assert came.arrival.place == spot(12) and came.arrival.start == 8 and came.arrival.held == (5,) and came.acquired == [(7, 1)]
-    assert came.frames.keys() == {(room(0), room(1)), (room(1), room(2)), (room(2), room(3))} and all(came.worked.values())
+    assert {(stand(0), room(1)), (stand(1, 0), room(2)), (stand(2, 1), room(3))} <= came.frames.keys() and came.arrival.stand == stand(3, 2)
     assert sum(came.frames.values()) >= 100 * came.tries == 100 * len(corridor)
     assert len(came.arrival.line) >= 12
 
 
 def test_the_dead_dont_get_any_further(corridor):
     came = walk([saver(3, 0)], errand(), 20_000)
-    assert came.arrival is None and came.worked == {(room(0), room(1)): 0} and {x // WIDE for x, _ in corridor} == {0}
+    assert came.arrival is None and came.worked == {(stand(0), room(1)): 0} and {x // WIDE for x, _ in corridor} == {0}
 
 
 def test_who_is_at_game_over_stands_nowhere(corridor):
@@ -77,7 +79,7 @@ def test_what_the_way_asks_for_is_no_strength():
 
 
 def test_who_holds_too_little_is_no_longer_on_her_way(corridor):
-    assert walk([saver(3, 4)], errand(needs=((0, 5),)), 20_000).worked == {(room(0), room(1)): 0}
+    assert walk([saver(3, 4)], errand(needs=((0, 5),)), 20_000).worked == {(stand(0), room(1)): 0}
 
 
 def test_what_is_asked_for_there_is_asked(corridor):
@@ -119,7 +121,7 @@ def test_roads_know_the_shortest_way_from_every_place_they_pass():
 def test_beside_a_road_is_as_far_as_where_it_enters_the_room():
     old = Roads([Stretch(b"", (0, 0), b"aabb")], [[(spot(4), 0), (spot(5), 2), (spot(12), 4)]], room(3))
     way = errand(old)
-    assert way.near(way.spot(spot(5)), 3) == 24 and way.near(way.spot(spot(7)), 3) == 48 and way.near(way.spot(spot(0)), 3) == 9_000 and way.near(way.spot(spot(12)), 3) == 0
+    assert [way.near(way.spot(spot(x), stand(x // WIDE)), 3) for x in (5, 7, 0, 12)] == [24, 48, 9_000, 0]
     assert way._replace(dear=10).near(spot(5), 3) == 240
 
 

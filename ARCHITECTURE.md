@@ -28,6 +28,7 @@ True of the commit it sits in: whoever moves a decision changes this page with i
 | `hoard.py`, `supplies.py` | which bytes are items, supplies or junk | choice *(tested)* |
 | `learned_skills.py` | which few buttons spend a supply, and which when | tries, choice, the facts |
 | `archive.py` | holds the saves, and tells its watchers who came and went | what choice does with them |
+| `stand.py` | what tells apart where saves stand: the room and the last other one their line was kept in | everything else |
 | `steps.py` | what the saves did between rooms: crossings, rises, tries, how long since a room was found | what they are worth |
 | `facts.py`, `journal.py`, `replay.py` | what is written down, when, and the way back from it | why a save was kept or chosen |
 | `states.py`, `column.py`, `routes.py`, `shared_places.py`, `packed.py`, `replay_cache.py`, `memory_use.py` | how to hold all this in little memory, and how much it takes | the search |

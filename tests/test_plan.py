@@ -8,11 +8,13 @@ import plan
 from archive import Archive
 from cards import AT
 from facts import Question, TripStep
+from stand import Stand
 from routes import ROOT
 from states import Store
 
 room = lambda x: ("room", x, 0)
 HALL, DOOR, BEHIND = room(0), room(1), room(2)
+began = lambda room: Stand(room, None)
 at = lambda x, spot=0: ("scroll", x, 0, spot, 0)
 ASKED = Question(10, DOOR, BEHIND, {"9": 5}, {"9": 5}, 1_000, 1, 1_000, 0)
 
@@ -38,7 +40,7 @@ def test_crossings_and_rises_are_counted_from_parent_to_child(archive):
     hall = keep(archive, at(0), 0)
     armed = keep(archive, at(0, 1), 6, hall)
     keep(archive, at(1), 6, armed)
-    assert archive.steps.crossings == {(HALL, DOOR): 1} and archive.steps.rises == {(HALL, "9", 6): 1}
+    assert archive.steps.crossings == {(began(HALL), DOOR): 1} and archive.steps.rises == {(began(HALL), "9", 6): 1}
 
 
 def test_a_try_counts_once_however_many_saves_it_leaves(archive):
@@ -46,7 +48,7 @@ def test_a_try_counts_once_however_many_saves_it_leaves(archive):
     for found_by, spots in ((7, (0, 1, 2)), (8, (3,))):
         for spot in spots:
             keep(archive, at(1, spot), 6, hall, found_by=found_by)
-    assert archive.steps.crossings == {(HALL, DOOR): 2} and archive.steps.rises == {(DOOR, "9", 6): 2}
+    assert archive.steps.crossings == {(began(HALL), DOOR): 2} and archive.steps.rises == {(Stand(DOOR, HALL), "9", 6): 2}
 
 
 def test_a_forks_tries_are_numbered_anew(archive):
@@ -54,18 +56,18 @@ def test_a_forks_tries_are_numbered_anew(archive):
     keep(archive, at(1), 6, hall, found_by=7)
     archive.forget_retired()
     keep(archive, at(1, 1), 6, hall, found_by=7)
-    assert archive.steps.crossings == {(HALL, DOOR): 2}
+    assert archive.steps.crossings == {(began(HALL), DOOR): 2}
 
 
 def test_a_rise_counts_though_the_save_it_came_from_is_beaten_by_it(archive):
     keep(archive, at(0), 6, keep(archive, at(0), 0))
-    assert not archive.active[0] and archive.steps.rises == {(HALL, "9", 6): 1}
+    assert not archive.active[0] and archive.steps.rises == {(began(HALL), "9", 6): 1}
 
 
 def test_starting_over_after_a_death_is_no_road_but_walking_on_is(archive):
     dead = keep(archive, at(5), 0, keep(archive, at(1), 0), respawned=True)
     keep(archive, at(1, 1), 0, dead, respawned=True)
-    assert archive.steps.crossings == {(room(5), DOOR): 1}
+    assert archive.steps.crossings == {(began(room(5)), DOOR): 1}
 
 
 def test_an_arrival_in_a_new_room_is_no_road_there_from_where_it_set_out(archive):
@@ -79,12 +81,52 @@ def test_an_arrival_stands_in_its_real_room_and_makes_no_step(archive):
     assert told(archive)[0].goals == []
 
 
+def shaft(archive):
+    """P1's at 10,-6 (Dec 24): the hall below, the ledge room 1, the top room 2. From below nobody has got up from the ledge room; from above they drop in, and hop back."""
+    below, above = keep(archive, at(0), 6), keep(archive, at(2), 0)
+    ledge, floor = keep(archive, at(1, 1), 0, above), keep(archive, at(1), 6, below)
+    for spot in (1, 2, 3):
+        keep(archive, at(2, spot), 0, ledge)
+    keep(archive, at(3), 0, above)
+    archive.chosen(floor, 50)
+    archive.chosen(ledge, 50)
+    return floor
+
+
+def test_hopping_back_over_an_edge_is_no_way_up_from_below(archive):
+    shaft(archive)
+    crossed = archive.steps.crossings
+    assert crossed[Stand(DOOR, BEHIND), BEHIND] == 3 and crossed[Stand(DOOR, HALL), BEHIND] == 0
+
+
+def test_a_step_nobody_walked_so_costs_all_that_was_spent_in_the_room_and_is_told_as_a_bet(archive):
+    shaft(archive)
+    made, text = told(archive, [ASKED._replace(start=room(3), goal=room(4))])
+    way = made.goals[0].way
+    assert [(card.start, card.worked, card.price) for card in way.cards if card.kind == "road"][-2:] == [(Stand(DOOR, HALL), 0, 1_000), (Stand(BEHIND, DOOR), 0, 0)]
+    assert "room 1,0 -> room 2,0: needs nothing special   (nobody who came from room 0,0 has done it; 3 hopped back," in text and "a bet on 2 of its" in text
+
+
+def test_a_room_entered_from_a_third_side_is_a_third_stand(archive):
+    aside = keep(archive, at(1), 0, keep(archive, at(3), 0))
+    keep(archive, at(2), 0, aside)
+    assert archive.steps.crossings == {(began(room(3)), DOOR): 1, (Stand(DOOR, room(3)), BEHIND): 1}
+
+
+def test_a_line_keeps_its_way_in_while_it_stays(archive):
+    first = keep(archive, at(1), 0, keep(archive, at(0), 0))
+    second = keep(archive, at(1, 1), 0, first)
+    archive.retire(first)
+    archive.forget_retired()
+    assert archive.steps.stands[second] == Stand(DOOR, HALL) and first not in archive.steps.stands
+
+
 def test_quiet_is_the_tries_since_a_room_was_last_found(archive):
     hall = keep(archive, at(0), 0)
     archive.chosen(hall, 3)
     keep(archive, at(0, 1), 0, hall)
     archive.chosen(hall)
-    assert archive.steps.quiet == 4 and archive.steps.tries == {HALL: 4}
+    assert archive.steps.quiet == 4 and archive.steps.tries == {began(HALL): 4}
     keep(archive, at(1), 0, hall)
     assert archive.steps.quiet == 0
 
@@ -94,7 +136,7 @@ def test_the_plan_walks_to_the_door_and_opens_it(archive):
     keep(archive, at(1), 0, armed)
     made, text = told(archive)
     assert [card.kind for card in made.goals[0].way.cards] == ["road", "lock"] and made.able(made.goals[0].way.needs) == [armed]
-    assert "room 0,0: 1 saves with 5 of byte 9" in text
+    assert "room 0,0 (began there): 1 saves with 5 of byte 9" in text
 
 
 def test_a_real_save_behind_the_door_closes_the_goal(archive):
@@ -105,13 +147,13 @@ def test_a_real_save_behind_the_door_closes_the_goal(archive):
 def test_a_door_that_opens_by_itself_is_a_goal_too(archive):
     keep(archive, at(1), 0)
     made, _ = told(archive, [ASKED._replace(passes=0, passes_without=1)])
-    assert made.goals[0].way.needs == {AT: DOOR}
+    assert made.goals[0].way.needs == {AT: began(DOOR)}
 
 
 def test_what_the_best_save_holds_is_told_and_no_cause(archive):
     keep(archive, at(1), 4)
     made, text = told(archive)
-    assert made.goals[0].way is None and "asks    one save in room 1,0 with 5 of byte 9\n  nearest a save in room 1,0 with 4 of byte 9" in text and "nobody" not in text
+    assert made.goals[0].way is None and "asks    one save in room 1,0 (began there) with 5 of byte 9\n  nearest a save in room 1,0 with 4 of byte 9" in text and "nobody" not in text
 
 
 def test_two_things_on_two_saves_arent_told_as_both_held(archive):
@@ -125,7 +167,7 @@ def test_two_doors_ask_for_what_both_take(archive):
     keep(archive, at(1), 9)
     archive.steps.stood_in.discard(room(3))
     made, _ = told(archive, [ASKED, ASKED._replace(start=BEHIND, goal=room(3))])
-    assert made.goals[-1].asks == {AT: DOOR, "9": 10}
+    assert made.goals[-1].asks == {AT: began(DOOR), "9": 10}
 
 
 def test_a_thing_off_the_list_isnt_said_to_be_missing(archive):
@@ -149,7 +191,7 @@ def test_a_stopped_search_is_told_as_one(archive, monkeypatch):
 def test_a_failed_trip_makes_the_way_dearer(archive):
     keep(archive, at(1), 6)
     price = lambda *trip_steps: told(archive, trip_steps=trip_steps)[0].goals[0].way.price
-    assert price(TripStep(0, 0, DOOR, BEHIND, {"9": 5}, 500, 0, [], "")) == price() + 500
+    assert price(TripStep(0, 0, began(DOOR), BEHIND, {"9": 5}, 500, 0, [], "")) == price() + 500
 
 
 def test_trips_make_the_crowds_tries_no_dearer(tmp_path, archive):
@@ -164,7 +206,7 @@ def test_trips_make_the_crowds_tries_no_dearer(tmp_path, archive):
 
 def test_a_start_from_before_steps_were_counted_is_refused(archive):
     keep(archive, at(1), 6)
-    archive.steps.stood_in.clear()
+    archive.steps.stands.clear()
     with pytest.raises(SystemExit, match="make it again"):
         told(archive)
 
@@ -182,7 +224,7 @@ def test_the_page_word_for_word(archive):
     for i, times in ((hall, 50), (armed, 50), (2, 100)):
         archive.chosen(i, times)
     questions = [Question(10, room(5), room(6), {"9": 3}, {}, 20_000_000, 1, 1_000, 0), Question(10, DOOR, BEHIND, {"9": 5, "11&4": 1, "99": 1}, {}, 1_000, 1, 1_000, 0)]
-    turn = TripStep(900, 0, HALL, DOOR, {}, 300, 2, [], "")
+    turn = TripStep(900, 0, began(HALL), DOOR, {}, 300, 2, [], "")
     assert "\n".join(plan.Plan(archive, questions, [turn], 2_300, 2_000).text()) == PAGE.strip()
 
 
@@ -190,7 +232,7 @@ PAGE = """
 AT    0.0023M frames, 5 saves in 4 rooms, 2 questions asked, 1 steps of trips
 
 GOAL  room 6,0: a question led there, no real save has stood in it
-  start   room 0,0: 1 saves with 3 of byte 9
+  start   room 0,0 (began there): 1 saves with 3 of byte 9
   road    3 known steps to room 5,0, about 0.0014M
   lock    room 5,0 -> room 6,0: needs 3 of byte 9   (only in questions so far, 20M frames)
   price   about 20M frames
@@ -198,7 +240,7 @@ GOAL  room 6,0: a question led there, no real save has stood in it
 GOAL  room 2,0: a question led there, no real save has stood in it
   no known way
   lock    room 1,0 -> room 2,0: needs 1 of byte 11&4, 5 of byte 9, 1 of byte 99   (only in questions so far, 0.002M frames)
-  asks    one save in room 1,0 with 1 of byte 11&4, 5 of byte 9, 1 of byte 99
+  asks    one save in room 1,0 (came from room 0,0) with 1 of byte 11&4, 5 of byte 9, 1 of byte 99
   nearest a save in room 0,0 with 1 of byte 11&4, 3 of byte 9
           byte 99 isn't on her list: who holds it isn't known
 """
@@ -211,11 +253,11 @@ def test_a_forks_rows_begin_with_its_parents_on_one_clock(tmp_path):
     with connection:
         for run, frames in ((1, 700), (2, 50)):
             connection.execute("INSERT INTO questions VALUES (?, 0, ?, '[\"room\", 1, 0]', '[\"room\", 2, 0]', '{\"9\": 5}', '{}', 9, 1, 9, 0)", (run, frames))
-            connection.execute("INSERT INTO trip_steps VALUES (?, 0, ?, 0, '[\"room\", 1, 0]', '[\"room\", 2, 0]', '{\"9\": 5}', 9, 1, '[4]', '[why]')", (run, frames))
+            connection.execute("INSERT INTO trip_steps VALUES (?, 0, ?, 0, '[[\"room\", 1, 0], null]', '[\"room\", 2, 0]', '{\"9\": 5}', 9, 1, '[4]', '[why]')", (run, frames))
         connection.execute("INSERT INTO tallies (run, at_frames, tally) VALUES (1, 1000, NULL)")  # what a start tells of its frames
     asked = Question(700, DOOR, BEHIND, {"9": 5}, {}, 9, 1, 9, 0)
     assert facts.questions(connection, 1) == [asked] and facts.questions(connection, 2) == [asked, asked._replace(at_frames=1_050)]
-    assert facts.trip_steps(connection, 2) == [TripStep(at, 0, DOOR, BEHIND, {"9": 5}, 9, 1, (4,), "[why]") for at in (700, 1_050)]
+    assert facts.trip_steps(connection, 2) == [TripStep(at, 0, began(DOOR), BEHIND, {"9": 5}, 9, 1, (4,), "[why]") for at in (700, 1_050)]
     assert facts.frames_played(connection, 2) == 1_000
     connection.execute("UPDATE runs SET start_kind = ? WHERE id = 2", (facts.RUN_SAVES,))
     assert facts.frames_played(connection, 2) == 0 and [one.at_frames for one in facts.questions(connection, 2)] == [50]
