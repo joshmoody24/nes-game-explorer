@@ -96,7 +96,7 @@ def peak_memory_gb(folder):
 
 
 def milestones(folder):
-    """The milestones the run proved (go_explore.noted_milestones), as name@frames, in its folders' order."""
+    """The milestones the run proved (go_explore.Milestones), as name@frames, in its folders' order."""
     return ",".join(sorted(shot.stem for shot in [*folder.glob("milestones/*.png"), *folder.glob("c*/milestones/*.png")])) or "-"
 
 

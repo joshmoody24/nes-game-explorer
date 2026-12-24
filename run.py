@@ -413,7 +413,7 @@ def run(name):
             (RUNS / name / "metrics").mkdir(exist_ok=True)  # the run's history outlives its chunks
             if (old / "metrics.jsonl").exists():
                 shutil.copy2(old / "metrics.jsonl", RUNS / name / "metrics" / f"{old.name}.jsonl")
-            if (old / "milestones").exists():  # proof a milestone happened (go_explore.noted_milestones)
+            if (old / "milestones").exists():  # proof a milestone happened (go_explore.Milestones)
                 shutil.copytree(old / "milestones", RUNS / name / "milestones", dirs_exist_ok=True)
             shutil.rmtree(old, ignore_errors=True)
 
