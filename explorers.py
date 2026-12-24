@@ -55,7 +55,7 @@ class Settings:
     # Below 1 is finer than BLOCK: 0.5 is 8 px.
     place_grain: float = 1.0
     odd_tries: bool = False  # half the tries drop their line's habits: half of those hold one random button, half draw at even odds; a find still inherits the line's
-    skills: str = ""  # pieces of buttons by their effect (skills.py), as printed by the tool that learned them from a run's own saves: a way for tries to press (way_to_press)
+    skills: str = "SELECT;B"  # pieces of buttons by their effect (skills.py), as printed by the tool that learned them from a run's own saves: a way for tries to press (way_to_press)
 
     def __post_init__(self):
         skills.read(self.skills)  # a text no try could press is refused here, not in a worker
