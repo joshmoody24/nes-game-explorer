@@ -58,7 +58,8 @@ def shared(trial, games, unplayed, earlier):
     for option, compared in pairs(trial.shared).items():
         same = [[its for its in earlier if (its.trial.options["with"], its.trial.options["without"]) == pair] for pair in dict.fromkeys(compared)]
         said = [its.said for trials in same for its in trials]
-        last = [[its.word for its in trials if its.compared][-1:] for trials in same]  # it may have been mended since the ones before
+        # The last decides, as it may have been mended since the ones before; but aimed tries can't clear it for ordinary play.
+        last = [[its.word for its in trials if its.compared and (its.word == "WORSE" or trial.aimed or not its.trial.aimed)][-1:] for trials in same]
         shown = any(last)
         lost = [world for more, less in compared for world in slower(games[more], games[less])]
         if any(games[more] != games[less] for more, less in compared):

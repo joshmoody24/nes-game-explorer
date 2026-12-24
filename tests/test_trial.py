@@ -1,4 +1,5 @@
 """trial.py refuses the experiments that once came out void (the 88 void tests of December, FINDINGS.md), and lets a good one through."""
+import contextlib
 import copy
 import dataclasses
 import json
@@ -42,6 +43,29 @@ def test_a_file_that_asks_no_single_question_is_refused(file, change, said):
         trial.read(file)
 
 
+@pytest.mark.parametrize("line, said", [('aimed = "false"', "aimed is 'false', not bool"), ("workers = 2.5", "workers is 2.5, not int"), ('minutes = "2"', "minutes is '2', not float")])
+def test_a_value_of_another_kind_is_refused(file, line, said):
+    file.write_text(FILE + line)
+    with pytest.raises(trial.Refused, match=said):
+        trial.read(file)
+    file.write_text(FILE + "minutes = 3")
+    assert trial.read(file).minutes == 3
+
+
+@pytest.mark.parametrize("change, both, said", [("--odd-tries", "item-age", "unrecognized arguments: item-age"), ("--odd-tries", "item-age --proven-stays", "unrecognized"),
+                                                ("--odd", "--item-age", "--odd: write the option's whole name"), ("--no-odd-tries", "--item-age", None), ("--place-grain=2", "", None)])
+def test_a_slip_in_an_option_is_refused_by_the_parser_of_the_code_that_plays(file, monkeypatch, change, both, said):
+    """item-age without its dashes was played by neither side, and the page said that both had it."""
+    commit = trial.suite.git("rev-parse", "HEAD")[:9]
+    monkeypatch.setattr(trial.suite, "arm_of", lambda text: SimpleNamespace(commit=commit))
+    monkeypatch.setattr(trial.suite, "code_at", lambda commit: trial.HERE)
+    monkeypatch.setattr(trial.suite, "suite_code", lambda *_: ("j", None))
+    monkeypatch.setattr(trial, "start_of", lambda *_: "")
+    file.write_text(FILE.replace("aaaaaaaaa", commit).replace("--odd-tries", change) + f'both = "{both}"')
+    with pytest.raises(trial.Refused, match=said) if said else contextlib.nullcontext():
+        trial.asked(file)
+
+
 @pytest.mark.parametrize("change, both", [("--odd-tries", "--item-age --odd-tries"), ("--place-grain 1", "--place-grain 2"), ("--no-item-age", "--item-age")])
 def test_a_change_of_what_both_sides_set_is_refused(file, change, both):
     file.write_text(FILE.replace("--odd-tries", change) + f'both = "{both}"')
@@ -68,9 +92,9 @@ NOTHING = frozenset()
 FAST, MIDDLE, SLOW = (list(range(least, least + 20)) for least in (50, 100, 200))
 
 
-def before(change, both, word, compared=True):
+def before(change, both, word, compared=True, aimed=False):
     """A trial that began before."""
-    asked = dataclasses.replace(trial.Trial(**trial.tomllib.loads(FILE)), change=change, both=" ".join(both))
+    asked = dataclasses.replace(trial.Trial(**trial.tomllib.loads(FILE)), change=change, both=" ".join(both), aimed=aimed)
     return links.Earlier(asked, word, compared, f"{word} in trial x")
 
 
@@ -100,6 +124,14 @@ def test_a_trial_of_just_that_difference_counts_if_it_could_see_harm_and_one_tha
     assert ok([AGE], "CAN'T SAY") is None and ok([AGE], "WORSE") is False
     assert ok([], "BETTER") is False  # another comparison
     assert ok([AGE], "CAN'T SAY", compared=False) is False
+
+
+def test_an_aimed_trial_doesnt_clear_an_option_for_ordinary_play_but_its_harm_counts():
+    games = {frozenset(its): {"FAR_KEY": MIDDLE} for its in [(), (AGE,), (AGE, NEW)]}
+    def ok(aimed, word):
+        now = before(NEW, [AGE], "", aimed=aimed).trial
+        return links.shared(now, games, [], [before(AGE, [], word, aimed=True)])[0].ok
+    assert ok(True, "CAN'T SAY") is None and ok(False, "CAN'T SAY") is False and ok(False, "WORSE") is False
 
 
 def test_the_latest_trial_that_could_see_harm_decides():
@@ -285,6 +317,25 @@ def test_rehearsals_of_one_trial_add_up_and_each_plays_other_seeds(rehearsing):
     assert held and seeds == [1, 2, 3, 4]
 
 
+def test_a_start_made_anew_is_refused_for_good_so_that_no_two_starts_add_up(rehearsing):
+    its, told, _ = rehearsing
+    assert trial.rehearse(its)
+    for side in told.values():
+        side["start"]["fingerprint"] = "another"
+    for _ in range(2):
+        with pytest.raises(trial.Refused, match="another start is another trial"):
+            trial.rehearse(its)
+
+
+def test_a_trial_rehearsed_again_after_it_began_isnt_told_of_itself(rehearsing, capsys):
+    its = rehearsing[0]
+    assert trial.rehearse(its)
+    trial.play(its)
+    trial.time.sleep(1.1)  # its file is named by the second
+    capsys.readouterr()
+    assert trial.rehearse(its) and "asked before" not in capsys.readouterr().out
+
+
 def test_a_rehearsal_with_a_broken_link_lets_no_round_be_played(rehearsing):
     its, told, _ = rehearsing
     told["with"]["stored wins"]["a"] = False
@@ -462,7 +513,7 @@ def its(file, tmp_path, monkeypatch):
 
 def ended(job):
     passed = 1000 + job["seed"] if "--odd-tries" in job["options"] else None
-    return {"passed": passed, "frames": passed or job["frames"], "seconds": 60, "start": "f", "alive": {"live": 3}, "peak": GIGA}
+    return {"passed": passed, "frames": passed or job["frames"], "seconds": 60, "start": {"fingerprint": "f"}, "alive": {"live": 3}, "peak": GIGA}
 
 
 def lines(its):
@@ -527,8 +578,8 @@ def test_forks_there_was_no_room_for_are_called_off_not_lost(its, monkeypatch):
 
 
 def test_a_start_that_isnt_the_one_rehearsed_is_refused(its, monkeypatch):
-    monkeypatch.setattr(trial, "played", lambda its, jobs, *_: ((name, ended(job) | {"start": "another"}) for name, job in jobs.items()))
-    with pytest.raises(trial.Refused, match="isn't the start that was rehearsed"):
+    monkeypatch.setattr(trial, "played", lambda its, jobs, *_: ((name, ended(job) | {"start": {"fingerprint": "another"}}) for name, job in jobs.items()))
+    with pytest.raises(trial.Refused, match="another start is another trial"):
         trial.play(its)
 
 
@@ -577,6 +628,7 @@ def test_a_trial_is_named_by_what_is_played_and_how_it_is_judged(file, monkeypat
     monkeypatch.setattr(trial.suite, "code_at", lambda commit: trial.HERE)
     monkeypatch.setattr(trial.suite, "suite_code", lambda *_: (judge[0], None))
     monkeypatch.setattr(trial, "start_of", lambda *_: "")
+    monkeypatch.setattr(trial, "option_names", lambda *_: ["odd_tries"])
     folder, folders = lambda: trial.asked(file).folder, set()
     folders.add(folder())
     file.write_text("# another word\n" + FILE.replace("faster?", "better?") + 'anyway = "why not"\nminutes = 9')
