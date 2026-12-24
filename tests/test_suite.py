@@ -176,8 +176,8 @@ CASES = suite.cases()
 
 
 @pytest.mark.parametrize("game_name, case", CASES, ids=[case["name"] for _, case in CASES])
-def test_every_stored_yes_and_no_state_is_graded_so(game_name, case, monkeypatch):
-    import game
+def test_every_stored_yes_and_no_state_is_graded_so_and_stops_a_run_told_to_stop_there_or_not(game_name, case, monkeypatch):
+    import game, grading
     from emulator import Emulator
     profile, folder = game.load(game_name), suite.Path.home() / "explorer/starts" / game_name / suite.KNOWN  # not EXPLORER_HOME, which tests have to themselves
     if not folder.exists():
@@ -186,7 +186,10 @@ def test_every_stored_yes_and_no_state_is_graded_so(game_name, case, monkeypatch
     monkeypatch.setenv("EXPLORER_GAME", game_name)
     for kind, wanted in (("yes", True), ("no", False)):
         for name in case[kind]:
-            assert marks.stands(emulator, (folder / f"{name}.state").read_bytes(), case) == wanted, name
+            state = (folder / f"{name}.state").read_bytes()
+            assert marks.stands(emulator, state, case) == wanted, name
+            grader = grading.Grader(case["name"], SimpleNamespace(places=["its first save", "its newest"], state=[b"", state].__getitem__), emulator)
+            assert grader.saw(emulator.memory(state)) == (f"--stop-when {case['name']} passed" if wanted else None), name
 
 
 def test_a_state_that_cant_be_read_is_neither_past_nor_not(tmp_path):
@@ -195,10 +198,10 @@ def test_a_state_that_cant_be_read_is_neither_past_nor_not(tmp_path):
 
 
 def test_only_marks_reads_a_spots_mark():
-    """One way to count a pass. grading.py waits for its own commit (--stop-when)."""
+    """One way to count a pass."""
     reads = lambda file: any(isinstance(node, ast.Constant) and node.value == "looks_past" for node in ast.walk(ast.parse(file.read_text())))
     code = [Path(name) for name in suite.git("ls-files", "*.py").splitlines() if not name.startswith("tests/") and not name.endswith("/cases.py")]
-    assert len(code) > 40 and {str(file) for file in code if reads(file)} - {"grading.py"} == {"marks.py"}
+    assert len(code) > 40 and {str(file) for file in code if reads(file)} == {"marks.py"}
 
 
 def test_a_race_whose_lane_dies_has_no_verdict(one_spot, monkeypatch):
@@ -401,7 +404,7 @@ def watched(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     def follow(*start):
         asked, archive, case = [], Archive(*start), {"at": lambda where: where == "wall", "looks_past": lambda where: where in ("past", "back")}
-        judge = SimpleNamespace(looks_past=marks.looks_past, stands=lambda emulator, state, case: asked.append(state) or state == b"past")
+        judge = SimpleNamespace(looks_past=marks.looks_past, restarted=marks.restarted, stands=lambda emulator, state, case: asked.append(state) or state == b"past")
         watch = suite_fork.Watch(case, 90, tmp_path / "rival.json", lambda where: (0, 0, 0, 0, 3), False, judge)
         watch.follow(archive, SimpleNamespace(memory=bytes.decode))
         return archive, watch, asked
@@ -444,7 +447,7 @@ def test_a_line_that_dies_again_may_be_past_by_its_restart_and_one_that_died_lon
 
 def test_a_find_from_before_the_tries_death_is_no_restart():
     segment = SimpleNamespace(respawned_at=5)
-    assert [suite_fork.restarted(segment, length, begun=10) for length in (14, 15, 16)] == [False, False, True]
+    assert [marks.restarted(segment, length, begun=10) for length in (14, 15, 16)] == [False, False, True]
 
 
 def test_two_races_lines_dont_mix(tmp_path):
@@ -517,15 +520,6 @@ def test_a_change_of_aim_leaves_out_the_starts_without_history():
     aim, skill = ({(v.case, v.kind) for v in suite.versions(full=True, changes=changes)} for changes in ("aim", "skill"))
     assert skill - aim >= {("kraid", "alone"), ("bombs-door-f1", "alone"), ("zebetites", "alone")}
     assert {("ridley", "alone"), ("strong-toward-kraid", "crowd"), ("world-1-2", "power-on"), ("name-screen", "power-on")} <= aim < skill
-
-
-def test_a_run_told_to_stop_at_a_hard_spot_stops_at_a_save_past_it():
-    import grading
-    grader = grading.Grader("kraid")
-    memory = np.zeros(0x2800, np.uint8)
-    assert grading.Grader(None).saw(memory) is None and grader.saw(memory) is None
-    memory[0x687B - 0x6000 + 0x800] = 1  # his death flag
-    assert grader.saw(memory) == "--stop-when kraid passed"
 
 
 def test_an_arms_starts_are_made_by_this_suite_not_by_the_arms_own_copy(tmp_path):

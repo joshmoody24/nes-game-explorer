@@ -94,7 +94,7 @@ won_by = lambda times_slower: 1 / (1 + times_slower**1.4)
 HALF_AS_FAST = won_by(2)
 SHOWN = 0.8  # how often duels_to_see harm must show; report_cases says it in words
 # Files a fork never runs: the suite itself, notes, tests and tools.
-NOT_PLAYED = re.compile(r"^(suite|suite_fork|trial|trial_fork|links|verdict|marks|wall|starts|lanes|run|run_progress|playthrough|refcheck|ratchets)\.py$|cases\.py$|^(tests|checks|viewer|tools|agents|trials)/|\.(md|json|png|mp4)$|^LICENSE$")
+NOT_PLAYED = re.compile(r"^(suite|suite_fork|trial|trial_fork|links|verdict|asked|wall|starts|lanes|run|run_progress|playthrough|refcheck|ratchets)\.py$|cases\.py$|^(tests|checks|viewer|tools|agents|trials)/|\.(md|json|png|mp4)$|^LICENSE$")
 
 
 @dataclass(frozen=True)
@@ -166,8 +166,8 @@ def known_states(game, case):
 
 
 def asked(game, files):
-    """{case: whether each of its state files stands past its mark, None where one can't be read} of files {case: [file]}: marks.py's answers."""
-    said = subprocess.run([str(HERE / "tools/dev"), "python", "-P", str(suite_code()[1] / "marks.py")], input=json.dumps(files), check=True, stdout=subprocess.PIPE, text=True,
+    """{case: whether each of its state files stands past its mark, None where one can't be read} of files {case: [file]}: asked.py's answers."""
+    said = subprocess.run([str(HERE / "tools/dev"), "python", "-P", str(suite_code()[1] / "asked.py")], input=json.dumps(files), check=True, stdout=subprocess.PIPE, text=True,
                           env=os.environ | {"EXPLORER_GAME": game, "PYTHONPATH": str(HERE)})
     return json.loads(said.stdout)
 
@@ -293,7 +293,7 @@ def suite_code(*more):
     """(a hash of what decides a fork's result besides the arm's code, a copy of it no checkout can change): the driver,
     the starts' format and every game's graders. Forks pool only when this is equal.
     more: what another program judges by beside these (trial.JUDGE)."""
-    files = [*(HERE / name for name in more), HERE / "suite_fork.py", HERE / "starts.py", HERE / "marks.py", *sorted(HERE.glob("*/cases.py")), *sorted(HERE.glob("*/grading.py"))]
+    files = [*(HERE / name for name in more), HERE / "suite_fork.py", HERE / "starts.py", HERE / "marks.py", HERE / "asked.py", *sorted(HERE.glob("*/cases.py")), *sorted(HERE.glob("*/grading.py"))]
     digest = hashlib.sha256(b"".join(file.read_bytes() for file in files)).hexdigest()[:12]
     copy = HOME / "suite-code" / digest
     if not copy.exists():

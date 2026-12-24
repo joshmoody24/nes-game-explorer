@@ -29,12 +29,6 @@ def module_from(path, name):
     return module
 
 
-def restarted(segment, length, begun):
-    """Whether a try's find of this path length came after the try died and restarted elsewhere; begun: its start's length. Not the
-    archive's respawned, which says it of any death on the line, however long ago: of nearly every save of an old run."""
-    return segment.respawned_at is not None and length - begun > segment.respawned_at
-
-
 class Lines:
     """The saves a crossing counts from: those that stand at the wall, and what a line left anywhere since it stood there (in an open
     doorway, its missiles spent). A line that dies starts anew: a restart may put it past the wall."""
@@ -92,7 +86,7 @@ class Watch:
     def came_in(self, segment):
         """A try, just before the archive is offered its finds."""
         begun = self.archive.path_length(segment.start)
-        self.after_restart = {id(state) for _, (state, length, *_) in segment.candidates if restarted(segment, length, begun)}
+        self.after_restart = {id(state) for _, (state, length, *_) in segment.candidates if self.marks.restarted(segment, length, begun)}
 
     def played(self):
         return 0 if self.began is None else time.perf_counter() - self.began

@@ -79,8 +79,7 @@ class Segment:
     respawned_at: int = None  # the step a respawn re-placed this try (see explore), or None
     acquired: list = None  # (byte, value): bytes that rose past this worker's highest in a freeze the game left by itself (see explore)
     watched: dict = None  # GAME.watch's values that moved during the try: {name: (lowest, highest)}, for graders only
-    milestones: dict = None  # GAME.milestones this try turned true and kept true to its end: {name: (step, state then, steps held)}
-    blips: dict = None  # GAME.milestones this try turned true that turned false again: {name: most steps held}
+    milestones: dict = None  # GAME.milestones this try turned true: {name: (step, state then, steps held, the try's last state or None: it turned false again)}
     in_play: list = None  # item bytes this try saw change with no pickup freeze after (see explore)
 
 
@@ -330,7 +329,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     pickups, items = Pickups(start_memory), ItemsInPlay(settings.hoard_list, len(start_memory))
     watched = watching({}, GAME.watch(start_memory))
     unmet = {name: test for name, test in GAME.milestones.items() if not test(start_memory)}  # met already: not this try's
-    holding, blips = {}, {}  # milestone -> (the step since which it holds, the state then); -> most steps it held then broke
+    holding, broken = {}, {}  # milestone -> (the step since which it holds, the state then); -> the longest it held before it turned false, as in Segment
     changed = None
     found, gaps = {}, []
     found_places = set()
@@ -385,7 +384,8 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
             if test(full_memory):
                 holding.setdefault(name, (step, state))
             elif name in holding:
-                blips[name] = max(blips.get(name, 0), step - holding.pop(name)[0])
+                since, at = holding.pop(name)
+                broken[name] = max(broken.get(name, (0, None, 0, None)), (since, at, step - since, None), key=lambda held: held[2])
         # Tries play on through a game over: dying can be a strategy (a continue refills energy and keeps items).
         died = died or GAME.game_over(memory)
         camera.step(state)
@@ -418,8 +418,7 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     # A value that held still all try was already seen by the try that kept its start save.
     segment.watched = {name: (low, high) for name, (low, high) in watched.items() if low != high}
     segment.in_play = sorted(items.in_play)
-    segment.milestones = {name: (since, at, step - since + 1) for name, (since, at) in holding.items()}
-    segment.blips = blips
+    segment.milestones = broken | {name: (since, at, step - since + 1, state) for name, (since, at) in holding.items()}
     return segment
 
 

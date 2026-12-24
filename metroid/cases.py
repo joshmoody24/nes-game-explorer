@@ -181,7 +181,7 @@ CASES = [
                "under the blocks": lambda m: strong_since_kraid(m) and within(m, BRINSTAR, (14,), (6,))},
      "looks_past": lambda m: strong_since_kraid(m) and within(m, BRINSTAR, range(0, 14), range(32)),
      "yes": ("24a394a91b39", "780e8d0f7f98", "6349c8ffe0fd"), "no": ("4c46095b1d38", "c185a6822713", "36eab59613d9", "72dbd3a19f8f")},  # no: under the blocks; through them, but falls back to row 14. The last yes stands in for errands' SE-12 save 30170, whose file is gone
-    # A pass can be missed: go_explore stops at a save of the beaten game before it asks whether it passed (not seen to happen).
+    # A race against code from before Dec 24 can miss a pass: it stops at a save of the beaten game before it asks whether it passed (not seen to happen).
     {"name": "escape", "source": "cache/escape-honest.state", "versions": ("alone",), "seconds": 120, "rare": ("alone",), "full_only": True,
      "at": lambda m: area_of(m) == TOURIAN,
      "looks_past": lambda m: bool(m[at(0x6883)]), "ends_the_game": True,
