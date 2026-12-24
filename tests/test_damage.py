@@ -49,6 +49,18 @@ def test_a_skill_that_does_no_more_than_ordinary_presses_isnt_taken(monkeypatch)
     assert text == damage.NO_SKILL, said
 
 
+def test_her_own_position_is_no_health(monkeypatch):
+    """It falls evenly when a skill that walks into something is pressed again and again (byte 80 for energy at OR3, Dec 23)."""
+    class Walks(Console):
+        def run(self, mask, frames):
+            left, right = PRESSED(mask & ~self.ram[HELD], "LEFT"), PRESSED(mask & ~self.ram[HELD], "RIGHT")
+            self.ram[WANDERS] = (self.ram[WANDERS] + right - left) % 256
+            self.ram[AMMO] -= left and self.ram[AMMO] > 0
+            self.ram[HELD] = mask & 255
+    text, said = most_damage(monkeypatch, ["wait,LEFT"], archive(), Walks)
+    assert text is None and "nothing it damages was found" in said
+
+
 def test_where_nothing_has_health_nothing_can_be_said(monkeypatch):
     class Waste(Range):
         def run(self, mask, frames):
@@ -90,10 +102,6 @@ def test_the_last_hit_counts_whatever_the_byte_is_used_for_next(monkeypatch):
     state[GUN], state[HEALTH] = 1, 6
     most = max(damage.damage(damage.skills.read(f"{AMMO} by wait,B"), (bytes(state), {HEALTH: {3}}, seed)) for seed in range(20))
     assert most == (6 / 3) ** 2
-
-
-def test_of_skills_that_do_as_much_the_shortest_is_taken(monkeypatch):
-    assert most_damage(monkeypatch, [FIRES.replace(":SELECT", ":wait,SELECT"), FIRES], archive())[0] == FIRES
 
 
 def test_the_state_whose_supply_was_taken_by_hand_stays_inside(monkeypatch):

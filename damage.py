@@ -31,35 +31,44 @@ def most_damage(archive, rooms, byte, candidates, rng, map_):
     offset = int(_emulator().state_offsets([byte])[0])
     turns = [(room, i) for turn in itertools.zip_longest(*([(room, i) for i in saves] for room, saves in enumerate(rooms))) for room, i in filter(None, turn)]
     armed = lambda among=range(len(rooms)): ((room, i) for room, i in turns if room in among and archive.state(i)[offset] >= SHOTS)
-    pieces = [*dict.fromkeys(steps for candidate in candidates for _, steps in skills.read(f"{byte} by {candidate}")[0].pieces)]
-
-    def shoot(shots):  # (room, save, which piece first: one may miss everywhere)
-        found = map_(functools.partial(shot, byte, offset), ((pieces[k:] + pieces[:k], archive.state(i)) for *_, i, k in shots))
-        return [(room, i, each) for (room, i, _), each in zip(shots, found) if each]
-    first = [(room, i, int(rng.integers(len(pieces)))) for room, i in itertools.islice(armed(), LOOKED_AT)]
-    seen, first_shots = shoot(first), set(first)
-    where = {room for room, _, (hits, _) in seen if hits}
-    seen += shoot([each for room, i in armed(where) for k in range(len(pieces)) if (each := (room, i, k)) not in first_shots][:LOOKED_AT])
-    health = {room: known for room in where if (known := healths([each for each in seen if each[0] == room], archive.parents))}
+    health, shots = with_health(archive, armed, byte, offset, [*dict.fromkeys(steps for text in candidates for _, steps in skills.read(f"{byte} by {text}")[0].pieces)], rng, map_)
     if not health:
-        return None, f"nothing it damages was found, by shots from {len(seen)} saves of {len({room for room, *_ in seen})} rooms"
+        return None, f"nothing it damages was found, by {shots} times three shots"
     there = [*armed(health)]
-    chosen_on, led_on = there[::2], there[1::2]
-    tries = lambda saves: [(archive.state(i), health[room], seed) for seed, (room, i) in enumerate(itertools.islice(itertools.cycle(saves), PLAYED // 2))]
-    does = lambda candidate, plays: np.array(list(map_(functools.partial(damage, skills.read(f"{byte} by {candidate}" if candidate else NO_SKILL)), plays)))
-    plays = tries(chosen_on)
-    done = {candidate: does(candidate, plays) for candidate in (NO_SKILL, *candidates)}
-    most = max(done.values(), key=np.mean)
-    as_good = [candidate for candidate, each in done.items() if most.mean() - each.mean() <= np.sqrt((most.var() + each.var()) / len(plays))]
-    best = min(as_good, key=len)  # the shortest of those one standard error can't tell from the most
-    lead = does(best, tries(led_on)) - does(NO_SKILL, tries(led_on))
-    by_save = [(i, lead[k::len(led_on)].sum()) for k, (_, i) in enumerate(led_on)]
+    chosen_on, led_on = (plays(archive, health, half) for half in (there[::2], there[1::2]))
+    does = lambda candidate, tries: np.array(list(map_(functools.partial(damage, skills.read(f"{byte} by {candidate}" if candidate else NO_SKILL)), tries)))
+    done = {candidate: does(candidate, chosen_on).mean() for candidate in (NO_SKILL, *candidates)}
+    best = max(done, key=done.get)
+    lead = does(best, led_on) - does(NO_SKILL, led_on)
+    by_save = [(i, lead[k::len(there[1::2])].sum()) for k, (_, i) in enumerate(there[1::2])]
     more, less = ([i for i, gain in by_save if sign * gain > 0] for sign in (1, -1))
-    said = (f"does {done[best].mean():.2f} of damage a try, the most {most.mean():.2f}, no skill {done[NO_SKILL].mean():.2f}, in {len(health)} rooms where something has health (bytes "
+    said = (f"does {done[best]:.2f} of damage a try, no skill {done[NO_SKILL]:.2f}, in {len(health)} rooms where something has health (bytes "
             f"{', '.join(map(str, sorted({b for known in health.values() for b in known})))}); more than no skill from {len(more)} other saves, less from {len(less)}")
     if best != NO_SKILL and not seldom_luck(witnesses([*more, *less], archive.parents), 0):
         return None, f"{said}: too few to say"
     return (best if seldom_luck(witnesses(more, archive.parents), len(less)) else NO_SKILL), said
+
+
+def plays(archive, health, saves):
+    """PLAYED // 2 tries, for damage and comes_and_goes: from saves (room, save) in turns."""
+    return [(archive.state(i), health[room], seed) for seed, (room, i) in enumerate(itertools.islice(itertools.cycle(saves), PLAYED // 2))]
+
+
+def with_health(archive, armed, byte, offset, pieces, rng, map_):
+    """({room: {byte: what a hit takes, by weapon}} of the rooms where something has health, how many saves it was looked for from). armed(rooms): the saves
+    there that can fire. pieces: what may spend the supply byte. offset: its place in a state."""
+    def shoot(shots):  # (room, save, which piece first: one may miss everywhere)
+        found = map_(functools.partial(shot, byte, offset), ((pieces[k:] + pieces[:k], archive.state(i)) for *_, i, k in shots))
+        return [(room, i, each) for (room, i, _), each in zip(shots, found) if each]
+    first = [(room, i, int(rng.integers(len(pieces)))) for room, i in itertools.islice(armed(), LOOKED_AT)]
+    seen, done = shoot(first), set(first)
+    where = {room for room, _, (hits, _) in seen if hits}
+    seen += shoot([each for room, i in armed(where) for k in range(len(pieces)) if (each := (room, i, k)) not in done][:LOOKED_AT])
+    health = {room: known for room in where if (known := healths([each for each in seen if each[0] == room], archive.parents))}
+    # Her own position falls evenly too, as a skill that walks is pressed again and again; but it comes back as readily.
+    moves = collections.Counter(itertools.chain.from_iterable(map_(comes_and_goes, plays(archive, health, [*armed(health)]))))
+    stays = lambda b: not moves[b, 1] or seldom_luck(moves[b, -1], moves[b, 1])
+    return {room: kept for room, known in health.items() if (kept := {b: sizes for b, sizes in known.items() if stays(b)})}, len(seen)
 
 
 def healths(seen, parents):
@@ -84,24 +93,38 @@ def seldom_luck(better, worse):
     return sum(math.comb(better + worse, k) for k in range(better, better + worse + 1)) / 2 ** (better + worse) < 0.05
 
 
-def damage(known, play):
-    """What a try does that presses the skills known as tries do (explorers.drawn_try), or none, from play: (a state, {byte: what a hit takes, by weapon}, a seed).
-    What one thing lost, in hits of the weapon that takes most, counts as its square: health must go in one try, as it comes back or she has to leave."""
-    state, health, seed = play
+def tried(known, state, seed):
+    """The memory before and after each step of a try from state that presses the skills known as tries do (explorers.drawn_try), or none."""
     emulator, profile, rng = _emulator(), game.current(), np.random.default_rng(seed)
     choices = pickable(PRESSES)
     presses = held_and_drawn(rng, np.full(choices, 1 / choices), rng.choice(choices), profile.repeat_probability - rng.random() * profile.repeat_spread, known)
     next(presses)
     emulator.load(state)
-    memory, lost, gone = emulator.memory(state).copy(), collections.Counter(), set()
+    memory = emulator.memory(state).copy()
     for _ in range(Settings().steps_per_segment):
         emulator.run(PRESSES[presses.send(memory)], FRAMES_PER_STEP)
         before, memory = memory, emulator.memory(emulator.save()).copy()
+        yield before, memory
+
+
+def comes_and_goes(play):
+    """[(byte, 1 or -1)] each time one of the healths of play (as for damage) went up or down by what a hit takes, without a skill."""
+    state, health, seed = play
+    return [(byte, int(np.sign(change))) for before, after in tried((), state, seed) for byte, sizes in health.items()
+            if abs(change := int(after[byte]) - int(before[byte])) in sizes]
+
+
+def damage(known, play):
+    """What the skills known, or none, do in a try from play: (a state, {byte: what a hit takes, by weapon}, a seed). What one thing lost, in hits of the weapon
+    that takes most, counts as its square: health must go in one try, as it comes back or she has to leave."""
+    state, health, seed = play
+    lost, gone = collections.Counter(), set()
+    for before, after in tried(known, state, seed):
         for byte in health.keys() - gone:
-            if lost[byte] and before[byte] <= max(health[byte]) and memory[byte] != before[byte]:  # the last hit: the byte is free for something else
+            if lost[byte] and before[byte] <= max(health[byte]) and after[byte] != before[byte]:  # the last hit: the byte is free for something else
                 lost[byte] += int(before[byte])
                 gone.add(byte)
-            elif (fell := int(before[byte]) - int(memory[byte])) in health[byte]:
+            elif (fell := int(before[byte]) - int(after[byte])) in health[byte]:
                 lost[byte] += fell
     return sum((total / max(health[byte])) ** 2 for byte, total in lost.items())
 
