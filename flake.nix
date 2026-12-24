@@ -19,6 +19,7 @@
         packages = [
           (pkgs.python313.withPackages (ps: [ ps.numpy ps.scipy ps.scikit-learn ps.zstandard ps.pytest ps.pytest-xdist ]))
           pkgs.ffmpeg-headless
+          pkgs.cc65  # builds tiny/, our own test game
         ];
         QUICKNES_CORE = coreIn quicknes;
         STOCK_QUICKNES_CORE = coreIn pkgs.libretro.quicknes;
