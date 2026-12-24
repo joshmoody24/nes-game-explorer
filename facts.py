@@ -507,11 +507,6 @@ def parent_run(connection, run):
     return found and found[0]
 
 
-def run_named(connection, name):
-    """A run id given as itself or as the name of the newest run so named (e.g. a chain's, gen9)."""
-    return int(name) if str(name).isdigit() else connection.execute("SELECT max(id) FROM runs WHERE name = ?", (name,)).fetchone()[0]
-
-
 def buttons(connection, run, row):
     """A save's route: the buttons (controls.actions(True) indices) from its run's start state. A fork's route leads
     into the saves it resumed, an imported save's into the one it came from: their parent run's. A route these facts

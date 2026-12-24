@@ -1,6 +1,7 @@
 import sqlite3
 
 import numpy as np
+import pytest
 
 import facts
 import game
@@ -85,6 +86,14 @@ def test_layers_that_lie_far_apart_are_drawn_side_by_side(tmp_path):
     assert summaries[0] == []
     drawn = [(x + p["shift"][0], y + p["shift"][1]) for x, y in at for p in summaries[1] if p["patch"] == [x // p["size"][0], y // p["size"][1]]]
     assert drawn == [(12, 4), (612, 84), (884, 2)]  # the ground 624 px wide, a screen of nothing, the cave
+
+
+def test_a_run_whose_position_bytes_are_not_in_its_policy_is_refused_by_name(tmp_path):
+    """Runs of the branch the option came from say only true, and the page said "the JSON object must be str" (code review Dec 24)."""
+    connection = facts.connect(tmp_path / "facts.sqlite")
+    run = facts.new_run(connection, "test", policy={"game_position": True})
+    with pytest.raises(ValueError, match=f"run {run} .*--game-position"):
+        queries.patches(connection, run, np.zeros((1, 2), int))
 
 
 def test_the_history_of_a_run_nobody_looks_at_is_let_go(tmp_path, monkeypatch):

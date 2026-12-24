@@ -252,8 +252,13 @@ def as_the_run_plays(connection, run, options, supplies_named):
         notes.append("no supply is proven: who is strong is told by items alone, and none is lent or cut (--supplies names them)")
     if "+," in f"{listed}," and not hasattr(hoard, "PROVEN"):
         raise SystemExit("this run's hoard list marks its proven supplies, and this code can't read that: --code <the run's checkout>")
-    if hasattr(hoard, "PROVEN") and options and policy_marks_proven(args):
-        listed = hoard.marked(listed, set(map(str, here)), hoard.PROVEN)
+    if options and getattr(args, "proven_health", False):
+        listed = hoard.marked(listed, set(map(str, here)))
+    if getattr(settings, "learn_skills", False):  # an older checkout (--code) has no skills
+        import learned_skills
+        settings = dataclasses.replace(settings, skills=learned_skills.together(facts.skills(connection, run)))
+        if not settings.skills:
+            notes.append("the run knows no skill yet, so its tries press none: they play without --learn-skills")
     settings, _ = go_explore.player_settings(workers.emulator(), GAME.start_game(workers.emulator()), dataclasses.replace(settings, hoard_list=listed))
     rule = go_explore.policy_of(args).keep_rule if options else last_rule(connection, run, policy)
     return settings, rule, sorted(map(int, supplies_named)) or sorted(here | before), notes
@@ -276,7 +281,7 @@ def proven_in(connection, run):
     """The bytes a run's judge proved to be supplies: marked so in its hoard list, or by its evidence."""
     listed, evidence = facts.latest_hoarding(connection, run)[1], facts.evidence(connection, run).get("supply_verdicts")
     return ({int(entry[:-1]) for entry in listed.split(",") if entry.endswith("+")}
-            | {int(key) for key, odds in (evidence[1].items() if evidence else ()) if np.max(odds) >= supplies.SURE})
+            | set(map(int, supplies.Evidence(*evidence).proven() if evidence else ())))
 
 
 def proven_before(connection, run):
@@ -284,10 +289,6 @@ def proven_before(connection, run):
     energy so (FINDINGS Dec 23)."""
     parent = facts.parent_run(connection, run)
     return set() if parent is None else proven_in(connection, parent) | proven_before(connection, parent)
-
-
-def policy_marks_proven(args):
-    return getattr(args, "proven_health", False) or getattr(args, "keep_unmatched", False)
 
 
 def last_rule(connection, run, policy):

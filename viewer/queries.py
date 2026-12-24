@@ -208,7 +208,10 @@ def summary(history):
 def patches(connection, run, cells):
     """Where the page draws each layer of a map whose layers lie far apart (game_position.py): one beside the other, the biggest first. Each as
     its size and place on the stored map (patch: which one, box: the ground seen on it, in px) and shift, how far from there it is drawn. []: no layers."""
-    model = game_position.read(facts.policy(connection, run).get("game_position", ""))
+    noted = facts.policy(connection, run).get("game_position", "")
+    if noted is True:
+        raise ValueError(f"run {run} was made on a branch whose --game-position didn't note the bytes it went by: its map can't be drawn")
+    model = game_position.read(noted)
     if not (model and model.layer):
         return []
     on, which = np.unique(cells // (np.array(PATCH) // CELL), axis=0, return_inverse=True)

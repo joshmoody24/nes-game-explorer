@@ -53,6 +53,7 @@ import keep
 from listening import NOTHING_SEEN, brings, lasting_holdings, noted
 import marks
 from nes import first_drift, scroll_place, sprite_look
+from places import room_of
 import states
 import supplies
 from states import Store
@@ -665,6 +666,11 @@ def imported(connection, emulator, settings, archive, source, rows=None):
             came_from[archive.rows[len(archive.places) - 1]] = row
     lost["beaten by another of them at their place"] = len(asked) - sum(lost.values()) - np.count_nonzero(archive.active.view())
     replay.load_the_rest(connection, source, archive)  # after the saves: it counts them, to know when the judges are asked again
+    if archive.tally and settings.game_position != facts.policy(connection, source).get("game_position", ""):
+        # Its rooms go by other names here (place_grain changes none): kept beside the new ones, one room would count as two.
+        archive.tally["away"].clear()
+        for i in np.flatnonzero(archive.active.view()).tolist():
+            hoard.count(archive.tally, None, emulator.view(archive.state(i)), room_of(archive.places[i]))
     bare = sum(style is None for style in archive.styles.view())
     if bare:
         print(f"WARNING: {bare} of the {len(archive.places)} saves imported from run {source} carry no button odds: their tries start from even odds",

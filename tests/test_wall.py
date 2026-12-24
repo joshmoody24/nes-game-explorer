@@ -1,4 +1,6 @@
 """What stops a group (wall.py): what the numbers come to, whom the keep rule turns away and why, what a try saw change, and a whole look."""
+import pickle
+import zlib
 from pathlib import Path
 
 import numpy as np
@@ -8,6 +10,7 @@ import facts
 import hoard
 import keep
 import states
+import supplies
 import wall
 from wall import GOAL, GROUND, Background, between, beaten_by, is_better, links, page, verdict
 
@@ -106,6 +109,43 @@ def test_a_whole_look(tmp_path, listed):
     assert not any("in play" in passed for passed in result["passed"].values())  # true from the start: not something reached
     assert result["kept"][GROUND]["tries that arrived"] > 0 and len(list(page(result))) > 10
     states.use(None)
+
+
+def noted_run(tmp_path, listed=LIST, **policy):
+    """(connection, run) of a run that has played, with this hoard list."""
+    connection = facts.connect(tmp_path / "facts.sqlite")
+    run = facts.new_run(connection, "test", policy={"keep_rule": keep.RULE, "place_grain": 1.0} | policy)
+    with connection:
+        facts.append(connection, "hoardings", {"run": [run], "id": [0], "at_frames": [0], "list": [listed], "chunk": [0]})
+    return connection, run
+
+
+def test_its_tries_press_the_skills_the_run_had_learned_by_the_end(tmp_path):
+    """They pressed none, whatever the run knew (code review Dec 24)."""
+    connection, run = noted_run(tmp_path, learn_skills=True)
+    pressed = lambda run, *options: wall.as_the_run_plays(connection, run, options, ())[0].skills
+    says = lambda run, *options: any("knows no skill" in note for note in wall.as_the_run_plays(connection, run, options, ())[3])
+    assert pressed(run) == "" and says(run)
+    with connection:
+        connection.executemany("INSERT INTO skills (run, at_frames, byte, text) VALUES (?, ?, ?, ?)", [(run, 0, 4217, "SELECT"), (run, 1, 4217, "270=1?B:SELECT,B"), (run, 1, 263, "")])
+    assert pressed(run) == "270=1?B:SELECT,B" and not says(run)
+    assert pressed(run, "--no-learn-skills") == "" and not says(run, "--no-learn-skills")
+    _, without = noted_run(tmp_path)
+    assert pressed(without) == "" and not says(without)
+    assert says(without, "--learn-skills")
+
+
+def test_the_options_asked_for_keep_as_a_fork_with_them_would(tmp_path):
+    """--proven-health marks what the judge proved; it crashed (code review Dec 24)."""
+    connection, run = noted_run(tmp_path)
+    judged = supplies.Evidence(odds={263: np.full(len(supplies.QUESTIONS), supplies.SURE), 4217: np.full(len(supplies.QUESTIONS), supplies.SURE - 1)})
+    evidence = {"supply_verdicts": (judged.questions, judged.odds, judged.made)}
+    with connection:
+        connection.execute("INSERT INTO tallies (run, at_frames, evidence) VALUES (?, 0, ?)", (run, zlib.compress(pickle.dumps(evidence))))
+    listed = lambda *options: wall.as_the_run_plays(connection, run, options, ())[0].hoard_list
+    assert listed() == listed("--item-age") == LIST
+    assert listed("--proven-health") == hoard.marked(LIST, {"263"}) != LIST
+    assert wall.proven_in(connection, run) == {263}
 
 
 def test_a_checkout_without_a_module_wall_plays_by_is_refused(tmp_path):
