@@ -13415,4 +13415,16 @@ Corrected on the way: "2 passes in 41 forks" is the first shaft from OR3's archi
 - **Learning, mended:** pieces are cut, learned and checked in rooms of their own, random buttons are as many as the piece's, a condition must hold in more rooms than luck gives. The action stayed the same at heart in 6 of 6 learnings (SELECT, B; B when on, OR3's after a wait), the rare conditions in front change with the seed.
 - **From power-on, no help** (one run): after about 25 minutes it had "SELECT, B" by itself (65% of the saves of 10 new rooms, random buttons 16%). It had found it earlier and refused it for working in only 28%: mostly saves where no buttons could fire. Those no longer count.
 - **Energy gets no action** in 4 of 4 learnings, but narrowly: it passed one of the two bars twice.
-- **Not shown:** that a whole archive gains by the clock that starts again; the action against its buttons apart head to head (`trial`, trial-apart-*.toml, started); the price away from doors; live equals replayed after a real kill.
+- **Not shown:** that a whole archive gains by the clock that starts again; the action against its buttons apart head to head (`trial`, trial-apart-*.toml, started); the price away from doors.
+- **Live equals replayed with skills on:** the power-on run killed (kill -9) in mid-chunk came back with the archive it had held at the last boundary, 295,604 saves, 15,518 live, the same fingerprint (5af0e6888c40555a).
+
+## --odd-tries gets OR3 through the Bombs' red door: BETTER, 5 of 6 forks against 0 of 6, under the keep rule from before --proven-health (Dec 23, 19:05-20:46; c2105fcca; tag: trial, unit, ordinary play from OR3's whole archive at 200M, 30M frames a fork)
+
+| | forks that got through and kept it | after M frames |
+|---|---|---|
+| with --odd-tries | 5 of 6 | 9.6, 11.1, 16.6, 17.2, 27.6 |
+| without | 0 of 6 | never |
+
+- z 2.86, the bar 2.71, stopped by the tool's own rule after 6 rounds.
+- It drops the lines' habits, and these lines have lost SELECT. OR3's own run stood there from 200M to 533M frames.
+- **Not a reason to turn it on by itself:** one start and one spot, where main never passes. Its harm elsewhere is still unknown (the entry on its duels, above). In the pair's shorter forks (9.5M frames, new keep rule) it got through in 1 of 4, learned actions in 3 of 4.
