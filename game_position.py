@@ -37,12 +37,16 @@ class Axis:
     lead: tuple = ()  # (value, screens ahead)
 
     def read(self, memory, size, scroll):
-        """(page, fine) from memory (anything indexed by byte)."""
-        fine = scroll % size if self.fine is None else int(memory[self.fine]) % size
-        page = int(memory[self.page])
+        """(page, fine) from memory (anything indexed by byte: one save's, or columns of many)."""
+        fine = scroll % size if self.fine is None else as_int(memory[self.fine]) % size
+        page = as_int(memory[self.page])
         for value, screens in self.lead if self.flag is not None else ():
             page = page - self.step * screens * ((memory[self.flag] == value) & (fine > 0))
         return page, fine
+
+
+def as_int(v):
+    return v.astype(int) if isinstance(v, np.ndarray) else int(v)
 
 
 @dataclass(frozen=True)

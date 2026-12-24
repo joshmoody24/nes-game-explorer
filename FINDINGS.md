@@ -13371,8 +13371,24 @@ How a run by the game's own position works now: `find_game_position.py` finds th
 - **If the layer byte (cave or ground, which level) is missing:** Zelda merges 2-4% of its steps, but 82-97% of those in caves; Mario 39-86%. The exact picture as the layer splits 45-96%.
 - **Cost:** on the same 600 tries -0.4% instructions a step in Metroid, +0.3% in Zelda (within the error), and tries are over 90% of a chunk's work. The 11% a frame first seen in Metroid was load: two pairs of whole chunks counted by instructions (20M frames, seeds 78, 79) give +2.4% and +4.5%, while the two runs without it differ from each other by 7%: the arms play in different rooms. Two pairs can't show it is under 2%; the same tries say it is about 0.
 - **The mark for a try that died and started over** (suite forks refuse such a pass) is back, by the rule of respawn/RULES.md. Metroid 149 deaths marked and none missed; Zelda none marked in 200 tries, but 2 of 3 dungeon doors after a wait are, wrongly, and a fork then refuses a true pass; Mario's restarts are missed, since he starts again by himself. Measured on the code before this one, with the same rule.
-- **Stored now**, by the tool, from the oldest run of each game (Z1 5.6B frames, F1 4.2B, S1): zelda/, metroid/ and smb/position.txt, for `--game-position stored`. Mario's own answer still merges 4-5% of steps in two recordings: levels that share a map.
+- **Stored now**, by the tool, from the oldest run of each game (Z1 5.6B frames, F1 4.2B, S1 1.1B): zelda/, metroid/ and smb/position.txt, for `--game-position stored`. Mario's own answer still merges 4-5% of steps in two recordings: levels that share a map.
 - **Not tested:** any long run on this code. Metroid's bytes on ground older than F1's. Whether starting from known bytes gets a run further: that is what the 300M-frame Zelda run is for.
+- **The finder written anew, from 412 lines to 226** (Dec 24). It looks only where the camera and the picture stand still while the player moves, and asks of a layer byte that nobody walks from layer to layer. A look takes seconds instead of minutes. One asking (two draws) of each of 36 stored archives:
+
+| run | both draws the same, and wrong | the draws differ, or nothing found | both the same, and right |
+|---|---|---|---|
+| Metroid OR3 | 5, 10M: it never crossed a screen up or down | | 20, 40, 80, 104M |
+| Metroid P1 | 5M: the same | 10, 20M | 40, 160M, 5.2B |
+| Metroid F1, F4 | | F1 5M | F1 10, 20M, F4 603M |
+| Zelda Z1 | 5M (1.1% merged), 10M (2.4%) | 160M | 20, 40, 80M, 1.4B |
+| Zelda Z2 | | | 5, 10, 20, 80, 589M |
+| Mario S1 | | | 1.25, 2.5, 5, 10, 18, 20, 40, 80M |
+
+  - **This table is no fresh test:** I chose among five forms of the finder by these archives. One of them, stricter about what counts as play, gave no answer in 9 archives where this one is right.
+  - **A new run on main 6d50d7e, Metroid from power-on (seed 1):** nothing found at 5, 10 and 20M, by the stricter form; not asked again by this one. Marks in ~/metroid-work/position-simple/MARKS.md. One more history too young at 20M; it doesn't bring back the rule for a run that finds its own bytes.
+  - **What each part is for:** the finder was run with each part left out, on 11 recordings and these archives. A part stayed where something failed without it. Two stayed with only a made-up case in the tests: too few crossed screens to judge by, and pictures that no byte tells apart.
+- **A limit of Zelda's bytes, from the review; from memory of the game, not reproduced:** the song (1545) is the only layer byte. Dungeons 7 and 8 share theirs with 1-6 but have another map of rooms, so their rooms could get the positions of rooms there and never count as new. In a short run levels 1 and 3 did share song 64. If a run gets to level 7: does the level byte (16) belong in the layer? Earlier forms of the finder picked 16 in one draw of Z1 at 20M.
+- **Seen in review, main's own fault:** the steps a won run writes for its video (goal.steps) begin, in a run started from another's saves, at the imported save and not at power-on, so playthrough.py would show something else.
 - **Scripts:** ~/metroid-work/position-simple (draws/ages.py, looks.py, selfcheck.py, dropped.py, cost/); marks in MARKS.md there.
 
 ## --item-age from power-on to the first shaft: no slowdown shown, 28 duels won and 19 lost, though it moves about 15% of the tries there. Beyond the shaft it is still unknown (Dec 23 20:40; tag: Metroid from power-on, 906aa79 with it against without, one suite race of an hour on the thinkpad, marks first; ~/metroid-work/harm/play)
