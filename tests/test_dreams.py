@@ -214,6 +214,7 @@ def test_what_a_way_nearly_always_took_is_lent_with_what_it_always_took():
     need = lambda **more: {SHOTS: (0, 99, 5)} | {{"key": KEY, "bomb": BOMB}[name]: (0, 9, value) for name, value in more.items()}
     wins = [dreams.Win(k, True, had, False) for k, had in enumerate([need(key=2)] * 4 + [need(key=1, bomb=1)] * 2 + [need(key=3), need()])]
     assert dreams.suspects(wins) == [([{SHOTS: 5}, {SHOTS: 5, KEY: 2}], wins)]
+    assert dreams.suspects([wins[0], wins[-1]]) == [([{SHOTS: 5}], [wins[0], wins[-1]])]  # half of them isn't most
     row = asked(lambda m: m[SHOTS] >= 5 and m[LUCK] % 16 < 4 * m[KEY], "opens", ({SHOTS: np.array([99]), KEY: np.array([4])},), level=EMPTY, most=2_000)
     assert named(row) == [{SHOTS, KEY}]
 
