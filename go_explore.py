@@ -28,6 +28,7 @@ import json
 import learned_skills
 import memory_use
 import shutil
+import skills
 import signal
 import sqlite3
 import sys
@@ -441,6 +442,13 @@ def relearn_skills(archive, explorers, asked, known, rng, note):
     return known | texts
 
 
+def skills_told(known, settings):
+    """What the workers are told to press: the skills learned, or (the experiment --skills-apart) each of their presses as a skill of its own, one step long."""
+    text = learned_skills.together(known)
+    presses = {mask for skill in skills.read(text) for _, steps in skill for mask in steps if mask}
+    return ";".join(skills.written([(None, (mask,))]) for mask in sorted(presses)) if settings.skills_apart else text
+
+
 @dataclass
 class Explorer:
     """One archive's explorer, set up once (the emulator, the game's player bytes, the facts run, the archive); then
@@ -639,6 +647,7 @@ class Policy:
     item_age: bool
     odd_tries: bool
     learn_skills: bool
+    skills_apart: bool
     keep_saves: int
     keep_rule: str = keep.RULE  # older runs pinned older rules (keep.rule_of)
 
@@ -716,7 +725,7 @@ def explore_chunk(explorer, args, run_dir):
     connection, emulator, run, resumed_run, start, archive = (explorer.connection, explorer.emulator, explorer.run, explorer.resumed_run,
                                                                explorer.start, explorer.archive)
     known_skills = facts.skills(connection, run) if explorer.settings.learn_skills else {}
-    settings = dataclasses.replace(explorer.settings, hoard_list=archive.hoard_list, skills=learned_skills.together(known_skills))
+    settings = dataclasses.replace(explorer.settings, hoard_list=archive.hoard_list, skills=skills_told(known_skills, explorer.settings))
     probed = archive.in_play is None  # once per run: afterwards the facts and a long-lived archive keep them
     if probed:
         archive.in_play = dict.fromkeys(sorted(changed_while_idle(emulator, start)), 0)
@@ -829,7 +838,7 @@ def explore_chunk(explorer, args, run_dir):
                 if settings.learn_skills:
                     known_skills = relearn_skills(archive, explorers, event["asked"], known_skills, np.random.default_rng([frames, 1]),
                                                   lambda byte, text: journal.skill(byte, text, frames))
-                    settings = dataclasses.replace(settings, skills=learned_skills.together(known_skills))
+                    settings = dataclasses.replace(settings, skills=skills_told(known_skills, explorer.settings))
                     explorers.skills = settings.skills
                 metrics.write(json.dumps({"frames": frames} | event) + "\n")  # run.py drops stdout
             if now - last_log > LOG_EVERY_SECONDS:
