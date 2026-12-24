@@ -144,6 +144,7 @@ def test_what_every_copy_held_may_be_the_key():
 def test_one_lucky_time_doesnt_make_a_save_one_that_needs_nothing():
     needed = {SHOTS: (0, 99, 5)}
     wins = [dreams.Win(k, True, had, False) for k in range(4) for had in ({}, needed, needed)]
+    assert not dreams.opens_by_itself(wins[:2])  # one of two isn't mostly
     assert not dreams.opens_by_itself(wins) and dreams.opens_by_itself([win._replace(needed={}) if win.start < 2 else win for win in wins])
 
 
@@ -349,6 +350,11 @@ def test_what_was_used_up_on_the_way():
     question = Question("which", "", tuple(Start(k, Toll((WALL - 1, 0, 0, 0, k, *[0] * 15), lambda m: m[SHOTS] >= 5)) for k in range(9)), opened, "", (ALL,), MOST)
     maybe, = dream(question, 1).maybes
     assert maybe.lent == maybe.spent == {SHOTS: 5}
+
+
+def test_what_she_already_has_isnt_lent():
+    question = Question("opens", "", (), opened, "", ({SHOTS: np.array([3]), KEY: np.array([1])},), MOST)
+    assert dreams.drawn(question, np.random.default_rng(1), {SHOTS: 3, KEY: 0}) == {KEY: 1}
 
 
 def test_nobody_through_used_up_nothing():
