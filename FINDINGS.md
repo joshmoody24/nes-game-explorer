@@ -13240,8 +13240,10 @@ For --proven-stays, junk listed is too low: those files don't say which bytes in
 | P1, 205-1000 | 18,608 | 34% | 23% | 43% | 43% |
 | P2, 30-439 | 23,582 | 51% | 5% | 44% | 44% |
 | P4, 60-628 | 37,489 | 29% | 14% | 56% | 56% |
+| F1, 60-279 | 17,497 | 59% | 30% | 11% | 11% |
+| OR3, 300-533 | 3 | 1 of 3 | 0 of 3 | 2 of 3 | 2 of 3 |
 
-- The last column is the pair "supplies stay, and only proven ones weigh", asked of each contest alone, not played. Item entry 4216&4 decided most of P3's: the winner held one item more and few missiles, which that pair doesn't mend.
-- Energy is counted in tens here, as the byte is stored. OR3 isn't in the table: its read ended without a result under a 3.5 GB cap. P3's own archive wasn't judged again yet when this was written.
+- The last column is the pair "supplies stay, and only proven ones weigh", asked of each contest alone, not played. Item entry 4216&4 decided most of P3's: the winner held one item more and few missiles, which that pair doesn't mend. It would keep about half of the losses in P1, P2 and P4, a sixth in P3 and a ninth in F1.
+- Energy is counted in tens here, as the byte is stored. P3's own archive wasn't judged again yet when this was written.
 
 **Checks:** quick tests; twelve deliberate breaks each fail a test; a fifth of the made-up runs that compare live with replayed play with it; on 032e359 refA and refB unchanged. The timer mend (a35fb53) had passed its own tests and test_chain's quick ones when this was written; its full check is the structure gate's.
