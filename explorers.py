@@ -61,8 +61,9 @@ class Settings:
     # As an option also "stored" (game_position.named).
     game_position: str = ""
     odd_tries: bool = False  # half the tries drop their line's habits: half of those hold one random button, half draw at even odds; a find still inherits the line's
-    learn_skills: bool = False  # what spends a proven supply is learned (learned_skills.py), and tries may press it as one button (drawn_try)
-    try_lasts_on: bool = False  # a try of skills lasts on from the moment one of them spent its supply (as_long_as_it_brings)
+    learn_skills: bool = True  # on this experiment branch always: the trial asks how to press what was learned. What spends a proven supply is learned (learned_skills.py), and tries may press it as one button (drawn_try)
+    skills_apart: bool = False  # an experiment, never to be merged: their buttons are pressed apart (go_explore.skills_told)
+    try_lasts_on: bool = True  # on this experiment branch always: a try of skills lasts on from the moment one of them spent its supply (as_long_as_it_brings)
     skills: str = ""  # the skills learned so far (skills.py)
 
 FOUND_IN_PLAY = ("hoard_list", "skills", "player_bytes", "player_y_screen", "player_x_scrolled")  # Settings a run finds by itself: no options

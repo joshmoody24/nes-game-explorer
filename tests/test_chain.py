@@ -520,7 +520,7 @@ def test_a_run_refuses_a_changed_option(tmp_path):
         go_explore.pin_policy(connection, run, dataclasses.replace(policy, item_age=True))
 
 
-NEWER = ["try_lasts_on", "learn_skills", "odd_tries", "item_age", "proven_stays", "supplies_stay", "proven_health"]
+NEWER = ["try_lasts_on", "learn_skills", "skills_apart", "try_lasts_on", "odd_tries", "item_age", "proven_stays", "supplies_stay", "proven_health"]
 
 
 @pytest.mark.parametrize("name", NEWER)
