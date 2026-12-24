@@ -13171,3 +13171,88 @@ Every save made at 1 place in 100 (P1, OR3: 200) through main's rule, in order. 
 - **Found in review, mended (7575642):** tries under way when energy became proven let dying saves in for good, reading 990; so did saves taken over from a run whose list was marked. Now one function says what a save holds of a proven supply, what lasts
   (listening.lasting_holdings), and every way into the archive reads by it or was asked by Refills. The count above was made before that mend.
 - **Two reads stay raw.** The find "the game is beaten": it is taken only when the game goes on by itself and ignores every button (from reading; not tested). And what a try's start holds, for Refills: a dying start's false energy counts as held already, but it lasts one step.
+||||||| parent of ac52fa8 (FINDINGS, IDEAS: dreams at even button odds open red doors; a first map of locks and keys; High Jump and Zelda's bombs miss their marks)
+
+## A dream must lend the freedom to use a thing, not only the thing: with even button odds it opens red doors, 31 of 32 cases against 17; its openings make a first map of locks and keys. Zelda's bombs and High Jump MISS their marks (Dec 23 20:00; tag: throwaway worlds from rebuilt saves, marks first; ~/metroid-work/dreams/MARKS.md 10-12)
+
+Follows "Dreams, taking turns by room". Josh asked what stops a dream from seeing missile doors.
+
+**The autopsy.** Two red doors, the Long Beam's (0:5,8) and the Bombs' (0:5,26), in P1, F1, OR3 and P4, at moments long before the runs passed them. 16,000 single tries an arm, 5 missiles lent (counted by dreams/chain_table.py):
+
+| how the tries are played | near the door | missiles switched on there | fired there | hit it | opened it | stand behind it 3 s later |
+|---|---|---|---|---|---|---|
+| as dreams did: the line's own button odds, 50 steps | 8,806 | 1,432 | 317 | 126 | 11 | 3 |
+| own odds, 200 steps | 11,038 | 2,651 | 985 | 308 | 42 | 30 |
+| even odds, 50 steps | 8,594 | 2,427 | 790 | 287 | 40 | 11 |
+| even odds, 200 steps | 11,654 | 5,641 | 2,642 | 843 | 162 | 101 |
+| habits of saves that held missiles, 200 steps | 10,797 | 2,611 | 1,063 | 349 | 83 | 55 |
+
+- **The loan itself is good:** real opening lines with their missiles taken and 5 lent back still open the door (P1's Bombs door 8 of 8, F1's two 18 of 18; with none lent 0). A line written by hand opens it from 7-18 of 40 start saves.
+- **Broken link 1: SELECT.** Lines that never held missiles have lost the button. Same cause as in the what-if probe of Dec 22 (85 against 0 at even odds, 8 against 7 at own).
+- **Broken link 2: time.** 50 steps are too few to switch, hit five times and walk through.
+- **The number matters less:** 255 missiles in place of 5 double the doors opened, in the 4 doors where that was played.
+
+**The mend: the saves of a dream start at even button odds.** No game fact in it. Worlds of the start rooms at the doors, 280 tries a room, seeds 2-5 (dreams/marks11.py):
+
+| way | seeds 2, 3: opened of 16 | seeds 4, 5: opened of 16 | with nothing lent |
+|---|---|---|---|
+| own odds, 50 steps | 6 | 11 | 0 |
+| **even odds, 50 steps, the same price** | 15 | 16 | 0 |
+| even odds, 200 steps, 70 tries, the same price | 7 | not played | 0 |
+| even odds, 200 steps, 280 tries, four times the price | 16 | not played | 0 |
+
+- The mark for even odds with long tries (10 of 16) is MET, better at the same price MISSED. Even odds with short tries was noticed at seeds 2 and 3, got its own mark, and **MET it on seeds 4 and 5** (12 asked; sooner 12 times, later once, p 0.002).
+- **Whole dreams, all start rooms (seeds 2, 3):** P1 and OR3 find exactly the two doors. F1 and P4 also find a third door, (0:2,5) to (0:2,4), which wasn't on our list. F1 opens the Bombs' door at one seed of two. Nothing lent (seed 2): no new cell, except in P4, where two cells open without missiles too, so P4 misses the clean mark (a quarter) by the raw count.
+- **The Bombs don't get worse:** 16 of 22 clean locks again, the same number as before (14 asked). F1's (14,6) opened for the first time.
+- **Still weak: F1 at 14M.** Even odds opened its door in 0 of 2 seeds, long tries in 1 of 2. Its saves hold little energy and die in half the long tries.
+
+**Which things have places that truly need them?** Lines played again with the thing kept away, and nobody without it ever made that step in any of four runs. The second test was needed: a changed byte can throw a line off by itself. (dreams/key.py, zkey.py, needs_table.py; the whole table is in out/needs-table.md)
+
+| thing | clean places | in |
+|---|---|---|
+| Bombs | 12 cases, 6 places | F1, OR3, P1, P4 |
+| missiles | 2 doors (by the doors' own lines; the general rule finds one) | P1, F1, OR3; at P4's Bombs door 8 of 20 lines pass without, not looked into |
+| High Jump | 10 cases, 8 places | F1, OR3, P1 |
+| Long Beam | 2 | OR3 |
+| Ice Beam, Varia, Screw Attack, Wave | none: never held, or no clean place | can't be tested |
+| Zelda's bombs | 6 bombed caves and a dungeon wall | Z1, Z2 |
+| Zelda's keys | none: 11 of 16 lines go through the door without one | can't be tested |
+| raft, ladder, bow, candle | nobody ever held one | can't be tested |
+
+Mario wasn't looked at.
+
+**High Jump: MISSED.** 4 of 20 cases (10 asked), nothing lent 0, own odds 3. It opens one place, (1:11,30), in F1 and OR3. Real holders took about 370 tries there and 757 to 14,991 at three other clean places, the ones where it could be counted; a dream gives a room 280. I counted that only after writing the mark. So hard jumps need more tries, not other buttons.
+
+**Zelda's bombs: MISSED, narrowly.** Z2 at 46.8M, even odds, 200 steps, the 11 start rooms at five known caves: 3 of 10 cases (4 asked), all at one seed; nothing lent 0.
+- But it opened four different caves that no save at Z2's end had been in, one of them, under screen 0x7c, not in our key and opened at both seeds. The same buttons don't get in without bombs.
+- All 330 start rooms, seed 2: 7 new true rooms, 3 with nothing lent: misses the clean mark by the raw count. 6 of the 7 need the bombs when played again.
+- **Lending a count isn't always enough:** every pickup of bombs also set byte 0x656 (the thing in hand), the only byte that changed at all of them. Found from play, lent along.
+- **Why it's weak, as far as I saw:** the map files a cave as the screen above it. To keep what opens on the spot, a room's own ground had to stay open, and then only 3% of tries began at the start saves. In single tries 40 of 1,000 blew the hole open and 2 walked in.
+
+**So "works beyond the Bombs" (two other things, one outside Metroid) isn't met yet:** missiles yes; Zelda's bombs open real caves but missed their mark.
+
+**A first map of locks and keys, printed from the dreams** (dreams/map_table.py; sure = opened at two seeds or in two ways of playing, and none of its lines gets there without the thing). Cells are area:row,column.
+
+| from | with | to | sure in these runs' dreams | tries in one room until it opened, middle of each run | lines that need it |
+|---|---|---|---|---|---|
+| screen 0x7b | bombs (Zelda) | cave under 0x7b | Z2 | 281 | 6 of 6 |
+| screen 0x7c | bombs (Zelda) | cave under 0x7c | Z2 | 52 | 3 of 3 |
+| (0:14,6) | Bombs | (0:15,6) | P1, P4, OR3 | 64, 206, 85 | 8 of 8 |
+| (0:3,16) | Bombs | (0:3,17) | P1, P4, F1 | 94, 142, 152 | 14 of 14 |
+| (0:7,22) | Bombs | (0:8,22) | P1, P4 | 80, 270 | 4 of 4 |
+| (0:8,18) | Bombs | (0:9,18) | F1 | 212 | 2 of 2 |
+| (1:14,16) | Bombs | (1:14,15) | P1, P4, OR3, F1 | 41, 18, 34, 35 | 10 of 10 |
+| (1:15,22) | Bombs | (1:15,21) | P1 | 58 | 3 of 3 |
+| (1:15,23) | Bombs | (1:15,22) | OR3 | 33 | 2 of 2 |
+| (1:15,30) | Bombs | (1:16,30) | P4, OR3 | 85, 229 | 4 of 4 |
+| (1:16,30) | Bombs | (1:17,30) | P1 | 50 | 5 of 5 |
+| (1:11,30) | High Jump | (1:11,29) | F1, OR3 | 144, 119 | 9 of 9 |
+| (0:2,5) | missiles | (0:2,4) | P4, F1 | 94, 303 | 6 of 6 |
+| (0:5,26) | missiles | (0:5,25) | OR3, P4, F1, P1 | 104, 167, 134, 104 | 52 of 52 |
+| (0:5,8) | missiles | (0:5,7) | OR3, P4, F1, P1 | 104, 125, 111, 159, 293 | 55 of 55 |
+
+- All 31 of Metroid's sure edges (a run and a place) were later walked by real play, the first save there holding the thing each time. That is weaker than it sounds: the runs saw most cells in the end. What the dream adds is WHEN: 11M to 2,489M frames before.
+- An edge whose buttons get there without the thing is marked "not a lock"; that caught OR3's red door, which bomb dreams open with missiles real play had brought. The full table with tries, worlds and real play: out/map.md.
+
+**Not tested:** whether a run gets further with this map; turns first and depth after (the depth question is still open); even odds in other uses of dreams (energy, ranking); the Long Beam.
+311 wins are kept with their states, each stood in its cell after 3 s (unit, ~/explorer/work/dreams/wins-dec23b*.sqlite).
