@@ -232,7 +232,7 @@ class Refills:
         """Whether a save of state, holding held, may be kept."""
         risen = [k for k in self.proven if held[k] > self.trusted[k]]
         if risen:
-            settled = left_alone(emulator, state, settings)
+            settled = held_once_left_alone(emulator, state, settings)
             emulator.load(state)
             self.probe_frames += SETTLE_FRAMES
             if any(settled[k] <= self.trusted[k] for k in risen):
@@ -241,11 +241,24 @@ class Refills:
         return True
 
 
-def left_alone(emulator, state, settings):
+def held_once_left_alone(emulator, state, settings):
     """What the player holds once the game has been left alone from state for GAME.settle_steps steps."""
     emulator.load(state)
     emulator.run(0, SETTLE_FRAMES)
     return GAME.holdings(emulator.memory(), settings)
+
+
+def lasting_holdings(emulator, state, settings, checked_by=""):
+    """What a save of state holds (GAME.holdings), of a proven supply only what lasts, as Refills asks of what a try finds: whoever hands
+    the archive holdings that no try checked under today's hoard list reads them by this. checked_by: the list under which Refills or
+    this did check them; what is proven since is asked now."""
+    held = GAME.holdings(emulator.memory(state), settings)
+    unchecked = set(hoard.read_anew(checked_by, settings.hoard_list))
+    doubtful = {k for k, entry in hoard.proven_entries(settings.hoard_list) if entry in unchecked}
+    if not doubtful:
+        return held
+    settled = held_once_left_alone(emulator, state, settings)
+    return tuple(min(amount, settled[k]) if k in doubtful else amount for k, amount in enumerate(held))
 
 
 def beaten_at_end(emulator, state, room, changed, died, experience):
