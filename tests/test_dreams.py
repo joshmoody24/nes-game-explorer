@@ -355,3 +355,8 @@ def test_nobody_through_used_up_nothing():
 def test_a_need_is_the_nearest_to_her_own_that_did():
     wins = [dreams.Win(k, True, {SHOTS: had}, False) for k, had in enumerate([(9, 1, 6), (9, 1, 4), (2, 9, 8)])]
     assert dreams.suspects(wins) == [({SHOTS: 6}, wins)]
+
+
+def test_only_so_many_suspects_as_share_the_bar():
+    wins = [dreams.Win(k, True, {byte: (0, 5, 5)}, False) for k, byte in enumerate(range(SHOTS, SHOTS + dreams.NEEDS + 2))]
+    assert len(dreams.suspects(wins)) == dreams.NEEDS
