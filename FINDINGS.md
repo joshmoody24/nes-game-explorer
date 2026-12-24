@@ -14262,3 +14262,11 @@ dreams.py asks what one wall needs, edges.py what would let anybody out of a stu
 - **A stranger's 27 made worlds:** plain ones 30 of 30. A listed junk thing that harms her at the most: "nobody got out" 30 of 30, also where the way is free. One press in 300 slips by: "can't say" 29-30 of 30.
 - **Known wrong, now shown in the row, not cured:** junk named beside the true need ("checked by 0 saves"), a need that every copy already met, a need that isn't on the run's hoard list (10 of 20 saves got there).
 - **Not checked:** the mended code in a real game; that a plan does better with these rows; other needs than missiles with nothing named; how often it is wrong in real play.
+
+## Nothing told, twice more: true doors named, no door reached; bets priced by what bets cost (Dec 24; tag: first look, two seeds, one start that everything here was built on; branch goals-door 8d9463be; ~/metroid-work/to-the-door/MARKS.md)
+- **A step nobody ever did was as cheap as one done a thousand times.** At P1's 635M: roads never done from there cost the crowd 0.16M to 4.7M frames a success afterwards, priced 0.05 to 1.5M; now 0.35 to 1.8M (cards.bets: the crowd's frames at
+  such steps by how many came true). Picking up energy or missiles where it was only done from another way in: 0 of 211 came true in 409M frames, priced 0.05M, now 3.5M. The first turn then set out from saves that held everything.
+- **Not cured:** picking up that was done once still costs as much as a road (energy 0.48M a time in truth, roads 0.03M, medians).
+- **Two runs of 462M and 495M frames: 0 doors, 0 of 40 trips there**, two turns each. The race's three runs that were told the doors opened in a third turn of 86-120M; here that turn never came: asking took 42% of the frames, came first each time (23-42M against 44-125M) and starts the wait anew.
+- **The missile action:** refused by bad luck of the dice: other draws pass 11 of 12, and 12 of 12 with four times the check. Two forks of one start drew the same dice (mended). In these two runs once refused, once learned. The hand-written rule scores 9 times luck, the learned one 3 to 4: it waits eight steps first.
+- **The eight known walls, seed 21:** the true need at all eight, the three known false names again. Its amounts can be too high (architecture/dreams-amounts.md), so this dreams.py isn't on main.
