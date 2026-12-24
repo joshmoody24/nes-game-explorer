@@ -15,7 +15,7 @@ Read this before you write code. It is what your branch will be reviewed by, so 
 **Before you say it works**
 7. For every answer your code gives, write the test where the easy version of it is wrong: nothing arrived, nothing was kept, everybody is strong, the goal is already reached, the option that mends the fault is on, the thing died a step later. Watch it fail on a broken version. "Not enough seen" is an answer of its own, never a yes.
 8. Try it on a case you did not build it on. A rule tuned on five cases has been tested on none.
-9. Live and replayed are the same; with it off nothing changes (refA, refB); its cost is measured.
+9. Live and replayed are the same; with it off nothing changes (refA, refB); its cost is measured. These checks can't see a rule that is wrong the same way both times: a branch lost half its saves live and replayed alike (Dec 23). So whatever moves, merges or drops saves also counts them before and after, and each one gone has a reason that is counted. Test it: none is lost without one.
 10. Read your whole diff as if a stranger wrote it, by both guides the keeper uses. Mend, then read the whole again, until a full read finds nothing. Then ask for the review, with what you know to be weak in it.
 
 **When a mistake is found**

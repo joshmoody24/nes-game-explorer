@@ -27,15 +27,40 @@ def module_from(path, name):
     return module
 
 
+def restarted(segment, length, begun):
+    """Whether a try's find of this path length came after the try died and restarted elsewhere; begun: its start's length. Not the
+    archive's respawned, which says it of any death on the line, however long ago: of nearly every save of an old run."""
+    return segment.respawned_at is not None and length - begun > segment.respawned_at
+
+
+class Lines:
+    """The saves a crossing counts from: those that stand at the wall, and what a line left anywhere since it stood there (in an open
+    doorway, its missiles spent). A line that dies starts anew: a restart may put it past the wall."""
+
+    def __init__(self, stands_at_wall):
+        self.stands_at_wall, self.since = stands_at_wall, set()
+
+    def may_pass(self, start, restarted):
+        """Whether a find of a try from start got where it is from the wall."""
+        return not restarted and (self.stands_at_wall(start) or start in self.since)
+
+    def kept(self, i, start, restarted):
+        if self.may_pass(start, restarted):
+            self.since.add(i)
+
+
 class Watch:
     """What a fork did, seen from outside: its tries, which of them began at the wall, and when a kept save passed."""
 
-    def __init__(self, case, seconds, rival, labels, relearn_counts):
+    def __init__(self, case, seconds, rival, labels, relearn_counts, marks):
         self.labels = labels  # the game's (area, map y, map x, energy, mode) of a memory: where the passing save stands
         self.rival, self.folder = rival, Path.cwd()  # its result file, in its folder; this fork's own
-        self.at, self.passes, self.seconds = case["at"], case["passed"], seconds
+        self.case, self.seconds, self.marks = case, seconds, marks  # the suite's own marks.py
         self.archive = self.emulator = self.began = self.passed_after = self.began_from = self.met_after = self.passed_at = self.passed_from = self.began_at = None
         self.relearn_counts, self.relearning = relearn_counts, 0  # whether relearning is on the clock; the seconds of it so far (uncounted)
+        self.fell_back = 0  # saves a try from the wall brought past the mark that didn't stand there
+        self.lines = Lines(self.stands_at_wall)
+        self.after_restart, self.restarted = set(), False  # the ids of the current try's finds after it died, and whether the last one offered is such
         self.made = 0  # saves the start's run had made
         self.at_wall, self.cells = {}, {}  # save -> whether it stands at the wall, and its cell (sees)
         self.tries_from = {}  # cell -> tries begun there
@@ -55,7 +80,17 @@ class Watch:
             self.wall_tries[part] += times * self.stands_at_wall(i)
             self.tries_from[self.cells[i]] = self.tries_from.get(self.cells[i], 0) + times
             return chosen(i, times)
-        archive.chosen = noted
+        archive.chosen, offer = noted, archive.offer
+
+        def noted_offer(place, state, *more, **named):
+            self.restarted = id(state) in self.after_restart
+            return offer(place, state, *more, **named)
+        archive.offer = noted_offer
+
+    def came_in(self, segment):
+        """A try, just before the archive is offered its finds."""
+        begun = self.archive.path_length(segment.start)
+        self.after_restart = {id(state) for _, (state, length, *_) in segment.candidates if restarted(segment, length, begun)}
 
     def played(self):
         return 0 if self.began is None else time.perf_counter() - self.began
@@ -84,28 +119,37 @@ class Watch:
 
     def stands_at_wall(self, i):
         if i not in self.at_wall:
-            self.sees(i, self.emulator.memory(self.archive.state(i)))
+            memory = self.emulator.memory(self.archive.state(i))
+            self.sees(i, memory, self.marks.looks_past(self.case, memory) and not self.is_past(i))
         return self.at_wall[i]
 
-    def sees(self, i, memory):
-        """Notes where save i stands: at the wall or not, and in which cell (area, map y, map x) of the game's map."""
-        self.at_wall[i], self.cells[i] = bool(self.at(memory)), tuple(int(label) for label in self.labels(memory)[:3])
+    def is_past(self, i):
+        """Whether save i is past the mark for good; off the clock, as 120 saves fell back in one 22 s fork at the first shaft."""
+        started = time.perf_counter()
+        past = self.marks.stands(self.emulator, self.archive.state(i), self.case)
+        if self.began is not None:
+            self.began += time.perf_counter() - started
+        return past
+
+    def sees(self, i, memory, falls_back):
+        """Notes where save i stands: at the wall or not, and in which cell (area, map y, map x) of the game's map. One past the
+        mark that falls back or dies there (falls_back) is still at the wall: a try from it may get past."""
+        self.at_wall[i], self.cells[i] = bool(falls_back or self.case["at"](memory)), tuple(int(label) for label in self.labels(memory)[:3])
 
     def saw(self, memory):
         """A save just kept: why the fork stops, or None."""
         kept = len(self.archive.places) - 1
-        self.sees(kept, memory)
-        if self.passed_after is None and self.passes(memory) and self.went_past(kept):
+        start = self.archive.parents[kept]
+        self.lines.kept(kept, start, self.restarted)
+        went_past = self.passed_after is None and self.marks.looks_past(self.case, memory) and self.lines.may_pass(start, self.restarted)
+        stands = went_past and self.is_past(kept)
+        self.sees(kept, memory, went_past and not stands)
+        self.fell_back += went_past and not stands
+        if stands:
             self.passed_after, self.passed_at = self.played(), self.cells[kept]
-            self.passed_from = self.cells[self.archive.parents[kept]]
+            self.passed_from = self.cells[start]
             (self.folder / "passed.state").write_bytes(self.archive.state(kept))  # so a person can see it happened
             return "the case passed"
-
-    def went_past(self, kept):
-        """Whether the try that found save kept really went past: it began at the wall (not from a save already past, or
-        one coming from beyond), and it didn't die and come back past the wall."""
-        began, archive = self.archive.parents[kept], self.archive
-        return began >= 0 and self.stands_at_wall(began) and not (archive.respawned[kept] and not archive.respawned[began])
 
     def meet(self):
         """Waits for the rival to come this far (or to be gone), off the clock: neither plays while the other still loads
@@ -118,7 +162,7 @@ class Watch:
 
     def result(self):
         seconds = self.passed_after or self.played()
-        return {"began from": self.began_from, "began at": self.began_at, "passed": self.passed_after is not None, "passed at": self.passed_at, "passed from": self.passed_from,
+        return {"began from": self.began_from, "began at": self.began_at, "passed": self.passed_after is not None, "passed at": self.passed_at, "passed from": self.passed_from, "fell back": self.fell_back,
                 "tries from": [[*cell, tries] for cell, tries in sorted(self.tries_from.items())], "seconds": round(seconds, 2), "tries": sum(self.tries),
                 "relearning": round(self.relearning, 1), "waited": round(self.met_after or 0, 2), "frames": self.frames, "fps": round(self.frames / self.played()),
                 "wall share": [round(at / all_, 4) if all_ else None for at, all_ in zip(self.wall_tries, self.tries)]}
@@ -168,7 +212,8 @@ def is_alone_file(start):
 
 
 def begin(starts, start, facts_file):
-    """Puts the start's facts in facts_file: (the go_explore options that play on from it, its archive if it has one)."""
+    """Puts the start's facts in facts_file: (the go_explore options that play on from it, its archive if it has one). start: a file of
+    starts.py, a save state, or "" for power-on."""
     import facts
     if not start:
         return [], None
@@ -190,7 +235,7 @@ def main(job_file, result_file):
     import go_explore
     import grading
     starts = module_from(HERE / "starts.py", "suite_starts")
-    watch = Watch(case, job["seconds"], Path(job["rival"]), go_explore.GAME.labels, job["relearn counts"])
+    watch = Watch(case, job["seconds"], Path(job["rival"]), go_explore.GAME.labels, job["relearn counts"], module_from(HERE / "marks.py", "suite_marks"))
     options, archive = begin(starts, job["start"], job["facts"])
 
     class CaseGrader(grading.Grader):
@@ -203,7 +248,9 @@ def main(job_file, result_file):
             watch.frames += sum(segment.frames for _, segment in found)
             if watch.beaten() or watch.played() >= watch.seconds:
                 self.close()
-            return found
+            for worker, segment in found:  # one at a time, so the watch knows whose finds are offered
+                watch.came_in(segment)
+                yield worker, segment
 
         def close(self):  # the chunk's play is over; a fork is thrown away, so what go_explore writes next isn't needed
             result = watch.result() | {"live saves": len(archive_live(watch.archive)), "saves made": len(watch.archive.places), "peak GB": peak_gigabytes([os.getpid(), *self.pids()])}

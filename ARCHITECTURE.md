@@ -35,7 +35,8 @@ True of the commit it sits in: whoever moves a decision changes this page with i
 Tools stand around the core: `run.py` and `served.py` chain chunks into a run, `run_progress.py` and `playthrough.py` show how far it got; `suite.py` (`suite_fork.py`),
 `lanes.py`, `wall.py` and `ratchets.py` measure; `refcheck.py` says whether play is unchanged; `pretend.py` and `pretend_worlds.py` try the real keep and choice rules in
 made-up games; `starts.py` and `fork.py` make something to go on from; `pack_facts.py` packs older facts; `write_budget.py` guards a machine's disk and memory, `one_thread.py`
-its cores; `grading.py` and each game's `cases.py` say how far a save got; `viewer/` shows a run.
+its cores; `marks.py` alone says whether a save is past a hard spot (past its mark, and still there 3 s later) *(tested)*, but `--stop-when` stops a run on the
+mark alone; `grading.py` and each game's `cases.py` say how far a save got; `viewer/` shows a run.
 They read the core. The core doesn't import them *(tested)*, but for `served.py` and for `grading.py`, which says when to stop and which rooms had the
 latest finds. No generic file imports a game's package *(tested)*.
 
@@ -50,4 +51,5 @@ latest finds. No generic file imports a game's package *(tested)*.
   (`supplies.Evidence`) is sure of a supply.
 - **new**: the first save at its place with its item set: a new item makes the whole map new again.
 - **sure**: the try knows where it is, so a find may be kept.
-- **wall**: what stops a group of saves. **case**: a known hard spot, with its test for having passed it.
+- **wall**: what stops a group of saves. **case**: a known hard spot. Its **mark** (`looks_past`) says who looks past it at one moment; a **pass** is a save
+  that still stands there 3 s later, and is stored.
