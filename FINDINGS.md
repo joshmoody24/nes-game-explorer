@@ -13723,3 +13723,37 @@ A crossing = a line's first save in one room of the explorer's own map to its fi
 
 **Not shown:** that a trip with such a card does better; that wandering on any second road; the price in Zelda. All six lines come from two start saves of one history. Three trips is a choice, not a measured number.
 **Next:** a trip that doesn't go on from its first arrival, but collects several and sends the strongest; the same tries for both arms.
+
+## Could the map pick the goal itself? Which wall to ask can't be read from the tries; which named lock comes next, roughly (Dec 24 01:00; tag: offline, stored runs only, marks first; OR3 and Z1 held out, P1 and Z2 practice; ~/metroid-work/goals/MARKS.md, out/)
+
+**Rule for walls:** rooms with the fewest open sides first; among equals the one most tried. **Rule for goals:** of the named locks whose far side nobody has seen, take the one nearest to a live save that has what it needs; if nobody has it, getting the thing most of them need is the goal.
+
+**Walls: not shown to beat luck, and not worth having in Metroid.** Five ages a run; "luck" = random rooms with a shut side.
+
+| first ten rooms, five ages added | led to new ground later: rule / most tried / luck | known locks: rule / most tried / luck |
+|---|---|---|
+| OR3 (held out) | 3 / 0 / 1.9 | 3 / 0 / 2.0 |
+| Z1 (held out) | 10 / 6 / 5.9 | 4 / 6 / 2.7 |
+| P1 (practice) | 0 / 0 / 2.7 | 4 / 2 / 5.4 |
+
+- 1.7x luck on the two held-out runs together: under the mark (3x), over "dead" (1.5x). Chance alone does as well in 31% (OR3) and 10% (Z1) of random orders. The few hits are the same two rooms a run, age after age.
+- F4 can't say: it entered no new room after 38M frames, and the ages began at 258M.
+- "Most tried" found nothing in OR3 and P1. In both the LEAST tried rooms led on more often (9 v 1.9 and 7 v 2.7), but not in Z1 (5 v 5.9): no one rule for both games. It was noticed afterwards, and Dec 22 already dropped it for choice.
+- **Why:** a floor that can be bombed looks like any floor in the tries. The red doors that were the next step stood at places 49-53 and 104-122 of about 130.
+- **Pictures, top ten.** OR3 at 912M: one real lock, Kraid's room, one room with an unused door in sight, seven with nothing to be seen. Z1 at 1,119M: one bombable cave, two entrances that are simply open, four maze screens (one hidden by the menu), three ordinary. Many of Zelda's "shut" sides look like false copies in the run's own map.
+
+**Questions until the first real lock** (any lock; 1-7 minutes each, if asking always answers right):
+
+| | rule, by age | random order, middle |
+|---|---|---|
+| OR3 | 2, 2, 44, 55 (none left at the fifth) | 5, 21, 34, 49 |
+| Z1 | 5, 5, 6, 31, 23 | 12, 11, 12, 14, 15 |
+
+So Z1's middle is 6 questions against 12, OR3's 23 against 27: the mark asked for half in both games. Early on any order finds a lock within a dozen or two; late neither does, and a sweep of all rooms (10-12 minutes on 12 cores) is cheaper than a list.
+
+**Goals, with every known lock already named, as if asking had worked:** in 7 of 15 waits for a next first the winning line still had a named lock ahead. The rule's pick was right 4.3 times of 7 (ties shared), a random open lock 2.4: over the mark (half), but on seven moments, one of which had a single lock to pick.
+- **Right:** the red doors before Long Beam and Bombs, and the bosses.
+- **Nonsense, and why:** (1) in 8 of 15 waits no named lock was ahead: new ground, or a thing nobody had named; the rule still names one. That is the crowd's job. (2) "Get the Bombs" at 29M and 88M: true, but it can't say where they are. (3) It sticks: Kraid in OR3 at 4 moments of 9 (twice in a tie), never beaten there; High Jump ledges with a holder beside them, unopened for 1,500M frames. It needs the report "tried, didn't work" to move on. (4) Nearest is no order when many holders stand at a lock: up to six ties.
+- Limits: which locks exist is hindsight; Kraid's and Ridley's need (200 energy) is my guess; Zelda had too few firsts to judge.
+
+**So:** don't build a wall list from tries. Let a sweep or dreams name the locks; the goal rule is good enough for a first loop, once failures report back. A grading fault (dates of a lock's far side) was mended after the first tables; rule and marks stayed.
