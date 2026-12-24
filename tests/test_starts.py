@@ -2,11 +2,13 @@
 import contextlib
 import dataclasses
 import os
+import pickle
 import shutil
 import subprocess
 
 import numpy as np
 import pytest
+import zstandard
 
 import facts
 import fork
@@ -167,6 +169,18 @@ def test_a_start_opens_under_an_arms_older_code_that_cant_refuse_older_lists(tmp
     starts.write(connection, run, Archive(states=states.Store(connection), run=run, hoard_list=listed), tmp_path / "start.sqlite")
     monkeypatch.delattr("hoard.refuse_older")
     assert starts.opened(tmp_path / "start.sqlite", facts.connect(tmp_path / "fork.sqlite"))[1].hoard_list == listed
+
+
+def test_a_start_opens_under_an_arms_older_code_that_counts_no_steps(monkeypatch):
+    """As above: neither the start nor that code has them."""
+    def older(**fields):
+        archive = Archive(**fields)
+        del archive.steps
+        return archive
+    store = states.Store(None)
+    blob = zstandard.ZstdCompressor().compress(pickle.dumps((older(states=None), {"keys": store.keys, "alive": store.alive})))
+    monkeypatch.setattr(starts, "Archive", older)
+    assert not hasattr(starts.unpacked(blob), "steps")
 
 
 def test_a_start_opens_though_later_code_dropped_attributes_it_holds():

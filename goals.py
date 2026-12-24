@@ -30,12 +30,11 @@ class Leg(NamedTuple):
     after: dict  # AT too
 
 
-def take_turn(archive, settings, dreams, turns, frames, say, map_, arrived, stepped):
+def take_turn(archive, settings, made, say, map_, arrived, stepped):
     """
-    Plays the next turn, if it is time for one. frames: all the run has played. say(line); arrived(segment, frames): keeps one arrival, its frames counted from the
-    turn's start; stepped(row, frames): keeps a cards.Turn as {column: value}. Returns (frames played, what was picked up on the way).
+    Plays the next turn, if it is time for one. made: the plan.Plan of now. say(line); arrived(segment, frames): keeps one arrival, its frames counted from the
+    turn's start; stepped(row, frames): keeps a facts.TripStep as {column: value}. Returns (frames played, what was picked up on the way).
     """
-    made = plan.Plan(archive, dreams, turns, frames)
     for line in made.text():
         say(line)
     goal = next((goal for goal in made.goals if goal.way), None)
@@ -46,8 +45,8 @@ def take_turn(archive, settings, dreams, turns, frames, say, map_, arrived, step
     if waited < cost:
         say(f"NEXT  the crowd plays: it has played {plan.millions(waited)} frames since it found a room or a turn ended, and the way would cost {plan.millions(cost)}")
         return 0, ()
-    turn, spent, acquired = 1 + max((one.turn for one in turns), default=-1), 0, set()
-    why = f"{plan.said_room(goal.room)} was seen in a dream, nobody has stood there; it is the cheapest of {len(made.goals)} goals, {plan.millions(goal.way.price)} a time"
+    turn, spent, acquired = 1 + max((step.turn for step in made.trip_steps), default=-1), 0, set()
+    why = f"{plan.said_room(goal.room)} is where a question led and nobody has stood; it is the cheapest of {len(made.goals)} goals, {plan.millions(goal.way.price)} a time"
     say(f"NEXT  turn {turn}: {why}")
     known = [card for card in made.known if card.kind == "road"]
     for number, leg in enumerate(legs(goal.way, goal.room)):
@@ -74,7 +73,7 @@ def take_turn(archive, settings, dreams, turns, frames, say, map_, arrived, step
 
 def crowds_wait(archive, made):
     """Frames the crowd has played since it found a room, or since the last turn ended if that is less."""
-    return min(archive.steps.quiet * made.frames_a_try, made.frames - max((turn.at_frames for turn in made.turns), default=0))
+    return min(archive.steps.quiet * made.frames_a_try, made.frames - max((step.at_frames for step in made.trip_steps), default=0))
 
 
 def legs(way, goal):

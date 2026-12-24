@@ -5,7 +5,7 @@ A need is a thing and its least amount; AT is the room she must stand in. A goal
 these (spends) and leaves her with those (gives), in this room (end); so many frames went into it and it worked so often. All cards are of this one kind: a road between
 rooms, a lock that opens, something picked up. Amounts add up backwards by themselves: what a card spends is asked for before it, what it gives is taken off.
 
-Cards aren't stored. They are worked out each time from the rows of dreams and trips and from what the crowd's saves did (steps.py). A need nobody knew to
+Cards aren't stored. They are worked out each time from the rows of questions and trips (facts.Question, facts.TripStep) and from what the crowd's saves did (steps.py). A need nobody knew to
 ask for isn't in them.
 """
 from collections import defaultdict
@@ -14,33 +14,7 @@ from itertools import count
 from typing import NamedTuple
 
 AT = "at"
-MOST_WAYS = 100_000  # looked at for one goal, some seconds of search; past it the answer is that nobody looked further, not that there is no way
-
-
-class Dream(NamedTuple):
-    """One question asked in throwaway copies of saves: does lending this open that?"""
-    at_frames: int
-    start: tuple  # the room the copies stood in
-    goal: tuple  # the room asked about
-    lent: dict  # thing -> amount
-    spent: dict  # thing -> how much of it those that got through used up
-    frames: int
-    passes: int
-    frames_without: int  # the same copies with nothing lent
-    passes_without: int
-
-
-class Turn(NamedTuple):
-    """One step of a trip: from saves that met needs in start, was goal reached?"""
-    at_frames: int
-    turn: int
-    start: tuple
-    goal: tuple
-    needs: dict
-    frames: int
-    worked: int
-    found: list  # the saves rows it brought into the archive
-    why: str
+MOST_WAYS = 10_000  # looked at for one goal, some 2 s of search (it grows with the square); past it the answer is that nobody looked further, not that there is no way
 
 
 class GaveUp(Exception):
@@ -80,41 +54,41 @@ def is_met(needs, holds):
     return all(holds.get(thing, 0) >= least for thing, least in needs.items())
 
 
-def cards_from(dreams, turns, crossings, rises, spent):
+def cards_from(questions, trip_steps, crossings, rises, spent):
     """
     Every card the rows are good for.
-    crossings: (room, room) -> how often the crowd's saves stepped across; rises: (room, thing, amount) -> how often it went up by that much there.
+    crossings: (room, room) -> how many of the crowd's tries stepped across; rises: (room, thing, amount) -> how many went up by that much there.
     spent(room): the frames of the tries the crowd began there. What it did counts as having worked once, at what that cost it: its saves weren't those a trip sends,
     and a thousand of their steps would hide that no trip gets through.
     """
     asked, walked = defaultdict(list), defaultdict(list)
-    for dream in dreams:
-        if dream.passes or dream.passes_without:
-            asked[dream.start, dream.goal].append(dream)
-    for turn in turns:
-        walked[turn.start, turn.goal].append(turn)
-    for step, about in asked.items():
-        yield from locks(*step, about, walked[step], crossings.get(step, 0), spent)
+    for question in questions:
+        if question.passes or question.passes_without:
+            asked[question.start, question.goal].append(question)
+    for step in trip_steps:
+        walked[step.start, step.goal].append(step)
+    for (start, end), about in asked.items():
+        yield from locks(start, end, about, walked[start, end], crossings.get((start, end), 0), spent)
     for (start, end), times in crossings.items():
         if (start, end) not in asked:  # whoever crossed a lock had what it needs, or found it open: that makes no free road
-            yield Card("road", start, end, {}, {}, {}, spent(start) / times + sum(turn.frames for turn in walked[start, end]), 1 + sum(turn.worked for turn in walked[start, end]))
+            yield Card("road", start, end, {}, {}, {}, spent(start) / times + sum(step.frames for step in walked[start, end]), 1 + sum(step.worked for step in walked[start, end]))
     for (room, thing, amount), times in rises.items():
-        yield Card("rise", room, room, {}, {}, {thing: amount}, spent(room) / times + sum(turn.frames for turn in walked[room, room]), 1 + sum(turn.worked for turn in walked[room, room]))
+        yield Card("rise", room, room, {}, {}, {thing: amount}, spent(room) / times + sum(step.frames for step in walked[room, room]), 1 + sum(step.worked for step in walked[room, room]))
 
 
 def locks(start, goal, asked, walked, crossed, spent):
     """One card for each thing that opened this step when lent and never without. When there is none, some copies got through as they were: a card without needs."""
     needed = defaultdict(list)
-    for dream in asked:
-        if not dream.passes_without:
-            needed[tuple(sorted(dream.lent.items()))].append(dream)
+    for question in asked:
+        if not question.passes_without:
+            needed[tuple(sorted(question.lent.items()))].append(question)
     crowd = spent(start) if crossed else 0  # until somebody of the crowd got through, its tries there say nothing: it wasn't after this
-    for lent, dreams in (needed or {(): asked}).items():
+    for lent, questions in (needed or {(): asked}).items():
         needs = dict(lent)
-        able = [turn for turn in walked if is_met(needs, turn.needs)]  # a weaker one's failures say nothing about a stronger one
-        uses = {thing: max(dream.spent.get(thing, 0) for dream in dreams) for thing in needs}
-        yield Card("lock", start, goal, needs, uses, {}, sum(dream.frames + dream.frames_without for dream in dreams) + crowd + sum(turn.frames for turn in able),
-                   crossed + sum(turn.worked for turn in able))
+        able = [step for step in walked if is_met(needs, step.needs)]  # a weaker one's failures say nothing about a stronger one
+        uses = {thing: max(question.spent.get(thing, 0) for question in questions) for thing in needs}
+        yield Card("lock", start, goal, needs, uses, {}, sum(question.frames + question.frames_without for question in questions) + crowd + sum(step.frames for step in able),
+                   crossed + sum(step.worked for step in able))
 
 
 def ways_to(goals, cards, holders=None):

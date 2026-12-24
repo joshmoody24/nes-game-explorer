@@ -57,7 +57,7 @@ def playing(tmp_path, monkeypatch):
         rooms = [(room(0), room(7), {}), (room(2), room(8), {"100": 2}), (room(8), room(9), {}), (room(1), room(6), {"100": 1, "101": 9})]
         with connection:
             for start_room, goal, lent in rooms:
-                connection.execute("INSERT INTO tests VALUES (1, 0, 0, ?, ?, ?, ?, 50, 1, 50, 0)", tuple(map(json.dumps, (start_room, goal, lent, lent))))
+                connection.execute("INSERT INTO questions VALUES (1, NULL, 0, ?, ?, ?, ?, 50, 1, 50, 0)", tuple(map(json.dumps, (start_room, goal, lent, lent))))
         return explorer, connection, lambda explorer, chunk: go_explore.take_order(explorer, [*order(chunk), "--goals"])
     return start
 
@@ -74,7 +74,7 @@ def test_the_plan_and_the_archive_are_those_the_facts_give(seed, playing):
         rebuilt = replay.replayed(connection, 1)
         assert_same_archive(explorer.archive, rebuilt)
         assert page(connection, explorer.archive) == page(connection, rebuilt)
-    walked = facts.turns(connection, 1)
+    walked = facts.trip_steps(connection, 1)
     assert walked and any(turn.found for turn in walked)
     held = {row for _, (rows,) in facts.columns(connection, 1, "saves", ("row",)) for row in rows}
     assert {row for turn in walked for row in turn.found} <= held
@@ -86,7 +86,7 @@ def test_a_run_killed_in_a_turn_is_once_resumed_the_one_never_killed(seed, playi
     for number in range(3):
         chunk(explorer, number)
     explorer, killed, chunk = playing(seed, "killed")
-    last = max(turn.turn for turn in facts.turns(whole, 1))
+    last = max(turn.turn for turn in facts.trip_steps(whole, 1))
     monkeypatch.setattr(trips, "trip", made_up_trip(killed_at=(last, 0)))
     with pytest.raises(Killed):
         for number in range(3):
@@ -95,14 +95,14 @@ def test_a_run_killed_in_a_turn_is_once_resumed_the_one_never_killed(seed, playi
     explorer = go_explore.Explorer(killed, explorer.emulator, explorer.settings, 1, 1, explorer.start, go_explore.resumed(killed, 1))
     for number in range(number, 3):
         chunk(explorer, number)
-    assert facts.turns(killed, 1) == facts.turns(whole, 1)
+    assert facts.trip_steps(killed, 1) == facts.trip_steps(whole, 1)
     assert page(killed, replay.replayed(killed, 1)) == page(whole, replay.replayed(whole, 1))
 
 
 def test_a_trips_frames_are_on_the_runs_clock(playing):
     explorer, connection, chunk = playing(1)
     chunk(explorer, 0)
-    walked = sum(turn.frames for turn in facts.turns(connection, 1))
+    walked = sum(turn.frames for turn in facts.trip_steps(connection, 1))
     tried = sum(1 for _, (ends,) in facts.arrays(connection, 1, "tries", ("frames_at_end",)) for end in ends if end >= 0)
     assert walked and facts.frames_so_far(connection, 1) == walked + 100_000 * tried
 
@@ -120,15 +120,15 @@ def test_without_the_option_no_turn_is_taken(playing, monkeypatch):
     explorer, connection, _ = playing(1)
     monkeypatch.setattr(goals, "take_turn", None)
     go_explore.take_order(explorer, ["x", "--segments", "3", "--workers", "2", "--run-id", "1", "--resume", "1", "--facts", str(connection.execute("PRAGMA database_list").fetchone()[2])])
-    assert facts.turns(connection, 1) == []
+    assert facts.trip_steps(connection, 1) == []
 
 
 def test_what_the_crowd_played_since_the_last_find_or_turn_is_its_wait(playing):
     explorer, connection, _ = playing(1)
     explorer.archive.steps.tries["somewhere"], explorer.archive.steps.quiet = 10, 5
-    made = plan.Plan(explorer.archive, [], [], 1_000)
+    made = plan.Plan(explorer.archive, [], [], 1_000, 1_000)
     assert WAIT(explorer.archive, made) == 500
-    made.turns = [cards.Turn(900, 0, room(0), room(1), {}, 1, 0, [], "")]
+    made.trip_steps = [facts.TripStep(900, 0, room(0), room(1), {}, 1, 0, [], "")]
     assert WAIT(explorer.archive, made) == 100
 
 

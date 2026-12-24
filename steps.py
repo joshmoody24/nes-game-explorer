@@ -8,10 +8,11 @@ from places import is_arrival, room_of
 class Steps(Watcher):
     def __init__(self):
         self.stood_in = set()  # rooms some save was kept in
-        self.crossings = Counter()  # (room, next room) -> saves kept in the one, found from the other
-        self.rises = Counter()  # (room, hoard entry, amount) -> saves kept there that held that much more than the one they were found from
+        self.crossings = Counter()  # (room, next room) -> tries begun in the one that left a save in the other
+        self.rises = Counter()  # (room, hoard entry, amount) -> tries that left a save there holding that much more than the one they began from
         self.tries = Counter()  # room -> tries begun there
         self.quiet = 0  # tries begun since a room was last found
+        self.latest = None, set()  # the last try that left a save, and what it was counted for
         self.arrivals = set()  # live saves at places of a trip's (places.arrival)
 
     def kept(self, save):
@@ -22,15 +23,23 @@ class Steps(Watcher):
             self.tries[room] = 0  # so that rooms come in the order found: a replay doesn't know which of one moment's tries was chosen first
         if is_arrival(save.place):
             self.arrivals.add(save.index)
-        if save.parent_place is None or is_arrival(save.place) or save.came_back:  # a trip's steps are in its own rows; dying and starting over is no road
+        if save.found_by is None or save.came_back:  # a start's save or a trip's arrival, whose steps are in its own rows; dying and starting over is no road
             return
-        if (before := room_of(save.parent_place)) != room:
-            self.crossings[before, room] += 1
-        for entry, amount in save.rose:
-            self.rises[room, entry, amount] += 1
+        if save.found_by != self.latest[0]:
+            self.latest = save.found_by, set()
+        counted = self.latest[1]
+        if (crossing := (room_of(save.parent_place), room)) not in counted and crossing[0] != room:
+            counted.add(crossing)
+            self.crossings[crossing] += 1
+        for rise in {(room, *rose) for rose in save.rose} - counted:
+            counted.add(rise)
+            self.rises[rise] += 1
 
     def retired(self, i):
         self.arrivals.discard(i)
+
+    def forget(self, live):
+        self.latest = None, set()  # a chunk's end; a fork numbers its tries anew
 
     def begun(self, place, times):
         self.tries[room_of(place)] += times

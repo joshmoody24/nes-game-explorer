@@ -2,13 +2,14 @@
 import pytest
 
 import cards
-from cards import AT, Card, Dream, Turn
+from cards import AT, Card
+from facts import Question, TripStep
 
 ONE = 1_000  # frames
 
 
 def dream(start, goal, lent, spent=None, passes=1, passes_without=0):
-    return Dream(0, start, goal, lent, spent or {}, ONE, passes, ONE, passes_without)
+    return Question(0, start, goal, lent, spent or {}, ONE, passes, ONE, passes_without)
 
 
 def cards_of(dreams=(), crossings=(), rises=None, turns=()):
@@ -16,7 +17,7 @@ def cards_of(dreams=(), crossings=(), rises=None, turns=()):
 
 
 def turn(start, goal, needs, worked, frames=ONE):
-    return Turn(0, 0, start, goal, needs, frames, worked, [], "")
+    return TripStep(0, 0, start, goal, needs, frames, worked, [], "")
 
 
 def best(goal, known, holders):

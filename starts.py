@@ -110,7 +110,7 @@ def unpacked(blob):
         for name in names:
             if name not in vars(mine):
                 vars(theirs).pop(name, None)
-    if "steps" not in vars(archive):  # made before Dec 24: nobody counted, and goals.py refuses to plan on that
+    if hasattr(code, "steps") and "steps" not in vars(archive):  # made before Dec 24: nobody counted, and goals.py refuses to plan on that
         archive.steps = code.steps
     check_names(archive, code)
     return archive
@@ -312,9 +312,9 @@ def replayed(cut, run, played):
 
     def counted(archive, fact, place, listed, run):
         try_ = found_by[fact["row"]]
-        if try_ is None:  # a start save: the run counted none
+        if fact["parent"] is None:  # a start save: the run counted none
             return offered(archive, fact, place, listed, run)
-        if try_ != reading["try"]:  # read once per try, before its saves (go_explore.explore_chunk)
+        if try_ is None or try_ != reading["try"]:  # read once per try, before its saves (go_explore.explore_chunk); a trip's arrival has none
             reading.update({"try": try_, "memory": memory(fact["parent"]) if archive.active[fact["parent"]] else None})
         hoard.count(tally, reading["memory"], memory(fact["row"]), room_of(place))
         return offered(archive, fact, place, listed, run)

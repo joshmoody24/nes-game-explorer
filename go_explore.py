@@ -55,6 +55,7 @@ from listening import NOTHING_SEEN, brings, lasting_holdings, noted
 import marks
 from nes import first_drift, scroll_place, sprite_look
 from places import room_of
+import plan
 import states
 import supplies
 from states import Store
@@ -844,8 +845,8 @@ def explore_chunk(explorer, args, run_dir):
             kept, = take_in(archive, emulator, settings, segment, lambda save: keep_note(save, None))
             return archive.rows[kept.index]
         with explorers.spare() as pool:
-            frames, brought = goals.take_turn(archive, settings, facts.dreams(connection, run), facts.turns(connection, run), facts.frames_played(connection, run),
-                                              lambda line: print(f"goals: {line}", file=sys.stderr, flush=True), pool.map, arrived, lambda row, played: journal.goal("turns", row, played))
+            frames, brought = goals.take_turn(archive, settings, plan.of_run(connection, run, archive),
+                                              lambda line: print(f"goals: {line}", file=sys.stderr, flush=True), pool.map, arrived, lambda row, played: journal.of_goals("trip_steps", row, played))
         pending |= set(brought)
         journal.taken(frames)
         if deadline == math.inf:  # else the run ends: an arrival was what it was to stop at
@@ -862,7 +863,7 @@ def explore_chunk(explorer, args, run_dir):
                     archive.adopt_anchor(look, origin)
                 gaps.extend(segment.gaps)
                 _, number, chosen_at = queued[worker_index].popleft()
-                kept = take_in(archive, emulator, settings, segment, lambda save: keep_note(save, number))
+                kept = take_in(archive, emulator, settings, segment, lambda save: keep_note(save, number), number)
                 if watched := segment.watched | milestones.told(segment, kept, journal.frames(frames)):  # per try: kept saves lose what a dominated save saw (a damaged Kraid that cost missiles)
                     with open(run_dir / "watch.jsonl", "a") as side:
                         side.write(json.dumps({"frames": journal.frames(frames)} | watched) + "\n")

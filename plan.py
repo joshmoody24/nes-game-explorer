@@ -1,5 +1,5 @@
 """
-What would she do next, and why? The plan worked out from a run's archive (what the crowd's saves did and hold) and its rows of dreams and trips. Decides
+What would she do next, and why? The plan worked out from a run's archive (what the crowd's saves did and hold) and its rows of questions and trips. Decides
 nothing by luck and plays nothing, so the same facts give the same plan.
 
     python plan.py <facts> <run>
@@ -23,23 +23,24 @@ class Goal(NamedTuple):
     way: cards.Way | None  # the cheapest somebody can start
     locks: list  # the cards that lead into it
     said: str  # why there is no way
+    asks: dict | None  # without a way: what the cheapest one from a room where saves stand asks of one of them, AT too
 
 
 class Plan:
-    """What the run knows now. frames: all it has played."""
+    """What the run knows now. frames: all it has played; crowds_frames: without those of its trips and questions."""
 
-    def __init__(self, archive, dreams, turns, frames):
+    def __init__(self, archive, questions, trip_steps, frames, crowds_frames):
         steps, self.frames = archive.steps, frames
-        self.dreams, self.turns = dreams, turns
+        self.questions, self.trip_steps = questions, trip_steps
         self.live = np.flatnonzero(archive.active.view())
         self.rooms = [room_of(place) for place in archive.places.at(self.live).tolist()]
         if missing := set(self.rooms) - steps.stood_in:
             raise SystemExit(f"nobody counted what this run's saves did between rooms ({len(missing)} rooms unknown): its start was made before Dec 24, make it again")
         self.stood_in = steps.stood_in
-        self.frames_a_try = frames / max(1, steps.tries.total())
+        self.frames_a_try = crowds_frames / max(1, steps.tries.total())
         listed = hoard.entries(archive.hoard_list)
-        self.unlisted = {thing for dream in self.dreams for thing in dream.lent} - set(listed)
-        asked = sorted({thing for dream in self.dreams for thing in dream.lent} & set(listed))
+        self.unlisted = {thing for question in self.questions for thing in question.lent} - set(listed)
+        asked = sorted({thing for question in self.questions for thing in question.lent} & set(listed))
         self.holds = [{thing: amount(thing, held[listed.index(thing)]) for thing in asked} for held in archive.holdings.at(self.live).tolist()]
         self.holders = defaultdict(list)
         for room, kinds in self._counted().items():
@@ -48,8 +49,8 @@ class Plan:
         for (room, thing, more), times in steps.rises.items():
             if thing in asked:
                 rises[room, thing, amount(thing, more)] += times
-        self.known = list(cards.cards_from(self.dreams, turns, steps.crossings, rises, lambda room: self.frames_a_try * steps.tries[room]))
-        self.goals = sorted((self._goal(room) for room in sorted({dream.goal for dream in self.dreams if dream.passes or dream.passes_without} - self.stood_in)),
+        self.known = list(cards.cards_from(self.questions, trip_steps, steps.crossings, rises, lambda room: self.frames_a_try * steps.tries[room]))
+        self.goals = sorted((self._goal(room) for room in sorted({question.goal for question in self.questions if question.passes or question.passes_without} - self.stood_in)),
                             key=lambda goal: goal.way.price if goal.way else float("inf"))
 
     def _counted(self):
@@ -63,8 +64,14 @@ class Plan:
         try:
             way = next(cards.walks([{AT: room}], self.known, self.holders), None)
         except cards.GaveUp as why:
-            return Goal(room, None, into, str(why))
-        return Goal(room, way, into, "" if way else "no known way")
+            return Goal(room, None, into, str(why), None)
+        return Goal(room, way, into, "", None) if way else Goal(room, None, into, "no known way", self._asked_of(room))
+
+    def _asked_of(self, room):
+        try:
+            return next((way.needs for way in cards.ways_to([{AT: room}], self.known) if way.cards and way.needs[AT] in self.holders), None)
+        except cards.GaveUp:
+            return None
 
     def able(self, needs):
         """The live saves (archive indices) that meet needs, AT too."""
@@ -72,12 +79,12 @@ class Plan:
         return [int(i) for i, at, holds in zip(self.live, self.rooms, self.holds, strict=True) if at == room and cards.is_met(wanted, holds)]
 
     def text(self):
-        yield f"AT    {millions(self.frames)} frames, {len(self.live):,} saves in {len(self.stood_in)} rooms, {len(self.dreams)} questions asked, {len(self.turns)} steps walked"
+        yield f"AT    {millions(self.frames)} frames, {len(self.live):,} saves in {len(set(self.rooms))} rooms, {len(self.questions)} questions asked, {len(self.trip_steps)} steps of trips"
         if not self.goals:
             yield "NO GOAL: she knows of no place that nobody has stood in"
         for goal in self.goals:
             yield ""
-            yield f"GOAL  {said_room(goal.room)}: seen in a dream, no real save has stood there"
+            yield f"GOAL  {said_room(goal.room)}: a question led there, no real save has stood in it"
             yield from self._way(goal.way) if goal.way else self._stuck(goal)
 
     def _way(self, way):
@@ -91,13 +98,18 @@ class Plan:
         yield f"  road    {len(roads)} known {'step' if len(roads) == 1 else 'steps'} to {said_room(roads[-1].end)}, about {millions(sum(card.price for card in roads))}"
 
     def _stuck(self, goal):
-        """What each lock asks beside the best that one save holds; it claims no cause."""
+        """What the cheapest way asks of one save, all of it, beside the one that comes nearest; it claims no cause."""
         yield f"  {goal.said}"
-        for card in goal.locks:
-            yield said_card(card)
-            for thing, least in card.needs.items():
-                best = "not known, it isn't on her list" if thing in self.unlisted else max((holds.get(thing, 0) for holds in self.holds), default=0)
-                yield f"          of {said_thing(thing)} it asks {least}; the most a live save holds: {best}"
+        yield from map(said_card, goal.locks)
+        if goal.asks is None:
+            return
+        needs = cards.without_room(goal.asks)
+        yield f"  asks    one save in {said_room(goal.asks[AT])} with {said_needs(needs)}"
+        if known := {thing: least for thing, least in needs.items() if thing not in self.unlisted}:
+            room, holds = max(zip(self.rooms, self.holds, strict=True), key=lambda one: sum(min(1, one[1][thing] / least) for thing, least in known.items()))
+            yield f"  nearest a save in {said_room(room)} with {said_needs({thing: holds[thing] for thing in known})}"
+        for thing in sorted(needs.keys() & self.unlisted):
+            yield f"          {said_thing(thing)} isn't on her list: who holds it isn't known"
 
 
 def amount(thing, held):
@@ -108,7 +120,7 @@ def amount(thing, held):
 def said_card(card):
     does = f"goes up by {card.gives[thing]}" if (thing := next(iter(card.gives), None)) else f"needs {said_needs(card.needs)}"
     what = f"{said_thing(thing)} in {said_room(card.end)}" if thing else f"{said_room(card.start)} -> {said_room(card.end)}"
-    return f"  {card.kind:<7} {what}: {does}   ({f'worked {card.worked:,} times' if card.worked else 'only in dreams so far'}, {millions(card.frames)} frames)"
+    return f"  {card.kind:<7} {what}: {does}   ({f'worked {card.worked:,} times' if card.worked else 'only in questions so far'}, {millions(card.frames)} frames)"
 
 
 def said_room(room):
@@ -128,7 +140,7 @@ def millions(frames):
 
 
 def of_run(connection, run, archive):
-    return Plan(archive, facts.dreams(connection, run), facts.turns(connection, run), facts.frames_played(connection, run))
+    return Plan(archive, facts.questions(connection, run), facts.trip_steps(connection, run), facts.frames_played(connection, run), facts.crowds_frames(connection, run))
 
 
 def main():

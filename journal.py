@@ -37,8 +37,8 @@ class Journal:
         self.first_new_row = first_new_row = facts.next_key(connection, run, "saves")
         self.hoarding_id, self.hoard_list = facts.latest_hoarding(connection, run)
         self.hoard_list = self.hoard_list if self.hoarding_id is not None else None
-        self.rows = {table: [] for table in ("saves", "tries", "retirements", "labels", "hoardings", "anchors", "acquisitions", "outside_pickups", "skills", "tests", "turns")}
-        self.kept = ("saves", "tries", "hoardings", "acquisitions", "anchors", "skills", "tests", "turns") if fork else tuple(self.rows)
+        self.rows = {table: [] for table in ("saves", "tries", "retirements", "labels", "hoardings", "anchors", "acquisitions", "outside_pickups", "skills", "questions", "trip_steps")}
+        self.kept = ("saves", "tries", "hoardings", "acquisitions", "anchors", "skills", "questions", "trip_steps") if fork else tuple(self.rows)
         self.blocks = []  # rows packed so far (facts.Block)
         self.retired_before = []  # retired saves of earlier chunks: their states leave the facts
         self.unlabeled = []
@@ -103,8 +103,8 @@ class Journal:
         """What spends the supply byte from now on, "": nothing does, None: not known."""
         self.rows["skills"].append((self.run, self.chunk, byte, self.frames(frames), text))
 
-    def goal(self, table, row, frames):
-        """A row of tests or turns, its values by column; rooms and amounts as JSON."""
+    def of_goals(self, table, row, frames):
+        """A row of questions or trip_steps, its values by column; rooms and amounts as JSON."""
         values = {"run": self.run, "chunk": self.chunk, "at_frames": self.frames(frames)} | row
         self.rows[table].append(tuple(json.dumps(v) if isinstance(v, tuple | list | dict) else v for v in (values[name] for name in facts.TABLES[table])))
 

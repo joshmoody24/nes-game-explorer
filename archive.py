@@ -82,12 +82,12 @@ class Archive:
         return self.replaces[i] >= 0 and self.holdings[i] != self.holdings[self.replaces[i]]
 
     def offer(self, place, state, held, parent=-1, path=None, position=None, style=None, stored=None, look=None, row=None,
-              respawned=False, copy_kind=0, inherits=None):
+              respawned=False, copy_kind=0, inherits=None, found_by=None):
         """Keeps the visit unless one already kept there, or pruned history there, beats it. The saves it beats are
         retired, and it takes over the attention of the first unless it is new: the first save at place holding its item
         set (History.first_sighting). Returns "new", "better" or None.
         stored, row: a replayed save's (run, row) of its state in the facts and its row (replay.py); a new save's state is
-        packed and it gets the next row. respawned: its lineage passed through a respawn. copy_kind: see GAME.copy_kind."""
+        packed and it gets the next row. respawned: its lineage passed through a respawn. copy_kind: see GAME.copy_kind. found_by: the try's number, None for a save no try of the crowd found."""
         held = hoard.shared(held)
         visit = Visit(held, self.length(path), copy_kind)
         here = self.index.get(place, [])
@@ -103,7 +103,7 @@ class Archive:
         rose = self.rose(parent, held)  # before its parent is retired
         for i in beaten:
             self.retire(i)
-        saved = self.add(place, state, visit, parent, path, position, style, stored, look, row, respawned, replaces, new, inherits, items, rose)
+        saved = self.add(place, state, visit, parent, path, position, style, stored, look, row, respawned, replaces, new, inherits, items, rose, found_by)
         for watcher in self.watchers():
             watcher.kept(saved)
         return "new" if new else "better"
@@ -113,7 +113,7 @@ class Archive:
             return ()
         return tuple((entry, now - before) for entry, before, now in zip(hoard.entries(self.hoard_list), self.holdings[parent], held) if now > before)
 
-    def add(self, place, state, visit, parent, path, position, style, stored, look, row, respawned, replaces, new, inherits, items, rose):
+    def add(self, place, state, visit, parent, path, position, style, stored, look, row, respawned, replaces, new, inherits, items, rose, found_by):
         """A new save's row (a better visit is a new save, never written over an old one: overwriting a save's row in a
         dozen lists missed one, the novelty counts); what the watchers are told of it."""
         index = len(self.places)
@@ -137,7 +137,7 @@ class Archive:
         if inherits is None:  # decided now (a live run); a replay passes what the facts say was decided
             inherits = replaces >= 0
         self.inherits.append(bool(inherits))
-        return Kept(index, place, visit, parent, replaces, self.holds_more(index), look, new, bool(inherits), items,
+        return Kept(index, place, visit, parent, replaces, self.holds_more(index), look, new, bool(inherits), items, found_by,
                     None if parent < 0 else self.places[parent], rose, bool(respawned) and parent >= 0 and not self.respawned[parent])
 
     def chosen(self, i, times=1):
