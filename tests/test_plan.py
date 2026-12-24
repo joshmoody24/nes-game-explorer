@@ -2,6 +2,7 @@
 import pytest
 
 import cards
+import facts
 import places
 import plan
 from archive import Archive
@@ -119,3 +120,62 @@ def test_a_start_from_before_steps_were_counted_is_refused(archive):
     archive.steps.stood_in.clear()
     with pytest.raises(SystemExit, match="make it again"):
         told(archive)
+
+
+def test_the_page_word_for_word(archive):
+    archive.hoard_list = "9,10,11&4"
+    held = lambda *amounts: tuple(map(float, amounts))
+    def keep(place, holds, parent=-1):
+        path = archive.routes.add(ROOT if parent < 0 else archive.paths[parent], b"a")
+        archive.offer(place, b"state", held(*holds), parent, path=path, position=(0, 0))
+        return len(archive.places) - 1
+    hall = keep(at(0), (0, 0, 0))
+    armed = keep(at(0, 1), (3, 7, 4), hall)
+    keep(at(5), (0, 0, 0), keep(at(4), (0, 0, 0), keep(at(1), (0, 0, 0), armed)))
+    for i, times in ((hall, 50), (armed, 50), (2, 100)):
+        archive.chosen(i, times)
+    dreams = [Dream(10, room(5), room(6), {"9": 3}, {}, 20_000_000, 1, 1_000, 0), Dream(10, DOOR, BEHIND, {"9": 5, "11&4": 1, "99": 1}, {}, 1_000, 1, 1_000, 0)]
+    turn = Turn(900, 0, HALL, DOOR, {}, 300, 2, [], "")
+    assert "\n".join(plan.Plan(archive, dreams, [turn], 2_000).text()) == PAGE.strip()
+
+
+PAGE = """
+AT    0.002M frames, 5 saves in 4 rooms, 2 questions asked, 1 steps walked
+
+GOAL  room 6,0: seen in a dream, no real save has stood there
+  start   room 0,0: 1 saves with 3 of byte 9
+  road    3 known steps to room 5,0, about 0.0014M
+  lock    room 5,0 -> room 6,0: needs 3 of byte 9   (only in dreams so far, 20M frames)
+  price   about 20M frames
+
+GOAL  room 2,0: seen in a dream, no real save has stood there
+  no known way
+  lock    room 1,0 -> room 2,0: needs 1 of byte 11&4, 5 of byte 9, 1 of byte 99   (only in dreams so far, 0.002M frames)
+          of byte 11&4 it asks 1; the most a live save holds: 1
+          of byte 9 it asks 5; the most a live save holds: 3
+          of byte 99 it asks 1; the most a live save holds: not known, it isn't on her list
+"""
+
+
+def test_a_forks_rows_begin_with_its_parents_on_one_clock(tmp_path):
+    connection = facts.connect(tmp_path / "facts.sqlite")
+    facts.new_run(connection, "first")
+    facts.new_run(connection, "fork", parent_run=1)
+    with connection:
+        for run, frames in ((1, 700), (2, 50)):
+            connection.execute("INSERT INTO tests VALUES (?, 0, ?, '[\"room\", 1, 0]', '[\"room\", 2, 0]', '{\"9\": 5}', '{}', 9, 1, 9, 0)", (run, frames))
+            connection.execute("INSERT INTO turns VALUES (?, 0, ?, 0, '[\"room\", 1, 0]', '[\"room\", 2, 0]', '{\"9\": 5}', 9, 1, '[4]', '[why]')", (run, frames))
+        connection.execute("INSERT INTO tallies (run, at_frames, tally) VALUES (1, 1000, NULL)")  # what a start tells of its frames
+    asked = Dream(700, DOOR, BEHIND, {"9": 5}, {}, 9, 1, 9, 0)
+    assert facts.dreams(connection, 1) == [asked] and facts.dreams(connection, 2) == [asked, asked._replace(at_frames=1_050)]
+    assert facts.turns(connection, 2) == [Turn(at, 0, DOOR, BEHIND, {"9": 5}, 9, 1, (4,), "[why]") for at in (700, 1_050)]
+    assert facts.frames_played(connection, 2) == 1_000
+    connection.execute("UPDATE runs SET start_kind = ? WHERE id = 2", (facts.RUN_SAVES,))
+    assert facts.frames_played(connection, 2) == 0
+
+
+def test_facts_from_before_there_were_turns_have_none(tmp_path):
+    connection = facts.connect(tmp_path / "facts.sqlite")
+    facts.new_run(connection, "old")
+    connection.execute("DROP TABLE turns")
+    assert facts.turns(connection, 1) == []
