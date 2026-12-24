@@ -32,12 +32,13 @@ def most_damage(archive, rooms, byte, candidates, rng, map_):
     skill counts on the others. A line of play speaks once, by its last armed save."""
     offset = int(workers.emulator().state_offsets([byte])[0])
     last = set(archive.ends_of_lines([i for saves in rooms for i in saves if archive.state(i)[offset] >= SHOTS]))
-    armed = [[i for i in saves if i in last] for saves in rooms]
+    armed = {room: [i for i in saves if i in last] for room, saves in enumerate(rooms)}
+    halves = [{room: saves[half::2] for room, saves in armed.items()} for half in (0, 1)]
     pieces = [*dict.fromkeys(steps for text in candidates for _, steps in skills.read(text)[0])]
-    health, shots = with_health(archive, [saves[::2] for saves in armed], byte, offset, pieces, rng, map_)
+    health = with_health(archive, halves[0], byte, offset, pieces, rng, map_)
     if not health:
-        return None, f"nothing it damages was found, from {shots} times {SHOTS} shots"
-    does = lambda skill, half: _by_save(archive, health, [saves[half::2] for saves in armed], skill, map_)
+        return None, "nothing it damages was found"
+    does = lambda skill, half: _by_save(archive, health, halves[half], skill, map_)
     done = {skill: np.mean([*does(skill, 0).values()]) for skill in (NO_SKILL, *candidates)}
     best = max(candidates, key=done.get)
     alone = does(NO_SKILL, 1)
@@ -54,41 +55,45 @@ def seldom_luck(better, worse):
 
 
 def in_turns(rooms):
-    """(room number, save) of rooms, a list of saves each: one save of each room, then the next of each."""
-    return [each for turn in itertools.zip_longest(*([(room, i) for i in saves] for room, saves in enumerate(rooms))) for each in turn if each]
+    """(room, save) without end, of {room: its saves}: a save of each room, then the next of each, and round again."""
+    turns = [(room, itertools.cycle(saves)) for room, saves in rooms.items() if saves]
+    while turns:
+        for room, saves in turns:
+            yield room, next(saves)
 
 
 def with_health(archive, rooms, byte, offset, pieces, rng, map_):
-    """({number of a room where something has health: {byte: what a hit takes, by weapon}}, how many times it was shot for). pieces: what may spend the supply
-    byte. offset: its place in a state."""
+    """{room where something has health: {byte: what a hit takes, by weapon}}. rooms: {room: its saves that can fire}. pieces: what may spend the supply byte.
+    offset: its place in a state."""
     def look(rooms):
-        saves = [*itertools.islice(itertools.cycle(in_turns(rooms)), SHOT_FROM)]
+        saves = [*itertools.islice(in_turns(rooms), SHOT_FROM)]
         seeds = rng.integers(2 ** 32, size=len(saves)).tolist()
         return [*zip(saves, map_(functools.partial(on_a_walk, byte, offset, pieces), ((archive.state(i), seed) for (_, i), seed in zip(saves, seeds))))]
     seen = look(rooms)
     where = {room for (room, _), (hits, *_) in seen if hits}
-    seen += look([saves if room in where else [] for room, saves in enumerate(rooms)])
-    unfired = collections.defaultdict(set)
-    for (_, i), (*_, falls) in seen:
-        for fall in falls:
-            unfired[fall].add(i)
-    health = {room: known for room in where if (known := healths([(i, *said) for (there, i), (*said, _) in seen if there == room], unfired))}
-    return health, len(seen)
+    return healths(seen + look({room: rooms[room] for room in sorted(where)}))
 
 
-def healths(seen, unfired):
-    """{byte: what shots take of it, by weapon} of one room: what more saves speak for than against, by more than luck. seen: (save, what each shot took, what
-    changed otherwise) from there. unfired: {(byte, how much it fell): the saves of any room where it did in presses that spent nothing}. In a room where
-    walking always hurts only the others show that where she stands falls anyway. Less than a shot takes doesn't count: a beam hurts too, and spends nothing."""
-    hits, against = collections.defaultdict(dict), collections.defaultdict(set)
-    for i, hit, changed in seen:
-        for byte, size in hit.items():
-            hits[byte][i] = size
-        for byte in changed:
-            against[byte].add(i)
-    sizes = {byte: set(by_save.values()) for byte, by_save in hits.items()}
-    no_health = lambda byte: against[byte].union(*(unfired.get((byte, size), ()) for size in sizes[byte]))
-    return {byte: sizes[byte] for byte, by_save in hits.items() if seldom_luck(len(by_save), len(no_health(byte)))}
+def healths(seen):
+    """{room: {byte: what shots take of it, by weapon}} from [((room, save), what shot said)]. Each save speaks once for each fall (a byte, how much): for
+    health where shots brought it about more often than not. Saves of one room have to speak for it more often, beyond luck, than any speak against it: in a
+    room where walking always hurts, only the others show that where she stands falls anyway. A smaller fall is another: a beam hurts, and spends nothing."""
+    took = collections.defaultdict(set)
+    for (room, _), (hits, *_) in seen:
+        for byte, size in hits:
+            took[room, byte].add(size)
+    falls = {(byte, size) for (_, byte), sizes in took.items() for size in sizes}
+    spoken = collections.Counter()
+    for (room, i), (hits, changed, unfired) in seen:
+        spoken.update((room, i, fall) for fall in hits)
+        spoken.subtract((room, i, fall) for fall in falls.intersection(unfired) | {(byte, size) for byte in changed for size in took.get((room, byte), ())})
+    better = collections.Counter((room, fall) for (room, _, fall), votes in spoken.items() if votes > 0)
+    worse = collections.Counter(fall for (*_, fall), votes in spoken.items() if votes < 0)
+    health = collections.defaultdict(dict)
+    for (room, (byte, size)), saves in better.items():
+        if seldom_luck(saves, worse[byte, size]):
+            health[room].setdefault(byte, set()).add(size)
+    return dict(health)
 
 
 def on_a_walk(byte, offset, pieces, play):
@@ -101,8 +106,8 @@ def on_a_walk(byte, offset, pieces, play):
 
 
 def shot(byte, offset, pieces, state):
-    """What SHOTS shots from a state say, each by the first of pieces that spends the supply byte there: ({byte: what each shot that hit took}, the bytes that
-    changed otherwise, [(byte, how much it fell)] in presses that spent nothing). offset: the supply's place in a state."""
+    """What SHOTS shots from a state say, each by the first of pieces that spends the supply byte there: ([(byte, how much each shot that hit took)], the bytes
+    that changed otherwise, [(byte, how much it fell)] in presses that spent nothing). offset: the supply's place in a state."""
     emulator = workers.emulator()
     memory = lambda after: emulator.memory(after).astype(int)
     fired, idle, lost, unfired = state, state, [], []
@@ -114,7 +119,7 @@ def shot(byte, offset, pieces, state):
             fell = memory(fired) - memory(after)
             unfired += [(int(b), int(fell[b])) for b in np.flatnonzero(fell > 0)]
         else:
-            return {}, [], unfired
+            return [], [], unfired
         fired = after
         idle = _played(emulator, idle, [press & ~piece[-1] for press in piece])
         idle = _played(emulator, idle[:offset] + fired[offset:offset + 1] + idle[offset + 1:], [0] * REST)
@@ -124,16 +129,15 @@ def shot(byte, offset, pieces, state):
     size[SPRITE_PAGE] = 0  # only a picture
     same = (size > 0) & ((took == 0) | (took == size)).all(0) & (memory(idle) == memory(state))
     hit = same & ((took == size).sum(0) > 1)
-    return {int(b): int(size[b]) for b in np.flatnonzero(hit)}, np.flatnonzero(np.any(lost, axis=0) & ~same).tolist(), unfired
+    return [(int(b), int(size[b])) for b in np.flatnonzero(hit)], np.flatnonzero(np.any(lost, axis=0) & ~same).tolist(), unfired
 
 
 def _by_save(archive, health, rooms, skill, map_):
     """{save of the rooms where something has health: the damage of its share of TRIES tries with skill}. The same seeds for every skill."""
-    saves = in_turns([saves if room in health else [] for room, saves in enumerate(rooms)])
-    done = map_(functools.partial(damage, skill), [(archive.state(i), health[room], seed) for seed, (room, i) in zip(range(TRIES), itertools.cycle(saves))])
+    saves = [*itertools.islice(in_turns({room: rooms[room] for room in health}), TRIES)]
     total = collections.Counter()
-    for (_, i), amount in zip(itertools.cycle(saves), done):
-        total[i] += amount
+    for (_, i), done in zip(saves, map_(functools.partial(damage, skill), [(archive.state(i), health[room], seed) for seed, (room, i) in enumerate(saves)])):
+        total[i] += done
     return total
 
 

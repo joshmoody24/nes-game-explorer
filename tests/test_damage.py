@@ -77,16 +77,23 @@ def test_a_lead_from_too_few_saves_says_nothing(monkeypatch):
     assert text is None and "from 4 other saves, less from 0" in said
 
 
-@pytest.mark.parametrize("hits, changed, unfired, health", [
-    (5, 0, {}, True), (4, 0, {}, False), (5, 3, {}, False), (5, 0, {(HEALTH, 3): {90, 91, 92}}, False), (5, 0, {(HEALTH, 1): set(range(90, 99))}, True)])
-def test_health_loses_the_same_from_more_saves_than_speak_against_it(hits, changed, unfired, health):
-    """What falls less without a shot was hit by a beam (Kraid's and Ridley's: 1, a missile 4)."""
-    seen = [(i, {HEALTH: 3}, []) for i in range(hits)] + [(hits + i, {}, [HEALTH]) for i in range(changed)]
-    assert damage.healths(seen, unfired) == ({HEALTH: {3}} if health else {})
+HIT, CHANGED, FELL, FELL_LESS, NOTHING = ([(HEALTH, 3)], [], []), ([], [HEALTH], []), ([], [], [(HEALTH, 3)]), ([], [], [(HEALTH, 1)]), ([], [], [])
 
 
-def test_a_save_shot_from_in_nine_ways_is_one_witness():
-    assert damage.healths([(0, {HEALTH: 3}, [])] * 9, {}) == {}
+@pytest.mark.parametrize("here, elsewhere, health", [
+    ([HIT] * 5, [], True), ([HIT] * 4, [], False), ([HIT] * 5 + [CHANGED] * 3, [], False), ([HIT] * 5 + [NOTHING] * 50, [], True),
+    ([HIT] * 5, [FELL] * 3, False), ([HIT] * 5, [FELL_LESS] * 90, True), ([HIT] * 5, [CHANGED] * 90, True)])
+def test_health_loses_the_same_from_more_saves_than_speak_against_it(here, elsewhere, health):
+    """What falls less without a shot was hit by a beam (Kraid's and Ridley's: 1, a missile 4). What changes in another room may be another thing."""
+    seen = [(("here", i), said) for i, said in enumerate(here)] + [(("elsewhere", i), said) for i, said in enumerate(elsewhere)]
+    assert damage.healths(seen) == ({"here": {HEALTH: {3}}} if health else {})
+
+
+@pytest.mark.parametrize("one_save, health", [([HIT] * 9, False), ([HIT, HIT, FELL], True), ([HIT, FELL, FELL], False), ([HIT, HIT, CHANGED], True), ([HIT, CHANGED], False)])
+def test_a_save_speaks_once_however_often_it_was_shot_from(one_save, health):
+    """A shot still in the air as the walk ends may hit in presses that spend nothing."""
+    saves = 1 if len(one_save) == 9 else 5
+    assert bool(damage.healths([(("here", i), said) for i in range(saves) for said in one_save])) == health
 
 
 def test_one_line_of_play_is_one_witness(monkeypatch):
@@ -126,7 +133,7 @@ def test_a_change_that_is_no_hit_does_no_damage(monkeypatch, left, a_hit):
 
 
 def test_a_save_that_cant_fire_three_times_isnt_asked(monkeypatch):
-    assert most_damage(monkeypatch, [FIRES], archive(ammo=2)) == (None, "nothing it damages was found, from 0 times 3 shots")
+    assert most_damage(monkeypatch, [FIRES], archive(ammo=2)) == (None, "nothing it damages was found")
 
 
 def test_where_one_piece_misses_the_others_are_shot_too(monkeypatch):
@@ -135,7 +142,7 @@ def test_where_one_piece_misses_the_others_are_shot_too(monkeypatch):
 
 
 def test_two_weapons_that_take_different_amounts_show_the_same_health():
-    assert damage.healths([(i, {HEALTH: 1 + 3 * (i % 2)}, []) for i in range(6)], {}) == {HEALTH: {1, 4}}
+    assert damage.healths([(("here", i), ([(HEALTH, 1 + 3 * (i % 2))], [], [])) for i in range(10)]) == {"here": {HEALTH: {1, 4}}}
 
 
 def test_the_last_hit_counts_whatever_the_byte_is_used_for_next(monkeypatch):
@@ -161,7 +168,7 @@ def shot(monkeypatch, console, skill=FIRES, ram=()):
     return damage.shot(AMMO, AMMO, [steps for _, steps in skills.read(skill)[0]], bytes(state))
 
 
-@pytest.mark.parametrize("missed, health", [([0], {HEALTH: 3}), ([1], {HEALTH: 3}), ([0, 2], {})])
+@pytest.mark.parametrize("missed, health", [([0], [(HEALTH, 3)]), ([1], [(HEALTH, 3)]), ([0, 2], [])])
 def test_one_shot_of_three_may_miss(monkeypatch, missed, health):
     class Misses(Range):
         def run(self, mask, frames):
@@ -173,7 +180,7 @@ def test_one_shot_of_three_may_miss(monkeypatch, missed, health):
 
 
 def test_a_shot_that_ends_the_game_is_none(monkeypatch):
-    assert shot(monkeypatch, lambda: Range(kills=True))[0] == {}
+    assert shot(monkeypatch, lambda: Range(kills=True))[0] == []
 
 
 def test_the_moments_without_the_shot_have_its_other_buttons(monkeypatch):
@@ -182,7 +189,7 @@ def test_the_moments_without_the_shot_have_its_other_buttons(monkeypatch):
         def run(self, mask, frames):
             super().run(mask, frames)
             self.ram[AWAY] -= PRESSED(mask, "LEFT")
-    assert shot(monkeypatch, Walks, "LEFT,B", {GUN: 1, AWAY: 200})[0] == {HEALTH: 3}
+    assert shot(monkeypatch, Walks, "LEFT,B", {GUN: 1, AWAY: 200})[0] == [(HEALTH, 3)]
 
 
 @pytest.mark.parametrize("byte, by_itself", [(AWAY, 1), (int(SPRITE_PAGE[0]), 0)])
@@ -192,7 +199,7 @@ def test_what_moves_by_itself_and_the_picture_are_no_health(monkeypatch, byte, b
             before = self.ram[AMMO]
             super().run(mask, frames)
             self.ram[byte] = (self.ram[byte] + by_itself - 5 * (self.ram[AMMO] < before)) % 256
-    assert shot(monkeypatch, Moves, ram={byte: 100})[0] == {HEALTH: 3}
+    assert shot(monkeypatch, Moves, ram={byte: 100})[0] == [(HEALTH, 3)]
 
 
 def test_the_state_whose_supply_was_taken_by_hand_stays_inside(monkeypatch):
