@@ -78,12 +78,30 @@ def test_two_weapons_that_take_different_amounts_show_the_same_health():
     assert damage.healths(seen, [-1] * 6) == {HEALTH: {1, 4}}
 
 
+def test_the_last_hit_counts_whatever_the_byte_is_used_for_next(monkeypatch):
+    """A red door's goes 5, 4, 3, 2, 1, 80."""
+    class Door(Range):
+        def run(self, mask, frames):
+            health = self.ram[HEALTH]
+            super().run(mask, frames)
+            self.ram[HEALTH] = 200 if health == 3 and self.ram[HEALTH] == 0 else self.ram[HEALTH] if health != 200 else 197
+    monkeypatch.setattr(workers, "emulator", Door)
+    state = bytearray(archive().state(0))
+    state[GUN], state[HEALTH] = 1, 6
+    most = max(damage.damage(damage.skills.read(f"{AMMO} by wait,B"), (bytes(state), {HEALTH: {3}}, seed)) for seed in range(20))
+    assert most == (6 / 3) ** 2
+
+
+def test_of_skills_that_do_as_much_the_shortest_is_taken(monkeypatch):
+    assert most_damage(monkeypatch, [FIRES.replace(":SELECT", ":wait,SELECT"), FIRES], archive())[0] == FIRES
+
+
 def test_the_state_whose_supply_was_taken_by_hand_stays_inside(monkeypatch):
     """It never was played to: kept, it would be a save nobody can reach."""
     saves = archive(rooms=8)
     before = [saves.state(i) for i in range(len(saves.places))]
     monkeypatch.setattr(workers, "emulator", Range)
-    hits, changed = damage.shot(AMMO, AMMO, (damage.skills.read(f"{AMMO} by {FIRES}")[0], before[0]))
+    hits, changed = damage.shot(AMMO, AMMO, ([steps for _, steps in damage.skills.read(f"{AMMO} by {FIRES}")[0].pieces], before[0]))
     assert {type(byte) for byte in (*hits, *hits.values(), *changed)} <= {int}
     most_damage(monkeypatch, [FIRES], saves)
     assert before == [saves.state(i) for i in range(len(saves.places))]

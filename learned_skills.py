@@ -1,7 +1,7 @@
 """
 How to spend a supply on purpose, learned from the archive's own saves: which few buttons make it fall, and which when. Tries at even odds
 that spend it are cut down to the steps and buttons that were needed; what is left is tried in rooms it wasn't cut in, and the byte of memory
-that says when to press which piece is looked for. Of that rule, and the same with fewer conditions, the one is taken that does most damage (damage.py).
+that says when to press which piece is looked for. Of that rule, and the same with fewer conditions or without waiting first, the one is taken that does most damage (damage.py).
 The answer is a text for skills.read. How often a piece was pressed counts for nothing.
 """
 import collections
@@ -49,7 +49,9 @@ def learned(archive, byte, rng, map_):
         return None, f"too few rooms to say: {' and '.join(str(len({room for room, *_ in found})) for found in tried)} where buttons spent it"
     learn, check = (Tried(*map(np.array, zip(*found))) for found in tried)
     rule = when_to_press(learn, check, np.array([len(piece) for piece in asked]))
-    candidates = [written([((b, v) if b is not None else None, asked[k]) for b, v, k in rule[fewer:]]) for fewer in range(len(rule))]
+    at_once = lambda piece: tuple(itertools.dropwhile(lambda press: not press, piece))  # a wait often pays only from the state a save was stored in
+    candidates = [*dict.fromkeys(written([((b, v) if b is not None else None, form(asked[k])) for b, v, k in rule[fewer:]])
+                                 for form in (tuple, at_once) for fewer in range(len(rule)))]
     text, said = damage.most_damage(archive, rooms, byte, candidates, rng, map_)
     spends = room_share(np.select([held(check, b, v) for b, v, _ in rule], [check.works[:, k] for *_, k in rule]), check.room)
     return text, f"{text or f'none taken, of {len(candidates)}: {candidates[0]}'} {said}; the longest spends it from {spends:.0%} of the saves of {len(set(check.room))} rooms where any did"
