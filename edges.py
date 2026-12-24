@@ -5,7 +5,7 @@ run hoards (dreams.py) and play on; who comes out into such a room has found a l
     python edges.py <start> <facts> --frames 60e6 --rows rows.jsonl
 
 Rooms are those of the run's own map (places.room_of), needs are entries of its own hoard list: what a plan can look up and bring (cards.py). So a need off that
-list stays unnamed, and what the map can't tell apart (a cave from its door) isn't seen as new ground. A row is a cards.Dream by its fields; nothing lent leaves dreams.py.
+list stays unnamed, and what the map can't tell apart (a cave from its door) isn't seen as new ground. A row is a facts.Question by its fields; nothing lent leaves dreams.py.
 """
 import one_thread  # noqa: F401  (first: before numpy loads)
 
@@ -24,10 +24,11 @@ import dreams
 import hoard
 import marks
 from controls import FRAMES_PER_STEP
-from dreams import MAYBE, NOTHING, Question
+from dreams import CANT_SAY, NOTHING, Question
 from places import room_of
 
 BATCH = 50  # tries a room gets before the rooms are compared again
+WINS = next(n for n in range(1, 100) if dreams.chance_of(n, 0) <= dreams.WRONG / dreams.NEEDS)  # somebody got out: fewer couldn't clear the bar an answer has to
 WAIT = 0  # the button that presses none (controls.actions)
 
 
@@ -107,6 +108,8 @@ class Room:
     tries: int = 0
     frames: int = 0  # not in a row yet
     spent: int = 0
+    got_out: bool = False  # somebody did, once
+    again: dict = dataclasses.field(default_factory=dict)  # {goal that was asked and couldn't say: the tries it takes before it is asked again}
 
     def likely(self):
         """The frames until it has an answer, were its next win one batch away: what brings nothing gets dearer by itself."""
@@ -114,8 +117,15 @@ class Room:
 
 
 def price(tries, wins, frames_a_try=None):
-    """The frames an answer costs where tries brought wins: dreams.WINS of them, and as many tries again for something lent alone and for nothing lent."""
-    return dreams.WINS * tries / wins * 3 * (frames_a_try or dreams.STEPS * FRAMES_PER_STEP)
+    """The frames an answer costs where tries brought wins: WINS of them, and as many tries again for something lent alone and for nothing lent."""
+    return WINS * tries / wins * 3 * (frames_a_try or dreams.STEPS * FRAMES_PER_STEP)
+
+
+def cheapest(rooms):
+    """(name, Room) of the likely cheapest answer. Where nobody got out there may be no way at all: it counts as much dearer as few of the rooms asked so far had one."""
+    asked_so_far = [room for room in rooms.values() if room.tries]
+    have_one = (1 + sum(room.got_out for room in asked_so_far)) / (1 + len(asked_so_far))
+    return min(rooms.items(), key=lambda one: (one[1].likely() / (1 if one[1].wins else have_one), one[1].tries, one[0]))
 
 
 def beside_unknown(rooms, stood_in):
@@ -124,7 +134,8 @@ def beside_unknown(rooms, stood_in):
 
 
 def ask(archive, settings, stood_in, at_frames, seed, most_frames, map_=map, say=print):
-    """The rows (cards.Dream's fields) of asking the archive's rooms, the likely cheapest answer first, until the next one goes over most_frames. All frames played are in them."""
+    """The rows (facts.Question's fields) of asking the archive's rooms, the likely cheapest answer first, until another batch could go over most_frames; an answer begun
+    is finished. All frames played are in them."""
     live = np.flatnonzero(archive.active.view())
     saves = collections.defaultdict(list)
     for i, place in zip(live.tolist(), archive.places.at(live).tolist()):
@@ -137,28 +148,30 @@ def ask(archive, settings, stood_in, at_frames, seed, most_frames, map_=map, say
 
 
 def question_of(room, known, starts, offers):
-    return Question("which", f"out of {room}", starts, functools.partial(new_ground, room, known), "a room of the run's own map that no save stood in", offers, 0, more=True)
+    return Question("opens", f"out of {room}", starts, functools.partial(new_ground, room, known), "a room of the run's own map that no save stood in", offers, 0, more=True)
 
 
 def hoarded(archive, live):
-    """{entry of the hoard list: the amounts of it that live saves hold}, those somebody has."""
+    """{entry of the hoard list: the most of it that a live save holds}, those somebody has. Lent whole, as more of what is hoarded opens more, and shrinking
+    finds how little will do: half of it at any amount somebody holds got out 6 times in 3,000 tries, half of the most 21, all of the most 36 (P1 at 961M, Dec 24)."""
     held = np.array(archive.holdings.at(live).tolist())
     listed = hoard.entries(archive.hoard_list)
     units = {entry: hoard.mask(entry) & -hoard.mask(entry) for entry in listed}
-    amounts = {entry: np.unique(held[:, k][held[:, k] > 0]).astype(int) // units[entry] for k, entry in enumerate(listed)}
-    return {entry: values for entry, values in amounts.items() if len(values)}
+    most = {entry: int(held[:, k].max()) // units[entry] for k, entry in enumerate(listed)}
+    return {entry: np.array([amount]) for entry, amount in most.items() if amount > 0}
 
 
 def asked(rooms, at_frames, seed, most_frames, map_, say):
     rows, spent = [], 0
     while rooms:
-        name, room = min(rooms.items(), key=lambda one: (one[1].likely(), one[1].tries, one[0]))
+        name, room = cheapest(rooms)
         if spent + BATCH * dreams.STEPS * FRAMES_PER_STEP > most_frames:
             break
         wins, frames = dreams.played(room.question, seed, range(room.tries, room.tries + BATCH), map_)
         room.wins, room.tries, room.frames, room.spent, spent = room.wins + wins, room.tries + BATCH, room.frames + frames, room.spent + frames, spent + frames
+        room.got_out |= bool(wins)
         for goal, count in collections.Counter(win.where for win in room.wins).items():
-            if count >= dreams.WINS:
+            if count >= WINS and room.tries >= room.again.get(goal, 0):
                 say(f"{spent / 1e6:.1f}M  {name} -> {goal}: {count} of {room.tries} got there, asking what it needs for about {price(room.tries, count, room.spent / room.tries) * 2 / 3 / 1e6:.1f}M a suspect")
                 answer = dreams.answered(room.question._replace(opened=functools.partial(in_room, name, goal)), seed, [win for win in room.wins if win.where == goal], room.tries, 0, map_)
                 about = {"at_frames": at_frames, "start": name, "goal": goal}
@@ -166,10 +179,13 @@ def asked(rooms, at_frames, seed, most_frames, map_, say):
                 rows += [about | row for row in found]
                 room.frames += answer.frames - sum(row["frames"] + row["frames_without"] for row in found)
                 room.spent, spent = room.spent + answer.frames, spent + answer.frames
+                say(f"{spent / 1e6:.1f}M  {json.dumps(dreams.as_json(answer))}")
+                if answer.said == CANT_SAY:
+                    room.again[goal] = 2 * room.tries
+                    continue
                 room.known |= {goal}
                 room.wins = [win for win in room.wins if win.where != goal]
                 room.question = room.question._replace(opened=functools.partial(new_ground, name, room.known))
-                say(f"{spent / 1e6:.1f}M  {json.dumps(dreams.as_json(answer))}")
     return rows + [{"at_frames": at_frames, "start": name, "goal": None} | _row(frames=room.frames) for name, room in rooms.items() if room.tries]
 
 
@@ -190,7 +206,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("start", help="the run at one moment (starts.py)")
     parser.add_argument("history", help="the facts of the run it was made from")
-    parser.add_argument("--frames", type=float, required=True, help="no new round after this many")
+    parser.add_argument("--frames", type=float, required=True, help="no new batch after this many")
     parser.add_argument("--rows", required=True, help="the rows are added here")
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--cores", type=int, default=len(os.sched_getaffinity(0)))
