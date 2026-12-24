@@ -2,11 +2,13 @@
 import contextlib
 import dataclasses
 import os
+import pickle
 import shutil
 import subprocess
 
 import numpy as np
 import pytest
+import zstandard
 
 import facts
 import fork
@@ -97,6 +99,26 @@ def test_a_start_holds_the_skills_of_its_moment_and_opens_from_a_file_older_than
 
 
 @pytest.mark.slow
+def test_a_trips_arrivals_are_counted_again_as_the_run_counted_them(run, tmp_path, monkeypatch):
+    """An arrival is a save no try of the crowd found: counted once, against the save it set out from."""
+    file, run = run
+    cut_at, steps = starts.cut_at, []
+
+    def with_arrivals(full, cut, run, frames):
+        cut_at(full, cut, run, frames)
+        with cut:
+            changed = cut.execute("UPDATE saves SET found_by = NULL WHERE found_by IN (SELECT found_by FROM saves GROUP BY found_by HAVING count(*) = 1)").rowcount
+        assert changed > 5
+
+    for name, cutter in (("tries", cut_at), ("arrivals", with_arrivals)):
+        monkeypatch.setattr(starts, "cut_at", cutter)
+        starts.extract(file, run, 100_000, tmp_path / f"{name}.sqlite", processes=2)
+        steps.append(facts.tally(facts.connect(tmp_path / f"{name}.sqlite"), run)["steps"])
+    assert steps[0] == steps[1] > 5
+    states.use(None)
+
+
+@pytest.mark.slow
 def test_a_start_this_code_names_differently_is_refused(run, tmp_path):
     file, run = run
     starts.extract(file, run, 100_000, tmp_path / "start.sqlite", processes=2)
@@ -167,6 +189,18 @@ def test_a_start_opens_under_an_arms_older_code_that_cant_refuse_older_lists(tmp
     starts.write(connection, run, Archive(states=states.Store(connection), run=run, hoard_list=listed), tmp_path / "start.sqlite")
     monkeypatch.delattr("hoard.refuse_older")
     assert starts.opened(tmp_path / "start.sqlite", facts.connect(tmp_path / "fork.sqlite"))[1].hoard_list == listed
+
+
+def test_a_start_opens_under_an_arms_older_code_that_counts_no_steps(monkeypatch):
+    """As above: neither the start nor that code has them."""
+    def older(**fields):
+        archive = Archive(**fields)
+        del archive.steps
+        return archive
+    store = states.Store(None)
+    blob = zstandard.ZstdCompressor().compress(pickle.dumps((older(states=None), {"keys": store.keys, "alive": store.alive})))
+    monkeypatch.setattr(starts, "Archive", older)
+    assert not hasattr(starts.unpacked(blob), "steps")
 
 
 def test_a_start_opens_though_later_code_dropped_attributes_it_holds():

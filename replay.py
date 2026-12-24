@@ -75,7 +75,7 @@ def _folded(connection, run):
     _check_replayable(connection, run)
     fold = replay_cache.load(connection, run)
     if fold is None or facts.written(connection, run, fold.chunk) != fold.counted:
-        if facts.run_row(connection, run)["compacted"]:
+        if facts.run_row(connection, run).get("compacted"):
             raise SystemExit(f"run {run}'s facts were compacted (replay.compact) and can't be folded again without its fold file: "
                              f"{replay_cache.why_not(connection, run)}. Compact the full facts again with this code")
         fold = Fold(Archive(states=Store(connection), run=run))
@@ -92,7 +92,7 @@ def _folded(connection, run):
 
 
 # Copied whole for the run and the runs it comes from (compact, and starts.py's files): small, and read by a fork beside its fold.
-SMALL_TABLES = ("hoardings", "tallies", "anchors", "acquisitions", "outside_pickups", "chunk_codes", "skills")
+SMALL_TABLES = ("hoardings", "tallies", "anchors", "acquisitions", "outside_pickups", "chunk_codes", "skills", "questions", "trip_steps")
 
 
 def compact(connection, run, path):
@@ -313,7 +313,7 @@ class Fold:
 
 
 SAVE_FACTS = ("row", "place", "x", "y", "parent", "replaces", "route_from", "tail", "supplies", "hoarding", "look", "style",
-              "found_at_frames", "respawned", "kind", "inherits")
+              "found_at_frames", "respawned", "kind", "inherits", "found_by")
 
 
 def _events(connection, run, from_chunk, last=sys.maxsize):
@@ -357,7 +357,7 @@ def _offered(archive, fact, place, listed, run):
     outcome = archive.offer(place, None, hoard.stored_holdings(fact["supplies"], listed), -1 if fact["parent"] is None else fact["parent"],
                             path=path, position=None if fact["x"] is None else (fact["x"], fact["y"]), style=fact["style"],
                             stored=(run, row), look=fact["look"], row=row, respawned=bool(fact["respawned"]), copy_kind=fact["kind"] or 0,
-                            inherits=bool(fact["inherits"]))
+                            inherits=bool(fact["inherits"]), found_by=fact["found_by"])
     replaces = -1 if fact["replaces"] is None else fact["replaces"]
     if not outcome or archive.replaces[row] != replaces:
         raise Diverged(f"row {row} at {place}: the run kept it replacing {replaces}, the replay {'replacing ' + str(archive.replaces[row]) if outcome else 'turned it away'}")

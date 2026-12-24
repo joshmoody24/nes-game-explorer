@@ -14133,3 +14133,21 @@ buttons? Then the button stays while it goes on, and the try gets its steps agai
 - **What played:** start, road, need (5 missiles) and lock came from plan.py; the need from P1's own dream. The walker, the seven savers beside the plan's three and the action's words were given.
 - **Read:** the plan 2 of 6 (1.38M and 9.38M frames; P1 itself opened that door 381M frames later). The same ten without a plan, a wrong door, and the whole crowd with the action: 0 of 6 each. Two against none comes by luck 1 time in 4. Both openings pressed again: same memory, she stands behind the door 3 s later.
 - **Which card lied:** the first step up the shaft, priced at 28 tries, stopped three journeys for 10M frames. The 311 crossings behind that price were by saves without missiles. The strongest saves of that room got up 6 of 6. A road's price has to come from crossings by saves that carried what the plan carries. The lock's card and the learned action held.
+
+## 2026-12-24: a road that only went one way: half of P1's planned journeys stopped at a step nobody had climbed
+
+The plan priced the step 10,-6 -> 10,-7 (P1 at 583M) at 28 tries. All who had left that room upwards had come from above and hopped back over the edge; of 252 tries
+by saves that had come from below, none got up. Counted on stored runs (scripts and tables: metroid-work/false-roads, by one table of each try's room and the room its line had come from):
+
+| run | roads | walked only by who came from the far side | hop-backs of all crossings | crossings that skipped a room |
+|---|---|---|---|---|
+| P1 583M | 657 | 19 | 29% | 8.0% |
+| OR3 689M | 1,354 | 54 | 26% | 11.6% |
+| F1 1,295M | 1,812 | 32 | 33% | 11.6% |
+| Z1 1,400M (Zelda) | 7,756 | 348 | 23% | 4.5% |
+
+- Leaving out plain hop-backs isn't enough: five saves had fallen in diagonally. So what is counted is a room together with the room the line had come from (`stand.py`).
+  That names another cheapest way than leaving out hop-backs for 4 of 4 goals of P1 and 42 of 50 of Z1. Five to seven times the cards, searches still under 0.05 s.
+- "Come from" is the last other room a save of the line was *kept* in, not always the side she came in by. The last column is how often a crossing skipped a room, at least:
+  a try that went round and ended next door isn't seen. Such a line can still lend a false crossing; trips that fail there make it dearer.
+- No step after the first of P1's ways to its red doors was ever crossed by a save with 5 missiles, so who carried what can't choose between them.
