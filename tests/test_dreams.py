@@ -141,12 +141,12 @@ def test_a_need_that_only_the_lowering_made_isnt_named():
     beside = [0] * 6 + [3] * 14
     row = asked(lambda m: m[FRAGILE] >= m[BESIDE], "opens", ({FRAGILE: np.array([9])},), own={FRAGILE: beside, BESIDE: beside}, level={FRAGILE: 0})
     answer, = row.doubtful
-    assert row.said == CANT_SAY and dreams.clear(answer) and (answer.lent, answer.held_less) == ({FRAGILE: 3}, 6) and answer.through_as_they_are > 0
+    assert row.said == CANT_SAY and dreams.clear(answer) and (answer.lent, answer.held_less) == ({FRAGILE: 3}, {FRAGILE: 6}) and answer.through_as_they_are[FRAGILE] > 0
 
 
 def test_real_saves_that_hold_less_and_dont_get_there_leave_a_need_standing():
     maybe, = asked(lambda m: m[SHOTS] >= 5, "opens", CARRIES, own={SHOTS: [0, 3, 9, 4] * 5}, level=EMPTY).maybes
-    assert (maybe.lent, maybe.held_less, maybe.through_as_they_are) == ({SHOTS: 5}, 15, 0) and maybe.frames_as_they_are > maybe.frames
+    assert (maybe.lent, maybe.held_less, maybe.through_as_they_are) == ({SHOTS: 5}, {SHOTS: 15}, {SHOTS: 0}) and maybe.frames_as_they_are > maybe.frames
 
 
 def test_of_two_that_each_will_do_one_stands_though_some_get_there_by_the_other():
@@ -156,7 +156,37 @@ def test_of_two_that_each_will_do_one_stands_though_some_get_there_by_the_other(
 
 def test_where_nobody_holds_less_a_need_is_marked_unchecked():
     maybe, = asked(lambda m: m[SHOTS] >= 5, "opens", CARRIES, own={SHOTS: [9] * 20}, level=EMPTY).maybes
-    assert maybe.held_less == 0
+    assert maybe.held_less == maybe.through_as_they_are == {SHOTS: 0} and maybe.frames_as_they_are == 0
+
+
+def test_each_named_thing_says_for_itself_whether_it_was_checked():
+    """The poorest save of the run stands elsewhere, so all are lowered to less junk than anybody here holds: a false need, and nobody can gainsay it."""
+    beside = [2, 2, 3, 5] * 5
+    own = {SHOTS: [0, 3, 1, 4] * 5, FRAGILE: beside, BESIDE: beside}
+    maybe, = asked(lambda m: m[SHOTS] >= 5 and m[FRAGILE] >= m[BESIDE], "opens", ({SHOTS: np.array([99]), FRAGILE: np.array([9])},), own=own, level={SHOTS: 0, FRAGILE: 0}).maybes
+    assert maybe.lent == {SHOTS: 5, FRAGILE: 2} and maybe.held_less == {SHOTS: 20, FRAGILE: 0} and maybe.through_as_they_are == {SHOTS: 0, FRAGILE: 0}
+
+
+def test_what_real_saves_did_is_told_of_the_thing_they_had_less_of(monkeypatch):
+    """Saves 0 and 1 lack the key, 1 to 3 the shots, the rest nothing; as they are 1 and 2 got there, twice each. Only those asked count."""
+    question = Question("opens", "", tuple(Start(k, World((0, 0, shots, key, k), None)) for k, (shots, key) in enumerate([(5, 0), (0, 0), (4, 1), (0, 1), (5, 1)])), opened, "", CARRIES, MOST, EMPTY)
+    pairs = [dreams.Pair(k % 4, True, k % 4 in (1, 2), 10, 1, {SHOTS: 0, KEY: 0}) for k in range(8)]
+    monkeypatch.setattr(dreams, "paired", lambda real, seed, things, tries, map_, asking: pairs[:tries])
+    found = dreams.Maybe({SHOTS: 5, KEY: 1}, 9, 9, 0, 9, {}, 0.001, 9, 0, 8, 0, 0)
+    told, holds = dreams.checked(question, 1, found, map)
+    assert (told.held_less, told.through_as_they_are, told.frames_as_they_are) == ({SHOTS: 3, KEY: 2}, {SHOTS: 4, KEY: 2}, 88) and not holds
+    assert dreams.checked(question, 1, found._replace(tries=2), map)[0].held_less == {SHOTS: 1, KEY: 2}
+
+
+def test_without_a_level_saves_that_hold_enough_dont_make_it_open_by_itself():
+    row = asked(lambda m: m[SHOTS] >= 5, "opens", CARRIES, own={SHOTS: [9] * 17 + [0, 2, 4]})
+    assert row.said == HELD and row.held == {SHOTS: (0, 9)}
+
+
+def test_a_row_says_how_many_saves_got_there_and_what_all_copies_held():
+    """Half hold something nobody offered, without which there is no way."""
+    row = asked(lambda m: m[BOMB] > 0, "opens", CARRIES, own={BOMB: [0, 1] * 10}, level={SHOTS: 0, KEY: 4})
+    assert (row.starts, row.saves_through, row.held) == (20, 10, {KEY: (4, 4)}) and row.wins > 10
 
 
 def test_what_every_copy_held_may_be_the_key():
@@ -195,7 +225,7 @@ def test_no_draw_that_finds_a_need_proves_it_with_any_seed(monkeypatch):
 
 @pytest.mark.parametrize("moved, asks", [(2, True), (3, False), (5, False)])
 def test_what_carries_off_half_of_those_it_got_there_isnt_asked(moved, asks):
-    question = Question("which", "", tuple(Start(k, World((WALL - 1, 0, 0, 0, k), lambda m: m[KEY] > 0)) for k in range(6)), opened, "", (ALL,), 100)
+    question = Question("which", "", tuple(Start(k, World((WALL - 1, 0, 0, 0, k, *[0] * 15), lambda m: m[KEY] > 0)) for k in range(6)), opened, "", (ALL,), 100)
     row = dreams.answered(question, 1, [dreams.Win(k, True, {KEY: (0, 5, 1)}, k < moved) for k in range(6)], 50, 0, map)
     assert row.moved_her == ([] if asks else [[KEY]]) and bool(row.maybes + row.doubtful) == asks
 
@@ -233,13 +263,17 @@ def test_a_lending_that_is_itself_the_goal_is_no_way_in():
     assert asked(lambda m: False, offers=(ALL | {X: np.array([BEHIND])},)).said == SILENT
 
 
+NONE_HELD = {byte: values for byte, values in ALL.items() if byte != LUCK}
+
+
 def test_a_wall_that_opens_by_itself_needs_nothing():
-    row = asked(lambda m: True)
+    row = asked(lambda m: True, offers=(NONE_HELD,))
+    assert row.held == {}
     assert row.said == NOTHING and not row.maybes and row.wins_with_nothing == row.wins
 
 
 def test_a_wall_that_mostly_opens_by_itself_isnt_asked_what_helps_the_rest():
-    row = asked(lambda m: m[LUCK] % 4 > 0 or m[BOMB] > 0)
+    row = asked(lambda m: m[LUCK] % 4 > 0 or m[BOMB] > 0, offers=(NONE_HELD,))
     assert row.said == NOTHING and row.wins_with_nothing < row.wins and not row.maybes and not row.doubtful
 
 

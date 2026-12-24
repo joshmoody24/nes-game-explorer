@@ -13,7 +13,8 @@ unchanged beside it: a row names an amount only by the tries that had that much.
 Saves that hold different amounts of a thing would answer different questions, so copies can be put at one level first (Question.level); without a level,
 ask only saves that lack the thing.
 Lowering a byte that isn't a supply can break a save, which then seems to need it. So real saves that hold less than an answer names are asked too, nothing lowered:
-if they get there and lending doesn't clearly help them, it is no answer. Where such a byte stands beside a true need, that need too may end as "can't say".
+if they get there and lending doesn't clearly help them, it is no answer. An answer says for each named thing how many real saves with less of it were asked: with none,
+nobody could gainsay it, and it may be a false need. Where such a byte stands beside a true need, that need too may end as "can't say".
 Taking away needs no question of its own: the putting back is that.
 
 An answer is only ever a maybe. Not asked here: whether a save that earned the thing could bring it (NOT_ASKED). The proof is a real save that does.
@@ -43,7 +44,7 @@ BATCH = 500  # tries between looks at how many won
 WRONG = 1 / 20  # questions that may name something that does nothing: a wrong maybe costs its plan one turn, and 7 saves all one way pass
 NEEDS = 5  # asked alone, at most: they share WRONG
 NOT_ASKED = "could a save that earned it bring it here, and does any save hold it with the rest of what she has"
-SILENT, NOTHING, HELD, CANT_SAY, MAYBE = "silent: nobody got there", "it opens without anything lent", "nothing lent was needed, but every copy held something", "can't say: nothing lent alone did clearly better than nothing", "maybe"
+SILENT, NOTHING, HELD, CANT_SAY, MAYBE = "silent: nobody got there", "it opens without anything lent", "nothing lent was needed, but copies held something that may be the key", "can't say: nothing lent alone did clearly better than nothing", "maybe"
 
 
 class Start(NamedTuple):
@@ -94,8 +95,8 @@ class Maybe(NamedTuple):
     tries: int
     frames: int
     frames_unchanged: int
-    held_less: int = 0  # real saves with less than lent that were asked as they are, 0: nobody had less, so it is unchecked whether the lowering made the need
-    through_as_they_are: int = 0
+    held_less: dict = {}  # {byte: real saves with less of it than lent that were asked as they are}, 0: nobody had less, so it is unchecked whether the lowering made this need
+    through_as_they_are: dict = {}  # {byte: how often those got there}
     frames_as_they_are: int = 0
 
 
@@ -115,7 +116,9 @@ class Row(NamedTuple):
     not_asked: str
     tries: int
     wins: int
+    saves_through: int  # that a win began from: the others may lack something that wasn't offered
     wins_with_nothing: int
+    held: dict  # {byte: (the least, the most) that copies began with}, of what was offered or levelled: may be needed too, and no answer can name it
     frames: int
 
 
@@ -243,9 +246,19 @@ def opens_by_itself(wins):
     return 2 * sum(2 * sum(each) > len(each) for each in bare.values()) >= len(bare)
 
 
-def compared(question, seed, things, votes, tries, map_, asking=0):
+def compared(question, seed, things, votes, tries, map_):
     """The Maybe that things would be, by as many tries as found them."""
-    pairs, ahead = list(map_(functools.partial(beside_nothing, question, seed, things, tries, asking), range(tries))), collections.Counter()
+    return shown(question, things, votes, paired(question, seed, things, tries, map_))
+
+
+def paired(question, seed, things, tries, map_, asking=0):
+    """The Pairs of so many tries, each start as often as the others."""
+    return list(map_(functools.partial(beside_nothing, question, seed, things, tries, asking), range(tries)))
+
+
+def shown(question, things, votes, pairs):
+    """The Maybe that pairs make of things."""
+    ahead = collections.Counter()
     for pair in pairs:
         ahead[pair.start] += pair.got_there - pair.unchanged
     ups, downs = [start for start, n in ahead.items() if n > 0], sum(n < 0 for n in ahead.values())
@@ -260,11 +273,31 @@ def clear(maybe):
 
 def checked(question, seed, maybe, map_):
     """(maybe with what real saves did that hold less than it names, whether it holds beside them). Without a level nothing was lowered: the unchanged were real."""
-    short = tuple(start for start in question.starts if any(start.begin().memory()[byte] < value for byte, value in maybe.lent.items())) if question.level else ()
-    if not short or not clear(maybe):
+    if not question.level or not clear(maybe):
         return maybe, clear(maybe)
-    real = compared(question._replace(starts=short, level={}), seed, maybe.lent, 0, maybe.tries, map_, asking=1)
-    return maybe._replace(held_less=len(short), through_as_they_are=real.through_unchanged, frames_as_they_are=real.frames + real.frames_unchanged), clear(real) or not real.through_unchanged
+    lacks = [(start, needs) for start in question.starts if (needs := short_of(maybe.lent, start.begin().memory()))]
+    real = question._replace(starts=tuple(start for start, _ in lacks), level={})
+    pairs = paired(real, seed, maybe.lent, maybe.tries, map_, asking=1) if lacks else []
+    asked = {byte: [pair for pair in pairs if byte in lacks[pair.start][1]] for byte in maybe.lent}
+    told = shown(real, maybe.lent, 0, pairs)
+    return maybe._replace(held_less={byte: len({pair.start for pair in some}) for byte, some in asked.items()},
+                          through_as_they_are={byte: sum(pair.unchanged for pair in some) for byte, some in asked.items()},
+                          frames_as_they_are=told.frames + told.frames_unchanged), clear(told) or not told.through_unchanged
+
+
+def short_of(things, memory):
+    """The bytes of things she has less of."""
+    return {byte for byte, value in things.items() if memory[byte] < value}
+
+
+def held(question):
+    """{byte: (the least, the most) that copies began with}, of what is offered or levelled, but for what all had nothing of."""
+    began, had = [question.begin(start).memory() for start in range(len(question.starts))], {}
+    for byte in sorted(set(question.level).union(*question.offers)):
+        amounts = [int(memory[byte]) for memory in began]
+        if any(amounts):
+            had[byte] = min(amounts), max(amounts)
+    return had
 
 
 def lines(starts):
@@ -299,9 +332,10 @@ def answered(question, seed, wins, tries, frames, map_):
     moves = [things for things, explained in asked if 2 * sum(win.moves_her for win in explained) >= len(explained)]
     answers = [checked(question, seed, compared(question, seed, things, len({win.start for win in explained}), tries, map_), map_) for things, explained in asked if things not in moves]
     maybes, doubtful = ([answer for answer, holds in answers if holds is wanted] for wanted in (True, False))
-    said = SILENT if not wins else (HELD if any(question.level.values()) else NOTHING) if not asked else MAYBE if maybes else CANT_SAY
+    had = held(question)
+    said = SILENT if not wins else (HELD if had else NOTHING) if not asked else MAYBE if maybes else CANT_SAY
     return Row(question.kind, question.about, question.judge, seed, len(question.starts), lines(question.starts), len(set().union(*question.offers)), said,
-               maybes, doubtful, [sorted(things) for things in moves], NOT_ASKED, tries, len(wins), sum(not win.needed for win in wins),
+               maybes, doubtful, [sorted(things) for things in moves], NOT_ASKED, tries, len(wins), len({win.start for win in wins}), sum(not win.needed for win in wins), had,
                frames + sum(a.frames + a.frames_unchanged + a.frames_as_they_are for a, _ in answers))
 
 

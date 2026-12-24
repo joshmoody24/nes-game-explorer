@@ -10,11 +10,18 @@ list stays unnamed, and what the map can't tell apart (a cave from its door) isn
 An amount is counted from nothing, not from what the asked saves hold, and a row that lends nothing says a crossing opens by itself: a plan believes it.
 Where every live save holds something, that could be the key, so no such row is written.
 
-A row is a facts.Question by its fields, and two beside them: unsettled, and held_less: how many real saves with less than it names were asked too and didn't gainsay it, 0: there were none. It is a maybe until a save that earned the thing gets through. Without a goal it says what was asked of
+A row is a facts.Question by its fields, and more beside them that say how far to trust it:
+  held_less       {entry it names: how many real saves with less of that very thing were asked too, nothing lent}. 0: none, so nobody could gainsay it
+  through_as_they_are  {entry: how often those got through}
+  held_by_all     {entry: how much of it every copy began with}: may be needed too, and no row can name it
+  saves_asked, saves_through  how many saves were tried and how many of them got there; the others may lack something the run doesn't hoard
+  unsettled       see below
+It is a maybe until a save that earned the thing gets through. Without a goal it says what was asked of
 a room in vain: so many frames, and in unsettled the rooms somebody did get to, how often, without an answer to what that takes. None there: nobody got out, which isn't "no way".
 
 How often it may be wrong: an answer names a thing that does nothing in 1 of 20 askings at most (dreams.WRONG), and a room that can't say is asked again, on fresh buttons,
-whenever its tries have doubled. In 30 asks of ten pretend rooms with a chancy way out and nothing needed, no lock was named (Dec 24). A listed entry that is itself
+whenever its tries have doubled. In 30 asks of ten pretend rooms with a chancy way out and nothing needed, no lock was named (Dec 24). Far oftener it says too little: one listed entry that harms her at the most lent hides every lock ("nobody got out"), and where
+1 press in 300 slips through by a luck that lending stirs, it hardly ever can say (pretend worlds, Dec 24; FINDINGS "Asked with nothing named"). A listed entry that is itself
 part of where she stands would move her and fake new ground; none on the lists of two runs of Metroid and two of Zelda does (Dec 24), so nothing here looks for one.
 """
 import one_thread  # noqa: F401  (first: before numpy loads)
@@ -125,7 +132,7 @@ class Room:
     frames: int = 0  # not in a row yet
     spent: int = 0
     got_out: bool = False  # somebody did, once
-    held_all_along: list = dataclasses.field(default_factory=list)  # [(goal, how many got there)] with no more than every live save holds
+    held_all_along: list = dataclasses.field(default_factory=list)  # wins to goals where what every live save holds may have been the key: no answer to be had
     again: dict = dataclasses.field(default_factory=dict)  # {goal that was asked and couldn't say: the tries it takes before it is asked again}
 
     def likely(self):
@@ -174,6 +181,8 @@ def question_of(room, known, starts, least, most):
 def hoarded(archive, live):
     """({entry of the hoard list: the least of it a live save holds}, {entry: the most}). The most is lent whole, as more of what is hoarded opens more, and shrinking
     finds how little will do: half of it at any amount somebody holds got out 6 times in 3,000 tries, half of the most 21, all of the most 36 (P1 at 961M, Dec 24)."""
+    if any(scale != 1 for scale in hoard.scale_list(archive.hoard_list)):
+        raise ValueError(f"entries with a scale can't be lent: {archive.hoard_list}")
     held, listed = np.array(archive.holdings.at(live).tolist()), hoard.entries(archive.hoard_list)
     return tuple({entry: int(amount) // (hoard.mask(entry) & -hoard.mask(entry)) for entry, amount in zip(listed, end)} for end in (held.min(0), held.max(0)))
 
@@ -191,7 +200,7 @@ def asked(rooms, at_frames, seed, most_frames, map_, say):
             if len({win.start for win in room.wins if win.where == goal}) >= WINS and room.tries >= room.again.get(goal, 0):
                 say(f"{spent / 1e6:.1f}M  {name} -> {goal}: {count} of {room.tries} got there, asking what it needs for about {price(room.tries, count, room.spent / room.tries) * 4 / 5 / 1e6:.1f}M a suspect")
                 answer = dreams.answered(room.question._replace(opened=functools.partial(in_room, name, goal)), seed, [win for win in room.wins if win.where == goal], room.tries, 0, map_)
-                about = {"at_frames": at_frames, "start": name, "goal": goal}
+                about = _about(at_frames, name, room, goal)
                 found = opened_rows(answer, room.frames * count // len(room.wins))
                 rows += [about | row for row in found]
                 room.frames += answer.frames - sum(row["frames"] + row["frames_without"] for row in found)
@@ -201,10 +210,10 @@ def asked(rooms, at_frames, seed, most_frames, map_, say):
                     room.again[goal] = 2 * room.tries
                     continue
                 room.known |= {goal}
-                room.held_all_along += [(goal, count)] * (answer.said == HELD)
+                room.held_all_along += [win for win in room.wins if win.where == goal and answer.said == HELD]
                 room.wins = [win for win in room.wins if win.where != goal]
                 room.question = room.question._replace(opened=functools.partial(new_ground, name, room.known))
-    return rows + [{"at_frames": at_frames, "start": name, "goal": None} | _row(frames=room.frames, unsettled=room.held_all_along + reached(room.wins)) for name, room in rooms.items() if room.tries]
+    return rows + [_about(at_frames, name, room, None) | _row(frames=room.frames, unsettled=reached(room.held_all_along + room.wins)) for name, room in rooms.items() if room.tries]
 
 
 def reached(wins):
@@ -216,11 +225,17 @@ def opened_rows(answer, frames):
     """What an answer says to a plan: a row for each thing that alone was enough, one without needs if it opens by itself (frames: its share of what the wins took), none if it can't say."""
     if answer.said == NOTHING:
         return [_row(frames=frames, passes_without=answer.wins_with_nothing)]
-    return [_row(maybe.lent, maybe.spent, maybe.frames, maybe.through, maybe.frames_unchanged, maybe.through_unchanged, maybe.held_less) for maybe in answer.maybes]
+    return [_row(maybe.lent, maybe.spent, maybe.frames, maybe.through, maybe.frames_unchanged, maybe.through_unchanged, maybe.held_less, maybe.through_as_they_are) for maybe in answer.maybes]
 
 
-def _row(lent=(), spent=(), frames=0, passes=0, frames_without=0, passes_without=0, held_less=0, unsettled=()):
-    return {"lent": dict(lent), "spent": dict(spent), "frames": frames, "passes": passes, "frames_without": frames_without, "passes_without": passes_without, "held_less": held_less, "unsettled": list(unsettled)}
+def _about(at_frames, name, room, goal):
+    """What was asked and of whom. goal None: any way out that has no answer yet."""
+    return {"at_frames": at_frames, "start": name, "goal": goal, "held_by_all": {entry: amount for entry, amount in room.question.level.items() if amount},
+            "saves_asked": min(room.tries, len(room.question.starts)), "saves_through": len({win.start for win in (*room.held_all_along, *room.wins) if goal in (None, win.where)})}
+
+
+def _row(lent=(), spent=(), frames=0, passes=0, frames_without=0, passes_without=0, held_less=(), through_as_they_are=(), unsettled=()):
+    return {"lent": dict(lent), "spent": dict(spent), "frames": frames, "passes": passes, "frames_without": frames_without, "passes_without": passes_without, "held_less": dict(held_less), "through_as_they_are": dict(through_as_they_are), "unsettled": list(unsettled)}
 
 
 # --- a stored run ---

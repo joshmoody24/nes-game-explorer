@@ -74,6 +74,30 @@ def test_who_holds_enough_already_doesnt_hide_the_need():
     assert row["lent"] == {f"{SHOTS}": 5} and row["passes_without"] == 0
 
 
+def test_a_row_says_what_every_copy_held_and_how_many_saves_got_there(monkeypatch):
+    """Everybody carries more of the other thing than the wall takes; three saves of twenty stand where no shots help."""
+    monkeypatch.setattr(edges, "BATCH", 200)
+    helped = lambda m: m[SHOTS] >= 5 and m[FLAG] & 2
+    asked = rooms(LOCKED, least=NOBODY | {f"{FLAG}&2": 1})
+    asked[LOCKED].question = asked[LOCKED].question._replace(starts=tuple(
+        start._replace(world=start.world._replace(gives=helped if k > 2 else lambda m: False)) for k, start in enumerate(asked[LOCKED].question.starts)))
+    row, rest = ask(asked)
+    assert row["lent"] == {f"{SHOTS}": 5} and row["held_by_all"] == rest["held_by_all"] == {f"{FLAG}&2": 1}
+    assert (row["saves_asked"], row["saves_through"], rest["saves_asked"], rest["saves_through"]) == (20, 17, 20, 0)
+
+
+def test_only_saves_that_were_tried_count_as_asked():
+    one = rooms(LOCKED)[LOCKED]
+    one.tries, one.wins = 5, [dreams.Win(k, goal, {}, False) for k, goal in ((0, "a"), (0, "a"), (1, "b"), (2, "a"))]
+    assert [edges._about(0, LOCKED, one, goal)[name] for goal in ("a", None) for name in ("saves_asked", "saves_through")] == [5, 2, 5, 3]
+
+
+def test_an_entry_with_a_scale_is_refused():
+    """It is read already divided, and would be lent undivided."""
+    with pytest.raises(ValueError, match="scale"):
+        edges.hoarded(Archive(states=Store(None), hoard_list=f"{SHOTS}:5"), [])
+
+
 def test_what_opens_by_itself_is_a_row_without_needs():
     row = ask(rooms(OPEN))[0]
     assert row["lent"] == {} and row["passes_without"] >= edges.WINS and row["frames"] > 0
@@ -84,7 +108,7 @@ def test_where_all_hold_something_no_row_says_it_opens_by_itself():
     rows = ask(rooms(LOCKED, shots=lambda k: 9, least=NOBODY | {f"{SHOTS}": 6}))
     assert [(row["goal"], row["passes_without"]) for row in rows] == [(None, 0)]
     (goal, count), = rows[0]["unsettled"]
-    assert goal == ("room", BEHIND, 0) and count >= edges.WINS
+    assert goal == ("room", BEHIND, 0) and count >= edges.WINS and rows[0]["saves_through"] >= edges.WINS and rows[0]["held_by_all"] == {f"{SHOTS}": 6}
 
 
 def test_the_room_where_somebody_got_out_goes_before_those_where_nobody_did():
@@ -180,7 +204,7 @@ def test_waiting_presses_no_button():
 
 @pytest.mark.parametrize("said, rows", [(dreams.SILENT, 0), (dreams.CANT_SAY, 0), (dreams.NOTHING, 1)])
 def test_only_what_a_plan_may_use_becomes_a_row(said, rows):
-    answer = dreams.Row("which", "", "", 1, 9, 0, 3, said, [], ["doubtful"], [], "", 50, 20, 11, 1000)
+    answer = dreams.Row("which", "", "", 1, 9, 0, 3, said, [], ["doubtful"], [], "", 50, 20, 9, 11, {}, 1000)
     told = edges.opened_rows(answer, 500)
     assert len(told) == rows and all(row["passes_without"] == 11 and row["frames"] == 500 for row in told)
 
@@ -198,7 +222,7 @@ def test_where_nobody_got_out_waits_the_longer_the_fewer_rooms_have_a_way():
 def test_who_cant_say_is_asked_again_when_the_tries_have_doubled(monkeypatch):
     asked_at, goal = [], ("room", BEHIND, 0)
     one = rooms(LOCKED)
-    answer = dreams.Row("which", "", "", 1, 9, 0, 3, dreams.CANT_SAY, [], [], [], "", 50, 20, 0, 0)
+    answer = dreams.Row("which", "", "", 1, 9, 0, 3, dreams.CANT_SAY, [], [], [], "", 50, 20, 9, 0, {}, 0)
     monkeypatch.setattr(dreams, "answered", lambda question, seed, wins, tries, *_: asked_at.append((tries, len(wins), {win.where for win in wins})) or answer)
     rows = edges.asked(one, 0, 1, 600_000, map, lambda line: None)
     assert len(asked_at) > 2 and all(later[0] == 2 * before[0] for before, later in zip(asked_at, asked_at[1:]))
@@ -252,7 +276,7 @@ def test_seven_wins_are_enough_to_ask(monkeypatch):
     one, seen = rooms(LOCKED), []
     ways = [dreams.Win(k, ("room", BEHIND, 0), {f"{SHOTS}": (0, 9, 5)}, False) for k in range(7)]
     monkeypatch.setattr(dreams, "played", lambda *_: (ways, 1000))
-    monkeypatch.setattr(dreams, "answered", lambda question, seed, wins, tries, *_: seen.append((len(wins), tries)) or dreams.Row("", "", "", 1, 1, 0, 1, dreams.NOTHING, [], [], [], "", tries, 7, 7, 0))
+    monkeypatch.setattr(dreams, "answered", lambda question, seed, wins, tries, *_: seen.append((len(wins), tries)) or dreams.Row("", "", "", 1, 1, 0, 1, dreams.NOTHING, [], [], [], "", tries, 7, 7, 7, {}, 0))
     edges.asked(one, 0, 1, edges.BATCH * dreams.STEPS * FRAMES_PER_STEP, map, lambda line: None)
     assert edges.WINS == 7 and seen == [(7, edges.BATCH)]
 
@@ -355,6 +379,6 @@ def test_a_whole_row_is_what_the_world_counted():
     tolls = [toll for who, _, toll in NOTED if who == (0, 8) and toll]
     row, = edges.opened_rows(answer, 1)
     assert row == {"lent": {f"{SHOTS}": 8}, "spent": {f"{SHOTS}": min(tolls)}, "frames": frames(0, 8), "passes": len(tolls),
-                   "frames_without": frames(0), "passes_without": 0, "held_less": 18, "unsettled": []}
+                   "frames_without": frames(0), "passes_without": 0, "held_less": {f"{SHOTS}": 18}, "through_as_they_are": {f"{SHOTS}": 0}, "unsettled": []}
     assert min(tolls) < max(tolls) and len(tolls) > 20 and frames(0, 8) != frames(0)
     assert answer.frames == sum(cost for _, cost, _ in NOTED)
