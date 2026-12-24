@@ -106,6 +106,30 @@ def odds_of(style):
     return odds / odds.sum()
 
 
+def drawn_try(rng, odds, settings):
+    """(how many steps a try takes, what it presses at each, for as long as it's asked): its line's odds, or with odd_tries one of the two other ways."""
+    button = rng.choice(len(odds), p=odds)
+    # Go-Explore's random exploration repeats the previous action most of the time, so it makes sustained moves (a full jump, a run across a room)
+    # instead of jittering in place. Each try lowers it by a random amount up to GAME.repeat_spread, so some tries jitter: tapping a button many
+    # times in a row (firing several shots) is near impossible with long holds. A share of tries runs GAME.long_try_factor times longer: pauses
+    # (an item jingle, a door) can outlast a normal try, and a try that ends inside one finds nothing new, so the lineage would stop there.
+    stay = GAME.repeat_probability - rng.random() * GAME.repeat_spread
+    steps = settings.steps_per_segment * (GAME.long_try_factor if rng.random() < GAME.long_try_share else 1)
+    if settings.odd_tries and rng.random() < 0.5:
+        odds = np.full(len(odds), 1 / len(odds))
+        button = rng.choice(len(odds))
+        stay = rng.choice([stay, 1])
+    return steps, held_and_drawn(rng, odds, button, stay)
+
+
+def held_and_drawn(rng, odds, button, stay):
+    """A button at each step: the last one again with chance stay, else one drawn by odds."""
+    while True:
+        if rng.random() > stay:
+            button = rng.choice(len(odds), p=odds)
+        yield button
+
+
 def explore(emulator, rng, settings, known, experience, start, start_state, start_path_length, start_place, start_position=None, start_style=None, anchors=None):
     """known: the archive's kept visits per place (shared_places.Known). experience: the one object all of a worker's tries share."""
     died = False
@@ -127,29 +151,16 @@ def explore(emulator, rng, settings, known, experience, start, start_state, star
     choices = pickable(buttons)
     inherited = np.zeros(choices) if start_style is None else np.resize(style_values(start_style), choices)
     style = inherited + rng.normal(0, GAME.style_mutation, choices)
-    odds = odds_of(style)
-    action = rng.choice(choices, p=odds)
+    steps, presses = drawn_try(rng, odds_of(style), settings)
     stale = 0
     idle_steps = 0
     assert start_position is not None or settings.place_grain == 1, "only a BLOCK-wide place stands for an exact position (--place-grain)"
     position = start_position if start_position is not None else position_of(start_place, emulator.scroll(start_state))
     camera = Reckoning(emulator, start_state, position, {} if anchors is None else anchors)
     pressed = bytearray()
-    # Go-Explore's random exploration repeats the previous action most of the time, so it makes sustained moves (a full jump, a run across a room)
-    # instead of jittering in place. Each try lowers it by a random amount up to GAME.repeat_spread, so some tries jitter: tapping a button many
-    # times in a row (firing several shots) is near impossible with long holds. A share of tries runs GAME.long_try_factor times longer: pauses
-    # (an item jingle, a door) can outlast a normal try, and a try that ends inside one finds nothing new, so the lineage would stop there.
-    repeat_probability = GAME.repeat_probability - rng.random() * GAME.repeat_spread
-    length = settings.steps_per_segment * (GAME.long_try_factor if rng.random() < GAME.long_try_share else 1)
-    if settings.odd_tries and rng.random() < 0.5:
-        odds = np.full(choices, 1 / choices)
-        action = rng.choice(choices)
-        repeat_probability = rng.choice([repeat_probability, 1])
-    for step in range(length):
-        if rng.random() > repeat_probability:
-            action = rng.choice(choices, p=odds)
-        press = len(buttons) - 1 if idle_steps >= GAME.idle_steps and presses_start(idle_steps, pickups.waiting, step - pickups.frozen_since) else action  # START: see the idle check below
-        if press != action:
+    for step, press in zip(range(steps), presses):
+        if idle_steps >= GAME.idle_steps and presses_start(idle_steps, pickups.waiting, step - pickups.frozen_since):  # see the idle check below
+            press = len(buttons) - 1
             camera.lose()
             idle_steps, pickups.waiting = 0, []
         emulator.run(buttons[press], FRAMES_PER_STEP)
