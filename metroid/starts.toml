@@ -141,6 +141,20 @@ run = "/dev/shm/P4-item-age-proven/P4-item-age-proven.sqlite"
 saves_at = "lava-corridor"
 verdicts_of = "p4-235M"
 
+# N1: main's defaults at fbd6e66 from power-on on Dec 24, at the ends of its chunks 0, 6 and 15. The run is a copy in which every try's own death is marked
+# (respawned 2), which N1's code didn't: in N1 itself a second death on a line looks like a road.
+[n1-154M]
+run = "~/explorer/runs/N1-marked/N1-to-2411M.sqlite"
+frames = 153_556_912
+
+[n1-1098M]
+run = "~/explorer/runs/N1-marked/N1-to-2411M.sqlite"
+frames = 1_098_330_640
+
+[n1-2411M]
+run = "~/explorer/runs/N1-marked/N1-to-2411M.sqlite"
+frames = 2_410_601_160
+
 # From the chain that first beat the game (FINDINGS, Nov 26). Its runs are no longer known, so nobody can tell whether they are fresh.
 [zebetites]
 state = "cache/mb-rich2.state"
