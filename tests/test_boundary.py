@@ -14,6 +14,7 @@ MUST_NOT_KNOW = {
     "reckoning": {"archive", "choice", "explorers", "facts", "hoard", "keep", "places"},
     "listening": {"archive", "choice", "explorers", "facts", "keep", "places"},
     "game_position": {"archive", "choice", "explorers", "facts", "hoard", "keep", "places"},
+    "moment": {"archive", "choice", "facts", "finds", "journal", "replay", "states"},
     "keep": {"archive", "choice", "emulator", "explorers", "facts", "states"},
     "history": {"archive", "choice", "emulator", "explorers", "facts", "states"},
     "choice": {"archive", "emulator", "explorers", "facts", "states"},
