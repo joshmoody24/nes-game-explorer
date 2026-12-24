@@ -13414,8 +13414,9 @@ Corrected on the way: "2 passes in 41 forks" is the first shaft from OR3's archi
 
 - **Learning, mended:** pieces are cut, learned and checked in rooms of their own, random buttons are as many as the piece's, a condition must hold in more rooms than luck gives. The action stayed the same at heart in 6 of 6 learnings (SELECT, B; B when on, OR3's after a wait), the rare conditions in front change with the seed.
 - **From power-on, no help** (one run): missiles were a proven supply after 23M frames, and after 90M it had "wait 6, B when byte 1632 is 24, else SELECT, B" by itself (65% of the saves of 10 new rooms, random buttons 16%). It had found it once before and refused it for working in only 28%: mostly saves where no buttons could fire. Those no longer count.
-- **Energy gets no action** in 4 of 4 learnings, but narrowly: it passed one of the two bars twice.
-- **Not shown:** that a whole archive gains by the clock that starts again; the action against its buttons apart head to head (`trial`, trial-apart-*.toml, started); the price away from doors.
+- **Energy gets no action** in 6 of 6 learnings, but narrowly: it passed one of the two bars twice.
+- **Learning is not steady enough yet** (seen last, one learning each): P1's archive once got nothing, as its action worked in 85% against random buttons' 31% and the bar is 3 times; OR3's once got a piece that holds RIGHT while it fires, away from the door. So the head-to-head was not begun.
+- **Not shown:** that a whole archive gains by the clock that starts again; the action against its buttons apart head to head; the price away from doors.
 - **Live equals replayed with skills on:** the power-on run killed (kill -9) in mid-chunk came back with the archive it had held at the last boundary, 295,604 saves, 15,518 live, the same fingerprint (5af0e6888c40555a).
 
 ## --odd-tries gets OR3 through the Bombs' red door: BETTER, 5 of 6 forks against 0 of 6, under the keep rule from before --proven-health (Dec 23, 19:05-20:46; c2105fcca; tag: trial, unit, ordinary play from OR3's whole archive at 200M, 30M frames a fork)
