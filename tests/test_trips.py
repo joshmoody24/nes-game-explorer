@@ -111,6 +111,12 @@ def test_who_gets_no_further_makes_room_for_those_behind(corridor):
     assert {x // WIDE for x, _ in corridor} == {0, 1, 2}
 
 
+def test_the_strongest_have_their_turn_before_the_weak_run_ahead(corridor):
+    """By price they waited until the weak had spent there what lies between them, 2 rooms."""
+    walk([saver(8, 3, 0), saver(0, 5, 1)], errand()._replace(goal=room(9)), 20_000)
+    assert corridor[0][0] == 0 and {x // WIDE for x, _ in corridor[:40]} >= {0, 2}
+
+
 def test_old_buttons_are_pressed_from_an_old_road_half_the_time(corridor):
     stretch = Stretch(b"", (0, 0), bytes(range(1, 13)))
     old = Roads([stretch], [[(spot(x), x) for x in range(13)]], room(3))

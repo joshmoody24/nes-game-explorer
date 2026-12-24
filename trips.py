@@ -116,9 +116,10 @@ class World:
 
 def trip(savers, errand, settings, most, seed):
     """
-    One trip of savers, of about most frames. Each try begins at the place from where the way still to go, at the pace so far, and the frames already spent there come to least, those
-    of weaker saves left out: their failures say nothing about a stronger one, which so goes first. The longer the nearest get no further the further back others begin, if
-    somebody there is stronger than all who are nearer. On an old road half the tries press its buttons, not quite as they were.
+    One trip of savers, of about most frames. The nearest take turns with whoever is stronger than all who are nearer, the strongest first and as many frames each: P1's weak
+    ran ahead, and the strong behind them were never tried. Of a room's equally strong each try begins at the place from where the way still to go, at the pace so far, and
+    the frames already spent there come to least, those of weaker saves left out: their failures say nothing about a stronger one. On an old road half the tries press its
+    buttons, not quite as they were.
     """
     rng, world = np.random.default_rng(seed), World(savers, dataclasses.replace(settings, odd_tries=True))  # what she needs there her line may never have pressed
     archive, emulator = world.archive, workers.emulator()
@@ -128,15 +129,16 @@ def trip(savers, errand, settings, most, seed):
     standing = {i: stand(i) for i in world.starts}
     start = nearest = min(near for near, *_ in standing.values())
     pace = 1  # how many times what the way should take it takes so far, when somebody last got nearer: being stuck since says nothing about the way behind
-    tries, spent, frames, worked, acquired, arrived = 0, Counter(), Counter(), Counter(), set(), []
+    tries, turns, spent, frames, worked, acquired, arrived = 0, Counter(), Counter(), Counter(), Counter(), set(), []
     while sum(frames.values()) < most and not arrived:
         standing = {i: one for i, one in standing.items() if archive.active[i]}
-        rooms = set(ahead([(near, weakness, room_of(place)) for near, weakness, place, _ in standing.values()]))
         weaknesses = {weakness for _, weakness in spent}
+        had = lambda room, weakness: sum(turns[room, theirs] for theirs in weaknesses if theirs <= weakness)
+        whose = min(ahead([(near, weakness, (room_of(place), weakness)) for near, weakness, place, _ in standing.values()]), key=lambda whose: (had(*whose), whose[1]))
         def price(one):
             near, weakness, place, where = one
             return pace * near + sum(spent[place, theirs] for theirs in weaknesses if theirs <= weakness), weakness, place, str(where)
-        _, weakness, place, where = min({one for one in standing.values() if room_of(one[2]) in rooms}, key=price)
+        _, weakness, place, where = min({one for one in standing.values() if (room_of(one[2]), one[1]) == whose}, key=price)
         here = [i for i, (_, *theirs) in standing.items() if theirs == [weakness, place, where]]
         weights = world.choice.weights(np.array(here))
         i = int(rng.choice(here, p=weights / weights.sum()))
@@ -146,7 +148,9 @@ def trip(savers, errand, settings, most, seed):
         came = {find.index: find for find in finds if GAME.alive(find.memory) and not archive.respawned[find.index] and stands(errand, room, room_of(archive.places[find.index]), archive.holdings[find.index])}
         cost = segment.frames + len(came) * marks.STANDS_FRAMES
         came = {i: find for i, find in came.items() if marks.lasts(emulator, find.state, GAME.alive)}  # not who is dead or gone 3 s later
-        tries, spent[place, weakness], frames[step], acquired = tries + 1, spent[place, weakness] + cost, frames[step] + cost, acquired | set(segment.acquired or ())
+        tries, frames[step], acquired = tries + 1, frames[step] + cost, acquired | set(segment.acquired or ())
+        spent[place, weakness] += cost
+        turns[room, weakness] += cost
         standing |= {i: stand(i) for i in came if room_of(archive.places[i]) in errand.ways}
         if (now := min([nearest, *(standing[i][0] for i in came if i in standing)])) < nearest:
             nearest, pace = now, max(1, sum(frames.values()) / (start - now))
