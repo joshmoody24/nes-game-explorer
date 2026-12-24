@@ -1,13 +1,12 @@
 """
 The goals' turn at a chunk's start (--goals): the cheapest way to a place that somebody knows of and nobody has stood in (plan.py), walked by trips (trips.py)
-once the crowd has played as long as that costs without finding a room. What came of it is rows for the facts, and arrivals for the archive.
+once the crowd has played as long as that costs those who go without finding a room. What came of it is rows for the facts, and arrivals for the archive.
 
 Everything is decided from the archive and the rows, and by dice of the turn's own, so a chunk that was killed and is played again takes the same turn.
 """
 import dataclasses
 import functools
-import itertools
-from collections import Counter
+from collections import Counter, defaultdict
 from typing import NamedTuple
 
 import cards
@@ -23,6 +22,12 @@ from cards import AT
 from explorers import GAME, Segment
 
 ARRIVALS = 10  # trips begun afresh a leg, the strongest arrival goes on: 40 of 40 got past in the pretend game (four-tiers, Dec 24)
+
+
+class Going(NamedTuple):
+    """One trip's save, and what the leg costs from where it stands."""
+    saver: trips.Saver
+    price: float  # frames
 
 
 class Leg(NamedTuple):
@@ -44,23 +49,29 @@ def take_turn(archive, settings, made, say, map_, arrived, stepped):
     if goal is None:
         say("NEXT  the crowd plays: no way she knows of")
         return 0, ()
-    cost, waited = ARRIVALS * goal.way.price, crowds_wait(archive, made)
+    rounds, waited = legs(goal.way), crowds_wait(archive, made)
+    errand = errand_of(archive, rounds[0], made.known)
+    going = who_goes(archive, settings, rounds[0], errand)
+    cost = sum(one.price for one in going) + ARRIVALS * sum(card.price for leg in rounds[1:] for card in leg.cards)
     if waited < cost:
         say(f"NEXT  the crowd plays: it has played {plan.millions(waited)} frames since it found a room or a turn ended, and the way would cost {plan.millions(cost)}")
         return 0, ()
     turn, spent, acquired = 1 + max((step.turn for step in made.trip_steps), default=-1), 0, set()
-    why = f"{plan.said_room(goal.room)} is where a question led and nobody has stood; it is the cheapest of {len(made.goals)} goals, {plan.millions(goal.way.price)} a time"
+    why = f"{plan.said_room(goal.room)} is where a question led and nobody has stood; it is the cheapest of {len(made.goals)} goals, {plan.millions(goal.way.price)} from the nearest, {plan.millions(cost)} for all who go"
     say(f"NEXT  turn {turn}: {why}")
-    for number, leg in enumerate(legs(goal.way)):
-        errand, played = errand_of(archive, settings, leg, made.known, map_)
-        spent += played
-        savers = who_goes(archive, settings, leg.needs, errand, None if leg.card.kind == "road" else leg.card.start.room)
-        if not savers:
+    for number, leg in enumerate(rounds):
+        if number:
+            errand = errand_of(archive, leg, made.known)
+            going = who_goes(archive, settings, leg, errand)
+        if not going:
             say(f"  nobody can begin {said(leg)}: the turn ends")
             break
+        errand, played = with_old_roads(errand, archive, settings, leg, map_)
+        spent += played
         skills = settings.skills if leg.card.kind == "lock" else ""  # on the road they'd spend what the lock asks for
-        play = functools.partial(trips.trip, savers, errand, dataclasses.replace(settings, skills=skills), (cost - spent) / ARRIVALS)  # a turn takes what the crowd played for it, whichever leg needs it
-        came = list(map_(play, [(turn, number, k) for k in range(ARRIVALS)]))
+        pace = (cost - spent) / sum(one.price for one in going)  # a turn takes what the crowd played for it, whichever leg needs it
+        play = functools.partial(play_one, errand, dataclasses.replace(settings, skills=skills), pace)
+        came = list(map_(play, going, [(turn, number, k) for k in range(ARRIVALS)]))
         before, spent = spent, spent + sum(sum(trip.frames.values()) for trip in came)
         acquired |= {pair for trip in came for pair in trip.acquired}
         found = [arrived(segment_of(archive, settings, trip.arrival, (turn, number * ARRIVALS + k), archive.steps.stood_in), spent) for k, trip in enumerate(came) if trip.arrival]
@@ -70,10 +81,14 @@ def take_turn(archive, settings, made, say, map_, arrived, stepped):
             stepped(step._asdict() | {"turn": turn, "needs": cards.without_room(leg.needs), "frames": frames[step], "worked": of(worked, step), "brought": of(brought, step),
                                       "found": found if step.goal == errand.goal else [], "why": why}, spent)
         say(f"  {said(leg)}: {len(found)} of {ARRIVALS} trips got there, {plan.millions(spent - before)} frames, {sum(trip.tries for trip in came):,} tries, "
-            f"from {', '.join(plan.said_room(room) for room in dict.fromkeys(places.room_of(saver.place) for saver in savers))}")
+            f"from {', '.join(plan.said_room(room) for room in dict.fromkeys(places.room_of(one.saver.place) for one in going))}")
         if not found:
             break
     return spent, acquired
+
+
+def play_one(errand, settings, pace, one, seed):
+    return trips.trip([one.saver], errand, settings, pace * one.price, seed)
 
 
 def crowds_wait(archive, made):
@@ -98,17 +113,21 @@ def said(leg):
     return f"{leg.card.kind} {plan.said_stand(leg.needs[AT])} -> {plan.said_room(leg.after[AT].room)} with {plan.said_needs(cards.without_room(leg.needs))}"
 
 
-def errand_of(archive, settings, leg, known, map_):
-    """(the trips.Errand of a leg, the frames it took to press the old lines again). known: the plan's cards."""
-    ways, passed = ways_there(leg, known), leg.after[AT].room if leg.card.kind == "road" else leg.card.start.room
-    stretches = roads.stretches(archive, passed)
-    came_by = map_(functools.partial(roads.walked, settings, archive.anchors), stretches)
+def errand_of(archive, leg, known):
+    """The trips.Errand of a leg, still without old roads. known: the plan's cards."""
     listed, needs = hoard.entries(archive.hoard_list), cards.without_room(leg.needs)
     entries = lambda wanted: tuple((listed.index(thing), least) for thing, least in wanted.items())
     left = {thing: least - leg.card.spends.get(thing, 0) for thing, least in needs.items()}
-    return (trips.Errand(leg.after[AT].room, ways, roads.Roads(stretches, came_by, passed), entries(needs), entries(left), entries(cards.without_room(leg.after)),
-                         tuple((card.start, card.end.room, asked_of(card, leg)) for card in leg.cards)),
-            sum(len(stretch.buttons) for stretch in stretches) * controls.FRAMES_PER_STEP)
+    return trips.Errand(leg.after[AT].room, ways_there(leg, known), None, entries(needs), entries(left), entries(cards.without_room(leg.after)),
+                        tuple((card.start, card.end.room, asked_of(card, leg)) for card in leg.cards))
+
+
+def with_old_roads(errand, archive, settings, leg, map_):
+    """(errand with the old roads there, the frames it took to press their lines again)."""
+    passed = errand.goal if leg.card.kind == "road" else leg.card.start.room
+    stretches = roads.stretches(archive, passed)
+    came_by = map_(functools.partial(roads.walked, settings, archive.anchors), stretches)
+    return errand._replace(roads=roads.Roads(stretches, came_by, passed)), sum(len(stretch.buttons) for stretch in stretches) * controls.FRAMES_PER_STEP
 
 
 def ways_there(leg, known):
@@ -129,18 +148,34 @@ def asked_of(card, leg):
     return next(((thing, min(gives, leg.after.get(thing, gives))) for thing, gives in card.gives.items()), None)
 
 
-def who_goes(archive, settings, needs, errand, before=None):
-    """The savers of a leg: whoever meets its needs, somewhere on a known way: the strongest, of equals the nearest.
-    before: the room of a lock or a thing to pick up; who already stands there goes before all others, then who can go by an old road. Who would be dead 3 s later stays at home."""
-    listed, wanted, emulator = hoard.entries(archive.hoard_list), cards.without_room(needs), workers.emulator()
+def who_goes(archive, settings, leg, errand):
+    """
+    Whom each trip of a leg sets out with, and what it costs from there: of all who meet its needs and stand on a known way the nearest, and whoever is stronger than all
+    who are nearer, each kind as often. One save a trip, so that nobody is sent for the price of another's road: the plan's way began at a weak save by the door, and four
+    turns sent strong ones from far behind for that (Dec 24). At a lock or a thing to pick up only who already stands there goes, if anybody does.
+    """
+    wanted, listed = cards.without_room(leg.needs), hoard.entries(archive.hoard_list)
     holds = lambda i: {thing: plan.amount(thing, archive.holdings[i][listed.index(thing)]) for thing in wanted}
-    able = [(-trips.strength(archive.holdings[i], settings, errand), errand.near(place, archive.steps.stands[i]), i) for place, standing in archive.index.items()
-            if places.room_of(place) in errand.ways for i in standing if cards.is_met(wanted, holds(i))]
-    in_rooms = lambda rooms: [one for one in able if places.room_of(archive.places[one[2]]) in rooms]
-    able = in_rooms({before}) or in_rooms(errand.roads.entered) or able
-    fit = (i for *_, i in sorted(able) if marks.lasts(emulator, archive.state(i), GAME.alive))
-    return [trips.Saver(archive.places[i], archive.state(i), archive.holdings[i], archive.positions[i], archive.styles[i], archive.looks.of(i), archive.copy_kinds[i], archive.steps.stands[i], i, b"")
-            for i in itertools.islice(fit, ARRIVALS)]
+    able = [i for place, standing in archive.index.items() if places.room_of(place) in errand.ways for i in standing if cards.is_met(wanted, holds(i))]
+    if leg.card.kind != "road":
+        able = [i for i in able if places.room_of(archive.places[i]) == leg.card.start.room] or able
+    kinds = defaultdict(list)
+    for i in able:
+        kinds[errand.ahead(archive.steps.stands[i]).price, -trips.strength(archive.holdings[i], settings, errand)].append(i)
+    emulator = workers.emulator()
+    lasting = functools.cache(lambda kind: [i for i in sorted(kinds[kind])[:ARRIVALS] if marks.lasts(emulator, archive.state(i), GAME.alive)])  # not who would be dead 3 s later
+    while dead := [kind for kind in trips.ahead([(*kind, kind) for kind in kinds]) if not lasting(kind)]:
+        for kind in dead:
+            del kinds[kind]
+    chosen = trips.ahead([(*kind, kind) for kind in kinds])
+    if not chosen:
+        return []
+    kind_of = [chosen[round(k * (len(chosen) - 1) / (ARRIVALS - 1))] for k in range(ARRIVALS)]
+    return [Going(saver_of(archive, lasting(kind)[kind_of[:k].count(kind) % len(lasting(kind))]), kind[0]) for k, kind in enumerate(kind_of)]
+
+
+def saver_of(archive, i):
+    return trips.Saver(archive.places[i], archive.state(i), archive.holdings[i], archive.positions[i], archive.styles[i], archive.looks.of(i), archive.copy_kinds[i], archive.steps.stands[i], i, b"")
 
 
 class NotPlayed(Exception):

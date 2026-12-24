@@ -151,10 +151,11 @@ def test_roads_in_a_row_are_one_leg_and_a_lock_its_own():
 
 def test_an_errand_says_how_far_everybody_with_a_known_way_is(monkeypatch):
     monkeypatch.setattr(roads, "stretches", lambda archive, goal: [])
+    errand_of = lambda leg, known: goals.with_old_roads(goals.errand_of(archive, leg, known), archive, None, leg, map)
     archive = Archive(states=Store(None), hoard_list="9,10")
     known = [road(0, 1), road(1, 2, 20, before=0), road(1, 2, 70, before=7), road(5, 6, 20)]
     lock = [Card("lock", stand(2, before), stand(3, 2), {"9": 5}, {"9": 4}, {}, price, 1) for before, price in ((1, 100), (4, 300))]
-    through, _ = goals.errand_of(archive, None, goals.Leg(lock[0], {AT: stand(2, 1), "9": 5, "10": 1}, {AT: stand(3, 2), "10": 1}), known + lock, map)
+    through, _ = errand_of(goals.Leg(lock[0], {AT: stand(2, 1), "9": 5, "10": 1}, {AT: stand(3, 2), "10": 1}), known + lock)
     ahead = lambda price, first, x: trips.Ahead(price, first, room(x), None)
     assert through.ways == {stand(2, 1): ahead(100, 100, 3), stand(2, 4): ahead(300, 300, 3), room(2): ahead(300, 300, 3), stand(1, 0): ahead(120, 20, 2), stand(1, 7): ahead(170, 70, 2),
                             room(1): ahead(170, 70, 2), stand(0): ahead(130, 10, 1), room(0): ahead(130, 10, 1)}
@@ -162,7 +163,7 @@ def test_an_errand_says_how_far_everybody_with_a_known_way_is(monkeypatch):
     monkeypatch.setattr(roads.Roads, "share", lambda self, *_: 1)
     assert near(1, 0) == 120 and near(1, 5) == 170 and near(2, 9) == 300
     assert (through.needs, through.left, through.after) == (((0, 5), (1, 1)), ((0, 1), (1, 1)), ((1, 1),))
-    along, _ = goals.errand_of(archive, None, goals.Leg(known[1], {AT: stand(0)}, {AT: stand(2, 1)}), known[:2], map)
+    along, _ = errand_of(goals.Leg(known[1], {AT: stand(0)}, {AT: stand(2, 1)}), known[:2])
     assert along.planned == ()
     assert along.near(None, stand(1, 0)) == 20 and along.near(None, stand(0)) == 30 and along.goal == room(2)
 
@@ -174,17 +175,43 @@ def test_an_errand_for_a_thing_ends_with_picking_it_up_whichever_way_she_came_in
     assert ways == {stand(1, 0): fetch(100), stand(1, 7): fetch(400), room(1): fetch(400), stand(0): trips.Ahead(110, 10, room(1), None), room(0): trips.Ahead(110, 10, room(1), None)}
 
 
-def test_the_strongest_go_of_equals_the_nearest_and_who_can_by_an_old_road(monkeypatch):
+@pytest.fixture
+def standing(monkeypatch):
+    """((x, state, (what the way asks for, strength), price from there), ...) -> (archive, settings, errand to room 2)."""
     monkeypatch.setattr(goals.marks, "lasts", lambda emulator, state, test: state != b"dying")
     monkeypatch.setattr(workers, "emulator", lambda: None)
-    archive = Archive(states=Store(None), hoard_list="9*,10*".replace("*", goals.hoard.PROVEN))
-    for x, state, holds in ((4, b"near", (5, 1)), (0, b"far", (5, 3)), (5, b"nearer", (5, 3)), (2, b"dying", (5, 9)), (1, b"unarmed", (4, 9)), (12, b"no old road", (5, 9))):
-        archive.offer(("scroll", x // 4, 0, x, 0), state, tuple(map(float, holds)), path=archive.routes.add(ROOT, b"a"), position=(x, 0))
-    old = roads.Roads([roads.Stretch(b"", (0, 0), b"ab")], [[(("scroll", 0, 0, 0, 0), 0), (("scroll", 1, 0, 4, 0), 1), (("scroll", 2, 0, 8, 0), 2)]], room(2))
-    errand = trips.Errand(room(2), {room(x): trips.Ahead(price, 1, room(after), None) for x, price, after in ((0, 8, 1), (1, 4, 2), (3, 1, 2))}, old, ((0, 5),), ((0, 5),), ())
-    settings = type("Settings", (), {"hoard_list": archive.hoard_list})
-    assert [saver.start for saver in goals.who_goes(archive, settings, {AT: stand(0), "9": 5}, errand)] == [2, 1, 0]
-    assert [saver.start for saver in goals.who_goes(archive, settings, {AT: stand(0), "9": 5}, errand, before=room(1))] == [2, 0]  # at the door already
+
+    def stand_there(*saves):
+        archive = Archive(states=Store(None), hoard_list="9*,10*".replace("*", goals.hoard.PROVEN))
+        for x, state, holds, _ in saves:
+            archive.offer(("scroll", x // 4, 0, x, 0), state, tuple(map(float, holds)), path=archive.routes.add(ROOT, b"a"), position=(x, 0))
+        ways = {room(x // 4): trips.Ahead(price, 1, room(2), None) for x, *_, price in saves}
+        return archive, type("Settings", (), {"hoard_list": archive.hoard_list}), trips.Errand(room(2), ways, None, ((0, 5),), ((0, 5),), ())
+    return stand_there
+
+
+def test_the_nearest_go_and_who_is_stronger_than_all_nearer_each_for_its_own_road(standing):
+    archive, settings, errand = standing((20, b"dying", (5, 1), 5), (4, b"near", (5, 1), 10), (0, b"far", (5, 3), 80), (8, b"as strong, nearer", (5, 3), 40), (12, b"weak", (5, 2), 50),
+                                         (16, b"unarmed", (4, 9), 1), (24, b"strong", (5, 9), 90))
+    leg = goals.Leg(road(1, 2), {AT: stand(1), "9": 5}, {AT: stand(2, 1)})
+    going = goals.who_goes(archive, settings, leg, errand)
+    assert [(one.saver.state, one.price) for one in going] == [(b"near", 10)] * 3 + [(b"as strong, nearer", 40)] * 4 + [(b"strong", 90)] * 3
+    lock = leg._replace(card=Card("lock", stand(3), stand(2, 3), {}, {}, {}, 1, 1))
+    assert {one.saver.state for one in goals.who_goes(archive, settings, lock, errand)} == {b"weak"}  # she is at the door already
+    assert goals.who_goes(archive, settings, leg._replace(needs={AT: stand(1), "9": 6}), errand) == []
+
+
+def test_a_turn_costs_and_gives_what_the_roads_of_those_it_sends_cost(playing, monkeypatch):
+    """The plan's way began at a weak save by the door, the strong went from far behind for the price of that (Dec 24)."""
+    explorer, connection, chunk = playing(1)
+    given, who_goes, trip = [], goals.who_goes, trips.trip
+    sent = []
+    monkeypatch.setattr(goals, "who_goes", lambda *args: sent.append(who_goes(*args)) or sent[-1])
+    monkeypatch.setattr(trips, "trip", lambda savers, errand, settings, most, seed: given.append((savers, most)) or trip(savers, errand, settings, most, seed))
+    chunk(explorer, 0)
+    first = sent[0]
+    assert [savers for savers, _ in given[:goals.ARRIVALS]] == [[one.saver] for one in first]
+    assert len({most / one.price for (_, most), one in zip(given, first)}) == 1 and all(most >= one.price for (_, most), one in zip(given, first))
 
 
 def test_an_arrival_its_buttons_dont_lead_to_is_refused(playing, monkeypatch):
