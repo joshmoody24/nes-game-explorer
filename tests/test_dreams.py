@@ -1,8 +1,6 @@
 """Asking what a goal needs (dreams.py), in a world whose walls are known: each kind of wall gets the right words, a row holds what it cost, and
 nothing lent gets out."""
-import functools
 import json
-import re
 from pathlib import Path
 from typing import Callable, NamedTuple
 
@@ -220,6 +218,8 @@ def test_no_draw_that_finds_a_need_proves_it_with_any_seed(monkeypatch):
     monkeypatch.setattr(np.random, "default_rng", lambda seed: drawn.append(seed) or real(seed))
     for seed in (1, 2, 3):
         assert asked(lambda m: m[BOMB] > 0, seed=seed).said == MAYBE
+        maybe, = asked(lambda m: m[SHOTS] >= 5, "opens", CARRIES, level=EMPTY, seed=seed + 3).maybes
+        assert maybe.held_less == {SHOTS: 20}  # real saves were asked too
     assert len(drawn) == len({tuple(np.random.SeedSequence(seed).generate_state(4)) for seed in drawn})
 
 
