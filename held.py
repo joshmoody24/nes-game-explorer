@@ -59,8 +59,8 @@ def live_columns(archive, emulator=None):
     return len(live), amounts, groups
 
 
-def cuts(amount, each=False):
-    seen = np.unique(amount[amount > 0])
+def cuts(seen, each=False):
+    """Where to cut a thing of which these amounts (ascending) are held."""
     return seen.tolist() if each or len(seen) <= CUTS else [1 << k for k in range(max(int(seen[-1]), 1).bit_length())]
 
 
@@ -78,8 +78,9 @@ def counts(live, wanted):
             return round(1000 * np.count_nonzero((amounts[what] > 0) & saves) / group) if group and group >= LOST * size else None
         return int(np.count_nonzero((amounts[what] >= at) & saves))
 
-    seen = {(what, at, among) for what, amount in amounts.items() for among in members
-            for at in cuts(amount, each=what in groups and among == ALL)
+    distinct = {what: np.unique(amount[amount > 0]) for what, amount in amounts.items()}
+    seen = {(what, at, among) for what in amounts for among in members
+            for at in cuts(distinct[what], each=what in groups and among == ALL)
             if among != what and not (at == 1 and what in groups and among in groups and what > among)}
     found = {row: count(*row) for row in seen}
     return {row: count(*row) for row in wanted} | {row: n for row, n in found.items() if n}
