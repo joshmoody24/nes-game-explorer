@@ -14166,6 +14166,24 @@ P3.jsonl
 - **Played twice:** the first afresh arm was void. The script remembered a save's energy by Python's id(), which is used again once a save is thrown away, so 3 journeys went on with a wrongly read save. Mended and played again with the same seeds and marks; the "first" arm was right and was kept. The counts came out the same, though those 3 journeys differ. All 65 winning lines pressed again end on the same save.
 - **Not fresh:** the seeds of the second playing had been seen once. **Next, if it goes on:** ten of the same trip on the same seeds, to tell beginning again from having several to choose from.
 
+## 2026-12-24: a road that only went one way: half of P1's planned journeys stopped at a step nobody had climbed
+
+The plan priced the step 10,-6 -> 10,-7 (P1 at 583M) at 28 tries. All who had left that room upwards had come from above and hopped back over the edge; of 252 tries
+by saves that had come from below, none got up. Counted on stored runs (scripts and tables: metroid-work/false-roads, by one table of each try's room and the room its line had come from):
+
+| run | roads | walked only by who came from the far side | hop-backs of all crossings | crossings that skipped a room |
+|---|---|---|---|---|
+| P1 583M | 657 | 19 | 29% | 8.0% |
+| OR3 689M | 1,354 | 54 | 26% | 11.6% |
+| F1 1,295M | 1,812 | 32 | 33% | 11.6% |
+| Z1 1,400M (Zelda) | 7,756 | 348 | 23% | 4.5% |
+
+- Leaving out plain hop-backs isn't enough: five saves had fallen in diagonally. So what is counted is a room together with the room the line had come from (`stand.py`).
+  That names another cheapest way than leaving out hop-backs for 4 of 4 goals of P1 and 42 of 50 of Z1. Five to seven times the cards, searches still under 0.05 s.
+- "Come from" is the last other room a save of the line was *kept* in, not always the side she came in by. The last column is how often a crossing skipped a room, at least:
+  a try that went round and ended next door isn't seen. Such a line can still lend a false crossing; trips that fail there make it dearer.
+- No step after the first of P1's ways to its red doors was ever crossed by a save with 5 missiles, so who carried what can't choose between them.
+
 ## A ghost draws the map first: the map is true but too small at 8M frames; one junk byte can blind it (Dec 24 03:08; tag: first look, marks first, rule changed twice; ~/metroid-work/ghost/MARKS.md)
 
 A bare explorer from power-on; some bytes are lent again at every try's start. It keeps its spots by Metroid's own room number, so only the lending is hand-free.
@@ -14198,3 +14216,27 @@ A bare explorer from power-on; some bytes are lent again at every try's start. I
 **Bigger ghosts (Dec 24 05:40, tag: first look, marks first, rule unchanged):** six hand-free ghosts of 100M frames (P1's list 41-43, OR3's 44-46), 52-65 min each, 290 MB. **Mark 1 held:** every room (287-297) and way is one P1 or OR3 used. Pictures of Ridley's room look right (ghost/ridley-*.png). **Mark 2 missed on its random clause:** P1's list reaches 8 of 14 next things' rooms (85 in 100 random draws do as well), OR3's 10 of 14 (46 in 100), because the 14 lie in rooms most real runs stood in. Rooms grow 70 / 190 / 270 / 291 at 8 / 32 / 64 / 100M. Norfair at 9-21M, Ridley's Lair at 20-82M, a Ridley room in 5 of 6, Kraid's room in 3 of 6, no Tourian, no ending. The lending rule was made knowing Metroid (one change came from knowing the items' byte), so Zelda is the clean test, later.
 
 **So (before the bigger ghosts):** the plan as marked is dead, and Zelda wasn't played. What stays open is a longer ghost, not a better byte rule.
+
+## 2026-12-24: what a step costs a trip: its own trips say, not the crowd's rate; and a road the crowd played beside and nobody did is dear
+
+- **The crowd's wins and tries never belonged together** (three reviews): only kept saves count as wins, holders count as tries for what they hold, and so on without end. A price is now
+  (first price + the trips' frames) / (1 + the trips' arrivals). The crowd's rate was worth about two trips to a step (metroid-work/prices-check: 64 trips, 48 steps).
+- **From the crowd: done from here, or not.** For roads nobody did, the frames it played from there count as spent. What such steps cost the crowd afterwards (stands with 1M frames or more
+  between two moments, frames a crossing, median; "played much" is over 80K frames before):
+
+| run | played much, done | played much, never done | not done later either | off by, this price | off by, one price for all |
+|---|---|---|---|---|---|
+| P1 583M to 1,298M | 62K (777 steps) | 2,635K (145) | 46% | 3.6 times | 27 |
+| OR3 291M to 689M | 58K (431) | 2,002K (49) | 49% | 2.9 | 25 |
+| F1 150M to 515M | 29K (347) | 2,260K (39) | 62% | 2.8 | 28 |
+
+  First look: the crowd foretells the crowd, by saves that were kept. Those not done later either are counted at twice their frames, so their true costs are higher still.
+  "Never done, the dearest step so far" was as close (1.9 to 2.8 times) but ordered them worse (0.50 to 0.64 of pairs, against 0.70 to 0.79), and it missed the step it was made for.
+- **The climb 10,-6 to 10,-7 was no bad road after all:** 2.2M a crossing by the trips' own costs, against 4.3M for the blue way from 6,0 to 8,-7 (8 trips there, so early).
+- **The first price** is the lower median of the steps that have a cost. It mixes two kinds: what a lock's questions cost for each copy that got through, and the steps trips walked. That the
+  two are about alike rests on P1 alone (583M: locks 100K, the trips' steps 80K).
+- **What is lost** (18 stored moments): until trips walked them, easy and hard done steps look the same, though those walked differed 100 times and more. So few steps win: nearer locks come first,
+  the climb is back in the plan from the start, and a crossing that skipped a room (8 to 12% of them) counts as one step, so ways are full of them: at P1 583M 10,-6 -> 9,-7 beside
+  10,-6 -> 10,-7. So a step counts as done when a line of the trip gets to its room, through whatever rooms (facts.TripStep).
+- **Two of OR3's hand-told questions were left out of the 18 moments:** 5,-9 -> 4,-9 and 5,-8 -> 4,-8, bombs lent 2 passes, without them 2. The copies held missiles of their own, so the rows say only that
+  bombs weren't needed, not that the red door opens by itself. Loaded as they are, they make the plan at 689M ask for bombs there.

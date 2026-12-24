@@ -15,6 +15,7 @@ stood then (the facts keep only the last one).
 """
 import dataclasses
 import gc
+import importlib.util
 import io
 import multiprocessing
 import os
@@ -42,7 +43,7 @@ from replay import SMALL_TABLES
 # Attributes older starts hold that later code dropped, by Archive field ("archive": its own).
 GONE = {"attention": ("found", "took_over"), "crowds": ("live_at", "tried_at", "entries_of_group", "stood", "pair_tries", "pairs_of", "room_group_numbers",
                                                           "room_group_of", "room_of_group", "saves_at"),
-        "looks": ("counts",), "archive": ("thin_grain", "gear_verdicts")}
+        "looks": ("counts",), "archive": ("thin_grain", "gear_verdicts", "steps")}
 PLAYED_AT_ONCE = 200  # saves a job plays before it hands the rest of its branch back, so a long branch spreads over the pool
 
 
@@ -84,9 +85,11 @@ def opened(path, connection):
 
 
 class Reader(pickle.Unpickler):
-    """Reads an older start whose archive still holds what it had judged, by a class that may be gone."""
+    """Reads a start whose archive holds things of classes this code hasn't: what an older one had judged, what a newer one counted (the suite opens starts for each arm's own code)."""
     def find_class(self, module, name):
-        return type(name, (), {}) if module == "supplies" else super().find_class(module, name)
+        if module == "supplies" or importlib.util.find_spec(module) is None:
+            return type(name, (), {"__new__": lambda cls, *_: object.__new__(cls)})
+        return super().find_class(module, name)
 
 
 def packed(archive):
@@ -110,6 +113,8 @@ def unpacked(blob):
         for name in names:
             if name not in vars(mine):
                 vars(theirs).pop(name, None)
+    if hasattr(code, "steps") and "steps" not in vars(archive):  # made before Dec 24: nobody counted, and goals.py refuses to plan on that
+        archive.steps = code.steps
     check_names(archive, code)
     return archive
 
@@ -212,7 +217,8 @@ def cut_at(full, cut, run, frames):
         for table in (*WHEN, *(table for table in SMALL_TABLES if table != "tallies")):  # the tally is counted again (replayed)
             readable(full, run, table, frames)
             writable(cut, table)
-            in_time = " AND ".join(f"{column} <= {limit}" for column, limit in ((WHEN.get(table, "at_frames"), int(frames)), ("chunk", chunk)) if column in facts.TABLES[table])
+            limits = {WHEN.get(table, "at_frames"): f"<= {int(frames)}", "chunk": f"IS NULL OR chunk <= {chunk}"}  # told by hand: in none
+            in_time = " AND ".join(f"({column} {limit})" for column, limit in limits.items() if column in facts.TABLES[table])
             copy_rows(full, cut, table, f"run = ? AND {in_time} ORDER BY rowid", (run,))
         cut.execute("UPDATE tries SET frames_at_end = NULL, new_places = NULL, died = NULL, found = NULL WHERE frames_at_end > ?", (frames,))
         for parent in lineage_of(full, run)[1:]:
@@ -310,9 +316,9 @@ def replayed(cut, run, played):
 
     def counted(archive, fact, place, listed, run):
         try_ = found_by[fact["row"]]
-        if try_ is None:  # a start save: the run counted none
+        if fact["parent"] is None:  # a start save: the run counted none
             return offered(archive, fact, place, listed, run)
-        if try_ != reading["try"]:  # read once per try, before its saves (go_explore.explore_chunk)
+        if try_ is None or try_ != reading["try"]:  # read once per try, before its saves (go_explore.explore_chunk); a trip's arrival has none
             reading.update({"try": try_, "memory": memory(fact["parent"]) if archive.active[fact["parent"]] else None})
         hoard.count(tally, reading["memory"], memory(fact["row"]), room_of(place))
         return offered(archive, fact, place, listed, run)

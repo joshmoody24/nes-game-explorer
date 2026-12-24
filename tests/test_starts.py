@@ -1,12 +1,15 @@
 """A start (starts.py) is the run's archive as it stood, and goes on as the run's own facts do."""
+import importlib.util
 import contextlib
 import dataclasses
 import os
+import pickle
 import shutil
 import subprocess
 
 import numpy as np
 import pytest
+import zstandard
 
 import facts
 import fork
@@ -17,8 +20,11 @@ import starts
 import states
 from archive import Archive
 from choice import Choice
+from column import Column
 from emulator import Emulator
 from explorers import ROM
+from routes import ROOT
+from stand import Stand
 
 
 @pytest.fixture(scope="module")
@@ -97,6 +103,26 @@ def test_a_start_holds_the_skills_of_its_moment_and_opens_from_a_file_older_than
 
 
 @pytest.mark.slow
+def test_a_trips_arrivals_are_counted_again_as_the_run_counted_them(run, tmp_path, monkeypatch):
+    """An arrival is a save no try of the crowd found: counted once, against the save it set out from."""
+    file, run = run
+    cut_at, steps = starts.cut_at, []
+
+    def with_arrivals(full, cut, run, frames):
+        cut_at(full, cut, run, frames)
+        with cut:
+            changed = cut.execute("UPDATE saves SET found_by = NULL WHERE found_by IN (SELECT found_by FROM saves GROUP BY found_by HAVING count(*) = 1)").rowcount
+        assert changed > 5
+
+    for name, cutter in (("tries", cut_at), ("arrivals", with_arrivals)):
+        monkeypatch.setattr(starts, "cut_at", cutter)
+        starts.extract(file, run, 100_000, tmp_path / f"{name}.sqlite", processes=2)
+        steps.append(facts.tally(facts.connect(tmp_path / f"{name}.sqlite"), run)["steps"])
+    assert steps[0] == steps[1] > 5
+    states.use(None)
+
+
+@pytest.mark.slow
 def test_a_start_this_code_names_differently_is_refused(run, tmp_path):
     file, run = run
     starts.extract(file, run, 100_000, tmp_path / "start.sqlite", processes=2)
@@ -167,6 +193,66 @@ def test_a_start_opens_under_an_arms_older_code_that_cant_refuse_older_lists(tmp
     starts.write(connection, run, Archive(states=states.Store(connection), run=run, hoard_list=listed), tmp_path / "start.sqlite")
     monkeypatch.delattr("hoard.refuse_older")
     assert starts.opened(tmp_path / "start.sqlite", facts.connect(tmp_path / "fork.sqlite"))[1].hoard_list == listed
+
+
+def test_a_start_opens_under_an_arms_older_code_that_counts_no_steps(monkeypatch):
+    """As above: neither the start nor that code has them."""
+    def older(**fields):
+        archive = Archive(**fields)
+        del archive.steps
+        return archive
+    store = states.Store(None)
+    blob = zstandard.ZstdCompressor().compress(pickle.dumps((older(states=None), {"keys": store.keys, "alive": store.alive})))
+    monkeypatch.setattr(starts, "Archive", older)
+    assert not hasattr(starts.unpacked(blob), "steps")
+
+
+@pytest.mark.slow
+def test_a_cut_keeps_the_questions_told_by_hand_and_none_of_a_later_chunk(run, tmp_path):
+    file, run = run
+    shutil.copy(file, tmp_path / "full.sqlite")
+    full, cut = facts.connect(tmp_path / "full.sqlite"), facts.connect(tmp_path / "cut.sqlite")
+    with full:
+        full.executemany("INSERT INTO questions (run, chunk, at_frames) VALUES (?, ?, 10)", [(run, None), (run, 0), (run, 99)])
+    starts.cut_at(full, cut, run, 100_000)
+    assert cut.execute("SELECT chunk FROM questions").fetchall() == [(None,), (0,)]
+
+
+def test_a_start_that_counts_steps_opens_under_an_arms_older_code(monkeypatch):
+    """The suite opens it with this file on each arm's own modules, which lack steps.py and stand.py."""
+    archive, store = Archive(states=None), states.Store(None)
+    archive.steps.tries[Stand(("room", 0, 0), None)] = 3
+    blob = zstandard.ZstdCompressor().compress(pickle.dumps((archive, {"keys": store.keys, "alive": store.alive})))
+    def older(**fields):
+        made = Archive(**fields)
+        del made.steps
+        return made
+    there = importlib.util.find_spec
+    monkeypatch.setattr(starts, "Archive", older)
+    monkeypatch.setattr(importlib.util, "find_spec", lambda module: None if module in ("steps", "stand") else there(module))
+    assert not hasattr(starts.unpacked(blob), "steps")
+
+
+def test_a_start_from_before_deaths_in_a_saves_own_try_were_noted_is_played_on():
+    """Its column of what respawned holds yes or no only."""
+    archive, store = Archive(states=states.Store(None)), states.Store(None)
+    archive.offer(("scroll", 0, 0, 0, 0), b"state", (), path=archive.routes.add(ROOT, b"a"), respawned=1)
+    store = archive.states
+    archive.respawned, archive.states = Column.of(np.array([True])), None
+    del archive.steps
+    opened = starts.unpacked(zstandard.ZstdCompressor().compress(pickle.dumps((archive, {"keys": store.keys, "alive": store.alive}))))
+    opened.states = store
+    opened.chosen(0)
+    assert opened.offer(("scroll", 1, 0, 0, 0), b"state", (), 0, path=opened.routes.add(opened.paths[0], b"a"), respawned=2, found_by=1) == "new"
+    assert opened.respawned[1] and opened.steps.quiet == 0
+
+
+def test_a_start_from_before_steps_were_counted_opens_with_none():
+    """A plan refuses such an archive, a race doesn't need them (plan.Plan)."""
+    archive, store = Archive(states=None), states.Store(None)
+    del archive.steps
+    blob = zstandard.ZstdCompressor().compress(pickle.dumps((archive, {"keys": store.keys, "alive": store.alive})))
+    assert starts.unpacked(blob).steps.stands == {}
 
 
 def test_a_start_opens_though_later_code_dropped_attributes_it_holds():

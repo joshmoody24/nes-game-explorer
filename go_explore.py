@@ -850,7 +850,7 @@ def explore_chunk(explorer, args, run_dir):
                     archive.adopt_anchor(look, origin)
                 gaps.extend(segment.gaps)
                 _, number, chosen_at = queued[worker_index].popleft()
-                kept = take_in(archive, emulator, settings, segment, lambda save: keep_note(save, number))
+                kept = take_in(archive, emulator, settings, segment, lambda save: keep_note(save, number), number)
                 told = milestones.told(segment, kept, journal.frames(frames))
                 reached |= set(told.get("milestones", ()))
                 if watched := segment.watched | told:  # per try: kept saves lose what a dominated save saw (a damaged Kraid that cost missiles)
