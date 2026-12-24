@@ -79,7 +79,9 @@ class GameProfile:
     # Position (game_position.py)
     own_position: bool = False  # a new run goes by the game's stored position bytes unless told otherwise: only once long runs by them have held up
 
-    # Grading again: a default, as in most games who is dying no longer plays
+    # Grading again: what a hoard list's entries are in the game's words, for whoever reads held.py's rows
+    names: dict = dataclasses.field(default_factory=dict)
+    # A default, as in most games who is dying no longer plays
     alive: Callable = lambda memory: True  # memory -> whether the player lives, where the labels' mode still says play as he dies
 
 
@@ -88,7 +90,7 @@ def unread(rom, start_game, player_axes):
     Metroid's tuning, borrowed untuned (metroid/__init__.py says what each was tuned on)."""
     import nes  # here: nes.py's own imports read this module
     return dataclasses.replace(load("metroid"), rom=rom, start_game=start_game, player_axes=player_axes,
-                               game_over=lambda memory: False, watch=lambda memory: {}, labels=nes.no_labels, playing_mode=0,
+                               game_over=lambda memory: False, watch=lambda memory: {}, names={}, labels=nes.no_labels, playing_mode=0,
                                game_over_mode=-1, progress=lambda memory: {}, milestones={}, alive=lambda memory: True)
 
 

@@ -14129,6 +14129,31 @@ buttons? Then the button stays while it goes on, and the try gets its steps agai
 - **What it doesn't say:** nothing about Metroid or Mario over a long run, nothing past 300M frames. Whether any run finished a dungeon wasn't looked at. Two of the four runs with it still held no sword saves at 300M; without it three of four.
 - **The facts** are on the thinkpad, ~/explorer/runs/position-long (0.8 GB); scripts and results in ~/metroid-work/position-simple/long.
 
+## 2026-12-24: held.py again, as flat rows (held-rows)
+
+The first held.py (made-held, d0de229c) failed three reviews: supplies, items, kills and buttons each had a path of their own, and whatever a path couldn't count was dropped without a word.
+The new one turns everything into rows `(what, at least, among) -> [live saves now, the most, since when]` and never drops one; `None` is "not counted this chunk".
+Ten made-up losses are its tests (`tests/test_held.py`, from `held-round3.md`); all pass, and a version that cuts amounts by doubling or doesn't ask again for rows it once had fails 4 to 8 of them.
+Replayed over the old owner's three stored runs (supplies named by hand, 263 and 4217, as those facts hold no verdicts), on the code of fa3abb4:
+`tools/job add ... -- tools/dev python -u replay.py <facts> 1 263,4217 <run>.jsonl`, then `table.py` (both in /home/josh/metroid-work/held2).
+
+P1.jsonl
+F1.jsonl
+P3.jsonl
+| run | chunks | marks at first sight, new rows | marks at first sight, old things + buttons | loud, new | loud, old | lasting, new | lasting, old | named things told not counted, new | rows at the end | largest outcome (KB) | most seconds a chunk | first chunk end where missiles are told (frames) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| P3 | 4 | 0 | 3 | 0 | 2 | 0 | 2 | 3 | 704 | 43 | 0.13 | 477,164,056 |
+| P1 | 53 | 6 | 10 | 5 | 5 | 3 | 2 | 3 | 3,734 | 235 | 0.96 | 4,016,584,104 |
+| F1 | 55 | 7 | 19 | 6 | 13 | 5 | 9 | 2 | 7,295 | 450 | 6.92 | None |
+
+- A mark is one thing (a supply, item or button) nearly gone for as many chunks in a row as any of its rows is. The old columns are d0de229c's, kills and buttons together; "told not counted" are things that left the list or can't be looked at (these stored runs have no kills: they are told once).
+- P3's and P1's missiles are told at the same chunk ends as d0de229c: 477,164,056 and 4,016,584,104 frames. F1's false alarms fall from 19 first-sight marks to 7 (13 to 6 loud, 9 to 5 lasting), P1's from 10 to 6.
+- The old buttons marks of F1 and P3 are gone on purpose: a group whose lines never pressed a button (DOWN among long beam holders, 0.1% from the group's first chunk) hasn't lost it; and a group under a tenth of the live saves is "not counted" for buttons, as its lines share one ancestor's habits.
+- The rows grow with things times groups (F1: 150 things, 142 groups, 7,295 rows, 450 KB in the run's outcome, up to 7 s a chunk while the unit was busy), and are flat from about the 36th chunk. None is dropped; this is the cost of "no row ever vanishes".
+- Not watched, said in the docstring: single rooms, groups of three items (pairs are), kills of a stored run.
+- After a fresh reader's ten more made-up losses (four not said, all four are tests now): new losses come first, then the biggest by saves lost, so that one strong save lost long ago hides no crowd; a group that shrank earlier hides no later loss within it; every amount of an item counter is followed over all saves. A single save that comes and goes is never loud at once. The table above is from before this. The same replays by today's form (P1 53 chunks, F1 55; queue jobs 299 and 300): "NEARLY GONE" lines P1 57 (63 before), F1 134 (144); chunks with one P1 20 (21), F1 29 (29); never more than 11 lines a chunk; rows P1 3,729 (3,734), F1 7,294 (7,295). So neither noise nor size grew. A loss that lasts is repeated every chunk: F1's strong saves with the high jump from 3,643M on.
+- Live equals replayed (`test_the_archive_replayed_from_the_facts_is_the_live_one`: the rows of the last chunk are the stored run's, but kills); refA and refB unchanged; full suite 1,032 passed.
+
 ## She walked her own printed plan and opened a red door: 2 of 6 journeys, rivals 0 of 18; by the marks "can't say" (Dec 24 ~04:21; tag: real Metroid, P1's archive at 583M frames, seeds 11-16, 10M frames a journey, marks first; ~/metroid-work/walk-the-plan/MARKS.md)
 - **What played:** start, road, need (5 missiles) and lock came from plan.py; the need from P1's own dream. The walker, the seven savers beside the plan's three and the action's words were given.
 - **Read:** the plan 2 of 6 (1.38M and 9.38M frames; P1 itself opened that door 381M frames later). The same ten without a plan, a wrong door, and the whole crowd with the action: 0 of 6 each. Two against none comes by luck 1 time in 4. Both openings pressed again: same memory, she stands behind the door 3 s later.
@@ -14140,3 +14165,42 @@ buttons? Then the button stays while it goes on, and the try gets its steps agai
 - **Mark 2, in Ridley's Lair: can't say.** Afresh 3 of 6, first 1 of 6; 4 of 6 were asked. Nobody got into Ridley's room. Two of the three seeds at the second start never got past the floor of (14,6) in either arm.
 - **Played twice:** the first afresh arm was void. The script remembered a save's energy by Python's id(), which is used again once a save is thrown away, so 3 journeys went on with a wrongly read save. Mended and played again with the same seeds and marks; the "first" arm was right and was kept. The counts came out the same, though those 3 journeys differ. All 65 winning lines pressed again end on the same save.
 - **Not fresh:** the seeds of the second playing had been seen once. **Next, if it goes on:** ten of the same trip on the same seeds, to tell beginning again from having several to choose from.
+
+## A ghost draws the map first: the map is true but too small at 8M frames; one junk byte can blind it (Dec 24 03:08; tag: first look, marks first, rule changed twice; ~/metroid-work/ghost/MARKS.md)
+
+A bare explorer from power-on; some bytes are lent again at every try's start. It keeps its spots by Metroid's own room number, so only the lending is hand-free.
+
+**What to lend, without a person picking:** every byte on the hoard list a stored run (P1, OR3) had made by 300M frames, set to 255, if lending it alone does no harm on 24 saves. The rule was changed twice after looking, the first time because I knew which byte holds the items.
+
+| walk, 8M frames | walks | rooms | rooms and ways the real runs used |
+|---|---|---|---|
+| nothing lent | 3 | 8, 8, 8 | all |
+| rule 1, "she mustn't move differently for 10 steps": bars the item byte | 2 | 6, 6 | all |
+| rule 2, only the first step counts: **the six judged** | 6 | 14 each | all |
+| rule 3, also drops a byte if a 1M walk finds twice the rooms without it | 6 | 56-70 | 377 of 377, 386 of 386 |
+| named by hand (the ceiling) | 2 | 63, 77 | all |
+| named by hand, 32M frames | 2 | 183, 184 | all |
+
+- **Mark 1 (8 in 10 true, 3x the plain walk's rooms): missed by the six judged ghosts, held by a second try on fresh seeds.**
+- **The junk byte:** $6886, the game's count of items taken. At 255 the walk stops at 14 rooms; without it 41 at 1M frames. Both lists had it, and leaving each byte out once finds it (13M and 17M frames).
+- **Still wrongly lent:** seven to eleven bytes, among them the record of items taken. Neither list holds a boss flag, and tanks fail the check.
+- **Mark 2 (the map names the next thing at 6 of 10 stalls): missed.** None of the 14 next things lies in a room an 8M ghost reached: they fall into Kraid's Lair and stay there. No shuffle was needed.
+- **Four times the frames change that:** the 32M ghosts leave the Lair, reach Norfair at 17-18M and stand in the rooms of 5 of the 14 next things (Long Beam's at 20M, the Bombs' at 28M; the honest runs got them at 845-981M and 533-999M). Two seeds, bytes named by hand, and only standing in the room.
+- **The ending:** never seen. No ghost reached Kraid's room, Ridley's Lair or Tourian.
+
+**What each way needs, by playing its crossings again and halving the lent set** (Josh's idea):
+- **Price:** 6.6-8.3M frames and about 4 minutes a ghost for 109-138 ways. Exploring again without each thing would cost 8M frames a thing. A way that needs nothing takes about 35 replays, a locked one 300-530.
+- **It took three versions.** The last try before a crossing often starts behind the lock, or with the hole already bombed. Now a question starts as far back in the room as everything lent still arrives.
+- **Known locks:** right in 5 of 5 answered (2 of 2 more on the hand-named ghosts), but all are the one bombed floor (0:14,6). My bar asked for three different locks: can't say.
+- **"Bombs" is mostly believable:** 25 of 29 answers fit the honest runs' times. **"High jump" is not:** all 51 are contradicted, as P1 or OR3 had stood in both rooms before having it. It says what this crossing needed, not what the lock needs. 6 of 83 ways the plain walk made were called locked too.
+- Seen afterwards: asking for agreement among ghosts leaves three claims, two bombed floors (the known one, and (2:27,3) to (2:28,3), which isn't on our map of locks) and one false high jump.
+
+**Bigger ghosts (Dec 24 05:40, tag: first look, marks first, rule unchanged):** six hand-free ghosts of 100M frames (P1's list 41-43, OR3's 44-46), 52-65 min each, 290 MB. **Mark 1 held:** every room (287-297) and way is one P1 or OR3 used. Pictures of Ridley's room look right (ghost/ridley-*.png). **Mark 2 missed on its random clause:** P1's list reaches 8 of 14 next things' rooms (85 in 100 random draws do as well), OR3's 10 of 14 (46 in 100), because the 14 lie in rooms most real runs stood in. Rooms grow 70 / 190 / 270 / 291 at 8 / 32 / 64 / 100M. Norfair at 9-21M, Ridley's Lair at 20-82M, a Ridley room in 5 of 6, Kraid's room in 3 of 6, no Tourian, no ending. The lending rule was made knowing Metroid (one change came from knowing the items' byte), so Zelda is the clean test, later.
+
+**So (before the bigger ghosts):** the plan as marked is dead, and Zelda wasn't played. What stays open is a longer ghost, not a better byte rule.
+
+## Audit (Dec 24, 06:55)
+- **The walker was mostly badly measured.** 5.8M frames a trip was too little: one step (8,-6 to 8,-7) costs a weak saver about 6M alone. With 17.4M about half of the first trips arrive (part-read, jobs still playing; early arrivals finish first, so this flatters). Acting: no more tuning; the missing rival is played (the same ten savers, no plan).
+- **The solver is polished too long before the loop has run once.** Acting: one whole run in the real game as plumbing, not proof, before landing the rest.
+- **Claims corrected:** the pretend loop missed its marks against all three rivals on 30 worlds; on 60 new ones it beat shuffled cards 40 to 3 (met, just) but the crowd only 34 of 60 (40 asked), and "helps more with longer chains" wasn't confirmed. "Known walls 8 of 8" stands beside two known false answers. "Nothing named, F1" came in 1 of 3 seeds.
+- **Machines:** 324 finished jobs' worktrees on the unit (1.3 GB; the queue doesn't clear them) and about 5 GB of old files in its memory disk.

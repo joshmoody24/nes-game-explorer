@@ -48,6 +48,7 @@ from explorers import BEATEN, ROM, SNAPSHOTS, Explorers, FOUND_IN_PLAY, Settings
 import game
 import game_position
 import grading
+import held
 from archive import Archive
 import keep
 from listening import NOTHING_SEEN, brings, lasting_holdings, noted
@@ -786,6 +787,7 @@ def explore_chunk(explorer, args, run_dir):
     cap, forgetting = Cap(archive, policy), Forgetting(archive)
     cap.hold()
     journal.taken(0)  # stamped at the chunk's start, before its saves: a replay prunes them again (replay.py)
+    held_before, held_said = (None, []) if args.fork else held.begun(connection, run, archive, emulator)
     if probed:
         journal.outside(archive.in_play, 0)  # not the frame count: they change while nobody plays (hoard.returned)
     rng = np.random.default_rng(args.seed)
@@ -825,6 +827,7 @@ def explore_chunk(explorer, args, run_dir):
     sources = list(dict.fromkeys(r for r in (facts.parent_run(connection, run), resumed_run, run) if r is not None))
     acquired, freezes = acquired_so_far(connection, *sources), acquisition_freezes(connection, *sources)
     pending = set()  # see confirm_acquisitions
+    reached = set()  # milestones a try reached this chunk
     in_play = archive.in_play  # see hoard.item_bytes
 
     def keep_note(save, number):
@@ -848,7 +851,9 @@ def explore_chunk(explorer, args, run_dir):
                 gaps.extend(segment.gaps)
                 _, number, chosen_at = queued[worker_index].popleft()
                 kept = take_in(archive, emulator, settings, segment, lambda save: keep_note(save, number))
-                if watched := segment.watched | milestones.told(segment, kept, journal.frames(frames)):  # per try: kept saves lose what a dominated save saw (a damaged Kraid that cost missiles)
+                told = milestones.told(segment, kept, journal.frames(frames))
+                reached |= set(told.get("milestones", ()))
+                if watched := segment.watched | told:  # per try: kept saves lose what a dominated save saw (a damaged Kraid that cost missiles)
                     with open(run_dir / "watch.jsonl", "a") as side:
                         side.write(json.dumps({"frames": journal.frames(frames)} | watched) + "\n")
                 confirmed = confirm_acquisitions(pending, segment, kept if archive.paths[segment.start] is not None else [], acquired, archive.rows)
@@ -903,6 +908,7 @@ def explore_chunk(explorer, args, run_dir):
     print(f"facts written in {time.perf_counter() - written:.1f}s", file=sys.stderr, flush=True)
     archive.forget_retired()
     checkpoint_seconds = None if args.fork else replay.checkpoint(connection, run, archive)
+    held_now, now_said = (None, []) if args.fork else held.report(held_before, archive, journal.frames(frames), emulator, reached)
     final = metrics_line(time.perf_counter())  # always, so even a run shorter than one log interval has its numbers
     final["live saves"] = int(np.count_nonzero(np.asarray(archive.states.alive)))
     final["resume seconds"] = None if explorer.resume_seconds is None else round(explorer.resume_seconds, 1)
@@ -914,9 +920,11 @@ def explore_chunk(explorer, args, run_dir):
     with open(run_dir / "metrics.jsonl", "a") as metrics:
         metrics.write(json.dumps(final) + "\n")
     outcome = final | {"frames": journal.frames(frames), "chunk frames": frames, "chunk": args.chunk, "saves": len(archive.places),
-                       "goal passed": (run_dir / "goal.steps").exists()}
+                       "goal passed": (run_dir / "goal.steps").exists(), "held": held_now}
     facts.update_run(connection, run, ended_at=facts.now(), outcome=outcome)
     print(json.dumps(final), flush=True)
+    if held_said or now_said:
+        print("\n".join(held_said + now_said), file=sys.stderr, flush=True)  # run.py drops stdout
 
 
 def take_order(explorer, argv):
