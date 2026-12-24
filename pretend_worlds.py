@@ -119,14 +119,15 @@ FEW_BEHIND_MANY = World("""
     capacity=0, line=((25, "k"), (12, "k"), (10, "k")))
 
 # (d3) Kraid's lift: the weak in the corridor beyond W hold one item more (room for 5 missiles) that the strong can't fetch. The corridor
-# is too long for one try, W and the boss cost more than a weak one has, and it restarts beyond W.
+# is too long for one try, W and the boss cost more than a weak one has, and it restarts beyond W. Weak ones without the item have been
+# there first (1, 2, 3): errands hold a room for locked that only richer ones got into.
 LIFT = World("""
     ######################################################
-    #S.....+...W...R.......1...............2...........BG#
+    #S.....+...W.1.R.......2...............3..4........BG#
     ####################################################r#
     ######################################################
     """, {"r": Prize("room"), "W": Fight(hits=6, hurts=5, shuts=True), "B": Fight(hits=4, hurts=8, prize=Prize("dead"))},
-    capacity=0, line=((25, "r"), (12, "r")), restarts_at_r="room")
+    capacity=0, line=((25, ""), (20, ""), (12, ""), (12, "r")), restarts_at_r="room")
 
 # (i) Nothing but new ground, hall after hall: whoever leaves the front alone is slow here.
 FAR_FRONT = World("""
