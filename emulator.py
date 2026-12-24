@@ -95,6 +95,7 @@ class Emulator:
         os.makedirs(scratch_dir, exist_ok=True)
         self._scratch_dir = ctypes.c_char_p(scratch_dir.encode())
         self._buttons = 0
+        self.frames_run = 0  # since it was opened, for who counts what a question costs
         self._last_frame = None
         self._capturing_video = False
         self._core = ctypes.CDLL(core_path)
@@ -166,6 +167,7 @@ class Emulator:
         half: most games act once per press, so holding fire fires once. picture=True draws the last frame (see
         picture()); drawing every frame costs ~7x."""
         self._check_game()
+        self.frames_run += frames
         if buttons & TURBO:
             held = buttons & ~TURBO
             pressed = frames // 2

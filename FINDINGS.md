@@ -14152,3 +14152,48 @@ P3.jsonl
 - The rows grow with things times groups (F1: 150 things, 142 groups, 7,295 rows, 450 KB in the run's outcome, up to 7 s a chunk while the unit was busy), and are flat from about the 36th chunk. None is dropped; this is the cost of "no row ever vanishes".
 - Not watched, said in the docstring: single rooms, groups of three items (pairs are), kills of a stored run.
 - Live equals replayed (`test_the_archive_replayed_from_the_facts_is_the_live_one`: the rows of the last chunk are the stored run's, but kills); refA and refB unchanged; full suite 1,032 passed.
+
+## She walked her own printed plan and opened a red door: 2 of 6 journeys, rivals 0 of 18; by the marks "can't say" (Dec 24 ~04:21; tag: real Metroid, P1's archive at 583M frames, seeds 11-16, 10M frames a journey, marks first; ~/metroid-work/walk-the-plan/MARKS.md)
+- **What played:** start, road, need (5 missiles) and lock came from plan.py; the need from P1's own dream. The walker, the seven savers beside the plan's three and the action's words were given.
+- **Read:** the plan 2 of 6 (1.38M and 9.38M frames; P1 itself opened that door 381M frames later). The same ten without a plan, a wrong door, and the whole crowd with the action: 0 of 6 each. Two against none comes by luck 1 time in 4. Both openings pressed again: same memory, she stands behind the door 3 s later.
+- **Which card lied:** the first step up the shaft, priced at 28 tries, stopped three journeys for 10M frames. The 311 crossings behind that price were by saves without missiles. The strongest saves of that room got up 6 of 6. A road's price has to come from crossings by saves that carried what the plan carries. The lock's card and the learned action held.
+
+## Going on from the strongest of several arrivals, not the first: stronger into Norfair in some journeys, by the marks not shown (Dec 24 ~05:20; tag: real Metroid, P1 after Kraid, two sets of start saves of the same history, seeds 31-33, 90,000 tries a journey, 6 journeys an arm, marks first; ~/metroid-work/arrivals/MARKS.md)
+- **Arms:** "first" goes on from whoever arrives first. "Afresh" lets the same ten begin again in a new small world until ten tries have brought somebody or their share of tries is used, and goes on with the strongest.
+- **Mark 1, stronger into Norfair: not met.** Afresh won 13 of 18 pairings, 15 were asked. Energy it went on with, afresh: 237, 151, 126, never, 147, never; first: 50, 96, 64, never, 152, never.
+- **Mark 2, in Ridley's Lair: can't say.** Afresh 3 of 6, first 1 of 6; 4 of 6 were asked. Nobody got into Ridley's room. Two of the three seeds at the second start never got past the floor of (14,6) in either arm.
+- **Played twice:** the first afresh arm was void. The script remembered a save's energy by Python's id(), which is used again once a save is thrown away, so 3 journeys went on with a wrongly read save. Mended and played again with the same seeds and marks; the "first" arm was right and was kept. The counts came out the same, though those 3 journeys differ. All 65 winning lines pressed again end on the same save.
+- **Not fresh:** the seeds of the second playing had been seen once. **Next, if it goes on:** ten of the same trip on the same seeds, to tell beginning again from having several to choose from.
+
+## A ghost draws the map first: the map is true but too small at 8M frames; one junk byte can blind it (Dec 24 03:08; tag: first look, marks first, rule changed twice; ~/metroid-work/ghost/MARKS.md)
+
+A bare explorer from power-on; some bytes are lent again at every try's start. It keeps its spots by Metroid's own room number, so only the lending is hand-free.
+
+**What to lend, without a person picking:** every byte on the hoard list a stored run (P1, OR3) had made by 300M frames, set to 255, if lending it alone does no harm on 24 saves. The rule was changed twice after looking, the first time because I knew which byte holds the items.
+
+| walk, 8M frames | walks | rooms | rooms and ways the real runs used |
+|---|---|---|---|
+| nothing lent | 3 | 8, 8, 8 | all |
+| rule 1, "she mustn't move differently for 10 steps": bars the item byte | 2 | 6, 6 | all |
+| rule 2, only the first step counts: **the six judged** | 6 | 14 each | all |
+| rule 3, also drops a byte if a 1M walk finds twice the rooms without it | 6 | 56-70 | 377 of 377, 386 of 386 |
+| named by hand (the ceiling) | 2 | 63, 77 | all |
+| named by hand, 32M frames | 2 | 183, 184 | all |
+
+- **Mark 1 (8 in 10 true, 3x the plain walk's rooms): missed by the six judged ghosts, held by a second try on fresh seeds.**
+- **The junk byte:** $6886, the game's count of items taken. At 255 the walk stops at 14 rooms; without it 41 at 1M frames. Both lists had it, and leaving each byte out once finds it (13M and 17M frames).
+- **Still wrongly lent:** seven to eleven bytes, among them the record of items taken. Neither list holds a boss flag, and tanks fail the check.
+- **Mark 2 (the map names the next thing at 6 of 10 stalls): missed.** None of the 14 next things lies in a room an 8M ghost reached: they fall into Kraid's Lair and stay there. No shuffle was needed.
+- **Four times the frames change that:** the 32M ghosts leave the Lair, reach Norfair at 17-18M and stand in the rooms of 5 of the 14 next things (Long Beam's at 20M, the Bombs' at 28M; the honest runs got them at 845-981M and 533-999M). Two seeds, bytes named by hand, and only standing in the room.
+- **The ending:** never seen. No ghost reached Kraid's room, Ridley's Lair or Tourian.
+
+**What each way needs, by playing its crossings again and halving the lent set** (Josh's idea):
+- **Price:** 6.6-8.3M frames and about 4 minutes a ghost for 109-138 ways. Exploring again without each thing would cost 8M frames a thing. A way that needs nothing takes about 35 replays, a locked one 300-530.
+- **It took three versions.** The last try before a crossing often starts behind the lock, or with the hole already bombed. Now a question starts as far back in the room as everything lent still arrives.
+- **Known locks:** right in 5 of 5 answered (2 of 2 more on the hand-named ghosts), but all are the one bombed floor (0:14,6). My bar asked for three different locks: can't say.
+- **"Bombs" is mostly believable:** 25 of 29 answers fit the honest runs' times. **"High jump" is not:** all 51 are contradicted, as P1 or OR3 had stood in both rooms before having it. It says what this crossing needed, not what the lock needs. 6 of 83 ways the plain walk made were called locked too.
+- Seen afterwards: asking for agreement among ghosts leaves three claims, two bombed floors (the known one, and (2:27,3) to (2:28,3), which isn't on our map of locks) and one false high jump.
+
+**Bigger ghosts (Dec 24 05:40, tag: first look, marks first, rule unchanged):** six hand-free ghosts of 100M frames (P1's list 41-43, OR3's 44-46), 52-65 min each, 290 MB. **Mark 1 held:** every room (287-297) and way is one P1 or OR3 used. Pictures of Ridley's room look right (ghost/ridley-*.png). **Mark 2 missed on its random clause:** P1's list reaches 8 of 14 next things' rooms (85 in 100 random draws do as well), OR3's 10 of 14 (46 in 100), because the 14 lie in rooms most real runs stood in. Rooms grow 70 / 190 / 270 / 291 at 8 / 32 / 64 / 100M. Norfair at 9-21M, Ridley's Lair at 20-82M, a Ridley room in 5 of 6, Kraid's room in 3 of 6, no Tourian, no ending. The lending rule was made knowing Metroid (one change came from knowing the items' byte), so Zelda is the clean test, later.
+
+**So (before the bigger ghosts):** the plan as marked is dead, and Zelda wasn't played. What stays open is a longer ghost, not a better byte rule.

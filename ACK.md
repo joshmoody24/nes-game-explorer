@@ -10,6 +10,9 @@ move to the bottom with the date.
 
 Each moved code without changing how a run plays or what it keeps. Josh needn't approve them beforehand; they stay here until he has seen them.
 
+- **Dec 24: one moment of a game is a value now (`moment.py`).** A planner can press a button, read the memory, lend something and ask where she stands, and always come back to the moment before.
+  - *Simpler:* the plans and dreams being built need to know nothing else about a game. What follows the camera is chosen in one place, `game_position.followed`, for real tries and for these moments.
+  - *Safe:* a moment with something lent refuses to give out its save, so nothing lent can get into a run. How a run plays is the same (refA, refB). Nothing on main uses it yet; `dreams.py` will.
 - **Dec 24: one list of the saves that tests begin from, and code that says whether a start is fresh.** Where a test's saves came from stood in three places. Now it stands in `<game>/starts.toml`, read by `known_starts.py`. Each race and trial also writes down which saves it began from.
   - *Simpler:* `python known_starts.py` says which starts a machine has; `python played.py <idea> <game> <start>` says whether the idea was played on those saves before. Before this, 17 of 39 written claims of "fresh" were wrong.
   - *Not only moved:* it never says "fresh" without a record, so for older races it often says "nobody can tell". Races played before this change and after it can't be added up. How a run plays is the same (refA, refB).
