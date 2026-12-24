@@ -1,4 +1,4 @@
-"""--stop-when in real chunks, with a made-up hard spot: what stops one, and that being asked changes nothing."""
+"""What a chunk announces, in real chunks with a made-up hard spot and milestone: what stops one (--stop-when), what is told, and that being asked changes nothing."""
 import os
 import subprocess
 import sys
@@ -12,7 +12,7 @@ import states
 
 START = "cache/col11-bottom.state"
 CHUNK = """
-import itertools, sys
+import dataclasses, itertools, sys
 import go_explore, grading, marks
 asked = itertools.count()
 grading.hard_spots = lambda: {{"the spot": {{"name": "the spot", "looks_past": lambda memory: {looks_past}}}}}
@@ -62,3 +62,17 @@ def test_a_run_stops_when_the_game_is_beaten_and_says_so_unless_it_was_told_to_s
     beaten = "go_explore.BEATEN = type('every place', (), {'__eq__': lambda *_: True})()"
     assert "stopping: the game is beaten" in chunk("False", beaten)[0]
     assert "stopping: --stop-when the spot passed" in chunk("True", beaten)[0]  # asked first: a race told to stop at the escape would miss its pass
+
+
+def test_a_milestone_only_a_kept_save_proves_is_told(chunk):
+    false_again = f"""
+finished, state = go_explore.Explorers.finished, open({START!r}, "rb").read()
+def reaching(self):
+    for worker, segment in finished(self):
+        segment.milestones = {{"a step": (0, state, 1, None)}}
+        yield worker, segment
+go_explore.Explorers.finished = reaching
+go_explore.GAME = dataclasses.replace(go_explore.GAME, milestones={{"a step": lambda memory: True}})
+"""
+    said, _, folder = chunk(changed=false_again, options=())
+    assert "MILESTONE a step" in said and any((folder / "milestones").iterdir())

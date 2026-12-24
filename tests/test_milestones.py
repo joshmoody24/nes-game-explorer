@@ -50,7 +50,7 @@ def noted(monkeypatch, tmp_path, test):
     """(what go_explore notes of a try whose milestone "kraid killed" held from step 5 to its end, the try); test: asked of it afterwards."""
     emulator, found = tried(monkeypatch, {"kraid killed": true_on(range(5, 10 ** 6)), "blip": true_on({3})})
     monkeypatch.setattr(go_explore, "GAME", dataclasses.replace(go_explore.GAME, milestones={"kraid killed": test}))
-    return go_explore.noted_milestones(tmp_path, emulator, found, [], 1234), found
+    return go_explore.Milestones(tmp_path, emulator).told(found, [], 1234), found
 
 
 def test_a_proved_milestone_is_saved_with_a_screenshot_of_its_first_frame(monkeypatch, tmp_path, capsys):
@@ -81,12 +81,19 @@ def test_a_boss_who_dies_with_her_is_no_milestone_and_no_furthest_save(boss, tmp
     killed = MILESTONES[f"{boss} killed"]
     dying = [state for state in dies if killed(emulator.memory(state))]
     assert dying  # else this shows nothing
-    def told(end, *kept):
-        segment = SimpleNamespace(milestones={f"{boss} killed": (0, lives[0], 1, end)}, died=True)
-        return list(go_explore.noted_milestones(tmp_path, emulator, segment, [SimpleNamespace(state=state) for state in kept], 1))
+    def saved(index, state):
+        return SimpleNamespace(index=index, state=state, memory=emulator.memory(state).copy())
+    killing = lambda end: SimpleNamespace(start=0, milestones={f"{boss} killed": (0, lives[0], 1, end)})
+    told = lambda end, *kept: list(go_explore.Milestones(tmp_path, emulator).told(killing(end), [saved(1, state) for state in kept], 1))
     assert [told(state) for state in lives + dying] == [["milestones"]] * len(lives) + [["blips"]] * len(dying)
-    # She dies later in the try, or it is a new game by its end: told now or never, as every later try from the kept save starts with him dead.
+    # She dies later in the try, or it is a new game by its end: the save she left tells it.
     assert told(dying[0], dying[0], lives[0]) == told(None, lives[0]) == ["milestones"] and told(dying[0], dying[0]) == told(None) == ["blips"]
+    # The killing try leaves only a dying save: whoever of its line first keeps one that lasts tells it, and nobody after that.
+    milestones, going_on = go_explore.Milestones(tmp_path, emulator), lambda start: SimpleNamespace(start=start, milestones={})
+    assert list(milestones.told(killing(dying[0]), [saved(1, dying[0])], 1)) == ["blips"]
+    assert milestones.told(going_on(1), [saved(2, dying[0]), saved(3, dying[0])], 2) == milestones.told(going_on(7), [saved(4, lives[0])], 3) == {}
+    assert list(milestones.told(going_on(3), [saved(5, lives[0])], 4)) == ["milestones"]
+    assert milestones.told(going_on(2), [saved(6, lives[0])], 5) == milestones.told(going_on(1), [saved(7, lives[0])], 6) == {}
     def furthest(*saves):
         archive = SimpleNamespace(rooms=SimpleNamespace(order={("room", 0, 0): 1}), active=SimpleNamespace(view=lambda: np.ones(len(saves), bool)), places=[("scroll", 0, 0, 0, 0)] * len(saves),
                                   states=SimpleNamespace(live=lambda i: True), paths=[0] * len(saves), state=saves.__getitem__, routes=SimpleNamespace(buttons=lambda path: b""))

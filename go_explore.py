@@ -456,26 +456,48 @@ def player_settings(emulator, game_start, settings):
     return settings, conventions
 
 
-def noted_milestones(run_dir, emulator, segment, kept, frames):
-    """A try's milestones (explorers.explore) for watch.jsonl. One counts when the try left a state that holds it for good, with the player alive:
-    its last one, or a save it kept (kept: finds.Taken), as later tries start with it done and can't tell it again. Its first frame's state and
-    screenshot go in run_dir/milestones (run.py keeps them past the chunk), so a person can see it happened."""
-    def lasts(name, state):
-        return marks.lasts(emulator, state, lambda memory: GAME.alive(memory) and GAME.milestones[name](memory))
-    proved, blips = {}, {}
-    for name, (step, state, held, end) in segment.milestones.items():
-        if not any(lasts(name, left) for left in (end, *(save.state for save in kept)) if left):
-            blips[name] = held
-            print(f"BLIP {name} at {frames:,} frames: true for {held} steps of a try, then {'the player died, or it was gone, within 3 s' if end else 'false again'}: not counted", flush=True)
-            continue
-        proved[name] = held
-        stem = run_dir / "milestones" / f"{name.replace(' ', '-')}-{frames}"
+class Milestones:
+    """Tells what tries did first on their line (explorers.explore's milestones), each once. It counts when the try left a state that holds it for
+    good, with the player alive: its last one, or a save it kept. Else its kept saves owe it: a try from one starts with it done, so it is told
+    when such a try keeps a save that lasts. What is owed at a chunk's end may go untold; the furthest save shows it."""
+
+    def __init__(self, run_dir, emulator):
+        self.run_dir, self.emulator = run_dir, emulator
+        self.owed = {}  # save -> {name: [what the try saw of it]}, the list shared by all who owe it and emptied once it is told
+
+    def told(self, segment, kept, frames):
+        """A try's milestones and blips for watch.jsonl; kept: the saves it kept (finds.Taken)."""
+        reached = {name: [seen] for name, seen in segment.milestones.items()}
+        proved, blips = {}, {}
+        for name, debt in (self.owed.get(segment.start, {}) | reached).items():
+            if not debt:
+                continue
+            step, state, held, end = debt[0]
+            holding = [save for save in kept if GAME.milestones[name](save.memory)]
+            if any(self._lasts(name, left) for left in ([end] if end and name in reached else []) + [save.state for save in holding]):
+                proved[name] = held
+                shown = self._show(name, state, frames)
+                print(f"MILESTONE {name} at {frames:,} frames: true from step {step} of {'a' if name in reached else 'an earlier'} try for {held} steps: {shown}", flush=True)
+                debt.clear()
+                continue
+            for save in holding:
+                self.owed.setdefault(save.index, {})[name] = debt
+            if name in reached:
+                blips[name] = held
+                print(f"BLIP {name} at {frames:,} frames: true for {held} steps of a try, then {'the player died, or it was gone, within 3 s' if end else 'false again'}: not counted", flush=True)
+        return ({"milestones": proved} if proved else {}) | ({"blips": blips} if blips else {})
+
+    def _lasts(self, name, state):
+        return marks.lasts(self.emulator, state, lambda memory: GAME.alive(memory) and GAME.milestones[name](memory))
+
+    def _show(self, name, state, frames):
+        """Keeps its first frame's state and screenshot in run_dir/milestones (run.py keeps them past the chunk), so a person can see it happened."""
+        stem = self.run_dir / "milestones" / f"{name.replace(' ', '-')}-{frames}"
         stem.parent.mkdir(exist_ok=True)
         stem.with_suffix(".state").write_bytes(state)
-        emulator.load(state)
-        stem.with_suffix(".png").write_bytes(png(emulator.frame(0)))
-        print(f"MILESTONE {name} at {frames:,} frames: true from step {step} of a try{', which died,' if segment.died else ''} for {held} steps: {stem}.png", flush=True)
-    return ({"milestones": proved} if proved else {}) | ({"blips": blips} if blips else {})
+        self.emulator.load(state)
+        stem.with_suffix(".png").write_bytes(png(self.emulator.frame(0)))
+        return stem.with_suffix(".png")
 
 
 def started(args, settings):
@@ -709,7 +731,7 @@ def explore_chunk(explorer, args, run_dir):
     started = last_log = time.perf_counter()
     learned_at = -math.inf  # at once: a resumed archive's supplies are from the last chunk's list
     deadline = started + args.minutes * 60
-    grader = grading.Grader(args.stop_when, archive, emulator)
+    grader, milestones = grading.Grader(args.stop_when, archive, emulator), Milestones(run_dir, emulator)
     def metrics_line(now):
         return {"seconds": round(now - started, 1), "frames": frames, "places": len(archive.index),
                 "frames per second": round(frames / max(now - started, 1e-9)),
@@ -745,10 +767,9 @@ def explore_chunk(explorer, args, run_dir):
                 gaps.extend(segment.gaps)
                 _, number, chosen_at = queued[worker_index].popleft()
                 kept = take_in(archive, emulator, settings, segment, lambda save: keep_note(save, number))
-                if segment.watched or segment.milestones:  # per try: kept saves lose what a dominated save saw (a damaged Kraid that cost missiles)
+                if watched := segment.watched | milestones.told(segment, kept, journal.frames(frames)):  # per try: kept saves lose what a dominated save saw (a damaged Kraid that cost missiles)
                     with open(run_dir / "watch.jsonl", "a") as side:
-                        side.write(json.dumps({"frames": journal.frames(frames)} | segment.watched | noted_milestones(
-                            run_dir, emulator, segment, kept, journal.frames(frames))) + "\n")
+                        side.write(json.dumps({"frames": journal.frames(frames)} | watched) + "\n")
                 confirmed = confirm_acquisitions(pending, segment, kept if archive.paths[segment.start] is not None else [], acquired, archive.rows)
                 for row, b, v in confirmed:
                     journal.acquired(row, b, v, frames)

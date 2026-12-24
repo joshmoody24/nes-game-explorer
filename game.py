@@ -25,7 +25,7 @@ class GameProfile:
     playing_mode: int  # the labels' game mode during play: a save in play stands in the room (area, map y, map x)
     game_over_mode: int  # the labels' game mode once the game is over
     progress: Callable  # memory -> {measure: count}: how far along a save is, compared in this order (higher is further)
-    milestones: dict  # {name: memory -> bool}, such as a boss's death: one counts when a try turns it true and leaves a state where it still is 3 s later (go_explore.noted_milestones, which saves its first frame's state and screenshot)
+    milestones: dict  # {name: memory -> bool}, such as a boss's death: one counts when a try turns it true and leaves a state where it still is 3 s later (go_explore.Milestones, which saves its first frame's state and screenshot)
 
     # How this game describes a save; NES defaults in nes.py
     place: Callable  # (position, scroll, memory, settings) -> where a save is: saves at one place compete (keep.beats)
