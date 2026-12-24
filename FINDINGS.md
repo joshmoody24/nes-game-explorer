@@ -12863,3 +12863,90 @@ Follows "Dreams, second look". Josh decides what it's used for; nothing of it is
 
 **Not tested:** that a run gets further because of a dream (plan: MARKS.md 9, a coin for each named room inside one run; it takes about 36 named rooms to see 4x, a dream names 4-10); any other item with turns; turns first and depth after; actions.
 401 counted wins are kept with their states (unit, ~/explorer/work/dreams/wins.sqlite); each stands on its cell 3 s later.
+
+## A bar that grows with the bytes asked (proven at 1,000 x asked to 1): MISSES ITS MARKS; it cleans grown Metroid, little else, and on this scale nothing stops 1004 and 1020 (Dec 23 ~18:00; tag: stored logs and archives judged again, marks first, 2 seeds; branch honest-supplies, not merged; ~/metroid-work/honest-supplies/MARKS.md)
+
+| mark, for each game, with and without --proven-stays | result |
+|---|---|
+| 1. at most a quarter of the junk proofs | missed, but in Metroid without the option (4 to 1; stored starts 216 to 7) |
+| 2. no real supply lost at a run's last judging | missed: missiles in OR3 at 60M, one of two seeds; Zelda's bombs at Z1 840M, both; Mario's power in one run, one seed; 29 of 3,942 in the stored logs |
+| 3. 9 in 10 real proofs at the same judging or the next | met in Metroid and Zelda; missed in Mario with the option (7 of 8). None may be more than two judgings late: can't say, the lost ones end there |
+| 4. junk proven in at most 1 judging in 20 | met in Zelda with the option and in Metroid without it; missed elsewhere |
+
+**Archives cut from stored runs as they grew, and saved starts, each judged again**
+
+| game | --proven-stays | judgings | bytes asked so far, mean | junk proven, bytes summed over judgings: bar 1,000 | same: bar 1,000 x asked | judgings with any: bar 1,000 | same: bar 1,000 x asked | real supplies proven, summed over judgings: bar 1,000 | same: bar 1,000 x asked | of those bar 1,000 proves: judgings later with 1,000 x asked |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Metroid | no | 66 | 99 | 4 | 1 | 4 (6%) | 1 (2%) | 93 | 93 | 0: 49 |
+| Metroid | yes | 66 | 303 | 21 | 11 | 18 (27%) | 9 (14%) | 93 | 92 | never: 1, 0: 48 |
+| Zelda | no | 70 | 38 | 7 | 6 | 7 (10%) | 6 (9%) | 54 | 52 | never: 2, 0: 20 |
+| Zelda | yes | 70 | 124 | 7 | 4 | 4 (6%) | 3 (4%) | 54 | 52 | never: 2, 0: 20 |
+| Mario | no | 44 | 65 | 35 | 26 | 24 (55%) | 20 (45%) | 22 | 19 | 0: 8, 1: 2 |
+| Mario | yes | 44 | 168 | 22 | 13 | 20 (45%) | 12 (27%) | 18 | 15 | never: 1, 0: 6, 1: 1 |
+
+**When real supplies are first proven, runs judged from 1M frames on**
+
+| game | supply | --proven-stays | run x seed that prove it with bar 1,000 | first proven at the same judging with 1,000 x asked | later or not: run, seed, M frames with bar 1,000 -> with 1,000 x asked |
+|---|---|---|---|---|---|
+| Metroid | energy | no | 8 | 8 | none |
+| Metroid | energy | yes | 8 | 8 | none |
+| Metroid | missiles | no | 7 | 7 | none |
+| Metroid | missiles | yes | 7 | 6 | OR3 1: 60.2 -> not |
+| Mario | lives | no | 4 | 3 | smb-main-1 1: 4.4 -> 9.8 |
+| Mario | lives | yes | 2 | 2 | none |
+| Mario | power | no | 6 | 5 | smb-main-2 1: 2.4 -> 7.9 |
+| Mario | power | yes | 6 | 4 | smb-main-2 1: 2.4 -> 7.9, smb-main-2 2: 2.4 -> not |
+| Zelda | hearts | no | 12 | 12 | none |
+| Zelda | hearts | yes | 12 | 12 | none |
+
+**Every stored log of today's judge** (without --proven-stays: Metroid's by the number of bytes asked, under 200; a few of the others may have had it)
+
+| game, start | runs | judgings | judgings with junk proven: bar 1,000 | same: bar 1,000 x asked | real supplies proven at a run's last judging: bar 1,000 | of these not proven with bar 1,000 x asked |
+|---|---|---|---|---|---|---|
+| metroid, from a start | 1631 | 2194 | 214 (9.8%) | 7 (0.3%) | 3012 | 23 |
+| metroid, from power-on | 208 | 1001 | 256 (25.6%) | 127 (12.7%) | 208 | 0 |
+| smb, from a start | 35 | 54 | 41 (75.9%) | 39 (72.2%) | 2 | 0 |
+| smb, from power-on | 107 | 184 | 68 (37.0%) | 48 (26.1%) | 40 | 4 |
+| zelda, from a start | 277 | 590 | 340 (57.6%) | 326 (55.3%) | 424 | 2 |
+| zelda, from power-on | 315 | 1283 | 467 (36.4%) | 404 (31.5%) | 256 | 0 |
+
+- The bar treats junk as lucky. The junk that still passes answers yes for real, again and again: SELECT lowers Zelda's 224 (12 of 12, 15 of 15 moments), B its 1622, and with less of Mario's 1764 play goes worse at 9 to 17 of 24.
+- **Why 1004 and 1020 score so high.** Firing really does lower them. In a new Kraid fork both stood at +21 for two judgings; judged again, three seeds at each of the two:
+
+| byte | judgings where a question stood above +4, of 6 | log odds as counted | log odds, one answer a save | log odds, one answer a start save | tries that lowered it | tries that raised it |
+|---|---|---|---|---|---|---|
+| energy | 6 | +44 to +44 | +37 to +42 | +16 to +22 | 2323 | 20 |
+| missiles | 6 | +15 to +24 | +14 to +22 | +6 to +12 | 1517 | 15 |
+| 1004 | 6 | +10 to +21 | +9 to +14 | +4 to +8 | 490 | 120 |
+| 1020 | 3 | +18 to +18 | +13 to +15 | +5 to +6 | 164 | 33 |
+
+  Copies are part of it, but no cure: with one answer for each start save the two fall to where missiles fall, and still overlap. Twenty-four answers are one true fact asked 24 times.
+- **Rises** tell 1004 and 1020 from energy and missiles, but not every junk byte (1115), and in Mario real supplies are raised as often as junk. No gap, so no rule was built:
+
+| game | byte | real or junk | share of tries that raised it, lowest and highest judging with 20+ tries |
+|---|---|---|---|
+| Metroid | energy | real | 0.0% to 11.4% |
+| Metroid | missiles | real | 0.0% to 2.2% |
+| Metroid | 1002 | junk proven | 25.8% to 25.8% |
+| Metroid | 1004 | junk proven | 14.9% to 24.0% |
+| Metroid | 1020 | junk proven | 12.0% to 23.4% |
+| Metroid | 1115 | junk proven | 0.0% to 5.0% |
+| Metroid | 1649 | junk proven | 9.1% to 9.1% |
+| Mario | lives | real | 13.1% to 82.7% |
+| Mario | power | real | 0.0% to 54.5% |
+| Mario | 1764 | junk proven | 0.0% to 26.7% |
+| Zelda | bombs | real | 0.0% to 0.0% |
+| Zelda | hearts | real | 0.0% to 12.1% |
+| Zelda | keys | real | 0.0% to 0.0% |
+| Zelda | rupees | real | 0.0% to 0.0% |
+
+- **What a false supply cost** (F4's errands trial, 986, 1002 and 1018 counted as strength; from its facts). Ties count as no stronger. That these tries lost it the race isn't shown: the plain arm differs in more than this.
+
+| arm | live saves no stronger than one kept there before, but for the false supply | tries begun from such since the first false proof | tries since then from saves plainly weaker than one before |
+|---|---|---|---|
+| errands | 45.9% | 64.4% | 5.4% |
+| errands' choice only | 49.8% | 74.1% | 4.7% |
+| plain | no false proof | no false proof | no false proof |
+
+- **Ordinary runs:** main reads "proven" only with --proven-stays. refA and refB are unchanged. refB played with --proven-stays gives the same saves and lists under both bars (old-bar 24966 saves f81237461d64d918 6 hoard lists ed207bec6e48a563 asked 307 proven [263, 4217]; new-bar 24966 saves f81237461d64d918 6 hoard lists ed207bec6e48a563 asked 307 proven [263, 4217]).
+- Not judged: P1, OR3 and P4 past the starts named; four Zelda runs broke off at their fourth cut (starts.extract finds saves whose routes don't lead back; cause not looked for); F1 stopped at 25M by its time limit. The seeds of a cut share its saves, so they are no separate runs.

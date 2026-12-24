@@ -58,7 +58,7 @@ Numbers and reports are in FINDINGS.
 ## Waiting for something else
 
 - **Prove a supply by lending it** (J: dreaming): fails as a general second question (Zelda and Mario: 8 of 16 real cases kept, 7 of 22 junk stopped). Left: ask only the bytes a button spends whether their last one is missed, on
-  junk it hasn't seen; and mend the judge's "less of it", which sets missiles to 0 and gets 255. Waits for the higher bar's verdict.
+  junk it hasn't seen; and mend the judge's "less of it", which sets missiles to 0 and gets 255. The higher bar (branch honest-supplies) missed its marks and won't do this alone: what still passes answers yes for real (FINDINGS "A bar that grows"). Its recorded judgings are kept to test on.
 - **What a supply is worth against another** (J: learned value): measure it by lending, 30 energy against 30 missiles. Waits for a clean list of supplies.
 - **A trained player for short trips** (J): the one thing it did better was shortening a route, 367 steps to 67. Waits until trips are the cost.
 - **Worth = work saved; lean saves; space saves by difficulty** (J, Dec 21). Waits for the keep rule.
