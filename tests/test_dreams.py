@@ -19,7 +19,15 @@ BYTES = 20
 WALL, BEHIND = 5, 7
 RIGHT, LEFT, B = (button_mask(name) for name in ("RIGHT", "LEFT", "B"))
 ALL = {byte: np.arange(1, 10) for byte in range(1, BYTES)}  # what may be lent: anything but where she is
+MOST = 400
 FRAMES = []  # every frame the world played
+
+
+@pytest.fixture(autouse=True)
+def short_tries(monkeypatch):
+    """The wall is one step away: a few buttons will do."""
+    monkeypatch.setattr(dreams, "STEPS", 40)
+    monkeypatch.setattr(dreams, "BATCH", 100)
 
 
 class World(NamedTuple):
@@ -66,7 +74,7 @@ def opened(memory):
     return memory[X] >= BEHIND
 
 
-def asked(gives, kind="which", offers=(ALL,), starts=20, together=1, opened=opened, most=2000, seed=1, **world):
+def asked(gives, kind="which", offers=(ALL,), starts=20, together=1, opened=opened, most=MOST, seed=1, **world):
     saves = tuple(Start(k // together, World((WALL - 1, 0, 0, 0, k, *[0] * (BYTES - 5)), gives, **world)) for k in range(starts))
     FRAMES.clear()
     row = dream(Question(kind, "a pretend wall", saves, opened, "the world itself", offers, most), seed)
@@ -115,7 +123,7 @@ def test_a_wall_that_opens_by_itself_needs_nothing():
 
 def test_a_wall_that_never_opens_is_silent_and_says_no_need():
     row = asked(lambda m: False)
-    assert row.said == SILENT and not row.maybes and row.tries == 2000 and row.wins == 0
+    assert row.said == SILENT and not row.maybes and row.tries == MOST and row.wins == 0
 
 
 def test_who_doesnt_stay_there_didnt_get_there():
