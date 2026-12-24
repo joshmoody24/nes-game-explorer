@@ -13084,3 +13084,16 @@ Built: `--errands` alone keeps, beside today's saves, every one that nobody at i
 - **The real start, without --proven-stays:** energy and missiles proven, nothing else. Strong lines pressed again: 20 of 30 finds kept in the lift's column, 10 of 30 by today's rule. 724 of 3,772 errands began from sleeping saves, 0 of 8,084 ordinary tries. Live saves 202,829 against 187,372. Speed not judged (45,000 against 82,000 frames a second on a busy machine, my counting inside).
 - **A junk supply:** on P1's saves energy and missiles give 2.20x the live saves; one more listed byte wrongly proven, 12 tried, 2.20-2.37x. The bytes --proven-stays let in (1004, 1020) aren't listed there. TWO_BOSSES with two junk bytes proven: 144 to 207 tries without the rule, 150 to 193 with it, live saves 117 to 223.
 - **A limit of errands:** a room that only richer saves have entered counts as locked, so nobody poorer is sent there.
+
+## Audit (Dec 23 ~18:50) — acting on
+
+Read-only. Its main points and what follows:
+
+- **The OR3 test at 200M can't credit the learned action as set up.** Own habits pass 0 of 8,000 there, so beating main only shows that main is stuck. ACTING: the rival has the same freedom (--odd-tries, and the action's buttons apart); why saves at the spot fell from 122 to 85 is looked into first.
+- **576 v 116 v 277 is the kindest row** (20 missiles lent, an action cut from P1's own later play). The fair one: OR3's real missiles, 359 v 63 even odds v 174 buttons apart. With 5 lent, 134 v 108 at P1 and WHEN adds nothing.
+- **Red doors, 15 of 16, was noticed afterwards.** Fresh seeds with a mark look good (14 of 14 so far), at the same eight doors and only their start rooms. Whole dreams decide.
+- **--item-age has no valid check for harm.** ACTING: off against on from power-on, frames to the first items, before the next long run.
+- **Polishing has begun:** 1,900 more lines of code and 1,500 of tests since 12:50. ACTING: the test tools are frozen, except for faults that change a verdict.
+- **Start the next long run soon,** as a progress run, with stop rules written down and the full suite and refcheck clean on its commit. Josh decides: long runs are paused.
+- **IDEAS.md was behind** on actions, dreaming, the map, position and --item-age. DONE. Not moved: a burst of tries for a rare find (next through `trial`), unusual and pushable, a learned START, give up and come back.
+- **Leftovers.** DONE: a file search that had held a unit core for 2 hours, and seven dead waiters on three machines. ACTING: about 14 GB of scratch memory on two machines, once the disk copies are checked; branches a day old.
