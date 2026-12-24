@@ -8,6 +8,7 @@ import zlib
 import numpy as np
 import pytest
 
+import explorers
 import go_explore
 import facts
 import hoard
@@ -400,6 +401,13 @@ def test_a_child_run_drops_an_item_byte_its_parent_drops(tmp_path):
 def all_off():
     """A policy with every option off, and the keep rule the code runs."""
     return go_explore.Policy(**{f.name: False for f in dataclasses.fields(go_explore.Policy) if f.name != "keep_rule"})
+
+
+def test_every_option_of_how_a_try_plays_is_in_the_policy():
+    """One left out isn't noted, and a later chunk without it isn't refused: --skills was (Dec 23)."""
+    options = {f.name for f in dataclasses.fields(explorers.Settings)} - set(explorers.FOUND_IN_PLAY)
+    never_noted = {"steps_per_segment"}  # no run has used another; every policy pinned so far would now be refused
+    assert options - {f.name for f in dataclasses.fields(go_explore.Policy)} == never_noted
 
 
 @pytest.mark.parametrize("dropped, resumes", [(False, True), (0, True), (None, True), (True, False), (3, False)])
