@@ -3,6 +3,7 @@ import dataclasses
 import json
 import pickle
 import zlib
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -17,7 +18,7 @@ import wall
 from archive import Archive
 from explorers import Settings
 from game_position import Axis, Follower, Model
-from hoard import new_tally
+from hoard import count, new_tally
 from states import Store
 
 RAM = 2048
@@ -147,6 +148,37 @@ def test_a_run_from_anothers_saves_keeps_its_model_unless_told(tmp_path, flags, 
     assert asked("--facts", str(file), "--start-saves", str(source), *flags)[1].game_position == model
 
 
+ZELDAS = game_position.read((Path(__file__).parents[1] / "zelda/position.txt").read_text()).text()
+
+
+@pytest.mark.parametrize("name, model", [("zelda", ZELDAS), ("metroid", ""), ("smb", "")])
+def test_a_new_run_goes_by_the_bytes_where_long_runs_by_them_held_up(monkeypatch, name, model):
+    monkeypatch.setenv("EXPLORER_GAME", name)
+    assert asked()[1].game_position == model
+    assert asked("--game-position", "")[1].game_position == ""
+
+
+@pytest.mark.parametrize("policy", [{"place_grain": 1.0}, {"place_grain": .5, "game_position": ""}, {"place_grain": 1.0, "game_position": FLIPS.text()}])
+def test_an_older_zelda_run_goes_on_as_it_was(tmp_path, monkeypatch, policy):
+    """Resumed, forked, looked at or taken saves from, without a word about places: never by what new runs have."""
+    monkeypatch.setenv("EXPLORER_GAME", "zelda")
+    connection = facts.connect(tmp_path / "facts.sqlite")
+    policy = policy | {"keep_rule": go_explore.keep.RULE, "keep_saves": go_explore.KEEP_SAVES}
+    run = facts.new_run(connection, "a run", name="a run", policy=policy)
+    of_run = ("--facts", str(tmp_path / "facts.sqlite"))
+    fork.fork(connection, run, tmp_path / "fork.sqlite", "a fork", "test", [])
+    for flags in (["--resume", str(run), *of_run], ["--start-saves", str(run), *of_run], wall.flags_of(policy), ["--resume", str(run), "--facts", str(tmp_path / "fork.sqlite")]):
+        settings = asked(*flags)[1]
+        assert (settings.place_grain, settings.game_position) == (policy["place_grain"], policy.get("game_position", ""))
+        go_explore.check_places(connection, run, settings)
+
+
+def test_a_run_that_noted_no_policy_resumes_by_dead_reckoning(tmp_path, monkeypatch):
+    monkeypatch.setenv("EXPLORER_GAME", "zelda")
+    run = facts.new_run(facts.connect(tmp_path / "facts.sqlite"), "an old one")
+    assert asked("--facts", str(tmp_path / "facts.sqlite"), "--resume", str(run))[1].game_position == ""
+
+
 @pytest.fixture
 def source(tmp_path):
     """(connection, run) of a run whose saves stand, by the bytes, at screens 3, 3, between two, 4 and in a cave under 4."""
@@ -186,6 +218,22 @@ def test_the_saves_an_import_doesnt_hold_at_its_end_are_all_counted(source):
     new = go_explore.imported(connection, MemoryOnly, Settings(game_position=FLIPS.text()), Archive(states=Store(connection), run=run + 1), run, rows={0, 1, 2, 3, 9})
     assert list(new.came_from.values()) == [0, 1, 3] and np.count_nonzero(new.archive.active.view()) == 1
     assert dict(new.lost) == {"no longer live there": 1, "without a row in its facts": 1, "beaten by another of them at their place": 2}
+
+
+@pytest.mark.parametrize("asked, rooms", [
+    ({"game_position": FLIPS.text()}, 1),  # held in one of its rooms: the other two spelled the same ground otherwise
+    ({}, 2), ({"place_grain": 0.5}, 2)])  # its rooms are the source's
+def test_a_supplys_rooms_are_counted_under_one_way_to_name_them(source, asked, rooms):
+    """The source's names were kept beside the new ones, so a byte seen in one room passed as seen in two (code review Dec 24)."""
+    connection, run = source
+    tally = new_tally(np.zeros(0x2800, np.uint8))
+    for screen in (0, 1):
+        count(tally, None, np.frombuffer(memory_of(0x2800, ITEM=7), np.uint8), ("room", screen, 0))
+    with connection:
+        connection.execute("UPDATE tallies SET tally = ? WHERE run = ?", (zlib.compress(pickle.dumps(tally)), run))
+        connection.execute("UPDATE states SET state = ? WHERE row = 3", (states.pack(memory_of(0x2800, PAGE=4, ITEM=7)),))
+    archive = go_explore.imported(connection, MemoryOnly, Settings(**asked), Archive(states=Store(connection), run=run + 1), run).archive
+    assert sum(bool(away[ITEM]) for away in archive.tally["away"].values()) == rooms
 
 
 def test_an_imported_save_gets_the_place_a_try_gives_it(source):

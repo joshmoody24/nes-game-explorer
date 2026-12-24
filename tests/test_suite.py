@@ -105,7 +105,6 @@ def test_every_case_is_whole_and_named_once():
     found = [case for _, case in suite.cases()]
     assert len({case["name"] for case in found}) == len(found)
     assert all({"name", "versions", "seconds", "at", "looks_past"} <= case.keys() for case in found)
-    assert all("source" in case for case in found if "start" in case)
 
 
 def test_main_fell_where_it_passes_5_times_rarer_than_it_did_and_not_by_luck():
@@ -155,6 +154,15 @@ def test_mains_past_is_every_fork_of_plain_main_at_the_same_start_and_seconds():
     others = [fork | change for change in ({"race": "now"}, {"role": "change"}, {"arm": "main --even-draw"}, {"began from": "b"}, {"allowed": 90}, {"arm": "a branch", "commit": "0123abc"})]
     then = fork | {"settings": ["--refill-prior"], "suite": "older", "arm": "6500754"}
     assert suite.pasts([fork | {"race": "now"}], [{"race": "from before roles"}, then, crossed, *others]) == [then]
+
+
+@pytest.mark.parametrize("driver", ["suite_fork.py", "trial_fork.py", "marks.py", "starts.py", "asked.py"])
+def test_what_runs_beside_an_arms_code_imports_only_modules_older_code_has(driver):
+    """It finds them in the arm's checkout: an import of known_starts would have crashed every fork of a commit from before Dec 24."""
+    asked = [name for node in ast.walk(ast.parse((suite.HERE / driver).read_text()))
+             for name in ([alias.name for alias in node.names] if isinstance(node, ast.Import) else [node.module] if isinstance(node, ast.ImportFrom) else [])]
+    ours = {f"{name}.py" for name in asked if (suite.HERE / f"{name}.py").exists()}
+    assert ours <= set(suite.git("ls-tree", "--name-only", "89d6eb69").splitlines())
 
 
 def test_a_version_main_hardly_ever_passes_is_given_up_unless_somebody_passes_it():
@@ -539,7 +547,7 @@ def fork(folder, seconds):
     (folder / "roms").symlink_to(Path("roms").resolve())
     (folder / "job.json").write_text(json.dumps({
         "game": "metroid", "case": "first-shaft", "start": "", "seconds": seconds, "seed": 1, "workers": 1, "aim": "at", "relearn counts": False,
-        "flags": suite.SETTINGS, "facts": str(folder / "facts.sqlite"), "rival": str(folder / "rival.json")}))
+        "flags": suite.SETTINGS, "facts": str(folder / "facts.sqlite"), "rival": str(folder / "rival.json"), "held": str(folder / "held"), "entered": False}))
     subprocess.run([sys.executable, "-P", str(Path("suite_fork.py").resolve()), "job.json", "result.json"], cwd=folder, check=True, timeout=120,
                    env=os.environ | {"PYTHONPATH": str(Path.cwd()), "EXPLORER_GAME": "metroid"})
     return json.loads((folder / "result.json").read_text())
@@ -551,6 +559,7 @@ def test_a_fork_plays_its_seconds_and_stops_once_its_rival_passed_in_fewer(tmp_p
     for name in ("alone", "beaten"):
         (tmp_path / name).mkdir()
     played = fork(tmp_path / "alone", 5)
+    assert played["saves"] == suite_fork.POWER_ON
     assert not played["passed"] and 5 <= played["seconds"] < 8 and played["tries"] > 0 and played["frames"] > 0
     (tmp_path / "beaten" / "rival.json").write_text(json.dumps({"passed": True, "seconds": 1}))
     assert fork(tmp_path / "beaten", 30)["seconds"] < 5

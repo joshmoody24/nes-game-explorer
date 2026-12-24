@@ -54,6 +54,7 @@ from suite_fork import module_from
 
 asked = module_from(Path(__file__).resolve().parent / "asked.py", "wall_asked")  # with --code the marks may be newer than the run's own
 words, says = asked.words, asked.says
+placed_as = module_from(Path(__file__).resolve().parent / "suite_fork.py", "wall_suite_fork").placed_as
 GAME = game.current()
 ARMS = {"own": "their own habits", "odd": "--odd-tries", "even": "even odds", "lent": "own habits, supplies lent", "cut": "own habits, supplies cut"}
 GOAL, GROUND = "the goal", "new ground"
@@ -245,6 +246,8 @@ def as_the_run_plays(connection, run, options, supplies_named):
         notes.append(f"the run played with {', '.join(missing)}, which this code doesn't have: --code <the run's checkout>")
     args, settings = go_explore.parse_arguments(["wall", *flags_of(policy), *options])
     listed = facts.latest_hoarding(connection, run)[1]
+    if not hasattr(supplies.Evidence, "proven"):
+        raise SystemExit(f"{Path(supplies.__file__).parent} is too old for this wall.py: its judge can't say what is proven (before Dec 23). Use the wall.py of that checkout's own time")
     here, before = proven_in(connection, run), proven_before(connection, run)
     if before - here:
         notes.append(f"proven in the run it comes from, not in this one: {', '.join(map(named, map(str, sorted(before - here))))}")
@@ -252,8 +255,13 @@ def as_the_run_plays(connection, run, options, supplies_named):
         notes.append("no supply is proven: who is strong is told by items alone, and none is lent or cut (--supplies names them)")
     if "+," in f"{listed}," and not hasattr(hoard, "PROVEN"):
         raise SystemExit("this run's hoard list marks its proven supplies, and this code can't read that: --code <the run's checkout>")
-    if hasattr(hoard, "PROVEN") and options and policy_marks_proven(args):
-        listed = hoard.marked(listed, set(map(str, here)), hoard.PROVEN)
+    if options and getattr(args, "proven_health", False):
+        listed = hoard.marked(listed, set(map(str, here)))
+    if getattr(settings, "learn_skills", False):  # an older checkout (--code) has no skills
+        import learned_skills
+        settings = dataclasses.replace(settings, skills=learned_skills.together(facts.skills(connection, run)))
+        if not settings.skills:
+            notes.append("the run knows no skill yet, so its tries press none: they play without --learn-skills")
     settings, _ = go_explore.player_settings(workers.emulator(), GAME.start_game(workers.emulator()), dataclasses.replace(settings, hoard_list=listed))
     rule = go_explore.policy_of(args).keep_rule if options else last_rule(connection, run, policy)
     return settings, rule, sorted(map(int, supplies_named)) or sorted(here | before), notes
@@ -265,18 +273,15 @@ def known_options():
 
 def flags_of(policy):
     """The go_explore flags that make tries and places as under policy, for this code or the older one of --code."""
-    if policy.get("game_position") and "game_position" not in known_options():
-        raise SystemExit("this run's places go by the game's own position bytes, and this code can't read those: --code <the run's checkout>")
-    fields, flag = {f.name for f in dataclasses.fields(go_explore.Policy)}, lambda name: f"--{name.replace('_', '-')}"
-    placed = [part for name in getattr(go_explore, "PLACED_BY", ("place_grain",)) if name in policy for part in (flag(name), str(policy[name]))]
-    return [flag(name) for name, on in policy.items() if on is True and name in fields] + placed
+    fields = {f.name for f in dataclasses.fields(go_explore.Policy)}
+    return [f"--{name.replace('_', '-')}" for name, on in policy.items() if on is True and name in fields] + placed_as(policy)
 
 
 def proven_in(connection, run):
     """The bytes a run's judge proved to be supplies: marked so in its hoard list, or by its evidence."""
     listed, evidence = facts.latest_hoarding(connection, run)[1], facts.evidence(connection, run).get("supply_verdicts")
     return ({int(entry[:-1]) for entry in listed.split(",") if entry.endswith("+")}
-            | {int(key) for key, odds in (evidence[1].items() if evidence else ()) if np.max(odds) >= supplies.SURE})
+            | set(map(int, supplies.Evidence(*evidence).proven() if evidence else ())))
 
 
 def proven_before(connection, run):
@@ -284,10 +289,6 @@ def proven_before(connection, run):
     energy so (FINDINGS Dec 23)."""
     parent = facts.parent_run(connection, run)
     return set() if parent is None else proven_in(connection, parent) | proven_before(connection, parent)
-
-
-def policy_marks_proven(args):
-    return getattr(args, "proven_health", False) or getattr(args, "keep_unmatched", False)
 
 
 def last_rule(connection, run, policy):

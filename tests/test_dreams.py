@@ -312,3 +312,13 @@ def test_who_needs_none_of_it_leaves_the_need_as_it_was():
 def test_less_may_be_lent_where_more_isnt_better():
     question = Question("opens", "", (), opened, "", ({SHOTS: np.array([3])},), MOST)
     assert dreams.drawn(question, np.random.default_rng(1), [6] * BYTES) == {SHOTS: 3} and dreams.drawn(question._replace(more=True), np.random.default_rng(1), [6] * BYTES) == {}
+
+
+def test_a_need_is_only_brought_down_where_more_is_better():
+    """A save with 5 got through as it was, one win says 8: where more needn't be better, 5 says nothing about 8. Nobody through with it: nothing is known to be used up."""
+    saves = tuple(Start(k, World((WALL - 1, 0, 5, 0, k, *[0] * 15), lambda m: True)) for k in range(9))
+    question = Question("which", "", saves, opened, "", (ALL,), MOST)
+    win = dreams.Win(0, True, {SHOTS: (5, 9, 8)}, False)
+    assert dreams.compared(question, 1, {SHOTS}, [win], 90, map).least == {SHOTS: 8}
+    shut = question._replace(starts=tuple(start._replace(world=start.world._replace(gives=lambda m: False)) for start in saves))
+    assert dreams.compared(shut, 1, {SHOTS}, [win], 90, map).spent == {SHOTS: 0}
