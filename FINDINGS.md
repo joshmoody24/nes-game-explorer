@@ -13413,7 +13413,7 @@ Corrected on the way: "2 passes in 41 forks" is the first shaft from OR3's archi
 | 100 steps | 631 | 190 |
 
 - **Learning, mended:** pieces are cut, learned and checked in rooms of their own, random buttons are as many as the piece's, a condition must hold in more rooms than luck gives. The action stayed the same at heart in 6 of 6 learnings (SELECT, B; B when on, OR3's after a wait), the rare conditions in front change with the seed.
-- **From power-on, no help** (one run): after about 25 minutes it had "SELECT, B" by itself (65% of the saves of 10 new rooms, random buttons 16%). It had found it earlier and refused it for working in only 28%: mostly saves where no buttons could fire. Those no longer count.
+- **From power-on, no help** (one run): missiles were a proven supply after 23M frames, and after 90M it had "wait 6, B when byte 1632 is 24, else SELECT, B" by itself (65% of the saves of 10 new rooms, random buttons 16%). It had found it once before and refused it for working in only 28%: mostly saves where no buttons could fire. Those no longer count.
 - **Energy gets no action** in 4 of 4 learnings, but narrowly: it passed one of the two bars twice.
 - **Not shown:** that a whole archive gains by the clock that starts again; the action against its buttons apart head to head (`trial`, trial-apart-*.toml, started); the price away from doors.
 - **Live equals replayed with skills on:** the power-on run killed (kill -9) in mid-chunk came back with the archive it had held at the last boundary, 295,604 saves, 15,518 live, the same fingerprint (5af0e6888c40555a).
