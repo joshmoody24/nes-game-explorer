@@ -95,7 +95,7 @@ class _Packer:
 
     def _start(self):
         """Goes on from what the database holds: its newest dictionary, and a sample of its live states."""
-        newest = _database().execute("SELECT data FROM dictionaries ORDER BY rowid DESC LIMIT 1").fetchone()
+        newest = _database().execute("SELECT data FROM dictionaries ORDER BY trained_at DESC LIMIT 1").fetchone()
         self._adopt(zstd.ZstdCompressionDict(newest[0]) if newest else None)
         rows = [row for row, in _database().execute("SELECT rowid FROM states")]
         self.seen = len(rows)

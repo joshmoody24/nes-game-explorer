@@ -134,3 +134,19 @@ def test_a_state_packed_for_another_database_unpacks_from_that_one(tmp_path, mon
     monkeypatch.setattr(states, "_decompressors", states._Decompressors())  # as in another process
     assert states.unpack(packed) == raws[0]
     states.use(None)
+
+
+def test_a_new_process_packs_with_the_dictionary_trained_last(tmp_path):
+    """Their ids, hashes of what they hold, stood in for their order: resumed runs packed with an early one, their states up to 1.8x as large (Dec 23)."""
+    def trained(seed):
+        parts = np.random.default_rng(seed).integers(0, 256, (10, 50), np.uint8)
+        raws = [b"".join(parts[k].tobytes() for k in np.random.default_rng(i).integers(0, 10, 40)) for i in range(30)]
+        return states.zstd.train_dictionary(4000, raws)
+    early, last = sorted((trained(1), trained(2)), key=lambda one: -one.dict_id())
+    connection = facts.connect(tmp_path / "facts.sqlite")
+    with connection:
+        connection.executemany("INSERT INTO dictionaries (id, trained_at, data) VALUES (?, ?, ?)",
+                               [(one.dict_id(), at, one.as_bytes()) for one, at in ((early, "2026-12-01T00:00:00"), (last, "2026-12-02T00:00:00"))])
+    states.use(connection)
+    assert states.zstd.get_frame_parameters(states.pack(b"a state")).dict_id == last.dict_id()
+    states.use(None)
