@@ -46,8 +46,8 @@ def test_missiles_that_leave_the_list_are_said_at_once_and_until_they_are_back()
     second = held.table(a, 2e6, first)
     third = held.table(a, 3e6, json.loads(json.dumps(second)))
     assert loud(first) == []
-    off = "  missiles: OFF THE LIST since 2M, not counted (once 40 saves)"  # not "0 held": the saves may still have them
-    assert off in held.said(second) and off in held.said(third) and loud(second) == loud(third) == []
+    assert loud(second) == loud(third) == ["missiles: OFF THE LIST, not counted (once 40 saves)"]  # not "0 held": the saves may still have them
+    assert "  NEARLY GONE since 2M: missiles: OFF THE LIST, not counted (once 40 saves)" in held.said(third)
     a.rehoard(LISTED, np.full((40, 1), 5))
     back = held.table(a, 4e6, third)
     assert loud(back) == [] and "OFF" not in "".join(held.said(back)) and back["held"]["missiles"]["1+"] == [40, 40, None]
@@ -57,16 +57,20 @@ def test_a_byte_read_another_way_now_is_no_loss():
     a = archive([(3, 1, 5, 10)] * 40, hoard_list=f"{ENERGY},4216&1,{MISSILES},{ROOM}")
     first = held.table(a, 1e6)
     a.rehoard(f"{ENERGY},4216&255,{ROOM}", np.full((40, 1), 1))  # a counter now; and the missiles leave
-    assert loud(held.table(a, 2e6, first)) == [] and [line for line in held.said(held.table(a, 2e6, first)) if "OFF" in line and "bombs" in line] == []
+    assert loud(held.table(a, 2e6, first)) == ["missiles: OFF THE LIST, not counted (once 40 saves)"]  # and no word of the bombs
 
 
-def test_a_tenth_left_is_said_and_a_little_more_is_not():
+def test_a_tenth_left_is_said_quietly_then_loudly_and_a_little_more_is_not():
     a = archive([(3, 0, 5, 10)] * 100)
     first = held.table(a, 1e6)
     lose(a, range(90))
     assert loud(held.table(a, 2e6, first)) == []
     lose(a, [90])
-    assert set(loud(held.table(a, 2e6, first))) == {"missiles 1+: 9 held, once 100", "missile room 1+: 9 held, once 100", "energy (1 is ten, 16 a full tank) 1+: 9 held, once 100"}
+    second = held.table(a, 2e6, first)
+    assert loud(second) == [] and "  nearly gone now: missiles 1+: 9 held, once 100" in held.said(second)
+    third = held.table(a, 3e6, second)
+    assert "  NEARLY GONE since 2M: missiles 1+: 9 held, once 100" in held.said(third) and not any("now" in line for line in held.said(third))
+    assert set(loud(third)) == {"missiles 1+: 9 held, once 100", "missile room 1+: 9 held, once 100", "energy (1 is ten, 16 a full tank) 1+: 9 held, once 100"}
 
 
 def test_strong_saves_are_missed_by_amount_by_item_and_by_room_though_weak_ones_abound():
@@ -211,3 +215,13 @@ def test_pressing_in_blocks_is_pressing_at_once():
     assert whole["UP"][0] and 0 < whole["UP"].mean() < 1
     for k in (1, 9_999, 10_000, 24_999):
         assert all(whole[button][k] == one[0] for button, one in explorers.pressing(styles[k:k + 1]).items())
+
+
+def test_a_button_few_still_press_is_loud_a_chunk_later():
+    a, choices = archive([(3, 0, 5, 10)] * 100), np.array(actions(True)[:pickable(actions(True))])
+    for i in range(95):
+        a.styles[i] = np.where(choices & button_mask("UP"), -9, 0).astype(np.float16).tobytes()
+    first = held.table(a, 1e6)
+    said = "UP: pressed by the lines of 5 of 100 saves"
+    assert loud(first) == [] and f"  nearly gone now: {said}" in held.said(first)
+    assert loud(held.table(a, 2e6, held.plain(first))) == [said]

@@ -34,10 +34,10 @@ def trusted(archive):
 def table(archive, frames, before=None, emulator=None, reached=None):
     """What the archive's live saves hold, before being the table until now; plain data, as the run's outcome keeps it:
     "held": {supply, item or milestone: {how much, and among whom: [saves (or rooms; None: not counted, as it is off the hoard list), the most so far,
-    the frames since when it is nearly gone or not counted, or None]}}, "pressed": {button: {among whom: [saves whose line still presses it, all]}},
+    the frames since when it is nearly gone or not counted, or None]}}, "pressed": {button: {among whom: [saves whose line still presses it, all, since when hardly any does, or None]}},
     "reached": {milestone some save holds or a try reached: how many tries did} (None: nobody looked, for want of an emulator), "supplies": those
     counted, "since": the frames of the first table, "dropped": milestones before had and the game no longer has. reached: this chunk's."""
-    had = before or {"held": {}, "reached": {}, "supplies": [], "since": frames}
+    had = before or {"held": {}, "pressed": {}, "reached": {}, "supplies": [], "since": frames}
     live = np.flatnonzero(archive.active.view())
     supplies = sorted(trusted(archive) | set(had["supplies"]))
     holdings, listed = archive.holdings.at(live).tolist(), hoard.listed(archive.hoard_list)
@@ -78,10 +78,15 @@ def table(archive, frames, before=None, emulator=None, reached=None):
         top = max(saves or 0, top, most.get(what, {}).get(how, 0))
         gone = saves is None or saves + 1 <= LOST * top or what in most and saves < min(top, 1)
         return [None if saves is None else int(saves), int(top), (since or frames) if gone else None]
+
+    def beside_button(button, group, still, saves):
+        """Lost only to a group of some size: a new item's few holders all have one ancestor's habits."""
+        since = had["pressed"].get(button, {}).get(group, [None] * 3)[2]
+        return [int(still), int(saves), (since or frames) if still + 1 <= LOST * saves and saves >= LOST * len(live) else None]
     return {"frames": frames, "since": had["since"], "supplies": supplies, "reached": {name: tries for name, (_, tries) in kills.items()} if emulator else None,
             "dropped": sorted((had["reached"] or {}).keys() - GAME.milestones.keys()),
             "held": {what: {how: beside(what, how, saves) for how, saves in counts.items()} for what, counts in now.items()},
-            "pressed": {button: {group: [int(np.count_nonzero(presses & among)), int(np.count_nonzero(among))] for group, among in groups.items()}
+            "pressed": {button: {group: beside_button(button, group, np.count_nonzero(presses & among), np.count_nonzero(among)) for group, among in groups.items()}
                         for button, presses in pressing(archive.styles.at(live).tolist()).items()}}
 
 
@@ -125,7 +130,8 @@ def named(entry):
 
 
 def said(table):
-    """The table in lines for a tired person: what is held, then loudly what is nearly gone, of each thing only the widest loss."""
+    """The table in lines for a tired person: what is held, then what is nearly gone, of each thing one line: loud once it is still so a chunk later, or
+    nothing is left; until then quiet, as strong saves come and go around the mark (F1, FINDINGS Dec 23)."""
     million = lambda frames: f"{frames / 1e6:,.0f}M"
     shown = [what for what in table["held"] if not what.startswith(UNNAMED)] + [named(supply) for supply in table["supplies"] if named(supply).startswith(UNNAMED)]
     known = {what: {how: f"{saves:,} ({top:,})" for how, (saves, top, _) in table["held"][what].items() if top and saves is not None and how[-1:] in ("", "+")} for what in shown}
@@ -138,12 +144,14 @@ def said(table):
     lines += ["  kills: not looked at"] if table["reached"] is None else [f"  {what}: reached by {tries:,} tries" for what, tries in table["reached"].items() if tries]
     lines += [f"  {what}: the game no longer has this milestone, it isn't followed any more" for what in table["dropped"]]
     lines += ["  lines still pressing " + ", ".join(f"{button} {by[''][0] / max(by[''][1], 1):.0%}" for button, by in table["pressed"].items())]
-    for what, counts in table["held"].items():
-        lines += [f"  {what}: OFF THE LIST since {million(since)}, not counted (once {top:,} saves)" if saves is None else
-                  f"  NEARLY GONE since {million(since)}: {f'{what} {how}'.strip()}: {saves:,} held, once {top:,}" for how, (saves, top, since) in counts.items() if since is not None][:1]
-    for button, by in table["pressed"].items():
-        lines += [f"  NEARLY LOST: {button}: pressed by the lines of {still:,} of {saves:,} saves{group}" for group, (still, saves) in by.items()
-                  if still + 1 <= LOST * saves and saves >= LOST * by[""][1]][:1]  # a new item's few holders all have one ancestor's habits
+    marks = [[(f"{what} {how}".strip(), f"{saves:,} held, once {top:,}", saves, since) if saves is not None else
+              (what, f"OFF THE LIST, not counted (once {top:,} saves)", 0, since) for how, (saves, top, since) in counts.items() if since is not None] for what, counts in table["held"].items()]
+    marks += [[(button, f"pressed by the lines of {still:,} of {saves:,} saves{group}", still, since) for group, (still, saves, since) in by.items() if since is not None]
+              for button, by in table["pressed"].items()]
+    for lost in filter(None, marks):
+        loud = [mark for mark in lost if not mark[2] or mark[3] < table["frames"]]
+        what, how, _, since = (loud or lost)[0]
+        lines.append(f"  NEARLY GONE since {million(since)}: {what}: {how}" if loud else f"  nearly gone now: {what}: {how}")
     return lines
 
 
