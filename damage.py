@@ -28,17 +28,16 @@ NO_SKILL = ""
 
 def most_damage(archive, rooms, byte, candidates, rng, map_):
     """(the candidate, a skill's text, that does most damage by spending the supply byte; "": none of them does more than no skill; None: can't say; why).
-    rooms: a list of saves each. map_: as supplies.supply_test's. Health is looked for, and the candidate chosen, on half of the saves; its lead over no
-    skill counts on the others. A line of play speaks once, by its last armed save."""
+    rooms: a list of saves each. map_: as supplies.supply_test's. The candidate is chosen on half of the saves, its lead over no skill counts on the
+    others. A line of play speaks once, by its last armed save."""
     offset = int(workers.emulator().state_offsets([byte])[0])
     last = set(archive.ends_of_lines([i for saves in rooms for i in saves if archive.state(i)[offset] >= SHOTS]))
     armed = {room: [i for i in saves if i in last] for room, saves in enumerate(rooms)}
-    halves = [{room: saves[half::2] for room, saves in armed.items()} for half in (0, 1)]
     pieces = [*dict.fromkeys(steps for text in candidates for _, steps in skills.read(text)[0])]
-    health = with_health(archive, halves[0], byte, offset, pieces, rng, map_)
+    health = with_health(archive, armed, byte, offset, pieces, rng, map_)
     if not health:
         return None, "nothing it damages was found"
-    does = lambda skill, half: _by_save(archive, health, halves[half], skill, map_)
+    does = lambda skill, half: _by_save(archive, health, {room: armed[room][half::2] for room in health}, skill, map_)
     done = {skill: np.mean([*does(skill, 0).values()]) for skill in (NO_SKILL, *candidates)}
     best = max(candidates, key=done.get)
     alone = does(NO_SKILL, 1)
@@ -133,8 +132,8 @@ def shot(byte, offset, pieces, state):
 
 
 def _by_save(archive, health, rooms, skill, map_):
-    """{save of the rooms where something has health: the damage of its share of TRIES tries with skill}. The same seeds for every skill."""
-    saves = [*itertools.islice(in_turns({room: rooms[room] for room in health}), TRIES)]
+    """{save of rooms, where something has health: the damage of its share of TRIES tries with skill}. The same seeds for every skill."""
+    saves = [*itertools.islice(in_turns(rooms), TRIES)]
     total = collections.Counter()
     for (_, i), done in zip(saves, map_(functools.partial(damage, skill), [(archive.state(i), health[room], seed) for seed, (room, i) in enumerate(saves)])):
         total[i] += done

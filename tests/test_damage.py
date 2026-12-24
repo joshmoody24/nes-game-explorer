@@ -73,6 +73,7 @@ def test_where_nothing_has_health_nothing_can_be_said(monkeypatch):
 
 
 def test_a_lead_from_too_few_saves_says_nothing(monkeypatch):
+    """Of 9 saves, 5 choose."""
     text, said = most_damage(monkeypatch, [FIRES], archive(rooms=1, saves=9))
     assert text is None and "from 4 other saves, less from 0" in said
 
@@ -116,11 +117,6 @@ def test_a_skill_that_does_less_than_ordinary_presses_is_refused(monkeypatch):
     """Not "can't say": a skill known before goes."""
     text, said = most_damage(monkeypatch, ["B"], archive(), Sprays)
     assert text == damage.NO_SKILL, said
-
-
-def test_health_is_looked_for_on_half_of_the_saves(monkeypatch):
-    text, said = most_damage(monkeypatch, [FIRES], archive(rooms=1, saves=8))
-    assert text is None and "nothing it damages was found" in said
 
 
 @pytest.mark.parametrize("left, a_hit", [(2, 3), (90, 2)])
