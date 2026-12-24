@@ -1,13 +1,11 @@
 """A try's finds on their way into the archive: the one way in for them, whoever asks (go_explore's loop, a trial's control)."""
 from typing import NamedTuple
 
-import game
 import hoard
+from listening import lasting_holdings
 import marks
 from nes import world_position
 from places import room_of
-
-GAME = game.current()
 
 
 class Taken(NamedTuple):
@@ -29,7 +27,7 @@ def take_in(archive, emulator, settings, segment, noted=lambda save: None):
     start_memory = emulator.memory(start_state) if start_state else None
     for (place, alike), (state, length, held, position, look) in segment.candidates:
         if segment.hoard_list != settings.hoard_list:  # explored before a relearn
-            held = GAME.holdings(emulator.memory(state), settings)
+            held = lasting_holdings(emulator, state, settings, checked_by=segment.hoard_list)
         # Saves past the step a respawn re-placed the try (or whose start's lineage respawned) carry it.
         respawned = archive.respawned[start] or marks.restarted(segment, length, begun)
         path = None if route is None else archive.routes.add(route, segment.actions[:length - begun])

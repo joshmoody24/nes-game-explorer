@@ -46,7 +46,7 @@ import game
 import grading
 from archive import Archive
 import keep
-from listening import NOTHING_SEEN, brings, left_alone, noted
+from listening import NOTHING_SEEN, brings, lasting_holdings, noted
 import marks
 from nes import first_drift, scroll_place, sprite_look
 import states
@@ -326,21 +326,18 @@ LEARN_KEEP_EVERY_FRAMES = 1_000_000  # by frames, not seconds: every 60 s was on
 
 def adopt_hoarded(archive, hoard_list, settings, emulator):
     """Makes hoard_list the archive's list of hoarded bytes (Archive.rehoard), reading the entries it adds or says are proven from
-    each live save's state; a list that only drops bytes reads none (~57 us a save, 43 s at 757K). Of a proven supply a save has only
-    what lasts, as listening.Refills asks of new saves: P1's fork had 66 dying saves that read 900 or more energy, stronger than any
-    real one. Returns the settings under it and the values read, which the facts keep: a replay can't read the states of saves
+    each live save's state (lasting_holdings: P1's fork had 66 dying saves that read 900 or more energy, stronger than any real one);
+    a list that only drops bytes reads none (~57 us a save, 43 s at 757K). Returns the settings under it and the values read, which the facts keep: a replay can't read the states of saves
     retired since."""
     settings = dataclasses.replace(settings, hoard_list=hoard_list)
     if hoard_list == archive.hoard_list:
         return settings, None
     read_anew = set(hoard.read_anew(archive.hoard_list, hoard_list))
     read = [k for k, e in enumerate(hoard.entries(hoard_list)) if e in read_anew]
-    must_last = {k for k, _ in hoard.proven_entries(hoard_list)}.intersection(read)
     live = np.flatnonzero(archive.active.view()).tolist()
     def values_of(i):
-        held = GAME.holdings(emulator.memory(archive.state(i)), settings)
-        settled = left_alone(emulator, archive.state(i), settings) if must_last else held
-        return [min(held[k], settled[k]) if k in must_last else held[k] for k in read]
+        held = lasting_holdings(emulator, archive.state(i), settings, checked_by=archive.hoard_list)
+        return [held[k] for k in read]
     values = [values_of(i) if read else [] for i in live]
     archive.rehoard(hoard_list, values)
     return settings, values
@@ -583,7 +580,7 @@ def started(args, settings):
         archive.tally = hoard.new_tally(emulator.memory(start))
         memory = emulator.view(start)
         place = place_of_state(emulator, start, settings)
-        archive.offer(place, start, GAME.holdings(memory, settings), path=archive.routes.add(ROOT, b""),
+        archive.offer(place, start, lasting_holdings(emulator, start, settings), path=archive.routes.add(ROOT, b""),
                       position=emulator.scroll(start))
     return Explorer(connection, emulator, settings, run, resumed_run, start, archive, getattr(args, "conventions", None),
                     resume_seconds=resume_seconds), run_dir
@@ -610,7 +607,7 @@ def imported(connection, emulator, settings, archive, source, rows=None):
         state = states.unpack(connection.execute("SELECT state FROM states WHERE run = ? AND row = ?", (source, row)).fetchone()[0])
         memory = emulator.view(state)
         place = GAME.place((x, y), emulator.scroll(state), memory, settings)
-        archive.offer(place, state, GAME.holdings(memory, settings),
+        archive.offer(place, state, lasting_holdings(emulator, state, settings),
                       path=archive.routes.add(ROOT, b""), position=(x, y), style=style, look=sprite_look(memory), copy_kind=GAME.copy_kind(memory, settings))
     replay.load_the_rest(connection, source, archive)  # after the saves: it counts them, to know when the judges are asked again
     bare = sum(style is None for style in archive.styles.view())
