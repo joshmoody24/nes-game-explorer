@@ -31,15 +31,15 @@ def most_damage(archive, rooms, byte, candidates, rng, map_):
     offset = int(_emulator().state_offsets([byte])[0])
     turns = [(room, i) for turn in itertools.zip_longest(*([(room, i) for i in saves] for room, saves in enumerate(rooms))) for room, i in filter(None, turn)]
     armed = lambda among=range(len(rooms)): ((room, i) for room, i in turns if room in among and archive.state(i)[offset] >= SHOTS)
-    known = [skills.read(candidate)[0] for candidate in candidates]
+    pieces = [*dict.fromkeys(steps for candidate in candidates for _, steps in skills.read(candidate)[0])]
 
-    def shoot(shots):  # (room, save, which candidate)
-        found = map_(functools.partial(shot, byte, offset), ((known[k], archive.state(i)) for *_, i, k in shots))
+    def shoot(shots):  # (room, save, which piece first: one may miss everywhere)
+        found = map_(functools.partial(shot, byte, offset), ((pieces[k:] + pieces[:k], archive.state(i)) for *_, i, k in shots))
         return [(room, i, each) for (room, i, _), each in zip(shots, found) if each]
-    first = [(room, i, int(rng.integers(len(known)))) for room, i in itertools.islice(armed(), LOOKED_AT)]  # by any of the candidates: one may miss everywhere
+    first = [(room, i, int(rng.integers(len(pieces)))) for room, i in itertools.islice(armed(), LOOKED_AT)]
     seen, first_shots = shoot(first), set(first)
     where = {room for room, _, (hits, _) in seen if hits}
-    seen += shoot([each for room, i in armed(where) for k in range(len(known)) if (each := (room, i, k)) not in first_shots][:LOOKED_AT])
+    seen += shoot([each for room, i in armed(where) for k in range(len(pieces)) if (each := (room, i, k)) not in first_shots][:LOOKED_AT])
     health = {room: known for room in where if (known := healths([each for each in seen if each[0] == room], archive.parents))}
     if not health:
         return None, f"nothing it damages was found, by shots from {len(seen)} saves of {len({room for room, *_ in seen})} rooms"
@@ -112,19 +112,18 @@ def played(emulator, state, steps):
 
 
 def shot(byte, offset, play):
-    """({byte: what each shot that hit took}, the bytes that changed otherwise) by SHOTS presses of a skill from a state (play), or None: not each of them
-    spent the supply byte. offset: that byte's place in a state."""
-    skill, state = play
+    """({byte: what each shot that hit took}, the bytes that changed otherwise) by SHOTS shots from a state, each by the first of pieces that spends the supply
+    byte there (play: the pieces, the state), or None: none does. offset: that byte's place in a state."""
+    pieces, state = play
     emulator = _emulator()
     before = emulator.memory(state).copy()
     fired, idle, lost = state, state, []
     for _ in range(SHOTS):
-        memory = emulator.memory(fired).copy()
-        piece = skills.piece(skill, memory)
-        fired = played(emulator, fired, (*piece, *[0] * REST))
-        if emulator.memory(fired)[byte] >= memory[byte] or game.current().game_over(emulator.view(fired)):
+        spends = lambda after: after[offset] < fired[offset] and not game.current().game_over(emulator.view(after))
+        piece, fired = next(((piece, after) for piece in pieces if spends(after := played(emulator, fired, (*piece, *[0] * REST)))), (None, None))
+        if piece is None:
             return None
-        idle = played(emulator, idle, (*piece[:-1], 0))
+        idle = played(emulator, idle, [press & ~piece[-1] for press in piece])
         idle = played(emulator, idle[:offset] + fired[offset:offset + 1] + idle[offset + 1:], [0] * REST)
         lost.append(emulator.memory(idle).astype(int) - emulator.memory(fired))
     took = np.diff(lost, axis=0, prepend=0)

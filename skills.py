@@ -45,15 +45,10 @@ def written(rule):
     return ":".join((f"{when[0]}={when[1]}?" if when else "") + ",".join(map(step, masks)) for when, masks in rule)
 
 
-def piece(skill, memory):
-    """The steps of the piece memory says."""
-    return next(masks for when, masks in skill if when is None or memory[when[0]] == when[1])
-
-
 def pressed(skill, button, memory):
     """What a try presses, step by step, that uses skill while it holds button: the piece memory says, and of button's its direction and its jump where
     the piece names none and the console's list has a press for both."""
-    masks = piece(skill, memory)
+    piece = next(masks for when, masks in skill if when is None or memory[when[0]] == when[1])
     held = PRESSES[button] & ~TURBO
-    beside = [held & part for part in (DIRECTIONS, JUMP) if not any(mask & part for mask in masks)]
-    return [next(INDEX[press] for press in (mask | sum(beside), mask | sum(beside[:1]), mask) if press in INDEX) for mask in masks]
+    beside = [held & part for part in (DIRECTIONS, JUMP) if not any(mask & part for mask in piece)]
+    return [next(INDEX[press] for press in (mask | sum(beside), mask | sum(beside[:1]), mask) if press in INDEX) for mask in piece]

@@ -83,7 +83,7 @@ def test_the_state_whose_supply_was_taken_by_hand_stays_inside(monkeypatch):
     saves = archive(rooms=8)
     before = [saves.state(i) for i in range(len(saves.places))]
     monkeypatch.setattr(workers, "emulator", Range)
-    hits, changed = damage.shot(AMMO, AMMO, (damage.skills.read(FIRES)[0], before[0]))
+    hits, changed = damage.shot(AMMO, AMMO, ([steps for _, steps in damage.skills.read(FIRES)[0]], before[0]))
     assert {type(byte) for byte in (*hits, *hits.values(), *changed)} <= {int}
     most_damage(monkeypatch, [FIRES], saves)
     assert before == [saves.state(i) for i in range(len(saves.places))]
