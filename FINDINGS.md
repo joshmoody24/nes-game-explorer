@@ -12766,7 +12766,6 @@ Seen by a trial's rehearsal at Kraid, which prints what each side's judge has pr
 - Dreams on F1 had it worse: they also told the run which ground F1 knew, and 1,385 of 1,396 start places weren't on that list, so nearly all of it counted as new (reported by the dreams' builder).
 - **Brothers looked for:** the hoard list, tallies and judges' evidence come from the source; the player's bytes are found again from the game's start. The rest of a policy (`--proven-stays`, `--item-age`, `--odd-tries`, `--keep-saves`, the keep rule) is left at today's
   defaults on purpose, and is now printed where it differs.
-||||||| a017717
 
 ## Lending a byte to prove it's a supply: FAILS on the games it wasn't made on; the judge's own lending is broken for missiles (Dec 23 evening; tag: throwaway copies of stored saves, nothing built; ~/metroid-work/lent-supplies, marks first)
 
