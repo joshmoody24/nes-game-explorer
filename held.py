@@ -68,13 +68,19 @@ def table(archive, frames, before=None, emulator=None, reached=None):
         holds = {step: amounts[supply] >= step for step in AMOUNTS}
         now[named(supply)] = ({f"{step}+{group}": np.count_nonzero(enough & among) for group, among in groups.items() for step, enough in holds.items()}
                               | {f"{step}+, in rooms": len(np.unique(room[enough])) for step, enough in holds.items()})
-    kills = kills_held(archive, live, emulator, before and before["reached"], reached or {}) if emulator else {}
-    now |= {name: {"": saves} for name, (saves, _) in kills.items()}
-    most |= {name: {"": int(tries > 0)} for name, (_, tries) in kills.items()}
+    tries = {}
+    if emulator and GAME.milestones:  # every state, ~16 us a save: a run may hold kills it wasn't seen to make
+        memories = (emulator.memory(archive.state(i)) for i in live.tolist())
+        done = Counter(name for memory in memories for name, test in GAME.milestones.items() if test(memory))
+        tries = {name: (had["reached"] or {}).get(name, 0) + (reached or {}).get(name, 0) for name in GAME.milestones}
+        tries = {name: times for name, times in tries.items() if times or done[name] or name in had["held"]}
+        now |= {name: {"": done[name]} for name in tries}
+        most |= {name: {"": int(times > 0)} for name, times in tries.items()}
 
     def beside(what, how, saves):
         """The last holder of an item or a kill is missed however few there were; of a supply only a crowd is."""
-        _, top, since = had["held"].get(what, {}).get(how, (None, 0, None))
+        was, top, since = had["held"].get(what, {}).get(how, (None, 0, None))
+        since = since if (was is None) == (saves is None) else None  # off the list, and back on it, are news
         top = max(saves or 0, top, most.get(what, {}).get(how, 0))
         gone = saves is None or saves + 1 <= LOST * top or what in most and saves < min(top, 1)
         return [None if saves is None else int(saves), int(top), (since or frames) if gone else None]
@@ -83,29 +89,22 @@ def table(archive, frames, before=None, emulator=None, reached=None):
         """Lost only to a group of some size: a new item's few holders all have one ancestor's habits."""
         since = had["pressed"].get(button, {}).get(group, [None] * 3)[2]
         return [int(still), int(saves), (since or frames) if still + 1 <= LOST * saves and saves >= LOST * len(live) else None]
-    return {"frames": frames, "since": had["since"], "supplies": supplies, "reached": {name: tries for name, (_, tries) in kills.items()} if emulator else None,
+    return {"frames": frames, "since": had["since"], "supplies": supplies, "reached": tries if emulator else None,
             "dropped": sorted((had["reached"] or {}).keys() - GAME.milestones.keys()),
             "held": {what: {how: beside(what, how, saves) for how, saves in counts.items()} for what, counts in now.items()},
             "pressed": {button: {group: beside_button(button, group, np.count_nonzero(presses & among), np.count_nonzero(among)) for group, among in groups.items()}
                         for button, presses in pressing(archive.styles.at(live).tolist()).items()}}
 
 
-def kills_held(archive, live, emulator, known, reached):
-    """{milestone: (live saves that hold it, how many tries reached it so far)} of those in known (the table before's; None: it had none, so all
-    are looked for, as a run may start from saves that hold them) and in reached (this chunk's tries). Reading every state takes ~16 us a save."""
-    asked = [name for name in GAME.milestones if known is None or name in known or name in reached]
-    memories = (emulator.memory(archive.state(i)) for i in (live.tolist() if asked else ()))
-    done = Counter(name for memory in memories for name in asked if GAME.milestones[name](memory))
-    tries = {name: (known or {}).get(name, 0) + reached.get(name, 0) for name in asked}
-    return {name: (done[name], tries[name]) for name in asked if done[name] or tries[name] or known is not None}
-
-
 def begun(connection, run, archive, emulator):
     """The table a chunk goes on from: the run's last, or of a run without one (new, imported, or from before there were tables) what its saves hold now.
     None if it can't be made, and why, in lines."""
     try:
-        noted = json.loads(facts.run_row(connection, run)["outcome"] or "{}").get("held")
-        return noted or plain(table(archive, facts.frames_so_far(connection, run), None, emulator)), []
+        noted, so_far = json.loads(facts.run_row(connection, run)["outcome"] or "{}").get("held"), facts.frames_so_far(connection, run)
+        if not noted:
+            return plain(table(archive, so_far, None, emulator)), []
+        missed = so_far - noted["frames"]  # a chunk whose report failed, or that died once its facts were written
+        return noted, [f"held: the kills made in {missed / 1e6:,.0f}M frames since the last table aren't counted as made"] if missed else []
     except Exception:
         return None, ["held: NO TABLE to begin with, the run goes on:", traceback.format_exc()]
 
@@ -130,8 +129,7 @@ def named(entry):
 
 
 def said(table):
-    """The table in lines for a tired person: what is held, then what is nearly gone, of each thing one line: loud once it is still so a chunk later, or
-    nothing is left; until then quiet, as strong saves come and go around the mark (F1, FINDINGS Dec 23)."""
+    """The table in lines for a tired person: what is held, then what is nearly gone (lost), at once loudly where nobody holds a thing at all."""
     million = lambda frames: f"{frames / 1e6:,.0f}M"
     shown = [what for what in table["held"] if not what.startswith(UNNAMED)] + [named(supply) for supply in table["supplies"] if named(supply).startswith(UNNAMED)]
     known = {what: {how: f"{saves:,} ({top:,})" for how, (saves, top, _) in table["held"][what].items() if top and saves is not None and how[-1:] in ("", "+")} for what in shown}
@@ -144,15 +142,23 @@ def said(table):
     lines += ["  kills: not looked at"] if table["reached"] is None else [f"  {what}: reached by {tries:,} tries" for what, tries in table["reached"].items() if tries]
     lines += [f"  {what}: the game no longer has this milestone, it isn't followed any more" for what in table["dropped"]]
     lines += ["  lines still pressing " + ", ".join(f"{button} {by[''][0] / max(by[''][1], 1):.0%}" for button, by in table["pressed"].items())]
-    marks = [[(f"{what} {how}".strip(), f"{saves:,} held, once {top:,}", saves, since) if saves is not None else
-              (what, f"OFF THE LIST, not counted (once {top:,} saves)", 0, since) for how, (saves, top, since) in counts.items() if since is not None] for what, counts in table["held"].items()]
-    marks += [[(button, f"pressed by the lines of {still:,} of {saves:,} saves{group}", still, since) for group, (still, saves, since) in by.items() if since is not None]
-              for button, by in table["pressed"].items()]
-    for lost in filter(None, marks):
-        loud = [mark for mark in lost if not mark[2] or mark[3] < table["frames"]]
-        what, how, _, since = (loud or lost)[0]
-        lines.append(f"  NEARLY GONE since {million(since)}: {what}: {how}" if loud else f"  nearly gone now: {what}: {how}")
+    for what, counts in table["held"].items():
+        saves, top, since = next(iter(counts.values()))  # the widest: everyone holding the least of it
+        marks = [(since, f"{what}: OFF THE LIST, not counted (once {top:,} saves)")] if saves is None else [
+            (since, f"{f'{what} {how}'.strip()}: {saves:,} held, once {top:,}") for how, (saves, top, since) in counts.items()]
+        lines += lost(marks, table["frames"], at_once=not saves)
+    for button, by in table["pressed"].items():
+        lines += lost([(since, f"{button}: pressed by the lines of {still:,} of {saves:,} saves{group}") for group, (still, saves, since) in by.items()], table["frames"])
     return lines
+
+
+def lost(marks, frames, at_once=False):
+    """Of one thing's marks (since when it is nearly gone or None, in words), widest first, the first of each time it was lost: an old loss mustn't
+    hide a new one. Loud once it is still so a chunk later, or at once; until then quiet, as strong saves come and go around the mark (FINDINGS Dec 23)."""
+    first = {}
+    for since, words in marks:
+        first.setdefault(since, words)
+    return [f"  NEARLY GONE since {since / 1e6:,.0f}M: {words}" if at_once or since < frames else f"  nearly gone now: {words}" for since, words in first.items() if since is not None]
 
 
 def of_stored_run(connection, run):

@@ -77,7 +77,7 @@ def test_strong_saves_are_missed_by_amount_by_item_and_by_room_though_weak_ones_
     a = archive([(24, 128, 0, 0)] * 20 + [(1, 128, 0, 0)] * 20 + [(24, 0, 0, 0)] * 200)
     first = held.table(a, 1e6)
     lose(a, range(20))
-    assert loud(held.table(a, 2e6, first)) == ["energy (1 is ten, 16 a full tank) 2+ with ice beam: 0 held, once 20"]
+    assert loud(held.table(a, 3e6, held.table(a, 2e6, first))) == ["energy (1 is ten, 16 a full tank) 2+ with ice beam: 0 held, once 20"]
     assert first["held"]["energy (1 is ten, 16 a full tank)"]["16+, in rooms"][0] == len({k // 7 for k in range(240) if not 20 <= k < 40})
 
 
@@ -93,7 +93,8 @@ def test_the_only_holder_of_an_item_is_missed_though_no_chunks_end_saw_it():
     first = held.table(a, 1e6)
     archive([(3, 128, 5, 85)], before=a)
     lose(a, [5])
-    assert loud(held.table(a, 2e6, first)) == ["ice beam: 0 held, once 1", "missile room 16+: 0 held, once 1"]
+    second = held.table(a, 2e6, first)
+    assert loud(second) == ["ice beam: 0 held, once 1"] and "  nearly gone now: missile room 16+: 0 held, once 1" in held.said(second)
 
 
 class Emulator:
@@ -128,11 +129,15 @@ def test_kills_a_run_began_with_are_missed_too(monkeypatch):
     assert loud(held.table(a, 2e6, first, Emulator)) == ["ridley killed: 0 held, once 141"]
 
 
-def test_no_state_is_read_while_nobody_holds_a_kill(monkeypatch):
-    a = with_kills(monkeypatch, 5, ridley_killed=lambda memory: False)
+def test_kills_nobody_told_of_are_found_and_missed_all_the_same(monkeypatch):
+    """The chunk that made them died after its facts were written, or its report failed."""
+    a = with_kills(monkeypatch, 40, ridley_killed=lambda memory: False)
     first = held.table(a, 1e6, None, Emulator)
-    a.state = None
-    held.table(a, 2e6, first, Emulator)
+    monkeypatch.setitem(held.GAME.milestones, "ridley killed", lambda memory: True)
+    second = held.table(a, 2e6, first, Emulator, {})
+    assert second["held"]["ridley killed"][""] == [40, 40, None]
+    monkeypatch.setitem(held.GAME.milestones, "ridley killed", lambda memory: False)
+    assert loud(held.table(a, 3e6, second, Emulator, {})) == ["ridley killed: 0 held, once 40"]
 
 
 def test_a_milestone_the_game_no_longer_has_is_said_once_and_dropped(monkeypatch):
@@ -162,15 +167,20 @@ def test_a_supply_the_game_has_no_name_for_is_shown_by_its_byte(monkeypatch):
 
 def test_a_run_without_a_table_begins_with_one_of_what_it_starts_from(monkeypatch):
     noted = {"outcome": None}
+    kills = with_kills(monkeypatch, 3, ridley_killed=lambda memory: memory == 1)
     monkeypatch.setattr(held.facts, "run_row", lambda connection, run: noted)
     monkeypatch.setattr(held.facts, "frames_so_far", lambda connection, run: 477e6)
     a = archive([(3, 0, 5, 10)] * 40)
     before, lines = held.begun(None, 1, a, None)
     lose(a, range(40))
-    now, said = held.report(before, a, 500e6, None, {})
+    now, said = held.report(before, a, 477e6, None, {})
     assert lines == [] and "missiles 1+: 0 held, once 40" in loud(now) and "(the most since 477M)" in said[0]
     noted["outcome"] = json.dumps({"held": now})
     assert held.begun(None, 1, a, None) == (now, [])
+    monkeypatch.setattr(held.facts, "frames_so_far", lambda connection, run: 500e6)
+    assert held.begun(None, 1, a, None) == (now, ["held: the kills made in 23M frames since the last table aren't counted as made"])
+    noted["outcome"] = None
+    assert held.begun(None, 1, kills, Emulator)[0]["held"]["ridley killed"][""] == [1, 1, None]
     monkeypatch.setattr(held, "table", lambda *_: 1 / 0)
     noted["outcome"] = None
     assert held.begun(None, 1, a, None)[0] is None and "ZeroDivisionError" in held.begun(None, 1, a, None)[1][1]
@@ -183,13 +193,13 @@ def test_a_supply_no_longer_trusted_is_still_counted(monkeypatch):
     assert held.table(a, 2e6, first)["held"]["missiles"]["4+"][0] == 40
 
 
-@pytest.mark.parametrize("holders, marks", [(5, []), (40, ["SELECT: pressed by the lines of 0 of 40 saves with ice beam"])])
+@pytest.mark.parametrize("holders, marks", [(11, []), (40, ["SELECT: pressed by the lines of 0 of 40 saves with ice beam"])])
 def test_a_button_an_items_holders_lost_is_said_unless_they_are_few(holders, marks):
-    a = archive([(3, 128, 5, 10)] * holders + [(3, 0, 5, 10)] * 100)
+    a = archive([(3, 128, 5, 10)] * holders + [(3, 0, 5, 10)] * (200 - holders))
     choices = np.array(actions(True)[:pickable(actions(True))])
     for i in range(holders):
         a.styles[i] = np.where(choices & button_mask("SELECT"), -9, 0).astype(np.float16).tobytes()
-    assert loud(held.table(a, 1e6)) == marks
+    assert loud(held.table(a, 2e6, held.table(a, 1e6))) == marks
 
 
 @pytest.mark.parametrize("fails", [{"table": lambda *_: 1 / 0}, {"said": lambda table: 1 / 0}, {"table": lambda *_: {"not for JSON": np.int64(1)}}])
@@ -225,3 +235,34 @@ def test_a_button_few_still_press_is_loud_a_chunk_later():
     said = "UP: pressed by the lines of 5 of 100 saves"
     assert loud(first) == [] and f"  nearly gone now: {said}" in held.said(first)
     assert loud(held.table(a, 2e6, held.plain(first))) == [said]
+
+
+def test_an_old_small_loss_hides_no_later_big_one():
+    a = archive([(3, 0, 64, 10)] * 30 + [(3, 128, 5, 10)] * 3000 + [(3, 0, 5, 10)] * 3000)
+    first = held.table(a, 400e6)
+    lose(a, range(30))
+    second = held.table(a, 500e6, first)
+    lose(a, range(30, 3030))
+    lost_now = held.table(a, 2000e6, second)
+    said = held.said(held.table(a, 2100e6, lost_now))
+    assert "  nearly gone now: missiles 1+ with ice beam: 0 held, once 3,000" in held.said(lost_now)
+    assert [line for line in said if "missiles" in line and "GONE" in line] == [
+        "  NEARLY GONE since 500M: missiles 8+: 0 held, once 30", "  NEARLY GONE since 2,000M: missiles 1+ with ice beam: 0 held, once 3,000"]
+
+
+def test_a_button_lost_by_one_group_hides_no_other_groups_loss():
+    table = {"frames": 9e6, "since": 0, "supplies": [], "reached": {}, "dropped": [], "held": {}, "pressed": {"SELECT": {
+        "": [900, 1000, None], " with bombs": [1, 300, 2e6], " with varia": [2, 400, 5e6]}}}
+    assert loud(table) == ["SELECT: pressed by the lines of 1 of 300 saves with bombs", "SELECT: pressed by the lines of 2 of 400 saves with varia"]
+
+
+def test_missiles_that_were_few_and_then_leave_the_list_leave_it_now():
+    a = archive([(3, 0, 5, 10)] * 100)
+    first = held.table(a, 1e6)
+    lose(a, range(95))
+    second = held.table(a, 2e6, first)
+    a.rehoard(f"{ENERGY},{ICE},{ROOM}", np.empty((5, 0)))
+    third = held.table(a, 3e6, second)
+    assert "  NEARLY GONE since 3M: missiles: OFF THE LIST, not counted (once 100 saves)" in held.said(third)
+    a.rehoard(LISTED, np.full((5, 1), 5))
+    assert "  nearly gone now: missiles 1+: 5 held, once 100" in held.said(held.table(a, 4e6, third))
