@@ -168,7 +168,7 @@ def counts(explorer, watch, state):
     where = profile.place((NOWHERE, NOWHERE), scroll, memory, settings), profile.copy_kind(memory, settings)
     find = state, archive.path_length(start) + 1, profile.holdings(memory, settings), (NOWHERE, NOWHERE), sprite_look(emulator.view(state))
     kept = watch.kept
-    go_explore.take_in(archive, emulator, settings, Segment(start, [(where, find)], 0, [], b"\0", style=archive.styles[start], hoard_list=archive.hoard_list))
+    go_explore.take_in(archive, emulator, settings, Segment(start, [(where, find)], 0, [], b"\0", style=archive.styles[start], hoard_list=""))  # as if from before the list: take_in reads what it holds itself
     return watch.kept > kept
 
 
