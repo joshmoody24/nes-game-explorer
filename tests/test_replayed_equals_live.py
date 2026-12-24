@@ -216,6 +216,7 @@ class Game:
 
     def run(self, buttons, frames, **_):
         self.now[CLOCK] += 1
+        self.now[SUPPLY_BYTES[0]] %= 9  # at 9, the most, it was a dying save's
 
     def save(self):
         return self.now.tobytes()
@@ -312,6 +313,7 @@ def begun(script, database, monkeypatch):
     monkeypatch.setattr(go_explore, "Explorers", lambda count, settings, _: Tries(script, count, settings))
     monkeypatch.setattr(go_explore.Forgetting, "AT_LEAST", 5)
     monkeypatch.setattr(supplies, "supply_test", lambda *_: lambda listed: {byte: judged.normal(size=(judged.integers(0, 4), len(supplies.QUESTIONS))) for byte in listed})  # the made-up game cannot run the probe tries
+    monkeypatch.setattr(supplies.Evidence, "proven", lambda self: {b for b in script.supply_bytes if judged.random() < 0.5})  # its counts make no supply of these
     monkeypatch.setattr(hoard, "hoard_list", lambda tally, freezes, items=(), junk=(), proven=None:
                         ",".join([script.hoard_list, *hoard.item_listing(tally, items)]))
     monkeypatch.setattr(hoard, "item_bytes", lambda tally, freezes, in_play=(): sorted({int(b) for f in freezes for b in f if int(b) in listed} - set(in_play)))
@@ -320,7 +322,7 @@ def begun(script, database, monkeypatch):
     facts.new_run(connection, "replayed equals live")
     states.use(connection)
     order = lambda chunk: [NAME, "--segments", "40", "--workers", "2", "--seed", str(script.seed), "--chunk", str(chunk), "--run-id", "1", "--resume", "1",
-                           "--keep-saves", KEEP, "--facts", str(database)] + (["--item-age"] if script.seed % 3 == 0 else []) + BARE_WARD[script.seed % len(BARE_WARD)]
+                           "--keep-saves", KEEP, "--facts", str(database)] + (["--item-age"] if script.seed % 3 == 0 else ["--proven-health"]) + BARE_WARD[script.seed % len(BARE_WARD)]
     settings = go_explore.parse_arguments(order(0))[1]
     start = game.save()
     archive = Archive(states=states.Store(connection), run=1)
@@ -402,7 +404,9 @@ def test_the_archive_replayed_from_the_facts_is_the_live_one(seed, tmp_path, mon
             if explorer:
                 covered.update(["resumed from a whole checkpoint"] * assert_replays(explorer.archive, connection, np.random.default_rng([seed, len(steps)])))
         facts.unpacked(connection, 1, "saves")
-        covered.update({"kind 1": connection.execute("SELECT count(*) FROM saves WHERE kind = 1").fetchone()[0],
+        proven = [{e for _, e in hoard.proven_entries(listed)} for listed, in connection.execute("SELECT list FROM hoardings ORDER BY id")]
+        covered.update({"supplies proven": len(set().union(*proven)), "no longer proven": sum(bool(then - now) for then, now in itertools.pairwise(proven)),
+                        "kind 1": connection.execute("SELECT count(*) FROM saves WHERE kind = 1").fetchone()[0],
                         "relearns adding entries": connection.execute("SELECT count(*) FROM hoardings WHERE length(added) > 0 AND id > 0").fetchone()[0],
                         "items marked again": connection.execute("SELECT count(*) - count(DISTINCT byte) FROM outside_pickups").fetchone()[0]})
     except AssertionError as error:
@@ -492,7 +496,7 @@ def test_a_clock_first_found_by_a_later_chunk_never_counts_as_an_item(tmp_path, 
 
 
 def test_the_seeds_cover_what_broke_resumes(request, coverage_folder):
-    """A positive control: the sequences above pruned, relearned lists adding entries, kept saves of a second kind,
+    """A positive control: the sequences above pruned, relearned lists adding entries and marks of what is proven (--proven-health), and taking such marks away, kept saves of a second kind,
     replaced a place's save with a healthier one it didn't beat (one of
     them for a higher counter), kept saves at one place holding items neither holds all of the other's (keep.rivals), and wrote checkpoints from the live archive."""
     seeds_test = test_the_archive_replayed_from_the_facts_is_the_live_one.__name__
@@ -504,7 +508,7 @@ def test_the_seeds_cover_what_broke_resumes(request, coverage_folder):
         assert time.time() < deadline, f"only {len(reports())} of {len(SEEDS)} seeds reported what they covered"
         time.sleep(0.05)
     total = sum((Counter(json.loads(report.read_text())) for report in reports()), Counter())
-    assert all(total[k] > 0 for k in ("prunes", "live checkpoints", "resumed from a whole checkpoint", "kind 1", "relearns adding entries",
+    assert all(total[k] > 0 for k in ("prunes", "live checkpoints", "resumed from a whole checkpoint", "kind 1", "relearns adding entries", "supplies proven", "no longer proven",
                                                  "items marked again", "healthier, not beating", "a higher counter won", "items neither way", "forgot mid-chunk",
                                                  "forgot around a retired start")), total
 

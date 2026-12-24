@@ -144,9 +144,29 @@ def test_what_trying_a_supply_says_outranks_its_counts_and_doubt_goes_by_them(mo
     archive.tally["up"][1], archive.tally["down"][1], archive.tally["small"][1] = up, 199, up + 199
     monkeypatch.setattr(supplies, "supply_test", lambda *_: lambda asked: dict.fromkeys(asked, answered))
     explorers = SimpleNamespace(spare=lambda: ThreadPoolExecutor(1), relearned=lambda *_: None)
-    go_explore.relearn_keep(archive, Settings(), explorers, emulator, set(), [], set(), (), False, proven_stays=proven_stays)
+    relearn = lambda **options: go_explore.relearn_keep(archive, Settings(), explorers, emulator, set(), [], set(), (), False, proven_stays=proven_stays, **options)
+    relearn()
     assert archive.hoard_list == left
+    relearn(proven_health=True)
+    assert archive.hoard_list == left + hoard.PROVEN * bool(left and archive.supply_verdicts.proven())
 
+
+def test_a_supply_that_turns_out_to_be_junk_loses_its_mark(monkeypatch):
+    import go_explore
+    import workers
+    from archive import Archive
+    emulator = workers.emulator()
+    archive = Archive(states=states.Store(None), hoard_list="1,2", tally=hoard.new_tally(np.zeros(len(emulator.memory()), np.uint8)) | {"steps": 1})
+    monkeypatch.setattr(hoard, "hoard_list", lambda *_, **__: "1,2")
+    monkeypatch.setattr(hoard, "learn", lambda *_, **__: ("1", "2"))
+    explorers = SimpleNamespace(spare=lambda: ThreadPoolExecutor(1), relearned=lambda *_: None)
+    lists = []
+    for made, answered in ((1, FIRED), (2, NOTHING), (4, NOTHING)):
+        monkeypatch.setattr(archive.places, "_size", made)
+        monkeypatch.setattr(supplies, "supply_test", lambda *_: lambda asked: {key: [answered] * 24 if key == 1 else [] for key in asked})
+        go_explore.relearn_keep(archive, Settings(), explorers, emulator, set(), [], set(), (), proven_health=True)
+        lists.append(archive.hoard_list)
+    assert lists[0] == "1+,2" and lists[-1] == "1,2"
 
 @pytest.mark.parametrize("moved, must_prove, verdict", [
     ((100, 2), {5}, "proven"),  # refilled now and then
