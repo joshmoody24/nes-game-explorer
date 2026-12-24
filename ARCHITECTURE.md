@@ -21,7 +21,7 @@ True of the commit it sits in: whoever moves a decision changes this page with i
 | `reckoning.py` | where the camera is in the world, and when that isn't sure | places, saves |
 | `keep.py`, `history.py` | who stays at a place; what pruned saves still turn away | tries, the emulator, files *(tested)* |
 | `choice.py` | which save is next | how a try is played *(tested)* |
-| `explorers.py`, `workers.py` | how one try is played, and the worker processes | the archive, the facts *(tested)* |
+| `explorers.py`, `skills.py`, `workers.py` | how one try is played, what pieces of buttons it may press as one, and the worker processes | the archive, the facts *(tested)* |
 | `finds.py` | how a try's finds enter the archive | what stops a run |
 | `hoard.py`, `supplies.py` | which bytes are items, supplies or junk | choice *(tested)* |
 | `archive.py` | holds the saves, and tells its watchers who came and went | what choice does with them |
