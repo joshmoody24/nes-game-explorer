@@ -13097,3 +13097,53 @@ Read-only. Its main points and what follows:
 - **Start the next long run soon,** as a progress run, with stop rules written down and the full suite and refcheck clean on its commit. Josh decides: long runs are paused.
 - **IDEAS.md was behind** on actions, dreaming, the map, position and --item-age. DONE. Not moved: a burst of tries for a rare find (next through `trial`), unusual and pushable, a learned START, give up and come back.
 - **Leftovers.** DONE: a file search that had held a unit core for 2 hours, and seven dead waiters on three machines. ACTING: about 14 GB of scratch memory on two machines, once the disk copies are checked; branches a day old.
+
+## Actions learned by their effect: a run's own saves teach "B if missiles are on, else SELECT, B"; with it, lent or real missiles open three red doors 5.4x as often as the best other way. In a whole archive it wins the door and, under today's keep rule, burns the missiles: a junk byte throws armed saves out (Dec 23, 17:50-19:20; tag: stored starts of P1, OR3, F1, F4, Zelda; marks first; one seed where not said otherwise; ~/metroid-work/actions)
+
+**The idea (Josh):** a layer above buttons. An action is a change the emulator can check, the fewest buttons that bring it, and when which. A try that spent a supply is cut to the steps that were needed; the piece is proven in rooms it wasn't cut in, beside random buttons of its length, and scored by how often it works per step; then the one byte of memory is looked for that says when. How often a piece was pressed counts for nothing, unlike the old macros.
+
+**What was learned, with no fact about the game given** (names by a person, afterwards)
+
+| archive | to spend a missile | works on saves it wasn't learned from | random buttons |
+|---|---|---|---|
+| P1 at 961M | B when byte 270 is 1 (missiles on), else SELECT, B | 84% | 12% |
+| the same action on OR3 at 104M / F1 at 204M | | 77% / 70% | 8% / 5% |
+| OR3 at 200M | wait 6 steps, then B when byte 976 is 11 (a missile is flying); B when 270 is 1; else SELECT, B | 86% | 10% |
+| F4 at 603M, OR3 at 1,280M | the same three, found again | 62%, 60% | 14%, 10% |
+| lines that held none, 5 lent: OR3 at 22M and 104M, P1 at 985M | SELECT, B (OR3's action) | 65%, 69%, 67% | 3-5% |
+
+- **Any byte that stays changed** (discover.py, 40 changes asked): the ball (DOWN; if she is falling, wait first; 46-59% in P1, OR3, F1, but 9% on F4's saves), missiles on (SELECT 71%), facing (88-89%), a shot upwards (UP+B, 45%). Zelda: turning (84-96%), pause (SELECT, 94%).
+- **No usable action:** "the background changes for good" (3 of 3,600 tries), Zelda's bombs ("B", 22-44%, only 18 saves to test on).
+
+**Single tries beside the Bombs' door,** 40 saves a door, 8,000 tries of 200 steps a cell, tries that stand behind it 3 s later (the action cut from P1's own later play)
+
+| door, missiles | own habits | even odds | the action's buttons apart | its pieces without WHEN | the action |
+|---|---|---|---|---|---|
+| all three, none | 0 | 0 | 0 | 0 | 0 |
+| OR3 at 200M, its own 10 | 0 | 63 | 174 | 295 | 359 |
+| P1 at 300M, 5 / 20 lent | 3 / 5 | 48 / 116 | 108 / 277 | 165 / 416 | 134 / 576 |
+| F1 at 150M, 5 / 20 lent | 0 / 4 | 46 / 130 | 112 / 295 | 216 / 487 | 218 / 695 |
+
+- **"It compounds" MET:** 20 lent + the action over the best other world 4.9x, 6.1x, 5.3x, all doors 5.4x (4.9-6.2). **"It is the action, not more SELECT" MET:** 2.2x (2.0-2.5) over its buttons apart. With 5 lent: 4.2x and 1.7x (P1 alone 1.2x, 0.8-1.8), and WHEN adds nothing (1.0x).
+- **OR3's real missiles MET:** 5.7x (4.5-7.4) over even odds with P1's action; 3.6x with the one its own archive taught (124 v 34 of 4,000).
+- **The next broken links** (OR3, 4,000 tries): of the action's 200-step tries 3,437 fire and never hit the door. In 50 steps, as 9 in 10 tries of a run are, 71 open it and nobody gets through.
+
+**OR3's whole archive at 200M, ordinary play** (15,907 live saves; forks of 9.5M frames)
+
+| keep rule | buttons | live saves with 5+ missiles (97% at the start) | missiles, mean | energy, mean | armed saves at the door (122) | wins at the door |
+|---|---|---|---|---|---|---|
+| today's | main | 81% | 8.1 | 108 | 122 | 0 |
+| today's | --odd-tries | 72% | 7.1 | 106 | 71 | 0 |
+| today's | the action | 38% | 3.6 | 102 | 9 | 8 |
+| only proven supplies in the sum (a patch) | main | 80% | 8.0 | 145 | 124 | 0 |
+| only proven supplies in the sum (a patch) | the action | 76% | 7.6 | 146 | 11 | 9 |
+
+- **Why the missiles go:** a place keeps the save whose spendable bytes add up highest, junk included. In ten of ten contests printed at the door byte 1052 stood 128 higher in the unarmed winner and alone decided; by the two proven supplies the armed save would have stayed (-7 to -10). Eight of the ten are the same pair of values.
+- **At the door under the patch:** in the 9.5M fork 178 armed saves still lost to an unarmed one, 9 wins. In a second fork (same seed number, other machine, so another history; 6M frames, 1 win) none did: 122 -> 123 armed. That fits "they lose to those who came back with the Bombs, who hold an item more", but no such contest has been seen item by item: open.
+- **So: not in a run before the keep rule is mended**, and then the pair is tested together.
+
+**Built, off by default, not merged** (branch learned-actions): --learn-skills. A run learns the action of each proven supply when the judge asks it anew, each change is one row of facts, a resume reads the last. On stored archives energy gets no action (12% and 4%); of seven junk bytes three get a "shoot" (986, 1002, 1018). 9-38 s a supply on two busy cores.
+
+- **Correction (the keeper's reader, same evening):** the saves a WHEN was learned on and those it was checked on came from the same rooms, so "works on saves it wasn't learned from" in the first table's rows of a run's own archive (84, 86, 62, 60%), and the shares of the ball, the switch, facing and Zelda, may be too high, and a WHEN can be a room's name. Not touched by this: the shares in OTHER runs' saves, and every count of tries at the doors. Random buttons were as long as one piece, not always as the piece pressed.
+- **Seen afterwards, not a test:** a wrong byte (2169) gave 39 different pieces of which none worked elsewhere. Whether a piece can be carried to other saves may tell supplies from junk; but 3 of 7 junk bytes passed.
+- **Not tested:** the head-to-head against the buttons apart in the crowd, the price away from doors, live against replayed with skills on, a run from power-on, other effects in play, a second seed. The counted rounds of the action against main were not begun; --odd-tries against main at the same door is one round old (with it passed at 17.2M frames, main not in 30M) and goes on on the unit.
