@@ -54,6 +54,7 @@ from suite_fork import module_from
 
 asked = module_from(Path(__file__).resolve().parent / "asked.py", "wall_asked")  # with --code the marks may be newer than the run's own
 words, says = asked.words, asked.says
+placed_as = module_from(Path(__file__).resolve().parent / "suite_fork.py", "wall_suite_fork").placed_as
 GAME = game.current()
 ARMS = {"own": "their own habits", "odd": "--odd-tries", "even": "even odds", "lent": "own habits, supplies lent", "cut": "own habits, supplies cut"}
 GOAL, GROUND = "the goal", "new ground"
@@ -270,11 +271,8 @@ def known_options():
 
 def flags_of(policy):
     """The go_explore flags that make tries and places as under policy, for this code or the older one of --code."""
-    if policy.get("game_position") and "game_position" not in known_options():
-        raise SystemExit("this run's places go by the game's own position bytes, and this code can't read those: --code <the run's checkout>")
-    fields, flag = {f.name for f in dataclasses.fields(go_explore.Policy)}, lambda name: f"--{name.replace('_', '-')}"
-    placed = [part for name in getattr(go_explore, "PLACED_BY", ("place_grain",)) if name in policy for part in (flag(name), str(policy[name]))]
-    return [flag(name) for name, on in policy.items() if on is True and name in fields] + placed
+    fields = {f.name for f in dataclasses.fields(go_explore.Policy)}
+    return [f"--{name.replace('_', '-')}" for name, on in policy.items() if on is True and name in fields] + placed_as(policy)
 
 
 def proven_in(connection, run):

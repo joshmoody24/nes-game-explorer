@@ -5,6 +5,7 @@ it, on the real game: a chunk, and a chunk resuming the whole run from its facts
 import dataclasses
 import os
 import shutil
+from types import SimpleNamespace
 
 import pytest
 
@@ -114,3 +115,27 @@ def test_a_fork_of_the_suite_is_told_the_place_size_of_its_starts_run(tmp_path, 
     with start:
         facts.append(start, "saves", {"run": [run], "row": [0]})
     assert suite_fork.begin(None, str(tmp_path / "f1-alone.sqlite"), str(tmp_path / "facts.sqlite")) == (["--start-saves", str(run), *size], None)
+
+
+@pytest.mark.parametrize("kind", ["alone", "run", "whole"])
+@pytest.mark.parametrize("policy", [{"place_grain": 0.5}, {"place_grain": 1.0, "game_position": '{"axes": [null, null], "layer": [43]}'}, {"keep_saves": 9}, None])
+def test_a_fork_from_any_kind_of_start_calls_places_as_the_starts_run_did(tmp_path, monkeypatch, kind, policy):
+    """Only an alone file's fork did: check_places refused one from F1's whole archive, or from a run in a facts file (code review Dec 24)."""
+    connection = facts.connect(tmp_path / f"f1{'-alone' * (kind == 'alone')}.sqlite")
+    run = facts.new_run(connection, "F1", policy=policy)
+    with connection:
+        facts.append(connection, "saves", {"run": [run], "row": [0]})
+    def opened(start, copy):
+        assert facts.new_run(copy, "F1", policy=policy) == run
+        return run, SimpleNamespace(run=run)
+    start, copy = connection.execute("PRAGMA database_list").fetchone()[2], tmp_path / "facts.sqlite"
+    options, _ = suite_fork.begin(SimpleNamespace(opened=opened), f"{start}:{run}" if kind == "run" else start, str(copy))
+    _, settings = go_explore.parse_arguments(["fork", "--facts", str(copy), *options])
+    go_explore.check_places(facts.connect(copy), run, settings)
+    monkeypatch.delattr(go_explore, "PLACED_BY")  # an arm from before --game-position
+    monkeypatch.setattr(go_explore, "Policy", dataclasses.make_dataclass("Policy", ["place_grain"]))
+    if (policy or {}).get("game_position"):
+        with pytest.raises(SystemExit, match="position bytes"):
+            suite_fork.placed_as(policy)
+    else:
+        assert "--game-position" not in suite_fork.placed_as(policy or {})
