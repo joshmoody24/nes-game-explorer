@@ -13646,6 +13646,49 @@ from the foot of row 14 or below it, 0 of 360 (18 spots). Under a whole floor it
 
 **Reopen / next:** ask for the energy the presses really cost, not what a weak line lost; ten presses a spot, not a save; then a second history and an arm with ten at random before anything in a whole run.
 
+## The learning asks what a shot damages: told nothing, it finds the red doors' hit counter, and its missile action is as good as the hand-written rule in 44 of 45 learnings; energy still gets a wrong action in 5 of 100 (Dec 23, 21:15 to Dec 24, 00:30; tag: throwaway tries from stored starts, marks first, fresh seeds; damage.py; ~/metroid-work/actions MARKS.md part 8, out/)
+
+**The question.** The same shot three times from a save, against the same moments without the firing button and with the supply taken away by hand. A byte that loses the same amount shot after shot, and nothing in the other, is something's health, in that room. Every candidate rule is then played as tries press it where something has health, beside presses without any skill, and the one that takes most is learned. It replaces the bars "in half of the saves" and "3 times random buttons".
+
+| start | missiles: as good as "B if missiles are on, else SELECT, B" at the red door | doors opened in 1,500 tries (that rule; no skill) | energy: learnings that wrongly got an action |
+|---|---|---|---|
+| OR3 200M (tuned on) | 14 of 15 | 42-110 (76; 8) | 2 of 20 |
+| P1 985M (tuned on) | 15 of 15 | 18-39 (26; 4) | 2 of 20 |
+| F1 204M | 15 of 15 | 21-52 (32; 4) | 0 of 20 |
+| F4 603M | an action in 11 of 15, else "can't say"; **doors not measured** | the rule by hand opens 0 there | 0 of 20 |
+| P1 961M | an action in 15 of 15; **doors not measured** | the rule by hand opens 0 there | 1 of 20 |
+
+- **Marks:** 9 of 10 as good at every start: met at OR3, P1 985M and F1 in the play that was settled beforehand (10 of 10 each), NOT MET at F4 (7 of 10 got an action). No action for energy: NOT MET. Six plays before it were stopped to mend faults seen in their logs, each time with new seeds. The table adds the later replay (460d97d7), where OR3 had 4 of 5.
+- **"As good" is a weak word:** not fewer doors than the rule by more than luck. The spread inside it is twofold.
+- **What it finds:** byte 927 in every room with a red door and enough saves, and hardly anything else. Kraid's health (1035) too, from F4's saves in his room, 4 hits against 0, too few to count.
+- **Energy's wrong action is "walk left":** a byte for where she stands (80, 1954) falls by the same step each time she walks, and in a try there it never goes back up. Asking for that (comes_and_goes) didn't cure it. Next: the same presses where they don't spend the supply.
+- **Hits aren't doors:** a door needs five in a row, and its last hit takes the byte from 1 to 80, not to 0.
+- **Given up, openly:** supplies that damage nothing get no action. Zelda's bombs: "can't say" 6 of 6, 5 of them for too few rooms.
+- **Price of learning:** 50-110 s a supply on two cores.
+
+**The action against its own buttons pressed apart, OR3's whole archive at 200M (`trial`, skills-v-apart-2 e9441c4b4, both sides learn for themselves and have --proven-health and --try-lasts-on): CAN'T SAY, leaning to the action.**
+
+| | forks through the Bombs' door | after M frames |
+|---|---|---|
+| the action | 6 of 6 | 0.1, 0.1, 0.5, 0.5, 0.5, 1.1 |
+| its buttons apart | 6 of 6 | 0.3, 0.5, 0.6, 2.6, 3.4, 6.4 |
+
+- z 2.12, the bar 2.46; six rounds see a 5x difference half of the time, a 2x one in 14%. P1 wasn't played.
+- **Both are far from the run's own record:** OR3 itself stood there from 200M to 533M frames. Not the same rules (a newer keep rule, longer tries), so this doesn't say which part did it.
+
+**The price away from red doors** (4,000 single tries of 50 steps a line, every one with the skill way of pressing; one action a start, one of the better ones, picked by hand):
+
+| buttons | OR3: missiles spent a try away from doors | OR3: doors opened at the Bombs' door | OR3: missiles a door | P1: spent away | P1: doors | P1: missiles a door |
+|---|---|---|---|---|---|---|
+| no skill | 0.34 | 13 | 104 | 0.58 | 10 | 150 |
+| its buttons apart | 0.64 | 25 | 104 | 0.74 | 16 | 157 |
+| the action | 3.47 | 243 | 58 | 3.24 | 114 | 101 |
+
+- So the action isn't thriftier: away from doors it wastes 4.4 to 5.4 times the missiles of its buttons apart. She dies as often and gets as far with all three. At the door it needs a third to almost half fewer missiles a door.
+- What is left for it: being called where it is wanted. damage.py knows the rooms and the byte; nothing uses them for that yet.
+
+**"Hurt him" as an action: dropped.** 10,000 tries of 100 steps an arm, one seed, no marks. Health lost a try without a skill, with the missile action, with fire tapped: Kraid (F4's saves) 1.37, 1.98, 2.17; Kraid (P1's Ice holders, energy lent) 1.05, 1.62, 1.81; Ridley 1.90, 2.64, 2.45. Kills 1, 1, 1; 0; 0. What kills is not letting go of the button (branch keep-going).
+
 ## Held against once held: what a run still has, beside the most it ever had, would have shown its known losses at the chunk's end they happened in (Dec 23, 20:40 to Dec 24, 00:50; tag: stored runs replayed, live forks at Ridley; marks first; ~/metroid-work/held/HANDOVER.md)
 
 Built twice, landed neither: `held.py` (branch made-held, d0de229c) finds the losses but is being rewritten, as each kind of thing had its own way of going missing in it without a word. What it showed on history stands.
@@ -13802,3 +13845,25 @@ So Z1's middle is 6 questions against 12, OR3's 23 against 27: the mark asked fo
 "Reached World 1-4" (Dec 20) was the smoke run.
 
 **Not tested:** --markers on Mario, 8-1, whether folding cures the demo in play, the mend in play, a second long run. `playthrough.encode` holds every picture in memory: a 22-minute video stalled at a 1.4 GB cap.
+
+## What falls when nothing was fired is no health, but only if you look in every room (Dec 24, 00:40 to 02:00; tag: throwaway tries from stored starts, mostly tuning; damage.py on action-bites-2 f74a60d9, off by default, not through the gate; ~/metroid-work/actions2 MARKS.md, HANDOVER.md)
+
+**The question.** damage.py took a byte for where she stands (80, 1954, 51) for something's health, so energy got "walk left" in 5 learnings of 100.
+
+- **Asked in the same room it isn't enough.** OR3, seed 801, one room: byte 80 fell shot after shot from 6 saves, and nothing spoke against it there, as walking left in that room nearly always hurts. Over all rooms it fell as much without spending from 285 saves. Red doors' 927 did so from 0-5 of thousands. So the votes against are counted over all rooms, by the same amount.
+- **By the same amount matters:** Kraid and Ridley also lose health to the beam, which spends nothing: 1 a hit, a missile 4. "Fell at all" would have 16-140 looks speak against byte 1035, "by as much" 0-4.
+- **The five wrong cases of before, played again with their seeds: no skill in any.** Fresh energy seeds were not played: the play was stopped by order. So the cure is shown on the cases it was built on, and no more.
+- **One line of buttons is one witness,** its last armed save. That leaves a third of the saves (OR3: 5,393 of 15,481) and at first too few hits at a red door. Shooting from where a few random presses lead, not from the save's own spot, brought them back: at F4, seed 2, the same room, 927 was hit from 27 of 67 saves, before from 11 of 61.
+- **Finding health on one half of the saves and the lead on the other** found nothing at P1's one red door (2 of 2): only 11 of its 23 saves can hit it at all. Now each save counts for the lead, judged by the candidate that is best on the other half.
+
+| start | learnings at the last form | as good as the plain rule | doors in 1,500 tries (plain) |
+|---|---|---|---|
+| OR3 200M | 3 tuning, 1 fresh | 4 | 97-110 (76) |
+| P1 985M | 7 tuning, 2 fresh | 9 | 20-39 (26) |
+| F1 204M | 2 fresh | 2 | 41-44 (32) |
+
+P1 961M got a skill 2 of 2, F4 2 of 3 one form earlier; doors can't be measured at either. A learning took 146-366 s on one core.
+
+**Not checked:** energy and placebos with fresh seeds, F4 at the last form, full suite, refA/refB, a second reader. Known hole: a game that counts its display down by itself would still pass it off as health.
+
+**What carries over to cards (solver/DESIGN.md):** a card says "press this, then that is true". To know that the press did it: (1) the same moments without the press; (2) places where the press did nothing, all over the map; (3) one line of play is one witness (Routes.ends); (4) choose on one half, count on the other; (5) try from a few steps around the save, not only from its own spot. And ready to use: "B if missiles are on, else SELECT, B" as the card for red doors.
