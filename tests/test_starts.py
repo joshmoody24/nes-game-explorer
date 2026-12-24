@@ -203,6 +203,14 @@ def test_a_start_opens_under_an_arms_older_code_that_counts_no_steps(monkeypatch
     assert not hasattr(starts.unpacked(blob), "steps")
 
 
+def test_a_start_from_before_steps_were_counted_opens_with_none():
+    """A plan refuses such an archive, a race doesn't need them (plan.Plan)."""
+    archive, store = Archive(states=None), states.Store(None)
+    del archive.steps
+    blob = zstandard.ZstdCompressor().compress(pickle.dumps((archive, {"keys": store.keys, "alive": store.alive})))
+    assert starts.unpacked(blob).steps.stands == {}
+
+
 def test_a_start_opens_though_later_code_dropped_attributes_it_holds():
     archive = Archive(states=states.Store(None))
     for field in ("attention", "crowds"):
