@@ -13171,7 +13171,6 @@ Every save made at 1 place in 100 (P1, OR3: 200) through main's rule, in order. 
 - **Found in review, mended (7575642):** tries under way when energy became proven let dying saves in for good, reading 990; so did saves taken over from a run whose list was marked. Now one function says what a save holds of a proven supply, what lasts
   (listening.lasting_holdings), and every way into the archive reads by it or was asked by Refills. The count above was made before that mend.
 - **Two reads stay raw.** The find "the game is beaten": it is taken only when the game goes on by itself and ignores every button (from reading; not tested). And what a try's start holds, for Refills: a dying start's false energy counts as held already, but it lasts one step.
-||||||| parent of ac52fa8 (FINDINGS, IDEAS: dreams at even button odds open red doors; a first map of locks and keys; High Jump and Zelda's bombs miss their marks)
 
 ## A dream must lend the freedom to use a thing, not only the thing: with even button odds it opens red doors, 31 of 32 cases against 17; its openings make a first map of locks and keys. Zelda's bombs and High Jump MISS their marks (Dec 23 20:00; tag: throwaway worlds from rebuilt saves, marks first; ~/metroid-work/dreams/MARKS.md 10-12)
 
