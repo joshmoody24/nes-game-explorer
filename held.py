@@ -141,7 +141,8 @@ def said(rows, frames, since=None):
 def measured(archive, frames, emulator=None, before=None, reached=()):
     """The rows at a chunk's end (before: those of the chunk before; reached: kills a try made this chunk, which no save may hold now)."""
     ever, before = {(name, 1, ALL): 1 for name in reached}, before or {}
-    return carry(before, counts(live_columns(archive, emulator), before.keys() | ever.keys()), frames, ever)
+    kills = {(name, 1, ALL) for name in GAME.milestones}  # asked for with no emulator too, so that a stored run says they aren't counted
+    return carry(before, counts(live_columns(archive, emulator), before.keys() | ever.keys() | kills), frames, ever)
 
 
 def stored(rows, frames, since):

@@ -269,3 +269,8 @@ def test_a_loss_among_a_group_that_is_itself_nearly_gone_is_the_groups_loss_said
     lose(a, range(200))
     text = "\n".join(lines(at(a, 2, first), 2, ""))
     assert "ice beam: 0 now, once 200" in text and "among ice beam" not in text
+
+
+def test_a_stored_run_says_its_kills_are_not_counted(monkeypatch):
+    monkeypatch.setattr(held, "GAME", SimpleNamespace(names=NAMES, milestones={"kraid killed": lambda memory: True}))
+    assert "NOT COUNTED from now: kraid killed" in lines(at(archive([save()] * 5), 1), 1, "NOT COUNTED")[0]
