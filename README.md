@@ -32,6 +32,7 @@ on other games. `MILESTONES.md` has the evidence.
 - Everything goes in `~/explorer`, nothing loose in the home folder, `~/code` or `/tmp`: `runs/`, `starts/`, `work/<topic>/`, `worktrees/` (made by `tools/worktree <name>`), `scratch/`. Over its cap no job starts.
 - Once a result is in `FINDINGS.md` its data goes. What nobody touched for 3 days in `scratch/` and `worktrees/` goes to `trash/` by itself, and is deleted a day later. A worktree that holds a run's files, or commits no branch has, stays.
 - Never copy a live facts file by hand: a copy taken in mid-write looks fine and holds half a chunk. Use `VACUUM INTO` or sqlite's `.backup`.
+- In a new clone, once: `for hook in pre-commit pre-push; do cp tools/no-conflict-markers "$(git rev-parse --git-common-dir)/hooks/$hook"; done`. Git then refuses a commit or push with merge conflict markers in it.
 - `tools/dev <command>`: runs anything in the flake's shell without `nix develop`'s wait.
 - `IDEAS.md`: every live idea, where it stands, what comes next. `FINDINGS.md`: every experiment and what it showed, by date. `ACK.md`: ideas dropped or parked, waiting for Josh's OK.
 - `agents/`: standing briefs for the review and audit agents.
