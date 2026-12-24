@@ -12774,7 +12774,7 @@ Seen by a trial's rehearsal at Kraid, which prints what each side's judge has pr
 The question: junk bytes get proven as supplies because they fall and come back. Can we tell by setting a byte higher in a copy, pressing the same buttons and seeing whether that helps? Graded by names, chosen on Metroid, then played on Zelda and Mario unchanged. A case = one byte in one archive.
 
 - **The judge already lends.** Its question "less of it" plays the same buttons with the least and the most. It proves energy (worse with less at 98% of moments), Zelda's hearts and Mario's lives. Missiles, Zelda's bombs, 1004 and 1020 are proven only by "one button alone spends it".
-- **"It must help" can't be the second question:** on stored judgings it drops every missile and bomb proof. "Out if more of it hurts" stops no junk at all: 1004 and 1020 are never better or worse, they do nothing.
+- **"It must help" can't be the second question:** on stored judgings it drops every missile and bomb proof. "Out if more of it hurts" stops no junk at all: less of 1004 or 1020 changed how far she got at 2 of 567 moments.
 - **"A loan stays, and changes nothing at once"** kept all 11 real cases of Metroid but stopped only 13 of 46 junk: an idle object slot keeps a loan too.
 - **A fault in the judge:** at a moment just before a missile is fired it sets the count to 0. The shot is fired all the same and the count wraps to 255 (seen step by step, P1 at 985M), so the copy meant to be poor is the richest. That is part of why "less of it" says nothing about missiles.
 - **The rule chosen, "the last one":** just before the byte falls, one copy holds exactly what this fall takes, the other the most. A supply = the two come apart (more than 8 other bytes of memory differ within 100 steps) at half the moments or more. A byte never seen above one has nothing to lend, so it isn't proven.
@@ -12791,14 +12791,14 @@ The question: junk bytes get proven as supplies because they fall and come back.
 - **Marks:** keep 9 in 10 real cases and stop 3 in 4 junk on Zelda and Mario together. Got 8 of 16 and 7 of 22. **FAILS.**
 - **Why it fails:** Mario's last life isn't missed until the next death, past the 100 steps. His power goes all at once, so there is never a last one with more behind it. Rupees are missed only at the next purchase. And in Mario much junk (32, 1906, 1944) really does steer the game, so changing it changes everything.
 - **A timer passes too:** Mario's time in 4 of 5 archives, the hurt timer in 2 of 5, the star timer in 3 of the 3 that could be asked. What hoarding those costs wasn't measured. The score digit never had enough moments.
-- **Beside today's judge and the higher bar**, only where both were asked at the same archive (few):
+- **Beside today's judge and the higher bar**, only where both were asked at the same archive (all 27 files of stored judgings):
 
 | what | proven today | passes the higher bar | passes "the last one" |
 |---|---|---|---|
-| real, three games | 8 | 8 | 5 |
-| junk, three games | 7 | 5 | 2 |
+| real, three games | 17 | 17 | 12 |
+| junk, three games | 10 | 8 | 2 |
 
-- **What's left, seen afterwards and not tested:** ask "the last one" only of bytes proven by the button question. There it kept missiles (Kraid) and Zelda's bombs and stopped 1004, 1020 and 168; 1622 passes. That is 2 real and 4 junk bytes, too few to build on.
+- **What's left, seen afterwards and not tested:** ask "the last one" only of bytes proven by the button question. There it kept missiles (four archives) and Zelda's bombs and stopped 1004, 1020 and 168; 1622 passes. That is 2 real and 4 junk bytes, too few to build on.
 - **Cost:** at most 48 tries of 100 steps for each proven byte at a judging: about 2% of the frames at the first judgings (up to 4%), 0.1-0.6% over the runs of 39M frames and more or F1's first 13M.
 - **Not tested:** a second seed of these loans; fresh junk for the narrow form; whether mending the wrap lets "less of it" prove missiles; whether a cleaner list helps a run. Zelda's keys never had a moment to ask about. 4487 couldn't be asked either.
 
