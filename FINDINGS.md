@@ -14286,3 +14286,22 @@ Asked because 5 missiles, lent without the energy to stand at a red door, got 3 
 - **dreams.py asks the least that did first, what did for half of them only if that can't say** (the same worlds, new dice, 30 seeds each; dreams.py): right 350 (least alone), 429 (middle alone), 432 now of 810; wrong 180, 176, 210. The hard doors and the slips both come out right.
 - **The eight known walls hold** (seed 22): the true need at all eight, P1's red door says 5 missiles again (6 with the middle alone). 270 at both red doors and 86 at OR3's bombs are named again, known false.
 - **Two worlds it gets wrong:** where 8 of 20 stand at a door already hit three times it says 2 shots, as the least alone did (the middle: 5). Where lowering junk harms and 5 shots are needed it names the junk too, as the middle alone did (the least: can't say). Not tried: asking the least of real saves, nothing lowered, before the middle.
+
+## Code review (Dec 24, afternoon): nothing found that changes how a run plays; four faults mended, two open (tag: read from the code; the four mends each checked by the numbers below; branch review-mends, ~/metroid-work/mends)
+**Open, with the builder of edges.py and dreams.py:** they can overrun their frame limit (50,000 asked, 1,098,040 played, in a worst case made for it), and they send all saves along with every bundle of work.
+
+**Mended:**
+- **A run that noted no policy** was played on by wall.py as today's new Zelda runs are, by the game's own position, though such an old run never went by it. `placed_as` now says "off" for it. A test fails on the old code. Suite forks were never wrong here: a resumed one got "off" already, and one from loose saves is refused, as nobody knows how wide its places are.
+- **held.py sorted all saves' amounts again for each group.** Once for each thing gives the same rows (240 made worlds, old code against new): 0.26 s before, 0.04 s now on 200,000 made saves; the reviewer's own case went from 3.97 s to 0.38 s.
+- **held.py read the kills from every live save at every chunk's end** (~16 us each). A stored save never changes, so now each is read once while the explorer stays up between chunks. A test holds that the answers are the same as when read anew. Another now counts the kills after each chunk of a made-up run: before, no test noticed if a chunk stopped counting them.
+- **Zelda's dungeon doors were marked as "died and started over"** when the game had waited earlier in the try. A better sign: after a death the player stands far away before he has moved at all; after any other wait he first moves on from where he stood, and then the leap is a door's. It reads only the player's bytes, which a run finds by itself. Same tries, both rules (the truth from the games' own bytes, for scoring only):
+
+| tries of today's explore() from stored saves | with a wait | marked before | marked now |
+|---|---|---|---|
+| Zelda near doors, no deaths, 3 runs, 4,800 tries | 1,699 | 42, all wrong | 0 |
+| Metroid, 3 runs, 1,200 tries, 200 of them from dying saves | 779 | 779, all had died | the same 779 |
+| Zelda, from dying saves, CONTINUE pressed by hand | 300 | 276 | 266 |
+
+  - In 14 of the 300 the two rules differ, and in all 14 the player came back within a screen of where he died, which isn't to be marked. The old rule marked the dungeon door he took later. In 4 of them he died again, and only the new rule marks that second restart.
+  - Mario's restarts are still missed, as before: he starts again by himself, without a wait.
+  - Not checked: marks already stored in older Zelda runs keep the old mistake; Zelda deaths that the explorer gets through by itself (none in these tries); a wait in the middle of a door's own slide, where the player moves only afterwards (none seen).

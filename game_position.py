@@ -154,6 +154,7 @@ class Follower:
         """The game waited (a game over, a title screen, a menu). Its bytes go on saying where the try is."""
         if self._lost_at is None:
             self._lost_at = self._stood_at = self._on_the_map()
+            self._stood_as = self._stands
 
     def step(self, state):
         held, scroll = self._held(state), self._scroll_of(state)
@@ -173,11 +174,14 @@ class Follower:
         return tuple(p - begins for p, begins in zip(self.position, self._model.patch(self._layer)))
 
     def _notice_respawn(self):
-        """A game over puts the player somewhere else at once. So does a door to a map with numbers of its own: a Zelda dungeon entered after
-        a wait is marked too, wrongly, and a fork of the suite then refuses a true pass (FINDINGS "Position given at the start")."""
+        """A game over puts the player somewhere else at once. After any other wait he first moves on from where he stood, and a leap after that is a
+        door's: a Zelda dungeon's map has numbers of its own."""
         here = self._on_the_map()
-        if self.respawned_at is None and not within_a_screen(here, self._stood_at) and not within_a_screen(here, self._lost_at):
+        leapt = not within_a_screen(here, self._stood_at) and not within_a_screen(here, self._lost_at)
+        if leapt and self.respawned_at is None:
             self.respawned_at = self._steps
+        if leapt or self._stands != self._stood_as:
+            self._lost_at = None
         self._stood_at = here
 
 

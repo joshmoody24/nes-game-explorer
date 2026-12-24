@@ -495,6 +495,9 @@ class Explorer:
     came_from: dict = dataclasses.field(default_factory=dict)  # row -> the row it had in the run it was imported from (--start-saves)
     resume_seconds: float = None  # what resuming the archive from the facts took (None: not resumed)
 
+    def __post_init__(self):
+        self.kills = held.Kills(self.archive, self.emulator)
+
 
 def player_settings(emulator, game_start, settings):
     """settings with the game's player bytes and their conventions, as a run's chunks read them; and which conventions
@@ -791,7 +794,7 @@ def explore_chunk(explorer, args, run_dir):
     cap, forgetting = Cap(archive, policy), Forgetting(archive)
     cap.hold()
     journal.taken(0)  # stamped at the chunk's start, before its saves: a replay prunes them again (replay.py)
-    held_before, held_said = (None, []) if args.fork else held.begun(connection, run, archive, emulator)
+    held_before, held_said = (None, []) if args.fork else held.begun(connection, run, archive, explorer.kills)
     if probed:
         journal.outside(archive.in_play, 0)  # not the frame count: they change while nobody plays (hoard.returned)
     rng = np.random.default_rng(args.seed)
@@ -927,7 +930,7 @@ def explore_chunk(explorer, args, run_dir):
     print(f"facts written in {time.perf_counter() - written:.1f}s", file=sys.stderr, flush=True)
     archive.forget_retired()
     checkpoint_seconds = None if args.fork else replay.checkpoint(connection, run, archive)
-    held_now, now_said = (None, []) if args.fork else held.report(held_before, archive, journal.frames(frames), emulator, reached)
+    held_now, now_said = (None, []) if args.fork else held.report(held_before, archive, journal.frames(frames), explorer.kills, reached)
     final = metrics_line(time.perf_counter())  # always, so even a run shorter than one log interval has its numbers
     final["live saves"] = int(np.count_nonzero(np.asarray(archive.states.alive)))
     final["resume seconds"] = None if explorer.resume_seconds is None else round(explorer.resume_seconds, 1)

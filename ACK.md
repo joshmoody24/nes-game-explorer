@@ -10,6 +10,10 @@ move to the bottom with the date.
 
 Each moved code without changing how a run plays or what it keeps. Josh needn't approve them beforehand; they stay here until he has seen them.
 
+- **Dec 24: an old run that noted no options is judged as it was played.** wall.py gave such a Zelda run today's default place names (the game's own position); now it doesn't. Runs play the same. `placed_as` in suite_fork.py; that file is in the suite's hash, so races and trials from before and after don't add up.
+- **Dec 24: the "what did we once hold" report sorts each thing once** instead of once for every group (held.py): same rows, 0.26 s to 0.04 s on 200,000 made saves.
+- **Dec 24: the same report reads each save's kills once** instead of at every chunk's end (held.Kills). Same rows.
+- **Dec 24: Zelda's dungeon doors are no longer written down as deaths.** 42 wrong marks in 4,800 tries near doors, now none; Metroid's 779 all stay. This changes what new Zelda runs record, not how they play; older Zelda runs keep their wrong marks. FINDINGS "Code review (Dec 24, afternoon)".
 - **Dec 24: a run now writes down when a save came after a death in its own try** (`respawned` = 2; before, every save after any death on its line said 1). A second death looked like a road back home, and the planner being built believed it. How a run plays is the same (refA, refB). Older files still open, but can't say it for their old saves.
 - **Dec 24: she can be asked what a lock needs, in throwaway copies (`dreams.py`), also with nothing named (`edges.py`).** Copies of real saves are lent things and press random buttons; what got them through is cut down to the least that will do and tried again on fresh buttons.
   - *Not only moved:* it is new, two tools beside the explorer. No run uses them yet, how a run plays is the same (refA, refB), and nothing lent can get into a save.

@@ -221,14 +221,12 @@ def is_alone_file(start):
 
 
 def placed_as(policy):
-    """The go_explore flags that call places as a run of this policy did, which going on from it needs; a policy older than --place-grain means 1. The
-    code played may be older too: one that can't call them so is refused."""
+    """The go_explore flags that call places as a run of this policy did, which going on from it needs; a policy older than --place-grain means 1,
+    and of a run that noted none at all only the grain isn't known. The code played may be older too: one that can't call them so is refused."""
     import go_explore
     if policy.get("game_position") and "game_position" not in {field.name for field in dataclasses.fields(go_explore.Policy)}:
         raise SystemExit("this run's places go by the game's own position bytes, and this code can't read those: play it by the run's checkout (wall.py --code)")
-    if not policy:
-        return []
-    options = getattr(go_explore, "PLACED_BY", ("place_grain",))
+    options = [name for name in getattr(go_explore, "PLACED_BY", ("place_grain",)) if policy or name != "place_grain"]
     noted = {name: getattr(go_explore.Settings, name) for name in options} | {"place_grain": 1} | policy  # named even if off: a game's new runs may have it on
     return [part for name in options for part in (f"--{name.replace('_', '-')}", str(noted[name]))]
 
