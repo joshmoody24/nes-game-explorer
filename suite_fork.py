@@ -251,24 +251,34 @@ def begin(starts, start, facts_file):
 POWER_ON, CANT_SAY = "power-on", None  # held_by's answers where no file of saves is written: no save was there before, or nobody knows which
 
 
+def saves_of_run(file, run):
+    """held_by's record of a run's saves in a facts file (the last run if run isn't a number); None where it has none."""
+    with contextlib.closing(sqlite3.connect(f"file:{file}?mode=ro", uri=True)) as source:
+        run = int(run) if run.isdigit() else source.execute("SELECT max(run) FROM states").fetchone()[0]
+        runs = {id: (name, began, parent) for id, name, began, parent in source.execute("SELECT id, name, started_at, parent_run FROM runs")}
+        line = [run]
+        while (parent := runs[line[-1]][2]) in runs:  # one the file lacks ends the line: the saves are known all the same
+            line.append(parent)
+        rows = [row for row, in source.execute("SELECT row FROM states WHERE run = ? ORDER BY row", (run,))]
+    return json.dumps({"saves": {runs[run][1]: rows}, "line": {runs[id][1]: runs[id][0] for id in line}}).encode() if rows else None
+
+
 def held_by(start, folder):
     """Which saves a fork's start holds live, for played.py: the name of the file in folder that says it, or POWER_ON or CANT_SAY. A save is known by
     when its run began and its number there, which a copy with edited memory keeps. The file is written once for every start of the same saves:
     {"saves": {when the run began: [number]}, "line": {when each run that led to it began: its name}}. Never fails: the fork is played all the same."""
-    if not start:
+    import known_starts
+    if not start or known_starts.is_entered(start):
         return POWER_ON
     file, _, run = start.rpartition(":")
     try:
-        with contextlib.closing(sqlite3.connect(f"file:{file if run.isdigit() else start}?mode=ro", uri=True)) as source:
-            run = int(run) if run.isdigit() else source.execute("SELECT max(run) FROM states").fetchone()[0]
-            runs = {id: (name, began, parent) for id, name, began, parent in source.execute("SELECT id, name, started_at, parent_run FROM runs")}
-            line = [run]
-            while (parent := runs[line[-1]][2]) in runs:  # one the file lacks ends the line: the saves are known all the same
-                line.append(parent)
-            rows = [row for row, in source.execute("SELECT row FROM states WHERE run = ? ORDER BY row", (run,))]
-        if not rows:
+        if start.endswith(".state"):  # made by hand, so of no run: known by what it holds
+            began = f"state {hashlib.sha256(Path(start).read_bytes()).hexdigest()[:12]}"
+            told = json.dumps({"saves": {began: [0]}, "line": {began: "a state made by hand"}}).encode()
+        else:
+            told = saves_of_run(file if run.isdigit() else start, run)
+        if not told:
             return CANT_SAY
-        told = json.dumps({"saves": {runs[run][1]: rows}, "line": {runs[id][1]: runs[id][0] for id in line}}).encode()
         name = hashlib.sha256(told).hexdigest()[:12]
         kept = Path(folder) / f"{name}.json.gz"
         if not kept.exists():

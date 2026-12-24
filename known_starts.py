@@ -80,6 +80,11 @@ def located(text, game):
     return f"{path}:{run}" if run.isdigit() else str(path)
 
 
+def is_entered(path):
+    """Whether a file is the state of a start pressed in from power-on, which holds no save of any run."""
+    return any(start.entered and start.file.resolve() == Path(path).resolve() for list_ in HERE.glob("*/starts.toml") for start in of_game(list_.parent.name).values())
+
+
 def whereabouts(start):
     if start.file.exists():
         return "here"

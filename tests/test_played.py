@@ -73,12 +73,12 @@ def test_the_same_run_a_little_older_isnt_untuned_ground(library):
     assert "p1-961M is NOT FRESH for learned-actions: 6,524 of its 16,307 saves are in p1-985M" in ask("learned-actions", "p1-961M")[1]
 
 
-def test_another_age_or_a_run_gone_on_from_it_is_said_loudly_and_not_refused(library):
+def test_another_age_or_a_run_gone_on_from_it_is_said_loudly_and_is_nobody_can_tell(library):
     library("young", P1, range(10)), library("old", P1, range(10, 20)), library("child", F4, range(10), after=P1)
     played.note("idea", "metroid", "young", "tuning")
     for name in ("old", "child"):
         is_fresh, says = ask("idea", name)
-        assert is_fresh and "BUT it is of the SAME RUN, or one gone on from it, as young" in says
+        assert not is_fresh and f"nobody can tell whether {name} is fresh for idea: it is of the SAME RUN, or one gone on from it, as young" in says
 
 
 def test_an_idea_under_another_name_is_shown_and_another_spelling_is_the_same(library):
@@ -92,8 +92,7 @@ def test_an_idea_under_another_name_is_shown_and_another_spelling_is_the_same(li
 
 def test_what_nobody_can_tell_is_never_fresh(library, tmp_path):
     library("known", P1, ROOM), library("empty", F1, ())
-    (tmp_path / "lone.state").touch()
-    for lone in (tmp_path / "lone.state", tmp_path / "gone.sqlite", known_starts.named("metroid", "empty").file):
+    for lone in (tmp_path / "gone.state", tmp_path / "gone.sqlite", known_starts.named("metroid", "empty").file):
         is_fresh, says = played.fresh("idea", "metroid", str(lone))
         assert not is_fresh and "it doesn't say which run its saves are from" in says
     played.note("idea", "metroid", "empty", "tuning")
@@ -182,3 +181,22 @@ def test_which_saves_a_start_held(library, tmp_path):
 
 def test_power_on_is_always_fresh():
     assert played.fresh("idea", "metroid", "")[0] is True
+
+
+def test_a_note_settles_only_its_own_test_at_its_own_start(library):
+    library("PJ", P1, ROOM), library("door", F1, ROOM), library("other", F4, range(1000, 1010))
+    write(suite.FORKS, *({"race": "old", "game": "metroid", "case": case, "kind": "alone", "arm": "main --proven-health", "passed": True} for case in ("buy-bombs", "gone")))
+    played.note("proven-health", "metroid", "PJ", "race old", settles="race old", settles_start="the start of buy-bombs")
+    says = ask("proven-health", "other")[1]
+    assert "the start of gone by race old" in says and "buy-bombs" not in says
+
+
+def test_a_hand_made_state_is_known_by_its_content_and_a_pressed_in_one_is_power_on(library, tmp_path, monkeypatch):
+    mine, copy, other = tmp_path / "mine.state", tmp_path / "copy.state", tmp_path / "other.state"
+    mine.write_bytes(b"a"), copy.write_bytes(b"a"), other.write_bytes(b"b")
+    assert suite_fork.held_by(str(mine), known_starts.HELD) == suite_fork.held_by(str(copy), known_starts.HELD) != suite_fork.held_by(str(other), known_starts.HELD)
+    played.note("idea", "metroid", "elsewhere", "a script")
+    write(suite.FORKS, {"race": "r", "game": "metroid", "case": "c", "kind": "alone", "start": "mine", "saves": suite_fork.held_by(str(mine), known_starts.HELD), "arm": "main --idea", "passed": True})
+    assert played.fresh("idea", "metroid", str(copy))[0] is False and played.fresh("idea", "metroid", str(other))[0] is True
+    monkeypatch.setattr(known_starts, "is_entered", lambda path: path == str(mine))
+    assert suite_fork.held_by(str(mine), known_starts.HELD) == suite_fork.POWER_ON
