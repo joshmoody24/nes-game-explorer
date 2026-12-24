@@ -283,8 +283,9 @@ def suite_code(*more):
     the starts' format, where the cases' starts come from and every game's graders. Forks pool only when this is equal.
     more: what another program judges by beside these (trial.JUDGE)."""
     files = [*(HERE / name for name in more), HERE / "suite_fork.py", HERE / "starts.py", HERE / "marks.py", HERE / "asked.py", *sorted(HERE.glob("*/cases.py")), *sorted(HERE.glob("*/grading.py"))]
-    asked_from = [dataclasses.asdict(start) for start in (start_of(game, case) for game, case in cases()) if start]  # not the whole lists: one more start changes no result
-    digest = hashlib.sha256(b"".join(file.read_bytes() for file in files) + json.dumps(asked_from, sort_keys=True).encode()).hexdigest()[:12]
+    asked_from = [start for start in (start_of(game, case) for game, case in cases()) if start]  # not the whole lists: one more start changes no result
+    asked_from += [known_starts.named(start.game, start.verdicts_of) for start in asked_from if start.verdicts_of]
+    digest = hashlib.sha256(b"".join(file.read_bytes() for file in files) + json.dumps(list(map(dataclasses.asdict, asked_from)), sort_keys=True).encode()).hexdigest()[:12]
     copy = HOME / "suite-code" / digest
     if not copy.exists():
         copy.parent.mkdir(parents=True, exist_ok=True)

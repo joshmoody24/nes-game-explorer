@@ -4,6 +4,7 @@ import dataclasses
 import pytest
 
 import known_starts
+import nes
 import starts
 import suite
 
@@ -47,12 +48,12 @@ def machine(monkeypatch, tmp_path):
         def make(*args, **named):
             args[position].parent.mkdir(parents=True, exist_ok=True)
             args[position].touch()
-            made.append((name, *args[:position]))
+            made.append((name, *args[:position], *named.values()))
         return make
     monkeypatch.setattr(known_starts, "FOLDER", tmp_path / "starts")
     monkeypatch.setattr(known_starts, "of_game", lambda game: {"whole": whole, "case-alone": part})
-    monkeypatch.setattr(suite, "cases", lambda: [("game", {"name": "case", "start": "case-alone", "at": "at the spot"})])
-    monkeypatch.setattr(starts, "extract", making("extract", 3)), monkeypatch.setattr(starts, "alone_then", making("alone_then", 6))
+    monkeypatch.setattr(suite, "cases", lambda: [("game", {"name": "case", "start": "case-alone", "at": "at the spot", "looks_past": "past it"})])
+    monkeypatch.setattr(starts, "extract", making("extract", 3)), monkeypatch.setattr(starts, "alone_then", making("alone_then", 6)), monkeypatch.setattr(starts, "alone_now", making("alone_now", 4))
     return whole, part, made
 
 
@@ -70,9 +71,67 @@ def test_a_missing_file_is_told_and_made_with_what_it_needs(machine, tmp_path):
     assert len(made) == 2
 
 
+def test_a_start_nearly_past_its_spot_is_cut_from_where_the_case_says(machine, monkeypatch, tmp_path):
+    whole, part, made = machine
+    (tmp_path / "run.sqlite").touch()
+    monkeypatch.setattr(suite, "cases", lambda: [("game", {"name": "case", "at": "at the spot", "from": "well before it"})])
+    suite.make_start(dataclasses.replace(part, frames=None))
+    assert made[1:] == [("alone_now", part.source, 3, whole.file, "well before it")]
+
+
+def test_a_hand_made_state_is_copied_from_the_repos_folder_and_a_way_in_is_played(machine, monkeypatch, tmp_path):
+    monkeypatch.setattr(known_starts, "HERE", tmp_path / "repo")
+    (tmp_path / "repo/cache").mkdir(parents=True)
+    (tmp_path / "repo/cache/end.state").write_bytes(b"the end")
+    lone = known_starts.Start("game", "end", state="cache/end.state")
+    suite.make_start(lone)
+    assert lone.file == tmp_path / "starts/game/end.state" and lone.file.read_bytes() == b"the end"
+    entered = []
+    monkeypatch.setattr(suite, "make_state", lambda *args: entered.append(args))
+    suite.make_start(known_starts.Start("game", "door", entered="nes.start_game"))
+    assert entered == [("game", nes.start_game, tmp_path / "starts/game/door.state")]
+
+
+def test_starts_are_made_and_then_asked_who_is_past_already(machine, monkeypatch, tmp_path):
+    whole, part, made = machine
+    (tmp_path / "run.sqlite").touch()
+    past, asked = 0, []
+    monkeypatch.setattr(starts, "live_where", lambda file, passes: asked.append((file, passes.args)) or past)
+    suite.make_starts_of("game", (), None)
+    assert [name for name, *_ in made] == ["extract", "alone_then"] and asked == [(part.file, suite.cases()[0][1:])]
+    past = 2
+    with pytest.raises(SystemExit, match="holds 2 saves already past it"):
+        suite.make_starts_of("game", (), None)
+    suite.make_starts_of("game", ("another case",), None)  # not asked for
+
+
+def test_an_arms_own_start_takes_the_states_of_ours(machine, monkeypatch, tmp_path):
+    whole, part, made = machine
+    (tmp_path / "run.sqlite").touch()
+    monkeypatch.setattr(suite, "cases", lambda: [("game", {"name": "whole case", "start": "whole"}), ("game", {"name": "case", "start": "case-alone"})])
+    suite.make_starts_of("game", (), "c0de")
+    assert made == [("extract", whole.source, 1, 5, whole.file)] and (tmp_path / "starts/game/whole-by-c0de.sqlite").exists()
+    suite.make_starts_of("game", (), "c0de")
+    assert len(made) == 1
+
+
+def test_a_fork_takes_its_arms_own_start_where_there_is_one(tmp_path):
+    ours, arm = tmp_path / "whole.sqlite", suite.Arm("idea", "commit", "c0de", ())
+    version = suite.Version("game", "case", "crowd", str(ours), 90, rare=False)
+    assert suite.start_for(arm, version) == str(ours)
+    (tmp_path / "whole-by-c0de.sqlite").touch()
+    assert suite.start_for(arm, version) == str(tmp_path / "whole-by-c0de.sqlite")
+
+
 def test_the_suites_hash_follows_where_its_starts_come_from_and_no_other_start(machine, monkeypatch, tmp_path):
     whole, part, _ = machine
     monkeypatch.setattr(suite, "HOME", tmp_path / "suite")
     digest = lambda *listed: monkeypatch.setattr(known_starts, "of_game", lambda game: {start.name: start for start in listed}) or suite.suite_code.__wrapped__()[0]
     before = digest(whole, part)
     assert digest(whole, part, dataclasses.replace(whole, name="more")) == before != digest(whole, dataclasses.replace(part, frames=8))
+    assert digest(dataclasses.replace(whole, frames=4), part) != before  # its supply verdicts come from there
+
+
+def test_a_change_of_aim_leaves_out_saves_without_their_history():
+    alone = {version.case for version in suite.versions(full=True, changes="aim") if version.kind == "alone"}
+    assert "ridley" in alone and not alone & {"kraid", "bombs-door-f1", "zebetites"}
