@@ -53,6 +53,15 @@ def test_a_fork_route_leads_into_the_run_it_resumed(tmp_path):
     assert facts.buttons(c, fork, 2) == b"\x01\x02\x03\x04"
 
 
+def test_a_route_is_read_from_a_file_from_before_came_from(tmp_path):
+    c = facts.connect(tmp_path / "facts.sqlite")
+    run = facts.new_run(c, "power-on")
+    with c:
+        facts.append(c, "saves", {"run": [run] * 2, "row": [0, 1], "route_from": [None, 0], "tail": [b"a", b"b"]})
+        c.execute(f"ALTER TABLE main.{facts.rows_table(c, 'saves')} DROP COLUMN came_from")
+    assert facts.buttons(facts.reader(tmp_path / "facts.sqlite"), run, 1) == b"ab"
+
+
 def test_an_imported_saves_route_goes_on_in_the_run_it_came_from_or_is_refused(tmp_path):
     c = facts.connect(tmp_path / "facts.sqlite")
     first = facts.new_run(c, "power-on")

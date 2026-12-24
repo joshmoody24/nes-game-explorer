@@ -22,7 +22,6 @@ import game
 from nes import SCREEN_SIZE
 from reckoning import within_a_screen
 
-SIZE = np.array(SCREEN_SIZE)
 PATCHES = 1 << 14  # layers are laid out as patches of one map, this many each way: a position still fits 32 bits (viewer/queries.py)
 PATCH = 256  # screens a patch is wide and high: all a page byte can count
 
@@ -38,16 +37,12 @@ class Axis:
     lead: tuple = ()  # (value, screens ahead)
 
     def read(self, memory, size, scroll):
-        """(page, fine) from memory (anything indexed by byte: one save's, or columns of many)."""
-        fine = scroll % size if self.fine is None else as_int(memory[self.fine]) % size
-        page = as_int(memory[self.page])
+        """(page, fine) from memory (anything indexed by byte)."""
+        fine = scroll % size if self.fine is None else int(memory[self.fine]) % size
+        page = int(memory[self.page])
         for value, screens in self.lead if self.flag is not None else ():
             page = page - self.step * screens * ((memory[self.flag] == value) & (fine > 0))
         return page, fine
-
-
-def as_int(v):
-    return v.astype(int) if isinstance(v, np.ndarray) else int(v)
 
 
 @dataclass(frozen=True)

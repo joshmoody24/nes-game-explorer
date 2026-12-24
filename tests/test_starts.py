@@ -128,6 +128,10 @@ def test_a_run_from_anothers_saves_begins_from_those_it_took_in_not_from_the_fir
         connection.executemany("INSERT INTO states (run, row, state) VALUES (?, ?, ?)", [(source, row, states.pack(bytes([row]))) for row in (3, 5, 8)])
         facts.append(connection, "saves", {"run": [source] * 3 + [run] * 3, "row": [3, 5, 8, 0, 1, 2], "x": [0] * 6, "came_from": [None, None, None, 8, 5, None]})
     assert sorted(starts.first_states(connection, run)) == [(0, bytes([8])), (1, bytes([5]))]
+    with connection:
+        connection.execute("DELETE FROM states WHERE row = 5")
+    with pytest.raises(SystemExit, match="dropped 1 of the 2 saves"):
+        starts.first_states(connection, run)
 
 
 def test_a_start_opens_though_the_class_it_had_judged_with_is_gone(monkeypatch):

@@ -1,6 +1,6 @@
 """
 Saves of a run worth keeping past its facts (read-only on the source): each source run's chosen saves as a run of their
-own in a new facts file, with their whole routes, stored states, labels, every hoard list (each save keeps its own),
+own in a new facts file, with their whole routes (none for a save whose route the source doesn't hold whole: counted), stored states, labels, every hoard list (each save keeps its own),
 the run's tally and what its judges answered, anchors and acquisitions (rows left out: they're the source's row numbers), and the state dictionaries.
 
 Chosen: every save in the cells given with "all" (with or without a state), and in the cells given with "rich", the
@@ -47,6 +47,13 @@ def chosen(src, run, all_cells, rich_cells):
     return rows, per_cell
 
 
+def route(src, run, row):
+    try:
+        return facts.buttons(src, run, row)
+    except LookupError:
+        return None
+
+
 def export(src, dst, run, rows):
     name = src.execute("SELECT name FROM runs WHERE id = ?", (run,)).fetchone()[0]
     new = facts.new_run(dst, f"{name}'s saves kept past its facts ({len(rows)})", name=f"{name}-kept", parent_run=None)
@@ -57,7 +64,7 @@ def export(src, dst, run, rows):
         for k, row in enumerate(rows):
             save = dict(zip(cols, src.execute("SELECT * FROM saves WHERE run = ? AND row = ?", (run, row)).fetchone()))
             facts.append(dst, "saves", {"run": [new], "row": [k], "chunk": [0], "place": [save["place"]], "x": [save["x"]], "y": [save["y"]],
-                                        "tail": [facts.buttons(src, run, row)], "supplies": [save["supplies"]],
+                                        "tail": [route(src, run, row)], "supplies": [save["supplies"]],
                                         "hoarding": [save["hoarding"]], "player_x": [save["player_x"]], "player_y": [save["player_y"]],
                                         "respawned": [save["respawned"]], "found_at_frames": [save["found_at_frames"]], "look": [save["look"]]})
             state = src.execute("SELECT state FROM states WHERE run = ? AND row = ?", (run, row)).fetchone()
@@ -92,7 +99,8 @@ if __name__ == "__main__":
         rows, per_cell = chosen(src, run, all_cells, rich_cells)
         new = export(src, dst, run, rows)
         print(f"run {run}: {len(rows)} saves as run {new} of {out}, per cell {per_cell}; with states "
-              f"{dst.execute('SELECT count(*) FROM states WHERE run = ?', (new,)).fetchone()[0]}", flush=True)
+              f"{dst.execute('SELECT count(*) FROM states WHERE run = ?', (new,)).fetchone()[0]}, without a whole route "
+              f"{dst.execute('SELECT count(*) FROM saves WHERE run = ? AND tail IS NULL', (new,)).fetchone()[0]}", flush=True)
         empty += [f"run {run}"] if not rows else []
         for cell, n in per_cell.items():
             cells_found[cell] = cells_found.get(cell, 0) + n
