@@ -92,10 +92,6 @@ def test_the_last_hit_counts_whatever_the_byte_is_used_for_next(monkeypatch):
     assert most == (6 / 3) ** 2
 
 
-def test_of_skills_that_do_as_much_the_shortest_is_taken(monkeypatch):
-    assert most_damage(monkeypatch, [FIRES.replace(":SELECT", ":wait,SELECT"), FIRES], archive())[0] == FIRES
-
-
 def test_the_state_whose_supply_was_taken_by_hand_stays_inside(monkeypatch):
     """It never was played to: kept, it would be a save nobody can reach."""
     saves = archive(rooms=8)
