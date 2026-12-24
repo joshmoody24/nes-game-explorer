@@ -14051,3 +14051,21 @@ buttons? Then the button stays while it goes on, and the try gets its steps agai
 
 **Not known:** what it is worth in a whole archive in ordinary play; anything in Zelda but its price.
 `trial` had refused the first shaft: a fault of the tool (its two stored wins turned each other away), mended on main since.
+
+## The long Zelda run by the game's own position holds up: all four marks (Dec 24 03:15; tag: 4 pairs, 300M frames each from power-on, seeds 8-11, thinkpad, commit 20875175, marks and stops written before; --game-position stored against none)
+
+| seed | true 16 px spots, with it / without | dungeon rooms, with / without | live saves, with / without | false copies at the end, with / without |
+|---|---|---|---|---|
+| 8 | 11,654 / 7,223 (1.61x) | 32 / 9 | 15,303 / 135,303 | 2.3% / 94.3% |
+| 9 | 8,800 / 7,791 (1.13x) | 30 / 12 | 11,522 / 125,674 | 2.5% / 93.0% |
+| 10 | 8,882 / 7,122 (1.25x) | 31 / 7 | 11,527 / 133,265 | 0.6% / 94.0% |
+| 11 | 12,120 / 6,945 (1.75x) | 42 / 10 | 15,992 / 137,184 | 0.5% / 93.8% |
+
+- **1. Sound map: passed.** At every 60M frames, in every seed: false copies at most 2.5% (mark 5%), merged 0.00% (mark 1%).
+- **2. As far as main: passed.** Geometric mean 1.41x the spots (mark 0.90x; one standard error 1.27-1.56x), and more dungeon rooms in all four seeds.
+- **3. Nothing lost: passed.** 300 of 300 live saves in each run, played from power-on by their buttons, came out the same to the byte of memory; the facts replayed to the live saves. The same for the runs without it.
+- **4. No pile of dead saves: passed.** Dying saves 1.0-1.9% of the live ones at 300M (mark 5%).
+- **No early stop fired**, no crash, and the machine never slept.
+- **Time:** about the same, 2.8-5.8 hours an arm with it, 2.9-5.5 without (seed 11 on slower cores).
+- **What it doesn't say:** nothing about Metroid or Mario over a long run, nothing past 300M frames. Whether any run finished a dungeon wasn't looked at. Two of the four runs with it still held no sword saves at 300M; without it three of four.
+- **The facts** are on the thinkpad, ~/explorer/runs/position-long (0.8 GB); scripts and results in ~/metroid-work/position-simple/long.
