@@ -1,6 +1,7 @@
 """
 Whether a save is past a hard spot (cases.py), and whether it got there alive: the only file that reads a case's mark, so there is one
-way to count a pass. suite_fork.py and asked.py load it from beside them, not by name: they judge an arm's code by today's rule.
+way to count a pass. A mark about a place must leave out every place a restart can put the player: past it, a run told to stop there would
+stop at a death. suite_fork.py and asked.py load it from beside them, not by name: they judge an arm's code by today's rule.
 """
 import functools
 
@@ -41,6 +42,6 @@ def stands(emulator, state, case):
 
 def restarted(segment, length, begun):
     """Whether a try's find of this path length came after the try died and restarted elsewhere; begun: its start's length. Not the
-    archive's respawned, which says it of any death on the line, however long ago: of nearly every save of an old run. A game that goes on
-    by itself after a death (Mario's) is never noticed: there a mark must be one no restart can lie past, as a next level is."""
+    archive's respawned, which says it of any death on the line, however long ago: of nearly every save of an old run. Never of a
+    game that goes on by itself after a death (Mario's)."""
     return segment.respawned_at is not None and length - begun > segment.respawned_at

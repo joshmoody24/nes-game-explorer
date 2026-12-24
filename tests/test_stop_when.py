@@ -58,8 +58,7 @@ def test_a_run_stops_at_the_save_that_got_past_and_stores_it(chunk):
     assert "stopping: --stop-when the spot passed" in said and (folder / "goal.state").exists() and (folder / "goal.steps").exists()
 
 
-def test_a_save_put_there_by_a_restart_stops_a_run_only_if_the_game_is_beaten(chunk):
-    restarts = "marks.restarted = lambda *_: True"
-    said, _, folder = chunk("True", restarts)
-    assert "stopping" not in said and not (folder / "goal.state").exists()
-    assert "stopping: the game is beaten" in chunk("True", restarts + "; go_explore.BEATEN = type('every place', (), {'__eq__': lambda *_: True})()")[0]
+def test_a_run_stops_when_the_game_is_beaten_and_says_so_unless_it_was_told_to_stop_there(chunk):
+    beaten = "go_explore.BEATEN = type('every place', (), {'__eq__': lambda *_: True})()"
+    assert "stopping: the game is beaten" in chunk("False", beaten)[0]
+    assert "stopping: --stop-when the spot passed" in chunk("True", beaten)[0]  # asked first: a race told to stop at the escape would miss its pass

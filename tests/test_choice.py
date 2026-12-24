@@ -29,7 +29,7 @@ def test_a_pick_draws_live_saves_by_their_weights():
 
 
 def test_a_save_holding_more_than_the_one_it_beats_takes_over_its_tries_and_found_something():
-    better = Taken(1, new=False, state=b"", memory=None, player=(None, None), step=0, restarted=False)
+    better = Taken(1, new=False, state=b"", memory=None, player=(None, None), step=0)
     from explorers import Settings
     from nes import holdings
     settings = Settings(hoard_list="4217")

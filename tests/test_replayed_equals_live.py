@@ -266,7 +266,7 @@ class Script:
         return SimpleNamespace(
             start=task.start, candidates=list(found.items()), frames=100_000, gaps=[], actions=bytes(rng.integers(0, 8, steps, np.uint8)),
             died=bool(rng.random() < 0.1), style=None, hoard_list=task.hoard_list, anchors=None, respawned_at=None,
-            acquired=acquired, watched=None, milestones=None, blips=None,
+            acquired=acquired, watched=None, milestones=None,
             in_play=[int(rng.choice(ITEM_BYTES))] if rng.random() < 0.04 else None)
 
 

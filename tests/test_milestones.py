@@ -1,5 +1,5 @@
-"""A milestone (GameProfile.milestones, e.g. Kraid's death) counts only when a try turns it true and it stays true to
-the try's end; go_explore saves the state and a screenshot of its first frame. A bench once read Kraid's hit points
+"""A milestone (GameProfile.milestones, e.g. Kraid's death) counts when a try turns it true and leaves a state where
+it lasts; go_explore saves the state and a screenshot of its first frame. A bench once read Kraid's hit points
 dropping 94 to 0 in one try as a kill (Dec 19-20)."""
 import dataclasses
 import json
@@ -37,21 +37,20 @@ def tried(monkeypatch, milestones):
                              place_of_state(emulator, state, settings), emulator.scroll(state))
 
 
-def test_a_milestone_counts_only_if_it_holds_to_the_tries_end(monkeypatch):
+def test_a_try_tells_how_long_each_milestone_held_and_whether_to_its_end(monkeypatch):
     end = Settings().steps_per_segment * explorers.GAME.long_try_factor
     _, segment = tried(monkeypatch, {"steady": true_on(range(40, end)), "blip": true_on({10, 11, 12, 30}),
                                      "already": true_on(range(-1, end))})
     length = len(segment.actions)
-    assert set(segment.milestones) == {"steady"} and segment.milestones["steady"][0] == 40
-    assert segment.milestones["steady"][2] == length - 40
-    assert segment.blips == {"blip": 3}  # its longest run; still true at the end it would have counted
+    assert {name: (since, held, end is not None) for name, (since, _, held, end) in segment.milestones.items()} == {
+        "steady": (40, length - 40, True), "blip": (10, 3, False)}  # its longest run; still true at the end it would have counted
 
 
-def noted(monkeypatch, tmp_path, test, **segment):
+def noted(monkeypatch, tmp_path, test):
     """(what go_explore notes of a try whose milestone "kraid killed" held from step 5 to its end, the try); test: asked of it afterwards."""
     emulator, found = tried(monkeypatch, {"kraid killed": true_on(range(5, 10 ** 6)), "blip": true_on({3})})
     monkeypatch.setattr(go_explore, "GAME", dataclasses.replace(go_explore.GAME, milestones={"kraid killed": test}))
-    return go_explore.noted_milestones(tmp_path, emulator, dataclasses.replace(found, **segment), 1234), found
+    return go_explore.noted_milestones(tmp_path, emulator, found, [], 1234), found
 
 
 def test_a_proved_milestone_is_saved_with_a_screenshot_of_its_first_frame(monkeypatch, tmp_path, capsys):
@@ -63,12 +62,10 @@ def test_a_proved_milestone_is_saved_with_a_screenshot_of_its_first_frame(monkey
     assert "MILESTONE kraid killed at 1,234 frames" in said and "BLIP blip" in said
 
 
-@pytest.mark.parametrize("why, test, segment", [("gone 3 s after the try", true_on({-1}), {}), ("the try died and restarted", lambda memory: True, {"respawned_at": 9})])
-def test_a_milestone_that_is_gone_3_s_later_or_whose_try_restarted_is_a_blip(monkeypatch, tmp_path, capsys, why, test, segment):
-    told, found = noted(monkeypatch, tmp_path, test, **segment)
+def test_a_milestone_that_is_gone_3_s_after_the_try_is_a_blip(monkeypatch, tmp_path, capsys):
+    told, found = noted(monkeypatch, tmp_path, true_on({-1}))
     assert told == {"blips": {"blip": 1, "kraid killed": found.milestones["kraid killed"][2]}} and not (tmp_path / "milestones").exists()
-    said = capsys.readouterr().out
-    assert "MILESTONE" not in said and f"then {why}: not counted" in said
+    assert "MILESTONE" not in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("boss", ["kraid", "ridley"])
@@ -84,10 +81,12 @@ def test_a_boss_who_dies_with_her_is_no_milestone_and_no_furthest_save(boss, tmp
     killed = MILESTONES[f"{boss} killed"]
     dying = [state for state in dies if killed(emulator.memory(state))]
     assert dying  # else this shows nothing
-    def told(state):
-        segment = SimpleNamespace(milestones={f"{boss} killed": (0, state, 1, state)}, blips={}, respawned_at=None)
-        return list(go_explore.noted_milestones(tmp_path, emulator, segment, 1))
+    def told(end, *kept):
+        segment = SimpleNamespace(milestones={f"{boss} killed": (0, lives[0], 1, end)}, died=True)
+        return list(go_explore.noted_milestones(tmp_path, emulator, segment, [SimpleNamespace(state=state) for state in kept], 1))
     assert [told(state) for state in lives + dying] == [["milestones"]] * len(lives) + [["blips"]] * len(dying)
+    # She dies later in the try, or it is a new game by its end: told now or never, as every later try from the kept save starts with him dead.
+    assert told(dying[0], dying[0], lives[0]) == told(None, lives[0]) == ["milestones"] and told(dying[0], dying[0]) == told(None) == ["blips"]
     def furthest(*saves):
         archive = SimpleNamespace(rooms=SimpleNamespace(order={("room", 0, 0): 1}), active=SimpleNamespace(view=lambda: np.ones(len(saves), bool)), places=[("scroll", 0, 0, 0, 0)] * len(saves),
                                   states=SimpleNamespace(live=lambda i: True), paths=[0] * len(saves), state=saves.__getitem__, routes=SimpleNamespace(buttons=lambda path: b""))
