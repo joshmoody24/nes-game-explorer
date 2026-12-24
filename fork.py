@@ -34,14 +34,15 @@ def fork(source, run, target, name, why, flags):
     chunks = facts.chunks_written(source, run)
     was = {"name": row["name"], "through chunk": chunks - 1, "through frame": facts.frames_so_far(source, run), "policy": old,
            "settings": json.loads(row["settings"] or "{}"), "purpose": row["purpose"]}
+    held = json.loads(row["outcome"] or "{}").get("held")  # held.py's table: what the run once held, the fork can lose too
     with closing(facts.connect(target)) as copy:
         source.backup(copy)
     with closing(facts.connect(target)) as copy, facts.writing(copy):  # connected again: today's columns
         copy.executemany("INSERT INTO chunk_codes (run, chunk, keep_rule) VALUES (?, ?, ?) ON CONFLICT (run, chunk) DO UPDATE SET keep_rule = excluded.keep_rule",
                          [(run, chunk, noted_rules.get(chunk, policy_rule)) for chunk in range(chunks)])
-        copy.execute("UPDATE runs SET name = ?, purpose = ?, policy = ?, settings = ?, ended_at = NULL, outcome = NULL WHERE id = ?",
+        copy.execute("UPDATE runs SET name = ?, purpose = ?, policy = ?, settings = ?, ended_at = NULL, outcome = ? WHERE id = ?",
                      (name, f"{why} (a fork of {row['name']} after its chunk {chunks - 1})", json.dumps(new, sort_keys=True),
-                      json.dumps({"flags": flags, "forked from": was}), run))
+                      json.dumps({"flags": flags, "forked from": was}), held and json.dumps({"held": held}), run))
     return {option: (old.get(option), new.get(option)) for option in sorted(old.keys() | new.keys()) if old.get(option) != new.get(option)}
 
 

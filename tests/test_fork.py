@@ -20,7 +20,7 @@ P4 = {"borrow_habits": False, "even_draw": False, "freeze_items": True, "gear_it
 @pytest.fixture
 def source(tmp_path):
     connection = facts.connect(tmp_path / "source.sqlite")
-    run = facts.new_run(connection, "how far it gets", name="P4", policy=P4, settings={"seed": 83}, ended_at="then", outcome={"rooms": 373})
+    run = facts.new_run(connection, "how far it gets", name="P4", policy=P4, settings={"seed": 83}, ended_at="then", outcome={"rooms": 373, "held": {"since": 5}})
     with connection:
         facts.append(connection, "saves", {"run": [run], "row": [0], "chunk": [1], "place": ["('scroll', 0, 0, 0, 0)"], "inherits": [0]})
         connection.execute("INSERT INTO chunk_codes (run, chunk, code) VALUES (1, 0, 'f885387'), (1, 1, 'f885387'), (1, 2, 'f885387')")  # chunk 2 was stopped midway
@@ -35,7 +35,7 @@ def test_a_run_of_older_code_forks_onto_todays_rule(source, tmp_path):
     assert facts.keep_rules(forked, 1) == {0: keep.NESTED_ITEMS, 1: keep.NESTED_ITEMS}
     row = facts.run_row(forked, 1)
     was = json.loads(row["settings"])["forked from"]
-    assert (row["name"], row["ended_at"], row["outcome"]) == ("P5", None, None)
+    assert (row["name"], row["ended_at"], json.loads(row["outcome"])) == ("P5", None, {"held": {"since": 5}})  # what the run once held
     assert (was["name"], was["through chunk"], was["policy"], was["settings"]) == ("P4", 1, P4, {"seed": 83})
     assert facts.run_row(source, 1)["name"] == "P4" and facts.policy(source, 1) == P4
 

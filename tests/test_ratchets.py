@@ -1,7 +1,10 @@
 """ratchets.py: what it counts as filed wrong, and that only a worse number fails."""
 import numpy as np
 
+import explorers
 import ratchets
+from controls import actions, pickable
+from emulator import button_mask
 
 
 def filed(shifts, rooms, places=None):
@@ -30,6 +33,8 @@ def test_a_number_is_the_mean_of_its_seeds_and_wobbles_as_far_as_they_lie_apart(
     assert ratchets.together([{"copies": 0.1}, {"copies": 0.2}, {"copies": 0.3}]) == ({"copies": 0.2}, {"copies": 0.2})
 
 
-def test_a_save_that_all_but_stopped_pressing_one_button_has_lost_it():
-    buttons = [np.array([True, False]), np.array([False, True])]
-    assert ratchets.shunning([np.zeros(2), np.array([0.0, -9.0])], buttons) == 0.5
+def test_a_line_that_all_but_stopped_pressing_a_button_has_lost_it():
+    choices = np.array(actions(True)[:pickable(actions(True))])
+    without_select = np.where(choices & button_mask("SELECT"), -9, 0).astype(np.float16).tobytes()
+    still = explorers.pressing([None, without_select])
+    assert {button: pressed.tolist() for button, pressed in still.items() if not pressed.all()} == {"SELECT": [True, False]}
