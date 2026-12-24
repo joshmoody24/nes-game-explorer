@@ -31,6 +31,7 @@ only then does anyone judge: a spot dropped once it looked clear stopped at 0 v 
 Each fork is one line of forks.jsonl; every table is computed from those lines.
 """
 import argparse
+import bisect
 import collections
 import dataclasses
 import fcntl
@@ -91,8 +92,9 @@ FELL = 5  # times rarer than it used to pass, for main to be said to have fallen
 # The share of duels a slower change wins. Passing takes several steps, so a side r times as fast wins about r ** 1.4 duels
 # for each it loses (the shape fitted on ~400 past runs, EFFICIENCY.md).
 won_by = lambda times_slower: 1 / (1 + times_slower**1.4)
-HALF_AS_FAST = won_by(2)
-SHOWN = 0.8  # how often duels_to_see harm must show; report_cases says it in words
+SHOWN = 0.8  # how often a slowdown must show for duels to be said to show it; the tables say it in words: 4 times in 5
+SLOWDOWNS = [tenths / 10 for tenths in range(11, 101)]  # tried by smallest_shown
+PLAYED_OUT = 1000  # made-up races, to say how often a mean score says WORSE: right to 1.3% about 2 times in 3
 # Files a fork never runs: the suite itself, notes, tests and tools.
 NOT_PLAYED = re.compile(r"^(suite|suite_fork|trial|trial_fork|links|verdict|asked|wall|starts|lanes|run|run_progress|playthrough|refcheck|ratchets)\.py$|cases\.py$|^(tests|checks|viewer|tools|agents|trials)/|\.(md|json|png|mp4)$|^LICENSE$")
 
@@ -484,19 +486,44 @@ def bar_for(sizes):
     return next((bar for bar in bars if alarm(bar) <= FALSE_ALARMS), 0)
 
 
+def decided(duels, seconds, main, times_slower):
+    """How many of this many duels, of up to this many seconds, either side passes: main at its pace, the change this many times slower."""
+    return duels * main.within(seconds * (1 + 1 / times_slower))
+
+
+def how_often_bad(times_slower, duels, bar):
+    """How often a change this many times slower than main shows as bad at a spot of this many decided duels."""
+    share = won_by(times_slower)
+    return sum(math.comb(duels, k) * share**k * (1 - share)**(duels - k) for k in range(bad_at_most(duels, bar) + 1))
+
+
 def duels_to_see(times_slower, seconds, main):
     """How many duels at a spot show a change this many times slower than main in SHOWN of the races of that spot alone, main passing at this pace; None: main never did."""
     if not main.passes:
         return None
-    ends = 1 - math.exp(-seconds * main.passes / main.seconds * (1 + 1 / times_slower))  # the chance that either side passes
-    share = won_by(times_slower)
-    caught = lambda decided: (worst := bad_at_most(decided, FALSE_ALARMS)) >= 0 and sum(math.comb(decided, k) * share**k * (1 - share)**(decided - k) for k in range(worst + 1)) >= SHOWN
-    return math.ceil(next(filter(caught, itertools.count(1))) / ends)
+    needed = next(duels for duels in itertools.count(1) if how_often_bad(times_slower, duels, FALSE_ALARMS) >= SHOWN)
+    return math.ceil(needed / decided(1, seconds, main, times_slower))
 
 
-def seen_half_as_fast(duels, bar):
-    """How often a change half as fast as main shows as bad at a spot of this many duels."""
-    return sum(math.comb(duels, k) * HALF_AS_FAST**k * (1 - HALF_AS_FAST)**(duels - k) for k in range(bad_at_most(duels, bar) + 1))
+def smallest_shown(how_often):
+    """The smallest slowdown that shows in SHOWN of such races, in words. how_often: takes a number of times slower, and rises with it."""
+    shown = SLOWDOWNS[bisect.bisect_left(SLOWDOWNS, SHOWN, key=how_often):]
+    return f"{shown[0]:.1f}x" if shown else f"none up to {SLOWDOWNS[-1]:.0f}x"
+
+
+def shown_at(played, bar):
+    """The smallest slowdown the duels at one spot, played = (duels, seconds each may take, main's Pace), could have shown."""
+    return smallest_shown(lambda slower: how_often_bad(slower, round(decided(*played, slower)), bar))
+
+
+def shown_together(played):
+    """The smallest slowdown, the same at every spot of {(case, kind): what shown_at takes}, that their mean score could have shown."""
+    def how_often_worse(slower):
+        luck, share = random.Random(0), won_by(slower)
+        duels = {spot: round(decided(*its, slower)) for spot, its in played.items()}
+        won = ({spot: luck.binomialvariate(its, share) for spot, its in duels.items()} for _ in range(PLAYED_OUT))
+        return statistics.mean(says_worse({spot: score(its, duels[spot] - its) for spot, its in race.items()}) for race in won)
+    return smallest_shown(how_often_worse)
 
 
 def score(won, lost):
@@ -549,15 +576,6 @@ def pasts(lines, every):
     return [line for line in every if line.get("role") == "main" and "fell back" in line and "--" not in line["arm"].split(" without ")[0] and like(line) in these and line["race"] not in races and on_main(line["commit"])]
 
 
-def harm_shown(seconds, main_now, bar):
-    """What harm main's duels at a spot, of up to this many seconds, could show."""
-    duels = main_now.forks
-    fewest = next(n for n in itertools.count(1) if 0.5**n <= bar) if bar else math.inf
-    if (would := duels * main_now.within(seconds)) < fewest:
-        return f"CAN'T SHOW HARM HERE (main would pass in {would:.1f} of {duels} duels; it takes {fewest})"
-    return f"half as fast would show {seen_half_as_fast(round(would), bar):.0%}"
-
-
 def mean_score(scores):
     """(the mean, low, high at 95%, spots counted) of scores {(case, kind): score}. Spots of one skill count as one, by their own
     mean. The range goes by how much the spots differ."""
@@ -570,9 +588,13 @@ def mean_score(scores):
     return mean, max(mean - half, 0), min(mean + half, 1), len(means)
 
 
+def says_worse(scores):
+    return mean_score(scores)[2] < 0.5
+
+
 def said_mean(scores):
     mean, low, high, counted = mean_score(scores)
-    said = "BETTER" if low > 0.5 else "WORSE" if high < 0.5 else "NOT SHOWN"
+    said = "BETTER" if low > 0.5 else "WORSE" if says_worse(scores) else "NOT SHOWN"
     return f"{said} mean score {mean:.3f} ({low:.3f}-{high:.3f}) over {counted} spot{'s' if counted > 1 else ''}, each once"
 
 
@@ -617,6 +639,9 @@ def table(record, lines, every):
     scores = {spot: score(*its) for spot, its in won.items()}
     bar = bar_for([sum(its) for its in won.values()])
     is_bad, is_good = (lambda spot: as_few(won[spot][0], sum(won[spot])) <= bar), (lambda spot: as_few(won[spot][1], sum(won[spot])) <= bar)
+    mains = {spot: [line for line in of(spot) if line["role"] == "main" and "crashed" not in line] for spot in won}
+    now, then = {spot: pace(its) for spot, its in mains.items()}, {spot: pace(pasts(its, every)) for spot, its in mains.items()}
+    could_show = {spot: (now[spot].forks, its[0]["allowed"], now[spot]) for spot, its in mains.items()}
     names = lambda found: ", ".join(" ".join(spot) for spot in found) or "none"
     (idea, main), (idea_at, main_at) = record["arms"], record["commits"]
     out = [f"{idea} ({idea_at}) against {main} ({main_at}); with {' '.join(record['flags'][1])}; {record['workers']} workers; suite {record['suite']}; {', '.join(record['race'])}",
@@ -624,23 +649,21 @@ def table(record, lines, every):
     for name, its, why in (("OVERALL", "decides", f"a change of {changes}: decided by {', '.join(DECIDE[changes])}"), ("checks", "checks", "for harm, decides nothing"),
                            ("developed on", "developed on", f"{', '.join(developed_on)}: decides nothing")):
         if counted := {spot: scores[spot] for spot in scores if part(spot) == its}:
-            out.append(f"{name:14}{said_mean(counted)} ({why})")
+            out.append(f"{name:14}{said_mean(counted)}, smallest slowdown it could have shown: {shown_together({spot: could_show[spot] for spot in counted})}, by main's {sum(now[spot].passes for spot in counted)} passes there ({why})")
     out.append(f"{'BAD SPOTS':14}{names(filter(is_bad, won))} (a harmless change shows any 1 time in 20)")
     out.append(f"{'GOOD SPOTS':14}{names(filter(is_good, won))} (likewise)")
-    mains = {spot: [line for line in of(spot) if line["role"] == "main" and "crashed" not in line] for spot in won}
-    now, then = {spot: pace(its) for spot, its in mains.items()}, {spot: pace(pasts(its, every)) for spot, its in mains.items()}
     if fell := [f"{' '.join(spot)} ({now[spot]}; it was {then[spot]})" for spot in won if now[spot].fell_from(then[spot], FALSE_ALARMS / len(won))]:
         out.append(f"{'MAIN FELL':14}{FELL}x or more: {'; '.join(fell)}")
     for spot in sorted(won, key=scores.get):
         found = of(spot)
         mine, theirs = (played(found, role) for role in ROLES)
         mark = "BAD " if is_bad(spot) else "GOOD" if is_good(spot) else "    "
-        row = f"{' '.join(spot):27}{won[spot][0]:3} v {won[spot][1]:<3} {scores[spot]:.2f} {mark} main {now[spot]} (was {then[spot]}), {harm_shown(found[0]['allowed'], now[spot], bar)}" + (f" [{part(spot)}]" if part(spot) != "decides" else "")
+        row = f"{' '.join(spot):27}{won[spot][0]:3} v {won[spot][1]:<3} {scores[spot]:.2f} {mark} main {now[spot]} (was {then[spot]}), smallest slowdown it could have shown: {shown_at(could_show[spot], bar)}" + (f" [{part(spot)}]" if part(spot) != "decides" else "")
         if mine and theirs:
             fronts = front(found + earlier(spot, every))
             row += f" | wall {share(mine)} v {share(theirs)}, front {front_share(mine, fronts)} v {front_share(theirs, fronts)}, kfps {speed(mine)} v {speed(theirs)}, judged {judging(mine)} v {judging(theirs)}, GB {peak(mine)} v {peak(theirs)}, live saves {live(mine)} v {live(theirs)}"
         out.append(row)
-    out.append("NOT SHOWN, and no bad spot, never mean no harm, or safe to delete: read how often half as fast would show.")
+    out.append(f"NOT SHOWN, and no bad spot, never mean no harm, or safe to delete: a smaller slowdown than each line names stays hidden more than 1 time in 5. Reckoned from how often {main} passed in this race; a mean's is the same at each of its spots.")
     if unplayed := [spot for spot in spots if spot not in won]:
         out.append(f"{'NO DUELS':14}{names(unplayed)}: nothing is known there, and the mean leaves them out")
     if crashed := collections.Counter(f"{line['role']} at {line['case']} {line['kind']}" for line in lines if "crashed" in line):

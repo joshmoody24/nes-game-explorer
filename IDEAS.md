@@ -18,7 +18,7 @@ Numbers and reports are in FINDINGS.
 | Actions (J) | "use item X", or any wanted change, as a learned piece of buttons | untested; marks and scripts written (dreams/act_*.py) | through trial: the red door, the blocks of (14,6) |
 | `trial`: one way to run an experiment (J: 10x at testing ideas) | a rehearsal of minutes refuses a test that couldn't answer; then rounds with an honest stop | one change at a time, with it against without it: rehearsal and rounds work | whole runs with the coin tossed inside (J); sides that differ in their start (dreams) |
 | Position from the game's own bytes (J) | places come from where the game says you are | Zelda 31 dungeon rooms v 8; dying saves mended (1.1% of live); paused after 5 of 8 pairs; costs 19-23% more CPU, mark 5% | find where the time goes; 3 pairs, a 300M run, then the behaviour (J: yes) |
-| --odd-tries | half the tries keep their habits, a quarter hold one button, a quarter are random | 1.33x in normal play (0.82-2.11) | a long run, then the behaviour (J: yes) |
+| --odd-tries | half the tries keep their habits, a quarter hold one button, a quarter are random | the 1.33x in normal play rests mostly on passes nobody can check. Played again: not twice as slow at the Lost Woods (20 v 16); first shaft (5 v 2) and lava (1 v 1) unknown | stays off. POSTPONED: its next check, and main's true rates before it, as learned actions may replace it. Don't start them |
 | Old ground is new for a new item: --item-age (J: debt) | a room is young for a holder nobody of its kind has been there | 12,421 strong Kraid-dead saves v 0 at the same frames, one run each | the fork's end (21:50); then power-on, off against on |
 
 ## Agreed or promising, nobody on it yet
@@ -35,10 +35,10 @@ Numbers and reports are in FINDINGS.
 | From both bosses to Tourian | saves with both dead stand in Norfair, 30 energy | F4's strong ones first |
 | Progress markers as a third kind of state (J) | Zelda's maze counter: 8 of 8 forks out v 1 of 5 when it counts | find markers without being told; the Lost Woods stops every Zelda run |
 | Saves about to die | they get 24-38% of the attention and earn a third | its own question, its own marks |
-| SMB plays two-player | nobody holds controller 2; 14% of its attention | press both controllers, or keep SELECT off the title |
+| SMB plays two-player (run S1; the suite's power-on spot is one-player) | nobody holds controller 2; 14% of its attention | press both controllers, or keep SELECT off the title |
 | Look at pictures on a timer | three false "through the floor" in one day | looks/looks.sh every few hours |
 | Give up, come back stronger; alternate breadth and depth (J) | errands say where; nothing says when to stop pushing | read the old test again with errands in hand |
-| Next run from power-on | the only proof that counts | --odd-tries, --item-age, the keep rule; errands once they pass |
+| Next run from power-on | the only proof that counts | --item-age, the keep rule; not --odd-tries, which is postponed; errands once they pass |
 
 ## Found again (sweep of every message and note, Dec 23; ideas/forgotten.md has sources)
 
@@ -47,7 +47,7 @@ Numbers and reports are in FINDINGS.
 | A burst of tries for a rare find (J, Nov 25, Dec 21) | never tried | the cheapest aim idea left: no map needed; F4's saves with both bosses dead led alone for 9M frames |
 | Unusual and pushable draws attention (J, Dec 7) | its halves were tested apart, never together | runs reach the bosses now: give a room where something can be hurt a floor of attention |
 | A value on trial gets a few tries until it's settled; review old verdicts now and then (J, Dec 7) | never tried | Zelda's sword must be carried to be listed, and listed to be carried |
-| No start scripts: let START be learned (J, Dec 20) | forgotten | Zelda and SMB still begin by a script; --odd-tries shows how a rare press comes back |
+| No start scripts: let START be learned (J, Dec 20) | forgotten | Zelda and SMB still begin by a script; pressing at even odds now and then, as --odd-tries does, could bring a rare press back |
 | Hidden walls, combing a room (J) | waited for Zelda runs | dreams with bombs, and actions, can do it |
 | Pick the button style by what pays, per game or stretch (J, Dec 20) | never tried | --odd-tries is one fixed mix; doors, bosses and mazes want different ones |
 | Explain a run with readable models (J, Dec 22) | nothing is dissected since the learned value went | ask it which saves led somewhere, and why |
