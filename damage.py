@@ -28,8 +28,8 @@ NO_SKILL = ""
 
 def most_damage(archive, rooms, byte, candidates, rng, map_):
     """(the candidate, a skill's text, that does most damage by spending the supply byte; "": none of them does more than no skill; None: can't say; why).
-    rooms: a list of saves each. map_: as supplies.supply_test's. The candidate is chosen on half of the saves, its lead over no skill counts on the
-    others. A line of play speaks once, by its last armed save."""
+    rooms: a list of saves each. map_: as supplies.supply_test's. The candidate is chosen on all saves. It is taken if what is best on one half of them
+    leads no skill on the other, as what luck chose doesn't; none is if even the one chosen does less. A line of play speaks once, by its last armed save."""
     offset = int(workers.emulator().state_offsets([byte])[0])
     last = set(archive.ends_of_lines([i for saves in rooms for i in saves if archive.state(i)[offset] >= SHOTS]))
     armed = {room: [i for i in saves if i in last] for room, saves in enumerate(rooms)}
@@ -37,15 +37,15 @@ def most_damage(archive, rooms, byte, candidates, rng, map_):
     health = with_health(archive, armed, byte, offset, pieces, rng, map_)
     if not health:
         return None, "nothing it damages was found"
-    does = lambda skill, half: _by_save(archive, health, {room: armed[room][half::2] for room in health}, skill, map_)
-    done = {skill: np.mean([*does(skill, 0).values()]) for skill in (NO_SKILL, *candidates)}
-    best = max(candidates, key=done.get)
-    alone = does(NO_SKILL, 1)
-    leads = [np.sign(amount - alone[i]) for i, amount in does(best, 1).items()]
-    more, less = leads.count(1), leads.count(-1)
-    said = (f"does {done[best]:.2f} of damage a try, no skill {done[NO_SKILL]:.2f}, in {len(health)} rooms where something has health (bytes "
-            f"{', '.join(map(str, sorted({b for known in health.values() for b in known})))}); more than no skill from {more} other saves, less from {less}")
-    return best if seldom_luck(more, less) else NO_SKILL if seldom_luck(less, more) else None, said
+    halves = [{room: armed[room][half::2] for room in health} for half in (0, 1)]
+    does = {skill: [_by_save(archive, health, half, skill, map_) for half in halves] for skill in (NO_SKILL, *candidates)}
+    mean = lambda skill, on: np.mean([amount for half in on for amount in does[skill][half].values()])
+    best = lambda *on: max(candidates, key=lambda skill: mean(skill, on))
+    leads = lambda chosen: collections.Counter(np.sign(amount - does[NO_SKILL][half][i]) for half in (0, 1) for i, amount in does[chosen(half)][half].items())
+    text, unseen, seen = best(0, 1), leads(lambda half: best(1 - half)), leads(lambda half: best(0, 1))
+    said = (f"does {mean(text, (0, 1)):.2f} of damage a try, no skill {mean(NO_SKILL, (0, 1)):.2f}, in {len(health)} rooms where something has health (bytes "
+            f"{', '.join(map(str, sorted({b for known in health.values() for b in known})))}); more than no skill from {unseen[1]} saves, less from {unseen[-1]}")
+    return text if seldom_luck(unseen[1], unseen[-1]) else NO_SKILL if seldom_luck(seen[-1], seen[1]) else None, said
 
 
 def seldom_luck(better, worse):
@@ -132,8 +132,8 @@ def shot(byte, offset, pieces, state):
 
 
 def _by_save(archive, health, rooms, skill, map_):
-    """{save of rooms, where something has health: the damage of its share of TRIES tries with skill}. The same seeds for every skill."""
-    saves = [*itertools.islice(in_turns(rooms), TRIES)]
+    """{save of rooms, where something has health: the damage of its share of half of TRIES tries with skill}. The same seeds for every skill."""
+    saves = [*itertools.islice(in_turns(rooms), TRIES // 2)]
     total = collections.Counter()
     for (_, i), done in zip(saves, map_(functools.partial(damage, skill), [(archive.state(i), health[room], seed) for seed, (room, i) in enumerate(saves)])):
         total[i] += done

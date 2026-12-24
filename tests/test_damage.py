@@ -73,9 +73,9 @@ def test_where_nothing_has_health_nothing_can_be_said(monkeypatch):
 
 
 def test_a_lead_from_too_few_saves_says_nothing(monkeypatch):
-    """Of 9 saves, 5 choose."""
-    text, said = most_damage(monkeypatch, [FIRES], archive(rooms=1, saves=9))
-    assert text is None and "from 4 other saves, less from 0" in said
+    monkeypatch.setattr(damage, "with_health", lambda *_: {0: {HEALTH: {3}}})
+    text, said = most_damage(monkeypatch, [FIRES], archive(rooms=1, saves=4))
+    assert text is None and "from 4 saves, less from 0" in said
 
 
 HIT, CHANGED, FELL, FELL_LESS, NOTHING = ([(HEALTH, 3)], [], []), ([], [HEALTH], []), ([], [], [(HEALTH, 3)]), ([], [], [(HEALTH, 1)]), ([], [], [])
@@ -105,12 +105,12 @@ def test_one_line_of_play_is_one_witness(monkeypatch):
 
 
 def test_a_lead_on_the_saves_it_was_chosen_on_isnt_enough(monkeypatch):
-    """What it hits stands only in the first, third, ... save of each room."""
+    """What it hits stands only in the first, third, ... save: on the others both miss, and the first is taken for the best. Nor does that say none is any good."""
     saves = archive(rooms=1, saves=60)
     healthy = saves.state
     saves.state = lambda i: healthy(i) if i % 2 == 0 else healthy(i)[:HEALTH] + b"\0" + healthy(i)[HEALTH + 1:]
-    text, said = most_damage(monkeypatch, [FIRES], saves)
-    assert text is None and "from 0 other saves, less from 0" in said
+    text, said = most_damage(monkeypatch, [MISSES, FIRES], saves)
+    assert text is None and "less from 0 " not in said
 
 
 def test_a_skill_that_does_less_than_ordinary_presses_is_refused(monkeypatch):
