@@ -14321,3 +14321,10 @@ Asked because 5 missiles, lent without the energy to stand at a red door, got 3 
 - **Two runs of 462M and 495M frames: 0 doors, 0 of 40 trips there**, two turns each. The race's three runs that were told the doors opened in a third turn of 86-120M; here that turn never came: asking took 42% of the frames, came first each time (23-42M against 44-125M) and starts the wait anew.
 - **The missile action:** refused by bad luck of the dice: other draws pass 11 of 12, and 12 of 12 with four times the check. Two forks of one start drew the same dice (mended). In these two runs once refused, once learned. The hand-written rule scores 9 times luck, the learned one 3 to 4: it waits eight steps first.
 - **The eight known walls, seed 21:** the true need at all eight, the three known false names again. Its amounts can be too high (architecture/dreams-amounts.md), so this dreams.py isn't on main.
+
+## Goals v plain to the first red door: 3 of 3 v 1 of 3 once the start's deaths were marked, too close to call; the same people without a plan 0 of 3 (Dec 24, afternoon; tag: first look, one start everything was tuned on (P1 583M), doors told, second try on the same seeds, 450M frames; ~/metroid-work/goals-race)
+- **goals-2:** 280M, 382M, 281M; **plain:** 385M, no, no; the first go of goals, with 117 old deaths taken for roads: 327M, no, no. 382M v 385M lies inside the 8M between looks, plain also opened a third door by 351M that the event didn't count, and plain had no button action.
+- **few** (the plan's own people, frames and moments, no plan, the action in a sixth of tries): 0 of 3. So it points to the road, not to a few strong saves in a small world.
+- **Who is sent:** the nearest, plus whoever is stronger than all who are nearer; each trip is paid from where its save stands. 8 of 12 arrive v 5 of 12, by the mark kept.
+- **Seeds 14-16 cancelled, figures unread:** no answer would have changed what we do; goals are judged in the long run.
+- **Every fork of a run from before Dec 24 needs its second deaths marked.** A turn's later, bigger pieces (86M to 120M) each start afresh while the crowd stands still: open.
