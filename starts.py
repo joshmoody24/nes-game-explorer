@@ -156,8 +156,8 @@ def writable(target, table):
 
 
 def copy_rows(source, target, table, where, args):
-    names = [n for n in facts.TABLES[table] if n in {r[1] for r in source.execute(f"PRAGMA table_info({table})")}]
-    if not names:  # older than the table
+    names = facts.columns_held(source, table)
+    if not names:
         return
     columns = ", ".join(f'"{n}"' for n in names)
     target.executemany(f"INSERT OR IGNORE INTO {table} ({columns}) VALUES ({marks(names)})",
