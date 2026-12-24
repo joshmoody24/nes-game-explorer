@@ -400,6 +400,24 @@ def test_workers_press_what_the_run_learned_last_and_a_resume_goes_on_with_it(tm
     assert set(pressed) == {learned}
 
 
+def test_a_fork_without_the_option_presses_none_of_the_skills_its_run_had(tmp_path, monkeypatch):
+    explorer, connection, order = begun(Script(0), tmp_path / "facts.sqlite", monkeypatch)
+    with connection:
+        connection.execute("INSERT INTO skills (run, chunk, byte, at_frames, text) VALUES (1, 0, 5, 0, 'B')")
+    pressed, tried = [], Script.tried
+    monkeypatch.setattr(Script, "tried", lambda script, task: pressed.append(task.skills) or tried(script, task))
+    go_explore.take_order(explorer, order(0))
+    assert facts.skills(connection, 1) == {5: "B"} and set(pressed) == {""}
+
+
+def test_a_fork_writes_the_skills_it_learns(tmp_path, monkeypatch):
+    explorer, connection, _ = begun(Script(0), tmp_path / "facts.sqlite", monkeypatch)
+    journal = go_explore.Journal(connection, 1, 0, explorer.archive, explorer.emulator, fork=True)
+    journal.skill(5, "B", 0)
+    journal.write(0)
+    assert facts.skills(connection, 1) == {5: "B"}
+
+
 @pytest.mark.parametrize("seed", SEEDS)
 def test_the_archive_replayed_from_the_facts_is_the_live_one(seed, tmp_path, monkeypatch, covered):
     script = Script(seed)

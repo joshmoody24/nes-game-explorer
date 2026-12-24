@@ -30,12 +30,12 @@ OFTEN, THAN_LUCK = 1 / 2, 3
 
 
 def learned(archive, byte, rng, map_):
-    """(the text of the skill that spends the supply byte, or "", why). map_: as supplies.supply_test's.
-    Pieces are cut in some rooms, when to press which is learned in others, and checked in rooms that had no part in either: a byte that only names a room
-    says nothing about a new one."""
+    """(the text of the skill that spends the supply byte, "": none does, None: can't say yet; why). map_: as supplies.supply_test's.
+    Pieces are cut in some rooms, when to press which is learned in others and has to gain in a third group too: a byte that only names a room says nothing
+    about a new one."""
     cut_from, *others = holders(archive, byte, rng)
     if not cut_from or few_rooms(others):
-        return "", f"too few rooms to say ({' and '.join(str(len({room for room, _ in saves})) for saves in (cut_from, *others))})"
+        return None, f"too few rooms to say ({' and '.join(str(len({room for room, _ in saves})) for saves in (cut_from, *others))})"
     plays = lambda saves: [(state, even_odds(rng, STEPS)) for _, state in itertools.islice(itertools.cycle(saves), TRIES)]
     pieces = collections.Counter(map_(functools.partial(cut, byte), plays(cut_from)))
     if not +collections.Counter({piece: n for piece, n in pieces.items() if piece}):
@@ -48,7 +48,7 @@ def learned(archive, byte, rng, map_):
     asked = sorted((piece for piece in pieces if piece), key=lambda piece: (-pieces[piece], len(piece)))[:PIECES]
     tried = [tried_from(saves + left(saves), byte, asked, rng, map_) for saves in others]
     if few_rooms(tried):
-        return "", f"too few rooms to say: {' and '.join(str(len({room for room, *_ in found})) for found in tried)} where buttons spent it"
+        return None, f"too few rooms to say: {' and '.join(str(len({room for room, *_ in found})) for found in tried)} where buttons spent it"
     learn, check = (Tried(*map(np.array, zip(*found))) for found in tried)
     rule = when_to_press(learn, check, np.array([len(piece) for piece in asked]))
     by_rule = lambda column: np.select([held(check, b, v) for b, v, _ in rule], [column[:, k] for *_, k in rule])
@@ -88,7 +88,7 @@ def seldom_luck(better, worse):
 
 
 def together(known):
-    """One text for skills.read of {byte: the text of what spends it, or ""}."""
+    """One text for skills.read of {byte: the text of what spends it, "" or None}."""
     return ";".join(filter(None, known.values()))
 
 

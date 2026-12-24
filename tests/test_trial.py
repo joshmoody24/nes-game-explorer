@@ -458,6 +458,15 @@ def test_a_line_that_died_long_before_can_win(fork):
     assert fork(respawned=True)[0](0, b"past") == (1, 1)
 
 
+def test_a_fork_tells_what_its_tries_learned_and_the_seconds_it_took(fork, monkeypatch):
+    clock = iter([10.0, 50.0])
+    _, watch = fork()
+    monkeypatch.setattr(trial_fork.time, "perf_counter", lambda: next(clock))
+    assert watch.timing(lambda known: {7: "B"})(None) == watch.learned == {7: "B"} and watch.learning_seconds == 40
+    line = {"round": 1, "side": "with", "passed": None, "frames": 1, "seconds": 60, "alive": {"live": 1}, "peak": 1, "learned": {"7": "B"}, "learning seconds": 40}
+    assert "40 s of them learning skills: 7 by B" in trial.said(line) and "learning" not in trial.said(line | {"learned": {}})
+
+
 @pytest.fixture
 def stored_win(fork, monkeypatch):
     """Offers a state to a watched fork as a try's find, whose archive keeps it or not: trial_fork.counts' answer."""

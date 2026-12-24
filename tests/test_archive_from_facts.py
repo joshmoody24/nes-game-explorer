@@ -111,6 +111,15 @@ def test_a_file_compacted_by_the_command_opens_elsewhere(tmp_path):
     states.use(None)
 
 
+def test_a_compact_file_keeps_the_skills(tmp_path):
+    connection, run = run_with_saves(tmp_path, [OLD_ROOM, NEW_ROOM])
+    with connection:
+        connection.execute("INSERT INTO skills (run, chunk, byte, at_frames, text) VALUES (?, 0, 5, 40, 'B')", (run,))
+    replay.compact(connection, run, tmp_path / "small.sqlite")
+    assert facts.skills(facts.connect(tmp_path / "small.sqlite"), run) == {5: "B"}
+    states.use(None)
+
+
 @pytest.mark.parametrize("why, spoil", [("missing", lambda fold, patch: fold.unlink()), ("unreadable", lambda fold, patch: fold.write_bytes(b"not a fold")),
                                        ("other code", lambda fold, patch: patch.setattr(replay_cache, "_code", lambda: "other code"))])
 def test_a_compact_file_that_cannot_be_forked_says_why(tmp_path, monkeypatch, why, spoil):
