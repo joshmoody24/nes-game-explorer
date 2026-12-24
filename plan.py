@@ -117,7 +117,7 @@ class Plan:
     def _said_card(self, card):
         does = f"goes up by {card.gives[thing]}" if (thing := next(iter(card.gives), None)) else f"needs {said_needs(card.needs)}"
         what = f"{said_thing(thing)} in {said_room(card.end.room)}" if thing else f"{said_room(card.start.room)} -> {said_room(card.end.room)}"
-        how = f"by trips {card.arrivals:,} times" if card.arrivals else "done" if card.done else "only in questions so far" if card.kind == "lock" else f"a bet: nobody left a save there who {said_way_in(card.start)}"
+        how = f"by trips {card.arrivals:,} times" if card.arrivals else "done" if card.done else "only in questions so far" if card.kind == "lock" else f"a bet: nobody {'picked it up' if thing else 'left a save there'} who {said_way_in(card.start)}"
         return f"  {card.kind:<7} {what}: {does}   ({how}, about {millions(card.price)} frames)"
 
 

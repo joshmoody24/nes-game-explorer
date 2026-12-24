@@ -163,6 +163,15 @@ def test_a_pick_up_on_the_way_is_told_by_what_it_brings(archive):
     assert "  rise    byte 9 in room 1,0: goes up by 6   (done, about" in told(archive)[1]
 
 
+def test_a_bet_on_a_pick_up_says_nobody_picked_it_up(archive):
+    archive.retire(keep(archive, at(1, 1), 6, keep(archive, at(1), 0)))
+    keep(archive, at(1, 2), 0, keep(archive, at(0), 0))
+    archive.chosen(3, 9)
+    made, _ = told(archive)
+    bet = next(card for card in made.known if card.kind == "rise" and not card.done)
+    assert "goes up by 6   (a bet: nobody picked it up who came from room 0,0, about" in made._said_card(bet)
+
+
 def test_a_real_save_behind_the_door_closes_the_goal(archive):
     keep(archive, at(2), 0, keep(archive, at(1), 6))
     assert "NO GOAL" in told(archive)[1]

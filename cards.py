@@ -76,6 +76,7 @@ def cards_from(questions, trip_steps, did, tries, frames_a_try):
         if step.sent and step.sent != (step.start, step.goal, step.gained):  # what it took is the planned step's price too, or a plan that always ends elsewhere stays cheap
             start, goal, gained = step.sent
             walked[start, goal, gained and gained[0]].append(step._replace(start=start, goal=goal, gained=gained, worked=(), brought=()))
+    opened |= found_open(opened, tries, outcomes)
     anybodys = dict.fromkeys((stand.room, end, thing) for stand, end, thing in outcomes) | dict.fromkeys((*step, None) for step in opened)
     bet = bets([step for step in anybodys if step[:2] not in opened], outcomes, stands, tries, frames_a_try, first)
     for start, end, thing in anybodys:
@@ -89,6 +90,17 @@ def cards_from(questions, trip_steps, did, tries, frames_a_try):
                 # What the crowd played there and nobody did it: such steps cost it 30 to 80 times as much afterwards as others (FINDINGS, Dec 24). Of those who didn't pick a thing up many held it already.
                 in_vain = 0 if here or like.kind == "lock" else bet[like.kind] - first + (tries[stand] * frames_a_try if like.kind == "road" else 0)
                 yield from worth_having([tried(like, in_vain, thing, amount, steps, here) for amount in sorted(amounts) if amount or not thing])
+
+
+def found_open(opened, tries, outcomes):
+    """{(start, end): questions} of the roads into a room behind a lock that uses something up, from rooms known before it: a line that paid leaves the door open for all who go on from it, and who came by
+    another room than the one asked made a free road past it (4 such by the first door a run of goals opened, FINDINGS, Dec 24). A true way round is taken for one too: she brings what it wouldn't have asked."""
+    found, behind = {room: k for k, room in enumerate(dict.fromkeys(stand.room for stand in tries))}, defaultdict(list)
+    for (_, end), about in opened.items():
+        if any(any(question.spent.values()) for question in about):
+            behind[end] += about
+    ends = {end for _, end in opened}
+    return {(stand.room, end): behind[end] for stand, end, _ in outcomes if end in behind and (stand.room, end) not in opened and stand.room not in ends and found[stand.room] < found[end]}
 
 
 def tried(card, in_vain, thing, amount, steps, here):
@@ -145,7 +157,8 @@ def ends_in(room, cards):
 
 def locks(questions):
     """
-    [(needs, what is used up, frames asked for each time it opened)] of one crossing. Whether a thing is needed the asker judged (facts.Question); of two that disagree the later one counts.
+    [(needs, what is used up, frames asked for each time it opened)] of one crossing. Whether a thing is needed the asker judged (facts.Question); of two that disagree the later one counts,
+    and only askings that lent just that say what it uses up and costs: who was lent too little got nowhere, who was lent more may have used more.
     What the copies did is only a lock's price at first: they were lent the thing and stood before it, so a hundred of them would hide that no trip gets through.
     """
     said = {}  # the things needed -> how much of each
@@ -153,8 +166,8 @@ def locks(questions):
         if question.opened:
             said = {things: loan for things, loan in said.items() if things and question.lent} | {tuple(sorted(question.lent)): dict(sorted(question.lent.items()))}
     made = []
-    for things, loan in said.items():
-        about = [question for question in questions if not things or not question.lent or tuple(sorted(question.lent)) == things]
+    for loan in said.values():
+        about = [question for question in questions if question.lent == loan]
         frames, passes = map(sum, zip(*(question.spent_on_it for question in about)))
         made.append((loan, {thing: max(question.spent.get(thing, 0) for question in about) for thing in loan}, frames / passes))
     return made
@@ -164,6 +177,7 @@ def ways_to(goals, cards, holders=None):
     """
     Every Way that ends with one of goals (needs; without AT: in whatever room), the cheapest first. holders (see walks): leaves out the ways that begin with
     needs which no one save anywhere meets and no card brings, as nothing before them could: a lock with several such needs has ways without end.
+    What was picked up in a room counts once a way, by whatever way in: whether it comes back nobody asked.
     """
     brought = {thing for card in cards for thing in card.gives}
     held = {tuple(sorted(holds.items())) for there in holders.values() for holds in there} if holders is not None else ()
@@ -176,16 +190,22 @@ def ways_to(goals, cards, holders=None):
     while queue:
         price, _, wanted, steps = heappop(queue)
         stand, needs = wanted.get(AT), without_room(wanted)
-        if any(is_met(easier, needs) for easier in looked_at[stand]):
+        taken = {pick for card in steps for pick in picked_up(card)}
+        if any(before <= taken and is_met(easier, needs) for easier, before in looked_at[stand]):
             continue  # a circle, or a dearer way to the same
         if out_of_reach(needs):
             continue
-        looked_at[stand].append(needs)
+        looked_at[stand].append((needs, taken))
         if (looked := looked + 1) > MOST_WAYS:
             raise GaveUp(f"no way found among the {MOST_WAYS:,} cheapest")
         yield Way(price, wanted, steps)
         for card in into[stand] if stand is not None else giving(needs, into):
-            heappush(queue, (price + card.price, next(order), {AT: card.start, **card.before(needs)}, (card, *steps)))
+            if picked_up(card).isdisjoint(taken):
+                heappush(queue, (price + card.price, next(order), {AT: card.start, **card.before(needs)}, (card, *steps)))
+
+
+def picked_up(card):
+    return {(card.end.room, thing) for thing in card.gives}
 
 
 def giving(needs, into):

@@ -138,7 +138,7 @@ class Archive:
             inherits = replaces >= 0
         self.inherits.append(bool(inherits))
         return Kept(index, place, visit, parent, replaces, self.holds_more(index), look, new, bool(inherits), items, found_by,
-                    None if parent < 0 else self.places[parent], rose, respawned == 2 or bool(respawned and parent >= 0 and not self.respawned[parent]))  # before Dec 24 a run noted no 2
+                    rose, respawned == 2 or bool(respawned and parent >= 0 and not self.respawned[parent]))  # before Dec 24 a run noted no 2
 
     def chosen(self, i, times=1):
         """Save i was picked for a try (times of them, as a replay counts them): its tries."""

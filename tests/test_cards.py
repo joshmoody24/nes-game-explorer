@@ -33,7 +33,12 @@ def turn(start, goal, needs, worked, frames=ONE, gained=None, came_from=None, br
 
 
 def best(goal, known, holders):
-    return next(cards.walks([goal], known, holders), None)
+    """The best way, its rooms named as they were given: by themselves or as Stands."""
+    stand = lambda at: at if isinstance(at, Stand) else Stand(at, None)
+    named = lambda at: at if isinstance(goal.get(AT), Stand) else at.room
+    at = lambda needs, name: needs | ({AT: name(needs[AT])} if AT in needs else {})
+    way = next(cards.walks([at(goal, stand)], [card._replace(start=stand(card.start), end=stand(card.end)) for card in known], {stand(there): kinds for there, kinds in holders.items()}), None)
+    return way and way._replace(needs=at(way.needs, named), cards=tuple(card._replace(start=named(card.start), end=named(card.end)) for card in way.cards))
 
 
 def steps(way):
@@ -113,6 +118,27 @@ def test_crossing_a_lock_makes_no_free_road():
     assert best({AT: "behind"}, known, {"door": [{"missiles": 0}]}) is None
 
 
+@pytest.mark.parametrize("found, start, spent, asks", [
+    ("hall door behind", "hall", {"missiles": 5}, 5),  # went by the door in one try, or found it open
+    ("door behind hall", "hall", {"missiles": 5}, 0),  # from a room found later: it may lie behind the door
+    ("hall door behind", "hall", {}, 0),  # who has no key gets through no door that a key opens: another way in
+    ("hall door behind", "beside", {"missiles": 5}, 0)])  # beside is behind another door
+def test_a_road_by_another_room_into_one_behind_a_door_costs_what_the_door_does(found, start, spent, asks):
+    asked = [dream("door", "behind", {"missiles": 5}, spent), dream("door", "beside", {"missiles": 9}, {"missiles": 9})]
+    rooms = [*(["beside"] if start == "beside" else []), *found.split()]
+    known = list(cards.cards_from(asked, [], [went(start, None, "behind")], Counter({Stand(room, None): 1 for room in rooms}), ONE))
+    [card] = [card for card in known if card.start == Stand(start, None) and card.end.room == "behind"]
+    assert card.needs == card.spends == ({"missiles": asks} if asks else {}) and card.done and card.kind == ("lock" if asks else "road")
+
+
+def test_two_doors_ask_for_what_both_take_though_a_try_went_through_the_first_and_on():
+    """The keeper's world (Dec 24): 0 -> 1, a lock to 2 and one to 3, and a try from 0 left a save in 2."""
+    asked = [dream(a, b, {"9": 5}, {"9": 5}) for a, b in (("1", "2"), ("2", "3"))]
+    known = list(cards.cards_from(asked, [], [went("0", None, "1"), went("0", None, "2")], Counter({Stand("0", None): 10, Stand("1", "0"): 10, Stand("2", "0"): 1}), ONE))
+    way = lambda held: best({AT: Stand("3", "2")}, known, {Stand("0", None): [{"9": held}]})
+    assert way(9) is None and way(10).needs == {AT: Stand("0", None), "9": 10}
+
+
 def test_a_door_that_opened_with_nothing_lent_needs_nothing():
     known = cards_of([dream("door", "behind", {})])
     assert best({AT: "behind"}, known, {"door": [{"missiles": 0}]}) is not None
@@ -151,12 +177,31 @@ LENT, NOTHING = dream("door", "behind", {"missiles": 5}, passes=3), dream("door"
 
 
 @pytest.mark.parametrize("asked, needs, price", [
-    ([NOTHING], {}, 2 * ONE / 2), ([LENT, NOTHING], {}, 3 * ONE / 5), ([NOTHING, LENT], {"missiles": 5}, 3 * ONE / 5),
-    ([LENT, NOTHING._replace(passes=0, passes_without=0)], {"missiles": 5}, 3 * ONE / 3),
-    ([LENT, dream("door", "behind", {"missiles": 4})], {"missiles": 4}, 2 * ONE / 4)])
-def test_of_two_that_disagree_the_later_one_says_what_is_needed_and_both_cost(asked, needs, price):
+    ([NOTHING], {}, 2 * ONE / 2), ([LENT, NOTHING], {}, 2 * ONE / 2), ([NOTHING, LENT], {"missiles": 5}, ONE / 3),
+    ([LENT, NOTHING._replace(passes=0, passes_without=0)], {"missiles": 5}, ONE / 3), ([LENT, *[dream("door", "behind", {"missiles": 4}, passes=0)] * 10], {"missiles": 5}, ONE / 3),
+    ([LENT, dream("door", "behind", {"missiles": 4})], {"missiles": 4}, ONE)])
+def test_of_two_that_disagree_the_later_one_says_what_is_needed_and_what_it_costs(asked, needs, price):
     [card] = cards_of(asked)
     assert (card.needs, card.price) == (needs, price)
+
+
+def test_a_lock_uses_up_what_it_took_from_those_lent_just_what_it_needs():
+    [card] = cards_of([dream("door", "behind", {"missiles": n}, {"missiles": n}) for n in (10, 5)])
+    assert card.needs == card.spends == {"missiles": 5}
+
+
+@pytest.mark.parametrize("rises, there", [([("packs", 1)], False), ([("packs", 2)], True), ([("packs", 1), ("shed", 1)], True), ([("packs", 1), ("packs", 2)], True)])
+def test_a_pick_up_counts_once_a_way(rises, there):
+    known = cards_of([dream("packs", "behind", {"missiles": 3})], [("packs", "shed"), ("shed", "packs")], [(room, "missiles", n) for room, n in rises])
+    way = best({AT: "behind"}, known, {"packs": [{"missiles": 1}]})
+    assert (way is not None) is there
+
+
+def test_a_pick_up_counts_once_a_way_by_whatever_way_in():
+    began = [Stand("packs", room) for room in ("up", "down")]
+    known = [Card("rise", one, one, {}, {}, {"missiles": 1}, ONE) for one in began] + [Card("road", a, b, {}, {}, {}, ONE) for a, b in zip(began, began[::-1])]
+    assert best({AT: began[0], "missiles": 2}, known, {one: [{"missiles": 1}] for one in began}) is not None
+    assert best({AT: began[0], "missiles": 3}, known, {one: [{"missiles": 1}] for one in began}) is None
 
 
 def test_a_weaker_saves_failure_says_nothing_about_a_stronger_one():

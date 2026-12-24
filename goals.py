@@ -22,6 +22,7 @@ import trips
 import workers
 from cards import AT
 from explorers import GAME, Segment
+from stand import Stand
 
 ARRIVALS = 10  # trips begun afresh a leg, the strongest arrival goes on: 40 of 40 got past in the pretend game (four-tiers, Dec 24)
 
@@ -143,7 +144,7 @@ def with_old_roads(errand, archive, settings, leg, map_):
 
 def ways_there(leg, known):
     """trips.Errand's ways: the plan's own prices, by known roads and at last whatever the leg is for (a road, its lock or its rise)."""
-    goal, there = leg.after[AT].room, "there"
+    goal, there = leg.after[AT].room, Stand("there", None)
     does = lambda card: (card.kind, card.end.room, card.needs, card.gives)
     steps = [card for card in known if card.kind == "road" and card.start.room != goal] + [card._replace(end=there) for card in known if does(card) == does(leg.card)]
     ways = {}
