@@ -79,7 +79,7 @@ def counts(live, wanted):
         return int(np.count_nonzero((amounts[what] >= at) & saves))
 
     seen = {(what, at, among) for what, amount in amounts.items() for among in members
-            for at in ([1] if what.startswith(PRESSING) else cuts(amount, each=what in groups and among == ALL))
+            for at in cuts(amount, each=what in groups and among == ALL)
             if among != what and not (at == 1 and what in groups and among in groups and what > among)}
     found = {row: count(*row) for row in seen}
     return {row: count(*row) for row in wanted} | {row: n for row, n in found.items() if n}

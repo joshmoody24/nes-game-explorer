@@ -229,6 +229,13 @@ def test_14_the_biggest_missile_room_is_missed_however_many_smaller_ones_there_a
     assert "NEARLY GONE since 2M: missile room 120+: 0 now, once 300" in loud(at(a, 2, first), 2)
 
 
+def test_only_an_item_counter_over_all_saves_is_cut_at_every_amount_else_the_rows_grow_with_each():
+    rows = at(archive([save(missiles=k, ice=128, room=k) for k in range(1, 101)]), 1)
+    asked = lambda what, among: sorted(at_least for thing, at_least, group in rows if (thing, group) == (what, among))
+    assert asked("missile room", ALL) == list(range(1, 101))
+    assert asked("missiles", ALL) == [1, *asked("missile room", "ice beam")] == [1, 2, 4, 8, 16, 32, 64]  # 1 among the ice beam: the row of the ice beam among it
+
+
 def test_16_a_single_save_that_comes_and_goes_is_never_loud():
     rows, a = None, archive([save()] * 50)
     for frames in range(1, 7):
