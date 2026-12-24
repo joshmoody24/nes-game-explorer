@@ -122,7 +122,7 @@ FEW_BEHIND_MANY = World("""
 # have too little energy to come back through it, or for the boss.
 LIFT = replace(FEW_BEHIND_MANY, map=FEW_BEHIND_MANY.map.replace("#G#", "rG#").replace("^.^.##.......", "^.^.##......R", 1),
                things={**FEW_BEHIND_MANY.things, "r": Prize("room"), "W": Fight(hits=12, hurts=3, shuts=True), "B": Fight(hits=5, hurts=8, prize=Prize("dead"))},
-               line=((25, "kr"), (12, "kr"), (10, "kr")), restarts_at_r="room")
+               line=((25, "k"), (12, "kr"), (10, "kr")), restarts_at_r="room")
 
 # (i) Nothing but new ground, hall after hall: whoever leaves the front alone is slow here.
 FAR_FRONT = World("""
