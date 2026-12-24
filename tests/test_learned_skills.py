@@ -204,7 +204,7 @@ def relearned(monkeypatch, proven, asked, known, finds, junk=()):
 def test_a_supply_is_learned_when_it_is_asked_anew_or_new_and_forgotten_once_it_is_junk(monkeypatch):
     now, notes, learned_now = relearned(monkeypatch, proven=[1, 2, 3], asked=[2, 9], known={1: "A", 2: "B", 4: "DOWN"}, finds={2: "SELECT,B", 3: ""}, junk=[4])
     assert learned_now == [2, 3]  # 1 wasn't asked, 9 isn't proven
-    assert now == {1: "A", 2: "SELECT,B", 3: ""} and sorted(notes) == [(2, "SELECT,B"), (3, ""), (4, None)]
+    assert now == {1: "A", 2: "SELECT,B", 3: "", 4: None} and sorted(notes) == [(2, "SELECT,B"), (3, ""), (4, None)]
     assert learned_skills.together(now) == "A;SELECT,B"
 
 
@@ -212,19 +212,17 @@ def test_a_supply_that_nothing_was_found_for_isnt_learned_again_before_it_is_ask
     assert relearned(monkeypatch, proven=[3], asked=[], known={3: ""}, finds={3: "B"}) == ({3: ""}, [], [])
 
 
-def test_what_was_known_stands_where_the_learning_cant_say_and_is_asked_again(monkeypatch):
-    assert relearned(monkeypatch, proven=[1, 2], asked=[1], known={1: "A"}, finds={1: None, 2: None}) == ({1: "A"}, [], [1, 2])
+def test_what_was_known_stands_where_the_learning_cant_say_and_it_is_learned_again_when_the_judge_asks(monkeypatch):
+    """Not at every relearning: to look for what a supply damages takes up to a minute, and energy damages nothing."""
+    known = {1: "A", 2: None}
+    assert relearned(monkeypatch, proven=[1, 2], asked=[1], known={1: "A"}, finds={1: None, 2: None}) == (known, [], [1, 2])
+    assert relearned(monkeypatch, proven=[1, 2], asked=[], known=known, finds={}) == (known, [], [])
+    assert relearned(monkeypatch, proven=[1, 2], asked=[2], known=known, finds={2: "B"}) == ({1: "A", 2: "B"}, [(2, "B")], [2])
     assert relearned(monkeypatch, proven=[1, 2], asked=[], known={1: "A"}, finds={2: "B"}) == ({1: "A", 2: "B"}, [(2, "B")], [2])
 
 
 def test_a_fork_whose_judge_hasnt_asked_yet_keeps_the_skills_it_inherits(monkeypatch):
     assert relearned(monkeypatch, proven=[], asked=[1], known={1: "A"}, finds={}) == ({1: "A"}, [], [])
-
-
-def test_what_was_junk_and_is_proven_again_is_asked_until_the_learning_can_say(monkeypatch):
-    known, _, _ = relearned(monkeypatch, proven=[], asked=[], known={1: "B"}, finds={}, junk=[1])
-    known, _, learned_now = relearned(monkeypatch, proven=[1], asked=[], known=known, finds={1: None})
-    assert learned_now == [1] and relearned(monkeypatch, proven=[1], asked=[], known=known, finds={1: "B"})[0] == {1: "B"}
 
 
 def test_a_resume_and_a_fork_go_on_with_the_skills_the_run_had_last(tmp_path):
