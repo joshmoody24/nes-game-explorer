@@ -13319,6 +13319,18 @@ For --proven-stays, junk listed is too low: those files don't say which bytes in
 - **Slipping from proven to "can't tell" while the counts say no** takes a byte off the list, and it isn't asked again. Of 92 times a proven real supply was judged again it never happened. A reader's simulation says it could for a supply rarely spent (keys, bombs).
 - A dropped byte is asked again only once the saves made have doubled. A start file drops the evidence, so forks of the suite show less than a real run would.
 
+**P3 and P2 judged again as they grew** (judged after the rules were built, though P3's fault is what the option was made for; 2 seeds each; P3 at 1M to 54M and at 944M, P2 at 1M to 58M). Both seeds say the same about missiles:
+
+| P3 at M frames | falls per rise in kept saves | tries that lowered / raised missiles, seed 1 and 2 | listed today | listed with --supplies-stay |
+|---|---|---|---|---|
+| 28 | 2.19 | 24 / 0 and 26 / 4 | yes | yes, proven |
+| 54 | 1.82 | 35 / 2 and 25 / 3 | no | yes, proven |
+| 944 | 1.93 | 125 / 1 and 119 / 0 | no | yes, proven |
+
+- So on P3's own facts the option does what it is for. Between 54M and 944M nothing was judged, and P3's play was that of a run without the option: it says missiles stay listed, not that P3 would have reached the Bombs.
+- All 26 judgings together, today against the option now: real supplies listed 32 and 36, junk listed 1,341 and 1,280, junk proven 8 and 8, bytes asked 68 and 68. The higher bar would take junk proven to 0 here.
+- The timer (44) was asked about only at P3's end. In one seed the option called it junk (8 tries lowered it, 4 raised it) where today's rule lists it in doubt; in the other both call it junk. It was proven in neither, so this is no test of the cure for a wrong proof.
+
 **The second loss: armed saves (5+ missiles) that lost their place to one with fewer than 5 WHILE missiles were listed**
 
 | run, M frames | losses compared | winner held more items | more energy than the missiles lost | other bytes decided | the armed one would stay if only energy and missiles were summed |
@@ -13331,7 +13343,7 @@ For --proven-stays, junk listed is too low: those files don't say which bytes in
 | OR3, 300-533 | 3 | 1 of 3 | 0 of 3 | 2 of 3 | 2 of 3 |
 
 - The last column is the pair "supplies stay, and only proven ones weigh", asked of each contest alone, not played. Item entry 4216&4 decided most of P3's: the winner held one item more and few missiles, which that pair doesn't mend. It would keep about half of the losses in P1, P2 and P4, a sixth in P3 and a ninth in F1.
-- Energy is counted in tens here, as the byte is stored. P3's own archive wasn't judged again yet when this was written.
+- Energy is counted in tens here, as the byte is stored.
 
 **Checks:** quick tests; twelve deliberate breaks each fail a test; a fifth of the made-up runs that compare live with replayed play with it; on 032e359 refA and refB unchanged. The timer mend (a35fb53) had passed its own tests and test_chain's quick ones when this was written; its full check is the structure gate's.
 
@@ -13594,3 +13606,42 @@ A wall costs about 9-38M frames, 1-7 minutes on 9 busy cores.
 | 263 energy, 4217 missiles, 4216 items, 4215 tanks | stay in all, and change something | yes, as "hers" |
 
 **Not tested:** a second seed for any version 3 wall; a new wall for anything but bombs; asking inside a run; anything that needs more than 200 steps or a held button.
+
+## Trips at Kraid's real lift: the form of the pretend games fails (0 of 3 above the floor of (14,6)). Mended, 3 of 3 above it in 1,869-3,282 tries and into Norfair, then stuck there nearly dead; Ridley not reached (Dec 24 00:05; tag: one history, one start save behind every mended win, 3 seeds an arm, marks first; ~/metroid-work/trips)
+
+A trip = one card (a passage real lines crossed), the ten nearest saves that hold enough, a small world of their own, the old lines' buttons jiggled, then ordinary tries. Start: P1's fork at 8,137M, its 17,566 Kraid-dead saves; facts rebuilt up to there only. Six cards from the Lair's top
+to Ridley's room; where to cut the road, and Ridley as the goal, were chosen by hand. Turn = what the stretch cost the run in tries, doubled after a miss. All arms: main 89d6eb6, --item-age, --odd-tries, energy and missiles proven. The crowd didn't play beside it.
+
+**First form, 100,000 tries a seed: FAILS by its marks.** Entries: tries to the mark (energy).
+
+| mark | trips | the same ten, plain world | trips, ten at random | all of them, plain world |
+|---|---|---|---|---|
+| up the lift with 200+ | 114 (344), 131 (364), 2,146 (344) | never x3 | never (1 seed) | never (1 seed) |
+| **above the floor, 200+: decides** | never x3 | never x3 | never (1 seed) | never (1 seed) |
+
+The other two seeds of the last two arms were left out once trips could no longer pass.
+Why it failed:
+- **Tries ran back:** in seed 1's first three trips to the floor 83% of the ordinary tries (10,061 of 12,096) began in the Lair. To a new small world everything is new ground, so main's choice likes it all.
+- **Few saves pressed old buttons:** only one nearer than any before it did.
+- **A place doesn't say "the floor is open":** in all 20 real lines that came up there, the last save under the floor stood below an open hole. Their buttons from there on begin with the jump.
+
+**Mended form** (every save presses its old buttons, nearest first, up to ten times; ordinary tries never start behind where the trip began). Built on seeds 900 and 901, then own marks and fresh seeds. Tries / million frames (energy):
+
+| mark | mended trips, 60,000 tries | the same without old buttons, 100,000 | errands, the yardstick (other settings) |
+|---|---|---|---|
+| up the lift with 200+ | 65 / 0.0 (384), 82 / 0.1 (344), 194 / 0.1 (364) | 1,560 / 0.4 (304), never, 70,833 / 18.8 (324) | 849-1,222 tries |
+| **above the floor, 200+: decides** | 2,692 / 1.3 (296), 1,869 / 0.9 (280), 3,282 / 1.3 (284) | 44,359 / 11.6 (251), never, never | 4,953-15,679 |
+| Norfair, any energy | 5,246 / 4.6 (2), 7,206 / 5.2 (25), 4,718 / 2.5 (47) | never x3 | 35,852-50,200 |
+| Ridley's Lair | never x3 | never x3 | 84,387-113,489 |
+
+- **PASSES its deciding mark, and the old buttons get the credit:** all three before all three, in tries and in frames (luck does that 1 time in 20). All 12 wins of these two arms were played again from their start save: same memory, no game over on the way, still there after 3 s.
+- **What it doesn't show:** every win of the mended trips goes back to one start save (14042716); one history; two changes made together, so the seeds don't say which did it; no arm with ten at random.
+- **Errands got further:** into Ridley's Lair after 84,387-113,489 tries. The trips had 60,000 and stuck before that: 42,000-55,000 tries a seed on the next card gave nothing. They come into Norfair with 97 energy at best and few missiles, having left (13,11) with 280-296. The cards had asked for 47 there, from the 20 energy one real line lost on that stretch.
+  And in one of three replayed arrivals 98% of 1,500 presses went to one room: a slightly shorter way to a known spot makes a new save, which gets ten presses again. In the other two she walked on five rooms, with 3 and 15 energy.
+
+**Old buttons begun further back** (a look; coordinator's idea: start a crossing at the last save from which its buttons still work). Strong saves pressed 20 real lines from every one of the line's own spots they held: under an open hole 62 of 1,420 jiggled presses got above (71 spots);
+from the foot of row 14 or below it, 0 of 360 (18 spots). Under a whole floor it couldn't be asked, as the strong saves held there all stood under an open hole. So for long stretches it didn't help here; pressing again from each new save did.
+
+**Ridley's card, by a fair test** (the only kill in this history, 2,213M, played again): she came to his room with 64 energy and no missiles. The same fight with 29 energy wins 91 of 200 jiggled tries, with 19 none. The facts show 75 missiles at the next save: his prize. **A card read off saves instead of a test would have asked for 75 missiles.**
+
+**Reopen / next:** ask for the energy the presses really cost, not what a weak line lost; ten presses a spot, not a save; then a second history and an arm with ten at random before anything in a whole run.

@@ -25,6 +25,10 @@ Each moved code without changing how a run plays or what it keeps. Josh needn't 
 
 ## Not yet acknowledged
 
+- **Dec 24 00:55, paused with Josh's yes:** new Metroid experiments on trips and keep rules, until the four-tier planner runs in the pretend game. Holds only if the pretend game shows faults much faster than Metroid does. The crowd stays underneath as the one that finds new ground. (~/metroid-work/four-tiers/FOUR-TIERS.md)
+
+- **Dec 24 00:05, dropped: trips as the pretend games played them** (only a save nearer than any before presses old buttons; ordinary tries go anywhere). 0 of 3 above the floor of (14,6) in 100,000 tries: 83% of the ordinary tries looked at ran back into Kraid's Lair. A mended form goes on instead (FINDINGS, last entry).
+
 - **Dec 23 22:40, parked: the take-away test as the way to fill cards.** On P4 it showed 2 of 8 known locks (mark: 8 in 10) and called no harmless byte needed. It asks too late, after the floor is bombed or the door shot. Comes back if asking walls fails on its six new walls. (~/metroid-work/record/HANDOVER.md)
 
 - **Dec 23: `--proven-stays` is to be deleted once `--supplies-stay` has held up in a long run.** The new option does its job more simply: a supply proven while it was on the hoard list stays there, and only listed bytes are asked about, about 75 a judging in Metroid instead of 280.
