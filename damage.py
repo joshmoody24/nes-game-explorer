@@ -20,7 +20,7 @@ from nes import SPRITE_PAGE
 PRESSES = actions(True)
 SHOTS = 3
 REST = 25  # steps after a shot, for it to arrive and for what it sets off to be over
-LOOKED_AT, PLAYED = 2000, 1000  # budgets: saves shot from to find the rooms, and again in those; tries of each candidate
+LOOKED_AT, PLAYED = 2000, 2000  # budgets: saves shot from to find the rooms, and again in those; tries of each candidate
 NO_SKILL = ""  # ordinary presses: one of the candidates
 
 
