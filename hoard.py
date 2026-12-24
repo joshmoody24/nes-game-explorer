@@ -20,6 +20,7 @@ import numpy as np
 import game
 
 
+PROVEN = "+"  # ends a spendable entry that trying it proved a supply (--proven-health, supplies.Evidence)
 OLDER = {"@": "--fight-progress (deleted Dec 21)", "~": "--gear-items (deleted Dec 23)"}  # what each mark in an older run's list came from
 
 
@@ -30,8 +31,8 @@ def refuse_older(run, hoard_list):
 
 
 def entries(hoard_list):
-    """A hoard list's entries: "byte", "byte:scale" or "byte&mask". (An older run's may end in "~": OLDER.)"""
-    return [e.removesuffix("~") for e in hoard_list.split(",") if e and e != "none"]
+    """A hoard list's entries ("byte", "byte:scale" or "byte&mask"), without their marks (PROVEN; an older run's: OLDER)."""
+    return [e.rstrip("~" + PROVEN) for e in hoard_list.split(",") if e and e != "none"]
 
 
 @functools.lru_cache(maxsize=8)
@@ -94,6 +95,26 @@ def _item_entries(hoard_list):
 def spendable_entries(hoard_list):
     """(position, entry) of a hoard list's entries that aren't item entries."""
     return tuple((k, e) for k, e in enumerate(entries(hoard_list)) if "&" not in e)
+
+
+@functools.lru_cache(maxsize=8)
+def proven_entries(hoard_list):
+    """The spendable_entries marked PROVEN."""
+    marked = {e.removesuffix(PROVEN) for e in hoard_list.split(",") if e.endswith(PROVEN)}
+    return tuple((k, e) for k, e in spendable_entries(hoard_list) if e in marked)
+
+
+def marked(hoard_list, proven):
+    """hoard_list with PROVEN on its spendable entries of the bytes proven (as listed writes them), and on no others."""
+    return ",".join(e + PROVEN * (e.partition(":")[0] in proven) for e in entries(hoard_list))
+
+
+def read_anew(old_list, hoard_list):
+    """hoard_list's entries that every live save's state is read for when it follows old_list: those it adds, and those newly
+    proven (go_explore.adopt_hoarded)."""
+    proven = lambda hoarded: {e for _, e in proven_entries(hoarded)}
+    known = set(entries(old_list)) - (proven(hoard_list) - proven(old_list))
+    return [e for e in entries(hoard_list) if e not in known]
 
 
 _item_sets = {}
@@ -204,11 +225,12 @@ def holdings_by_byte(hoard_list, blob):
     return dict(zip(listed(hoard_list), stored_holdings(blob, hoard_list)))
 
 
-def hoard_list(tally, freezes, items, junk=(), proven=None):
+def hoard_list(tally, freezes, items, junk=(), proven=None, staying=()):
     """The hoard list (hoard_list) from the tally, keeping what the run's pickups gave (acquired) and its item bytes
     (items, see item_entries). junk: see learn. proven (--proven-stays): supplies whatever their counts; one neither
-    proven nor junk is listed while it was spent more often than refilled."""
-    return ",".join(e for b in learn(tally, acquired(tally, freezes) | set(items) | set(proven or ()), junk, None if proven is None else 1)
+    proven nor junk is listed while it was spent more often than refilled. staying (--supplies-stay): supplies listed whatever
+    their counts, all others by them."""
+    return ",".join(e for b in learn(tally, acquired(tally, freezes) | set(items) | set(proven or ()) | set(staying), junk, None if proven is None else 1)
                     for e in (item_entries(b, is_counter(tally, b)) if int(b) in items else (b,)))
 
 

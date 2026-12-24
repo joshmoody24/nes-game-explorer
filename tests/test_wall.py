@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 
 import facts
+import hoard
 import keep
 import states
 import wall
@@ -62,6 +63,8 @@ def test_a_strong_save_turned_away_for_five_missiles_of_room_says_so():
     assert beaten_by(keep.RULE, strong, [visit(3, 50, 95)], LIST) is None
     assert "higher sum" in beaten_by(keep.RULE, visit(56, 1, 95), [visit(3, 90, 95)], LIST)
     assert beaten_by(keep.RULE, strong, [], LIST) is None
+    marked = hoard.marked(LIST, {"263", "4217"})
+    assert "more proven supplies" in beaten_by(keep.RULE, visit(56, 1, 95), [visit(3, 90, 95)], marked)
 
 
 def test_the_background_notes_what_changes_where_it_was_seen_and_nothing_after_a_redraw():
@@ -84,14 +87,15 @@ def test_rates_and_chances():
     assert is_better(20, 1000, 0, 1000) < 1e-5 < 0.3 < is_better(3, 1000, 2, 1000)
 
 
-def test_a_whole_look(tmp_path):
+@pytest.mark.parametrize("listed", [LIST, hoard.marked(LIST, {"263", "4217"})])
+def test_a_whole_look(tmp_path, listed):
     """Two saves at the foot of Brinstar's first shaft; the one that lives beside them holds more missiles."""
     state = Path("cache/col11-bottom.state").read_bytes()
     connection = facts.connect(tmp_path / "facts.sqlite")
     states.use(connection)
     run = facts.new_run(connection, "test", policy={"keep_rule": keep.RULE, "place_grain": 1.0})
     with connection:
-        facts.append(connection, "hoardings", {"run": [run], "id": [0], "at_frames": [0], "list": [LIST], "chunk": [0]})
+        facts.append(connection, "hoardings", {"run": [run], "id": [0], "at_frames": [0], "list": [listed], "chunk": [0]})
         facts.append(connection, "saves", {"run": [run] * 2, "row": [0, 1], "chunk": [0, 0], "place": [repr(("scroll", 0, 0, k, 0)) for k in range(2)], "x": [0, 0], "y": [0, 0]})
         facts.append(connection, "tries", {"run": [run] * 4, "try": [0, 1, 2, 3], "chunk": [0, 0, 1, 1], "start": [0, 1, 1, 1]})
         connection.executemany("INSERT INTO states (run, row, state) VALUES (?, ?, ?)", [(run, row, states.pack(state)) for row in range(2)])

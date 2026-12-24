@@ -10746,7 +10746,6 @@ such crossing. Easy = 215 tries or fewer: the midpoint of ordinary play at the t
 - Most tries (87-90%) aren't before a new re-crossing at all: their group had made its last one, or never made any. That is aim, not walking.
 - PARKED (ACK.md). Limits: nobody played these donors' buttons, "easy" is a cost, not a tested donor, and tries that led nowhere aren't charged to travel.
 
-
 ## The viewer reads packed history as arrays (Dec 22 ~02:20)
 
 Unpacking a run into scratch tables for the viewer's SQL wrote 9.2 GB to disk for an 8M-save run (GB1), each time a page of it was
@@ -13051,7 +13050,7 @@ Do tries that drop their line's button habits kill Ridley sooner, or cost kills?
 
 ## Errands' extra saves, asleep or awake: neither will do yet (Dec 23 ~19:00; tag: pretend games, 200 to 400 fresh seeds an arm, all beside --item-age; a look at the real start, 6M frames an arm; branch errands-sleep, not merged; ~/metroid-work/errands/HANDOVER.md, MARKS-MEND.md)
 
-Built: `--errands` alone keeps, beside today's saves, every one that nobody at its place matches in some proven supply; ordinary tries start only from the ones today's rule would have left ("asleep"). `--keep-unmatched` is gone. Middle number of tries (never won); empty: still being played:
+Built: `--errands` alone keeps, beside today's saves, every one that nobody at its place matches in some proven supply; ordinary tries start only from the ones today's rule would have left ("asleep"). `--keep-unmatched` is gone. Middle number of tries (never won):
 
 | world | games | today | --proven-health | errands, today's keep rule | errands, extras asleep | errands, extras awake | awake over today's keep rule, p |
 |---|---|---|---|---|---|---|---|
@@ -13060,15 +13059,15 @@ Built: `--errands` alone keeps, beside today's saves, every one that nobody at i
 | BOSS_FLAG_UNLISTED_NO_JUNK | 400 | 426 (1) | 426 (1) | 398 | 385 | 358 | 0.90x, 0.2 |
 | BOSS_PAYS | 400 | 70 | 50 | 46 | 45 | 59 | 1.28x, 0.0001 |
 | BOSS_PAYS_NO_JUNK | 400 | 50 | 50 | 48 | 49 | 62 | 1.28x, 5e-06 |
-| DEAD_END | 400 | 1,902 (41) |  | 1,960 (47) | 1,960 (47) |  |  |
+| DEAD_END | 400 | 1,902 (41) | 1,902 (41) | 1,960 (47) | 1,960 (47) | 1,960 (47) | the same |
 | FAR_FRONT | 400 | 874 | 874 | 886 | 886 | 886 | the same |
 | FAR_KEY | 400 | 61 | 61 | 62 | 63 | 82 | 1.31x, 1e-09 |
-| FEW_BEHIND_MANY | 200 | 9,018 (39) |  | 4,056 (4) | 4,078 (3) |  |  |
-| LIFT | 200 |  |  | over 16,000 (196) | over 16,000 (185) | 742 | 0.05x, 4e-70 |
+| FEW_BEHIND_MANY | 200 | 9,018 (39) | 9,018 (39) | 4,056 (4) | 4,078 (3) | 4,131 (3) | 1.02x, 0.8 |
+| LIFT | 200 | over 16,000 (194) | over 16,000 (194) | over 16,000 (196) | over 16,000 (185) | 742 | 0.05x, 4e-70 |
 | NO_DEAD_END | 400 | 113 | 113 | 122 | 122 | 122 | the same |
 | SHOT_DOOR | 400 | 484 | 484 | 246 | 256 | 247 | 1.00x, 0.4 |
 | SHOT_DOOR_JUNK | 400 | over 4,000 (397) | 434 | 262 | 258 | 259 | 0.99x, 1 |
-| STARVED_RESTART | 200 | over 8,000 (146) |  | over 8,000 (154) | over 8,000 (159) |  |  |
+| STARVED_RESTART | 200 | over 8,000 (146) | over 8,000 (146) | over 8,000 (154) | over 8,000 (159) | over 8,000 (148) | 1.00x, 0.3 |
 | STRONG_BOSSES | 400 | 203 | 203 | 199 | 198 | 348 | 1.75x, 5e-73 |
 | STRONG_FAR | 400 | 436 | 436 | 428 | 457 | 604 | 1.41x, 6e-41 |
 | STRONG_FIRST | 400 | 328 (2) | 328 (2) | 292 (1) | 289 (1) | 319 | 1.09x, 0.1 |
@@ -13099,6 +13098,9 @@ Read-only. Its main points and what follows:
 - **Leftovers.** DONE: a file search that had held a unit core for 2 hours, and seven dead waiters on three machines. ACTING: about 14 GB of scratch memory on two machines, once the disk copies are checked; branches a day old.
 
 ## Actions learned by their effect: a run's own saves teach "B if missiles are on, else SELECT, B"; with it, lent or real missiles open three red doors 5.4x as often as the best other way. In a whole archive it wins the door and, under today's keep rule, burns the missiles: a junk byte throws armed saves out (Dec 23, 17:50-19:20; tag: stored starts of P1, OR3, F1, F4, Zelda; marks first; one seed where not said otherwise; ~/metroid-work/actions)
+
+**Corrected later the same evening** (next entry on actions, "The learned action opens the red door"): the shares "works on saves it wasn't learned from" below came from the same rooms the action's condition was learned in, and random buttons got too short a try, so they flatter the action. With rooms kept apart: 66-89% against 16-23%. The actions carried a condition that shoots upwards at one door. The door counts stand.
+
 
 **The idea (Josh):** a layer above buttons. An action is a change the emulator can check, the fewest buttons that bring it, and when which. A try that spent a supply is cut to the steps that were needed; the piece is proven in rooms it wasn't cut in, beside random buttons of its length, and scored by how often it works per step; then the one byte of memory is looked for that says when. How often a piece was pressed counts for nothing, unlike the old macros.
 
@@ -13147,3 +13149,270 @@ Read-only. Its main points and what follows:
 - **Correction (the keeper's reader, same evening):** the saves a WHEN was learned on and those it was checked on came from the same rooms, so "works on saves it wasn't learned from" in the first table's rows of a run's own archive (84, 86, 62, 60%), and the shares of the ball, the switch, facing and Zelda, may be too high, and a WHEN can be a room's name. Not touched by this: the shares in OTHER runs' saves, and every count of tries at the doors. Random buttons were as long as one piece, not always as the piece pressed.
 - **Seen afterwards, not a test:** a wrong byte (2169) gave 39 different pieces of which none worked elsewhere. Whether a piece can be carried to other saves may tell supplies from junk; but 3 of 7 junk bytes passed.
 - **Not tested:** the head-to-head against the buttons apart in the crowd, the price away from doors, live against replayed with skills on, a run from power-on, other effects in play, a second seed. The counted rounds of the action against main were not begun; --odd-tries against main at the same door is one round old (with it passed at 17.2M frames, main not in 30M) and goes on on the unit.
+
+## --proven-health is on main's code, off by default: junk bytes throw out the plainly better save in 3 to 10% of contests, with proven supplies first in none (Dec 23 ~19:45; tag: samples of whole archives, no play; one real start; commit 527fd16; ~/metroid-work/strong)
+
+**The rule isn't new.** Its race is above ("--proven-health: strong saves get down to (15,6)", ed62602: 67 v 4, 52 v 1 by passes that stand). What differs since: Refills moved to listening.py; dying saves already in an archive lose their false energy
+when it becomes proven (the raced version left them in); the main it sits on. It wasn't raced again.
+
+Every save made at 1 place in 100 (P1, OR3: 200) through main's rule, in order. "Plainly better": every item of the other, no less energy or missiles, more of one. Finds a run turned away left no facts, so these are floors.
+
+| run | contests with somebody there | the plainly better save lost, main's rule | the loser had missiles, the winner under half as many | the plainly better save lost, --proven-health |
+|---|---|---|---|---|
+| P1 | 41,502 | 2,919 (7.0%) | 343 | 0 |
+| OR3 | 102,217 | 3,896 (3.8%) | 522 | 0 |
+| F4 | 162,557 | 4,914 (3.0%) | 321 | 0 |
+| P3 | 19,363 | 1,518 (7.8%) | 437 | 0 |
+| P4 | 67,927 | 6,890 (10.1%) | 2,475 | 0 |
+
+- The 0 is so by construction, not a sign of faster play. Energy and missiles were taken as proven.
+- **One real start, option on** (OR3 at 1,280M, 6.2M frames, one seed): 46,042 live + 20,757 kept - 17,205 gone = 49,594, each one gone with a reason (14,471 for one with as much of everything, 1,976 for more proven supplies, 669 for the tie-break, 89 for more items). 16 live saves read an impossible energy at the start, none at the end.
+- **What it doesn't mend:** Kraid's lift. There the weak save has more room for missiles, which is an item, and items still come first.
+- **Metroid's energy isn't an amount as listed:** byte 263 has tanks in the upper four bits and tens in the lower, so 99 energy reads 9 and 100 reads 16. In a sum with missiles one missile weighs as much as 10 energy.
+- **It counts from a fork's first tries on:** a chunk relearns its hoard list at once (after 432 and 232 frames in two starts), and what the start's judge had proven is marked then. A supply proven later counts from the next relearning.
+- **Found in review, mended (7575642):** tries under way when energy became proven let dying saves in for good, reading 990; so did saves taken over from a run whose list was marked. Now one function says what a save holds of a proven supply, what lasts
+  (listening.lasting_holdings), and every way into the archive reads by it or was asked by Refills. The count above was made before that mend.
+- **Two reads stay raw.** The find "the game is beaten": it is taken only when the game goes on by itself and ignores every button (from reading; not tested). And what a try's start holds, for Refills: a dying start's false energy counts as held already, but it lasts one step.
+
+## A dream must lend the freedom to use a thing, not only the thing: with even button odds it opens red doors, 31 of 32 cases against 17; its openings make a first map of locks and keys. Zelda's bombs and High Jump MISS their marks (Dec 23 20:00; tag: throwaway worlds from rebuilt saves, marks first; ~/metroid-work/dreams/MARKS.md 10-12)
+
+Follows "Dreams, taking turns by room". Josh asked what stops a dream from seeing missile doors.
+
+**The autopsy.** Two red doors, the Long Beam's (0:5,8) and the Bombs' (0:5,26), in P1, F1, OR3 and P4, at moments long before the runs passed them. 16,000 single tries an arm, 5 missiles lent (counted by dreams/chain_table.py):
+
+| how the tries are played | near the door | missiles switched on there | fired there | hit it | opened it | stand behind it 3 s later |
+|---|---|---|---|---|---|---|
+| as dreams did: the line's own button odds, 50 steps | 8,806 | 1,432 | 317 | 126 | 11 | 3 |
+| own odds, 200 steps | 11,038 | 2,651 | 985 | 308 | 42 | 30 |
+| even odds, 50 steps | 8,594 | 2,427 | 790 | 287 | 40 | 11 |
+| even odds, 200 steps | 11,654 | 5,641 | 2,642 | 843 | 162 | 101 |
+| habits of saves that held missiles, 200 steps | 10,797 | 2,611 | 1,063 | 349 | 83 | 55 |
+
+- **The loan itself is good:** real opening lines with their missiles taken and 5 lent back still open the door (P1's Bombs door 8 of 8, F1's two 18 of 18; with none lent 0). A line written by hand opens it from 7-18 of 40 start saves.
+- **Broken link 1: SELECT.** Lines that never held missiles have lost the button. Same cause as in the what-if probe of Dec 22 (85 against 0 at even odds, 8 against 7 at own).
+- **Broken link 2: time.** 50 steps are too few to switch, hit five times and walk through.
+- **The number matters less:** 255 missiles in place of 5 double the doors opened, in the 4 doors where that was played.
+
+**The mend: the saves of a dream start at even button odds.** No game fact in it. Worlds of the start rooms at the doors, 280 tries a room, seeds 2-5 (dreams/marks11.py):
+
+| way | seeds 2, 3: opened of 16 | seeds 4, 5: opened of 16 | with nothing lent |
+|---|---|---|---|
+| own odds, 50 steps | 6 | 11 | 0 |
+| **even odds, 50 steps, the same price** | 15 | 16 | 0 |
+| even odds, 200 steps, 70 tries, the same price | 7 | not played | 0 |
+| even odds, 200 steps, 280 tries, four times the price | 16 | not played | 0 |
+
+- The mark for even odds with long tries (10 of 16) is MET, better at the same price MISSED. Even odds with short tries was noticed at seeds 2 and 3, got its own mark, and **MET it on seeds 4 and 5** (12 asked; sooner 12 times, later once, p 0.002).
+- **Whole dreams, all start rooms (seeds 2, 3):** P1 and OR3 find exactly the two doors. F1 and P4 also find a third door, (0:2,5) to (0:2,4), which wasn't on our list. F1 opens the Bombs' door at one seed of two. Nothing lent (seed 2): no new cell, except in P4, where two cells open without missiles too, so P4 misses the clean mark (a quarter) by the raw count.
+- **The Bombs don't get worse:** 16 of 22 clean locks again, the same number as before (14 asked). F1's (14,6) opened for the first time.
+- **Still weak: F1 at 14M.** Even odds opened its door in 0 of 2 seeds, long tries in 1 of 2. Its saves hold little energy and die in half the long tries.
+
+**Which things have places that truly need them?** Lines played again with the thing kept away, and nobody without it ever made that step in any of four runs. The second test was needed: a changed byte can throw a line off by itself. (dreams/key.py, zkey.py, needs_table.py; the whole table is in out/needs-table.md)
+
+| thing | clean places | in |
+|---|---|---|
+| Bombs | 12 cases, 6 places | F1, OR3, P1, P4 |
+| missiles | 2 doors (by the doors' own lines; the general rule finds one) | P1, F1, OR3; at P4's Bombs door 8 of 20 lines pass without, not looked into |
+| High Jump | 10 cases, 8 places | F1, OR3, P1 |
+| Long Beam | 2 | OR3 |
+| Ice Beam, Varia, Screw Attack, Wave | none: never held, or no clean place | can't be tested |
+| Zelda's bombs | 6 bombed caves and a dungeon wall | Z1, Z2 |
+| Zelda's keys | none: 11 of 16 lines go through the door without one | can't be tested |
+| raft, ladder, bow, candle | nobody ever held one | can't be tested |
+
+Mario wasn't looked at.
+
+**High Jump: MISSED.** 4 of 20 cases (10 asked), nothing lent 0, own odds 3. It opens one place, (1:11,30), in F1 and OR3. Real holders took about 370 tries there and 757 to 14,991 at three other clean places, the ones where it could be counted; a dream gives a room 280. I counted that only after writing the mark. So hard jumps need more tries, not other buttons.
+
+**Zelda's bombs: MISSED, narrowly.** Z2 at 46.8M, even odds, 200 steps, the 11 start rooms at five known caves: 3 of 10 cases (4 asked), all at one seed; nothing lent 0.
+- But it opened four different caves that no save at Z2's end had been in, one of them, under screen 0x7c, not in our key and opened at both seeds. The same buttons don't get in without bombs.
+- All 330 start rooms, seed 2: 7 new true rooms, 3 with nothing lent: misses the clean mark by the raw count. 6 of the 7 need the bombs when played again.
+- **Lending a count isn't always enough:** every pickup of bombs also set byte 0x656 (the thing in hand), the only byte that changed at all of them. Found from play, lent along.
+- **Why it's weak, as far as I saw:** the map files a cave as the screen above it. To keep what opens on the spot, a room's own ground had to stay open, and then only 3% of tries began at the start saves. In single tries 40 of 1,000 blew the hole open and 2 walked in.
+
+**So "works beyond the Bombs" (two other things, one outside Metroid) isn't met yet:** missiles yes; Zelda's bombs open real caves but missed their mark.
+
+**A first map of locks and keys, printed from the dreams** (dreams/map_table.py; sure = opened at two seeds or in two ways of playing, and none of its lines gets there without the thing). Cells are area:row,column.
+
+| from | with | to | sure in these runs' dreams | tries in one room until it opened, middle of each run | lines that need it |
+|---|---|---|---|---|---|
+| screen 0x7b | bombs (Zelda) | cave under 0x7b | Z2 | 281 | 6 of 6 |
+| screen 0x7c | bombs (Zelda) | cave under 0x7c | Z2 | 52 | 3 of 3 |
+| (0:14,6) | Bombs | (0:15,6) | P1, P4, OR3 | 64, 206, 85 | 8 of 8 |
+| (0:3,16) | Bombs | (0:3,17) | P1, P4, F1 | 94, 142, 152 | 14 of 14 |
+| (0:7,22) | Bombs | (0:8,22) | P1, P4 | 80, 270 | 4 of 4 |
+| (0:8,18) | Bombs | (0:9,18) | F1 | 212 | 2 of 2 |
+| (1:14,16) | Bombs | (1:14,15) | P1, P4, OR3, F1 | 41, 18, 34, 35 | 10 of 10 |
+| (1:15,22) | Bombs | (1:15,21) | P1 | 58 | 3 of 3 |
+| (1:15,23) | Bombs | (1:15,22) | OR3 | 33 | 2 of 2 |
+| (1:15,30) | Bombs | (1:16,30) | P4, OR3 | 85, 229 | 4 of 4 |
+| (1:16,30) | Bombs | (1:17,30) | P1 | 50 | 5 of 5 |
+| (1:11,30) | High Jump | (1:11,29) | F1, OR3 | 144, 119 | 9 of 9 |
+| (0:2,5) | missiles | (0:2,4) | P4, F1 | 94, 303 | 6 of 6 |
+| (0:5,26) | missiles | (0:5,25) | OR3, P4, F1, P1 | 104, 167, 134, 104 | 52 of 52 |
+| (0:5,8) | missiles | (0:5,7) | OR3, P4, F1, P1 | 104, 125, 111, 159, 293 | 55 of 55 |
+
+- All 31 of Metroid's sure edges (a run and a place) were later walked by real play, the first save there holding the thing each time. That is weaker than it sounds: the runs saw most cells in the end. What the dream adds is WHEN: 11M to 2,489M frames before.
+- An edge whose buttons get there without the thing is marked "not a lock"; that caught OR3's red door, which bomb dreams open with missiles real play had brought. The full table with tries, worlds and real play: out/map.md.
+
+**Not tested:** whether a run gets further with this map; turns first and depth after (the depth question is still open); even odds in other uses of dreams (energy, ranking); the Long Beam.
+311 wins are kept with their states, each stood in its cell after 3 s (unit, ~/explorer/work/dreams/wins-dec23b*.sqlite).
+
+## --supplies-stay: a proven supply stays on the hoard list when its counts drop it. In the stored archives it changes almost nothing; its case is P3 (Dec 23 evening; off by default; tag: stored judgings and stored power-on runs counted again, no run played with it; marks first; ~/metroid-work/supplies-stay)
+
+**How missiles stay listed today:** only by a count over kept saves, "spent at least twice as often as refilled" (spent_ratio). A proof can take a byte off the list, never keep it on. P3 stood at 15,925 falls to 8,256 rises at 944M: 1.93.
+
+**The rule with the option on.** A byte proven while it was listed stays while it is proven. Only listed and proven bytes are asked. When its counts have dropped it, the judge's own tries must also lower it more readily than they raise it, or it is junk.
+
+**How often does today's rule lose missiles before the Bombs? In 1 of 6 runs from power-on** (3% to 56% by a 95% range). Each run's kept saves counted again; the ratio alone, no verdict of the judge.
+
+| run | its options | Bombs at, M frames | off its OWN list from first listing to the Bombs, share of frames | off by today's ratio rule on its own facts | lowest falls per rise after the first listing (the rule needs 2) |
+|---|---|---|---|---|---|
+| P1 | --refill-prior | 999.6 | 1% | 0% | 2.62 |
+| P2 | --refill-prior, borrowed habits | 439.6 | 0% | 0% | 3.38 |
+| OR3 | --refill-prior | 533.0 | 40% | 0% | 3.22 |
+| F1 | --refill-prior | 278.8 | 8% | 0% | 2.11 |
+| P4 | --item-age --proven-stays (first version) | 627.4 | 0% | 0% | 2.36 |
+| P3 | --item-age | never | 72% | 72%: its own list is today's rule | 1.93, at 944M only |
+
+- F1 came within 5% of the line. The five that never lost missiles each had --refill-prior or --proven-stays; the one without either is the one that lost them.
+- A run's own list came from its own options, so "own" and "today's rule" differ. The play was steered by those options too: these are not runs of today's defaults.
+- P3's own list is today's rule. New rooms had nearly stopped before its missiles left for good at 354M: the loss took away what would have ended the wait, it didn't start it.
+- OR3 got to the Bombs although its own list lacked missiles for 40% of the time. The plain ratio would have kept them on, so its own options took them off; --refill-prior, which could only take bytes off, is the likely one (the deleted rule wasn't replayed). In OR3 and F1 it seems to have cost missiles, not kept them.
+- The counts are exact where they can be compared: OR3 at 104M, 253,274 steps, every byte the same as the code's own tally.
+
+**The rules over the stored judgings** (honest-supplies/out, summed over 180 judgings)
+
+| game | rule | bytes asked, mean a judging | real supplies listed | real ones off the list at a judging after their proof | junk listed | junk proven |
+|---|---|---|---|---|---|---|
+| Metroid | today | 74 | 94 | 0 | 3837 | 4 |
+| Metroid | --proven-stays | 279 | 94 | 0 | 3476 | 21 |
+| Metroid | a proven one stays, tries not asked | 74 | 94 | 0 | 3837 | 4 |
+| Metroid | --supplies-stay as first built | 74 | 94 | 0 | 3837 | 4 |
+| Metroid | **--supplies-stay now** | 74 | 94 | 0 | 3705 | 4 |
+| Metroid | the tries' question put to every byte | 74 | 94 | 0 | 3635 | 3 |
+| Metroid | as first built, with the higher bar (x bytes asked) | 74 | 94 | 0 | 3837 | 1 |
+| Zelda | today | 26 | 76 | 0 | 1052 | 7 |
+| Zelda | --proven-stays | 111 | 76 | 0 | 928 | 7 |
+| Zelda | a proven one stays, tries not asked | 26 | 76 | 0 | 1064 | 19 |
+| Zelda | --supplies-stay as first built | 26 | 76 | 0 | 1052 | 7 |
+| Zelda | **--supplies-stay now** | 26 | 76 | 0 | 986 | 3 |
+| Zelda | the tries' question put to every byte | 26 | 76 | 0 | 934 | 2 |
+| Zelda | as first built, with the higher bar (x bytes asked) | 26 | 76 | 0 | 1052 | 6 |
+| Mario | today | 46 | 22 | 4 | 752 | 35 |
+| Mario | --proven-stays | 150 | 18 | 4 | 627 | 22 |
+| Mario | a proven one stays, tries not asked | 46 | 26 | 0 | 754 | 37 |
+| Mario | --supplies-stay as first built | 46 | 24 | 2 | 750 | 34 |
+| Mario | **--supplies-stay now** | 46 | 24 | 2 | 714 | 34 |
+| Mario | the tries' question put to every byte | 46 | 20 | 2 | 621 | 6 |
+| Mario | as first built, with the higher bar (x bytes asked) | 46 | 24 | 2 | 751 | 25 |
+
+For --proven-stays, junk listed is too low: those files don't say which bytes in doubt fell more often than they rose, and it would list them.
+
+- **Mark missed:** no real supply may leave once proven. Mario's lives do, in one run, at one moment (two seeds): tries raise them nearly as often as they lower them. Today loses them at twice as many judgings.
+- **Without the tries' question** nothing real is lost, but Zelda's pause flag (224) stays for 12 more judgings. It was proven while kept saves had only seen it set.
+- **Metroid's timer (byte 44)** was proven by luck in a rehearsal of the long run with the first build, and 1,945 of 1,962 contests that lost a plainly better save came from it (counted by the keeper). Its counts say it goes up and stays, because kept saves mostly saw it set. Such a byte is now junk when tries move it both ways: at once in all 10 stored judgings of it (tries lowered it 26-106 times, raised it 14-96 times). The rule was chosen on these. On P2, not used for choosing (8 judgings, 1M-17M frames), it lost nothing real and took junk listed from 314 to 280, but 44 was no candidate there: **the cure for 44 is not yet confirmed on fresh data.**
+- A proof at the cap (+21) outlives one mild contrary judging (32 falls to 14 rises is -12).
+- The higher bar on top cuts only proven junk. Not taken: one idea more, for bytes that ordinary runs don't treat differently.
+- **Not scored:** ratio 1 instead of 2.
+- **Slipping from proven to "can't tell" while the counts say no** takes a byte off the list, and it isn't asked again. Of 92 times a proven real supply was judged again it never happened. A reader's simulation says it could for a supply rarely spent (keys, bombs).
+- A dropped byte is asked again only once the saves made have doubled. A start file drops the evidence, so forks of the suite show less than a real run would.
+
+**The second loss: armed saves (5+ missiles) that lost their place to one with fewer than 5 WHILE missiles were listed**
+
+| run, M frames | losses compared | winner held more items | more energy than the missiles lost | other bytes decided | the armed one would stay if only energy and missiles were summed |
+|---|---|---|---|---|---|
+| P3, 150-944 | 6,736 | 76% | 7% | 17% | 17% |
+| P1, 205-1000 | 18,608 | 34% | 23% | 43% | 43% |
+| P2, 30-439 | 23,582 | 51% | 5% | 44% | 44% |
+| P4, 60-628 | 37,489 | 29% | 14% | 56% | 56% |
+| F1, 60-279 | 17,497 | 59% | 30% | 11% | 11% |
+| OR3, 300-533 | 3 | 1 of 3 | 0 of 3 | 2 of 3 | 2 of 3 |
+
+- The last column is the pair "supplies stay, and only proven ones weigh", asked of each contest alone, not played. Item entry 4216&4 decided most of P3's: the winner held one item more and few missiles, which that pair doesn't mend. It would keep about half of the losses in P1, P2 and P4, a sixth in P3 and a ninth in F1.
+- Energy is counted in tens here, as the byte is stored. P3's own archive wasn't judged again yet when this was written.
+
+**Checks:** quick tests; twelve deliberate breaks each fail a test; a fifth of the made-up runs that compare live with replayed play with it; on 032e359 refA and refB unchanged. The timer mend (a35fb53) had passed its own tests and test_chain's quick ones when this was written; its full check is the structure gate's.
+
+## --item-age from power-on to the first shaft: no slowdown shown, 28 duels won and 19 lost, though it moves about 15% of the tries there. Beyond the shaft it is still unknown (Dec 23 20:40; tag: Metroid from power-on, 906aa79 with it against without, one suite race of an hour on the thinkpad, marks first; ~/metroid-work/harm/play)
+
+The auditor's question: does the option slow the explorer down before it can help? **NOT SHOWN, by the marks.** This counts, because the option does act there.
+
+**1. It acts before the shaft.** Six forks with it, 6M frames each. Tries moved = the share of all tries that go to other saves with the option than without it, reckoned on the same archive every 0.25M frames.
+
+| seed | frames played | ball | bottom of the first shaft | first missiles | first tank | Long Beam | tries moved before the shaft, mean of its looks | most in one look before it | after the shaft, mean | most after it | first look with 1% moved | first with 5% |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 901 | 6.00M | 0.33M | 2.59M | not by the end | not by the end | not by the end | 24.23% | 49.88% | 16.83% | 19.37% | 0.50M | 0.50M |
+| 902 | 6.00M | 0.04M | 1.66M | not by the end | not by the end | not by the end | 15.49% | 46.33% | 8.70% | 11.18% | 0.75M | 0.75M |
+| 903 | 6.00M | 0.43M | 1.44M | not by the end | not by the end | not by the end | 11.89% | 50.32% | 11.97% | 13.64% | 1.00M | 1.00M |
+| 904 | 6.00M | 0.81M | 3.30M | not by the end | not by the end | not by the end | 15.40% | 51.06% | 16.85% | 20.21% | 1.00M | 1.00M |
+| 905 | 6.00M | 0.21M | 2.45M | not by the end | not by the end | not by the end | 13.19% | 34.67% | 4.87% | 6.51% | 0.25M | 0.50M |
+| 906 | 6.00M | 0.33M | 2.41M | not by the end | not by the end | not by the end | 22.49% | 51.33% | 12.58% | 14.18% | 0.75M | 1.00M |
+
+- Median over seeds of the mean before the shaft: 15.44% (marks: 5% or more acts, under 1% hardly acts).
+- All of it is one item, the ball: bit 16 of byte 4216 and six bits set with it (4230 to 4232) were the only entries listed in every fork. It passes 5% at 0.5 to 1.0M frames, soon after the ball is listed, peaks at 35 to 51% in one look, and settles.
+- After the shaft, up to 6M frames, it still moves 5 to 17% (the same six forks). That says how much it acts there, not whether it helps or harms.
+
+**2. The race.**
+
+| arm | forks | got there (in 6 duels both did) | seconds of the wins, middle (lowest to highest) | frames of the wins, middle | frames a second, middle | passes a 100 s of play |
+| --- | --- | --- | --- | --- | --- | --- |
+| with --item-age | 47 | 31 | 92 (32 to 160) | 2.33M | 24,565 | 0.67 |
+| without | 47 | 22 | 102 (59 to 187) | 2.58M | 24,864 | 0.47 |
+
+- 47 duels, 28 won and 19 lost by --item-age, 0 by nobody, both passed in 6; a harmless change wins that few 0.93 of the time.
+- **How large a slowdown would have shown:** 1.9x, 4 times in 5, by the suite's own formula, which is the number to go by. By main's own times in this race, 1.5x would have shown nearly always and 1.3x 9 times in 10. The two differ because times to the shaft vary less than the formula takes for granted.
+- Reckoned after the race: 28 of 47 leaves a slowdown of at most about 1.1x at 95%, by either count.
+- It isn't shown to be faster either (the spot isn't GOOD), and that would adopt nothing.
+- `trial` refused the question: it wants an option to act within the first 1,000 tries, and this one starts later, at about 2,000 to 4,000. One of its two stored wins wasn't kept when offered either, with and without the option alike.
+
+**Unknown still:** anything after the shaft, first missiles above all (14 to 176M frames in seven stored runs, over 20 minutes a fork, and no case in cases.py); the option once a second real item is held; Zelda, where the Lost Woods stand at 23 v 31 with junk listed in half the forks.
+Corrected on the way: "2 passes in 41 forks" is the first shaft from OR3's archive at 22M. From power-on main gets there in a minute or two.
+
+## The learned action opens the red door 11 times as often as its buttons apart, but most tries end before she can walk through and the save is thrown away; letting a try last on from the shot gives 4 to 6.5 times the passes a frame (Dec 23, 19:30-20:50; tag: stored starts OR3 at 200M and P1 at 985M; marks first where named; ~/metroid-work/actions MARKS.md 6-7, out/)
+
+**The pair, by its marks:** proven supplies first in the keep rule (proven-first 95a5935) on every side, ordinary play over whole archives before their Bombs, 9.5M frames a fork, two starts, two seeds.
+
+| side | forks that got through the Bombs' door | wins kept | first win at | live saves with 5+ missiles, over main's in the same fork |
+|---|---|---|---|---|
+| main | 0 of 4 | 0 | never | |
+| --odd-tries | 1 of 4 | 1 | 8.9M | 100%, 92%, 97%, 99% |
+| the action's buttons apart | 2 of 4 | 7 | 5.2M, 6.5M | 88%, 96%, 95%, 100% |
+| the action | 3 of 4 | 21 | 0.7M, 1.3M, 2.4M | 90%, 89%, 99%, 82% |
+
+- **"It wins the door" MET** (more than main, 3x the better rival, 2x asked). Four forks a side: weak. **"It keeps the missiles" NOT MET** (90% asked in all four).
+- **Who takes the armed saves' places at the door:** those the missiles were for. Saves back with the Bombs, or the ones that just shot it open (the game's count of things taken, byte 4230, goes 8 to 10 as the door opens).
+- **One of the two actions was bad:** P1's first condition holds at that very door and shoots upwards. Asked "is the missile gone", the learning can't tell. In 6,000 tries of 50 steps:
+
+| buttons, half of the tries on the line's habits | OR3: missiles spent a try | OR3: door opened | P1: missiles spent a try | P1: door opened |
+|---|---|---|---|---|
+| --odd-tries | 0.11 | 10 | 0.13 | 2 |
+| the action's buttons apart | 0.35 | 15 | 0.35 | 5 |
+| the action | 1.79 | 171 | 1.62 | 2 |
+| B if missiles are on, else SELECT, B | 1.79 | 126 | 1.42 | 41 |
+
+**The chain, link by link** (OR3; after_open.py, next_try.py, open_saves.py)
+
+| link | seen |
+|---|---|
+| the door stays passable once shot open | 79 of 80, up to 100 steps later |
+| she can walk through | about 40 steps after it opens |
+| steps left in the try when it opens | 20 (median; quartiles 15 and 29) |
+| the try ends | 106 of 118 still in the room, 12 through, none dead |
+| an ordinary next try from there gets through | 80% (of 1,500) |
+| **that save is kept** | **12 of 247 finds; 231 lose to an armed save at their place** (every try begun at the door, 0.8M frames) |
+
+- It loses because it has fewer missiles, and an opened door is an item only while byte 4230 happens to be listed as one: doors raise it without a pickup's pause, so it is struck off. That luck explains part of the spread between forks.
+- **The mend (in --learn-skills): the try's clock starts again** when one of its actions spent its supply. 4,000 single tries a line:
+
+| a try lasts | OR3: passes in 10M frames | P1: passes in 10M frames |
+|---|---|---|
+| 50 steps, as before | 165 | 108 |
+| 50 presses, an action counting as one | 702 | 213 |
+| as long again from the last missile spent | 1,072 | 439 |
+| 100 steps | 631 | 190 |
+
+- **Learning, mended:** pieces are cut, learned and checked in rooms of their own, random buttons are as many as the piece's, a condition must hold in more rooms than luck gives. The action stayed the same at heart in 6 of 6 learnings (SELECT, B; B when on, OR3's after a wait), the rare conditions in front change with the seed.
+- **From power-on, no help** (one run): after about 25 minutes it had "SELECT, B" by itself (65% of the saves of 10 new rooms, random buttons 16%). It had found it earlier and refused it for working in only 28%: mostly saves where no buttons could fire. Those no longer count.
+- **Energy gets no action** in 4 of 4 learnings, but narrowly: it passed one of the two bars twice.
+- **Not shown:** that a whole archive gains by the clock that starts again; the action against its buttons apart head to head (`trial`, trial-apart-*.toml, started); the price away from doors; live equals replayed after a real kill.

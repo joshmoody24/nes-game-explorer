@@ -24,7 +24,7 @@ from controls import FRAMES_PER_STEP, actions, pickable
 from emulator import Emulator
 import hoard
 from keep import Visit, beats
-from listening import Experience, ItemsInPlay, Pickups, among, beaten_at_end, presses_start
+from listening import Experience, ItemsInPlay, Pickups, Refills, among, beaten_at_end, presses_start
 from nes import player_part, player_values, position_of, scroll_place, sprite_look
 import shared_places
 import skills
@@ -162,6 +162,7 @@ def explore(emulator, rng, settings, known, experience, start, start_state, star
     emulator.load(start_state)
     start_memory = emulator.memory(start_state)
     pickups, items = Pickups(start_memory, experience), ItemsInPlay(settings.hoard_list, len(start_memory))
+    refills = Refills(GAME.holdings(start_memory, settings), settings.hoard_list)
     watched = watching({}, GAME.watch(start_memory))
     unmet = {name: test for name, test in GAME.milestones.items() if not test(start_memory)}  # met already: not this try's
     holding, broken = {}, {}  # milestone -> (the step since which it holds, the state then); -> the longest it held before it turned false, as in Segment
@@ -223,7 +224,7 @@ def explore(emulator, rng, settings, known, experience, start, start_state, star
         new = place not in known and place not in found_places
         alike = GAME.copy_kind(memory, settings)
         # Judged already on an earlier step: what beat that visit, or that visit itself, beats this longer path to the same.
-        if camera.sure and (place, alike, held) != judged:
+        if camera.sure and (place, alike, held) != judged and refills.hold(emulator, state, held, settings):
             judged = place, alike, held
             if keep_unless_beaten(found, known, place, alike, (state, length, held, tuple(camera.position))):
                 found_places.add(place)
@@ -239,7 +240,7 @@ def explore(emulator, rng, settings, known, experience, start, start_state, star
     won, frames = beaten_at_end(emulator, state, room_of(place), changed, died, experience)
     if won:
         found[BEATEN, GAME.copy_kind(emulator.view(state), settings)] = [(state, start_path_length + step + 1, GAME.holdings(emulator.view(state), settings), tuple(camera.position))]
-    probe_frames = pickups.probe_frames + items.probe_frames + frames
+    probe_frames = pickups.probe_frames + items.probe_frames + refills.probe_frames + frames
     segment = Segment(start, found, (step + 1) * FRAMES_PER_STEP + probe_frames, gaps, bytes(pressed),
                       died, np.asarray(style, np.float16).tobytes())
     segment.anchors = camera.new_anchors

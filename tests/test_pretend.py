@@ -56,10 +56,10 @@ def test_who_brings_a_new_item_back_to_old_ground_gets_tries_there(options):
     assert middle_tries(worlds.FAR_KEY, 400, **options) < 100
 
 
-@known_fault
-def test_shots_for_a_door_arent_drowned_by_junk():
+@pytest.mark.parametrize("options", [pytest.param({}, marks=known_fault), {"proven_health": True}])
+def test_shots_for_a_door_arent_drowned_by_junk(options):
     """FINDINGS Dec 23, P3: healthy unarmed saves took the armed ones' places."""
-    assert middle_tries(worlds.SHOT_DOOR_JUNK, 800, seeds=3) < 800
+    assert middle_tries(worlds.SHOT_DOOR_JUNK, 800, seeds=3, **options) < 800
 
 
 @known_fault

@@ -25,6 +25,8 @@ Each moved code without changing how a run plays or what it keeps. Josh needn't 
 
 ## Not yet acknowledged
 
+- **Dec 23: `--proven-stays` is to be deleted once `--supplies-stay` has held up in a long run.** The new option does its job more simply: a supply proven while it was on the hoard list stays there, and only listed bytes are asked about, about 75 a judging in Metroid instead of 280.
+  Both are off by default. Price: a run that noted `--proven-stays` (P4) can then only go on with its pinned commit. FINDINGS "--supplies-stay".
 - **Dec 23: a higher bar for proving supplies parked, not merged** (branch honest-supplies, c1ca026: 1,000 to 1 times the number of bytes asked). It nearly clears grown Metroid of false supplies, but it missed its marks: with --proven-stays 21 -> 11
   in Metroid, 22 -> 13 in Mario, and a few real supplies come later or not at all. 1004 and 1020 pass it: firing really lowers them. It comes back if the next kind of proof needs it. Ordinary runs don't change with it. FINDINGS "A bar that grows with the bytes asked".
 - **Dec 23: "work songs" dropped (tries that loop a made-up tune of random buttons; branch work-songs, never merged).** Good on P1's doors and at Kraid, but it missed both marks on a second history (F1's door 3 of 6 forks, p 0.023 against a mark of 0.01; Kraid x0.6).

@@ -51,13 +51,15 @@ class History(Watcher):
 
 def carried_visits(visits, old, new):
     """{place: [Visit]} under hoarded list old, under list new (carried)."""
-    old, new = hoard.entries(old), hoard.entries(new)
-    return visits if old == new else {place: [visit._replace(holdings=hoard.shared(carried(visit.holdings, old, new))) for visit in at]
-                                      for place, at in visits.items()}
+    unread = hoard.read_anew(old, new)
+    return visits if not unread and hoard.entries(old) == hoard.entries(new) else {
+        place: [visit._replace(holdings=hoard.shared(carried(visit.holdings, old, new, unread))) for visit in at] for place, at in visits.items()}
 
 
-def carried(held, old, new):
+def carried(held, old, new, unread):
     """Pruned history's supplies under hoarded list old, under list new: values for bytes still listed and +inf for new
-    ones (all-inf made every pruned place unbeatable, even by a save holding more of an old byte; code review, Dec 4)."""
-    value = dict(zip(old, held))
-    return tuple(value.get(e, math.inf) for e in new)
+    ones (all-inf made every pruned place unbeatable, even by a save holding more of an old byte; code review, Dec 4). Of a supply only now
+    proven (in unread, as hoard.read_anew says) it can't be known what lasted: -inf, so that a dying save's false amount turns nobody away."""
+    value = dict(zip(hoard.entries(old), held))
+    value |= {e: -math.inf for e in unread if e in value}
+    return tuple(value.get(e, math.inf) for e in hoard.entries(new))

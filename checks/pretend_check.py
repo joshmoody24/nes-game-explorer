@@ -12,7 +12,7 @@ import pretend_worlds
 from pretend import World, play, play_blind, play_knowing, steps_to_goal
 
 WORLDS = {name: world for name, world in vars(pretend_worlds).items() if isinstance(world, World)}
-RULES = {"today": {}, "--item-age": {"item_age": True}}
+RULES = {"today": {}, "--item-age": {"item_age": True}, "--proven-health": {"proven_health": True}}
 
 
 def middle(tries, most_tries):

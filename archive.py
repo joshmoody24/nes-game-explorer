@@ -196,15 +196,16 @@ class Archive:
 
     def rehoard(self, hoard_list, added):
         """Makes hoard_list the hoard list: every live save's supplies follow it, since beats() compares supplies position by
-        position. added: each live save's values of the entries hoard_list adds (read from its state, go_explore.adopt_hoarded;
+        position. added: each live save's values of hoard.read_anew's entries (read from its state, go_explore.adopt_hoarded;
         from the facts, replay.py). Workers resync from the live saves' visits and pruned history."""
         old = {e: k for k, e in enumerate(hoard.entries(self.hoard_list))}
         new = hoard.entries(hoard_list)
         live = np.flatnonzero(self.active.view()).tolist()
-        added = np.asarray(added, float).reshape(len(live), sum(e not in old for e in new))
+        read = set(hoard.read_anew(self.hoard_list, hoard_list))
+        added = np.asarray(added, float).reshape(len(live), len(read))
         for i, held, values in zip(live, self.holdings.at(live).tolist(), added.tolist()):
             values = iter(values)
-            self.holdings[i] = hoard.shared(tuple(held[old[e]] if e in old else next(values) for e in new))
+            self.holdings[i] = hoard.shared(tuple(next(values) if e in read else held[old[e]] for e in new))
         self.history.rehoard(self.hoard_list, hoard_list)
         old_list, self.hoard_list = self.hoard_list, hoard_list
         if hoard.item_entries_listed(old_list) != hoard.item_entries_listed(hoard_list):

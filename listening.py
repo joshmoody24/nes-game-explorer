@@ -1,6 +1,6 @@
 """
-Whether the game listens to the buttons: a freeze, the item it was for, a game that waits for START, and the end. Each is found by
-pressing from a copy of the moment, which costs frames.
+Whether the game listens to the buttons: a freeze, the item it was for, a game that waits for START, and the end; and whether a refill
+lasts. Each is found by playing on from a copy of the moment, which costs frames.
 """
 import numpy as np
 
@@ -12,6 +12,7 @@ import hoard
 GAME = game.current()
 
 PROBE_FRAMES = 2 * GAME.frozen_steps * FRAMES_PER_STEP  # what one probe_input costs
+SETTLE_FRAMES = GAME.settle_steps * FRAMES_PER_STEP
 NOTHING_SEEN = (0, 0)  # a value of 0 brings nothing: gen13's 1392 = 0 (a byte back at 0 when its freeze ended) was "acquired"
 
 
@@ -214,6 +215,50 @@ class ItemsInPlay:
                 self.unexplained = {}
             self.in_play |= {b for b, at in self.unexplained.items() if step - at >= GAME.rise_steps}
             self.unexplained = {b: at for b, at in self.unexplained.items() if b not in self.in_play}
+
+
+class Refills:
+    """
+    A proven supply (hoard.PROVEN) that rises counts only if it is still above where it was once the game is left alone for
+    GAME.settle_steps steps; until then the try's saves aren't kept. A killing blow wraps Metroid's energy to 990-999 for one
+    step before it reads 0, and a save taken on it held its place as the healthiest for good (FINDINGS Dec 21).
+    """
+
+    def __init__(self, held, hoard_list):
+        self.trusted, self.probe_frames = held, 0
+        self.proven = [k for k, _ in hoard.proven_entries(hoard_list)]
+
+    def hold(self, emulator, state, held, settings):
+        """Whether a save of state, holding held, may be kept."""
+        risen = [k for k in self.proven if held[k] > self.trusted[k]]
+        if risen:
+            settled = held_once_left_alone(emulator, state, settings)
+            emulator.load(state)
+            self.probe_frames += SETTLE_FRAMES
+            if any(settled[k] <= self.trusted[k] for k in risen):
+                return False
+        self.trusted = held
+        return True
+
+
+def held_once_left_alone(emulator, state, settings):
+    """What the player holds once the game has been left alone from state for GAME.settle_steps steps."""
+    emulator.load(state)
+    emulator.run(0, SETTLE_FRAMES)
+    return GAME.holdings(emulator.memory(), settings)
+
+
+def lasting_holdings(emulator, state, settings, checked_by=""):
+    """What a save of state holds (GAME.holdings), of a proven supply only what lasts, as Refills asks of what a try finds: whoever hands
+    the archive holdings that no try checked under today's hoard list reads them by this. checked_by: the list under which Refills or
+    this did check them; what is proven since is asked now."""
+    held = GAME.holdings(emulator.memory(state), settings)
+    unchecked = set(hoard.read_anew(checked_by, settings.hoard_list))
+    doubtful = {k for k, entry in hoard.proven_entries(settings.hoard_list) if entry in unchecked}
+    if not doubtful:
+        return held
+    settled = held_once_left_alone(emulator, state, settings)
+    return tuple(min(amount, settled[k]) if k in doubtful else amount for k, amount in enumerate(held))
 
 
 def beaten_at_end(emulator, state, room, changed, died, experience):
