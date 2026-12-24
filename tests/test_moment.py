@@ -72,6 +72,21 @@ def test_what_one_way_on_sees_another_doesnt_know():
     look, = one.new_anchors
     further = copy.copy(copy.copy(one))
     assert further.anchors[look] == (0, 0) and further.anchors[99] == (0, 0) and look not in other.anchors
+    assert further.anchors.maps[1] is known  # not a layer more with each step
+
+
+def test_the_camera_is_followed_by_the_games_bytes_only_where_the_run_was(start):
+    follow = lambda model, *anchors: game_position.followed(dataclasses.replace(SETTINGS, game_position=game_position.named(model)), workers.emulator(), start, (0, 0), *anchors)
+    assert isinstance(follow("stored"), game_position.Follower) and isinstance(follow(""), Reckoning)
+    looks = {99: (0, 0)}
+    assert follow("", looks).anchors is looks and follow("").anchors == {}
+
+
+def test_where_the_place_isnt_sure_there_is_none(start):
+    moment = begun(start)
+    assert moment.place() is not None
+    moment._camera.sure = False
+    assert moment.place() is None
 
 
 def test_a_change_is_in_its_memory_and_nowhere_else(start):

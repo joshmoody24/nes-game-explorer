@@ -55,7 +55,7 @@ class Moment:
     def changed(self, values):
         """The same moment with {byte of memory: value} put in."""
         state = bytearray(self._state)
-        for offset, value in zip(workers.emulator().state_offsets(list(values)).tolist() if values else (), values.values()):
+        for offset, value in zip(workers.emulator().state_offsets(list(values)).tolist(), values.values()):
             state[offset] = value
         return Moment(bytes(state), self._camera, self._settings, self.is_changed or bool(values))
 
