@@ -24,6 +24,7 @@ import workers
 from controls import FRAMES_PER_STEP, actions
 from emulator import Emulator
 from explorers import Settings, explore, place_of_state
+from listening import Experience
 from reckoning import room_load
 from shared_places import Known
 
@@ -145,7 +146,7 @@ def compare(paths, frames, unbroken, seed):
     while twins.frames < until:
         for state, style in saves(paths, rng, 100):
             twins.load(state)
-            segment = explore(twins, rng, settings, Known(), 0, state, 0, place_of_state(twins, state, settings), twins.scroll(state), style)
+            segment = explore(twins, rng, settings, Known(), Experience(), 0, state, 0, place_of_state(twins, state, settings), twins.scroll(state), style)
             random_play(twins, rng, 100, start_share=0.05, exchanges=True)
             tries += 1
             twins.seen["tries that died"] += segment.died

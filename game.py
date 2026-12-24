@@ -36,7 +36,7 @@ class GameProfile:
     cut: int  # pixels: a camera move bigger than this in one step is a jump (a room loading), not travel
     settle_steps: int  # steps without a camera jump before a room load counts as over; also steps still that make a stop
 
-    # Freezes and idling (explorers.py)
+    # Freezes and idling (listening.py)
     idle_steps: int  # steps of the same bytes changing before START is pressed
     clock_frames: int  # frames the start state is left alone to find the game's clocks (go_explore.changed_while_idle): never item bytes
     quiet_changes: int  # a step changing more bytes than this is play, not a frozen game
@@ -55,10 +55,10 @@ class GameProfile:
     player_axes: dict  # contingency test: {axis name: (button mask one way, the other way)}
 
     # Search (go_explore.py)
-    beaten_steps: int  # the goal (explorers.beaten): the game still ignores input after this many steps of pressing START
+    beaten_steps: int  # the goal (listening.beaten): the game still ignores input after this many steps of pressing START
     start_every: int  # ... pressed once every this many steps
 
-    # Pickups and attention (explorers.py, choice.py), and the contingency test's presses
+    # Pickups and attention (listening.py, choice.py), and the contingency test's presses
     rise_steps: int  # a byte that rose on any of the last this many steps is a pickup candidate at a quiet step
     choice_power: float  # a save weighs 1 / (1 + times chosen) ** this
     novelty: float  # saves weigh 1 / (saves sharing their look) ** this

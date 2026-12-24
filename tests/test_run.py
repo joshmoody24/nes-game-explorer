@@ -83,11 +83,11 @@ def started(made_up_run, monkeypatch):
 
 @pytest.fixture
 def wins_stand(monkeypatch):
-    """explorers.beaten, asked again of a stored win (run.confirmed_wins), says yes."""
-    import explorers
+    """listening.beaten, asked again of a stored win (run.confirmed_wins), says yes."""
+    import listening
     import workers
     monkeypatch.setattr(workers, "emulator", lambda: None)
-    monkeypatch.setattr(explorers, "beaten", lambda emulator, state: (True, 0))
+    monkeypatch.setattr(listening, "beaten", lambda emulator, state: (True, 0))
 
 
 def supervised(status):
@@ -178,7 +178,7 @@ def test_the_game_is_beaten_when_the_runs_facts_hold_the_winning_save(started, w
 
 
 def test_a_beaten_row_whose_state_no_longer_passes_as_beaten_is_no_win(started, tmp_path, capsys, monkeypatch):
-    """Two runs hold rows marked beaten with the player out of bounds, START still pausing the game (explorers.beaten
+    """Two runs hold rows marked beaten with the player out of bounds, START still pausing the game (listening.beaten
     then asked only the directions): each start took its run for over, and finish made a video of one."""
     import workers
     from test_chain import TakesOnly

@@ -42,7 +42,8 @@ import supplies
 import workers
 from controls import FRAMES_PER_STEP, actions, pickable
 from emulator import BUTTONS, button_mask
-from explorers import explore, frozen, odds_of, style_values
+from explorers import explore, odds_of, style_values
+from listening import Experience, frozen
 from looks import visible
 from nes import BLOCK
 from places import read
@@ -148,7 +149,7 @@ def one_try(question, settings, save, seed, lent, own_habits):
     for offset, amount in zip(emulator.state_offsets(list(lent)), lent.values()) if lent else ():
         state[offset] = amount
     state = bytes(state)
-    segment = explore(emulator, np.random.default_rng(seed), settings, Known(), 0, state, 0, save.place, save.position, save.style if own_habits else None)
+    segment = explore(emulator, np.random.default_rng(seed), settings, Known(), Experience(), 0, state, 0, save.place, save.position, save.style if own_habits else None)
     passed, blocks, lowest = on_the_way(emulator, question, state, save.position, segment.actions)
     finds = [(place, hoard.holdings_blob(held, settings.hoard_list), kind, bool(question.goal) and says(question.goal, emulator.memory(find)), tuple(emulator.view(find).take(np.array(question.supplies, np.int64)).tolist()))
              for (place, kind), found in segment.candidates.items() for find, _, held, _ in found]

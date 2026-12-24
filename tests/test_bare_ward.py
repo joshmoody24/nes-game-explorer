@@ -18,6 +18,8 @@ from controls import actions, pickable
 from emulator import Emulator
 import explorers
 from explorers import ROM, Settings, explore, place_of_state
+import listening
+from listening import Experience
 from go_explore import imported
 from nes import position_of
 from reckoning import Reckoning
@@ -84,7 +86,7 @@ def test_a_replay_keeps_saves_by_its_runs_rule():
 def tried(settings, seed=0, style=None):
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
     state = open(STATE, "rb").read()
-    return explore(emulator, np.random.default_rng(seed), settings, Known(), 0, state, 0, place_of_state(emulator, state, settings), emulator.scroll(state), style)
+    return explore(emulator, np.random.default_rng(seed), settings, Known(), Experience(), 0, state, 0, place_of_state(emulator, state, settings), emulator.scroll(state), style)
 
 
 def test_half_the_tries_are_odd_and_half_of_those_hold_one_button():
@@ -127,7 +129,7 @@ def test_an_8px_place_is_half_of_a_16px_place_on_the_same_try():
         tries = {}
         for grain in (0.5, 1.0):
             settings = Settings(place_grain=grain)
-            segment = explore(emulator, np.random.default_rng(seed), settings, Known(), 0, state, 0, place_of_state(emulator, state, settings), position)
+            segment = explore(emulator, np.random.default_rng(seed), settings, Known(), Experience(), 0, state, 0, place_of_state(emulator, state, settings), position)
             tries[grain] = bytes(segment.actions), {place for place, _ in segment.candidates if place[0] == "scroll"}
         (fine_actions, fine), (actions_16, coarse) = tries[0.5], tries[1.0]
         assert fine_actions == actions_16 and len(fine) > len(coarse)
@@ -162,13 +164,10 @@ def test_a_try_notes_every_value_its_worker_saw():
     """Pickups writes down only values that bring something new (brings): seeing any other again changes nothing, so what
     it has seen is every step's bits OR'd and the highest."""
     memories = np.random.default_rng(0).integers(0, 8, (60, 500), dtype=np.uint8)  # small values: most were seen before; loud steps: no freeze is probed
-    explorers._seen = None
-    try:
-        pickups = explorers.Pickups(memories[0])
-        for step in range(1, len(memories)):
-            changed = np.flatnonzero(memories[step] != memories[step - 1])
-            pickups.step(None, None, step, changed, changed, memories[step])
-            bits, highest = explorers._seen
-            assert (bits == np.bitwise_or.reduce(memories[:step + 1])).all() and (highest == memories[:step + 1].max(0)).all()
-    finally:
-        explorers._seen = None
+    experience = Experience()
+    pickups = listening.Pickups(memories[0], experience)
+    for step in range(1, len(memories)):
+        changed = np.flatnonzero(memories[step] != memories[step - 1])
+        pickups.step(None, None, step, changed, changed, memories[step])
+        bits, highest = experience.seen
+        assert (bits == np.bitwise_or.reduce(memories[:step + 1])).all() and (highest == memories[:step + 1].max(0)).all()

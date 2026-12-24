@@ -55,7 +55,7 @@ def test_a_fork_route_leads_into_the_run_it_resumed(tmp_path):
 def test_an_item_bit_below_the_highest_is_still_an_acquisition():
     """Morph Ball (16) then Long Beam (20) on one lineage, Bombs (17) on another: three acquisitions, at every filter."""
     from types import SimpleNamespace
-    import explorers
+    import listening
     import go_explore
     memory = lambda value: np.array([0, value])
     pending, acquired, noted = set(), {}, []
@@ -63,31 +63,31 @@ def test_an_item_bit_below_the_highest_is_still_an_acquisition():
         try_ = SimpleNamespace(acquired=[(1, value)])
         noted += go_explore.confirm_acquisitions(pending, try_, [kept_save(row - 100, 3, memory(value))], acquired, list(range(100, 110)))
     assert noted == [(100, 1, 16), (101, 1, 20), (102, 1, 17)]
-    seen = explorers.seeing((np.array([16], np.uint8),) * 2, np.array([20], np.uint8))  # a worker that saw both
-    assert explorers.brings(np.array([17], np.uint8), seen).tolist() == [True]
-    assert explorers.brings(np.array([20], np.uint8), seen).tolist() == [False]
+    seen = listening.seeing((np.array([16], np.uint8),) * 2, np.array([20], np.uint8))  # a worker that saw both
+    assert listening.brings(np.array([17], np.uint8), seen).tolist() == [True]
+    assert listening.brings(np.array([20], np.uint8), seen).tolist() == [False]
 
 
 def test_no_idle_start_during_a_freeze_that_may_be_a_pickup():
-    import explorers
-    assert explorers.presses_start(explorers.GAME.idle_steps, [], 0)
-    assert not explorers.presses_start(explorers.GAME.idle_steps, [(4216, 17)], 40)  # mid-jingle (54-56 steps)
-    assert explorers.presses_start(explorers.GAME.idle_steps, [(4216, 17)], explorers.GAME.listen_steps)  # a game over still gets START
-    assert not explorers.presses_start(explorers.GAME.idle_steps - 1, [], 0)
+    import listening
+    assert listening.presses_start(listening.GAME.idle_steps, [], 0)
+    assert not listening.presses_start(listening.GAME.idle_steps, [(4216, 17)], 40)  # mid-jingle (54-56 steps)
+    assert listening.presses_start(listening.GAME.idle_steps, [(4216, 17)], listening.GAME.listen_steps)  # a game over still gets START
+    assert not listening.presses_start(listening.GAME.idle_steps - 1, [], 0)
 
 
 def test_a_short_freeze_doesnt_ride_along_with_a_pickups():
     """gen13: 1382 = 7 rose in a short freeze; a probe that found the game listening again decided nothing, so it
     could stay waiting into the missiles' jingle and pass as long."""
-    import explorers
+    import listening
     memory = np.zeros(2000, np.uint8)
     memory[1382], memory[4] = 7, 16
-    waiting, since, at, heard = explorers.watched_freeze([], 0, 0, 100, True, [1382], memory)  # a junk freeze starts
-    waiting, since, at, heard = explorers.watched_freeze(waiting, since, at, 106, False, [77], memory)  # it listens: too short
+    waiting, since, at, heard = listening.watched_freeze([], 0, 0, 100, True, [1382], memory)  # a junk freeze starts
+    waiting, since, at, heard = listening.watched_freeze(waiting, since, at, 106, False, [77], memory)  # it listens: too short
     assert heard == [] and waiting == []
-    waiting, since, at, heard = explorers.watched_freeze(waiting, since, at, 140, True, [4], memory)  # the pickup's jingle
+    waiting, since, at, heard = listening.watched_freeze(waiting, since, at, 140, True, [4], memory)  # the pickup's jingle
     assert waiting == [(4, 16)] and since == 140
-    waiting, since, at, heard = explorers.watched_freeze(waiting, since, at, 196, False, [9], memory)  # it ends
+    waiting, since, at, heard = listening.watched_freeze(waiting, since, at, 196, False, [9], memory)  # it ends
     assert heard == [(4, 16)] and waiting == []
 
 
@@ -104,8 +104,8 @@ def test_a_byte_the_run_acquired_stays_hoarded_when_a_twin_would_win():
 
 
 def test_a_value_of_zero_is_no_acquisition():
-    import explorers
-    assert not explorers.noted({}, 1392, 0) and explorers.noted({}, 1392, 4)
+    import listening
+    assert not listening.noted({}, 1392, 0) and listening.noted({}, 1392, 4)
 
 
 def test_run_py_tidies_chunk_folders_only_and_stops_its_leftovers(tmp_path):
@@ -174,10 +174,11 @@ def test_a_try_watches_kraids_lowest_hp_and_his_death_in_his_room():
 
 
 def test_the_game_is_beaten_when_start_never_gets_it_listening():
-    """The run's goal (explorers.beaten): Metroid's ending ignores input however long START is pressed; play doesn't."""
+    """The run's goal (listening.beaten): Metroid's ending ignores input however long START is pressed; play doesn't."""
     import os
     from emulator import Emulator
-    from explorers import ROM, beaten
+    from explorers import ROM
+    from listening import beaten
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
     endings = [state for state in ("cache/ending-honest.state", "cache/ending.state") if os.path.exists(state)]
     assert "cache/ending-honest.state" in endings and all(beaten(emulator, open(state, "rb").read())[0] for state in endings)
@@ -185,7 +186,7 @@ def test_the_game_is_beaten_when_start_never_gets_it_listening():
 
 
 class TakesOnly:
-    """A made-up game, as much of an emulator as explorers.beaten uses: a clock that runs unless paused (or hung: never)
+    """A made-up game, as much of an emulator as listening.beaten uses: a clock that runs unless paused (or hung: never)
     and shows in the picture, and of all the buttons only those in `takes` do anything (START pauses, RIGHT walks).
     Clock and position fill 8 bytes each: a few bytes apart is still a frozen game (the game profile's frozen_diff)."""
     CLOCK, X, PAUSED = slice(0, 8), slice(8, 16), 16
@@ -221,7 +222,7 @@ class TakesOnly:
 def test_a_game_that_takes_start_is_not_beaten_though_the_directions_do_nothing():
     """Two runs "beat" Metroid mid-game: the player out of bounds, the directions doing nothing for good, a crawler
     walking on in the picture, and START pausing and unpausing all the while. The rule only asked the directions."""
-    from explorers import beaten
+    from listening import beaten
     state = bytes(17)
     assert beaten(TakesOnly(), state)[0]  # the ending: nothing is taken
     assert not beaten(TakesOnly("START"), state)[0]
@@ -230,7 +231,7 @@ def test_a_game_that_takes_start_is_not_beaten_though_the_directions_do_nothing(
 
 def test_a_game_that_hangs_is_not_beaten():
     """A hard freeze ignores every button for good too, START included: the ending also goes on by itself (the credits)."""
-    from explorers import beaten
+    from listening import beaten
     assert not beaten(TakesOnly(hung=True), bytes(17))[0]
 
 
@@ -239,7 +240,8 @@ def test_the_player_out_of_bounds_mid_game_is_no_win(state):
     """The saves two go_explore runs stopped at, "the game is beaten" (Dec 8; the states aren't committed)."""
     import os
     from emulator import Emulator
-    from explorers import ROM, beaten
+    from explorers import ROM
+    from listening import beaten
     if not os.path.exists(state):
         pytest.skip(f"{state} isn't here")
     assert not beaten(Emulator(os.environ["QUICKNES_CORE"], ROM), open(state, "rb").read())[0]
@@ -611,7 +613,7 @@ def test_a_game_paused_by_select_is_soon_seen_as_played():
     """Zelda pauses on SELECT, and START does nothing there: nine tenths of the frames of tries from an old Zelda archive
     went to waiting such pauses out. A press still held from the try isn't a new one, so SELECT may take a second round."""
     from emulator import button_mask
-    from explorers import PROBE_FRAMES, beaten
+    from listening import PROBE_FRAMES, beaten
     HELD, PAUSED, CLOCK = 0, 1, 2
 
     class Paused:
