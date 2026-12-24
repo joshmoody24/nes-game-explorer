@@ -7,12 +7,15 @@ import numpy as np
 import pytest
 
 import explorers
+import go_explore
 import hoard
 import listening
+from archive import Archive
 from emulator import Emulator
 from explorers import ROM, Settings, explore, place_of_state
 from listening import Experience, Refills
 from shared_places import Known
+from states import Store
 
 STATE = "cache/col11-bottom.state"
 FRAME_COUNT = 0x2D  # Metroid counts frames here, 0-255
@@ -88,3 +91,19 @@ def test_without_proven_supplies_nothing_is_probed():
     emulator, settings = Scripted([0x99] + [0] * 20), Settings(hoard_list="0")
     refills = Refills((3,), settings.hoard_list)
     assert refills.hold(emulator, 0, (0x99,), settings) and refills.probe_frames == 0
+
+
+def test_a_dying_saves_spike_counts_for_nothing_once_the_supply_is_proven():
+    """P1's fork kept 66 saves on killing blows from before supplies were proven, stronger than any real one."""
+    dying, alive = [0x99] + [0] * 20, [0x38] * 21
+    emulator = Scripted(None)
+    emulator.memory = lambda readings=None: np.array([emulator.readings[emulator.frame]] if readings is None else [readings[0]], np.uint8)
+    emulator.load = lambda readings: (setattr(emulator, "readings", readings), setattr(emulator, "frame", 0))
+    a, there = Archive(states=Store(None), hoard_list="0"), ("scroll", 0, 0, 0, 0)
+    a.offer(there, None, (dying[0],), stored=dying)
+    a.offer(("scroll", 1, 0, 0, 0), None, (alive[0],), stored=alive)
+    a.state = [dying, alive].__getitem__
+    settings, values = go_explore.adopt_hoarded(a, f"0{hoard.PROVEN}", Settings(hoard_list="0"), emulator)
+    assert values == [[0], [0x38]] and [a.holdings[i] for i in (0, 1)] == [(0,), (0x38,)]
+    assert a.offer(there, None, (0x10,), stored=alive) == "better"  # anyone alive takes its place
+    assert go_explore.adopt_hoarded(a, a.hoard_list, settings, emulator)[1] is None

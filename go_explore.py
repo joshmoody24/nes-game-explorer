@@ -46,7 +46,7 @@ import game
 import grading
 from archive import Archive
 import keep
-from listening import NOTHING_SEEN, brings, noted
+from listening import NOTHING_SEEN, brings, left_alone, noted
 import marks
 from nes import first_drift, scroll_place, sprite_look
 import states
@@ -229,6 +229,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--workers", type=int, default=WORKERS)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--proven-stays", action="store_true", help="temporary: every byte that moves both ways in small steps is judged by trying it (supplies.Evidence): proven, it is hoarded however often kept saves refill it; junk, as when tries raise it as readily as they lower it, never; in doubt, while spent more often than refilled")
+    parser.add_argument("--proven-health", action="store_true", help="temporary: of two saves with the same items, a place keeps the one with more of the supplies proven by trying them (supplies.Evidence), a rise of which counts once it lasts (listening.Refills); everything else counted only breaks ties (keep.health)")
     parser.add_argument("--item-age", action="store_true", help="temporary: to a save holding an item that nobody had brought to its room before, its place counts as found only then, not when anybody first stood there (choice.place_age)")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts")
     parser.add_argument("--keep-saves", type=int, default=KEEP_SAVES, help="live saves kept at most (Cap): past it, the least valuable are pruned during the run")
@@ -321,19 +322,23 @@ LEARN_KEEP_EVERY_FRAMES = 1_000_000  # by frames, not seconds: every 60 s was on
 
 
 def adopt_hoarded(archive, hoard_list, settings, emulator):
-    """Makes hoard_list the archive's list of hoarded bytes (Archive.rehoard), reading the entries it adds from each live
-    save's state; a list that only drops bytes reads none (~57 us a save, 43 s at 757K). Returns the settings under it
-    and the values read, which the facts keep: a replay can't read the states of saves retired since."""
+    """Makes hoard_list the archive's list of hoarded bytes (Archive.rehoard), reading the entries it adds or says are proven from
+    each live save's state; a list that only drops bytes reads none (~57 us a save, 43 s at 757K). Of a proven supply a save has only
+    what lasts, as listening.Refills asks of new saves: P1's fork had 66 dying saves that read 900 or more energy, stronger than any
+    real one. Returns the settings under it and the values read, which the facts keep: a replay can't read the states of saves
+    retired since."""
     settings = dataclasses.replace(settings, hoard_list=hoard_list)
     if hoard_list == archive.hoard_list:
         return settings, None
-    old = set(hoard.entries(archive.hoard_list))
-    added = [k for k, e in enumerate(hoard.entries(hoard_list)) if e not in old]
+    read_anew = set(hoard.read_anew(archive.hoard_list, hoard_list))
+    read = [k for k, e in enumerate(hoard.entries(hoard_list)) if e in read_anew]
+    must_last = {k for k, _ in hoard.proven_entries(hoard_list)}.intersection(read)
     live = np.flatnonzero(archive.active.view()).tolist()
     def values_of(i):
         held = GAME.holdings(emulator.memory(archive.state(i)), settings)
-        return [held[k] for k in added]
-    values = [values_of(i) if added else [] for i in live]
+        settled = left_alone(emulator, archive.state(i), settings) if must_last else held
+        return [min(held[k], settled[k]) if k in must_last else held[k] for k in read]
+    values = [values_of(i) if read else [] for i in live]
     archive.rehoard(hoard_list, values)
     return settings, values
 
@@ -381,10 +386,10 @@ def changed_while_idle(emulator, state):
     return changed
 
 
-def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play, inherited, rng=None, proven_stays=False):
+def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play, inherited, rng=None, proven_stays=False, proven_health=False):
     """Relearns which bytes to hoard from the tally (hoard.learn), the item bytes among them (items_with).
     proven_stays: every byte that moves both ways in
-    small steps is judged, and what the judge says outranks its counts. When the list changes, the archive adopts it and workers
+    small steps is judged, and what the judge says outranks its counts. proven_health: the list marks what is proven. When the list changes, the archive adopts it and workers
     resync from a rebuilt log. Returns the settings, what happened (for the metrics log) and the values
     adopt_hoarded read (None: unchanged)."""
     started = time.perf_counter()
@@ -403,6 +408,8 @@ def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_p
         for line in said:
             print(line, file=sys.stderr, flush=True)
     hoard_list = hoard.hoard_list(archive.tally, freezes, items, junk=junk, proven=proven)
+    if proven_health:
+        hoard_list = hoard.marked(hoard_list, set(map(str, archive.supply_verdicts.proven())))
     if hoard.item_listing(archive.tally, items) != hoard.item_entries_listed(archive.hoard_list):
         print(f"item entries: {hoard.item_listing(archive.tally, items) or 'none'}", file=sys.stderr, flush=True)
     if rescued := {hoard.byte(e) for e in hoard.entries(hoard_list)} - {int(b) for b in hoard.learn(archive.tally, ())}:
@@ -612,6 +619,7 @@ class Policy:
     another policy is refused. To try a change, fork (a fork is a run of its own) or start a new run."""
     place_grain: float
     proven_stays: bool
+    proven_health: bool
     item_age: bool
     odd_tries: bool
     keep_saves: int
@@ -797,7 +805,7 @@ def explore_chunk(explorer, args, run_dir):
             now = time.perf_counter()
             if frames - learned_at > max(LEARN_KEEP_EVERY_FRAMES, GAME.learn_keep_frames_per_save * len(archive.index)):
                 settings, event, added = relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play=in_play, inherited=inherited,
-                                                      rng=np.random.default_rng(frames), proven_stays=policy.proven_stays)
+                                                      rng=np.random.default_rng(frames), proven_stays=policy.proven_stays, proven_health=policy.proven_health)
                 learned_at = frames
                 journal.hoarding(archive.hoard_list, frames, added)
                 metrics.write(json.dumps({"frames": frames} | event) + "\n")  # run.py drops stdout

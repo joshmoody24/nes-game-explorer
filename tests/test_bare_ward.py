@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 
 import facts
+import hoard
 import keep
 import states
 import supplies
@@ -42,6 +43,18 @@ def test_a_place_keeps_its_healthiest_save_items_first_and_a_replacement_takes_i
     assert a.index[SPOT] == [1] and a.attention.times_chosen[1] == 4
     assert a.offer(SPOT, b"", (1, 0, 1)) == "new"  # an item outranks supplies; a new item set starts untried
     assert a.index[SPOT] == [2] and a.attention.times_chosen[2] == 0
+
+
+def test_what_is_proven_comes_before_what_is_merely_counted_and_that_breaks_ties():
+    """FINDINGS Dec 23, OR3 at 200M: one junk byte, 128 higher, took the place of a save with more energy and more missiles."""
+    a = Archive(states=Store(None))
+    a.hoard_list = hoard.marked("263,4217,1052,4216&1", {"263", "4217"})
+    armed, unarmed = (25, 10, 0, 0), (24, 4, 128, 0)
+    assert a.offer(SPOT, b"", armed) == "new" and a.offer(SPOT, b"", unarmed) is None
+    assert a.offer(SPOT, b"", (25, 10, 1, 0)) == "better"  # as much of what is proven: the rest decides
+    assert a.offer(SPOT, b"", (0, 0, 0, 1)) == "new" and len(a.index[SPOT]) == 1  # an item still outranks it
+    unmarked = Archive(states=Store(None), hoard_list="263,4217,1052,4216&1")
+    assert unmarked.offer(SPOT, b"", armed) == "new" and unmarked.offer(SPOT, b"", unarmed) == "better"
 
 
 def test_saves_holding_items_neither_holds_all_of_both_stay_and_one_holding_both_retires_them():
