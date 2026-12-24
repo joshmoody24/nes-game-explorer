@@ -86,3 +86,19 @@ def test_count_tallies_what_reading_every_byte_for_every_rule_would():
         assert tally[name].tolist() == plain[name].tolist() and tally[name].any()
     assert tally["steps"] == plain["steps"]
     assert {room: seen.tolist() for room, seen in tally["away"].items()} == {room: seen.tolist() for room, seen in plain["away"].items()}
+
+
+def test_the_marks_of_what_is_proven_change_no_entry_and_never_an_item():
+    plain = "263,500:5,4218&255,4216&1"
+    marked = hoard.marked(plain, {"263", "500", "4218", "9999"})
+    assert marked == "263+,500:5+,4218&255,4216&1"
+    assert hoard.entries(marked) == hoard.entries(plain) and hoard.scale_list(marked) == hoard.scale_list(plain)
+    assert [e for _, e in hoard.proven_entries(marked)] == ["263", "500:5"] and not hoard.proven_entries(plain)
+    assert hoard.marked(marked, {"500"}) == "263,500:5+,4218&255,4216&1"  # 263 turned out to be junk, or can't be told any more
+    assert hoard.marked(marked, set()) == plain
+
+
+def test_live_saves_are_read_again_for_what_is_new_or_newly_proven():
+    assert hoard.read_anew("1,2", "1+,2,3") == ["1", "3"]
+    assert hoard.read_anew("1+,2", "1+,2+") == ["2"]
+    assert hoard.read_anew("1+,2", "1,2") == hoard.read_anew("1+,2", "1+") == []

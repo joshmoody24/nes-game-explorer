@@ -33,10 +33,12 @@ RULE = HIGHER_COUNTERS  # the one new saves are kept by; the others are only for
 
 def health(visit, hoard_list, rule):
     """How healthy a save is: the items it holds (hoard.items_held), their values added up, so that of two nested sets the one
-    holding strictly more comes first (older rules only counted them), then the spendables all told (Josh, Dec 18)."""
+    holding strictly more comes first (older rules only counted them), then the proven supplies all told (hoard.PROVEN: none
+    without --proven-health), then the spendables all told (Josh, Dec 18)."""
     items = hoard.items_held(visit.holdings, hoard_list)
     held = sum(value for _, value in items) if rule == HIGHER_COUNTERS else len(items)
-    return held, sum(visit.holdings[k] for k, _ in hoard.spendable_entries(hoard_list))
+    told = lambda entries: sum(visit.holdings[k] for k, _ in entries)
+    return held, told(hoard.proven_entries(hoard_list)), told(hoard.spendable_entries(hoard_list))
 
 
 def healthier(a, b, hoard_list, rule):
