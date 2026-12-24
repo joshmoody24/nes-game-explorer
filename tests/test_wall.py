@@ -1,4 +1,6 @@
 """What stops a group (wall.py): what the numbers come to, whom the keep rule turns away and why, what a try saw change, and a whole look."""
+import pickle
+import zlib
 from pathlib import Path
 
 import numpy as np
@@ -8,6 +10,7 @@ import facts
 import hoard
 import keep
 import states
+import supplies
 import wall
 from wall import GOAL, GROUND, Background, between, beaten_by, is_better, links, page, verdict
 
@@ -130,6 +133,19 @@ def test_its_tries_press_the_skills_the_run_had_learned_by_the_end(tmp_path):
     _, without = noted_run(tmp_path)
     assert pressed(without) == "" and not says(without)
     assert says(without, "--learn-skills")
+
+
+def test_the_options_asked_for_keep_as_a_fork_with_them_would(tmp_path):
+    """--proven-health marks what the judge proved; it crashed (code review Dec 24)."""
+    connection, run = noted_run(tmp_path)
+    judged = supplies.Evidence(odds={263: np.full(len(supplies.QUESTIONS), supplies.SURE), 4217: np.full(len(supplies.QUESTIONS), supplies.SURE - 1)})
+    evidence = {"supply_verdicts": (judged.questions, judged.odds, judged.made)}
+    with connection:
+        connection.execute("INSERT INTO tallies (run, at_frames, evidence) VALUES (?, 0, ?)", (run, zlib.compress(pickle.dumps(evidence))))
+    listed = lambda *options: wall.as_the_run_plays(connection, run, options, ())[0].hoard_list
+    assert listed() == listed("--item-age") == LIST
+    assert listed("--proven-health") == hoard.marked(LIST, {"263"}) != LIST
+    assert wall.proven_in(connection, run) == {263}
 
 
 def test_a_checkout_without_a_module_wall_plays_by_is_refused(tmp_path):
