@@ -29,7 +29,11 @@ def most_damage(archive, rooms, byte, candidates, rng, map_):
     health, and its lead over no skill counted on the other half."""
     offset = int(_emulator().state_offsets([byte])[0])
     turns = [(room, i) for turn in itertools.zip_longest(*([(room, i) for i in saves] for room, saves in enumerate(rooms))) for room, i in filter(None, turn)]
-    shoot = lambda saves: [(room, i, found) for (room, i), found in zip(saves, map_(functools.partial(shot, byte, offset, skills.read(candidates[0])[0]), (archive.state(i) for _, i in saves))) if found]
+    known = [skills.read(candidate)[0] for candidate in candidates]
+
+    def shoot(saves):  # by any of the candidates: one may miss everywhere
+        shots = ((known[rng.integers(len(known))], archive.state(i)) for _, i in saves)
+        return [(room, i, found) for (room, i), found in zip(saves, map_(functools.partial(shot, byte, offset), shots)) if found]
     seen = shoot(turns[:LOOKED_AT])
     where = {room for room, _, (hits, _) in seen if hits}
     seen += shoot([(room, i) for room, i in turns[LOOKED_AT:] if room in where][:LOOKED_AT])
@@ -102,9 +106,10 @@ def played(emulator, state, steps):
     return emulator.save()
 
 
-def shot(byte, offset, skill, state):
-    """({byte: what each shot that hit took}, the bytes that changed otherwise) by SHOTS presses of skill from state, or None: not each of them spent the
-    supply byte. offset: that byte's place in a state."""
+def shot(byte, offset, play):
+    """({byte: what each shot that hit took}, the bytes that changed otherwise) by SHOTS presses of a skill from a state (play), or None: not each of them
+    spent the supply byte. offset: that byte's place in a state."""
+    skill, state = play
     emulator = _emulator()
     before = emulator.memory(state).copy()
     fired, idle, lost = state, state, []

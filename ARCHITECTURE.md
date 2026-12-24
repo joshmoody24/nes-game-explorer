@@ -27,6 +27,7 @@ True of the commit it sits in: whoever moves a decision changes this page with i
 | `finds.py` | how a try's finds enter the archive | what stops a run |
 | `hoard.py`, `supplies.py` | which bytes are items, supplies or junk | choice *(tested)* |
 | `learned_skills.py` | which few buttons spend a supply, and which when | tries, choice, the facts |
+| `damage.py` | which of several skills does most damage, and what in a room has health | choice, the facts |
 | `archive.py` | holds the saves, and tells its watchers who came and went | what choice does with them |
 | `facts.py`, `journal.py`, `replay.py` | what is written down, when, and the way back from it | why a save was kept or chosen |
 | `states.py`, `column.py`, `routes.py`, `shared_places.py`, `packed.py`, `replay_cache.py`, `memory_use.py` | how to hold all this in little memory, and how much it takes | the search |

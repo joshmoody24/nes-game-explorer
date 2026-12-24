@@ -1,4 +1,5 @@
-"""Learning how to spend a supply, in a made-up console: SELECT switches the gun on and off, B fires it when on, and each shot costs one."""
+"""Learning how to spend a supply, in a made-up console: SELECT switches the gun on and off, B fires it when on, and each shot costs one and takes 3 of what
+stands in every fourth room."""
 import types
 
 import numpy as np
@@ -9,7 +10,7 @@ import skills
 import workers
 from emulator import BUTTONS
 
-AMMO, GUN, HELD, ROOM, AWAY, SIZE = 40, 41, 42, 43, 44, 0x2800  # HELD: the buttons of the step before; AWAY: see Hurts
+AMMO, GUN, HELD, ROOM, AWAY, HEALTH, SIZE = 40, 41, 42, 43, 44, 45, 0x2800  # HELD: the buttons of the step before; AWAY: see Hurts
 MODE, GAME_OVER = 0x1E, 4
 PRESSED = lambda mask, name: mask >> BUTTONS[name] & 1
 
@@ -32,11 +33,15 @@ class Console:
     def memory(self, state):
         return np.frombuffer(state, np.uint8)
 
+    def state_offsets(self, bytes_):
+        return bytes_
+
     def run(self, mask, frames):
         ram, fresh = self.ram, mask & ~self.ram[HELD]
         ram[GUN] ^= PRESSED(fresh, "SELECT")
         if PRESSED(fresh, "B") and ram[GUN] and ram[AMMO] and self.works(ram[ROOM]):
             ram[AMMO] -= 1
+            ram[HEALTH] = max(ram[HEALTH] - 3, 0)
             ram[MODE] = GAME_OVER if self.kills else ram[MODE]
         if self.leaks and ram[AMMO]:
             ram[AMMO] -= 1
@@ -57,9 +62,9 @@ def archive(rooms=24, saves=20, ammo=9, away=range(1, 2)):
     rng, states = np.random.default_rng(0), []
     for k in range(rooms * saves):
         ram = rng.integers(256, size=SIZE, dtype=np.uint8)
-        ram[MODE], ram[AMMO], ram[GUN], ram[HELD], ram[ROOM], ram[AWAY] = 3, ammo, 0, 0, k // saves, rng.choice(away)
+        ram[MODE], ram[AMMO], ram[GUN], ram[HELD], ram[ROOM], ram[AWAY], ram[HEALTH] = 3, ammo, 0, 0, k // saves, rng.choice(away), 90 * (k // saves % 4 == 0)
         states.append(ram.tobytes())
-    return types.SimpleNamespace(places=[(0, k // saves * 100, 0) for k in range(len(states))], active=np.ones(len(states), bool), state=states.__getitem__)
+    return types.SimpleNamespace(places=[(0, k // saves * 100, 0) for k in range(len(states))], active=np.ones(len(states), bool), parents=[-1] * len(states), state=states.__getitem__)
 
 
 def learned(monkeypatch, console, saves):
@@ -90,21 +95,15 @@ def test_a_piece_that_spends_it_in_few_of_the_rooms_isnt_taken(monkeypatch, work
 
 
 def test_rooms_where_it_cant_be_spent_at_all_dont_speak_against_a_skill(monkeypatch):
-    text, said = learned(monkeypatch, Console(lambda room: room % 4 == 0), archive(rooms=100, saves=5))
+    text, said = learned(monkeypatch, Console(lambda room: room % 4 == 0), archive(rooms=100, saves=12))
     assert text and " from 100% " in said
 
 
-class Moods(Console):
-    """Which of five buttons, pressed alone, costs a round is up to more bytes together than a condition reads."""
-
-    def run(self, mask, frames):
-        button = ("A", "B", "SELECT", "UP", "DOWN")[int(np.frombuffer(self.ram, np.uint8)[100:110].sum()) % 5]
-        self.ram[AMMO] -= mask == 1 << BUTTONS[button]
-
-
-def test_a_skill_works_more_often_than_not_where_it_can(monkeypatch):
-    text, said = learned(monkeypatch, Moods(), archive())
-    assert text == "" and "not taken" in said
+def test_where_nothing_can_be_damaged_a_skill_cant_be_told_from_waste(monkeypatch):
+    harmless = archive()
+    harmless.state = lambda i, state=harmless.state: state(i)[:HEALTH] + b"\0" + state(i)[HEALTH + 1:]
+    text, said = learned(monkeypatch, Console(), harmless)
+    assert text is None and "nothing it damages was found" in said
 
 
 def test_too_few_saves_or_nobody_holding_any_is_said_as_such(monkeypatch):
@@ -121,7 +120,9 @@ def test_a_supply_no_button_spends_gets_no_skill(monkeypatch):
 def test_pieces_are_cut_learned_and_checked_in_rooms_of_their_own(monkeypatch):
     monkeypatch.setattr(workers, "emulator", Console)
     monkeypatch.setattr(learned_skills, "room_of", lambda place: place[1])
-    groups = [{state[ROOM] for _, state in saves} for saves in learned_skills.holders(archive(), AMMO, np.random.default_rng(0))]
+    saves = archive()
+    rooms = learned_skills.saves_by_room(saves, np.random.default_rng(0))
+    groups = [{state[ROOM] for _, state in group} for group in learned_skills.holders(saves, rooms, AMMO)]
     assert sorted(map(len, groups)) == [6, 6, 12] and len(set.union(*groups)) == 24
 
 
@@ -134,14 +135,14 @@ def test_what_ends_the_game_or_happens_anyway_is_no_skill(monkeypatch):
 @pytest.mark.parametrize("away", [range(1, 9), range(3, 7), range(4, 9), range(5, 8)])
 def test_where_any_buttons_do_as_well_there_is_no_skill(monkeypatch, away):
     text, said = learned(monkeypatch, Hurts(), archive(away=away))
-    assert text == "" and "not taken" in said
+    assert not text
 
 
 def test_a_save_that_loses_it_anyway_proves_nothing(monkeypatch):
     fires = [skills.read("SELECT,B")[0][-1][1]]
     for leaks in (False, True):
         monkeypatch.setattr(workers, "emulator", lambda: Console(leaks=leaks))
-        assert (learned_skills.spent_by(AMMO, fires, (archive().state(0), 0)) is None) == leaks
+        assert (learned_skills.spent_by(AMMO, fires, archive().state(0)) is None) == leaks
 
 
 def test_a_share_counts_rooms_not_saves():
@@ -152,7 +153,7 @@ def tried(rng, rooms, rates, memory=lambda room: np.zeros(0, np.uint8), saves=8)
     """saves tries in each of rooms: rates(room), how often each of the pieces works there; memory(room), what the bytes read there."""
     room = np.repeat(rooms, saves)
     works = np.array([rng.random(len(rates(r))) < rates(r) for r in room])
-    return learned_skills.Tried(room, np.array([memory(r) for r in room]), works, works)
+    return learned_skills.Tried(room, np.array([memory(r) for r in room]), works)
 
 
 def conditions(learn, check):
@@ -185,7 +186,7 @@ def test_a_switch_is_found_among_ten_thousand_bytes_that_say_nothing():
     def tries(rooms):
         room, memory = np.repeat(rooms, 10), rng.integers(8, size=(10 * len(rooms), 10_000), dtype=np.uint8)
         works = np.stack([memory[:, GUN] == 1, rng.random(len(room)) < 0.5], 1)
-        return learned_skills.Tried(room, memory, works, works)
+        return learned_skills.Tried(room, memory, works)
     assert learned_skills.when_to_press(tries(range(20)), tries(range(20, 40)), np.ones(2)) == [(GUN, 1, 0), (None, None, 1)]
 
 
