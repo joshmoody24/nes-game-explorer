@@ -14128,3 +14128,8 @@ buttons? Then the button stays while it goes on, and the try gets its steps agai
 - **Time:** about the same, 2.8-5.8 hours an arm with it, 2.9-5.5 without (seed 11 on slower cores).
 - **What it doesn't say:** nothing about Metroid or Mario over a long run, nothing past 300M frames. Whether any run finished a dungeon wasn't looked at. Two of the four runs with it still held no sword saves at 300M; without it three of four.
 - **The facts** are on the thinkpad, ~/explorer/runs/position-long (0.8 GB); scripts and results in ~/metroid-work/position-simple/long.
+
+## She walked her own printed plan and opened a red door: 2 of 6 journeys, rivals 0 of 18; by the marks "can't say" (Dec 24 ~04:21; tag: real Metroid, P1's archive at 583M frames, seeds 11-16, 10M frames a journey, marks first; ~/metroid-work/walk-the-plan/MARKS.md)
+- **What played:** start, road, need (5 missiles) and lock came from plan.py; the need from P1's own dream. The walker, the seven savers beside the plan's three and the action's words were given.
+- **Read:** the plan 2 of 6 (1.38M and 9.38M frames; P1 itself opened that door 381M frames later). The same ten without a plan, a wrong door, and the whole crowd with the action: 0 of 6 each. Two against none comes by luck 1 time in 4. Both openings pressed again: same memory, she stands behind the door 3 s later.
+- **Which card lied:** the first step up the shaft, priced at 28 tries, stopped three journeys for 10M frames. The 311 crossings behind that price were by saves without missiles. The strongest saves of that room got up 6 of 6. A road's price has to come from crossings by saves that carried what the plan carries. The lock's card and the learned action held.
