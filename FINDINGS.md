@@ -13810,3 +13810,25 @@ So Z1's middle is 6 questions against 12, OR3's 23 against 27: the mark asked fo
 - **Claim 3:** what other lines hold and the story lacks was real in P1 and OR3 (30 of 57 and 27 of 47 by the stricter count); Z1 lists nothing, so the carrier would sleep there.
 - **After the marks, a look:** no live save with 200+ energy (and all else he needs) stood in Kraid's room for 40% of all frames since the first got there, with 100+ for 24%. What runs wait for looks like strength at a known room, not things to be collected. The share hangs on the number chosen.
 - **For whoever builds a relay:** ten failed presses throw a good spot (4.4% a press) away 64% of the time; go on from the strongest of several arrivals, not from the first (untested).
+
+## What falls when nothing was fired is no health, but only if you look in every room (Dec 24, 00:40 to 02:00; tag: throwaway tries from stored starts, mostly tuning; damage.py on action-bites-2 f74a60d9, off by default, not through the gate; ~/metroid-work/actions2 MARKS.md, HANDOVER.md)
+
+**The question.** damage.py took a byte for where she stands (80, 1954, 51) for something's health, so energy got "walk left" in 5 learnings of 100.
+
+- **Asked in the same room it isn't enough.** OR3, seed 801, one room: byte 80 fell shot after shot from 6 saves, and nothing spoke against it there, as walking left in that room nearly always hurts. Over all rooms it fell as much without spending from 285 saves. Red doors' 927 did so from 0-5 of thousands. So the votes against are counted over all rooms, by the same amount.
+- **By the same amount matters:** Kraid and Ridley also lose health to the beam, which spends nothing: 1 a hit, a missile 4. "Fell at all" would have 16-140 looks speak against byte 1035, "by as much" 0-4.
+- **The five wrong cases of before, played again with their seeds: no skill in any.** Fresh energy seeds were not played: the play was stopped by order. So the cure is shown on the cases it was built on, and no more.
+- **One line of buttons is one witness,** its last armed save. That leaves a third of the saves (OR3: 5,393 of 15,481) and at first too few hits at a red door. Shooting from where a few random presses lead, not from the save's own spot, brought them back: 927 hit from 19 of 25 saves in a room, before from 4-11 of about 60.
+- **Finding health on one half of the saves and the lead on the other** found nothing at P1's one red door (2 of 2): only 11 of its 23 saves can hit it at all. Now each save counts for the lead, judged by the candidate that is best on the other half.
+
+| start | learnings at the last form | as good as the plain rule | doors in 1,500 tries (plain) |
+|---|---|---|---|
+| OR3 200M | 3 tuning, 1 fresh | 4 | 97-110 (76) |
+| P1 985M | 7 tuning, 2 fresh | 9 | 20-39 (26) |
+| F1 204M | 2 fresh | 2 | 41-44 (32) |
+
+P1 961M got a skill 2 of 2, F4 2 of 3 one form earlier; doors can't be measured at either. A learning took 146-366 s on one core.
+
+**Not checked:** energy and placebos with fresh seeds, F4 at the last form, full suite, refA/refB, a second reader. Known hole: a game that counts its display down by itself would still pass it off as health.
+
+**What carries over to cards (solver/DESIGN.md):** a card says "press this, then that is true". To know that the press did it: (1) the same moments without the press; (2) places where the press did nothing, all over the map; (3) one line of play is one witness (Routes.ends); (4) choose on one half, count on the other; (5) try from a few steps around the save, not only from its own spot. And ready to use: "B if missiles are on, else SELECT, B" as the card for red doors.
