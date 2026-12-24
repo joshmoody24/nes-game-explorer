@@ -13535,3 +13535,54 @@ the kill's saves, against 0.03% and 0%. In the suite nobody passed the Lair's sh
 Reopen when a boss kill's saves walk out by a skill or an errand in thousands of tries, not tens of thousands: then the 150-240M frames they wait first are the larger part. The cheap form would be a bounded turn, since every item entry ever listed (239-343 a run) at 1,000 tries is
 1-2% of all tries, so list changes couldn't feed it.
 Limits: one history a run; OR3 chose by an older rule, so its High Jump's 15 tries aren't today's (reckoned: 47).
+
+## Ask a wall what it needs, by changing memory (Dec 23, 19:55-23:30; tag: throwaway copies of stored saves of P1, OR3, F1, Zelda; marks first, one seed a wall; nothing built into the explorer; ~/metroid-work/ask-walls)
+
+Josh: "Fiddling with ram data seems like a really powerful way to testing hypotheses." A dream lends one known thing and plays everywhere. This turns it round: stand at one wall and ask every byte, with no list of items or supplies given.
+
+**Yes, a bomb wall can say it needs bombs.** Version 3, written before any of these walls was asked, passed 5 of 5 bomb walls: 2 in Metroid, 3 in Zelda.
+
+| bomb walls, never asked before | the right thing alone, 20,000 tries (control) | wins that needed it | fresh check: tries through with it v without | named |
+|---|---|---|---|---|
+| P1 at 5,234M, (0:3,16) | 50 | 20 of 20 | 17 v 0 of 4,000 | the Bombs, nothing else |
+| OR3 at 585M, (0:3,16) | 54 | 7 of 20 | 14 v 0 of 4,000 | byte 86 first (34 v 0 of 2,000, false, see below), then the Bombs |
+| Zelda Z2 at 589M, cave under 0x27 | 194 | 20 of 20 | 16 v 0 of 2,000 | bombs, nothing else |
+| the same, cave under 0x2c | 86 | 20 of 20 | 13 v 0 of 2,000 | bombs, nothing else |
+| the same, cave under 0x2d | 52 | 20 of 20 | 16 v 0 of 8,000 | bombs, and bombs with byte 24, which is no better |
+
+A sixth, High Jump at (4:25,19), wasn't graded: with High Jump lent, 0 of 20,000 random tries got through. P1's was stopped by its time cap once and played again.
+
+**Other things, seen while it was being built, so weaker proof:** missiles at two red doors, energy at Kraid, keys at Zelda's locked door, the Bombs at (0:14,6), bombs at three more caves. Shrinking (below) named the right byte among the first three votes at all 8.
+
+**How it works.** (1) Once an archive: change each byte alone in 24 saves and see whether the change stays while she walks on. 160 bytes in Z2, 370-530 in Metroid, are left. (2) At the wall, change a random half of them at once, to values play has reached, and press 200 random steps, until 20 tries get through.
+(3) Shrink each: put changes back by halves, same buttons, until only what's needed is left, about 10-14 replays. (4) The byte most wins needed, then the most needed among the wins that didn't need it. (5) Those alone, on fresh tries, beside the same tries unchanged.
+A wall costs about 9-38M frames, 1-7 minutes on 9 busy cores.
+
+**Two versions failed first**, by their marks. Version 1: Metroid 3 of 3, Zelda 0 of 2. Version 2: 3 of 9, and 0 of 4 on walls it hadn't seen. The mix mostly had the right byte; the weeding around it lost it: bombs all thrown before the check whether they stay; a dead Link read as a broken game; keys called
+"a fact of the place"; a last check of 2,000 tries where a door lets through 2 in 1,000. Explaining each win once and shrinking came from the research report and replaced most of that weeding.
+
+- **Pairs come out by themselves.** At the cave under 0x7b half the wins needed Link's hearts beside the bombs (most of those Links are dying): bombs alone 7 of 6,000, hearts alone 0, both 26. No list of pairs was tried.
+- **Amounts:** F1's red door, missiles alone, 6,000 tries each: 0 to 4 missiles 0 through, 5: 7, 6: 17, 7: 22, 8: 29, 9: 32.
+- **Silent walls:** what 200 random steps can't pass even with the right thing says nothing. The bombed floor at (0:7,18): 0 wins in 100,000 tries.
+
+**At the late front it found no real need.** 439 rooms of P1's fork at 8,137M, 160 tries each; the three walls asked gave only false answers. F4 wasn't finished.
+
+| false answer | what it is | what catches it |
+|---|---|---|
+| 270 at red doors | missiles switched on with none held; the count wraps to 255 | no live save holds both |
+| 61, 62, 63, 67 | the place's own tiles and pictures | the same in all saves of a room |
+| 86 at (0:3,16) | lasts only a moment, probably "going through a door": 4 of 21,391 saves hold it, 0 of 5 still do elsewhere | "could she bring it?": put it in next door and walk in; 26 of 129 still had it, the Bombs 100 of 100 |
+| 815 and its neighbours, at lifts | where the lift goes: one byte sends her into a jumbled world that isn't on the map | nothing yet; it survives the walk in (672 of 680) |
+| 1368 to 1482 at (1:20,24), (0:3,16) | the slot of a block that grows back, pointed at the game's working memory, which it then overwrites, the area number too: the game believes she is elsewhere | nothing yet. Untested idea: judge new ground by the run's own map, which follows the camera, not by the game's room number |
+
+**What does each byte do? (P1 at 5,234M, 3,395 bytes that ever vary, 24 saves each, all buttons.)** 2,803 are simply overwritten in half the saves or more; about 600 stay.
+
+| byte | what the table says | would it have shown it at once? |
+|---|---|---|
+| 1004, 1020 (thought supplies once) | overwritten in 24 and 23 of 24 saves | yes |
+| 44 | the same value in every stored save, can't be asked | no |
+| 1052 | stays in 19 of 24, does nothing in 23 | no: it reads "stays, does nothing" |
+| 4230 (counts opened red doors) | stays in 24, does nothing in 22 | no, as said beforehand |
+| 263 energy, 4217 missiles, 4216 items, 4215 tanks | stay in all, and change something | yes, as "hers" |
+
+**Not tested:** a second seed for any version 3 wall; a new wall for anything but bombs; asking inside a run; anything that needs more than 200 steps or a held button; F4's fronts.
