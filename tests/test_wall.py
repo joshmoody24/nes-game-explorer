@@ -148,6 +148,13 @@ def test_the_options_asked_for_keep_as_a_fork_with_them_would(tmp_path):
     assert wall.proven_in(connection, run) == {263}
 
 
+def test_a_checkout_whose_judge_cant_say_what_is_proven_is_refused_by_name(tmp_path, monkeypatch):
+    connection, run = noted_run(tmp_path)
+    monkeypatch.setattr(supplies, "Evidence", type("Evidence", (), {}))
+    with pytest.raises(SystemExit, match=f"{Path(supplies.__file__).parent} is too old for this wall.py"):
+        wall.as_the_run_plays(connection, run, (), ())
+
+
 def test_a_checkout_without_a_module_wall_plays_by_is_refused(tmp_path):
     for module in Path(wall.__file__).parent.glob("*.py"):
         (tmp_path / module.name).touch()
