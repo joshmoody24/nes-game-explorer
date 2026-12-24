@@ -1,5 +1,5 @@
 """How far a Metroid save got, for reports and graders; never shown to the explorer."""
-from metroid.memory import ENERGY_TANKS, ITEMS, MAX_MISSILES, at, in_kraid_room, kraid_dead, kraid_hp, ridley_dead
+from metroid.memory import CURRENT_MISSILES, ENERGY_TANKS, ITEM_BITS, ITEMS, MAX_MISSILES, at, in_kraid_room, kraid_dead, kraid_hp, ridley_dead
 
 
 def progress(memory):
@@ -10,6 +10,11 @@ def progress(memory):
 
 # The game's own death flags: a bench once read Kraid's hit points dropping 94 to 0 in one try as a kill (Dec 19-20).
 MILESTONES = {"kraid killed": kraid_dead, "ridley killed": ridley_dead}
+
+
+# A hoard list's entries in the game's words.
+NAMES = {"263": "energy (1 is ten, 16 a full tank)", str(at(CURRENT_MISSILES)): "missiles", f"{at(ENERGY_TANKS)}&255": "energy tanks",
+         f"{at(MAX_MISSILES)}&255": "missile room"} | {f"{at(ITEMS)}&{bit}": name for bit, name in ITEM_BITS.items()}
 
 
 def watch(memory):

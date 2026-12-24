@@ -27,7 +27,6 @@ GAMES = ("metroid", "zelda", "smb")
 SEEDS = (3, 4, 5)
 TRIES = 20_000  # about 6M frames: past the first screens and several relearnings, 3 to 5 minutes on one core
 APART = 16  # px: a tracked position off by less is the same spot
-SHUNNED = 0.1  # of even odds: a button pressed less than this is as good as lost
 
 
 def misfiled(rooms, local, tracked, places):
@@ -46,14 +45,6 @@ def misfiled(rooms, local, tracked, places):
     return float(copies), float(merged)
 
 
-def shunning(styles, buttons):
-    """The share of button odds (styles) under which some button gets less than SHUNNED of its even share. buttons: for
-    each button, which actions press it."""
-    from explorers import odds_of, style_values
-    odds = np.array([odds_of(style_values(style)) for style in styles])
-    return float(np.mean([(odds[:, presses].sum(1) < SHUNNED * presses.mean()) for presses in buttons], axis=0).astype(bool).mean())
-
-
 def measured(game, seed):
     """The game's numbers at one seed, in a process of its own: the explorer's modules read their game once."""
     said = subprocess.run([sys.executable, "-P", __file__, "--one", game, "--seed", str(seed)], cwd=HERE, capture_output=True, text=True,
@@ -66,10 +57,10 @@ def measured(game, seed):
 def measure_one(game, seed):
     import importlib
 
+    import explorers
     import facts
     import states
-    from controls import TURBO, actions, pickable
-    from emulator import Emulator, button_mask
+    from emulator import Emulator
     where = importlib.import_module(f"{game}.cases").where
     with tempfile.TemporaryDirectory(prefix="ratchet-", dir="/dev/shm") as folder:
         (Path(folder) / "roms").symlink_to(HERE / "roms")
@@ -87,12 +78,11 @@ def measure_one(game, seed):
         standing = [(place, x, y, there) for row, place, x, y, _ in saves if (there := where(memories[row]))]
         copies, merged = misfiled([there[0] for *_, there in standing], [there[1:] for *_, there in standing], [(x, y) for _, x, y, _ in standing],
                                   [place for place, *_ in standing])
-        pressed = np.array(actions(True)[:pickable(actions(True))]) & ~TURBO
-        buttons = [(pressed & button_mask(name)) > 0 for name in ("LEFT", "RIGHT", "UP", "DOWN", "A", "B", "SELECT")]
+        still = list(explorers.pressing([style for *_, style in saves if style is not None]).values())
         made = facts.next_key(connection, 1, "saves")
         return {"CPU seconds per million frames": round((used.ru_utime + used.ru_stime) / (frames / 1e6), 2),
                 "false copies": round(copies, 4), "two rooms in one place": round(merged, 4),
-                "saves with a lost button": round(shunning([style for *_, style in saves if style is not None], buttons), 4),
+                "saves with a lost button": round(float(np.mean(~np.all(still, axis=0))), 4),
                 "(live saves)": len(memories), "(saves made)": made, "(frames)": frames, "(saves placed)": len(standing)}
 
 

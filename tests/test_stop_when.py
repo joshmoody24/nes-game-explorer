@@ -1,5 +1,6 @@
 """What a chunk announces, in real chunks with a made-up hard spot and milestone: what stops one (--stop-when), what is told, and that being asked changes nothing."""
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -34,7 +35,7 @@ def chunk(tmp_path):
         names.append(f"test-stop-when-{os.getpid()}-{len(names)}")
         file = tmp_path / f"{names[-1]}.sqlite"
         said = subprocess.run([sys.executable, "-c", CHUNK.format(looks_past=looks_past, changed=changed), names[-1], "--minutes", "5", "--segments", str(segments), "--seed", "3",
-                               "--start-state", START, "--workers", "1", "--facts", str(file), *options], check=True, capture_output=True, text=True,
+                               "--start-state", START, "--workers", "1", "--facts", str(file), *options], check=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                               env={**os.environ, "PYTHONHASHSEED": "0", "EXPLORER_FACTS": str(file)}).stdout
         connection = facts.connect(file)
         states.use(connection)
@@ -72,7 +73,9 @@ def reaching(self):
         segment.milestones = {{"a step": (0, state, 1, None)}}
         yield worker, segment
 go_explore.Explorers.finished = reaching
-go_explore.GAME = dataclasses.replace(go_explore.GAME, milestones={{"a step": lambda memory: True}})
+go_explore.GAME = go_explore.held.GAME = dataclasses.replace(go_explore.GAME, milestones={{"a step": lambda memory: True}})
 """
     said, _, folder = chunk(changed=false_again, options=())
     assert "MILESTONE a step" in said and any((folder / "milestones").iterdir())
+    reached, held = re.search(r"  a step: reached by ([\d,]+) tries", said), re.search(r"  a step ([\d,]+) \(", said)
+    assert int(reached[1]) >= 1 and int(held[1].replace(",", "")) > 1  # every live save holds it

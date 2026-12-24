@@ -48,6 +48,7 @@ from explorers import BEATEN, ROM, SNAPSHOTS, Explorers, FOUND_IN_PLAY, Settings
 import game
 import game_position
 import grading
+import held
 from archive import Archive
 import keep
 from listening import NOTHING_SEEN, brings, lasting_holdings, noted
@@ -816,6 +817,7 @@ def explore_chunk(explorer, args, run_dir):
     sources = list(dict.fromkeys(r for r in (facts.parent_run(connection, run), resumed_run, run) if r is not None))
     acquired, freezes = acquired_so_far(connection, *sources), acquisition_freezes(connection, *sources)
     pending = set()  # see confirm_acquisitions
+    reached = Counter()  # milestone -> tries that reached it
     in_play = archive.in_play  # see hoard.item_bytes
 
     def keep_note(save, number):
@@ -839,7 +841,9 @@ def explore_chunk(explorer, args, run_dir):
                 gaps.extend(segment.gaps)
                 _, number, chosen_at = queued[worker_index].popleft()
                 kept = take_in(archive, emulator, settings, segment, lambda save: keep_note(save, number))
-                if watched := segment.watched | milestones.told(segment, kept, journal.frames(frames)):  # per try: kept saves lose what a dominated save saw (a damaged Kraid that cost missiles)
+                told = milestones.told(segment, kept, journal.frames(frames))
+                reached.update(told.get("milestones", ()))
+                if watched := segment.watched | told:  # per try: kept saves lose what a dominated save saw (a damaged Kraid that cost missiles)
                     with open(run_dir / "watch.jsonl", "a") as side:
                         side.write(json.dumps({"frames": journal.frames(frames)} | watched) + "\n")
                 confirmed = confirm_acquisitions(pending, segment, kept if archive.paths[segment.start] is not None else [], acquired, archive.rows)
@@ -889,6 +893,7 @@ def explore_chunk(explorer, args, run_dir):
         for start, number, chosen_at in queue:
             journal.tried(number, start, chosen_at, None)
     furthest = None if args.fork else grading.save_furthest(run_dir, archive, emulator)  # a fork is thrown away
+    held_now = None if args.fork else held.table(archive, journal.frames(frames), held.last(connection, run), emulator, reached)
     written = time.perf_counter()
     journal.write(frames)
     print(f"facts written in {time.perf_counter() - written:.1f}s", file=sys.stderr, flush=True)
@@ -905,9 +910,11 @@ def explore_chunk(explorer, args, run_dir):
     with open(run_dir / "metrics.jsonl", "a") as metrics:
         metrics.write(json.dumps(final) + "\n")
     outcome = final | {"frames": journal.frames(frames), "chunk frames": frames, "chunk": args.chunk, "saves": len(archive.places),
-                       "goal passed": (run_dir / "goal.steps").exists()}
+                       "goal passed": (run_dir / "goal.steps").exists(), "held": held_now}
     facts.update_run(connection, run, ended_at=facts.now(), outcome=outcome)
     print(json.dumps(final), flush=True)
+    if held_now:
+        print("\n".join(held.said(held_now)), file=sys.stderr, flush=True)  # run.py drops stdout
 
 
 def take_order(explorer, argv):
