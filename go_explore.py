@@ -254,6 +254,8 @@ def parse_arguments(argv=None):
     parser.set_defaults(place_grain=None)
     parser.add_argument("--serve", help="stay up after the chunk, keeping the archive in memory, and explore a chunk per order on this name (served.py)")
     args = parser.parse_args(argv)
+    if args.proven_stays and args.supplies_stay:
+        parser.error("--supplies-stay takes the place of --proven-stays: give one of them")
     if args.place_grain is None:
         args.place_grain = Settings.place_grain if args.start_saves is None else place_grain_of(args.facts, args.start_saves)
     settings = Settings(**{setting.name: getattr(args, setting.name) for setting in options})

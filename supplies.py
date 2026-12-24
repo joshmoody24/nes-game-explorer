@@ -177,7 +177,7 @@ def supply_test(emulator, settings, archive, rng, map_, must_prove=None, dropped
     proven supplies whose counts now say no: tries must side against the counts, or it answers no to every question."""
     def test(listed):
         found, amounts, moved = moments(emulator, archive, listed, rng, map_)
-        against = {byte: against_one_way(fell, rose) if byte in (must_prove or dropped) else 0 if must_prove is None
+        against = {byte: against_one_way(fell, rose) if byte in dropped or byte in (must_prove or ()) else 0 if must_prove is None
                    else max(against_one_way(fell, rose), against_one_way(rose, fell)) for byte, (fell, rose) in moved.items()}
         said = {byte: [[no] * len(QUESTIONS)] if no else [] for byte, no in against.items()}
         asked = [(byte, int(emulator.state_offsets([byte])[0]), *amounts[byte], moment, k) for byte in listed if against[byte] > -SURE
