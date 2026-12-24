@@ -391,14 +391,13 @@ def test_workers_press_what_the_run_learned_last_and_a_resume_goes_on_with_it(tm
     learning = lambda chunk: [*order(chunk), "--learn-skills"]
     settings = go_explore.parse_arguments(learning(0))[1]
     go_explore.take_order(dataclasses.replace(explorer, settings=settings), learning(0))
-    learned = facts.skills(connection, 1)
-    assert given and pressed[0] == "" and list(learned.values()) == given[-len(SUPPLY_BYTES):]
-    assert pressed[-1] == go_explore.learned_skills.together(learned)
+    learned = ";".join(facts.skills(connection, 1).values())
+    assert given and pressed[0] == "" and pressed[-1] == learned == ";".join(given[-len(SUPPLY_BYTES):])
     pressed.clear()
     monkeypatch.setattr(go_explore, "relearn_skills", lambda archive, explorers, asked, known, *_: known)
     resumed = go_explore.Explorer(connection, explorer.emulator, settings, 1, 1, explorer.start, go_explore.resumed(connection, 1))
     go_explore.take_order(resumed, learning(1))
-    assert set(pressed) == {go_explore.learned_skills.together(learned)}
+    assert set(pressed) == {learned}
 
 
 @pytest.mark.parametrize("seed", SEEDS)
