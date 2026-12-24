@@ -147,7 +147,8 @@ def test_roads_know_the_shortest_way_from_every_place_they_pass():
     old = Roads([long, short], [[(spot(0), 0), (spot(5), 2), (spot(12), 10)], [(spot(5), 0), (spot(13), 2)]], room(3))
     assert old.near == {spot(12): 0, spot(13): 0, spot(5): 8, spot(0): 16}
     assert old.buttons(spot(0), 99) == b"aacd" and old.buttons(spot(0), 3) == b"aac" and old.buttons(spot(12), 9) == b""
-    assert old.entered == {room(3): 0, room(1): 8, room(0): 16} and old.share(spot(0)) == 1
+    assert old.entered == {room(3): 0, room(1): 8, room(0): 16}
+    assert [old.share(spot(x), room(0), room(3)) for x in (0, 5, 8, 12)] == [1, 0.5, 1, 0] and old.share(spot(5), room(1), room(3)) == 1 == old.share(spot(0), room(2), room(3))
 
 
 def test_on_an_old_road_the_way_through_the_room_gets_shorter_from_place_to_place():
@@ -155,6 +156,14 @@ def test_on_an_old_road_the_way_through_the_room_gets_shorter_from_place_to_plac
     old = Roads([Stretch(b"", (0, 0), b"aabbcccc")], [[(spot(4), 0), (spot(5), 2), (spot(6), 4), (spot(12), 8)]], room(3))
     way = errand(old)
     assert [way.near(spot(x), stand(x // WIDE)) for x in (4, 5, 6, 7, 0, 8)] == [2_000, 1_500, 1_000, 2_000, 3_000, 1_000]
+
+
+def test_the_next_room_is_nearer_than_the_far_side_of_the_one_before():
+    """P1's first whole turns (Dec 24): 1 -> 3 cost no more than 2 -> 3, so the far side of 1 looked nearer than 2, and 27M frames of trips stood still there."""
+    old = Roads([Stretch(b"", (0, 0), b"abcdefgh")], [[(spot(0), 0), (spot(4), 2), (spot(7), 4), (spot(8), 5), (spot(12), 8)]], room(3))
+    way = trips.Errand(room(3), {stand(0): trips.Ahead(200, 100, room(2), None), stand(1, 0): trips.Ahead(101, 100, room(3), None), room(2): trips.Ahead(100, 100, room(3), None)}, old, (), (), ())
+    on_her_way = [way.near(spot(0), stand(0)), way.near(spot(4), stand(0)), way.near(spot(7), stand(0)), way.near(spot(8), stand(2, 1))]
+    assert on_her_way == sorted(on_her_way, reverse=True) and on_her_way[2] > 100 == on_her_way[3] and not way.past(stand(1, 0), stand(0))
 
 
 def test_a_step_tells_with_what_she_set_out_and_with_what_she_got_there(corridor):

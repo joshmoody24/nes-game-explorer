@@ -47,12 +47,13 @@ class Roads:
             self.entered[room_of(place)] = max(frames, self.entered.get(room_of(place), 0))
             self.left[room_of(place)] = min(frames, self.left.get(room_of(place), frames))
 
-    def share(self, place):
-        """How much of the way through its room is still ahead of place: all of it, as far as anybody knows, beside the roads."""
-        room = room_of(place)
-        if place not in self.near or self.entered[room] == self.left[room]:
+    def share(self, place, start, end):
+        """How much of the way from room start to room end is still ahead of place: all of it, as far as anybody knows, beside the roads."""
+        here = self.near.get(place, self.entered.get(room_of(place)))
+        if here is None or start not in self.entered or start == end:
             return 1
-        return (self.near[place] - self.left[room]) / (self.entered[room] - self.left[room])
+        behind = self.entered.get(end, self.left[start])
+        return min(1, max(0, (here - behind) / (self.entered[start] - behind))) if self.entered[start] > behind else 1
 
     def buttons(self, place, steps):
         """What to press from place on, at most so many steps of it."""

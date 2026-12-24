@@ -159,7 +159,7 @@ def test_an_errand_says_how_far_everybody_with_a_known_way_is(monkeypatch):
     assert through.ways == {stand(2, 1): ahead(100, 100, 3), stand(2, 4): ahead(300, 300, 3), room(2): ahead(300, 300, 3), stand(1, 0): ahead(120, 20, 2), stand(1, 7): ahead(170, 70, 2),
                             room(1): ahead(170, 70, 2), stand(0): ahead(130, 10, 1), room(0): ahead(130, 10, 1)}
     near = lambda *there: through.near(None, stand(*there))
-    monkeypatch.setattr(roads.Roads, "share", lambda self, place: 1)
+    monkeypatch.setattr(roads.Roads, "share", lambda self, *_: 1)
     assert near(1, 0) == 120 and near(1, 5) == 170 and near(2, 9) == 300
     assert (through.needs, through.left, through.after) == (((0, 5), (1, 1)), ((0, 1), (1, 1)), ((1, 1),))
     along, _ = goals.errand_of(archive, None, goals.Leg(known[1], {AT: stand(0)}, {AT: stand(2, 1)}), known[:2], map)

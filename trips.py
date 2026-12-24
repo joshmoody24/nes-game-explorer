@@ -66,10 +66,15 @@ class Errand(NamedTuple):
         there = [step for step in self.planned if step[0] == stand] or [step for step in self.planned if step[0].room == stand.room]
         return there[0] if there else before or next(iter(self.planned), None)
 
-    def near(self, place, stand):
-        """The frames from there to goal, as far as anybody knows: the plan's price, less the part of the first step that an old road says is behind her."""
-        ahead = self.ahead(stand)
-        return ahead.price - ahead.first * (1 - self.roads.share(place))
+    def near(self, place, start):
+        """The frames from there to goal, as far as anybody knows, for a line whose step began at the stand start: the plan's price from start, less the part of that step
+        that an old road says is behind her. Not by the room she is in: a step may pass rooms, and the far side of the first would look nearer than the second (Dec 24)."""
+        ahead = self.ahead(start)
+        return ahead.price - ahead.first * (1 - self.roads.share(place, start.room, ahead.room))
+
+    def past(self, stand, start):
+        """Whether the way from stand is shorter than from the end of the step that began at start."""
+        return self.ahead(stand).price < self.ahead(start).price - self.ahead(start).first
 
 
 class Step(NamedTuple):
@@ -145,9 +150,10 @@ def trip(savers, errand, settings, most, seed):
             return room_of(archive.places[i]) == step.goal
         return there(errand, room_of(archive.places[i]), held(i))
     def stand(i):
-        place, where = archive.places[i], archive.steps.stands[i]
+        place, where = archive.places[i], steps[i].start
         return errand.near(place, where), -strength(archive.holdings[i], settings, errand), place, where
-    standing, steps = {i: stand(i) for i in world.starts}, {i: next_step(i) for i in world.starts}  # steps: save -> what its line is on
+    steps = {i: next_step(i) for i in world.starts}  # save -> what its line is on
+    standing = {i: stand(i) for i in world.starts}
     start = nearest = min(near for near, *_ in standing.values())
     pace = 1  # how many times what the way should take it takes so far, when somebody last got nearer: being stuck since says nothing about the way behind
     tries, turns, spent, frames, worked, brought, acquired, arrived = 0, Counter(), Counter(), Counter(), Counter(), Counter(), set(), []
@@ -171,14 +177,15 @@ def trip(savers, errand, settings, most, seed):
         tries, frames[step], acquired = tries + 1, frames[step] + cost, acquired | set(segment.acquired or ())
         spent[place, weakness] += cost
         turns[room, weakness] += cost
-        standing |= {i: stand(i) for i in came if room_of(archive.places[i]) in errand.ways}
-        if (now := min([nearest, *(standing[i][0] for i in came if i in standing)])) < nearest:
-            nearest, pace = now, max(1, sum(frames.values()) / (start - now))
         arrived = [i for i in came if there(errand, room_of(archive.places[i]), held(i))]
         did = [i for i in came if does(step, i)]
-        steps |= {i: next_step(i, step.sent) if i in did else step for i in came if i in standing}
+        onward = [i for i in came if room_of(archive.places[i]) in errand.ways]
+        steps |= {i: next_step(i, step.sent) if i in did or errand.past(archive.steps.stands[i], step.start) else step for i in onward}
+        standing |= {i: stand(i) for i in onward}
         if step.gained and (most_more := max((more(step, i) for i in came if room_of(archive.places[i]) == step.goal), default=0)) > 0:
             brought[step, most_more] += 1
+        if (now := min([nearest, *(standing[i][0] for i in came if i in standing)])) < nearest:
+            nearest, pace = now, max(1, sum(frames.values()) / (start - now))
         if did or arrived:  # who got to the goal past the next room has done this step too
             worked[step, supplies(held(max(did or arrived, key=lambda i: strength(held(i), settings, errand))), settings)] += 1
     best = max(arrived, key=lambda i: strength(archive.holdings[i], settings, errand), default=None)
@@ -186,13 +193,13 @@ def trip(savers, errand, settings, most, seed):
 
 
 def ahead(standing):
-    """Of (way to go, weakness, whose): those not outdone by another in both, the nearest first."""
-    best, found = None, []
-    for _, weakness, whose in sorted(standing):
-        if best is None or weakness < best:
-            best = weakness
-            found.append(whose)
-    return found
+    """Of (way to go, weakness, whose): those not outdone by another in both, the nearest first. Who is as near and as weak isn't outdone: rooms that a step passes can look the same."""
+    best, found = None, {}
+    for near, weakness, whose in sorted(standing):
+        if best is None or weakness < best[1] or (near, weakness) == best:
+            best = near, weakness
+            found[whose] = None
+    return list(found)
 
 
 def jiggled(buttons, rng):
