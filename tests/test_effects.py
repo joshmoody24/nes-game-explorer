@@ -1,9 +1,13 @@
+import os
+
 import numpy as np
 import pytest
 
 import effects
+from emulator import Emulator
 import explorers
-from controls import FRAMES_PER_STEP
+from controls import FRAMES_PER_STEP, actions
+from test_bare_ward import STATE, tried as real_try
 from listening import Experience
 
 HEALTH, ENERGY, CLOCK, SHOT, X, SIZE = 1000, 1001, 1002, 1003, 1004, 1100
@@ -134,3 +138,16 @@ def test_without_the_option_a_try_draws_and_lasts_as_before():
     doing = effects.Unwatched()
     assert [doing.lasts(step, 3) for step in range(5)] == [True] * 3 + [False] * 2 and not doing.holds_on() and not doing.probe_frames
     assert explorers.Settings().keep_going is False
+
+
+def test_a_real_tries_finds_are_where_its_buttons_lead_though_moments_were_played_again():
+    emulator, longer = Emulator(os.environ["QUICKNES_CORE"], explorers.ROM), 0
+    for seed in range(12):
+        segment = real_try(explorers.Settings(keep_going=True), seed)
+        longer += segment.frames > len(segment.actions) * FRAMES_PER_STEP
+        finds = {length: state for kept in segment.candidates.values() for state, length, *_ in kept}
+        emulator.load(open(STATE, "rb").read())
+        for step, press in enumerate(segment.actions, 1):
+            emulator.run(actions(True)[press], FRAMES_PER_STEP)
+            assert step not in finds or emulator.save() == finds[step]
+    assert longer

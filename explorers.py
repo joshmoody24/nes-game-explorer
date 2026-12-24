@@ -170,7 +170,8 @@ def explore(emulator, rng, settings, known, experience, start, start_state, star
     choices = pickable(buttons)
     inherited = np.zeros(choices) if start_style is None else np.resize(style_values(start_style), choices)
     style = inherited + rng.normal(0, GAME.style_mutation, choices)
-    doing = effects.Effects(emulator, start_state, start_memory, hoarded | among(player_indices(settings.player_bytes), len(start_memory)), experience, rng) if settings.keep_going else effects.Unwatched()
+    hers = hoarded | among(player_indices(settings.player_bytes), len(start_memory))
+    doing = effects.Effects(emulator, start_state, start_memory, hers, experience, rng) if settings.keep_going else effects.Unwatched()
     steps, presses = drawn_try(rng, odds_of(style), settings, doing.holds_on)
     stale = 0
     idle_steps = 0
