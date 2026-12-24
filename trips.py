@@ -133,7 +133,7 @@ def trip(savers, errand, settings, most, seed):
         told = jiggled(errand.roads.buttons(spot, settings.steps_per_segment * GAME.long_try_factor), rng) if spot in errand.roads.near and rng.random() < 0.5 else None
         finds, segment = world.one_try(i, rng, told or None)
         room, step = room_of(archive.places[i]), (room_of(archive.places[i]), errand.next_room(spot))
-        came = {find.index: find for find in finds if not archive.respawned[find.index] and stands(errand, room, room_of(archive.places[find.index]), archive.holdings[find.index])}
+        came = {find.index: find for find in finds if GAME.alive(find.memory) and not archive.respawned[find.index] and stands(errand, room, room_of(archive.places[find.index]), archive.holdings[find.index])}
         further = [find for find in came.values() if room_of(archive.places[find.index]) != room or room == errand.goal]
         for find in further:
             if not marks.lasts(emulator, find.state, GAME.alive):  # she was dead or gone 3 s later

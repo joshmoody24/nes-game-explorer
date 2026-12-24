@@ -114,11 +114,14 @@ def errand_of(archive, settings, leg, known, map_):
 
 
 def who_goes(archive, settings, needs, errand):
-    """The savers of a leg: whoever meets its needs, somewhere on a known way: the strongest, of equals the nearest. Who would be dead 3 s later stays at home."""
+    """The savers of a leg: whoever meets its needs, somewhere on a known way: the strongest, of equals the nearest.
+    Who can go by an old road goes before all others. Who would be dead 3 s later stays at home."""
     listed, wanted, emulator = hoard.entries(archive.hoard_list), cards.without_room(needs), workers.emulator()
     holds = lambda i: {thing: plan.amount(thing, archive.holdings[i][listed.index(thing)]) for thing in wanted}
     able = [(-trips.strength(archive.holdings[i], settings, errand), errand.near(errand.spot(place)), i) for place, standing in archive.index.items()
             if places.room_of(place) in errand.ways for i in standing if cards.is_met(wanted, holds(i))]
+    # A room's crossings are also those of saves that came from beyond and hopped back: 310 tries left 10,-6 upwards in P1's shaft, none had come from below (Dec 24).
+    able = [one for one in able if places.room_of(archive.places[one[2]]) in errand.roads.entered] or able
     fit = (i for *_, i in sorted(able) if marks.lasts(emulator, archive.state(i), GAME.alive))
     return [trips.Saver(archive.places[i], archive.state(i), archive.holdings[i], archive.positions[i], archive.styles[i], archive.looks.of(i), archive.copy_kinds[i], i, b"")
             for i in itertools.islice(fit, ARRIVALS)]
