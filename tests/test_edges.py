@@ -428,3 +428,13 @@ def test_how_far_the_unknown_side_is_in_places():
     assert [nes.places_to_side(place, side) for side in (right, left, down)] == [12, 3, 0]
     assert nes.places_to_side(nes.scroll_place((256 + 16 * 3, 0), 0.5), left, 0.5) == 6
     assert nes.places_to_side(("screen", 3, 4), right) == 0 < nes.places_to_side(arrival(1, 2, ("room", 0, 0)), left) == 15
+
+
+def test_a_room_that_couldnt_say_lets_the_others_have_as_much_first():
+    """However many got out of it."""
+    goal = ("room", BEHIND, 0)
+    room = lambda tries, **more: edges.Room(None, frozenset(), (), tries=tries, spent=tries * 800, **more)
+    asked = lambda tries: room(tries, wins=[None] * (tries // 10), got_out=True, again={goal: 2 * tries})
+    others = {SOLID: room(50), OPEN: room(0)}
+    assert edges.cheapest({LOCKED: asked(100)} | others)[0] == LOCKED and edges.cheapest({LOCKED: asked(20_000)} | others)[0] == OPEN
+    assert edges.cheapest({LOCKED: dataclasses.replace(asked(20_000), again={})} | others)[0] == LOCKED

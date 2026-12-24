@@ -142,8 +142,9 @@ class Room:
     tries_before: int = 0  # in earlier askings
 
     def likely(self):
-        """The frames until it has an answer, were its next win one batch away: what brings nothing gets dearer by itself."""
-        return price(self.tries + BATCH, len(self.wins) + 1, self.spent / self.tries if self.tries else None)
+        """The frames until it has an answer, were its next win one batch away: what brings nothing gets dearer by itself. Asked and nothing to say, it takes as much again as
+        it has had: by its wins alone one door that couldn't say took 94M of 100M frames, and 109 of 131 rooms weren't asked (Dec 24)."""
+        return max(self.spent if self.again else 0, price(self.tries + BATCH, len(self.wins) + 1, self.spent / self.tries if self.tries else None))
 
     def left(self):
         """What a later asking goes on from: numbers, and names of rooms and of hoard entries."""
@@ -250,6 +251,7 @@ def asked(rooms, at_frames, seed, most_frames, map_, say):
                     room.again[goal] = 2 * room.tries
                     continue
                 room.known |= {goal}
+                room.again.pop(goal, None)
                 room.answered.append(goal)
                 room.held_all_along += [win for win in room.wins if win.where == goal and answer.said == HELD]
                 room.wins = [win for win in room.wins if win.where != goal]

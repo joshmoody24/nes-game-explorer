@@ -8,7 +8,7 @@ beside a stored run: files are only read, and nothing lent leaves the process it
 {byte: [values]}; each try is lent from one of them.
 
 One way of asking for every question: a try is lent a share of the things. When it gets there they are put back by halves, the same buttons
-pressed, until nothing more can go. What many saves needed, and the least of it that did, is then lent alone on fresh buttons, the same copies
+pressed, until nothing more can go. What many saves needed, and as much of it as did for half of them, is then lent alone on fresh buttons, the same copies
 unchanged beside it: a row names an amount only by the tries that had that much.
 Saves that hold different amounts of a thing would answer different questions, so copies can be put at one level first (Question.level); without a level,
 ask only saves that lack the thing.
@@ -83,7 +83,7 @@ class Win(NamedTuple):
 
 class Maybe(NamedTuple):
     """Something that, lent alone, got her there more often than nothing did."""
-    lent: dict  # {byte: the value nearest to her own that did for some win}, and all that was lent here
+    lent: dict  # {byte: a value that did for half the wins}, and all that was lent here
     votes: int  # saves that needed it, of those that got there
     saves_for: int  # that got there more often with it: tries from one save are no more than one witness
     saves_against: int
@@ -222,13 +222,15 @@ def beside_nothing(question, seed, things, tries, asking, k):
 
 def suspects(wins):
     """What to lend alone: the bytes that most saves needed, then what most of the rest did, NEEDS at most. Things needed together stay together,
-    unless they were needed with others too. [({byte: the value nearest to her own that did}, the wins it accounts for)]"""
+    unless they were needed with others too; what most of the wins it accounts for needed beside it is lent with it. [({byte: the value that did for half of them}, those wins)]
+    The least that did for anybody, of the least that all needed, said nothing at a red door: 5 missiles without the energy to stand there, 3 of 20,800, where the asking had got 135 through (P1, Dec 24)."""
     out, rest = [], [win for win in wins if win.needed]
     while rest and len(out) < NEEDS:
         sets = {frozenset(a.needed) & frozenset(b.needed) for a, b in itertools.combinations_with_replacement(rest, 2)} - {frozenset()}
         explains = {some: [win for win in rest if some <= win.needed.keys()] for some in sets}
         best = max(sets, key=lambda some: (len({win.start for win in explains[some]}), len(explains[some]), len(some), sorted(some)))
-        out.append(({byte: min((win.needed[byte] for win in explains[best]), key=lambda had: abs(had[2] - had[0]))[2] for byte in sorted(best)}, explains[best]))
+        needing = {byte: [win.needed[byte] for win in explains[best] if byte in win.needed] for byte in sorted(set().union(*(win.needed for win in explains[best])))}
+        out.append(({byte: sorted(had, key=lambda one: abs(one[2] - one[0]))[(len(had) - 1) // 2][2] for byte, had in needing.items() if 2 * len(had) > len(explains[best])}, explains[best]))
         rest = [win for win in rest if win not in explains[best]]
     return out
 

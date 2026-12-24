@@ -159,7 +159,7 @@ def test_where_nobody_holds_less_a_need_is_marked_unchecked():
 
 def test_each_named_thing_says_for_itself_whether_it_was_checked():
     """The poorest save of the run stands elsewhere, so all are lowered to less junk than anybody here holds: a false need, and nobody can gainsay it."""
-    beside = [2, 2, 3, 5] * 5
+    beside = [2, 2, 2, 5] * 5
     own = {SHOTS: [0, 3, 1, 4] * 5, FRAGILE: beside, BESIDE: beside}
     maybe, = asked(lambda m: m[SHOTS] >= 5 and m[FRAGILE] >= m[BESIDE], "opens", ({SHOTS: np.array([99]), FRAGILE: np.array([9])},), own=own, level={SHOTS: 0, FRAGILE: 0}).maybes
     assert maybe.lent == {SHOTS: 5, FRAGILE: 2} and maybe.held_less == {SHOTS: 20, FRAGILE: 0} and maybe.through_as_they_are == {SHOTS: 0, FRAGILE: 0}
@@ -209,9 +209,18 @@ def test_one_lucky_time_doesnt_make_a_save_one_that_needs_nothing():
     assert not dreams.opens_by_itself(wins) and dreams.opens_by_itself([win._replace(needed={}) if win.start < 2 else win for win in wins])
 
 
-def test_an_amount_is_the_nearest_to_her_own_that_did():
+def test_what_a_way_nearly_always_took_is_lent_with_what_it_always_took():
+    """Without strength she falls before the door is open: few got through without, and never on others' luck."""
+    need = lambda **more: {SHOTS: (0, 99, 5)} | {{"key": KEY, "bomb": BOMB}[name]: (0, 9, value) for name, value in more.items()}
+    wins = [dreams.Win(k, True, had, False) for k, had in enumerate([need(key=2)] * 4 + [need(key=1, bomb=1)] * 2 + [need(key=3), need()])]
+    assert dreams.suspects(wins) == [({SHOTS: 5, KEY: 2}, wins)]
+    row = asked(lambda m: m[SHOTS] >= 5 and m[LUCK] % 16 < 4 * m[KEY], "opens", ({SHOTS: np.array([99]), KEY: np.array([4])},), level=EMPTY, most=2_000)
+    assert named(row) == [{SHOTS, KEY}]
+
+
+def test_an_amount_is_one_that_did_for_half_of_them():
     wins = [dreams.Win(k, True, {SHOTS: (0, 99, least), KEY: (9, 0, 9 - least)}, False) for k, least in enumerate([6, 5, 9])]
-    assert dreams.suspects(wins) == [({SHOTS: 5, KEY: 4}, wins)]
+    assert dreams.suspects(wins) == [({SHOTS: 6, KEY: 3}, wins)]
 
 
 @pytest.mark.parametrize("seed", range(1, 9))
