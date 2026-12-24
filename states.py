@@ -38,9 +38,11 @@ _decompressors = _Decompressors()
 
 
 def use(connection):
-    """The database dictionaries are kept in (default: facts.DATABASE, opened when first needed)."""
-    global _connection
-    _connection = connection
+    """The database dictionaries are kept in (default: facts.DATABASE, opened when first needed). Another one gets a packer of its own: a state
+    packed with a dictionary that its database lacks can't be read again."""
+    global _connection, _packer
+    if connection is not _connection:
+        _connection, _packer = connection, _Packer()
 
 
 def _reader():
@@ -52,9 +54,10 @@ def _reader():
 
 
 def _database():
+    global _connection
     with _lock:  # the viewer unpacks from several threads
         if _connection is None:
-            use(facts.connect(check_same_thread=False))
+            _connection = facts.connect(check_same_thread=False)
     return _connection
 
 
@@ -92,7 +95,7 @@ class _Packer:
 
     def _start(self):
         """Goes on from what the database holds: its newest dictionary, and a sample of its live states."""
-        newest = _database().execute("SELECT data FROM dictionaries ORDER BY rowid DESC LIMIT 1").fetchone()
+        newest = _database().execute("SELECT data FROM dictionaries ORDER BY trained_at DESC LIMIT 1").fetchone()
         self._adopt(zstd.ZstdCompressionDict(newest[0]) if newest else None)
         rows = [row for row, in _database().execute("SELECT rowid FROM states")]
         self.seen = len(rows)

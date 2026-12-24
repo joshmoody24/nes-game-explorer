@@ -41,8 +41,8 @@ from replay import SMALL_TABLES
 
 # Attributes older starts hold that later code dropped, by Archive field ("archive": its own).
 GONE = {"attention": ("found", "took_over"), "crowds": ("live_at", "tried_at", "entries_of_group", "stood", "pair_tries", "pairs_of", "room_group_numbers",
-                                                          "room_group_of", "room_of_group"),
-        "archive": ("thin_grain", "gear_verdicts")}
+                                                          "room_group_of", "room_of_group", "saves_at"),
+        "looks": ("counts",), "archive": ("thin_grain", "gear_verdicts")}
 PLAYED_AT_ONCE = 200  # saves a job plays before it hands the rest of its branch back, so a long branch spreads over the pool
 
 
@@ -182,7 +182,6 @@ def extract(source, run, frames, path, processes=8, like=None):
     try:
         with closing(sqlite3.connect(f"file:{source}?mode=ro", uri=True)) as full, closing(facts.connect(cut_file)) as cut:
             states.use(cut)
-            states._packer = states._Packer()  # its dictionary was in the last start's cut
             cut_at(full, cut, run, frames)
             say(f"cut at {frames:,} frames: {cut.execute('SELECT count(*) FROM saves').fetchone()[0]:,} saves")
             if like:
@@ -354,7 +353,6 @@ def alone_then(source, run, frames, room, start, at, path, processes=8):
         for table in ("saves", "retirements", "labels"):
             readable(full, run, table)
         states.use(target)
-        states._packer = states._Packer()
         near = " AND ".join(f"l.{name} = {int(value)}" for name, value in zip(("area", "map_y", "map_x"), room) if value is not None)
         there = full.execute(f"SELECT s.row, s.x, s.y, s.style FROM labels l JOIN saves s USING (run, row) LEFT JOIN retirements r ON r.run = s.run AND r.row = s.row "
                              f"WHERE l.run = ? AND {near} AND s.found_at_frames <= ? AND (r.at_frames IS NULL OR r.at_frames > ?) ORDER BY s.row",

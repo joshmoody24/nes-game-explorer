@@ -96,16 +96,12 @@ def unfoldable(*_, **__):
 
 def assert_kept_equals_scanned(archive):
     """What a watcher keeps to save a scan of every save is what the scan gives."""
-    crowds = archive.crowds
-    scanned = Counter(crowds.group_of[i] for i in np.flatnonzero(archive.active.view()).tolist())
-    assert {group: count for group, count in crowds.saves_at.items() if count} == scanned
     live = np.flatnonzero(archive.active.view()).tolist()
     assert {place: at for place, at in archive.index.items() if at} == {place: [i for i in live if archive.places[i] == place] for place in archive.places.at(live)}
     assert archive.history.item_sets == {items for _, items in archive.history.seen}
 
 
 ALL_SAVES = ("active", "alive")  # whether each save made is live: kept for all of them
-PER_GROUP = ("saves_at", "counts")
 
 
 def assert_holds_live_saves_only(archive):
@@ -115,7 +111,7 @@ def assert_holds_live_saves_only(archive):
     live = np.flatnonzero(archive.active.view()).tolist()
     for owner in (archive, archive.states, *archive.watchers()):
         for name, value in vars(owner).items():
-            if isinstance(value, Column) and len(value) == len(archive.places) and name not in ALL_SAVES + PER_GROUP:
+            if isinstance(value, Column) and len(value) == len(archive.places) and name not in ALL_SAVES:
                 assert value.indices().tolist() == live, f"{type(owner).__name__}.{name} holds retired saves"
     paths = [archive.paths[i] for i in live if archive.paths[i] is not None]
     assert len(archive.routes.tail) == len(archive.routes.subtree(paths)[0].tail)
