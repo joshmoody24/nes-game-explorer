@@ -13048,3 +13048,39 @@ Do tries that drop their line's button habits kill Ridley sooner, or cost kills?
 - **No harm shown, which is not "no harm".** At the Lost Woods twice as slow would have shown 84% of the time, so by the marks it isn't twice as slow there. **First shaft and lava: unknown**, main itself passed 2 of 41 and 1 of 24 forks. For all three together, "not 1.5 times as slow" can't be said (53%; the marks ask 80%).
 - **It stays off, and these duels aren't looked at again.** The next check, and measuring main's true rates before it, are POSTPONED: learned actions may replace the option. Nobody start them.
 - The suite's own bar covers all three spots at once, so its table is stricter: the smallest slowdown the Lost Woods could have shown is 2.3x there.
+
+## Errands' extra saves, asleep or awake: neither will do yet (Dec 23 ~19:00; tag: pretend games, 200 to 400 fresh seeds an arm, all beside --item-age; a look at the real start, 6M frames an arm; branch errands-sleep, not merged; ~/metroid-work/errands/HANDOVER.md, MARKS-MEND.md)
+
+Built: `--errands` alone keeps, beside today's saves, every one that nobody at its place matches in some proven supply; ordinary tries start only from the ones today's rule would have left ("asleep"). `--keep-unmatched` is gone. Middle number of tries (never won); empty: still being played:
+
+| world | games | today | --proven-health | errands, today's keep rule | errands, extras asleep | errands, extras awake | awake over today's keep rule, p |
+|---|---|---|---|---|---|---|---|
+| BOSS_FLAG | 400 | 65 | 47 | 43 | 42 | 46 | 1.07x, 0.07 |
+| BOSS_FLAG_UNLISTED | 400 | 241 | 436 | 378 | 386 | 375 | 0.99x, 1 |
+| BOSS_FLAG_UNLISTED_NO_JUNK | 400 | 426 (1) | 426 (1) | 398 | 385 | 358 | 0.90x, 0.2 |
+| BOSS_PAYS | 400 | 70 | 50 | 46 | 45 | 59 | 1.28x, 0.0001 |
+| BOSS_PAYS_NO_JUNK | 400 | 50 | 50 | 48 | 49 | 62 | 1.28x, 5e-06 |
+| DEAD_END | 400 | 1,902 (41) |  | 1,960 (47) | 1,960 (47) |  |  |
+| FAR_FRONT | 400 | 874 | 874 | 886 | 886 | 886 | the same |
+| FAR_KEY | 400 | 61 | 61 | 62 | 63 | 82 | 1.31x, 1e-09 |
+| FEW_BEHIND_MANY | 200 | 9,018 (39) |  | 4,056 (4) | 4,078 (3) |  |  |
+| LIFT | 200 |  |  | over 16,000 (196) | over 16,000 (185) | 742 | 0.05x, 4e-70 |
+| NO_DEAD_END | 400 | 113 | 113 | 122 | 122 | 122 | the same |
+| SHOT_DOOR | 400 | 484 | 484 | 246 | 256 | 247 | 1.00x, 0.4 |
+| SHOT_DOOR_JUNK | 400 | over 4,000 (397) | 434 | 262 | 258 | 259 | 0.99x, 1 |
+| STARVED_RESTART | 200 | over 8,000 (146) |  | over 8,000 (154) | over 8,000 (159) |  |  |
+| STRONG_BOSSES | 400 | 203 | 203 | 199 | 198 | 348 | 1.75x, 5e-73 |
+| STRONG_FAR | 400 | 436 | 436 | 428 | 457 | 604 | 1.41x, 6e-41 |
+| STRONG_FIRST | 400 | 328 (2) | 328 (2) | 292 (1) | 289 (1) | 319 | 1.09x, 0.1 |
+| TWO_BOSSES | 400 | 150 | 150 | 142 | 153 | 216 | 1.53x, 7e-28 |
+| WEAK_FIRST | 400 | 1,701 (88) | 1,701 (88) | 1,003 (29) | 1,282 (37) | 1,950 (74) | 1.94x, 1e-11 |
+
+- **Asleep: no loss but a small one** (STRONG_FAR 1.07x, p 0.0007, the only one under 0.05/19). TWO_BOSSES 1.08x, p 0.07. WEAK_FIRST on 1,200 more seeds: 1,264 against 1,118, p 0.19; a loss of 1.14x would have shown. What is left seems to come from sleeping saves asking for errands: with only the foremost asking, TWO_BOSSES and STRONG_FAR came out even.
+- **But asleep it hardly does what it is for.** LIFT is made with the fault of Kraid's lift: the weak ahead hold one item the strong can't get. Won in 200 games: today's keep rule 4, asleep 15 (p 0.012, the mark was 0.01: missed), awake 200. Beyond the lift the strong are extra ones at every place, ordinary tries skip them, and errands move them too seldom.
+- **Awake costs** up to 1.9x where the weak hold the right items (WEAK_FIRST, STRONG_BOSSES, TWO_BOSSES, STRONG_FAR, FAR_KEY, BOSS_PAYS).
+- **Two lift worlds before it were wrong** and don't count, the 84 games of the entry above among them: the weak could go back, eat, and come strong with the item. Look at who wins, and how, before a pretend world is scored.
+- **Tried, dropped:** extra saves awake, on ground as old as the room is for somebody as strong: LIFT 668 tries, FAR_KEY even, but STRONG_FAR 1.77x and TWO_BOSSES 1.32x.
+- **A new foremost save used to begin at 0 tries** where the one it displaced stays on: 3,906 of 25,326 on P1's saves. It takes the tries over now; then the foremost are exactly today's saves at 635 of 635 places (today's rule with proven supplies first).
+- **The real start, without --proven-stays:** energy and missiles proven, nothing else. Strong lines pressed again: 20 of 30 finds kept in the lift's column, 10 of 30 by today's rule. 724 of 3,772 errands began from sleeping saves, 0 of 8,084 ordinary tries. Live saves 202,829 against 187,372. Speed not judged (45,000 against 82,000 frames a second on a busy machine, my counting inside).
+- **A junk supply:** on P1's saves energy and missiles give 2.20x the live saves; one more listed byte wrongly proven, 12 tried, 2.20-2.37x. The bytes --proven-stays let in (1004, 1020) aren't listed there. TWO_BOSSES with two junk bytes proven: 144 to 207 tries without the rule, 150 to 193 with it, live saves 117 to 223.
+- **A limit of errands:** a room that only richer saves have entered counts as locked, so nobody poorer is sent there.
