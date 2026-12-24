@@ -10,6 +10,7 @@ move to the bottom with the date.
 
 Each moved code without changing how a run plays or what it keeps. Josh needn't approve them beforehand; they stay here until he has seen them.
 
+- **Dec 24: a run now writes down when a save came after a death in its own try** (`respawned` = 2; before, every save after any death on its line said 1). A second death looked like a road back home, and the planner being built believed it. How a run plays is the same (refA, refB). Older files still open, but can't say it for their old saves.
 - **Dec 24: she can be asked what a lock needs, in throwaway copies (`dreams.py`), also with nothing named (`edges.py`).** Copies of real saves are lent things and press random buttons; what got them through is cut down to the least that will do and tried again on fresh buttons.
   - *Not only moved:* it is new, two tools beside the explorer. No run uses them yet, how a run plays is the same (refA, refB), and nothing lent can get into a save.
   - *Knows little yet:* **it often answers "nobody got out" or "can't say" where there is a lock.** One junk thing that harms her when she has much of it hides every lock, and so does a little luck at the door. What it does name is a "maybe" and can be wrong; the row says for each thing whether any real save could have shown it wrong.
