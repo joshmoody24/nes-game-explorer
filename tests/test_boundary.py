@@ -7,7 +7,7 @@ import pytest
 
 GENERIC = [*Path(".").glob("*.py"), *Path("viewer").glob("*.py")]
 GAMES = {folder.parent.name for folder in Path(".").glob("*/cases.py")}
-TOOLS = {"asked", "fork", "known_starts", "lanes", "links", "pack_facts", "played", "playthrough", "ratchets", "refcheck", "run", "run_progress", "starts", "suite", "suite_fork", "trial", "trial_fork", "verdict", "wall", "write_budget", "checks", "viewer"}
+TOOLS = {"asked", "dreams", "edges", "fork", "known_starts", "lanes", "links", "pack_facts", "played", "playthrough", "ratchets", "refcheck", "run", "run_progress", "starts", "suite", "suite_fork", "trial", "trial_fork", "verdict", "wall", "write_budget", "checks", "viewer"}
 CORE = sorted({path.stem for path in Path(".").glob("*.py")} - TOOLS)
 MUST_NOT_KNOW = {
     "cards": {"archive", "choice", "emulator", "explorers", "facts", "places"},
@@ -16,6 +16,8 @@ MUST_NOT_KNOW = {
     "listening": {"archive", "choice", "explorers", "facts", "keep", "places"},
     "game_position": {"archive", "choice", "explorers", "facts", "hoard", "keep", "places"},
     "moment": {"archive", "choice", "facts", "finds", "journal", "replay", "states"},
+    "dreams": {"archive", "finds", "go_explore", "journal", "replay"},
+    "edges": {"archive", "finds", "go_explore", "journal", "replay"},
     "keep": {"archive", "choice", "emulator", "explorers", "facts", "states"},
     "history": {"archive", "choice", "emulator", "explorers", "facts", "states"},
     "choice": {"archive", "emulator", "explorers", "facts", "states"},

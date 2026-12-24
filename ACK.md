@@ -10,6 +10,10 @@ move to the bottom with the date.
 
 Each moved code without changing how a run plays or what it keeps. Josh needn't approve them beforehand; they stay here until he has seen them.
 
+- **Dec 24: she can be asked what a lock needs, in throwaway copies (`dreams.py`), also with nothing named (`edges.py`).** Copies of real saves are lent things and press random buttons; what got them through is cut down to the least that will do and tried again on fresh buttons.
+  - *Not only moved:* it is new, two tools beside the explorer. No run uses them yet, how a run plays is the same (refA, refB), and nothing lent can get into a save.
+  - *Knows little yet:* **it often answers "nobody got out" or "can't say" where there is a lock.** One junk thing that harms her when she has much of it hides every lock, and so does a little luck at the door. What it does name is a "maybe" and can be wrong; the row says for each thing whether any real save could have shown it wrong.
+  - *Held back:* a cure exists, 12 lines, but it also gave some wrong answers. Real play decides whether it's needed (IDEAS).
 - **Dec 24: after each chunk a run says what it is losing (`held.py`).** How many live saves hold each thing, beside the most that ever did; "NEARLY GONE" where under a tenth is left. Before, such losses were found late and by hand.
   - *Not only moved:* it is new. It only prints and writes its table into the run's result (up to 0.45 MB); how a run plays is the same (refA, refB). It adds up to 7 s a chunk on the biggest run.
   - *Doesn't watch:* single rooms, three items held together, amounts of energy or missiles that lie between two doublings.

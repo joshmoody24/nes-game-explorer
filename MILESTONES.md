@@ -168,3 +168,7 @@ GA1 (previous best) killed Ridley at ~5.1B. Kept ~16K live saves v the control's
     as stalled, and resumed at 16:13 from the same archive because its Ice Beam holders had been found near the way to him; its workers went 10, 3, 4, 10 and its cores changed. That choice to resume, and the cores,
     are people's; the way through his door and the fight are the run's.
   - **Not both bosses in one save:** this line has Ridley alive. P1's Ridley-killers (2,212M) are another line. Tourian needs both. One run.
+- **Dec 24 08:36 MST: the goal loop runs once from end to end in real Metroid.** In a fork of P1 at 583M frames `--goals` picks a place behind a red door, plans the way, sends ten saves a turn, raises the price after each failure,
+  and at its 11th turn opens the door, 359M frames after the fork; the crowd plays on behind it (56 live saves). Killed once in a turn and resumed: archive and plan the same. Rival, the same ten savers with no plan: 0 of 12 at the door, against 5 and 8 of 12 by plan.
+  - **Handed to her:** what the red doors need (rows of an earlier dream) and the buttons for firing a missile. So it shows walking by plan, not finding the plan.
+  - One run, one seed. P1 by itself took 381M from there, one seed too: nothing about faster yet. She arrived with 2 energy. (metroid-work/first-goals-run/, branch goals-run a54fd79, not on main)
