@@ -47,6 +47,13 @@ def test_a_module_doesnt_import_what_it_must_not_know(module):
     assert MUST_NOT_KNOW[module] & set(imported(Path(f"{module}.py"))) == set()
 
 
+@pytest.mark.parametrize("path", sorted(map(str, [*GENERIC, *Path("tests").glob("*.py")])))
+def test_no_name_is_defined_twice_in_a_file(path):
+    """The first is lost without a word: a merge left two tests twice (Dec 23), and two different ones by one name would have hidden one."""
+    names = [node.name for node in ast.parse(Path(path).read_text()).body if isinstance(node, ast.FunctionDef | ast.ClassDef)]
+    assert {name for name in names if names.count(name) > 1} == set()
+
+
 def test_the_page_names_every_module_and_no_file_that_is_gone():
     named = set(re.findall(r"`(\w+)\.py`", Path("ARCHITECTURE.md").read_text()))
     modules = {path.stem for path in Path(".").glob("*.py")}
