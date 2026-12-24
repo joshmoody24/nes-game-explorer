@@ -13167,3 +13167,6 @@ Every save made at 1 place in 100 (P1, OR3: 200) through main's rule, in order. 
 - **What it doesn't mend:** Kraid's lift. There the weak save has more room for missiles, which is an item, and items still come first.
 - **Metroid's energy isn't an amount as listed:** byte 263 has tanks in the upper four bits and tens in the lower, so 99 energy reads 9 and 100 reads 16. In a sum with missiles one missile weighs as much as 10 energy.
 - **A fork plays by main's rule until its hoard list is first relearned** (1M frames, later with many saves): a start's list has no marks.
+- **Found in review, mended (7575642):** tries under way when energy became proven let dying saves in for good, reading 990; so did saves taken over from a run whose list was marked. Now one function says what a save holds of a proven supply, what lasts
+  (listening.lasting_holdings), and every way into the archive reads by it or was asked by Refills. The count above was made before that mend.
+- **Two reads stay raw.** The find "the game is beaten": it is taken only when the game goes on by itself and ignores every button (from reading; not tested). And what a try's start holds, for Refills: a dying start's false energy counts as held already, but it lasts one step.
