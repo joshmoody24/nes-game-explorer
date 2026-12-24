@@ -5,7 +5,7 @@ START 5
 20
 # The start. Hearts left: energy. Shots right: 3
 120
-UP 61
+UP 62
 70
 UP 8
 # Two boxes of shots, 5 each
@@ -17,10 +17,10 @@ RIGHT 57
 40
 DOWN 74
 LEFT 28
-DOWN 19
+DOWN 20
 70
 DOWN 56
-RIGHT 65
+RIGHT 66
 70
 RIGHT 8
 # Spikes and a walker: both hurt
@@ -39,12 +39,12 @@ B 4
 22
 B 4
 82
-UP 19
+UP 20
 70
 UP 8
 # Boss 1: 5 shots
 UP 18
-117
+118
 B 4
 172
 B 4
@@ -57,12 +57,12 @@ B 4
 22
 # Boss 1 is dead, for good
 120
-DOWN 52
+DOWN 53
 70
 DOWN 28
 RIGHT 13
 DOWN 28
-RIGHT 52
+RIGHT 53
 70
 RIGHT 8
 # Water: she can't cross it yet
@@ -70,12 +70,12 @@ RIGHT 8
 RIGHT 52
 DOWN 65
 50
-UP 87
+UP 88
 70
 UP 8
 RIGHT 18
 UP 48
-RIGHT 47
+RIGHT 48
 70
 RIGHT 8
 UP 16
@@ -91,19 +91,19 @@ DOWN 45
 20
 UP 30
 40
-DOWN 15
+DOWN 16
 70
 DOWN 56
-LEFT 65
+LEFT 66
 70
 LEFT 60
 DOWN 22
 # With the boots she walks over the water
 40
-DOWN 39
+DOWN 40
 70
 DOWN 56
-LEFT 65
+LEFT 66
 70
 LEFT 9
 # A room to rest: shots and hearts
@@ -116,7 +116,7 @@ LEFT 57
 UP 73
 RIGHT 57
 DOWN 32
-RIGHT 37
+RIGHT 38
 70
 RIGHT 85
 # A wall that grows back 3 seconds after a shot
@@ -127,14 +127,14 @@ B 4
 60
 B 4
 22
-RIGHT 40
+RIGHT 41
 70
 RIGHT 8
 # Boss 2: 6 shots, moves both ways
 DOWN 48
 RIGHT 20
 UP 2
-138
+139
 B 4
 53
 B 4
@@ -152,23 +152,23 @@ B 4
 DOWN 16
 LEFT 15
 UP 48
-LEFT 18
+LEFT 19
 70
 LEFT 11
 B 4
 32
 LEFT 50
-UP 61
+UP 62
 70
 UP 56
-LEFT 65
+LEFT 66
 70
-LEFT 125
+LEFT 126
 70
 LEFT 60
 # The start again: the way down is the last door
 60
-DOWN 61
+DOWN 62
 # Both bosses dead: the last door opens
 260
 DOWN 123

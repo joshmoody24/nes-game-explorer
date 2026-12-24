@@ -94,15 +94,25 @@ static void blank(void) {
     wait_frame();
 }
 
+static void set_scroll(void) {
+    REG(0x2005) = scroll_x;
+    REG(0x2005) = scroll_y;
+    PPUCTRL = 0x80 | screen;
+}
+
 static void draw_cells(unsigned char on) {
     static unsigned char row, k;
+    wait_frame();
     PPUADDR = 0x20 + (on << 2);
     PPUADDR = 0;
     for (row = 0; row < 240; row += 16) {
         draw_row(cells + row);
         draw_row(cells + row);
     }
-    for (k = 0; k < 64; ++k) PPUDATA = (room & 3) * 0x55;
+    if (SLOW_DRAWING) wait_frame();
+    row = (room & 3) * 0x55; /* one of the four colour sets for the whole room */
+    for (k = 64; k; --k) PPUDATA = row;
+    set_scroll();
 }
 
 static void set_cell(unsigned char at, unsigned char what) {
@@ -119,9 +129,7 @@ static void set_cell(unsigned char at, unsigned char what) {
     PPUADDR = address & 0xFF;
     PPUDATA = what;
     PPUDATA = what;
-    REG(0x2005) = scroll_x;
-    REG(0x2005) = scroll_y;
-    PPUCTRL = 0x80 | screen;
+    set_scroll();
 }
 
 static void set_all(unsigned char from, unsigned char to) {
