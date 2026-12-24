@@ -14,9 +14,12 @@ import goals
 import places
 import plan
 import replay
+import roads
 import trips
 import workers
+from archive import Archive
 from cards import AT, Card
+from states import Store
 from test_replayed_equals_live import SEEDS, X, Killed, Script, assert_same_archive, begun
 
 FRAMES = 1_000  # of each made-up trip
@@ -24,19 +27,18 @@ room = lambda x: ("room", x, 0)
 
 
 def made_up_trip(killed_at=None):
-    def trip(savers, stops, settings, most, seed):
-        """Now and then an arrival, at any of the stops: the saver's own state, its player elsewhere."""
+    def trip(savers, errand, settings, most, seed):
+        """Now and then an arrival: the saver's own state, its player elsewhere."""
         luck = np.random.default_rng(seed)
         if killed_at and tuple(seed[:2]) == killed_at:
             raise Killed
-        came = int(luck.integers(0, len(stops)))
-        if not came:
-            return trips.Trip(1, (FRAMES,) + (0,) * (len(stops) - 2), 0, None, [])
-        saver, x = savers[int(luck.integers(len(savers)))], stops[came].room[1]
+        saver, x = savers[int(luck.integers(len(savers)))], errand.goal[1]
+        begun_at = places.room_of(saver.place)
+        step, there = (begun_at, errand.next_room(errand.spot(saver.place))), luck.random() < 0.3
         memory = np.frombuffer(saver.state, np.uint8).copy()
         memory[X] = 4 * x
-        return trips.Trip(1, (FRAMES,) + (0,) * (len(stops) - 2), came,
-                          saver._replace(place=("scroll", x, 0, 4 * x, 0), state=memory.tobytes(), position=(64 * x, 0), line=bytes([1, 2, came])), [])
+        arrival = saver._replace(place=("scroll", x, 0, 4 * x, 0), state=memory.tobytes(), position=(64 * x, 0), line=bytes([1, 2, int(luck.integers(9))]))
+        return trips.Trip(1, {step: FRAMES}, {step: int(there)}, arrival if there else None, [])
     return trip
 
 
@@ -44,6 +46,9 @@ def made_up_trip(killed_at=None):
 def playing(tmp_path, monkeypatch):
     """(seed, name) -> a run with --goals that has dreamt of four rooms: (its facts, a function that plays its next chunk, its explorer)."""
     monkeypatch.setattr(trips, "trip", made_up_trip())
+    monkeypatch.setattr(roads, "stretches", lambda archive, goal: [])
+    monkeypatch.setattr(goals.marks, "lasts", lambda emulator, state, test: True)
+    monkeypatch.setattr(workers, "emulator", lambda: None)
     monkeypatch.setattr(goals, "same_again", lambda archive, saver: True)
     monkeypatch.setattr(goals, "crowds_wait", lambda archive, made: float("inf"))
 
@@ -132,20 +137,29 @@ WAIT = goals.crowds_wait  # before a test stands in for it
 
 def test_roads_in_a_row_are_one_leg_and_a_lock_its_own():
     road = lambda a, b: Card("road", room(a), room(b), {}, {}, {}, 10, 1)
-    lock = Card("lock", room(2), room(3), {"9": 5}, {"9": 5}, {}, 10, 1)
+    lock = Card("lock", room(2), room(3), {"9": 5}, {"9": 5}, {}, 100, 1)
     rise = Card("rise", room(0), room(0), {}, {}, {"9": 5}, 10, 1)
-    way = cards.Way(40, {AT: room(0), "9": 0}, (rise, road(0, 1), road(1, 2), lock))
-    rounds = goals.legs(way, room(3))
-    assert [[card.kind for card in leg.cards] for leg in rounds] == [["rise"], ["road", "road"], ["lock"]]
-    assert rounds[1].needs == [{AT: room(0), "9": 5}, {AT: room(1), "9": 5}, {AT: room(2), "9": 5}] and rounds[2].needs[-1] == {AT: room(3)}
+    rounds = goals.legs(cards.Way(130, {AT: room(0)}, (rise, road(0, 1), road(1, 2), lock)), room(3))
+    armed = lambda x: {AT: room(x), "9": 5}
+    assert [(leg.card.kind, leg.needs, leg.after, leg.price) for leg in rounds] == [
+        ("rise", {AT: room(0)}, armed(0), 10), ("road", armed(0), armed(2), 20), ("lock", armed(2), {AT: room(3)}, 100)]
 
 
-def test_a_door_half_shot_open_is_still_the_same_stop():
-    stops = [goals.stop("9,10", {AT: room(1), "9": 5, "10": 1}, Card("lock", room(1), room(2), {"9": 5}, {"9": 5}, {}, 1, 1)), goals.stop("9,10", {AT: room(2)}, None)]
-    assert trips.stop_of(stops, 0, room(1), (0, 1)) == 0  # what it asks to keep must still be there
-    assert trips.stop_of(stops, 0, room(1), (0, 0)) is None
-    assert trips.stop_of(stops, 0, room(2), (0, 0)) == 1
-    assert trips.stop_of(stops, 0, room(3), (9, 9)) is None
+def test_an_errand_says_how_far_every_room_with_a_known_way_is(monkeypatch):
+    monkeypatch.setattr(roads, "stretches", lambda archive, goal: [])
+    archive = Archive(states=Store(None), hoard_list="9,10")
+    known = [Card("road", room(0), room(1), {}, {}, {}, 10, 1), Card("road", room(1), room(2), {}, {}, {}, 20, 1), Card("road", room(5), room(6), {}, {}, {}, 20, 1)]
+    lock = Card("lock", room(2), room(3), {"9": 5}, {"9": 4}, {}, 100, 1)
+    through, _ = goals.errand_of(archive, None, goals.Leg(lock, {AT: room(2), "9": 5, "10": 1}, {AT: room(3), "10": 1}, 100), known, map)
+    assert through.ways == {room(2): (100, room(3)), room(1): (120, room(2)), room(0): (130, room(1))}
+    assert (through.needs, through.left, through.after) == (((0, 5), (1, 1)), ((0, 1), (1, 1)), ((1, 1),))
+    along, _ = goals.errand_of(archive, None, goals.Leg(known[1], {AT: room(0)}, {AT: room(2)}, 30), known, map)
+    assert along.ways == {room(1): (20, room(2)), room(0): (30, room(1))} and along.goal == along.last == room(2)
+
+
+def test_the_nearest_go_and_those_stronger_from_further_back():
+    able = [(1, [-2], "near and weak"), (1, [-3], "near"), (5, [-3], "no stronger"), (9, [-7], "far and strong")]
+    assert list(goals.in_layers(able)) == ["near", "far and strong", "near and weak", "no stronger"]
 
 
 def test_an_arrival_its_buttons_dont_lead_to_is_refused(playing, monkeypatch):

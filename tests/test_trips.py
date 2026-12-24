@@ -1,0 +1,134 @@
+"""trips.py and roads.py on a made-up corridor: a save is where she stands and what she holds, its state the same as text."""
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+import explorers
+import roads
+import trips
+import workers
+from archive import Archive
+from roads import Roads, Stretch
+from routes import ROOT
+from states import Store
+
+WIDE = 4  # places a room
+spot = lambda x: ("scroll", x // WIDE, 0, x, 0)
+room = lambda k: ("room", k, 0)
+NO_ROADS = Roads([], [], room(9))
+
+
+def errand(old=NO_ROADS, needs=(), left=(), after=()):
+    """To room 3; the rooms cost 1,000 each."""
+    return trips.Errand(room(3), {room(k): (1_000 * (3 - k), room(k + 1)) for k in range(3)}, old, room(3), needs, left, after)
+
+
+def saver(x, holds=0, start=0):
+    return trips.Saver(spot(x), f"{x} {holds}".encode(), (holds,), (x, 0), None, None, 0, start, b"")
+
+
+@pytest.fixture
+def corridor(monkeypatch):
+    """Each try goes a step on or back, or as far as it is told; who holds nothing dies on her way. Gives the tries as [(where from, told)]."""
+    begun = []
+
+    def one_try(world, i, rng, told=None):
+        archive, x, holds = world.archive, world.archive.places[i][3], world.archive.holdings[i][0]
+        begun.append((x, told))
+        there = x + (len(told) if told else int(rng.choice([-1, 1])))
+        before = len(archive.places)
+        if there >= 0 and archive.offer(spot(there), f"{there} {holds}".encode(), (holds,), i, path=archive.routes.add(archive.paths[i], b"a"), position=(there, 0)):
+            world._note(before, world.starts[i])
+        return [SimpleNamespace(index=k, state=archive.state(k)) for k in range(before, len(archive.places))], SimpleNamespace(frames=100, acquired=[(7, 1)])
+
+    monkeypatch.setattr(trips.World, "one_try", one_try)
+    monkeypatch.setattr(workers, "emulator", lambda: SimpleNamespace(memory=lambda state: np.zeros(20, np.uint8)))
+    monkeypatch.setattr(trips.marks, "lasts", lambda emulator, state, test: state.split()[1] != b"0")
+    return begun
+
+
+SETTINGS = explorers.Settings(hoard_list="9")
+walk = lambda savers, errand, most=1_000_000, seed=0: trips.trip(savers, errand, SETTINGS, most, (seed, 0, 0))
+
+
+def test_a_trip_ends_with_its_first_arrival_and_tells_what_each_step_took(corridor):
+    came = walk([saver(0, 5, start=8)], errand())
+    assert came.arrival.place == spot(12) and came.arrival.start == 8 and came.arrival.held == (5,) and came.acquired == [(7, 1)]
+    assert came.frames.keys() == {(room(0), room(1)), (room(1), room(2)), (room(2), room(3))} and all(came.worked.values())
+    assert sum(came.frames.values()) >= 100 * came.tries == 100 * len(corridor)
+    assert len(came.arrival.line) >= 12
+
+
+def test_the_dead_dont_get_any_further(corridor):
+    came = walk([saver(3, 0)], errand(), 20_000)
+    assert came.arrival is None and came.worked == {(room(0), room(1)): 0} and {x // WIDE for x, _ in corridor} == {0}
+
+
+def test_who_holds_too_little_is_no_longer_on_her_way(corridor):
+    assert walk([saver(3, 4)], errand(needs=((0, 5),)), 20_000).worked == {(room(0), room(1)): 0}
+
+
+def test_what_is_asked_for_there_is_asked(corridor):
+    assert walk([saver(11, 4)], errand(after=((0, 5),)), 5_000).arrival is None
+
+
+def test_who_gets_no_further_makes_room_for_those_behind(corridor):
+    walk([saver(4 * 2 + 3, 0, 0), saver(0, 5, 1)], errand(), 100_000)
+    assert {x // WIDE for x, _ in corridor} == {0, 1, 2}
+
+
+def test_old_buttons_are_pressed_from_an_old_road_half_the_time(corridor):
+    stretch = Stretch(b"", (0, 0), bytes(range(1, 13)))
+    old = Roads([stretch], [[(spot(x), x) for x in range(13)]], room(3))
+    assert all(walk([saver(0, 5)], errand(old), seed=seed).arrival for seed in range(10))
+    told = [told for _, told in corridor]
+    assert 0.3 < sum(map(bool, told)) / len(told) < 0.7 and set(b"".join(filter(None, told))) == set(stretch.buttons)
+    corridor.clear()
+    walk([saver(0, 5)], errand(Roads([stretch], [[(spot(5), 0), (spot(12), 7)]], room(3))), 1_000)
+    assert not any(told for _, told in corridor)
+
+
+def test_a_door_half_shot_open_is_still_worth_a_try_where_it_was_begun_only():
+    way = errand(needs=((0, 5),), left=((0, 1),))
+    assert trips.stands(way, room(1), room(1), (1,)) and not trips.stands(way, room(1), room(2), (1,)) and not trips.stands(way, room(1), room(1), (0,))
+    assert trips.stands(way, room(1), room(2), (5,)) and trips.stands(way, room(1), room(3), (0,)) and not trips.stands(way, room(1), room(4), (5,))
+
+
+def test_roads_know_the_shortest_way_from_every_place_they_pass():
+    long = Stretch(b"", (0, 0), b"aabbbbbbbb")
+    short = Stretch(b"", (0, 0), b"cd")
+    old = Roads([long, short], [[(spot(0), 0), (spot(5), 2), (spot(12), 10)], [(spot(5), 0), (spot(13), 2)]], room(3))
+    assert old.near == {spot(12): 0, spot(13): 0, spot(5): 8, spot(0): 16}
+    assert old.buttons(spot(0), 99) == b"aacd" and old.buttons(spot(0), 3) == b"aac" and old.buttons(spot(12), 9) == b""
+    assert old.next_room(spot(0)) == room(1) and old.next_room(spot(5)) == room(3)
+    assert old.entered == {room(3): 0, room(1): 8, room(0): 16}
+
+
+def test_beside_a_road_is_as_far_as_where_it_enters_the_room():
+    old = Roads([Stretch(b"", (0, 0), b"aabb")], [[(spot(4), 0), (spot(5), 2), (spot(12), 4)]], room(3))
+    way = errand(old)
+    assert way.near(way.spot(spot(5)), 3) == 24 and way.near(way.spot(spot(7)), 3) == 48 and way.near(way.spot(spot(0)), 3) == 9_000 and way.near(way.spot(spot(12)), 3) == 0
+
+
+def test_the_lines_are_cut_at_their_live_saves_and_none_is_pressed_twice():
+    archive = Archive(states=Store(None), run=1, hoard_list="9")
+    def keep(x, parent, tail, kind=0):
+        path = archive.routes.add(ROOT if parent is None else archive.paths[parent], tail)
+        archive.offer(spot(x), f"at {x}".encode(), (1,), -1 if parent is None else parent, path=path, position=(x, 0), copy_kind=kind)
+        return len(archive.places) - 1
+    begin = keep(0, None, b"")
+    middle = keep(5, begin, b"ab")
+    retired = keep(6, middle, b"cd")
+    keep(12, retired, b"e")
+    keep(13, middle, b"f")
+    keep(20, begin, b"zzz")
+    archive.retire(retired)
+    found = roads.stretches(archive, room(3))
+    assert sorted((s.state, s.buttons) for s in found) == [(b"at 0", b"ab"), (b"at 5", b"cde"), (b"at 5", b"f")]
+    assert roads.stretches(archive, room(8)) == []
+
+
+def test_told_buttons_are_what_a_try_presses():
+    steps, presses = explorers.told_try(b"\x03\x01")
+    assert steps == 2 and [presses.send("memory"), presses.send("memory")] == [3, 1]
