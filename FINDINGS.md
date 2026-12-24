@@ -12965,3 +12965,10 @@ Do tries that drop their line's button habits kill Ridley sooner, or cost kills?
 - **What it could have seen:** 3x slower 75% of the time, 2x slower 38% (at 12 rounds 47% and 22%); 3x faster 76%, 2x 37%. So being about 2x slower here is neither shown nor ruled out.
 - It fits what the option does: he falls to one learned habit from one safe spot, and half the tries drop the habits. It says nothing about ordinary play (there: 1.33x, 0.82-2.11, Dec 23 above), nor about walls that need a lost button.
 - Both judges counted energy and missiles only (263, 4217). No fork was lost.
+
+## A resumed run packed its states with the wrong dictionary, up to 1.8 times as large (Dec 23; found in a code review)
+
+- States are packed with a dictionary trained on the run's own, and trained again as the run grows. A resumed or forked run took "the newest" by its number, but that number is a hash and says nothing of age. It kept the wrong one until it had made four times as many saves.
+- **Size, average bytes a state, samples packed again (by the reviewer, on local facts files):** OC2 1,490 with the one it took, 932 with the newest; OR5 1,371 and 761. Wrong in 13 of 17 local files that hold several dictionaries (some are copies of one another).
+- **Mended:** the one trained last. What a run plays and keeps is the same; states already packed stay as they are and stay readable. Not measured: what it saves a long run in memory or disk.
+- **Beside it:** a program that switched databases went on packing with the last one's dictionary, and such a state can't be read again. No lost save is known of; `starts.py` had mended it by hand in two places. Now another database gets its own packer.
