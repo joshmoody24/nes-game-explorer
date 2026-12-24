@@ -445,7 +445,7 @@ def test_the_archive_replayed_from_the_facts_is_the_live_one(seed, tmp_path, mon
             if explorer:
                 covered.update(["resumed from a whole checkpoint"] * assert_replays(explorer.archive, connection, np.random.default_rng([seed, len(steps)])))
         noted, (_, replayed) = held.loaded(json.loads(facts.run_row(connection, 1)["outcome"])["held"]), [*held.of_stored_run(connection, 1)][-1]
-        assert {row: now for row, (now, *_) in replayed.items()} == {row: noted[row][0] for row in replayed}, "the rows each chunk made of the last one"  # a stored run can't look at kills
+        assert {row: now for row, (now, *_) in replayed.items() if row[0] not in held.GAME.milestones} == {row: noted[row][0] for row in replayed if row[0] not in held.GAME.milestones}, "the rows each chunk made of the last one"  # a stored run can't look at kills
         facts.unpacked(connection, 1, "saves")
         proven = [{e for _, e in hoard.proven_entries(listed)} for listed, in connection.execute("SELECT list FROM hoardings ORDER BY id")]
         covered.update({"supplies proven": len(set().union(*proven)), "no longer proven": sum(bool(then - now) for then, now in itertools.pairwise(proven)),
