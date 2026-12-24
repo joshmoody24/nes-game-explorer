@@ -1,0 +1,212 @@
+"""Asking what a goal needs (dreams.py), in a world whose walls are known: each kind of wall gets the right words, a row holds what it cost, and
+nothing lent gets out."""
+import functools
+import json
+import re
+from pathlib import Path
+from typing import Callable, NamedTuple
+
+import numpy as np
+import pytest
+
+import dreams
+from dreams import CANT_SAY, MAYBE, NOTHING, SILENT, Question, arrives, as_json, chance_of, dream, least_part, nearest, price
+from emulator import button_mask
+from moment import BUTTONS, PRESSES
+
+X, BOMB, SHOTS, KEY, LUCK = range(5)  # the first bytes of the world's memory; the other 15 do nothing
+BYTES = 20
+WALL, BEHIND = 5, 7
+RIGHT, LEFT, B = (button_mask(name) for name in ("RIGHT", "LEFT", "B"))
+ALL = {byte: np.arange(1, 10) for byte in range(1, BYTES)}  # what may be lent: anything but where she is
+FRAMES = []  # every frame the world played
+
+
+class World(NamedTuple):
+    """A corridor with a wall: RIGHT and LEFT walk, B at the wall tries it."""
+    memory_: tuple
+    gives: Callable  # memory -> does the wall give way to a B
+    falls_back: bool = False  # who stands behind it is thrown out again
+
+    def press(self, button):
+        FRAMES.append(4)
+        m, press = list(self.memory_), PRESSES[button]
+        m[LUCK] = (m[LUCK] * 5 + 1 + button) % 256
+        if press & B and m[X] == WALL and self.gives(m):
+            m[X] = BEHIND
+        elif press & RIGHT and m[X] < WALL:
+            m[X] += 1
+        elif press & LEFT and 0 < m[X] <= WALL:
+            m[X] -= 1
+        return self._replace(memory_=tuple(m))
+
+    def memory(self):
+        return np.array(self.memory_, np.uint8)
+
+    def changed(self, values):
+        return self._replace(memory_=tuple(values.get(byte, value) for byte, value in enumerate(self.memory_)))
+
+    def place(self):
+        return self.memory_[X]
+
+    def lasts(self, test):
+        FRAMES.append(180)
+        return test(self.memory()) and not self.falls_back, 180
+
+
+class Start(NamedTuple):
+    came_in: int
+    world: World
+
+    def begin(self):
+        return self.world
+
+
+def opened(memory):
+    return memory[X] >= BEHIND
+
+
+def asked(gives, kind="which", offers=(ALL,), starts=20, together=1, opened=opened, most=2000, seed=1, **world):
+    saves = tuple(Start(k // together, World((WALL - 1, 0, 0, 0, k, *[0] * (BYTES - 5)), gives, **world)) for k in range(starts))
+    FRAMES.clear()
+    row = dream(Question(kind, "a pretend wall", saves, opened, "the world itself", offers, most), seed)
+    assert row.frames == sum(FRAMES)  # shrinking, checks and copies unchanged among them
+    return row
+
+
+def named(row):
+    return [set(maybe.lent) for maybe in row.maybes]
+
+
+def test_the_thing_a_wall_needs_is_named_and_only_that():
+    row = asked(lambda m: m[BOMB] > 0)
+    assert row.said == MAYBE and named(row) == [{BOMB}] and not row.doubtful
+    maybe, = row.maybes
+    assert maybe.through_unchanged == 0 < maybe.through and maybe.witnesses_for >= 7 and maybe.witnesses_against == 0
+
+
+def test_how_much_it_takes():
+    maybe, = asked(lambda m: m[SHOTS] >= 5).maybes
+    assert maybe.least == {SHOTS: 5} and min(maybe.lent[SHOTS]) >= 5
+
+
+def test_two_things_needed_together_are_named_together():
+    assert named(asked(lambda m: m[SHOTS] >= 5 and m[KEY] > 0)) == [{SHOTS, KEY}]
+
+
+def test_two_things_that_each_will_do_are_both_named():
+    assert sorted(map(sorted, named(asked(lambda m: m[SHOTS] >= 5 or m[KEY] > 0)))) == [[SHOTS], [KEY]]
+
+
+def test_what_only_carries_her_off_is_no_need():
+    beyond = ALL | {X: np.arange(WALL + 1, 10)}
+    row = asked(lambda m: False, offers=(beyond,), opened=lambda m: m[X] >= BEHIND and m[LUCK] % 2 == 0)
+    assert row.said == CANT_SAY and row.moved_her == [[X]] and not row.maybes and not row.doubtful
+
+
+def test_a_lending_that_is_itself_the_goal_is_no_way_in():
+    assert asked(lambda m: False, offers=(ALL | {X: np.array([BEHIND])},)).said == SILENT
+
+
+def test_a_wall_that_opens_by_itself_needs_nothing():
+    row = asked(lambda m: True)
+    assert row.said == NOTHING and not row.maybes and row.wins_with_nothing == row.wins
+
+
+def test_a_wall_that_never_opens_is_silent_and_says_no_need():
+    row = asked(lambda m: False)
+    assert row.said == SILENT and not row.maybes and row.tries == 2000 and row.wins == 0
+
+
+def test_who_doesnt_stay_there_didnt_get_there():
+    assert asked(lambda m: True, most=100, falls_back=True).said == SILENT
+
+
+def test_what_happens_to_help_now_and_then_is_doubtful():
+    """The wall gives way by the clock, whatever she has: a changed clock lets some through that wouldn't have been."""
+    row = asked(lambda m: m[LUCK] % 32 == 0 and m[BOMB] == m[BOMB])
+    assert not row.maybes
+
+
+def test_saves_that_came_in_together_are_one_witness():
+    alone, together = (asked(lambda m: m[BOMB] > 0, together=n) for n in (1, 5))
+    assert (alone.said, alone.witnesses) == (MAYBE, 20)
+    assert (together.said, together.witnesses, together.starts) == (CANT_SAY, 4, 20)
+    assert [set(answer.lent) for answer in together.doubtful] == [{BOMB}]
+
+
+def test_does_this_one_open_it():
+    assert named(asked(lambda m: m[BOMB] > 0, "opens", ({BOMB: np.array([1])},))) == [{BOMB}]
+    assert asked(lambda m: m[BOMB] > 0, "opens", ({KEY: np.array([1])},)).said == SILENT
+
+
+def test_all_a_real_holder_carries_with_what_isnt_needed_taken_away():
+    holders = tuple({BOMB: np.array([1]), SHOTS: np.array([shots]), KEY: np.array([shots % 2])} for shots in range(1, 7))
+    assert named(asked(lambda m: m[BOMB] > 0, "needed", holders)) == [{BOMB}]
+
+
+def test_nobody_to_ask_and_nothing_to_ask_are_refused():
+    with pytest.raises(ValueError, match="nobody stands there"):
+        asked(lambda m: True, starts=0)
+    with pytest.raises(ValueError, match="there already"):
+        asked(lambda m: True, opened=lambda m: True)
+
+
+def test_the_same_question_brings_the_same_row_however_its_tries_are_spread():
+    question = Question("which", "", tuple(Start(k, World((4, 0, 0, 0, k, *[0] * 15), lambda m: m[KEY] > 0)) for k in range(9)), opened, "", (ALL,), 600)
+    backwards = lambda function, jobs: list(reversed([function(job) for job in reversed(list(jobs))]))
+    assert dream(question, 3) == dream(question, 3, backwards)
+    assert dream(question, 3) != dream(question, 4)
+
+
+def test_a_row_says_maybe_and_what_wasnt_asked_and_takes_only_text_and_numbers():
+    row = asked(lambda m: m[BOMB] > 0)
+    told = json.loads(json.dumps(as_json(row)))
+    assert told["said"] == "maybe" and "earned it" in told["not_asked"] and told["maybes"][0]["lent"][str(BOMB)]
+    with pytest.raises(TypeError):
+        json.dumps(as_json(row._replace(about=b"a state")))
+
+
+def test_witnesses_are_told_apart_by_how_they_came_in():
+    """Saves 1 to 5 stand at the wall. 1 and 2 come from 3, 3 from the hall; 4 from 9, which stood there too and is gone; 5 is the run's first."""
+    lines = {1: (3, "wall"), 2: (3, "wall"), 3: (8, "wall"), 4: (9, "wall"), 5: (None, "wall"), 8: (None, "hall"), 9: (8, "wall")}
+    read = []
+
+    def told(saves):
+        read.extend(saves)
+        return {save: lines[save] for save in saves}
+    assert dreams.came_in(told, [1, 2, 3, 4, 5]) == {1: 3, 2: 3, 3: 3, 4: 9, 5: 5}
+    assert len(read) == len(set(read))
+
+
+def test_what_a_question_is_likely_to_cost():
+    rows = [{"kind": "which", "frames": n} for n in (5, 100, 30)] + [{"kind": "opens", "frames": 1}]
+    assert price("which", rows) == 30 and price("needed", rows) is None and price("which", []) is None
+
+
+@pytest.mark.parametrize("needed", [(), (0,), (6,), (0, 6), (2, 3, 5), tuple(range(7))])
+def test_the_least_part_is_what_is_needed_and_no_more(needed):
+    assert sorted(least_part(list(range(7)), lambda part: set(needed) <= set(part))) == list(needed)
+
+
+def test_of_two_that_each_will_do_one_is_left():
+    assert least_part([1, 2, 3, 4], lambda part: 2 in part or 4 in part) in ([2], [4])
+    assert least_part([], lambda part: True) == []
+
+
+@pytest.mark.parametrize("own, lent, least", [(0, 9, 5), (0, 5, 5), (4, 5, 5), (255, 3, 200)])
+def test_the_nearest_value_that_still_does(own, lent, least):
+    assert nearest(own, lent, lambda value: (value >= least) if own < lent else value <= least) == least
+
+
+def test_a_chance_and_the_witnesses_it_takes():
+    assert chance_of(0, 0) == 1 and chance_of(1, 1) == 0.75 and chance_of(3, 0) == 0.125
+    assert chance_of(6, 0) > dreams.WRONG / dreams.NEEDS >= chance_of(7, 0)
+
+
+def test_arriving_counts_the_frames_of_every_look():
+    world = World((WALL - 1, 0, 0, 0, 0), lambda m: True)
+    right, b = PRESSES.index(RIGHT), PRESSES.index(B)
+    assert right in BUTTONS and b in BUTTONS
+    assert arrives(world, [right, b, right, right], opened) == (True, 8 + 180)
+    assert arrives(world._replace(falls_back=True), [right, b, right], opened) == (False, 12 + 2 * 180)
