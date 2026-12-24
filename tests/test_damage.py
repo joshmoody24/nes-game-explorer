@@ -53,13 +53,13 @@ class Sprays(Range):
 def test_what_falls_in_presses_that_spend_nothing_is_no_health(monkeypatch):
     """Where she stands falls evenly when a skill that walks into something is pressed again and again (byte 80 for energy at OR3, Dec 23)."""
     class Walks(Console):
-        """In every other room something stands in her way as she walks left."""
+        """In every other room something that hurts stands in her way as she walks left."""
         def run(self, mask, frames):
             left, right = PRESSED(mask & ~self.ram[HELD], "LEFT"), PRESSED(mask & ~self.ram[HELD], "RIGHT")
             self.ram[WANDERS] = (self.ram[WANDERS] + right - left) % 256
-            self.ram[AMMO] -= left and self.ram[AMMO] > 0 and self.ram[AWAY] == 1
+            self.ram[AMMO] -= left and self.ram[AMMO] > 0 and self.ram[ROOM] % 2
             self.ram[HELD] = mask & 255
-    text, said = most_damage(monkeypatch, ["wait,LEFT"], archive(away=range(1, 3)), Walks)
+    text, said = most_damage(monkeypatch, ["wait,LEFT"], archive(), Walks)
     assert text is None and "nothing it damages was found" in said
 
 
@@ -77,17 +77,16 @@ def test_a_lead_from_too_few_saves_says_nothing(monkeypatch):
     assert text is None and "from 4 other saves, less from 0" in said
 
 
-CHANGED, FELL_AS_MUCH, FELL_LESS = ({}, [HEALTH], []), ({}, [], [(HEALTH, 3)]), ({}, [], [(HEALTH, 1)])
-
-
-@pytest.mark.parametrize("hits, others, health", [(5, [], True), (4, [], False), (5, [CHANGED] * 3, False), (5, [FELL_AS_MUCH] * 3, False), (5, [FELL_LESS] * 90, True)])
-def test_health_loses_the_same_from_more_saves_than_speak_against_it(hits, others, health):
+@pytest.mark.parametrize("hits, changed, unfired, health", [
+    (5, 0, {}, True), (4, 0, {}, False), (5, 3, {}, False), (5, 0, {(HEALTH, 3): {90, 91, 92}}, False), (5, 0, {(HEALTH, 1): set(range(90, 99))}, True)])
+def test_health_loses_the_same_from_more_saves_than_speak_against_it(hits, changed, unfired, health):
     """What falls less without a shot was hit by a beam (Kraid's and Ridley's: 1, a missile 4)."""
-    assert damage.healths([*enumerate([({HEALTH: 3}, [], [])] * hits + others)]) == ({HEALTH: {3}} if health else {})
+    seen = [(i, {HEALTH: 3}, []) for i in range(hits)] + [(hits + i, {}, [HEALTH]) for i in range(changed)]
+    assert damage.healths(seen, unfired) == ({HEALTH: {3}} if health else {})
 
 
 def test_a_save_shot_from_in_nine_ways_is_one_witness():
-    assert damage.healths([(0, ({HEALTH: 3}, [], []))] * 9) == {}
+    assert damage.healths([(0, {HEALTH: 3}, [])] * 9, {}) == {}
 
 
 def test_one_line_of_play_is_one_witness(monkeypatch):
@@ -122,7 +121,7 @@ def test_where_one_piece_misses_the_others_are_shot_too(monkeypatch):
 
 
 def test_two_weapons_that_take_different_amounts_show_the_same_health():
-    assert damage.healths([(i, ({HEALTH: 1 + 3 * (i % 2)}, [], [])) for i in range(6)]) == {HEALTH: {1, 4}}
+    assert damage.healths([(i, {HEALTH: 1 + 3 * (i % 2)}, []) for i in range(6)], {}) == {HEALTH: {1, 4}}
 
 
 def test_the_last_hit_counts_whatever_the_byte_is_used_for_next(monkeypatch):

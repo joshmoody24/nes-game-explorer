@@ -88,6 +88,23 @@ def test_it_learns_to_switch_the_gun_on_and_not_to_switch_it_off_again(monkeypat
     assert pressed == {0: 8, 1: 8}, said
 
 
+def test_a_rule_is_tried_whole_shorter_and_beside_the_one_known(monkeypatch):
+    asked = {}
+    B, SELECT, WALK = (1 << BUTTONS[name] for name in ("B", "SELECT", "LEFT"))
+    monkeypatch.setattr(learned_skills, "when_to_press", lambda learn, check, lengths: [(7, 1, 0), (GUN, 1, 0), (None, None, 1)])
+    monkeypatch.setattr(learned_skills, "cut", lambda byte, play: (WALK, B) if play[1][0] % 2 else (SELECT, B))
+    monkeypatch.setattr(learned_skills.damage, "most_damage", lambda archive, rooms, byte, candidates, rng, map_: (asked.update(c=candidates), (None, ""))[1])
+    monkeypatch.setattr(workers, "emulator", Console)
+    monkeypatch.setattr(learned_skills, "room_of", lambda place: place[1])
+    def candidates(known):
+        learned_skills.learned(archive(), AMMO, known, np.random.default_rng(0), lambda f, jobs: list(map(f, jobs)))
+        return asked["c"]
+    rule = candidates("")
+    first, last = (skills.written([(None, skills.read(rule[0])[0][k][1])]) for k in (0, 2))
+    assert rule == [f"7=1?{first}:{GUN}=1?{first}:{last}", f"{GUN}=1?{first}:{last}", last, f"7=1?B:{GUN}=1?B:{last}", f"{GUN}=1?B:{last}"]
+    assert candidates("DOWN") == [*rule, "DOWN"] and candidates(rule[1]) == rule
+
+
 @pytest.mark.parametrize("works", [lambda room: room == 0, lambda room: room in (0, 1), lambda room: room % 5 == 0])
 def test_a_piece_that_spends_it_in_few_of_the_rooms_isnt_taken(monkeypatch, works):
     text, said = learned(monkeypatch, Console(works), archive())

@@ -66,22 +66,27 @@ def with_health(archive, rooms, byte, offset, pieces, rng, map_):
     seen, done = shoot(first), set(first)
     where = {room for (room, *_), (hits, *_) in seen if hits}
     seen += shoot([each for room, i in in_turns(rooms) if room in where for k in range(len(pieces)) if (each := (room, i, k)) not in done][:SHOT_FROM])
-    health = {room: known for room in where if (known := healths([(i, said) for (there, i, _), said in seen if there == room]))}
+    unfired = collections.defaultdict(set)
+    for (_, i, _), (*_, falls) in seen:
+        for fall in falls:
+            unfired[fall].add(i)
+    health = {room: known for room in where if (known := healths([(i, *said) for (there, i, _), (*said, _) in seen if there == room], unfired))}
     return health, len(seen)
 
 
-def healths(seen):
-    """{byte: what shots take of it, by weapon} of one room, from its saves and what shot said of each: what more saves speak for than against, by more than
-    luck. It speaks against a byte that it falls as much without a shot; less is another weapon's hit (a beam's, that spends nothing)."""
+def healths(seen, unfired):
+    """{byte: what shots take of it, by weapon} of one room: what more saves speak for than against, by more than luck. seen: (save, what each shot took, what
+    changed otherwise) from there. unfired: {(byte, how much it fell): the saves of any room where it did in presses that spent nothing}. In a room where
+    walking always hurts only the others show that where she stands falls anyway. Less than a shot takes doesn't count: a beam hurts too, and spends nothing."""
     hits, against = collections.defaultdict(dict), collections.defaultdict(set)
-    for i, (hit, _, _) in seen:
+    for i, hit, changed in seen:
         for byte, size in hit.items():
             hits[byte][i] = size
-    sizes = {byte: set(by_save.values()) for byte, by_save in hits.items()}
-    for i, (_, changed, unfired) in seen:
-        for byte in {*changed, *(byte for byte, fell in unfired if fell in sizes.get(byte, ()))}:
+        for byte in changed:
             against[byte].add(i)
-    return {byte: sizes[byte] for byte, by_save in hits.items() if seldom_luck(len(by_save), len(against[byte]))}
+    sizes = {byte: set(by_save.values()) for byte, by_save in hits.items()}
+    no_health = lambda byte: against[byte].union(*(unfired.get((byte, size), ()) for size in sizes[byte]))
+    return {byte: sizes[byte] for byte, by_save in hits.items() if seldom_luck(len(by_save), len(no_health(byte)))}
 
 
 def shot(byte, offset, play):
