@@ -316,7 +316,7 @@ def left_inside(scopes=None):
     return scopes[outer][0] - sum(limit for limit, its_outer in scopes.values() if its_outer == outer) if outer in scopes else None
 
 
-def _memory_limit():
+def memory_limit():
     asked = os.environ.get(MEMORY_FOR_TESTS)
     return float(asked or MEMORY_GB.get(socket.gethostname(), min(MEMORY_GB.values()))) * 2**30
 
@@ -329,9 +329,9 @@ def _no_room(limit, ahead):
         return None if limit <= left else (f"no room for {limit / 2**30:.1f} GB of memory in the {max(left, 0) / 2**30:.1f} left of the limit of the "
                                            f"tools/capped job it was started in: give that one more"), INSIDE_SECONDS
     held = _memory_held(running)
-    gigabytes = f"{limit / 2**30:.1f} GB of memory beside the {held / 2**30:.1f} of running jobs, of {_memory_limit() / 2**30:g}"
-    if held + limit > _memory_limit():
-        return f"no room for {gigabytes}", math.inf if limit <= _memory_limit() else 0
+    gigabytes = f"{limit / 2**30:.1f} GB of memory beside the {held / 2**30:.1f} of running jobs, of {memory_limit() / 2**30:g}"
+    if held + limit > memory_limit():
+        return f"no room for {gigabytes}", math.inf if limit <= memory_limit() else 0
     return f"{len(ahead)} already waiting for memory ({gigabytes})" if ahead else None, math.inf
 
 
@@ -412,7 +412,7 @@ def summary():
     return "\n".join([f"{socket.gethostname()}: {total / GB:.2f} GB written today of {daily_bytes() / GB:g}, {held / GB:.2f} more held by "
                       f"{len(running)} running jobs, {(daily_bytes() - total - held) / GB:.2f} left; disk {shutil.disk_usage(Path.home()).free / GB:.0f} GB free",
                       *(f"  {line}" for line in _biggest(written, 10)),
-                      f"memory limits of running jobs: {_memory_held(_scopes()) / 2**30:.1f} GB of {_memory_limit() / 2**30:g}",
+                      f"memory limits of running jobs: {_memory_held(_scopes()) / 2**30:.1f} GB of {memory_limit() / 2**30:g}",
                       f"{HOME}: {held_space / GB:.1f} GB of {_of_this_machine(SPACE_GB) / GB:g}", *(f"  {line}" for line in _biggest(folders))])
 
 
