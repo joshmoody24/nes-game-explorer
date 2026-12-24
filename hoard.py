@@ -96,7 +96,6 @@ def _item_entries(hoard_list):
     return tuple((k, e) for k, e in enumerate(entries(hoard_list)) if "&" in e)
 
 
-@functools.lru_cache(maxsize=8)
 def who_is_who(hoard_list):
     """What a hoard list says keys and strength are made of (room_map.py): its item entries and its proven supplies."""
     return item_entries_listed(hoard_list), [e for _, e in proven_entries(hoard_list)]
