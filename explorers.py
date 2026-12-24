@@ -55,7 +55,10 @@ class Settings:
     # Below 1 is finer than BLOCK: 0.5 is 8 px.
     place_grain: float = 1.0
     odd_tries: bool = False  # half the tries drop their line's habits: half of those hold one random button, half draw at even odds; a find still inherits the line's
-    skills: str = ""  # pieces of buttons by their effect (skills.py): half the tries, or a third of the odd half with odd_tries, draw them beside the buttons
+    skills: str = ""  # pieces of buttons by their effect (skills.py), as printed by the tool that learned them from a run's own saves: a way for tries to press (way_to_press)
+
+    def __post_init__(self):
+        skills.read(self.skills)  # a text no try could press is refused here, not in a worker
 
 FOUND_IN_PLAY = ("hoard_list", "player_bytes", "player_y_screen", "player_x_scrolled")  # Settings a run finds by itself: no options
 
@@ -323,6 +326,12 @@ def beaten_at_end(emulator, state, room, changed, died):
     return won, frames
 
 
+def way_to_press(settings, rng):
+    """How a try draws its buttons: by its line's habits in half of the tries, and in the other half by one of the ways the settings add, each as often."""
+    others = ["even odds", "one button held"] * settings.odd_tries + ["skills"] * bool(settings.skills)
+    return rng.choice(["habits"] * len(others) + others) if others else "habits"
+
+
 def explore(emulator, rng, settings, known, start, start_state, start_path_length, start_place, start_position=None, start_style=None, anchors=None):
     """known: the archive's kept visits per place (shared_places.Known)."""
     died = False
@@ -354,15 +363,15 @@ def explore(emulator, rng, settings, known, start, start_state, start_path_lengt
     pressed = bytearray()
     repeat_probability = GAME.repeat_probability - rng.random() * GAME.repeat_spread
     length = settings.steps_per_segment * (GAME.long_try_factor if rng.random() < GAME.long_try_share else 1)
-    presser = None
-    if (settings.odd_tries or settings.skills) and rng.random() < 0.5:
+    way = way_to_press(settings, rng)
+    if way != "habits":
         odds = np.full(choices, 1 / choices)
         action = rng.choice(choices)
-        if settings.skills and rng.random() < (1 / 3 if settings.odd_tries else 1):
-            presser = skills.Presser(skills.read(settings.skills))
-            presser.drawn(rng)
-        else:
-            repeat_probability = rng.choice([repeat_probability, 1])
+    if way == "one button held":
+        repeat_probability = 1
+    presser = skills.Presser(skills.read(settings.skills)) if way == "skills" else None
+    if presser:
+        presser.drawn(rng)
     for step in range(length):
         if not (presser and presser.left) and rng.random() > repeat_probability:
             action = rng.choice(choices, p=odds)

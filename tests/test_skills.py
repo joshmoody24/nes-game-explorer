@@ -1,8 +1,10 @@
 import numpy as np
+import pytest
 
 import skills
 from controls import actions
 from emulator import button_mask
+from explorers import Settings, way_to_press
 
 PRESSES = actions(True)
 FIRE = "270=1?B:SELECT,B"
@@ -34,4 +36,19 @@ def test_half_of_the_buttons_drawn_carry_a_skill():
 
 
 def test_two_steps_of_a_piece_without_buttons_press_nothing():
-    assert skills.read("-,-,DOWN+B") == [[(None, (0, 0, button_mask("DOWN", "B")))]]
+    assert skills.read("-,-,DOWN+B") == (((None, (0, 0, button_mask("DOWN", "B"))),),)
+
+
+@pytest.mark.parametrize("text", ["270=1?B", "SELECT,B:270=1?B", "UP+DOWN", "SELECT+B"])
+def test_a_text_no_try_could_press_is_refused_with_the_settings(text):
+    with pytest.raises(ValueError):
+        Settings(skills=text)
+
+
+@pytest.mark.parametrize("settings, others", [({}, set()), ({"odd_tries": True}, {"even odds", "one button held"}), ({"skills": FIRE}, {"skills"}),
+                                              ({"odd_tries": True, "skills": FIRE}, {"even odds", "one button held", "skills"})])
+def test_half_the_tries_keep_their_habits_whatever_ways_are_added_and_those_share_the_rest(settings, others):
+    rng = np.random.default_rng(0)
+    ways = [way_to_press(Settings(**settings), rng) for _ in range(1200)]
+    assert set(ways) == {"habits"} | others
+    assert all(abs(ways.count(way) - 600 / len(others)) < 80 for way in others) and (not others or abs(ways.count("habits") - 600) < 80)
