@@ -118,10 +118,10 @@ def test_roads_know_the_shortest_way_from_every_place_they_pass():
     assert old.entered == {room(3): 0, room(1): 8, room(0): 16}
 
 
-def test_beside_a_road_is_as_far_as_where_it_enters_the_room():
+def test_beside_a_road_a_save_is_as_far_as_its_way_says():
     old = Roads([Stretch(b"", (0, 0), b"aabb")], [[(spot(4), 0), (spot(5), 2), (spot(12), 4)]], room(3))
     way = errand(old)
-    assert [way.near(way.spot(spot(x), stand(x // WIDE)), 3) for x in (5, 7, 0, 12)] == [24, 48, 9_000, 0]
+    assert [way.near(way.spot(spot(x), stand(x // WIDE)), 3) for x in (5, 7, 0, 12)] == [24, 6_000, 9_000, 0]
     assert way._replace(dear=10).near(spot(5), 3) == 240
 
 

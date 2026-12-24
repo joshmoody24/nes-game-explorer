@@ -168,6 +168,14 @@ def test_a_frame_of_an_old_road_is_as_dear_as_the_way_from_its_far_end_was_to_th
     assert errand.dear == 160 / 16 and frames == 16
 
 
+def test_the_next_room_is_nearer_whether_an_old_road_passes_it_or_not():
+    """P1's 7,-9 lay beside the road at the crowd's price, 6,-8 on it at the road's: who had gone on looked further away, and nobody tried from there."""
+    old = roads.Roads([roads.Stretch(b"", (0, 0), b"abcd")], [[(("scroll", 0, 0, 1, 0), 0), (("scroll", 2, 0, 9, 0), 2), (("scroll", 3, 0, 13, 0), 4)]], room(3))
+    ways = {stand(2, 1): (5, room(3)), stand(1, 0): (7, room(2)), room(2): (5, room(3)), stand(0): (9, room(1)), stand(1, 6): (90, room(2)), room(1): (90, room(2)), room(0): (9, room(1))}
+    priced = goals.on_one_scale(ways, old, room(3), 0, 10)
+    assert priced == {stand(2, 1): (80, room(3)), stand(1, 0): (82, room(2)), room(2): (80, room(3)), stand(0): (160, room(1)), room(0): (160, room(1)), stand(1, 6): (165, room(2)), room(1): (165, room(2))}
+
+
 def test_the_strongest_go_of_equals_the_nearest_and_who_can_by_an_old_road(monkeypatch):
     monkeypatch.setattr(goals.marks, "lasts", lambda emulator, state, test: state != b"dying")
     monkeypatch.setattr(workers, "emulator", lambda: None)
@@ -175,7 +183,7 @@ def test_the_strongest_go_of_equals_the_nearest_and_who_can_by_an_old_road(monke
     for x, state, holds in ((4, b"near", (5, 1)), (0, b"far", (5, 3)), (5, b"nearer", (5, 3)), (2, b"dying", (5, 9)), (1, b"unarmed", (4, 9)), (12, b"no old road", (5, 9))):
         archive.offer(("scroll", x // 4, 0, x, 0), state, tuple(map(float, holds)), path=archive.routes.add(ROOT, b"a"), position=(x, 0))
     old = roads.Roads([roads.Stretch(b"", (0, 0), b"ab")], [[(("scroll", 0, 0, 0, 0), 0), (("scroll", 1, 0, 4, 0), 1), (("scroll", 2, 0, 8, 0), 2)]], room(2))
-    errand = trips.Errand(room(2), {room(0): (20, room(1)), room(1): (10, room(2)), room(3): (1, room(2))}, old, room(2), ((0, 5),), ((0, 5),), ())
+    errand = trips.Errand(room(2), {room(0): (8, room(1)), room(1): (4, room(2)), room(3): (1, room(2))}, old, room(2), ((0, 5),), ((0, 5),), ())
     settings = type("Settings", (), {"hoard_list": archive.hoard_list})
     assert [saver.start for saver in goals.who_goes(archive, settings, {AT: stand(0), "9": 5}, errand)] == [2, 1, 0]
 

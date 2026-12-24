@@ -61,8 +61,7 @@ class Errand(NamedTuple):
         beside = isinstance(spot, Stand)
         if beside and spot.room in (self.goal, self.last):
             return 0 if spot.room == self.goal else rest
-        known = self.roads.entered.get(spot.room) if beside else self.roads.near[spot]  # beside the road in one of its rooms: as far as where the road enters that
-        return rest + pace * (self._way(spot)[0] - rest if known is None else known * self.dear)
+        return rest + pace * (self._way(spot)[0] - rest if beside else self.roads.near[spot] * self.dear)
 
     def next_room(self, spot):
         return self._way(spot)[1] if isinstance(spot, Stand) else self.roads.next_room(spot)

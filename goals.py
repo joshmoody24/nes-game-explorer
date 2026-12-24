@@ -113,8 +113,24 @@ def errand_of(archive, settings, leg, known, map_):
     left = {thing: least - leg.card.spends.get(thing, 0) for thing, least in needs.items()}
     old = roads.Roads(stretches, passed, last)
     dear = max(((frames, (nearest[room] - rest) / frames) for room, frames in old.entered.items() if frames and room in nearest), default=(0, 1))[1]  # from the furthest room on
-    return (trips.Errand(leg.after[AT].room, ways, old, last, entries(needs), entries(left), entries(cards.without_room(leg.after)), dear),
+    return (trips.Errand(leg.after[AT].room, on_one_scale(ways, old, last, rest, dear), old, last, entries(needs), entries(left), entries(cards.without_room(leg.after)), dear),
             sum(len(stretch.buttons) for stretch in stretches) * controls.FRAMES_PER_STEP)
+
+
+def on_one_scale(ways, old, last, rest, dear):
+    """The ways with an old road's own price in the rooms it passes, and elsewhere that of the steps until the way comes to such a room: whoever goes on gets nearer.
+    With the crowd's price beside a road and the road's on it, 66 saves one room before the goal looked further from it than those behind them (Dec 24)."""
+    priced = {last: ways[last]} if last in ways else {}
+    for stand, (price, onward) in ways.items():  # the cheapest first: the next room's is known by then, and a room keeps its dearest
+        if not isinstance(stand, Stand):
+            continue
+        if stand.room in old.entered:
+            price = rest + old.entered[stand.room] * dear
+        elif onward != last:
+            after = Stand(onward, stand.room)
+            price += priced[after][0] - ways[after][0]
+        priced[stand] = priced[stand.room] = price, onward
+    return priced
 
 
 def who_goes(archive, settings, needs, errand):
