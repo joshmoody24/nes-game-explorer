@@ -83,7 +83,7 @@ HIT, CHANGED, FELL, FELL_LESS, NOTHING = ([(HEALTH, 3)], [], []), ([], [HEALTH],
 
 @pytest.mark.parametrize("here, elsewhere, health", [
     ([HIT] * 5, [], True), ([HIT] * 4, [], False), ([HIT] * 5 + [CHANGED] * 3, [], False), ([HIT] * 5 + [NOTHING] * 50, [], True),
-    ([HIT] * 5, [FELL] * 3, False), ([HIT] * 5, [FELL_LESS] * 90, True), ([HIT] * 5, [CHANGED] * 90, True)])
+    ([HIT] * 8 + [CHANGED] * 4, [], False), ([HIT] * 5, [FELL] * 3, False), ([HIT] * 5, [FELL_LESS] * 90, True), ([HIT] * 5, [CHANGED] * 90, True)])
 def test_health_loses_the_same_from_more_saves_than_speak_against_it(here, elsewhere, health):
     """What falls less without a shot was hit by a beam (Kraid's and Ridley's: 1, a missile 4). What changes in another room may be another thing."""
     seen = [(("here", i), said) for i, said in enumerate(here)] + [(("elsewhere", i), said) for i, said in enumerate(elsewhere)]
