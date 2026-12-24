@@ -61,6 +61,11 @@ def counted(ledger):
     return [(round(int(count) / MB), name) for _, count, name in lines]
 
 
+def test_a_command_reaches_the_job_as_it_was_written(ledger):
+    """systemd-run fills in $$ and ${...} itself unless told not to: a loop over ${i} ran with nothing in it (Dec 24)."""
+    assert capped("i=5; echo ${i} $i; [ $$ -gt 1 ] && echo pid").stdout == "5 5\npid\n"
+
+
 def test_a_job_past_its_write_budget_is_stopped_and_says_so(disk, ledger, tmp_path):
     report = tmp_path / "results.txt"
     ended = capped(f"{WRITE.format(disk / 'a')}; sleep 50; touch {disk / 'finished'}", WRITE_GB="0.002", LONG="big job", REPORT_TO=str(report))

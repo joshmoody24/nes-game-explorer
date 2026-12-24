@@ -13319,6 +13319,18 @@ For --proven-stays, junk listed is too low: those files don't say which bytes in
 - **Slipping from proven to "can't tell" while the counts say no** takes a byte off the list, and it isn't asked again. Of 92 times a proven real supply was judged again it never happened. A reader's simulation says it could for a supply rarely spent (keys, bombs).
 - A dropped byte is asked again only once the saves made have doubled. A start file drops the evidence, so forks of the suite show less than a real run would.
 
+**P3 and P2 judged again as they grew** (judged after the rules were built, though P3's fault is what the option was made for; 2 seeds each; P3 at 1M to 54M and at 944M, P2 at 1M to 58M). Both seeds say the same about missiles:
+
+| P3 at M frames | falls per rise in kept saves | tries that lowered / raised missiles, seed 1 and 2 | listed today | listed with --supplies-stay |
+|---|---|---|---|---|
+| 28 | 2.19 | 24 / 0 and 26 / 4 | yes | yes, proven |
+| 54 | 1.82 | 35 / 2 and 25 / 3 | no | yes, proven |
+| 944 | 1.93 | 125 / 1 and 119 / 0 | no | yes, proven |
+
+- So on P3's own facts the option does what it is for. Between 54M and 944M nothing was judged, and P3's play was that of a run without the option: it says missiles stay listed, not that P3 would have reached the Bombs.
+- All 26 judgings together, today against the option now: real supplies listed 32 and 36, junk listed 1,341 and 1,280, junk proven 8 and 8, bytes asked 68 and 68. The higher bar would take junk proven to 0 here.
+- The timer (44) was asked about only at P3's end. In one seed the option called it junk (8 tries lowered it, 4 raised it) where today's rule lists it in doubt; in the other both call it junk. It was proven in neither, so this is no test of the cure for a wrong proof.
+
 **The second loss: armed saves (5+ missiles) that lost their place to one with fewer than 5 WHILE missiles were listed**
 
 | run, M frames | losses compared | winner held more items | more energy than the missiles lost | other bytes decided | the armed one would stay if only energy and missiles were summed |
@@ -13331,7 +13343,7 @@ For --proven-stays, junk listed is too low: those files don't say which bytes in
 | OR3, 300-533 | 3 | 1 of 3 | 0 of 3 | 2 of 3 | 2 of 3 |
 
 - The last column is the pair "supplies stay, and only proven ones weigh", asked of each contest alone, not played. Item entry 4216&4 decided most of P3's: the winner held one item more and few missiles, which that pair doesn't mend. It would keep about half of the losses in P1, P2 and P4, a sixth in P3 and a ninth in F1.
-- Energy is counted in tens here, as the byte is stored. P3's own archive wasn't judged again yet when this was written.
+- Energy is counted in tens here, as the byte is stored.
 
 **Checks:** quick tests; twelve deliberate breaks each fail a test; a fifth of the made-up runs that compare live with replayed play with it; on 032e359 refA and refB unchanged. The timer mend (a35fb53) had passed its own tests and test_chain's quick ones when this was written; its full check is the structure gate's.
 
@@ -13594,3 +13606,164 @@ A wall costs about 9-38M frames, 1-7 minutes on 9 busy cores.
 | 263 energy, 4217 missiles, 4216 items, 4215 tanks | stay in all, and change something | yes, as "hers" |
 
 **Not tested:** a second seed for any version 3 wall; a new wall for anything but bombs; asking inside a run; anything that needs more than 200 steps or a held button.
+
+## Trips at Kraid's real lift: the form of the pretend games fails (0 of 3 above the floor of (14,6)). Mended, 3 of 3 above it in 1,869-3,282 tries and into Norfair, then stuck there nearly dead; Ridley not reached (Dec 24 00:05; tag: one history, one start save behind every mended win, 3 seeds an arm, marks first; ~/metroid-work/trips)
+
+A trip = one card (a passage real lines crossed), the ten nearest saves that hold enough, a small world of their own, the old lines' buttons jiggled, then ordinary tries. Start: P1's fork at 8,137M, its 17,566 Kraid-dead saves; facts rebuilt up to there only. Six cards from the Lair's top
+to Ridley's room; where to cut the road, and Ridley as the goal, were chosen by hand. Turn = what the stretch cost the run in tries, doubled after a miss. All arms: main 89d6eb6, --item-age, --odd-tries, energy and missiles proven. The crowd didn't play beside it.
+
+**First form, 100,000 tries a seed: FAILS by its marks.** Entries: tries to the mark (energy).
+
+| mark | trips | the same ten, plain world | trips, ten at random | all of them, plain world |
+|---|---|---|---|---|
+| up the lift with 200+ | 114 (344), 131 (364), 2,146 (344) | never x3 | never (1 seed) | never (1 seed) |
+| **above the floor, 200+: decides** | never x3 | never x3 | never (1 seed) | never (1 seed) |
+
+The other two seeds of the last two arms were left out once trips could no longer pass.
+Why it failed:
+- **Tries ran back:** in seed 1's first three trips to the floor 83% of the ordinary tries (10,061 of 12,096) began in the Lair. To a new small world everything is new ground, so main's choice likes it all.
+- **Few saves pressed old buttons:** only one nearer than any before it did.
+- **A place doesn't say "the floor is open":** in all 20 real lines that came up there, the last save under the floor stood below an open hole. Their buttons from there on begin with the jump.
+
+**Mended form** (every save presses its old buttons, nearest first, up to ten times; ordinary tries never start behind where the trip began). Built on seeds 900 and 901, then own marks and fresh seeds. Tries / million frames (energy):
+
+| mark | mended trips, 60,000 tries | the same without old buttons, 100,000 | errands, the yardstick (other settings) |
+|---|---|---|---|
+| up the lift with 200+ | 65 / 0.0 (384), 82 / 0.1 (344), 194 / 0.1 (364) | 1,560 / 0.4 (304), never, 70,833 / 18.8 (324) | 849-1,222 tries |
+| **above the floor, 200+: decides** | 2,692 / 1.3 (296), 1,869 / 0.9 (280), 3,282 / 1.3 (284) | 44,359 / 11.6 (251), never, never | 4,953-15,679 |
+| Norfair, any energy | 5,246 / 4.6 (2), 7,206 / 5.2 (25), 4,718 / 2.5 (47) | never x3 | 35,852-50,200 |
+| Ridley's Lair | never x3 | never x3 | 84,387-113,489 |
+
+- **PASSES its deciding mark, and the old buttons get the credit:** all three before all three, in tries and in frames (luck does that 1 time in 20). All 12 wins of these two arms were played again from their start save: same memory, no game over on the way, still there after 3 s.
+- **What it doesn't show:** every win of the mended trips goes back to one start save (14042716); one history; two changes made together, so the seeds don't say which did it; no arm with ten at random.
+- **Errands got further:** into Ridley's Lair after 84,387-113,489 tries. The trips had 60,000 and stuck before that: 42,000-55,000 tries a seed on the next card gave nothing. They come into Norfair with 97 energy at best and few missiles, having left (13,11) with 280-296. The cards had asked for 47 there, from the 20 energy one real line lost on that stretch.
+  And in one of three replayed arrivals 98% of 1,500 presses went to one room: a slightly shorter way to a known spot makes a new save, which gets ten presses again. In the other two she walked on five rooms, with 3 and 15 energy.
+
+**Old buttons begun further back** (a look; coordinator's idea: start a crossing at the last save from which its buttons still work). Strong saves pressed 20 real lines from every one of the line's own spots they held: under an open hole 62 of 1,420 jiggled presses got above (71 spots);
+from the foot of row 14 or below it, 0 of 360 (18 spots). Under a whole floor it couldn't be asked, as the strong saves held there all stood under an open hole. So for long stretches it didn't help here; pressing again from each new save did.
+
+**Ridley's card, by a fair test** (the only kill in this history, 2,213M, played again): she came to his room with 64 energy and no missiles. The same fight with 29 energy wins 91 of 200 jiggled tries, with 19 none. The facts show 75 missiles at the next save: his prize. **A card read off saves instead of a test would have asked for 75 missiles.**
+
+**Reopen / next:** ask for the energy the presses really cost, not what a weak line lost; ten presses a spot, not a save; then a second history and an arm with ten at random before anything in a whole run.
+
+## Held against once held: what a run still has, beside the most it ever had, would have shown its known losses at the chunk's end they happened in (Dec 23, 20:40 to Dec 24, 00:50; tag: stored runs replayed, live forks at Ridley; marks first; ~/metroid-work/held/HANDOVER.md)
+
+Built twice, landed neither: `held.py` (branch made-held, d0de229c) finds the losses but is being rewritten, as each kind of thing had its own way of going missing in it without a word. What it showed on history stands.
+It counts the live saves at each chunk's end that hold 1, 2, 4, 8 ... of each trusted supply, each item, each boss kill, and whose lines still press each button. Nearly gone: under a tenth of the most ever held.
+
+| loss | what it says | when, and how early |
+|---|---|---|
+| P3: missiles off the hoard list at 354M | off the list, not counted (once 8,397 saves) | 477M, the first chunk's end after it; found by hand at 944M, 467M frames later |
+| P3: SELECT | 1,497 of 16,597 saves still press it; before that, 63 of the 5,353 with one item | 711M; 235M |
+| P1: missiles off the list | off the list, not counted (once 85,732 saves) | 4,017M; they stayed off to about 4,900M |
+| P1: SELECT among Long Beam holders | 101 of 7,916 press it | 1,091M: after both its red doors (964M and 1,000M), so no help there |
+| OR3: the Ice Beam's strong saves | 24 with any energy, once 767 | 2,839M (a stand-in with the same rule) |
+| Ridley's kills under the keep rule of Dec 22, 5 live forks | 50 to 368 made, none held | the fork's end |
+| the same under today's rule, 4 live forks | 44 to 464 made, 1 to 3 held: no mark | |
+
+- **False alarms.** Marks at first sight / still so a chunk later / of those, gone for 3 chunks or to the end: P3 3 / 2 / 2 in 4 chunks, P1 10 / 5 / 2 in 53, F1 19 / 13 / 9 in 55. The bar was 1 mark in 5 chunks and 2 in 3 of them lasting. F1, held out, has 1 in 4 after waiting a chunk (missed) and 9 of 13 lasting (met).
+  Waiting costs the true ones one chunk; a supply off the list needs no waiting.
+- **What it can't see:** what was never held. The strong saves at the lift out of Kraid's Lair were turned away, so nothing is missing.
+- Limits: energy and missiles were named by hand, as old facts hold no verdicts; kills can't be seen in stored runs; Z1, Z2 and S1 gave no mark, but had little or nothing to count.
+
+**Who lost a place to whom (`losses.py`, branch made-held-losses, 757f6644; not landed, by main's decision).** It counted, as the chunk went, each save that lost its place to one with less of a supply or without a kill, and what decided.
+- **It named the junk.** Ridley's kills turned away under the old rule all lost to saves ahead in bytes 4879, 4895 or 4911, the junk found by hand on Dec 23.
+- **It sees too little.** One fork made 257 kills and 11 were seen turned away: workers drop a find by themselves when a save they know holds as much of everything on the list, and a boss's death isn't on it until a save that holds it is kept.
+- **Why it's out:** it sits in the search loop (all contests: a tenth of the main process; one try in 32: 0.1 to 0.5%), it breaks `trial` as it stands, and it never counts a kill retired later. If wanted again: a tool switched on when asked for, or Archive.offer saying who won.
+
+## Audit (Dec 24 ~00:50) — acting on
+- **The pretend game missed its second gate twice**, the calibration honest: the mended trips are no better than the first form there (5 of 20 each), and three of five targets set on Metroid's old lines are off, one 20 to 50 times. The pause of Metroid's trips rests on that game being the faster teacher, which isn't shown. Acting: no third setting, a ceiling run first, and Josh is told.
+- **The four-tier test** scores worlds without a real chain and has no rule for "nobody finished". Acting: chains of two or more, the crowd alone first, then all four against shuffled cards and the restarted crowd; other arms only if those are beaten.
+- **--keep-going**: Kraid BETTER, 5 of 5 pairs, on a start it was made on. Ridley's trial stopped (the same again). Next the harm race, then something with health it never met. Only F1's door is a start it hadn't seen.
+- **One guard for wrong numbers told to Josh**: a number goes out only once its marked reading is done, with start, fresh or not, and seeds; before that "early look", without a number.
+- Dead waiters on the unit killed by PID. Times in notes are to be stamped by code: some ran ahead of their files.
+- Not acting: the advisers, the job queue and Mario stay, Josh asked for them.
+
+## What a road costs: old lines' prices by road are worth little; the same road cost 1 to 41 energy or 237 to 294, depending on how many arrivals there were to pick from (Dec 24, 00:31 to 00:57; tag: stored runs P1, OR3, F4, Z1, Z2, and stored buttons replayed; marks first, one addition marked as such; ~/metroid-work/prices)
+
+A crossing = a line's first save in one room of the explorer's own map to its first save in the next, no restart; one for each first save. Judged on later crossings.
+
+**On one stretch.** 75 to 94% of crossings cost nothing. A few cost a lot. Which stretch it is explains 12-14% of the ups and downs in Metroid, 1-3% in Zelda; being hit 48-89%, length of the way 6-21%, energy at the start 6-14%, all with the stretch counted in. Items add 1-4 points over shuffled ones.
+
+| energy, mean over stretches, learned from 20 lines | P1 | OR3 | F4 |
+|---|---|---|---|
+| paid by later lines | 2.50 | 2.11 | 1.68 |
+| distance: nothing / median / mean / 9 in 10 paid less | 2.86 / 2.99 / 4.19 / 7.61 | 2.48 / 2.68 / 3.80 / 7.57 | 2.24 / 2.27 / 2.99 / 5.69 |
+| distance: run's price a step x length | 4.02 | 3.45 | 2.91 |
+| "9 in 10" was enough for | 92% | 91% | 92% |
+
+- **"Costs nothing" is nearest or ties, and so useless:** the median says 0 to 1 for all of Kraid's lift to Norfair. With big misses counting more, nothing beats the run's price a step by the 5% asked. The cheapest seen is worst of all: it is a line that found a refill.
+- **Believing a stretch's own mean takes 20 to 50 lines;** before that the run's mean is nearer. By the mark (within 5% of n = 50) nothing under 50 is enough. Zelda: hearts are whole ones and rarely lost, can't say.
+- Another run: with 20+ lines a stretch's mean in P1 and OR3 go together (r 0.73, shuffled 0.02 to 0.04; 90% of the names are the same real room). Z1 and Z2 don't (r -0.02).
+- Refills: healing gave back 6 to 12% of what hits took in Metroid, 4 to 16% in Zelda, spread thin (half of it in 48 to 63 rooms in Metroid). No room was a dependable refill; an energy tank fills her up once.
+- Missiles, bombs, rupees: 94 to 100% of crossings spend none. Keys never changed where the lists held them.
+
+**Sums: MARK MISSED (within 20%).** Stored chains of 20 crossings lost 4.1 (P1), 7.7 (OR3), -1.1 (F4) on average; the sum of means said 33, 36, 32. One crossing at a time the same prices were about right. The sum also hardly tells a dear chain from a cheap one (r 0.03 to 0.27). Zelda's chains cost more than their sum instead (5 crossings: 0.7 hearts against 0.3 to 0.4).
+
+**Too kind?**
+- One stretch, the same buttons jiggled from other saves on the same spot: P1 1.7 times the stored price (1.4-2.1), OR3 0.8 (0.7-0.9), Z1 1.1 (0.5-2.0), Z2 1.4 (0.6-2.4). No steady factor. A third or more of the tries never arrived.
+- Long ways are where picking shows. The first line to reach a stretch lost more over its last 10 crossings than those from the 11th on: 37 against 0.6 energy per 1,000 steps in P1, 21 against 0.2 in OR3, 21 against 4 in F4. That half of the added guess holds; that first lines pay the run's full price a step does NOT (they pay 0.2 to 0.7 of it).
+
+**Kraid's lift to Ridley, real lines replayed from their start saves (every one ended on its stored energy):**
+
+| energy lost | mended trips (3) | errands, strong (3) |
+|---|---|---|
+| lift to above the bombed floor | 88, 104, 100 | 79, 42, 40 |
+| above the floor to Norfair | 294, 255, 237 | 1, 40, 41 |
+| Norfair to Ridley's Lair | never got there | 22, 2, 168 |
+| on to the tank in the Lair, which filled them to 499 | | 0, 0, 24 |
+| tank to his room | | not reached, 94, 156 |
+| steps to Norfair | 6,434, 5,663, 6,122 | about 6,040, 4,990, 5,140 |
+
+- The ways are about as long. Trips went on from the first arrival; errands kept a crowd and tried many times more. That is the likely reason, not tested by itself.
+- The old road is 1,081 steps; new lines walked 4.6 to 6 times that. The card's old-road price, 55 to 75, was right for picked lines and 5 times too low for first arrivals. The run's price a step times the steps really walked gives 288 to 327 (trips paid 337 to 382), but nobody knows those steps beforehand.
+- **To set off with, up to the tank:** picked lines needed 102, 84 and 273. All 24 strong saves at the lift's foot had that (344 to 384), and 9,088 of the 17,566 Kraid-dead saves live at 8,137M. Played as trips play, Norfair alone took 337 to 382, and no Kraid-dead save held more than 399: nobody had enough for the whole way. **So asking for more can't mend trips here; arriving cheaper can.**
+
+**The simplest price for a card:** the length of the shortest old road times what the run's lines with 100+ energy lose a step, shown as a floor. Once trips have walked it, the most any of them paid, those that ran out included. Until three trips have, the card says "at least this much, real price unknown", and she goes with the most anyone has.
+
+**Not shown:** that a trip with such a card does better; that wandering on any second road; the price in Zelda. All six lines come from two start saves of one history. Three trips is a choice, not a measured number.
+**Next:** a trip that doesn't go on from its first arrival, but collects several and sends the strongest; the same tries for both arms.
+
+**Correction to "What a road costs" (Dec 24, after a helper's remark): the averages over all lines there are too low.** A crossing is stored only if she paid less than she had, so weak lines hide dear roads. Same stretches, mean energy lost by the weakest / middle / strongest third at the start: P1 1.10 / 3.20 / 3.96, OR3 1.02 / 3.37 / 2.98. In F4, where even the weakest third goes up to 288 energy, it doesn't show (2.11 / 2.08 / 1.39).
+- The card's price stands: it already uses only lines with 100+ energy. The tables of single stretches and sums used all lines. A higher price would miss the stored chains by more, so that mark stays missed.
+- Where strong lines are few: Lynden-Bell's estimate for cut-off data (arxiv.org/pdf/1205.2064). Rebuilt and run again, same numbers (prices/s/lb.py; 565 and 1,334 stretches with 30+ lines under 100 energy and 30+ at 150 or more): mean energy lost by weak lines as stored / corrected / strong lines, P1 2.30 / 4.01 / 3.71, OR3 1.66 / 3.37 / 2.63. It overshoots, by 8% in P1 and 28% in OR3, ranks stretches no better, assumes cost doesn't depend on her strength, and can't see costs above what anyone started with.
+
+## Could the map pick the goal itself? Which wall to ask can't be read from the tries; which named lock comes next, roughly (Dec 24 01:00; tag: offline, stored runs only, marks first; OR3 and Z1 held out, P1 and Z2 practice; ~/metroid-work/goals/MARKS.md, out/)
+
+**Rule for walls:** rooms with the fewest open sides first; among equals the one most tried. **Rule for goals:** of the named locks whose far side nobody has seen, take the one nearest to a live save that has what it needs; if nobody has it, getting the thing most of them need is the goal.
+
+**Walls: not shown to beat luck, and not worth having in Metroid.** Five ages a run; "luck" = random rooms with a shut side.
+
+| first ten rooms, five ages added | led to new ground later: rule / most tried / luck | known locks: rule / most tried / luck |
+|---|---|---|
+| OR3 (held out) | 3 / 0 / 1.9 | 3 / 0 / 2.0 |
+| Z1 (held out) | 10 / 6 / 5.9 | 4 / 6 / 2.7 |
+| P1 (practice) | 0 / 0 / 2.7 | 4 / 2 / 5.4 |
+
+- 1.7x luck on the two held-out runs together: under the mark (3x), over "dead" (1.5x). Chance alone does as well in 31% (OR3) and 10% (Z1) of random orders. The few hits are the same two rooms a run, age after age.
+- F4 can't say: it entered no new room after 38M frames, and the ages began at 258M.
+- "Most tried" found nothing in OR3 and P1. In both the LEAST tried rooms led on more often (9 v 1.9 and 7 v 2.7), but not in Z1 (5 v 5.9): no one rule for both games. It was noticed afterwards, and Dec 22 already dropped it for choice.
+- **Why:** a floor that can be bombed looks like any floor in the tries. The red doors that were the next step stood at places 49-53 and 104-122 of about 130.
+- **Pictures, top ten.** OR3 at 912M: one real lock, Kraid's room, one room with an unused door in sight, seven with nothing to be seen. Z1 at 1,119M: one bombable cave, two entrances that are simply open, four maze screens (one hidden by the menu), three ordinary. Many of Zelda's "shut" sides look like false copies in the run's own map.
+
+**Questions until the first real lock** (any lock; 1-7 minutes each, if asking always answers right):
+
+| | rule, by age | random order, middle |
+|---|---|---|
+| OR3 | 2, 2, 44, 55 (none left at the fifth) | 5, 21, 34, 49 |
+| Z1 | 5, 5, 6, 31, 23 | 12, 11, 12, 14, 15 |
+
+So Z1's middle is 6 questions against 12, OR3's 23 against 27: the mark asked for half in both games. Early on any order finds a lock within a dozen or two; late neither does, and a sweep of all rooms (10-12 minutes on 12 cores) is cheaper than a list.
+
+**Goals, with every known lock already named, as if asking had worked:** in 7 of 15 waits for a next first the winning line still had a named lock ahead. The rule's pick was right 4.3 times of 7 (ties shared), a random open lock 2.4: over the mark (half), but on seven moments, one of which had a single lock to pick.
+- **Right:** the red doors before Long Beam and Bombs, and the bosses.
+- **Nonsense, and why:** (1) in 8 of 15 waits no named lock was ahead: new ground, or a thing nobody had named; the rule still names one. That is the crowd's job. (2) "Get the Bombs" at 29M and 88M: true, but it can't say where they are. (3) It sticks: Kraid in OR3 at 4 moments of 9 (twice in a tie), never beaten there; High Jump ledges with a holder beside them, unopened for 1,500M frames. It needs the report "tried, didn't work" to move on. (4) Nearest is no order when many holders stand at a lock: up to six ties.
+- Limits: which locks exist is hindsight; Kraid's and Ridley's need (200 energy) is my guess; Zelda had too few firsts to judge.
+
+**So:** don't build a wall list from tries. Let a sweep or dreams name the locks; the goal rule is good enough for a first loop, once failures report back. A grading fault (dates of a lock's far side) was mended after the first tables; rule and marks stayed.
+
+## The story and its carrier are dropped by their own mark: runs rarely wait for things that lie on different lines (Dec 24 ~01:03; tag: offline, stored facts, marks first; ~/metroid-work/rival-tiers/MARKS.md)
+- **Claim 2, missed.** Share of frames in which a run had found all a next step needs but no live save held it together: P1 33%, OR3 0%, F1 0%, P4 0%; together 12.2% (mark: a third). Nearly all is one wait, P1's two bosses dead on different lines.
+- **Claim 3:** what other lines hold and the story lacks was real in P1 and OR3 (30 of 57 and 27 of 47 by the stricter count); Z1 lists nothing, so the carrier would sleep there.
+- **After the marks, a look:** no live save with 200+ energy (and all else he needs) stood in Kraid's room for 40% of all frames since the first got there, with 100+ for 24%. What runs wait for looks like strength at a known room, not things to be collected. The share hangs on the number chosen.
+- **For whoever builds a relay:** ten failed presses throw a good spot (4.4% a press) away 64% of the time; go on from the strongest of several arrivals, not from the first (untested).
