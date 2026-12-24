@@ -144,11 +144,8 @@ def trip(savers, errand, settings, most, seed):
         finds, segment = world.one_try(i, rng, told or None)
         room, step = room_of(place), Step(where, errand.ahead(where).room, errand.ahead(where).gained, supplies(archive.holdings[i], settings))
         came = {find.index: find for find in finds if GAME.alive(find.memory) and not archive.respawned[find.index] and stands(errand, room, room_of(archive.places[find.index]), archive.holdings[find.index])}
-        further = [find for find in came.values() if room_of(archive.places[find.index]) != room or room == errand.goal]
-        for find in further:
-            if not marks.lasts(emulator, find.state, GAME.alive):  # she was dead or gone 3 s later
-                del came[find.index]
-        cost = segment.frames + len(further) * marks.STANDS_FRAMES
+        cost = segment.frames + len(came) * marks.STANDS_FRAMES
+        came = {i: find for i, find in came.items() if marks.lasts(emulator, find.state, GAME.alive)}  # not who is dead or gone 3 s later
         tries, spent[place, weakness], frames[step], acquired = tries + 1, spent[place, weakness] + cost, frames[step] + cost, acquired | set(segment.acquired or ())
         standing |= {i: stand(i) for i in came if room_of(archive.places[i]) in errand.ways}
         if (now := min([nearest, *(standing[i][0] for i in came if i in standing)])) < nearest:

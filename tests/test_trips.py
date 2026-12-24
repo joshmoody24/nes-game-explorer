@@ -85,7 +85,7 @@ def test_a_trips_world_opens_no_facts_file(corridor, monkeypatch):
 
 def test_the_dead_dont_get_any_further(corridor):
     came = walk([saver(3, 0)], errand(), 20_000)
-    assert came.arrival is None and came.worked == {} and tries_of(came.frames).keys() == {(stand(0), room(1))} and {x // WIDE for x, _ in corridor} == {0}
+    assert came.arrival is None and came.worked == {} and tries_of(came.frames).keys() == {(stand(0), room(1))} and {x for x, _ in corridor} == {3}, "nor stand they anywhere in her own room: 4 of 10 frames of P1's trips began at who was gone 3 s later, some at a game over"
 
 
 def test_who_is_at_game_over_stands_nowhere(corridor):
