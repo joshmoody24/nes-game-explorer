@@ -350,7 +350,7 @@ def said(line):
 
 def learning(line):
     """The part of a fork's minutes that its frames don't count, and what came of it."""
-    skills = "; ".join(f"{byte} by {text or 'no buttons'}" for byte, text in line.get("learned", {}).items())
+    skills = "; ".join(f"{byte} by {text or ('no buttons' if text == '' else 'nothing yet')}" for byte, text in line.get("learned", {}).items())
     return f" ({line['learning seconds']:.0f} s of them learning skills: {skills or 'nothing yet'})" if line.get("learning seconds") else ""
 
 

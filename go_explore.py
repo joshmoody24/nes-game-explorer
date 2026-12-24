@@ -453,9 +453,9 @@ def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_p
 
 
 def relearn_skills(archive, explorers, asked, known, rng, note):
-    """What spends each proven supply (known: {byte: its text, "" where nothing does}), learned anew for those the judge asked this time or that nothing is
-    known of. What was known stands where the learning can't say, and where the judge can't (a fork of a stored start has yet to ask); of junk nothing is known.
-    note(byte, text or None) for each that changed."""
+    """What spends each proven supply (known: {byte: its text, "" where nothing does, None where the learning couldn't say}), learned anew for those the judge
+    asks this time (each time the saves have doubled) or that are new. What was known stands where the learning can't say, and where the judge can't (a fork of
+    a stored start has yet to ask); of junk nothing is known. note(byte, text or None) for each that changed."""
     proven, junk = archive.supply_verdicts.proven(), archive.supply_verdicts.junk()
     texts = {byte: None for byte in known if byte in junk}
     if due := sorted(byte for byte in proven if byte in asked or byte not in known):
@@ -463,12 +463,12 @@ def relearn_skills(archive, explorers, asked, known, rng, note):
             for byte in due:
                 started = time.perf_counter()
                 text, said = learned_skills.learned(archive, byte, rng, functools.partial(pool.map, chunksize=8))
-                texts |= {} if text is None else {byte: text}
+                texts[byte] = known.get(byte) if text is None else text
                 print(f"skill, to spend {byte}: {said}; {time.perf_counter() - started:.0f}s", file=sys.stderr, flush=True)
     for byte, text in texts.items():
         if known.get(byte) != text:
             note(byte, text)
-    return {byte: text for byte, text in (known | texts).items() if text is not None}
+    return known | texts
 
 
 @dataclass
