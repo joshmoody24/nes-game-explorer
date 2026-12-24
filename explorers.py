@@ -57,7 +57,7 @@ class Settings:
     # Below 1 is finer than BLOCK: 0.5 is 8 px.
     place_grain: float = 1.0
     odd_tries: bool = False  # half the tries drop their line's habits: half of those hold one random button, half draw at even odds; a find still inherits the line's
-    learn_skills: bool = False  # what spends a proven supply is learned (learned_skills.py), and tries may press it as one button (drawn_try)
+    learn_skills: bool = True  # on this experiment branch every run learns: the trial asks how to press what was learned, not whether to learn
     skills_apart: bool = False  # an experiment, never to be merged: their buttons are pressed apart (go_explore.skills_told)
     skills: str = ""  # the skills learned so far (skills.py)
 
