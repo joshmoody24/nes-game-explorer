@@ -89,7 +89,7 @@ def seldom_luck(better, worse):
 
 def together(known):
     """One text for skills.read of {byte: the text of what spends it, or ""}."""
-    return ";".join(filter(None, known.values()))
+    return ";".join(f"{byte} by {text}" for byte, text in known.items() if text)
 
 
 def holders(archive, byte, rng):
