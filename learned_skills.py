@@ -24,9 +24,9 @@ CUT_FROM, TESTED_ON = 400, 400  # saves, room after room
 PIECES = 14  # the commonest are tried elsewhere
 LAG = 2  # steps left alone after a piece, for what it brings about to show
 FEW = 5  # rooms: fewer that all say yes, a coin does too (seldom_luck)
-# A skill must spend the supply in OFTEN of the new rooms, THAN_LUCK times as often as random buttons. Missiles were spent in 60% and more, energy (by walking
-# into something) in 12% and less, random buttons did it in 4-14%: any bar between would do.
-OFTEN, THAN_LUCK = 1 / 3, 3
+# A skill must spend the supply in OFTEN of the new rooms, THAN_LUCK times as often as random buttons. Seen: missiles in 66-89%, 3 to 5 times as often; energy (by
+# walking into something) in at most 12%; in made-up games where any button does as well, at most 1.2 times as often as random buttons.
+OFTEN, THAN_LUCK = 1 / 3, 2
 
 
 def learned(archive, byte, rng, map_):
