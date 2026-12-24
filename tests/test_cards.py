@@ -4,10 +4,9 @@ from collections import Counter
 import pytest
 
 import cards
-from cards import AT, Card
+from cards import AT, Card, Done
 from facts import Question, TripStep
 from stand import Stand
-from steps import Did
 
 ONE = 1_000  # frames
 
@@ -19,7 +18,7 @@ def dream(start, goal, lent, spent=None, passes=1, passes_without=0):
 def cards_of(dreams=(), crossings=(), rises=None, turns=()):
     """Each room is one Stand here: from wherever she came, every step was done from there."""
     began = lambda room: Stand(room, None)
-    did = {Did(began(a), Stand(b, a), None): 1 for a, b in crossings} | {Did(began(room), began(room), (thing, amount)): n for (room, thing, amount), n in (rises or {}).items()}
+    did = {Done(began(a), Stand(b, a), None): 1 for a, b in crossings} | {Done(began(room), began(room), (thing, amount)): n for (room, thing, amount), n in (rises or {}).items()}
     rooms = [a for a, _ in crossings] + [b for _, b in crossings] + [room for room, *_ in rises or {}] + [one.start for one in dreams]
     return [here(card) for card in cards.cards_from(dreams, turns, did, Counter({began(room): 1 for room in rooms}), ONE) if card.start.came_from is None]
 
@@ -29,7 +28,7 @@ def here(card):
 
 
 def turn(start, goal, needs, worked, frames=ONE, gained=None, came_from=None):
-    return TripStep(0, 0, Stand(start, came_from), goal, gained, needs, (), frames, (((), worked),) if worked else (), [], "")
+    return TripStep(0, 0, Stand(start, came_from), goal, gained, needs, (), frames, ((0, worked),) if worked else (), [], "")
 
 
 def best(goal, known, holders):
@@ -137,7 +136,7 @@ def test_a_road_trips_fail_on_gets_dearer():
 
 
 def went(start, came_from, room):
-    return Did(Stand(start, came_from), Stand(room, start), None)
+    return Done(Stand(start, came_from), Stand(room, start), None)
 
 
 SHAFT = {went("below", None, "ledge"): 2, went("ledge", "top", "top"): 310, went("below", None, "far"): 1, went("far", "below", "top"): 1}
@@ -161,7 +160,7 @@ def test_whatever_its_kind_a_card_costs_what_the_tries_begun_there_for_it_cost(k
     questions, asked = ([dream("a", "b", {"key": 1})], 2 * ONE) if behind else ([], 0)
     needs = {"key": 1} if behind else {}
     def card(stand, *turns, did=None):
-        made = cards.cards_from(questions, turns, did if did is not None else {Did(first, reached, gained): 8}, begun, ONE)
+        made = cards.cards_from(questions, turns, did if did is not None else {Done(first, reached, gained): 8}, begun, ONE)
         return next(card for card in made if card.start == stand and card.end.room == end and card.gives == dict([gained] if gained else []))
     other = turn("a", end, needs, 9, 70 * ONE, None if gained else ("bombs", 2), "second")
     won, lost = (turn("a", end, needs, worked, frames, gained, "second") for worked, frames in ((1, 3 * ONE), (0, 5 * ONE)))

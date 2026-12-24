@@ -117,6 +117,15 @@ def read_anew(old_list, hoard_list):
     return [e for e in entries(hoard_list) if e not in known]
 
 
+_supplies = {}
+
+
+def supplies_held(held, hoard_list):
+    """The proven supplies a save holds: ((entry, amount), ...)."""
+    found = tuple((e, held[k]) for k, e in proven_entries(hoard_list))
+    return _supplies.setdefault(found, found)
+
+
 _item_sets = {}
 
 

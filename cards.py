@@ -10,6 +10,9 @@ ask for isn't in them.
 
 A room counts as another one for each room she came into it from: 310 saves of P1 left 10,-6 upwards, and not one had come from below; they had dropped in over the
 edge and hopped back (Dec 24). What was done in a room, but by nobody who came in from there, has a card too: a bet, worked 0 times, as dear as all that was spent in the room.
+
+And a room counts as another one for each level of strength: the same ten saves got up one shaft of P1 for 0.6M frames with 90 energy and for 4.6M with 5 (Dec 24). A stand.Stand means
+"at least so strong", so whoever is stronger may go by a weaker one's card. Getting stronger on the way is a card too, of kind "rest".
 """
 from collections import Counter, defaultdict
 from heapq import heappop, heappush
@@ -17,7 +20,6 @@ from itertools import count
 from typing import NamedTuple
 
 from stand import Stand
-from steps import Did
 
 AT = "at"
 MOST_WAYS = 10_000  # looked at for one goal, some 2 s of search (it grows with the square); past it the answer is that nobody looked further, not that there is no way
@@ -36,7 +38,7 @@ class Card(NamedTuple):
     gives: dict
     frames: int
     worked: int  # times a trip got through, and once for all the times the crowd did
-    tries: int = 0  # those of the crowd that its price counts
+    tries: int = 0  # those of the crowd that its price counts: begun with strength of its own level, as a stronger one's successes would make a weak one's way look cheap
     times: int = 0  # how many of them did it
 
     @property
@@ -62,19 +64,26 @@ def is_met(needs, holds):
     return all(holds.get(thing, 0) >= least for thing, least in needs.items())
 
 
-def cards_from(questions, trip_steps, did, tries, frames_a_try):
+class Done(NamedTuple):
+    """An outcome the crowd's tries or a trip's had: who began in began (its level the one she set out with) was in reached (at least so strong) with so much more of a thing."""
+    began: Stand
+    reached: Stand
+    gained: tuple | None  # (thing, amount), None: she got into another room, or stronger
+
+
+def cards_from(questions, walked, did, tries, frames_a_try, levels=(0,)):
     """
-    Every card the rows are good for. did: steps.Did -> how many of the crowd's tries did it; tries: Stand -> those begun there, for all somebody was in.
-    What the crowd did counts as having worked once, at what that cost it: its saves weren't those a trip sends, and a thousand of their steps would hide that no trip gets through.
+    Every card the rows are good for. did: Done -> how many of the crowd's tries did it, counted for each level they reached; tries: Stand -> those begun there, for all somebody was in.
+    walked: the trips' steps (facts.TripStep) with levels for supplies: start's, and those of worked. What the crowd did counts as having worked once, at what that cost it: its saves weren't those a trip sends, and a thousand of their steps would hide that no trip gets through.
     """
-    opened, walked, stands = defaultdict(list), defaultdict(list), defaultdict(dict)
+    opened, trips, stands = defaultdict(list), defaultdict(list), defaultdict(dict)
     for question in questions:
         if question.passes or question.passes_without:
             opened[question.start, question.goal].append(question)
-    for step in trip_steps:
-        walked[step.start, step.goal, step.gained].append(step)
-    for stand in (*tries, *(Stand(end, start) for start, end in opened)):
-        stands[stand.room][stand] = None
+    for step in walked:
+        trips[step.start, step.goal, step.gained].append(step)
+    for stand in (*tries, *(step.start for step in walked), *(Stand(end, start) for start, end in opened)):
+        stands[stand.room][stand] = stands[stand.room][stand._replace(strength=0)] = None
     begun_in = Counter()
     for stand, begun in tries.items():
         begun_in[stand.room] += begun
@@ -82,16 +91,21 @@ def cards_from(questions, trip_steps, did, tries, frames_a_try):
     for outcome in crowds | dict.fromkeys((*step, None) for step in opened):
         start, end, gained = outcome
         about = opened.get((start, end))  # whoever crossed a lock had what it needs, or found it open: that makes no free road, nor what was picked up behind it a free thing
-        kind = "rise" if gained else "lock" if about else "road"
+        kind = "rise" if gained else "lock" if about else "rest" if start == end else "road"
         for stand in stands[start]:
-            reached = stand if end == start else Stand(end, start)
-            times = did.get(Did(stand, reached, gained), 0)
-            for needs, spends, asked in locks(about) if about else [({}, {}, 0)]:
-                steps = [step for step in walked[stand, end, gained] if is_met(needs, step.needs)]  # who set out with too little says nothing about who has enough
-                came_through = sum(step.times for step in steps)
-                counted = tries[stand] if times else 0 if came_through or outcome not in crowds else begun_in[start]
-                frames = asked + counted * frames_a_try / max(times, 1) + sum(step.frames for step in steps)
-                yield Card(kind, stand, reached, needs, spends, dict([gained] if gained else []), frames, (times > 0) + came_through, counted, times)
+            for level in levels:
+                if kind == "rest" and level <= stand.strength:
+                    continue
+                reached = (stand if end == start else Stand(end, start))._replace(strength=level)
+                times = did.get(Done(stand, reached, gained), 0)
+                for needs, spends, asked in locks(about) if about else [({}, {}, 0)]:
+                    steps = [step for step in trips[stand, end, gained] if is_met(needs, step.needs)]  # who set out with too little says nothing about who has enough
+                    came_through = sum(often for step in steps for arrived, often in step.worked if arrived >= level)
+                    if (level or kind == "rest") and not (times or came_through):
+                        continue  # a bet promises the least: that she gets there
+                    counted = tries[stand] if times else 0 if came_through or outcome not in crowds else begun_in[start]
+                    frames = asked + counted * frames_a_try / max(times, 1) + sum(step.frames for step in steps)
+                    yield Card(kind, stand, reached, needs, spends, dict([gained] if gained else []), frames, (times > 0) + came_through, counted, times)
 
 
 def ends_in(room, cards):

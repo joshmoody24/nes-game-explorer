@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 
 import explorers
+import plan
 import roads
 import trips
 import workers
@@ -23,7 +24,7 @@ NO_ROADS = Roads([], [], room(9))
 
 def errand(old=NO_ROADS, needs=(), left=(), after=()):
     """To room 3; the rooms cost 1,000 each."""
-    return trips.Errand(room(3), {room(k): trips.Ahead(1_000 * (3 - k), 1_000, room(k + 1), None) for k in range(3)}, old, needs, left, after)
+    return trips.Errand(room(3), {room(k): trips.Ahead(1_000 * (3 - k), 1_000, room(k + 1), None) for k in range(3)}, old, needs, left, after, plan.Strength((), {}))
 
 
 def tries_of(told, step=lambda one: (one.start, one.goal)):
@@ -79,12 +80,6 @@ def test_the_dead_dont_get_any_further(corridor):
 
 def test_who_is_at_game_over_stands_nowhere(corridor):
     assert walk([saver(1, -1)], errand(), 1_000).arrival is None and {x for x, _ in corridor} == {1}
-
-
-def test_what_the_way_asks_for_is_no_strength():
-    settings = explorers.Settings(hoard_list=",".join(entry + trips.hoard.PROVEN for entry in ("9", "10")) + ",11")
-    assert trips.strength((5, 3, 700), settings, errand(needs=((0, 5),))) == 3
-    assert trips.strength((5, 3, 700), explorers.Settings(hoard_list="9,10,11"), errand()) == 0
 
 
 def test_who_holds_too_little_is_no_longer_on_her_way(corridor):

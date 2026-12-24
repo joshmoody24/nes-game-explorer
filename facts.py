@@ -82,6 +82,7 @@ import numpy as np
 
 import hoard
 import packed
+from stand import Stand
 
 # EXPLORER_FACTS: a throwaway database for the reference run and tests, so they don't grow the machine's real one.
 DATABASE = Path(os.environ.get("EXPLORER_FACTS", "runs/explorer.sqlite"))
@@ -684,7 +685,7 @@ def questions(connection, run):
 
 def trip_steps(connection, run):
     """Its TripSteps, likewise."""
-    return _rows_as(connection, run, "trip_steps", TripStep)
+    return [step._replace(start=Stand(*step.start)) for step in _rows_as(connection, run, "trip_steps", TripStep)]
 
 
 def _rows_as(connection, run, table, kind):

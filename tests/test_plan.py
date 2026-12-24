@@ -1,4 +1,6 @@
 """plan.py and steps.py on a small made-up archive: what the crowd's saves did is counted, and the page says no more than is known."""
+from collections import Counter
+
 import pytest
 
 import cards
@@ -9,7 +11,6 @@ from archive import Archive
 from cards import AT
 from facts import Question, TripStep
 from stand import Stand
-from steps import Did
 from routes import ROOT
 from states import Store
 
@@ -34,7 +35,11 @@ def keep(archive, place, missiles, parent=-1, respawned=False, found_by=...):
 
 def did(archive, gained=False):
     """{(Stand begun in, room reached): tries}, or with gained {(Stand begun in, room it was first held in, thing, amount): tries}."""
-    return {(one.began, one.reached.room, *(one.gained or ())): times for one, times in archive.steps.did.items() if bool(one.gained) == gained}
+    told = Counter()
+    for one, times in archive.steps.did.items():
+        if bool(one.gained) == gained:
+            told[(one.began, one.reached.room, *(one.gained or ()))] += times
+    return told
 
 
 def walked(start, goal, needs, frames, worked, at_frames=0):
@@ -158,7 +163,7 @@ def test_quiet_is_the_tries_since_a_room_was_last_found(archive):
     archive.chosen(hall, 3)
     keep(archive, at(0, 1), 0, hall)
     archive.chosen(hall)
-    assert archive.steps.quiet == 4 and archive.steps.tries == {began(HALL): 4}
+    assert archive.steps.quiet == 4 and archive.steps.tries == {(began(HALL), ()): 4}
     keep(archive, at(1), 0, hall)
     assert archive.steps.quiet == 0
 
@@ -335,3 +340,82 @@ def test_facts_from_before_there_were_turns_have_none(tmp_path):
     facts.new_run(connection, "old")
     connection.execute("DROP TABLE trip_steps")
     assert facts.trip_steps(connection, 1) == []
+
+
+def test_strength_is_what_no_question_asks_for_in_thirds_of_the_crowds_tries():
+    supplies = lambda energy, missiles: (("263", energy), ("9", missiles))
+    tries = {(None, supplies(energy, 50)): times for energy, times in ((0, 30), (1, 10), (3, 20), (7, 30))}
+    made = plan.Strength(["9"], tries)
+    assert made.levels == [0, 1, 7] and [made.level(supplies(energy, 9)) for energy in (0, 2, 7, 99)] == [0, 1, 7, 7]
+    assert plan.Strength(["9"], {(None, supplies(0, 50)): 9}).levels == [0] == plan.Strength([], {}).levels
+
+
+def climbs(archive, *lines, trips=()):
+    """In the hall 90 tries began: 60 with no strength, 2 of them got to the door, and 30 with 9 of it, 10 of which did, keeping 9 or 3. (Energy is byte 10.)"""
+    archive.hoard_list = "9,10+"
+    path = lambda: archive.routes.add(ROOT, b"a")
+    began_with = {}
+    for spot, energy in ((0, 0), (1, 9)):
+        archive.offer(at(0, spot), b"state", (6, energy), path=path(), position=(0, 0))
+        began_with[energy] = len(archive.places) - 1
+    archive.chosen(began_with[0], 60)
+    archive.chosen(began_with[9], 30)
+    for number, (energy, left) in enumerate([(0, 0)] * 2 + [(9, 9)] * 6 + [(9, 3)] * 4):
+        archive.offer(at(1, number), b"state", (6, left), began_with[energy], path=path(), position=(0, 0), found_by=number)
+    return told(archive, trip_steps=trips)
+
+
+def test_a_road_costs_what_it_cost_those_as_strong(archive):
+    made, _ = climbs(archive)
+    a_try = 1_000 / 90
+    prices = {(card.start.strength, card.end.strength): (card.tries, card.times, round(card.price, 6)) for card in made.known if card.kind == "road"}
+    assert made.strength.levels == [0, 9] and prices == {(0, 0): (60, 2, round(30 * a_try, 6)), (9, 0): (30, 10, round(3 * a_try, 6)), (9, 9): (30, 6, round(5 * a_try, 6))}
+    for i in range(2, len(archive.places)):
+        archive.retire(i)
+    made, _ = told(archive)
+    assert made.goals[0].way.needs[AT] == Stand(HALL, None, 9) and made.able(made.goals[0].way.needs) == [1]
+
+
+def test_a_trip_that_failed_with_weak_ones_makes_no_strong_ones_way_dearer(archive):
+    weak = TripStep(0, 0, began(HALL), DOOR, None, {}, (("10", 2.0),), 700, (), (), "")
+    before, after = (climbs(Archive(states=Store(None), run=1), trips=rows)[0] for rows in ((), (weak,)))
+    price = lambda made, strength: min(card.price for card in made.known if card.kind == "road" and card.start.strength == strength)
+    assert price(after, 9) == price(before, 9) and price(after, 0) == price(before, 0) + 700
+
+
+def test_getting_stronger_on_the_way_is_a_step_like_any_other(archive):
+    """Weak ones never get up the ledge; one that rested first does."""
+    archive.hoard_list = "9,10+"
+    path = lambda: archive.routes.add(ROOT, b"a")
+    def put(place, energy, parent=-1, found_by=None):
+        archive.offer(place, b"state", (6, energy), parent, path=path(), position=(0, 0), found_by=found_by)
+        return len(archive.places) - 1
+    put(at(3), 9)
+    below = put(at(0), 0)
+    rested = put(at(0, 1), 9, below, 1)
+    put(at(0, 2), 9, below, 3)
+    put(at(1), 9, rested, 2)
+    archive.chosen(below, 100)
+    archive.chosen(rested, 50)
+    for i in range(len(archive.places)):
+        if i != below:
+            archive.retire(i)
+    made, text = told(archive)
+    assert [card.kind for card in made.goals[0].way.cards] == ["rest", "road", "lock"] and "rest    in room 0,0 (began there): strength up to 9   (done in 2 of 100 tries" in text
+
+
+def test_a_try_counts_once_with_the_most_it_arrived_with(archive):
+    archive.hoard_list = "10+"
+    path = lambda: archive.routes.add(ROOT, b"a")
+    archive.offer(at(0), b"state", (5,), path=path(), position=(0, 0))
+    for spot, energy in ((0, 2), (1, 4), (2, 3)):
+        archive.offer(at(1, spot), b"state", (energy,), 0, path=path(), position=(0, 0), found_by=7)
+    assert [(one.supplies, one.arrived, times) for one, times in archive.steps.did.items()] == [((("10", 5),), (("10", 4),), 1)]
+
+
+def test_a_relearned_hoard_list_changes_what_live_saves_set_out_with(archive):
+    archive.hoard_list = "9"
+    keep(archive, at(0), 6)
+    archive.rehoard("9,10+", [[7]])
+    archive.chosen(0)
+    assert archive.steps.tries[began(HALL), (("10", 7),)] == 1

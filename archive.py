@@ -137,7 +137,7 @@ class Archive:
         if inherits is None:  # decided now (a live run); a replay passes what the facts say was decided
             inherits = replaces >= 0
         self.inherits.append(bool(inherits))
-        return Kept(index, place, visit, parent, replaces, self.holds_more(index), look, new, bool(inherits), items, found_by,
+        return Kept(index, place, visit, parent, replaces, self.holds_more(index), look, new, bool(inherits), items, hoard.supplies_held(visit.holdings, self.hoard_list), found_by,
                     None if parent < 0 else self.places[parent], rose, bool(respawned) and parent >= 0 and not self.respawned[parent])
 
     def chosen(self, i, times=1):
@@ -216,6 +216,7 @@ class Archive:
         for i, held, values in zip(live, self.holdings.at(live).tolist(), added.tolist()):
             values = iter(values)
             self.holdings[i] = hoard.shared(tuple(next(values) if e in read else held[old[e]] for e in new))
+        self.steps.relearned({i: hoard.supplies_held(self.holdings[i], hoard_list) for i in live})
         self.history.rehoard(self.hoard_list, hoard_list)
         old_list, self.hoard_list = self.hoard_list, hoard_list
         if hoard.item_entries_listed(old_list) != hoard.item_entries_listed(hoard_list):
