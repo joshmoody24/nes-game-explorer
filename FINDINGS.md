@@ -14204,3 +14204,9 @@ A bare explorer from power-on; some bytes are lent again at every try's start. I
 - **The solver is polished too long before the loop has run once.** Acting: one whole run in the real game as plumbing, not proof, before landing the rest.
 - **Claims corrected:** the pretend loop missed its marks against all three rivals on 30 worlds; on 60 new ones it beat shuffled cards 40 to 3 (met, just) but the crowd only 34 of 60 (40 asked), and "helps more with longer chains" wasn't confirmed. "Known walls 8 of 8" stands beside two known false answers. "Nothing named, F1" came in 1 of 3 seeds.
 - **Machines:** 324 finished jobs' worktrees on the unit (1.3 GB; the queue doesn't clear them) and about 5 GB of old files in its memory disk.
+
+## The goal loop's first whole run: a red door opened by plan; the same savers without a plan never got there (Dec 24 08:37; tag: first look, one run, one seed, real Metroid, fork of P1 at 583M; rows of dreams and the missile action handed in; ~/metroid-work/first-goals-run/MARKS.md)
+- **Rival:** ten savers in a plain small world, 17.4M frames a trip, seeds 601-612: 0 of 12 at the door's room; by plan 5 of 12, strong first 8 of 12 (luck gives 0 v 5 about 1 time in 27). Not blind: the plan's arms had been played on after 0 of 36 at 5.8M.
+- **The run:** 12 turns, 425M frames. Turns 0-4 nobody arrived and each failure made the way dearer (0.7M to 3.7M frames a trip); turn 5 one of ten arrived, 2 energy, 5 missiles; turns 6-9 wasted; turn 10, from that one save, 2 of 10 through. 56 crowd saves live behind the door; none got past its first room in 67M more frames.
+- **Mended on the way:** a step may pass through a room, so she stood still in the first rooms; failures now count on the step a trip was sent for; whoever stands at the door tries it first.
+- **Worst open fault:** the price counts from the nearest save, but the strongest are sent, who stand far back.
