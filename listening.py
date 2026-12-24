@@ -108,7 +108,7 @@ def listens_again(emulator, state):
 
 def beaten(emulator, state):
     """(whether the game is beaten at state, the frames that took): for GAME.beaten_steps steps no button changes
-    anything (the directions, nor START or SELECT pressed every GAME.start_every steps), and the game goes on by itself
+    anything (left and right, nor START or SELECT pressed every GAME.start_every steps; at the start any other: takes_a_button), and the game goes on by itself
     all the while (moves_by_itself). Every other wait (a door, an elevator, a jingle, a game over's continue) listens
     sooner; a game that takes START or SELECT (a pause: Zelda's is SELECT) is being played, even where the directions do
     nothing for good; a game that hangs ignores every button too, and is over without being beaten."""
@@ -132,7 +132,21 @@ def beaten(emulator, state):
         frames += len(ends) * GAME.start_every * FRAMES_PER_STEP
         if any(np.count_nonzero(end != ends[0]) > GAME.frozen_diff for end in ends[1:]):
             return False, frames
-    return moves_by_itself(emulator, state, GAME.beaten_steps), frames + GAME.beaten_steps * FRAMES_PER_STEP
+    taken, asked = takes_a_button(emulator, state)
+    return not taken and moves_by_itself(emulator, state, GAME.beaten_steps), frames + asked + GAME.beaten_steps * FRAMES_PER_STEP
+
+
+def takes_a_button(emulator, state):
+    """(whether any one direction, A or B, held GAME.frozen_steps steps and let go as long, leaves the memory elsewhere than no button
+    does, the frames that took). Asked before a win counts: on a ledge that lets the player only DOWN, probe_input's two inputs do the same."""
+    ends = []
+    for button in (0, *map(button_mask, ("UP", "DOWN", "LEFT", "RIGHT", "A", "B"))):
+        emulator.load(state)
+        for held in (button, 0):
+            for _ in range(GAME.frozen_steps):
+                emulator.run(held, FRAMES_PER_STEP)
+        ends.append(emulator.memory().copy())
+    return any(np.count_nonzero(end != ends[0]) > GAME.frozen_diff for end in ends[1:]), len(ends) * 2 * GAME.frozen_steps * FRAMES_PER_STEP
 
 
 def moves_by_itself(emulator, state, steps):
