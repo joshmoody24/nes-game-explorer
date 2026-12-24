@@ -263,8 +263,7 @@ def parse_arguments(argv=None):
     if args.proven_stays and args.supplies_stay:
         parser.error("--supplies-stay takes the place of --proven-stays: give one of them")
     if left_out := [name for name in PLACED_BY if getattr(args, name) is None]:
-        source = {} if args.start_saves is None else placed_by(args.facts, args.start_saves, left_out)
-        vars(args).update({name: source.get(name, getattr(Settings, name)) for name in left_out})
+        vars(args).update(placed_by(args, left_out))
     args.game_position = game_position.named(args.game_position)
     settings = Settings(**{setting.name: getattr(args, setting.name) for setting in options})
     return args, settings
@@ -273,14 +272,18 @@ def parse_arguments(argv=None):
 PLACED_BY = ("place_grain", "game_position")  # the options that say what a save's place is called: each in Settings and in Policy
 
 
-def placed_by(file, run, options):
-    """What run has of these PLACED_BY options: a run from its saves plays by them unless told otherwise, or none of its places is one of run's."""
-    with closing(facts.reader(file)) as source:
-        noted = (facts.run_row(source, run) or {}).get("policy")
-    if not noted and "place_grain" in options:
-        raise SystemExit(f"{file} doesn't say how wide the places of run {run} are (no such run, or one that noted no policy): name it with --place-grain")
-    noted = json.loads(noted or "{}")
-    return {name: noted[name] for name in options if name in noted}
+def placed_by(args, options):
+    """What a run has of these PLACED_BY options where args leave them out: what the run it goes on from, or whose saves it takes, has of them,
+    or none of its places is one of that run's; a new run what its game's runs have today."""
+    source = args.resume if args.start_saves is None else args.start_saves
+    today = {name: getattr(Settings, name) for name in options}
+    if source is None:
+        return today | ({"game_position": "stored"} if "game_position" in options and game.current().own_position else {})
+    with closing(facts.reader(args.facts)) as connection:
+        noted = json.loads((facts.run_row(connection, int(source)) or {}).get("policy") or "{}")
+    if not noted and args.resume is None and "place_grain" in options:
+        raise SystemExit(f"{args.facts} doesn't say how wide the places of run {source} are (no such run, or one that noted no policy): name it with --place-grain")
+    return today | {name: noted[name] for name in options if name in noted}
 
 
 def check_places(connection, run, settings):

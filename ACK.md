@@ -28,6 +28,10 @@ Each moved code without changing how a run plays or what it keeps. Josh needn't 
 
 ## Not yet acknowledged
 
+- **Dec 24, changed how Zelda is played, on your standing yes: a new Zelda run now knows where it is from the game's own bytes**, without being asked. The long test passed all four marks you were shown: 1.4 times the ground, 30-42 dungeon rooms against 7-12, and a ninth of the saves.
+  - *What stays:* old Zelda runs go on as they were, also when forked or when a new run takes their saves. Metroid and Mario play as before. `--game-position ""` plays Zelda the old way.
+  - *Known weak spot:* a reader of the code remembers that dungeons 7 and 8 share the byte that tells dungeons apart with 1 to 6. If so, their rooms can be mixed up with those of the others. Nobody has checked that in play yet.
+
 - **Dec 24 ~01:03, dropped by its own mark: the rival design (one story, a carrier that collects what others found).** Runs waited for things on different lines in 12% of frames; a third was asked. Kept from it: bringing strength to a known hard room. (~/metroid-work/rival-tiers)
 
 - **Dec 24 00:55, paused with Josh's yes:** new Metroid experiments on trips and keep rules, until the four-tier planner runs in the pretend game. Holds only if the pretend game shows faults much faster than Metroid does. The crowd stays underneath as the one that finds new ground. (~/metroid-work/four-tiers/FOUR-TIERS.md)

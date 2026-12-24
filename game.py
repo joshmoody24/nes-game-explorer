@@ -76,6 +76,9 @@ class GameProfile:
     small_share: float = 0.99  # a spendable's changes are nearly all small steps
     min_rooms: int = 2  # rooms whose saves hold the byte away from its start value (one room's slot isn't a supply)
 
+    # Position (game_position.py)
+    own_position: bool = False  # a new run goes by the game's stored position bytes unless told otherwise: only once long runs by them have held up
+
     # Grading again: a default, as in most games who is dying no longer plays
     alive: Callable = lambda memory: True  # memory -> whether the player lives, where the labels' mode still says play as he dies
 

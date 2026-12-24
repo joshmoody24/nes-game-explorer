@@ -1,4 +1,6 @@
 """The Legend of Zelda (NES), read for nothing (game.unread)."""
+import dataclasses
+
 from emulator import button_mask
 import game
 import nes
@@ -16,4 +18,6 @@ def start_game(emulator):
     return emulator.save()
 
 
-PROFILE = game.unread("roms/zelda.nes", start_game, {"across": (button_mask("RIGHT"), button_mask("LEFT")), "up and down": (button_mask("UP"), button_mask("DOWN"))})  # top-down
+PROFILE = dataclasses.replace(
+    game.unread("roms/zelda.nes", start_game, {"across": (button_mask("RIGHT"), button_mask("LEFT")), "up and down": (button_mask("UP"), button_mask("DOWN"))}),  # top-down
+    own_position=True)  # four pairs of 300M frames, Dec 24: 1.4x the ground (FINDINGS, "The long Zelda run by the game's own position")

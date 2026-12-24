@@ -107,7 +107,7 @@ def test_what_a_run_does_otherwise_than_an_older_one_names_what_either_never_hea
     assert "place_grain" not in said and "freeze_items" not in said
 
 
-@pytest.mark.parametrize("policy, size", [({"place_grain": 0.5}, ["--place-grain", "0.5"]), ({"keep_saves": 9}, ["--place-grain", "1"]), (None, [])])
+@pytest.mark.parametrize("policy, size", [({"place_grain": 0.5}, ["--place-grain", "0.5", "--game-position", ""]), ({"keep_saves": 9}, ["--place-grain", "1", "--game-position", ""]), (None, [])])
 def test_a_fork_of_the_suite_is_told_the_place_size_of_its_starts_run(tmp_path, policy, size):
     """An arm from before --start-saves took the source's size plays F1's saves at its default else."""
     start = facts.connect(tmp_path / "f1-alone.sqlite")

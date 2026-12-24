@@ -3,6 +3,7 @@ import dataclasses
 import json
 import pickle
 import zlib
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -145,6 +146,37 @@ def test_a_run_from_anothers_saves_keeps_its_model_unless_told(tmp_path, flags, 
     file = tmp_path / "facts.sqlite"
     source = facts.new_run(facts.connect(file), "a run", policy={"place_grain": 1.0, "game_position": FLIPS.text()})
     assert asked("--facts", str(file), "--start-saves", str(source), *flags)[1].game_position == model
+
+
+ZELDAS = game_position.read((Path(__file__).parents[1] / "zelda/position.txt").read_text()).text()
+
+
+@pytest.mark.parametrize("name, model", [("zelda", ZELDAS), ("metroid", ""), ("smb", "")])
+def test_a_new_run_goes_by_the_bytes_where_long_runs_by_them_held_up(monkeypatch, name, model):
+    monkeypatch.setenv("EXPLORER_GAME", name)
+    assert asked()[1].game_position == model
+    assert asked("--game-position", "")[1].game_position == ""
+
+
+@pytest.mark.parametrize("policy", [{"place_grain": 1.0}, {"place_grain": .5, "game_position": ""}, {"place_grain": 1.0, "game_position": FLIPS.text()}])
+def test_an_older_zelda_run_goes_on_as_it_was(tmp_path, monkeypatch, policy):
+    """Resumed, forked, looked at or taken saves from, without a word about places: never by what new runs have."""
+    monkeypatch.setenv("EXPLORER_GAME", "zelda")
+    connection = facts.connect(tmp_path / "facts.sqlite")
+    policy = policy | {"keep_rule": go_explore.keep.RULE, "keep_saves": go_explore.KEEP_SAVES}
+    run = facts.new_run(connection, "a run", name="a run", policy=policy)
+    of_run = ("--facts", str(tmp_path / "facts.sqlite"))
+    fork.fork(connection, run, tmp_path / "fork.sqlite", "a fork", "test", [])
+    for flags in (["--resume", str(run), *of_run], ["--start-saves", str(run), *of_run], wall.flags_of(policy), ["--resume", str(run), "--facts", str(tmp_path / "fork.sqlite")]):
+        settings = asked(*flags)[1]
+        assert (settings.place_grain, settings.game_position) == (policy["place_grain"], policy.get("game_position", ""))
+        go_explore.check_places(connection, run, settings)
+
+
+def test_a_run_that_noted_no_policy_resumes_by_dead_reckoning(tmp_path, monkeypatch):
+    monkeypatch.setenv("EXPLORER_GAME", "zelda")
+    run = facts.new_run(facts.connect(tmp_path / "facts.sqlite"), "an old one")
+    assert asked("--facts", str(tmp_path / "facts.sqlite"), "--resume", str(run))[1].game_position == ""
 
 
 @pytest.fixture

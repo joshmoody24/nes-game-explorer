@@ -226,8 +226,11 @@ def placed_as(policy):
     import go_explore
     if policy.get("game_position") and "game_position" not in {field.name for field in dataclasses.fields(go_explore.Policy)}:
         raise SystemExit("this run's places go by the game's own position bytes, and this code can't read those: play it by the run's checkout (wall.py --code)")
-    noted = {"place_grain": 1} | policy if policy else {}
-    return [part for name in getattr(go_explore, "PLACED_BY", ("place_grain",)) if name in noted for part in (f"--{name.replace('_', '-')}", str(noted[name]))]
+    if not policy:
+        return []
+    options = getattr(go_explore, "PLACED_BY", ("place_grain",))
+    noted = {name: getattr(go_explore.Settings, name) for name in options} | {"place_grain": 1} | policy  # named even if off: a game's new runs may have it on
+    return [part for name in options for part in (f"--{name.replace('_', '-')}", str(noted[name]))]
 
 
 def begin(starts, start, facts_file):
