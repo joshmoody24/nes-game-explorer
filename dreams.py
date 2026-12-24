@@ -226,15 +226,20 @@ def compared(question, seed, some, explained, tries, map_):
     lent = [{byte: win.needed[byte][1] for byte in sorted(some)} for win in explained]
     least = {byte: min((win.needed[byte] for win in explained), key=lambda had: abs(had[2] - had[0]))[2] for byte in sorted(some)}
     starts = tuple(k for k, start in enumerate(question.starts) if not question.more or lacks(start.begin().memory(), least))
-    pairs = list(map_(functools.partial(beside_nothing, question, seed, lent, starts), range(tries)))
+    pairs = played_out = list(map_(functools.partial(beside_nothing, question, seed, lent, starts), range(tries)))
+    if question.more:  # the least of a few wins may be too much: whoever got there as she was, with less, says how little will do
+        held = [question.starts[k].begin().memory() for k in {pair.start for pair in pairs if pair.unchanged}]
+        least = {byte: min([amount, *(int(memory[byte]) for memory in held if memory[byte] > 0)]) for byte, amount in least.items()}
+        wanting = {k for k in starts if lacks(question.starts[k].begin().memory(), least)}
+        pairs = [pair for pair in pairs if pair.start in wanting]
     ahead = collections.Counter()
     for pair in pairs:
         ahead[pair.start] += pair.got_there - pair.unchanged
     ups, downs = [start for start, n in ahead.items() if n > 0], sum(n < 0 for n in ahead.values())
     through = [pair.spent for pair in pairs if pair.got_there]
     return Maybe({byte: sorted({one[byte] for one in lent}) for byte in sorted(some)}, least, len({win.start for win in explained}), len(ups), downs, lines([question.starts[start] for start in ups]),
-                 {byte: min((spent[byte] for spent in through), default=0) for byte in sorted(some)}, chance_of(len(ups), downs), len(through), sum(pair.unchanged for pair in pairs), tries,
-                 sum(pair.frames for pair in pairs), sum(pair.frames_unchanged for pair in pairs))
+                 {byte: min([least[byte], *(spent[byte] for spent in through)]) if through else 0 for byte in sorted(some)},  # who got there with the least can't have used up more
+                 chance_of(len(ups), downs), len(through), sum(pair.unchanged for pair in pairs), len(pairs), sum(pair.frames for pair in played_out), sum(pair.frames_unchanged for pair in played_out))
 
 
 def lacks(memory, least):

@@ -8,6 +8,7 @@ import pytest
 
 import dreams
 import edges
+import facts
 from archive import Archive
 from controls import FRAMES_PER_STEP
 from emulator import button_mask
@@ -169,7 +170,7 @@ def test_who_cant_say_is_asked_again_when_the_tries_have_doubled(monkeypatch):
     assert all(wins >= edges.WINS and where == {goal} for _, wins, where in asked_at) and [row["goal"] for row in rows] == [None]
 
 
-def test_two_ways_out_of_one_room_are_two_questions():
+def test_two_ways_out_of_one_room_are_two_questions(monkeypatch):
     """Wins that came out elsewhere are neither counted for this way nor lost."""
     def fork(self):
         return ("room", self.memory_[X], self.memory_[FLAG] & 2, 0)
@@ -180,7 +181,10 @@ def test_two_ways_out_of_one_room_are_two_questions():
     question = edges.question_of(LOCKED, known, saves, ({f"{SHOTS}": np.array([10])},))
     both = {LOCKED: edges.Room(question, known)}
     both[LOCKED].wins = [dreams.Win(k % 20, ("room", BEHIND, 9), {f"{SHOTS}": (9, 10, 10)}, False) for k in range(edges.WINS - 1)]
+    seen, answered = [], dreams.answered
+    monkeypatch.setattr(dreams, "answered", lambda question, seed, wins, *rest: seen.append({win.where for win in wins}) or answered(question, seed, wins, *rest))
     rows = edges.asked(both, 0, 1, 60_000, map, lambda line: None)
+    assert seen[0] == {("room", BEHIND, 0)}
     assert rows[0]["goal"] == ("room", BEHIND, 0) and {win.where for win in both[LOCKED].wins} == {("room", BEHIND, 9)}
 
 
@@ -204,3 +208,20 @@ def test_a_run_is_asked_from_its_saves_and_its_own_hoard_list(monkeypatch):
 def test_a_start_sees_from_its_room(monkeypatch):
     monkeypatch.setattr(dreams.Start, "begin", lambda self: self.state)
     assert edges.Start(LOCKED, dreams.Start(None, "the moment", None, None, {})).begin() == edges.Sight("the moment", LOCKED)
+
+
+def test_seven_wins_are_enough_to_ask(monkeypatch):
+    one, seen = rooms(LOCKED), []
+    way = dreams.Win(0, ("room", BEHIND, 0), {f"{SHOTS}": (0, 9, 5)}, False)
+    monkeypatch.setattr(dreams, "played", lambda *_: ([way] * 7, 1000))
+    monkeypatch.setattr(dreams, "answered", lambda question, seed, wins, tries, *_: seen.append((len(wins), tries)) or dreams.Row("", "", "", 1, 1, 0, 1, dreams.NOTHING, [], [], [], "", tries, 7, 7, 0))
+    edges.asked(one, 0, 1, edges.BATCH * dreams.STEPS * FRAMES_PER_STEP, map, lambda line: None)
+    assert edges.WINS == 7 and seen == [(7, edges.BATCH)]
+
+
+def test_the_rooms_a_run_had_stood_in_by_some_save(tmp_path):
+    connection = facts.connect(tmp_path / "run.sqlite")
+    run = facts.new_run(connection, "test", policy={})
+    with connection:
+        facts.append(connection, "saves", {"run": [run] * 4, "row": [*range(4)], "chunk": [0] * 4, "place": [repr(("scroll", k // 2 + k // 3, 0, 16 * k, 0)) for k in range(4)], "parent": [None, 0, 1, 2]})
+    assert edges.rooms_until(connection, run, 2) == {("room", 0, 0), ("room", 1, 0)} and len(edges.rooms_until(connection, run, 3)) == 3

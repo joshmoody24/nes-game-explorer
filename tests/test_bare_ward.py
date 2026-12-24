@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 
 import facts
+import game_position
 import hoard
 import keep
 import states
@@ -120,7 +121,7 @@ def test_a_try_keeps_nothing_while_it_isnt_sure_where_it_is(monkeypatch):
             super().step(state)
             self.sure = False
     assert tried(Settings()).candidates
-    monkeypatch.setattr(explorers, "Reckoning", Unsure)
+    monkeypatch.setattr(game_position, "Reckoning", Unsure)
     assert not tried(Settings()).candidates
 
 

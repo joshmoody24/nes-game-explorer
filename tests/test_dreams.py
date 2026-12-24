@@ -291,3 +291,24 @@ def test_what_was_used_up_on_the_way():
     question = Question("which", "", tuple(Start(k, Toll((WALL - 1, 0, 0, 0, k, *[0] * 15), lambda m: m[SHOTS] >= 5)) for k in range(9)), opened, "", (ALL,), MOST)
     maybe, = dream(question, 1).maybes
     assert maybe.least == maybe.spent == {SHOTS: 5}
+
+
+def test_who_gets_there_unchanged_with_less_says_how_little_will_do():
+    """The wins say 8 shots; five saves hold 5 and get through as they are, five hold 4 and don't, ten hold none."""
+    own = [5] * 5 + [4] * 5 + [0] * 10
+    question = Question("opens", "", tuple(Start(k, World((WALL - 1, 0, shots, 0, k, *[0] * 15), lambda m: m[SHOTS] >= 5)) for k, shots in enumerate(own)), opened, "", (ALL,), MOST, more=True)
+    FRAMES.clear()
+    maybe = dreams.compared(question, 1, {SHOTS}, [dreams.Win(12, True, {SHOTS: (0, 9, 8)}, False)], 200, map)
+    assert maybe.least == {SHOTS: 5} and maybe.through_unchanged == 0 and maybe.saves_for == 15 and maybe.tries == 150
+    assert maybe.frames + maybe.frames_unchanged == sum(FRAMES)  # those left out were played too
+
+
+def test_who_needs_none_of_it_leaves_the_need_as_it_was():
+    question = Question("opens", "", tuple(Start(k, World((WALL - 1, 0, 0, 0, k, *[0] * 15), lambda m: True)) for k in range(9)), opened, "", (ALL,), MOST, more=True)
+    maybe = dreams.compared(question, 1, {SHOTS}, [dreams.Win(0, True, {SHOTS: (0, 9, 8)}, False)], 90, map)
+    assert maybe.least == {SHOTS: 8} and maybe.through_unchanged > 0 and maybe.spent == {SHOTS: 0}
+
+
+def test_less_may_be_lent_where_more_isnt_better():
+    question = Question("opens", "", (), opened, "", ({SHOTS: np.array([3])},), MOST)
+    assert dreams.drawn(question, np.random.default_rng(1), [6] * BYTES) == {SHOTS: 3} and dreams.drawn(question._replace(more=True), np.random.default_rng(1), [6] * BYTES) == {}
