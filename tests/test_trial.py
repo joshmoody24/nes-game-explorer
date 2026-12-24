@@ -690,6 +690,8 @@ def test_a_start_is_found_wherever_the_forks_run(tmp_path, monkeypatch):
     assert trial.start_of("here/start.sqlite:3", "metroid") == f"{tmp_path}/here/start.sqlite:3" and trial.start_of("power-on", "metroid") == ""
     with pytest.raises(trial.Refused, match="no start"):
         trial.start_of("here/none.sqlite", "metroid")
+    with pytest.raises(trial.Refused, match="no start .*/starts/metroid/or3-22M.sqlite"):
+        trial.start_of("or3-22M", "metroid")
 
 
 def test_every_pass_keeps_its_save(tmp_path, monkeypatch):

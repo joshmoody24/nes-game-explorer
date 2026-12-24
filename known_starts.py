@@ -64,13 +64,12 @@ class Start:
 @functools.cache
 def of_game(game):
     """{name: Start} of a game's list."""
-    file = HERE / game / "starts.toml"
-    return {name: Start(game, name, **told) for name, told in tomllib.loads(file.read_text()).items()} if file.exists() else {}
+    return {name: Start(game, name, **told) for name, told in tomllib.loads((HERE / game / "starts.toml").read_text()).items()}
 
 
 def named(game, name):
     if name not in of_game(game):
-        raise Refused(f"{game}/starts.toml has no start {name}; it has {', '.join(of_game(game)) or 'none'}")
+        raise Refused(f"{game}/starts.toml has no start {name}; it has {', '.join(of_game(game))}")
     return of_game(game)[name]
 
 
