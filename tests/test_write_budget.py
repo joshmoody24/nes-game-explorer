@@ -295,6 +295,13 @@ def test_a_job_that_is_shutting_down_still_holds_its_memory():
     job.wait()
 
 
+def test_a_job_that_ends_as_systemd_answers_holds_no_memory(monkeypatch):
+    """It is told as not found and without a limit: read as one, it left no room on the machine, and a job that fitted was refused (Dec 23)."""
+    said = "MemoryMax=infinity\nId=capped-1-1.scope\nLoadState=not-found\n\nMemoryMax=64\nId=capped-1-2.scope\nLoadState=loaded\n"
+    monkeypatch.setattr(write_budget.subprocess, "run", lambda *_, **__: subprocess.CompletedProcess([], 0, said))
+    assert {scope: limit for scope, (limit, _) in write_budget._scopes().items()} == {"capped-1-2.scope": 64}
+
+
 def test_a_job_whose_memory_limit_doesnt_fit_is_refused(ledger):
     ended = subprocess.run([REPO / "tools" / "capped", "900G", "true"], capture_output=True, text=True, timeout=60, env=os.environ | {"EXPLORER_MEMORY_GB": "10"})
     assert ended.returncode == write_budget.REFUSED and "no room for 900.0 GB of memory" in ended.stderr
