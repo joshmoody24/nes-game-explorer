@@ -1,9 +1,9 @@
 """
 Whether what a try presses brings something about: while it does, the try doesn't let go of the button, and lasts longer (--keep-going).
 
-Something works when a byte falls again by the same amount while a button is held: a boss's health, a door's. The player's own supplies don't count, nor
-the picture (nes.SPRITE_PAGE), nor a byte that rose first since the button was taken (a shot's countdown, set by the press), nor one that tries have seen
-climb the same way (a position). Then the last half of that time is played again without buttons: what falls as often there falls by itself.
+Something works when a byte falls again by the same amount while a button is held: a boss's health, a door's. The player's own supplies and position don't
+count, nor the picture (nes.SPRITE_PAGE), nor a byte that rose first since the button was taken (a shot's countdown, set by the press), nor one that tries have
+seen climb the same way (a copy of a position). Then the last half of that time is played again without buttons: what falls as often there falls by itself.
 """
 from dataclasses import dataclass
 
@@ -41,7 +41,7 @@ class Effects:
     """What one try brings about. Asked before each step whether the try lasts, and whenever it would draw another button whether it holds on."""
 
     def __init__(self, emulator, state, memory, hers, experience, rng):
-        """hers: a mask of memory, the bytes of her own supplies. experience: listening.Experience."""
+        """hers: a mask of memory, the bytes of her own supplies and position. experience: listening.Experience."""
         self.emulator, self.experience, self.rng = emulator, experience, rng
         self.watched = ~(hers | among(SPRITE_PAGE.tolist(), len(memory)))
         self.now, self.falling, self.probe_frames = 0, {}, 0
