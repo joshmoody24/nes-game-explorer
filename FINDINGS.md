@@ -13358,3 +13358,38 @@ How a run by the game's own position works now: `find_game_position.py` finds th
 - **Stored now**, by the tool, from the oldest run of each game (Z1 5.6B frames, F1 4.2B, S1): zelda/, metroid/ and smb/position.txt, for `--game-position stored`. Mario's own answer still merges 4-5% of steps in two recordings: levels that share a map.
 - **Not tested:** any long run on this code. Metroid's bytes on ground older than F1's. Whether starting from known bytes gets a run further: that is what the 300M-frame Zelda run is for.
 - **Scripts:** ~/metroid-work/position-simple (draws/ages.py, looks.py, selfcheck.py, dropped.py, cost/); marks in MARKS.md there.
+
+## --item-age from power-on to the first shaft: no slowdown shown, 28 duels won and 19 lost, though it moves about 15% of the tries there. Beyond the shaft it is still unknown (Dec 23 20:40; tag: Metroid from power-on, 906aa79 with it against without, one suite race of an hour on the thinkpad, marks first; ~/metroid-work/harm/play)
+
+The auditor's question: does the option slow the explorer down before it can help? **NOT SHOWN, by the marks.** This counts, because the option does act there.
+
+**1. It acts before the shaft.** Six forks with it, 6M frames each. Tries moved = the share of all tries that go to other saves with the option than without it, reckoned on the same archive every 0.25M frames.
+
+| seed | frames played | ball | bottom of the first shaft | first missiles | first tank | Long Beam | tries moved before the shaft, mean of its looks | most in one look before it | after the shaft, mean | most after it | first look with 1% moved | first with 5% |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 901 | 6.00M | 0.33M | 2.59M | not by the end | not by the end | not by the end | 24.23% | 49.88% | 16.83% | 19.37% | 0.50M | 0.50M |
+| 902 | 6.00M | 0.04M | 1.66M | not by the end | not by the end | not by the end | 15.49% | 46.33% | 8.70% | 11.18% | 0.75M | 0.75M |
+| 903 | 6.00M | 0.43M | 1.44M | not by the end | not by the end | not by the end | 11.89% | 50.32% | 11.97% | 13.64% | 1.00M | 1.00M |
+| 904 | 6.00M | 0.81M | 3.30M | not by the end | not by the end | not by the end | 15.40% | 51.06% | 16.85% | 20.21% | 1.00M | 1.00M |
+| 905 | 6.00M | 0.21M | 2.45M | not by the end | not by the end | not by the end | 13.19% | 34.67% | 4.87% | 6.51% | 0.25M | 0.50M |
+| 906 | 6.00M | 0.33M | 2.41M | not by the end | not by the end | not by the end | 22.49% | 51.33% | 12.58% | 14.18% | 0.75M | 1.00M |
+
+- Median over seeds of the mean before the shaft: 15.44% (marks: 5% or more acts, under 1% hardly acts).
+- All of it is one item, the ball: bit 16 of byte 4216 and six bits set with it (4230 to 4232) were the only entries listed in every fork. It passes 5% at 0.5 to 1.0M frames, soon after the ball is listed, peaks at 35 to 51% in one look, and settles.
+- After the shaft, up to 6M frames, it still moves 5 to 17% (the same six forks). That says how much it acts there, not whether it helps or harms.
+
+**2. The race.**
+
+| arm | forks | got there (in 6 duels both did) | seconds of the wins, middle (lowest to highest) | frames of the wins, middle | frames a second, middle | passes a 100 s of play |
+| --- | --- | --- | --- | --- | --- | --- |
+| with --item-age | 47 | 31 | 92 (32 to 160) | 2.33M | 24,565 | 0.67 |
+| without | 47 | 22 | 102 (59 to 187) | 2.58M | 24,864 | 0.47 |
+
+- 47 duels, 28 won and 19 lost by --item-age, 0 by nobody, both passed in 6; a harmless change wins that few 0.93 of the time.
+- **How large a slowdown would have shown:** 1.9x, 4 times in 5, by the suite's own formula, which is the number to go by. By main's own times in this race, 1.5x would have shown nearly always and 1.3x 9 times in 10. The two differ because times to the shaft vary less than the formula takes for granted.
+- Reckoned after the race: 28 of 47 leaves a slowdown of at most about 1.1x at 95%, by either count.
+- It isn't shown to be faster either (the spot isn't GOOD), and that would adopt nothing.
+- `trial` refused the question: it wants an option to act within the first 1,000 tries, and this one starts later, at about 2,000 to 4,000. One of its two stored wins wasn't kept when offered either, with and without the option alike.
+
+**Unknown still:** anything after the shaft, first missiles above all (14 to 176M frames in seven stored runs, over 20 minutes a fork, and no case in cases.py); the option once a second real item is held; Zelda, where the Lost Woods stand at 23 v 31 with junk listed in half the forks.
+Corrected on the way: "2 passes in 41 forks" is the first shaft from OR3's archive at 22M. From power-on main gets there in a minute or two.
