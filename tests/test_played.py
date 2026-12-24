@@ -142,7 +142,7 @@ def test_an_old_record_without_its_saves_is_no_silence_until_a_note_settles_it(l
     write(suite.FORKS, *({"race": f"old{n}", "game": "metroid", "case": "gone", "kind": "alone", "arm": "main --proven-health", "passed": True} for n in range(5)))
     assert "by race old0, the start of gone by race old1, the start of gone by race old2 and 2 more, and no record" in ask("proven-health", "door")[1]
     write(suite.FORKS, {"race": "old", "game": "metroid", "case": "buy-bombs", "kind": "alone", "arm": "main --proven-health", "passed": True})
-    played.note("proven-health", "metroid", "PJ", "race old", settles="race old")
+    played.note("proven-health", "metroid", "PJ", "race old", settles="race old", settles_start="the start of buy-bombs")
     assert ask("proven-health", "door")[0] is True and ask("proven-health", "PJ")[0] is False
 
 
