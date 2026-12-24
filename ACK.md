@@ -13,6 +13,9 @@ Each moved code without changing how a run plays or what it keeps. Josh needn't 
 - **Dec 23: one check for "is she really past it", used everywhere.** `marks.py` (past the mark, and still there 3 s later) judged only experiments; now it is part of the explorer, and `--stop-when`, the MILESTONE lines and the furthest save ask it too.
   - *Simpler:* a boss who dies with her, or a jump's top, can't stop a run or be announced any more, because there is no second, laxer check. Questions in a game's own words (`wall.py`, the suite) moved to a file of their own, `asked.py`.
   - *Not only moved:* what a run plays and keeps is the same (refA, refB). When `--stop-when` stops, what is announced and which save is shown as the furthest did change, on purpose.
+- **Dec 23: choosing a save counts its neighbours when it needs them.** How many saves share a place or a look was kept beside the archive and updated at every save that came or went; now `choice.py` counts it among the saves it weighs.
+  - *Simpler:* two running counts are gone, and with them the way they could drift from what they count.
+  - *The price:* about 22 ms more per 1,000 choices at a million saves (timed on the laptop), under 1% of the time by estimate.
 
 ## Not yet acknowledged
 
