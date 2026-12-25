@@ -75,7 +75,7 @@ pub extern "C" fn news_size() -> usize {
 #[no_mangle]
 pub unsafe extern "C" fn news_open(news: &mut News) {
     let size = news.size();
-    news.inner = Box::into_raw(Box::new(Inner { before: Before::Nothing, last: Vec::with_capacity(size), bits: vec![0; size], highest: vec![0; size], aside: Vec::new() }));
+    news.inner = Box::into_raw(Box::new(Inner { before: Before::Nothing, last: Vec::with_capacity(size), bits: vec![0; size], highest: vec![0; size], aside: vec![0; news.aside[1]] }));
 }
 
 #[no_mangle]
@@ -88,8 +88,6 @@ pub unsafe extern "C" fn news_close(news: &mut News) {
 pub unsafe extern "C" fn news_begin(news: &mut News, state: *const u8) {
     let inner = &mut *news.inner;
     inner.before = Before::Nothing;
-    inner.aside = news.aside_in(state).to_vec();
-    news.repeats = 0;
     for (first, piece) in news.pieces(state) {
         from_raw_parts_mut(news.memory.add(first), piece.len()).copy_from_slice(piece);
         for (k, &value) in piece.iter().enumerate() {
