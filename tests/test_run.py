@@ -177,6 +177,16 @@ def test_the_game_is_beaten_when_the_runs_facts_hold_the_winning_save(started, w
     assert run.run("test-run") is None and "already beaten" in capsys.readouterr().out
 
 
+def test_a_runs_wins_are_asked_of_its_own_game(started, monkeypatch):
+    """The first check came before the settings' game was set: a Zelda run's wins were asked of Metroid."""
+    asked = []
+    monkeypatch.setattr(run, "settings_of", lambda name: {"game": "zelda"})
+    monkeypatch.setattr(run, "facts_run", lambda *_: asked.append(run.os.environ["EXPLORER_GAME"]) or 1)
+    monkeypatch.setattr(run, "confirmed_wins", lambda *_: asked.append(run.os.environ["EXPLORER_GAME"]))
+    started()
+    assert asked == ["zelda", "zelda"]
+
+
 def test_a_beaten_row_whose_state_no_longer_passes_as_beaten_is_no_win(started, tmp_path, capsys, monkeypatch):
     """Two runs hold rows marked beaten with the player out of bounds, START still pausing the game (listening.beaten
     then asked only the directions): each start took its run for over, and finish made a video of one."""

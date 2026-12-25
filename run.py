@@ -366,8 +366,9 @@ def noted_code(run_id, chunk, sha):
 def run(name):
     state_path = RUNS / name / "state.json"
     state = json.loads(state_path.read_text()) if state_path.exists() else {}
-    run_id = facts_run(name, state, state_path)
     settings = settings_of(name)
+    os.environ["EXPLORER_GAME"] = settings.get("game", "metroid")  # the game's profile (game.py), for this process and every chunk: read once, at its first use
+    run_id = facts_run(name, state, state_path)
     if short_sha(REPO) != short_sha(REPO, settings.get("code", "HEAD")):
         print(f"WARNING: started from {REPO} at {short_sha(REPO)}, but the settings' code {settings.get('code')} is "
               f"{short_sha(REPO, settings.get('code', 'HEAD'))}: chunks run the settings' code", flush=True)
@@ -383,7 +384,6 @@ def run(name):
         rows_before = saves_rows(run_id)  # the game wasn't beaten in them
         facts_before = facts_bytes()
         settings = settings_of(name)
-        os.environ["EXPLORER_GAME"] = settings.get("game", "metroid")  # the game's profile (game.py), for every chunk
         code = pin_code(name, settings.get("code", "HEAD"))
         if refused := refused_flags(code, settings):
             sys.exit(refused)
