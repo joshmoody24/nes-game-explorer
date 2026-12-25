@@ -109,8 +109,10 @@ def weaknesses(known, seed, asked):
         for group in np.array_split(luck.permutation(candidates), max(1, round(len(candidates) / TOGETHER))):
             drawn, luck_seed = luck.integers(len(copies)), int(luck.integers(1 << 30))
             state, kind = copies[drawn], drawn % 2  # as it is, or strong: a boss behind a door that ate every shot falls to the strong alone
+            if kind:
+                group = np.setdiff1d(group, list(known.most))  # her own energy and shots set low, she isn't strong: Kraid was never named so
             left = lambda part: marks_left(state, dict.fromkeys(map(int, part), 1), luck_seed, still, known.value)
-            if not (won := left(group)):
+            if not len(group) or not (won := left(group)):
                 continue
             for byte in dreams.least_part(group.tolist(), lambda part: bool(left(part) & won)):
                 if (byte, kind) not in found:
