@@ -79,7 +79,7 @@ def marks_left(state, changes, luck_seed, still, value):
     and without what came only after she left the room: her own place set low put her outside the map, where doors to nowhere open.
     """
     emulator, luck, start = workers.emulator(), np.random.default_rng(luck_seed), poked(state, changes)
-    buttons = even_odds(luck, dreams.STEPS + 2 * LOOK).tolist()
+    buttons = even_odds(luck, dreams.STEPS + 2 * LOOK)
     emulator.load(start)
     press((0, *buttons[:dreams.STEPS]))
     memory = emulator.memory().copy()
