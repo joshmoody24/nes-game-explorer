@@ -15,11 +15,10 @@ import keep
 import workers
 from archive import Archive
 from choice import Choice
-from explorers import GAME, explore
+from explorers import BEATEN, GAME, describe_finds, explore
 from finds import take_in
 from listening import Experience
 import marks
-from controls import CONSOLE
 from places import room_of
 from routes import ROOT
 from stand import Stand
@@ -91,16 +90,16 @@ class Trip(NamedTuple):
     frames: dict  # Step -> those of its tries
     brought: dict  # (Step, how much more of what it was to gain than the save the trip set out with) -> how many tries
     worked: dict  # (Step, the supplies the strongest arrived with) -> how many tries
-    arrival: Saver | None  # the strongest of the first try that got there
+    arrival: Saver | None  # the strongest of the first try that got there, or that beat the game, wherever it was to go
     acquired: list  # (byte, value) picked up on the way (explorers.Segment)
 
 
 class World:
     """An archive of some savers alone."""
 
-    def __init__(self, savers, settings):
+    def __init__(self, savers, settings, anchors):
         self.settings, self.known, self.starts, self.experience = settings, {}, {}, Experience()
-        self.archive = Archive(states=Store(None), hoard_list=settings.hoard_list, tally=hoard.new_tally(workers.emulator().memory(savers[0].state)))
+        self.archive = Archive(states=Store(None), hoard_list=settings.hoard_list, tally=hoard.new_tally(workers.emulator().memory(savers[0].state)), anchors=dict(anchors))
         self.choice = Choice(self.archive)
         for saver in savers:
             if self.archive.offer(saver.place, saver.state, saver.held, path=self.archive.routes.add(ROOT, saver.line), position=saver.position, style=saver.style,
@@ -122,19 +121,18 @@ class World:
         a, emulator = self.archive, workers.emulator()
         a.chosen(i)
         segment = explore(emulator, rng, self.settings, self.known, self.experience, i, a.state(i), a.path_length(i), a.places[i], a.positions[i], a.styles[i], a.anchors, told)
-        segment.hoard_list = self.settings.hoard_list
-        segment.candidates = [(key, (state, length, held, position, CONSOLE.sprite_look(emulator.view(state)))) for key, finds in segment.candidates.items() for state, length, held, position in finds]
+        describe_finds(segment, emulator, self.settings)
         return take_in(a, emulator, self.settings, segment, lambda save: self._note(save.index, self.starts[i])), segment
 
 
-def trip(savers, errand, settings, most, seed):
+def trip(savers, errand, settings, most, seed, anchors):
     """
-    One trip of savers, of about most frames. The nearest take turns with whoever is stronger than all who are nearer, the strongest first and as many frames each: P1's weak
+    One trip of savers, of about most frames. anchors: the looks their run knows (Archive.anchors). The nearest take turns with whoever is stronger than all who are nearer, the strongest first and as many frames each: P1's weak
     ran ahead, and the strong behind them were never tried. Of a room's equally strong each try begins at the place from where the way still to go, at the pace so far, and
     the frames already spent there come to least, those of weaker saves left out: their failures say nothing about a stronger one. On an old road half the tries press its
     buttons, not quite as they were.
     """
-    rng, world = np.random.default_rng(seed), World(savers, dataclasses.replace(settings, odd_tries=True))  # what she needs there her line may never have pressed
+    rng, world = np.random.default_rng(seed), World(savers, dataclasses.replace(settings, odd_tries=True), anchors)  # what she needs there her line may never have pressed
     archive, emulator = world.archive, workers.emulator()
     held = lambda i: archive.holdings[i]
     set_out = {world.starts[i]: held(i) for i in world.starts}
@@ -156,8 +154,8 @@ def trip(savers, errand, settings, most, seed):
     standing = {i: stand(i) for i in world.starts}
     start = nearest = min(near for near, *_ in standing.values())
     pace = 1  # how many times what the way should take it takes so far, when somebody last got nearer: being stuck since says nothing about the way behind
-    tries, turns, spent, frames, worked, brought, acquired, arrived = 0, Counter(), Counter(), Counter(), Counter(), Counter(), set(), []
-    while not arrived and (not tries or sum(frames.values()) < most):  # one at least: a turn that tried nothing would leave no row and be taken again for ever
+    tries, turns, spent, frames, worked, brought, acquired, arrived, won = 0, Counter(), Counter(), Counter(), Counter(), Counter(), set(), [], []
+    while not (arrived or won) and (not tries or sum(frames.values()) < most):  # one at least: a turn that tried nothing would leave no row and be taken again for ever
         standing = {i: one for i, one in standing.items() if archive.active[i]}
         if not standing:  # what pushed the last one out can't go on itself
             break
@@ -172,6 +170,7 @@ def trip(savers, errand, settings, most, seed):
         i = int(rng.choice(here, p=weights / weights.sum()))
         told = jiggled(errand.roads.buttons(place, settings.steps_per_segment * GAME.long_try_factor), rng) if place in errand.roads.near and rng.random() < 0.5 else None
         finds, segment = world.one_try(i, rng, told or None)
+        won = [find.index for find in finds if archive.places[find.index] == BEATEN]  # no room, and nobody is alive in it
         room, step = room_of(place), steps[i]
         came = {find.index: find for find in finds if GAME.alive(find.memory) and not archive.respawned[find.index] and stands(errand, room, room_of(archive.places[find.index]), archive.holdings[find.index])}
         cost = segment.frames + len(came) * marks.STANDS_FRAMES
@@ -190,7 +189,7 @@ def trip(savers, errand, settings, most, seed):
             nearest, pace = now, max(1, sum(frames.values()) / (start - now))
         if did or arrived:  # who got to the goal past the next room has done this step too
             worked[step, supplies(held(max(did or arrived, key=lambda i: strength(held(i), settings, errand))), settings)] += 1
-    best = max(arrived, key=lambda i: strength(archive.holdings[i], settings, errand), default=None)
+    best = max(won or arrived, key=lambda i: strength(archive.holdings[i], settings, errand), default=None)
     return Trip(tries, dict(frames), dict(brought), dict(worked), None if best is None else world.saver(best, archive.state(best)), sorted(acquired))
 
 

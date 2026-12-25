@@ -42,7 +42,7 @@ road = lambda a, b, price=10, before=None: Card("road", stand(a, before), stand(
 
 
 def made_up_trip(killed_at=None):
-    def trip(savers, errand, settings, most, seed):
+    def trip(savers, errand, settings, most, seed, anchors):
         """Now and then an arrival: the saver's own state, its player elsewhere."""
         luck = np.random.default_rng(seed)
         if killed_at and tuple(seed[:2]) == killed_at:
@@ -66,7 +66,7 @@ def playing(tmp_path, monkeypatch):
     monkeypatch.setattr(workers, "emulator", lambda: None)
     monkeypatch.setattr(go_explore, "relearn_skills", lambda archive, explorers, asked, known, *_: known)
     monkeypatch.setattr(goals, "same_again", lambda archive, saver: True)
-    monkeypatch.setattr(goals, "crowds_waits", lambda made: {"walking": 1e15, "asking": 1e15})
+    monkeypatch.setattr(goals, "crowds_waits", lambda made: {"walking": 1e15, "asking": 0})  # nobody can ask here (curious)
 
     def start(seed, name="facts", told=True):
         explorer, connection, order = begun(Script(seed), tmp_path / name / "facts.sqlite", monkeypatch)
@@ -241,6 +241,7 @@ class Corridor(NamedTuple):
 @pytest.fixture
 def curious(playing, monkeypatch):
     """The same, told nothing, but able to ask."""
+    monkeypatch.setattr(goals, "crowds_waits", lambda made: {"walking": 1e15, "asking": 1e15})
     monkeypatch.setattr(dreams, "STEPS", 40)
     monkeypatch.setattr(dreams.Start, "begin", lambda start: Corridor(start.state))
     return lambda seed, name="facts": playing(seed, name, told=False)
@@ -317,6 +318,14 @@ def test_asking_gets_dearer_in_vain_and_cheaper_by_what_it_finds(monkeypatch):
     assert asking.price(archive, []) == float("inf")
 
 
+def test_an_asking_is_never_priced_below_the_one_batch_it_plays(monkeypatch):
+    """Below it nothing was played and no row written, so the next chunk's start chose the same asking again, for ever."""
+    monkeypatch.setattr(edges, "to_ask", lambda archive, stood_in: {room(0): []})
+    archive = SimpleNamespace(steps=SimpleNamespace(stood_in=set()))
+    found = [facts.Question(9, room(0), room(goal), {"9": 1}, {}, 1, 1, 0, 0) for goal in (1, 2, 3)]
+    assert asking.price(archive, found) == edges.BATCH * edges.a_try()
+
+
 WAITS = goals.crowds_waits  # before a test stands in for it
 
 
@@ -388,7 +397,7 @@ def test_a_turn_costs_and_gives_what_the_roads_of_those_it_sends_cost(playing, m
     given, who_goes, trip = [], goals.who_goes, trips.trip
     sent = []
     monkeypatch.setattr(goals, "who_goes", lambda *args: sent.append(who_goes(*args)) or sent[-1])
-    monkeypatch.setattr(trips, "trip", lambda savers, errand, settings, most, seed: given.append((savers, most)) or trip(savers, errand, settings, most, seed))
+    monkeypatch.setattr(trips, "trip", lambda savers, errand, settings, most, *rest: given.append((savers, most)) or trip(savers, errand, settings, most, *rest))
     chunk(explorer, 0)
     first = sent[0]
     assert [savers for savers, _ in given[:goals.TRIPS]] == [[one.saver] for one in first]
@@ -403,7 +412,7 @@ def test_only_at_a_lock_a_trip_presses_what_spends(kind, kit, playing, monkeypat
     leg = lambda way: goals.Leg({AT: way.needs[AT]}, {AT: way.cards[-1].end}, (Card(kind, way.needs[AT], way.cards[-1].end, {}, {}, {}, 1, 1),))
     monkeypatch.setattr(goals, "legs", lambda way: [leg(way)])
     monkeypatch.setattr(goals, "sparing", lambda *_: "what it brings")
-    monkeypatch.setattr(trips, "trip", lambda savers, errand, settings, most, seed: kits.add((settings.skills, settings.spared)) or trips.Trip(1, {}, {}, {}, None, []))
+    monkeypatch.setattr(trips, "trip", lambda savers, errand, settings, *_: kits.add((settings.skills, settings.spared)) or trips.Trip(1, {}, {}, {}, None, []))
     monkeypatch.setattr(goals, "who_goes", lambda archive, *_: [goals.Going(goals.saver_of(archive, 0), 1)])
     chunk(explorer, 0)
     assert kits == {kit}
@@ -413,7 +422,7 @@ def test_a_leg_gets_its_own_price_when_those_before_it_ate_the_turn(playing, mon
     """Who came to a red door got 0.1M frames a trip there, what the road had left (Dec 24)."""
     explorer, _, chunk = playing(1)
     given, legs = [], goals.legs
-    def all_eaten(savers, errand, settings, most, seed):
+    def all_eaten(savers, errand, settings, most, seed, anchors):
         given.append(most)
         arrival = savers[0]._replace(place=("scroll", 7, 0, 28, 0), line=bytes([1]))
         return trips.Trip(1, {trips.Step(savers[0].stand, errand.goal, None, ()): int(most) + 1}, {}, {}, arrival, [])
@@ -458,6 +467,28 @@ def test_a_run_that_was_beaten_goes_on(playing):
     assert archive.offer(("beaten",), archive.state(0), archive.holdings[0], 0, path=archive.paths[0], position=(0, 0))
     chunk(explorer, 0)
     assert ("beaten",) in archive.steps.stood_in and facts.trip_steps(connection, 1)
+
+
+@pytest.mark.parametrize("before", [False, True], ids=["the first", "one that no longer passes is there"])
+def test_a_game_won_on_a_trip_ends_the_run(before, playing, monkeypatch, tmp_path):
+    """As the crowd's does (keep_note): under its own place, which run.py looks for, however many trips of the leg won and whoever beat the game before."""
+    explorer, connection, chunk = playing(1)
+    archive = explorer.archive
+    if before:
+        assert archive.offer(("beaten",), archive.state(0), archive.holdings[0], 0, path=archive.paths[0], position=(0, 0))
+    legs_walked = []
+    def won(savers, errand, settings, most, seed, anchors):
+        legs_walked.append(seed[:2])
+        saver = savers[0]._replace(place=("beaten",), line=b"")
+        return trips.Trip(1, {trips.Step(saver.stand, errand.goal, None, ()): FRAMES}, {}, {}, saver, [])
+    monkeypatch.setattr(trips, "trip", won)
+    chunk(explorer, 0)
+    outcome = json.loads(connection.execute("SELECT outcome FROM runs WHERE id = 1").fetchone()[0])
+    walked = facts.trip_steps(connection, 1)
+    assert len(set(legs_walked)) == 1 and sum(step.frames for step in walked) == goals.TRIPS * FRAMES and not any(step.found or step.times for step in walked)
+    wins = facts.beaten_rows(connection, 1)
+    assert outcome["goal passed"] != before and len(wins) == 1  # no better than the one before, it isn't kept, as the crowd's wouldn't be
+    assert not any(places.is_arrival(place) and place[3] == ("beaten",) for place in archive.index)
 
 
 def test_what_was_asked_and_walked_is_in_a_runs_compact_facts(playing, tmp_path):

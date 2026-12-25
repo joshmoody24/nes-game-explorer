@@ -134,14 +134,15 @@ def explore(code, settings, folder, chunk, run_id):
 
 
 def translate(code, sha, state, state_path):
-    """Between chunks, when no worker is up: the ROM's machine code for the run's code, if it isn't there. Code whose try failed, or took the
-    whole run down (noted before it begins), isn't tried again: the interpreter plays."""
+    """Between chunks, when no worker is up: the ROM's machine code for the run's code, if it isn't there. Code whose try failed isn't tried again: the
+    interpreter plays. One that was cut short, this program with it (noted before it begins), has a second: twice, and it is what takes the run down."""
     if state.get("not_translated") == sha or not (code / "translated").exists():
         return
-    noted(state, state_path, not_translated=sha)
+    noted(state, state_path, **{"not_translated" if state.get("translating") == sha else "translating": sha})
     if subprocess.run([sys.executable, "-m", "translated.build"], cwd=code, check=False).returncode == 0:
-        noted(state, state_path, not_translated=None)
+        noted(state, state_path, translating=None, not_translated=None)
     else:
+        noted(state, state_path, translating=None, not_translated=sha)
         print(f"[{sha}] the ROM couldn't be translated: the interpreter plays, several times slower", flush=True)
 
 
@@ -366,8 +367,9 @@ def noted_code(run_id, chunk, sha):
 def run(name):
     state_path = RUNS / name / "state.json"
     state = json.loads(state_path.read_text()) if state_path.exists() else {}
-    run_id = facts_run(name, state, state_path)
     settings = settings_of(name)
+    os.environ["EXPLORER_GAME"] = settings.get("game", "metroid")  # the game's profile (game.py), for this process and every chunk: read once, at its first use
+    run_id = facts_run(name, state, state_path)
     if short_sha(REPO) != short_sha(REPO, settings.get("code", "HEAD")):
         print(f"WARNING: started from {REPO} at {short_sha(REPO)}, but the settings' code {settings.get('code')} is "
               f"{short_sha(REPO, settings.get('code', 'HEAD'))}: chunks run the settings' code", flush=True)
@@ -383,7 +385,6 @@ def run(name):
         rows_before = saves_rows(run_id)  # the game wasn't beaten in them
         facts_before = facts_bytes()
         settings = settings_of(name)
-        os.environ["EXPLORER_GAME"] = settings.get("game", "metroid")  # the game's profile (game.py), for every chunk
         code = pin_code(name, settings.get("code", "HEAD"))
         if refused := refused_flags(code, settings):
             sys.exit(refused)

@@ -85,6 +85,7 @@ It landed switched off on Dec 24 by a bar written first: with it off nothing cha
 | Asking crowds out walking when nothing is told | two runs of 462M and 495M frames: asking took 42% of the frames, came first each time and started the wait anew; two turns each, 0 of 40 trips at the door (FINDINGS "Nothing told, twice more") | asking and walking each with a wait of its own |
 | Picking up something once done is priced like a road | energy 0.48M frames a time in truth, roads 0.03M (medians, P1) | a first price for each kind of card |
 | Frames spent pressing old roads again are in no row | they count as the crowd's, and as nobody's try | a column, or a row of their own |
+| Every bundle of ten asked tries carries all anchors | 230,000 made-up ones: 4.1 MB, 0.05 s of the main process and 0.07 s of a worker each time, so at most about 20 bundles a second however many workers | give them to each process of the pool once, when it starts; without a global that `dreams.Start` has to know of |
 | Three breaks no test notices | a fork's journal without questions and trips; a stop during a turn that is ignored (dreams.py's share: "half needed it" at exactly half) | a test each |
 | Simpler still | a trip can hold several saves, a run sends one; the room sits among the needs (`cards.AT`); `goals.take_turn` prints, prices, asks and walks in one function | after the long test says it stays |
 

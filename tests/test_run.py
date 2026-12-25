@@ -177,6 +177,16 @@ def test_the_game_is_beaten_when_the_runs_facts_hold_the_winning_save(started, w
     assert run.run("test-run") is None and "already beaten" in capsys.readouterr().out
 
 
+def test_a_runs_wins_are_asked_of_its_own_game(started, monkeypatch):
+    """The first check came before the settings' game was set: a Zelda run's wins were asked of Metroid."""
+    asked = []
+    monkeypatch.setattr(run, "settings_of", lambda name: {"game": "zelda"})
+    monkeypatch.setattr(run, "facts_run", lambda *_: asked.append(run.os.environ["EXPLORER_GAME"]) or 1)
+    monkeypatch.setattr(run, "confirmed_wins", lambda *_: asked.append(run.os.environ["EXPLORER_GAME"]))
+    started()
+    assert asked == ["zelda", "zelda"]
+
+
 def test_a_beaten_row_whose_state_no_longer_passes_as_beaten_is_no_win(started, tmp_path, capsys, monkeypatch):
     """Two runs hold rows marked beaten with the player out of bounds, START still pausing the game (listening.beaten
     then asked only the directions): each start took its run for over, and finish made a video of one."""
@@ -345,7 +355,7 @@ def test_programs_that_run_numpy_set_its_threads_before_anything_else_is_importe
 
 def test_a_rom_is_translated_before_a_chunk_and_a_try_that_failed_is_not_repeated(tmp_path, monkeypatch, capsys):
     tries, state, file = [], {}, tmp_path / "state.json"
-    ends = lambda status: monkeypatch.setattr(run.subprocess, "run", lambda *words, **how: (tries.append(json.loads(file.read_text())["not_translated"]), subprocess.CompletedProcess(words, status))[1])
+    ends = lambda status: monkeypatch.setattr(run.subprocess, "run", lambda *words, **how: (tries.append(json.loads(file.read_text())["translating"]), subprocess.CompletedProcess(words, status))[1])
     ends(0)
     run.translate(tmp_path, "old", state, file)  # code from before translated/
     assert not tries
@@ -359,3 +369,21 @@ def test_a_rom_is_translated_before_a_chunk_and_a_try_that_failed_is_not_repeate
     ends(0)
     run.translate(tmp_path, "c", state, file)  # other code has a try of its own
     assert tries[-1] == "c" and json.loads(file.read_text())["not_translated"] is None
+
+
+def test_a_translation_cut_short_has_a_second_try_and_no_third(tmp_path, monkeypatch):
+    """Killed while it translated, a run left its later chunks to the slow interpreter for good. Twice looks like the translation's own doing."""
+    (tmp_path / "translated").mkdir()
+    tries, file = [], tmp_path / "state.json"
+    def killed(*words, **how):
+        tries.append(words)
+        raise KeyboardInterrupt
+    monkeypatch.setattr(run.subprocess, "run", killed)
+    for left in ({}, None):
+        with pytest.raises(KeyboardInterrupt):
+            run.translate(tmp_path, "a", json.loads(file.read_text()) if left is None else left, file)
+    run.translate(tmp_path, "a", json.loads(file.read_text()), file)
+    assert len(tries) == 2
+    monkeypatch.setattr(run.subprocess, "run", lambda *words, **how: tries.append(words) or subprocess.CompletedProcess(words, 0))
+    run.translate(tmp_path, "b", state := json.loads(file.read_text()), file)
+    assert len(tries) == 3 and state["not_translated"] is state["translating"] is None
