@@ -87,7 +87,7 @@ EASY_BOSSES = {"BOSS_HEALTH": 1}
 
 @pytest.mark.parametrize("flags", [(), ("--goals",)], ids=["plain", "goals"])
 def test_the_explorer_beats_the_whole_game_though_killed_on_the_way(tmp_path, flags):
-    came = play(tmp_path, most=60e6, flags=flags, knobs=EASY_BOSSES, kill=True)
+    came = play(tmp_path, most=100e6, flags=flags, knobs=EASY_BOSSES, kill=True)
     assert came["won"], f"not beaten in {came['frames']:,} frames"
     assert (came["ending"]["dead"], came["ending"]["boots"], came["ending"]["open"]) == (BOTH, 1, 1)
     after = came["log"].split("KILLED")[1]

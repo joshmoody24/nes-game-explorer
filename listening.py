@@ -110,9 +110,9 @@ def beaten(emulator, state):
     """(whether the game is beaten at state, the frames that took): for GAME.beaten_steps steps no button changes
     anything (left and right, nor START or SELECT pressed every GAME.start_every steps; at the end each button alone:
     takes_a_button), and the game goes on by itself all the while (moves_by_itself). Every other wait (a door, an
-    elevator, a jingle, a game over's continue) listens
-    sooner; a game that takes START or SELECT (a pause: Zelda's is SELECT) is being played, even where the directions do
-    nothing for good; a game that hangs ignores every button too, and is over without being beaten."""
+    elevator, a jingle, a game over's continue) listens sooner; a game that takes START or SELECT (a pause: Zelda's is
+    SELECT) is being played, even where the directions do nothing for good; a game that hangs ignores every button too,
+    and is over without being beaten."""
     frames = 0
     emulator.load(state)
     for k in range(0, GAME.beaten_steps + 1, GAME.start_every):
