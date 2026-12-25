@@ -6,12 +6,12 @@ low is then what a run can work towards (explorers.Settings.levels). Only what w
 import contextlib
 import functools
 import itertools
+import math
 from collections import Counter, defaultdict
 from typing import NamedTuple
 
 import numpy as np
 
-import cards
 import dreams
 import game
 import hoard
@@ -29,7 +29,6 @@ WINS = next(n for n in range(1, 100) if dreams.chance_of(n, 0) <= dreams.WRONG /
 SAVES = 100  # of a room, asked at most
 PASSES = 60  # each byte is set low once in each: at three boss rooms (Kraid's twice, Ridley's) the health was named 10 times of 10 so
 UNTOUCHED = 100  # tries that show which bytes only go down (while_she_stays)
-SHARE = 1 / 2  # of the frames a run has played, dreamt at most (take_turn)
 
 
 class Weakness(NamedTuple):
@@ -192,13 +191,17 @@ def due(archive, asked, frames_a_try):
     for dream in asked:
         spent[dream.room] += dream.frames
         before[dream.room] = dream.tried
-    price = lambda room: cards.price_of(a_room(), spent[room], 0)
-    return {room: tries for room, tries in archive.steps.tries_in.items() if room != BEATEN and (tries - before[room]) * frames_a_try >= price(room)}
+    return {room: tries for room, tries in archive.steps.tries_in.items() if room != BEATEN and (tries - before[room]) * frames_a_try >= a_room() + spent[room]}
 
 
 def a_piece():
     """The frames one room is asked for at a time: enough to see which bytes fall and to set a room's few low in every pass, or its thousand in some."""
     return 4 * a_room()
+
+
+def price(archive, asked, frames_a_try):
+    """The least that a turn takes, or no end if no room is due."""
+    return a_piece() if due(archive, asked, frames_a_try) else math.inf
 
 
 def take_turn(archive, asked, frames_a_try, left, seed, map_, say):

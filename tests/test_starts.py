@@ -104,26 +104,6 @@ def test_a_start_holds_the_skills_of_its_moment_and_opens_from_a_file_older_than
 
 
 @pytest.mark.slow
-def test_a_trips_arrivals_are_counted_again_as_the_run_counted_them(run, tmp_path, monkeypatch):
-    """An arrival is a save no try of the crowd found: counted once, against the save it set out from."""
-    file, run = run
-    cut_at, steps = starts.cut_at, []
-
-    def with_arrivals(full, cut, run, frames):
-        cut_at(full, cut, run, frames)
-        with cut:
-            changed = cut.execute("UPDATE saves SET found_by = NULL WHERE found_by IN (SELECT found_by FROM saves GROUP BY found_by HAVING count(*) = 1)").rowcount
-        assert changed > 5
-
-    for name, cutter in (("tries", cut_at), ("arrivals", with_arrivals)):
-        monkeypatch.setattr(starts, "cut_at", cutter)
-        starts.extract(file, run, 100_000, tmp_path / f"{name}.sqlite", processes=2)
-        steps.append(facts.tally(facts.connect(tmp_path / f"{name}.sqlite"), run)["steps"])
-    assert steps[0] == steps[1] > 5
-    states.use(None)
-
-
-@pytest.mark.slow
 def test_a_start_this_code_names_differently_is_refused(run, tmp_path):
     file, run = run
     starts.extract(file, run, 100_000, tmp_path / "start.sqlite", processes=2)
@@ -219,33 +199,20 @@ def test_a_cut_keeps_the_questions_told_by_hand_and_none_of_a_later_chunk(run, t
     assert cut.execute("SELECT chunk FROM questions").fetchall() == [(None,), (0,)]
 
 
-@pytest.mark.parametrize("cut_by, opened_by", [("Dec 24", "now"), ("now", "Dec 24")])
-def test_a_start_opens_whichever_way_its_code_counted_steps(monkeypatch, cut_by, opened_by):
-    """Dec 24: what was done had no numbers, tries without a new room were counted and what went along wasn't. Refused, every start cut that day was lost."""
-    did, now = steps.Did("from", "to", None), steps.Steps.__init__
-
-    def on_dec_24(self):
-        now(self)
-        self.did, self.quiet = {}, 0
-        del self.along
-    code = {"now": now, "Dec 24": on_dec_24}
-    monkeypatch.setattr(steps.Steps, "__init__", code[cut_by])
+def test_a_start_whose_code_noted_other_things_of_who_went_where_opens(capsys):
     archive, store = Archive(states=None), states.Store(None)
-    archive.steps.did[did] = {"now": 1, "Dec 24": None}[cut_by]
     archive.steps.stood_in.add("room")
-    blob = zstandard.ZstdCompressor().compress(pickle.dumps((archive, {"keys": store.keys, "alive": store.alive})))
-    monkeypatch.setattr(steps.Steps, "__init__", code[opened_by])
-    opened = starts.unpacked(blob).steps
-    assert vars(opened).keys() == vars(steps.Steps()).keys() and list(opened.did) == [did] and opened.stood_in == {"room"}
-    if opened_by == "now":
-        opened.did[did] += 1
-        assert opened.did[did] == 2 and not opened.is_the_rooms("missiles", "room")
+    del archive.steps.roads
+    archive.steps.did = {}
+    opened = starts.unpacked(zstandard.ZstdCompressor().compress(pickle.dumps((archive, {"keys": store.keys, "alive": store.alive})))).steps
+    assert vars(opened).keys() == vars(steps.Steps()).keys() and opened.stood_in == {"room"} and opened.roads == {}
+    assert "its map is empty" in capsys.readouterr().err
 
 
 def test_a_start_that_counts_steps_opens_under_an_arms_older_code(monkeypatch):
     """The suite opens it with this file on each arm's own modules, which lack steps.py and stand.py."""
     archive, store = Archive(states=None), states.Store(None)
-    archive.steps.tries[Stand(("room", 0, 0), None)] = 3
+    archive.steps.roads[Stand(("room", 0, 0), None), Stand(("room", 1, 0), ("room", 0, 0))] = None
     blob = zstandard.ZstdCompressor().compress(pickle.dumps((archive, {"keys": store.keys, "alive": store.alive})))
     def older(**fields):
         made = Archive(**fields)
@@ -272,7 +239,7 @@ def test_a_start_from_before_deaths_in_a_saves_own_try_were_noted_is_played_on()
 
 
 def test_a_start_from_before_steps_were_counted_opens_with_none():
-    """A plan refuses such an archive, a race doesn't need them (plan.Plan)."""
+    """Its map is empty (goals.py); a race doesn't need one."""
     archive, store = Archive(states=None), states.Store(None)
     del archive.steps
     blob = zstandard.ZstdCompressor().compress(pickle.dumps((archive, {"keys": store.keys, "alive": store.alive})))

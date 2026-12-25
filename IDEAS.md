@@ -61,15 +61,14 @@ Numbers and reports are in FINDINGS.
 
 ## Open on the goal explorer (`--goals`; how it works: ARCHITECTURE.md)
 
+**Dec 25, branch goal-list:** trips, roads, cards, prices and the plan are deleted; a goal gets a share of the tries (ARCHITECTURE.md, "Goals"). Rows below about walking or prices are of the old form and wait for somebody to sort them. New and open: does a goal that leads nowhere really give its tries back in play; a goal whose need nobody holds only waits (it doesn't become the goal "get it"); which goal to prefer among many.
+
 It landed switched off on Dec 24 by a bar written first: with it off nothing changes; nothing lent gets into a run; older files open; a killed run goes on; no bet is printed as sure. Everything else known to be wrong is here, and only here.
 
 | what is wrong or missing | what was seen | first step |
 |---|---|---|
-| Frames of questions told by hand are taken off the walking clock, though this run never played them | tried on made rows: 100M played and a told row of 350M make it wait since -250M | Question says whether its chunk is NULL; `goals.crowds_waits` leaves those out, as `facts.crowds_frames` does |
-| A start cut between Dec 24's landing of `--goals` and goal-supplies noted what was done, not how often: with `--goals` its pick-ups are priced as if done once | read; opening such a start says so | cut it again from its run's facts, which know |
 | `Archive.along` runs for every save kept, also without `--goals` | made offers: 0.4 to 1.2 us more on 15 | time a whole replay; if it matters, compare rooms only when something is held |
 | Asking can't name a need that takes more than luck in one try | the tiny game with a door of ten shots: 1,150 and 1,350 tries at the right room, nobody out, so no turn was ever taken | let an asking go on from the copy that hit the door most, as trips go on from their arrivals |
-| A way's roads are priced several times too low | told the doors, trips that got to P1's red door took 2.4 to 3.7M frames each, foretold 0.9 to 1.4M; told nothing the first turns pay 1.2M a trip and nobody arrives (FINDINGS, "Straight to the door") | from the stored steps of trips: what a way of n roads really took against the sum of their prices; minutes, offline |
 | Whether a need goes along into its room is only known once saves came in holding it | byte 919: 5 crossings into that room are the least that can say it (steps.is_the_rooms) | nothing until it is seen to cost a turn |
 | Two keys for one door: both count as done once the crowd went through with one | a made-up world; never in 88 stored ways | wait for a door that has two |
 | A true way round an asked door is charged like the door | by design: 4 false free roads were worse; it changed 1 of 146 rooms' cheapest ways, the wrong one (FINDINGS "which rows are evidence") | a trip or crossing says what it used up |

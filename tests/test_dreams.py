@@ -1,6 +1,7 @@
 """Asking what a goal needs (dreams.py), in a world whose walls are known: each kind of wall gets the right words, a row holds what it cost, and
 nothing lent gets out."""
 import json
+import math
 from pathlib import Path
 from typing import Callable, NamedTuple
 
@@ -475,4 +476,12 @@ def test_only_so_many_suspects_as_share_the_bar():
 def test_second_amounts_are_asked_only_while_the_askings_share_the_bar(suspects, amounts):
     question = Question("opens", "", tuple(Start(k, World((WALL - 1, 0, 0, 0, k), lambda m: False)) for k in range(9)), opened, "", (ALL,), MOST)
     asked = [([{SHOTS: 1}, {SHOTS: 2}], [])] * suspects
-    assert [maybe.lent[SHOTS] for maybe, _ in dreams.asked_alone(question, 1, asked, 9, map)] == amounts
+    assert [maybe.lent[SHOTS] for maybe, _ in dreams.asked_alone(question, 1, asked, 9, map, math.inf)] == amounts
+
+
+@pytest.mark.parametrize("loans, asked", [(0.9, 0), (1, 1), (2.9, 2)])
+def test_no_loan_is_asked_that_could_go_over_the_frames_given(loans, asked):
+    question = Question("opens", "", tuple(Start(k, World((WALL - 1, 0, 0, 0, k), lambda m: False)) for k in range(9)), opened, "", (ALL,), MOST)
+    dear = question._replace(level={SHOTS: 0})
+    maybes = [maybe for maybe, _ in dreams.asked_alone(dear, 1, [([{SHOTS: 1}], [])] * 4, 9, map, loans * dreams.a_loan(9))]
+    assert len(maybes) >= asked and sum(map(dreams.frames_of, maybes)) <= loans * dreams.a_loan(9)

@@ -304,8 +304,8 @@ def item_bytes(tally, freezes, in_play=()):
 
 def lasting(tally, clocks):
     """
-    The bytes a line of saves can only gain: seen rising, never once falling, and still up in a second room. A door opened for good says so in one, with no freeze to
-    vouch for it as a pickup's does, and its opener spent shots on it: unless it counts as an item, any richer save pushes her out. clocks: bytes that change while nobody plays.
+    The bytes a line of saves can only gain: seen rising, never once falling, and still up in a second room. Not items by that alone: Metroid's runs had 40 to 50 such beside
+    their 4 to 10 items. A change that a dream named has truly happened once it is among them (weak.sure). clocks: bytes that change while nobody plays.
     """
     _, gained, _ = byte_roles(tally)
     return set(np.flatnonzero(gained & (tally["down"] == 0)).tolist()) - set(clocks)

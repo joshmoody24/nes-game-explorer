@@ -27,9 +27,9 @@ class Choice:
         WEIGHTS_REUSE choices while it grows under 1%."""
         size, rows, cumulative, uses = self.cached or (0, None, None, WEIGHTS_REUSE)
         if uses >= max(WEIGHTS_REUSE, size // 1000) or len(self.archive.places) > size * 1.01:
-            live = np.flatnonzero(self.archive.active.view())
-            if arrivals := self.archive.steps.arrivals:  # alone at their young places they'd be the most drawn of all: they are for trips to go on from
-                live = np.setdiff1d(live, list(arrivals))
+            live = self.drawable()
+            if not len(live):
+                return None
             weights = self.weights(live)
             rows, cumulative = live[weights > 0], cumulative_of(weights[weights > 0])
             size, uses = len(self.archive.places), 0
@@ -41,6 +41,10 @@ class Choice:
         self.cached = (size, rows, cumulative, uses + 1)
         self.archive.chosen(index)
         return index
+
+    def drawable(self):
+        """The saves to draw from, in order."""
+        return np.flatnonzero(self.archive.active.view())
 
     def weights(self, rows):
         """The worth of the live saves rows: rarely tried, one of few saves at its place, showing a rare look, at a young

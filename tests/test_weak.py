@@ -93,11 +93,6 @@ def test_what_the_live_saves_say_of_each_byte(monkeypatch):
     assert known.value.tolist() == [5, 0b0101, 30] and known.most == {2: 30}
 
 
-def test_dreams_and_goals_dont_go_together_yet():
-    with pytest.raises(SystemExit):
-        go_explore.parse_arguments(["test", "--dream", "--goals"])
-
-
 def test_what_rooms_everywhere_name_alike_is_no_event_of_any():
     same = (FLAGS, 1, 1)
     assert len(weak.levels([dreamt(HERE, HEALTH, same), dreamt(BESIDE, HEALTH, same)])) == 2

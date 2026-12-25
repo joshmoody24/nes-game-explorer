@@ -312,7 +312,7 @@ def test_item_bytes_are_pickup_bytes_that_stay_not_ammo():
     assert hoard.item_bytes(tally, freezes) == [1]
 
 
-def test_a_byte_only_ever_gained_counts_as_an_item_with_no_pickup_but_no_clock_does():
+def test_a_byte_only_ever_gained_is_lasting_but_no_clock_is():
     import numpy as np
     import hoard
     OPEN, RESET_ONCE, CLOCK, ONE_ROOM = 1, 2, 3, 4
@@ -323,8 +323,8 @@ def test_a_byte_only_ever_gained_counts_as_an_item_with_no_pickup_but_no_clock_d
     beside = np.zeros(8, bool)
     beside[[OPEN, RESET_ONCE, CLOCK]] = True
     tally["away"] = {"at the door": beside | (np.arange(8) == ONE_ROOM), "beside it": beside}
-    items = lambda **options: go_explore.items_with((), tally, [], {CLOCK: 0, OPEN: 123}, **options)
-    assert items() == [] and items(lasting_changes=True) == [OPEN]
+    assert hoard.lasting(tally, [CLOCK]) == {OPEN}
+    assert go_explore.items_with((), tally, [], {}) == [] and go_explore.items_with((), tally, [], {}, won=(OPEN,)) == [OPEN]
 
 
 @pytest.mark.parametrize("events, marked", [

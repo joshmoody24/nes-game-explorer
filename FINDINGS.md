@@ -14472,6 +14472,13 @@ Asked because 5 missiles, lent without the energy to stand at a red door, got 3 
 - **What is in the way now is the price of the road:** those who arrived took 1.7 to 5.0M frames, foretold 0.9 to 1.6M; told nothing a trip got 1.2M.
 - Fetching wasn't needed here, so where the crowd's missiles come from is still open.
 
+## A goal as a third of the crowd's tries: to the statues 3 of 3 v 0 of 3 toward a dice room; sooner than trips in the little game (Dec 25, night; metroid-work/goal-share/MARKS.md; tag: first look, marks first, hand-picked start, map of another run, door told)
+- **Rule (--goal-share, aim.py):** one try in three begins at a save that holds what the goal's way asks, on a known way there; the nearest ring gets a share, the next half of it, then a third. Places on the way also say whether a save holds it. No trips, no prices paid.
+- **Statues, both bosses dead, 390 strong saves, 60M frames, 2 workers:** in Tourian at 23 to 39M frames with 196 to 235 energy, 3 of 3; the same share toward a room drawn by dice 0 of 3. A hand-given road with all tries: 8 to 10M. The way was P1's own steps, the last one typed; the probe is a script (world.py), not --goal-share itself.
+- **Little game, door told, 10 seeds:** behind the door at 1.5 to 2M frames; plain 1.5 to 9M (one tie), trips 4.9 to 29M (9 seeds).
+- **P1's red door, told, one seed:** share by 27M, trips by 57M, plain not by 160M. Plain wasn't told the action that opens doors, so share against action is open.
+- **Told trips cost 46M frames an arrival, 30 to 40 times their price** (120 trips, 11 arrived). The 1.7 to 5.0M were the lucky ones' alone. Every step is dearer than foretold, 10,-6 45 times.
+- **Missing:** a goal that isn't there would keep its share for ever.
 ## After a kill: the line lives on, healing comes from drops, dying keeps the kill; a free run kills both bosses in two lines (Dec 25, 00:33; tag: first look, one seed each, marks first; ~/metroid-work/after-kill)
 - **Free run from all of N1, counting the two dreamt bytes:** Kraid dead at 64M frames, Ridley at 95M, 230 to 250 kills each by 236M; today's rules none in 238M. Killers get 1.2% of the tries, and none reached the other boss.
 - **From six won states, small worlds of 20M frames:** without a death 0 of 6 reached 100 energy. But a death keeps the kill and gives 30 energy at the area's lift: with those, 4 of 6 reached 100, by enemies' drops (15 to 306 in three rooms, two minutes of play) and once a tank.
@@ -14627,3 +14634,25 @@ Frames until somebody alive stood behind the goal's own red door (looked at ever
 ## Goals' share against the crowd alone: the red door in 5 of 6 against 0 of 3 (Dec 25, noted 11:32; tag: first look, P1 583M, the start it was tuned on; ~/metroid-work/goal-list 6bcaf548)
 - Two ways to share (always a third; or split by clocks) got somebody alive behind the goal's own door in 2 of 3 and 3 of 3 seeds, the crowd with the same asking in 0 of 3 (155M to 170M). Neither way is shown better than the other, so the mark (constant third beats both) was missed.
 - **Ten false goals beside a real one:** they keep 21 to 31% of the tries for good and the real one 1 to 6%; its door opened in 1 of 3.
+
+## One list of goals, and giving up (Dec 25, night; `--goals`, off)
+What a goal is, who can go on to it and who gets the next try: ARCHITECTURE.md, "Goals". Trips, old roads, cards, prices and the plan are deleted (before: 0fb22612).
+- **P1's red door from 583M, told nothing (seed 1, first look; the start everything of this was tuned on): opened.** The first asking (13M frames) named the need, 5 missiles at the room before it; the action was learned in the run; saves stood behind the
+  door by 159M frames, but died within 3 s; by 296M 61 live ones lasted. 13 minutes. Trips had 57M, told the need and the action. Nobody played the plain crowd with the learned action beside it, so the share of the tries isn't shown to be the cause.
+- **Not a result:** that giving up works on a goal that leads nowhere (only sums of its rule are tested), the little game against no goals, the statues by a run's own map. Their marks and scripts wait in ~/metroid-work/goal-list.
+- `--goals` now means something else than before today: its older results don't add up with new ones.
+- **Corrected the same day:** the door watched above is not the one the asking named (that leads to the statues' room), so it doesn't show that the goal's share opened it.
+- **Giving up (P1 583M, one goal nobody can do, 100M frames).** As first built it kept 27% of the tries for good: every other sort of save on a way to it counted as news. Now only somebody nearer than anyone with the same items does:
+  the last quarter gave it 11, 18 and 7% (3 seeds), from 27 to 30%, still above the 5% that was the mark. The crowd itself waits about 1,000 tries for news there, and the two clocks are weighed against each other.
+- **Does the share do it? With the action told, one goal told and no asking:** always a third of the tries brought somebody alive through its door by 75M frames in 3 of 3 seeds; the crowd alone in 2 of 3, by 125 and 150M.
+  **As built (clocks, several goals, asking): 0 of 3 through that door.** Through any other red door 2 of 3, the crowd alone 1 of 3. Asking took 34 to 75M of the 100 to 200M frames. Which of the three costs it isn't known.
+- **To the statues by a run's own map (saves with both bosses dead, picked by hand; the goal told):** in Tourian within 60M in 3 of 6; with a share to another room 0 of 7, two of which were on the way and stood in the statues' room as soon.
+- Not a result: ten false goals beside a real one (one seed; the real one got 3.5% of the tries), the little game. All on the start it was tuned on; it isn't in starts.toml.
+
+## A constant third for the goals, and one account for asking (Dec 25, midday; `--goals`, off)
+Goals now get a third of the tries as long as somebody can go on to one; their clocks only split that third. A lone false goal costs that third for good. P1 583M, the start all of this was tuned on (not in starts.toml), new seeds 4 to 6, the learned action told to every arm; millions of frames of the tries, asking apart.
+- **Not shown better than the clocks it replaces.** Somebody alive behind the goal's own door: constant third 80, 66, never (155 played); clocks 88, 134, 107; the crowd alone never, never, never. Goals against none: 5 of 6 v 0 of 3.
+  In the run that never got there two or three goals split the third and the real one got 1 to 15% of the tries. An answer that changes a need, or the room before a lock, makes a new goal with a fresh clock. Untested cure: keep the clock by the room to be reached.
+- **Ten false goals beside the real one aren't starved:** they kept 21 to 31% of the tries, the real one 1 to 6%; its door opened in 1 of 3 (169M). 1/(1 + tries since news) only evens out the tries since news.
+- **To the statues by a run's own map** (hand-picked saves with both bosses dead, goal told): in their room in 6 of 6 by 22M, in Tourian in 4 of 6 within 60M; with the share to other rooms as far off and not on the way 0 of 5 in either, three of which drew the same room. A sixth drew the room behind the statues and isn't counted.
+- **Asking has one account with dreams** (`asking.account`): none asks before the tries have played twice what was asked. In the runs above it still took 42 to 72 frames for every 100 of the tries, as one answer took three times what was foretold. Since then no loan is asked that could take an asking past twice its price, and none did in two more runs; but they still asked 64 for every 100, as an asking may begin with nothing saved for it. Open.

@@ -16,7 +16,6 @@ from controls import FRAMES_PER_STEP
 from controls import button_mask
 from explorers import Settings
 from moment import BUTTONS, PRESSES
-from places import arrival
 from states import Store
 from test_dreams import BEHIND, FRAMES, LUCK, SHOTS, WALL, X, World, short_tries  # noqa: F401  (short_tries: a fixture)
 
@@ -124,6 +123,20 @@ def test_the_room_where_somebody_got_out_goes_before_those_where_nobody_did():
 
 def test_no_round_is_begun_that_could_go_over_the_frames_given():
     assert ask(rooms(LOCKED, SOLID), most=edges.BATCH * dreams.STEPS * FRAMES_PER_STEP - 1) == []
+
+
+def test_no_answer_is_begun_that_costs_more_than_the_asking_may():
+    """Who got there stays noted, so a later asking goes on from it."""
+    asked, said = rooms(LOCKED), []
+    row, = edges.asked(asked, 1, edges.BATCH * edges.a_try(), map, said.append)
+    assert row["goal"] is None and row["left"]["wins"] and not said
+
+
+def test_answers_take_an_asking_to_twice_its_frames_at_most(monkeypatch):
+    most, given, answered = 6 * edges.BATCH * edges.a_try(), [], dreams.answered
+    monkeypatch.setattr(dreams, "answered", lambda *told: given.append((sum(FRAMES), told[-1])) or answered(*told))
+    ask(rooms(LOCKED, SOLID, OPEN), most)
+    assert given and all(spent + left == 2 * most for spent, left in given)
 
 
 def test_an_answer_is_likelier_dear_the_longer_nothing_comes():
@@ -302,8 +315,8 @@ def test_seven_wins_are_enough_to_ask(monkeypatch):
     ways = [dreams.Win(k, ("room", BEHIND, 0), {f"{SHOTS}": (0, 9, 5)}, False) for k in range(7)]
     monkeypatch.setattr(dreams, "played", lambda *_: (ways, 1000))
     monkeypatch.setattr(dreams, "answered", lambda question, seed, wins, tries, *_: seen.append((len(wins), tries)) or dreams.Row("", "", "", 1, 1, 0, 1, dreams.NOTHING, [], [], [], "", tries, 7, 7, 7, {}, 0))
-    edges.asked(one, 1, edges.BATCH * dreams.STEPS * FRAMES_PER_STEP, map, lambda line: None)
-    assert edges.WINS == 7 and seen == [(7, edges.BATCH)]
+    edges.asked(one, 1, 3 * edges.BATCH * dreams.STEPS * FRAMES_PER_STEP, map, lambda line: None)
+    assert edges.WINS == 7 and seen[0] == (7, edges.BATCH)
 
 
 def test_the_rooms_a_run_had_stood_in_by_some_save(tmp_path):
@@ -340,7 +353,7 @@ def forked(gives):
 def test_two_ways_found_at_once_share_what_finding_them_took(monkeypatch):
     monkeypatch.setattr(edges, "BATCH", 100)
     batch = 100 * dreams.STEPS * FRAMES_PER_STEP
-    ways = [row for row in ask(forked(lambda m: True), batch) if row["goal"]]
+    ways = [row for row in ask(forked(lambda m: True), 2.5 * batch) if row["goal"]]
     assert {row["goal"] for row in ways} == {("room", BEHIND, 0), ("room", BEHIND, 1)}
     assert all(row["frames"] / sum(way["frames"] for way in ways) == pytest.approx(row["passes_without"] / sum(way["passes_without"] for way in ways), abs=0.01) for row in ways)
 
@@ -422,12 +435,13 @@ def test_a_later_asking_goes_on_from_what_the_earlier_ones_left():
     """As its rows say it in the facts."""
     count = lambda rows: sum(row["frames"] + row["frames_without"] for row in rows)
     asked, tries, earlier, answers = rooms(LOCKED, SOLID), 0, {}, []
-    for asking in range(12):
+    for asking in range(7):
         asked = {name: room.going_on_from(name, earlier[name]) if name in earlier else room for name, room in rooms(LOCKED, SOLID).items()}
-        rows = ask(asked, most=edges.BATCH * edges.a_try())  # one batch each time
+        rows = ask(asked, most=edges.BATCH * edges.a_try() * 2 ** asking)  # as asking.price grows
         answers += [row for row in rows if row["goal"]]
         earlier |= {row["start"]: facts._value(json.dumps(row["left"])) for row in rows if row["left"]}
-        assert sum(left["tries"] for left in earlier.values()) == (asking + 1) * edges.BATCH and count(rows) > 0
+        before, tries = tries, sum(left["tries"] for left in earlier.values())
+        assert tries > before and count(rows) > 0
     answer, = answers  # once, though the lock was there to be asked again and again
     assert answer["goal"] == ("room", BEHIND, 0) and answer["lent"] == {f"{SHOTS}": 5}
     assert earlier[LOCKED]["answered"] == (("room", BEHIND, 0),) and earlier[SOLID]["tries"] > edges.BATCH
@@ -448,7 +462,7 @@ def test_how_far_the_unknown_side_is_in_places():
     place = nes.scroll_place((256 + 16 * 3, -16))  # the fourth place of its room, in the last row of the one above
     assert [nes.places_to_side(place, side) for side in (right, left, down)] == [12, 3, 0]
     assert nes.places_to_side(nes.scroll_place((256 + 16 * 3, 0), 0.5), left, 0.5) == 6
-    assert nes.places_to_side(("screen", 3, 4), right) == 0 < nes.places_to_side(arrival(1, 2, ("room", 0, 0)), left) == 15
+    assert nes.places_to_side(("screen", 3, 4), right) == 0
 
 
 def test_a_room_that_couldnt_say_lets_the_others_have_as_much_first():

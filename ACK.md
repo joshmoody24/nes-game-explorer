@@ -689,3 +689,6 @@ where 0.3% was the mark: the nearest stronger save stands right beside the front
 **Dropped Dec 25 (main): the dreams' rebuild (branch dream-sure).** Many changes at once, 0 of 5 in the little game. Started over from the form that won 7 of 7, one mend at a time (branch dream-mend).
 
 **Parked Dec 25 (main): finding counters that go up by "what adds up".** All four marks missed: it names something in 18 of 20 ordinary rooms and misses the Zebetites and Mother Brain. Come back once she fires missiles by a learned action there, or to give dreams an order to ask in (FINDINGS).
+
+**Deleted on branch goal-list, Dec 25 (main's word that night, not yet Josh's): trips, old roads, cards, prices and the plan** (`trips.py`, `roads.py`, `cards.py`, `plan.py`). A goal now gets a share of the crowd's tries, and nobody is sent anywhere. What is lost with them: a list of what a way costs, and
+going to fetch what nobody holds yet (a goal waits until somebody of the crowd holds it). The code as it was: 0fb22612.

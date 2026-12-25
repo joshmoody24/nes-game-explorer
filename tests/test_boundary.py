@@ -10,7 +10,6 @@ GAMES = {folder.parent.name for folder in Path(".").glob("*/__init__.py") if "PR
 TOOLS = {"asked", "dreams", "edges", "fork", "known_starts", "lanes", "links", "pack_facts", "played", "playthrough", "ratchets", "refcheck", "run", "run_progress", "starts", "suite", "suite_fork", "trial", "trial_fork", "verdict", "wall", "write_budget", "checks", "viewer"}
 CORE = sorted({path.stem for path in Path(".").glob("*.py")} - TOOLS)
 MUST_NOT_KNOW = {
-    "cards": {"archive", "choice", "emulator", "explorers", "facts", "places"},
     "places": {"archive", "choice", "emulator", "explorers", "facts", "hoard", "keep"},
     "reckoning": {"archive", "choice", "explorers", "facts", "hoard", "keep", "places"},
     "listening": {"archive", "choice", "explorers", "facts", "keep", "places"},
@@ -26,9 +25,7 @@ MUST_NOT_KNOW = {
     "hoard": {"archive", "choice", "explorers", "facts"},
     "supplies": {"archive", "choice", "facts"},
     "archive": {"facts", "journal"},
-    "trips": {"facts", "journal", "go_explore", "plan"},
     "goals": {"facts", "journal", "go_explore"},
-    "roads": {"cards", "facts", "goals", "go_explore", "journal", "plan", "trips"},
 }
 
 

@@ -121,5 +121,5 @@ def test_the_explorer_beats_the_whole_game_though_killed_on_the_way(tmp_path, co
     assert "KILLED" in came["log"], f"won in {came['chunks']} chunks, before the one to kill"
     after = came["log"].split("KILLED")[1]
     assert "resumed" in after
-    assert flags != ("--goals",) or "NEXT  asking" in came["log"]
+    assert flags != ("--goals",) or "goals: asking" in came["log"]
     assert flags != HEALTH or "DREAM levels: " in after

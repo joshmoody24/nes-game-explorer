@@ -98,7 +98,7 @@ def nothing_folded(connection, run):
 
 
 # Copied whole for the run and the runs it comes from (compact, and starts.py's files): small, and read by a fork beside its fold.
-SMALL_TABLES = ("hoardings", "tallies", "anchors", "acquisitions", "outside_pickups", "chunk_codes", "skills", "questions", "trip_steps", "dreams")
+SMALL_TABLES = ("hoardings", "tallies", "anchors", "acquisitions", "outside_pickups", "chunk_codes", "skills", "questions", "goals", "dreams", "signs")
 
 
 def compact(connection, run, path):
