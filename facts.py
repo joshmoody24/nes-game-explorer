@@ -118,7 +118,7 @@ TABLES = {
     "trip_steps": {"run": "INTEGER", "chunk": "INTEGER", "at_frames": "INTEGER", "turn": "INTEGER", "start": "TEXT", "goal": "TEXT", "gained": "TEXT", "needs": "TEXT",
               "supplies": "TEXT", "frames": "INTEGER", "worked": "TEXT", "found": "TEXT", "why": "TEXT", "brought": "TEXT", "sent": "TEXT"},
     "dreams": {"run": "INTEGER", "chunk": "INTEGER", "at_frames": "INTEGER", "room": "TEXT", "found": "TEXT", "frames": "INTEGER"},
-    "signs": {"run": "INTEGER", "chunk": "INTEGER", "at_frames": "INTEGER", "mark": "TEXT", "rooms": "INTEGER", "differ": "INTEGER", "frames": "INTEGER"},
+    "signs": {"run": "INTEGER", "chunk": "INTEGER", "at_frames": "INTEGER", "mark": "TEXT", "rooms": "INTEGER", "differ": "TEXT", "frames": "INTEGER"},
     "chunk_codes": {"run": "INTEGER", "chunk": "INTEGER", "code": "TEXT", "core": "TEXT", "keep_rule": "TEXT"},
     "blocks": {"run": "INTEGER", "table": "TEXT", "id": "INTEGER", "column": "TEXT", "chunk": "INTEGER", "rows": "INTEGER",
                "first": "INTEGER", "last": "INTEGER", "data": "BLOB"},
@@ -704,7 +704,7 @@ class Sign(NamedTuple):
     at_frames: int
     mark: tuple  # (byte, bits, what they are)
     rooms: int  # with saves that lacked it
-    differ: int  # of them, where some copy played differently
+    differ: tuple  # those of them where some copy played differently
     frames: int
 
 

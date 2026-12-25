@@ -239,7 +239,7 @@ def sure(asked, signs, lasting):
     """
     told = defaultdict(list)
     for sign in signs:
-        told[sign.mark].append(1 <= sign.differ <= max(1, sign.rooms * FEW))
+        told[sign.mark].append(1 <= len(sign.differ) <= max(1, sign.rooms * FEW))
     return {mark: rooms for mark, rooms in of_a_place(asked).items() if any(told[mark][-2:]) or mark[0] in lasting}
 
 
@@ -317,7 +317,7 @@ def take_turn(archive, asked, workers_, seed, map_, goes_on, say):
     if marks := sorted(of_a_place(asked)):
         answers = list(map_(functools.partial(plays_differently, marks, seed), [(room, its[:COPIES]) for room, its in states.items()]))
         for k, mark in enumerate(marks):
-            told = [differ for one, _ in answers for differ, copies in [one[mark]] if copies]
+            told = {room: one[mark][0] for room, (one, _) in zip(states, answers) if one[mark][1]}
             if told:  # some save lacks it
-                signs.append({"mark": mark, "rooms": len(told), "differ": sum(map(bool, told)), "frames": sum(spent for _, spent in answers) if k == 0 else 0})
+                signs.append({"mark": mark, "rooms": len(told), "differ": tuple(room for room, copies in told.items() if copies), "frames": sum(spent for _, spent in answers) if k == 0 else 0})
     return Turn(rows, signs)

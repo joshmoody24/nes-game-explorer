@@ -73,7 +73,7 @@ def test_one_false_name_far_away_costs_a_boss_nothing():
 
 
 def test_a_change_is_an_item_once_a_few_rooms_answer_to_it_or_a_save_won_it_in_play():
-    asked, told = [dreamt(HERE, HEALTH, KRAID)], lambda *differ: [Sign(0, KRAID, 300, n, 0) for n in differ]
+    asked, told = [dreamt(HERE, HEALTH, KRAID)], lambda *differ: [Sign(0, KRAID, 300, tuple(("room", k, 9) for k in range(n)), 0) for n in differ]
     certain = lambda signs, lasting=(): weak.item_bytes(weak.sure(asked, signs, lasting))
     assert certain(told(0)) == certain(told(78)) == certain([]) == ()
     assert certain(told(1)) == certain(told(0, 2, 0)) == certain([], {FLAGS}) == (FLAGS,)
