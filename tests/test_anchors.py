@@ -64,8 +64,8 @@ def test_where_rooms_flip_the_camera_gains_what_the_player_lost_in_the_leap():
     camera = Flips(Rooms, ((240, 100), 1), (0, 0), {}, (0, 1))
     assert after(camera, ((4, 100), 2)).position == (236, 0)
     assert after(camera, ((90, 100), 2)).position == (236, 0), "a leap in one and the same picture is no other room"
-    assert after(camera, ((92, 100), 7), ((90, 100), 2)).position == (236, 0), "a step as the picture changes (a box taken) is no leap"
-    assert after(camera, ((4, 100), 2), ((4, 100), 3), ((240, 100), 1)).position == (0, 0)
+    assert after(camera, ((92, 100), 2), ((90, 100), 7)).position == (236, 0), "a step as the picture changes (a box taken) is no leap"
+    assert after(camera, ((90, 100), 2), ((4, 100), 2), ((4, 100), 3), ((240, 100), 1)).position == (0, 0)
 
 
 def test_where_rooms_flip_a_lost_try_waits_for_a_known_picture():
