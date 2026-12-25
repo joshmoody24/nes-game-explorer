@@ -1,4 +1,8 @@
 """Room anchors (reckoning.recognise): a look's first sighting places later ones, unless the look turns out ambiguous."""
+import copy
+
+import pytest
+
 from archive import Archive
 import game
 from reckoning import Flips, Reckoning
@@ -75,3 +79,19 @@ def test_where_rooms_flip_a_lost_try_waits_for_a_known_picture():
     camera.lose()
     assert not after(camera, start, start).sure
     assert after(camera, *[start] * STAND).sure and camera.position == (0, 0)
+
+
+@pytest.mark.parametrize("before", [[], [((4, 0), 1)], [((104, 0), 2)], [((104, 0), 2)] * 2, [((104, 0), 2), ((108, 0), 2)], [((4, 0), 1)] * STAND])
+@pytest.mark.parametrize("lost", [False, True])
+def test_steps_within_its_patience_need_not_be_told_one_by_one(before, lost):
+    start = ((0, 0), 1)
+    camera = after(Reckoning(Screen, start, (0, 0), {}), *before)
+    if lost:
+        camera.lose()
+    here, steps = (before or [start])[-1], min(camera.patience, 9)
+    told, stood = after(copy.copy(camera), *[here] * steps), copy.copy(camera)
+    stood.stood(steps)
+    for _ in range(STAND + 1):
+        assert (stood.position, stood.sure, stood.new_anchors, stood.respawned_at) == (told.position, told.sure, told.new_anchors, told.respawned_at)
+        after(told, here), after(stood, here)
+    assert steps == 9 if len(before) == STAND else steps < STAND

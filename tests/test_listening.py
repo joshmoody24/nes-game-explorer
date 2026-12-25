@@ -1,4 +1,5 @@
 """When a try stops to ask the game, by what its steps changed (listening.News)."""
+import dataclasses
 from types import SimpleNamespace
 
 import numpy as np
@@ -7,8 +8,8 @@ import pytest
 import explorers
 import listening
 import workers
-from controls import FRAMES_PER_STEP, actions
-from emulator import switched_on
+from controls import CONSOLE, FRAMES_PER_STEP, actions, button_mask
+from emulator import TURBO, switched_on
 from listening import GAME, Experience, ItemsInPlay, Pickups
 from shared_places import Known
 
@@ -40,6 +41,7 @@ def test_an_item_byte_found_to_change_in_play_is_asked_about_no_more(monkeypatch
     items = ItemsInPlay()
     for step in range(3 * GAME.rise_steps):
         items.step(None, None, step, [BYTE] if step in (0, 2 * GAME.rise_steps) else [])
+        assert items.busy == (step < GAME.rise_steps)  # until then every step is asked about
     assert items.in_play == {BYTE} and items.probe_frames == (GAME.rise_steps + 1) * listening.PROBE_FRAMES
 
 
@@ -116,3 +118,15 @@ def test_a_try_played_on_finds_what_one_stopped_at_every_step_finds(monkeypatch,
     stopped = False
     played_on, fewer = found()
     assert played_on == one_by_one and fewer < 0.8 * stops
+
+
+def test_a_try_that_passed_a_game_over_died_though_it_plays_on(monkeypatch):
+    seen = iter([False, True] + [False] * 100)
+    monkeypatch.setattr(explorers, "GAME", dataclasses.replace(GAME, game_over=lambda memory: bool(len(memory[:])) and next(seen)))
+    assert tried(9).died
+
+
+def test_a_turbo_button_is_let_go_for_the_second_half():
+    emulator, fire, right = workers.emulator(), button_mask(CONSOLE.ACTION[0]), button_mask("RIGHT")
+    assert emulator.holds(fire | right | TURBO, 4) == ((fire | right, 2), (right, 2))
+    assert emulator.holds(fire | right, 4) == ((0, 0), (fire | right, 4))
