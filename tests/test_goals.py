@@ -35,6 +35,8 @@ class World:
         self.saves, self.hoard_list = [], "10,20&1"
         self.steps = SimpleNamespace(roads=ROADS, stands={}, seen=set())
         self.active, self.places, self.holdings = [], [], []
+        self.state, self.dying = lambda i: i, set()
+        monkeypatch.setattr(goals, "lives_on", lambda i: i not in self.dying)
         monkeypatch.setattr(Choice, "drawable", lambda choice: np.flatnonzero(self.active))
         monkeypatch.setattr(Choice, "weights", lambda choice, rows: np.ones(len(rows)))
         monkeypatch.setattr(Choice, "pick", lambda choice, rng: next(iter(choice.drawable().tolist()), None))
@@ -59,7 +61,7 @@ class World:
 
     def shares(self, monkeypatch, listed, waits={}):
         monkeypatch.setattr(goals.workers, "emulator", lambda: SimpleNamespace(memory=lambda i: self.saves[i]))
-        self.active, self.state = Active(self.active), lambda i: i
+        self.active = Active(self.active)
         return Shares(self, Choice(self), listed, waits)
 
 
@@ -90,6 +92,16 @@ def test_only_who_holds_it_on_a_known_way_can_go_on(monkeypatch):
     assert toward.asked() == {"1,0:10>=5", "2,0:10>=5"}
     world.active[1] = False
     assert toward.drawable().tolist() == [0]
+    toward.kept(*world.add(stand(3)))
+    assert toward.done
+
+
+def test_who_dies_behind_the_door_has_not_done_it(monkeypatch):
+    world = World(monkeypatch, (stand(0), 5))
+    toward = world.toward()
+    world.dying = {1}
+    toward.kept(*world.add(stand(3)))
+    assert not toward.done
     toward.kept(*world.add(stand(3)))
     assert toward.done
 

@@ -12,7 +12,9 @@ from typing import NamedTuple
 
 import numpy as np
 
+import game
 import hoard
+import marks
 import workers
 from choice import Choice
 from explorers import has
@@ -27,7 +29,7 @@ CROWD = "crowd"
 class Goal(NamedTuple):
     needs: tuple  # ((thing, least), ...), a thing named as on the hoard list
     to: tuple  # the room to go to with them
-    room: tuple | None  # done once a save stands in this room (None: in any)
+    room: tuple | None  # done once a save that lives on stands in this room (None: in any)
     holds: tuple  # with these
 
     def __str__(self):
@@ -90,7 +92,7 @@ class Toward(Choice):
     def kept(self, i, memory):
         """Live save i is there. Something new for the goal: he holds what it needs, and nobody with the same items came as near. Anybody at another Stand
         on a way won't do: there are so many that a goal nobody could do took over a quarter of the tries for good (FINDINGS, Dec 25)."""
-        self.done = self.done or self.goal.done_by(room_of(self.archive.places[i]), memory)
+        self.done = self.done or self.goal.done_by(room_of(self.archive.places[i]), memory) and lives_on(self.archive.state(i))
         stand = self.archive.steps.stands.get(i)
         if stand not in self.ways or not has(memory, self.goal.needs):
             return
@@ -116,6 +118,11 @@ class Toward(Choice):
             asked |= {f"{stand.room[1]},{stand.room[2]}:{thing}>={least}" for thing, least in self.goal.needs}
             stand = self.ways[stand][1]
         return asked
+
+
+def lives_on(state):
+    """Who dies the moment he gets somewhere has done nothing: a goal he ended would give its share back with nobody there."""
+    return marks.lasts(workers.emulator(), state, game.current().alive)
 
 
 def items_of(archive, i):
