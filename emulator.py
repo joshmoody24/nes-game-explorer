@@ -11,6 +11,7 @@ import os
 import numpy as np
 
 import console
+import translated
 
 SYSTEM_RAM = 2
 PIXEL_FORMAT_XRGB8888 = 1
@@ -82,7 +83,8 @@ class Emulator:
     the same process would share it.
     """
 
-    def __init__(self, core_path, rom_path, scratch_dir="/tmp/nes-explorer", shim_path=None):
+    def __init__(self, core_path, rom_path, scratch_dir="/tmp/nes-explorer", shim_path=None, pieces=None):
+        """pieces: a file of the ROM's translated code to play by, not the one made for it here (translated)."""
         os.makedirs(scratch_dir, exist_ok=True)
         self._scratch_dir = ctypes.c_char_p(scratch_dir.encode())
         self._buttons = 0
@@ -105,6 +107,7 @@ class Emulator:
         self._output(video=False)
         self._retro_run = ctypes.cast(self._core.retro_run, ctypes.c_void_p)
         self._core.retro_init()
+        self.translated = translated.use(self._core, core_path, rom_path, pieces)  # else the interpreter plays
         self._rom = open(rom_path, "rb").read()
         game = GameInfo(rom_path.encode(), ctypes.cast(ctypes.c_char_p(self._rom), ctypes.c_void_p),
                         len(self._rom), None)
