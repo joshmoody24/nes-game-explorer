@@ -55,7 +55,7 @@ class World:
         return i, self.saves[i]
 
     def toward(self, goal=DOOR):
-        toward = Toward(self, goal, 0)
+        toward = Toward(self, goal)
         for i, held in enumerate(self.saves):
             toward.kept(i, held)
         return toward
