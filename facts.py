@@ -117,7 +117,8 @@ TABLES = {
               "passes": "INTEGER", "frames_without": "INTEGER", "passes_without": "INTEGER", "left": "TEXT"},
     "trip_steps": {"run": "INTEGER", "chunk": "INTEGER", "at_frames": "INTEGER", "turn": "INTEGER", "start": "TEXT", "goal": "TEXT", "gained": "TEXT", "needs": "TEXT",
               "supplies": "TEXT", "frames": "INTEGER", "worked": "TEXT", "found": "TEXT", "why": "TEXT", "brought": "TEXT", "sent": "TEXT"},
-    "dreams": {"run": "INTEGER", "chunk": "INTEGER", "at_frames": "INTEGER", "room": "TEXT", "tried": "INTEGER", "found": "TEXT", "frames": "INTEGER"},
+    "dreams": {"run": "INTEGER", "chunk": "INTEGER", "at_frames": "INTEGER", "room": "TEXT", "found": "TEXT", "frames": "INTEGER"},
+    "signs": {"run": "INTEGER", "chunk": "INTEGER", "at_frames": "INTEGER", "mark": "TEXT", "rooms": "INTEGER", "differ": "INTEGER", "frames": "INTEGER"},
     "chunk_codes": {"run": "INTEGER", "chunk": "INTEGER", "code": "TEXT", "core": "TEXT", "keep_rule": "TEXT"},
     "blocks": {"run": "INTEGER", "table": "TEXT", "id": "INTEGER", "column": "TEXT", "chunk": "INTEGER", "rows": "INTEGER",
                "first": "INTEGER", "last": "INTEGER", "data": "BLOB"},
@@ -694,14 +695,27 @@ class Dream(NamedTuple):
     """One room asked what could be weakened there (weak.py)."""
     at_frames: int
     room: tuple
-    tried: int  # the crowd's tries begun there until then
     found: tuple  # weak.Weakness without its room, ...
+    frames: int
+
+
+class Sign(NamedTuple):
+    """What lending one mark that dreams named did in every known room (weak.plays_differently)."""
+    at_frames: int
+    mark: tuple  # (byte, bits, what they are)
+    rooms: int  # with saves that lacked it
+    differ: int  # of them, where some copy played differently
     frames: int
 
 
 def dreams(connection, run):
     """The run's Dreams in order, those of the runs it goes on from first."""
     return _rows_as(connection, run, "dreams", Dream)
+
+
+def signs(connection, run):
+    """The run's Signs in order, those of the runs it goes on from first."""
+    return _rows_as(connection, run, "signs", Sign)
 
 
 def questions(connection, run):
@@ -754,7 +768,7 @@ def frames_played(connection, run):
 
 def crowds_frames(connection, run):
     """Those of frames_played that the tries took: not its trips', nor its questions'. A question told by hand (chunk NULL) took none."""
-    beside = {"questions": "frames + frames_without", "trip_steps": "frames", "dreams": "frames"}
+    beside = {"questions": "frames + frames_without", "trip_steps": "frames", "dreams": "frames", "signs": "frames"}
     return frames_played(connection, run) - sum(
         connection.execute(f"SELECT total({frames}) FROM {table} WHERE run = ? AND chunk IS NOT NULL", (one,)).fetchone()[0]
         for one, _ in clocks(connection, run) for table, frames in beside.items() if _has(connection, "table", table))
