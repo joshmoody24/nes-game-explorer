@@ -271,8 +271,25 @@ def test_a_run_is_asked_from_its_saves_and_its_own_hoard_list(monkeypatch):
     assert name == ("room", 1, 0) and rest == (6, 7, map, say) and room.known == stood_in
     assert {entry: list(amount) for entry, amount in room.question.offers[0].items()} == {f"{SHOTS}": [7], f"{FLAG}&2": [1]}
     assert room.question.level == {f"{SHOTS}": 3, f"{FLAG}&2": 0, f"{FLAG}&8": 0}
+    monkeypatch.setattr(archive.steps, "is_the_rooms", lambda entry, where: (entry, where) == (f"{SHOTS}", name))
+    assert set(edges.ask(archive, SETTINGS, stood_in, 6, 7, map, say)[0][name].question.offers[0]) == {f"{FLAG}&2"}  # what is the room's isn't lent there
     start, = room.question.starts
     assert start.room == name and start.stood_in == stood_in and (start.start.state, start.start.position, start.start.settings) == (blank, (256, 0), SETTINGS)
+
+
+def test_a_saves_state_is_read_when_it_is_asked(monkeypatch):
+    """The raw states of every save that may be asked were 1.7 GB in a run of 188,000."""
+    archive, read = Archive(states=Store(None), hoard_list=f"{SHOTS}"), []
+    for k in range(3):
+        archive.offer(("scroll", 0, 0, 16 * k, 0), b"state %d" % k, (k,), position=(16 * k, 0))
+    monkeypatch.setattr(archive, "state", lambda i, unpacked=archive.state: read.append(i) or unpacked(i))
+    monkeypatch.setattr(edges, "WINS", 1)
+    monkeypatch.setattr(edges, "asked", lambda rooms, *_: rooms)
+    question = edges.ask(archive, SETTINGS, set(), 1, 1)[("room", 0, 0)].question
+    assert len(question.starts) == 3 and not read
+    sent = dreams.with_own_starts(question, [1, 4])  # both by save 1
+    assert read == [1] and [start.start.state for one, *_ in sent for start in one.starts] == [b"state 1"] * 2
+    assert [start.start.state for start in question.starts] == [b"state 0", b"state 1", b"state 2"]
 
 
 def test_a_start_sees_from_its_room(monkeypatch):

@@ -12,11 +12,12 @@ import functools
 from collections import deque
 import cProfile
 import os
+import pickle
 import queue
+import selectors
 import threading
 from dataclasses import dataclass
 from multiprocessing import get_context
-from multiprocessing.connection import wait
 
 import numpy as np
 
@@ -63,10 +64,11 @@ class Settings:
     learn_skills: bool = False  # what spends a proven supply is learned (learned_skills.py), and tries may press it as one button (drawn_try)
     skills: str = ""  # the skills learned so far (skills.py)
     levels: tuple = ()  # found by dreaming (weak.levels), (room, byte, marks): to a save that lacks what his death leaves, a place in that room also says how low the byte is, so that who paid for a hit isn't pushed out by who holds more
+    spared: str = ""  # skills that a trip never presses to their end: they spend what it is to bring
 
 HOARDED, ITEM = 1, 2  # the marks of bytes that explore asks its News about
 
-FOUND_IN_PLAY = ("hoard_list", "skills", "levels", "player_bytes", "player_y_screen", "player_x_scrolled")  # Settings a run finds by itself: no options
+FOUND_IN_PLAY = ("hoard_list", "skills", "spared", "levels", "player_bytes", "player_y_screen", "player_x_scrolled")  # Settings a run finds by itself: no options
 
 
 def place_of_state(emulator, state, settings):
@@ -217,9 +219,9 @@ def explore(emulator, rng, settings, known, experience, start, start_state, star
     assert start_position is not None or settings.place_grain == 1, "only a BLOCK-wide place stands for an exact position (--place-grain)"
     position = start_position if start_position is not None else position_of(start_place, emulator.scroll(start_state))
     camera = game_position.followed(settings, emulator, start_state, position, anchors)
-    pressed = bytearray()
+    pressed, spared = bytearray(), skills.read(settings.spared)
     for step in range(steps):
-        press = presses.send(news.memory)
+        press = skills.spared(spared, presses.send(news.memory), pressed, news.memory)
         if idle_steps >= GAME.idle_steps and presses_start(idle_steps, pickups.waiting, step - pickups.frozen_since):  # see the idle check below
             press = len(buttons) - 1
             camera.lose()
@@ -290,6 +292,13 @@ def keep_unless_beaten(found, known, place, alike, find):
     return True
 
 
+def describe_finds(segment, emulator, settings):
+    """Makes what explore found (segment.candidates) what finds.take_in takes: each with its look, and by which hoard list it was held."""
+    segment.hoard_list = settings.hoard_list
+    segment.candidates = [(key, (state, length, held, position, CONSOLE.sprite_look(emulator.view(state))))
+                          for key, finds in segment.candidates.items() for state, length, held, position in finds]
+
+
 def worker(connection, settings, seed, index):
     """
     Explores from the saves the main process sends. States travel raw both ways (the main process packs only the
@@ -325,14 +334,12 @@ def worker(connection, settings, seed, index):
         settings = dataclasses.replace(settings, hoard_list=hoard_list, skills=skills_known)
         if snapshot:  # the archive's log so far (shared_places), and from now on only what follows it
             known = shared_places.Known(snapshot)
-        for place, visit in updates:
-            known.add(place, visit)
+        for update in updates:
+            known.add(*pickle.loads(update))
         for look, origin in anchor_updates:
             anchors[look] = origin  # the main process's choice wins over this worker's own first sighting
         segment = explore(emulator, rng, settings, known, experience, start, start_state, start_path_length, start_place, start_position, start_style, anchors)
-        segment.hoard_list = settings.hoard_list
-        segment.candidates = [(key, (state, length, held, position, CONSOLE.sprite_look(emulator.view(state))))
-                         for key, finds in segment.candidates.items() for state, length, held, position in finds]
+        describe_finds(segment, emulator, settings)
         if profile:
             profile.disable()
             if done % 100 == 0:
@@ -349,18 +356,22 @@ class Explorers:
         context = get_context("spawn")
         pipes = [context.Pipe() for _ in range(count)]
         self._connections = [main_end for main_end, _ in pipes]
+        self._listening = selectors.PollSelector()  # made once: multiprocessing's wait signs up every worker's pipe anew at each call
+        for index, connection in enumerate(self._connections):
+            self._listening.register(connection, selectors.EVENT_READ, index)
         self._processes = [context.Process(target=worker, args=(worker_end, settings, seed, index), daemon=True)
                            for index, (_, worker_end) in enumerate(pipes)]
         for process in self._processes:
             process.start()
         self._updates_sent = [0] * count
+        self._pickled = []  # the log's updates since the newest snapshot, each pickled once for all workers
         self._anchors_sent = [0] * count
         self.count = count
         self.hoard_list, self.skills = settings.hoard_list, settings.skills  # as every task tells its worker
         shared_places.remove_orphans(SNAPSHOTS)
         atexit.register(self._remove_snapshots)  # /dev/shm is memory: an explorer stopped mid-chunk mustn't leave them
         self._snapshots, self._unshared = {}, [False] * count  # snapshot number -> path
-        self._shared_log = None  # the log list the newest snapshot is of
+        self._shared_log, self._shared = None, 0  # the log list the newest snapshot is of, and how much of it that holds
         # Per worker: the snapshot it holds, and the one it will hold after each task it was sent. A snapshot goes once
         # every worker holds a newer one: a worker still starting up may not have opened the one before.
         self._holding, self._after_task = [0] * count, [deque() for _ in range(count)]
@@ -379,8 +390,8 @@ class Explorers:
         """The log so far as the workers' shared snapshot: each takes it with its next task, then only what follows."""
         number = max(self._snapshots, default=0) + 1
         self._snapshots[number] = shared_places.write(updates, f"{SNAPSHOTS}-{os.getpid()}-{id(self)}-{number}")
-        self._updates_sent = [len(updates)] * self.count
-        self._unshared, self._shared_log = [True] * self.count, updates
+        self._updates_sent, self._pickled = [0] * self.count, []
+        self._unshared, self._shared_log, self._shared = [True] * self.count, updates, len(updates)
 
     def send(self, worker_index, start, start_state, start_path_length, start_place, start_position, start_style, updates, anchor_log=()):
         """
@@ -396,7 +407,8 @@ class Explorers:
         queued = self._after_task[worker_index]
         queued.append(newest if snapshot else queued[-1] if queued else self._holding[worker_index])
         sent = self._updates_sent[worker_index]
-        batch = updates[sent:sent + UPDATES_PER_TASK]
+        self._pickled += [pickle.dumps(update, pickle.HIGHEST_PROTOCOL) for update in updates[self._shared + len(self._pickled):]]
+        batch = self._pickled[sent:sent + UPDATES_PER_TASK]
         anchors = anchor_log[self._anchors_sent[worker_index]:]
         self._connections[worker_index].send((start, start_state, start_path_length, start_place, start_position, start_style, snapshot, batch,
                                               self.hoard_list, self.skills, anchors))
@@ -410,8 +422,7 @@ class Explorers:
 
     def finished(self):
         """Blocks until at least one worker is done. Returns [(worker index, Segment)]."""
-        ready = wait(self._connections)
-        results = [(self._connections.index(connection), connection.recv()) for connection in ready]
+        results = [(ready.data, ready.fileobj.recv()) for ready, _ in self._listening.select()]
         for worker_index, _ in results:
             self._done(worker_index)
         return results
@@ -428,6 +439,7 @@ class Explorers:
             process.join()
         self._remove_snapshots()
         atexit.unregister(self._remove_snapshots)  # registered, a closed Explorers stayed alive with its workers' pipes
+        self._listening.close()
         for connection in self._connections:
             connection.close()
 

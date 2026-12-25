@@ -13,10 +13,11 @@ SENT_AT_ONCE = 10  # tries: a room's saves go along each time
 
 def price(archive, questions):
     """The frames of the next asking, by the cards' own formula (cards.price_of): a round at first, twice as much each time nothing comes of it, less the more rooms it led to that
-    were new. Another way into the same one doesn't count: by such two, asking stayed just cheaper than walking and the way was never walked again (P1, Dec 24)."""
+    were new, but never below the one batch that is played at least. Another way into the same one doesn't count: by such two, asking stayed just cheaper than walking and the way was never walked again (P1, Dec 24)."""
     rooms = len(edges.to_ask(archive, archive.steps.stood_in))
     asked = sum(question.frames + question.frames_without for question in questions)
-    return cards.price_of(rooms * edges.BATCH * edges.a_try(), asked, len({question.goal for question in questions if question.opened})) if rooms else math.inf
+    batch = edges.BATCH * edges.a_try()
+    return max(batch, cards.price_of(rooms * batch, asked, len({question.goal for question in questions if question.opened}))) if rooms else math.inf
 
 
 def last_asked(questions):
@@ -26,5 +27,5 @@ def last_asked(questions):
 
 def play(archive, settings, questions, most, map_, say):
     """An asking of about most frames: its rows, facts.Question's columns but for when; what else edges.py says of them isn't kept."""
-    earlier = {question.start: question.left for question in questions if question.left}  # the last of each room
+    earlier = {question.start: edges.still_true(question, questions, archive.steps.is_the_rooms) for question in questions if question.left}  # the last of each room
     return edges.ask(archive, settings, archive.steps.stood_in, len(questions), most, functools.partial(map_, chunksize=SENT_AT_ONCE), say, earlier)

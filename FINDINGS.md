@@ -14313,6 +14313,16 @@ Asked because 5 missiles, lent without the energy to stand at a red door, got 3 
 - **Find the ending by changing one byte (0 to 24):** 0 of 3 games.
 - Changed states stayed in throwaway processes. 19 ideas on one page there (IDEAS-RAM.md).
 
+## The goal explorer with a clock each for walking and asking (Dec 24, evening; metroid-work/two-clocks/MARKS.md)
+
+- **Change:** walking and asking each wait by the crowd's frames since the last of their own kind; the goal is the one whose whole turn costs least; near saves get more of the ten trips, as each kind gets as many frames.
+- **The clocks do what they should:** third turn after 95 to 160M frames in 3 of 3 runs, before never in 462M and 495M. 5 to 18 turns a run.
+- **No door in 450M, 0 of 3:** P1 583M seeds 31 and 32, N1 154M seed 42, nothing told, marks first. In seed 32 three saves stood before the red door with 4 missiles; it takes 5.
+- **Why:** a failed turn makes only that step dear, from that room and way in. Its sisters keep their first price and are taken next. Seed 32: 68M of 108M frames walked on picking up missiles, 0 of 50 trips; N1: 17 of 18 turns on the last road beside a door.
+- **A need that isn't hers:** at N1 she named byte 919 at two red doors, where missiles are needed. It lies in the room's own objects, most likely the door's hits left (not looked up).
+- Seed 32, played on past its end, went through the red door to 1,-11 at 604M: a door she had named at once with the right need, but the save's whole line is the crowd's tries, none a trip's.
+- A start for a long fork, cut from a longer run's facts: anchors, the hoard tally and outside pickups must be cut too. One run was thrown away for that.
+
 
 ## Nothing told, twice more: true doors named, no door reached; bets priced by what bets cost (Dec 24; tag: first look, two seeds, one start that everything here was built on; branch goals-door 8d9463be; ~/metroid-work/to-the-door/MARKS.md)
 - **A step nobody ever did was as cheap as one done a thousand times.** At P1's 635M: roads never done from there cost the crowd 0.16M to 4.7M frames a success afterwards, priced 0.05 to 1.5M; now 0.35 to 1.8M (cards.bets: the crowd's frames at
@@ -14439,7 +14449,51 @@ Asked because 5 missiles, lent without the energy to stand at a red door, got 3 
 - "Kept finds a step" had foretold 2x for 10-step tries, which do harm: that measure doesn't say who gets there.
 - Parked until the step loop is in Rust, then 20 fresh seeds judged on seconds. Off; not in the code.
 
+## Why she never fetched: prices of a kind, the crowd's own rate, and needs that don't come along (Dec 24, night; metroid-work/fetch/MARKS.md; tag: first look, offline)
+
+- **Missiles aren't rare, those rooms are.** Among 1.08 billion frames of a run from P1, missiles rose once in 24 to 200 of the crowd's tries in a dozen rooms far from the doors, and at the doors once in 1,600 or never. All rooms had one price, so trips went to the nearest: 0 of 50 brought any.
+  Now picking up costs what the crowd paid in that very room (steps.py counts how often, not only whether).
+  **Not repeated by play:** 1,500 tries at even odds from living saves gave 0 rises at 23,0 (counted: 1 in 189), 3 at 16,-3 (1 in 72 to 198), 0 at 10,-6 and 10,-7. Few saves were asked (4, 2, 4, 187), and some counted rises may be a start after a death in a line nobody marked. Unsettled.
+- **One failed fetch in pictures** (fetch/results/failed.png): sent for missiles with 4 in hand, she shoots them off: 4, 3, 0 within 80 steps in the shaft at 10,-6, 6 down to 1 at 23,0. What drops them is killing enemies, and random buttons kill few. So a fetch loses what it has before it finds more.
+- **An untried step costs what its kind cost trips** (roads, locks, picking up one thing), as a multiple of what was foretold. On the turns of four stored runs the median foretold 6 to 25% of what new road steps then cost, the kind's mean 18 to 55%. One dear failure makes its sisters half as dear as itself.
+- **Seed 32 again, offline** (its turns' rows read back from its logs, on the archive of another run from the same start, so near and not the same): at every turn from the third on she goes with saves that already hold 6 missiles, from 8,-2 to the door at 5,-8, and picks nothing up. It says where she would go, not that she arrives.
+- **Byte 919 does go along through doors**, against what we thought: 1,955 of 1,956 crossings of a run from P1. But not into the rooms with a red door: all 64, 62, 62 and 64 live saves there hold none, though 13,720 of 16,596 elsewhere do.
+  So the question is asked of the room: what those who held it no longer hold when they come into it is never a need there, isn't lent there, and an answer that named it is taken back and asked again (`steps.is_the_rooms`). It takes at least five such crossings.
+- **With `--goals` alone, actions are learned for trips and askings only**; the crowd plays as without.
+- **The tiny game with a door of ten shots can't test fetching:** random buttons don't put ten shots into a door within one try, so nothing was named (1,350 tries at the right room) and no trip set out. With six shots and boxes of one shot the same: 0 turns in 28M and 25M frames. With slow drawing its door's room also takes the name of the room behind it, and nobody asks at all.
+
+## Straight to the door: a trip that never presses what spends its missiles (Dec 24, night; metroid-work/fetch/MARKS.md D-F; tag: repeated on fresh seeds, but one start, one door, told)
+
+- **Told the red doors, from P1 at 583M, the plan picks nothing up:** its ten savers hold 5 to 10 missiles already. Each turn paid three times what the plan would pay (45M frames), six seeds:
+  arrived at the door with 5 missiles 3 of 60 trips before, 8 of 60 now; the door opened in 0 of 6 seeds before, 3 of 6 now (true cell, alive 3 s later). Of the three seeds played after the change was made: 1 v 4 of 30, 0 v 2 doors.
+- **What changed:** on the way she never presses the learned action that spends what the trip is to bring (`goals.sparing`, `skills.spared`); at a lock she may. From nine savers, 300 tries each, 3 to 57% ended with fewer missiles before, none now. So pressing single buttons less, by counts, had nothing left to mend and wasn't built.
+- **Each leg is paid its own price at least.** The road ate the whole turn and who came to the door got 0.1M frames there. Keeping the door's share back from the road was worse: it left the road 2.3M of 15M on N1.
+- **Told nothing she still opens nothing:** P1 (252M frames): three true needs, two turns of 12 and 13M frames, 0 of 20 arrived. N1 at 1,098M (186M frames): one turn of 2.3M, for a need of byte 60 that nobody has looked up. Askings took half of the frames in both. Both were paid by the kept-back share; not played again since.
+- **What is in the way now is the price of the road:** those who arrived took 1.7 to 5.0M frames, foretold 0.9 to 1.6M; told nothing a trip got 1.2M.
+- Fetching wasn't needed here, so where the crowd's missiles come from is still open.
+
 ## After a kill: the line lives on, healing comes from drops, dying keeps the kill; a free run kills both bosses in two lines (Dec 25, 00:33; tag: first look, one seed each, marks first; ~/metroid-work/after-kill)
 - **Free run from all of N1, counting the two dreamt bytes:** Kraid dead at 64M frames, Ridley at 95M, 230 to 250 kills each by 236M; today's rules none in 238M. Killers get 1.2% of the tries, and none reached the other boss.
 - **From six won states, small worlds of 20M frames:** without a death 0 of 6 reached 100 energy. But a death keeps the kill and gives 30 energy at the area's lift: with those, 4 of 6 reached 100, by enemies' drops (15 to 306 in three rooms, two minutes of play) and once a tank.
 - **Farming spots by dreams (Josh):** 0 of 370 rooms give more than they take under random play (+0.3 against -24.8 energy per 1,000 frames), but where energy rises isn't luck (halves agree, r 0.72). `--proven-health` missed (2 of 6).
+
+## Audit (Dec 25, 00:50)
+- **Once one line kills a boss, his health stops counting for everybody** in boss-goal's rule, so no line gets help with its second boss. Acting: per save. (The free run that killed both used another branch, without this fault.)
+- **Dreams can't see Tourian's walls as they are:** they ask only for bytes that fall; the Zebetites and Mother Brain count hits up. Acting: a probe that also sets rising bytes high.
+- **Strong saves with both bosses dead already exist** in F4's line (334 energy, 228 missiles). Acting: statues and Tourian are tried from those now.
+- **The Ice Beam:** the free run's first killers have none; without it Metroids can't be frozen. Now logged.
+- **Still helped by a person or the answer key:** which bytes make her strong in the blind search, the search started by hand and its 100M frames not counted, the kill bytes typed in the free run, the start (N1 at 4,088M). From power-on all that must be gone.
+- **Added to the claims:** the free run held 70% more live saves (166,530 v 97,896); the middle killer has 23 energy; Kraid at 10M frames was 1 of 3 before 3 of 3 at 40M.
+- **Five switches are one idea:** count-dreamt goes into dream, lasting changes count as items.
+
+## Code review (Dec 25, night)
+Read: `run.py`, `trips.py`, `asking.py`, `edges.py`, `explorers.py`. Each fault below was first shown by a small test that failed, then mended; no run was played for it, so how often each one struck is not known.
+- **A run's first win check was asked of Metroid, whatever its game:** the game was set only afterwards. Now it is set first.
+- **A run killed while its ROM was being translated played on by the slow interpreter for good.** Now it tries a second time; killed twice, it gives up. (If only the translator is killed and the run lives on, that is a failed try: there is no second.)
+- **A game won on a trip was thrown away:** the ending is no room of the errand, and nobody counts as alive in it. Now it comes home under its own place, and the run ends as with a crowd's win. Like the crowd's, it isn't kept if the archive holds a win at least as good.
+- **An asking cheaper than one batch played nothing and wrote no row,** so the next chunk chose it again, for ever. Now it costs and plays one batch at least. Tests of the goals' turn had been choosing such empty askings without anybody noticing.
+- **A trip didn't know the looks (anchors) its run knows,** so a try that got lost in it could only be placed again by looks met on the same trip. Now it begins with the run's.
+- **An asking held the raw state of every save it might ask,** 1.7 GB at 188,000 saves by the review's sum. Now each is read when it is sent.
+- **What a try found was described in two places,** for the crowd and for trips. Now in one.
+- **Open:** every bundle of ten asked tries still carries all anchors, 4.1 MB (IDEAS.md, "Open on the goal explorer"). Looks first seen on a trip aren't told to the run. A run whose translation was cut short by older code stays on the interpreter until its code changes.
+- Trips and askings are only taken with `--goals`: results of `--goals` from before and after don't add up.

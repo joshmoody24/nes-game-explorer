@@ -5,7 +5,7 @@ Choice reads the archive; the archive doesn't know about it.
 import numpy as np
 
 import game
-from column import Column
+from column import Column, at_once
 from keep import Watcher
 from places import room_of
 
@@ -47,18 +47,18 @@ class Choice:
         place, all among rows. Only live rows: rows are never removed, so weighing every row ever kept grew with the run's
         whole history."""
         archive = self.archive
-        times_chosen = archive.attention.times_chosen.at(rows)
+        times_chosen, groups, looks = at_once(rows, archive.attention.times_chosen, archive.crowds.group_of, archive.looks.look_of)
         # Saves in the same choice group (a place) share its weight: without this a crowded place takes nearly every
         # try (m10race arm O).
-        weights = tries_penalty(times_chosen) * self.place_shares(rows)
-        weights = weights * sharing(archive.looks.look_of.at(rows)) ** -GAME.novelty
+        weights = tries_penalty(times_chosen) * self.place_shares(groups)
+        weights = weights * sharing(looks) ** -GAME.novelty
         # Young places pay 10-100x the oldest in map finds (FINDINGS Dec 16); this fixed rank tied the learned value it
         # replaced (FINDINGS Dec 20).
         return weights * youngness(place_age(archive, rows, self.item_age))
 
-    def place_shares(self, rows):
-        """Each save's share of its place: equal among rows."""
-        return 1 / sharing(self.archive.crowds.group_of.at(rows))
+    def place_shares(self, groups):
+        """Each save's share of its place (Crowds.group_of): equal among those weighed."""
+        return 1 / sharing(groups)
 
 
 def sharing(numbers):

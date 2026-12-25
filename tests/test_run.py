@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import zlib
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -122,7 +123,7 @@ def test_a_big_resume_whose_first_chunk_peaks_above_the_stop_share_stops_then_is
     assert status == run.MEMORY_STOP and state["memory_stop_chunk"] == 0
     status, state = start()
     assert status == run.MEMORY_STUCK and state["memory_stop_chunk"] == 1 and "STUCK" in capsys.readouterr().out
-    assert set(state) == {"memory_stop_chunk"}
+    assert set(state) == {"memory_stop_chunk", "game"}
 
 
 def test_a_stop_for_memory_exits_with_the_status_the_supervisor_restarts(started):
@@ -175,6 +176,33 @@ def test_the_game_is_beaten_when_the_runs_facts_hold_the_winning_save(started, w
     assert run.confirmed_wins(1) == [(0, b"the end")] and not run.confirmed_wins(2)
     monkeypatch.setattr(run, "finish", lambda *_: None)
     assert run.run("test-run") is None and "already beaten" in capsys.readouterr().out
+
+
+def test_a_runs_wins_are_asked_of_its_own_game(started, monkeypatch):
+    """The first check came before the settings' game was set: a Zelda run's wins were asked of Metroid."""
+    asked = []
+    monkeypatch.setattr(run, "settings_of", lambda name: {"game": "zelda"})
+    monkeypatch.setattr(run, "facts_run", lambda *_: asked.append(run.os.environ["EXPLORER_GAME"]) or 1)
+    monkeypatch.setattr(run, "confirmed_wins", lambda *_: asked.append(run.os.environ["EXPLORER_GAME"]))
+    started()
+    assert asked == ["zelda", "zelda"]
+
+
+def test_a_run_whose_settings_name_another_game_is_refused_at_a_restart_and_between_chunks(made_up_run, monkeypatch):
+    played, game = [], ["zelda"]
+    def explore(*_):
+        played.append(run.os.environ["EXPLORER_GAME"])
+        game[0] = "metroid"
+        return {"frames": 1, "places": 1}
+    for name, value in {"settings_of": lambda name: {"game": game[0]}, "over_memory": lambda *_: False, "client": lambda code: run.SOURCE, "noted_code": lambda *_: None,
+                        "explore": explore, "report": lambda *_: None, "resources": lambda *_: {}, "Discoveries": lambda run_id: SimpleNamespace(new_in=lambda chunk: ())}.items():
+        monkeypatch.setattr(run, name, value)
+    monkeypatch.setattr(run.write_budget, "rates", lambda *_: {})
+    monkeypatch.setattr(run.shutil, "rmtree", lambda *_, **__: made_up_run.with_name("c00").mkdir())
+    for _ in range(2):
+        with pytest.raises(SystemExit, match="game metroid, but this run plays zelda"):
+            run.run("test-run")
+    assert played == ["zelda"]
 
 
 def test_a_beaten_row_whose_state_no_longer_passes_as_beaten_is_no_win(started, tmp_path, capsys, monkeypatch):
@@ -345,7 +373,7 @@ def test_programs_that_run_numpy_set_its_threads_before_anything_else_is_importe
 
 def test_a_rom_is_translated_before_a_chunk_and_a_try_that_failed_is_not_repeated(tmp_path, monkeypatch, capsys):
     tries, state, file = [], {}, tmp_path / "state.json"
-    ends = lambda status: monkeypatch.setattr(run.subprocess, "run", lambda *words, **how: (tries.append(json.loads(file.read_text())["not_translated"]), subprocess.CompletedProcess(words, status))[1])
+    ends = lambda status: monkeypatch.setattr(run.subprocess, "run", lambda *words, **how: (tries.append(json.loads(file.read_text())["translating"]), subprocess.CompletedProcess(words, status))[1])
     ends(0)
     run.translate(tmp_path, "old", state, file)  # code from before translated/
     assert not tries
@@ -359,3 +387,21 @@ def test_a_rom_is_translated_before_a_chunk_and_a_try_that_failed_is_not_repeate
     ends(0)
     run.translate(tmp_path, "c", state, file)  # other code has a try of its own
     assert tries[-1] == "c" and json.loads(file.read_text())["not_translated"] is None
+
+
+def test_a_translation_cut_short_has_a_second_try_and_no_third(tmp_path, monkeypatch):
+    """Killed while it translated, a run left its later chunks to the slow interpreter for good. Twice looks like the translation's own doing."""
+    (tmp_path / "translated").mkdir()
+    tries, file = [], tmp_path / "state.json"
+    def killed(*words, **how):
+        tries.append(words)
+        raise KeyboardInterrupt
+    monkeypatch.setattr(run.subprocess, "run", killed)
+    for left in ({}, None):
+        with pytest.raises(KeyboardInterrupt):
+            run.translate(tmp_path, "a", json.loads(file.read_text()) if left is None else left, file)
+    run.translate(tmp_path, "a", json.loads(file.read_text()), file)
+    assert len(tries) == 2
+    monkeypatch.setattr(run.subprocess, "run", lambda *words, **how: tries.append(words) or subprocess.CompletedProcess(words, 0))
+    run.translate(tmp_path, "b", state := json.loads(file.read_text()), file)
+    assert len(tries) == 3 and state["not_translated"] is state["translating"] is None

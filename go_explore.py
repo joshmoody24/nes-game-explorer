@@ -818,14 +818,16 @@ def explore_chunk(explorer, args, run_dir):
     """One chunk: args' --minutes (or --max-frames, --segments) of exploring from the archive, its facts written at the end."""
     connection, emulator, run, resumed_run, start, archive = (explorer.connection, explorer.emulator, explorer.run, explorer.resumed_run,
                                                                explorer.start, explorer.archive)
-    known_skills = facts.skills(connection, run) if explorer.settings.learn_skills else {}
-    settings = dataclasses.replace(explorer.settings, hoard_list=archive.hoard_list, skills=learned_skills.together(known_skills))
+    policy = policy_of(args)
+    learns = policy.learn_skills or policy.goals
+    known_skills = facts.skills(connection, run) if learns else {}
+    crowds_skills = lambda: learned_skills.together(known_skills) if policy.learn_skills else ""  # with --goals alone only trips and askings press them: the crowd plays as without
+    settings = dataclasses.replace(explorer.settings, hoard_list=archive.hoard_list, skills=crowds_skills())
     probed = archive.in_play is None  # once per run: afterwards the facts and a long-lived archive keep them
     if probed:
         archive.in_play = dict.fromkeys(sorted(changed_while_idle(emulator, start)), 0)
     inherited = inherited_items(connection, run)
     explorer.chunks += 1
-    policy = policy_of(args)
     pin_policy(connection, run, policy)
     noted = facts.outside_pickups(connection, run)
     archive.in_play = (noted or {}) | archive.in_play if probed else noted or archive.in_play
@@ -857,14 +859,15 @@ def explore_chunk(explorer, args, run_dir):
 
     # Each worker's queued tries (a try's start may be retired while the worker explores from it). With PREFETCH tasks each worker holds, it
     # starts the next while the main process handles the last (one at a time, the unit's workers sat idle ~40%).
-    # (start, try number, frames when chosen) per queued task
+    # (start, its state, try number, frames when chosen) per queued task
     queued = [deque() for _ in range(explorers.count)]
 
     def assign(worker_index):
         index = choice.pick(rng)
         number = journal.choose()
-        queued[worker_index].append((index, number, frames))
-        explorers.send(worker_index, index, archive.state(index), archive.path_length(index), archive.places[index],
+        state = archive.state(index)
+        queued[worker_index].append((index, state, number, frames))
+        explorers.send(worker_index, index, state, archive.path_length(index), archive.places[index],
                        archive.positions[index], archive.styles[index], archive.worker_log.updates, archive.anchor_log)
 
     started = last_log = time.perf_counter()
@@ -903,10 +906,9 @@ def explore_chunk(explorer, args, run_dir):
         def arrived(segment, played):
             nonlocal frames
             frames = played
-            kept, = take_in(archive, emulator, settings, segment, lambda save: keep_note(save, None))
-            return archive.rows[kept.index]
+            return [archive.rows[save.index] for save in take_in(archive, emulator, settings, segment, lambda save: keep_note(save, None))]
         with explorers.spare() as pool:
-            frames, brought = goals.take_turn(archive, settings, plan.of_run(connection, run, archive),
+            frames, brought = goals.take_turn(archive, settings, known_skills, plan.of_run(connection, run, archive),
                                               lambda line: print(f"goals: {line}", file=sys.stderr, flush=True), pool.map, arrived, journal.of_goals)
         pending |= set(brought)
         journal.taken(frames)
@@ -923,8 +925,8 @@ def explore_chunk(explorer, args, run_dir):
                 for look, origin in (segment.anchors or {}).items():
                     archive.adopt_anchor(look, origin)
                 gaps.extend(segment.gaps)
-                _, number, chosen_at = queued[worker_index].popleft()
-                kept = take_in(archive, emulator, settings, segment, lambda save: keep_note(save, number), number)
+                _, start_state, number, chosen_at = queued[worker_index].popleft()
+                kept = take_in(archive, emulator, settings, segment, lambda save: keep_note(save, number), number, start_state)
                 told = milestones.told(segment, kept, journal.frames(frames))
                 reached |= set(told.get("milestones", ()))
                 if watched := segment.watched | told:  # per try: kept saves lose what a dominated save saw (a damaged Kraid that cost missiles)
@@ -960,10 +962,10 @@ def explore_chunk(explorer, args, run_dir):
                                                       supplies_stay=policy.supplies_stay, proven_health=policy.proven_health, lasting_changes=policy.dream)
                 learned_at = frames
                 journal.hoarding(archive.hoard_list, frames, added)
-                if settings.learn_skills:
+                if learns:
                     known_skills = relearn_skills(archive, explorers, event["asked"], known_skills, np.random.default_rng([args.seed, frames, 1]),
                                                   lambda byte, text: journal.skill(byte, text, frames))
-                    settings = dataclasses.replace(settings, skills=learned_skills.together(known_skills))
+                    settings = dataclasses.replace(settings, skills=crowds_skills())
                     explorers.skills = settings.skills
                 metrics.write(json.dumps({"frames": frames} | event) + "\n")  # run.py drops stdout
             if now - last_log > LOG_EVERY_SECONDS:
@@ -974,7 +976,7 @@ def explore_chunk(explorer, args, run_dir):
     memory = memory_use.breakdown(archive, journal, explorers.pids(), f"{SNAPSHOTS}-{os.getpid()}")  # near its peak: before the facts are written and retired saves forgotten
     explorers.close()
     for queue in queued:  # chosen, but the chunk ended first
-        for start, number, chosen_at in queue:
+        for start, _, number, chosen_at in queue:
             journal.tried(number, start, chosen_at, None)
     furthest = None if args.fork else grading.save_furthest(run_dir, archive, emulator)  # a fork is thrown away
     written = time.perf_counter()

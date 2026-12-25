@@ -25,6 +25,7 @@ KNOBS = {
     "GROWS_BACK": 180,  # frames until it does (255 at most)
     "MOST_ENERGY": 6,
     "MOST_AMMO": 12,
+    "BOX_AMMO": 5,  # shots a box holds
     "FANFARE": 150,  # frames the game stands still for the boots and for a dead boss
     "SLOW_DRAWING": 1,  # a new room takes more than a frame to draw, and for that long the scroll registers hold where it draws, not the scroll
     "ENDING_FRAMES": 3600,  # the ending's scene, before its last picture

@@ -10,6 +10,18 @@ move to the bottom with the date.
 
 Each moved code without changing how a run plays or what it keeps. Josh needn't approve them beforehand; they stay here until he has seen them.
 
+- **Dec 25: the main process does less work for each try, so big runs go faster; and seven faults found by the night's code review are mended.** How plain runs play and what they keep is the same (refA, refB).
+  - *Faster:* 8% more frames a second with 8 workers, 17% with 19 (whole F4 runs of 60 s, three turns, measured by its builder before it was merged with the translated code). It says to all workers at once what it used to say to each, and looks things up once.
+  - *Trials were broken since Dec 24:* every fork of `trial` crashed at its first try, because the main process handed over one thing more than the trial's watch took. No test saw it. Now one does.
+  - *A game won on a trip was thrown away* (only with `--goals`): the ending is no room she was sent to. Now it comes home and ends the run. Tried for real on the little game: the win was kept, confirmed, and the run could be resumed.
+  - *Also with `--goals`:* an asking could cost next to nothing, play nothing, and be chosen again for ever; trips didn't know the looks their run knows; an asking held up to 1.7 GB of states. So results with `--goals` from before and after don't add up.
+  - *For every run:* the first check for a win asks the right game (it always asked Metroid). A run killed while its game was being translated tries that once more. **New refusal:** a run has one game; name another in its settings and it stops and says so.
+- **Dec 25: the goal explorer (`--goals`, still switched off) walks and asks by two clocks, and no longer wastes on the way what she is to bring.** Without `--goals` nothing changes: same play (refA, refB), and under 1% more work for the main process.
+  - *Two clocks:* walking and asking each wait their own time, so asking no longer pushes every walk back.
+  - *Sparing:* a trip never presses the learned button action that spends what it carries. Before, 3 to 57% of tries lost missiles on the way; now none do.
+  - *What it brought:* told where a red door is, and paid three times the planned price, trips opened it in 3 of 6 seeds, against 0 of 6 without sparing. All from one start. Told nothing, she still opens nothing.
+  - *What stops her now:* a road costs several times what the plan foretells. FINDINGS and IDEAS "Open on the goal explorer" have the rest.
+  - *Mended in review:* starts cut on Dec 24 would have been refused, and a trip could crash the run when a learned action ended in a wait. Each has a test.
 - **Dec 25: games play faster: each ROM's own code is turned into machine code, once on each machine (`translated/`).** An emulator normally looks up every small instruction before doing it; now the looking up is done beforehand. ARCHITECTURE.md, "Why the console runs so fast", tells it in a page.
   - *How much:* the bare emulator 2.5 to 5 times (Zelda near its start 1.2). A real Metroid run gains less, as the rest is our own code: 2.1 times with one worker, 1.7 with 8, 1.27 with 18. So two runs of 8 workers side by side now get more out of the unit than one of 18.
   - *Play is the same:* every state, memory and picture was held to the untouched emulator, 3.8M frames each of Metroid, Zelda and Mario, and refA and refB are unchanged.

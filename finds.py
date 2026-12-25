@@ -19,13 +19,15 @@ class Taken(NamedTuple):
     step: int  # of the try, from 0
 
 
-def take_in(archive, emulator, settings, segment, noted=lambda save: None, found_by=None):
+def take_in(archive, emulator, settings, segment, noted=lambda save: None, found_by=None, start_state=None):
     """Offers the archive each find of segment (explorers.Segment) in order, and counts what changed in the bytes of those it kept:
-    [Taken]. noted gets each as soon as it is kept, while it is the archive's newest save: a later find of the try may retire it. found_by: the try's number."""
+    [Taken]. noted gets each as soon as it is kept, while it is the archive's newest save: a later find of the try may retire it. found_by: the try's number.
+    start_state: its start's state, from a caller that still has it."""
     taken = []
     start, route = segment.start, archive.paths[segment.start]
-    begun, start_state = archive.path_length(start), archive.state(start)  # b"" once retired: its children are tallied without a step
-    start_memory = emulator.memory(start_state) if start_state else None
+    begun = archive.path_length(start)
+    start_state = (start_state or archive.state(start)) if archive.states.live(start) else None  # once retired, its children are tallied without a step
+    start_memory = None  # read once a find is kept: most tries keep none
     for (place, alike), (state, length, held, position, look) in segment.candidates:
         if segment.hoard_list != settings.hoard_list:  # explored before a relearn
             held = lasting_holdings(emulator, state, settings, checked_by=segment.hoard_list)
@@ -35,6 +37,8 @@ def take_in(archive, emulator, settings, segment, noted=lambda save: None, found
         outcome = archive.offer(place, state, held, start, style=segment.style, look=look, path=path, position=position, respawned=respawned, copy_kind=alike, found_by=found_by)
         if outcome:
             memory = emulator.memory(state)
+            if start_state and start_memory is None:
+                start_memory = emulator.memory(start_state)
             hoard.count(archive.tally, start_memory, memory, room_of(place))
             player = (None, None) if position is None else world_position(position, scroll_at(settings.game_position, position, emulator.scroll(state)), memory, settings)
             taken.append(Taken(len(archive.places) - 1, outcome == "new", state, memory, player, length - begun - 1))

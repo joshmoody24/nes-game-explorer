@@ -65,6 +65,12 @@ It landed switched off on Dec 24 by a bar written first: with it off nothing cha
 
 | what is wrong or missing | what was seen | first step |
 |---|---|---|
+| Frames of questions told by hand are taken off the walking clock, though this run never played them | tried on made rows: 100M played and a told row of 350M make it wait since -250M | Question says whether its chunk is NULL; `goals.crowds_waits` leaves those out, as `facts.crowds_frames` does |
+| A start cut between Dec 24's landing of `--goals` and goal-supplies noted what was done, not how often: with `--goals` its pick-ups are priced as if done once | read; opening such a start says so | cut it again from its run's facts, which know |
+| `Archive.along` runs for every save kept, also without `--goals` | made offers: 0.4 to 1.2 us more on 15 | time a whole replay; if it matters, compare rooms only when something is held |
+| Asking can't name a need that takes more than luck in one try | the tiny game with a door of ten shots: 1,150 and 1,350 tries at the right room, nobody out, so no turn was ever taken | let an asking go on from the copy that hit the door most, as trips go on from their arrivals |
+| A way's roads are priced several times too low | told the doors, trips that got to P1's red door took 2.4 to 3.7M frames each, foretold 0.9 to 1.4M; told nothing the first turns pay 1.2M a trip and nobody arrives (FINDINGS, "Straight to the door") | from the stored steps of trips: what a way of n roads really took against the sum of their prices; minutes, offline |
+| Whether a need goes along into its room is only known once saves came in holding it | byte 919: 5 crossings into that room are the least that can say it (steps.is_the_rooms) | nothing until it is seen to cost a turn |
 | Two keys for one door: both count as done once the crowd went through with one | a made-up world; never in 88 stored ways | wait for a door that has two |
 | A true way round an asked door is charged like the door | by design: 4 false free roads were worse; it changed 1 of 146 rooms' cheapest ways, the wrong one (FINDINGS "which rows are evidence") | a trip or crossing says what it used up |
 | Things that come back after being picked up count once a way | 10 of 88 ways had used a pick-up twice; nobody asked whether it comes back | ask it: pick up, leave, return |
@@ -79,6 +85,7 @@ It landed switched off on Dec 24 by a bar written first: with it off nothing cha
 | Asking crowds out walking when nothing is told | two runs of 462M and 495M frames: asking took 42% of the frames, came first each time and started the wait anew; two turns each, 0 of 40 trips at the door (FINDINGS "Nothing told, twice more") | asking and walking each with a wait of its own |
 | Picking up something once done is priced like a road | energy 0.48M frames a time in truth, roads 0.03M (medians, P1) | a first price for each kind of card |
 | Frames spent pressing old roads again are in no row | they count as the crowd's, and as nobody's try | a column, or a row of their own |
+| Every bundle of ten asked tries carries all anchors | 230,000 made-up ones: 4.1 MB, 0.05 s of the main process and 0.07 s of a worker each time, so at most about 20 bundles a second however many workers | give them to each process of the pool once, when it starts; without a global that `dreams.Start` has to know of |
 | Three breaks no test notices | a fork's journal without questions and trips; a stop during a turn that is ignored (dreams.py's share: "half needed it" at exactly half) | a test each |
 | Simpler still | a trip can hold several saves, a run sends one; the room sits among the needs (`cards.AT`); `goals.take_turn` prints, prices, asks and walks in one function | after the long test says it stays |
 

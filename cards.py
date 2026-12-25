@@ -5,8 +5,9 @@ A need is a thing and its least amount; AT is the stand.Stand she must be in. A 
 these (spends) and leaves her with those (gives), there (end). All cards are of this one kind: a road between rooms, a lock that opens, something picked up. Amounts add up backwards by themselves: what a card spends is asked for before it, what it gives is taken off.
 
 Price = (what such a card costs at first + frames spent on it) / (1 + arrivals). Frames are those of the trips sent for that very step, or played on it on the way of another; arrivals those that did it from there. The crowd's
-tries weren't: they were for nothing in particular, by saves with and without what it takes, and only saves worth keeping were counted. So from the crowd a card
-only has whether it was done from there (steps.py), and no rate. A road or pick-up nobody did from there also carries what the crowd played there, until a trip does it (tried, bets).
+tries weren't: they were for nothing in particular, by saves with and without what it takes, and only saves worth keeping were counted. So from the crowd a road
+only has whether it was done from there (steps.py), and no rate. Picking up has one: missiles rose once in 50 of the crowd's tries in one room of P1 and once in 20,000 in another, where 40 trips brought none (Dec 24).
+At first a card costs what is foretold for it alone, times how many times dearer than foretold trips found the others of its kind (dearer_kinds). A road or pick-up nobody did from there also carries what the crowd played there, until a trip does it (tried, bets).
 
 Cards aren't stored. They are worked out each time from the rows of questions and trips (facts.Question, facts.TripStep). A need nobody knew to ask for isn't in them.
 
@@ -14,6 +15,7 @@ A room counts as another one for each room she came into it from: 310 saves of P
 edge and hopped back (Dec 24). A road is from where a line's save stood to where its next one did, so it can pass rooms where nobody left a save. What was done in a room, but not by who came in from there, has a card too: a bet.
 """
 from collections import Counter, defaultdict
+from functools import cache
 from heapq import heappop, heappush
 from itertools import count
 from statistics import median_low
@@ -64,8 +66,8 @@ def is_met(needs, holds):
 
 
 def cards_from(questions, trip_steps, did, tries, frames_a_try):
-    """Every card the rows are good for. did: the crowd's steps.Did; tries: Stand -> the crowd's begun there, for all somebody was in."""
-    asked, walked, stands, outcomes = defaultdict(list), defaultdict(list), defaultdict(dict), defaultdict(set)
+    """Every card the rows are good for. did: the crowd's steps.Did, each as often as it was done; tries: Stand -> the crowd's begun there, for all somebody was in."""
+    asked, walked, stands, outcomes = defaultdict(list), defaultdict(list), defaultdict(dict), defaultdict(Counter)
     for question in questions:
         asked[question.start, question.goal].append(question)
     opened = {step: about for step, about in asked.items() if any(question.opened for question in about)}
@@ -73,10 +75,11 @@ def cards_from(questions, trip_steps, did, tries, frames_a_try):
         walked[step.start, step.goal, step.gained and step.gained[0]].append(step)
     for stand in (*tries, *(Stand(end, start) for start, end in opened)):
         stands[stand.room][stand] = None
-    for one in did:
+    for one, times in Counter(did).items():
         thing, amount = one.gained or (None, 0)
-        outcomes[one.began, one.reached.room, thing].add(amount)
+        outcomes[one.began, one.reached.room, thing][amount] += times
     first = first_price(opened.values(), walked.values(), frames_a_try)
+    as_walked = {(Stand(*start), end, thing): list(rows) for (start, end, thing), rows in walked.items()}  # a row's start is a plain tuple
     for step in trip_steps:
         if step.sent and step.sent != (step.start, step.goal, step.gained):  # what it took is the planned step's price too, or a plan that always ends elsewhere stays cheap
             start, goal, gained = step.sent
@@ -84,17 +87,31 @@ def cards_from(questions, trip_steps, did, tries, frames_a_try):
     opened |= found_open(opened, tries, outcomes)
     anybodys = dict.fromkeys((stand.room, end, thing) for stand, end, thing in outcomes) | dict.fromkeys((*step, None) for step in opened)
     bet = bets([step for step in anybodys if step[:2] not in opened], outcomes, stands, tries, frames_a_try, first)
+
+    def foretold(step, amount):
+        """(kind, what it costs at first by itself, what comes on top until a trip did it) of a step."""
+        (stand, end, thing), here = step, outcomes.get(step, {})
+        if not thing and (stand.room, end) in opened:
+            return "lock", min((asking for *_, asking in locks(opened[stand.room, end])), default=first), 0
+        times = sum(often for brought, often in here.items() if brought >= amount)
+        if thing:
+            return "rise", tries[stand] * frames_a_try / times if times else first, 0 if here else bet["rise"] - first
+        # What the crowd played there and nobody did it: such steps cost it 30 to 80 times as much afterwards as others (FINDINGS, Dec 24). Of those who didn't pick a thing up many held it already.
+        return "road", first, 0 if here else bet["road"] - first + tries[stand] * frames_a_try
+    dearer = dearer_kinds(as_walked, foretold)
     for start, end, thing in anybodys:
         about = opened.get((start, end))  # whoever crossed a lock had what it needs, or found it open: that makes no free road, nor what was picked up behind it a free thing
-        for needs, spends, at_first in locks(about) if about else [({}, {}, first)]:
+        for needs, spends, asking in locks(about) if about else [({}, {}, None)]:
             for stand in stands[start]:
-                here = outcomes.get((stand, end, thing), set())
+                here = outcomes.get((stand, end, thing), {})
                 steps = [step for step in walked[stand, end, thing] if is_met(needs, step.needs)]  # who set out with too little says nothing about who has enough
-                amounts = (here or set().union(*(outcomes.get((other, end, thing), {0}) for other in stands[start]))) | {sent_for(step) for step in steps}
-                like = Card("rise" if thing else "lock" if about else "road", stand, stand if end == start else Stand(end, start), needs, spends, {}, at_first)
-                # What the crowd played there and nobody did it: such steps cost it 30 to 80 times as much afterwards as others (FINDINGS, Dec 24). Of those who didn't pick a thing up many held it already.
-                in_vain = 0 if here or like.kind == "lock" else bet[like.kind] - first + (tries[stand] * frames_a_try if like.kind == "road" else 0)
-                yield from worth_having([tried(like, in_vain, thing, amount, steps, here) for amount in sorted(amounts) if amount or not thing])
+                amounts = (here.keys() or set().union(*(outcomes.get((other, end, thing), {0}) for other in stands[start]))) | {sent_for(step) for step in steps}
+                made = []
+                for amount in sorted(amount for amount in amounts if amount or not thing):
+                    kind, at_first, in_vain = foretold((stand, end, thing), amount)
+                    price = (at_first if asking is None else asking) * dearer(kind, (stand, end, thing), amount)
+                    made.append(tried(Card(kind, stand, stand if end == start else Stand(end, start), needs, spends, {}, price), in_vain, thing, amount, steps, here))
+                yield from worth_having(made)
 
 
 def found_open(opened, tries, outcomes):
@@ -125,6 +142,28 @@ def bets(steps, outcomes, stands, tries, frames_a_try, first):
         in_vain[kind] += sum(tries[stand] for stand in stands[start]) - sum(tries[stand] for stand in done)
         came_true[kind] += len(done) - 1  # the first only made it known
     return {kind: price_of(first, in_vain[kind] * frames_a_try, came_true[kind]) for kind in ("road", "rise")}
+
+
+def dearer_kinds(walked, foretold):
+    """
+    A function (kind, step, amount) -> how many times dearer than foretold trips found the other steps of its kind (roads, locks, picking up one thing): the mean, each counting once, one that nobody did by the frames it took so far.
+    Without it picking up missiles failed 0 of 50 trips in one room after the other, as the next always cost what the first had; and the median step foretold 6 to 25% of what roads then cost, this mean 18 to 55% (four runs, Dec 24).
+    """
+    @cache
+    def found(kind, thing, amount):
+        ratios = {}
+        for step, rows in walked.items():
+            if step[2] == thing and (rows := [row for row in rows if sent_for(row) >= amount]):
+                theirs, at_first, in_vain = foretold(step, amount)
+                if theirs == kind and at_first + in_vain:  # a lock told by hand may have no price to compare with
+                    times, ratio = sum(arrived(row, amount) for row in rows), sum(row.frames for row in rows) / (at_first + in_vain)
+                    ratios[step] = ratio / times if times else max(1, ratio)  # a trip that gave up early shows nothing cheap
+        return ratios
+
+    def dearer(kind, step, amount):
+        others = [ratio for other, ratio in found(kind, step[2], amount).items() if other != step]
+        return price_of(1, sum(others), len(others))
+    return dearer
 
 
 def first_price(asked, walked, frames_a_try):

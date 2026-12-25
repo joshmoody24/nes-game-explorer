@@ -27,7 +27,7 @@ part of where she stands would move her and fake new ground; none on the lists o
 import one_thread  # noqa: F401  (first: before numpy loads)
 
 import argparse
-import collections
+import collections.abc
 import dataclasses
 import functools
 import json
@@ -111,6 +111,19 @@ class Start:
 
     def begin(self):
         return Sight(self.start.begin(), self.room, self.stood_in)
+
+
+class Starts(collections.abc.Sequence):
+    """A room's, each made when it is asked for: the raw states of all saves of all rooms together were 1.7 GB in a run of 188,000 saves."""
+
+    def __init__(self, saves, start_of):
+        self._saves, self._start_of = saves, start_of
+
+    def __len__(self):
+        return len(self._saves)
+
+    def __getitem__(self, k):
+        return self._start_of(self._saves[k])
 
 
 def new_ground(room, known, sight):
@@ -206,13 +219,23 @@ def ask(archive, settings, stood_in, seed, most_frames, map_=map, say=print, ear
     (least, most), known, saves = hoarded(archive, live), frozenset(stood_in), to_ask(archive, stood_in)
 
     def room_asked(name):
-        starts = tuple(Start(name, known, dreams.Start(None, archive.state(i), archive.positions[i], settings, archive.anchors)) for i in saves[name])
+        starts = Starts(saves[name], lambda i: Start(name, known, dreams.Start(None, archive.state(i), archive.positions[i], settings, archive.anchors)))
         far = min(nes.places_to_side(archive.places[i], side, settings.place_grain) for i in saves[name] for side in unknown_sides(name, known))
-        room = Room(question_of(name, known, starts, least, most), known, tuple(archive.rows[i] for i in saves[name]), far)
+        hers = lambda amounts: {entry: amount for entry, amount in amounts.items() if not archive.steps.is_the_rooms(entry, name)}
+        room = Room(question_of(name, known, starts, hers(least), hers(most)), known, tuple(archive.rows[i] for i in saves[name]), far)
         return room.going_on_from(name, earlier[name]) if name in earlier else room
     rooms = {name: room_asked(name) for name in saves}
     say(f"{len(rooms)} rooms have an unknown one beside them and the {WINS} saves an answer takes, {sum(room.tries > 0 for room in rooms.values())} of them asked before; a round is at most {len(rooms) * BATCH * a_try() / 1e6:.0f}M frames, unless somebody gets out")
     return asked(rooms, seed, most_frames, map_, say)
+
+
+def still_true(question, questions, is_the_rooms):
+    """What the asking left (Room.left) without the wins and answers by a thing that turned out to be the room's: such a goal is asked about again."""
+    hers = lambda things: not any(is_the_rooms(thing, question.start) for thing in things)
+    true = {asked.goal for asked in questions if asked.start == question.start and asked.opened and hers(asked.lent)}
+    taken_back = {asked.goal for asked in questions if asked.start == question.start and asked.opened} - true
+    wins = {name: [win for win in question.left[name] if hers(dreams.Win(*win).needed)] for name in ("wins", "held_all_along")}
+    return question.left | wins | {"answered": [goal for goal in question.left["answered"] if goal not in taken_back]}
 
 
 def question_of(room, known, starts, least, most):

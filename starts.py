@@ -21,8 +21,10 @@ import multiprocessing
 import os
 import pickle
 import sqlite3
+import sys
 import time
 import zlib
+from collections import Counter
 from contextlib import closing
 from pathlib import Path
 
@@ -115,9 +117,22 @@ def unpacked(blob):
                 vars(theirs).pop(name, None)
     if hasattr(code, "steps") and "steps" not in vars(archive):  # made before Dec 24: nobody counted, and goals.py refuses to plan on that
         archive.steps = code.steps
+    elif hasattr(code, "steps"):
+        if None in archive.steps.did.values():
+            print("this start didn't count how often each thing was done: with --goals its roads and pick-ups look dearer than they are. Cut it again", file=sys.stderr, flush=True)
+        vars(archive.steps).update(counted_as(vars(archive.steps), vars(code.steps)))
+        for name in vars(archive.steps).keys() - vars(code.steps).keys():
+            delattr(archive.steps, name)
     archive.respawned = held_as(archive.respawned, code.respawned)
     check_names(archive, code)
     return archive
+
+
+def counted_as(steps, codes):
+    """What a start's steps held, by the names and in the types this code gives them (codes: its own, empty). What the start's code didn't
+    count begins empty, and what it only noted as done counts as done once."""
+    kept = {name: steps.get(name, empty) for name, empty in codes.items()}
+    return kept | ({"did": Counter({did: times or 1 for did, times in kept["did"].items()})} if isinstance(codes["did"], Counter) else {})
 
 
 def held_as(column, codes):
