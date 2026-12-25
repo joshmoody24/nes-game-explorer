@@ -155,7 +155,7 @@ def dearer_kinds(walked, foretold):
         for step, rows in walked.items():
             if step[2] == thing and (rows := [row for row in rows if sent_for(row) >= amount]):
                 theirs, at_first, in_vain = foretold(step, amount)
-                if theirs == kind:
+                if theirs == kind and at_first + in_vain:  # a lock told by hand may have no price to compare with
                     times, ratio = sum(arrived(row, amount) for row in rows), sum(row.frames for row in rows) / (at_first + in_vain)
                     ratios[step] = ratio / times if times else max(1, ratio)  # a trip that gave up early shows nothing cheap
         return ratios

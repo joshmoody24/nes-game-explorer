@@ -313,6 +313,12 @@ def test_a_step_costs_what_its_kind_cost_trips_until_one_was_sent_for_it():
     assert price([lock]) == 2 * ONE and price([lock], walked) == (5 + 3 + 5 + 40 + 9) * ONE / 5  # the median of all, 5, and the four roads
 
 
+def test_a_lock_told_by_hand_without_a_price_says_nothing_of_its_kind():
+    """It was divided by, once a trip had walked it."""
+    told = dream("0", "1", {"9": 5})._replace(frames=0, frames_without=0)
+    assert cards_of([told, dream("1", "2", {"9": 5})], turns=[turn("0", "1", {"9": 5}, [])])
+
+
 def test_a_first_trip_that_fails_dearly_makes_its_kind_half_as_dear_and_no_other():
     known = cards_of([dream("door", "behind", {"missiles": 5})], [("a", "b")], [("a", "missiles", 5)], turns=[turn("far", "off", {}, 0, 5_000 * ONE)])
     assert {card.kind: card.price for card in known} == {"road": 5_001 * ONE / 2, "rise": ONE, "lock": ONE}

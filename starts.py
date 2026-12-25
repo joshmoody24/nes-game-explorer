@@ -21,6 +21,7 @@ import multiprocessing
 import os
 import pickle
 import sqlite3
+import sys
 import time
 import zlib
 from collections import Counter
@@ -117,6 +118,8 @@ def unpacked(blob):
     if hasattr(code, "steps") and "steps" not in vars(archive):  # made before Dec 24: nobody counted, and goals.py refuses to plan on that
         archive.steps = code.steps
     elif hasattr(code, "steps"):
+        if None in archive.steps.did.values():
+            print("this start didn't count how often each thing was done: with --goals its roads and pick-ups look dearer than they are. Cut it again", file=sys.stderr, flush=True)
         vars(archive.steps).update(counted_as(vars(archive.steps), vars(code.steps)))
         for name in vars(archive.steps).keys() - vars(code.steps).keys():
             delattr(archive.steps, name)
