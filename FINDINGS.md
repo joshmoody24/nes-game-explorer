@@ -14410,3 +14410,15 @@ Asked because 5 missiles, lent without the energy to stand at a red door, got 3 
 - **As an option** (`--count-dreamt`, branch real-kill 320a903c, off, reads the dream's rows) from all of N1, tries still in his room: Kraid dead and she out at 17.0M; today's rules not (one seed).
 - **How she lives (one winning Kraid line, by frame):** 92 energy, four hits of 20 in the first 17 s, then 55 s at 12 with 39 more bumps that cost nothing (43 bumps in all). Why they cost nothing isn't known.
 - **Price:** 14,000 to 20,000 live saves in his room instead of 700. **Next wall:** she leaves with 12 to 15 energy; no save has both bosses dead.
+
+## Ending a try once it goes quiet: 1.5x fewer frames to the little game's ending, in seconds not sure; plainly shorter tries do harm (Dec 24, 23:23; tag: first look, marks first, 10 paired seeds, bosses at 1 and 2 shots, cap 60M; ~/metroid-work/boost)
+| arm | won | median frames | median seconds |
+|---|---|---|---|
+| today | 10 of 10 | 18.5M | 99 |
+| ends after 0.4 of its steps without a find | 10 of 10 | 12.0M | 95 |
+| after 0.2 | 9 of 10 | 9.6M | 79 |
+| every try 20 steps | 7 of 10 | 18.6M | 141 |
+| every try 10 steps | 6 of 10 | 25.3M | 254 |
+- 0.4 beside today by pairs: 1.49x fewer frames (95%: 1.04-2.13), 1.28x fewer seconds (0.82-2.00): marks met. Metroid's lair climb: 3 v 2 of 10, can't say. More, shorter tries cost more overhead each.
+- "Kept finds a step" had foretold 2x for 10-step tries, which do harm: that measure doesn't say who gets there.
+- Parked until the step loop is in Rust, then 20 fresh seeds judged on seconds. Off; not in the code.
