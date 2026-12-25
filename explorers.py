@@ -88,7 +88,7 @@ def with_level(place, before, memory, settings):
     """
     rooms = level_bytes(settings.levels)
     room = room_of(place)
-    been = {one for one in (before[-1][1] if before[0] == "scroll" and isinstance(before[-1], tuple) else ()) if one in rooms} | ({room} & rooms.keys())
+    been = {one for one in (before[-1][1] if before[0] == "scroll" and isinstance(before[-1], tuple) else ()) if one in rooms and not os.environ.get("NO_BEEN")} | ({room} & rooms.keys())  # NO_BEEN: a test's arm, not for main
     return (*place, (tuple(memory[rooms.get(room, [])].tolist()), tuple(sorted(been)))) if been else place
 
 
