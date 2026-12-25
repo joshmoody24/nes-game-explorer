@@ -20,7 +20,7 @@ def test_a_boss_out_of_reach_is_named_by_what_his_death_leaves(tmp_path, monkeyp
     for line in LINE[:ENDING]:
         press(emulator, [line])
         memory = emulator.memory()
-        if memory[at["foe"]] and memory[at["room"]] == 1:
+        if memory[at["room"]] == 1 and memory[at["foe"]] == build.KNOBS["BOSS_HEALTH"]:
             fighting.append(weak.poked(emulator.save(), {at["ammo"]: 0}))
     memory = emulator.memory(fighting[0]).copy()
     known = weak.Known(np.full(len(memory), 255, np.uint8), memory, {at["ammo"]: 12})
