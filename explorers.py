@@ -8,6 +8,7 @@ better. The main process keeps an append-only log of (place, visit) updates: wor
 
 import atexit
 import dataclasses
+import functools
 from collections import deque
 import cProfile
 import os
@@ -61,8 +62,24 @@ class Settings:
     odd_tries: bool = False  # half the tries drop their line's habits: half of those hold one random button, half draw at even odds; a find still inherits the line's
     learn_skills: bool = False  # what spends a proven supply is learned (learned_skills.py), and tries may press it as one button (drawn_try)
     skills: str = ""  # the skills learned so far (skills.py)
+    levels: str = ""  # "x,y:byte ...": in that room of the run's map a place also says how low that byte is, so that a hit isn't thrown away for the shots it cost
 
 FOUND_IN_PLAY = ("hoard_list", "skills", "player_bytes", "player_y_screen", "player_x_scrolled")  # Settings a run finds by itself: no options
+
+
+@functools.lru_cache(maxsize=4)
+def level_bytes(levels):
+    """{room: its bytes} of Settings.levels."""
+    found = {}
+    for room, byte in (pair.split(":") for pair in levels.split()):
+        found.setdefault(("room", *map(int, room.split(","))), []).append(int(byte))
+    return found
+
+
+def with_level(place, memory, settings):
+    """place, and in a room of Settings.levels how low its bytes are."""
+    low = level_bytes(settings.levels).get(room_of(place))
+    return (*place, tuple(memory[low].tolist())) if low else place
 
 
 def place_of_state(emulator, state, settings):
@@ -234,7 +251,7 @@ def explore(emulator, rng, settings, known, experience, start, start_state, star
         camera.step(state)
         if changed is None or hoarded[changed].any():
             held = GAME.holdings(memory, settings)
-        place = GAME.place(camera.position, camera.scroll, memory, settings)
+        place = with_level(GAME.place(camera.position, camera.scroll, memory, settings), full_memory, settings)
         length = start_path_length + step + 1
         new = place not in known and place not in found_places
         alike = GAME.copy_kind(memory, settings)

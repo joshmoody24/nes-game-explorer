@@ -44,7 +44,7 @@ import numpy as np
 from emulator import Emulator, png
 from contingency import player_bytes, player_bytes_before_push, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
-from explorers import BEATEN, ROM, SNAPSHOTS, Explorers, FOUND_IN_PLAY, Settings, place_of_state
+from explorers import BEATEN, ROM, SNAPSHOTS, Explorers, FOUND_IN_PLAY, Settings, place_of_state, with_level
 import game
 import game_position
 import goals
@@ -680,7 +680,7 @@ def imported(connection, emulator, settings, archive, source, rows=None):
         if not known:
             lost["between two screens, where the game's own position isn't known" if model else "without a position in that run"] += 1
             continue
-        place = GAME.place(position, game_position.scroll_at(settings.game_position, position, scroll), memory, settings)
+        place = with_level(GAME.place(position, game_position.scroll_at(settings.game_position, position, scroll), memory, settings), emulator.memory(state), settings)
         if archive.offer(place, state, lasting_holdings(emulator, state, settings), path=archive.routes.add(ROOT, b""), position=position, style=style,
                          look=sprite_look(memory), copy_kind=GAME.copy_kind(memory, settings)):
             came_from[archive.rows[len(archive.places) - 1]] = row
