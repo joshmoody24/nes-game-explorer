@@ -11,6 +11,12 @@ move to the bottom with the date.
 Each moved code without changing how a run plays or what it keeps. Josh needn't approve them beforehand; they stay here until he has seen them.
 
 - **Dec 24: new runs find the player by a push (your yes).** Buttons make a short list of bytes, then each is pushed a little in throwaway copies, and the one the others follow is the player. New Zelda and Mario runs start with other bytes than before, Metroid's are the same; older runs go on with their own, so for those the old way of looking stays in the code. The mend height-ties is dropped.
+- **Dec 24: a tiny NES game of our own is on main (`tiny/`), and the tests let the real explorer beat it from power-on to its ending.** Twelve rooms, two bosses, boots, a door that takes shots. The pictures and the code are ours and no ROM is stored; it is built when needed.
+  - *See it:* `/home/josh/metroid-work/little-game/little-game.mp4` (3.5 minutes) and `map.png` beside it.
+  - *Play it by hand:* in the repo, `tools/dev python -m tiny.build /tmp/tiny.nes`, then `nix run nixpkgs#fceux -- /tmp/tiny.nes`. Press START; the arrows walk, B shoots (which keys those are stands in its menu, Options, Gamepad Config; from memory: Enter and D). Easier bosses: add `BOSS_HEALTH=1` to the first command.
+  - *When it runs:* the everyday quick tests play it without bosses (seconds). The full tests play the whole game, once plain and once with `--goals`, and kill the program once on the way. So nothing lands any more without a game being beaten.
+  - *What it doesn't show:* that Metroid gets beaten. In the tests a boss falls to 1 or 2 shots; with the game's own 5 and 6 the explorer never won. No save keeps a wounded boss (FINDINGS "The tiny game").
+  - *Mended on the way:* a run could stop as "won" with nobody dead, when she stood where only DOWN did anything. Now each direction, A and B are pressed alone before a win counts. That changes when a run stops, not how it plays (refA, refB), and costs a thousandth of a second each time a win is about to be called.
 - **Dec 24: the goal explorer is on main, switched off.** With `--goals` a run stops now and then to ask: which room do I know of that nobody has stood in, what does the way there need, and who can walk it?
   Then it walks that way in small steps, or lends things to throwaway copies to find out what a lock needs. In between, the crowd plays as always.
   - *Switch it on:* add `--goals` to a run. Nothing changes without it: same play (refA, refB), same speed, and older files open.
