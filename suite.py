@@ -99,7 +99,7 @@ won_by = lambda times_slower: 1 / (1 + times_slower**1.4)
 SHOWN = 0.8  # how often a slowdown must show for duels to be said to show it; the tables say it in words: 4 times in 5
 SLOWDOWNS = [tenths / 10 for tenths in range(11, 101)]  # tried by smallest_shown
 PLAYED_OUT = 1000  # made-up races, to say how often a mean score says WORSE: right to 1.3% about 2 times in 3
-# Files a fork never runs: the suite itself, notes, tests and tools.
+# Files a fork never runs: the suite itself, notes, tests and tools (ratchets.py is in commits before Dec 25).
 NOT_PLAYED = re.compile(r"^(suite|suite_fork|trial|trial_fork|links|verdict|asked|wall|stored_dreams|starts|known_starts|played|lanes|run|run_progress|playthrough|refcheck|ratchets)\.py$|cases\.py$|starts\.toml$|^(tests|checks|viewer|tools|agents|trials)/|\.(md|json|png|mp4)$|^LICENSE$")
 
 

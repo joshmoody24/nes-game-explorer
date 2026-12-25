@@ -52,7 +52,7 @@ After each chunk `held.py` prints what the run still holds beside the most it ev
 
 Tools stand around the core: `run.py` and `served.py` chain chunks into a run, `run_progress.py` and `playthrough.py` show how far it got; `trial.py` (`trial_fork.py`, `links.py`, `verdict.py`) asks whether one
 option is better; `suite.py` (`suite_fork.py`),
-`lanes.py`, `wall.py` and `ratchets.py` measure; `stored_dreams.py` asks a stored run what `dreams.py` and `edges.py` ask inside one; `refcheck.py` says whether play is unchanged; `pretend.py` and `pretend_worlds.py` try the real keep and choice rules in
+`lanes.py` and `wall.py` measure; `stored_dreams.py` asks a stored run what `dreams.py` and `edges.py` ask inside one; `refcheck.py` says whether play is unchanged; `pretend.py` and `pretend_worlds.py` try the real keep and choice rules in
 made-up games; `starts.py` and `fork.py` make something to go on from, `known_starts.py` says by name (`<game>/starts.toml`) which a test can begin from, `played.py` whether an idea was played on its saves before; `pack_facts.py` packs older facts; `write_budget.py` guards a machine's disk and memory, `one_thread.py`
 its cores; `asked.py` answers questions about saves in the words of a game's own files; `grading.py` and each game's `cases.py` say how far a save got; `viewer/` shows a run.
 `tiny/` is a small game of our own, for the NES and for the made-up console, that the real explorer plays from power-on to its ending in `tests/test_tiny.py`: that the whole path runs, nothing more.

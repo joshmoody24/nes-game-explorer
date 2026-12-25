@@ -43,12 +43,6 @@ def within(memory, area, rows, columns):
     return here is not None and here[0] == area and here[1] in rows and here[2] in columns
 
 
-def where(memory):
-    """(the room Samus is in, her x and y in it), for ratchets.py; None out of play."""
-    room = spot(memory)
-    return room and (room, int(memory[ROOM_X]), int(memory[ROOM_Y]))
-
-
 holds = lambda memory, items: int(memory[at(ITEMS)]) & items == items
 strong_since_kraid = lambda memory: kraid_dead(memory) and energy(memory) >= 200
 armed = lambda memory: memory[at(CURRENT_MISSILES)] >= 5  # a red door takes 5 missile hits
