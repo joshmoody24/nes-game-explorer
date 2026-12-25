@@ -690,7 +690,7 @@ where 0.3% was the mark: the nearest stronger save stands right beside the front
 
 **Parked Dec 25 (main): finding counters that go up by "what adds up".** All four marks missed: it names something in 18 of 20 ordinary rooms and misses the Zebetites and Mother Brain. Come back once she fires missiles by a learned action there, or to give dreams an order to ask in (FINDINGS).
 
-**Needs Josh's word, Dec 25: a default that went in on a condition that wasn't met.** Since Dec 23 (83388742) a place keeps the save whose item counter stands higher (say, more missile room) when items are otherwise the same. Josh said yes "if its harm check is clean". It kept 18 of 18 Ridley kills where the old rule kept 0 of 28, and showed no harm at five other spots; but at Kraid it won 7 of 22 against another rule (9 of 19 against main), which missed its mark, and Josh wasn't told. Keep it, or play that check again first?
+**Settled Dec 25: a default that went in on a condition that wasn't met.** Since Dec 23 (83388742) a place keeps the save whose item counter stands higher (say, more missile room) when items are otherwise the same. Josh said yes "if its harm check is clean". It kept 18 of 18 Ridley kills where the old rule kept 0 of 28, and showed no harm at five other spots; but at Kraid it won 7 of 22 against another rule (9 of 19 against main), which missed its mark, and Josh wasn't told. **Josh, Dec 25, 13:01, knowing this: "It's a good rule." It stays.**
 
 **Seen in the audit, Dec 25:** 737a423d (Dec 24) a game doesn't count as beaten while any one button still does something.
 
