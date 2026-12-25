@@ -14354,10 +14354,10 @@ Asked because 5 missiles, lent without the energy to stand at a red door, got 3 
 | | won | frames | seconds |
 |---|---|---|---|
 | pocket, plain | 5 of 5 | 13 to 23M | 37 to 54 |
-| pocket, `--goals` | 4 of 5 | 24 to 28M; the loser 62M | 49 and up |
+| pocket, `--goals` | 4 of 5 | 24 to 28M; the loser 62M | 49 to 74; the loser 130 |
 | NES, plain | 3 of 3 | 14 to 18M | 76 to 94 |
 
-- **Speed:** the machine alone does 11M frames a second v 0.18M (laptop, one core). Four frames, a save and its memory: 2.7 v 25 us. Whole wins are only about 1.8x faster, as the rest of the time is our own Python.
+- **Speed:** the machine alone does 11M frames a second v 0.18M (laptop, one core). Four frames, a save and its memory: 2.7 v 25 us. The explorer plays only 2.2x the frames a second (394K v 182K on 4 cores, other jobs beside it), as the rest of the time is our own Python; a win takes 48 s v 83 s on average.
 - **Still the NES's or Metroid's in generic code:** the other counts of changed bytes (`quiet_changes`, `frozen_diff`); rooms of 256 px (`places.SCREEN`); `nes.py` still holds `place` and `holdings`, which are true of any console; `wall.py` and the viewer read NES pictures; cartridge memory is numbered from 0x800.
 - Not checked: a console with other screen sizes that scrolls, one whose rooms look alike or leave you in another spot than where the last one ended, bosses with more health, Zelda and Metroid beyond refA and refB.
 
