@@ -815,14 +815,15 @@ def explore_chunk(explorer, args, run_dir):
 
     # Each worker's queued tries (a try's start may be retired while the worker explores from it). With PREFETCH tasks each worker holds, it
     # starts the next while the main process handles the last (one at a time, the unit's workers sat idle ~40%).
-    # (start, try number, frames when chosen) per queued task
+    # (start, its state, try number, frames when chosen) per queued task
     queued = [deque() for _ in range(explorers.count)]
 
     def assign(worker_index):
         index = choice.pick(rng)
         number = journal.choose()
-        queued[worker_index].append((index, number, frames))
-        explorers.send(worker_index, index, archive.state(index), archive.path_length(index), archive.places[index],
+        state = archive.state(index)
+        queued[worker_index].append((index, state, number, frames))
+        explorers.send(worker_index, index, state, archive.path_length(index), archive.places[index],
                        archive.positions[index], archive.styles[index], archive.worker_log.updates, archive.anchor_log)
 
     started = last_log = time.perf_counter()
@@ -881,8 +882,8 @@ def explore_chunk(explorer, args, run_dir):
                 for look, origin in (segment.anchors or {}).items():
                     archive.adopt_anchor(look, origin)
                 gaps.extend(segment.gaps)
-                _, number, chosen_at = queued[worker_index].popleft()
-                kept = take_in(archive, emulator, settings, segment, lambda save: keep_note(save, number), number)
+                _, start_state, number, chosen_at = queued[worker_index].popleft()
+                kept = take_in(archive, emulator, settings, segment, lambda save: keep_note(save, number), number, start_state)
                 told = milestones.told(segment, kept, journal.frames(frames))
                 reached |= set(told.get("milestones", ()))
                 if watched := segment.watched | told:  # per try: kept saves lose what a dominated save saw (a damaged Kraid that cost missiles)
@@ -932,7 +933,7 @@ def explore_chunk(explorer, args, run_dir):
     memory = memory_use.breakdown(archive, journal, explorers.pids(), f"{SNAPSHOTS}-{os.getpid()}")  # near its peak: before the facts are written and retired saves forgotten
     explorers.close()
     for queue in queued:  # chosen, but the chunk ended first
-        for start, number, chosen_at in queue:
+        for start, _, number, chosen_at in queue:
             journal.tried(number, start, chosen_at, None)
     furthest = None if args.fork else grading.save_furthest(run_dir, archive, emulator)  # a fork is thrown away
     written = time.perf_counter()

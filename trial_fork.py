@@ -62,7 +62,7 @@ class Watch:
 
     def watching(self, take_in):
         """finds.take_in, with each try seen on its way."""
-        def watched(archive, emulator, settings, segment, noted=lambda save: None):
+        def watched(archive, emulator, settings, segment, noted=lambda save: None, *more):
             start, begun, row, kept = segment.start, archive.path_length(segment.start), archive.rows[segment.start], self.kept
             restarted = lambda length: beside("marks").restarted(segment, length, begun)
             self.tries += 1
@@ -81,7 +81,7 @@ class Watch:
                         self.passed = self.frames
                         Path("passed.state").write_bytes(save.state)
                 noted(save)
-            taken = take_in(archive, emulator, settings, segment, seen)
+            taken = take_in(archive, emulator, settings, segment, seen, *more)
             if len(self.acts) < ACT_TRIES:
                 self.acts.append([row, zlib.crc32(segment.actions), [[save.step, save.new] for save in taken]])
             self.sample_memory()

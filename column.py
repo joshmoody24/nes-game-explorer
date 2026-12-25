@@ -46,14 +46,20 @@ class Column:
         indices = np.asarray(indices, np.int64)
         if not self._start:
             return self.view()[indices]
+        return self._found(*self._sorted_out(indices))
+
+    def _sorted_out(self, indices):
+        """(which of indices are of _data, where in _data those are, where in _kept the others are)."""
         outside = (indices < -len(self)) | (indices >= len(self))
         if np.any(outside):
             raise IndexError(f"indices {indices[outside][:5].tolist()} outside the column's {len(self)} entries")
         indices = np.where(indices < 0, indices + len(self), indices)
         recent = indices >= self._start
-        out = np.empty(len(indices), self._data.dtype)
-        out[recent] = self._data[indices[recent] - self._start]
-        out[~recent] = self._kept_values[self._slots(indices[~recent])]
+        return recent, indices[recent] - self._start, self._slots(indices[~recent])
+
+    def _found(self, recent, positions, slots):
+        out = np.empty(len(recent), self._data.dtype)
+        out[recent], out[~recent] = self._data[positions], self._kept_values[slots]
         return out
 
     def _slots(self, indices):
@@ -147,6 +153,23 @@ class Column:
 
     def __reduce__(self):
         return _restored, (self._data.dtype, self._start, self._kept, self._kept_values, self._data[:self._size].copy())
+
+
+def at_once(indices, *columns):
+    """Column.at of several columns, looked up once: columns made to forget together hold the same entries at the same slots."""
+    first = columns[0]
+    if not first._start or any(column._kept is not first._kept or len(column) != len(first) for column in columns):
+        return [column.at(indices) for column in columns]
+    return [column._found(*first._sorted_out(indices)) for column in columns]
+
+
+def entries_of(index, *columns):
+    """The entry at an int index of several columns, looked up once, as at_once does."""
+    first = columns[0]
+    if not 0 <= index < first._start or any(column._kept is not first._kept for column in columns):
+        return [column[index] for column in columns]
+    slot = first._slot(index)
+    return [column._kept_values.item(slot) for column in columns]
 
 
 def _restored(dtype, start, kept, kept_values, recent):

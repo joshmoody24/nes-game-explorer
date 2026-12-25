@@ -3,7 +3,7 @@ index outside it."""
 import numpy as np
 import pytest
 
-from column import Column, Forgotten
+from column import Column, Forgotten, at_once, entries_of
 
 
 @pytest.fixture
@@ -51,3 +51,22 @@ def test_writes_reach_kept_and_newer_entries(column):
     column[[5, 10]] = 7
     assert column.items() == [(2, 20), (5, 7), (10, 7)]
     assert np.array_equal(column.indices(), [2, 5, 10])
+
+
+def test_columns_looked_up_at_once_say_what_each_says_alone():
+    """Whether they forgot the same entries, others, or none."""
+    together, alone = [Column.of(np.arange(n, n + 50)) for n in (0, 100, 200)], Column.of(np.arange(300, 350))
+    kept = np.array([3, 7, 20, 41])
+    for column in together:
+        column.keep_only(kept)
+    alone.keep_only(np.array([3, 7, 41]))
+    for column in (*together, alone):
+        column.append(999)
+    rows = np.array([3, 41, 50])
+    for columns in (together, [*together, alone]):
+        assert [found.tolist() for found in at_once(rows, *columns)] == [column.at(rows).tolist() for column in columns]
+        assert all(entries_of(i, *columns) == [column[i] for column in columns] for i in rows.tolist())
+    with pytest.raises(Forgotten):
+        at_once(np.array([4]), *together)
+    with pytest.raises(Forgotten):
+        entries_of(4, *together)

@@ -6,7 +6,7 @@ import numpy as np
 import hoard
 from choice import Attention, Crowds, Looks
 from supplies import Evidence
-from column import Column
+from column import Column, entries_of
 from grading import Rooms
 from history import History
 import keep
@@ -75,7 +75,8 @@ class Archive:
 
     def visit(self, i):
         """Save i as beats compares it."""
-        return Visit(self.holdings[i], self.path_length(i), self.copy_kinds[i])
+        holdings, path, copy_kind = entries_of(i, self.holdings, self.paths, self.copy_kinds)
+        return Visit(holdings, self.length(path), copy_kind)
 
     def holds_more(self, i):
         """Whether save i holds more than the save it replaced (not just a shorter path to the same)."""

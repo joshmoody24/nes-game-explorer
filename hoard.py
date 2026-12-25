@@ -13,6 +13,7 @@ pickup's parent is soon beaten and retired, so its pair leaves the pool, and the
 change recomputing every save (half of each chunk; FINDINGS "gen3" and "Audit (Dec 3, late night)").
 """
 import functools
+import operator
 import sys
 
 import numpy as np
@@ -32,7 +33,12 @@ def refuse_older(run, hoard_list):
 
 def entries(hoard_list):
     """A hoard list's entries ("byte", "byte:scale" or "byte&mask"), without their marks (PROVEN; an older run's: OLDER)."""
-    return [e.rstrip("~" + PROVEN) for e in hoard_list.split(",") if e and e != "none"]
+    return list(_parsed(hoard_list))
+
+
+@functools.lru_cache(maxsize=8)
+def _parsed(hoard_list):
+    return tuple(e.rstrip("~" + PROVEN) for e in hoard_list.split(",") if e and e != "none")
 
 
 @functools.lru_cache(maxsize=8)
@@ -129,6 +135,17 @@ def items_held(held, hoard_list):
     """The items a save holds (its supplies under hoard_list): (entry, value) of its item entries that aren't 0."""
     found = frozenset((e, held[k]) for k, e in _item_entries(hoard_list) if held[k])
     return _item_sets.setdefault(found, found)
+
+
+def item_values(held, hoard_list):
+    """The values of a list's item entries that a save's supplies hold, zeros too, in the list's order: what two saves' items are compared by."""
+    return _item_values_of(hoard_list)(held)
+
+
+@functools.lru_cache(maxsize=8)
+def _item_values_of(hoard_list):
+    positions = [k for k, _ in _item_entries(hoard_list)]
+    return operator.itemgetter(*positions) if len(positions) > 1 else lambda held: tuple(held[k] for k in positions)
 
 
 def new_tally(origin):

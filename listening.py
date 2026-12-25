@@ -2,6 +2,8 @@
 Whether the game listens to the buttons: a freeze, the item it was for, a game that waits for START, and the end; and whether a refill
 lasts. Each is found by playing on from a copy of the moment, which costs frames.
 """
+import functools
+
 import numpy as np
 
 from controls import FRAMES_PER_STEP
@@ -265,13 +267,19 @@ def held_once_left_alone(emulator, state, settings):
     return GAME.holdings(emulator.memory(), settings)
 
 
+@functools.lru_cache(maxsize=4)
+def _proven_since(checked_by, hoard_list):
+    """The positions of hoard_list's proven supplies that a check under checked_by didn't ask about. Once for all: a relearn asks it of every live save."""
+    unchecked = set(hoard.read_anew(checked_by, hoard_list))
+    return frozenset(k for k, entry in hoard.proven_entries(hoard_list) if entry in unchecked)
+
+
 def lasting_holdings(emulator, state, settings, checked_by=""):
     """What a save of state holds (GAME.holdings), of a proven supply only what lasts, as Refills asks of what a try finds: whoever hands
     the archive holdings that no try checked under today's hoard list reads them by this. checked_by: the list under which Refills or
     this did check them; what is proven since is asked now."""
     held = GAME.holdings(emulator.memory(state), settings)
-    unchecked = set(hoard.read_anew(checked_by, settings.hoard_list))
-    doubtful = {k for k, entry in hoard.proven_entries(settings.hoard_list) if entry in unchecked}
+    doubtful = _proven_since(checked_by, settings.hoard_list)
     if not doubtful:
         return held
     settled = held_once_left_alone(emulator, state, settings)

@@ -32,11 +32,11 @@ RULE = HIGHER_COUNTERS  # the one new saves are kept by; the others are only for
 
 
 def health(visit, hoard_list, rule):
-    """How healthy a save is: the items it holds (hoard.items_held), their values added up, so that of two nested sets the one
+    """How healthy a save is: the items it holds (hoard.item_values), their values added up, so that of two nested sets the one
     holding strictly more comes first (older rules only counted them), then the proven supplies all told (hoard.PROVEN: none
     without --proven-health), then the spendables all told (Josh, Dec 18)."""
-    items = hoard.items_held(visit.holdings, hoard_list)
-    held = sum(value for _, value in items) if rule == HIGHER_COUNTERS else len(items)
+    items = hoard.item_values(visit.holdings, hoard_list)
+    held = sum(items) if rule == HIGHER_COUNTERS else sum(map(bool, items))
     told = lambda entries: sum(visit.holdings[k] for k, _ in entries)
     return held, told(hoard.proven_entries(hoard_list)), told(hoard.spendable_entries(hoard_list))
 
@@ -61,9 +61,8 @@ def rule_of(policy):
 
 
 def holds_every_item(a, b, hoard_list):
-    """Whether holdings a hold every item holdings b hold (hoard.items_held), as many of each counter."""
-    held = dict(hoard.items_held(a, hoard_list))
-    return all(held.get(entry, 0) >= value for entry, value in hoard.items_held(b, hoard_list))
+    """Whether holdings a hold every item holdings b hold (hoard.item_values), as many of each counter."""
+    return holds_all(hoard.item_values(a, hoard_list), hoard.item_values(b, hoard_list))
 
 
 def rivals(rule, visit, visits, hoard_list):
