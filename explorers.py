@@ -62,7 +62,7 @@ class Settings:
     odd_tries: bool = False  # half the tries drop their line's habits: half of those hold one random button, half draw at even odds; a find still inherits the line's
     learn_skills: bool = False  # what spends a proven supply is learned (learned_skills.py), and tries may press it as one button (drawn_try)
     skills: str = ""  # the skills learned so far (skills.py)
-    levels: str = ""  # found by dreaming (weak.py), "x,y:byte ...": in that room of the run's map a place also says how low that byte is, so that who paid for a hit isn't pushed out by who holds more
+    levels: tuple = ()  # found by dreaming (weak.levels), (room, byte, marks): to a save that lacks what his death leaves, a place in that room also says how low the byte is, so that who paid for a hit isn't pushed out by who holds more
 
 HOARDED, ITEM = 1, 2  # the marks of bytes that explore asks its News about
 
@@ -75,18 +75,19 @@ def place_of_state(emulator, state, settings):
 
 
 @functools.lru_cache(maxsize=4)
-def level_bytes(levels):
-    """{room: its bytes} of Settings.levels."""
+def levels_by_room(levels):
+    """{room: (byte, marks)s} of Settings.levels."""
     found = {}
-    for room, byte in (pair.split(":") for pair in levels.split()):
-        found.setdefault(("room", *map(int, room.split(","))), []).append(int(byte))
+    for room, byte, marks in levels:
+        found.setdefault(room, []).append((byte, marks))
     return found
 
 
 def with_level(place, memory, settings):
-    """place, and beside it how low the bytes are that Settings.levels names for its room."""
-    named = level_bytes(settings.levels).get(room_of(place))
-    return (*place, tuple(memory[named].tolist())) if named else place
+    """place, and beside it how low the bytes are that Settings.levels names for its room, but those whose marks memory holds all of: that boss is dead to this save."""
+    low = tuple(int(memory[byte]) for byte, marks in levels_by_room(settings.levels).get(room_of(place), ())
+                if any(memory[at] & bits != now for at, bits, now in marks))
+    return (*place, low) if low else place
 
 
 @dataclass

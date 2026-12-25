@@ -1,11 +1,15 @@
 """weak.py: what it names, on the tiny game with nothing told; when it asks, and how long a name counts."""
+import json
 import os
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
 
 import dreams
 import explorers
+import go_explore
+import places
 import weak
 import workers
 from emulator import Emulator
@@ -24,23 +28,26 @@ def dreamt(room, byte, mark, tried=0, frames=0):
     return Dream(0, room, tried, ((byte, ((mark, 7),), 7, 40),), frames)
 
 
-def an_archive(monkeypatch, *flags):
-    """Live saves whose FLAGS byte holds these."""
-    monkeypatch.setattr(workers, "emulator", lambda: SimpleNamespace(memory=lambda state: state))
-    return SimpleNamespace(active=SimpleNamespace(view=lambda: np.ones(len(flags), bool)), state=lambda i: np.eye(10, dtype=np.uint8)[FLAGS] * flags[i])
+def places_of(asked, *flags):
+    """What is beside HERE's place, for a save with the byte at 3 whose FLAGS byte holds each of these."""
+    settings, place = explorers.Settings(levels=weak.levels(asked)), ("scroll", 1, 0, 24, 3)
+    memory = np.zeros(10, np.uint8)
+    memory[HEALTH] = 3
+    return [explorers.with_level(place, memory + np.eye(10, dtype=np.uint8)[FLAGS] * flag, settings)[len(place):] for flag in flags]
 
 
-def test_a_room_keeps_its_level_until_a_real_save_holds_what_the_death_leaves(monkeypatch):
-    dreams_ = [dreamt(HERE, HEALTH, (FLAGS, 1, 1)), dreamt(BESIDE, OTHER, (FLAGS, 2, 2))]
-    assert weak.levels(an_archive(monkeypatch, 0, 0), dreams_) == "1,0:7 1,1:8"
-    assert weak.levels(an_archive(monkeypatch, 0, 2), dreams_) == "1,0:7"
-    assert weak.levels(an_archive(monkeypatch, 0, 2, 3), dreams_) == ""
+def test_a_boss_counts_for_each_save_he_still_lives_for():
+    """Kraid dead in one line and Ridley in another switched both off for everybody (audit, Dec 25)."""
+    KRAID, RIDLEY = 1, 2
+    asked = [dreamt(HERE, HEALTH, (FLAGS, KRAID, KRAID)), dreamt(BESIDE, OTHER, (FLAGS, RIDLEY, RIDLEY))]
+    assert places_of(asked, 0, KRAID, RIDLEY, KRAID | RIDLEY) == [((3,),), (), ((3,),), ()]
+    assert [room for room, *_ in weak.levels(asked)] == [HERE, BESIDE]
 
 
-def test_what_two_far_rooms_name_alike_is_no_event_of_either(monkeypatch):
+def test_what_two_far_rooms_name_alike_is_no_event_of_either():
     same = (FLAGS, 1, 1)
-    assert weak.levels(an_archive(monkeypatch, 0), [dreamt(HERE, HEALTH, same), dreamt(BESIDE, HEALTH, same)]) == "1,0:7 1,1:7"
-    assert weak.levels(an_archive(monkeypatch, 0), [dreamt(HERE, HEALTH, same), dreamt(FAR, HEALTH, same)]) == ""
+    assert len(weak.levels([dreamt(HERE, HEALTH, same), dreamt(BESIDE, HEALTH, same)])) == 2
+    assert weak.levels([dreamt(HERE, HEALTH, same), dreamt(FAR, HEALTH, same)]) == ()
 
 
 def test_a_room_is_asked_once_it_was_played_for_as_long_as_asking_costs():
@@ -51,10 +58,33 @@ def test_a_room_is_asked_once_it_was_played_for_as_long_as_asking_costs():
     assert weak.due(archive, [dreamt(HERE, HEALTH, (FLAGS, 1, 1), tried=50, frames=weak.a_room())], enough) == {}
 
 
-def test_a_place_says_how_low_the_byte_is_in_its_room_alone():
-    settings, memory = explorers.Settings(levels="1,0:7 1,0:8 5,5:9"), np.arange(10) * 2
-    assert explorers.with_level(("scroll", 1, 0, 24, 3), memory, settings) == ("scroll", 1, 0, 24, 3, (14, 16))
-    assert explorers.with_level(("scroll", 1, 1, 24, 20), memory, settings) == ("scroll", 1, 1, 24, 20)
+@pytest.fixture
+def chunks(tmp_path, monkeypatch):
+    """Plays a chunk of one run from power-on, each in an explorer of its own: its archive. After the first, every room has been dreamt in."""
+    monkeypatch.setattr(go_explore, "RUNS", tmp_path)
+    monkeypatch.setattr(weak, "take_turn", lambda *_: [])
+
+    def play(number):
+        args, settings = go_explore.parse_arguments(["test", "--facts", str(tmp_path / "facts.sqlite"), "--seed", str(number), "--workers", "1", "--segments", "30", "--chunk", str(number), "--dream", *(["--resume", "1"] if number else [])])
+        explorer, run_dir = go_explore.started(args, settings)
+        go_explore.explore_chunk(explorer, args, run_dir)
+        if not number:
+            with explorer.connection as connection:
+                for k, room in enumerate({places.room_of(place) for place in live_places(explorer.archive)}):
+                    ENERGY = 106  # any byte that stands still will do; each with a mark of its own that no save has
+                    found = [[ENERGY, [[[2000 + k, 1, 255], 7]], 7, 60]]
+                    connection.execute("INSERT INTO dreams (run, chunk, at_frames, room, tried, found, frames) VALUES (1, 0, 0, ?, 1, ?, 1)", (json.dumps(room), json.dumps(found)))
+        return explorer.archive
+    return play
+
+
+def live_places(archive):
+    return [archive.places[i] for i in np.flatnonzero(archive.active.view()).tolist()]
+
+
+def test_a_run_that_dreams_between_chunks_goes_on_and_replays(chunks):
+    levelled = [sum(isinstance(place[-1], tuple) for place in live_places(chunks(number))) for number in range(3)]  # resuming checks the live fingerprint against the replay's
+    assert levelled[0] == 0 < levelled[1] < levelled[2]
 
 
 def test_a_boss_out_of_reach_is_named_by_what_his_death_leaves(tmp_path, monkeypatch):

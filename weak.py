@@ -18,7 +18,7 @@ import workers
 from controls import FRAMES_PER_STEP, actions
 from listening import probe_input
 from places import SCREEN, room_of
-from reckoning import Reckoning
+from reckoning import Reckoning, camera_move
 from supplies import even_odds
 
 LOOK = 75  # steps between looks at whether a change stays (~5 s), as in the boss rooms it was measured in (~/metroid-work/boss-alone)
@@ -138,7 +138,8 @@ def while_she_stays(state, buttons):
             fell |= memory < before
             rose |= memory > before
         before = memory.copy()
-    return fell & stays, rose
+    flipped = emulator.scroll(emulator.save()) != emulator.scroll(state) and camera_move(emulator.scroll(state), emulator.scroll(emulator.save())) == (0, 0)  # no move to the camera, but a game over's screen can come so
+    return fell & (stays and not flipped), rose
 
 
 def alone(room, byte, of_its_kind, luck, still, value):
@@ -186,26 +187,21 @@ def take_turn(archive, asked, frames_a_try, seed, map_, say):
     rows = []
     for (room, _), (found, candidates, frames) in zip(asked_now, map_(functools.partial(weaknesses, everybody, seed), asked_now)):
         rows.append({"room": room, "tried": rooms[room], "found": [one[1:] for one in found], "frames": frames})
-        say(f"{places_words(room)}: {candidates} bytes set low, {frames / 1e6:.2f}M frames; " + ("; ".join(f"byte {one.byte} wins {one.wins} of {one.tries}, leaves {[mark for mark, _ in one.marks[:3]]}" for one in found) or "nothing"))
+        say(f"room {room[1]},{room[2]}: {candidates} bytes set low, {frames / 1e6:.2f}M frames; " + ("; ".join(f"byte {one.byte} wins {one.wins} of {one.tries}, leaves {[mark for mark, _ in one.marks[:3]]}" for one in found) or "nothing"))
     return rows
 
 
-def places_words(room):
-    return "room " + ",".join(map(str, room[1:]))
-
-
-def levels(archive, asked):
+def levels(asked):
     """
-    explorers.Settings.levels: in a room where a byte set low won, how low it is, until a real save holds what it left. Not where a room far from there names the same
-    change: that is what setting bytes does, no event of the place (~/metroid-work/boss-alone: 124 of 125 false names went so).
+    explorers.Settings.levels: (room, byte, the marks every win by it left) of the bytes that won. Not by a mark that a room far from there names too: that is what setting
+    bytes does, no event of the place (~/metroid-work/boss-alone: 124 of 125 false names went so).
     """
-    where, wins = defaultdict(set), {(dream.room, byte, mark) for dream in asked for byte, marks, *_ in dream.found for mark, _ in marks}
-    for room, _, mark in wins:
-        where[mark].add(room)
+    where, wins = defaultdict(set), defaultdict(set)
+    for dream in asked:
+        for byte, marks, *_ in dream.found:
+            for mark, _ in marks:
+                where[mark].add(dream.room)
+                wins[dream.room, byte].add(mark)
     near = lambda a, b: all(abs(x - y) < 2 for x, y in zip(a[1:], b[1:]))
-    events = {(room, byte, mark) for room, byte, mark in wins if all(near(room, other) for other in where[mark])}
-    emulator, open_marks = workers.emulator(), {mark for _, _, mark in events}
-    for i in np.flatnonzero(archive.active.view()).tolist() if open_marks else ():
-        memory = emulator.memory(archive.state(i))
-        open_marks = {(byte, bits, now) for byte, bits, now in open_marks if memory[byte] & bits != now}
-    return " ".join(sorted({f"{room[1]},{room[2]}:{byte}" for room, byte, mark in events if mark in open_marks}))
+    here = {(room, byte): tuple(sorted(mark for mark in marks if all(near(room, other) for other in where[mark]))) for (room, byte), marks in wins.items()}
+    return tuple(sorted((room, byte, marks) for (room, byte), marks in here.items() if marks))

@@ -110,7 +110,7 @@ def test_the_explorer_gets_to_the_ending(tmp_path, console):
 
 # Bosses that one and two shots kill: at 5 and 6 the explorer never won in 30M frames (FINDINGS, "The tiny game").
 EASY_BOSSES = {"BOSS_HEALTH": 1}
-HEALTH = ("--dream", "--lasting-changes", "--item-age")  # with these it wins at 5 and 6 too
+HEALTH = ("--dream", "--item-age")  # with these it wins at 5 and 6 too
 
 
 @pytest.mark.parametrize("console, flags", [("nes", ()), ("nes", ("--goals",)), ("nes", HEALTH), ("pocket", ())])

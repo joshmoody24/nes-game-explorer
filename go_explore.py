@@ -244,9 +244,8 @@ def parse_arguments(argv=None):
     parser.add_argument("--proven-health", action="store_true", help="temporary: of two saves with the same items, a place keeps the one with more of the supplies proven by trying them (supplies.Evidence), a rise of which counts once it lasts (listening.Refills); everything else counted only breaks ties (keep.health)")
     parser.add_argument("--supplies-stay", action="store_true", help="temporary: a supply proven while it was on the hoard list (supplies.Evidence) stays on it when kept saves refill it more than half as often as they spend it, until trying it says otherwise")
     parser.add_argument("--item-age", action="store_true", help="temporary: to a save holding an item that nobody had brought to its room before, its place counts as found only then, not when anybody first stood there (choice.place_age)")
-    parser.add_argument("--lasting-changes", action="store_true", help="temporary: a byte that saves only ever gain counts as an item, also when no pickup's freeze vouches for it: a door opened for good (hoard.lasting)")
     parser.add_argument("--goals", action="store_true", help="temporary: at each chunk's start the run plans the cheapest way to a place somebody knows of and nobody has stood in, and lets the crowd play on, asks what a lock needs or walks it by trips (goals.py)")
-    parser.add_argument("--dream", action="store_true", help="temporary: at a chunk's start the run asks rooms, in throwaway copies, which byte set low lets a try change something for good that never changed (weak.py), and from then on keeps saves there by how low it is")
+    parser.add_argument("--dream", action="store_true", help="temporary: at a chunk's start the run asks rooms, in throwaway copies, which byte set low lets a try change something for good that never changed (weak.py), and from then on keeps saves there by how low it is; and a byte that saves only ever gain counts as an item, also when no pickup's freeze vouches for it: a door opened for good (hoard.lasting)")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts")
     parser.add_argument("--keep-saves", type=int, default=KEEP_SAVES, help="live saves kept at most (Cap): past it, the least valuable are pruned during the run")
     parser.add_argument("--fork", action="store_true", help="a throwaway fork (suite.py): small facts, no checkpoints or furthest save")
@@ -270,6 +269,8 @@ def parse_arguments(argv=None):
     parser.set_defaults(**dict.fromkeys(PLACED_BY))
     parser.add_argument("--serve", help="stay up after the chunk, keeping the archive in memory, and explore a chunk per order on this name (served.py)")
     args = parser.parse_args(argv)
+    if args.dream and args.goals:
+        parser.error("--dream and --goals don't go together yet: roads.walked names places without their levels")
     if args.proven_stays and args.supplies_stay:
         parser.error("--supplies-stay takes the place of --proven-stays: give one of them")
     if left_out := [name for name in PLACED_BY if getattr(args, name) is None]:
@@ -741,7 +742,6 @@ class Policy:
     learn_skills: bool
     goals: bool
     dream: bool
-    lasting_changes: bool
     keep_saves: int
     keep_rule: str = keep.RULE  # older runs pinned older rules (keep.rule_of)
 
@@ -851,8 +851,8 @@ def explore_chunk(explorer, args, run_dir):
             frames += row["frames"]
             journal.of_goals("dreams", row, frames)
             dreamt.append(facts.Dream(journal.frames(frames), *row.values()))
-        settings = dataclasses.replace(settings, levels=weak.levels(archive, dreamt))
-        print(f"DREAM levels: {settings.levels}", file=sys.stderr, flush=True)
+        settings = dataclasses.replace(settings, levels=weak.levels(dreamt))
+        print(f"DREAM levels: {' '.join(f'{room[1]},{room[2]}:{byte}' for room, byte, _ in settings.levels)}", file=sys.stderr, flush=True)
     explorers = Explorers(args.workers, settings, args.seed)
 
     # Each worker's queued tries (a try's start may be retired while the worker explores from it). With PREFETCH tasks each worker holds, it
@@ -899,16 +899,15 @@ def explore_chunk(explorer, args, run_dir):
             deadline = time.perf_counter()
 
     if policy.goals:
-        deadline, dreaming = math.inf, frames
+        deadline = math.inf
         def arrived(segment, played):
             nonlocal frames
-            frames = dreaming + played
+            frames = played
             kept, = take_in(archive, emulator, settings, segment, lambda save: keep_note(save, None))
             return archive.rows[kept.index]
         with explorers.spare() as pool:
             frames, brought = goals.take_turn(archive, settings, plan.of_run(connection, run, archive),
-                                              lambda line: print(f"goals: {line}", file=sys.stderr, flush=True), pool.map, arrived, lambda table, row, at: journal.of_goals(table, row, dreaming + at))
-            frames += dreaming
+                                              lambda line: print(f"goals: {line}", file=sys.stderr, flush=True), pool.map, arrived, journal.of_goals)
         pending |= set(brought)
         journal.taken(frames)
         if deadline == math.inf:  # else the run ends: an arrival was what it was to stop at
@@ -941,7 +940,7 @@ def explore_chunk(explorer, args, run_dir):
                 if outside:
                     in_play |= dict.fromkeys(outside, journal.frames(frames))
                     journal.outside(outside, journal.frames(frames))
-                if (confirmed or outside) and (hoard.item_listing(archive.tally, items_with(inherited, archive.tally, freezes, in_play, policy.lasting_changes))
+                if (confirmed or outside) and (hoard.item_listing(archive.tally, items_with(inherited, archive.tally, freezes, in_play, policy.dream))
                                                != hoard.item_entries_listed(archive.hoard_list)):
                     learned_at = -math.inf  # a new item byte, or one found to count, counts at once
                 journal.tried(number, segment.start, chosen_at, worker_index, frames, sum(save.new for save in kept), segment.died, found_something(archive, kept))
@@ -958,7 +957,7 @@ def explore_chunk(explorer, args, run_dir):
             if frames - learned_at > max(LEARN_KEEP_EVERY_FRAMES, GAME.learn_keep_frames_per_save * len(archive.index)):
                 settings, event, added = relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play=in_play, inherited=inherited,
                                                       rng=np.random.default_rng(frames), proven_stays=policy.proven_stays,
-                                                      supplies_stay=policy.supplies_stay, proven_health=policy.proven_health, lasting_changes=policy.lasting_changes)
+                                                      supplies_stay=policy.supplies_stay, proven_health=policy.proven_health, lasting_changes=policy.dream)
                 learned_at = frames
                 journal.hoarding(archive.hoard_list, frames, added)
                 if settings.learn_skills:
