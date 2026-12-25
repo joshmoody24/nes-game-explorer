@@ -14641,3 +14641,15 @@ Read main's commits since Dec 23, the runs' steering code and the day's notes; p
 Read: main since 6eaced9e (four commits) and the branch tidy-1 before it lands. Played small: tidy-1 against main, 6,000 tries with five switches on and 1,500 with them off: the same facts.
 - **One fault on main, being mended on tidy-1 (seen by reading both versions, and by calling both in turn):** a run whose settings pin code from before 3bf4a2e4 is refused as "older than the code it last ran": today's run.py notes the commit's whole name and hands over to the pinned one, which compares its short name with it. `code_rollback` gets past it until then. No run playing now is hit.
 - **tidy-1's boundary test missed packages:** the core still reached a tool through `translated/`. Being mended.
+
+## From power-on, no boss or byte given: she dreams Kraid's health and kills him (Dec 25, noted 13:42; tag: first look, one seed, mark A written before play; ~/metroid-work/whole-run, run W1, commit dde41de1, seed 2512)
+- **Named at 1,838M frames in all** (played and dreamt): in his room byte 1035, set low, won 7 of 58 tries and left what his death leaves. Asked once before, at 1,687M: nothing.
+- **Killed for real at 2,027M in all, about 1,707M played.** Replayed from power-on to the same memory, 24.9 minutes of game, 14 energy; she stands 3 s later. 499 live saves have him dead; 13,265 in his room are kept by his health, from 96 down to 0.
+- **Earlier runs from power-on, no dreams, older code (played):** Kraid dead in 1 of 6 (P1, 6,540M); a first boss dead at 1,285M to 5,086M in five, not kept in one of them.
+- **Landmarks (in all / earlier runs, played):** Bombs 901M / 279M to 1,000M; Ice 1,059M / 1,143M to 3,445M; Ridley's Lair 1,655M / 662M to 4,345M. The second run (W2) had Bombs at 921M, Kraid's Lair at 953M.
+- **What she's given:** the list in whole-run/MARKS.md: START, "game over", numbers and four switches chosen on Metroid, the dream's settings tuned in these boss rooms. No run without dreams beside it.
+
+## Weak door-openers do heal when they get tries (Dec 25, noted 13:42; tag: test, marks first, 3 seeds from one history, the three cells typed in; ~/metroid-work/after-kill, job 1183)
+- From 36 energy or less, tries only in the three cells beside the statues: 150 energy after 5.6M, 6.5M and 10.9M frames (3 of 3). That is 1 to 2% of a stretch's tries; they had got 0.1%.
+- Back at Tourian's red door with 150 or more within 12M further frames: 1 of 3.
+- So "items first" doesn't stop them; too few tries in the right rooms does. The rules tried to keep strong saves beside them ("beside", +52% live saves; "strongest") are dropped.
