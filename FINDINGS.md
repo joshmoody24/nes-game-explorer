@@ -14605,3 +14605,21 @@ Frames until somebody alive stood behind the goal's own red door (looked at ever
 - **Price:** dreams 270M frames beside 844M played (at most half is allowed).
 - **Fault found:** in Ridley's room a second byte came to be named more often than his health; his room then followed that one, 30,481 levelled saves were dropped at once and he wasn't killed again. Being mended.
 - **Open:** about 20 false names stand at any time (most hold a few hundred saves); a boss killed by luck before he's named can't be named; Kraid on OR3 named in 1 of 2 sets.
+
+## Told nothing, she kills both Metroid bosses on two more seeds; the same run without dreams kills neither (Dec 25, noted 11:32; tag: repeated on dice, one start (N1), marks first; ~/metroid-work/dream-mend, branch dream-mend 1345f8eb, jobs 1112, 1113, 1114)
+| run, 45 to 50 minutes from N1's archive | Kraid dead at | Ridley dead at |
+|---|---|---|
+| dreams, seed 1 (older form) | 557M | 292M |
+| dreams, seed 2 | 164M | 581M |
+| dreams, seed 3 | 270M | 235M |
+| no dreams, seed 2, same 51 minutes | not in 1,272M | not in 1,272M |
+- Both healths named by the run itself each time; frames are play, dreams come on top (seed 3: 248M beside 883M). The two new seeds were marked together: both had to pass.
+- **Pruning fault:** mended (a room's bytes keep the order they were first named in). It didn't come back, but these two runs wouldn't have met it with the old order either; the cure rests on the first run's stored rows and a test.
+- **Price:** about 260,000 live saves at the end, against 108,000 without dreams. Little game's 3 practice seeds: 2 of 3 with the mend (3 of 3 before): can't be told from luck.
+
+## The free line keeps its energy with --proven-health, but nobody passes the Metroids (Dec 25, noted 11:32; tag: first look, one seed, no run without the switch beside it; ~/metroid-work/after-kill, job 1122)
+- Middle energy at the statues 153 (30 a stretch earlier); in Tourian 383 saves with 220 or more (1 before). Behind the red door still 30 at best: the strong are lost at the door itself, probably thrown out by a weak save that opened it (items come first). Being tested.
+
+## Goals' share against the crowd alone: the red door in 5 of 6 against 0 of 3 (Dec 25, noted 11:32; tag: first look, P1 583M, the start it was tuned on; ~/metroid-work/goal-list 6bcaf548)
+- Two ways to share (always a third; or split by clocks) got somebody alive behind the goal's own door in 2 of 3 and 3 of 3 seeds, the crowd with the same asking in 0 of 3 (155M to 170M). Neither way is shown better than the other, so the mark (constant third beats both) was missed.
+- **Ten false goals beside a real one:** they keep 21 to 31% of the tries for good and the real one 1 to 6%; its door opened in 1 of 3.
