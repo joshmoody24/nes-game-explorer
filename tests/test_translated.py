@@ -42,7 +42,7 @@ THE_TINY_GAME = TWINS.replace("LIVES", "4") + """
             twins.load(here)
 """
 A_RANDOM_PROGRAM = TWINS.replace("LIVES", "1") + f"""
-    for frame in range({4 * PARTS}):
+    for frame in range({8 * PARTS}):  # a clock short by one on reads over a page's end first showed after 1848
         twins.run(frame & 0xFF, 1)
     assert twins.ram[TICKS] or twins.ram[IRQS]
 """
