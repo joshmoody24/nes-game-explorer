@@ -113,7 +113,7 @@ EASY_BOSSES = {"BOSS_HEALTH": 1}
 HEALTH = ("--dream", "--lasting-changes", "--item-age")  # with these it wins at 5 and 6 too
 
 
-@pytest.mark.parametrize("console, flags", [("nes", ()), ("nes", ("--goals",)), ("pocket", ())])
+@pytest.mark.parametrize("console, flags", [("nes", ()), ("nes", ("--goals",)), ("nes", HEALTH), ("pocket", ())])
 def test_the_explorer_beats_the_whole_game_though_killed_on_the_way(tmp_path, console, flags):
     came = play(tmp_path, most=100e6, flags=flags, knobs=EASY_BOSSES, kill=True, console=console)
     assert came["won"], f"not beaten in {came['frames']:,} frames"
