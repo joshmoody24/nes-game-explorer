@@ -126,7 +126,7 @@ def alone(room, byte, of_its_kind, luck, still, value):
     """byte's Weakness if it wins by itself."""
     marks, wins = Counter(), 0
     for tries in range(1, UNTOUCHED + 1):
-        left = marks_left(copies[luck.integers(len(copies))], {byte: 1}, int(luck.integers(1 << 30)), still, value)
+        left = marks_left(of_its_kind[luck.integers(len(of_its_kind))], {byte: 1}, int(luck.integers(1 << 30)), still, value)
         marks.update(left)
         if (wins := wins + bool(left)) >= WINS:
             always = tuple((mark, times) for mark, times in marks.items() if times == wins)
