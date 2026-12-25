@@ -246,7 +246,7 @@ def explore(emulator, rng, settings, known, experience, start, start_state, star
         camera.step(state)
         if news.touched & HOARDED:
             held = GAME.holdings(memory, settings)
-        place = with_level(GAME.place(camera.position, camera.scroll, memory, settings), full_memory, settings)
+        place = with_level(GAME.place(camera.position, camera.scroll, memory, settings), news.memory, settings)
         length = start_path_length + step + 1
         new = place not in known and place not in found_places
         alike = GAME.copy_kind(memory, settings)

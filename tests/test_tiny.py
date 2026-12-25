@@ -110,6 +110,7 @@ def test_the_explorer_gets_to_the_ending(tmp_path, console):
 
 # Bosses that one and two shots kill: at 5 and 6 the explorer never won in 30M frames (FINDINGS, "The tiny game").
 EASY_BOSSES = {"BOSS_HEALTH": 1}
+HEALTH = ("--dream", "--lasting-changes", "--item-age")  # with these it wins at 5 and 6 too
 
 
 @pytest.mark.parametrize("console, flags", [("nes", ()), ("nes", ("--goals",)), ("pocket", ())])
@@ -120,4 +121,5 @@ def test_the_explorer_beats_the_whole_game_though_killed_on_the_way(tmp_path, co
     assert "KILLED" in came["log"], f"won in {came['chunks']} chunks, before the one to kill"
     after = came["log"].split("KILLED")[1]
     assert "resumed" in after
-    assert not flags or "NEXT  asking" in came["log"]
+    assert flags != ("--goals",) or "NEXT  asking" in came["log"]
+    assert flags != HEALTH or "DREAM levels: " in after
