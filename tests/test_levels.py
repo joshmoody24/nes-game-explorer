@@ -48,21 +48,33 @@ def live(archive):
     return np.flatnonzero(archive.active.view()).tolist()
 
 
-def test_a_run_that_dreams_between_chunks_goes_on_and_replays(tmp_path, monkeypatch):
+@pytest.fixture
+def chunks(tmp_path, monkeypatch):
+    """Plays a chunk of one run from power-on with these flags, each in an explorer of its own: (its archive, the facts). After the first, every room is dreamt in."""
     monkeypatch.setattr(go_explore, "RUNS", tmp_path)
     file = str(tmp_path / "facts.sqlite")
 
-    def chunk(number):
-        args, settings = go_explore.parse_arguments(["test", "--facts", file, "--count-dreamt", "--seed", str(number), "--workers", "1", "--segments", "30", "--chunk", str(number), *(["--resume", "1"] if number else [])])
+    def play(number, *flags):
+        args, settings = go_explore.parse_arguments(["test", "--facts", file, "--seed", str(number), "--workers", "1", "--segments", "30", "--chunk", str(number), *(["--resume", "1"] if number else []), *flags])
         explorer, run_dir = go_explore.started(args, settings)
         go_explore.explore_chunk(explorer, args, run_dir)
+        if not number:
+            for room in {room_of(explorer.archive.places[i]) for i in live(explorer.archive)}:
+                dream(explorer.connection, 1, list(room), [106, [], 7, 60])  # her energy: any byte that stands still will do
         return explorer.archive
+    return play
 
-    first, connection = chunk(0), facts.connect(file)
-    for room in {room_of(first.places[i]) for i in live(first)}:
-        dream(connection, 1, list(room), [106, [], 7, 60])  # her energy: any byte that stands still will do
-    levelled = lambda archive: sum(isinstance(archive.places[i][-1], tuple) for i in live(archive))
-    second = chunk(1)
-    assert levelled(first) == 0 < levelled(second)
-    third = chunk(2)  # from the facts, in an archive of its own: resuming checks the live fingerprint against the replay's
-    assert levelled(third) > levelled(second)
+
+def levelled(archive):
+    return sum(isinstance(archive.places[i][-1], tuple) for i in live(archive))
+
+
+def test_a_run_that_dreams_between_chunks_goes_on_and_replays(chunks):
+    first = levelled(chunks(0, "--count-dreamt"))
+    second = levelled(chunks(1, "--count-dreamt"))
+    third = levelled(chunks(2, "--count-dreamt"))  # from the facts: resuming checks the live fingerprint against the replay's
+    assert first == 0 < second < third
+
+
+def test_without_the_option_dreams_change_no_place(chunks):
+    assert [levelled(chunks(number)) for number in range(2)] == [0, 0]
