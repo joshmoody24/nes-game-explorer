@@ -1,11 +1,6 @@
 """
-What does a goal need? Asked in throwaway copies of real saves: lend them things, press random buttons, and see who gets there. A tool
-beside a stored run: files are only read, and nothing lent leaves the process it was lent in (moment.py).
-
-    python dreams.py <start> <facts> --wall 'EXPRESSION' --opened 'EXPRESSION' --lend things.json --kind which --rows rows.jsonl
-
---wall: the live saves asked, --opened: when one is there; both in the words of the game's files (asked.py). --lend: what may be lent, a list of
-{byte: [values]}; each try is lent from one of them.
+What does a goal need? Asked in throwaway copies of real saves: lend them things, press random buttons, and see who gets there. Nothing lent
+leaves the process it was lent in (moment.py). stored_dreams.py asks a stored run.
 
 One way of asking for every question: a try is lent a share of the things. When it gets there they are put back by halves, the same buttons
 pressed, until nothing more can go. What many saves needed, the least of it that did, is then lent alone on fresh buttons, the same copies
@@ -19,18 +14,11 @@ Taking away needs no question of its own: the putting back is that.
 
 An answer is only ever a maybe. Not asked here: whether a save that earned the thing could bring it (NOT_ASKED). The proof is a real save that does.
 """
-import one_thread  # noqa: F401  (first: before numpy loads)
-
-import argparse
 import collections
 import functools
 import itertools
-import json
 import math
-import os
-import statistics
 from collections.abc import Callable, Sequence
-from pathlib import Path
 from typing import NamedTuple
 
 import numpy as np
@@ -365,94 +353,6 @@ def answered(question, seed, wins, tries, frames, map_):
                frames + sum(a.frames + a.frames_unchanged + a.frames_as_they_are for a, _ in answers))
 
 
-def price(kind, rows):
-    """The frames a question of this kind is likely to cost, by those of rows (as_json) asked before; None: none was."""
-    before = [row["frames"] for row in rows if row["kind"] == kind]
-    return statistics.median(before) if before else None
-
-
 def as_json(row):
     """Refuses anything but text and numbers, a state among them."""
     return row._asdict() | {name: [answer._asdict() for answer in getattr(row, name)] for name in ("maybes", "doubtful")}
-
-
-# --- a stored run ---
-
-def came_in(told, saves):
-    """{save: the first of its line, back from it, that has stood in the saves' rooms ever since}, by the run's own map. told: saves -> {save:
-    (the save it was found from or None, its room)}."""
-    known, first = told(saves), {save: save for save in saves}
-    rooms = {room for _, room in known.values()}
-    while True:
-        if unread := {known[at][0] for at in first.values()} - known.keys() - {None}:
-            known |= told(sorted(unread))
-        further = {save: before for save, at in first.items() if (before := known[at][0]) is not None and known[before][1] in rooms}
-        if not further:
-            return first
-        first |= further
-
-
-def opened_start(path):
-    """(run, archive, settings, connection) of a start file (starts.py)."""
-    import facts
-    import starts
-    import states
-    from wall import as_the_run_plays
-    connection = facts.reader(path)
-    states.use(connection)
-    run, blob = connection.execute("SELECT run, archive FROM archive").fetchone()
-    archive = starts.unpacked(blob)
-    archive.states.connection = connection
-    return run, archive, as_the_run_plays(connection, run, (), ())[0], connection
-
-
-def stored(path, history, wall, opened):
-    """The Starts of a start file: its live saves of which wall is true and opened isn't. history: the facts of its run, which know the saves that led to them."""
-    import facts
-    import states
-    import workers
-    from asked import says
-    from places import read, room_of
-    run, archive, settings, connection = opened_start(path)
-    emulator, index = workers.emulator(), {int(archive.rows[i]): i for i in np.flatnonzero(archive.active.view()).tolist()}
-    standing = {}
-    for row, packed in connection.execute("SELECT row, state FROM states WHERE run = ? ORDER BY row", (run,)):
-        state = states.unpack(packed)
-        memory = emulator.memory(state)
-        if row in index and says(wall, memory) and not says(opened, memory):
-            standing[row] = state
-    whole = facts.reader(history)
-    told = lambda rows: {row: (parent, room_of(read(place))) for row, (parent, place) in facts.rows_at(whole, run, "saves", ("parent", "place"), rows).items()}
-    first = came_in(told, list(standing))
-    return tuple(Start(first[row], state, archive.positions[index[row]], settings, archive.anchors) for row, state in standing.items())
-
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("start", help="the run at one moment (starts.py)")
-    parser.add_argument("history", help="the facts of the run it was made from")
-    parser.add_argument("--wall", required=True)
-    parser.add_argument("--opened", required=True)
-    parser.add_argument("--lend", required=True)
-    parser.add_argument("--kind", choices=SHARES, default="which")
-    parser.add_argument("--rows", required=True, help="where the answer is added, and what earlier questions cost is read")
-    parser.add_argument("--seed", type=int, default=1)
-    parser.add_argument("--most", type=int, default=40_000, help="tries until enough got there")
-    parser.add_argument("--cores", type=int, default=len(os.sched_getaffinity(0)))
-    args = parser.parse_args()
-    import workers
-    from asked import says
-    rows = Path(args.rows)
-    likely = price(args.kind, map(json.loads, rows.read_text().splitlines()) if rows.exists() else ())
-    print(f"likely cost: {'unknown, none of this kind was asked' if likely is None else f'{likely / 1e6:.1f}M frames'}", flush=True)
-    offers = tuple({int(byte): np.array(values, np.uint8) for byte, values in offer.items()} for offer in json.loads(Path(args.lend).read_text()))
-    question = Question(args.kind, f"{Path(args.start).stem}: {args.wall}", stored(args.start, args.history, args.wall, args.opened), functools.partial(says, args.opened), f"the game's own words: {args.opened}", offers, args.most)
-    with workers.pool(args.cores) as pool:
-        row = as_json(dream(question, args.seed, functools.partial(pool.map, chunksize=math.ceil(BATCH / args.cores / 4))))
-    with rows.open("a") as file:
-        file.write(json.dumps(row) + "\n")
-    print(json.dumps(row, indent=1))
-
-
-if __name__ == "__main__":
-    main()

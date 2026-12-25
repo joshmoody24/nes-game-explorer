@@ -11,6 +11,7 @@ import dreams
 import edges
 import facts
 import nes
+import stored_dreams
 from archive import Archive
 from controls import FRAMES_PER_STEP
 from controls import button_mask
@@ -311,7 +312,7 @@ def test_the_rooms_a_run_had_stood_in_by_some_save(tmp_path):
     run = facts.new_run(connection, "test", policy={})
     with connection:
         facts.append(connection, "saves", {"run": [run] * 4, "row": [*range(4)], "chunk": [0] * 4, "place": [repr(("scroll", k // 2 + k // 3, 0, 16 * k, 0)) for k in range(4)], "parent": [None, 0, 1, 2]})
-    assert edges.rooms_until(connection, run, 2) == {("room", 0, 0), ("room", 1, 0)} and len(edges.rooms_until(connection, run, 3)) == 3
+    assert stored_dreams.rooms_until(connection, run, 2) == {("room", 0, 0), ("room", 1, 0)} and len(stored_dreams.rooms_until(connection, run, 3)) == 3
 
 
 def test_a_room_somebody_got_out_of_doesnt_look_like_one_nobody_did():

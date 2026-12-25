@@ -12,9 +12,10 @@ import facts
 import keep
 import starts
 import states
+import stored_dreams
 import workers
 from archive import Archive
-from dreams import CANT_SAY, HELD, MAYBE, NOTHING, SILENT, Question, arrives, as_json, chance_of, dream, least_part, nearest, price
+from dreams import CANT_SAY, HELD, MAYBE, NOTHING, SILENT, Question, arrives, as_json, chance_of, dream, least_part, nearest
 from controls import button_mask
 from moment import BUTTONS, PRESSES
 
@@ -359,7 +360,7 @@ def test_lines_are_told_apart_by_how_they_came_in():
     def told(saves):
         read.extend(saves)
         return {save: lines[save] for save in saves}
-    assert dreams.came_in(told, [1, 2, 3, 4, 5]) == {1: 3, 2: 3, 3: 3, 4: 9, 5: 5}
+    assert stored_dreams.came_in(told, [1, 2, 3, 4, 5]) == {1: 3, 2: 3, 3: 3, 4: 9, 5: 5}
     assert len(read) == len(set(read))
 
 
@@ -382,7 +383,7 @@ def test_whom_a_stored_run_offers(tmp_path):
         facts.append(connection, "saves", {"run": [run] * 5, "row": [*range(5)], "chunk": [0] * 5, "place": [repr(("scroll", row, 0, 16 * row, 0)) for row in range(5)], "parent": [None, 0, 1, 2, 3]})
         connection.execute("CREATE TABLE archive (run INTEGER, archive BLOB)")
         connection.execute("INSERT INTO archive VALUES (?, ?)", (run, starts.packed(archive)))
-    found = dreams.stored(tmp_path / "start.sqlite", tmp_path / "start.sqlite", f"m[{UNUSED}] & 1", f"m[{UNUSED}] & 2")
+    found = stored_dreams.stored(tmp_path / "start.sqlite", tmp_path / "start.sqlite", f"m[{UNUSED}] & 1", f"m[{UNUSED}] & 2")
     assert [(start.came_in, start.position) for start in found] == [(0, (0, 0)), (0, (256, 0))]
     assert found[1].begin().memory()[UNUSED] == 1
     states.use(None)
@@ -390,7 +391,7 @@ def test_whom_a_stored_run_offers(tmp_path):
 
 def test_what_a_question_is_likely_to_cost():
     rows = [{"kind": "which", "frames": n} for n in (5, 100, 30)] + [{"kind": "opens", "frames": 1}]
-    assert price("which", rows) == 30 and price("needed", rows) is None and price("which", []) is None
+    assert stored_dreams.price("which", rows) == 30 and stored_dreams.price("needed", rows) is None and stored_dreams.price("which", []) is None
 
 
 @pytest.mark.parametrize("needed", [(), (0,), (6,), (0, 6), (2, 3, 5), tuple(range(7))])

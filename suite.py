@@ -100,7 +100,7 @@ SHOWN = 0.8  # how often a slowdown must show for duels to be said to show it; t
 SLOWDOWNS = [tenths / 10 for tenths in range(11, 101)]  # tried by smallest_shown
 PLAYED_OUT = 1000  # made-up races, to say how often a mean score says WORSE: right to 1.3% about 2 times in 3
 # Files a fork never runs: the suite itself, notes, tests and tools.
-NOT_PLAYED = re.compile(r"^(suite|suite_fork|trial|trial_fork|links|verdict|asked|wall|starts|known_starts|played|lanes|run|run_progress|playthrough|refcheck|ratchets)\.py$|cases\.py$|starts\.toml$|^(tests|checks|viewer|tools|agents|trials)/|\.(md|json|png|mp4)$|^LICENSE$")
+NOT_PLAYED = re.compile(r"^(suite|suite_fork|trial|trial_fork|links|verdict|asked|wall|stored_dreams|starts|known_starts|played|lanes|run|run_progress|playthrough|refcheck|ratchets)\.py$|cases\.py$|starts\.toml$|^(tests|checks|viewer|tools|agents|trials)/|\.(md|json|png|mp4)$|^LICENSE$")
 
 
 @dataclass(frozen=True)

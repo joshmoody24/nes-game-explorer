@@ -7,7 +7,7 @@ import pytest
 
 GENERIC = [*Path(".").glob("*.py"), *Path("viewer").glob("*.py")]
 GAMES = {folder.parent.name for folder in Path(".").glob("*/__init__.py") if "PROFILE = " in folder.read_text()}
-TOOLS = {"asked", "dreams", "edges", "fork", "known_starts", "lanes", "links", "pack_facts", "played", "playthrough", "ratchets", "refcheck", "run", "run_progress", "starts", "suite", "suite_fork", "trial", "trial_fork", "verdict", "wall", "write_budget", "checks", "viewer"}
+TOOLS = {"asked", "fork", "known_starts", "lanes", "links", "pack_facts", "played", "playthrough", "ratchets", "refcheck", "run", "run_progress", "starts", "stored_dreams", "suite", "suite_fork", "trial", "trial_fork", "verdict", "wall", "write_budget", "checks", "viewer"}
 CORE = sorted({path.stem for path in Path(".").glob("*.py")} - TOOLS)
 MUST_NOT_KNOW = {
     "cards": {"archive", "choice", "emulator", "explorers", "facts", "places"},
@@ -16,8 +16,8 @@ MUST_NOT_KNOW = {
     "listening": {"archive", "choice", "explorers", "facts", "keep", "places"},
     "game_position": {"archive", "choice", "explorers", "facts", "hoard", "keep", "places"},
     "moment": {"archive", "choice", "facts", "finds", "journal", "replay", "states"},
-    "dreams": {"archive", "finds", "go_explore", "journal", "replay"},
-    "edges": {"archive", "finds", "go_explore", "journal", "replay"},
+    "dreams": {"archive", "facts", "finds", "go_explore", "journal", "replay"},
+    "edges": {"archive", "facts", "finds", "go_explore", "journal", "replay"},
     "keep": {"archive", "choice", "emulator", "explorers", "facts", "states"},
     "history": {"archive", "choice", "emulator", "explorers", "facts", "states"},
     "choice": {"archive", "emulator", "explorers", "facts", "states"},
@@ -45,9 +45,20 @@ def test_generic_code_never_imports_a_game():
     assert {str(path): games for path in GENERIC if (games := GAMES & set(imported(path)))} == {}
 
 
+def ways_to(targets, module):
+    """The imports, inside functions too, by which module comes to each of targets: one way each."""
+    ways, reached = [(module,)], {module}
+    for way in ways:
+        file = Path(f"{way[-1]}.py")
+        onward = sorted(set(imported(file)) - reached) if file.exists() and way[-1] not in targets else ()
+        reached.update(onward)
+        ways += [(*way, name) for name in onward]
+    return [" -> ".join(way) for way in ways if way[-1] in targets]
+
+
 @pytest.mark.parametrize("module", CORE)
-def test_the_core_never_imports_a_tool(module):
-    assert (TOOLS - {"edges"} if module == "asking" else TOOLS) & set(imported(Path(f"{module}.py"))) == set()
+def test_the_core_never_reaches_a_tool(module):
+    assert ways_to(TOOLS, module) == []
 
 
 @pytest.mark.parametrize("module", sorted(MUST_NOT_KNOW))

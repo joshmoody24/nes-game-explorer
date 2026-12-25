@@ -2,8 +2,6 @@
 What would let somebody out, asked of a stuck run with nothing named? From every room beside one that no save ever stood in, copies begin with the least of what
 the run hoards that any live save holds, are lent the most (dreams.py) and play on; who comes out into such a room has found a lock, and what it needs is then asked of that lock.
 
-    python edges.py <start> <facts> --frames 60e6 --rows rows.jsonl
-
 Rooms are those of the run's own map (places.room_of), needs are entries of its own hoard list: what a plan can look up and bring (cards.py). So a need off that
 list stays unnamed, and what the map can't tell apart (a cave from its door) isn't seen as new ground. Nothing lent leaves dreams.py.
 
@@ -24,16 +22,10 @@ whenever its tries have doubled. In 30 asks of ten pretend rooms with a chancy w
 1 press in 300 slips through by a luck that lending stirs, it hardly ever can say (pretend worlds, Dec 24; FINDINGS "Asked with nothing named"). A listed entry that is itself
 part of where she stands would move her and fake new ground; none on the lists of two runs of Metroid and two of Zelda does (Dec 24), so nothing here looks for one.
 """
-import one_thread  # noqa: F401  (first: before numpy loads)
-
-import argparse
 import collections.abc
 import dataclasses
 import functools
 import json
-import math
-import os
-from pathlib import Path
 
 import numpy as np
 
@@ -304,37 +296,3 @@ def _about(name, room, goal):
 
 def _row(lent=(), spent=(), frames=0, passes=0, frames_without=0, passes_without=0, held_less=(), through_as_they_are=(), unsettled=(), left=None):
     return {"lent": dict(lent), "spent": dict(spent), "frames": frames, "passes": passes, "frames_without": frames_without, "passes_without": passes_without, "held_less": dict(held_less), "through_as_they_are": dict(through_as_they_are), "unsettled": list(unsettled), "left": left}
-
-
-# --- a stored run ---
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("start", help="the run at one moment (starts.py)")
-    parser.add_argument("history", help="the facts of the run it was made from")
-    parser.add_argument("--frames", type=float, required=True, help="no new batch after this many")
-    parser.add_argument("--rows", required=True, help="the rows are added here")
-    parser.add_argument("--seed", type=int, default=1)
-    parser.add_argument("--cores", type=int, default=len(os.sched_getaffinity(0)))
-    args = parser.parse_args()
-    import facts
-    import workers
-    run, archive, settings, connection = dreams.opened_start(args.start)
-    stood_in = rooms_until(facts.reader(args.history), run, int(archive.rows[len(archive.rows) - 1]))
-    at_frames, = connection.execute("SELECT at_frames FROM tallies WHERE run = ?", (run,)).fetchone()
-    with workers.pool(args.cores) as pool:
-        rows = ask(archive, settings, stood_in, args.seed, args.frames, functools.partial(pool.map, chunksize=math.ceil(BATCH / args.cores / 2)), functools.partial(print, flush=True))
-    with Path(args.rows).open("a") as file:
-        file.writelines(json.dumps({"at_frames": at_frames} | row) + "\n" for row in rows)
-
-
-def rooms_until(connection, run, last):
-    """The rooms the run's saves stood in, up to this save."""
-    import facts
-    from places import read
-    places = {place for _, (rows, there) in facts.columns(connection, run, "saves", ("row", "place")) for row, place in zip(rows, there) if row <= last}
-    return {room_of(read(place)) for place in places}
-
-
-if __name__ == "__main__":
-    main()
