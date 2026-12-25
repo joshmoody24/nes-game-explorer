@@ -11,7 +11,8 @@ import facts
 import refcheck
 import states
 from controls import FRAMES_PER_STEP
-from emulator import Emulator, button_mask
+from controls import button_mask
+from emulator import Emulator
 from explorers import ROM
 from metroid.memory import MAP_X, MAP_Y, ROOM_X, ROOM_Y, SCROLL_DIRECTION, SCROLL_X, SCROLL_Y, at, true_cell
 

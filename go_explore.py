@@ -42,7 +42,7 @@ from typing import NamedTuple
 import numpy as np
 
 from controls import CONSOLE, FRAMES_PER_STEP, actions, pickable
-from emulator import png, switched_on
+from emulator import Emulator, png, switched_on
 from contingency import player_bytes, player_bytes_before_push, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
 from explorers import BEATEN, ROM, SNAPSHOTS, Explorers, FOUND_IN_PLAY, Settings, place_of_state

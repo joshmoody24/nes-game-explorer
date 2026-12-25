@@ -15,7 +15,7 @@ import states
 import workers
 from archive import Archive
 from dreams import CANT_SAY, HELD, MAYBE, NOTHING, SILENT, Question, arrives, as_json, chance_of, dream, least_part, nearest, price
-from emulator import button_mask
+from controls import button_mask
 from moment import BUTTONS, PRESSES
 
 X, BOMB, SHOTS, KEY, LUCK = range(5)  # the first bytes of the world's memory; the other 15 do nothing

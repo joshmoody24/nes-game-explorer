@@ -4,7 +4,8 @@ import os
 import pytest
 
 import listening
-from emulator import Emulator, button_mask
+from controls import button_mask
+from emulator import Emulator
 from tiny import build
 from tiny.play import play
 

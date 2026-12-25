@@ -658,7 +658,7 @@ def test_an_import_keeps_saves_by_the_runs_rule(tmp_path):
 def test_a_game_paused_by_select_is_soon_seen_as_played():
     """Zelda pauses on SELECT, and START does nothing there: nine tenths of the frames of tries from an old Zelda archive
     went to waiting such pauses out. A press still held from the try isn't a new one, so SELECT may take a second round."""
-    from emulator import button_mask
+    from controls import button_mask
     from listening import PROBE_FRAMES, beaten
     HELD, PAUSED, CLOCK = 0, 1, 2
 
