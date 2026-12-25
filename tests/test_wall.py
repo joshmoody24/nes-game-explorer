@@ -17,7 +17,7 @@ from wall import GOAL, GROUND, Background, between, beaten_by, is_better, links,
 LIST = "263,4217,4218&255"  # energy, missiles, room for missiles
 
 
-def looked(own=0, odd=0, even=0, lent=0, arrived=0, kept=0, had=1000, plays=60, up=0.2, step=None, unlisted=False, on_ground=0, ground_kept=None, died=0, of=2000):
+def looked(own=0, odd=0, even=0, lent=0, arrived=0, kept=0, had=1000, plays=60, up=0.2, step=None, unlisted=False, on_ground=0, ground_kept=None, died=0, of=2000, proven=True):
     """A look's numbers: how many of 2,000 tries an arm reached the goal, what was kept of those that arrived, the tries the group had."""
     def helped(arm, did, name=GOAL, own_did=own):
         chance = is_better(did, of, own_did, of)
@@ -25,8 +25,8 @@ def looked(own=0, odd=0, even=0, lent=0, arrived=0, kept=0, had=1000, plays=60, 
     supply = {"listed": not unlisted, "group": {"least": 32, "middle": 56, "most": 56}, "all live": {"least": 1, "middle": 3, "most": 56}}
     result = {"facts": "f", "run": 1, "group": "g", "goal": GOAL, "notes": [], "keep rule": keep.RULE, "played as": "own", "live saves": 100, "saves": 60, "rooms": {"(2, 21, 7)": 60},
               "left alone": {"plays": plays, "dies": 60 - plays}, "share": had is not None and {"all": {"group": had, "of": 10 ** 6}} or None,
-              "buttons": {"UP": {"group": up, "even": 0.2, "past": None}}, "supplies": {"263": supply}, "amounts": {"lent": {263: 56}, "cut": {263: 1}},
-              "tries": dict.fromkeys(wall.ARMS, of), "passed": {"own": {GOAL: own}, "odd": {GOAL: odd}, "even": {GOAL: even}, "lent": {GOAL: lent}, "cut": {}},
+              "buttons": {"UP": {"group": up, "even": 0.2, "past": None}}, "supplies": {"263": supply} if proven else {}, "amounts": {"lent": {263: 56}, "cut": {263: 1}},
+              "tries": dict.fromkeys(wall.ARMS if proven else ("own", "odd", "even"), of), "passed": {"own": {GOAL: own}, "odd": {GOAL: odd}, "even": {GOAL: even}, "lent": {GOAL: lent}, "cut": {}},
               "died": dict.fromkeys(wall.ARMS, died), "lowest": {arm: {} for arm in wall.ARMS},
               "helps": {"buttons": step and helped("even", step, ("block", 88, 20)) or helped("even", even), "strength": helped("lent", lent)},
               "kept": {GOAL: {"tries that arrived": arrived, "with one kept": kept, "finds": arrived, "finds kept": kept, "beaten by": []},
@@ -44,6 +44,7 @@ def looked(own=0, odd=0, even=0, lent=0, arrived=0, kept=0, had=1000, plays=60, 
     (dict(even=60, up=0.2), "passes", "buttons share kept"),  # no button is lost: other habits help, but not by one it lacks
     (dict(lent=40), "passes strength", "share kept"),
     (dict(), "passes", "share kept"),
+    (dict(proven=False), "passes", "listed share kept strength"),  # nothing to look for on the list, nothing to lend
     (dict(unlisted=True), "listed passes", "share kept"),  # what they are strong in fell off the hoard list
     (dict(on_ground=200, ground_kept=0), "passes", "share kept"),  # turned away on the way: only a guess
     (dict(on_ground=200, had=31), "share passes", ""),  # the goal is several tries away, and they had few
