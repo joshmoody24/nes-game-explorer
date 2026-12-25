@@ -14554,3 +14554,14 @@ Checked the night's claims, notes and branches; not the suite, replays or most c
 5. **Agents ran past their token limits** (18 of 23 over 200K), and main's advice to drop a cut-off cost the dreams a round.
 6. **Clock times in notes are often typed ahead,** so they can't prove marks came first: `tools/job add` should store the marks file's hash and time.
 7. **Clean-up:** about 1,050 old worktrees on the unit, about 48 branches with unmerged commits over a day old, stale lines in RULES.md.
+
+## The dreams mended one at a time still beat the little game: 9 of 10 fresh seeds from power-on, told nothing (Dec 25, read by 07:30; tag: repeated, marks and commit 9dcdf4db frozen first (7 of 10 asked); ~/metroid-work/dream-mend, branch dream-mend, not on main)
+- **The ten:** seeds 241 to 250, both bosses at full strength, won at 25M to 56M frames; 243 not within 60M. Dreams took 24 to 33% as many frames as play.
+- **Each mend kept only after 3 practice games:** a hard limit on dream frames; one false far name no longer removes a boss; one level a save and a full archive spares the furthest fights; unsure lasting changes keep one more save instead of sorting all of them (as a pure tie-break: 0 of 3).
+- **Metroid, offline:** both healths named on N1 after one small asking (0.4M to 0.7M frames), Ridley's on OR3 too, Kraid's there in 1 of 2 sets even after 16 askings.
+- **Price on P1 985M:** 21,850 live saves with the last mend, 20,030 the old way, 16,407 with no lasting changes counted.
+- **Not played yet:** real Metroid told nothing.
+
+## Goals as a share of the tries: weaker than the first look (Dec 25, 07:30; tag: first look, going on; ~/metroid-work/goal-list e07277dd)
+- **Statues, goal told, own map:** in Tourian in 2 of 4 runs within 60M (goal-share's fixed third: 3 of 3 with a typed last step); 0 of 5 without the share towards them.
+- **Red door, action told:** with the share passed in 1 of 2 seeds, without it in 1 of 2, at the same time (by 175M). The share isn't shown to help there. Goals got 5 to 15% of the tries, not a third.
