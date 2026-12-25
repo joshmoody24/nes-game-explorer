@@ -211,8 +211,8 @@ def to_ask(archive, stood_in):
 
 
 def ask(archive, settings, stood_in, seed, most_frames, map_=map, say=print, earlier={}):
-    """The rows (facts.Question's fields) of asking the archive's rooms, the likely cheapest answer first, until another batch could go over most_frames; an answer is begun
-    if a suspect costs no more than that, and then finished. All frames played are in them. earlier: {room: what its last asking left}."""
+    """The rows (facts.Question's fields) of asking the archive's rooms, the likely cheapest answer first, until another batch could go over most_frames; answers may
+    take as many again, and no loan is asked that could go over that. All frames played are in them. earlier: {room: what its last asking left}."""
     live = np.flatnonzero(archive.active.view())
     if not len(live):
         raise ValueError("no live save to ask")
@@ -264,10 +264,10 @@ def asked(rooms, seed, most_frames, map_, say):
         room.got_out |= bool(wins)
         for goal, count in reached(room.wins):
             there = [win for win in room.wins if win.where == goal]
-            a_suspect = 0 if dreams.opens_by_itself(there) else price(room.tries, count, room.spent / room.tries) * 4 / 5
-            if len({win.start for win in there}) >= WINS and room.tries >= room.again.get(goal, 0) and a_suspect <= most_frames:
-                say(f"{spent / 1e6:.1f}M  {name} -> {goal}: {count} of {room.tries} got there, asking what it needs for about {a_suspect / 1e6:.1f}M a suspect")
-                answer = dreams.answered(room.question._replace(opened=functools.partial(in_room, name, goal)), seed, there, room.tries, 0, map_)
+            a_loan = 0 if dreams.opens_by_itself(there) else dreams.a_loan(room.tries)
+            if len({win.start for win in there}) >= WINS and room.tries >= room.again.get(goal, 0) and spent + a_loan <= 2 * most_frames:
+                say(f"{spent / 1e6:.1f}M  {name} -> {goal}: {count} of {room.tries} got there, asking what it needs for {a_loan / 1e6:.1f}M a loan at most")
+                answer = dreams.answered(room.question._replace(opened=functools.partial(in_room, name, goal)), seed, there, room.tries, 0, map_, 2 * most_frames - spent)
                 about = _about(name, room, goal)
                 found = opened_rows(answer, room.frames * count // len(room.wins))
                 rows += [about | row for row in found]

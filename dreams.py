@@ -261,15 +261,27 @@ def opens_by_itself(wins):
     return 2 * sum(2 * sum(each) > len(each) for each in bare.values()) >= len(bare)
 
 
-def asked_alone(question, seed, asked, tries, map_):
-    """What checked says of each suspect's loans, the next one only if the one before can't say: NEEDS askings at most in all, as they share WRONG."""
-    more = iter(range(NEEDS - len(asked)))
+def a_loan(tries):
+    """The frames one loan's asking takes, at most (but for how long who gets there is watched): each try with it and without, on changed copies and once more on real saves."""
+    return 4 * tries * STEPS * FRAMES_PER_STEP
+
+
+def asked_alone(question, seed, asked, tries, map_, most):
+    """What checked says of each suspect's loans, the next one only if the one before can't say: NEEDS askings at most in all, as they share WRONG, and none that could go over most frames."""
+    more, spent = iter(range(NEEDS - len(asked))), 0
     for loans, explained in asked:
         for things in loans:
+            if spent + a_loan(tries) > most:
+                return
             answer = checked(question, seed, compared(question, seed, things, len({win.start for win in explained}), tries, map_), map_)
+            spent += frames_of(answer[0])
             yield answer
             if answer[1] or next(more, None) is None:
                 break
+
+
+def frames_of(maybe):
+    return maybe.frames + maybe.frames_unchanged + maybe.frames_as_they_are
 
 
 def compared(question, seed, things, votes, tries, map_):
@@ -352,17 +364,17 @@ def dream(question, seed, map_=map):
     return answered(question, seed, wins, tries, frames, map_)
 
 
-def answered(question, seed, wins, tries, frames, map_):
+def answered(question, seed, wins, tries, frames, map_, most=math.inf):
     """The Row, once tries brought wins and took frames: what they needed is lent alone, as many tries again."""
     asked = [] if opens_by_itself(wins) else suspects(wins)
     moves = [one for one in asked if 2 * sum(win.moves_her for win in one[1]) >= len(one[1])]
-    answers = list(asked_alone(question, seed, [one for one in asked if one not in moves], tries, map_))
+    answers = list(asked_alone(question, seed, [one for one in asked if one not in moves], tries, map_, most))
     maybes, doubtful = ([answer for answer, holds in answers if holds is wanted] for wanted in (True, False))
     had = held(question)
     said = SILENT if not wins else (HELD if had else NOTHING) if not asked else MAYBE if maybes else CANT_SAY
     return Row(question.kind, question.about, question.judge, seed, len(question.starts), lines(question.starts), len(set().union(*question.offers)), said,
                maybes, doubtful, [sorted(least) for (least, *_), _ in moves], NOT_ASKED, tries, len(wins), len({win.start for win in wins}), sum(not win.needed for win in wins), had,
-               frames + sum(a.frames + a.frames_unchanged + a.frames_as_they_are for a, _ in answers))
+               frames + sum(frames_of(maybe) for maybe, _ in answers))
 
 
 def price(kind, rows):

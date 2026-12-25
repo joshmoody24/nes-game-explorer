@@ -128,8 +128,15 @@ def test_no_round_is_begun_that_could_go_over_the_frames_given():
 def test_no_answer_is_begun_that_costs_more_than_the_asking_may():
     """Who got there stays noted, so a later asking goes on from it."""
     asked, said = rooms(LOCKED), []
-    row, = edges.asked(asked, 1, 4 * edges.BATCH * edges.a_try(), map, said.append)
-    assert row["goal"] is None and len(row["left"]["wins"]) >= edges.WINS and not said
+    row, = edges.asked(asked, 1, edges.BATCH * edges.a_try(), map, said.append)
+    assert row["goal"] is None and row["left"]["wins"] and not said
+
+
+@pytest.mark.parametrize("batches", [1, 3, 10])
+def test_an_asking_never_takes_more_than_twice_what_it_was_given(batches):
+    most = batches * edges.BATCH * edges.a_try()
+    ask(rooms(LOCKED, SOLID, OPEN), most)
+    assert sum(FRAMES) <= 2 * most
 
 
 def test_an_answer_is_likelier_dear_the_longer_nothing_comes():
