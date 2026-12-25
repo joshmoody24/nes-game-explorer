@@ -40,7 +40,8 @@ class Steps(Watcher):
             return
         for gained in (*([None] if stand != began else []), *save.rose):
             self.did[Did(began, stand, gained)] += 1
-        self.along.update((room, *what) for what in save.along)
+        if save.along:  # an empty update takes as long as all the rest here
+            self.along.update((room, *what) for what in save.along)
 
     def is_the_rooms(self, entry, room):
         """Whether it isn't there any more when she comes into room, so that nobody can bring it: a door's hits left, a boss's health. Asked of that room first: a door's byte in N1 went along through 1,955 of 1,956
