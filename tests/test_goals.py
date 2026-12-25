@@ -66,7 +66,7 @@ def playing(tmp_path, monkeypatch):
     monkeypatch.setattr(workers, "emulator", lambda: None)
     monkeypatch.setattr(go_explore, "relearn_skills", lambda archive, explorers, asked, known, *_: known)
     monkeypatch.setattr(goals, "same_again", lambda archive, saver: True)
-    monkeypatch.setattr(goals, "crowds_waits", lambda made: {"walking": 1e15, "asking": 1e15})
+    monkeypatch.setattr(goals, "crowds_waits", lambda made: {"walking": 1e15, "asking": 0})  # nobody can ask here (curious)
 
     def start(seed, name="facts", told=True):
         explorer, connection, order = begun(Script(seed), tmp_path / name / "facts.sqlite", monkeypatch)
@@ -241,6 +241,7 @@ class Corridor(NamedTuple):
 @pytest.fixture
 def curious(playing, monkeypatch):
     """The same, told nothing, but able to ask."""
+    monkeypatch.setattr(goals, "crowds_waits", lambda made: {"walking": 1e15, "asking": 1e15})
     monkeypatch.setattr(dreams, "STEPS", 40)
     monkeypatch.setattr(dreams.Start, "begin", lambda start: Corridor(start.state))
     return lambda seed, name="facts": playing(seed, name, told=False)
@@ -315,6 +316,14 @@ def test_asking_gets_dearer_in_vain_and_cheaper_by_what_it_finds(monkeypatch):
     assert asking.price(archive, [row(first, 1), row(first, 1)]) == 1.5 * first and asking.price(archive, [row(first, 1), row(first, 1, goal=2)]) == first
     monkeypatch.setattr(edges, "to_ask", lambda archive, stood_in: {})
     assert asking.price(archive, []) == float("inf")
+
+
+def test_an_asking_is_never_priced_below_the_one_batch_it_plays(monkeypatch):
+    """Below it nothing was played and no row written, so the next chunk's start chose the same asking again, for ever."""
+    monkeypatch.setattr(edges, "to_ask", lambda archive, stood_in: {room(0): []})
+    archive = SimpleNamespace(steps=SimpleNamespace(stood_in=set()))
+    found = [facts.Question(9, room(0), room(goal), {"9": 1}, {}, 1, 1, 0, 0) for goal in (1, 2, 3)]
+    assert asking.price(archive, found) == edges.BATCH * edges.a_try()
 
 
 WAITS = goals.crowds_waits  # before a test stands in for it
