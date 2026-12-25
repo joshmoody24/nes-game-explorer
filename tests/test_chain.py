@@ -160,17 +160,15 @@ def test_run_py_refuses_to_move_a_run_back_to_older_code_unless_told(tmp_path, c
         git("add", "f")
         git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", str(k))
     new, old = git("rev-parse", "HEAD"), git("rev-parse", "HEAD~1")
-    state, state_path = {}, tmp_path / "state.json"
-    assert run_py.pinned(tmp_path, {}, state, state_path) == new and json.loads(state_path.read_text())["code"] == new
+    assert run_py.pinned(tmp_path, {}, {}) == new
     git("checkout", "-q", "--detach", "HEAD~1")
     with pytest.raises(SystemExit):
-        run_py.pinned(tmp_path, {"code": "HEAD~1"}, state, state_path)
-    assert run_py.pinned(tmp_path, {"code_rollback": True}, state, state_path) == old
+        run_py.pinned(tmp_path, {"code": "HEAD~1"}, {"code": new})
+    assert run_py.pinned(tmp_path, {"code_rollback": True}, {"code": new}) == old
     assert f"code {new[:9]} -> {old[:9]}" in capsys.readouterr().out
     # Noted short, as before Dec 25: the same code, however long git's short names have grown since.
     for short in (old[:7], old[:8]):
-        state["code"] = short
-        assert run_py.pinned(tmp_path, {}, state, state_path) == old == json.loads(state_path.read_text())["code"]
+        assert run_py.pinned(tmp_path, {}, {"code": short}) == old
     assert "code " not in capsys.readouterr().out
 
 

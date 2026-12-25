@@ -56,6 +56,9 @@ class Done(Exception):
     pass
 
 
+PINNED = run.pinned  # the real one: a made-up run has no repo to ask
+
+
 @pytest.fixture
 def made_up_run(tmp_path, monkeypatch):
     """A run whose facts and scope (capped at 50 GB) are made up, for run.run."""
@@ -80,6 +83,24 @@ def started(made_up_run, monkeypatch):
             run.run("test-run")
         return stopped.value.code, json.loads(made_up_run.read_text())
     return start
+
+
+@pytest.mark.parametrize("changed", [True, False])
+def test_the_code_is_noted_by_the_program_that_runs_it(made_up_run, monkeypatch, changed):
+    """An older run.py compares the note with git's short name: handed a whole one, it refused its own code as older than itself."""
+    def leaves(*_):
+        raise Done
+    whole = "abc1234" + 33 * "0"
+    made_up_run.write_text(json.dumps({"code": "abc1234"}))
+    monkeypatch.setattr(run, "sha_of", lambda *_: whole)
+    monkeypatch.setattr(run, "pinned", PINNED)
+    monkeypatch.setattr(run, "over_memory", lambda sha, watch: False)
+    monkeypatch.setattr(run, "client", lambda folder: None if changed else run.SOURCE)
+    monkeypatch.setattr(run.os, "execve" if changed else "nice", leaves)
+    monkeypatch.setattr(run, "translate", pytest.fail if changed else leaves)
+    with pytest.raises(Done):
+        run.run("test-run")
+    assert json.loads(made_up_run.read_text())["code"] == ("abc1234" if changed else whole)
 
 
 @pytest.fixture
@@ -123,7 +144,7 @@ def test_a_big_resume_whose_first_chunk_peaks_above_the_stop_share_stops_then_is
     assert status == run.MEMORY_STOP and state["memory_stop_chunk"] == 0
     status, state = start()
     assert status == run.MEMORY_STUCK and state["memory_stop_chunk"] == 1 and "STUCK" in capsys.readouterr().out
-    assert set(state) == {"memory_stop_chunk", "game"}
+    assert set(state) == {"memory_stop_chunk", "game", "code"}
 
 
 def test_a_stop_for_memory_exits_with_the_status_the_supervisor_restarts(started):

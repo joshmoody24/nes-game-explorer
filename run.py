@@ -349,9 +349,9 @@ def names(noted, sha):
     return bool(noted) and sha.startswith(noted)
 
 
-def pinned(code, settings, state, state_path):
-    """The pinned code's SHA, noted in state.json (the last code the run ran) when it changes. A settings code
-    older than that is refused unless "code_rollback" is set, so a stale ref can't move a run back unseen."""
+def pinned(code, settings, state):
+    """The pinned code's SHA. A settings code older than the code noted in state.json (the last the run ran) is
+    refused unless "code_rollback" is set, so a stale ref can't move a run back unseen."""
     sha, last = sha_of(code), state.get("code")
     if not names(last, sha):
         older = last and subprocess.run(["git", "-C", str(code), "merge-base", "--is-ancestor", sha, last]).returncode == 0
@@ -359,7 +359,6 @@ def pinned(code, settings, state, state_path):
             sys.exit(f"settings code {settings.get('code')} is {sha[:SHOWN]}, older than {last[:SHOWN]}, the code the run last ran: "
                      f"set \"code_rollback\": true in its settings to go back")
         print(f"code {last and last[:SHOWN]} -> {sha[:SHOWN]}", flush=True)
-    noted(state, state_path, code=sha)
     return sha
 
 
@@ -405,7 +404,7 @@ def run(name):
         code = pin_code(name, settings.get("code", "HEAD"))
         if refused := refused_flags(code, settings):
             sys.exit(refused)
-        sha = pinned(code, settings, state, state_path)
+        sha = pinned(code, settings, state)
         if over_memory(sha, watch):
             # Clean, at a boundary: the facts hold every finished chunk, and a restart continues from them.
             print(f"STOPPED: the scope's memory peaked over {STOP_SHARE * watch.cap_gb:.1f} GB in a chunk; a restart rebuilds its explorers from the facts", flush=True)
@@ -420,6 +419,7 @@ def run(name):
             # This program changed too: carry on as the pinned version (it continues from the last complete chunk).
             print(f"run.py or served.py changed: continuing as {code / 'run.py'}", flush=True)
             os.execve(sys.executable, [sys.executable, "-u", str(code / "run.py"), name], {**os.environ, "EXPLORER_REPO": str(REPO)})
+        noted(state, state_path, code=sha)  # by the program that runs it: an older one compares the note with git's short name
         translate(code, sha, state, state_path)
         chunk = chunks_done(run_id) + 1
         noted_code(run_id, chunk, sha)
