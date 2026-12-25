@@ -248,7 +248,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--proven-health", action="store_true", help="temporary: of two saves with the same items, a place keeps the one with more of the supplies proven by trying them (supplies.Evidence), a rise of which counts once it lasts (listening.Refills); everything else counted only breaks ties (keep.health)")
     parser.add_argument("--supplies-stay", action="store_true", help="temporary: a supply proven while it was on the hoard list (supplies.Evidence) stays on it when kept saves refill it more than half as often as they spend it, until trying it says otherwise")
     parser.add_argument("--item-age", action="store_true", help="temporary: to a save holding an item that nobody had brought to its room before, its place counts as found only then, not when anybody first stood there (choice.place_age)")
-    parser.add_argument("--goals", action="store_true", help="temporary: one try in three at most begins at a save that can go on to something the run knows of and hasn't done (goals.py), and at a chunk's start, when it is due, throwaway copies are asked what a lock needs (asking.py)")
+    parser.add_argument("--goals", action="store_true", help="temporary: one try in three begins at a save that can go on to something the run knows of and hasn't done (goals.py), and at a chunk's start, when it is due, throwaway copies are asked what a lock needs (asking.py)")
     parser.add_argument("--dream", action="store_true", help="temporary: at a chunk's start the run asks rooms, in throwaway copies, which byte set low lets a try change something for good that never changed (weak.py), and from then on keeps saves there by how low it is; what it changes for good counts as an item once that is sure (weak.sure)")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts")
     parser.add_argument("--keep-saves", type=int, default=KEEP_SAVES, help="live saves kept at most (Cap): past it, the least valuable are pruned during the run")
@@ -841,11 +841,11 @@ def dream(archive, settings, journal, emulator, before, args, goes_on):
     return settings, weak.matters(certain, known["signs"]), frames
 
 
-def ask(archive, settings, journal, connection, run, args):
-    """--goals' asking at a chunk's start, if it is due (asking.py): (all the run's Questions, the frames played)."""
+def ask(archive, settings, journal, connection, run, args, dreamt):
+    """--goals' asking at a chunk's start, if it is due (asking.py): (all the run's Questions, the frames played). dreamt: the frames this chunk has asked in already."""
     questions, frames, say = facts.questions(connection, run), 0, lambda line: print(f"goals: {line}", file=sys.stderr, flush=True)
     with workers.pool(args.workers) as pool:
-        rows = asking.take_turn(archive, settings, questions, facts.frames_played(connection, run), pool.map, say)
+        rows = asking.take_turn(archive, settings, questions, asking.account(connection, run) - dreamt, pool.map, say)
     spent = sum(row["frames"] + row["frames_without"] for row in rows)
     for row in rows:
         journal.of_goals("questions", row, spent)
@@ -890,7 +890,7 @@ def explore_chunk(explorer, args, run_dir):
         cap.bosses = settings.levels
     won = weak.item_bytes(wins)
     if policy.goals:
-        questions, asked = ask(archive, dataclasses.replace(settings, skills=learned_skills.together(known_skills)), journal, connection, run, args)
+        questions, asked = ask(archive, dataclasses.replace(settings, skills=learned_skills.together(known_skills)), journal, connection, run, args, frames)
         frames += asked
     shares = goals.Shares(archive, choice, goals.goals_of(questions, settings.levels, wins, archive.steps.is_the_rooms) if policy.goals else (), facts.goals_waits(connection, run))
     settings = dataclasses.replace(settings, asked=shares.asked())

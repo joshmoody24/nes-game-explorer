@@ -1,6 +1,6 @@
 """
-Goals (--goals): what the run knows of and hasn't done. Each is only who holds what is needed, and where to. One try in three at most begins at a save that can go on to one, and a goal that eats
-tries without bringing anything new hands them back. Nobody is sent anywhere: the finds of these tries meet the crowd's as any others do.
+Goals (--goals): what the run knows of and hasn't done. Each is only who holds what is needed, and where to. One try in three begins at a save that can go on to one; a goal that eats tries
+without bringing anything new hands them to the others. Nobody is sent anywhere: the finds of these tries meet the crowd's as any others do.
 
 Three things make a goal: a room that a question led to and nobody has stood in (with what its lock needs, to the room before it); a boss that died in a dream, never yet for real (to his room); and
 a boss dead for real (with what his death leaves, to each room that plays differently by it). All are worked out anew at a chunk's start from the facts and the archive; only what each has eaten is kept.
@@ -20,10 +20,9 @@ from choice import Choice
 from explorers import has
 from places import room_of
 
-# Of the tries, for all goals together. The crowd keeps twice that: if every goal is a mistake the run takes half as long again and no longer, and with a third she walked from the bosses' death into
+# Of the tries, for all goals together, as long as somebody can go on to one: always a third opened a door in 3 of 3 runs that a share by clocks, 3 to 19%, opened in none (FINDINGS, Dec 25). The crowd keeps twice that: if every goal is a mistake the run takes half as long again and no longer, and with a third she walked from the bosses' death into
 # Tourian in three times the frames that all tries on a road given by hand took (FINDINGS, Dec 25). Half or a quarter wasn't tried.
 SHARE = 1 / 3
-CROWD = "crowd"
 
 
 class Goal(NamedTuple):
@@ -131,14 +130,13 @@ def items_of(archive, i):
 
 class Shares:
     """
-    Who gets the next try: the crowd, or a goal. Both are judged by one clock, how many tries they have had since those last brought something new (somebody at a Stand where nobody with
-    the same items stood; for a goal, somebody with what it needs nearer to it than anybody with the same items). Each pulls with 1 / (1 + that), the goals together never for more than SHARE. So while the crowd
-    finds new things goals get little, a goal that leads nowhere ever less, and one step nearer by anybody brings it back.
+    Who gets the next try: a goal for SHARE of them, else the crowd. Each goal pulls with 1 / (1 + the tries it has had since they last brought somebody with what it needs nearer to it than anybody
+    with the same items). So one that leads nowhere gets ever less beside others, and one step nearer by anybody brings it back. Alone it keeps the whole share for good.
     """
 
     def __init__(self, archive, crowd, goals, waits):
-        """waits: {a goal as text, or CROWD: as it stood}."""
-        self.archive, self.crowd, self.waits, self.known = archive, crowd, waits.get(CROWD, 0), len(archive.steps.seen)
+        """waits: {a goal as text: as it stood}."""
+        self.crowd = crowd
         self.towards = [Toward(archive, goal, 0, crowd.item_age) for goal in goals]
         self.tries = Counter()
         for i in np.flatnonzero(archive.active.view()).tolist() if goals else ():
@@ -158,30 +156,24 @@ class Shares:
     def pick(self, rng):
         """(the save to try next, the Toward it is for or None)."""
         going = self.open()
-        if going:
-            pulls = np.cumsum([1 / (1 + toward.waits) for toward in going])
-            drawn = rng.random() * max(pulls[-1] + 1 / (1 + self.waits), pulls[-1] / SHARE)
-            if drawn < pulls[-1]:
-                toward = going[int(pulls.searchsorted(drawn, side="right"))]
-                if (index := toward.pick(rng)) is not None:
-                    toward.waits += 1
-                    self.tries[toward.goal] += 1
-                    return index, toward
-        self.waits += 1
-        self.tries[CROWD] += 1
+        if going and rng.random() < SHARE:
+            pulls = np.array([1 / (1 + toward.waits) for toward in going])
+            toward = going[rng.choice(len(going), p=pulls / pulls.sum())]
+            if (index := toward.pick(rng)) is not None:
+                toward.waits += 1
+                self.tries[toward.goal] += 1
+                return index, toward
         return self.crowd.pick(rng), None
 
     def kept(self, i, memory):
-        if len(self.archive.steps.seen) > self.known:
-            self.known, self.waits = len(self.archive.steps.seen), 0
         for toward in self.towards:
             if not toward.done:
                 toward.kept(i, memory)
 
     def rows(self):
         """For the facts (goals): what each had this chunk, and how long it has waited."""
-        return [{"goal": CROWD, "tries": self.tries[CROWD], "waits": self.waits, "said": "", "done": 0}] + [
-            {"goal": as_text(toward.goal), "tries": self.tries[toward.goal], "waits": toward.waits, "said": str(toward.goal), "done": int(toward.done)} for toward in self.towards]
+        return [{"goal": as_text(toward.goal), "tries": self.tries[toward.goal], "waits": toward.waits, "said": str(toward.goal), "done": int(toward.done)}
+                for toward in self.towards]
 
     def text(self):
         for toward in self.towards:

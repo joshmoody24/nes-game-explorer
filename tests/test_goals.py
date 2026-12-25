@@ -124,34 +124,33 @@ def test_the_nearest_get_the_most(monkeypatch):
     assert np.allclose(toward.weights(np.array([0, 1, 2])), [1 / 4, 1 / 4, 1])
 
 
-def share(shares, tries=3000):
-    rng, before = np.random.default_rng(1), (shares.waits, [toward.waits for toward in shares.towards])
-    got = 0
+def shares_of(shares, tries=3000):
+    """{goal: its part of the tries}, the clocks held."""
+    rng, held = np.random.default_rng(1), {toward: toward.waits for toward in shares.towards}
     for _ in range(tries):
-        got += shares.pick(rng)[1] is not None
-        shares.waits = before[0]
-        for toward, waits in zip(shares.towards, before[1]):
+        shares.pick(rng)
+        for toward, waits in held.items():
             toward.waits = waits
-    return got / tries
+    return {goal: got / tries for goal, got in shares.tries.items()}
 
 
-def test_goals_get_a_third_at_most_and_less_the_longer_they_bring_nothing_new(monkeypatch):
-    waits = lambda goal, crowd: {goals.as_text(DOOR): goal, goals.CROWD: crowd}
-    of = lambda **told: share(World(monkeypatch, (stand(0), 5)).shares(monkeypatch, [DOOR], waits(**told)))
-    assert abs(of(goal=0, crowd=0) - 1 / 3) < 0.03 and abs(of(goal=100, crowd=100) - 1 / 3) < 0.03
-    assert abs(of(goal=999, crowd=99) - 1 / 11) < 0.03
-    assert share(World(monkeypatch, (stand(0), 4)).shares(monkeypatch, [DOOR])) == 0  # nobody can go
+def test_goals_get_a_third_together_and_one_that_brings_nothing_new_leaves_it_to_the_others(monkeypatch):
+    other = DOOR._replace(room=room(9))
+    of = lambda listed, *waits, shots=5: shares_of(World(monkeypatch, (stand(0), shots)).shares(monkeypatch, listed, dict(zip(map(goals.as_text, listed), waits))))
+    assert abs(of([DOOR], 0)[DOOR] - 1 / 3) < 0.03 and abs(of([DOOR], 10**6)[DOOR] - 1 / 3) < 0.03
+    both = of([DOOR, other], 9, 99)
+    assert abs(both[DOOR] - 10 / 33) < 0.03 and abs(both[other] - 1 / 33) < 0.03
+    assert of([DOOR], 0, shots=4) == {}  # nobody can go
 
 
 def test_somebody_new_on_the_way_brings_a_goal_back(monkeypatch):
     world = World(monkeypatch, (stand(0), 5))
-    shares = world.shares(monkeypatch, [DOOR], {goals.as_text(DOOR): 500, goals.CROWD: 300})
-    shares.kept(*world.add(stand(0), 7))  # as before: shots are no item
-    assert (shares.towards[0].waits, shares.waits) == (500, 300)
-    shares.kept(*world.add(stand(8)))
-    assert (shares.towards[0].waits, shares.waits) == (500, 0)
+    shares = world.shares(monkeypatch, [DOOR], {goals.as_text(DOOR): 500})
+    for save in (stand(0), 7), (stand(8),):  # as before: shots are no item; and off the way
+        shares.kept(*world.add(*save))
+        assert shares.towards[0].waits == 500
     shares.kept(*world.add(stand(1, 0), 5))
-    assert (shares.towards[0].waits, shares.waits) == (0, 0)
+    assert shares.towards[0].waits == 0
 
 
 def test_nobody_wakes_a_goal_by_coming_no_nearer(monkeypatch):

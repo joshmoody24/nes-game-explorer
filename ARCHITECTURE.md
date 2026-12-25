@@ -63,14 +63,14 @@ The file is made from a commercial ROM, so it stays on the machine and never goe
 
 ## Goals (`--goals`, off)
 
-Nobody is sent anywhere. All play is the crowd's, but one try in three at most begins at a save that can go on to a goal.
+Nobody is sent anywhere. All play is the crowd's, but one try in three begins at a save, as long as there is one, that can go on to a goal.
 
 1. **What is a goal?** Who holds what is needed, and where to. Three things make one: a room a question led to and nobody has stood in; a boss who died in a dream and not yet for real (his room); a boss who is dead (with what his death leaves, to each
    room that plays differently by it). `goals.goals_of` lists them anew at each chunk's start.
 2. **Who can go on?** Saves that hold it and stand on a known way (`goals.ways_to`, over what `steps.py` noted of who went where). Those the fewest steps away get the most tries.
-3. **Who gets the next try?** `goals.Shares`: the crowd and each goal are judged by how many tries they have had since those last brought something new. A goal that leads nowhere gets ever less, somebody who comes nearer to it than anyone with the same items brings it back.
+3. **Who gets the next try?** `goals.Shares`: a third goes to the goals, the rest to the crowd. The goals divide theirs by how many tries each has had since those last brought something new: one that leads nowhere gets ever less, somebody who comes nearer to it than anyone with the same items brings it back. If the only goal is a mistake, it keeps the third for good.
 4. **Who isn't pushed out?** In the rooms between, a place also says who holds what the goal needs (`Settings.asked`).
-5. **Who names the need?** Asking (`asking.py`, `edges.py`, `dreams.py`): throwaway copies are lent things, to see what gets them out of a room beside unknown ground. Only the answer comes back, never a state. Bosses: `weak.py`.
+5. **Who names the need?** Asking (`asking.py`, `edges.py`, `dreams.py`): throwaway copies are lent things, to see what gets them out of a room beside unknown ground. Only the answer comes back, never a state. Bosses: `weak.py`. Both ask from one account (`asking.account`): half as many frames as the run's own tries have played.
 
 What each goal got and how long it has waited is in the facts' table `goals`.
 

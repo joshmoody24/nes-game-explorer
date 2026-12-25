@@ -43,7 +43,7 @@ chunk_codes   what each of a run's chunks ran on: the code (short git SHA, run.p
               in the run's policy). Only a fork by copy (fork.py) has chunks of different rules.
 skills        what spends a proven supply (byte), each time that changed (skills.py; learned_skills.py; empty: nothing does; NULL: not known), with --learn-skills.
 questions     one per question asked in throwaway copies of saves (Question): whether lending this opened the way from one room to the next.
-goals         one per goal (goals.Goal as JSON, said in words) and chunk, and one for the crowd: the tries it got, how many since any brought it something new, whether it is done
+goals         one per goal (goals.Goal as JSON, said in words) and chunk: the tries it got, how many since any brought it something new, whether it is done
 dictionaries  zstd dictionaries states are packed with (states.py), named by their id; shared by all runs.
 blocks        the saves, tries, retirements and labels of runs since Dec 22, a column of many rows at a time, compressed
               (packed.py): a tenth of their size as rows, and written once with no index to rewrite. chunk's rows from key
@@ -740,9 +740,15 @@ def _own_frames(connection, run):
     return frames_so_far(connection, run) or (connection.execute("SELECT max(at_frames) FROM tallies WHERE run = ?", (run,)).fetchone()[0] or 0)  # a start holds no tries
 
 
-def frames_played(connection, run):
-    """The frames of the run and of those it goes on from."""
-    return clocks(connection, run)[-1][1] + _own_frames(connection, run)
+def frames_asked(connection, run):
+    """Those of the run's own frames that went into throwaway copies: its questions' and its dreams'. What was told by hand (chunk NULL) took none."""
+    of = {"questions": "frames + frames_without", "dreams": "frames"}
+    return sum(connection.execute(f"SELECT total({frames}) FROM {table} WHERE run = ? AND chunk IS NOT NULL", (run,)).fetchone()[0] for table, frames in of.items() if _has(connection, "table", table))
+
+
+def frames_explored(connection, run):
+    """The others: what the run's own tries played."""
+    return _own_frames(connection, run) - frames_asked(connection, run)
 
 
 def latest_hoarding(connection, run):

@@ -125,6 +125,13 @@ def test_no_round_is_begun_that_could_go_over_the_frames_given():
     assert ask(rooms(LOCKED, SOLID), most=edges.BATCH * dreams.STEPS * FRAMES_PER_STEP - 1) == []
 
 
+def test_no_answer_is_begun_that_the_account_cant_pay():
+    """What got there stays noted, so a later asking goes on from it."""
+    asked, begun = rooms(LOCKED), []
+    row, = edges.asked(asked, 1, 400_000, map, begun.append, left=0)
+    assert row["goal"] is None and row["unsettled"] and row["left"]["wins"] and not begun
+
+
 def test_an_answer_is_likelier_dear_the_longer_nothing_comes():
     assert edges.price(100, 1) == 2 * edges.price(50, 1) == 4 * edges.price(50, 2)
     assert edges.price(100, 1, 10) == edges.WINS * 100 * 5 * 10

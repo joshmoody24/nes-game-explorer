@@ -210,9 +210,9 @@ def to_ask(archive, stood_in):
     return {room: saves[room] for room in beside_unknown(saves, stood_in) if len(saves[room]) >= WINS}
 
 
-def ask(archive, settings, stood_in, seed, most_frames, map_=map, say=print, earlier={}):
-    """The rows (facts.Question's fields) of asking the archive's rooms, the likely cheapest answer first, until another batch could go over most_frames; an answer begun
-    is finished. All frames played are in them. earlier: {room: what its last asking left}."""
+def ask(archive, settings, stood_in, seed, most_frames, map_=map, say=print, earlier={}, left=math.inf):
+    """The rows (facts.Question's fields) of asking the archive's rooms, the likely cheapest answer first, until another batch could go over most_frames; an answer is begun
+    if what is left pays for one suspect, and then finished. All frames played are in them. earlier: {room: what its last asking left}."""
     live = np.flatnonzero(archive.active.view())
     if not len(live):
         raise ValueError("no live save to ask")
@@ -226,7 +226,7 @@ def ask(archive, settings, stood_in, seed, most_frames, map_=map, say=print, ear
         return room.going_on_from(name, earlier[name]) if name in earlier else room
     rooms = {name: room_asked(name) for name in saves}
     say(f"{len(rooms)} rooms have an unknown one beside them and the {WINS} saves an answer takes, {sum(room.tries > 0 for room in rooms.values())} of them asked before; a round is at most {len(rooms) * BATCH * a_try() / 1e6:.0f}M frames, unless somebody gets out")
-    return asked(rooms, seed, most_frames, map_, say)
+    return asked(rooms, seed, most_frames, map_, say, left)
 
 
 def still_true(question, questions, is_the_rooms):
@@ -252,7 +252,7 @@ def hoarded(archive, live):
     return tuple({entry: hoard.amount(entry, held) for entry, held in zip(listed, end)} for end in (held.min(0), held.max(0)))
 
 
-def asked(rooms, seed, most_frames, map_, say):
+def asked(rooms, seed, most_frames, map_, say, left=math.inf):
     rows, spent = [], 0
     while rooms:
         name, room = cheapest(rooms)
@@ -263,8 +263,9 @@ def asked(rooms, seed, most_frames, map_, say):
         room.wins, room.tries, room.frames, room.spent, spent = room.wins + wins, room.tries + BATCH, room.frames + frames, room.spent + frames, spent + frames
         room.got_out |= bool(wins)
         for goal, count in reached(room.wins):
-            if len({win.start for win in room.wins if win.where == goal}) >= WINS and room.tries >= room.again.get(goal, 0):
-                say(f"{spent / 1e6:.1f}M  {name} -> {goal}: {count} of {room.tries} got there, asking what it needs for about {price(room.tries, count, room.spent / room.tries) * 4 / 5 / 1e6:.1f}M a suspect")
+            a_suspect = price(room.tries, count, room.spent / room.tries) * 4 / 5
+            if len({win.start for win in room.wins if win.where == goal}) >= WINS and room.tries >= room.again.get(goal, 0) and spent + a_suspect <= left:
+                say(f"{spent / 1e6:.1f}M  {name} -> {goal}: {count} of {room.tries} got there, asking what it needs for about {a_suspect / 1e6:.1f}M a suspect")
                 answer = dreams.answered(room.question._replace(opened=functools.partial(in_room, name, goal)), seed, [win for win in room.wins if win.where == goal], room.tries, 0, map_)
                 about = _about(name, room, goal)
                 found = opened_rows(answer, room.frames * count // len(room.wins))
