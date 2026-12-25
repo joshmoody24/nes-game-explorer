@@ -14653,3 +14653,9 @@ Read: main since 6eaced9e (four commits) and the branch tidy-1 before it lands. 
 - From 36 energy or less, tries only in the three cells beside the statues: 150 energy after 5.6M, 6.5M and 10.9M frames (3 of 3). That is 1 to 2% of a stretch's tries; they had got 0.1%.
 - Back at Tourian's red door with 150 or more within 12M further frames: 1 of 3.
 - So "items first" doesn't stop them; too few tries in the right rooms does. The rules tried to keep strong saves beside them ("beside", +52% live saves; "strongest") are dropped.
+
+## The same run from power-on has Ridley dead too, but without a dream (Dec 25, noted 14:07; tag: first look, one seed; ~/metroid-work/whole-run, W1)
+- **Ridley dead at 2,311M in all;** replayed from power-on to the same memory, 30.6 minutes of game, 9 energy. His room was first asked about at 2,376M, 65M after: a kill by plain play, not success B of the marks (both named first).
+- **What the dream then named in his room is not his health:** byte 959, now the level his room keeps (1,756 saves). His death's marks had been seen by then, so his health can't be named any more: the known gap "a boss killed by luck before he's named".
+- **Both bosses dead in different saves (at chunk 17: Kraid 1,047, Ridley 2,370 live saves, none both).** Of six earlier runs from power-on only P1 did that, by 6,540M.
+- W2: Ice Beam at 1,579M in all; no boss dead yet.
