@@ -680,3 +680,6 @@ where 0.3% was the mark: the nearest stronger save stands right beside the front
 **Parked:** refilling energy as an errand of its own; "rest near the front" was that, and failed. Errands themselves are alive: they passed their first test (FINDINGS "Errands get strong Kraid-dead saves out").
 
 **Held Dec 23 (errands on F4):** after one valid seed an arm (errands 0 of 1, plain small world 1 of 1), for the new test tools. It goes on through `trial`, once a small world no longer asks the supply judge again. Not dropped. The placebo waits until errands pass there. FINDINGS "Errands on a second history (F4)".
+
+**Deleted on branch goal-list, Dec 25 (main's word that night, not yet Josh's): trips, old roads, cards, prices and the plan** (`trips.py`, `roads.py`, `cards.py`, `plan.py`). A goal now gets a share of the crowd's tries, and nobody is sent anywhere. What is lost with them: a list of what a way costs, and
+going to fetch what nobody holds yet (a goal waits until somebody of the crowd holds it). The code as it was: 0fb22612.

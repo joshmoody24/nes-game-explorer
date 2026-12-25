@@ -14504,3 +14504,10 @@ Read: `run.py`, `trips.py`, `asking.py`, `edges.py`, `explorers.py`. Each fault 
 - **What a try found was described in two places,** for the crowd and for trips. Now in one.
 - **Open:** every bundle of ten asked tries still carries all anchors, 4.1 MB (IDEAS.md, "Open on the goal explorer"). Looks first seen on a trip aren't told to the run. A run whose translation was cut short by older code stays on the interpreter until its code changes.
 - Trips and askings are only taken with `--goals`: results of `--goals` from before and after don't add up.
+
+## One list of goals, and giving up (Dec 25, night; `--goals`, off)
+What a goal is, who can go on to it and who gets the next try: ARCHITECTURE.md, "Goals". Trips, old roads, cards, prices and the plan are deleted (before: 0fb22612).
+- **P1's red door from 583M, told nothing (seed 1, first look; the start everything of this was tuned on): opened.** The first asking (13M frames) named the need, 5 missiles at the room before it; the action was learned in the run; saves stood behind the
+  door by 159M frames, but died within 3 s; by 296M 61 live ones lasted. 13 minutes. Trips had 57M, told the need and the action. Nobody played the plain crowd with the learned action beside it, so the share of the tries isn't shown to be the cause.
+- **Not a result:** that giving up works on a goal that leads nowhere (only sums of its rule are tested), the little game against no goals, the statues by a run's own map. Their marks and scripts wait in ~/metroid-work/goal-list.
+- `--goals` now means something else than before today: its older results don't add up with new ones.
