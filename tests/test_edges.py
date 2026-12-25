@@ -1,7 +1,6 @@
 """Asking a stuck run with nothing named (edges.py), in the pretend corridor of test_dreams.py: the lock is found, what it needs is a row a plan can use, and a wall says nothing."""
 import dataclasses
 import functools
-import json
 import pickle
 from pathlib import Path
 

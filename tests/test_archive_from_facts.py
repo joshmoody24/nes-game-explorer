@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 
 import facts
+import go_explore
 import keep
 import replay
 import replay_cache
@@ -98,6 +99,24 @@ def test_a_run_from_before_dec_19_is_refused_but_its_facts_stay_readable(tmp_pat
         replayed(connection, run)
     assert [room_of(read(place)) for (place,) in connection.execute("SELECT place FROM saves WHERE run = ? ORDER BY row", (run,))] == [
         ("room", 0, 0), ("room", 1, 1)]
+    states.use(None)
+
+
+def test_a_run_of_the_goal_explorer_is_not_gone_on_with_but_its_facts_stay_readable(tmp_path):
+    """Dec 24 and 25: two tables more, and what trips brought at places of their own, beside those of the crowd."""
+    connection, run = run_with_saves(tmp_path, [OLD_ROOM, NEW_ROOM, arrived := ("arrived", 0, 1, room_of(NEW_ROOM))])
+    with connection:
+        for table in ("questions", "trip_steps"):
+            connection.execute(f"CREATE TABLE {table} (run INTEGER, chunk INTEGER, at_frames INTEGER, frames INTEGER)")
+            connection.execute(f"INSERT INTO {table} VALUES (?, 0, 10, 10)", (run,))
+    policy = go_explore.policy_of(go_explore.parse_arguments(["test"])[0])
+    facts.update_run(connection, run, policy=go_explore.as_noted(policy) | {"goals": True})
+    replay.compact(connection, run, tmp_path / "small.sqlite")
+    for kept in (connection, facts.connect(tmp_path / "small.sqlite")):
+        assert replayed(kept, run).places.at([0, 1, 2]).tolist() == [OLD_ROOM, NEW_ROOM, arrived]
+    assert room_of(arrived) == room_of(NEW_ROOM)
+    with pytest.raises(SystemExit, match="--goals on, .* with 9e510fdd, the last with --goals"):
+        go_explore.check_policy(connection, run, policy)
     states.use(None)
 
 

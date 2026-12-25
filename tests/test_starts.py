@@ -29,9 +29,7 @@ from choice import Choice
 from column import Column
 from emulator import Emulator
 from explorers import ROM
-from places import read, room_of
 from routes import ROOT
-from wall import as_the_run_plays
 
 
 @pytest.fixture(scope="module")
@@ -212,30 +210,6 @@ def test_a_start_opens_under_an_arms_older_code_that_counts_no_steps(monkeypatch
     blob = zstandard.ZstdCompressor().compress(pickle.dumps((older(states=None), {"keys": store.keys, "alive": store.alive})))
     monkeypatch.setattr(starts, "Archive", older)
     assert not hasattr(starts.unpacked(blob), "steps")
-
-
-@pytest.mark.slow
-def test_a_run_of_the_goal_explorer_still_opens_for_reading(run, tmp_path):
-    """Dec 24 and 25: two tables more, and trips' arrivals at places of their own, found by no try."""
-    file, run = run
-    shutil.copy(file, tmp_path / "full.sqlite")
-    full = facts.connect(tmp_path / "full.sqlite")
-    for table in ("questions", "trip_steps"):
-        full.execute(f"CREATE TABLE {table} (run INTEGER, chunk INTEGER, at_frames INTEGER, frames INTEGER)")
-        full.execute(f"INSERT INTO {table} VALUES (?, 0, 10, 10)", (run,))
-    full.commit()
-    facts.update_run(full, run, policy=facts.policy(full, run) | {"goals": True})
-    facts.unpacked(full, run, "saves")
-    row, place = full.execute("SELECT row, place FROM saves ORDER BY row DESC LIMIT 1").fetchone()
-    full.execute("UPDATE temp.saves SET place = ?, found_by = NULL WHERE row = ?", (repr(("arrived", 0, 1, room_of(read(place)))), row))
-    cut = facts.connect(tmp_path / "cut.sqlite")
-    starts.cut_at(full, cut, run, 100_000)
-    archive = replay.replayed(cut, run)
-    arrived = archive.places[len(archive.places) - 1]
-    assert arrived[0] == "arrived" and room_of(arrived) == room_of(read(place))
-    assert as_the_run_plays(full, run, (), ())[0]
-    with pytest.raises(SystemExit, match="--goals on, .* with 9e510fdd, the last with --goals"):
-        go_explore.check_policy(full, run, go_explore.policy_of(go_explore.parse_arguments(["test"])[0]))
 
 
 def test_a_start_cut_while_the_goal_explorer_was_there_opens_with_what_went_along(monkeypatch):
