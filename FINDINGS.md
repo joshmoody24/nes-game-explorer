@@ -14598,3 +14598,10 @@ Frames until somebody alive stood behind the goal's own red door (looked at ever
 ## Both kills and the Ice Beam in one save on the free line, unasked (Dec 25, noted 09:09; tag: first look, one seed; ~/metroid-work/after-kill, jobs 1103, 1105)
 - 80.5M frames into stretch 8 (5.70G since N1): she raised both statues, walked back through Brinstar and took the Ice Beam there. 79 energy, 13 missiles, 5 tanks; 67.0 minutes of game, replayed from power-on to the same memory byte for byte. No rule in the run names Ice.
 - Why it matters: from strong saves nobody without Ice reached Tourian's second door (tourian/MARKS.md). She has yet to walk back.
+
+## Real Metroid, told nothing: she names both bosses in her dreams and kills both in 45 minutes (Dec 25, noted 09:40; tag: first look, one seed, mark written before play, no run without dreams beside it; ~/metroid-work/dream-mend, branch dream-mend 385c0859, job 1093)
+- **Start:** N1's whole archive at 4,088M, no boss ever dead. No byte, room or place given; --dream --item-age.
+- **Both healths named by the third chunk** (5 minutes a chunk). **Ridley dead at 292M frames of play, Kraid at 557M.** The lowest health kept in Kraid's room went 47, 24, 19, 0 over the chunks. At the end 4,058 live saves have Ridley dead, 547 Kraid; none both.
+- **Price:** dreams 270M frames beside 844M played (at most half is allowed).
+- **Fault found:** in Ridley's room a second byte came to be named more often than his health; his room then followed that one, 30,481 levelled saves were dropped at once and he wasn't killed again. Being mended.
+- **Open:** about 20 false names stand at any time (most hold a few hundred saves); a boss killed by luck before he's named can't be named; Kraid on OR3 named in 1 of 2 sets.
