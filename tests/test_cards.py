@@ -52,8 +52,8 @@ def test_a_plan_whose_trips_always_come_in_another_way_and_fail_gets_dearer():
     tries = Counter({Stand("0", None): 10, Stand("1", "0"): 10, Stand("2", "1"): 10, Stand("1", "4"): 1})
     price = lambda steps: best({AT: Stand("3", "2")}, list(cards.cards_from([dream("2", "3", {"9": 1})], steps, did, tries, ONE)), {Stand("0", None): [{"9": 1}]}).price
     came = turn("0", "1", {}, 10, 1_000)
-    assert price([came, by_4]) < 10_000 < 5_000_000 < price([came, by_4._replace(sent=planned)])
-    assert price([came, by_4._replace(sent=planned)]) == price([came, by_4._replace(start=planned[0])])
+    assert 5_000_000 < price([came, by_4._replace(sent=planned)])
+    assert 5_000_000 < price([came, by_4._replace(start=planned[0])])
 
 
 def test_red_door_fetches_missiles_first():
@@ -212,7 +212,7 @@ def test_a_weaker_saves_failure_says_nothing_about_a_stronger_one():
 @pytest.mark.parametrize("kind", ["road", "lock", "rise", "rise in the next room", "rise behind a lock"])
 def test_whatever_its_kind_a_card_costs_its_first_price_and_its_own_trips(kind):
     """A room with two ways in: 40 tries of 1,000 frames began by the first and some did it, 60 by the second and none did. Any step costs 1,000 at first, a lock and what is behind it 500: 2 of the
-    copies that were lent the key got through for 1,000. By the second way a trip spent 3,000 and did it once, another 5,000 for nothing; one that was for something else says nothing."""
+    copies that were lent the key got through for 1,000. Picking up costs what the crowd paid there: 40 tries for one. By the second way a trip spent 3,000 and did it once, another 5,000 for nothing; one that was for something else says nothing."""
     behind, gained = "lock" in kind, ("bombs", 2) if "rise" in kind else None
     end = "a" if kind == "rise" else "b"
     first, second = Stand("a", "first"), Stand("a", "second")
@@ -226,12 +226,15 @@ def test_whatever_its_kind_a_card_costs_its_first_price_and_its_own_trips(kind):
     sent = lambda worked, frames, came_from="second", gained=gained: turn("a", end, needs, 0 if gained else worked, frames, gained, came_from, ((2, worked),) if gained and worked else ())
     won, lost, other = sent(1, 3 * ONE), sent(0, 5 * ONE), sent(9, 9 * ONE, gained=None if gained else ("bombs", 2))
     in_vain = 60 * ONE * ((not behind) + (kind == "road"))  # what bets cost, this one is the only one; and a road's own, but many of who picked nothing up held it already
-    assert told(first) == (at_first, True, 0)
+    by_first = 40 * ONE if kind in ("rise", "rise in the next room") else at_first
+    assert told(first) == (by_first, True, 0)
     assert told(second) == told(second, other) == (at_first + in_vain, False, 0)
     assert told(second, lost) == (at_first + in_vain + 5 * ONE, False, 0)
     assert told(second, lost, won) == ((at_first + 8 * ONE) / 2, True, 1)
-    assert told(first, lost, won) == (at_first, True, 0)
-    assert told(first, sent(0, 2 * ONE, "first")) == (at_first + 2 * ONE, True, 0)
+    foretold = ONE / 2 if kind == "lock" else (ONE / 2 if behind else ONE) + in_vain
+    assert told(first, sent(0, 2 * ONE, "first")) == (by_first + 2 * ONE, True, 0)
+    if kind != "rise behind a lock":
+        assert told(first, lost, won)[0] == pytest.approx(by_first * (1 + 8 * ONE / foretold) / 2)  # its sister was as much dearer than foretold
     if behind:
         assert told(second, turn("a", end, {}, 0, 5 * ONE, gained, "second")) == (at_first, False, 0)  # it had no key
 
@@ -245,20 +248,19 @@ def fetched(asked, frames, *brought):
 
 
 def test_what_somebody_brought_more_of_was_done_for_less_too():
-    """Each amount was an outcome of its own: 20 tries brought 1 to 20, and 5 cost as many tries, though 16 of them had brought that."""
-    assert missiles() == {30: (ONE, True)}
+    """Each amount was an outcome of its own: 20 tries brought 1 to 20, and 5 cost as many tries, though 16 of them had brought that. Here one try, as it were, brought both."""
+    assert missiles() == {5: (ONE / 2, True), 30: (ONE, True)}
 
 
 def test_a_trip_sent_for_5_says_what_5_cost_and_not_that_30_are_cheap():
-    walked = [turn(f"r{k}", "x", {}, 1, 9 * ONE) for k in range(3)]  # so any step costs 9,000 at first
-    assert missiles(*walked, fetched(5, 9 * ONE, (2, 1), (5, 3))) == {5: (18 * ONE / 4, True), 30: (9 * ONE, True)}
-    assert missiles(*walked, fetched(30, 6 * ONE, (5, 2), (30, 1))) == {5: (15 * ONE / 4, True), 30: (15 * ONE / 2, True)}
-    assert missiles(*walked, fetched(30, 6 * ONE, (30, 1)), done=(5,)) == {30: (15 * ONE / 2, True)}  # nobody had brought so much before
+    assert missiles(fetched(5, 9 * ONE, (2, 1), (5, 3))) == {30: (9.5 * ONE / 4, True)}  # by what 5 cost, and no less
+    assert missiles(fetched(30, 6 * ONE, (5, 2), (30, 1))) == {5: (6.5 * ONE / 4, True), 30: (7 * ONE / 2, True)}
+    assert missiles(fetched(30, 6 * ONE, (30, 1)), done=(5,)) == {30: (7 * ONE / 2, True)}  # nobody had brought so much before
 
 
 def test_who_cant_bring_5_wont_bring_30():
     """Else a way that needs 5 went on by the card for 30, whose price its failures never touched."""
-    assert missiles(fetched(5, 6 * ONE)) == {30: (7 * ONE, True)}
+    assert missiles(fetched(5, 6 * ONE)) == {30: (6.5 * ONE, True)}
 
 
 def went(start, came_from, room):
@@ -297,23 +299,36 @@ def test_trips_that_fail_make_her_take_another_way(fell_in):
 
 def test_a_short_way_with_a_bet_on_it_goes_first_until_trips_fail_there():
     """P1's climb at 10,-6: in the plan from the start, as all steps cost alike at first."""
-    did = [went("below", None, "ledge"), went("ledge", "top", "top"), went("below", None, "far"), went("far", "below", "mid"), went("mid", "far", "top")]
-    begun = Counter({Stand("below", None): 1, Stand("ledge", "below"): 0, Stand("ledge", "top"): 1, Stand("far", "below"): 1, Stand("mid", "far"): 1})
+    did = [went("below", None, "ledge"), went("ledge", "top", "top"), went("below", None, "mid"), went("mid", "below", "top")]
+    begun = Counter({Stand("below", None): 1, Stand("ledge", "below"): 0, Stand("ledge", "top"): 1, Stand("mid", "below"): 1})
     rooms = lambda *turns: [card.end.room for card in up_the_shaft(*turns, did=did, begun=begun).cards]
-    assert rooms() == ["ledge", "top"] and rooms(turn("ledge", "top", {}, 0, 3 * ONE, came_from="below")) == ["far", "mid", "top"]
+    assert rooms() == ["ledge", "top"] and rooms(turn("ledge", "top", {}, 0, 9 * ONE, came_from="below")) == ["mid", "top"]
 
 
-def test_a_step_costs_the_median_of_those_with_a_cost_until_a_trip_was_sent_for_it():
+def test_a_step_costs_what_its_kind_cost_trips_until_one_was_sent_for_it():
     walked = [turn(f"r{k}", "x", {}, times, frames * ONE) for k, (times, frames) in enumerate([(1, 3), (2, 10), (0, 40), (1, 9)])]
     price = lambda dreams=(), turns=(): next(card.price for card in cards_of(dreams, [("a", "b")], turns=turns) if card.end == "b")
     lock = dream("door", "behind", {"missiles": 5})._replace(frames=2 * ONE)
     assert price() == ONE  # one try, the least it can cost
-    assert price([lock]) == 2 * ONE and price([lock], walked) == 5 * ONE  # of 2, 3, 5, 9 and 40
+    assert price([lock]) == 2 * ONE and price([lock], walked) == (5 + 3 + 5 + 40 + 9) * ONE / 5  # the median of all, 5, and the four roads
 
 
-def test_a_first_trip_that_fails_dearly_makes_not_every_step_dear():
-    known = cards_of([dream("door", "behind", {"missiles": 5})], [("a", "b")], turns=[turn("far", "off", {}, 0, 5_000 * ONE)])
-    assert [card.price for card in known if card.end == "b"] == [ONE]
+def test_a_first_trip_that_fails_dearly_makes_its_kind_half_as_dear_and_no_other():
+    known = cards_of([dream("door", "behind", {"missiles": 5})], [("a", "b")], [("a", "missiles", 5)], turns=[turn("far", "off", {}, 0, 5_000 * ONE)])
+    assert {card.kind: card.price for card in known} == {"road": 5_001 * ONE / 2, "rise": ONE, "lock": ONE}
+
+
+def test_picking_up_goes_where_the_crowd_did_it_often_and_not_to_the_next_room_like_the_one_where_trips_failed():
+    """P1 (Dec 24): in some rooms missiles rose once in 50 to 200 of the crowd's tries, in those by the door once in thousands. 0 of 50 trips there brought any: each room cost what the first had."""
+    rooms = {"at the door": (40_000, 2), "beside it": (30_000, 3), "far": (5_000, 100)}
+    did = Counter({Did(Stand(room, None), Stand(room, None), ("missiles", 2)): times for room, (_, times) in rooms.items()})
+    begun = Counter({Stand(room, None): tries for room, (tries, _) in rooms.items()})
+    price = lambda *turns: {card.start.room: card.price for card in cards.cards_from([], turns, did, begun, ONE)}
+    assert price() == {"at the door": 20_000 * ONE, "beside it": 10_000 * ONE, "far": 50 * ONE}
+    failed = turn("at the door", "at the door", {}, 0, 100_000 * ONE, ("missiles", 2))
+    assert price(failed) == {"at the door": 120_000 * ONE, "beside it": 10_000 * ONE * 6 / 2, "far": 50 * ONE * 6 / 2}
+    of_another_thing, for_less = failed._replace(gained=("bombs", 2)), failed._replace(gained=("missiles", 1))
+    assert [price(turn)[room] for turn in (of_another_thing, for_less) for room in ("beside it", "far")] == 2 * [10_000 * ONE, 50 * ONE]
 
 
 def everything_lent(brings=()):

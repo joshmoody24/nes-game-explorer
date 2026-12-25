@@ -64,8 +64,9 @@ It landed switched off on Dec 24 by a bar written first: with it off nothing cha
 
 | what is wrong or missing | what was seen | first step |
 |---|---|---|
-| A failed step's untried sisters stay cheap (the next room, another way in) | 11 of 15 turns on picking up missiles, 17 of 18 on the last road beside a door (FINDINGS, "a clock each") | price an untried step by what its kind cost the trips, as bets already are by the crowd |
-| A need can be something of the room's, not hers | byte 919 at two red doors | ask whether it goes along through a door; what doesn't can't be brought |
+| Asking can't name a need that takes more than luck in one try | the tiny game with a door of ten shots: 1,150 and 1,350 tries at the right room, nobody out, so no turn was ever taken | let an asking go on from the copy that hit the door most, as trips go on from their arrivals |
+| A fetch shoots off what it is sent for | missiles 4 to 0 in 80 steps at P1's 10,-6 (picture: metroid-work/fetch/results/failed.png) | on a trip for a thing, tries never press the learned action that spends it; count rises v falls from the same saves, minutes |
+| Whether a need goes along into its room is only known once saves came in holding it | byte 919: 5 crossings into that room are the least that can say it (steps.is_the_rooms) | nothing until it is seen to cost a turn |
 | Two keys for one door: both count as done once the crowd went through with one | a made-up world; never in 88 stored ways | wait for a door that has two |
 | A true way round an asked door is charged like the door | by design: 4 false free roads were worse; it changed 1 of 146 rooms' cheapest ways, the wrong one (FINDINGS "which rows are evidence") | a trip or crossing says what it used up |
 | Things that come back after being picked up count once a way | 10 of 88 ways had used a pick-up twice; nobody asked whether it comes back | ask it: pick up, leave, return |

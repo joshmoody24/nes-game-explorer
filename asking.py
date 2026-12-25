@@ -26,5 +26,5 @@ def last_asked(questions):
 
 def play(archive, settings, questions, most, map_, say):
     """An asking of about most frames: its rows, facts.Question's columns but for when; what else edges.py says of them isn't kept."""
-    earlier = {question.start: question.left for question in questions if question.left}  # the last of each room
+    earlier = {question.start: edges.still_true(question, questions, archive.steps.is_the_rooms) for question in questions if question.left}  # the last of each room
     return edges.ask(archive, settings, archive.steps.stood_in, len(questions), most, functools.partial(map_, chunksize=SENT_AT_ONCE), say, earlier)

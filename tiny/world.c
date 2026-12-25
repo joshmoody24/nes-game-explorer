@@ -243,7 +243,7 @@ static void touch(void) {
     at = cell_at(x + 4, y + 4);
     switch (cells[at]) {
     case '^': hurt(); break;
-    case 'a': set_cell(at, '.'); ammo = ammo + 5 > MOST_AMMO ? MOST_AMMO : ammo + 5; break;
+    case 'a': set_cell(at, '.'); ammo = ammo + BOX_AMMO > MOST_AMMO ? MOST_AMMO : ammo + BOX_AMMO; break;
     case 'h': set_cell(at, '.'); energy = energy + 3 > MOST_ENERGY ? MOST_ENERGY : energy + 3; break;
     case 't': set_cell(at, '.'); boots = 1; wait_frames(FANFARE); break;
     }

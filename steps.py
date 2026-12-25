@@ -1,4 +1,5 @@
 """What the archive's saves did between rooms, counted as they are kept: what the plan's cards are made of (cards.py). A replay counts the same again."""
+import math
 from collections import Counter
 from typing import NamedTuple
 
@@ -19,7 +20,8 @@ class Steps(Watcher):
         self.stood_in = set()  # rooms some save was kept in
         self.stands = {}  # live save -> its stand.Stand; none for the line of a save from before anybody counted
         self.tries = Counter()  # Stand -> tries begun there
-        self.did = {}  # Did -> None, in the order first done: a set's order changes with each start of Python, and the plan's choice among equals with it
+        self.did = Counter()  # Did -> how often, in the order first done
+        self.along = Counter()  # (room, hoard entry, whether any was left) -> how often somebody who held some came in there
         self.arrivals = set()  # live saves at places of a trip's (places.arrival)
 
     def kept(self, save):
@@ -37,7 +39,14 @@ class Steps(Watcher):
         if save.found_by is None or began is None:  # a trip's arrival, whose steps are in its own rows, or a start's save
             return
         for gained in (*([None] if stand != began else []), *save.rose):
-            self.did[Did(began, stand, gained)] = None
+            self.did[Did(began, stand, gained)] += 1
+        self.along.update((room, *what) for what in save.along)
+
+    def is_the_rooms(self, entry, room):
+        """Whether it isn't there any more when she comes into room, so that nobody can bring it: a door's hits left, a boss's health. Asked of that room first: a door's byte in N1 went along through 1,955 of 1,956
+        crossings of P1, but not into the rooms with a red door (Dec 24). Gone more often than not, by more than two spreads of a coin: one save that used up its missiles on the way says nothing."""
+        gone, there = self.along[room, entry, False], self.along[room, entry, True]
+        return gone - there > 2 * math.sqrt(gone + there)
 
     def retired(self, i):
         self.arrivals.discard(i)

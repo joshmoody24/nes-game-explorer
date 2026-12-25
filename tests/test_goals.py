@@ -62,6 +62,7 @@ def playing(tmp_path, monkeypatch):
     monkeypatch.setattr(roads, "stretches", lambda archive, goal: [])
     monkeypatch.setattr(goals.marks, "lasts", lambda emulator, state, test: True)
     monkeypatch.setattr(workers, "emulator", lambda: None)
+    monkeypatch.setattr(go_explore, "relearn_skills", lambda archive, explorers, asked, known, *_: known)
     monkeypatch.setattr(goals, "same_again", lambda archive, saver: True)
     monkeypatch.setattr(goals, "crowds_waits", lambda made: {"walking": 1e15, "asking": 1e15})
 
@@ -132,8 +133,21 @@ def test_the_crowd_chooses_no_arrival(playing):
 def test_without_the_option_no_turn_is_taken(playing, monkeypatch):
     explorer, connection, _ = playing(1)
     monkeypatch.setattr(goals, "take_turn", None)
+    monkeypatch.setattr(go_explore, "relearn_skills", None)
     go_explore.take_order(explorer, ["x", "--segments", "3", "--workers", "2", "--run-id", "1", "--resume", "1", "--facts", str(connection.execute("PRAGMA database_list").fetchone()[2])])
     assert facts.trip_steps(connection, 1) == []
+
+
+@pytest.mark.parametrize("also, crowds", [([], ""), (["--learn-skills"], "SELECT,B")])
+def test_an_action_learned_with_goals_is_the_trips_and_the_crowd_plays_as_without(also, crowds, playing, monkeypatch):
+    explorer, connection, _ = playing(1)
+    file, told, crowd, made = str(connection.execute("PRAGMA database_list").fetchone()[2]), [], [], go_explore.Explorers
+    monkeypatch.setattr(go_explore, "relearn_skills", lambda archive, explorers, asked, known, rng, note: note("100", "SELECT,B") or {"100": "SELECT,B"})
+    monkeypatch.setattr(goals, "take_turn", lambda archive, settings, *_: told.append(settings.skills) or (0, ()))
+    monkeypatch.setattr(go_explore, "Explorers", lambda count, settings, seed: crowd.append((settings.skills, made(count, settings, seed))) or crowd[-1][1])
+    for number in range(2):
+        go_explore.take_order(explorer, ["x", "--segments", "3", "--workers", "2", "--run-id", "1", "--resume", "1", "--chunk", str(number), "--facts", file, "--goals", *also])
+    assert told == ["", "SELECT,B"] and [begun_with for begun_with, _ in crowd] == ["", crowds] and [explorers.skills for _, explorers in crowd] == [crowds, crowds]
 
 
 def asked_at(frames, took):
@@ -425,3 +439,13 @@ def test_a_row_told_by_hand_is_no_asking_of_hers():
     told = facts.Question(1_000, room(0), room(1), {"9": 1}, {}, 5, 1, 5, 0)
     assert asking.last_asked([]) == asking.last_asked([told]) == 0
     assert asking.last_asked([told._replace(at_frames=300, goal=None, left={"tries": 50}), told]) == 300
+
+
+def test_an_answer_that_named_what_is_the_rooms_is_taken_back_and_asked_again():
+    said = facts.Question(0, room(0), room(1), {"919": 1}, {}, 1, 1, 1, 0)
+    wins = [(1, room(1), {"919": (0, 1, 1)}, False), (2, room(1), {"9": (0, 5, 5)}, False)]
+    asked = said._replace(goal=None, lent={}, passes=0, left={"wins": wins, "held_all_along": [], "answered": [room(1), room(2), room(3), room(4)], "tries": 9})
+    others = [said, said._replace(goal=room(2), lent={"9": 5}), said._replace(goal=room(3)), said._replace(goal=room(3), lent={"9": 5}), said._replace(start=room(5), lent={"9": 5}), said._replace(start=room(5), goal=room(4)), asked]
+    left = edges.still_true(asked, others, lambda thing, there: (thing, there) == ("919", room(0)))
+    assert (left["answered"], left["wins"], left["tries"]) == ([room(2), room(3), room(4)], wins[1:], 9)
+    assert edges.still_true(asked, others, lambda *_: False) == asked.left

@@ -787,14 +787,16 @@ def explore_chunk(explorer, args, run_dir):
     """One chunk: args' --minutes (or --max-frames, --segments) of exploring from the archive, its facts written at the end."""
     connection, emulator, run, resumed_run, start, archive = (explorer.connection, explorer.emulator, explorer.run, explorer.resumed_run,
                                                                explorer.start, explorer.archive)
-    known_skills = facts.skills(connection, run) if explorer.settings.learn_skills else {}
-    settings = dataclasses.replace(explorer.settings, hoard_list=archive.hoard_list, skills=learned_skills.together(known_skills))
+    policy = policy_of(args)
+    learns = policy.learn_skills or policy.goals
+    known_skills = facts.skills(connection, run) if learns else {}
+    crowds_skills = lambda: learned_skills.together(known_skills) if policy.learn_skills else ""  # with --goals alone only trips and askings press them: the crowd plays as without
+    settings = dataclasses.replace(explorer.settings, hoard_list=archive.hoard_list, skills=crowds_skills())
     probed = archive.in_play is None  # once per run: afterwards the facts and a long-lived archive keep them
     if probed:
         archive.in_play = dict.fromkeys(sorted(changed_while_idle(emulator, start)), 0)
     inherited = inherited_items(connection, run)
     explorer.chunks += 1
-    policy = policy_of(args)
     pin_policy(connection, run, policy)
     noted = facts.outside_pickups(connection, run)
     archive.in_play = (noted or {}) | archive.in_play if probed else noted or archive.in_play
@@ -864,7 +866,7 @@ def explore_chunk(explorer, args, run_dir):
             kept, = take_in(archive, emulator, settings, segment, lambda save: keep_note(save, None))
             return archive.rows[kept.index]
         with explorers.spare() as pool:
-            frames, brought = goals.take_turn(archive, settings, plan.of_run(connection, run, archive),
+            frames, brought = goals.take_turn(archive, dataclasses.replace(settings, skills=learned_skills.together(known_skills)), plan.of_run(connection, run, archive),
                                               lambda line: print(f"goals: {line}", file=sys.stderr, flush=True), pool.map, arrived, journal.of_goals)
         pending |= set(brought)
         journal.taken(frames)
@@ -918,10 +920,10 @@ def explore_chunk(explorer, args, run_dir):
                                                       supplies_stay=policy.supplies_stay, proven_health=policy.proven_health)
                 learned_at = frames
                 journal.hoarding(archive.hoard_list, frames, added)
-                if settings.learn_skills:
+                if learns:
                     known_skills = relearn_skills(archive, explorers, event["asked"], known_skills, np.random.default_rng([args.seed, frames, 1]),
                                                   lambda byte, text: journal.skill(byte, text, frames))
-                    settings = dataclasses.replace(settings, skills=learned_skills.together(known_skills))
+                    settings = dataclasses.replace(settings, skills=crowds_skills())
                     explorers.skills = settings.skills
                 metrics.write(json.dumps({"frames": frames} | event) + "\n")  # run.py drops stdout
             if now - last_log > LOG_EVERY_SECONDS:

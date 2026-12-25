@@ -277,7 +277,7 @@ AT    0.0023M frames, 5 saves in 4 rooms, 2 questions asked, 1 steps of trips
 
 GOAL  room 6,0: a question led there, no real save has stood in it
   start   room 0,0 (began there): 1 saves with 3 of byte 9
-  road    3 steps to room 5,0, about 0.0024M
+  road    3 steps to room 5,0, about 0.0016M
   lock    room 5,0 -> room 6,0: needs 3 of byte 9   (only in questions so far, about 20M frames)
           one step may pass rooms where nobody left a save
   price   about 20M frames, a bet on 1 of its 4 steps
@@ -335,3 +335,23 @@ def test_facts_from_before_there_were_turns_have_none(tmp_path):
     facts.new_run(connection, "old")
     connection.execute("DROP TABLE trip_steps")
     assert facts.trip_steps(connection, 1) == []
+
+
+def test_what_isnt_there_when_she_comes_in_is_the_rooms_and_never_a_need_there(archive):
+    """N1 (Dec 24): byte 919, a door's hits, was named as its key. 17 of 18 turns went to bring it. It goes along from room to room, but not into the door's."""
+    archive.hoard_list = "9,10"
+    def crossed(before, after, into, times):
+        for _ in range(times):
+            for spot, holds, parent in ((at(3), before, -1), (into, after, len(archive.places))):
+                archive.offer(spot, b"state", tuple(map(float, holds)), parent, path=archive.routes.add(ROOT, b"a"), position=(0, 0), found_by=1)
+                archive.retire(len(archive.places) - 1)
+    of_the_door = lambda: [thing for thing in ("9", "10") if archive.steps.is_the_rooms(thing, DOOR)]
+    crossed((5, 2), (4, 2), at(4), 20)
+    crossed((5, 0), (5, 0), at(1), 20)  # who held none lost none
+    crossed((5, 2), (4, 0), at(1), 4)
+    assert of_the_door() == []
+    crossed((5, 2), (0, 0), at(1), 1)
+    assert of_the_door() == ["10"] and not archive.steps.is_the_rooms("10", room(4))
+    asked = facts.Question(0, DOOR, BEHIND, {"10": 1}, {}, 1, 1, 1, 0)
+    assert not plan.Plan(archive, [asked], [], 1, 1).goals
+    assert [goal.room for goal in plan.Plan(archive, [asked, asked._replace(lent={"9": 1})], [], 1, 1).goals] == [BEHIND]
