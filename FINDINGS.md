@@ -14590,3 +14590,7 @@ Frames until somebody alive stood behind the goal's own red door (looked at ever
 - **Beside it, the same quarter without the aim** (Ice holders given a quarter too): 15,295 saves with both kills, none in Brinstar in 975M. One pair, other seeds: a hint, no proof.
 - **Still by hand:** the health and kill bytes, the even quarters, nearest-first, --odd-tries. Not by hand: the place, the map, Ice.
 - **No rule found Ice by itself:** the item list also holds counts and the pickup order, so every order of pickups is a kind of its own (154 kinds).
+
+## Tourian's 10-missile door opened on the free line (Dec 25, noted 09:07; tag: first look, one seed, mark written before play; ~/metroid-work/after-kill, jobs 1103, 1104)
+- 48.6M frames into stretch 8 (5.67G since N1): behind the door with 14 energy, 31 missiles, 5 tanks, no Ice. 69.1 minutes of game, replayed from power-on to the same memory byte for byte. No learned action used; helps as for Tourian (above).
+- **Going back to get strong came by itself:** the first at the statues had 7 energy and 1 missile; at stretch 7's end 140 saves stood there, half with 230 energy or more and 64 missiles.
