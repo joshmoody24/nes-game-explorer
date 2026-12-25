@@ -133,7 +133,7 @@ def test_a_worker_knows_what_the_log_said_when_its_task_was_sent(monkeypatch):
             log += some(rng.integers(4))
             k = int(rng.integers(3))
             crowd.send(k, 0, b"", 0, ("scroll", 0, 0, 0, 0), (0, 0), None, log)
-            *_, snapshot, updates, _, _, _ = pipes[k][1].recv()
+            *_, snapshot, updates, _, _ = pipes[k][1].recv()
             assert bool(snapshot) == (logs[k] is not log)
             if snapshot:
                 logs[k], known[k], told[k] = log, shared_places.Known(snapshot), crowd._shared
