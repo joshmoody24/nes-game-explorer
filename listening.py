@@ -152,14 +152,14 @@ def takes_a_button(emulator, state):
 
 
 def moves_by_itself(emulator, state, steps):
-    """Whether the game, left alone from state for steps steps, ends with its memory more than GAME.frozen_diff bytes
-    from where it started and another picture."""
+    """Whether the game, left alone from state for steps steps, ends with another memory and another picture. How many bytes says
+    nothing: a console with 64 of them plays a whole ending with four."""
     emulator.load(state)
     memory = emulator.memory().copy()
     emulator.run(0, 1, picture=True)
     picture = emulator.picture()
     emulator.run(0, steps * FRAMES_PER_STEP - 1, picture=True)
-    return bool(np.count_nonzero(emulator.memory() != memory) > GAME.frozen_diff and not np.array_equal(emulator.picture(), picture))
+    return bool((emulator.memory() != memory).any() and not np.array_equal(emulator.picture(), picture))
 
 
 class Pickups:
