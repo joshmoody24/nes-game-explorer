@@ -754,10 +754,19 @@ def frames_played(connection, run):
 
 def crowds_frames(connection, run):
     """Those of frames_played that the tries took: not its trips', nor its questions'. A question told by hand (chunk NULL) took none."""
+    return sum(own_crowds_frames(connection, one) for one, _ in clocks(connection, run))
+
+
+def own_crowds_frames(connection, run):
+    """The run's own part of crowds_frames."""
     beside = {"questions": "frames + frames_without", "trip_steps": "frames", "dreams": "frames"}
-    return frames_played(connection, run) - sum(
-        connection.execute(f"SELECT total({frames}) FROM {table} WHERE run = ? AND chunk IS NOT NULL", (one,)).fetchone()[0]
-        for one, _ in clocks(connection, run) for table, frames in beside.items() if _has(connection, "table", table))
+    return _own_frames(connection, run) - sum(
+        connection.execute(f"SELECT total({frames}) FROM {table} WHERE run = ? AND chunk IS NOT NULL", (run,)).fetchone()[0]
+        for table, frames in beside.items() if _has(connection, "table", table))
+
+
+def own_dreamt_frames(connection, run):
+    return connection.execute("SELECT total(frames) FROM dreams WHERE run = ?", (run,)).fetchone()[0]
 
 
 def latest_hoarding(connection, run):

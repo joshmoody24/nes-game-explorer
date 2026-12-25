@@ -3,6 +3,7 @@ What could be weakened? Asked in throwaway copies of a room's saves: set bytes l
 the whole run changes and stays. A boss whose health is set to 1 falls to a lucky shot, and his death leaves such a mark: "seen in a dream, never yet for real". That byte
 low is then what a run can work towards (explorers.Settings.levels). Only what was found leaves the process, never a state.
 """
+import contextlib
 import functools
 import itertools
 from collections import Counter, defaultdict
@@ -27,6 +28,7 @@ WINS = next(n for n in range(1, 100) if dreams.chance_of(n, 0) <= dreams.WRONG /
 SAVES = 100  # of a room, asked at most
 PASSES = 60  # each byte is set low once in each: at three boss rooms (Kraid's twice, Ridley's) the health was named 10 times of 10 so
 UNTOUCHED = 100  # tries that show which bytes only go down (while_she_stays)
+SHARE = 1 / 2  # of the frames a run has played, dreamt at most (take_turn)
 
 
 class Weakness(NamedTuple):
@@ -42,6 +44,10 @@ class Known(NamedTuple):
     still: np.ndarray  # its bits that were the same in all of them: one byte can hold the deaths of several bosses, and must go on counting after the first
     value: np.ndarray  # what they were
     most: dict  # byte of a supply -> the most of it any save holds
+
+
+class Spent(Exception):
+    """An asking has played the frames it was given."""
 
 
 def known(archive, live):
@@ -68,6 +74,11 @@ def press(buttons):
         emulator.run(masks[button], FRAMES_PER_STEP)
 
 
+def a_try():
+    """The most frames one marks_left plays."""
+    return 2 * (dreams.STEPS + 2 * LOOK + game.current().frozen_steps) * FRAMES_PER_STEP
+
+
 def marks_left(state, changes, luck_seed, still, value):
     """{(byte, bits that flipped, what they are now)} of what changed for good though it never had, in a try from state with changes; without what the same copy left alone comes to."""
     emulator, luck, start = workers.emulator(), np.random.default_rng(luck_seed), poked(state, changes)
@@ -90,8 +101,11 @@ def marks_left(state, changes, luck_seed, still, value):
     return {(int(byte), int(new[byte]), int(memory[byte] & new[byte])) for byte in np.flatnonzero(new)}
 
 
-def weaknesses(known, seed, asked):
-    """(the Weaknesses of one room, how many bytes were asked, the frames played). asked: (the room, states of saves in it)."""
+def weaknesses(known, seed, most, asked):
+    """
+    (the Weaknesses of one room, how many bytes were asked, the frames played: at most most). asked: (the room, states of saves in it). A dear room isn't done by then; what each
+    asking tries is drawn afresh, so its next ones go on where this one stopped.
+    """
     room, states = asked
     emulator, luck = workers.emulator(), np.random.default_rng((seed, *map(abs, room[1:])))
     began = emulator.frames_run
@@ -105,18 +119,25 @@ def weaknesses(known, seed, asked):
     memories = np.stack([emulator.memory(copy).copy() for copy in copies])
     candidates = np.flatnonzero(falls & ~rises & (memories > 1).any(0))
     found = {}  # (byte, kind of copy) -> a Weakness, or None: it didn't win alone
-    for _ in range(PASSES if len(candidates) else 0):
-        for group in np.array_split(luck.permutation(candidates), max(1, round(len(candidates) / TOGETHER))):
-            drawn, luck_seed = luck.integers(len(copies)), int(luck.integers(1 << 30))
-            state, kind = copies[drawn], drawn % 2  # as it is, or strong: a boss behind a door that ate every shot falls to the strong alone
-            if kind:
-                group = np.setdiff1d(group, list(known.most))  # her own energy and shots set low, she isn't strong: Kraid was never named so
-            left = lambda part: marks_left(state, dict.fromkeys(map(int, part), 1), luck_seed, still, known.value)
-            if not len(group) or not (won := left(group)):
-                continue
-            for byte in dreams.least_part(group.tolist(), lambda part: bool(left(part) & won)):
-                if (byte, kind) not in found:
-                    found[byte, kind] = alone(room, byte, copies[kind::2], luck, still, known.value)
+
+    def tried(state, changes, luck_seed):
+        if emulator.frames_run - began + a_try() > most:
+            raise Spent
+        return marks_left(state, changes, luck_seed, still, known.value)
+
+    with contextlib.suppress(Spent):
+        for _ in range(PASSES if len(candidates) else 0):
+            for group in np.array_split(luck.permutation(candidates), max(1, round(len(candidates) / TOGETHER))):
+                drawn, luck_seed = luck.integers(len(copies)), int(luck.integers(1 << 30))
+                state, kind = copies[drawn], drawn % 2  # as it is, or strong: a boss behind a door that ate every shot falls to the strong alone
+                if kind:
+                    group = np.setdiff1d(group, list(known.most))  # her own energy and shots set low, she isn't strong: Kraid was never named so
+                left = lambda part: tried(state, dict.fromkeys(map(int, part), 1), luck_seed)
+                if not len(group) or not (won := left(group)):
+                    continue
+                for byte in dreams.least_part(group.tolist(), lambda part: bool(left(part) & won)):
+                    if (byte, kind) not in found:
+                        found[byte, kind] = alone(room, byte, copies[kind::2], luck, tried)
     return list({weakness.byte: weakness for weakness in found.values() if weakness}.values()), len(candidates), emulator.frames_run - began
 
 
@@ -144,13 +165,13 @@ def while_she_stays(state, buttons):
     return fell & (stays and not flipped), rose
 
 
-def alone(room, byte, of_its_kind, luck, still, value):
+def alone(room, byte, of_its_kind, luck, tried):
     """byte's Weakness if it wins by itself."""
     marks, wins, last = Counter(), 0, 0
     for tries in itertools.count(1):
         if tries - last > UNTOUCHED:  # since its last win, not in all: a health that wins 1 try in 11 missed the needed wins in 100 tries as often as not
             return None
-        left = marks_left(of_its_kind[luck.integers(len(of_its_kind))], {byte: 1}, int(luck.integers(1 << 30)), still, value)
+        left = tried(of_its_kind[luck.integers(len(of_its_kind))], {byte: 1}, int(luck.integers(1 << 30)))
         marks.update(left)
         if left:
             wins, last = wins + 1, tries
@@ -176,20 +197,29 @@ def due(archive, asked, frames_a_try):
     return {room: tries for room, tries in tried.items() if (tries - before[room]) * frames_a_try >= price(room)}
 
 
-def take_turn(archive, asked, frames_a_try, seed, map_, say):
-    """Asks the rooms that are due: rows for the facts (facts.Dream's columns but for when)."""
+def a_piece():
+    """The frames one room is asked for at a time: enough to see which bytes fall and to set a room's few low in every pass, or its thousand in some."""
+    return 4 * a_room()
+
+
+def take_turn(archive, asked, frames_a_try, left, seed, map_, say):
+    """Asks the rooms that are due, those played on the longest first, while left (of the run's account, in frames) pays for a whole piece of one: rows for the facts (facts.Dream's
+    columns but for when)."""
     rooms = due(archive, asked, frames_a_try)
-    if not rooms:
+    if not rooms or left < a_piece():
         return []
     live, by_room = np.flatnonzero(archive.active.view()).tolist(), defaultdict(list)
     for i in live:
         by_room[room_of(archive.places[i])].append(i)
     luck, everybody = np.random.default_rng(seed), known(archive, live)
-    asked_now = [(room, [bytes(archive.state(int(i))) for i in luck.permutation(by_room[room])[:SAVES]]) for room in rooms if by_room[room]]
+    asked_now = [(room, [bytes(archive.state(int(i))) for i in luck.permutation(by_room[room])[:SAVES]]) for room in sorted(rooms, key=rooms.get, reverse=True) if by_room[room]]
     rows = []
-    for (room, _), (found, candidates, frames) in zip(asked_now, map_(functools.partial(weaknesses, everybody, seed), asked_now)):
-        rows.append({"room": room, "tried": rooms[room], "found": [one[1:] for one in found], "frames": frames})
-        say(f"room {room[1]},{room[2]}: {candidates} bytes set low, {frames / 1e6:.2f}M frames; " + ("; ".join(f"byte {one.byte} wins {one.wins} of {one.tries}, leaves {[mark for mark, _ in one.marks[:3]]}" for one in found) or "nothing"))
+    while asked_now and (together := int(left // a_piece())):
+        batch, asked_now = asked_now[:together], asked_now[together:]
+        for (room, _), (found, candidates, frames) in zip(batch, map_(functools.partial(weaknesses, everybody, seed, a_piece()), batch)):
+            left -= frames
+            rows.append({"room": room, "tried": rooms[room], "found": [one[1:] for one in found], "frames": frames})
+            say(f"room {room[1]},{room[2]}: {candidates} bytes set low, {frames / 1e6:.2f}M frames; " + ("; ".join(f"byte {one.byte} wins {one.wins} of {one.tries}, leaves {[mark for mark, _ in one.marks[:3]]}" for one in found) or "nothing"))
     return rows
 
 

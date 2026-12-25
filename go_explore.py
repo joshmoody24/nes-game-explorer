@@ -847,13 +847,15 @@ def explore_chunk(explorer, args, run_dir):
     tries_finished = 0
     if policy.dream:
         with workers.pool(args.workers) as pool:
-            rows = weak.take_turn(archive, dreamt, facts.crowds_frames(connection, run) / max(1, archive.steps.tries.total()), args.seed, pool.map,
+            played, spent = facts.own_crowds_frames(connection, run), facts.own_dreamt_frames(connection, run)
+            rows = weak.take_turn(archive, dreamt, facts.crowds_frames(connection, run) / max(1, archive.steps.tries.total()), played * weak.SHARE - spent, args.seed, pool.map,
                                   lambda line: print(f"DREAM {line}", file=sys.stderr, flush=True))
         for row in rows:
             frames += row["frames"]
             journal.of_goals("dreams", row, frames)
             dreamt.append(facts.Dream(journal.frames(frames), *row.values()))
         settings = dataclasses.replace(settings, levels=weak.levels(dreamt))
+        print(f"DREAM account: {(spent + frames) / 1e6:.1f}M dreamt beside {played / 1e6:.1f}M played", file=sys.stderr, flush=True)
         print(f"DREAM levels: {' '.join(f'{room[1]},{room[2]}:{byte}' for room, byte, _ in settings.levels)}", file=sys.stderr, flush=True)
     explorers = Explorers(args.workers, settings, args.seed)
 
