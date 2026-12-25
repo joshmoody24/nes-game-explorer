@@ -90,16 +90,17 @@ def item_listing(tally, items):
 
 def items_listed(hoard_list):
     """The item bytes a hoard list lists."""
-    return sorted({byte(e) for _, e in _item_entries(hoard_list)})
+    return sorted({byte(e) for _, e in item_positions(hoard_list)})
 
 
 def item_entries_listed(hoard_list):
     """A hoard list's item entries, in list order."""
-    return tuple(e for _, e in _item_entries(hoard_list))
+    return tuple(e for _, e in item_positions(hoard_list))
 
 
 @functools.lru_cache(maxsize=8)
-def _item_entries(hoard_list):
+def item_positions(hoard_list):
+    """(position, entry) of a hoard list's item entries."""
     return tuple((k, e) for k, e in enumerate(entries(hoard_list)) if "&" in e)
 
 
@@ -144,7 +145,7 @@ _item_sets = {}
 
 def items_held(held, hoard_list):
     """The items a save holds (its supplies under hoard_list): (entry, value) of its item entries that aren't 0."""
-    found = frozenset((e, held[k]) for k, e in _item_entries(hoard_list) if held[k])
+    found = frozenset((e, held[k]) for k, e in item_positions(hoard_list) if held[k])
     return _item_sets.setdefault(found, found)
 
 
@@ -155,7 +156,7 @@ def item_values(held, hoard_list):
 
 @functools.lru_cache(maxsize=8)
 def _item_values_of(hoard_list):
-    positions = [k for k, _ in _item_entries(hoard_list)]
+    positions = [k for k, _ in item_positions(hoard_list)]
     return operator.itemgetter(*positions) if len(positions) > 1 else lambda held: tuple(held[k] for k in positions)
 
 

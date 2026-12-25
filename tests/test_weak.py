@@ -1,4 +1,5 @@
 """weak.py: what it names, on the tiny game with nothing told; when it asks, and how long a name counts."""
+import itertools
 import json
 import os
 from types import SimpleNamespace
@@ -109,6 +110,22 @@ def test_a_lasting_change_nobody_vouches_for_never_beats_a_supply():
     assert better(rich, junk) and not better(junk, rich) and better(item, rich)
     assert better(rich._replace(holdings=(9, 0, 1)), rich)
     assert hoard.entries(listed) == ["3", "7&255", "8&255"]
+
+
+def test_who_opened_a_door_is_kept_beside_who_kept_her_shots():
+    listed = hoard.with_unsure("3,7&255,8&255,9&255", {8, 9})
+    def left(*holdings):
+        visits = []
+        for each in holdings:
+            visit = keep.Visit(each, 5, 0)
+            out, gone = keep.contest(keep.RULE, visit, visits, listed)
+            visits = [old for k, old in enumerate(visits) if k not in gone] + [visit] * (not out)
+        return {visit.holdings for visit in visits}
+    rich, opened, poorer, other, item = (9, 0, 0, 0), (5, 0, 1, 0), (4, 0, 1, 0), (6, 0, 0, 1), (2, 1, 0, 0)
+    for order in itertools.permutations((rich, opened, poorer)):
+        assert left(*order) == {rich, opened}
+    assert left(rich, opened, other) == {rich, other}
+    assert left(rich, opened, item) == {item, opened}
 
 
 @pytest.fixture
