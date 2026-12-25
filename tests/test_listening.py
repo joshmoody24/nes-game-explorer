@@ -87,7 +87,8 @@ def test_a_find_holds_what_its_own_state_does_and_only_an_items_changes_are_judg
     for _ in range(30):
         emulator.run(0, FRAMES_PER_STEP)
         memories.append(emulator.memory().copy())
-    clock = int(np.flatnonzero((np.diff(memories, axis=0) != 0).all(0))[0])  # another value after every step
+    memories = np.array(memories)
+    clock = int(np.flatnonzero((np.diff(memories, axis=0) != 0).all(0) & (memories[1:] > memories[0]).any(0))[0])  # another value after every step, and one above the first find's
     hoard_list, told = entry.format(clock), []
     monkeypatch.setattr(ItemsInPlay, "step", lambda self, emulator, state, step, changed: told.append(changed))
     segment = tried(30, hoard_list=hoard_list)
