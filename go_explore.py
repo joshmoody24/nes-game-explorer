@@ -44,7 +44,7 @@ import numpy as np
 from emulator import Emulator, png
 from contingency import player_bytes, player_bytes_before_push, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
-from explorers import BEATEN, ROM, SNAPSHOTS, Explorers, FOUND_IN_PLAY, Settings, place_of_state
+from explorers import BEATEN, ROM, SNAPSHOTS, Explorers, Probed, FOUND_IN_PLAY, Settings, place_of_state
 import game
 import game_position
 import goals
@@ -236,6 +236,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--minutes", type=float, default=4)
     parser.add_argument("--workers", type=int, default=WORKERS)
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--judge-beside", action="store_true", help="temporary: the workers play the supply judge's tries among the search's, instead of stopping it at a relearn (supplies.Beside)")
     parser.add_argument("--proven-stays", action="store_true", help="temporary: every byte that moves both ways in small steps is judged by trying it (supplies.Evidence): proven, it is hoarded however often kept saves refill it; junk, as when tries raise it as readily as they lower it, never; in doubt, while spent more often than refilled")
     parser.add_argument("--proven-health", action="store_true", help="temporary: of two saves with the same items, a place keeps the one with more of the supplies proven by trying them (supplies.Evidence), a rise of which counts once it lasts (listening.Refills); everything else counted only breaks ties (keep.health)")
     parser.add_argument("--supplies-stay", action="store_true", help="temporary: a supply proven while it was on the hoard list (supplies.Evidence) stays on it when kept saves refill it more than half as often as they spend it, until trying it says otherwise")
@@ -415,13 +416,15 @@ def changed_while_idle(emulator, state):
     return changed
 
 
-def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play, inherited, rng=None, proven_stays=False, supplies_stay=False, proven_health=False):
+def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play, inherited, rng=None, proven_stays=False, supplies_stay=False, proven_health=False, beside=None):
     """Relearns which bytes to hoard from the tally (hoard.learn), the item bytes among them (items_with).
     proven_stays: every byte that moves both ways in
     small steps is judged, and what the judge says outranks its counts. supplies_stay: only what the counts list is judged, and what is
     proven stays listed when they drop it; what they say goes up and stays is junk when tries move it both ways.
     proven_health: the list marks what is proven. When the list changes, the archive adopts it and workers
-    resync from a rebuilt log. Returns the settings, what happened (for the metrics log) and the values
+    resync from a rebuilt log.
+    beside (--judge-beside): starts a question in the workers, unless one is being asked, instead of judging here; a byte that waits for its
+    first verdict joins no list, and one listed stays. Returns the settings, what happened (for the metrics log) and the values
     adopt_hoarded read (None: unchanged)."""
     started = time.perf_counter()
     items = items_with(inherited, archive.tally, freezes, in_play)
@@ -435,13 +438,16 @@ def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_p
         gained = spendables & set(np.flatnonzero(hoard.byte_roles(archive.tally)[1]).tolist())
         must_fall = spendables - gained if proven_stays else dropped
         one_way = gained if proven_stays or supplies_stay else set()
-        with explorers.spare() as pool:
-            junk, asked, said = archive.supply_verdicts.judge(len(archive.places), spendables, supplies.supply_test(emulator, settings, archive, rng, pool.map, must_fall, one_way))
-            proven = archive.supply_verdicts.proven() & spendables if proven_stays else None
-            staying = archive.supply_verdicts.proven() & spendables if supplies_stay else set()
-            said = [f"supply rules: {line}" for line in said]
-        for line in said:
-            print(line, file=sys.stderr, flush=True)
+        if beside:
+            waiting = archive.supply_verdicts.due(len(archive.places), spendables)
+            beside(waiting, supplies.supply_question(emulator, settings, archive, waiting, rng, must_fall, one_way))
+            junk = archive.supply_verdicts.junk() & spendables | {b for b in waiting if b not in archive.supply_verdicts.odds} - {hoard.byte(e) for e in hoard.entries(archive.hoard_list)}
+        else:
+            with explorers.spare() as pool:
+                junk, asked, said = archive.supply_verdicts.judge(len(archive.places), spendables, supplies.supply_test(emulator, settings, archive, rng, pool.map, must_fall, one_way))
+            say_verdicts(said)
+        proven = archive.supply_verdicts.proven() & spendables if proven_stays else None
+        staying = archive.supply_verdicts.proven() & spendables if supplies_stay else set()
     hoard_list = hoard.hoard_list(archive.tally, freezes, items, junk=junk, proven=proven, staying=staying)
     if proven_health:
         hoard_list = hoard.marked(hoard_list, set(map(str, archive.supply_verdicts.proven())))
@@ -458,6 +464,11 @@ def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_p
     if changed:
         explorers.relearned(hoard_list, archive.worker_log.updates)
     return settings, {"relearned": hoard_list, "asked": sorted(asked), "changed": changed, "steps": archive.tally["steps"], "seconds": round(time.perf_counter() - started, 2)}, added
+
+
+def say_verdicts(said):
+    for line in said:
+        print(f"supply rules: {line}", file=sys.stderr, flush=True)
 
 
 def relearn_skills(archive, explorers, asked, known, rng, note):
@@ -710,6 +721,7 @@ class Policy:
     item_age: bool
     odd_tries: bool
     learn_skills: bool
+    judge_beside: bool
     goals: bool
     keep_saves: int
     keep_rule: str = keep.RULE  # older runs pinned older rules (keep.rule_of)
@@ -818,7 +830,18 @@ def explore_chunk(explorer, args, run_dir):
     # (start, try number, frames when chosen) per queued task
     queued = [deque() for _ in range(explorers.count)]
 
+    relearn_wait = lambda: max(LEARN_KEEP_EVERY_FRAMES, GAME.learn_keep_frames_per_save * len(archive.index))
+    beside = None  # with --judge-beside, the supplies.Beside whose items the workers play among their tries
+
+    def judge_beside(listed, question):
+        nonlocal beside
+        if listed and not beside:
+            beside = supplies.Beside(question, frames, relearn_wait())
+
     def assign(worker_index):
+        if beside and beside.behind(frames):
+            explorers.probe(worker_index, *beside.queued.popleft())
+            return
         index = choice.pick(rng)
         number = journal.choose()
         queued[worker_index].append((index, number, frames))
@@ -877,6 +900,10 @@ def explore_chunk(explorer, args, run_dir):
     with open(run_dir / "metrics.jsonl", "a") as metrics:
         while time.perf_counter() < deadline:
             for worker_index, segment in explorers.finished():
+                if isinstance(segment, Probed):
+                    beside.result(*segment)
+                    assign(worker_index)
+                    continue
                 frames += segment.frames
                 for look, origin in (segment.anchors or {}).items():
                     archive.adopt_anchor(look, origin)
@@ -912,14 +939,19 @@ def explore_chunk(explorer, args, run_dir):
                     break
                 assign(worker_index)
             now = time.perf_counter()
-            if frames - learned_at > max(LEARN_KEEP_EVERY_FRAMES, GAME.learn_keep_frames_per_save * len(archive.index)):
+            answered = beside.answer if beside else None
+            if answered is not None:
+                say_verdicts(archive.supply_verdicts.add(len(archive.places), answered))
+                beside, learned_at = None, -math.inf  # what they say counts at once
+            if frames - learned_at > relearn_wait():
                 settings, event, added = relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play=in_play, inherited=inherited,
                                                       rng=np.random.default_rng(frames), proven_stays=policy.proven_stays,
-                                                      supplies_stay=policy.supplies_stay, proven_health=policy.proven_health)
+                                                      supplies_stay=policy.supplies_stay, proven_health=policy.proven_health,
+                                                      beside=judge_beside if policy.judge_beside else None)
                 learned_at = frames
                 journal.hoarding(archive.hoard_list, frames, added)
                 if settings.learn_skills:
-                    known_skills = relearn_skills(archive, explorers, event["asked"], known_skills, np.random.default_rng([args.seed, frames, 1]),
+                    known_skills = relearn_skills(archive, explorers, answered or event["asked"], known_skills, np.random.default_rng([args.seed, frames, 1]),
                                                   lambda byte, text: journal.skill(byte, text, frames))
                     settings = dataclasses.replace(settings, skills=learned_skills.together(known_skills))
                     explorers.skills = settings.skills

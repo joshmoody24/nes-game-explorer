@@ -35,6 +35,7 @@ import states
 from archive import JUDGES, Archive
 from choice import Choice
 from column import Column, Forgotten
+import explorers
 from explorers import Settings
 from nes import holdings
 from replay import replayed
@@ -286,6 +287,9 @@ class Tries:
         assert len({len(visit.holdings) for _, visit in updates}) <= 1, "a snapshot's supplies follow one hoard list"
         self.tasks[worker].append(SimpleNamespace(start=start, state=state, path_length=path_length, hoard_list=self.hoard_list, skills=self.skills))
 
+    def probe(self, worker, number, function, item):
+        self.tasks[worker].append(explorers.Probe(number, function, item))
+
     def finished(self):
         script = self.script
         if script.tries_until_kill is not None:
@@ -295,7 +299,8 @@ class Tries:
         if script.rng.random() < 0.05:
             script.relearn()
         worker, self.turn = self.turn, (self.turn + 1) % self.count
-        return [(worker, script.tried(self.tasks[worker].pop(0)))]
+        task = self.tasks[worker].pop(0)
+        return [(worker, explorers.Probed(task.number, task.function(task.item)) if isinstance(task, explorers.Probe) else script.tried(task))]
 
     def pids(self):
         return []
@@ -313,7 +318,13 @@ def begun(script, database, monkeypatch):
     monkeypatch.setattr(replay_cache, "worth_writing", lambda *_: bool(writes.random() < 0.5))  # checkpoints at random
     monkeypatch.setattr(go_explore, "Explorers", lambda count, settings, _: Tries(script, count, settings))
     monkeypatch.setattr(go_explore.Forgetting, "AT_LEAST", 5)
-    monkeypatch.setattr(supplies, "supply_test", lambda *_: lambda listed: {byte: judged.normal(size=(judged.integers(0, 4), len(supplies.QUESTIONS))) for byte in listed})  # the made-up game cannot run the probe tries
+    answers = lambda listed: {byte: judged.normal(size=(judged.integers(0, 4), len(supplies.QUESTIONS))) for byte in listed}  # the made-up game cannot run the probe tries
+    monkeypatch.setattr(supplies, "supply_test", lambda *_: answers)
+
+    def asked(emulator, settings, archive, listed, *_):
+        assert (yield abs, [-3, 2, -1]) == [3, 2, 1]
+        return answers(listed)
+    monkeypatch.setattr(supplies, "supply_question", asked)
     monkeypatch.setattr(supplies.Evidence, "proven", lambda self: {b for b in script.supply_bytes if judged.random() < 0.5})  # its counts make no supply of these
     monkeypatch.setattr(hoard, "hoard_list", lambda tally, freezes, items=(), junk=(), proven=None, staying=():
                         ",".join([script.hoard_list, *hoard.item_listing(tally, items)]))
@@ -323,7 +334,7 @@ def begun(script, database, monkeypatch):
     facts.new_run(connection, "replayed equals live")
     states.use(connection)
     order = lambda chunk: [NAME, "--segments", "40", "--workers", "2", "--seed", str(script.seed), "--chunk", str(chunk), "--run-id", "1", "--resume", "1",
-                           "--keep-saves", KEEP, "--facts", str(database)] + (["--item-age"] if script.seed % 3 == 0 else ["--proven-health"]) + (["--supplies-stay"] if script.seed % 5 == 0 else []) + BARE_WARD[script.seed % len(BARE_WARD)]
+                           "--keep-saves", KEEP, "--facts", str(database)] + (["--item-age"] if script.seed % 3 == 0 else ["--proven-health"]) + (["--supplies-stay"] if script.seed % 5 == 0 else []) + (["--judge-beside"] if script.seed % 4 == 1 else []) + BARE_WARD[script.seed % len(BARE_WARD)]
     settings = go_explore.parse_arguments(order(0))[1]
     start = game.save()
     archive = Archive(states=states.Store(connection), run=1)
@@ -623,3 +634,18 @@ def test_a_run_started_from_stored_saves_replays_its_first_chunks_prunes(tmp_pat
     finally:
         states.use(None)
         connection.close()
+
+
+@pytest.mark.parametrize("beside", [True, False])
+def test_the_judges_answers_come_from_the_workers_with_judge_beside(tmp_path, monkeypatch, beside):
+    explorer, connection, order = begun(Script(3), tmp_path / "facts.sqlite", monkeypatch)
+    explorer.archive.tally["steps"], tried = 1, []
+    monkeypatch.setattr(hoard, "learn", lambda *_, **__: ("1", "2"))
+    monkeypatch.setattr(Tries, "probe", lambda self, worker, *task, probe=Tries.probe: (tried.append(task[2]), probe(self, worker, *task)))
+    try:
+        go_explore.take_order(explorer, order(0) + ["--judge-beside"] * beside)
+    finally:
+        states.use(None)
+        connection.close()
+    asked = explorer.archive.supply_verdicts.made
+    assert set(asked) == {1, 2} and len(tried) % 3 == 0 and bool(tried) == beside

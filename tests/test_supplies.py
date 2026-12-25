@@ -85,11 +85,24 @@ def armed(monkeypatch):
 
 def test_a_moment_is_the_step_before_the_byte_fell(armed):
     emulator, _, archive = armed
-    found, amounts, _ = supplies.moments(emulator, archive, [MISSILES], np.random.default_rng(0), map)
+    found, amounts, _ = supplies.played(supplies.moments(emulator, archive, [MISSILES], np.random.default_rng(0)), map)
     assert found[MISSILES]
     for moment in found[MISSILES]:
         after = played(emulator, moment.state, moment.buttons[:1])
         assert emulator.view(moment.state)[MISSILES] == moment.held > emulator.view(after)[MISSILES]
+
+
+def test_only_tries_at_even_odds_are_counted_as_moves(armed):
+    emulator, _, archive = armed
+    at = int(emulator.state_offsets([MISSILES])[0])
+    archive.kept[1] = archive.kept[0][:at] + bytes([archive.kept[0][at] - 1]) + archive.kept[0][at + 1:]
+    question = supplies.moments(emulator, archive, [MISSILES], np.random.default_rng(0))
+    _, plays = next(question)
+    assert len(plays) == 1 + supplies.TRIES  # the save that holds less than its parent, played again, comes first
+    with pytest.raises(StopIteration) as end:
+        question.send([({0: "a moment"}, {0})] * len(plays))
+    found, _, moved = end.value.value
+    assert found[MISSILES] == ["a moment"] * (1 + supplies.MOMENTS) and moved == {MISSILES: (supplies.TRIES, supplies.TRIES)}
 
 
 def test_missiles_are_a_supply_though_only_one_line_ever_fired_them(armed):
@@ -195,8 +208,11 @@ def relearned(monkeypatch):
         archive = Archive(states=states.Store(connection), run=run)
         replay.load_the_rest(connection, run, archive)
         judge = archive.supply_verdicts
-        monkeypatch.setattr(supplies, "moments", lambda emulator, archive, listed, *_: (
-            asked.extend(listed) or dict.fromkeys(listed, says), dict.fromkeys(listed, (0, 9)), dict.fromkeys(listed, (lowered, raised))))
+        def moments(emulator, archive, listed, *_):
+            yield abs, []
+            asked.extend(listed)
+            return dict.fromkeys(listed, says), dict.fromkeys(listed, (0, 9)), dict.fromkeys(listed, (lowered, raised))
+        monkeypatch.setattr(supplies, "moments", moments)
         monkeypatch.setattr(supplies, "answers", lambda settings, question: question[4])
         go_explore.relearn_keep(archive, Settings(), explorers, emulator, set(), [], {}, items, **options)
         return archive.hoard_list, asked
@@ -258,9 +274,71 @@ def test_with_proven_stays_every_byte_must_move_as_its_kind_does(relearned, coun
     ((90, 0), {"one_way": {5}}, "proven"),  # a supply that only refills were kept of so far
     ((97, 306), {"one_way": {5}}, "junk")])  # Zelda's pause flag, when kept saves had only seen it set
 def test_a_byte_tries_raise_as_readily_as_they_lower_is_no_supply(monkeypatch, moved, kinds, verdict):
-    monkeypatch.setattr(supplies, "moments", lambda *_: ({5: [None] * (24 if moved[0] else 0)}, {5: (0, 9)}, {5: moved}))
+    def moments(*_):
+        yield abs, []
+        return {5: [None] * (24 if moved[0] else 0)}, {5: (0, 9)}, {5: moved}
+    monkeypatch.setattr(supplies, "moments", moments)
     monkeypatch.setattr(supplies, "answers", lambda settings, asked: FIRED)
     emulator = SimpleNamespace(state_offsets=lambda _: [0])
     evidence = Evidence()
     evidence.judge(1, [5], supplies.supply_test(emulator, None, None, None, map, **kinds))
     assert evidence.verdict(5) == verdict
+
+
+def doubled_twice(numbers):
+    """A question whose second round hangs on the first's results."""
+    first = yield abs, numbers
+    second = yield str, [n for n in first if n > 2]
+    return first, second
+
+
+@pytest.mark.parametrize("numbers", [[-1, 2, -3, 4, 5], [1, 2], []])  # the last two: a round without items
+def test_a_question_asked_beside_the_search_is_answered_as_at_once_in_whatever_order_its_items_come_back(numbers):
+    beside, rng, out = supplies.Beside(doubled_twice(numbers), began=0, wait=1), np.random.default_rng(0), []
+    while beside.answer is None:
+        if beside.behind(10) and (rng.random() < 0.5 or not out):
+            out.append(beside.queued.popleft())
+        else:
+            number, function, item = out.pop(rng.integers(len(out)))
+            beside.result(number, function(item))
+    assert beside.answer == supplies.played(doubled_twice(numbers), map)
+    assert not beside.behind(10)
+
+
+@pytest.mark.parametrize("items", [5, 500])
+def test_a_question_takes_as_many_tasks_as_get_it_answered_by_the_next_relearn(items):
+    beside, frames = supplies.Beside(doubled_twice(range(items)), began=100, wait=1000), 100
+    assert not beside.behind(frames)
+    while beside.answer is None:
+        if beside.behind(frames):
+            number, function, item = beside.queued.popleft()
+            beside.result(number, function(item))
+        else:
+            frames += 1
+    assert 400 < frames - 100 <= 1001
+
+
+def test_real_supplies_are_judged_beside_the_search_as_at_once(armed):
+    emulator, settings, archive = armed
+    question = lambda: supplies.supply_question(emulator, settings, archive, [MISSILES, ENERGY], np.random.default_rng(3))
+    beside = supplies.Beside(question(), 0, 1)
+    while beside.answer is None:
+        number, function, item = beside.queued.pop()
+        beside.result(number, function(item))
+    assert beside.answer == supplies.played(question(), map)
+
+
+def test_beside_the_search_a_byte_without_a_verdict_joins_no_list_and_a_listed_one_stays(monkeypatch):
+    import go_explore
+    import workers
+    from archive import Archive
+    archive = Archive(states=states.Store(None), hoard_list="1", tally=hoard.new_tally(np.zeros(len(workers.emulator().memory()), np.uint8)) | {"steps": 1})
+    monkeypatch.setattr(hoard, "learn", lambda tally, keep, junk=(), *_, **__: tuple(b for b in ("1", "2") if int(b) not in junk))
+    asked = []
+    relearn = lambda: go_explore.relearn_keep(archive, Settings(), SimpleNamespace(relearned=lambda *_: None), workers.emulator(), set(), [], set(), (),
+                                              beside=lambda listed, question: asked.append(listed))
+    relearn()
+    assert archive.hoard_list == "1" and asked == [[1, 2]]
+    archive.supply_verdicts.add(len(archive.places), {1: [NOTHING] * 24, 2: [FIRED] * 24})
+    relearn()
+    assert archive.hoard_list == "2"

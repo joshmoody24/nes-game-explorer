@@ -8,6 +8,7 @@ many steps early, missiles went unproven and Zelda's hearts were called junk (FI
 """
 import functools
 import itertools
+from collections import deque
 from dataclasses import dataclass, field
 from typing import NamedTuple
 
@@ -73,8 +74,8 @@ def even_odds(rng, steps):
     return bytes(rng.integers(EVEN, size=steps)[np.maximum.accumulate(np.where(new, np.arange(steps), 0))].tolist())
 
 
-def moments(emulator, archive, listed, rng, map_):
-    """For the bytes listed: ({byte: its Moments}, {byte: (the least of it, the most but for one save in 100) in the saves looked at},
+def moments(emulator, archive, listed, rng):
+    """A question (played) about the bytes listed: ({byte: its Moments}, {byte: (the least of it, the most but for one save in 100) in the saves looked at},
     {byte: (how many tries it fell in, how many it rose in)})."""
     watched = np.array(listed)
     live = np.flatnonzero(archive.active.view())
@@ -84,10 +85,11 @@ def moments(emulator, archive, listed, rng, map_):
     left, held = amounts(children), amounts(archive.parents[i] for i in children)
     fell = [[children[k] for k in np.flatnonzero(column)[:MOMENTS]] for column in (left < held).T]
     replayed = sorted({i for saves in fell for i in saves})
-    in_plays = functools.partial(map_, functools.partial(moves, watched))
-    replays = dict(zip(replayed, in_plays([(archive.state(archive.parents[i]), archive.pressed_since_parent(i)) for i in replayed])))
-    tries = list(in_plays([(archive.state(i), even_odds(rng, TRY_STEPS)) for i in starts]))
+    plays = ([(archive.state(archive.parents[i]), archive.pressed_since_parent(i)) for i in replayed]
+             + [(archive.state(i), even_odds(rng, TRY_STEPS)) for i in starts])
     seen = np.concatenate([left, held, amounts(starts)])
+    came = yield functools.partial(moves, watched), plays  # the archive goes on meanwhile: nothing below may ask it
+    replays, tries = dict(zip(replayed, came)), came[len(replayed):]
     return ({byte: [replays[i][0][j] for i in fell[j] if j in replays[i][0]] + [found[j] for found, _ in tries if j in found][:MOMENTS] for j, byte in enumerate(listed)},
             dict(zip(listed, zip(seen.min(0).tolist(), np.percentile(seen, 99, axis=0, method="nearest").tolist()))),
             {byte: (sum(j in found for found, _ in tries), sum(j in rose for _, rose in tries)) for j, byte in enumerate(listed)})
@@ -145,14 +147,22 @@ class Evidence:
 
     def judge(self, made, candidates, test):
         """(the candidates that are junk, those asked this time, lines saying what was judged). test: keys -> {key: its answers, each a row of log odds by question}."""
-        due = sorted(key for key in set(candidates) if made >= 2 * self.made.get(key, 0))
+        due = self.due(made, candidates)
+        said = self.add(made, test(due)) if due else []
+        return self.junk() & set(candidates), set(due), said
+
+    def due(self, made, candidates):
+        return sorted(key for key in set(candidates) if made >= 2 * self.made.get(key, 0))
+
+    def add(self, made, answers):
+        """Counts answers ({key: its answers}) in; lines saying what is judged now."""
         said = []
-        for key, answered in (test(due) if due else {}).items():
+        for key, answered in answers.items():
             self.odds[key] = np.clip(self.odds.get(key, 0) + np.reshape(answered, (-1, len(self.questions))).sum(0), -MOST, MOST)
             self.made[key] = made
             best = int(np.argmax(self.odds[key]))
             said.append(f"{key}: {self.verdict(key)} ({self.questions[best]}: {self.odds[key][best]:+.0f}; {len(answered)} answers), judged again at {2 * made} saves made")
-        return self.junk() & set(candidates), set(due), said
+        return said
 
     def verdict(self, key):
         best = np.max(self.odds.get(key, 0))
@@ -170,19 +180,71 @@ def against_one_way(its_way, back):
     return min(0, its_way * ITS_WAY + back * BACK)
 
 
+def played(question, map_):
+    """What question answers. It is a generator: it yields (function, items) to have each item played, is sent the results in their
+    order, and returns its answer. map_ plays them: a pool's map spreads them over its processes, with the same result."""
+    try:
+        asked = next(question)
+        while True:
+            asked = question.send(list(map_(*asked)))
+    except StopIteration as end:
+        return end.value
+
+
+class Beside:
+    """
+    A question (played) whose items the search's own workers play among their tries (--judge-beside), so nothing waits for it.
+    Its answer is to be in when wait more frames than began were played.
+    """
+
+    def __init__(self, question, began, wait):
+        self.question, self.began, self.wait = question, began, wait
+        self.queued = deque()  # (number, function, item) to hand out
+        self.asked = self.back = 0  # items, and how many of them came back
+        self.answer = None
+        self._go_on(None)
+
+    def _go_on(self, results):
+        try:
+            function, items = self.question.send(results)
+        except StopIteration as end:
+            self.answer = end.value
+            return
+        self.results, self.missing = [None] * len(items), len(items)
+        self.asked += len(items)
+        self.queued.extend((number, function, item) for number, item in enumerate(items))
+        if not items:
+            self._go_on([])
+
+    def result(self, number, result):
+        self.results[number] = result
+        self.missing -= 1
+        self.back += 1
+        if not self.missing:
+            self._go_on(self.results)
+
+    def behind(self, frames):
+        """Whether a worker's next task is one of its items: fewer are back than the share of the wait gone. No set share: many items take more
+        of the workers, and none takes nothing."""
+        return bool(self.queued) and self.back / self.asked < (frames - self.began) / self.wait
+
+
 def supply_test(emulator, settings, archive, rng, map_, must_fall=(), one_way=()):
-    """Evidence.judge's test of spendable bytes, on the archive as it is. map_ runs its presses and tries: a pool's map spreads them
-    over its processes, with the same result. A byte that tries move the wrong way too readily answers no to every question: up, for one of
+    """Evidence.judge's test of spendable bytes: supply_question, played by map_."""
+    return lambda listed: played(supply_question(emulator, settings, archive, listed, rng, must_fall, one_way), map_)
+
+
+def supply_question(emulator, settings, archive, listed, rng, must_fall=(), one_way=()):
+    """The question (played) of the spendable bytes listed, on the archive as it is when it begins: {byte: its answers, for Evidence.add}. A
+    byte that tries move the wrong way too readily answers no to every question: up, for one of
     must_fall (nothing but trying it says it is a supply); both ways, for one of one_way (its counts say it goes up and stays, as
     Zelda's pause flag and Metroid's timer do when kept saves have mostly seen them set)."""
-    def test(listed):
-        found, amounts, moved = moments(emulator, archive, listed, rng, map_)
-        against = {byte: against_one_way(fell, rose) if byte in must_fall
-                   else max(against_one_way(fell, rose), against_one_way(rose, fell)) if byte in one_way else 0 for byte, (fell, rose) in moved.items()}
-        said = {byte: [[no] * len(QUESTIONS)] if no else [] for byte, no in against.items()}
-        asked = [(byte, int(emulator.state_offsets([byte])[0]), *amounts[byte], moment, k) for byte in listed if against[byte] > -SURE
-                 for k, moment in enumerate(found[byte])]
-        for (byte, *_), answer in zip(asked, map_(functools.partial(answers, settings), asked)):
-            said[byte].append(answer)
-        return said
-    return test
+    found, amounts, moved = yield from moments(emulator, archive, listed, rng)
+    against = {byte: against_one_way(fell, rose) if byte in must_fall
+               else max(against_one_way(fell, rose), against_one_way(rose, fell)) if byte in one_way else 0 for byte, (fell, rose) in moved.items()}
+    said = {byte: [[no] * len(QUESTIONS)] if no else [] for byte, no in against.items()}
+    asked = [(byte, int(emulator.state_offsets([byte])[0]), *amounts[byte], moment, k) for byte in listed if against[byte] > -SURE
+             for k, moment in enumerate(found[byte])]
+    for (byte, *_), answer in zip(asked, (yield functools.partial(answers, settings), asked)):
+        said[byte].append(answer)
+    return said

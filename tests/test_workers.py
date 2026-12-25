@@ -70,3 +70,21 @@ def test_an_emulator_whose_core_took_another_game_says_so_and_a_worker_opens_its
     workers.emulator().load(start)
     with pytest.raises(RuntimeError, match="metroid"):
         other.run()
+
+def test_a_worker_answers_a_probe_between_its_tries():
+    """And holds on to its snapshot: a probe brings none."""
+    from explorers import Explorers, Probed, Segment, Settings
+    emulator = workers.emulator()
+    start = game.current().start_game(emulator)
+    team = Explorers(1, Settings(steps_per_segment=5), 0)
+    try:
+        log = []
+        send = lambda: team.send(0, 7, start, 0, ("scroll", 0, 0, 0, 0), None, None, log)
+        send()
+        team.probe(0, 3, abs, -5)
+        send()
+        came = [team.finished()[0][1] for _ in range(3)]
+        assert isinstance(came[0], Segment) and came[1] == Probed(3, 5) and isinstance(came[2], Segment)
+        assert team._holding == [1] and list(team._snapshots) == [1]
+    finally:
+        team.close()
