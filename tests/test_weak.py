@@ -74,11 +74,21 @@ def test_one_false_name_far_away_costs_a_boss_nothing():
 
 def test_a_change_is_an_item_once_a_few_rooms_answer_to_it_or_a_save_won_it_in_play():
     asked, told = [dreamt(HERE, HEALTH, KRAID)], lambda *differ: [Sign(0, KRAID, 300, tuple(("room", k, 9) for k in range(n)), 0) for n in differ]
-    certain = lambda signs, lasting=(): weak.item_bytes(weak.sure(asked, signs, lasting))
+    certain = lambda signs, done=(): weak.item_bytes(weak.sure(asked, signs, done))
     assert certain(told(0)) == certain(told(78)) == certain([]) == ()
-    assert certain(told(1)) == certain(told(0, 2, 0)) == certain([], {FLAGS}) == (FLAGS,)
+    assert certain(told(1)) == certain(told(0, 2, 0)) == certain([], {KRAID}) == (FLAGS,)
     assert certain(told(1, 0, 0)) == ()
     assert weak.sure([dreamt(HERE, HEALTH, KRAID)] + [dreamt(FAR, HEALTH, KRAID)] * 2, told(1), ()).get(KRAID) == {FAR}
+
+
+def test_a_real_kill_counts_while_a_save_holds_it_and_none_ever_lost_it(monkeypatch):
+    monkeypatch.setattr(workers, "emulator", lambda: SimpleNamespace(memory=lambda state: state))
+    memory = np.zeros(10, np.uint8)
+    memory[FLAGS] = 1
+    tally = {"steps": 1000, "up": np.eye(10, dtype=int)[FLAGS], "down": np.zeros(10, int), "small": np.zeros(10, int), "away": {at: np.eye(10, dtype=bool)[FLAGS] for at in "ab"}}
+    held = lambda tally: weak.held(SimpleNamespace(tally=tally, active=SimpleNamespace(view=lambda: np.array([True, True])), state=lambda i: memory), [dreamt(HERE, HEALTH, KRAID, RIDLEY)], [])
+    assert held(tally) == {KRAID}
+    assert held(tally | {"down": np.eye(10, dtype=int)[FLAGS]}) == set()
 
 
 def test_rooms_are_asked_oddest_first_and_again_and_again():

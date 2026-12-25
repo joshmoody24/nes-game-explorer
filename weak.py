@@ -206,7 +206,8 @@ def plays_differently(marks, seed, asked):
     room, states = asked
     emulator = workers.emulator()
     began, told = emulator.frames_run, {mark: [0, 0] for mark in marks}
-    for k, state in enumerate(states):
+    for k in range(COPIES):  # of a room with fewer saves some twice, by other buttons: half of one or two is soon there
+        state = states[k % len(states)]
         memory, luck_seed = emulator.memory(state).copy(), (seed, k, *map(abs, room[1:]))
         plain = played(state, luck_seed)
         for byte, bits, now in marks:
@@ -232,15 +233,30 @@ def of_a_place(asked):
     return {mark: rooms for mark, rooms in kept.items() if rooms}
 
 
-def sure(asked, signs, lasting):
+def held(archive, asked, clocks):
+    """The marks named in asked that a live save truly holds, of bytes that saves only ever gain (hoard.lasting)."""
+    if archive.tally is None or not archive.tally["steps"]:
+        return set()
+    lasting, emulator = hoard.lasting(archive.tally, clocks), workers.emulator()
+    waiting, found = {mark for mark in of_a_place(asked) if mark[0] in lasting}, set()
+    for i in np.flatnonzero(archive.active.view()).tolist():
+        if not waiting:
+            break
+        memory = emulator.memory(archive.state(i))
+        found |= {(byte, bits, now) for byte, bits, now in waiting if memory[byte] & bits == now}
+        waiting -= found
+    return found
+
+
+def sure(asked, signs, done):
     """
     Those of of_a_place's marks that may be items: with it lent a few rooms play differently, not none and not many; or real saves did it. signs: the run's facts.Signs. Of a mark's last two
-    either will do: a room that answers has to be known, and be drawn. lasting: bytes that saves only ever gain (hoard.lasting).
+    either will do: a room that answers has to be known, and be drawn. done: held's.
     """
     told = defaultdict(list)
     for sign in signs:
         told[sign.mark].append(1 <= len(sign.differ) <= max(1, sign.rooms * FEW))
-    return {mark: rooms for mark, rooms in of_a_place(asked).items() if any(told[mark][-2:]) or mark[0] in lasting}
+    return {mark: rooms for mark, rooms in of_a_place(asked).items() if any(told[mark][-2:]) or mark in done}
 
 
 def levels(asked, certain):
@@ -317,7 +333,7 @@ def take_turn(archive, asked, workers_, seed, map_, goes_on, say):
     if marks := sorted(of_a_place(asked)):
         answers = list(map_(functools.partial(plays_differently, marks, seed), [(room, its[:COPIES]) for room, its in states.items()]))
         for k, mark in enumerate(marks):
-            told = {room: one[mark][0] for room, (one, _) in zip(states, answers) if one[mark][1]}
+            told = {room: one[mark] for room, (one, _) in zip(states, answers) if one[mark][1]}
             if told:  # some save lacks it
-                signs.append({"mark": mark, "rooms": len(told), "differ": tuple(room for room, copies in told.items() if copies), "frames": sum(spent for _, spent in answers) if k == 0 else 0})
+                signs.append({"mark": mark, "rooms": len(told), "differ": tuple(room for room, (differ, copies) in told.items() if 2 * differ >= copies), "frames": sum(spent for _, spent in answers) if k == 0 else 0})
     return Turn(rows, signs)

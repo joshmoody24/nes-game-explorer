@@ -832,7 +832,7 @@ def dream(archive, settings, journal, emulator, before, args, goes_on):
             journal.of_goals(table, row, frames)
             known[table].append(kind(journal.frames(frames), *row.values()))
     clocks = [byte for byte, since in archive.in_play.items() if since == 0]
-    certain = weak.sure(known["dreams"], known["signs"], hoard.lasting(archive.tally, clocks) if archive.tally is not None and archive.tally["steps"] else ())
+    certain = weak.sure(known["dreams"], known["signs"], weak.held(archive, known["dreams"], clocks))
     settings = dataclasses.replace(settings, levels=weak.levels(known["dreams"], certain))
     outdated = [i for i in np.flatnonzero(archive.active.view()).tolist() if level_of(archive.places[i])
                 and with_level(archive.places[i][:-1], emulator.memory(archive.state(i)), settings) != archive.places[i]]

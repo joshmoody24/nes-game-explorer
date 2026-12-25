@@ -704,7 +704,7 @@ class Sign(NamedTuple):
     at_frames: int
     mark: tuple  # (byte, bits, what they are)
     rooms: int  # with saves that lacked it
-    differ: tuple  # those of them where some copy played differently
+    differ: tuple  # those of them where at least half of the copies played differently
     frames: int
 
 
