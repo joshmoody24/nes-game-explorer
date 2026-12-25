@@ -81,15 +81,10 @@ def level_bytes(levels):
     return found
 
 
-def with_level(place, before, memory, settings):
-    """
-    place, and beside it what Settings.levels adds: how low the bytes of that room are, and which such rooms the line has been in; before: the place its line comes from. So
-    whoever left such a room for supplies meets only others who had got that far: the crowd's richer saves, who never paid for the way there, pushed them all out.
-    """
-    rooms = level_bytes(settings.levels)
-    room = room_of(place)
-    been = {one for one in (before[-1][1] if before[0] == "scroll" and isinstance(before[-1], tuple) else ()) if one in rooms and not os.environ.get("NO_BEEN")} | ({room} & rooms.keys())  # NO_BEEN: a test's arm, not for main
-    return (*place, (tuple(memory[rooms.get(room, [])].tolist()), tuple(sorted(been)))) if been else place
+def with_level(place, memory, settings):
+    """place, and beside it how low the bytes are that Settings.levels names for its room."""
+    named = level_bytes(settings.levels).get(room_of(place))
+    return (*place, tuple(memory[named].tolist())) if named else place
 
 
 @dataclass
@@ -256,7 +251,7 @@ def explore(emulator, rng, settings, known, experience, start, start_state, star
         camera.step(state)
         if changed is None or hoarded[changed].any():
             held = GAME.holdings(memory, settings)
-        place = with_level(GAME.place(camera.position, camera.scroll, memory, settings), place, full_memory, settings)
+        place = with_level(GAME.place(camera.position, camera.scroll, memory, settings), full_memory, settings)
         length = start_path_length + step + 1
         new = place not in known and place not in found_places
         alike = GAME.copy_kind(memory, settings)
