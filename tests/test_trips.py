@@ -63,7 +63,7 @@ def corridor(monkeypatch):
 
 
 SETTINGS = explorers.Settings(hoard_list="9" + trips.hoard.PROVEN)
-walk = lambda savers, errand, most=1_000_000, seed=0: trips.trip(savers, errand, SETTINGS, most, (seed, 0, 0))
+walk = lambda savers, errand, most=1_000_000, seed=0: trips.trip(savers, errand, SETTINGS, most, (seed, 0, 0), {})
 
 
 def test_a_trip_ends_with_its_first_arrival_and_tells_what_each_step_took(corridor):
@@ -115,6 +115,22 @@ def test_a_trips_world_opens_no_facts_file(corridor, monkeypatch):
     for opens in ("connect", "reader"):
         monkeypatch.setattr(facts, opens, lambda *_, **__: pytest.fail("a facts file was opened"))
     assert walk([saver(0, 5)], errand()).arrival
+
+
+def test_a_trip_knows_the_looks_its_run_knows_and_tells_the_run_none(monkeypatch):
+    """Without them a try that got lost (a game over) never knew where it was again, and a drifted one wasn't set right."""
+    seen, runs = [], {7: (0, 0)}
+    def explore(*told):
+        seen.append(dict(told[11]))
+        told[11][8] = (1, 1)
+        return SimpleNamespace(candidates={}, start=0)
+    monkeypatch.setattr(workers, "emulator", lambda: SimpleNamespace(memory=lambda state: np.zeros(20, np.uint8)))
+    monkeypatch.setattr(trips, "explore", explore)
+    monkeypatch.setattr(trips, "take_in", lambda *_: [])
+    world = trips.World([saver(0, 5)], SETTINGS, runs)
+    world.one_try(0, None)
+    world.one_try(0, None)
+    assert seen == [{7: (0, 0)}, {7: (0, 0), 8: (1, 1)}] and runs == {7: (0, 0)}
 
 
 def test_the_dead_dont_get_any_further(corridor):

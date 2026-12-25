@@ -98,9 +98,9 @@ class Trip(NamedTuple):
 class World:
     """An archive of some savers alone."""
 
-    def __init__(self, savers, settings):
+    def __init__(self, savers, settings, anchors):
         self.settings, self.known, self.starts, self.experience = settings, {}, {}, Experience()
-        self.archive = Archive(states=Store(None), hoard_list=settings.hoard_list, tally=hoard.new_tally(workers.emulator().memory(savers[0].state)))
+        self.archive = Archive(states=Store(None), hoard_list=settings.hoard_list, tally=hoard.new_tally(workers.emulator().memory(savers[0].state)), anchors=dict(anchors))
         self.choice = Choice(self.archive)
         for saver in savers:
             if self.archive.offer(saver.place, saver.state, saver.held, path=self.archive.routes.add(ROOT, saver.line), position=saver.position, style=saver.style,
@@ -127,14 +127,14 @@ class World:
         return take_in(a, emulator, self.settings, segment, lambda save: self._note(save.index, self.starts[i])), segment
 
 
-def trip(savers, errand, settings, most, seed):
+def trip(savers, errand, settings, most, seed, anchors):
     """
-    One trip of savers, of about most frames. The nearest take turns with whoever is stronger than all who are nearer, the strongest first and as many frames each: P1's weak
+    One trip of savers, of about most frames. anchors: the looks their run knows (Archive.anchors). The nearest take turns with whoever is stronger than all who are nearer, the strongest first and as many frames each: P1's weak
     ran ahead, and the strong behind them were never tried. Of a room's equally strong each try begins at the place from where the way still to go, at the pace so far, and
     the frames already spent there come to least, those of weaker saves left out: their failures say nothing about a stronger one. On an old road half the tries press its
     buttons, not quite as they were.
     """
-    rng, world = np.random.default_rng(seed), World(savers, dataclasses.replace(settings, odd_tries=True))  # what she needs there her line may never have pressed
+    rng, world = np.random.default_rng(seed), World(savers, dataclasses.replace(settings, odd_tries=True), anchors)  # what she needs there her line may never have pressed
     archive, emulator = world.archive, workers.emulator()
     held = lambda i: archive.holdings[i]
     set_out = {world.starts[i]: held(i) for i in world.starts}

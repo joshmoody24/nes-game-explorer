@@ -93,7 +93,7 @@ def take_turn(archive, settings, spends, made, say, map_, arrived, note):
         spent += played
         kit = armed if leg.card.kind == "lock" else dataclasses.replace(settings, spared=sparing(leg, spends))
         pace = max(1, (cost - spent) / sum(one.price for one in going))  # whichever leg needs it, but each its own price at least: two who came to a red door got 0.1M frames each there, what the road had left (Dec 24)
-        play = functools.partial(play_one, errand, kit, pace)
+        play = functools.partial(play_one, errand, kit, pace, archive.anchors)
         came = [really_played(archive, trip, say) for trip in map_(play, going, [(turn, number, k) for k in range(TRIPS)])]
         before, spent = spent, spent + sum(sum(trip.frames.values()) for trip in came)
         acquired |= {pair for trip in came for pair in trip.acquired}
@@ -124,8 +124,8 @@ def sparing(leg, spends):
     return learned_skills.together({byte: skill for byte, skill in spends.items() if str(byte) in brought})
 
 
-def play_one(errand, settings, pace, one, seed):
-    return trips.trip([one.saver], errand, settings, pace * one.price, seed)
+def play_one(errand, settings, pace, anchors, one, seed):
+    return trips.trip([one.saver], errand, settings, pace * one.price, seed, anchors)
 
 
 def cheapest_turn(archive, settings, made):

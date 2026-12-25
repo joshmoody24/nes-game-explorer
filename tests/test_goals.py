@@ -42,7 +42,7 @@ road = lambda a, b, price=10, before=None: Card("road", stand(a, before), stand(
 
 
 def made_up_trip(killed_at=None):
-    def trip(savers, errand, settings, most, seed):
+    def trip(savers, errand, settings, most, seed, anchors):
         """Now and then an arrival: the saver's own state, its player elsewhere."""
         luck = np.random.default_rng(seed)
         if killed_at and tuple(seed[:2]) == killed_at:
@@ -397,7 +397,7 @@ def test_a_turn_costs_and_gives_what_the_roads_of_those_it_sends_cost(playing, m
     given, who_goes, trip = [], goals.who_goes, trips.trip
     sent = []
     monkeypatch.setattr(goals, "who_goes", lambda *args: sent.append(who_goes(*args)) or sent[-1])
-    monkeypatch.setattr(trips, "trip", lambda savers, errand, settings, most, seed: given.append((savers, most)) or trip(savers, errand, settings, most, seed))
+    monkeypatch.setattr(trips, "trip", lambda savers, errand, settings, most, *rest: given.append((savers, most)) or trip(savers, errand, settings, most, *rest))
     chunk(explorer, 0)
     first = sent[0]
     assert [savers for savers, _ in given[:goals.TRIPS]] == [[one.saver] for one in first]
@@ -412,7 +412,7 @@ def test_only_at_a_lock_a_trip_presses_what_spends(kind, kit, playing, monkeypat
     leg = lambda way: goals.Leg({AT: way.needs[AT]}, {AT: way.cards[-1].end}, (Card(kind, way.needs[AT], way.cards[-1].end, {}, {}, {}, 1, 1),))
     monkeypatch.setattr(goals, "legs", lambda way: [leg(way)])
     monkeypatch.setattr(goals, "sparing", lambda *_: "what it brings")
-    monkeypatch.setattr(trips, "trip", lambda savers, errand, settings, most, seed: kits.add((settings.skills, settings.spared)) or trips.Trip(1, {}, {}, {}, None, []))
+    monkeypatch.setattr(trips, "trip", lambda savers, errand, settings, *_: kits.add((settings.skills, settings.spared)) or trips.Trip(1, {}, {}, {}, None, []))
     monkeypatch.setattr(goals, "who_goes", lambda archive, *_: [goals.Going(goals.saver_of(archive, 0), 1)])
     chunk(explorer, 0)
     assert kits == {kit}
@@ -422,7 +422,7 @@ def test_a_leg_gets_its_own_price_when_those_before_it_ate_the_turn(playing, mon
     """Who came to a red door got 0.1M frames a trip there, what the road had left (Dec 24)."""
     explorer, _, chunk = playing(1)
     given, legs = [], goals.legs
-    def all_eaten(savers, errand, settings, most, seed):
+    def all_eaten(savers, errand, settings, most, seed, anchors):
         given.append(most)
         arrival = savers[0]._replace(place=("scroll", 7, 0, 28, 0), line=bytes([1]))
         return trips.Trip(1, {trips.Step(savers[0].stand, errand.goal, None, ()): int(most) + 1}, {}, {}, arrival, [])
@@ -477,7 +477,7 @@ def test_a_game_won_on_a_trip_ends_the_run(before, playing, monkeypatch, tmp_pat
     if before:
         assert archive.offer(("beaten",), archive.state(0), archive.holdings[0], 0, path=archive.paths[0], position=(0, 0))
     legs_walked = []
-    def won(savers, errand, settings, most, seed):
+    def won(savers, errand, settings, most, seed, anchors):
         legs_walked.append(seed[:2])
         saver = savers[0]._replace(place=("beaten",), line=b"")
         return trips.Trip(1, {trips.Step(saver.stand, errand.goal, None, ()): FRAMES}, {}, {}, saver, [])
