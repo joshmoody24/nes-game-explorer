@@ -10,6 +10,13 @@ move to the bottom with the date.
 
 Each moved code without changing how a run plays or what it keeps. Josh needn't approve them beforehand; they stay here until he has seen them.
 
+- **Dec 24: the explorer can play a second console, one we made up, and everything true of the NES alone now sits in one file (`nes.py`).** The tiny game runs on both, and the tests let the real explorer beat it on both.
+  - *Why:* a made-up machine with 64 bytes of memory, six buttons and no scrolling shows what we had quietly taken from the NES. `console.py` lists what a console must answer.
+  - *Nothing changes for NES games:* same play (refA, refB).
+  - *Mended in review:* as sent in, a frozen game with only a clock still running could have counted as beaten, and races against older commits would have crashed. A test holds each now.
+- **Dec 24: the first piece of Rust (`news.rs`, 139 lines).** It answers one question after every step: which bytes of memory changed, and which hold a value this worker never saw? Everything decided from that stays in Python.
+  - *Speed:* in the review the same tries on the tiny game took a tenth to a third less time (three cases, one run each). Play is the same (refA, refB).
+  - *To know:* a shell opened before today lacks the library; the program then stops and says to restart it. (Until the next landing it only says `KeyError: 'NEWS'`.)
 - **Dec 24: new runs find the player by a push (your yes).** Buttons make a short list of bytes, then each is pushed a little in throwaway copies, and the one the others follow is the player. New Zelda and Mario runs start with other bytes than before, Metroid's are the same; older runs go on with their own, so for those the old way of looking stays in the code. The mend height-ties is dropped.
 - **Dec 24: a tiny NES game of our own is on main (`tiny/`), and the tests let the real explorer beat it from power-on to its ending.** Twelve rooms, two bosses, boots, a door that takes shots. The pictures and the code are ours and no ROM is stored; it is built when needed.
   - *See it:* `/home/josh/metroid-work/little-game/little-game.mp4` (3.5 minutes) and `map.png` beside it.
