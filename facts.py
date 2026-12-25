@@ -695,7 +695,7 @@ class Dream(NamedTuple):
     at_frames: int
     room: tuple
     tried: int  # the crowd's tries begun there until then
-    found: tuple  # ((byte that won when set low, ((byte, value) its wins left for good, how often), wins, of tries), ...)
+    found: tuple  # weak.Weakness without its room, ...
     frames: int
 
 

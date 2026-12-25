@@ -30,24 +30,24 @@ UNTOUCHED = 100  # tries that show which bytes only go down: what they do first 
 class Weakness(NamedTuple):
     room: tuple
     byte: int
-    marks: tuple  # ((byte, value) that every win left for good, how often)
+    marks: tuple  # ((byte, bits, what they became) that every win left for good, how often)
     wins: int
     tries: int
 
 
 class Known(NamedTuple):
     """What the run's saves say of each byte of memory."""
-    still: np.ndarray  # it held one value in all of them
-    value: np.ndarray  # that value
+    still: np.ndarray  # its bits that were the same in all of them: one byte can hold the deaths of several bosses, and must go on counting after the first
+    value: np.ndarray  # what they were
     most: dict  # byte of a supply -> the most of it any save holds
 
 
 def known(archive, live):
     emulator = workers.emulator()
     first = emulator.memory(archive.state(live[0])).copy()
-    still = np.ones(len(first), bool)
+    still = np.full(len(first), 255, np.uint8)
     for i in live[1:]:
-        still &= emulator.memory(archive.state(i)) == first
+        still &= ~(emulator.memory(archive.state(i)) ^ first)
     listed = hoard.entries(archive.hoard_list)
     held = np.array([archive.holdings[i] for i in live]).max(0)
     return Known(still, first, {hoard.byte(entry): int(hoard.amount(entry, held[k])) for k, entry in enumerate(listed) if "&" not in str(entry)})
@@ -67,25 +67,25 @@ def press(buttons):
 
 
 def marks_left(state, changes, luck_seed, still, value):
-    """{byte: value} of what changed for good though it never had, in a try from state with changes; without what the same copy left alone comes to."""
+    """{(byte, bits that flipped, what they are now)} of what changed for good though it never had, in a try from state with changes; without what the same copy left alone comes to."""
     emulator, luck, start = workers.emulator(), np.random.default_rng(luck_seed), poked(state, changes)
     emulator.load(start)
     press(even_odds(luck, dreams.STEPS))
     memory = emulator.memory().copy()
-    new = still & (memory != value)
-    new[list(changes)] = False
+    new = still & (memory ^ value)
+    new[list(changes)] = 0
     for _ in range(2):
         if not new.any():
-            return {}
+            return set()
         press(even_odds(luck, LOOK))
-        new &= emulator.memory() == memory
+        new &= ~(emulator.memory() ^ memory)
     if new.any() and probe_input(emulator, emulator.save())[0] <= game.current().frozen_diff:  # a game over, an ending: she can't go on from it
-        return {}
+        return set()
     if new.any():
         emulator.load(start)
         press([0] * (dreams.STEPS + 2 * LOOK))
-        new &= emulator.memory() != memory
-    return {int(byte): int(memory[byte]) for byte in np.flatnonzero(new)}
+        new &= emulator.memory() ^ memory
+    return {(int(byte), int(new[byte]), int(memory[byte] & new[byte])) for byte in np.flatnonzero(new)}
 
 
 def weaknesses(known, seed, asked):
@@ -95,7 +95,7 @@ def weaknesses(known, seed, asked):
     began = emulator.frames_run
     strong = [poked(state, known.most) for state in states]
     copies = [copy for pair in zip(states, strong) for copy in pair]
-    still, falls, rises = known.still.copy(), np.zeros(len(known.still), bool), np.zeros(len(known.still), bool)
+    still, falls, rises = known.still.copy(), *np.zeros((2, len(known.still)), bool)
     for k in range(UNTOUCHED):
         emulator.load(copies[k % len(copies)])
         first, unmoved = emulator.memory().copy(), np.ones(len(still), bool)
@@ -105,7 +105,7 @@ def weaknesses(known, seed, asked):
             falls |= unmoved & (memory < first)
             rises |= unmoved & (memory > first)
             unmoved &= memory == first
-        still &= emulator.memory() == known.value
+        still &= ~(emulator.memory() ^ known.value)
     memories = np.stack([emulator.memory(copy).copy() for copy in copies])
     candidates = np.flatnonzero(falls & ~rises & (memories > 1).any(0))
     found = {}  # byte -> a Weakness, or None: it didn't win alone
@@ -115,7 +115,7 @@ def weaknesses(known, seed, asked):
             left = lambda part: marks_left(state, dict.fromkeys(map(int, part), 1), luck_seed, still, known.value)
             if not (won := left(group)):
                 continue
-            for byte in dreams.least_part(group.tolist(), lambda part: bool(left(part).items() & won.items())):
+            for byte in dreams.least_part(group.tolist(), lambda part: bool(left(part) & won)):
                 if byte not in found:
                     found[byte] = alone(room, byte, copies, luck, still, known.value)
     return [weakness for weakness in found.values() if weakness], len(candidates), emulator.frames_run - began
@@ -126,7 +126,7 @@ def alone(room, byte, copies, luck, still, value):
     marks, wins = Counter(), 0
     for tries in range(1, UNTOUCHED + 1):
         left = marks_left(copies[luck.integers(len(copies))], {byte: 1}, int(luck.integers(1 << 30)), still, value)
-        marks.update(left.items())
+        marks.update(left)
         if (wins := wins + bool(left)) >= WINS:
             always = tuple((mark, times) for mark, times in marks.items() if times == wins)
             return Weakness(room, byte, always, wins, tries) if always else None
@@ -163,7 +163,7 @@ def take_turn(archive, asked, frames_a_try, seed, map_, say):
     rows = []
     for (room, _), (found, candidates, frames) in zip(asked_now, map_(functools.partial(weaknesses, everybody, seed), asked_now)):
         rows.append({"room": room, "tried": rooms[room], "found": [one[1:] for one in found], "frames": frames})
-        say(f"{places_words(room)}: {candidates} bytes set low, {frames / 1e6:.2f}M frames; " + ("; ".join(f"byte {one.byte} wins {one.wins} of {one.tries}, leaves {dict(one.marks[:3])}" for one in found) or "nothing"))
+        say(f"{places_words(room)}: {candidates} bytes set low, {frames / 1e6:.2f}M frames; " + ("; ".join(f"byte {one.byte} wins {one.wins} of {one.tries}, leaves {[mark for mark, _ in one.marks[:3]]}" for one in found) or "nothing"))
     return rows
 
 
@@ -184,5 +184,5 @@ def levels(archive, asked):
     emulator, open_marks = workers.emulator(), {mark for _, _, mark in events}
     for i in np.flatnonzero(archive.active.view()).tolist() if open_marks else ():
         memory = emulator.memory(archive.state(i))
-        open_marks = {(byte, value) for byte, value in open_marks if memory[byte] != value}
+        open_marks = {(byte, bits, now) for byte, bits, now in open_marks if memory[byte] & bits != now}
     return " ".join(sorted({f"{room[1]},{room[2]}:{byte}" for room, byte, mark in events if mark in open_marks}))
