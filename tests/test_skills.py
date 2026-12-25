@@ -45,6 +45,21 @@ def test_a_skill_reads_back_as_it_was_written(text):
     assert skills.written(skills.read(text)[0]) == text
 
 
+@pytest.mark.parametrize("button, before, gun_on, left", [
+    (("LEFT", "B"), (), 1, ("LEFT",)), (("B",), (), 0, ("B",)), (("RIGHT", "B"), (("SELECT",),), 0, ("RIGHT",)), (("SELECT",), (), 1, ("SELECT",)), (("START",), (), 1, ("START",))])
+def test_a_spared_skill_is_never_pressed_to_its_end_and_all_else_is(button, before, gun_on, left):
+    memory = np.zeros(300, np.uint8)
+    memory[270] = gun_on
+    press = skills.spared([FIRES], PRESSES.index(button_mask(*button)), [PRESSES.index(button_mask(*one)) for one in before], memory)
+    assert PRESSES[press] == button_mask(*left)
+
+
+def test_every_press_has_one_without_what_a_spared_piece_ends_with():
+    for piece in ("B", "A", "LEFT", "RIGHT+A"):
+        for press in range(len(PRESSES)):
+            skills.spared(skills.read(piece), press, [], np.zeros(300, np.uint8))
+
+
 HABIT = 6
 
 

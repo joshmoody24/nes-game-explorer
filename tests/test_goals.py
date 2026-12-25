@@ -16,6 +16,7 @@ import edges
 import facts
 import go_explore
 import goals
+import learned_skills
 import places
 import plan
 import replay
@@ -23,6 +24,7 @@ import roads
 import states
 import trips
 import workers
+from explorers import Settings
 from archive import Archive
 from cards import AT, Card
 from emulator import button_mask
@@ -130,6 +132,11 @@ def test_the_crowd_chooses_no_arrival(playing):
     assert kept and not kept & begun_from
 
 
+def test_a_trip_spares_what_it_is_to_bring_and_nothing_else():
+    leg = goals.Leg({cards.AT: None, "100": 5}, {cards.AT: None, "100": 5, "7&1": 1}, ())
+    assert goals.sparing(leg, {100: "SELECT,B", 7: "A", 263: "LEFT", 5: ""}) == "SELECT,B;A"
+
+
 def test_without_the_option_no_turn_is_taken(playing, monkeypatch):
     explorer, connection, _ = playing(1)
     monkeypatch.setattr(goals, "take_turn", None)
@@ -143,7 +150,7 @@ def test_an_action_learned_with_goals_is_the_trips_and_the_crowd_plays_as_withou
     explorer, connection, _ = playing(1)
     file, told, crowd, made = str(connection.execute("PRAGMA database_list").fetchone()[2]), [], [], go_explore.Explorers
     monkeypatch.setattr(go_explore, "relearn_skills", lambda archive, explorers, asked, known, rng, note: note("100", "SELECT,B") or {"100": "SELECT,B"})
-    monkeypatch.setattr(goals, "take_turn", lambda archive, settings, *_: told.append(settings.skills) or (0, ()))
+    monkeypatch.setattr(goals, "take_turn", lambda archive, settings, spends, *_: told.append(learned_skills.together(spends)) or (0, ()))
     monkeypatch.setattr(go_explore, "Explorers", lambda count, settings, seed: crowd.append((settings.skills, made(count, settings, seed))) or crowd[-1][1])
     for number in range(2):
         go_explore.take_order(explorer, ["x", "--segments", "3", "--workers", "2", "--run-id", "1", "--resume", "1", "--chunk", str(number), "--facts", file, "--goals", *also])
@@ -179,7 +186,7 @@ def test_neither_walking_nor_asking_nor_the_crowd_starves_another(walking, askin
     for _ in range(100):
         made.frames += 10
         walks = moves["walks"]
-        spent, _ = goals.take_turn(None, None, made, heard, None, None, lambda *_: None)
+        spent, _ = goals.take_turn(None, Settings(), {}, made, heard, None, None, lambda *_: None)
         made.frames += spent
         if spent:
             made.questions.append(asked_at(made.frames, asking_))

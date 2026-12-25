@@ -15,6 +15,7 @@ import asking
 import cards
 import controls
 import hoard
+import learned_skills
 import marks
 import places
 import plan
@@ -55,13 +56,14 @@ class Leg(NamedTuple):
         return self.cards[-1]
 
 
-def take_turn(archive, settings, made, say, map_, arrived, note):
+def take_turn(archive, settings, spends, made, say, map_, arrived, note):
     """
-    Lets the crowd play on, asks, or walks the cheapest way, by what each costs. made: the plan.Plan of now. say(line); arrived(segment, frames): keeps one arrival, its frames counted from the
+    Lets the crowd play on, asks, or walks the cheapest way, by what each costs. spends: {byte: the skill that spends it, "" or None} (learned_skills.py). made: the plan.Plan of now. say(line); arrived(segment, frames): keeps one arrival, its frames counted from the
     turn's start; note(table, row, frames): keeps a row of "trip_steps" (facts.TripStep) or "questions" (facts.Question) as {column: value}. Returns (frames played, what was picked up on the way).
     """
     for line in made.text():
         say(line)
+    armed = dataclasses.replace(settings, skills=learned_skills.together(spends))
     planned = cheapest_turn(archive, settings, made)
     costs, waits = {"walking": planned.cost if planned else math.inf, "asking": asking.price(archive, made.questions)}, crowds_waits(made)
     clocks = ", ".join(f"{move} costs {said_price(cost)} and waits since {plan.millions(waits[move])}" for move, cost in costs.items())
@@ -71,7 +73,7 @@ def take_turn(archive, settings, made, say, map_, arrived, note):
         return 0, ()
     if max(due, key=lambda move: (waits[move], -costs[move])) == "asking":  # not just the cheaper: it can be due at every chunk's start, and the other never comes
         say(f"NEXT  asking what would let her out of the rooms beside unknown ground: {clocks}")
-        rows = asking.play(archive, settings, made.questions, costs["asking"], map_, say)
+        rows = asking.play(archive, armed, made.questions, costs["asking"], map_, say)
         spent = sum(row["frames"] + row["frames_without"] for row in rows)
         for row in rows:
             note("questions", row, spent)
@@ -89,9 +91,9 @@ def take_turn(archive, settings, made, say, map_, arrived, note):
             break
         errand, played = with_old_roads(errand, archive, settings, leg, map_)
         spent += played
-        skills = settings.skills if leg.card.kind == "lock" else ""  # on the road they'd spend what the lock asks for
+        kit = armed if leg.card.kind == "lock" else dataclasses.replace(settings, spared=sparing(leg, spends))
         pace = (cost - spent) / sum(one.price for one in going)  # a turn takes what the crowd played for it, whichever leg needs it
-        play = functools.partial(play_one, errand, dataclasses.replace(settings, skills=skills), pace)
+        play = functools.partial(play_one, errand, kit, pace)
         came = [really_played(archive, trip, say) for trip in map_(play, going, [(turn, number, k) for k in range(TRIPS)])]
         before, spent = spent, spent + sum(sum(trip.frames.values()) for trip in came)
         acquired |= {pair for trip in came for pair in trip.acquired}
@@ -110,6 +112,12 @@ def take_turn(archive, settings, made, say, map_, arrived, note):
 
 def said_price(frames):
     return plan.millions(frames) if math.isfinite(frames) else "can't be begun"
+
+
+def sparing(leg, spends):
+    """The skills that spend what the leg is to bring. Random buttons shot 4 missiles to 0 on the way to a red door (Dec 24)."""
+    brought = {thing.partition("&")[0] for thing in cards.without_room(leg.after)}
+    return learned_skills.together({byte: skill for byte, skill in spends.items() if str(byte) in brought})
 
 
 def play_one(errand, settings, pace, one, seed):

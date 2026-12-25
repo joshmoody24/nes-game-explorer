@@ -866,7 +866,7 @@ def explore_chunk(explorer, args, run_dir):
             kept, = take_in(archive, emulator, settings, segment, lambda save: keep_note(save, None))
             return archive.rows[kept.index]
         with explorers.spare() as pool:
-            frames, brought = goals.take_turn(archive, dataclasses.replace(settings, skills=learned_skills.together(known_skills)), plan.of_run(connection, run, archive),
+            frames, brought = goals.take_turn(archive, settings, known_skills, plan.of_run(connection, run, archive),
                                               lambda line: print(f"goals: {line}", file=sys.stderr, flush=True), pool.map, arrived, journal.of_goals)
         pending |= set(brought)
         journal.taken(frames)
