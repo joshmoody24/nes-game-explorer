@@ -134,14 +134,15 @@ def explore(code, settings, folder, chunk, run_id):
 
 
 def translate(code, sha, state, state_path):
-    """Between chunks, when no worker is up: the ROM's machine code for the run's code, if it isn't there. Code whose try failed, or took the
-    whole run down (noted before it begins), isn't tried again: the interpreter plays."""
+    """Between chunks, when no worker is up: the ROM's machine code for the run's code, if it isn't there. Code whose try failed isn't tried again: the
+    interpreter plays. One that was cut short, this program with it (noted before it begins), has a second: twice, and it is what takes the run down."""
     if state.get("not_translated") == sha or not (code / "translated").exists():
         return
-    noted(state, state_path, not_translated=sha)
+    noted(state, state_path, **{"not_translated" if state.get("translating") == sha else "translating": sha})
     if subprocess.run([sys.executable, "-m", "translated.build"], cwd=code, check=False).returncode == 0:
-        noted(state, state_path, not_translated=None)
+        noted(state, state_path, translating=None, not_translated=None)
     else:
+        noted(state, state_path, translating=None, not_translated=sha)
         print(f"[{sha}] the ROM couldn't be translated: the interpreter plays, several times slower", flush=True)
 
 

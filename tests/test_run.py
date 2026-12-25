@@ -355,7 +355,7 @@ def test_programs_that_run_numpy_set_its_threads_before_anything_else_is_importe
 
 def test_a_rom_is_translated_before_a_chunk_and_a_try_that_failed_is_not_repeated(tmp_path, monkeypatch, capsys):
     tries, state, file = [], {}, tmp_path / "state.json"
-    ends = lambda status: monkeypatch.setattr(run.subprocess, "run", lambda *words, **how: (tries.append(json.loads(file.read_text())["not_translated"]), subprocess.CompletedProcess(words, status))[1])
+    ends = lambda status: monkeypatch.setattr(run.subprocess, "run", lambda *words, **how: (tries.append(json.loads(file.read_text())["translating"]), subprocess.CompletedProcess(words, status))[1])
     ends(0)
     run.translate(tmp_path, "old", state, file)  # code from before translated/
     assert not tries
@@ -369,3 +369,21 @@ def test_a_rom_is_translated_before_a_chunk_and_a_try_that_failed_is_not_repeate
     ends(0)
     run.translate(tmp_path, "c", state, file)  # other code has a try of its own
     assert tries[-1] == "c" and json.loads(file.read_text())["not_translated"] is None
+
+
+def test_a_translation_cut_short_has_a_second_try_and_no_third(tmp_path, monkeypatch):
+    """Killed while it translated, a run left its later chunks to the slow interpreter for good. Twice looks like the translation's own doing."""
+    (tmp_path / "translated").mkdir()
+    tries, file = [], tmp_path / "state.json"
+    def killed(*words, **how):
+        tries.append(words)
+        raise KeyboardInterrupt
+    monkeypatch.setattr(run.subprocess, "run", killed)
+    for left in ({}, None):
+        with pytest.raises(KeyboardInterrupt):
+            run.translate(tmp_path, "a", json.loads(file.read_text()) if left is None else left, file)
+    run.translate(tmp_path, "a", json.loads(file.read_text()), file)
+    assert len(tries) == 2
+    monkeypatch.setattr(run.subprocess, "run", lambda *words, **how: tries.append(words) or subprocess.CompletedProcess(words, 0))
+    run.translate(tmp_path, "b", state := json.loads(file.read_text()), file)
+    assert len(tries) == 3 and state["not_translated"] is state["translating"] is None
