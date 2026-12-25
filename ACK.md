@@ -10,6 +10,7 @@ move to the bottom with the date.
 
 Each moved code without changing how a run plays or what it keeps. Josh needn't approve them beforehand; they stay here until he has seen them.
 
+- **Dec 25: a run no longer mistakes its own code for older code.** It noted its commit by git's short name, and git makes that name a letter longer when the repo grows. After a fetch a run on the thinkpad refused its own commit as "older than the code it last ran" and crashed four times. Now it notes and compares the whole name; short names noted before still count. Play is unchanged.
 - **Dec 25: the main process does less work for each try, so big runs go faster; and seven faults found by the night's code review are mended.** How plain runs play and what they keep is the same (refA, refB).
   - *Faster:* 8% more frames a second with 8 workers, 17% with 19 (whole F4 runs of 60 s, three turns, measured by its builder before it was merged with the translated code). It says to all workers at once what it used to say to each, and looks things up once.
   - *Trials were broken since Dec 24:* every fork of `trial` crashed at its first try, because the main process handed over one thing more than the trial's watch took. No test saw it. Now one does.
