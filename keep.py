@@ -28,7 +28,8 @@ def beats(a, b):
 HEALTHIEST = "healthiest"  # OR3's: the place's one healthiest save
 NESTED_ITEMS = "healthiest of nested items"  # until Dec 23; one healthiest save per line of item sets: OR3's Ice Beam save lost to a High Jump save, Ice gone for 1.4B frames
 HIGHER_COUNTERS = "healthiest of nested items, a higher counter being more"  # saves with Ridley dead, their missile room up from 10 to 85, tied on items and lost their places to junk
-RULE = HIGHER_COUNTERS  # the one new saves are kept by; the others are only for replaying older runs
+STRONGER_STAYS = "healthiest of nested items, one with more proven supplies staying beside one with more items"  # weak saves that had opened Tourian's red door kept every strong one from its place
+RULE = STRONGER_STAYS  # the one new saves are kept by; the others are only for replaying older runs
 
 
 def health(visit, hoard_list, rule):
@@ -36,7 +37,7 @@ def health(visit, hoard_list, rule):
     holding strictly more comes first (older rules only counted them), then the proven supplies all told (hoard.PROVEN: none
     without --proven-health), then the spendables all told (Josh, Dec 18)."""
     items = hoard.items_held(visit.holdings, hoard_list)
-    held = sum(value for _, value in items) if rule == HIGHER_COUNTERS else len(items)
+    held = sum(value for _, value in items) if rule in (HIGHER_COUNTERS, STRONGER_STAYS) else len(items)
     told = lambda entries: sum(visit.holdings[k] for k, _ in entries)
     return held, told(hoard.proven_entries(hoard_list)), told(hoard.spendable_entries(hoard_list))
 
@@ -52,7 +53,7 @@ def rule_of(policy):
     replayed by another it would lose saves the run kept. OR3 noted its rule as one_per_place without records."""
     one_healthiest = policy.get("one_per_place") and policy.get("records") is False
     rule = policy.get("keep_rule", HEALTHIEST if one_healthiest else "every save none beats")
-    if rule not in (HEALTHIEST, NESTED_ITEMS, HIGHER_COUNTERS):
+    if rule not in (HEALTHIEST, NESTED_ITEMS, HIGHER_COUNTERS, STRONGER_STAYS):
         raise SystemExit(f"this run kept saves by a rule this code no longer has ({rule}): resume or fork it with the commit its "
                          f"chunks ran (chunk_codes in its facts, or runs.code), whose dev shell it needs too. Code from before Dec 22 can't read packed "
                          f"facts: write them back first (python pack_facts.py --unpack). Or, unless it used --fight-progress, start a new run from "
@@ -68,11 +69,21 @@ def holds_every_item(a, b, hoard_list):
 
 def rivals(rule, visit, visits, hoard_list):
     """Which of visits (the saves at its place) visit competes with under rule: all of them (HEALTHIEST), or those whose
-    items it holds all of or that hold all of its own. Saves with items neither way don't compete: both are kept."""
+    items it holds all of or that hold all of its own. Saves with items neither way don't compete: both are kept. Nor, under
+    STRONGER_STAYS, does one with more items compete with one with more proven supplies."""
     if rule == HEALTHIEST:
         return list(range(len(visits)))
-    return [i for i, old in enumerate(visits) if holds_every_item(visit.holdings, old.holdings, hoard_list)
-            or holds_every_item(old.holdings, visit.holdings, hoard_list)]
+    nested = [i for i, old in enumerate(visits) if holds_every_item(visit.holdings, old.holdings, hoard_list)
+              or holds_every_item(old.holdings, visit.holdings, hoard_list)]
+    if rule != STRONGER_STAYS:
+        return nested
+    return [i for i in nested if not trades_items_for_supplies(visit, visits[i], hoard_list, rule)]
+
+
+def trades_items_for_supplies(a, b, hoard_list, rule):
+    """Whether one of visits a and b holds more items and the other more proven supplies."""
+    (items, supplies, _), (other_items, other_supplies, _) = health(a, hoard_list, rule), health(b, hoard_list, rule)
+    return (items - other_items) * (supplies - other_supplies) < 0
 
 
 def contest(rule, visit, visits, hoard_list):

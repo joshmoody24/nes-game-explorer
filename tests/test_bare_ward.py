@@ -53,7 +53,7 @@ def test_what_is_proven_comes_before_what_is_merely_counted_and_that_breaks_ties
     armed, unarmed = (25, 10, 0, 0), (24, 4, 128, 0)
     assert a.offer(SPOT, b"", armed) == "new" and a.offer(SPOT, b"", unarmed) is None
     assert a.offer(SPOT, b"", (25, 10, 1, 0)) == "better"  # as much of what is proven: the rest decides
-    assert a.offer(SPOT, b"", (0, 0, 0, 1)) == "new" and len(a.index[SPOT]) == 1  # an item still outranks it
+    assert a.offer(SPOT, b"", (0, 0, 0, 1)) == "new" and len(a.index[SPOT]) == 2  # more items, fewer proven supplies: both stay (keep.STRONGER_STAYS)
     unmarked = Archive(states=Store(None), hoard_list="263,4217,1052,4216&1")
     assert unmarked.offer(SPOT, b"", armed) == "new" and unmarked.offer(SPOT, b"", unarmed) == "better"
 

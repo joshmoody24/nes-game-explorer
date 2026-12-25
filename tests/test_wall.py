@@ -70,6 +70,17 @@ def test_a_strong_save_turned_away_for_five_missiles_of_room_says_so():
     assert "more proven supplies" in beaten_by(keep.RULE, visit(56, 1, 95), [visit(3, 90, 95)], marked)
 
 
+def test_a_stronger_save_stays_beside_one_with_more_items():
+    """Weak saves that had opened Tourian's red door kept every strong one out of its place (Dec 25)."""
+    marked, visit = "263+,4217+,4218&255", lambda *holdings: keep.Visit(holdings, 1, 0)
+    strong, weak, weaker = visit(35, 64, 95), visit(3, 47, 100), visit(1, 47, 95)
+    contested = lambda new, old: keep.contest(keep.STRONGER_STAYS, new, [old], marked)
+    assert contested(strong, weak) == contested(weak, strong) == (False, [])
+    assert keep.contest(keep.HIGHER_COUNTERS, strong, [weak], marked)[0]
+    assert contested(visit(35, 64, 100), strong) == contested(weak, weaker) == (False, [0])
+    assert contested(weaker, weak)[0]
+
+
 def test_the_background_notes_what_changes_where_it_was_seen_and_nothing_after_a_redraw():
     def table(*opened):
         tiles = np.ones(2048, np.uint8)
