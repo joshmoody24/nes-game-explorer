@@ -112,17 +112,18 @@ def weaknesses(known, seed, asked):
     found = {}  # byte -> a Weakness, or None: it didn't win alone
     for _ in range(PASSES if len(candidates) else 0):
         for group in np.array_split(luck.permutation(candidates), max(1, round(len(candidates) / TOGETHER))):
-            state, luck_seed = copies[luck.integers(len(copies))], int(luck.integers(1 << 30))
+            drawn, luck_seed = luck.integers(len(copies)), int(luck.integers(1 << 30))
+            state, of_its_kind = copies[drawn], copies[drawn % 2::2]  # as it is, or strong: a boss behind a door that ate every shot falls to the strong alone
             left = lambda part: marks_left(state, dict.fromkeys(map(int, part), 1), luck_seed, still, known.value)
             if not (won := left(group)):
                 continue
             for byte in dreams.least_part(group.tolist(), lambda part: bool(left(part) & won)):
                 if byte not in found:
-                    found[byte] = alone(room, byte, copies, luck, still, known.value)
+                    found[byte] = alone(room, byte, of_its_kind, luck, still, known.value)
     return [weakness for weakness in found.values() if weakness], len(candidates), emulator.frames_run - began
 
 
-def alone(room, byte, copies, luck, still, value):
+def alone(room, byte, of_its_kind, luck, still, value):
     """byte's Weakness if it wins by itself."""
     marks, wins = Counter(), 0
     for tries in range(1, UNTOUCHED + 1):
