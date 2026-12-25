@@ -212,7 +212,7 @@ def to_ask(archive, stood_in):
 
 def ask(archive, settings, stood_in, seed, most_frames, map_=map, say=print, earlier={}):
     """The rows (facts.Question's fields) of asking the archive's rooms, the likely cheapest answer first, until another batch could go over most_frames; answers may
-    take as many again, and no loan is asked that could go over that. All frames played are in them. earlier: {room: what its last asking left}."""
+    take as many again, and no loan is asked that could go over that (what somebody who got there needed is found on top). All frames played are in them. earlier: {room: what its last asking left}."""
     live = np.flatnonzero(archive.active.view())
     if not len(live):
         raise ValueError("no live save to ask")

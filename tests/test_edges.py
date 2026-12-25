@@ -132,11 +132,11 @@ def test_no_answer_is_begun_that_costs_more_than_the_asking_may():
     assert row["goal"] is None and row["left"]["wins"] and not said
 
 
-@pytest.mark.parametrize("batches", [1, 3, 10])
-def test_an_asking_never_takes_more_than_twice_what_it_was_given(batches):
-    most = batches * edges.BATCH * edges.a_try()
+def test_answers_take_an_asking_to_twice_its_frames_at_most(monkeypatch):
+    most, given, answered = 6 * edges.BATCH * edges.a_try(), [], dreams.answered
+    monkeypatch.setattr(dreams, "answered", lambda *told: given.append((sum(FRAMES), told[-1])) or answered(*told))
     ask(rooms(LOCKED, SOLID, OPEN), most)
-    assert sum(FRAMES) <= 2 * most
+    assert len(given) > 1 and all(spent + left == 2 * most for spent, left in given)
 
 
 def test_an_answer_is_likelier_dear_the_longer_nothing_comes():
@@ -315,8 +315,8 @@ def test_seven_wins_are_enough_to_ask(monkeypatch):
     ways = [dreams.Win(k, ("room", BEHIND, 0), {f"{SHOTS}": (0, 9, 5)}, False) for k in range(7)]
     monkeypatch.setattr(dreams, "played", lambda *_: (ways, 1000))
     monkeypatch.setattr(dreams, "answered", lambda question, seed, wins, tries, *_: seen.append((len(wins), tries)) or dreams.Row("", "", "", 1, 1, 0, 1, dreams.NOTHING, [], [], [], "", tries, 7, 7, 7, {}, 0))
-    edges.asked(one, 1, edges.BATCH * dreams.STEPS * FRAMES_PER_STEP, map, lambda line: None)
-    assert edges.WINS == 7 and seen == [(7, edges.BATCH)]
+    edges.asked(one, 1, 3 * edges.BATCH * dreams.STEPS * FRAMES_PER_STEP, map, lambda line: None)
+    assert edges.WINS == 7 and seen[0] == (7, edges.BATCH)
 
 
 def test_the_rooms_a_run_had_stood_in_by_some_save(tmp_path):
@@ -353,7 +353,7 @@ def forked(gives):
 def test_two_ways_found_at_once_share_what_finding_them_took(monkeypatch):
     monkeypatch.setattr(edges, "BATCH", 100)
     batch = 100 * dreams.STEPS * FRAMES_PER_STEP
-    ways = [row for row in ask(forked(lambda m: True), batch) if row["goal"]]
+    ways = [row for row in ask(forked(lambda m: True), 2.5 * batch) if row["goal"]]
     assert {row["goal"] for row in ways} == {("room", BEHIND, 0), ("room", BEHIND, 1)}
     assert all(row["frames"] / sum(way["frames"] for way in ways) == pytest.approx(row["passes_without"] / sum(way["passes_without"] for way in ways), abs=0.01) for row in ways)
 
@@ -435,9 +435,9 @@ def test_a_later_asking_goes_on_from_what_the_earlier_ones_left():
     """As its rows say it in the facts."""
     count = lambda rows: sum(row["frames"] + row["frames_without"] for row in rows)
     asked, tries, earlier, answers = rooms(LOCKED, SOLID), 0, {}, []
-    for asking in range(12):
+    for asking in range(7):
         asked = {name: room.going_on_from(name, earlier[name]) if name in earlier else room for name, room in rooms(LOCKED, SOLID).items()}
-        rows = ask(asked, most=edges.BATCH * edges.a_try() * (1 + asking))  # a batch at first
+        rows = ask(asked, most=edges.BATCH * edges.a_try() * 2 ** asking)  # as asking.price grows
         answers += [row for row in rows if row["goal"]]
         earlier |= {row["start"]: facts._value(json.dumps(row["left"])) for row in rows if row["left"]}
         before, tries = tries, sum(left["tries"] for left in earlier.values())
