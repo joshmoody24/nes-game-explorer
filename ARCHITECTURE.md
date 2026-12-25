@@ -33,6 +33,7 @@ True of the commit it sits in: whoever moves a decision changes this page with i
 | `facts.py`, `journal.py`, `replay.py` | what is written down, when, and the way back from it | why a save was kept or chosen |
 | `states.py`, `column.py`, `routes.py`, `shared_places.py`, `packed.py`, `replay_cache.py`, `memory_use.py` | how to hold all this in little memory, and how much it takes | the search |
 | `moment.py` | what a planner may do with a game: press, read memory, change it, ask where the player is | places' layout, saves, who asks |
+| `weak.py` | with `--dream`, at a chunk's start: which byte set low lets a room's saves change something for good (a boss's health), asked in throwaway copies; saves there are then kept by how low it is | the facts, the emulator's memory map |
 | `goals.py` | with `--goals`, a chunk's first turn: whether the crowd plays on, a lock is asked about or a way is walked, by whom, and what of it enters the run | the facts, the emulator's memory map |
 | `asking.py` | the goals' other turn: what asking (`edges.py`) costs next, and that it goes on from the run's own rows | who walks |
 | `roads.py` | what the saves that got to a room pressed, and from which places it leads there | who walks them, and why *(tested)* |

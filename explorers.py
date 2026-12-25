@@ -64,7 +64,7 @@ class Settings:
     skills: str = ""  # the skills learned so far (skills.py)
     levels: str = ""  # found by dreaming (weak.py), "x,y:byte ...": in that room of the run's map a place also says how low that byte is, so that who paid for a hit isn't pushed out by who holds more
 
-FOUND_IN_PLAY = ("hoard_list", "skills", "player_bytes", "player_y_screen", "player_x_scrolled")  # Settings a run finds by itself: no options
+FOUND_IN_PLAY = ("hoard_list", "skills", "levels", "player_bytes", "player_y_screen", "player_x_scrolled")  # Settings a run finds by itself: no options
 
 
 def place_of_state(emulator, state, settings):
