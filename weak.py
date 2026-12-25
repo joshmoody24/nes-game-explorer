@@ -17,7 +17,8 @@ import hoard
 import workers
 from controls import FRAMES_PER_STEP, actions
 from listening import probe_input
-from places import room_of
+from places import SCREEN, room_of
+from reckoning import Reckoning
 from supplies import even_odds
 
 LOOK = 75  # steps between looks at whether a change stays (~5 s), as in the boss rooms it was measured in (~/metroid-work/boss-alone)
@@ -99,13 +100,19 @@ def weaknesses(known, seed, asked):
     still, falls, rises = known.still.copy(), *np.zeros((2, len(known.still)), bool)
     for k in range(UNTOUCHED):
         emulator.load(copies[k % len(copies)])
+        camera = Reckoning(emulator, copies[k % len(copies)], (0, 0), {})
         first, unmoved = emulator.memory().copy(), np.ones(len(still), bool)
-        for button in even_odds(luck, dreams.STEPS):
+        fell, rose = np.zeros((2, len(still)), bool)
+        for button in [*even_odds(luck, dreams.STEPS), *[0] * LOOK]:  # the last ones finish a scroll to the next room that has begun
             press((button,))
+            camera.step(emulator.save())
             memory = emulator.memory()
-            falls |= unmoved & (memory < first)
-            rises |= unmoved & (memory > first)
+            fell |= unmoved & (memory < first)
+            rose |= unmoved & (memory > first)
             unmoved &= memory == first
+        rises |= rose
+        if all(abs(moved) < SCREEN / 2 for moved in camera.position):  # what falls as another room loads (its walls, its number) weakens nobody: set low it only opened walls to nowhere
+            falls |= fell
         still &= ~(emulator.memory() ^ known.value)
     memories = np.stack([emulator.memory(copy).copy() for copy in copies])
     candidates = np.flatnonzero(falls & ~rises & (memories > 1).any(0))
