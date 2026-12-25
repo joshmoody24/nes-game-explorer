@@ -5,6 +5,7 @@ import pickle
 from unittest.mock import MagicMock
 
 import numpy as np
+import pytest
 
 import explorers
 import shared_places
@@ -147,4 +148,25 @@ def test_a_worker_knows_what_the_log_said_when_its_task_was_sent(monkeypatch):
             pipes[k][1].send("done")
             assert crowd.finished() == [(k, "done")]
     finally:
+        crowd.close()
+
+
+@pytest.mark.parametrize("spare", [0, 1])
+def test_workers_leave_the_main_process_a_cpu_if_there_is_one_to_spare(spare):
+    mine = sorted(os.sched_getaffinity(0))
+    if len(mine) < 3:
+        pytest.skip("needs 3 CPUs")
+    os.sched_setaffinity(0, mine[:2 + spare])
+    crowd = explorers.Explorers(2, explorers.Settings(), seed=1)
+    try:
+        for worker in range(2):
+            crowd.send(worker, 0, open("cache/power-on.state", "rb").read(), 0, ("scroll", 0, 0, 0, 0), (0, 0), None, [])
+        played = 0
+        while played < 2:
+            played += len(crowd.finished())
+        threads = [int(thread) for pid in crowd.pids() for thread in os.listdir(f"/proc/{pid}/task")]
+        assert len(threads) > 2 and all(os.sched_getaffinity(thread) == set(mine[:2]) for thread in threads)
+        assert os.sched_getaffinity(0) == set(mine[:2 + spare])
+    finally:
+        os.sched_setaffinity(0, mine)
         crowd.close()

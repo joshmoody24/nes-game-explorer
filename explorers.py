@@ -281,12 +281,20 @@ def describe_finds(segment, emulator, settings):
                           for key, finds in segment.candidates.items() for state, length, held, position in finds]
 
 
-def worker(connection, settings, seed, index):
+def cpus_for(count):
+    """Where count workers may run: one CPU less than the main process, if it has one to spare. A worker that woke up pushed it off its CPU nearly once a try,
+    a fifth of its time at 8 workers (Dec 25); it isn't tied to the free one, in case somebody else uses that."""
+    mine = sorted(os.sched_getaffinity(0))
+    return mine[:-1] if len(mine) > count else mine
+
+
+def worker(connection, settings, seed, index, cpus):
     """
     Explores from the saves the main process sends. States travel raw both ways (the main process packs only the
     finds it keeps: states.py), and each find arrives already described (its look): reading them in the main process
     took a third of its time on a big archive while the workers waited.
     """
+    os.sched_setaffinity(0, cpus)
     emulator = switched_on(ROM)
     rng = np.random.default_rng([seed, index])  # by worker index, not pid, so a run can be reproduced exactly
     known, experience = shared_places.Known(), Experience()
@@ -341,7 +349,7 @@ class Explorers:
         self._listening = selectors.PollSelector()  # made once: multiprocessing's wait signs up every worker's pipe anew at each call
         for index, connection in enumerate(self._connections):
             self._listening.register(connection, selectors.EVENT_READ, index)
-        self._processes = [context.Process(target=worker, args=(worker_end, settings, seed, index), daemon=True)
+        self._processes = [context.Process(target=worker, args=(worker_end, settings, seed, index, cpus_for(count)), daemon=True)
                            for index, (_, worker_end) in enumerate(pipes)]
         for process in self._processes:
             process.start()
