@@ -52,10 +52,18 @@ def test_the_end_is_asked_about_only_after_a_quiet_last_step_where_no_try_waited
 
 
 def tried(steps, **options):
+    """A try that presses nothing."""
+    def presses():
+        while True:
+            yield 0
+    nothing = presses()
+    next(nothing)
     emulator = workers.emulator()
     start, settings = GAME.start_game(emulator), explorers.Settings(**options)
-    return explorers.explore(emulator, np.random.default_rng(0), settings, Known(), Experience(), 0, start, 0,
-                             explorers.place_of_state(emulator, start, settings), emulator.scroll(start), told=[0] * steps)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(explorers, "drawn_try", lambda *_: (steps, nothing))
+        return explorers.explore(emulator, np.random.default_rng(0), settings, Known(), Experience(), 0, start, 0,
+                                 explorers.place_of_state(emulator, start, settings), emulator.scroll(start))
 
 
 @pytest.mark.parametrize("waits", [True, False])

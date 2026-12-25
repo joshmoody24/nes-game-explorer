@@ -120,12 +120,17 @@ def unpacked(blob):
     if hasattr(code, "steps") and "steps" not in vars(archive):  # made before Dec 24: nobody counted
         archive.steps = code.steps
     elif hasattr(code, "steps"):
-        vars(archive.steps).update({name: vars(archive.steps).get(name, empty) for name, empty in vars(code.steps).items()})
+        vars(archive.steps).update({name: counted_as(vars(archive.steps).get(name, empty), empty) for name, empty in vars(code.steps).items()})
         for name in vars(archive.steps).keys() - vars(code.steps).keys():
             delattr(archive.steps, name)
     archive.respawned = held_as(archive.respawned, code.respawned)
     check_names(archive, code)
     return archive
+
+
+def counted_as(held, empty):
+    """What a start's steps held, in the type this code gives it: on Dec 24 a thing was only noted as done, which is once."""
+    return Counter({what: 1 if times is None else times for what, times in held.items()}) if isinstance(empty, Counter) else held
 
 
 def held_as(column, codes):
@@ -234,7 +239,7 @@ def cut_at(full, cut, run, frames):
         for table in (*WHEN, *(table for table in SMALL_TABLES if table != "tallies")):  # the tally is counted again (replayed)
             readable(full, run, table, frames)
             writable(cut, table)
-            limits = {WHEN.get(table, "at_frames"): f"<= {int(frames)}", "chunk": f"IS NULL OR chunk <= {chunk}"}  # told by hand: in none
+            limits = {WHEN.get(table, "at_frames"): f"<= {int(frames)}", "chunk": f"IS NULL OR chunk <= {chunk}"}  # none: from before its table noted it
             in_time = " AND ".join(f"({column} {limit})" for column, limit in limits.items() if column in facts.TABLES[table])
             copy_rows(full, cut, table, f"run = ? AND {in_time} ORDER BY rowid", (run,))
         cut.execute("UPDATE tries SET frames_at_end = NULL, new_places = NULL, died = NULL, found = NULL WHERE frames_at_end > ?", (frames,))

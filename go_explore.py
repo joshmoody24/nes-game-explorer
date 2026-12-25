@@ -56,7 +56,7 @@ from listening import NOTHING_SEEN, lasting_holdings, noted
 from news import brings
 import marks
 from nes import scroll_place
-from places import room_of
+from places import is_arrival, room_of
 import states
 import supplies
 from states import Store
@@ -262,7 +262,9 @@ def parse_arguments(argv=None):
             parser.add_argument(flag, type=type(setting.default), default=setting.default)
     parser.set_defaults(**dict.fromkeys(PLACED_BY))
     parser.add_argument("--serve", help="stay up after the chunk, keeping the archive in memory, and explore a chunk per order on this name (served.py)")
-    args = parser.parse_args(argv)
+    args, unknown = parser.parse_known_args(argv)
+    if unknown:
+        parser.error(f"unrecognized arguments: {' '.join(unknown)}{last_with(name.lstrip('-') for name in unknown)}")
     if args.proven_stays and args.supplies_stay:
         parser.error("--supplies-stay takes the place of --proven-stays: give one of them")
     if left_out := [name for name in PLACED_BY if getattr(args, name) is None]:
@@ -662,6 +664,7 @@ def started(args, settings):
         model = game_position.read(settings.game_position)
         archive.offer(place, start, lasting_holdings(emulator, start, settings), path=archive.routes.add(ROOT, b""),
                       position=model.position(emulator.view(start), emulator.scroll(start))[0] if model else emulator.scroll(start))
+    refuse_arrivals(archive)
     return Explorer(connection, emulator, settings, run, resumed_run, start, archive, conventions,
                     resume_seconds=resume_seconds, came_from=came_from), run_dir
 
@@ -791,8 +794,17 @@ def refuse_deleted(run, noted, names):
     """Refuses run, of policy noted, if any of these options of it is one this code no longer has."""
     choosable = {f.name for f in dataclasses.fields(Policy)}
     if gone := [f"--{name.replace('_', '-')} {'on' if noted.get(name) else 'off'}" for name in names if name not in choosable]:
-        raise SystemExit(f"run {run} ran with {', '.join(gone)}, which this code no longer has: resume or fork it with its pinned commit"
-                         + "".join(f", or with {LAST_WITH[name]}, the last with --{name}" for name in names if name in LAST_WITH))
+        raise SystemExit(f"run {run} ran with {', '.join(gone)}, which this code no longer has: resume or fork it with its pinned commit{last_with(names)}")
+
+
+def last_with(names):
+    return "".join(f"; {LAST_WITH[name]} is the last with --{name}" for name in names if name in LAST_WITH)
+
+
+def refuse_arrivals(archive):
+    """Where its trips put a save it stands alone: the crowd would begin there far too often."""
+    if any(map(is_arrival, archive.places.at(np.flatnonzero(archive.active.view())).tolist())):
+        raise SystemExit(f"these saves are from a run with --goals, some of them where its trips put them: go on from them with its pinned commit{last_with(['goals'])}")
 
 
 LAST_WITH = {"goals": "9e510fdd"}  # options deleted with what they did -> the last commit on main that has them

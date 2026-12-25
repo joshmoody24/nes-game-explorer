@@ -226,6 +226,31 @@ def test_a_start_cut_while_the_goal_explorer_was_there_opens_with_what_went_alon
     assert vars(starts.unpacked(blob).steps) == {"along": {("room", "7", True): 3}}
 
 
+def test_a_start_that_only_noted_what_was_done_counts_it_once_under_the_goal_explorers_code(monkeypatch):
+    """Cut on Dec 24 and left as it was, an arm of that code crashed at its first new room: a race opens each start with this file on the arm's modules."""
+    archive, store, now = Archive(states=None), states.Store(None), steps.Steps.__init__
+    archive.steps.did = {"a road": None, "another": 4}
+    blob = zstandard.ZstdCompressor().compress(pickle.dumps((archive, {"keys": store.keys, "alive": store.alive})))
+    monkeypatch.setattr(steps.Steps, "__init__", lambda self: now(self) or setattr(self, "did", Counter()))
+    did = starts.unpacked(blob).steps.did
+    did["a new one"] += 1
+    assert did == {"a road": 1, "another": 4, "a new one": 1}
+
+
+@pytest.mark.slow
+def test_a_fork_of_a_goal_run_is_refused_before_it_plays(run, tmp_path, monkeypatch):
+    """A fork has a run of its own, whose policy says nothing of --goals."""
+    file, run = run
+    shutil.copy(file, tmp_path / "facts.sqlite")
+    archive = Archive(states=states.Store(None))
+    archive.offer(("arrived", 0, 1, ("room", 1, 0)), b"state", ())
+    monkeypatch.setattr(go_explore, "resumed", lambda *_, fork=None: archive)
+    monkeypatch.setattr(go_explore, "check_places", lambda *_: None)
+    fork = facts.new_run(facts.connect(tmp_path / "facts.sqlite"), "test", parent_run=run)
+    with pytest.raises(SystemExit, match="9e510fdd is the last with --goals"):
+        go_explore.started(*go_explore.parse_arguments(["test-starts", "--fork", "--resume", str(run), "--run-id", str(fork), "--facts", str(tmp_path / "facts.sqlite")]))
+
+
 def test_a_start_holds_what_the_goal_explorers_code_asks_of_it_first():
     """That code's starts.unpacked reads steps.did before it fills in what a start lacks: without it every race against that code crashed on a new start."""
     archive = Archive(states=states.Store(None))

@@ -115,8 +115,25 @@ def test_a_run_of_the_goal_explorer_is_not_gone_on_with_but_its_facts_stay_reada
     for kept in (connection, facts.connect(tmp_path / "small.sqlite")):
         assert replayed(kept, run).places.at([0, 1, 2]).tolist() == [OLD_ROOM, NEW_ROOM, arrived]
     assert room_of(arrived) == room_of(NEW_ROOM)
-    with pytest.raises(SystemExit, match="--goals on, .* with 9e510fdd, the last with --goals"):
+    with pytest.raises(SystemExit, match="--goals on, .*; 9e510fdd is the last with --goals"):
         go_explore.check_policy(connection, run, policy)
+    states.use(None)
+
+
+def test_the_deleted_option_is_refused_with_the_last_commit_that_has_it(capsys):
+    """run.py's settings of a goal run hold --goals: the parser is the first to see them."""
+    with pytest.raises(SystemExit):
+        go_explore.parse_arguments(["test", "--goals"])
+    assert capsys.readouterr().err.splitlines()[-1].endswith("unrecognized arguments: --goals; 9e510fdd is the last with --goals")
+
+
+def test_live_saves_where_trips_put_them_are_not_played_on_from(tmp_path):
+    connection, run = run_with_saves(tmp_path, [OLD_ROOM, ("arrived", 0, 1, room_of(NEW_ROOM))])
+    archive = replayed(connection, run)
+    with pytest.raises(SystemExit, match="9e510fdd is the last with --goals"):
+        go_explore.refuse_arrivals(archive)
+    archive.retire(1)
+    go_explore.refuse_arrivals(archive)
     states.use(None)
 
 
