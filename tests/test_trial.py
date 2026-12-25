@@ -501,7 +501,7 @@ def stored_win(fork, monkeypatch, tmp_path):
         watch.emulator = SimpleNamespace(memory=lambda state: state)
         profile = SimpleNamespace(place=lambda position, *_: tuple(px // 256 for px in position), copy_kind=lambda *_: 0, holdings=lambda *_: ())
         monkeypatch.setattr(trial_fork, "game", SimpleNamespace(current=lambda: profile))
-        monkeypatch.setattr(trial_fork, "sprite_look", lambda view: None)
+        monkeypatch.setattr(trial_fork.CONSOLE, "sprite_look", lambda view: None)
         monkeypatch.setattr(trial_fork.go_explore, "take_in", watch.watching(keep))
         files = [tmp_path / f"{n}.state" for n in range(len(states))]
         for file, state in zip(files, states):
@@ -531,7 +531,7 @@ def test_a_stored_win_doesnt_turn_the_next_away(stored_win):
 def test_a_fork_plays_by_the_options_it_is_given_and_is_aimed_only_when_asked(fork, monkeypatch, aimed):
     asked, archive, stored = [], Archive(), object()
     explore = SimpleNamespace(parse_arguments=lambda words: (asked.extend(words), None), started=lambda args, settings: (SimpleNamespace(archive=archive), "folder"),
-                              Emulator=lambda *_: SimpleNamespace(memory=lambda state: state), ROM="", take_in=take_in, Explorers=object, Choice="its own")
+                              switched_on=lambda *_: SimpleNamespace(memory=lambda state: state), ROM="", take_in=take_in, Explorers=object, Choice="its own")
     asked_of = SimpleNamespace(case_named=lambda name: {"at": lambda memory: True})
     forks = SimpleNamespace(begin=lambda *_: (["--resume", "1"], stored), aimed=lambda choice, watch, aim: (choice, aim), Lines=suite_fork.Lines, held_by=lambda *asked: asked)
     monkeypatch.setattr(trial_fork, "go_explore", explore)
