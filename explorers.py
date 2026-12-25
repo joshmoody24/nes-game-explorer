@@ -273,6 +273,13 @@ def keep_unless_beaten(found, known, place, alike, find):
     return True
 
 
+def describe_finds(segment, emulator, settings):
+    """Makes what explore found (segment.candidates) what finds.take_in takes: each with its look, and by which hoard list it was held."""
+    segment.hoard_list = settings.hoard_list
+    segment.candidates = [(key, (state, length, held, position, CONSOLE.sprite_look(emulator.view(state))))
+                          for key, finds in segment.candidates.items() for state, length, held, position in finds]
+
+
 def worker(connection, settings, seed, index):
     """
     Explores from the saves the main process sends. States travel raw both ways (the main process packs only the
@@ -313,9 +320,7 @@ def worker(connection, settings, seed, index):
         for look, origin in anchor_updates:
             anchors[look] = origin  # the main process's choice wins over this worker's own first sighting
         segment = explore(emulator, rng, settings, known, experience, start, start_state, start_path_length, start_place, start_position, start_style, anchors)
-        segment.hoard_list = settings.hoard_list
-        segment.candidates = [(key, (state, length, held, position, CONSOLE.sprite_look(emulator.view(state))))
-                         for key, finds in segment.candidates.items() for state, length, held, position in finds]
+        describe_finds(segment, emulator, settings)
         if profile:
             profile.disable()
             if done % 100 == 0:
