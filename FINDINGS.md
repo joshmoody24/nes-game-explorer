@@ -14514,3 +14514,15 @@ Read: `run.py`, `trips.py`, `asking.py`, `edges.py`, `explorers.py`. Each fault 
 - **Little game's door, told, 10 seeds:** share 1.5M to 2M frames, plain 1.5M to 9M, trips 5M to 29M. **P1's red door, told, one seed each:** by 27M, trips by 57M, plain not by 160M.
 - **Trips:** 511M frames for 120 trips, 11 arrived: 46M an arrival, 30 to 40 times the price foretold.
 - **Missing:** a goal that can't be reached would keep its third for ever.
+
+## Every wall from the statues to the ending passed once, in pieces: Mother Brain dead in 2 of 3 with her hits counted (Dec 25, 03:47; tag: first look, marks first; hand-picked starts, hit bytes typed, supplies lent where said: an upper bound, no claim; ~/metroid-work/tourian)
+| wall | what passes it | shown |
+|---|---|---|
+| way to the statues | a goal's share of the tries, or a road typed by hand | 3 of 3; free crowd 0 of 2 |
+| 10-missile door | the plain crowd, slowly | 3 of 3, 12M to 23M frames after entering |
+| first Metroids | Ice (6 of 6), or 114+ energy to run past (2 of 3); 30 energy without Ice 0 of 3 | without Ice nobody reached the next door |
+| Zebetites | hits counted in the place | all five in 2 of 3; plain none |
+| Mother Brain | the same, 300 energy and 100 missiles lent | dead in 2 of 3 (19.4M, 23.6M); plain and dice bytes 0 of 3 |
+| escape | the plain crowd | the ending seen in 2 of 3 from 2 energy, 2 of 2 with 300 lent |
+- **Two pieces were missing:** knowing where to go (the share, found the same night) and finding counters that go UP: no dream form names them without false names in ordinary rooms.
+- One asking names Kraid's health in 5 of 10 seeds only: it has to be asked again.
