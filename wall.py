@@ -305,7 +305,7 @@ class Living:
         self.saves = [save for part in parts for save in part[0]]
         self.holdings, self.supplies, self.group, self.past = (np.concatenate([part[k] for part in parts]) for k in (1, 2, 3, 4))
         self.rows, self.hoard_list = np.array([row for row, _, _ in self.saves]), hoard_list
-        self.items = [k for k, _ in hoard.item_positions(hoard_list)]
+        self.items = [k for k, entry in enumerate(hoard.entries(hoard_list)) if "&" in entry]  # not hoard.item_positions, which an older checkout (--code) lacks
         self.least = (self.holdings[self.group][:, self.items].min(0), self.supplies[self.group].min(0)) if self.group.any() else None
         self.at = defaultdict(list)
         for k, (_, place, _) in enumerate(self.saves):

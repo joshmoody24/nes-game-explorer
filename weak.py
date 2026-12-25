@@ -211,10 +211,11 @@ def take_turn(archive, asked, frames_a_try, left, seed, map_, say):
     for i in live:
         by_room[room_of(archive.places[i])].append(i)
     luck, everybody = np.random.default_rng(seed), known(archive, live)
-    asked_now = [(room, [bytes(archive.state(int(i))) for i in luck.permutation(by_room[room])[:SAVES]]) for room in sorted(rooms, key=rooms.get, reverse=True) if by_room[room]]
+    waiting = [room for room in sorted(rooms, key=rooms.get, reverse=True) if by_room[room]]
     rows = []
-    while asked_now and (together := int(left // a_piece())):
-        batch, asked_now = asked_now[:together], asked_now[together:]
+    while waiting and (together := int(left // a_piece())):
+        batch = [(room, [bytes(archive.state(int(i))) for i in luck.permutation(by_room[room])[:SAVES]]) for room in waiting[:together]]
+        waiting = waiting[together:]
         for (room, _), (found, candidates, frames) in zip(batch, map_(functools.partial(weaknesses, everybody, seed, a_piece()), batch)):
             left -= frames
             rows.append({"room": room, "tried": rooms[room], "found": [one[1:] for one in found], "frames": frames})
@@ -247,8 +248,8 @@ def of_a_place(asked):
 def levels(asked):
     """
     explorers.Settings.levels: (room, byte, the marks of the place that its wins left), a room's bytes in the order they count for a save (explorers.with_level): as they were
-    first named, the likelier to win first among those of one asking. A later asking puts none before them: a save has one level, and those kept by another byte's would all be
-    outdated at once. Of bytes that leave the same the first stands for all.
+    first named, the likelier to win first among those of one asking. A later asking puts none before them, but for one whose name fell and comes back: a save has one
+    level, and what those kept by another byte had won would count for nothing. Of bytes that leave the same the first stands for all.
     """
     rooms, first, leaves = of_a_place(asked), {}, defaultdict(set)
     for when, dream in enumerate(asked):

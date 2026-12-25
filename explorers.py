@@ -33,7 +33,7 @@ import skills
 import workers
 
 import game
-from places import room_of
+from places import is_arrival, room_of
 
 
 GAME = game.current()
@@ -95,7 +95,7 @@ def with_level(place, memory, settings):
 
 def level_of(place):
     """What with_level put beside place, or None."""
-    return place[-1] if isinstance(place[-1], tuple) else None
+    return place[-1] if isinstance(place[-1], tuple) and not is_arrival(place) else None
 
 
 @dataclass

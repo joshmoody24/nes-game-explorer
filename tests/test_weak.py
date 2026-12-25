@@ -116,6 +116,7 @@ def test_a_room_is_asked_once_it_was_played_for_as_long_as_asking_costs():
     enough = weak.a_room() / 100
     assert weak.due(archive, [], enough) == {HERE: 100} and weak.due(archive, [], enough * .99) == {}
     assert weak.due(archive, [dreamt(HERE, HEALTH, (FLAGS, 1, 1), tried=50, frames=weak.a_room())], enough) == {}
+    assert weak.due(archive, [dreamt(HERE, HEALTH, (FLAGS, 1, 1), frames=weak.a_room())], enough) == {}  # the second asking is paid for by twice the play
 
 
 @pytest.mark.parametrize("pieces", [0, 1, 7.5])
@@ -167,9 +168,9 @@ def test_who_opened_a_door_is_kept_beside_who_kept_her_shots():
 def chunks(tmp_path, monkeypatch):
     """Plays a chunk of one run from power-on, each in an explorer of its own: its archive. After the first, every room has been dreamt in."""
     monkeypatch.setattr(go_explore, "RUNS", tmp_path)
-    monkeypatch.setattr(weak, "take_turn", lambda *_: [])
 
-    def play(number):
+    def play(number, turn=lambda *_: []):
+        monkeypatch.setattr(weak, "take_turn", turn)
         args, settings = go_explore.parse_arguments(["test", "--facts", str(tmp_path / "facts.sqlite"), "--seed", str(number), "--workers", "1", "--segments", "30", "--chunk", str(number), "--dream", *(["--resume", "1"] if number else [])])
         explorer, run_dir = go_explore.started(args, settings)
         go_explore.explore_chunk(explorer, args, run_dir)
@@ -194,14 +195,46 @@ def test_a_run_that_dreams_between_chunks_goes_on_and_replays(chunks, tmp_path):
     assert 90 <= facts.own_crowds_frames(connection, 1) / facts.frames_a_try(connection, 1) < 100  # tries: 30 a chunk and those still queued
 
 
-def test_a_name_that_falls_takes_its_levelled_saves_with_it(chunks, monkeypatch):
+def test_a_name_that_falls_takes_its_levelled_saves_with_it(chunks, tmp_path, monkeypatch):
     levelled = lambda archive: sum(explorers.level_of(place) is not None for place in live_places(archive))
     chunks(0)
     assert levelled(chunks(1))
     monkeypatch.setattr(weak, "levels", lambda asked: ())
     archive = chunks(2)
     assert not levelled(archive) and live_places(archive)
+    folds = list(tmp_path.rglob("*replay-1"))
+    assert folds
+    for fold in folds:
+        fold.unlink()
     chunks(3)  # its replay prunes them too: resuming checks the fingerprints
+
+
+def test_what_was_dreamt_is_paid_from_the_account_and_resumes(chunks, tmp_path):
+    lefts, FRAMES = [], 1000
+    def turn(archive, asked, frames_a_try, left, *_):
+        lefts.append((len(asked), left))
+        return [{"room": ("room", 9, 9), "tried": 5, "found": [], "frames": FRAMES}]
+    connection = facts.connect(tmp_path / "facts.sqlite")
+    chunks(0, turn)
+    played = facts.frames_played(connection, 1) - FRAMES
+    assert facts.crowds_frames(connection, 1) == played > 0
+    chunks(1, turn)
+    assert lefts == [(0, 0), (1, played * weak.SHARE - FRAMES)]
+    assert [(dream.room, dream.tried, dream.frames) for dream in facts.dreams(connection, 1)] == [(("room", 9, 9), 5, FRAMES)] * 2
+
+
+def test_only_a_byte_no_longer_named_in_the_room_takes_its_saves_along():
+    """A name that fell and came back put another byte first: all saves of the byte between went, and a killer whose mark was no longer the place's."""
+    left = lambda *levels: pruned_of([("scroll", 1, 0, 24, 3, (HEALTH, 1)), ("scroll", 1, 0, 24, 3), ("scroll", 5, 5, 24, 3, (HEALTH, 1)), places.arrival(1, 2, HERE)], levels)
+    assert left((HERE, OTHER, (KRAID,)), (HERE, HEALTH, (RIDLEY,))) == [2]
+    assert left() == [0, 2]
+
+
+def pruned_of(kept_at, levels):
+    gone = []
+    archive = SimpleNamespace(places=kept_at, active=SimpleNamespace(view=lambda: np.ones(len(kept_at), bool)), prune=gone.append)
+    assert go_explore.prune_unnamed(archive, levels) == len(gone)
+    return gone
 
 
 def test_a_boss_out_of_reach_is_named_by_what_his_death_leaves(tmp_path, monkeypatch):

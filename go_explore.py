@@ -45,7 +45,7 @@ from controls import CONSOLE, FRAMES_PER_STEP, actions, pickable
 from emulator import Emulator, png, switched_on
 from contingency import player_bytes, player_bytes_before_push, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
-from explorers import BEATEN, ROM, SNAPSHOTS, Explorers, FOUND_IN_PLAY, Settings, level_of, place_of_state, with_level
+from explorers import BEATEN, ROM, SNAPSHOTS, Explorers, FOUND_IN_PLAY, Settings, level_of, place_of_state
 import game
 import game_position
 import goals
@@ -127,10 +127,12 @@ def trim(archive, budget, bosses=()):
             archive.prune(i)
 
 
-def prune_outdated(archive, emulator, settings):
-    """Prunes the live saves kept by a level that Settings.levels no longer gives them: how many. Else what a false name kept would stay for good."""
-    outdated = [i for i in np.flatnonzero(archive.active.view()).tolist() if level_of(archive.places[i])
-                and with_level(archive.places[i][:-1], emulator.memory(archive.state(i)), settings) != archive.places[i]]
+def prune_unnamed(archive, levels):
+    """Prunes the live saves kept by a byte that levels (Settings.levels) no longer name in their room: how many. Else what a false name kept would stay for good. A byte that only
+    lost its turn or a mark keeps its saves: they may be the furthest along with a boss, or his killers."""
+    named = {(room, byte) for room, byte, _ in levels}
+    outdated = [i for i in np.flatnonzero(archive.active.view()).tolist()
+                if (level := level_of(archive.places[i])) and (room_of(archive.places[i]), level[0]) not in named]
     for i in outdated:
         archive.prune(i)
     return len(outdated)
@@ -872,10 +874,11 @@ def explore_chunk(explorer, args, run_dir):
         settings = dataclasses.replace(settings, levels=weak.levels(dreamt))
         print(f"DREAM account: {(spent + frames) / 1e6:.1f}M dreamt beside {played / 1e6:.1f}M played", file=sys.stderr, flush=True)
         cap.bosses = settings.levels
-        if outdated := prune_outdated(archive, emulator, settings):
+        if outdated := prune_unnamed(archive, settings.levels):
             journal.taken(0)  # as its other prunes before the first try (replay.py)
-            print(f"DREAM pruned {outdated} saves whose level fell or changed", file=sys.stderr, flush=True)
+            print(f"DREAM pruned {outdated} saves whose byte is no longer named", file=sys.stderr, flush=True)
         print(f"DREAM levels: {' '.join(f'{room[1]},{room[2]}:{byte}' for room, byte, _ in settings.levels)}", file=sys.stderr, flush=True)
+    frames_dreamt = frames
     explorers = Explorers(args.workers, settings, args.seed)
 
     # Each worker's queued tries (a try's start may be retired while the worker explores from it). With PREFETCH tasks each worker holds, it
@@ -897,7 +900,7 @@ def explore_chunk(explorer, args, run_dir):
     grader, milestones = grading.Grader(args.stop_when, archive, emulator), Milestones(run_dir, emulator)
     def metrics_line(now):
         return {"seconds": round(now - started, 1), "frames": frames, "places": len(archive.index),
-                "frames per second": round(frames / max(now - started, 1e-9)),
+                "frames per second": round((frames - frames_dreamt) / max(now - started, 1e-9)),
                 "steps between discoveries (50/90/99%)": np.percentile(gaps, [50, 90, 99]).round().tolist() if gaps else None,
                 "item sets": len(archive.history.item_sets), "item bytes": hoard.items_listed(archive.hoard_list),
                 "anchors (looks, ambiguous)": [len(archive.anchors), list(archive.anchors.values()).count(None)]}
