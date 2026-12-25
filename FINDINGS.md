@@ -14384,3 +14384,9 @@ Asked because 5 missiles, lent without the energy to stand at a red door, got 3 
 ## Both bosses found in one blind search of a whole map: exactly Kraid and Ridley come out (Dec 24, 19:32; tag: marks first, rules unchanged, one run, OR3 at 1,280M, the start the method was built on; ~/metroid-work/boss-alone, blind.py)
 - 99M frames, 43 of 302 screens, oddest first: Kraid's the 7th (17M), Ridley's the 21st (48M). 14 screens name something, 4 after "named at one place", 2 after "somewhere else plays out differently": the two bosses, each pointing at the statues.
 - Narrow: Kraid's health won 4 of 60 fresh tries, 3 were needed. The bytes that make her strong still come from the answer key. Next: the same script on N1, which nothing was built on.
+
+## Translating a ROM's own code makes the core 4.9x faster on Metroid, one worker of a real run 2.1x, states identical (Dec 24, 20:00; tag: trial, medians of 3 turns on quiet cores, saves the translation wasn't made from; many workers not measured; ~/metroid-work/translate-core)
+- Bare core, thousand frames/s, today to translated: Metroid 59 to 281 (p1), Mario 82 to 315 (s1), Zelda 101 to 267 (z2), Zelda from its start 403 to 487. A worker on F4: 22.5 to 47.
+- **How:** a minute of random play shows which addresses run; a 220-line script writes them as about 6,700 linked C++ pieces inside QuickNES. A piece runs only if it surely ends before the next event; everything else goes to the old interpreter. Code copied to cartridge RAM (Zelda) compares its bytes before it runs.
+- **Same play:** states, RAM and pictures equal to the stock core over 3.4M frames a game; a deliberate timing fault was caught within 4 frames.
+- **Open:** 8 and 20 workers (instruction-cache misses rose 6x), compile time 2 to 6 minutes, how each ROM's file is built and found. The generated code comes from the ROM and never enters the repo.
