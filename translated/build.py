@@ -35,7 +35,7 @@ def compiled(sources, out):
     """One library from C++ texts, compiled side by side."""
     headers = os.environ["QUICKNES_HEADERS"]
     compiler = ["g++", *FLAGS, *(f"-I{headers}/{folder}" for folder in ("", "nes_emu", "libretro", "libretro/libretro-common/include"))]
-    with tempfile.TemporaryDirectory() as folder, ThreadPoolExecutor(min(COMPILERS, len(os.sched_getaffinity(0)))) as pool:
+    with tempfile.TemporaryDirectory(dir="/dev/shm") as folder, ThreadPoolExecutor(min(COMPILERS, len(os.sched_getaffinity(0)))) as pool:
         def compile_one(k):
             source = Path(folder, f"{k}.cpp")
             source.write_text(sources[k])
@@ -53,7 +53,7 @@ def program(rom):
 
 def profile(rom, lives=LIVES):
     """What random play went through, from the game's start and from the known starts here: more of the game is seen from those."""
-    with tempfile.TemporaryDirectory() as folder:
+    with tempfile.TemporaryDirectory(dir="/dev/shm") as folder:
         library = Path(folder, "profile.so")
         compiled([(HERE / "profile.cpp").read_text()], library)
         emulator = Emulator(os.environ["QUICKNES_CORE"], rom, pieces=library)
