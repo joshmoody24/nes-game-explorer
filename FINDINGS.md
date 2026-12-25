@@ -14335,3 +14335,10 @@ Asked because 5 missiles, lent without the energy to stand at a red door, got 3 
 - **Missed:** health by watching what she hurts (rank 1,852 and 4,381 of 12,414); the dial of wildness (a handful of kills at every setting, halving gave no steady answer).
 - **For good:** after leaving the room exactly two bytes stay changed at both bosses: the true kill flag and the missile room.
 - **Worth: not shown.** Lending the bytes makes the statues at the bridge blink at once, but nobody crosses more often than with placebo bytes (2 v 5 of 20,000).
+
+## Finding the player: the buttons make a short list, a push picks from it; right in 369 of 372 draws where today's way gets 153 (Dec 24, 16:30; tag: marks first, mix frozen before 31 new pools of 300 saves; Metroid, Zelda, Mario; ~/metroid-work/poke-race)
+- **The mix:** every byte with at least two thirds of the best button score is pushed by 8 in 32 throwaway copies, nothing pressed; the byte most others follow is hers. Costs about 30,000 frames.
+- **Named the true byte** (x, y): Metroid 66, 66 of 66; Zelda 60, 60 of 60; Mario 60, 57 of 60. contingency.py: 25, 36; 0, 56; 8, 28; the push alone 66, 64; 42, 42; 59, 49. Many of contingency's others are good copies: at a looser bar, added afterwards, its x is always fine and only Mario's height is a real fault.
+- **What a run gains today:** only Mario's height. Runs look once with one seed, where Metroid is right already.
+- **It finds x and y within a screen, not which screen:** that stays with the finder, which has no answer in the first seconds, can be wrong on young Metroid runs, and crashes on today's main.
+- Two thirds is a typed number (0.6 to 0.7 much the same, 0.8 breaks Metroid's x); draws from one pool aren't independent; all three games were known. Not in the code: waits for Josh.
