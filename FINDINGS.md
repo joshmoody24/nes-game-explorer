@@ -14627,3 +14627,8 @@ Frames until somebody alive stood behind the goal's own red door (looked at ever
 ## Goals' share against the crowd alone: the red door in 5 of 6 against 0 of 3 (Dec 25, noted 11:32; tag: first look, P1 583M, the start it was tuned on; ~/metroid-work/goal-list 6bcaf548)
 - Two ways to share (always a third; or split by clocks) got somebody alive behind the goal's own door in 2 of 3 and 3 of 3 seeds, the crowd with the same asking in 0 of 3 (155M to 170M). Neither way is shown better than the other, so the mark (constant third beats both) was missed.
 - **Ten false goals beside a real one:** they keep 21 to 31% of the tries for good and the real one 1 to 6%; its door opened in 1 of 3.
+
+## Goals towards the statues with fair dice: Tourian in 4 of 6 against 0 of 5 (Dec 25, noted 12:07; tag: repeated on fresh dice; hand-picked savers with both bosses dead, goal told; ~/metroid-work/goal-list 8b7b3654)
+- Goals get a third of the tries. Towards the statues all 6 stood in their room by 22M frames, 4 in Tourian within 60M; towards other rooms at the same distance none did either (three of those five drew the same room).
+- The first set of dice was wrong (one drew the room behind the statues); the last three seeds a side were drawn again, marked first, and hold alone: 2 of 3 against 0 of 3.
+- **Correction:** in the red-door test above, asking wasn't held to its price (one asking told to take 12.6M took 37.4M), the same in every arm.
