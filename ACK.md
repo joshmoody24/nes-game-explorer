@@ -10,6 +10,7 @@ move to the bottom with the date.
 
 Each moved code without changing how a run plays or what it keeps. Josh needn't approve them beforehand; they stay here until he has seen them.
 
+- **Dec 24: new runs find the player by a push (your yes).** Buttons make a short list of bytes, then each is pushed a little in throwaway copies, and the one the others follow is the player. New Zelda and Mario runs start with other bytes than before, Metroid's are the same; older runs go on with their own, so for those the old way of looking stays in the code. The mend height-ties is dropped.
 - **Dec 24: the goal explorer is on main, switched off.** With `--goals` a run stops now and then to ask: which room do I know of that nobody has stood in, what does the way there need, and who can walk it?
   Then it walks that way in small steps, or lends things to throwaway copies to find out what a lock needs. In between, the crowd plays as always.
   - *Switch it on:* add `--goals` to a run. Nothing changes without it: same play (refA, refB), same speed, and older files open.
