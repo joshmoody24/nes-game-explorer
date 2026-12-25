@@ -151,9 +151,32 @@ def test_a_race_without_a_duel_names_no_slowdown(kept_here):
 def test_mains_past_is_every_fork_of_plain_main_at_the_same_start_and_seconds():
     fork = {"race": "old", "role": "main", "arm": "main", "commit": suite.git("rev-parse", "HEAD~50"), "case": "ridley", "kind": "alone", "allowed": 120, "began from": "a", "workers": 2, "fell back": 0}
     crossed = {name: its for name, its in fork.items() if name != "fell back"}  # from before a pass had to stand
-    others = [fork | change for change in ({"race": "now"}, {"role": "change"}, {"arm": "main --even-draw"}, {"began from": "b"}, {"allowed": 90}, {"arm": "a branch", "commit": "0123abc"})]
+    others = [fork | change for change in ({"translated": True}, {"race": "now"}, {"role": "change"}, {"arm": "main --even-draw"}, {"began from": "b"}, {"allowed": 90}, {"arm": "a branch", "commit": "0123abc"})]
     then = fork | {"settings": ["--refill-prior"], "suite": "older", "arm": "6500754"}
     assert suite.pasts([fork | {"race": "now"}], [{"race": "from before roles"}, then, crossed, *others]) == [then]
+
+
+def test_an_arm_that_plays_machine_code_never_races_one_that_does_not():
+    """An older commit would lose about 2x to main's core, whatever its idea is worth."""
+    suite.refuse_uneven({"idea (a)": True, "main (b)": True})
+    suite.refuse_uneven({"idea (a)": False, "main (b)": False})
+    with pytest.raises(SystemExit, match=r"main \(b\) plays the ROM as machine code.*idea \(a\) can't. Merge main"):
+        suite.refuse_uneven({"idea (a)": False, "main (b)": True})
+
+
+@pytest.mark.parametrize("newer", [False, True])
+def test_an_arms_own_code_says_whether_it_plays_machine_code(tmp_path, monkeypatch, newer):
+    files = {"tools/dev": "#!/bin/sh\nexec \"$@\"\n", "game.py": "from types import SimpleNamespace\ncurrent = lambda: SimpleNamespace(rom='roms/x.nes')\n",
+             "emulator.py": "class Emulator:\n    def __init__(self, core, rom): pass\n"}
+    if newer:
+        files |= {"translated/__init__.py": "", "translated/build.py": f"open({str(tmp_path / 'made')!r}, 'w')\n",
+                  "emulator.py": f"import os\nclass switched_on:\n    def __init__(self, rom): self.translated = os.path.exists({str(tmp_path / 'made')!r})\n"}
+    for name, text in files.items():
+        (tmp_path / name).parent.mkdir(exist_ok=True)
+        (tmp_path / name).write_text(text)
+    (tmp_path / "tools/dev").chmod(0o755)
+    monkeypatch.setattr(suite, "code_at", lambda commit: tmp_path)
+    assert suite.translated("abc", "metroid") is newer
 
 
 OLDEST_ARM = "89d6eb69"

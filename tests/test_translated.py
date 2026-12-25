@@ -3,16 +3,18 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 
 import pytest
 
 import translated
 from tiny import build as tiny
-from waiting_roms import PARTS, roaming_rom, rom as waiting_rom
+from translated import build
+from waiting_roms import PARTS, corners_rom, held_writes_rom, roaming_rom, rom as waiting_rom
 
-# Each in a process of its own: a core's state is global. fault: words of an instruction's C++, and wrong ones in their place.
+# Each in a process of its own: a core's state is global. fault: a pattern in the C++, and what is put in its place.
 TWINS = """
-import sys
+import re, sys
 from pathlib import Path
 import numpy as np
 from checks.core_check import Differ, Twins, random_play
@@ -20,12 +22,13 @@ from nes import button_mask
 from translated import build, pieces
 from waiting_roms import TICKS, IRQS
 rom, *fault = sys.argv[1:]
+written = pieces.sources(build.program(rom), build.profile(rom, lives=LIVES))
 if fault:
-    changed = {op: step.replace(*fault) for op, step in pieces.STEPS.items() if fault[0] in step}
-    assert changed
-    pieces.STEPS |= changed
+    found, whole = fault[0], written
+    written = [re.sub(*fault, text) for text in whole]
+    assert written != whole, f"nothing to spoil: {found}"
 library = Path(rom).with_suffix(".so")
-build.compiled(pieces.sources(build.program(rom), build.profile(rom, lives=LIVES)), library)
+build.compiled(written, library)
 def play():
     twins = Twins(rom, library)
     assert twins.translated
@@ -46,6 +49,7 @@ A_RANDOM_PROGRAM = TWINS.replace("LIVES", "1") + f"""
         twins.run(frame & 0xFF, 1)
     assert twins.ram[TICKS] or twins.ram[IRQS]
 """
+CORNERS = A_RANDOM_PROGRAM.replace("twins.ram[TICKS] or twins.ram[IRQS]", "all(twins.ram[0x40:0x5C].tolist()[k] for k in (24, 27))")  # a bank was read, a line's interrupt came
 SAME = "play()\nprint('the same')"
 CAUGHT = "try:\n    play()\nexcept Differ as differ:\n    print('caught:', differ)"
 OPEN = """
@@ -73,7 +77,7 @@ def test_the_tiny_game_translated_plays_the_stock_cores_states(tiny_rom):
     assert run(THE_TINY_GAME + SAME, tiny_rom, EXPLORER_GAME="tiny").stdout == "the same\n"
 
 
-@pytest.mark.parametrize("fault", [("INC_REG( x, 1 )", "INC_REG( x, 2 )"), ("LDA( {b} )", "LDA( {b} ) clock++;")], ids=["a wrong count", "a clock late"])
+@pytest.mark.parametrize("fault", [(r"INC_REG\( x, 1 \)", "INC_REG( x, 2 )"), (r"{ LDA\( (\d+) \) }", r"{ LDA( \1 ) clock++; }")], ids=["a wrong count", "a clock late"])
 def test_an_instruction_translated_wrong_is_caught(tiny_rom, fault):
     assert run(THE_TINY_GAME + CAUGHT, tiny_rom, *fault, EXPLORER_GAME="tiny").stdout.startswith("caught: ")
 
@@ -92,6 +96,74 @@ def test_a_random_program_all_over_the_rom_and_in_ram_translated_runs_the_same(t
 
 def test_every_file_of_the_translator_names_the_result():
     assert {path.name for path in translated.GENERATOR} == {"__init__.py", "build.py", "pieces.py", "profile.cpp", "pieces.h", "tables.h"}
+
+
+# Each is a mistake the translator could make in a corner: what of the C++ is spoiled, and how.
+FAULTS = {
+    "CLV does nothing": (r"{ st &= ~0x40; }", "{ }"),
+    "SED does nothing": (r"{ st \|= 8; }", "{ }"),
+    "CLD does nothing": (r"{ st &= ~8; }", "{ }"),
+    "ADC adds decimals": (r"int d = \(v\);", "int d = (v); if ( st & 8 ) d += 6;"),
+    "PHP forgets D": (r"st & 0x4C", "st & 0x44"),
+    "zp,X doesn't wrap": (r"(#define AT_ZPX\( k \) unsigned addr =) uint8_t", r"\1 "),
+    "zp,Y doesn't wrap": (r"(#define AT_ZPY\( k \) unsigned addr =) uint8_t", r"\1 "),
+    "(zp),Y: the pointer doesn't wrap, reading": (r"(#define AT_INDY_READ.*LOW\() uint8_t\( \(k\) \+ 1 \)", r"\1 (k) + 1"),
+    "(zp),Y: the pointer doesn't wrap, writing": (r"(#define AT_INDY_WRITE.*LOW\() uint8_t\( \(k\) \+ 1 \)", r"\1 (k) + 1"),
+    "LDA (zp),Y: the pointer doesn't wrap": (r"LOW\( uint8_t\( (\d+) \+ 1 \) \)", r"LOW( \1 + 1 )"),
+    "(zp,X) doesn't wrap": (r"(#define AT_INDX\( k \).*)uint8_t\( \(k\) \+ x \+ 1 \)(.*)uint8_t\( \(k\) \+ x \)", r"\1((k) + x + 1)\2((k) + x)"),
+    "RTS: the stack doesn't wrap": (r"LOW\( 0x100 \| \(sp - 0xFF\) \)", "LOW( sp + 1 )"),
+    "JSR: the stack doesn't wrap": (r"LOW\( 0x100 \| \(sp - 1\) \)", "LOW( sp - 1 )"),
+    "LDA past FFFF doesn't wrap": (r"addr &= 0xFFFF; ", ""),
+    "LDA reads a device once": (r"else { if \( CROSSED\( t \) \) RD\( addr - 0x100 \);", "else {"),
+    "the others read a device once": (r"(#define AT_INDEXED_READ.*) if \( CROSSED\( t \) \) RD\( addr - 0x100 \);", r"\1"),
+    "STA doesn't read a device": (r"(#define AT_INDEXED_WRITE.*) RD\( addr - \(t & 0x100\) \);", r"\1"),
+    "INC writes a device once": (r"(#define ADD_MEM.*)WR\( addr, t \);", r"\1"),
+    "ASL and ROL write a device once": (r"(#define ROL_MEM.*)WR\( addr, t \);", r"\1"),
+    "2002 doesn't forget that one was written": (r"core\( cpu \).ppu.second_write = false;", ""),
+    "the cartridge's RAM is never off": (r" && addr < core\( cpu \).sram_readable", ""),
+    "a changed next instruction in RAM is missed": (r"(AFTER\( \d+, 0x6\w+ \)\n)\tif \( memcmp.*\) EXIT.*", r"\1"),
+    "goes on after a mapper's write": (r"told == LEAVE \|\| ", ""),
+    "an event moved by a device's write is missed": (r"if \( told == LEAVE \|\| clock \+ \(most\) >= cpu->clock_limit \)", "if ( told == LEAVE )"),
+    "a page crossed costs nothing": (r"clock \+= t >> 8;", ""),
+    "a wrong bank": (r"tables \[page / 4 - 4\] \[at >> 13\]", "tables [page / 4 - 4] [(at >> 13) & 6]"),
+    "STY zp,X stores X": (r"LOW\( addr \) = y;", "LOW( addr ) = x;"),
+    "STX zp,Y stores Y": (r"LOW\( addr \) = x;", "LOW( addr ) = y;"),
+    "STA (zp,X) stores nothing": (r"(AT_INDX\( \d+ \)) WR\( addr, a \);", r"\1"),
+    "LDX zp,Y loads something else": (r"(AT_ZPY\( \d+ \)) LDX\( LOW\( addr \) \)", r"\1 LDX( LOW( addr ) ^ 1 )"),
+    "ROR forgets the carry": (r"nz = \(c >> 1\) & 0x80;", "nz = 0;"),
+}
+
+
+def test_the_corners_translated_run_the_same(tmp_path):
+    (tmp_path / "corners.nes").write_bytes(corners_rom())
+    assert run(CORNERS + SAME, tmp_path / "corners.nes").stdout == "the same\n"
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("fault", FAULTS)
+def test_a_corner_translated_wrong_is_caught(tmp_path, fault):
+    (tmp_path / "corners.nes").write_bytes(corners_rom())
+    assert run(CORNERS + CAUGHT, tmp_path / "corners.nes", *FAULTS[fault]).stdout.startswith("caught: ")
+
+
+def test_what_a_mapper_takes_at_6000_is_left_to_it(tmp_path):
+    (tmp_path / "held.nes").write_bytes(held_writes_rom())
+    assert run(A_RANDOM_PROGRAM + SAME, tmp_path / "held.nes").stdout == "the same\n"
+    assert run(A_RANDOM_PROGRAM + CAUGHT, tmp_path / "held.nes", r" && !core\( cpu \).data_writer_mapped \[addr >> 11\]", "").stdout.startswith("caught: ")
+
+
+def test_every_instruction_the_translator_knows_is_played_translated(tmp_path):
+    (tmp_path / "corners.nes").write_bytes(corners_rom())
+    missing = run("""
+import sys
+from translated import build, pieces
+rom = build.program(sys.argv[1])
+cartridge = pieces.Cartridge(rom, build.profile(sys.argv[1], lives=1))
+known = set(pieces.STEPS) | set(pieces.BRANCHES) | {0x4C, 0x20, 0x60}
+played = {cartridge.prg[key[1] * pieces.WINDOW + line[1] % pieces.WINDOW] for key, its in cartridge.places().items() for lines in its.values() for line in lines
+          if line[0] in ("step", "branch") and cartridge.times(key, line[1])}
+print(sorted(map(hex, known - played)))""", tmp_path / "corners.nes")
+    assert missing.stdout == "[]\n"
 
 
 def test_a_file_made_here_is_found_and_made_once(tiny_rom, tmp_path):
@@ -133,3 +205,38 @@ def test_code_made_from_another_rom_is_not_played(tiny_rom, tmp_path):
     shutil.copy(tmp_path / "tiny.so", changed.with_suffix(".so"))
     run("import sys\nfrom pathlib import Path\nfrom checks.core_check import Twins\n"
         "twins = Twins(sys.argv[1], Path(sys.argv[1]).with_suffix('.so'))\nfor frame in range(2000): twins.run(frame & 0xFF, 1)", changed, EXPLORER_GAME="tiny")
+
+
+def test_a_damaged_file_is_never_loaded_and_is_made_anew(tiny_rom, tmp_path):
+    """An empty one stopped every run on the machine, and a half one took its process down (Dec 24)."""
+    here = {"EXPLORER_HOME": str(tmp_path)}
+    made = lambda: subprocess.run([sys.executable, "-m", "translated.build", str(tiny_rom)], env=os.environ | here, capture_output=True, text=True, check=True).stdout
+    made()
+    file, = (tmp_path / "translated").glob("*.so")
+    whole = file.read_bytes()
+    for damaged in (b"", whole[:len(whole) // 2], whole[:-1], whole[:5000] + b"?" + whole[5001:]):
+        file.write_bytes(damaged)
+        opened = run(OPEN, tiny_rom, **here)
+        assert opened.stdout == "False\n" and "translated.build" in opened.stderr
+    assert "translated in" in made() and run(OPEN, tiny_rom, **here).stdout == "True\n"
+
+
+def test_only_a_roms_old_files_that_nobody_opens_are_swept(tmp_path, monkeypatch):
+    monkeypatch.setattr(translated, "FOLDER", tmp_path)
+    file = lambda name, days: (tmp_path / name, (tmp_path / name).write_bytes(b"\0" * 4096), os.utime(tmp_path / name, (time.time() - days * 86400,) * 2))[0]
+    new, fresh, old, held, another = (file(f"{rom}-{digit * 16}.so", days) for rom, digit, days in [("zelda", "0", 9), ("zelda", "1", 1), ("zelda", "2", 9), ("zelda", "3", 9), ("zelda-b", "4", 9)])
+    code = f"import mmap; f = open({str(held)!r}, 'rb'); m = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ); print('open', flush=True); input()"
+    with subprocess.Popen([sys.executable, "-c", code], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as holder:
+        assert holder.stdout.readline() == "open\n"
+        build.sweep("roms/zelda.nes", new)
+        holder.communicate("\n")
+    assert sorted(tmp_path.iterdir()) == sorted([new, fresh, held, another])
+
+
+def test_a_file_still_played_counts_as_opened(tiny_rom, tmp_path):
+    here = {"EXPLORER_HOME": str(tmp_path)}
+    subprocess.run([sys.executable, "-m", "translated.build", str(tiny_rom)], env=os.environ | here, capture_output=True, check=True)
+    file, = (tmp_path / "translated").glob("*.so")
+    os.utime(file, (time.time() - 9 * 86400,) * 2)
+    run(OPEN, tiny_rom, **here)
+    assert time.time() - file.stat().st_mtime < 3600

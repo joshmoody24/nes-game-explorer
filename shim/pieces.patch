@@ -1,6 +1,16 @@
 --- x/nes_emu/Nes_Core.cpp
 +++ x/nes_emu/Nes_Core.cpp
-@@ -68,6 +68,8 @@
+@@ -37,6 +37,9 @@
+ 	mapper = NULL;
+ 	memset( &nes, 0, sizeof nes );
+ 	memset( &joypad, 0, sizeof joypad );
++	// They held what the memory did before, and an access the mapper never asked for took the long way to the same answer.
++	memset( data_reader_mapped, 0, sizeof data_reader_mapped );
++	memset( data_writer_mapped, 0, sizeof data_writer_mapped );
+ }
+ 
+ const char * Nes_Core::init()
+@@ -68,6 +71,8 @@
  	
  	RETURN_ERR( init() );
  	

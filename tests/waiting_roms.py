@@ -5,6 +5,10 @@ end, and loops an interrupt leaves through; with NMIs, the sound chip's frame an
 interrupts arriving in them. Not a game's code: nothing here depends on one.
 And programs that never wait (roaming_rom), for what translated code might get wrong (tests/test_translated.py).
 """
+import subprocess
+import tempfile
+from pathlib import Path
+
 import numpy as np
 
 CODE = 0xC000  # the last 16 KB, which every mapper used here keeps in place
@@ -185,3 +189,20 @@ def roaming_rom(seed):
     program[start - 0x8000:start - 0x8000 + len(main)] = main
     program[-6:] = [nmi & 0xFF, nmi >> 8, start & 0xFF, start >> 8, irq & 0xFF, irq >> 8]
     return b"NES\x1a" + bytes([2, 1, 0, 0]) + bytes(8) + program.tobytes() + rng.integers(0, 256, 0x2000, dtype=np.uint8).tobytes()
+
+
+def corners_rom():
+    """An NES ROM file's bytes: corners.s, in the flake's shell."""
+    here = Path(__file__).resolve().parent
+    with tempfile.TemporaryDirectory() as folder:
+        subprocess.run(["ca65", here / "corners.s", "-o", "corners.o"], cwd=folder, check=True)
+        subprocess.run(["ld65", "-C", here / "corners.cfg", "corners.o", "-o", "corners.nes"], cwd=folder, check=True)
+        return Path(folder, "corners.nes").read_bytes()
+
+
+def held_writes_rom():
+    """An NES ROM file's bytes: a cartridge (mapper 246) with RAM that takes what is written at $6000-$6007 for itself, written to for ever."""
+    program, start = np.zeros(0x8000, np.uint8), 0xE000
+    code = [SEI, 0xD8, 0xA2, 0xFF, 0x9A, 0xE6, WORK, 0xA5, WORK, 0x8D, 0x04, 0x60, 0x8D, 0x00, 0x68, 0xE6, TICKS, JMP, 0x05, 0xE0]
+    program[start - 0x8000:start - 0x8000 + len(code)], program[-6:] = code, [0x05, 0xE0, 0x00, 0xE0, 0x05, 0xE0]
+    return b"NES\x1a" + bytes([2, 1, 0x60, 0xF0]) + bytes(8) + program.tobytes() + bytes(0x2000)

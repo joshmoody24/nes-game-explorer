@@ -127,11 +127,22 @@ def explore(code, settings, folder, chunk, run_id):
     if chunk > 0:
         extra += ["--resume", str(run_id)]
     command = go_explore_command(settings, folder, settings.get("seed", 0) * 1_000_000 + chunk, run_id, *extra)
-    subprocess.run([sys.executable, "-m", "translated.build"], cwd=code, check=False)  # if it fails, the interpreter plays
     served.run(f"{folder.split('/')[0]}/main", command, code)  # the run's explorer stays up between chunks; stderr passes through
     if chunks_done(run_id) != chunk:
         sys.exit(f"{folder} didn't finish (no facts written)")
     return json.loads((RUNS / folder / "metrics.jsonl").read_text().splitlines()[-1])
+
+
+def translate(code, sha, state, state_path):
+    """Between chunks, when no worker is up: the ROM's machine code for the run's code, if it isn't there. Code whose try failed, or took the
+    whole run down (noted before it begins), isn't tried again: the interpreter plays."""
+    if state.get("not_translated") == sha or not (code / "translated").exists():
+        return
+    noted(state, state_path, not_translated=sha)
+    if subprocess.run([sys.executable, "-m", "translated.build"], cwd=code, check=False).returncode == 0:
+        noted(state, state_path, not_translated=None)
+    else:
+        print(f"[{sha}] the ROM couldn't be translated: the interpreter plays, several times slower", flush=True)
 
 
 def saves_rows(run_id):
@@ -391,6 +402,7 @@ def run(name):
             # This program changed too: carry on as the pinned version (it continues from the last complete chunk).
             print(f"run.py or served.py changed: continuing as {code / 'run.py'}", flush=True)
             os.execve(sys.executable, [sys.executable, "-u", str(code / "run.py"), name], {**os.environ, "EXPLORER_REPO": str(REPO)})
+        translate(code, sha, state, state_path)
         chunk = chunks_done(run_id) + 1
         noted_code(run_id, chunk, sha)
         folder = f"{name}/c{chunk:02d}"
