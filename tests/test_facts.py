@@ -3,6 +3,7 @@ A run's facts (facts.py) replay the archive go_explore held when a chunk ended (
 it, on the real game: a chunk, and a chunk resuming the whole run from its facts.
 """
 import dataclasses
+import json
 import os
 import shutil
 from types import SimpleNamespace
@@ -31,11 +32,14 @@ def chain(tmp_path_factory):
     its facts replay. Yields the facts."""
     database = tmp_path_factory.mktemp("facts") / "explorer.sqlite"
     connection = facts.connect(database)
-    facts.new_run(connection, "test chain")
+    facts.new_run(connection, "test chain", settings={"flags": FLAGS})  # as run.py notes them, without the player's bytes
     for folder, flags in CHAIN:
         shutil.rmtree(f"runs/{folder}", ignore_errors=True)
         args, settings = go_explore.parse_arguments([folder, "--minutes", "3", *FLAGS, *flags, "--facts", str(database)])
-        explorer, run_dir = go_explore.started(args, settings)
+        with pytest.MonkeyPatch.context() as patch:
+            if args.resume:  # goes by what the run noted, whatever would be found today
+                patch.setattr(go_explore, "player_settings", None)
+            explorer, run_dir = go_explore.started(args, settings)
         go_explore.explore_chunk(explorer, args, run_dir)
         states.use(connection)
         assert_same_archive(explorer.archive, replayed(connection, 1))
@@ -56,6 +60,11 @@ def test_a_chain_replays_exactly(chain):
     assert live == {row for row, in connection.execute("SELECT row FROM states")}
     assert connection.execute("SELECT count(*) FROM runs").fetchone()[0] == 1
     assert connection.execute("SELECT chunk, core FROM chunk_codes ORDER BY chunk").fetchall() == [(0, os.environ["QUICKNES_CORE"]), (1, os.environ["QUICKNES_CORE"])]
+
+
+def test_a_run_notes_its_players_bytes_beside_run_pys_settings(chain):
+    noted = json.loads(facts.run_row(chain, 1)["settings"])
+    assert noted.keys() == {"flags", *go_explore.PLAYER_NOTES} and noted["player_bytes"].count(",") == 1
 
 
 def test_dropping_hoarded_bytes_matches_reading_the_states(chain):

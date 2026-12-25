@@ -262,7 +262,9 @@ def as_the_run_plays(connection, run, options, supplies_named):
         settings = dataclasses.replace(settings, skills=learned_skills.together(facts.skills(connection, run)))
         if not settings.skills:
             notes.append("the run knows no skill yet, so its tries press none: they play without --learn-skills")
-    settings, _ = go_explore.player_settings(workers.emulator(), GAME.start_game(workers.emulator()), dataclasses.replace(settings, hoard_list=listed))
+    # an older checkout (--code) looks for the player's bytes anew at every chunk
+    player = functools.partial(go_explore.player_of_run, connection, run) if hasattr(go_explore, "player_of_run") else go_explore.player_settings
+    settings, _ = player(workers.emulator(), GAME.start_game(workers.emulator()), dataclasses.replace(settings, hoard_list=listed))
     rule = go_explore.policy_of(args).keep_rule if options else last_rule(connection, run, policy)
     return settings, rule, sorted(map(int, supplies_named)) or sorted(here | before), notes
 
