@@ -14455,3 +14455,11 @@ Asked because 5 missiles, lent without the energy to stand at a red door, got 3 
 - **Told nothing she still opens nothing:** P1 (252M frames): three true needs, two turns of 12 and 13M frames, 0 of 20 arrived. N1 at 1,098M (186M frames): one turn of 2.3M, for a need of byte 60 that nobody has looked up. Askings took half of the frames in both. Both were paid by the kept-back share; not played again since.
 - **What is in the way now is the price of the road:** those who arrived took 1.7 to 5.0M frames, foretold 0.9 to 1.6M; told nothing a trip got 1.2M.
 - Fetching wasn't needed here, so where the crowd's missiles come from is still open.
+
+## A goal as a third of the crowd's tries: to the statues 3 of 3 v 0 of 3 toward a dice room; sooner than trips in the little game (Dec 25, night; metroid-work/goal-share/MARKS.md; tag: first look, marks first, hand-picked start, map of another run, door told)
+- **Rule (--goal-share, aim.py):** one try in three begins at a save that holds what the goal's way asks, on a known way there; the nearest ring gets a share, the next half of it, then a third. Places on the way also say whether a save holds it. No trips, no prices paid.
+- **Statues, both bosses dead, 390 strong saves, 60M frames, 2 workers:** in Tourian at 23 to 39M frames with 196 to 235 energy, 3 of 3; the same share toward a room drawn by dice 0 of 3. A hand-given road with all tries: 8 to 10M. The way was P1's own steps, the last one typed; the probe is a script (world.py), not --goal-share itself.
+- **Little game, door told, 10 seeds:** behind the door at 1.5 to 2M frames; plain 1.5 to 9M (one tie), trips 4.9 to 29M (9 seeds).
+- **P1's red door, told, one seed:** share by 27M, trips by 57M, plain not by 160M. Plain wasn't told the action that opens doors, so share against action is open.
+- **Told trips cost 46M frames an arrival, 30 to 40 times their price** (120 trips, 11 arrived). The 1.7 to 5.0M were the lucky ones' alone. Every step is dearer than foretold, 10,-6 45 times.
+- **Missing:** a goal that isn't there would keep its share for ever.
