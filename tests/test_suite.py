@@ -179,6 +179,26 @@ def test_an_arms_own_code_says_whether_it_plays_machine_code(tmp_path, monkeypat
     assert suite.translated("abc", "metroid") is newer
 
 
+def test_a_duel_whose_file_went_meanwhile_breaks_off_and_one_with_a_crash_does_not(monkeypatch, tmp_path):
+    arm, version = suite.Arm("idea", "abc", "code", ()), suite.Version("game", "case", "alone", "", 90, rare=False)
+    monkeypatch.setattr(suite, "suite_code", lambda *_: ("suite", tmp_path))
+
+    def duel(*told):
+        told = iter(told)
+
+        def begin(arm, version, seed, race, folder, rival):
+            folder.mkdir()
+            if (its := next(told)) is not None:
+                (folder / "result.json").write_text(json.dumps({"passed": None, "translated": its}))
+            return SimpleNamespace(wait=lambda: 1, terminate=lambda: None), tmp_path / "log"
+        monkeypatch.setattr(suite, "begin", begin)
+        return suite.duel((arm, arm), version, 1, "race")
+    assert [line["translated"] for line in duel(True, True)] == [True, True]
+    assert sum("crashed" in line for line in duel(True, None)) == 1
+    with pytest.raises(SystemExit, match="no fair race"):
+        duel(True, False)
+
+
 OLDEST_ARM = "89d6eb69"
 
 
