@@ -45,7 +45,7 @@ from controls import CONSOLE, FRAMES_PER_STEP, actions, pickable
 from emulator import Emulator, png, switched_on
 from contingency import player_bytes, player_bytes_before_push, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
-from explorers import BEATEN, ROM, SNAPSHOTS, Explorers, FOUND_IN_PLAY, Settings, place_of_state
+from explorers import BEATEN, ROM, SNAPSHOTS, Explorers, FOUND_IN_PLAY, Settings, level_of, place_of_state, with_level
 import game
 import game_position
 import goals
@@ -121,6 +121,15 @@ def trim(archive, budget):
     for k, i in enumerate(live):
         if k not in kept:
             archive.prune(i)
+
+
+def prune_outdated(archive, emulator, settings):
+    """Prunes the live saves kept by a level that Settings.levels no longer gives them: how many. Else what a false name kept would stay for good."""
+    outdated = [i for i in np.flatnonzero(archive.active.view()).tolist() if level_of(archive.places[i])
+                and with_level(archive.places[i][:-1], emulator.memory(archive.state(i)), settings) != archive.places[i]]
+    for i in outdated:
+        archive.prune(i)
+    return len(outdated)
 
 
 class Cap:
@@ -856,6 +865,9 @@ def explore_chunk(explorer, args, run_dir):
             dreamt.append(facts.Dream(journal.frames(frames), *row.values()))
         settings = dataclasses.replace(settings, levels=weak.levels(dreamt))
         print(f"DREAM account: {(spent + frames) / 1e6:.1f}M dreamt beside {played / 1e6:.1f}M played", file=sys.stderr, flush=True)
+        if outdated := prune_outdated(archive, emulator, settings):
+            journal.taken(0)  # as its other prunes before the first try (replay.py)
+            print(f"DREAM pruned {outdated} saves whose level fell or changed", file=sys.stderr, flush=True)
         print(f"DREAM levels: {' '.join(f'{room[1]},{room[2]}:{byte}' for room, byte, _ in settings.levels)}", file=sys.stderr, flush=True)
     explorers = Explorers(args.workers, settings, args.seed)
 

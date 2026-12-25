@@ -223,17 +223,27 @@ def take_turn(archive, asked, frames_a_try, left, seed, map_, say):
     return rows
 
 
+def near(a, b):
+    return all(abs(x - y) < 2 for x, y in zip(a[1:], b[1:]))
+
+
+def of_a_place(asked):
+    """
+    {mark: rooms that name it} of the marks that are events of a place: not named in more askings far from a room than in and beside it. What setting bytes does anywhere is no
+    event of the place (~/metroid-work/boss-alone: 124 of 125 false names went so); one false name far away costs a boss nothing, nor two bosses that raise the same counter.
+    """
+    named = defaultdict(Counter)
+    for dream in asked:
+        for mark in {mark for _, marks, *_ in dream.found for mark, _ in marks}:
+            named[mark][dream.room] += 1
+    beside = lambda room, rooms: sum(times for other, times in rooms.items() if near(room, other))
+    return {mark: {room for room in rooms if 2 * beside(room, rooms) >= rooms.total()} for mark, rooms in named.items()}
+
+
 def levels(asked):
-    """
-    explorers.Settings.levels: (room, byte, the marks every win by it left) of the bytes that won. Not by a mark that a room far from there names too: that is what setting
-    bytes does, no event of the place (~/metroid-work/boss-alone: 124 of 125 false names went so).
-    """
-    where, wins = defaultdict(set), defaultdict(set)
+    """explorers.Settings.levels: (room, byte, the marks of the place that its wins left) of the bytes that won."""
+    rooms, left = of_a_place(asked), defaultdict(set)
     for dream in asked:
         for byte, marks, *_ in dream.found:
-            for mark, _ in marks:
-                where[mark].add(dream.room)
-                wins[dream.room, byte].add(mark)
-    near = lambda a, b: all(abs(x - y) < 2 for x, y in zip(a[1:], b[1:]))
-    here = {(room, byte): tuple(sorted(mark for mark in marks if all(near(room, other) for other in where[mark]))) for (room, byte), marks in wins.items()}
-    return tuple(sorted((room, byte, marks) for (room, byte), marks in here.items() if marks))
+            left[dream.room, byte] |= {mark for mark, _ in marks if dream.room in rooms[mark]}
+    return tuple(sorted((room, byte, tuple(sorted(marks))) for (room, byte), marks in left.items() if marks))

@@ -92,6 +92,11 @@ def with_level(place, memory, settings):
     return (*place, low) if low else place
 
 
+def level_of(place):
+    """What with_level put beside place, or None."""
+    return place[-1] if isinstance(place[-1], tuple) else None
+
+
 @dataclass
 class Segment:
     """What one stretch of random buttons found: ((place, kind), (state, path length from the start, supplies, position,

@@ -44,10 +44,15 @@ def test_a_boss_counts_for_each_save_he_still_lives_for():
     assert [room for room, *_ in weak.levels(asked)] == [HERE, BESIDE]
 
 
-def test_what_two_far_rooms_name_alike_is_no_event_of_either():
+def test_what_rooms_everywhere_name_alike_is_no_event_of_any():
     same = (FLAGS, 1, 1)
     assert len(weak.levels([dreamt(HERE, HEALTH, same), dreamt(BESIDE, HEALTH, same)])) == 2
-    assert weak.levels([dreamt(HERE, HEALTH, same), dreamt(FAR, HEALTH, same)]) == ()
+    assert weak.levels([dreamt(("room", 5 * k, 0), HEALTH, same) for k in range(3)]) == ()
+
+
+def test_one_false_name_far_away_costs_a_boss_nothing():
+    dead = (FLAGS, 1, 1)
+    assert [room for room, *_ in weak.levels([dreamt(HERE, HEALTH, dead), dreamt(HERE, HEALTH, dead), dreamt(FAR, OTHER, dead)])] == [HERE]
 
 
 def test_a_room_is_asked_once_it_was_played_for_as_long_as_asking_costs():
@@ -96,6 +101,16 @@ def live_places(archive):
 def test_a_run_that_dreams_between_chunks_goes_on_and_replays(chunks):
     levelled = [sum(isinstance(place[-1], tuple) for place in live_places(chunks(number))) for number in range(3)]  # resuming checks the live fingerprint against the replay's
     assert levelled[0] == 0 < levelled[1] < levelled[2]
+
+
+def test_a_name_that_falls_takes_its_levelled_saves_with_it(chunks, monkeypatch):
+    levelled = lambda archive: sum(explorers.level_of(place) is not None for place in live_places(archive))
+    chunks(0)
+    assert levelled(chunks(1))
+    monkeypatch.setattr(weak, "levels", lambda asked: ())
+    archive = chunks(2)
+    assert not levelled(archive) and live_places(archive)
+    chunks(3)  # its replay prunes them too: resuming checks the fingerprints
 
 
 def test_a_boss_out_of_reach_is_named_by_what_his_death_leaves(tmp_path, monkeypatch):
