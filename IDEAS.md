@@ -65,7 +65,7 @@ It landed switched off on Dec 24 by a bar written first: with it off nothing cha
 | what is wrong or missing | what was seen | first step |
 |---|---|---|
 | Asking can't name a need that takes more than luck in one try | the tiny game with a door of ten shots: 1,150 and 1,350 tries at the right room, nobody out, so no turn was ever taken | let an asking go on from the copy that hit the door most, as trips go on from their arrivals |
-| A fetch shoots off what it is sent for | missiles 4 to 0 in 80 steps at P1's 10,-6 (picture: metroid-work/fetch/results/failed.png) | on a trip for a thing, tries never press the learned action that spends it; count rises v falls from the same saves, minutes |
+| A way's roads are priced several times too low | told the doors, trips that got to P1's red door took 2.4 to 3.7M frames each, foretold 0.9 to 1.4M; told nothing the first turns pay 1.2M a trip and nobody arrives (FINDINGS, "Straight to the door") | from the stored steps of trips: what a way of n roads really took against the sum of their prices; minutes, offline |
 | Whether a need goes along into its room is only known once saves came in holding it | byte 919: 5 crossings into that room are the least that can say it (steps.is_the_rooms) | nothing until it is seen to cost a turn |
 | Two keys for one door: both count as done once the crowd went through with one | a made-up world; never in 88 stored ways | wait for a door that has two |
 | A true way round an asked door is charged like the door | by design: 4 false free roads were worse; it changed 1 of 146 rooms' cheapest ways, the wrong one (FINDINGS "which rows are evidence") | a trip or crossing says what it used up |

@@ -392,7 +392,18 @@ def test_a_turn_costs_and_gives_what_the_roads_of_those_it_sends_cost(playing, m
     chunk(explorer, 0)
     first = sent[0]
     assert [savers for savers, _ in given[:goals.TRIPS]] == [[one.saver] for one in first]
-    assert len({most / one.price for (_, most), one in zip(given, first)}) == 1 and all(most >= one.price for (_, most), one in zip(given, first))
+    assert [most for _, most in given[:goals.TRIPS]] == pytest.approx([one.price for one in first])
+
+
+def test_the_first_leg_leaves_the_next_their_share(playing, monkeypatch):
+    """The road ate it all, and who came to a red door got 0.1M frames a trip there (Dec 24)."""
+    explorer, _, chunk = playing(1)
+    given, trip, legs = [], trips.trip, goals.legs
+    a_lock_more = goals.Leg({AT: stand(8, 2)}, {AT: stand(9, 8)}, (Card("lock", stand(8, 2), stand(9, 8), {}, {}, {}, 1e9, 1),))
+    monkeypatch.setattr(goals, "legs", lambda way: [*legs(way), a_lock_more])
+    monkeypatch.setattr(trips, "trip", lambda savers, errand, settings, most, seed: given.append(most) or trip(savers, errand, settings, most, seed))
+    chunk(explorer, 0)
+    assert sum(given[:goals.TRIPS]) < goals.TRIPS * 1e9
 
 
 def test_an_arrival_its_buttons_dont_lead_to_is_refused(playing, monkeypatch):
