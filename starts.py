@@ -23,6 +23,7 @@ import pickle
 import sqlite3
 import time
 import zlib
+from collections import Counter
 from contextlib import closing
 from pathlib import Path
 
@@ -43,7 +44,7 @@ from replay import SMALL_TABLES
 # Attributes older starts hold that later code dropped, by Archive field ("archive": its own).
 GONE = {"attention": ("found", "took_over"), "crowds": ("live_at", "tried_at", "entries_of_group", "stood", "pair_tries", "pairs_of", "room_group_numbers",
                                                           "room_group_of", "room_of_group", "saves_at"),
-        "looks": ("counts",), "steps": ("quiet",), "archive": ("thin_grain", "gear_verdicts", "steps")}
+        "looks": ("counts",), "archive": ("thin_grain", "gear_verdicts", "steps")}
 PLAYED_AT_ONCE = 200  # saves a job plays before it hands the rest of its branch back, so a long branch spreads over the pool
 
 
@@ -109,15 +110,26 @@ def unpacked(blob):
     for field in JUDGES:
         setattr(archive, field, getattr(code, field))
     for field, names in GONE.items():
-        theirs, mine = (archive, code) if field == "archive" else (getattr(archive, field, None), getattr(code, field, None))
-        for name in names if theirs is not None and mine is not None else ():  # steps: neither every start nor every arm's code has them
+        theirs, mine = (archive, code) if field == "archive" else (getattr(archive, field), getattr(code, field))
+        for name in names:
             if name not in vars(mine):
                 vars(theirs).pop(name, None)
     if hasattr(code, "steps") and "steps" not in vars(archive):  # made before Dec 24: nobody counted, and goals.py refuses to plan on that
         archive.steps = code.steps
+    elif hasattr(code, "steps"):
+        vars(archive.steps).update(counted_as(vars(archive.steps), vars(code.steps)))
+        for name in vars(archive.steps).keys() - vars(code.steps).keys():
+            delattr(archive.steps, name)
     archive.respawned = held_as(archive.respawned, code.respawned)
     check_names(archive, code)
     return archive
+
+
+def counted_as(steps, codes):
+    """What a start's steps held, by the names and in the types this code gives them (codes: its own, empty). What the start's code didn't
+    count begins empty, and what it only noted as done counts as done once."""
+    kept = {name: steps.get(name, empty) for name, empty in codes.items()}
+    return kept | ({"did": Counter({did: times or 1 for did, times in kept["did"].items()})} if isinstance(codes["did"], Counter) else {})
 
 
 def held_as(column, codes):
