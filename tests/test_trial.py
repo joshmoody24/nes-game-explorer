@@ -2,12 +2,14 @@
 import contextlib
 import copy
 import dataclasses
+import inspect
 import json
 import time
 from types import SimpleNamespace
 
 import pytest
 
+import finds
 import links
 import marks
 import suite_fork
@@ -542,6 +544,14 @@ def test_a_fork_plays_by_the_options_it_is_given_and_is_aimed_only_when_asked(fo
     assert asked[:7] == ["fork", "--fork", "--resume", "1", "--odd-tries", "--place-grain", "2"]
     assert explore.Choice == (("its own", "at") if aimed else "its own") and explore.take_in is not take_in and explore.resumed(None, 1) is stored
     assert [trial_fork.opened(job | {"start": start})[-1][0] for start in ("a run.sqlite:3", "a start.sqlite")] == ["f:3", "a start.sqlite"]
+
+
+def test_a_watched_try_is_taken_in_with_all_the_main_process_hands_over(fork):
+    """found_by came as one argument more, and a trial's fork crashed at its first try."""
+    watch, given = fork()[1], []
+    more = [object() for _ in list(inspect.signature(finds.take_in).parameters)[5:]]
+    watch.watching(lambda *handed: given.extend(handed[5:]) or [])(watch.archive, None, None, Segment(0, [], 9, [], b""), lambda save: None, *more)
+    assert more and given == more
 
 
 # --- the rounds ---
