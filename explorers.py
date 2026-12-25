@@ -106,12 +106,12 @@ def has(memory, things):
 @functools.lru_cache(maxsize=4)
 def needs_by_room(asked):
     """{room: ((thing, least), ...)} of Settings.asked."""
-    needs = defaultdict(list)
+    needs = {}
     for one in asked.split():
         where, need = one.split(":")
         thing, least = need.split(">=")
-        needs["room", *map(int, where.split(","))].append((thing, int(least)))
-    return dict(needs)
+        needs.setdefault(("room", *map(int, where.split(","))), []).append((thing, int(least)))
+    return needs
 
 
 def with_needs_met(place, memory, asked):

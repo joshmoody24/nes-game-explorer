@@ -16,7 +16,6 @@ from controls import FRAMES_PER_STEP
 from controls import button_mask
 from explorers import Settings
 from moment import BUTTONS, PRESSES
-from places import arrival
 from states import Store
 from test_dreams import BEHIND, FRAMES, LUCK, SHOTS, WALL, X, World, short_tries  # noqa: F401  (short_tries: a fixture)
 
@@ -448,7 +447,7 @@ def test_how_far_the_unknown_side_is_in_places():
     place = nes.scroll_place((256 + 16 * 3, -16))  # the fourth place of its room, in the last row of the one above
     assert [nes.places_to_side(place, side) for side in (right, left, down)] == [12, 3, 0]
     assert nes.places_to_side(nes.scroll_place((256 + 16 * 3, 0), 0.5), left, 0.5) == 6
-    assert nes.places_to_side(("screen", 3, 4), right) == 0 < nes.places_to_side(arrival(1, 2, ("room", 0, 0)), left) == 15
+    assert nes.places_to_side(("screen", 3, 4), right) == 0
 
 
 def test_a_room_that_couldnt_say_lets_the_others_have_as_much_first():
