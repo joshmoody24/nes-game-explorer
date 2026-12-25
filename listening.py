@@ -4,8 +4,7 @@ lasts. Each is found by playing on from a copy of the moment, which costs frames
 """
 import numpy as np
 
-from controls import FRAMES_PER_STEP
-from emulator import button_mask
+from controls import CONSOLE, FRAMES_PER_STEP, button_mask
 import game
 import hoard
 
@@ -77,7 +76,7 @@ def probe_input(emulator, state, steps=GAME.frozen_steps):
     """(how many memory bytes two different steps-step inputs leave apart, whether the picture moved) from state;
     puts the emulator back."""
     ends, scrolls = [], []
-    for buttons in (button_mask("RIGHT"), button_mask("LEFT", "A")):
+    for buttons in (button_mask("RIGHT"), button_mask("LEFT", CONSOLE.ACTION[0])):
         emulator.load(state)
         for _ in range(steps):
             emulator.run(buttons, FRAMES_PER_STEP)
@@ -124,7 +123,7 @@ def beaten(emulator, state):
         if k == GAME.beaten_steps:
             break
         ends = []
-        for first in (0, button_mask("SELECT"), button_mask("START")):
+        for first in (0, *map(button_mask, CONSOLE.MENU)):
             emulator.load(here)
             emulator.run(first, FRAMES_PER_STEP)
             for _ in range(GAME.start_every - 1):
@@ -140,10 +139,10 @@ def beaten(emulator, state):
 
 
 def takes_a_button(emulator, state):
-    """(whether any one direction, A or B, held GAME.frozen_steps steps and let go as long, leaves the memory elsewhere
+    """(whether any one direction or action button, held GAME.frozen_steps steps and let go as long, leaves the memory elsewhere
     than no button does, the frames that took). probe_input's two inputs do the same on a ledge that lets the player only DOWN."""
     ends = []
-    for button in (0, *map(button_mask, ("UP", "DOWN", "LEFT", "RIGHT", "A", "B"))):
+    for button in (0, *map(button_mask, ("UP", "DOWN", "LEFT", "RIGHT", *CONSOLE.ACTION))):
         emulator.load(state)
         for held in (button, 0):
             for _ in range(GAME.frozen_steps):

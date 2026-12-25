@@ -359,7 +359,7 @@ def main(job_file, result_file):
         watch.made = starts.saves_made(job["start"])
     if archive is not None:  # alone, a change's own keep rule may take other saves of the same file
         watch.began_from = go_explore.fingerprint(archive)
-    watch.follow(explorer.archive, go_explore.Emulator(os.environ["QUICKNES_CORE"], go_explore.ROM))
+    watch.follow(explorer.archive, go_explore.switched_on(go_explore.ROM))
     go_explore.explore_chunk(explorer, args, run_dir)
 
 

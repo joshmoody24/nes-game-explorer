@@ -19,13 +19,13 @@ from multiprocessing.connection import wait
 
 import numpy as np
 
-from controls import FRAMES_PER_STEP, actions, pickable
-from emulator import BUTTONS, TURBO, Emulator, button_mask
+from controls import BUTTONS, CONSOLE, FRAMES_PER_STEP, actions, button_mask, pickable
+from emulator import TURBO, switched_on
 import hoard
 import game_position
 from keep import Visit, beats
 from listening import Experience, ItemsInPlay, Pickups, Refills, among, beaten_at_end, presses_start
-from nes import player_part, player_values, position_of, scroll_place, sprite_look
+from nes import player_part, player_values, position_of, scroll_place
 import shared_places
 import skills
 import workers
@@ -283,7 +283,7 @@ def worker(connection, settings, seed, index):
     finds it keeps: states.py), and each find arrives already described (its look): reading them in the main process
     took a third of its time on a big archive while the workers waited.
     """
-    emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
+    emulator = switched_on(ROM)
     rng = np.random.default_rng([seed, index])  # by worker index, not pid, so a run can be reproduced exactly
     known, experience = shared_places.Known(), Experience()
     anchors = {}  # look -> origin, shared through the main process (Archive.anchors)
@@ -318,7 +318,7 @@ def worker(connection, settings, seed, index):
             anchors[look] = origin  # the main process's choice wins over this worker's own first sighting
         segment = explore(emulator, rng, settings, known, experience, start, start_state, start_path_length, start_place, start_position, start_style, anchors)
         segment.hoard_list = settings.hoard_list
-        segment.candidates = [(key, (state, length, held, position, sprite_look(emulator.view(state))))
+        segment.candidates = [(key, (state, length, held, position, CONSOLE.sprite_look(emulator.view(state))))
                          for key, finds in segment.candidates.items() for state, length, held, position in finds]
         if profile:
             profile.disable()

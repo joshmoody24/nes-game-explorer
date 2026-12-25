@@ -6,18 +6,69 @@ import functools
 
 import numpy as np
 
-from controls import FRAMES_PER_STEP, actions, pickable
-from emulator import button_mask
+import console
 import hoard
+from looks import screen_look
 from places import SCREEN, is_arrival
 
+CORE = "QUICKNES_CORE"
+BUTTONS = {"B": 0, "SELECT": 2, "START": 3, "UP": 4, "DOWN": 5, "LEFT": 6, "RIGHT": 7, "A": 8}
+ACTION, MENU = ("A", "B"), ("SELECT", "START")
+# Don't prune by guessing what a button does in one game: leaving out SELECT (Metroid's missile switch) once made every red door impossible to open.
+WITH_A_DIRECTION = [(), ("A",), ("B",), ("A", "B"), ("SELECT",)]
+SCROLLS = True
 SCREEN_SIZE = (256, 240)  # px of one name table
+
+button_mask = functools.partial(console.mask_of, BUTTONS)
 
 # Places are dead reckoning: the camera's moves (hardware scroll, see Emulator.scroll) added up since the start, in
 # BLOCK-pixel blocks, plus where the player is on screen in steps of PLAYER_STEP. BLOCK must divide 32 so a place plus
 # the current scroll pins down the exact position again.
 BLOCK = 16
 PLAYER_STEP = 32
+
+
+def state_blocks(state):
+    """Offsets of the tagged blocks in a QuickNES save state: {tag: (start, size)}. Layout: 8-byte header, then tag, size, data."""
+    blocks, offset = {}, 8
+    while offset + 8 <= len(state):
+        tag, size = state[offset:offset + 4].decode(), int.from_bytes(state[offset + 4:offset + 8], "little")
+        blocks[tag] = (offset + 8, size)
+        offset += 8 + size
+    return blocks
+
+
+class Layout:
+    """Where things lie in this game's QuickNES states."""
+
+    def __init__(self, state):
+        self._blocks = blocks = state_blocks(state)
+        if "SRAM" not in blocks:
+            raise RuntimeError("These save states have no cartridge RAM block")
+        whole = lambda tag: slice(blocks[tag][0], sum(blocks[tag]))
+        self.memory = whole("LRAM"), whole("SRAM")  # the core exposes the first alone ($0000-$07FF, then $6000-$7FFF)
+        self._nametable, self._ppu_start = whole("NTAB"), blocks["PPUR"][0]
+
+    def nametable(self, state):
+        """The background tile layout (2 KB)."""
+        return state[self._nametable]
+
+    def block(self, state, name):
+        """One named block of a save state (e.g. "SPRT" sprites, "CHRR" tile graphics, "MAPR" mapper registers)."""
+        start, size = self._blocks[name]
+        return state[start:start + size]
+
+    def scroll(self, state):
+        """The picture chip's scroll as (x 0-511, y 0-479), read from its registers: the same hardware in every NES
+        game. QuickNES keeps the PPU's 15-bit temporary address ("loopy t": coarse x, coarse y, name table, fine y)
+        at PPUR bytes 8-9 and the fine x at byte 10."""
+        t = state[self._ppu_start + 8] | state[self._ppu_start + 9] << 8
+        x = (t & 31) * 8 + (state[self._ppu_start + 10] & 7) + 256 * ((t >> 10) & 1)
+        y = ((t >> 5) & 31) * 8 + ((t >> 12) & 7) + 240 * ((t >> 11) & 1)
+        return x, min(y, 479)
+
+    def look(self, state, scroll):
+        return screen_look(self.nametable(state), scroll)
 
 
 def player_values(memory, settings):
@@ -106,12 +157,12 @@ def copy_kind(memory, settings):
 
 
 def start_game(emulator):
-    """From power-on, waits out the intro and presses START a few times: the way into most NES games, reading nothing.
+    """From power-on, waits out the intro and presses START a few times: the way into most games, reading nothing.
     What comes after (a menu, a name screen) is left to the explorer's own play."""
     emulator.load(emulator.power_on)  # whatever was played on it before
     emulator.run(frames=3000)
     for _ in range(4):
-        emulator.run(button_mask("START"), frames=5)
+        emulator.run(emulator.console.button_mask("START"), frames=5)
         emulator.run(frames=120)
     return emulator.save()
 
@@ -119,23 +170,3 @@ def start_game(emulator):
 def no_labels(memory):
     """labels for a game read for nothing: every save in play in one room (grading's rooms then say nothing)."""
     return 0, 0, 0, 0, 0
-
-
-def first_drift(emulator, start, steps=1000):
-    """The first step of random play from start that comes out another way if the game is saved and loaded after every
-    step, or None. Saves leave out when the sound chip's frame interrupt is due (loading counts it from zero again), so
-    in a game that uses it a save's buttons don't lead back to it."""
-    buttons = actions(True)
-    pressed = np.random.default_rng(0).integers(pickable(buttons), size=steps)
-
-    def states(loading):
-        emulator.load(start)
-        for button in pressed:
-            emulator.run(buttons[button], FRAMES_PER_STEP)
-            state = emulator.save()
-            if loading:
-                emulator.load(state)
-            yield state
-
-    unbroken = list(states(loading=False))
-    return next((step for step, state in enumerate(states(loading=True)) if state != unbroken[step]), None)

@@ -12,8 +12,8 @@ import math
 import numpy as np
 
 import game
-from controls import FRAMES_PER_STEP, actions, pickable
-from emulator import BUTTONS, TURBO
+from controls import BUTTONS, FRAMES_PER_STEP, actions, pickable
+from emulator import TURBO
 from places import room_of
 from skills import INDEX, written
 from supplies import even_odds

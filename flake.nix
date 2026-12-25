@@ -7,8 +7,8 @@
       shim = pkgs.stdenv.mkDerivation {
         name = "libretro-shim";
         src = ./shim;
-        buildPhase = "$CC -O2 -shared -fPIC shim.c -o libshim.so";
-        installPhase = "mkdir -p $out/lib && cp libshim.so $out/lib/";
+        buildPhase = "$CC -O2 -shared -fPIC shim.c -o libshim.so; $CC -O2 -shared -fPIC pocket.c -o pocket_libretro.so";
+        installPhase = "mkdir -p $out/lib && cp *.so $out/lib/";
       };
       # QuickNES that skips the passes of a loop waiting for an interrupt, and stays exact when silent (tests/test_core.py).
       quicknes = pkgs.libretro.quicknes.overrideAttrs { patches = [ ./shim/quicknes.patch ]; };
@@ -24,6 +24,7 @@
         QUICKNES_CORE = coreIn quicknes;
         STOCK_QUICKNES_CORE = coreIn pkgs.libretro.quicknes;
         SHIM = "${shim}/lib/libshim.so";
+        POCKET_CORE = "${shim}/lib/pocket_libretro.so";  # our made-up console (console.py)
       };
     };
 }

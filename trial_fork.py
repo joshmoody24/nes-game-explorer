@@ -8,7 +8,6 @@ the same try for try; then some minutes with all workers; then stored wins are o
 import dataclasses
 import functools
 import json
-import os
 import sys
 import time
 import zlib
@@ -19,7 +18,7 @@ import go_explore
 import grading
 import workers
 from explorers import Segment
-from nes import sprite_look
+from controls import CONSOLE
 from suite_fork import archive_live, module_from
 
 HERE = Path(__file__).resolve().parent
@@ -133,7 +132,7 @@ def opened(job):
     args, settings = go_explore.parse_arguments(["fork", "--fork", *options, *job["options"], "--facts", job["facts"], "--seed", str(job["seed"]),
                                                  "--workers", str(job["workers"])])
     explorer, run_dir = go_explore.started(args, settings)
-    watch = Watch(case, go_explore.Emulator(os.environ["QUICKNES_CORE"], go_explore.ROM), explorer.archive)
+    watch = Watch(case, go_explore.switched_on(go_explore.ROM), explorer.archive)
     go_explore.take_in = watch.watching(go_explore.take_in)
     if hasattr(go_explore, "relearn_skills"):  # code from before Dec 23 has none
         go_explore.relearn_skills = watch.timing(go_explore.relearn_skills)
@@ -185,7 +184,7 @@ def counts(explorer, watch, state, nowhere):
     memory, scroll = emulator.memory(state).copy(), emulator.scroll(state)
     start = next((i for i in archive_live(archive) if watch.at_spot[i]), archive_live(archive)[0])
     where = profile.place((nowhere, nowhere), scroll, memory, settings), profile.copy_kind(memory, settings)
-    find = state, archive.path_length(start) + 1, profile.holdings(memory, settings), (nowhere, nowhere), sprite_look(emulator.view(state))
+    find = state, archive.path_length(start) + 1, profile.holdings(memory, settings), (nowhere, nowhere), CONSOLE.sprite_look(emulator.view(state))
     kept = watch.kept
     go_explore.take_in(archive, emulator, settings, Segment(start, [(where, find)], 0, [], b"\0", style=archive.styles[start], hoard_list=""))  # as if from before the list: take_in reads what it holds itself
     return watch.kept > kept

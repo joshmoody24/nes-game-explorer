@@ -5,7 +5,6 @@ screen shows where the camera settles or stops is held against the looks seen be
 from collections import ChainMap
 
 import game
-from looks import screen_look
 from nes import BLOCK, SCREEN_SIZE
 
 GAME = game.current()
@@ -121,7 +120,7 @@ class Reckoning:
 
     def _look(self, state, settled):
         was_lost = self._lost
-        self.position, self._lost = recognise(self.anchors, self.new_anchors, screen_look(self.emulator.nametable(state), self.scroll),
+        self.position, self._lost = recognise(self.anchors, self.new_anchors, self.emulator.look(state, self.scroll),
                                               self.position, self.scroll, settled, self._lost)
         # Re-placed more than a screen from where it went lost: a respawn (a game over resumes at the area's
         # entrance). A door or an item's jingle is re-placed at or next to the same spot.
