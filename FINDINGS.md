@@ -14628,3 +14628,16 @@ Frames until somebody alive stood behind the goal's own red door (looked at ever
 - Goals get a third of the tries. Towards the statues all 6 stood in their room by 22M frames, 4 in Tourian within 60M; towards other rooms at the same distance none did either (three of those five drew the same room).
 - The first set of dice was wrong (one drew the room behind the statues); the last three seeds a side were drawn again, marked first, and hold alone: 2 of 3 against 0 of 3.
 - **Correction:** in the red-door test above, asking wasn't held to its price (one asking told to take 12.6M took 37.4M), the same in every arm.
+
+## Audit (Dec 25, 12:49)
+Read main's commits since Dec 23, the runs' steering code and the day's notes; played nothing.
+1. **A default changed without Josh's condition being met:** 83388742 (a higher item counter is more items) went onto main on Dec 23; his yes needed a clean harm check, and the commit itself says "Kraid 7 v 15, a missed mark". It wasn't in ACK. Now it is; both power-on runs use it.
+2. **Headlines said more than the runs did:** the run from N1 to Tourian was a helped run; MILESTONES says so now. ("Free line" in entries above means that run.)
+3. **"Told nothing" holds for bytes and rooms, not for tuning:** the dream's 60 passes, its 5 s check and its half of strong copies were set in Metroid's boss rooms. Added to whole-run/MARKS.md's list, with the keep rule, the supply odds and the item list's cut-offs. The four switches had never been played together from N1.
+4. **Weak spots of the simple design:** nothing keeps wounded bosses; "up" and "down" apart, though Kraid needed both; crossing out after 120 tries may drop the true door (it took 310 to 3,900); the first test gives her the room.
+5. **Main should stop** starting so many big agents at once, writing milestones from one seed, and adding rules to a helped run.
+
+## Code review (Dec 25, 13:23)
+Read: main since 6eaced9e (four commits) and the branch tidy-1 before it lands. Played small: tidy-1 against main, 6,000 tries with five switches on and 1,500 with them off: the same facts.
+- **One fault on main, being mended on tidy-1 (seen by reading both versions, and by calling both in turn):** a run whose settings pin code from before 3bf4a2e4 is refused as "older than the code it last ran": today's run.py notes the commit's whole name and hands over to the pinned one, which compares its short name with it. `code_rollback` gets past it until then. No run playing now is hit.
+- **tidy-1's boundary test missed packages:** the core still reached a tool through `translated/`. Being mended.
