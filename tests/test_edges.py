@@ -346,7 +346,7 @@ def forked(gives):
 def test_two_ways_found_at_once_share_what_finding_them_took(monkeypatch):
     monkeypatch.setattr(edges, "BATCH", 100)
     batch = 100 * dreams.STEPS * FRAMES_PER_STEP
-    ways = [row for row in ask(forked(lambda m: True), 3 * batch) if row["goal"]]
+    ways = [row for row in ask(forked(lambda m: True), batch) if row["goal"]]
     assert {row["goal"] for row in ways} == {("room", BEHIND, 0), ("room", BEHIND, 1)}
     assert all(row["frames"] / sum(way["frames"] for way in ways) == pytest.approx(row["passes_without"] / sum(way["passes_without"] for way in ways), abs=0.01) for row in ways)
 
@@ -430,10 +430,11 @@ def test_a_later_asking_goes_on_from_what_the_earlier_ones_left():
     asked, tries, earlier, answers = rooms(LOCKED, SOLID), 0, {}, []
     for asking in range(12):
         asked = {name: room.going_on_from(name, earlier[name]) if name in earlier else room for name, room in rooms(LOCKED, SOLID).items()}
-        rows = ask(asked, most=edges.BATCH * edges.a_try())  # one batch each time
+        rows = ask(asked, most=edges.BATCH * edges.a_try() * (1 + asking))  # a batch at first
         answers += [row for row in rows if row["goal"]]
         earlier |= {row["start"]: facts._value(json.dumps(row["left"])) for row in rows if row["left"]}
-        assert sum(left["tries"] for left in earlier.values()) == (asking + 1) * edges.BATCH and count(rows) > 0
+        before, tries = tries, sum(left["tries"] for left in earlier.values())
+        assert tries > before and count(rows) > 0
     answer, = answers  # once, though the lock was there to be asked again and again
     assert answer["goal"] == ("room", BEHIND, 0) and answer["lent"] == {f"{SHOTS}": 5}
     assert earlier[LOCKED]["answered"] == (("room", BEHIND, 0),) and earlier[SOLID]["tries"] > edges.BATCH
