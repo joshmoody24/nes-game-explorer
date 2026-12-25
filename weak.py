@@ -261,6 +261,11 @@ def levels(asked):
     return tuple(chosen)
 
 
+def left_by_wins(levels):
+    """The bytes that rise by what the wins of levels (Settings.levels) leave."""
+    return {byte for _, _, marks in levels for byte, _, now in marks if now}
+
+
 def furthest(archive, rank, bosses, most):
     """The live saves furthest along with each of bosses (Settings.levels), most in all: half of each one's share to those that won what he leaves, if that is an item, half to those
     he has the least health against. The productive first among equals. rank: {save: how productive it is}."""

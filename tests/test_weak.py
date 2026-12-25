@@ -9,6 +9,8 @@ import pytest
 import dreams
 import explorers
 import go_explore
+import hoard
+import keep
 import places
 import weak
 import workers
@@ -98,6 +100,15 @@ def test_a_full_archive_spares_the_saves_furthest_along_with_a_boss():
     rank = {i: (1 / (1 + i), i) for i in range(10)}
     assert weak.furthest(archive, rank, ((HERE, HEALTH, (KRAID,)),), 4) == {6, 7, 9}
     assert weak.furthest(archive, rank, (), 4) == set()
+
+
+def test_a_lasting_change_nobody_vouches_for_never_beats_a_supply():
+    listed = hoard.with_unsure("3,7&255,8&255", {8})
+    rich, junk, item = (keep.Visit(holdings, 5, 0) for holdings in ((9, 0, 0), (1, 0, 3), (1, 1, 0)))
+    better = lambda a, b: keep.healthier(a, b, listed, keep.RULE)
+    assert better(rich, junk) and not better(junk, rich) and better(item, rich)
+    assert better(rich._replace(holdings=(9, 0, 1)), rich)
+    assert hoard.entries(listed) == ["3", "7&255", "8&255"]
 
 
 @pytest.fixture

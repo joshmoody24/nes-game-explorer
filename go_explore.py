@@ -467,6 +467,8 @@ def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_p
     hoard_list = hoard.hoard_list(archive.tally, freezes, items, junk=junk, proven=proven, staying=staying)
     if proven_health:
         hoard_list = hoard.marked(hoard_list, set(map(str, archive.supply_verdicts.proven())))
+    if lasting_changes:
+        hoard_list = hoard.with_unsure(hoard_list, set(items) - set(items_with(inherited, archive.tally, freezes, in_play)) - weak.left_by_wins(settings.levels))
     if hoard.item_listing(archive.tally, items) != hoard.item_entries_listed(archive.hoard_list):
         print(f"item entries: {hoard.item_listing(archive.tally, items) or 'none'}", file=sys.stderr, flush=True)
     if rescued := {hoard.byte(e) for e in hoard.entries(hoard_list)} - {int(b) for b in hoard.learn(archive.tally, ())}:
