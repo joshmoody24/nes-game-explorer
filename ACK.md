@@ -10,6 +10,12 @@ move to the bottom with the date.
 
 Each moved code without changing how a run plays or what it keeps. Josh needn't approve them beforehand; they stay here until he has seen them.
 
+- **Dec 25: the goal explorer (`--goals`, still switched off) walks and asks by two clocks, and no longer wastes on the way what she is to bring.** Without `--goals` nothing changes: same play (refA, refB), and under 1% more work for the main process.
+  - *Two clocks:* walking and asking each wait their own time, so asking no longer pushes every walk back.
+  - *Sparing:* a trip never presses the learned button action that spends what it carries. Before, 3 to 57% of tries lost missiles on the way; now none do.
+  - *What it brought:* told where a red door is, and paid three times the planned price, trips opened it in 3 of 6 seeds, against 0 of 6 without sparing. All from one start. Told nothing, she still opens nothing.
+  - *What stops her now:* a road costs several times what the plan foretells. FINDINGS and IDEAS "Open on the goal explorer" have the rest.
+  - *Mended in review:* starts cut on Dec 24 would have been refused, and a trip could crash the run when a learned action ended in a wait. Each has a test.
 - **Dec 25: games play faster: each ROM's own code is turned into machine code, once on each machine (`translated/`).** An emulator normally looks up every small instruction before doing it; now the looking up is done beforehand. ARCHITECTURE.md, "Why the console runs so fast", tells it in a page.
   - *How much:* the bare emulator 2.5 to 5 times (Zelda near its start 1.2). A real Metroid run gains less, as the rest is our own code: 2.1 times with one worker, 1.7 with 8, 1.27 with 18. So two runs of 8 workers side by side now get more out of the unit than one of 18.
   - *Play is the same:* every state, memory and picture was held to the untouched emulator, 3.8M frames each of Metroid, Zelda and Mario, and refA and refB are unchanged.
