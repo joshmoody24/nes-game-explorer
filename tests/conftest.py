@@ -18,7 +18,7 @@ os.environ["EXPLORER_FACTS"] = os.path.join(tempfile.mkdtemp(), "facts.sqlite") 
 
 # These play real chunks in subprocesses (or many real tries), most of the suite's time: tools/test leaves them out,
 # tools/test all runs them.
-SLOW = {"test_a_fork_resumes_a_snapshot_of_a_run", "test_a_run_survives_kill_9_mid_chunk"}
+SLOW = {"test_a_fork_resumes_a_snapshot_of_a_run", "test_a_run_survives_kill_9_mid_chunk", "test_the_explorer_beats_the_whole_game_though_killed_on_the_way"}
 
 
 def pytest_configure(config):
@@ -31,5 +31,5 @@ def pytest_collection_modifyitems(items):
         chained = "chain" in getattr(item, "fixturenames", ())
         if chained:  # one worker plays the chain for all its tests (tools/test: --dist loadgroup), not each its own
             item.add_marker(pytest.mark.xdist_group("chain"))
-        if chained or item.name in SLOW:
+        if chained or item.originalname in SLOW:
             item.add_marker(pytest.mark.slow)

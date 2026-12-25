@@ -56,3 +56,26 @@ def test_no_energy_ends_in_a_game_over_that_wants_start(game):
     assert value("energy") == 0 and not listening.beaten(emulator, emulator.save())[0]
     press(emulator, [["START", "5"], ["60"]])
     assert (value("energy"), value("room")) == (1, 4)
+
+
+NO_BOSSES, BOTH = {"BOSSES": 0}, 3  # `dead` once both bosses are
+
+
+def test_the_explorer_gets_to_the_ending(tmp_path):
+    """The game with nothing to kill: down through an open door, mostly in two to five chunks."""
+    came = play(tmp_path, most=4e6, chunk=1e4, growth=3, workers=2, knobs=NO_BOSSES)
+    assert came["won"], f"not beaten in {came['frames']:,} frames"
+
+
+# Bosses that one and two shots kill: at 5 and 6 the explorer never won in 30M frames (FINDINGS, "The tiny game").
+EASY_BOSSES = {"BOSS_HEALTH": 1}
+
+
+@pytest.mark.parametrize("flags", [(), ("--goals",)], ids=["plain", "goals"])
+def test_the_explorer_beats_the_whole_game_though_killed_on_the_way(tmp_path, flags):
+    came = play(tmp_path, most=60e6, flags=flags, knobs=EASY_BOSSES, kill=True)
+    assert came["won"], f"not beaten in {came['frames']:,} frames"
+    assert (came["ending"]["dead"], came["ending"]["boots"], came["ending"]["open"]) == (BOTH, 1, 1)
+    after = came["log"].split("KILLED")[1]
+    assert "resumed" in after
+    assert not flags or "NEXT  asking" in came["log"]

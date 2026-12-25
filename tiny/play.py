@@ -19,11 +19,14 @@ from emulator import Emulator
 from tiny import build
 
 
-def play(folder, seed=1, most=20e6, chunk=2e6, workers=4, flags=(), knobs=None, kill=False):
-    """{"won", "frames", "chunks", "log": all it printed, "facts": its database, "ending": what the winning buttons leave in the game's memory}. kill: the third chunk is killed
+def play(folder, seed=1, most=20e6, chunk=2e6, growth=1, workers=4, flags=(), knobs=None, kill=False):
+    """{"won", "frames", "chunks", "log": all it printed, "facts": its database, "ending": what the winning buttons leave in the game's memory}. growth: how
+    many times the last each chunk's frames are. kill: the third chunk is killed
     with kill -9 under way, and played again."""
     folder, name = Path(folder), f"tiny-{uuid.uuid4().hex[:8]}"
     folder.mkdir(parents=True, exist_ok=True)
+    if (folder / "facts.sqlite").exists():
+        raise ValueError(f"{folder} holds a run already")
     rom, addresses = build.built(**(knobs or {}))
     (folder / "tiny.nes").write_bytes(rom)
     environment = os.environ | {"EXPLORER_GAME": "tiny", "TINY_ROM": str(folder.resolve() / "tiny.nes")}
@@ -33,11 +36,14 @@ def play(folder, seed=1, most=20e6, chunk=2e6, workers=4, flags=(), knobs=None, 
         def started():
             resuming = ["--resume", "1", "--run-id", "1", "--chunk", str(number)] if number else []
             return subprocess.Popen([sys.executable, "-u", "go_explore.py", name, "--seed", str(seed * 1000 + number), "--workers", str(workers), "--minutes", "60",
-                                     "--max-frames", str(int(chunk)), "--facts", str(facts), *resuming, *flags], env=environment, stdout=out, stderr=out, start_new_session=True)
+                                     "--max-frames", str(int(chunk * growth ** number)), "--facts", str(facts), *resuming, *flags], env=environment, stdout=out, stderr=out, start_new_session=True)
         while frames < most and not (small_files / "goal.steps").exists():
             if kill and number == 2:
+                resumed = log.read_text().count("resumed ")
                 killed = started()
-                time.sleep(8)
+                while killed.poll() is None and log.read_text().count("resumed ") == resumed:
+                    time.sleep(0.1)
+                time.sleep(1)  # it plays now
                 assert killed.poll() is None, f"the chunk to kill had ended: {log}"
                 os.killpg(killed.pid, signal.SIGKILL)
                 killed.wait()
@@ -74,5 +80,5 @@ if __name__ == "__main__":
     ours, flags = (sys.argv[1:sys.argv.index("--")], sys.argv[sys.argv.index("--") + 1:]) if "--" in sys.argv else (sys.argv[1:], [])
     args = parser.parse_args(ours)
     begun = time.time()
-    came = play(args.folder, args.seed, args.most * 1e6, args.chunk * 1e6, args.workers, flags, {name: int(value) for name, value in (knob.split("=") for knob in args.knob)}, args.kill)
+    came = play(args.folder, args.seed, args.most * 1e6, args.chunk * 1e6, 1, args.workers, flags, {name: int(value) for name, value in (knob.split("=") for knob in args.knob)}, args.kill)
     print(json.dumps({"seed": args.seed, "flags": flags} | {key: came[key] for key in ("won", "frames", "chunks", "ending")} | {"seconds": round(time.time() - begun)}))
