@@ -1,7 +1,9 @@
 """Our own tiny game (tiny/README.md), from power-on to its ending: by a written line of buttons, and by the real explorer. That the path runs is all this shows."""
+import numpy as np
 import pytest
 
 import listening
+import pocket
 from emulator import switched_on
 from tiny import build
 from tiny.play import play
@@ -52,6 +54,26 @@ def test_halfway_over_the_ledge_is_no_win(game):
     press(emulator, [["DOWN", "24"], ["UP", "4"], ["UP", "B", "4"]])
     assert (value("y"), value("shot_way")) == (188, value("facing"))
     assert not listening.beaten(emulator, emulator.save())[0]
+
+
+def test_the_pocket_consoles_look_is_its_tiles():
+    state = bytes(pocket.MEMORY + pocket.TILES + 100)
+    look = lambda at: pocket.Layout(state).look(state[:at] + b"#" + state[at + 1:], (0, 0))
+    assert look(pocket.MEMORY - 1) == look(pocket.MEMORY + pocket.TILES) != look(pocket.MEMORY) != look(pocket.MEMORY + pocket.TILES - 1)
+
+
+@pytest.mark.parametrize("memory_moves, picture_moves", [(True, True), (True, False), (False, True)])
+def test_an_ending_moves_its_memory_and_its_picture(memory_moves, picture_moves):
+    """A game that hangs moves only one of them at most."""
+    class Waiting:
+        def load(self, state):
+            self.frames = 0
+
+        def run(self, buttons, frames, picture=False):
+            self.frames += frames
+        memory = lambda self: np.array([self.frames * memory_moves, 0])
+        picture = lambda self: np.array([self.frames * picture_moves])
+    assert listening.moves_by_itself(Waiting(), None, 10) == (memory_moves and picture_moves)
 
 
 STRAIGHT_DOWN = [["120"], ["START", "5"], ["60"], ["DOWN", "400"]]  # from the start through the last door

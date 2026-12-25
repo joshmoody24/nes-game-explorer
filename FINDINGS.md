@@ -14345,6 +14345,22 @@ Asked because 5 missiles, lent without the energy to stand at a red door, got 3 
   would change every run. First step: while the picture is off, keep the last scroll.
 - Not checked: whether Metroid or Zelda draw over a frame's end this way; whether drift or the ending's mend changes anything in them; other sizes of the game.
 
+## The tiny game on a console that isn't an NES: the explorer wins 5 of 5, after two mends (Dec 24; tag: first look; branch second-console, `console.py`)
+- **The console:** made up; 64 bytes of memory (39 used), six buttons, a 128 x 120 picture, no scroll, no sprites to read. Same rules, rooms and button line as the NES version. First boss 1 shot, second 2, 4 cores, 60M frames at most.
+- **Break 1: no camera.** Only the scroll registers told rooms apart, so all twelve fell on one screen: 0 of 3 seeds in 32M frames, with break 2 mended. Mend (`reckoning.Flips`): when the picture changes and the player's bytes leap, the camera gains what they lost. Along the written line each of the twelve rooms then had one spot of its own.
+- **Break 2: no win was ever seen.** An ending counted only if the game changed more than 4 bytes by itself, a count from Metroid's 10 KB; here a whole ending changes 4. Now any change in memory with another picture will do.
+- **Held without a change:** finding the player's bytes (x and y, right), items (the boots and the dead bosses, nothing else), supplies, resuming, the winning line.
+
+| | won | frames | seconds |
+|---|---|---|---|
+| pocket, plain | 5 of 5 | 13 to 23M | 37 to 54 |
+| pocket, `--goals` | 4 of 5 | 24 to 28M; the loser 62M | 49 to 74; the loser 130 |
+| NES, plain | 3 of 3 | 14 to 18M | 76 to 94 |
+
+- **Speed:** the machine alone does 11M frames a second v 0.18M (laptop, one core). Four frames, a save and its memory: 2.7 v 25 us. The explorer plays only 2.2x the frames a second (394K v 182K on 4 cores, other jobs beside it), as the rest of the time is our own Python; a win takes 48 s v 83 s on average.
+- **Still the NES's or Metroid's in generic code:** the other counts of changed bytes (`quiet_changes`, `frozen_diff`); rooms of 256 px (`places.SCREEN`); `nes.py` still holds `place` and `holdings`, which are true of any console; `wall.py` and the viewer read NES pictures; cartridge memory is numbered from 0x800.
+- Not checked: a console with other screen sizes that scrolls, one whose rooms look alike or leave you in another spot than where the last one ended, bosses with more health, Zelda and Metroid beyond refA and refB.
+
 ## Goals v plain to the first red door: 3 of 3 v 1 of 3 once the start's deaths were marked, too close to call; the same people without a plan 0 of 3 (Dec 24, afternoon; tag: first look, one start everything was tuned on (P1 583M), doors told, second try on the same seeds, 450M frames; ~/metroid-work/goals-race)
 - **goals-2:** 280M, 382M, 281M; **plain:** 385M, no, no; the first go of goals, with 117 old deaths taken for roads: 327M, no, no. 382M v 385M lies inside the 8M between looks, plain also opened a third door by 351M that the event didn't count, and plain had no button action.
 - **few** (the plan's own people, frames and moments, no plan, the action in a sixth of tries): 0 of 3. So it points to the road, not to a few strong saves in a small world.
