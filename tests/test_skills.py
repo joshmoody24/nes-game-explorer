@@ -46,7 +46,7 @@ def test_a_skill_reads_back_as_it_was_written(text):
 
 
 @pytest.mark.parametrize("button, before, gun_on, left", [
-    (("LEFT", "B"), (), 1, ("LEFT",)), (("B",), (), 0, ("B",)), (("RIGHT", "B"), (("SELECT",),), 0, ("RIGHT",)), (("SELECT",), (), 1, ("SELECT",)), (("START",), (), 1, ("START",))])
+    (("LEFT", "B"), (), 1, ("LEFT",)), (("B",), (), 0, ("B",)), (("RIGHT", "B"), (("SELECT",),), 0, ("RIGHT",)), (("RIGHT", "B"), ((), ("LEFT",), ("SELECT",)), 0, ("RIGHT",)), (("B",), (("SELECT",), ()), 0, ("B",)), (("SELECT",), (), 1, ("SELECT",)), (("START",), (), 1, ("START",))])
 def test_a_spared_skill_is_never_pressed_to_its_end_and_all_else_is(button, before, gun_on, left):
     memory = np.zeros(300, np.uint8)
     memory[270] = gun_on

@@ -395,6 +395,19 @@ def test_a_turn_costs_and_gives_what_the_roads_of_those_it_sends_cost(playing, m
     assert [most for _, most in given[:goals.TRIPS]] == pytest.approx([one.price for one in first])
 
 
+def test_only_at_a_lock_a_trip_presses_what_spends(playing, monkeypatch):
+    explorer, _, chunk = playing(1)
+    kits, trip, legs = [], trips.trip, goals.legs
+    monkeypatch.setattr(go_explore.facts, "skills", lambda *_: {100: "SELECT,B"})
+    a_road = lambda way: [goals.Leg({AT: way.needs[AT]}, {AT: way.cards[-1].end, "100": 1}, (Card("road", way.needs[AT], way.cards[-1].end, {}, {}, {}, 1, 1),))]
+    monkeypatch.setattr(trips, "trip", lambda savers, errand, settings, most, seed: kits.append((settings.skills, settings.spared)) or trip(savers, errand, settings, most, seed))
+    for number, leg_of in enumerate((lambda way: legs(way)[-1:], a_road)):
+        monkeypatch.setattr(goals, "legs", leg_of)
+        chunk(explorer, number)
+        assert set(kits) == {[("SELECT,B", ""), ("", "SELECT,B")][number]}
+        kits.clear()
+
+
 def test_the_first_leg_leaves_the_next_their_share(playing, monkeypatch):
     """The road ate it all, and who came to a red door got 0.1M frames a trip there (Dec 24)."""
     explorer, _, chunk = playing(1)
