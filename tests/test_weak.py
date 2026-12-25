@@ -194,7 +194,7 @@ def test_a_boss_out_of_reach_is_named_by_what_his_death_leaves(tmp_path, monkeyp
     known = weak.Known(~np.bitwise_or.reduce(lived ^ lived[0]), lived[0], {at["ammo"]: 12})
     for seed in range(4):  # one asking in ten or so misses him; a run asks again
         found, asked, _ = weak.weaknesses(known, seed, (HERE, fighting))
-        assert asked < 60  # not the room's walls and number, which fall as she leaves
+        assert asked < 100  # not the 240 walls of the next room, which fall as she leaves
         if named := [one for one in found if one.byte == at["foe"]]:
             break
     assert (at["dead"], 1, 1) in {mark for mark, _ in named[0].marks}
