@@ -815,7 +815,7 @@ def explore_chunk(explorer, args, run_dir):
             frames += row["frames"]
             journal.of_goals("dreams", row, frames)
             dreamt.append(facts.Dream(journal.frames(frames), *row.values()))
-        settings = dataclasses.replace(settings, levels=weak.levels(dreamt))
+        settings = dataclasses.replace(settings, levels=weak.levels(archive, dreamt))
         print(f"DREAM levels: {settings.levels}", file=sys.stderr, flush=True)
     explorers = Explorers(args.workers, settings, args.seed)
 

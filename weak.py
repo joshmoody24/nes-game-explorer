@@ -11,9 +11,11 @@ import numpy as np
 
 import cards
 import dreams
+import game
 import hoard
 import workers
 from controls import FRAMES_PER_STEP, actions
+from listening import probe_input
 from places import room_of
 from supplies import even_odds
 
@@ -28,7 +30,7 @@ UNTOUCHED = 100  # tries that show which bytes only go down: what they do first 
 class Weakness(NamedTuple):
     room: tuple
     byte: int
-    marks: tuple  # ((byte, value) that a win left for good, how often), the most frequent first
+    marks: tuple  # ((byte, value) that every win left for good, how often)
     wins: int
     tries: int
 
@@ -77,6 +79,8 @@ def marks_left(state, changes, luck_seed, still, value):
             return {}
         press(even_odds(luck, LOOK))
         new &= emulator.memory() == memory
+    if new.any() and probe_input(emulator, emulator.save())[0] <= game.current().frozen_diff:  # a game over, an ending: she can't go on from it
+        return {}
     if new.any():
         emulator.load(start)
         press([0] * (dreams.STEPS + 2 * LOOK))
@@ -124,7 +128,8 @@ def alone(room, byte, copies, luck, still, value):
         left = marks_left(copies[luck.integers(len(copies))], {byte: 1}, int(luck.integers(1 << 30)), still, value)
         marks.update(left.items())
         if (wins := wins + bool(left)) >= WINS:
-            return Weakness(room, byte, tuple(marks.most_common()), wins, tries)
+            always = tuple((mark, times) for mark, times in marks.items() if times == wins)
+            return Weakness(room, byte, always, wins, tries) if always else None
     return None
 
 
@@ -166,11 +171,18 @@ def places_words(room):
     return "room " + ",".join(map(str, room[1:]))
 
 
-def levels(asked):
-    """explorers.Settings.levels: in a room where a byte set low won, how low it is. Not a byte that most of the rooms asked name: what comes of it isn't an event of the place."""
-    rooms, named = {dream.room for dream in asked}, defaultdict(Counter)
-    for dream in asked:
-        for byte, _, wins, _ in dream.found:
-            named[byte][dream.room] = wins
-    local = {byte: where for byte, where in named.items() if 2 * len(where) <= len(rooms)}
-    return " ".join(f"{room[1]},{room[2]}:{byte}" for byte, where in sorted(local.items()) for room in sorted(where))
+def levels(archive, asked):
+    """
+    explorers.Settings.levels: in a room where a byte set low won, how low it is, until a real save holds what it left. Not where a room far from there names the same
+    change: that is what setting bytes does, no event of the place (~/metroid-work/boss-alone: 124 of 125 false names went so).
+    """
+    where, wins = defaultdict(set), {(dream.room, byte, mark) for dream in asked for byte, marks, *_ in dream.found for mark, _ in marks}
+    for room, _, mark in wins:
+        where[mark].add(room)
+    near = lambda a, b: all(abs(x - y) < 2 for x, y in zip(a[1:], b[1:]))
+    events = {(room, byte, mark) for room, byte, mark in wins if all(near(room, other) for other in where[mark])}
+    emulator, open_marks = workers.emulator(), {mark for _, _, mark in events}
+    for i in np.flatnonzero(archive.active.view()).tolist() if open_marks else ():
+        memory = emulator.memory(archive.state(i))
+        open_marks = {(byte, value) for byte, value in open_marks if memory[byte] != value}
+    return " ".join(sorted({f"{room[1]},{room[2]}:{byte}" for room, byte, mark in events if mark in open_marks}))
