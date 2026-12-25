@@ -7,7 +7,7 @@ import pytest
 import learned_skills
 import skills
 import workers
-from emulator import BUTTONS
+from controls import BUTTONS
 
 AMMO, GUN, HELD, ROOM, AWAY, SIZE = 40, 41, 42, 43, 44, 0x2800  # HELD: the buttons of the step before; AWAY: see Hurts
 MODE, GAME_OVER = 0x1E, 4

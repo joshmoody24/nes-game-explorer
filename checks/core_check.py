@@ -1,5 +1,5 @@
 """
-Does the patched QuickNES (shim/quicknes.patch) play exactly as the stock one? Twins plays every call on both, side by
+Does our QuickNES (shim/*.patch), with the ROM's translated code where that was made here (translated/), play exactly as the stock one? Twins plays every call on both, side by
 side, and compares the whole save state, the RAM and any picture asked for. Tries are the explorer's own
 (explorers.explore: its buttons, probes and START presses) from saves drawn at random from the facts; then play from
 power-on (title and menus), and play that never loads a state. Raises Differ at the first byte that isn't the same.
@@ -41,8 +41,8 @@ class Twins(Emulator):
     """The patched core, with the stock core played beside it and held to it."""
     stock = None  # until the patched one is set up
 
-    def __init__(self, rom):
-        super().__init__(os.environ["QUICKNES_CORE"], rom)
+    def __init__(self, rom, pieces=None):
+        super().__init__(os.environ["QUICKNES_CORE"], rom, pieces=pieces)
         with tempfile.NamedTemporaryFile(suffix=".so") as shim:  # a shim of its own: one holds one core's buttons
             shutil.copy(os.environ["SHIM"], shim.name)
             self.stock = Emulator(os.environ["STOCK_QUICKNES_CORE"], rom, shim_path=shim.name)
@@ -61,10 +61,10 @@ class Twins(Emulator):
     def compared(self):
         """The state both cores are in."""
         mine, theirs = super().save(), self.stock.save()
-        unset = [self._blocks["PPUR"][0] + k for k in UNSET]
+        unset = [self.layout._blocks["PPUR"][0] + k for k in UNSET]
         if mine[:unset[0]] != theirs[:unset[0]] or mine[unset[1]:] != theirs[unset[1]:]:
             at = next(k for k, (a, b) in enumerate(zip(mine, theirs)) if a != b and not unset[0] <= k < unset[1])
-            block = next((name for name, (start, size) in self._blocks.items() if start <= at < start + size), "header")
+            block = next((name for name, (start, size) in self.layout._blocks.items() if start <= at < start + size), "header")
             raise Differ(f"byte {at} of the state ({block}) after {self.frames} frames: {mine[at]}, stock {theirs[at]}")
         if not np.array_equal(self.ram, self.stock.ram):
             raise Differ(f"RAM after {self.frames} frames")
@@ -129,7 +129,7 @@ def saves(paths, rng, count):
         styles = {run: facts.rows_at(connection, run, "saves", ("style",), [row for r, row in chosen if r == run]) for run in {run for run, _ in chosen}}
         for run, row in chosen:
             packed, = connection.execute("SELECT state FROM states WHERE run = ? AND row = ?", (run, row)).fetchone()
-            drawn.append((states.unpack(packed), styles[run][row][0]))
+            drawn.append((states.unpack(packed), *styles[run].get(row, (None,))))  # compact starts keep saves' states without their rows: even odds
     return [drawn[k] for k in rng.permutation(len(drawn))]
 
 
@@ -154,7 +154,7 @@ def compare(paths, frames, unbroken, seed):
             twins.seen["respawns"] += segment.respawned_at is not None
             if twins.frames >= until:
                 break
-    twins.seen.update({"frames": twins.frames, "tries": tries})
+    twins.seen.update({"frames": twins.frames, "tries": tries, "workers on translated code": twins.translated})
     return twins.seen
 
 

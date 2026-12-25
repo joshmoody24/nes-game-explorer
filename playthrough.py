@@ -5,10 +5,9 @@ Usage: python playthrough.py <video name> --steps runs/<chain>/<chunk>/furthest.
 import argparse
 import subprocess
 from pathlib import Path
-import os
 
-from controls import FRAMES_PER_STEP, actions
-from emulator import TURBO, TURBO_BUTTONS, Emulator
+from controls import FRAMES_PER_STEP, TURBO_BUTTONS, actions
+from emulator import TURBO, switched_on
 from explorers import ROM
 import game
 
@@ -56,7 +55,7 @@ if __name__ == "__main__":
     parser.add_argument("--speed", type=int, default=1, help="timelapse: picture every N-th frame (all are still played)")
     parser.add_argument("--start-state", help="default: the game's own start (GameProfile.start_game)")
     args = parser.parse_args()
-    emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
+    emulator = switched_on(ROM)
     buttons_of = actions(True)
     first_start = Path(args.start_state).read_bytes() if args.start_state else game.current().start_game(emulator)
     steps, end = Path(args.steps).read_bytes(), Path(args.steps).with_suffix(".state").read_bytes()

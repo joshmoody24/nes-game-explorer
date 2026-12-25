@@ -20,13 +20,13 @@ from multiprocessing.connection import wait
 
 import numpy as np
 
-from controls import FRAMES_PER_STEP, actions, pickable
-from emulator import BUTTONS, TURBO, Emulator, button_mask
+from controls import BUTTONS, CONSOLE, FRAMES_PER_STEP, actions, button_mask, pickable
+from emulator import TURBO, switched_on
 import hoard
 import game_position
 from keep import Visit, beats
-from listening import Experience, ItemsInPlay, Pickups, Refills, among, beaten_at_end, presses_start
-from nes import player_part, player_values, position_of, scroll_place, sprite_look
+from listening import Experience, ItemsInPlay, Pickups, Refills, beaten_at_end, presses_start
+from nes import player_part, player_values, position_of, scroll_place
 import shared_places
 import skills
 import workers
@@ -63,6 +63,8 @@ class Settings:
     learn_skills: bool = False  # what spends a proven supply is learned (learned_skills.py), and tries may press it as one button (drawn_try)
     skills: str = ""  # the skills learned so far (skills.py)
     levels: str = ""  # found by dreaming (weak.py), "x,y:byte ...": in that room of the run's map a place also says how low that byte is, so that who paid for a hit isn't pushed out by who holds more
+
+HOARDED, ITEM = 1, 2  # the marks of bytes that explore asks its News about
 
 FOUND_IN_PLAY = ("hoard_list", "skills", "levels", "player_bytes", "player_y_screen", "player_x_scrolled")  # Settings a run finds by itself: no options
 
@@ -193,17 +195,15 @@ def explore(emulator, rng, settings, known, experience, start, start_state, star
     died = False
     emulator.load(start_state)
     start_memory = emulator.memory(start_state)
-    pickups, items = Pickups(start_memory, experience), ItemsInPlay(settings.hoard_list, len(start_memory))
+    pickups, items = Pickups(), ItemsInPlay()
+    news = experience.begin(emulator, start_state, [{hoard.byte(e) for e in hoard.entries(settings.hoard_list)}, hoard.items_listed(settings.hoard_list)])
     refills = Refills(GAME.holdings(start_memory, settings), settings.hoard_list)
     watched = watching({}, GAME.watch(start_memory))
     unmet = {name: test for name, test in GAME.milestones.items() if not test(start_memory)}  # met already: not this try's
     holding, broken = {}, {}  # milestone -> (the step since which it holds, the state then); -> the longest it held before it turned false, as in Segment
-    changed = None
     found, gaps = {}, []
     found_places = set()
     judged = None  # the last visit held against the known ones (keep_unless_beaten): (place, kind, holdings)
-    hoarded = among({hoard.byte(e) for e in hoard.entries(settings.hoard_list)}, len(start_memory))
-    previous_memory = None
     buttons = actions(True)
     # Inherited styles: each try presses buttons with its start save's odds, mutated a little; what it finds inherits
     # them. Lineages whose style pays (e.g. rarely spending what they carry) spread by selection.
@@ -216,9 +216,9 @@ def explore(emulator, rng, settings, known, experience, start, start_state, star
     assert start_position is not None or settings.place_grain == 1, "only a BLOCK-wide place stands for an exact position (--place-grain)"
     position = start_position if start_position is not None else position_of(start_place, emulator.scroll(start_state))
     camera = game_position.followed(settings, emulator, start_state, position, anchors)
-    pressed, place = bytearray(), start_place
+    pressed = bytearray()
     for step in range(steps):
-        press = presses.send(start_memory if previous_memory is None else previous_memory)
+        press = presses.send(news.memory)
         if idle_steps >= GAME.idle_steps and presses_start(idle_steps, pickups.waiting, step - pickups.frozen_since):  # see the idle check below
             press = len(buttons) - 1
             camera.lose()
@@ -227,21 +227,16 @@ def explore(emulator, rng, settings, known, experience, start, start_state, star
         pressed.append(press)
         state = emulator.save()
         memory = emulator.view(state)
-        full_memory = emulator.memory(state)
-        if previous_memory is not None:
-            # Only changed bytes: an unchanged byte holds a value already seen, and most steps change a few dozen of ~10K.
-            changed_before, changed = changed, np.flatnonzero(full_memory != previous_memory)
-            # The game is waiting (a game-over or title screen) when exactly the same bytes (its timers) change step
-            # after step; in play the set keeps shifting. START is what such screens wait for, and in Metroid a game
-            # over's continue was the only way out of Ridley's lair for the lineages that beat him.
-            idle_steps = idle_steps + 1 if changed_before is not None and len(changed) == len(changed_before) and (changed == changed_before).all() else 0
-            fresh = changed if changed_before is not None else np.arange(len(full_memory))  # the first step's bytes all count
-            pickups.step(emulator, state, step, changed, fresh, full_memory)
-            items.step(emulator, state, step, changed)
-        previous_memory = full_memory
-        watched = watching(watched, GAME.watch(full_memory))
+        news.step(state)
+        # The game is waiting (a game-over or title screen) when exactly the same bytes (its timers) change step
+        # after step; in play the set keeps shifting. START is what such screens wait for, and in Metroid a game
+        # over's continue was the only way out of Ridley's lair for the lineages that beat him.
+        idle_steps = idle_steps + 1 if news.same else 0
+        pickups.step(emulator, state, step, news)
+        items.step(emulator, state, step, news.carrying(ITEM))
+        watched = watching(watched, GAME.watch(news.memory))
         for name, test in unmet.items():
-            if test(full_memory):
+            if test(news.memory):
                 holding.setdefault(name, (step, state))
             elif name in holding:
                 since, at = holding.pop(name)
@@ -249,7 +244,7 @@ def explore(emulator, rng, settings, known, experience, start, start_state, star
         # Tries play on through a game over: dying can be a strategy (a continue refills energy and keeps items).
         died = died or GAME.game_over(memory)
         camera.step(state)
-        if changed is None or hoarded[changed].any():
+        if news.touched & HOARDED:
             held = GAME.holdings(memory, settings)
         place = with_level(GAME.place(camera.position, camera.scroll, memory, settings), full_memory, settings)
         length = start_path_length + step + 1
@@ -266,7 +261,7 @@ def explore(emulator, rng, settings, known, experience, start, start_state, star
         else:
             stale += 1
     pickups.end(emulator, state, step)
-    won, frames = beaten_at_end(emulator, state, room_of(place), changed, died, experience)
+    won, frames = beaten_at_end(emulator, state, room_of(place), news.count if step else None, died, experience)
     if won:
         found[BEATEN, GAME.copy_kind(emulator.view(state), settings)] = [(state, start_path_length + step + 1, GAME.holdings(emulator.view(state), settings), tuple(camera.position))]
     probe_frames = pickups.probe_frames + items.probe_frames + refills.probe_frames + frames
@@ -300,7 +295,7 @@ def worker(connection, settings, seed, index):
     finds it keeps: states.py), and each find arrives already described (its look): reading them in the main process
     took a third of its time on a big archive while the workers waited.
     """
-    emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
+    emulator = switched_on(ROM)
     rng = np.random.default_rng([seed, index])  # by worker index, not pid, so a run can be reproduced exactly
     known, experience = shared_places.Known(), Experience()
     anchors = {}  # look -> origin, shared through the main process (Archive.anchors)
@@ -335,7 +330,7 @@ def worker(connection, settings, seed, index):
             anchors[look] = origin  # the main process's choice wins over this worker's own first sighting
         segment = explore(emulator, rng, settings, known, experience, start, start_state, start_path_length, start_place, start_position, start_style, anchors)
         segment.hoard_list = settings.hoard_list
-        segment.candidates = [(key, (state, length, held, position, sprite_look(emulator.view(state))))
+        segment.candidates = [(key, (state, length, held, position, CONSOLE.sprite_look(emulator.view(state))))
                          for key, finds in segment.candidates.items() for state, length, held, position in finds]
         if profile:
             profile.disable()

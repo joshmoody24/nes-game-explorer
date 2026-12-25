@@ -41,8 +41,7 @@ import keep
 import states
 import supplies
 import workers
-from controls import FRAMES_PER_STEP, actions, pickable
-from emulator import BUTTONS, button_mask
+from controls import BUTTONS, FRAMES_PER_STEP, actions, button_mask, pickable
 from explorers import explore, odds_of, style_values
 from listening import Experience, frozen
 from looks import visible

@@ -25,7 +25,7 @@ import trips
 import workers
 from archive import Archive
 from cards import AT, Card
-from emulator import button_mask
+from controls import button_mask
 from journal import Journal
 from moment import PRESSES
 from stand import Stand

@@ -14,6 +14,7 @@ import facts
 import game
 import hoard
 from archive import JUDGES
+from controls import CONSOLE
 from memory_use import rows_bytes
 from routes import ROOT
 
@@ -174,7 +175,7 @@ class Journal:
                 self.connection.executemany("DELETE FROM states WHERE run = ? AND row = ?", ((self.run, row) for row in self.retired_before))
             self.connection.execute("INSERT INTO chunk_codes (run, chunk, core, keep_rule) VALUES (?, ?, ?, ?) "
                                     "ON CONFLICT (run, chunk) DO UPDATE SET core = excluded.core, keep_rule = excluded.keep_rule",
-                                    (self.run, self.chunk, os.environ.get("QUICKNES_CORE"), a.keep_rule))
+                                    (self.run, self.chunk, os.environ.get(CONSOLE.CORE), a.keep_rule))
             packed = lambda kept: zlib.compress(pickle.dumps(kept, pickle.HIGHEST_PROTOCOL), 1)
             evidence = {name: (judge.questions, judge.odds, judge.made) for name in JUDGES for judge in [getattr(a, name)]}
             self.connection.execute("INSERT OR REPLACE INTO tallies (run, at_frames, tally, evidence) VALUES (?, ?, ?, ?)",

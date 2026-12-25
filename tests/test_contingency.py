@@ -16,7 +16,7 @@ import game
 import go_explore
 import states
 import wall
-from emulator import button_mask
+from controls import button_mask
 from explorers import Settings
 
 RIGHT, LEFT, UP, DOWN = map(button_mask, ("RIGHT", "LEFT", "UP", "DOWN"))

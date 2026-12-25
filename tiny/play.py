@@ -1,7 +1,7 @@
 """
 Lets the real explorer (go_explore.py) play the tiny game from power-on, chunk after chunk, each a new process that resumes the last, until it wins or its frames are used up:
 
-    python -m tiny.play <folder> [--seed 1] [--most 20] [--chunk 2] [--workers 4] [--kill] [--knob DOOR_SHOTS=1 ...] [-- go_explore flags]
+    python -m tiny.play <folder> [--seed 1] [--most 20] [--chunk 2] [--workers 4] [--kill] [--console pocket] [--knob DOOR_SHOTS=1 ...] [-- go_explore flags]
 """
 import argparse
 import json
@@ -16,11 +16,11 @@ from pathlib import Path
 
 import controls
 import nes
-from emulator import Emulator
+from emulator import switched_on
 from tiny import build
 
 
-def play(folder, seed=1, most=20e6, chunk=2e6, growth=1, workers=4, flags=(), knobs=None, kill=False):
+def play(folder, seed=1, most=20e6, chunk=2e6, growth=1, workers=4, flags=(), knobs=None, kill=False, console="nes"):
     """{"won", "frames", "chunks", "log": all it printed, "facts": its database, "ending": what the winning buttons leave in the game's memory}. growth: how
     many times the last each chunk's frames are. kill: the third chunk is killed
     with kill -9 under way, and played again."""
@@ -28,9 +28,10 @@ def play(folder, seed=1, most=20e6, chunk=2e6, growth=1, workers=4, flags=(), kn
     folder.mkdir(parents=True, exist_ok=True)
     if (folder / "facts.sqlite").exists():
         raise ValueError(f"{folder} holds a run already")
-    rom, addresses = build.built(**(knobs or {}))
-    (folder / "tiny.nes").write_bytes(rom)
-    environment = os.environ | {"EXPLORER_GAME": "tiny", "TINY_ROM": str(folder.resolve() / "tiny.nes")}
+    rom, addresses = build.built(console, **(knobs or {}))
+    file = folder.resolve() / f"tiny.{console}"
+    file.write_bytes(rom)
+    environment = os.environ | {"EXPLORER_GAME": "tiny", "TINY_ROM": str(file)}
     facts, small_files, log = folder / "facts.sqlite", Path("runs") / name, folder / "log.txt"
     frames, number, child = 0, 0, None
     try:
@@ -64,19 +65,19 @@ def play(folder, seed=1, most=20e6, chunk=2e6, growth=1, workers=4, flags=(), kn
             small_files = Path(shutil.move(small_files, folder / "small"))
     won = (small_files / "goal.steps").exists()
     return {"won": won, "frames": frames, "chunks": number, "log": log.read_text(), "facts": facts,
-            "ending": pressed(folder / "tiny.nes", (small_files / "goal.steps").read_bytes(), addresses) if won else None}
+            "ending": pressed(file, (small_files / "goal.steps").read_bytes(), addresses) if won else None}
 
 
 def pressed(rom, steps, addresses):
     """What the game itself says once these steps are pressed from power-on: {name in world.c: value}, its length, and
-    whether its ending is on (a screen of words, with energy: a game over has none)."""
-    emulator = Emulator(os.environ["QUICKNES_CORE"], str(rom))
+    whether its ending is on."""
+    emulator = switched_on(str(rom))
     emulator.load(nes.start_game(emulator))
-    buttons = controls.actions(True)
+    buttons = controls.actions(True, emulator.console)
     for step in steps:
         emulator.run(buttons[step], controls.FRAMES_PER_STEP)
     memory = emulator.memory()
-    return {name: int(memory[addresses[name]]) for name in ("boots", "dead", "open", "energy", "ammo")} | {"at_the_end": bool(memory[addresses["cells"]] == ord(" ") and memory[addresses["energy"]]), "seconds": round(len(steps) * controls.FRAMES_PER_STEP / 60)}
+    return {name: int(memory[addresses[name]]) for name in ("boots", "dead", "open", "energy", "ammo")} | {"at_the_end": bool(memory[addresses["home"]]), "seconds": round(len(steps) * controls.FRAMES_PER_STEP / 60)}
 
 
 if __name__ == "__main__":
@@ -87,9 +88,10 @@ if __name__ == "__main__":
     parser.add_argument("--chunk", type=float, default=2, help="million frames a chunk")
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--kill", action="store_true")
+    parser.add_argument("--console", default="nes", choices=build.CONSOLES)
     parser.add_argument("--knob", nargs="*", default=[])
     ours, flags = (sys.argv[1:sys.argv.index("--")], sys.argv[sys.argv.index("--") + 1:]) if "--" in sys.argv else (sys.argv[1:], [])
     args = parser.parse_args(ours)
     begun = time.time()
-    came = play(args.folder, args.seed, args.most * 1e6, args.chunk * 1e6, 1, args.workers, flags, {name: int(value) for name, value in (knob.split("=") for knob in args.knob)}, args.kill)
+    came = play(args.folder, args.seed, args.most * 1e6, args.chunk * 1e6, 1, args.workers, flags, {name: int(value) for name, value in (knob.split("=") for knob in args.knob)}, args.kill, args.console)
     print(json.dumps({"seed": args.seed, "flags": flags} | {key: came[key] for key in ("won", "frames", "chunks", "ending")} | {"seconds": round(time.time() - begun)}))

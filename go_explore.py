@@ -41,7 +41,8 @@ from typing import NamedTuple
 
 import numpy as np
 
-from emulator import Emulator, png
+from controls import CONSOLE, FRAMES_PER_STEP, actions, pickable
+from emulator import Emulator, png, switched_on
 from contingency import player_bytes, player_bytes_before_push, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
 from explorers import BEATEN, ROM, SNAPSHOTS, Explorers, FOUND_IN_PLAY, Settings, place_of_state
@@ -52,9 +53,10 @@ import grading
 import held
 from archive import Archive
 import keep
-from listening import NOTHING_SEEN, brings, lasting_holdings, noted
+from listening import NOTHING_SEEN, lasting_holdings, noted
+from news import brings
 import marks
-from nes import first_drift, scroll_place, sprite_look
+from nes import scroll_place
 from places import room_of
 import plan
 import states
@@ -158,7 +160,7 @@ def acquisition_freezes(connection, *runs):
 
 
 def acquired_so_far(connection, *runs):
-    """{byte: what the runs' acquisitions noted of it (listening.brings)}, in order."""
+    """{byte: what the runs' acquisitions noted of it (news.brings)}, in order."""
     acquired = {}
     for run in runs:
         for b, v in connection.execute("SELECT byte, value FROM acquisitions WHERE run = ? ORDER BY rowid", (run,)):
@@ -172,7 +174,7 @@ def confirm_acquisitions(pending, segment, kept, acquired, rows):
     save holding it (its places are old, and an item isn't hoarded yet), so one waits in pending ({(byte, value)}) for
     the first kept save of any later try holding exactly the new value (bits of another item would differ).
     kept: the try's kept saves (finds.Taken);
-    acquired: {byte: what the run acquired of it (listening.brings)}, updated with what's returned.
+    acquired: {byte: what the run acquired of it (news.brings)}, updated with what's returned.
     """
     new = lambda b, v: brings(v, acquired.get(b, NOTHING_SEEN))
     pending |= {(b, v) for b, v in segment.acquired or () if new(b, v)}
@@ -524,7 +526,7 @@ def player_settings(emulator, game_start, settings, find=player_bytes):
     settings = dataclasses.replace(settings, player_bytes=",".join(map(str, found)))
     print(f"player bytes (by contingency): {settings.player_bytes}", flush=True)
     conventions = None
-    if found:
+    if found and CONSOLE.SCROLLS:
         saves = varied_saves(emulator, game_start, np.random.default_rng(1), 150, True)
         x_scrolled, x_decided = x_is_scrolled(emulator, saves, found[0])
         settings = dataclasses.replace(settings, player_x_scrolled=x_scrolled)
@@ -583,13 +585,33 @@ class Milestones:
         return stem.with_suffix(".png")
 
 
+def first_drift(emulator, start, steps=1000):
+    """The first step of random play from start that comes out another way if the game is saved and loaded after every
+    step, or None. Saves leave out when the sound chip's frame interrupt is due (loading counts it from zero again), so
+    in a game that uses it a save's buttons don't lead back to it."""
+    buttons = actions(True)
+    pressed = np.random.default_rng(0).integers(pickable(buttons), size=steps)
+
+    def states(loading):
+        emulator.load(start)
+        for button in pressed:
+            emulator.run(buttons[button], FRAMES_PER_STEP)
+            state = emulator.save()
+            if loading:
+                emulator.load(state)
+            yield state
+
+    unbroken = list(states(loading=False))
+    return next((step for step, state in enumerate(states(loading=True)) if state != unbroken[step]), None)
+
+
 def started(args, settings):
     """The explorer for args, its archive resumed or started, and the first chunk's folder."""
-    emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
+    emulator = switched_on(ROM)
     game_start = GAME.start_game(emulator)
     if not args.resume and (step := first_drift(emulator, game_start)) is not None:
         raise SystemExit(f"{game.current_name()} can't be explored: its play changes when it is saved and loaded (random play differed at "
-                         f"step {step}), so a save's buttons wouldn't lead back to it (nes.first_drift)")
+                         f"step {step}), so a save's buttons wouldn't lead back to it (first_drift)")
     start = Path(args.start_state).read_bytes() if args.start_state else game_start
     # Player bytes and conventions are the game's, read from the start of play whatever --start-state is: from the
     # first shaft, random play barely moves the player or camera and the picks were noise (Dec 3).
@@ -689,7 +711,7 @@ def imported(connection, emulator, settings, archive, source, rows=None):
             continue
         place = GAME.place(position, game_position.scroll_at(settings.game_position, position, scroll), memory, settings)
         if archive.offer(place, state, lasting_holdings(emulator, state, settings), path=archive.routes.add(ROOT, b""), position=position, style=style,
-                         look=sprite_look(memory), copy_kind=GAME.copy_kind(memory, settings)):
+                         look=CONSOLE.sprite_look(memory), copy_kind=GAME.copy_kind(memory, settings)):
             came_from[archive.rows[len(archive.places) - 1]] = row
     lost["beaten by another of them at their place"] = len(asked) - sum(lost.values()) - np.count_nonzero(archive.active.view())
     replay.load_the_rest(connection, source, archive)  # after the saves: it counts them, to know when the judges are asked again

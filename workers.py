@@ -13,9 +13,9 @@ def emulator():
     """This process's emulator, opened again if another game took its core."""
     global _mine
     if _mine is None or not _mine.holds_its_game:
-        from emulator import Emulator
+        from emulator import switched_on
         from explorers import ROM
-        _mine = Emulator(os.environ["QUICKNES_CORE"], ROM)
+        _mine = switched_on(ROM)
     return _mine
 
 

@@ -8,7 +8,8 @@ import pytest
 import explorers
 import skills
 from controls import FRAMES_PER_STEP, actions, pickable
-from emulator import Emulator, button_mask
+from controls import button_mask
+from emulator import Emulator
 from explorers import ROM, Settings, drawn_try, place_of_state
 from test_bare_ward import STATE, tried
 
