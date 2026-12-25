@@ -4,20 +4,24 @@ the whole run changes and stays. A boss whose health is set to 1 falls to a luck
 low is then what a run can work towards (explorers.Settings.levels). Only what was found leaves the process, never a state.
 """
 import functools
-from collections import Counter
+from collections import Counter, defaultdict
 from typing import NamedTuple
 
 import numpy as np
 
+import cards
 import dreams
 import hoard
 import workers
 from controls import FRAMES_PER_STEP, actions
+from places import room_of
 from supplies import even_odds
 
 LOOK = 75  # steps between looks at whether a change stays (~5 s), as in the boss rooms it was measured in (~/metroid-work/boss-alone)
 TOGETHER = 32  # bytes set low at once: there one health in a group this big still won about as often as alone
 WINS = next(n for n in range(1, 100) if dreams.chance_of(n, 0) <= dreams.WRONG / dreams.NEEDS)  # of pairs, the unchanged copy winning none
+SAVES = 100  # of a room, asked at most
+PASSES = 60  # each byte is set low once in each: at three boss rooms (Kraid's twice, Ridley's) the health was named 10 times of 10 so
 UNTOUCHED = 100  # tries that show which bytes only go down: what they do first in a try is never to rise. (Later they may: she leaves the room and comes back to a healthy boss)
 
 
@@ -80,8 +84,8 @@ def marks_left(state, changes, luck_seed, still, value):
     return {int(byte): int(memory[byte]) for byte in np.flatnonzero(new)}
 
 
-def weaknesses(known, most, seed, asked):
-    """(the Weaknesses of one room, how many bytes were asked, the frames played) of about most frames. asked: (the room, states of saves in it)."""
+def weaknesses(known, seed, asked):
+    """(the Weaknesses of one room, how many bytes were asked, the frames played). asked: (the room, states of saves in it)."""
     room, states = asked
     emulator, luck = workers.emulator(), np.random.default_rng((seed, *map(abs, room[1:])))
     began = emulator.frames_run
@@ -101,7 +105,7 @@ def weaknesses(known, most, seed, asked):
     memories = np.stack([emulator.memory(copy).copy() for copy in copies])
     candidates = np.flatnonzero(falls & ~rises & (memories > 1).any(0))
     found = {}  # byte -> a Weakness, or None: it didn't win alone
-    while emulator.frames_run - began < most and len(candidates):
+    for _ in range(PASSES if len(candidates) else 0):
         for group in np.array_split(luck.permutation(candidates), max(1, round(len(candidates) / TOGETHER))):
             state, luck_seed = copies[luck.integers(len(copies))], int(luck.integers(1 << 30))
             left = lambda part: marks_left(state, dict.fromkeys(map(int, part), 1), luck_seed, still, known.value)
@@ -124,9 +128,49 @@ def alone(room, byte, copies, luck, still, value):
     return None
 
 
-def search(archive, live_by_room, most, seed, map_):
-    """([Weakness], frames) of asking every room, about most frames each."""
-    everybody = known(archive, [i for live in live_by_room.values() for i in live])
-    asked = [(room, [bytes(archive.state(i)) for i in live]) for room, live in live_by_room.items()]
-    answers = list(map_(functools.partial(weaknesses, everybody, most, seed), asked))
-    return [weakness for found, *_ in answers for weakness in found], sum(frames for *_, frames in answers)
+def a_room():
+    """The frames asking one room costs if few bytes go down there and none wins."""
+    return (UNTOUCHED + PASSES) * dreams.STEPS * FRAMES_PER_STEP
+
+
+def due(archive, asked, frames_a_try):
+    """The rooms to ask now: whose saves the crowd has played on, since they were last asked, for as long as asking will cost. So dreaming takes at most about as much as playing. asked: the run's facts.Dreams."""
+    tried, spent, before = Counter(), Counter(), Counter()
+    for stand, tries in archive.steps.tries.items():
+        tried[stand.room] += tries
+    for dream in asked:
+        spent[dream.room] += dream.frames
+        before[dream.room] = dream.tried
+    price = lambda room: cards.price_of(a_room(), spent[room], 0)
+    return {room: tries for room, tries in tried.items() if (tries - before[room]) * frames_a_try >= price(room)}
+
+
+def take_turn(archive, asked, frames_a_try, seed, map_, say):
+    """Asks the rooms that are due: rows for the facts (facts.Dream's columns but for when)."""
+    rooms = due(archive, asked, frames_a_try)
+    if not rooms:
+        return []
+    live, by_room = np.flatnonzero(archive.active.view()).tolist(), defaultdict(list)
+    for i in live:
+        by_room[room_of(archive.places[i])].append(i)
+    luck, everybody = np.random.default_rng(seed), known(archive, live)
+    asked_now = [(room, [bytes(archive.state(int(i))) for i in luck.permutation(by_room[room])[:SAVES]]) for room in rooms if by_room[room]]
+    rows = []
+    for (room, _), (found, candidates, frames) in zip(asked_now, map_(functools.partial(weaknesses, everybody, seed), asked_now)):
+        rows.append({"room": room, "tried": rooms[room], "found": [one[1:] for one in found], "frames": frames})
+        say(f"{places_words(room)}: {candidates} bytes set low, {frames / 1e6:.2f}M frames; " + ("; ".join(f"byte {one.byte} wins {one.wins} of {one.tries}, leaves {dict(one.marks[:3])}" for one in found) or "nothing"))
+    return rows
+
+
+def places_words(room):
+    return "room " + ",".join(map(str, room[1:]))
+
+
+def levels(asked):
+    """explorers.Settings.levels: in a room where a byte set low won, how low it is. Not a byte that most of the rooms asked name: what comes of it isn't an event of the place."""
+    rooms, named = {dream.room for dream in asked}, defaultdict(Counter)
+    for dream in asked:
+        for byte, _, wins, _ in dream.found:
+            named[byte][dream.room] = wins
+    local = {byte: where for byte, where in named.items() if 2 * len(where) <= len(rooms)}
+    return " ".join(f"{room[1]},{room[2]}:{byte}" for byte, where in sorted(local.items()) for room in sorted(where))

@@ -62,7 +62,7 @@ class Settings:
     odd_tries: bool = False  # half the tries drop their line's habits: half of those hold one random button, half draw at even odds; a find still inherits the line's
     learn_skills: bool = False  # what spends a proven supply is learned (learned_skills.py), and tries may press it as one button (drawn_try)
     skills: str = ""  # the skills learned so far (skills.py)
-    levels: str = ""  # "x,y:byte ...": in that room of the run's map a place also says how low that byte is, so that who paid for a hit isn't pushed out by who holds more
+    levels: str = ""  # found by dreaming (weak.py), "x,y:byte ...": in that room of the run's map a place also says how low that byte is, so that who paid for a hit isn't pushed out by who holds more
 
 FOUND_IN_PLAY = ("hoard_list", "skills", "player_bytes", "player_y_screen", "player_x_scrolled")  # Settings a run finds by itself: no options
 
@@ -74,15 +74,17 @@ def place_of_state(emulator, state, settings):
 
 @functools.lru_cache(maxsize=4)
 def level_bytes(levels):
-    """{room: its byte} of Settings.levels."""
-    pairs = (pair.split(":") for pair in levels.split())
-    return {("room", *map(int, room.split(","))): int(byte) for room, byte in pairs}
+    """{room: its bytes} of Settings.levels."""
+    found = {}
+    for room, byte in (pair.split(":") for pair in levels.split()):
+        found.setdefault(("room", *map(int, room.split(","))), []).append(int(byte))
+    return found
 
 
 def with_level(place, memory, settings):
     """place, with what Settings.levels adds to it."""
-    byte = level_bytes(settings.levels).get(room_of(place))
-    return place if byte is None else (*place, int(memory[byte]))
+    here = level_bytes(settings.levels).get(room_of(place))
+    return place if here is None else (*place, tuple(memory[here].tolist()))
 
 
 @dataclass

@@ -59,6 +59,8 @@ from places import room_of
 import plan
 import states
 import supplies
+import weak
+import workers
 from states import Store
 
 GAME = game.current()
@@ -241,6 +243,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--supplies-stay", action="store_true", help="temporary: a supply proven while it was on the hoard list (supplies.Evidence) stays on it when kept saves refill it more than half as often as they spend it, until trying it says otherwise")
     parser.add_argument("--item-age", action="store_true", help="temporary: to a save holding an item that nobody had brought to its room before, its place counts as found only then, not when anybody first stood there (choice.place_age)")
     parser.add_argument("--goals", action="store_true", help="temporary: at each chunk's start the run plans the cheapest way to a place somebody knows of and nobody has stood in, and lets the crowd play on, asks what a lock needs or walks it by trips (goals.py)")
+    parser.add_argument("--dream", action="store_true", help="temporary: at a chunk's start the run asks rooms, in throwaway copies, which byte set low lets a try change something for good that never changed (weak.py), and from then on keeps saves there by how low it is")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts")
     parser.add_argument("--keep-saves", type=int, default=KEEP_SAVES, help="live saves kept at most (Cap): past it, the least valuable are pruned during the run")
     parser.add_argument("--fork", action="store_true", help="a throwaway fork (suite.py): small facts, no checkpoints or furthest save")
@@ -702,6 +705,7 @@ class Policy:
     odd_tries: bool
     learn_skills: bool
     goals: bool
+    dream: bool
     keep_saves: int
     keep_rule: str = keep.RULE  # older runs pinned older rules (keep.rule_of)
 
@@ -794,6 +798,7 @@ def explore_chunk(explorer, args, run_dir):
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume), came_from=explorer.came_from)
     cap, forgetting = Cap(archive, policy), Forgetting(archive)
     cap.hold()
+    dreamt = facts.dreams(connection, run) if policy.dream else []
     journal.taken(0)  # stamped at the chunk's start, before its saves: a replay prunes them again (replay.py)
     held_before, held_said = (None, []) if args.fork else held.begun(connection, run, archive, explorer.kills)
     if probed:
@@ -802,6 +807,16 @@ def explore_chunk(explorer, args, run_dir):
     frames = 0
     gaps = []
     tries_finished = 0
+    if policy.dream:
+        with workers.pool(args.workers) as pool:
+            rows = weak.take_turn(archive, dreamt, facts.crowds_frames(connection, run) / max(1, archive.steps.tries.total()), args.seed, pool.map,
+                                  lambda line: print(f"DREAM {line}", file=sys.stderr, flush=True))
+        for row in rows:
+            frames += row["frames"]
+            journal.of_goals("dreams", row, frames)
+            dreamt.append(facts.Dream(journal.frames(frames), *row.values()))
+        settings = dataclasses.replace(settings, levels=weak.levels(dreamt))
+        print(f"DREAM levels: {settings.levels}", file=sys.stderr, flush=True)
     explorers = Explorers(args.workers, settings, args.seed)
 
     # Each worker's queued tries (a try's start may be retired while the worker explores from it). With PREFETCH tasks each worker holds, it
@@ -848,15 +863,16 @@ def explore_chunk(explorer, args, run_dir):
             deadline = time.perf_counter()
 
     if policy.goals:
-        deadline = math.inf
+        deadline, dreaming = math.inf, frames
         def arrived(segment, played):
             nonlocal frames
-            frames = played
+            frames = dreaming + played
             kept, = take_in(archive, emulator, settings, segment, lambda save: keep_note(save, None))
             return archive.rows[kept.index]
         with explorers.spare() as pool:
             frames, brought = goals.take_turn(archive, settings, plan.of_run(connection, run, archive),
-                                              lambda line: print(f"goals: {line}", file=sys.stderr, flush=True), pool.map, arrived, journal.of_goals)
+                                              lambda line: print(f"goals: {line}", file=sys.stderr, flush=True), pool.map, arrived, lambda table, row, at: journal.of_goals(table, row, dreaming + at))
+            frames += dreaming
         pending |= set(brought)
         journal.taken(frames)
         if deadline == math.inf:  # else the run ends: an arrival was what it was to stop at
