@@ -341,14 +341,6 @@ def next_key(connection, run, table):
     return max((end + 1 for end in ends if end is not None), default=0)
 
 
-def first_key(connection, run, table):
-    """The number of its first save or try, None when it has none."""
-    firsts = _of_blocks(connection, 'SELECT min(first) FROM blocks WHERE run = ? AND "table" = ?', (run, table))
-    if plain := rows_table(connection, table):
-        firsts += connection.execute(f"SELECT min({KEY[table]}) FROM main.{plain} WHERE run = ?", (run,)).fetchall()
-    return min((first for first, in firsts if first is not None), default=None)
-
-
 def blocks_of(connection, run, table, names, from_chunk=0, from_key=0):
     """(chunk, rows, the packed column of each of names, None for one the block lacks) of the run's blocks, in order."""
     for number, chunk, rows in _of_blocks(connection, """SELECT DISTINCT id, chunk, rows FROM blocks

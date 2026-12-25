@@ -223,6 +223,7 @@ def test_a_run_of_the_goal_explorer_still_opens_for_reading(run, tmp_path):
     for table in ("questions", "trip_steps"):
         full.execute(f"CREATE TABLE {table} (run INTEGER, chunk INTEGER, at_frames INTEGER, frames INTEGER)")
         full.execute(f"INSERT INTO {table} VALUES (?, 0, 10, 10)", (run,))
+    full.commit()
     facts.update_run(full, run, policy=facts.policy(full, run) | {"goals": True})
     facts.unpacked(full, run, "saves")
     row, place = full.execute("SELECT row, place FROM saves ORDER BY row DESC LIMIT 1").fetchone()
@@ -230,7 +231,8 @@ def test_a_run_of_the_goal_explorer_still_opens_for_reading(run, tmp_path):
     cut = facts.connect(tmp_path / "cut.sqlite")
     starts.cut_at(full, cut, run, 100_000)
     archive = replay.replayed(cut, run)
-    assert room_of(archive.places[len(archive.places) - 1]) == room_of(read(place))
+    arrived = archive.places[len(archive.places) - 1]
+    assert arrived[0] == "arrived" and room_of(arrived) == room_of(read(place))
     assert as_the_run_plays(full, run, (), ())[0]
     with pytest.raises(SystemExit, match="--goals on, .* with 9e510fdd, the last with --goals"):
         go_explore.check_policy(full, run, go_explore.policy_of(go_explore.parse_arguments(["test"])[0]))
