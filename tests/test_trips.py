@@ -88,20 +88,25 @@ def test_a_trip_whose_last_save_is_pushed_out_by_one_that_cant_go_on_ends(corrid
 
 
 @pytest.mark.parametrize("room_after", [("beaten",), room(7)], ids=["won", "elsewhere"])
-def test_a_game_won_on_the_way_comes_home_whatever_the_trip_was_for(corridor, monkeypatch, room_after):
+@pytest.mark.parametrize("arrives_too", [False, True])
+def test_a_game_won_on_the_way_comes_home_whatever_the_trip_was_for(corridor, monkeypatch, room_after, arrives_too):
     """The ending is no room of the errand, and nobody is alive in it: such a save was dropped with the trip's world."""
     def one_try(world, i, rng, told=None):
         archive, k = world.archive, len(world.archive.places)
-        archive.offer(room_after, b"the end -1", (0,), i, path=archive.routes.add(archive.paths[i], b"ab"), position=(0, 0))
-        world._note(k, world.starts[i])
-        return [SimpleNamespace(index=k, state=archive.state(k), memory=archive.state(k))], SimpleNamespace(frames=100, acquired=[])
+        if archive.offer(room_after, b"the end -1", (0,), i, path=archive.routes.add(archive.paths[i], b"ab"), position=(0, 0)):
+            world._note(k, world.starts[i])
+        if arrives_too:
+            archive.offer(spot(12), b"12 5", (5,), i, path=archive.routes.add(archive.paths[i], b"a"), position=(12, 0))
+            world._note(k + 1, world.starts[i])
+        return [SimpleNamespace(index=j, state=archive.state(j), memory=archive.state(j)) for j in range(k, len(archive.places))], SimpleNamespace(frames=100, acquired=[])
     monkeypatch.setattr(trips.World, "one_try", one_try)
-    came = walk([saver(0, 5, start=8)], errand(needs=((0, 5),)), most=100)
-    assert came.worked == {} and came.tries == 1
+    came = walk([saver(0, 5, start=8)], errand(needs=((0, 5),)), most=1_000)
+    assert bool(came.worked) == arrives_too
     if room_after == ("beaten",):
+        assert came.tries == 1
         assert (came.arrival.place, came.arrival.state, came.arrival.start, came.arrival.line) == (room_after, b"the end -1", 8, b"ab")
     else:
-        assert came.arrival is None
+        assert (came.arrival and came.arrival.place) == (spot(12) if arrives_too else None)
 
 
 def test_a_trip_without_frames_still_tries_once_and_leaves_a_row(corridor):

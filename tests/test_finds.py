@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+import explorers
 import finds
 import hoard
 from archive import Archive
@@ -37,6 +38,15 @@ def test_a_find_carries_a_respawn_from_the_step_that_placed_the_try_anew_or_from
     archive = begun(respawned=line)
     taken = finds.take_in(archive, EMULATOR, Settings(), tried((1, 2, 3, 4), respawned_at=at))
     assert [archive.respawned[save.index] for save in taken] == marks
+
+
+def test_a_try_is_described_with_its_looks_and_the_hoard_list_it_was_played_by(monkeypatch):
+    """By the list take_in knows whether a relearn came between and what was held must be read again."""
+    monkeypatch.setattr(explorers, "CONSOLE", SimpleNamespace(sprite_look=lambda memory: ("look", memory)))
+    emulator = SimpleNamespace(view=lambda state: state)
+    segment = SimpleNamespace(candidates={(place(1), 0): [(b"a", 3, (5,), (0, 0)), (b"b", 4, (6,), (1, 0))]}, hoard_list="")
+    explorers.describe_finds(segment, emulator, Settings(hoard_list="9"))
+    assert segment.hoard_list == "9" and segment.candidates == [((place(1), 0), (b"a", 3, (5,), (0, 0), ("look", b"a"))), ((place(1), 0), (b"b", 4, (6,), (1, 0), ("look", b"b")))]
 
 
 def test_a_finds_route_is_its_starts_and_the_buttons_up_to_its_step():

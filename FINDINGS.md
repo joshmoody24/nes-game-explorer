@@ -14489,7 +14489,7 @@ Asked because 5 missiles, lent without the energy to stand at a red door, got 3 
 ## Code review (Dec 25, night)
 Read: `run.py`, `trips.py`, `asking.py`, `edges.py`, `explorers.py`. Each fault below was first shown by a small test that failed, then mended; no run was played for it, so how often each one struck is not known.
 - **A run's first win check was asked of Metroid, whatever its game:** the game was set only afterwards. Now it is set first.
-- **A run killed while its ROM was being translated played on by the slow interpreter for good.** Now it tries a second time; killed twice, it gives up.
+- **A run killed while its ROM was being translated played on by the slow interpreter for good.** Now it tries a second time; killed twice, it gives up. (If only the translator is killed and the run lives on, that is a failed try: there is no second.)
 - **A game won on a trip was thrown away:** the ending is no room of the errand, and nobody counts as alive in it. Now it comes home under its own place, and the run ends as with a crowd's win. Like the crowd's, it isn't kept if the archive holds a win at least as good.
 - **An asking cheaper than one batch played nothing and wrote no row,** so the next chunk chose it again, for ever. Now it costs and plays one batch at least. Tests of the goals' turn had been choosing such empty askings without anybody noticing.
 - **A trip didn't know the looks (anchors) its run knows,** so a try that got lost in it could only be placed again by looks met on the same trip. Now it begins with the run's.

@@ -20,7 +20,7 @@ STOP_SHARE of the scope's memory cap stops the run there (exit MEMORY_STOP: tool
 rebuilt from the facts). Stopped so again at its first chunk after such a stop, it ends for good (exit MEMORY_STUCK).
 After each chunk a resources line (also the last line of its metrics.jsonl) says what the run takes of a light
 computer (Josh's design goal, Dec 19): live saves, saves made, peak memory, facts size and growth, disk writes, the last resume's time.
-The run's own state (its facts run id, the chunk of its last stop for memory) is
+The run's own state (its facts run id, its game, the chunk of its last stop for memory) is
 kept in runs/<name>/state.json. All its chunks
 append to that one run in runs/explorer.sqlite (facts.py) and each resumes it from there; a chunk's folder
 (runs/<name>/cNN) only keeps small files (metrics, the furthest save, the goal's steps).
@@ -364,11 +364,20 @@ def noted_code(run_id, chunk, sha):
                            (run_id, chunk, sha))
 
 
+def set_game(settings, state, state_path):
+    """The game's profile (game.py), for this process and every chunk. A run has one game, noted at its first start: its saves are nothing in another."""
+    asked = settings.get("game", "metroid")
+    if (own := state.get("game", asked)) != asked:
+        sys.exit(f"the settings say game {asked}, but this run plays {own}: set it back, or start a run of another name")
+    noted(state, state_path, game=asked)
+    os.environ["EXPLORER_GAME"] = asked
+
+
 def run(name):
     state_path = RUNS / name / "state.json"
     state = json.loads(state_path.read_text()) if state_path.exists() else {}
     settings = settings_of(name)
-    os.environ["EXPLORER_GAME"] = settings.get("game", "metroid")  # the game's profile (game.py), for this process and every chunk: read once, at its first use
+    set_game(settings, state, state_path)
     run_id = facts_run(name, state, state_path)
     if short_sha(REPO) != short_sha(REPO, settings.get("code", "HEAD")):
         print(f"WARNING: started from {REPO} at {short_sha(REPO)}, but the settings' code {settings.get('code')} is "
@@ -385,6 +394,7 @@ def run(name):
         rows_before = saves_rows(run_id)  # the game wasn't beaten in them
         facts_before = facts_bytes()
         settings = settings_of(name)
+        set_game(settings, state, state_path)
         code = pin_code(name, settings.get("code", "HEAD"))
         if refused := refused_flags(code, settings):
             sys.exit(refused)

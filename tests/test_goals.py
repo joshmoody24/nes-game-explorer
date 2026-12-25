@@ -394,11 +394,13 @@ def test_the_nearest_go_and_who_is_stronger_than_all_nearer_as_seldom_as_their_r
 def test_a_turn_costs_and_gives_what_the_roads_of_those_it_sends_cost(playing, monkeypatch):
     """The plan's way began at a weak save by the door, the strong went from far behind for the price of that (Dec 24)."""
     explorer, connection, chunk = playing(1)
-    given, who_goes, trip = [], goals.who_goes, trips.trip
+    given, looks, who_goes, trip = [], [], goals.who_goes, trips.trip
+    explorer.archive.adopt_anchor(7, (0, 0))
     sent = []
     monkeypatch.setattr(goals, "who_goes", lambda *args: sent.append(who_goes(*args)) or sent[-1])
-    monkeypatch.setattr(trips, "trip", lambda savers, errand, settings, most, *rest: given.append((savers, most)) or trip(savers, errand, settings, most, *rest))
+    monkeypatch.setattr(trips, "trip", lambda savers, errand, settings, most, seed, anchors: given.append((savers, most)) or looks.append(anchors) or trip(savers, errand, settings, most, seed, anchors))
     chunk(explorer, 0)
+    assert all(known == {7: (0, 0)} for known in looks)
     first = sent[0]
     assert [savers for savers, _ in given[:goals.TRIPS]] == [[one.saver] for one in first]
     assert len({most / one.price for (_, most), one in zip(given, first)}) == 1 and all(most >= one.price for (_, most), one in zip(given, first))
@@ -489,6 +491,30 @@ def test_a_game_won_on_a_trip_ends_the_run(before, playing, monkeypatch, tmp_pat
     wins = facts.beaten_rows(connection, 1)
     assert outcome["goal passed"] != before and len(wins) == 1  # no better than the one before, it isn't kept, as the crowd's wouldn't be
     assert not any(places.is_arrival(place) and place[3] == ("beaten",) for place in archive.index)
+
+
+@pytest.mark.parametrize("place, stood_in, filed", [(("scroll", 7, 0, 28, 0), {room(1)}, ("scroll", 7, 0, 28, 0)), (("scroll", 7, 0, 28, 0), {room(7)}, places.arrival(4, 2, room(7))),
+                                                    (("beaten",), {("beaten",)}, ("beaten",))], ids=["new ground", "known", "won again"])
+def test_an_arrival_competes_with_the_crowd_only_where_nobody_stood(place, stood_in, filed, playing):
+    explorer, _, _ = playing(1)
+    archive = explorer.archive
+    segment = goals.segment_of(archive, explorer.settings, goals.saver_of(archive, 0)._replace(place=place), (4, 2), stood_in)
+    assert [kept for (kept, _), _ in segment.candidates] == [filed]
+
+
+def test_a_win_ends_the_turn_though_others_of_its_leg_arrived(playing, monkeypatch):
+    explorer, connection, chunk = playing(1)
+    walked, legs = [], goals.legs
+    def trip(savers, errand, settings, most, seed, anchors):
+        walked.append(seed[1])
+        place, line = (("beaten",), b"") if seed[2] == 3 else (("scroll", 7, 0, 28, 0), bytes([1]))
+        return trips.Trip(1, {trips.Step(savers[0].stand, errand.goal, None, ()): FRAMES}, {}, {}, savers[0]._replace(place=place, line=line), [])
+    monkeypatch.setattr(goals, "legs", lambda way: legs(way)[:1] * 2)
+    monkeypatch.setattr(trips, "trip", trip)
+    chunk(explorer, 0)
+    step, = facts.trip_steps(connection, 1)
+    (win,), found = facts.beaten_rows(connection, 1), step.found
+    assert set(walked) == {0} and found and win not in found
 
 
 def test_what_was_asked_and_walked_is_in_a_runs_compact_facts(playing, tmp_path):
