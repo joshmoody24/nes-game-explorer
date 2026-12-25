@@ -44,7 +44,7 @@ import numpy as np
 from emulator import Emulator, png
 from contingency import player_bytes, player_bytes_before_push, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
-from explorers import BEATEN, ROM, SNAPSHOTS, Explorers, FOUND_IN_PLAY, Settings, place_of_state, with_level
+from explorers import BEATEN, ROM, SNAPSHOTS, Explorers, FOUND_IN_PLAY, Settings, levels_of, place_of_state
 import game
 import game_position
 import goals
@@ -241,6 +241,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--supplies-stay", action="store_true", help="temporary: a supply proven while it was on the hoard list (supplies.Evidence) stays on it when kept saves refill it more than half as often as they spend it, until trying it says otherwise")
     parser.add_argument("--item-age", action="store_true", help="temporary: to a save holding an item that nobody had brought to its room before, its place counts as found only then, not when anybody first stood there (choice.place_age)")
     parser.add_argument("--goals", action="store_true", help="temporary: at each chunk's start the run plans the cheapest way to a place somebody knows of and nobody has stood in, and lets the crowd play on, asks what a lock needs or walks it by trips (goals.py)")
+    parser.add_argument("--count-dreamt", action="store_true", help="temporary: in a room where a dream won by setting a byte low (facts.Dream), saves compete only with those that got that byte as low, so hits on a boss add up")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts")
     parser.add_argument("--keep-saves", type=int, default=KEEP_SAVES, help="live saves kept at most (Cap): past it, the least valuable are pruned during the run")
     parser.add_argument("--fork", action="store_true", help="a throwaway fork (suite.py): small facts, no checkpoints or furthest save")
@@ -266,6 +267,8 @@ def parse_arguments(argv=None):
     args = parser.parse_args(argv)
     if args.proven_stays and args.supplies_stay:
         parser.error("--supplies-stay takes the place of --proven-stays: give one of them")
+    if args.count_dreamt and args.goals:
+        parser.error("--count-dreamt and --goals don't go together yet: roads.walked names places without their levels")
     if left_out := [name for name in PLACED_BY if getattr(args, name) is None]:
         vars(args).update(placed_by(args, left_out))
     args.game_position = game_position.named(args.game_position)
@@ -620,7 +623,7 @@ def started(args, settings):
         width = len(scroll_place((0, 0)))
         widths = Counter(len(archive.places[i]) for i in np.flatnonzero(archive.active.view()).tolist()
                          if archive.places[i][0] == "scroll" and archive.path_length(i) > 0)
-        assert set(widths) <= {width}, f"resumed scroll places are {dict(widths)} long, new ones {width}"
+        assert set(widths) <= {width, width + args.count_dreamt}, f"resumed scroll places are {dict(widths)} long, new ones {width}"
         check_places(connection, resumed_run, settings)
         print(f"resumed {len(archive.places)} saves ({np.count_nonzero(archive.active.view())} live) in "
               f"{resume_seconds:.0f}s; main process {resident_gigabytes():.2f} GB; archive {logged_fingerprint(archive)}",
@@ -680,7 +683,7 @@ def imported(connection, emulator, settings, archive, source, rows=None):
         if not known:
             lost["between two screens, where the game's own position isn't known" if model else "without a position in that run"] += 1
             continue
-        place = with_level(GAME.place(position, game_position.scroll_at(settings.game_position, position, scroll), memory, settings), emulator.memory(state), settings)
+        place = GAME.place(position, game_position.scroll_at(settings.game_position, position, scroll), memory, settings)
         if archive.offer(place, state, lasting_holdings(emulator, state, settings), path=archive.routes.add(ROOT, b""), position=position, style=style,
                          look=sprite_look(memory), copy_kind=GAME.copy_kind(memory, settings)):
             came_from[archive.rows[len(archive.places) - 1]] = row
@@ -711,6 +714,7 @@ class Policy:
     odd_tries: bool
     learn_skills: bool
     goals: bool
+    count_dreamt: bool
     keep_saves: int
     keep_rule: str = keep.RULE  # older runs pinned older rules (keep.rule_of)
 
@@ -789,6 +793,9 @@ def explore_chunk(explorer, args, run_dir):
                                                                explorer.start, explorer.archive)
     known_skills = facts.skills(connection, run) if explorer.settings.learn_skills else {}
     settings = dataclasses.replace(explorer.settings, hoard_list=archive.hoard_list, skills=learned_skills.together(known_skills))
+    if args.count_dreamt:
+        settings = dataclasses.replace(settings, levels=levels_of(facts.dreams(connection, run)))
+        print(f"levels counted: {settings.levels or 'none dreamt'}", file=sys.stderr, flush=True)
     probed = archive.in_play is None  # once per run: afterwards the facts and a long-lived archive keep them
     if probed:
         archive.in_play = dict.fromkeys(sorted(changed_while_idle(emulator, start)), 0)

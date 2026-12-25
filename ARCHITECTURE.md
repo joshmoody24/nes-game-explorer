@@ -72,7 +72,7 @@ Begin reading at `goals.take_turn`. How a price is made: `cards.tried`. Who is s
 ## Words
 
 - **save**: a game state plus the buttons that reached it from the start.
-- **place**: where a save is, not what it holds: the small cell where saves compete.
+- **place**: where a save is, not what it holds: the small cell where saves compete. With `--count-dreamt` (off), in a room where a dream won by setting a byte low (`facts.Dream`), also how low that byte is.
 - **room**: a 256 px square of the explorer's own map (`places.room_of`). In `grading.py`, `suite_fork.py`, `wall.py` and the games' folders "room" still means the **map
   cell**: the room as the game numbers it.
 - **holdings**: what a save holds of every hoarded byte. The facts and older docstrings call this *supplies*.

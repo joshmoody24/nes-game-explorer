@@ -62,9 +62,14 @@ class Settings:
     odd_tries: bool = False  # half the tries drop their line's habits: half of those hold one random button, half draw at even odds; a find still inherits the line's
     learn_skills: bool = False  # what spends a proven supply is learned (learned_skills.py), and tries may press it as one button (drawn_try)
     skills: str = ""  # the skills learned so far (skills.py)
-    levels: str = ""  # "x,y:byte ...": in that room of the run's map a place also says how low that byte is, so that a hit isn't thrown away for the shots it cost
+    levels: str = ""  # "x,y:byte ..." (levels_of): in that room of the run's map a place also says how low that byte is, so that a hit isn't thrown away for the shots it cost
 
-FOUND_IN_PLAY = ("hoard_list", "skills", "player_bytes", "player_y_screen", "player_x_scrolled")  # Settings a run finds by itself: no options
+FOUND_IN_PLAY = ("hoard_list", "skills", "levels", "player_bytes", "player_y_screen", "player_x_scrolled")  # Settings a run finds by itself: no options
+
+
+def levels_of(dreams):
+    """Settings.levels: every byte a dream won by, in the room it was dreamt in."""
+    return " ".join(sorted({f"{dream.room[1]},{dream.room[2]}:{byte}" for dream in dreams for byte, *_ in dream.found}))
 
 
 @functools.lru_cache(maxsize=4)
