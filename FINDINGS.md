@@ -14659,3 +14659,18 @@ Read: main since 6eaced9e (four commits) and the branch tidy-1 before it lands. 
 - **What the dream then named in his room is not his health:** byte 959, now the level his room keeps (1,756 saves). His death's marks had been seen by then, so his health can't be named any more: the known gap "a boss killed by luck before he's named".
 - **Both bosses dead in different saves (at chunk 17: Kraid 1,047, Ridley 2,370 live saves, none both).** Of six earlier runs from power-on only P1 did that, by 6,540M.
 - W2: Ice Beam at 1,579M in all; no boss dead yet.
+
+## The second run from power-on dreams Kraid's health and kills him too (Dec 25, noted 14:47; tag: repeated, 2 seeds of 2, marks before play; ~/metroid-work/whole-run, W2, commit dde41de1, seed 2513, thinkpad)
+| | W1 | W2 |
+|---|---|---|
+| his room first asked (M frames in all) | 1,687M | 1,340M |
+| his health named | 1,838M, 2nd asking | 1,857M, 4th asking |
+| killed for real | 2,027M | 1,900M |
+| that save's energy | 14 | 10 |
+- Both replayed from power-on to the same memory. In W2 people with Kraid dead stood in Brinstar by 2,165M; 8,723 live saves have him dead at chunk 23.
+- Ridley: W1 dead at 2,311M without a dream before it; W2 not yet. Nobody holds both kills.
+- Both runs are given what whole-run/MARKS.md lists (settings tuned on Metroid, four switches); no run without dreams beside them.
+
+## One question for doors and bosses: as good as today's code after one mend, but silent at the statues (Dec 25, noted 14:47; tag: probes, marks first; ~/metroid-work/simple, jobs 1188, 1197, 1198)
+- **Bosses and the red door, second form:** Kraid's health 3 of 4 clean (once with two needless bytes), Ridley's 4 of 4, 5 missiles 4 of 4 (twice a second line beside it), one false name in 12 ordinary rooms. Today's code on the same dice: 3, 3 and 4 of 4, none false. Missed by the marks, narrowly. The first form missed clearly (its last check gave up too early).
+- **The statues by the door question: missed.** On three starts nobody got into Tourian in 30,000 tries though both kills were lent; on the fourth it named two bytes that are no things.
