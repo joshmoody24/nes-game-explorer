@@ -273,6 +273,15 @@ def item_bytes(tally, freezes, in_play=()):
     return sorted({int(b) for f in freezes for b in f if gained[int(b)] and not drops[int(b)]} - set(in_play))
 
 
+def lasting(tally, clocks):
+    """
+    The bytes a line of saves can only gain: seen rising, never once falling, and still up in a second room. A door opened for good says so in one, with no freeze to
+    vouch for it as a pickup's does, and its opener spent shots on it: unless it counts as an item, any richer save pushes her out. clocks: bytes that change while nobody plays.
+    """
+    _, gained, _ = byte_roles(tally)
+    return set(np.flatnonzero(gained & (tally["down"] == 0)).tolist()) - set(clocks)
+
+
 def returned(in_play, byte):
     """Whether a pickup that raised byte, to a value new to the run (listening.brings), makes it an item byte again though it
     once changed outside one (in_play: {byte: when}): dying on the pickup's step cuts its freeze short, which marked P4's
