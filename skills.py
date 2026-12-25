@@ -53,14 +53,3 @@ def pressed(skill, button, memory):
     held = PRESSES[button] & ~TURBO
     beside = [held & part for part in (WALKING, JUMP) if not any(mask & part for mask in piece)]
     return [next(INDEX[press] for press in (mask | sum(beside), mask | sum(beside[:1]), mask) if press in INDEX) for mask in piece]
-
-
-def spared(known, press, before, memory):
-    """press (the console's number for it) without the buttons that would end a piece of one of known skills. before: what the try has pressed so far."""
-    for skill in known:
-        piece = next(masks for when, masks in skill if when is None or memory[when[0]] == when[1])
-        mask = ALL_PRESSES[press]
-        latest = (*(ALL_PRESSES[one] for one in before[max(0, len(before) - len(piece) + 1):]), mask)
-        if len(latest) == len(piece) and all(held & asked == asked for held, asked in zip(latest, piece)):
-            press = next(INDEX[rest] for rest in (mask & ~piece[-1], mask & ~piece[-1] & ~TURBO) if rest in INDEX)
-    return press

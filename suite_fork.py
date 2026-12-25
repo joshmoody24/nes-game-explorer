@@ -334,7 +334,7 @@ def main(job_file, result_file):
                 yield worker, segment
 
         def close(self):  # the chunk's play is over; a fork is thrown away, so what go_explore writes next isn't needed
-            result = watch.result() | {"saves": held, "live saves": len(archive_live(watch.archive)), "saves made": len(watch.archive.places), "peak GB": peak_gigabytes([os.getpid(), *self.pids()])}
+            result = watch.result() | {"translated": bool(getattr(explorer.emulator, "translated", False)), "saves": held, "live saves": len(archive_live(watch.archive)), "saves made": len(watch.archive.places), "peak GB": peak_gigabytes([os.getpid(), *self.pids()])}
             super().close()
             partial = Path(f"{result_file}.partial")
             partial.write_text(json.dumps(result))

@@ -2,12 +2,14 @@
 import contextlib
 import copy
 import dataclasses
+import inspect
 import json
 import time
 from types import SimpleNamespace
 
 import pytest
 
+import finds
 import links
 import marks
 import suite_fork
@@ -544,6 +546,14 @@ def test_a_fork_plays_by_the_options_it_is_given_and_is_aimed_only_when_asked(fo
     assert [trial_fork.opened(job | {"start": start})[-1][0] for start in ("a run.sqlite:3", "a start.sqlite")] == ["f:3", "a start.sqlite"]
 
 
+def test_a_watched_try_is_taken_in_with_all_the_main_process_hands_over(fork):
+    """found_by came as one argument more, and a trial's fork crashed at its first try."""
+    watch, given = fork()[1], []
+    more = [object() for _ in list(inspect.signature(finds.take_in).parameters)[5:]]
+    watch.watching(lambda *handed: given.extend(handed[5:]) or [])(watch.archive, None, None, Segment(0, [], 9, [], b""), lambda save: None, *more)
+    assert more and given == more
+
+
 # --- the rounds ---
 
 @pytest.fixture
@@ -702,6 +712,7 @@ def fork_told(tmp_path, monkeypatch, status, *files):
         return SimpleNamespace(wait=lambda: status, terminate=lambda: None)
     monkeypatch.setattr(trial.suite, "launch", launch)
     monkeypatch.setattr(trial.suite, "suite_code", lambda *_: ("", tmp_path))
+    monkeypatch.setattr(trial.suite, "translated", lambda commit, game: (commit, game) == ("c", "metroid"))
     its = trial.Asked(SimpleNamespace(event="ridley", aimed=True, workers=2, memory="3G", question="?"), "c", "metroid", {}, "a start", tmp_path)
     return dict(trial.played(its, {"with-1": {"do": "play"}}, 1))["with-1"]
 
@@ -736,6 +747,13 @@ def test_every_pass_keeps_its_save(tmp_path, monkeypatch):
     assert fork_told(tmp_path, monkeypatch, 0, passed, ("passed.state", "the save")) == {"passed": 5} and (tmp_path / "with-1.state").read_text() == "the save"
     with pytest.raises(FileNotFoundError):  # no line is written of a pass that nobody could check
         fork_told(tmp_path, monkeypatch, 0, passed)
+
+
+def test_a_fork_that_played_by_the_interpreter_beside_machine_code_is_no_result(tmp_path, monkeypatch):
+    told = lambda translated: ("result.json", json.dumps({"passed": None, "translated": translated}))
+    assert fork_told(tmp_path / "a", monkeypatch, 0, told(True))["translated"]
+    with pytest.raises(trial.Refused, match="by the interpreter and the others didn't"):
+        fork_told(tmp_path / "b", monkeypatch, 0, told(False))
 
 
 def test_a_dead_fork_is_a_crash_and_one_there_was_no_room_for_is_no_result(tmp_path, monkeypatch):

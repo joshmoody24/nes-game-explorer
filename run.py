@@ -20,7 +20,7 @@ STOP_SHARE of the scope's memory cap stops the run there (exit MEMORY_STOP: tool
 rebuilt from the facts). Stopped so again at its first chunk after such a stop, it ends for good (exit MEMORY_STUCK).
 After each chunk a resources line (also the last line of its metrics.jsonl) says what the run takes of a light
 computer (Josh's design goal, Dec 19): live saves, saves made, peak memory, facts size and growth, disk writes, the last resume's time.
-The run's own state (its facts run id, the chunk of its last stop for memory) is
+The run's own state (its facts run id, its game, the chunk of its last stop for memory) is
 kept in runs/<name>/state.json. All its chunks
 append to that one run in runs/explorer.sqlite (facts.py) and each resumes it from there; a chunk's folder
 (runs/<name>/cNN) only keeps small files (metrics, the furthest save, the goal's steps).
@@ -131,6 +131,19 @@ def explore(code, settings, folder, chunk, run_id):
     if chunks_done(run_id) != chunk:
         sys.exit(f"{folder} didn't finish (no facts written)")
     return json.loads((RUNS / folder / "metrics.jsonl").read_text().splitlines()[-1])
+
+
+def translate(code, sha, state, state_path):
+    """Between chunks, when no worker is up: the ROM's machine code for the run's code, if it isn't there. Code whose try failed isn't tried again: the
+    interpreter plays. One that was cut short, this program with it (noted before it begins), has a second: twice, and it is what takes the run down."""
+    if state.get("not_translated") == sha or not (code / "translated").exists():
+        return
+    noted(state, state_path, **{"not_translated" if state.get("translating") == sha else "translating": sha})
+    if subprocess.run([sys.executable, "-m", "translated.build"], cwd=code, check=False).returncode == 0:
+        noted(state, state_path, translating=None, not_translated=None)
+    else:
+        noted(state, state_path, translating=None, not_translated=sha)
+        print(f"[{sha}] the ROM couldn't be translated: the interpreter plays, several times slower", flush=True)
 
 
 def saves_rows(run_id):
@@ -351,11 +364,21 @@ def noted_code(run_id, chunk, sha):
                            (run_id, chunk, sha))
 
 
+def set_game(settings, state, state_path):
+    """The game's profile (game.py), for this process and every chunk. A run has one game, noted at its first start: its saves are nothing in another."""
+    asked = settings.get("game", "metroid")
+    if (own := state.get("game", asked)) != asked:
+        sys.exit(f"the settings say game {asked}, but this run plays {own}: set it back, or start a run of another name")
+    noted(state, state_path, game=asked)
+    os.environ["EXPLORER_GAME"] = asked
+
+
 def run(name):
     state_path = RUNS / name / "state.json"
     state = json.loads(state_path.read_text()) if state_path.exists() else {}
-    run_id = facts_run(name, state, state_path)
     settings = settings_of(name)
+    set_game(settings, state, state_path)
+    run_id = facts_run(name, state, state_path)
     if short_sha(REPO) != short_sha(REPO, settings.get("code", "HEAD")):
         print(f"WARNING: started from {REPO} at {short_sha(REPO)}, but the settings' code {settings.get('code')} is "
               f"{short_sha(REPO, settings.get('code', 'HEAD'))}: chunks run the settings' code", flush=True)
@@ -371,7 +394,7 @@ def run(name):
         rows_before = saves_rows(run_id)  # the game wasn't beaten in them
         facts_before = facts_bytes()
         settings = settings_of(name)
-        os.environ["EXPLORER_GAME"] = settings.get("game", "metroid")  # the game's profile (game.py), for every chunk
+        set_game(settings, state, state_path)
         code = pin_code(name, settings.get("code", "HEAD"))
         if refused := refused_flags(code, settings):
             sys.exit(refused)
@@ -390,6 +413,7 @@ def run(name):
             # This program changed too: carry on as the pinned version (it continues from the last complete chunk).
             print(f"run.py or served.py changed: continuing as {code / 'run.py'}", flush=True)
             os.execve(sys.executable, [sys.executable, "-u", str(code / "run.py"), name], {**os.environ, "EXPLORER_REPO": str(REPO)})
+        translate(code, sha, state, state_path)
         chunk = chunks_done(run_id) + 1
         noted_code(run_id, chunk, sha)
         folder = f"{name}/c{chunk:02d}"

@@ -2,13 +2,10 @@
 Choice: which save a worker tries next, drawn from the archive's live saves by their weights().
 Choice reads the archive; the archive doesn't know about it.
 """
-import functools
-
 import numpy as np
 
 import game
-import hoard
-from column import Column
+from column import Column, at_once
 from keep import Watcher
 from places import room_of
 
@@ -33,8 +30,6 @@ class Choice:
             live = self.drawable()
             if not len(live):
                 return None
-            if arrivals := self.archive.steps.arrivals:  # alone at their young places they'd be the most drawn of all: they are for trips to go on from
-                live = np.setdiff1d(live, list(arrivals))
             weights = self.weights(live)
             rows, cumulative = live[weights > 0], cumulative_of(weights[weights > 0])
             size, uses = len(self.archive.places), 0
@@ -48,7 +43,7 @@ class Choice:
         return index
 
     def drawable(self):
-        """The saves to draw from."""
+        """The saves to draw from, in order."""
         return np.flatnonzero(self.archive.active.view())
 
     def weights(self, rows):
@@ -56,40 +51,18 @@ class Choice:
         place, all among rows. Only live rows: rows are never removed, so weighing every row ever kept grew with the run's
         whole history."""
         archive = self.archive
-        times_chosen = archive.attention.times_chosen.at(rows)
+        times_chosen, groups, looks = at_once(rows, archive.attention.times_chosen, archive.crowds.group_of, archive.looks.look_of)
         # Saves in the same choice group (a place) share its weight: without this a crowded place takes nearly every
         # try (m10race arm O).
-        weights = tries_penalty(times_chosen) * self.place_shares(rows)
-        weights = weights * sharing(archive.looks.look_of.at(rows)) ** -GAME.novelty
+        weights = tries_penalty(times_chosen) * self.place_shares(groups)
+        weights = weights * sharing(looks) ** -GAME.novelty
         # Young places pay 10-100x the oldest in map finds (FINDINGS Dec 16); this fixed rank tied the learned value it
         # replaced (FINDINGS Dec 20).
         return weights * youngness(place_age(archive, rows, self.item_age))
 
-    def place_shares(self, rows):
-        """Each save's share of its place: equal among rows."""
-        return 1 / sharing(self.archive.crowds.group_of.at(rows))
-
-
-class Toward(Choice):
-    """The same choice, among the saves that can go on to an aim.Aim alone: those at the nearest distance to go get a share, those at the next half of that, then a third."""
-
-    def __init__(self, archive, aim, item_age=False):
-        super().__init__(archive, item_age)
-        self.aim, asked = aim, {thing for ways in aim.ways.values() for way in ways for thing in way.needs}
-        self.columns = functools.lru_cache(maxsize=1)(lambda hoard_list: [(k, entry) for k, entry in enumerate(hoard.entries(hoard_list)) if entry in asked])
-
-    def ahead(self, i):
-        """The aim.Ahead of save i, None if it can't go on."""
-        held = self.archive.holdings[i]
-        return self.aim.ahead(self.archive.steps.stands.get(i), {entry: hoard.amount(entry, held[k]) for k, entry in self.columns(self.archive.hoard_list)})
-
-    def drawable(self):
-        return np.array([i for i in super().drawable().tolist() if self.ahead(i)], np.int64)
-
-    def weights(self, rows):
-        _, rank = np.unique([round(self.ahead(i).price) for i in rows.tolist()], return_inverse=True)
-        weights = super().weights(rows)
-        return weights / np.bincount(rank, weights)[rank] / (1 + rank)
+    def place_shares(self, groups):
+        """Each save's share of its place (Crowds.group_of): equal among those weighed."""
+        return 1 / sharing(groups)
 
 
 def sharing(numbers):

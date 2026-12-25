@@ -14355,6 +14355,22 @@ Asked because 5 missiles, lent without the energy to stand at a red door, got 3 
   would change every run. First step: while the picture is off, keep the last scroll.
 - Not checked: whether Metroid or Zelda draw over a frame's end this way; whether drift or the ending's mend changes anything in them; other sizes of the game.
 
+## The tiny game on a console that isn't an NES: the explorer wins 5 of 5, after two mends (Dec 24; tag: first look; branch second-console, `console.py`)
+- **The console:** made up; 64 bytes of memory (39 used), six buttons, a 128 x 120 picture, no scroll, no sprites to read. Same rules, rooms and button line as the NES version. First boss 1 shot, second 2, 4 cores, 60M frames at most.
+- **Break 1: no camera.** Only the scroll registers told rooms apart, so all twelve fell on one screen: 0 of 3 seeds in 32M frames, with break 2 mended. Mend (`reckoning.Flips`): when the picture changes and the player's bytes leap, the camera gains what they lost. Along the written line each of the twelve rooms then had one spot of its own.
+- **Break 2: no win was ever seen.** An ending counted only if the game changed more than 4 bytes by itself, a count from Metroid's 10 KB; here a whole ending changes 4. Now each console says how many bytes a hung game may still change (`HUNG_CHANGES`: the NES 4, as before, the pocket 0). These runs were played while any change counted, which for the pocket is the same.
+- **Held without a change:** finding the player's bytes (x and y, right), items (the boots and the dead bosses, nothing else), supplies, resuming, the winning line.
+
+| | won | frames | seconds |
+|---|---|---|---|
+| pocket, plain | 5 of 5 | 13 to 23M | 37 to 54 |
+| pocket, `--goals` | 4 of 5 | 24 to 28M; the loser 62M | 49 to 74; the loser 130 |
+| NES, plain | 3 of 3 | 14 to 18M | 76 to 94 |
+
+- **Speed:** the machine alone does 11M frames a second v 0.18M (laptop, one core). Four frames, a save and its memory: 2.7 v 25 us. The explorer plays only 2.2x the frames a second (394K v 182K on 4 cores, other jobs beside it), as the rest of the time is our own Python; a win takes 48 s v 83 s on average.
+- **Still the NES's or Metroid's in generic code:** the other counts of changed bytes (`quiet_changes`, `frozen_diff`); rooms of 256 px (`places.SCREEN`); `nes.py` still holds `place` and `holdings`, which are true of any console; `wall.py` and the viewer read NES pictures; cartridge memory is numbered from 0x800.
+- Not checked: a console with other screen sizes that scrolls, one whose rooms look alike or leave you in another spot than where the last one ended, bosses with more health, Zelda and Metroid beyond refA and refB.
+
 ## Goals v plain to the first red door: 3 of 3 v 1 of 3 once the start's deaths were marked, too close to call; the same people without a plan 0 of 3 (Dec 24, afternoon; tag: first look, one start everything was tuned on (P1 583M), doors told, second try on the same seeds, 450M frames; ~/metroid-work/goals-race)
 - **goals-2:** 280M, 382M, 281M; **plain:** 385M, no, no; the first go of goals, with 117 old deaths taken for roads: 327M, no, no. 382M v 385M lies inside the 8M between looks, plain also opened a third door by 351M that the event didn't count, and plain had no button action.
 - **few** (the plan's own people, frames and moments, no plan, the action in a sixth of tries): 0 of 3. So it points to the road, not to a few strong saves in a small world.
@@ -14463,3 +14479,28 @@ Asked because 5 missiles, lent without the energy to stand at a red door, got 3 
 - **P1's red door, told, one seed:** share by 27M, trips by 57M, plain not by 160M. Plain wasn't told the action that opens doors, so share against action is open.
 - **Told trips cost 46M frames an arrival, 30 to 40 times their price** (120 trips, 11 arrived). The 1.7 to 5.0M were the lucky ones' alone. Every step is dearer than foretold, 10,-6 45 times.
 - **Missing:** a goal that isn't there would keep its share for ever.
+## After a kill: the line lives on, healing comes from drops, dying keeps the kill; a free run kills both bosses in two lines (Dec 25, 00:33; tag: first look, one seed each, marks first; ~/metroid-work/after-kill)
+- **Free run from all of N1, counting the two dreamt bytes:** Kraid dead at 64M frames, Ridley at 95M, 230 to 250 kills each by 236M; today's rules none in 238M. Killers get 1.2% of the tries, and none reached the other boss.
+- **From six won states, small worlds of 20M frames:** without a death 0 of 6 reached 100 energy. But a death keeps the kill and gives 30 energy at the area's lift: with those, 4 of 6 reached 100, by enemies' drops (15 to 306 in three rooms, two minutes of play) and once a tank.
+- **Farming spots by dreams (Josh):** 0 of 370 rooms give more than they take under random play (+0.3 against -24.8 energy per 1,000 frames), but where energy rises isn't luck (halves agree, r 0.72). `--proven-health` missed (2 of 6).
+
+## Audit (Dec 25, 00:50)
+- **Once one line kills a boss, his health stops counting for everybody** in boss-goal's rule, so no line gets help with its second boss. Acting: per save. (The free run that killed both used another branch, without this fault.)
+- **Dreams can't see Tourian's walls as they are:** they ask only for bytes that fall; the Zebetites and Mother Brain count hits up. Acting: a probe that also sets rising bytes high.
+- **Strong saves with both bosses dead already exist** in F4's line (334 energy, 228 missiles). Acting: statues and Tourian are tried from those now.
+- **The Ice Beam:** the free run's first killers have none; without it Metroids can't be frozen. Now logged.
+- **Still helped by a person or the answer key:** which bytes make her strong in the blind search, the search started by hand and its 100M frames not counted, the kill bytes typed in the free run, the start (N1 at 4,088M). From power-on all that must be gone.
+- **Added to the claims:** the free run held 70% more live saves (166,530 v 97,896); the middle killer has 23 energy; Kraid at 10M frames was 1 of 3 before 3 of 3 at 40M.
+- **Five switches are one idea:** count-dreamt goes into dream, lasting changes count as items.
+
+## Code review (Dec 25, night)
+Read: `run.py`, `trips.py`, `asking.py`, `edges.py`, `explorers.py`. Each fault below was first shown by a small test that failed, then mended; no run was played for it, so how often each one struck is not known.
+- **A run's first win check was asked of Metroid, whatever its game:** the game was set only afterwards. Now it is set first.
+- **A run killed while its ROM was being translated played on by the slow interpreter for good.** Now it tries a second time; killed twice, it gives up. (If only the translator is killed and the run lives on, that is a failed try: there is no second.)
+- **A game won on a trip was thrown away:** the ending is no room of the errand, and nobody counts as alive in it. Now it comes home under its own place, and the run ends as with a crowd's win. Like the crowd's, it isn't kept if the archive holds a win at least as good.
+- **An asking cheaper than one batch played nothing and wrote no row,** so the next chunk chose it again, for ever. Now it costs and plays one batch at least. Tests of the goals' turn had been choosing such empty askings without anybody noticing.
+- **A trip didn't know the looks (anchors) its run knows,** so a try that got lost in it could only be placed again by looks met on the same trip. Now it begins with the run's.
+- **An asking held the raw state of every save it might ask,** 1.7 GB at 188,000 saves by the review's sum. Now each is read when it is sent.
+- **What a try found was described in two places,** for the crowd and for trips. Now in one.
+- **Open:** every bundle of ten asked tries still carries all anchors, 4.1 MB (IDEAS.md, "Open on the goal explorer"). Looks first seen on a trip aren't told to the run. A run whose translation was cut short by older code stays on the interpreter until its code changes.
+- Trips and askings are only taken with `--goals`: results of `--goals` from before and after don't add up.

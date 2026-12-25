@@ -21,6 +21,7 @@ import multiprocessing
 import os
 import pickle
 import sqlite3
+import sys
 import time
 import zlib
 from contextlib import closing
@@ -43,7 +44,7 @@ from replay import SMALL_TABLES
 # Attributes older starts hold that later code dropped, by Archive field ("archive": its own).
 GONE = {"attention": ("found", "took_over"), "crowds": ("live_at", "tried_at", "entries_of_group", "stood", "pair_tries", "pairs_of", "room_group_numbers",
                                                           "room_group_of", "room_of_group", "saves_at"),
-        "looks": ("counts",), "steps": ("quiet",), "archive": ("thin_grain", "gear_verdicts", "steps")}
+        "looks": ("counts",), "archive": ("thin_grain", "gear_verdicts", "steps")}
 PLAYED_AT_ONCE = 200  # saves a job plays before it hands the rest of its branch back, so a long branch spreads over the pool
 
 
@@ -87,7 +88,7 @@ def opened(path, connection):
 class Reader(pickle.Unpickler):
     """Reads a start whose archive holds things of classes this code hasn't: what an older one had judged, what a newer one counted (the suite opens starts for each arm's own code)."""
     def find_class(self, module, name):
-        if module == "supplies" or importlib.util.find_spec(module) is None:
+        if module == "supplies" or importlib.util.find_spec(module) is None or (module, name) == ("steps", "Did"):
             return type(name, (), {"__new__": lambda cls, *_: object.__new__(cls)})
         return super().find_class(module, name)
 
@@ -109,11 +110,16 @@ def unpacked(blob):
     for field in JUDGES:
         setattr(archive, field, getattr(code, field))
     for field, names in GONE.items():
-        theirs, mine = (archive, code) if field == "archive" else (getattr(archive, field, None), getattr(code, field, None))
-        for name in names if theirs is not None and mine is not None else ():  # steps: neither every start nor every arm's code has them
+        theirs, mine = (archive, code) if field == "archive" else (getattr(archive, field), getattr(code, field))
+        for name in names:
             if name not in vars(mine):
                 vars(theirs).pop(name, None)
-    if hasattr(code, "steps") and "steps" not in vars(archive):  # made before Dec 24: nobody counted, and goals.py refuses to plan on that
+    if hasattr(code, "steps") and "steps" not in vars(archive):  # made before Dec 24: nobody noted who went where
+        archive.steps = code.steps
+    elif hasattr(code, "steps"):
+        if vars(code.steps).keys() - vars(archive.steps).keys():
+            print("this start's code noted other things of who went where: with --goals its map is empty. Cut it again", file=sys.stderr, flush=True)
+        vars(code.steps).update({name: value for name, value in vars(archive.steps).items() if name in vars(code.steps)})
         archive.steps = code.steps
     archive.respawned = held_as(archive.respawned, code.respawned)
     check_names(archive, code)
@@ -327,7 +333,7 @@ def replayed(cut, run, played):
         try_ = found_by[fact["row"]]
         if fact["parent"] is None:  # a start save: the run counted none
             return offered(archive, fact, place, listed, run)
-        if try_ is None or try_ != reading["try"]:  # read once per try, before its saves (go_explore.explore_chunk); a trip's arrival has none
+        if try_ is None or try_ != reading["try"]:  # read once per try, before its saves (go_explore.explore_chunk)
             reading.update({"try": try_, "memory": memory(fact["parent"]) if archive.active[fact["parent"]] else None})
         hoard.count(tally, reading["memory"], memory(fact["row"]), room_of(place))
         return offered(archive, fact, place, listed, run)

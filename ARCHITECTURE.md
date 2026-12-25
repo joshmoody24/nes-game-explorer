@@ -23,7 +23,7 @@ True of the commit it sits in: whoever moves a decision changes this page with i
 | `keep.py`, `history.py` | who stays at a place; what pruned saves still turn away | tries, the emulator, files *(tested)* |
 | `choice.py` | which save is next | how a try is played *(tested)* |
 | `listening.py` | whether the game listens to the buttons: a freeze and what was picked up in it, when START is due, the end; whether a rise of a supply lasts, and so what a save holds of a proven one | places, saves |
-| `news.py`, `news.rs` | what a step changed in memory, and which bytes hold a value no try saw before | which console, what the bytes mean, places |
+| `news.py`, `news.rs` | what a step changed in memory, and which bytes hold a value no try of this worker saw before | which console, what the bytes mean, places |
 | `explorers.py`, `skills.py`, `workers.py` | how one try is played, what pieces of buttons it may press as one, and the worker processes | the archive, the facts *(tested)* |
 | `finds.py` | how a try's finds enter the archive | what stops a run |
 | `hoard.py`, `supplies.py` | which bytes are items, supplies or junk | choice *(tested)* |
@@ -34,14 +34,12 @@ True of the commit it sits in: whoever moves a decision changes this page with i
 | `facts.py`, `journal.py`, `replay.py` | what is written down, when, and the way back from it | why a save was kept or chosen |
 | `states.py`, `column.py`, `routes.py`, `shared_places.py`, `packed.py`, `replay_cache.py`, `memory_use.py` | how to hold all this in little memory, and how much it takes | the search |
 | `moment.py` | what a planner may do with a game: press, read memory, change it, ask where the player is | places' layout, saves, who asks |
-| `goals.py` | with `--goals`, a chunk's first turn: whether the crowd plays on, a lock is asked about or a way is walked, by whom, and what of it enters the run | the facts, the emulator's memory map |
-| `asking.py` | the goals' other turn: what asking (`edges.py`) costs next, and that it goes on from the run's own rows | who walks |
-| `roads.py` | what the saves that got to a room pressed, and from which places it leads there | who walks them, and why *(tested)* |
-| `trips.py` | how a save is taken to a room in a small world of its own | the run's archive, the facts *(tested)* |
-| `plan.py` | what the run knows now: the goals and the cheapest way to each, printed or walked | how a way is walked |
-| `cards.py` | from answered questions, trips and the run's own crossings: what there is to do, what it needs and costs, and the cheapest way to a goal | the emulator, the archive, files *(tested)* |
+| `weak.py` | with `--dream`, at a chunk's start: which byte set low lets a room's saves change something for good (a boss's health), asked in throwaway copies; saves there are then kept by how low it is | the facts, the emulator's memory map |
+| `goals.py` | with `--goals`: what the run knows of and hasn't done, who can go on to it, and who gets the next try, the crowd or a goal | the facts, the emulator's memory map |
+| `asking.py` | with `--goals`, at a chunk's start: when asking what a lock needs (`edges.py`) is due, and that it goes on from the run's own rows | who goes there |
 | `console.py` | which console a game is for (its file's ending), and what a console's module must answer: `nes.py` and `pocket.py`, a made-up one that shows what isn't the NES's | the games |
 | `emulator.py`, `controls.py`, `looks.py` | playing the console: its core, its buttons, its screen | places, saves |
+| `translated/` | playing a ROM faster: its own code, turned into machine code | what a game is; whether it is there changes no state *(tested)* |
 | `marks.py` | whether a save is past a hard spot: past its mark, and still there 3 s later *(tested)*; whether a restart put it there. A run's stops and announced wins ask it too | how it got there |
 | `game.py` | what the explorer asks about a game; `metroid/`, `zelda/`, `smb/` answer | a game's facts (its default game is Metroid) |
 | `go_explore.py` | the order of all this within one chunk; which saves go when the run is over its cap (`Cap`) | |
@@ -53,23 +51,28 @@ option is better; `suite.py` (`suite_fork.py`),
 `lanes.py`, `wall.py` and `ratchets.py` measure; `dreams.py` asks in throwaway copies what would open a wall, and answers with a maybe; `edges.py` asks that of every room beside unknown ground, with nothing named; `refcheck.py` says whether play is unchanged; `pretend.py` and `pretend_worlds.py` try the real keep and choice rules in
 made-up games; `starts.py` and `fork.py` make something to go on from, `known_starts.py` says by name (`<game>/starts.toml`) which a test can begin from, `played.py` whether an idea was played on its saves before; `pack_facts.py` packs older facts; `write_budget.py` guards a machine's disk and memory, `one_thread.py`
 its cores; `asked.py` answers questions about saves in the words of a game's own files; `grading.py` and each game's `cases.py` say how far a save got; `viewer/` shows a run.
-`tiny/` is a small NES game of our own that the real explorer plays from power-on to its ending in `tests/test_tiny.py`: that the whole path runs, nothing more.
+`tiny/` is a small game of our own, for the NES and for the made-up console, that the real explorer plays from power-on to its ending in `tests/test_tiny.py`: that the whole path runs, nothing more.
 They read the core. The core doesn't import them *(tested)*, but for `edges.py`, which `asking.py` asks with, `served.py` and for `grading.py`, which says when to stop and which rooms had the
 latest finds. No generic file imports a game's package *(tested)*.
 
-## The goal explorer (`--goals`, off)
+**Why the console runs so fast.** An NES game is a list of small instructions, and an emulator normally looks each one up, does it, and looks up the next: the looking up costs more than the doing.
+`python -m translated.build` does the looking up once. It plays the game for some seconds to see which instructions are used, writes those as C++ and compiles them into one file for that ROM, in `~/explorer/translated`.
+When a game is opened, the core takes that file if there is one and jumps into it; whatever isn't in it the old way still plays, instruction by instruction. The states come out the same to the byte *(tested)*, only sooner.
+The file's name is a sum over the ROM, the core and the translator, so an old file is never found again after a change: the old way plays, and a line in the log says so. `run.py` makes a missing file before it starts a chunk.
+The file is made from a commercial ROM, so it stays on the machine and never goes into the repo.
 
-Without it, all play is the crowd's: saves drawn by `choice.py`, random buttons. With it, each chunk first takes a **turn**: the run waits, asks or walks. Then the crowd plays as always.
+## Goals (`--goals`, off)
 
-1. **What does she know?** `steps.py` counts, as saves are kept, which rooms were reached from which. `cards.py` makes **cards** of that and of earlier questions and trips: a road, a lock, or something picked up. A card says what it needs, uses up, gives and costs.
-2. **Where to?** `plan.py` looks for the cheapest way of cards to a **goal**, a room a question led to and no save has stood in, backwards from the goal. It prints the plan; what nobody has done yet is called a bet. Of several goals `goals.py` takes the one whose whole turn costs least, for all ten who would go.
-3. **Is it time?** Walking and asking each have a clock: the crowd's frames since the last of its kind. One is due when its clock shows what it would cost; of two that are due, the one that waited longer. If none is due, the turn does nothing.
-4. **Asking** (`asking.py`, `edges.py`, `dreams.py`): throwaway copies of saves are lent things, to see what gets them out of a room beside unknown ground. Only the answer comes back, a maybe, never a state.
-5. **Walking** (`goals.py`): the way is cut into **legs**. For each leg ten **trips** set out (`trips.py`), each with one save in a small world of its own, helped by the buttons that once led there (`roads.py`). Those that arrive join the archive, after
-   their buttons, pressed again from the run's own save, have given the same memory. The next leg begins from there.
-6. **What if it fails?** Every answer and every trip is written to the facts, so a road that failed costs more in the next plan.
+Nobody is sent anywhere. All play is the crowd's, but one try in three at most begins at a save that can go on to a goal.
 
-Begin reading at `goals.take_turn`. How a price is made: `cards.tried`. Who is sent: `goals.who_goes`. What asking costs: `asking.price`. The plan of a stored run: `python plan.py <facts> <run>`. What is known to be wrong or missing: IDEAS.md, "Open on the goal explorer".
+1. **What is a goal?** Who holds what is needed, and where to. Three things make one: a room a question led to and nobody has stood in; a boss who died in a dream and not yet for real (his room); a boss who is dead (with what his death leaves, to each
+   room that plays differently by it). `goals.goals_of` lists them anew at each chunk's start.
+2. **Who can go on?** Saves that hold it and stand on a known way (`goals.ways_to`, over what `steps.py` noted of who went where). Those the fewest steps away get the most tries.
+3. **Who gets the next try?** `goals.Shares`: the crowd and each goal are judged by how many tries they have had since those last brought something new. A goal that leads nowhere gets ever less, somebody new on its way brings it back.
+4. **Who isn't pushed out?** In the rooms between, a place also says who holds what the goal needs (`Settings.asked`).
+5. **Who names the need?** Asking (`asking.py`, `edges.py`, `dreams.py`): throwaway copies are lent things, to see what gets them out of a room beside unknown ground. Only the answer comes back, never a state. Bosses: `weak.py`.
+
+What each goal got and how long it has waited is in the facts' table `goals`.
 
 ## Words
 

@@ -16,12 +16,11 @@ import dataclasses
 import functools
 import hashlib
 
-import aim
 import facts
 import replay
 import replay_cache
 import served
-from choice import Choice, Toward
+from choice import Choice
 from finds import found_something, take_in
 from journal import Journal
 from routes import ROOT
@@ -46,9 +45,10 @@ from controls import CONSOLE, FRAMES_PER_STEP, actions, pickable
 from emulator import Emulator, png, switched_on
 from contingency import player_bytes, player_bytes_before_push, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
-from explorers import BEATEN, ROM, SNAPSHOTS, Explorers, FOUND_IN_PLAY, Settings, place_of_state
+from explorers import BEATEN, ROM, SNAPSHOTS, Explorers, FOUND_IN_PLAY, Settings, level_of, place_of_state, with_level
 import game
 import game_position
+import asking
 import goals
 import grading
 import held
@@ -59,9 +59,10 @@ from news import brings
 import marks
 from nes import scroll_place
 from places import room_of
-import plan
 import states
 import supplies
+import weak
+import workers
 from states import Store
 
 GAME = game.current()
@@ -109,17 +110,21 @@ def productive(times_chosen, children):
     return [((1 + c) / (1 + t), i) for i, (t, c) in enumerate(zip(times_chosen, children))]
 
 
-def trim(archive, budget):
-    """Prunes the live saves past budget, the least productive first (kept_within). A policy, not the
+def trim(archive, budget, bosses=()):
+    """Prunes the live saves past budget, the least productive first (kept_within), but for those furthest along with one of bosses (weak.furthest). A policy, not the
     keep rule: its retirements go to the facts like any other, and a replay does them again (replay.py)."""
     live = np.flatnonzero(archive.active.view()).tolist()
     places = [archive.places[i] for i in live]
     attention = archive.attention
     rank = productive([attention.times_chosen[i] for i in live], [attention.children[i] for i in live])
-    kept = kept_within(places, budget, rank)
+    spared = weak.furthest(archive, dict(zip(live, rank)), bosses, int(budget * SPARED))
+    kept = kept_within(places, budget, [None if i in spared else r for i, r in zip(live, rank)])
     for k, i in enumerate(live):
         if k not in kept:
             archive.prune(i)
+
+
+SPARED = 1 / 16  # of the live saves, for all bosses together
 
 
 class Cap:
@@ -129,7 +134,7 @@ class Cap:
 
     def __init__(self, archive, policy):
         self.archive, self.budget = archive, policy.keep_saves
-        self.bar = self.budget
+        self.bar, self.bosses = self.budget, ()
         self.live, self.made = math.inf, 0  # live saves at the last count, and the saves made by then
 
     def hold(self):
@@ -138,7 +143,7 @@ class Cap:
             return
         self.count()
         if self.live > most:
-            trim(self.archive, self.budget)
+            trim(self.archive, self.budget, self.bosses)
             self.count()
             self.bar = max(self.budget, self.live)
 
@@ -159,7 +164,7 @@ def acquisition_freezes(connection, *runs):
 
 
 def acquired_so_far(connection, *runs):
-    """{byte: what the runs' acquisitions noted of it (listening.brings)}, in order."""
+    """{byte: what the runs' acquisitions noted of it (news.brings)}, in order."""
     acquired = {}
     for run in runs:
         for b, v in connection.execute("SELECT byte, value FROM acquisitions WHERE run = ? ORDER BY rowid", (run,)):
@@ -173,7 +178,7 @@ def confirm_acquisitions(pending, segment, kept, acquired, rows):
     save holding it (its places are old, and an item isn't hoarded yet), so one waits in pending ({(byte, value)}) for
     the first kept save of any later try holding exactly the new value (bits of another item would differ).
     kept: the try's kept saves (finds.Taken);
-    acquired: {byte: what the run acquired of it (listening.brings)}, updated with what's returned.
+    acquired: {byte: what the run acquired of it (news.brings)}, updated with what's returned.
     """
     new = lambda b, v: brings(v, acquired.get(b, NOTHING_SEEN))
     pending |= {(b, v) for b, v in segment.acquired or () if new(b, v)}
@@ -243,8 +248,8 @@ def parse_arguments(argv=None):
     parser.add_argument("--proven-health", action="store_true", help="temporary: of two saves with the same items, a place keeps the one with more of the supplies proven by trying them (supplies.Evidence), a rise of which counts once it lasts (listening.Refills); everything else counted only breaks ties (keep.health)")
     parser.add_argument("--supplies-stay", action="store_true", help="temporary: a supply proven while it was on the hoard list (supplies.Evidence) stays on it when kept saves refill it more than half as often as they spend it, until trying it says otherwise")
     parser.add_argument("--item-age", action="store_true", help="temporary: to a save holding an item that nobody had brought to its room before, its place counts as found only then, not when anybody first stood there (choice.place_age)")
-    parser.add_argument("--goals", action="store_true", help="temporary: at each chunk's start the run plans the cheapest way to a place somebody knows of and nobody has stood in, and lets the crowd play on, asks what a lock needs or walks it by trips (goals.py)")
-    parser.add_argument("--goal-share", action="store_true", help="temporary: one try in three begins at a save that can go on to the plan's cheapest goal, and places on the way also say whether a save holds what the way asks (aim.py)")
+    parser.add_argument("--goals", action="store_true", help="temporary: one try in three at most begins at a save that can go on to something the run knows of and hasn't done (goals.py), and at a chunk's start, when it is due, throwaway copies are asked what a lock needs (asking.py)")
+    parser.add_argument("--dream", action="store_true", help="temporary: at a chunk's start the run asks rooms, in throwaway copies, which byte set low lets a try change something for good that never changed (weak.py), and from then on keeps saves there by how low it is; what it changes for good counts as an item once that is sure (weak.sure)")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts")
     parser.add_argument("--keep-saves", type=int, default=KEEP_SAVES, help="live saves kept at most (Cap): past it, the least valuable are pruned during the run")
     parser.add_argument("--fork", action="store_true", help="a throwaway fork (suite.py): small facts, no checkpoints or furthest save")
@@ -387,11 +392,12 @@ def leaving(old, new, tally, acquired=()):
             f"{[hoard.why_not_listed(tally, b) for b in alarming]}; all leaving: {left}" if alarming else f"bytes leaving the hoard list: {left}")
 
 
-def items_with(inherited, tally, freezes, in_play):
-    """A run's item bytes, ascending: its own (hoard.item_bytes) and those inherited from its parent run
+def items_with(inherited, tally, freezes, in_play, won=()):
+    """A run's item bytes, ascending: its own (hoard.item_bytes), what wins over bosses leave (won: weak.item_bytes) and those inherited from its parent run
     (inherited_items)."""
-    own = hoard.item_bytes(tally, freezes, in_play) if tally is not None and tally["steps"] else ()
-    return sorted(set(own) | set(inherited))
+    if tally is None or not tally["steps"]:
+        return sorted(inherited)
+    return sorted(set(hoard.item_bytes(tally, freezes, in_play)) | set(won) | set(inherited))
 
 
 def inherited_items(connection, run):
@@ -419,7 +425,7 @@ def changed_while_idle(emulator, state):
     return changed
 
 
-def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play, inherited, rng=None, proven_stays=False, supplies_stay=False, proven_health=False):
+def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play, inherited, rng=None, proven_stays=False, supplies_stay=False, proven_health=False, won=()):
     """Relearns which bytes to hoard from the tally (hoard.learn), the item bytes among them (items_with).
     proven_stays: every byte that moves both ways in
     small steps is judged, and what the judge says outranks its counts. supplies_stay: only what the counts list is judged, and what is
@@ -428,7 +434,7 @@ def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_p
     resync from a rebuilt log. Returns the settings, what happened (for the metrics log) and the values
     adopt_hoarded read (None: unchanged)."""
     started = time.perf_counter()
-    items = items_with(inherited, archive.tally, freezes, in_play)
+    items = items_with(inherited, archive.tally, freezes, in_play, won)
     junk, proven, staying, asked = (), None, set(), set()
     if archive.tally is not None and archive.tally["steps"]:
         # Acquired bytes too unless they're items: counters a pickup raised passed unjudged (audit Dec 16: N2's 1337, 1349, 1350).
@@ -642,9 +648,10 @@ def started(args, settings):
         # saved without made every find "new"; audit, Dec 4 ~23:30). Live saves only: the start save's place (place_of_state)
         # is longer.
         width = len(scroll_place((0, 0)))
+        widths_now = {width, width + 1, width + 2}  # with a byte's level and with what a goal needs (explorers.with_level, with_needs_met)
         widths = Counter(len(archive.places[i]) for i in np.flatnonzero(archive.active.view()).tolist()
                          if archive.places[i][0] == "scroll" and archive.path_length(i) > 0)
-        assert set(widths) <= {width, width + args.goal_share}, f"resumed scroll places are {dict(widths)} long, new ones {width}"
+        assert set(widths) <= widths_now, f"resumed scroll places are {dict(widths)} long, new ones {width}"
         check_places(connection, resumed_run, settings)
         print(f"resumed {len(archive.places)} saves ({np.count_nonzero(archive.active.view())} live) in "
               f"{resume_seconds:.0f}s; main process {resident_gigabytes():.2f} GB; archive {logged_fingerprint(archive)}",
@@ -735,7 +742,7 @@ class Policy:
     odd_tries: bool
     learn_skills: bool
     goals: bool
-    goal_share: bool
+    dream: bool
     keep_saves: int
     keep_rule: str = keep.RULE  # older runs pinned older rules (keep.rule_of)
 
@@ -808,14 +815,52 @@ BUILT_IN = frozenset({"freeze_items", "value_off", "prefer_young", "judge_moment
 BUILT_IN_UNNAMED = frozenset({"freeze_items", "value_off", "prefer_young"})
 
 
+DREAMS = 1 / 4  # of a chunk's time
+
+
+def dream(archive, settings, journal, emulator, before, args, goes_on):
+    """--dream's turn at a chunk's start (weak.py): (settings with what it knows now, {what a win leaves for sure: the rooms where it matters}, the frames played). before: the run's Dreams and Signs."""
+    say, frames = lambda line: print(f"DREAM {line}", file=sys.stderr, flush=True), 0
+    with workers.pool(args.workers) as pool:
+        turn = weak.take_turn(archive, before[0], args.workers, args.seed, pool.map, goes_on, say)
+    known = {"dreams": before[0], "signs": before[1]}
+    for table, rows, kind in ("dreams", turn.dreams, facts.Dream), ("signs", turn.signs, facts.Sign):
+        for row in rows:
+            frames += row["frames"]
+            journal.of_goals(table, row, frames)
+            known[table].append(kind(journal.frames(frames), *row.values()))
+    clocks = [byte for byte, since in archive.in_play.items() if since == 0]
+    certain = weak.sure(known["dreams"], known["signs"], hoard.lasting(archive.tally, clocks) if archive.tally is not None and archive.tally["steps"] else ())
+    settings = dataclasses.replace(settings, levels=weak.levels(known["dreams"], certain))
+    outdated = [i for i in np.flatnonzero(archive.active.view()).tolist() if level_of(archive.places[i])
+                and with_level(archive.places[i][:-1], emulator.memory(archive.state(i)), settings) != archive.places[i]]
+    for i in outdated:
+        archive.prune(i)
+    journal.taken(0)  # as its other prunes before the first try (replay.py)
+    say(f"levels: {' '.join(f'{room[1]},{room[2]}:{byte}' for room, byte, _ in settings.levels)}; items: {sorted(certain)}; pruned, their level fell: {len(outdated)}")
+    return settings, weak.matters(certain, known["signs"]), frames
+
+
+def ask(archive, settings, journal, connection, run, args):
+    """--goals' asking at a chunk's start, if it is due (asking.py): (all the run's Questions, the frames played)."""
+    questions, frames, say = facts.questions(connection, run), 0, lambda line: print(f"goals: {line}", file=sys.stderr, flush=True)
+    with workers.pool(args.workers) as pool:
+        rows = asking.take_turn(archive, settings, questions, facts.frames_played(connection, run), pool.map, say)
+    spent = sum(row["frames"] + row["frames_without"] for row in rows)
+    for row in rows:
+        journal.of_goals("questions", row, spent)
+        questions.append(facts.Question(journal.frames(spent), *(row[name] for name in facts.Question._fields[1:])))
+    return questions, spent
+
+
 def explore_chunk(explorer, args, run_dir):
     """One chunk: args' --minutes (or --max-frames, --segments) of exploring from the archive, its facts written at the end."""
     connection, emulator, run, resumed_run, start, archive = (explorer.connection, explorer.emulator, explorer.run, explorer.resumed_run,
                                                                explorer.start, explorer.archive)
     policy = policy_of(args)
-    learns = policy.learn_skills or policy.goals or policy.goal_share
+    learns = policy.learn_skills or policy.goals
     known_skills = facts.skills(connection, run) if learns else {}
-    crowds_skills = lambda: learned_skills.together(known_skills) if policy.learn_skills else ""  # with --goals alone only trips and askings press them: the crowd plays as without
+    crowds_skills = lambda: learned_skills.together(known_skills) if policy.learn_skills else ""  # with --goals alone only askings and tries for a goal press them: the crowd plays as without
     settings = dataclasses.replace(explorer.settings, hoard_list=archive.hoard_list, skills=crowds_skills())
     probed = archive.in_play is None  # once per run: afterwards the facts and a long-lived archive keep them
     if probed:
@@ -827,11 +872,6 @@ def explore_chunk(explorer, args, run_dir):
     archive.in_play = (noted or {}) | archive.in_play if probed else noted or archive.in_play
     archive.keep_rule = policy.keep_rule  # a fork's replay kept its source run's saves by that run's rule
     choice = Choice(archive, item_age=policy.item_age)
-    aimed = aim.aim_of(plan.of_run(connection, run, archive)) if policy.goal_share else None
-    toward = aimed and Toward(archive, aimed, policy.item_age)
-    if policy.goal_share:
-        settings = dataclasses.replace(settings, asked=aimed.asked() if aimed else "")
-        print(f"aim: {aimed and aimed.room}, {len(toward.drawable()) if aimed else 0} saves can go on", file=sys.stderr, flush=True)
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume), came_from=explorer.came_from)
     cap, forgetting = Cap(archive, policy), Forgetting(archive)
     cap.hold()
@@ -843,31 +883,41 @@ def explore_chunk(explorer, args, run_dir):
     frames = 0
     gaps = []
     tries_finished = 0
+    began, wins, questions = time.perf_counter(), {}, ()
+    if policy.dream:
+        goes_on = lambda played: time.perf_counter() - began < args.minutes * 60 * DREAMS and (not args.max_frames or played < args.max_frames * DREAMS)
+        settings, wins, frames = dream(archive, settings, journal, emulator, (facts.dreams(connection, run), facts.signs(connection, run)), args, goes_on)
+        cap.bosses = settings.levels
+    won = weak.item_bytes(wins)
+    if policy.goals:
+        questions, asked = ask(archive, dataclasses.replace(settings, skills=learned_skills.together(known_skills)), journal, connection, run, args)
+        frames += asked
+    shares = goals.Shares(archive, choice, goals.goals_of(questions, settings.levels, wins, archive.steps.is_the_rooms) if policy.goals else (), facts.goals_waits(connection, run))
+    settings = dataclasses.replace(settings, asked=shares.asked())
+    say_goals = lambda: [print(line, file=sys.stderr, flush=True) for line in shares.text()]
+    say_goals()
     explorers = Explorers(args.workers, settings, args.seed)
 
     # Each worker's queued tries (a try's start may be retired while the worker explores from it). With PREFETCH tasks each worker holds, it
     # starts the next while the main process handles the last (one at a time, the unit's workers sat idle ~40%).
-    # (start, try number, frames when chosen) per queued task
+    # (start, its state, try number, frames when chosen) per queued task
     queued = [deque() for _ in range(explorers.count)]
 
-    def kit_of(index):
-        """What a try on the way to the goal plays by: buttons its line may have lost, and before a lock the skills she learned."""
-        return {"odd_tries": True, "skills": learned_skills.together(known_skills) if toward.ahead(index).at_lock else settings.skills}
+    def kit_of(index, toward):
+        """What a try for a goal plays by beside the crowd's: buttons its line may have lost and, where the goal's need is to be used, the skills she learned."""
+        return {} if toward is None else {"odd_tries": True} | ({"skills": learned_skills.together(known_skills)} if toward.goal.needs and not toward.steps[index] else {})
 
     def assign(worker_index):
-        nonlocal toward
-        towards = None
-        if toward and rng.random() < aim.SHARE and (towards := toward.pick(rng)) is None:
-            toward = None  # nobody can go on
-        index = choice.pick(rng) if towards is None else towards
+        index, toward = shares.pick(rng)
         number = journal.choose()
-        queued[worker_index].append((index, number, frames))
-        explorers.send(worker_index, index, archive.state(index), archive.path_length(index), archive.places[index],
-                       archive.positions[index], archive.styles[index], archive.worker_log.updates, archive.anchor_log, **({} if towards is None else kit_of(index)))
+        state = archive.state(index)
+        queued[worker_index].append((index, state, number, frames))
+        explorers.send(worker_index, index, state, archive.path_length(index), archive.places[index],
+                       archive.positions[index], archive.styles[index], archive.worker_log.updates, archive.anchor_log, **kit_of(index, toward))
 
     started = last_log = time.perf_counter()
     learned_at = -math.inf  # at once: a resumed archive's supplies are from the last chunk's list
-    deadline = started + args.minutes * 60
+    deadline = (started if policy.goals else began) + args.minutes * 60  # asking isn't the crowd's time
     grader, milestones = grading.Grader(args.stop_when, archive, emulator), Milestones(run_dir, emulator)
     def metrics_line(now):
         return {"seconds": round(now - started, 1), "frames": frames, "places": len(archive.index),
@@ -880,7 +930,7 @@ def explore_chunk(explorer, args, run_dir):
     # once without the bytes the run keeps for its acquisitions (missiles), and its saves no longer held them.
     sources = list(dict.fromkeys(r for r in (facts.parent_run(connection, run), resumed_run, run) if r is not None))
     acquired, freezes = acquired_so_far(connection, *sources), acquisition_freezes(connection, *sources)
-    pending = set()  # see confirm_acquisitions; what a trip picked up waits there too
+    pending = set()  # see confirm_acquisitions
     reached = set()  # milestones a try reached this chunk
     in_play = archive.in_play  # see hoard.item_bytes
 
@@ -888,6 +938,7 @@ def explore_chunk(explorer, args, run_dir):
         """A find just kept (finds.take_in): into the journal, and to the grader, which may end the chunk."""
         nonlocal deadline
         journal.save(save.index, frames, number, save.memory, save.player)
+        shares.kept(save.index, save.memory)
         why = grader.saw(save.memory) or ("the game is beaten" if archive.places[save.index] == BEATEN else None)
         if why:
             # The save that passed, as small files: the run's final video.
@@ -896,20 +947,6 @@ def explore_chunk(explorer, args, run_dir):
             print(f"stopping: {why} after {time.perf_counter() - started:.0f}s", flush=True)
             deadline = time.perf_counter()
 
-    if policy.goals:
-        deadline = math.inf
-        def arrived(segment, played):
-            nonlocal frames
-            frames = played
-            kept, = take_in(archive, emulator, settings, segment, lambda save: keep_note(save, None))
-            return archive.rows[kept.index]
-        with explorers.spare() as pool:
-            frames, brought = goals.take_turn(archive, settings, known_skills, plan.of_run(connection, run, archive),
-                                              lambda line: print(f"goals: {line}", file=sys.stderr, flush=True), pool.map, arrived, journal.of_goals)
-        pending |= set(brought)
-        journal.taken(frames)
-        if deadline == math.inf:  # else the run ends: an arrival was what it was to stop at
-            deadline = time.perf_counter() + args.minutes * 60
     for _ in range(PREFETCH):
         for worker_index in range(explorers.count):
             assign(worker_index)
@@ -921,8 +958,8 @@ def explore_chunk(explorer, args, run_dir):
                 for look, origin in (segment.anchors or {}).items():
                     archive.adopt_anchor(look, origin)
                 gaps.extend(segment.gaps)
-                _, number, chosen_at = queued[worker_index].popleft()
-                kept = take_in(archive, emulator, settings, segment, lambda save: keep_note(save, number), number)
+                _, start_state, number, chosen_at = queued[worker_index].popleft()
+                kept = take_in(archive, emulator, settings, segment, lambda save: keep_note(save, number), number, start_state)
                 told = milestones.told(segment, kept, journal.frames(frames))
                 reached |= set(told.get("milestones", ()))
                 if watched := segment.watched | told:  # per try: kept saves lose what a dominated save saw (a damaged Kraid that cost missiles)
@@ -938,7 +975,7 @@ def explore_chunk(explorer, args, run_dir):
                 if outside:
                     in_play |= dict.fromkeys(outside, journal.frames(frames))
                     journal.outside(outside, journal.frames(frames))
-                if (confirmed or outside) and (hoard.item_listing(archive.tally, items_with(inherited, archive.tally, freezes, in_play))
+                if (confirmed or outside) and (hoard.item_listing(archive.tally, items_with(inherited, archive.tally, freezes, in_play, won))
                                                != hoard.item_entries_listed(archive.hoard_list)):
                     learned_at = -math.inf  # a new item byte, or one found to count, counts at once
                 journal.tried(number, segment.start, chosen_at, worker_index, frames, sum(save.new for save in kept), segment.died, found_something(archive, kept))
@@ -955,7 +992,7 @@ def explore_chunk(explorer, args, run_dir):
             if frames - learned_at > max(LEARN_KEEP_EVERY_FRAMES, GAME.learn_keep_frames_per_save * len(archive.index)):
                 settings, event, added = relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play=in_play, inherited=inherited,
                                                       rng=np.random.default_rng(frames), proven_stays=policy.proven_stays,
-                                                      supplies_stay=policy.supplies_stay, proven_health=policy.proven_health)
+                                                      supplies_stay=policy.supplies_stay, proven_health=policy.proven_health, won=won)
                 learned_at = frames
                 journal.hoarding(archive.hoard_list, frames, added)
                 if learns:
@@ -972,10 +1009,13 @@ def explore_chunk(explorer, args, run_dir):
     memory = memory_use.breakdown(archive, journal, explorers.pids(), f"{SNAPSHOTS}-{os.getpid()}")  # near its peak: before the facts are written and retired saves forgotten
     explorers.close()
     for queue in queued:  # chosen, but the chunk ended first
-        for start, number, chosen_at in queue:
+        for start, _, number, chosen_at in queue:
             journal.tried(number, start, chosen_at, None)
     furthest = None if args.fork else grading.save_furthest(run_dir, archive, emulator)  # a fork is thrown away
     written = time.perf_counter()
+    for row in shares.rows() if policy.goals else ():
+        journal.of_goals("goals", row, frames)
+    say_goals()
     journal.write(frames)
     print(f"facts written in {time.perf_counter() - written:.1f}s", file=sys.stderr, flush=True)
     archive.forget_retired()

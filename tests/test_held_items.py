@@ -3,6 +3,7 @@ as numbers."""
 import numpy as np
 
 import hoard
+import keep
 from choice import Choice, place_age, youngness
 from explorers import Settings
 from archive import Archive
@@ -94,3 +95,13 @@ def test_pruning_a_save_already_retired_remembers_nothing():
     assert not a.active[0]
     a.prune(0)
     assert a.history.visits() == []
+
+
+def test_items_compared_by_their_values_are_compared_as_sets():
+    """keep.holds_every_item reads values by position; hoard.items_held names each item held."""
+    hoarded, rng = "5,6&1,6&2,7&255,9", np.random.default_rng(0)
+    for a, b in rng.integers(0, 3, (300, 2, 5)).astype(float).tolist():
+        held = dict(hoard.items_held(tuple(a), hoarded))
+        assert keep.holds_every_item(a, b, hoarded) == all(held.get(e, 0) >= v for e, v in hoard.items_held(tuple(b), hoarded))
+        assert keep.health(keep.Visit(tuple(a), 0, 0), hoarded, keep.RULE)[0] == sum(held.values())
+        assert keep.health(keep.Visit(tuple(a), 0, 0), hoarded, keep.NESTED_ITEMS)[0] == len(held)

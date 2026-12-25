@@ -29,8 +29,9 @@ import json
 import math
 import os
 import statistics
+from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Callable, NamedTuple
+from typing import NamedTuple
 
 import numpy as np
 
@@ -63,7 +64,7 @@ class Start(NamedTuple):
 class Question(NamedTuple):
     kind: str  # of SHARES
     about: str  # run and wall, for who reads the row
-    starts: tuple
+    starts: Sequence
     opened: Callable  # memory -> is she there; what it says when she is may differ from place to place
     judge: str  # what says so
     offers: tuple  # {byte: values it may get}, each try is lent from one of them
@@ -174,7 +175,8 @@ def drawn(question, luck, memory):
 
 def with_own_starts(question, tries):
     """[(question with only the start of try k, which start that is, k)], each start as often as the others: all of a room's saves would go to the processes with every bundle of tries."""
-    return [(question._replace(starts=(question.starts[start],)), start, k) for k in tries for start in [k % len(question.starts)]]
+    asked_of = functools.cache(lambda start: question._replace(starts=(question.starts[start],)))
+    return [(asked_of(start), start, k) for k in tries for start in [k % len(question.starts)]]
 
 
 def tried(seed, one):

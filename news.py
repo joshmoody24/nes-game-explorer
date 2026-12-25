@@ -14,10 +14,11 @@ class _News(ctypes.Structure):
                 ("touched", ctypes.c_uint8), ("inner", ctypes.c_void_p)]
 
 
-_rust = ctypes.CDLL(os.environ["NEWS"])
-_rust.news_size.restype = ctypes.c_size_t
-if _rust.news_size() != ctypes.sizeof(_News):
-    raise RuntimeError("news.py and the news.rs that NEWS was built from don't fit: restart nix develop, or run by tools/dev")
+_rust = ctypes.CDLL(os.environ["NEWS"]) if "NEWS" in os.environ else None  # a shell from before news.rs has none
+if _rust:
+    _rust.news_size.restype = ctypes.c_size_t
+if not _rust or _rust.news_size() != ctypes.sizeof(_News):
+    raise RuntimeError("news.py and this shell's NEWS, the library built from news.rs, don't fit: restart nix develop, or run by tools/dev")
 _rust.news_is_new.argtypes, _rust.news_is_new.restype = [ctypes.c_uint8] * 3, ctypes.c_bool
 for _name, _arguments in {"open": [], "close": [], "begin": [ctypes.c_char_p], "step": [ctypes.c_char_p]}.items():
     getattr(_rust, f"news_{_name}").argtypes = [ctypes.POINTER(_News), *_arguments]

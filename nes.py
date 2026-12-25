@@ -9,7 +9,7 @@ import numpy as np
 import console
 import hoard
 from looks import screen_look
-from places import SCREEN, is_arrival
+from places import SCREEN
 
 CORE = "QUICKNES_CORE"
 BUTTONS = {"B": 0, "SELECT": 2, "START": 3, "UP": 4, "DOWN": 5, "LEFT": 6, "RIGHT": 7, "A": 8}
@@ -104,8 +104,6 @@ def scroll_place(position, grain=1):
 def places_to_side(place, side, grain=1):
     """How many places lie between this one and the next room on that side, (1, 0) being the right; 0 where a place says no more than its room."""
     cells = SCREEN // int(BLOCK * grain)
-    if is_arrival(place):  # it no longer says where in the room: as far as can be
-        return cells - 1
     if place[0] != "scroll":
         return 0
     return next(cell % cells if way < 0 else cells - 1 - cell % cells for cell, way in zip(place[3:5], side) if way)

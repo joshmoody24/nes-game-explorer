@@ -13,6 +13,7 @@ pickup's parent is soon beaten and retired, so its pair leaves the pool, and the
 change recomputing every save (half of each chunk; FINDINGS "gen3" and "Audit (Dec 3, late night)").
 """
 import functools
+import operator
 import sys
 
 import numpy as np
@@ -32,7 +33,12 @@ def refuse_older(run, hoard_list):
 
 def entries(hoard_list):
     """A hoard list's entries ("byte", "byte:scale" or "byte&mask"), without their marks (PROVEN; an older run's: OLDER)."""
-    return [e.rstrip("~" + PROVEN) for e in hoard_list.split(",") if e and e != "none"]
+    return list(_parsed(hoard_list))
+
+
+@functools.lru_cache(maxsize=8)
+def _parsed(hoard_list):
+    return tuple(e.rstrip("~" + PROVEN) for e in hoard_list.split(",") if e and e != "none")
 
 
 @functools.lru_cache(maxsize=8)
@@ -129,6 +135,17 @@ def items_held(held, hoard_list):
     """The items a save holds (its supplies under hoard_list): (entry, value) of its item entries that aren't 0."""
     found = frozenset((e, held[k]) for k, e in _item_entries(hoard_list) if held[k])
     return _item_sets.setdefault(found, found)
+
+
+def item_values(held, hoard_list):
+    """The values of a list's item entries that a save's supplies hold, zeros too, in the list's order: what two saves' items are compared by."""
+    return _item_values_of(hoard_list)(held)
+
+
+@functools.lru_cache(maxsize=8)
+def _item_values_of(hoard_list):
+    positions = [k for k, _ in _item_entries(hoard_list)]
+    return operator.itemgetter(*positions) if len(positions) > 1 else lambda held: tuple(held[k] for k in positions)
 
 
 def new_tally(origin):
@@ -273,8 +290,17 @@ def item_bytes(tally, freezes, in_play=()):
     return sorted({int(b) for f in freezes for b in f if gained[int(b)] and not drops[int(b)]} - set(in_play))
 
 
+def lasting(tally, clocks):
+    """
+    The bytes a line of saves can only gain: seen rising, never once falling, and still up in a second room. Not items by that alone: Metroid's runs had 40 to 50 such beside
+    their 4 to 10 items. A change that a dream named has truly happened once it is among them (weak.sure). clocks: bytes that change while nobody plays.
+    """
+    _, gained, _ = byte_roles(tally)
+    return set(np.flatnonzero(gained & (tally["down"] == 0)).tolist()) - set(clocks)
+
+
 def returned(in_play, byte):
-    """Whether a pickup that raised byte, to a value new to the run (listening.brings), makes it an item byte again though it
+    """Whether a pickup that raised byte, to a value new to the run (news.brings), makes it an item byte again though it
     once changed outside one (in_play: {byte: when}): dying on the pickup's step cuts its freeze short, which marked P4's
     missile room for good. Not a byte that changed while nobody played (0: go_explore.changed_while_idle)."""
     return in_play.get(byte, 0) > 0
