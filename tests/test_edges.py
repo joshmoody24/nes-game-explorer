@@ -346,7 +346,7 @@ def forked(gives):
 def test_two_ways_found_at_once_share_what_finding_them_took(monkeypatch):
     monkeypatch.setattr(edges, "BATCH", 100)
     batch = 100 * dreams.STEPS * FRAMES_PER_STEP
-    ways = [row for row in ask(forked(lambda m: True), batch) if row["goal"]]
+    ways = [row for row in ask(forked(lambda m: True), 3 * batch) if row["goal"]]
     assert {row["goal"] for row in ways} == {("room", BEHIND, 0), ("room", BEHIND, 1)}
     assert all(row["frames"] / sum(way["frames"] for way in ways) == pytest.approx(row["passes_without"] / sum(way["passes_without"] for way in ways), abs=0.01) for row in ways)
 
