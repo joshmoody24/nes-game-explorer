@@ -14497,3 +14497,13 @@ Read: `run.py`, `trips.py`, `asking.py`, `edges.py`, `explorers.py`. Each fault 
 - **What a try found was described in two places,** for the crowd and for trips. Now in one.
 - **Open:** every bundle of ten asked tries still carries all anchors, 4.1 MB (IDEAS.md, "Open on the goal explorer"). Looks first seen on a trip aren't told to the run. A run whose translation was cut short by older code stays on the interpreter until its code changes.
 - Trips and askings are only taken with `--goals`: results of `--goals` from before and after don't add up.
+
+## The whole little game with bosses as designed, told nothing: 7 of 7 fresh seeds won by dreams, plain 0 of 7 (Dec 25, 03:18; tag: repeated, marks and code frozen first (7 of 10 asked; three seeds never begun), from power-on, 60M frames at most; ~/metroid-work/boss-goal, branch boss-goal f47485db, not on main)
+- `--dream --item-age`: 25M to 44M frames; both bosses (5 and 6 shots) dead when the winning buttons were pressed again. Before: 0 of 3 for plain and for --goals.
+- **Placebo:** boss 2 in 3 of 3 with the dreamt byte in the place, 0 of 3 with a junk byte, 0 of 3 plain. **Parts** (3 seeds, first look): all 3 of 3, without item-age 1, without lasting changes as items 2.
+- **Not fit for a long Metroid run in this form:** 37 to 51 junk items on four stored runs, and one false name far away removes a true boss (architecture/dream-round1.md). Being rebuilt; new seeds then.
+
+## Tourian from strong saves, as an upper bound (Dec 25, 03:15; tag: first look, hand-picked starts of F4's line and a lone state, road or hit bytes typed; ~/metroid-work/tourian)
+- **Road typed by hand:** both-dead saves with Ice (200 to 334 energy) stood in Tourian in 3 of 3 seeds (8M to 10M frames), behind its 10-missile door (22M to 31M), past the first Metroids. Free to roam: 0 of 2 reached the statues' row in 60M.
+- **Zebetites, hits counted in the place:** all five broken in 2 of 3 seeds, four in the third, Mother Brain hit in two; plain none, two random bytes one in 2 of 3. The mark (3 of 3) was missed.
+- **Dreams don't find rising counts yet** (6 of 10 ordinary rooms name something false), and one asking names Kraid in 5 of 10 seeds, Ridley in 9.
