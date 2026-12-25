@@ -18,7 +18,7 @@ from supplies import even_odds
 LOOK = 75  # steps between looks at whether a change stays (~5 s), as in the boss rooms it was measured in (~/metroid-work/boss-alone)
 TOGETHER = 32  # bytes set low at once: there one health in a group this big still won about as often as alone
 WINS = next(n for n in range(1, 100) if dreams.chance_of(n, 0) <= dreams.WRONG / dreams.NEEDS)  # of pairs, the unchanged copy winning none
-UNTOUCHED = 100  # tries that show which bytes move
+UNTOUCHED = 100  # tries that show which bytes only go down: what they do first in a try is never to rise. (Later they may: she leaves the room and comes back to a healthy boss)
 
 
 class Weakness(NamedTuple):
@@ -81,24 +81,25 @@ def marks_left(state, changes, luck_seed, still, value):
 
 
 def weaknesses(known, most, seed, asked):
-    """(the Weaknesses of one room, the frames played) of about most frames. asked: (the room, states of saves in it)."""
+    """(the Weaknesses of one room, how many bytes were asked, the frames played) of about most frames. asked: (the room, states of saves in it)."""
     room, states = asked
     emulator, luck = workers.emulator(), np.random.default_rng((seed, *map(abs, room[1:])))
     began = emulator.frames_run
     strong = [poked(state, known.most) for state in states]
     copies = [copy for pair in zip(states, strong) for copy in pair]
-    still, moves = known.still.copy(), np.zeros(len(known.still), bool)
+    still, falls, rises = known.still.copy(), np.zeros(len(known.still), bool), np.zeros(len(known.still), bool)
     for k in range(UNTOUCHED):
         emulator.load(copies[k % len(copies)])
-        before = emulator.memory().copy()
-        for _ in range(dreams.STEPS // 10):
-            press(even_odds(luck, 10))
-            memory = emulator.memory().copy()
-            moves |= memory != before
-            before = memory
-        still &= before == known.value
+        first, unmoved = emulator.memory().copy(), np.ones(len(still), bool)
+        for button in even_odds(luck, dreams.STEPS):
+            press((button,))
+            memory = emulator.memory()
+            falls |= unmoved & (memory < first)
+            rises |= unmoved & (memory > first)
+            unmoved &= memory == first
+        still &= emulator.memory() == known.value
     memories = np.stack([emulator.memory(copy).copy() for copy in copies])
-    candidates = np.flatnonzero(moves & (memories > 1).any(0))
+    candidates = np.flatnonzero(falls & ~rises & (memories > 1).any(0))
     found = {}  # byte -> a Weakness, or None: it didn't win alone
     while emulator.frames_run - began < most and len(candidates):
         for group in np.array_split(luck.permutation(candidates), max(1, round(len(candidates) / TOGETHER))):
@@ -109,7 +110,7 @@ def weaknesses(known, most, seed, asked):
             for byte in dreams.least_part(group.tolist(), lambda part: bool(left(part).items() & won.items())):
                 if byte not in found:
                     found[byte] = alone(room, byte, copies, luck, still, known.value)
-    return [weakness for weakness in found.values() if weakness], emulator.frames_run - began
+    return [weakness for weakness in found.values() if weakness], len(candidates), emulator.frames_run - began
 
 
 def alone(room, byte, copies, luck, still, value):
@@ -128,4 +129,4 @@ def search(archive, live_by_room, most, seed, map_):
     everybody = known(archive, [i for live in live_by_room.values() for i in live])
     asked = [(room, [bytes(archive.state(i)) for i in live]) for room, live in live_by_room.items()]
     answers = list(map_(functools.partial(weaknesses, everybody, most, seed), asked))
-    return [weakness for found, _ in answers for weakness in found], sum(frames for _, frames in answers)
+    return [weakness for found, *_ in answers for weakness in found], sum(frames for *_, frames in answers)

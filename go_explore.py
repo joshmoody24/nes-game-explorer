@@ -608,9 +608,10 @@ def started(args, settings):
         # saved without made every find "new"; audit, Dec 4 ~23:30). Live saves only: the start save's place (place_of_state)
         # is longer.
         width = len(scroll_place((0, 0)))
+        widths_now = {width, width + 1}  # with a byte's level (explorers.with_level)
         widths = Counter(len(archive.places[i]) for i in np.flatnonzero(archive.active.view()).tolist()
                          if archive.places[i][0] == "scroll" and archive.path_length(i) > 0)
-        assert set(widths) <= {width}, f"resumed scroll places are {dict(widths)} long, new ones {width}"
+        assert set(widths) <= widths_now, f"resumed scroll places are {dict(widths)} long, new ones {width}"
         check_places(connection, resumed_run, settings)
         print(f"resumed {len(archive.places)} saves ({np.count_nonzero(archive.active.view())} live) in "
               f"{resume_seconds:.0f}s; main process {resident_gigabytes():.2f} GB; archive {logged_fingerprint(archive)}",
