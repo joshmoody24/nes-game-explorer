@@ -14438,3 +14438,8 @@ Asked because 5 missiles, lent without the energy to stand at a red door, got 3 
 - 0.4 beside today by pairs: 1.49x fewer frames (95%: 1.04-2.13), 1.28x fewer seconds (0.82-2.00): marks met. Metroid's lair climb: 3 v 2 of 10, can't say. More, shorter tries cost more overhead each.
 - "Kept finds a step" had foretold 2x for 10-step tries, which do harm: that measure doesn't say who gets there.
 - Parked until the step loop is in Rust, then 20 fresh seeds judged on seconds. Off; not in the code.
+
+## After a kill: the line lives on, healing comes from drops, dying keeps the kill; a free run kills both bosses in two lines (Dec 25, 00:33; tag: first look, one seed each, marks first; ~/metroid-work/after-kill)
+- **Free run from all of N1, counting the two dreamt bytes:** Kraid dead at 64M frames, Ridley at 95M, 230 to 250 kills each by 236M; today's rules none in 238M. Killers get 1.2% of the tries, and none reached the other boss.
+- **From six won states, small worlds of 20M frames:** without a death 0 of 6 reached 100 energy. But a death keeps the kill and gives 30 energy at the area's lift: with those, 4 of 6 reached 100, by enemies' drops (15 to 306 in three rooms, two minutes of play) and once a tank.
+- **Farming spots by dreams (Josh):** 0 of 370 rooms give more than they take under random play (+0.3 against -24.8 energy per 1,000 frames), but where energy rises isn't luck (halves agree, r 0.72). `--proven-health` missed (2 of 6).
