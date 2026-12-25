@@ -289,13 +289,13 @@ def held(archive, asked, clocks):
 
 def sure(asked, signs, done):
     """
-    Those of of_a_place's marks that may be items: with it lent a few rooms play differently, not none and not many; or real saves did it. signs: the run's facts.Signs. Of a mark's last two
-    either will do: a room that answers has to be known, and be drawn. done: held's.
+    Those of of_a_place's marks that may be items: with it lent a few rooms play differently, not none and not many; and a real save did it (done: held's). signs: the run's facts.Signs. Of a mark's last two
+    either will do: a room that answers has to be known, and be drawn. Until then it only keeps one more save at a place, as any lasting change does (hoard.UNSURE).
     """
     told = defaultdict(list)
     for sign in signs:
         told[sign.mark].append(1 <= len(sign.differ) <= max(1, sign.rooms * FEW))
-    return {mark: rooms for mark, rooms in of_a_place(asked).items() if any(told[mark][-2:]) or mark in done}
+    return {mark: rooms for mark, rooms in of_a_place(asked).items() if mark in done and any(told[mark][-2:])}
 
 
 def levels(asked, certain):
