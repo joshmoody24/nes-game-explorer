@@ -14507,3 +14507,10 @@ Read: `run.py`, `trips.py`, `asking.py`, `edges.py`, `explorers.py`. Each fault 
 - **Road typed by hand:** both-dead saves with Ice (200 to 334 energy) stood in Tourian in 3 of 3 seeds (8M to 10M frames), behind its 10-missile door (22M to 31M), past the first Metroids. Free to roam: 0 of 2 reached the statues' row in 60M.
 - **Zebetites, hits counted in the place:** all five broken in 2 of 3 seeds, four in the third, Mother Brain hit in two; plain none, two random bytes one in 2 of 3. The mark (3 of 3) was missed.
 - **Dreams don't find rising counts yet** (6 of 10 ordinary rooms name something false), and one asking names Kraid in 5 of 10 seeds, Ridley in 9.
+
+## A goal as a share of the crowd's tries beats trips: from both bosses' death into Tourian in 3 of 3 (Dec 25, night; tag: first look, marks first; statues: hand-picked strong start, last step typed, control = the same share to a random room; ~/metroid-work/goal-share, branch goal-share a79ea8b8)
+- **Rule:** a third of the tries start from saves that hold what the goal needs, on the run's own steps towards it, nearest first. Nobody is sent.
+- **Statues and into Tourian:** 3 of 3 seeds at 23M to 39M frames with 196 to 239 energy; random room 0 of 3; free crowd 0 of 2 (60M); a road typed by hand 8M to 10M.
+- **Little game's door, told, 10 seeds:** share 1.5M to 2M frames, plain 1.5M to 9M, trips 5M to 29M. **P1's red door, told, one seed each:** by 27M, trips by 57M, plain not by 160M.
+- **Trips:** 511M frames for 120 trips, 11 arrived: 46M an arrival, 30 to 40 times the price foretold.
+- **Missing:** a goal that can't be reached would keep its third for ever.
