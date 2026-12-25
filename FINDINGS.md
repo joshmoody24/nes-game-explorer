@@ -14321,3 +14321,25 @@ Asked because 5 missiles, lent without the energy to stand at a red door, got 3 
 - **Two runs of 462M and 495M frames: 0 doors, 0 of 40 trips there**, two turns each. The race's three runs that were told the doors opened in a third turn of 86-120M; here that turn never came: asking took 42% of the frames, came first each time (23-42M against 44-125M) and starts the wait anew.
 - **The missile action:** refused by bad luck of the dice: other draws pass 11 of 12, and 12 of 12 with four times the check. Two forks of one start drew the same dice (mended). In these two runs once refused, once learned. The hand-written rule scores 9 times luck, the learned one 3 to 4: it waits eight steps first.
 - **The eight known walls, seed 21:** the true need at all eight, the three known false names again. Its amounts can be too high (architecture/dreams-amounts.md), so this dreams.py isn't on main.
+
+## The tiny game: a whole NES game of our own, played from power-on to its ending (Dec 24; tag: first look; branch tiny-game, `tiny/README.md`)
+- **A run could stop as "won" with no boss dead.** Seed 1's first whole run did, at 15M frames. She stood halfway over a ledge, where only DOWN did anything, and a shot was flying. `listening.beaten` pressed only RIGHT and LEFT+A, so the game looked
+  deaf. Mended: before a win counts, each direction, A and B are pressed alone (`takes_a_button`). Every win since (30 of 30 with bosses in it) had both dead when its buttons were pressed again from power-on.
+- **What stops the explorer is boss health.** Games won within 30M frames, by how many shots the first boss takes (the second takes one more; the same three seeds, the 5-shot door in all):
+
+| shots boss 1 takes | plain, won of 3 | `--goals`, won of 3 |
+|---|---|---|
+| 1 | 3 | 2 |
+| 2 | 2 | 1 |
+| 3 | 1 | 0 |
+| 5 | 0 | 0 |
+
+  - Why: of 941 saves kept in the boss rooms of two runs at 5, not one held a boss with a scratch. A save that hit the boss has spent shots, and nothing says what it got for them, so it loses its place to one that hasn't. So a boss must fall within one try. It is Kraid's trouble in small.
+- **At 1, ten fresh seeds each, at most 60M frames: plain won 10 of 10 (10 to 32M frames, 49 to 151 s on 4 cores), `--goals` 10 of 10 (10 to 37M).** That is what the slow test plays.
+- **`--goals` helped nowhere here: it asks, seldom names, hardly ever walks, never arrives.** Of the ten runs above all asked, 3 named a goal, 1 walked, no trip arrived. Two reasons:
+  - Its goals are rooms nobody has stood in. Here the crowd soon stands in all twelve; what is left (a boss to kill, a door inside a known room) is no goal it can name.
+  - The goals it did name don't exist: rooms above or below the map's edge, one behind "139 of byte 509", a byte of the console's stack.
+  - A dearer door (8 or 11 shots, three seeds each) wasn't named either: asked about three times in all, nobody got out.
+- **The map drifts when a room takes longer than a frame to draw.** With the picture off, the scroll registers hold where the game draws. Read then, each crossing to the left added 16 px (up: not measured). Such runs count 14 to 28 rooms; with quick drawing (`SLOW_DRAWING=0`) all three counted 12, the truth. Not mended: it
+  would change every run. First step: while the picture is off, keep the last scroll.
+- Not checked: whether Metroid or Zelda draw over a frame's end this way; whether drift or the ending's mend changes anything in them; other sizes of the game.

@@ -8,7 +8,9 @@ from emulator import Emulator, button_mask
 from tiny import build
 from tiny.play import play
 
-LINE = [line.split() for line in (build.HERE / "winning_line.txt").read_text().splitlines() if not line.startswith("#")]
+WRITTEN = (build.HERE / "winning_line.txt").read_text()
+lines = lambda text: [line.split() for line in text.splitlines() if not line.startswith("#")]
+LINE = lines(WRITTEN)
 ENDING = next(k for k, line in enumerate(LINE) if line == ["3700"])  # from here on it only waits
 
 
@@ -40,6 +42,15 @@ def test_the_written_line_beats_the_game(game):
     assert listening.beaten(emulator, emulator.save())[0]  # its last picture stays
 
 
+def test_halfway_over_the_ledge_is_no_win(game):
+    """Only DOWN does anything there, and a shot flies by: a run stopped as won, no boss dead (Dec 24)."""
+    emulator, value = game()
+    press(emulator, lines(WRITTEN.split("# A ledge")[0]))
+    press(emulator, [["DOWN", "24"], ["UP", "4"], ["UP", "B", "4"]])
+    assert (value("y"), value("shot_way")) == (188, value("facing"))
+    assert not listening.beaten(emulator, emulator.save())[0]
+
+
 STRAIGHT_DOWN = [["120"], ["START", "5"], ["60"], ["DOWN", "400"]]  # from the start through the last door
 
 
@@ -65,6 +76,9 @@ def test_the_explorer_gets_to_the_ending(tmp_path):
     """The game with nothing to kill: down through an open door, mostly in two to five chunks."""
     came = play(tmp_path, most=4e6, chunk=1e4, growth=3, workers=2, knobs=NO_BOSSES)
     assert came["won"], f"not beaten in {came['frames']:,} frames"
+    assert came["ending"]["dead"] == 0 and came["log"].count("resumed ") == came["chunks"] - 1
+    with pytest.raises(ValueError):
+        play(tmp_path)
 
 
 # Bosses that one and two shots kill: at 5 and 6 the explorer never won in 30M frames (FINDINGS, "The tiny game").

@@ -71,6 +71,9 @@ It landed switched off on Dec 24 by a bar written first: with it off nothing cha
 | What `dreams.py` names can be wrong | 2 of 27 pretend worlds: 2 shots where 5 are needed when some have hit the door before; junk named beside the true need. 270 at both red doors, 86 at OR3's bombs, known false | ask the least of real saves, nothing lowered, before the middle amount |
 | The map drifts: one door counts as two goals | P1's 4,-8 and 4,-9 are one door, so failures are shared out over two | the game's own position (`--game-position`) |
 | Arrivals are weak | the first door was opened by a save with 2 energy | race with energy as a need |
+| A boss to kill, or a door inside a known room, is no goal | the tiny game: all twelve rooms stood in, both bosses alive, "NO GOAL" (FINDINGS "The tiny game") | let a lasting change count as a goal, not only a room |
+| A lent byte of the console's stack is named as a need | the tiny game: "139 of byte 509", a room that isn't there | don't lend bytes $100 to $1FF: the stack is the same on every NES |
+| The scroll is read while the picture is off | the tiny game: twelve rooms counted as 14 to 28 | keep the last scroll while the picture is off; then refA, refB and a long run anew |
 | The doubts of an answer are dropped inside a run | `edges.py` says how many saves got through and which held less; `asking.play`'s rows keep only what facts.Question has | columns for them, once somebody reads them |
 | `trip_steps` keeps columns no code reads | `supplies`, `found`, `why`; of `worked` only the count | drop them when the races are read |
 | Asking crowds out walking when nothing is told | two runs of 462M and 495M frames: asking took 42% of the frames, came first each time and started the wait anew; two turns each, 0 of 40 trips at the door (FINDINGS "Nothing told, twice more") | asking and walking each with a wait of its own |
