@@ -765,6 +765,11 @@ def own_crowds_frames(connection, run):
         for table, frames in beside.items() if _has(connection, "table", table))
 
 
+def frames_a_try(connection, run):
+    """What one of the run's own tries takes."""
+    return own_crowds_frames(connection, run) / max(1, next_key(connection, run, "tries") - (first_key(connection, run, "tries") or 0))
+
+
 def own_dreamt_frames(connection, run):
     return connection.execute("SELECT total(frames) FROM dreams WHERE run = ?", (run,)).fetchone()[0]
 

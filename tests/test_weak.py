@@ -17,7 +17,6 @@ import weak
 import workers
 from emulator import Emulator
 from facts import Dream
-from stand import Stand
 from supplies import even_odds
 from tests.test_tiny import LINE, ENDING, press
 from tiny import build
@@ -76,8 +75,8 @@ def test_one_false_name_far_away_costs_a_boss_nothing():
 
 
 def test_a_room_is_asked_once_it_was_played_for_as_long_as_asking_costs():
-    begun = {Stand(HERE, None): 100, Stand(FAR, None): 1}
-    archive = SimpleNamespace(steps=SimpleNamespace(tries=begun))
+    begun = {HERE: 100, FAR: 1}
+    archive = SimpleNamespace(steps=SimpleNamespace(tries_in=begun))
     enough = weak.a_room() / 100
     assert weak.due(archive, [], enough) == {HERE: 100} and weak.due(archive, [], enough * .99) == {}
     assert weak.due(archive, [dreamt(HERE, HEALTH, (FLAGS, 1, 1), tried=50, frames=weak.a_room())], enough) == {}
@@ -86,7 +85,7 @@ def test_a_room_is_asked_once_it_was_played_for_as_long_as_asking_costs():
 @pytest.mark.parametrize("pieces", [0, 1, 7.5])
 def test_dreams_never_cost_more_than_the_account_holds(monkeypatch, pieces):
     ROOMS = [("room", 9 * k, 0) for k in range(20)]
-    archive = SimpleNamespace(steps=SimpleNamespace(tries={Stand(room, None): 10 ** 9 for room in ROOMS}), active=SimpleNamespace(view=lambda: np.ones(20, bool)), places=[("scroll", *room[1:], 0, 0) for room in ROOMS], state=lambda i: b"")
+    archive = SimpleNamespace(steps=SimpleNamespace(tries_in=dict.fromkeys(ROOMS, 10 ** 9)), active=SimpleNamespace(view=lambda: np.ones(20, bool)), places=[("scroll", *room[1:], 0, 0) for room in ROOMS], state=lambda i: b"")
     monkeypatch.setattr(weak, "known", lambda *_: None)
     monkeypatch.setattr(weak, "room_of", lambda place: ("room", *place[1:3]))
     monkeypatch.setattr(weak, "weaknesses", lambda known, seed, most, asked: ([], 1, most))

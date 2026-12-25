@@ -20,6 +20,7 @@ class Steps(Watcher):
         self.stood_in = set()  # rooms some save was kept in
         self.stands = {}  # live save -> its stand.Stand; none for the line of a save from before anybody counted
         self.tries = Counter()  # Stand -> tries begun there
+        self.tries_in = Counter()  # room -> tries begun there, by those without a stand too
         self.did = Counter()  # Did -> how often, in the order first done
         self.along = Counter()  # (room, hoard entry, whether any was left) -> how often somebody who held some came in there
         self.arrivals = set()  # live saves at places of a trip's (places.arrival)
@@ -55,6 +56,8 @@ class Steps(Watcher):
     def forget(self, live):
         self.stands = {i: self.stands[i] for i in live.tolist() if i in self.stands}
 
-    def begun(self, i, times):
+    def begun(self, i, place, times):
+        if place is not None:
+            self.tries_in[room_of(place)] += times
         if i in self.stands:
             self.tries[self.stands[i]] += times

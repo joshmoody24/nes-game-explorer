@@ -863,7 +863,7 @@ def explore_chunk(explorer, args, run_dir):
     if policy.dream:
         with workers.pool(args.workers) as pool:
             played, spent = facts.own_crowds_frames(connection, run), facts.own_dreamt_frames(connection, run)
-            rows = weak.take_turn(archive, dreamt, facts.crowds_frames(connection, run) / max(1, archive.steps.tries.total()), played * weak.SHARE - spent, args.seed, pool.map,
+            rows = weak.take_turn(archive, dreamt, facts.frames_a_try(connection, run), played * weak.SHARE - spent, args.seed, pool.map,
                                   lambda line: print(f"DREAM {line}", file=sys.stderr, flush=True))
         for row in rows:
             frames += row["frames"]

@@ -188,14 +188,12 @@ def a_room():
 
 def due(archive, asked, frames_a_try):
     """The rooms to ask now: whose saves the crowd has played on, since they were last asked, for as long as asking will cost. So dreaming takes at most about as much as playing. asked: the run's facts.Dreams."""
-    tried, spent, before = Counter(), Counter(), Counter()
-    for stand, tries in archive.steps.tries.items():
-        tried[stand.room] += tries
+    spent, before = Counter(), Counter()
     for dream in asked:
         spent[dream.room] += dream.frames
         before[dream.room] = dream.tried
     price = lambda room: cards.price_of(a_room(), spent[room], 0)
-    return {room: tries for room, tries in tried.items() if (tries - before[room]) * frames_a_try >= price(room)}
+    return {room: tries for room, tries in archive.steps.tries_in.items() if (tries - before[room]) * frames_a_try >= price(room)}
 
 
 def a_piece():

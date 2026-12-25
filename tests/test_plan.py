@@ -145,6 +145,9 @@ def test_the_crowds_tries_are_counted_where_they_begin(archive):
     keep(archive, at(0, 1), 0, hall)
     archive.chosen(hall)
     assert archive.steps.tries == {began(HALL): 4}
+    archive.steps.stands.clear()  # as in a run begun from saves of before anybody counted
+    archive.chosen(hall)
+    assert archive.steps.tries == {began(HALL): 4} and archive.steps.tries_in == {HALL: 5}
 
 
 def test_the_plan_walks_to_the_door_and_opens_it(archive):
