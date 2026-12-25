@@ -14497,3 +14497,11 @@ Read: `run.py`, `trips.py`, `asking.py`, `edges.py`, `explorers.py`. Each fault 
 - **What a try found was described in two places,** for the crowd and for trips. Now in one.
 - **Open:** every bundle of ten asked tries still carries all anchors, 4.1 MB (IDEAS.md, "Open on the goal explorer"). Looks first seen on a trip aren't told to the run. A run whose translation was cut short by older code stays on the interpreter until its code changes.
 - Trips and askings are only taken with `--goals`: results of `--goals` from before and after don't add up.
+
+## The little game won from power-on with nothing told, bosses at 5 and 6 shots: 7 of 7 fresh seeds with --dream --item-age, plain 0 of 7 (Dec 25, 03:20; tag: marks first, form frozen before; three more seeds cancelled unplayed because the form changes; ~/metroid-work/boss-goal/PLAN-MARKS.md, out/)
+- **Won at 25, 26, 39, 39, 42, 43 and 44M frames**, both bosses dead when the buttons are pressed again; plain not in 60M. Seed 71, on the form before the last mends, was not won in 61M.
+- **Which parts it needs (first look, seeds 61-63):** everything 3 of 3; without --item-age 1 of 3; without "a byte saves only ever gain counts as an item" 2 of 3.
+- **Placebo (seeds 41-43, 30M frames):** boss 2 dead with the dreamt byte in the place 3 of 3, with a junk byte there 0 of 3, plain 0 of 3. "Has been in his room" in the place too: not needed (2 of 3 without, the third never had the byte named), dropped.
+- **Why the dream missed boss 1:** two deaths in one byte; a byte that failed alone in an empty-handed copy was never tried in a strong one; the check gave up after 100 tries at about 1 win in 11; bytes that fall as another room loads (250 a room) crowded the question.
+- **N1's stored saves, "strong" by the run's own supplies:** Ridley 3 of 3 seeds, Kraid 0 of 3; her own energy and missiles were set low with his health. Mended, other seeds: both 3 of 3. His room, Ridley's and 20 others asked, not the whole map; it names wrong bytes too (1857 in 3 of 3).
+- **Not fit for Metroid yet:** "only ever gained" lists 37 to 51 junk items on four stored runs, and a true name can be lost to one false one far away (architecture/dream-round1.md).
