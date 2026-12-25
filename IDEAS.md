@@ -123,3 +123,4 @@ It landed switched off on Dec 24 by a bar written first: with it off nothing cha
 - **Storage and speed:** columnar archive, sum tree for choice, SPRT for races.
 - **Show it:** a video of both bosses falling, for the tapes page.
 - **Goal, then backward, without trips** (J): when nobody holds what a goal needs, "hold it" becomes the goal: the share goes to saves near where it was ever picked up. Not built (Dec 25).
+- **Trips along a planned route** (J): deleted Dec 25 for a share of the tries; come back to them if the share isn't enough. The code as it was: 736d3eff.
