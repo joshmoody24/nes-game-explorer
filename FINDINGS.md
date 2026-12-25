@@ -14380,3 +14380,7 @@ Asked because 5 missiles, lent without the energy to stand at a red door, got 3 
 - **What it's good for:** lend only the changed byte in every screen and press the same buttons with and without it: does anything else play out differently? Both bosses' bytes point at one screen of the whole map, the statues at the bridge; 264 placebo bytes never point there (2 point elsewhere), P1's 3 false ones nowhere. Few saves a screen (5 to 10).
 - **Missed:** Ridley by a whole sweep (his room only); price (411M and 871M a run, 500M asked). Oddest rooms first (memory values seen nowhere else): Kraid 4th to 7th, Ridley 21st and 12th; the 21 oddest would cost very roughly 40M: worked out, not played.
 - **Not known:** how much energy and how many missiles the real fight takes.
+
+## Both bosses found in one blind search of a whole map: exactly Kraid and Ridley come out (Dec 24, 19:32; tag: marks first, rules unchanged, one run, OR3 at 1,280M, the start the method was built on; ~/metroid-work/boss-alone, blind.py)
+- 99M frames, 43 of 302 screens, oddest first: Kraid's the 7th (17M), Ridley's the 21st (48M). 14 screens name something, 4 after "named at one place", 2 after "somewhere else plays out differently": the two bosses, each pointing at the statues.
+- Narrow: Kraid's health won 4 of 60 fresh tries, 3 were needed. The bytes that make her strong still come from the answer key. Next: the same script on N1, which nothing was built on.
