@@ -68,7 +68,7 @@ Nobody is sent anywhere. All play is the crowd's, but one try in three at most b
 1. **What is a goal?** Who holds what is needed, and where to. Three things make one: a room a question led to and nobody has stood in; a boss who died in a dream and not yet for real (his room); a boss who is dead (with what his death leaves, to each
    room that plays differently by it). `goals.goals_of` lists them anew at each chunk's start.
 2. **Who can go on?** Saves that hold it and stand on a known way (`goals.ways_to`, over what `steps.py` noted of who went where). Those the fewest steps away get the most tries.
-3. **Who gets the next try?** `goals.Shares`: the crowd and each goal are judged by how many tries they have had since those last brought something new. A goal that leads nowhere gets ever less, somebody new on its way brings it back.
+3. **Who gets the next try?** `goals.Shares`: the crowd and each goal are judged by how many tries they have had since those last brought something new. A goal that leads nowhere gets ever less, somebody who comes nearer to it than anyone with the same items brings it back.
 4. **Who isn't pushed out?** In the rooms between, a place also says who holds what the goal needs (`Settings.asked`).
 5. **Who names the need?** Asking (`asking.py`, `edges.py`, `dreams.py`): throwaway copies are lent things, to see what gets them out of a room beside unknown ground. Only the answer comes back, never a state. Bosses: `weak.py`.
 

@@ -142,6 +142,16 @@ def test_somebody_new_on_the_way_brings_a_goal_back(monkeypatch):
     assert (shares.towards[0].waits, shares.waits) == (0, 0)
 
 
+def test_nobody_wakes_a_goal_by_coming_no_nearer(monkeypatch):
+    world = World(monkeypatch, (stand(1, 0), 5))
+    shares = world.shares(monkeypatch, [DOOR], {goals.as_text(DOOR): 500})
+    for at in stand(0), stand(1, 0):
+        shares.kept(*world.add(at, 5))
+    assert shares.towards[0].waits == 500
+    shares.kept(*world.add(stand(1, 0), 5, dead=1))  # other items
+    assert shares.towards[0].waits == 0
+
+
 def test_no_goal_no_dice():
     rng = np.random.default_rng(3)
     crowd = SimpleNamespace(pick=lambda dice: dice.random(), item_age=False)

@@ -6,7 +6,8 @@ Three things make a goal: a room that a question led to and nobody has stood in 
 a boss dead for real (with what his death leaves, to each room that plays differently by it). All are worked out anew at a chunk's start from the facts and the archive; only what each has eaten is kept.
 """
 import json
-from collections import defaultdict
+import math
+from collections import Counter, defaultdict
 from typing import NamedTuple
 
 import numpy as np
@@ -84,18 +85,19 @@ class Toward(Choice):
         super().__init__(archive, item_age)
         self.goal, self.waits, self.done = goal, waits, False
         self.ways = ways_to(goal.to, archive.steps.roads)
-        self.steps, self.seen = {}, set()  # save -> how many steps it is away; the (Stand, items) of them
+        self.steps, self.nearest = {}, {}  # save -> how many steps it is away; items -> the fewest steps anybody with just these came to
 
     def kept(self, i, memory):
-        """Live save i is there. Something new for the goal: nobody with the same items and what it needs stood there, on a way to it."""
+        """Live save i is there. Something new for the goal: he holds what it needs, and nobody with the same items came as near. Anybody at another Stand
+        on a way won't do: there are so many that a goal nobody could do took over a quarter of the tries for good (FINDINGS, Dec 25)."""
         self.done = self.done or self.goal.done_by(room_of(self.archive.places[i]), memory)
         stand = self.archive.steps.stands.get(i)
         if stand not in self.ways or not has(memory, self.goal.needs):
             return
-        self.steps[i] = self.ways[stand][0]
-        if (kind := (stand, items_of(self.archive, i))) not in self.seen:
-            self.seen.add(kind)
-            self.waits = 0
+        steps, items = self.ways[stand][0], items_of(self.archive, i)
+        self.steps[i] = steps
+        if steps < self.nearest.get(items, math.inf):
+            self.nearest[items], self.waits = steps, 0
 
     def drawable(self):
         self.steps = {i: steps for i, steps in self.steps.items() if self.archive.active[i]}
@@ -123,15 +125,15 @@ def items_of(archive, i):
 class Shares:
     """
     Who gets the next try: the crowd, or a goal. Both are judged by one clock, how many tries they have had since those last brought something new (somebody at a Stand where nobody with
-    the same items stood; for a goal, who holds what it needs and stands on a way to it). Each pulls with 1 / (1 + that), the goals together never for more than SHARE. So while the crowd
-    finds new things goals get little, a goal that leads nowhere ever less, and one step of anybody new brings it back.
+    the same items stood; for a goal, somebody with what it needs nearer to it than anybody with the same items). Each pulls with 1 / (1 + that), the goals together never for more than SHARE. So while the crowd
+    finds new things goals get little, a goal that leads nowhere ever less, and one step nearer by anybody brings it back.
     """
 
     def __init__(self, archive, crowd, goals, waits):
         """waits: {a goal as text, or CROWD: as it stood}."""
         self.archive, self.crowd, self.waits, self.known = archive, crowd, waits.get(CROWD, 0), len(archive.steps.seen)
         self.towards = [Toward(archive, goal, 0, crowd.item_age) for goal in goals]
-        self.tries = defaultdict(int)
+        self.tries = Counter()
         for i in np.flatnonzero(archive.active.view()).tolist() if goals else ():
             memory = workers.emulator().memory(archive.state(i))
             for toward in self.towards:
@@ -159,6 +161,7 @@ class Shares:
                     self.tries[toward.goal] += 1
                     return index, toward
         self.waits += 1
+        self.tries[CROWD] += 1
         return self.crowd.pick(rng), None
 
     def kept(self, i, memory):
@@ -170,7 +173,7 @@ class Shares:
 
     def rows(self):
         """For the facts (goals): what each had this chunk, and how long it has waited."""
-        return [{"goal": CROWD, "tries": 0, "waits": self.waits, "said": "", "done": 0}] + [
+        return [{"goal": CROWD, "tries": self.tries[CROWD], "waits": self.waits, "said": "", "done": 0}] + [
             {"goal": as_text(toward.goal), "tries": self.tries[toward.goal], "waits": toward.waits, "said": str(toward.goal), "done": int(toward.done)} for toward in self.towards]
 
     def text(self):
