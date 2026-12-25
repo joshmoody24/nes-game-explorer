@@ -115,6 +115,8 @@ def main():
         print(json.dumps(measure_one(args.one, args.seed)))
         return
     held = json.loads(HELD.read_text()) if HELD.exists() else {}
+    for game in args.games:  # as runs play it; first, for its time isn't theirs
+        subprocess.run([sys.executable, "-m", "translated.build", f"roms/{game}.nes"], cwd=HERE, check=True)
     jobs = [(game, seed) for game in args.games for seed in SEEDS]
     with ThreadPoolExecutor(len(jobs)) as pool:
         runs = dict(zip(jobs, pool.map(lambda job: measured(*job), jobs)))

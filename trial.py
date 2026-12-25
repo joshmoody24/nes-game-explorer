@@ -197,6 +197,7 @@ def played(its, jobs, minutes):
     """Plays jobs {name: what trial_fork.py is told besides}, all at once, begun in an order drawn by lot: (name, what it told or
     {"crashed": status, "log": its end}) of each as it ends. One the machine had no room for refuses: that is no result."""
     trial, forks = its.trial, {}
+    translated = suite.translated(its.commit, its.game)  # made before any fork begins, so that all play alike
     same = {"game": its.game, "event": trial.event, "aimed": trial.aimed, "start": its.start, "workers": trial.workers, "held": str(known_starts.HELD), "entered": known_starts.is_entered(its.start)}
     with tempfile.TemporaryDirectory(prefix="trial-", dir="/dev/shm") as shared, ThreadPoolExecutor(len(jobs)) as pool:
         folder = lambda name: Path(shared) / name
@@ -212,6 +213,8 @@ def played(its, jobs, minutes):
                 if status == write_budget.REFUSED:
                     raise Refused(f"no room for a fork: {log}")
                 told = json.loads(result.read_text()) if result.exists() else {"crashed": status, "log": log}
+                if told.get("translated", translated) != translated:
+                    raise Refused(f"{name} played {'translated code' if told['translated'] else 'by the interpreter'} and the others didn't: ~/explorer/translated changed meanwhile, so start it again")
                 if told.get("passed") and jobs[name]["do"] == "play":
                     shutil.copy(folder(name) / "passed.state", its.folder / f"{name}.state")  # before it is told: no pass without its save
                 yield name, told

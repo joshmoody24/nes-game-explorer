@@ -166,7 +166,8 @@ def test_stop_ends_a_real_supervised_run_and_leaves_nothing_of_it(tmp_path):
                 continue
         return found
     with open(tmp_path / "run.out", "w") as out:
-        supervisor = subprocess.Popen(["tools/capped", "6G", "bash", "tools/supervise", name, "settings.json"], cwd=checkout, stdout=out, stderr=subprocess.STDOUT)
+        supervisor = subprocess.Popen(["tools/capped", "6G", "bash", "tools/supervise", name, "settings.json"], cwd=checkout, env=os.environ | {"QUICKNES_CORE": os.environ["STOCK_QUICKNES_CORE"]},  # nothing to translate first
+                                      stdout=out, stderr=subprocess.STDOUT)
     try:
         for _ in range(1200):  # until the run's explorer is up
             if any("go_explore.py" in " ".join(argv) for argv in of_the_run().values()):

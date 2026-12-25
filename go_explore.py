@@ -158,7 +158,7 @@ def acquisition_freezes(connection, *runs):
 
 
 def acquired_so_far(connection, *runs):
-    """{byte: what the runs' acquisitions noted of it (listening.brings)}, in order."""
+    """{byte: what the runs' acquisitions noted of it (news.brings)}, in order."""
     acquired = {}
     for run in runs:
         for b, v in connection.execute("SELECT byte, value FROM acquisitions WHERE run = ? ORDER BY rowid", (run,)):
@@ -172,7 +172,7 @@ def confirm_acquisitions(pending, segment, kept, acquired, rows):
     save holding it (its places are old, and an item isn't hoarded yet), so one waits in pending ({(byte, value)}) for
     the first kept save of any later try holding exactly the new value (bits of another item would differ).
     kept: the try's kept saves (finds.Taken);
-    acquired: {byte: what the run acquired of it (listening.brings)}, updated with what's returned.
+    acquired: {byte: what the run acquired of it (news.brings)}, updated with what's returned.
     """
     new = lambda b, v: brings(v, acquired.get(b, NOTHING_SEEN))
     pending |= {(b, v) for b, v in segment.acquired or () if new(b, v)}

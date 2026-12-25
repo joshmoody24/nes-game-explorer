@@ -14,8 +14,13 @@
       news = pkgs.runCommandCC "news" { nativeBuildInputs = [ pkgs.rustc ]; } ''
         mkdir -p $out/lib && rustc --edition 2021 -D warnings -C opt-level=3 -C panic=abort --crate-type cdylib ${./news.rs} -o $out/lib/libnews.so
       '';
-      # QuickNES that skips the passes of a loop waiting for an interrupt, and stays exact when silent (tests/test_core.py).
-      quicknes = pkgs.libretro.quicknes.overrideAttrs { patches = [ ./shim/quicknes.patch ]; };
+      # QuickNES that skips the passes of a loop waiting for an interrupt, stays exact when silent, and plays a ROM's translated code
+      # (tests/test_core.py). Its headers go along: that code is compiled against them (translated/).
+      quicknes = pkgs.libretro.quicknes.overrideAttrs {
+        patches = [ ./shim/quicknes.patch ./shim/pieces.patch ];
+        postInstall = "find nes_emu libretro -name '*.h' | cpio -pdm $out/include";
+        nativeBuildInputs = pkgs.libretro.quicknes.nativeBuildInputs ++ [ pkgs.cpio ];
+      };
       coreIn = package: "${package}/lib/retroarch/cores/quicknes_libretro.so";
     in
     {
@@ -26,6 +31,7 @@
           pkgs.cc65  # builds tiny/, our own test game
         ];
         QUICKNES_CORE = coreIn quicknes;
+        QUICKNES_HEADERS = "${quicknes}/include";
         STOCK_QUICKNES_CORE = coreIn pkgs.libretro.quicknes;
         SHIM = "${shim}/lib/libshim.so";
         NEWS = "${news}/lib/libnews.so";

@@ -35,7 +35,7 @@ hoardings     each list of hoarded bytes the run used (GAME.holdings), from when
               those states (replay.py).
 anchors       looks adopted as room anchors (reckoning.recognise), in order; origin None marks one found ambiguous.
 acquisitions  a byte's value new beside everything its worker had seen and the run's earlier acquisitions of it
-              (listening.brings: higher, or a new bit) while the game ignored input for a while (an item's jingle:
+              (news.brings: higher, or a new bit) while the game ignored input for a while (an item's jingle:
               the game profile's long_freeze), and held when the game listened again by itself, with the first kept save holding
               exactly that value (row) and the run's frames then.
 chunk_codes   what each of a run's chunks ran on: the code (short git SHA, run.py), the emulator core (its file, whose
