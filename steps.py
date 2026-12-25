@@ -28,6 +28,7 @@ class Steps(Watcher):
     def kept(self, save):
         room = room_of(save.place)
         self.stood_in.add(room)
+        self.tries_in[room] += 0  # as tries below: in the order found
         if is_arrival(save.place):
             self.arrivals.add(save.index)
         if save.parent >= 0 and save.parent not in self.stands:
