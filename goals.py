@@ -1,6 +1,7 @@
 """
 The goals' turn at a chunk's start (--goals): the cheapest way to a place that somebody knows of and nobody has stood in (plan.py), walked by trips (trips.py)
-once the crowd has played as long as that costs those who go without finding a room. What came of it is rows for the facts, and arrivals for the archive.
+once the crowd has played as long as that costs those who go, since the last such walk. Asking (asking.py) has a clock of its own, likewise. What came of a turn is rows
+for the facts, and arrivals for the archive.
 
 Everything is decided from the archive and the rows, and by dice of the turn's own, so a chunk that was killed and is played again takes the same turn.
 """
@@ -14,6 +15,7 @@ import asking
 import cards
 import controls
 import hoard
+import learned_skills
 import marks
 import places
 import plan
@@ -33,6 +35,15 @@ class Going(NamedTuple):
     price: float  # frames
 
 
+class Turn(NamedTuple):
+    """What the next turn would be."""
+    goal: plan.Goal
+    rounds: list  # Legs
+    errand: trips.Errand  # of the first
+    going: list  # whom its trips set out with
+    cost: float  # frames, of all the turn
+
+
 class Leg(NamedTuple):
     """What one round of trips is for: along known roads to a room, or through one lock, or one thing picked up."""
     needs: dict  # AT too, where its cheapest way begins
@@ -45,31 +56,31 @@ class Leg(NamedTuple):
         return self.cards[-1]
 
 
-def take_turn(archive, settings, made, say, map_, arrived, note):
+def take_turn(archive, settings, spends, made, say, map_, arrived, note):
     """
-    Lets the crowd play on, asks, or walks the cheapest way, by what each costs. made: the plan.Plan of now. say(line); arrived(segment, frames): keeps one arrival, its frames counted from the
+    Lets the crowd play on, asks, or walks the cheapest way, by what each costs. spends: {byte: the skill that spends it, "" or None} (learned_skills.py). made: the plan.Plan of now. say(line); arrived(segment, frames): keeps one arrival, its frames counted from the
     turn's start; note(table, row, frames): keeps a row of "trip_steps" (facts.TripStep) or "questions" (facts.Question) as {column: value}. Returns (frames played, what was picked up on the way).
     """
     for line in made.text():
         say(line)
-    goal = next((goal for goal in made.goals if goal.way), None)
-    rounds, waited, asking_costs = legs(goal.way) if goal else [], crowds_wait(archive, made), asking.price(archive, made.questions)
-    errand = errand_of(archive, rounds[0], made.known) if goal else None
-    going = who_goes(archive, settings, rounds[0], errand) if goal else []
-    cost = sum(one.price for one in going) + TRIPS * sum(card.price for leg in rounds[1:] for card in leg.cards) if going else math.inf
-    prices = f"price of the way: {said_price(cost)}, asking {said_price(asking_costs)}"
-    if waited < min(cost, asking_costs):
-        say(f"NEXT  the crowd plays: it has played {plan.millions(waited)} frames since it found a room or a turn ended; {prices}")
+    armed = dataclasses.replace(settings, skills=learned_skills.together(spends))
+    planned = cheapest_turn(archive, settings, made)
+    costs, waits = {"walking": planned.cost if planned else math.inf, "asking": asking.price(archive, made.questions)}, crowds_waits(made)
+    clocks = ", ".join(f"{move} costs {said_price(cost)} and waits since {plan.millions(waits[move])}" for move, cost in costs.items())
+    due = [move for move, cost in costs.items() if waits[move] >= cost]
+    if not due:
+        say(f"NEXT  the crowd plays: {clocks}")
         return 0, ()
-    if asking_costs < cost:
-        say(f"NEXT  asking what would let her out of the rooms beside unknown ground: {prices}")
-        rows = asking.play(archive, settings, made.questions, asking_costs, map_, say)
+    if max(due, key=lambda move: (waits[move], -costs[move])) == "asking":  # not just the cheaper: it can be due at every chunk's start, and the other never comes
+        say(f"NEXT  asking what would let her out of the rooms beside unknown ground: {clocks}")
+        rows = asking.play(archive, armed, made.questions, costs["asking"], map_, say)
         spent = sum(row["frames"] + row["frames_without"] for row in rows)
         for row in rows:
             note("questions", row, spent)
         return spent, ()
+    goal, rounds, errand, going, cost = planned
     turn, spent, acquired = 1 + max((step.turn for step in made.trip_steps), default=-1), 0, set()
-    why = f"{plan.said_room(goal.room)} is where a question led and nobody has stood; it is the cheapest of {len(made.goals)} goals, {plan.millions(goal.way.price)} from the nearest, {plan.millions(cost)} for all who go"
+    why = f"{plan.said_room(goal.room)} is where a question led and nobody has stood; of {len(made.goals)} goals its turn is the cheapest, {plan.millions(cost)}, {plan.millions(goal.way.price)} from the nearest"
     say(f"NEXT  turn {turn}: {why}")
     for number, leg in enumerate(rounds):
         if number:
@@ -80,9 +91,9 @@ def take_turn(archive, settings, made, say, map_, arrived, note):
             break
         errand, played = with_old_roads(errand, archive, settings, leg, map_)
         spent += played
-        skills = settings.skills if leg.card.kind == "lock" else ""  # on the road they'd spend what the lock asks for
-        pace = (cost - spent) / sum(one.price for one in going)  # a turn takes what the crowd played for it, whichever leg needs it
-        play = functools.partial(play_one, errand, dataclasses.replace(settings, skills=skills), pace)
+        kit = armed if leg.card.kind == "lock" else dataclasses.replace(settings, spared=sparing(leg, spends))
+        pace = max(1, (cost - spent) / sum(one.price for one in going))  # whichever leg needs it, but each its own price at least: two who came to a red door got 0.1M frames each there, what the road had left (Dec 24)
+        play = functools.partial(play_one, errand, kit, pace)
         came = [really_played(archive, trip, say) for trip in map_(play, going, [(turn, number, k) for k in range(TRIPS)])]
         before, spent = spent, spent + sum(sum(trip.frames.values()) for trip in came)
         acquired |= {pair for trip in came for pair in trip.acquired}
@@ -103,13 +114,31 @@ def said_price(frames):
     return plan.millions(frames) if math.isfinite(frames) else "can't be begun"
 
 
+def sparing(leg, spends):
+    """The skills that spend what the leg is to bring. Random buttons shot 4 missiles to 0 on the way to a red door (Dec 24)."""
+    brought = {thing.partition("&")[0] for thing in cards.without_room(leg.after)}
+    return learned_skills.together({byte: skill for byte, skill in spends.items() if str(byte) in brought})
+
+
 def play_one(errand, settings, pace, one, seed):
     return trips.trip([one.saver], errand, settings, pace * one.price, seed)
 
 
-def crowds_wait(archive, made):
-    """Frames the crowd has played since it found a room, or since the last turn or asking ended if that is less."""
-    return min(archive.steps.quiet * made.frames_a_try, made.frames - max(asking.last_asked(made.questions), *(step.at_frames for step in made.trip_steps), 0))
+def cheapest_turn(archive, settings, made):
+    """The Turn that costs least of one for each goal, None if none can be begun. By the way from the nearest save alone a goal looked cheap whose turn cost 40 times that (Dec 24)."""
+    def turn(goal):
+        rounds = legs(goal.way)
+        errand = errand_of(archive, rounds[0], made.known)
+        going = who_goes(archive, settings, rounds[0], errand)
+        return Turn(goal, rounds, errand, going, sum(one.price for one in going) + TRIPS * sum(card.price for leg in rounds[1:] for card in leg.cards))
+    return min((one for one in (turn(goal) for goal in made.goals if goal.way) if one.going), key=lambda one: one.cost, default=None)
+
+
+def crowds_waits(made):
+    """{move: the frames the crowd has played since the last such move, without those of the other move}: with one clock for both, asking came first each time and set back the walk's wait (Dec 24)."""
+    walked, asked = max((step.at_frames for step in made.trip_steps), default=0), asking.last_asked(made.questions)
+    return {"walking": made.frames - walked - sum(question.frames + question.frames_without for question in made.questions if question.at_frames > walked),
+            "asking": made.frames - asked - sum(step.frames for step in made.trip_steps if step.at_frames > asked)}
 
 
 def legs(way):
@@ -167,8 +196,9 @@ def asked_of(card, leg):
 def who_goes(archive, settings, leg, errand):
     """
     Whom each trip of a leg sets out with, and what it costs from there: of all who meet its needs and stand on a known way the nearest, and whoever is stronger than all
-    who are nearer, each kind as often. One save a trip, so that nobody is sent for the price of another's road: the plan's way began at a weak save by the door, and four
-    turns sent strong ones from far behind for that (Dec 24). At a lock or a thing to pick up only who already stands there goes, if anybody does.
+    who are nearer, each kind for as many frames: the far ones as seldom as they are dear. One save a trip, so that nobody is sent for the price of another's road: the plan's
+    way began at a weak save by the door, and four turns sent strong ones from far behind for that (Dec 24). At a lock or a thing to pick up only who already stands there goes,
+    if anybody does.
     """
     wanted, listed = cards.without_room(leg.needs), hoard.entries(archive.hoard_list)
     holds = lambda i: {thing: hoard.amount(thing, archive.holdings[i][listed.index(thing)]) for thing in wanted}
@@ -186,7 +216,10 @@ def who_goes(archive, settings, leg, errand):
     chosen = trips.not_outdone([(*kind, kind) for kind in kinds])
     if not chosen:
         return []
-    kind_of = [chosen[round(k * (len(chosen) - 1) / (TRIPS - 1))] for k in range(TRIPS)]
+    trips_of = Counter()
+    for _ in range(TRIPS):
+        trips_of[min(chosen, key=lambda kind: (trips_of[kind] + 1) * kind[0])] += 1
+    kind_of = [kind for kind in chosen for _ in range(trips_of[kind])]
     return [Going(saver_of(archive, lasting(kind)[kind_of[:k].count(kind) % len(lasting(kind))]), kind[0]) for k, kind in enumerate(kind_of)]
 
 

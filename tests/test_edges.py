@@ -13,7 +13,7 @@ import facts
 import nes
 from archive import Archive
 from controls import FRAMES_PER_STEP
-from emulator import button_mask
+from controls import button_mask
 from explorers import Settings
 from moment import BUTTONS, PRESSES
 from places import arrival
@@ -271,6 +271,8 @@ def test_a_run_is_asked_from_its_saves_and_its_own_hoard_list(monkeypatch):
     assert name == ("room", 1, 0) and rest == (6, 7, map, say) and room.known == stood_in
     assert {entry: list(amount) for entry, amount in room.question.offers[0].items()} == {f"{SHOTS}": [7], f"{FLAG}&2": [1]}
     assert room.question.level == {f"{SHOTS}": 3, f"{FLAG}&2": 0, f"{FLAG}&8": 0}
+    monkeypatch.setattr(archive.steps, "is_the_rooms", lambda entry, where: (entry, where) == (f"{SHOTS}", name))
+    assert set(edges.ask(archive, SETTINGS, stood_in, 6, 7, map, say)[0][name].question.offers[0]) == {f"{FLAG}&2"}  # what is the room's isn't lent there
     start, = room.question.starts
     assert start.room == name and start.stood_in == stood_in and (start.start.state, start.start.position, start.start.settings) == (blank, (256, 0), SETTINGS)
 

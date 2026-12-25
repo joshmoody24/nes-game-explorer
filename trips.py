@@ -19,7 +19,7 @@ from explorers import GAME, explore
 from finds import take_in
 from listening import Experience
 import marks
-from nes import sprite_look
+from controls import CONSOLE
 from places import room_of
 from routes import ROOT
 from stand import Stand
@@ -123,7 +123,7 @@ class World:
         a.chosen(i)
         segment = explore(emulator, rng, self.settings, self.known, self.experience, i, a.state(i), a.path_length(i), a.places[i], a.positions[i], a.styles[i], a.anchors, told)
         segment.hoard_list = self.settings.hoard_list
-        segment.candidates = [(key, (state, length, held, position, sprite_look(emulator.view(state)))) for key, finds in segment.candidates.items() for state, length, held, position in finds]
+        segment.candidates = [(key, (state, length, held, position, CONSOLE.sprite_look(emulator.view(state)))) for key, finds in segment.candidates.items() for state, length, held, position in finds]
         return take_in(a, emulator, self.settings, segment, lambda save: self._note(save.index, self.starts[i])), segment
 
 

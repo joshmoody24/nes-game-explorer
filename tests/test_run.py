@@ -341,3 +341,21 @@ def test_programs_that_run_numpy_set_its_threads_before_anything_else_is_importe
     for program in ("run.py", "go_explore.py", "tests/conftest.py"):
         first = next(node for node in ast.parse((root / program).read_text()).body if isinstance(node, (ast.Import, ast.ImportFrom)))
         assert isinstance(first, ast.Import) and first.names[0].name == "one_thread", program
+
+
+def test_a_rom_is_translated_before_a_chunk_and_a_try_that_failed_is_not_repeated(tmp_path, monkeypatch, capsys):
+    tries, state, file = [], {}, tmp_path / "state.json"
+    ends = lambda status: monkeypatch.setattr(run.subprocess, "run", lambda *words, **how: (tries.append(json.loads(file.read_text())["not_translated"]), subprocess.CompletedProcess(words, status))[1])
+    ends(0)
+    run.translate(tmp_path, "old", state, file)  # code from before translated/
+    assert not tries
+    (tmp_path / "translated").mkdir()
+    run.translate(tmp_path, "a", state, file)
+    run.translate(tmp_path, "a", state, file)  # it does nothing where the file is there
+    ends(1)
+    run.translate(tmp_path, "b", state, file)
+    run.translate(tmp_path, "b", json.loads(file.read_text()), file)  # after a restart too
+    assert tries == ["a", "a", "b"] and "the interpreter plays" in capsys.readouterr().out
+    ends(0)
+    run.translate(tmp_path, "c", state, file)  # other code has a try of its own
+    assert tries[-1] == "c" and json.loads(file.read_text())["not_translated"] is None

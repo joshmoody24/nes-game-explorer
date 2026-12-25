@@ -17,6 +17,7 @@ import go_explore
 import keep
 import replay
 import starts
+import steps
 import states
 from archive import Archive
 from choice import Choice
@@ -218,6 +219,29 @@ def test_a_cut_keeps_the_questions_told_by_hand_and_none_of_a_later_chunk(run, t
     assert cut.execute("SELECT chunk FROM questions").fetchall() == [(None,), (0,)]
 
 
+@pytest.mark.parametrize("cut_by, opened_by", [("Dec 24", "now"), ("now", "Dec 24")])
+def test_a_start_opens_whichever_way_its_code_counted_steps(monkeypatch, cut_by, opened_by):
+    """Dec 24: what was done had no numbers, tries without a new room were counted and what went along wasn't. Refused, every start cut that day was lost."""
+    did, now = steps.Did("from", "to", None), steps.Steps.__init__
+
+    def on_dec_24(self):
+        now(self)
+        self.did, self.quiet = {}, 0
+        del self.along
+    code = {"now": now, "Dec 24": on_dec_24}
+    monkeypatch.setattr(steps.Steps, "__init__", code[cut_by])
+    archive, store = Archive(states=None), states.Store(None)
+    archive.steps.did[did] = {"now": 1, "Dec 24": None}[cut_by]
+    archive.steps.stood_in.add("room")
+    blob = zstandard.ZstdCompressor().compress(pickle.dumps((archive, {"keys": store.keys, "alive": store.alive})))
+    monkeypatch.setattr(steps.Steps, "__init__", code[opened_by])
+    opened = starts.unpacked(blob).steps
+    assert vars(opened).keys() == vars(steps.Steps()).keys() and list(opened.did) == [did] and opened.stood_in == {"room"}
+    if opened_by == "now":
+        opened.did[did] += 1
+        assert opened.did[did] == 2 and not opened.is_the_rooms("missiles", "room")
+
+
 def test_a_start_that_counts_steps_opens_under_an_arms_older_code(monkeypatch):
     """The suite opens it with this file on each arm's own modules, which lack steps.py and stand.py."""
     archive, store = Archive(states=None), states.Store(None)
@@ -244,7 +268,7 @@ def test_a_start_from_before_deaths_in_a_saves_own_try_were_noted_is_played_on()
     opened.states = store
     opened.chosen(0)
     assert opened.offer(("scroll", 1, 0, 0, 0), b"state", (), 0, path=opened.routes.add(opened.paths[0], b"a"), respawned=2, found_by=1) == "new"
-    assert opened.respawned[1] and opened.steps.quiet == 0
+    assert opened.respawned[1]
 
 
 def test_a_start_from_before_steps_were_counted_opens_with_none():

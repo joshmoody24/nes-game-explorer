@@ -157,7 +157,7 @@ def play(job):
     start = {"fingerprint": go_explore.fingerprint(explorer.archive)}
     args.max_frames, args.minutes, began = job["frames"], job["minutes"], time.perf_counter()
     go_explore.explore_chunk(explorer, args, run_dir)
-    return watch.told() | {"saves": held, "start": start, "seconds": time.perf_counter() - began}
+    return watch.told() | {"translated": bool(getattr(explorer.emulator, "translated", False)), "saves": held, "start": start, "seconds": time.perf_counter() - began}
 
 
 def rehearse(job):
@@ -168,7 +168,7 @@ def rehearse(job):
     frames, began = watch.frames, time.perf_counter()
     args.chunk, args.workers, args.segments, args.minutes = 1, job["workers"], 0, job["minutes"]
     go_explore.explore_chunk(explorer, args, run_dir)
-    told = watch.told() | {"start": start, "acts": watch.acts, "memory": watch.memory, "frames a second": (watch.frames - frames) / (time.perf_counter() - began),
+    told = watch.told() | {"translated": bool(getattr(explorer.emulator, "translated", False)), "start": start, "acts": watch.acts, "memory": watch.memory, "frames a second": (watch.frames - frames) / (time.perf_counter() - began),
                            "supplies": sorted(map(int, explorer.archive.supply_verdicts.proven()))}
     return told | {"stored wins": stored_wins(explorer, watch, job["stored wins"])}  # last: they stay
 

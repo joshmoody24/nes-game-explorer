@@ -16,6 +16,7 @@ import edges
 import facts
 import go_explore
 import goals
+import learned_skills
 import places
 import plan
 import replay
@@ -23,9 +24,10 @@ import roads
 import states
 import trips
 import workers
+from explorers import Settings
 from archive import Archive
 from cards import AT, Card
-from emulator import button_mask
+from controls import button_mask
 from journal import Journal
 from moment import PRESSES
 from stand import Stand
@@ -62,8 +64,9 @@ def playing(tmp_path, monkeypatch):
     monkeypatch.setattr(roads, "stretches", lambda archive, goal: [])
     monkeypatch.setattr(goals.marks, "lasts", lambda emulator, state, test: True)
     monkeypatch.setattr(workers, "emulator", lambda: None)
+    monkeypatch.setattr(go_explore, "relearn_skills", lambda archive, explorers, asked, known, *_: known)
     monkeypatch.setattr(goals, "same_again", lambda archive, saver: True)
-    monkeypatch.setattr(goals, "crowds_wait", lambda archive, made: 1e15)
+    monkeypatch.setattr(goals, "crowds_waits", lambda made: {"walking": 1e15, "asking": 1e15})
 
     def start(seed, name="facts", told=True):
         explorer, connection, order = begun(Script(seed), tmp_path / name / "facts.sqlite", monkeypatch)
@@ -129,20 +132,81 @@ def test_the_crowd_chooses_no_arrival(playing):
     assert kept and not kept & begun_from
 
 
+def test_a_trip_spares_what_it_is_to_bring_and_nothing_else():
+    leg = goals.Leg({cards.AT: None, "100": 5}, {cards.AT: None, "100": 5, "7&1": 1}, ())
+    assert goals.sparing(leg, {100: "SELECT,B", 7: "A", 263: "LEFT", 5: ""}) == "SELECT,B;A"
+
+
 def test_without_the_option_no_turn_is_taken(playing, monkeypatch):
     explorer, connection, _ = playing(1)
     monkeypatch.setattr(goals, "take_turn", None)
+    monkeypatch.setattr(go_explore, "relearn_skills", None)
     go_explore.take_order(explorer, ["x", "--segments", "3", "--workers", "2", "--run-id", "1", "--resume", "1", "--facts", str(connection.execute("PRAGMA database_list").fetchone()[2])])
     assert facts.trip_steps(connection, 1) == []
 
 
-def test_what_the_crowd_played_since_the_last_find_or_turn_is_its_wait(playing):
+@pytest.mark.parametrize("also, crowds", [([], ""), (["--learn-skills"], "SELECT,B")])
+def test_an_action_learned_with_goals_is_the_trips_and_the_crowd_plays_as_without(also, crowds, playing, monkeypatch):
     explorer, connection, _ = playing(1)
-    explorer.archive.steps.tries[stand(0)], explorer.archive.steps.quiet = 10, 5
-    made = plan.Plan(explorer.archive, [], [], 1_000, 1_000)
-    assert WAIT(explorer.archive, made) == 500
-    made.trip_steps = [facts.TripStep(900, 0, stand(0), room(1), None, {}, (), 1, (), (), "")]
-    assert WAIT(explorer.archive, made) == 100
+    file, told, crowd, made = str(connection.execute("PRAGMA database_list").fetchone()[2]), [], [], go_explore.Explorers
+    monkeypatch.setattr(go_explore, "relearn_skills", lambda archive, explorers, asked, known, rng, note: note("100", "SELECT,B") or {"100": "SELECT,B"})
+    monkeypatch.setattr(goals, "take_turn", lambda archive, settings, spends, *_: told.append(learned_skills.together(spends)) or (0, ()))
+    monkeypatch.setattr(go_explore, "Explorers", lambda count, settings, seed: crowd.append((settings.skills, made(count, settings, seed))) or crowd[-1][1])
+    for number in range(2):
+        go_explore.take_order(explorer, ["x", "--segments", "3", "--workers", "2", "--run-id", "1", "--resume", "1", "--chunk", str(number), "--facts", file, "--goals", *also])
+    assert told == ["", "SELECT,B"] and [begun_with for begun_with, _ in crowd] == ["", crowds] and [explorers.skills for _, explorers in crowd] == [crowds, crowds]
+
+
+def asked_at(frames, took):
+    return facts.Question(frames, room(0), room(1), {"9": 1}, {}, took - 1, 0, 1, 0, {"tries": 1})
+
+
+def walked_at(frames, took, turn=0):
+    return facts.TripStep(frames, turn, stand(0), room(1), None, {}, (), took, (), (), "")
+
+
+def test_walking_and_asking_wait_by_clocks_of_their_own():
+    waits = lambda questions, steps: WAITS(SimpleNamespace(frames=1_000, questions=questions, trip_steps=steps))
+    assert waits([], []) == {"walking": 1_000, "asking": 1_000}
+    assert waits([asked_at(900, 50)], [walked_at(600, 100)]) == {"walking": 350, "asking": 100}
+    assert waits([asked_at(500, 50), asked_at(700, 50)], [walked_at(600, 100), walked_at(800, 30, turn=1)]) == {"walking": 200, "asking": 270}
+
+
+@pytest.mark.parametrize("walking, asking_", [(5, 1), (1, 5), (40, 2), (30, 30)])
+def test_neither_walking_nor_asking_nor_the_crowd_starves_another(walking, asking_, monkeypatch):
+    """The crowd plays 10 frames a chunk: more than the cheap move costs, so that one is due at every chunk's start."""
+    made = SimpleNamespace(frames=0, questions=[], trip_steps=[], goals=[], text=lambda: [])
+    monkeypatch.setattr(goals, "crowds_waits", WAITS)
+    monkeypatch.setattr(goals, "cheapest_turn", lambda *_: goals.Turn(SimpleNamespace(room=room(1), way=SimpleNamespace(price=1)), [], None, [], walking))
+    monkeypatch.setattr(asking, "price", lambda *_: asking_)
+    monkeypatch.setattr(asking, "play", lambda *_: [{"frames": asking_, "frames_without": 0}])
+    moves = {"asks": 0, "walks": 0}
+    def heard(line):
+        moves["walks"] += "NEXT  turn" in line
+    for _ in range(100):
+        made.frames += 10
+        walks = moves["walks"]
+        spent, _ = goals.take_turn(None, Settings(), {}, made, heard, None, None, lambda *_: None)
+        made.frames += spent
+        if spent:
+            made.questions.append(asked_at(made.frames, asking_))
+            moves["asks"] += 1
+        elif moves["walks"] > walks:
+            made.frames += walking
+            made.trip_steps.append(walked_at(made.frames, walking, turn=len(made.trip_steps)))
+    assert min(moves.values()) >= 20
+
+
+def test_the_goal_is_the_one_whose_whole_turn_costs_least(monkeypatch):
+    """One weak save stood near the first goal, and the others who went came from far (Dec 24)."""
+    goal = lambda x, nearest: plan.Goal(room(x), cards.Way(nearest, {AT: stand(0)}, (road(0, x, nearest),)), [], "", None)
+    prices = {room(1): [1] + 9 * [50], room(2): 10 * [5], room(3): []}
+    monkeypatch.setattr(goals, "errand_of", lambda archive, leg, known: leg.after[AT].room)
+    monkeypatch.setattr(goals, "who_goes", lambda archive, settings, leg, errand: [goals.Going(None, price) for price in prices[errand]])
+    made = SimpleNamespace(goals=[goal(3, 0.5), goal(1, 1), goal(2, 5), plan.Goal(room(4), None, [], "no known way", None)], known=[])
+    planned = goals.cheapest_turn(None, None, made)
+    assert (planned.goal.room, planned.cost) == (room(2), 50)
+    assert goals.cheapest_turn(None, None, SimpleNamespace(goals=[goal(3, 0.5)], known=[])) is None
 
 
 LENT, SUPPLY, SHOTS = 60, 100, 3  # a byte that nothing but a loan sets; what the way to the next room takes
@@ -253,7 +317,7 @@ def test_asking_gets_dearer_in_vain_and_cheaper_by_what_it_finds(monkeypatch):
     assert asking.price(archive, []) == float("inf")
 
 
-WAIT = goals.crowds_wait  # before a test stands in for it
+WAITS = goals.crowds_waits  # before a test stands in for it
 
 
 def test_roads_in_a_row_are_one_leg_and_a_lock_its_own():
@@ -307,12 +371,12 @@ def standing(monkeypatch):
     return stand_there
 
 
-def test_the_nearest_go_and_who_is_stronger_than_all_nearer_each_for_its_own_road(standing):
+def test_the_nearest_go_and_who_is_stronger_than_all_nearer_as_seldom_as_their_road_is_dear(standing):
     archive, settings, errand = standing((20, b"dying", (5, 1), 5), (4, b"near", (5, 1), 10), (0, b"far", (5, 3), 80), (8, b"as strong, nearer", (5, 3), 40), (12, b"weak", (5, 2), 50),
                                          (16, b"unarmed", (4, 9), 1), (24, b"strong", (5, 9), 90))
     leg = goals.Leg({AT: stand(1), "9": 5}, {AT: stand(2, 1)}, (road(1, 2),))
     going = goals.who_goes(archive, settings, leg, errand)
-    assert [(one.saver.state, one.price) for one in going] == [(b"near", 10)] * 3 + [(b"as strong, nearer", 40)] * 4 + [(b"strong", 90)] * 3
+    assert [(one.saver.state, one.price) for one in going] == [(b"near", 10)] * 8 + [(b"as strong, nearer", 40)] * 2
     lock = leg._replace(cards=(Card("lock", stand(3), stand(2, 3), {}, {}, {}, 1, 1),))
     assert {one.saver.state for one in goals.who_goes(archive, settings, lock, errand)} == {b"weak"}  # she is at the door already
     assert goals.who_goes(archive, settings, leg._replace(needs={AT: stand(1), "9": 6}), errand) == []
@@ -329,6 +393,35 @@ def test_a_turn_costs_and_gives_what_the_roads_of_those_it_sends_cost(playing, m
     first = sent[0]
     assert [savers for savers, _ in given[:goals.TRIPS]] == [[one.saver] for one in first]
     assert len({most / one.price for (_, most), one in zip(given, first)}) == 1 and all(most >= one.price for (_, most), one in zip(given, first))
+
+
+@pytest.mark.parametrize("kind, kit", [("lock", ("SELECT,B", "")), ("road", ("", "what it brings"))])
+def test_only_at_a_lock_a_trip_presses_what_spends(kind, kit, playing, monkeypatch):
+    explorer, _, chunk = playing(1)
+    kits = set()
+    monkeypatch.setattr(go_explore.facts, "skills", lambda *_: {100: "SELECT,B"})
+    leg = lambda way: goals.Leg({AT: way.needs[AT]}, {AT: way.cards[-1].end}, (Card(kind, way.needs[AT], way.cards[-1].end, {}, {}, {}, 1, 1),))
+    monkeypatch.setattr(goals, "legs", lambda way: [leg(way)])
+    monkeypatch.setattr(goals, "sparing", lambda *_: "what it brings")
+    monkeypatch.setattr(trips, "trip", lambda savers, errand, settings, most, seed: kits.add((settings.skills, settings.spared)) or trips.Trip(1, {}, {}, {}, None, []))
+    monkeypatch.setattr(goals, "who_goes", lambda archive, *_: [goals.Going(goals.saver_of(archive, 0), 1)])
+    chunk(explorer, 0)
+    assert kits == {kit}
+
+
+def test_a_leg_gets_its_own_price_when_those_before_it_ate_the_turn(playing, monkeypatch):
+    """Who came to a red door got 0.1M frames a trip there, what the road had left (Dec 24)."""
+    explorer, _, chunk = playing(1)
+    given, legs = [], goals.legs
+    def all_eaten(savers, errand, settings, most, seed):
+        given.append(most)
+        arrival = savers[0]._replace(place=("scroll", 7, 0, 28, 0), line=bytes([1]))
+        return trips.Trip(1, {trips.Step(savers[0].stand, errand.goal, None, ()): int(most) + 1}, {}, {}, arrival, [])
+    monkeypatch.setattr(goals, "legs", lambda way: legs(way)[:1] * 2)
+    monkeypatch.setattr(goals, "who_goes", lambda archive, *_: [goals.Going(goals.saver_of(archive, 0), 50_000)] * goals.TRIPS)
+    monkeypatch.setattr(trips, "trip", all_eaten)
+    chunk(explorer, 0)
+    assert len(given) == 2 * goals.TRIPS and min(given) == given[-1] == 50_000 < given[0]
 
 
 def test_an_arrival_its_buttons_dont_lead_to_is_refused(playing, monkeypatch):
@@ -382,3 +475,13 @@ def test_a_row_told_by_hand_is_no_asking_of_hers():
     told = facts.Question(1_000, room(0), room(1), {"9": 1}, {}, 5, 1, 5, 0)
     assert asking.last_asked([]) == asking.last_asked([told]) == 0
     assert asking.last_asked([told._replace(at_frames=300, goal=None, left={"tries": 50}), told]) == 300
+
+
+def test_an_answer_that_named_what_is_the_rooms_is_taken_back_and_asked_again():
+    said = facts.Question(0, room(0), room(1), {"919": 1}, {}, 1, 1, 1, 0)
+    wins = [(1, room(1), {"919": (0, 1, 1)}, False), (2, room(1), {"9": (0, 5, 5)}, False)]
+    asked = said._replace(goal=None, lent={}, passes=0, left={"wins": wins, "held_all_along": [], "answered": [room(1), room(2), room(3), room(4)], "tries": 9})
+    others = [said, said._replace(goal=room(2), lent={"9": 5}), said._replace(goal=room(3)), said._replace(goal=room(3), lent={"9": 5}), said._replace(start=room(5), lent={"9": 5}), said._replace(start=room(5), goal=room(4)), asked]
+    left = edges.still_true(asked, others, lambda thing, there: (thing, there) == ("919", room(0)))
+    assert (left["answered"], left["wins"], left["tries"]) == ([room(2), room(3), room(4)], wins[1:], 9)
+    assert edges.still_true(asked, others, lambda *_: False) == asked.left

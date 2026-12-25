@@ -1,14 +1,13 @@
 """Screenshots of saves, and the map background: one screenshot per screen of the dead-reckoned world, laid where its
 camera was. Cached as PNGs next to the facts database (runs/viewer/<run id>/)."""
 import json
-import os
 import threading
 from pathlib import Path
 
 import numpy as np
 
 import facts
-from emulator import Emulator, png
+from emulator import png, switched_on
 from explorers import ROM
 from states import unpack
 import game
@@ -40,7 +39,7 @@ class Pictures:
     """One emulator per process (libretro cores keep globals), shared by the server's threads."""
 
     def __init__(self, cache):
-        self._emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
+        self._emulator = switched_on(ROM)
         self._lock, self._tiles_lock = threading.Lock(), threading.Lock()
         self.cache = Path(cache)
 

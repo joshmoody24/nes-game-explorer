@@ -6,7 +6,7 @@ nothing by luck and plays nothing, so the same facts give the same plan.
 """
 import itertools
 import sys
-from collections import defaultdict
+from collections import Counter, defaultdict
 from typing import NamedTuple
 
 import numpy as np
@@ -31,6 +31,7 @@ class Plan:
     def __init__(self, archive, questions, trip_steps, frames, crowds_frames):
         steps, self.frames = archive.steps, frames
         self.questions, self.trip_steps = questions, trip_steps
+        about_her = [question for question in questions if not any(steps.is_the_rooms(thing, question.start) for thing in question.lent)]
         self.live = np.flatnonzero(archive.active.view())
         if missing := set(self.live.tolist()) - steps.stands.keys():
             raise SystemExit(f"nobody counted what this run's saves did between rooms ({len(missing)} saves unknown): its start was made before Dec 24, make it again")
@@ -38,16 +39,19 @@ class Plan:
         self.stood_in = steps.stood_in
         self.frames_a_try = crowds_frames / max(1, steps.tries.total())
         listed = hoard.entries(archive.hoard_list)
-        self.unlisted = {thing for question in self.questions for thing in question.lent} - set(listed)
-        asked = sorted({thing for question in self.questions for thing in question.lent} & set(listed))
+        self.unlisted = {thing for question in about_her for thing in question.lent} - set(listed)
+        asked = sorted({thing for question in about_her for thing in question.lent} & set(listed))
         self.holds = [{thing: hoard.amount(thing, held[listed.index(thing)]) for thing in asked} for held in archive.holdings.at(self.live).tolist()]
         kinds = defaultdict(dict)  # stand -> the different holdings there, in the order met
         for stand, holds in zip(self.stands, self.holds, strict=True):
             kinds[stand][tuple(holds.items())] = holds
         self.holders = {stand: list(different.values()) for stand, different in kinds.items()}
-        did = [one._replace(gained=one.gained and (one.gained[0], hoard.amount(*one.gained))) for one in steps.did if one.gained is None or one.gained[0] in asked]
-        self.known = list(cards.cards_from(self.questions, trip_steps, did, steps.tries, self.frames_a_try))
-        self.goals = sorted((self._goal(room) for room in sorted({question.goal for question in self.questions if question.opened} - self.stood_in)),
+        did = Counter()
+        for one, times in steps.did.items():
+            if one.gained is None or one.gained[0] in asked:
+                did[one._replace(gained=one.gained and (one.gained[0], hoard.amount(*one.gained)))] += times
+        self.known = list(cards.cards_from(about_her, trip_steps, did, steps.tries, self.frames_a_try))
+        self.goals = sorted((self._goal(room) for room in sorted({question.goal for question in about_her if question.opened} - self.stood_in)),
                             key=lambda goal: goal.way.price if goal.way else float("inf"))
 
     def _goal(self, room):

@@ -1,5 +1,4 @@
 """Metroid: getting into the game and its GameProfile. Generic code reaches Metroid only through PROFILE (game.load)."""
-from emulator import button_mask
 from game import GameProfile
 from metroid.cases import survived
 from metroid.grading import MILESTONES, NAMES, progress, watch
@@ -50,7 +49,7 @@ PROFILE = GameProfile(
     style_mutation=0.3,  # FINDINGS "Evolving button styles"
     long_try_share=0.1,  # pauses (an item jingle, a door) can outlast a normal try
     long_try_factor=4,
-    player_axes={"across": (button_mask("RIGHT"), button_mask("LEFT")), "up and down": (button_mask("A"), 0)},  # A jumps: Metroid's up
+    player_axes={"across": (nes.button_mask("RIGHT"), nes.button_mask("LEFT")), "up and down": (nes.button_mask("A"), 0)},  # A jumps: Metroid's up
     # Worst normal wait for input measured 272 steps (elevators, doors, boss deaths); the ending ignores it 1,504+ (demetroid probe 7cf9553)
     beaten_steps=1000,
     start_every=8,

@@ -11,6 +11,8 @@ import os
 from dataclasses import dataclass
 from typing import Callable
 
+import console as consoles
+
 
 @dataclass(frozen=True)
 class GameProfile:
@@ -83,6 +85,10 @@ class GameProfile:
     names: dict = dataclasses.field(default_factory=dict)
     # A default, as in most games who is dying no longer plays
     alive: Callable = lambda memory: True  # memory -> whether the player lives, where the labels' mode still says play as he dies
+
+    @property
+    def console(self):
+        return consoles.of(self.rom)
 
 
 def unread(rom, start_game, player_axes):

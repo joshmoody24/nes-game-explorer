@@ -41,7 +41,8 @@ from typing import NamedTuple
 
 import numpy as np
 
-from emulator import Emulator, png
+from controls import CONSOLE, FRAMES_PER_STEP, actions, pickable
+from emulator import Emulator, png, switched_on
 from contingency import player_bytes, player_bytes_before_push, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
 from explorers import BEATEN, ROM, SNAPSHOTS, Explorers, FOUND_IN_PLAY, Settings, place_of_state
@@ -52,9 +53,10 @@ import grading
 import held
 from archive import Archive
 import keep
-from listening import NOTHING_SEEN, brings, lasting_holdings, noted
+from listening import NOTHING_SEEN, lasting_holdings, noted
+from news import brings
 import marks
-from nes import first_drift, scroll_place, sprite_look
+from nes import scroll_place
 from places import room_of
 import plan
 import states
@@ -156,7 +158,7 @@ def acquisition_freezes(connection, *runs):
 
 
 def acquired_so_far(connection, *runs):
-    """{byte: what the runs' acquisitions noted of it (listening.brings)}, in order."""
+    """{byte: what the runs' acquisitions noted of it (news.brings)}, in order."""
     acquired = {}
     for run in runs:
         for b, v in connection.execute("SELECT byte, value FROM acquisitions WHERE run = ? ORDER BY rowid", (run,)):
@@ -170,7 +172,7 @@ def confirm_acquisitions(pending, segment, kept, acquired, rows):
     save holding it (its places are old, and an item isn't hoarded yet), so one waits in pending ({(byte, value)}) for
     the first kept save of any later try holding exactly the new value (bits of another item would differ).
     kept: the try's kept saves (finds.Taken);
-    acquired: {byte: what the run acquired of it (listening.brings)}, updated with what's returned.
+    acquired: {byte: what the run acquired of it (news.brings)}, updated with what's returned.
     """
     new = lambda b, v: brings(v, acquired.get(b, NOTHING_SEEN))
     pending |= {(b, v) for b, v in segment.acquired or () if new(b, v)}
@@ -518,7 +520,7 @@ def player_settings(emulator, game_start, settings, find=player_bytes):
     settings = dataclasses.replace(settings, player_bytes=",".join(map(str, found)))
     print(f"player bytes (by contingency): {settings.player_bytes}", flush=True)
     conventions = None
-    if found:
+    if found and CONSOLE.SCROLLS:
         saves = varied_saves(emulator, game_start, np.random.default_rng(1), 150, True)
         x_scrolled, x_decided = x_is_scrolled(emulator, saves, found[0])
         settings = dataclasses.replace(settings, player_x_scrolled=x_scrolled)
@@ -577,13 +579,33 @@ class Milestones:
         return stem.with_suffix(".png")
 
 
+def first_drift(emulator, start, steps=1000):
+    """The first step of random play from start that comes out another way if the game is saved and loaded after every
+    step, or None. Saves leave out when the sound chip's frame interrupt is due (loading counts it from zero again), so
+    in a game that uses it a save's buttons don't lead back to it."""
+    buttons = actions(True)
+    pressed = np.random.default_rng(0).integers(pickable(buttons), size=steps)
+
+    def states(loading):
+        emulator.load(start)
+        for button in pressed:
+            emulator.run(buttons[button], FRAMES_PER_STEP)
+            state = emulator.save()
+            if loading:
+                emulator.load(state)
+            yield state
+
+    unbroken = list(states(loading=False))
+    return next((step for step, state in enumerate(states(loading=True)) if state != unbroken[step]), None)
+
+
 def started(args, settings):
     """The explorer for args, its archive resumed or started, and the first chunk's folder."""
-    emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
+    emulator = switched_on(ROM)
     game_start = GAME.start_game(emulator)
     if not args.resume and (step := first_drift(emulator, game_start)) is not None:
         raise SystemExit(f"{game.current_name()} can't be explored: its play changes when it is saved and loaded (random play differed at "
-                         f"step {step}), so a save's buttons wouldn't lead back to it (nes.first_drift)")
+                         f"step {step}), so a save's buttons wouldn't lead back to it (first_drift)")
     start = Path(args.start_state).read_bytes() if args.start_state else game_start
     # Player bytes and conventions are the game's, read from the start of play whatever --start-state is: from the
     # first shaft, random play barely moves the player or camera and the picks were noise (Dec 3).
@@ -682,7 +704,7 @@ def imported(connection, emulator, settings, archive, source, rows=None):
             continue
         place = GAME.place(position, game_position.scroll_at(settings.game_position, position, scroll), memory, settings)
         if archive.offer(place, state, lasting_holdings(emulator, state, settings), path=archive.routes.add(ROOT, b""), position=position, style=style,
-                         look=sprite_look(memory), copy_kind=GAME.copy_kind(memory, settings)):
+                         look=CONSOLE.sprite_look(memory), copy_kind=GAME.copy_kind(memory, settings)):
             came_from[archive.rows[len(archive.places) - 1]] = row
     lost["beaten by another of them at their place"] = len(asked) - sum(lost.values()) - np.count_nonzero(archive.active.view())
     replay.load_the_rest(connection, source, archive)  # after the saves: it counts them, to know when the judges are asked again
@@ -787,14 +809,16 @@ def explore_chunk(explorer, args, run_dir):
     """One chunk: args' --minutes (or --max-frames, --segments) of exploring from the archive, its facts written at the end."""
     connection, emulator, run, resumed_run, start, archive = (explorer.connection, explorer.emulator, explorer.run, explorer.resumed_run,
                                                                explorer.start, explorer.archive)
-    known_skills = facts.skills(connection, run) if explorer.settings.learn_skills else {}
-    settings = dataclasses.replace(explorer.settings, hoard_list=archive.hoard_list, skills=learned_skills.together(known_skills))
+    policy = policy_of(args)
+    learns = policy.learn_skills or policy.goals
+    known_skills = facts.skills(connection, run) if learns else {}
+    crowds_skills = lambda: learned_skills.together(known_skills) if policy.learn_skills else ""  # with --goals alone only trips and askings press them: the crowd plays as without
+    settings = dataclasses.replace(explorer.settings, hoard_list=archive.hoard_list, skills=crowds_skills())
     probed = archive.in_play is None  # once per run: afterwards the facts and a long-lived archive keep them
     if probed:
         archive.in_play = dict.fromkeys(sorted(changed_while_idle(emulator, start)), 0)
     inherited = inherited_items(connection, run)
     explorer.chunks += 1
-    policy = policy_of(args)
     pin_policy(connection, run, policy)
     noted = facts.outside_pickups(connection, run)
     archive.in_play = (noted or {}) | archive.in_play if probed else noted or archive.in_play
@@ -865,7 +889,7 @@ def explore_chunk(explorer, args, run_dir):
             kept, = take_in(archive, emulator, settings, segment, lambda save: keep_note(save, None))
             return archive.rows[kept.index]
         with explorers.spare() as pool:
-            frames, brought = goals.take_turn(archive, settings, plan.of_run(connection, run, archive),
+            frames, brought = goals.take_turn(archive, settings, known_skills, plan.of_run(connection, run, archive),
                                               lambda line: print(f"goals: {line}", file=sys.stderr, flush=True), pool.map, arrived, journal.of_goals)
         pending |= set(brought)
         journal.taken(frames)
@@ -919,10 +943,10 @@ def explore_chunk(explorer, args, run_dir):
                                                       supplies_stay=policy.supplies_stay, proven_health=policy.proven_health)
                 learned_at = frames
                 journal.hoarding(archive.hoard_list, frames, added)
-                if settings.learn_skills:
+                if learns:
                     known_skills = relearn_skills(archive, explorers, event["asked"], known_skills, np.random.default_rng([args.seed, frames, 1]),
                                                   lambda byte, text: journal.skill(byte, text, frames))
-                    settings = dataclasses.replace(settings, skills=learned_skills.together(known_skills))
+                    settings = dataclasses.replace(settings, skills=crowds_skills())
                     explorers.skills = settings.skills
                 metrics.write(json.dumps({"frames": frames} | event) + "\n")  # run.py drops stdout
             if now - last_log > LOG_EVERY_SECONDS:
