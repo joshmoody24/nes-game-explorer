@@ -50,8 +50,8 @@ def ways_to(targets, module):
     """The imports, inside functions too, by which module comes to each of targets: one way each."""
     ways, reached = [(module,)], {module}
     for way in ways:
-        file = Path(f"{way[-1]}.py")
-        onward = sorted(set(imported(file)) - reached) if file.exists() and way[-1] not in targets else ()
+        files = [file for file in (Path(f"{way[-1]}.py"), Path(way[-1]) / "__init__.py") if file.exists() and way[-1] not in targets]
+        onward = sorted({name for file in files for name in imported(file)} - reached)
         reached.update(onward)
         ways += [(*way, name) for name in onward]
     return [" -> ".join(way) for way in ways if way[-1] in targets]

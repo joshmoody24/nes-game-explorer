@@ -13,9 +13,8 @@ import time
 from contextlib import suppress
 from pathlib import Path
 
-import write_budget
-
-FOLDER = write_budget.HOME / "translated"
+HOME = Path(os.environ.get("EXPLORER_HOME") or Path.home() / "explorer")  # what lies in it, and its cap: write_budget.py
+FOLDER = HOME / "translated"
 SECONDS_A_DAY = 86400
 GENERATOR = [path for path in sorted(Path(__file__).parent.iterdir()) if path.suffix in (".py", ".h", ".cpp")]
 

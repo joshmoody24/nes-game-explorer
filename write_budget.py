@@ -37,6 +37,8 @@ from contextlib import contextmanager, suppress
 from datetime import date, timedelta
 from pathlib import Path
 
+from translated import HOME
+
 GB = 10**9
 DAILY_GB = {"unit": 50, "joshm-thinkpad": 15, "joshm-framework": 0.5}
 SPACE_GB = {"unit": 60, "joshm-thinkpad": 20, "joshm-framework": 5}
@@ -50,7 +52,6 @@ LOCK_SECONDS = 20  # the ledger is held for milliseconds: one that holds it long
 MEMORY_WAIT_SECONDS = 5  # between looks for room in memory
 INSIDE_SECONDS = 20  # that a job waits for others in the same outer job to end: one that just did still counts for a moment
 TURN_SECONDS = 1  # a running job's budget goes unchecked meanwhile
-HOME = Path(os.environ.get("EXPLORER_HOME") or Path.home() / "explorer")
 REFUSED = 75  # exit status of a job tools/capped didn't start (EX_TEMPFAIL: tomorrow it may fit)
 FOLDER = Path(os.environ.get("EXPLORER_WRITES") or Path.home() / ".local/state/nes-explorer/writes")
 
