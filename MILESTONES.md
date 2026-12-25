@@ -177,3 +177,4 @@ GA1 (previous best) killed Ridley at ~5.1B. Kept ~16K live saves v the control's
   - **Repeated the same evening on N1 at 4,088M, a run nothing was built on:** same frozen script, 100M frames, exactly the two bosses, both pointing at the statues.
 - **Dec 24, late evening: Kraid dies in real fights won by a dream.** She found his room and his health byte by herself (blind search over N1's map), and with that byte counted in his room she killed him at full health from N1's own weak saves in 3 of 3 fresh seeds (11.6M to 22.9M frames), walking out alive each time; today's rules and a placebo byte 0 of 3.
   - Not hands-off yet: search and fight were started by a person, the tries were kept to his room, and which bytes make her strong in the dream came from the answer key. (metroid-work/real-kill, kraid-6.mp4)
+  - **The same night Ridley: 3 of 3 seeds** (12.6M to 30.4M frames), the same rule with nothing changed, today's rules and placebo 0 of 3. (ridley-2.mp4)

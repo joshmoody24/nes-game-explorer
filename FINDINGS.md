@@ -14404,3 +14404,9 @@ Asked because 5 missiles, lent without the energy to stand at a red door, got 3 
 ## Kraid killed in 3 of 3 fresh seeds by the dreamt byte, she walks out each time; today's rules and a placebo 0 of 3 (Dec 24, 22:26; tag: repeated, marks first; N1's own weak saves in his room, nothing lent, tries kept to his room, 40M frames an arm; ~/metroid-work/real-kill)
 - Killed at 13.3M, 11.6M and 22.9M frames, out alive with 12 or 13 energy. Never below 81 health by today's rules, 55 by the placebo byte.
 - The byte and the room came from the blind dream search; in that room a place also says how low the byte is. What makes her strong was from the answer key in the dream, not in the fight. Whether a line with 12 energy lives on isn't known.
+
+## Ridley too: killed in 3 of 3 by the byte she dreamt, the same rule unchanged; and Kraid from the whole archive (Dec 24, 22:38; tag: marks first; N1's own saves, full health, nothing lent, tries kept to the boss's room; Ridley one set of 3 seeds; ~/metroid-work/real-kill)
+- **Ridley, 40M frames:** 12.6M, 16.2M, 30.4M frames, out alive each time; today's rules and a placebo byte 0 of 3 each, never under 121 and 115 of 140.
+- **As an option** (`--count-dreamt`, branch real-kill 320a903c, off, reads the dream's rows) from all of N1, tries still in his room: Kraid dead and she out at 17.0M; today's rules not (one seed).
+- **How she lives (one winning Kraid line, by frame):** 92 energy, four hits of 20 in the first 17 s, then 55 s at 12 with 39 more bumps that cost nothing (43 bumps in all). Why they cost nothing isn't known.
+- **Price:** 14,000 to 20,000 live saves in his room instead of 700. **Next wall:** she leaves with 12 to 15 energy; no save has both bosses dead.
