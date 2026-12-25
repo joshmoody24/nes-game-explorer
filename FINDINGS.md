@@ -14674,3 +14674,9 @@ Read: main since 6eaced9e (four commits) and the branch tidy-1 before it lands. 
 ## One question for doors and bosses: as good as today's code after one mend, but silent at the statues (Dec 25, noted 14:47; tag: probes, marks first; ~/metroid-work/simple, jobs 1188, 1197, 1198)
 - **Bosses and the red door, second form:** Kraid's health 3 of 4 clean (once with two needless bytes), Ridley's 4 of 4, 5 missiles 4 of 4 (twice a second line beside it), one false name in 12 ordinary rooms. Today's code on the same dice: 3, 3 and 4 of 4, none false. Missed by the marks, narrowly. The first form missed clearly (its last check gave up too early).
 - **The statues by the door question: missed.** On three starts nobody got into Tourian in 30,000 tries though both kills were lent; on the fourth it named two bytes that are no things.
+
+## Goals on top of dreams: not shown to help, and from N1 not tested at all (Dec 25, noted 15:34; tag: marks first; ~/metroid-work/goals-dreams, branch goals-dreams 192f574e, not landing)
+- **Little game, 5 fresh seeds:** 4 wins with goals, 4 without; sooner in 3 of 5, which a coin does half the time.
+- **N1, 2 seeds: missed.** One seed killed no boss in 770M, the other Ridley only; dreams alone killed both on the same seeds. But no goal got a single try: N1's saves don't say by which room they came, so nobody was on a known way. Why it did worse isn't known; the shared account asked the boss rooms half as often.
+- **The sign on other starts:** the statues' room every time, among 6 to 46 rooms. With nothing lent 0 of 2,416 copies differ, so the false rooms are the game's doing, not noise of ours.
+- A list of every piece and every typed number, with what's measured and what's by feel: ~/metroid-work/simple/PIECES.md.
