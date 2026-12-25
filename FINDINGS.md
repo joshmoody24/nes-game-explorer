@@ -14582,3 +14582,11 @@ Frames until somebody alive stood behind the goal's own red door (looked at ever
 - **Why:** plenty of bytes add up and lead nowhere. It shows what can be raised, not what's worth raising. Mother Brain is hit about once in 1,000 short tries, so any test on random play is nearly blind there.
 - **The door's hits counted in the place:** through in 2 of 3, a wrong byte 1 of 3, plain 0 of 3 (hand-picked start): leans.
 - **Come back to it** with a learned missile action (she must hit oftener first), or as the order in which dreams ask.
+
+## On the free line into Tourian with both bosses really dead; the way there came from her own dream (Dec 25, 08:34; tag: first look, one seed, one history, marks first; ~/metroid-work/after-kill, job 1096)
+- **The save:** 5.20G frames after N1 (467M into stretch 7), in Tourian, 30 energy, 28 of 170 missiles, 5 tanks, both statues raised, no Ice. 56,573 steps, 62.9 minutes of game, replayed from power-on to the same memory byte for byte.
+- **The place, from the sign:** each kill's byte lent in 449 cells changed play in the statues' room and nowhere else (Kraid's in 3 of 5 copies, Ridley's 4 of 5; 20 of 20 placebo bytes silent). 26 seconds, 12.7M frames.
+- **The way:** the run's own map from 1,592 replayed lines, 52 steps; saves with both kills got a quarter of ALL tries (a real cap), nearest first. First in Brinstar at 292M, at the statues at 330M with 7 energy; back out to gather, into Tourian at 467M.
+- **Beside it, the same quarter without the aim** (Ice holders given a quarter too): 15,295 saves with both kills, none in Brinstar in 975M. One pair, other seeds: a hint, no proof.
+- **Still by hand:** the health and kill bytes, the even quarters, nearest-first, --odd-tries. Not by hand: the place, the map, Ice.
+- **No rule found Ice by itself:** the item list also holds counts and the pickup order, so every order of pickups is a kind of its own (154 kinds).
