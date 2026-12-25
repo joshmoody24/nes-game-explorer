@@ -885,8 +885,7 @@ def explore_chunk(explorer, args, run_dir):
         def arrived(segment, played):
             nonlocal frames
             frames = played
-            kept, = take_in(archive, emulator, settings, segment, lambda save: keep_note(save, None))
-            return archive.rows[kept.index]
+            return [archive.rows[save.index] for save in take_in(archive, emulator, settings, segment, lambda save: keep_note(save, None))]
         with explorers.spare() as pool:
             frames, brought = goals.take_turn(archive, settings, known_skills, plan.of_run(connection, run, archive),
                                               lambda line: print(f"goals: {line}", file=sys.stderr, flush=True), pool.map, arrived, journal.of_goals)

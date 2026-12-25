@@ -469,6 +469,28 @@ def test_a_run_that_was_beaten_goes_on(playing):
     assert ("beaten",) in archive.steps.stood_in and facts.trip_steps(connection, 1)
 
 
+@pytest.mark.parametrize("before", [False, True], ids=["the first", "one that no longer passes is there"])
+def test_a_game_won_on_a_trip_ends_the_run(before, playing, monkeypatch, tmp_path):
+    """As the crowd's does (keep_note): under its own place, which run.py looks for, however many trips of the leg won and whoever beat the game before."""
+    explorer, connection, chunk = playing(1)
+    archive = explorer.archive
+    if before:
+        assert archive.offer(("beaten",), archive.state(0), archive.holdings[0], 0, path=archive.paths[0], position=(0, 0))
+    legs_walked = []
+    def won(savers, errand, settings, most, seed):
+        legs_walked.append(seed[:2])
+        saver = savers[0]._replace(place=("beaten",), line=b"")
+        return trips.Trip(1, {trips.Step(saver.stand, errand.goal, None, ()): FRAMES}, {}, {}, saver, [])
+    monkeypatch.setattr(trips, "trip", won)
+    chunk(explorer, 0)
+    outcome = json.loads(connection.execute("SELECT outcome FROM runs WHERE id = 1").fetchone()[0])
+    walked = facts.trip_steps(connection, 1)
+    assert len(set(legs_walked)) == 1 and sum(step.frames for step in walked) == goals.TRIPS * FRAMES and not any(step.found or step.times for step in walked)
+    wins = facts.beaten_rows(connection, 1)
+    assert outcome["goal passed"] != before and len(wins) == 1  # no better than the one before, it isn't kept, as the crowd's wouldn't be
+    assert not any(places.is_arrival(place) and place[3] == ("beaten",) for place in archive.index)
+
+
 def test_what_was_asked_and_walked_is_in_a_runs_compact_facts(playing, tmp_path):
     explorer, connection, chunk = playing(1)
     chunk(explorer, 0)

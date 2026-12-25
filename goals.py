@@ -23,7 +23,7 @@ import roads
 import trips
 import workers
 from cards import AT
-from explorers import GAME, Segment
+from explorers import BEATEN, GAME, Segment
 from stand import Stand
 
 TRIPS = 10  # begun afresh a leg. In the pretend game 10 were enough 40 times of 40, but there only the strongest arrival went on (four-tiers, Dec 24)
@@ -59,7 +59,7 @@ class Leg(NamedTuple):
 def take_turn(archive, settings, spends, made, say, map_, arrived, note):
     """
     Lets the crowd play on, asks, or walks the cheapest way, by what each costs. spends: {byte: the skill that spends it, "" or None} (learned_skills.py). made: the plan.Plan of now. say(line); arrived(segment, frames): keeps one arrival, its frames counted from the
-    turn's start; note(table, row, frames): keeps a row of "trip_steps" (facts.TripStep) or "questions" (facts.Question) as {column: value}. Returns (frames played, what was picked up on the way).
+    turn's start, and gives its row, none if the archive has a better one; note(table, row, frames): keeps a row of "trip_steps" (facts.TripStep) or "questions" (facts.Question) as {column: value}. Returns (frames played, what was picked up on the way).
     """
     for line in made.text():
         say(line)
@@ -97,7 +97,8 @@ def take_turn(archive, settings, spends, made, say, map_, arrived, note):
         came = [really_played(archive, trip, say) for trip in map_(play, going, [(turn, number, k) for k in range(TRIPS)])]
         before, spent = spent, spent + sum(sum(trip.frames.values()) for trip in came)
         acquired |= {pair for trip in came for pair in trip.acquired}
-        found = [arrived(segment_of(archive, settings, trip.arrival, (turn, number * TRIPS + k), archive.steps.stood_in), spent) for k, trip in enumerate(came) if trip.arrival]
+        kept = [(trip.arrival.place, arrived(segment_of(archive, settings, trip.arrival, (turn, number * TRIPS + k), archive.steps.stood_in), spent)) for k, trip in enumerate(came) if trip.arrival]
+        found = [row for place, rows in kept if place != BEATEN for row in rows]
         frames, worked, brought = (sum((Counter(told) for told in tolds), Counter()) for tolds in ([trip.frames for trip in came], [trip.worked for trip in came], [trip.brought for trip in came]))
         of = lambda counted, step: sorted((what, times) for (one, what), times in counted.items() if one == step)
         for step in sorted(frames, key=str):
@@ -105,6 +106,9 @@ def take_turn(archive, settings, spends, made, say, map_, arrived, note):
                                                        "found": found if step.goal == errand.goal else [], "why": why}, spent)
         say(f"  {said(leg)}: {len(found)} of {TRIPS} trips got there, {plan.millions(spent - before)} frames, {sum(trip.tries for trip in came):,} tries, "
             f"from {', '.join(plan.said_room(room) for room in dict.fromkeys(places.room_of(one.saver.place) for one in going))}")
+        if any(place == BEATEN for place, _ in kept):
+            say("  the game was beaten on the way: the turn ends")
+            break
         if not found:
             break
     return spent, acquired
@@ -245,8 +249,8 @@ def same_again(archive, saver):
 
 
 def segment_of(archive, settings, saver, number, stood_in):
-    """The arrival as a try's find (finds.take_in): in a room nobody has stood in at its real place, else at one of its own."""
+    """The arrival as a try's find (finds.take_in): in a room nobody has stood in, or where the game is beaten, at its real place, else at one of its own."""
     room = places.room_of(saver.place)
-    place = places.arrival(*number, room) if room in stood_in else saver.place
+    place = places.arrival(*number, room) if room in stood_in and saver.place != BEATEN else saver.place
     find = ((place, saver.kind), (saver.state, archive.path_length(saver.start) + len(saver.line), saver.held, saver.position, saver.look))
     return Segment(saver.start, [find], len(saver.line) * controls.FRAMES_PER_STEP, [], saver.line, style=saver.style, hoard_list=settings.hoard_list)

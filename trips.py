@@ -15,7 +15,7 @@ import keep
 import workers
 from archive import Archive
 from choice import Choice
-from explorers import GAME, explore
+from explorers import BEATEN, GAME, explore
 from finds import take_in
 from listening import Experience
 import marks
@@ -91,7 +91,7 @@ class Trip(NamedTuple):
     frames: dict  # Step -> those of its tries
     brought: dict  # (Step, how much more of what it was to gain than the save the trip set out with) -> how many tries
     worked: dict  # (Step, the supplies the strongest arrived with) -> how many tries
-    arrival: Saver | None  # the strongest of the first try that got there
+    arrival: Saver | None  # the strongest of the first try that got there, or that beat the game, wherever it was to go
     acquired: list  # (byte, value) picked up on the way (explorers.Segment)
 
 
@@ -156,8 +156,8 @@ def trip(savers, errand, settings, most, seed):
     standing = {i: stand(i) for i in world.starts}
     start = nearest = min(near for near, *_ in standing.values())
     pace = 1  # how many times what the way should take it takes so far, when somebody last got nearer: being stuck since says nothing about the way behind
-    tries, turns, spent, frames, worked, brought, acquired, arrived = 0, Counter(), Counter(), Counter(), Counter(), Counter(), set(), []
-    while not arrived and (not tries or sum(frames.values()) < most):  # one at least: a turn that tried nothing would leave no row and be taken again for ever
+    tries, turns, spent, frames, worked, brought, acquired, arrived, won = 0, Counter(), Counter(), Counter(), Counter(), Counter(), set(), [], []
+    while not (arrived or won) and (not tries or sum(frames.values()) < most):  # one at least: a turn that tried nothing would leave no row and be taken again for ever
         standing = {i: one for i, one in standing.items() if archive.active[i]}
         if not standing:  # what pushed the last one out can't go on itself
             break
@@ -172,6 +172,7 @@ def trip(savers, errand, settings, most, seed):
         i = int(rng.choice(here, p=weights / weights.sum()))
         told = jiggled(errand.roads.buttons(place, settings.steps_per_segment * GAME.long_try_factor), rng) if place in errand.roads.near and rng.random() < 0.5 else None
         finds, segment = world.one_try(i, rng, told or None)
+        won = [find.index for find in finds if archive.places[find.index] == BEATEN]  # no room, and nobody is alive in it
         room, step = room_of(place), steps[i]
         came = {find.index: find for find in finds if GAME.alive(find.memory) and not archive.respawned[find.index] and stands(errand, room, room_of(archive.places[find.index]), archive.holdings[find.index])}
         cost = segment.frames + len(came) * marks.STANDS_FRAMES
@@ -190,7 +191,7 @@ def trip(savers, errand, settings, most, seed):
             nearest, pace = now, max(1, sum(frames.values()) / (start - now))
         if did or arrived:  # who got to the goal past the next room has done this step too
             worked[step, supplies(held(max(did or arrived, key=lambda i: strength(held(i), settings, errand))), settings)] += 1
-    best = max(arrived, key=lambda i: strength(archive.holdings[i], settings, errand), default=None)
+    best = max(won or arrived, key=lambda i: strength(archive.holdings[i], settings, errand), default=None)
     return Trip(tries, dict(frames), dict(brought), dict(worked), None if best is None else world.saver(best, archive.state(best)), sorted(acquired))
 
 

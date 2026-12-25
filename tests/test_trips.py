@@ -87,6 +87,23 @@ def test_a_trip_whose_last_save_is_pushed_out_by_one_that_cant_go_on_ends(corrid
     assert came.arrival is None and came.tries == 1 and sum(came.frames.values()) >= 100
 
 
+@pytest.mark.parametrize("room_after", [("beaten",), room(7)], ids=["won", "elsewhere"])
+def test_a_game_won_on_the_way_comes_home_whatever_the_trip_was_for(corridor, monkeypatch, room_after):
+    """The ending is no room of the errand, and nobody is alive in it: such a save was dropped with the trip's world."""
+    def one_try(world, i, rng, told=None):
+        archive, k = world.archive, len(world.archive.places)
+        archive.offer(room_after, b"the end -1", (0,), i, path=archive.routes.add(archive.paths[i], b"ab"), position=(0, 0))
+        world._note(k, world.starts[i])
+        return [SimpleNamespace(index=k, state=archive.state(k), memory=archive.state(k))], SimpleNamespace(frames=100, acquired=[])
+    monkeypatch.setattr(trips.World, "one_try", one_try)
+    came = walk([saver(0, 5, start=8)], errand(needs=((0, 5),)), most=100)
+    assert came.worked == {} and came.tries == 1
+    if room_after == ("beaten",):
+        assert (came.arrival.place, came.arrival.state, came.arrival.start, came.arrival.line) == (room_after, b"the end -1", 8, b"ab")
+    else:
+        assert came.arrival is None
+
+
 def test_a_trip_without_frames_still_tries_once_and_leaves_a_row(corridor):
     assert walk([saver(0, 5)], errand(), most=-1).tries == 1
 
