@@ -96,7 +96,11 @@ def test_who_went_on_past_a_goal_ends_it(monkeypatch):
     world = World(monkeypatch, (stand(2, 1),))
     toward = world.toward(Goal(held, room(1), room(1), held))
     toward.kept(*world.add(stand(2, 1)))
-    assert not toward.done  # he came from there, without the win
+    toward.kept(*world.add(stand(2, 1), dead=1))
+    assert not toward.done  # he came from there, but won only here
+    world.dying.add(len(world.places))
+    toward.kept(*world.add(stand(1, 2), dead=1))
+    assert not toward.done
     toward.kept(*world.add(stand(2, 1), dead=1))
     assert toward.done
 

@@ -39,4 +39,4 @@ def test_a_dear_question_is_saved_up_for_and_nothing_is_ever_owed():
 @pytest.mark.parametrize("nothing_to_ask", ["dreams", "questions"])
 def test_who_has_nothing_to_ask_leaves_all_to_the_other(nothing_to_ask):
     had, _ = played({"dreams": 10, "questions": 40} | {nothing_to_ask: math.inf}, 100)
-    assert had.pop(nothing_to_ask) == 0 and sum(had.values()) >= 4900
+    assert had.pop(nothing_to_ask) == 0 and sum(had.values()) >= 4000  # one question a chunk

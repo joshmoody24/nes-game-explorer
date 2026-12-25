@@ -42,7 +42,7 @@ def test_generic_code_never_imports_a_game():
     assert {str(path): games for path in GENERIC if (games := GAMES & set(imported(path)))} == {}
 
 
-ASKS_BY = {"asking": {"edges"}, "weak": {"dreams"}}  # a run asks in throwaway copies, through these alone
+ASKS_BY = {"asking": {"edges"}, "weak": {"dreams"}, "signs": {"dreams"}}  # a run asks in throwaway copies, through these alone
 
 
 @pytest.mark.parametrize("module", CORE)

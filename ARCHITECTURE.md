@@ -36,7 +36,8 @@ True of the commit it sits in: whoever moves a decision changes this page with i
 | `moment.py` | what a planner may do with a game: press, read memory, change it, ask where the player is | places' layout, saves, who asks |
 | `weak.py` | with `--dream`, at a chunk's start: which byte set low lets a room's saves change something for good (a boss's health), asked in throwaway copies; saves there are then kept by how low it is | the facts, the emulator's memory map |
 | `goals.py` | with `--goals`: what the run knows of and hasn't done, who can go on to it, and who gets the next try, the crowd or a goal | the facts, the emulator's memory map |
-| `asking.py` | with `--goals`, at a chunk's start: when asking what a lock needs (`edges.py`) is due, and that it goes on from the run's own rows | who goes there |
+| `signs.py` | with both, once a save has won what a dream named: which rooms play differently with it lent | who goes there |
+| `asking.py` | the one account of what `--goals` and `--dream` ask in throwaway copies, and who asks next; what a lock needs (`edges.py`) | who goes there |
 | `console.py` | which console a game is for (its file's ending), and what a console's module must answer: `nes.py` and `pocket.py`, a made-up one that shows what isn't the NES's | the games |
 | `emulator.py`, `controls.py`, `looks.py` | playing the console: its core, its buttons, its screen | places, saves |
 | `translated/` | playing a ROM faster: its own code, turned into machine code | what a game is; whether it is there changes no state *(tested)* |
@@ -70,7 +71,7 @@ Nobody is sent anywhere. All play is the crowd's, but one try in three begins at
 2. **Who can go on?** Saves that hold it and stand on a known way (`goals.ways_to`, over what `steps.py` noted of who went where). Those the fewest steps away get the most tries.
 3. **Who gets the next try?** `goals.Shares`: a third goes to the goals, the rest to the crowd. The goals divide theirs by how many tries each has had since those last brought something new: that evens out the tries since news, so somebody who comes nearer to a goal than anyone with the same items brings it more; goals that lead nowhere aren't starved by it. If the only goal is a mistake, it keeps the third for good.
 4. **Who isn't pushed out?** In the rooms between, a place also says who holds what the goal needs (`Settings.asked`).
-5. **Who names the need?** Asking (`asking.py`, `edges.py`, `dreams.py`): throwaway copies are lent things, to see what gets them out of a room beside unknown ground. Only the answer comes back, never a state. Bosses: `weak.py`. Both ask from one account (`asking.account`): none asks before the tries have played twice the frames asked so far.
+5. **Who names the need?** Asking (`asking.py`, `edges.py`, `dreams.py`): throwaway copies are lent things, to see what gets them out of a room beside unknown ground. Only the answer comes back, never a state. Bosses: `weak.py`. Where a win matters: `signs.py`. All ask from one account (`asking.take_turns`), which holds one frame for every two the tries play and never goes below nothing; who has had the fewest goes first, and is saved up for.
 
 What each goal got and how long it has waited is in the facts' table `goals`.
 

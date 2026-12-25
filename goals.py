@@ -98,7 +98,7 @@ class Toward(Choice):
         on a way won't do: there are so many that a goal nobody could do took over a quarter of the tries for good (FINDINGS, Dec 25)."""
         self.done = self.done or self.goal.done_by(room_of(self.archive.places[i]), memory) and lives_on(self.archive.state(i))
         stand = self.archive.steps.stands.get(i)
-        if stand and stand.came_from == self.goal.room and has(memory, self.goal.holds):  # he went on from there: held to the goal, he would have to go back
+        if stand and stand.came_from == self.goal.room and has(memory, self.goal.holds) and self.was_brought():  # he went on from there: held to the goal, he would have to go back
             self.done = True
         if stand not in self.ways or not has(memory, self.goal.needs):
             return False
@@ -108,6 +108,11 @@ class Toward(Choice):
             self.nearest[items] = steps
             return True
         return False
+
+    def was_brought(self):
+        """Whether anybody was ever kept in its room with what it asks for there."""
+        asked = {hoard.byte(thing) for thing, _ in self.goal.holds}
+        return any(stand.room == self.goal.room and asked <= {hoard.byte(entry) for entry, _ in items} for stand, items in self.archive.steps.seen)
 
     def drawable(self):
         self.steps = {i: steps for i, steps in self.steps.items() if self.archive.active[i]}

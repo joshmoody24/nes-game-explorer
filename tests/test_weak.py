@@ -186,7 +186,7 @@ def test_a_run_that_dreams_between_chunks_goes_on_and_replays(chunks, tmp_path):
     levelled = [sum(isinstance(place[-1], tuple) for place in live_places(chunks(number))) for number in range(3)]  # resuming checks the live fingerprint against the replay's
     assert levelled[0] == 0 < levelled[1] < levelled[2]
     connection = facts.connect(tmp_path / "facts.sqlite")
-    assert 90 <= facts.own_crowds_frames(connection, 1) / facts.frames_a_try(connection, 1) < 100  # tries: 30 a chunk and those still queued
+    assert 90 <= facts.tries_frames(connection, 1) / facts.frames_a_try(connection, 1) < 100  # tries: 30 a chunk and those still queued
 
 
 def test_a_name_that_falls_takes_its_levelled_saves_with_it(chunks, monkeypatch):
