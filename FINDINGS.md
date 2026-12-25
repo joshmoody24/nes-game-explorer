@@ -14445,3 +14445,13 @@ Asked because 5 missiles, lent without the energy to stand at a red door, got 3 
   So the question is asked of the room: what those who held it no longer hold when they come into it is never a need there, isn't lent there, and an answer that named it is taken back and asked again (`steps.is_the_rooms`). It takes at least five such crossings.
 - **With `--goals` alone, actions are learned for trips and askings only**; the crowd plays as without.
 - **The tiny game with a door of ten shots can't test fetching:** random buttons don't put ten shots into a door within one try, so nothing was named (1,350 tries at the right room) and no trip set out. With six shots and boxes of one shot the same: 0 turns in 28M and 25M frames. With slow drawing its door's room also takes the name of the room behind it, and nobody asks at all.
+
+## Straight to the door: a trip that never presses what spends its missiles (Dec 24, night; metroid-work/fetch/MARKS.md D-F; tag: repeated on fresh seeds, but one start, one door, told)
+
+- **Told the red doors, from P1 at 583M, the plan picks nothing up:** its ten savers hold 5 to 10 missiles already. Each turn paid three times what the plan would pay (45M frames), six seeds:
+  arrived at the door with 5 missiles 3 of 60 trips before, 8 of 60 now; the door opened in 0 of 6 seeds before, 3 of 6 now (true cell, alive 3 s later). Of the three seeds played after the change was made: 1 v 4 of 30, 0 v 2 doors.
+- **What changed:** on the way she never presses the learned action that spends what the trip is to bring (`goals.sparing`, `skills.spared`); at a lock she may. From nine savers, 300 tries each, 3 to 57% ended with fewer missiles before, none now. So pressing single buttons less, by counts, had nothing left to mend and wasn't built.
+- **Each leg is paid its own price at least.** The road ate the whole turn and who came to the door got 0.1M frames there. Keeping the door's share back from the road was worse: it left the road 2.3M of 15M on N1.
+- **Told nothing she still opens nothing:** P1 (252M frames): three true needs, two turns of 12 and 13M frames, 0 of 20 arrived. N1 at 1,098M (186M frames): one turn of 2.3M, for a need of byte 60 that nobody has looked up. Askings took half of the frames in both. Both were paid by the kept-back share; not played again since.
+- **What is in the way now is the price of the road:** those who arrived took 1.7 to 5.0M frames, foretold 0.9 to 1.6M; told nothing a trip got 1.2M.
+- Fetching wasn't needed here, so where the crowd's missiles come from is still open.
