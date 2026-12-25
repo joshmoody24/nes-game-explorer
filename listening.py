@@ -2,6 +2,8 @@
 Whether the game listens to the buttons: a freeze, the item it was for, a game that waits for START, and the end; and whether a refill
 lasts. Each is found by playing on from a copy of the moment, which costs frames.
 """
+from collections import defaultdict
+
 import numpy as np
 
 from controls import FRAMES_PER_STEP
@@ -45,6 +47,14 @@ class Experience:
         # Rooms where a try ended ignoring input and the game listened again (an elevator, a jingle): beaten isn't checked there
         # again. Checking every quiet try end cost 27-36% of the time from saves near an elevator or a pickup.
         self.waits_end = set()
+        # For effects.py: bytes seen climbing by the same amount again and again, and of each byte that fell so how often it did as well by itself, and how
+        # often she did it. What mostly falls by itself is asked about less and less, never not at all.
+        self.climbs, self.answers = set(), defaultdict(lambda: [0, 0])
+
+    def worth_asking(self, byte):
+        """The chance to play a moment again to learn whether byte falls by what she does."""
+        by_itself, by_her = self.answers[byte]
+        return (by_her + 1) / (by_itself + 1)
 
 
 def watched_freeze(waiting, frozen_since, frozen_at, step, frozen_now, candidates, memory):

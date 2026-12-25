@@ -9,6 +9,7 @@ better. The main process keeps an append-only log of (place, visit) updates: wor
 import atexit
 import dataclasses
 import functools
+import itertools
 from collections import deque
 import cProfile
 import os
@@ -22,6 +23,7 @@ import numpy as np
 
 from controls import FRAMES_PER_STEP, actions, pickable
 from emulator import BUTTONS, TURBO, Emulator, button_mask
+import effects
 import hoard
 import game_position
 from keep import Visit, beats
@@ -61,6 +63,7 @@ class Settings:
     game_position: str = ""
     odd_tries: bool = False  # half the tries drop their line's habits: half of those hold one random button, half draw at even odds; a find still inherits the line's
     learn_skills: bool = False  # what spends a proven supply is learned (learned_skills.py), and tries may press it as one button (drawn_try)
+    keep_going: bool = False  # a try keeps the button that brings something about, and lasts longer for it (effects.py)
     skills: str = ""  # the skills learned so far (skills.py)
     levels: str = ""  # "x,y:byte ...": in that room of the run's map a place also says how low that byte is, so that a hit isn't thrown away for the shots it cost
 
@@ -145,9 +148,9 @@ def pressing(styles):
     return dict(zip(buttons, still.T))
 
 
-def drawn_try(rng, odds, settings):
+def drawn_try(rng, odds, settings, holds_on=lambda: False):
     """(how many steps a try takes, what it presses at each, a generator that is sent the memory before it). Half of the tries press by their line's odds;
-    the other half by one of the ways the settings add, each as often."""
+    the other half by one of the ways the settings add, each as often. holds_on: held_and_drawn's."""
     button = rng.choice(len(odds), p=odds)
     # Go-Explore's random exploration repeats the previous action most of the time, so it makes sustained moves (a full jump, a run across a room)
     # instead of jittering in place. Each try lowers it by a random amount up to GAME.repeat_spread, so some tries jitter: tapping a button many
@@ -160,18 +163,18 @@ def drawn_try(rng, odds, settings):
     if way != "habits":
         odds = np.full(len(odds), 1 / len(odds))
         button = rng.choice(len(odds))
-    presses = held_and_drawn(rng, odds, button, 1 if way == "one button held" else stay, skills.read(settings.skills) if way == "skills" else ())
+    presses = held_and_drawn(rng, odds, button, 1 if way == "one button held" else stay, skills.read(settings.skills) if way == "skills" else (), holds_on)
     next(presses)
     return steps, presses
 
 
-def held_and_drawn(rng, odds, button, stay, known=()):
-    """A button at each step: the last one again with chance stay, else one drawn by odds. With skills known, half of the buttons drawn carry one, which is
-    pressed again and again for as long as the button is held, each time to its end."""
+def held_and_drawn(rng, odds, button, stay, known=(), holds_on=lambda: False):
+    """A button at each step: the last one again with chance stay or because it holds_on(), else one drawn by odds. With skills known, half of the buttons
+    drawn carry one, which is pressed again and again for as long as the button is held, each time to its end."""
     drawn = lambda: known[rng.integers(len(known))] if known and rng.random() < 0.5 else None
     skill, memory = drawn(), (yield)
     while True:
-        if rng.random() > stay:
+        if rng.random() > stay and not holds_on():
             button, skill = rng.choice(len(odds), p=odds), drawn()
         for press in skills.pressed(skill, button, memory) if skill else (button,):
             memory = yield press
@@ -210,14 +213,16 @@ def explore(emulator, rng, settings, known, experience, start, start_state, star
     choices = pickable(buttons)
     inherited = np.zeros(choices) if start_style is None else np.resize(style_values(start_style), choices)
     style = inherited + rng.normal(0, GAME.style_mutation, choices)
-    steps, presses = drawn_try(rng, odds_of(style), settings) if told is None else told_try(told)
+    hers = hoarded | among(player_indices(settings.player_bytes), len(start_memory))
+    doing = effects.Effects(emulator, start_state, start_memory, hers, experience, rng) if settings.keep_going else effects.Unwatched()
+    steps, presses = drawn_try(rng, odds_of(style), settings, doing.holds_on) if told is None else told_try(told)
     stale = 0
     idle_steps = 0
     assert start_position is not None or settings.place_grain == 1, "only a BLOCK-wide place stands for an exact position (--place-grain)"
     position = start_position if start_position is not None else position_of(start_place, emulator.scroll(start_state))
     camera = game_position.followed(settings, emulator, start_state, position, anchors)
     pressed = bytearray()
-    for step in range(steps):
+    for step in itertools.takewhile(lambda step: doing.lasts(step, steps), itertools.count()):
         press = presses.send(start_memory if previous_memory is None else previous_memory)
         if idle_steps >= GAME.idle_steps and presses_start(idle_steps, pickups.waiting, step - pickups.frozen_since):  # see the idle check below
             press = len(buttons) - 1
@@ -238,6 +243,7 @@ def explore(emulator, rng, settings, known, experience, start, start_state, star
             fresh = changed if changed_before is not None else np.arange(len(full_memory))  # the first step's bytes all count
             pickups.step(emulator, state, step, changed, fresh, full_memory)
             items.step(emulator, state, step, changed)
+        doing.step(state, full_memory, np.flatnonzero(full_memory != start_memory) if changed is None else changed)
         previous_memory = full_memory
         watched = watching(watched, GAME.watch(full_memory))
         for name, test in unmet.items():
@@ -269,7 +275,7 @@ def explore(emulator, rng, settings, known, experience, start, start_state, star
     won, frames = beaten_at_end(emulator, state, room_of(place), changed, died, experience)
     if won:
         found[BEATEN, GAME.copy_kind(emulator.view(state), settings)] = [(state, start_path_length + step + 1, GAME.holdings(emulator.view(state), settings), tuple(camera.position))]
-    probe_frames = pickups.probe_frames + items.probe_frames + refills.probe_frames + frames
+    probe_frames = pickups.probe_frames + items.probe_frames + refills.probe_frames + doing.probe_frames + frames
     segment = Segment(start, found, (step + 1) * FRAMES_PER_STEP + probe_frames, gaps, bytes(pressed),
                       died, np.asarray(style, np.float16).tobytes())
     segment.anchors = camera.new_anchors

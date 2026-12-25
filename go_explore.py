@@ -711,6 +711,7 @@ class Policy:
     odd_tries: bool
     learn_skills: bool
     goals: bool
+    keep_going: bool
     keep_saves: int
     keep_rule: str = keep.RULE  # older runs pinned older rules (keep.rule_of)
 
