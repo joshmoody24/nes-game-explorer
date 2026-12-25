@@ -13,8 +13,7 @@ import places
 import weak
 import workers
 from emulator import Emulator
-from facts import Dream
-from stand import Stand
+from facts import Dream, Sign
 from supplies import even_odds
 from tests.test_tiny import LINE, ENDING, press
 from tiny import build
@@ -24,56 +23,106 @@ HERE, BESIDE, FAR = ("room", 1, 0), ("room", 1, 1), ("room", 5, 5)
 HEALTH, OTHER, FLAGS = 7, 8, 9
 
 
-def dreamt(room, byte, mark, tried=0, frames=0):
-    return Dream(0, room, tried, ((byte, ((mark, 7),), 7, 40),), frames)
+def dreamt(room, byte, *marks):
+    return Dream(0, room, ((byte, tuple((mark, 7) for mark in marks), 7, 40),), 0)
 
 
 def places_of(asked, *flags):
-    """What is beside HERE's place, for a save with the byte at 3 whose FLAGS byte holds each of these."""
-    settings, place = explorers.Settings(levels=weak.levels(asked)), ("scroll", 1, 0, 24, 3)
+    """What is beside HERE's place, for a save with the health at 3 and OTHER at 4 whose FLAGS byte holds each of these."""
+    settings, place = explorers.Settings(levels=weak.levels(asked, {})), ("scroll", 1, 0, 24, 3)
     memory = np.zeros(10, np.uint8)
-    memory[HEALTH] = 3
+    memory[HEALTH], memory[OTHER] = 3, 4
     return [explorers.with_level(place, memory + np.eye(10, dtype=np.uint8)[FLAGS] * flag, settings)[len(place):] for flag in flags]
+
+
+KRAID, RIDLEY = (FLAGS, 1, 1), (FLAGS, 2, 2)
 
 
 def test_a_boss_counts_for_each_save_he_still_lives_for():
     """Kraid dead in one line and Ridley in another switched both off for everybody (audit, Dec 25)."""
-    KRAID, RIDLEY = 1, 2
-    asked = [dreamt(HERE, HEALTH, (FLAGS, KRAID, KRAID)), dreamt(BESIDE, OTHER, (FLAGS, RIDLEY, RIDLEY))]
-    assert places_of(asked, 0, KRAID, RIDLEY, KRAID | RIDLEY) == [((3,),), (), ((3,),), ()]
-    assert [room for room, *_ in weak.levels(asked)] == [HERE, BESIDE]
+    asked = [dreamt(HERE, HEALTH, KRAID), dreamt(BESIDE, OTHER, RIDLEY)]
+    assert places_of(asked, 0, 1, 2, 3) == [((HEALTH, 3),), (), ((HEALTH, 3),), ()]
+    assert [room for room, *_ in weak.levels(asked, {})] == [HERE, BESIDE]
 
 
-def test_what_two_far_rooms_name_alike_is_no_event_of_either():
-    same = (FLAGS, 1, 1)
-    assert len(weak.levels([dreamt(HERE, HEALTH, same), dreamt(BESIDE, HEALTH, same)])) == 2
-    assert weak.levels([dreamt(HERE, HEALTH, same), dreamt(FAR, HEALTH, same)]) == ()
+def test_two_bosses_of_a_room_count_one_after_the_other():
+    """Each beside the other, their healths would multiply the room's places."""
+    asked = [dreamt(HERE, HEALTH, KRAID), dreamt(HERE, HEALTH, KRAID), dreamt(HERE, OTHER, RIDLEY)]
+    assert places_of(asked, 0, 1, 3) == [((HEALTH, 3),), ((OTHER, 4),), ()]
 
 
-def test_a_room_is_asked_once_it_was_played_for_as_long_as_asking_costs():
-    begun = {Stand(HERE, None): 100, Stand(FAR, None): 1}
-    archive = SimpleNamespace(steps=SimpleNamespace(tries=begun))
-    enough = weak.a_room() / 100
-    assert weak.due(archive, [], enough) == {HERE: 100} and weak.due(archive, [], enough * .99) == {}
-    assert weak.due(archive, [dreamt(HERE, HEALTH, (FLAGS, 1, 1), tried=50, frames=weak.a_room())], enough) == {}
+def test_bytes_that_leave_the_same_are_one_boss():
+    asked = [dreamt(HERE, HEALTH, KRAID), dreamt(HERE, OTHER, KRAID), dreamt(HERE, OTHER, KRAID)]
+    assert [byte for _, byte, _ in weak.levels(asked, {})] == [OTHER]
+
+
+def named(asked):
+    return {room for rooms in weak.of_a_place(asked).values() for room in rooms}
+
+
+def test_what_rooms_everywhere_name_alike_is_no_event_of_any():
+    far = [("room", 10 * k, 5) for k in range(3)]
+    assert named([dreamt(room, HEALTH, KRAID) for room in far]) == set()
+    assert named([dreamt(HERE, HEALTH, KRAID), dreamt(BESIDE, HEALTH, KRAID)]) == {HERE, BESIDE}
+
+
+def test_one_false_name_far_away_costs_a_boss_nothing():
+    """It removed him for good (dream-round1.md, 2)."""
+    assert HERE in named([dreamt(HERE, HEALTH, KRAID), dreamt(FAR, OTHER, KRAID)])
+    assert named([dreamt(HERE, HEALTH, KRAID)] * 2 + [dreamt(FAR, OTHER, KRAID)]) == {HERE}
+
+
+def test_a_change_is_an_item_once_a_few_rooms_answer_to_it_or_a_save_won_it_in_play():
+    asked, told = [dreamt(HERE, HEALTH, KRAID)], lambda *differ: [Sign(0, KRAID, 300, n, 0) for n in differ]
+    certain = lambda signs, lasting=(): weak.item_bytes(weak.sure(asked, signs, lasting))
+    assert certain(told(0)) == certain(told(78)) == certain([]) == ()
+    assert certain(told(1)) == certain(told(0, 2, 0)) == certain([], {FLAGS}) == (FLAGS,)
+    assert certain(told(1, 0, 0)) == ()
+    assert weak.sure([dreamt(HERE, HEALTH, KRAID)] + [dreamt(FAR, HEALTH, KRAID)] * 2, told(1), ()).get(KRAID) == {FAR}
+
+
+def test_rooms_are_asked_oddest_first_and_again_and_again():
+    odd, asked = {HERE: 9, BESIDE: 5, FAR: 1}, []
+    for _ in range(9):
+        asked.append(Dream(0, weak.next_rooms(odd, asked)[0], (), 0))
+    assert [dream.room for dream in asked[:3]] == [HERE, HERE, BESIDE]
+    assert [sum(dream.room == room for dream in asked) for room in odd] == [4, 3, 2]
+
+
+def test_a_bosss_room_is_odd_by_what_no_other_holds():
+    plain, boss = np.zeros((4, 10), np.uint8), np.zeros((4, 10), np.uint8)
+    boss[:3, HEALTH], plain[0, OTHER] = 6, 6
+    assert weak.oddness({HERE: boss, BESIDE: boss, FAR: plain}) == {HERE: 1, BESIDE: 1, FAR: 0}
+
+
+def test_a_full_archive_spares_the_saves_furthest_along_with_a_boss():
+    """Trimmed to half, one of five saves at health 1 was left (dream-round1.md, 3)."""
+    healths = [9, 9, 9, 9, 9, 9, 1, 2, 9, 9]
+    archive = SimpleNamespace(hoard_list=f"{FLAGS}&1,{FLAGS}&2", places=[("scroll", 1, 0, 24, 3, (HEALTH, health)) for health in healths], holdings=[(0, 0)] * 9 + [(1, 0)])
+    rank = {i: (1 / (1 + i), i) for i in range(10)}
+    assert weak.furthest(archive, rank, ((HERE, HEALTH, (KRAID,)),), 4) == {6, 7, 9}
+    assert weak.furthest(archive, rank, (), 4) == set()
 
 
 @pytest.fixture
 def chunks(tmp_path, monkeypatch):
     """Plays a chunk of one run from power-on, each in an explorer of its own: its archive. After the first, every room has been dreamt in."""
     monkeypatch.setattr(go_explore, "RUNS", tmp_path)
-    monkeypatch.setattr(weak, "take_turn", lambda *_: [])
+    monkeypatch.setattr(weak, "take_turn", lambda *_: weak.Turn([], []))
 
-    def play(number):
+    def play(number, forget=False):
         args, settings = go_explore.parse_arguments(["test", "--facts", str(tmp_path / "facts.sqlite"), "--seed", str(number), "--workers", "1", "--segments", "30", "--chunk", str(number), "--dream", *(["--resume", "1"] if number else [])])
         explorer, run_dir = go_explore.started(args, settings)
+        if forget:
+            with explorer.connection as connection:
+                connection.execute("DELETE FROM dreams")
         go_explore.explore_chunk(explorer, args, run_dir)
         if not number:
             with explorer.connection as connection:
                 for k, room in enumerate({places.room_of(place) for place in live_places(explorer.archive)}):
                     ENERGY = 106  # any byte that stands still will do; each with a mark of its own that no save has
                     found = [[ENERGY, [[[2000 + k, 1, 255], 7]], 7, 60]]
-                    connection.execute("INSERT INTO dreams (run, chunk, at_frames, room, tried, found, frames) VALUES (1, 0, 0, ?, 1, ?, 1)", (json.dumps(room), json.dumps(found)))
+                    connection.execute("INSERT INTO dreams (run, chunk, at_frames, room, found, frames) VALUES (1, 0, 0, ?, ?, 1)", (json.dumps(room), json.dumps(found)))
         return explorer.archive
     return play
 
@@ -85,6 +134,13 @@ def live_places(archive):
 def test_a_run_that_dreams_between_chunks_goes_on_and_replays(chunks):
     levelled = [sum(isinstance(place[-1], tuple) for place in live_places(chunks(number))) for number in range(3)]  # resuming checks the live fingerprint against the replay's
     assert levelled[0] == 0 < levelled[1] < levelled[2]
+
+
+def test_a_name_that_falls_takes_its_levelled_saves_with_it(chunks):
+    """They stayed for ever, with 17% of the choice (dream-round1.md, 2)."""
+    levelled = lambda *how: sum(explorers.level_of(place) is not None for place in live_places(chunks(*how)))
+    levelled(0)
+    assert levelled(1) > 0 == levelled(2, True) == levelled(3)
 
 
 def test_a_boss_out_of_reach_is_named_by_what_his_death_leaves(tmp_path, monkeypatch):

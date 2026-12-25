@@ -45,7 +45,7 @@ from controls import CONSOLE, FRAMES_PER_STEP, actions, pickable
 from emulator import Emulator, png, switched_on
 from contingency import player_bytes, player_bytes_before_push, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
-from explorers import BEATEN, ROM, SNAPSHOTS, Explorers, FOUND_IN_PLAY, Settings, place_of_state
+from explorers import BEATEN, ROM, SNAPSHOTS, Explorers, FOUND_IN_PLAY, Settings, level_of, place_of_state, with_level
 import game
 import game_position
 import goals
@@ -110,17 +110,21 @@ def productive(times_chosen, children):
     return [((1 + c) / (1 + t), i) for i, (t, c) in enumerate(zip(times_chosen, children))]
 
 
-def trim(archive, budget):
-    """Prunes the live saves past budget, the least productive first (kept_within). A policy, not the
+def trim(archive, budget, bosses=()):
+    """Prunes the live saves past budget, the least productive first (kept_within), but for those furthest along with one of bosses (weak.furthest). A policy, not the
     keep rule: its retirements go to the facts like any other, and a replay does them again (replay.py)."""
     live = np.flatnonzero(archive.active.view()).tolist()
     places = [archive.places[i] for i in live]
     attention = archive.attention
     rank = productive([attention.times_chosen[i] for i in live], [attention.children[i] for i in live])
-    kept = kept_within(places, budget, rank)
+    spared = weak.furthest(archive, dict(zip(live, rank)), bosses, int(budget * SPARED))
+    kept = kept_within(places, budget, [None if i in spared else r for i, r in zip(live, rank)])
     for k, i in enumerate(live):
         if k not in kept:
             archive.prune(i)
+
+
+SPARED = 1 / 16  # of the live saves, for all bosses together
 
 
 class Cap:
@@ -130,7 +134,7 @@ class Cap:
 
     def __init__(self, archive, policy):
         self.archive, self.budget = archive, policy.keep_saves
-        self.bar = self.budget
+        self.bar, self.bosses = self.budget, ()
         self.live, self.made = math.inf, 0  # live saves at the last count, and the saves made by then
 
     def hold(self):
@@ -139,7 +143,7 @@ class Cap:
             return
         self.count()
         if self.live > most:
-            trim(self.archive, self.budget)
+            trim(self.archive, self.budget, self.bosses)
             self.count()
             self.bar = max(self.budget, self.live)
 
@@ -245,7 +249,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--supplies-stay", action="store_true", help="temporary: a supply proven while it was on the hoard list (supplies.Evidence) stays on it when kept saves refill it more than half as often as they spend it, until trying it says otherwise")
     parser.add_argument("--item-age", action="store_true", help="temporary: to a save holding an item that nobody had brought to its room before, its place counts as found only then, not when anybody first stood there (choice.place_age)")
     parser.add_argument("--goals", action="store_true", help="temporary: at each chunk's start the run plans the cheapest way to a place somebody knows of and nobody has stood in, and lets the crowd play on, asks what a lock needs or walks it by trips (goals.py)")
-    parser.add_argument("--dream", action="store_true", help="temporary: at a chunk's start the run asks rooms, in throwaway copies, which byte set low lets a try change something for good that never changed (weak.py), and from then on keeps saves there by how low it is; and a byte that saves only ever gain counts as an item, also when no pickup's freeze vouches for it: a door opened for good (hoard.lasting)")
+    parser.add_argument("--dream", action="store_true", help="temporary: at a chunk's start the run asks rooms, in throwaway copies, which byte set low lets a try change something for good that never changed (weak.py), and from then on keeps saves there by how low it is; what it changes for good counts as an item once that is sure (weak.sure)")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts")
     parser.add_argument("--keep-saves", type=int, default=KEEP_SAVES, help="live saves kept at most (Cap): past it, the least valuable are pruned during the run")
     parser.add_argument("--fork", action="store_true", help="a throwaway fork (suite.py): small facts, no checkpoints or furthest save")
@@ -390,13 +394,12 @@ def leaving(old, new, tally, acquired=()):
             f"{[hoard.why_not_listed(tally, b) for b in alarming]}; all leaving: {left}" if alarming else f"bytes leaving the hoard list: {left}")
 
 
-def items_with(inherited, tally, freezes, in_play, lasting_changes=False):
-    """A run's item bytes, ascending: its own (hoard.item_bytes; lasting_changes: and hoard.lasting) and those inherited from its parent run
+def items_with(inherited, tally, freezes, in_play, won=()):
+    """A run's item bytes, ascending: its own (hoard.item_bytes), what wins over bosses leave (won: weak.item_bytes) and those inherited from its parent run
     (inherited_items)."""
     if tally is None or not tally["steps"]:
         return sorted(inherited)
-    lasting = hoard.lasting(tally, [b for b, since in in_play.items() if since == 0]) if lasting_changes else set()
-    return sorted(set(hoard.item_bytes(tally, freezes, in_play)) | lasting | set(inherited))
+    return sorted(set(hoard.item_bytes(tally, freezes, in_play)) | set(won) | set(inherited))
 
 
 def inherited_items(connection, run):
@@ -424,7 +427,7 @@ def changed_while_idle(emulator, state):
     return changed
 
 
-def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play, inherited, rng=None, proven_stays=False, supplies_stay=False, proven_health=False, lasting_changes=False):
+def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play, inherited, rng=None, proven_stays=False, supplies_stay=False, proven_health=False, won=()):
     """Relearns which bytes to hoard from the tally (hoard.learn), the item bytes among them (items_with).
     proven_stays: every byte that moves both ways in
     small steps is judged, and what the judge says outranks its counts. supplies_stay: only what the counts list is judged, and what is
@@ -433,7 +436,7 @@ def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_p
     resync from a rebuilt log. Returns the settings, what happened (for the metrics log) and the values
     adopt_hoarded read (None: unchanged)."""
     started = time.perf_counter()
-    items = items_with(inherited, archive.tally, freezes, in_play, lasting_changes)
+    items = items_with(inherited, archive.tally, freezes, in_play, won)
     junk, proven, staying, asked = (), None, set(), set()
     if archive.tally is not None and archive.tally["steps"]:
         # Acquired bytes too unless they're items: counters a pickup raised passed unjudged (audit Dec 16: N2's 1337, 1349, 1350).
@@ -814,6 +817,32 @@ BUILT_IN = frozenset({"freeze_items", "value_off", "prefer_young", "judge_moment
 BUILT_IN_UNNAMED = frozenset({"freeze_items", "value_off", "prefer_young"})
 
 
+DREAMS = 1 / 4  # of a chunk's time
+
+
+def dream(archive, settings, journal, emulator, before, args, goes_on):
+    """--dream's turn at a chunk's start (weak.py): (settings with what it knows now, the bytes that are items by it, the frames played). before: the run's Dreams and Signs."""
+    say, frames = lambda line: print(f"DREAM {line}", file=sys.stderr, flush=True), 0
+    with workers.pool(args.workers) as pool:
+        turn = weak.take_turn(archive, before[0], args.workers, args.seed, pool.map, goes_on, say)
+    known = {"dreams": before[0], "signs": before[1]}
+    for table, rows, kind in ("dreams", turn.dreams, facts.Dream), ("signs", turn.signs, facts.Sign):
+        for row in rows:
+            frames += row["frames"]
+            journal.of_goals(table, row, frames)
+            known[table].append(kind(journal.frames(frames), *row.values()))
+    clocks = [byte for byte, since in archive.in_play.items() if since == 0]
+    certain = weak.sure(known["dreams"], known["signs"], hoard.lasting(archive.tally, clocks) if archive.tally is not None and archive.tally["steps"] else ())
+    settings = dataclasses.replace(settings, levels=weak.levels(known["dreams"], certain))
+    outdated = [i for i in np.flatnonzero(archive.active.view()).tolist() if level_of(archive.places[i])
+                and with_level(archive.places[i][:-1], emulator.memory(archive.state(i)), settings) != archive.places[i]]
+    for i in outdated:
+        archive.prune(i)
+    journal.taken(0)  # as its other prunes before the first try (replay.py)
+    say(f"levels: {' '.join(f'{room[1]},{room[2]}:{byte}' for room, byte, _ in settings.levels)}; items: {sorted(certain)}; pruned, their level fell: {len(outdated)}")
+    return settings, weak.item_bytes(certain), frames
+
+
 def explore_chunk(explorer, args, run_dir):
     """One chunk: args' --minutes (or --max-frames, --segments) of exploring from the archive, its facts written at the end."""
     connection, emulator, run, resumed_run, start, archive = (explorer.connection, explorer.emulator, explorer.run, explorer.resumed_run,
@@ -836,7 +865,6 @@ def explore_chunk(explorer, args, run_dir):
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume), came_from=explorer.came_from)
     cap, forgetting = Cap(archive, policy), Forgetting(archive)
     cap.hold()
-    dreamt = facts.dreams(connection, run) if policy.dream else []
     journal.taken(0)  # stamped at the chunk's start, before its saves: a replay prunes them again (replay.py)
     held_before, held_said = (None, []) if args.fork else held.begun(connection, run, archive, explorer.kills)
     if probed:
@@ -845,16 +873,11 @@ def explore_chunk(explorer, args, run_dir):
     frames = 0
     gaps = []
     tries_finished = 0
+    began, won = time.perf_counter(), ()  # won: bytes that hold what wins over bosses leave, for sure
     if policy.dream:
-        with workers.pool(args.workers) as pool:
-            rows = weak.take_turn(archive, dreamt, facts.crowds_frames(connection, run) / max(1, archive.steps.tries.total()), args.seed, pool.map,
-                                  lambda line: print(f"DREAM {line}", file=sys.stderr, flush=True))
-        for row in rows:
-            frames += row["frames"]
-            journal.of_goals("dreams", row, frames)
-            dreamt.append(facts.Dream(journal.frames(frames), *row.values()))
-        settings = dataclasses.replace(settings, levels=weak.levels(dreamt))
-        print(f"DREAM levels: {' '.join(f'{room[1]},{room[2]}:{byte}' for room, byte, _ in settings.levels)}", file=sys.stderr, flush=True)
+        goes_on = lambda played: time.perf_counter() - began < args.minutes * 60 * DREAMS and (not args.max_frames or played < args.max_frames * DREAMS)
+        settings, won, frames = dream(archive, settings, journal, emulator, (facts.dreams(connection, run), facts.signs(connection, run)), args, goes_on)
+        cap.bosses = settings.levels
     explorers = Explorers(args.workers, settings, args.seed)
 
     # Each worker's queued tries (a try's start may be retired while the worker explores from it). With PREFETCH tasks each worker holds, it
@@ -872,7 +895,7 @@ def explore_chunk(explorer, args, run_dir):
 
     started = last_log = time.perf_counter()
     learned_at = -math.inf  # at once: a resumed archive's supplies are from the last chunk's list
-    deadline = started + args.minutes * 60
+    deadline = began + args.minutes * 60
     grader, milestones = grading.Grader(args.stop_when, archive, emulator), Milestones(run_dir, emulator)
     def metrics_line(now):
         return {"seconds": round(now - started, 1), "frames": frames, "places": len(archive.index),
@@ -942,7 +965,7 @@ def explore_chunk(explorer, args, run_dir):
                 if outside:
                     in_play |= dict.fromkeys(outside, journal.frames(frames))
                     journal.outside(outside, journal.frames(frames))
-                if (confirmed or outside) and (hoard.item_listing(archive.tally, items_with(inherited, archive.tally, freezes, in_play, policy.dream))
+                if (confirmed or outside) and (hoard.item_listing(archive.tally, items_with(inherited, archive.tally, freezes, in_play, won))
                                                != hoard.item_entries_listed(archive.hoard_list)):
                     learned_at = -math.inf  # a new item byte, or one found to count, counts at once
                 journal.tried(number, segment.start, chosen_at, worker_index, frames, sum(save.new for save in kept), segment.died, found_something(archive, kept))
@@ -959,7 +982,7 @@ def explore_chunk(explorer, args, run_dir):
             if frames - learned_at > max(LEARN_KEEP_EVERY_FRAMES, GAME.learn_keep_frames_per_save * len(archive.index)):
                 settings, event, added = relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play=in_play, inherited=inherited,
                                                       rng=np.random.default_rng(frames), proven_stays=policy.proven_stays,
-                                                      supplies_stay=policy.supplies_stay, proven_health=policy.proven_health, lasting_changes=policy.dream)
+                                                      supplies_stay=policy.supplies_stay, proven_health=policy.proven_health, won=won)
                 learned_at = frames
                 journal.hoarding(archive.hoard_list, frames, added)
                 if learns:

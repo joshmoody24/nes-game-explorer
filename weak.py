@@ -18,6 +18,7 @@ import game
 import hoard
 import workers
 from controls import FRAMES_PER_STEP, actions
+from explorers import level_of
 from listening import probe_input
 from places import SCREEN, room_of
 from reckoning import Reckoning, camera_move
@@ -262,6 +263,30 @@ def levels(asked, certain):
             stood_for[room] |= own
             chosen.append((room, byte, tuple(sorted(own))))
     return tuple(chosen)
+
+
+def item_bytes(certain):
+    """The bytes that saves gain by the marks of certain (sure): one that a win clears isn't more of anything."""
+    return tuple(sorted({byte for byte, _, now in certain if now}))
+
+
+def furthest(archive, rank, bosses, most):
+    """The live saves furthest along with each of bosses (Settings.levels), most in all: half of each one's share to those that won what he leaves, if that is an item, half to those
+    he has the least health against. The productive first among equals. rank: {save: how productive it is}."""
+    if not bosses:
+        return set()
+    share, listed = most // (2 * len(bosses)), list(enumerate(hoard.entries(archive.hoard_list)))
+    low = defaultdict(list)
+    for i in rank:
+        if level := level_of(archive.places[i]):
+            low[room_of(archive.places[i]), level[0]].append(i)
+    spared = set()
+    for room, byte, marks in bosses:
+        left = [k for k, entry in listed if "&" in entry and any(hoard.byte(entry) == at and hoard.mask(entry) & now for at, _, now in marks)]
+        winners = [i for i in rank if any(archive.holdings[i][k] for k in left)] if left else []
+        spared |= set(sorted(winners, key=rank.get, reverse=True)[:share])
+        spared |= set(sorted(low[room, byte], key=lambda i: (level_of(archive.places[i])[1], *(-part for part in rank[i])))[:share])
+    return spared
 
 
 class Turn(NamedTuple):
