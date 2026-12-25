@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from multiprocessing import get_context
 
 import numpy as np
+import zstandard as zstd
 
 from controls import FRAMES_PER_STEP, actions, pickable
 from emulator import BUTTONS, TURBO, Emulator, button_mask
@@ -325,7 +326,17 @@ def worker(connection, settings, seed, index):
             profile.disable()
             if done % 100 == 0:
                 profile.dump_stats(os.environ["EXPLORER_PROFILE"])
-        connection.send(segment)
+        connection.send_bytes(squeezed(segment))
+
+
+def squeezed(segment):
+    """A Segment as it goes through the pipe. The states a try finds are nearly alike: 62 KB raw at F4, more than the pipe takes at once, so
+    the main process waited for the rest of each."""
+    return zstd.ZstdCompressor(level=1).compress(pickle.dumps(segment, pickle.HIGHEST_PROTOCOL))
+
+
+def unsqueezed(sent):
+    return pickle.loads(zstd.ZstdDecompressor().decompress(sent))
 
 
 UPDATES_PER_TASK = 50_000
@@ -403,7 +414,7 @@ class Explorers:
 
     def finished(self):
         """Blocks until at least one worker is done. Returns [(worker index, Segment)]."""
-        results = [(ready.data, ready.fileobj.recv()) for ready, _ in self._listening.select()]
+        results = [(ready.data, unsqueezed(ready.fileobj.recv_bytes())) for ready, _ in self._listening.select()]
         for worker_index, _ in results:
             self._done(worker_index)
         return results
