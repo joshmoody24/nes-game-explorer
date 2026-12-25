@@ -14322,3 +14322,57 @@ Asked because 5 missiles, lent without the energy to stand at a red door, got 3 
 - **A need that isn't hers:** at N1 she named byte 919 at two red doors, where missiles are needed. It lies in the room's own objects, most likely the door's hits left (not looked up).
 - Seed 32, played on past its end, went through the red door to 1,-11 at 604M: a door she had named at once with the right need, but the save's whole line is the crowd's tries, none a trip's.
 - A start for a long fork, cut from a longer run's facts: anchors, the hoard tally and outside pickups must be cut too. One run was thrown away for that.
+
+
+## Nothing told, twice more: true doors named, no door reached; bets priced by what bets cost (Dec 24; tag: first look, two seeds, one start that everything here was built on; branch goals-door 8d9463be; ~/metroid-work/to-the-door/MARKS.md)
+- **A step nobody ever did was as cheap as one done a thousand times.** At P1's 635M: roads never done from there cost the crowd 0.16M to 4.7M frames a success afterwards, priced 0.05 to 1.5M; now 0.35 to 1.8M (cards.bets: the crowd's frames at
+  such steps by how many came true). Picking up energy or missiles where it was only done from another way in: 0 of 211 came true in 409M frames, priced 0.05M, now 3.5M. The first turn then set out from saves that held everything.
+- **Not cured:** picking up that was done once still costs as much as a road (energy 0.48M a time in truth, roads 0.03M, medians).
+- **Two runs of 462M and 495M frames: 0 doors, 0 of 40 trips there**, two turns each. The race's three runs that were told the doors opened in a third turn of 86-120M; here that turn never came: asking took 42% of the frames, came first each time (23-42M against 44-125M) and starts the wait anew.
+- **The missile action:** refused by bad luck of the dice: other draws pass 11 of 12, and 12 of 12 with four times the check. Two forks of one start drew the same dice (mended). In these two runs once refused, once learned. The hand-written rule scores 9 times luck, the learned one 3 to 4: it waits eight steps first.
+- **The eight known walls, seed 21:** the true need at all eight, the three known false names again. Its amounts can be too high (architecture/dreams-amounts.md), so this dreams.py isn't on main.
+
+## The tiny game: a whole NES game of our own, played from power-on to its ending (Dec 24; tag: first look; branch tiny-game, `tiny/README.md`)
+- **A run could stop as "won" with no boss dead.** Seed 1's first whole run did, at 15M frames. She stood halfway over a ledge, where only DOWN did anything, and a shot was flying. `listening.beaten` pressed only RIGHT and LEFT+A, so the game looked
+  deaf. Mended: before a win counts, each direction, A and B are pressed alone (`takes_a_button`). Every win since (33 of 33 with bosses in it) had both dead when its buttons were pressed again from power-on.
+- **What stops the explorer is boss health.** Games won within 30M frames, by how many shots the first boss takes (the second takes one more; the same three seeds, the 5-shot door in all):
+
+| shots boss 1 takes | plain, won of 3 | `--goals`, won of 3 |
+|---|---|---|
+| 1 | 3 | 2 |
+| 2 | 2 | 1 |
+| 3 | 1 | 0 |
+| 5 | 0 | 0 |
+
+  - Why: of 941 saves kept in the boss rooms of two runs at 5, not one held a boss with a scratch. A save that hit the boss has spent shots, and nothing says what it got for them, so it loses its place to one that hasn't. So a boss must fall within one try. It is Kraid's trouble in small.
+- **At 1, ten fresh seeds each, at most 60M frames: plain won 10 of 10 (10 to 32M frames, 49 to 151 s on 4 cores), `--goals` 10 of 10 (10 to 37M).** That is what the slow test plays.
+- **`--goals` helped nowhere here: it asks, seldom names, hardly ever walks, never arrives.** Of the ten runs above all asked, 3 named a goal, 1 walked, no trip arrived. Two reasons:
+  - Its goals are rooms nobody has stood in. Here the crowd soon stands in all twelve; what is left (a boss to kill, a door inside a known room) is no goal it can name.
+  - The goals it did name don't exist: rooms above or below the map's edge, one behind "139 of byte 509", a byte of the console's stack.
+  - A dearer door (8 or 11 shots, three seeds each) wasn't named either: asked about three times in all, nobody got out.
+  - No action was learned: `--goals` leaves that to `--learn-skills`. With both, three more seeds won 3 of 3 (21 to 36M frames), but the learner always said "too few rooms to say" of shots: twelve rooms are too few for it.
+- **The map drifts when a room takes longer than a frame to draw.** With the picture off, the scroll registers hold where the game draws. Read then, each crossing to the left added 16 px (up: not measured). Such runs count 14 to 28 rooms; with quick drawing (`SLOW_DRAWING=0`) all three counted 12, the truth. Not mended: it
+  would change every run. First step: while the picture is off, keep the last scroll.
+- Not checked: whether Metroid or Zelda draw over a frame's end this way; whether drift or the ending's mend changes anything in them; other sizes of the game.
+
+## Goals v plain to the first red door: 3 of 3 v 1 of 3 once the start's deaths were marked, too close to call; the same people without a plan 0 of 3 (Dec 24, afternoon; tag: first look, one start everything was tuned on (P1 583M), doors told, second try on the same seeds, 450M frames; ~/metroid-work/goals-race)
+- **goals-2:** 280M, 382M, 281M; **plain:** 385M, no, no; the first go of goals, with 117 old deaths taken for roads: 327M, no, no. 382M v 385M lies inside the 8M between looks, plain also opened a third door by 351M that the event didn't count, and plain had no button action.
+- **few** (the plan's own people, frames and moments, no plan, the action in a sixth of tries): 0 of 3. So it points to the road, not to a few strong saves in a small world.
+- **Who is sent:** the nearest, plus whoever is stronger than all who are nearer; each trip is paid from where its save stands. 8 of 12 arrive v 5 of 12, by the mark kept.
+- **Seeds 14-16 cancelled, figures unread:** no answer would have changed what we do; goals are judged in the long run.
+- **Every fork of a run from before Dec 24 needs its second deaths marked.** A turn's later, bigger pieces (86M to 120M) each start afresh while the crowd stands still: open.
+
+## A weak boss can be dreamt, and the dream finds his health by itself at Kraid; what the kill is good for isn't shown (Dec 24, afternoon; tag: marks first, random-byte controls, pictures; P1 at 5,234M and OR3 at 1,280M; the boss rooms were picked with the answer key; ~/metroid-work/boss-dream)
+- **Weak:** his health at 1, she strong: Kraid 171 of 1,000 tries of 800 frames, Ridley 399 (224 of those die unaided); as she is 29 and 58; left alone or another byte at 1: 0. Super strong alone: 0 of 300 long tries at each.
+- **Which byte?** Every byte alone set to 1, 15 tries each, about 60M frames a room. Sign of a win: a byte that never once changed in the whole run changes and stays, she plays on, and the same copy without buttons doesn't show it. **Kraid: his health only, in both runs** (400 new tries: 17% and 14%, next byte 2% and 4%). Ridley: his health and 4 glitches (missed by one). At 15 tries it misses him about 1 time in 3.
+- **Missed:** health by watching what she hurts (rank 1,852 and 4,381 of 12,414); the dial of wildness (a handful of kills at every setting, halving gave no steady answer).
+- **For good:** after leaving the room exactly two bytes stay changed at both bosses: the true kill flag and the missile room.
+- **Worth: not shown.** Lending the bytes makes the statues at the bridge blink at once, but nobody crosses more often than with placebo bytes (2 v 5 of 20,000).
+
+## Finding the player: the buttons make a short list, a push picks from it; right in 369 of 372 draws where today's way gets 153 (Dec 24, 16:30; tag: marks first, mix frozen before 31 new pools of 300 saves; Metroid, Zelda, Mario; ~/metroid-work/poke-race)
+- **The mix:** every byte with at least two thirds of the best button score is pushed by 8 in 32 throwaway copies, nothing pressed; the byte most others follow is hers. Costs about 30,000 frames.
+- **Named the true byte** (x, y): Metroid 66, 66 of 66; Zelda 60, 60 of 60; Mario 60, 57 of 60. contingency.py: 25, 36; 0, 56; 8, 28; the push alone 66, 64; 42, 42; 59, 49. Many of contingency's others are good copies: at a looser bar, added afterwards, its x is always fine and only Mario's height is a real fault.
+- **What a run gains today:** only Mario's height. Runs look once with one seed, where Metroid is right already.
+- **It finds x and y within a screen, not which screen:** that stays with the finder, which has no answer in the first seconds, can be wrong on young Metroid runs, and crashes on today's main.
+- Two thirds is a typed number (0.6 to 0.7 much the same, 0.8 breaks Metroid's x); draws from one pool aren't independent; all three games were known. **In the code since Dec 24, evening (fcffb17e, Josh's yes):** `contingency.player_bytes`. New Zelda runs go by 112, 132 (were 591, 132), Mario's by 134, 206 (were 134, 2); Metroid's 782, 781 as before, refA and refB unchanged. Ties now go to the best button score; that changes none of the right-draw counts on the tuning pools (the fresh pools were not scored again) at two thirds.
+- **Older runs go on by their own bytes.** Runs of run.py (Z1, S1, F1) had noted none: every chunk searched anew, so with the new way a resumed Zelda run would have placed 562 of 960 saves as before and Mario's 48 of 1,343. Now a run notes its bytes and goes by them; one from before without a note is searched the old way (`player_bytes_before_push`): all of 960 and 1,343 fit. refcheck.py has no Zelda or Mario run; what each game's new and older runs go by is held by tests/test_contingency.py.

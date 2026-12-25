@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 GENERIC = [*Path(".").glob("*.py"), *Path("viewer").glob("*.py")]
-GAMES = {folder.parent.name for folder in Path(".").glob("*/cases.py")}
+GAMES = {folder.parent.name for folder in Path(".").glob("*/__init__.py") if "PROFILE = " in folder.read_text()}
 TOOLS = {"asked", "dreams", "edges", "fork", "known_starts", "lanes", "links", "pack_facts", "played", "playthrough", "ratchets", "refcheck", "run", "run_progress", "starts", "suite", "suite_fork", "trial", "trial_fork", "verdict", "wall", "write_budget", "checks", "viewer"}
 CORE = sorted({path.stem for path in Path(".").glob("*.py")} - TOOLS)
 MUST_NOT_KNOW = {

@@ -213,13 +213,13 @@ def test_the_game_is_beaten_when_start_never_gets_it_listening():
 
 class TakesOnly:
     """A made-up game, as much of an emulator as listening.beaten uses: a clock that runs unless paused (or hung: never)
-    and shows in the picture, and of all the buttons only those in `takes` do anything (START pauses, RIGHT walks).
+    and shows in the picture, and of all the buttons only those in `takes` do anything (START pauses, any other walks).
     Clock and position fill 8 bytes each: a few bytes apart is still a frozen game (the game profile's frozen_diff)."""
     CLOCK, X, PAUSED = slice(0, 8), slice(8, 16), 16
 
     def __init__(self, *takes, hung=False):
         from controls import button_mask
-        self.start, self.right = (button_mask(b) if b in takes else 0 for b in ("START", "RIGHT"))
+        self.start, self.walks = (button_mask(*(b for b in takes if (b == "START") == pauses)) for pauses in (True, False))
         self.ram, self.hung = np.zeros(17, np.uint8), hung
 
     def load(self, state):
@@ -242,7 +242,7 @@ class TakesOnly:
             self.ram[self.PAUSED] ^= 1
         if not self.ram[self.PAUSED] and not self.hung:
             self.ram[self.CLOCK] += np.uint8(frames % 256)
-            self.ram[self.X] += np.uint8(bool(buttons & self.right))
+            self.ram[self.X] += np.uint8(bool(buttons & self.walks))
 
 
 def test_a_game_that_takes_start_is_not_beaten_though_the_directions_do_nothing():
@@ -253,6 +253,13 @@ def test_a_game_that_takes_start_is_not_beaten_though_the_directions_do_nothing(
     assert beaten(TakesOnly(), state)[0]  # the ending: nothing is taken
     assert not beaten(TakesOnly("START"), state)[0]
     assert not beaten(TakesOnly("RIGHT"), state)[0] and not beaten(TakesOnly("START", "RIGHT"), state)[0]
+
+
+@pytest.mark.parametrize("button", ["UP", "DOWN", "A", "B"])
+def test_a_game_that_takes_only_one_other_button_is_not_beaten(button):
+    """The tiny game, Dec 24: halfway over a ledge she could only go DOWN, a shot flew by, and the run stopped as won, no boss dead."""
+    from listening import beaten
+    assert not beaten(TakesOnly(button), bytes(17))[0]
 
 
 def test_a_game_that_hangs_is_not_beaten():

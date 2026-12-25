@@ -10,6 +10,12 @@ from controls import FRAMES_PER_STEP, actions
 import game
 
 GAME = game.current()
+RAM, STACK = 2048, slice(0x100, 0x200)  # cartridge memory isn't searched
+# Share of the best button score that puts a byte on the list. The true position can answer the buttons less well than its place on screen (it stops at
+# a wall, the camera doesn't). Draws of 60 that named the true byte, for the worst axis of three games: 55 at 0.6, 57 at 2/3, 59 at 0.7, 35 at 0.8.
+RESPONDS = 2 / 3
+PUSH, IDLE = 8, 4  # px, steps
+PUSHED_IN = 32  # saves
 
 
 def _after(emulator, state, buttons, steps):
@@ -40,24 +46,50 @@ def scores(emulator, saves, press, opposite):
     return np.minimum(np.abs(agree), grew) / len(saves)
 
 
-def player_bytes(emulator, start_state, rng, turbo, per_axis=2, count=150):
-    """memory() indices of the player's position: the per_axis most controller-driven bytes along each axis. Bytes that
-    score within 10% of the best are often copies of the position, some of them scratch bytes that sometimes hold
-    something else (byte 6 in Metroid, picked by index once and junk); among those, the steadiest gap to the player's
-    sprite wins."""
-    saves = varied_saves(emulator, start_state, rng, count, turbo)
-    chosen = []
-    for axis, (press, opposite) in GAME.player_axes.items():
+def player_bytes(emulator, start_state, rng, turbo, count=150):
+    """memory() indices of the player's position, one an axis; it ends before an axis where no byte both answers the buttons and stays where it is put.
+    Many copies of the position answer the buttons as well as it does. A copy is written from the true position, so it follows when that is pushed and
+    nothing else touches it; nothing follows a copy."""
+    saves, chosen = varied_saves(emulator, start_state, rng, count, turbo), []
+    for press, opposite in GAME.player_axes.values():
+        score = scores(emulator, saves, press, opposite)[:RAM]
+        score[STACK] = score[chosen] = 0
+        listed = np.flatnonzero((score > 0) & (score >= RESPONDS * score.max()))
+        followed = sum(followers(emulator, state, listed) for state in saves[:PUSHED_IN])
+        if not followed.any():
+            break
+        chosen.append(int(listed[np.lexsort((-listed, score[listed], followed))[-1]]))  # of ties the best score
+    return chosen
+
+
+def followers(emulator, state, listed):
+    """Per byte of listed: how many bytes end PUSH further when it is put PUSH further and no button is pressed; 0 if it doesn't stay there itself.
+    The pushed copies end here: only counts leave."""
+    still = _after(emulator, state, 0, IDLE)[:RAM]
+
+    def follow(byte):
+        pushed, at = bytearray(state), int(emulator.state_offsets(np.array([byte]))[0])
+        pushed[at] = (pushed[at] + PUSH) % 256
+        along = abs((_after(emulator, bytes(pushed), 0, IDLE)[:RAM] - still) % 256 - PUSH) <= 1
+        return along.sum() if along[byte] else 0
+
+    return np.array([follow(byte) for byte in listed])
+
+
+def player_bytes_before_push(emulator, start_state, rng, turbo, count=150):
+    """player_bytes as it was until Dec 24, 2026, only for runs from then that didn't note theirs: their saves are placed by what this finds. Of the bytes
+    within 10% of the best button score, the one with the steadiest gap to the player's sprite. Goes when no such run is played on any more."""
+    saves, chosen = varied_saves(emulator, start_state, rng, count, turbo), []
+    for press, opposite in GAME.player_axes.values():
         score = scores(emulator, saves, press, opposite)
         ranked = [int(b) for b in np.argsort(-score, kind="stable") if int(b) not in chosen]
         close = [b for b in ranked if score[b] >= 0.9 * score[ranked[0]]]
-        if axis == "across" or not chosen:
-            fit = {b: max(_steadiness(_x_gaps(emulator, saves, b, s, False)) for s in (False, True)) for b in close}
+        if not chosen:
+            gaps = lambda b, scrolled: _x_gaps(emulator, saves, b, scrolled, False)
         else:
             x_scrolled, _ = x_is_scrolled(emulator, saves, chosen[0])
-            fit = {b: max(_steadiness(_y_gaps(emulator, saves, chosen[0], x_scrolled, b, s, False)) for s in (False, True)) for b in close}
-        best = sorted(close, key=lambda b: -fit[b])  # stable: ties keep the score order
-        chosen += (best + [b for b in ranked if b not in best])[:per_axis]
+            gaps = lambda b, scrolled: _y_gaps(emulator, saves, chosen[0], x_scrolled, b, scrolled, False)
+        chosen.append(max(close, key=lambda b: max(_steadiness(gaps(b, scrolled)) for scrolled in (False, True))))  # of ties the best score
     return chosen
 
 
