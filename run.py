@@ -51,6 +51,7 @@ LEFTOVER_WAIT_SECONDS = 30
 ALREADY_RUNNING = 3  # exit status when another copy of the run holds its lock (tools/supervise stops instead of retrying)
 MEMORY_STOP = 4  # exit status of a stop for memory (tools/supervise restarts it)
 MEMORY_STUCK = 5  # exit status of a stop for memory at the first chunk after the last one (tools/supervise gives up: restarts would stop the same way for ever)
+SHOWN = 9  # letters of a commit in the log
 # The repo the run was started from (kept when run.py restarts itself from a run's pinned code: see run).
 REPO = Path(os.environ.get("EXPLORER_REPO") or Path(__file__).resolve().parent)
 
@@ -116,7 +117,7 @@ def refused_flags(code, settings):
     if parsed.returncode == 0:
         return None
     error = (parsed.stderr.strip().splitlines() or ["(no message)"])[-1]
-    return f"go_explore at {short_sha(code)} refuses the settings' flags {settings['flags']}: {error}"
+    return f"go_explore at {sha_of(code)[:SHOWN]} refuses the settings' flags {settings['flags']}: {error}"
 
 
 def explore(code, settings, folder, chunk, run_id):
@@ -136,14 +137,14 @@ def explore(code, settings, folder, chunk, run_id):
 def translate(code, sha, state, state_path):
     """Between chunks, when no worker is up: the ROM's machine code for the run's code, if it isn't there. Code whose try failed isn't tried again: the
     interpreter plays. One that was cut short, this program with it (noted before it begins), has a second: twice, and it is what takes the run down."""
-    if state.get("not_translated") == sha or not (code / "translated").exists():
+    if names(state.get("not_translated"), sha) or not (code / "translated").exists():
         return
-    noted(state, state_path, **{"not_translated" if state.get("translating") == sha else "translating": sha})
+    noted(state, state_path, **{"not_translated" if names(state.get("translating"), sha) else "translating": sha})
     if subprocess.run([sys.executable, "-m", "translated.build"], cwd=code, check=False).returncode == 0:
         noted(state, state_path, translating=None, not_translated=None)
     else:
         noted(state, state_path, translating=None, not_translated=sha)
-        print(f"[{sha}] the ROM couldn't be translated: the interpreter plays, several times slower", flush=True)
+        print(f"[{sha[:SHOWN]}] the ROM couldn't be translated: the interpreter plays, several times slower", flush=True)
 
 
 def saves_rows(run_id):
@@ -320,7 +321,7 @@ def over_memory(sha, watch):
     stop_gb = STOP_SHARE * watch.cap_gb
     used = facts.used_bytes(connect()) / 1e9
     free = shutil.disk_usage(RUNS).free / 1e9
-    print(f"[{sha}] memory: scope anon+shmem peak {peak:.1f} GB since the last boundary (limit {stop_gb:.1f}) | facts {used:.1f} GB "
+    print(f"[{sha[:SHOWN]}] memory: scope anon+shmem peak {peak:.1f} GB since the last boundary (limit {stop_gb:.1f}) | facts {used:.1f} GB "
           f"used, disk {free:.0f} GB free", flush=True)
     return peak > stop_gb
 
@@ -338,21 +339,27 @@ def noted(state, state_path, **changes):
     state_path.write_text(json.dumps(state) + "\n")
 
 
-def short_sha(path, ref="HEAD"):
-    return subprocess.run(["git", "-C", str(path), "rev-parse", "--short", ref], capture_output=True, text=True).stdout.strip()
+def sha_of(path, ref="HEAD"):
+    """A commit's whole name. git's short one grows with the repo: a fetch made it a letter longer, and a run refused its own code as older than itself."""
+    return subprocess.run(["git", "-C", str(path), "rev-parse", ref], capture_output=True, text=True).stdout.strip()
+
+
+def names(noted, sha):
+    """Whether a name noted in state.json is sha's: notes from before Dec 25 are short."""
+    return bool(noted) and sha.startswith(noted)
 
 
 def pinned(code, settings, state, state_path):
-    """The pinned code's short SHA, noted in state.json (the last code the run ran) when it changes. A settings code
+    """The pinned code's SHA, noted in state.json (the last code the run ran) when it changes. A settings code
     older than that is refused unless "code_rollback" is set, so a stale ref can't move a run back unseen."""
-    sha, last = short_sha(code), state.get("code")
-    if sha != last:
+    sha, last = sha_of(code), state.get("code")
+    if not names(last, sha):
         older = last and subprocess.run(["git", "-C", str(code), "merge-base", "--is-ancestor", sha, last]).returncode == 0
         if older and not settings.get("code_rollback"):
-            sys.exit(f"settings code {settings.get('code')} is {sha}, older than {last}, the code the run last ran: "
+            sys.exit(f"settings code {settings.get('code')} is {sha[:SHOWN]}, older than {last[:SHOWN]}, the code the run last ran: "
                      f"set \"code_rollback\": true in its settings to go back")
-        print(f"code {last} -> {sha}", flush=True)
-        noted(state, state_path, code=sha)
+        print(f"code {last and last[:SHOWN]} -> {sha[:SHOWN]}", flush=True)
+    noted(state, state_path, code=sha)
     return sha
 
 
@@ -379,9 +386,9 @@ def run(name):
     settings = settings_of(name)
     set_game(settings, state, state_path)
     run_id = facts_run(name, state, state_path)
-    if short_sha(REPO) != short_sha(REPO, settings.get("code", "HEAD")):
-        print(f"WARNING: started from {REPO} at {short_sha(REPO)}, but the settings' code {settings.get('code')} is "
-              f"{short_sha(REPO, settings.get('code', 'HEAD'))}: chunks run the settings' code", flush=True)
+    ours, its = sha_of(REPO), sha_of(REPO, settings.get("code", "HEAD"))
+    if ours != its:
+        print(f"WARNING: started from {REPO} at {ours[:SHOWN]}, but the settings' code {settings.get('code')} is {its[:SHOWN]}: chunks run the settings' code", flush=True)
     if "goal" in settings:
         print(f"WARNING: the settings' goal {settings['goal']!r} is ignored: a run stops when the game is beaten (listening.beaten)", flush=True)
     if confirmed_wins(run_id):
@@ -424,12 +431,12 @@ def run(name):
         if confirmed_wins(run_id, rows_before):
             return finish(code, name, settings, run_id)
         found = len(discoveries.new_in(chunk))
-        print(f"[{sha}] chunk {chunk}: rooms {metrics.get('rooms')} furthest {metrics.get('furthest')} | "
+        print(f"[{sha[:SHOWN]}] chunk {chunk}: rooms {metrics.get('rooms')} furthest {metrics.get('furthest')} | "
               f"{found} new discoveries, {metrics['frames'] / 1e6:.0f}M frames | "
               f"places {metrics['places']}, live saves {metrics.get('live saves')}, item sets {metrics.get('item sets')}", flush=True)
         rows = saves_rows(run_id)
         used = resources(metrics, rows, watch.highest, facts_before, facts_bytes()) | write_budget.rates(written, metrics["frames"], rows - rows_before)
-        print(f"[{sha}] resources: " + ", ".join(f"{k} {v}" for k, v in used.items()), flush=True)
+        print(f"[{sha[:SHOWN]}] resources: " + ", ".join(f"{k} {v}" for k, v in used.items()), flush=True)
         with open(RUNS / folder / "metrics.jsonl", "a") as log:
             log.write(json.dumps({"resources": used}) + "\n")
         report(code, name)

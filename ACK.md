@@ -10,6 +10,7 @@ move to the bottom with the date.
 
 Each moved code without changing how a run plays or what it keeps. Josh needn't approve them beforehand; they stay here until he has seen them.
 
+- **Dec 25: a run no longer mistakes its own code for older code.** It noted its commit by git's short name, and git makes that name a letter longer when the repo grows. After a fetch a run on the thinkpad refused its own commit as "older than the code it last ran" and crashed four times. Now it notes and compares the whole name; short names noted before still count. Play is unchanged.
 - **Dec 25: the main process does less work for each try, so big runs go faster; and seven faults found by the night's code review are mended.** How plain runs play and what they keep is the same (refA, refB).
   - *Faster:* 8% more frames a second with 8 workers, 17% with 19 (whole F4 runs of 60 s, three turns, measured by its builder before it was merged with the translated code). It says to all workers at once what it used to say to each, and looks things up once.
   - *Trials were broken since Dec 24:* every fork of `trial` crashed at its first try, because the main process handed over one thing more than the trial's watch took. No test saw it. Now one does.
@@ -680,3 +681,11 @@ where 0.3% was the mark: the nearest stronger save stands right beside the front
 **Parked:** refilling energy as an errand of its own; "rest near the front" was that, and failed. Errands themselves are alive: they passed their first test (FINDINGS "Errands get strong Kraid-dead saves out").
 
 **Held Dec 23 (errands on F4):** after one valid seed an arm (errands 0 of 1, plain small world 1 of 1), for the new test tools. It goes on through `trial`, once a small world no longer asks the supply judge again. Not dropped. The placebo waits until errands pass there. FINDINGS "Errands on a second history (F4)".
+
+**To confirm, Dec 25 (Josh): goals steer by a share of the tries, trips go.** A goal gets up to a third of the crowd's tries, from saves that hold what it needs, nearest first (branch goal-list). First looks lean its way; the old form stays on main until the new one has done its job in a long run. **Lost with trips: "goal, then backward".** If nobody holds what a goal needs, she only waits; getting it doesn't become a goal. Smallest form to bring it back: "hold it" becomes a goal of its own. Not built.
+
+**Dropped Dec 25 (main):** playing a try's quiet steps in Rust. 1.06x on whole Metroid runs for a lot of code; kept as branch whole-try 7f65cc81 (FINDINGS).
+
+**Dropped Dec 25 (main): the dreams' rebuild (branch dream-sure).** Many changes at once, 0 of 5 in the little game. Started over from the form that won 7 of 7, one mend at a time (branch dream-mend).
+
+**Parked Dec 25 (main): finding counters that go up by "what adds up".** All four marks missed: it names something in 18 of 20 ordinary rooms and misses the Zebetites and Mother Brain. Come back once she fires missiles by a learned action there, or to give dreams an order to ask in (FINDINGS).

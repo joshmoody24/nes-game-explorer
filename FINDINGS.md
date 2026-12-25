@@ -14498,10 +14498,110 @@ Read: `run.py`, `trips.py`, `asking.py`, `edges.py`, `explorers.py`. Each fault 
 - **Open:** every bundle of ten asked tries still carries all anchors, 4.1 MB (IDEAS.md, "Open on the goal explorer"). Looks first seen on a trip aren't told to the run. A run whose translation was cut short by older code stays on the interpreter until its code changes.
 - Trips and askings are only taken with `--goals`: results of `--goals` from before and after don't add up.
 
-## The little game won from power-on with nothing told, bosses at 5 and 6 shots: 7 of 7 fresh seeds with --dream --item-age, plain 0 of 7 (Dec 25, 03:20; tag: marks first, form frozen before; three more seeds cancelled unplayed because the form changes; ~/metroid-work/boss-goal/PLAN-MARKS.md, out/)
-- **Won at 25, 26, 39, 39, 42, 43 and 44M frames**, both bosses dead when the buttons are pressed again; plain not in 60M. Seed 71, on the form before the last mends, was not won in 61M.
-- **Which parts it needs (first look, seeds 61-63):** everything 3 of 3; without --item-age 1 of 3; without "a byte saves only ever gain counts as an item" 2 of 3.
-- **Placebo (seeds 41-43, 30M frames):** boss 2 dead with the dreamt byte in the place 3 of 3, with a junk byte there 0 of 3, plain 0 of 3. "Has been in his room" in the place too: not needed (2 of 3 without, the third never had the byte named), dropped.
-- **Why the dream missed boss 1:** two deaths in one byte; a byte that failed alone in an empty-handed copy was never tried in a strong one; the check gave up after 100 tries at about 1 win in 11; bytes that fall as another room loads (250 a room) crowded the question.
-- **N1's stored saves, "strong" by the run's own supplies:** Ridley 3 of 3 seeds, Kraid 0 of 3; her own energy and missiles were set low with his health. Mended, other seeds: both 3 of 3. His room, Ridley's and 20 others asked, not the whole map; it names wrong bytes too (1857 in 3 of 3).
-- **Not fit for Metroid yet:** "only ever gained" lists 37 to 51 junk items on four stored runs, and a true name can be lost to one false one far away (architecture/dream-round1.md).
+## The whole little game with bosses as designed, told nothing: 7 of 7 fresh seeds won by dreams, plain 0 of 7 (Dec 25, 03:18; tag: repeated, marks and code frozen first (7 of 10 asked; three seeds never begun), from power-on, 60M frames at most; ~/metroid-work/boss-goal, branch boss-goal f47485db, not on main)
+- `--dream --item-age`: 25M to 44M frames; both bosses (5 and 6 shots) dead when the winning buttons were pressed again. Before: 0 of 3 for plain and for --goals.
+- **Placebo:** boss 2 in 3 of 3 with the dreamt byte in the place, 0 of 3 with a junk byte, 0 of 3 plain. **Parts** (3 seeds, first look): all 3 of 3, without item-age 1, without lasting changes as items 2.
+- **Not fit for a long Metroid run in this form:** 37 to 51 junk items on four stored runs, and one false name far away removes a true boss (architecture/dream-round1.md). Being rebuilt; new seeds then.
+
+## Tourian from strong saves, as an upper bound (Dec 25, 03:15; tag: first look, hand-picked starts of F4's line and a lone state, road or hit bytes typed; ~/metroid-work/tourian)
+- **Road typed by hand:** both-dead saves with Ice (200 to 334 energy) stood in Tourian in 3 of 3 seeds (8M to 10M frames), behind its 10-missile door (22M to 31M), past the first Metroids. Free to roam: 0 of 2 reached the statues' row in 60M.
+- **Zebetites, hits counted in the place:** all five broken in 2 of 3 seeds, four in the third, Mother Brain hit in two; plain none, two random bytes one in 2 of 3. The mark (3 of 3) was missed.
+- **Dreams don't find rising counts yet** (6 of 10 ordinary rooms name something false), and one asking names Kraid in 5 of 10 seeds, Ridley in 9.
+
+## A goal as a share of the crowd's tries: from both bosses' death into Tourian in 3 of 3; leans better than trips (Dec 25, night; tag: first look, marks first; statues: hand-picked strong start, last step typed, control = the same share to a random room; ~/metroid-work/goal-share, branch goal-share a79ea8b8)
+- **Rule:** a third of the tries start from saves that hold what the goal needs, on the run's own steps towards it, nearest first. Nobody is sent.
+- **Statues and into Tourian:** 3 of 3 seeds at 23M to 39M frames with 196 to 239 energy; random room 0 of 3; free crowd 0 of 2 (60M); a road typed by hand 8M to 10M.
+- **Little game's door, told, 10 seeds:** share 1.5M to 2M frames, plain 1.5M to 9M, trips 5M to 29M. **P1's red door, told, one seed each:** by 27M, trips by 57M, plain not by 160M.
+- **What this doesn't show (audit):** trips weren't played at the statues; the red door is one seed an arm, and plain wasn't told the door's action while the others were; two of the random rooms were poor controls.
+- **Trips:** 511M frames for 120 trips, 11 arrived: 46M an arrival, 30 to 40 times the price foretold.
+- **Missing:** a goal that can't be reached would keep its third for ever.
+
+## Every wall from the statues to the ending passed once, in pieces: Mother Brain dead in 2 of 3 with her hits counted (Dec 25, 03:47; tag: first look, marks first; hand-picked starts, hit bytes typed, supplies lent where said: an upper bound, no claim; ~/metroid-work/tourian)
+| wall | what passes it | shown |
+|---|---|---|
+| way to the statues | a goal's share of the tries, or a road typed by hand | 3 of 3; free crowd 0 of 2 |
+| 10-missile door | the plain crowd, slowly | 3 of 3, 12M to 23M frames after entering |
+| first Metroids | Ice (6 of 6), or about 220 energy to run past (220 and 221 passed, 114 didn't); 30 energy without Ice 0 of 3 | without Ice nobody reached the next door |
+| Zebetites | hits counted in the place | all five in 2 of 3; plain none |
+| Mother Brain | the same, 300 energy and 100 missiles lent | dead in 2 of 3 (19.4M, 23.6M); plain and dice bytes 0 of 3 |
+| escape | the plain crowd | the ending seen in 2 of 3 from 2 energy, 2 of 2 with 300 lent |
+- **Two pieces were missing:** knowing where to go (the share, found the same night) and finding counters that go UP: no dream form names them without false names in ordinary rooms.
+- One asking names Kraid's health in 5 of 10 seeds only: it has to be asked again.
+
+## Playing a try's quiet steps in Rust: 1.06x on whole Metroid runs, not worth landing (Dec 25, 04:01; tag: first look, 4 pairs by turns, 1 and 3 workers only; ~/metroid-work/whole-try, branch whole-try 7f65cc81, not on main)
+- **What it does:** Rust plays the buttons on until a step changes a byte some Python rule reads. Same answers in 1,200 tries on each of four games.
+- **Tries alone, per CPU second:** pocket 1.50x, Metroid 1.09x, Zelda 1.13x, little game 1.10x. **Whole Metroid run:** 1.06x with 1 worker (4 of 4 pairs) and with 3 (3 of 4). 4 and 8 workers weren't run.
+- **Why so little:** Metroid comes back to Python about 40 times a try, and what's left is spread thin (no part of ours above 4%). All of a try's Python gone would give about 1.6x (worked out, not measured).
+- **More promising for many workers:** the worker hands over each find already packed, so the main process does less. Needs no Rust.
+
+## Both bosses dead in one save, with no save picked by hand since N1: the free crowd, bosses' health counted, most of the tries for killers, odd buttons at the last red door (Dec 25, 06:17; tag: one history, marks before each stretch; ~/metroid-work/after-kill, jobs 898, 920, 945, 1004, 1052)
+- **The save:** 3.90G frames after N1 (4,088M), Ridley's room, 150 energy, 76 of 170 missiles, 4 tanks, no Ice. Its line of 42,447 steps (47 minutes of game) replays from power-on to exactly the same memory, and both kills last 20 s untouched.
+- **The line:** Kraid dies at 32.9 min; she dies at 35.1 and goes on with 30 energy, the kill stays; Ridley's Lair at 43.9 with 2 energy; a tank fills her to 499 at 45.2; Ridley dies at 47.0. At the stretch's end 2,598 live saves hold both, up to 599 energy, none with Ice.
+- **The last wall was a red door in Ridley's Lair**, 42 Kraid-killers before it with 93 to 95 missiles. Opened, of 4,000 ordinary tries: today's buttons 0, --odd-tries 6, the learned shooting action 183 (3.7 missiles a try against 0.3). With --odd-tries a killer was through within 412M frames.
+- **Ours, not hers:** the two health bytes and the two bytes a kill leaves (counted as items) were given to the run; a blind search had found all four. Killers got a half of the tries on top of their usual share: 53, 66, 77, 82 and 86% over the five stretches (this said "half" until the audit of 06:47). That rule lives in the test's script only. --odd-tries was switched on after looking at where she was stuck. Plain play has not been run this long beside it.
+
+## Goals steer to the statues by the run's own map; giving up isn't good enough yet (Dec 25, night; tag: first look; ~/metroid-work/goal-list, branch goal-list, switched off)
+- **Statues, strong saves, goal told:** in Tourian in 2 of 3 seeds (37M, 40M), the third in the statue room at 60M; a room by dice 0 of 3, but those dice were a poor control (two rooms couldn't be reached, one was a step away): fair ones to come.
+- **An impossible goal** ate 27% of the tries in the last quarter; counting only somebody nearer as news brought that to 7.5 to 18.5% (3 seeds; mark 5%). Ten such goals beside a real one left the real one 3.5%, and nobody got to its door in 200M.
+- **Dreams rebuilt with many changes at once lost the little game** (0 of 5, most frames went into dreaming): started over from the form that won 7 of 7.
+
+## Audit (Dec 25, 06:47)
+Checked the night's claims, notes and branches; not the suite, replays or most code.
+1. **Killers got 53 to 86% of the tries, not half,** and the kill bytes were typed in as items: corrected above and in MILESTONES. The rule is to come from the goal list ("a win already done"), with a real cap.
+2. **No save with both bosses dead has Ice**, and without Ice 0 of 6 reached Tourian's second door, while many saves with one boss dead hold it: the killers' share to be split by all they hold, not only by kills. Handed to the after-kill agent, to be marked before play.
+3. **"A share beats trips" was too strong:** now "leans". Fair dice and the share's own control are played before trips are deleted on main.
+4. **Josh's "goal, then backward" went with the trips:** now in ACK and IDEAS.
+5. **Agents ran past their token limits** (18 of 23 over 200K), and main's advice to drop a cut-off cost the dreams a round.
+6. **Clock times in notes are often typed ahead,** so they can't prove marks came first: `tools/job add` should store the marks file's hash and time.
+7. **Clean-up:** about 1,050 old worktrees on the unit, about 48 branches with unmerged commits over a day old, stale lines in RULES.md.
+
+## The dreams mended one at a time still beat the little game: 9 of 10 fresh seeds from power-on, told nothing (Dec 25, read by 07:30; tag: repeated, marks and commit 9dcdf4db frozen first (7 of 10 asked); ~/metroid-work/dream-mend, branch dream-mend, not on main)
+- **The ten:** seeds 241 to 250, both bosses at full strength, won at 25M to 56M frames; 243 not within 60M. Dreams took 24 to 33% as many frames as play.
+- **Each mend kept only after 3 practice games:** a hard limit on dream frames; one false far name no longer removes a boss; one level a save and a full archive spares the furthest fights; unsure lasting changes keep one more save instead of sorting all of them (as a pure tie-break: 0 of 3).
+- **Metroid, offline:** both healths named on N1 after one small asking (0.4M to 0.7M frames), Ridley's on OR3 too, Kraid's there in 1 of 2 sets even after 16 askings.
+- **Price on P1 985M:** 21,850 live saves with the last mend, 20,030 the old way, 16,407 with no lasting changes counted.
+- **Not played yet:** real Metroid told nothing.
+
+## Goals: always a third of the tries helps, judged by clocks it doesn't (Dec 25, morning; tag: first look, marks first, 3 seeds an arm; P1 583M is the start it was tuned on; ~/metroid-work/goal-list, branch goal-list 40137a79, switched off)
+Frames until somebody alive stood behind the goal's own red door (looked at every 25M; the door's action told to every arm):
+| arm | seeds 1, 2, 3 |
+|---|---|
+| one goal told, always a third of the tries | 75M, 75M, 75M |
+| the same, the crowd alone picks | not in 150M, 150M, 125M |
+| as built: goals and crowd judged by one clock | none in 100M to 200M |
+| the same, the crowd alone picks | none in 100M to 200M |
+- **As built the goals got 3 to 19%, not a third,** and asking ate 34M to 75M of the frames. Which of the two costs more wasn't taken apart.
+- **Giving up:** an impossible goal ends at 7 to 18% (mark 5%), from 27%.
+- **Statues, goal told, the run's own map:** in Tourian in 3 of 6 seeds, rooms by dice 0 of 7; the mark (more than half) was just missed.
+- **Wrong before:** the first report of a red door opened "told nothing" with 61 live saves behind it watched another door than the goal's own. It doesn't show that the goals opened anything.
+
+## "What adds up is a wall's counter" fails: it ranks healths well but names something nearly everywhere (Dec 25, 08:02; tag: first look, marks first, all four missed; ~/metroid-work/adds-up, script only)
+- **The test:** from a save that just reached a count, does play go higher oftener than ordinary play from below? No memory changed; falling bytes the same way.
+- **True byte named (3 seeds):** the 10-missile door 3 (rank 1), Ridley 3 and 3 on two starts (ranks 1 to 2), Kraid 2 on N1 and 0 on OR3, the first Zebetite 0, Mother Brain 0.
+- **False names:** in 18 of 20 ordinary rooms, 15 after "named in one room only" (mark: 4). About 25M frames a room.
+- **Why:** plenty of bytes add up and lead nowhere. It shows what can be raised, not what's worth raising. Mother Brain is hit about once in 1,000 short tries, so any test on random play is nearly blind there.
+- **The door's hits counted in the place:** through in 2 of 3, a wrong byte 1 of 3, plain 0 of 3 (hand-picked start): leans.
+- **Come back to it** with a learned missile action (she must hit oftener first), or as the order in which dreams ask.
+
+## On the free line into Tourian with both bosses really dead; the way there came from her own dream (Dec 25, 08:34; tag: first look, one seed, one history, marks first; ~/metroid-work/after-kill, job 1096)
+- **The save:** 5.20G frames after N1 (467M into stretch 7), in Tourian, 30 energy, 28 of 170 missiles, 5 tanks, both statues raised, no Ice. 56,573 steps, 62.9 minutes of game, replayed from power-on to the same memory byte for byte.
+- **The place, from the sign:** each kill's byte lent in 449 cells changed play in the statues' room and nowhere else (Kraid's in 3 of 5 copies, Ridley's 4 of 5; 20 of 20 placebo bytes silent). 26 seconds, 12.7M frames.
+- **The way:** the run's own map from 1,592 replayed lines, 52 steps; saves with both kills got a quarter of ALL tries (a real cap), nearest first. First in Brinstar at 292M, at the statues at 330M with 7 energy; back out to gather, into Tourian at 467M.
+- **Beside it, the same quarter without the aim** (Ice holders given a quarter too): 15,295 saves with both kills, none in Brinstar in 975M. One pair, other seeds: a hint, no proof.
+- **Still by hand:** the health and kill bytes, the even quarters, nearest-first, --odd-tries. Not by hand: the place, the map, Ice.
+- **No rule found Ice by itself:** the item list also holds counts and the pickup order, so every order of pickups is a kind of its own (154 kinds).
+
+## Tourian's 10-missile door opened on the free line (Dec 25, noted 09:07; tag: first look, one seed, mark written before play; ~/metroid-work/after-kill, jobs 1103, 1104)
+- 48.6M frames into stretch 8 (5.67G since N1): behind the door with 14 energy, 31 missiles, 5 tanks, no Ice. 69.1 minutes of game, replayed from power-on to the same memory byte for byte. No learned action used; helps as for Tourian (above).
+- **Going back to get strong came by itself:** the first at the statues had 7 energy and 1 missile; at stretch 7's end 140 saves stood there, half with 230 energy or more and 64 missiles.
+
+## Both kills and the Ice Beam in one save on the free line, unasked (Dec 25, noted 09:09; tag: first look, one seed; ~/metroid-work/after-kill, jobs 1103, 1105)
+- 80.5M frames into stretch 8 (5.70G since N1): she raised both statues, walked back through Brinstar and took the Ice Beam there. 79 energy, 13 missiles, 5 tanks; 67.0 minutes of game, replayed from power-on to the same memory byte for byte. No rule in the run names Ice.
+- Why it matters: from strong saves nobody without Ice reached Tourian's second door (tourian/MARKS.md). She has yet to walk back.
+
+## Real Metroid, told nothing: she names both bosses in her dreams and kills both in 45 minutes (Dec 25, noted 09:40; tag: first look, one seed, mark written before play, no run without dreams beside it; ~/metroid-work/dream-mend, branch dream-mend 385c0859, job 1093)
+- **Start:** N1's whole archive at 4,088M, no boss ever dead. No byte, room or place given; --dream --item-age.
+- **Both healths named by the third chunk** (5 minutes a chunk). **Ridley dead at 292M frames of play, Kraid at 557M.** The lowest health kept in Kraid's room went 47, 24, 19, 0 over the chunks. At the end 4,058 live saves have Ridley dead, 547 Kraid; none both.
+- **Price:** dreams 270M frames beside 844M played (at most half is allowed).
+- **Fault found:** in Ridley's room a second byte came to be named more often than his health; his room then followed that one, 30,481 levelled saves were dropped at once and he wasn't killed again. Being mended.
+- **Open:** about 20 false names stand at any time (most hold a few hundred saves); a boss killed by luck before he's named can't be named; Kraid on OR3 named in 1 of 2 sets.
