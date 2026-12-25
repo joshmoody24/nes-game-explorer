@@ -73,12 +73,13 @@ from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
 
 import hoard
 import packed
-from places import BEATEN
+from places import BEATEN, read
 
 # EXPLORER_FACTS: a throwaway database for the reference run and tests, so they don't grow the machine's real one.
 DATABASE = Path(os.environ.get("EXPLORER_FACTS", "runs/explorer.sqlite"))
@@ -110,6 +111,7 @@ TABLES = {
                      "at_frames": "INTEGER"},
     "outside_pickups": {"run": "INTEGER", "byte": "INTEGER", "at_frames": "INTEGER"},
     "skills": {"run": "INTEGER", "chunk": "INTEGER", "byte": "INTEGER", "at_frames": "INTEGER", "text": "TEXT"},
+    "wonders": {"run": "INTEGER", "chunk": "INTEGER", "at_frames": "INTEGER", "room": "TEXT", "lines": "TEXT", "frames": "INTEGER"},
     "chunk_codes": {"run": "INTEGER", "chunk": "INTEGER", "code": "TEXT", "core": "TEXT", "keep_rule": "TEXT"},
     "blocks": {"run": "INTEGER", "table": "TEXT", "id": "INTEGER", "column": "TEXT", "chunk": "INTEGER", "rows": "INTEGER",
                "first": "INTEGER", "last": "INTEGER", "data": "BLOB"},
@@ -614,6 +616,36 @@ def anchors(connection, run):
     """[(look, origin)] of the run's anchors in the order adopted (origin None: found ambiguous)."""
     import ast
     return [(look, ast.literal_eval(origin)) for look, origin in connection.execute("SELECT look, origin FROM anchors WHERE run = ? ORDER BY rowid", (run,))]
+
+
+class Line(NamedTuple):
+    """In a wondered-about room, with this changed, that happened (wonder.py)."""
+    lent: dict  # {hoard entry: how much}
+    low: tuple  # the bytes set to 1
+    what: tuple  # ("room", a room nobody had stood in) or ("bit", byte, bits that had never changed, what they became)
+    times: int
+    tries: int
+    beside: int  # tries in which it happened without the change, or with it far away
+
+
+class Wonder(NamedTuple):
+    """One asking of a room."""
+    at_frames: int
+    room: tuple
+    lines: tuple
+    frames: int
+
+
+def wonders(connection, run):
+    """The run's Wonders in order, those of the runs it goes on from first."""
+    return [] if run is None else wonders(connection, parent_run(connection, run)) + own_wonders(connection, run)
+
+
+def own_wonders(connection, run):
+    if not _has(connection, "table", "wonders"):  # facts from before Dec 25
+        return []
+    own = connection.execute("SELECT at_frames, room, lines, frames FROM wonders WHERE run = ? ORDER BY rowid", (run,)).fetchall()
+    return [Wonder(at, read(room), tuple(Line(*line) for line in read(lines)), frames) for at, room, lines, frames in own]
 
 
 def skills(connection, run):
