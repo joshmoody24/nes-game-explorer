@@ -14574,3 +14574,11 @@ Frames until somebody alive stood behind the goal's own red door (looked at ever
 - **Giving up:** an impossible goal ends at 7 to 18% (mark 5%), from 27%.
 - **Statues, goal told, the run's own map:** in Tourian in 3 of 6 seeds, rooms by dice 0 of 7; the mark (more than half) was just missed.
 - **Wrong before:** the first report of a red door opened "told nothing" with 61 live saves behind it watched another door than the goal's own. It doesn't show that the goals opened anything.
+
+## "What adds up is a wall's counter" fails: it ranks healths well but names something nearly everywhere (Dec 25, 08:02; tag: first look, marks first, all four missed; ~/metroid-work/adds-up, script only)
+- **The test:** from a save that just reached a count, does play go higher oftener than ordinary play from below? No memory changed; falling bytes the same way.
+- **True byte named (3 seeds):** the 10-missile door 3 (rank 1), Ridley 3 and 3 on two starts (ranks 1 to 2), Kraid 2 on N1 and 0 on OR3, the first Zebetite 0, Mother Brain 0.
+- **False names:** in 18 of 20 ordinary rooms, 15 after "named in one room only" (mark: 4). About 25M frames a room.
+- **Why:** plenty of bytes add up and lead nowhere. It shows what can be raised, not what's worth raising. Mother Brain is hit about once in 1,000 short tries, so any test on random play is nearly blind there.
+- **The door's hits counted in the place:** through in 2 of 3, a wrong byte 1 of 3, plain 0 of 3 (hand-picked start): leans.
+- **Come back to it** with a learned missile action (she must hit oftener first), or as the order in which dreams ask.

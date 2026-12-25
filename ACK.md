@@ -687,3 +687,5 @@ where 0.3% was the mark: the nearest stronger save stands right beside the front
 **Dropped Dec 25 (main):** playing a try's quiet steps in Rust. 1.06x on whole Metroid runs for a lot of code; kept as branch whole-try 7f65cc81 (FINDINGS).
 
 **Dropped Dec 25 (main): the dreams' rebuild (branch dream-sure).** Many changes at once, 0 of 5 in the little game. Started over from the form that won 7 of 7, one mend at a time (branch dream-mend).
+
+**Parked Dec 25 (main): finding counters that go up by "what adds up".** All four marks missed: it names something in 18 of 20 ordinary rooms and misses the Zebetites and Mother Brain. Come back once she fires missiles by a learned action there, or to give dreams an order to ask in (FINDINGS).
