@@ -19,7 +19,7 @@ ELSEWHERE = "elsewhere"
 def bring_down(savers, byte, won, settings, most, seed):
     """
     A trip of savers that stand in one room, until won is true of a memory for good or about most frames are played: (its trips.Saver or None, the
-    frames, {level: the frames of the tries begun there}, what was picked up). The level tried least comes next, everywhere outside the room being one more; of equals the
+    frames, {level: the frames of the tries begun there}, what was picked up). Half of them are played from outside the room. Inside, the level tried least comes next, of equals the
     lowest: a new low is tried until it has had as much as the others, so a line that can't win holds up nobody for long.
     """
     room = room_of(savers[0].place)
@@ -31,7 +31,9 @@ def bring_down(savers, byte, won, settings, most, seed):
     standing = {i: level(i) for i in world.starts}
     while sum(spent.values()) < most:
         standing = {i: where for i, where in standing.items() if archive.active[i]}
-        whose = min(set(standing.values()), key=lambda where: (spent[where], where == ELSEWHERE, where))
+        levels = set(standing.values()) - {ELSEWHERE}
+        outside = ELSEWHERE in standing.values() and (not levels or 2 * spent[ELSEWHERE] < sum(spent.values()))
+        whose = ELSEWHERE if outside else min(levels, key=lambda level: (spent[level], level))
         here = [i for i in standing if standing[i] == whose]
         weights = world.choice.weights(np.array(here))
         finds, segment = world.one_try(int(rng.choice(here, p=weights / weights.sum())), rng)
