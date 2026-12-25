@@ -166,15 +166,15 @@ def test_who_opened_a_door_is_kept_beside_who_kept_her_shots():
 
 @pytest.fixture
 def chunks(tmp_path, monkeypatch):
-    """Plays a chunk of one run from power-on, each in an explorer of its own: its archive. After the first, every room has been dreamt in."""
+    """Plays a chunk of one run from power-on, each in an explorer of its own: its archive. After the first, every room has been dreamt in, but where a turn takes weak.take_turn's place."""
     monkeypatch.setattr(go_explore, "RUNS", tmp_path)
 
-    def play(number, turn=lambda *_: []):
-        monkeypatch.setattr(weak, "take_turn", turn)
+    def play(number, turn=None):
+        monkeypatch.setattr(weak, "take_turn", turn or (lambda *_: []))
         args, settings = go_explore.parse_arguments(["test", "--facts", str(tmp_path / "facts.sqlite"), "--seed", str(number), "--workers", "1", "--segments", "30", "--chunk", str(number), "--dream", *(["--resume", "1"] if number else [])])
         explorer, run_dir = go_explore.started(args, settings)
         go_explore.explore_chunk(explorer, args, run_dir)
-        if not number:
+        if not number and not turn:
             with explorer.connection as connection:
                 for k, room in enumerate({places.room_of(place) for place in live_places(explorer.archive)}):
                     ENERGY = 106  # any byte that stands still will do; each with a mark of its own that no save has
