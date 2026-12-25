@@ -10,6 +10,12 @@ move to the bottom with the date.
 
 Each moved code without changing how a run plays or what it keeps. Josh needn't approve them beforehand; they stay here until he has seen them.
 
+- **Dec 25: the main process does less work for each try, so big runs go faster; and seven faults found by the night's code review are mended.** How plain runs play and what they keep is the same (refA, refB).
+  - *Faster:* 8% more frames a second with 8 workers, 17% with 19 (whole F4 runs of 60 s, three turns, measured by its builder before it was merged with the translated code). It says to all workers at once what it used to say to each, and looks things up once.
+  - *Trials were broken since Dec 24:* every fork of `trial` crashed at its first try, because the main process handed over one thing more than the trial's watch took. No test saw it. Now one does.
+  - *A game won on a trip was thrown away* (only with `--goals`): the ending is no room she was sent to. Now it comes home and ends the run. Tried for real on the little game: the win was kept, confirmed, and the run could be resumed.
+  - *Also with `--goals`:* an asking could cost next to nothing, play nothing, and be chosen again for ever; trips didn't know the looks their run knows; an asking held up to 1.7 GB of states. So results with `--goals` from before and after don't add up.
+  - *For every run:* the first check for a win asks the right game (it always asked Metroid). A run killed while its game was being translated tries that once more. **New refusal:** a run has one game; name another in its settings and it stops and says so.
 - **Dec 25: the goal explorer (`--goals`, still switched off) walks and asks by two clocks, and no longer wastes on the way what she is to bring.** Without `--goals` nothing changes: same play (refA, refB), and under 1% more work for the main process.
   - *Two clocks:* walking and asking each wait their own time, so asking no longer pushes every walk back.
   - *Sparing:* a trip never presses the learned button action that spends what it carries. Before, 3 to 57% of tries lost missiles on the way; now none do.
