@@ -1,6 +1,6 @@
 """
-Goals (--goals): what the run knows of and hasn't done. Each is only who holds what is needed, and where to. One try in three begins at a save that can go on to one; a goal that eats tries
-without bringing anything new hands them to the others. Nobody is sent anywhere: the finds of these tries meet the crowd's as any others do.
+Goals (--goals): what the run knows of and hasn't done. Each is only who holds what is needed, and where to. One try in three begins at a save that can go on to one; the goals share these
+by how long each has brought nothing new. Nobody is sent anywhere: the finds of these tries meet the crowd's as any others do.
 
 Three things make a goal: a room that a question led to and nobody has stood in (with what its lock needs, to the room before it); a boss that died in a dream, never yet for real (to his room); and
 a boss dead for real (with what his death leaves, to each room that plays differently by it). All are worked out anew at a chunk's start from the facts and the archive; only what each has eaten is kept.
@@ -20,7 +20,7 @@ from choice import Choice
 from explorers import has
 from places import room_of
 
-# Of the tries, for all goals together, as long as somebody can go on to one: always a third opened a door in 3 of 3 runs that a share by clocks, 3 to 19%, opened in none (FINDINGS, Dec 25). The crowd keeps twice that: if every goal is a mistake the run takes half as long again and no longer, and with a third she walked from the bosses' death into
+# Of the tries, for all goals together, as long as somebody can go on to one. The crowd keeps twice that: if every goal is a mistake the run takes half as long again and no longer, and with a third she walked from the bosses' death into
 # Tourian in three times the frames that all tries on a road given by hand took (FINDINGS, Dec 25). Half or a quarter wasn't tried.
 SHARE = 1 / 3
 
@@ -131,7 +131,7 @@ def items_of(archive, i):
 class Shares:
     """
     Who gets the next try: a goal for SHARE of them, else the crowd. Each goal pulls with 1 / (1 + the tries it has had since they last brought somebody with what it needs nearer to it than anybody
-    with the same items). So one that leads nowhere gets ever less beside others, and one step nearer by anybody brings it back. Alone it keeps the whole share for good.
+    with the same items). That evens out the tries since news: one step nearer by anybody brings a goal more, but ten that lead nowhere aren't starved, they take ten parts (FINDINGS, Dec 25). Alone a goal keeps the whole share for good.
     """
 
     def __init__(self, archive, crowd, goals, waits):
