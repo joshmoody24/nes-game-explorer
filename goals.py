@@ -92,7 +92,7 @@ def take_turn(archive, settings, spends, made, say, map_, arrived, note):
         errand, played = with_old_roads(errand, archive, settings, leg, map_)
         spent += played
         kit = armed if leg.card.kind == "lock" else dataclasses.replace(settings, spared=sparing(leg, spends))
-        pace = (cost - spent) / sum(one.price for one in going)  # a turn takes what the crowd played for it, whichever leg needs it
+        pace = (cost - spent - price_of_legs(rounds[number + 1:])) / sum(one.price for one in going)  # what earlier legs left over too, but not the next ones' share: two who came to a red door with 5 missiles got 0.1M frames each there (Dec 24)
         play = functools.partial(play_one, errand, kit, pace)
         came = [really_played(archive, trip, say) for trip in map_(play, going, [(turn, number, k) for k in range(TRIPS)])]
         before, spent = spent, spent + sum(sum(trip.frames.values()) for trip in came)
@@ -130,8 +130,12 @@ def cheapest_turn(archive, settings, made):
         rounds = legs(goal.way)
         errand = errand_of(archive, rounds[0], made.known)
         going = who_goes(archive, settings, rounds[0], errand)
-        return Turn(goal, rounds, errand, going, sum(one.price for one in going) + TRIPS * sum(card.price for leg in rounds[1:] for card in leg.cards))
+        return Turn(goal, rounds, errand, going, sum(one.price for one in going) + price_of_legs(rounds[1:]))
     return min((one for one in (turn(goal) for goal in made.goals if goal.way) if one.going), key=lambda one: one.cost, default=None)
+
+
+def price_of_legs(rounds):
+    return TRIPS * sum(card.price for leg in rounds for card in leg.cards)
 
 
 def crowds_waits(made):
