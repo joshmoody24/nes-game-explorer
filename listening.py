@@ -7,6 +7,7 @@ import numpy as np
 from controls import CONSOLE, FRAMES_PER_STEP, button_mask
 import game
 import hoard
+from news import News, brings
 
 GAME = game.current()
 
@@ -15,35 +16,27 @@ SETTLE_FRAMES = GAME.settle_steps * FRAMES_PER_STEP
 NOTHING_SEEN = (0, 0)  # a value of 0 brings nothing: gen13's 1392 = 0 (a byte back at 0 when its freeze ended) was "acquired"
 
 
-def brings(value, seen):
-    """Whether a byte's value (or an array's, elementwise) is new beside its earlier values, seen = (their bits OR'd,
-    the highest): higher, or holding a bit none had. Metroid's items are bits of one byte, so the Bombs (16 -> 17) on a
-    lineage without the Long Beam (20) is lower than the highest yet a pickup."""
-    bits, highest = seen
-    return (value > highest) | ((value & ~bits) != 0)
-
-
-def seeing(seen, value):
-    """seen (see brings) after value."""
-    bits, highest = seen
-    return bits | value, np.maximum(highest, value)
-
-
 def noted(seen, byte, value):
-    """Whether value is new for byte beside seen ({byte: see brings}); seen notes it either way."""
-    new = brings(value, seen.get(byte, NOTHING_SEEN))
-    seen[byte] = seeing(seen.get(byte, NOTHING_SEEN), value)
-    return bool(new)
+    """Whether value is new for byte beside seen ({byte: see news.brings}); seen notes it either way."""
+    bits, highest = seen.get(byte, NOTHING_SEEN)
+    seen[byte] = bits | value, max(highest, value)
+    return brings(value, (bits, highest))
 
 
 class Experience:
     """What one worker's tries have met so far, and later ones needn't press to find out again."""
 
     def __init__(self):
-        self.seen = None  # each memory byte's values (see brings)
+        self.news = None  # what its steps changed, and every value its memory held
         # Rooms where a try ended ignoring input and the game listened again (an elevator, a jingle): beaten isn't checked there
         # again. Checking every quiet try end cost 27-36% of the time from saves near an elevator or a pickup.
         self.waits_end = set()
+
+    def begin(self, emulator, state, marked):
+        """The worker's News, at the start of a try from state (News.begin)."""
+        self.news = self.news or News(emulator)
+        self.news.begin(state, marked)
+        return self.news
 
 
 def watched_freeze(waiting, frozen_since, frozen_at, step, frozen_now, candidates, memory):
@@ -164,30 +157,29 @@ def moves_by_itself(emulator, state, steps):
 
 class Pickups:
     """
-    A try's acquisitions (an item, a tank): a byte new beside anything its worker has seen (brings) while the game ignores
+    A try's acquisitions (an item, a tank): a byte new beside anything its worker has seen (News.rose) while the game ignores
     input (its jingle) for GAME.long_freeze steps or more, holding once the game listens again by itself (waiting: until
     then). Probes cost frames, counted in probe_frames.
     """
 
-    def __init__(self, memory, experience):
-        self.seen = experience.seen = (memory.copy(), memory.copy()) if experience.seen is None else seeing(experience.seen, memory)
-        self.acquired, self.waiting, self.frozen_at, self.frozen_since, self.probe_frames, self.rose = [], [], 0, 0, 0, []
+    def __init__(self):
+        self.acquired, self.waiting, self.frozen_at, self.frozen_since, self.probe_frames = [], [], 0, 0, 0
+        self.rose = {}  # of the last GAME.rise_steps steps, those that brought new values -> the bytes
 
-    def step(self, emulator, state, step, changed, fresh, memory):
-        """A step whose changed bytes are changed (fresh: those to judge, all of them on the first step)."""
+    def step(self, emulator, state, step, news):
         # A pickup's own steps are loud (83-131 bytes changed, two steps at the missiles'): the freeze shows after.
-        bits, highest = self.seen
-        new = fresh[brings(memory[fresh], (bits[fresh], highest[fresh]))]
-        if len(new):  # seeing any other value again changes nothing
-            bits[new], highest[new] = seeing((bits[new], highest[new]), memory[new])
-        self.rose = self.rose[1 - GAME.rise_steps:] + [new]
-        candidates = np.unique(np.concatenate(self.rose)) if any(map(len, self.rose)) else ()
-        if len(candidates) and len(changed) <= GAME.quiet_changes:
+        if len(news.rose):
+            self.rose[step] = news.rose
+        if self.rose:
+            self.rose = {at: rose for at, rose in self.rose.items() if step - at < GAME.rise_steps}
+        memory = news.memory
+        if self.rose and news.count <= GAME.quiet_changes:
+            candidates = np.unique(np.concatenate(list(self.rose.values())))
             self.probe_frames += PROBE_FRAMES
             self.waiting, self.frozen_since, self.frozen_at, heard = watched_freeze(
                 self.waiting, self.frozen_since, self.frozen_at, step, frozen(emulator, state), candidates, memory)
             self.acquired += heard
-            self.rose = []
+            self.rose = {}
         elif self.waiting and step - self.frozen_at >= GAME.listen_every:
             self.probe_frames += PROBE_FRAMES
             if frozen(emulator, state):
@@ -205,13 +197,6 @@ class Pickups:
             self.acquired += [(b, v) for b, v in self.waiting if long and emulator.memory()[b] == v]
 
 
-def among(indices, size):
-    """A mask of a memory's size bytes: whether each is one of indices."""
-    mask = np.zeros(size, bool)
-    mask[list(indices)] = True
-    return mask
-
-
 class ItemsInPlay:
     """
     An item byte changes only when something is picked up, and a pickup freezes the game within GAME.rise_steps: an item
@@ -219,12 +204,12 @@ class ItemsInPlay:
     leaves the list (hoard.item_bytes).
     """
 
-    def __init__(self, hoard_list, memory_size):
-        self.listed = among(hoard.items_listed(hoard_list), memory_size)
+    def __init__(self):
         self.unexplained, self.in_play, self.probe_frames = {}, set(), 0  # item byte -> step it changed with no freeze seen since
 
     def step(self, emulator, state, step, changed):
-        self.unexplained |= {b: step for b in changed[self.listed[changed]].tolist() if b not in self.in_play}
+        """changed: the item bytes that did."""
+        self.unexplained |= {b: step for b in changed if b not in self.in_play}
         if self.unexplained:
             self.probe_frames += PROBE_FRAMES
             if frozen(emulator, state):
@@ -279,8 +264,8 @@ def lasting_holdings(emulator, state, settings, checked_by=""):
 
 def beaten_at_end(emulator, state, room, changed, died, experience):
     """(whether a try's last step beat the game, the frames that took): checked on a quiet last step (maybe ignoring
-    input for good), but not again in a room where a try ended waiting before (Experience.waits_end)."""
-    if changed is None or len(changed) > GAME.quiet_changes or room in experience.waits_end:
+    input for good), but not again in a room where a try ended waiting before (Experience.waits_end). changed: how many bytes that step did (None: the try's first)."""
+    if changed is None or changed > GAME.quiet_changes or room in experience.waits_end:
         return False, 0
     won, frames = beaten(emulator, state)
     if not won and frames > PROBE_FRAMES and not died:  # a death's freeze isn't the room's: the escape shaft kills often

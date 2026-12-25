@@ -81,7 +81,7 @@ def test_an_imported_saves_route_goes_on_in_the_run_it_came_from_or_is_refused(t
 def test_an_item_bit_below_the_highest_is_still_an_acquisition():
     """Morph Ball (16) then Long Beam (20) on one lineage, Bombs (17) on another: three acquisitions, at every filter."""
     from types import SimpleNamespace
-    import listening
+    import news
     import go_explore
     memory = lambda value: np.array([0, value])
     pending, acquired, noted = set(), {}, []
@@ -89,9 +89,8 @@ def test_an_item_bit_below_the_highest_is_still_an_acquisition():
         try_ = SimpleNamespace(acquired=[(1, value)])
         noted += go_explore.confirm_acquisitions(pending, try_, [kept_save(row - 100, 3, memory(value))], acquired, list(range(100, 110)))
     assert noted == [(100, 1, 16), (101, 1, 20), (102, 1, 17)]
-    seen = listening.seeing((np.array([16], np.uint8),) * 2, np.array([20], np.uint8))  # a worker that saw both
-    assert listening.brings(np.array([17], np.uint8), seen).tolist() == [True]
-    assert listening.brings(np.array([20], np.uint8), seen).tolist() == [False]
+    both = 16 | 20, 20  # what a worker that saw both has seen
+    assert news.brings(17, both) and not news.brings(20, both)
 
 
 def test_no_idle_start_during_a_freeze_that_may_be_a_pickup():

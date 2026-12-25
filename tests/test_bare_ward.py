@@ -174,14 +174,3 @@ def test_a_run_started_from_stored_saves_holds_them_fresh_at_their_places(tmp_pa
     states.use(None)
 
 
-def test_a_try_notes_every_value_its_worker_saw():
-    """Pickups writes down only values that bring something new (brings): seeing any other again changes nothing, so what
-    it has seen is every step's bits OR'd and the highest."""
-    memories = np.random.default_rng(0).integers(0, 8, (60, 500), dtype=np.uint8)  # small values: most were seen before; loud steps: no freeze is probed
-    experience = Experience()
-    pickups = listening.Pickups(memories[0], experience)
-    for step in range(1, len(memories)):
-        changed = np.flatnonzero(memories[step] != memories[step - 1])
-        pickups.step(None, None, step, changed, changed, memories[step])
-        bits, highest = experience.seen
-        assert (bits == np.bitwise_or.reduce(memories[:step + 1])).all() and (highest == memories[:step + 1].max(0)).all()

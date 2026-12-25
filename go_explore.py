@@ -53,7 +53,8 @@ import grading
 import held
 from archive import Archive
 import keep
-from listening import NOTHING_SEEN, brings, lasting_holdings, noted
+from listening import NOTHING_SEEN, lasting_holdings, noted
+from news import brings
 import marks
 from nes import scroll_place
 from places import room_of
