@@ -4,6 +4,7 @@ the whole run changes and stays. A boss whose health is set to 1 falls to a luck
 low is then what a run can work towards (explorers.Settings.levels). Only what was found leaves the process, never a state.
 """
 import functools
+import itertools
 from collections import Counter, defaultdict
 from typing import NamedTuple
 
@@ -124,14 +125,17 @@ def weaknesses(known, seed, asked):
 
 def alone(room, byte, of_its_kind, luck, still, value):
     """byte's Weakness if it wins by itself."""
-    marks, wins = Counter(), 0
-    for tries in range(1, UNTOUCHED + 1):
+    marks, wins, last = Counter(), 0, 0
+    for tries in itertools.count(1):
+        if tries - last > UNTOUCHED:  # since its last win, not in all: a health that wins 1 try in 11 missed the needed wins in 100 tries as often as not
+            return None
         left = marks_left(of_its_kind[luck.integers(len(of_its_kind))], {byte: 1}, int(luck.integers(1 << 30)), still, value)
         marks.update(left)
-        if (wins := wins + bool(left)) >= WINS:
+        if left:
+            wins, last = wins + 1, tries
+        if wins >= WINS:
             always = tuple((mark, times) for mark, times in marks.items() if times == wins)
             return Weakness(room, byte, always, wins, tries) if always else None
-    return None
 
 
 def a_room():
