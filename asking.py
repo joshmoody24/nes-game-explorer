@@ -8,13 +8,14 @@ import math
 import edges
 import facts
 
-SHARE = 1 / 2  # of the frames a run's own tries have played, put into throwaway copies at most, whatever they are asked (account)
-SENT_AT_ONCE = 10  # tries: a room's saves go along each time
+TRIED = 2  # frames the tries play for each asked in throwaway copies, whatever is asked: a third of a run at most goes into asking
 
 
 def account(connection, run):
-    """The frames there are for asking now, dreams' (weak.py) and questions' alike. Below nothing: an answer took more than was foretold, and nobody asks until the tries have paid for it."""
-    return SHARE * facts.frames_explored(connection, run) - facts.frames_asked(connection, run)
+    """The frames asking has to its credit, dreams' (weak.py) and questions' alike; below nothing: the tries have yet to pay for it. It opens with the first asking: what a run
+    played before it knew how to ask would have paid for hundreds of millions of frames at once."""
+    asked, tried = facts.asked_and_tried(connection, run)
+    return tried / TRIED - asked
 
 
 def price(archive, questions):
@@ -27,10 +28,10 @@ def price(archive, questions):
 
 
 def take_turn(archive, settings, questions, left, map_, say):
-    """Asks once left, of the account, pays for the next asking. Gives its rows: facts.Question's columns but for when."""
+    """Asks if the one before is paid (left: the account). Gives its rows: facts.Question's columns but for when."""
     most = price(archive, questions)
-    if left < most:
+    if left < 0 or most == math.inf:
         return []
-    say(f"asking for {most / 1e6:.1f}M frames what would let her out of the rooms beside unknown ground, {left / 1e6:.1f}M are left for it")
+    say(f"asking for {most / 1e6:.1f}M frames what would let her out of the rooms beside unknown ground")
     earlier = {question.start: edges.still_true(question, questions, archive.steps.is_the_rooms) for question in questions if question.left}  # the last of each room
-    return edges.ask(archive, settings, archive.steps.stood_in, len(questions), most, functools.partial(map_, chunksize=SENT_AT_ONCE), say, earlier, left)
+    return edges.ask(archive, settings, archive.steps.stood_in, len(questions), most, functools.partial(map_, chunksize=SENT_AT_ONCE), say, earlier)

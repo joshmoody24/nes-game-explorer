@@ -740,15 +740,15 @@ def _own_frames(connection, run):
     return frames_so_far(connection, run) or (connection.execute("SELECT max(at_frames) FROM tallies WHERE run = ?", (run,)).fetchone()[0] or 0)  # a start holds no tries
 
 
-def frames_asked(connection, run):
-    """Those of the run's own frames that went into throwaway copies: its questions' and its dreams'. What was told by hand (chunk NULL) took none."""
-    of = {"questions": "frames + frames_without", "dreams": "frames"}
-    return sum(connection.execute(f"SELECT total({frames}) FROM {table} WHERE run = ? AND chunk IS NOT NULL", (run,)).fetchone()[0] for table, frames in of.items() if _has(connection, "table", table))
-
-
-def frames_explored(connection, run):
-    """The others: what the run's own tries played."""
-    return _own_frames(connection, run) - frames_asked(connection, run)
+def asked_and_tried(connection, run):
+    """(the frames of the run that went into throwaway copies, its questions' and its dreams' alike; those its tries have played since the first of these). What was told by hand (chunk NULL) took none."""
+    each = " UNION ALL ".join(f"SELECT at_frames, {frames} AS frames FROM {table} WHERE run = {run:d} AND chunk IS NOT NULL"
+                              for table, frames in (("questions", "frames + frames_without"), ("dreams", "frames")) if _has(connection, "table", table))
+    turns = connection.execute(f"SELECT at_frames, total(frames) FROM ({each}) GROUP BY at_frames ORDER BY at_frames").fetchall() if each else ()
+    if not turns:
+        return 0, 0
+    (first_ended, first_took), asked = turns[0], sum(took for _, took in turns)
+    return asked, _own_frames(connection, run) - (first_ended - first_took) - asked
 
 
 def latest_hoarding(connection, run):
