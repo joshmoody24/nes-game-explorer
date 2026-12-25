@@ -42,7 +42,7 @@ def test_orphaned_snapshots_go(tmp_path, monkeypatch):
 
 def test_a_snapshot_stays_until_every_worker_holds_a_newer_one():
     """A relearn right after the first tasks went out once deleted the snapshot slow-starting workers had yet to open."""
-    crowd = explorers.Explorers(2, explorers.Settings(steps_per_segment=50), seed=1)
+    crowd = explorers.Explorers(2, explorers.Settings(), seed=1)
     start = open("cache/power-on.state", "rb").read()
     updates = [(("scroll", k, 0, 0, 0), Visit((), 10, 0)) for k in range(100)]
     try:

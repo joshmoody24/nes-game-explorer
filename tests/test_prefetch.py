@@ -4,6 +4,7 @@ import os
 import pickle
 import signal
 import socket
+from multiprocessing import get_context
 from multiprocessing.connection import wait
 
 from explorers import UPDATES_PER_TASK, Explorers, Settings
@@ -16,15 +17,24 @@ def pipe_holds(connection):
         return pipe.getsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF)
 
 
+def narrow_pipe(pipe=get_context("spawn").Pipe):
+    """The narrowest the system makes: a short try's result fills it, as many found states fill a common one."""
+    ends = pipe()
+    for end in ends:
+        with socket.socket(fileno=os.dup(end.fileno())) as one:
+            one.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 0)
+    return ends
+
+
 def deadlocked(signal_number, frame):
     raise AssertionError("no progress within 90 s: deadlocked")
 
 
-def test_two_tasks_per_worker_with_full_update_batches():
+def test_two_tasks_per_worker_with_full_update_batches(monkeypatch):
+    monkeypatch.setattr(get_context("spawn"), "Pipe", narrow_pipe)
     signal.signal(signal.SIGALRM, deadlocked)
     signal.alarm(90)  # the deadlock blocks inside send(), so a timeout on reading results alone would hang
-    # Long tries: results of many found states, bigger than a pipe holds, as a 1M-save run's workers send back.
-    explorers = Explorers(2, Settings(steps_per_segment=1000), seed=1)
+    explorers = Explorers(2, Settings(), seed=1)
     start = open("cache/power-on.state", "rb").read()
     updates = []
     try:

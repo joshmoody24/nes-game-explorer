@@ -15,7 +15,7 @@ import keep
 import workers
 from archive import Archive
 from choice import Choice
-from explorers import BEATEN, GAME, describe_finds, explore
+from explorers import BEATEN, GAME, STEPS_PER_TRY, describe_finds, explore
 from finds import take_in
 from listening import Experience
 import marks
@@ -168,7 +168,7 @@ def trip(savers, errand, settings, most, seed, anchors):
         here = [i for i, (_, *theirs) in standing.items() if theirs == [weakness, place, where]]
         weights = world.choice.weights(np.array(here))
         i = int(rng.choice(here, p=weights / weights.sum()))
-        told = jiggled(errand.roads.buttons(place, settings.steps_per_segment * GAME.long_try_factor), rng) if place in errand.roads.near and rng.random() < 0.5 else None
+        told = jiggled(errand.roads.buttons(place, STEPS_PER_TRY * GAME.long_try_factor), rng) if place in errand.roads.near and rng.random() < 0.5 else None
         finds, segment = world.one_try(i, rng, told or None)
         won = [find.index for find in finds if archive.places[find.index] == BEATEN]  # no room, and nobody is alive in it
         room, step = room_of(place), steps[i]

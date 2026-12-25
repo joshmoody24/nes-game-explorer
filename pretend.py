@@ -15,13 +15,12 @@ import keep
 from archive import Archive
 from hoard import marked
 from choice import Choice
-from explorers import keep_unless_beaten
+from explorers import STEPS_PER_TRY, keep_unless_beaten
 from routes import ROOT
 from states import Store
 
 LEFT, RIGHT, UP, DOWN, FIRE = BUTTONS = range(5)
 MOVES = {LEFT: (-1, 0), RIGHT: (1, 0), UP: (0, -1), DOWN: (0, 1)}
-STEPS_PER_TRY = 50  # explorers.Settings.steps_per_segment
 HOLD = 0.8  # chance to press the same button again; Metroid's 0.9-0.99 crosses a whole pretend map in one hold
 ROOM = 8, 4  # cells
 GAME_OVER = 5  # steps a game over stays on screen, where a world has one (World.appears)

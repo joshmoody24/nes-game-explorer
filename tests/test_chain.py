@@ -443,8 +443,7 @@ def all_off():
 def test_every_option_of_how_a_try_plays_is_in_the_policy():
     """One left out isn't noted, and a later chunk without it isn't refused: --skills was (Dec 23)."""
     options = {f.name for f in dataclasses.fields(explorers.Settings)} - set(explorers.FOUND_IN_PLAY)
-    never_noted = {"steps_per_segment"}  # no run has used another; every policy pinned so far would now be refused
-    assert options - {f.name for f in dataclasses.fields(go_explore.Policy)} == never_noted
+    assert options - {f.name for f in dataclasses.fields(go_explore.Policy)} == set()
 
 
 @pytest.mark.parametrize("dropped, resumes", [(False, True), (0, True), (None, True), (True, False), (3, False)])

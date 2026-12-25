@@ -103,11 +103,12 @@ def tried(settings, seed=0, style=None):
     return explore(emulator, np.random.default_rng(seed), settings, Known(), Experience(), 0, state, 0, place_of_state(emulator, state, settings), emulator.scroll(state), style)
 
 
-def test_half_the_tries_are_odd_and_half_of_those_hold_one_button():
+def test_half_the_tries_are_odd_and_half_of_those_hold_one_button(monkeypatch):
+    monkeypatch.setattr(explorers, "STEPS_PER_TRY", 100)
     habit = 6
     habits = np.full(pickable(actions(True)), -20, np.float16)
     habits[habit] = 0
-    tries = [tried(Settings(odd_tries=True, steps_per_segment=100), seed, habits.tobytes()) for seed in range(80)]
+    tries = [tried(Settings(odd_tries=True), seed, habits.tobytes()) for seed in range(80)]
     pressed = [set(segment.actions) - {len(actions(True)) - 1} for segment in tries]
     held = [buttons for buttons in pressed if len(buttons) == 1 and buttons != {habit}]
     assert 10 < len(held) < 35

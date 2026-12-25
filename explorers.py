@@ -37,11 +37,11 @@ from places import BEATEN, room_of
 
 GAME = game.current()
 ROM = GAME.rom
+STEPS_PER_TRY = 50  # but for the long tries, GAME.long_try_factor times as many
 
 
 @dataclass(frozen=True)
 class Settings:
-    steps_per_segment: int = 50
     # Hoarding: comma-separated memory indices (memory() numbering, optionally "index:scale") of things random
     # play spends. Each place keeps every visit that no other visit beats on all of them (see keep.beats), so
     # nothing is traded for anything else; a state holding more can become one holding less, not back. Empty
@@ -138,7 +138,7 @@ def drawn_try(rng, odds, settings):
     # times in a row (firing several shots) is near impossible with long holds. A share of tries runs GAME.long_try_factor times longer: pauses
     # (an item jingle, a door) can outlast a normal try, and a try that ends inside one finds nothing new, so the lineage would stop there.
     stay = GAME.repeat_probability - rng.random() * GAME.repeat_spread
-    steps = settings.steps_per_segment * (GAME.long_try_factor if rng.random() < GAME.long_try_share else 1)
+    steps = STEPS_PER_TRY * (GAME.long_try_factor if rng.random() < GAME.long_try_share else 1)
     others = ["even odds", "one button held"] * settings.odd_tries + ["skills"] * bool(settings.skills)
     way = rng.choice(["habits"] * len(others) + others) if others else "habits"
     if way != "habits":

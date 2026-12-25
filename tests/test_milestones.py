@@ -39,7 +39,7 @@ def tried(monkeypatch, milestones):
 
 
 def test_a_try_tells_how_long_each_milestone_held_and_whether_to_its_end(monkeypatch):
-    end = Settings().steps_per_segment * explorers.GAME.long_try_factor
+    end = explorers.STEPS_PER_TRY * explorers.GAME.long_try_factor
     _, segment = tried(monkeypatch, {"steady": true_on(range(40, end)), "blip": true_on({10, 11, 12, 30}),
                                      "already": true_on(range(-1, end))})
     length = len(segment.actions)
