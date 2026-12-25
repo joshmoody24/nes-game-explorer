@@ -37,6 +37,7 @@ from choice import Choice
 from column import Column, Forgotten
 from explorers import Settings
 from nes import holdings
+from packing import Packer
 from replay import replayed
 from routes import ROOT
 
@@ -248,7 +249,7 @@ class Script:
         kinds."""
         rng = self.rng
         settings = Settings(hoard_list=task.hoard_list)
-        memory, found, acquired = np.frombuffer(task.state, np.uint8), {}, []
+        memory, found, acquired = np.frombuffer(states.unpack(task.state), np.uint8), {}, []
         steps = int(rng.integers(0, 4))
         for step in range(steps):
             memory = memory.copy()
@@ -259,7 +260,7 @@ class Script:
                 memory[b] += 1
                 acquired.append((b, int(memory[b])))
             place = ("scroll", int(x) // 4, 0, int(x), int(y))
-            found[place, int(rng.integers(0, 2))] = (memory.tobytes(), task.path_length + step + 1, holdings(memory, settings),
+            found[place, int(rng.integers(0, 2))] = (Packer().pack(memory.tobytes()), task.path_length + step + 1, holdings(memory, settings),
                                                      (int(x) * 16, int(y) * 16), int(rng.integers(0, 5)))
         return SimpleNamespace(
             start=task.start, candidates=list(found.items()), frames=100_000, gaps=[], actions=bytes(rng.integers(0, 8, steps, np.uint8)),
@@ -281,7 +282,7 @@ class Tries:
     def spare(self):
         return ThreadPoolExecutor(1)
 
-    def send(self, worker, start, state, path_length, place, position, style, updates, anchor_log=()):
+    def send(self, worker, start, state, path_length, place, position, style, updates, anchor_log=(), packs_by=0, dictionary=None):
         # As shared_places.write asserts: a superseded record pruned after it retired once took stale supplies to workers (GC1).
         assert len({len(visit.holdings) for _, visit in updates}) <= 1, "a snapshot's supplies follow one hoard list"
         self.tasks[worker].append(SimpleNamespace(start=start, state=state, path_length=path_length, hoard_list=self.hoard_list, skills=self.skills))
@@ -320,7 +321,7 @@ def begun(script, database, monkeypatch):
     monkeypatch.setattr(hoard, "item_bytes", lambda tally, freezes, in_play=(): sorted({int(b) for f in freezes for b in f if int(b) in listed} - set(in_play)))
     take_in = go_explore.take_in
     def of_its_own_start(archive, emulator, settings, segment, noted, number=None, start_state=None):
-        assert start_state is None or not archive.states.live(segment.start) or start_state == archive.state(segment.start)
+        assert start_state is None or not archive.states.live(segment.start) or start_state == archive.states[segment.start]
         return take_in(archive, emulator, settings, segment, noted, number, start_state)
     monkeypatch.setattr(go_explore, "take_in", of_its_own_start)
     monkeypatch.setattr(go_explore, "RUNS", database.parent / "runs")

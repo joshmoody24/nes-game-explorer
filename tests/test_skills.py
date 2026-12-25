@@ -11,6 +11,7 @@ from controls import FRAMES_PER_STEP, actions, pickable
 from controls import button_mask
 from emulator import Emulator
 from explorers import ROM, Settings, drawn_try, place_of_state
+from packing import Packer
 from test_bare_ward import STATE, tried
 
 PRESSES = actions(True)
@@ -143,7 +144,7 @@ def test_a_worker_presses_the_skills_its_task_names():
         pool.skills = "DOWN,wait,DOWN"
         updates = []
         for _ in range(12):
-            pool.send(0, 0, start, 0, place_of_state(emulator, start, settings), emulator.scroll(start), None, updates)
+            pool.send(0, 0, Packer().pack(start), 0, place_of_state(emulator, start, settings), emulator.scroll(start), None, updates)
         assert any(bytes([down, 0, down] * 3) in pool.finished()[0][1].actions for _ in range(12))
     finally:
         pool.close()

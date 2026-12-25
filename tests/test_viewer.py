@@ -130,7 +130,7 @@ def test_looking_at_a_save_leaves_an_old_file_as_it_was(tmp_path, monkeypatch):
     schema = lambda: sqlite3.connect(facts.DATABASE).execute("SELECT name, sql FROM sqlite_master ORDER BY name").fetchall()
     before = schema()
     states.use(None)
-    monkeypatch.setattr(states, "_decompressors", states._Decompressors())
+    monkeypatch.setattr(states, "_decompressors", states.Decompressors())
     server.begin(tmp_path / "pictures")
     assert pictures.state_of(server.connect(), 1, 29) == raws[29]
     assert schema() == before

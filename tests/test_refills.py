@@ -158,7 +158,7 @@ def test_a_try_under_way_when_a_supply_becomes_proven_lets_no_dying_save_in(play
     """Its worker had the list without the mark, so Refills asked nothing. What a try found under the mark was asked there."""
     a = Archive(states=Store(None), hoard_list=MARKED, tally=hoard.new_tally(np.zeros(len(DYING), np.uint8)))
     a.offer(("scroll", 5, 0, 0, 0), ALIVE, (0x38,), path=a.routes.add(ROOT, b""))
-    find = DYING, 1, (0x99,) if played_by else (), (0, 0), None
+    find = a.states.packer().pack(DYING), 1, (0x99,) if played_by else (), (0, 0), None
     segment = SimpleNamespace(start=0, candidates=[((SPOT, 0), find)], actions=b"a", hoard_list=played_by, style=None, respawned_at=None)
     finds.take_in(a, Dying(), Settings(hoard_list=MARKED), segment)
     assert a.holdings[1] == (holds,)

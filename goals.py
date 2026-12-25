@@ -252,5 +252,5 @@ def segment_of(archive, settings, saver, number, stood_in):
     """The arrival as a try's find (finds.take_in): in a room nobody has stood in, or where the game is beaten, at its real place, else at one of its own."""
     room = places.room_of(saver.place)
     place = places.arrival(*number, room) if room in stood_in and saver.place != BEATEN else saver.place
-    find = ((place, saver.kind), (saver.state, archive.path_length(saver.start) + len(saver.line), saver.held, saver.position, saver.look))
+    find = ((place, saver.kind), (archive.states.packer().pack(saver.state), archive.path_length(saver.start) + len(saver.line), saver.held, saver.position, saver.look))
     return Segment(saver.start, [find], len(saver.line) * controls.FRAMES_PER_STEP, [], saver.line, style=saver.style, hoard_list=settings.hoard_list)

@@ -17,6 +17,7 @@ from pathlib import Path
 import game
 import go_explore
 import grading
+import states
 import workers
 from explorers import Segment
 from nes import sprite_look
@@ -25,6 +26,7 @@ from suite_fork import archive_live, module_from
 HERE = Path(__file__).resolve().parent
 ACT_TRIES = 1000  # within which an option must have changed something
 SAMPLE_SECONDS = 2  # between looks at the memory used
+FINDS_PACKED = hasattr(states.Store, "packer")  # code from before Dec 25 hands them over raw
 NOWHERE, APART = 1 << 30, 1 << 20  # px: no save is there; from one stored win to the next
 
 
@@ -68,7 +70,7 @@ class Watch:
             self.tries += 1
             self.frames += segment.frames
             self.from_spot += self.at_spot[start]
-            self.made += any(self.lines.may_pass(start, restarted(length)) and self.is_past(state) for _, (state, length, *_) in segment.candidates)
+            self.made += any(self.lines.may_pass(start, restarted(length)) and self.is_past(states.unpack(state) if FINDS_PACKED else state) for _, (state, length, *_) in segment.candidates)
 
             def seen(save):
                 self.sees(save.index, save.state)
@@ -185,7 +187,7 @@ def counts(explorer, watch, state, nowhere):
     memory, scroll = emulator.memory(state).copy(), emulator.scroll(state)
     start = next((i for i in archive_live(archive) if watch.at_spot[i]), archive_live(archive)[0])
     where = profile.place((nowhere, nowhere), scroll, memory, settings), profile.copy_kind(memory, settings)
-    find = state, archive.path_length(start) + 1, profile.holdings(memory, settings), (nowhere, nowhere), sprite_look(emulator.view(state))
+    find = archive.states.packer().pack(state) if FINDS_PACKED else state, archive.path_length(start) + 1, profile.holdings(memory, settings), (nowhere, nowhere), sprite_look(emulator.view(state))
     kept = watch.kept
     go_explore.take_in(archive, emulator, settings, Segment(start, [(where, find)], 0, [], b"\0", style=archive.styles[start], hoard_list=""))  # as if from before the list: take_in reads what it holds itself
     return watch.kept > kept

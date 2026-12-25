@@ -121,7 +121,7 @@ class World:
         a, emulator = self.archive, workers.emulator()
         a.chosen(i)
         segment = explore(emulator, rng, self.settings, self.known, self.experience, i, a.state(i), a.path_length(i), a.places[i], a.positions[i], a.styles[i], a.anchors, told)
-        describe_finds(segment, emulator, self.settings)
+        describe_finds(segment, emulator, self.settings, a.states.packer())
         return take_in(a, emulator, self.settings, segment, lambda save: self._note(save.index, self.starts[i])), segment
 
 

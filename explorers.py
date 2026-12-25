@@ -27,6 +27,7 @@ import game_position
 from keep import Visit, beats
 from listening import Experience, ItemsInPlay, Pickups, Refills, beaten_at_end, presses_start
 from nes import player_part, player_values, position_of, scroll_place
+from packing import Decompressors, Packer, dictionary_of
 import shared_places
 import skills
 import workers
@@ -274,10 +275,11 @@ def keep_unless_beaten(found, known, place, alike, find):
     return True
 
 
-def describe_finds(segment, emulator, settings):
-    """Makes what explore found (segment.candidates) what finds.take_in takes: each with its look, and by which hoard list it was held."""
+def describe_finds(segment, emulator, settings, packer):
+    """Makes what explore found (segment.candidates) what finds.take_in takes: each packed (packer: states.Store.packer) and with its look, and by which hoard
+    list it was held."""
     segment.hoard_list = settings.hoard_list
-    segment.candidates = [(key, (state, length, held, position, CONSOLE.sprite_look(emulator.view(state))))
+    segment.candidates = [(key, (packer.pack(state), length, held, position, CONSOLE.sprite_look(emulator.view(state))))
                           for key, finds in segment.candidates.items() for state, length, held, position in finds]
 
 
@@ -290,9 +292,8 @@ def cpus_for(count):
 
 def worker(connection, settings, seed, index, cpus):
     """
-    Explores from the saves the main process sends. States travel raw both ways (the main process packs only the
-    finds it keeps: states.py), and each find arrives already described (its look): reading them in the main process
-    took a third of its time on a big archive while the workers waited.
+    Explores from the saves the main process sends. States travel packed both ways, and each find arrives ready to file (describe_finds): packing and reading
+    them in the main process took a third of its time on a big archive while the workers waited. The dictionaries come with the tasks.
     """
     os.sched_setaffinity(0, cpus)
     emulator = switched_on(ROM)
@@ -316,20 +317,25 @@ def worker(connection, settings, seed, index, cpus):
     # EXPLORER_PROFILE=<file>: worker 0 profiles itself, saving every 100 tasks (workers are killed, never exit cleanly).
     profile = cProfile.Profile() if os.environ.get("EXPLORER_PROFILE") and index == 0 else None
     done = 0
+    dictionaries, decompressors, packer = {}, Decompressors(), Packer()
     while (task := tasks.get()) is not None:
         if profile:
             profile.enable()
             done += 1
-        start, start_state, start_path_length, start_place, start_position, start_style, snapshot, updates, hoard_list, skills_known, anchor_updates = task
+        start, start_state, start_path_length, start_place, start_position, start_style, packs_by, new_dictionaries, snapshot, updates, hoard_list, skills_known, anchor_updates = task
         settings = dataclasses.replace(settings, hoard_list=hoard_list, skills=skills_known)
+        dictionaries |= new_dictionaries
+        if packs_by != packer.number:
+            packer = Packer(dictionaries[packs_by])
         if snapshot:  # the archive's log so far (shared_places), and from now on only what follows it
             known = shared_places.Known(snapshot)
         for update in updates:
             known.add(*pickle.loads(update))
         for look, origin in anchor_updates:
             anchors[look] = origin  # the main process's choice wins over this worker's own first sighting
-        segment = explore(emulator, rng, settings, known, experience, start, start_state, start_path_length, start_place, start_position, start_style, anchors)
-        describe_finds(segment, emulator, settings)
+        segment = explore(emulator, rng, settings, known, experience, start, decompressors.unpack(start_state, dictionaries.__getitem__), start_path_length,
+                          start_place, start_position, start_style, anchors)
+        describe_finds(segment, emulator, settings, packer)
         if profile:
             profile.disable()
             if done % 100 == 0:
@@ -356,6 +362,7 @@ class Explorers:
         self._updates_sent = [0] * count
         self._pickled = []  # the log's updates since the newest snapshot, each pickled once for all workers
         self._anchors_sent = [0] * count
+        self._dictionaries_sent = [{0} for _ in range(count)]  # their numbers; 0: none
         self.count = count
         self.hoard_list, self.skills = settings.hoard_list, settings.skills  # as every task tells its worker
         shared_places.remove_orphans(SNAPSHOTS)
@@ -383,8 +390,9 @@ class Explorers:
         self._updates_sent, self._pickled = [0] * self.count, []
         self._unshared, self._shared_log, self._shared = [True] * self.count, updates, len(updates)
 
-    def send(self, worker_index, start, start_state, start_path_length, start_place, start_position, start_style, updates, anchor_log=()):
+    def send(self, worker_index, start, start_state, start_path_length, start_place, start_position, start_style, updates, anchor_log=(), packs_by=0, dictionary=None):
         """
+        start_state is packed. packs_by: the number of the dictionary to pack the finds with (0: none); dictionary: a number -> its bytes.
         updates is the main process's append-only log of (place, Visit) updates: shared with the workers as a
         snapshot (shared_places), and what follows it UPDATES_PER_TASK at a time. A rebuilt log is a new list
         (Archive.restart_worker_log): it goes as a new snapshot.
@@ -400,7 +408,9 @@ class Explorers:
         self._pickled += [pickle.dumps(update, pickle.HIGHEST_PROTOCOL) for update in updates[self._shared + len(self._pickled):]]
         batch = self._pickled[sent:sent + UPDATES_PER_TASK]
         anchors = anchor_log[self._anchors_sent[worker_index]:]
-        self._connections[worker_index].send((start, start_state, start_path_length, start_place, start_position, start_style, snapshot, batch,
+        dictionaries = {number: dictionary(number) for number in {packs_by, dictionary_of(start_state)} - self._dictionaries_sent[worker_index]}
+        self._dictionaries_sent[worker_index] |= dictionaries.keys()
+        self._connections[worker_index].send((start, start_state, start_path_length, start_place, start_position, start_style, packs_by, dictionaries, snapshot, batch,
                                               self.hoard_list, self.skills, anchors))
         self._updates_sent[worker_index] = sent + len(batch)
         self._anchors_sent[worker_index] += len(anchors)

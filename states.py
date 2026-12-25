@@ -1,40 +1,30 @@
 """
-Save states, compressed with zstd and a dictionary trained on save states: 21 KB raw, 0.6-0.9 KB packed (zlib, before:
-7 KB), 25 us to pack and 6 us to unpack (zlib: 200 and 60), and each one unpacks alone. A packed state names its
-dictionary in its zstd frame header; dictionaries live in the facts database (table dictionaries), so any process
-that can read the database can unpack any state. States from before (zlib: older stores and checkpoints) still unpack.
+An archive's save states, packed (packing.py), and the dictionaries they are packed with, which live in the facts database (table dictionaries), so any
+process that can read the database can unpack any state.
 
-The main process packs (workers send states raw). A dictionary is trained on TRAIN_ON states drawn evenly from all the
+Workers pack what they find with the dictionary the main process packs with. One is trained on TRAIN_ON states drawn evenly from all the
 run's, and again each time their number has grown RETRAIN_AT times: trained on the latest states alone, it knew one part
 of the game and F4's live states took 1.4 KB each instead of 0.9.
 """
 import random
 import threading
-import zlib
 
 import zstandard as zstd
 
 import facts
 from column import Column
+from packing import Decompressors, Packer
 
-LEVEL = 3  # level 6: a sixth smaller, half as long again to pack
 TRAIN_ON = 2000
 DICTIONARY_BYTES = 500_000  # 112 KB: a sixth larger states; 1 MB: too few states to fill it, twice as large
 RETRAIN_AT = 4
-MAGIC = b"\x28\xb5\x2f\xfd"
 
 _connection = None
 _reading = None  # the default database, for what only unpacks
 _lock = threading.Lock()
 
 
-class _Decompressors(threading.local):
-    """Each thread's own: one decompressor shared by the viewer's threads crashed it (zstd contexts aren't thread-safe)."""
-    def __init__(self):
-        self.by_dictionary = {0: zstd.ZstdDecompressor()}
-
-
-_decompressors = _Decompressors()
+_decompressors = Decompressors()
 
 
 def use(connection):
@@ -61,46 +51,42 @@ def _database():
     return _connection
 
 
+def dictionary(number):
+    connection = _connection or _reader()
+    with _lock:  # one connection, several threads: unguarded, a query here came back empty or raised
+        data = connection.execute("SELECT data FROM dictionaries WHERE id = ?", (number,)).fetchone()
+    assert data, f"state packed with dictionary {number}, which isn't in the database"
+    return data[0]
+
+
 def unpack(packed):
-    if packed[:4] != MAGIC:
-        return zlib.decompress(packed)
-    number = zstd.get_frame_parameters(packed).dict_id
-    mine = _decompressors.by_dictionary
-    if number not in mine:
-        connection = _connection or _reader()
-        with _lock:  # one connection, several threads: unguarded, a query here came back empty or raised
-            data = connection.execute("SELECT data FROM dictionaries WHERE id = ?", (number,)).fetchone()
-        assert data, f"state packed with dictionary {number}, which isn't in the database"
-        mine[number] = zstd.ZstdDecompressor(dict_data=zstd.ZstdCompressionDict(data[0]))
-    return mine[number].decompress(packed)
-
-
-def compressed(compressor, raw):
-    """Copied: the compressor's result keeps its whole worst-case buffer (the raw state's ~21 KB for ~0.6 KB packed), so a chunk's
-    unwritten states took most of the main process's memory per row."""
-    return bytes(memoryview(compressor.compress(raw)))
+    return _decompressors.unpack(packed, dictionary)
 
 
 class _Packer:
     def __init__(self):
-        self.compressor = None  # set on first use, from the newest dictionary in the database
-        self.sample = []  # packed states drawn evenly from all seen, to train on
+        self._newest = None  # packs with the newest dictionary in the database; set on first use
+        self.sample = []  # packed states drawn evenly from all kept, to train on
         self.seen = 0
         self.train_at = TRAIN_ON  # the number seen at which to train next
         self.draw = random.Random(0)
 
-    def pack(self, raw):
-        if self.compressor is None:
+    def newest(self):
+        if self._newest is None:
             self._start()
-        packed = compressed(self.compressor, raw)
+        return self._newest
+
+    def pack(self, raw):
+        """raw packed, and counted."""
+        packed = self.newest().pack(raw)
         if raw:  # a test's stateless save: training on 2,000 of them crashed zstd
-            self._see(packed)
+            self.count(packed)
         return packed
 
     def _start(self):
         """Goes on from what the database holds: its newest dictionary, and a sample of its live states."""
         newest = _database().execute("SELECT data FROM dictionaries ORDER BY trained_at DESC LIMIT 1").fetchone()
-        self._adopt(zstd.ZstdCompressionDict(newest[0]) if newest else None)
+        self._newest = Packer(newest[0] if newest else None)
         rows = [row for row, in _database().execute("SELECT rowid FROM states")]
         self.seen = len(rows)
         self.sample = [_database().execute("SELECT state FROM states WHERE rowid = ?", (row,)).fetchone()[0]
@@ -108,7 +94,9 @@ class _Packer:
         if newest:
             self.train_at = max(TRAIN_ON, RETRAIN_AT * self.seen)
 
-    def _see(self, packed):
+    def count(self, packed):
+        """One more state of the run's: it may be trained on, and may make it time to train."""
+        self.newest()  # what it goes on from is read before the first is counted
         self.seen += 1
         if len(self.sample) < TRAIN_ON:
             self.sample.append(packed)
@@ -118,16 +106,13 @@ class _Packer:
             self._train()
             self.train_at = RETRAIN_AT * self.seen
 
-    def _adopt(self, dictionary):
-        self.compressor = zstd.ZstdCompressor(level=LEVEL, dict_data=dictionary) if dictionary else zstd.ZstdCompressor(level=LEVEL)
-
     def _train(self):
-        dictionary = zstd.train_dictionary(DICTIONARY_BYTES, [unpack(p) for p in self.sample])
+        trained = zstd.train_dictionary(DICTIONARY_BYTES, [unpack(p) for p in self.sample])
         connection = _database()
         with facts.writing(connection):
             connection.execute("INSERT OR IGNORE INTO dictionaries (id, trained_at, data) VALUES (?, ?, ?)",
-                               (dictionary.dict_id(), facts.now(), dictionary.as_bytes()))
-        self._adopt(dictionary)
+                               (trained.dict_id(), facts.now(), trained.as_bytes()))
+        self._newest = Packer(trained.as_bytes())
 
 
 _packer = _Packer()
@@ -151,8 +136,17 @@ class Store:
         self.alive = Column(bool)
         self.waiting = {}  # save -> packed state not yet written
 
-    def append(self, raw, key):
-        self.waiting[len(self.keys)] = pack(raw) if self.connection else compressed(zstd.ZstdCompressor(level=LEVEL), raw)
+    def packer(self):
+        """What packs a state for this store, wherever that is done (workers pack what they find)."""
+        return _packer.newest() if self.connection else Packer()
+
+    def append(self, state, key, packed=False):
+        """packed: state was packed by packer() already, maybe by the one before today's."""
+        if not packed:
+            state = _packer.pack(state) if self.connection else self.packer().pack(state)
+        elif self.connection:
+            _packer.count(state)
+        self.waiting[len(self.keys)] = state
         self.refer(key)
 
     def refer(self, key):

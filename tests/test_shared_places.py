@@ -6,10 +6,12 @@ from unittest.mock import MagicMock
 
 import numpy as np
 import pytest
+import zstandard
 
 import explorers
 import shared_places
 from keep import Visit, kept
+from packing import Decompressors, Packer, dictionary_of
 
 
 def test_a_snapshot_and_what_follows_know_what_the_whole_log_says(tmp_path, monkeypatch):
@@ -44,7 +46,7 @@ def test_orphaned_snapshots_go(tmp_path, monkeypatch):
 def test_a_snapshot_stays_until_every_worker_holds_a_newer_one():
     """A relearn right after the first tasks went out once deleted the snapshot slow-starting workers had yet to open."""
     crowd = explorers.Explorers(2, explorers.Settings(steps_per_segment=50), seed=1)
-    start = open("cache/power-on.state", "rb").read()
+    start = Packer().pack(open("cache/power-on.state", "rb").read())
     updates = [(("scroll", k, 0, 0, 0), Visit((), 10, 0)) for k in range(100)]
     try:
         for worker in range(2):
@@ -160,7 +162,7 @@ def test_workers_leave_the_main_process_a_cpu_if_there_is_one_to_spare(spare):
     crowd = explorers.Explorers(2, explorers.Settings(), seed=1)
     try:
         for worker in range(2):
-            crowd.send(worker, 0, open("cache/power-on.state", "rb").read(), 0, ("scroll", 0, 0, 0, 0), (0, 0), None, [])
+            crowd.send(worker, 0, Packer().pack(open("cache/power-on.state", "rb").read()), 0, ("scroll", 0, 0, 0, 0), (0, 0), None, [])
         played = 0
         while played < 2:
             played += len(crowd.finished())
@@ -169,4 +171,24 @@ def test_workers_leave_the_main_process_a_cpu_if_there_is_one_to_spare(spare):
         assert os.sched_getaffinity(0) == set(mine[:2 + spare])
     finally:
         os.sched_setaffinity(0, mine)
+        crowd.close()
+
+
+def test_a_worker_packs_by_the_dictionary_of_its_task_and_is_told_each_once():
+    """And unpacks its start whatever dictionary that was packed with."""
+    raw = open("cache/power-on.state", "rb").read()
+    rng = np.random.default_rng(0)
+    noisy = lambda: bytes(np.where(rng.random(len(raw)) < 0.01, rng.integers(0, 256, len(raw)), np.frombuffer(raw, np.uint8)).astype(np.uint8))
+    dictionaries = [zstandard.train_dictionary(size, [noisy() for _ in range(50)]).as_bytes() for size in (20_000, 30_000)]
+    packers = [Packer(), *map(Packer, dictionaries)]
+    held, asked = {packer.number: made for packer, made in zip(packers[1:], dictionaries)}, []
+    crowd = explorers.Explorers(1, explorers.Settings(steps_per_segment=50), seed=1)
+    try:
+        for start_by, finds_by in ((0, 0), (1, 0), (2, 1), (1, 2), (0, 2), (2, 1)):
+            crowd.send(0, 0, packers[start_by].pack(raw), 0, ("scroll", 0, 0, 0, 0), (0, 0), None, [], packs_by=packers[finds_by].number, dictionary=lambda number: asked.append(number) or held[number])
+            (_, segment), = crowd.finished()
+            assert segment.candidates and {dictionary_of(packed) for _, (packed, *_) in segment.candidates} == {packers[finds_by].number}
+            assert all(len(Decompressors().unpack(packed, held.__getitem__)) == len(raw) for _, (packed, *_) in segment.candidates)
+        assert sorted(asked) == sorted(held)
+    finally:
         crowd.close()

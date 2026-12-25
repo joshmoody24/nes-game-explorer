@@ -839,16 +839,16 @@ def explore_chunk(explorer, args, run_dir):
 
     # Each worker's queued tries (a try's start may be retired while the worker explores from it). With PREFETCH tasks each worker holds, it
     # starts the next while the main process handles the last (one at a time, the unit's workers sat idle ~40%).
-    # (start, its state, try number, frames when chosen) per queued task
+    # (start, its packed state, try number, frames when chosen) per queued task
     queued = [deque() for _ in range(explorers.count)]
 
     def assign(worker_index):
         index = choice.pick(rng)
         number = journal.choose()
-        state = archive.state(index)
+        state = archive.states[index]
         queued[worker_index].append((index, state, number, frames))
         explorers.send(worker_index, index, state, archive.path_length(index), archive.places[index],
-                       archive.positions[index], archive.styles[index], archive.worker_log.updates, archive.anchor_log)
+                       archive.positions[index], archive.styles[index], archive.worker_log.updates, archive.anchor_log, archive.states.packer().number, states.dictionary)
 
     started = last_log = time.perf_counter()
     learned_at = -math.inf  # at once: a resumed archive's supplies are from the last chunk's list

@@ -16,6 +16,8 @@ import suite_fork
 import trial
 import trial_fork
 from explorers import Segment, Settings
+from packing import Packer
+from states import Store, unpack
 
 GIGA = 2**30
 STRFTIME = time.strftime
@@ -422,7 +424,7 @@ def take_in(archive, emulator, settings, segment, noted):
     for _, (state, length, *_) in segment.candidates:
         archive.rows.append(len(archive.rows))
         archive.respawned.append(archive.respawned[segment.start])
-        taken.append(SimpleNamespace(index=len(archive.rows) - 1, state=state, step=length - 11, new=True))
+        taken.append(SimpleNamespace(index=len(archive.rows) - 1, state=unpack(state), step=length - 11, new=True))
         noted(taken[-1])
     return taken
 
@@ -440,7 +442,7 @@ def fork(monkeypatch, tmp_path):
         watch = trial_fork.Watch({"at": lambda memory: memory == b"here"}, SimpleNamespace(memory=lambda state: state), Archive(respawned))
 
         def tried(start, *states, died_at=None, keep=take_in):
-            segment = Segment(start, [(("p", 0), (state, 17, (), None, None)) for state in states], 9, [], b"", respawned_at=died_at)
+            segment = Segment(start, [(("p", 0), (Packer().pack(state), 17, (), None, None)) for state in states], 9, [], b"", respawned_at=died_at)
             watch.watching(keep)(watch.archive, None, None, segment)
             return watch.made, watch.kept
         return tried, watch
@@ -498,7 +500,7 @@ def stored_win(fork, monkeypatch, tmp_path):
     def offered(*states, keep=take_in):
         _, watch = fork()
         archive = watch.archive
-        archive.hoard_list, archive.styles = "", [None]
+        archive.hoard_list, archive.styles, archive.states = "", [None], Store(None)
         emulator = SimpleNamespace(memory=lambda state: bytearray(state), scroll=lambda state: (0, 0), view=lambda state: state)
         watch.emulator = SimpleNamespace(memory=lambda state: state)
         profile = SimpleNamespace(place=lambda position, *_: tuple(px // 256 for px in position), copy_kind=lambda *_: 0, holdings=lambda *_: ())

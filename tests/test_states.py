@@ -3,6 +3,7 @@ import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
+import pytest
 
 import facts
 import states
@@ -21,7 +22,7 @@ def test_states_unpack_as_they_were_packed_before_and_after_a_dictionary(tmp_pat
     packed = [states.pack(raw) for raw in raws]
     assert connection.execute("SELECT count(*) FROM dictionaries").fetchone()[0] == 1
     assert len(packed[-1]) < len(packed[0]) / 2  # the dictionary pays
-    monkeypatch.setattr(states, "_decompressors", states._Decompressors())  # as in another process: dictionaries come from the database
+    monkeypatch.setattr(states, "_decompressors", states.Decompressors())  # as in another process: dictionaries come from the database
     assert [states.unpack(p) for p in packed] == raws
     states.use(None)
 
@@ -81,7 +82,7 @@ def test_unpacking_a_state_leaves_an_old_file_as_it_was(tmp_path, monkeypatch):
     schema = lambda: sqlite3.connect(file).execute("SELECT name, sql FROM sqlite_master ORDER BY name").fetchall()
     before = schema()
     states.use(None)
-    monkeypatch.setattr(states, "_decompressors", states._Decompressors())
+    monkeypatch.setattr(states, "_decompressors", states.Decompressors())
     monkeypatch.setattr(facts, "DATABASE", file)
     connect = facts.connect
     monkeypatch.setattr(facts, "connect", lambda database=file, **options: connect(database, **options))
@@ -134,7 +135,7 @@ def test_a_state_packed_for_another_database_unpacks_from_that_one(tmp_path, mon
     assert first.execute("SELECT count(*) FROM dictionaries").fetchone()[0] == 1
     states.use(second)
     packed = states.pack(raws[0])
-    monkeypatch.setattr(states, "_decompressors", states._Decompressors())  # as in another process
+    monkeypatch.setattr(states, "_decompressors", states.Decompressors())  # as in another process
     assert states.unpack(packed) == raws[0]
     states.use(None)
 
@@ -153,3 +154,50 @@ def test_a_new_process_packs_with_the_dictionary_trained_last(tmp_path):
     states.use(connection)
     assert states.zstd.get_frame_parameters(states.pack(b"a state")).dict_id == last.dict_id()
     states.use(None)
+
+
+@pytest.fixture
+def database(tmp_path, monkeypatch):
+    """(its connection, a state of a made-up game), trained on 20 states and again at 4 times as many."""
+    monkeypatch.setattr(states, "TRAIN_ON", 20)
+    monkeypatch.setattr(states, "DICTIONARY_BYTES", 4000)
+    connection = facts.connect(tmp_path / "facts.sqlite")
+    states.use(connection)
+    rng = np.random.default_rng(0)
+    parts = rng.integers(0, 256, (10, 50), np.uint8)
+    yield connection, lambda: b"".join(parts[k].tobytes() for k in rng.integers(0, 10, 40))
+    states.use(None)
+
+
+def test_a_state_that_comes_packed_is_kept_as_it_is_and_trained_on_like_any(database):
+    connection, raw = database
+    raws = [raw() for _ in range(100)]
+    dictionaries = lambda: [data for data, in connection.execute("SELECT data FROM dictionaries ORDER BY trained_at")]
+    store, first = states.Store(connection), states.Store(connection).packer()
+    came = [first.pack(raw) for raw in raws]
+    for row, packed in enumerate(came):  # all by a packer that isn't today's any more after the 20th, as a slow worker's
+        store.append(packed, (1, row), packed=True)
+    assert [store[row] for row in range(100)] == came and len(dictionaries()) == 2
+    trained = dictionaries()
+    with connection:
+        connection.execute("DELETE FROM dictionaries")
+    states.use(None)
+    states.use(connection)
+    for row, raw in enumerate(raws):
+        states.Store(connection).append(raw, (1, row))
+    assert dictionaries() == trained
+
+
+def test_packing_alone_counts_nothing(database):
+    """A worker packs far more than is kept."""
+    connection, raw = database
+    for _ in range(100):
+        states.Store(connection).packer().pack(raw())
+    assert not connection.execute("SELECT 1 FROM dictionaries").fetchone()
+
+
+def test_a_store_without_a_database_packs_without_a_dictionary(database):
+    connection, raw = database
+    for row in range(20):
+        states.pack(raw())
+    assert states.Store(connection).packer().number and not states.Store(None).packer().number
