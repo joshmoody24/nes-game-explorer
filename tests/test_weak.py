@@ -9,6 +9,7 @@ import pytest
 
 import dreams
 import explorers
+import facts
 import go_explore
 import hoard
 import keep
@@ -83,6 +84,20 @@ def test_two_bosses_that_raise_one_counter_keep_their_names_however_often_each_i
     assert {room for room, *_ in weak.levels(asked)} == {HERE, FAR}
 
 
+def test_what_the_live_saves_say_of_each_byte(monkeypatch):
+    memories = {"a": np.array([5, 0b0101, 30], np.uint8), "b": np.array([5, 0b0110, 20], np.uint8)}
+    monkeypatch.setattr(workers, "emulator", lambda: SimpleNamespace(memory=memories.get))
+    archive = SimpleNamespace(state="abc".__getitem__, hoard_list="2,1&1", holdings=[(30, 1), (20, 0)])
+    known = weak.known(archive, [0, 1])
+    assert known.still.tolist() == [255, 0b11111100, 255 ^ 30 ^ 20]
+    assert known.value.tolist() == [5, 0b0101, 30] and known.most == {2: 30}
+
+
+def test_dreams_and_goals_dont_go_together_yet():
+    with pytest.raises(SystemExit):
+        go_explore.parse_arguments(["test", "--dream", "--goals"])
+
+
 def test_what_rooms_everywhere_name_alike_is_no_event_of_any():
     same = (FLAGS, 1, 1)
     assert len(weak.levels([dreamt(HERE, HEALTH, same), dreamt(BESIDE, HEALTH, same)])) == 2
@@ -117,7 +132,7 @@ def test_dreams_never_cost_more_than_the_account_holds(monkeypatch, pieces):
 def test_a_full_archive_spares_the_saves_furthest_along_with_a_boss():
     """Trimmed to half, one of five saves at health 1 was left (dream-round1.md, 3)."""
     healths = [9, 9, 9, 9, 9, 9, 1, 2, 9, 9]
-    archive = SimpleNamespace(hoard_list=f"{FLAGS}&1,{FLAGS}&2", places=[("scroll", 1, 0, 24, 3, (HEALTH, health)) for health in healths], holdings=[(0, 0)] * 9 + [(1, 0)])
+    archive = SimpleNamespace(hoard_list=f"3,{FLAGS}&1,{FLAGS}&2", places=[("scroll", 1, 0, 24, 3, (HEALTH, health)) for health in healths], holdings=[(5, 0, 2)] * 9 + [(5, 1, 0)])
     rank = {i: (1 / (1 + i), i) for i in range(10)}
     assert weak.furthest(archive, rank, ((HERE, HEALTH, (KRAID,)),), 4) == {6, 7, 9}
     assert weak.furthest(archive, rank, (), 4) == set()
@@ -172,9 +187,12 @@ def live_places(archive):
     return [archive.places[i] for i in np.flatnonzero(archive.active.view()).tolist()]
 
 
-def test_a_run_that_dreams_between_chunks_goes_on_and_replays(chunks):
+def test_a_run_that_dreams_between_chunks_goes_on_and_replays(chunks, tmp_path):
     levelled = [sum(isinstance(place[-1], tuple) for place in live_places(chunks(number))) for number in range(3)]  # resuming checks the live fingerprint against the replay's
     assert levelled[0] == 0 < levelled[1] < levelled[2]
+    connection = facts.connect(tmp_path / "facts.sqlite")
+    tries, = connection.execute("SELECT count(*) FROM tries").fetchone()
+    assert facts.frames_a_try(connection, 1) * tries == pytest.approx(facts.own_crowds_frames(connection, 1)) and tries >= 90
 
 
 def test_a_name_that_falls_takes_its_levelled_saves_with_it(chunks, monkeypatch):
