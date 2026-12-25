@@ -28,7 +28,7 @@ def beats(a, b):
 HEALTHIEST = "healthiest"  # OR3's: the place's one healthiest save
 NESTED_ITEMS = "healthiest of nested items"  # until Dec 23; one healthiest save per line of item sets: OR3's Ice Beam save lost to a High Jump save, Ice gone for 1.4B frames
 HIGHER_COUNTERS = "healthiest of nested items, a higher counter being more"  # saves with Ridley dead, their missile room up from 10 to 85, tied on items and lost their places to junk
-RULE = HIGHER_COUNTERS  # the one new saves are kept by; the others are only for replaying older runs
+RULE = NESTED_ITEMS  # the one new saves are kept by; the others are only for replaying older runs
 
 
 def health(visit, hoard_list, rule):
