@@ -14312,3 +14312,13 @@ Asked because 5 missiles, lent without the energy to stand at a red door, got 3 
 - **"A change that lasts is a real supply":** failed; so does nearly everything else on the lists (16 of 16 junk in Metroid, 44 of 49 in Zelda).
 - **Find the ending by changing one byte (0 to 24):** 0 of 3 games.
 - Changed states stayed in throwaway processes. 19 ideas on one page there (IDEAS-RAM.md).
+
+## The goal explorer with a clock each for walking and asking (Dec 24, evening; metroid-work/two-clocks/MARKS.md)
+
+- **Change:** walking and asking each wait by the crowd's frames since the last of their own kind; the goal is the one whose whole turn costs least; near saves get more of the ten trips, as each kind gets as many frames.
+- **The clocks do what they should:** third turn after 95 to 160M frames in 3 of 3 runs, before never in 462M and 495M. 5 to 18 turns a run.
+- **No door in 450M, 0 of 3:** P1 583M seeds 31 and 32, N1 154M seed 42, nothing told, marks first. In seed 32 three saves stood before the red door with 4 missiles; it takes 5.
+- **Why:** a failed turn makes only that step dear, from that room and way in. Its sisters keep their first price and are taken next. Seed 32: 68M of 108M frames walked on picking up missiles, 0 of 50 trips; N1: 17 of 18 turns on the last road beside a door.
+- **A need that isn't hers:** at N1 she named byte 919 at two red doors, where missiles are needed. It lies in the room's own objects, most likely the door's hits left (not looked up).
+- Seed 32, played on past its end, went through the red door to 1,-11 at 604M: a door she had named at once with the right need, but the save's whole line is the crowd's tries, none a trip's.
+- A start for a long fork, cut from a longer run's facts: anchors, the hoard tally and outside pickups must be cut too. One run was thrown away for that.

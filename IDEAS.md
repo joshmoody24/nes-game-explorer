@@ -65,6 +65,8 @@ It landed switched off on Dec 24 by a bar written first: with it off nothing cha
 
 | what is wrong or missing | what was seen | first step |
 |---|---|---|
+| A failed step's untried sisters stay cheap (the next room, another way in) | 11 of 15 turns on picking up missiles, 17 of 18 on the last road beside a door (FINDINGS, "a clock each") | price an untried step by what its kind cost the trips, as bets already are by the crowd |
+| A need can be something of the room's, not hers | byte 919 at two red doors | ask whether it goes along through a door; what doesn't can't be brought |
 | Two keys for one door: both count as done once the crowd went through with one | a made-up world; never in 88 stored ways | wait for a door that has two |
 | A true way round an asked door is charged like the door | by design: 4 false free roads were worse; it changed 1 of 146 rooms' cheapest ways, the wrong one (FINDINGS "which rows are evidence") | a trip or crossing says what it used up |
 | Things that come back after being picked up count once a way | 10 of 88 ways had used a pick-up twice; nobody asked whether it comes back | ask it: pick up, leave, return |
