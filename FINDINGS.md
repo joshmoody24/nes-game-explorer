@@ -14594,3 +14594,7 @@ Frames until somebody alive stood behind the goal's own red door (looked at ever
 ## Tourian's 10-missile door opened on the free line (Dec 25, noted 09:07; tag: first look, one seed, mark written before play; ~/metroid-work/after-kill, jobs 1103, 1104)
 - 48.6M frames into stretch 8 (5.67G since N1): behind the door with 14 energy, 31 missiles, 5 tanks, no Ice. 69.1 minutes of game, replayed from power-on to the same memory byte for byte. No learned action used; helps as for Tourian (above).
 - **Going back to get strong came by itself:** the first at the statues had 7 energy and 1 missile; at stretch 7's end 140 saves stood there, half with 230 energy or more and 64 missiles.
+
+## Both kills and the Ice Beam in one save on the free line, unasked (Dec 25, noted 09:09; tag: first look, one seed; ~/metroid-work/after-kill, jobs 1103, 1105)
+- 80.5M frames into stretch 8 (5.70G since N1): she raised both statues, walked back through Brinstar and took the Ice Beam there. 79 energy, 13 missiles, 5 tanks; 67.0 minutes of game, replayed from power-on to the same memory byte for byte. No rule in the run names Ice.
+- Why it matters: from strong saves nobody without Ice reached Tourian's second door (tourian/MARKS.md). She has yet to walk back.
