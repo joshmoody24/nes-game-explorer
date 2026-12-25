@@ -122,3 +122,4 @@ It landed switched off on Dec 24 by a bar written first: with it off nothing cha
 - **Resting near a front:** if energy's low digit counts.
 - **Storage and speed:** columnar archive, sum tree for choice, SPRT for races.
 - **Show it:** a video of both bosses falling, for the tapes page.
+- **Goal, then backward, without trips** (J): when nobody holds what a goal needs, "hold it" becomes the goal: the share goes to saves near where it was ever picked up. Not built (Dec 25).
