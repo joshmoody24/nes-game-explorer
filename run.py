@@ -127,6 +127,7 @@ def explore(code, settings, folder, chunk, run_id):
     if chunk > 0:
         extra += ["--resume", str(run_id)]
     command = go_explore_command(settings, folder, settings.get("seed", 0) * 1_000_000 + chunk, run_id, *extra)
+    subprocess.run([sys.executable, "-m", "translated.build"], cwd=code, check=False)  # if it fails, the interpreter plays
     served.run(f"{folder.split('/')[0]}/main", command, code)  # the run's explorer stays up between chunks; stderr passes through
     if chunks_done(run_id) != chunk:
         sys.exit(f"{folder} didn't finish (no facts written)")

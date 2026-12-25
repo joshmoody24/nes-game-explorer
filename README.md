@@ -42,4 +42,6 @@ waits for an interrupt, and makes no sound. `checks/core_check.py` holds it to t
 cartridges with their own sound chip, VRC6, VRC7, Namco 163 and FME-7, whose wave positions stop with the sound off). To check a
 result on the stock core, run it with `tools/dev bash -c 'QUICKNES_CORE=$STOCK_QUICKNES_CORE ...'`: nothing else changes.
 
+`python -m translated.build roms/<game>.nes` makes a ROM play 2-5x faster still, once on each machine (ARCHITECTURE.md; `run.py` does it by itself).
+
 No ROM is included. Bring your own `roms/metroid.nes`; the Nix flake provides the emulator core (QuickNES).

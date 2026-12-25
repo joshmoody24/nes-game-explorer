@@ -40,6 +40,7 @@ True of the commit it sits in: whoever moves a decision changes this page with i
 | `plan.py` | what the run knows now: the goals and the cheapest way to each, printed or walked | how a way is walked |
 | `cards.py` | from answered questions, trips and the run's own crossings: what there is to do, what it needs and costs, and the cheapest way to a goal | the emulator, the archive, files *(tested)* |
 | `emulator.py`, `controls.py`, `looks.py` | playing the console: its core, its buttons, its screen | places, saves |
+| `translated/` | playing a ROM faster: its own code, turned into machine code | what a game is; whether it is there changes no state *(tested)* |
 | `marks.py` | whether a save is past a hard spot: past its mark, and still there 3 s later *(tested)*; whether a restart put it there. A run's stops and announced wins ask it too | how it got there |
 | `game.py` | what the explorer asks about a game; `metroid/`, `zelda/`, `smb/` answer | a game's facts (its default game is Metroid) |
 | `go_explore.py` | the order of all this within one chunk; which saves go when the run is over its cap (`Cap`) | |
@@ -54,6 +55,12 @@ its cores; `asked.py` answers questions about saves in the words of a game's own
 `tiny/` is a small NES game of our own that the real explorer plays from power-on to its ending in `tests/test_tiny.py`: that the whole path runs, nothing more.
 They read the core. The core doesn't import them *(tested)*, but for `edges.py`, which `asking.py` asks with, `served.py` and for `grading.py`, which says when to stop and which rooms had the
 latest finds. No generic file imports a game's package *(tested)*.
+
+**Why the console runs so fast.** An NES game is a list of small instructions, and an emulator normally looks each one up, does it, and looks up the next: the looking up costs more than the doing.
+`python -m translated.build` does the looking up once. It plays the game for some seconds to see which instructions are used, writes those as C++ and compiles them into one file for that ROM, in `~/explorer/translated`.
+When a game is opened, the core takes that file if there is one and jumps into it; whatever isn't in it the old way still plays, instruction by instruction. The states come out the same to the byte *(tested)*, only sooner.
+The file's name is a sum over the ROM, the core and the translator, so an old file is never found again after a change: the old way plays, and a line in the log says so. `run.py` makes a missing file before it starts a chunk.
+The file is made from a commercial ROM, so it stays on the machine and never goes into the repo.
 
 ## The goal explorer (`--goals`, off)
 
