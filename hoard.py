@@ -274,7 +274,7 @@ def item_bytes(tally, freezes, in_play=()):
 
 
 def returned(in_play, byte):
-    """Whether a pickup that raised byte, to a value new to the run (listening.brings), makes it an item byte again though it
+    """Whether a pickup that raised byte, to a value new to the run (news.brings), makes it an item byte again though it
     once changed outside one (in_play: {byte: when}): dying on the pickup's step cuts its freeze short, which marked P4's
     missile room for good. Not a byte that changed while nobody played (0: go_explore.changed_while_idle)."""
     return in_play.get(byte, 0) > 0

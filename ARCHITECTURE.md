@@ -23,7 +23,7 @@ True of the commit it sits in: whoever moves a decision changes this page with i
 | `keep.py`, `history.py` | who stays at a place; what pruned saves still turn away | tries, the emulator, files *(tested)* |
 | `choice.py` | which save is next | how a try is played *(tested)* |
 | `listening.py` | whether the game listens to the buttons: a freeze and what was picked up in it, when START is due, the end; whether a rise of a supply lasts, and so what a save holds of a proven one | places, saves |
-| `news.py`, `news.rs` | what a step changed in memory, and which bytes hold a value no try saw before | which console, what the bytes mean, places |
+| `news.py`, `news.rs` | what a step changed in memory, and which bytes hold a value no try of this worker saw before | which console, what the bytes mean, places |
 | `explorers.py`, `skills.py`, `workers.py` | how one try is played, what pieces of buttons it may press as one, and the worker processes | the archive, the facts *(tested)* |
 | `finds.py` | how a try's finds enter the archive | what stops a run |
 | `hoard.py`, `supplies.py` | which bytes are items, supplies or junk | choice *(tested)* |
@@ -54,7 +54,7 @@ option is better; `suite.py` (`suite_fork.py`),
 `lanes.py`, `wall.py` and `ratchets.py` measure; `dreams.py` asks in throwaway copies what would open a wall, and answers with a maybe; `edges.py` asks that of every room beside unknown ground, with nothing named; `refcheck.py` says whether play is unchanged; `pretend.py` and `pretend_worlds.py` try the real keep and choice rules in
 made-up games; `starts.py` and `fork.py` make something to go on from, `known_starts.py` says by name (`<game>/starts.toml`) which a test can begin from, `played.py` whether an idea was played on its saves before; `pack_facts.py` packs older facts; `write_budget.py` guards a machine's disk and memory, `one_thread.py`
 its cores; `asked.py` answers questions about saves in the words of a game's own files; `grading.py` and each game's `cases.py` say how far a save got; `viewer/` shows a run.
-`tiny/` is a small NES game of our own that the real explorer plays from power-on to its ending in `tests/test_tiny.py`: that the whole path runs, nothing more.
+`tiny/` is a small game of our own, for the NES and for the made-up console, that the real explorer plays from power-on to its ending in `tests/test_tiny.py`: that the whole path runs, nothing more.
 They read the core. The core doesn't import them *(tested)*, but for `edges.py`, which `asking.py` asks with, `served.py` and for `grading.py`, which says when to stop and which rooms had the
 latest finds. No generic file imports a game's package *(tested)*.
 

@@ -8,7 +8,7 @@ import explorers
 import listening
 import news
 import workers
-from controls import actions
+from controls import FRAMES_PER_STEP, actions
 from listening import GAME, Experience, ItemsInPlay, Pickups
 from shared_places import Known
 
@@ -51,9 +51,9 @@ def test_the_end_is_asked_about_only_after_a_quiet_last_step_where_no_try_waited
     assert listening.beaten_at_end(None, None, room, changed, False, experience) == ((True, 9) if asks else (False, 0))
 
 
-def tried(steps):
+def tried(steps, **options):
     emulator = workers.emulator()
-    start, settings = GAME.start_game(emulator), explorers.Settings()
+    start, settings = GAME.start_game(emulator), explorers.Settings(**options)
     return explorers.explore(emulator, np.random.default_rng(0), settings, Known(), Experience(), 0, start, 0,
                              explorers.place_of_state(emulator, start, settings), emulator.scroll(start), told=[0] * steps)
 
@@ -77,3 +77,21 @@ def test_a_try_of_one_step_doesnt_know_how_quiet_it_was(monkeypatch, steps):
     monkeypatch.setattr(explorers, "beaten_at_end", lambda emulator, state, room, changed, *_: told.append(changed) or (False, 0))
     tried(steps)
     assert (told[0] is None) == (steps == 1)
+
+
+@pytest.mark.parametrize("entry, item", [("{}", False), ("{}&255", True)])
+def test_a_find_holds_what_its_own_state_does_and_only_an_items_changes_are_judged(monkeypatch, entry, item):
+    emulator = workers.emulator()
+    emulator.load(GAME.start_game(emulator))
+    memories = []
+    for _ in range(30):
+        emulator.run(0, FRAMES_PER_STEP)
+        memories.append(emulator.memory().copy())
+    clock = int(np.flatnonzero((np.diff(memories, axis=0) != 0).all(0))[0])  # another value after every step
+    hoard_list, told = entry.format(clock), []
+    monkeypatch.setattr(ItemsInPlay, "step", lambda self, emulator, state, step, changed: told.append(changed))
+    segment = tried(30, hoard_list=hoard_list)
+    finds = [find for finds in segment.candidates.values() for find in finds]
+    assert finds and max(length for _, length, *_ in finds) > 1
+    assert all(held == GAME.holdings(emulator.view(state), explorers.Settings(hoard_list=hoard_list)) for state, _, held, _ in finds)
+    assert told == [[]] + [[clock] if item else []] * 29  # before the first step's memory there was none to compare
