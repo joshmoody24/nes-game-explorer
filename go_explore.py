@@ -110,14 +110,18 @@ def productive(times_chosen, children):
     return [((1 + c) / (1 + t), i) for i, (t, c) in enumerate(zip(times_chosen, children))]
 
 
-def trim(archive, budget):
-    """Prunes the live saves past budget, the least productive first (kept_within). A policy, not the
+SPARED = 1 / 16  # of the live saves, for all bosses together
+
+
+def trim(archive, budget, bosses=()):
+    """Prunes the live saves past budget, the least productive first (kept_within), but for those furthest along with one of bosses (weak.furthest). A policy, not the
     keep rule: its retirements go to the facts like any other, and a replay does them again (replay.py)."""
     live = np.flatnonzero(archive.active.view()).tolist()
     places = [archive.places[i] for i in live]
     attention = archive.attention
     rank = productive([attention.times_chosen[i] for i in live], [attention.children[i] for i in live])
-    kept = kept_within(places, budget, rank)
+    spared = weak.furthest(archive, dict(zip(live, rank)), bosses, int(budget * SPARED))
+    kept = kept_within(places, budget, [None if i in spared else r for i, r in zip(live, rank)])
     for k, i in enumerate(live):
         if k not in kept:
             archive.prune(i)
@@ -139,7 +143,7 @@ class Cap:
 
     def __init__(self, archive, policy):
         self.archive, self.budget = archive, policy.keep_saves
-        self.bar = self.budget
+        self.bar, self.bosses = self.budget, ()
         self.live, self.made = math.inf, 0  # live saves at the last count, and the saves made by then
 
     def hold(self):
@@ -148,7 +152,7 @@ class Cap:
             return
         self.count()
         if self.live > most:
-            trim(self.archive, self.budget)
+            trim(self.archive, self.budget, self.bosses)
             self.count()
             self.bar = max(self.budget, self.live)
 
@@ -865,6 +869,7 @@ def explore_chunk(explorer, args, run_dir):
             dreamt.append(facts.Dream(journal.frames(frames), *row.values()))
         settings = dataclasses.replace(settings, levels=weak.levels(dreamt))
         print(f"DREAM account: {(spent + frames) / 1e6:.1f}M dreamt beside {played / 1e6:.1f}M played", file=sys.stderr, flush=True)
+        cap.bosses = settings.levels
         if outdated := prune_outdated(archive, emulator, settings):
             journal.taken(0)  # as its other prunes before the first try (replay.py)
             print(f"DREAM pruned {outdated} saves whose level fell or changed", file=sys.stderr, flush=True)

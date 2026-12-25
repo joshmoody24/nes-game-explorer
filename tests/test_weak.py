@@ -29,19 +29,36 @@ def dreamt(room, byte, mark, tried=0, frames=0):
 
 
 def places_of(asked, *flags):
-    """What is beside HERE's place, for a save with the byte at 3 whose FLAGS byte holds each of these."""
+    """What is beside HERE's place, for a save with the health at 3 and OTHER at 4 whose FLAGS byte holds each of these."""
     settings, place = explorers.Settings(levels=weak.levels(asked)), ("scroll", 1, 0, 24, 3)
     memory = np.zeros(10, np.uint8)
-    memory[HEALTH] = 3
+    memory[HEALTH], memory[OTHER] = 3, 4
     return [explorers.with_level(place, memory + np.eye(10, dtype=np.uint8)[FLAGS] * flag, settings)[len(place):] for flag in flags]
+
+
+KRAID, RIDLEY = (FLAGS, 1, 1), (FLAGS, 2, 2)
 
 
 def test_a_boss_counts_for_each_save_he_still_lives_for():
     """Kraid dead in one line and Ridley in another switched both off for everybody (audit, Dec 25)."""
-    KRAID, RIDLEY = 1, 2
-    asked = [dreamt(HERE, HEALTH, (FLAGS, KRAID, KRAID)), dreamt(BESIDE, OTHER, (FLAGS, RIDLEY, RIDLEY))]
-    assert places_of(asked, 0, KRAID, RIDLEY, KRAID | RIDLEY) == [((3,),), (), ((3,),), ()]
+    asked = [dreamt(HERE, HEALTH, KRAID), dreamt(BESIDE, OTHER, RIDLEY)]
+    assert places_of(asked, 0, 1, 2, 3) == [((HEALTH, 3),), (), ((HEALTH, 3),), ()]
     assert [room for room, *_ in weak.levels(asked)] == [HERE, BESIDE]
+
+
+def test_two_bosses_of_a_room_count_one_after_the_other():
+    """Each beside the other, their healths would multiply the room's places."""
+    asked = [dreamt(HERE, HEALTH, KRAID), dreamt(HERE, HEALTH, KRAID), dreamt(HERE, OTHER, RIDLEY)]
+    assert places_of(asked, 0, 1, 3) == [((HEALTH, 3),), ((OTHER, 4),), ()]
+
+
+def test_bytes_that_leave_the_same_are_one_boss():
+    asked = [dreamt(HERE, HEALTH, KRAID), dreamt(HERE, OTHER, KRAID), dreamt(HERE, OTHER, KRAID)]
+    assert [byte for _, byte, _ in weak.levels(asked)] == [OTHER]
+
+
+def named(asked):
+    return {room for rooms in weak.of_a_place(asked).values() for room in rooms}
 
 
 def test_what_rooms_everywhere_name_alike_is_no_event_of_any():
@@ -72,6 +89,15 @@ def test_dreams_never_cost_more_than_the_account_holds(monkeypatch, pieces):
     monkeypatch.setattr(weak, "weaknesses", lambda known, seed, most, asked: ([], 1, most))
     rows = weak.take_turn(archive, [], 1, pieces * weak.a_piece(), 1, map, lambda _: None)
     assert len(rows) == int(pieces) and len({row["room"] for row in rows}) == len(rows)
+
+
+def test_a_full_archive_spares_the_saves_furthest_along_with_a_boss():
+    """Trimmed to half, one of five saves at health 1 was left (dream-round1.md, 3)."""
+    healths = [9, 9, 9, 9, 9, 9, 1, 2, 9, 9]
+    archive = SimpleNamespace(hoard_list=f"{FLAGS}&1,{FLAGS}&2", places=[("scroll", 1, 0, 24, 3, (HEALTH, health)) for health in healths], holdings=[(0, 0)] * 9 + [(1, 0)])
+    rank = {i: (1 / (1 + i), i) for i in range(10)}
+    assert weak.furthest(archive, rank, ((HERE, HEALTH, (KRAID,)),), 4) == {6, 7, 9}
+    assert weak.furthest(archive, rank, (), 4) == set()
 
 
 @pytest.fixture

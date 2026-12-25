@@ -17,6 +17,7 @@ import game
 import hoard
 import workers
 from controls import FRAMES_PER_STEP, actions
+from explorers import level_of
 from listening import probe_input
 from places import SCREEN, room_of
 from reckoning import Reckoning, camera_move
@@ -241,9 +242,39 @@ def of_a_place(asked):
 
 
 def levels(asked):
-    """explorers.Settings.levels: (room, byte, the marks of the place that its wins left) of the bytes that won."""
-    rooms, left = of_a_place(asked), defaultdict(set)
+    """
+    explorers.Settings.levels: (room, byte, the marks of the place that its wins left), a room's bytes in the order they count for a save (explorers.with_level): those named most
+    often first, then those that won most often. Of bytes that leave the same the first stands for all.
+    """
+    rooms, votes = of_a_place(asked), defaultdict(lambda: [0, 0, 0, set()])
     for dream in asked:
-        for byte, marks, *_ in dream.found:
-            left[dream.room, byte] |= {mark for mark, _ in marks if dream.room in rooms[mark]}
-    return tuple(sorted((room, byte, tuple(sorted(marks))) for (room, byte), marks in left.items() if marks))
+        for byte, left, wins, tries in dream.found:
+            if its := {mark for mark, _ in left if dream.room in rooms[mark]}:
+                vote = votes[dream.room, byte]
+                vote[:3] = vote[0] + 1, vote[1] + wins, vote[2] + tries
+                vote[3] |= its
+    chosen, stood_for = [], defaultdict(set)
+    for (room, byte), (_, _, _, its) in sorted(votes.items(), key=lambda vote: (-vote[1][0], -vote[1][1] / vote[1][2], vote[0])):
+        if own := its - stood_for[room]:
+            stood_for[room] |= own
+            chosen.append((room, byte, tuple(sorted(own))))
+    return tuple(chosen)
+
+
+def furthest(archive, rank, bosses, most):
+    """The live saves furthest along with each of bosses (Settings.levels), most in all: half of each one's share to those that won what he leaves, if that is an item, half to those
+    he has the least health against. The productive first among equals. rank: {save: how productive it is}."""
+    if not bosses:
+        return set()
+    share, listed = most // (2 * len(bosses)), list(enumerate(hoard.entries(archive.hoard_list)))
+    low = defaultdict(list)
+    for i in rank:
+        if level := level_of(archive.places[i]):
+            low[room_of(archive.places[i]), level[0]].append(i)
+    spared = set()
+    for room, byte, marks in bosses:
+        left = [k for k, entry in listed if "&" in entry and any(hoard.byte(entry) == at and hoard.mask(entry) & now for at, _, now in marks)]
+        winners = [i for i in rank if any(archive.holdings[i][k] for k in left)] if left else []
+        spared |= set(sorted(winners, key=rank.get, reverse=True)[:share])
+        spared |= set(sorted(low[room, byte], key=lambda i: (level_of(archive.places[i])[1], *(-part for part in rank[i])))[:share])
+    return spared

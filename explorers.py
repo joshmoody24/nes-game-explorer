@@ -86,9 +86,10 @@ def levels_by_room(levels):
 
 
 def with_level(place, memory, settings):
-    """place, and beside it how low the bytes are that Settings.levels names for its room, but those whose marks memory holds all of: that boss is dead to this save."""
-    low = tuple(int(memory[byte]) for byte, marks in levels_by_room(settings.levels).get(room_of(place), ())
-                if any(memory[at] & bits != now for at, bits, now in marks))
+    """place, and beside it (byte, how low it is) of the first that Settings.levels names for its room, but those whose marks memory holds all of: that boss is dead to this save. One at
+    most: a place for each pair of two bosses' healths would be thousands."""
+    low = next(((byte, int(memory[byte])) for byte, marks in levels_by_room(settings.levels).get(room_of(place), ())
+                if any(memory[at] & bits != now for at, bits, now in marks)), None)
     return (*place, low) if low else place
 
 
