@@ -165,7 +165,7 @@ def chunks(tmp_path, monkeypatch):
     monkeypatch.setattr(weak, "take_turn", lambda *_: [])
 
     def play(number):
-        args, settings = go_explore.parse_arguments(["test", "--facts", str(tmp_path / "facts.sqlite"), "--seed", str(number), "--workers", "1", "--segments", "30", "--chunk", str(number), "--dream", *(["--resume", "1"] if number else [])])
+        args, settings = go_explore.parse_arguments(["test", "--facts", str(tmp_path / "facts.sqlite"), "--seed", str(number), "--workers", "1", "--segments", "30", "--chunk", str(number), "--dream", "--goals", *(["--resume", "1"] if number else [])])
         explorer, run_dir = go_explore.started(args, settings)
         go_explore.explore_chunk(explorer, args, run_dir)
         if not number:

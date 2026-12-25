@@ -25,6 +25,7 @@ from finds import found_something, take_in
 from journal import Journal
 from routes import ROOT
 import json
+import signs
 import learned_skills
 import memory_use
 import shutil
