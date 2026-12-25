@@ -59,3 +59,14 @@ def test_a_find_tells_where_the_player_is_not_the_camera():
     try_.candidates = [(key, (bytes(memory), *find[1:])) for key, find in try_.candidates]
     save, = finds.take_in(begun(), EMULATOR, Settings(player_bytes="7,9"), try_)
     assert save.player == (100, 60)
+
+
+@pytest.mark.parametrize("handed", [None, STATE], ids=["read from the archive", "handed over"])
+@pytest.mark.parametrize("retired", [False, True])
+def test_a_kept_find_is_a_step_from_its_starts_memory_unless_the_start_is_retired(handed, retired):
+    archive, try_ = begun(), tried((1,))
+    try_.candidates = [(key, (b"\0" * 5 + b"\1" + STATE[6:], *find[1:])) for key, find in try_.candidates]
+    if retired:
+        archive.retire(0)
+    assert finds.take_in(archive, EMULATOR, Settings(), try_, start_state=handed)
+    assert (archive.tally["steps"], archive.tally["up"][5], archive.tally["up"].sum()) == ((0, 0, 0) if retired else (1, 1, 1))
