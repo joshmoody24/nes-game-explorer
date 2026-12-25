@@ -28,7 +28,7 @@ import hoard
 import game_position
 from keep import Visit, beats
 from listening import Experience, ItemsInPlay, Pickups, Refills, among, beaten_at_end, presses_start
-from nes import player_part, player_values, position_of, scroll_place, sprite_look
+from nes import player_indices, player_part, player_values, position_of, scroll_place, sprite_look
 import shared_places
 import skills
 import workers
