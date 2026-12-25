@@ -2,6 +2,12 @@
 
 Dated results, newest last. Each says what was measured and how to rerun it.
 
+## Dreams and goals in one run (Dec 25)
+- Little game, told nothing, 5 fresh seeds: 4 wins with goals and dreams, 4 with dreams alone; sooner in 3 of 5. A coin does that half the time.
+- N1, told nothing, two seeds: worse than dreams alone (one boss dead in four, against four in four). Goals had no tries at all there: N1's saves have no stand (stand.py), so nobody is on a known way. What differs is the shared account and the questions in it; the bosses' rooms were asked 5 and 6 times, against 12 and 15, why isn't known.
+- The sign (signs.py): a kill's byte lent named the statues' room on 4 of 4 starts, but with 5 to 45 false ones beside it. With nothing lent, 0 of 2,416 copies differ: the false ones are the game's. In the little game it named no room in 4 of 5 runs.
+- News per try doesn't tell a real goal from a false one: the real one stood 10th of 12, 12th of 13, 2nd of 11.
+
 ## 2026-11-24: emulator throughput (unit: Ryzen 9 9900X, 12 cores / 24 threads)
 
 Measured with `python -m checks.benchmark $QUICKNES_CORE 4` (random buttons, 4 frames per action, in-game).
