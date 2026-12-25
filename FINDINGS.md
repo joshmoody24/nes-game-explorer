@@ -14443,3 +14443,12 @@ Asked because 5 missiles, lent without the energy to stand at a red door, got 3 
 - **Free run from all of N1, counting the two dreamt bytes:** Kraid dead at 64M frames, Ridley at 95M, 230 to 250 kills each by 236M; today's rules none in 238M. Killers get 1.2% of the tries, and none reached the other boss.
 - **From six won states, small worlds of 20M frames:** without a death 0 of 6 reached 100 energy. But a death keeps the kill and gives 30 energy at the area's lift: with those, 4 of 6 reached 100, by enemies' drops (15 to 306 in three rooms, two minutes of play) and once a tank.
 - **Farming spots by dreams (Josh):** 0 of 370 rooms give more than they take under random play (+0.3 against -24.8 energy per 1,000 frames), but where energy rises isn't luck (halves agree, r 0.72). `--proven-health` missed (2 of 6).
+
+## Audit (Dec 25, 00:50)
+- **Once one line kills a boss, his health stops counting for everybody** in boss-goal's rule, so no line gets help with its second boss. Acting: per save. (The free run that killed both used another branch, without this fault.)
+- **Dreams can't see Tourian's walls as they are:** they ask only for bytes that fall; the Zebetites and Mother Brain count hits up. Acting: a probe that also sets rising bytes high.
+- **Strong saves with both bosses dead already exist** in F4's line (334 energy, 228 missiles). Acting: statues and Tourian are tried from those now.
+- **The Ice Beam:** the free run's first killers have none; without it Metroids can't be frozen. Now logged.
+- **Still helped by a person or the answer key:** which bytes make her strong in the blind search, the search started by hand and its 100M frames not counted, the kill bytes typed in the free run, the start (N1 at 4,088M). From power-on all that must be gone.
+- **Added to the claims:** the free run held 70% more live saves (166,530 v 97,896); the middle killer has 23 energy; Kraid at 10M frames was 1 of 3 before 3 of 3 at 40M.
+- **Five switches are one idea:** count-dreamt goes into dream, lasting changes count as items.
