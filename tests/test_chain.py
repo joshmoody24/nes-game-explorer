@@ -81,7 +81,7 @@ def test_an_imported_saves_route_goes_on_in_the_run_it_came_from_or_is_refused(t
 def test_an_item_bit_below_the_highest_is_still_an_acquisition():
     """Morph Ball (16) then Long Beam (20) on one lineage, Bombs (17) on another: three acquisitions, at every filter."""
     from types import SimpleNamespace
-    import listening
+    import news
     import go_explore
     memory = lambda value: np.array([0, value])
     pending, acquired, noted = set(), {}, []
@@ -89,9 +89,8 @@ def test_an_item_bit_below_the_highest_is_still_an_acquisition():
         try_ = SimpleNamespace(acquired=[(1, value)])
         noted += go_explore.confirm_acquisitions(pending, try_, [kept_save(row - 100, 3, memory(value))], acquired, list(range(100, 110)))
     assert noted == [(100, 1, 16), (101, 1, 20), (102, 1, 17)]
-    seen = listening.seeing((np.array([16], np.uint8),) * 2, np.array([20], np.uint8))  # a worker that saw both
-    assert listening.brings(np.array([17], np.uint8), seen).tolist() == [True]
-    assert listening.brings(np.array([20], np.uint8), seen).tolist() == [False]
+    both = 16 | 20, 20  # what a worker that saw both has seen
+    assert news.brings(17, both) and not news.brings(20, both)
 
 
 def test_no_idle_start_during_a_freeze_that_may_be_a_pickup():
@@ -212,15 +211,15 @@ def test_the_game_is_beaten_when_start_never_gets_it_listening():
 
 
 class TakesOnly:
-    """A made-up game, as much of an emulator as listening.beaten uses: a clock that runs unless paused (or hung: never)
+    """A made-up game, as much of an emulator as listening.beaten uses: a clock that runs unless paused (hung: only so many of its bytes do)
     and shows in the picture, and of all the buttons only those in `takes` do anything (START pauses, any other walks).
     Clock and position fill 8 bytes each: a few bytes apart is still a frozen game (the game profile's frozen_diff)."""
     CLOCK, X, PAUSED = slice(0, 8), slice(8, 16), 16
 
-    def __init__(self, *takes, hung=False):
+    def __init__(self, *takes, hung=8):
         from controls import button_mask
         self.start, self.walks = (button_mask(*(b for b in takes if (b == "START") == pauses)) for pauses in (True, False))
-        self.ram, self.hung = np.zeros(17, np.uint8), hung
+        self.ram, self.running = np.zeros(17, np.uint8), hung
 
     def load(self, state):
         self.ram = np.frombuffer(state, np.uint8).copy()
@@ -240,8 +239,8 @@ class TakesOnly:
     def run(self, buttons, frames, picture=False):
         if buttons & self.start:
             self.ram[self.PAUSED] ^= 1
-        if not self.ram[self.PAUSED] and not self.hung:
-            self.ram[self.CLOCK] += np.uint8(frames % 256)
+        if not self.ram[self.PAUSED]:
+            self.ram[:self.running] += np.uint8(frames % 256)
             self.ram[self.X] += np.uint8(bool(buttons & self.walks))
 
 
@@ -262,10 +261,11 @@ def test_a_game_that_takes_only_one_other_button_is_not_beaten(button):
     assert not beaten(TakesOnly(button), bytes(17))[0]
 
 
-def test_a_game_that_hangs_is_not_beaten():
-    """A hard freeze ignores every button for good too, START included: the ending also goes on by itself (the credits)."""
+@pytest.mark.parametrize("hung", [0, 1, 4])
+def test_a_game_that_hangs_is_not_beaten(hung):
+    """A hard freeze ignores every button for good too, START included, and a clock or two may run on: the ending goes on by itself (the credits)."""
     from listening import beaten
-    assert not beaten(TakesOnly(hung=True), bytes(17))[0]
+    assert not beaten(TakesOnly(hung=hung), bytes(17))[0]
 
 
 @pytest.mark.parametrize("state", ["cache/false-win-off.state", "cache/false-win-on.state"])
@@ -658,7 +658,7 @@ def test_an_import_keeps_saves_by_the_runs_rule(tmp_path):
 def test_a_game_paused_by_select_is_soon_seen_as_played():
     """Zelda pauses on SELECT, and START does nothing there: nine tenths of the frames of tries from an old Zelda archive
     went to waiting such pauses out. A press still held from the try isn't a new one, so SELECT may take a second round."""
-    from emulator import button_mask
+    from controls import button_mask
     from listening import PROBE_FRAMES, beaten
     HELD, PAUSED, CLOCK = 0, 1, 2
 

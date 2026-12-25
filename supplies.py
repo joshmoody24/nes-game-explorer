@@ -14,8 +14,7 @@ from typing import NamedTuple
 import numpy as np
 
 import game
-from controls import FRAMES_PER_STEP, actions, pickable
-from emulator import BUTTONS
+from controls import BUTTONS, FRAMES_PER_STEP, actions, pickable
 
 PAIRS = 20_000  # live saves compared with the live save they came from, to find falls
 TRIES = 600  # tries at even odds from random live saves, to find more

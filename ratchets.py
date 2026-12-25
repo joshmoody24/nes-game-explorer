@@ -60,7 +60,7 @@ def measure_one(game, seed):
     import explorers
     import facts
     import states
-    from emulator import Emulator
+    from emulator import switched_on
     where = importlib.import_module(f"{game}.cases").where
     with tempfile.TemporaryDirectory(prefix="ratchet-", dir="/dev/shm") as folder:
         (Path(folder) / "roms").symlink_to(HERE / "roms")
@@ -69,7 +69,7 @@ def measure_one(game, seed):
         used = resource.getrusage(resource.RUSAGE_CHILDREN)
         connection = facts.reader(f"{folder}/facts.sqlite")
         states.use(connection)
-        emulator = Emulator(os.environ["QUICKNES_CORE"], f"{HERE}/roms/{game}.nes")
+        emulator = switched_on(f"{HERE}/roms/{game}.nes")
         memories = {row: emulator.memory(states.unpack(state)).copy() for row, state in connection.execute("SELECT row, state FROM states WHERE run = 1")}
         frames = facts.frames_so_far(connection, 1)
         facts.unpacked(connection, 1, "saves", ("row", "place", "player_x", "player_y", "style"))
@@ -115,6 +115,8 @@ def main():
         print(json.dumps(measure_one(args.one, args.seed)))
         return
     held = json.loads(HELD.read_text()) if HELD.exists() else {}
+    for game in args.games:  # as runs play it; first, for its time isn't theirs
+        subprocess.run([sys.executable, "-m", "translated.build", f"roms/{game}.nes"], cwd=HERE, check=True)
     jobs = [(game, seed) for game in args.games for seed in SEEDS]
     with ThreadPoolExecutor(len(jobs)) as pool:
         runs = dict(zip(jobs, pool.map(lambda job: measured(*job), jobs)))

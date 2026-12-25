@@ -4,7 +4,7 @@ import numpy as np
 import explorers
 import ratchets
 from controls import actions, pickable
-from emulator import button_mask
+from controls import button_mask
 
 
 def filed(shifts, rooms, places=None):

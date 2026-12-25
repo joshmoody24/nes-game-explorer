@@ -1,7 +1,7 @@
 """Room anchors (reckoning.recognise): a look's first sighting places later ones, unless the look turns out ambiguous."""
 from archive import Archive
 import game
-from reckoning import Reckoning
+from reckoning import Flips, Reckoning
 
 
 def test_a_workers_far_first_sighting_makes_the_look_ambiguous_for_all():
@@ -24,7 +24,7 @@ def test_a_near_sighting_keeps_the_first():
 class Screen:
     """An emulator whose states are only what the picture chip shows: (scroll, picture)."""
     scroll = staticmethod(lambda state: state[0])
-    nametable = staticmethod(lambda state: bytes([state[1]]) * 2048)
+    look = staticmethod(lambda state, scroll: state[1])
 
 
 def after(camera, *states):
@@ -51,3 +51,27 @@ def test_a_lost_try_is_placed_by_a_known_look_and_far_off_that_is_a_respawn():
     assert not after(far, ((0, 0), 2)).sure
     after(far, ((100, 0), 1), *[start] * STAND)
     assert far.sure and far.position == (0, 0) and far.respawned_at == STAND + 1
+
+
+class Rooms:
+    """An emulator without a scroll: its states are (where the player stands on screen, picture)."""
+    scroll = staticmethod(lambda state: (0, 0))
+    view = staticmethod(lambda state: state[0])
+    look = staticmethod(lambda state, scroll: state[1])
+
+
+def test_where_rooms_flip_the_camera_gains_what_the_player_lost_in_the_leap():
+    camera = Flips(Rooms, ((240, 100), 1), (0, 0), {}, (0, 1))
+    assert after(camera, ((4, 100), 2)).position == (236, 0)
+    assert after(camera, ((90, 100), 2)).position == (236, 0), "a leap in one and the same picture is no other room"
+    assert after(camera, ((92, 100), 2), ((90, 100), 7)).position == (236, 0), "a step as the picture changes (a box taken) is no leap"
+    assert after(camera, ((90, 100), 2), ((4, 100), 2), ((4, 100), 3), ((240, 100), 1)).position == (0, 0)
+
+
+def test_where_rooms_flip_a_lost_try_waits_for_a_known_picture():
+    start = ((0, 0), 1)
+    known = after(Flips(Rooms, start, (0, 0), {}, (0, 1)), *[start] * STAND).new_anchors
+    camera = Flips(Rooms, ((0, 0), 2), (5120, 0), dict(known), (0, 1))
+    camera.lose()
+    assert not after(camera, start, start).sure
+    assert after(camera, *[start] * STAND).sure and camera.position == (0, 0)

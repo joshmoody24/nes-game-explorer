@@ -219,6 +219,31 @@ def arm_of(text):
     return Arm(text, commit[:9], code_of(commit), tuple(flags), aim)
 
 
+# Asked of an arm's own code and core, which may be older than translated/ or than switched_on.
+IS_TRANSLATED = """import os, emulator, game
+rom = game.current().rom
+opened = emulator.switched_on(rom) if hasattr(emulator, "switched_on") else emulator.Emulator(os.environ["QUICKNES_CORE"], rom)
+print(bool(getattr(opened, "translated", False)))"""
+
+
+def translated(commit, game):
+    """Whether the code of commit plays the game's ROM as machine code here. Makes it first, if that code can."""
+    code = code_at(commit)
+    python = lambda *words: subprocess.run([str(code / "tools/dev"), "python", "-P", *words], cwd=HERE, check=True, stdout=subprocess.PIPE, text=True,
+                                           env=os.environ | {"EXPLORER_GAME": game, "PYTHONPATH": str(code)}).stdout
+    if (code / "translated").exists():
+        python("-m", "translated.build")
+    return python("-c", IS_TRANSLATED).split()[-1] == "True"
+
+
+def refuse_uneven(plays):
+    """plays: {an arm's name and commit: whether it plays translated code}. The one that does gets several times the frames, whatever the idea is worth."""
+    if len(set(plays.values())) > 1:
+        fast, slow = ([arm for arm, its in plays.items() if its == which] for which in (True, False))
+        raise SystemExit(f"no fair race: {', '.join(fast)} plays the ROM as machine code (translated/) and {', '.join(slow)} can't. Merge main into the older one, "
+                         "then race again")
+
+
 def left_main(arm):
     """What the arm's branch is a change to: main where it left it. Against today's main it would also race whatever
     main gained since (the faster emulator core of 0908ef3 alone would beat any older branch)."""
@@ -266,6 +291,7 @@ def duel(arms, version, seed, race):
             lines.append({"race": race, "suite": suite_code()[0], "role": ROLES[k], "side": side, "launched first": launch[0] == k, "machine": socket.gethostname(), "arm": arm.text, "commit": arm.commit, "code": arm.code, "aim": arm.aim,
                           "settings": list(arm.flags), "workers": WORKERS, "game": version.game, "case": version.case, "kind": version.kind, "start": Path(version.start).stem or "power-on",
                           "allowed": version.seconds, "relearn counts": RELEARN_COUNTS, "seed": seed, "load": round(os.getloadavg()[0], 1)} | outcome)
+        refuse_uneven({f"{line['role']} ({line['commit']})": line["translated"] for line in lines if "translated" in line})  # a file went meanwhile
         return lines
     finally:
         for fork, _ in forks.values():  # one still plays only where the duel broke off
@@ -554,7 +580,7 @@ def pasts(lines, every):
     """Those of every fork kept that main played (not a branch raced as main, --against), with no option of its own, as the main of these lines did: the same spot, start and
     seconds. Whatever main's code, the suite's settings or the driver were then: what a change to those did is what this is to show. Not those
     from before a pass had to stand ("fell back"): most of what they counted at some spots was no pass."""
-    like = lambda line: tuple(json.dumps(line.get(name)) for name in ("case", "kind", "allowed", "began from", "workers")) + (bool(line.get("relearn counts")),)
+    like = lambda line: tuple(json.dumps(line.get(name)) for name in ("case", "kind", "allowed", "began from", "workers")) + (bool(line.get("relearn counts")), bool(line.get("translated")))
     these, races = {like(line) for line in lines}, {line["race"] for line in lines}
     return [line for line in every if line.get("role") == "main" and "fell back" in line and "--" not in line["arm"].split(" without ")[0] and like(line) in these and line["race"] not in races and on_main(line["commit"])]
 
@@ -863,9 +889,9 @@ def refuse_passed(case, file):
 
 def make_state(name, enter, path):
     import game
-    from emulator import Emulator
+    from emulator import switched_on
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(enter(Emulator(os.environ["QUICKNES_CORE"], game.load(name).rom)))
+    path.write_bytes(enter(switched_on(game.load(name).rom)))
 
 
 def refuse_places_of_another_kind(arms, chosen):
@@ -922,6 +948,8 @@ def main():
         raise SystemExit(f"no case called {', '.join(sorted(unknown))}; there are {', '.join(known)}")
     skills = {group_of(name) for name in developed_on}
     developed_on = tuple(name for name in known if group_of(name) in skills)
+    for name in {version.game for version in chosen}:
+        refuse_uneven({f"{arm.text} ({arm.commit})": translated(arm.commit, name) for arm in (idea, against)})
     fit_starts((idea, against), [version for version in chosen if Path(version.start).exists()])
     name = time.strftime("%b%d-%H%M%S")
     race(name, idea, against, chosen, args.tier, args.changes, developed_on)

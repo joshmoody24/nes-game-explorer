@@ -10,6 +10,18 @@ move to the bottom with the date.
 
 Each moved code without changing how a run plays or what it keeps. Josh needn't approve them beforehand; they stay here until he has seen them.
 
+- **Dec 25: games play faster: each ROM's own code is turned into machine code, once on each machine (`translated/`).** An emulator normally looks up every small instruction before doing it; now the looking up is done beforehand. ARCHITECTURE.md, "Why the console runs so fast", tells it in a page.
+  - *How much:* the bare emulator 2.5 to 5 times (Zelda near its start 1.2). A real Metroid run gains less, as the rest is our own code: 2.1 times with one worker, 1.7 with 8, 1.27 with 18. So two runs of 8 workers side by side now get more out of the unit than one of 18.
+  - *Play is the same:* every state, memory and picture was held to the untouched emulator, 3.8M frames each of Metroid, Zelda and Mario, and refA and refB are unchanged.
+  - *You need to do nothing:* a run makes the file by itself before a chunk (20 to 55 s for each game). It is made from a commercial ROM, so it stays in `~/explorer/translated` and never goes into the repo. Without it the old way plays.
+  - *Races:* one side playing the fast way and the other not is refused; merge main into the older branch first. Trials need a new rehearsal, and races from before and after today don't add up.
+- **Dec 24: the explorer can play a second console, one we made up, and everything true of the NES alone now sits in one file (`nes.py`).** The tiny game runs on both, and the tests let the real explorer beat it on both.
+  - *Why:* a made-up machine with 64 bytes of memory, six buttons and no scrolling shows what we had quietly taken from the NES. `console.py` lists what a console must answer.
+  - *Nothing changes for NES games:* same play (refA, refB).
+  - *Mended in review:* as sent in, a frozen game with only a clock still running could have counted as beaten, and races against older commits would have crashed. A test holds each now.
+- **Dec 24: the first piece of Rust (`news.rs`, 139 lines).** It answers one question after every step: which bytes of memory changed, and which hold a value this worker never saw? Everything decided from that stays in Python.
+  - *Speed:* in the review the same tries on the tiny game took a tenth to a third less time (three cases, one run each). Play is the same (refA, refB).
+  - *To know:* a shell opened before today lacks the library; the program then stops and says to restart it.
 - **Dec 24: new runs find the player by a push (your yes).** Buttons make a short list of bytes, then each is pushed a little in throwaway copies, and the one the others follow is the player. New Zelda and Mario runs start with other bytes than before, Metroid's are the same; older runs go on with their own, so for those the old way of looking stays in the code. The mend height-ties is dropped.
 - **Dec 24: a tiny NES game of our own is on main (`tiny/`), and the tests let the real explorer beat it from power-on to its ending.** Twelve rooms, two bosses, boots, a door that takes shots. The pictures and the code are ours and no ROM is stored; it is built when needed.
   - *See it:* `/home/josh/metroid-work/little-game/little-game.mp4` (3.5 minutes) and `map.png` beside it.

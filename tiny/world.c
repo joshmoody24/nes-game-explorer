@@ -2,29 +2,10 @@
 #include <string.h>
 #include "rooms.h"
 
-#define REG(address) (*(volatile unsigned char *)(address))
-#define PPUCTRL REG(0x2000)
-#define PPUMASK REG(0x2001)
-#define PPUADDR REG(0x2006)
-#define PPUDATA REG(0x2007)
-#define PAD REG(0x4016)
-
 enum { A = 0x80, B = 0x40, SELECT = 0x20, START = 0x10, UP = 0x08, DOWN = 0x04, LEFT = 0x02, RIGHT = 0x01 };
-enum { SHOWN = 0x1E, FAR_RIGHT = 248, FAR_DOWN = 232, SPEED = 2, SHOT_SPEED = 6, HIDDEN = 0xFF };
-enum { SIDE_BY_SIDE = 0x0E, ONE_BELOW = 0x0F };
+enum { FAR_RIGHT = 248, FAR_DOWN = 232, SPEED = 2, SHOT_SPEED = 6 };
 enum { FIRST_ROOM = 4, SPIKES = 5, FIRST_BOSS = 1, SECOND_BOSS = 11 };
 
-extern volatile unsigned char frame;
-extern unsigned char scroll_x, scroll_y, screen, show;
-#pragma zpsym("frame")
-#pragma zpsym("scroll_x")
-#pragma zpsym("scroll_y")
-#pragma zpsym("screen")
-#pragma zpsym("show")
-void __fastcall__ draw_row(const unsigned char *cells);
-void __fastcall__ lay_screens(unsigned char how);
-
-static unsigned char cells[240]; /* the room as it is now */
 static unsigned char pad, pad_before;
 static unsigned char room, x, y, facing;
 static unsigned char energy, ammo, unhurt; /* unhurt: frames in which nothing hurts again */
@@ -32,14 +13,15 @@ static unsigned char boots, dead, open;    /* dead: a bit for each boss; open: t
 static unsigned char hits, regrow;
 static unsigned char shot_x, shot_y, shot_way;
 static unsigned char foe, foe_x, foe_y, foe_right, foe_down;
-static unsigned char late_x, late_y, clock_low, clock_high;
+static volatile unsigned char late_x, late_y;
+static unsigned char clock_low, clock_high;
+static volatile unsigned char home; /* the ending has begun: for whoever checks a win */
 
-static const unsigned char COLOURS[4][4] = {{0x0F, 0x07, 0x17, 0x27}, {0x0F, 0x01, 0x11, 0x21}, {0x0F, 0x09, 0x19, 0x29}, {0x0F, 0x05, 0x15, 0x25}};
+static void wait_frame(void);
+#include "console.h" /* nes.h or pocket.h: the picture, the buttons and the next frame */
 
 static void wait_frame(void) {
-    static unsigned char last;
-    last = frame;
-    while (frame == last) {}
+    next_frame();
     if (!++clock_low) ++clock_high;
     late_x = x;
     late_y = y;
@@ -50,28 +32,8 @@ static void wait_frames(unsigned char count) {
 }
 
 static void read_pad(void) {
-    static unsigned char k;
     pad_before = pad;
-    PAD = 1;
-    PAD = 0;
-    for (k = 0; k < 8; ++k) pad = (pad << 1) | (PAD & 1);
-}
-
-static unsigned char screen_of(unsigned char number) {
-    return ((number >> 2 & 1) << 1) | (number & 1);
-}
-
-static void hide_sprites(void) {
-    memset((void *)0x200, HIDDEN, 256);
-}
-
-static void sprite(unsigned char slot, unsigned char at_x, unsigned char at_y, unsigned char picture, unsigned char colour) {
-    static unsigned char *entry;
-    entry = (unsigned char *)0x200 + (slot << 2);
-    entry[0] = at_y - 1;
-    entry[1] = picture;
-    entry[2] = colour;
-    entry[3] = at_x;
+    pad = pressed_now();
 }
 
 static void draw_sprites(void) {
@@ -89,47 +51,9 @@ static void draw_sprites(void) {
     for (k = 0; k < ammo; ++k) sprite(24 + k, 228, 20 + (k << 3), 'a', 1);
 }
 
-static void blank(void) {
-    show = 0;
-    wait_frame();
-}
-
-static void set_scroll(void) {
-    REG(0x2005) = scroll_x;
-    REG(0x2005) = scroll_y;
-    PPUCTRL = 0x80 | screen;
-}
-
-static void draw_cells(unsigned char on) {
-    static unsigned char row, k;
-    wait_frame();
-    PPUADDR = 0x20 + (on << 2);
-    PPUADDR = 0;
-    for (row = 0; row < 240; row += 16) {
-        draw_row(cells + row);
-        draw_row(cells + row);
-    }
-    if (SLOW_DRAWING) wait_frame();
-    row = (room & 3) * 0x55; /* one of the four colour sets for the whole room */
-    for (k = 64; k; --k) PPUDATA = row;
-    set_scroll();
-}
-
 static void set_cell(unsigned char at, unsigned char what) {
-    static unsigned int address;
     cells[at] = what;
-    address = 0x2000 + ((unsigned int)screen << 10) + ((unsigned int)(at & 0xF0) << 2) + ((at & 15) << 1);
-    wait_frame();
-    PPUADDR = address >> 8;
-    PPUADDR = address & 0xFF;
-    PPUDATA = what;
-    PPUDATA = what;
-    address += 32;
-    PPUADDR = address >> 8;
-    PPUADDR = address & 0xFF;
-    PPUDATA = what;
-    PPUDATA = what;
-    set_scroll();
+    draw_cell(at, what);
 }
 
 static void set_all(unsigned char from, unsigned char to) {
@@ -160,37 +84,18 @@ static void enter(unsigned char number) {
     room = number;
     blank();
     fill_cells();
-    draw_cells(screen_of(room));
-    screen = screen_of(room);
-    scroll_x = scroll_y = 0;
+    draw_room();
     draw_sprites();
-    show = SHOWN;
+    unblank();
     wait_frame();
 }
 
-/* To the room beside this one: the picture scrolls there and carries the player along. */
+/* To the room beside this one; the player comes in where the two meet. */
 static void leave(signed char step, unsigned char way) {
-    static unsigned char from, to, k;
-    from = screen;
-    blank();
-    lay_screens(way & (LEFT | RIGHT) ? SIDE_BY_SIDE : ONE_BELOW);
-    draw_cells(from);
+    before_leaving(way);
     room += step;
     fill_cells();
-    to = screen_of(room);
-    draw_cells(to);
-    hide_sprites();
-    show = SHOWN;
-    for (k = 1; k < (way & (LEFT | RIGHT) ? 64 : 60); ++k) {
-        if (way == RIGHT) { screen = from; scroll_x = k << 2; if (x > 4) x -= 4; }
-        if (way == LEFT) { screen = to; scroll_x = 0 - (k << 2); if (x < FAR_RIGHT - 4) x += 4; }
-        if (way == DOWN) { screen = from; scroll_y = k << 2; if (y > 4) y -= 4; }
-        if (way == UP) { screen = to; scroll_y = 240 - (k << 2); if (y < FAR_DOWN - 4) y += 4; }
-        sprite(0, x, y, 'p', 0);
-        wait_frame();
-    }
-    screen = to;
-    scroll_x = scroll_y = 0;
+    carry_over(way);
 }
 
 static unsigned char cell_at(unsigned char at_x, unsigned char at_y) {
@@ -297,16 +202,13 @@ static void move_foe(void) {
     if ((unsigned char)(x + 7 - foe_x) < 23 && (unsigned char)(y + 7 - foe_y) < 23) hurt();
 }
 
-static void show_words(const char *words, unsigned char column) {
+static void show_words(const char *words, unsigned char letters) {
     blank();
     hide_sprites();
     memset(cells, ' ', 240);
-    room = screen = scroll_x = scroll_y = 0;
-    draw_cells(0);
-    PPUADDR = 0x21;
-    PPUADDR = 0xC0 + column;
-    while (*words) PPUDATA = *words++;
-    show = SHOWN;
+    room = 0;
+    write_words(words, letters);
+    unblank();
     wait_frame();
 }
 
@@ -328,12 +230,13 @@ static void begin(void) {
 static void ending(void) {
     static unsigned int left;
     static unsigned char k;
-    show_words("YOU ARE HOME", 10);
+    home = 1;
+    show_words("YOU ARE HOME", 12);
     for (left = ENDING_FRAMES; left; --left) {
         for (k = 0; k < 16; ++k) sprite(k, (k << 4) + (unsigned char)left, (k * 37 & 0x7F) + 100, 'o', k & 3);
         wait_frame();
     }
-    show_words("THE END", 12);
+    show_words("THE END", 7);
     for (;;) {
         sprite(0, 124, 160 + (clock_low >> 4 & 7), 'h', 3);
         wait_frame();
@@ -341,14 +244,8 @@ static void ending(void) {
 }
 
 void main(void) {
-    static unsigned char k;
-    PPUADDR = 0x3F;
-    PPUADDR = 0;
-    for (k = 0; k < 32; ++k) PPUDATA = COLOURS[k >> 2 & 3][k & 3];
-    hide_sprites();
-    lay_screens(SIDE_BY_SIDE);
-    PPUCTRL = 0x80;
-    show_words("PRESS START", 10);
+    switch_on();
+    show_words("PRESS START", 11);
     wait_for_start();
     begin();
     for (;;) {
@@ -369,7 +266,7 @@ void main(void) {
         draw_sprites();
         if (!energy) {
             wait_frames(60);
-            show_words("GAME OVER", 11);
+            show_words("GAME OVER", 9);
             wait_for_start();
             begin();
         }

@@ -6,13 +6,13 @@ skills, ":" their pieces, "," the steps of one, "+" the buttons of a step, and "
 import functools
 import re
 
-from controls import actions, pickable
-from emulator import BUTTONS, TURBO, button_mask
+from controls import BUTTONS, CONSOLE, DIRECTIONS, actions, button_mask, pickable
+from emulator import TURBO
 
 PRESSES = actions(True)[:pickable(actions(True))]
 INDEX = {press: k for k, press in enumerate(PRESSES)}
 WAIT = "wait"
-DIRECTIONS, JUMP = button_mask("LEFT", "RIGHT", "UP", "DOWN"), button_mask("A")
+WALKING, JUMP = button_mask(*DIRECTIONS), button_mask(CONSOLE.ACTION[0])
 PIECE = re.compile(r"(?:(\d+)=(\d+)\?)?([^?=]+)")
 
 
@@ -50,5 +50,5 @@ def pressed(skill, button, memory):
     the piece names none and the console's list has a press for both."""
     piece = next(masks for when, masks in skill if when is None or memory[when[0]] == when[1])
     held = PRESSES[button] & ~TURBO
-    beside = [held & part for part in (DIRECTIONS, JUMP) if not any(mask & part for mask in piece)]
+    beside = [held & part for part in (WALKING, JUMP) if not any(mask & part for mask in piece)]
     return [next(INDEX[press] for press in (mask | sum(beside), mask | sum(beside[:1]), mask) if press in INDEX) for mask in piece]

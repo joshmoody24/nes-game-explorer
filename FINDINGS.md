@@ -14345,6 +14345,22 @@ Asked because 5 missiles, lent without the energy to stand at a red door, got 3 
   would change every run. First step: while the picture is off, keep the last scroll.
 - Not checked: whether Metroid or Zelda draw over a frame's end this way; whether drift or the ending's mend changes anything in them; other sizes of the game.
 
+## The tiny game on a console that isn't an NES: the explorer wins 5 of 5, after two mends (Dec 24; tag: first look; branch second-console, `console.py`)
+- **The console:** made up; 64 bytes of memory (39 used), six buttons, a 128 x 120 picture, no scroll, no sprites to read. Same rules, rooms and button line as the NES version. First boss 1 shot, second 2, 4 cores, 60M frames at most.
+- **Break 1: no camera.** Only the scroll registers told rooms apart, so all twelve fell on one screen: 0 of 3 seeds in 32M frames, with break 2 mended. Mend (`reckoning.Flips`): when the picture changes and the player's bytes leap, the camera gains what they lost. Along the written line each of the twelve rooms then had one spot of its own.
+- **Break 2: no win was ever seen.** An ending counted only if the game changed more than 4 bytes by itself, a count from Metroid's 10 KB; here a whole ending changes 4. Now each console says how many bytes a hung game may still change (`HUNG_CHANGES`: the NES 4, as before, the pocket 0). These runs were played while any change counted, which for the pocket is the same.
+- **Held without a change:** finding the player's bytes (x and y, right), items (the boots and the dead bosses, nothing else), supplies, resuming, the winning line.
+
+| | won | frames | seconds |
+|---|---|---|---|
+| pocket, plain | 5 of 5 | 13 to 23M | 37 to 54 |
+| pocket, `--goals` | 4 of 5 | 24 to 28M; the loser 62M | 49 to 74; the loser 130 |
+| NES, plain | 3 of 3 | 14 to 18M | 76 to 94 |
+
+- **Speed:** the machine alone does 11M frames a second v 0.18M (laptop, one core). Four frames, a save and its memory: 2.7 v 25 us. The explorer plays only 2.2x the frames a second (394K v 182K on 4 cores, other jobs beside it), as the rest of the time is our own Python; a win takes 48 s v 83 s on average.
+- **Still the NES's or Metroid's in generic code:** the other counts of changed bytes (`quiet_changes`, `frozen_diff`); rooms of 256 px (`places.SCREEN`); `nes.py` still holds `place` and `holdings`, which are true of any console; `wall.py` and the viewer read NES pictures; cartridge memory is numbered from 0x800.
+- Not checked: a console with other screen sizes that scrolls, one whose rooms look alike or leave you in another spot than where the last one ended, bosses with more health, Zelda and Metroid beyond refA and refB.
+
 ## Goals v plain to the first red door: 3 of 3 v 1 of 3 once the start's deaths were marked, too close to call; the same people without a plan 0 of 3 (Dec 24, afternoon; tag: first look, one start everything was tuned on (P1 583M), doors told, second try on the same seeds, 450M frames; ~/metroid-work/goals-race)
 - **goals-2:** 280M, 382M, 281M; **plain:** 385M, no, no; the first go of goals, with 117 old deaths taken for roads: 327M, no, no. 382M v 385M lies inside the 8M between looks, plain also opened a third door by 351M that the event didn't count, and plain had no button action.
 - **few** (the plan's own people, frames and moments, no plan, the action in a sixth of tries): 0 of 3. So it points to the road, not to a few strong saves in a small world.
@@ -14394,3 +14410,45 @@ Asked because 5 missiles, lent without the energy to stand at a red door, got 3 
 ## The blind boss search holds on a run nothing was built on: N1, exactly Kraid and Ridley (Dec 24, 20:28; tag: marks first (19:52), fresh start by played.py, frozen scripts, new dice; N1 at 4,088M; ~/metroid-work/boss-alone)
 - 100M frames, 40 of 370 screens, oddest first: Kraid's the 7th (16M), Ridley's the 14th (33M). 17 screens name something; "named at one place" leaves only the two bosses. Each kill byte changes how exactly one screen of 370 plays out: the statues, 5 of 5 saves. Health won 7 and 15 of 60 fresh tries, 3 were needed.
 - So found in all three runs tried for Kraid, in both for Ridley. Still from the answer key: which bytes make her strong. Not shown: winning at full health, that a win opens the way, any other game.
+
+## Kraid falls in real fights by the byte she dreamt; speed notes of the evening (Dec 24, 21:49; tag: first look, marks first and missed by the letter; N1's own saves in his room at 4,088M, nothing lent, 3 seeds of 10M frames an arm; ~/metroid-work/real-kill)
+- **Health byte in the place, in his room only:** killed in 2 of 3 seeds (4.9M and 8.6M frames; the third down to 14 of 96), one walked out alive with 12 energy. Today's rules 0 of 3 (never under 83), placebo byte 0 of 3 (64), with the keep-going action 0 of 3 (5). The mark asked for 3 of 3 walking out. The saves were weak: 10 energy in the middle, 0 to 6 missiles.
+- **Little game, nothing told:** boss 2 at full health in 12 of 12 runs the same way, plain 0 of 3; boss 1, behind a door that eats 5 shots, 1 of 12 (~/metroid-work/boss-goal). No placebo there yet.
+- **Judging supplies beside the search: dropped.** 1.08x and 1.02x in 3.5-minute runs, 1.10x was the mark. The 1.5x came from one-minute forks.
+- **Step code in Rust:** little game 1.25x, Metroid 1.10x, new ahead in 8 of 8 pairs, same play. **Translated core:** 1.7x with 8 workers, 1.27x with 18, where the main process is 94% busy.
+
+## Kraid killed in 3 of 3 fresh seeds by the dreamt byte, she walks out each time; today's rules and a placebo 0 of 3 (Dec 24, 22:26; tag: repeated, marks first; N1's own weak saves in his room, nothing lent, tries kept to his room, 40M frames an arm; ~/metroid-work/real-kill)
+- Killed at 13.3M, 11.6M and 22.9M frames, out alive with 12 or 13 energy. Never below 81 health by today's rules, 55 by the placebo byte.
+- The byte and the room came from the blind dream search; in that room a place also says how low the byte is. What makes her strong was from the answer key in the dream, not in the fight. Whether a line with 12 energy lives on isn't known.
+
+## Ridley too: killed in 3 of 3 by the byte she dreamt, the same rule unchanged; and Kraid from the whole archive (Dec 24, 22:38; tag: marks first; N1's own saves, full health, nothing lent, tries kept to the boss's room; Ridley one set of 3 seeds; ~/metroid-work/real-kill)
+- **Ridley, 40M frames:** 12.6M, 16.2M, 30.4M frames, out alive each time; today's rules and a placebo byte 0 of 3 each, never under 121 and 115 of 140.
+- **As an option** (`--count-dreamt`, branch real-kill 320a903c, off, reads the dream's rows) from all of N1, tries still in his room: Kraid dead and she out at 17.0M; today's rules not (one seed).
+- **How she lives (one winning Kraid line, by frame):** 92 energy, four hits of 20 in the first 17 s, then 55 s at 12 with 39 more bumps that cost nothing (43 bumps in all). Why they cost nothing isn't known.
+- **Price:** 14,000 to 20,000 live saves in his room instead of 700. **Next wall:** she leaves with 12 to 15 energy; no save has both bosses dead.
+
+## Ending a try once it goes quiet: 1.5x fewer frames to the little game's ending, in seconds not sure; plainly shorter tries do harm (Dec 24, 23:23; tag: first look, marks first, 10 paired seeds, bosses at 1 and 2 shots, cap 60M; ~/metroid-work/boost)
+| arm | won | median frames | median seconds |
+|---|---|---|---|
+| today | 10 of 10 | 18.5M | 99 |
+| ends after 0.4 of its steps without a find | 10 of 10 | 12.0M | 95 |
+| after 0.2 | 9 of 10 | 9.6M | 79 |
+| every try 20 steps | 7 of 10 | 18.6M | 141 |
+| every try 10 steps | 6 of 10 | 25.3M | 254 |
+- 0.4 beside today by pairs: 1.49x fewer frames (95%: 1.04-2.13), 1.28x fewer seconds (0.82-2.00): marks met. Metroid's lair climb: 3 v 2 of 10, can't say. More, shorter tries cost more overhead each.
+- "Kept finds a step" had foretold 2x for 10-step tries, which do harm: that measure doesn't say who gets there.
+- Parked until the step loop is in Rust, then 20 fresh seeds judged on seconds. Off; not in the code.
+
+## After a kill: the line lives on, healing comes from drops, dying keeps the kill; a free run kills both bosses in two lines (Dec 25, 00:33; tag: first look, one seed each, marks first; ~/metroid-work/after-kill)
+- **Free run from all of N1, counting the two dreamt bytes:** Kraid dead at 64M frames, Ridley at 95M, 230 to 250 kills each by 236M; today's rules none in 238M. Killers get 1.2% of the tries, and none reached the other boss.
+- **From six won states, small worlds of 20M frames:** without a death 0 of 6 reached 100 energy. But a death keeps the kill and gives 30 energy at the area's lift: with those, 4 of 6 reached 100, by enemies' drops (15 to 306 in three rooms, two minutes of play) and once a tank.
+- **Farming spots by dreams (Josh):** 0 of 370 rooms give more than they take under random play (+0.3 against -24.8 energy per 1,000 frames), but where energy rises isn't luck (halves agree, r 0.72). `--proven-health` missed (2 of 6).
+
+## Audit (Dec 25, 00:50)
+- **Once one line kills a boss, his health stops counting for everybody** in boss-goal's rule, so no line gets help with its second boss. Acting: per save. (The free run that killed both used another branch, without this fault.)
+- **Dreams can't see Tourian's walls as they are:** they ask only for bytes that fall; the Zebetites and Mother Brain count hits up. Acting: a probe that also sets rising bytes high.
+- **Strong saves with both bosses dead already exist** in F4's line (334 energy, 228 missiles). Acting: statues and Tourian are tried from those now.
+- **The Ice Beam:** the free run's first killers have none; without it Metroids can't be frozen. Now logged.
+- **Still helped by a person or the answer key:** which bytes make her strong in the blind search, the search started by hand and its 100M frames not counted, the kill bytes typed in the free run, the start (N1 at 4,088M). From power-on all that must be gone.
+- **Added to the claims:** the free run held 70% more live saves (166,530 v 97,896); the middle killer has 23 energy; Kraid at 10M frames was 1 of 3 before 3 of 3 at 40M.
+- **Five switches are one idea:** count-dreamt goes into dream, lasting changes count as items.

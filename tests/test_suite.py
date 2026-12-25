@@ -151,18 +151,56 @@ def test_a_race_without_a_duel_names_no_slowdown(kept_here):
 def test_mains_past_is_every_fork_of_plain_main_at_the_same_start_and_seconds():
     fork = {"race": "old", "role": "main", "arm": "main", "commit": suite.git("rev-parse", "HEAD~50"), "case": "ridley", "kind": "alone", "allowed": 120, "began from": "a", "workers": 2, "fell back": 0}
     crossed = {name: its for name, its in fork.items() if name != "fell back"}  # from before a pass had to stand
-    others = [fork | change for change in ({"race": "now"}, {"role": "change"}, {"arm": "main --even-draw"}, {"began from": "b"}, {"allowed": 90}, {"arm": "a branch", "commit": "0123abc"})]
+    others = [fork | change for change in ({"translated": True}, {"race": "now"}, {"role": "change"}, {"arm": "main --even-draw"}, {"began from": "b"}, {"allowed": 90}, {"arm": "a branch", "commit": "0123abc"})]
     then = fork | {"settings": ["--refill-prior"], "suite": "older", "arm": "6500754"}
     assert suite.pasts([fork | {"race": "now"}], [{"race": "from before roles"}, then, crossed, *others]) == [then]
 
 
+def test_an_arm_that_plays_machine_code_never_races_one_that_does_not():
+    """An older commit would lose about 2x to main's core, whatever its idea is worth."""
+    suite.refuse_uneven({"idea (a)": True, "main (b)": True})
+    suite.refuse_uneven({"idea (a)": False, "main (b)": False})
+    with pytest.raises(SystemExit, match=r"main \(b\) plays the ROM as machine code.*idea \(a\) can't. Merge main"):
+        suite.refuse_uneven({"idea (a)": False, "main (b)": True})
+
+
+@pytest.mark.parametrize("newer", [False, True])
+def test_an_arms_own_code_says_whether_it_plays_machine_code(tmp_path, monkeypatch, newer):
+    files = {"tools/dev": "#!/bin/sh\nexec \"$@\"\n", "game.py": "from types import SimpleNamespace\ncurrent = lambda: SimpleNamespace(rom='roms/x.nes')\n",
+             "emulator.py": "class Emulator:\n    def __init__(self, core, rom): pass\n"}
+    if newer:
+        files |= {"translated/__init__.py": "", "translated/build.py": f"open({str(tmp_path / 'made')!r}, 'w')\n",
+                  "emulator.py": f"import os\nclass switched_on:\n    def __init__(self, rom): self.translated = os.path.exists({str(tmp_path / 'made')!r})\n"}
+    for name, text in files.items():
+        (tmp_path / name).parent.mkdir(exist_ok=True)
+        (tmp_path / name).write_text(text)
+    (tmp_path / "tools/dev").chmod(0o755)
+    monkeypatch.setattr(suite, "code_at", lambda commit: tmp_path)
+    assert suite.translated("abc", "metroid") is newer
+
+
+OLDEST_ARM = "89d6eb69"
+
+
+def names_in(code):
+    """Every name a module's code defines, imports or sets."""
+    return {name for node in ast.walk(ast.parse(code)) for name in (
+        [node.name] if isinstance(node, (ast.FunctionDef, ast.ClassDef)) else
+        [alias.asname or alias.name for alias in node.names] if isinstance(node, (ast.Import, ast.ImportFrom)) else
+        [node.id] if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store) else [])}
+
+
 @pytest.mark.parametrize("driver", ["suite_fork.py", "trial_fork.py", "marks.py", "starts.py", "asked.py"])
-def test_what_runs_beside_an_arms_code_imports_only_modules_older_code_has(driver):
-    """It finds them in the arm's checkout: an import of known_starts would have crashed every fork of a commit from before Dec 24."""
-    asked = [name for node in ast.walk(ast.parse((suite.HERE / driver).read_text()))
-             for name in ([alias.name for alias in node.names] if isinstance(node, ast.Import) else [node.module] if isinstance(node, ast.ImportFrom) else [])]
-    ours = {f"{name}.py" for name in asked if (suite.HERE / f"{name}.py").exists()}
-    assert ours <= set(suite.git("ls-tree", "--name-only", "89d6eb69").splitlines())
+def test_what_runs_beside_an_arms_code_asks_it_only_for_what_older_code_has(driver):
+    """It finds its modules and their names in the arm's checkout: one that came later would crash every fork of an older commit."""
+    nodes = list(ast.walk(ast.parse((suite.HERE / driver).read_text())))
+    whole = {alias.name for node in nodes if isinstance(node, ast.Import) for alias in node.names}
+    named = {(node.module, alias.name) for node in nodes if isinstance(node, ast.ImportFrom) for alias in node.names}
+    read = {(node.value.id, node.attr) for node in nodes if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id in whole}
+    ours = {name for name in whole | {module for module, _ in named} if (suite.HERE / f"{name}.py").exists()}
+    assert {f"{name}.py" for name in ours} <= set(suite.git("ls-tree", "--name-only", OLDEST_ARM).splitlines())
+    older = {name: names_in(suite.git("show", f"{OLDEST_ARM}:{name}.py")) for name in ours}
+    assert not [(module, name) for module, name in named | read if module in ours and name not in older[module]]
 
 
 def test_a_version_main_hardly_ever_passes_is_given_up_unless_somebody_passes_it():

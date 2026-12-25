@@ -181,7 +181,7 @@ def test_what_a_run_takes_over_from_another_runs_saves_lasts(tmp_path, monkeypat
             facts.append(connection, "saves", {"run": [source], "row": [row], "x": [400 * row], "y": [30], "place": ["('elsewhere',)"]})
             connection.execute("INSERT INTO states (run, row, state) VALUES (?, ?, ?)", (source, row, states.pack(state)))
     monkeypatch.setattr(go_explore, "GAME", dataclasses.replace(go_explore.GAME, place=lambda position, *_: ("scroll", *position), copy_kind=lambda *_: 0))
-    monkeypatch.setattr(go_explore, "sprite_look", lambda memory: None)
+    monkeypatch.setattr(go_explore.CONSOLE, "sprite_look", lambda memory: None)
     archive = go_explore.imported(connection, Dying(), Settings(), Archive(states=Store(connection), run=source + 1), source).archive
     assert [archive.holdings[i] for i in range(2)] == [(0,), (0x38,)]
     states.use(None)

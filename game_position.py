@@ -20,7 +20,8 @@ import numpy as np
 
 import game
 from nes import SCREEN_SIZE, player_indices
-from reckoning import Reckoning, within_a_screen
+from controls import CONSOLE
+from reckoning import Flips, Reckoning, within_a_screen
 
 PATCHES = 1 << 14  # layers are laid out as patches of one map, this many each way: a position still fits 32 bits (viewer/queries.py)
 PATCH = 256  # screens a patch is wide and high: all a page byte can count
@@ -124,8 +125,10 @@ def followed(settings, emulator, state, position, anchors=None):
     """What follows the camera from a save that stands at position: by the game's own bytes when the run was given them, else by dead reckoning
     (anchors: its looks). Stepped on state by state; a copy goes on by itself."""
     model = read(settings.game_position)
-    return (Follower(model, player_indices(settings.player_bytes), emulator, state) if model
-            else Reckoning(emulator, state, position, {} if anchors is None else anchors))
+    anchors, player = {} if anchors is None else anchors, player_indices(settings.player_bytes)
+    if model:
+        return Follower(model, player, emulator, state)
+    return Reckoning(emulator, state, position, anchors) if CONSOLE.SCROLLS else Flips(emulator, state, position, anchors, player)
 
 
 class Follower:

@@ -5,7 +5,6 @@ screen shows where the camera settles or stops is held against the looks seen be
 from collections import ChainMap
 
 import game
-from looks import screen_look
 from nes import BLOCK, SCREEN_SIZE
 
 GAME = game.current()
@@ -121,9 +120,35 @@ class Reckoning:
 
     def _look(self, state, settled):
         was_lost = self._lost
-        self.position, self._lost = recognise(self.anchors, self.new_anchors, screen_look(self.emulator.nametable(state), self.scroll),
+        self.position, self._lost = recognise(self.anchors, self.new_anchors, self.emulator.look(state, self.scroll),
                                               self.position, self.scroll, settled, self._lost)
         # Re-placed more than a screen from where it went lost: a respawn (a game over resumes at the area's
         # entrance). A door or an item's jingle is re-placed at or next to the same spot.
         if was_lost and not self._lost and self.respawned_at is None and not within_a_screen(self._lost_at, self.position):
             self.respawned_at = self._steps - 1
+
+
+class Flips(Reckoning):
+    """Reckoning on a console without a scroll, whose rooms flip: when the picture changes and the player's bytes (player: their indices) leap, he walked
+    out on one side and in on the other. What he lost in the leap the camera gained, so his place in the world goes on where it was."""
+
+    def __init__(self, emulator, state, position, anchors, player):
+        super().__init__(emulator, state, position, anchors)
+        self._player = player
+        self._stands, self._shown = self._seen(state)
+
+    def _seen(self, state):
+        memory = self.emulator.view(state)
+        return tuple(int(memory[b]) for b in self._player[:2]), self.emulator.look(state, self.scroll)
+
+    def step(self, state):
+        self._steps += 1
+        before, showed = self._stands, self._shown
+        self._stands, self._shown = self._seen(state)
+        self._still = self._still + 1 if self._shown == showed else 0
+        if not self._still:
+            leaps = (now - was for now, was in zip(self._stands, before))
+            self.position = tuple(p - (leap if abs(leap) > GAME.cut else 0) for p, leap in zip(self.position, leaps))
+        elif self._still == GAME.settle_steps:
+            self._look(state, settled=False)
+        self.sure = not self._lost
