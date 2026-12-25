@@ -76,7 +76,8 @@ def test_the_explorer_gets_to_the_ending(tmp_path):
     """The game with nothing to kill: down through an open door, mostly in two to five chunks."""
     came = play(tmp_path, most=4e6, chunk=1e4, growth=3, workers=2, knobs=NO_BOSSES)
     assert came["won"], f"not beaten in {came['frames']:,} frames"
-    assert came["ending"]["dead"] == 0 and came["log"].count("resumed ") == came["chunks"] - 1
+    assert came["ending"]["at_the_end"], "stopped as won before the ending"
+    assert came["log"].count("resumed ") == came["chunks"] - 1
     with pytest.raises(ValueError):
         play(tmp_path)
 
@@ -87,9 +88,10 @@ EASY_BOSSES = {"BOSS_HEALTH": 1}
 
 @pytest.mark.parametrize("flags", [(), ("--goals",)], ids=["plain", "goals"])
 def test_the_explorer_beats_the_whole_game_though_killed_on_the_way(tmp_path, flags):
-    came = play(tmp_path, most=60e6, flags=flags, knobs=EASY_BOSSES, kill=True)
+    came = play(tmp_path, most=100e6, flags=flags, knobs=EASY_BOSSES, kill=True)
     assert came["won"], f"not beaten in {came['frames']:,} frames"
-    assert (came["ending"]["dead"], came["ending"]["boots"], came["ending"]["open"]) == (BOTH, 1, 1)
+    assert (came["ending"]["at_the_end"], came["ending"]["dead"], came["ending"]["boots"], came["ending"]["open"]) == (True, BOTH, 1, 1)
+    assert "KILLED" in came["log"], f"won in {came['chunks']} chunks, before the one to kill"
     after = came["log"].split("KILLED")[1]
     assert "resumed" in after
     assert not flags or "NEXT  asking" in came["log"]

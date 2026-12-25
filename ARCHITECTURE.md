@@ -17,7 +17,7 @@ True of the commit it sits in: whoever moves a decision changes this page with i
 | module | what it decides | must not know |
 |---|---|---|
 | `places.py`, `nes.py` | what a place is called, from position and memory | who is kept or chosen |
-| `contingency.py` | which bytes hold the player's position, by pressing buttons at a run's start | places, saves |
+| `contingency.py` | which bytes hold the player's position, at a new run's start: buttons make a short list, a push picks from it | places, saves |
 | `reckoning.py` | where the camera is in the world, and when that isn't sure | places, saves |
 | `game_position.py` | the same from the bytes in which the game keeps it, for a run that is given them (`--game-position`) and for every new run of a game whose long runs by them held up (`own_position` in its profile: Zelda) | places, saves |
 | `keep.py`, `history.py` | who stays at a place; what pruned saves still turn away | tries, the emulator, files *(tested)* |

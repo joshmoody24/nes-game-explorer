@@ -6,6 +6,7 @@ Lets the real explorer (go_explore.py) play the tiny game from power-on, chunk a
 import argparse
 import json
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -31,41 +32,51 @@ def play(folder, seed=1, most=20e6, chunk=2e6, growth=1, workers=4, flags=(), kn
     (folder / "tiny.nes").write_bytes(rom)
     environment = os.environ | {"EXPLORER_GAME": "tiny", "TINY_ROM": str(folder.resolve() / "tiny.nes")}
     facts, small_files, log = folder / "facts.sqlite", Path("runs") / name, folder / "log.txt"
-    frames, number = 0, 0
-    with open(log, "w") as out:
-        def started():
-            resuming = ["--resume", "1", "--run-id", "1", "--chunk", str(number)] if number else []
-            return subprocess.Popen([sys.executable, "-u", "go_explore.py", name, "--seed", str(seed * 1000 + number), "--workers", str(workers), "--minutes", "60",
-                                     "--max-frames", str(int(chunk * growth ** number)), "--facts", str(facts), *resuming, *flags], env=environment, stdout=out, stderr=out, start_new_session=True)
-        while frames < most and not (small_files / "goal.steps").exists():
-            if kill and number == 2:
-                resumed = log.read_text().count("resumed ")
-                killed = started()
-                while killed.poll() is None and log.read_text().count("resumed ") == resumed:
-                    time.sleep(0.1)
-                time.sleep(1)  # it plays now
-                assert killed.poll() is None, f"the chunk to kill had ended: {log}"
-                os.killpg(killed.pid, signal.SIGKILL)
-                killed.wait()
-                print("KILLED", file=out, flush=True)
-            if status := started().wait():
-                raise RuntimeError(f"chunk {number} of {name} ended with {status}: {log}\n{log.read_text()[-3000:]}")
-            frames += json.loads((small_files / "metrics.jsonl").read_text().splitlines()[-1])["frames"]
-            number += 1
+    frames, number, child = 0, 0, None
+    try:
+        with open(log, "w") as out:
+            def started():
+                nonlocal child
+                resuming = ["--resume", "1", "--run-id", "1", "--chunk", str(number)] if number else []
+                child = subprocess.Popen([sys.executable, "-u", "go_explore.py", name, "--seed", str(seed * 1000 + number), "--workers", str(workers), "--minutes", "60",
+                                         "--max-frames", str(int(chunk * growth ** number)), "--facts", str(facts), *resuming, *flags], env=environment, stdout=out, stderr=out, start_new_session=True)
+                return child
+            while frames < most and not (small_files / "goal.steps").exists():
+                if kill and number == 2:
+                    resumed = log.read_text().count("resumed ")
+                    killed = started()
+                    while killed.poll() is None and log.read_text().count("resumed ") == resumed:
+                        time.sleep(0.1)
+                    time.sleep(1)  # it plays now
+                    assert killed.poll() is None, f"the chunk to kill had ended: {log}"
+                    os.killpg(killed.pid, signal.SIGKILL)
+                    killed.wait()
+                    print("KILLED", file=out, flush=True)
+                if status := started().wait():
+                    raise RuntimeError(f"chunk {number} of {name} ended with {status}: {log}\n{log.read_text()[-3000:]}")
+                frames += json.loads((small_files / "metrics.jsonl").read_text().splitlines()[-1])["frames"]
+                number += 1
+    finally:
+        if child and child.poll() is None:  # interrupted: a session of its own plays on
+            os.killpg(child.pid, signal.SIGKILL)
+            child.wait()
+        if small_files.exists():
+            small_files = Path(shutil.move(small_files, folder / "small"))
     won = (small_files / "goal.steps").exists()
     return {"won": won, "frames": frames, "chunks": number, "log": log.read_text(), "facts": facts,
             "ending": pressed(folder / "tiny.nes", (small_files / "goal.steps").read_bytes(), addresses) if won else None}
 
 
 def pressed(rom, steps, addresses):
-    """What the game itself says once these steps are pressed from power-on: {name in world.c: value}, and its frames."""
+    """What the game itself says once these steps are pressed from power-on: {name in world.c: value}, its length, and
+    whether its ending is on (a screen of words, with energy: a game over has none)."""
     emulator = Emulator(os.environ["QUICKNES_CORE"], str(rom))
     emulator.load(nes.start_game(emulator))
     buttons = controls.actions(True)
     for step in steps:
         emulator.run(buttons[step], controls.FRAMES_PER_STEP)
     memory = emulator.memory()
-    return {name: int(memory[addresses[name]]) for name in ("boots", "dead", "open", "energy", "ammo")} | {"seconds": round(len(steps) * controls.FRAMES_PER_STEP / 60)}
+    return {name: int(memory[addresses[name]]) for name in ("boots", "dead", "open", "energy", "ammo")} | {"at_the_end": bool(memory[addresses["cells"]] == ord(" ") and memory[addresses["energy"]]), "seconds": round(len(steps) * controls.FRAMES_PER_STEP / 60)}
 
 
 if __name__ == "__main__":

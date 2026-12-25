@@ -42,7 +42,7 @@ def fork(source, run, target, name, why, flags):
                          [(run, chunk, noted_rules.get(chunk, policy_rule)) for chunk in range(chunks)])
         copy.execute("UPDATE runs SET name = ?, purpose = ?, policy = ?, settings = ?, ended_at = NULL, outcome = NULL WHERE id = ?",
                      (name, f"{why} (a fork of {row['name']} after its chunk {chunks - 1})", json.dumps(new, sort_keys=True),
-                      json.dumps({"flags": flags, "forked from": was}), run))
+                      json.dumps({"flags": flags, "forked from": was} | {name: was["settings"][name] for name in go_explore.PLAYER_NOTES if name in was["settings"]}), run))
     return {option: (old.get(option), new.get(option)) for option in sorted(old.keys() | new.keys()) if old.get(option) != new.get(option)}
 
 

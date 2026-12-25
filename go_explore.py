@@ -42,7 +42,7 @@ from typing import NamedTuple
 import numpy as np
 
 from emulator import Emulator, png
-from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
+from contingency import player_bytes, player_bytes_before_push, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
 from explorers import BEATEN, ROM, SNAPSHOTS, Explorers, FOUND_IN_PLAY, Settings, place_of_state
 import game
@@ -505,11 +505,22 @@ class Explorer:
         self.kills = held.Kills(self.archive, self.emulator)
 
 
-def player_settings(emulator, game_start, settings):
-    """settings with the game's player bytes and their conventions, as a run's chunks read them; and which conventions
-    the saves settled (None: no player bytes found)."""
-    # A fixed seed, not --seed: every chunk of a run (each with its own seed) must read the same bytes.
-    found = player_bytes(emulator, game_start, np.random.default_rng(0), True, per_axis=1)
+PLAYER = ("player_bytes", "player_x_scrolled", "player_y_screen")  # the Settings that say where the player is
+PLAYER_NOTES = (*PLAYER, "conventions")  # what a run's settings row keeps of them
+
+
+def player_of_run(connection, run, emulator, game_start, settings):
+    """player_settings for going on from run: as it noted them, since its saves are placed by them. One that noted none looked for them at every chunk."""
+    noted = json.loads((facts.run_row(connection, run) or {}).get("settings") or "{}")
+    if "player_bytes" in noted:
+        return dataclasses.replace(settings, **{name: noted[name] for name in PLAYER}), noted.get("conventions")
+    return player_settings(emulator, game_start, settings, player_bytes_before_push)
+
+
+def player_settings(emulator, game_start, settings, find=player_bytes):
+    """settings with the game's player bytes, as find finds them, and their conventions; and which conventions the saves settled (None: no
+    player bytes found)."""
+    found = find(emulator, game_start, np.random.default_rng(0), True)  # a fixed seed: runs of one game read the same bytes
     settings = dataclasses.replace(settings, player_bytes=",".join(map(str, found)))
     print(f"player bytes (by contingency): {settings.player_bytes}", flush=True)
     conventions = None
@@ -582,10 +593,9 @@ def started(args, settings):
     start = Path(args.start_state).read_bytes() if args.start_state else game_start
     # Player bytes and conventions are the game's, read from the start of play whatever --start-state is: from the
     # first shaft, random play barely moves the player or camera and the picks were noise (Dec 3).
-    settings, conventions = player_settings(emulator, game_start, settings)
-    if conventions:
-        args.conventions = conventions
     connection = facts.connect(args.facts)
+    settings, conventions = player_of_run(connection, int(args.resume), emulator, game_start, settings) if args.resume else player_settings(emulator, game_start, settings)
+    args.conventions = conventions
     run_dir, config = prepare_run_dir(args, settings, connection)
     states.use(connection)
     resumed_run = int(args.resume) if args.resume else None
@@ -597,8 +607,8 @@ def started(args, settings):
                             settings=config, start_kind=kind, start_detail=detail, parent_run=args.start_saves)
     else:
         run = args.run_id
-        with facts.writing(connection):
-            connection.execute("UPDATE runs SET settings = coalesce(settings, ?) WHERE id = ?", (json.dumps(config), run))
+        noted = json.loads((facts.run_row(connection, run) or {}).get("settings") or "null") or config  # run.py's own, for a run of its
+        facts.update_run(connection, run, settings=noted | {name: config[name] for name in PLAYER_NOTES})
     print(f"facts run {run}", flush=True)
     resume_seconds, came_from = None, {}
     if args.resume:
@@ -640,7 +650,7 @@ def started(args, settings):
         model = game_position.read(settings.game_position)
         archive.offer(place, start, lasting_holdings(emulator, start, settings), path=archive.routes.add(ROOT, b""),
                       position=model.position(emulator.view(start), emulator.scroll(start))[0] if model else emulator.scroll(start))
-    return Explorer(connection, emulator, settings, run, resumed_run, start, archive, getattr(args, "conventions", None),
+    return Explorer(connection, emulator, settings, run, resumed_run, start, archive, conventions,
                     resume_seconds=resume_seconds, came_from=came_from), run_dir
 
 
