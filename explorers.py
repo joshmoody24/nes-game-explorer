@@ -61,7 +61,7 @@ class Settings:
     odd_tries: bool = False  # half the tries drop their line's habits: half of those hold one random button, half draw at even odds; a find still inherits the line's
     learn_skills: bool = False  # what spends a proven supply is learned (learned_skills.py), and tries may press it as one button (drawn_try)
     skills: str = ""  # the skills learned so far (skills.py)
-    lowered: int | None = None  # a byte whose value is part of every place, for a trip that is to bring it down (fights.py); none in the run itself
+    lowered: tuple | None = None  # (a room, a byte whose value is part of every place there), for a trip that is to bring it down (fights.py); none in the run itself
 
 FOUND_IN_PLAY = ("hoard_list", "skills", "player_bytes", "player_y_screen", "player_x_scrolled", "lowered")  # Settings a run finds by itself: no options
 
@@ -71,9 +71,9 @@ def place_of_state(emulator, state, settings):
     return scroll_place(emulator.scroll(state), settings.place_grain) + player_part(player_values(emulator.view(state), settings))
 
 
-def at_level(memory, settings):
-    """What Settings.lowered adds to a place."""
-    return () if settings.lowered is None else (int(memory[settings.lowered]),)
+def with_level(place, memory, settings):
+    """place, with what Settings.lowered adds to it."""
+    return place + (int(memory[settings.lowered[1]]),) if settings.lowered and room_of(place) == settings.lowered[0] else place
 
 
 @dataclass
@@ -240,7 +240,7 @@ def explore(emulator, rng, settings, known, experience, start, start_state, star
         camera.step(state)
         if changed is None or hoarded[changed].any():
             held = GAME.holdings(memory, settings)
-        place = GAME.place(camera.position, camera.scroll, memory, settings) + at_level(full_memory, settings)
+        place = with_level(GAME.place(camera.position, camera.scroll, memory, settings), full_memory, settings)
         length = start_path_length + step + 1
         new = place not in known and place not in found_places
         alike = GAME.copy_kind(memory, settings)

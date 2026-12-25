@@ -1,6 +1,6 @@
 """
-Bringing a byte down: trips in a small world of their own (trips.World) whose places also say how low the byte is, so that a save which paid for a hit
-isn't pushed out by one that holds more.
+Bringing a byte down: a trip in a small world of its own (trips.World), where a save's place in one room also says how low the byte is. So a save that paid for a hit isn't
+pushed out by one that holds more, and who has too little left walks off for more without the crowd's richer saves pushing her line out.
 """
 import dataclasses
 from collections import Counter
@@ -10,33 +10,37 @@ import numpy as np
 import marks
 import trips
 import workers
-from explorers import GAME, at_level
+from explorers import GAME, with_level
 from places import room_of
+
+ELSEWHERE = "elsewhere"
 
 
 def bring_down(savers, byte, won, settings, most, seed):
     """
     A trip of savers that stand in one room, until won is true of a memory for good or about most frames are played: (its trips.Saver or None, the
-    frames, {level: the frames of the tries begun there}, what was picked up). The level tried least comes next, of equals the lowest: a new low is
-    tried until it has had as much as the one above, so a line that can't win holds up nobody for long.
+    frames, {level: the frames of the tries begun there}, what was picked up). The level tried least comes next, everywhere outside the room being one more; of equals the
+    lowest: a new low is tried until it has had as much as the others, so a line that can't win holds up nobody for long.
     """
-    rng, settings = np.random.default_rng(seed), dataclasses.replace(settings, lowered=byte, odd_tries=True)
-    emulator, room = workers.emulator(), room_of(savers[0].place)
-    world = trips.World([saver._replace(place=saver.place + at_level(emulator.memory(saver.state), settings)) for saver in savers], settings)
+    room = room_of(savers[0].place)
+    rng, settings = np.random.default_rng(seed), dataclasses.replace(settings, lowered=(room, byte), odd_tries=True)
+    emulator = workers.emulator()
+    world = trips.World([saver._replace(place=with_level(saver.place, emulator.memory(saver.state), settings)) for saver in savers], settings)
     archive, spent, acquired = world.archive, Counter(), set()
-    standing = {i: archive.places[i][-1] for i in world.starts}
+    level = lambda i: archive.places[i][-1] if room_of(archive.places[i]) == room else ELSEWHERE
+    standing = {i: level(i) for i in world.starts}
     while sum(spent.values()) < most:
-        standing = {i: level for i, level in standing.items() if archive.active[i]}
-        level = min(set(standing.values()), key=lambda level: (spent[level], level))
-        here = [i for i in standing if standing[i] == level]
+        standing = {i: where for i, where in standing.items() if archive.active[i]}
+        whose = min(set(standing.values()), key=lambda where: (spent[where], where == ELSEWHERE, where))
+        here = [i for i in standing if standing[i] == whose]
         weights = world.choice.weights(np.array(here))
         finds, segment = world.one_try(int(rng.choice(here, p=weights / weights.sum())), rng)
-        spent[level] += segment.frames
+        spent[whose] += segment.frames
         acquired |= set(segment.acquired or ())
         for find in finds:
             if won(find.memory):
-                spent[level] += marks.STANDS_FRAMES
+                spent[whose] += marks.STANDS_FRAMES
                 if marks.lasts(emulator, find.state, lambda memory: GAME.alive(memory) and won(memory)):
                     return world.saver(find.index, find.state), sum(spent.values()), spent, sorted(acquired)
-        standing |= {find.index: archive.places[find.index][-1] for find in finds if room_of(archive.places[find.index]) == room}
+        standing |= {find.index: level(find.index) for find in finds}
     return None, sum(spent.values()), spent, sorted(acquired)
