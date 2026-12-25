@@ -294,7 +294,7 @@ def test_a_win_whose_video_render_died_gets_its_video_at_the_next_start(started,
     for good. The route comes from the facts (the winning save's buttons), not from a file a chunk left."""
     monkeypatch.setattr(run, "REPO", tmp_path)
     monkeypatch.setattr(run, "report", lambda code, name: None)
-    monkeypatch.setattr(run, "short_sha", lambda *_: "abc1234")
+    monkeypatch.setattr(run, "sha_of", lambda *_: "abc1234")
     monkeypatch.setattr(run, "settings_of", lambda name: {"start_state": "cache/power-on.state"})
     (tmp_path / "videos").mkdir()
     with run.connect() as connection:
@@ -385,8 +385,9 @@ def test_a_rom_is_translated_before_a_chunk_and_a_try_that_failed_is_not_repeate
     run.translate(tmp_path, "b", json.loads(file.read_text()), file)  # after a restart too
     assert tries == ["a", "a", "b"] and "the interpreter plays" in capsys.readouterr().out
     ends(0)
+    run.translate(tmp_path, "b, its whole name", state, file)  # noted short, before Dec 25
     run.translate(tmp_path, "c", state, file)  # other code has a try of its own
-    assert tries[-1] == "c" and json.loads(file.read_text())["not_translated"] is None
+    assert tries[3:] == ["c"] and json.loads(file.read_text())["not_translated"] is None
 
 
 def test_a_translation_cut_short_has_a_second_try_and_no_third(tmp_path, monkeypatch):
