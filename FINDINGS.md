@@ -14606,16 +14606,24 @@ Frames until somebody alive stood behind the goal's own red door (looked at ever
 - **Fault found:** in Ridley's room a second byte came to be named more often than his health; his room then followed that one, 30,481 levelled saves were dropped at once and he wasn't killed again. Being mended.
 - **Open:** about 20 false names stand at any time (most hold a few hundred saves); a boss killed by luck before he's named can't be named; Kraid on OR3 named in 1 of 2 sets.
 
-## Told nothing, --dream names and kills both Metroid bosses on two more seeds; without dreams beside it none falls (Dec 25, 11:35; tag: repeated on fresh seeds of one start, marks first; plain is one run; ~/metroid-work/dream-mend, jobs 1112-1114)
-| N1's archive (4,088M, no boss dead), --item-age, 8 cores | Kraid dead at | Ridley dead at | played | dreamt | live saves at the end | wall, peak memory |
-|---|---|---|---|---|---|---|
-| --dream, seed 2 | 164M | 581M | 738M | 235M | 256,518 | 51.0 min, 4.9 GB |
-| --dream, seed 3 | 270M | 235M | 883M | 248M | 260,109 | 50.7 min, 5.0 GB |
-| without, seed 2 | never | never | 1,272M | 0 | 107,724 | 50.7 min, 2.5 GB |
-- With the first seed: 3 of 3 for both bosses. No save holds both kills yet. Each boss was named by the run itself before he died.
-- **Price:** the archive grows from 94,000 to 260,000 live saves and hasn't levelled off; a quarter to a third of the frames played are dreamt on top, and fewer are played in the same time.
+## Told nothing, she kills both Metroid bosses on two more seeds; the same run without dreams kills neither (Dec 25, noted 11:32; tag: repeated on dice, one start (N1), marks first; ~/metroid-work/dream-mend, branch dream-mend 1345f8eb, jobs 1112, 1113, 1114)
+| run, 45 to 50 minutes from N1's archive | Kraid dead at | Ridley dead at |
+|---|---|---|
+| dreams, seed 1 (older form) | 557M | 292M |
+| dreams, seed 2 | 164M | 581M |
+| dreams, seed 3 | 270M | 235M |
+| no dreams, seed 2, same 51 minutes | not in 1,272M | not in 1,272M |
+- Both healths named by the run itself each time; frames are play, dreams come on top (seed 3: 248M beside 883M). The two new seeds were marked together: both had to pass.
+- **Pruning fault:** mended (a room's bytes keep the order they were first named in). It didn't come back, but these two runs wouldn't have met it with the old order either; the cure rests on the first run's stored rows and a test.
+- **Price:** about 260,000 live saves at the end, against 108,000 without dreams. Little game's 3 practice seeds: 2 of 3 with the mend (3 of 3 before): can't be told from luck.
+- **Machine:** dream runs peak at 5 GB, plain at 2.5 (8 cores); live saves go on growing at the end. No save holds both kills.
 - **The fault of the first seed, corrected:** Ridley's health wasn't named more seldom than byte 959 (4 askings against 3). One false name in a far room took from both bosses the counter that their deaths raise, and with it his health's votes. Now a room's bytes keep the order they were first named in, and a shared mark goes only if more askings and more rooms far off name it.
-- **What shows the cure:** the first run's own rows, played through both forms (off/sim.py), and a test. Not seeds 2 and 3: on their rows the old order wouldn't have changed either.
-- **Little game, practice seeds 231-233:** 2 of 3 won (27M, 59M, one not in 60M); the form before 3 of 3 (45, 45, 36M). Within luck, but no gain.
 - **Killed by luck before he's named?** Not in any of 28 little games looked at (closest: named at about 3.9M, dead at 4.4M). A room is asked after some 0.2M to 0.5M frames of play in it, and Metroid's runs without dreams took billions to a first kill.
 - **Open:** a false byte named first in a boss's room keeps his health from counting there (not seen yet); 24 to 30 names stand at the end, a few of them the bosses' health, what the rest are wasn't looked at; Ridley's room took two askings on seed 2, 350M frames apart; a power-on run of real Metroid with --dream.
+
+## The free line keeps its energy with --proven-health, but nobody passes the Metroids (Dec 25, noted 11:32; tag: first look, one seed, no run without the switch beside it; ~/metroid-work/after-kill, job 1122)
+- Middle energy at the statues 153 (30 a stretch earlier); in Tourian 383 saves with 220 or more (1 before). Behind the red door still 30 at best: the strong are lost at the door itself, probably thrown out by a weak save that opened it (items come first). Being tested.
+
+## Goals' share against the crowd alone: the red door in 5 of 6 against 0 of 3 (Dec 25, noted 11:32; tag: first look, P1 583M, the start it was tuned on; ~/metroid-work/goal-list 6bcaf548)
+- Two ways to share (always a third; or split by clocks) got somebody alive behind the goal's own door in 2 of 3 and 3 of 3 seeds, the crowd with the same asking in 0 of 3 (155M to 170M). Neither way is shown better than the other, so the mark (constant third beats both) was missed.
+- **Ten false goals beside a real one:** they keep 21 to 31% of the tries for good and the real one 1 to 6%; its door opened in 1 of 3.
