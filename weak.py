@@ -26,7 +26,7 @@ TOGETHER = 32  # bytes set low at once: there one health in a group this big sti
 WINS = next(n for n in range(1, 100) if dreams.chance_of(n, 0) <= dreams.WRONG / dreams.NEEDS)  # of pairs, the unchanged copy winning none
 SAVES = 100  # of a room, asked at most
 PASSES = 60  # each byte is set low once in each: at three boss rooms (Kraid's twice, Ridley's) the health was named 10 times of 10 so
-UNTOUCHED = 100  # tries that show which bytes only go down: what they do first in a try is never to rise. (Later they may: she leaves the room and comes back to a healthy boss)
+UNTOUCHED = 100  # tries that show which bytes only go down (while_she_stays)
 
 
 class Weakness(NamedTuple):
@@ -99,20 +99,8 @@ def weaknesses(known, seed, asked):
     copies = [copy for pair in zip(states, strong) for copy in pair]
     still, falls, rises = known.still.copy(), *np.zeros((2, len(known.still)), bool)
     for k in range(UNTOUCHED):
-        emulator.load(copies[k % len(copies)])
-        camera = Reckoning(emulator, copies[k % len(copies)], (0, 0), {})
-        first, unmoved = emulator.memory().copy(), np.ones(len(still), bool)
-        fell, rose = np.zeros((2, len(still)), bool)
-        for button in [*even_odds(luck, dreams.STEPS), *[0] * LOOK]:  # the last ones finish a scroll to the next room that has begun
-            press((button,))
-            camera.step(emulator.save())
-            memory = emulator.memory()
-            fell |= unmoved & (memory < first)
-            rose |= unmoved & (memory > first)
-            unmoved &= memory == first
-        rises |= rose
-        if all(abs(moved) < SCREEN / 2 for moved in camera.position):  # what falls as another room loads (its walls, its number) weakens nobody: set low it only opened walls to nowhere
-            falls |= fell
+        fell, rose = while_she_stays(copies[k % len(copies)], even_odds(luck, dreams.STEPS))
+        falls, rises = falls | fell, rises | rose
         still &= ~(emulator.memory() ^ known.value)
     memories = np.stack([emulator.memory(copy).copy() for copy in copies])
     candidates = np.flatnonzero(falls & ~rises & (memories > 1).any(0))
@@ -128,6 +116,29 @@ def weaknesses(known, seed, asked):
                 if byte not in found:
                     found[byte] = alone(room, byte, of_its_kind, luck, still, known.value)
     return [weakness for weakness in found.values() if weakness], len(candidates), emulator.frames_run - began
+
+
+def while_she_stays(state, buttons):
+    """
+    Which bytes fell and which rose in an untouched try before she left the room: a health only falls there. In a try that leaves, none counts as fallen: as the next room
+    loads, its number and its walls fall too, and set low those opened ways to nowhere, "changes that never were". It plays on for a while, so that a scroll begun is seen.
+    """
+    emulator = workers.emulator()
+    emulator.load(state)
+    camera = Reckoning(emulator, state, (0, 0), {})
+    fell, rose = np.zeros((2, len(emulator.memory())), bool)
+    press((0,))
+    stays, before = emulator.scroll(emulator.save()) == camera.scroll, emulator.memory().copy()  # not a save in the middle of coming in
+    for button in [*buttons, *[0] * LOOK]:
+        press((button,))
+        camera.step(emulator.save())
+        stays = stays and camera.sure and all(abs(moved) < SCREEN / 2 for moved in camera.position)
+        memory = emulator.memory()
+        if stays:
+            fell |= memory < before
+            rose |= memory > before
+        before = memory.copy()
+    return fell & stays, rose
 
 
 def alone(room, byte, of_its_kind, luck, still, value):
