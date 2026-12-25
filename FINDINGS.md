@@ -14532,3 +14532,14 @@ Read: `run.py`, `trips.py`, `asking.py`, `edges.py`, `explorers.py`. Each fault 
 - **Tries alone, per CPU second:** pocket 1.50x, Metroid 1.09x, Zelda 1.13x, little game 1.10x. **Whole Metroid run:** 1.06x with 1 worker (4 of 4 pairs) and with 3 (3 of 4). 4 and 8 workers weren't run.
 - **Why so little:** Metroid comes back to Python about 40 times a try, and what's left is spread thin (no part of ours above 4%). All of a try's Python gone would give about 1.6x (worked out, not measured).
 - **More promising for many workers:** the worker hands over each find already packed, so the main process does less. Needs no Rust.
+
+## Both bosses dead in one save, with no save picked by hand since N1: the free crowd, bosses' health counted, half the tries for killers, odd buttons at the last red door (Dec 25, 06:17; tag: one history, marks before each stretch; ~/metroid-work/after-kill, jobs 898, 920, 945, 1004, 1052)
+- **The save:** 3.90G frames after N1 (4,088M), Ridley's room, 150 energy, 76 of 170 missiles, 4 tanks, no Ice. Its line of 42,447 steps (47 minutes of game) replays from power-on to exactly the same memory, and both kills last 20 s untouched.
+- **The line:** Kraid dies at 32.9 min; she dies at 35.1 and goes on with 30 energy, the kill stays; Ridley's Lair at 43.9 with 2 energy; a tank fills her to 499 at 45.2; Ridley dies at 47.0. At the stretch's end 2,598 live saves hold both, up to 599 energy, none with Ice.
+- **The last wall was a red door in Ridley's Lair**, 42 Kraid-killers before it with 93 to 95 missiles. Opened, of 4,000 ordinary tries: today's buttons 0, --odd-tries 6, the learned shooting action 183 (3.7 missiles a try against 0.3). With --odd-tries a killer was through within 412M frames.
+- **Ours, not hers:** the two health bytes were given to the run (a blind search had found them), so were half the tries to killers, and --odd-tries was switched on after looking at where she was stuck. Plain play has not been run this long beside it.
+
+## Goals steer to the statues by the run's own map; giving up isn't good enough yet (Dec 25, night; tag: first look; ~/metroid-work/goal-list, branch goal-list, switched off)
+- **Statues, strong saves, goal told:** in Tourian in 2 of 3 seeds (37M, 40M), the third in the statue room at 60M; a room by dice 0 of 3, but those dice were a poor control (two rooms couldn't be reached, one was a step away): fair ones to come.
+- **An impossible goal** ate 27% of the tries in the last quarter; counting only somebody nearer as news brought that to 7.5 to 18.5% (3 seeds; mark 5%). Ten such goals beside a real one left the real one 3.5%, and nobody got to its door in 200M.
+- **Dreams rebuilt with many changes at once lost the little game** (0 of 5, most frames went into dreaming): started over from the form that won 7 of 7.
