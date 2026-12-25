@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import zlib
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -122,7 +123,7 @@ def test_a_big_resume_whose_first_chunk_peaks_above_the_stop_share_stops_then_is
     assert status == run.MEMORY_STOP and state["memory_stop_chunk"] == 0
     status, state = start()
     assert status == run.MEMORY_STUCK and state["memory_stop_chunk"] == 1 and "STUCK" in capsys.readouterr().out
-    assert set(state) == {"memory_stop_chunk"}
+    assert set(state) == {"memory_stop_chunk", "game"}
 
 
 def test_a_stop_for_memory_exits_with_the_status_the_supervisor_restarts(started):
@@ -185,6 +186,23 @@ def test_a_runs_wins_are_asked_of_its_own_game(started, monkeypatch):
     monkeypatch.setattr(run, "confirmed_wins", lambda *_: asked.append(run.os.environ["EXPLORER_GAME"]))
     started()
     assert asked == ["zelda", "zelda"]
+
+
+def test_a_run_whose_settings_name_another_game_is_refused_at_a_restart_and_between_chunks(made_up_run, monkeypatch):
+    played, game = [], ["zelda"]
+    def explore(*_):
+        played.append(run.os.environ["EXPLORER_GAME"])
+        game[0] = "metroid"
+        return {"frames": 1, "places": 1}
+    for name, value in {"settings_of": lambda name: {"game": game[0]}, "over_memory": lambda *_: False, "client": lambda code: run.SOURCE, "noted_code": lambda *_: None,
+                        "explore": explore, "report": lambda *_: None, "resources": lambda *_: {}, "Discoveries": lambda run_id: SimpleNamespace(new_in=lambda chunk: ())}.items():
+        monkeypatch.setattr(run, name, value)
+    monkeypatch.setattr(run.write_budget, "rates", lambda *_: {})
+    monkeypatch.setattr(run.shutil, "rmtree", lambda *_, **__: made_up_run.with_name("c00").mkdir())
+    for _ in range(2):
+        with pytest.raises(SystemExit, match="game metroid, but this run plays zelda"):
+            run.run("test-run")
+    assert played == ["zelda"]
 
 
 def test_a_beaten_row_whose_state_no_longer_passes_as_beaten_is_no_win(started, tmp_path, capsys, monkeypatch):

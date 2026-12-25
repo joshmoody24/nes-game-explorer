@@ -287,8 +287,8 @@ def test_a_saves_state_is_read_when_it_is_asked(monkeypatch):
     monkeypatch.setattr(edges, "asked", lambda rooms, *_: rooms)
     question = edges.ask(archive, SETTINGS, set(), 1, 1)[("room", 0, 0)].question
     assert len(question.starts) == 3 and not read
-    sent = dreams.with_own_starts(question, [4])
-    assert read == [1] and [start.start.state for start in sent[0][0].starts] == [b"state 1"]
+    sent = dreams.with_own_starts(question, [1, 4])  # both by save 1
+    assert read == [1] and [start.start.state for one, *_ in sent for start in one.starts] == [b"state 1"] * 2
     assert [start.start.state for start in question.starts] == [b"state 0", b"state 1", b"state 2"]
 
 
