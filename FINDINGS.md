@@ -14526,3 +14526,9 @@ Read: `run.py`, `trips.py`, `asking.py`, `edges.py`, `explorers.py`. Each fault 
 | escape | the plain crowd | the ending seen in 2 of 3 from 2 energy, 2 of 2 with 300 lent |
 - **Two pieces were missing:** knowing where to go (the share, found the same night) and finding counters that go UP: no dream form names them without false names in ordinary rooms.
 - One asking names Kraid's health in 5 of 10 seeds only: it has to be asked again.
+
+## Playing a try's quiet steps in Rust: 1.06x on whole Metroid runs, not worth landing (Dec 25, 04:01; tag: first look, 4 pairs by turns, 1 and 3 workers only; ~/metroid-work/whole-try, branch whole-try 7f65cc81, not on main)
+- **What it does:** Rust plays the buttons on until a step changes a byte some Python rule reads. Same answers in 1,200 tries on each of four games.
+- **Tries alone, per CPU second:** pocket 1.50x, Metroid 1.09x, Zelda 1.13x, little game 1.10x. **Whole Metroid run:** 1.06x with 1 worker (4 of 4 pairs) and with 3 (3 of 4). 4 and 8 workers weren't run.
+- **Why so little:** Metroid comes back to Python about 40 times a try, and what's left is spread thin (no part of ours above 4%). All of a try's Python gone would give about 1.6x (worked out, not measured).
+- **More promising for many workers:** the worker hands over each find already packed, so the main process does less. Needs no Rust.
