@@ -14324,7 +14324,7 @@ Asked because 5 missiles, lent without the energy to stand at a red door, got 3 
 
 ## The tiny game: a whole NES game of our own, played from power-on to its ending (Dec 24; tag: first look; branch tiny-game, `tiny/README.md`)
 - **A run could stop as "won" with no boss dead.** Seed 1's first whole run did, at 15M frames. She stood halfway over a ledge, where only DOWN did anything, and a shot was flying. `listening.beaten` pressed only RIGHT and LEFT+A, so the game looked
-  deaf. Mended: before a win counts, each direction, A and B are pressed alone (`takes_a_button`). Every win since (30 of 30 with bosses in it) had both dead when its buttons were pressed again from power-on.
+  deaf. Mended: before a win counts, each direction, A and B are pressed alone (`takes_a_button`). Every win since (33 of 33 with bosses in it) had both dead when its buttons were pressed again from power-on.
 - **What stops the explorer is boss health.** Games won within 30M frames, by how many shots the first boss takes (the second takes one more; the same three seeds, the 5-shot door in all):
 
 | shots boss 1 takes | plain, won of 3 | `--goals`, won of 3 |
@@ -14340,6 +14340,7 @@ Asked because 5 missiles, lent without the energy to stand at a red door, got 3 
   - Its goals are rooms nobody has stood in. Here the crowd soon stands in all twelve; what is left (a boss to kill, a door inside a known room) is no goal it can name.
   - The goals it did name don't exist: rooms above or below the map's edge, one behind "139 of byte 509", a byte of the console's stack.
   - A dearer door (8 or 11 shots, three seeds each) wasn't named either: asked about three times in all, nobody got out.
+  - No action was learned: `--goals` leaves that to `--learn-skills`. With both, three more seeds won 3 of 3 (21 to 36M frames), but the learner always said "too few rooms to say" of shots: twelve rooms are too few for it.
 - **The map drifts when a room takes longer than a frame to draw.** With the picture off, the scroll registers hold where the game draws. Read then, each crossing to the left added 16 px (up: not measured). Such runs count 14 to 28 rooms; with quick drawing (`SLOW_DRAWING=0`) all three counted 12, the truth. Not mended: it
   would change every run. First step: while the picture is off, keep the last scroll.
 - Not checked: whether Metroid or Zelda draw over a frame's end this way; whether drift or the ending's mend changes anything in them; other sizes of the game.
