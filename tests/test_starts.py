@@ -218,6 +218,13 @@ def test_a_cut_keeps_the_questions_told_by_hand_and_none_of_a_later_chunk(run, t
     assert cut.execute("SELECT chunk FROM questions").fetchall() == [(None,), (0,)]
 
 
+def test_a_start_whose_steps_held_the_tries_without_a_new_room_opens():
+    archive, store = Archive(states=None), states.Store(None)
+    archive.steps.quiet = 7
+    blob = zstandard.ZstdCompressor().compress(pickle.dumps((archive, {"keys": store.keys, "alive": store.alive})))
+    assert not hasattr(starts.unpacked(blob).steps, "quiet")
+
+
 def test_a_start_that_counts_steps_opens_under_an_arms_older_code(monkeypatch):
     """The suite opens it with this file on each arm's own modules, which lack steps.py and stand.py."""
     archive, store = Archive(states=None), states.Store(None)

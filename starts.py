@@ -109,8 +109,8 @@ def unpacked(blob):
     for field in JUDGES:
         setattr(archive, field, getattr(code, field))
     for field, names in GONE.items():
-        theirs, mine = (archive, code) if field == "archive" else (getattr(archive, field), getattr(code, field))
-        for name in names:
+        theirs, mine = (archive, code) if field == "archive" else (getattr(archive, field, None), getattr(code, field, None))
+        for name in names if theirs is not None and mine is not None else ():  # steps: neither every start nor every arm's code has them
             if name not in vars(mine):
                 vars(theirs).pop(name, None)
     if hasattr(code, "steps") and "steps" not in vars(archive):  # made before Dec 24: nobody counted, and goals.py refuses to plan on that
