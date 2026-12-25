@@ -17,7 +17,7 @@ import game
 import hoard
 import workers
 from controls import FRAMES_PER_STEP, actions
-from explorers import level_of
+from explorers import BEATEN, level_of
 from listening import probe_input
 from places import SCREEN, room_of
 from reckoning import Reckoning, camera_move
@@ -193,7 +193,7 @@ def due(archive, asked, frames_a_try):
         spent[dream.room] += dream.frames
         before[dream.room] = dream.tried
     price = lambda room: cards.price_of(a_room(), spent[room], 0)
-    return {room: tries for room, tries in archive.steps.tries_in.items() if (tries - before[room]) * frames_a_try >= price(room)}
+    return {room: tries for room, tries in archive.steps.tries_in.items() if room != BEATEN and (tries - before[room]) * frames_a_try >= price(room)}
 
 
 def a_piece():

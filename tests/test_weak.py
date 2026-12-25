@@ -96,7 +96,7 @@ def test_one_false_name_far_away_costs_a_boss_nothing():
 
 
 def test_a_room_is_asked_once_it_was_played_for_as_long_as_asking_costs():
-    begun = {HERE: 100, FAR: 1}
+    begun = {HERE: 100, FAR: 1, explorers.BEATEN: 100}
     archive = SimpleNamespace(steps=SimpleNamespace(tries_in=begun))
     enough = weak.a_room() / 100
     assert weak.due(archive, [], enough) == {HERE: 100} and weak.due(archive, [], enough * .99) == {}
