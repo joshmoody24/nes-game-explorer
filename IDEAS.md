@@ -124,3 +124,5 @@ It landed switched off on Dec 24 by a bar written first: with it off nothing cha
 - **Show it:** a video of both bosses falling, for the tapes page.
 - **Goal, then backward, without trips** (J): when nobody holds what a goal needs, "hold it" becomes the goal: the share goes to saves near where it was ever picked up. Not built (Dec 25).
 - **Trips along a planned route** (J): deleted Dec 25 for a share of the tries; come back to them if the share isn't enough. The code as it was: 736d3eff.
+- **A "thing" is some bits out of one or more bytes** (J asked, Dec 25: yes): found once, used everywhere: flags, counters, two-byte numbers, position. Mends energy's low digit (14 to 19 counts as no gain). For phase 2 of the Rust rewrite; phase 1 keeps today's play.
+- **Position bytes found within the run itself** (Dec 25): today a tool finds them in an earlier run and new runs are handed the file. Phase 2 too.
