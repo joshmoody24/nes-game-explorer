@@ -14511,3 +14511,10 @@ What a goal is, who can go on to it and who gets the next try: ARCHITECTURE.md, 
   door by 159M frames, but died within 3 s; by 296M 61 live ones lasted. 13 minutes. Trips had 57M, told the need and the action. Nobody played the plain crowd with the learned action beside it, so the share of the tries isn't shown to be the cause.
 - **Not a result:** that giving up works on a goal that leads nowhere (only sums of its rule are tested), the little game against no goals, the statues by a run's own map. Their marks and scripts wait in ~/metroid-work/goal-list.
 - `--goals` now means something else than before today: its older results don't add up with new ones.
+- **Corrected the same day:** the door watched above is not the one the asking named (that leads to the statues' room), so it doesn't show that the goal's share opened it.
+- **Giving up (P1 583M, one goal nobody can do, 100M frames).** As first built it kept 27% of the tries for good: every other sort of save on a way to it counted as news. Now only somebody nearer than anyone with the same items does:
+  the last quarter gave it 11, 18 and 7% (3 seeds), from 27 to 30%, still above the 5% that was the mark. The crowd itself waits about 1,000 tries for news there, and the two clocks are weighed against each other.
+- **Does the share do it? With the action told, one goal told and no asking:** always a third of the tries brought somebody alive through its door by 75M frames in 3 of 3 seeds; the crowd alone in 2 of 3, by 125 and 150M.
+  **As built (clocks, several goals, asking): 0 of 3 through that door.** Through any other red door 2 of 3, the crowd alone 1 of 3. Asking took 34 to 75M of the 100 to 200M frames. Which of the three costs it isn't known.
+- **To the statues by a run's own map (saves with both bosses dead, picked by hand; the goal told):** in Tourian within 60M in 3 of 6; with a share to another room 0 of 7, two of which were on the way and stood in the statues' room as soon.
+- Not a result: ten false goals beside a real one (one seed; the real one got 3.5% of the tries), the little game. All on the start it was tuned on; it isn't in starts.toml.
