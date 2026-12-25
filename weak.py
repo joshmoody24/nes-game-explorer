@@ -228,32 +228,37 @@ def near(a, b):
 
 def of_a_place(asked):
     """
-    {mark: rooms that name it} of the marks that are events of a place: not named in more askings far from a room than in and beside it. What setting bytes does anywhere is no
-    event of the place (~/metroid-work/boss-alone: 124 of 125 false names went so); one false name far away costs a boss nothing, nor two bosses that raise the same counter.
+    {mark: rooms that name it} of the marks that are events of a place: not named far from a room in both more askings and more rooms than in and beside it. What setting bytes
+    does anywhere is no event of the place (~/metroid-work/boss-alone: 124 of 125 false names went so). Rooms count too because two bosses can raise one counter, and one is
+    asked more often than the other; askings because one false name far away must cost a boss nothing.
     """
     named = defaultdict(Counter)
     for dream in asked:
         for mark in {mark for _, marks, *_ in dream.found for mark, _ in marks}:
             named[mark][dream.room] += 1
-    beside = lambda room, rooms: sum(times for other, times in rooms.items() if near(room, other))
-    return {mark: {room for room in rooms if 2 * beside(room, rooms) >= rooms.total()} for mark, rooms in named.items()}
+
+    def is_of(room, askings):
+        beside = Counter({other: times for other, times in askings.items() if near(room, other)})
+        return 2 * beside.total() >= askings.total() or 2 * len(beside) >= len(askings)
+
+    return {mark: {room for room in askings if is_of(room, askings)} for mark, askings in named.items()}
 
 
 def levels(asked):
     """
-    explorers.Settings.levels: (room, byte, the marks of the place that its wins left), a room's bytes in the order they count for a save (explorers.with_level): those named most
-    often first, then those that won most often. Of bytes that leave the same the first stands for all.
+    explorers.Settings.levels: (room, byte, the marks of the place that its wins left), a room's bytes in the order they count for a save (explorers.with_level): as they were
+    first named, the likelier to win first among those of one asking. A later asking puts none before them: a save has one level, and those kept by another byte's would all be
+    outdated at once. Of bytes that leave the same the first stands for all.
     """
-    rooms, votes = of_a_place(asked), defaultdict(lambda: [0, 0, 0, set()])
-    for dream in asked:
+    rooms, first, leaves = of_a_place(asked), {}, defaultdict(set)
+    for when, dream in enumerate(asked):
         for byte, left, wins, tries in dream.found:
             if its := {mark for mark, _ in left if dream.room in rooms[mark]}:
-                vote = votes[dream.room, byte]
-                vote[:3] = vote[0] + 1, vote[1] + wins, vote[2] + tries
-                vote[3] |= its
+                first.setdefault((dream.room, byte), (when, -wins / tries, byte))
+                leaves[dream.room, byte] |= its
     chosen, stood_for = [], defaultdict(set)
-    for (room, byte), (_, _, _, its) in sorted(votes.items(), key=lambda vote: (-vote[1][0], -vote[1][1] / vote[1][2], vote[0])):
-        if own := its - stood_for[room]:
+    for room, byte in sorted(first, key=first.get):
+        if own := leaves[room, byte] - stood_for[room]:
             stood_for[room] |= own
             chosen.append((room, byte, tuple(sorted(own))))
     return tuple(chosen)

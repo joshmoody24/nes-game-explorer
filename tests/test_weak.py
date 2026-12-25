@@ -56,11 +56,31 @@ def test_two_bosses_of_a_room_count_one_after_the_other():
 
 def test_bytes_that_leave_the_same_are_one_boss():
     asked = [dreamt(HERE, HEALTH, KRAID), dreamt(HERE, OTHER, KRAID), dreamt(HERE, OTHER, KRAID)]
-    assert [byte for _, byte, _ in weak.levels(asked)] == [OTHER]
+    assert [byte for _, byte, _ in weak.levels(asked)] == [HEALTH]
 
 
-def named(asked):
-    return {room for rooms in weak.of_a_place(asked).values() for room in rooms}
+def test_the_byte_that_counts_in_a_room_stays_the_same_as_it_is_asked_again():
+    """The askings of both bosses' rooms in a run on n1 (~/metroid-work/dream-mend/n1-full.txt). The last false name took from both the counter that their deaths raise, another
+    byte came before Ridley's health, 30,481 saves levelled by it were pruned at once, and he was never killed again."""
+    ridley, kraid, elsewhere = ("room", 14, 14), ("room", 5, 14), ("room", 17, -11)
+    counter, both, his, kraids = (4217, 128, 128), (4218, 64, 64), (4220, 2, 2), (4219, 1, 1)
+    won = lambda byte, tries, *marks: (byte, tuple((mark, 7) for mark in marks), 7, tries)
+    other = lambda tries: won(959, tries, (4268, 42, 42), (4267, 29, 29))
+    chunks = [[(kraid, won(1035, 35, both, kraids)), (ridley, won(1035, 32, both, his), other(120))],
+              [(ridley, won(1035, 34, counter), other(192)), (kraid, won(1035, 92, counter, kraids))],
+              [(ridley, won(1035, 33, counter)), (kraid, won(1035, 54, counter, kraids))],
+              [(ridley, won(1035, 62, counter), other(178)), (kraid, won(1035, 29, counter, kraids)), (elsewhere, won(1449, 98, counter))]]
+    asked, counted = [], []
+    for chunk in chunks:
+        asked += [Dream(0, room, 0, tuple(found), 0) for room, *found in chunk]
+        counted.append(next(byte for room, byte, _ in weak.levels(asked) if room == ridley))
+    assert counted == [1035] * 4
+
+
+@pytest.mark.parametrize("times", [1, 5])
+def test_two_bosses_that_raise_one_counter_keep_their_names_however_often_each_is_asked(times):
+    asked = [dreamt(HERE, HEALTH, KRAID), *[dreamt(FAR, HEALTH, KRAID)] * times]
+    assert {room for room, *_ in weak.levels(asked)} == {HERE, FAR}
 
 
 def test_what_rooms_everywhere_name_alike_is_no_event_of_any():
@@ -71,7 +91,8 @@ def test_what_rooms_everywhere_name_alike_is_no_event_of_any():
 
 def test_one_false_name_far_away_costs_a_boss_nothing():
     dead = (FLAGS, 1, 1)
-    assert [room for room, *_ in weak.levels([dreamt(HERE, HEALTH, dead), dreamt(HERE, HEALTH, dead), dreamt(FAR, OTHER, dead)])] == [HERE]
+    false = [dreamt(("room", 5 * k, 0), OTHER, dead) for k in (3, 5)]
+    assert [room for room, *_ in weak.levels([dreamt(HERE, HEALTH, dead), *false, dreamt(HERE, HEALTH, dead)])] == [HERE]
 
 
 def test_a_room_is_asked_once_it_was_played_for_as_long_as_asking_costs():
