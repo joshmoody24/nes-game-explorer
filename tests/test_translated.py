@@ -8,7 +8,7 @@ import pytest
 
 import translated
 from tiny import build as tiny
-from waiting_roms import PARTS, rom as waiting_rom
+from waiting_roms import PARTS, roaming_rom, rom as waiting_rom
 
 # Each in a process of its own: a core's state is global. fault: words of an instruction's C++, and wrong ones in their place.
 TWINS = """
@@ -41,7 +41,7 @@ THE_TINY_GAME = TWINS.replace("LIVES", "4") + """
             random_play(twins, rng, 40, start_share=0.05, exchanges=True)
             twins.load(here)
 """
-A_WAITING_PROGRAM = TWINS.replace("LIVES", "1") + f"""
+A_RANDOM_PROGRAM = TWINS.replace("LIVES", "1") + f"""
     for frame in range({4 * PARTS}):
         twins.run(frame & 0xFF, 1)
     assert twins.ram[TICKS] or twins.ram[IRQS]
@@ -81,7 +81,17 @@ def test_an_instruction_translated_wrong_is_caught(tiny_rom, fault):
 @pytest.mark.parametrize("seed", [pytest.param(seed, marks=[pytest.mark.slow] if seed > 2 else []) for seed in range(12)])
 def test_a_random_program_waiting_for_interrupts_translated_runs_the_same(tmp_path, seed):
     (tmp_path / "waiting.nes").write_bytes(waiting_rom(seed))
-    assert run(A_WAITING_PROGRAM + SAME, tmp_path / "waiting.nes").stdout == "the same\n"
+    assert run(A_RANDOM_PROGRAM + SAME, tmp_path / "waiting.nes").stdout == "the same\n"
+
+
+@pytest.mark.parametrize("seed", [pytest.param(seed, marks=[pytest.mark.slow] if seed > 2 else []) for seed in range(12)])
+def test_a_random_program_all_over_the_rom_and_in_ram_translated_runs_the_same(tmp_path, seed):
+    (tmp_path / "roaming.nes").write_bytes(roaming_rom(seed))
+    assert run(A_RANDOM_PROGRAM + SAME, tmp_path / "roaming.nes").stdout == "the same\n"
+
+
+def test_every_file_of_the_translator_names_the_result():
+    assert {path.name for path in translated.GENERATOR} == {"__init__.py", "build.py", "pieces.py", "profile.cpp", "pieces.h", "tables.h"}
 
 
 def test_a_file_made_here_is_found_and_made_once(tiny_rom, tmp_path):
