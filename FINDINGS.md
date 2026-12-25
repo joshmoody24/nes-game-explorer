@@ -14390,3 +14390,7 @@ Asked because 5 missiles, lent without the energy to stand at a red door, got 3 
 - **How:** a minute of random play shows which addresses run; a 220-line script writes them as about 6,700 linked C++ pieces inside QuickNES. A piece runs only if it surely ends before the next event; everything else goes to the old interpreter. Code copied to cartridge RAM (Zelda) compares its bytes before it runs.
 - **Same play:** states, RAM and pictures equal to the stock core over 3.4M frames a game; a deliberate timing fault was caught within 4 frames.
 - **Open:** 8 and 20 workers (instruction-cache misses rose 6x), compile time 2 to 6 minutes, how each ROM's file is built and found. The generated code comes from the ROM and never enters the repo.
+
+## The blind boss search holds on a run nothing was built on: N1, exactly Kraid and Ridley (Dec 24, 20:28; tag: marks first (19:52), fresh start by played.py, frozen scripts, new dice; N1 at 4,088M; ~/metroid-work/boss-alone)
+- 100M frames, 40 of 370 screens, oddest first: Kraid's the 7th (16M), Ridley's the 14th (33M). 17 screens name something; "named at one place" leaves only the two bosses. Each kill byte changes how exactly one screen of 370 plays out: the statues, 5 of 5 saves. Health won 7 and 15 of 60 fresh tries, 3 were needed.
+- So found in all three runs tried for Kraid, in both for Ridley. Still from the answer key: which bytes make her strong. Not shown: winning at full health, that a win opens the way, any other game.

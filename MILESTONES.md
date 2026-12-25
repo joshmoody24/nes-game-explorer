@@ -174,3 +174,4 @@ GA1 (previous best) killed Ridley at ~5.1B. Kept ~16K live saves v the control's
   - One run, one seed. P1 by itself took 381M from there, one seed too: nothing about faster yet. She arrived with 2 energy. (metroid-work/first-goals-run/, branch goals-run a54fd79, not on main)
 - **Dec 24, evening: she finds both bosses by herself, in dreams, and the one place on the map where their deaths matter.** One blind search over OR3's rooms at 1,280M (99M frames), told nothing about bosses: exactly Kraid's and Ridley's rooms come out, and both kills point at the statues before Tourian. By Josh's idea (dream him weak, see what flips).
   - Not yet: a real fight won by it. Not fresh: the method was built on this run; which bytes make her strong is from the answer key. (metroid-work/boss-alone)
+  - **Repeated the same evening on N1 at 4,088M, a run nothing was built on:** same frozen script, 100M frames, exactly the two bosses, both pointing at the statues.
