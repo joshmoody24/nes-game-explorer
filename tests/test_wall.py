@@ -12,7 +12,7 @@ import keep
 import states
 import supplies
 import wall
-from wall import GOAL, GROUND, Background, between, beaten_by, is_better, links, page, verdict
+from wall import GOAL, GROUND, Background, between, beaten_by, is_better, links, page
 
 LIST = "263,4217,4218&255"  # energy, missiles, room for missiles
 
@@ -31,31 +31,31 @@ def looked(own=0, odd=0, even=0, lent=0, arrived=0, kept=0, had=1000, plays=60, 
               "helps": {"buttons": step and helped("even", step, ("block", 88, 20)) or helped("even", even), "strength": helped("lent", lent)},
               "kept": {GOAL: {"tries that arrived": arrived, "with one kept": kept, "finds": arrived, "finds kept": kept, "beaten by": []},
                        GROUND: {"tries that arrived": on_ground, "with one kept": on_ground if ground_kept is None else ground_kept, "finds": on_ground, "finds kept": on_ground, "beaten by": []}}, "seconds": {"reading": 1, "all": 2}, "cores": 4}
-    result["links"] = links(result)
-    return result | verdict(result)
+    return result | {"links": links(result)}
 
 
-@pytest.mark.parametrize("numbers, wall, behind", [
-    (dict(own=13, arrived=26, kept=0), "keeping", None),
-    (dict(own=13, arrived=26, kept=0, had=20), "tries", "keeping"),  # too few tries to arrive, and those that would are turned away
-    (dict(own=13, arrived=26, kept=20, had=20), "tries", None),
-    (dict(own=13, arrived=26, kept=20), "none seen", None),
-    (dict(even=60, up=0.0002), "buttons", "skill"),
-    (dict(step=60, up=0.0002), "buttons", "skill"),  # nobody passed, but a block opened only at even odds
-    (dict(even=60, up=0.2), "skill", None),  # no button is lost: other habits help, but not by one it lacks
-    (dict(lent=40), "strength", "skill"),
-    (dict(), "skill", None),
-    (dict(unlisted=True), "supplies", "skill"),  # what they are strong in fell off the hoard list
-    (dict(on_ground=200, ground_kept=0), "keeping", "skill"),  # turned away on the way: a guess
-    (dict(on_ground=200, had=31), "tries", "skill"),  # the goal is several tries away, and they had few
-    (dict(on_ground=200, had=9000), "skill", None),
-    (dict(plays=10, died=1200), "alive", "skill"),
-    (dict(plays=10, died=200, lent=40), "strength", "skill"),  # standing still kills them, playing on doesn't
-    (dict(own=13, arrived=26, kept=20, had=None), "tries", None)])  # nobody can say how many tries they had
-def test_the_wall_and_the_one_behind_it(numbers, wall, behind):
+@pytest.mark.parametrize("numbers, broken, cant_tell", [
+    (dict(own=13, arrived=26, kept=0), "kept", ""),
+    (dict(own=13, arrived=26, kept=0, had=20), "share kept", ""),  # too few tries to arrive, and those that would are turned away
+    (dict(own=13, arrived=26, kept=20, had=20), "share", ""),
+    (dict(own=13, arrived=26, kept=20), "", ""),
+    (dict(even=60, up=0.0002), "buttons passes", "share kept"),
+    (dict(step=60, up=0.0002), "buttons passes", "share kept"),  # nobody passed, but a block opened only at even odds
+    (dict(even=60, up=0.2), "passes", "buttons share kept"),  # no button is lost: other habits help, but not by one it lacks
+    (dict(lent=40), "passes strength", "share kept"),
+    (dict(), "passes", "share kept"),
+    (dict(unlisted=True), "listed passes", "share kept"),  # what they are strong in fell off the hoard list
+    (dict(on_ground=200, ground_kept=0), "passes", "share kept"),  # turned away on the way: only a guess
+    (dict(on_ground=200, had=31), "share passes", ""),  # the goal is several tries away, and they had few
+    (dict(on_ground=200, had=9000), "passes", "share"),
+    (dict(plays=10, died=1200), "alive passes", "share kept"),
+    (dict(plays=10, died=200, lent=40), "passes strength", "alive share kept"),  # standing still kills them, playing on doesn't
+    (dict(own=13, arrived=26, kept=20, had=None), "", "share")])  # nobody can say how many tries they had
+def test_which_links_are_broken_and_which_it_cant_tell(numbers, broken, cant_tell):
     result = looked(**numbers)
-    assert (result["wall"], result["behind it"]) == (wall, behind)
-    assert "THE WALL" in "\n".join(page(result))
+    said = lambda ok: " ".join(link["link"] for link in result["links"] if link["ok"] is ok)
+    assert (said(False), said(None)) == (broken, cant_tell)
+    assert [line.split()[1] for line in page(result) if line.startswith("   NO ")] == broken.split()
 
 
 def test_a_strong_save_turned_away_for_five_missiles_of_room_says_so():

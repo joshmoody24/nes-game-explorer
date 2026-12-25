@@ -62,11 +62,11 @@ SECONDS_ALONE = 3  # a save is left alone this long to see whether it lives
 BATCH = 10  # tries a job plays
 SAME_HOLDINGS_PATH = 10**9  # a find's path and a resident's: of two holding the same the resident stays
 
-# Where a verdict starts. They read a table of tries, not a game.
+# Where a link is said to be broken. They read a table of tries, not a game.
 LOST = 0.1  # a button is lost when pressed this many times less than at even odds
 BETTER = 3  # an arm helps when it gets there this many times as often...
 CHANCE = 0.01  # ... with this chance or less that it doesn't, over everything compared
-KEPT_TOO_FEW = 0.2  # keeping is the wall when surely fewer of the arrivals than this would be kept
+KEPT_TOO_FEW = 0.2  # keeping is broken when surely fewer of the arrivals than this would be kept
 ARRIVALS = 5  # tries that arrived, to judge keeping by
 ENOUGH = 1  # arrivals the group's tries should have brought so far: below it, too few tries is a reason
 STEPS_ON = 10  # the same where the goal is more than one try away: kept steps onto new ground they should have made so far
@@ -233,8 +233,7 @@ def look(path, run, group, goal="", steps=None, options=(), supplies_named=(), t
               "died": {arm: sum(t.died for t in done) for arm, done in told.items()},
               "lowest": {arm: lowest_of(done) for arm, done in told.items()},
               "helps": helps(told), "kept": arrivals, "seconds": {"reading": round(read_in), "all": round(time.time() - began)}, "cores": cores}
-    result["links"] = links(result)
-    return result | verdict(result)
+    return result | {"links": links(result)}
 
 
 def as_the_run_plays(connection, run, options, supplies_named):
@@ -500,9 +499,8 @@ def between(did, of, sure=0.95):
 # --- what it comes to ---
 
 def links(r):
-    """The links of the chain from the group to its goal, in order: {link, ok (None: can't tell), number, needed, why}."""
-    def link(name, ok, number, needed, why):
-        return {"link": name, "ok": ok, "number": number, "needed": needed, "why": why}
+    """The links of the chain from the group to its goal, in order: {link, ok (None: can't tell), why}."""
+    link = lambda name, ok, why: {"link": name, "ok": ok, "why": why}
     own, passed, tries = r["played as"], r["passed"], r["tries"]
     plays = r["left alone"].get("plays", 0) / r["saves"]
     died = r["died"]["own"] / tries["own"]
@@ -520,23 +518,22 @@ def links(r):
     steps_on = on_ground["with one kept"] / played  # kept steps onto new ground, a try
     arrived, kept, beaten = (r["kept"][where][k] for k in ("tries that arrived", "with one kept", "beaten by"))
     return [
-        link("group", True, r["saves"], 1, f"{r['saves']} live saves, most in {next(iter(r['rooms']))}"),
-        link("alive", True if plays >= 0.5 else False if died >= 0.5 else None, round(plays, 3), 0.5,  # in front of a boss standing still is death, and playing on isn't
+        link("group", True, f"{r['saves']} live saves, most in {next(iter(r['rooms']))}"),
+        link("alive", True if plays >= 0.5 else False if died >= 0.5 else None,  # in front of a boss standing still is death, and playing on isn't
              f"{plays:.0%} still play when left alone for {SECONDS_ALONE} s; {died:.0%} of their own tries die"),
-        link("listed", None if not r["supplies"] or alike and not unlisted else not unlisted, len(unlisted), 0,
+        link("listed", None if not r["supplies"] or alike and not unlisted else not unlisted,
              f"not on the hoard list: {', '.join(map(named, unlisted))}" if unlisted else
              f"every live save holds nearly as much of {', '.join(map(named, alike))}: a judge asked here sees no difference and may call it junk" if alike else "what the group is strong in is listed" if r["supplies"] else "no supply is proven"),
-        link("buttons", False if better and lost else None if better or lost else True, better and round(better["times"], 1), BETTER,
+        link("buttons", False if better and lost else None if better or lost else True,
              f"lost: {', '.join(lost) or 'none'}; " + (told_gain(better) if better else "other habits don't get further")),
-        link("share", None if had is None else had * did / of >= ENOUGH if did else False if 0 < had * steps_on < STEPS_ON or had == 0 else None, had,
-             round(ENOUGH * of / did) if did else round(STEPS_ON / steps_on) if steps_on else None,
+        link("share", None if had is None else had * did / of >= ENOUGH if did else False if 0 < had * steps_on < STEPS_ON or had == 0 else None,
              "no tries in these facts" if had is None else f"{had:,} tries so far; " + (
                  f"{goal} takes about {of / did:,.0f}" if did else f"{goal} is more than one try away, and a kept step onto new ground takes about {1 / steps_on:,.0f}" if steps_on else
                  f"{goal} wasn't reached and takes more than {1 / high:,.0f}")),
-        link("passes", bool(did), did, 1, f"{did} of {of:,} tries reached {goal} ({low:.2%} to {high:.2%})"),
-        link("kept", None if arrived < ARRIVALS or goal == GOAL and turned_away_on_the_way(r) else not few_kept(r["kept"][where]), kept, arrived,
+        link("passes", bool(did), f"{did} of {of:,} tries reached {goal} ({low:.2%} to {high:.2%})"),
+        link("kept", None if arrived < ARRIVALS or goal == GOAL and turned_away_on_the_way(r) else not few_kept(r["kept"][where]),
              f"of {arrived:,} tries that arrived at {where} {kept:,} brought a save that would be kept" + (f"; the others lose to {beaten[0][0]}" if beaten else "")),
-        link("strength", None if "lent" not in tries else not stronger, stronger and round(stronger["times"], 1), BETTER, told_gain(stronger) if stronger else "no proven supply to lend" if "lent" not in tries else "with more of the proven supplies they get no further"),
+        link("strength", None if "lent" not in tries else not stronger, told_gain(stronger) if stronger else "no proven supply to lend" if "lent" not in tries else "with more of the proven supplies they get no further"),
     ]
 
 
@@ -553,29 +550,6 @@ def turned_away_on_the_way(r):
 def told_gain(g):
     step = f"the background block at row {g['step'][1]}, column {g['step'][2]} changes" if isinstance(g["step"], tuple) else g["step"]
     return f"{step}: {g['did']:,} of {g['of']:,} with {ARMS[g['arm']]}, {g['own did']:,} of {g['own of']:,} with their own habits"
-
-
-def verdict(r):
-    """The wall and the one behind it. In the order a save meets them: one that is dead gets nowhere; arrivals turned away stay so
-    whatever else is mended, if the group had the tries to arrive; so do those whose strength the hoard list leaves out; then what makes it arrive more often; then tries; then nothing did."""
-    link = {l["link"]: l for l in r["links"]}
-    reached, turned_away = link["passes"]["ok"], link["kept"]["ok"] is False
-    few_tries = link["share"]["ok"] is False
-    found = [
-        ("alive", "sure", link["alive"]["ok"] is False),
-        ("keeping", "sure" if link["kept"]["needed"] >= 10 * ARRIVALS else "likely", turned_away and not few_tries),
-        ("supplies", "likely", link["listed"]["ok"] is False),
-        ("strength", "likely" if not reached else "a guess", link["strength"]["ok"] is False and (r["helps"]["buttons"] is None or r["helps"]["strength"]["chance"] < r["helps"]["buttons"]["chance"])),
-        ("buttons", "sure" if link["buttons"]["ok"] is False and not reached else "likely", link["buttons"]["ok"] is False),
-        ("keeping", "a guess", r["goal"] != GROUND and not reached and turned_away_on_the_way(r)),
-        ("tries", "likely", few_tries),
-        ("keeping", "likely", turned_away),
-        ("tries", "a guess", reached and link["share"]["ok"] is None),
-        ("skill", "likely" if r["share"] and r["share"]["all"]["group"] * between(0, r["tries"][r["played as"]])[1] >= ENOUGH else "a guess", not reached),
-    ]
-    walls = [(name, sure) for name, sure, so in found if so]
-    others = [name for name, _ in walls if name != walls[0][0]]
-    return {"wall": walls[0][0] if walls else "none seen", "how sure": walls[0][1] if walls else "a guess", "behind it": others[0] if others else None}
 
 
 def page(r):
@@ -606,8 +580,7 @@ def page(r):
                                       f"lent {r['amounts']['lent'][int(byte)]}, cut to {r['amounts']['cut'][int(byte)]}" for byte, s in r["supplies"].items()) or "none proven")
     yield "6. ALIVE     left alone for 3 s: " + ", ".join(f"{n} {what}" for what, n in sorted(r["left alone"].items(), key=lambda p: -p[1]))
     yield from (f"   {mark[l['ok']]} {l['link']:<9} {l['why']}" for l in r["links"])
-    yield "Read the counts above; don't act on the wall named below: it is named wrongly too often (review, Dec 23)."
-    yield f"THE WALL: {r['wall'].upper()} ({r['how sure']})" + (f"; behind it {r['behind it']}" if r["behind it"] else "") + f". {r['seconds']['all']} s on {r['cores']} cores, {r['seconds']['reading']} of them reading."
+    yield f"{r['seconds']['all']} s on {r['cores']} cores, {r['seconds']['reading']} of them reading."
 
 
 def too_old(code):
