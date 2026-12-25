@@ -14,12 +14,8 @@ def read(text):
     return ast.literal_eval(text)
 
 
-def arrival(turn, number, room):
-    """The place of its own at which a trip's arrival is kept: where the crowd's saves compete, one that holds other things would push it out."""
-    return "arrived", turn, number, room
-
-
 def is_arrival(place):
+    """Runs with --goals (Dec 24 and 25) kept what a trip brought at a place of its own, ("arrived", turn, number, room)."""
     return place[0] == "arrived"
 
 

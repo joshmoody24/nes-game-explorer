@@ -98,7 +98,7 @@ def nothing_folded(connection, run):
 
 
 # Copied whole for the run and the runs it comes from (compact, and starts.py's files): small, and read by a fork beside its fold.
-SMALL_TABLES = ("hoardings", "tallies", "anchors", "acquisitions", "outside_pickups", "chunk_codes", "skills", "questions", "trip_steps")
+SMALL_TABLES = ("hoardings", "tallies", "anchors", "acquisitions", "outside_pickups", "chunk_codes", "skills")
 
 
 def compact(connection, run, path):
@@ -363,7 +363,7 @@ def _offered(archive, fact, place, listed, run):
     outcome = archive.offer(place, None, hoard.stored_holdings(fact["supplies"], listed), -1 if fact["parent"] is None else fact["parent"],
                             path=path, position=None if fact["x"] is None else (fact["x"], fact["y"]), style=fact["style"],
                             stored=(run, row), look=fact["look"], row=row, respawned=fact["respawned"] or 0, copy_kind=fact["kind"] or 0,
-                            inherits=bool(fact["inherits"]), found_by=fact["found_by"])
+                            inherits=bool(fact["inherits"]))
     replaces = -1 if fact["replaces"] is None else fact["replaces"]
     if not outcome or archive.replaces[row] != replaces:
         raise Diverged(f"row {row} at {place}: the run kept it replacing {replaces}, the replay {'replacing ' + str(archive.replaces[row]) if outcome else 'turned it away'}")

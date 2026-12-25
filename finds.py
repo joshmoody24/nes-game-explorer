@@ -19,9 +19,9 @@ class Taken(NamedTuple):
     step: int  # of the try, from 0
 
 
-def take_in(archive, emulator, settings, segment, noted=lambda save: None, found_by=None, start_state=None):
+def take_in(archive, emulator, settings, segment, noted=lambda save: None, start_state=None):
     """Offers the archive each find of segment (explorers.Segment) in order, and counts what changed in the bytes of those it kept:
-    [Taken]. noted gets each as soon as it is kept, while it is the archive's newest save: a later find of the try may retire it. found_by: the try's number.
+    [Taken]. noted gets each as soon as it is kept, while it is the archive's newest save: a later find of the try may retire it.
     start_state: its start's state, from a caller that still has it."""
     taken = []
     start, route = segment.start, archive.paths[segment.start]
@@ -34,7 +34,7 @@ def take_in(archive, emulator, settings, segment, noted=lambda save: None, found
         # Saves past the step a respawn re-placed the try (or whose start's lineage respawned) carry it.
         respawned = 2 if marks.restarted(segment, length, begun) else int(bool(archive.respawned[start]))
         path = None if route is None else archive.routes.add(route, segment.actions[:length - begun])
-        outcome = archive.offer(place, state, held, start, style=segment.style, look=look, path=path, position=position, respawned=respawned, copy_kind=alike, found_by=found_by)
+        outcome = archive.offer(place, state, held, start, style=segment.style, look=look, path=path, position=position, respawned=respawned, copy_kind=alike)
         if outcome:
             memory = emulator.memory(state)
             if start_state and start_memory is None:

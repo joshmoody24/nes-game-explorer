@@ -28,8 +28,6 @@ class Choice:
         size, rows, cumulative, uses = self.cached or (0, None, None, WEIGHTS_REUSE)
         if uses >= max(WEIGHTS_REUSE, size // 1000) or len(self.archive.places) > size * 1.01:
             live = np.flatnonzero(self.archive.active.view())
-            if arrivals := self.archive.steps.arrivals:  # alone at their young places they'd be the most drawn of all: they are for trips to go on from
-                live = np.setdiff1d(live, list(arrivals))
             weights = self.weights(live)
             rows, cumulative = live[weights > 0], cumulative_of(weights[weights > 0])
             size, uses = len(self.archive.places), 0

@@ -59,7 +59,7 @@ Numbers and reports are in FINDINGS.
 | Give up, come back stronger; alternate breadth and depth (J) | errands say where; nothing says when to stop pushing | read the old test again with errands in hand |
 | Next run from power-on | the only proof that counts | --item-age, the keep rule; not --odd-tries, which is postponed; errands once they pass |
 
-## Open on the goal explorer (`--goals`; how it works: ARCHITECTURE.md)
+## Open on the goal explorer (`--goals`, deleted Dec 25; it and how it works: commit 9e510fdd)
 
 It landed switched off on Dec 24 by a bar written first: with it off nothing changes; nothing lent gets into a run; older files open; a killed run goes on; no bet is printed as sure. Everything else known to be wrong is here, and only here.
 

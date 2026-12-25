@@ -142,7 +142,7 @@ class Store:
     An archive's states, packed, in the facts database (table states) under (run, row); it acts like a list of them
     (b"" once freed). A new save's state waits in memory until its chunk's facts are written (journal.py takes it
     then, in the same transaction), so a crashed chunk leaves none behind.
-    A store of no database (a trip's small world, in a worker) packs without a dictionary: one could only come from, and go to, the machine's default file.
+    A store of no database packs without a dictionary: one could only come from, and go to, the machine's default file.
     """
 
     def __init__(self, connection):

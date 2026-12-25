@@ -633,7 +633,7 @@ def test_a_run_pinned_before_the_dec_19_keep_rule_is_refused_before_its_replay(t
 
 
 @pytest.mark.parametrize("deleted, off, on", [
-    *((name, False, True) for name in ("moving_records", "rarity_scorecard", "pair_fresh", "thin_interior", "place_tries")),
+    *((name, False, True) for name in ("moving_records", "rarity_scorecard", "pair_fresh", "thin_interior", "place_tries", "goals")),
     ("pair_power", None, 2.0), ("keep_by", "productive", "health")])
 def test_a_run_pinned_with_a_deleted_option_on_is_refused_by_name(tmp_path, deleted, off, on):
     connection = facts.connect(tmp_path / "facts.sqlite")

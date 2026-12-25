@@ -62,11 +62,10 @@ class Settings:
     odd_tries: bool = False  # half the tries drop their line's habits: half of those hold one random button, half draw at even odds; a find still inherits the line's
     learn_skills: bool = False  # what spends a proven supply is learned (learned_skills.py), and tries may press it as one button (drawn_try)
     skills: str = ""  # the skills learned so far (skills.py)
-    spared: str = ""  # skills that a trip never presses to their end: they spend what it is to bring
 
 HOARDED, ITEM = 1, 2  # the marks of bytes that explore asks its News about
 
-FOUND_IN_PLAY = ("hoard_list", "skills", "spared", "player_bytes", "player_y_screen", "player_x_scrolled")  # Settings a run finds by itself: no options
+FOUND_IN_PLAY = ("hoard_list", "skills", "player_bytes", "player_y_screen", "player_x_scrolled")  # Settings a run finds by itself: no options
 
 
 def place_of_state(emulator, state, settings):
@@ -198,9 +197,9 @@ def explore(emulator, rng, settings, known, experience, start, start_state, star
     assert start_position is not None or settings.place_grain == 1, "only a BLOCK-wide place stands for an exact position (--place-grain)"
     position = start_position if start_position is not None else position_of(start_place, emulator.scroll(start_state))
     camera = game_position.followed(settings, emulator, start_state, position, anchors)
-    pressed, spared = bytearray(), skills.read(settings.spared)
+    pressed = bytearray()
     for step in range(steps):
-        press = skills.spared(spared, presses.send(news.memory), pressed, news.memory)
+        press = presses.send(news.memory)
         if idle_steps >= GAME.idle_steps and presses_start(idle_steps, pickups.waiting, step - pickups.frozen_since):  # see the idle check below
             press = len(buttons) - 1
             camera.lose()

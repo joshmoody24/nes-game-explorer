@@ -13,6 +13,7 @@ extract makes one from a run's full facts at any past frame count. The states of
 facts, so every save's buttons are played again from the run's first saves, which also recounts the hoard tally as it
 stood then (the facts keep only the last one).
 """
+import copy
 import dataclasses
 import gc
 import importlib.util
@@ -21,7 +22,6 @@ import multiprocessing
 import os
 import pickle
 import sqlite3
-import sys
 import time
 import zlib
 from collections import Counter
@@ -89,14 +89,16 @@ def opened(path, connection):
 class Reader(pickle.Unpickler):
     """Reads a start whose archive holds things of classes this code hasn't: what an older one had judged, what a newer one counted (the suite opens starts for each arm's own code)."""
     def find_class(self, module, name):
-        if module == "supplies" or importlib.util.find_spec(module) is None:
+        if module == "supplies" or importlib.util.find_spec(module) is None or not hasattr(importlib.import_module(module), name):
             return type(name, (), {"__new__": lambda cls, *_: object.__new__(cls)})
         return super().find_class(module, name)
 
 
 def packed(archive):
     store = {"keys": archive.states.keys, "alive": archive.states.alive}
-    return zstandard.ZstdCompressor(threads=-1).compress(pickle.dumps((dataclasses.replace(archive, states=None, **dict.fromkeys(JUDGES)), store), 5))
+    steps = copy.copy(archive.steps)
+    steps.did = Counter()  # code from Dec 24 and 25 asks for it before it fills in what a start lacks
+    return zstandard.ZstdCompressor(threads=-1).compress(pickle.dumps((dataclasses.replace(archive, states=None, steps=steps, **dict.fromkeys(JUDGES)), store), 5))
 
 
 def unpacked(blob):
@@ -115,24 +117,15 @@ def unpacked(blob):
         for name in names:
             if name not in vars(mine):
                 vars(theirs).pop(name, None)
-    if hasattr(code, "steps") and "steps" not in vars(archive):  # made before Dec 24: nobody counted, and goals.py refuses to plan on that
+    if hasattr(code, "steps") and "steps" not in vars(archive):  # made before Dec 24: nobody counted
         archive.steps = code.steps
     elif hasattr(code, "steps"):
-        if None in archive.steps.did.values():
-            print("this start didn't count how often each thing was done: with --goals its roads and pick-ups look dearer than they are. Cut it again", file=sys.stderr, flush=True)
-        vars(archive.steps).update(counted_as(vars(archive.steps), vars(code.steps)))
+        vars(archive.steps).update({name: vars(archive.steps).get(name, empty) for name, empty in vars(code.steps).items()})
         for name in vars(archive.steps).keys() - vars(code.steps).keys():
             delattr(archive.steps, name)
     archive.respawned = held_as(archive.respawned, code.respawned)
     check_names(archive, code)
     return archive
-
-
-def counted_as(steps, codes):
-    """What a start's steps held, by the names and in the types this code gives them (codes: its own, empty). What the start's code didn't
-    count begins empty, and what it only noted as done counts as done once."""
-    kept = {name: steps.get(name, empty) for name, empty in codes.items()}
-    return kept | ({"did": Counter({did: times or 1 for did, times in kept["did"].items()})} if isinstance(codes["did"], Counter) else {})
 
 
 def held_as(column, codes):
@@ -342,7 +335,7 @@ def replayed(cut, run, played):
         try_ = found_by[fact["row"]]
         if fact["parent"] is None:  # a start save: the run counted none
             return offered(archive, fact, place, listed, run)
-        if try_ is None or try_ != reading["try"]:  # read once per try, before its saves (go_explore.explore_chunk); a trip's arrival has none
+        if try_ is None or try_ != reading["try"]:  # read once per try, before its saves (go_explore.explore_chunk); an arrival of the goal explorer has none
             reading.update({"try": try_, "memory": memory(fact["parent"]) if archive.active[fact["parent"]] else None})
         hoard.count(tally, reading["memory"], memory(fact["row"]), room_of(place))
         return offered(archive, fact, place, listed, run)

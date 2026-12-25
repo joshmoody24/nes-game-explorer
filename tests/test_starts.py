@@ -1,11 +1,16 @@
 """A start (starts.py) is the run's archive as it stood, and goes on as the run's own facts do."""
-import importlib.util
 import contextlib
 import dataclasses
+import importlib.util
+import io
 import os
 import pickle
 import shutil
 import subprocess
+import sys
+from collections import Counter
+from types import SimpleNamespace
+from typing import NamedTuple
 
 import numpy as np
 import pytest
@@ -24,8 +29,9 @@ from choice import Choice
 from column import Column
 from emulator import Emulator
 from explorers import ROM
+from places import read, room_of
 from routes import ROOT
-from stand import Stand
+from wall import as_the_run_plays
 
 
 @pytest.fixture(scope="module")
@@ -209,43 +215,52 @@ def test_a_start_opens_under_an_arms_older_code_that_counts_no_steps(monkeypatch
 
 
 @pytest.mark.slow
-def test_a_cut_keeps_the_questions_told_by_hand_and_none_of_a_later_chunk(run, tmp_path):
+def test_a_run_of_the_goal_explorer_still_opens_for_reading(run, tmp_path):
+    """Dec 24 and 25: two tables more, and trips' arrivals at places of their own, found by no try."""
     file, run = run
     shutil.copy(file, tmp_path / "full.sqlite")
-    full, cut = facts.connect(tmp_path / "full.sqlite"), facts.connect(tmp_path / "cut.sqlite")
-    with full:
-        full.executemany("INSERT INTO questions (run, chunk, at_frames) VALUES (?, ?, 10)", [(run, None), (run, 0), (run, 99)])
+    full = facts.connect(tmp_path / "full.sqlite")
+    for table in ("questions", "trip_steps"):
+        full.execute(f"CREATE TABLE {table} (run INTEGER, chunk INTEGER, at_frames INTEGER, frames INTEGER)")
+        full.execute(f"INSERT INTO {table} VALUES (?, 0, 10, 10)", (run,))
+    facts.update_run(full, run, policy=facts.policy(full, run) | {"goals": True})
+    facts.unpacked(full, run, "saves")
+    row, place = full.execute("SELECT row, place FROM saves ORDER BY row DESC LIMIT 1").fetchone()
+    full.execute("UPDATE temp.saves SET place = ?, found_by = NULL WHERE row = ?", (repr(("arrived", 0, 1, room_of(read(place)))), row))
+    cut = facts.connect(tmp_path / "cut.sqlite")
     starts.cut_at(full, cut, run, 100_000)
-    assert cut.execute("SELECT chunk FROM questions").fetchall() == [(None,), (0,)]
+    archive = replay.replayed(cut, run)
+    assert room_of(archive.places[len(archive.places) - 1]) == room_of(read(place))
+    assert as_the_run_plays(full, run, (), ())[0]
+    with pytest.raises(SystemExit, match="--goals on, .* with 9e510fdd, the last with --goals"):
+        go_explore.check_policy(full, run, go_explore.policy_of(go_explore.parse_arguments(["test"])[0]))
 
 
-@pytest.mark.parametrize("cut_by, opened_by", [("Dec 24", "now"), ("now", "Dec 24")])
-def test_a_start_opens_whichever_way_its_code_counted_steps(monkeypatch, cut_by, opened_by):
-    """Dec 24: what was done had no numbers, tries without a new room were counted and what went along wasn't. Refused, every start cut that day was lost."""
-    did, now = steps.Did("from", "to", None), steps.Steps.__init__
-
-    def on_dec_24(self):
-        now(self)
-        self.did, self.quiet = {}, 0
-        del self.along
-    code = {"now": now, "Dec 24": on_dec_24}
-    monkeypatch.setattr(steps.Steps, "__init__", code[cut_by])
+def test_a_start_cut_while_the_goal_explorer_was_there_opens_with_what_went_along(monkeypatch):
+    """Dec 24 and 25: its steps held saves' stands and what was done, by classes that are gone."""
+    stand, did = (NamedTuple(name, [("room", tuple)]) for name in ("Stand", "Did"))
+    stand.__module__, did.__module__ = "stand", "steps"
     archive, store = Archive(states=None), states.Store(None)
-    archive.steps.did[did] = {"now": 1, "Dec 24": None}[cut_by]
-    archive.steps.stood_in.add("room")
-    blob = zstandard.ZstdCompressor().compress(pickle.dumps((archive, {"keys": store.keys, "alive": store.alive})))
-    monkeypatch.setattr(steps.Steps, "__init__", code[opened_by])
-    opened = starts.unpacked(blob).steps
-    assert vars(opened).keys() == vars(steps.Steps()).keys() and list(opened.did) == [did] and opened.stood_in == {"room"}
-    if opened_by == "now":
-        opened.did[did] += 1
-        assert opened.did[did] == 2 and not opened.is_the_rooms("missiles", "room")
+    archive.steps.along["room", "7", True] = 3
+    vars(archive.steps).update(did=Counter({did(("a",)): 2}), stands={0: stand(("a",))}, tries=Counter(), stood_in={"a"}, arrivals=set())
+    with monkeypatch.context() as then:
+        then.setitem(sys.modules, "stand", SimpleNamespace(Stand=stand))
+        then.setattr(steps, "Did", did, raising=False)
+        blob = zstandard.ZstdCompressor().compress(pickle.dumps((archive, {"keys": store.keys, "alive": store.alive})))
+    assert vars(starts.unpacked(blob).steps) == {"along": {("room", "7", True): 3}}
+
+
+def test_a_start_holds_what_the_goal_explorers_code_asks_of_it_first():
+    """That code's starts.unpacked reads steps.did before it fills in what a start lacks: without it every race against that code crashed on a new start."""
+    archive = Archive(states=states.Store(None))
+    read = starts.Reader(io.BytesIO(zstandard.ZstdDecompressor().decompress(starts.packed(archive)))).load()[0]
+    assert read.steps.did == {} and "did" not in vars(archive.steps)
 
 
 def test_a_start_that_counts_steps_opens_under_an_arms_older_code(monkeypatch):
-    """The suite opens it with this file on each arm's own modules, which lack steps.py and stand.py."""
+    """The suite opens it with this file on each arm's own modules, which lack steps.py."""
     archive, store = Archive(states=None), states.Store(None)
-    archive.steps.tries[Stand(("room", 0, 0), None)] = 3
+    archive.steps.along["room", "7", True] = 3
     blob = zstandard.ZstdCompressor().compress(pickle.dumps((archive, {"keys": store.keys, "alive": store.alive})))
     def older(**fields):
         made = Archive(**fields)
@@ -253,7 +268,7 @@ def test_a_start_that_counts_steps_opens_under_an_arms_older_code(monkeypatch):
         return made
     there = importlib.util.find_spec
     monkeypatch.setattr(starts, "Archive", older)
-    monkeypatch.setattr(importlib.util, "find_spec", lambda module: None if module in ("steps", "stand") else there(module))
+    monkeypatch.setattr(importlib.util, "find_spec", lambda module: None if module == "steps" else there(module))
     assert not hasattr(starts.unpacked(blob), "steps")
 
 
@@ -267,16 +282,15 @@ def test_a_start_from_before_deaths_in_a_saves_own_try_were_noted_is_played_on()
     opened = starts.unpacked(zstandard.ZstdCompressor().compress(pickle.dumps((archive, {"keys": store.keys, "alive": store.alive}))))
     opened.states = store
     opened.chosen(0)
-    assert opened.offer(("scroll", 1, 0, 0, 0), b"state", (), 0, path=opened.routes.add(opened.paths[0], b"a"), respawned=2, found_by=1) == "new"
+    assert opened.offer(("scroll", 1, 0, 0, 0), b"state", (), 0, path=opened.routes.add(opened.paths[0], b"a"), respawned=2) == "new"
     assert opened.respawned[1]
 
 
 def test_a_start_from_before_steps_were_counted_opens_with_none():
-    """A plan refuses such an archive, a race doesn't need them (plan.Plan)."""
     archive, store = Archive(states=None), states.Store(None)
     del archive.steps
     blob = zstandard.ZstdCompressor().compress(pickle.dumps((archive, {"keys": store.keys, "alive": store.alive})))
-    assert starts.unpacked(blob).steps.stands == {}
+    assert starts.unpacked(blob).steps.along == {}
 
 
 def test_a_start_opens_though_later_code_dropped_attributes_it_holds():

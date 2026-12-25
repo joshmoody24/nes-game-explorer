@@ -319,9 +319,9 @@ def begun(script, database, monkeypatch):
                         ",".join([script.hoard_list, *hoard.item_listing(tally, items)]))
     monkeypatch.setattr(hoard, "item_bytes", lambda tally, freezes, in_play=(): sorted({int(b) for f in freezes for b in f if int(b) in listed} - set(in_play)))
     take_in = go_explore.take_in
-    def of_its_own_start(archive, emulator, settings, segment, noted, number=None, start_state=None):
+    def of_its_own_start(archive, emulator, settings, segment, noted, start_state=None):
         assert start_state is None or not archive.states.live(segment.start) or start_state == archive.state(segment.start)
-        return take_in(archive, emulator, settings, segment, noted, number, start_state)
+        return take_in(archive, emulator, settings, segment, noted, start_state)
     monkeypatch.setattr(go_explore, "take_in", of_its_own_start)
     monkeypatch.setattr(go_explore, "RUNS", database.parent / "runs")
     connection = facts.connect(database)

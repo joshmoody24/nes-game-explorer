@@ -17,7 +17,6 @@ from controls import FRAMES_PER_STEP
 from controls import button_mask
 from explorers import Settings
 from moment import BUTTONS, PRESSES
-from places import arrival
 from states import Store
 from test_dreams import BEHIND, FRAMES, LUCK, SHOTS, WALL, X, World, short_tries  # noqa: F401  (short_tries: a fixture)
 
@@ -405,7 +404,7 @@ def test_a_whole_row_is_what_the_world_counted():
     tolls = [toll for who, _, toll in NOTED if who == (0, 8) and toll]
     row, = edges.opened_rows(answer, 1)
     assert row == {"lent": {f"{SHOTS}": 8}, "spent": {f"{SHOTS}": min(tolls)}, "frames": frames(0, 8), "passes": len(tolls),
-                   "frames_without": frames(0), "passes_without": 0, "held_less": {f"{SHOTS}": 18}, "through_as_they_are": {f"{SHOTS}": 0}, "unsettled": [], "left": None}
+                   "frames_without": frames(0), "passes_without": 0, "held_less": {f"{SHOTS}": 18}, "through_as_they_are": {f"{SHOTS}": 0}, "unsettled": []}
     assert min(tolls) < max(tolls) and len(tolls) > 20 and frames(0, 8) != frames(0)
     assert answer.frames == sum(cost for _, cost, _ in NOTED)
 
@@ -419,37 +418,12 @@ def test_the_nearer_the_unknown_side_the_sooner_but_nobody_is_shut_out():
     assert edges.cheapest({near: room(500, 1), far: room(500, 9, got_out=True)})[0] == far  # so no wall is in between
 
 
-def test_a_later_asking_goes_on_from_what_the_earlier_ones_left():
-    """As its rows say it in the facts."""
-    count = lambda rows: sum(row["frames"] + row["frames_without"] for row in rows)
-    asked, tries, earlier, answers = rooms(LOCKED, SOLID), 0, {}, []
-    for asking in range(12):
-        asked = {name: room.going_on_from(name, earlier[name]) if name in earlier else room for name, room in rooms(LOCKED, SOLID).items()}
-        rows = ask(asked, most=edges.BATCH * edges.a_try())  # one batch each time
-        answers += [row for row in rows if row["goal"]]
-        earlier |= {row["start"]: facts._value(json.dumps(row["left"])) for row in rows if row["left"]}
-        assert sum(left["tries"] for left in earlier.values()) == (asking + 1) * edges.BATCH and count(rows) > 0
-    answer, = answers  # once, though the lock was there to be asked again and again
-    assert answer["goal"] == ("room", BEHIND, 0) and answer["lent"] == {f"{SHOTS}": 5}
-    assert earlier[LOCKED]["answered"] == (("room", BEHIND, 0),) and earlier[SOLID]["tries"] > edges.BATCH
-
-
-def test_what_somebody_stood_in_since_is_no_find_any_more():
-    behind, other = ("room", BEHIND, 0), ("room", BEHIND, 9)
-    room = rooms(LOCKED)[LOCKED]
-    room.wins, room.tries = [dreams.Win(100 + k, goal, {f"{SHOTS}": (0, 9, 5)}, False) for k, goal in enumerate((behind, other))], 50
-    left = facts._value(json.dumps(room.left()))
-    assert rooms(LOCKED)[LOCKED].going_on_from(LOCKED, left).wins == room.wins
-    fresh = dataclasses.replace(rooms(LOCKED)[LOCKED], known=KNOWN | {behind})
-    assert [win.where for win in fresh.going_on_from(LOCKED, left).wins] == [other]
-
-
 def test_how_far_the_unknown_side_is_in_places():
     right, left, down = (1, 0), (-1, 0), (0, 1)
     place = nes.scroll_place((256 + 16 * 3, -16))  # the fourth place of its room, in the last row of the one above
     assert [nes.places_to_side(place, side) for side in (right, left, down)] == [12, 3, 0]
     assert nes.places_to_side(nes.scroll_place((256 + 16 * 3, 0), 0.5), left, 0.5) == 6
-    assert nes.places_to_side(("screen", 3, 4), right) == 0 < nes.places_to_side(arrival(1, 2, ("room", 0, 0)), left) == 15
+    assert nes.places_to_side(("screen", 3, 4), right) == 0 < nes.places_to_side(("arrived", 1, 2, ("room", 0, 0)), left) == 15
 
 
 def test_a_room_that_couldnt_say_lets_the_others_have_as_much_first():
