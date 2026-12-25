@@ -9,6 +9,7 @@ BUTTONS = {"RIGHT": 0, "DOWN": 1, "LEFT": 2, "UP": 3, "FIRE": 4, "START": 5}
 ACTION, MENU = ("FIRE",), ("START",)
 WITH_A_DIRECTION = [(), ACTION]
 SCROLLS = False
+HUNG_CHANGES = 0  # its games may play a whole ending with four of their 64 bytes
 MEMORY, TILES = 64, 240  # bytes; the tiles follow the memory in a save state
 
 button_mask = functools.partial(console.mask_of, BUTTONS)

@@ -7,12 +7,13 @@ past a hard spot's mark (suite.asked).
 import functools
 import importlib.util
 import json
+import os
 import sys
 from pathlib import Path
 
 import game
 import hoard
-from emulator import switched_on
+from emulator import Emulator
 from suite_fork import module_from
 
 marks = module_from(Path(__file__).resolve().parent / "marks.py", "asked_marks")  # newer than the code on the path, with wall.py --code
@@ -54,7 +55,7 @@ def told(emulator, file, case):
 
 
 def main():
-    emulator = switched_on(game.current().rom)
+    emulator = Emulator(os.environ["QUICKNES_CORE"], game.current().rom)
     print(json.dumps({name: [told(emulator, file, case_named(name)) for file in files] for name, files in json.load(sys.stdin).items()}))
 
 

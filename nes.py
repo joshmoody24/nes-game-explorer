@@ -17,6 +17,7 @@ ACTION, MENU = ("A", "B"), ("SELECT", "START")
 # Don't prune by guessing what a button does in one game: leaving out SELECT (Metroid's missile switch) once made every red door impossible to open.
 WITH_A_DIRECTION = [(), ("A",), ("B",), ("A", "B"), ("SELECT",)]
 SCROLLS = True
+HUNG_CHANGES = 4
 SCREEN_SIZE = (256, 240)  # px of one name table
 
 button_mask = functools.partial(console.mask_of, BUTTONS)

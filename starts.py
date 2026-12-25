@@ -36,7 +36,7 @@ import replay
 import states
 from archive import JUDGES, Archive
 from controls import FRAMES_PER_STEP, actions
-from emulator import switched_on
+from emulator import Emulator
 from places import room_of
 from replay import SMALL_TABLES
 
@@ -261,7 +261,7 @@ def played_again(full, run, rows, processes):
 
 def _begin():
     global _emulator
-    _emulator = switched_on(game.current().rom)
+    _emulator = Emulator(os.environ["QUICKNES_CORE"], game.current().rom)
 
 
 def _play(waiting):
@@ -298,13 +298,13 @@ def first_states(full, run):
         return [(0, states.unpack(stored[0]))]
     if row["start_detail"]:
         return [(0, Path(row["start_detail"]).read_bytes())]
-    return [(0, game.current().start_game(switched_on(game.current().rom)))]
+    return [(0, game.current().start_game(Emulator(os.environ["QUICKNES_CORE"], game.current().rom)))]
 
 
 def check_played(full, run, played):
     """How many played states the facts still store; each must hold the same memory (a few bytes of a state are the
     emulator's own padding, different at each power-on)."""
-    stored, emulator = 0, switched_on(game.current().rom)
+    stored, emulator = 0, Emulator(os.environ["QUICKNES_CORE"], game.current().rom)
     for row, packed in full.execute("SELECT row, state FROM states WHERE run = ?", (run,)):
         if row not in played:
             continue
@@ -316,7 +316,7 @@ def check_played(full, run, played):
 
 def replayed(cut, run, played):
     """The run's archive replayed through cut, its tally counted again and its live saves' states put in cut."""
-    emulator = switched_on(game.current().rom)
+    emulator = Emulator(os.environ["QUICKNES_CORE"], game.current().rom)
     memory = lambda row: emulator.memory(states.unpack(played[row])).copy()
     parent = facts.parent_run(cut, run)
     tally = facts.tally(cut, parent) if parent is not None else hoard.new_tally(memory(0))
@@ -414,7 +414,7 @@ def live_where(path, passes):
     with closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True)) as start:
         states.use(start)
         states._decompressors.by_dictionary = {0: zstandard.ZstdDecompressor()}
-        emulator = switched_on(game.current().rom)
+        emulator = Emulator(os.environ["QUICKNES_CORE"], game.current().rom)
         return sum(bool(passes(emulator, states.unpack(packed))) for packed, in start.execute("SELECT state FROM states"))
 
 
@@ -427,7 +427,7 @@ def saves_made(path):
 def keep_there(target, run, saves, at):
     """Keeps in target those of saves (row, position, style, packed state) whose memory passes at; how many."""
     states.use(target)
-    emulator = switched_on(game.current().rom)
+    emulator = Emulator(os.environ["QUICKNES_CORE"], game.current().rom)
     there = [save for save in saves if save[1] is not None and at(emulator.memory(states.unpack(save[3])))]
     bare = sum(style is None for _, _, style, _ in there)
     print(f"{bare} of {len(there)} saves had no button odds in their run", flush=True)  # imported there: go_explore.imported left them out
