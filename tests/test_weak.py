@@ -33,6 +33,7 @@ def test_a_boss_out_of_reach_is_named_by_what_his_death_leaves(tmp_path, monkeyp
         emulator.load(state)
     lived = np.stack([memory for memory in lived if not memory[at["dead"]]])
     known = weak.Known(~np.bitwise_or.reduce(lived ^ lived[0]), lived[0], {at["ammo"]: 12})
-    found, _, _ = weak.weaknesses(known, 1, (("room", 1, 0), fighting))
+    found, asked, _ = weak.weaknesses(known, 1, (("room", 1, 0), fighting))
+    assert asked < 20  # not the room's walls and number, which fall as she leaves
     assert at["foe"] in {one.byte for one in found}
     assert all((at["dead"], 1, 1) in {mark for mark, _ in one.marks} for one in found if one.byte == at["foe"])
