@@ -277,6 +277,21 @@ def test_a_run_is_asked_from_its_saves_and_its_own_hoard_list(monkeypatch):
     assert start.room == name and start.stood_in == stood_in and (start.start.state, start.start.position, start.start.settings) == (blank, (256, 0), SETTINGS)
 
 
+def test_a_saves_state_is_read_when_it_is_asked(monkeypatch):
+    """The raw states of every save that may be asked were 1.7 GB in a run of 188,000."""
+    archive, read = Archive(states=Store(None), hoard_list=f"{SHOTS}"), []
+    for k in range(3):
+        archive.offer(("scroll", 0, 0, 16 * k, 0), b"state %d" % k, (k,), position=(16 * k, 0))
+    monkeypatch.setattr(archive, "state", lambda i, unpacked=archive.state: read.append(i) or unpacked(i))
+    monkeypatch.setattr(edges, "WINS", 1)
+    monkeypatch.setattr(edges, "asked", lambda rooms, *_: rooms)
+    question = edges.ask(archive, SETTINGS, set(), 1, 1)[("room", 0, 0)].question
+    assert len(question.starts) == 3 and not read
+    sent = dreams.with_own_starts(question, [4])
+    assert read == [1] and [start.start.state for start in sent[0][0].starts] == [b"state 1"]
+    assert [start.start.state for start in question.starts] == [b"state 0", b"state 1", b"state 2"]
+
+
 def test_a_start_sees_from_its_room(monkeypatch):
     monkeypatch.setattr(dreams.Start, "begin", lambda self: self.state)
     assert edges.Start(LOCKED, KNOWN, dreams.Start(None, "the moment", None, None, {})).begin() == edges.Sight("the moment", LOCKED, KNOWN)

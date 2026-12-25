@@ -14485,3 +14485,15 @@ Asked because 5 missiles, lent without the energy to stand at a red door, got 3 
 - **Still helped by a person or the answer key:** which bytes make her strong in the blind search, the search started by hand and its 100M frames not counted, the kill bytes typed in the free run, the start (N1 at 4,088M). From power-on all that must be gone.
 - **Added to the claims:** the free run held 70% more live saves (166,530 v 97,896); the middle killer has 23 energy; Kraid at 10M frames was 1 of 3 before 3 of 3 at 40M.
 - **Five switches are one idea:** count-dreamt goes into dream, lasting changes count as items.
+
+## Code review (Dec 25, night)
+Read: `run.py`, `trips.py`, `asking.py`, `edges.py`, `explorers.py`. Each fault below was first shown by a small test that failed, then mended; no run was played for it, so how often each one struck is not known.
+- **A run's first win check was asked of Metroid, whatever its game:** the game was set only afterwards. Now it is set first.
+- **A run killed while its ROM was being translated played on by the slow interpreter for good.** Now it tries a second time; killed twice, it gives up.
+- **A game won on a trip was thrown away:** the ending is no room of the errand, and nobody counts as alive in it. Now it comes home under its own place, and the run ends as with a crowd's win. Like the crowd's, it isn't kept if the archive holds a win at least as good.
+- **An asking cheaper than one batch played nothing and wrote no row,** so the next chunk chose it again, for ever. Now it costs and plays one batch at least. Tests of the goals' turn had been choosing such empty askings without anybody noticing.
+- **A trip didn't know the looks (anchors) its run knows,** so a try that got lost in it could only be placed again by looks met on the same trip. Now it begins with the run's.
+- **An asking held the raw state of every save it might ask,** 1.7 GB at 188,000 saves by the review's sum. Now each is read when it is sent.
+- **What a try found was described in two places,** for the crowd and for trips. Now in one.
+- **Open:** every bundle of ten asked tries still carries all anchors, 4.1 MB (IDEAS.md, "Open on the goal explorer"). Looks first seen on a trip aren't told to the run. A run whose translation was cut short by older code stays on the interpreter until its code changes.
+- Trips and askings are only taken with `--goals`: results of `--goals` from before and after don't add up.
