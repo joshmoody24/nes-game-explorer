@@ -14680,3 +14680,7 @@ Read: main since 6eaced9e (four commits) and the branch tidy-1 before it lands. 
 - **N1, 2 seeds: missed.** One seed killed no boss in 770M, the other Ridley only; dreams alone killed both on the same seeds. But no goal got a single try: N1's saves don't say by which room they came, so nobody was on a known way. Why it did worse isn't known; the shared account asked the boss rooms half as often.
 - **The sign on other starts:** the statues' room every time, among 6 to 46 rooms. With nothing lent 0 of 2,416 copies differ, so the false rooms are the game's doing, not noise of ours.
 - A list of every piece and every typed number, with what's measured and what's by feel: ~/metroid-work/simple/PIECES.md.
+
+## A kill answers at the statues once only the lent bits are "no news" (Dec 25, noted 16:00; tag: probe, mark written before and missed; ~/metroid-work/simple, job 1209)
+- **Why the door question was silent there:** a kill opens the way in two steps. His statue rises, then she has to climb over: 0 of 2,000 tries of the usual length on each start, a few with four times the buttons. And "his statue is raised" is another bit of the very byte that says he's dead; the code called the whole lent byte no news.
+- **With only the lent bits hidden:** the room answered in 9 of 9 askings, a kill -> his statue raised, for 1.4M to 5.7M frames; 12 ordinary rooms named nothing (the sign names 6 to 46). The mark (both kills, each alone, 3 of 3 on each of three starts) was missed: 2, 1 and 0 of 3, mostly one kill or one byte too many.
