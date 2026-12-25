@@ -32,7 +32,7 @@ import skills
 import workers
 
 import game
-from places import room_of
+from places import BEATEN, room_of
 
 
 GAME = game.current()
@@ -99,9 +99,6 @@ def watching(ranges, values):
     if not values:
         return ranges
     return ranges | {k: (min(v, ranges[k][0]), max(v, ranges[k][1])) if k in ranges else (v, v) for k, v in values.items()}
-
-
-BEATEN = ("beaten",)  # the place of a try's last save when the game was beaten (listening.beaten): the run's goal
 
 
 def style_values(style):

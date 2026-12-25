@@ -6,6 +6,7 @@ import ast
 
 
 SCREEN = 256  # px: a scrolling place's room
+BEATEN = ("beaten",)  # the place of a try's last save when the game was beaten (listening.beaten): the run's goal
 
 
 def read(text):

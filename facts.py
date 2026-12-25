@@ -82,6 +82,7 @@ import numpy as np
 
 import hoard
 import packed
+from places import BEATEN
 
 # EXPLORER_FACTS: a throwaway database for the reference run and tests, so they don't grow the machine's real one.
 DATABASE = Path(os.environ.get("EXPLORER_FACTS", "runs/explorer.sqlite"))
@@ -558,8 +559,7 @@ def _routes_of(connection, run, block):
 
 
 def beaten_rows(connection, run, from_row=0):
-    """The run's saves rows (from from_row on) that beat the game: their place says so (explorers.BEATEN)."""
-    from explorers import BEATEN
+    """The run's saves rows (from from_row on) that beat the game: their place says so (places.BEATEN)."""
     won = repr(BEATEN)
     return [row for _, (rows, places) in columns(connection, run, "saves", ("row", "place"), from_key=from_row)
             for row, place in zip(rows, places) if place == won and row >= from_row]
