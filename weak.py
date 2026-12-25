@@ -74,17 +74,21 @@ def press(buttons):
 
 
 def marks_left(state, changes, luck_seed, still, value):
-    """{(byte, bits that flipped, what they are now)} of what changed for good though it never had, in a try from state with changes; without what the same copy left alone comes to."""
+    """
+    {(byte, bits that flipped, what they are now)} of what changed for good though it never had, in a try from state with changes; without what the same copy left alone comes to,
+    and without what came only after she left the room: her own place set low put her outside the map, where doors to nowhere open.
+    """
     emulator, luck, start = workers.emulator(), np.random.default_rng(luck_seed), poked(state, changes)
+    buttons = even_odds(luck, dreams.STEPS + 2 * LOOK).tolist()
     emulator.load(start)
-    press(even_odds(luck, dreams.STEPS))
+    press((0, *buttons[:dreams.STEPS]))
     memory = emulator.memory().copy()
     new = still & (memory ^ value)
     new[list(changes)] = 0
-    for _ in range(2):
+    for look in range(2):
         if not new.any():
             return set()
-        press(even_odds(luck, LOOK))
+        press(buttons[dreams.STEPS + look * LOOK:][:LOOK])
         new &= ~(emulator.memory() ^ memory)
     if new.any() and probe_input(emulator, emulator.save())[0] <= game.current().frozen_diff:  # a game over, an ending: she can't go on from it
         return set()
@@ -92,7 +96,22 @@ def marks_left(state, changes, luck_seed, still, value):
         emulator.load(start)
         press([0] * (dreams.STEPS + 2 * LOOK))
         new &= emulator.memory() ^ memory
+    if new.any():
+        new &= ~(while_she_stays(start, buttons).last ^ memory)
     return {(int(byte), int(new[byte]), int(memory[byte] & new[byte])) for byte in np.flatnonzero(new)}
+
+
+def harmless(things, calm, luck):
+    """Those of the bytes things that can be set low without ending her stay in the room. calm: (state, buttons) of tries in which she stays. One that puts her outside or kills her would spoil every group it is in."""
+    def ends():
+        state, buttons = calm[luck.integers(len(calm))]
+        return not while_she_stays(poked(state, dict.fromkeys(things, 1)), buttons).stayed
+    if not things or not calm or not ends():
+        return things
+    if len(things) == 1:
+        return things if not (ends() and ends()) else []  # a dead boss no longer pushes her back: now and then she walks further
+    half = len(things) // 2
+    return harmless(things[:half], calm, luck) + harmless(things[half:], calm, luck)
 
 
 def weaknesses(known, seed, asked):
@@ -103,39 +122,58 @@ def weaknesses(known, seed, asked):
     strong = [poked(state, known.most) for state in states]
     copies = [copy for pair in zip(states, strong) for copy in pair]
     still, falls, rises = known.still.copy(), *np.zeros((2, len(known.still)), int)
+    calm = []
     for k in range(UNTOUCHED):
-        fell, rose = while_she_stays(copies[k % len(copies)], even_odds(luck, dreams.STEPS))
-        falls, rises = falls + fell, rises + rose
+        state, buttons = copies[k % len(copies)], even_odds(luck, dreams.STEPS)
+        stay = while_she_stays(state, buttons)
         still &= ~(emulator.memory() ^ known.value)
+        if stay.stayed:
+            falls, rises = falls + stay.fell, rises + stay.rose
+            calm.append((state, buttons))
     memories = np.stack([emulator.memory(copy).copy() for copy in copies])
-    candidates = np.flatnonzero((falls > 2 * rises) & (memories > 1).any(0))  # Kraid's fell in 23 tries of 200 and rose in 6: with "never rises" he was never named. Where she stands rises as often as it falls; set low, it puts her outside the map
+    ever = np.flatnonzero((falls > 0) & (memories > 1).any(0))
+    candidates = harmless(sorted(ever.tolist(), key=lambda byte: (rises[byte] - falls[byte], byte)), calm, luck)  # those that mostly fall are grouped with their like
     found = {}  # (byte, kind of copy) -> a Weakness, or None: it didn't win alone
-    for _ in range(PASSES if len(candidates) else 0):
-        for group in np.array_split(luck.permutation(candidates), max(1, round(len(candidates) / TOGETHER))):
-            drawn, luck_seed = luck.integers(len(copies)), int(luck.integers(1 << 30))
-            state, kind = copies[drawn], drawn % 2  # as it is, or strong: a boss behind a door that ate every shot falls to the strong alone
-            if kind:
-                group = np.setdiff1d(group, list(known.most))  # her own energy and shots set low, she isn't strong: Kraid was never named so
-            left = lambda part: marks_left(state, dict.fromkeys(map(int, part), 1), luck_seed, still, known.value)
-            if not len(group) or not (won := left(group)):
-                continue
-            for byte in dreams.least_part(group.tolist(), lambda part: bool(left(part) & won)):
-                if (byte, kind) not in found:
-                    found[byte, kind] = alone(room, byte, copies[kind::2], luck, still, known.value)
+
+    def ask(group):
+        drawn, luck_seed = luck.integers(len(copies)), int(luck.integers(1 << 30))
+        state, kind = copies[drawn], drawn % 2  # as it is, or strong: a boss behind a door that ate every shot falls to the strong alone
+        if kind:
+            group = np.setdiff1d(group, list(known.most))  # her own energy and shots set low, she isn't strong: Kraid was never named so
+        left = lambda part: marks_left(state, dict.fromkeys(map(int, part), 1), luck_seed, still, known.value)
+        if not len(group) or not (won := left(group)):
+            return
+        for byte in dreams.least_part(group.tolist(), lambda part: bool(left(part) & won)):
+            if (byte, kind) not in found:
+                found[byte, kind] = alone(room, byte, copies[kind::2], luck, still, known.value)
+
+    for _ in range(PASSES):
+        for tier in itertools.batched(candidates, 4 * TOGETHER):
+            for group in np.array_split(luck.permutation(tier), max(1, round(len(tier) / TOGETHER))):
+                ask(group)
     return list({weakness.byte: weakness for weakness in found.values() if weakness}.values()), len(candidates), emulator.frames_run - began
+
+
+class Stay(NamedTuple):
+    """An untouched or a changed try, for as long as she was in the room it began in."""
+    fell: np.ndarray  # which bytes did
+    rose: np.ndarray
+    last: np.ndarray  # memory at the last step there
+    stayed: bool  # to the end
 
 
 def while_she_stays(state, buttons):
     """
-    Which bytes fell and which rose in an untouched try before she left the room: a health only falls there. In a try that leaves, none counts: as the next room
-    loads, its number and its walls fall too, and set low those opened ways to nowhere, "changes that never were". It plays on for a while, so that a scroll begun is seen.
+    A Stay, buttons pressed after a wait of one step. As the next room loads, its number and its walls fall too, and set low those opened ways to nowhere, "changes that
+    never were". It plays on for a while, so that a scroll begun is seen.
     """
     emulator = workers.emulator()
     emulator.load(state)
     camera = Reckoning(emulator, state, (0, 0), {})
     fell, rose = np.zeros((2, len(emulator.memory())), bool)
+    last = before = emulator.memory().copy()
     press((0,))
-    stays, before = emulator.scroll(emulator.save()) == camera.scroll, emulator.memory().copy()  # not a save in the middle of coming in
+    stays = emulator.scroll(emulator.save()) == camera.scroll  # not a save in the middle of coming in
     for button in [*buttons, *[0] * LOOK]:
         press((button,))
         camera.step(emulator.save())
@@ -144,10 +182,10 @@ def while_she_stays(state, buttons):
         if stays:
             fell |= memory < before
             rose |= memory > before
+            last = memory.copy()
         before = memory.copy()
     flipped = emulator.scroll(emulator.save()) != emulator.scroll(state) and camera_move(emulator.scroll(state), emulator.scroll(emulator.save())) == (0, 0)  # no move to the camera, but a game over's screen can come so
-    stayed = stays and not flipped
-    return fell & stayed, rose & stayed
+    return Stay(fell, rose, last, stays and not flipped)
 
 
 def alone(room, byte, of_its_kind, luck, still, value):

@@ -9,6 +9,8 @@ import pytest
 import dreams
 import explorers
 import go_explore
+import hoard
+import keep
 import places
 import weak
 import workers
@@ -89,6 +91,22 @@ def test_a_real_kill_counts_while_a_save_holds_it_and_none_ever_lost_it(monkeypa
     held = lambda tally: weak.held(SimpleNamespace(tally=tally, active=SimpleNamespace(view=lambda: np.array([True, True])), state=lambda i: memory), [dreamt(HERE, HEALTH, KRAID, RIDLEY)], [])
     assert held(tally) == {KRAID}
     assert held(tally | {"down": np.eye(10, dtype=int)[FLAGS]}) == set()
+
+
+def test_who_opened_a_door_is_kept_beside_who_kept_her_shots():
+    """Its opener spent shots on it: any richer save pushed her out, unless each lasting byte counted as an item, junk before a full tank."""
+    listed = hoard.with_unsure("5,7&1,8", {8, 7})
+    assert listed == "5,7&1,8?" and hoard.entries(listed) == ["5", "7&1", "8"]
+    visit = lambda shots, item, opened: keep.Visit((shots, item, opened), 1, 0)
+    contest = lambda new, *old: keep.contest(keep.RULE, new, list(old), listed)
+    rich, opener, richer_opener = visit(9, 0, 0), visit(2, 0, 1), visit(4, 0, 1)
+    assert contest(opener, rich) == (False, []) and contest(rich, opener) == (False, [])
+    assert contest(richer_opener, rich, opener) == (False, [1]) and contest(visit(1, 0, 1), rich, opener) == (True, [])
+    assert contest(visit(9, 0, 1), rich, opener) == (False, [0, 1])
+    assert contest(visit(10, 0, 0), rich, opener) == (False, [0])
+    assert contest(visit(1, 1, 0), rich, opener) == (False, [0])
+    assert contest(visit(8, 0, 0), rich, opener) == (True, [])
+    assert keep.contest(keep.RULE, opener, [rich], "5,7&1,8") == (True, [])
 
 
 def test_rooms_are_asked_oddest_first_and_again_and_again():

@@ -74,14 +74,30 @@ def rivals(rule, visit, visits, hoard_list):
             or holds_every_item(old.holdings, visit.holdings, hoard_list)]
 
 
+def holds_unsure(a, b, hoard_list):
+    """Whether visit a holds more of some unsure change than visit b."""
+    return any(a.holdings[k] > b.holdings[k] for k, _ in hoard.unsure_entries(hoard_list))
+
+
 def contest(rule, visit, visits, hoard_list):
     """visit joining visits (the saves at its place) under rule: (whether one of them keeps it out, the positions of those
-    it retires). It must be beaten by nobody and healthier than each rival, and then retires all its rivals."""
+    it retires). It must be beaten by nobody and healthier than each rival, and then retires all its rivals. Beside the healthiest one more is kept,
+    the healthiest of those holding an unsure change it lacks (hoard.UNSURE): who opened a door for good spent her shots on it."""
     if any(beats(old, visit) for old in visits):
         return True, []
     competing = rivals(rule, visit, visits, hoard_list)
     kept_out = not all(healthier(visit, visits[k], hoard_list, rule) for k in competing)
-    return kept_out, [] if kept_out else competing
+    if not hoard.unsure_entries(hoard_list):
+        return kept_out, [] if kept_out else competing
+    healthiest = lambda positions: max(positions, key=lambda k: health(visits[k], hoard_list, rule), default=None)
+    first = visit if not kept_out else visits[healthiest(competing)]
+    holders = [k for k in competing if visits[k] is not first and holds_unsure(visits[k], first, hoard_list)]
+    second = healthiest(holders)
+    if not kept_out:
+        return False, [k for k in competing if k != second]
+    if not holds_unsure(visit, first, hoard_list) or not all(healthier(visit, visits[k], hoard_list, rule) for k in holders):
+        return True, []
+    return False, holders
 
 
 def kept(visits, visit):

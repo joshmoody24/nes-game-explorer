@@ -394,6 +394,11 @@ def leaving(old, new, tally, acquired=()):
             f"{[hoard.why_not_listed(tally, b) for b in alarming]}; all leaving: {left}" if alarming else f"bytes leaving the hoard list: {left}")
 
 
+def clocks_of(in_play):
+    """The bytes that change while nobody plays (Archive.in_play)."""
+    return [byte for byte, since in in_play.items() if since == 0]
+
+
 def items_with(inherited, tally, freezes, in_play, won=()):
     """A run's item bytes, ascending: its own (hoard.item_bytes), what wins over bosses leave (won: weak.item_bytes) and those inherited from its parent run
     (inherited_items)."""
@@ -427,7 +432,7 @@ def changed_while_idle(emulator, state):
     return changed
 
 
-def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play, inherited, rng=None, proven_stays=False, supplies_stay=False, proven_health=False, won=()):
+def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play, inherited, rng=None, proven_stays=False, supplies_stay=False, proven_health=False, won=(), unsure=()):
     """Relearns which bytes to hoard from the tally (hoard.learn), the item bytes among them (items_with).
     proven_stays: every byte that moves both ways in
     small steps is judged, and what the judge says outranks its counts. supplies_stay: only what the counts list is judged, and what is
@@ -457,6 +462,7 @@ def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_p
     hoard_list = hoard.hoard_list(archive.tally, freezes, items, junk=junk, proven=proven, staying=staying)
     if proven_health:
         hoard_list = hoard.marked(hoard_list, set(map(str, archive.supply_verdicts.proven())))
+    hoard_list = hoard.with_unsure(hoard_list, unsure)
     if hoard.item_listing(archive.tally, items) != hoard.item_entries_listed(archive.hoard_list):
         print(f"item entries: {hoard.item_listing(archive.tally, items) or 'none'}", file=sys.stderr, flush=True)
     if rescued := {hoard.byte(e) for e in hoard.entries(hoard_list)} - {int(b) for b in hoard.learn(archive.tally, ())}:
@@ -831,8 +837,7 @@ def dream(archive, settings, journal, emulator, before, args, goes_on):
             frames += row["frames"]
             journal.of_goals(table, row, frames)
             known[table].append(kind(journal.frames(frames), *row.values()))
-    clocks = [byte for byte, since in archive.in_play.items() if since == 0]
-    certain = weak.sure(known["dreams"], known["signs"], weak.held(archive, known["dreams"], clocks))
+    certain = weak.sure(known["dreams"], known["signs"], weak.held(archive, known["dreams"], clocks_of(archive.in_play)))
     settings = dataclasses.replace(settings, levels=weak.levels(known["dreams"], certain))
     outdated = [i for i in np.flatnonzero(archive.active.view()).tolist() if level_of(archive.places[i])
                 and with_level(archive.places[i][:-1], emulator.memory(archive.state(i)), settings) != archive.places[i]]
@@ -982,7 +987,7 @@ def explore_chunk(explorer, args, run_dir):
             if frames - learned_at > max(LEARN_KEEP_EVERY_FRAMES, GAME.learn_keep_frames_per_save * len(archive.index)):
                 settings, event, added = relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play=in_play, inherited=inherited,
                                                       rng=np.random.default_rng(frames), proven_stays=policy.proven_stays,
-                                                      supplies_stay=policy.supplies_stay, proven_health=policy.proven_health, won=won)
+                                                      supplies_stay=policy.supplies_stay, proven_health=policy.proven_health, won=won, unsure=hoard.lasting(archive.tally, clocks_of(in_play)) if policy.dream and archive.tally["steps"] else ())
                 learned_at = frames
                 journal.hoarding(archive.hoard_list, frames, added)
                 if learns:

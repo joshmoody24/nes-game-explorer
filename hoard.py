@@ -22,6 +22,7 @@ import game
 
 
 PROVEN = "+"  # ends a spendable entry that trying it proved a supply (--proven-health, supplies.Evidence)
+UNSURE = "?"  # ends an entry that saves only ever gain (lasting), sure to be neither supply nor item: more of it may keep one more save at a place (keep.contest), never win over a stronger one
 OLDER = {"@": "--fight-progress (deleted Dec 21)", "~": "--gear-items (deleted Dec 23)"}  # what each mark in an older run's list came from
 
 
@@ -32,13 +33,13 @@ def refuse_older(run, hoard_list):
 
 
 def entries(hoard_list):
-    """A hoard list's entries ("byte", "byte:scale" or "byte&mask"), without their marks (PROVEN; an older run's: OLDER)."""
+    """A hoard list's entries ("byte", "byte:scale" or "byte&mask"), without their marks (PROVEN, UNSURE; an older run's: OLDER)."""
     return list(_parsed(hoard_list))
 
 
 @functools.lru_cache(maxsize=8)
 def _parsed(hoard_list):
-    return tuple(e.rstrip("~" + PROVEN) for e in hoard_list.split(",") if e and e != "none")
+    return tuple(e.rstrip("~" + PROVEN + UNSURE) for e in hoard_list.split(",") if e and e != "none")
 
 
 @functools.lru_cache(maxsize=8)
@@ -104,8 +105,21 @@ def _item_entries(hoard_list):
 
 @functools.lru_cache(maxsize=8)
 def spendable_entries(hoard_list):
-    """(position, entry) of a hoard list's entries that aren't item entries."""
-    return tuple((k, e) for k, e in enumerate(entries(hoard_list)) if "&" not in e)
+    """(position, entry) of a hoard list's entries that are neither item entries nor UNSURE."""
+    unsure = {k for k, _ in unsure_entries(hoard_list)}
+    return tuple((k, e) for k, e in enumerate(entries(hoard_list)) if "&" not in e and k not in unsure)
+
+
+@functools.lru_cache(maxsize=8)
+def unsure_entries(hoard_list):
+    """(position, entry) of those marked UNSURE."""
+    marks = [e.endswith(UNSURE) for e in hoard_list.split(",") if e and e != "none"]
+    return tuple((k, e) for k, e in enumerate(entries(hoard_list)) if marks[k])
+
+
+def with_unsure(hoard_list, unsure):
+    """hoard_list with UNSURE on the entries of the bytes unsure, but its items."""
+    return ",".join(e + UNSURE * ("&" not in e and byte(e) in unsure) for e in hoard_list.split(",") if e)
 
 
 @functools.lru_cache(maxsize=8)
