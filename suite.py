@@ -863,9 +863,9 @@ def refuse_passed(case, file):
 
 def make_state(name, enter, path):
     import game
-    from emulator import Emulator
+    from emulator import switched_on
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(enter(Emulator(os.environ["QUICKNES_CORE"], game.load(name).rom)))
+    path.write_bytes(enter(switched_on(game.load(name).rom)))
 
 
 def refuse_places_of_another_kind(arms, chosen):

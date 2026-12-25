@@ -1,6 +1,6 @@
 """
-Headless NES: drives a libretro core directly through ctypes. Video and audio are thrown away; all
-we use is advancing frames, save states, and the 2 KB of system RAM.
+Plays a console without a screen: drives a libretro core directly through ctypes. Video and audio are thrown away; all
+we use is advancing frames, save states, and the system RAM. What is true of one console only is in its module (console.py).
 """
 
 import ctypes
@@ -10,7 +10,8 @@ import os
 
 import numpy as np
 
-BUTTONS = {"B": 0, "SELECT": 2, "START": 3, "UP": 4, "DOWN": 5, "LEFT": 6, "RIGHT": 7, "A": 8}
+import console
+
 SYSTEM_RAM = 2
 PIXEL_FORMAT_XRGB8888 = 1
 PIXEL_FORMAT_RGB565 = 2
@@ -31,16 +32,6 @@ SHIM_FUNCTIONS = [*SHIM_CALLBACKS.values(), "shim_run", "shim_environment", "shi
 class GameInfo(ctypes.Structure):
     _fields_ = [("path", ctypes.c_char_p), ("data", ctypes.c_void_p), ("size", ctypes.c_size_t),
                 ("meta", ctypes.c_char_p)]
-
-
-def state_blocks(state):
-    """Offsets of the tagged blocks in a QuickNES save state: {tag: (start, size)}. Layout: 8-byte header, then tag, size, data."""
-    blocks, offset = {}, 8
-    while offset + 8 <= len(state):
-        tag, size = state[offset:offset + 4].decode(), int.from_bytes(state[offset + 4:offset + 8], "little")
-        blocks[tag] = (offset + 8, size)
-        offset += 8 + size
-    return blocks
 
 
 class MemoryView:
@@ -74,12 +65,12 @@ def png(image):
             + chunk(b"IDAT", zlib.compress(rows, 6)) + chunk(b"IEND", b""))
 
 
-def button_mask(*names):
-    return sum(1 << BUTTONS[name] for name in names)
+TURBO = 1 << 15  # not a real button: Emulator.run presses the action buttons for only the first half of the frames
 
 
-TURBO = 1 << 15  # not a real button: Emulator.run presses A and B for only the first half of the frames
-TURBO_BUTTONS = button_mask("A", "B")
+def switched_on(rom):
+    """The emulator of the ROM's console with it in, just switched on."""
+    return Emulator(os.environ[console.of(rom).CORE], rom)
 
 
 _game_in = {}  # core file -> the ROM last opened in it
@@ -98,6 +89,8 @@ class Emulator:
         self.frames_run = 0  # since it was opened, for who counts what a question costs
         self._last_frame = None
         self._capturing_video = False
+        self.console = console.of(rom_path)
+        self._turbo_buttons = self.console.button_mask(*self.console.ACTION)
         self._core = ctypes.CDLL(core_path)
         self._shim = ctypes.CDLL(shim_path or os.environ["SHIM"])
         if missing := [name for name in SHIM_FUNCTIONS if not hasattr(self._shim, name)]:
@@ -124,19 +117,13 @@ class Emulator:
         self._core.retro_get_memory_size.restype = ctypes.c_size_t
         self.state_size = self._core.retro_serialize_size()
         self._state_buffer = ctypes.create_string_buffer(self.state_size)
-        if (ram_size := self._core.retro_get_memory_size(SYSTEM_RAM)) != 2048 or not self._core.retro_get_memory_data(SYSTEM_RAM):
-            raise RuntimeError(f"Core {core_path} exposes no 2 KB system RAM (got {ram_size} bytes)")
-        # The core doesn't expose cartridge RAM ($6000-$7FFF) directly, but save states include it.
+        self._ram_size = self._core.retro_get_memory_size(SYSTEM_RAM)
+        if not self._ram_size or not self._core.retro_get_memory_data(SYSTEM_RAM):
+            raise RuntimeError(f"Core {core_path} exposes no system RAM")
         self.power_on = self.save()  # the game as switched on
-        blocks = state_blocks(self.power_on)
-        if "SRAM" not in blocks:
-            raise RuntimeError(f"Save states from {core_path} have no cartridge RAM block")
         # Every state from this core and game has the same layout, so the offsets are found once.
-        self._system_slice = slice(blocks["LRAM"][0], sum(blocks["LRAM"]))
-        self._cartridge_slice = slice(blocks["SRAM"][0], sum(blocks["SRAM"]))
-        self._nametable_slice = slice(blocks["NTAB"][0], sum(blocks["NTAB"]))
-        self._ppu_start = blocks["PPUR"][0]
-        self._blocks = blocks
+        self.layout = self.console.Layout(self.power_on)
+        self._system_slice, self._cartridge_slice = self.layout.memory
 
     @property
     def holds_its_game(self):
@@ -148,7 +135,7 @@ class Emulator:
         """The current system RAM, not copied. Asked of the core each time: it moves when the game is opened again, and an older view then read
         freed memory (wall's look, Dec 23)."""
         self._check_game()
-        return np.ctypeslib.as_array(ctypes.cast(self._core.retro_get_memory_data(SYSTEM_RAM), ctypes.POINTER(ctypes.c_uint8)), (2048,))
+        return np.ctypeslib.as_array(ctypes.cast(self._core.retro_get_memory_data(SYSTEM_RAM), ctypes.POINTER(ctypes.c_uint8)), (self._ram_size,))
 
     def _check_game(self):
         if not self.holds_its_game:
@@ -163,7 +150,7 @@ class Emulator:
             self._last_frame = (ctypes.string_at(data, height * pitch), width, height, pitch)
 
     def run(self, buttons=0, frames=1, picture=False):
-        """Holds buttons for frames frames. The loop runs in C. With TURBO set, A and B are let go for the second
+        """Holds buttons for frames frames. The loop runs in C. With TURBO set, the action buttons are let go for the second
         half: most games act once per press, so holding fire fires once. picture=True draws the last frame (see
         picture()); drawing every frame costs ~7x."""
         self._check_game()
@@ -173,7 +160,7 @@ class Emulator:
             pressed = frames // 2
             self._buttons = held
             self._shim.shim_run(self._retro_run, held, pressed)
-            buttons, frames = held & ~TURBO_BUTTONS, frames - pressed
+            buttons, frames = held & ~self._turbo_buttons, frames - pressed
         self._buttons = buttons
         if picture and not self._capturing_video:
             self._shim.shim_run(self._retro_run, buttons, frames - 1)
@@ -190,7 +177,7 @@ class Emulator:
         return self._state_buffer.raw
 
     def memory(self, state=None):
-        """System RAM ($0000-$07FF) followed by cartridge RAM ($6000-$7FFF), as one uint8 array."""
+        """System RAM followed by cartridge RAM (from 0x800, the NES's), as one uint8 array."""
         state = state or self.save()
         return np.concatenate([np.frombuffer(state[self._system_slice], np.uint8),
                                np.frombuffer(state[self._cartridge_slice], np.uint8)])
@@ -206,22 +193,19 @@ class Emulator:
         return MemoryView(state, self._system_slice.start, self._cartridge_slice.start)
 
     def nametable(self, state=None):
-        """The background tile layout (2 KB), from a save state or the current one."""
-        return (state or self.save())[self._nametable_slice]
+        """The NES's background tile layout (2 KB), from a save state or the current one."""
+        return self.layout.nametable(state or self.save())
 
     def block(self, state, name):
-        """One named block of a save state (e.g. "SPRT" sprites, "CHRR" tile graphics, "MAPR" mapper registers)."""
-        start, size = self._blocks[name]
-        return state[start:start + size]
+        return self.layout.block(state, name)
 
     def scroll(self, state):
-        """The picture chip's scroll as (x 0-511, y 0-479), read from its registers: the same hardware in every NES
-        game. QuickNES keeps the PPU's 15-bit temporary address ("loopy t": coarse x, coarse y, name table, fine y)
-        at PPUR bytes 8-9 and the fine x at byte 10."""
-        t = state[self._ppu_start + 8] | state[self._ppu_start + 9] << 8
-        x = (t & 31) * 8 + (state[self._ppu_start + 10] & 7) + 256 * ((t >> 10) & 1)
-        y = ((t >> 5) & 31) * 8 + ((t >> 12) & 7) + 240 * ((t >> 11) & 1)
-        return x, min(y, 479)
+        """The picture chip's scroll as (x, y); always (0, 0) on a console without."""
+        return self.layout.scroll(state)
+
+    def look(self, state, scroll):
+        """The background on screen as one number."""
+        return self.layout.look(state, scroll)
 
     def load(self, state):
         self._check_game()

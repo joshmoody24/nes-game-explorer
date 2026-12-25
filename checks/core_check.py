@@ -61,10 +61,10 @@ class Twins(Emulator):
     def compared(self):
         """The state both cores are in."""
         mine, theirs = super().save(), self.stock.save()
-        unset = [self._blocks["PPUR"][0] + k for k in UNSET]
+        unset = [self.layout._blocks["PPUR"][0] + k for k in UNSET]
         if mine[:unset[0]] != theirs[:unset[0]] or mine[unset[1]:] != theirs[unset[1]:]:
             at = next(k for k, (a, b) in enumerate(zip(mine, theirs)) if a != b and not unset[0] <= k < unset[1])
-            block = next((name for name, (start, size) in self._blocks.items() if start <= at < start + size), "header")
+            block = next((name for name, (start, size) in self.layout._blocks.items() if start <= at < start + size), "header")
             raise Differ(f"byte {at} of the state ({block}) after {self.frames} frames: {mine[at]}, stock {theirs[at]}")
         if not np.array_equal(self.ram, self.stock.ram):
             raise Differ(f"RAM after {self.frames} frames")

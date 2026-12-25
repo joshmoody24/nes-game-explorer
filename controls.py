@@ -2,20 +2,25 @@
 
 import os
 
-from emulator import TURBO, TURBO_BUTTONS, button_mask
+from emulator import TURBO
+import game
+
+CONSOLE = game.current().console
+BUTTONS, button_mask = CONSOLE.BUTTONS, CONSOLE.button_mask
+DIRECTIONS = ("LEFT", "RIGHT", "UP", "DOWN")
+TURBO_BUTTONS = button_mask(*CONSOLE.ACTION)
 
 FRAMES_PER_STEP = 4
 
 
-def actions(turbo):
-    # Every button except START, which pauses on most NES games. Don't prune by guessing what a button does in
-    # one game: leaving out SELECT (Metroid's missile switch) once made every red door impossible to open.
-    held = [button_mask(*direction, *buttons)
-            for direction in [(), ("LEFT",), ("RIGHT",), ("UP",), ("DOWN",)]
-            for buttons in [(), ("A",), ("B",), ("A", "B"), ("SELECT",)]]
-    # Turbo copies (A/B pressed every step instead of held), then START, go last, so stored paths of older runs keep
+def actions(turbo, console=CONSOLE):
+    # Every button except START, which pauses most games.
+    held = [console.button_mask(*direction, *buttons)
+            for direction in [(), *((name,) for name in DIRECTIONS)]
+            for buttons in console.WITH_A_DIRECTION]
+    # Turbo copies (the action buttons pressed every step instead of held), then START, go last, so stored paths of older runs keep
     # their meaning. START is never picked at random (see pickable); tries press it when the game idles (explorers).
-    return (held + [action | TURBO for action in held if action & TURBO_BUTTONS] if turbo else held) + [button_mask("START")]
+    return (held + [action | TURBO for action in held if action & console.button_mask(*console.ACTION)] if turbo else held) + [console.button_mask("START")]
 
 
 def pickable(buttons):

@@ -1,4 +1,4 @@
-"""A game that a save and load knocks off its course is refused (nes.first_drift)."""
+"""A game that a save and load knocks off its course is refused (go_explore.first_drift)."""
 import os
 
 import pytest
@@ -6,8 +6,8 @@ import pytest
 from test_core import GAMES, run
 
 DRIFT = """
-import game, nes, workers
-print(nes.first_drift(workers.emulator(), game.current().start_game(workers.emulator())))
+import game, go_explore, workers
+print(go_explore.first_drift(workers.emulator(), game.current().start_game(workers.emulator())))
 """
 
 EXPLORE_PROGRAM = """

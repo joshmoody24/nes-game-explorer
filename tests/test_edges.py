@@ -13,7 +13,7 @@ import facts
 import nes
 from archive import Archive
 from controls import FRAMES_PER_STEP
-from emulator import button_mask
+from controls import button_mask
 from explorers import Settings
 from moment import BUTTONS, PRESSES
 from places import arrival

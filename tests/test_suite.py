@@ -156,13 +156,28 @@ def test_mains_past_is_every_fork_of_plain_main_at_the_same_start_and_seconds():
     assert suite.pasts([fork | {"race": "now"}], [{"race": "from before roles"}, then, crossed, *others]) == [then]
 
 
+OLDEST_ARM = "89d6eb69"
+
+
+def names_in(code):
+    """Every name a module's code defines, imports or sets."""
+    return {name for node in ast.walk(ast.parse(code)) for name in (
+        [node.name] if isinstance(node, (ast.FunctionDef, ast.ClassDef)) else
+        [alias.asname or alias.name for alias in node.names] if isinstance(node, (ast.Import, ast.ImportFrom)) else
+        [node.id] if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store) else [])}
+
+
 @pytest.mark.parametrize("driver", ["suite_fork.py", "trial_fork.py", "marks.py", "starts.py", "asked.py"])
-def test_what_runs_beside_an_arms_code_imports_only_modules_older_code_has(driver):
-    """It finds them in the arm's checkout: an import of known_starts would have crashed every fork of a commit from before Dec 24."""
-    asked = [name for node in ast.walk(ast.parse((suite.HERE / driver).read_text()))
-             for name in ([alias.name for alias in node.names] if isinstance(node, ast.Import) else [node.module] if isinstance(node, ast.ImportFrom) else [])]
-    ours = {f"{name}.py" for name in asked if (suite.HERE / f"{name}.py").exists()}
-    assert ours <= set(suite.git("ls-tree", "--name-only", "89d6eb69").splitlines())
+def test_what_runs_beside_an_arms_code_asks_it_only_for_what_older_code_has(driver):
+    """It finds its modules and their names in the arm's checkout: one that came later would crash every fork of an older commit."""
+    nodes = list(ast.walk(ast.parse((suite.HERE / driver).read_text())))
+    whole = {alias.name for node in nodes if isinstance(node, ast.Import) for alias in node.names}
+    named = {(node.module, alias.name) for node in nodes if isinstance(node, ast.ImportFrom) for alias in node.names}
+    read = {(node.value.id, node.attr) for node in nodes if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id in whole}
+    ours = {name for name in whole | {module for module, _ in named} if (suite.HERE / f"{name}.py").exists()}
+    assert {f"{name}.py" for name in ours} <= set(suite.git("ls-tree", "--name-only", OLDEST_ARM).splitlines())
+    older = {name: names_in(suite.git("show", f"{OLDEST_ARM}:{name}.py")) for name in ours}
+    assert not [(module, name) for module, name in named | read if module in ours and name not in older[module]]
 
 
 def test_a_version_main_hardly_ever_passes_is_given_up_unless_somebody_passes_it():

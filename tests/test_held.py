@@ -11,7 +11,8 @@ import held
 from archive import Archive
 from held import ALL
 from controls import actions, pickable
-from emulator import TURBO, button_mask
+from controls import button_mask
+from emulator import TURBO
 from states import Store
 
 ENERGY, ICE, VARIA, MISSILES, TANKS, ROOM = "263", "4216&128", "4216&32", "4217", "4219&255", "4218&255"
