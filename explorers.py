@@ -211,13 +211,12 @@ def explore(emulator, rng, settings, known, experience, start, start_state, star
         state = emulator.save()
         memory = emulator.view(state)
         news.step(state)
-        if step:
-            # The game is waiting (a game-over or title screen) when exactly the same bytes (its timers) change step
-            # after step; in play the set keeps shifting. START is what such screens wait for, and in Metroid a game
-            # over's continue was the only way out of Ridley's lair for the lineages that beat him.
-            idle_steps = idle_steps + 1 if news.same else 0
-            pickups.step(emulator, state, step, news)
-            items.step(emulator, state, step, news.carrying(ITEM))
+        # The game is waiting (a game-over or title screen) when exactly the same bytes (its timers) change step
+        # after step; in play the set keeps shifting. START is what such screens wait for, and in Metroid a game
+        # over's continue was the only way out of Ridley's lair for the lineages that beat him.
+        idle_steps = idle_steps + 1 if news.same else 0
+        pickups.step(emulator, state, step, news)
+        items.step(emulator, state, step, news.carrying(ITEM))
         watched = watching(watched, GAME.watch(news.memory))
         for name, test in unmet.items():
             if test(news.memory):
