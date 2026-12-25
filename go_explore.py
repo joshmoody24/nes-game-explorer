@@ -16,11 +16,12 @@ import dataclasses
 import functools
 import hashlib
 
+import aim
 import facts
 import replay
 import replay_cache
 import served
-from choice import Choice
+from choice import Choice, Toward
 from finds import found_something, take_in
 from journal import Journal
 from routes import ROOT
@@ -243,6 +244,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--supplies-stay", action="store_true", help="temporary: a supply proven while it was on the hoard list (supplies.Evidence) stays on it when kept saves refill it more than half as often as they spend it, until trying it says otherwise")
     parser.add_argument("--item-age", action="store_true", help="temporary: to a save holding an item that nobody had brought to its room before, its place counts as found only then, not when anybody first stood there (choice.place_age)")
     parser.add_argument("--goals", action="store_true", help="temporary: at each chunk's start the run plans the cheapest way to a place somebody knows of and nobody has stood in, and lets the crowd play on, asks what a lock needs or walks it by trips (goals.py)")
+    parser.add_argument("--goal-share", action="store_true", help="temporary: one try in three begins at a save that can go on to the plan's cheapest goal, and places on the way also say whether a save holds what the way asks (aim.py)")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts")
     parser.add_argument("--keep-saves", type=int, default=KEEP_SAVES, help="live saves kept at most (Cap): past it, the least valuable are pruned during the run")
     parser.add_argument("--fork", action="store_true", help="a throwaway fork (suite.py): small facts, no checkpoints or furthest save")
@@ -733,6 +735,7 @@ class Policy:
     odd_tries: bool
     learn_skills: bool
     goals: bool
+    goal_share: bool
     keep_saves: int
     keep_rule: str = keep.RULE  # older runs pinned older rules (keep.rule_of)
 
@@ -810,7 +813,7 @@ def explore_chunk(explorer, args, run_dir):
     connection, emulator, run, resumed_run, start, archive = (explorer.connection, explorer.emulator, explorer.run, explorer.resumed_run,
                                                                explorer.start, explorer.archive)
     policy = policy_of(args)
-    learns = policy.learn_skills or policy.goals
+    learns = policy.learn_skills or policy.goals or policy.goal_share
     known_skills = facts.skills(connection, run) if learns else {}
     crowds_skills = lambda: learned_skills.together(known_skills) if policy.learn_skills else ""  # with --goals alone only trips and askings press them: the crowd plays as without
     settings = dataclasses.replace(explorer.settings, hoard_list=archive.hoard_list, skills=crowds_skills())
@@ -824,6 +827,11 @@ def explore_chunk(explorer, args, run_dir):
     archive.in_play = (noted or {}) | archive.in_play if probed else noted or archive.in_play
     archive.keep_rule = policy.keep_rule  # a fork's replay kept its source run's saves by that run's rule
     choice = Choice(archive, item_age=policy.item_age)
+    aimed = aim.aim_of(plan.of_run(connection, run, archive)) if policy.goal_share else None
+    toward = aimed and Toward(archive, aimed, policy.item_age)
+    if policy.goal_share:
+        settings = dataclasses.replace(settings, asked=aimed.asked() if aimed else "")
+        print(f"aim: {aimed and aimed.room}, {len(toward.drawable()) if aimed else 0} saves can go on", file=sys.stderr, flush=True)
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume), came_from=explorer.came_from)
     cap, forgetting = Cap(archive, policy), Forgetting(archive)
     cap.hold()
@@ -842,12 +850,20 @@ def explore_chunk(explorer, args, run_dir):
     # (start, try number, frames when chosen) per queued task
     queued = [deque() for _ in range(explorers.count)]
 
+    def kit_of(index):
+        """What a try on the way to the goal plays by: buttons its line may have lost, and before a lock the skills she learned."""
+        return {"odd_tries": True, "skills": learned_skills.together(known_skills) if toward.ahead(index).at_lock else settings.skills}
+
     def assign(worker_index):
-        index = choice.pick(rng)
+        nonlocal toward
+        towards = None
+        if toward and rng.random() < aim.SHARE and (towards := toward.pick(rng)) is None:
+            toward = None  # nobody can go on
+        index = choice.pick(rng) if towards is None else towards
         number = journal.choose()
         queued[worker_index].append((index, number, frames))
         explorers.send(worker_index, index, archive.state(index), archive.path_length(index), archive.places[index],
-                       archive.positions[index], archive.styles[index], archive.worker_log.updates, archive.anchor_log)
+                       archive.positions[index], archive.styles[index], archive.worker_log.updates, archive.anchor_log, **({} if towards is None else kit_of(index)))
 
     started = last_log = time.perf_counter()
     learned_at = -math.inf  # at once: a resumed archive's supplies are from the last chunk's list

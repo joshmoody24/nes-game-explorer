@@ -30,6 +30,7 @@ import shared_places
 import skills
 import workers
 
+import aim
 import game
 from places import room_of
 
@@ -61,11 +62,12 @@ class Settings:
     odd_tries: bool = False  # half the tries drop their line's habits: half of those hold one random button, half draw at even odds; a find still inherits the line's
     learn_skills: bool = False  # what spends a proven supply is learned (learned_skills.py), and tries may press it as one button (drawn_try)
     skills: str = ""  # the skills learned so far (skills.py)
+    asked: str = ""  # "x,y:thing>=least ..." (aim.Aim.asked): in that room a place also says which of them a save holds
     spared: str = ""  # skills that a trip never presses to their end: they spend what it is to bring
 
 HOARDED, ITEM = 1, 2  # the marks of bytes that explore asks its News about
 
-FOUND_IN_PLAY = ("hoard_list", "skills", "spared", "player_bytes", "player_y_screen", "player_x_scrolled")  # Settings a run finds by itself: no options
+FOUND_IN_PLAY = ("hoard_list", "skills", "asked", "spared", "player_bytes", "player_y_screen", "player_x_scrolled")  # Settings a run finds by itself: no options
 
 
 def place_of_state(emulator, state, settings):
@@ -231,6 +233,8 @@ def explore(emulator, rng, settings, known, experience, start, start_state, star
         if news.touched & HOARDED:
             held = GAME.holdings(memory, settings)
         place = GAME.place(camera.position, camera.scroll, memory, settings)
+        if settings.asked:
+            place = aim.with_needs_met(place, room_of(place), news.memory, settings.asked)
         length = start_path_length + step + 1
         new = place not in known and place not in found_places
         alike = GAME.copy_kind(memory, settings)
@@ -304,8 +308,8 @@ def worker(connection, settings, seed, index):
         if profile:
             profile.enable()
             done += 1
-        start, start_state, start_path_length, start_place, start_position, start_style, snapshot, updates, hoard_list, skills_known, anchor_updates = task
-        settings = dataclasses.replace(settings, hoard_list=hoard_list, skills=skills_known)
+        start, start_state, start_path_length, start_place, start_position, start_style, snapshot, updates, found, anchor_updates = task
+        settings = dataclasses.replace(settings, **found)
         if snapshot:  # the archive's log so far (shared_places), and from now on only what follows it
             known = shared_places.Known(snapshot)
         for place, visit in updates:
@@ -339,7 +343,7 @@ class Explorers:
         self._updates_sent = [0] * count
         self._anchors_sent = [0] * count
         self.count = count
-        self.hoard_list, self.skills = settings.hoard_list, settings.skills  # as every task tells its worker
+        self.hoard_list, self.skills, self.asked, self.odd_tries = settings.hoard_list, settings.skills, settings.asked, settings.odd_tries  # as every task tells its worker
         shared_places.remove_orphans(SNAPSHOTS)
         atexit.register(self._remove_snapshots)  # /dev/shm is memory: an explorer stopped mid-chunk mustn't leave them
         self._snapshots, self._unshared = {}, [False] * count  # snapshot number -> path
@@ -365,7 +369,7 @@ class Explorers:
         self._updates_sent = [len(updates)] * self.count
         self._unshared, self._shared_log = [True] * self.count, updates
 
-    def send(self, worker_index, start, start_state, start_path_length, start_place, start_position, start_style, updates, anchor_log=()):
+    def send(self, worker_index, start, start_state, start_path_length, start_place, start_position, start_style, updates, anchor_log=(), **other):
         """
         updates is the main process's append-only log of (place, Visit) updates: shared with the workers as a
         snapshot (shared_places), and what follows it UPDATES_PER_TASK at a time. A rebuilt log is a new list
@@ -382,7 +386,7 @@ class Explorers:
         batch = updates[sent:sent + UPDATES_PER_TASK]
         anchors = anchor_log[self._anchors_sent[worker_index]:]
         self._connections[worker_index].send((start, start_state, start_path_length, start_place, start_position, start_style, snapshot, batch,
-                                              self.hoard_list, self.skills, anchors))
+                                              dict(hoard_list=self.hoard_list, skills=self.skills, asked=self.asked, odd_tries=self.odd_tries) | other, anchors))
         self._updates_sent[worker_index] = sent + len(batch)
         self._anchors_sent[worker_index] += len(anchors)
 

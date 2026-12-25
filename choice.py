@@ -2,9 +2,12 @@
 Choice: which save a worker tries next, drawn from the archive's live saves by their weights().
 Choice reads the archive; the archive doesn't know about it.
 """
+import functools
+
 import numpy as np
 
 import game
+import hoard
 from column import Column
 from keep import Watcher
 from places import room_of
@@ -27,7 +30,9 @@ class Choice:
         WEIGHTS_REUSE choices while it grows under 1%."""
         size, rows, cumulative, uses = self.cached or (0, None, None, WEIGHTS_REUSE)
         if uses >= max(WEIGHTS_REUSE, size // 1000) or len(self.archive.places) > size * 1.01:
-            live = np.flatnonzero(self.archive.active.view())
+            live = self.drawable()
+            if not len(live):
+                return None
             if arrivals := self.archive.steps.arrivals:  # alone at their young places they'd be the most drawn of all: they are for trips to go on from
                 live = np.setdiff1d(live, list(arrivals))
             weights = self.weights(live)
@@ -41,6 +46,10 @@ class Choice:
         self.cached = (size, rows, cumulative, uses + 1)
         self.archive.chosen(index)
         return index
+
+    def drawable(self):
+        """The saves to draw from."""
+        return np.flatnonzero(self.archive.active.view())
 
     def weights(self, rows):
         """The worth of the live saves rows: rarely tried, one of few saves at its place, showing a rare look, at a young
@@ -59,6 +68,28 @@ class Choice:
     def place_shares(self, rows):
         """Each save's share of its place: equal among rows."""
         return 1 / sharing(self.archive.crowds.group_of.at(rows))
+
+
+class Toward(Choice):
+    """The same choice, among the saves that can go on to an aim.Aim alone: those at the nearest distance to go get a share, those at the next half of that, then a third."""
+
+    def __init__(self, archive, aim, item_age=False):
+        super().__init__(archive, item_age)
+        self.aim, asked = aim, {thing for ways in aim.ways.values() for way in ways for thing in way.needs}
+        self.columns = functools.lru_cache(maxsize=1)(lambda hoard_list: [(k, entry) for k, entry in enumerate(hoard.entries(hoard_list)) if entry in asked])
+
+    def ahead(self, i):
+        """The aim.Ahead of save i, None if it can't go on."""
+        held = self.archive.holdings[i]
+        return self.aim.ahead(self.archive.steps.stands.get(i), {entry: hoard.amount(entry, held[k]) for k, entry in self.columns(self.archive.hoard_list)})
+
+    def drawable(self):
+        return np.array([i for i in super().drawable().tolist() if self.ahead(i)], np.int64)
+
+    def weights(self, rows):
+        _, rank = np.unique([round(self.ahead(i).price) for i in rows.tolist()], return_inverse=True)
+        weights = super().weights(rows)
+        return weights / np.bincount(rank, weights)[rank] / (1 + rank)
 
 
 def sharing(numbers):
