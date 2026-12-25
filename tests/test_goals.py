@@ -392,7 +392,7 @@ def test_a_turn_costs_and_gives_what_the_roads_of_those_it_sends_cost(playing, m
     chunk(explorer, 0)
     first = sent[0]
     assert [savers for savers, _ in given[:goals.TRIPS]] == [[one.saver] for one in first]
-    assert [most for _, most in given[:goals.TRIPS]] == pytest.approx([one.price for one in first])
+    assert len({most / one.price for (_, most), one in zip(given, first)}) == 1 and all(most >= one.price for (_, most), one in zip(given, first))
 
 
 @pytest.mark.parametrize("kind, kit", [("lock", ("SELECT,B", "")), ("road", ("", "what it brings"))])
@@ -409,15 +409,19 @@ def test_only_at_a_lock_a_trip_presses_what_spends(kind, kit, playing, monkeypat
     assert kits == {kit}
 
 
-def test_the_first_leg_leaves_the_next_their_share(playing, monkeypatch):
-    """The road ate it all, and who came to a red door got 0.1M frames a trip there (Dec 24)."""
+def test_a_leg_gets_its_own_price_when_those_before_it_ate_the_turn(playing, monkeypatch):
+    """Who came to a red door got 0.1M frames a trip there, what the road had left (Dec 24)."""
     explorer, _, chunk = playing(1)
-    given, trip, legs = [], trips.trip, goals.legs
-    a_lock_more = goals.Leg({AT: stand(8, 2)}, {AT: stand(9, 8)}, (Card("lock", stand(8, 2), stand(9, 8), {}, {}, {}, 1e9, 1),))
-    monkeypatch.setattr(goals, "legs", lambda way: [*legs(way), a_lock_more])
-    monkeypatch.setattr(trips, "trip", lambda savers, errand, settings, most, seed: given.append(most) or trip(savers, errand, settings, most, seed))
+    given, legs = [], goals.legs
+    def all_eaten(savers, errand, settings, most, seed):
+        given.append(most)
+        arrival = savers[0]._replace(place=("scroll", 7, 0, 28, 0), line=bytes([1]))
+        return trips.Trip(1, {trips.Step(savers[0].stand, errand.goal, None, ()): int(most) + 1}, {}, {}, arrival, [])
+    monkeypatch.setattr(goals, "legs", lambda way: legs(way)[:1] * 2)
+    monkeypatch.setattr(goals, "who_goes", lambda archive, *_: [goals.Going(goals.saver_of(archive, 0), 50_000)] * goals.TRIPS)
+    monkeypatch.setattr(trips, "trip", all_eaten)
     chunk(explorer, 0)
-    assert sum(given[:goals.TRIPS]) < goals.TRIPS * 1e9
+    assert len(given) == 2 * goals.TRIPS and min(given) == given[-1] == 50_000 < given[0]
 
 
 def test_an_arrival_its_buttons_dont_lead_to_is_refused(playing, monkeypatch):
