@@ -8,6 +8,7 @@ better. The main process keeps an append-only log of (place, visit) updates: wor
 
 import atexit
 import dataclasses
+import functools
 from collections import deque
 import cProfile
 import os
@@ -61,9 +62,9 @@ class Settings:
     odd_tries: bool = False  # half the tries drop their line's habits: half of those hold one random button, half draw at even odds; a find still inherits the line's
     learn_skills: bool = False  # what spends a proven supply is learned (learned_skills.py), and tries may press it as one button (drawn_try)
     skills: str = ""  # the skills learned so far (skills.py)
-    lowered: tuple | None = None  # (a room, a byte whose value is part of every place there), for a trip that is to bring it down (fights.py); none in the run itself
+    levels: str = ""  # "x,y:byte ...": in that room of the run's map a place also says how low that byte is, so that who paid for a hit isn't pushed out by who holds more
 
-FOUND_IN_PLAY = ("hoard_list", "skills", "player_bytes", "player_y_screen", "player_x_scrolled", "lowered")  # Settings a run finds by itself: no options
+FOUND_IN_PLAY = ("hoard_list", "skills", "player_bytes", "player_y_screen", "player_x_scrolled")  # Settings a run finds by itself: no options
 
 
 def place_of_state(emulator, state, settings):
@@ -71,9 +72,17 @@ def place_of_state(emulator, state, settings):
     return scroll_place(emulator.scroll(state), settings.place_grain) + player_part(player_values(emulator.view(state), settings))
 
 
+@functools.lru_cache(maxsize=4)
+def level_bytes(levels):
+    """{room: its byte} of Settings.levels."""
+    pairs = (pair.split(":") for pair in levels.split())
+    return {("room", *map(int, room.split(","))): int(byte) for room, byte in pairs}
+
+
 def with_level(place, memory, settings):
-    """place, with what Settings.lowered adds to it."""
-    return place + (int(memory[settings.lowered[1]]),) if settings.lowered and room_of(place) == settings.lowered[0] else place
+    """place, with what Settings.levels adds to it."""
+    byte = level_bytes(settings.levels).get(room_of(place))
+    return place if byte is None else (*place, int(memory[byte]))
 
 
 @dataclass

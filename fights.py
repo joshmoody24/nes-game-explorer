@@ -23,7 +23,7 @@ def bring_down(savers, byte, won, settings, most, seed):
     lowest: a new low is tried until it has had as much as the others, so a line that can't win holds up nobody for long.
     """
     room = room_of(savers[0].place)
-    rng, settings = np.random.default_rng(seed), dataclasses.replace(settings, lowered=(room, byte), odd_tries=True)
+    rng, settings = np.random.default_rng(seed), dataclasses.replace(settings, levels=f"{room[1]},{room[2]}:{byte}", odd_tries=True)
     emulator = workers.emulator()
     world = trips.World([saver._replace(place=with_level(saver.place, emulator.memory(saver.state), settings)) for saver in savers], settings)
     archive, spent, acquired = world.archive, Counter(), set()
