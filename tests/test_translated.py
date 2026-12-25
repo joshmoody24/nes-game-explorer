@@ -105,6 +105,13 @@ def test_a_file_made_here_is_found_and_made_once(tiny_rom, tmp_path):
     assert (after.stdout, after.stderr) == ("True\n", "")
 
 
+def test_nothing_is_made_for_a_core_that_cannot_play_it(tiny_rom, tmp_path):
+    here = {"EXPLORER_HOME": str(tmp_path), "QUICKNES_CORE": os.environ["STOCK_QUICKNES_CORE"]}
+    subprocess.run([sys.executable, "-m", "translated.build", str(tiny_rom)], env=os.environ | here, check=True)
+    assert not (tmp_path / "translated").exists()
+    assert run(OPEN, tiny_rom, **here).stdout == "False\n"
+
+
 def test_another_rom_core_or_generator_names_another_file(tmp_path, monkeypatch):
     files = [tmp_path / name for name in ("rom", "core", "generator")]
     for file in files:

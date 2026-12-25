@@ -89,4 +89,8 @@ def made(rom):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("rom", nargs="?", default=game.current().rom)
-    made(parser.parse_args().rom)
+    rom = parser.parse_args().rom
+    if translated.plays_it(ctypes.CDLL(os.environ["QUICKNES_CORE"])):
+        made(rom)
+    else:
+        print(f"{rom} isn't translated: this core couldn't play it", flush=True)

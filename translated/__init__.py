@@ -24,9 +24,14 @@ def file_of(rom, core):
     return FOLDER / f"{Path(rom).stem}-{made_from.hexdigest()[:16]}.so"
 
 
+def plays_it(library):
+    """Whether a core knows translated code: the stock one doesn't, nor another console's."""
+    return hasattr(library, "retro_use_pieces")
+
+
 def use(library, core, rom, path=None):
     """Gives a core, before it loads the ROM, the ROM's translated code (path, or the file made here), or none. Returns whether it got any."""
-    if not hasattr(library, "retro_use_pieces"):  # the stock core, or another console's
+    if not plays_it(library):
         return False
     path = path or file_of(rom, core)
     there = path.exists()
