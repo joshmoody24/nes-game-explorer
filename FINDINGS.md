@@ -14348,7 +14348,7 @@ Asked because 5 missiles, lent without the energy to stand at a red door, got 3 
 ## The tiny game on a console that isn't an NES: the explorer wins 5 of 5, after two mends (Dec 24; tag: first look; branch second-console, `console.py`)
 - **The console:** made up; 64 bytes of memory (39 used), six buttons, a 128 x 120 picture, no scroll, no sprites to read. Same rules, rooms and button line as the NES version. First boss 1 shot, second 2, 4 cores, 60M frames at most.
 - **Break 1: no camera.** Only the scroll registers told rooms apart, so all twelve fell on one screen: 0 of 3 seeds in 32M frames, with break 2 mended. Mend (`reckoning.Flips`): when the picture changes and the player's bytes leap, the camera gains what they lost. Along the written line each of the twelve rooms then had one spot of its own.
-- **Break 2: no win was ever seen.** An ending counted only if the game changed more than 4 bytes by itself, a count from Metroid's 10 KB; here a whole ending changes 4. Now any change in memory with another picture will do.
+- **Break 2: no win was ever seen.** An ending counted only if the game changed more than 4 bytes by itself, a count from Metroid's 10 KB; here a whole ending changes 4. Now each console says how many bytes a hung game may still change (`HUNG_CHANGES`: the NES 4, as before, the pocket 0). These runs were played while any change counted, which for the pocket is the same.
 - **Held without a change:** finding the player's bytes (x and y, right), items (the boots and the dead bosses, nothing else), supplies, resuming, the winning line.
 
 | | won | frames | seconds |

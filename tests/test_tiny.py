@@ -71,7 +71,7 @@ def test_an_ending_moves_its_memory_and_its_picture(memory_moves, picture_moves)
 
         def run(self, buttons, frames, picture=False):
             self.frames += frames
-        memory = lambda self: np.array([self.frames * memory_moves, 0])
+        memory = lambda self: np.full(8, self.frames * memory_moves)  # more bytes than a hung game may still change
         picture = lambda self: np.array([self.frames * picture_moves])
     assert listening.moves_by_itself(Waiting(), None, 10) == (memory_moves and picture_moves)
 
