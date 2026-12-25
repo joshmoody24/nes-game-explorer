@@ -14562,6 +14562,15 @@ Checked the night's claims, notes and branches; not the suite, replays or most c
 - **Price on P1 985M:** 21,850 live saves with the last mend, 20,030 the old way, 16,407 with no lasting changes counted.
 - **Not played yet:** real Metroid told nothing.
 
-## Goals as a share of the tries: weaker than the first look (Dec 25, 07:30; tag: first look, going on; ~/metroid-work/goal-list e07277dd)
-- **Statues, goal told, own map:** in Tourian in 2 of 4 runs within 60M (goal-share's fixed third: 3 of 3 with a typed last step); 0 of 5 without the share towards them.
-- **Red door, action told:** with the share passed in 1 of 2 seeds, without it in 1 of 2, at the same time (by 175M). The share isn't shown to help there. Goals got 5 to 15% of the tries, not a third.
+## Goals: always a third of the tries helps, judged by clocks it doesn't (Dec 25, morning; tag: first look, marks first, 3 seeds an arm; P1 583M is the start it was tuned on; ~/metroid-work/goal-list, branch goal-list 40137a79, switched off)
+Frames until somebody alive stood behind the goal's own red door (looked at every 25M; the door's action told to every arm):
+| arm | seeds 1, 2, 3 |
+|---|---|
+| one goal told, always a third of the tries | 75M, 75M, 75M |
+| the same, the crowd alone picks | not in 150M, 150M, 125M |
+| as built: goals and crowd judged by one clock | none in 100M to 200M |
+| the same, the crowd alone picks | none in 100M to 200M |
+- **As built the goals got 3 to 19%, not a third,** and asking ate 34M to 75M of the frames. Which of the two costs more wasn't taken apart.
+- **Giving up:** an impossible goal ends at 7 to 18% (mark 5%), from 27%.
+- **Statues, goal told, the run's own map:** in Tourian in 3 of 6 seeds, rooms by dice 0 of 7; the mark (more than half) was just missed.
+- **Wrong before:** the first report of a red door opened "told nothing" with 61 live saves behind it watched another door than the goal's own. It doesn't show that the goals opened anything.
