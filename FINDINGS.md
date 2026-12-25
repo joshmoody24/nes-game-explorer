@@ -14400,3 +14400,7 @@ Asked because 5 missiles, lent without the energy to stand at a red door, got 3 
 - **Little game, nothing told:** boss 2 at full health in 12 of 12 runs the same way, plain 0 of 3; boss 1, behind a door that eats 5 shots, 1 of 12 (~/metroid-work/boss-goal). No placebo there yet.
 - **Judging supplies beside the search: dropped.** 1.08x and 1.02x in 3.5-minute runs, 1.10x was the mark. The 1.5x came from one-minute forks.
 - **Step code in Rust:** little game 1.25x, Metroid 1.10x, new ahead in 8 of 8 pairs, same play. **Translated core:** 1.7x with 8 workers, 1.27x with 18, where the main process is 94% busy.
+
+## Kraid killed in 3 of 3 fresh seeds by the dreamt byte, she walks out each time; today's rules and a placebo 0 of 3 (Dec 24, 22:26; tag: repeated, marks first; N1's own weak saves in his room, nothing lent, tries kept to his room, 40M frames an arm; ~/metroid-work/real-kill)
+- Killed at 13.3M, 11.6M and 22.9M frames, out alive with 12 or 13 energy. Never below 81 health by today's rules, 55 by the placebo byte.
+- The byte and the room came from the blind dream search; in that room a place also says how low the byte is. What makes her strong was from the answer key in the dream, not in the fight. Whether a line with 12 energy lives on isn't known.
