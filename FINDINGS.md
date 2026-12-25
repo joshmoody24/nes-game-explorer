@@ -14636,3 +14636,8 @@ Read main's commits since Dec 23, the runs' steering code and the day's notes; p
 3. **"Told nothing" holds for bytes and rooms, not for tuning:** the dream's 60 passes, its 5 s check and its half of strong copies were set in Metroid's boss rooms. Added to whole-run/MARKS.md's list, with the keep rule, the supply odds and the item list's cut-offs. The four switches had never been played together from N1.
 4. **Weak spots of the simple design:** nothing keeps wounded bosses; "up" and "down" apart, though Kraid needed both; crossing out after 120 tries may drop the true door (it took 310 to 3,900); the first test gives her the room.
 5. **Main should stop** starting so many big agents at once, writing milestones from one seed, and adding rules to a helped run.
+
+## Code review (Dec 25, 13:23)
+Read: main since 6eaced9e (four commits) and the branch tidy-1 before it lands. Played small: tidy-1 against main, 6,000 tries with five switches on and 1,500 with them off: the same facts.
+- **One fault on main, being mended on tidy-1 (seen by reading both versions, and by calling both in turn):** a run whose settings pin code from before 3bf4a2e4 is refused as "older than the code it last ran": today's run.py notes the commit's whole name and hands over to the pinned one, which compares its short name with it. `code_rollback` gets past it until then. No run playing now is hit.
+- **tidy-1's boundary test missed packages:** the core still reached a tool through `translated/`. Being mended.
