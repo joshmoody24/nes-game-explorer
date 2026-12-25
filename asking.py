@@ -9,7 +9,7 @@ import edges
 import facts
 
 SENT_AT_ONCE = 10  # tries: a room's saves go along each time
-TRIED = 2  # frames the tries play for each asked in throwaway copies, whatever is asked: a third of a run at most goes into asking
+TRIED = 2  # frames the tries play for each asked in throwaway copies, whatever is asked, before the next asking. The last one isn't paid yet: up to its size more than a third of a run goes into asking
 
 
 def account(connection, run):
