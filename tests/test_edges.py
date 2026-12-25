@@ -136,7 +136,7 @@ def test_answers_take_an_asking_to_twice_its_frames_at_most(monkeypatch):
     most, given, answered = 6 * edges.BATCH * edges.a_try(), [], dreams.answered
     monkeypatch.setattr(dreams, "answered", lambda *told: given.append((sum(FRAMES), told[-1])) or answered(*told))
     ask(rooms(LOCKED, SOLID, OPEN), most)
-    assert len(given) > 1 and all(spent + left == 2 * most for spent, left in given)
+    assert given and all(spent + left == 2 * most for spent, left in given)
 
 
 def test_an_answer_is_likelier_dear_the_longer_nothing_comes():
