@@ -108,7 +108,7 @@ def weaknesses(known, seed, asked):
         falls, rises = falls + fell, rises + rose
         still &= ~(emulator.memory() ^ known.value)
     memories = np.stack([emulator.memory(copy).copy() for copy in copies])
-    candidates = np.flatnonzero((falls > rises) & (memories > 1).any(0))  # not "never rises": Kraid's did in 3 tries of 100, as another thing took his place in memory, and he was never named
+    candidates = np.flatnonzero((falls > 2 * rises) & (memories > 1).any(0))  # Kraid's fell in 23 tries of 200 and rose in 6: with "never rises" he was never named. Where she stands rises as often as it falls; set low, it puts her outside the map
     found = {}  # (byte, kind of copy) -> a Weakness, or None: it didn't win alone
     for _ in range(PASSES if len(candidates) else 0):
         for group in np.array_split(luck.permutation(candidates), max(1, round(len(candidates) / TOGETHER))):
