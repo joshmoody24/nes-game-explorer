@@ -3,6 +3,7 @@ Dead reckoning: where the camera is in the world, from the picture chip's scroll
 screen shows where the camera settles or stops is held against the looks seen before (recognise).
 """
 from collections import ChainMap
+import math
 
 import game
 from nes import BLOCK, SCREEN_SIZE
@@ -100,10 +101,25 @@ class Reckoning:
         if not self._lost:
             self._lost, self._lost_at, self.sure = True, self.position, False
 
+    reads = ()  # the bytes of memory it goes by
+
+    @property
+    def patience(self):
+        """How many steps in a row that change nothing it reads it need not be told of one by one (stood)."""
+        if self._settling:
+            return self._settling - 1
+        return GAME.settle_steps - 1 - self._still if self._still < GAME.settle_steps else math.inf
+
+    def stood(self, steps):
+        """So many steps, within its patience, changed nothing it reads."""
+        self._steps += steps
+        self._still += steps
+        self._settling = max(self._settling - steps, 0)
+
     def step(self, state):
         self._steps += 1
         before, scroll = self.scroll, self.emulator.scroll(state)
-        if scroll == before and not self._settling and self._still >= GAME.settle_steps:  # most steps: it stood, and stands
+        if scroll == before and self.patience == math.inf:  # most steps: it stood, and stands
             return
         settled = self._settling == 1
         if scroll != before:
@@ -134,7 +150,7 @@ class Flips(Reckoning):
 
     def __init__(self, emulator, state, position, anchors, player):
         super().__init__(emulator, state, position, anchors)
-        self._player = player
+        self._player = self.reads = player
         self._stands, self._shown = self._seen(state)
 
     def _seen(self, state):

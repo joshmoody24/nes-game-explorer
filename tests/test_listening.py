@@ -9,6 +9,7 @@ import listening
 import news
 import workers
 from controls import FRAMES_PER_STEP, actions
+from emulator import switched_on
 from listening import GAME, Experience, ItemsInPlay, Pickups
 from shared_places import Known
 
@@ -60,12 +61,13 @@ def tried(steps, **options):
 
 @pytest.mark.parametrize("waits", [True, False])
 def test_start_is_pressed_once_the_same_bytes_have_changed_for_long(monkeypatch, waits):
-    step = news.News.step
+    play = news.News.play
 
-    def waiting(self, state):
-        step(self, state)
-        self.same = waits
-    monkeypatch.setattr(news.News, "step", waiting)
+    def waiting(self, pressed, *until):
+        before, played = self.repeats, play(self, pressed[:1], *until)
+        self.repeats = before + 1 if waits else 0
+        return played
+    monkeypatch.setattr(news.News, "play", waiting)
     monkeypatch.setattr(explorers, "beaten_at_end", lambda *_: (False, 0))
     pressed = tried(GAME.idle_steps + 1).actions
     assert pressed == bytes([0] * GAME.idle_steps + [len(actions(True)) - 1 if waits else 0])
@@ -96,3 +98,22 @@ def test_a_find_holds_what_its_own_state_does_and_only_an_items_changes_are_judg
     assert finds and max(length for _, length, *_ in finds) > 1
     assert all(held == GAME.holdings(emulator.view(state), explorers.Settings(hoard_list=hoard_list)) for state, _, held, _ in finds)
     assert told == [[]] + [[clock] if item else []] * 29  # before the first step's memory there was none to compare
+
+
+@pytest.mark.parametrize("options", [{}, {"player_bytes": "782,781", "hoard_list": "263+,800,4215&1,4215&2,4216,4231&8"}])
+def test_a_try_played_on_finds_what_one_stopped_at_every_step_finds(monkeypatch, options):
+    play, settings = news.News.play, explorers.Settings(**options)
+    emulator = switched_on(explorers.ROM)
+    start = open("cache/after-kraid-honest.state", "rb").read()
+
+    def found():
+        experience, anchors, asked = Experience(), {}, []
+        monkeypatch.setattr(news.News, "play", lambda self, pressed, *until: asked.append(len(pressed)) or play(self, pressed[:1] if stopped else pressed, *until))
+        segments = [explorers.explore(emulator, np.random.default_rng(seed), settings, Known(), experience, 0, start, 0,
+                                      explorers.place_of_state(emulator, start, settings), emulator.scroll(start), None, anchors) for seed in range(12)]
+        return [repr(vars(segment)) for segment in segments], len(asked)
+    stopped = True
+    one_by_one, stops = found()
+    stopped = False
+    played_on, fewer = found()
+    assert played_on == one_by_one and fewer < 0.8 * stops

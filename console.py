@@ -8,7 +8,7 @@ Which console a game is for: its ROM file's ending says. A console's module answ
     WITH_A_DIRECTION  what random play presses together with each direction, and with none
     SCROLLS           whether the picture chip says where the camera is
     HUNG_CHANGES      how many bytes a game that hangs may still change (its clocks): more, and it goes on by itself
-    Layout            where things lie in a save state: memory, scroll, tiles, look
+    Layout            where things lie in a save state: memory, scroll, tiles, look; camera: the piece outside the memory that tells the camera moved
     sprite_look       what moves on screen, as one number (0: it can't be told)
 """
 import importlib

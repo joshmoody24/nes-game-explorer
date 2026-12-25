@@ -17,6 +17,7 @@ button_mask = functools.partial(console.mask_of, BUTTONS)
 
 class Layout:
     memory = slice(0, MEMORY), slice(0, 0)
+    camera = slice(MEMORY, MEMORY + TILES)  # all that look reads
 
     def __init__(self, state):
         pass
@@ -25,7 +26,7 @@ class Layout:
         return 0, 0
 
     def look(self, state, scroll):
-        return zlib.crc32(state[MEMORY:MEMORY + TILES])
+        return zlib.crc32(state[self.camera])
 
 
 def sprite_look(memory):

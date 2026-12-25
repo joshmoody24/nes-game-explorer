@@ -25,7 +25,7 @@ from emulator import TURBO, switched_on
 import hoard
 import game_position
 from keep import Visit, beats
-from listening import Experience, ItemsInPlay, Pickups, Refills, beaten_at_end, presses_start
+from listening import HOARDED, ITEM, READ, Experience, ItemsInPlay, Pickups, Refills, beaten_at_end, presses_start
 from nes import player_part, player_values, position_of, scroll_place
 import shared_places
 import skills
@@ -63,8 +63,6 @@ class Settings:
     learn_skills: bool = False  # what spends a proven supply is learned (learned_skills.py), and tries may press it as one button (drawn_try)
     skills: str = ""  # the skills learned so far (skills.py)
     spared: str = ""  # skills that a trip never presses to their end: they spend what it is to bring
-
-HOARDED, ITEM = 1, 2  # the marks of bytes that explore asks its News about
 
 FOUND_IN_PLAY = ("hoard_list", "skills", "spared", "player_bytes", "player_y_screen", "player_x_scrolled")  # Settings a run finds by itself: no options
 
@@ -156,10 +154,12 @@ def held_and_drawn(rng, odds, button, stay, known=()):
     """A button at each step: the last one again with chance stay, else one drawn by odds. With skills known, half of the buttons drawn carry one, which is
     pressed again and again for as long as the button is held, each time to its end."""
     drawn = lambda: known[rng.integers(len(known))] if known and rng.random() < 0.5 else None
+    up_to = np.cumsum(odds)
+    up_to /= up_to[-1]  # drawn as rng.choice(len(odds), p=odds) does, which takes ten times as long
     skill, memory = drawn(), (yield)
     while True:
         if rng.random() > stay:
-            button, skill = rng.choice(len(odds), p=odds), drawn()
+            button, skill = int(up_to.searchsorted(rng.random(), side="right")), drawn()
         for press in skills.pressed(skill, button, memory) if skill else (button,):
             memory = yield press
 
@@ -181,7 +181,7 @@ def explore(emulator, rng, settings, known, experience, start, start_state, star
     emulator.load(start_state)
     start_memory = emulator.memory(start_state)
     pickups, items = Pickups(), ItemsInPlay()
-    news = experience.begin(emulator, start_state, [{hoard.byte(e) for e in hoard.entries(settings.hoard_list)}, hoard.items_listed(settings.hoard_list)])
+    news, noting = experience.begin(emulator, start_state, {hoard.byte(e) for e in hoard.entries(settings.hoard_list)}, hoard.items_listed(settings.hoard_list))
     refills = Refills(GAME.holdings(start_memory, settings), settings.hoard_list)
     watched = watching({}, GAME.watch(start_memory))
     unmet = {name: test for name, test in GAME.milestones.items() if not test(start_memory)}  # met already: not this try's
@@ -197,44 +197,48 @@ def explore(emulator, rng, settings, known, experience, start, start_state, star
     style = inherited + rng.normal(0, GAME.style_mutation, choices)
     steps, presses = drawn_try(rng, odds_of(style), settings) if told is None else told_try(told)
     stale = 0
-    idle_steps = 0
     assert start_position is not None or settings.place_grain == 1, "only a BLOCK-wide place stands for an exact position (--place-grain)"
     position = start_position if start_position is not None else position_of(start_place, emulator.scroll(start_state))
     camera = game_position.followed(settings, emulator, start_state, position, anchors)
+    noting.note(camera.reads)
     pressed, spared = bytearray(), skills.read(settings.spared)
-    for step in range(steps):
-        press = skills.spared(spared, presses.send(news.memory), pressed, news.memory)
-        if idle_steps >= GAME.idle_steps and presses_start(idle_steps, pickups.waiting, step - pickups.frozen_since):  # see the idle check below
-            press = len(buttons) - 1
-            camera.lose()
-            idle_steps, pickups.waiting = 0, []
-        emulator.run(buttons[press], FRAMES_PER_STEP)
-        pressed.append(press)
-        state = emulator.save()
-        memory = emulator.view(state)
-        news.step(state)
+    by_memory = settings.skills or settings.spared  # what is pressed next: else a try's buttons are known before it starts
+    step, patience = -1, 0  # patience: how many more steps, changing nothing any rule read, would leave all of this as it is, but for the counts
+    while step + 1 < steps:
+        while len(pressed) < (step + 2 if by_memory else steps):
+            pressed.append(skills.spared(spared, presses.send(news.memory), pressed, news.memory))
         # The game is waiting (a game-over or title screen) when exactly the same bytes (its timers) change step
         # after step; in play the set keeps shifting. START is what such screens wait for, and in Metroid a game
         # over's continue was the only way out of Ridley's lair for the lineages that beat him.
-        idle_steps = idle_steps + 1 if news.same else 0
+        if presses_start(news.repeats, pickups.waiting, step + 1 - pickups.frozen_since):
+            pressed[step + 1] = len(buttons) - 1
+            camera.lose()
+            news.forget_repeats()
+            pickups.waiting, patience = [], 0
+        taken, state = news.play(pressed[step + 1:min(step + 2 + patience, steps)], HOARDED | ITEM | READ, GAME.idle_steps)
+        step += taken
+        stale += taken - 1
+        camera.stood(taken - 1)
+        memory = emulator.view(state)
         pickups.step(emulator, state, step, news)
         items.step(emulator, state, step, news.carrying(ITEM))
-        watched = watching(watched, GAME.watch(news.memory))
-        for name, test in unmet.items():
-            if test(news.memory):
-                holding.setdefault(name, (step, state))
-            elif name in holding:
-                since, at = holding.pop(name)
-                broken[name] = max(broken.get(name, (0, None, 0, None)), (since, at, step - since, None), key=lambda held: held[2])
-        # Tries play on through a game over: dying can be a strategy (a continue refills energy and keeps items).
-        died = died or GAME.game_over(memory)
+        if news.touched & READ:
+            watched = watching(watched, GAME.watch(noting))
+            for name, test in unmet.items():
+                if test(noting):
+                    holding.setdefault(name, (step, state))
+                elif name in holding:
+                    since, at = holding.pop(name)
+                    broken[name] = max(broken.get(name, (0, None, 0, None)), (since, at, step - since, None), key=lambda held: held[2])
+            # Tries play on through a game over: dying can be a strategy (a continue refills energy and keeps items).
+            died = died or bool(GAME.game_over(noting))
         camera.step(state)
         if news.touched & HOARDED:
             held = GAME.holdings(memory, settings)
-        place = GAME.place(camera.position, camera.scroll, memory, settings)
+        place = GAME.place(camera.position, camera.scroll, noting, settings)
         length = start_path_length + step + 1
         new = place not in known and place not in found_places
-        alike = GAME.copy_kind(memory, settings)
+        alike = GAME.copy_kind(noting, settings)
         # Judged already on an earlier step: what beat that visit, or that visit itself, beats this longer path to the same.
         if camera.sure and (place, alike, held) != judged and refills.hold(emulator, state, held, settings):
             judged = place, alike, held
@@ -245,6 +249,9 @@ def explore(emulator, rng, settings, known, experience, start, start_state, star
             stale = 0
         else:
             stale += 1
+        settled = (not by_memory and not pickups.busy and not items.busy and (not camera.sure or judged == (place, alike, held))
+                   and (not new or place in found_places))
+        patience = camera.patience if settled else 0
     pickups.end(emulator, state, step)
     won, frames = beaten_at_end(emulator, state, room_of(place), news.count if step else None, died, experience)
     if won:

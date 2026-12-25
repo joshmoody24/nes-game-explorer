@@ -6,14 +6,15 @@ import functools
 
 import numpy as np
 
-from controls import CONSOLE, FRAMES_PER_STEP, button_mask
+from controls import CONSOLE, FRAMES_PER_STEP, actions, button_mask
 import game
 import hoard
-from news import News, brings
+from news import News, Noting, brings
 
 GAME = game.current()
 
 PROBE_FRAMES = 2 * GAME.frozen_steps * FRAMES_PER_STEP  # what one probe_input costs
+HOARDED, ITEM, READ = 1, 2, 4  # the marks of bytes a try asks its News about; READ: some rule read it (news.Noting)
 SETTLE_FRAMES = GAME.settle_steps * FRAMES_PER_STEP
 NOTHING_SEEN = (0, 0)  # a value of 0 brings nothing: gen13's 1392 = 0 (a byte back at 0 when its freeze ended) was "acquired"
 
@@ -30,15 +31,19 @@ class Experience:
 
     def __init__(self):
         self.news = None  # what its steps changed, and every value its memory held
+        self.noting = None  # its memory, for rules that need asking again only once a byte they read has changed
         # Rooms where a try ended ignoring input and the game listened again (an elevator, a jingle): beaten isn't checked there
         # again. Checking every quiet try end cost 27-36% of the time from saves near an elevator or a pickup.
         self.waits_end = set()
 
-    def begin(self, emulator, state, marked):
-        """The worker's News, at the start of a try from state (News.begin)."""
-        self.news = self.news or News(emulator)
-        self.news.begin(state, marked)
-        return self.news
+    def begin(self, emulator, state, hoarded, items):
+        """The worker's News and its Noting, at the start of a try from state (News.begin)."""
+        if not self.news:
+            self.news = News(emulator)
+            self.news.plays(emulator, actions(True), FRAMES_PER_STEP)
+            self.noting = Noting(self.news, READ)
+        self.news.begin(state, [hoarded, items, self.noting.read])
+        return self.news, self.noting
 
 
 def watched_freeze(waiting, frozen_since, frozen_at, step, frozen_now, candidates, memory):
@@ -168,6 +173,11 @@ class Pickups:
         self.acquired, self.waiting, self.frozen_at, self.frozen_since, self.probe_frames = [], [], 0, 0, 0
         self.rose = {}  # of the last GAME.rise_steps steps, those that brought new values -> the bytes
 
+    @property
+    def busy(self):
+        """Whether it has to see every step."""
+        return bool(self.rose or self.waiting)
+
     def step(self, emulator, state, step, news):
         # A pickup's own steps are loud (83-131 bytes changed, two steps at the missiles'): the freeze shows after.
         if len(news.rose):
@@ -208,6 +218,10 @@ class ItemsInPlay:
 
     def __init__(self):
         self.unexplained, self.in_play, self.probe_frames = {}, set(), 0  # item byte -> step it changed with no freeze seen since
+
+    @property
+    def busy(self):
+        return bool(self.unexplained)
 
     def step(self, emulator, state, step, changed):
         """changed: the item bytes that did."""

@@ -49,6 +49,7 @@ class Layout:
         whole = lambda tag: slice(blocks[tag][0], sum(blocks[tag]))
         self.memory = whole("LRAM"), whole("SRAM")  # the core exposes the first alone ($0000-$07FF, then $6000-$7FFF)
         self._nametable, self._ppu_start = whole("NTAB"), blocks["PPUR"][0]
+        self.camera = slice(self._ppu_start + 8, self._ppu_start + 11)  # all that scroll reads
 
     def nametable(self, state):
         """The background tile layout (2 KB)."""

@@ -10,6 +10,7 @@ level): the layer bytes tell them apart.
 import dataclasses
 import functools
 import itertools
+import math
 import json
 import operator
 import zlib
@@ -146,12 +147,21 @@ class Follower:
         self._across, self._down = _remembered(model)
         parts = [*map(_bytes_of, model.axes), model.layer, player]
         ends = np.cumsum([1, *map(len, parts)]).tolist()
+        self.reads = np.concatenate(parts).astype(int).tolist()
         self._parts = tuple(itertools.starmap(slice, itertools.pairwise(ends)))
-        self._held = operator.itemgetter(0, *emulator.state_offsets(np.concatenate(parts).astype(int)).tolist())  # with the state's first byte: a tuple even of one
+        self._held = operator.itemgetter(0, *emulator.state_offsets(self.reads).tolist())  # with the state's first byte: a tuple even of one
         held, (_, _, layer, stands) = self._held(state), self._parts
         self._arrived, self._layer, self._stands = True, held[layer], held[stands]
         self._steps, self._lost_at = -1, None
         self.step(state)
+
+    @property
+    def patience(self):
+        """As Reckoning's. Without bytes for where the player stands, he has arrived a step after the layer changed."""
+        return math.inf if self._arrived or self._stands else 0
+
+    def stood(self, steps):
+        self._steps += steps
 
     def lose(self):
         """The game waited (a game over, a title screen, a menu). Its bytes go on saying where the try is."""

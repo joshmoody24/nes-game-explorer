@@ -36,13 +36,13 @@ class Plain:
 
 
 def told(news_):
-    return news_.count, news_.changed.tolist(), list(news_.rose), news_.same, news_.touched
+    return news_.count, news_.changed.tolist(), list(news_.rose), news_.repeats > 0, news_.touched
 
 
 @pytest.mark.parametrize("pieces, size", [((slice(37, 37 + 2048), slice(3000, 3000 + 8192)), 12000), ((slice(0, 64), slice(0, 0)), 100), ((slice(5, 6), slice(6, 77)), 80)])
 def test_every_step_is_told_as_a_plain_reading_tells_it(pieces, size):
     rng = np.random.default_rng(size)
-    worker, plain = news.News(SimpleNamespace(layout=SimpleNamespace(memory=pieces), state_size=size)), Plain()
+    worker, plain = news.News(SimpleNamespace(layout=SimpleNamespace(memory=pieces, camera=slice(0, 3)), state_size=size)), Plain()
     memory_of = lambda state: np.concatenate([np.frombuffer(state, np.uint8)[piece] for piece in pieces])
     length = len(memory_of(bytes(size)))
     for try_ in range(12):
@@ -86,3 +86,16 @@ def test_a_library_built_from_another_news_rs_is_refused(monkeypatch):
         importlib.reload(news)
     monkeypatch.undo()
     importlib.reload(news)
+
+
+def test_what_a_rule_reads_is_marked_and_stays_so_in_later_tries():
+    worker = news.News(SimpleNamespace(layout=SimpleNamespace(memory=(slice(0, 50), slice(0, 0)), camera=slice(50, 53)), state_size=60))
+    worker.begin(bytes(range(60)))
+    noting = news.Noting(worker, 4)
+    assert (noting[7], noting[-1], noting[3:5].tolist(), noting.take([9, 9, 11]).tolist()) == (7, 49, [3, 4], [9, 9, 11])
+    assert noting.read == {7, 49, 3, 4, 9, 11}
+    for byte, asked in ((8, False), (7, True), (49, True)):
+        worker.begin(bytes(60), [(), (), noting.read])
+        worker.step(bytes(60))
+        worker.step(bytes(k == byte for k in range(60)))
+        assert worker.changed.tolist() == [byte] and bool(worker.touched & 4) == asked

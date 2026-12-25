@@ -1,5 +1,6 @@
 """The buttons an explorer can press, and how long each press is held."""
 
+import functools
 import os
 
 from emulator import TURBO
@@ -13,6 +14,7 @@ TURBO_BUTTONS = button_mask(*CONSOLE.ACTION)
 FRAMES_PER_STEP = 4
 
 
+@functools.cache
 def actions(turbo, console=CONSOLE):
     # Every button except START, which pauses most games.
     held = [console.button_mask(*direction, *buttons)

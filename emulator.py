@@ -152,18 +152,32 @@ class Emulator:
         if data:
             self._last_frame = (ctypes.string_at(data, height * pitch), width, height, pitch)
 
+    def holds(self, buttons, frames):
+        """What run holds, and for how many of the frames; then what for the others."""
+        if not buttons & TURBO:
+            return (0, 0), (buttons, frames)
+        held = buttons & ~TURBO
+        return (held, frames // 2), (held & ~self._turbo_buttons, frames - frames // 2)
+
+    def calls(self):
+        """For code that plays without coming back here (news.rs's Player): the shim's loop, the core's frame and its save, and where a save goes (saved)."""
+        self._check_game()
+        address = lambda function: ctypes.cast(function, ctypes.c_void_p)
+        return address(self._shim.shim_run), self._retro_run, address(self._core.retro_serialize), ctypes.addressof(self._state_buffer), self.state_size
+
+    def saved(self):
+        """The last state saved."""
+        return self._state_buffer.raw
+
     def run(self, buttons=0, frames=1, picture=False):
         """Holds buttons for frames frames. The loop runs in C. With TURBO set, the action buttons are let go for the second
         half: most games act once per press, so holding fire fires once. picture=True draws the last frame (see
         picture()); drawing every frame costs ~7x."""
         self._check_game()
         self.frames_run += frames
-        if buttons & TURBO:
-            held = buttons & ~TURBO
-            pressed = frames // 2
-            self._buttons = held
+        (held, pressed), (buttons, frames) = self.holds(buttons, frames)
+        if pressed:
             self._shim.shim_run(self._retro_run, held, pressed)
-            buttons, frames = held & ~self._turbo_buttons, frames - pressed
         self._buttons = buttons
         if picture and not self._capturing_video:
             self._shim.shim_run(self._retro_run, buttons, frames - 1)
@@ -177,7 +191,7 @@ class Emulator:
         self._check_game()
         if not self._core.retro_serialize(self._state_buffer, self.state_size):
             raise RuntimeError("Save state failed")
-        return self._state_buffer.raw
+        return self.saved()
 
     def memory(self, state=None):
         """System RAM followed by cartridge RAM (from 0x800, the NES's), as one uint8 array."""

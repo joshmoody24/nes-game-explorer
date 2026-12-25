@@ -24,9 +24,10 @@ STATE = "cache/col11-bottom.state"
 
 
 def true_on(steps):
-    """A milestone test true on the given steps of the try (call 0 reads the start state, call k + 1 step k)."""
+    """A milestone test true on the given steps of the try (call 0 reads the start state, call k + 1 step k). It reads all of memory, some of which
+    every step changes: a test is asked again only once something it read did."""
     calls = iter(range(10 ** 6))
-    return lambda memory: next(calls) - 1 in steps
+    return lambda memory: len(memory[:]) and next(calls) - 1 in steps
 
 
 def tried(monkeypatch, milestones):
