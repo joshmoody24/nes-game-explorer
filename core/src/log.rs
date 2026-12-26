@@ -54,6 +54,18 @@ pub struct Tried {
     pub acquired: Vec<(u32, u8)>,
     pub in_play: Vec<u32>,
     pub reached: Vec<String>,
+    /// Rooms no try came to before: World::rooms gives them the next numbers
+    pub new_rooms: Vec<Point>,
+    /// Those it came to until the game was over, whether or not a save was kept there: its start's, then in the order first seen
+    pub came: Vec<Arrival>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Arrival {
+    /// In World::rooms
+    pub room: u32,
+    /// Hoard::levels as she came, of the last hoard before this record
+    pub levels: Vec<u8>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

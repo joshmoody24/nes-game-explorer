@@ -113,6 +113,8 @@ pub struct Segment {
     pub in_play: Vec<u32>,
     /// Milestones the try reached, that she outlived
     pub reached: Vec<String>,
+    /// log.rs's Tried::came
+    pub came: Vec<(Point, Vec<u8>)>,
     pub presses: Vec<u8>,
 }
 
@@ -218,6 +220,7 @@ pub fn explore(console: &mut Console, rules: &Rules, known: impl Fn(&Place) -> V
     news.begin(start_state, &[bytes(false).collect(), bytes(true).collect()]);
     let (mut pickups, mut items) = (Pickups::default(), ItemsInPlay::default());
     let mut held = hoard.held(news.memory());
+    let mut came: Vec<(Point, Vec<u8>)> = start.place.room().map(|room| (room, hoard.levels(&held))).into_iter().collect();
     let mut refills = Refills { trusted: held.clone(), probe_frames: 0 };
     let buttons = rules.presses.len() - 1;
     let style = nudged(start.style.as_deref(), buttons, dice);
@@ -253,6 +256,9 @@ pub fn explore(console: &mut Console, rules: &Rules, known: impl Fn(&Place) -> V
         if step == 0 || place != at {
             (at, there) = (place, known(&place));
         }
+        if let Some(room) = place.room().filter(|room| camera.sure && !died && came.iter().all(|(known, _)| known != room)) {
+            came.push((room, hoard.levels(&held)));
+        }
         if camera.sure && !judged.as_ref().is_some_and(|(where_, what)| *where_ == place && *what == held) && refills.hold(console, patience, &state, &held, hoard)? {
             judged = Some((place, held.clone()));
             let visit = Visit { held: held.clone(), length: start.length + step as u64 + 1 };
@@ -278,6 +284,7 @@ pub fn explore(console: &mut Console, rules: &Rules, known: impl Fn(&Place) -> V
         acquired: pickups.acquired,
         in_play: items.in_play.into_iter().collect(),
         reached,
+        came,
         presses,
     })
 }
