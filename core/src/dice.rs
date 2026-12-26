@@ -1,4 +1,4 @@
-//! The run's own dice: SplitMix64 (Steele, Lea, Flood 2014; Vigna's splitmix64.c). Whole numbers only, so that Python throws the same.
+//! The run's own dice: SplitMix64 (Steele, Lea, Flood 2014; Vigna's splitmix64.c). Whole numbers only, so that every machine throws the same.
 
 const GAMMA: u64 = 0x9E37_79B9_7F4A_7C15;
 
@@ -57,7 +57,7 @@ impl Dice {
     }
 }
 
-/// A line's habits (habits.py), each button nudged, the best again at 0. None: every button alike.
+/// A line's habits, each button nudged, the best again at 0. None: every button alike.
 pub fn nudged(line: Option<&[i16]>, buttons: usize, dice: &mut Dice) -> Vec<i16> {
     let nudged: Vec<i32> = (0..buttons).map(|k| line.map_or(0, |line| i32::from(line[k])) + dice.nudge()).collect();
     let best = nudged.iter().max().copied().unwrap_or(0);
@@ -88,9 +88,8 @@ mod tests {
         assert_eq!(throws(Dice { state: 1234567 }, 5), published);
     }
 
-    /// The values Python's dice are held to as well.
     #[test]
-    fn throws_as_python() {
+    fn throws_as_ever() {
         assert_eq!(throws(Dice::new(&[3]), 3), [13604808898340030615, 10945051594806084850, 11681288890759070000]);
         assert_eq!(throws(Dice::new(&[3, 0]), 3), [6084141021458535187, 848501515627942889, 16862452455912575047]);
         assert_eq!(throws(Dice::new(&[5, 123, -7]), 3), [10282847211768543133, 7801647706768238497, 14449145648712100644]);
@@ -105,9 +104,8 @@ mod tests {
         assert_eq!(dice.throw(), 12486129086787143992);
     }
 
-    /// The values of tests/test_habits.py.
     #[test]
-    fn a_lines_habits_as_python() {
+    fn a_lines_habits_as_ever() {
         let line = [0, -3, -40, -300, 0, -7];
         assert_eq!(nudged(Some(&line), 6, &mut Dice::new(&[3])), [0, -4, -51, -301, -3, -5]);
         assert_eq!(habit_odds(&line), [4294967296, 7724636517, 7938527025, 7938527025, 12233494321, 14774323113]);

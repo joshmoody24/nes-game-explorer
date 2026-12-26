@@ -1,47 +1,37 @@
 # nes-game-explorer
 
-Save-state exploration (Go-Explore style) for NES games, driven from raw RAM. A run picks a save, presses random buttons,
-keeps the saves worth keeping, writes down what happened, and repeats.
+A program that plays NES games by itself, knowing nothing about them. It keeps save states: a run picks one, presses random buttons, keeps what is worth
+keeping, writes down what happened, and repeats. It learns from the console's memory alone what an item, a supply or a boss is.
 
-**How far it gets.** A hand-assisted chain of explorations beat NES Metroid from power-on to the credits on Nov 26, with
-no edited RAM. With no hand picks, one run from power-on killed Ridley and found every item (Dec 19-20), and a second run,
-started from its saves, killed Kraid (Dec 21). Next are Tourian and the credits with no hand picks, and the same explorer
-on other games. `MILESTONES.md` has the evidence.
+`MILESTONES.md` says how far it got and how that is known, `FINDINGS.md` what every experiment showed, `ARCHITECTURE.md` how the code is put together.
+What stands in them until Dec 26 was done by the Python this program replaced; git keeps that.
 
-## Finding your way
+## Using it
 
-`ARCHITECTURE.md` says how it works in seven sentences, which file decides what, and what our words mean. Around the core:
+No game is included: bring your own ROMs, into `roms/`. With Nix, `nix build` makes `result/bin/explorer`; `nix develop` gives a shell in which
+`cargo build --release` in `core/` does. A game is a small file in `games/`.
 
-- `go_explore.py` runs one chunk of exploring; `run.py` chains chunks into a full run (its docstring has the settings).
-- `grading.py` and `metroid/progress.py` say how far a run got. The search never sees them.
-- `tools/lanes` runs long benches from power-on, run by run.
-- `viewer/` is a web page over the facts: each run's tries on its map. Start it with `viewer/serve.sh` on the unit, then
-  `ssh -N -L 8765:localhost:8765 unit` and open http://localhost:8765.
+    explorer play games/metroid.toml m.run --threads 8 --minutes 60   begins the run m.run, or goes on with it
+    explorer play games/metroid.toml m.run --from w.starts            begins it from saves of elsewhere (core/src/starts.rs)
+    explorer show games/metroid.toml m.run                            how far it got, and the save that got there first
+    explorer clip games/metroid.toml m.run 81234 --to kraid.mp4       a video with sound of the way to a save
+    explorer race games/metroid.toml --side "main=old/explorer" --side "new=new/explorer --odd-tries" --folder races -- --frames 20000000
+                                                                      two programs or settings, same start, same seeds, side by side
+    explorer bytes games/metroid.toml m.run 268                       what some bytes held in every save it made, for a program to read
+
+A run is one file that only grows. Stop it however you like: `play` goes on from what is whole. To fork a run, copy its file.
+
+The first run of a game turns the ROM's own code into machine code, which takes a minute or two on each machine and plays it several times faster. That
+file goes to `~/explorer/translated`, and never into this repo.
 
 ## Working on it
 
-- `tools/capped 24G tools/dev python suite.py race "<branch> --flags" --changes aim|skill|keeping`: is a change better or worse over the hard spots of every game (`<game>/cases.py`)? Duels against main from stored starts, on the unit.
-- `LONG="a trial" LONG_MINUTES=120 tools/capped 14G tools/dev python trial.py trials/<name>.toml --rehearse`, then the same without `--rehearse`: the one way to test an option. A small file (`trials/example.toml`; the fields are at the head of `trial.py`) names one change; some minutes of rehearsal say READY or REFUSED (exit 1) and why; then forks with and without it are played side by side until it can say BETTER, WORSE or CAN'T SAY. The stored yes and no states lie in `~/explorer/starts/<game>/known`, never here.
-- `tools/capped 4G tools/dev python wall.py <facts> <run> --group '<who>' --goal '<where to>'`: before any race, what stops these saves? Two minutes on 4 cores of the unit; it counts, for you to judge: too few tries, lost buttons, the keep rule, strength, dying.
-  Who and where are Python about a save's memory `m`: `--group 'kraid_dead(m) and energy(m) >= 200'`, `--goal 'within(m, BRINSTAR, range(14), range(32))'`, or a hard spot's own `case_at("ridley")(m)` and `case_passed("ridley")(m)`.
-  A run made on a branch: add `--code <its checkout>`. A flag's keep rule or tries before racing it: `--options=--odd-tries`. Read-only, on finished or paused runs.
-- `tools/test`: the quick tests, for while editing. `tools/test all`: all of them plus `refcheck.py`, before a push.
-- `python3 write_budget.py unit joshm-thinkpad-1`: what today's jobs wrote to each machine's disk, what's left of its daily budget, how much memory the running jobs hold, and how full `~/explorer` is.
-- `tools/capped 4G <command>`: every job runs in it. It starts none whose memory limit doesn't fit the machine beside the running ones'; `WAIT_FOR_MEMORY=1` waits in line instead.
-- Everything goes in `~/explorer`, nothing loose in the home folder, `~/code` or `/tmp`: `runs/`, `starts/`, `work/<topic>/`, `worktrees/` (made by `tools/worktree <name>`), `scratch/`. Over its cap no job starts.
-- Once a result is in `FINDINGS.md` its data goes. What nobody touched for 3 days in `scratch/` and `worktrees/` goes to `trash/` by itself, and is deleted a day later. A worktree that holds a run's files, or commits no branch has, stays.
-- Never copy a live facts file by hand: a copy taken in mid-write looks fine and holds half a chunk. Use `VACUUM INTO` or sqlite's `.backup`.
-- In a new clone, once: `for hook in pre-commit pre-push; do cp tools/no-conflict-markers "$(git rev-parse --git-common-dir)/hooks/$hook"; done`. Git then refuses a commit or push with merge conflict markers in it.
+- `tools/test`: clippy and all tests, which play whole runs of `tiny/`, our own little game.
 - `tools/dev <command>`: runs anything in the flake's shell without `nix develop`'s wait.
-- `IDEAS.md`: every live idea, where it stands, what comes next. `FINDINGS.md`: every experiment and what it showed, by date. `ACK.md`: ideas dropped or parked, waiting for Josh's OK.
-- `agents/`: standing briefs for the review and audit agents.
+- `tools/capped 4G <command>`: every job on our machines runs in it. It keeps the budgets of memory and disk in `write_budget.py`. These two are the last Python.
+- `tools/worktree <name>`: a checkout in `~/explorer/worktrees`, with the ROMs. Everything of ours goes in `~/explorer`.
+- In a new clone, once: `for hook in pre-commit pre-push; do cp tools/no-conflict-markers "$(git rev-parse --git-common-dir)/hooks/$hook"; done`. Git then
+  refuses a commit or push with merge conflict markers in it.
+- `IDEAS.md`: every live idea. `ACK.md`: ideas dropped or parked, waiting for Josh's OK. `agents/`: standing briefs.
 
-The emulator core is QuickNES with `shim/quicknes.patch`, 1.4-5x faster: it skips the passes of a loop in which the game only
-waits for an interrupt, and makes no sound. `checks/core_check.py` holds it to the stock core, byte for byte (except on
-cartridges with their own sound chip, VRC6, VRC7, Namco 163 and FME-7, whose wave positions stop with the sound off). To check a
-result on the stock core, run it with `tools/dev bash -c 'QUICKNES_CORE=$STOCK_QUICKNES_CORE ...'`: nothing else changes.
-
-`python -m translated.build roms/<game>.nes` turns a ROM's own code into machine code, once on each machine (ARCHITECTURE.md; `run.py` and the races do it by themselves).
-The bare core then plays 2.5-5x faster (Zelda near its start 1.2x). A real run gains less, for the rest is our own code: Metroid with one worker 2.1x, with 8 1.7x, with 18 1.27x.
-
-No ROM is included. Bring your own `roms/metroid.nes`; the Nix flake provides the emulator core (QuickNES).
+The console is QuickNES with two patches (`shim/`): it skips the passes of a loop in which the game only waits, and it can play translated code.

@@ -5,11 +5,11 @@
 # Usage: tools/dev <command> [args...]
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd -P)
-inputs=$(cd "$repo" && cat flake.nix flake.lock core/Cargo.* core/src/* shim/* | git hash-object --stdin | cut -c1-16)
+inputs=$(cd "$repo" && cat flake.nix flake.lock shim/* tiny/* | git hash-object --stdin | cut -c1-16)
 kept="${XDG_CACHE_HOME:-$HOME/.cache}/nes-explorer/dev-$inputs"
 # The profile keeps the shell's packages through a nix garbage collection; the check is for a cache folder copied or
 # a store emptied anyway.
-built() { [ -e "$kept.sh" ] && (source "$kept.sh" >/dev/null 2>&1; rmdir "$NIX_BUILD_TOP"; [ -d "${PATH%%:*}" ] && [ -e "$SHIM" ]); }
+built() { [ -e "$kept.sh" ] && (source "$kept.sh" >/dev/null 2>&1; rmdir "$NIX_BUILD_TOP"; [ -d "${PATH%%:*}" ] && [ -e "$TINY_ROM" ]); }
 if ! built; then
   mkdir -p "$(dirname "$kept")"
   nix print-dev-env --profile "$kept.profile" "$repo" > "$kept.sh.$$"

@@ -1,6 +1,0 @@
-# Super Mario Bros' starts (known_starts.py says what the fields mean).
-
-# S1: hands-off from power-on, Dec 20-21.
-[s1-18M]
-run = "~/explorer/runs/S1.sqlite"
-frames = 18_000_000

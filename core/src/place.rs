@@ -1,5 +1,5 @@
-//! Where she is: the camera's position in the world, step by step, by the game's own bytes (game_position.Follower) or by dead reckoning
-//! (reckoning.Reckoning), and the place that makes (nes.place, dreamt.beside).
+//! Where she is: the camera's position in the world, step by step, by the game's own bytes or by dead reckoning, and the
+//! place that makes.
 #![forbid(unsafe_code)]
 use anyhow::Context;
 use rustc_hash::FxHashMap;
@@ -15,7 +15,7 @@ pub type Anchors = FxHashMap<u32, Option<Point>>;
 pub const SCREEN: Point = [256, 240]; // px of one name table
 const ROOM: i64 = 256; // px of a room's side
 const BLOCK: i64 = 16;
-const PATCHES: i64 = 1 << 14; // game_position.py: layers lie as patches on one map
+const PATCHES: i64 = 1 << 14; // px apart: a game's layers lie as patches on one map
 const PATCH: i64 = 256;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -308,7 +308,7 @@ fn crc32(bytes: impl Iterator<Item = u8>) -> u32 {
     !bytes.fold(!0, |sum, byte| TABLE[((sum ^ u32::from(byte)) & 255) as usize] ^ sum >> 8)
 }
 
-/// The set of sprite tiles on screen as one number: Python's hash of a frozenset of them, as the facts hold it (nes.sprite_look).
+/// The set of sprite tiles on screen as one number.
 pub fn sprite_look(memory: &[u8]) -> i64 {
     let page = memory.get(0x200..0x300).context("no sprite page").expect("a console's memory is longer");
     let mut shown = [false; 256];

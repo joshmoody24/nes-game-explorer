@@ -34,7 +34,7 @@
     {
       packages.x86_64-linux = { default = explorer; inherit tiny; };
       devShells.x86_64-linux.default = pkgs.mkShell ({
-        packages = [ pkgs.cargo pkgs.rustc pkgs.clippy pkgs.rustfmt pkgs.cc65 pkgs.ffmpeg-headless ];
+        packages = [ pkgs.cargo pkgs.rustc pkgs.clippy pkgs.rustfmt pkgs.cargo-mutants pkgs.pkg-config pkgs.zstd pkgs.cc65 pkgs.ffmpeg-headless ];
         TINY_ROM = tiny;
       } // console);
     };

@@ -37,7 +37,7 @@ from contextlib import contextmanager, suppress
 from datetime import date, timedelta
 from pathlib import Path
 
-from translated import HOME
+HOME = Path(os.environ.get("EXPLORER_HOME") or Path.home() / "explorer")
 
 GB = 10**9
 DAILY_GB = {"unit": 50, "joshm-thinkpad": 15, "joshm-framework": 0.5}

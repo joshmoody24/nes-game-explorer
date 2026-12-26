@@ -1,11 +1,10 @@
 __pycache__/
 roms/
-runs/
 result
-cache/
-videos/
-heuristic/runs/
-heuristic/features/
-*.state
-*.nes
 core/target/
+*.nes
+*.state
+*.starts
+*.run
+*.begun
+*.mp4

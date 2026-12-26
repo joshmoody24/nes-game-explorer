@@ -1,5 +1,4 @@
-//! Whether the game listens to the buttons: a freeze, what was picked up in it, the end; and whether a refill lasts. listening.py says why each
-//! rule is as it is. All are found by playing on from a copy of the moment, and count the frames that cost.
+//! Whether the game listens to the buttons: a freeze, what was picked up in it, the end; and whether a refill lasts. All are found by playing on from a copy of the moment, and count the frames that cost.
 #![forbid(unsafe_code)]
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -15,7 +14,7 @@ use crate::play::FRAMES_PER_STEP;
 
 const HUNG_CHANGES: usize = 4;
 
-/// The numbers of a game's profile (game.GameProfile) that listening goes by.
+/// The numbers that listening goes by (game.rs).
 #[derive(Deserialize)]
 pub struct Patience {
     pub idle_steps: u32,
@@ -55,6 +54,8 @@ pub fn probe(console: &mut Console, patience: &Patience, state: &[u8]) -> Result
     Ok((apart(&ends[0].0, &ends[1].0), ends.iter().any(|(_, scroll)| *scroll != before)))
 }
 
+/// Whether the game ignores input and holds the picture still. A pickup's jingle leaves 2 bytes apart, play 44-469 (Metroid); a door's scroll ignores
+/// input too, but moves the picture.
 pub fn frozen(console: &mut Console, patience: &Patience, state: &[u8]) -> Result<bool> {
     let (apart, moved) = probe(console, patience, state)?;
     Ok(apart <= patience.frozen_diff && !moved)
@@ -87,6 +88,9 @@ fn some_differ<const N: usize>(console: &mut Console, patience: &Patience, state
     Ok(ends[1..].iter().any(|end| apart(end, &ends[0]) > patience.frozen_diff))
 }
 
+/// Whether the game is beaten at state, and the frames that took: for a long while no button changes anything, START and SELECT among them, and the game
+/// goes on by itself. Every other wait (a door, an elevator, a jingle, a game over) listens sooner; one that takes START or SELECT is being played; one that
+/// hangs ignores every button too, but doesn't go on.
 fn beaten(console: &mut Console, patience: &Patience, state: &[u8]) -> Result<(bool, u64)> {
     let step = u64::from(FRAMES_PER_STEP);
     let mut frames = 0;
@@ -125,7 +129,8 @@ fn moves_by_itself(console: &mut Console, state: &[u8], frames: u32) -> Result<b
     Ok(apart(&console.whole_memory(&end), &console.whole_memory(state)) > HUNG_CHANGES && picture != later)
 }
 
-/// Rooms where a try ended ignoring input and the game listened again: beaten isn't asked there again.
+/// Rooms where a try ended ignoring input and the game listened again (an elevator, a jingle): beaten isn't asked there again, which had cost 27-36% of
+/// the time near one.
 pub type WaitsEnd = FxHashSet<Option<Point>>;
 
 /// Whether a try's last step beat the game, and the frames that took. changed: how many bytes that step did (None: the try's first).
@@ -197,7 +202,8 @@ impl Pickups {
         Ok(())
     }
 
-    /// Whether a try presses START: the game waits, and not in what may be a pickup's jingle. What waited is then given up.
+    /// Whether a try presses START: the game waits, and not in what may be a pickup's jingle, which START would cut short. A game over waits however long,
+    /// so START still comes. What waited is then given up.
     pub fn starts(&mut self, patience: &Patience, idle_steps: u32, step: i64) -> bool {
         let starts = idle_steps >= patience.idle_steps && (self.waiting.is_empty() || step - self.frozen_since >= patience.listen_steps);
         if starts {
@@ -207,7 +213,7 @@ impl Pickups {
     }
 }
 
-/// Item bytes that change with no freeze after: no items.
+/// Item bytes that change with no freeze after (a clock, a list that records other events too): no items.
 #[derive(Default)]
 pub struct ItemsInPlay {
     unexplained: BTreeMap<u32, i64>, // -> the step they changed at
@@ -230,7 +236,8 @@ impl ItemsInPlay {
     }
 }
 
-/// A proven supply that rises counts only if it is still higher once the game was left alone for a moment.
+/// A proven supply that rises counts only if it is still higher once the game was left alone for a moment. A killing blow wraps Metroid's energy to
+/// 990-999 for one step before it reads 0, and a save of that step was the healthiest of its place for good.
 pub struct Refills {
     pub trusted: Held,
     pub probe_frames: u64,

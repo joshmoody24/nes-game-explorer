@@ -7,7 +7,6 @@ publish = false
 
 [lib]
 name = "explorer_core"
-crate-type = ["rlib", "cdylib"]  # cdylib: news.py loads it (NEWS in flake.nix)
 
 [[bin]]
 name = "explorer"
@@ -35,6 +34,3 @@ opt-level = 2  # the tests play
 
 [profile.release]
 panic = "abort"
-
-[lints.clippy]
-missing_safety_doc = "allow"  # what a C caller must keep to is in the comments of the struct it hands over
