@@ -2,6 +2,7 @@
 use std::collections::HashSet;
 use std::fs::OpenOptions;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
 use explorer_core::console::{Console, DOWN, START, UP};
@@ -249,6 +250,17 @@ fn a_try_comes_to_no_room_once_the_game_is_over() {
     };
     assert!(most_rooms(Sign::never()) > Some(1));
     assert_eq!(most_rooms(Sign::always()), Some(1), "only its start's");
+}
+
+#[test]
+fn what_the_threads_were_given_is_free_once_all_have_told() {
+    let first = game().console().unwrap().now().unwrap();
+    let (threads, held) = (pool::Pool::new(&game(), 4, &first, [1, 0]).unwrap(), Arc::new(()));
+    for _ in 0..10_000 {
+        let given = held.clone();
+        threads.each(move |_| Ok(Arc::strong_count(&given))).unwrap();
+        assert_eq!(Arc::strong_count(&held), 1);
+    }
 }
 
 #[test]

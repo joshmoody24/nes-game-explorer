@@ -173,7 +173,7 @@ impl Asking<'_> {
 
     /// Where a try with all of set leaves something, tells of each that by itself does so by the same buttons, and what they don't leave without it.
     fn alone(&mut self, state: &[u8], set: &[Mark], seed: i64, mut tell: impl FnMut(&mut Self, Mark, &[Mark]) -> Option<()>) -> Option<()> {
-        if set.is_empty() || self.player.left_by(state, set, seed)?.is_empty() {
+        if self.player.left_by(state, set, seed)?.is_empty() {
             return Some(());
         }
         let untouched = self.player.left_by(state, &[], seed)?;

@@ -80,7 +80,11 @@ impl Pool {
         let thing = Arc::new(thing);
         let waiting: Vec<_> = self.0.iter().map(|jobs| {
             let (thing, (tell, told)) = (thing.clone(), channel());
-            jobs.send(Box::new(move |player| { let _ = tell.send(thing(player)); })).map(|()| told)
+            jobs.send(Box::new(move |player| {
+                let answer = thing(player);
+                drop(thing); // before it tells: what a thing holds, such as a run's locked file, is free once each returns
+                let _ = tell.send(answer);
+            })).map(|()| told)
         }).collect::<Result<_, _>>().ok().context("a thread died")?;
         waiting.into_iter().map(|told| told.recv().context("a thread died")?).collect()
     }
