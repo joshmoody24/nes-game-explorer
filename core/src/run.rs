@@ -69,7 +69,7 @@ impl Told {
         let mut waiting = Vec::new();
         let mut take = |records: &mut Vec<(Id, Record)>| {
             let memories = memories(log, &first, &pieces, records)?;
-            records.drain(..).zip(memories).try_for_each(|((id, record), memories)| world.take(id, record, |_| memories.context("no save")))
+            records.drain(..).zip(memories).try_for_each(|((id, record), memories)| world.take(id, record, memories))
         };
         let whole = log.replay(|id, record| {
             waiting.push((id, record));
@@ -107,7 +107,7 @@ fn digest(rom: &Path) -> Result<String> {
 }
 
 /// Writes a new run's first records: settings as JSON, and the save where play begins.
-pub fn begin(path: &Path, settings: &str, game: &Game, starts: Option<&Path>) -> Result<()> {
+pub fn begin(path: &Path, settings: &str, game: &Game, starts: Option<&Path>) -> Result<usize> {
     let Settings { rules, start, .. } = serde_json::from_str(settings).context("the settings")?;
     let mut console = game.console()?;
     start.iter().for_each(|&(buttons, frames)| console.hold(buttons, frames));
@@ -133,18 +133,21 @@ pub fn begin(path: &Path, settings: &str, game: &Game, starts: Option<&Path>) ->
     let unfinished = path.with_extension("begun");
     let mut log = Log::open(&unfinished, 0)?;
     log.append(&Record::Began { rom: digest(&game.rom)?, settings: settings.into(), clocks, first: first.clone() })?;
+    let mut begun = 1;
     match starts {
         None => { log.append(&save(&first, None, Vec::new())?)?; }
-        Some(file) => for (apart, start) in (0..).step_by(FAR).zip(starts::read(file)?) {
+        Some(file) => for (k, start) in starts::read(file)?.enumerate() {
             let start = start?;
             ensure!(start.state.len() == first.len(), "{}: not a state of this game and core", start.name);
             let [x, y] = console.scroll(&start.state);
-            log.append(&save(&start.state, Some(start.position.unwrap_or([apart + x, y])), start.presses(&rules.presses)?)?)?;
+            log.append(&save(&start.state, Some(start.position.unwrap_or([(k * FAR) as i64 + x, y])), start.presses(&rules.presses)?)?)?;
             log.flush()?;
+            begun = k + 1;
         }
     }
     log.flush()?;
-    Ok(std::fs::rename(unfinished, path)?)
+    std::fs::rename(unfinished, path)?;
+    Ok(begun)
 }
 
 /// The bytes that change while nobody plays.
@@ -170,15 +173,14 @@ struct Run {
 }
 
 impl Run {
-    fn take(&mut self, record: Record, memories: impl FnOnce(&Id) -> Result<Memories>) -> Result<Id> {
+    fn take(&mut self, record: Record, memories: Option<Memories>) -> Result<()> {
         let id = self.log.append(&record)?;
-        self.world.take(id, record, memories)?;
-        Ok(id)
+        self.world.take(id, record, memories)
     }
 
     /// A record of no save.
     fn note(&mut self, record: Record) -> Result<()> {
-        self.take(record, |_| bail!("no save"))?;
+        self.take(record, None)?;
         self.log.flush()
     }
 
@@ -236,6 +238,7 @@ impl Round {
     }
 
     fn play(&self, player: &mut Player) -> Result<()> {
+        player.experience.new_round();
         while let Some((id, start)) = self.start(player)? {
             let known = |place: &_| self.run.read().expect("a thread died").world.archive.visits(place);
             let segment = explore(&mut player.console, &self.rules, known, &mut player.experience, &self.learned, &start, &mut player.dice)?;
@@ -264,7 +267,7 @@ impl Round {
         let mut run = self.run.write().expect("a thread died");
         for (record, now) in packed {
             if run.world.archive.wants(&record.place, &Visit { held: record.held.clone(), length: record.length }) {
-                run.take(Record::Save(record), |_| Ok(Memories { before: before.clone(), now }))?;
+                run.take(Record::Save(record), Some(Memories { before: before.clone(), now }))?;
             }
         }
         let reached = milestones.into_iter().filter(|reached| reached.lasted).map(|reached| reached.name).collect();

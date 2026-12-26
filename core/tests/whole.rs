@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use explorer_core::dice::Dice;
-use explorer_core::game::Game;
+use explorer_core::game::{buttons, Game, Press};
 use explorer_core::log::{Id, Packer, Reader, Record};
 use explorer_core::play::FRAMES_PER_STEP;
 use explorer_core::player::Player;
@@ -26,10 +26,37 @@ fn settings() -> String {
 }
 
 fn new_run(name: &str) -> PathBuf {
+    run_by(name, &settings())
+}
+
+fn run_by(name: &str, settings: &str) -> PathBuf {
     let path = std::env::temp_dir().join(format!("{name}-{}.run", std::process::id()));
     let _ = std::fs::remove_file(&path);
-    begin(&path, &settings(), &game(), None).unwrap();
+    begin(&path, settings, &game(), None).unwrap();
     path
+}
+
+/// The written win without its ending's credits and its last seconds before them.
+fn almost_home() -> Vec<Press> {
+    let written = std::fs::read_to_string("../tiny/winning_line.txt").unwrap();
+    let line = written.lines().filter(|line| !line.is_empty() && !line.starts_with('#'));
+    let press = |line: &str| {
+        let (held, frames) = line.rsplit_once(' ').unwrap_or(("-", line));
+        (buttons(&held.replace(' ', "+")).unwrap(), frames.parse().unwrap())
+    };
+    let mut presses: Vec<Press> = line.map(press).take_while(|&(_, frames)| frames != 3700).collect();
+    presses.truncate(presses.len() - 4);
+    presses
+}
+
+#[test]
+fn she_knows_that_she_is_home() {
+    let mut settings: serde_json::Value = serde_json::from_str(&settings()).unwrap();
+    settings["start"] = serde_json::to_value(almost_home()).unwrap();
+    let path = run_by("home", &settings.to_string());
+    let world = go_on(&path, &game(), &limits(3_000_000, 4)).unwrap();
+    assert!(world.beaten.is_some() && world.frames < 3_000_000);
+    std::fs::remove_file(path).unwrap();
 }
 
 fn limits(frames: u64, threads: usize) -> Limits {
@@ -113,7 +140,7 @@ fn a_run_begins_from_the_very_states_of_its_file_and_one_that_fails_leaves_no_ru
     let [file, whole, failed] = ["five.starts", "whole.run", "failed.run"].map(|name| folder.path().join(name));
 
     starts::write(&file, &later).unwrap();
-    begin(&whole, &settings(), &game(), Some(&file)).unwrap();
+    assert_eq!(begin(&whole, &settings(), &game(), Some(&file)).unwrap(), 5);
     let log = Reader::open(&whole).unwrap();
     let mut packer = Packer::new(&log.first().unwrap()).unwrap();
     let mut begun = Vec::new();

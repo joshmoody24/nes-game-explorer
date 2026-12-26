@@ -18,7 +18,7 @@
       tiny = pkgs.runCommand "tiny.nes" { nativeBuildInputs = [ pkgs.cc65 ]; } "sh ${./tiny}/build $out";
       explorer = pkgs.rustPlatform.buildRustPackage ({
         name = "explorer";
-        src = with pkgs.lib.fileset; toSource { root = ./.; fileset = unions [ ./core ./games ]; };
+        src = with pkgs.lib.fileset; toSource { root = ./.; fileset = unions [ ./core ./games ./tiny/winning_line.txt ]; };
         cargoRoot = "core";
         buildAndTestSubdir = "core";
         cargoLock.lockFile = ./core/Cargo.lock;
