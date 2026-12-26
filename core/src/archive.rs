@@ -27,7 +27,7 @@ pub struct Save {
     pub tries: u64,
     /// Saves its tries found
     pub found: u64,
-    /// The save that made its ground new: the first at its place, or a later one that first brought an item it holds to its room
+    /// The save that made its ground new: the first at its place, or a later one that first brought to its room an item it holds, or as little of a boss
     pub ground: Id,
 }
 
@@ -74,7 +74,7 @@ pub struct Archive {
     budget: usize,
     saves: BTreeMap<Id, Save>,
     spots: FxHashMap<Place, Spot>,
-    /// The first save to hold an item in a room
+    /// The first save to hold an item in a room, or to have so much left of its boss
     brought: FxHashMap<(u32, u8, u8, Point), Id>,
     /// Frames of the tries begun in each room
     pub played: FxHashMap<Point, u64>,
@@ -143,11 +143,11 @@ impl Archive {
             return false;
         }
         let first = spot.first;
-        (save.tries, save.found) = (0, 0);
-        if !self.join(id, &mut save) {
-            return false;
-        }
+        let Some(retired) = self.join(id, &save) else { return false };
         save.ground = first.max(self.first_with(&save, id));
+        // The place's tries go on being counted, but whoever brings something new makes its old ground worth trying anew.
+        let same: Vec<&Save> = retired.iter().filter(|old| old.ground == save.ground && self.hoard.same_items(&old.visit.held, &save.visit.held)).collect();
+        (save.tries, save.found) = (same.iter().map(|old| old.tries).sum(), same.iter().map(|old| old.found).sum());
         if let Some(parent) = self.saves.get_mut(&save.parent) {
             parent.found += 1;
         }
@@ -155,9 +155,9 @@ impl Archive {
         true
     }
 
-    /// Whether save stays at its place. The tries of those with the same items whom it drives out go on being counted as its own.
-    fn join(&mut self, id: Id, save: &mut Save) -> bool {
-        let Some(Win { from_best, against }) = self.win(&self.spots[&save.place], &save.visit) else { return false };
+    /// The saves that save drives from its place, None if they keep it out.
+    fn join(&mut self, id: Id, save: &Save) -> Option<Vec<Save>> {
+        let Win { from_best, against } = self.win(&self.spots[&save.place], &save.visit)?;
         let spot = self.spots.get_mut(&save.place).expect("its place was entered");
         let before: Vec<Id> = spot.live().collect();
         spot.against.extend(against.into_iter().map(|level| (level, id)));
@@ -168,19 +168,16 @@ impl Archive {
         }
         spot.pruned.retain(|(_, old)| !save.visit.beats(old));
         let gone: Vec<Id> = before.into_iter().filter(|old| !spot.keeps(*old, &self.saves[old].visit)).collect();
-        for old in gone.iter().filter_map(|old| self.saves.remove(old)).filter(|old| self.hoard.same_items(&old.visit.held, &save.visit.held)) {
-            save.tries += old.tries;
-            save.found += old.found;
-        }
-        true
+        Some(gone.iter().filter_map(|old| self.saves.remove(old)).collect())
     }
 
-    /// The latest of the saves that first brought one of save's items to its room; an item not known there came with since.
+    /// The latest of the saves that first brought to its room one of save's items, or what is left of its boss; what is not known there came with since.
     fn first_with(&mut self, save: &Save, since: Id) -> Id {
         let Some(room) = save.place.room() else { return since };
         let held = |entry: &Entry| self.hoard.position(entry.byte, entry.mask).map_or(0, |k| save.visit.held[k]);
-        let items: Vec<(u32, u8, u8)> = self.hoard.items().map(|entry| (entry.byte, entry.mask, held(&entry))).filter(|&(.., held)| held > 0).collect();
-        items.into_iter().map(|(byte, mask, held)| *self.brought.entry((byte, mask, held, room)).or_insert(since)).max().unwrap_or(Id(0))
+        let items = self.hoard.items().map(|entry| (entry.byte, entry.mask, held(&entry))).filter(|&(.., held)| held > 0);
+        let news: Vec<(u32, u8, u8)> = items.chain(save.visit.left.iter().map(|&(byte, left)| (byte as u32, 255, left))).collect();
+        news.into_iter().map(|(byte, mask, held)| *self.brought.entry((byte, mask, held, room)).or_insert(since)).max().unwrap_or(Id(0))
     }
 
     /// A try from start ended.
@@ -244,14 +241,10 @@ impl Archive {
         }
         for (id, mut save) in std::mem::take(&mut self.saves) {
             save.visit = visits.remove(&id).expect("told of every save");
-            if self.join(id, &mut save) {
+            if self.join(id, &save).is_some() {
                 // An item listed only now makes no ground young where its holder already stood.
                 save.ground = save.ground.max(self.first_with(&save, save.ground));
                 self.saves.insert(id, save);
-            } else if let Some(heir) = self.spots[&save.place].live().find(|live| self.hoard.same_items(&self.saves[live].visit.held, &save.visit.held)) {
-                let heir = self.saves.get_mut(&heir).expect("it is live");
-                heir.tries += save.tries;
-                heir.found += save.found;
             }
         }
     }

@@ -179,29 +179,47 @@ fn bits(of: u8) -> Vec<u8> {
 }
 
 #[test]
-fn a_false_boss_takes_no_more_of_the_draw_than_his_cell_had() {
+fn a_false_boss_draws_no_more_than_one_save_would() {
     let healths = || (1..=50).map(|left| (vec![(HEALTH, left)], vec![0; 6]));
     let junk = || (1..=50).map(|left| (vec![(HEALTH, left)], bits(left)));
     let two = || (1..=50).map(|left| (vec![(HEALTH, left), (TIMER, 200 - left)], vec![0; 6]));
-    for (name, cells) in [("one", Cells::with(&[0; 6], healths())), ("unsure bits differ", Cells::with(&[1; 6], junk())), ("two at once", Cells::with(&[0; 6], two()))] {
+    for (name, mut cells) in [("one", Cells::with(&[0; 6], healths())), ("unsure bits differ", Cells::with(&[1; 6], junk())), ("two at once", Cells::with(&[0; 6], two()))] {
         assert!(cells.0.len() >= 1049, "{name}: {}", cells.0.len());
-        assert!((0.9..1.1).contains(&cells.at_0()), "{name}: {}", cells.at_0());
+        let untried = cells.at_0();
+        (2000..2050).for_each(|id| (0..2).for_each(|_| cells.0.tried(Id(id), 100)));
+        // On the youngest ground it weighs twice the middle one.
+        assert!(untried < 21.0 && (1.0..3.0).contains(&cells.at_0()), "{name}: {untried}, then {}", cells.at_0());
     }
 }
 
 #[test]
-fn a_boss_named_late_or_no_more_leaves_a_cell_its_share_and_its_tries() {
+fn a_boss_nobody_names_any_more_leaves_the_cell_as_it_was() {
     let mut cells = Cells::with(&[0; 2], (1..=50).map(|left| (vec![(HEALTH, left)], vec![0; 2])));
-    (2000..2050).for_each(|id| (0..10).for_each(|_| cells.0.tried(Id(id), 100)));
-    let (named, tries) = (cells.at_0(), |cells: &Cells| cells.0.saves().filter(|(_, save)| save.place == place_0()).map(|(_, save)| save.tries).sum::<u64>());
-    assert_eq!((tries(&cells), cells.0.len()), (600, 1050));
     let nameless = cells.0.compared().into_values().map(|(_, visit)| Visit { left: Vec::new(), ..visit.clone() }).collect();
+    assert_eq!((cells.0.len(), cells.0.kept_for_bosses()), (1050, 50));
     cells.0.rehoard(hoard(&[0; 2]), nameless);
-    assert_eq!((tries(&cells), cells.0.len(), cells.0.kept_for_bosses()), (600, 1000, 0));
-    assert!((cells.at_0() - named).abs() < 0.01);
-    let named_late = cells.0.compared().into_values().map(|(place, visit)| Visit { left: if place == place_0() { vec![(HEALTH, 9)] } else { Vec::new() }, ..visit.clone() }).collect();
-    cells.0.rehoard(hoard(&[0; 2]), named_late);
-    assert!((cells.at_0() - named).abs() < 0.01);
+    assert_eq!((cells.0.len(), cells.0.kept_for_bosses()), (1000, 0));
+}
+
+/// Wearing him down keeps a cell as new as if nobody had been there; what was seen in the room before doesn't.
+#[test]
+fn only_an_amount_new_to_the_room_makes_a_cell_worth_trying_anew() {
+    let after = |seen_beside| {
+        let mut cells = Cells::new(&[3]);
+        let mut fight = |id, cell, held, left| {
+            let visit = Visit { held: vec![held], left: vec![(HEALTH, left)], length: 9 };
+            assert!(cells.0.offer(Id(id), Save { look: 0, visit, ..save(cell, &[], 9, Id(0)) }));
+        };
+        fight(2000, 1, 9, seen_beside);
+        fight(2001, 0, 9, 96);
+        fight(2002, 0, 5, 40);
+        (0..1000).for_each(|k| cells.0.tried(Id(2001 + k % 2), 100));
+        let before = cells.at_0();
+        assert!(cells.0.offer(Id(3000), Save { look: 0, visit: Visit { held: vec![4], left: vec![(HEALTH, 12)], length: 9 }, ..save(0, &[], 9, Id(0)) }));
+        cells.at_0() / before
+    };
+    let (new, seen) = (after(39), after(12));
+    assert!(new > 10.0 && (0.9..1.1).contains(&seen), "{new}, {seen}");
 }
 
 /// As if nobody had been named: more items beat fewer.
