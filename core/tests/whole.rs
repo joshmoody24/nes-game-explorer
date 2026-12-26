@@ -188,22 +188,25 @@ fn a_tries_record_tells_every_room_it_came_to_and_what_it_held() {
 }
 
 #[test]
-fn a_try_comes_to_no_room_once_the_game_is_over() {
+fn a_try_comes_to_no_room_after_a_game_over_or_while_it_is_unsure_where_she_is() {
     let mut console = game().console().unwrap();
     let Settings { mut rules, start, .. } = serde_json::from_str(&settings()).unwrap();
     start.iter().for_each(|&(buttons, frames)| console.hold(buttons, frames));
     let (state, position) = (console.now().unwrap(), [0, 0]);
     let place = rules.whereabouts.place(position, console.scroll(&state), &console.whole_memory(&state), &[]);
     let start = play::Start { place, position, style: None, length: 0, state };
-    let mut most_rooms = |game_over| {
+    let (cut, settle_steps) = (rules.whereabouts.cut, rules.whereabouts.settle_steps);
+    let mut most_rooms = |game_over, cut, settle_steps| {
         rules.game_over = game_over;
+        (rules.whereabouts.cut, rules.whereabouts.settle_steps) = (cut, settle_steps);
         let mut experience = Experience::new(&console);
         (0..20).map(|seed| {
             explore(&mut console, &rules, |_| Vec::new(), &mut experience, &play::Learned::default(), &start, &mut Dice::new(&[seed])).unwrap().came.len()
         }).max()
     };
-    assert!(most_rooms(Sign::never()) > Some(1));
-    assert_eq!(most_rooms(Sign::always()), Some(1), "its start's");
+    assert!(most_rooms(Sign::never(), cut, settle_steps) > Some(1));
+    assert_eq!(most_rooms(Sign::always(), cut, settle_steps), Some(1), "only its start's");
+    assert_eq!(most_rooms(Sign::never(), 0, u32::MAX), Some(1), "each scroll loses her for good");
 }
 
 #[test]
