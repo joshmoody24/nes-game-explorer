@@ -108,7 +108,7 @@ proptest! {
         world.archive = archive;
         let (mut choice, mut dice) = (Choice::default(), Dice::new(&[seed]));
         for _ in 0..20 {
-            prop_assert!(world.archive.get(choice.pick(&world, &mut dice)).is_some());
+            prop_assert!(world.archive.get(choice.pick(&world, &mut dice).0).is_some());
         }
     }
 }

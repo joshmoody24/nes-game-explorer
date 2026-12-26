@@ -17,6 +17,10 @@ pub type Wins = BTreeSet<Win>;
 type Holds = BTreeMap<usize, u8>;
 /// The frames it is expected to cost, and the rooms to go to first
 type Way = (f64, Vec<Point>);
+/// Saves with where they stand and their weights
+type Group = Vec<(Id, Point, u64)>;
+/// Saves with their steps to go and their weights
+type Party = Vec<(Id, u64, u64)>;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Goal {
@@ -55,6 +59,14 @@ pub fn dreamt(goals: &mut Vec<Goal>, lending: &Lending) {
             None => goals.push(Goal { room: lending.room, deed: did.deed, needs: vec![did.needs.clone()], done_by: BTreeSet::new() }),
         }
     }
+}
+
+/// Each goal as the run tells of it: its room, what the dreams that did it took, and how many they were.
+pub fn told(world: &World) -> Vec<String> {
+    let thing = |thing: Thing| if thing.is_amount() { format!("{} from {}", thing.byte, thing.least) } else { format!("{}&{}", thing.byte, thing.bits) };
+    let took = |goal: &Goal| goal.takes().into_iter().map(thing).collect::<Vec<_>>().join(" ");
+    let goals = world.goals.iter().filter(|goal| !goal.takes().is_empty());
+    goals.map(|goal| format!("{:?} at {},{} takes {}, by {} dreams", goal.deed, goal.room[0], goal.room[1], took(goal), goal.needs.len())).collect()
 }
 
 /// What a byte of a save's memory held, as far as its entries tell.
@@ -163,7 +175,7 @@ pub fn parties(world: &World, weights: &[u64]) -> Vec<Vec<(Id, u64)>> {
         if thing.is_amount() { amounts.insert(thing.least); } else { *bits |= thing.bits; }
     }
     let of_byte: Vec<Vec<usize>> = matters.keys().map(|&byte| (0..hoard.0.len()).filter(|&k| hoard.0[k].byte as usize == byte).collect()).collect();
-    let mut groups: FxHashMap<Vec<u8>, Vec<(Id, Point, u64)>> = FxHashMap::default();
+    let mut groups: FxHashMap<Vec<u8>, Group> = FxHashMap::default();
     for ((id, save), &weight) in world.archive.saves().zip(weights) {
         let Some(room) = save.place.room() else { continue };
         let holds = matters.values().zip(&of_byte).map(|((bits, amounts), entries)| {
@@ -174,9 +186,9 @@ pub fn parties(world: &World, weights: &[u64]) -> Vec<Vec<(Id, u64)>> {
     }
     let groups: BTreeMap<Vec<u8>, _> = groups.into_iter().collect();
     let mut steps: BTreeMap<Vec<Point>, FxHashMap<u32, u64>> = BTreeMap::new();
-    let mut toward: BTreeMap<Point, Vec<(f64, Vec<(Id, u64, u64)>)>> = BTreeMap::new();
+    let mut toward: BTreeMap<Point, Vec<(f64, Party)>> = BTreeMap::new();
     for goal in goals {
-        let ways: Vec<(Holds, &Vec<(Id, Point, u64)>, Way)> = groups.iter().filter_map(|(values, saves)| {
+        let ways: Vec<(Holds, &Group, Way)> = groups.iter().filter_map(|(values, saves)| {
             let holds: Holds = matters.keys().copied().zip(values.iter().copied()).collect();
             let won = kills.iter().filter(|(byte, bit)| holds.get(byte).is_some_and(|value| value & bit != 0)).copied().collect();
             let way = goal.is_open_to(&won).then(|| known.way(goal, &holds, &[]))??;
@@ -188,7 +200,7 @@ pub fn parties(world: &World, weights: &[u64]) -> Vec<Vec<(Id, u64)>> {
                 continue;
             }
             let steps = steps.entry(rooms.clone()).or_insert_with(|| steps_to(&rooms.iter().filter_map(|room| world.rooms.get(room)).copied().collect::<Vec<_>>(), &world.roads));
-            let party: Vec<_> = saves.iter().filter_map(|&(id, room, weight)| Some((id, *steps.get(world.rooms.get(&room)?)?, weight))).collect();
+            let party: Party = saves.iter().filter_map(|&(id, room, weight)| Some((id, *steps.get(world.rooms.get(&room)?)?, weight))).collect();
             if !party.is_empty() {
                 toward.entry(goal.room).or_default().push((*price, party));
             }
@@ -201,7 +213,7 @@ pub fn parties(world: &World, weights: &[u64]) -> Vec<Vec<(Id, u64)>> {
 }
 
 /// The nearest get a share, the next nearest half of that, then a third: the nearest may stand before a wall.
-fn nearest_first(party: Vec<(Id, u64, u64)>, turns: f64) -> Vec<(Id, u64)> {
+fn nearest_first(party: Party, turns: f64) -> Vec<(Id, u64)> {
     let mut rings: BTreeMap<u64, u64> = BTreeMap::new();
     party.iter().for_each(|&(_, steps, weight)| *rings.entry(steps).or_default() += weight);
     let share: BTreeMap<u64, f64> = rings.into_iter().zip(1..).map(|((steps, sum), ring)| (steps, turns * (1u64 << 40) as f64 / (sum as f64 * f64::from(ring)))).collect();

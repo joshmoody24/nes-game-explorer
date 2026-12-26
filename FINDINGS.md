@@ -14852,3 +14852,27 @@ Acting on: tag mended; seed 2's fourth go and three jobs that test tests cancell
 
 ## Goals in Rust: the positive control passes, barely (noted Dec 26, 09:42; tag: first look, one seed; ~/metroid-work/rust-goals)
 - From Python's own start (W1 at chunk 95) one save raised both statues, at 491M of 500M frames, some 400M after she had named the goal by herself; Python took about 140M with its answers put in. So the port can do it and is slower, or it was luck; from W1's end 500M may be too short. Its run file was deleted before anybody looked where the others stop.
+
+## "What does it need?" can be answered by lending amounts: 10 missiles at Tourian's first door (noted Dec 26, 10:46; tag: first look, third go of a probe, marks before each; helped saves in Tourian; ~/metroid-work/rust-goals/MARKS-2.md)
+- New rooms in 20,000 tries an arm, from 167 saves holding 27 missiles or more, energy lent, missiles set to: 95: 29, 27: 29, 11: 26, **10: 14, 9: 0, 5: 0, 2: 0, 1: 0.** 21 different saves came through at 95. The arms share their buttons, so 95 and 27 aren't two confirmations. The door takes ten: nobody had told her.
+- Energy counts as well: 29 with it, 0 without at 27 missiles. It looks like living long enough, not like a lock.
+- **Dear:** once in some 700 tries of 1,400 frames, about 1M frames a pass; the 64 tries a room asked today would miss it 9 times in 10. Two earlier goes were void: one save already stood in the open door, and 0 missiles makes a state the game can't have (she then shows 255).
+
+## Why goals sent nobody: a map drawn from kept saves only (noted Dec 26, 10:46; tag: cause seen on one kept run, the mend is playing)
+- From W1's last saves, seed 2, 500M frames: both-boss saves got 1,257 of 1.1M tries and never left eight rooms, as none had a known way to the statues. A road was noted only where a try left a kept save, and old rooms full of good saves keep nothing new. By every room a try came to (in the file since today) 1,069 of 1,104 have a way at 75M frames, before the goal is named at 90M.
+
+## Goals in Rust raise both statues once her map is drawn from every room she came to (noted Dec 26, 11:20; tag: first look, one seed, seed 3 decides; marks before; branch rust-goals-2 114745b6; ~/metroid-work/rust-goals/MARKS-2.md)
+- From W1's last saves, seed 2, 500M frames: **81 live saves with both bosses dead have both statues raised,** the first between 150M and 200M; the same seed before the mend: none, both-boss saves never left the Lair. Nothing put in by hand but the start, and that start lacks the lucky save all of Python's winners came from. They hold 30 energy and at most 39 missiles.
+- By its marks: a way within 25M of the goal's naming (yes), live ones outside the Lair (yes), 10% of the tries (no: 7.0%; 15 to 17% until the goal was done, then falling).
+- None stands in Tourian yet. Next: is something needed on the way down, or only turns?
+- Open fault: a boss's byte that falls once (130 to 128) becomes a supply and is no win any more; a goal still open would be lost with it.
+
+## Goals in Rust raise both statues on two seeds, from one start (noted Dec 26, 12:22; tag: repeated over dice, not over starts; marks before; branch rust-goals-2 1105d9ae; ~/metroid-work/rust-goals/MARKS-2.md)
+- From W1's last saves, 500M frames: 81 and 147 live saves with both bosses dead and both statues raised (seeds 2 and 3), none before the mend (seed 2). Nothing put in but the start.
+- **All winners go back to one save again,** another one than Python's: it already stood on the lift out of the Lair, with 300 energy and 83 missiles. From Ridley's room 0 of 942 and 0 of 1,008 tries came any nearer. So a goal brings home who is on the way; it doesn't yet get the weak many out of the Lair's bottom.
+- Statues to Tourian: one new room in 5 of 2,000 tries whatever was lent, and the 81 had got only 83 tries in the run: can't say whether something is needed.
+
+## An amount nobody had got a boss down to is news, like a new item: bosses fall, false names cost less (noted Dec 26, 12:22; tag: marks read, one of five missed; branch rust-held 1d74885b; ~/metroid-work/rust-held)
+- True name given, begun beside him, 30M frames: Kraid 8 of 8 (median 5.6M), Ridley 7 of 8; with tries only shared 0 and 1. Main's rule kills both 8 of 8 and faster (Kraid 0.8 to 2.7M).
+- From power-on, 27M frames, 16 seeds: median 16 map squares, as with shared tries, against 14 for main's rule on other seeds. Little game 5 of 5. Speed the same. **Missed: it should have come out smaller:** 5,325 lines against 5,322.
+- Open: which wins in a whole run, main's rule (faster kills, more waste) or this one.
