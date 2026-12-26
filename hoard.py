@@ -155,12 +155,7 @@ def new_tally(origin):
     """origin: memory at the run's start. Plain data, so checkpoints load without this module."""
     origin = np.asarray(origin, np.uint8)
     return {"origin": origin.copy(), "up": np.zeros(len(origin), np.int64), "down": np.zeros(len(origin), np.int64),
-            "small": np.zeros(len(origin), np.int64), "cleared": np.zeros(len(origin), np.int64), "steps": 0, "away": {}} | _nothing_made(np.zeros(len(origin), np.uint8))
-
-
-def _nothing_made(undone):
-    """undone: the bits seen cleared, or set in more than one place. made: {(byte, bit): [the room it was first set in, how often it was set there]} of the others. in_room: how many saves were counted in each."""
-    return {"undone": undone, "made": {}, "in_room": Counter()}
+            "small": np.zeros(len(origin), np.int64), "cleared": np.zeros(len(origin), np.int64), "steps": 0, "away": {}}
 
 
 def count(tally, parent, child, room):
@@ -177,36 +172,29 @@ def count(tally, parent, child, room):
         for name, counted in (("up", up), ("down", ~up), ("small", small), ("cleared", up & ((now & was) != was))):
             tally[name][changed[counted]] += 1
         tally["steps"] += 1
-        if "made" not in tally:  # made before Dec 25: where its bits were set is unknown
-            tally |= _nothing_made(np.where(tally["down"] > 0, 255, 0).astype(np.uint8))
-        _count_made(tally, changed, was, now, room)
+        tally.setdefault("saves_in", Counter())[room] += 1
+        set_in = tally.setdefault("set_in", {})  # (byte, bit) -> {room: how often it was set there}, of the bytes that never fell
+        lasting = tally["down"][changed] == 0
+        for b, bits in zip(changed[lasting].tolist(), (now & ~was)[lasting].tolist()):
+            for bit in (1 << k for k in range(8) if bits >> k & 1):
+                set_in.setdefault((b, bit), Counter())[room] += 1
     away = tally["away"].get(room)
     tally["away"][room] = (child != tally["origin"]) if away is None else away | (child != tally["origin"])
 
 
-def _count_made(tally, changed, was, now, room):
-    undone, made = tally["undone"], tally["made"]
-    tally["in_room"][room] += 1
-    undone[changed] |= was & ~now
-    for byte, bits in zip(changed.tolist(), (now & ~was & ~undone[changed]).tolist()):
-        for bit in (1 << k for k in range(8) if bits >> k & 1):
-            home = made.setdefault((byte, bit), [room, 0])
-            if near(home[0], room):
-                home[1] += 1
-            else:
-                undone[byte] |= bit
-    for byte, bit in [one for one in made if undone[one[0]] & one[1]]:
-        del made[byte, bit]
-
-
 def made_for_good(tally):
     """
-    The bytes in which something was done for good at one place: a door opened, a boss killed. A bit of them was set there so often that it can't be luck, never elsewhere, and never cleared again.
+    The bytes in which something was done for good at one place: a door opened, a boss killed. They never fell, she took them to other rooms, and one of their bits was set only there, too often for luck.
     No freeze vouches for a door as it does for a pickup, and its opener spent shots on it: unless it counts as an item, any richer save pushes her out.
     """
-    made, saves = tally.get("made", {}), tally.get("in_room", {})
-    share = lambda home: sum(times for room, times in saves.items() if near(home, room)) / saves.total()
-    return {byte for (byte, _), (home, times) in made.items() if share(home) ** (times - 1) <= WRONG / len(made)}
+    saves, lasting = tally.get("saves_in", {}), {one: rooms for one, rooms in tally.get("set_in", {}).items() if not tally["down"][one[0]]}
+
+    def at_one_place(byte, rooms):
+        home, *others = rooms
+        share = sum(times for room, times in saves.items() if near(home, room)) / saves.total()
+        carried = any(away[byte] for room, away in tally["away"].items() if room not in rooms)
+        return carried and all(near(home, room) for room in others) and share ** (rooms.total() - 1) <= WRONG / len(lasting)
+    return {byte for (byte, _), rooms in lasting.items() if at_one_place(byte, rooms)}
 
 
 def learn(tally, keep, junk=(), spent_ratio=None):

@@ -7,6 +7,7 @@ import pytest
 
 import facts
 import go_explore
+import hoard
 import turns
 import wonder
 from facts import Line, Wonder
@@ -15,11 +16,12 @@ from places import room_of
 FOE, DEAD = 7, 8
 KILL = Line({}, (FOE,), ("bit", DEAD, 2, 2), 7, 40, 0)
 HERE = ("room", 0, 0)
+TALLY = hoard.new_tally(np.zeros(20, np.uint8))
 
 
 def turn_of(goals_pick, asked=()):
     """Turns of a crowd that always picks 1."""
-    its = turns.Turns(None, SimpleNamespace(pick=lambda rng: 1), SimpleNamespace())
+    its = turns.Turns(SimpleNamespace(tally=TALLY), SimpleNamespace(pick=lambda rng: 1), SimpleNamespace())
     its.goals, its.asked = goals_pick and SimpleNamespace(pick=goals_pick), list(asked)
     return its
 
@@ -38,6 +40,11 @@ def test_what_a_line_says_becomes_a_level_and_an_item():
     its = turn_of(None, [Wonder(0, HERE, (KILL, lent), 1), Wonder(0, ("room", 3, 0), (falls, road), 1)])
     assert its.levels() == ((HERE, FOE, DEAD, 2, 2), (("room", 3, 0), FOE, 10, 1, 0))
     assert its.items() == {DEAD, 9}
+
+
+def test_what_play_did_for_good_is_an_item_too(monkeypatch):
+    monkeypatch.setattr(hoard, "made_for_good", lambda tally: {12} if tally is TALLY else set())
+    assert turn_of(None, [Wonder(0, HERE, (KILL,), 1)]).items() == {DEAD, 12}
 
 
 @pytest.fixture

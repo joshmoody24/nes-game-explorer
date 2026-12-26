@@ -1,3 +1,5 @@
+from collections import Counter
+
 import numpy as np
 
 import hoard
@@ -66,7 +68,7 @@ def test_count_tallies_what_reading_every_byte_for_every_rule_would():
     small = game.current().small
     rng = np.random.default_rng(0)
     origin = rng.integers(0, 256, 64).astype(np.uint8)
-    tally, plain = hoard.new_tally(origin), hoard.new_tally(origin)
+    tally, plain, set_in, saves_in = hoard.new_tally(origin), hoard.new_tally(origin), [], []
     for _ in range(300):
         parent = rng.integers(0, 256, 64).astype(np.uint8)
         child = np.where(rng.random(64) < 0.2, np.clip(parent + rng.integers(-3, 4, 64) * rng.choice([1, 40], 64), 0, 255), parent).astype(np.uint8)
@@ -79,9 +81,14 @@ def test_count_tallies_what_reading_every_byte_for_every_rule_would():
         plain["cleared"] += (child > parent) & ((child & parent) != parent)
         plain["steps"] += 1
         plain["away"][room] = plain["away"].get(room, False) | (child != origin)
+        set_now = {(byte, 1 << k) for byte in range(64) for k in range(8) if child[byte] >> k & 1 and not parent[byte] >> k & 1 and child[byte] > parent[byte]}
+        set_in += [(one, room) for one in set_now if not plain["down"][one[0]]]
+        saves_in += [room]
     hoard.count(tally, None, origin, ("room", 9, 0))  # a save with no parent known only says where it is
     plain["away"]["room", 9, 0] = origin != origin
-    assert tally.keys() == plain.keys()
+    assert tally.keys() == plain.keys() | {"set_in", "saves_in"}
+    assert tally["saves_in"] == Counter(saves_in)
+    assert set_in and Counter({(one, room): times for one, rooms in tally["set_in"].items() for room, times in rooms.items()}) == Counter(set_in)
     for name in ("up", "down", "small", "cleared"):
         assert tally[name].tolist() == plain[name].tolist() and tally[name].any()
     assert tally["steps"] == plain["steps"]
@@ -109,33 +116,43 @@ def test_an_item_that_only_broke_ties_in_a_run_that_dreamt_is_an_item():
     assert hoard.entries("106,7&255?,8&1") == ["106", "7&255", "8&1"] and hoard.items_listed("106,7&255?,8&1") == [7, 8]
 
 
-def test_what_is_done_for_good_at_one_place_counts_and_what_happens_all_over_or_goes_back_does_not():
-    door, all_over, goes_back, rare = range(4)
-    memory = lambda *set_ones: np.array([byte in set_ones for byte in range(4)], np.uint8)
-    def after(*happenings):
-        tally = hoard.new_tally(memory())
-        for room in range(20):  # so that one place's share of the saves is small
-            for _ in range(5):
-                hoard.count(tally, memory(), memory(), ("room", room, 0))
-        for parent, child, room in happenings:
-            hoard.count(tally, memory(*parent), memory(*child), ("room", room, 0))
-        return hoard.made_for_good(tally)
-    opened = [((), (door,), room) for room in (5, 5, 6, 5, 6)]  # one room of the game can be two of the map's
-    assert after(*opened) == {door}
-    assert after(*opened, ((), (rare,), 9)) == {door}, "once is no answer yet"
-    assert after(*opened, ((door,), (), 12)) == set(), "an open door that shuts again isn't open for good"
-    assert after(*opened, *[((), (all_over,), room) for room in (3, 3, 3, 3, 3, 9)]) == {door}
-    assert after(*[((), (goes_back,), 5)] * 9, ((goes_back,), (), 5), *[((), (goes_back,), 5)] * 9) == set()
+def bytes_set(*ones):
+    return np.array([byte in ones for byte in range(4)], np.uint8)
 
 
-def test_a_tally_from_before_starts_counting_what_was_done_for_good_without_what_was_seen_to_go_back():
-    tally = hoard.new_tally(np.zeros(2, np.uint8))
-    for name in ("undone", "made", "in_room"):
-        del tally[name]
+def played(tally, *happenings):
+    """The tally after 100 saves in 20 rooms in which nothing changed, and then these: (the bytes set before, after, the room)."""
+    for room in [*range(20)] * 5:
+        hoard.count(tally, bytes_set(), bytes_set(), ("room", room, 0))
+    for before, after, room in happenings:
+        hoard.count(tally, bytes_set(*before), bytes_set(*after), ("room", room, 0))
+    return tally
+
+
+OPENED = [((), (0,), room) for room in (5, 5, 6, 5, 6)]  # one room of the game can be two of the map's
+WENT_ON = ((0,), (0,), 9)
+
+
+def test_what_is_done_for_good_at_one_place_counts():
+    after = lambda *happenings: hoard.made_for_good(played(hoard.new_tally(bytes_set()), *happenings))
+    assert after(*OPENED, WENT_ON) == {0}
+    assert after(*OPENED) == set(), "a door's hits left: only ever seen in its room"
+    assert after(*OPENED, WENT_ON, ((0,), (), 12)) == set(), "it shut again"
+    assert after(*OPENED, WENT_ON, ((), (0,), 12)) == set(), "elsewhere too"
+    assert after(OPENED[0], WENT_ON) == set(), "once may be luck"
+    assert after(*OPENED, WENT_ON, *[((), (1,), room) for room in (3, 3, 3, 3, 3, 9)], ((1,), (1,), 15)) == {0}
+    assert after() == set()
+
+
+def test_a_byte_that_falls_isnt_done_for_good_whatever_its_other_bits_do():
+    tally, memory = played(hoard.new_tally(bytes_set())), lambda value: np.array([value, 0, 0, 0], np.uint8)
+    for was, now, room in [(0, 1, 7), (1, 0, 7), *[(1, 65, 5)] * 5, (65, 65, 9)]:
+        hoard.count(tally, memory(was), memory(now), ("room", room, 0))
+    assert hoard.made_for_good(tally) == set()
+
+
+def test_a_tally_from_before_starts_counting_what_was_done_for_good():
+    tally = hoard.new_tally(bytes_set())
     tally["down"][1] = 1
     assert hoard.made_for_good(tally) == set()
-    for room in [*range(20)] * 5:
-        hoard.count(tally, np.zeros(2, np.uint8), np.zeros(2, np.uint8), ("room", room, 0))
-    for _ in range(5):
-        hoard.count(tally, np.zeros(2, np.uint8), np.ones(2, np.uint8), ("room", 3, 0))
-    assert hoard.made_for_good(tally) == {0}
+    assert hoard.made_for_good(played(tally, *[((), (0, 1), 5)] * 5, ((0, 1), (0, 1), 9))) == {0}
