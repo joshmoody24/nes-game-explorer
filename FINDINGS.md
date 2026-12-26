@@ -14694,7 +14694,8 @@ Read: main since 6eaced9e (four commits) and the branch tidy-1 before it lands. 
 | Ridley dead | Kraid's Lair | 21,339 | 2 / 299 |
 | Kraid dead | Kraid's Lair | 1,424 | 2 / 127 |
 - **None of Ridley's killers stands in Kraid's room;** in his Lair one of 21,339 has more than 100 energy. Kraid's killers never left his Lair in this run (in W2 they did, and reached Ridley's row).
-- So "nobody goes for the other boss" (told to Josh at 15:07 and 17:07) was wrong: what's missing is energy on the way, not the direction alone.
+- So "nobody goes for the other boss" (told to Josh at 15:07 and 17:07) was wrong.
+- **That it's their weakness isn't shown:** 13,169 saves without a kill do stand in Kraid's room, and half of them have 1 energy (best 167). Being tested in throwaway copies.
 
 ## Both bosses dreamt and then killed in one run from power-on (Dec 25, noted 18:49; tag: first look for the pair, one seed (W2); mark B written before play; ~/metroid-work/whole-run, commit dde41de1, seed 2513)
 | W2, M frames in all | his health named | killed for real |
@@ -14702,5 +14703,13 @@ Read: main since 6eaced9e (four commits) and the branch tidy-1 before it lands. 
 | Kraid | 1,857M | 1,900M |
 | Ridley | 5,232M (first asking of his room) | 5,247M |
 - In different saves: at 6,329M 102,894 live saves have Kraid dead, 5,220 Ridley, none both. The replay of Ridley's kill from power-on is still to be read.
-- **W1 stopped at 9,774M in all** by its own rule (one or two new rooms in the last 2,500M; no landmark since the Varia at 6,424M): 2,162 saves with Kraid dead, 127,982 with Ridley dead, none both. Everything is saved; it can go on.
+- **W1 stopped at 9,774M in all** by main, after its stuck rule rang (one or two new rooms in the last 2,500M; no landmark since the Varia at 6,424M): 2,162 saves with Kraid dead, 127,982 with Ridley dead, none both. Everything is saved; it can go on.
 - Given by us: the list in whole-run/MARKS.md. No run without dreams beside them.
+
+## Audit (Dec 25, 18:51)
+Read the simple form's code, notes and logs; played nothing.
+1. **The simple form's shape is right, its search isn't converging:** 3, 3, 2, 4, 0 (of 2) and 3 of 5 over six versions on the same five seeds; an asking costs about 0.8M frames against 0.2M. No more mends on those seeds: ten fresh ones if the last version wins 4 or 5, else the old search writes the new form's lines.
+2. **"Both kills in one save falls out of it" isn't shown:** each kill was mostly named alone. To be tested with made-up lines.
+3. **"Too weak" is plausible, not shown** (entry above mended); a probe with energy, missiles and doors lent decides.
+4. **Claims:** the speed verdict and the old runs' different lengths now stand in MILESTONES; the milestone for both bosses waits for the replay of Ridley's kill.
+5. **Seven agents since midday went past their 200K tokens.**
