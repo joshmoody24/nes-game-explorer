@@ -14684,3 +14684,14 @@ Read: main since 6eaced9e (four commits) and the branch tidy-1 before it lands. 
 ## A kill answers at the statues once only the lent bits are "no news" (Dec 25, noted 16:00; tag: probe, mark written before and missed; ~/metroid-work/simple, job 1209)
 - **Why the door question was silent there:** a kill opens the way in two steps. His statue rises, then she has to climb over: 0 of 2,000 tries of the usual length on each start, a few with four times the buttons. And "his statue is raised" is another bit of the very byte that says he's dead; the code called the whole lent byte no news.
 - **With only the lent bits hidden:** the room answered in 9 of 9 askings, a kill -> his statue raised, for 1.4M to 5.7M frames; 12 ordinary rooms named nothing (the sign names 6 to 46). The mark (both kills, each alone, 3 of 3 on each of three starts) was missed: 2, 1 and 0 of 3, mostly one kill or one byte too many.
+
+## The killers do reach the other boss's Lair; they come too weak (Dec 25, 17:17; tag: a look at W1's live saves at 7.4G frames in all, one run; ~/metroid-work/whole-run/s/where.py, near_kraid.py)
+| who | where | live saves | energy, half / best |
+|---|---|---|---|
+| Ridley dead | Ridley's Lair | 31,511 | 16 / 399 |
+| Ridley dead | Norfair | 18,937 | 6 / 72 |
+| Ridley dead | Brinstar | 17,247 | 4 / 64 |
+| Ridley dead | Kraid's Lair | 21,339 | 2 / 299 |
+| Kraid dead | Kraid's Lair | 1,424 | 2 / 127 |
+- **None of Ridley's killers stands in Kraid's room;** in his Lair one of 21,339 has more than 100 energy. Kraid's killers never left his Lair in this run (in W2 they did, and reached Ridley's row).
+- So "nobody goes for the other boss" (told to Josh at 15:07 and 17:07) was wrong: what's missing is energy on the way, not the direction alone.
