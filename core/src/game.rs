@@ -55,11 +55,6 @@ pub fn settings(player: Player, odd_tries: bool, saves: usize) -> Value {
                 "quiet_changes": 24, // Metroid's freezes against its play
                 "frozen_diff": 4,
                 "frozen_steps": 4,
-                // An item's jingle freezes Metroid for some 56 steps and ends by itself; a game over waits for START however long; a door 6 to 12
-                "listen_every": 8,
-                "listen_steps": 128,
-                "long_freeze": 32,
-                "rise_steps": 3,
                 "beaten_steps": 1000, // the longest wait in play was 272 (elevators, doors, a boss's death); Metroid's ending took 1,504 and more
                 "start_every": 8,
             },

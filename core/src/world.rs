@@ -5,7 +5,7 @@ use anyhow::{Context, Result};
 use rustc_hash::FxHashMap;
 
 use crate::archive::{Archive, Save};
-use crate::counts::{new_items, Pickups, Tally};
+use crate::counts::Tally;
 use crate::dreams::{bosses, Boss, Dream, Known};
 use crate::keep::Visit;
 use crate::log::{Arrival, Id, Record, SaveRecord};
@@ -49,7 +49,6 @@ pub struct Memories {
 pub struct World {
     pub archive: Archive,
     pub tally: Tally,
-    pub pickups: Pickups,
     pub evidence: Evidence,
     pub known: Known,
     pub dreams: Vec<Dream>,
@@ -73,8 +72,7 @@ impl World {
     pub fn new(origin: Vec<u8>, clocks: &[u32], budget: usize) -> Self {
         World {
             archive: Archive::new(budget),
-            tally: Tally::new(origin),
-            pickups: Pickups::new(clocks),
+            tally: Tally::new(origin, clocks),
             evidence: Evidence::default(),
             known: Known::default(),
             dreams: Vec::new(),
@@ -104,10 +102,6 @@ impl World {
                 self.rooms.extend((self.rooms.len() as u32..).zip(tried.new_rooms).map(|(number, room)| (room, number)));
                 self.archive.tried(tried.start, tried.frames);
                 tried.anchors.into_iter().for_each(|(look, origin)| self.anchor(look, origin));
-                if !tried.acquired.is_empty() || !tried.in_play.is_empty() {
-                    self.pickups.see(&tried.acquired, &tried.in_play);
-                    self.learn_now |= new_items(&self.tally, &self.pickups, &self.bosses, &self.archive.hoard);
-                }
                 self.archive.trim(&self.bosses);
             }
             Record::Hoard { hoard, held, evidence } => {

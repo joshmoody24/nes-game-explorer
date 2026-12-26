@@ -27,7 +27,7 @@ pub struct Save {
     pub tries: u64,
     /// Saves its tries found
     pub found: u64,
-    /// The save that made its ground new: the first at its place, or a later one that first brought an item it holds to its room
+    /// The save that made its ground new: the first at its place, or a later one that first brought a lasting thing it holds to its room
     pub ground: Id,
 }
 
@@ -60,7 +60,7 @@ pub struct Archive {
     budget: usize,
     saves: BTreeMap<Id, Save>,
     spots: FxHashMap<Place, Spot>,
-    /// The first save to hold an item in a room
+    /// The first save to hold a lasting thing in a room
     brought: FxHashMap<(u32, u8, u8, Point), Id>,
     /// Frames of the tries begun in each room
     pub played: FxHashMap<Point, u64>,
@@ -127,9 +127,9 @@ impl Archive {
         }
         let first = spot.first;
         let Some(retired) = self.join(id, &save) else { return false };
-        // The place's tries go on being counted, but with new items its old ground is worth trying anew.
-        let same_items = |old: &&Save| self.hoard.of(Kind::Item).all(|k| old.visit.held[k] == save.visit.held[k]);
-        (save.tries, save.found) = retired.iter().find(same_items).map_or((0, 0), |old| (old.tries, old.found));
+        // The place's tries go on being counted, but with a new lasting thing its old ground is worth trying anew.
+        let same_lasting = |old: &&Save| self.hoard.of(Kind::Lasting).all(|k| old.visit.held[k] == save.visit.held[k]);
+        (save.tries, save.found) = retired.iter().find(same_lasting).map_or((0, 0), |old| (old.tries, old.found));
         save.ground = first.max(self.first_with(&save, id));
         if let Some(parent) = self.saves.get_mut(&save.parent) {
             parent.found += 1;
@@ -148,12 +148,12 @@ impl Archive {
         Some(retired.iter().filter_map(|old| self.saves.remove(old)).collect())
     }
 
-    /// The latest of the saves that first brought one of save's items to its room; an item not known there came with since.
+    /// The latest of the saves that first brought one of save's lasting things to its room; one not known there came with since.
     fn first_with(&mut self, save: &Save, since: Id) -> Id {
         let Some(room) = save.place.room() else { return since };
         let held = |entry: &Entry| self.hoard.position(entry.byte, entry.mask).map_or(0, |k| save.visit.held[k]);
-        let items: Vec<(u32, u8, u8)> = self.hoard.items().map(|entry| (entry.byte, entry.mask, held(&entry))).filter(|&(.., held)| held > 0).collect();
-        items.into_iter().map(|(byte, mask, held)| *self.brought.entry((byte, mask, held, room)).or_insert(since)).max().unwrap_or(Id(0))
+        let lasting: Vec<(u32, u8, u8)> = self.hoard.lasting().map(|entry| (entry.byte, entry.mask, held(&entry))).filter(|&(.., held)| held > 0).collect();
+        lasting.into_iter().map(|(byte, mask, held)| *self.brought.entry((byte, mask, held, room)).or_insert(since)).max().unwrap_or(Id(0))
     }
 
     /// A try from start ended.
@@ -185,7 +185,7 @@ impl Archive {
         let saves: Vec<_> = ranked.iter().filter_map(with_room).collect();
         let has_won = |id: Id, boss: &Boss| {
             let left = |entry: &Entry| boss.death.iter().any(|&(byte, _, now)| byte == entry.byte as usize && entry.mask & now != 0);
-            self.hoard.items().filter(left).any(|entry| self.hoard.position(entry.byte, entry.mask).is_some_and(|k| self.saves[&id].visit.held[k] > 0))
+            self.hoard.lasting().filter(left).any(|entry| self.hoard.position(entry.byte, entry.mask).is_some_and(|k| self.saves[&id].visit.held[k] > 0))
         };
         furthest(bosses, &saves, has_won, self.budget / SPARED).into_iter().collect()
     }
@@ -228,7 +228,7 @@ impl Archive {
         for (id, mut save) in std::mem::take(&mut self.saves) {
             save.visit.held = held.remove(&id).expect("told of every save");
             if self.join(id, &save).is_some() {
-                // An item listed only now makes no ground young where its holder already stood.
+                // A lasting thing listed only now makes no ground young where its holder already stood.
                 save.ground = save.ground.max(self.first_with(&save, save.ground));
                 self.saves.insert(id, save);
             }

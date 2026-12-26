@@ -9,7 +9,7 @@ use explorer_core::log::Id;
 use explorer_core::place::Place;
 use proptest::prelude::*;
 
-const KINDS: [Kind; 4] = [Kind::Item, Kind::Unsure, Kind::Supply, Kind::Proven];
+const KINDS: [Kind; 3] = [Kind::Lasting, Kind::Supply, Kind::Proven];
 
 fn hoard(kinds: &[usize]) -> Hoard {
     Hoard(kinds.iter().enumerate().map(|(byte, &kind)| Entry { byte: byte as u32, mask: 255, kind: KINDS[kind] }).collect())
@@ -50,7 +50,7 @@ fn beaten(archive: &Archive) -> usize {
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(2000))]
     #[test]
-    fn nobody_kept_is_beaten_at_its_place(kinds in proptest::collection::vec(0..4usize, 5), others in proptest::collection::vec(0..4usize, 5), offers in offers(), budget in 2..40usize) {
+    fn nobody_kept_is_beaten_at_its_place(kinds in proptest::collection::vec(0..3usize, 5), others in proptest::collection::vec(0..3usize, 5), offers in offers(), budget in 2..40usize) {
         let mut archive = filled(&kinds, &offers, budget);
         prop_assert!(archive.len() <= budget + budget / 16);
         prop_assert_eq!(beaten(&archive), 0);
@@ -59,36 +59,22 @@ proptest! {
         prop_assert_eq!(beaten(&archive), 0);
     }
 
-    /// What was once held at a place somebody there still holds, or more: of the items, and of the proven supplies all told by whoever has as many items.
+    /// What was once held at a place somebody there still holds, or more: of what lasts, and of the proven supplies all told by whoever has as much that lasts.
     #[test]
-    fn no_item_is_lost(kinds in proptest::collection::vec(0..4usize, 5), offers in offers()) {
+    fn nothing_lasting_is_lost(kinds in proptest::collection::vec(0..3usize, 5), offers in offers()) {
         let archive = filled(&kinds, &offers, usize::MAX / 2);
         for (place, held, ..) in &offers {
             let at = save(*place, held, 0, Id(0)).place;
-            prop_assert!(archive.visits(&at).iter().any(|visit| archive.hoard.has_every_item_of(&visit.held, held)));
+            prop_assert!(archive.visits(&at).iter().any(|visit| archive.hoard.has_all_lasting_of(&visit.held, held)));
             let healthiest = archive.visits(&at).iter().map(|visit| archive.hoard.health(&visit.held)[..2].to_vec()).max();
             prop_assert!(healthiest >= Some(archive.hoard.health(held)[..2].to_vec()));
-        }
-    }
-
-    /// Beside the healthiest stays one who opened the door (the second byte: open or not), if any did.
-    #[test]
-    fn an_opener_stays(offers in offers()) {
-        let offers: Vec<Offer> = offers.into_iter().map(|(place, mut held, length, tried)| { held[1] &= 1; (place, held, length, tried) }).collect();
-        let archive = filled(&[0, 1, 3, 3, 3], &offers, usize::MAX / 2);
-        for place in 0..4 {
-            let visits = archive.visits(&save(place, &[0; 5], 0, Id(0)).place);
-            let Some(most) = visits.iter().map(|visit| visit.held[0]).max() else { continue };
-            let healthiest = visits.iter().filter(|visit| visit.held[0] == most).max_by_key(|visit| archive.hoard.health(&visit.held)).unwrap();
-            let opened = offers.iter().any(|(at, held, ..)| *at == place && held[0] == most && held[1] > healthiest.held[1]);
-            prop_assert!(!opened || visits.iter().any(|visit| visit.held[1] > healthiest.held[1]));
         }
     }
 
     /// A pruned save's place is no news to one that holds the same after as long a way.
     #[test]
     fn the_pruned_is_not_kept_again(offers in offers()) {
-        let mut archive = filled(&[0, 1, 2, 3, 3], &offers, 2);
+        let mut archive = filled(&[0, 0, 1, 2, 2], &offers, 2);
         let known: Vec<_> = archive.compared().into_iter().map(|(id, visit)| (id, visit.clone())).collect();
         let pruned: Vec<_> = known.into_iter().filter(|(id, _)| archive.get(*id).is_none()).collect();
         for (id, visit) in pruned {
@@ -99,7 +85,7 @@ proptest! {
 
     #[test]
     fn choice_draws_live_saves_by_weight(offers in offers(), seed: i64) {
-        let archive = filled(&[0, 1, 2, 3, 3], &offers, 1000);
+        let archive = filled(&[0, 0, 1, 2, 2], &offers, 1000);
         let weights = weights(&archive);
         prop_assert_eq!(weights.len(), archive.len());
         prop_assert!(weights.iter().all(|&weight| weight >= 1));
@@ -111,9 +97,9 @@ proptest! {
 }
 
 #[test]
-fn a_new_item_makes_old_ground_young_and_tries_start_anew() {
+fn a_new_lasting_thing_makes_old_ground_young_and_tries_start_anew() {
     let mut archive = Archive::new(100);
-    archive.rehoard(hoard(&[0, 3]), Vec::new());
+    archive.rehoard(hoard(&[0, 2]), Vec::new());
     archive.offer(Id(1), save(0, &[0, 5], 3, Id(0)));
     archive.offer(Id(2), save(1, &[0, 5], 3, Id(0)));
     (0..9).for_each(|_| archive.tried(Id(1), 10));
@@ -128,7 +114,7 @@ fn a_new_item_makes_old_ground_young_and_tries_start_anew() {
 
 proptest! {
     #[test]
-    fn a_boss_nobody_names_any_more_leaves_his_saves_at_the_plain_place(kinds in proptest::collection::vec(0..4usize, 5), offers in offers(), healths in proptest::collection::vec(proptest::option::of(0..4u8), 80), budget in 2..40usize) {
+    fn a_boss_nobody_names_any_more_leaves_his_saves_at_the_plain_place(kinds in proptest::collection::vec(0..3usize, 5), offers in offers(), healths in proptest::collection::vec(proptest::option::of(0..4u8), 80), budget in 2..40usize) {
         let mut archive = Archive::new(budget);
         archive.rehoard(hoard(&kinds), Vec::new());
         for (k, ((place, held, length, _), health)) in offers.iter().zip(healths).enumerate() {
@@ -146,7 +132,7 @@ proptest! {
         prop_assert_eq!(beaten(&archive), 0);
         for save in had {
             let there = archive.visits(&save.place.without_health());
-            prop_assert!(there.iter().any(|visit| archive.hoard.has_every_item_of(&visit.held, &save.visit.held)));
+            prop_assert!(there.iter().any(|visit| archive.hoard.has_all_lasting_of(&visit.held, &save.visit.held)));
         }
         let plain = archive.saves().all(|(_, save)| save.place == save.place.without_health());
         prop_assert!(plain);

@@ -215,12 +215,12 @@ impl Run {
 
     fn line(&self) -> String {
         let World { archive, frames, dreamt, tries, made, bosses, .. } = &self.world;
-        let items: Vec<String> = archive.hoard.items().map(|entry| format!("{}&{}", entry.byte, entry.mask)).collect();
-        let held = archive.hoard.of(Kind::Item).filter(|&k| archive.saves().any(|(_, save)| save.visit.held[k] > 0)).count();
+        let lasting: Vec<String> = archive.hoard.lasting().map(|entry| format!("{}&{}", entry.byte, entry.mask)).collect();
+        let held = archive.hoard.of(Kind::Lasting).filter(|&k| archive.saves().any(|(_, save)| save.visit.held[k] > 0)).count();
         let supplies: Vec<u32> = archive.hoard.of(Kind::Proven).map(|k| archive.hoard.0[k].byte).collect();
         let bosses: Vec<String> = bosses.iter().map(|boss| format!("{},{}:{}", boss.room[0], boss.room[1], boss.health)).collect();
         format!(
-            "{:.0} s, {:.2}M frames ({:.0}K a second), {:.2}M dreamt, {tries} tries, {made} saves made, {} live, {} places, {} rooms, {held} items held, items {items:?}, supplies {supplies:?}, {} unsure, {} bosses named {bosses:?} on {} of the places, log {:.1} MB",
+            "{:.0} s, {:.2}M frames ({:.0}K a second), {:.2}M dreamt, {tries} tries, {made} saves made, {} live, {} places, {} rooms, {held} lasting things held of {lasting:?}, supplies {supplies:?}, {} bosses named {bosses:?} on {} of the places, log {:.1} MB",
             self.began.elapsed().as_secs_f64(),
             *frames as f64 / 1e6,
             (frames - self.at_first) as f64 / 1e3 / self.began.elapsed().as_secs_f64(),
@@ -228,7 +228,6 @@ impl Run {
             archive.len(),
             archive.places(),
             archive.played.len(),
-            archive.hoard.of(Kind::Unsure).count(),
             bosses.len(),
             archive.split_by_bosses(),
             self.log.size() as f64 / 1e6
@@ -280,7 +279,7 @@ impl Round {
 
     /// The file gets only what the archive keeps: asked before the work of packing, and again when nobody else can add.
     fn take(&self, player: &mut Player, start_id: Id, start: &Start, segment: Segment) -> Result<()> {
-        let Segment { finds, frames, style, anchors, acquired, in_play, came, presses } = segment;
+        let Segment { finds, frames, style, anchors, came, presses } = segment;
         let wanted: Vec<(SaveRecord, Vec<u8>)> = {
             let archive = &self.run.read().expect("a thread died").world.archive;
             finds.into_iter().flat_map(|(place, finds)| finds.into_iter().map(move |find| (place, find))).filter_map(|(place, Find { held, length, position, look, state })| {
@@ -303,7 +302,7 @@ impl Round {
             }
         }
         let (new_rooms, came) = run.world.numbered(came);
-        run.note(Record::Tried(Tried { start: start_id, frames, anchors, acquired, in_play, new_rooms, came }))?;
+        run.note(Record::Tried(Tried { start: start_id, frames, anchors, new_rooms, came }))?;
         if run.said.elapsed() > Duration::from_secs(60) {
             run.said = Instant::now();
             println!("{}", run.line());
@@ -352,14 +351,13 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
 fn learn(pool: &Pool, rules: &Arc<Rules>, log: &Reader, run: &Arc<RwLock<Run>>, dice: &mut Dice) -> Result<()> {
     let (hoard, evidence, old) = {
         let run = run.read().expect("a thread died");
-        let World { tally, pickups, archive, evidence, made, .. } = &run.world;
-        let bosses = run.world.standing_bosses();
-        let asked = candidates(tally, pickups, &bosses);
+        let World { tally, archive, evidence, made, .. } = &run.world;
+        let asked = candidates(tally);
         let mut evidence = evidence.clone();
         for (byte, answers) in supplies::ask(pool, rules, log, archive, &evidence.due(&asked, *made), dice)? {
             evidence.add(byte, &answers, *made);
         }
-        (learned(tally, pickups, &bosses, &evidence.proven(), &evidence.junk()), evidence, archive.hoard.clone())
+        (learned(tally, &evidence.proven(), &evidence.junk()), evidence, archive.hoard.clone())
     };
     let held = (hoard != old).then(|| held_anew(pool, rules, log, run, &old, &hoard)).transpose()?;
     run.write().expect("a thread died").note(Record::Hoard { hoard, held, evidence })

@@ -9,7 +9,7 @@ True of the commit it sits in: whoever moves a decision changes this page with i
 3. At a place a save stays unless a rival there makes it unnecessary, or the run holds more saves than its cap.
 4. The next save to play is drawn from those that stayed.
 5. A **try** presses random buttons from it and offers what it finds.
-6. What counts as an item, a supply or a boss is learned from play.
+6. What lasts (rose and never fell: an item, a door opened, a boss's death), what is a supply and who is a boss is learned from play.
 7. What happened is written into one file, and reading it again gives the same run.
 
 ## Where each decision lives
@@ -19,14 +19,14 @@ All in `core/src/`. Each file's head says what it is for.
 | file | what it decides | must not know |
 |---|---|---|
 | `play.rs` | how one try is played | which save is next, what stays |
-| `listening.rs` | whether the game listens: a freeze and what was picked up in it, START, the end; whether a refill lasts | places, saves |
+| `listening.rs` | whether the game listens: a freeze, the end; whether a refill lasts | places, saves |
 | `news.rs` | what a step changed in memory, and what no try saw before | what the bytes mean |
 | `place.rs` | where the camera is, and what a place is called | who stays or is chosen |
 | `game.rs` | how to get from power-on into play, once at a new run; the numbers every game's run goes by | which game |
 | `player.rs` | which bytes hold the player's position, once at a new run | places, saves, what a button is called |
 | `keep.rs`, `archive.rs` | who stays at a place, and which saves go when there are too many | how a try is played |
 | `choice.rs` | which save is next | how a try is played |
-| `counts.rs`, `supplies.rs` | which bytes are items, which are supplies worth holding | choice |
+| `counts.rs`, `supplies.rs` | which bytes last, which are supplies worth holding | choice |
 | `dreams.rs` | which byte of a room, set low, lets somebody win: a boss's health | the run; only answers leave it, never a state |
 | `world.rs` | what a run knows, and when a boss's name falls because play says otherwise. Taken in record by record: a live run and one read from its file use the same function | threads |
 | `run.rs`, `pool.rs` | the order of all this, and the threads that do it | |

@@ -50,8 +50,6 @@ pub struct Tried {
     pub start: Id,
     pub frames: u64,
     pub anchors: Vec<(u32, Option<Point>)>,
-    pub acquired: Vec<(u32, u8)>,
-    pub in_play: Vec<u32>,
     /// Rooms no try came to before: World::rooms gives them the next numbers
     pub new_rooms: Vec<Point>,
     /// Those it came to, whether or not a save was kept there: its start's, then in the order first seen, each once. The room a game over puts
@@ -97,7 +95,7 @@ pub struct Began {
 
 /// Raised with every change to what the records hold or mean (a test below holds what they hold): a program goes on only with files it would have written.
 /// So Began stays the first kind of Record, and its format the first thing in it.
-pub const FORMAT: u32 = 2;
+pub const FORMAT: u32 = 3;
 
 fn unpacked(bytes: &[u8]) -> Result<Record> {
     if let Ok(((0, format), _)) = postcard::take_from_bytes::<(u32, u32)>(bytes) {
@@ -348,7 +346,7 @@ mod tests {
         let save = |place, key| Record::Save(SaveRecord {
             parent: Id(300), presses: vec![1, 2], length: 3, place, position: [4, 5], look: 6, held: vec![7, 8], style: vec![9, 10], state: Packed { key, bytes: vec![11, 12] },
         });
-        let kinds = [Kind::Item, Kind::Unsure, Kind::Supply, Kind::Proven];
+        let kinds = [Kind::Lasting, Kind::Supply, Kind::Proven];
         let mut evidence = Evidence::default();
         evidence.add(13, &[[1, -2, 3, 0, 0, 0, 0, 4]], 14);
         let records = [
@@ -356,13 +354,13 @@ mod tests {
             save(Place::Beaten, None),
             save(Place::Scroll { room: [19, 20], cell: [21, 22], health: Some((23, 24)) }, Some(Id(25))),
             Record::Tried(Tried {
-                start: Id(26), frames: 27, anchors: vec![(28, None), (29, Some([30, 31]))], acquired: vec![(32, 33)], in_play: vec![34],
+                start: Id(26), frames: 27, anchors: vec![(28, None), (29, Some([30, 31]))],
                 new_rooms: vec![[35, 36]], came: vec![Arrival { room: 37, levels: vec![38, 39] }],
             }),
             Record::Hoard { hoard: Hoard((40..).zip(kinds).map(|(byte, kind)| Entry { byte, mask: 44, kind }).collect()), held: Some(vec![vec![45, 46]]), evidence },
             Record::Dreamt(vec![Dream { room: [47, 48], played: 49, found: vec![Found { byte: 50, marks: vec![(51, 52, 53)], wins: 54, tries: 55 }], frames: 56 }]),
         ];
-        assert_eq!(sum(&postcard::to_stdvec(&records).unwrap()), 1416622047, "records changed, so files from before can't be read: raise FORMAT, and then put this number here");
+        assert_eq!(sum(&postcard::to_stdvec(&records).unwrap()), 3429549361, "records changed, so files from before can't be read: raise FORMAT, and then put this number here");
     }
 
     #[test]
