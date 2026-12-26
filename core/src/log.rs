@@ -99,7 +99,7 @@ pub struct Began {
 
 /// Raised with every change to what the records hold or mean (a test below holds what they hold): a program goes on only with files it would have written.
 /// So Began stays the first kind of Record, and its format the first thing in it.
-pub const FORMAT: u32 = 1;
+pub const FORMAT: u32 = 4;
 
 fn unpacked(bytes: &[u8]) -> Result<Record> {
     if let Ok(((0, format), _)) = postcard::take_from_bytes::<(u32, u32)>(bytes) {
@@ -362,7 +362,7 @@ mod tests {
                 reached: vec!["reached".into()], new_rooms: vec![[35, 36]], came: vec![Arrival { room: 37, levels: vec![38, 39] }],
             }),
             Record::Hoard { hoard: Hoard((40..).zip(kinds).map(|(byte, kind)| Entry { byte, mask: 44, kind }).collect()), held: Some(vec![vec![45, 46]]), evidence },
-            Record::Dreamt(vec![Dream { room: [47, 48], played: 49, found: vec![Found { byte: 50, marks: vec![(51, 52, 53)], wins: 54, tries: 55 }], frames: 56 }]),
+            Record::Dreamt(vec![Dream { room: [47, 48], found: vec![Found { byte: 50, marks: vec![(51, 52, 53)], wins: 54, tries: 55 }], frames: 56 }]),
         ];
         assert_eq!(sum(&postcard::to_stdvec(&records).unwrap()), 2540026785, "records changed, so files from before can't be read: raise FORMAT, and then put this number here");
     }

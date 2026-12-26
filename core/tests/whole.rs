@@ -1,5 +1,5 @@
 //! Real runs of our own little game (tiny/), held to their files.
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::fs::OpenOptions;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -8,7 +8,7 @@ use std::time::Duration;
 use explorer_core::console::{Console, DOWN, START, UP};
 use explorer_core::counts::{Hoard, Kind};
 use explorer_core::dice::Dice;
-use explorer_core::dreams::{ask, bosses, due, Asked, Dream, Known, Learned, A_PIECE};
+use explorer_core::dreams::{ask, bosses, least_dreamt, Asked, Dream, Known, Learned, A_PIECE};
 use explorer_core::game::{buttons, Game, Press};
 use explorer_core::log::{Began, Id, Log, Packer, Reader, Record};
 use explorer_core::place::Point;
@@ -103,7 +103,7 @@ fn dreams_of_the_first_boss(killers: usize) -> Vec<Dream> {
     let (known, lasting, most, rules) = (&known, &[DEAD], &[(AMMO, 12)], &told.rules);
     std::thread::scope(|scope| {
         let askings: Vec<_> = (0..4).map(|seed| {
-            let asked = Asked { room: [1, 0], played: 0, states: states.clone() };
+            let asked = Asked { room: [1, 0], states: states.clone() };
             scope.spawn(move || ask(&mut game().console().unwrap(), rules, Learned { known, lasting, most }, &asked, A_PIECE, seed))
         }).collect();
         askings.into_iter().map(|asking| asking.join().unwrap()).collect()
@@ -221,10 +221,7 @@ fn what_the_threads_were_given_is_free_once_all_have_told() {
 
 #[test]
 fn a_run_dreams_each_time_it_learns_as_much_as_its_share_allows() {
-    let mut settings: serde_json::Value = serde_json::from_str(&settings()).unwrap();
-    // They lead to few rooms, so more are soon due than the share pays for.
-    settings["rules"]["presses"] = vec![UP, DOWN, START].into();
-    let path = run_by("dreams", &settings.to_string());
+    let path = new_run("dreams");
     let last = go_on(&path, &game(), &limits(3_000_000, 4)).unwrap();
     let (log, console) = (Reader::open(&path).unwrap(), game().console().unwrap());
     let mut records = Vec::new();
@@ -238,13 +235,15 @@ fn a_run_dreams_each_time_it_learns_as_much_as_its_share_allows() {
     let mut held_back = 0;
     for k in (1..records.len()).filter(|&k| learned(k - 1)) {
         let world = up_to(records[k].0);
-        let asked = if let Record::Dreamt(dreams) = &records[k].1 { dreams.len() } else { 0 };
-        let due = due(&world.dreams, &world.archive.played).len();
+        let asked: Vec<Point> = if let Record::Dreamt(dreams) = &records[k].1 { dreams.iter().map(|dream| dream.room).collect() } else { Vec::new() };
+        let rooms: BTreeSet<Point> = world.archive.saves().filter_map(|(_, save)| save.place.room()).collect();
+        let next = least_dreamt(rooms.into_iter().collect(), &world.dreams, &world.archive.played);
+        assert!(next.starts_with(&asked));
         // A frame dreamt for two played
         let paid = |pieces: usize| 2 * (world.dreamt + pieces as u64 * A_PIECE) <= world.frames - world.dreamt;
-        assert!(asked == 0 || paid(asked), "it dreams too much");
-        assert!(asked == due || !paid(asked + 1), "it dreams too little");
-        held_back += due - asked;
+        assert!(asked.is_empty() || paid(asked.len()), "it dreams too much");
+        assert!(asked.len() == next.len() || !paid(asked.len() + 1), "it dreams too little");
+        held_back += next.len() - asked.len();
     }
     assert!(!last.dreams.is_empty() && held_back > 0);
     std::fs::remove_file(path).unwrap();

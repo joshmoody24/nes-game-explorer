@@ -66,8 +66,6 @@ pub struct Learned<'a> {
 /// A room and the saves that stand in it.
 pub struct Asked {
     pub room: Point,
-    /// The frames of the tries begun there until now
-    pub played: u64,
     pub states: Vec<Vec<u8>>,
 }
 
@@ -75,7 +73,6 @@ pub struct Asked {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Dream {
     pub room: Point,
-    pub played: u64,
     pub found: Vec<Found>,
     pub frames: u64,
 }
@@ -90,21 +87,12 @@ pub struct Found {
     pub tries: u32,
 }
 
-/// The rooms to ask, those played longest first: where the crowd has played, since they were last asked, for as long as asking will cost. That is
-/// A_PIECE, and what they cost until now as well, so dreaming takes at most about as much as playing. played: the frames of the tries begun in each room.
-pub fn due(before: &[Dream], played: &FxHashMap<Point, u64>) -> Vec<Point> {
-    let mut asked: FxHashMap<Point, (u64, u64)> = FxHashMap::default();
-    for dream in before {
-        let (played, spent) = asked.entry(dream.room).or_default();
-        (*played, *spent) = (dream.played, *spent + dream.frames);
-    }
-    let pays = |room: &Point, now: u64| {
-        let (then, spent) = asked.get(room).copied().unwrap_or_default();
-        now.saturating_sub(then) >= A_PIECE + spent
-    };
-    let mut rooms: Vec<_> = played.iter().filter(|&(room, &now)| pays(room, now)).map(|(&room, &now)| (std::cmp::Reverse(now), room)).collect();
-    rooms.sort_unstable();
-    rooms.into_iter().map(|(_, room)| room).collect()
+/// The rooms in the order to ask them: least dreamt in first, of those the longest played. Dreams miss by bad luck, so a room mustn't wait long for its next.
+pub fn least_dreamt(mut rooms: Vec<Point>, before: &[Dream], played: &FxHashMap<Point, u64>) -> Vec<Point> {
+    let mut spent: FxHashMap<Point, u64> = FxHashMap::default();
+    before.iter().for_each(|dream| *spent.entry(dream.room).or_default() += dream.frames);
+    rooms.sort_by_key(|room| (spent.get(room).copied(), std::cmp::Reverse(played.get(room).copied()), *room));
+    rooms
 }
 
 /// One room asked on one console for frames at most. A room with much to ask isn't done by then: another seed goes on elsewhere in it.
@@ -117,7 +105,7 @@ pub fn ask(console: &mut Console, rules: &Rules, learned: Learned, asked: &Asked
     if !asked.states.is_empty() {
         asking.judge(&by_winnings(asking.player.console, learned.lasting, &asked.states), &mut named); // None: the frames were spent before all was asked; what was named by then counts
     }
-    Dream { room: asked.room, played: asked.played, found: named.into_values().collect(), frames: asking.player.frames }
+    Dream { room: asked.room, found: named.into_values().collect(), frames: asking.player.frames }
 }
 
 /// The saves by what they have won for good. A draw takes one of these groups first: where a boss's killers crowd the room, he would hardly be asked of
@@ -480,7 +468,7 @@ mod tests {
     const RIDLEY: Mark = (FLAGS, 2, 2);
 
     fn dream(room: Point, byte: usize, mark: Mark) -> Dream {
-        Dream { room, played: 0, found: vec![Found { byte, marks: vec![mark], wins: 7, tries: 40 }], frames: 0 }
+        Dream { room, found: vec![Found { byte, marks: vec![mark], wins: 7, tries: 40 }], frames: 0 }
     }
 
     fn rooms(bosses: &[Boss]) -> Vec<Point> {
@@ -548,12 +536,12 @@ mod tests {
     }
 
     #[test]
-    fn a_room_is_asked_once_it_was_played_for_as_long_as_asking_costs() {
-        let played = |here| FxHashMap::from_iter([(HERE, here), (FAR, A_PIECE - 1), (BESIDE, 9 * A_PIECE)]);
-        assert_eq!(due(&[], &played(A_PIECE)), [BESIDE, HERE]);
-        let asked = Dream { room: HERE, played: A_PIECE, found: vec![], frames: 3 * A_PIECE };
-        assert_eq!(due(std::slice::from_ref(&asked), &played(5 * A_PIECE - 1)), [BESIDE]);
-        assert_eq!(due(&[asked], &played(5 * A_PIECE)), [BESIDE, HERE]);
+    fn the_room_least_dreamt_in_is_next_and_of_those_the_longest_played() {
+        let dreamt = |room, frames| Dream { room, found: vec![], frames };
+        let played = FxHashMap::from_iter([(HERE, 9), (FAR, 1), (BESIDE, 2)]);
+        let order = |before: &[Dream]| least_dreamt(vec![HERE, FAR, BESIDE], before, &played);
+        assert_eq!(order(&[]), [HERE, BESIDE, FAR]);
+        assert_eq!(order(&[dreamt(HERE, 5), dreamt(BESIDE, 3), dreamt(BESIDE, 3)]), [FAR, HERE, BESIDE]);
     }
 
     #[test]

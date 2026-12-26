@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
 use anyhow::{ensure, Context, Result};
+use rustc_hash::FxHashMap;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
@@ -390,15 +391,15 @@ fn to_dream(world: &World) -> u64 {
     ((world.frames - world.dreamt) / DREAMS).saturating_sub(world.dreamt)
 }
 
-/// Asks the rooms that are due what would change for good if some byte were low (dreams.rs).
+/// Asks as many rooms as play has paid for what would change for good if some byte were low (dreams.rs).
 fn dream(pool: &Pool, rules: &Arc<Rules>, log: &Reader, run: &Arc<RwLock<Run>>, dice: &mut Dice) -> Result<()> {
-    let asked: Vec<(Point, u64, Vec<Id>, i64)> = {
+    let asked: Vec<(Point, Vec<Id>, i64)> = {
         let world = &run.read().expect("a thread died").world;
+        let mut saves: FxHashMap<Point, Vec<Id>> = FxHashMap::default();
+        world.archive.saves().for_each(|(id, save)| if let Some(room) = save.place.room() { saves.entry(room).or_default().push(id) });
+        let rooms = dreams::least_dreamt(saves.keys().copied().collect(), &world.dreams, &world.archive.played);
         let pieces = to_dream(world) / A_PIECE;
-        dreams::due(&world.dreams, &world.archive.played).into_iter().take(pieces as usize).map(|room| {
-            let saves: Vec<Id> = world.archive.saves().filter(|(_, save)| save.place.room() == Some(room)).map(|(id, _)| id).collect();
-            (room, world.archive.played[&room], saves, dice.throw() as i64)
-        }).filter(|(_, _, saves, _)| !saves.is_empty()).collect()
+        rooms.into_iter().take(pieces as usize).map(|room| (room, saves.remove(&room).expect("a room of theirs"), dice.throw() as i64)).collect()
     };
     if asked.is_empty() {
         return Ok(());
@@ -410,11 +411,11 @@ fn dream(pool: &Pool, rules: &Arc<Rules>, log: &Reader, run: &Arc<RwLock<Run>>, 
         let most: Vec<(usize, u8)> = [Kind::Supply, Kind::Proven].into_iter().flat_map(|kind| world.archive.hoard.of(kind)).map(|k| (world.archive.hoard.0[k].byte as usize, most_of(k))).collect();
         (world.tally.lasting(), most)
     };
-    let dreams: Vec<Dream> = pool.map(asked, move |player, (room, played, saves, seed)| {
+    let dreams: Vec<Dream> = pool.map(asked, move |player, (room, saves, seed)| {
         let states = saves.iter().map(|&id| player.state(&log, id)).collect::<Result<_>>()?;
         let run = shared.read().expect("a thread died");
         let known = dreams::Learned { known: &run.world.known, lasting: &known.0, most: &known.1 };
-        Ok(dreams::ask(&mut player.console, &rules, known, &dreams::Asked { room: *room, played: *played, states }, A_PIECE, *seed))
+        Ok(dreams::ask(&mut player.console, &rules, known, &dreams::Asked { room: *room, states }, A_PIECE, *seed))
     })?;
     run.write().expect("a thread died").note(Record::Dreamt(dreams))
 }
