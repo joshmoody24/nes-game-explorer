@@ -76,7 +76,7 @@ def place_of_state(emulator, state, settings):
 
 def with_level(place, memory, settings):
     """One level at most: a place for each pair of two bosses' healths would be thousands."""
-    low = next((("low", byte, int(memory[byte])) for room, byte, at, bits, now in settings.levels if room == room_of(place) and memory[at] & bits != now), None)
+    low = next(((byte, int(memory[byte])) for room, byte, at, bits, now in settings.levels if room == room_of(place) and memory[at] & bits != now), None)
     return (*place, low) if low else place
 
 

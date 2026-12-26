@@ -223,7 +223,7 @@ def test_a_start_cut_while_the_goal_explorer_was_there_opens_with_what_went_alon
         then.setitem(sys.modules, "stand", SimpleNamespace(Stand=stand))
         then.setattr(steps, "Did", did, raising=False)
         blob = zstandard.ZstdCompressor().compress(pickle.dumps((archive, {"keys": store.keys, "alive": store.alive})))
-    assert vars(starts.unpacked(blob).steps) == {"along": {("room", "7", True): 3}}
+    assert starts.unpacked(blob).steps.along == {("room", "7", True): 3}
 
 
 def test_a_start_that_only_noted_what_was_done_counts_it_once_under_the_goal_explorers_code(monkeypatch):
@@ -292,6 +292,20 @@ def test_a_start_from_before_steps_were_counted_opens_with_none():
     del archive.steps
     blob = zstandard.ZstdCompressor().compress(pickle.dumps((archive, {"keys": store.keys, "alive": store.alive})))
     assert starts.unpacked(blob).steps.along == {}
+
+
+def test_a_start_from_before_rooms_were_counted_says_what_its_live_saves_know():
+    """Else every room she knows would be new ground, and none would owe anything."""
+    archive, store = Archive(states=states.Store(None)), states.Store(None)
+    at = lambda x: ("scroll", x, 0, 0, 0)
+    for x, parent in ((0, -1), (1, 0), (2, 1), (3, 2)):
+        archive.offer(at(x), b"%d" % x, (), parent=parent, path=archive.routes.add(ROOT, b""))
+    archive.chosen(1, 5)
+    archive.active[2] = False
+    del archive.steps.tries_in, archive.steps.into
+    blob = zstandard.ZstdCompressor().compress(pickle.dumps((dataclasses.replace(archive, states=None), {"keys": store.keys, "alive": store.alive})))
+    steps, room = starts.unpacked(blob).steps, lambda x: ("room", x, 0)
+    assert steps.tries_in == {room(0): 0, room(1): 5, room(3): 0} and steps.into == {room(1): {room(0)}}
 
 
 def test_a_start_opens_though_later_code_dropped_attributes_it_holds():

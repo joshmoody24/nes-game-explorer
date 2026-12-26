@@ -102,3 +102,8 @@ def test_live_saves_are_read_again_for_what_is_new_or_newly_proven():
     assert hoard.read_anew("1,2", "1+,2,3") == ["1", "3"]
     assert hoard.read_anew("1+,2", "1+,2+") == ["2"]
     assert hoard.read_anew("1+,2", "1,2") == hoard.read_anew("1+,2", "1+") == []
+
+
+def test_an_item_that_only_broke_ties_in_a_run_that_dreamt_is_an_item():
+    """W1's list (Dec 25)."""
+    assert hoard.entries("106,7&255?,8&1") == ["106", "7&255", "8&1"] and hoard.items_listed("106,7&255?,8&1") == [7, 8]
