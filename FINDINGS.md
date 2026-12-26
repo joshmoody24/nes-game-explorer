@@ -14762,3 +14762,32 @@ Read the small goals' code, notes and logs; played nothing.
 - **Same fight, same buttons, energy set to 99 in a copy:** 19 flashes, 99 energy left. So it isn't a quirk of having 1 energy. **Same start, 99 energy, no buttons:** hits of 20 each, dead in about 10 s. So Kraid does hurt in this emulator.
 - **Over her whole game** 331 of 392 new flashes cost nothing, at 30 energy as at 1. Many come while she still flashes from the one before. What sets off the others isn't known (her own bombs' blast is a guess).
 - **Why everybody there has 1 energy:** whoever takes a real hit is dead and leaves no save; those left are the lines in which none came.
+
+## Code review (Dec 26, 01:30)
+Read: main since Dec 25, 13:23 (first tidying's last mends, the goal explorer's removal, the dreams). **Without `--dream` nothing found.** Four faults with it on, none loses or fakes anything; not mended yet, as each mend changes play and needs little games:
+1. **She relearns what counts far too often early on** (go_explore.py, "a new item byte counts at once"): her unsure items make the list differ nearly every time. Seen in a small run: 13 times by 1.9M frames against 5 by 2.9M, 8K frames a second against 12K. In W1's own data: 214 new lists in its first 1,000M frames, 504 in 17,800M: costs the early hours, not the late ones.
+2. **Unsure items still count as real ones** when a save is chosen and in what she remembers as seen (hoard.items_held), though the keep rule treats them as unsure.
+3. **One live save that killed a boss hides his health from dreams** (weak.known: a bit counts as "never changed" only if all live saves agree). Named in 3 of 4 askings, in 0 of 4 with one killer among the saves. It's W1's Ridley.
+4. **"Least health" can be another monster's** (dreamt.py): the byte belongs to a slot. Likely, not reproduced; matters only when the archive is full.
+
+## One way to know where she is: not found. Counting laps does the camera reckoning's job without its rules, but not the stored bytes' in Zelda (Dec 26 04:34; tag: first look, offline; form frozen on OR3, S1, Z2, scored once on lines of P1, M1, Z1 and the little game; ~/metroid-work/rust-place)
+
+- **The nudge was in the code already** (`contingency.followers`). It says where in a room she is, never which room.
+- **Laps:** her byte moves the short way round from step to step, and each time round is one lap; where her byte counts on the screen, the scroll is added the same way, round one screen. No jump size, no settling, no flips, no remainder. A known look places her after a wait, as today.
+
+| unseen lines, 5 each | one spot, two places: today / laps | two spots, one place | loops that close |
+|---|---|---|---|
+| Metroid P1 | 0.09 / 0.09% | 0.09 / 0.12% | 99.9 / 99.8% |
+| Mario M1 | 24.6 / 24.2% | 13.4 / 0.08% | 69.3 / 69.3% |
+| the little game | 8.7 / 8.7% | 8.9 / 8.8% | 100 / 100% |
+| Zelda Z1 (today: stored bytes) | 0.00 / 0.25% | 0.00 / 1.44% | 100 / 100%, but laps place only 46% of the steps, today 99% |
+
+- **Why Zelda fails:** the Lost Woods lead back to themselves. No map in the plane holds that, and all after it is off (63% on Z2's lines). The true room byte given as part of a look still left 2.5%.
+- **Her byte alone fails** in the little game and Zelda: while the picture slides she glides back across the screen, and no lap shows.
+- **Screen or background:** the sign of (her move x the scroll's move), summed over a line, was right for both axes in 7 recordings of 7. It could replace `x_is_scrolled` and `y_is_scrolled`, whose default is wrong in the little game. Seen afterwards, no mark; the table above was given the right answer by hand.
+- **Not built in Rust, not played from power-on.** The scorer was mended twice after the tuning lines and before the unseen ones (MARKS.md).
+
+## Learned moves in a whole crowd: no gain shown, no clear loss (noted Dec 26, 04:35; tag: no result; two starts of three, 3 v 3, 200M frames each; ~/metroid-work/learned-moves)
+- New to what they carry, with | without: N1 at 154M 265, 85, 61 | 77, 70, 77; at 4,088M 205, 405, 87 | 156, 319, 313. **At both starts the third "with" run had learned no missile move and pressed nothing**: it tests nothing.
+- One of two runs that pressed got the Bombs, none of the other four did: maybe luck. 2 to 4% of the missiles pressed that way hit an enemy or a door.
+- A fair test needs only dice that learn a missile move, the same on both sides, 8 runs or more a side. To be played in Rust.
