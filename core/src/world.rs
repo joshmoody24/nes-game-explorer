@@ -58,8 +58,8 @@ pub struct World {
     pub bosses: Vec<Boss>,
     pub lendings: Vec<Lending>,
     pub goals: Vec<Goal>,
-    /// Rooms where a try began and rooms where one of its saves stands
-    pub roads: FxHashSet<(Point, Point)>,
+    /// From the room where a try began to each it came to, kept there or not: where the crowd has long been, nothing new is kept. By their numbers in rooms
+    pub roads: FxHashSet<(u32, u32)>,
     named: FxHashMap<(Point, usize), Named>,
     /// Looks that say where she is, in the order adopted
     pub anchors: Vec<(u32, Option<Point>)>,
@@ -114,6 +114,9 @@ impl World {
                 self.frames += tried.frames;
                 self.tries += 1;
                 self.rooms.extend((self.rooms.len() as u32..).zip(tried.new_rooms).map(|(number, room)| (room, number)));
+                if let Some((from, others)) = tried.came.split_first() {
+                    self.roads.extend(others.iter().map(|to| (from.room, to.room)));
+                }
                 self.archive.tried(tried.start, tried.frames);
                 tried.anchors.into_iter().for_each(|(look, origin)| self.anchor(look, origin));
                 tried.reached.into_iter().for_each(|name| { self.reached.entry(name).or_insert(self.frames); });
@@ -195,9 +198,6 @@ impl World {
         if parent != Id(0) {
             self.goals.iter_mut().for_each(|goal| goal.see(&self.archive.hoard, &before, &now));
         }
-        if let (Some(from), Some(to)) = (came_from.and_then(|place| place.room()), place.room()) {
-            self.roads.extend((from != to).then_some((from, to)));
-        }
         if let Some(room) = place.room().filter(|_| parent != Id(0)) {
             self.tally.count(&before, &now, room);
         }
@@ -261,6 +261,18 @@ mod tests {
         assert!(!named(&clock).is_health());
         let wandering: Vec<u8> = (0..40).flat_map(|k| [90 - k, 70 - k, 80 - k]).collect();
         assert!(!named(&wandering).is_health());
+    }
+
+    #[test]
+    fn a_try_that_kept_nothing_shows_the_ways_from_its_start() {
+        let mut world = World::new(vec![0; 4], &[], 1000);
+        let mut tried = |new_rooms: Vec<Point>, came: &[u32]| {
+            let came = came.iter().map(|&room| Arrival { room, levels: Vec::new() }).collect();
+            world.take(Id(0), Record::Tried(crate::log::Tried { new_rooms, came, ..Default::default() }), None).unwrap();
+            world.roads.clone()
+        };
+        assert!(tried(vec![[0, 0]], &[0]).is_empty() && tried(Vec::new(), &[]).is_empty());
+        assert_eq!(tried(vec![[1, 0], [2, 0]], &[0, 1, 2]), FxHashSet::from_iter([(0, 1), (0, 2)]), "nobody knows whether the second leads to the third");
     }
 
     #[test]

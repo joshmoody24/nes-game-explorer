@@ -71,8 +71,8 @@ pub fn to_lend(world: &World) -> Wins {
 }
 
 /// How many roads lie between a room and this one, for the rooms with a way.
-fn steps_to(room: Point, roads: &FxHashSet<(Point, Point)>) -> FxHashMap<Point, u64> {
-    let mut before: FxHashMap<Point, Vec<Point>> = FxHashMap::default();
+fn steps_to(room: u32, roads: &FxHashSet<(u32, u32)>) -> FxHashMap<u32, u64> {
+    let mut before: FxHashMap<u32, Vec<u32>> = FxHashMap::default();
     roads.iter().for_each(|&(from, to)| before.entry(to).or_default().push(from));
     let (mut steps, mut ring) = (FxHashMap::from_iter([(room, 0)]), vec![room]);
     for step in 1.. {
@@ -89,13 +89,13 @@ fn steps_to(room: Point, roads: &FxHashSet<(Point, Point)>) -> FxHashMap<Point, 
 /// Who may go: for each goal's room, for each goal there and all who won the same, the saves with their weights. A turn is drawn evenly at each level: who
 /// has won most mostly stands farthest, and all together got 1 turn of 250. weights: the crowd's, in the archive's order.
 pub fn parties(world: &World, weights: &[u64]) -> Vec<Vec<Vec<(Id, u64)>>> {
-    let World { archive, goals, roads, .. } = world;
+    let World { archive, goals, roads, rooms: numbers, .. } = world;
     if goals.is_empty() {
         return Vec::new();
     }
     let is_a_goals = |win: &Win| goals.iter().any(|goal| goal.win == *win);
     let (of_goals, telling): (Vec<_>, Vec<_>) = bits(&archive.hoard).into_iter().filter(|(_, win)| is_a_goals(win) || is_a_kill(world, win)).partition(|(_, win)| is_a_goals(win));
-    let ways: FxHashMap<Point, FxHashMap<Point, u64>> = goals.iter().map(|goal| (goal.room, steps_to(goal.room, roads))).collect();
+    let ways: FxHashMap<Point, FxHashMap<u32, u64>> = goals.iter().filter_map(|goal| Some((goal.room, steps_to(*numbers.get(&goal.room)?, roads)))).collect();
     let mut rooms: BTreeMap<Point, BTreeMap<(usize, Wins), Vec<(Id, u64, u64)>>> = BTreeMap::new();
     for ((id, save), &weight) in archive.saves().zip(weights) {
         let held = &save.visit.held;
@@ -104,7 +104,7 @@ pub fn parties(world: &World, weights: &[u64]) -> Vec<Vec<Vec<(Id, u64)>>> {
         }
         let wins: Wins = those_held(&of_goals, held).chain(those_held(&telling, held)).collect();
         for (k, goal) in goals.iter().enumerate().filter(|(_, goal)| goal.is_open_to(&wins)) {
-            if let Some(&steps) = save.place.room().and_then(|room| ways[&goal.room].get(&room)) {
+            if let Some(&steps) = save.place.room().and_then(|room| ways.get(&goal.room)?.get(numbers.get(&room)?)) {
                 rooms.entry(goal.room).or_default().entry((k, wins.clone())).or_default().push((id, steps, weight));
             }
         }
@@ -169,7 +169,8 @@ mod tests {
             world.archive.offer(Id(id), Save { place, visit: Visit { held: held.to_vec(), length: 1 }, parent: Id(0), position: [0, 0], look: 0, style: Vec::new(), at: 0, tries: 0, found: 0, ground: Id(id) });
         }
         assert!(parties(&world, &[1; 4]).is_empty(), "nobody knows a way");
-        world.roads.insert(([0, 0], [1, 0]));
+        world.rooms = FxHashMap::from_iter([([0, 0], 0), ([1, 0], 1)]);
+        world.roads.insert((0, 1));
         let ids = |world: &World| parties(world, &[1; 4]).concat().into_iter().map(|party| party.into_iter().map(|(id, _)| id.0).collect::<Vec<_>>()).collect::<Vec<_>>();
         assert_eq!(ids(&world), [vec![1, 2], vec![3]]);
         let hoard = world.archive.hoard.clone();
@@ -180,8 +181,8 @@ mod tests {
 
     #[test]
     fn steps_follow_the_roads_one_way() {
-        let roads = FxHashSet::from_iter([([0, 0], [1, 0]), ([1, 0], [2, 0]), ([0, 0], [2, 0]), ([2, 0], [3, 0]), ([2, 0], [1, 0])]);
-        assert_eq!(steps_to([2, 0], &roads), FxHashMap::from_iter([([2, 0], 0), ([1, 0], 1), ([0, 0], 1)]));
+        let roads = FxHashSet::from_iter([(0, 1), (1, 2), (0, 2), (2, 3), (2, 1)]);
+        assert_eq!(steps_to(2, &roads), FxHashMap::from_iter([(2, 0), (1, 1), (0, 1)]));
     }
 
     #[test]
