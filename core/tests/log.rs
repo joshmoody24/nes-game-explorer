@@ -1,7 +1,9 @@
 //! A file cut anywhere gives back its whole records, and goes on from there.
 use std::path::Path;
 
-use explorer_core::log::{Id, Log, Reader, Record, Tried};
+use explorer_core::dice::Dice;
+use explorer_core::log::{Id, Log, Packed, Packer, Reader, Record, SaveRecord, Tried};
+use explorer_core::place::Place;
 use proptest::prelude::*;
 
 fn told(path: &Path) -> (Vec<(Id, Record)>, u64) {
@@ -34,5 +36,41 @@ proptest! {
         log.flush().unwrap();
         prop_assert_eq!(told(&path).0.pop(), Some((added, record(&7))));
         prop_assert_eq!(Reader::open(&path).unwrap().record(added).unwrap(), record(&7));
+    }
+}
+
+fn save(state: Packed) -> Record {
+    let place = Place::Scroll { room: [0, 0], cell: [0, 0], health: None };
+    Record::Save(SaveRecord { parent: Id(0), presses: Vec::new(), length: 1, place, position: [0, 0], look: 0, held: Vec::new(), style: Vec::new(), state })
+}
+
+#[test]
+fn a_state_is_packed_against_an_earlier_one_where_that_halves_it() {
+    let path = tempfile::NamedTempFile::new().unwrap().into_temp_path();
+    let (mut log, reader) = Log::open(&path, |reader| Ok((0, reader.clone()))).unwrap();
+    let mut dice = Dice::new(&[1]);
+    let mut noise = |state: &[u8], bytes: usize| -> Vec<u8> { state.iter().enumerate().map(|(k, &byte)| if k < bytes { dice.below(256) as u8 } else { byte }).collect() };
+    let first = noise(&[0; 9000], 9000);
+    let (key, other) = (noise(&first, 2000), noise(&first, 2000));
+    let near = noise(&key, 100);
+    let mut packer = Packer::new(&first).unwrap();
+    let mut put = |packed: &Packed| {
+        let id = log.append(&save(packed.clone())).unwrap();
+        log.flush().unwrap();
+        id
+    };
+
+    let start = put(&packer.pack(&reader, None, &key).unwrap());
+    let of_the_line = reader.key(start).unwrap();
+    assert_eq!(of_the_line, Some(start));
+    let packed = packer.pack(&reader, of_the_line, &near).unwrap();
+    assert!(postcard::to_stdvec(&packed).unwrap().len() < 300);
+    let next = put(&packed);
+    assert_eq!(reader.key(next).unwrap(), Some(start), "a key's own line goes on with it");
+    let strange = packer.pack(&reader, of_the_line, &other).unwrap();
+    let after = put(&strange);
+    assert_eq!(reader.key(after).unwrap(), Some(after), "where the key helps little the state is a key itself");
+    for (packed, state) in [(&packed, &near), (&strange, &other)] {
+        assert_eq!(&Packer::new(&first).unwrap().unpack(&reader, packed).unwrap(), state);
     }
 }
