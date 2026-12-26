@@ -97,6 +97,11 @@ impl Archive {
         self.spots.len()
     }
 
+    /// Those told apart from another only by how low a boss there is.
+    pub fn split_by_bosses(&self) -> usize {
+        self.spots.keys().filter(|&&place| place != place.without_health()).count()
+    }
+
     /// Every visit a find at a place must better; empty: nobody was there.
     pub fn visits(&self, place: &Place) -> Vec<Visit> {
         let Some(spot) = self.spots.get(place) else { return Vec::new() };
