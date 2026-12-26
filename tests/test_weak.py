@@ -144,6 +144,15 @@ def test_a_full_archive_spares_the_saves_furthest_along_with_a_boss():
     assert dreamt.furthest(archive, rank, (), 4) == set()
 
 
+def test_where_he_isnt_there_yet_the_least_health_doesnt_push_out_who_fights_him():
+    """Metroid keeps the health in a slot: beside Kraid's stood hundreds of saves with 0, he not in it yet or another monster (Dec 26)."""
+    healths = [0] * 20 + [96] * 5 + [7, 7, 3, 50]
+    archive = SimpleNamespace(hoard_list="3", places=[("scroll", 1, 0, 24, 3, (HEALTH, health)) for health in healths], holdings=[(5,)] * len(healths))
+    rank = {i: (1 / (1 + i), i) for i in range(len(healths))}
+    assert dreamt.furthest(archive, rank, (Boss(HERE, HEALTH, (KRAID,)),), 6) == {0, 25, 27}
+    assert dreamt.furthest(archive, rank, (Boss(HERE, HEALTH, (KRAID,)),), 14) == {0, 1, 20, 25, 26, 27, 28}
+
+
 def test_trimming_keeps_who_it_spares_though_least_productive():
     count, gone = 64, []
     archive = SimpleNamespace(hoard_list="3", places=[("scroll", 1, 0, 24, 3, (HEALTH, 1 if i == 63 else 9)) for i in range(count)], holdings=[(5,)] * count,

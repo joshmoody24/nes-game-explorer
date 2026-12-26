@@ -4,6 +4,7 @@ What the run makes of its dreams (weak.py): which byte is a boss's health, in wh
 only a guess: any byte counts that, set low, let somebody change something for good.
 """
 import functools
+import itertools
 from collections import Counter, defaultdict
 from typing import NamedTuple
 
@@ -101,19 +102,22 @@ def left_by_deaths(bosses):
 
 
 def furthest(archive, rank, bosses, most):
-    """The live saves furthest along with each of bosses, most in all: half of each one's share to those that won what he leaves, if that is an item, half to those he has the least
-    health against. The productive first among equals. rank: {save: how productive it is}."""
+    """The live saves furthest along with each of bosses, most in all: half of each one's share to those that won what he leaves, if that is an item, half to those against
+    whom he has little health, as many for each amount from the least up: the least may be another monster's, or his before he is there. The productive first among equals. rank: {save: how productive it is}."""
     if not bosses:
         return set()
     share, listed = most // (2 * len(bosses)), [(k, entry) for k, entry in enumerate(hoard.entries(archive.hoard_list)) if "&" in entry]  # unsure still, if the list is from before he was named
-    against = defaultdict(list)
+    against = defaultdict(lambda: defaultdict(list))
     for i in rank:
         if health := health_of(archive.places[i]):
-            against[room_of(archive.places[i]), health[0]].append(i)
+            byte, left = health
+            against[room_of(archive.places[i]), byte][left].append(i)
     spared = set()
     for boss in bosses:
         left = [k for k, entry in listed if any(hoard.byte(entry) == byte and hoard.mask(entry) & now for byte, _, now in boss.death)]
         winners = [i for i in rank if any(archive.holdings[i][k] for k in left)] if left else []
         spared |= set(sorted(winners, key=rank.get, reverse=True)[:share])
-        spared |= set(sorted(against[boss.room, boss.health], key=lambda i: (health_of(archive.places[i])[1], *(-part for part in rank[i])))[:share])
+        by_health = [sorted(saves, key=rank.get, reverse=True) for _, saves in sorted(against[boss.room, boss.health].items())]
+        in_turn = [i for one_of_each in itertools.zip_longest(*by_health) for i in one_of_each if i is not None]
+        spared |= set(in_turn[:share])
     return spared

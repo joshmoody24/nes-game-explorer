@@ -45,7 +45,7 @@ REFERENCES = {
     "refB": ("--minutes 60 --segments 12000 --seed 3 --start-state cache/col11-bottom.state --workers 1", "25550 saves eae53b3714891428, 6 hoard lists c3b0686e25a9bef4"),
     # The tiny game (tiny/) from power-on in eight chunks, with the switches of the power-on runs and few saves at most: neither run above dreams. Dreams name the second boss, in
     # the two rooms he is seen from, he is killed, and full archives are trimmed. The first boss is never named, and no name falls (dreamt.outdated): test_weak.py has those. The commit whose form of --dream was the first to kill both of Metroid's bosses (5f010595) plays it just so. Needs no ROM but our own.
-    "refC": ("--seed 5 --most 8 --chunk 1 --workers 1 --knob BOSS_HEALTH=3 -- --dream --item-age --proven-health --odd-tries --keep-saves 1500", "28087 saves 42843bc388a50090, 8 hoard lists dcf4d27b61aa2abf, 12 dreams 09bbbfd62e7982be"),
+    "refC": ("--seed 5 --most 8 --chunk 1 --workers 1 --knob BOSS_HEALTH=3 -- --dream --item-age --proven-health --odd-tries --keep-saves 1500", "29656 saves 167a25980c356c80, 9 hoard lists fffe6e5cef17f97c, 12 dreams 22897f8140e0527f"),
 }
 
 
