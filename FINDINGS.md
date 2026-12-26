@@ -14756,3 +14756,9 @@ Read the small goals' code, notes and logs; played nothing.
 3. **A silent room is never asked again;** 32 tries miss the statues 1 time in 8.
 4. **Nobody is working on:** healing as a goal, learned moves (Josh's yes, started now), counters that go up (Zebetites, Mother Brain).
 5. **The big form of goals was started seven times on W1's copy:** stopped.
+
+## The Kraid fight at 1 energy: she is knocked about, but none of it costs energy (noted Dec 26, 01:19; tag: checked after Josh doubted it; one save, W1 row 14193106; ~/metroid-work/whole-run/s/hits.py, hits2.py, hits3.py)
+- **Wrong before:** "without getting touched" (told to Josh and written under the clip). In the last 23 s she starts to flash 19 times.
+- **Same fight, same buttons, energy set to 99 in a copy:** 19 flashes, 99 energy left. So it isn't a quirk of having 1 energy. **Same start, 99 energy, no buttons:** hits of 20 each, dead in about 10 s. So Kraid does hurt in this emulator.
+- **Over her whole game** 331 of 392 new flashes cost nothing, at 30 energy as at 1. Many come while she still flashes from the one before. What sets off the others isn't known (her own bombs' blast is a guess).
+- **Why everybody there has 1 energy:** whoever takes a real hit is dead and leaves no save; those left are the lines in which none came.
