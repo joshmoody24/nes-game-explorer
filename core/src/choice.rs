@@ -43,8 +43,8 @@ fn cumulative(weights: Vec<u64>) -> impl Iterator<Item = u64> {
     weights.into_iter().scan(0, |sum, weight| { *sum += weight; Some(*sum) })
 }
 
-/// What the saves that differ only in the health a boss has left (dreams.rs) would be had nobody named him: one save. They share its tries. So a name costs no
-/// other place anything, and a false one needs no finding out.
+/// The saves of a spot that differ only in the health a boss has left (dreams.rs), drawn as one: they share its tries evenly, so a false name takes few from
+/// other spots. A true one loses by it: nearly all its tries go to the many saves that hardly hurt him, and nobody wears him down.
 struct One {
     place: Place,
     look: i64,
