@@ -1,11 +1,19 @@
-//! The explorer's core in Rust. Until it plays whole runs, Python calls its pieces (news.py) or holds them to its own (checks/rust_check.py).
+//! The explorer: it plays a game from power-on by itself (run.rs) and writes all it did into one file (log.rs).
+pub mod archive;
+pub mod choice;
 pub mod console;
+pub mod counts;
 pub mod dice;
+pub mod dreams;
 pub mod keep;
 pub mod listening;
+pub mod log;
 pub mod news;
 pub mod place;
 pub mod play;
+pub mod pool;
+pub mod run;
 pub mod sign;
+pub mod supplies;
 pub mod tape;
-pub mod tries;
+pub mod world;
