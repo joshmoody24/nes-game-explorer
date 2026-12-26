@@ -14843,3 +14843,9 @@ Acting on: tag mended; seed 2's fourth go and three jobs that test tests cancell
 - **Holds:** the first barrier of Tourian named in 4 of 4 with the right value (7), today's rule 0 of 4. Kraid and Ridley 16 of 16, today's rule 13 of 16, half of them on a run it had never seen.
 - **Missed: Mother Brain 0 of 4.** She was hit 0 to 2 times in 6M frames and seven wins are asked; all three hits asked won at 31, the right value. **Missed: silence.** 3, 2, 4 and 4 of 12 ordinary rooms keep a false name, today 1, 0, 1, 0. It costs about 14 times today's frames.
 - Tourian's saves come from two hand-picked, helped states. Whether keeping saves by these bytes breaks the wall wasn't tried.
+
+## Goals in Rust: she finds the statues by herself, and no both-boss save gets there from W1's end (noted Dec 26, 09:08; tag: first look, one seed, marks before; branch rust-goals; ~/metroid-work/rust-goals)
+- From W1's last saves (1,026 with both bosses dead), 500M frames an arm: no statue raised, no such save in Tourian, with goals or without. By its marks a NO.
+- Nothing was put in by hand this time: lending all wins together, room by room, she named Kraid's kill at both statue rooms and nothing false, for 18M frames (Python lent each win apart, some 40 times dearer).
+- With goals the both-boss saves grow from 1,026 to 14,745, without to 1,033. Where they stop isn't known yet.
+- This start lacks the one save all of Python's statue winners came from. Next: Python's own start as a positive control, then the room where they stop.
