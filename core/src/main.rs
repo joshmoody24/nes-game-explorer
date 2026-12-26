@@ -127,7 +127,6 @@ impl Known {
         }
         Ok(pool::Game { core: self.core.clone(), rom: self.rom.clone(), pieces: Some(translate::made(&self.core, &self.rom, &moments)?) })
     }
-
 }
 
 fn find_player(made: &pool::Game) -> Result<player::Player> {

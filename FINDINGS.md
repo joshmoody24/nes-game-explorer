@@ -14869,7 +14869,7 @@ Acting on: tag mended; seed 2's fourth go and three jobs that test tests cancell
 
 ## Goals in Rust raise both statues on two seeds, from one start (noted Dec 26, 12:22; tag: repeated over dice, not over starts; marks before; branch rust-goals-2 1105d9ae; ~/metroid-work/rust-goals/MARKS-2.md)
 - From W1's last saves, 500M frames: 81 and 147 live saves with both bosses dead and both statues raised (seeds 2 and 3), none before the mend (seed 2). Nothing put in but the start.
-- **All winners go back to one save again,** another one than Python's: it already stood on the lift out of the Lair, with 300 energy and 83 missiles. From Ridley's room 0 of 942 and 0 of 1,008 tries came any nearer. So a goal brings home who is on the way; it doesn't yet get the weak many out of the Lair's bottom.
+- **All winners go back to one save again,** another one than Python's: it already stood on the lift out of the Lair, with 30 energy (first written as 300: a misprint of our reader, corrected Dec 26) and 83 missiles. From Ridley's room 0 of 942 and 0 of 1,008 tries came any nearer. So a goal brings home who is on the way; it doesn't yet get the weak many out of the Lair's bottom.
 - Statues to Tourian: one new room in 5 of 2,000 tries whatever was lent, and the 81 had got only 83 tries in the run: can't say whether something is needed.
 
 ## An amount nobody had got a boss down to is news, like a new item: bosses fall, false names cost less (noted Dec 26, 12:22; tag: marks read, one of five missed; branch rust-held 1d74885b; ~/metroid-work/rust-held)
@@ -14922,3 +14922,42 @@ Read: the whole Rust program on main but translate/. **Nothing found that loses 
 ## The backward rule's first race: never tried, as she never believed the fact it needs (noted Dec 26, 14:33; tag: no result; ~/metroid-work/rust-needs/MARKS.md)
 - From R2's saves nobody got both kills into one save: plain 2 x 500M frames, goals 2 x 500M, goals with one step back 290M (and 125M, stopped by main). She named "both kills" by one dream only, which counts as nought; the turns went to some 70 other goals. 219K frames a second against some 600K.
 - Goals do get Kraid's killers out: they stand in 94 and 67 rooms at the end, in plain play in 8 and 8.
+
+## No save with both bosses dead ever held over 30 energy: they win the second kill nearly dead, and the strong killers never get to him (noted Dec 26, 15:20; tag: first look, one run (W1, Python) and one goals replay; ~/metroid-work/energy)
+- W1: 8,459 such saves, none over 30; all 61 second kills were Kraid's, made with 0 to 3 energy. The line whose saves raised both statues had 1 energy at the Lair's bottom, died, and came back at the lift with 30.
+- Ridley's killers with 100 to 386 energy get to squares (27,2) and (28,3), never to Kraid's room (best there 19). At the next squares the keep rule would refuse them at 24-48% of places, nearly always for a poorer save with 5 more missile capacity, as items count before supplies. Only part of it: they crossed from (27,2) 12 times in 34,513 tries, strong saves without kills 400 in 36,528. Open why.
+- "Stronger first" alone would change little: 94% of the goal tries of saves with both kills began at 30 energy or less. A tank 25 rooms from the statues took two of them from 10 to 299.
+
+## The way on behind the statues, asked in dreams: it takes both raised statues, but shows only thinly and dearly (noted Dec 26, 15:20; tag: one probe, marks before; ~/metroid-work/rust-needs/MARKS.md)
+- Room (0,-11) was reached by 3 of 25,600 tries from one statue room and by none of 102,400 from the four others (1,212M frames; some 80 had been forecast). Two of the three took both raised statues, the third one raised statue and the other boss's kill, all of them ball or bombs besides.
+- Missiles alone don't explain Tourian's first door in the same way of asking; the one dream (one-dream/) names energy and at least 10 missiles in each of its 12 passes from saves outside the door.
+
+## Dreaming with idle threads: nothing gained; the cost is that all threads wait (noted Dec 26, 15:20; tag: one seed a start; ~/metroid-work/rust-mends)
+- Early from power-on, dreaming holds up 8 threads for 117 of 258 s, for work they would do together in 23, as only one or two rooms are due at a time. From late saves 14 of 277 s.
+
+## Rust named Kraid late: five dreams in his room missed, and each miss put off the next (noted Dec 26, 15:20; tag: one Rust run against two Python runs; ~/metroid-work/late-kraid)
+- In his room at 1,907M (Python 1,582M and by 1,340M); his health named at 7,951M (1,838M, 1,857M). Luck or early saves that dream worse: being tested.
+
+## What lasts, in place of "items freeze the game": the plain list finds all that the freeze does, plus some 14 more bytes; one run, not raced (Dec 26 15:33; tag: offline, R2, Mario, tiny; marks first; ~/metroid-work/what-lasts/MARKS.md, out/, branch what-lasts)
+- **The list:** a byte that rose from a save to the next, never fell, rarely changes, and is held in 2 rooms (tally.lasting, in the code already). At 300M, 3,600M and 10,900M it had every right thing that today's list had. Log bytes 7, 6, 5 (today 7, 5, 7), unknown bytes 24, 23, 14 (today 1, 2, 4). In the tiny game it also has the door she opened, which the freeze can't see.
+- **Fails mark 1 as written** (one log byte more at 3,600M, and more unknowns).
+- **Weeding by real finds fails:** take the thing away and press the buttons of a stored find again. Of the plain list's unknown bytes 0, 0 and 2 are left, of the log 0, 1 and 1 (its count), but the tanks are missed at 300M and both kills always: Ridley's was held in 330 finds, needed in 0. So "never needed" is no reason to drop a thing. Gear was needed in 363 of 3,358 finds, missile room in 133 of 3,170, tanks in 81 of 3,084.
+- **Waiting for a second room:** 0 to 9M frames, Kraid 22.5M, and up to some 31M to the next look unless a new thing on the list starts one. Two rooms did cost early play before (Dec 19: 8 v 10 of 10 out of the first rooms by 30M).
+- **Limits:** one run; today's two tiers of saves shaped its archive, so 1.08 to 1.28 times the (place, set) pairs in it is a lower bound (tiny: 1.87).
+
+## Kraid's late naming in Rust was mostly a rule of ours, not luck: the draw of whom to dream from (noted Dec 26, 16:25; tag: his room dreamt again from the run's own saves at six moments, marks first, the draw repeated on fresh dice; ~/metroid-work/late-kraid, branch late-kraid)
+- Dreams that named his health, as the run did against saves drawn evenly: at 1,943M 23 v 70 of 96, 2,157M 6 v 53, 2,669M 12 v 48, 3,520M 28 v 67, 5,374M 38 v 43 of 48, 7,951M 36 v 39 of 48. On fresh dice alone, the first four: 29 v 119 of 192.
+- Why: Rust draws a set of lasting things first, then a save that holds it; early most sets never beat him, yet each is drawn as often as the one that does. It was made for Ridley's room, where 33 of 5,225 saves still faced him, and an even draw would nearly lose those. A coin between both draws: 102 of 192.
+- Second cause: strong copies get only what the run knows by then; told what it knew at 5,374M, 11 of 96 became 47.
+- A room's wait grows with what its earlier dreams cost, so five misses cost some 6,000M frames. Asking the least dreamt room first, under the same cap, would have cost about 580M (reckoned from the run's play), at 0.50 instead of 0.21 dreamt frames a played one.
+
+## Goals from new rooms: she names the two kills herself, and then sends the dying ahead (noted Dec 26, 16:25; tag: first look, 2 seeds from R2's saves; ~/metroid-work/backward/MARKS.md, branch backward)
+- Asking all its rooms, the run was sure in 2 of 2 seeds (at 229M and 151M frames, three dreams each) that the room behind the statues takes both kills, with two to five things too many. Tries of 200 steps had been too short: 21 of 24 arrivals come later.
+- No save with both kills in 500M and some 480M frames. "Nearest first" sends those with under 10 energy and no missiles; from 250M on they stood two rooms before Kraid's, 23,806 tries, three of four died.
+- Rooms first dreamt and then entered are no sign: plain play from the same start finds as many new rooms (545 to 559 and 555, against 544 to 559 and 554).
+
+## One dream for everything: half of it holds. Lending what lasts names the statues and the 10-missile door every time; guessing values for what just moved names neither boss nor barrier (noted Dec 26, 16:45; tag: exam, 4 dice, marks before; same saves as the rehearsals; ~/metroid-work/one-dream)
+- Not passed: 2 of 5 known answers in each dice, 4 of 5 in 3 dice was asked. Statues and door 4 of 4, Kraid, Ridley and the first barrier 0 of 4.
+- Lending what lasts named no way in any of 32 plays of ordinary rooms. Beside the right ways stood 7 to 12 wrong or partial ones at the statues and 4 to 13 at the door, most of them marks, not rooms. 6M frames a room, 12M at the door.
+- The bosses' zeros say little about the idea: value 1 put in by hand kills at 121 of 359 hits, but the frozen rule counted each miss as a loss, and the right value was drawn at 11 of 230 and 1 of 88 hits. A looser rule named 3 to 10 false bytes a room. All false names in ordinary rooms (1 to 5 a dice) came from this half.
+- So: what lasts is lent, everything at once and then taken apart; numbers that move keep a way of their own (set a falling one to 1, or follow what moved: "Ways to dream", above).
