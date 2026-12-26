@@ -266,3 +266,19 @@ pub fn learned(tally: &Tally, pickups: &Pickups, bosses: &[Boss], proven: &BTree
     entries.sort_by_key(|entry| (entry.byte, entry.mask));
     Hoard(entries)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_tally_is_of_as_many_bytes_as_all_its_parts() {
+        let mut whole = Tally::new(vec![0; 3]);
+        whole.count(&[0; 3], &[1; 3], [0, 0]);
+        let broken = |change: fn(&mut Tally)| { let mut tally = whole.clone(); change(&mut tally); tally.is_of(3) };
+        assert!(whole.is_of(3) && !whole.is_of(4));
+        assert!(!broken(|tally| tally.origin.truncate(2)));
+        assert!(!broken(|tally| tally.changes.truncate(2)));
+        assert!(!broken(|tally| { tally.away.insert([1, 0], vec![true]); }));
+    }
+}
