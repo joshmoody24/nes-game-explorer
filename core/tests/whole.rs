@@ -127,7 +127,7 @@ fn a_boss_out_of_reach_is_named_and_no_other_byte_that_falls() {
 }
 
 fn limits(frames: u64, threads: usize) -> Limits {
-    Limits { frames, time: Duration::from_secs(600), threads, seed: 5 }
+    Limits { frames, time: Duration::from_secs(600), threads, seed: 5, goals: true }
 }
 
 #[test]

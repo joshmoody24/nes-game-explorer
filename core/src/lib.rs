@@ -7,6 +7,7 @@ pub mod counts;
 pub mod dice;
 pub mod dreams;
 pub mod game;
+pub mod goals;
 pub mod keep;
 pub mod listening;
 pub mod log;

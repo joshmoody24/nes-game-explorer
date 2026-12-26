@@ -3,11 +3,12 @@
 use std::collections::BTreeMap;
 
 use anyhow::{ensure, Context, Result};
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::archive::{Archive, Save};
 use crate::counts::{learned, new_items, Hoard, Pickups, Tally};
-use crate::dreams::{bosses, Boss, Dream, Known};
+use crate::dreams::{bosses, Boss, Dream, Known, Lending};
+use crate::goals::{wins, Goal};
 use crate::keep::Visit;
 use crate::log::{Id, Learnt, Record, SaveRecord};
 use crate::place::{within_a_screen, Anchors, Place, Point};
@@ -55,6 +56,10 @@ pub struct World {
     pub known: Known,
     pub dreams: Vec<Dream>,
     pub bosses: Vec<Boss>,
+    pub lendings: Vec<Lending>,
+    pub goals: Vec<Goal>,
+    /// Rooms where a try began and rooms where one of its saves stands
+    pub roads: FxHashSet<(Point, Point)>,
     named: FxHashMap<(Point, usize), Named>,
     /// Bytes named a health in a room that play showed to be none
     /// Looks that say where she is, in the order adopted
@@ -81,6 +86,9 @@ impl World {
             known: Known::default(),
             dreams: Vec::new(),
             bosses: Vec::new(),
+            lendings: Vec::new(),
+            goals: Vec::new(),
+            roads: FxHashSet::default(),
             named: FxHashMap::default(),
             anchors: Vec::new(),
             anchored: FxHashMap::default(),
@@ -129,6 +137,13 @@ impl World {
                 self.dreams.extend(dreams);
                 self.name_bosses();
             }
+            Record::Lent(lendings) => {
+                let frames: u64 = lendings.iter().map(|lending| lending.frames).sum();
+                self.frames += frames;
+                self.dreamt += frames;
+                self.goals.extend(lendings.iter().flat_map(Goal::all_of));
+                self.lendings.extend(lendings);
+            }
             Record::Learnt(Learnt { tally, pickups, evidence, dreams, made }) => {
                 ensure!(self.archive.is_empty(), "what another run had learnt comes before the first save");
                 (self.bosses, self.dreams) = (bosses(&dreams), dreams);
@@ -174,6 +189,13 @@ impl World {
             self.beaten.get_or_insert(id);
         }
         self.known.see(&now);
+        if !self.goals.is_empty() {
+            let wins = wins(&self.archive.hoard, &self.archive.get(id).expect("kept just now").visit.held);
+            self.goals.iter_mut().for_each(|goal| goal.see(&now, &wins));
+        }
+        if let (Some(from), Some(to)) = (came_from.and_then(|place| place.room()), place.room()) {
+            self.roads.extend((from != to).then_some((from, to)));
+        }
         if let Some(room) = place.room().filter(|_| parent != Id(0)) {
             self.tally.count(&before, &now, room);
         }

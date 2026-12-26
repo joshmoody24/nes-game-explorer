@@ -7,6 +7,7 @@ use explorer_core::dreams::Boss;
 use explorer_core::keep::Visit;
 use explorer_core::log::Id;
 use explorer_core::place::Place;
+use explorer_core::world::World;
 use proptest::prelude::*;
 
 const KINDS: [Kind; 4] = [Kind::Item, Kind::Unsure, Kind::Supply, Kind::Proven];
@@ -103,9 +104,11 @@ proptest! {
         let weights = weights(&archive);
         prop_assert_eq!(weights.len(), archive.len());
         prop_assert!(weights.iter().all(|&weight| weight >= 1));
+        let mut world = World::new(Vec::new(), &[], 1000);
+        world.archive = archive;
         let (mut choice, mut dice) = (Choice::default(), Dice::new(&[seed]));
         for _ in 0..20 {
-            prop_assert!(archive.get(choice.pick(&archive, &mut dice)).is_some());
+            prop_assert!(world.archive.get(choice.pick(&world, &mut dice)).is_some());
         }
     }
 }

@@ -46,6 +46,9 @@ enum Does {
         threads: usize,
         #[arg(long, default_value_t = 0)]
         seed: i64,
+        /// Lend wins, and go where they do something new (under test)
+        #[arg(long)]
+        goals: bool,
     },
     /// How far a run got.
     Show {
@@ -147,7 +150,7 @@ struct Stored {
 
 fn main() -> Result<()> {
     match Command::parse().does {
-        Does::Play { stored: Stored { known, run }, from, odd_tries, saves, frames, minutes, threads, seed } => {
+        Does::Play { stored: Stored { known, run }, from, odd_tries, saves, frames, minutes, threads, seed, goals } => {
             let game = known.game()?;
             let made = known.made(&game, from.as_deref())?;
             if !run.exists() {
@@ -157,7 +160,7 @@ fn main() -> Result<()> {
                     println!("{begun} saves to begin from; those that another at their place makes unnecessary don't stay, by what their file says is worth holding");
                 }
             }
-            run::go_on(&run, &made, &Limits { frames, time: Duration::from_secs_f64(minutes * 60.0), threads, seed })?;
+            run::go_on(&run, &made, &Limits { frames, time: Duration::from_secs_f64(minutes * 60.0), threads, seed, goals })?;
         }
         Does::Show { stored: Stored { known, run } } => {
             let game = known.game()?;
@@ -183,6 +186,7 @@ fn main() -> Result<()> {
                     }
                     Record::Tried(tried) => frames += tried.frames,
                     Record::Dreamt(dreams) => frames += dreams.iter().map(|dream| dream.frames).sum::<u64>(),
+                    Record::Lent(lendings) => frames += lendings.iter().map(|lending| lending.frames).sum::<u64>(),
                     Record::Began { .. } | Record::Hoard { .. } | Record::Learnt(_) => {}
                 }
                 Ok(())

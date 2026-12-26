@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use zstd::bulk::{Compressor, Decompressor};
 
 use crate::counts::{Held, Hoard, Pickups, Tally};
-use crate::dreams::Dream;
+use crate::dreams::{Dream, Lending};
 use crate::place::{Place, Point};
 use crate::supplies::Evidence;
 
@@ -80,6 +80,7 @@ pub enum Record {
     Dreamt(Vec<Dream>),
     /// Before the first save
     Learnt(Learnt),
+    Lent(Vec<Lending>),
 }
 
 const LEVEL: i32 = 1; // of zstd

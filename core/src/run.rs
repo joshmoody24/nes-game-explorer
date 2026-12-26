@@ -13,7 +13,8 @@ use crate::choice::Choice;
 use crate::console::{memory_in, Console};
 use crate::counts::{candidates, Held, Hoard, Kind};
 use crate::dice::Dice;
-use crate::dreams::{self, Dream, A_PIECE};
+use crate::dreams::{self, Dream, Win, A_PIECE};
+use crate::goals::{self, Goal};
 use crate::keep::Visit;
 use crate::log::{Id, Learnt, Log, Packed, Packer, Reader, Record, SaveRecord, Tried};
 use crate::place::{sprite_look, Point};
@@ -26,6 +27,8 @@ use crate::world::{Memories, World};
 const CLOCK_FRAMES: u32 = 80_000; // left alone this long, a play clock's bytes show themselves
 const FAR: usize = 1 << 24; // px between starts of which nobody knows how they lie to each other
 const READ_TOGETHER: usize = 4096; // records of a file, 20 KB of memory each
+const A_LENDING: u64 = 100_000; // frames that lending to a room may be expected to cost: 64 tries of 800, and a few looked at closely
+const LENT_TO: usize = 64; // of a room's saves, one a try
 const DREAMS: u64 = 2; // so many frames played pay for one dreamt
 
 /// What a run goes by all its life; its log holds them.
@@ -46,6 +49,8 @@ pub struct Limits {
     pub time: Duration,
     pub threads: usize,
     pub seed: i64,
+    /// Wins are lent and what they do is gone for: under test
+    pub goals: bool,
 }
 
 /// What a log tells.
@@ -239,7 +244,7 @@ impl Round {
         if self.is_over(&run) {
             return Ok(None);
         }
-        let id = self.choice.lock().expect("a thread died").pick(&run.world.archive, &mut player.dice);
+        let id = self.choice.lock().expect("a thread died").pick(&run.world, &mut player.dice);
         let save = run.world.save(id)?;
         let mut start = Start { place: save.place, position: save.position, style: Some(save.style.clone()), length: save.visit.length, state: Vec::new() };
         let anchors = &run.world.anchors[player.anchors..];
@@ -322,6 +327,9 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
             break;
         }
         learn(&pool, &rules, &log, &run, &mut dice)?;
+        if limits.goals {
+            lend(&pool, &rules, &log, &run, &mut dice)?;
+        }
         dream(&pool, &rules, &log, &run, &mut dice)?;
     }
     println!("{}", run.read().expect("a thread died").line());
@@ -377,15 +385,55 @@ fn held_anew(pool: &Pool, rules: &Arc<Rules>, log: &Reader, run: &RwLock<Run>, o
     })
 }
 
+/// Frames that play has paid for and no dream has spent.
+fn to_dream(world: &World) -> u64 {
+    ((world.frames - world.dreamt) / DREAMS).saturating_sub(world.dreamt)
+}
+
+fn in_room(world: &World, room: Point) -> Vec<Id> {
+    world.archive.saves().filter(|(_, save)| save.place.room() == Some(room)).map(|(id, _)| id).collect()
+}
+
+/// Asks the rooms that are due what each single win would do there for who lacks it (goals.rs).
+fn lend(pool: &Pool, rules: &Arc<Rules>, log: &Reader, run: &Arc<RwLock<Run>>, dice: &mut Dice) -> Result<()> {
+    let (tasks, known) = {
+        let world = &run.read().expect("a thread died").world;
+        let held: goals::Wins = world.archive.saves().flat_map(|(_, save)| goals::wins(&world.archive.hoard, &save.visit.held)).collect();
+        let is_one_bit = |&(byte, bit): &Win| world.archive.hoard.position(byte as u32, bit).is_some(); // not an amount
+        let before = world.lendings.iter().map(|lending| (lending.room, lending.played, lending.frames));
+        let rooms = dreams::due(before, 0, &world.archive.played).into_iter().take((to_dream(world) / A_LENDING) as usize);
+        let tasks: Vec<_> = rooms.map(|room| {
+            let answered = |win: &Win| world.goals.iter().any(|goal| (goal.room, goal.win) == (room, *win));
+            let mut saves = in_room(world, room);
+            dice.shuffle(&mut saves);
+            saves.truncate(LENT_TO);
+            let wins: Vec<Win> = held.iter().copied().filter(|win| is_one_bit(win) && !answered(win)).collect();
+            (room, world.archive.played[&room], saves, wins, dice.throw() as i64)
+        }).filter(|(_, _, saves, ..)| !saves.is_empty()).collect();
+        (tasks, world.known.clone())
+    };
+    if tasks.is_empty() {
+        return Ok(());
+    }
+    let (log, rules) = (log.clone(), rules.clone());
+    let lendings = pool.map(tasks, move |player, (room, played, saves, wins, seed)| {
+        let states = saves.iter().map(|&id| player.state(&log, id)).collect::<Result<_>>()?;
+        Ok(dreams::lend(&mut player.console, &rules, &known, wins, &dreams::Asked { room: *room, played: *played, states }, A_PIECE, *seed))
+    })?;
+    let mut run = run.write().expect("a thread died");
+    println!("{} rooms lent wins in {:.1}M frames", lendings.len(), lendings.iter().map(|lending| lending.frames).sum::<u64>() as f64 / 1e6);
+    lendings.iter().flat_map(Goal::all_of).for_each(|goal| println!("goal: {}&{} at {:?} does {:?}", goal.win.0, goal.win.1, goal.room, goal.marks));
+    run.note(Record::Lent(lendings))
+}
+
 /// Asks the rooms that are due what would change for good if some byte were low (dreams.rs).
 fn dream(pool: &Pool, rules: &Arc<Rules>, log: &Reader, run: &Arc<RwLock<Run>>, dice: &mut Dice) -> Result<()> {
     let asked: Vec<(Point, u64, Vec<Id>, i64)> = {
         let world = &run.read().expect("a thread died").world;
-        let played = world.frames - world.dreamt;
-        let left = (played / DREAMS).saturating_sub(world.dreamt) / A_PIECE;
-        dreams::due(&world.dreams, &world.archive.played).into_iter().take(left as usize).map(|room| {
-            let saves: Vec<Id> = world.archive.saves().filter(|(_, save)| save.place.room() == Some(room)).map(|(id, _)| id).collect();
-            (room, world.archive.played[&room], saves, dice.throw() as i64)
+        let left = to_dream(world) / A_PIECE;
+        let before = world.dreams.iter().map(|dream| (dream.room, dream.played, dream.frames));
+        dreams::due(before, A_PIECE, &world.archive.played).into_iter().take(left as usize).map(|room| {
+            (room, world.archive.played[&room], in_room(world, room), dice.throw() as i64)
         }).filter(|(_, _, saves, _)| !saves.is_empty()).collect()
     };
     if asked.is_empty() {
