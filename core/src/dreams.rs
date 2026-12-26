@@ -132,7 +132,7 @@ pub struct Trial<'a> {
 
 /// Trial: what came of the draws.
 #[derive(Clone, Debug, Default, Serialize)]
-pub struct Course { pub falling: usize, pub about_falls: bool, pub draws: u32, pub not_in: u32, pub walked: u64, pub about_low: u32, pub about_won: u32, pub asked_for_sure: u32 }
+pub struct Course { pub falling: usize, pub about_falls: bool, pub draws: u32, pub not_in: u32, pub walked: u64, pub about_low: u32, pub about_won: u32, pub asked_for_sure: u32, pub named_at: Option<u64>, pub rounds: u32 }
 
 pub fn ask(console: &mut Console, rules: &Rules, learned: Learned, asked: &Asked, frames: u64, seed: i64) -> Dream {
     let trial = Trial { draw: Draw::BySet, lend: Lend::Today, by_try: false, things: &[], back: &[], before: &[], of: &[] };
@@ -194,6 +194,7 @@ impl Asking<'_> {
             low.truncate(TOGETHER);
             let seed = self.dice.throw() as i64;
             let has = low.contains(&self.about);
+            self.course.rounds += 1;
             self.course.about_low += u32::from(has);
             if self.player.left_by(state, &low, seed)?.is_empty() {
                 continue;
@@ -207,7 +208,12 @@ impl Asking<'_> {
                 }
                 self.course.asked_for_sure += 1;
                 match self.won_alone(byte, &copied, &won)? {
-                    Some(found) => { named.insert(byte, found); }
+                    Some(found) => {
+                        if byte == self.about {
+                            self.course.named_at = Some(self.player.frames);
+                        }
+                        named.insert(byte, found);
+                    }
                     None => { given_up.insert((byte, strong)); }
                 }
             }
