@@ -222,18 +222,26 @@ def test_chance_is_that_of_a_coin():
 
 
 def win(start, **needed):
-    return wonder.Win(start, {name: amounts for name, amounts in needed.items()})
+    return wonder.Win(start, needed)
 
 
 def test_what_is_needed_together_stays_together_and_two_ways_are_two():
-    wins = [win(k, a=(0, 9, 5), b=(0, 1, 1)) for k in range(4)] + [win(k, c=(9, 1, 3)) for k in range(4, 7)]
+    wins = [win(k, a=5, b=1) for k in range(4)] + [win(k, c=3) for k in range(4, 7)]
     assert list(wonder.suspects(wins)) == [{"a": 5, "b": 1}, {"c": 3}]
 
 
-def test_a_suspect_is_tried_as_the_least_that_did_and_then_as_what_did_for_half():
+def test_a_suspect_is_tried_as_what_did_for_half():
     """5 missiles got 3 of 20,800 through a red door; with the energy to stand there, one in 180 (P1, Dec 24)."""
-    wins = [win(k, a=(0, 99, least)) if k > 2 else win(k, a=(0, 99, least), b=(0, 99, 30)) for k, least in enumerate((5, 7, 50, 60, 70))]
-    assert list(wonder.suspects(wins)) == [{"a": 5}, {"a": 50, "b": 30}]
+    wins = [win(k, a=least) if k > 2 else win(k, a=least, b=30) for k, least in enumerate((5, 7, 50, 60, 70))]
+    assert list(wonder.suspects(wins)) == [{"a": 50, "b": 30}]
+
+
+@pytest.mark.parametrize("winners, holds", [(6, False), (7, True)])
+def test_a_check_that_cant_pass_is_not_begun(house, winners, holds):
+    run, room = house(opens=lambda m: m[SHOTS] >= 5)
+    wins = {THROUGH: [win(k % winners, **{f"{SHOTS}": 9}) for k in range(20)]}
+    lines, _, frames = wonder.checked(run, 1, (room, run.still, wins, 100, 10 ** 7))
+    assert (bool(lines), frames > 0) == (holds, holds)
 
 
 # --- which room, and what it costs ---

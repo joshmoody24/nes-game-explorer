@@ -53,7 +53,7 @@ class Room(NamedTuple):
 
 class Win(NamedTuple):
     start: int
-    needed: dict  # {thing: (the save's own amount, the one it was given, the one nearest to its own that still did)}
+    needed: dict  # {thing: the amount that did: of what is lent the least}
 
 
 # --- one copy ---
@@ -205,9 +205,9 @@ def gathered(run, job):
         part = {thing: changes[thing] for thing in needed}
         if save.changed(part).press(buttons[0]).moment.place() != save.press(buttons[0]).moment.place():  # the change itself carried her off: junk of the hoard list
             continue
-        least = {thing: nearest(save[thing], part[thing], lambda amount: does(part | {thing: amount})) for thing in part}
+        least = {thing: nearest(save[thing], part[thing], lambda amount: does(part | {thing: amount})) for thing in part if thing in run.most}
         for what in news:
-            wins[what].append(Win(start, {thing: (save[thing], part[thing], least[thing]) for thing in part}))
+            wins[what].append(Win(start, part | least))
     return {what: some for what, some in wins.items() if some}, still, tries, emulator.frames_run - began
 
 
@@ -235,19 +235,20 @@ def nearest(own, given, still):
 # --- what they come to ---
 
 def suspects(wins):
-    """The changes to check alone, in order: what most saves needed, then what most of the rest did. Things needed together stay together. Each first as the least that did for
-    anybody, then what did for half of them with what most needed beside it: 5 missiles without the energy to stand at a red door got 3 of 20,800 through (P1, Dec 24)."""
+    """The changes to check alone, in order: what most saves needed, then what most of the rest did. Things needed together stay together, each at the amount that did for half of them, with what most
+    needed beside it: the least that did for anybody got 3 of 20,800 through a red door (P1, Dec 24)."""
     rest = wins
     while rest:
         sets = {frozenset(a.needed) & frozenset(b.needed) for a, b in itertools.combinations_with_replacement(rest, 2)} - {frozenset()}
         explains = {some: [win for win in rest if some <= win.needed.keys()] for some in sets}
-        best = max(sets, key=lambda some: (len({win.start for win in explains[some]}), len(explains[some]), len(some), sorted(some)))
-        needing = {thing: [win.needed[thing] for win in explains[best] if thing in win.needed] for thing in sorted(set().union(*(win.needed for win in explains[best])))}
-        ranked = {thing: [least for *_, least in sorted(had, key=lambda one: abs(one[2] - one[0]))] for thing, had in needing.items()}
-        least = {thing: ranked[thing][0] for thing in sorted(best)}
-        middle = {thing: had[(len(had) - 1) // 2] for thing, had in ranked.items() if 2 * len(had) > len(explains[best])}
-        yield from [least] + [middle] * (middle != least)
+        best = max(sets, key=lambda some: (len(starts(explains[some])), len(explains[some]), len(some), sorted(some)))
+        needing = {thing: sorted(win.needed[thing] for win in explains[best] if thing in win.needed) for thing in sorted(set().union(*(win.needed for win in explains[best])))}
+        yield {thing: amounts[(len(amounts) - 1) // 2] for thing, amounts in needing.items() if 2 * len(amounts) > len(explains[best])}
         rest = [win for win in rest if win not in explains[best]]
+
+
+def starts(wins):
+    return {win.start for win in wins}
 
 
 def checked(run, seed, job):
@@ -256,7 +257,8 @@ def checked(run, seed, job):
     luck, emulator = np.random.default_rng(seed), workers.emulator()
     began, saves, far = emulator.frames_run, sights(run, room.saves, room.name), sights(run, room.far, room.name)
     lines, doubtful = [], 0
-    for what in sorted(wins, key=lambda what: (-len(wins[what]), str(what))):
+    enough = next(n for n in itertools.count(1) if chance_of(n, 0) <= WRONG / NEEDS)  # saves that must win for a line to hold: where fewer did, a longer asking comes first
+    for what in sorted((what for what in wins if len(starts(wins[what])) >= enough), key=lambda what: (-len(wins[what]), str(what))):
         patience = math.ceil(-math.log(WRONG) * tries / len(wins[what]))  # as often as it won while gathering, a true one is silent that long 1 time in 20
         for changes in itertools.islice(suspects(wins[what]), NEEDS):
             if emulator.frames_run >= began + most:
