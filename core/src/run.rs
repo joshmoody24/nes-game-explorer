@@ -13,6 +13,7 @@ use crate::console::Console;
 use crate::counts::{candidates, learned, Held, Hoard, Kind};
 use crate::dice::Dice;
 use crate::dreams::{self, Dream, A_PIECE};
+use crate::keep::Visit;
 use crate::log::{Id, Log, Packer, Reader, Record, SaveRecord, Tried};
 use crate::place::{sprite_look, Point};
 use crate::play::{explore, Find, Learned, Rules, Segment, Start, FRAMES_PER_STEP};
@@ -200,20 +201,33 @@ impl Round {
         while let Some((id, start)) = self.start(player)? {
             let known = |place: &_| self.run.read().expect("a thread died").world.archive.visits(place);
             let segment = explore(&mut player.console, &self.rules, known, &mut player.experience, &self.learned, &start, &mut player.dice)?;
-            let states = segment.finds.iter().flat_map(|(_, finds)| finds).map(|find| player.packer.pack(&find.state)).collect::<Result<Vec<_>>>()?;
-            self.take(&player.console, id, &start, segment, states)?;
+            self.take(player, id, &start, segment)?;
         }
         Ok(())
     }
 
-    fn take(&self, console: &Console, start_id: Id, start: &Start, segment: Segment, states: Vec<Vec<u8>>) -> Result<()> {
+    /// The file gets only what the archive keeps: asked before the work of packing, and again when nobody else can add.
+    fn take(&self, player: &mut Player, start_id: Id, start: &Start, segment: Segment) -> Result<()> {
         let Segment { finds, frames, died, style, anchors, acquired, in_play, milestones, presses } = segment;
+        let wanted: Vec<(SaveRecord, Vec<u8>)> = {
+            let archive = &self.run.read().expect("a thread died").world.archive;
+            finds.into_iter().flat_map(|(place, finds)| finds.into_iter().map(move |find| (place, find))).filter_map(|(place, Find { held, length, position, look, state })| {
+                let visit = Visit { held, length };
+                archive.wants(&place, &visit).then(|| {
+                    let presses = presses[..(length - start.length) as usize].to_vec();
+                    (SaveRecord { parent: start_id, presses, length, place, position, look, held: visit.held, style: style.clone(), state: Vec::new() }, state)
+                })
+            }).collect()
+        };
+        let before = if wanted.is_empty() { Vec::new() } else { player.console.whole_memory(&start.state) };
+        let packed = wanted.into_iter().map(|(record, state)| {
+            Ok((SaveRecord { state: player.packer.pack(&state)?, ..record }, player.console.whole_memory(&state)))
+        }).collect::<Result<Vec<_>>>()?;
         let mut run = self.run.write().expect("a thread died");
-        let finds = finds.into_iter().flat_map(|(place, finds)| finds.into_iter().map(move |find| (place, find)));
-        for ((place, Find { held, length, position, look, state }), packed) in finds.zip(states) {
-            let presses = presses[..(length - start.length) as usize].to_vec();
-            let record = SaveRecord { parent: start_id, presses, length, place, position, look, held, style: style.clone(), state: packed };
-            run.take(Record::Save(record), |_| Ok(Memories { before: console.whole_memory(&start.state), now: console.whole_memory(&state) }))?;
+        for (record, now) in packed {
+            if run.world.archive.wants(&record.place, &Visit { held: record.held.clone(), length: record.length }) {
+                run.take(Record::Save(record), |_| Ok(Memories { before: before.clone(), now }))?;
+            }
         }
         let reached = milestones.into_iter().filter(|reached| reached.lasted).map(|reached| reached.name).collect();
         run.note(Record::Tried(Tried { start: start_id, frames, died, anchors, acquired, in_play, reached }))?;
