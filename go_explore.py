@@ -402,11 +402,13 @@ def leaving(old, new, tally, acquired=()):
             f"{[hoard.why_not_listed(tally, b) for b in alarming]}; all leaving: {left}" if alarming else f"bytes leaving the hoard list: {left}")
 
 
-def items_with(inherited, tally, freezes, in_play):
+def items_with(inherited, tally, freezes, in_play, lasting_changes=False):
     """A run's item bytes, ascending: its own (hoard.item_bytes) and those inherited from its parent run
     (inherited_items)."""
-    own = hoard.item_bytes(tally, freezes, in_play) if tally is not None and tally["steps"] else ()
-    return sorted(set(own) | set(inherited))
+    if tally is None or not tally["steps"]:
+        return sorted(inherited)
+    lasting = hoard.lasting(tally, [b for b, since in in_play.items() if since == 0]) if lasting_changes else set()
+    return sorted(set(hoard.item_bytes(tally, freezes, in_play)) | lasting | set(inherited))
 
 
 def inherited_items(connection, run):
@@ -434,7 +436,7 @@ def changed_while_idle(emulator, state):
     return changed
 
 
-def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play, inherited, rng=None, proven_stays=False, supplies_stay=False, proven_health=False):
+def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play, inherited, rng=None, proven_stays=False, supplies_stay=False, proven_health=False, lasting_changes=False):
     """Relearns which bytes to hoard from the tally (hoard.learn), the item bytes among them (items_with).
     proven_stays: every byte that moves both ways in
     small steps is judged, and what the judge says outranks its counts. supplies_stay: only what the counts list is judged, and what is
@@ -443,7 +445,7 @@ def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_p
     resync from a rebuilt log. Returns the settings, what happened (for the metrics log) and the values
     adopt_hoarded read (None: unchanged)."""
     started = time.perf_counter()
-    items = items_with(inherited, archive.tally, freezes, in_play)
+    items = items_with(inherited, archive.tally, freezes, in_play, lasting_changes)
     junk, proven, staying, asked = (), None, set(), set()
     if archive.tally is not None and archive.tally["steps"]:
         # Acquired bytes too unless they're items: counters a pickup raised passed unjudged (audit Dec 16: N2's 1337, 1349, 1350).
@@ -464,6 +466,8 @@ def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_p
     hoard_list = hoard.hoard_list(archive.tally, freezes, items, junk=junk, proven=proven, staying=staying)
     if proven_health:
         hoard_list = hoard.marked(hoard_list, set(map(str, archive.supply_verdicts.proven())))
+    if lasting_changes:
+        hoard_list = hoard.with_unsure(hoard_list, set(items) - set(items_with(inherited, archive.tally, freezes, in_play)))
     if hoard.item_listing(archive.tally, items) != hoard.item_entries_listed(archive.hoard_list):
         print(f"item entries: {hoard.item_listing(archive.tally, items) or 'none'}", file=sys.stderr, flush=True)
     if rescued := {hoard.byte(e) for e in hoard.entries(hoard_list)} - {int(b) for b in hoard.learn(archive.tally, ())}:
@@ -945,7 +949,7 @@ def explore_chunk(explorer, args, run_dir):
                 if outside:
                     in_play |= dict.fromkeys(outside, journal.frames(frames))
                     journal.outside(outside, journal.frames(frames))
-                if (confirmed or outside) and (hoard.item_listing(archive.tally, items_with(inherited, archive.tally, freezes, in_play))
+                if (confirmed or outside) and (hoard.item_listing(archive.tally, items_with(inherited, archive.tally, freezes, in_play, policy.dream))
                                                != hoard.item_entries_listed(archive.hoard_list)):
                     learned_at = -math.inf  # a new item byte, or one found to count, counts at once
                 journal.tried(number, segment.start, chosen_at, worker_index, frames, sum(save.new for save in kept), segment.died, found_something(archive, kept))
@@ -962,7 +966,7 @@ def explore_chunk(explorer, args, run_dir):
             if frames - learned_at > max(LEARN_KEEP_EVERY_FRAMES, GAME.learn_keep_frames_per_save * len(archive.index)):
                 settings, event, added = relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play=in_play, inherited=inherited,
                                                       rng=np.random.default_rng(frames), proven_stays=policy.proven_stays,
-                                                      supplies_stay=policy.supplies_stay, proven_health=policy.proven_health)
+                                                      supplies_stay=policy.supplies_stay, proven_health=policy.proven_health, lasting_changes=policy.dream)
                 learned_at = frames
                 journal.hoarding(archive.hoard_list, frames, added)
                 if policy.learn_skills:
