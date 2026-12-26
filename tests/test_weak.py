@@ -135,6 +135,18 @@ def test_a_full_archive_spares_the_saves_furthest_along_with_a_boss():
     assert dreamt.furthest(archive, rank, (), 4) == set()
 
 
+def test_trimming_keeps_who_it_spares_though_least_productive():
+    count, gone = 64, []
+    archive = SimpleNamespace(hoard_list="3", places=[("scroll", 1, 0, 24, 3, (HEALTH, 1 if i == 63 else 9)) for i in range(count)], holdings=[(5,)] * count,
+                              active=np.ones(count, bool), prune=gone.append,
+                              attention=SimpleNamespace(times_chosen=range(count), children=[0] * count))
+    go_explore.trim(archive, 32, (Boss(HERE, HEALTH, (KRAID,)),))
+    assert gone and 63 not in gone
+    gone.clear()
+    go_explore.trim(archive, 32)
+    assert 63 in gone
+
+
 def test_a_lasting_change_nobody_vouches_for_never_beats_a_supply():
     listed = hoard.with_unsure("3,7&255,8&255", {8})
     rich, junk, item = (keep.Visit(holdings, 5, 0) for holdings in ((9, 0, 0), (1, 0, 3), (1, 1, 0)))
