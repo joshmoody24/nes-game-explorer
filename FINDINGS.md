@@ -14944,3 +14944,15 @@ Read: the whole Rust program on main but translate/. **Nothing found that loses 
 - **Weeding by real finds fails:** take the thing away and press the buttons of a stored find again. Of the plain list's unknown bytes 0, 0 and 2 are left, of the log 0, 1 and 1 (its count), but the tanks are missed at 300M and both kills always: Ridley's was held in 330 finds, needed in 0. So "never needed" is no reason to drop a thing. Gear was needed in 363 of 3,358 finds, missile room in 133 of 3,170, tanks in 81 of 3,084.
 - **Waiting for a second room:** 0 to 9M frames, Kraid 22.5M, and up to some 31M to the next look unless a new thing on the list starts one. Two rooms did cost early play before (Dec 19: 8 v 10 of 10 out of the first rooms by 30M).
 - **Limits:** one run; today's two tiers of saves shaped its archive, so 1.08 to 1.28 times the (place, set) pairs in it is a lower bound (tiny: 1.87).
+
+## Kraid's late naming in Rust was mostly a rule of ours, not luck: the draw of whom to dream from (noted Dec 26, 16:25; tag: his room dreamt again from the run's own saves at six moments, marks first, the draw repeated on fresh dice; ~/metroid-work/late-kraid, branch late-kraid)
+- Dreams that named his health, as the run did against saves drawn evenly: at 1,943M 23 v 70 of 96, 2,157M 6 v 53, 2,669M 12 v 48, 3,520M 28 v 67, 5,374M 38 v 43 of 48, 7,951M 36 v 39 of 48. On fresh dice alone, the first four: 29 v 119 of 192.
+- Why: Rust draws a set of lasting things first, then a save that holds it; early most sets never beat him, yet each is drawn as often as the one that does. It was made for Ridley's room, where 33 of 5,225 saves still faced him, and an even draw would nearly lose those. A coin between both draws: 102 of 192.
+- Second cause: strong copies get only what the run knows by then; told what it knew at 5,374M, 11 of 96 became 47.
+- A room's wait grows with what its earlier dreams cost, so five misses cost some 6,000M frames. Asking the least dreamt room first, under the same cap, would have cost about 580M (reckoned from the run's play), at 0.50 instead of 0.21 dreamt frames a played one.
+
+## Goals from new rooms: she names the two kills herself, and then sends the dying ahead (noted Dec 26, 16:25; tag: first look, 2 seeds from R2's saves; ~/metroid-work/backward/MARKS.md, branch backward)
+- Asking all its rooms, the run was sure in 2 of 2 seeds (at 229M and 151M frames, three dreams each) that the room behind the statues takes both kills, with two to five things too many. Tries of 200 steps had been too short: 21 of 24 arrivals come later.
+- No save with both kills in 500M and some 480M frames. "Nearest first" sends those with under 10 energy and no missiles; from 250M on they stood two rooms before Kraid's, 23,806 tries, three of four died.
+- Rooms first dreamt and then entered are no sign: plain play from the same start finds as many new rooms (545 to 559 and 555, against 544 to 559 and 554).
+
