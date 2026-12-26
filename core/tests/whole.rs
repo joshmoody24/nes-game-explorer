@@ -15,6 +15,7 @@ use explorer_core::play::{self, explore, outlived, Experience, FRAMES_PER_STEP};
 use explorer_core::player::Player;
 use explorer_core::pool;
 use explorer_core::run::{begin, go_on, Limits, Settings, Told};
+use explorer_core::show;
 use explorer_core::sign::Sign;
 use explorer_core::starts::{self, Start};
 
@@ -234,6 +235,39 @@ fn a_run_dreams_each_time_it_learns_as_much_as_its_share_allows() {
         held_back += due - asked;
     }
     assert!(!last.dreams.is_empty() && held_back > 0);
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn show_tells_the_most_of_a_byte_who_has_it_and_the_shortest_way_there() {
+    let path = new_run("show");
+    let world = go_on(&path, &game(), &limits(1_500_000, 4)).unwrap();
+    let (log, console) = (Reader::open(&path).unwrap(), game().console().unwrap());
+    let mut packer = Packer::new(&log.first().unwrap()).unwrap();
+    let live: Vec<(u64, Id, Vec<u8>)> = world.archive.saves().map(|(id, save)| {
+        (save.visit.length, id, console.whole_memory(&packer.unpack(&log, &log.save(id).unwrap().state).unwrap()))
+    }).collect();
+    let values = |byte: usize| live.iter().map(move |(_, _, memory)| memory[byte]);
+    let byte = (0..2048).find(|&byte| {
+        let most = values(byte).max().unwrap();
+        let with = values(byte).filter(|&value| value == most).count();
+        most > 0 && with > 1 && with < live.len() && values(byte).next() != Some(most)
+    }).unwrap();
+    let most = values(byte).max().unwrap();
+    let with: Vec<(u64, u64)> = live.iter().filter(|(_, _, memory)| memory[byte] == most).map(|(length, id, _)| (*length, id.0)).collect();
+    let shortest = with.iter().min().unwrap().1;
+
+    let game = Game {
+        has: [("it".into(), Sign::Byte(byte, most, 255)), ("nothing".into(), Sign::never())].into(),
+        most: [("of it".into(), byte)].into(),
+        ..tiny()
+    };
+    let mut out = Vec::new();
+    show::write(&mut out, &log, &console, &game).unwrap();
+    let told = String::from_utf8(out).unwrap();
+    for line in [format!("live saves: {}", live.len()), format!("saves with it: {}  (save {shortest})", with.len()), "saves with nothing: 0".into(), format!("most of it: {most}  (save {shortest})")] {
+        assert!(told.lines().any(|told| told == line), "{line} is not in\n{told}");
+    }
     std::fs::remove_file(path).unwrap();
 }
 
