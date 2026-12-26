@@ -14781,6 +14781,6 @@ Read: main since Dec 25, 13:23 (first tidying's last mends, the goal explorer's 
 | Kraid, Ridley on N1 (run never seen by the script) | 4 of 4, 4 of 4 | 4 of 4, 4 of 4 |
 | 12 ordinary rooms keep a false name | **3, 2, 4, 4** | 1, 0, 1, 0 |
 - **Not equal terms:** today's rule had about a fourteenth of the frames; asked again and again it might reach the bosses as well.
-- **Mother Brain:** hit 0, 1, 1 and 2 times in 6M frames with this crowd of saves; each of the three hits asked won by value 31, the right one. 7 hits are asked for. In rehearsals with another crowd (25 to 74 hits) she was named in 3 of the 5 last forms: no result, the script was still being changed.
-- **False names, before the sieve:** the game's clock is named in nearly every room (its carry never came yet): a true counter and no goal.
+- **Mother Brain:** hit 0, 1, 1 and 2 times in 6M frames with this crowd of saves; each of the three hits asked won by value 31, the right one. 7 hits are asked for. In the later rehearsals (5 to 10, another crowd, mostly 25 to 74 hits) she was named in 3 of 7 askings: no result, the script was still being changed.
+- **False names, before the sieve:** the game's clock is named in all six rooms of OR3, every time (its carry never came yet), in none of N1's: a true counter and no goal.
 - **Doesn't show:** that saves kept by these bytes break the wall.
