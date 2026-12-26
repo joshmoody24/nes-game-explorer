@@ -411,15 +411,26 @@ fn to_dream(world: &World) -> u64 {
     ((world.frames - world.dreamt) / DREAMS).saturating_sub(world.dreamt)
 }
 
+/// Of those, what lending may spend: all of it while no room is due for the other dreams, else its half of all that dreams were ever paid, less what it has spent.
+fn to_lend(world: &World) -> u64 {
+    let lent: u64 = world.lendings.iter().map(|lending| lending.frames).sum();
+    if due(world).is_empty() { to_dream(world) } else { ((world.dreamt + to_dream(world)) / 2).saturating_sub(lent) }
+}
+
+/// The rooms to ask what some byte set low would change (dreams.rs).
+fn due(world: &World) -> Vec<Point> {
+    dreams::due(world.dreams.iter().map(|dream| (dream.room, dream.played, dream.frames)), A_PIECE, &world.archive.played)
+}
+
 fn in_room(world: &World, room: Point) -> Vec<Id> {
     world.archive.saves().filter(|(_, save)| save.place.room() == Some(room)).map(|(id, _)| id).collect()
 }
 
-/// Asks what somebody would do that the run never saw if she held more (goals.rs), for half of the frames there are: the other half is for the other dreams.
+/// Asks what somebody would do that the run never saw if she held more (goals.rs).
 fn lend(pool: &Pool, rules: &Arc<Rules>, log: &Reader, run: &Arc<RwLock<Run>>, dice: &mut Dice) -> Result<()> {
     let (tasks, things, known, stood_in) = {
         let world = &run.read().expect("a thread died").world;
-        let tasks: Vec<_> = goals::to_ask(world, to_dream(world) / 2).into_iter().map(|(room, looks)| {
+        let tasks: Vec<_> = goals::to_ask(world, to_lend(world)).into_iter().map(|(room, looks)| {
             let mut saves = in_room(world, room);
             dice.shuffle(&mut saves);
             saves.truncate(LENT_TO);
@@ -449,8 +460,7 @@ fn dream(pool: &Pool, rules: &Arc<Rules>, log: &Reader, run: &Arc<RwLock<Run>>, 
     let asked: Vec<(Point, u64, Vec<Id>, i64)> = {
         let world = &run.read().expect("a thread died").world;
         let left = to_dream(world) / A_PIECE;
-        let before = world.dreams.iter().map(|dream| (dream.room, dream.played, dream.frames));
-        dreams::due(before, A_PIECE, &world.archive.played).into_iter().take(left as usize).map(|room| {
+        due(world).into_iter().take(left as usize).map(|room| {
             (room, world.archive.played[&room], in_room(world, room), dice.throw() as i64)
         }).filter(|(_, _, saves, _)| !saves.is_empty()).collect()
     };
