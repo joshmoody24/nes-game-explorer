@@ -214,9 +214,11 @@ mod tests {
     fn a_byte_is_lasting_or_a_supply_never_both() {
         const SPENT: usize = 1;
         const JUNK: usize = 2;
-        let spend = |byte: usize, at: usize| move |step: usize, before: &mut [u8; 3], now: &mut [u8; 3]| {
-            let left = |step: usize| 9 - (step % at) as u8;
-            if step % at > 0 && step % at < 9 { (before[byte], now[byte]) = (left(step - 1), left(step)) } else { (before[byte], now[byte]) = (1, 9) }
+        // Refilled from 1 to 9 every so many steps, and then spent one by one
+        let spend = |byte: usize, every: usize| move |step: usize, before: &mut [u8; 3], now: &mut [u8; 3]| {
+            let left = |since: usize| 9 - since.min(8) as u8;
+            let since = step % every;
+            (before[byte], now[byte]) = (if since == 0 { 1 } else { left(since - 1) }, left(since));
         };
         let tally = told(&[], 2, |step, before, now| { spend(SPENT, 300)(step, before, now); spend(JUNK, 200)(step, before, now) });
         assert_eq!(candidates(&tally).into_iter().collect::<Vec<_>>(), [SPENT as u32, JUNK as u32]);
