@@ -21,6 +21,7 @@ import numpy as np
 import game
 
 
+UNSURE = "?"  # ends the entry of a lasting change (lasting) that no pickup nor dream vouches for: of all a save holds it counts last (keep.health)
 PROVEN = "+"  # ends a spendable entry that trying it proved a supply (--proven-health, supplies.Evidence)
 OLDER = {"@": "--fight-progress (deleted Dec 21)", "~": "--gear-items (deleted Dec 23)"}  # what each mark in an older run's list came from
 
@@ -32,13 +33,13 @@ def refuse_older(run, hoard_list):
 
 
 def entries(hoard_list):
-    """A hoard list's entries ("byte", "byte:scale" or "byte&mask"), without their marks (PROVEN; an older run's: OLDER)."""
+    """A hoard list's entries ("byte", "byte:scale" or "byte&mask"), without their marks (PROVEN, UNSURE; an older run's: OLDER)."""
     return list(_parsed(hoard_list))
 
 
 @functools.lru_cache(maxsize=8)
 def _parsed(hoard_list):
-    return tuple(e.rstrip("~" + PROVEN) for e in hoard_list.split(",") if e and e != "none")
+    return tuple(e.rstrip("~" + PROVEN + UNSURE) for e in hoard_list.split(",") if e and e != "none")
 
 
 @functools.lru_cache(maxsize=8)
@@ -89,16 +90,17 @@ def item_listing(tally, items):
 
 def items_listed(hoard_list):
     """The item bytes a hoard list lists."""
-    return sorted({byte(e) for _, e in _item_entries(hoard_list)})
+    return sorted({byte(e) for _, e in item_positions(hoard_list)})
 
 
 def item_entries_listed(hoard_list):
     """A hoard list's item entries, in list order."""
-    return tuple(e for _, e in _item_entries(hoard_list))
+    return tuple(e for _, e in item_positions(hoard_list))
 
 
 @functools.lru_cache(maxsize=8)
-def _item_entries(hoard_list):
+def item_positions(hoard_list):
+    """(position, entry) of a hoard list's item entries."""
     return tuple((k, e) for k, e in enumerate(entries(hoard_list)) if "&" in e)
 
 
@@ -120,6 +122,16 @@ def marked(hoard_list, proven):
     return ",".join(e + PROVEN * (e.partition(":")[0] in proven) for e in entries(hoard_list))
 
 
+def with_unsure(hoard_list, unsure):
+    """hoard_list with UNSURE on the item entries of the bytes unsure."""
+    return ",".join(e + UNSURE * ("&" in e and byte(e) in unsure) for e in hoard_list.split(",") if e)
+
+
+@functools.lru_cache(maxsize=8)
+def unsure_positions(hoard_list):
+    return frozenset(k for k, e in enumerate(e for e in hoard_list.split(",") if e and e != "none") if e.endswith(UNSURE))
+
+
 def read_anew(old_list, hoard_list):
     """hoard_list's entries that every live save's state is read for when it follows old_list: those it adds, and those newly
     proven (go_explore.adopt_hoarded)."""
@@ -133,7 +145,7 @@ _item_sets = {}
 
 def items_held(held, hoard_list):
     """The items a save holds (its supplies under hoard_list): (entry, value) of its item entries that aren't 0."""
-    found = frozenset((e, held[k]) for k, e in _item_entries(hoard_list) if held[k])
+    found = frozenset((e, held[k]) for k, e in item_positions(hoard_list) if held[k])
     return _item_sets.setdefault(found, found)
 
 
@@ -144,7 +156,7 @@ def item_values(held, hoard_list):
 
 @functools.lru_cache(maxsize=8)
 def _item_values_of(hoard_list):
-    positions = [k for k, _ in _item_entries(hoard_list)]
+    positions = [k for k, _ in item_positions(hoard_list)]
     return operator.itemgetter(*positions) if len(positions) > 1 else lambda held: tuple(held[k] for k in positions)
 
 
@@ -288,6 +300,15 @@ def item_bytes(tally, freezes, in_play=()):
     _, gained, _ = byte_roles(tally, min_rooms=1)
     drops = seen_dropping(tally)
     return sorted({int(b) for f in freezes for b in f if gained[int(b)] and not drops[int(b)]} - set(in_play))
+
+
+def lasting(tally, clocks):
+    """
+    The bytes a line of saves can only gain: seen rising, never once falling, and still up in a second room. A door opened for good says so in one, with no freeze to
+    vouch for it as a pickup's does, and its opener spent shots on it: unless it counts as an item, any richer save pushes her out. clocks: bytes that change while nobody plays.
+    """
+    _, gained, _ = byte_roles(tally)
+    return set(np.flatnonzero(gained & (tally["down"] == 0)).tolist()) - set(clocks)
 
 
 def returned(in_play, byte):

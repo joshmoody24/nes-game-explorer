@@ -28,3 +28,12 @@ def test_a_thing_is_a_rooms_own_when_it_is_nearly_always_gone_there(gone, brough
     room, archive = ("room", 1, 0), Archive(states=Store(None))
     archive.steps.along.update({(room, "7", False): gone, (room, "7", True): brought, (("room", 2, 0), "7", True): 1000})
     assert archive.steps.is_the_rooms("7", room) is its_own
+
+
+def test_a_rooms_tries_are_counted_where_they_begin():
+    archive = Archive(states=Store(None))
+    for x in range(2):
+        archive.offer(("scroll", x, 0, 0, 0), b"state", (), -1, position=(256 * x, 0))
+    archive.chosen(1, 4)
+    archive.chosen(1)
+    assert list(archive.steps.tries_in.items()) == [(("room", 0, 0), 0), (("room", 1, 0), 5)]

@@ -8,11 +8,13 @@ from places import room_of
 
 class Steps(Watcher):
     def __init__(self):
+        self.tries_in = Counter()  # room -> tries begun there
         self.along = Counter()  # (room, hoard entry, whether any was left) -> how often somebody who held some came in there
 
     def kept(self, save):
+        room = room_of(save.place)
+        self.tries_in[room] += 0  # so that they come in the order found: a replay doesn't know which of one moment's tries was chosen first
         if save.along and not save.came_back:  # dying and starting over is no road
-            room = room_of(save.place)
             self.along.update((room, *what) for what in save.along)
 
     def is_the_rooms(self, entry, room):
@@ -20,3 +22,7 @@ class Steps(Watcher):
         crossings of P1, but not into the rooms with a red door (Dec 24). Gone more often than not, by more than two spreads of a coin: one save that used up its missiles on the way says nothing."""
         gone, there = self.along[room, entry, False], self.along[room, entry, True]
         return gone - there > 2 * math.sqrt(gone + there)
+
+    def begun(self, place, times):
+        if place is not None:
+            self.tries_in[room_of(place)] += times

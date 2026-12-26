@@ -110,13 +110,15 @@ def test_the_explorer_gets_to_the_ending(tmp_path, console):
 
 # Bosses that one and two shots kill: at 5 and 6 the explorer never won in 30M frames (FINDINGS, "The tiny game").
 EASY_BOSSES = {"BOSS_HEALTH": 1}
+HEALTH = ("--dream", "--item-age")  # with these it wins at 5 and 6 too
 
 
-@pytest.mark.parametrize("console", ["nes", "pocket"])
-def test_the_explorer_beats_the_whole_game_though_killed_on_the_way(tmp_path, console):
-    came = play(tmp_path, most=100e6, knobs=EASY_BOSSES, kill=True, console=console)
+@pytest.mark.parametrize("console, flags", [("nes", ()), ("nes", HEALTH), ("pocket", ())])
+def test_the_explorer_beats_the_whole_game_though_killed_on_the_way(tmp_path, console, flags):
+    came = play(tmp_path, most=100e6, flags=flags, knobs=EASY_BOSSES, kill=True, console=console)
     assert came["won"], f"not beaten in {came['frames']:,} frames"
     assert (came["ending"]["at_the_end"], came["ending"]["dead"], came["ending"]["boots"], came["ending"]["open"]) == (True, BOTH, 1, 1)
     assert "KILLED" in came["log"], f"won in {came['chunks']} chunks, before the one to kill"
     after = came["log"].split("KILLED")[1]
     assert "resumed" in after
+    assert flags != HEALTH or "DREAM levels: " in after

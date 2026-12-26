@@ -145,6 +145,7 @@ class Archive:
     def chosen(self, i, times=1):
         """Save i was picked for a try (times of them, as a replay counts them): its tries."""
         self.attention.chosen(i, times)
+        self.steps.begun(self.places[i], times)
 
     def state(self, i):
         """Save i's state, raw (b"" once retired)."""

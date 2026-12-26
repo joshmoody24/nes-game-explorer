@@ -310,6 +310,21 @@ def test_item_bytes_are_pickup_bytes_that_stay_not_ammo():
     assert hoard.item_bytes(tally, freezes) == [1]
 
 
+def test_a_byte_only_ever_gained_counts_as_an_item_with_no_pickup_but_no_clock_does():
+    import numpy as np
+    import hoard
+    OPEN, RESET_ONCE, CLOCK, ONE_ROOM = 1, 2, 3, 4
+    tally = hoard.new_tally(np.zeros(8, np.uint8))
+    tally["steps"] = 10_000
+    tally["up"][[OPEN, RESET_ONCE, CLOCK, ONE_ROOM]] = [10, 40, 30, 10]
+    tally["down"][RESET_ONCE] = 1
+    beside = np.zeros(8, bool)
+    beside[[OPEN, RESET_ONCE, CLOCK]] = True
+    tally["away"] = {"at the door": beside | (np.arange(8) == ONE_ROOM), "beside it": beside}
+    items = lambda **options: go_explore.items_with((), tally, [], {CLOCK: 0, OPEN: 123}, **options)
+    assert items() == [] and items(lasting_changes=True) == [OPEN]
+
+
 @pytest.mark.parametrize("events, marked", [
     ([("mark", 5), ("pickup", 9)], False),  # P4's missile room: marked when she died on a pickup's step
     ([("pickup", 3), ("mark", 5)], True),
@@ -529,7 +544,7 @@ def test_a_run_refuses_a_changed_option(tmp_path):
         go_explore.pin_policy(connection, run, dataclasses.replace(policy, item_age=True))
 
 
-NEWER = ["learn_skills", "odd_tries", "item_age", "proven_stays", "supplies_stay", "proven_health"]
+NEWER = ["dream", "learn_skills", "odd_tries", "item_age", "proven_stays", "supplies_stay", "proven_health"]
 
 
 @pytest.mark.parametrize("name", NEWER)

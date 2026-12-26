@@ -223,7 +223,7 @@ def test_a_start_cut_while_the_goal_explorer_was_there_opens_with_what_went_alon
         then.setitem(sys.modules, "stand", SimpleNamespace(Stand=stand))
         then.setattr(steps, "Did", did, raising=False)
         blob = zstandard.ZstdCompressor().compress(pickle.dumps((archive, {"keys": store.keys, "alive": store.alive})))
-    assert vars(starts.unpacked(blob).steps) == {"along": {("room", "7", True): 3}}
+    assert vars(starts.unpacked(blob).steps) == {"tries_in": {}, "along": {("room", "7", True): 3}}
 
 
 def test_a_start_that_only_noted_what_was_done_counts_it_once_under_the_goal_explorers_code(monkeypatch):

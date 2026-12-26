@@ -34,6 +34,7 @@ True of the commit it sits in: whoever moves a decision changes this page with i
 | `states.py`, `column.py`, `routes.py`, `shared_places.py`, `packed.py`, `replay_cache.py`, `memory_use.py` | how to hold all this in little memory, and how much it takes | the search |
 | `moment.py` | what a planner may do with a game: press, read memory, change it, ask where the player is | places' layout, saves, who asks |
 | `dreams.py`, `edges.py` | what a goal needs, asked in throwaway copies of saves, and that of every room beside unknown ground with nothing named; the answer is a maybe | the facts, `go_explore.py` *(tested)* |
+| `weak.py` | with `--dream`, at a chunk's start: which byte set low lets a room's saves change something for good (a boss's health), asked in throwaway copies; saves there are then kept by how low it is | the facts, the emulator's memory map |
 | `console.py` | which console a game is for (its file's ending), and what a console's module must answer: `nes.py` and `pocket.py`, a made-up one that shows what isn't the NES's | the games |
 | `emulator.py`, `controls.py`, `looks.py` | playing the console: its core, its buttons, its screen | places, saves |
 | `translated/` | playing a ROM faster: its own code, turned into machine code | what a game is; whether it is there changes no state *(tested)* |
