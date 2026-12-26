@@ -222,9 +222,10 @@ fn a_run_dreams_each_time_it_learns_as_much_as_its_share_allows() {
         std::fs::write(&path, &whole[..end.0 as usize]).unwrap();
         Told::by(&Reader::open(&path).unwrap(), &console).unwrap().world
     };
+    let lent = |k: usize| matches!(records[k].1, Record::Lent(_));
     let learned = |k: usize| matches!(records[k].1, Record::Hoard { .. });
     let mut held_back = 0;
-    for k in (1..records.len()).filter(|&k| learned(k - 1)) {
+    for k in (1..records.len()).filter(|&k| (learned(k - 1) || lent(k - 1)) && !lent(k)) {
         let world = up_to(records[k].0);
         let asked = if let Record::Dreamt(dreams) = &records[k].1 { dreams.len() } else { 0 };
         let due = due(world.dreams.iter().map(|dream| (dream.room, dream.played, dream.frames)), A_PIECE, &world.archive.played).len();
@@ -408,7 +409,8 @@ fn a_run_begun_from_anothers_saves_knows_what_that_had_learnt_and_goes_on() {
     let begun = Told::by(&Reader::open(&new).unwrap(), &console).unwrap().world;
     assert!(before.archive.hoard.items().count() > 0);
     assert_eq!(begun.archive.hoard, before.worth_holding(&before.evidence));
-    assert_eq!((&begun.tally, &begun.pickups, &begun.bosses, begun.frames), (&before.tally, &before.pickups, &before.bosses, 0));
+    assert!(begun.tally == before.tally && begun.pickups == before.pickups, "what it had seen");
+    assert_eq!((&begun.bosses, begun.frames), (&before.bosses, 0));
     assert!(learnt.made < begun.made && begun.made <= before.made); // a given save that another makes unnecessary isn't counted again
     // Where each stands is asked of the new run: a boss named since the old one kept it can have made its place another.
     let (hoard, mut given) = (&begun.archive.hoard, 0);
