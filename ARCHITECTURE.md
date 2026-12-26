@@ -25,6 +25,7 @@ True of the commit it sits in: whoever moves a decision changes this page with i
 | `listening.py` | whether the game listens to the buttons: a freeze and what was picked up in it, when START is due, the end; whether a rise of a supply lasts, and so what a save holds of a proven one | places, saves |
 | `news.py`, `news.rs` | what a step changed in memory, and which bytes hold a value no try of this worker saw before | which console, what the bytes mean, places |
 | `explorers.py`, `skills.py`, `workers.py` | how one try is played, what pieces of buttons it may press as one, and the worker processes | the archive, the facts *(tested)* |
+| `dice.py` | every draw that steers play, once it is built in (Dec 26: nothing throws them yet): whole numbers, the same in Python and Rust | what is drawn |
 | `finds.py` | how a try's finds enter the archive | what stops a run |
 | `hoard.py`, `supplies.py` | which bytes are items, supplies or junk | choice *(tested)* |
 | `learned_skills.py` | which few buttons spend a supply, and which when | tries, choice, the facts |
