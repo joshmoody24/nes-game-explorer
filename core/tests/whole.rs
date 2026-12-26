@@ -163,7 +163,7 @@ fn a_tries_record_tells_every_room_it_came_to_and_what_it_held() {
     log.replay(|_, record| {
         match record {
             Record::Save(save) => found.push(save),
-            Record::Hoard { hoard: learned, held, .. } => if held.is_some() { hoard = learned },
+            Record::Hoard { hoard: learned, visits, .. } => if visits.is_some() { hoard = learned },
             Record::Tried(tried) => {
                 rooms.extend(tried.new_rooms);
                 let came: Vec<Point> = tried.came.iter().map(|arrival| rooms[arrival.room as usize]).collect();
@@ -194,13 +194,13 @@ fn a_try_comes_to_no_room_once_the_game_is_over() {
     let Settings { mut rules, start, .. } = serde_json::from_str(&settings()).unwrap();
     start.iter().for_each(|&(buttons, frames)| console.hold(buttons, frames));
     let (state, position) = (console.now().unwrap(), [0, 0]);
-    let place = rules.whereabouts.place(position, console.scroll(&state), &console.whole_memory(&state), &[]);
+    let place = rules.whereabouts.place(position, console.scroll(&state), &console.whole_memory(&state));
     let start = play::Start { place, position, style: None, length: 0, state };
     let mut most_rooms = |game_over| {
         rules.game_over = game_over;
         let mut experience = Experience::new(&console);
         (0..20).map(|seed| {
-            explore(&mut console, &rules, |_| Vec::new(), &mut experience, &play::Learned::default(), &start, &mut Dice::new(&[seed])).unwrap().came.len()
+            explore(&mut console, &rules, |_, _| Vec::new(), &mut experience, &play::Learned::default(), &start, &mut Dice::new(&[seed])).unwrap().came.len()
         }).max()
     };
     assert!(most_rooms(Sign::never()) > Some(1));
@@ -410,14 +410,14 @@ fn a_run_begun_from_anothers_saves_knows_what_that_had_learnt_and_goes_on() {
     assert!(before.archive.hoard.items().count() > 0);
     assert_eq!(begun.archive.hoard, before.worth_holding(&before.evidence));
     assert!(begun.tally == before.tally && begun.pickups == before.pickups, "what it had seen");
-    assert_eq!((&begun.bosses, begun.frames), (&before.bosses, 0));
+    assert_eq!(begun.frames, 0);
     assert!(learnt.made < begun.made && begun.made <= before.made); // a given save that another makes unnecessary isn't counted again
     // Where each stands is asked of the new run: a boss named since the old one kept it can have made its place another.
     let (hoard, mut given) = (&begun.archive.hoard, 0);
     Reader::open(&new).unwrap().replay(|id, record| {
         if let Record::Save(save) = record {
             given += 1;
-            assert!(begun.archive.visits(&save.place).iter().any(|visit| hoard.has_every_item_of(&visit.held, &save.held)), "{} left nobody with its items", id.0);
+            assert!(begun.archive.visits(&save.place, &save.visit.left).iter().any(|visit| hoard.has_every_item_of(&visit.held, &save.visit.held)), "{} left nobody with its items", id.0);
         }
         Ok(())
     }).unwrap();

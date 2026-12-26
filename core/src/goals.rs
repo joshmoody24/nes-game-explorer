@@ -52,7 +52,7 @@ pub fn wins(hoard: &Hoard, held: &[u8]) -> Wins {
 
 /// Every win there can be, with its entry of the hoard.
 fn bits(hoard: &Hoard) -> Vec<(usize, Win)> {
-    let of_entry = |k: usize| (0..8).map(|bit| 1 << bit).filter(move |bit| hoard.0[k].mask & bit != 0).map(move |bit| (k, (hoard.0[k].byte as usize, bit)));
+    let of_entry = |k: usize| (0..8).map(|bit| 1 << bit).filter(move |bit| hoard.entries[k].mask & bit != 0).map(move |bit| (k, (hoard.entries[k].byte as usize, bit)));
     [Kind::Item, Kind::Unsure].into_iter().flat_map(|kind| hoard.of(kind)).flat_map(of_entry).collect()
 }
 
@@ -61,13 +61,13 @@ fn those_held<'a>(bits: &'a [(usize, Win)], held: &'a [u8]) -> impl Iterator<Ite
 }
 
 fn is_a_kill(world: &World, &(byte, bit): &Win) -> bool {
-    world.bosses.iter().flat_map(|boss| &boss.death).any(|&(other, bits, now)| other == byte && bits & now & bit != 0)
+    world.archive.hoard.bosses.iter().flat_map(|boss| &boss.death).any(|&(other, bits, now)| other == byte && bits & now & bit != 0)
 }
 
 /// What some save holds and is worth lending: single items, no amounts, and the bosses' deaths.
 pub fn to_lend(world: &World) -> Wins {
     let hoard = &world.archive.hoard;
-    let is_item = |k: usize, &(_, bit): &Win| hoard.0[k].kind == Kind::Item && hoard.0[k].mask == bit;
+    let is_item = |k: usize, &(_, bit): &Win| hoard.entries[k].kind == Kind::Item && hoard.entries[k].mask == bit;
     let is_held = |k: usize, &(_, bit): &Win| world.archive.saves().any(|(_, save)| save.visit.held[k] & bit != 0);
     bits(hoard).into_iter().filter(|(k, win)| (is_item(*k, win) || is_a_kill(world, win)) && is_held(*k, win)).map(|(_, win)| win).collect()
 }
@@ -130,13 +130,17 @@ mod tests {
     const RIDLEY: Win = (1, 2);
     const STATUE: Mark = (0, 128, 128);
 
+    fn of(entries: Vec<crate::counts::Entry>) -> Hoard {
+        Hoard { entries, bosses: Vec::new() }
+    }
+
     fn goal() -> Goal {
         Goal { win: KRAID, room: [1, 0], marks: vec![STATUE], done_by: BTreeSet::new() }
     }
 
     #[test]
     fn a_goal_stays_open_to_who_has_won_more_than_those_who_did_it() {
-        let hoard = Hoard([(0, 1), (0, 2), (0, 128), (1, 2)].map(|(byte, mask)| crate::counts::Entry { byte, mask, kind: Kind::Item }).to_vec());
+        let hoard = of([(0, 1), (0, 2), (0, 128), (1, 2)].map(|(byte, mask)| crate::counts::Entry { byte, mask, kind: Kind::Item }).to_vec());
         let (alone, both) = (Wins::from([KRAID]), Wins::from([KRAID, RIDLEY]));
         let mut goal = goal();
         goal.see(&hoard, &[1, 0], &[1, 0]);
@@ -151,7 +155,7 @@ mod tests {
 
     #[test]
     fn a_win_whose_byte_is_taken_for_a_counter_is_still_held() {
-        let of = |kind, mask| Hoard(vec![crate::counts::Entry { byte: 0, mask, kind }]);
+        let of = |kind, mask| of(vec![crate::counts::Entry { byte: 0, mask, kind }]);
         let hoard = |mask| of(Kind::Item, mask);
         assert!(wins(&of(Kind::Unsure, 1), &[1]).contains(&KRAID) && wins(&of(Kind::Supply, 1), &[1]).is_empty());
         assert!(wins(&hoard(1), &[1]).contains(&KRAID) && wins(&hoard(255), &[129]).contains(&KRAID) && !wins(&hoard(255), &[128]).contains(&KRAID));
@@ -163,12 +167,12 @@ mod tests {
         use crate::{dreams::Boss, keep::Visit, place::Place};
         let mut world = World::new(vec![0; 2], &[], 100);
         let entry = |byte, mask, kind| crate::counts::Entry { byte, mask, kind };
-        world.archive.rehoard(Hoard(vec![entry(0, 1, Kind::Item), entry(1, 2, Kind::Unsure), entry(1, 4, Kind::Unsure)]), Vec::new());
-        world.bosses = vec![Boss { room: [9, 9], health: 1, death: vec![(1, 2, 2)] }];
+        let entries = vec![entry(0, 1, Kind::Item), entry(1, 2, Kind::Unsure), entry(1, 4, Kind::Unsure)];
+        world.archive.rehoard(Hoard { entries, bosses: vec![Boss { room: [9, 9], health: 1, death: vec![(1, 2, 2)] }] }, Vec::new());
         world.goals = vec![goal()];
         for (id, held) in (1..).zip([[1, 0, 0], [1, 0, 4], [1, 2, 0], [0, 2, 0]]) {
-            let place = Place::Scroll { room: [0, 0], cell: [id as i64, 0], health: None };
-            world.archive.offer(Id(id), Save { place, visit: Visit { held: held.to_vec(), length: 1 }, parent: Id(0), position: [0, 0], look: 0, style: Vec::new(), at: 0, tries: 0, found: 0, ground: Id(id) });
+            let place = Place::Scroll { room: [0, 0], cell: [id as i64, 0] };
+            world.archive.offer(Id(id), Save { place, visit: Visit { held: held.to_vec(), left: Vec::new(), length: 1 }, parent: Id(0), position: [0, 0], look: 0, style: Vec::new(), at: 0, tries: 0, found: 0, ground: Id(id) });
         }
         assert!(parties(&world, &[1; 4]).is_empty(), "nobody knows a way");
         world.rooms = FxHashMap::from_iter([([0, 0], 0), ([1, 0], 1)]);
@@ -179,6 +183,27 @@ mod tests {
         world.goals[0].see(&hoard, &[1, 0], &[129, 0]);
         assert_eq!(ids(&world), [vec![3]]);
         assert_eq!(to_lend(&world), Wins::from([KRAID, RIDLEY]));
+    }
+
+    #[test]
+    fn of_a_partys_saves_at_one_spot_the_least_tried_goes() {
+        use crate::archive::Save;
+        use crate::choice::weights;
+        use crate::{keep::Visit, place::Place};
+        let mut world = World::new(vec![0; 3], &[], 100);
+        let entry = |byte, kind| crate::counts::Entry { byte, mask: 255, kind };
+        world.archive.rehoard(of(vec![entry(0, Kind::Item), entry(1, Kind::Unsure), entry(2, Kind::Supply)]), Vec::new());
+        world.goals = vec![goal()];
+        world.rooms = FxHashMap::from_iter([([1, 0], 0)]);
+        // Two at one spot, one of them spent a shot on a door; one elsewhere
+        for (id, cell, held) in [(1, 0, [1, 0, 9]), (2, 0, [1, 1, 8]), (3, 1, [1, 0, 9])] {
+            let place = Place::Scroll { room: [1, 0], cell: [cell, 0] };
+            let visit = Visit { held: held.to_vec(), left: Vec::new(), length: 1 };
+            assert!(world.archive.offer(Id(id), Save { place, visit, parent: Id(0), position: [0, 0], look: 0, style: Vec::new(), at: 0, tries: 0, found: 0, ground: Id(id) }));
+        }
+        world.archive.tried(Id(1), 0);
+        let party = parties(&world, &weights(&world.archive)).concat().concat();
+        assert!(party[0].1 * 1000 < party[1].1 && party[0].1 * 1000 < party[2].1);
     }
 
     #[test]

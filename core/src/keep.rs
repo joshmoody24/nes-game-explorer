@@ -1,21 +1,26 @@
 //! Which saves at one place are worth keeping, judged by what they hold and how long their way was.
 #![forbid(unsafe_code)]
-use crate::counts::{Held, Hoard};
+use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Debug, PartialEq)]
+use crate::counts::{Held, Hoard};
+use crate::dreams::Level;
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Visit {
     pub held: Held,
+    /// Of each boss of the room
+    pub left: Vec<Level>,
     /// Steps from the start
     pub length: u64,
 }
 
 impl Visit {
-    /// Whether it makes other unnecessary: at least as much of everything, and more of something or a path no longer.
+    /// Whether it makes other unnecessary: as much left of each boss, at least as much of everything, and more of something or a path no longer.
     pub fn beats(&self, other: &Visit) -> bool {
-        self.held.iter().zip(&other.held).all(|(mine, its)| mine >= its) && (self.held != other.held || self.length <= other.length)
+        self.left == other.left && self.held.iter().zip(&other.held).all(|(mine, its)| mine >= its) && (self.held != other.held || self.length <= other.length)
     }
 
-    fn healthier(&self, other: &Visit, hoard: &Hoard) -> bool {
+    pub fn healthier(&self, other: &Visit, hoard: &Hoard) -> bool {
         self.beats(other) || !other.beats(self) && hoard.health(&self.held) > hoard.health(&other.held)
     }
 }

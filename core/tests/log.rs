@@ -2,6 +2,7 @@
 use std::path::Path;
 
 use explorer_core::dice::Dice;
+use explorer_core::keep::Visit;
 use explorer_core::log::{Id, Log, Packed, Packer, Reader, Record, SaveRecord, Tried};
 use explorer_core::place::Place;
 use proptest::prelude::*;
@@ -47,8 +48,8 @@ proptest! {
 }
 
 fn save(state: Packed) -> Record {
-    let place = Place::Scroll { room: [0, 0], cell: [0, 0], health: None };
-    Record::Save(SaveRecord { parent: Id(0), presses: Vec::new(), length: 1, place, position: [0, 0], look: 0, held: Vec::new(), style: Vec::new(), state })
+    let place = Place::Scroll { room: [0, 0], cell: [0, 0] };
+    Record::Save(SaveRecord { parent: Id(0), presses: Vec::new(), place, position: [0, 0], look: 0, visit: Visit { held: Vec::new(), left: Vec::new(), length: 1 }, style: Vec::new(), state })
 }
 
 #[test]

@@ -7,7 +7,7 @@ use serde::Deserialize;
 use crate::console::{Console, START, TURBO};
 use crate::dice::{habit_odds, nudged, Dice};
 use crate::counts::{Held, Hoard, Kind};
-use crate::dreams::Boss;
+use crate::dreams::{left, Level};
 use crate::keep::Visit;
 use crate::listening::{beaten_at_end, ItemsInPlay, Patience, Pickups, Refills, WaitsEnd};
 use crate::news::Steps;
@@ -63,7 +63,6 @@ pub struct Start {
 #[derive(Default)]
 pub struct Learned {
     pub hoard: Hoard,
-    pub bosses: Vec<Boss>,
     /// The milestones some try has reached already
     pub reached: Vec<String>,
 }
@@ -87,8 +86,7 @@ impl Experience {
 }
 
 pub struct Find {
-    pub held: Held,
-    pub length: u64,
+    pub visit: Visit,
     pub position: Point,
     pub look: i64,
     pub state: Vec<u8>,
@@ -156,15 +154,14 @@ struct Finds {
 
 impl Finds {
     /// Keeps find unless a save known there, or one the try kept, beats it; the try's own that it beats go.
-    fn keep(&mut self, known: &[Visit], place: Place, visit: &Visit, find: impl FnOnce() -> Find) -> bool {
+    fn keep(&mut self, known: &[Visit], place: Place, visit: &Visit, find: impl FnOnce() -> Find) {
         let mine = self.at.get(&place).map(|&at| &mut self.of[at].1);
-        let of = |find: &Find| Visit { held: find.held.clone(), length: find.length };
-        if known.iter().any(|rival| rival.beats(visit)) || mine.iter().flat_map(|finds| finds.iter()).any(|rival| of(rival).beats(visit)) {
-            return false;
+        if known.iter().any(|rival| rival.beats(visit)) || mine.iter().flat_map(|finds| finds.iter()).any(|rival| rival.visit.beats(visit)) {
+            return;
         }
         match mine {
             Some(finds) => {
-                finds.retain(|old| !visit.beats(&of(old)));
+                finds.retain(|old| !visit.beats(&old.visit));
                 finds.push(find());
             }
             None => {
@@ -172,7 +169,6 @@ impl Finds {
                 self.of.push((place, vec![find()]));
             }
         }
-        true
     }
 }
 
@@ -185,12 +181,12 @@ pub fn outlived(console: &mut Console, rules: &Rules, state: &[u8], milestones: 
     Ok(milestones.iter().filter(|(_, sign)| lives && sign.holds(&memory)).map(|(name, _)| name.clone()).collect())
 }
 
-pub fn explore(console: &mut Console, rules: &Rules, known: impl Fn(&Place) -> Vec<Visit>, experience: &mut Experience, learned: &Learned, start: &Start, dice: &mut Dice) -> Result<Segment> {
+pub fn explore(console: &mut Console, rules: &Rules, known: impl Fn(&Place, &[Level]) -> Vec<Visit>, experience: &mut Experience, learned: &Learned, start: &Start, dice: &mut Dice) -> Result<Segment> {
     let (patience, whereabouts) = (&rules.patience, &rules.whereabouts);
-    let (Learned { hoard, bosses, reached }, start_state) = (learned, &start.state);
+    let (Learned { hoard, reached }, start_state) = (learned, &start.state);
     let Experience { news, waits_end, anchors } = experience;
     console.load(start_state)?;
-    let bytes = |items: bool| hoard.0.iter().filter(move |entry| entry.kind == Kind::Item || !items).map(|entry| entry.byte as usize);
+    let bytes = |items: bool| hoard.entries.iter().filter(move |entry| entry.kind == Kind::Item || !items).map(|entry| entry.byte as usize);
     news.begin(start_state, &[bytes(false).collect(), bytes(true).collect()]);
     let (mut pickups, mut items) = (Pickups::default(), ItemsInPlay::default());
     let mut held = hoard.held(news.memory());
@@ -202,8 +198,8 @@ pub fn explore(console: &mut Console, rules: &Rules, known: impl Fn(&Place) -> V
     let mut camera = Camera::new(whereabouts, console, start_state, start.position);
     let mut finds = Finds::default();
     let (mut idle_steps, mut died) = (0, false);
-    let mut judged: Option<(Place, Held)> = None; // the last visit held against the known ones
-    let (mut at, mut there) = (start.place, Vec::new()); // the place last stood at, and its known visits
+    let mut judged: Option<(Place, Held, Vec<Level>)> = None; // the last visit held against the known ones
+    let (mut at, mut there) = ((start.place, Vec::new()), Vec::new()); // the place last stood at with what was left of its bosses, and the known visits like it
     let mut presses = Vec::with_capacity(steps);
     let mut state = Vec::new();
     for step in 0..steps {
@@ -226,25 +222,26 @@ pub fn explore(console: &mut Console, rules: &Rules, known: impl Fn(&Place) -> V
         if news.touched() & HOARDED != 0 {
             held = hoard.held(memory);
         }
-        let place = whereabouts.place(camera.position, camera.scroll, memory, bosses);
-        if step == 0 || place != at {
-            (at, there) = (place, known(&place));
+        let place = whereabouts.place(camera.position, camera.scroll, memory);
+        let left = place.room().map_or_else(Vec::new, |room| left(&hoard.bosses, room, memory));
+        if step == 0 || (place, &left) != (at.0, &at.1) {
+            (at, there) = ((place, left.clone()), known(&place, &left));
         }
         if let Some(room) = place.room().filter(|room| camera.sure && !died && came.iter().all(|(known, _)| known != room)) {
             came.push((room, hoard.levels(&held)));
         }
-        if camera.sure && !judged.as_ref().is_some_and(|(where_, what)| *where_ == place && *what == held) && refills.hold(console, patience, &state, &held, hoard)? {
-            judged = Some((place, held.clone()));
-            let visit = Visit { held: held.clone(), length: start.length + step as u64 + 1 };
-            finds.keep(&there, place, &visit, || Find { held: held.clone(), length: visit.length, position: camera.position, look: sprite_look(memory), state: state.clone() });
+        if camera.sure && !judged.as_ref().is_some_and(|(where_, what, of)| *where_ == place && *what == held && *of == left) && refills.hold(console, patience, &state, &held, hoard)? {
+            judged = Some((place, held.clone(), left.clone()));
+            let visit = Visit { held: held.clone(), left, length: start.length + step as u64 + 1 };
+            finds.keep(&there, place, &visit, || Find { visit: visit.clone(), position: camera.position, look: sprite_look(memory), state: state.clone() });
         }
     }
     pickups.end(console, patience, &state, steps as i64 - 1)?;
     let changed = (steps > 1).then(|| news.changed().len());
-    let (won, frames) = beaten_at_end(console, patience, &state, at.room(), changed, died, waits_end)?;
+    let (won, frames) = beaten_at_end(console, patience, &state, at.0.room(), changed, died, waits_end)?;
     if won {
         let memory = news.memory();
-        let find = Find { held: hoard.held(memory), length: start.length + steps as u64, position: camera.position, look: sprite_look(memory), state: state.clone() };
+        let find = Find { visit: Visit { held: hoard.held(memory), left: Vec::new(), length: start.length + steps as u64 }, position: camera.position, look: sprite_look(memory), state: state.clone() };
         finds.of.push((Place::Beaten, vec![find]));
     }
     let ahead: Vec<_> = rules.milestones.iter().filter(|(name, sign)| !reached.contains(name) && sign.holds(news.memory())).collect();
