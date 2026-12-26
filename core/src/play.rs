@@ -22,6 +22,7 @@ const ITEM: u8 = 2;
 
 /// What one run's tries go by, all of its life.
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Rules {
     /// The buttons of every press a step can make; random play picks from all but the last, START
     pub presses: Vec<u16>,

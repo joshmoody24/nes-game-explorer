@@ -100,7 +100,7 @@ impl World {
     /// memories: a save's.
     pub fn take(&mut self, id: Id, record: Record, memories: Option<Memories>) -> Result<()> {
         match record {
-            Record::Began { .. } => {}
+            Record::Began(_) => {}
             Record::Save(save) => self.take_save(id, save, memories.context("a save without its memory")?),
             Record::Tried(tried) => {
                 self.frames += tried.frames;

@@ -5,7 +5,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
-use anyhow::{bail, ensure, Context, Result};
+use anyhow::{ensure, Context, Result};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
@@ -15,7 +15,7 @@ use crate::counts::{candidates, learned, Held, Hoard, Kind};
 use crate::dice::Dice;
 use crate::dreams::{self, Dream, A_PIECE};
 use crate::keep::Visit;
-use crate::log::{Id, Log, Packed, Packer, Reader, Record, SaveRecord, Tried};
+use crate::log::{Began, Id, Log, Packed, Packer, Reader, Record, SaveRecord, Tried, FORMAT};
 use crate::place::{sprite_look, Point};
 use crate::play::{explore, Find, Learned, Rules, Segment, Start, FRAMES_PER_STEP};
 use crate::pool::{Game, Player, Pool};
@@ -30,6 +30,7 @@ const DREAMS: u64 = 2; // so many frames played pay for one dreamt
 
 /// What a run goes by all its life; its log holds them.
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Settings {
     pub rules: Rules,
     /// (buttons, frames) from power-on to where play begins
@@ -62,7 +63,7 @@ pub struct Told {
 impl Told {
     /// console: any of the run's game.
     pub fn by(log: &Reader, console: &Console) -> Result<Self> {
-        let Record::Began { rom, settings, clocks, first } = log.record(Id(0)).context("the file holds no run")? else { bail!("the file's first record isn't a run's") };
+        let Began { rom, settings, clocks, first, .. } = log.began()?;
         let settings: Settings = serde_json::from_str(&settings).context("the run's settings")?;
         let mut world = World::new(console.whole_memory(&first), &clocks, settings.budget);
         let pieces = console.memory_pieces();
@@ -102,8 +103,8 @@ fn memories(log: &Reader, first: &[u8], pieces: &[Range<usize>; 2], records: &[(
     }).map(|parts| parts.into_iter().flatten().collect())
 }
 
-fn digest(rom: &Path) -> Result<String> {
-    Ok(Sha256::digest(std::fs::read(rom).with_context(|| format!("{}", rom.display()))?).iter().map(|byte| format!("{byte:02x}")).collect())
+pub fn digest(file: &Path) -> Result<String> {
+    Ok(Sha256::digest(std::fs::read(file).with_context(|| format!("{}", file.display()))?).iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
 /// Writes a new run's first records: settings as JSON, and the save where play begins.
@@ -136,7 +137,8 @@ pub fn begin(path: &Path, settings: &str, game: &Game, starts: Option<&Path>) ->
         }))
     };
     // Under its own name only once it is whole: a run begun by half would be gone on with.
-    log.append(&Record::Began { rom: digest(&game.rom)?, settings: settings.into(), clocks, first: first.clone() })?;
+    let from = starts.map(digest).transpose()?;
+    log.append(&Record::Began(Began { format: FORMAT, rom: digest(&game.rom)?, settings: settings.into(), from, clocks, first: first.clone() }))?;
     let mut begun = 1;
     match starts {
         None => { log.append(&save(&first, None, Vec::new())?)?; }

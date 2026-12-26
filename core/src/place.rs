@@ -43,6 +43,7 @@ impl Place {
 
 /// What a run says of where its player is, and what of its game's profile bears on it.
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Whereabouts {
     pub cut: i64,
     pub settle_steps: u32,
@@ -203,12 +204,14 @@ pub fn within_a_screen(a: Point, b: Point) -> bool {
 
 /// Which bytes hold the camera's position.
 #[derive(Deserialize, Serialize, Clone)]
+#[serde(deny_unknown_fields)]
 pub struct Model {
     axes: [Option<Axis>; 2],
     layer: Vec<usize>,
 }
 
 #[derive(Deserialize, Serialize, Clone)]
+#[serde(deny_unknown_fields)]
 struct Axis {
     page: usize,
     step: i64,

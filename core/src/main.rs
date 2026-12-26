@@ -172,7 +172,7 @@ fn main() -> Result<()> {
         }
         Does::Bytes { stored: Stored { known, run }, bytes } => {
             let (log, console) = (Reader::open(&run)?, Console::open(&known.core, &known.game()?.rom, None)?);
-            let mut packer = Packer::new(&log.first()?)?;
+            let mut packer = Packer::new(&log.began()?.first)?;
             let mut out = BufWriter::new(std::io::stdout().lock());
             let mut frames = 0;
             log.replay(|id, record| {
@@ -183,7 +183,7 @@ fn main() -> Result<()> {
                     }
                     Record::Tried(tried) => frames += tried.frames,
                     Record::Dreamt(dreams) => frames += dreams.iter().map(|dream| dream.frames).sum::<u64>(),
-                    Record::Began { .. } | Record::Hoard { .. } => {}
+                    Record::Began(_) | Record::Hoard { .. } => {}
                 }
                 Ok(())
             })?;
