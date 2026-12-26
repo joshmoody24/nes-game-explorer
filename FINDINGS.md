@@ -14898,7 +14898,7 @@ Acting on: entries mended; plain play from the statue saves at once; the long ru
 - So main's simple rule stays, with its two typed numbers for false names. Seven hours went into two mends of a cost that main had mostly mended already: main itself should have been raced on the first day's seeds, before any mend was built.
 
 ## Code review (Dec 26, 13:22)
-Read: the whole Rust program on main but translate/. **Nothing found that loses or fakes a save:** 4,086 saves replayed from their parents gave the same state, holdings and place; no way for a changed copy into a run; counts fit 11,000M frames and 14 million saves. Six faults, all seen in the code by main, being mended on `rust-mends`:
+Read: the whole Rust program on main but translate/. **Nothing found that loses or fakes a save:** 4,086 saves replayed from their parents gave the same state, holdings and place; no way for a changed copy into a run; counts fit 11,000M frames and 14 million saves. Six faults, all seen in the code by main. Mended on main since Dec 26, 14:13 (38727a18; play the same, byte for byte), but for 2, which is being measured; beside them a run gone on with right after it stopped found its own file locked:
 1. **An older program goes on with a newer run's file and spoils it without a word** (reproduced): no format number, leftover bytes and unknown settings ignored.
 2. **Dreaming leaves most threads idle:** one room, one thread, all wait: in the little game with 4 threads 7.9 of 18 s. The more threads, the worse.
 3. `show` holds every live save's memory at once, some 10 GB at a million saves.
