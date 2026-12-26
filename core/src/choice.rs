@@ -14,12 +14,13 @@ pub struct Choice {
     /// Running sums of the saves' weights
     cumulative: Vec<u64>,
     left: usize,
+    made: usize,
 }
 
 impl Choice {
     pub fn pick(&mut self, archive: &Archive, dice: &mut Dice) -> Id {
         loop {
-            if self.left == 0 || archive.len() * 100 > self.ids.len() * 101 {
+            if self.left == 0 || if crate::variant("made") { archive.made * 100 > self.made * 101 } else { archive.len() * 100 > self.ids.len() * 101 } {
                 self.weigh(archive);
             }
             self.left -= 1;
@@ -33,6 +34,7 @@ impl Choice {
 
     fn weigh(&mut self, archive: &Archive) {
         (self.ids, self.cumulative) = archive.saves().map(|(id, _)| id).zip(cumulative(weights(archive))).unzip();
+        self.made = archive.made;
         self.left = REUSE.max(self.ids.len() / 1000);
     }
 }

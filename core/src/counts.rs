@@ -227,7 +227,9 @@ fn listed(tally: &Tally, bytes: &BTreeSet<u32>, kind: Kind) -> Vec<Entry> {
 
 /// Whether the items are others than hoard's: a change to tell every save at once.
 pub fn new_items(tally: &Tally, pickups: &Pickups, bosses: &[Boss], hoard: &Hoard) -> bool {
-    listed(tally, &items(tally, pickups, bosses).0, Kind::Item) != hoard.items().collect::<Vec<_>>()
+    let (sure, unsure) = items(tally, pickups, bosses);
+    listed(tally, &sure, Kind::Item) != hoard.items().collect::<Vec<_>>()
+        || crate::variant("soon") && listed(tally, &unsure, Kind::Unsure) != hoard.of(Kind::Unsure).map(|k| hoard.0[k]).collect::<Vec<_>>()
 }
 
 /// The bytes that may be supplies: what the judge (supplies.rs) is asked about.
@@ -242,6 +244,7 @@ pub fn learned(tally: &Tally, pickups: &Pickups, bosses: &[Boss], proven: &BTree
     let preferred = &(&sure | &unsure) | &pickups.vouched(tally);
     let supplies = &(&(&(&tally.movers(&preferred, junk) | &pickups.vouched(tally)) - junk) - &sure) - &unsure;
     let supply = |&byte: &u32| Entry { byte, mask: 255, kind: if proven.contains(&byte) { Kind::Proven } else { Kind::Supply } };
+    let unsure = if crate::variant("nounsure") { BTreeSet::new() } else { unsure };
     let mut entries = [listed(tally, &sure, Kind::Item), listed(tally, &unsure, Kind::Unsure), supplies.iter().map(supply).collect()].concat();
     entries.sort_by_key(|entry| (entry.byte, entry.mask));
     Hoard(entries)

@@ -36,6 +36,9 @@ pub fn contest(hoard: &Hoard, visit: &Visit, others: &[&Visit]) -> Option<Vec<us
     let best = first.map_or(visit, |k| others[k]);
     let openers: Vec<usize> = rivals.iter().copied().filter(|&k| Some(k) != first && hoard.has_more_unsure(&others[k].held, &best.held)).collect();
     let beaten = |k: &usize| visit.beats(others[*k]);
+    if crate::variant("noextra") {
+        return first.is_none().then_some(rivals);
+    }
     match first {
         None => {
             let second = healthiest(&openers);

@@ -17,3 +17,9 @@ pub mod sign;
 pub mod supplies;
 pub mod tape;
 pub mod world;
+
+/// Scratch: which variants play (VARIANT, by commas).
+pub fn variant(name: &str) -> bool {
+    static V: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    V.get_or_init(|| std::env::var("VARIANT").unwrap_or_default().split(',').map(String::from).collect()).iter().any(|v| v == name)
+}

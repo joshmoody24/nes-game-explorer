@@ -58,6 +58,7 @@ impl Spot {
 pub struct Archive {
     pub hoard: Hoard,
     budget: usize,
+    pub made: usize,
     saves: BTreeMap<Id, Save>,
     spots: FxHashMap<Place, Spot>,
     /// The first save to hold an item in a room
@@ -68,7 +69,7 @@ pub struct Archive {
 
 impl Archive {
     pub fn new(budget: usize) -> Self {
-        Archive { hoard: Hoard::default(), budget, saves: BTreeMap::new(), spots: FxHashMap::default(), brought: FxHashMap::default(), played: FxHashMap::default() }
+        Archive { hoard: Hoard::default(), budget, made: 0, saves: BTreeMap::new(), spots: FxHashMap::default(), brought: FxHashMap::default(), played: FxHashMap::default() }
     }
 
     pub fn len(&self) -> usize {
@@ -123,13 +124,14 @@ impl Archive {
         let first = spot.first;
         let Some(retired) = self.join(id, &save) else { return false };
         // The place's tries go on being counted, but with new items its old ground is worth trying anew.
-        let same_items = |old: &&Save| self.hoard.of(Kind::Item).all(|k| old.visit.held[k] == save.visit.held[k]);
+        let same_items = |old: &&Save| self.hoard.of(Kind::Item).chain(self.hoard.of(Kind::Unsure).filter(|_| crate::variant("unsuretries"))).all(|k| old.visit.held[k] == save.visit.held[k]);
         (save.tries, save.found) = retired.iter().find(same_items).map_or((0, 0), |old| (old.tries, old.found));
         save.ground = first.max(self.first_with(&save, id));
         if let Some(parent) = self.saves.get_mut(&save.parent) {
             parent.found += 1;
         }
         self.saves.insert(id, save);
+        self.made += 1;
         true
     }
 
@@ -147,8 +149,8 @@ impl Archive {
     fn first_with(&mut self, save: &Save, since: Id) -> Id {
         let Some(room) = save.place.room() else { return since };
         let held = |entry: &Entry| self.hoard.position(entry.byte, entry.mask).map_or(0, |k| save.visit.held[k]);
-        let items: Vec<(u32, u8, u8)> = self.hoard.items().map(|entry| (entry.byte, entry.mask, held(&entry))).filter(|&(.., held)| held > 0).collect();
-        items.into_iter().map(|(byte, mask, held)| *self.brought.entry((byte, mask, held, room)).or_insert(since)).max().unwrap_or(Id(0))
+        let items: Vec<(u32, u8, u8)> = self.hoard.0.iter().copied().filter(|entry| entry.kind == Kind::Item || entry.kind == Kind::Unsure && crate::variant("unsureage")).map(|entry| (entry.byte, entry.mask, held(&entry))).filter(|&(.., held)| held > 0).collect();
+        items.into_iter().map(|(byte, mask, held)| *self.brought.entry((byte, mask, if crate::variant("itemkey") { 0 } else { held }, room)).or_insert(since)).max().unwrap_or(Id(0))
     }
 
     /// A try from start ended.
@@ -215,7 +217,8 @@ impl Archive {
         }
         for (id, mut save) in std::mem::take(&mut self.saves) {
             save.visit.held = held.remove(&id).expect("told of every save");
-            if self.join(id, &save).is_some() {
+            let stays = if crate::variant("allstay") { self.spots.get_mut(&save.place).expect("its place was entered").live.push(id); true } else { self.join(id, &save).is_some() };
+            if stays {
                 // An item listed only now makes no ground young where its holder already stood.
                 save.ground = save.ground.max(self.first_with(&save, save.ground));
                 self.saves.insert(id, save);

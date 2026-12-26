@@ -342,13 +342,13 @@ fn held_anew(pool: &Pool, rules: &Arc<Rules>, log: &Reader, run: &RwLock<Run>, o
 fn dream(pool: &Pool, rules: &Arc<Rules>, log: &Reader, run: &Arc<RwLock<Run>>, dice: &mut Dice) -> Result<()> {
     let asked: Vec<(Point, u64, Vec<Id>, i64)> = {
         let world = &run.read().expect("a thread died").world;
-        let left = (world.frames / DREAMS).saturating_sub(world.dreamt) / A_PIECE;
+        let left = ((world.frames - if crate::variant("share") { world.dreamt } else { 0 }) / DREAMS).saturating_sub(world.dreamt) / A_PIECE;
         dreams::due(&world.dreams, &world.archive.played).into_iter().take(left as usize).map(|room| {
             let saves: Vec<Id> = world.archive.saves().filter(|(_, save)| save.place.room() == Some(room)).map(|(id, _)| id).collect();
             (room, world.archive.played[&room], saves, dice.throw() as i64)
         }).filter(|(_, _, saves, _)| !saves.is_empty()).collect()
     };
-    if asked.is_empty() {
+    if asked.is_empty() || crate::variant("nodream") {
         return Ok(());
     }
     let (log, rules, shared) = (log.clone(), rules.clone(), run.clone());
