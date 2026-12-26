@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use crate::counts::{Entry, Held, Hoard, Kind};
-use crate::dreams::{furthest, outdated, Boss};
+use crate::counts::{Entry, Hoard};
+use crate::dreams::{furthest, Boss, Level};
 use crate::keep::{contest, Visit};
 use crate::log::Id;
 use crate::place::{Place, Point};
@@ -31,27 +31,41 @@ pub struct Save {
     pub ground: Id,
 }
 
-impl Save {
-    fn boss(&self) -> Option<(usize, u8)> {
-        match self.place {
-            Place::Scroll { health, .. } => health,
-            Place::Beaten => None,
-        }
-    }
-}
-
 #[derive(Clone, Debug, PartialEq)]
 struct Spot {
     first: Id,
-    live: Vec<Id>,
+    /// Those who would stay had nobody named a boss
+    best: Vec<Id>,
+    /// And the healthiest for each amount left of one
+    against: FxHashMap<Level, Id>,
     /// Given up for room, not beaten: finding the same again is no news
     pruned: Vec<(Id, Visit)>,
 }
 
 impl Spot {
+    fn new(first: Id) -> Self {
+        Spot { first, best: Vec::new(), against: FxHashMap::default(), pruned: Vec::new() }
+    }
+
     fn turns_away(&self, visit: &Visit) -> bool {
         self.pruned.iter().any(|(_, old)| old.beats(visit))
     }
+
+    /// Some twice.
+    fn live(&self) -> impl Iterator<Item = Id> + '_ {
+        self.best.iter().chain(self.against.values()).copied()
+    }
+
+    fn keeps(&self, id: Id, visit: &Visit) -> bool {
+        self.best.contains(&id) || visit.left.iter().any(|level| self.against.get(level) == Some(&id))
+    }
+}
+
+/// What a visit wins at a spot.
+struct Win {
+    /// Whom it drives from the best; None: it is none of them
+    from_best: Option<Vec<Id>>,
+    against: Vec<Level>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -92,39 +106,47 @@ impl Archive {
         self.spots.len()
     }
 
-    /// Those told apart from another only by how low a boss there is.
-    pub fn split_by_bosses(&self) -> usize {
-        self.spots.keys().filter(|&&place| place != place.without_health()).count()
+    /// Saves that only a boss's name keeps.
+    pub fn kept_for_bosses(&self) -> usize {
+        self.saves().filter(|&(id, save)| !self.is_best(id, save)).count()
     }
 
-    /// Every visit a find at a place must better; empty: nobody was there.
-    pub fn visits(&self, place: &Place) -> Vec<Visit> {
+    fn is_best(&self, id: Id, save: &Save) -> bool {
+        self.spots[&save.place].best.contains(&id)
+    }
+
+    /// Every visit that one with as much left of its room's bosses must better.
+    pub fn visits(&self, place: &Place, left: &[Level]) -> Vec<Visit> {
         let Some(spot) = self.spots.get(place) else { return Vec::new() };
-        spot.live.iter().map(|id| self.saves[id].visit.clone()).chain(spot.pruned.iter().map(|(_, visit)| visit.clone())).collect()
+        let live = spot.best.iter().chain(left.iter().filter_map(|level| spot.against.get(level))).map(|id| &self.saves[id].visit);
+        live.chain(spot.pruned.iter().map(|(_, visit)| visit)).filter(|visit| visit.left == left).cloned().collect()
     }
 
     /// Whether offer would keep such a save.
     pub fn wants(&self, place: &Place, visit: &Visit) -> bool {
-        self.spots.get(place).is_none_or(|spot| !spot.turns_away(visit) && self.retired_by(spot, visit).is_some())
+        self.spots.get(place).is_none_or(|spot| !spot.turns_away(visit) && self.win(spot, visit).is_some())
     }
 
-    /// Whom visit drives from a place, None if one there keeps it out.
-    fn retired_by(&self, spot: &Spot, visit: &Visit) -> Option<Vec<Id>> {
-        let others: Vec<&Visit> = spot.live.iter().map(|old| &self.saves[old].visit).collect();
-        Some(contest(&self.hoard, visit, &others)?.into_iter().map(|k| spot.live[k]).collect())
+    fn win(&self, spot: &Spot, visit: &Visit) -> Option<Win> {
+        let best: Vec<&Visit> = spot.best.iter().map(|old| &self.saves[old].visit).collect();
+        let from_best = contest(&self.hoard, visit, &best).map(|beaten| beaten.into_iter().map(|k| spot.best[k]).collect());
+        let poorer = best.iter().any(|old| self.hoard.has_more_items(&old.held, &visit.held));
+        let healthiest = |level: &Level| spot.against.get(level).is_none_or(|old| visit.healthier(&self.saves[old].visit, &self.hoard));
+        let against: Vec<Level> = visit.left.iter().copied().filter(|level| !poorer && healthiest(level)).collect();
+        (from_best.is_some() || !against.is_empty()).then_some(Win { from_best, against })
     }
 
-    /// Keeps a save unless one at its place makes it unnecessary. save's tries, found and ground are the archive's to say.
+    /// Keeps a save unless those at its place make it unnecessary. save's tries, found and ground are the archive's to say.
     pub fn offer(&mut self, id: Id, mut save: Save) -> bool {
-        let spot = self.spots.entry(save.place).or_insert_with(|| Spot { first: id, live: Vec::new(), pruned: Vec::new() });
+        let spot = self.spots.entry(save.place).or_insert_with(|| Spot::new(id));
         if spot.turns_away(&save.visit) {
             return false;
         }
         let first = spot.first;
-        let Some(retired) = self.join(id, &save) else { return false };
-        // The place's tries go on being counted, but with new items its old ground is worth trying anew.
-        let same_items = |old: &&Save| self.hoard.of(Kind::Item).all(|k| old.visit.held[k] == save.visit.held[k]);
-        (save.tries, save.found) = retired.iter().find(same_items).map_or((0, 0), |old| (old.tries, old.found));
+        (save.tries, save.found) = (0, 0);
+        if !self.join(id, &mut save) {
+            return false;
+        }
         save.ground = first.max(self.first_with(&save, id));
         if let Some(parent) = self.saves.get_mut(&save.parent) {
             parent.found += 1;
@@ -133,14 +155,24 @@ impl Archive {
         true
     }
 
-    /// The saves that save drives from its place, None if they keep it out.
-    fn join(&mut self, id: Id, save: &Save) -> Option<Vec<Save>> {
-        let retired = self.retired_by(&self.spots[&save.place], &save.visit)?;
+    /// Whether save stays at its place. The tries of those with the same items whom it drives out go on being counted as its own.
+    fn join(&mut self, id: Id, save: &mut Save) -> bool {
+        let Some(Win { from_best, against }) = self.win(&self.spots[&save.place], &save.visit) else { return false };
         let spot = self.spots.get_mut(&save.place).expect("its place was entered");
-        spot.live.retain(|old| !retired.contains(old));
-        spot.live.push(id);
+        let before: Vec<Id> = spot.live().collect();
+        spot.against.extend(against.into_iter().map(|level| (level, id)));
+        if let Some(beaten) = from_best {
+            spot.best.retain(|old| !beaten.contains(old));
+            spot.best.push(id);
+            spot.against.retain(|_, old| *old == id || !self.hoard.has_more_items(&save.visit.held, &self.saves[old].visit.held));
+        }
         spot.pruned.retain(|(_, old)| !save.visit.beats(old));
-        Some(retired.iter().filter_map(|old| self.saves.remove(old)).collect())
+        let gone: Vec<Id> = before.into_iter().filter(|old| !spot.keeps(*old, &self.saves[old].visit)).collect();
+        for old in gone.iter().filter_map(|old| self.saves.remove(old)).filter(|old| self.hoard.same_items(&old.visit.held, &save.visit.held)) {
+            save.tries += old.tries;
+            save.found += old.found;
+        }
+        true
     }
 
     /// The latest of the saves that first brought one of save's items to its room; an item not known there came with since.
@@ -161,71 +193,65 @@ impl Archive {
         }
     }
 
-    /// Gives up the least productive saves past the budget, the oldest first among equals.
-    pub fn trim(&mut self, bosses: &[Boss]) {
+    /// Gives up saves past the budget: first those only a boss's name keeps, so a false one costs other places next to nothing; then the least productive,
+    /// the oldest first among equals.
+    pub fn trim(&mut self) {
         if self.saves.len() <= self.budget + self.budget / SLACK {
             return;
         }
-        let mut ranked: Vec<Id> = self.saves.keys().copied().collect();
-        let worth = |id: &Id| ((1 + self.saves[id].found) as f64 / (1 + self.saves[id].tries) as f64, *id);
-        ranked.sort_by(|a, b| worth(b).partial_cmp(&worth(a)).expect("counts are numbers"));
-        let spared = self.furthest(&ranked, bosses);
+        let worth = |(id, save): (Id, &Save)| (self.is_best(id, save), (1 + save.found) as f64 / (1 + save.tries) as f64, id);
+        let mut ranked: Vec<(bool, f64, Id)> = self.saves().map(worth).collect();
+        ranked.sort_by(|a, b| b.partial_cmp(a).expect("counts are numbers"));
+        let ranked: Vec<Id> = ranked.into_iter().map(|(.., id)| id).collect();
+        let spared = self.furthest(&ranked);
         let room = self.budget.saturating_sub(spared.len());
         let given_up: Vec<Id> = ranked.into_iter().filter(|id| !spared.contains(id)).skip(room).collect();
         given_up.into_iter().for_each(|id| self.prune(id));
     }
 
-    fn furthest(&self, ranked: &[Id], bosses: &[Boss]) -> FxHashSet<Id> {
-        let with_room = |id: &Id| self.saves[id].place.room().map(|room| (*id, room, self.saves[id].boss()));
+    fn furthest(&self, ranked: &[Id]) -> FxHashSet<Id> {
+        let with_room = |id: &Id| self.saves[id].place.room().map(|room| (*id, room, self.saves[id].visit.left.as_slice()));
         let saves: Vec<_> = ranked.iter().filter_map(with_room).collect();
         let has_won = |id: Id, boss: &Boss| {
             let left = |entry: &Entry| boss.death.iter().any(|&(byte, _, now)| byte == entry.byte as usize && entry.mask & now != 0);
             self.hoard.items().filter(left).any(|entry| self.hoard.position(entry.byte, entry.mask).is_some_and(|k| self.saves[&id].visit.held[k] > 0))
         };
-        furthest(bosses, &saves, has_won, self.budget / SPARED).into_iter().collect()
+        furthest(&self.hoard.bosses, &saves, has_won, self.budget / SPARED).into_iter().collect()
     }
 
     fn prune(&mut self, id: Id) {
         let Some(save) = self.saves.remove(&id) else { return };
         let spot = self.spots.get_mut(&save.place).expect("a save's place is known");
-        spot.live.retain(|&live| live != id);
+        spot.best.retain(|&live| live != id);
+        spot.against.retain(|_, live| *live != id);
         spot.pruned.push((id, save.visit));
     }
 
-    /// The saves kept by the health of a boss nobody names any more stand at the plain place again, and compete there, oldest first.
-    pub fn forget_bosses(&mut self, bosses: &[Boss]) {
-        let forgotten = |place: &Place| matches!(place, Place::Scroll { room, health, .. } if outdated(bosses, *room, *health));
-        self.spots.retain(|place, _| !forgotten(place));
-        let homeless: Vec<(Id, Save)> = self.saves.extract_if(.., |_, save| forgotten(&save.place)).collect();
-        for (id, mut save) in homeless {
-            save.place = save.place.without_health();
-            self.spots.entry(save.place).or_insert_with(|| Spot { first: id, live: Vec::new(), pruned: Vec::new() });
-            if self.join(id, &save).is_some() {
-                self.saves.insert(id, save);
-            }
-        }
-    }
-
     /// Every save the archive compares others with, by id: live and pruned.
-    pub fn compared(&self) -> BTreeMap<Id, &Visit> {
-        let pruned = self.spots.values().flat_map(|spot| &spot.pruned).map(|(id, visit)| (*id, visit));
-        self.saves.iter().map(|(&id, save)| (id, &save.visit)).chain(pruned).collect()
+    pub fn compared(&self) -> BTreeMap<Id, (Place, &Visit)> {
+        let pruned = self.spots.iter().flat_map(|(&place, spot)| spot.pruned.iter().map(move |(id, visit)| (*id, (place, visit))));
+        self.saves.iter().map(|(&id, save)| (id, (save.place, &save.visit))).chain(pruned).collect()
     }
 
-    /// From now on hoard is what counts. held: what each of the compared holds of it, in their order. They compete anew at each place, oldest first.
-    pub fn rehoard(&mut self, hoard: Hoard, held: Vec<Held>) {
-        let mut held: FxHashMap<Id, Held> = self.compared().into_keys().zip(held).collect();
+    /// From now on hoard is what counts. visits: what the compared are by it, in their order. They compete anew at each place, oldest first.
+    pub fn rehoard(&mut self, hoard: Hoard, visits: Vec<Visit>) {
+        let mut visits: FxHashMap<Id, Visit> = self.compared().into_keys().zip(visits).collect();
         self.hoard = hoard;
         for spot in self.spots.values_mut() {
-            spot.live.clear();
-            spot.pruned.iter_mut().for_each(|(id, visit)| visit.held = held.remove(id).expect("told of every save"));
+            spot.best.clear();
+            spot.against.clear();
+            spot.pruned.iter_mut().for_each(|(id, visit)| *visit = visits.remove(id).expect("told of every save"));
         }
         for (id, mut save) in std::mem::take(&mut self.saves) {
-            save.visit.held = held.remove(&id).expect("told of every save");
-            if self.join(id, &save).is_some() {
+            save.visit = visits.remove(&id).expect("told of every save");
+            if self.join(id, &mut save) {
                 // An item listed only now makes no ground young where its holder already stood.
                 save.ground = save.ground.max(self.first_with(&save, save.ground));
                 self.saves.insert(id, save);
+            } else if let Some(heir) = self.spots[&save.place].live().find(|live| self.hoard.same_items(&self.saves[live].visit.held, &save.visit.held)) {
+                let heir = self.saves.get_mut(&heir).expect("it is live");
+                heir.tries += save.tries;
+                heir.found += save.found;
             }
         }
     }

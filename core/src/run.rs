@@ -6,12 +6,13 @@ use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
 use anyhow::{bail, ensure, Context, Result};
+use rustc_hash::FxHashSet;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
 use crate::choice::Choice;
 use crate::console::{memory_in, Console};
-use crate::counts::{candidates, learned, Held, Hoard, Kind};
+use crate::counts::{candidates, learned, Hoard, Kind};
 use crate::dice::Dice;
 use crate::dreams::{self, Dream, A_PIECE};
 use crate::keep::Visit;
@@ -125,12 +126,11 @@ pub fn begin(path: &Path, settings: &str, game: &Game, starts: Option<&Path>) ->
         let position = position.unwrap_or(scroll);
         Ok(Record::Save(SaveRecord {
             parent: Id(0),
-            length: presses.len() as u64,
+            visit: Visit { held: Vec::new(), left: Vec::new(), length: presses.len() as u64 },
             presses,
-            place: rules.whereabouts.place(position, scroll, &memory, &[]),
+            place: rules.whereabouts.place(position, scroll, &memory),
             position,
             look: sprite_look(&memory),
-            held: Held::new(),
             style: vec![0; rules.presses.len() - 1],
             state: packer.pack(&reader, None, state)?,
         }))
@@ -190,13 +190,13 @@ impl Run {
     }
 
     fn line(&self) -> String {
-        let World { archive, frames, dreamt, tries, made, reached, bosses, .. } = &self.world;
+        let World { archive, frames, dreamt, tries, made, reached, .. } = &self.world;
         let items: Vec<String> = archive.hoard.items().map(|entry| format!("{}&{}", entry.byte, entry.mask)).collect();
         let held = archive.hoard.of(Kind::Item).filter(|&k| archive.saves().any(|(_, save)| save.visit.held[k] > 0)).count();
-        let supplies: Vec<u32> = archive.hoard.of(Kind::Proven).map(|k| archive.hoard.0[k].byte).collect();
-        let bosses: Vec<String> = bosses.iter().map(|boss| format!("{},{}:{}", boss.room[0], boss.room[1], boss.health)).collect();
+        let supplies: Vec<u32> = archive.hoard.of(Kind::Proven).map(|k| archive.hoard.entries[k].byte).collect();
+        let bosses: Vec<String> = archive.hoard.bosses.iter().map(|boss| format!("{},{}:{}", boss.room[0], boss.room[1], boss.health)).collect();
         format!(
-            "{:.0} s, {:.2}M frames ({:.0}K a second), {:.2}M dreamt, {tries} tries, {made} saves made, {} live, {} places, {} rooms, {held} items held, items {items:?}, supplies {supplies:?}, {} unsure, {} bosses named {bosses:?} on {} of the places, reached {reached:?}, log {:.1} MB",
+            "{:.0} s, {:.2}M frames ({:.0}K a second), {:.2}M dreamt, {tries} tries, {made} saves made, {} live, {} places, {} rooms, {held} items held, items {items:?}, supplies {supplies:?}, {} unsure, {} bosses named {bosses:?}, {} saves kept only for what is left of them, reached {reached:?}, log {:.1} MB",
             self.began.elapsed().as_secs_f64(),
             *frames as f64 / 1e6,
             (frames - self.at_first) as f64 / 1e3 / self.began.elapsed().as_secs_f64(),
@@ -206,7 +206,7 @@ impl Run {
             archive.played.len(),
             archive.hoard.of(Kind::Unsure).count(),
             bosses.len(),
-            archive.split_by_bosses(),
+            archive.kept_for_bosses(),
             self.log.size() as f64 / 1e6
         )
     }
@@ -247,7 +247,7 @@ impl Round {
     fn play(&self, player: &mut Player) -> Result<()> {
         player.experience.new_round();
         while let Some((id, start)) = self.start(player)? {
-            let known = |place: &_| self.run.read().expect("a thread died").world.archive.visits(place);
+            let known = |place: &_, left: &_| self.run.read().expect("a thread died").world.archive.visits(place, left);
             let segment = explore(&mut player.console, &self.rules, known, &mut player.experience, &self.learned, &start, &mut player.dice)?;
             self.take(player, id, &start, segment)?;
         }
@@ -259,11 +259,10 @@ impl Round {
         let Segment { finds, frames, died, style, anchors, acquired, in_play, reached, came, presses } = segment;
         let wanted: Vec<(SaveRecord, Vec<u8>)> = {
             let archive = &self.run.read().expect("a thread died").world.archive;
-            finds.into_iter().flat_map(|(place, finds)| finds.into_iter().map(move |find| (place, find))).filter_map(|(place, Find { held, length, position, look, state })| {
-                let visit = Visit { held, length };
+            finds.into_iter().flat_map(|(place, finds)| finds.into_iter().map(move |find| (place, find))).filter_map(|(place, Find { visit, position, look, state })| {
                 archive.wants(&place, &visit).then(|| {
-                    let presses = presses[..(length - start.length) as usize].to_vec();
-                    (SaveRecord { parent: start_id, presses, length, place, position, look, held: visit.held, style: style.clone(), state: Packed::default() }, state)
+                    let presses = presses[..(visit.length - start.length) as usize].to_vec();
+                    (SaveRecord { parent: start_id, presses, place, position, look, visit, style: style.clone(), state: Packed::default() }, state)
                 })
             }).collect()
         };
@@ -274,7 +273,7 @@ impl Round {
         }).collect::<Result<Vec<_>>>()?;
         let mut run = self.run.write().expect("a thread died");
         for (record, now) in packed {
-            if run.world.archive.wants(&record.place, &Visit { held: record.held.clone(), length: record.length }) {
+            if run.world.archive.wants(&record.place, &record.visit) {
                 run.take(Record::Save(record), Some(Memories { before: before.clone(), now }))?;
             }
         }
@@ -309,7 +308,7 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
     loop {
         let round = {
             let run_now = run.read().expect("a thread died");
-            let learned = Learned { hoard: run_now.world.archive.hoard.clone(), bosses: run_now.world.bosses.clone(), skills: Vec::new(), reached: run_now.world.reached.keys().cloned().collect() };
+            let learned = Learned { hoard: run_now.world.archive.hoard.clone(), skills: Vec::new(), reached: run_now.world.reached.keys().cloned().collect() };
             Round { run: run.clone(), choice: Mutex::default(), rules: rules.clone(), learned, log: log.clone(), limits: limits.clone() }
         };
         pool.each(move |player| round.play(player))?;
@@ -329,32 +328,40 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
 fn learn(pool: &Pool, rules: &Arc<Rules>, log: &Reader, run: &Arc<RwLock<Run>>, dice: &mut Dice) -> Result<()> {
     let (hoard, evidence, old) = {
         let run = run.read().expect("a thread died");
-        let World { tally, pickups, bosses, archive, evidence, made, .. } = &run.world;
-        let asked = candidates(tally, pickups, bosses);
+        let World { tally, pickups, dreams, archive, evidence, made, .. } = &run.world;
+        let bosses = dreams::bosses(dreams);
+        let asked = candidates(tally, pickups, &bosses);
         let mut evidence = evidence.clone();
         for (byte, answers) in supplies::ask(pool, rules, log, archive, &evidence.due(&asked, *made), dice)? {
             evidence.add(byte, &answers, *made);
         }
         (learned(tally, pickups, bosses, &evidence.proven(), &evidence.junk()), evidence, archive.hoard.clone())
     };
-    let held = (hoard != old).then(|| held_anew(pool, rules, log, run, &old, &hoard)).transpose()?;
-    run.write().expect("a thread died").note(Record::Hoard { hoard, held, evidence })
+    let visits = (hoard != old).then(|| held_anew(pool, rules, log, run, &old, &hoard)).transpose()?;
+    run.write().expect("a thread died").note(Record::Hoard { hoard, visits, evidence })
 }
 
-/// What each of the archive's compared saves holds of hoard. What it holds of old's entries is known, but of a supply only now proven only what lasts counts:
+/// What each of the archive's compared saves holds of hoard. What it holds of old's entries, and what is left of bosses named as before, is known, but of a supply only now proven only what lasts counts:
 /// a dying save can hold any amount for a moment.
-fn held_anew(pool: &Pool, rules: &Arc<Rules>, log: &Reader, run: &RwLock<Run>, old: &Hoard, hoard: &Hoard) -> Result<Vec<Held>> {
-    let compared: Vec<(Id, Held)> = run.read().expect("a thread died").world.archive.compared().into_iter().map(|(id, visit)| (id, visit.held.clone())).collect();
-    let known: Vec<Option<usize>> = hoard.0.iter().map(|entry| {
-        old.position(entry.byte, entry.mask).filter(|&k| entry.kind != Kind::Proven || old.0[k].kind == Kind::Proven)
+fn held_anew(pool: &Pool, rules: &Arc<Rules>, log: &Reader, run: &RwLock<Run>, old: &Hoard, hoard: &Hoard) -> Result<Vec<Visit>> {
+    let compared: Vec<(Id, Option<Point>, Visit)> = run.read().expect("a thread died").world.archive.compared().into_iter().map(|(id, (place, visit))| (id, place.room(), visit.clone())).collect();
+    let known: Vec<Option<usize>> = hoard.entries.iter().map(|entry| {
+        old.position(entry.byte, entry.mask).filter(|&k| entry.kind != Kind::Proven || old.entries[k].kind == Kind::Proven)
     }).collect();
     let (hoard, log, rules) = (hoard.clone(), log.clone(), rules.clone());
-    let only_now_proven = known.iter().zip(&hoard.0).any(|(known, entry)| known.is_none() && entry.kind == Kind::Proven);
+    let only_now_proven = known.iter().zip(&hoard.entries).any(|(known, entry)| known.is_none() && entry.kind == Kind::Proven);
     let all_known = known.iter().all(Option::is_some);
-    pool.map(compared, move |player, (id, held)| {
-        let read = if all_known { Vec::new() } else {
+    let renamed: FxHashSet<Point> = [(old, &hoard), (&hoard, old)].into_iter().flat_map(|(one, other)| one.bosses.iter().filter(|boss| !other.bosses.contains(boss))).map(|boss| boss.room).collect();
+    pool.map(compared, move |player, (id, room, visit)| {
+        let mut left = visit.left.clone();
+        let renamed = room.filter(|room| renamed.contains(room));
+        let read = if all_known && renamed.is_none() { Vec::new() } else {
             let state = player.state(&log, *id)?;
-            let mut read = hoard.held(&player.console.whole_memory(&state));
+            let memory = player.console.whole_memory(&state);
+            if let Some(room) = renamed {
+                left = dreams::left(&hoard.bosses, room, &memory);
+            }
+            let mut read = hoard.held(&memory);
             if only_now_proven {
                 player.console.load(&state)?;
                 player.console.hold(0, rules.patience.settle_steps * FRAMES_PER_STEP);
@@ -363,7 +370,8 @@ fn held_anew(pool: &Pool, rules: &Arc<Rules>, log: &Reader, run: &RwLock<Run>, o
             }
             read
         };
-        Ok(known.iter().enumerate().map(|(k, known)| known.map_or_else(|| read[k], |was| held[was])).collect())
+        let held = known.iter().enumerate().map(|(k, known)| known.map_or_else(|| read[k], |was| visit.held[was])).collect();
+        Ok(Visit { held, left, length: visit.length })
     })
 }
 
@@ -385,7 +393,7 @@ fn dream(pool: &Pool, rules: &Arc<Rules>, log: &Reader, run: &Arc<RwLock<Run>>, 
     let known = {
         let world = &run.read().expect("a thread died").world;
         let most_of = |k: usize| world.archive.saves().map(|(_, save)| save.visit.held[k]).max().unwrap_or(0);
-        let most: Vec<(usize, u8)> = [Kind::Supply, Kind::Proven].into_iter().flat_map(|kind| world.archive.hoard.of(kind)).map(|k| (world.archive.hoard.0[k].byte as usize, most_of(k))).collect();
+        let most: Vec<(usize, u8)> = [Kind::Supply, Kind::Proven].into_iter().flat_map(|kind| world.archive.hoard.of(kind)).map(|k| (world.archive.hoard.entries[k].byte as usize, most_of(k))).collect();
         (world.tally.lasting(), most)
     };
     let dreams: Vec<Dream> = pool.map(asked, move |player, (room, played, saves, seed)| {

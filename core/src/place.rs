@@ -6,7 +6,6 @@ use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 
 use crate::console::Console;
-use crate::dreams::{level, Boss};
 
 pub type Point = [i64; 2];
 /// What each look of the screen says: where the picture's corner lay at its first sighting (position less scroll), or that rooms share it.
@@ -21,8 +20,7 @@ const PATCH: i64 = 256;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Place {
     Beaten,
-    /// health: in a boss's room, the byte that holds his and how much is left
-    Scroll { room: Point, cell: Point, health: Option<(usize, u8)> },
+    Scroll { room: Point, cell: Point },
 }
 
 impl Place {
@@ -30,13 +28,6 @@ impl Place {
         match self {
             Place::Beaten => None,
             Place::Scroll { room, .. } => Some(*room),
-        }
-    }
-
-    pub fn without_health(self) -> Self {
-        match self {
-            Place::Beaten => self,
-            Place::Scroll { room, cell, .. } => Place::Scroll { room, cell, health: None },
         }
     }
 }
@@ -55,16 +46,14 @@ pub struct Whereabouts {
 }
 
 impl Whereabouts {
-    pub fn place(&self, camera: Point, scroll: Point, memory: &[u8], bosses: &[Boss]) -> Place {
+    pub fn place(&self, camera: Point, scroll: Point, memory: &[u8]) -> Place {
         let mut at = camera;
         for (k, &byte) in self.player.iter().take(2).enumerate() {
             let on_screen = i64::from(memory[byte]);
             let scrolled = self.x_scrolled && (k == 0 || !self.y_on_screen);
             at[k] += if scrolled { (on_screen - scroll[k]).rem_euclid(SCREEN[k]) } else { on_screen };
         }
-        let room = at.map(|p| p.div_euclid(ROOM));
-        let health = level(bosses, room, memory);
-        Place::Scroll { room, cell: at.map(|p| p.div_euclid(self.cell)), health }
+        Place::Scroll { room: at.map(|p| p.div_euclid(ROOM)), cell: at.map(|p| p.div_euclid(self.cell)) }
     }
 }
 

@@ -13,8 +13,9 @@ use rustc_hash::FxHasher;
 use serde::{Deserialize, Serialize};
 use zstd::bulk::{Compressor, Decompressor};
 
-use crate::counts::{Held, Hoard};
+use crate::counts::Hoard;
 use crate::dreams::Dream;
+use crate::keep::Visit;
 use crate::place::{Place, Point};
 use crate::supplies::Evidence;
 
@@ -28,11 +29,10 @@ pub struct SaveRecord {
     pub parent: Id,
     /// Since the parent, a position in the rules' presses for each step
     pub presses: Vec<u8>,
-    pub length: u64,
     pub place: Place,
     pub position: Point,
     pub look: i64,
-    pub held: Held,
+    pub visit: Visit,
     pub style: Vec<i16>,
     pub state: Packed,
 }
@@ -75,8 +75,8 @@ pub enum Record {
     Save(SaveRecord),
     /// After the saves it found
     Tried(Tried),
-    /// Another list of what is worth holding, and how much of it each save has that the archive compares (Archive::compared)
-    Hoard { hoard: Hoard, held: Option<Vec<Held>>, evidence: Evidence },
+    /// Another list of what is worth holding, and what each save that the archive compares has of it (Archive::compared)
+    Hoard { hoard: Hoard, visits: Option<Vec<Visit>>, evidence: Evidence },
     Dreamt(Vec<Dream>),
 }
 

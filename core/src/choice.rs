@@ -1,9 +1,9 @@
-//! Which save is played next: rarely tried ones, few at their place, with a rare look, on young ground.
+//! Which save is played next: of the saves of one spot with the same items, taken as one, those rarely tried, few at their spot, with a rare look, on young ground; and the
+//! rarely tried among them. So who has least left of a boss soon plays, being new, and a boss named falsely takes no tries from other places.
 #![forbid(unsafe_code)]
 use rustc_hash::FxHashMap;
 
 use crate::archive::Archive;
-use crate::counts::Held;
 use crate::dice::Dice;
 use crate::log::Id;
 use crate::place::Place;
@@ -43,50 +43,43 @@ fn cumulative(weights: Vec<u64>) -> impl Iterator<Item = u64> {
     weights.into_iter().scan(0, |sum, weight| { *sum += weight; Some(*sum) })
 }
 
-/// What the saves that differ only in the health a boss has left (dreams.rs) would be had nobody named him: one save. They share its tries. So a name costs no
-/// other place anything, and a false one needs no finding out.
-struct One {
-    place: Place,
+/// The saves at one spot that hold the same items.
+struct Group<'a> {
+    held: &'a [u8],
     look: i64,
     ground: Id,
     tries: u64,
-    saves: u64,
+    crowd: u64,
+    /// What rarely_tried says of its saves, in all
+    rarity: u64,
 }
 
 /// Each save's, in the archive's order.
 pub fn weights(archive: &Archive) -> Vec<u64> {
-    let (ones, of) = ones(archive);
-    let (mut crowds, mut looks) = (FxHashMap::<Place, u64>::default(), FxHashMap::<i64, u64>::default());
-    for one in &ones {
-        *crowds.entry(one.place).or_default() += 1;
-        *looks.entry(one.look).or_default() += 1;
-    }
-    let mut ages: Vec<Id> = ones.iter().map(|one| one.ground).collect();
+    let (mut groups, mut at) = (Vec::<Group>::with_capacity(archive.len()), FxHashMap::<Place, Vec<usize>>::default());
+    let of: Vec<(usize, u64)> = archive.saves().map(|(_, save)| {
+        let there = at.entry(save.place).or_default();
+        let known = there.iter().copied().find(|&k| archive.hoard.same_items(groups[k].held, &save.visit.held));
+        let k = known.unwrap_or_else(|| {
+            groups.push(Group { held: &save.visit.held, look: save.look, ground: save.ground, tries: 0, crowd: 0, rarity: 0 });
+            there.push(groups.len() - 1);
+            groups.len() - 1
+        });
+        let (group, rarity) = (&mut groups[k], rarely_tried(save.tries));
+        group.tries += save.tries;
+        group.rarity += rarity;
+        (k, rarity)
+    }).collect();
+    at.values().for_each(|there| there.iter().for_each(|&k| groups[k].crowd = there.len() as u64));
+    let mut looks = FxHashMap::<i64, u64>::default();
+    groups.iter().for_each(|group| *looks.entry(group.look).or_default() += 1);
+    let mut ages: Vec<Id> = groups.iter().map(|group| group.ground).collect();
     ages.sort_unstable();
-    let weights: Vec<u64> = ones.iter().map(|one| {
-        let at_least_as_old = ages.partition_point(|&ground| ground <= one.ground) as u64;
-        let alike = crowds[&one.place] * looks[&one.look];
-        (rarely_tried(one.tries) * at_least_as_old / alike / one.saves).max(1)
+    let weights: Vec<u64> = groups.iter().map(|group| {
+        let at_least_as_old = ages.partition_point(|&ground| ground <= group.ground) as u64;
+        rarely_tried(group.tries) * at_least_as_old / (group.crowd * looks[&group.look])
     }).collect();
-    of.into_iter().map(|one| weights[one]).collect()
-}
-
-/// And which of them each save belongs to.
-fn ones(archive: &Archive) -> (Vec<One>, Vec<usize>) {
-    let mut ones: Vec<One> = Vec::with_capacity(archive.len());
-    let mut split: FxHashMap<(Place, Held), usize> = FxHashMap::default();
-    let of = archive.saves().map(|(_, save)| {
-        let place = save.place.without_health();
-        let new = ones.len();
-        let k = if place == save.place { new } else { *split.entry((place, archive.hoard.lasting(&save.visit.held))).or_insert(new) };
-        if k == new {
-            ones.push(One { place, look: save.look, ground: save.ground, tries: 0, saves: 0 });
-        }
-        let one = &mut ones[k];
-        (one.ground, one.tries, one.saves) = (one.ground.min(save.ground), one.tries + save.tries, one.saves + 1);
-        k
-    }).collect();
-    (ones, of)
+    of.into_iter().map(|(k, rarity)| (weights[k] * rarity / groups[k].rarity).max(1)).collect()
 }
 
 /// 2^20 / sqrt(1 + tries), rounded down.

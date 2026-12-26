@@ -7,8 +7,7 @@ use rustc_hash::FxHashMap;
 
 use crate::archive::{Archive, Save};
 use crate::counts::{new_items, Pickups, Tally};
-use crate::dreams::{bosses, Boss, Dream, Known};
-use crate::keep::Visit;
+use crate::dreams::{bosses, Dream, Known};
 use crate::log::{Arrival, Id, Record, SaveRecord};
 use crate::place::{within_a_screen, Anchors, Place, Point};
 use crate::supplies::Evidence;
@@ -30,7 +29,6 @@ pub struct World {
     pub evidence: Evidence,
     pub known: Known,
     pub dreams: Vec<Dream>,
-    pub bosses: Vec<Boss>,
     /// Looks that say where she is, in the order adopted
     pub anchors: Vec<(u32, Option<Point>)>,
     anchored: Anchors,
@@ -56,7 +54,6 @@ impl World {
             evidence: Evidence::default(),
             known: Known::default(),
             dreams: Vec::new(),
-            bosses: Vec::new(),
             anchors: Vec::new(),
             anchored: FxHashMap::default(),
             rooms: FxHashMap::default(),
@@ -85,15 +82,15 @@ impl World {
                 tried.reached.into_iter().for_each(|name| { self.reached.entry(name).or_insert(self.frames); });
                 if !tried.acquired.is_empty() || !tried.in_play.is_empty() {
                     self.pickups.see(&tried.acquired, &tried.in_play);
-                    self.learn_now |= new_items(&self.tally, &self.pickups, &self.bosses, &self.archive.hoard);
+                    self.learn_now |= new_items(&self.tally, &self.pickups, &self.archive.hoard);
                 }
-                self.archive.trim(&self.bosses);
+                self.archive.trim();
             }
-            Record::Hoard { hoard, held, evidence } => {
+            Record::Hoard { hoard, visits, evidence } => {
                 self.evidence = evidence;
                 (self.learned_at, self.learn_now) = (self.frames, false);
-                if let Some(held) = held {
-                    self.archive.rehoard(hoard, held);
+                if let Some(visits) = visits {
+                    self.archive.rehoard(hoard, visits);
                 }
             }
             Record::Dreamt(dreams) => {
@@ -101,16 +98,15 @@ impl World {
                 self.frames += frames;
                 self.dreamt += frames;
                 self.dreams.extend(dreams);
-                self.bosses = bosses(&self.dreams);
-                self.archive.forget_bosses(&self.bosses);
+                self.learn_now |= bosses(&self.dreams) != self.archive.hoard.bosses;
             }
         }
         Ok(())
     }
 
     fn take_save(&mut self, id: Id, record: SaveRecord, Memories { before, now }: Memories) {
-        let SaveRecord { parent, length, place, position, look, held, style, .. } = record;
-        let save = Save { place, visit: Visit { held, length }, parent, position, look, style, at: self.frames, tries: 0, found: 0, ground: id };
+        let SaveRecord { parent, place, position, look, visit, style, .. } = record;
+        let save = Save { place, visit, parent, position, look, style, at: self.frames, tries: 0, found: 0, ground: id };
         if !self.archive.offer(id, save) {
             return;
         }

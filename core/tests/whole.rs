@@ -162,7 +162,7 @@ fn a_tries_record_tells_every_room_it_came_to_and_what_it_held() {
     log.replay(|_, record| {
         match record {
             Record::Save(save) => found.push(save),
-            Record::Hoard { hoard: learned, held, .. } => if held.is_some() { hoard = learned },
+            Record::Hoard { hoard: learned, visits, .. } => if visits.is_some() { hoard = learned },
             Record::Tried(tried) => {
                 rooms.extend(tried.new_rooms);
                 let came: Vec<Point> = tried.came.iter().map(|arrival| rooms[arrival.room as usize]).collect();

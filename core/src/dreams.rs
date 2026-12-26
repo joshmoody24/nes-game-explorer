@@ -1,6 +1,6 @@
 //! Dreams: which byte of a room, set low, lets somebody win? Asked in throwaway copies of the room's saves: set bytes to 1, press random buttons, and
 //! see whether something in memory that never once changed in the whole run changes and stays. A boss whose health is 1 falls to a lucky shot, and
-//! his death leaves such a mark. His health then becomes a level of the place (level), so that the crowd wears him down for real.
+//! his death leaves such a mark. From then on what is left of him tells the saves of his room apart (left), so that the crowd wears him down for real.
 //! Whether it is a boss at all is only a guess: any byte counts that, set low, let somebody change something for good.
 //! Only what was found leaves this module, never a state.
 #![forbid(unsafe_code)]
@@ -388,9 +388,8 @@ pub struct Boss {
     pub death: Vec<Mark>,
 }
 
-/// The bosses that a run's dreams name, all of them, in the order they were dreamt. A room's come in the order they count for a save (level): as they were
-/// first named, the likelier to win first among those of one asking. A later asking puts none before them: a place tells one health, and what the saves
-/// kept by another had won would count for nothing. Of bytes that leave the same the first stands for all.
+/// The bosses that a run's dreams name, all of them, in the order they were dreamt, the likelier to win first among those of one asking. Of a room's bytes
+/// that leave the same the first stands for all.
 pub fn bosses(dreams: &[Dream]) -> Vec<Boss> {
     let rooms = rooms_by_mark(dreams);
     let mut leaves: Vec<((Point, usize), BTreeSet<Mark>)> = Vec::new();
@@ -434,27 +433,21 @@ fn rooms_by_mark(dreams: &[Dream]) -> FxHashMap<Mark, BTreeSet<Point>> {
     askings.into_iter().map(|(mark, askings)| (mark, askings.keys().copied().filter(|room| is_of(room, &askings)).collect())).collect()
 }
 
-/// In a room of bosses, the health left of the first who lives for the save with this memory. One at most: a place for each pair of two healths would be thousands.
-pub fn level(bosses: &[Boss], room: Point, memory: &[u8]) -> Option<Level> {
-    let boss = bosses.iter().find(|boss| boss.room == room && lacks(&boss.death, |byte| memory[byte]))?;
-    Some((boss.health, memory[boss.health]))
-}
-
-/// Whether a save's level is by a byte that is no boss's health in its room any more: else what a false name kept would stay for good. A byte that only lost
-/// its turn keeps its saves: they may be the furthest along with him, or his killers.
-pub fn outdated(bosses: &[Boss], room: Point, level: Option<Level>) -> bool {
-    level.is_some_and(|(byte, _)| !bosses.iter().any(|boss| (boss.room, boss.health) == (room, byte)))
+/// How much is left of each boss of a room for the save with this memory: 0 where he is dead, else 1 at least, for a slot can read 0 before he is in it.
+pub fn left(bosses: &[Boss], room: Point, memory: &[u8]) -> Vec<Level> {
+    let left = |boss: &Boss| if lacks(&boss.death, |byte| memory[byte]) { memory[boss.health].max(1) } else { 0 };
+    bosses.iter().filter(|boss| boss.room == room).map(|boss| (boss.health, left(boss))).collect()
 }
 
 /// The saves furthest along with each of bosses, most in all: half of each one's share to those that won what he leaves, half to those against whom he has
 /// little health, as many for each amount from the least up. For games keep a health in a slot: the least may be another monster's, or his before he is
 /// there. saves: the most productive first, with where they are kept.
-pub fn furthest<Id: Copy + Eq + Hash>(bosses: &[Boss], saves: &[(Id, Point, Option<Level>)], won: impl Fn(Id, &Boss) -> bool, most: usize) -> FxHashSet<Id> {
+pub fn furthest<Id: Copy + Eq + Hash>(bosses: &[Boss], saves: &[(Id, Point, &[Level])], won: impl Fn(Id, &Boss) -> bool, most: usize) -> FxHashSet<Id> {
     let share = most / (2 * bosses.len()).max(1);
     let of = |boss: &Boss| {
         let mut against: BTreeMap<u8, Vec<Id>> = BTreeMap::new();
-        for &(save, room, level) in saves {
-            if let Some((_, left)) = level.filter(|&(byte, _)| (room, byte) == (boss.room, boss.health)) {
+        for &(save, room, levels) in saves {
+            if let Some(&(_, left)) = levels.iter().find(|&&(byte, _)| (room, byte) == (boss.room, boss.health)) {
                 against.entry(left).or_default().push(save);
             }
         }
@@ -487,24 +480,24 @@ mod tests {
         bosses.iter().map(|boss| boss.room).collect()
     }
 
-    /// The level in HERE of a save with the health at 3 and OTHER at 4 whose FLAGS byte holds each of these.
-    fn levels(dreams: &[Dream], flags: &[u8]) -> Vec<Option<Level>> {
+    /// What is left in HERE for a save with the health at 3 and OTHER at 0 whose FLAGS byte holds each of these.
+    fn levels(dreams: &[Dream], flags: &[u8]) -> Vec<Vec<Level>> {
         let bosses = bosses(dreams);
-        flags.iter().map(|&flag| level(&bosses, HERE, &[0, 0, 0, 0, 0, 0, 0, 3, 4, flag])).collect()
+        flags.iter().map(|&flag| left(&bosses, HERE, &[0, 0, 0, 0, 0, 0, 0, 3, 0, flag])).collect()
     }
 
     /// Kraid dead in one line and Ridley in another switched both off for everybody.
     #[test]
     fn a_boss_counts_for_each_save_he_still_lives_for() {
         let asked = [dream(HERE, HEALTH, KRAID), dream(BESIDE, OTHER, RIDLEY)];
-        assert_eq!(levels(&asked, &[0, 1, 2, 3]), [Some((HEALTH, 3)), None, Some((HEALTH, 3)), None]);
+        assert_eq!(levels(&asked, &[0, 1, 2, 3]), [3, 0, 3, 0].map(|left| [(HEALTH, left)]));
         assert_eq!(rooms(&bosses(&asked)), [HERE, BESIDE]);
     }
 
     #[test]
-    fn two_bosses_of_a_room_count_one_after_the_other_as_first_named() {
+    fn two_bosses_of_a_room_count_side_by_side() {
         let asked = [dream(HERE, HEALTH, KRAID), dream(HERE, OTHER, RIDLEY), dream(HERE, OTHER, RIDLEY)];
-        assert_eq!(levels(&asked, &[0, 1, 3]), [Some((HEALTH, 3)), Some((OTHER, 4)), None]);
+        assert_eq!(levels(&asked, &[0, 1, 3]), [[3, 1], [0, 1], [0, 0]].map(|[left, other]| [(HEALTH, left), (OTHER, other)]));
     }
 
     #[test]
@@ -527,19 +520,13 @@ mod tests {
         assert_eq!(rooms(&bosses(&[vec![dream(HERE, HEALTH, KRAID), dream(FAR, HEALTH, KRAID)], vec![dream(two_rooms_off, HEALTH, KRAID); 5]].concat())), [two_rooms_off]);
     }
 
-    #[test]
-    fn only_a_byte_no_longer_named_in_the_room_takes_its_saves_along() {
-        let named = bosses(&[dream(HERE, OTHER, KRAID), dream(HERE, HEALTH, RIDLEY)]);
-        assert!(!outdated(&named, HERE, Some((HEALTH, 1))) && !outdated(&named, FAR, None));
-        assert!(outdated(&named, FAR, Some((HEALTH, 1))) && outdated(&[], HERE, Some((HEALTH, 1))));
-    }
-
     /// Beside Kraid's health stood hundreds of saves with 0, he not in the slot yet or another monster.
     #[test]
     fn a_slot_shared_with_another_monster_doesnt_push_out_who_fights_him() {
         let boss = bosses(&[dream(HERE, HEALTH, KRAID)]);
         let healths = [vec![0; 20], vec![96; 5], vec![7, 7, 3, 50]].concat();
-        let saves: Vec<_> = (0..).zip(&healths).map(|(save, &left)| (save, HERE, Some((HEALTH, left)))).collect();
+        let saves: Vec<_> = (0..).zip(&healths).map(|(save, &left)| (save, HERE, [(HEALTH, left)])).collect();
+        let saves: Vec<_> = saves.iter().map(|(save, room, level)| (*save, *room, level.as_slice())).collect();
         let spared = |most, winner| furthest(&boss, &saves, |save: u64, _| Some(save) == winner, most).into_iter().collect::<BTreeSet<_>>();
         assert_eq!(spared(6, None), BTreeSet::from([0, 27, 25]));
         assert_eq!(spared(14, None), BTreeSet::from([0, 27, 25, 28, 20, 1, 26]));

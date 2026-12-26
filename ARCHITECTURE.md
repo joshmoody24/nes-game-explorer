@@ -5,8 +5,9 @@ True of the commit it sits in: whoever moves a decision changes this page with i
 ## The explorer in seven sentences
 
 1. A run keeps **save states**.
-2. Every save stands at a **place**: where on the map, and how low a boss there is.
-3. At a place a save stays unless a rival there makes it unnecessary, or the run holds more saves than its cap.
+2. Every save stands at a **place**: where on the map.
+3. At a place a save stays unless a rival there makes it unnecessary, or the run holds more saves than its cap. Where a boss is named, the healthiest for
+   each amount left of him stays too.
 4. The next save to play is drawn from those that stayed.
 5. A **try** presses random buttons from it and offers what it finds.
 6. What counts as an item, a supply or a boss is learned from play.
@@ -25,9 +26,9 @@ All in `core/src/`. Each file's head says what it is for.
 | `player.rs` | which bytes hold the player's position, once at a new run | places, saves |
 | `keep.rs`, `archive.rs` | who stays at a place, and which saves go when there are too many | how a try is played |
 | `choice.rs` | which save is next | how a try is played |
-| `counts.rs`, `supplies.rs` | which bytes are items, which are supplies worth holding | choice |
+| `counts.rs`, `supplies.rs` | what is worth holding: which bytes are items, which are supplies, and the bosses of each room | choice |
 | `dreams.rs` | which byte of a room, set low, lets somebody win: a boss's health | the run; only answers leave it, never a state |
-| `world.rs` | what a run knows, and when a boss's name falls because play says otherwise. Taken in record by record: a live run and one read from its file use the same function | threads |
+| `world.rs` | what a run knows. Taken in record by record: a live run and one read from its file use the same function | threads |
 | `run.rs`, `pool.rs` | the order of all this, and the threads that do it | |
 | `log.rs` | how a run's file is written and read, and what of it is whole | what the records are for |
 | `console.rs`, `translate.rs` | playing the console: its core, buttons, picture, sound; the ROM's code as machine code, which changes no state | places, saves |

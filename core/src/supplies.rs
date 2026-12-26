@@ -195,7 +195,7 @@ fn reach(player: &mut Player, rules: &Rules, mut state: Vec<u8>, presses: &[u8])
             return Ok((false, 0));
         }
         camera.step(console, &state, &mut anchors);
-        places.insert(rules.whereabouts.place(camera.position, camera.scroll, &memory, &[]));
+        places.insert(rules.whereabouts.place(camera.position, camera.scroll, &memory));
     }
     Ok((!frozen(console, &rules.patience, &state)?, places.len()))
 }

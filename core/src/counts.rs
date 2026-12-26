@@ -45,26 +45,29 @@ impl Entry {
 /// What a save holds of each entry of the hoard.
 pub type Held = Vec<u8>;
 
-/// What is worth holding.
+/// What is worth holding, and the bosses whose health tells the saves of their rooms apart.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct Hoard(pub Vec<Entry>);
+pub struct Hoard {
+    pub entries: Vec<Entry>,
+    pub bosses: Vec<Boss>,
+}
 
 impl Hoard {
     pub fn held(&self, memory: &[u8]) -> Held {
-        self.0.iter().map(|entry| entry.read(memory)).collect()
+        self.entries.iter().map(|entry| entry.read(memory)).collect()
     }
 
     /// The positions of a kind's entries.
     pub fn of(&self, kind: Kind) -> impl Iterator<Item = usize> + '_ {
-        self.0.iter().enumerate().filter(move |(_, entry)| entry.kind == kind).map(|(k, _)| k)
+        self.entries.iter().enumerate().filter(move |(_, entry)| entry.kind == kind).map(|(k, _)| k)
     }
 
     pub fn items(&self) -> impl Iterator<Item = Entry> + '_ {
-        self.of(Kind::Item).map(|k| self.0[k])
+        self.of(Kind::Item).map(|k| self.entries[k])
     }
 
     pub fn position(&self, byte: u32, mask: u8) -> Option<usize> {
-        self.0.iter().position(|entry| (entry.byte, entry.mask) == (byte, mask))
+        self.entries.iter().position(|entry| (entry.byte, entry.mask) == (byte, mask))
     }
 
     /// The more the better, the first number first: items, proven supplies, all supplies, and what nothing vouches for.
@@ -79,13 +82,16 @@ impl Hoard {
         self.of(Kind::Proven).map(|k| (u8::BITS - held[k].leading_zeros()) as u8).collect()
     }
 
-    /// Of what is held, all that isn't spent.
-    pub fn lasting(&self, held: &[u8]) -> Held {
-        self.0.iter().zip(held).filter(|(entry, _)| matches!(entry.kind, Kind::Item | Kind::Unsure)).map(|(_, &held)| held).collect()
-    }
-
     pub fn has_every_item_of(&self, mine: &[u8], its: &[u8]) -> bool {
         self.of(Kind::Item).all(|k| mine[k] >= its[k])
+    }
+
+    pub fn same_items(&self, mine: &[u8], its: &[u8]) -> bool {
+        self.of(Kind::Item).all(|k| mine[k] == its[k])
+    }
+
+    pub fn has_more_items(&self, mine: &[u8], its: &[u8]) -> bool {
+        self.has_every_item_of(mine, its) && !self.same_items(mine, its)
     }
 
     pub fn has_more_unsure(&self, mine: &[u8], its: &[u8]) -> bool {
@@ -236,8 +242,8 @@ fn listed(tally: &Tally, bytes: &BTreeSet<u32>, kind: Kind) -> Vec<Entry> {
 }
 
 /// Whether the items are others than hoard's: a change to tell every save at once.
-pub fn new_items(tally: &Tally, pickups: &Pickups, bosses: &[Boss], hoard: &Hoard) -> bool {
-    listed(tally, &items(tally, pickups, bosses).0, Kind::Item) != hoard.items().collect::<Vec<_>>()
+pub fn new_items(tally: &Tally, pickups: &Pickups, hoard: &Hoard) -> bool {
+    listed(tally, &items(tally, pickups, &hoard.bosses).0, Kind::Item) != hoard.items().collect::<Vec<_>>()
 }
 
 /// The bytes that may be supplies: what the judge (supplies.rs) is asked about.
@@ -247,14 +253,14 @@ pub fn candidates(tally: &Tally, pickups: &Pickups, bosses: &[Boss]) -> BTreeSet
     &(&(&tally.movers(&none, &none) | &pickups.vouched(tally)) - &sure) - &unsure
 }
 
-pub fn learned(tally: &Tally, pickups: &Pickups, bosses: &[Boss], proven: &BTreeSet<u32>, junk: &BTreeSet<u32>) -> Hoard {
-    let (sure, unsure) = items(tally, pickups, bosses);
+pub fn learned(tally: &Tally, pickups: &Pickups, bosses: Vec<Boss>, proven: &BTreeSet<u32>, junk: &BTreeSet<u32>) -> Hoard {
+    let (sure, unsure) = items(tally, pickups, &bosses);
     let preferred = &(&sure | &unsure) | &pickups.vouched(tally);
     let supplies = &(&(&(&tally.movers(&preferred, junk) | &pickups.vouched(tally)) - junk) - &sure) - &unsure;
     let supply = |&byte: &u32| Entry { byte, mask: 255, kind: if proven.contains(&byte) { Kind::Proven } else { Kind::Supply } };
     let mut entries = [listed(tally, &sure, Kind::Item), listed(tally, &unsure, Kind::Unsure), supplies.iter().map(supply).collect()].concat();
     entries.sort_by_key(|entry| (entry.byte, entry.mask));
-    Hoard(entries)
+    Hoard { entries, bosses }
 }
 
 #[cfg(test)]
@@ -264,7 +270,7 @@ mod tests {
     #[test]
     fn levels_double_and_are_of_proven_supplies_alone() {
         let entry = |(byte, kind)| Entry { byte, mask: 255, kind };
-        let hoard = Hoard((0..).zip([Kind::Item, Kind::Proven, Kind::Supply, Kind::Proven]).map(entry).collect());
+        let hoard = Hoard { entries: (0..).zip([Kind::Item, Kind::Proven, Kind::Supply, Kind::Proven]).map(entry).collect(), bosses: Vec::new() };
         for (held, level) in [(0, 0), (1, 1), (2, 2), (3, 2), (4, 3), (127, 7), (128, 8), (255, 8)] {
             assert_eq!(hoard.levels(&[9, held, 9, 1]), [level, 1]);
         }

@@ -12,12 +12,12 @@ use proptest::prelude::*;
 const KINDS: [Kind; 4] = [Kind::Item, Kind::Unsure, Kind::Supply, Kind::Proven];
 
 fn hoard(kinds: &[usize]) -> Hoard {
-    Hoard(kinds.iter().enumerate().map(|(byte, &kind)| Entry { byte: byte as u32, mask: 255, kind: KINDS[kind] }).collect())
+    Hoard { entries: kinds.iter().enumerate().map(|(byte, &kind)| Entry { byte: byte as u32, mask: 255, kind: KINDS[kind] }).collect(), bosses: Vec::new() }
 }
 
 fn save(place: i64, held: &[u8], length: u64, parent: Id) -> Save {
-    let place = Place::Scroll { room: [place / 2, 0], cell: [place, 0], health: None };
-    let visit = Visit { held: held.to_vec(), length };
+    let place = Place::Scroll { room: [place / 2, 0], cell: [place, 0] };
+    let visit = Visit { held: held.to_vec(), left: Vec::new(), length };
     Save { place, visit, parent, position: [0, 0], look: length as i64 % 3, style: Vec::new(), at: 0, tries: 0, found: 0, ground: Id(0) }
 }
 
@@ -36,9 +36,14 @@ fn filled(kinds: &[usize], offers: &[Offer], budget: usize) -> Archive {
         if *tried {
             archive.tried(id, 100);
         }
-        archive.trim(&[]);
+        archive.trim();
     }
     archive
+}
+
+/// Every visit a place remembers.
+fn visits(archive: &Archive, at: Place) -> Vec<Visit> {
+    archive.compared().into_values().filter(|(place, _)| *place == at).map(|(_, visit)| visit.clone()).collect()
 }
 
 /// Pairs of live saves at one place of which the first beats the second.
@@ -54,8 +59,8 @@ proptest! {
         let mut archive = filled(&kinds, &offers, budget);
         prop_assert!(archive.len() <= budget + budget / 16);
         prop_assert_eq!(beaten(&archive), 0);
-        let held = archive.compared().values().map(|visit| visit.held.iter().rev().copied().collect()).collect();
-        archive.rehoard(hoard(&others), held);
+        let turned = archive.compared().values().map(|(_, visit)| Visit { held: visit.held.iter().rev().copied().collect(), ..(*visit).clone() }).collect();
+        archive.rehoard(hoard(&others), turned);
         prop_assert_eq!(beaten(&archive), 0);
     }
 
@@ -65,8 +70,8 @@ proptest! {
         let archive = filled(&kinds, &offers, usize::MAX / 2);
         for (place, held, ..) in &offers {
             let at = save(*place, held, 0, Id(0)).place;
-            prop_assert!(archive.visits(&at).iter().any(|visit| archive.hoard.has_every_item_of(&visit.held, held)));
-            let healthiest = archive.visits(&at).iter().map(|visit| archive.hoard.health(&visit.held)[..2].to_vec()).max();
+            prop_assert!(visits(&archive, at).iter().any(|visit| archive.hoard.has_every_item_of(&visit.held, held)));
+            let healthiest = visits(&archive, at).iter().map(|visit| archive.hoard.health(&visit.held)[..2].to_vec()).max();
             prop_assert!(healthiest >= Some(archive.hoard.health(held)[..2].to_vec()));
         }
     }
@@ -77,7 +82,7 @@ proptest! {
         let offers: Vec<Offer> = offers.into_iter().map(|(place, mut held, length, tried)| { held[1] &= 1; (place, held, length, tried) }).collect();
         let archive = filled(&[0, 1, 3, 3, 3], &offers, usize::MAX / 2);
         for place in 0..4 {
-            let visits = archive.visits(&save(place, &[0; 5], 0, Id(0)).place);
+            let visits = visits(&archive, save(place, &[0; 5], 0, Id(0)).place);
             let Some(most) = visits.iter().map(|visit| visit.held[0]).max() else { continue };
             let healthiest = visits.iter().filter(|visit| visit.held[0] == most).max_by_key(|visit| archive.hoard.health(&visit.held)).unwrap();
             let opened = offers.iter().any(|(at, held, ..)| *at == place && held[0] == most && held[1] > healthiest.held[1]);
@@ -89,7 +94,7 @@ proptest! {
     #[test]
     fn the_pruned_is_not_kept_again(offers in offers()) {
         let mut archive = filled(&[0, 1, 2, 3, 3], &offers, 2);
-        let known: Vec<_> = archive.compared().into_iter().map(|(id, visit)| (id, visit.clone())).collect();
+        let known: Vec<_> = archive.compared().into_iter().map(|(id, (_, visit))| (id, visit.clone())).collect();
         let pruned: Vec<_> = known.into_iter().filter(|(id, _)| archive.get(*id).is_none()).collect();
         for (id, visit) in pruned {
             let place = offers[id.0 as usize - 1].0;
@@ -126,67 +131,140 @@ fn a_new_item_makes_old_ground_young_and_tries_start_anew() {
     assert!(archive.get(Id(3)).is_none());
 }
 
-/// What each place's saves weigh all told, whatever health they are kept by.
-fn weighs(archive: &Archive) -> std::collections::BTreeMap<i64, u64> {
-    let mut all = std::collections::BTreeMap::new();
-    for ((_, save), weight) in archive.saves().zip(weights(archive)) {
-        let Place::Scroll { cell: [x, _], .. } = save.place else { unreachable!() };
-        *all.entry(x).or_default() += weight;
+const HEALTH: usize = 7;
+const TIMER: usize = 8;
+
+/// At cell 0, 1,000 cells alike being there, each with a save tried 100 times.
+struct Cells(Archive);
+
+impl Cells {
+    fn new(kinds: &[usize]) -> Self {
+        let mut archive = Archive::new(usize::MAX / 2);
+        archive.rehoard(hoard(kinds), Vec::new());
+        for cell in 0..1000 {
+            archive.offer(Id(cell + 1), Save { look: 0, ..save(cell as i64, &vec![0; kinds.len()], 9, Id(0)) });
+            (0..100).for_each(|_| archive.tried(Id(cell + 1), 100));
+        }
+        Cells(archive)
     }
-    all
+
+    fn with(kinds: &[usize], at_0: impl IntoIterator<Item = (Vec<(usize, u8)>, Vec<u8>)>) -> Self {
+        let mut cells = Cells::new(kinds);
+        for (k, (left, held)) in at_0.into_iter().enumerate() {
+            let mut save = Save { look: 0, ..save(0, &held, 9, Id(0)) };
+            save.visit.left = left;
+            assert!(cells.0.offer(Id(2000 + k as u64), save));
+        }
+        cells
+    }
+
+    /// Of the draw, in thousandths; were cell 0 like any other, 1.
+    fn share(&self, of: impl Fn(Id, &Save) -> bool) -> f64 {
+        let weights = weights(&self.0);
+        let its: u64 = self.0.saves().zip(&weights).filter(|((id, save), _)| of(*id, save)).map(|(_, weight)| weight).sum();
+        1000.0 * its as f64 / weights.iter().sum::<u64>() as f64
+    }
+
+    fn at_0(&self) -> f64 {
+        self.share(|_, save| save.place == place_0())
+    }
 }
 
-proptest! {
-    /// Before, a false boss's room took half of all tries.
-    #[test]
-    fn a_place_split_by_a_health_weighs_what_it_would_unsplit(kinds in proptest::collection::vec(0..4usize, 5), offers in offers(), healths in 1..6u8) {
-        let played = |healths: &[Option<(usize, u8)>]| {
-            let mut archive = Archive::new(usize::MAX / 2);
-            archive.rehoard(hoard(&kinds), Vec::new());
-            for (k, (at, held, length, tried)) in offers.iter().enumerate() {
-                let first = 10 * (k as u64 + 1);
-                let healths = if *at == 0 { healths } else { &[None] };
-                for (copy, &health) in healths.iter().enumerate() {
-                    let mut save = save(*at, held, *length, Id(0));
-                    let Place::Scroll { room, cell, .. } = save.place else { unreachable!() };
-                    save.place = Place::Scroll { room, cell, health };
-                    archive.offer(Id(first + copy as u64), save);
-                }
-                if *tried {
-                    archive.tried(Id(first + k as u64 % healths.len() as u64), 100);
-                }
-            }
-            archive
-        };
-        let split = played(&(0..healths).map(|left| Some((7, left))).collect::<Vec<_>>());
-        let (whole, split, saves) = (weighs(&played(&[None])), weighs(&split), split.len() as u64);
-        for (place, weight) in whole {
-            prop_assert!(split[&place] <= weight.max(saves) && split[&place] + if place == 0 { saves } else { 0 } >= weight, "{place}: {weight} whole, {} split", split[&place]);
-        }
-    }
+fn place_0() -> Place {
+    save(0, &[], 0, Id(0)).place
+}
 
-    #[test]
-    fn a_boss_nobody_names_any_more_leaves_his_saves_at_the_plain_place(kinds in proptest::collection::vec(0..4usize, 5), offers in offers(), healths in proptest::collection::vec(proptest::option::of(0..4u8), 80), budget in 2..40usize) {
-        let mut archive = Archive::new(budget);
-        archive.rehoard(hoard(&kinds), Vec::new());
-        for (k, ((place, held, length, _), health)) in offers.iter().zip(healths).enumerate() {
-            let mut save = save(*place, held, *length, Id(0));
-            let Place::Scroll { room, cell, .. } = save.place else { unreachable!() };
-            save.place = Place::Scroll { room, cell, health: health.map(|left| (7, left)) };
-            archive.offer(Id(k as u64 + 1), save);
-            archive.trim(&[Boss { room, health: 7, death: Vec::new() }]);
-        }
-        let had: Vec<Save> = archive.saves().map(|(_, save)| save.clone()).collect();
-        prop_assert!(archive.split_by_bosses() > 0 || had.iter().all(|save| save.place == save.place.without_health()));
-        archive.forget_bosses(&[]);
-        prop_assert_eq!(archive.split_by_bosses(), 0);
-        prop_assert_eq!(archive.saves().map(|(_, save)| save.place).collect::<rustc_hash::FxHashSet<_>>(), had.iter().map(|save| save.place.without_health()).collect());
-        prop_assert_eq!(beaten(&archive), 0);
-        for save in had {
-            let there = archive.visits(&save.place.without_health());
-            prop_assert!(there.iter().any(|visit| archive.hoard.has_every_item_of(&visit.held, &save.visit.held)));
-        }
-        let plain = archive.saves().all(|(_, save)| save.place == save.place.without_health());
-        prop_assert!(plain);
+fn bits(of: u8) -> Vec<u8> {
+    (0..6).map(|bit| of >> bit & 1).collect()
+}
+
+#[test]
+fn a_false_boss_takes_no_more_of_the_draw_than_his_cell_had() {
+    let healths = || (1..=50).map(|left| (vec![(HEALTH, left)], vec![0; 6]));
+    let junk = || (1..=50).map(|left| (vec![(HEALTH, left)], bits(left)));
+    let two = || (1..=50).map(|left| (vec![(HEALTH, left), (TIMER, 200 - left)], vec![0; 6]));
+    for (name, cells) in [("one", Cells::with(&[0; 6], healths())), ("unsure bits differ", Cells::with(&[1; 6], junk())), ("two at once", Cells::with(&[0; 6], two()))] {
+        assert!(cells.0.len() >= 1049, "{name}: {}", cells.0.len());
+        assert!((0.9..1.1).contains(&cells.at_0()), "{name}: {}", cells.at_0());
     }
+}
+
+#[test]
+fn a_boss_named_late_or_no_more_leaves_a_cell_its_share_and_its_tries() {
+    let mut cells = Cells::with(&[0; 2], (1..=50).map(|left| (vec![(HEALTH, left)], vec![0; 2])));
+    (2000..2050).for_each(|id| (0..10).for_each(|_| cells.0.tried(Id(id), 100)));
+    let (named, tries) = (cells.at_0(), |cells: &Cells| cells.0.saves().filter(|(_, save)| save.place == place_0()).map(|(_, save)| save.tries).sum::<u64>());
+    assert_eq!((tries(&cells), cells.0.len()), (600, 1050));
+    let nameless = cells.0.compared().into_values().map(|(_, visit)| Visit { left: Vec::new(), ..visit.clone() }).collect();
+    cells.0.rehoard(hoard(&[0; 2]), nameless);
+    assert_eq!((tries(&cells), cells.0.len(), cells.0.kept_for_bosses()), (600, 1000, 0));
+    assert!((cells.at_0() - named).abs() < 0.01);
+    let named_late = cells.0.compared().into_values().map(|(place, visit)| Visit { left: if place == place_0() { vec![(HEALTH, 9)] } else { Vec::new() }, ..visit.clone() }).collect();
+    cells.0.rehoard(hoard(&[0; 2]), named_late);
+    assert!((cells.at_0() - named).abs() < 0.01);
+}
+
+/// As if nobody had been named: more items beat fewer.
+#[test]
+fn who_killed_him_drives_those_who_fight_him_from_the_cell() {
+    let untried = Cells::with(&[0; 6], [(Vec::new(), vec![1; 6])]).at_0();
+    for held in [|_| vec![0; 6], |left| bits(left)] {
+        let fighters = (1..=32).map(|left| (vec![(HEALTH, left)], held(left)));
+        let cells = Cells::with(&[0; 6], fighters.chain([(vec![(HEALTH, 0)], vec![1; 6])]));
+        assert_eq!(cells.0.len(), 1000);
+        assert_eq!(cells.at_0(), untried);
+    }
+}
+
+/// Until his death is known to be an item he stays by his amount, however hurt; and the lowest health so far is worth more than the often tried.
+#[test]
+fn killer_and_who_has_worn_him_down_most_play_though_hurt() {
+    let mut cells = Cells::with(&[3], [(vec![(HEALTH, 96)], vec![50]), (vec![(HEALTH, 12)], vec![3]), (vec![(HEALTH, 0)], vec![1])]);
+    (0..100).for_each(|_| cells.0.tried(Id(2000), 100));
+    assert!([2000, 2001, 2002].iter().all(|&id| cells.0.get(Id(id)).is_some()));
+    assert!(cells.share(|id, _| id == Id(2001)) > 4.0 * cells.share(|id, _| id == Id(2000)));
+}
+
+type Fight = (Vec<u8>, u64, [u8; 2]);
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(2000))]
+    /// For each amount left of each boss, somebody with it stays, unless who was there had more items; and it is the healthiest that came by the same items.
+    #[test]
+    fn each_amount_left_keeps_its_healthiest(kinds in proptest::collection::vec(0..4usize, 5), fights in proptest::collection::vec((proptest::collection::vec(0..4u8, 5), 0..6u64, any::<[u8; 2]>()), 1..60)) {
+        let mut archive = Archive::new(usize::MAX / 2);
+        archive.rehoard(hoard(&kinds), Vec::new());
+        let fights: Vec<Visit> = fights.into_iter().map(|(held, length, [a, b]): Fight| Visit { held, left: vec![(HEALTH, a % 4), (TIMER, b % 4)], length }).collect();
+        for (k, visit) in fights.iter().enumerate() {
+            let mut fight = save(0, &visit.held, visit.length, Id(0));
+            fight.visit = visit.clone();
+            let wanted = archive.wants(&fight.place, visit);
+            prop_assert_eq!(archive.offer(Id(k as u64 + 1), fight), wanted);
+        }
+        prop_assert_eq!(beaten(&archive), 0);
+        let live: Vec<&Visit> = archive.saves().map(|(_, save)| &save.visit).collect();
+        for visit in &fights {
+            let poorer = live.iter().any(|other| archive.hoard.has_more_items(&other.held, &visit.held));
+            let kept = |level| live.iter().any(|other| other.left.contains(level) && archive.hoard.health(&other.held) >= archive.hoard.health(&visit.held));
+            prop_assert!(poorer || visit.left.iter().all(kept), "{visit:?} in {live:?}");
+        }
+    }
+}
+
+#[test]
+fn a_full_archive_gives_up_first_whom_only_a_name_keeps() {
+    let mut archive = Archive::new(100);
+    let boss = Boss { room: [0, 0], health: HEALTH, death: vec![(9, 1, 1)] };
+    archive.rehoard(Hoard { bosses: vec![boss], ..hoard(&[0]) }, Vec::new());
+    (0..90).for_each(|cell| { archive.offer(Id(cell + 1), save(cell as i64, &[0], 9, Id(0))); });
+    (0..90).for_each(|cell| archive.tried(Id(cell + 1), 100));
+    for left in 1..=50 {
+        let mut fight = save(0, &[0], 9, Id(0));
+        fight.visit.left = vec![(HEALTH, left)];
+        archive.offer(Id(100 + u64::from(left)), fight);
+    }
+    archive.trim();
+    assert_eq!((archive.len(), archive.places()), (100, 90));
+    assert!((0..90).all(|cell| archive.get(Id(cell + 1)).is_some()));
+    assert!((1..=3).all(|left| archive.get(Id(100 + left)).is_some()), "the furthest along are spared");
 }
