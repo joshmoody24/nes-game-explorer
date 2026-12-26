@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::console::Console;
 use crate::dreams::{level, Boss};
+use crate::player::Player;
 
 pub type Point = [i64; 2];
 /// What each look of the screen says: where the picture's corner lay at its first sighting (position less scroll), or that rooms share it.
@@ -44,9 +45,7 @@ impl Place {
 pub struct Whereabouts {
     pub cut: i64,
     pub settle_steps: u32,
-    player: Vec<usize>,
-    y_on_screen: bool,
-    x_scrolled: bool,
+    player: Player,
     /// px of a place's side
     cell: i64,
 }
@@ -54,10 +53,9 @@ pub struct Whereabouts {
 impl Whereabouts {
     pub fn place(&self, camera: Point, scroll: Point, memory: &[u8], bosses: &[Boss]) -> Place {
         let mut at = camera;
-        for (k, &byte) in self.player.iter().take(2).enumerate() {
-            let on_screen = i64::from(memory[byte]);
-            let scrolled = self.x_scrolled && (k == 0 || !self.y_on_screen);
-            at[k] += if scrolled { (on_screen - scroll[k]).rem_euclid(SCREEN[k]) } else { on_screen };
+        for (k, &byte) in self.player.bytes.iter().enumerate() {
+            let value = i64::from(memory[byte]);
+            at[k] += if self.player.scrolled[k] { (value - scroll[k]).rem_euclid(SCREEN[k]) } else { value };
         }
         let room = at.map(|p| p.div_euclid(ROOM));
         let health = level(bosses, room, memory);

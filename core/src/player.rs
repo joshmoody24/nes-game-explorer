@@ -2,6 +2,7 @@
 //! a byte is pushed, and nothing pressed: her sprites and every copy are written from her true position, so they follow it, and no push of a copy lasts.
 #![forbid(unsafe_code)]
 use anyhow::Result;
+use serde::{Deserialize, Serialize};
 
 use crate::console::{Console, SWITCHES};
 use crate::dice::Dice;
@@ -11,7 +12,6 @@ const SAVES: usize = 150;
 const ROAMED: u64 = 300; // steps of random play to a save, at most
 const HOLD: u32 = 6; // steps
 const PUSH: u8 = 8; // px
-const PUSHED_IN: usize = 32; // saves
 const IDLE: u32 = 4; // steps after a push
 const STACK: std::ops::Range<usize> = 0x100..0x200;
 const SPRITES: usize = 0x200; // the page most games copy to the picture chip: y, tile, looks, x for each of 64
@@ -20,7 +20,8 @@ const SPRITE_X: usize = 3;
 const SPRITE_Y: usize = 0;
 const SCREEN: [i64; 2] = [256, 240];
 
-#[derive(Default)]
+#[derive(Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Player {
     /// Where the console's own memory holds x, then y; fewer where no byte answers
     pub bytes: Vec<usize>,
@@ -77,7 +78,7 @@ impl Seeker<'_> {
     fn followed(&mut self) -> Result<Vec<(usize, [usize; 2])>> {
         let mut followed: Vec<(usize, [usize; 2])> = self.answering()?.into_iter().map(|byte| (byte, [0; 2])).collect();
         let at = self.console.memory_pieces()[0].start;
-        for state in self.saves.clone().into_iter().take(PUSHED_IN) {
+        for state in self.saves.clone() {
             let still = self.after(&state, 0, IDLE)?;
             for (byte, sprites) in &mut followed {
                 let mut pushed = state.clone();

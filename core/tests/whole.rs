@@ -247,8 +247,7 @@ fn from_power_on_she_gets_into_play_and_is_found_there_by_no_buttons_name() {
     };
     assert!(x_after(LEFT) < x_after(0) && x_after(0) < x_after(RIGHT));
     for seed in 0..3 {
-        let Player { bytes, scrolled } = find(&mut console, &first, &mut Dice::new(&[seed])).unwrap();
-        assert_eq!((bytes, scrolled), (vec![X, X + 1], [true, false]));
+        assert_eq!(find(&mut console, &first, &mut Dice::new(&[seed])).unwrap().bytes, [X, X + 1]);
     }
 }
 

@@ -39,7 +39,6 @@ pub fn enter(console: &mut Console) -> Result<Vec<u8>> {
 
 /// What a new run goes by all its life (run::Settings), as its file keeps it.
 pub fn settings(player: Player, odd_tries: bool, saves: usize) -> Value {
-    let Player { bytes, scrolled } = player;
     json!({
         "budget": saves,
         "rules": {
@@ -67,9 +66,7 @@ pub fn settings(player: Player, odd_tries: bool, saves: usize) -> Value {
                 "cut": 32, // px a step: at 16, falls counted as jumps (FINDINGS "Two tracking bugs")
                 "settle_steps": SETTLE_STEPS,
                 "cell": 16,
-                "player": bytes,
-                "x_scrolled": scrolled[0],
-                "y_on_screen": !scrolled[1],
+                "player": player,
             },
         },
     })
