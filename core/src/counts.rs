@@ -41,6 +41,11 @@ impl Entry {
         memory[self.byte as usize] & self.mask
     }
 
+    /// How many are held: a bit is one thing, whichever bit it is.
+    fn count(&self, held: u8) -> u8 {
+        held >> self.mask.trailing_zeros()
+    }
+
     /// Whether it is spent and refilled, by ones.
     pub fn is_amount(&self) -> bool {
         matches!(self.kind, Kind::Supply | Kind::Proven)
@@ -74,7 +79,7 @@ impl Hoard {
 
     /// The more the better, the first number first: items, proven supplies, all supplies, and what nothing vouches for.
     pub fn health(&self, held: &[u8]) -> [u32; 4] {
-        let told = |kind| self.of(kind).map(|k| u32::from(held[k])).sum::<u32>();
+        let told = |kind| self.of(kind).map(|k| u32::from(self.0[k].count(held[k]))).sum::<u32>();
         let proven = told(Kind::Proven);
         [told(Kind::Item), proven, proven + told(Kind::Supply), told(Kind::Unsure)]
     }
@@ -356,6 +361,14 @@ mod tests {
         assert!(!broken(|tally| tally.origin.truncate(2)));
         assert!(!broken(|tally| tally.changes.truncate(2)));
         assert!(!broken(|tally| { tally.away.insert([1, 0], vec![true]); }));
+    }
+
+    #[test]
+    fn health_counts_things_not_the_bits_they_are_kept_in() {
+        let entry = |byte, mask, kind| Entry { byte, mask, kind };
+        let hoard = Hoard(vec![entry(0, 1, Kind::Item), entry(0, 128, Kind::Item), entry(1, 255, Kind::Item), entry(2, 64, Kind::Unsure), entry(3, 255, Kind::Proven)]);
+        assert_eq!(hoard.health(&[1, 0, 5, 64, 9]), hoard.health(&[0, 128, 5, 64, 9]));
+        assert_eq!(hoard.health(&[1, 128, 5, 64, 9]), [7, 9, 9, 1]);
     }
 
     #[test]
