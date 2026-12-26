@@ -97,7 +97,7 @@ pub struct Began {
     pub first: Vec<u8>,
 }
 
-/// Raised with every change to what the records hold or mean: a program goes on only with files it would have written itself.
+/// Raised with every change to what the records hold or mean (a test below holds what they hold): a program goes on only with files it would have written.
 /// So Began stays the first kind of Record, and its format the first thing in it.
 pub const FORMAT: u32 = 1;
 
@@ -105,8 +105,8 @@ fn unpacked(bytes: &[u8]) -> Result<Record> {
     if let Ok(((0, format), _)) = postcard::take_from_bytes::<(u32, u32)>(bytes) {
         ensure!(
             format == FORMAT,
-            "the file's format is {format} and this program's is {FORMAT}: only the program that began it can read it, or another from a commit whose \
-            core/src/log.rs says FORMAT: u32 = {format} (files from before Dec 26 have no number and show as 64: only the commit they were begun with is sure)"
+            "the file's format is {format} and this program's is {FORMAT}; go on with the program that began it, or one whose core/src/log.rs has \
+            the file's FORMAT (64: from before Dec 26, 2026, when files had none)"
         );
     }
     let (record, left) = postcard::take_from_bytes(bytes)?;
@@ -342,6 +342,30 @@ impl Packer {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::counts::{Entry, Kind};
+    use crate::dreams::Found;
+
+    #[test]
+    fn records_hold_what_this_format_says() {
+        let save = |place, key| Record::Save(SaveRecord {
+            parent: Id(300), presses: vec![1, 2], length: 3, place, position: [4, 5], look: 6, held: vec![7, 8], style: vec![9, 10], state: Packed { key, bytes: vec![11, 12] },
+        });
+        let kinds = [Kind::Item, Kind::Unsure, Kind::Supply, Kind::Proven];
+        let mut evidence = Evidence::default();
+        evidence.add(13, &[[1, -2, 3, 0, 0, 0, 0, 4]], 14);
+        let records = [
+            Record::Began(Began { format: FORMAT, rom: "rom".into(), settings: "settings".into(), from: Some("from".into()), clocks: vec![15, 16], first: vec![17, 18] }),
+            save(Place::Beaten, None),
+            save(Place::Scroll { room: [19, 20], cell: [21, 22], health: Some((23, 24)) }, Some(Id(25))),
+            Record::Tried(Tried {
+                start: Id(26), frames: 27, died: true, anchors: vec![(28, None), (29, Some([30, 31]))], acquired: vec![(32, 33)], in_play: vec![34],
+                reached: vec!["reached".into()], new_rooms: vec![[35, 36]], came: vec![Arrival { room: 37, levels: vec![38, 39] }],
+            }),
+            Record::Hoard { hoard: Hoard((40..).zip(kinds).map(|(byte, kind)| Entry { byte, mask: 44, kind }).collect()), held: Some(vec![vec![45, 46]]), evidence },
+            Record::Dreamt(vec![Dream { room: [47, 48], played: 49, found: vec![Found { byte: 50, marks: vec![(51, 52, 53)], wins: 54, tries: 55 }], frames: 56 }]),
+        ];
+        assert_eq!(sum(&postcard::to_stdvec(&records).unwrap()), 2540026785, "records changed, so files from before can't be read: raise FORMAT, and then put this number here");
+    }
 
     #[test]
     fn a_file_of_another_program_is_refused_and_left_as_it_is() {

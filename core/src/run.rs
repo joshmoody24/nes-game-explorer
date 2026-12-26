@@ -1,5 +1,7 @@
 //! A run: threads choose saves and play tries from them, round after round; between rounds the run learns what is worth holding, and dreams.
 #![forbid(unsafe_code)]
+use std::fs::File;
+use std::io::{BufRead, BufReader};
 use std::ops::Range;
 use std::path::Path;
 use std::sync::{Arc, Mutex, RwLock};
@@ -111,7 +113,14 @@ fn memories(log: &Reader, first: &[u8], pieces: &[Range<usize>; 2], records: &[(
 }
 
 pub fn digest(file: &Path) -> Result<String> {
-    Ok(Sha256::digest(std::fs::read(file).with_context(|| format!("{}", file.display()))?).iter().map(|byte| format!("{byte:02x}")).collect())
+    let mut read = BufReader::new(File::open(file).with_context(|| format!("{}", file.display()))?);
+    let mut digest = Sha256::new();
+    while let part @ [_, ..] = read.fill_buf()? {
+        digest.update(part);
+        let length = part.len();
+        read.consume(length);
+    }
+    Ok(digest.finalize().iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
 /// Writes a new run's first records: settings as JSON, and the save where play begins.

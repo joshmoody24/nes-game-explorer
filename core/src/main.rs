@@ -148,11 +148,12 @@ impl Beginning {
     fn fits(&self, run: &Path) -> Result<()> {
         let began = Reader::open(run)?.began()?;
         let has = Settings::of(&began)?;
-        let from = self.from.as_deref().map(run::digest).transpose()?;
+        let Beginning { from, odd_tries, saves } = self; // each, so that an option added is asked about too
+        let from = from.as_deref().map(run::digest).transpose()?;
         for (other, option) in [
             (from.is_some() && from != began.from, "--from"),
-            (self.odd_tries && !has.rules.odd_tries, "--odd-tries"),
-            (self.saves.is_some_and(|saves| saves != has.budget), "--saves"),
+            (*odd_tries && !has.rules.odd_tries, "--odd-tries"),
+            (saves.is_some_and(|saves| saves != has.budget), "--saves"),
         ] {
             ensure!(!other, "{} wasn't begun with this {option}, and a run keeps what it was begun with", run.display());
         }
