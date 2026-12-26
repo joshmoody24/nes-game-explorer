@@ -14791,3 +14791,12 @@ Read: main since Dec 25, 13:23 (first tidying's last mends, the goal explorer's 
 - New to what they carry, with | without: N1 at 154M 265, 85, 61 | 77, 70, 77; at 4,088M 205, 405, 87 | 156, 319, 313. **At both starts the third "with" run had learned no missile move and pressed nothing**: it tests nothing.
 - One of two runs that pressed got the Bombs, none of the other four did: maybe luck. 2 to 4% of the missiles pressed that way hit an enemy or a door.
 - A fair test needs only dice that learn a missile move, the same on both sides, 8 runs or more a side. To be played in Rust.
+
+## False boss names in a long Rust run, and a first mend (noted Dec 26, 06:25; tag: first look, one smoke run a side, W1's stored saves; ~/metroid-work/rust-run)
+- **What went wrong:** in 6 minutes of Metroid from power-on (324M frames, seed 2599) her dreams named 29 bytes as bosses' healths. They split places by value: 35,980 of 51,424 places were one byte's doing, 20,007 of them in one room.
+- **The mend:** a named byte loses the name for good once it came back in part more than twice, and in more than 1 of 100 falls. Its saves stand at the plain place again and compete there.
+- **On W1's 23.3M saves:** Kraid's byte came back in part in 288 of 403,921 falls, Ridley's in 23 of 10,621; the false names in 5 to 97% of theirs. Played in order, the two bosses never lost their names.
+- **Same seed after it:** 12 names, 14,584 places. Not a clean pair: this one played with `--odd-tries`, the first without. False names with only 2 or 3 values mostly stay; they split little.
+- **Doubts:** (1) "twice" and "1 of 100" are typed numbers, set after looking at W1. (2) "A health comes back only whole" is false for what heals bit by bit, like the barriers before Mother Brain. A rule without typed numbers is being weighed against it.
+- Dreams still cost her early Metroid at equal played frames (rust-gap: median 14 map squares against 17, 16 fresh seeds a side, p 0.004).
+- **The run's file:** 7.1 GB a billion frames became 1.7, by packing whole records and each state against an earlier one of its line.
