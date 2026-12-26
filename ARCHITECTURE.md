@@ -25,8 +25,10 @@ True of the commit it sits in: whoever moves a decision changes this page with i
 | `listening.py` | whether the game listens to the buttons: a freeze and what was picked up in it, when START is due, the end; whether a rise of a supply lasts, and so what a save holds of a proven one | places, saves |
 | `news.py`, `core/src/news.rs` | what a step changed in memory, and which bytes hold a value no try of this worker saw before | which console, what the bytes mean, places |
 | `signs.py`, `core/src/sign.rs` | how a game's profile says that a game is over or a boss dead, as a table both languages ask | which game |
-| `core/src/`: `tries.rs`, `play.rs`, `listening.rs`, `place.rs`, `keep.rs`, `dice.rs`, `console.rs`, `tape.rs` | the core to come in Rust, by the names of what it does in Python: so far a worker's tries, held to Python's by `checks/tries_beside.py`, and the console by `checks/rust_check.py`; no run uses it yet. A rule changes in both languages in one commit. To work on it: `nix develop .#rust` | the archive's choice, the facts, the game |
-| `tries.py` | speaks to that core in a worker's place (`EXPLORER_WORKER=tries`) | how a try is played |
+| `core/src/`: `run.rs` | the whole explorer in Rust, one process: rounds of tries by all threads, between them learning what is worth holding, and dreams. To work on it: `nix develop .#rust` | which game, what a record does |
+| `core/src/`: `world.rs`, `log.rs` | all a run knows, folded from one append-only file: a live run and one that goes on take in each record by the same function; a save's id is its place in the file | threads, consoles |
+| `core/src/`: `archive.rs`, `keep.rs`, `choice.rs`, `counts.rs`, `supplies.rs`, `dreams.rs` | the same ideas as in Python, written anew: not held to it save for save | files, threads |
+| `core/src/`: `play.rs`, `listening.rs`, `place.rs`, `dice.rs`, `console.rs`, `pool.rs`, `tape.rs` | a try, the console (held to Python's by `checks/rust_check.py`), and the threads that each own one | the archive, the file |
 | `explorers.py`, `skills.py`, `workers.py` | how one try is played, what pieces of buttons it may press as one, and the worker processes | the archive, the facts *(tested)* |
 | `dice.py` | every draw that steers play: whole numbers, the same in Python and Rust | what is drawn |
 | `habits.py` | how readily a line's tries press each button, how a save stores that, and the whole-number weights to draw by | tries, saves |

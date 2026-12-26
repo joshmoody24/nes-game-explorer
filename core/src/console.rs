@@ -129,6 +129,11 @@ fn layout_of(state: &[u8]) -> Result<Layout> {
     Ok(Layout { memory: [block("LRAM")?, block("SRAM")?], nametable: block("NTAB")?, picture_chip: block("PPUR")? })
 }
 
+/// pieces: Console::memory_pieces, for whoever has no console at hand.
+pub fn memory_in(pieces: &[Range<usize>; 2], state: &[u8]) -> Vec<u8> {
+    pieces.clone().map(|range| &state[range]).concat()
+}
+
 pub struct Console {
     run: RetroRun,
     serialize: RetroSerialize,
@@ -214,7 +219,7 @@ impl Console {
     }
 
     pub fn whole_memory(&self, state: &[u8]) -> Vec<u8> {
-        self.memory(state).concat()
+        memory_in(&self.layout.memory, state)
     }
 
     /// One byte of it.

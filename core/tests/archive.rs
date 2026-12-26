@@ -47,6 +47,7 @@ fn beaten(archive: &Archive) -> usize {
 }
 
 proptest! {
+    #![proptest_config(ProptestConfig::with_cases(2000))]
     #[test]
     fn nobody_kept_is_beaten_at_its_place(kinds in proptest::collection::vec(0..4usize, 5), others in proptest::collection::vec(0..4usize, 5), offers in offers(), budget in 2..40usize) {
         let mut archive = filled(&kinds, &offers, budget);
@@ -69,9 +70,10 @@ proptest! {
         }
     }
 
-    /// Beside the healthiest stays one who changed more for good, if any did.
+    /// Beside the healthiest stays one who opened the door (the second byte: open or not), if any did.
     #[test]
     fn an_opener_stays(offers in offers()) {
+        let offers: Vec<Offer> = offers.into_iter().map(|(place, mut held, length, tried)| { held[1] &= 1; (place, held, length, tried) }).collect();
         let archive = filled(&[0, 1, 3, 3, 3], &offers, usize::MAX / 2);
         for place in 0..4 {
             let visits = archive.visits(&save(place, &[0; 5], 0, Id(0)).place);
