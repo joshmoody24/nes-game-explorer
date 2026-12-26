@@ -14883,3 +14883,11 @@ Acting on: tag mended; seed 2's fourth go and three jobs that test tests cancell
 3. **The road behind the statues lies idle:** 81 and 147 saves with both statues raised are kept and had got only 83 tries. Nobody works on Ice (717 of R2's Kraid-killers have it), the Metroids, Mother Brain or the escape.
 Also: only seed 3 of the statues was fresh, and both missed the mark of 10% of tries (7.0, 9.0); 12 of 18 agents went past 200K tokens; rust-needs grows (+220 lines, recursive): try one step back first.
 Acting on: entries mended; plain play from the statue saves at once; the long run waits for a short race of plain, goals and needs from R2's saves; one step back asked of rust-needs.
+
+## Behind the statues only turns were missing: Tourian in under a million frames (noted Dec 26, 12:57; tag: first look, two sets of saves of one origin, plain play; ~/metroid-work/tourian-rust/MARKS.md)
+- The 81 and 147 saves with both statues raised, played on alone: in Tourian and alive 3 s later after 0.2M and 0.7M frames; 4,036 and 3,813 kept saves there after 150M, 100 seconds of play. In the run they came from the 81 had got 83 tries: once a goal is done, nothing sends anybody on.
+- They stand in five rooms of the shaft before the first door, with 28 to 31 (9 to 14) missiles, middle energy 3 (7), 30 at most, no Ice. Longer play is on.
+
+## Which numbers make a dream come true (noted Dec 26, 12:57; tag: measured, few hits; ~/metroid-work/dream-ways)
+- All 256 values set just before a real hit: Kraid's and Ridley's health work at 1 alone (1 to 4 for a missile), the first barrier at 7 alone; Mother Brain at 31 to 254, but only with a real hit. Any byte at any value would meet the first three once in some 280M frames: blind dice are no way.
+- Josh's guess holds: 0, 1, 2, 255 and single bits are 18% of the different values bytes held in the run's saves, 4% by dice; 0 is the commonest, 255 second.
