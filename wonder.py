@@ -249,7 +249,7 @@ def suspects(wins):
 
 
 def checked(run, seed, job):
-    """(the Lines that hold, how many didn't, frames) of a room's gathering, the commonest happening first, until checking took as long as gathering."""
+    """(the Lines that hold, how many didn't, frames) of a room's gathering, the commonest happening first, until checking had as many tries as gathering: each is played in three copies (alone)."""
     room, still, wins, tries, most = job
     luck, emulator = np.random.default_rng(seed), workers.emulator()
     began, saves, far = emulator.frames_run, sights(run, room.saves, room.name), sights(run, room.far, room.name)
@@ -257,9 +257,9 @@ def checked(run, seed, job):
     for what in sorted(wins, key=lambda what: (-len(wins[what]), str(what))):
         patience = math.ceil(-math.log(WRONG) * tries / len(wins[what]))  # as often as it won while gathering, a true one is silent that long 1 time in 20
         for changes in itertools.islice(suspects(wins[what]), NEEDS):
-            if emulator.frames_run >= began + most:
+            if emulator.frames_run >= began + 3 * most:
                 return lines, doubtful, emulator.frames_run - began
-            line, holds = alone(run, room.name, still, saves, far, changes, what, luck, patience, began + most)
+            line, holds = alone(run, room.name, still, saves, far, changes, what, luck, patience, began + 3 * most)
             if holds:
                 lines.append(line)
                 break
@@ -364,4 +364,5 @@ def together(room, pieces, said):
         for what, some in piece.items():
             if what not in said:
                 wins[what] += some
-    return room, functools.reduce(np.bitwise_and, [still for _, still, *_ in pieces]), dict(wins), sum(piece[2] for piece in pieces), sum(piece[3] for piece in pieces)
+    told = {what: some for what, some in wins.items() if len({win.start for win in some}) > 1}  # by one save alone it may be that save, and no check passes on one
+    return room, functools.reduce(np.bitwise_and, [still for _, still, *_ in pieces]), told, sum(piece[2] for piece in pieces), sum(piece[3] for piece in pieces)

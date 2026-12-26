@@ -104,7 +104,7 @@ def asked(house, seed=1):
     piece = wonder.gathered(run, (room, seed))
     lines, doubtful, frames = wonder.checked(run, seed, wonder.together(room, [piece], set()))
     assert piece[3] + frames == workers.emulator().frames_run - began  # all it played is on the bill
-    assert frames <= 1.01 * piece[3]
+    assert frames <= 3.01 * piece[3]
     return {line.what: (line.lent, line.low) for line in lines}
 
 
@@ -268,9 +268,10 @@ def test_a_room_nobody_lives_in_and_the_ending_are_not_asked(turn):
 
 
 def test_what_a_line_says_already_is_not_asked_again():
-    piece = ({DIES: [win(0, a=(0, 1, 1))], THROUGH: [win(0, a=(0, 1, 1))]}, np.array([3], np.uint8), 5, 7)
+    by = lambda *saves: [win(k, a=(0, 1, 1)) for k in saves]
+    piece = ({DIES: by(0, 1), THROUGH: by(0, 1), "one save's": by(0, 0)}, np.array([3], np.uint8), 5, 7)
     _, still, wins, tries, frames = wonder.together(None, [piece, (piece[0], np.array([2], np.uint8), 5, 7)], {DIES})
-    assert (still.tolist(), {what: len(some) for what, some in wins.items()}, tries, frames) == ([2], {THROUGH: 2}, 10, 14)
+    assert (still.tolist(), {what: len(some) for what, some in wins.items()}, tries, frames) == ([2], {THROUGH: 4}, 10, 14)
 
 
 def test_what_the_run_knows_is_said_by_its_live_saves_alone(monkeypatch):
