@@ -19,7 +19,7 @@ from controls import FRAMES_PER_STEP
 from facts import Line
 from listening import probe_input
 from moment import Moment
-from places import BEATEN, SCREEN, room_of
+from places import BEATEN, SCREEN, near, room_of
 from reckoning import Reckoning, camera_move
 from supplies import even_odds
 
@@ -308,11 +308,6 @@ def known(archive, settings):
 
 def stood_in(archive):
     return frozenset(archive.steps.tries_in)
-
-
-def near(a, b):
-    """One room of the game can be several of the map's."""
-    return len(a) == len(b) and all(abs(x - y) < 2 for x, y in zip(a[1:], b[1:]))
 
 
 def played_in(archive, frames):

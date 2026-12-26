@@ -7,6 +7,7 @@ import sys
 
 import facts
 import goals
+import hoard
 import wonder
 import workers
 
@@ -37,7 +38,7 @@ class Turns:
         return tuple((one.room, byte, *line.what[1:]) for one in self.asked for line in one.lines if line.what[0] == "bit" for byte in line.low)
 
     def items(self):
-        return items_left(self.asked)
+        return items_left(self.asked) | hoard.made_for_good(self.archive.tally)
 
     def pick(self, rng):
         """Of the tries, which aren't wondering's, the goals get their even part."""

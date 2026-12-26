@@ -107,3 +107,35 @@ def test_live_saves_are_read_again_for_what_is_new_or_newly_proven():
 def test_an_item_that_only_broke_ties_in_a_run_that_dreamt_is_an_item():
     """W1's list (Dec 25)."""
     assert hoard.entries("106,7&255?,8&1") == ["106", "7&255", "8&1"] and hoard.items_listed("106,7&255?,8&1") == [7, 8]
+
+
+def test_what_is_done_for_good_at_one_place_counts_and_what_happens_all_over_or_goes_back_does_not():
+    door, all_over, goes_back, rare = range(4)
+    memory = lambda *set_ones: np.array([byte in set_ones for byte in range(4)], np.uint8)
+    def after(*happenings):
+        tally = hoard.new_tally(memory())
+        for room in range(20):  # so that one place's share of the saves is small
+            for _ in range(5):
+                hoard.count(tally, memory(), memory(), ("room", room, 0))
+        for parent, child, room in happenings:
+            hoard.count(tally, memory(*parent), memory(*child), ("room", room, 0))
+        return hoard.made_for_good(tally)
+    opened = [((), (door,), room) for room in (5, 5, 6, 5, 6)]  # one room of the game can be two of the map's
+    assert after(*opened) == {door}
+    assert after(*opened, ((), (rare,), 9)) == {door}, "once is no answer yet"
+    assert after(*opened, ((door,), (), 12)) == set(), "an open door that shuts again isn't open for good"
+    assert after(*opened, *[((), (all_over,), room) for room in (3, 3, 3, 3, 3, 9)]) == {door}
+    assert after(*[((), (goes_back,), 5)] * 9, ((goes_back,), (), 5), *[((), (goes_back,), 5)] * 9) == set()
+
+
+def test_a_tally_from_before_starts_counting_what_was_done_for_good_without_what_was_seen_to_go_back():
+    tally = hoard.new_tally(np.zeros(2, np.uint8))
+    for name in ("undone", "made", "in_room"):
+        del tally[name]
+    tally["down"][1] = 1
+    assert hoard.made_for_good(tally) == set()
+    for room in [*range(20)] * 5:
+        hoard.count(tally, np.zeros(2, np.uint8), np.zeros(2, np.uint8), ("room", room, 0))
+    for _ in range(5):
+        hoard.count(tally, np.zeros(2, np.uint8), np.ones(2, np.uint8), ("room", 3, 0))
+    assert hoard.made_for_good(tally) == {0}

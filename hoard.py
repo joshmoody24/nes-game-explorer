@@ -15,12 +15,15 @@ change recomputing every save (half of each chunk; FINDINGS "gen3" and "Audit (D
 import functools
 import operator
 import sys
+from collections import Counter
 
 import numpy as np
 
 import game
+from places import near
 
 
+WRONG = 1 / 20  # chance that made_for_good calls something junk one place's work
 PROVEN = "+"  # ends a spendable entry that trying it proved a supply (--proven-health, supplies.Evidence)
 OLDER = {"@": "--fight-progress (deleted Dec 21)", "~": "--gear-items (deleted Dec 23)"}  # what each mark in an older run's list came from
 
@@ -152,7 +155,12 @@ def new_tally(origin):
     """origin: memory at the run's start. Plain data, so checkpoints load without this module."""
     origin = np.asarray(origin, np.uint8)
     return {"origin": origin.copy(), "up": np.zeros(len(origin), np.int64), "down": np.zeros(len(origin), np.int64),
-            "small": np.zeros(len(origin), np.int64), "cleared": np.zeros(len(origin), np.int64), "steps": 0, "away": {}}
+            "small": np.zeros(len(origin), np.int64), "cleared": np.zeros(len(origin), np.int64), "steps": 0, "away": {}} | _nothing_made(np.zeros(len(origin), np.uint8))
+
+
+def _nothing_made(undone):
+    """undone: the bits seen cleared, or set in more than one place. made: {(byte, bit): [the room it was first set in, how often it was set there]} of the others. in_room: how many saves were counted in each."""
+    return {"undone": undone, "made": {}, "in_room": Counter()}
 
 
 def count(tally, parent, child, room):
@@ -169,8 +177,36 @@ def count(tally, parent, child, room):
         for name, counted in (("up", up), ("down", ~up), ("small", small), ("cleared", up & ((now & was) != was))):
             tally[name][changed[counted]] += 1
         tally["steps"] += 1
+        if "made" not in tally:  # made before Dec 25: where its bits were set is unknown
+            tally |= _nothing_made(np.where(tally["down"] > 0, 255, 0).astype(np.uint8))
+        _count_made(tally, changed, was, now, room)
     away = tally["away"].get(room)
     tally["away"][room] = (child != tally["origin"]) if away is None else away | (child != tally["origin"])
+
+
+def _count_made(tally, changed, was, now, room):
+    undone, made = tally["undone"], tally["made"]
+    tally["in_room"][room] += 1
+    undone[changed] |= was & ~now
+    for byte, bits in zip(changed.tolist(), (now & ~was & ~undone[changed]).tolist()):
+        for bit in (1 << k for k in range(8) if bits >> k & 1):
+            home = made.setdefault((byte, bit), [room, 0])
+            if near(home[0], room):
+                home[1] += 1
+            else:
+                undone[byte] |= bit
+    for byte, bit in [one for one in made if undone[one[0]] & one[1]]:
+        del made[byte, bit]
+
+
+def made_for_good(tally):
+    """
+    The bytes in which something was done for good at one place: a door opened, a boss killed. A bit of them was set there so often that it can't be luck, never elsewhere, and never cleared again.
+    No freeze vouches for a door as it does for a pickup, and its opener spent shots on it: unless it counts as an item, any richer save pushes her out.
+    """
+    made, saves = tally.get("made", {}), tally.get("in_room", {})
+    share = lambda home: sum(times for room, times in saves.items() if near(home, room)) / saves.total()
+    return {byte for (byte, _), (home, times) in made.items() if share(home) ** (times - 1) <= WRONG / len(made)}
 
 
 def learn(tally, keep, junk=(), spent_ratio=None):

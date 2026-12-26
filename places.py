@@ -19,6 +19,11 @@ def is_arrival(place):
     return place[0] == "arrived"
 
 
+def near(a, b):
+    """Whether two rooms are one or side by side: one room of the game can be several of the map's."""
+    return len(a) == len(b) and all(abs(x - y) < 2 for x, y in zip(a[1:], b[1:]))
+
+
 def room_of(place):
     """The room a place is in: ("room", screen x, screen y) for scroll places."""
     if place[0] == "record":  # runs before Dec 19 kept record saves, ("record", room, byte, value): grading reads their facts
