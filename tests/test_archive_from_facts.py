@@ -95,7 +95,7 @@ def test_a_run_from_before_dec_19_is_refused_but_its_facts_stay_readable(tmp_pat
     read its rows."""
     connection, run = run_with_saves(tmp_path, [OLD_ROOM, ("record", ("room", 1, 1), 300, 5)])
     facts.update_run(connection, run, policy=None)
-    with pytest.raises(SystemExit, match="commit its chunks ran .*--unpack"):
+    with pytest.raises(SystemExit, match="e0ca1d73 is the last commit"):
         replayed(connection, run)
     assert [room_of(read(place)) for (place,) in connection.execute("SELECT place FROM saves WHERE run = ? ORDER BY row", (run,))] == [
         ("room", 0, 0), ("room", 1, 1)]

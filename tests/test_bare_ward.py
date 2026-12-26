@@ -7,12 +7,11 @@ import pickle
 import zlib
 
 import numpy as np
-import pytest
 
+from dice import Dice
 import facts
 import game_position
 import hoard
-import keep
 import states
 import supplies
 from archive import Archive
@@ -20,7 +19,6 @@ from controls import actions, pickable
 from emulator import Emulator
 import explorers
 from explorers import ROM, Settings, explore, place_of_state
-import listening
 from listening import Experience
 from go_explore import imported
 from nes import position_of
@@ -72,48 +70,31 @@ def test_saves_holding_items_neither_holds_all_of_both_stay_and_one_holding_both
     assert a.offer(SPOT, b"", (99, 1, 0)) is None  # Ice Beam alone, however healthy, competes with the save holding both
 
 
-@pytest.mark.parametrize("rule, kept", [(keep.NESTED_ITEMS, None), (keep.HIGHER_COUNTERS, "new")])
-def test_a_higher_item_counter_outranks_supplies_but_under_the_rules_of_older_runs(rule, kept):
-    a = Archive(states=Store(None), keep_rule=rule)
+def test_a_higher_item_counter_outranks_supplies():
+    a = Archive(states=Store(None))
     a.hoard_list = "263,4218&255,4216&1"  # a spendable, missile room (a counter), an item bit
     assert a.offer(SPOT, b"", (90, 10, 1)) == "new"
-    assert a.offer(SPOT, b"", (6, 85, 1)) == kept
+    assert a.offer(SPOT, b"", (6, 85, 1)) == "new"
     assert a.offer(SPOT, b"", (99, 200, 0)) == "new"  # room but no item: neither holds all of the other's
-
-
-def test_a_replay_keeps_saves_by_its_runs_rule():
-    held = ((10, 1, 0), (90, 0, 32), (95, 0, 32))
-    kept = {}
-    for rule in (keep.HEALTHIEST, keep.NESTED_ITEMS):
-        a = Archive(states=Store(None), keep_rule=rule)
-        a.hoard_list = ITEMS
-        for h in held:
-            a.offer(SPOT, b"", h)
-        kept[rule] = a.index[SPOT]
-    assert kept == {keep.HEALTHIEST: [2], keep.NESTED_ITEMS: [0, 2]}
-    assert keep.rule_of({"one_per_place": True, "records": False}) == keep.HEALTHIEST  # OR3
-    for older in ({}, {"one_per_place": True}, {"one_per_place": False, "records": False}):
-        with pytest.raises(SystemExit):
-            keep.rule_of(older)
 
 
 def tried(settings, seed=0, style=None):
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
     state = open(STATE, "rb").read()
-    return explore(emulator, np.random.default_rng(seed), settings, Known(), Experience(), 0, state, 0, place_of_state(emulator, state, settings), emulator.scroll(state), style)
+    return explore(emulator, Dice(seed), settings, Known(), Experience(), 0, state, 0, place_of_state(emulator, state, settings), emulator.scroll(state), style)
 
 
 def test_half_the_tries_are_odd_and_half_of_those_hold_one_button(monkeypatch):
     monkeypatch.setattr(explorers, "STEPS_PER_TRY", 100)
     habit = 6
-    habits = np.full(pickable(actions(True)), -20, np.float16)
+    habits = np.full(pickable(actions(True)), -300, np.int16)
     habits[habit] = 0
     tries = [tried(Settings(odd_tries=True), seed, habits.tobytes()) for seed in range(80)]
     pressed = [set(segment.actions) - {len(actions(True)) - 1} for segment in tries]
     held = [buttons for buttons in pressed if len(buttons) == 1 and buttons != {habit}]
     assert 10 < len(held) < 35
     assert 8 < sum(len(buttons) > 1 for buttons in pressed) < 35
-    assert all(np.frombuffer(segment.style, np.float16).argmax() == habit for segment in tries)
+    assert all(np.frombuffer(segment.style, np.int16).argmax() == habit for segment in tries)
 
 
 def test_a_try_keeps_nothing_while_it_isnt_sure_where_it_is(monkeypatch):
@@ -144,7 +125,7 @@ def test_an_8px_place_is_half_of_a_16px_place_on_the_same_try():
         tries = {}
         for grain in (0.5, 1.0):
             settings = Settings(place_grain=grain)
-            segment = explore(emulator, np.random.default_rng(seed), settings, Known(), Experience(), 0, state, 0, place_of_state(emulator, state, settings), position)
+            segment = explore(emulator, Dice(seed), settings, Known(), Experience(), 0, state, 0, place_of_state(emulator, state, settings), position)
             tries[grain] = bytes(segment.actions), {place for place, _ in segment.candidates if place[0] == "scroll"}
         (fine_actions, fine), (actions_16, coarse) = tries[0.5], tries[1.0]
         assert fine_actions == actions_16 and len(fine) > len(coarse)

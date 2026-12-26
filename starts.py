@@ -34,6 +34,7 @@ import zstandard
 import facts
 import game
 import hoard
+import keep
 import replay
 import states
 from archive import JUDGES, Archive
@@ -45,7 +46,7 @@ from replay import SMALL_TABLES
 # Attributes older starts hold that later code dropped, by Archive field ("archive": its own).
 GONE = {"attention": ("found", "took_over"), "crowds": ("live_at", "tried_at", "entries_of_group", "stood", "pair_tries", "pairs_of", "room_group_numbers",
                                                           "room_group_of", "room_of_group", "saves_at"),
-        "looks": ("counts",), "archive": ("thin_grain", "gear_verdicts", "steps")}
+        "looks": ("counts",), "archive": ("thin_grain", "gear_verdicts", "steps", "keep_rule")}
 PLAYED_AT_ONCE = 200  # saves a job plays before it hands the rest of its branch back, so a long branch spreads over the pool
 
 
@@ -81,7 +82,6 @@ def opened(path, connection):
         for table in ("runs", *SMALL_TABLES, "dictionaries"):
             copy_rows(start, connection, table, "1", ())
     archive = unpacked(blob)
-    getattr(hoard, "refuse_older", lambda *_: None)(run, archive.hoard_list)  # an arm's older code still knows its marks
     archive.states.connection = start
     return run, archive
 
@@ -98,7 +98,9 @@ def packed(archive):
     store = {"keys": archive.states.keys, "alive": archive.states.alive}
     steps = copy.copy(archive.steps)
     steps.did = Counter()  # code from Dec 24 and 25 asks for it before it fills in what a start lacks
-    return zstandard.ZstdCompressor(threads=-1).compress(pickle.dumps((dataclasses.replace(archive, states=None, steps=steps, **dict.fromkeys(JUDGES)), store), 5))
+    archive = dataclasses.replace(archive, states=None, steps=steps, **dict.fromkeys(JUDGES))
+    archive.keep_rule = keep.RULE  # and code up to Dec 25 this
+    return zstandard.ZstdCompressor(threads=-1).compress(pickle.dumps((archive, store), 5))
 
 
 def unpacked(blob):

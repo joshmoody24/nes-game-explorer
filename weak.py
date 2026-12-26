@@ -21,6 +21,7 @@ from explorers import BEATEN
 from listening import probe_input
 from places import SCREEN, room_of
 from reckoning import Reckoning, camera_move
+from dice import Dice
 from supplies import even_odds
 
 # Measured in the rooms of Metroid's two bosses (~/metroid-work/boss-alone), nowhere else:
@@ -57,10 +58,10 @@ def take_turn(archive, before, frames_a_try, left, seed, map_, say):
     live, by_room = np.flatnonzero(archive.active.view()).tolist(), defaultdict(list)
     for i in live:
         by_room[room_of(archive.places[i])].append(i)
-    luck, everybody = np.random.default_rng(seed), known(archive, live)
+    luck, everybody = Dice(seed), known(archive, live)
     waiting, asked = [room for room in sorted(rooms, key=rooms.get, reverse=True) if by_room[room]], []
     while waiting and (together := min(AT_ONCE, int(left // A_PIECE))):
-        batch = [(room, [bytes(archive.state(int(i))) for i in luck.permutation(by_room[room])[:SAVES]]) for room in waiting[:together]]
+        batch = [(room, [bytes(archive.state(i)) for i in luck.shuffled(by_room[room])[:SAVES]]) for room in waiting[:together]]
         waiting = waiting[together:]
         for (room, _), (found, falling, frames) in zip(batch, map_(functools.partial(ask, everybody, seed, A_PIECE), batch)):
             left -= frames
@@ -96,7 +97,7 @@ def ask(known, seed, most, one):
     asking tries is drawn afresh, so its next ones go on where this one stopped.
     """
     room, states = one
-    emulator, luck = workers.emulator(), np.random.default_rng((seed, *map(abs, room[1:])))
+    emulator, luck = workers.emulator(), Dice(seed, *room[1:])
     began = emulator.frames_run
     copies = [copy for state in states for copy in (state, poked(state, known.most))]  # each as it is and strong: a boss behind a door that ate every shot falls to the strong alone
     falling, still = only_falling(known, copies, luck)
@@ -109,8 +110,8 @@ def ask(known, seed, most, one):
 
     with contextlib.suppress(Spent):
         for _ in range(PASSES if len(falling) else 0):
-            for group in np.array_split(luck.permutation(falling), max(1, round(len(falling) / TOGETHER))):
-                drawn, luck_seed = luck.integers(len(copies)), int(luck.integers(1 << 30))
+            for group in np.array_split(luck.shuffled(falling.tolist()), max(1, round(len(falling) / TOGETHER))):
+                drawn, luck_seed = luck.below(len(copies)), luck.below(1 << 30)
                 state, strong = copies[drawn], drawn % 2
                 if strong:
                     group = np.setdiff1d(group, list(known.most))  # her own energy and shots set low, she isn't strong: Kraid was never named so
@@ -167,7 +168,7 @@ def a_try():
 def marks_left(state, low, luck_seed, still, value):
     """{(byte, bits that flipped, what they are now)} of what changed for good though it never had (still, value), in a try from state with the bytes low set to 1; without what the same copy
     left alone comes to."""
-    emulator, luck, start = workers.emulator(), np.random.default_rng(luck_seed), poked(state, dict.fromkeys(map(int, low), 1))
+    emulator, luck, start = workers.emulator(), Dice(luck_seed), poked(state, dict.fromkeys(map(int, low), 1))
     emulator.load(start)
     press(even_odds(luck, dreams.STEPS))
     memory = emulator.memory().copy()
@@ -193,7 +194,7 @@ def won_alone(byte, copies, luck, marks):
     for tries in itertools.count(1):
         if tries - last > UNTOUCHED:
             return None
-        if its := marks(copies[luck.integers(len(copies))], [byte], int(luck.integers(1 << 30))):
+        if its := marks(luck.one_of(copies), [byte], luck.below(1 << 30)):
             left.update(its)
             wins, last = wins + 1, tries
         if wins >= WINS:

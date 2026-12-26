@@ -13,6 +13,7 @@ import numpy as np
 
 import game
 from controls import BUTTONS, FRAMES_PER_STEP, actions, pickable
+from dice import Dice
 from emulator import TURBO
 from places import room_of
 from skills import INDEX, written
@@ -23,20 +24,21 @@ TRIES, STEPS = 800, 50  # a budget, as are the next two: less finds fewer pieces
 CUT_FROM, TESTED_ON = 400, 400  # saves, room after room
 PIECES = 14  # the commonest are tried elsewhere
 LAG = 2  # steps left alone after a piece, for what it brings about to show
+EACH_STEP = math.lcm(*range(1, 17))  # what a press that works is worth, shared among its steps: whole, so sums don't hang on their order
 FEW = 5  # rooms: fewer that all say yes, a coin does too (seldom_luck)
 # Where the supply can be spent at all, a skill must do it more often than not, and THAN_LUCK times as often as random buttons.
 # Seen: missiles 84-94%, 3.3 to 5 times as often; energy (by walking into something) passed one bar or the other (65% against 31%, 19% against 2%), never both.
 OFTEN, THAN_LUCK = 1 / 2, 3
 
 
-def learned(archive, byte, rng, map_):
+def learned(archive, byte, dice, map_):
     """(the text of the skill that spends the supply byte, "": none does, None: can't say yet; why). map_: as supplies.supply_test's.
     Pieces are cut in some rooms, when to press which is learned in others and has to gain in a third group too: a byte that only names a room says nothing
     about a new one."""
-    cut_from, *others = holders(archive, byte, rng)
+    cut_from, *others = holders(archive, byte, dice)
     if not cut_from or few_rooms(others):
         return None, f"too few rooms to say ({' and '.join(str(len({room for room, _ in saves})) for saves in (cut_from, *others))})"
-    plays = lambda saves: [(state, even_odds(rng, STEPS)) for _, state in itertools.islice(itertools.cycle(saves), TRIES)]
+    plays = lambda saves: [(state, even_odds(dice, STEPS)) for _, state in itertools.islice(itertools.cycle(saves), TRIES)]
     pieces = collections.Counter(map_(functools.partial(cut, byte), plays(cut_from)))
     if not +collections.Counter({piece: n for piece, n in pieces.items() if piece}):
         return "", f"none of {TRIES} tries spent it by a press"
@@ -46,7 +48,7 @@ def learned(archive, byte, rng, map_):
     again = left(cut_from)
     pieces += collections.Counter(map_(functools.partial(cut, byte), plays(again)[:TRIES // 2])) if again else {}
     asked = sorted((piece for piece in pieces if piece), key=lambda piece: (-pieces[piece], len(piece)))[:PIECES]
-    tried = [tried_from(saves + left(saves), byte, asked, rng, map_) for saves in others]
+    tried = [tried_from(saves + left(saves), byte, asked, dice, map_) for saves in others]
     if few_rooms(tried):
         return None, f"too few rooms to say: {' and '.join(str(len({room for room, *_ in found})) for found in tried)} where buttons spent it"
     learn, check = (Tried(*map(np.array, zip(*found))) for found in tried)
@@ -62,9 +64,9 @@ def learned(archive, byte, rng, map_):
 Tried = collections.namedtuple("Tried", "room memory works luck")
 
 
-def tried_from(saves, byte, pieces, rng, map_):
+def tried_from(saves, byte, pieces, dice, map_):
     """What a Tried is made of, for each of saves (room, state) that spent_by says something of."""
-    found = map_(functools.partial(spent_by, byte, pieces), [(state, rng.integers(1 << 30)) for _, state in saves])
+    found = map_(functools.partial(spent_by, byte, pieces), [(state, dice.below(1 << 30)) for _, state in saves])
     return [(room, *each) for (room, _), each in zip(saves, found) if each]
 
 
@@ -73,8 +75,10 @@ def few_rooms(groups):
 
 
 def room_share(values, room):
-    """The mean over the rooms of each room's mean: a room of many saves counts once."""
-    return (np.bincount(room, values) / np.maximum(np.bincount(room), 1))[np.unique(room)].mean()
+    """The mean over the rooms of each room's share of the values that are 1: a room of many saves counts once. Summed in whole millionths: a sum of floats hangs on its order."""
+    rooms = np.unique(room)
+    shares = 10 ** 6 * np.bincount(room, values).astype(int)[rooms] // np.bincount(room)[rooms]
+    return int(shares.sum()) // len(rooms) / 10 ** 6
 
 
 def held(tried, byte, value):
@@ -92,9 +96,9 @@ def together(known):
     return ";".join(filter(None, known.values()))
 
 
-def holders(archive, byte, rng):
+def holders(archive, byte, dice):
     """[(room number, state)] of live saves holding some of byte, from three groups of rooms, each room in its turn: half of the rooms, a quarter, a quarter."""
-    live = rng.permutation(np.flatnonzero(archive.active.view())).tolist()
+    live = dice.shuffled(np.flatnonzero(archive.active.view()).tolist())
     by_room = collections.defaultdict(list)
     for i in live:
         by_room[room_of(archive.places[i])].append(i)
@@ -159,24 +163,24 @@ def spent_by(byte, pieces, asked):
     memory = workers.emulator().memory(state)
     if not memory[byte] or falls_at(byte, state, (0,) * max(map(len, pieces))) is not None:
         return None
-    rng = np.random.default_rng(seed)
+    dice = Dice(seed)
     spends = lambda piece: falls_at(byte, state, piece) is not None
     works = [spends(piece) for piece in pieces]
-    luck = [spends([PRESSES[button] for button in rng.integers(pickable(PRESSES), size=len(piece))]) for piece in pieces]
+    luck = [spends([PRESSES[dice.below(pickable(PRESSES))] for _ in piece]) for piece in pieces]
     return (memory, works, luck) if any(works + luck) else None
 
 
 def when_to_press(learn, check, lengths):
     """[(byte, value, piece number), ..., (None, None, the piece otherwise)]. Pieces are scored by how often they spend the supply for each step they take
     (lengths). Tests are added in front, the one that gains most on the saves learn, for as long as they also gain in more of check's rooms than luck would."""
-    rates, checked = learn.works / lengths, check.works / lengths
+    rates, checked = (tried.works * (EACH_STEP // lengths) for tried in (learn, check))
     varies = np.flatnonzero((learn.memory != learn.memory[0]).any(0))
-    seen, plain = learn.memory[:, varies], int(rates.mean(0).argmax())
+    seen, plain = learn.memory[:, varies], int(rates.sum(0).argmax())
     rule, now, now_checked = [(None, None, plain)], rates[:, plain], checked[:, plain]
     while True:
-        gains = (rates - now[:, None]).astype(np.float32)
+        gains = (rates - now[:, None]).astype(float)  # far below 2^53, so exact; numpy multiplies floats much sooner
         best = max(((total.max(), value, *np.unravel_index(total.argmax(), total.shape)) for value in np.unique(seen)
-                    for total in [(seen == value).T.astype(np.float32) @ gains]), default=(0,), key=lambda each: each[0])
+                    for total in [(seen == value).T.astype(float) @ gains]), default=(0,), key=lambda each: each[0])
         if best[0] <= 0:
             return rule
         _, value, column, piece = best

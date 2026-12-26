@@ -4,7 +4,7 @@ import numpy as np
 
 import hoard
 import keep
-from choice import Choice, place_age, youngness
+from choice import Choice, at_least_as_old, place_age
 from explorers import Settings
 from archive import Archive
 from keep import Visit, beats
@@ -81,7 +81,7 @@ def test_saves_at_one_spot_holding_different_items_share_its_place_in_choice():
     for place, items in ((SPOT, LONG_BEAM), (SPOT, ICE_BEAM), (ELSEWHERE, LONG_BEAM)):
         offer(a, place, items)
     assert a.crowds.group_of[0] == a.crowds.group_of[1] != a.crowds.group_of[2]
-    weights = Choice(a).weights(np.arange(3)) / youngness(place_age(a, np.arange(3)))  # without the young-places rank
+    weights = Choice(a).weights(np.arange(3)) / at_least_as_old(place_age(a, np.arange(3)))  # without the young-places rank
     assert weights[0] == weights[1] == weights[2] / 2
 
 
@@ -103,5 +103,4 @@ def test_items_compared_by_their_values_are_compared_as_sets():
     for a, b in rng.integers(0, 3, (300, 2, 5)).astype(float).tolist():
         held = dict(hoard.items_held(tuple(a), hoarded))
         assert keep.holds_every_item(a, b, hoarded) == all(held.get(e, 0) >= v for e, v in hoard.items_held(tuple(b), hoarded))
-        assert keep.health(keep.Visit(tuple(a), 0, 0), hoarded, keep.RULE)[0] == sum(held.values())
-        assert keep.health(keep.Visit(tuple(a), 0, 0), hoarded, keep.NESTED_ITEMS)[0] == len(held)
+        assert keep.health(keep.Visit(tuple(a), 0, 0), hoarded)[0] == sum(held.values())

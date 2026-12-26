@@ -28,6 +28,8 @@ True of the commit it sits in: whoever moves a decision changes this page with i
 | `core/src/`: `tries.rs`, `play.rs`, `listening.rs`, `place.rs`, `keep.rs`, `dice.rs`, `console.rs`, `tape.rs` | the core to come in Rust, by the names of what it does in Python: so far a worker's tries, held to Python's by `checks/tries_beside.py`, and the console by `checks/rust_check.py`; no run uses it yet. A rule changes in both languages in one commit. To work on it: `nix develop .#rust` | the archive's choice, the facts, the game |
 | `tries.py` | speaks to that core in a worker's place (`EXPLORER_WORKER=tries`) | how a try is played |
 | `explorers.py`, `skills.py`, `workers.py` | how one try is played, what pieces of buttons it may press as one, and the worker processes | the archive, the facts *(tested)* |
+| `dice.py` | every draw that steers play: whole numbers, the same in Python and Rust | what is drawn |
+| `habits.py` | how readily a line's tries press each button, how a save stores that, and the whole-number weights to draw by | tries, saves |
 | `finds.py` | how a try's finds enter the archive | what stops a run |
 | `hoard.py`, `supplies.py` | which bytes are items, supplies or junk | choice *(tested)* |
 | `learned_skills.py` | which few buttons spend a supply, and which when | tries, choice, the facts |

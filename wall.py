@@ -42,7 +42,9 @@ import states
 import supplies
 import workers
 from controls import BUTTONS, FRAMES_PER_STEP, actions, button_mask, pickable
-from explorers import explore, odds_of, style_values
+from dice import Dice
+import habits
+from explorers import explore
 from listening import Experience, frozen
 from looks import visible
 from nes import BLOCK
@@ -151,7 +153,7 @@ def one_try(question, settings, experience, save, seed, lent, own_habits):
     for offset, amount in zip(emulator.state_offsets(list(lent)), lent.values()) if lent else ():
         state[offset] = amount
     state = bytes(state)
-    segment = explore(emulator, np.random.default_rng(seed), settings, Known(), experience, 0, state, 0, save.place, save.position, save.style if own_habits else None)
+    segment = explore(emulator, Dice(*seed), settings, Known(), experience, 0, state, 0, save.place, save.position, save.style if own_habits else None)
     passed, blocks, lowest = on_the_way(emulator, question, state, save.position, segment.actions)
     finds = [(place, hoard.holdings_blob(held, settings.hoard_list), kind, bool(question.goal) and says(question.goal, emulator.memory(find)), tuple(emulator.view(find).take(np.array(question.supplies, np.int64)).tolist()))
              for (place, kind), found in segment.candidates.items() for find, _, held, _ in found]
@@ -208,7 +210,7 @@ def look(path, run, group, goal="", steps=None, options=(), supplies_named=(), t
     (keeping and tries, as a fork with them would). supplies_named: bytes to count as the proven supplies."""
     began, path = time.time(), str(Path(path).expanduser().resolve())
     connection = facts_at(path)
-    settings, rule, proven, notes = as_the_run_plays(connection, run, options, supplies_named)
+    settings, proven, notes = as_the_run_plays(connection, run, options, supplies_named)
     question = Question(path, run, settings, tuple(proven), group, goal or "", tuple((steps or {}).items()))
     rows = [row for row, in connection.execute("SELECT row FROM states WHERE run = ? ORDER BY row", (run,))]
     with workers.pool(cores) as pool:
@@ -223,8 +225,8 @@ def look(path, run, group, goal="", steps=None, options=(), supplies_named=(), t
     ground = live.places_of_the_as_good()
     told = {arm: [counted(t, live, ground) for t in done] for arm, done in outcomes.items()}
     own = "odd" if getattr(settings, "odd_tries", False) else "own"
-    arrivals = kept_of([t for arm in ("own", "odd") for t in told[arm]], live, rule)
-    result = {"facts": path, "run": run, "group": group, "goal": goal or GROUND, "notes": notes, "keep rule": rule, "played as": own,
+    arrivals = kept_of([t for arm in ("own", "odd") for t in told[arm]], live)
+    result = {"facts": path, "run": run, "group": group, "goal": goal or GROUND, "notes": notes, "keep rule": keep.RULE, "played as": own,
               "live saves": len(rows), "saves": len(saves), "rooms": rooms_of(saves), "left alone": dict(alone),
               "share": share_of(connection, run, live.rows[live.group]), "buttons": buttons_of(saves, passers_styles(connection, run, live)),
               "supplies": live.supplies_told(proven, settings.hoard_list), "amounts": amounts,
@@ -237,7 +239,7 @@ def look(path, run, group, goal="", steps=None, options=(), supplies_named=(), t
 
 
 def as_the_run_plays(connection, run, options, supplies_named):
-    """(the settings of the run's tries with its latest hoard list, its keep rule, its proven supplies' bytes, what to know about these)."""
+    """(the settings of the run's tries with its latest hoard list, its proven supplies' bytes, what to know about these)."""
     policy, notes = facts.policy(connection, run), []
     known = known_options()
     if missing := sorted(name for name, on in policy.items() if on is True and name not in known):
@@ -266,8 +268,7 @@ def as_the_run_plays(connection, run, options, supplies_named):
     if getattr(args, "dream", False):  # an older checkout (--code) never dreams
         import dreamt
         settings = dataclasses.replace(settings, bosses=dreamt.bosses(facts.dreams(connection, run)))
-    rule = go_explore.policy_of(args).keep_rule if options else last_rule(connection, run, policy)
-    return settings, rule, sorted(map(int, supplies_named)) or sorted(here | before), notes
+    return settings, sorted(map(int, supplies_named)) or sorted(here | before), notes
 
 
 def known_options():
@@ -292,11 +293,6 @@ def proven_before(connection, run):
     energy so (FINDINGS Dec 23)."""
     parent = facts.parent_run(connection, run)
     return set() if parent is None else proven_in(connection, parent) | proven_before(connection, parent)
-
-
-def last_rule(connection, run, policy):
-    noted = facts.keep_rules(connection, run)
-    return keep.rule_of(policy | ({"keep_rule": noted[max(noted)]} if noted else {}))
 
 
 class Living:
@@ -348,8 +344,8 @@ def rooms_of(saves):
 
 def play(pool, question, saves, amounts, tries, seconds, cores, seed):
     """{arm: its Trys}: up to tries an arm, fewer when seconds are over. Every arm plays the same starts and seeds."""
-    began, rng, outcomes = time.time(), np.random.default_rng(seed), {arm: [] for arm in ARMS if arm in amounts or arm not in ("lent", "cut")}
-    drawn = [(saves[int(rng.integers(len(saves)))], (seed, k)) for k in range(tries)]
+    began, dice, outcomes = time.time(), Dice(seed), {arm: [] for arm in ARMS if arm in amounts or arm not in ("lent", "cut")}
+    drawn = [(dice.one_of(saves), (seed, k)) for k in range(tries)]
     batches = [drawn[k:k + BATCH] for k in range(0, tries, BATCH)]
     for k in range(0, len(batches), 2 * cores):
         if time.time() - began > seconds:
@@ -377,9 +373,9 @@ def counted(t, live, ground):
     return Counted(t.passed | ({GROUND} if fresh else set()), t.blocks, t.lowest, t.pressed, t.died, [(p, v) for p, v, at_goal, _ in finds if at_goal], fresh)
 
 
-def kept_of(tries, live, rule):
-    """For the goal and for new ground: how many tries arrived, how many of them with a find the rule would keep, and who beats the rest by what."""
-    winner = functools.cache(lambda place, visit: beaten_by(rule, visit, live.visits(place), live.hoard_list))
+def kept_of(tries, live):
+    """For the goal and for new ground: how many tries arrived, how many of them with a find the keep rule would keep, and who beats the rest by what."""
+    winner = functools.cache(lambda place, visit: beaten_by(visit, live.visits(place), live.hoard_list))
     told = {}
     for name, finds_of in ((GOAL, lambda t: t.at_goal), (GROUND, lambda t: t.on_new_ground)):
         arrived = [[winner(place, visit) for place, visit in finds_of(t)] for t in tries if finds_of(t)]
@@ -389,11 +385,11 @@ def kept_of(tries, live, rule):
     return told
 
 
-def beaten_by(rule, visit, visits, hoard_list):
+def beaten_by(visit, visits, hoard_list):
     """Why the keep rule turns visit away from a place where visits live, or None: it is kept."""
-    if not keep.contest(rule, visit, visits, hoard_list)[0]:
+    if not keep.contest(visit, visits, hoard_list)[0]:
         return None
-    alone = [old for old in visits if keep.contest(rule, visit, [old], hoard_list)[0]]
+    alone = [old for old in visits if keep.contest(visit, [old], hoard_list)[0]]
     return why_beaten(visit, alone[0], hoard_list) if alone else "several there together"
 
 
@@ -435,9 +431,9 @@ def buttons_of(saves, passers):
     """{button: its chance at a draw} for the group's middle save, at even odds and for the middle one of passers."""
     choices = pickable(PRESSES)
     pressing = {name: np.array([bool(int(press) & button_mask(name)) for press in PRESSES[:choices]]) for name in BUTTONS if name != "START"}
-    middle = lambda styles, mask: float(np.median([odds_of(np.resize(style_values(style), choices))[mask].sum() for style in styles])) if styles else None
-    habits = [save.style for save in saves if save.style is not None]
-    return {name: {"group": middle(habits, mask), "even": float(mask.mean()), "past": middle(passers, mask)} for name, mask in pressing.items()}
+    middle = lambda styles, mask: float(np.median([habits.shares(habits.read(style, choices))[mask].sum() for style in styles])) if styles else None
+    theirs = [save.style for save in saves if save.style is not None]
+    return {name: {"group": middle(theirs, mask), "even": float(mask.mean()), "past": middle(passers, mask)} for name, mask in pressing.items()}
 
 
 def passers_styles(connection, run, live, at_most=500):

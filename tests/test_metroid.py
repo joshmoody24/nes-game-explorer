@@ -6,6 +6,7 @@ import subprocess
 import numpy as np
 import pytest
 
+from dice import Dice
 import facts
 import game
 import replay
@@ -50,7 +51,7 @@ def test_a_try_keeps_nothing_from_a_change_of_the_layer_until_the_player_moves(l
     settings, state = Settings(game_position=model.text(), player_bytes=str(NEVER_CHANGES)), game.current().start_game(emulator)
     before, late = emulator.memory(state)[SAMUS_X], []
     for seed in range(8):
-        segment = explore(emulator, np.random.default_rng(seed), settings, Known(), Experience(), 0, state, 0, place_of_state(emulator, state, settings), emulator.scroll(state))
+        segment = explore(emulator, Dice(seed), settings, Known(), Experience(), 0, state, 0, place_of_state(emulator, state, settings), emulator.scroll(state))
         emulator.load(state)
         for steps, button in enumerate(segment.actions, 1):
             emulator.run(actions(True)[button], FRAMES_PER_STEP)

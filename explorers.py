@@ -11,6 +11,7 @@ import dataclasses
 import importlib
 from collections import deque
 import cProfile
+from itertools import accumulate
 import os
 import pickle
 import queue
@@ -22,8 +23,10 @@ from multiprocessing import get_context
 import numpy as np
 
 from controls import BUTTONS, CONSOLE, FRAMES_PER_STEP, actions, button_mask, pickable
+from dice import Dice
 import dreamt
 from emulator import TURBO, switched_on
+import habits
 import hoard
 import game_position
 from keep import Visit, beats
@@ -86,7 +89,7 @@ class Segment:
     gaps: list  # for each new place, steps since the previous new place (or since the segment began)
     actions: bytes  # index into controls.actions(True) for every step, so it can be replayed exactly
     died: bool = False  # ended in game over
-    style: bytes = None  # the button odds (log weights, float16) this try used; what it found inherits them
+    style: bytes = None  # the habits (habits.py) this try used; what it found inherits them
     hoard_list: str = ""  # the hoarded bytes its supplies follow (the main process may have relearned since)
     anchors: dict = None  # looks first seen on this try, or found ambiguous: look -> origin (position minus scroll) or None (see recognise)
     respawned_at: int = None  # the step a respawn re-placed this try (see explore), or None
@@ -103,18 +106,6 @@ def watching(ranges, values):
     return ranges | {k: (min(v, ranges[k][0]), max(v, ranges[k][1])) if k in ranges else (v, v) for k, v in values.items()}
 
 
-def style_values(style):
-    """A style as floats. Stored as float16 bytes: a tuple of ~70 Python floats per save was 1.4 GB of a 1M-save archive
-    (every try mutates its style, so none are shared); older checkpoints hold tuples."""
-    return np.frombuffer(style, np.float16).astype(float) if isinstance(style, bytes) else np.asarray(style, float)
-
-
-def odds_of(style):
-    """The chance of each action under a style (its log weights), or under each of several."""
-    odds = np.exp(style - style.max(-1, keepdims=True))
-    return odds / odds.sum(-1, keepdims=True)
-
-
 LOST = 0.1  # of a button's even share, or of the most a run ever held of something: less is as good as lost
 
 
@@ -126,44 +117,41 @@ def pressing(styles):
     at_once = 10_000  # a few MB: 474,000 at once took 620
     for begin in range(0, len(styles), at_once):
         some = styles[begin:begin + at_once]
-        odds = odds_of(np.array([np.zeros(len(choices)) if style is None else np.resize(style_values(style), len(choices)) for style in some]))
+        odds = habits.shares(np.array([habits.read(style, len(choices)) for style in some]))
         still[begin:begin + len(some)] = np.stack([odds[:, presses].sum(1) >= LOST * presses.mean() for presses in buttons.values()], 1)
     return dict(zip(buttons, still.T))
 
 
-def drawn_try(rng, odds, settings):
-    """(how many steps a try takes, what it presses at each, a generator that is sent the memory before it). Half of the tries press by their line's odds;
+def drawn_try(dice, weights, settings):
+    """(how many steps a try takes, what it presses at each, a generator that is sent the memory before it). Half of the tries press by their line's weights;
     the other half by one of the ways the settings add, each as often."""
-    button = rng.choice(len(odds), p=odds)
     # Go-Explore's random exploration repeats the previous action most of the time, so it makes sustained moves (a full jump, a run across a room)
     # instead of jittering in place. Each try lowers it by a random amount up to GAME.repeat_spread, so some tries jitter: tapping a button many
     # times in a row (firing several shots) is near impossible with long holds. A share of tries runs GAME.long_try_factor times longer: pauses
     # (an item jingle, a door) can outlast a normal try, and a try that ends inside one finds nothing new, so the lineage would stop there.
-    stay = GAME.repeat_probability - rng.random() * GAME.repeat_spread
-    steps = STEPS_PER_TRY * (GAME.long_try_factor if rng.random() < GAME.long_try_share else 1)
+    stay = GAME.repeat_probability - dice.share() * GAME.repeat_spread
+    steps = STEPS_PER_TRY * (GAME.long_try_factor if dice.chance(GAME.long_try_share) else 1)
     others = ["even odds", "one button held"] * settings.odd_tries + ["skills"] * bool(settings.skills)
-    way = rng.choice(["habits"] * len(others) + others) if others else "habits"
-    if way != "habits":
-        odds = np.full(len(odds), 1 / len(odds))
-        button = rng.choice(len(odds))
-    presses = held_and_drawn(rng, odds, button, 1 if way == "one button held" else stay, skills.read(settings.skills) if way == "skills" else ())
+    way = dice.one_of(["habits"] * len(others) + others) if others else "habits"
+    sums = list(accumulate(weights.tolist())) if way == "habits" else range(1, len(weights) + 1)
+    presses = held_and_drawn(dice, sums, dice.drawn(sums), 1 if way == "one button held" else stay, skills.read(settings.skills) if way == "skills" else ())
     next(presses)
     return steps, presses
 
 
-def held_and_drawn(rng, odds, button, stay, known=()):
-    """A button at each step: the last one again with chance stay, else one drawn by odds. With skills known, half of the buttons drawn carry one, which is
+def held_and_drawn(dice, sums, button, stay, known=()):
+    """A button at each step: the last one again with chance stay, else one drawn by the running sums of their weights. With skills known, half of the buttons drawn carry one, which is
     pressed again and again for as long as the button is held, each time to its end."""
-    drawn = lambda: known[rng.integers(len(known))] if known and rng.random() < 0.5 else None
+    drawn = lambda: dice.one_of(known) if known and dice.chance(0.5) else None
     skill, memory = drawn(), (yield)
     while True:
-        if rng.random() > stay:
-            button, skill = rng.choice(len(odds), p=odds), drawn()
+        if not dice.chance(stay):
+            button, skill = dice.drawn(sums), drawn()
         for press in skills.pressed(skill, button, memory) if skill else (button,):
             memory = yield press
 
 
-def explore(emulator, rng, settings, known, experience, start, start_state, start_path_length, start_place, start_position=None, start_style=None, anchors=None):
+def explore(emulator, dice, settings, known, experience, start, start_state, start_path_length, start_place, start_position=None, start_style=None, anchors=None):
     """known: the archive's kept visits per place (shared_places.Known). experience: the one object all of a worker's tries share."""
     died = False
     emulator.load(start_state)
@@ -178,12 +166,10 @@ def explore(emulator, rng, settings, known, experience, start, start_state, star
     found_places = set()
     judged = None  # the last visit held against the known ones (keep_unless_beaten): (place, kind, holdings)
     buttons = actions(True)
-    # Inherited styles: each try presses buttons with its start save's odds, mutated a little; what it finds inherits
-    # them. Lineages whose style pays (e.g. rarely spending what they carry) spread by selection.
-    choices = pickable(buttons)
-    inherited = np.zeros(choices) if start_style is None else np.resize(style_values(start_style), choices)
-    style = inherited + rng.normal(0, GAME.style_mutation, choices)
-    steps, presses = drawn_try(rng, odds_of(style), settings)
+    # Each try presses by its start save's habits, nudged a little; what it finds inherits them. Lines whose habits pay (e.g. rarely spending what
+    # they carry) spread by selection.
+    tried = habits.nudged(habits.read(start_style, pickable(buttons)), dice)
+    steps, presses = drawn_try(dice, habits.weights(tried), settings)
     stale = 0
     idle_steps = 0
     assert start_position is not None or settings.place_grain == 1, "only a BLOCK-wide place stands for an exact position (--place-grain)"
@@ -239,7 +225,7 @@ def explore(emulator, rng, settings, known, experience, start, start_state, star
         found[BEATEN, GAME.copy_kind(emulator.view(state), settings)] = [(state, start_path_length + step + 1, GAME.holdings(emulator.view(state), settings), tuple(camera.position))]
     probe_frames = pickups.probe_frames + items.probe_frames + refills.probe_frames + frames
     segment = Segment(start, found, (step + 1) * FRAMES_PER_STEP + probe_frames, gaps, bytes(pressed),
-                      died, np.asarray(style, np.float16).tobytes())
+                      died, habits.written(tried))
     segment.anchors = camera.new_anchors
     segment.acquired = pickups.acquired
     segment.respawned_at = camera.respawned_at
@@ -276,7 +262,7 @@ def worker(connection, settings, seed, index):
     took a third of its time on a big archive while the workers waited.
     """
     emulator = switched_on(ROM)
-    rng = np.random.default_rng([seed, index])  # by worker index, not pid, so a run can be reproduced exactly
+    dice = Dice(seed, index)  # by worker index, not pid, so a run can be reproduced exactly
     known, experience = shared_places.Known(), Experience()
     anchors = {}  # look -> origin, shared through the main process (Archive.anchors)
     # A reader thread takes tasks off the pipe as they arrive: with go_explore's PREFETCH the main process sends the next task
@@ -308,7 +294,7 @@ def worker(connection, settings, seed, index):
             known.add(*pickle.loads(update))
         for look, origin in anchor_updates:
             anchors[look] = origin  # the main process's choice wins over this worker's own first sighting
-        segment = explore(emulator, rng, settings, known, experience, start, start_state, start_path_length, start_place, start_position, start_style, anchors)
+        segment = explore(emulator, dice, settings, known, experience, start, start_state, start_path_length, start_place, start_position, start_style, anchors)
         describe_finds(segment, emulator, settings)
         if profile:
             profile.disable()

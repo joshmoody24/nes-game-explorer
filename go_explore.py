@@ -45,7 +45,8 @@ import numpy as np
 
 from controls import CONSOLE, FRAMES_PER_STEP, actions, pickable
 from emulator import Emulator, png, switched_on
-from contingency import player_bytes, player_bytes_before_push, varied_saves, x_is_scrolled, y_is_scrolled
+from dice import Dice
+from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
 from explorers import BEATEN, ROM, SNAPSHOTS, Explorers, FOUND_IN_PLAY, Settings, place_of_state
 import game
@@ -316,9 +317,6 @@ def differences(connection, source, policy):
     noted, mine = facts.policy(connection, source), as_noted(policy)
     if not noted:
         return "not known, it noted no policy"
-    if "value_shuffled" in noted:  # from the days of the learned value, not all of which named these two; policy_today refuses such a run
-        noted = {"value_off": False, "prefer_young": False} | noted
-    noted = in_todays_names(noted | {"keep_rule": noted.get("keep_rule", "an older one")})
     return ", ".join(f"{name} {mine.get(name, 'gone')} (there {noted.get(name, 'off')})" for name in changed(noted, mine)) or "nothing"
 
 
@@ -427,7 +425,7 @@ def changed_while_idle(emulator, state):
     return changed
 
 
-def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play, inherited, rng=None, proven_stays=False, supplies_stay=False, proven_health=False, lasting_changes=False):
+def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play, inherited, dice=None, proven_stays=False, supplies_stay=False, proven_health=False, lasting_changes=False):
     """Relearns which bytes to hoard from the tally (hoard.learn), the item bytes among them (items_with).
     proven_stays: every byte that moves both ways in
     small steps is judged, and what the judge says outranks its counts. supplies_stay: only what the counts list is judged, and what is
@@ -448,7 +446,7 @@ def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_p
         must_fall = spendables - gained if proven_stays else dropped
         one_way = gained if proven_stays or supplies_stay else set()
         with explorers.spare() as pool:
-            junk, asked, said = archive.supply_verdicts.judge(len(archive.places), spendables, supplies.supply_test(emulator, settings, archive, rng, pool.map, must_fall, one_way))
+            junk, asked, said = archive.supply_verdicts.judge(len(archive.places), spendables, supplies.supply_test(emulator, settings, archive, dice, pool.map, must_fall, one_way))
             proven = archive.supply_verdicts.proven() & spendables if proven_stays else None
             staying = archive.supply_verdicts.proven() & spendables if supplies_stay else set()
             said = [f"supply rules: {line}" for line in said]
@@ -474,7 +472,7 @@ def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_p
     return settings, {"relearned": hoard_list, "asked": sorted(asked), "changed": changed, "steps": archive.tally["steps"], "seconds": round(time.perf_counter() - started, 2)}, added
 
 
-def relearn_skills(archive, explorers, asked, known, rng, note):
+def relearn_skills(archive, explorers, asked, known, dice, note):
     """What spends each proven supply (known: {byte: its text, "" where nothing does}), learned anew for those the judge asked this time or that nothing is
     known of. What was known stands where the learning can't say, and where the judge can't (a fork of a stored start has yet to ask); of junk nothing is known.
     note(byte, text or None) for each that changed."""
@@ -484,7 +482,7 @@ def relearn_skills(archive, explorers, asked, known, rng, note):
         with explorers.spare() as pool:
             for byte in due:
                 started = time.perf_counter()
-                text, said = learned_skills.learned(archive, byte, rng, functools.partial(pool.map, chunksize=8))
+                text, said = learned_skills.learned(archive, byte, dice, functools.partial(pool.map, chunksize=8))
                 texts |= {} if text is None else {byte: text}
                 print(f"skill, to spend {byte}: {said}; {time.perf_counter() - started:.0f}s", file=sys.stderr, flush=True)
     for byte, text in texts.items():
@@ -518,22 +516,22 @@ PLAYER_NOTES = (*PLAYER, "conventions")  # what a run's settings row keeps of th
 
 
 def player_of_run(connection, run, emulator, game_start, settings):
-    """player_settings for going on from run: as it noted them, since its saves are placed by them. One that noted none looked for them at every chunk."""
+    """player_settings for going on from run: as it noted them, since its saves are placed by them."""
     noted = json.loads((facts.run_row(connection, run) or {}).get("settings") or "{}")
     if "player_bytes" in noted:
         return dataclasses.replace(settings, **{name: noted[name] for name in PLAYER}), noted.get("conventions")
-    return player_settings(emulator, game_start, settings, player_bytes_before_push)
+    raise SystemExit(f"run {run} {facts.OLDER}")
 
 
-def player_settings(emulator, game_start, settings, find=player_bytes):
-    """settings with the game's player bytes, as find finds them, and their conventions; and which conventions the saves settled (None: no
+def player_settings(emulator, game_start, settings):
+    """settings with the game's player bytes, and their conventions; and which conventions the saves settled (None: no
     player bytes found)."""
-    found = find(emulator, game_start, np.random.default_rng(0), True)  # a fixed seed: runs of one game read the same bytes
+    found = player_bytes(emulator, game_start, Dice(0), True)  # a fixed seed: runs of one game read the same bytes
     settings = dataclasses.replace(settings, player_bytes=",".join(map(str, found)))
     print(f"player bytes (by contingency): {settings.player_bytes}", flush=True)
     conventions = None
     if found and CONSOLE.SCROLLS:
-        saves = varied_saves(emulator, game_start, np.random.default_rng(1), 150, True)
+        saves = varied_saves(emulator, game_start, Dice(1), 150, True)
         x_scrolled, x_decided = x_is_scrolled(emulator, saves, found[0])
         settings = dataclasses.replace(settings, player_x_scrolled=x_scrolled)
         y_decided = False
@@ -596,7 +594,8 @@ def first_drift(emulator, start, steps=1000):
     step, or None. Saves leave out when the sound chip's frame interrupt is due (loading counts it from zero again), so
     in a game that uses it a save's buttons don't lead back to it."""
     buttons = actions(True)
-    pressed = np.random.default_rng(0).integers(pickable(buttons), size=steps)
+    dice = Dice(0)
+    pressed = [dice.below(pickable(buttons)) for _ in range(steps)]
 
     def states(loading):
         emulator.load(start)
@@ -687,7 +686,7 @@ def started(args, settings):
 def new_archive(connection, run, policy):
     """An empty archive that keeps saves by policy from its first offer: the run's replay keeps them by it
     (replay.replayed), and an import kept by another rule diverged from it (F2's saves, Dec 20)."""
-    return Archive(states=Store(connection), run=run, keep_rule=policy.keep_rule)
+    return Archive(states=Store(connection), run=run)
 
 
 class Imported(NamedTuple):
@@ -701,8 +700,9 @@ def imported(connection, emulator, settings, archive, source, rows=None):
     """The new run's empty archive (new_archive) holding source's live saves (rows: only these), each offered as a fresh save: no tries, its
     button odds, its place by this run's settings; and what source learned besides its saves (its last hoard
     list, tally, anchors). A forked replay can't change how saves are kept or placed (replay.Diverged); this can."""
+    if facts.policy(connection, source):
+        facts.refuse_older(connection, source)
     archive.hoard_list = facts.latest_hoarding(connection, source)[1]
-    hoard.refuse_older(source, archive.hoard_list)
     settings, model = dataclasses.replace(settings, hoard_list=archive.hoard_list), game_position.read(settings.game_position)
     came_from = {}
     # Not facts.unpacked: its table of every save ever made stays in memory for the whole run (3.5 GB for OR3).
@@ -749,7 +749,7 @@ class Policy:
     learn_skills: bool
     dream: bool
     keep_saves: int
-    keep_rule: str = keep.RULE  # older runs pinned older rules (keep.rule_of)
+    keep_rule: str = keep.RULE
 
 
 def policy_of(args):
@@ -768,7 +768,7 @@ def as_noted(policy):
 
 
 def changed(noted, mine):
-    """The options two policies (as_noted, in_todays_names) differ in. One that either doesn't name is off there: newer than the run, whatever
+    """The options two policies (as_noted) differ in. One that either doesn't name is off there: newer than the run, whatever
     its default now, or deleted since (built in: named, as_noted)."""
     return [name for name in sorted(noted.keys() | mine.keys())
             if (noted[name] != mine[name] if name in noted and name in mine else noted.get(name) or mine.get(name))]
@@ -776,34 +776,15 @@ def changed(noted, mine):
 
 def check_policy(connection, run, policy):
     """Refuses a chunk of run with another policy than the run's."""
-    mine, noted = as_noted(policy), policy_today(connection, run)
+    mine, noted = as_noted(policy), facts.policy(connection, run)
     if not noted:
         return
+    facts.refuse_older(connection, run)
     others = changed(noted, mine)
     refuse_deleted(run, noted, others)
-    if noted["keep_rule"] != policy.keep_rule:
-        raise SystemExit(f"run {run} keeps saves by another rule ({noted['keep_rule']}) than this code does ({policy.keep_rule}): go on with it "
-                         f"with its pinned commit, or fork it (fork.py, or --fork for a throwaway one): a fork replays its saves by its rule and keeps new ones by this one")
     if others:
         said = ", ".join(f"--{name.replace('_', '-')} {noted.get(name, 'off (older than the option)')}, not {mine[name]}" for name in others)
         raise SystemExit(f"run {run} runs with {said} as this chunk asked: a run's policy is fixed (fork to change it)")
-
-
-def policy_today(connection, run):
-    """The policy run noted, by today's names; {} before its first chunk."""
-    noted = facts.policy(connection, run)
-    if not noted:
-        return {}
-    noted |= {"keep_rule": keep.rule_of(noted)}
-    if "value_shuffled" in noted and not noted.get("value_off"):  # every policy pinned while there was a learned value names it
-        raise SystemExit(f"run {run} chose saves by the learned value, which this code no longer has (retired Dec 20 for the "
-                         f"young-places rank): resume or fork it with its pinned commit, or start a new run from its saves (--start-saves)")
-    return in_todays_names(noted)
-
-
-def in_todays_names(noted):
-    """keep_by's other value, "productive", is the behaviour."""
-    return dict.fromkeys(BUILT_IN_UNNAMED, True) | noted | {"keep_by": noted.get("keep_by") == "health"}
 
 
 def refuse_deleted(run, noted, names):
@@ -827,8 +808,6 @@ LAST_WITH = {"goals": "9e510fdd"}  # options deleted with what they did -> the l
 # Options deleted because they are now the behaviour, always on. value_off and prefer_young: the learned value was retired
 # for the young-places rank (Dec 20). judge_moments: supplies.Evidence (Dec 22). items_return: hoard.returned (Dec 23).
 BUILT_IN = frozenset({"freeze_items", "value_off", "prefer_young", "judge_moments", "items_return"})
-# Those built in before policies named them (Dec 22): a policy without one is of a run that had it. No others belong here.
-BUILT_IN_UNNAMED = frozenset({"freeze_items", "value_off", "prefer_young"})
 
 
 def dreams_turn(archive, connection, run, journal, args):
@@ -869,7 +848,6 @@ def explore_chunk(explorer, args, run_dir):
     pin_policy(connection, run, policy)
     noted = facts.outside_pickups(connection, run)
     archive.in_play = (noted or {}) | archive.in_play if probed else noted or archive.in_play
-    archive.keep_rule = policy.keep_rule  # a fork's replay kept its source run's saves by that run's rule
     choice = Choice(archive, item_age=policy.item_age)
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume), came_from=explorer.came_from)
     cap, forgetting = Cap(archive, policy), Forgetting(archive)
@@ -878,7 +856,7 @@ def explore_chunk(explorer, args, run_dir):
     held_before, held_said = (None, []) if args.fork else held.begun(connection, run, archive, explorer.kills)
     if probed:
         journal.outside(archive.in_play, 0)  # not the frame count: they change while nobody plays (hoard.returned)
-    rng = np.random.default_rng(args.seed)
+    dice = Dice(args.seed)
     frames = 0
     gaps = []
     tries_finished = 0
@@ -894,7 +872,7 @@ def explore_chunk(explorer, args, run_dir):
     queued = [deque() for _ in range(explorers.count)]
 
     def assign(worker_index):
-        index = choice.pick(rng)
+        index = choice.pick(dice)
         number = journal.choose()
         state = archive.state(index)
         queued[worker_index].append((index, state, number, frames))
@@ -967,7 +945,6 @@ def explore_chunk(explorer, args, run_dir):
                 cap.hold()  # after the try's saves, stamped at their frames: a replay prunes after them (replay.Fold.through)
                 journal.taken(frames)
                 forgetting.after_a_try(start for queue in queued for start, *_ in queue)
-                rng.random()  # it once chose tries to record: dropping the draw changes refA
                 tries_finished += 1
                 if (args.max_frames and frames >= args.max_frames) or (args.segments and tries_finished >= args.segments):
                     deadline = time.perf_counter()
@@ -976,12 +953,12 @@ def explore_chunk(explorer, args, run_dir):
             now = time.perf_counter()
             if frames - learned_at > max(LEARN_KEEP_EVERY_FRAMES, GAME.learn_keep_frames_per_save * len(archive.index)):
                 settings, event, added = relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play=in_play, inherited=inherited,
-                                                      rng=np.random.default_rng(frames), proven_stays=policy.proven_stays,
+                                                      dice=Dice(frames), proven_stays=policy.proven_stays,
                                                       supplies_stay=policy.supplies_stay, proven_health=policy.proven_health, lasting_changes=policy.dream)
                 learned_at = frames
                 journal.hoarding(archive.hoard_list, frames, added)
                 if policy.learn_skills:
-                    known_skills = relearn_skills(archive, explorers, event["asked"], known_skills, np.random.default_rng([args.seed, frames, 1]),
+                    known_skills = relearn_skills(archive, explorers, event["asked"], known_skills, Dice(args.seed, frames, 1),
                                                   lambda byte, text: journal.skill(byte, text, frames))
                     settings = dataclasses.replace(settings, skills=learned_skills.together(known_skills))
                     explorers.skills = settings.skills

@@ -23,23 +23,14 @@ import game
 
 UNSURE = "?"  # ends the entry of a lasting change (lasting) that no pickup nor dream vouches for: of all a save holds it counts last (keep.health)
 PROVEN = "+"  # ends a spendable entry that trying it proved a supply (--proven-health, supplies.Evidence)
-OLDER = {"@": "--fight-progress (deleted Dec 21)", "~": "--gear-items (deleted Dec 23)"}  # what each mark in an older run's list came from
-
-
-def refuse_older(run, hoard_list):
-    """Refuses to go on from run's saves when its hoard list means more than this code knows."""
-    if found := [option for mark, option in OLDER.items() if mark in hoard_list]:
-        raise SystemExit(f"run {run}'s hoard list is marked by {', '.join(found)}: go on from it with the commit it ran on")
-
-
 def entries(hoard_list):
-    """A hoard list's entries ("byte", "byte:scale" or "byte&mask"), without their marks (PROVEN, UNSURE; an older run's: OLDER)."""
+    """A hoard list's entries ("byte", "byte:scale" or "byte&mask"), without their marks (PROVEN, UNSURE)."""
     return list(_parsed(hoard_list))
 
 
 @functools.lru_cache(maxsize=8)
 def _parsed(hoard_list):
-    return tuple(e.rstrip("~" + PROVEN + UNSURE) for e in hoard_list.split(",") if e and e != "none")
+    return tuple(e.rstrip(PROVEN + UNSURE) for e in hoard_list.split(",") if e and e != "none")
 
 
 @functools.lru_cache(maxsize=8)

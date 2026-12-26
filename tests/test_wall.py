@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 
 import facts
+import go_explore
 import hoard
 import keep
 import states
@@ -63,12 +64,12 @@ def test_a_strong_save_turned_away_for_five_missiles_of_room_says_so():
     """FINDINGS Dec 23: 380 energy lost the lift out of Kraid's Lair to 30."""
     visit = lambda *holdings: keep.Visit(holdings, 1, 0)
     strong, weak = visit(56, 79, 95), visit(3, 50, 100)
-    assert "holding more items (4218&255 ($687A MAX_MISSILES) 100 v 95)" in beaten_by(keep.RULE, strong, [weak], LIST)
-    assert beaten_by(keep.RULE, strong, [visit(3, 50, 95)], LIST) is None
-    assert "higher sum" in beaten_by(keep.RULE, visit(56, 1, 95), [visit(3, 90, 95)], LIST)
-    assert beaten_by(keep.RULE, strong, [], LIST) is None
+    assert "holding more items (4218&255 ($687A MAX_MISSILES) 100 v 95)" in beaten_by(strong, [weak], LIST)
+    assert beaten_by(strong, [visit(3, 50, 95)], LIST) is None
+    assert "higher sum" in beaten_by(visit(56, 1, 95), [visit(3, 90, 95)], LIST)
+    assert beaten_by(strong, [], LIST) is None
     marked = hoard.marked(LIST, {"263", "4217"})
-    assert "more proven supplies" in beaten_by(keep.RULE, visit(56, 1, 95), [visit(3, 90, 95)], marked)
+    assert "more proven supplies" in beaten_by(visit(56, 1, 95), [visit(3, 90, 95)], marked)
 
 
 def test_the_background_notes_what_changes_where_it_was_seen_and_nothing_after_a_redraw():
@@ -97,7 +98,7 @@ def test_a_whole_look(tmp_path, listed):
     state = Path("cache/col11-bottom.state").read_bytes()
     connection = facts.connect(tmp_path / "facts.sqlite")
     states.use(connection)
-    run = facts.new_run(connection, "test", policy={"keep_rule": keep.RULE, "place_grain": 1.0})
+    run = facts.new_run(connection, "test", policy={"keep_rule": keep.RULE, "place_grain": 1.0}, settings=dict.fromkeys(go_explore.PLAYER, ""))
     with connection:
         facts.append(connection, "hoardings", {"run": [run], "id": [0], "at_frames": [0], "list": [listed], "chunk": [0]})
         facts.append(connection, "saves", {"run": [run] * 2, "row": [0, 1], "chunk": [0, 0], "place": [repr(("scroll", 0, 0, k, 0)) for k in range(2)], "x": [0, 0], "y": [0, 0]})
@@ -115,7 +116,7 @@ def test_a_whole_look(tmp_path, listed):
 def noted_run(tmp_path, listed=LIST, **policy):
     """(connection, run) of a run that has played, with this hoard list."""
     connection = facts.connect(tmp_path / "facts.sqlite")
-    run = facts.new_run(connection, "test", policy={"keep_rule": keep.RULE, "place_grain": 1.0} | policy)
+    run = facts.new_run(connection, "test", policy={"keep_rule": keep.RULE, "place_grain": 1.0} | policy, settings=dict.fromkeys(go_explore.PLAYER, ""))
     with connection:
         facts.append(connection, "hoardings", {"run": [run], "id": [0], "at_frames": [0], "list": [listed], "chunk": [0]})
     return connection, run

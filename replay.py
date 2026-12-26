@@ -21,7 +21,6 @@ import numpy as np
 
 import facts
 import hoard
-import keep
 import replay_cache
 from archive import JUDGES, Archive
 from places import read
@@ -241,16 +240,7 @@ def _one_view(connection):
 def _check_replayable(connection, run):
     if not facts.next_key(connection, run, "saves"):
         raise SystemExit(f"run {run} has no saves to resume")
-    for hoard_list, in connection.execute("SELECT list FROM hoardings WHERE run = ?", (run,)):
-        hoard.refuse_older(run, hoard_list)
-
-
-def rules(connection, run):
-    """(the keep rule each chunk that noted one ran by, the one the run's policy holds: the other chunks'). Refuses a rule
-    this code no longer has."""
-    policy = facts.policy(connection, run)
-    return ({chunk: keep.rule_of(policy | {"keep_rule": rule}) for chunk, rule in facts.keep_rules(connection, run).items()},
-            keep.rule_of(policy))
+    facts.refuse_older(connection, run)
 
 
 @dataclass
@@ -267,7 +257,6 @@ class Fold:
         last = facts.chunks_written(connection, run) - 1 if last is None else last
         policy = facts.policy(connection, run)
         trim = CapTrim(policy.get("keep_saves"))  # None: pinned before the cap held during chunks
-        noted_rules, policy_rule = rules(connection, run)
         lists = dict(connection.execute("SELECT id, list FROM hoardings WHERE run = ?", (run,)))
         places = {}  # text -> place: one tuple per place
         before, chunk_began = None, None  # the last event; the run's frame count when its chunk began: its first event's (its first tries are chosen then)
@@ -281,7 +270,6 @@ class Fold:
                 if self.chunk >= 0:  # as the live run forgets at a chunk's end (go_explore.explore_chunk)
                     archive.forget_retired()
                 self.chunk, chunk_began = chunk, frames
-                archive.keep_rule = noted_rules.get(chunk, policy_rule)
             if event == SAVE:
                 if fact["hoarding"] != self.listed:
                     raise Diverged(f"row {key} is under hoard list {fact['hoarding']}, the replay's is {self.listed}")

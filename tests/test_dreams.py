@@ -7,8 +7,10 @@ from typing import Callable, NamedTuple
 import numpy as np
 import pytest
 
+from dice import Dice
 import dreams
 import facts
+import go_explore
 import keep
 import starts
 import states
@@ -368,7 +370,7 @@ def test_whom_a_stored_run_offers(tmp_path):
     """Four live saves stand at the wall or not, one more is retired: those there are asked, but the one that has it behind it."""
     connection = facts.connect(tmp_path / "start.sqlite")
     states.use(connection)
-    run = facts.new_run(connection, "test", policy={"keep_rule": keep.RULE, "place_grain": 1.0})
+    run = facts.new_run(connection, "test", policy={"keep_rule": keep.RULE, "place_grain": 1.0}, settings=dict.fromkeys(go_explore.PLAYER, ""))
     blank = Path("cache/col11-bottom.state").read_bytes()
     byte = int(workers.emulator().state_offsets([UNUSED])[0])
     archive = Archive(states=states.Store(connection), run=run)
@@ -434,7 +436,7 @@ def test_what_was_used_up_on_the_way():
 
 def test_what_she_already_has_isnt_lent():
     question = Question("opens", "", (), opened, "", ({SHOTS: np.array([3]), KEY: np.array([1])},), MOST)
-    assert dreams.drawn(question, np.random.default_rng(1), {SHOTS: 3, KEY: 0}) == {KEY: 1}
+    assert dreams.drawn(question, Dice(1), {SHOTS: 3, KEY: 0}) == {KEY: 1}
 
 
 def test_nobody_through_used_up_nothing():

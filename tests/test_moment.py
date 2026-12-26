@@ -6,6 +6,7 @@ import pickle
 import numpy as np
 import pytest
 
+from dice import Dice
 import game
 import explorers
 import game_position
@@ -46,7 +47,7 @@ def test_it_stands_where_a_try_of_the_explorer_files_the_same_buttons(start, mod
     settings, emulator = dataclasses.replace(SETTINGS, game_position=game_position.named(model)), workers.emulator()
     places = {}
     for seed in range(4):
-        segment = explore(emulator, np.random.default_rng(seed), settings, Known(), Experience(), 0, start, 0, place_of_state(emulator, start, settings), (0, 0))
+        segment = explore(emulator, Dice(seed), settings, Known(), Experience(), 0, start, 0, place_of_state(emulator, start, settings), (0, 0))
         found = {place: state for (place, _), finds in segment.candidates.items() for state, *_ in finds}
         moment = begun(start, settings)
         for button in segment.actions:

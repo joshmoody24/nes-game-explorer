@@ -15,6 +15,7 @@ import keep
 from archive import Archive
 from hoard import marked
 from choice import Choice
+from dice import Dice
 from explorers import STEPS_PER_TRY, keep_unless_beaten
 from routes import ROOT
 from states import Store
@@ -186,12 +187,11 @@ def taken(state, prize, cell):
                           shots=state.shots + prize.capacity, gone=state.gone | {cell})
 
 
-def random_try(world, state, rng):
+def random_try(world, state, dice):
     """(button, state after it) for each step of a try."""
-    drawn, held = rng.integers(len(BUTTONS), size=STEPS_PER_TRY).tolist(), (rng.random(STEPS_PER_TRY) < HOLD).tolist()
-    button = drawn[0]
-    for fresh, holds in zip(drawn, held):
-        button = button if holds else fresh
+    button = dice.below(len(BUTTONS))
+    for _ in range(STEPS_PER_TRY):
+        button = button if dice.chance(HOLD) else dice.below(len(BUTTONS))
         state = step(world, state, button)
         yield button, state
 
@@ -202,12 +202,12 @@ class Score(NamedTuple):
     kept: int  # ... and left a save that had
 
 
-def play(world, seed, most_tries, keep_rule=keep.RULE, item_age=False, proven_health=False, archive=None):
+def play(world, seed, most_tries, item_age=False, proven_health=False, archive=None):
     """The explorer's loop, main process and worker in one: the real choice picks, the real keep rules judge. proven_health: energy and
     shots are marked as proven."""
     hoard_list = marked(world.hoard_list(), {"energy", "shots"} if proven_health else ())
-    rng = np.random.default_rng(seed)
-    archive = archive or Archive(states=Store(None), keep_rule=keep_rule, hoard_list=hoard_list)
+    dice = Dice(seed)
+    archive = archive or Archive(states=Store(None), hoard_list=hoard_list)
     choice, known = Choice(archive, item_age=item_age), {}
     foes = {cell for cell, c in world.cells.items() if getattr(world.things.get(c), "prize", Prize()) != Prize()}
     won = lambda state: state.gone & foes
@@ -224,10 +224,10 @@ def play(world, seed, most_tries, keep_rule=keep.RULE, item_age=False, proven_he
         offer(state, parent, archive.routes.add(ROOT, b""))
     made = kept = 0
     for tries in range(1, most_tries + 1):
-        index = choice.pick(rng)
+        index = choice.pick(dice)
         start, route = archive.states.keys[index], archive.paths[index]
         found, pressed, end = {}, bytearray(), start
-        for button, end in random_try(world, start, rng):
+        for button, end in random_try(world, start, dice):
             pressed.append(button)
             keep_unless_beaten(found, known, place(world, end), 0, (end, archive.length(route) + len(pressed), world.holdings(end), None))
         saved = [state for finds in found.values() for state, length, *_ in finds
@@ -267,10 +267,10 @@ def steps_to_goal(world):
 
 def play_knowing(world, seed, most_tries, left):
     """The ceiling: the same random buttons, every try from the state seen that is truly nearest the goal (left: steps_to_goal)."""
-    rng, best = np.random.default_rng(seed), world.start()._replace(junk=b"")
+    dice, best = Dice(seed), world.start()._replace(junk=b"")
     far = len(left)
     for tries in range(1, most_tries + 1):
-        seen = [state._replace(junk=b"") for _, state in random_try(world, best, rng)]
+        seen = [state._replace(junk=b"") for _, state in random_try(world, best, dice)]
         best = min([best] + seen, key=lambda state: left.get(state, far))
         if left[best] == 0:
             return tries
@@ -279,6 +279,6 @@ def play_knowing(world, seed, most_tries, left):
 
 def play_blind(world, seed, most_tries):
     """The floor: random buttons, every try from the start."""
-    rng = np.random.default_rng(seed)
+    dice = Dice(seed)
     return next((tries for tries in range(1, most_tries + 1)
-                 if any(world.cells[state.at] == "G" for _, state in random_try(world, world.start(), rng))), most_tries + 1)
+                 if any(world.cells[state.at] == "G" for _, state in random_try(world, world.start(), dice))), most_tries + 1)

@@ -9,6 +9,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from dice import Dice
 import facts
 import hoard
 import states
@@ -85,7 +86,7 @@ def armed(monkeypatch):
 
 def test_a_moment_is_the_step_before_the_byte_fell(armed):
     emulator, _, archive = armed
-    found, amounts, _ = supplies.moments(emulator, archive, [MISSILES], np.random.default_rng(0), map)
+    found, amounts, _ = supplies.moments(emulator, archive, [MISSILES], Dice(0), map)
     assert found[MISSILES]
     for moment in found[MISSILES]:
         after = played(emulator, moment.state, moment.buttons[:1])
@@ -95,14 +96,14 @@ def test_a_moment_is_the_step_before_the_byte_fell(armed):
 def test_missiles_are_a_supply_though_only_one_line_ever_fired_them(armed):
     emulator, settings, archive = armed
     evidence = Evidence()
-    evidence.judge(1, [MISSILES], supplies.supply_test(emulator, settings, archive, np.random.default_rng(0), map))
+    evidence.judge(1, [MISSILES], supplies.supply_test(emulator, settings, archive, Dice(0), map))
     assert evidence.verdict(MISSILES) == "proven"
 
 
 def test_the_answers_are_the_same_on_a_process_pool(armed):
     import workers
     emulator, settings, archive = armed
-    test = lambda map_: supplies.supply_test(emulator, settings, archive, np.random.default_rng(3), map_)([MISSILES, ENERGY])
+    test = lambda map_: supplies.supply_test(emulator, settings, archive, Dice(3), map_)([MISSILES, ENERGY])
     with workers.pool(2) as pool:
         assert test(pool.map) == test(map)
 

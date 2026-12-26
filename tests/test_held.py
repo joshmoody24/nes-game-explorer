@@ -287,8 +287,8 @@ def test_the_report_knows_a_loss_of_the_chunk_before_as_new(monkeypatch):
 
 def test_a_button_every_line_stopped_pressing_is_missed_though_the_saves_are_as_many():
     choices = np.array(actions(True)[:pickable(actions(True))]) & ~TURBO
-    down_lost = np.where((choices & button_mask("DOWN")) > 0, -30.0, 0.0).astype(np.float16).tobytes()
-    a = archive([save()] * 100, style=np.zeros(len(choices), np.float16).tobytes())
+    down_lost = np.where((choices & button_mask("DOWN")) > 0, -400, 0).astype(np.int16).tobytes()
+    a = archive([save()] * 100, style=np.zeros(len(choices), np.int16).tobytes())
     first = at(a, 1)
     archive([save()] * 100, before=a, style=down_lost)
     lose(a, range(100))
@@ -411,6 +411,6 @@ def test_a_stored_run_says_its_kills_are_not_counted(monkeypatch):
 
 def test_pressing_says_for_each_style_whether_a_button_is_still_pressed_in_batches_too():
     choices = np.array(actions(True)[:pickable(actions(True))]) & ~TURBO
-    down_lost = np.where((choices & button_mask("DOWN")) > 0, -30.0, 0.0).astype(np.float16).tobytes()
-    assert explorers.pressing([None, down_lost, np.zeros(len(choices), np.float16).tobytes()])["DOWN"].tolist() == [True, False, True]
+    down_lost = np.where((choices & button_mask("DOWN")) > 0, -400, 0).astype(np.int16).tobytes()
+    assert explorers.pressing([None, down_lost, np.zeros(len(choices), np.int16).tobytes()])["DOWN"].tolist() == [True, False, True]
     assert explorers.pressing([None] * 10_001)["DOWN"].shape == (10_001,)

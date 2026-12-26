@@ -63,7 +63,6 @@ class Archive:
     history: History = field(default_factory=History)
     worker_log: WorkerLog = field(default_factory=WorkerLog)
     steps: Steps = field(default_factory=Steps)
-    keep_rule: str = keep.RULE  # how a place's saves compete; a replay uses each chunk's own (replay.rules)
 
     def watchers(self):
         return self.attention, self.crowds, self.looks, self.rooms, self.history, self.worker_log, self.steps
@@ -95,7 +94,7 @@ class Archive:
         here = self.index.get(place, [])
         if self.history.beats(place, visit):
             return None
-        kept_out, retired = keep.contest(self.keep_rule, visit, [self.visit(i) for i in here], self.hoard_list)
+        kept_out, retired = keep.contest(visit, [self.visit(i) for i in here], self.hoard_list)
         if kept_out:
             return None
         beaten = [here[k] for k in retired]

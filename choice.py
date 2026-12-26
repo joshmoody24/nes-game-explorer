@@ -4,15 +4,14 @@ Choice reads the archive; the archive doesn't know about it.
 """
 import numpy as np
 
-import game
 from column import Column, at_once
 from keep import Watcher
 from places import room_of
 
-GAME = game.current()
 # Choices between recomputing the weights: at least this many, or 0.1% of the archive, so the weights stay about
 # as fresh at any size while their cost per choice stays flat (a quarter of a 1M-save run's time).
 WEIGHTS_REUSE = 200
+MOST_SAVES = 1 << 22  # live at once: the sum of their weights still fits in 64 bits
 
 
 class Choice:
@@ -20,63 +19,56 @@ class Choice:
         """item_age (--item-age): to a save, old ground is young again when it holds an item no save had brought to that room
         before (Crowds.item_first): doors, floors and bosses there may open to it."""
         self.archive, self.item_age = archive, item_age
-        self.cached = None  # (archive size, live rows of some weight, their cumulative weights, uses)
+        self.cached = None  # (archive size, live rows, the running sums of their weights, uses)
 
-    def pick(self, rng):
+    def pick(self, dice):
         """The save to try next. The weights take time proportional to the archive, so they are reused for
         WEIGHTS_REUSE choices while it grows under 1%."""
         size, rows, cumulative, uses = self.cached or (0, None, None, WEIGHTS_REUSE)
         if uses >= max(WEIGHTS_REUSE, size // 1000) or len(self.archive.places) > size * 1.01:
             live = np.flatnonzero(self.archive.active.view())
-            weights = self.weights(live)
-            rows, cumulative = live[weights > 0], cumulative_of(weights[weights > 0])
+            rows, cumulative = live, np.cumsum(self.weights(live), dtype=np.uint64)
             size, uses = len(self.archive.places), 0
-        position = int(cumulative.searchsorted(rng.random(), side="right"))
-        index = int(rows[position])
+        index = int(rows[dice.drawn(cumulative)])
         if not self.archive.states.live(index):  # retired since the weights were computed: recompute
             self.cached = None
-            return self.pick(rng)
+            return self.pick(dice)
         self.cached = (size, rows, cumulative, uses + 1)
         self.archive.chosen(index)
         return index
 
     def weights(self, rows):
         """The worth of the live saves rows: rarely tried, one of few saves at its place, showing a rare look, at a young
-        place, all among rows. Only live rows: rows are never removed, so weighing every row ever kept grew with the run's
-        whole history."""
+        place, all among rows, in whole numbers that Rust makes too (metroid-work's DICE.md). Only live rows: rows are never removed,
+        so weighing every row ever kept grew with the run's whole history."""
         archive = self.archive
+        if len(rows) > MOST_SAVES:
+            raise ValueError(f"{len(rows):,} live saves: the weights of more than {MOST_SAVES:,} could not be summed (choice.MOST_SAVES)")
         times_chosen, groups, looks = at_once(rows, archive.attention.times_chosen, archive.crowds.group_of, archive.looks.look_of)
         # Saves in the same choice group (a place) share its weight: without this a crowded place takes nearly every
         # try (m10race arm O).
-        weights = tries_penalty(times_chosen) * self.place_shares(groups)
-        weights = weights * sharing(looks) ** -GAME.novelty
+        alike = sharing(groups) * sharing(looks)
         # Young places pay 10-100x the oldest in map finds (FINDINGS Dec 16); this fixed rank tied the learned value it
         # replaced (FINDINGS Dec 20).
-        return weights * youngness(place_age(archive, rows, self.item_age))
-
-    def place_shares(self, groups):
-        """Each save's share of its place (Crowds.group_of): equal among those weighed."""
-        return 1 / sharing(groups)
+        return np.maximum(rarely_tried(times_chosen) * at_least_as_old(place_age(archive, rows, self.item_age)) // alike, 1)
 
 
 def sharing(numbers):
-    """How many of numbers equal each of them, itself among them, as floats: 1 where it is -1 (no look)."""
+    """How many of numbers equal each of them, itself among them: 1 where it is -1 (no look)."""
     known = numbers >= 0
-    found = np.ones(len(numbers))
+    found = np.ones(len(numbers), np.int64)
     found[known] = np.bincount(numbers[known])[numbers[known]]
     return found
 
 
-def youngness(ages):
-    """Each age's share of ages at least as old: 1 for the youngest, falling linearly by rank to the oldest's ties' share.
-    A rank, so no scale to pick; ties share one value."""
-    ordered = np.sort(ages)
-    return (len(ages) - ordered.searchsorted(ages, side="left")) / max(len(ages), 1)
+def at_least_as_old(ages):
+    """How many of ages are at least as old as each: all for the youngest. A rank, so no scale to pick; ties share one value."""
+    return len(ages) - np.sort(ages).searchsorted(ages, side="left")
 
 
-def tries_penalty(tries):
-    """What tries already made multiply a weight by: 1 at none."""
-    return 1 / (1 + tries) ** GAME.choice_power
+def rarely_tried(tries):
+    """2^20 / sqrt(1 + tries), rounded down. Another power (0 and 1) was worse (FINDINGS "Search knob screen")."""
+    return np.sqrt((1 << 40) // (1 + tries)).astype(np.int64)
 
 
 class Attention(Watcher):
@@ -173,10 +165,3 @@ class Looks(Watcher):
     def of(self, i):
         """The look save i shows (None: none, or retired)."""
         return None if self.look_of[i] < 0 else self.looks[self.look_of[i]]
-
-
-def cumulative_of(weights):
-    """What rng.choice(len(weights), p=weights) draws from, kept: rebuilt for every draw it took ~5 ms at 1M saves, most of
-    the main process's time while workers waited. searchsorted(rng.random(), side="right") on it gives the same draws."""
-    cumulative = np.cumsum(weights / weights.sum())
-    return cumulative / cumulative[-1]
