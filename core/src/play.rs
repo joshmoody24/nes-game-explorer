@@ -199,7 +199,7 @@ impl Finds {
 }
 
 /// Which of milestones, true in state, still are after 3 s without buttons, and she alive.
-fn outlived(console: &mut Console, rules: &Rules, state: &[u8], milestones: &[&(String, Sign)]) -> Result<Vec<String>> {
+pub fn outlived(console: &mut Console, rules: &Rules, state: &[u8], milestones: &[&(String, Sign)]) -> Result<Vec<String>> {
     console.load(state)?;
     console.hold(0, OUTLIVED);
     let memory = console.whole_memory(&console.now()?);

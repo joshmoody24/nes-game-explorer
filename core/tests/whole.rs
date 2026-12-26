@@ -8,10 +8,11 @@ use explorer_core::dice::Dice;
 use explorer_core::dreams::{ask, bosses, Asked, Dream, Known, Learned, A_PIECE};
 use explorer_core::game::{buttons, Game, Press};
 use explorer_core::log::{Id, Packer, Reader, Record};
-use explorer_core::play::FRAMES_PER_STEP;
+use explorer_core::play::{outlived, FRAMES_PER_STEP};
 use explorer_core::player::Player;
 use explorer_core::pool;
 use explorer_core::run::{begin, go_on, Limits, Settings, Told};
+use explorer_core::sign::Sign;
 use explorer_core::starts::{self, Start};
 
 fn game() -> pool::Game {
@@ -156,6 +157,36 @@ fn a_damaged_file_is_refused() {
     std::fs::write(&path, bytes).unwrap();
     assert!(Told::by(&Reader::open(&path).unwrap(), &game().console().unwrap()).is_err());
     std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn a_milestone_counts_when_it_lasts_and_she_lives() {
+    let mut console = game().console().unwrap();
+    almost_home().into_iter().take(12).for_each(|(buttons, frames)| console.hold(buttons, frames));
+    let state = console.now().unwrap();
+    let now = console.whole_memory(&state);
+    console.hold(0, 180);
+    let later = console.whole_memory(&console.now().unwrap());
+    let holds = |k: usize| Sign::Byte(k, now[k], 255);
+    let of = |last: bool| (0..2048).find(|&k| (now[k] == later[k]) == last && now[k] != 0).unwrap();
+    let (lasting, passing) = (("lasting".to_string(), holds(of(true))), ("passing".to_string(), holds(of(false))));
+    let mut told: Settings = serde_json::from_str(&settings()).unwrap();
+    let mut reached = |alive, game_over| {
+        (told.rules.alive, told.rules.game_over) = (alive, game_over);
+        outlived(&mut console, &told.rules, &state, &[&lasting, &passing]).unwrap()
+    };
+    assert_eq!(reached(Sign::always(), Sign::never()), ["lasting"]);
+    assert!(reached(Sign::never(), Sign::never()).is_empty(), "she is dead");
+    assert!(reached(Sign::always(), Sign::always()).is_empty(), "the game is over");
+}
+
+#[test]
+fn what_held_from_the_start_is_no_milestone() {
+    let mut settings: serde_json::Value = serde_json::from_str(&settings()).unwrap();
+    // 770 is the room she is in: she begins in room 0.
+    settings["rules"]["milestones"] = serde_json::json!([["always so", {"all": []}], ["another room", {"not": {"byte": [770, 0, 255]}}]]);
+    let world = go_on(&run_by("milestones", &settings.to_string()), &game(), &limits(1_500_000, 4)).unwrap();
+    assert_eq!(world.reached.keys().map(String::as_str).collect::<Vec<_>>(), ["another room"]);
 }
 
 #[test]
