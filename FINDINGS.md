@@ -14825,3 +14825,8 @@ Acting on: tag mended; seed 2's fourth go and three jobs that test tests cancell
 - **Why it can't settle the idea:** an arrival was written down only if its save was kept. From the same spot with the same holdings a crossing shows up 2.7 times as often while nobody with her items is there yet. One hint for energy: from the same spot, stronger saves crossed about twice as often (89 crossings).
 - "Grind first" comes out of the equation in a made-up example. For W1's both-boss saves it never does; what it picks to fill up is dying and continuing (30 energy at the Lair's start): 61 of 61 saves behind that step were game overs.
 - 55 lines; a goal for 597,000 saves in 0.13 s. Next: a probe in Rust, weak against strong saves from one spot, every room written down, nothing kept.
+
+## A room's health places sharing one place's tries: false bosses cost nothing, and real ones aren't killed (noted Dec 26, 08:19; tag: first look for the kill, one boss, 8 seeds; marks before; ~/metroid-work/rust-names)
+- **The gain:** 16 fresh seeds of Metroid from power-on, 27M frames: median 16 map squares, 14 with dreams as they are (p 0.025), 15.5 without dreams. Little game 5 of 5. False names are mostly monsters' timers and positions beside the true healths in memory.
+- **The loss, which decides:** Kraid's true name given, begun beside him, 30M frames: as they are 8 of 8 kill him (0.8 to 2.7M frames), with shared tries 0 of 8, without names 0 of 8. The extra tries ARE what kills a boss. Not landed.
+- So the question is what lets a real boss draw many tries and a false one few. Being built (rust-held): an amount nobody had got him down to counts as news, by the rule items already have.
