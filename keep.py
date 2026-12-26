@@ -34,11 +34,13 @@ RULE = HIGHER_COUNTERS  # the one new saves are kept by; the others are only for
 def health(visit, hoard_list, rule):
     """How healthy a save is: the items it holds (hoard.item_values), their values added up, so that of two nested sets the one
     holding strictly more comes first (older rules only counted them), then the proven supplies all told (hoard.PROVEN: none
-    without --proven-health), then the spendables all told (Josh, Dec 18)."""
-    items = hoard.item_values(visit.holdings, hoard_list)
-    held = sum(items) if rule == HIGHER_COUNTERS else sum(map(bool, items))
+    without --proven-health), then the spendables all told (Josh, Dec 18). The items nothing vouches for (hoard.UNSURE) only break ties: Metroid's runs had 40 to 50 such bytes beside
+    their 4 to 10 items, and junk beat a full tank."""
+    items, unsure = hoard.item_values(visit.holdings, hoard_list), hoard.unsure_positions(hoard_list)
+    guessed = sum(visit.holdings[k] for k in unsure)
+    held = sum(items) - guessed if rule == HIGHER_COUNTERS else sum(map(bool, items))
     told = lambda entries: sum(visit.holdings[k] for k, _ in entries)
-    return held, told(hoard.proven_entries(hoard_list)), told(hoard.spendable_entries(hoard_list))
+    return held, told(hoard.proven_entries(hoard_list)), told(hoard.spendable_entries(hoard_list)), guessed
 
 
 def healthier(a, b, hoard_list, rule):
@@ -61,8 +63,10 @@ def rule_of(policy):
 
 
 def holds_every_item(a, b, hoard_list):
-    """Whether holdings a hold every item holdings b hold (hoard.item_values), as many of each counter."""
-    return holds_all(hoard.item_values(a, hoard_list), hoard.item_values(b, hoard_list))
+    """Whether holdings a hold every item holdings b hold (hoard.item_values), as many of each counter, but for the unsure (contest)."""
+    if not (unsure := hoard.unsure_positions(hoard_list)):
+        return holds_all(hoard.item_values(a, hoard_list), hoard.item_values(b, hoard_list))
+    return all(a[k] >= b[k] for k, _ in hoard.item_positions(hoard_list) if k not in unsure)
 
 
 def rivals(rule, visit, visits, hoard_list):
@@ -74,14 +78,30 @@ def rivals(rule, visit, visits, hoard_list):
             or holds_every_item(old.holdings, visit.holdings, hoard_list)]
 
 
+def holds_unsure(a, b, hoard_list):
+    """Whether visit a holds more of some unsure change (hoard.UNSURE) than visit b."""
+    return any(a.holdings[k] > b.holdings[k] for k in hoard.unsure_positions(hoard_list))
+
+
 def contest(rule, visit, visits, hoard_list):
     """visit joining visits (the saves at its place) under rule: (whether one of them keeps it out, the positions of those
-    it retires). It must be beaten by nobody and healthier than each rival, and then retires all its rivals."""
+    it retires). It must be beaten by nobody and healthier than each rival, and then retires all its rivals. Beside the healthiest one more is kept,
+    the healthiest of those holding an unsure change it lacks: who opened a door for good spent her shots on it."""
     if any(beats(old, visit) for old in visits):
         return True, []
     competing = rivals(rule, visit, visits, hoard_list)
     kept_out = not all(healthier(visit, visits[k], hoard_list, rule) for k in competing)
-    return kept_out, [] if kept_out else competing
+    if not hoard.unsure_positions(hoard_list):
+        return kept_out, [] if kept_out else competing
+    healthiest = lambda positions: max(positions, key=lambda k: health(visits[k], hoard_list, rule), default=None)
+    first = visit if not kept_out else visits[healthiest(competing)]
+    holders = [k for k in competing if visits[k] is not first and holds_unsure(visits[k], first, hoard_list)]
+    second = healthiest(holders)
+    if not kept_out:
+        return False, [k for k in competing if k != second]
+    if not holds_unsure(visit, first, hoard_list) or not all(healthier(visit, visits[k], hoard_list, rule) for k in holders):
+        return True, []
+    return False, holders
 
 
 def kept(visits, visit):
