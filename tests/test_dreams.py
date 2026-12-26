@@ -368,7 +368,7 @@ def test_whom_a_stored_run_offers(tmp_path):
     """Four live saves stand at the wall or not, one more is retired: those there are asked, but the one that has it behind it."""
     connection = facts.connect(tmp_path / "start.sqlite")
     states.use(connection)
-    run = facts.new_run(connection, "test", policy={"keep_rule": keep.RULE, "place_grain": 1.0})
+    run = facts.new_run(connection, "test", policy={"keep_rule": keep.RULE, "place_grain": 1.0}, settings=dict.fromkeys(go_explore.PLAYER, ""))
     blank = Path("cache/col11-bottom.state").read_bytes()
     byte = int(workers.emulator().state_offsets([UNUSED])[0])
     archive = Archive(states=states.Store(connection), run=run)

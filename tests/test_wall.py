@@ -97,7 +97,7 @@ def test_a_whole_look(tmp_path, listed):
     state = Path("cache/col11-bottom.state").read_bytes()
     connection = facts.connect(tmp_path / "facts.sqlite")
     states.use(connection)
-    run = facts.new_run(connection, "test", policy={"keep_rule": keep.RULE, "place_grain": 1.0})
+    run = facts.new_run(connection, "test", policy={"keep_rule": keep.RULE, "place_grain": 1.0}, settings=dict.fromkeys(go_explore.PLAYER, ""))
     with connection:
         facts.append(connection, "hoardings", {"run": [run], "id": [0], "at_frames": [0], "list": [listed], "chunk": [0]})
         facts.append(connection, "saves", {"run": [run] * 2, "row": [0, 1], "chunk": [0, 0], "place": [repr(("scroll", 0, 0, k, 0)) for k in range(2)], "x": [0, 0], "y": [0, 0]})
@@ -115,7 +115,7 @@ def test_a_whole_look(tmp_path, listed):
 def noted_run(tmp_path, listed=LIST, **policy):
     """(connection, run) of a run that has played, with this hoard list."""
     connection = facts.connect(tmp_path / "facts.sqlite")
-    run = facts.new_run(connection, "test", policy={"keep_rule": keep.RULE, "place_grain": 1.0} | policy)
+    run = facts.new_run(connection, "test", policy={"keep_rule": keep.RULE, "place_grain": 1.0} | policy, settings=dict.fromkeys(go_explore.PLAYER, ""))
     with connection:
         facts.append(connection, "hoardings", {"run": [run], "id": [0], "at_frames": [0], "list": [listed], "chunk": [0]})
     return connection, run
