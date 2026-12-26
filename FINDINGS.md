@@ -14854,7 +14854,7 @@ Acting on: tag mended; seed 2's fourth go and three jobs that test tests cancell
 - From Python's own start (W1 at chunk 95) one save raised both statues, at 491M of 500M frames, some 400M after she had named the goal by herself; Python took about 140M with its answers put in. So the port can do it and is slower, or it was luck; from W1's end 500M may be too short. Its run file was deleted before anybody looked where the others stop.
 
 ## "What does it need?" can be answered by lending amounts: 10 missiles at Tourian's first door (noted Dec 26, 10:46; tag: first look, third go of a probe, marks before each; helped saves in Tourian; ~/metroid-work/rust-goals/MARKS-2.md)
-- New rooms in 20,000 tries an arm, from 167 saves holding 27 missiles or more, energy lent, missiles set to: 95: 29, 27: 29, 11: 26, **10: 14, 9: 0, 5: 0, 2: 0, 1: 0.** 21 different saves came through at 95. The arms share their buttons, so 95 and 27 aren't two confirmations. The door takes ten: nobody had told her.
+- New rooms in 20,000 tries an arm, from 167 saves holding 27 missiles or more, energy lent, missiles set to: 95: 29, 27: 29, 11: 26, **10: 14, 9: 0, 5: 0, 2: 0, 1: 0.** 21 different saves came through at 95. The arms share their buttons, so 95 and 27 aren't two confirmations. The door takes ten. (We knew that and chose to ask around it; she has not yet found it by halving on her own.)
 - Energy counts as well: 29 with it, 0 without at 27 missiles. It looks like living long enough, not like a lock.
 - **Dear:** once in some 700 tries of 1,400 frames, about 1M frames a pass; the 64 tries a room asked today would miss it 9 times in 10. Two earlier goes were void: one save already stood in the open door, and 0 missiles makes a state the game can't have (she then shows 255).
 
@@ -14873,6 +14873,13 @@ Acting on: tag mended; seed 2's fourth go and three jobs that test tests cancell
 - Statues to Tourian: one new room in 5 of 2,000 tries whatever was lent, and the 81 had got only 83 tries in the run: can't say whether something is needed.
 
 ## An amount nobody had got a boss down to is news, like a new item: bosses fall, false names cost less (noted Dec 26, 12:22; tag: marks read, one of five missed; branch rust-held 1d74885b; ~/metroid-work/rust-held)
-- True name given, begun beside him, 30M frames: Kraid 8 of 8 (median 5.6M), Ridley 7 of 8; with tries only shared 0 and 1. Main's rule kills both 8 of 8 and faster (Kraid 0.8 to 2.7M).
-- From power-on, 27M frames, 16 seeds: median 16 map squares, as with shared tries, against 14 for main's rule on other seeds. Little game 5 of 5. Speed the same. **Missed: it should have come out smaller:** 5,325 lines against 5,322.
+- True name given, begun beside him, 30M frames: Kraid 8 of 8 (median 5.6M), Ridley 7 of 8; with tries only shared 0 and 1. The older rule, one save for each amount and no false name ever dropped, kills both 8 of 8 and faster (Kraid 0.8 to 2.7M). (Mended by the audit: this said "main's rule"; main does drop false names, and its kills on these seeds are only being played.)
+- From power-on, 27M frames, 16 seeds: median 16 map squares, as with shared tries. On other seeds the older rule had 14 and main's own rule 15 (mended by the audit: the 14 was called main's); 16 against that 15 is p 0.13. Little game 5 of 5. Speed the same. **Missed: it should have come out smaller:** 5,325 lines against 5,322.
 - Open: which wins in a whole run, main's rule (faster kills, more waste) or this one.
+
+## Audit (Dec 26, 12:50)
+1. **The comparison of rust-held with main was made with the wrong arm** (told to Josh so): main's rule had 15 squares, not 14, and hasn't killed bosses 8 of 8 on those seeds as far as we know. Entry above mended. The race now playing would show a gain of that size only 1 time in 4: a miss means "not shown", not "no better"; frames to the kill are told beside it.
+2. **Goals can't bring one save to both bosses:** they send who already holds a win to where it did something. R2 at 9,725M: 1,451 saves with Kraid dead, all in his area, 65,716 with Ridley dead, none with both. Only needs (rust-needs) aim at that.
+3. **The road behind the statues lies idle:** 81 and 147 saves with both statues raised are kept and had got only 83 tries. Nobody works on Ice (717 of R2's Kraid-killers have it), the Metroids, Mother Brain or the escape.
+Also: only seed 3 of the statues was fresh, and both missed the mark of 10% of tries (7.0, 9.0); 12 of 18 agents went past 200K tokens; rust-needs grows (+220 lines, recursive): try one step back first.
+Acting on: entries mended; plain play from the statue saves at once; the long run waits for a short race of plain, goals and needs from R2's saves; one step back asked of rust-needs.
