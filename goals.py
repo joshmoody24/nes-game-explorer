@@ -3,7 +3,6 @@ What the run makes of what it lent (lend.py): goals. A goal is a win and a room 
 nearest first, until somebody who holds at least as much has done it in the run itself. Worked out from the facts at each chunk's start, never stored.
 """
 import functools
-import itertools
 from collections import defaultdict
 from typing import NamedTuple
 
@@ -74,11 +73,11 @@ def steps_to(room, roads):
 
 
 class Toward(Choice):
-    """The crowd's choice among the holders of a goal's win with a way to its room. The nearest get a share, the next nearest half of that, then a third: the nearest may stand before a wall."""
+    """The crowd's choice among some saves with a way to a goal's room. The nearest get a share, the next nearest half of that, then a third: the nearest may stand before a wall."""
 
-    def __init__(self, archive, goal, item_age):
+    def __init__(self, archive, steps, item_age):
         super().__init__(archive, item_age)
-        self.goal, self.holders, self.steps = goal, defaultdict(list), steps_to(goal.room, archive.steps.crossings)  # holders: room -> those the goal is open to
+        self.steps, self.holders = steps, defaultdict(list)  # holders: room -> the saves there
 
     def weighed(self):
         near = [(self.steps[room], i) for room, saves in self.holders.items() if room in self.steps for i in saves if self.archive.active[i]]
@@ -91,31 +90,32 @@ class Toward(Choice):
 
 
 class Turns:
-    """Who goes next: the crowd's choice, or somebody toward a goal, the goals' rooms by even shares. A goal nobody can go to gives its turn back."""
+    """Who goes next: the crowd's choice, or somebody toward a goal: the goals' rooms by even shares, and for each those who hold the same wins by even shares. Who holds most mostly
+    stands farthest: all together, W1's 1,007 with both kills got 1 of 250 turns. Who has no way there gives the turn back."""
 
     def __init__(self, crowd, goals):
         self.archive, self.crowd = crowd.archive, crowd
-        self.toward = defaultdict(list)  # room -> its goals
-        for goal in goals:
-            self.toward[goal.room].append(Toward(self.archive, goal, crowd.item_age))
-        self.open_to = functools.cache(lambda wins: [one for one in itertools.chain(*self.toward.values()) if one.goal.is_open_to(wins)])
+        self.toward = defaultdict(dict)  # room -> {(a goal, wins it is open to): Toward}
+        self.steps = functools.cache(lambda room: steps_to(room, self.archive.steps.crossings))
+        self.open_to = functools.cache(lambda wins: [goal for goal in goals if goal.is_open_to(wins)])
         for i in np.flatnonzero(self.archive.active.view()).tolist() if goals else ():
             self.arrived(i)
 
     def arrived(self, i):
         """Save i is one to draw from now on."""
-        if self.toward:
-            for one in self.open_to(hoard.bits_held(self.archive.holdings[i], self.archive.hoard_list)):
-                one.holders[room_of(self.archive.places[i])].append(i)
+        wins = hoard.bits_held(self.archive.holdings[i], self.archive.hoard_list)
+        for goal in self.open_to(wins):
+            if (goal, wins) not in self.toward[goal.room]:
+                self.toward[goal.room][goal, wins] = Toward(self.archive, self.steps(goal.room), self.crowd.item_age)
+            self.toward[goal.room][goal, wins].holders[room_of(self.archive.places[i])].append(i)
 
     def pick(self, rng):
-        rooms = [its for goals in self.toward.values() if (its := [one for one in goals if one.holders])]
-        if rooms and rng.random() < SHARE:
-            there = rooms[rng.integers(len(rooms))]
+        if self.toward and rng.random() < SHARE:
+            there = list(list(self.toward.values())[rng.integers(len(self.toward))].values())
             index = there[rng.integers(len(there))].pick(rng)
             if index is not None:
                 return index
         return self.crowd.pick(rng)
 
     def __str__(self):
-        return " ".join(f"{one.goal.win}->{one.goal.room[1]},{one.goal.room[2]} for {sum(map(len, one.holders.values()))}" for its in self.toward.values() for one in its) or "none"
+        return "; ".join(f"{goal.win}->{goal.room[1]},{goal.room[2]} for {sum(map(len, one.holders.values()))} with {len(wins)} wins" for its in self.toward.values() for (goal, wins), one in its.items()) or "none"

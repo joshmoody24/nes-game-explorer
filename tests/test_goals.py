@@ -21,17 +21,17 @@ KILL, OTHER_KILL, STATUE = "7&1", "7&2", ("bit", 7, 128, 1)
 HOME, HALL, LAIR, STATUES, ISLAND = (("room", x, 0) for x in range(5))
 
 
-def explored(*saves, roads=((HOME, HALL), (LAIR, HALL), (HALL, STATUES)), hoard_list=f"3,{KILL}"):
-    """An archive with these (room's x, what the save holds of KILL)."""
-    archive = Archive(states=Store(None), hoard_list=hoard_list)
-    for k, (x, held) in enumerate(saves):
-        add(archive, k, x, held)
+def explored(*saves, roads=((HOME, HALL), (LAIR, HALL), (HALL, STATUES)), wins=(KILL,)):
+    """An archive with these (room's x, what the save holds of wins)."""
+    archive = Archive(states=Store(None), hoard_list=",".join(["3", *wins]))
+    for k, (x, *held) in enumerate(saves):
+        add(archive, k, x, *held)
     archive.steps.crossings = Counter(roads)
     return archive
 
 
-def add(archive, k, x, held):
-    archive.offer(("scroll", x, 0, 16 * x + k, 0), b"state", (0, held), -1, position=(256 * x, 0))
+def add(archive, k, x, *held):
+    archive.offer(("scroll", x, 0, 16 * x + k, 0), b"state", (0, *held), -1, position=(256 * x, 0))
 
 
 def drawn(archive, *open_goals, tries=3000):
@@ -65,8 +65,9 @@ def played():
         states = [np.array([0] * 7 + [flags, *more, 0, 0][:3], np.uint8) for _, flags, *more in saves]
         for k, ((x, *_), memory) in enumerate(zip(saves, states)):
             archive.offer(("scroll", x, 0, 16 * x + k, 0), memory.tobytes(), (0, memory[7] & 1, memory[7] & 2, memory[8]), -1, position=(256 * x, 0))
-        turns = Turns(Choice(archive), goals.goals(asked, archive, lambda state: np.frombuffer(bytes(state), np.uint8)))
-        return {(one.goal.win, one.goal.room): sorted(i for saves in one.holders.values() for i in saves) for its in turns.toward.values() for one in its}
+        open_goals = goals.goals(asked, archive, lambda state: np.frombuffer(bytes(state), np.uint8))
+        turns = Turns(Choice(archive), open_goals)
+        return {(goal.win, goal.room): sorted(i for (one, _), toward in turns.toward[goal.room].items() if one == goal for saves in toward.holders.values() for i in saves) for goal in open_goals}
     return sent
 
 
@@ -102,26 +103,33 @@ def test_half_the_tries_go_to_holders_the_nearest_most():
     assert toward[3] == pytest.approx(1 / 3, abs=.05) and toward[2] == pytest.approx(1 / 6, abs=.05) and max(abs(toward[i]) for i in (0, 1, 4)) < .04
 
 
+def test_who_holds_more_gets_as_many_turns_as_the_many_who_stand_nearer(monkeypatch):
+    archive = explored(*[(1, 1, 0)] * 9, (2, 1, 2), wins=(KILL, OTHER_KILL))
+    monkeypatch.setattr(goals, "SHARE", 1)
+    assert drawn(archive, open_goal())[9] == pytest.approx(1500, abs=120)
+
+
 def test_who_wins_it_meanwhile_goes_too_and_who_is_pruned_no_more():
     archive = explored((0, 0), (0, 1))
     turns, luck = Turns(Choice(archive), [open_goal()]), np.random.default_rng(1)
     add(archive, 2, 3, 1), add(archive, 3, 3, 0)
     turns.arrived(2), turns.arrived(3)
     archive.prune(1)
-    toward = turns.toward[STATUES][0]
+    toward, = turns.toward[STATUES].values()
     assert {toward.pick(luck) for _ in range(50)} == {2}
 
 
 @pytest.mark.parametrize("room, win", [(ISLAND, KILL), (STATUES, "7&2")])
-def test_a_goal_nobody_can_go_to_gives_its_turns_back(room, win):
+def test_a_goal_nobody_can_go_to_gives_its_turns_back(room, win, monkeypatch):
     """Nobody has a way there; the run no longer takes the win for an item."""
     archive = explored((0, 0), (1, 1))
-    assert drawn(archive, open_goal(win, room)).total() == 3000 and Turns(Choice(archive), [open_goal(win, room)]).toward[room][0].pick(np.random.default_rng(1)) is None
+    monkeypatch.setattr(goals, "SHARE", 1)
+    assert drawn(archive, open_goal(win, room)).keys() == {0, 1}
 
 
 def test_rooms_share_evenly_however_many_goals_each_has(monkeypatch):
     archive = explored((3, 1), (2, 1))
-    open_goals = [open_goal(), *(open_goal(KILL, LAIR) for k in range(3))]
+    open_goals = [open_goal(), *(open_goal(KILL, LAIR)._replace(things=(("bit", 9, 1 << k, 1),)) for k in range(3))]
     archive.steps.crossings.clear()  # each holder stands in one goal's room and has no way to the other's
     monkeypatch.setattr(goals, "SHARE", 1)
     assert drawn(archive, *open_goals)[0] == pytest.approx(1500, abs=120)
