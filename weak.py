@@ -40,8 +40,7 @@ A_PIECE = 4 * A_ROOM  # the frames a room gets at a time: enough to see which by
 
 class Known(NamedTuple):
     """What the run's saves say of each byte of memory."""
-    still: np.ndarray  # its bits that were the same in all of them: one byte can hold the deaths of several bosses, and must go on counting after the first
-    value: np.ndarray  # what they were
+    still: np.ndarray  # its bits that were the same in all of them, for one byte can hold the deaths of several bosses; and all bits of a byte that lasts, or one killer hides a boss from those he lives for
     most: dict  # byte of a supply -> the most of it any save holds
 
 
@@ -87,7 +86,8 @@ def known(archive, live):
     for i in live[1:]:
         still &= ~(emulator.memory(archive.state(i)) ^ first)
     most = np.array([archive.holdings[i] for i in live]).max(0)
-    return Known(still, first, {hoard.byte(entry): int(hoard.amount(entry, most[k])) for k, entry in hoard.spendable_entries(archive.hoard_list)})
+    still[sorted(hoard.lasting(archive.tally, archive.in_play))] = 255
+    return Known(still, {hoard.byte(entry): int(hoard.amount(entry, most[k])) for k, entry in hoard.spendable_entries(archive.hoard_list)})
 
 
 def ask(known, seed, most, one):
@@ -105,7 +105,7 @@ def ask(known, seed, most, one):
     def marks(state, low, luck_seed):
         if emulator.frames_run - began + a_try() > most:
             raise Spent
-        return marks_left(state, low, luck_seed, still, known.value)
+        return marks_left(state, low, luck_seed, still)
 
     with contextlib.suppress(Spent):
         for _ in range(PASSES if len(falling) else 0):
@@ -127,10 +127,10 @@ def only_falling(known, copies, luck):
     """(the bytes that in untouched tries fell and never rose while she was in the room, as a health does; known.still without what changed in them)."""
     emulator = workers.emulator()
     still, fell, rose = known.still.copy(), *np.zeros((2, len(known.still)), bool)
-    for k in range(UNTOUCHED):
-        down, up = while_she_stays(copies[k % len(copies)], even_odds(luck, dreams.STEPS))
+    for copy in itertools.islice(itertools.cycle(copies), UNTOUCHED):
+        down, up = while_she_stays(copy, even_odds(luck, dreams.STEPS))
         fell, rose = fell | down, rose | up
-        still &= ~(emulator.memory() ^ known.value)
+        still &= ~(emulator.memory() ^ emulator.memory(copy))
     could_fall = np.any([emulator.memory(copy) > 1 for copy in copies], axis=0)
     return np.flatnonzero(fell & ~rose & could_fall), still
 
@@ -164,14 +164,14 @@ def a_try():
     return 2 * (dreams.STEPS + 2 * LOOK + game.current().frozen_steps) * FRAMES_PER_STEP
 
 
-def marks_left(state, low, luck_seed, still, value):
-    """{(byte, bits that flipped, what they are now)} of what changed for good though it never had (still, value), in a try from state with the bytes low set to 1; without what the same copy
+def marks_left(state, low, luck_seed, still):
+    """{(byte, bits that flipped, what they are now)} of what changed for good though it never had (still), in a try from state with the bytes low set to 1; without what the same copy
     left alone comes to."""
     emulator, luck, start = workers.emulator(), np.random.default_rng(luck_seed), poked(state, dict.fromkeys(map(int, low), 1))
     emulator.load(start)
     press(even_odds(luck, dreams.STEPS))
     memory = emulator.memory().copy()
-    new = still & (memory ^ value)
+    new = still & (memory ^ emulator.memory(state))
     new[low] = 0
     for _ in range(2):
         if not new.any():

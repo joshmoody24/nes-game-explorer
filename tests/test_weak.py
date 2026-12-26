@@ -91,12 +91,12 @@ def test_two_bosses_that_raise_one_counter_keep_their_names_however_often_each_i
 
 
 def test_what_the_live_saves_say_of_each_byte(monkeypatch):
-    memories = {"a": np.array([5, 0b0101, 30], np.uint8), "b": np.array([5, 0b0110, 20], np.uint8)}
+    memories = {"a": np.array([5, 0b0101, 30, 0], np.uint8), "b": np.array([5, 0b0110, 20, 1], np.uint8)}
     monkeypatch.setattr(workers, "emulator", lambda: SimpleNamespace(memory=memories.get))
-    archive = SimpleNamespace(state="abc".__getitem__, hoard_list="2,1&1", holdings=[(30, 1), (20, 0)])
+    archive = SimpleNamespace(state="abc".__getitem__, tally=None, in_play={}, hoard_list="2,1&1", holdings=[(30, 1), (20, 0)])
+    monkeypatch.setattr(hoard, "lasting", lambda *_: {3})
     known = weak.known(archive, [0, 1])
-    assert known.still.tolist() == [255, 0b11111100, 255 ^ 30 ^ 20]
-    assert known.value.tolist() == [5, 0b0101, 30] and known.most == {2: 30}
+    assert known.still.tolist() == [255, 0b11111100, 255 ^ 30 ^ 20, 255] and known.most == {2: 30}
 
 
 def test_what_rooms_everywhere_name_alike_is_no_event_of_any():
@@ -301,27 +301,29 @@ def test_only_a_byte_no_longer_named_in_the_room_takes_its_saves_along():
     assert dreamt.outdated(places, ()) == [0, 2]
 
 
-def test_a_boss_out_of_reach_is_named_by_what_his_death_leaves(tmp_path, monkeypatch):
+def test_a_boss_out_of_reach_is_named_by_what_his_death_leaves_though_a_killer_of_his_lives(tmp_path, monkeypatch):
     rom, at = build.built()
     (tmp_path / "tiny.nes").write_bytes(rom)
     emulator = Emulator(os.environ["QUICKNES_CORE"], str(tmp_path / "tiny.nes"))
     monkeypatch.setattr(workers, "emulator", lambda: emulator)
     emulator.load(emulator.power_on)
-    fighting, lived, luck = [], [], np.random.default_rng(1)  # lived: what the run's saves held, no boss dead in any
+    fighting, lived, luck = [], [], np.random.default_rng(1)  # lived: the run's saves, he dead in the last alone
     for line in LINE[:ENDING]:
         press(emulator, [line])
         state, memory = emulator.save(), emulator.memory().copy()
+        lived.append(state)
         if memory[at["dead"]]:
             break
-        lived.append(memory)
         if memory[at["room"]] == 1 and memory[at["foe"]] == build.KNOBS["BOSS_HEALTH"]:
             fighting.append(weak.poked(state, {at["ammo"]: 0}))
         for _ in range(3):
             weak.press(even_odds(luck, dreams.STEPS))
-            lived.append(emulator.memory().copy())
+            if not emulator.memory()[at["dead"]]:
+                lived.append(emulator.save())
         emulator.load(state)
-    lived = np.stack([memory for memory in lived if not memory[at["dead"]]])
-    known = weak.Known(~np.bitwise_or.reduce(lived ^ lived[0]), lived[0], {at["ammo"]: 12})
+    monkeypatch.setattr(hoard, "lasting", lambda *_: {at["dead"]})
+    archive = SimpleNamespace(state=lived.__getitem__, tally=None, in_play={}, hoard_list=str(at["ammo"]), holdings=[(12,)] * len(lived))
+    known = weak.known(archive, range(len(lived)))
     for seed in range(4):  # one asking in ten or so misses him; a run asks again
         found, asked, _ = weak.ask(known, seed, float("inf"), (HERE, fighting))
         assert asked < 20  # not the room's walls and number, which fall as she leaves
