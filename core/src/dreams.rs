@@ -523,6 +523,8 @@ mod tests {
         let false_names = [dream([15, 0], OTHER, KRAID), dream([25, 0], OTHER, KRAID)];
         assert_eq!(rooms(&bosses(&[&[dream(HERE, HEALTH, KRAID), dream(HERE, HEALTH, KRAID)], &false_names[..]].concat())), [HERE]);
         assert_eq!(rooms(&bosses(&[vec![dream(HERE, HEALTH, KRAID)], vec![dream(FAR, HEALTH, KRAID); 5]].concat())), [HERE, FAR]);
+        let two_rooms_off = [HERE[0] + 2, HERE[1]];
+        assert_eq!(rooms(&bosses(&[vec![dream(HERE, HEALTH, KRAID), dream(FAR, HEALTH, KRAID)], vec![dream(two_rooms_off, HEALTH, KRAID); 5]].concat())), [two_rooms_off]);
     }
 
     #[test]
