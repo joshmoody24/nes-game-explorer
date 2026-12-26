@@ -56,7 +56,6 @@ pub struct World {
     pub dreams: Vec<Dream>,
     pub bosses: Vec<Boss>,
     named: FxHashMap<(Point, usize), Named>,
-    /// Bytes named a health in a room that play showed to be none
     /// Looks that say where she is, in the order adopted
     pub anchors: Vec<(u32, Option<Point>)>,
     anchored: Anchors,

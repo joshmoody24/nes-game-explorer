@@ -309,7 +309,7 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
     loop {
         let round = {
             let run_now = run.read().expect("a thread died");
-            let learned = Learned { hoard: run_now.world.archive.hoard.clone(), bosses: run_now.world.bosses.clone(), skills: Vec::new(), reached: run_now.world.reached.keys().cloned().collect() };
+            let learned = Learned { hoard: run_now.world.archive.hoard.clone(), bosses: run_now.world.bosses.clone(), reached: run_now.world.reached.keys().cloned().collect() };
             Round { run: run.clone(), choice: Mutex::default(), rules: rules.clone(), learned, log: log.clone(), limits: limits.clone() }
         };
         pool.each(move |player| round.play(player))?;
