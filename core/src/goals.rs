@@ -45,8 +45,17 @@ impl Goal {
 
 /// What a save holds that lasts, bit by bit: a win stays one when its byte is taken for a counter, and a kill that nothing vouches for yet tells its killers apart.
 pub fn wins(hoard: &Hoard, held: &[u8]) -> Wins {
-    let bits = |k: usize| (0..8).map(|bit| 1 << bit).filter(move |bit| held[k] & bit != 0).map(move |bit| (hoard.0[k].byte as usize, bit));
-    [Kind::Item, Kind::Unsure].into_iter().flat_map(|kind| hoard.of(kind)).flat_map(bits).collect()
+    those_held(&bits(hoard), held).collect()
+}
+
+/// Every win there can be, with its entry of the hoard.
+fn bits(hoard: &Hoard) -> Vec<(usize, Win)> {
+    let of_entry = |k: usize| (0..8).map(|bit| 1 << bit).filter(move |bit| hoard.0[k].mask & bit != 0).map(move |bit| (k, (hoard.0[k].byte as usize, bit)));
+    [Kind::Item, Kind::Unsure].into_iter().flat_map(|kind| hoard.of(kind)).flat_map(of_entry).collect()
+}
+
+fn those_held<'a>(bits: &'a [(usize, Win)], held: &'a [u8]) -> impl Iterator<Item = Win> + 'a {
+    bits.iter().filter(|(k, (_, bit))| held[*k] & bit != 0).map(|&(_, win)| win)
 }
 
 fn is_a_kill(world: &World, &(byte, bit): &Win) -> bool {
@@ -56,9 +65,9 @@ fn is_a_kill(world: &World, &(byte, bit): &Win) -> bool {
 /// What some save holds and is worth lending: single items, no amounts, and the bosses' deaths.
 pub fn to_lend(world: &World) -> Wins {
     let hoard = &world.archive.hoard;
-    let is_item = |&(byte, bit): &Win| hoard.position(byte as u32, bit).is_some_and(|k| hoard.0[k].kind == Kind::Item);
-    let held: Wins = world.archive.saves().flat_map(|(_, save)| wins(hoard, &save.visit.held)).collect();
-    held.into_iter().filter(|win| is_item(win) || is_a_kill(world, win)).collect()
+    let is_item = |k: usize, &(_, bit): &Win| hoard.0[k].kind == Kind::Item && hoard.0[k].mask == bit;
+    let is_held = |k: usize, &(_, bit): &Win| world.archive.saves().any(|(_, save)| save.visit.held[k] & bit != 0);
+    bits(hoard).into_iter().filter(|(k, win)| (is_item(*k, win) || is_a_kill(world, win)) && is_held(*k, win)).map(|(_, win)| win).collect()
 }
 
 /// How many roads lie between a room and this one, for the rooms with a way.
@@ -84,11 +93,16 @@ pub fn parties(world: &World, weights: &[u64]) -> Vec<Vec<Vec<(Id, u64)>>> {
     if goals.is_empty() {
         return Vec::new();
     }
-    let tells = |win: &Win| is_a_kill(world, win) || goals.iter().any(|goal| goal.win == *win);
+    let is_a_goals = |win: &Win| goals.iter().any(|goal| goal.win == *win);
+    let (of_goals, telling): (Vec<_>, Vec<_>) = bits(&archive.hoard).into_iter().filter(|(_, win)| is_a_goals(win) || is_a_kill(world, win)).partition(|(_, win)| is_a_goals(win));
     let ways: FxHashMap<Point, FxHashMap<Point, u64>> = goals.iter().map(|goal| (goal.room, steps_to(goal.room, roads))).collect();
     let mut rooms: BTreeMap<Point, BTreeMap<(usize, Wins), Vec<(Id, u64, u64)>>> = BTreeMap::new();
     for ((id, save), &weight) in archive.saves().zip(weights) {
-        let wins: Wins = wins(&archive.hoard, &save.visit.held).into_iter().filter(tells).collect();
+        let held = &save.visit.held;
+        if those_held(&of_goals, held).next().is_none() {
+            continue; // nearly all: this runs over every save while all threads wait
+        }
+        let wins: Wins = those_held(&of_goals, held).chain(those_held(&telling, held)).collect();
         for (k, goal) in goals.iter().enumerate().filter(|(_, goal)| goal.is_open_to(&wins)) {
             if let Some(&steps) = save.place.room().and_then(|room| ways[&goal.room].get(&room)) {
                 rooms.entry(goal.room).or_default().entry((k, wins.clone())).or_default().push((id, steps, weight));

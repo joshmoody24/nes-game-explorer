@@ -12,6 +12,7 @@ use crate::counts::{Held, Hoard, Kind};
 use crate::dreams::Boss;
 use crate::keep::Visit;
 use crate::listening::{beaten_at_end, ItemsInPlay, Patience, Pickups, Refills, WaitsEnd};
+use crate::log::Arrival;
 use crate::news::Steps;
 use crate::place::{sprite_look, Anchors, Camera, Place, Point, Whereabouts};
 use crate::sign::Sign;
@@ -113,6 +114,7 @@ pub struct Segment {
     pub in_play: Vec<u32>,
     /// Milestones the try reached, that she outlived
     pub reached: Vec<String>,
+    pub came_to: Vec<Arrival>,
     pub presses: Vec<u8>,
 }
 
@@ -218,6 +220,7 @@ pub fn explore(console: &mut Console, rules: &Rules, known: impl Fn(&Place) -> V
     news.begin(start_state, &[bytes(false).collect(), bytes(true).collect()]);
     let (mut pickups, mut items) = (Pickups::default(), ItemsInPlay::default());
     let mut held = hoard.held(news.memory());
+    let (began_with, mut came_to) = (held.clone(), Vec::<Arrival>::new());
     let mut refills = Refills { trusted: held.clone(), probe_frames: 0 };
     let buttons = rules.presses.len() - 1;
     let style = nudged(start.style.as_deref(), buttons, dice);
@@ -253,6 +256,9 @@ pub fn explore(console: &mut Console, rules: &Rules, known: impl Fn(&Place) -> V
         if step == 0 || place != at {
             (at, there) = (place, known(&place));
         }
+        if let Some(room) = place.room().filter(|&room| camera.sure && Some(room) != start.place.room() && came_to.iter().all(|other| other.room != room)) {
+            came_to.push(Arrival { room, changed: hoard.changed(&began_with, &held) });
+        }
         if camera.sure && !judged.as_ref().is_some_and(|(where_, what)| *where_ == place && *what == held) && refills.hold(console, patience, &state, &held, hoard)? {
             judged = Some((place, held.clone()));
             let visit = Visit { held: held.clone(), length: start.length + step as u64 + 1 };
@@ -278,6 +284,7 @@ pub fn explore(console: &mut Console, rules: &Rules, known: impl Fn(&Place) -> V
         acquired: pickups.acquired,
         in_play: items.in_play.into_iter().collect(),
         reached,
+        came_to,
         presses,
     })
 }
