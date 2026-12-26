@@ -108,6 +108,6 @@ impl Table {
     fn words(&self, row: usize, rows: usize) -> Result<Vec<u64>> {
         let mut bytes = vec![0; rows * self.width * 8];
         self.file.read_exact_at(&mut bytes, self.begins + (row * self.width * 8) as u64)?;
-        Ok(bytes.chunks_exact(8).map(|word| u64::from_le_bytes(word.try_into().expect("8 bytes"))).collect())
+        Ok(bytes.as_chunks().0.iter().copied().map(u64::from_le_bytes).collect())
     }
 }

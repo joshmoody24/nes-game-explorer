@@ -13,6 +13,7 @@ import numpy as np
 
 import explorers
 import game_position
+import habits
 import hoard
 import nes
 import signs
@@ -29,8 +30,8 @@ PATIENCE = ("idle_steps", "settle_steps", "quiet_changes", "frozen_diff", "froze
 
 def rules(settings):
     """play.rs's Rules: what a run's tries go by all its life. Refuses a game the core can't describe as Python does."""
-    if GAME.console is not nes or (GAME.place, GAME.holdings, GAME.copy_kind) != (nes.place, nes.holdings, nes.copy_kind) or GAME.style_mutation != 0.3:
-        raise SystemExit("the core in Rust plays NES games by nes.py's places, holdings and copies, and habits that change by 0.3 (dice.rs)")
+    if GAME.console is not nes or (GAME.place, GAME.holdings, GAME.copy_kind) != (nes.place, nes.holdings, nes.copy_kind):
+        raise SystemExit("the core in Rust plays NES games by nes.py's places, holdings and copies")
     model = game_position.read(settings.game_position)
     of_the_game = lambda names: {name: getattr(GAME, name) for name in names}
     whereabouts = of_the_game(("cut", "settle_steps")) | {
@@ -66,12 +67,12 @@ class Core:
         self._program.stdin.write(json.dumps(what, default=int).encode() + b"\n" + state)
         self._program.stdin.flush()
 
-    def play(self, task, draws=None):
-        """The Segment a task of explorers.worker comes to. draws: a recorded try's, in place of the core's own dice."""
+    def play(self, task):
+        """The Segment a task of explorers.worker comes to."""
         start, state, length, place, position, style, snapshot, updates, hoard_list, skills_known, anchors = task
-        self._tell({"start": {"place": place, "position": position, "style": None if style is None or draws else np.frombuffer(style, np.int16).tolist(), "length": length},
+        self._tell({"start": {"place": place, "position": position, "style": habits.read(style, len(skills.PRESSES)).tolist(), "length": length},
                     "state_size": len(state), "snapshot": snapshot, "updates": [(place, visit.holdings, visit.path_length) for place, visit in map(explorers.pickle.loads, updates)],
-                    "anchors": anchors, "hoard": hoarded(hoard_list), "skills": known_skills(skills_known), "draws": draws}, state)
+                    "anchors": anchors, "learned": {"hoard": hoarded(hoard_list), "skills": known_skills(skills_known)}}, state)
         line = self._program.stdout.readline()
         if not line:
             raise SystemExit(f"the core in Rust ended with {self._program.wait()}")
@@ -87,7 +88,7 @@ class Core:
             ranges = explorers.watching(ranges, GAME.watch(dict(zip(GAME.watched, row))))
         origin = lambda point: point and tuple(point)
         return explorers.Segment(
-            start, finds, told["frames"], told["gaps"], presses, told["died"], np.array(told["style"], np.int16).tobytes(), hoard_list,
+            start, finds, told["frames"], told["gaps"], presses, told["died"], habits.written(np.array(told["style"])), hoard_list,
             anchors={look: origin(point) for look, point in told["anchors"]}, respawned_at=told["respawned_at"], acquired=[tuple(risen) for risen in told["acquired"]],
             watched={name: (low, high) for name, (low, high) in ranges.items() if low != high}, in_play=told["in_play"],
             milestones={one["name"]: (one["step"], read(size), one["held"], last if one["lasted"] else None) for one in told["milestones"]})

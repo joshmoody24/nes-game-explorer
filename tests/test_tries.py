@@ -22,13 +22,3 @@ def test_a_difference_names_its_field_and_step():
     assert [told.split(":")[0] for told in tries_beside.differences(Segment(**one), Segment(**other))] == ["candidates", "actions"]
     assert "step 2" in tries_beside.differences(Segment(**one), Segment(**other))[1]
 
-
-@pytest.mark.parametrize("said, ways, asked", [
-    ([("button", 7), ("random", .1), ("random", .2), ("random", .3)], 0, [.1, .2, 7, .3]),
-    ([("button", 7), ("random", .1), ("random", .2), ("way", 1), ("random", .3)], 2, [.1, .2, 1, 7, .3]),
-    ([("button", 7), ("random", .1), ("random", .2), ("way", 2), ("button", 9), ("random", .3)], 2, [.1, .2, 2, 9, .3]),
-    ([("button", 7), ("random", .1), ("random", .2), ("way", 3), ("button", 9), ("random", .3)], 2, [.1, .2, 3, 9])])
-def test_draws_are_handed_over_as_rust_asks(said, ways, asked):
-    recorder = tries_beside.Recorder(None)
-    recorder.said = said
-    assert recorder.as_rust_asks(ways) == asked

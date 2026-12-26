@@ -7,7 +7,7 @@ use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 
 use crate::console::Console;
-use crate::dice::{habit_odds, Draws};
+use crate::dice::{habit_odds, nudged, Dice};
 use crate::keep::{Known, Visit};
 use crate::listening::{beaten_at_end, ItemsInPlay, Patience, Pickups, Refills, WaitsEnd};
 use crate::news::Steps;
@@ -61,7 +61,7 @@ impl Hoard {
 }
 
 /// Presses by the piece whose (byte, value) memory holds (the last has none), for each button that may be held meanwhile (skills.pressed).
-pub type Skill = Vec<(Option<(usize, u8)>, Vec<Vec<usize>>)>;
+type Skill = Vec<(Option<(usize, u8)>, Vec<Vec<usize>>)>;
 
 #[derive(Deserialize)]
 pub struct Start {
@@ -70,6 +70,15 @@ pub struct Start {
     /// The buttons' odds of its line, by dice.rs's table; None: even
     pub style: Option<Vec<i16>>,
     pub length: u64,
+    #[serde(skip)]
+    pub state: Vec<u8>,
+}
+
+/// What the run has learned when a try begins.
+#[derive(Deserialize)]
+pub struct Learned {
+    hoard: Hoard,
+    skills: Vec<Skill>,
 }
 
 /// What a worker's tries share.
@@ -131,8 +140,8 @@ pub struct Segment {
 
 /// A button at each step.
 struct Presses<'a> {
-    way: Way,
     stay: f64,
+    /// Running sums of the buttons' weights
     odds: Vec<u64>,
     skills: &'a [Skill],
     button: usize,
@@ -150,28 +159,31 @@ enum Way {
 
 impl<'a> Presses<'a> {
     /// How many steps the try takes, and its presses: half of the tries by their line's odds, the other half by the ways the run adds.
-    fn drawn(rules: &Rules, style: &[i16], skills: &'a [Skill], dice: &mut Draws) -> (usize, Self) {
+    fn drawn(rules: &Rules, style: &[i16], skills: &'a [Skill], dice: &mut Dice) -> (usize, Self) {
         let stay = rules.repeat_probability - dice.share() * rules.repeat_spread;
         let steps = STEPS_PER_TRY * if dice.chance(rules.long_try_share) { rules.long_try_factor } else { 1 };
         let mut others = if rules.odd_tries { vec![Way::EvenOdds, Way::OneButtonHeld] } else { vec![] };
         others.extend((!skills.is_empty()).then_some(Way::Skills));
-        let way = if others.is_empty() { Way::Habits } else { *others.get(dice.below(2 * others.len()).wrapping_sub(others.len())).unwrap_or(&Way::Habits) };
+        let ways = others.len();
+        let way = if ways == 0 { Way::Habits } else { [vec![Way::Habits; others.len()], others].concat()[dice.below(2 * ways as u64) as usize] };
         let skills = if way == Way::Skills { skills } else { &[] };
-        let mut presses = Presses { way, stay, odds: habit_odds(style), skills, button: 0, skill: None, due: VecDeque::new() };
+        let odds = if way == Way::Habits { habit_odds(style) } else { (1..=style.len() as u64).collect() };
+        let stay = if way == Way::OneButtonHeld { 1.0 } else { stay };
+        let mut presses = Presses { stay, odds, skills, button: 0, skill: None, due: VecDeque::new() };
         presses.draw(dice);
         (steps, presses)
     }
 
-    fn draw(&mut self, dice: &mut Draws) {
-        self.button = if self.way == Way::Habits { dice.drawn(&self.odds) } else { dice.below(self.odds.len()) };
-        self.skill = (!self.skills.is_empty() && dice.chance(0.5)).then(|| &self.skills[dice.below(self.skills.len())]);
+    fn draw(&mut self, dice: &mut Dice) {
+        self.button = dice.drawn(&self.odds);
+        self.skill = (!self.skills.is_empty() && dice.chance(0.5)).then(|| &self.skills[dice.below(self.skills.len() as u64) as usize]);
     }
 
-    fn next(&mut self, memory: &[u8], dice: &mut Draws) -> usize {
+    fn next(&mut self, memory: &[u8], dice: &mut Dice) -> usize {
         if let Some(press) = self.due.pop_front() {
             return press;
         }
-        if self.way != Way::OneButtonHeld && !dice.chance(self.stay) {
+        if !dice.chance(self.stay) {
             self.draw(dice);
         }
         let Some(skill) = self.skill else { return self.button };
@@ -235,8 +247,9 @@ impl Unmet<'_> {
     }
 }
 
-pub fn explore(console: &mut Console, rules: &Rules, known: &Known, experience: &mut Experience, hoard: &Hoard, skills: &[Skill], start: &Start, start_state: &[u8], dice: &mut Draws) -> Result<Segment> {
+pub fn explore(console: &mut Console, rules: &Rules, known: &Known, experience: &mut Experience, learned: &Learned, start: &Start, dice: &mut Dice) -> Result<Segment> {
     let (patience, whereabouts) = (&rules.patience, &rules.whereabouts);
+    let (Learned { hoard, skills }, start_state) = (learned, &start.state);
     let Experience { news, waits_end, anchors } = experience;
     console.load(start_state)?;
     let bytes = |items: bool| hoard.0.iter().filter(move |entry| entry.item || !items).map(|entry| entry.byte);
@@ -248,7 +261,7 @@ pub fn explore(console: &mut Console, rules: &Rules, known: &Known, experience: 
     let mut unmet: Vec<Unmet> = rules.milestones.iter().filter(|(_, sign)| !sign.holds(news.memory()))
         .map(|(name, sign)| Unmet { name, sign, holding: None, broken: None }).collect();
     let buttons = rules.presses.len() - 1;
-    let style = dice.mutated(start.style.as_deref(), buttons);
+    let style = nudged(start.style.as_deref(), buttons, dice);
     let (steps, mut pressing) = Presses::drawn(rules, &style, skills, dice);
     let position = start.position.unwrap_or_else(|| position_of(&start.place, console.scroll(start_state)));
     let mut camera = Camera::new(whereabouts, console, start_state, position);

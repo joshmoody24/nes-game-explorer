@@ -9,10 +9,10 @@ use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
 use crate::console::Console;
-use crate::dice::{Dice, Draws};
+use crate::dice::Dice;
 use crate::keep::{Known, Visit};
 use crate::place::{Place, Point};
-use crate::play::{explore, Experience, Hoard, Rules, Segment, Skill, Start};
+use crate::play::{explore, Experience, Learned, Rules, Segment, Start};
 
 #[derive(Deserialize)]
 struct Settings {
@@ -33,10 +33,7 @@ struct Task {
     /// (place, what a save kept there holds, its path's length)
     updates: Vec<(Place, Vec<f64>, u64)>,
     anchors: Vec<(u32, Option<Point>)>,
-    hoard: Hoard,
-    skills: Vec<Skill>,
-    /// A recorded try's own draws, in the order they are asked for, in place of the dice
-    draws: Option<Vec<f64>>,
+    learned: Learned,
 }
 
 #[derive(Serialize)]
@@ -55,15 +52,15 @@ pub fn serve(mut tasks: impl BufRead, mut segments: impl Write) -> Result<()> {
     tasks.read_line(&mut line)?;
     let settings: Settings = serde_json::from_str(&line).context("the settings")?;
     let mut console = Console::open(&settings.core, &settings.rom, settings.pieces.as_deref())?;
-    let (mut known, mut experience, mut dice) = (Known::default(), Experience::new(&console), Draws::Dice(Dice::new(&settings.seeds)));
+    let (mut known, mut experience, mut dice) = (Known::default(), Experience::new(&console), Dice::new(&settings.seeds));
     loop {
         line.clear();
         if tasks.read_line(&mut line)? == 0 {
             return Ok(());
         }
-        let task: Task = serde_json::from_str(&line).context("a task")?;
-        let mut state = vec![0; task.state_size];
-        tasks.read_exact(&mut state)?;
+        let mut task: Task = serde_json::from_str(&line).context("a task")?;
+        task.start.state = vec![0; task.state_size];
+        tasks.read_exact(&mut task.start.state)?;
         if let Some(snapshot) = &task.snapshot {
             known = Known::of(snapshot)?;
         }
@@ -71,12 +68,10 @@ pub fn serve(mut tasks: impl BufRead, mut segments: impl Write) -> Result<()> {
             known.add(place, Visit { held, length })?;
         }
         experience.anchors.extend(task.anchors);
-        let mut recorded = task.draws.map(|draws| Draws::Recorded(draws.into()));
-        let dice = recorded.as_mut().unwrap_or(&mut dice);
         let begun = Instant::now();
-        let segment = explore(&mut console, &settings.rules, &known, &mut experience, &task.hoard, &task.skills, &task.start, &state, dice)?;
+        let segment = explore(&mut console, &settings.rules, &known, &mut experience, &task.learned, &task.start, &mut dice)?;
         let seconds = begun.elapsed().as_secs_f64();
-        let reply = Reply { seconds, segment: &segment, presses: segment.presses.len(), watched: segment.watched.len(), state_size: state.len() };
+        let reply = Reply { seconds, segment: &segment, presses: segment.presses.len(), watched: segment.watched.len(), state_size: task.state_size };
         serde_json::to_writer(&mut segments, &reply)?;
         segments.write_all(b"\n")?;
         let states = segment.finds.iter().flat_map(|(_, finds)| finds).map(|find| &find.state).chain(segment.milestones.iter().map(|reached| &reached.state));

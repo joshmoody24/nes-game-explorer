@@ -371,7 +371,7 @@ fn crc32(bytes: impl Iterator<Item = u8>) -> u32 {
 pub fn sprite_look(memory: &[u8]) -> i64 {
     let page = memory.get(0x200..0x300).context("no sprite page").expect("a console's memory is longer");
     let mut shown = [false; 256];
-    page.chunks_exact(4).filter(|sprite| sprite[0] < 0xEF).for_each(|sprite| shown[sprite[1] as usize] = true);
+    page.as_chunks::<4>().0.iter().filter(|sprite| sprite[0] < 0xEF).for_each(|sprite| shown[sprite[1] as usize] = true);
     let tiles = (0..256u64).filter(|&tile| shown[tile as usize]);
     let mixed = tiles.clone().fold(0, |sum, tile| sum ^ ((tile ^ 89_869_747) ^ tile << 16).wrapping_mul(3_644_798_167));
     let sum = mixed ^ (tiles.count() as u64 + 1).wrapping_mul(1_927_868_237);
