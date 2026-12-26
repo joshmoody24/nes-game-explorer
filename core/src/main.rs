@@ -2,17 +2,18 @@ use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use anyhow::{Context, Result};
+use anyhow::{ensure, Context, Result};
 use clap::{Args, Parser, Subcommand};
 use explorer_core::console::Console;
 use explorer_core::dice::Dice;
 use explorer_core::game::Game;
 use explorer_core::log::{Id, Packer, Reader, Record};
 use explorer_core::race::{self, Side};
-use explorer_core::run::{self, Limits, Told};
+use explorer_core::run::{self, Limits, Settings, Told};
 use explorer_core::{clip, player, pool, show, starts, translate};
 use serde_json::json;
 
+const SAVES: usize = 1_000_000;
 const MOMENTS: usize = 64; // of a file of starts, that show which code to translate
 
 /// Explores a game it was told nothing about, from power-on to its ending.
@@ -28,15 +29,8 @@ enum Does {
     Play {
         #[command(flatten)]
         stored: Stored,
-        /// A new run only: begin from these saves (starts.rs), not from power-on
-        #[arg(long)]
-        from: Option<PathBuf>,
-        /// A new run only: a quarter of its tries hold one button, a quarter draw every button at even odds
-        #[arg(long)]
-        odd_tries: bool,
-        /// A new run only: live saves at most
-        #[arg(long, default_value_t = 1_000_000)]
-        saves: usize,
+        #[command(flatten)]
+        beginning: Beginning,
         /// Stop at so many frames of the run in all
         #[arg(long, default_value_t = u64::MAX)]
         frames: u64,
@@ -136,6 +130,36 @@ impl Known {
     }
 }
 
+/// What a run keeps from its beginning on: refused for a run that is there already, unless it was begun with the same.
+#[derive(Args)]
+struct Beginning {
+    /// A new run only: begin from these saves (starts.rs), not from power-on
+    #[arg(long)]
+    from: Option<PathBuf>,
+    /// A new run only: a quarter of its tries hold one button, a quarter draw every button at even odds
+    #[arg(long)]
+    odd_tries: bool,
+    /// A new run only: live saves at most [default: 1000000]
+    #[arg(long)]
+    saves: Option<usize>,
+}
+
+impl Beginning {
+    fn fits(&self, run: &Path) -> Result<()> {
+        let began = Reader::open(run)?.began()?;
+        let has = Settings::of(&began)?;
+        let from = self.from.as_deref().map(run::digest).transpose()?;
+        for (other, option) in [
+            (from.is_some() && from != began.from, "--from"),
+            (self.odd_tries && !has.rules.odd_tries, "--odd-tries"),
+            (self.saves.is_some_and(|saves| saves != has.budget), "--saves"),
+        ] {
+            ensure!(!other, "{} wasn't begun with this {option}, and a run keeps what it was begun with", run.display());
+        }
+        Ok(())
+    }
+}
+
 /// A game and a run of it.
 #[derive(Args)]
 struct Stored {
@@ -147,12 +171,16 @@ struct Stored {
 
 fn main() -> Result<()> {
     match Command::parse().does {
-        Does::Play { stored: Stored { known, run }, from, odd_tries, saves, frames, minutes, threads, seed } => {
+        Does::Play { stored: Stored { known, run }, beginning, frames, minutes, threads, seed } => {
+            if run.exists() {
+                beginning.fits(&run)?;
+            }
             let game = known.game()?;
+            let Beginning { from, odd_tries, saves } = beginning;
             let made = known.made(&game, from.as_deref())?;
             if !run.exists() {
                 let player = if game.position.is_none() { Some(known.player(&game, &made)?) } else { None };
-                let begun = run::begin(&run, &game.settings(player, odd_tries, saves).to_string(), &made, from.as_deref())?;
+                let begun = run::begin(&run, &game.settings(player, odd_tries, saves.unwrap_or(SAVES)).to_string(), &made, from.as_deref())?;
                 if from.is_some() {
                     println!("{begun} saves to begin from; of those at one place that hold different things only one stays, as a new run doesn't know yet what is worth holding");
                 }

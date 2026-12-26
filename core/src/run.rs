@@ -39,6 +39,12 @@ pub struct Settings {
     pub budget: usize,
 }
 
+impl Settings {
+    pub fn of(began: &Began) -> Result<Self> {
+        serde_json::from_str(&began.settings).context("the run's settings")
+    }
+}
+
 /// How far to go on this time.
 #[derive(Clone)]
 pub struct Limits {
@@ -63,8 +69,9 @@ pub struct Told {
 impl Told {
     /// console: any of the run's game.
     pub fn by(log: &Reader, console: &Console) -> Result<Self> {
-        let Began { rom, settings, clocks, first, .. } = log.began()?;
-        let settings: Settings = serde_json::from_str(&settings).context("the run's settings")?;
+        let began = log.began()?;
+        let settings = Settings::of(&began)?;
+        let Began { rom, clocks, first, .. } = began;
         let mut world = World::new(console.whole_memory(&first), &clocks, settings.budget);
         let pieces = console.memory_pieces();
         let mut waiting = Vec::new();
