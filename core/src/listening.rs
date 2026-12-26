@@ -16,6 +16,7 @@ const HUNG_CHANGES: usize = 4;
 
 /// The numbers that listening goes by (game.rs).
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Patience {
     pub idle_steps: u32,
     pub settle_steps: u32,

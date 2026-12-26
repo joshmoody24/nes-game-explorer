@@ -11,12 +11,13 @@ use explorer_core::dice::Dice;
 use explorer_core::dreams::{ask, bosses, due, Asked, Dream, Known, Learned, A_PIECE};
 use explorer_core::game::{buttons, Game, Press};
 use explorer_core::lend::{lend, takes, Deed, Lending, Thing};
-use explorer_core::log::{Id, Learnt, Packer, Reader, Record};
+use explorer_core::log::{Began, Id, Learnt, Log, Packer, Reader, Record};
 use explorer_core::place::Point;
 use explorer_core::play::{self, explore, outlived, Experience, FRAMES_PER_STEP};
 use explorer_core::player::Player;
 use explorer_core::pool;
 use explorer_core::run::{begin, go_on, Limits, Settings, Told};
+use explorer_core::show;
 use explorer_core::sign::Sign;
 use explorer_core::starts::{self, Start};
 use explorer_core::world::World;
@@ -168,7 +169,7 @@ fn lent(room: u8, done: impl Fn(&[u8]) -> bool, set: &[(usize, u8)], things: &[T
 fn dreams_tell_how_many_shots_a_door_takes_and_that_it_takes_no_kill() {
     let (kill, ammo) = (Thing { byte: 778, bits: 1, least: 1 }, Thing { byte: 775, bits: 255, least: 12 });
     let lendings = lent(5, |memory| memory[779] != 0, &[(775, 0)], &[ammo, kill]);
-    let opened: Vec<_> = lendings.iter().flat_map(|lending| &lending.did).filter(|did| matches!(did.deed, Deed::Left { byte: 779, .. })).map(|did| &did.needs).collect();
+    let opened: Vec<_> = lendings.iter().flat_map(|lending| &lending.did).filter(|did| matches!(did.deed, Deed::Left { byte: 779, .. })).map(|did| &did.took).collect();
     assert!(opened.len() > 1);
     assert_eq!(takes(&opened), [Thing { least: 5, ..ammo }]);
 }
@@ -201,7 +202,7 @@ fn a_tries_record_tells_every_room_it_came_to_and_what_it_held() {
     let path = new_run("came");
     let world = go_on(&path, &game(), &limits(3_000_000, 4)).unwrap();
     let (log, console) = (Reader::open(&path).unwrap(), game().console().unwrap());
-    let mut packer = Packer::new(&log.first().unwrap()).unwrap();
+    let mut packer = Packer::new(&log.began().unwrap().first).unwrap();
     let mut hoard = Hoard::default();
     let (mut rooms, mut found) = (Vec::new(), Vec::new());
     let (mut told_levels, mut not_kept) = (0, 0);
@@ -310,6 +311,60 @@ fn a_run_dreams_each_time_it_learns_as_much_as_its_share_allows() {
 }
 
 #[test]
+fn show_tells_the_most_of_a_byte_who_has_it_and_the_shortest_way_there() {
+    let path = new_run("show");
+    let world = go_on(&path, &game(), &limits(1_500_000, 4)).unwrap();
+    let (log, console) = (Reader::open(&path).unwrap(), game().console().unwrap());
+    let mut packer = Packer::new(&log.began().unwrap().first).unwrap();
+    let live: Vec<(u64, Id, Vec<u8>)> = world.archive.saves().map(|(id, save)| {
+        (save.visit.length, id, console.whole_memory(&packer.unpack(&log, &log.save(id).unwrap().state).unwrap()))
+    }).collect();
+    let values = |byte: usize| live.iter().map(move |(_, _, memory)| memory[byte]);
+    let byte = (0..2048).find(|&byte| {
+        let most = values(byte).max().unwrap();
+        let with = values(byte).filter(|&value| value == most).count();
+        most > 0 && with > 1 && with < live.len() && values(byte).next() != Some(most)
+    }).unwrap();
+    let most = values(byte).max().unwrap();
+    let with: Vec<(u64, u64)> = live.iter().filter(|(_, _, memory)| memory[byte] == most).map(|(length, id, _)| (*length, id.0)).collect();
+    let shortest = with.iter().min().unwrap().1;
+
+    let game = Game {
+        has: [("it".into(), Sign::Byte(byte, most, 255)), ("nothing".into(), Sign::never())].into(),
+        most: [("of it".into(), byte)].into(),
+        ..tiny()
+    };
+    let mut out = Vec::new();
+    show::write(&mut out, &log, &console, &game).unwrap();
+    let told = String::from_utf8(out).unwrap();
+    for line in [format!("live saves: {}", live.len()), format!("saves with it: {}  (save {shortest})", with.len()), "saves with nothing: 0".into(), format!("most of it: {most}  (save {shortest})")] {
+        assert!(told.lines().any(|told| told == line), "{line} is not in\n{told}");
+    }
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn a_run_with_a_setting_this_program_doesnt_know_is_refused_and_left_as_it_is() {
+    let known = new_run("known-settings");
+    let began = Reader::open(&known).unwrap().began().unwrap();
+    for place in ["", "/rules", "/rules/patience", "/rules/whereabouts"] {
+        let mut settings: serde_json::Value = serde_json::from_str(&began.settings).unwrap();
+        settings.pointer_mut(place).unwrap()["of a later program"] = true.into();
+        let path = known.with_extension("unknown");
+        let (mut log, ()) = Log::open(&path, |_| Ok((0, ()))).unwrap();
+        log.append(&Record::Began(Began { settings: settings.to_string(), ..began.clone() })).unwrap();
+        log.flush().unwrap();
+        drop(log);
+        let was = std::fs::read(&path).unwrap();
+        let Err(refused) = go_on(&path, &game(), &limits(100_000, 1)) else { panic!("{place}: gone on with") };
+        assert!(format!("{refused:#}").contains("of a later program"), "{refused:#}");
+        assert!(std::fs::read(&path).unwrap() == was);
+        std::fs::remove_file(path).unwrap();
+    }
+    std::fs::remove_file(known).unwrap();
+}
+
+#[test]
 fn a_damaged_file_is_refused() {
     let path = new_run("damaged");
     go_on(&path, &game(), &limits(100_000, 1)).unwrap();
@@ -391,7 +446,7 @@ fn one_thread_and_one_seed_play_the_same() {
         let path = new_run(name);
         go_on(&path, &game(), &limits(1_500_000, 1)).unwrap();
         let bytes = std::fs::read(&path).unwrap();
-        assert!(matches!(Reader::open(&path).unwrap().record(Id(0)).unwrap(), Record::Began { .. }));
+        assert!(matches!(Reader::open(&path).unwrap().record(Id(0)).unwrap(), Record::Began(_)));
         std::fs::remove_file(path).unwrap();
         bytes
     }).collect();
@@ -413,7 +468,7 @@ fn a_run_begins_from_the_very_states_of_its_file_and_one_that_fails_leaves_no_ru
     starts::write(&file, None, &later).unwrap();
     assert_eq!(begin(&whole, &settings(), &game(), Some(&file)).unwrap(), 5);
     let log = Reader::open(&whole).unwrap();
-    let mut packer = Packer::new(&log.first().unwrap()).unwrap();
+    let mut packer = Packer::new(&log.began().unwrap().first).unwrap();
     let (mut begun, mut positions) = (Vec::new(), Vec::new());
     log.replay(|_, record| {
         if let Record::Save(save) = record {

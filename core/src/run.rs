@@ -1,11 +1,13 @@
 //! A run: threads choose saves and play tries from them, round after round; between rounds the run learns what is worth holding, and dreams.
 #![forbid(unsafe_code)]
+use std::fs::File;
+use std::io::{BufRead, BufReader};
 use std::ops::Range;
 use std::path::Path;
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
-use anyhow::{bail, ensure, Context, Result};
+use anyhow::{ensure, Context, Result};
 use rustc_hash::FxHashSet;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -18,7 +20,7 @@ use crate::dreams::{self, Dream, A_PIECE};
 use crate::goals;
 use crate::keep::Visit;
 use crate::lend::{self, Did};
-use crate::log::{Id, Learnt, Log, Packed, Packer, Reader, Record, SaveRecord, Tried};
+use crate::log::{Began, Id, Learnt, Log, Packed, Packer, Reader, Record, SaveRecord, Tried, FORMAT};
 use crate::place::{sprite_look, Point};
 use crate::play::{explore, Find, Learned, Rules, Segment, Start, FRAMES_PER_STEP};
 use crate::pool::{Game, Player, Pool};
@@ -34,6 +36,7 @@ const DREAMS: u64 = 2; // so many frames played pay for one dreamt
 
 /// What a run goes by all its life; its log holds them.
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Settings {
     pub rules: Rules,
     /// (buttons, frames) from power-on to where play begins
@@ -42,6 +45,12 @@ pub struct Settings {
     pub budget: usize,
     /// Lend wins, and go where they do something new (goals.rs)
     pub goals: bool,
+}
+
+impl Settings {
+    pub fn of(began: &Began) -> Result<Self> {
+        serde_json::from_str(&began.settings).context("the run's settings")
+    }
 }
 
 /// How far to go on this time.
@@ -68,8 +77,9 @@ pub struct Told {
 impl Told {
     /// console: any of the run's game.
     pub fn by(log: &Reader, console: &Console) -> Result<Self> {
-        let Record::Began { rom, settings, clocks, first } = log.record(Id(0)).context("the file holds no run")? else { bail!("the file's first record isn't a run's") };
-        let settings: Settings = serde_json::from_str(&settings).context("the run's settings")?;
+        let began = log.began()?;
+        let settings = Settings::of(&began)?;
+        let Began { rom, clocks, first, .. } = began;
         let mut world = World::new(console.whole_memory(&first), &clocks, settings.budget);
         let pieces = console.memory_pieces();
         let mut waiting = Vec::new();
@@ -108,8 +118,15 @@ fn memories(log: &Reader, first: &[u8], pieces: &[Range<usize>; 2], records: &[(
     }).map(|parts| parts.into_iter().flatten().collect())
 }
 
-fn digest(rom: &Path) -> Result<String> {
-    Ok(Sha256::digest(std::fs::read(rom).with_context(|| format!("{}", rom.display()))?).iter().map(|byte| format!("{byte:02x}")).collect())
+pub fn digest(file: &Path) -> Result<String> {
+    let mut read = BufReader::new(File::open(file).with_context(|| format!("{}", file.display()))?);
+    let mut digest = Sha256::new();
+    while let part @ [_, ..] = read.fill_buf()? {
+        digest.update(part);
+        let length = part.len();
+        read.consume(length);
+    }
+    Ok(digest.finalize().iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
 /// Writes a new run's first records: settings as JSON, and the saves it begins from, starts' or the one where play begins; and says how many.
@@ -126,6 +143,7 @@ pub fn begin(path: &Path, settings: &str, game: &Game, starts: Option<&Path>) ->
         std::fs::remove_file(&unfinished)?;
     }
     let (mut log, reader) = Log::open(&unfinished, |reader| Ok((0, reader.clone())))?;
+    let from = starts.map(digest).transpose()?;
     let (learnt, starts): (Option<Learnt>, Box<dyn Iterator<Item = Result<starts::Start>>>) = match starts {
         None => (None, Box::new(std::iter::once(Ok(starts::Start { name: "power-on".into(), state: first.clone(), position: None, held: Vec::new(), length: 0 })))),
         Some(file) => {
@@ -135,7 +153,8 @@ pub fn begin(path: &Path, settings: &str, game: &Game, starts: Option<&Path>) ->
     };
     // Under its own name only once it is whole: a run begun by half would be gone on with.
     let mut world = World::new(console.whole_memory(&first), &clocks, budget);
-    log.append(&Record::Began { rom: digest(&game.rom)?, settings: settings.into(), clocks, first: first.clone() })?;
+    let began = Began { format: FORMAT, rom: digest(&game.rom)?, settings: settings.into(), from, clocks, first: first.clone() };
+    log.append(&Record::Began(began))?;
     if let Some(learnt) = learnt {
         ensure!(learnt.tally.is_of(console.whole_memory(&first).len()), "what the starts' run had learnt is of another game's memory");
         let learnt = Record::Learnt(learnt);
@@ -336,9 +355,8 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
         dream(&pool, &rules, &log, &run, &mut dice)?;
     }
     println!("{}", run.read().expect("a thread died").line());
-    drop(pool);
-    let run = run.read().expect("a thread died");
-    Ok(run.world.clone())
+    let run = Arc::into_inner(run).expect("what the threads were given is free once they told").into_inner();
+    Ok(run.expect("a thread died").world)
 }
 
 /// Learns anew what is worth holding, and reads from every save how much of it that has.
@@ -414,7 +432,7 @@ fn lend(pool: &Pool, rules: &Arc<Rules>, log: &Reader, run: &Arc<RwLock<Run>>, d
             dice.shuffle(&mut saves);
             saves.truncate(LENT_TO);
             let saves: Vec<(Id, Point)> = saves.into_iter().map(|id| (id, world.archive.get(id).expect("in the room").position)).collect();
-            let did: Vec<Did> = world.goals.iter().filter(|goal| goal.room == room).flat_map(|goal| goal.needs.iter().map(|needs| Did { deed: goal.deed, needs: needs.clone() })).collect();
+            let did: Vec<Did> = world.goals.iter().filter(|goal| goal.room == room).flat_map(|goal| goal.took.iter().map(|took| Did { deed: goal.deed, took: took.clone() })).collect();
             (room, world.archive.played[&room], saves, did, dice.throw() as i64)
         }).filter(|(_, _, saves, ..)| !saves.is_empty()).collect();
         let stood_in = world.archive.saves().filter_map(|(_, save)| save.place.room());

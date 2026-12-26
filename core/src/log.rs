@@ -87,8 +87,8 @@ pub struct Learnt {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Record {
-    /// The file's first. settings: run::Settings as JSON; clocks: bytes that change while nobody plays; first: the state where play begins (Packer)
-    Began { rom: String, settings: String, clocks: Vec<u32>, first: Vec<u8> },
+    /// The file's first
+    Began(Began),
     Save(SaveRecord),
     /// After the saves it found
     Tried(Tried),
@@ -98,6 +98,38 @@ pub enum Record {
     /// Before the first save
     Learnt(Learnt),
     Lent(Vec<Lending>),
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Began {
+    /// FORMAT, always
+    pub format: u32,
+    pub rom: String,
+    /// run::Settings as JSON
+    pub settings: String,
+    /// The digest of the file of starts it began from
+    pub from: Option<String>,
+    /// Bytes that change while nobody plays
+    pub clocks: Vec<u32>,
+    /// The state where play begins (Packer)
+    pub first: Vec<u8>,
+}
+
+/// Raised with every change to what the records hold or mean (a test below holds what they hold): a program goes on only with files it would have written.
+/// So Began stays the first kind of Record, and its format the first thing in it.
+pub const FORMAT: u32 = 2;
+
+fn unpacked(bytes: &[u8]) -> Result<Record> {
+    if let Ok(((0, format), _)) = postcard::take_from_bytes::<(u32, u32)>(bytes) {
+        ensure!(
+            format == FORMAT,
+            "the file's format is {format} and this program's is {FORMAT}; go on with the program that began it, or one whose core/src/log.rs has \
+            the file's FORMAT (64: from before Dec 26, 2026, when files had none)"
+        );
+    }
+    let (record, left) = postcard::take_from_bytes(bytes)?;
+    ensure!(left.is_empty(), "a record holds more than this program knows of: another program wrote it");
+    Ok(record)
 }
 
 const LEVEL: i32 = 1; // of zstd
@@ -134,7 +166,7 @@ impl Head {
 
     fn open(&self, body: &[u8], at: u64) -> Result<Record> {
         ensure!(sum(body) == self.sum, "the record at {at} is damaged");
-        Ok(postcard::from_bytes(&zstd::bulk::decompress(body, self.unpacked as usize)?)?)
+        unpacked(&zstd::bulk::decompress(body, self.unpacked as usize)?).with_context(|| format!("the record at {at}"))
     }
 }
 
@@ -168,10 +200,9 @@ impl Reader {
         Ok(self.save(start)?.state.key.or(Some(start)))
     }
 
-    /// The state where play begins.
-    pub fn first(&self) -> Result<Vec<u8>> {
-        match self.record(Id(0)).context("the file holds no run")? {
-            Record::Began { first, .. } => Ok(first),
+    pub fn began(&self) -> Result<Began> {
+        match self.record(Id(0)).context("no run can be read from the file")? {
+            Record::Began(began) => Ok(began),
             _ => bail!("the file's first record isn't a run's"),
         }
     }
@@ -242,9 +273,12 @@ impl Log {
     }
 
     pub fn append(&mut self, record: &Record) -> Result<Id> {
+        self.append_bytes(&postcard::to_stdvec(record)?)
+    }
+
+    fn append_bytes(&mut self, unpacked: &[u8]) -> Result<Id> {
         let at = Id(self.end + self.waiting.len() as u64);
-        let unpacked = postcard::to_stdvec(record)?;
-        let body = zstd::bulk::compress(&unpacked, LEVEL)?;
+        let body = zstd::bulk::compress(unpacked, LEVEL)?;
         let head = Head { length: u32::try_from(body.len())?, unpacked: u32::try_from(unpacked.len())?, sum: sum(&body) };
         self.waiting.extend(head.written());
         self.waiting.extend(body);
@@ -320,5 +354,68 @@ impl Packer {
             self.key = Some(Key { id, pack: Compressor::with_dictionary(LEVEL, &state)?, unpack: Decompressor::with_dictionary(&state)? });
         }
         Ok(self.key.as_mut().expect("set above"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::counts::{Entry, Kind};
+    use crate::dreams::Found;
+    use crate::lend::{Deed, Did, Thing};
+
+    #[test]
+    fn records_hold_what_this_format_says() {
+        let save = |place, key| Record::Save(SaveRecord {
+            parent: Id(300), presses: vec![1, 2], length: 3, place, position: [4, 5], look: 6, held: vec![7, 8], style: vec![9, 10], state: Packed { key, bytes: vec![11, 12] },
+        });
+        let kinds = [Kind::Item, Kind::Unsure, Kind::Supply, Kind::Proven];
+        let mut evidence = Evidence::default();
+        evidence.add(13, &[[1, -2, 3, 0, 0, 0, 0, 4]], 14);
+        let mut tally = Tally::new(vec![72]);
+        tally.count(&[73], &[74], [75, 76]);
+        let records = [
+            Record::Began(Began { format: FORMAT, rom: "rom".into(), settings: "settings".into(), from: Some("from".into()), clocks: vec![15, 16], first: vec![17, 18] }),
+            save(Place::Beaten, None),
+            save(Place::Scroll { room: [19, 20], cell: [21, 22], health: Some((23, 24)) }, Some(Id(25))),
+            Record::Tried(Tried {
+                start: Id(26), for_a_goal: true, frames: 27, died: true, anchors: vec![(28, None), (29, Some([30, 31]))], acquired: vec![(32, 33)], in_play: vec![34],
+                reached: vec!["reached".into()], new_rooms: vec![[35, 36]], came: vec![Arrival { room: 37, levels: vec![38, 39] }],
+            }),
+            Record::Hoard { hoard: Hoard((40..).zip(kinds).map(|(byte, kind)| Entry { byte, mask: 44, kind }).collect()), held: Some(vec![vec![45, 46]]), evidence: evidence.clone() },
+            Record::Dreamt(vec![Dream { room: [47, 48], played: 49, found: vec![Found { byte: 50, marks: vec![(51, 52, 53)], wins: 54, tries: 55 }], frames: 56 }]),
+            Record::Learnt(Learnt { tally, pickups: Pickups::new(&[57]), evidence, dreams: Vec::new(), made: 58 }),
+            Record::Lent(vec![Lending {
+                room: [59, 60], played: 61, tries: 62, frames: 63,
+                did: vec![Did { deed: Deed::Left { byte: 64, bit: 65, now: 66 }, took: vec![Thing { byte: 67, bits: 68, least: 69 }] }, Did { deed: Deed::Came([70, 71]), took: Vec::new() }],
+            }]),
+        ];
+        assert_eq!(sum(&postcard::to_stdvec(&records).unwrap()), 1123708430, "records changed, so files from before can't be read: raise FORMAT, and then put this number here");
+    }
+
+    #[test]
+    fn a_file_of_another_program_is_refused_and_left_as_it_is() {
+        let began = |format| Record::Began(Began { format, rom: "f".repeat(64), settings: "{}".into(), from: None, clocks: vec![1], first: vec![2; 9] });
+        let tried = Record::Tried(Tried { came: vec![Arrival { room: 300, levels: vec![5] }], ..Tried::default() });
+        let bytes = |record: &Record| postcard::to_stdvec(record).unwrap();
+        let longer = |record: &Record| [bytes(record), vec![0]].concat();
+        // Before files had a number, the digest of the ROM came first.
+        let old = bytes(&began(FORMAT)).into_iter().enumerate().filter(|&(at, _)| at != 1).map(|(_, byte)| byte).collect();
+        let told = |records: [Vec<u8>; 2]| {
+            let path = tempfile::NamedTempFile::new().unwrap().into_temp_path();
+            let (mut log, ()) = Log::open(&path, |_| Ok((0, ()))).unwrap();
+            records.iter().for_each(|record| { log.append_bytes(record).unwrap(); });
+            log.flush().unwrap();
+            drop(log);
+            let was = std::fs::read(&path).unwrap();
+            let opened = Log::open(&path, |reader| Ok((reader.replay(|_, _| Ok(()))?, ())));
+            assert!(std::fs::read(&path).unwrap() == was);
+            opened.map_or_else(|error| format!("{error:#}"), |_| "read".into())
+        };
+        assert_eq!(told([bytes(&began(FORMAT)), bytes(&tried)]), "read");
+        assert!(told([bytes(&began(FORMAT)), longer(&tried)]).contains("holds more"));
+        assert!(told([longer(&began(FORMAT)), bytes(&tried)]).contains("holds more"));
+        assert!(told([bytes(&began(FORMAT + 1)), bytes(&tried)]).contains(&format!("the file's format is {}", FORMAT + 1)));
+        assert!(told([old, bytes(&tried)]).contains("the file's format is 64"));
     }
 }

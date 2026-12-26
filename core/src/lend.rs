@@ -47,7 +47,7 @@ pub enum Deed {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Did {
     pub deed: Deed,
-    pub needs: Vec<Thing>,
+    pub took: Vec<Thing>,
 }
 
 /// One room where things were lent once.
@@ -63,7 +63,7 @@ pub struct Lending {
 /// What most of these dreams took, and the least of it that one did with. Most, for a door may already stand open for one save.
 pub fn takes(dreams: &[&Vec<Thing>]) -> Vec<Thing> {
     let mut least: BTreeMap<(usize, u8), Vec<u8>> = BTreeMap::new();
-    dreams.iter().flat_map(|needs| needs.iter()).for_each(|thing| least.entry((thing.byte, thing.bits)).or_default().push(thing.least));
+    dreams.iter().flat_map(|took| took.iter()).for_each(|thing| least.entry((thing.byte, thing.bits)).or_default().push(thing.least));
     let most = least.into_iter().filter(|(_, amounts)| 2 * amounts.len() > dreams.len());
     most.map(|((byte, bits), amounts)| Thing { byte, bits, least: amounts.into_iter().min().unwrap_or(0) }).collect()
 }
@@ -75,7 +75,7 @@ pub fn surely(times: usize) -> f64 {
 
 /// Whether she did it often enough with nothing of note to ask no more what it takes.
 fn is_free(dreams: &[&Vec<Thing>]) -> bool {
-    let free = dreams.iter().filter(|needs| needs.is_empty()).count();
+    let free = dreams.iter().filter(|took| took.is_empty()).count();
     surely(free) > (dreams.len() - free) as f64
 }
 
@@ -126,17 +126,17 @@ impl Lender<'_> {
         }
         let mut scene = Scene { state, position, seed: dice.throw() as i64, lent, done: BTreeMap::new() };
         for deed in self.deeds(&scene, None)? {
-            if !is_free(&self.did.iter().filter(|did| did.deed == deed).map(|did| &did.needs).collect::<Vec<_>>()) {
-                let needs = self.needs(&mut scene, &memory, deed)?;
-                self.did.push(Did { deed, needs });
+            if !is_free(&self.did.iter().filter(|did| did.deed == deed).map(|did| &did.took).collect::<Vec<_>>()) {
+                let took = self.took(&mut scene, &memory, deed)?;
+                self.did.push(Did { deed, took });
             }
         }
         self.tries += 1;
         Some(())
     }
 
-    fn needs(&mut self, scene: &mut Scene, memory: &[u8], deed: Deed) -> Option<Vec<Thing>> {
-        let mut needs = Vec::new();
+    fn took(&mut self, scene: &mut Scene, memory: &[u8], deed: Deed) -> Option<Vec<Thing>> {
+        let mut took = Vec::new();
         for &thing in self.things {
             let had = scene.lent.get(&thing.byte).copied().unwrap_or(memory[thing.byte]);
             if thing.is_amount() {
@@ -146,13 +146,13 @@ impl Lender<'_> {
                         let half = fails + (works - fails) / 2;
                         *if self.does(scene, thing.byte, half, deed)? { &mut works } else { &mut fails } = half;
                     }
-                    needs.push(Thing { least: works, ..thing });
+                    took.push(Thing { least: works, ..thing });
                 }
             } else if thing.is_in(had) && !self.does(scene, thing.byte, had & !thing.bits, deed)? {
-                needs.push(thing);
+                took.push(thing);
             }
         }
-        Some(needs)
+        Some(took)
     }
 
     fn does(&mut self, scene: &mut Scene, byte: usize, value: u8, deed: Deed) -> Option<bool> {

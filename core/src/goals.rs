@@ -27,7 +27,7 @@ pub struct Goal {
     pub room: Point,
     pub deed: Deed,
     /// What each dream took that did it
-    pub needs: Vec<Vec<Thing>>,
+    pub took: Vec<Vec<Thing>>,
     /// The kills of those who did it in play
     done_by: BTreeSet<Wins>,
 }
@@ -35,7 +35,7 @@ pub struct Goal {
 impl Goal {
     /// Nothing: then she needs no goal for it, only tries.
     pub fn takes(&self) -> Vec<Thing> {
-        lend::takes(&self.needs.iter().collect::<Vec<_>>())
+        lend::takes(&self.took.iter().collect::<Vec<_>>())
     }
 
     /// before: the memory of the save that a try began from: doing it can use a kill up, as his raised statue clears Kraid's.
@@ -55,8 +55,8 @@ impl Goal {
 pub fn dreamt(goals: &mut Vec<Goal>, lending: &Lending) {
     for did in &lending.did {
         match goals.iter_mut().find(|goal| (goal.room, goal.deed) == (lending.room, did.deed)) {
-            Some(goal) => goal.needs.push(did.needs.clone()),
-            None => goals.push(Goal { room: lending.room, deed: did.deed, needs: vec![did.needs.clone()], done_by: BTreeSet::new() }),
+            Some(goal) => goal.took.push(did.took.clone()),
+            None => goals.push(Goal { room: lending.room, deed: did.deed, took: vec![did.took.clone()], done_by: BTreeSet::new() }),
         }
     }
 }
@@ -66,7 +66,7 @@ pub fn told(world: &World) -> Vec<String> {
     let thing = |thing: Thing| if thing.is_amount() { format!("{} from {}", thing.byte, thing.least) } else { format!("{}&{}", thing.byte, thing.bits) };
     let took = |goal: &Goal| goal.takes().into_iter().map(thing).collect::<Vec<_>>().join(" ");
     let goals = world.goals.iter().filter(|goal| !goal.takes().is_empty());
-    goals.map(|goal| format!("{:?} at {},{} takes {}, by {} dreams", goal.deed, goal.room[0], goal.room[1], took(goal), goal.needs.len())).collect()
+    goals.map(|goal| format!("{:?} at {},{} takes {}, by {} dreams", goal.deed, goal.room[0], goal.room[1], took(goal), goal.took.len())).collect()
 }
 
 /// What a byte of a save's memory held, as far as its entries tell.
@@ -120,15 +120,15 @@ struct Known<'a> {
 impl Known<'_> {
     /// Dreams that did it with no more than this, of all asked there.
     fn chance(&self, goal: &Goal, holds: &Holds) -> f64 {
-        let times = goal.needs.iter().filter(|needs| needs.iter().all(|thing| has(holds, thing))).count();
+        let times = goal.took.iter().filter(|took| took.iter().all(|thing| has(holds, thing))).count();
         surely(times) / f64::from(self.tries[&goal.room].max(1))
     }
 
     /// The cheapest way for who holds this to do it: go as she is, or first fetch what one of the dreams took. She plays again from where she stands, so what
     /// she fetches is paid for once, a try as often as it takes.
     fn way(&self, goal: &Goal, holds: &Holds) -> Option<Way> {
-        std::iter::once(&Vec::new()).chain(&goal.needs).filter_map(|needs| {
-            let lacked = needs.iter().filter(|thing| !has(holds, thing));
+        std::iter::once(&Vec::new()).chain(&goal.took).filter_map(|took| {
+            let lacked = took.iter().filter(|thing| !has(holds, thing));
             let fetched = lacked.clone().map(|thing| self.fetch(thing, holds)).collect::<Option<Vec<Way>>>()?;
             let effort: f64 = fetched.iter().map(|(price, _)| price).sum();
             let mut then = holds.clone();
@@ -163,7 +163,7 @@ pub fn parties(world: &World, weights: &[u64]) -> Vec<Vec<(Id, u64)>> {
     let (hoard, kills, known) = (&world.archive.hoard, kills(world), Known { world, tries: lend::tries(&world.lendings) });
     let mut matters: BTreeMap<usize, (u8, BTreeSet<u8>)> = BTreeMap::new();
     kills.iter().for_each(|&(byte, bit)| matters.entry(byte).or_default().0 |= bit);
-    for thing in world.goals.iter().flat_map(|goal| goal.needs.iter().flatten()) {
+    for thing in world.goals.iter().flat_map(|goal| goal.took.iter().flatten()) {
         let (bits, amounts) = matters.entry(thing.byte).or_default();
         if thing.is_amount() { amounts.insert(thing.least); } else { *bits |= thing.bits; }
     }
@@ -248,7 +248,7 @@ mod tests {
             let visit = Visit { held: world.archive.hoard.held(memory), length: 1 };
             world.archive.offer(Id(id), Save { place, visit, parent: Id(0), position: [0, 0], look: 0, style: Vec::new(), at: 0, tries: 0, found: 0, ground: Id(id) });
         }
-        let did = dreams.iter().map(|(deed, needs)| Did { deed: *deed, needs: needs.clone() }).collect();
+        let did = dreams.iter().map(|(deed, took)| Did { deed: *deed, took: took.clone() }).collect();
         let lending = Lending { room: STATUES, played: 0, tries, did, frames: 0 };
         dreamt(&mut world.goals, &lending);
         world.lendings = vec![lending];
@@ -322,7 +322,7 @@ mod tests {
     #[test]
     fn a_mark_made_in_play_stays_a_goal_for_who_has_killed_more() {
         let raise = Deed::Left { byte: 0, bit: 128, now: 128 };
-        let mut goal = Goal { room: STATUES, deed: raise, needs: Vec::new(), done_by: BTreeSet::new() };
+        let mut goal = Goal { room: STATUES, deed: raise, took: Vec::new(), done_by: BTreeSet::new() };
         let kills = Wins::from([(0, 1), (1, 2)]);
         let (alone, both) = (Wins::from([(0, 1)]), kills.clone());
         goal.see(&kills, &[128, 2], &[128, 2]);
