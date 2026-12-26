@@ -23,6 +23,8 @@ pub enum Place {
     Beaten,
     /// health: in a boss's room, the byte that holds his and how much is left
     Scroll { room: Point, cell: Point, health: Option<(usize, u8)> },
+    /// A run's first save's, which no try makes: the player's bytes stand beside the camera's cell (explorers.place_of_state)
+    First { room: Point, cell: Point, player: Point },
 }
 
 impl Place {
@@ -32,13 +34,14 @@ impl Place {
             Place::Beaten => "('beaten',)".into(),
             Place::Scroll { room: [a, b], cell: [c, d], health: None } => format!("('scroll', {a}, {b}, {c}, {d})"),
             Place::Scroll { room: [a, b], cell: [c, d], health: Some((byte, left)) } => format!("('scroll', {a}, {b}, {c}, {d}, ({byte}, {left}))"),
+            Place::First { room: [a, b], cell: [c, d], player: [e, f] } => format!("('scroll', {a}, {b}, {c}, {d}, {e}, {f})"),
         }
     }
 
     pub fn room(&self) -> Option<Point> {
         match self {
             Place::Beaten => None,
-            Place::Scroll { room, .. } => Some(*room),
+            Place::Scroll { room, .. } | Place::First { room, .. } => Some(*room),
         }
     }
 }
@@ -49,6 +52,7 @@ impl Serialize for Place {
             Place::Beaten => json!(["beaten"]),
             Place::Scroll { room, cell, health: None } => json!(["scroll", room[0], room[1], cell[0], cell[1]]),
             Place::Scroll { room, cell, health } => json!(["scroll", room[0], room[1], cell[0], cell[1], health]),
+            Place::First { room, cell, player } => json!(["scroll", room[0], room[1], cell[0], cell[1], player[0], player[1]]),
         }
         .serialize(to)
     }
@@ -64,6 +68,7 @@ impl<'de> Deserialize<'de> for Place {
                 let health = parts.get(5).map(|pair| serde_json::from_value(pair.clone())).transpose().ok()?;
                 Some(Place::Scroll { room: [number(1)?, number(2)?], cell: [number(3)?, number(4)?], health })
             }
+            ("scroll", 7) => Some(Place::First { room: [number(1)?, number(2)?], cell: [number(3)?, number(4)?], player: [number(5)?, number(6)?] }),
             _ => None,
         };
         read().ok_or_else(|| serde::de::Error::custom(format!("not a place the core knows: {parts:?}")))
@@ -111,7 +116,7 @@ impl Whereabouts {
 pub fn position_of(place: &Place, scroll: Point) -> Point {
     match place {
         Place::Beaten => scroll,
-        Place::Scroll { cell, .. } => [0, 1].map(|k| cell[k] * BLOCK + scroll[k] % BLOCK),
+        Place::Scroll { cell, .. } | Place::First { cell, .. } => [0, 1].map(|k| cell[k] * BLOCK + scroll[k] % BLOCK),
     }
 }
 

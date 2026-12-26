@@ -29,9 +29,7 @@ pub struct Rules {
     repeat_spread: f64,
     long_try_share: f64,
     long_try_factor: usize,
-    #[serde(flatten)]
     patience: Patience,
-    #[serde(flatten)]
     whereabouts: Whereabouts,
     game_over: Sign,
     milestones: Vec<(String, Sign)>,

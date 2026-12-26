@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 use std::io::{BufRead, Write};
 use std::path::PathBuf;
+use std::time::Instant;
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
@@ -45,6 +46,8 @@ struct Reply<'a> {
     presses: usize,
     watched: usize,
     state_size: usize,
+    /// What the try alone took, without the telling
+    seconds: f64,
 }
 
 pub fn serve(mut tasks: impl BufRead, mut segments: impl Write) -> Result<()> {
@@ -70,8 +73,10 @@ pub fn serve(mut tasks: impl BufRead, mut segments: impl Write) -> Result<()> {
         experience.anchors.extend(task.anchors);
         let mut recorded = task.draws.map(|draws| Draws::Recorded(draws.into()));
         let dice = recorded.as_mut().unwrap_or(&mut dice);
+        let begun = Instant::now();
         let segment = explore(&mut console, &settings.rules, &known, &mut experience, &task.hoard, &task.skills, &task.start, &state, dice)?;
-        let reply = Reply { segment: &segment, presses: segment.presses.len(), watched: segment.watched.len(), state_size: state.len() };
+        let seconds = begun.elapsed().as_secs_f64();
+        let reply = Reply { seconds, segment: &segment, presses: segment.presses.len(), watched: segment.watched.len(), state_size: state.len() };
         serde_json::to_writer(&mut segments, &reply)?;
         segments.write_all(b"\n")?;
         let states = segment.finds.iter().flat_map(|(_, finds)| finds).map(|find| &find.state).chain(segment.milestones.iter().map(|reached| &reached.state));

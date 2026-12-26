@@ -22,8 +22,9 @@ from controls import actions
 from places import read_parts
 
 GAME = explorers.GAME
-OF_THE_GAME = ("repeat_probability", "repeat_spread", "long_try_share", "long_try_factor", "idle_steps", "settle_steps", "quiet_changes", "frozen_diff", "frozen_steps", "listen_every",
-               "listen_steps", "long_freeze", "rise_steps", "beaten_steps", "start_every", "cut")
+BUTTONS = ("repeat_probability", "repeat_spread", "long_try_share", "long_try_factor")
+PATIENCE = ("idle_steps", "settle_steps", "quiet_changes", "frozen_diff", "frozen_steps", "listen_every",
+               "listen_steps", "long_freeze", "rise_steps", "beaten_steps", "start_every")
 
 
 def rules(settings):
@@ -31,10 +32,13 @@ def rules(settings):
     if GAME.console is not nes or (GAME.place, GAME.holdings, GAME.copy_kind) != (nes.place, nes.holdings, nes.copy_kind) or GAME.style_mutation != 0.3:
         raise SystemExit("the core in Rust plays NES games by nes.py's places, holdings and copies, and habits that change by 0.3 (dice.rs)")
     model = game_position.read(settings.game_position)
-    return {name: getattr(GAME, name) for name in OF_THE_GAME} | {
-        "presses": actions(True), "odd_tries": settings.odd_tries, "cell": int(nes.BLOCK * settings.place_grain), "position": model and dataclasses.asdict(model),
+    of_the_game = lambda names: {name: getattr(GAME, name) for name in names}
+    whereabouts = of_the_game(("cut", "settle_steps")) | {
+        "cell": int(nes.BLOCK * settings.place_grain), "position": model and dataclasses.asdict(model),
         "player": nes.player_indices(settings.player_bytes), "y_on_screen": bool(settings.player_y_screen), "x_scrolled": bool(settings.player_x_scrolled),
-        "bosses": [{"room": boss.room[1:], "health": boss.health, "death": boss.death} for boss in settings.bosses],
+        "bosses": [{"room": boss.room[1:], "health": boss.health, "death": boss.death} for boss in settings.bosses]}
+    return of_the_game(BUTTONS) | {
+        "presses": actions(True), "odd_tries": settings.odd_tries, "patience": of_the_game(PATIENCE), "whereabouts": whereabouts,
         "game_over": signs.table(GAME.game_over), "milestones": [(name, signs.table(sign)) for name, sign in GAME.milestones.items()], "watched": GAME.watched}
 
 
@@ -54,6 +58,7 @@ class Core:
     def __init__(self, settings, seeds):
         core, rom = os.environ["QUICKNES_CORE"], GAME.rom
         pieces = translated.file_of(rom, core)
+        self.seconds = 0  # that its tries took, without the telling
         self._program = subprocess.Popen([os.environ["EXPLORER"], "tries"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         self._tell({"core": core, "rom": os.path.realpath(rom), "pieces": str(pieces) if translated.is_whole(pieces) else None, "seeds": seeds, "rules": rules(settings)})
 
@@ -74,6 +79,7 @@ class Core:
 
     def _segment(self, told, start, hoard_list):
         read, size = self._program.stdout.read, told["state_size"]
+        self.seconds += told["seconds"]
         presses, watched, last = read(told["presses"]), read(told["watched"]), read(size)
         finds = [((read_parts(place), 0), (read(size), find["length"], tuple(find["held"]), tuple(find["position"]), find["look"])) for place, kept in told["finds"] for find in kept]
         ranges = {}

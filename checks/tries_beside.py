@@ -79,7 +79,7 @@ class Beside:
     def __init__(self, connection, settings, index):
         self._connection, self._index, self._settings = connection, index, settings
         self._tasks, self._core = deque(), tries.Core(settings, [0])
-        self.recorder, self._count, self._seconds, self._finds = None, 0, 0, 0
+        self.recorder, self._count, self._seconds, self._finds, self.python = None, 0, 0, 0, 0
 
     def recv(self):
         task = self._connection.recv()
@@ -98,7 +98,7 @@ class Beside:
             os._exit(1)
         if self._count % 100 == 0 and "TRIES_TOLD" in os.environ:
             with open(os.environ["TRIES_TOLD"], "a") as file:
-                print(json.dumps({"worker": self._index, "same": self._count, "finds": self._finds, "rust seconds": round(self._seconds, 1)}), file=file)
+                print(json.dumps({"worker": self._index, "same": self._count, "finds": self._finds, "seconds, turn by turn": {"Python": round(self.python, 2), "Rust": round(self._core.seconds, 2), "Rust with the telling": round(self._seconds, 2)}}), file=file)
         self._connection.send(segment)
 
 
@@ -108,5 +108,12 @@ def worker(connection, settings, seed, index):
     def recorded(*seeds):
         beside.recorder = Recorder(made(*seeds))
         return beside.recorder
-    explorers.np.random.default_rng = recorded
+    explorers.np.random.default_rng, played = recorded, explorers.explore
+
+    def timed(*task):
+        begun = time.perf_counter()
+        segment = played(*task)
+        beside.python += time.perf_counter() - begun
+        return segment
+    explorers.explore = timed
     explorers.worker(beside, settings, seed, index)
