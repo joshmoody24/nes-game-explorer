@@ -3,6 +3,7 @@ What go_explore writes to the facts (facts.py) as a chunk goes: its saves, tries
 anchors, gathered in memory (the big tables packed every BLOCK_ROWS rows: as Python rows they were 3 GB of a 4 h fork's
 5) and written in one transaction when the chunk ends, so a chunk that crashes leaves no facts behind and its redo starts clean. Frames, tries and save rows carry on from where the run's facts left off.
 """
+import json
 import os
 import pickle
 import zlib
