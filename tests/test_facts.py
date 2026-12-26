@@ -12,6 +12,7 @@ import pytest
 
 import facts
 import go_explore
+import keep
 import states
 import suite_fork
 import wall
@@ -59,7 +60,7 @@ def test_a_chain_replays_exactly(chain):
     live = {row for row, in connection.execute("SELECT row FROM saves WHERE row NOT IN (SELECT row FROM retirements)")}
     assert live == {row for row, in connection.execute("SELECT row FROM states")}
     assert connection.execute("SELECT count(*) FROM runs").fetchone()[0] == 1
-    assert connection.execute("SELECT chunk, core FROM chunk_codes ORDER BY chunk").fetchall() == [(0, os.environ["QUICKNES_CORE"]), (1, os.environ["QUICKNES_CORE"])]
+    assert connection.execute("SELECT chunk, core, keep_rule FROM chunk_codes ORDER BY chunk").fetchall() == [(chunk, os.environ["QUICKNES_CORE"], keep.RULE) for chunk in (0, 1)]
 
 
 def test_a_run_notes_its_players_bytes_beside_run_pys_settings(chain):

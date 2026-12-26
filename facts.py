@@ -40,7 +40,7 @@ acquisitions  a byte's value new beside everything its worker had seen and the r
               exactly that value (row) and the run's frames then.
 chunk_codes   what each of a run's chunks ran on: the code (git SHA, short before Dec 25, run.py), the emulator core (its file, whose
               nix store path names the build; journal.py) and keep_rule, how its saves were kept (keep.py; NULL: by the rule
-              in the run's policy). Only a fork by copy (fork.py) has chunks of different rules.
+              in the run's policy). A run with a chunk of another rule than the code's is refused (refuse_older).
 skills        what spends a proven supply (byte), each time that changed (skills.py; learned_skills.py; empty: nothing does; NULL: not known), with --learn-skills.
 dreams        with --dream, a room asked at a chunk's start which byte set low lets somebody win (weak.py): tried, the run's tries begun there until then;
               found, what won and the marks it left (dreamt.Dream); frames, what asking took, which the run's frame counts include.

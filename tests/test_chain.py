@@ -11,7 +11,11 @@ import pytest
 import explorers
 import go_explore
 import facts
+import fork
+import held
 import hoard
+import keep
+import wall
 from finds import Taken
 
 
@@ -478,20 +482,28 @@ def test_a_run_pinned_before_the_dec_18_choice_cleanup_resumes_with_the_deleted_
     go_explore.pin_policy(connection, run, policy)
 
 
-@pytest.mark.parametrize("rule", ["healthiest of nested items", "healthiest of nested items, progress before supplies"])
-def test_a_run_kept_by_another_rule_is_refused_wherever_its_saves_would_be_read(tmp_path, rule):
+OLD_RULE = "healthiest of nested items"
+
+
+@pytest.mark.parametrize("rule, chunk_rule", [(OLD_RULE, None), (OLD_RULE, OLD_RULE), (keep.RULE, OLD_RULE)])
+def test_an_older_run_is_refused_wherever_its_saves_would_be_read(tmp_path, rule, chunk_rule):
     connection = facts.connect(tmp_path / "facts.sqlite")
     run = facts.new_run(connection, "test")
-    facts.update_run(connection, run, policy=json.dumps(go_explore.as_noted(all_off()) | {"keep_rule": rule}))
+    facts.update_run(connection, run, policy=json.dumps(go_explore.as_noted(all_off()) | {"keep_rule": rule}), settings=dict.fromkeys(go_explore.PLAYER, ""))
     with connection:
         facts.append(connection, "saves", {"run": [run], "row": [0], "place": ["('scroll', 0, 0, 0, 0)"], "inherits": [0]})
         facts.append(connection, "hoardings", {"run": [run], "id": [0], "at_frames": [0], "list": ["263,@1099<room_8_14"], "chunk": [0]})
+        connection.execute("INSERT INTO chunk_codes (run, chunk, keep_rule) VALUES (?, 0, ?)", (run, chunk_rule))
     reads = {"a chunk of it": lambda: go_explore.check_policy(connection, run, all_off()),
              "a resume or fork": lambda: go_explore.resumed(connection, run, fork=run + 1),
-             "an import": lambda: go_explore.imported(connection, None, None, go_explore.new_archive(connection, run + 1, all_off()), run)}
+             "an import": lambda: go_explore.imported(connection, None, None, go_explore.new_archive(connection, run + 1, all_off()), run),
+             "a fork by copy": lambda: fork.fork(connection, run, tmp_path / "fork.sqlite", "again", "why", []),
+             "wall.py": lambda: wall.as_the_run_plays(connection, run, (), ()),
+             "held.py": lambda: list(held.of_stored_run(connection, run))}
     for read in reads.values():
         with pytest.raises(SystemExit, match="e0ca1d73 is the last commit"):
             read()
+    assert not (tmp_path / "fork.sqlite").exists()
 
 
 def test_a_run_refuses_a_changed_option(tmp_path):

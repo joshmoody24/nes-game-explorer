@@ -88,6 +88,7 @@ def _folded(connection, run):
 
 def nothing_folded(connection, run):
     """The fold of none of run's chunks yet."""
+    facts.refuse_older(connection, run)
     if facts.run_row(connection, run).get("compacted"):
         raise SystemExit(f"run {run}'s facts were compacted (replay.compact) and can't be folded again without its fold file: "
                          f"{replay_cache.why_not(connection, run)}. Compact the full facts again with this code")
@@ -240,7 +241,6 @@ def _one_view(connection):
 def _check_replayable(connection, run):
     if not facts.next_key(connection, run, "saves"):
         raise SystemExit(f"run {run} has no saves to resume")
-    facts.refuse_older(connection, run)
 
 
 @dataclass

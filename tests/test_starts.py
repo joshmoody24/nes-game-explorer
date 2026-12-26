@@ -17,6 +17,7 @@ import zstandard
 
 import facts
 import go_explore
+import keep
 import replay
 import starts
 import steps
@@ -153,6 +154,11 @@ def test_a_run_from_anothers_saves_begins_from_those_it_took_in_not_from_the_fir
         connection.execute("DELETE FROM states WHERE row = 5")
     with pytest.raises(SystemExit, match="dropped 1 of the 2 saves"):
         starts.first_states(connection, run)
+
+
+def test_a_start_names_the_keep_rule_for_code_that_asks_its_archive():
+    archive, _ = starts.Reader(io.BytesIO(zstandard.ZstdDecompressor().decompress(starts.packed(Archive(states=states.Store(None)))))).load()
+    assert archive.keep_rule == keep.RULE
 
 
 def test_a_start_opens_though_the_class_it_had_judged_with_is_gone(monkeypatch):
