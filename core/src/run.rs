@@ -346,7 +346,7 @@ fn learn(pool: &Pool, rules: &Arc<Rules>, log: &Reader, run: &Arc<RwLock<Run>>, 
         let run = run.read().expect("a thread died");
         let World { tally, pickups, archive, evidence, made, .. } = &run.world;
         let bosses = run.world.standing_bosses();
-        let asked = candidates(tally, pickups, &bosses);
+        let asked = candidates(tally, pickups, &bosses, &evidence.proven());
         let mut evidence = evidence.clone();
         for (byte, answers) in supplies::ask(pool, rules, log, archive, &evidence.due(&asked, *made), dice)? {
             evidence.add(byte, &answers, *made);
