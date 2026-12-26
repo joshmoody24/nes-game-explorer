@@ -52,7 +52,7 @@ enum Does {
     Clip {
         #[command(flatten)]
         stored: Stored,
-        /// As show names it; without one, the save that beat the game
+        /// As show names it; without one, the save that beat the game, or the newest
         save: Option<u64>,
         /// So many of the way's last seconds
         #[arg(long, default_value_t = 60.0)]
@@ -149,7 +149,7 @@ fn main() -> Result<()> {
             let (game, log) = (known.game()?, Reader::open(&run)?);
             let mut console = known.made(&game, None)?.console()?;
             let Told { settings, first, world, .. } = Told::by(&log, &console)?;
-            let save = save.map(Id).or(world.beaten).context("the run hasn't beaten the game: name a save (explorer show)")?;
+            let save = save.map(Id).or(world.beaten).or_else(|| world.archive.saves().last().map(|(id, _)| id)).context("the run holds no save")?;
             clip::film(&log, &mut console, &settings.rules, &first, save, last, &to)?;
         }
         Does::Race { game, side, seeds, folder, told } => {

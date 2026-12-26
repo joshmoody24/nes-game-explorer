@@ -8,6 +8,7 @@ use std::time::Instant;
 use anyhow::{ensure, Context, Result};
 
 /// One side: a program (an `explorer`), and what its play command is told besides.
+#[derive(Clone)]
 pub struct Side {
     pub name: String,
     pub program: String,
