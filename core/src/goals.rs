@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
+use crate::archive::Save;
 use crate::counts::{Hoard, Kind};
 use crate::dreams::Win;
 use crate::lend::{self, surely, Deed, Lending, Thing, A_TRY};
@@ -153,8 +154,8 @@ fn has(holds: &Holds, thing: &Thing) -> bool {
 }
 
 /// Turns toward each goal's room, for the saves that go: the cheaper their way the more, the nearest first. Who holds less than others who go, amounts aside,
-/// stays. weights: the crowd's, in the archive's order.
-pub fn parties(world: &World, weights: &[u64]) -> Vec<Vec<(Id, u64)>> {
+/// stays. weight: the crowd's, of any save.
+pub fn parties(world: &World, weight: &dyn Fn(&Save) -> u64) -> Vec<Vec<(Id, u64)>> {
     let open = |goal: &&Goal| !matches!(goal.deed, Deed::Came(room) if world.rooms.contains_key(&room)) && !goal.takes().is_empty();
     let goals: Vec<&Goal> = world.goals.iter().filter(open).collect();
     if goals.is_empty() {
@@ -169,13 +170,13 @@ pub fn parties(world: &World, weights: &[u64]) -> Vec<Vec<(Id, u64)>> {
     }
     let of_byte: Vec<Vec<usize>> = matters.keys().map(|&byte| (0..hoard.0.len()).filter(|&k| hoard.0[k].byte as usize == byte).collect()).collect();
     let mut groups: FxHashMap<Vec<u8>, Group> = FxHashMap::default();
-    for ((id, save), &weight) in world.archive.saves().zip(weights) {
+    for (id, save) in world.archive.with_sleepers() {
         let Some(room) = save.place.room() else { continue };
         let holds = matters.values().zip(&of_byte).map(|((bits, amounts), entries)| {
             let value = entries.iter().fold(0, |value, &k| value | save.visit.held[k]);
             if amounts.is_empty() { value & bits } else { amounts.range(..=value).next_back().copied().unwrap_or(0) }
         }).collect();
-        groups.entry(holds).or_default().push((id, room, weight));
+        groups.entry(holds).or_default().push((id, room, weight(save)));
     }
     let groups: BTreeMap<Vec<u8>, _> = groups.into_iter().collect();
     let mut steps: BTreeMap<Vec<Point>, FxHashMap<u32, u64>> = BTreeMap::new();
@@ -216,7 +217,6 @@ fn nearest_first(party: Party, turns: f64) -> Vec<(Id, u64)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::archive::Save;
     use crate::counts::Entry;
     use crate::dreams::Boss;
     use crate::keep::Visit;
@@ -301,7 +301,7 @@ mod tests {
 
     #[test]
     fn one_dream_alone_or_one_that_did_without_makes_no_goal() {
-        let ids = |world: &World| parties(world, &[1; 3]).concat().len();
+        let ids = |world: &World| parties(world, &|_| 1).concat().len();
         let saves = [[1, 2, 0], [0, 2, 0], [0, 0, 0]];
         assert_eq!(ids(&world(&saves, &both_kills(1), 100)), 0);
         assert!(ids(&world(&saves, &both_kills(2), 100)) > 0);
@@ -313,7 +313,7 @@ mod tests {
         let mut world = world(&[[0, 0, 0], [0, 2, 0], [1, 0, 0]], &both_kills(2), 100);
         world.rooms.insert([7, 7], 3);
         world.roads.insert((0, 3));
-        let ids = |world: &World| parties(world, &[1; 3]).concat().into_iter().map(|(id, _)| id.0).collect::<BTreeSet<_>>();
+        let ids = |world: &World| parties(world, &|_| 1).concat().into_iter().map(|(id, _)| id.0).collect::<BTreeSet<_>>();
         assert_eq!(ids(&world), BTreeSet::from([2, 3]));
         world.rooms.insert([9, 9], 4);
         assert!(ids(&world).is_empty());

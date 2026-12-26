@@ -49,7 +49,7 @@ impl Choice {
             self.left -= 1;
             let party = (!self.toward.is_empty() && dice.chance(TOWARD_GOALS)).then(|| &self.toward[dice.below(self.toward.len() as u64) as usize]);
             let id = party.unwrap_or(&self.crowd).pick(dice);
-            if archive.get(id).is_some() {
+            if if party.is_some() { archive.find(id) } else { archive.get(id) }.is_some() {
                 return (id, party.is_some());
             }
             self.left = 0;
@@ -57,9 +57,9 @@ impl Choice {
     }
 
     fn weigh(&mut self, world: &World) {
-        let weights = weights(&world.archive);
-        self.toward = parties(world, &weights).into_iter().map(|room| Drawn::of(room.into_iter())).collect();
-        self.crowd = Drawn::of(world.archive.saves().map(|(id, _)| id).zip(weights));
+        let weight = weights(&world.archive);
+        self.toward = parties(world, &weight).into_iter().map(|room| Drawn::of(room.into_iter())).collect();
+        self.crowd = Drawn::of(world.archive.saves().map(|(id, save)| (id, weight(save))));
         self.left = REUSE.max(self.crowd.ids.len() / 1000);
     }
 }
@@ -68,17 +68,17 @@ fn cumulative(weights: Vec<u64>) -> impl Iterator<Item = u64> {
     weights.into_iter().scan(0, |sum, weight| { *sum += weight; Some(*sum) })
 }
 
-/// In the archive's order.
-pub fn weights(archive: &Archive) -> Vec<u64> {
+/// What a save's turns are by, awake or asleep: how the awake look and how old their ground is.
+pub fn weights(archive: &Archive) -> impl Fn(&Save) -> u64 + '_ {
     let mut looks: FxHashMap<i64, u64> = FxHashMap::default();
     archive.saves().for_each(|(_, save)| *looks.entry(save.look).or_default() += 1);
     let mut ages: Vec<Id> = archive.saves().map(|(_, save)| save.ground).collect();
     ages.sort_unstable();
-    let at_least_as_old = |save: &Save| ages.partition_point(|&ground| ground <= save.ground) as u64;
-    archive.saves().map(|(_, save)| {
-        let alike = archive.crowd(&save.place) as u64 * looks[&save.look];
+    let at_least_as_old = move |save: &Save| ages.partition_point(|&ground| ground <= save.ground) as u64;
+    move |save| {
+        let alike = archive.crowd(&save.place).max(1) as u64 * looks.get(&save.look).unwrap_or(&1);
         (rarely_tried(save.tries) * at_least_as_old(save) / alike).max(1)
-    }).collect()
+    }
 }
 
 /// 2^20 / sqrt(1 + tries), rounded down.
