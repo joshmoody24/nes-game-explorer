@@ -3,13 +3,15 @@ use std::fs::OpenOptions;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use explorer_core::console::Console;
 use explorer_core::dice::Dice;
+use explorer_core::dreams::{ask, bosses, Asked, Dream, Known, Learned, A_PIECE};
 use explorer_core::game::{buttons, Game, Press};
 use explorer_core::log::{Id, Packer, Reader, Record};
 use explorer_core::play::FRAMES_PER_STEP;
 use explorer_core::player::Player;
 use explorer_core::pool;
-use explorer_core::run::{begin, go_on, Limits, Told};
+use explorer_core::run::{begin, go_on, Limits, Settings, Told};
 use explorer_core::starts::{self, Start};
 
 fn game() -> pool::Game {
@@ -57,6 +59,68 @@ fn she_knows_that_she_is_home() {
     let world = go_on(&path, &game(), &limits(3_000_000, 4)).unwrap();
     assert!(world.beaten.is_some() && world.frames < 3_000_000);
     std::fs::remove_file(path).unwrap();
+}
+
+/// Askings of the first boss's room, that many saves of his killers beside those that have no shots left for him.
+fn dreams_of_the_first_boss(killers: usize) -> Vec<Dream> {
+    const ROOM: usize = 770;
+    const ENERGY: usize = 774;
+    const AMMO: usize = 775;
+    const DEAD: usize = 778;
+    let mut console = game().console().unwrap();
+    let told: Settings = serde_json::from_str(&settings()).unwrap();
+    let mut dice = Dice::new(&[1]);
+    let (mut known, mut fighting) = (Known::default(), Vec::new());
+    for (buttons, frames) in almost_home() {
+        console.hold(buttons, frames);
+        let state = console.now().unwrap();
+        if console.byte(&state, DEAD) != 0 {
+            break;
+        }
+        known.see(&console.whole_memory(&state));
+        if console.byte(&state, ROOM) == 1 && console.byte(&state, HEALTH) == 5 {
+            fighting.push(poked(&console, &state, &[(AMMO, 0)]));
+        }
+        for _ in 0..3 {
+            told.rules.even_odds(&mut dice, 200).iter().for_each(|&press| console.hold(told.rules.presses[usize::from(press)], FRAMES_PER_STEP));
+            let after = console.now().unwrap();
+            if console.byte(&after, DEAD) == 0 {
+                known.see(&console.whole_memory(&after));
+            }
+        }
+        console.load(&state).unwrap();
+    }
+    assert!(!fighting.is_empty() && fighting.iter().all(|state| console.byte(state, ENERGY) > 0));
+    let mut states: Vec<Vec<u8>> = (0..killers).map(|k| poked(&console, &fighting[k % fighting.len()], &[(DEAD, 1), (HEALTH, 0)])).collect();
+    states.iter().for_each(|state| known.see(&console.whole_memory(state)));
+    states.extend(fighting);
+    let (known, lasting, most, rules) = (&known, &[DEAD], &[(AMMO, 12)], &told.rules);
+    std::thread::scope(|scope| {
+        let askings: Vec<_> = (0..4).map(|seed| {
+            let asked = Asked { room: [1, 0], played: 0, states: states.clone() };
+            scope.spawn(move || ask(&mut game().console().unwrap(), rules, Learned { known, lasting, most }, &asked, A_PIECE, seed))
+        }).collect();
+        askings.into_iter().map(|asking| asking.join().unwrap()).collect()
+    })
+}
+
+const HEALTH: usize = 785; // the byte of tiny/ that holds whoever is in the room
+
+fn poked(console: &Console, state: &[u8], values: &[(usize, u8)]) -> Vec<u8> {
+    let mut poked = state.to_vec();
+    values.iter().for_each(|&(byte, value)| poked[console.offset(byte)] = value);
+    poked
+}
+
+#[test]
+fn a_boss_out_of_reach_is_named_and_no_other_byte_that_falls() {
+    for (killers, least) in [(0, 3), (300, 1)] {
+        let dreams = dreams_of_the_first_boss(killers);
+        assert!(dreams.iter().all(|dream| dream.frames <= A_PIECE));
+        let named: Vec<usize> = dreams.iter().flat_map(|dream| &dream.found).map(|found| found.byte).collect();
+        assert!(named.len() >= least && named.iter().all(|&byte| byte == HEALTH), "{killers} killers: {named:?}");
+        assert!(bosses(&dreams).iter().map(|boss| (boss.room, boss.health)).eq([([1, 0], HEALTH)]));
+    }
 }
 
 fn limits(frames: u64, threads: usize) -> Limits {
