@@ -27,6 +27,7 @@ file goes to `~/explorer/translated`, and never into this repo.
 ## Working on it
 
 - `tools/test`: clippy and all tests, which play whole runs of `tiny/`, our own little game.
+- `tools/breaks`: makes small breaks in the lines you changed and lists those no test notices.
 - `tools/dev <command>`: runs anything in the flake's shell without `nix develop`'s wait.
 - `tools/capped 4G <command>`: every job on our machines runs in it. It keeps the budgets of memory and disk in `write_budget.py`. These two are the last Python.
 - `tools/worktree <name>`: a checkout in `~/explorer/worktrees`, with the ROMs. Everything of ours goes in `~/explorer`.
