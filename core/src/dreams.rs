@@ -20,13 +20,12 @@ use crate::play::{Rules, FRAMES_PER_STEP};
 const STEPS: u32 = 200; // buttons a try presses
 const LOOK: u32 = 75; // steps between looks at whether a change stays, some 5 s
 const TOGETHER: usize = 32; // bytes set low at once: one health in a group this big still won about as often as alone
-const PASSES: usize = 60; // times each byte is set low
-const UNTOUCHED: u32 = 100; // tries that show which bytes only fall; and tries since its last win after which a byte is given up
-const WINS: u32 = 7; // the unchanged copy winning none, luck brings that many in 1 of 128
-/// Frames that asking a room costs if few bytes fall there and none wins.
-const A_ROOM: u64 = (UNTOUCHED as u64 + PASSES as u64) * (STEPS * FRAMES_PER_STEP) as u64;
-/// Frames that a room gets at a time: enough to see which bytes fall and to set its few low in every pass, or its thousand in some.
-pub const A_PIECE: u64 = 4 * A_ROOM;
+const UNTOUCHED: u32 = 100; // tries that show which bytes only fall
+const PATIENCE: u32 = 40; // tries since its last win after which a byte is given up: one that wins 1 try in 11 gets by 49 times of 50
+const WRONG: f64 = 0.01; // how often luck alone may name a byte that does nothing
+const LOSSES: u32 = 7; // tries in which nothing low won and the byte low didn't, after which it is given up
+/// The frames that asking a room costs, unless nothing falls there: a fifth shows which bytes do, the rest sets a hundred of them low a hundred times.
+pub const A_PIECE: u64 = 512_000;
 // By feel; at Kraid's and Ridley's rooms 124 of 125 false names went by both:
 const NEAR: i64 = 2; // rooms
 const OF_THE_PLACE: f64 = 0.5;
@@ -91,8 +90,8 @@ pub struct Found {
     pub tries: u32,
 }
 
-/// The rooms to ask, those played longest first: where the crowd has played, since they were last asked, for as long as asking will cost. That is at
-/// first A_ROOM, then what they cost until now as well, so dreaming takes at most about as much as playing. played: the frames of the tries begun in each room.
+/// The rooms to ask, those played longest first: where the crowd has played, since they were last asked, for as long as asking will cost. That is
+/// A_PIECE, and what they cost until now as well, so dreaming takes at most about as much as playing. played: the frames of the tries begun in each room.
 pub fn due(before: &[Dream], played: &FxHashMap<Point, u64>) -> Vec<Point> {
     let mut asked: FxHashMap<Point, (u64, u64)> = FxHashMap::default();
     for dream in before {
@@ -101,7 +100,7 @@ pub fn due(before: &[Dream], played: &FxHashMap<Point, u64>) -> Vec<Point> {
     }
     let pays = |room: &Point, now: u64| {
         let (then, spent) = asked.get(room).copied().unwrap_or_default();
-        now.saturating_sub(then) >= A_ROOM + spent
+        now.saturating_sub(then) >= A_PIECE + spent
     };
     let mut rooms: Vec<_> = played.iter().filter(|&(room, &now)| pays(room, now)).map(|(&room, &now)| (std::cmp::Reverse(now), room)).collect();
     rooms.sort_unstable();
@@ -112,121 +111,110 @@ pub fn due(before: &[Dream], played: &FxHashMap<Point, u64>) -> Vec<Point> {
 pub fn ask(console: &mut Console, rules: &Rules, learned: Learned, asked: &Asked, frames: u64, seed: i64) -> Dream {
     let mut still: Vec<u8> = learned.known.differed.iter().map(|differed| !differed).collect();
     learned.lasting.iter().for_each(|&byte| still[byte] = 255);
-    let player = Player { console, rules, frames: 0, most: frames };
-    let mut asking = Asking { player, dice: Dice::new(&[seed, asked.room[0], asked.room[1]]), still, most: learned.most, states: &asked.states };
-    let mut judged = BTreeMap::new();
+    let player = Player { console, rules, still, frames: 0, most: frames };
+    let mut asking = Asking { player, dice: Dice::new(&[seed, asked.room[0], asked.room[1]]), most: learned.most, states: &asked.states };
+    let mut named = BTreeMap::new();
     if !asked.states.is_empty() {
-        asking.judge(&who_lacks(asking.player.console, learned.lasting, &asked.states), &mut judged); // None: the frames were spent before all was asked; what was judged by then counts
+        asking.judge(&by_winnings(asking.player.console, learned.lasting, &asked.states), &mut named); // None: the frames were spent before all was asked; what was named by then counts
     }
-    Dream { room: asked.room, played: asked.played, found: judged.into_values().flatten().collect(), frames: asking.player.frames }
+    Dream { room: asked.room, played: asked.played, found: named.into_values().collect(), frames: asking.player.frames }
 }
 
-/// The saves to draw from: all, and for each lasting bit that only some of them have, those that lack it. Who won something for good can't win it again,
-/// and where his killers crowd the room a boss would hardly be asked of anybody he lives for.
-fn who_lacks(console: &Console, lasting: &[usize], states: &[Vec<u8>]) -> Vec<Vec<usize>> {
-    let held: Vec<Vec<u8>> = states.iter().map(|state| console.bytes(state, lasting)).collect();
-    let bits = (0..lasting.len()).flat_map(|byte| (0..8).map(move |bit| (byte, 1 << bit)));
-    let lacking = bits.map(|(byte, bit)| (0..held.len()).filter(|&save| held[save][byte] & bit == 0).collect::<Vec<_>>());
-    std::iter::once((0..states.len()).collect()).chain(lacking.filter(|saves| !saves.is_empty() && saves.len() < states.len())).collect()
-}
-
-/// A part of things of which nothing can go: does(part) says whether that part will do, and all of things do. By halves, so a few asks for each thing left.
-fn least_part(things: &[usize], does: &mut impl FnMut(&[usize]) -> Option<bool>) -> Option<Vec<usize>> {
-    fn beside(kept: &[usize], things: &[usize], does: &mut impl FnMut(&[usize]) -> Option<bool>) -> Option<Vec<usize>> {
-        if things.len() == 1 {
-            return Some(things.to_vec());
-        }
-        let needed = |kept: &[usize], others: &[usize], things, does: &mut _| {
-            let with = [kept, others].concat();
-            if ask_unless_empty(&with, does)? { Some(Vec::new()) } else { beside(&with, things, does) }
-        };
-        let (first, second) = things.split_at(things.len() / 2);
-        let of_second = needed(kept, first, second, does)?;
-        let of_first = needed(kept, &of_second, first, does)?;
-        Some([of_first, of_second].concat())
+/// The saves by what they have won for good. A draw takes one of these groups first: where a boss's killers crowd the room, he would hardly be asked of
+/// anybody he lives for.
+fn by_winnings(console: &Console, lasting: &[usize], states: &[Vec<u8>]) -> Vec<Vec<usize>> {
+    let mut groups: BTreeMap<Vec<u8>, Vec<usize>> = BTreeMap::new();
+    for (save, state) in states.iter().enumerate() {
+        groups.entry(console.bytes(state, lasting)).or_default().push(save);
     }
-    fn ask_unless_empty(part: &[usize], does: &mut impl FnMut(&[usize]) -> Option<bool>) -> Option<bool> {
-        if part.is_empty() { Some(false) } else { does(part) }
-    }
-    if things.is_empty() { Some(Vec::new()) } else { beside(&[], things, does) }
+    groups.into_values().collect()
 }
 
 struct Asking<'a> {
     player: Player<'a>,
     dice: Dice,
-    still: Vec<u8>,
     most: &'a [Level],
     states: &'a [Vec<u8>],
 }
 
 impl Asking<'_> {
-    /// Sets the bytes that only fall here low, a group at a time, and asks each that a win needs by itself. judged: what came of it, by the byte and whether
-    /// she was strong. None: the frames are spent.
-    fn judge(&mut self, groups: &[Vec<usize>], judged: &mut BTreeMap<(usize, bool), Option<Found>>) -> Option<()> {
-        let mut falling = self.only_falling(groups);
-        for _ in 0..PASSES {
-            self.dice.shuffle(&mut falling);
-            for together in falling.chunks(TOGETHER) {
-                let (state, strong) = self.someone(groups);
-                let low: Vec<usize> = together.iter().copied().filter(|&byte| !judged.contains_key(&(byte, strong)) && !(strong && self.is_supply(byte))).collect();
-                let seed = self.dice.throw() as i64;
-                let won = self.player.left_by(&state, &low, seed, &self.still)?;
+    /// Sets some of the bytes that only fall here low, those that stand higher in the save drawn; when they win, presses the same buttons with each low alone,
+    /// and asks those that win too for sure. named: what came of it. None: the frames are spent.
+    fn judge(&mut self, groups: &[Vec<usize>], named: &mut BTreeMap<usize, Found>) -> Option<()> {
+        let falling = self.only_falling(groups)?;
+        let mut given_up = FxHashSet::default(); // byte, and whether the copies were strong
+        while !falling.is_empty() {
+            let (group, state, strong) = self.someone(groups);
+            let memory = self.player.memory_of(&state);
+            let open = |&byte: &usize| {
+                memory[byte] > 1 && !named.contains_key(&byte) && !given_up.contains(&(byte, strong)) && !(strong && self.is_supply(byte))
+            };
+            let mut low: Vec<usize> = falling.iter().copied().filter(open).collect();
+            self.dice.shuffle(&mut low);
+            low.truncate(TOGETHER);
+            let seed = self.dice.throw() as i64;
+            if self.player.left_by(&state, &low, seed)?.is_empty() {
+                continue;
+            }
+            let untouched = self.player.left_by(&state, &[], seed)?;
+            for byte in low {
+                let won = without(&self.player.left_by(&state, &[byte], seed)?, &untouched);
                 if won.is_empty() {
                     continue;
                 }
-                let (player, still) = (&mut self.player, &self.still);
-                for byte in least_part(&low, &mut |part| Some(player.left_by(&state, part, seed, still)?.iter().any(|mark| won.contains(mark))))? {
-                    let found = self.won_alone(byte, strong, &won)?;
-                    judged.insert((byte, strong), found);
+                match self.won_alone(byte, &groups[group], strong, &won)? {
+                    Some(found) => { named.insert(byte, found); }
+                    None => { given_up.insert((byte, strong)); }
                 }
             }
         }
         Some(())
     }
 
-    /// The bytes that in untouched tries fell and never rose while she was in the room, as a health does. What changes in them is no longer still.
-    fn only_falling(&mut self, groups: &[Vec<usize>]) -> Vec<usize> {
-        let (mut fell, mut rose) = (vec![false; self.still.len()], vec![false; self.still.len()]);
+    /// The bytes that in untouched tries of saves that won the same fell and never rose while she was in the room, as a health does. Where he is dead another
+    /// monster can take his slot, and a rise there says nothing of him.
+    fn only_falling(&mut self, groups: &[Vec<usize>]) -> Option<Vec<usize>> {
+        let size = self.player.still.len();
+        let mut seen = vec![(vec![false; size], vec![false; size]); groups.len()];
         for _ in 0..UNTOUCHED {
-            let (state, _) = self.someone(groups);
-            let (down, up) = self.player.untouched(&state, &mut self.dice);
-            let (was, is) = (self.player.memory_of(&state), self.player.memory());
-            for byte in 0..self.still.len() {
+            let (group, state, _) = self.someone(groups);
+            let (down, up) = self.player.untouched(&state, &mut self.dice)?;
+            let (fell, rose) = &mut seen[group];
+            for byte in 0..size {
                 fell[byte] |= down[byte];
                 rose[byte] |= up[byte];
-                self.still[byte] &= !(was[byte] ^ is[byte]);
             }
         }
-        (0..self.still.len()).filter(|&byte| fell[byte] && !rose[byte]).collect()
+        Some((0..size).filter(|&byte| seen.iter().any(|(fell, rose)| fell[byte] && !rose[byte])).collect())
     }
 
-    /// byte, if it wins by itself, asked of saves that lack what it won.
-    fn won_alone(&mut self, byte: usize, strong: bool, won: &[Mark]) -> Option<Option<Found>> {
-        let lacking: Vec<usize> = (0..self.states.len()).filter(|&save| lacks(won, |byte| self.player.console.byte(&self.states[save], byte))).collect();
-        let (mut marks, mut wins, mut last) = (None::<Vec<Mark>>, 0, 0);
+    /// byte, if low by itself it leaves some of won clearly more often than the same buttons do when nothing is low, asked of the saves it won for.
+    fn won_alone(&mut self, byte: usize, saves: &[usize], strong: bool, won: &[Mark]) -> Option<Option<Found>> {
+        let (mut always, mut wins, mut losses, mut last) = (won.to_vec(), 0, 0, 0);
         for tries in 1.. {
-            if tries - last > UNTOUCHED {
+            let (state, seed) = (self.copy(saves, strong), self.dice.throw() as i64);
+            let [low, untouched] = [&[byte][..], &[]].map(|low| self.player.left_by(&state, low, seed));
+            let (low, untouched) = (low?, untouched?);
+            let ahead = without(&low, &untouched);
+            if always.iter().any(|mark| ahead.contains(mark)) {
+                always.retain(|mark| ahead.contains(mark));
+                (wins, last) = (wins + 1, tries);
+            }
+            losses += u32::from(without(&untouched, &low).iter().any(|mark| won.contains(mark)));
+            if surely_more(wins, losses) {
+                return Some(Some(Found { byte, marks: always, wins, tries }));
+            }
+            if tries - last > PATIENCE || losses > LOSSES {
                 break;
             }
-            let (state, seed) = (self.copy(&lacking, strong), self.dice.throw() as i64);
-            let left = self.player.left_by(&state, &[byte], seed, &self.still)?;
-            if left.is_empty() {
-                continue;
-            }
-            (wins, last) = (wins + 1, tries);
-            let always = marks.map_or_else(|| left.clone(), |marks| marks.into_iter().filter(|mark| left.contains(mark)).collect());
-            if wins == WINS {
-                return Some((!always.is_empty()).then_some(Found { byte, marks: always, wins, tries }));
-            }
-            marks = Some(always);
         }
         Some(None)
     }
 
-    /// A copy of a save of one of groups, and whether it was made strong.
-    fn someone(&mut self, groups: &[Vec<usize>]) -> (Vec<u8>, bool) {
-        let (group, strong) = (&groups[self.dice.below(groups.len() as u64) as usize], self.dice.below(2) == 1);
-        (self.copy(group, strong), strong)
+    /// One of groups, a copy of a save of it, and whether that was made strong.
+    fn someone(&mut self, groups: &[Vec<usize>]) -> (usize, Vec<u8>, bool) {
+        let (group, strong) = (self.dice.below(groups.len() as u64) as usize, self.dice.below(2) == 1);
+        (group, self.copy(&groups[group], strong), strong)
     }
 
     /// A copy of one of saves; a strong one has all the supplies any save holds: a boss behind a door that ate every shot falls to the strong alone.
@@ -244,6 +232,8 @@ impl Asking<'_> {
 struct Player<'a> {
     console: &'a mut Console,
     rules: &'a Rules,
+    /// The bits that never changed in the whole run
+    still: Vec<u8>,
     frames: u64,
     most: u64,
 }
@@ -274,8 +264,8 @@ impl Player<'_> {
         self.any_buttons(steps, dice).into_iter().for_each(|button| self.press(button));
     }
 
-    fn wait(&mut self, steps: u32) {
-        (0..steps).for_each(|_| self.press(0));
+    fn pays(&self, steps: u32) -> Option<()> {
+        (self.frames + u64::from(steps * FRAMES_PER_STEP) <= self.most).then_some(())
     }
 
     /// Buttons at even odds, each held as briefly as a try ever holds them.
@@ -307,22 +297,18 @@ impl Player<'_> {
         copy
     }
 
-    /// Whether the frames left pay for a question more.
-    fn pays(&self) -> bool {
-        let a_try = u64::from((STEPS + 2 * LOOK) * FRAMES_PER_STEP);
-        self.frames + 2 * a_try + self.rules.patience.probe_frames() <= self.most
-    }
-
     /// Which bytes fell and which rose in an untouched try. None counts as fallen if she left the room: as the next one loads, its number and its walls fall too.
-    fn untouched(&mut self, state: &[u8], dice: &mut Dice) -> (Vec<bool>, Vec<bool>) {
+    /// None: the frames left don't pay for it.
+    fn untouched(&mut self, state: &[u8], dice: &mut Dice) -> Option<(Vec<bool>, Vec<bool>)> {
+        self.pays(1 + STEPS + LOOK)?;
         self.load(state);
         let rules = self.rules;
         let start = self.console.scroll(state);
         let mut camera = Camera::new(&rules.whereabouts, self.console, state, [0, 0]);
         let (from, mut anchors) = (camera.position, Anchors::default());
         self.press(0);
-        let (mut now, mut stays) = (self.now(), true);
-        stays &= self.console.scroll(&now) == start; // not a save in the middle of coming in
+        let mut now = self.now();
+        let mut stays = self.console.scroll(&now) == start; // not a save in the middle of coming in
         let mut before = self.memory_of(&now);
         let (mut fell, mut rose) = (vec![false; before.len()], vec![false; before.len()]);
         let waited = std::iter::repeat_n(0, LOOK as usize); // so that a scroll begun is seen
@@ -345,37 +331,49 @@ impl Player<'_> {
         if !stays || flipped {
             fell.fill(false);
         }
-        (fell, rose)
+        Some((fell, rose))
     }
 
-    /// What changed for good, though in still it never had, in a try from state with the bytes of low set to 1; without what the same copy left alone comes to.
-    /// The same seed, the same try. None: the frames left don't pay for it.
-    fn left_by(&mut self, state: &[u8], low: &[usize], seed: i64, still: &[u8]) -> Option<Vec<Mark>> {
-        if !self.pays() {
-            return None;
-        }
+    /// What changed for good, though in still it never had, in a try from state with the bytes of low set to 1; without what setting them does by itself, no
+    /// button pressed. The same seed, the same buttons. None: the frames left don't pay for it.
+    fn left_by(&mut self, state: &[u8], low: &[usize], seed: i64) -> Option<Vec<Mark>> {
+        self.pays(2 * (STEPS + 2 * LOOK) + 2 * self.rules.patience.frozen_steps)?;
         let (start, dice) = (self.poked(state, low.iter().map(|&byte| (byte, 1))), &mut Dice::new(&[seed]));
         self.load(&start);
         self.press_any(STEPS, dice);
         let memory = self.memory();
-        let mut new: Vec<u8> = self.memory_of(state).iter().zip(&memory).zip(still).map(|((was, is), still)| (was ^ is) & still).collect();
+        let mut new: Vec<u8> = self.memory_of(state).iter().zip(&memory).zip(&self.still).map(|((was, is), still)| (was ^ is) & still).collect();
         low.iter().for_each(|&byte| new[byte] = 0);
-        let without = |new: &mut [u8], now: Vec<u8>, stays: fn(u8) -> u8| new.iter_mut().zip(now.iter().zip(&memory)).for_each(|(new, (now, was))| *new &= stays(now ^ was));
         for _ in 0..2 {
             if new.iter().all(|&bits| bits == 0) {
                 return Some(Vec::new());
             }
             self.press_any(LOOK, dice);
-            without(&mut new, self.memory(), |differs| !differs);
+            keep_bits(&mut new, &memory, &self.memory(), |differ| !differ);
         }
         if new.iter().all(|&bits| bits == 0) || self.over() {
             return Some(Vec::new());
         }
         self.load(&start);
-        self.wait(STEPS + 2 * LOOK);
-        without(&mut new, self.memory(), |differs| differs);
+        (0..STEPS + 2 * LOOK).for_each(|_| self.press(0));
+        keep_bits(&mut new, &memory, &self.memory(), |differ| differ);
         Some(new.iter().enumerate().filter(|(_, &bits)| bits != 0).map(|(byte, &bits)| (byte, bits, memory[byte] & bits)).collect())
     }
+}
+
+fn keep_bits(bits: &mut [u8], memory: &[u8], other: &[u8], which: fn(u8) -> u8) {
+    bits.iter_mut().zip(memory.iter().zip(other)).for_each(|(bits, (a, b))| *bits &= which(a ^ b));
+}
+
+fn without(marks: &[Mark], others: &[Mark]) -> Vec<Mark> {
+    marks.iter().copied().filter(|mark| !others.contains(mark)).collect()
+}
+
+/// Whether a fair coin would fall up so often against down in fewer than WRONG of all cases.
+fn surely_more(ups: u32, downs: u32) -> bool {
+    let tosses = ups + downs;
+    let ways = |k: u32| (0..k).fold(1.0, |ways, i| ways * f64::from(tosses - i) / f64::from(i + 1));
+    (0..=downs).map(ways).sum::<f64>() < WRONG * 2f64.powi(tosses as i32)
 }
 
 fn lacks(marks: &[Mark], memory: impl Fn(usize) -> u8) -> bool {
@@ -549,23 +547,16 @@ mod tests {
 
     #[test]
     fn a_room_is_asked_once_it_was_played_for_as_long_as_asking_costs() {
-        let played = |here| FxHashMap::from_iter([(HERE, here), (FAR, A_ROOM - 1), (BESIDE, 9 * A_ROOM)]);
-        assert_eq!(due(&[], &played(A_ROOM)), [BESIDE, HERE]);
-        let asked = Dream { room: HERE, played: A_ROOM, found: vec![], frames: 3 * A_ROOM };
-        assert_eq!(due(std::slice::from_ref(&asked), &played(5 * A_ROOM - 1)), [BESIDE]);
-        assert_eq!(due(&[asked], &played(5 * A_ROOM)), [BESIDE, HERE]);
+        let played = |here| FxHashMap::from_iter([(HERE, here), (FAR, A_PIECE - 1), (BESIDE, 9 * A_PIECE)]);
+        assert_eq!(due(&[], &played(A_PIECE)), [BESIDE, HERE]);
+        let asked = Dream { room: HERE, played: A_PIECE, found: vec![], frames: 3 * A_PIECE };
+        assert_eq!(due(std::slice::from_ref(&asked), &played(5 * A_PIECE - 1)), [BESIDE]);
+        assert_eq!(due(&[asked], &played(5 * A_PIECE)), [BESIDE, HERE]);
     }
 
     #[test]
-    fn the_least_part_is_all_that_is_needed_and_no_more() {
-        let things: Vec<usize> = (0..32).collect();
-        for needed in [vec![5], vec![0, 31], vec![3, 4, 17]] {
-            let mut asks = 0;
-            let mut does = |part: &[usize]| { asks += 1; Some(needed.iter().all(|thing| part.contains(thing))) };
-            assert_eq!(least_part(&things, &mut does), Some(needed.clone()));
-            assert!(asks <= 14 * needed.len(), "{asks}");
-        }
-        assert_eq!(least_part(&things, &mut |_| None), None);
+    fn seven_wins_to_none_are_sure_and_seven_to_two_are_luck() {
+        assert_eq!([(6, 0), (7, 0), (9, 1), (10, 1), (7, 2), (0, 7)].map(|(ups, downs)| surely_more(ups, downs)), [false, true, false, true, false, false]);
     }
 
     #[test]

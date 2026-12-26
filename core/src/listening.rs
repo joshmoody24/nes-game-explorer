@@ -22,7 +22,7 @@ pub struct Patience {
     pub settle_steps: u32,
     quiet_changes: usize,
     pub frozen_diff: usize,
-    frozen_steps: u32,
+    pub frozen_steps: u32,
     listen_every: i64,
     listen_steps: i64,
     long_freeze: i64,
