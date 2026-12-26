@@ -303,3 +303,55 @@ pub fn explore(console: &mut Console, rules: &Rules, known: impl Fn(&Place) -> V
         presses,
     })
 }
+
+/// Something seen on a walk, told by its frame.
+pub enum Seen<'a> {
+    Step { room: Option<Point>, memory: &'a [u8] },
+    Died,
+    TryOver,
+}
+
+/// Tries end to end: each goes on where the one before ended, whatever it came to, and nothing is kept. Says how many frames it took.
+pub fn walk(console: &mut Console, rules: &Rules, experience: &mut Experience, start: &Start, tries: usize, dice: &mut Dice, mut tell: impl FnMut(u64, Seen)) -> Result<u64> {
+    let (patience, whereabouts) = (&rules.patience, &rules.whereabouts);
+    let Experience { news, anchors, .. } = experience;
+    let buttons = rules.presses.len() - 1;
+    let mut state = start.state.clone();
+    let mut style = start.style.clone();
+    let mut camera = Camera::new(whereabouts, console, &state, start.position);
+    let (mut frames, mut dead) = (0, false);
+    for _ in 0..tries {
+        console.load(&state)?;
+        news.begin(&state, &[vec![], vec![]]);
+        let mut pickups = Pickups::default();
+        let nudged = nudged(style.as_deref(), buttons, dice);
+        let (steps, mut pressing) = Presses::drawn(rules, &nudged, &[], dice);
+        let mut idle_steps = 0;
+        for step in 0..steps {
+            let mut press = pressing.next(news.memory(), dice);
+            if pickups.starts(patience, idle_steps, step as i64) {
+                press = buttons;
+                camera.lose();
+                idle_steps = 0;
+            }
+            console.hold(rules.presses[press], FRAMES_PER_STEP);
+            console.save(&mut state)?;
+            frames += u64::from(FRAMES_PER_STEP);
+            news.step(&state);
+            idle_steps = if news.same() { idle_steps + 1 } else { 0 };
+            pickups.step(console, patience, &state, step as i64, news)?;
+            let over = rules.game_over.holds(news.memory());
+            if over && !dead {
+                tell(frames, Seen::Died);
+            }
+            dead = over;
+            camera.step(console, &state, anchors);
+            let room = if camera.sure { whereabouts.place(camera.position, camera.scroll, news.memory(), &[]).room() } else { None };
+            tell(frames, Seen::Step { room, memory: news.memory() });
+        }
+        frames += pickups.probe_frames;
+        style = Some(nudged);
+        tell(frames, Seen::TryOver);
+    }
+    Ok(frames)
+}
