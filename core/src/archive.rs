@@ -88,11 +88,6 @@ impl Archive {
         self.saves.iter().map(|(&id, save)| (id, save))
     }
 
-    /// How many live saves share a place.
-    pub fn crowd(&self, place: &Place) -> usize {
-        self.spots.get(place).map_or(0, |spot| spot.live.len())
-    }
-
     pub fn places(&self) -> usize {
         self.spots.len()
     }

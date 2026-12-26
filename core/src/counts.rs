@@ -74,6 +74,11 @@ impl Hoard {
         [told(Kind::Item), proven, proven + told(Kind::Supply), told(Kind::Unsure)]
     }
 
+    /// Of what is held, all that isn't spent.
+    pub fn lasting(&self, held: &[u8]) -> Held {
+        self.0.iter().zip(held).filter(|(entry, _)| matches!(entry.kind, Kind::Item | Kind::Unsure)).map(|(_, &held)| held).collect()
+    }
+
     pub fn has_every_item_of(&self, mine: &[u8], its: &[u8]) -> bool {
         self.of(Kind::Item).all(|k| mine[k] >= its[k])
     }

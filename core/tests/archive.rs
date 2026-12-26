@@ -126,7 +126,45 @@ fn a_new_item_makes_old_ground_young_and_tries_start_anew() {
     assert!(archive.get(Id(3)).is_none());
 }
 
+/// What each place's saves weigh all told, whatever health they are kept by.
+fn weighs(archive: &Archive) -> std::collections::BTreeMap<i64, u64> {
+    let mut all = std::collections::BTreeMap::new();
+    for ((_, save), weight) in archive.saves().zip(weights(archive)) {
+        let Place::Scroll { cell: [x, _], .. } = save.place else { unreachable!() };
+        *all.entry(x).or_default() += weight;
+    }
+    all
+}
+
 proptest! {
+    /// Before, a false boss's room took half of all tries.
+    #[test]
+    fn a_place_split_by_a_health_weighs_what_it_would_unsplit(kinds in proptest::collection::vec(0..4usize, 5), offers in offers(), healths in 1..6u8) {
+        let played = |healths: &[Option<(usize, u8)>]| {
+            let mut archive = Archive::new(usize::MAX / 2);
+            archive.rehoard(hoard(&kinds), Vec::new());
+            for (k, (at, held, length, tried)) in offers.iter().enumerate() {
+                let first = 10 * (k as u64 + 1);
+                let healths = if *at == 0 { healths } else { &[None] };
+                for (copy, &health) in healths.iter().enumerate() {
+                    let mut save = save(*at, held, *length, Id(0));
+                    let Place::Scroll { room, cell, .. } = save.place else { unreachable!() };
+                    save.place = Place::Scroll { room, cell, health };
+                    archive.offer(Id(first + copy as u64), save);
+                }
+                if *tried {
+                    archive.tried(Id(first + k as u64 % healths.len() as u64), 100);
+                }
+            }
+            archive
+        };
+        let split = played(&(0..healths).map(|left| Some((7, left))).collect::<Vec<_>>());
+        let (whole, split, saves) = (weighs(&played(&[None])), weighs(&split), split.len() as u64);
+        for (place, weight) in whole {
+            prop_assert!(split[&place] <= weight.max(saves) && split[&place] + if place == 0 { saves } else { 0 } >= weight, "{place}: {weight} whole, {} split", split[&place]);
+        }
+    }
+
     #[test]
     fn a_boss_nobody_names_any_more_leaves_his_saves_at_the_plain_place(kinds in proptest::collection::vec(0..4usize, 5), offers in offers(), healths in proptest::collection::vec(proptest::option::of(0..4u8), 80), budget in 2..40usize) {
         let mut archive = Archive::new(budget);
