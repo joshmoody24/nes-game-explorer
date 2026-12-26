@@ -84,11 +84,12 @@ fn digest(rom: &Path) -> Result<String> {
 }
 
 /// Writes a new run's first records: settings as JSON, and the save where play begins.
-pub fn begin(path: &Path, settings: &str, game: &Game, starts: &[starts::Start]) -> Result<()> {
+pub fn begin(path: &Path, settings: &str, game: &Game, starts: Option<&Path>) -> Result<()> {
     let Settings { rules, start, .. } = serde_json::from_str(settings).context("the settings")?;
     let mut console = game.console()?;
     start.iter().for_each(|&(buttons, frames)| console.hold(buttons, frames));
     let first = console.now()?;
+    let clocks = clocks(&mut console, &first)?;
     let mut packer = Packer::new(&first)?;
     let mut save = |state: &[u8], position: Option<Point>, presses: Vec<u8>| -> Result<Record> {
         let (memory, scroll) = (console.whole_memory(state), console.scroll(state));
@@ -105,17 +106,22 @@ pub fn begin(path: &Path, settings: &str, game: &Game, starts: &[starts::Start])
             state: packer.pack(state)?,
         }))
     };
-    let mut saves = if starts.is_empty() { vec![save(&first, None, Vec::new())?] } else { Vec::new() };
-    for (apart, start) in (0..).step_by(FAR).zip(starts) {
-        ensure!(start.state.len() == first.len(), "{}: not a state of this game and core", start.name);
-        let [x, y] = game.console()?.scroll(&start.state);
-        saves.push(save(&start.state, Some(start.position.unwrap_or([apart + x, y])), start.presses(&rules.presses)?)?);
+    // Under its own name only once it is whole: a run begun by half would be gone on with.
+    let unfinished = path.with_extension("begun");
+    let mut log = Log::open(&unfinished, 0)?;
+    log.append(&Record::Began { rom: digest(&game.rom)?, settings: settings.into(), clocks, first: first.clone() })?;
+    match starts {
+        None => { log.append(&save(&first, None, Vec::new())?)?; }
+        Some(file) => for (apart, start) in (0..).step_by(FAR).zip(starts::read(file)?) {
+            let start = start?;
+            ensure!(start.state.len() == first.len(), "{}: not a state of this game and core", start.name);
+            let [x, y] = console.scroll(&start.state);
+            log.append(&save(&start.state, Some(start.position.unwrap_or([apart + x, y])), start.presses(&rules.presses)?)?)?;
+            log.flush()?;
+        }
     }
-    let clocks = clocks(&mut console, &first)?;
-    let mut log = Log::open(path, 0)?;
-    log.append(&Record::Began { rom: digest(&game.rom)?, settings: settings.into(), clocks, first })?;
-    saves.iter().try_for_each(|save| log.append(save).map(|_| ()))?;
-    log.flush()
+    log.flush()?;
+    Ok(std::fs::rename(unfinished, path)?)
 }
 
 /// The bytes that change while nobody plays.

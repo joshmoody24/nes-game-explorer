@@ -42,21 +42,23 @@ struct Header {
     state_size: usize,
 }
 
-pub fn read(path: &Path) -> Result<Vec<Start>> {
-    let file = File::open(path).with_context(|| format!("{}", path.display()))?;
+/// One start at a time: a run's live saves can be hundreds of thousands, some 10 GB of states.
+pub fn read(path: &Path) -> Result<impl Iterator<Item = Result<Start>>> {
+    let named = path.display().to_string();
+    let file = File::open(path).with_context(|| named.clone())?;
     let mut file = BufReader::new(zstd::Decoder::new(file)?);
-    let mut starts = Vec::new();
-    loop {
+    ensure!(!file.fill_buf()?.is_empty(), "{named} holds no start");
+    let mut next = move || -> Result<Option<Start>> {
         let mut line = String::new();
         if file.read_line(&mut line)? == 0 {
-            ensure!(!starts.is_empty(), "{} holds no start", path.display());
-            return Ok(starts);
+            return Ok(None);
         }
-        let Header { name, position, held, state_size } = serde_json::from_str(&line).with_context(|| format!("start {} of {}", starts.len(), path.display()))?;
+        let Header { name, position, held, state_size } = serde_json::from_str(&line).with_context(|| format!("{named}: a start's first line"))?;
         let mut state = vec![0; state_size];
-        file.read_exact(&mut state).with_context(|| format!("{} ends within {name}", path.display()))?;
-        starts.push(Start { name, state, position, held });
-    }
+        file.read_exact(&mut state).with_context(|| format!("{named} ends within {name}"))?;
+        Ok(Some(Start { name, state, position, held }))
+    };
+    Ok(std::iter::from_fn(move || next().transpose()))
 }
 
 pub fn write(path: &Path, starts: &[Start]) -> Result<()> {
@@ -82,9 +84,9 @@ mod tests {
         assert_eq!(two[0].presses(&[0, 8]).unwrap().len(), 30);
         assert!(two[0].presses(&[0]).is_err());
         write(&path, &two).unwrap();
-        assert_eq!(read(&path).unwrap(), two);
+        assert_eq!(read(&path).unwrap().collect::<Result<Vec<_>>>().unwrap(), two);
         let whole = std::fs::read(&path).unwrap();
         std::fs::write(&path, &whole[..whole.len() - 9]).unwrap();
-        assert!(read(&path).is_err());
+        assert!(read(&path).unwrap().any(|start| start.is_err()));
     }
 }

@@ -13,6 +13,8 @@ use explorer_core::run::{self, Limits, Told};
 use explorer_core::{clip, player, pool, show, starts, translate};
 use serde_json::json;
 
+const MOMENTS: usize = 64; // of a file of starts, that show which code to translate
+
 /// Explores a game it was told nothing about, from power-on to its ending.
 #[derive(Parser)]
 struct Command {
@@ -119,8 +121,13 @@ impl Known {
 
     /// The game as a run's threads open it; its translated code is made if it isn't here.
     fn made(&self, game: &Game, later: Option<&Path>) -> Result<pool::Game> {
-        let later = later.map(starts::read).transpose()?.unwrap_or_default();
-        let moments: Vec<_> = std::iter::once(self.begun(game)?).chain(later.into_iter().map(|start| start.state)).collect();
+        let mut moments = vec![self.begun(game)?];
+        if let Some(file) = later {
+            let every = starts::read(file)?.count() / MOMENTS + 1;
+            for start in starts::read(file)?.step_by(every) {
+                moments.push(start?.state);
+            }
+        }
         Ok(pool::Game { core: self.core.clone(), rom: game.rom.clone(), pieces: Some(translate::made(&self.core, &game.rom, &moments)?) })
     }
 
@@ -144,9 +151,8 @@ fn main() -> Result<()> {
             let game = known.game()?;
             let made = known.made(&game, from.as_deref())?;
             if !run.exists() {
-                let starts = from.as_deref().map(starts::read).transpose()?.unwrap_or_default();
                 let player = if game.position.is_none() { Some(known.player(&game, &made)?) } else { None };
-                run::begin(&run, &game.settings(player, odd_tries, saves).to_string(), &made, &starts)?;
+                run::begin(&run, &game.settings(player, odd_tries, saves).to_string(), &made, from.as_deref())?;
             }
             run::go_on(&run, &made, &Limits { frames, time: Duration::from_secs_f64(minutes * 60.0), threads, seed })?;
         }
