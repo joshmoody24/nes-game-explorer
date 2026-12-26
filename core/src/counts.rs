@@ -139,7 +139,7 @@ impl Tally {
         changes.up > changes.down
             && changes.all() <= RARE * f64::from(self.steps)
             && f64::from(changes.up) >= ONE_WAY * changes.all()
-            && self.rooms(byte) >= ROOMS
+            && self.rooms(byte) >= if changes.down == 0 { 1 } else { ROOMS } // arm: one room is enough to last
     }
 
     fn spent(&self, byte: usize) -> bool {
