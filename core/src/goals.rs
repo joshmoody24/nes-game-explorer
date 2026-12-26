@@ -13,7 +13,8 @@ use crate::place::Point;
 use crate::world::World;
 
 /// Saves with their steps to go and their weights
-type Party = Vec<(Id, u64, u64)>;
+/// Who goes, how many roads she has left, how much she holds, and her turns in the crowd.
+type Party = Vec<(Id, u64, f64, u64)>;
 
 /// The dreams that came to a room.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -145,34 +146,42 @@ fn next_rooms(world: &World, end: &Dreamt, lacked: &BTreeSet<Thing>) -> BTreeSet
     if lacked.is_empty() { end.from.clone() } else { lacked.iter().flat_map(|thing| world.gained_in(thing).into_keys()).collect() }
 }
 
-/// Turns toward each end, for the saves that go. The nearest first, among equals the stronger. weights: the crowd's, in the archive's order.
+/// Turns toward each end, for the saves that go: who lacks nothing it takes, and who lacks something as long as nobody who lacks less is as strong. weights: the
+/// crowd's, in the archive's order.
 pub fn parties(world: &World, weights: &[u64]) -> Vec<Vec<(Id, u64)>> {
     let hoard = &world.archive.hoard;
     let supplies = hoard.of(Kind::Proven).map(|k| (k, f64::from(world.archive.saves().map(|(_, save)| save.visit.held[k]).max().unwrap_or(0).max(1)))).collect::<Vec<_>>();
     let strength = |held: &[u8]| supplies.iter().map(|&(k, most)| f64::from(held[k]) / most).sum::<f64>();
     sure_ends(world).map(|(_, end)| {
         let takes = end.takes();
-        let mut groups: BTreeMap<BTreeSet<Thing>, Vec<(Id, u32, u64)>> = BTreeMap::new();
+        let mut groups: BTreeMap<BTreeSet<Thing>, Vec<(Id, u32, f64, u64)>> = BTreeMap::new();
         for ((id, save), &weight) in world.archive.saves().zip(weights) {
             let Some(&room) = save.place.room().and_then(|room| world.rooms.get(&room)) else { continue };
             let lacked = takes.iter().filter(|thing| !thing.is_in(value(hoard, &save.visit.held, thing.byte))).copied().collect();
-            groups.entry(lacked).or_default().push((id, room, ((weight as f64 * strength(&save.visit.held)) as u64).max(1)));
+            groups.entry(lacked).or_default().push((id, room, strength(&save.visit.held), weight));
         }
-        let goes = |lacked: &BTreeSet<Thing>| !groups.keys().any(|less| less.len() < lacked.len() && less.is_subset(lacked));
-        groups.iter().filter(|(lacked, _)| goes(lacked)).flat_map(|(lacked, saves)| {
+        let strongest = |saves: &Vec<(Id, u32, f64, u64)>| saves.iter().map(|&(_, _, strength, _)| strength).fold(0.0, f64::max);
+        let strongest: Vec<(&BTreeSet<Thing>, f64)> = groups.iter().map(|(lacked, saves)| (lacked, strongest(saves))).collect();
+        groups.iter().flat_map(|(lacked, saves)| {
+            let who_lack_less = strongest.iter().filter(|(less, _)| less.len() < lacked.len() && less.is_subset(lacked)).map(|&(_, strongest)| strongest).max_by(f64::total_cmp);
             let rooms: Vec<u32> = next_rooms(world, end, lacked).iter().filter_map(|room| world.rooms.get(room)).copied().collect();
             let steps = steps_to(&rooms, &world.roads);
-            nearest_first(saves.iter().filter_map(|&(id, room, weight)| Some((id, *steps.get(&room)?, weight))).collect())
+            let goers = saves.iter().filter(|&&(_, _, strength, _)| who_lack_less.is_none_or(|theirs| strength > theirs));
+            nearest_first(goers.filter_map(|&(id, room, strength, weight)| Some((id, *steps.get(&room)?, strength, weight))).collect())
         }).collect()
     }).filter(|party: &Vec<_>| !party.is_empty()).collect()
 }
 
-/// The nearest get a share, the next nearest half of that, then a third: the nearest may stand before a wall.
+/// A share for those of a distance whom nobody nearer equals in strength, half of that where one nearer distance has somebody as strong, then a third:
+/// the nearest may have come there too weak to get on.
 fn nearest_first(party: Party) -> Vec<(Id, u64)> {
-    let mut rings: BTreeMap<u64, u64> = BTreeMap::new();
-    party.iter().for_each(|&(_, steps, weight)| *rings.entry(steps).or_default() += weight);
-    let share: BTreeMap<u64, f64> = rings.into_iter().zip(1..).map(|((steps, sum), ring)| (steps, (1u64 << 40) as f64 / (sum as f64 * f64::from(ring)))).collect();
-    party.into_iter().map(|(id, steps, weight)| (id, ((weight as f64 * share[&steps]) as u64).max(1))).collect()
+    let mut strongest: BTreeMap<u64, f64> = BTreeMap::new();
+    party.iter().for_each(|&(_, steps, strength, _)| { let best = strongest.entry(steps).or_default(); *best = best.max(strength); });
+    let ring = |steps: u64, strength: f64| (steps, 1 + strongest.range(..steps).filter(|(_, &best)| best >= strength).count());
+    let turns: Vec<(Id, (u64, usize), f64)> = party.iter().map(|&(id, steps, strength, weight)| (id, ring(steps, strength), weight as f64 * strength + 1.0)).collect();
+    let mut sums: BTreeMap<(u64, usize), f64> = BTreeMap::new();
+    turns.iter().for_each(|&(_, ring, turns)| *sums.entry(ring).or_default() += turns);
+    turns.into_iter().map(|(id, ring, turns)| (id, (((1u64 << 40) as f64 * turns / sums[&ring] / ring.1 as f64) as u64).max(1))).collect()
 }
 
 #[cfg(test)]
@@ -231,7 +240,7 @@ mod tests {
     }
 
     #[test]
-    fn who_lacks_more_than_another_stays() {
+    fn who_lacks_more_than_another_as_strong_stays() {
         let goers_of = |saves: &[[u8; 3]]| {
             let mut world = world(saves);
             dream(&mut world, &[HIS, HERS], 3);
@@ -240,6 +249,7 @@ mod tests {
         assert_eq!(goers_of(&[[1, 0, 0], [0, 2, 0], [0, 0, 0]]), BTreeSet::from([1, 2]));
         assert_eq!(goers_of(&[[1, 0, 0], [0, 2, 0], [1, 2, 0]]), BTreeSet::from([3]), "one holds all: a second needn't fetch");
         assert_eq!(goers_of(&[[0, 0, 0]]), BTreeSet::from([1]));
+        assert_eq!(goers_of(&[[1, 0, 5], [0, 0, 5], [0, 0, 9]]), BTreeSet::from([1, 3]), "who lacks most may be the one who can win it");
     }
 
     #[test]
@@ -292,9 +302,10 @@ mod tests {
     }
 
     #[test]
-    fn each_ring_has_its_share_however_many_stand_in_it() {
-        let party = nearest_first(vec![(Id(1), 3, 5), (Id(2), 7, 100), (Id(3), 7, 300)]);
-        let of = |k: usize| party[k].1 as f64;
-        assert!((of(0) / (of(1) + of(2)) - 2.0).abs() < 1e-6 && (of(2) / of(1) - 3.0).abs() < 1e-6);
+    fn each_distance_has_its_share_and_who_is_weaker_than_somebody_nearer_waits() {
+        let party = nearest_first(vec![(Id(1), 3, 2.0, 5), (Id(2), 7, 1.0, 100), (Id(3), 7, 1.0, 300), (Id(4), 7, 3.0, 1), (Id(5), 9, 2.0, 1)]);
+        let share = |ids: &[usize]| ids.iter().map(|k| party[*k].1 as f64).sum::<f64>() / party[0].1 as f64;
+        let near = |a: f64, b: f64| (a - b).abs() < 1e-6;
+        assert!(near(share(&[1, 2]), 0.5) && near(share(&[3]), 1.0) && near(share(&[4]), 1.0 / 3.0));
     }
 }
