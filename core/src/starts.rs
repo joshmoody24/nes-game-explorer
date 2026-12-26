@@ -1,6 +1,6 @@
 //! Saves to begin a run from, in one file from elsewhere: a run's best, a hard spot, another program's. Packed with zstd: a line of JSON with what that
-//! run had learnt (or null), then for each start a line of JSON (the header below) and the state's bytes. In the order
-//! they were found: a run takes the earlier for the older ground.
+//! run had learnt (or null), then for each start a line of JSON (the header below) and the state's bytes. Those on the
+//! oldest ground first: a run takes the earlier for the older.
 #![forbid(unsafe_code)]
 use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Write};

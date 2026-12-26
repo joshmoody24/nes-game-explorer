@@ -189,12 +189,18 @@ fn a_run_begun_from_anothers_saves_knows_what_that_had_learnt_and_goes_on() {
     let begun = Told::by(&Reader::open(&new).unwrap(), &console).unwrap().world;
     assert!(before.archive.hoard.items().count() > 0);
     assert_eq!(begun.archive.hoard, before.worth_holding(&before.evidence));
-    assert_eq!((&begun.tally, &begun.pickups, &begun.bosses, begun.made, begun.frames), (&before.tally, &before.pickups, &before.bosses, before.made, 0));
-    let hoard = &begun.archive.hoard;
-    for (start, (_, save)) in starts.iter().zip(before.archive.saves()) {
-        let held = hoard.held(&console.whole_memory(&start.state));
-        assert!(begun.archive.visits(&save.place).iter().any(|visit| hoard.has_every_item_of(&visit.held, &held)), "{} left nobody with its items", start.name);
-    }
+    assert_eq!((&begun.tally, &begun.pickups, &begun.bosses, begun.frames), (&before.tally, &before.pickups, &before.bosses, 0));
+    assert!(learnt.made < begun.made && begun.made <= before.made); // a given save that another makes unnecessary isn't counted again
+    // Where each stands is asked of the new run: a boss named since the old one kept it can have made its place another.
+    let (hoard, mut given) = (&begun.archive.hoard, 0);
+    Reader::open(&new).unwrap().replay(|id, record| {
+        if let Record::Save(save) = record {
+            given += 1;
+            assert!(begun.archive.visits(&save.place).iter().any(|visit| hoard.has_every_item_of(&visit.held, &save.held)), "{} left nobody with its items", id.0);
+        }
+        Ok(())
+    }).unwrap();
+    assert_eq!(given, starts.len());
 
     let live = go_on(&new, &game(), &limits(2_500_000, 4)).unwrap();
     assert!(live.tally != begun.tally && live.made > begun.made);
