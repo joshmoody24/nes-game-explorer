@@ -67,7 +67,7 @@ The file is made from a commercial ROM, so it stays on the machine and never goe
 - **room**: a 256 px square of the explorer's own map (`places.room_of`). In `grading.py`, `suite_fork.py`, `wall.py` and the games' folders "room" still means the **map
   cell**: the room as the game numbers it.
 - **holdings**: what a save holds of every hoarded byte. The facts and older docstrings call this *supplies*.
-- **item**: something picked up and kept; a save's **item set** is the items it holds. **supply**: what play spends and refills. **proven**: the judge
+- **item**: something picked up and kept, or with `--dream` what a boss's death leaves; a save's **item set** is the items it holds. An **unsure** change is one no save ever lost and nothing vouches for: no item, it only keeps a second save at a place. **supply**: what play spends and refills. **proven**: the judge
   (`supplies.Evidence`) is sure of a supply.
 - **new**: the first save at its place with its item set: a new item makes the whole map new again.
 - **sure**: the try knows where it is, so a find may be kept.

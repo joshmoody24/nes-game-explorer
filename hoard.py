@@ -21,7 +21,7 @@ import numpy as np
 import game
 
 
-UNSURE = "?"  # ends the entry of a lasting change (lasting) that no pickup nor dream vouches for: of all a save holds it counts last (keep.health)
+UNSURE = "?"  # ends the entry of a lasting change (lasting) that no pickup nor dream vouches for: no item, it only counts where a place's saves compete (keep.contest)
 PROVEN = "+"  # ends a spendable entry that trying it proved a supply (--proven-health, supplies.Evidence)
 OLDER = {"@": "--fight-progress (deleted Dec 21)", "~": "--gear-items (deleted Dec 23)"}  # what each mark in an older run's list came from
 
@@ -100,8 +100,8 @@ def item_entries_listed(hoard_list):
 
 @functools.lru_cache(maxsize=8)
 def item_positions(hoard_list):
-    """(position, entry) of a hoard list's item entries."""
-    return tuple((k, e) for k, e in enumerate(entries(hoard_list)) if "&" in e)
+    """(position, entry) of a hoard list's item entries, the unsure not among them (unsure_positions)."""
+    return tuple((k, e) for k, e in enumerate(entries(hoard_list)) if "&" in e and k not in unsure_positions(hoard_list))
 
 
 @functools.lru_cache(maxsize=8)
@@ -130,11 +130,6 @@ def with_unsure(hoard_list, unsure):
 @functools.lru_cache(maxsize=8)
 def unsure_positions(hoard_list):
     return frozenset(k for k, e in enumerate(e for e in hoard_list.split(",") if e and e != "none") if e.endswith(UNSURE))
-
-
-def sure_entries_listed(hoard_list):
-    """A hoard list's item entries but the unsure, in list order."""
-    return tuple(e for k, e in item_positions(hoard_list) if k not in unsure_positions(hoard_list))
 
 
 def read_anew(old_list, hoard_list):
@@ -310,7 +305,7 @@ def item_bytes(tally, freezes, in_play=()):
 def lasting(tally, in_play):
     """
     The bytes a line of saves can only gain: seen rising, never once falling, and still up in a second room. A door opened for good says so in one, with no freeze to
-    vouch for it as a pickup's does, and its opener spent shots on it: unless it counts as an item, any richer save pushes her out. Not a byte that changed while nobody played (in_play: as returned's).
+    vouch for it as a pickup's does, and its opener spent shots on it: unless it counts beside them (keep.contest), any richer save pushes her out. Not a byte that changed while nobody played (in_play: as returned's).
     """
     if tally is None or not tally["steps"]:
         return set()

@@ -34,11 +34,10 @@ RULE = HIGHER_COUNTERS  # the one new saves are kept by; the others are only for
 def health(visit, hoard_list, rule):
     """How healthy a save is: the items it holds (hoard.item_values), their values added up, so that of two nested sets the one
     holding strictly more comes first (older rules only counted them), then the proven supplies all told (hoard.PROVEN: none
-    without --proven-health), then the spendables all told (Josh, Dec 18). The items nothing vouches for (hoard.UNSURE) only break ties: Metroid's runs had 40 to 50 such bytes beside
+    without --proven-health), then the spendables all told (Josh, Dec 18). The changes nothing vouches for (hoard.UNSURE) only break ties: Metroid's runs had 40 to 50 such bytes beside
     their 4 to 10 items, and junk beat a full tank."""
-    items, unsure = hoard.item_values(visit.holdings, hoard_list), hoard.unsure_positions(hoard_list)
-    guessed = sum(visit.holdings[k] for k in unsure)
-    held = sum(items) - guessed if rule == HIGHER_COUNTERS else sum(map(bool, items))
+    items, guessed = hoard.item_values(visit.holdings, hoard_list), sum(visit.holdings[k] for k in hoard.unsure_positions(hoard_list))
+    held = sum(items) if rule == HIGHER_COUNTERS else sum(map(bool, items))
     told = lambda entries: sum(visit.holdings[k] for k, _ in entries)
     return held, told(hoard.proven_entries(hoard_list)), told(hoard.spendable_entries(hoard_list)), guessed
 
@@ -63,10 +62,8 @@ def rule_of(policy):
 
 
 def holds_every_item(a, b, hoard_list):
-    """Whether holdings a hold every item holdings b hold (hoard.item_values), as many of each counter, but for the unsure (contest)."""
-    if not (unsure := hoard.unsure_positions(hoard_list)):
-        return holds_all(hoard.item_values(a, hoard_list), hoard.item_values(b, hoard_list))
-    return all(a[k] >= b[k] for k, _ in hoard.item_positions(hoard_list) if k not in unsure)
+    """Whether holdings a hold every item holdings b hold (hoard.item_values), as many of each counter."""
+    return holds_all(hoard.item_values(a, hoard_list), hoard.item_values(b, hoard_list))
 
 
 def rivals(rule, visit, visits, hoard_list):

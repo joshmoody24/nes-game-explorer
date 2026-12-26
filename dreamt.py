@@ -105,7 +105,7 @@ def furthest(archive, rank, bosses, most):
     health against. The productive first among equals. rank: {save: how productive it is}."""
     if not bosses:
         return set()
-    share, listed = most // (2 * len(bosses)), hoard.item_positions(archive.hoard_list)
+    share, listed = most // (2 * len(bosses)), [(k, entry) for k, entry in enumerate(hoard.entries(archive.hoard_list)) if "&" in entry]  # unsure still, if the list is from before he was named
     against = defaultdict(list)
     for i in rank:
         if health := health_of(archive.places[i]):

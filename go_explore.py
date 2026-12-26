@@ -248,7 +248,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--proven-health", action="store_true", help="temporary: of two saves with the same items, a place keeps the one with more of the supplies proven by trying them (supplies.Evidence), a rise of which counts once it lasts (listening.Refills); everything else counted only breaks ties (keep.health)")
     parser.add_argument("--supplies-stay", action="store_true", help="temporary: a supply proven while it was on the hoard list (supplies.Evidence) stays on it when kept saves refill it more than half as often as they spend it, until trying it says otherwise")
     parser.add_argument("--item-age", action="store_true", help="temporary: to a save holding an item that nobody had brought to its room before, its place counts as found only then, not when anybody first stood there (choice.place_age)")
-    parser.add_argument("--dream", action="store_true", help="temporary: at a chunk's start the run asks rooms, in throwaway copies, which byte set low lets a try change something for good that never changed (weak.py), and from then on keeps saves there by how low it is; and a byte that saves only ever gain counts as an item, also when no pickup's freeze vouches for it: a door opened for good (hoard.lasting)")
+    parser.add_argument("--dream", action="store_true", help="temporary: at a chunk's start the run asks rooms, in throwaway copies, which byte set low lets a try change something for good that never changed (weak.py), and from then on keeps saves there by how low it is; and a byte that saves only ever gain keeps a second save at a place, though no pickup's freeze vouches for it: a door opened for good (hoard.lasting)")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts")
     parser.add_argument("--keep-saves", type=int, default=KEEP_SAVES, help="live saves kept at most (Cap): past it, the least valuable are pruned during the run")
     parser.add_argument("--fork", action="store_true", help="a throwaway fork (suite.py): small facts, no checkpoints or furthest save")
@@ -460,7 +460,7 @@ def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_p
         hoard_list = hoard.marked(hoard_list, set(map(str, archive.supply_verdicts.proven())))
     if lasting_changes:
         hoard_list = hoard.with_unsure(hoard_list, unsure)
-    if hoard.item_listing(archive.tally, sure) != hoard.sure_entries_listed(archive.hoard_list):
+    if hoard.item_listing(archive.tally, sure) != hoard.item_entries_listed(archive.hoard_list):
         print(f"item entries: {hoard.item_listing(archive.tally, sure) or 'none'}", file=sys.stderr, flush=True)
     if rescued := {hoard.byte(e) for e in hoard.entries(hoard_list)} - {int(b) for b in hoard.learn(archive.tally, ())}:
         print(f"hoarded whatever their counts (acquired, or proven supplies): {[hoard.why_not_listed(archive.tally, b) for b in sorted(rescued)]}",
@@ -962,7 +962,7 @@ def explore_chunk(explorer, args, run_dir):
                     in_play |= dict.fromkeys(outside, journal.frames(frames))
                     journal.outside(outside, journal.frames(frames))
                 if (confirmed or outside) and (hoard.item_listing(archive.tally, items_with(inherited, archive.tally, freezes, in_play, dreamt.left_by_deaths(settings.bosses)))
-                                               != hoard.sure_entries_listed(archive.hoard_list)):
+                                               != hoard.item_entries_listed(archive.hoard_list)):
                     learned_at = -math.inf  # a new item byte, or one found to count, counts at once
                 journal.tried(number, segment.start, chosen_at, worker_index, frames, sum(save.new for save in kept), segment.died, found_something(archive, kept))
                 cap.hold()  # after the try's saves, stamped at their frames: a replay prunes after them (replay.Fold.through)

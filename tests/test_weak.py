@@ -19,8 +19,11 @@ import places
 import replay
 import weak
 import workers
+from archive import Archive
 from emulator import Emulator
 from dreamt import Boss, Dream
+from routes import ROOT
+from states import Store
 from supplies import even_odds
 from tests.test_tiny import LINE, ENDING, press
 from tiny import build
@@ -136,6 +139,8 @@ def test_a_full_archive_spares_the_saves_furthest_along_with_a_boss():
     archive = SimpleNamespace(hoard_list=f"3,{FLAGS}&1,{FLAGS}&2", places=[("scroll", 1, 0, 24, 3, (HEALTH, health)) for health in healths], holdings=[(5, 0, 2)] * 9 + [(5, 1, 0)])
     rank = {i: (1 / (1 + i), i) for i in range(10)}
     assert dreamt.furthest(archive, rank, (Boss(HERE, HEALTH, (KRAID,)),), 4) == {6, 7, 9}
+    archive.hoard_list = hoard.with_unsure(archive.hoard_list, {FLAGS})  # he was named after the list was last learned
+    assert dreamt.furthest(archive, rank, (Boss(HERE, HEALTH, (KRAID,)),), 4) == {6, 7, 9}
     assert dreamt.furthest(archive, rank, (), 4) == set()
 
 
@@ -174,6 +179,20 @@ def test_who_opened_a_door_is_kept_beside_who_kept_her_shots():
         assert left(*order) == {rich, opened}
     assert left(rich, opened, other) == {rich, other}
     assert left(rich, opened, item) == {item, opened}
+
+
+@pytest.mark.parametrize("mark, told", [("", "new"), (hoard.UNSURE, "better")])
+def test_a_lasting_change_makes_no_ground_new_until_something_vouches_for_it(mark, told):
+    HERE, AWAY = ("scroll", 0, 0, 0, 0), ("scroll", 9, 0, 0, 0)
+    archive = Archive(states=Store(None), hoard_list=f"3,7&255,8&255{mark}")
+    offer = lambda place, *holdings: archive.offer(place, b"", holdings, path=archive.routes.add(ROOT, b""))
+    offer(HERE, 5, 0, 0), offer(AWAY, 5, 0, 0)
+    assert offer(HERE, 4, 0, 1) == told
+    assert archive.crowds.item_first_at[2] == (2 if told == "new" else 0)
+    assert offer(HERE, 4, 1, 0) == "new"
+    assert ("8&255" in archive.crowds.first_with) == (told == "new")
+    archive.rehoard("3,7&255,8&255", np.zeros((4, 0)))
+    assert "8&255" in archive.crowds.first_with
 
 
 @pytest.fixture
