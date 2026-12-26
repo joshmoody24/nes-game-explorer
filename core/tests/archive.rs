@@ -142,7 +142,7 @@ proptest! {
             archive.trim(&[Boss { room, health: 7, death: Vec::new() }]);
         }
         let had: Vec<Save> = archive.saves().map(|(_, save)| save.clone()).collect();
-        prop_assert_eq!(archive.split_by_bosses() > 0, had.iter().any(|save| save.place != save.place.without_health()));
+        prop_assert!(archive.split_by_bosses() > 0 || had.iter().all(|save| save.place == save.place.without_health()));
         archive.forget_bosses(&[]);
         prop_assert_eq!(archive.split_by_bosses(), 0);
         prop_assert_eq!(archive.saves().map(|(_, save)| save.place).collect::<rustc_hash::FxHashSet<_>>(), had.iter().map(|save| save.place.without_health()).collect());

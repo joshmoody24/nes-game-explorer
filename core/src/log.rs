@@ -54,15 +54,20 @@ pub struct Tried {
     pub acquired: Vec<(u32, u8)>,
     pub in_play: Vec<u32>,
     pub reached: Vec<String>,
-    /// In the order she came there first, whether or not a save was kept: only kept ones made the odds of getting somewhere wrong by 2.6 times
-    pub came_to: Vec<Arrival>,
+    /// Rooms no try came to before: World::rooms gives them the next numbers
+    pub new_rooms: Vec<Point>,
+    /// Those it came to, whether or not a save was kept there: its start's, then in the order first seen, each once; none after a game over,
+    /// if the game's file says how that looks: elsewhere the room a dead player is put back in counts as come to.
+    /// So they tell ways from the start only: there, back and on to a third room reads like from there to the third.
+    pub came: Vec<Arrival>,
 }
 
-/// A room a try came to, and what she then held otherwise than when the try began: (byte, now); of a supply its level (counts::level).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Arrival {
-    pub room: Point,
-    pub changed: Vec<(u32, u8)>,
+    /// In World::rooms
+    pub room: u32,
+    /// Hoard::levels as she came, of the last hoard before this record; not settled: a dying player can hold any amount for a moment
+    pub levels: Vec<u8>,
 }
 
 /// What another run had learnt of the game, for one that begins from its saves.

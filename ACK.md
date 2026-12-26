@@ -10,10 +10,10 @@ move to the bottom with the date.
 
 Each moved code without changing how a run plays or what it keeps. Josh needn't approve them beforehand; they stay here until he has seen them.
 
-- **Dec 26: the Python is gone, the Rust program plays alone (your "fully migrating over to rust, no more python").** The last commit with Python is tagged `python-final`; a checkout of it still plays, reads and grades every old run.
+- **Dec 26: the Python is gone, the Rust program plays alone (your "fully migrating over to rust, no more python").** The last commit with Python is tagged `python-final`; a checkout of it still plays, reads and grades every old run. Beside it: `python-few-goals`, `python-count-up`, `python-learned-moves`.
   - *Gone with nothing in its place:* the page that shows a run (the viewer; `explorer show` and `clip` remain), Metroid's rooms by name, the wall looks, the made-up worlds and second console, learned moves (`--learn-skills`), goals (`--goals`), the list of named starts and which were fresh.
   - *Replaced:* the suite and trials by `explorer race`; forking a run by copying its file.
-  - *Old runs don't go on in Rust.* A new run can begin from an old one's live saves, but not with what it had learned.
+  - *Old runs don't go on in this program yet.* A new run can begin from an old one's live saves. Branch `rust-from-w1` is to bring along what W1 had learned; it lands when it has met its marks.
   - *New in how she plays, not in the Python:* a boss's name can fall (FINDINGS, "False boss names"), dreams cost at most half as many frames as play.
   - *Still Python:* `tools/capped`, `write_budget.py` and the job queue's own branch.
 - **Dec 26: runs from before Dec 24 no longer open with today's code (your yes).** They stop at once with one line that names the last commit that opens them: `e0ca1d73`. Without the readers for old forms there is less to write again in Rust.

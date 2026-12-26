@@ -14797,10 +14797,13 @@ Read: main since Dec 25, 13:23 (first tidying's last mends, the goal explorer's 
 - **Dreams cost more than their frames:** 16 fresh seeds each, equal frames played: median 14 with dreams, 17 without (p 0.004). They named 1 to 7 bosses within the first 27 squares, all false. Guess, untested: each false name splits places by a junk number. Later, at real bosses, dreams are what wins.
 - Choosing from fresher weights, and nobody thrown out at a relearn, looked better on seeds 1-8 and weren't on 9-24.
 
-## Small goals lead both-boss saves to both statues, on two seeds (noted Dec 26, 06:14; tag: repeated, but every run starts from one copy of W1 after both kills; ~/metroid-work/few-goals/MARKS.md)
+## Small goals lead both-boss saves to both statues, on two seeds (noted Dec 26, 06:14; tag: seen on two seeds, not yet repeated by its marks: seed 1 was a no on older code, seed 2 was cut short; every run starts from one copy of W1 after both kills, and the goals' answers, dreamt beforehand by the same code, were put in by hand before the first chunk; ~/metroid-work/few-goals/MARKS.md)
 - Both statues raised in one save: seed 2 92 saves by 250M frames (cut short there by a fault of our script; the marks asked for 400M), seed 3 4,747 by 483M. Without goals: 0 at 530M and 550M (seeds 1, 2), seed 3 still playing (0 at 304M). Goals aimed at two wrong rooms: 0 at 514M, though 8,920 of its both-boss saves also left the Lair.
 - Seed 1 (0 at 572M) was played before the goal's turns were shared evenly between sets of wins: its both-boss saves had got 0.3% of them.
 - 8 of seed 2's 92 were played from the start's file by their buttons alone: all raise both. All 92 come from one save. She had died on the way and came back with 30 energy and her 79 missiles.
+- **Weaker than it looks (final report, Dec 26 07:20): every winner of both seeds goes back to ONE save of the start** (15283969), which was already the nearest both-boss save to the way out (19 steps, the next at 26). Two plays from one lucky save, not proof that any both-boss save gets there. The test that would show it: the same without that save (asked of rust-goals).
+- Seed 3's 1,493 in Tourian: 618 alive 3 s later. 17 of 17 lines played back raise both statues. One goal beside the statues is probably false and took 24% of the goal tries. Asking has been shown to work for one win only, Kraid's kill at the statues; at an early start (OR3) it named 0 of 30 doors.
+- When Kraid's statue rises, his "killed" bit is cleared: a goal must outlive that.
 
 ## False boss names in a long Rust run, and a first mend (noted Dec 26, 06:25; tag: first look, one smoke run a side, W1's stored saves; ~/metroid-work/rust-run)
 - **What went wrong:** in 6 minutes of Metroid from power-on (324M frames, seed 2599) her dreams named 29 bytes as bosses' healths. They split places by value: 35,980 of 51,424 places were one byte's doing, 20,007 of them in one room.
@@ -14809,3 +14812,43 @@ Read: main since Dec 25, 13:23 (first tidying's last mends, the goal explorer's 
 - **Same seed after it:** 12 names, 14,584 places. Not a clean pair: this one played with `--odd-tries`, the first without. False names with only 2 or 3 values mostly stay; they split little.
 - **Doubts:** (1) "twice" and "1 of 100" are typed numbers, set after looking at W1. (2) "A health comes back only whole" is false for what heals bit by bit, like the barriers before Mother Brain. A rule without typed numbers is being weighed against it.
 - **The run's file:** 7.1 GB a billion frames became 1.7, by packing whole records and each state against an earlier one of its line.
+
+## Audit (Dec 26, 07:00)
+1. **"1,493 both-boss saves in Tourian" says little about getting through it** (told to Josh so): the count doesn't ask whether they live 3 s later. Of 300 doubles read from their states, all beside the statues: none has Ice, middle energy 3, middle missiles 0, 140 alive 3 s later. Tourian's first door takes 10 missiles. The entry above was tagged "repeated" too soon: mended.
+2. **R1, the first whole Rust run, ends at 10,000M frames, just where W1 got its first double (9,861M), and has no goals.** It can show that Rust kills bosses, not that it equals Python (one seed, several changes).
+3. **"Rust explores as far" is shown for 20M frames without dreams.** With dreams 14 against 17. The rule against false names in R1 has two typed numbers and was made after looking at W1.
+Landing: no tag `python-final` yet; tag few-goals and count-up too; lost: viewer, goals, learned moves. **Overlooked by all: nobody works on bringing Ice, energy and missiles to Tourian.**
+Acting on: tag mended; seed 2's fourth go and three jobs that test tests cancelled; R1 goes on past 10,000M; goals ported to Rust next, played from W1's doubles, with every arrival counted, kept or not.
+
+## One table and one equation don't foretell who gets there, on what Python wrote down (noted Dec 26, 07:50; tag: first look, one run, W1, offline; table from its first half, foretelling its second; marks before; ~/metroid-work/one-table)
+- **Next room: no.** Her energy adds nothing over shuffled energy, what she holds not clearly either; her spot in the room helps a lot. **Two or more rooms away: no.** The 10% of tries each rule likes best brought 7.7 (fewest rooms away), 7.6 (the table), 7.7 (energy shuffled) times their share of the 821 arrivals that are always kept; over all 3,090 the table was worse than both.
+- **Why it can't settle the idea:** an arrival was written down only if its save was kept. From the same spot with the same holdings a crossing shows up 2.7 times as often while nobody with her items is there yet. One hint for energy: from the same spot, stronger saves crossed about twice as often (89 crossings).
+- "Grind first" comes out of the equation in a made-up example. For W1's both-boss saves it never does; what it picks to fill up is dying and continuing (30 energy at the Lair's start): 61 of 61 saves behind that step were game overs.
+- 55 lines; a goal for 597,000 saves in 0.13 s. Next: a probe in Rust, weak against strong saves from one spot, every room written down, nothing kept.
+
+## A room's health places sharing one place's tries: false bosses cost less, and real ones aren't killed (noted Dec 26, 08:19; tag: first look for the kill, two bosses, 8 seeds each; marks before; ~/metroid-work/rust-names)
+- **The gain:** 16 fresh seeds of Metroid from power-on, 27M frames: median 16 map squares, 14 with dreams as they are (p 0.025), 15.5 without dreams. Little game 5 of 5. False names are mostly monsters' timers and positions beside the true healths in memory.
+- **The loss, which decides:** the true name given, begun beside him, 30M frames. Kraid: as they are 8 of 8 kill him (median 1.5M frames), with shared tries 0 of 8, without names 0 of 8. Ridley: 8 of 8 (0.9M), 1 of 8, 1 of 8. Not landed.
+- **Not for want of tries** (mended Dec 26, 08:35: it said the extra tries are what kills him): with shared tries Kraid's split places got more of them (6,919 to 14,601 against 2,867 to 8,264, over far more frames), but some 11,000 of 11,400 began from saves with 65 or more of his 96 left. All saves of a group got the same part, so the few that had hurt him badly drowned. That this is the cause is read from counts and code, not tested. Split places still took 20% of the tries in the runs from power-on.
+- Two questions stand woven in one weight: how much a spot gets, and which save there gets it. To try (rust-held): first the spot, then its amounts take turns; and an amount nobody had got him down to counts as news, by the rule items already have.
+
+## Being strong hardly changes how fast she gets to ordinary rooms (noted Dec 26, 08:28; tag: first look, 600 pairs of W1's saves at one spot with the same items, weak against strong, 2 seeds of dice, 258M frames, everything written down, nothing kept; marks before; ~/metroid-work/rust-odds)
+- **Rooms two or more away, per frame, the weak save lent the strong one's supplies against the weak one as it is:** missiles 0.99 (0.94 to 1.03): no. Energy and missiles 0.90 (0.81 to 1.03): no. Energy alone 1.05 (0.85 to 1.31): can't say. Two equally strong saves differ by 1.18 (0.99 to 1.40).
+- **Per walk of ten tries** lent energy reaches 1.79 times as many far rooms: she lives longer. Per frame that is lost again, as the weak die early and cheaply. This measure flatters the weak on long walks.
+- Filling up from under 16 energy to 128 costs some 1 to 1.5M frames; rooms here cost 0.01 to 0.1M: grinding first would pay only for goals of 4 to 6M frames or more (rough).
+- **What it doesn't cover: locks,** where the odds are nought without the thing (10 missiles at Tourian's door, Ice for Metroids), and bosses. There a need decides, not a chance.
+
+## "What if the same hit came again, and again?": one question for numbers that fall and numbers that climb (noted Dec 26, 08:28; tag: first look, marks before, script frozen, 4 dice; 2 of 3 marks missed; branch count-up 6f1d0477, Python; ~/metroid-work/count-up)
+- **The question:** when a byte moves in a step, set it to what the step made of it, play the step again, and so on. Where the game does something else on that way, does something change for good? No direction, no "set to 1".
+- **Holds:** the first barrier of Tourian named in 4 of 4 with the right value (7), today's rule 0 of 4. Kraid and Ridley 16 of 16, today's rule 13 of 16, half of them on a run it had never seen.
+- **Missed: Mother Brain 0 of 4.** She was hit 0 to 2 times in 6M frames and seven wins are asked; all three hits asked won at 31, the right value. **Missed: silence.** 3, 2, 4 and 4 of 12 ordinary rooms keep a false name, today 1, 0, 1, 0. It costs about 14 times today's frames.
+- Tourian's saves come from two hand-picked, helped states. Whether keeping saves by these bytes breaks the wall wasn't tried.
+
+## Goals in Rust: she finds the statues by herself, and no both-boss save gets there from W1's end (noted Dec 26, 09:08; tag: first look, one seed, marks before; branch rust-goals; ~/metroid-work/rust-goals)
+- From W1's last saves (1,026 with both bosses dead), 500M frames an arm: no statue raised, no such save in Tourian, with goals or without. By its marks a NO.
+- Nothing was put in by hand this time: lending all wins together, room by room, she named Kraid's kill at both statue rooms and nothing false, for 18M frames (Python lent each win apart, some 40 times dearer).
+- With goals the both-boss saves grow from 1,026 to 14,745, without to 1,033. Where they stop isn't known yet.
+- This start lacks the one save all of Python's statue winners came from. Next: Python's own start as a positive control, then the room where they stop.
+
+## Goals in Rust: the positive control passes, barely (noted Dec 26, 09:42; tag: first look, one seed; ~/metroid-work/rust-goals)
+- From Python's own start (W1 at chunk 95) one save raised both statues, at 491M of 500M frames, some 400M after she had named the goal by herself; Python took about 140M with its answers put in. So the port can do it and is slower, or it was luck; from W1's end 500M may be too short. Its run file was deleted before anybody looked where the others stop.

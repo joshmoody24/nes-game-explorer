@@ -10,7 +10,7 @@ use crate::counts::{learned, new_items, Hoard, Pickups, Tally};
 use crate::dreams::{bosses, Boss, Dream, Known, Lending};
 use crate::goals::Goal;
 use crate::keep::Visit;
-use crate::log::{Id, Learnt, Record, SaveRecord};
+use crate::log::{Arrival, Id, Learnt, Record, SaveRecord};
 use crate::place::{within_a_screen, Anchors, Place, Point};
 use crate::supplies::Evidence;
 
@@ -61,10 +61,11 @@ pub struct World {
     /// Rooms where a try began and rooms where one of its saves stands
     pub roads: FxHashSet<(Point, Point)>,
     named: FxHashMap<(Point, usize), Named>,
-    /// Bytes named a health in a room that play showed to be none
     /// Looks that say where she is, in the order adopted
     pub anchors: Vec<(u32, Option<Point>)>,
     anchored: Anchors,
+    /// Every room a try came to, by its number in the file
+    pub rooms: FxHashMap<Point, u32>,
     pub frames: u64,
     pub dreamt: u64,
     pub tries: u64,
@@ -92,6 +93,7 @@ impl World {
             named: FxHashMap::default(),
             anchors: Vec::new(),
             anchored: FxHashMap::default(),
+            rooms: FxHashMap::default(),
             frames: 0,
             dreamt: 0,
             tries: 0,
@@ -111,6 +113,7 @@ impl World {
             Record::Tried(tried) => {
                 self.frames += tried.frames;
                 self.tries += 1;
+                self.rooms.extend((self.rooms.len() as u32..).zip(tried.new_rooms).map(|(number, room)| (room, number)));
                 self.archive.tried(tried.start, tried.frames);
                 tried.anchors.into_iter().for_each(|(look, origin)| self.anchor(look, origin));
                 tried.reached.into_iter().for_each(|name| { self.reached.entry(name).or_insert(self.frames); });
@@ -205,6 +208,15 @@ impl World {
                 self.learn_now |= !named.is_health();
             }
         }
+    }
+
+    /// What a try's record says of the rooms it came to, each told once: those new to the run, and its arrivals.
+    pub fn numbered(&self, came: Vec<(Point, Vec<u8>)>) -> (Vec<Point>, Vec<Arrival>) {
+        let new: Vec<Point> = came.iter().map(|(room, _)| *room).filter(|room| !self.rooms.contains_key(room)).collect();
+        let numbers: FxHashMap<Point, u32> = new.iter().copied().zip(self.rooms.len() as u32..).collect();
+        let number = |room| *self.rooms.get(&room).unwrap_or_else(|| &numbers[&room]);
+        let came = came.into_iter().map(|(room, levels)| Arrival { room: number(room), levels }).collect();
+        (new, came)
     }
 
     /// The first sighting of a look counts; another far from it says that rooms share the look, and then it tells nothing.

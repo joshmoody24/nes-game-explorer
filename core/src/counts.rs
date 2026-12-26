@@ -49,19 +49,7 @@ pub type Held = Vec<u8>;
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Hoard(pub Vec<Entry>);
 
-/// An amount by doublings: 0, 1, 2 to 3, 4 to 7 and so on.
-pub fn level(amount: u8) -> u8 {
-    (u8::BITS - amount.leading_zeros()) as u8
-}
-
 impl Hoard {
-    /// What one holds of each entry otherwise than another, supplies by level.
-    pub fn changed(&self, before: &[u8], now: &[u8]) -> Vec<(u32, u8)> {
-        let told = |kind, amount| if matches!(kind, Kind::Supply | Kind::Proven) { level(amount) } else { amount };
-        let entries = self.0.iter().zip(before.iter().zip(now)).map(|(entry, (&before, &now))| (entry.byte, told(entry.kind, before), told(entry.kind, now)));
-        entries.filter(|(_, before, now)| before != now).map(|(byte, _, now)| (byte, now)).collect()
-    }
-
     pub fn held(&self, memory: &[u8]) -> Held {
         self.0.iter().map(|entry| entry.read(memory)).collect()
     }
@@ -84,6 +72,11 @@ impl Hoard {
         let told = |kind| self.of(kind).map(|k| u32::from(held[k])).sum::<u32>();
         let proven = told(Kind::Proven);
         [told(Kind::Item), proven, proven + told(Kind::Supply), told(Kind::Unsure)]
+    }
+
+    /// How much is held of each proven supply, by doublings: 0, 1, 2-3, 4-7, on to 128-255, are 0 to 8.
+    pub fn levels(&self, held: &[u8]) -> Vec<u8> {
+        self.of(Kind::Proven).map(|k| (u8::BITS - held[k].leading_zeros()) as u8).collect()
     }
 
     pub fn has_every_item_of(&self, mine: &[u8], its: &[u8]) -> bool {
@@ -284,13 +277,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn what_changed_is_told_by_doublings_for_supplies_only() {
-        let hoard = Hoard([(1, Kind::Item), (2, Kind::Proven), (3, Kind::Supply)].map(|(byte, kind)| Entry { byte, mask: 255, kind }).to_vec());
-        assert_eq!(hoard.changed(&[4, 4, 4], &[5, 7, 8]), [(1, 5), (3, 4)]);
-        assert_eq!([0, 1, 2, 3, 4, 255].map(level), [0, 1, 2, 2, 3, 8]);
-    }
-
-    #[test]
     fn a_flag_that_gives_way_to_a_higher_one_makes_no_counter() {
         let cleared = |was, is| { let mut tally = Tally::new(vec![0]); tally.count(&[was], &[is], [0, 0]); tally.changes[0].cleared > 0 };
         assert!(cleared(1, 2) && cleared(5, 10) && !cleared(1, 130) && !cleared(1, 3));
@@ -305,5 +291,14 @@ mod tests {
         assert!(!broken(|tally| tally.origin.truncate(2)));
         assert!(!broken(|tally| tally.changes.truncate(2)));
         assert!(!broken(|tally| { tally.away.insert([1, 0], vec![true]); }));
+    }
+
+    #[test]
+    fn levels_double_and_are_of_proven_supplies_alone() {
+        let entry = |(byte, kind)| Entry { byte, mask: 255, kind };
+        let hoard = Hoard((0..).zip([Kind::Item, Kind::Proven, Kind::Supply, Kind::Proven]).map(entry).collect());
+        for (held, level) in [(0, 0), (1, 1), (2, 2), (3, 2), (4, 3), (127, 7), (128, 8), (255, 8)] {
+            assert_eq!(hoard.levels(&[9, held, 9, 1]), [level, 1]);
+        }
     }
 }
