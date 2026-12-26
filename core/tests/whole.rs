@@ -10,7 +10,7 @@ use explorer_core::counts::{Hoard, Kind, Tally};
 use explorer_core::dice::Dice;
 use explorer_core::dreams::{ask, bosses, due, Asked, Dream, Known, Learned, A_PIECE};
 use explorer_core::game::{buttons, Game, Press};
-use explorer_core::lend::{lend, takes, Deed, Lending, Thing};
+use explorer_core::lend::{lend, Lending, Thing};
 use explorer_core::log::{Began, Id, Learnt, Log, Packer, Reader, Record};
 use explorer_core::place::Point;
 use explorer_core::play::{self, explore, outlived, Experience, FRAMES_PER_STEP};
@@ -131,13 +131,14 @@ fn a_boss_out_of_reach_is_named_and_no_other_byte_that_falls() {
     }
 }
 
-/// What dreams in a room of tiny/ did and took, asked in the states that the written win passes there until done, with these bytes set in them.
-fn lent(room: u8, done: impl Fn(&[u8]) -> bool, set: &[(usize, u8)], things: &[Thing]) -> Vec<Lending> {
+/// What dreams in a room of tiny/ did, all rooms but one stood in, asked in the states that the written win passes there until done, with these bytes set in them.
+fn lent(room: u8, new: u8, done: impl Fn(&[u8]) -> bool, set: &[(usize, u8)], things: &[Thing]) -> Vec<Lending> {
     const ROOM: usize = 770;
     let at = |room: u8| [i64::from(room % 4), i64::from(room / 4)];
+    let rooms = (0..12).filter(|room| *room != new).map(at).collect();
     let mut console = game().console().unwrap();
     let rules = serde_json::from_str::<Settings>(&settings()).unwrap().rules;
-    let (mut known, mut rooms, mut states) = (Known::default(), rustc_hash::FxHashSet::default(), Vec::new());
+    let (mut known, mut states) = (Known::default(), Vec::new());
     for (buttons, frames) in almost_home() {
         for _ in 0..frames.div_ceil(16) {
             console.hold(buttons, 16.min(frames));
@@ -147,7 +148,6 @@ fn lent(room: u8, done: impl Fn(&[u8]) -> bool, set: &[(usize, u8)], things: &[T
                 break;
             }
             known.see(&memory);
-            rooms.insert(at(memory[ROOM]));
             if memory[ROOM] == room {
                 states.push(poked(&console, &state, set));
             }
@@ -159,19 +159,19 @@ fn lent(room: u8, done: impl Fn(&[u8]) -> bool, set: &[(usize, u8)], things: &[T
     std::thread::scope(|scope| {
         let askings: Vec<_> = (0..4).map(|seed| {
             let (rules, known, rooms, asked, positions) = (&rules, &known, &rooms, &asked, &positions);
-            scope.spawn(move || lend(&mut game().console().unwrap(), rules, known, rooms, things, &[], asked, positions, A_PIECE, seed))
+            scope.spawn(move || lend(&mut game().console().unwrap(), rules, known, rooms, things, asked, positions, false, A_PIECE, seed))
         }).collect();
         askings.into_iter().map(|asking| asking.join().unwrap()).collect()
     })
 }
 
 #[test]
-fn dreams_tell_how_many_shots_a_door_takes_and_that_it_takes_no_kill() {
+fn dreams_tell_that_a_door_takes_shots_and_no_kill() {
     let (kill, ammo) = (Thing { byte: 778, bits: 1, least: 1 }, Thing { byte: 775, bits: 255, least: 12 });
-    let lendings = lent(5, |memory| memory[779] != 0, &[(775, 0)], &[ammo, kill]);
-    let opened: Vec<_> = lendings.iter().flat_map(|lending| &lending.did).filter(|did| matches!(did.deed, Deed::Left { byte: 779, .. })).map(|did| &did.took).collect();
-    assert!(opened.len() > 1);
-    assert_eq!(takes(&opened), [Thing { least: 5, ..ammo }]);
+    let lendings = lent(5, 1, |memory| memory[779] != 0, &[(775, 0)], &[ammo, kill]);
+    let behind: Vec<_> = lendings.into_iter().flat_map(|lending| lending.ends).filter(|end| end.room == [1, 0]).map(|end| end.took).collect();
+    let shots: Vec<_> = behind.iter().flatten().collect();
+    assert!(shots.len() > 1 && shots.iter().all(|took| took.byte == ammo.byte && took.least >= 5), "the door takes 5 shots, and there is a way around it: {behind:?}");
 }
 
 fn limits(frames: u64, threads: usize) -> Limits {
@@ -273,7 +273,7 @@ fn goals_are_a_setting_of_the_run_whoever_goes_on_with_it() {
         go_on(&path, &game(), &limits(1_000_000, 4)).unwrap();
         let world = go_on(&path, &game(), &limits(3_000_000, 4)).unwrap();
         assert_eq!(!world.lendings.is_empty(), goals);
-        assert!(goals || world.goals.is_empty() && world.tries_for_goals == 0);
+        assert!(goals || world.ends.is_empty() && world.tries_for_goals == 0);
         std::fs::remove_file(path).unwrap();
     }
 }
@@ -306,7 +306,7 @@ fn a_run_dreams_each_time_it_learns_as_much_as_its_share_allows() {
         assert!(asked == due || !paid(asked + 1), "it dreams too little");
         held_back += due - asked;
     }
-    assert!(!last.dreams.is_empty() && held_back > 0);
+    assert!(!last.dreams.is_empty() && held_back > 0, "{} dreams, {held_back} held back", last.dreams.len());
     std::fs::remove_file(path).unwrap();
 }
 

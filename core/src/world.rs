@@ -8,7 +8,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use crate::archive::{Archive, Save};
 use crate::counts::{learned, new_items, Hoard, Pickups, Tally};
 use crate::dreams::{bosses, Boss, Dream, Known};
-use crate::goals::{dreamt, kills, Goal};
+use crate::goals::{dreamt, Ends};
 use crate::lend::{Lending, Thing};
 use crate::keep::Visit;
 use crate::log::{Arrival, Id, Learnt, Record, SaveRecord};
@@ -58,7 +58,7 @@ pub struct World {
     pub dreams: Vec<Dream>,
     pub bosses: Vec<Boss>,
     pub lendings: Vec<Lending>,
-    pub goals: Vec<Goal>,
+    pub ends: Ends,
     /// From the room where a try began to each it came to, kept there or not: where the crowd has long been, nothing new is kept. By their numbers in rooms
     pub roads: FxHashSet<(u32, u32)>,
     /// By byte and mask: how much of it kept saves gained on the way from the save they came from, and in which room they then stood
@@ -93,7 +93,7 @@ impl World {
             dreams: Vec::new(),
             bosses: Vec::new(),
             lendings: Vec::new(),
-            goals: Vec::new(),
+            ends: Ends::default(),
             roads: FxHashSet::default(),
             gained: FxHashMap::default(),
             named: FxHashMap::default(),
@@ -155,7 +155,7 @@ impl World {
                 let frames: u64 = lendings.iter().map(|lending| lending.frames).sum();
                 self.frames += frames;
                 self.dreamt += frames;
-                lendings.iter().for_each(|lending| dreamt(&mut self.goals, lending));
+                lendings.iter().for_each(|lending| dreamt(&mut self.ends, lending));
                 self.lendings.extend(lendings);
             }
             Record::Learnt(Learnt { tally, pickups, evidence, dreams, made }) => {
@@ -209,10 +209,6 @@ impl World {
             self.beaten.get_or_insert(id);
         }
         self.known.see(&now);
-        if parent != Id(0) {
-            let kills = if self.goals.is_empty() { Default::default() } else { kills(self) };
-            self.goals.iter_mut().for_each(|goal| goal.see(&kills, &before, &now));
-        }
         if let Some(room) = place.room().filter(|_| parent != Id(0)) {
             self.tally.count(&before, &now, room);
             for entry in self.archive.hoard.0.iter().filter(|entry| entry.read(&now) > entry.read(&before)) {

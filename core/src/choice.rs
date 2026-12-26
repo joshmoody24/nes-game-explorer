@@ -94,7 +94,7 @@ mod tests {
     use crate::counts::{Entry, Hoard, Kind};
     use crate::goals::dreamt;
     use crate::keep::Visit;
-    use crate::lend::{Deed, Did, Lending, Thing};
+    use crate::lend::{End, Lending, Thing};
     use crate::place::Place;
 
     /// One place's saves: more room for missiles but weak, awake; and strong with less room, asleep. Both can do what dreams did next door.
@@ -109,10 +109,8 @@ mod tests {
         }
         if has_goal {
             (world.rooms, world.roads) = ([([0, 0], 0), ([1, 0], 1)].into_iter().collect(), [(0, 1)].into_iter().collect());
-            let did = vec![Did { deed: Deed::Came([2, 0]), took: vec![Thing { byte: 0, bits: 1, least: 1 }] }; 3];
-            let lending = Lending { room: [1, 0], played: 0, tries: 9, did, frames: 0 };
-            dreamt(&mut world.goals, &lending);
-            world.lendings = vec![lending];
+            let ends = vec![End { room: [2, 0], took: vec![Thing { byte: 0, bits: 1, least: 1 }] }];
+            (0..3).for_each(|_| dreamt(&mut world.ends, &Lending { room: [1, 0], looked: false, left: false, ends: ends.clone(), frames: 0 }));
         }
         world
     }
