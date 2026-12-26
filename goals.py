@@ -57,7 +57,7 @@ class Toward(Choice):
 
     def __init__(self, archive, goal, holders, item_age):
         super().__init__(archive, item_age)
-        self.goal, self.holders, self.steps = goal, holders, steps_to(goal.room, archive.steps.roads)
+        self.goal, self.holders, self.steps = goal, holders, steps_to(goal.room, archive.steps.crossings)
 
     def weighed(self):
         near = [(self.steps[room], i) for room, saves in self.holders.items() if room in self.steps for i in saves if self.archive.active[i]]

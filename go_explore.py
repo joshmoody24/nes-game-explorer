@@ -255,7 +255,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--keep-saves", type=int, default=KEEP_SAVES, help="live saves kept at most (Cap): past it, the least valuable are pruned during the run")
     parser.add_argument("--fork", action="store_true", help="a throwaway fork (suite.py): small facts, no checkpoints or furthest save")
     parser.add_argument("--stop-when", help="a case of the game's cases.py: stop at the first new save past it that is still there 3 s later")
-    parser.add_argument("--goals", action="store_true", help="temporary, with --dream: at a chunk's start the run lends what somebody won to saves that lack it (lend.py); where that does something new, those who hold it go (goals.py)")
+    parser.add_argument("--lend", action="store_true", help="temporary, with --dream: at a chunk's start the run lends what somebody won to saves that lack it (lend.py); where that does something new, those who hold it go (goals.py)")
     parser.add_argument("--max-frames", type=int, default=0, help="stop after this many emulated frames (a budget that means the same on any machine; --dream's count too); 0 = no limit")
     parser.add_argument("--segments", type=int, default=0, help="stop after this many tries (for exact before/after comparisons); 0 = no limit")
     parser.add_argument("--start-state", help="a file holding a save state to explore from, instead of power-on")
@@ -279,8 +279,8 @@ def parse_arguments(argv=None):
         parser.error(f"unrecognized arguments: {' '.join(unknown)}{last_with(name.lstrip('-') for name in unknown)}")
     if args.proven_stays and args.supplies_stay:
         parser.error("--supplies-stay takes the place of --proven-stays: give one of them")
-    if args.goals and not args.dream:
-        parser.error("--goals needs --dream: they are paid from one account")
+    if args.lend and not args.dream:
+        parser.error("--lend needs --dream: they are paid from one account")
     if left_out := [name for name in PLACED_BY if getattr(args, name) is None]:
         vars(args).update(placed_by(args, left_out))
     args.game_position = game_position.named(args.game_position)
@@ -753,7 +753,7 @@ class Policy:
     odd_tries: bool
     learn_skills: bool
     dream: bool
-    goals: bool
+    lend: bool
     keep_saves: int
     keep_rule: str = keep.RULE  # older runs pinned older rules (keep.rule_of)
 
@@ -838,16 +838,16 @@ BUILT_IN_UNNAMED = frozenset({"freeze_items", "value_off", "prefer_young"})
 
 
 def dreams_turn(archive, connection, run, journal, args, settings):
-    """What a chunk does first with --dream (weak.take_turn, with --goals lend.take_turn before it, paid from one account): the bosses known by now, the open goals, and the frames it took."""
+    """What a chunk does first with --dream (weak.take_turn, with --lend lend.take_turn before it, paid from one account): the bosses known by now, the open goals, and the frames it took."""
     say = lambda line: print(f"DREAM {line}", file=sys.stderr, flush=True)
     before, (played, spent, a_try) = facts.dreams(connection, run), facts.played_and_dreamt(connection, run)
     if args.fork and not before:
         raise SystemExit("--dream can't be tried in a throwaway fork (--fork) of a run that hasn't dreamt: dreams are paid for by the run's own play, and it has none yet, so it "
                          "would play without any. fork.py makes a long fork, which dreams")
     known, frames = functools.cache(lambda: weak.known(archive)), 0
-    lent, open_goals = facts.lendings(connection, run) if args.goals else [], ()
+    lent, open_goals = facts.lendings(connection, run) if args.lend else [], ()
     with workers.pool(args.workers) as pool:
-        if args.goals:
+        if args.lend:
             for lending in lend.take_turn(archive, lent.copy(), played * weak.SHARE - spent, settings, args.seed, pool.map, known, say):
                 frames += lending.frames
                 lent.append(lending)

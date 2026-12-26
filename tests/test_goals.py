@@ -26,7 +26,7 @@ def explored(*saves, roads=((HOME, HALL), (LAIR, HALL), (HALL, STATUES))):
     archive = Archive(states=Store(None), hoard_list=f"3,{KILL}")
     for k, (x, held) in enumerate(saves):
         add(archive, k, x, held)
-    archive.steps.roads = Counter(roads)
+    archive.steps.crossings = Counter(roads)
     return archive
 
 
@@ -66,7 +66,7 @@ def test_ways_go_only_where_somebody_went():
 
 def test_half_the_tries_go_to_holders_the_nearest_most():
     archive = explored((0, 0), (1, 0), (2, 1), (1, 1), (4, 1))  # saves 2 and 3 can go on to the statues; 4 holds it where no road leads out
-    archive.steps.roads[ISLAND, ISLAND] = 1
+    archive.steps.crossings[ISLAND, ISLAND] = 1
     plain, going = drawn(archive), drawn(archive, Goal(KILL, STATUES, (STATUE,)))
     toward = {i: going[i] / 3000 - plain[i] / 6000 for i in range(5)}
     assert toward[3] == pytest.approx(1 / 3, abs=.05) and toward[2] == pytest.approx(1 / 6, abs=.05) and max(abs(toward[i]) for i in (0, 1, 4)) < .04
@@ -92,7 +92,7 @@ def test_a_goal_nobody_can_go_to_gives_its_turns_back(room, win):
 def test_rooms_share_evenly_however_many_goals_each_has(monkeypatch):
     archive = explored((3, 1), (2, 1))
     open_goals = [Goal(KILL, STATUES, (STATUE,)), *(Goal(KILL, LAIR, (("bit", 9, 1 << k, 1),)) for k in range(3))]
-    archive.steps.roads.clear()  # each holder stands in one goal's room and has no way to the other's
+    archive.steps.crossings.clear()  # each holder stands in one goal's room and has no way to the other's
     monkeypatch.setattr(goals, "SHARE", 1)
     assert drawn(archive, *open_goals)[0] == pytest.approx(1500, abs=120)
 
@@ -109,7 +109,7 @@ def test_a_road_is_noted_as_a_save_goes_from_room_to_room(respawned, counted):
     archive = Archive(states=Store(None), hoard_list="3")
     for x, parent in ((0, -1), (1, 0), (1, 1)):
         archive.offer(("scroll", x, 0, 16 * x + parent, 0), b"state", (0,), parent, position=(256 * x, 0), respawned=respawned if x else 0)
-    assert dict(archive.steps.roads) == ({(HOME, HALL): 1} if counted else {})
+    assert dict(archive.steps.crossings) == ({(HOME, HALL): 1} if counted else {})
 
 
 def asked(archive, before=(), left=1e18, monkeypatch=None):
@@ -159,7 +159,7 @@ def test_the_lent_bits_are_no_news_and_the_rest_of_their_byte_is(monkeypatch):
 
 def test_goals_are_paid_from_the_dreams_account_and_known_after_a_resume_and_in_a_fork(chunks, tmp_path, monkeypatch):  # noqa: F811
     UNSEEN = "room", ("room", 99, 99)
-    lefts, OPTIONS, row = [], ("--dream", "--goals"), Lending(STATUES, (KILL,), ((KILL, (UNSEEN,), 7, 80),), 1000)
+    lefts, OPTIONS, row = [], ("--dream", "--lend"), Lending(STATUES, (KILL,), ((KILL, (UNSEEN,), 7, 80),), 1000)
     def turn(archive, before, left, *_):
         lefts.append((len(before), left))
         return [row]
@@ -181,4 +181,4 @@ def test_goals_are_paid_from_the_dreams_account_and_known_after_a_resume_and_in_
 
 def test_goals_without_dreams_are_refused():
     with pytest.raises(SystemExit):
-        go_explore.parse_arguments(["test", "--goals"])
+        go_explore.parse_arguments(["test", "--lend"])

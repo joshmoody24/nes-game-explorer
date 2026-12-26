@@ -9,14 +9,14 @@ from places import room_of
 class Steps(Watcher):
     def __init__(self):
         self.tries_in = Counter()  # room -> tries begun there
-        self.roads = Counter()  # (room, the next) -> how often somebody went there
+        self.crossings = Counter()  # (room, the next) -> how often somebody went there
         self.along = Counter()  # (room, hoard entry, whether any was left) -> how often somebody who held some came in there
 
     def kept(self, save):
         room = room_of(save.place)
         self.tries_in[room] += 0  # so that they come in the order found: a replay doesn't know which of one moment's tries was chosen first
         if save.came_from and not save.came_back:  # dying and starting over is no road
-            self.roads[save.came_from, room] += 1
+            self.crossings[save.came_from, room] += 1
             self.along.update((room, *what) for what in save.along)
 
     def is_the_rooms(self, entry, room):
