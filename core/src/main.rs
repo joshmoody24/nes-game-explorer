@@ -6,10 +6,14 @@ use std::sync::Barrier;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use clap::{Args, Parser, Subcommand};
 use explorer_core::console::Console;
+use explorer_core::log::{Id, Reader};
+use explorer_core::pool::Game;
+use explorer_core::run::{begin, go_on, Limits, Told};
 use explorer_core::tape;
+use serde_json::json;
 
 #[derive(Parser)]
 struct Command {
@@ -27,8 +31,30 @@ enum Does {
         #[arg(long, default_value_t = 0)]
         beside: usize,
     },
-    /// Plays the tries asked for on standard input as a worker of the explorer does, and writes what each found to standard output (tries.rs).
-    Tries,
+    /// Explores a game: goes on with the run in a file, or begins one there.
+    Run {
+        #[command(flatten)]
+        stored: Stored,
+        /// A new run's: run::Settings as JSON
+        #[arg(long)]
+        settings: Option<PathBuf>,
+        /// Stop at so many frames of the run in all
+        #[arg(long, default_value_t = u64::MAX)]
+        frames: u64,
+        #[arg(long, default_value_t = 1e6)]
+        minutes: f64,
+        #[arg(long, default_value_t = 1)]
+        threads: usize,
+        #[arg(long, default_value_t = 0)]
+        seed: i64,
+    },
+    /// A run's live saves, a line of JSON each, oldest first.
+    Saves {
+        #[command(flatten)]
+        stored: Stored,
+    },
+    /// The buttons from a run's start to a save, a byte a step: positions in the rules' presses.
+    Presses { log: PathBuf, id: u64 },
     /// Plays a tape over and over, on several threads at once, and says how many frames a second that makes together.
     Speed {
         #[command(flatten)]
@@ -38,6 +64,25 @@ enum Does {
         #[arg(long, default_value_t = 5.0)]
         seconds: f64,
     },
+}
+
+/// A run's file and the game it is of.
+#[derive(Args)]
+struct Stored {
+    log: PathBuf,
+    #[arg(long, env = "QUICKNES_CORE")]
+    core: PathBuf,
+    #[arg(long)]
+    rom: PathBuf,
+    /// The ROM's translated code for this core
+    #[arg(long)]
+    pieces: Option<PathBuf>,
+}
+
+impl Stored {
+    fn game(&self) -> Game {
+        Game { core: self.core.clone(), rom: self.rom.clone(), pieces: self.pieces.clone() }
+    }
 }
 
 #[derive(Args)]
@@ -121,7 +166,23 @@ fn speed(played: &Played, threads: usize, seconds: f64) -> Result<f64> {
 fn main() -> Result<()> {
     match Command::parse().does {
         Does::Play { played, beside } => play(&played, beside),
-        Does::Tries => explorer_core::tries::serve(std::io::stdin().lock(), BufWriter::new(std::io::stdout().lock())),
+        Does::Run { settings, stored, frames, minutes, threads, seed } => {
+            if !stored.log.exists() {
+                begin(&stored.log, &std::fs::read_to_string(settings.context("a new run needs --settings")?)?, &stored.game())?;
+            }
+            go_on(&stored.log, &stored.game(), &Limits { frames, time: Duration::from_secs_f64(minutes * 60.0), threads, seed })?;
+            Ok(())
+        }
+        Does::Saves { stored } => {
+            let told = Told::by(&Reader::open(&stored.log)?, &stored.game().console()?)?;
+            let mut out = BufWriter::new(std::io::stdout().lock());
+            for (id, save) in told.world.archive.saves() {
+                let line = json!({"id": id, "parent": save.parent, "place": save.place, "position": save.position, "held": save.visit.held, "length": save.visit.length, "at": save.at, "tries": save.tries});
+                writeln!(out, "{line}")?;
+            }
+            Ok(out.flush()?)
+        }
+        Does::Presses { log, id } => Ok(std::io::stdout().write_all(&Reader::open(&log)?.presses(Id(id))?)?),
         Does::Speed { played, threads, seconds } => {
             println!("{:.0}", speed(&played, threads, seconds)?);
             Ok(())

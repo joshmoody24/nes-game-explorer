@@ -1,21 +1,23 @@
-//! One try: random buttons from a save, and what that found (explorers.explore says why each rule is as it is).
+//! One try: random buttons from a save, and what that found.
 #![forbid(unsafe_code)]
 use std::collections::VecDeque;
 
 use anyhow::Result;
 use rustc_hash::FxHashMap;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
-use crate::console::Console;
+use crate::console::{Console, START, TURBO};
 use crate::dice::{habit_odds, nudged, Dice};
-use crate::keep::{Known, Visit};
+use crate::counts::{Held, Hoard, Kind};
+use crate::dreams::Boss;
+use crate::keep::Visit;
 use crate::listening::{beaten_at_end, ItemsInPlay, Patience, Pickups, Refills, WaitsEnd};
 use crate::news::Steps;
-use crate::place::{position_of, sprite_look, Anchors, Camera, Place, Point, Whereabouts};
+use crate::place::{sprite_look, Anchors, Camera, Place, Point, Whereabouts};
 use crate::sign::Sign;
 
 pub const FRAMES_PER_STEP: u32 = 4;
-const STEPS_PER_TRY: usize = 50;
+pub const STEPS_PER_TRY: usize = 50;
 const HOARDED: u8 = 1; // the marks of bytes the try asks its news about
 const ITEM: u8 = 2;
 
@@ -23,62 +25,49 @@ const ITEM: u8 = 2;
 #[derive(Deserialize)]
 pub struct Rules {
     /// The buttons of every press a step can make; random play picks from all but the last, START
-    presses: Vec<u16>,
-    odd_tries: bool,
-    repeat_probability: f64,
-    repeat_spread: f64,
-    long_try_share: f64,
-    long_try_factor: usize,
-    patience: Patience,
-    whereabouts: Whereabouts,
-    game_over: Sign,
-    milestones: Vec<(String, Sign)>,
-    /// Bytes whose every change is noted, for graders
-    watched: Vec<usize>,
+    pub presses: Vec<u16>,
+    pub odd_tries: bool,
+    pub repeat_probability: f64,
+    pub repeat_spread: f64,
+    pub long_try_share: f64,
+    pub long_try_factor: usize,
+    pub patience: Patience,
+    pub whereabouts: Whereabouts,
+    pub game_over: Sign,
+    pub milestones: Vec<(String, Sign)>,
 }
 
-/// The bytes worth hoarding (hoard.py).
-#[derive(Deserialize)]
-pub struct Hoard(Vec<Hoarded>);
-
-#[derive(Deserialize)]
-struct Hoarded {
-    byte: usize,
-    mask: u8,
-    scale: f64,
-    item: bool,
-    proven: bool,
-}
-
-impl Hoard {
-    pub fn held(&self, memory: &[u8]) -> Vec<f64> {
-        self.0.iter().map(|entry| f64::from(memory[entry.byte] & entry.mask) / entry.scale).collect()
-    }
-
-    pub fn proven(&self) -> impl Iterator<Item = usize> + '_ {
-        self.0.iter().enumerate().filter(|(_, entry)| entry.proven).map(|(k, _)| k)
+impl Rules {
+    /// Presses for a try at even odds, each button held as briefly as a try ever holds them: saves rarely press what their line never needed.
+    pub fn even_odds(&self, dice: &mut Dice, steps: usize) -> Vec<u8> {
+        let buttons = self.presses.iter().filter(|&press| press & TURBO == 0 && *press != START).count() as u64;
+        let mut presses = vec![dice.below(buttons) as u8];
+        while presses.len() < steps {
+            let last = presses[presses.len() - 1];
+            presses.push(if dice.chance(self.repeat_probability - self.repeat_spread) { last } else { dice.below(buttons) as u8 });
+        }
+        presses
     }
 }
 
 /// Presses by the piece whose (byte, value) memory holds (the last has none), for each button that may be held meanwhile (skills.pressed).
 type Skill = Vec<(Option<(usize, u8)>, Vec<Vec<usize>>)>;
 
-#[derive(Deserialize)]
 pub struct Start {
     pub place: Place,
-    pub position: Option<Point>,
+    pub position: Point,
     /// The buttons' odds of its line, by dice.rs's table; None: even
     pub style: Option<Vec<i16>>,
     pub length: u64,
-    #[serde(skip)]
     pub state: Vec<u8>,
 }
 
 /// What the run has learned when a try begins.
-#[derive(Deserialize)]
+#[derive(Default)]
 pub struct Learned {
-    hoard: Hoard,
-    skills: Vec<Skill>,
+    pub hoard: Hoard,
+    pub bosses: Vec<Boss>,
+    pub skills: Vec<Skill>,
 }
 
 /// What a worker's tries share.
@@ -94,48 +83,37 @@ impl Experience {
     }
 }
 
-#[derive(Serialize)]
 pub struct Find {
-    pub held: Vec<f64>,
+    pub held: Held,
     pub length: u64,
     pub position: Point,
     pub look: i64,
-    #[serde(skip)]
     pub state: Vec<u8>,
 }
 
-#[derive(Serialize)]
 pub struct Reached {
-    name: String,
-    step: usize,
+    pub name: String,
+    pub step: usize,
     /// For how many steps
-    held: usize,
+    pub held: usize,
     /// Whether it still was at the try's end
-    lasted: bool,
-    #[serde(skip)]
+    pub lasted: bool,
     pub state: Vec<u8>,
 }
 
-/// explorers.Segment.
-#[derive(Serialize)]
+/// What a try came to.
 pub struct Segment {
     pub finds: Vec<(Place, Vec<Find>)>,
-    frames: u64,
-    gaps: Vec<usize>,
-    died: bool,
-    style: Vec<i16>,
-    anchors: Vec<(u32, Option<Point>)>,
-    respawned_at: Option<i64>,
-    acquired: Vec<(u32, u8)>,
-    in_play: Vec<u32>,
+    pub frames: u64,
+    pub died: bool,
+    pub style: Vec<i16>,
+    pub anchors: Vec<(u32, Option<Point>)>,
+    /// Bytes that rose while the game froze for a pickup, and to what
+    pub acquired: Vec<(u32, u8)>,
+    /// Item bytes that changed without one
+    pub in_play: Vec<u32>,
     pub milestones: Vec<Reached>,
-    #[serde(skip)]
     pub presses: Vec<u8>,
-    /// The watched bytes at the start and after each step that changed one
-    #[serde(skip)]
-    pub watched: Vec<u8>,
-    #[serde(skip)]
-    pub last: Vec<u8>,
 }
 
 /// A button at each step.
@@ -247,27 +225,25 @@ impl Unmet<'_> {
     }
 }
 
-pub fn explore(console: &mut Console, rules: &Rules, known: &Known, experience: &mut Experience, learned: &Learned, start: &Start, dice: &mut Dice) -> Result<Segment> {
+pub fn explore(console: &mut Console, rules: &Rules, known: impl Fn(&Place) -> Vec<Visit>, experience: &mut Experience, learned: &Learned, start: &Start, dice: &mut Dice) -> Result<Segment> {
     let (patience, whereabouts) = (&rules.patience, &rules.whereabouts);
-    let (Learned { hoard, skills }, start_state) = (learned, &start.state);
+    let (Learned { hoard, skills, bosses }, start_state) = (learned, &start.state);
     let Experience { news, waits_end, anchors } = experience;
     console.load(start_state)?;
-    let bytes = |items: bool| hoard.0.iter().filter(move |entry| entry.item || !items).map(|entry| entry.byte);
+    let bytes = |items: bool| hoard.0.iter().filter(move |entry| entry.kind == Kind::Item || !items).map(|entry| entry.byte as usize);
     news.begin(start_state, &[bytes(false).collect(), bytes(true).collect()]);
     let (mut pickups, mut items) = (Pickups::default(), ItemsInPlay::default());
     let mut held = hoard.held(news.memory());
     let mut refills = Refills { trusted: held.clone(), probe_frames: 0 };
-    let mut watched: Vec<u8> = rules.watched.iter().map(|&byte| news.memory()[byte]).collect();
     let mut unmet: Vec<Unmet> = rules.milestones.iter().filter(|(_, sign)| !sign.holds(news.memory()))
         .map(|(name, sign)| Unmet { name, sign, holding: None, broken: None }).collect();
     let buttons = rules.presses.len() - 1;
     let style = nudged(start.style.as_deref(), buttons, dice);
     let (steps, mut pressing) = Presses::drawn(rules, &style, skills, dice);
-    let position = start.position.unwrap_or_else(|| position_of(&start.place, console.scroll(start_state)));
-    let mut camera = Camera::new(whereabouts, console, start_state, position);
+    let mut camera = Camera::new(whereabouts, console, start_state, start.position);
     let mut finds = Finds::default();
-    let (mut gaps, mut stale, mut idle_steps, mut died) = (Vec::new(), 0, 0, false);
-    let mut judged: Option<(Place, Vec<f64>)> = None; // the last visit held against the known ones
+    let (mut idle_steps, mut died) = (0, false);
+    let mut judged: Option<(Place, Held)> = None; // the last visit held against the known ones
     let (mut at, mut there) = (start.place, Vec::new()); // the place last stood at, and its known visits
     let mut presses = Vec::with_capacity(steps);
     let mut state = Vec::new();
@@ -286,30 +262,20 @@ pub fn explore(console: &mut Console, rules: &Rules, known: &Known, experience: 
         pickups.step(console, patience, &state, step as i64, news)?;
         items.step(console, patience, &state, step as i64, news.carrying(ITEM))?;
         let memory = news.memory();
-        let before = watched.len() - rules.watched.len();
-        if rules.watched.iter().zip(&watched[before..]).any(|(&byte, &was)| memory[byte] != was) {
-            watched.extend(rules.watched.iter().map(|&byte| memory[byte]));
-        }
         unmet.iter_mut().for_each(|milestone| milestone.step(memory, step, &state));
         died = died || rules.game_over.holds(memory);
         camera.step(console, &state, anchors);
         if news.touched() & HOARDED != 0 {
             held = hoard.held(memory);
         }
-        let place = whereabouts.place(camera.position, camera.scroll, memory);
+        let place = whereabouts.place(camera.position, camera.scroll, memory, bosses);
         if step == 0 || place != at {
-            (at, there) = (place, known.at(&place)?);
+            (at, there) = (place, known(&place));
         }
-        let new = there.is_empty() && !finds.at.contains_key(&place);
         if camera.sure && !judged.as_ref().is_some_and(|(where_, what)| *where_ == place && *what == held) && refills.hold(console, patience, &state, &held, hoard)? {
             judged = Some((place, held.clone()));
             let visit = Visit { held: held.clone(), length: start.length + step as u64 + 1 };
             finds.keep(&there, place, &visit, || Find { held: held.clone(), length: visit.length, position: camera.position, look: sprite_look(memory), state: state.clone() });
-        }
-        stale += 1;
-        if new {
-            gaps.push(stale);
-            stale = 0;
         }
     }
     pickups.end(console, patience, &state, steps as i64 - 1)?;
@@ -323,16 +289,12 @@ pub fn explore(console: &mut Console, rules: &Rules, known: &Known, experience: 
     Ok(Segment {
         finds: finds.of,
         frames: steps as u64 * u64::from(FRAMES_PER_STEP) + pickups.probe_frames + items.probe_frames + refills.probe_frames + frames,
-        gaps,
         died,
         style,
         anchors: camera.new_anchors,
-        respawned_at: camera.respawned_at,
         acquired: pickups.acquired,
         in_play: items.in_play.into_iter().collect(),
         milestones: unmet.into_iter().filter_map(|milestone| milestone.end(steps)).collect(),
         presses,
-        watched,
-        last: state,
     })
 }

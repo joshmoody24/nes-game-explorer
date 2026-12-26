@@ -231,6 +231,12 @@ impl Console {
         self.layout.memory.clone()
     }
 
+    /// Where a byte of memory lies in a saved state.
+    pub fn offset(&self, index: usize) -> usize {
+        let [own, cartridges] = self.memory_pieces();
+        if index < own.len() { own.start + index } else { cartridges.start + index - own.len() }
+    }
+
     pub fn state_size(&self) -> usize {
         self.state_size
     }
