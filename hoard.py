@@ -132,6 +132,11 @@ def unsure_positions(hoard_list):
     return frozenset(k for k, e in enumerate(e for e in hoard_list.split(",") if e and e != "none") if e.endswith(UNSURE))
 
 
+def sure_entries_listed(hoard_list):
+    """A hoard list's item entries but the unsure, in list order."""
+    return tuple(e for k, e in item_positions(hoard_list) if k not in unsure_positions(hoard_list))
+
+
 def read_anew(old_list, hoard_list):
     """hoard_list's entries that every live save's state is read for when it follows old_list: those it adds, and those newly
     proven (go_explore.adopt_hoarded)."""
@@ -302,13 +307,15 @@ def item_bytes(tally, freezes, in_play=()):
     return sorted({int(b) for f in freezes for b in f if gained[int(b)] and not drops[int(b)]} - set(in_play))
 
 
-def lasting(tally, clocks):
+def lasting(tally, in_play):
     """
     The bytes a line of saves can only gain: seen rising, never once falling, and still up in a second room. A door opened for good says so in one, with no freeze to
-    vouch for it as a pickup's does, and its opener spent shots on it: unless it counts as an item, any richer save pushes her out. clocks: bytes that change while nobody plays.
+    vouch for it as a pickup's does, and its opener spent shots on it: unless it counts as an item, any richer save pushes her out. Not a byte that changed while nobody played (in_play: as returned's).
     """
+    if tally is None or not tally["steps"]:
+        return set()
     _, gained, _ = byte_roles(tally)
-    return set(np.flatnonzero(gained & (tally["down"] == 0)).tolist()) - set(clocks)
+    return set(np.flatnonzero(gained & (tally["down"] == 0)).tolist()) - {b for b, since in in_play.items() if since == 0}
 
 
 def returned(in_play, byte):

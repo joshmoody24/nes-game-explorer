@@ -393,13 +393,12 @@ def leaving(old, new, tally, acquired=()):
             f"{[hoard.why_not_listed(tally, b) for b in alarming]}; all leaving: {left}" if alarming else f"bytes leaving the hoard list: {left}")
 
 
-def items_with(inherited, tally, freezes, in_play, *, lasting_changes):
-    """A run's item bytes, ascending: its own (hoard.item_bytes; lasting_changes: and hoard.lasting) and those inherited from its parent run
+def items_with(inherited, tally, freezes, in_play, deaths=frozenset()):
+    """A run's item bytes, ascending: its own (hoard.item_bytes), those of deaths (dreamt.left_by_deaths) that last (hoard.lasting), and those inherited from its parent run
     (inherited_items)."""
     if tally is None or not tally["steps"]:
         return sorted(inherited)
-    lasting = hoard.lasting(tally, [b for b, since in in_play.items() if since == 0]) if lasting_changes else set()
-    return sorted(set(hoard.item_bytes(tally, freezes, in_play)) | lasting | set(inherited))
+    return sorted(set(hoard.item_bytes(tally, freezes, in_play)) | (deaths and deaths & hoard.lasting(tally, in_play)) | set(inherited))
 
 
 def inherited_items(connection, run):
@@ -412,7 +411,7 @@ def inherited_items(connection, run):
 def item_list(connection, run):
     """The item bytes a run's facts give (items_with)."""
     return items_with(inherited_items(connection, run), facts.tally(connection, run), acquisition_freezes(connection, run),
-                      facts.outside_pickups(connection, run) or (), lasting_changes=False)
+                      facts.outside_pickups(connection, run) or ())
 
 
 def changed_while_idle(emulator, state):
@@ -432,11 +431,13 @@ def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_p
     proven_stays: every byte that moves both ways in
     small steps is judged, and what the judge says outranks its counts. supplies_stay: only what the counts list is judged, and what is
     proven stays listed when they drop it; what they say goes up and stays is junk when tries move it both ways.
-    proven_health: the list marks what is proven. When the list changes, the archive adopts it and workers
+    proven_health: the list marks what is proven. lasting_changes: what lasts (hoard.lasting) is listed too, marked unsure. When the list changes, the archive adopts it and workers
     resync from a rebuilt log. Returns the settings, what happened (for the metrics log) and the values
     adopt_hoarded read (None: unchanged)."""
     started = time.perf_counter()
-    items = items_with(inherited, archive.tally, freezes, in_play, lasting_changes=lasting_changes)
+    sure = items_with(inherited, archive.tally, freezes, in_play, dreamt.left_by_deaths(settings.bosses))
+    unsure = hoard.lasting(archive.tally, in_play) - set(sure) if lasting_changes else set()
+    items = sorted({*sure, *unsure})
     junk, proven, staying, asked = (), None, set(), set()
     if archive.tally is not None and archive.tally["steps"]:
         # Acquired bytes too unless they're items: counters a pickup raised passed unjudged (audit Dec 16: N2's 1337, 1349, 1350).
@@ -458,9 +459,9 @@ def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_p
     if proven_health:
         hoard_list = hoard.marked(hoard_list, set(map(str, archive.supply_verdicts.proven())))
     if lasting_changes:
-        hoard_list = hoard.with_unsure(hoard_list, set(items) - set(items_with(inherited, archive.tally, freezes, in_play, lasting_changes=False)) - dreamt.left_by_deaths(settings.bosses))
-    if hoard.item_listing(archive.tally, items) != hoard.item_entries_listed(archive.hoard_list):
-        print(f"item entries: {hoard.item_listing(archive.tally, items) or 'none'}", file=sys.stderr, flush=True)
+        hoard_list = hoard.with_unsure(hoard_list, unsure)
+    if hoard.item_listing(archive.tally, sure) != hoard.sure_entries_listed(archive.hoard_list):
+        print(f"item entries: {hoard.item_listing(archive.tally, sure) or 'none'}", file=sys.stderr, flush=True)
     if rescued := {hoard.byte(e) for e in hoard.entries(hoard_list)} - {int(b) for b in hoard.learn(archive.tally, ())}:
         print(f"hoarded whatever their counts (acquired, or proven supplies): {[hoard.why_not_listed(archive.tally, b) for b in sorted(rescued)]}",
               file=sys.stderr, flush=True)
@@ -960,8 +961,8 @@ def explore_chunk(explorer, args, run_dir):
                 if outside:
                     in_play |= dict.fromkeys(outside, journal.frames(frames))
                     journal.outside(outside, journal.frames(frames))
-                if (confirmed or outside) and (hoard.item_listing(archive.tally, items_with(inherited, archive.tally, freezes, in_play, lasting_changes=policy.dream))
-                                               != hoard.item_entries_listed(archive.hoard_list)):
+                if (confirmed or outside) and (hoard.item_listing(archive.tally, items_with(inherited, archive.tally, freezes, in_play, dreamt.left_by_deaths(settings.bosses)))
+                                               != hoard.sure_entries_listed(archive.hoard_list)):
                     learned_at = -math.inf  # a new item byte, or one found to count, counts at once
                 journal.tried(number, segment.start, chosen_at, worker_index, frames, sum(save.new for save in kept), segment.died, found_something(archive, kept))
                 cap.hold()  # after the try's saves, stamped at their frames: a replay prunes after them (replay.Fold.through)

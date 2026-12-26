@@ -35,6 +35,7 @@ import states
 from archive import JUDGES, Archive
 from choice import Choice
 from column import Column, Forgotten
+from dreamt import Boss
 from explorers import Settings
 from nes import holdings
 from replay import replayed
@@ -485,6 +486,29 @@ def test_a_chunk_learns_its_hoard_list_by_the_runs_option(tmp_path, monkeypatch,
         states.use(None)
         connection.close()
     assert set(handed) == {on}
+
+
+@pytest.mark.parametrize("lasts, relearns", [("a new byte each time", 1), ("what a boss's death leaves, from the 10th look on", 2)])
+def test_only_a_new_item_is_learned_at_once_not_a_lasting_change_nobody_vouches_for(tmp_path, monkeypatch, lasts, relearns):
+    """A run from power-on relearned 13 times by 1.9M frames, not 5 by 2.9M: some byte lasted anew nearly each time it looked (code review, Dec 26)."""
+    script, DEATH, looks = Script(1), 300, itertools.count()
+    script.relearn, script.pickup_chance = lambda: None, 0
+    explorer, connection, order = begun(script, tmp_path / "facts.sqlite", monkeypatch)
+    never_seen_before = itertools.count(400)
+    tried = Script.tried
+    monkeypatch.setattr(Script, "tried", lambda script, task: SimpleNamespace(**vars(tried(script, task)) | {"in_play": [next(never_seen_before)]}))
+    monkeypatch.setattr(go_explore, "LEARN_KEEP_EVERY_FRAMES", 10 ** 12)
+    monkeypatch.setattr(go_explore, "dreams_turn", lambda *_: ((Boss(("room", 0, 0), X, ((DEATH, 1, 1),)),), 0))
+    monkeypatch.setattr(hoard, "lasting", lambda *_: {500 + next(looks)} if relearns == 1 else {DEATH} if next(looks) >= 10 else set())
+    learned, relearn_keep = [], go_explore.relearn_keep
+    monkeypatch.setattr(go_explore, "relearn_keep", lambda *args, **options: (relearn_keep(*args, **options), learned.append(explorer.archive.hoard_list))[0])
+    try:
+        go_explore.take_order(explorer, [*order(0), "--dream"])
+    finally:
+        states.use(None)
+        connection.close()
+    assert len(learned) == relearns and next(looks) > 10
+    assert (hoard.UNSURE in learned[-1]) == (relearns == 1) and (f"{DEATH}&1" in learned[-1]) == (relearns == 2)
 
 
 def ruled(rule, monkeypatch):
