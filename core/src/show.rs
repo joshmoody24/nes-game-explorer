@@ -15,7 +15,7 @@ pub fn write(out: &mut impl Write, log: &Reader, console: &Console, game: &Game)
     let Told { world, first, .. } = Told::by(log, console)?;
     let mut packer = Packer::new(&first)?;
     let live = world.archive.saves().map(|(id, save)| {
-        Ok((id, save.visit.length, console.whole_memory(&packer.unpack(&log.save(id)?.state)?)))
+        Ok((id, save.visit.length, console.whole_memory(&packer.unpack(log, &log.save(id)?.state)?)))
     }).collect::<Result<Vec<_>>>()?;
     let rooms: BTreeSet<_> = world.archive.saves().filter_map(|(_, save)| save.place.room()).collect();
     writeln!(out, "frames: {}", world.frames)?;

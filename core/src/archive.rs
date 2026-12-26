@@ -192,11 +192,18 @@ impl Archive {
         spot.pruned.push((id, save.visit));
     }
 
-    /// Prunes the saves kept by the health of a boss no dream names any more.
+    /// The saves kept by the health of a boss nobody names any more stand at the plain place again, and compete there, oldest first.
     pub fn forget_bosses(&mut self, bosses: &[Boss]) {
-        let false_name = |save: &Save| save.place.room().is_some_and(|room| outdated(bosses, room, save.boss()));
-        let gone: Vec<Id> = self.saves.iter().filter(|(_, save)| false_name(save)).map(|(&id, _)| id).collect();
-        gone.into_iter().for_each(|id| self.prune(id));
+        let forgotten = |place: &Place| matches!(place, Place::Scroll { room, health, .. } if outdated(bosses, *room, *health));
+        self.spots.retain(|place, _| !forgotten(place));
+        let homeless: Vec<(Id, Save)> = self.saves.extract_if(.., |_, save| forgotten(&save.place)).collect();
+        for (id, mut save) in homeless {
+            save.place = save.place.without_health();
+            let spot = self.spots.entry(save.place).or_insert_with(|| Spot { first: id, live: Vec::new(), pruned: Vec::new() });
+            if !spot.turns_away(&save.visit) && self.join(id, &save).is_some() {
+                self.saves.insert(id, save);
+            }
+        }
     }
 
     /// Every save the archive compares others with, by id: live and pruned.

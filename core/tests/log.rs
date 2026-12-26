@@ -1,5 +1,5 @@
 //! A file cut anywhere gives back its whole records, and goes on from there.
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use explorer_core::log::{Id, Log, Reader, Record, Tried};
 use proptest::prelude::*;
@@ -16,8 +16,8 @@ proptest! {
         let path = std::env::temp_dir().join(format!("cut-{}.log", std::process::id()));
         let _ = std::fs::remove_file(&path);
         let record = |byte: &u32| Record::Tried(Tried { frames: u64::from(*byte), in_play: vec![*byte; *byte as usize], ..Tried::default() });
-        let mut log = Log::open(&path, 0).unwrap();
-        prop_assert!(Log::open(&path, 0).is_err(), "two may write it");
+        let (mut log, ()) = Log::open(&path, |_| Ok((0, ()))).unwrap();
+        prop_assert!(Log::open(&path, |_| -> anyhow::Result<(u64, ())> { panic!("read while another writes") }).is_err(), "two may write it");
         let written: Vec<(Id, Record)> = presses.iter().map(|byte| (log.append(&record(byte)).unwrap(), record(byte))).collect();
         log.flush().unwrap();
         drop(log);
@@ -29,7 +29,7 @@ proptest! {
         prop_assert_eq!(&records[..], &written[..records.len()]);
         prop_assert!(whole <= kept);
 
-        let mut log = Log::open(&path, whole).unwrap();
+        let (mut log, ()) = Log::open(&path, |_| Ok((whole, ()))).unwrap();
         let added = log.append(&record(&7)).unwrap();
         log.flush().unwrap();
         prop_assert_eq!(told(&path).0.pop(), Some((added, record(&7))));

@@ -18,6 +18,7 @@ use crate::sign::Sign;
 
 pub const FRAMES_PER_STEP: u32 = 4;
 pub const STEPS_PER_TRY: usize = 50;
+const OUTLIVED: u32 = 180; // frames
 const HOARDED: u8 = 1; // the marks of bytes the try asks its news about
 const ITEM: u8 = 2;
 
@@ -35,6 +36,7 @@ pub struct Rules {
     pub whereabouts: Whereabouts,
     pub game_over: Sign,
     pub milestones: Vec<(String, Sign)>,
+    pub alive: Sign,
 }
 
 impl Rules {
@@ -96,16 +98,6 @@ pub struct Find {
     pub state: Vec<u8>,
 }
 
-pub struct Reached {
-    pub name: String,
-    pub step: usize,
-    /// For how many steps
-    pub held: usize,
-    /// Whether it still was at the try's end
-    pub lasted: bool,
-    pub state: Vec<u8>,
-}
-
 /// What a try came to.
 pub struct Segment {
     pub finds: Vec<(Place, Vec<Find>)>,
@@ -117,7 +109,8 @@ pub struct Segment {
     pub acquired: Vec<(u32, u8)>,
     /// Item bytes that changed without one
     pub in_play: Vec<u32>,
-    pub milestones: Vec<Reached>,
+    /// Milestones the try reached, that she outlived
+    pub reached: Vec<String>,
     pub presses: Vec<u8>,
 }
 
@@ -205,29 +198,13 @@ impl Finds {
     }
 }
 
-/// A milestone not met when the try began: since when it holds, and the longest it held before it turned false.
-struct Unmet<'a> {
-    name: &'a str,
-    sign: &'a Sign,
-    holding: Option<(usize, Vec<u8>)>,
-    broken: Option<Reached>,
-}
-
-impl Unmet<'_> {
-    fn step(&mut self, memory: &[u8], step: usize, state: &[u8]) {
-        if self.sign.holds(memory) {
-            self.holding.get_or_insert_with(|| (step, state.to_vec()));
-        } else if let Some((since, state)) = self.holding.take() {
-            if self.broken.as_ref().is_none_or(|before| step - since > before.held) {
-                self.broken = Some(Reached { name: self.name.into(), step: since, held: step - since, lasted: false, state });
-            }
-        }
-    }
-
-    fn end(self, steps: usize) -> Option<Reached> {
-        let lasting = self.holding.map(|(since, state)| Reached { name: self.name.into(), step: since, held: steps - since, lasted: true, state });
-        lasting.or(self.broken)
-    }
+/// Which of milestones, true in state, still are after 3 s without buttons, and she alive.
+fn outlived(console: &mut Console, rules: &Rules, state: &[u8], milestones: &[&(String, Sign)]) -> Result<Vec<String>> {
+    console.load(state)?;
+    console.hold(0, OUTLIVED);
+    let memory = console.whole_memory(&console.now()?);
+    let lives = rules.alive.holds(&memory) && !rules.game_over.holds(&memory);
+    Ok(milestones.iter().filter(|(_, sign)| lives && sign.holds(&memory)).map(|(name, _)| name.clone()).collect())
 }
 
 pub fn explore(console: &mut Console, rules: &Rules, known: impl Fn(&Place) -> Vec<Visit>, experience: &mut Experience, learned: &Learned, start: &Start, dice: &mut Dice) -> Result<Segment> {
@@ -240,8 +217,7 @@ pub fn explore(console: &mut Console, rules: &Rules, known: impl Fn(&Place) -> V
     let (mut pickups, mut items) = (Pickups::default(), ItemsInPlay::default());
     let mut held = hoard.held(news.memory());
     let mut refills = Refills { trusted: held.clone(), probe_frames: 0 };
-    let mut unmet: Vec<Unmet> = rules.milestones.iter().filter(|(_, sign)| !sign.holds(news.memory()))
-        .map(|(name, sign)| Unmet { name, sign, holding: None, broken: None }).collect();
+    let ahead: Vec<_> = rules.milestones.iter().filter(|(_, sign)| !sign.holds(news.memory())).collect();
     let buttons = rules.presses.len() - 1;
     let style = nudged(start.style.as_deref(), buttons, dice);
     let (steps, mut pressing) = Presses::drawn(rules, &style, skills, dice);
@@ -267,7 +243,6 @@ pub fn explore(console: &mut Console, rules: &Rules, known: impl Fn(&Place) -> V
         pickups.step(console, patience, &state, step as i64, news)?;
         items.step(console, patience, &state, step as i64, news.carrying(ITEM))?;
         let memory = news.memory();
-        unmet.iter_mut().for_each(|milestone| milestone.step(memory, step, &state));
         died = died || rules.game_over.holds(memory);
         camera.step(console, &state, anchors);
         if news.touched() & HOARDED != 0 {
@@ -291,15 +266,17 @@ pub fn explore(console: &mut Console, rules: &Rules, known: impl Fn(&Place) -> V
         let find = Find { held: hoard.held(memory), length: start.length + steps as u64, position: camera.position, look: sprite_look(memory), state: state.clone() };
         finds.of.push((Place::Beaten, vec![find]));
     }
+    let ahead = ahead.into_iter().filter(|(_, sign)| sign.holds(news.memory())).collect::<Vec<_>>();
+    let (reached, stood) = if ahead.is_empty() { (Vec::new(), 0) } else { (outlived(console, rules, &state, &ahead)?, OUTLIVED) };
     Ok(Segment {
         finds: finds.of,
-        frames: steps as u64 * u64::from(FRAMES_PER_STEP) + pickups.probe_frames + items.probe_frames + refills.probe_frames + frames,
+        frames: steps as u64 * u64::from(FRAMES_PER_STEP) + pickups.probe_frames + items.probe_frames + refills.probe_frames + frames + u64::from(stood),
         died,
         style,
         anchors: camera.new_anchors,
         acquired: pickups.acquired,
         in_play: items.in_play.into_iter().collect(),
-        milestones: unmet.into_iter().filter_map(|milestone| milestone.end(steps)).collect(),
+        reached,
         presses,
     })
 }

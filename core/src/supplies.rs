@@ -90,6 +90,9 @@ fn percentile_99(mut values: Vec<u8>) -> u8 {
 
 /// Asks about bytes from the saves of today: the answers for each.
 pub fn ask(pool: &Pool, rules: &Arc<Rules>, log: &Reader, archive: &Archive, bytes: &[u32], dice: &mut Dice) -> Result<Vec<(u32, Vec<Odds>)>> {
+    if bytes.is_empty() {
+        return Ok(Vec::new());
+    }
     let bytes: Arc<Vec<u32>> = Arc::new(bytes.to_vec());
     let mut live: Vec<(Id, Id)> = archive.saves().map(|(id, save)| (id, save.parent)).collect();
     let starts: Vec<(Id, i64)> = (0..TRIES).map(|_| (live[dice.below(live.len() as u64) as usize].0, dice.throw() as i64)).collect();

@@ -32,6 +32,13 @@ impl Place {
             Place::Scroll { room, .. } => Some(*room),
         }
     }
+
+    pub fn without_health(self) -> Self {
+        match self {
+            Place::Beaten => self,
+            Place::Scroll { room, cell, .. } => Place::Scroll { room, cell, health: None },
+        }
+    }
 }
 
 /// What a run says of where its player is (explorers.Settings), and what of its game's profile bears on it.

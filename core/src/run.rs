@@ -15,7 +15,7 @@ use crate::counts::{candidates, learned, Held, Hoard, Kind};
 use crate::dice::Dice;
 use crate::dreams::{self, Dream, A_PIECE};
 use crate::keep::Visit;
-use crate::log::{Id, Log, Packer, Reader, Record, SaveRecord, Tried};
+use crate::log::{Id, Log, Packed, Packer, Reader, Record, SaveRecord, Tried};
 use crate::place::{sprite_look, Point};
 use crate::play::{explore, Find, Learned, Rules, Segment, Start, FRAMES_PER_STEP};
 use crate::pool::{Game, Player, Pool};
@@ -89,10 +89,10 @@ fn memories(log: &Reader, first: &[u8], pieces: &[Range<usize>; 2], records: &[(
         records.iter().map(|(_, record)| {
             let Record::Save(save) = record else { return Ok(None) };
             if save.parent != before.0 {
-                let memory = if save.parent == Id(0) { Vec::new() } else { memory_in(pieces, &packer.unpack(&log.save(save.parent)?.state)?) };
+                let memory = if save.parent == Id(0) { Vec::new() } else { memory_in(pieces, &packer.unpack(log, &log.save(save.parent)?.state)?) };
                 before = (save.parent, memory);
             }
-            Ok(Some(Memories { before: before.1.clone(), now: memory_in(pieces, &packer.unpack(&save.state)?) }))
+            Ok(Some(Memories { before: before.1.clone(), now: memory_in(pieces, &packer.unpack(log, &save.state)?) }))
         }).collect::<Result<Vec<_>>>()
     };
     let threads = std::thread::available_parallelism()?.get();
@@ -114,6 +114,8 @@ pub fn begin(path: &Path, settings: &str, game: &Game, starts: Option<&Path>) ->
     let first = console.now()?;
     let clocks = clocks(&mut console, &first)?;
     let mut packer = Packer::new(&first)?;
+    let unfinished = path.with_extension("begun");
+    let (mut log, reader) = Log::open(&unfinished, |reader| Ok((0, reader.clone())))?;
     let mut save = |state: &[u8], position: Option<Point>, presses: Vec<u8>| -> Result<Record> {
         let (memory, scroll) = (console.whole_memory(state), console.scroll(state));
         let position = position.unwrap_or(scroll);
@@ -126,12 +128,10 @@ pub fn begin(path: &Path, settings: &str, game: &Game, starts: Option<&Path>) ->
             look: sprite_look(&memory),
             held: Held::new(),
             style: vec![0; rules.presses.len() - 1],
-            state: packer.pack(state)?,
+            state: packer.pack(&reader, None, state)?,
         }))
     };
     // Under its own name only once it is whole: a run begun by half would be gone on with.
-    let unfinished = path.with_extension("begun");
-    let mut log = Log::open(&unfinished, 0)?;
     log.append(&Record::Began { rom: digest(&game.rom)?, settings: settings.into(), clocks, first: first.clone() })?;
     let mut begun = 1;
     match starts {
@@ -146,7 +146,8 @@ pub fn begin(path: &Path, settings: &str, game: &Game, starts: Option<&Path>) ->
         }
     }
     log.flush()?;
-    std::fs::rename(unfinished, path)?;
+    std::fs::hard_link(&unfinished, path).with_context(|| format!("{} is there already", path.display()))?;
+    std::fs::remove_file(unfinished)?;
     Ok(begun)
 }
 
@@ -189,8 +190,9 @@ impl Run {
         let items: Vec<String> = archive.hoard.items().map(|entry| format!("{}&{}", entry.byte, entry.mask)).collect();
         let held = archive.hoard.of(Kind::Item).filter(|&k| archive.saves().any(|(_, save)| save.visit.held[k] > 0)).count();
         let supplies: Vec<u32> = archive.hoard.of(Kind::Proven).map(|k| archive.hoard.0[k].byte).collect();
+        let bosses: Vec<String> = bosses.iter().map(|boss| format!("{},{}:{}", boss.room[0], boss.room[1], boss.health)).collect();
         format!(
-            "{:.0} s, {:.2}M frames ({:.0}K a second), {:.2}M dreamt, {tries} tries, {made} saves made, {} live, {} places, {} rooms, {held} items held, items {items:?}, supplies {supplies:?}, {} unsure, {} bosses, reached {reached:?}, log {:.1} MB",
+            "{:.0} s, {:.2}M frames ({:.0}K a second), {:.2}M dreamt, {tries} tries, {made} saves made, {} live, {} places, {} rooms, {held} items held, items {items:?}, supplies {supplies:?}, {} unsure, bosses {bosses:?}, reached {reached:?}, log {:.1} MB",
             self.began.elapsed().as_secs_f64(),
             *frames as f64 / 1e6,
             (frames - self.at_first) as f64 / 1e3 / self.began.elapsed().as_secs_f64(),
@@ -199,7 +201,6 @@ impl Run {
             archive.places(),
             archive.played.len(),
             archive.hoard.of(Kind::Unsure).count(),
-            bosses.len(),
             self.log.size() as f64 / 1e6
         )
     }
@@ -249,20 +250,21 @@ impl Round {
 
     /// The file gets only what the archive keeps: asked before the work of packing, and again when nobody else can add.
     fn take(&self, player: &mut Player, start_id: Id, start: &Start, segment: Segment) -> Result<()> {
-        let Segment { finds, frames, died, style, anchors, acquired, in_play, milestones, presses } = segment;
+        let Segment { finds, frames, died, style, anchors, acquired, in_play, reached, presses } = segment;
         let wanted: Vec<(SaveRecord, Vec<u8>)> = {
             let archive = &self.run.read().expect("a thread died").world.archive;
             finds.into_iter().flat_map(|(place, finds)| finds.into_iter().map(move |find| (place, find))).filter_map(|(place, Find { held, length, position, look, state })| {
                 let visit = Visit { held, length };
                 archive.wants(&place, &visit).then(|| {
                     let presses = presses[..(length - start.length) as usize].to_vec();
-                    (SaveRecord { parent: start_id, presses, length, place, position, look, held: visit.held, style: style.clone(), state: Vec::new() }, state)
+                    (SaveRecord { parent: start_id, presses, length, place, position, look, held: visit.held, style: style.clone(), state: Packed::default() }, state)
                 })
             }).collect()
         };
+        let key = if wanted.is_empty() { None } else { self.log.key(start_id)? };
         let before = if wanted.is_empty() { Vec::new() } else { player.console.whole_memory(&start.state) };
         let packed = wanted.into_iter().map(|(record, state)| {
-            Ok((SaveRecord { state: player.packer.pack(&state)?, ..record }, player.console.whole_memory(&state)))
+            Ok((SaveRecord { state: player.packer.pack(&self.log, key, &state)?, ..record }, player.console.whole_memory(&state)))
         }).collect::<Result<Vec<_>>>()?;
         let mut run = self.run.write().expect("a thread died");
         for (record, now) in packed {
@@ -270,7 +272,6 @@ impl Round {
                 run.take(Record::Save(record), Some(Memories { before: before.clone(), now }))?;
             }
         }
-        let reached = milestones.into_iter().filter(|reached| reached.lasted).map(|reached| reached.name).collect();
         run.note(Record::Tried(Tried { start: start_id, frames, died, anchors, acquired, in_play, reached }))?;
         if run.said.elapsed() > Duration::from_secs(60) {
             run.said = Instant::now();
@@ -286,16 +287,18 @@ fn is_done(run: &Run, limits: &Limits) -> bool {
 
 /// Plays the run in path until it is beaten or past its limits, from where its file ends.
 pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
-    let log = Reader::open(path)?;
     let resumed = Instant::now();
-    let Told { world, settings, rom, first, whole } = Told::by(&log, &game.console()?)?;
-    ensure!(rom == digest(&game.rom)?, "{} is a run of another ROM", path.display());
+    let (written, (log, Told { world, settings, first, .. })) = Log::open(path, |log| {
+        let told = Told::by(log, &game.console()?)?;
+        ensure!(told.rom == digest(&game.rom)?, "{} is a run of another ROM", path.display());
+        Ok((told.whole, (log.clone(), told)))
+    })?;
     println!("{} saves read in {:.1} s", world.made, resumed.elapsed().as_secs_f64());
     let pool = Pool::new(game, limits.threads, &first, [limits.seed, world.frames as i64])?;
     let mut dice = Dice::new(&[limits.seed, -1, world.frames as i64]);
     let rules = Arc::new(settings.rules);
     let at_first = world.frames;
-    let run = Arc::new(RwLock::new(Run { world, log: Log::open(path, whole)?, began: Instant::now(), at_first, said: Instant::now() }));
+    let run = Arc::new(RwLock::new(Run { world, log: written, began: Instant::now(), at_first, said: Instant::now() }));
     loop {
         let round = {
             let run_now = run.read().expect("a thread died");

@@ -178,7 +178,7 @@ fn main() -> Result<()> {
             log.replay(|id, record| {
                 match record {
                     Record::Save(save) => {
-                        let held = console.bytes(&packer.unpack(&save.state)?, &bytes);
+                        let held = console.bytes(&packer.unpack(&log, &save.state)?, &bytes);
                         writeln!(out, "{}", json!({"id": id, "at": frames, "place": save.place, "bytes": held}))?;
                     }
                     Record::Tried(tried) => frames += tried.frames,

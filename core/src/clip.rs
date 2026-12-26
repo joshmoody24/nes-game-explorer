@@ -23,7 +23,7 @@ pub fn film(log: &Reader, console: &mut Console, rules: &Rules, first: &[u8], sa
         root = log.save(root.parent)?;
     }
     // A run can begin from a save nobody knows the way to: then the clip begins there.
-    let begin = if root.presses.is_empty() { Packer::new(first)?.unpack(&root.state)? } else { first.to_vec() };
+    let begin = if root.presses.is_empty() { Packer::new(first)?.unpack(log, &root.state)? } else { first.to_vec() };
     console.load(&begin)?;
     before.iter().for_each(|&press| console.hold(rules.presses[usize::from(press)], FRAMES_PER_STEP));
     let folder = tempfile::tempdir_in("/dev/shm")?;
@@ -39,7 +39,7 @@ pub fn film(log: &Reader, console: &mut Console, rules: &Rules, first: &[u8], sa
             encoder.iter_mut().try_for_each(|encoder| Ok(encoder.stdin.as_mut().context("ffmpeg takes nothing")?.write_all(picture)?))
         })?;
     }
-    ensure!(console.now()? == Packer::new(first)?.unpack(&log.save(save)?.state)?, "the buttons of save {} led somewhere else", save.0);
+    ensure!(console.now()? == Packer::new(first)?.unpack(log, &log.save(save)?.state)?, "the buttons of save {} led somewhere else", save.0);
     heard.flush()?;
     let done = encoder.context("no picture was drawn")?.wait_with_output()?.status;
     ensure!(done.success(), "ffmpeg ended with {done}");

@@ -97,6 +97,7 @@ impl Game {
                     "y_on_screen": !scrolled[1],
                 },
                 "game_over": self.game_over,
+                "alive": self.alive,
                 "milestones": self.milestones.iter().collect::<Vec<_>>(),
             },
         })

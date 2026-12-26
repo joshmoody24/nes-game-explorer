@@ -26,7 +26,7 @@ pub struct Player {
 impl Player {
     /// A stored save's state.
     pub fn state(&mut self, log: &Reader, id: Id) -> Result<Vec<u8>> {
-        self.packer.unpack(&log.save(id)?.state)
+        self.packer.unpack(log, &log.save(id)?.state)
     }
 }
 

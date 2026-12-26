@@ -172,7 +172,7 @@ fn a_saves_presses_from_the_start_give_its_memory() {
         assert_eq!(presses.len() as u64, world.archive.get(id).unwrap().visit.length);
         console.load(&told.first).unwrap();
         presses.iter().for_each(|&press| console.hold(told.settings.rules.presses[usize::from(press)], FRAMES_PER_STEP));
-        let stored = packer.unpack(&log.save(id).unwrap().state).unwrap();
+        let stored = packer.unpack(&log, &log.save(id).unwrap().state).unwrap();
         assert_eq!(console.whole_memory(&console.now().unwrap()), console.whole_memory(&stored), "save {}", id.0);
     }
     std::fs::remove_file(path).unwrap();
@@ -210,7 +210,7 @@ fn a_run_begins_from_the_very_states_of_its_file_and_one_that_fails_leaves_no_ru
     let mut begun = Vec::new();
     log.replay(|_, record| {
         if let Record::Save(save) = record {
-            begun.push((packer.unpack(&save.state)?, save.presses.len()));
+            begun.push((packer.unpack(&log, &save.state)?, save.presses.len()));
         }
         Ok(())
     }).unwrap();
@@ -219,4 +219,24 @@ fn a_run_begins_from_the_very_states_of_its_file_and_one_that_fails_leaves_no_ru
     starts::write(&file, &[later[0].clone(), Start { state: vec![0; 9], ..later[1].clone() }]).unwrap();
     assert!(begin(&failed, &settings(), &game(), Some(&file)).is_err());
     assert!(!failed.exists());
+}
+
+#[test]
+fn a_file_that_cannot_grow_keeps_what_is_whole() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("full.run");
+    // A limit on a file's size stands in for a full disk: the write that crosses it is done in part, as there.
+    let game_file = std::fs::canonicalize("../games/tiny.toml").unwrap();
+    let play = format!(
+        "'{0}' translate '{1}' && ulimit -f 3000 && trap '' XFSZ && exec '{0}' play '{1}' '{2}' --threads 4 --frames 40000000",
+        env!("CARGO_BIN_EXE_explorer"), game_file.display(), path.display()
+    );
+    let rom = folder.path().join("roms/tiny.nes");
+    std::fs::create_dir(folder.path().join("roms")).unwrap();
+    std::fs::copy(std::env::var_os("TINY_ROM").unwrap(), rom).unwrap();
+    let done = std::process::Command::new("bash").arg("-c").arg(play).env("EXPLORER_HOME", folder.path()).current_dir(folder.path()).output().unwrap();
+    assert!(!done.status.success() && String::from_utf8_lossy(&done.stderr).contains("can't be written"), "{done:?}");
+    let size = std::fs::metadata(&path).unwrap().len();
+    assert!(size > 2_000_000);
+    assert_eq!(Told::by(&Reader::open(&path).unwrap(), &game().console().unwrap()).unwrap().whole, size);
 }

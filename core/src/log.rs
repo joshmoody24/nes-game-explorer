@@ -1,4 +1,4 @@
-//! What a run did, in one file that only grows: record after record, each its length, a checksum and its bytes. A save's name is where its record
+//! What a run did, in one file that only grows: record after record, each its length, a checksum, its length unpacked, and its bytes, packed. A save's name is where its record
 //! lies, so its state, its buttons and the save it came from are found without a table. A run that was killed goes on from what is whole.
 #![forbid(unsafe_code)]
 use std::fs::{File, OpenOptions};
@@ -34,8 +34,15 @@ pub struct SaveRecord {
     pub look: i64,
     pub held: Held,
     pub style: Vec<i16>,
-    /// Packed (Packer)
-    pub state: Vec<u8>,
+    pub state: Packed,
+}
+
+/// A saved state, made small by Packer.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Packed {
+    /// An earlier save whose state tells most of this one. None: the state where play begins does
+    key: Option<Id>,
+    bytes: Vec<u8>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -61,13 +68,23 @@ pub enum Record {
     Dreamt(Vec<Dream>),
 }
 
-const HEAD: usize = 8;
+const LEVEL: i32 = 1; // of zstd
+const HEAD: usize = 12;
 
-fn head(body: &[u8]) -> [u8; HEAD] {
+fn head(body: &[u8], unpacked: u32) -> [u8; HEAD] {
     let mut sum = FxHasher::default();
     sum.write(body);
-    let (length, sum) = ((body.len() as u32).to_le_bytes(), (sum.finish() as u32).to_le_bytes());
-    std::array::from_fn(|k| if k < 4 { length[k] } else { sum[k - 4] })
+    let numbers = [body.len() as u32, sum.finish() as u32, unpacked].map(u32::to_le_bytes);
+    std::array::from_fn(|k| numbers[k / 4][k % 4])
+}
+
+fn number(head: &[u8; HEAD], k: usize) -> usize {
+    u32::from_le_bytes(std::array::from_fn(|byte| head[4 * k + byte])) as usize
+}
+
+fn opened(head_read: &[u8; HEAD], body: &[u8], at: u64) -> Result<Record> {
+    ensure!(head(body, number(head_read, 2) as u32) == *head_read, "the record at {at} is damaged");
+    Ok(postcard::from_bytes(&zstd::bulk::decompress(body, number(head_read, 2))?)?)
 }
 
 /// Reads from anywhere in the file; any number at once.
@@ -82,10 +99,9 @@ impl Reader {
     pub fn record(&self, at: Id) -> Result<Record> {
         let mut read = [0; HEAD];
         self.0.read_exact_at(&mut read, at.0)?;
-        let mut body = vec![0; u32::from_le_bytes(read[..4].try_into()?) as usize];
+        let mut body = vec![0; number(&read, 0)];
         self.0.read_exact_at(&mut body, at.0 + HEAD as u64)?;
-        ensure!(head(&body) == read, "no whole record at {}", at.0);
-        Ok(postcard::from_bytes(&body)?)
+        opened(&read, &body, at.0)
     }
 
     pub fn save(&self, id: Id) -> Result<SaveRecord> {
@@ -93,6 +109,11 @@ impl Reader {
             Record::Save(save) => Ok(save),
             _ => bail!("no save at {}", id.0),
         }
+    }
+
+    /// What to pack against for the saves found from this one: a save that needed no key is the key of its line.
+    pub fn key(&self, start: Id) -> Result<Option<Id>> {
+        Ok(self.save(start)?.state.key.or(Some(start)))
     }
 
     /// The state where play begins.
@@ -122,15 +143,14 @@ impl Reader {
         let (mut at, mut read, mut body) = (0, [0; HEAD], Vec::new());
         while at + HEAD as u64 <= size {
             file.read_exact(&mut read)?;
-            let length = u32::from_le_bytes(read[..4].try_into()?) as usize;
+            let length = number(&read, 0);
             let end = at + (HEAD + length) as u64;
             if end > size {
                 break; // killed as it wrote
             }
             body.resize(length, 0);
             file.read_exact(&mut body)?;
-            ensure!(head(&body) == read, "the record at {at} is damaged");
-            each(Id(at), postcard::from_bytes(&body)?)?;
+            each(Id(at), opened(&read, &body, at)?)?;
             at = end;
         }
         Ok(at)
@@ -155,27 +175,39 @@ pub struct Log {
     end: u64,
     /// Written together by flush, so that a try's records cost one write
     waiting: Vec<u8>,
+    /// Why a write failed: nothing may come after it
+    broken: Option<String>,
 }
 
 impl Log {
-    /// Goes on after the records in path that are whole (Reader::replay). One program at a time.
-    pub fn open(path: &Path, whole: u64) -> Result<Self> {
+    /// Goes on after the records in path that are whole. read says where they end (Reader::replay), and is called once no other program can write there.
+    pub fn open<T>(path: &Path, read: impl FnOnce(&Reader) -> Result<(u64, T)>) -> Result<(Self, T)> {
         let file = OpenOptions::new().create(true).append(true).open(path).with_context(|| format!("{}", path.display()))?;
         file.try_lock().with_context(|| format!("{}: another program writes it", path.display()))?;
+        let (whole, told) = read(&Reader::open(path)?)?;
         file.set_len(whole)?;
-        Ok(Log { file, end: whole, waiting: Vec::new() })
+        Ok((Log { file, end: whole, waiting: Vec::new(), broken: None }, told))
     }
 
     pub fn append(&mut self, record: &Record) -> Result<Id> {
         let at = Id(self.end + self.waiting.len() as u64);
-        let body = postcard::to_stdvec(record)?;
-        self.waiting.extend(head(&body));
+        let unpacked = postcard::to_stdvec(record)?;
+        let body = zstd::bulk::compress(&unpacked, LEVEL)?;
+        self.waiting.extend(head(&body, u32::try_from(unpacked.len())?));
         self.waiting.extend(body);
         Ok(at)
     }
 
     pub fn flush(&mut self) -> Result<()> {
-        self.file.write_all(&self.waiting)?;
+        if self.broken.is_none() {
+            self.broken = self.file.write_all(&self.waiting).err().map(|error| error.to_string());
+            if self.broken.is_some() {
+                self.file.set_len(self.end)?;
+            }
+        }
+        if let Some(why) = &self.broken {
+            bail!("the run's file can't be written: {why}");
+        }
         self.end += self.waiting.len() as u64;
         self.waiting.clear();
         Ok(())
@@ -186,23 +218,54 @@ impl Log {
     }
 }
 
-/// Packs saved states small: states of one game are much alike, so the run's first tells most of every other.
+/// Packs saved states small. States of one game are much alike, so the run's first tells most of every other, and an earlier one of its own line more still.
 pub struct Packer {
     size: usize,
+    pack: Compressor<'static>,
+    unpack: Decompressor<'static>,
+    /// The last one used
+    key: Option<Key>,
+}
+
+struct Key {
+    id: Id,
     pack: Compressor<'static>,
     unpack: Decompressor<'static>,
 }
 
 impl Packer {
     pub fn new(first: &[u8]) -> Result<Self> {
-        Ok(Packer { size: first.len(), pack: Compressor::with_dictionary(1, first)?, unpack: Decompressor::with_dictionary(first)? })
+        Ok(Packer { size: first.len(), pack: Compressor::with_dictionary(LEVEL, first)?, unpack: Decompressor::with_dictionary(first)?, key: None })
     }
 
-    pub fn pack(&mut self, state: &[u8]) -> Result<Vec<u8>> {
-        Ok(self.pack.compress(state)?)
+    /// key: Reader::key of the save it was found from. It is used where it halves what is stored; else this state is packed as a key to those found from it.
+    pub fn pack(&mut self, log: &Reader, key: Option<Id>, state: &[u8]) -> Result<Packed> {
+        let alone = self.pack.compress(state)?;
+        if let Some(key) = key {
+            let bytes = self.key(log, key)?.pack.compress(state)?;
+            if 2 * bytes.len() < alone.len() {
+                return Ok(Packed { key: Some(key), bytes });
+            }
+        }
+        Ok(Packed { key: None, bytes: alone })
     }
 
-    pub fn unpack(&mut self, packed: &[u8]) -> Result<Vec<u8>> {
-        Ok(self.unpack.decompress(packed, self.size)?)
+    pub fn unpack(&mut self, log: &Reader, packed: &Packed) -> Result<Vec<u8>> {
+        let size = self.size;
+        let unpack = match packed.key {
+            Some(key) => &mut self.key(log, key)?.unpack,
+            None => &mut self.unpack,
+        };
+        Ok(unpack.decompress(&packed.bytes, size)?)
+    }
+
+    fn key(&mut self, log: &Reader, id: Id) -> Result<&mut Key> {
+        if self.key.as_ref().is_none_or(|key| key.id != id) {
+            let packed = log.save(id)?.state;
+            ensure!(packed.key.is_none(), "save {} is no key", id.0);
+            let state = self.unpack.decompress(&packed.bytes, self.size)?;
+            self.key = Some(Key { id, pack: Compressor::with_dictionary(LEVEL, &state)?, unpack: Decompressor::with_dictionary(&state)? });
+        }
+        Ok(self.key.as_mut().expect("set above"))
     }
 }
