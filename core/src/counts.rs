@@ -89,12 +89,12 @@ impl Hoard {
 }
 
 /// How often each byte changed from a save to the save its try found, and how.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 struct Changes {
     up: u32,
     down: u32,
     small: u32,
-    /// Rose while losing a bit: it counts, it is no set of bits
+    /// Rose a little while losing a bit: it counts, it is no set of bits. A flag that gives way to a higher one (Kraid's kill, 1, to his raised statue, 130) leaps
     cleared: u32,
 }
 
@@ -108,16 +108,36 @@ impl Changes {
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Tally {
     origin: Vec<u8>,
     changes: Vec<Changes>,
     steps: u32,
     /// For each room, the bytes some save there held away from the origin's value
+    #[serde(with = "pairs")]
     away: FxHashMap<Point, Vec<bool>>,
 }
 
+/// A map as a list of its pairs: JSON takes only text for keys.
+mod pairs {
+    use super::{FxHashMap, Point};
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(map: &FxHashMap<Point, Vec<bool>>, to: S) -> Result<S::Ok, S::Error> {
+        to.collect_seq(map)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<FxHashMap<Point, Vec<bool>>, D::Error> {
+        Ok(Vec::deserialize(from)?.into_iter().collect())
+    }
+}
+
 impl Tally {
+    /// Whether it is of a memory of so many bytes.
+    pub fn is_of(&self, bytes: usize) -> bool {
+        self.origin.len() == bytes && self.changes.len() == bytes && self.away.values().all(|away| away.len() == bytes)
+    }
+
     pub fn new(origin: Vec<u8>) -> Self {
         Tally { changes: vec![Changes::default(); origin.len()], origin, steps: 0, away: FxHashMap::default() }
     }
@@ -128,7 +148,7 @@ impl Tally {
             changes.up += u32::from(is > was);
             changes.down += u32::from(is < was);
             changes.small += u32::from(is.abs_diff(was) <= SMALL);
-            changes.cleared += u32::from(is > was && is & was != was);
+            changes.cleared += u32::from(is > was && is & was != was && is - was <= SMALL);
         }
         let away = self.away.entry(room).or_insert_with(|| vec![false; now.len()]);
         away.iter_mut().zip(now.iter().zip(&self.origin)).for_each(|(away, (now, origin))| *away |= now != origin);
@@ -179,7 +199,7 @@ impl Tally {
 }
 
 /// What play said of bytes beside their counts.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Pickups {
     /// Bytes that change while nobody plays
     clocks: BTreeSet<u32>,
@@ -255,6 +275,23 @@ pub fn learned(tally: &Tally, pickups: &Pickups, bosses: &[Boss], proven: &BTree
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_flag_that_gives_way_to_a_higher_one_makes_no_counter() {
+        let cleared = |was, is| { let mut tally = Tally::new(vec![0]); tally.count(&[was], &[is], [0, 0]); tally.changes[0].cleared > 0 };
+        assert!(cleared(1, 2) && cleared(5, 10) && !cleared(1, 130) && !cleared(1, 3));
+    }
+
+    #[test]
+    fn a_tally_is_of_as_many_bytes_as_all_its_parts() {
+        let mut whole = Tally::new(vec![0; 3]);
+        whole.count(&[0; 3], &[1; 3], [0, 0]);
+        let broken = |change: fn(&mut Tally)| { let mut tally = whole.clone(); change(&mut tally); tally.is_of(3) };
+        assert!(whole.is_of(3) && !whole.is_of(4));
+        assert!(!broken(|tally| tally.origin.truncate(2)));
+        assert!(!broken(|tally| tally.changes.truncate(2)));
+        assert!(!broken(|tally| { tally.away.insert([1, 0], vec![true]); }));
+    }
 
     #[test]
     fn levels_double_and_are_of_proven_supplies_alone() {
