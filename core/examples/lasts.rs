@@ -64,10 +64,14 @@ struct Seen {
     moves: Vec<[Moves; 9]>,
     /// Rose while losing a bit
     cleared: Vec<u32>,
+    /// Of each byte that never fell, the saves (by number) at which it rose
+    rises: Vec<Vec<u32>>,
+    saves: u32,
 }
 
 impl Seen {
     fn see(&mut self, before: &[u8], now: &[u8], room: Point, frames: u64) {
+        self.saves += 1;
         for from in (0..now.len()).step_by(16) {
             let to = (from + 16).min(now.len());
             if before[from..to] != now[from..to] {
@@ -88,6 +92,11 @@ impl Seen {
                 moves.first = frames;
             }
             if up { moves.up += 1 } else { moves.down += 1 }
+        }
+        if self.moves[byte][8].down > 0 {
+            self.rises[byte] = Vec::new();
+        } else if self.rises[byte].len() < 1_000_000 {
+            self.rises[byte].push(self.saves);
         }
     }
 
@@ -118,7 +127,7 @@ impl Seen {
 
 fn read(console: &Console, log: &Reader, folder: &Path, moments: Vec<u64>, one_in: u64) -> Result<()> {
     let origin = console.whole_memory(&log.first()?);
-    let mut seen = Seen { moves: vec![Default::default(); origin.len()], cleared: vec![0; origin.len()], origin };
+    let mut seen = Seen { moves: vec![Default::default(); origin.len()], cleared: vec![0; origin.len()], rises: vec![Vec::new(); origin.len()], saves: 0, origin };
     let mut lists = BufWriter::new(File::create(folder.join("lists.jsonl"))?);
     let mut finds = BufWriter::new(File::create(folder.join("finds.jsonl"))?);
     let mut moments = moments.into_iter().map(|moment| moment * 1_000_000).peekable();
@@ -127,7 +136,7 @@ fn read(console: &Console, log: &Reader, folder: &Path, moments: Vec<u64>, one_i
         if moments.next_if(|&moment| world.frames >= moment).is_some() {
             let mut out = BufWriter::new(File::create(folder.join(format!("{}.held", world.frames / 1_000_000)))?);
             let entries: Vec<_> = world.archive.hoard.0.iter().map(|entry| (entry.byte, entry.mask, entry.kind)).collect();
-            writeln!(out, "{}", json!({"entries": entries, "lasting": world.tally.lasting(), "rose": seen.rose(), "saves": saves}))?;
+            writeln!(out, "{}", json!({"entries": entries, "lasting": world.tally.lasting(), "rose": seen.rose(), "saves": saves, "rises": world.tally.lasting().into_iter().map(|byte| (byte, &seen.rises[byte])).collect::<Vec<_>>()}))?;
             for (_, save) in world.archive.saves() {
                 writeln!(out, "{}", json!([format!("{:?}", save.place), save.visit.held]))?;
             }
