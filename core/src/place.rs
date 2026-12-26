@@ -41,7 +41,7 @@ impl Place {
     }
 }
 
-/// What a run says of where its player is (explorers.Settings), and what of its game's profile bears on it.
+/// What a run says of where its player is, and what of its game's profile bears on it.
 #[derive(Deserialize)]
 pub struct Whereabouts {
     pub cut: i64,
@@ -201,7 +201,7 @@ pub fn within_a_screen(a: Point, b: Point) -> bool {
     (0..2).all(|k| (a[k] - b[k]).abs() <= SCREEN[k])
 }
 
-/// Which bytes hold the camera's position (game_position.Model).
+/// Which bytes hold the camera's position.
 #[derive(Deserialize, Serialize, Clone)]
 pub struct Model {
     axes: [Option<Axis>; 2],
@@ -286,7 +286,7 @@ impl Follower<'_> {
     }
 }
 
-/// The background on screen as one number (looks.screen_look).
+/// The background on screen as one number.
 fn screen_look(nametable: &[u8], scroll: Point) -> u32 {
     let [x, y] = scroll.map(|s| s as usize);
     let sideways = x % 256 != 0 || y % 240 == 0;

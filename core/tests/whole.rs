@@ -1,14 +1,17 @@
 //! Real runs of our own little game (tiny/), held to their files.
+use std::collections::HashSet;
 use std::fs::OpenOptions;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use explorer_core::console::Console;
+use explorer_core::console::{Console, DOWN, START, UP};
+use explorer_core::counts::{Hoard, Kind};
 use explorer_core::dice::Dice;
-use explorer_core::dreams::{ask, bosses, Asked, Dream, Known, Learned, A_PIECE};
+use explorer_core::dreams::{ask, bosses, due, Asked, Dream, Known, Learned, A_PIECE};
 use explorer_core::game::{buttons, Game, Press};
 use explorer_core::log::{Id, Packer, Reader, Record};
-use explorer_core::play::{outlived, FRAMES_PER_STEP};
+use explorer_core::place::Point;
+use explorer_core::play::{self, explore, outlived, Experience, FRAMES_PER_STEP};
 use explorer_core::player::Player;
 use explorer_core::pool;
 use explorer_core::run::{begin, go_on, Limits, Settings, Told};
@@ -148,6 +151,93 @@ fn a_run_killed_anywhere_goes_on_as_it_was() {
 }
 
 #[test]
+fn a_tries_record_tells_every_room_it_came_to_and_what_it_held() {
+    let path = new_run("came");
+    let world = go_on(&path, &game(), &limits(3_000_000, 4)).unwrap();
+    let (log, console) = (Reader::open(&path).unwrap(), game().console().unwrap());
+    let mut packer = Packer::new(&log.first().unwrap()).unwrap();
+    let mut hoard = Hoard::default();
+    let (mut rooms, mut found) = (Vec::new(), Vec::new());
+    let (mut told_levels, mut not_kept) = (0, 0);
+    log.replay(|_, record| {
+        match record {
+            Record::Save(save) => found.push(save),
+            Record::Hoard { hoard: learned, held, .. } => if held.is_some() { hoard = learned },
+            Record::Tried(tried) => {
+                rooms.extend(tried.new_rooms);
+                let came: Vec<Point> = tried.came.iter().map(|arrival| rooms[arrival.room as usize]).collect();
+                assert_eq!(came.iter().collect::<HashSet<_>>().len(), came.len(), "each room once");
+                assert!(tried.came.iter().all(|arrival| arrival.levels.len() == hoard.of(Kind::Proven).count()));
+                let start = log.save(tried.start)?;
+                assert_eq!(Some(came[0]), start.place.room());
+                let memory = console.whole_memory(&packer.unpack(&log, &start.state)?);
+                assert_eq!(tried.came[0].levels, hoard.levels(&hoard.held(&memory)));
+                told_levels += tried.came[0].levels.len();
+                let kept: Vec<Point> = found.drain(..).filter(|save| save.parent == tried.start).filter_map(|save| save.place.room()).collect();
+                assert!(tried.died || kept.iter().all(|room| came.contains(room)));
+                not_kept += came[1..].iter().filter(|room| !kept.contains(room)).count();
+            }
+            _ => {}
+        }
+        Ok(())
+    }).unwrap();
+    assert!(told_levels > 0 && not_kept > 0);
+    assert_eq!(world.rooms, rooms.iter().copied().zip(0..).collect());
+    assert_eq!(world.rooms.len(), rooms.len(), "no room has two numbers");
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn a_try_comes_to_no_room_once_the_game_is_over() {
+    let mut console = game().console().unwrap();
+    let Settings { mut rules, start, .. } = serde_json::from_str(&settings()).unwrap();
+    start.iter().for_each(|&(buttons, frames)| console.hold(buttons, frames));
+    let (state, position) = (console.now().unwrap(), [0, 0]);
+    let place = rules.whereabouts.place(position, console.scroll(&state), &console.whole_memory(&state), &[]);
+    let start = play::Start { place, position, style: None, length: 0, state };
+    let mut most_rooms = |game_over| {
+        rules.game_over = game_over;
+        let mut experience = Experience::new(&console);
+        (0..20).map(|seed| {
+            explore(&mut console, &rules, |_| Vec::new(), &mut experience, &play::Learned::default(), &start, &mut Dice::new(&[seed])).unwrap().came.len()
+        }).max()
+    };
+    assert!(most_rooms(Sign::never()) > Some(1));
+    assert_eq!(most_rooms(Sign::always()), Some(1), "only its start's");
+}
+
+#[test]
+fn a_run_dreams_each_time_it_learns_as_much_as_its_share_allows() {
+    let mut settings: serde_json::Value = serde_json::from_str(&settings()).unwrap();
+    // They lead to few rooms, so more are soon due than the share pays for.
+    settings["rules"]["presses"] = vec![UP, DOWN, START].into();
+    let path = run_by("dreams", &settings.to_string());
+    let last = go_on(&path, &game(), &limits(3_000_000, 4)).unwrap();
+    let (log, console) = (Reader::open(&path).unwrap(), game().console().unwrap());
+    let mut records = Vec::new();
+    log.replay(|id, record| { records.push((id, record)); Ok(()) }).unwrap();
+    let whole = std::fs::read(&path).unwrap();
+    let up_to = |end: Id| {
+        std::fs::write(&path, &whole[..end.0 as usize]).unwrap();
+        Told::by(&Reader::open(&path).unwrap(), &console).unwrap().world
+    };
+    let learned = |k: usize| matches!(records[k].1, Record::Hoard { .. });
+    let mut held_back = 0;
+    for k in (1..records.len()).filter(|&k| learned(k - 1)) {
+        let world = up_to(records[k].0);
+        let asked = if let Record::Dreamt(dreams) = &records[k].1 { dreams.len() } else { 0 };
+        let due = due(&world.dreams, &world.archive.played).len();
+        // A frame dreamt for two played
+        let paid = |pieces: usize| 2 * (world.dreamt + pieces as u64 * A_PIECE) <= world.frames - world.dreamt;
+        assert!(asked == 0 || paid(asked), "it dreams too much");
+        assert!(asked == due || !paid(asked + 1), "it dreams too little");
+        held_back += due - asked;
+    }
+    assert!(!last.dreams.is_empty() && held_back > 0);
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
 fn a_damaged_file_is_refused() {
     let path = new_run("damaged");
     go_on(&path, &game(), &limits(100_000, 1)).unwrap();
@@ -210,7 +300,7 @@ fn a_saves_presses_from_the_start_give_its_memory() {
     let log = Reader::open(&path).unwrap();
     let mut console = game().console().unwrap();
     let told = Told::by(&log, &console).unwrap();
-    let mut packer = explorer_core::log::Packer::new(&told.first).unwrap();
+    let mut packer = Packer::new(&told.first).unwrap();
     let ids: Vec<Id> = world.archive.saves().map(|(id, _)| id).collect();
     for &id in ids.iter().step_by(ids.len() / 60 + 1) {
         let presses = log.presses(id).unwrap();

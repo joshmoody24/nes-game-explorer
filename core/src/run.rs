@@ -256,7 +256,7 @@ impl Round {
 
     /// The file gets only what the archive keeps: asked before the work of packing, and again when nobody else can add.
     fn take(&self, player: &mut Player, start_id: Id, start: &Start, segment: Segment) -> Result<()> {
-        let Segment { finds, frames, died, style, anchors, acquired, in_play, reached, presses } = segment;
+        let Segment { finds, frames, died, style, anchors, acquired, in_play, reached, came, presses } = segment;
         let wanted: Vec<(SaveRecord, Vec<u8>)> = {
             let archive = &self.run.read().expect("a thread died").world.archive;
             finds.into_iter().flat_map(|(place, finds)| finds.into_iter().map(move |find| (place, find))).filter_map(|(place, Find { held, length, position, look, state })| {
@@ -278,7 +278,8 @@ impl Round {
                 run.take(Record::Save(record), Some(Memories { before: before.clone(), now }))?;
             }
         }
-        run.note(Record::Tried(Tried { start: start_id, frames, died, anchors, acquired, in_play, reached }))?;
+        let (new_rooms, came) = run.world.numbered(came);
+        run.note(Record::Tried(Tried { start: start_id, frames, died, anchors, acquired, in_play, reached, new_rooms, came }))?;
         if run.said.elapsed() > Duration::from_secs(60) {
             run.said = Instant::now();
             println!("{}", run.line());
@@ -308,7 +309,7 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
     loop {
         let round = {
             let run_now = run.read().expect("a thread died");
-            let learned = Learned { hoard: run_now.world.archive.hoard.clone(), bosses: run_now.world.bosses.clone(), skills: Vec::new(), reached: run_now.world.reached.keys().cloned().collect() };
+            let learned = Learned { hoard: run_now.world.archive.hoard.clone(), bosses: run_now.world.bosses.clone(), reached: run_now.world.reached.keys().cloned().collect() };
             Round { run: run.clone(), choice: Mutex::default(), rules: rules.clone(), learned, log: log.clone(), limits: limits.clone() }
         };
         pool.each(move |player| round.play(player))?;
@@ -367,13 +368,17 @@ fn held_anew(pool: &Pool, rules: &Arc<Rules>, log: &Reader, run: &RwLock<Run>, o
     })
 }
 
+/// Frames that play has paid for and no dream has spent.
+fn to_dream(world: &World) -> u64 {
+    ((world.frames - world.dreamt) / DREAMS).saturating_sub(world.dreamt)
+}
+
 /// Asks the rooms that are due what would change for good if some byte were low (dreams.rs).
 fn dream(pool: &Pool, rules: &Arc<Rules>, log: &Reader, run: &Arc<RwLock<Run>>, dice: &mut Dice) -> Result<()> {
     let asked: Vec<(Point, u64, Vec<Id>, i64)> = {
         let world = &run.read().expect("a thread died").world;
-        let played = world.frames - world.dreamt;
-        let left = (played / DREAMS).saturating_sub(world.dreamt) / A_PIECE;
-        dreams::due(&world.dreams, &world.archive.played).into_iter().take(left as usize).map(|room| {
+        let pieces = to_dream(world) / A_PIECE;
+        dreams::due(&world.dreams, &world.archive.played).into_iter().take(pieces as usize).map(|room| {
             let saves: Vec<Id> = world.archive.saves().filter(|(_, save)| save.place.room() == Some(room)).map(|(id, _)| id).collect();
             (room, world.archive.played[&room], saves, dice.throw() as i64)
         }).filter(|(_, _, saves, _)| !saves.is_empty()).collect()
@@ -395,4 +400,19 @@ fn dream(pool: &Pool, rules: &Arc<Rules>, log: &Reader, run: &Arc<RwLock<Run>>, 
         Ok(dreams::ask(&mut player.console, &rules, known, &dreams::Asked { room: *room, played: *played, states }, A_PIECE, *seed))
     })?;
     run.write().expect("a thread died").note(Record::Dreamt(dreams))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn two_frames_played_pay_for_one_dreamt() {
+        let mut world = World::new(Vec::new(), &[], 1);
+        let mut left = |played, dreamt| {
+            (world.frames, world.dreamt) = (played + dreamt, dreamt);
+            to_dream(&world)
+        };
+        assert_eq!([left(300, 0), left(300, 100), left(300, 150), left(300, 200)], [150, 50, 0, 0]);
+    }
 }
