@@ -37,7 +37,7 @@ True of the commit it sits in: whoever moves a decision changes this page with i
 | `weak.py` | with `--dream`, at a chunk's start: which byte set low lets a room's saves change something for good, asked in throwaway copies | the facts, the emulator's memory map |
 | `dreamt.py` | what the run makes of those dreams: its bosses (a room, the byte that is their health, what their death leaves), the places that also say how low that health is, the saves furthest along with them | how a dream is asked |
 | `lend.py` | with `--lend`, at a chunk's start: where a win (an item somebody holds) matters, asked in throwaway copies: its bits lent alone do something the run never saw | the facts, what is made of the answer |
-| `goals.py` | what the run makes of those answers: its goals (a win, the room where it matters) until the thing has happened for real; that half the tries go to them, evenly by room, from the win's holders, the nearest most | how a win is lent, the facts |
+| `goals.py` | what the run makes of those answers: its goals (a win, the room where it matters), each open to those who hold more than everybody who has done it for real; that half the tries go to them, evenly by room, then by what is held, the nearest most | how a win is lent, the facts |
 | `console.py` | which console a game is for (its file's ending), and what a console's module must answer: `nes.py` and `pocket.py`, a made-up one that shows what isn't the NES's | the games |
 | `emulator.py`, `controls.py`, `looks.py` | playing the console: its core, its buttons, its screen | places, saves |
 | `translated/` | playing a ROM faster: its own code, turned into machine code | what a game is; whether it is there changes no state *(tested)* |
