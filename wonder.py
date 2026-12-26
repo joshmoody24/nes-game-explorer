@@ -163,11 +163,12 @@ def while_she_stays(run, moment, buttons):
 def only_falls(run, saves, luck):
     """(the bytes that only fall while she stays, as she is and with all lent; the run's still bits but those that change by themselves here)."""
     still, falls, rises = run.still.copy(), *np.zeros((2, len(run.still)), bool)
-    for k in range(UNTOUCHED):
+    for lends in [False, True] * (UNTOUCHED // 2):
         save = saves[luck.integers(len(saves))]
-        fell, rose, memory = while_she_stays(run, save.changed(run.most if k % 2 else {}).moment, buttons_of(luck))
+        fell, rose, memory = while_she_stays(run, save.changed(run.most if lends else {}).moment, buttons_of(luck))
         falls, rises = falls | fell, rises | rose
-        still &= ~(memory ^ run.value)
+        if not lends:  # what comes only with a loan is an answer
+            still &= ~(memory ^ run.value)
     hers = {hoard.byte(thing) for thing in run.most}
     return [str(byte) for byte in np.flatnonzero(falls & ~rises) if byte not in hers and any(save[str(byte)] > 1 for save in saves)], still
 
