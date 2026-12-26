@@ -1,4 +1,4 @@
-//! What a run did, in one file that only grows: record after record, each its length, a checksum, its length unpacked, and its bytes, packed. A save's name is where its record
+//! What a run did, in one file that only grows: record after record, each a Head and its bytes, packed. A save's name is where its record
 //! lies, so its state, its buttons and the save it came from are found without a table. A run that was killed goes on from what is whole.
 #![forbid(unsafe_code)]
 use std::fs::{File, OpenOptions};
@@ -69,22 +69,41 @@ pub enum Record {
 }
 
 const LEVEL: i32 = 1; // of zstd
-const HEAD: usize = 12;
+const HEAD: usize = 16;
 
-fn head(body: &[u8], unpacked: u32) -> [u8; HEAD] {
+fn sum(bytes: &[u8]) -> u32 {
     let mut sum = FxHasher::default();
-    sum.write(body);
-    let numbers = [body.len() as u32, sum.finish() as u32, unpacked].map(u32::to_le_bytes);
-    std::array::from_fn(|k| numbers[k / 4][k % 4])
+    sum.write(bytes);
+    sum.finish() as u32
 }
 
-fn number(head: &[u8; HEAD], k: usize) -> usize {
-    u32::from_le_bytes(std::array::from_fn(|byte| head[4 * k + byte])) as usize
+/// What stands before a record's packed body. It has a checksum of its own: a damaged length would look like a file that ends early.
+struct Head {
+    length: u32,
+    unpacked: u32,
+    sum: u32,
 }
 
-fn opened(head_read: &[u8; HEAD], body: &[u8], at: u64) -> Result<Record> {
-    ensure!(head(body, number(head_read, 2) as u32) == *head_read, "the record at {at} is damaged");
-    Ok(postcard::from_bytes(&zstd::bulk::decompress(body, number(head_read, 2))?)?)
+impl Head {
+    fn written(&self) -> [u8; HEAD] {
+        let told: Vec<u8> = [self.length, self.unpacked, self.sum].into_iter().flat_map(u32::to_le_bytes).collect();
+        let mut head = [0; HEAD];
+        head[..12].copy_from_slice(&told);
+        head[12..].copy_from_slice(&sum(&told).to_le_bytes());
+        head
+    }
+
+    fn read(from: &[u8; HEAD], at: u64) -> Result<Self> {
+        let [length, unpacked, sum] = std::array::from_fn(|k| u32::from_le_bytes(std::array::from_fn(|byte| from[4 * k + byte])));
+        let head = Head { length, unpacked, sum };
+        ensure!(head.written() == *from, "the record at {at} is damaged");
+        Ok(head)
+    }
+
+    fn open(&self, body: &[u8], at: u64) -> Result<Record> {
+        ensure!(sum(body) == self.sum, "the record at {at} is damaged");
+        Ok(postcard::from_bytes(&zstd::bulk::decompress(body, self.unpacked as usize)?)?)
+    }
 }
 
 /// Reads from anywhere in the file; any number at once.
@@ -99,9 +118,10 @@ impl Reader {
     pub fn record(&self, at: Id) -> Result<Record> {
         let mut read = [0; HEAD];
         self.0.read_exact_at(&mut read, at.0)?;
-        let mut body = vec![0; number(&read, 0)];
+        let head = Head::read(&read, at.0)?;
+        let mut body = vec![0; head.length as usize];
         self.0.read_exact_at(&mut body, at.0 + HEAD as u64)?;
-        opened(&read, &body, at.0)
+        head.open(&body, at.0)
     }
 
     pub fn save(&self, id: Id) -> Result<SaveRecord> {
@@ -143,14 +163,14 @@ impl Reader {
         let (mut at, mut read, mut body) = (0, [0; HEAD], Vec::new());
         while at + HEAD as u64 <= size {
             file.read_exact(&mut read)?;
-            let length = number(&read, 0);
-            let end = at + (HEAD + length) as u64;
+            let head = Head::read(&read, at)?;
+            let end = at + HEAD as u64 + u64::from(head.length);
             if end > size {
                 break; // killed as it wrote
             }
-            body.resize(length, 0);
+            body.resize(head.length as usize, 0);
             file.read_exact(&mut body)?;
-            each(Id(at), opened(&read, &body, at)?)?;
+            each(Id(at), head.open(&body, at)?)?;
             at = end;
         }
         Ok(at)
@@ -193,7 +213,8 @@ impl Log {
         let at = Id(self.end + self.waiting.len() as u64);
         let unpacked = postcard::to_stdvec(record)?;
         let body = zstd::bulk::compress(&unpacked, LEVEL)?;
-        self.waiting.extend(head(&body, u32::try_from(unpacked.len())?));
+        let head = Head { length: u32::try_from(body.len())?, unpacked: u32::try_from(unpacked.len())?, sum: sum(&body) };
+        self.waiting.extend(head.written());
         self.waiting.extend(body);
         Ok(at)
     }

@@ -181,12 +181,26 @@ fn a_milestone_counts_when_it_lasts_and_she_lives() {
 }
 
 #[test]
-fn what_held_from_the_start_is_no_milestone() {
+fn a_kill_is_told_though_the_try_that_made_it_ended_in_her_death() {
+    // A run can hold a milestone no try has told of, as here from its first moment.
     let mut settings: serde_json::Value = serde_json::from_str(&settings()).unwrap();
-    // 770 is the room she is in: she begins in room 0.
-    settings["rules"]["milestones"] = serde_json::json!([["always so", {"all": []}], ["another room", {"not": {"byte": [770, 0, 255]}}]]);
-    let world = go_on(&run_by("milestones", &settings.to_string()), &game(), &limits(1_500_000, 4)).unwrap();
-    assert_eq!(world.reached.keys().map(String::as_str).collect::<Vec<_>>(), ["another room"]);
+    settings["rules"]["milestones"] = serde_json::json!([["always so", {"all": []}], ["never so", {"any": []}]]);
+    let world = go_on(&run_by("milestones", &settings.to_string()), &game(), &limits(100_000, 4)).unwrap();
+    assert_eq!(world.reached.keys().collect::<Vec<_>>(), ["always so"]);
+}
+
+#[test]
+fn a_new_run_leaves_one_alone_that_was_begun_as_it() {
+    let path = new_run("begun");
+    let moved = path.with_extension("moved");
+    // What a kill at the very end of begin leaves behind.
+    std::fs::hard_link(&path, path.with_extension("begun")).unwrap();
+    std::fs::rename(&path, &moved).unwrap();
+    let was = std::fs::read(&moved).unwrap();
+    begin(&path, &settings(), &game(), None).unwrap();
+    assert_eq!(std::fs::read(&moved).unwrap(), was);
+    assert!(begin(&path, &settings(), &game(), None).is_err(), "a run is there already");
+    [path, moved].iter().for_each(|file| std::fs::remove_file(file).unwrap());
 }
 
 #[test]

@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use anyhow::{Context, Result};
-use rustc_hash::{FxHashMap, FxHashSet};
+use rustc_hash::FxHashMap;
 
 use crate::archive::{Archive, Save};
 use crate::counts::{new_items, Pickups, Tally};
@@ -57,7 +57,6 @@ pub struct World {
     pub bosses: Vec<Boss>,
     named: FxHashMap<(Point, usize), Named>,
     /// Bytes named a health in a room that play showed to be none
-    no_health: FxHashSet<(Point, usize)>,
     /// Looks that say where she is, in the order adopted
     pub anchors: Vec<(u32, Option<Point>)>,
     anchored: Anchors,
@@ -83,7 +82,6 @@ impl World {
             dreams: Vec::new(),
             bosses: Vec::new(),
             named: FxHashMap::default(),
-            no_health: FxHashSet::default(),
             anchors: Vec::new(),
             anchored: FxHashMap::default(),
             frames: 0,
@@ -120,9 +118,7 @@ impl World {
                 if let Some(held) = held {
                     self.archive.rehoard(hoard, held);
                 }
-                let refuted: Vec<_> = self.named.extract_if(|_, named| !named.is_health()).map(|(who, _)| who).collect();
-                if !refuted.is_empty() {
-                    self.no_health.extend(refuted);
+                if self.bosses.iter().any(|boss| self.is_refuted(boss.room, boss.health)) {
                     self.name_bosses();
                 }
             }
@@ -138,11 +134,21 @@ impl World {
     }
 
     fn name_bosses(&mut self) {
-        for dream in &mut self.dreams {
-            dream.found.retain(|found| !self.no_health.contains(&(dream.room, found.byte)));
-        }
-        self.bosses = bosses(&self.dreams);
+        self.bosses = self.standing_bosses();
         self.archive.forget_bosses(&self.bosses);
+    }
+
+    fn is_refuted(&self, room: Point, byte: usize) -> bool {
+        self.named.get(&(room, byte)).is_some_and(|named| !named.is_health())
+    }
+
+    /// Those named less those play has refuted since: what counts from the next Hoard on.
+    pub fn standing_bosses(&self) -> Vec<Boss> {
+        let mut dreams = self.dreams.clone();
+        for dream in &mut dreams {
+            dream.found.retain(|found| !self.is_refuted(dream.room, found.byte));
+        }
+        bosses(&dreams)
     }
 
     fn take_save(&mut self, id: Id, record: SaveRecord, Memories { before, now }: Memories) {

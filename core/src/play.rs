@@ -70,6 +70,8 @@ pub struct Learned {
     pub hoard: Hoard,
     pub bosses: Vec<Boss>,
     pub skills: Vec<Skill>,
+    /// The milestones some try has reached already
+    pub reached: Vec<String>,
 }
 
 /// What a worker's tries share.
@@ -209,7 +211,7 @@ pub fn outlived(console: &mut Console, rules: &Rules, state: &[u8], milestones: 
 
 pub fn explore(console: &mut Console, rules: &Rules, known: impl Fn(&Place) -> Vec<Visit>, experience: &mut Experience, learned: &Learned, start: &Start, dice: &mut Dice) -> Result<Segment> {
     let (patience, whereabouts) = (&rules.patience, &rules.whereabouts);
-    let (Learned { hoard, skills, bosses }, start_state) = (learned, &start.state);
+    let (Learned { hoard, skills, bosses, reached }, start_state) = (learned, &start.state);
     let Experience { news, waits_end, anchors } = experience;
     console.load(start_state)?;
     let bytes = |items: bool| hoard.0.iter().filter(move |entry| entry.kind == Kind::Item || !items).map(|entry| entry.byte as usize);
@@ -217,7 +219,6 @@ pub fn explore(console: &mut Console, rules: &Rules, known: impl Fn(&Place) -> V
     let (mut pickups, mut items) = (Pickups::default(), ItemsInPlay::default());
     let mut held = hoard.held(news.memory());
     let mut refills = Refills { trusted: held.clone(), probe_frames: 0 };
-    let ahead: Vec<_> = rules.milestones.iter().filter(|(_, sign)| !sign.holds(news.memory())).collect();
     let buttons = rules.presses.len() - 1;
     let style = nudged(start.style.as_deref(), buttons, dice);
     let (steps, mut pressing) = Presses::drawn(rules, &style, skills, dice);
@@ -266,7 +267,7 @@ pub fn explore(console: &mut Console, rules: &Rules, known: impl Fn(&Place) -> V
         let find = Find { held: hoard.held(memory), length: start.length + steps as u64, position: camera.position, look: sprite_look(memory), state: state.clone() };
         finds.of.push((Place::Beaten, vec![find]));
     }
-    let ahead = ahead.into_iter().filter(|(_, sign)| sign.holds(news.memory())).collect::<Vec<_>>();
+    let ahead: Vec<_> = rules.milestones.iter().filter(|(name, sign)| !reached.contains(name) && sign.holds(news.memory())).collect();
     let (reached, stood) = if ahead.is_empty() { (Vec::new(), 0) } else { (outlived(console, rules, &state, &ahead)?, OUTLIVED) };
     Ok(Segment {
         finds: finds.of,

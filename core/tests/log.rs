@@ -25,6 +25,13 @@ proptest! {
         drop(log);
         prop_assert_eq!(&told(&path).0, &written);
 
+        let whole_file = std::fs::read(&path).unwrap();
+        let mut damaged = whole_file.clone();
+        damaged[(whole_file.len() as f64 * cut) as usize] ^= 1 << (whole_file.len() % 8);
+        std::fs::write(&path, damaged).unwrap();
+        prop_assert!(Reader::open(&path).unwrap().replay(|_, _| Ok(())).is_err());
+        std::fs::write(&path, whole_file).unwrap();
+
         let kept = (std::fs::metadata(&path).unwrap().len() as f64 * cut) as u64;
         std::fs::OpenOptions::new().write(true).open(&path).unwrap().set_len(kept).unwrap();
         let (records, whole) = told(&path);

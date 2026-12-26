@@ -204,8 +204,8 @@ impl Archive {
         let homeless: Vec<(Id, Save)> = self.saves.extract_if(.., |_, save| forgotten(&save.place)).collect();
         for (id, mut save) in homeless {
             save.place = save.place.without_health();
-            let spot = self.spots.entry(save.place).or_insert_with(|| Spot { first: id, live: Vec::new(), pruned: Vec::new() });
-            if !spot.turns_away(&save.visit) && self.join(id, &save).is_some() {
+            self.spots.entry(save.place).or_insert_with(|| Spot { first: id, live: Vec::new(), pruned: Vec::new() });
+            if self.join(id, &save).is_some() {
                 self.saves.insert(id, save);
             }
         }

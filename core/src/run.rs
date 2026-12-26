@@ -115,6 +115,10 @@ pub fn begin(path: &Path, settings: &str, game: &Game, starts: Option<&Path>) ->
     let clocks = clocks(&mut console, &first)?;
     let mut packer = Packer::new(&first)?;
     let unfinished = path.with_extension("begun");
+    // A begin killed at its very end leaves this as a second name of the run it began: emptied, it would take that run along.
+    if unfinished.exists() {
+        std::fs::remove_file(&unfinished)?;
+    }
     let (mut log, reader) = Log::open(&unfinished, |reader| Ok((0, reader.clone())))?;
     let mut save = |state: &[u8], position: Option<Point>, presses: Vec<u8>| -> Result<Record> {
         let (memory, scroll) = (console.whole_memory(state), console.scroll(state));
@@ -304,7 +308,7 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
     loop {
         let round = {
             let run_now = run.read().expect("a thread died");
-            let learned = Learned { hoard: run_now.world.archive.hoard.clone(), bosses: run_now.world.bosses.clone(), skills: Vec::new() };
+            let learned = Learned { hoard: run_now.world.archive.hoard.clone(), bosses: run_now.world.bosses.clone(), skills: Vec::new(), reached: run_now.world.reached.keys().cloned().collect() };
             Round { run: run.clone(), choice: Mutex::default(), rules: rules.clone(), learned, log: log.clone(), limits: limits.clone() }
         };
         pool.each(move |player| round.play(player))?;
@@ -324,13 +328,14 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
 fn learn(pool: &Pool, rules: &Arc<Rules>, log: &Reader, run: &Arc<RwLock<Run>>, dice: &mut Dice) -> Result<()> {
     let (hoard, evidence, old) = {
         let run = run.read().expect("a thread died");
-        let World { tally, pickups, bosses, archive, evidence, made, .. } = &run.world;
-        let asked = candidates(tally, pickups, bosses);
+        let World { tally, pickups, archive, evidence, made, .. } = &run.world;
+        let bosses = run.world.standing_bosses();
+        let asked = candidates(tally, pickups, &bosses);
         let mut evidence = evidence.clone();
         for (byte, answers) in supplies::ask(pool, rules, log, archive, &evidence.due(&asked, *made), dice)? {
             evidence.add(byte, &answers, *made);
         }
-        (learned(tally, pickups, bosses, &evidence.proven(), &evidence.junk()), evidence, archive.hoard.clone())
+        (learned(tally, pickups, &bosses, &evidence.proven(), &evidence.junk()), evidence, archive.hoard.clone())
     };
     let held = (hoard != old).then(|| held_anew(pool, rules, log, run, &old, &hoard)).transpose()?;
     run.write().expect("a thread died").note(Record::Hoard { hoard, held, evidence })

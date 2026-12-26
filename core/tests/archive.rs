@@ -3,6 +3,7 @@ use explorer_core::archive::{Archive, Save};
 use explorer_core::choice::{weights, Choice};
 use explorer_core::counts::{Entry, Hoard, Kind};
 use explorer_core::dice::Dice;
+use explorer_core::dreams::Boss;
 use explorer_core::keep::Visit;
 use explorer_core::log::Id;
 use explorer_core::place::Place;
@@ -127,20 +128,21 @@ fn a_new_item_makes_old_ground_young_and_tries_start_anew() {
 
 proptest! {
     #[test]
-    fn a_boss_nobody_names_any_more_leaves_his_saves_at_the_plain_place(kinds in proptest::collection::vec(0..4usize, 5), offers in offers(), healths in proptest::collection::vec(proptest::option::of(0..4u8), 80)) {
-        let mut archive = Archive::new(usize::MAX / 2);
+    fn a_boss_nobody_names_any_more_leaves_his_saves_at_the_plain_place(kinds in proptest::collection::vec(0..4usize, 5), offers in offers(), healths in proptest::collection::vec(proptest::option::of(0..4u8), 80), budget in 2..40usize) {
+        let mut archive = Archive::new(budget);
         archive.rehoard(hoard(&kinds), Vec::new());
         for (k, ((place, held, length, _), health)) in offers.iter().zip(healths).enumerate() {
             let mut save = save(*place, held, *length, Id(0));
             let Place::Scroll { room, cell, .. } = save.place else { unreachable!() };
             save.place = Place::Scroll { room, cell, health: health.map(|left| (7, left)) };
             archive.offer(Id(k as u64 + 1), save);
+            archive.trim(&[Boss { room, health: 7, death: Vec::new() }]);
         }
         let had: Vec<Save> = archive.saves().map(|(_, save)| save.clone()).collect();
         prop_assert_eq!(archive.split_by_bosses() > 0, had.iter().any(|save| save.place != save.place.without_health()));
         archive.forget_bosses(&[]);
         prop_assert_eq!(archive.split_by_bosses(), 0);
-        prop_assert_eq!(archive.places(), had.iter().map(|save| save.place.without_health()).collect::<rustc_hash::FxHashSet<_>>().len());
+        prop_assert_eq!(archive.saves().map(|(_, save)| save.place).collect::<rustc_hash::FxHashSet<_>>(), had.iter().map(|save| save.place.without_health()).collect());
         prop_assert_eq!(beaten(&archive), 0);
         for save in had {
             let there = archive.visits(&save.place.without_health());
