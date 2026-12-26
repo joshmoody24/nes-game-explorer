@@ -10,6 +10,11 @@ move to the bottom with the date.
 
 Each moved code without changing how a run plays or what it keeps. Josh needn't approve them beforehand; they stay here until he has seen them.
 
+- **Dec 26: runs from before Dec 24 no longer open with today's code (your yes).** They stop at once with one line that names the last commit that opens them: `e0ca1d73`. Without the readers for old forms there is less to write again in Rust.
+  - *Gone:* two old ways of deciding which saves to keep, the old way of finding the player, old option names. Runs play and keep the same (refA, refB, refC).
+  - *Still opens:* W1 and W2, and all 30 named starts on the unit. The starts were written anew; the old files lie beside them in `~/explorer/starts/before-dec26`, to be deleted once you are content.
+  - *One start isn't quite what it was:* `f1-204M`. Main could no longer open it even before this, so its crowd's counts were played back from F1's own records. The saves in it are the same, but tests from it may go otherwise than earlier ones.
+  - *Lost:* no new start can be cut from the old long runs (OR3, F1, F4, P1, N1 and the like) but with `e0ca1d73`. `wall.py --code` no longer works with checkouts from before today.
 - **Dec 25: dreaming the bosses weak is on main, switched off (`--dream`).** It is the form that, told nothing, dreamt and killed both of Metroid's bosses in one run from power-on (one seed, W2; FINDINGS "Both bosses dreamt and then killed").
   - *What it does:* before a chunk the run takes throwaway copies of saves in rooms it has played in a lot, sets bytes low and presses random buttons. If something then changes for good that never changed before, that byte is probably a boss's health. From then on the run keeps saves in that room by how low the byte is, so whoever hurt the boss isn't thrown out.
   - *Off by default:* without it runs play and keep the same (refA, refB). Start reading: `weak.py` (how it asks), `dreamt.py` (what the run makes of the answer).
