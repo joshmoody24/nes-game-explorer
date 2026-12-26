@@ -290,6 +290,21 @@ proptest! {
 }
 
 #[test]
+fn a_seat_emptied_by_more_items_goes_to_nobody_that_is_beaten() {
+    let mut archive = Archive::new(100);
+    archive.rehoard(hoard(&[0, 0, 2]), Vec::new());
+    let mut offer = |id, held: [u8; 3], left| {
+        let mut fight = save(0, &held, 9, Id(0));
+        fight.visit.left = vec![(HEALTH, left)];
+        archive.offer(Id(id), fight)
+    };
+    assert!(offer(1, [1, 0, 3], 5));
+    assert!(offer(2, [0, 1, 2], 5), "as good as the first but for her items");
+    assert!(offer(3, [2, 0, 3], 6), "and the first gives up its seat");
+    assert!(!offer(4, [0, 1, 1], 5), "the second is still there and beats it");
+}
+
+#[test]
 fn a_full_archive_gives_up_first_whom_only_a_name_keeps() {
     let mut archive = Archive::new(100);
     let boss = Boss { room: [0, 0], health: HEALTH, death: vec![(9, 1, 1)] };

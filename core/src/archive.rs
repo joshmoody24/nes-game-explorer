@@ -127,7 +127,8 @@ impl Archive {
         let poorer = best.iter().any(|old| self.hoard.has_more_items(&old.held, &visit.held));
         let healthiest = |level: &Level| spot.against.get(level).is_none_or(|old| visit.healthier(&self.saves[old].visit, &self.hoard));
         let against: Vec<Level> = visit.left.iter().copied().filter(|level| !poorer && healthiest(level)).collect();
-        (from_best.is_some() || !against.is_empty()).then_some((from_best, against))
+        let beaten = || spot.live().any(|old| self.saves[&old].visit.beats(visit));
+        ((from_best.is_some() || !against.is_empty()) && !beaten()).then_some((from_best, against))
     }
 
     /// Keeps a save unless those at its place make it unnecessary. save's tries, found and ground are the archive's to say.
