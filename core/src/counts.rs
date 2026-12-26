@@ -220,7 +220,7 @@ impl Pickups {
 fn items(tally: &Tally, pickups: &Pickups, bosses: &[Boss]) -> (BTreeSet<u32>, BTreeSet<u32>) {
     let left_by_deaths: BTreeSet<u32> = bosses.iter().flat_map(|boss| &boss.death).filter(|(.., now)| *now != 0).map(|&(byte, ..)| byte as u32).collect();
     let lasting: BTreeSet<u32> = tally.lasting().into_iter().map(|byte| byte as u32).filter(|byte| !pickups.clocks.contains(byte)).collect();
-    let sure = &pickups.items(tally) | &(&lasting & &left_by_deaths);
+    let sure = &(&pickups.items(tally) | &left_by_deaths) & &BTreeSet::new(); // arm: nothing is sure
     let unsure = &lasting - &sure;
     (sure, unsure)
 }
