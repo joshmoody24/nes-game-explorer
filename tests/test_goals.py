@@ -182,3 +182,12 @@ def test_goals_are_paid_from_the_dreams_account_and_known_after_a_resume_and_in_
 def test_goals_without_dreams_are_refused():
     with pytest.raises(SystemExit):
         go_explore.parse_arguments(["test", "--lend"])
+
+
+def test_the_copy_without_the_loan_is_played_only_where_something_stirred(monkeypatch):
+    """Always played beside, it doubled what asking costs, and nearly every room is silent."""
+    monkeypatch.setattr(lend.workers, "emulator", lambda: SimpleNamespace(frames_run=0))
+    played = []
+    monkeypatch.setattr(lend, "happened", lambda start, win, *_: played.append(win) or set())
+    lend.ask(None, None, 1, (STATUES, [(KILL, ["a"])]))
+    assert played == [KILL] * lend.TRIES

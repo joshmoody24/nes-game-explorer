@@ -67,7 +67,11 @@ def ask(known, stood_in, seed, task):
     room, its = task
     emulator, luck = workers.emulator(), np.random.default_rng((seed, *map(abs, room[1:])))
     began, found = emulator.frames_run, []
-    news = lambda start, win, luck_seed: happened(start, win, luck_seed, room, stood_in, known) - happened(start, None, luck_seed, room, stood_in, known)
+
+    def news(start, win, luck_seed):
+        came = happened(start, win, luck_seed, room, stood_in, known)
+        return came and came - happened(start, None, luck_seed, room, stood_in, known)
+
     for win, starts in its:
         if any(news(starts[luck.integers(len(starts))], win, int(luck.integers(1 << 30))) for _ in range(TRIES)):
             if shown := weak.won_alone(win, starts, luck, lambda start, _, luck_seed: news(start, win, luck_seed)):
