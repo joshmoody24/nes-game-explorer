@@ -7,12 +7,13 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{json, Value};
 
 use crate::console::Console;
+use crate::dreams::{level, Boss};
 
 pub type Point = [i64; 2];
 /// What each look of the screen says: where the picture's corner lay at its first sighting (position less scroll), or that rooms share it.
 pub type Anchors = FxHashMap<u32, Option<Point>>;
 
-const SCREEN: Point = [256, 240]; // px of one name table
+pub const SCREEN: Point = [256, 240]; // px of one name table
 const ROOM: i64 = 256; // px of a room's side
 const BLOCK: i64 = 16;
 const PATCHES: i64 = 1 << 14; // game_position.py: layers lie as patches on one map
@@ -89,14 +90,6 @@ pub struct Whereabouts {
     bosses: Vec<Boss>,
 }
 
-#[derive(Deserialize)]
-struct Boss {
-    room: Point,
-    health: usize,
-    /// (byte, bits, what they are once he is dead)
-    death: Vec<(usize, u8, u8)>,
-}
-
 impl Whereabouts {
     pub fn place(&self, camera: Point, scroll: Point, memory: &[u8]) -> Place {
         let mut at = camera;
@@ -106,9 +99,7 @@ impl Whereabouts {
             at[k] += if scrolled { (on_screen - scroll[k]).rem_euclid(SCREEN[k]) } else { on_screen };
         }
         let room = at.map(|p| p.div_euclid(ROOM));
-        let lives = |boss: &&Boss| boss.room == room && boss.death.iter().any(|&(byte, bits, now)| memory[byte] & bits != now);
-        let health = self.bosses.iter().find(lives).map(|boss| (boss.health, memory[boss.health]));
-        Place::Scroll { room, cell: at.map(|p| p.div_euclid(self.cell)), health }
+        Place::Scroll { room, cell: at.map(|p| p.div_euclid(self.cell)), health: level(&self.bosses, room, memory) }
     }
 }
 

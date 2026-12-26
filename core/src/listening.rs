@@ -20,7 +20,7 @@ pub struct Patience {
     pub idle_steps: u32,
     pub settle_steps: u32,
     quiet_changes: usize,
-    frozen_diff: usize,
+    pub frozen_diff: usize,
     frozen_steps: u32,
     listen_every: i64,
     listen_steps: i64,
@@ -31,7 +31,7 @@ pub struct Patience {
 }
 
 impl Patience {
-    fn probe_frames(&self) -> u64 {
+    pub fn probe_frames(&self) -> u64 {
         u64::from(2 * self.frozen_steps * FRAMES_PER_STEP)
     }
 }
@@ -41,7 +41,7 @@ fn apart(a: &[u8], b: &[u8]) -> usize {
 }
 
 /// How many bytes of memory two different inputs leave apart, and whether the picture moved; puts the game back to state.
-fn probe(console: &mut Console, patience: &Patience, state: &[u8]) -> Result<(usize, bool)> {
+pub fn probe(console: &mut Console, patience: &Patience, state: &[u8]) -> Result<(usize, bool)> {
     let mut ends = Vec::new();
     for buttons in [RIGHT, LEFT | A] {
         console.load(state)?;

@@ -23,14 +23,14 @@ const ITEM: u8 = 2;
 #[derive(Deserialize)]
 pub struct Rules {
     /// The buttons of every press a step can make; random play picks from all but the last, START
-    presses: Vec<u16>,
+    pub presses: Vec<u16>,
     odd_tries: bool,
-    repeat_probability: f64,
-    repeat_spread: f64,
+    pub repeat_probability: f64,
+    pub repeat_spread: f64,
     long_try_share: f64,
     long_try_factor: usize,
-    patience: Patience,
-    whereabouts: Whereabouts,
+    pub patience: Patience,
+    pub whereabouts: Whereabouts,
     game_over: Sign,
     milestones: Vec<(String, Sign)>,
     /// Bytes whose every change is noted, for graders
