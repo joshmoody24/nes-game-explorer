@@ -11,7 +11,7 @@ use explorer_core::dreams::{ask, bosses, Asked, Dream, Known, Learned, A_PIECE};
 use explorer_core::game::{buttons, Game, Press};
 use explorer_core::log::{Id, Packer, Reader, Record};
 use explorer_core::place::Point;
-use explorer_core::play::{outlived, FRAMES_PER_STEP};
+use explorer_core::play::{self, explore, outlived, Experience, FRAMES_PER_STEP};
 use explorer_core::player::Player;
 use explorer_core::pool;
 use explorer_core::run::{begin, go_on, Limits, Settings, Told};
@@ -185,6 +185,25 @@ fn a_tries_record_tells_every_room_it_came_to_and_what_it_held() {
     assert_eq!(world.rooms, rooms.iter().copied().zip(0..).collect());
     assert_eq!(world.rooms.len(), rooms.len(), "no room has two numbers");
     std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn a_try_comes_to_no_room_once_the_game_is_over() {
+    let mut console = game().console().unwrap();
+    let Settings { mut rules, start, .. } = serde_json::from_str(&settings()).unwrap();
+    start.iter().for_each(|&(buttons, frames)| console.hold(buttons, frames));
+    let (state, position) = (console.now().unwrap(), [0, 0]);
+    let place = rules.whereabouts.place(position, console.scroll(&state), &console.whole_memory(&state), &[]);
+    let start = play::Start { place, position, style: None, length: 0, state };
+    let mut most_rooms = |game_over| {
+        rules.game_over = game_over;
+        let mut experience = Experience::new(&console);
+        (0..20).map(|seed| {
+            explore(&mut console, &rules, |_| Vec::new(), &mut experience, &play::Learned::default(), &start, &mut Dice::new(&[seed])).unwrap().came.len()
+        }).max()
+    };
+    assert!(most_rooms(Sign::never()) > Some(1));
+    assert_eq!(most_rooms(Sign::always()), Some(1), "its start's");
 }
 
 #[test]

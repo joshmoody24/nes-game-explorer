@@ -56,7 +56,9 @@ pub struct Tried {
     pub reached: Vec<String>,
     /// Rooms no try came to before: World::rooms gives them the next numbers
     pub new_rooms: Vec<Point>,
-    /// Those it came to until the game was over, whether or not a save was kept there: its start's, then in the order first seen
+    /// Those it came to, whether or not a save was kept there: its start's, then in the order first seen, each once; none after a game over,
+    /// if the game's file says how that looks: elsewhere the room a dead player is put back in counts as come to.
+    /// So they tell ways from the start only: there, back and on to a third room reads like from there to the third.
     pub came: Vec<Arrival>,
 }
 
@@ -64,7 +66,7 @@ pub struct Tried {
 pub struct Arrival {
     /// In World::rooms
     pub room: u32,
-    /// Hoard::levels as she came, of the last hoard before this record
+    /// Hoard::levels as she came, of the last hoard before this record; not settled: a dying player can hold any amount for a moment
     pub levels: Vec<u8>,
 }
 
