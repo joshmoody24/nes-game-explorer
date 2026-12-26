@@ -87,6 +87,6 @@ mod tests {
         assert_eq!(read(&path).unwrap().collect::<Result<Vec<_>>>().unwrap(), two);
         let whole = std::fs::read(&path).unwrap();
         std::fs::write(&path, &whole[..whole.len() - 9]).unwrap();
-        assert!(read(&path).unwrap().any(|start| start.is_err()));
+        assert!(read(&path).and_then(|starts| starts.collect::<Result<Vec<_>>>()).is_err());
     }
 }

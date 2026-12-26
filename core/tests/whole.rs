@@ -1,0 +1,131 @@
+//! Real runs of our own little game (tiny/), held to their files.
+use std::fs::OpenOptions;
+use std::path::PathBuf;
+use std::time::Duration;
+
+use explorer_core::dice::Dice;
+use explorer_core::game::Game;
+use explorer_core::log::{Id, Packer, Reader, Record};
+use explorer_core::play::FRAMES_PER_STEP;
+use explorer_core::player::Player;
+use explorer_core::pool;
+use explorer_core::run::{begin, go_on, Limits, Told};
+use explorer_core::starts::{self, Start};
+
+fn game() -> pool::Game {
+    let path = |name: &str| PathBuf::from(std::env::var_os(name).expect("run in the flake's shell"));
+    pool::Game { core: path("QUICKNES_CORE"), rom: path("TINY_ROM"), pieces: None }
+}
+
+fn tiny() -> Game {
+    toml::from_str(&std::fs::read_to_string("../games/tiny.toml").unwrap()).unwrap()
+}
+
+fn settings() -> String {
+    tiny().settings(Some(Player { bytes: vec![771, 772], scrolled: [true, false] }), true, 400).to_string()
+}
+
+fn new_run(name: &str) -> PathBuf {
+    let path = std::env::temp_dir().join(format!("{name}-{}.run", std::process::id()));
+    let _ = std::fs::remove_file(&path);
+    begin(&path, &settings(), &game(), None).unwrap();
+    path
+}
+
+fn limits(frames: u64, threads: usize) -> Limits {
+    Limits { frames, time: Duration::from_secs(600), threads, seed: 5 }
+}
+
+#[test]
+fn a_run_killed_anywhere_goes_on_as_it_was() {
+    let path = new_run("killed");
+    let mut dice = Dice::new(&[1]);
+    let console = game().console().unwrap();
+    for turn in 1..5 {
+        let live = go_on(&path, &game(), &limits(turn * 1_200_000, 4)).unwrap();
+        let log = Reader::open(&path).unwrap();
+        assert_eq!(Told::by(&log, &console).unwrap().world, live);
+        assert!(live.archive.len() > 1 && live.archive.len() <= 425);
+        // A kill leaves the file's beginning: cut it somewhere in its last tenth.
+        let size = std::fs::metadata(&path).unwrap().len();
+        let cut = size - dice.below(size / 10);
+        OpenOptions::new().write(true).open(&path).unwrap().set_len(cut).unwrap();
+        assert!(Told::by(&log, &console).unwrap().whole <= cut);
+    }
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn a_damaged_file_is_refused() {
+    let path = new_run("damaged");
+    go_on(&path, &game(), &limits(100_000, 1)).unwrap();
+    let mut bytes = std::fs::read(&path).unwrap();
+    let middle = bytes.len() / 2;
+    bytes[middle] ^= 1;
+    std::fs::write(&path, bytes).unwrap();
+    assert!(Told::by(&Reader::open(&path).unwrap(), &game().console().unwrap()).is_err());
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn a_saves_presses_from_the_start_give_its_memory() {
+    let path = new_run("presses");
+    let world = go_on(&path, &game(), &limits(3_000_000, 4)).unwrap();
+    let log = Reader::open(&path).unwrap();
+    let mut console = game().console().unwrap();
+    let told = Told::by(&log, &console).unwrap();
+    let mut packer = explorer_core::log::Packer::new(&told.first).unwrap();
+    let ids: Vec<Id> = world.archive.saves().map(|(id, _)| id).collect();
+    for &id in ids.iter().step_by(ids.len() / 60 + 1) {
+        let presses = log.presses(id).unwrap();
+        assert_eq!(presses.len() as u64, world.archive.get(id).unwrap().visit.length);
+        console.load(&told.first).unwrap();
+        presses.iter().for_each(|&press| console.hold(told.settings.rules.presses[usize::from(press)], FRAMES_PER_STEP));
+        let stored = packer.unpack(&log.save(id).unwrap().state).unwrap();
+        assert_eq!(console.whole_memory(&console.now().unwrap()), console.whole_memory(&stored), "save {}", id.0);
+    }
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn one_thread_and_one_seed_play_the_same() {
+    let runs: Vec<Vec<u8>> = ["same-a", "same-b"].into_iter().map(|name| {
+        let path = new_run(name);
+        go_on(&path, &game(), &limits(1_500_000, 1)).unwrap();
+        let bytes = std::fs::read(&path).unwrap();
+        assert!(matches!(Reader::open(&path).unwrap().record(Id(0)).unwrap(), Record::Began { .. }));
+        std::fs::remove_file(path).unwrap();
+        bytes
+    }).collect();
+    assert!(runs[0] == runs[1]);
+}
+
+#[test]
+fn a_run_begins_from_the_very_states_of_its_file_and_one_that_fails_leaves_no_run() {
+    let mut console = game().console().unwrap();
+    tiny().begin(&mut console).unwrap();
+    let mut dice = Dice::new(&[1]);
+    let later: Vec<Start> = (0..5).map(|k| {
+        (0..50).for_each(|_| console.hold(1 << (4 + dice.below(4)), 4));
+        Start { name: k.to_string(), state: console.now().unwrap(), position: (k > 0).then_some([256 * k, 0]), held: vec![(0, 4)] }
+    }).collect();
+    let folder = tempfile::tempdir().unwrap();
+    let [file, whole, failed] = ["five.starts", "whole.run", "failed.run"].map(|name| folder.path().join(name));
+
+    starts::write(&file, &later).unwrap();
+    begin(&whole, &settings(), &game(), Some(&file)).unwrap();
+    let log = Reader::open(&whole).unwrap();
+    let mut packer = Packer::new(&log.first().unwrap()).unwrap();
+    let mut begun = Vec::new();
+    log.replay(|_, record| {
+        if let Record::Save(save) = record {
+            begun.push((packer.unpack(&save.state)?, save.presses.len()));
+        }
+        Ok(())
+    }).unwrap();
+    assert!(begun == later.iter().map(|start| (start.state.clone(), 1)).collect::<Vec<_>>());
+
+    starts::write(&file, &[later[0].clone(), Start { state: vec![0; 9], ..later[1].clone() }]).unwrap();
+    assert!(begin(&failed, &settings(), &game(), Some(&file)).is_err());
+    assert!(!failed.exists());
+}

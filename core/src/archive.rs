@@ -97,13 +97,23 @@ impl Archive {
         spot.live.iter().map(|id| self.saves[id].visit.clone()).chain(spot.pruned.iter().map(|(_, visit)| visit.clone())).collect()
     }
 
+    /// Whether offer would keep such a save.
+    pub fn wants(&self, place: &Place, visit: &Visit) -> bool {
+        self.spots.get(place).is_none_or(|spot| !spot.pruned.iter().any(|(_, old)| old.beats(visit)) && self.retired_by(spot, visit).is_some())
+    }
+
+    /// Whom visit drives from a place, None if one there keeps it out.
+    fn retired_by(&self, spot: &Spot, visit: &Visit) -> Option<Vec<Id>> {
+        let others: Vec<&Visit> = spot.live.iter().map(|old| &self.saves[old].visit).collect();
+        Some(contest(&self.hoard, visit, &others)?.into_iter().map(|k| spot.live[k]).collect())
+    }
+
     /// Keeps a save unless one at its place makes it unnecessary. save's tries, found and ground are the archive's to say.
     pub fn offer(&mut self, id: Id, mut save: Save) -> bool {
-        let spot = self.spots.entry(save.place).or_insert_with(|| Spot { first: id, live: Vec::new(), pruned: Vec::new() });
-        if spot.pruned.iter().any(|(_, old)| old.beats(&save.visit)) {
+        if !self.wants(&save.place, &save.visit) {
             return false;
         }
-        let first = spot.first;
+        let first = self.spots.entry(save.place).or_insert_with(|| Spot { first: id, live: Vec::new(), pruned: Vec::new() }).first;
         let Some(retired) = self.join(id, &save) else { return false };
         // The place's tries go on being counted, but with new items its old ground is worth trying anew.
         let same_items = |old: &&Save| self.hoard.of(Kind::Item).all(|k| old.visit.held[k] == save.visit.held[k]);
@@ -118,9 +128,8 @@ impl Archive {
 
     /// The saves that save drives from its place, None if they keep it out.
     fn join(&mut self, id: Id, save: &Save) -> Option<Vec<Save>> {
+        let retired = self.retired_by(&self.spots[&save.place], &save.visit)?;
         let spot = self.spots.get_mut(&save.place).expect("its place was entered");
-        let others: Vec<&Visit> = spot.live.iter().map(|old| &self.saves[old].visit).collect();
-        let retired: Vec<Id> = contest(&self.hoard, &save.visit, &others)?.into_iter().map(|k| spot.live[k]).collect();
         spot.live.retain(|old| !retired.contains(old));
         spot.live.push(id);
         spot.pruned.retain(|(_, old)| !save.visit.beats(old));

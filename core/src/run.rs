@@ -1,5 +1,6 @@
 //! A run: threads choose saves and play tries from them, round after round; between rounds the run learns what is worth holding, and dreams.
 #![forbid(unsafe_code)]
+use std::ops::Range;
 use std::path::Path;
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
@@ -9,10 +10,11 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
 use crate::choice::Choice;
-use crate::console::Console;
+use crate::console::{memory_in, Console};
 use crate::counts::{candidates, learned, Held, Hoard, Kind};
 use crate::dice::Dice;
 use crate::dreams::{self, Dream, A_PIECE};
+use crate::keep::Visit;
 use crate::log::{Id, Log, Packer, Reader, Record, SaveRecord, Tried};
 use crate::place::{sprite_look, Point};
 use crate::play::{explore, Find, Learned, Rules, Segment, Start, FRAMES_PER_STEP};
@@ -23,6 +25,7 @@ use crate::world::{Memories, World};
 
 const CLOCK_FRAMES: u32 = 80_000; // left alone this long, a play clock's bytes show themselves
 const FAR: usize = 1 << 24; // px between starts of which nobody knows how they lie to each other
+const READ_TOGETHER: usize = 4096; // records of a file, 20 KB of memory each
 const DREAMS: u64 = 2; // at most one in so many frames is dreamt
 
 /// What a run goes by all its life; its log holds them.
@@ -62,21 +65,41 @@ impl Told {
         let Record::Began { rom, settings, clocks, first } = log.record(Id(0)).context("the file holds no run")? else { bail!("the file's first record isn't a run's") };
         let settings: Settings = serde_json::from_str(&settings).context("the run's settings")?;
         let mut world = World::new(console.whole_memory(&first), &clocks, settings.budget);
-        let mut packer = Packer::new(&first)?;
-        // A try's finds come one after another, so the start's memory is wanted again.
-        let mut before = (Id(0), Vec::new());
-        let whole = log.replay(|id, mut record| {
-            let packed = if let Record::Save(save) = &mut record { std::mem::take(&mut save.state) } else { Vec::new() };
-            world.take(id, record, |&parent| {
-                if parent != before.0 {
-                    let memory = if parent == Id(0) { Vec::new() } else { console.whole_memory(&packer.unpack(&log.save(parent)?.state)?) };
-                    before = (parent, memory);
-                }
-                Ok(Memories { before: before.1.clone(), now: console.whole_memory(&packer.unpack(&packed)?) })
-            })
+        let pieces = console.memory_pieces();
+        let mut waiting = Vec::new();
+        let mut take = |records: &mut Vec<(Id, Record)>| {
+            let memories = memories(log, &first, &pieces, records)?;
+            records.drain(..).zip(memories).try_for_each(|((id, record), memories)| world.take(id, record, |_| memories.context("no save")))
+        };
+        let whole = log.replay(|id, record| {
+            waiting.push((id, record));
+            if waiting.len() < READ_TOGETHER { Ok(()) } else { take(&mut waiting) }
         })?;
+        take(&mut waiting)?;
         Ok(Told { world, settings, rom, first, whole })
     }
+}
+
+/// Of each record that is a save's, unpacked by as many threads as there are cores: that is most of the work of reading a file.
+fn memories(log: &Reader, first: &[u8], pieces: &[Range<usize>; 2], records: &[(Id, Record)]) -> Result<Vec<Option<Memories>>> {
+    let of_some = |records: &[(Id, Record)]| {
+        let mut packer = Packer::new(first)?;
+        // A try's finds come one after another, so the start's memory is wanted again.
+        let mut before = (Id(0), Vec::new());
+        records.iter().map(|(_, record)| {
+            let Record::Save(save) = record else { return Ok(None) };
+            if save.parent != before.0 {
+                let memory = if save.parent == Id(0) { Vec::new() } else { memory_in(pieces, &packer.unpack(&log.save(save.parent)?.state)?) };
+                before = (save.parent, memory);
+            }
+            Ok(Some(Memories { before: before.1.clone(), now: memory_in(pieces, &packer.unpack(&save.state)?) }))
+        }).collect::<Result<Vec<_>>>()
+    };
+    let threads = std::thread::available_parallelism()?.get();
+    std::thread::scope(|scope| {
+        let parts: Vec<_> = records.chunks(records.len().div_ceil(threads).max(1)).map(|part| scope.spawn(move || of_some(part))).collect();
+        parts.into_iter().map(|part| part.join().expect("a thread died")).collect::<Result<Vec<_>>>()
+    }).map(|parts| parts.into_iter().flatten().collect())
 }
 
 fn digest(rom: &Path) -> Result<String> {
@@ -216,20 +239,33 @@ impl Round {
         while let Some((id, start)) = self.start(player)? {
             let known = |place: &_| self.run.read().expect("a thread died").world.archive.visits(place);
             let segment = explore(&mut player.console, &self.rules, known, &mut player.experience, &self.learned, &start, &mut player.dice)?;
-            let states = segment.finds.iter().flat_map(|(_, finds)| finds).map(|find| player.packer.pack(&find.state)).collect::<Result<Vec<_>>>()?;
-            self.take(&player.console, id, &start, segment, states)?;
+            self.take(player, id, &start, segment)?;
         }
         Ok(())
     }
 
-    fn take(&self, console: &Console, start_id: Id, start: &Start, segment: Segment, states: Vec<Vec<u8>>) -> Result<()> {
+    /// The file gets only what the archive keeps: asked before the work of packing, and again when nobody else can add.
+    fn take(&self, player: &mut Player, start_id: Id, start: &Start, segment: Segment) -> Result<()> {
         let Segment { finds, frames, died, style, anchors, acquired, in_play, milestones, presses } = segment;
+        let wanted: Vec<(SaveRecord, Vec<u8>)> = {
+            let archive = &self.run.read().expect("a thread died").world.archive;
+            finds.into_iter().flat_map(|(place, finds)| finds.into_iter().map(move |find| (place, find))).filter_map(|(place, Find { held, length, position, look, state })| {
+                let visit = Visit { held, length };
+                archive.wants(&place, &visit).then(|| {
+                    let presses = presses[..(length - start.length) as usize].to_vec();
+                    (SaveRecord { parent: start_id, presses, length, place, position, look, held: visit.held, style: style.clone(), state: Vec::new() }, state)
+                })
+            }).collect()
+        };
+        let before = if wanted.is_empty() { Vec::new() } else { player.console.whole_memory(&start.state) };
+        let packed = wanted.into_iter().map(|(record, state)| {
+            Ok((SaveRecord { state: player.packer.pack(&state)?, ..record }, player.console.whole_memory(&state)))
+        }).collect::<Result<Vec<_>>>()?;
         let mut run = self.run.write().expect("a thread died");
-        let finds = finds.into_iter().flat_map(|(place, finds)| finds.into_iter().map(move |find| (place, find)));
-        for ((place, Find { held, length, position, look, state }), packed) in finds.zip(states) {
-            let presses = presses[..(length - start.length) as usize].to_vec();
-            let record = SaveRecord { parent: start_id, presses, length, place, position, look, held, style: style.clone(), state: packed };
-            run.take(Record::Save(record), |_| Ok(Memories { before: console.whole_memory(&start.state), now: console.whole_memory(&state) }))?;
+        for (record, now) in packed {
+            if run.world.archive.wants(&record.place, &Visit { held: record.held.clone(), length: record.length }) {
+                run.take(Record::Save(record), |_| Ok(Memories { before: before.clone(), now }))?;
+            }
         }
         let reached = milestones.into_iter().filter(|reached| reached.lasted).map(|reached| reached.name).collect();
         run.note(Record::Tried(Tried { start: start_id, frames, died, anchors, acquired, in_play, reached }))?;

@@ -25,6 +25,7 @@
         nativeBuildInputs = [ pkgs.makeWrapper pkgs.pkg-config ];
         buildInputs = [ pkgs.zstd ];
         TINY_ROM = tiny;
+        checkType = "debug"; # a release build stops dead on a panic, and tests need to catch it
         preCheck = "export NIX_ENFORCE_PURITY=0"; # a test links translated code outside the build's folder
         # What it runs besides itself: a compiler for a game's translated code, ffmpeg for clips.
         postInstall = "wrapProgram $out/bin/explorer --set-default QUICKNES_CORE $QUICKNES_CORE --set-default QUICKNES_HEADERS $QUICKNES_HEADERS --suffix PATH : ${pkgs.lib.makeBinPath [ pkgs.gcc pkgs.ffmpeg-headless ]}";
