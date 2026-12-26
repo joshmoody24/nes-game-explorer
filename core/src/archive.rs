@@ -48,6 +48,12 @@ struct Spot {
     pruned: Vec<(Id, Visit)>,
 }
 
+impl Spot {
+    fn turns_away(&self, visit: &Visit) -> bool {
+        self.pruned.iter().any(|(_, old)| old.beats(visit))
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Archive {
     pub hoard: Hoard,
@@ -99,7 +105,7 @@ impl Archive {
 
     /// Whether offer would keep such a save.
     pub fn wants(&self, place: &Place, visit: &Visit) -> bool {
-        self.spots.get(place).is_none_or(|spot| !spot.pruned.iter().any(|(_, old)| old.beats(visit)) && self.retired_by(spot, visit).is_some())
+        self.spots.get(place).is_none_or(|spot| !spot.turns_away(visit) && self.retired_by(spot, visit).is_some())
     }
 
     /// Whom visit drives from a place, None if one there keeps it out.
@@ -110,10 +116,11 @@ impl Archive {
 
     /// Keeps a save unless one at its place makes it unnecessary. save's tries, found and ground are the archive's to say.
     pub fn offer(&mut self, id: Id, mut save: Save) -> bool {
-        if !self.wants(&save.place, &save.visit) {
+        let spot = self.spots.entry(save.place).or_insert_with(|| Spot { first: id, live: Vec::new(), pruned: Vec::new() });
+        if spot.turns_away(&save.visit) {
             return false;
         }
-        let first = self.spots.entry(save.place).or_insert_with(|| Spot { first: id, live: Vec::new(), pruned: Vec::new() }).first;
+        let first = spot.first;
         let Some(retired) = self.join(id, &save) else { return false };
         // The place's tries go on being counted, but with new items its old ground is worth trying anew.
         let same_items = |old: &&Save| self.hoard.of(Kind::Item).all(|k| old.visit.held[k] == save.visit.held[k]);

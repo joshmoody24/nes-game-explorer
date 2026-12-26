@@ -68,11 +68,11 @@ impl World {
         }
     }
 
-    /// memories: asked for a save that was kept.
-    pub fn take(&mut self, id: Id, record: Record, memories: impl FnOnce(&Id) -> Result<Memories>) -> Result<()> {
+    /// memories: a save's.
+    pub fn take(&mut self, id: Id, record: Record, memories: Option<Memories>) -> Result<()> {
         match record {
             Record::Began { .. } => {}
-            Record::Save(save) => self.take_save(id, save, memories)?,
+            Record::Save(save) => self.take_save(id, save, memories.context("a save without its memory")?),
             Record::Tried(tried) => {
                 self.frames += tried.frames;
                 self.tries += 1;
@@ -104,22 +104,20 @@ impl World {
         Ok(())
     }
 
-    fn take_save(&mut self, id: Id, record: SaveRecord, memories: impl FnOnce(&Id) -> Result<Memories>) -> Result<()> {
+    fn take_save(&mut self, id: Id, record: SaveRecord, Memories { before, now }: Memories) {
         let SaveRecord { parent, length, place, position, look, held, style, .. } = record;
         let save = Save { place, visit: Visit { held, length }, parent, position, look, style, at: self.frames, tries: 0, found: 0, ground: id };
         if !self.archive.offer(id, save) {
-            return Ok(());
+            return;
         }
         self.made += 1;
         if place == Place::Beaten {
             self.beaten.get_or_insert(id);
         }
-        let Memories { before, now } = memories(&parent)?;
         self.known.see(&now);
         if let Some(room) = place.room().filter(|_| parent != Id(0)) {
             self.tally.count(&before, &now, room);
         }
-        Ok(())
     }
 
     /// The first sighting of a look counts; another far from it says that rooms share the look, and then it tells nothing.

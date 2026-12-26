@@ -152,7 +152,10 @@ fn main() -> Result<()> {
             let made = known.made(&game, from.as_deref())?;
             if !run.exists() {
                 let player = if game.position.is_none() { Some(known.player(&game, &made)?) } else { None };
-                run::begin(&run, &game.settings(player, odd_tries, saves).to_string(), &made, from.as_deref())?;
+                let begun = run::begin(&run, &game.settings(player, odd_tries, saves).to_string(), &made, from.as_deref())?;
+                if from.is_some() {
+                    println!("{begun} saves to begin from; of those at one place that hold different things only one stays, as a new run doesn't know yet what is worth holding");
+                }
             }
             run::go_on(&run, &made, &Limits { frames, time: Duration::from_secs_f64(minutes * 60.0), threads, seed })?;
         }

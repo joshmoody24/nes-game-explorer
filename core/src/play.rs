@@ -81,6 +81,11 @@ impl Experience {
     pub fn new(console: &Console) -> Self {
         Experience { news: Steps::new(console), waits_end: WaitsEnd::default(), anchors: Anchors::default() }
     }
+
+    /// A room that once only paused may by now be where the game ends.
+    pub fn new_round(&mut self) {
+        self.waits_end.clear();
+    }
 }
 
 pub struct Find {
