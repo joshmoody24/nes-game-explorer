@@ -194,6 +194,9 @@ impl Asking<'_> {
             let save = self.dice.below(self.states.len() as u64) as usize;
             let mut lent: Vec<Mark> = wins.iter().filter(|&&win| lacks(save, win) && !found.contains_key(&win)).map(|&(byte, bits)| (byte, bits, bits)).collect();
             lent.retain(|_| self.dice.below(2) == 1);
+            if lent.is_empty() {
+                continue;
+            }
             let (state, seed) = (&self.states[save], self.dice.throw() as i64);
             self.alone(state, &lent, seed, |asking, loan, won| {
                 let win = (loan.0, loan.1);
@@ -208,7 +211,7 @@ impl Asking<'_> {
 
     /// Where a try with all of set leaves something, tells of each that by itself does so by the same buttons, and what they don't leave without it.
     fn alone(&mut self, state: &[u8], set: &[Mark], seed: i64, mut tell: impl FnMut(&mut Self, Mark, &[Mark]) -> Option<()>) -> Option<()> {
-        if set.is_empty() || self.player.left_by(state, set, seed)?.is_empty() {
+        if self.player.left_by(state, set, seed)?.is_empty() {
             return Some(());
         }
         let untouched = self.player.left_by(state, &[], seed)?;
