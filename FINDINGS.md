@@ -14743,8 +14743,16 @@ Read the simple form's code, notes and logs; played nothing.
 - **Goals for doors weren't tested fairly** (same fault), and the little game never has a door she is short for.
 
 ## Where does a win matter? Asked of the whole map, only the statues answer (noted Dec 26, 00:32; tag: offline, marks first, 3 seeds of 3; ~/metroid-work/few-goals, jobs 1416 to 1421)
-- **The question:** W1's archive (run from power-on, told nothing) holds 57 things won for real as bits. Each is lent to saves that lack it, in each of 503 rooms, 32 tries a room; an answer is a new room, or a bit that never changed in the run and stays changed, checked beside unchanged copies. Only the lent bits themselves are no news.
-- **The answer, in all three seeds:** Kraid's kill, in the two rooms of the statues, his statue raised. Nothing else anywhere: 2 goals, none false, 56 wins silent. The form before made 215 to 296 goals on the same run, one of them the statues'.
+- **The question:** W1's archive (run from power-on, told nothing) holds 57 things won for real as bits. Each is lent to saves that lack it, in the rooms where such saves stand (73% of all pairs of a win and one of 503 rooms; ten wins could be asked in one room only), 32 tries a room; an answer is a new room, or a bit that never changed in the run and stays changed, checked beside unchanged copies. Only the lent bits themselves are no news.
+- **The answer, in all three seeds:** Kraid's kill, in the two rooms of the statues, his statue raised. Nothing else where it was asked: 2 goals, none false. (That 56 wins are silent this late in a run is what one expects, their locks being open: it shows few false goals, not that locks get found.) The form before made 215 to 296 goals on the same run, one of them the statues'.
 - **Price:** 8 rounds are enough in 3 of 3 (one is not); 16 rounds with checks 270M frames, 2.3% of what the run had played.
 - **By the way:** 31,186 of its live saves had raised Ridley's statue for real, so his win no longer has a question open.
 - **Doesn't show:** another win than this one, nor that steering there brings anybody.
+
+## Audit (Dec 26, 00:49)
+Read the small goals' code, notes and logs; played nothing.
+1. **The small goals would close too early:** once any live save has raised Kraid's statue. The nearest who could are 2,590 saves that never killed Ridley; the doubles would then lose their turns. To be mended and tested before it's played.
+2. **It showed few false goals, not that it finds locks:** corrected above. The cheapest test of a run from power-on: ask an early cut of W1 and see which rooms the holders reached later.
+3. **A silent room is never asked again;** 32 tries miss the statues 1 time in 8.
+4. **Nobody is working on:** healing as a goal, learned moves (Josh's yes, started now), counters that go up (Zebetites, Mother Brain).
+5. **The big form of goals was started seven times on W1's copy:** stopped.
