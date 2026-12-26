@@ -14,7 +14,6 @@ import sys
 
 import facts
 import states
-from tiny.play import play
 
 # Changes on purpose only, with the reason: 2026-12-02, saves became rows that are only added (a better visit is a new
 # row, the beaten one retired), so the archive keeps retired rows: 177 saves bb7934959738c76a -> 673 d68b5738486c2de9.
@@ -46,9 +45,8 @@ REFERENCES = {
     "refB": ("--minutes 60 --segments 12000 --seed 3 --start-state cache/col11-bottom.state --workers 1", "25550 saves eae53b3714891428, 6 hoard lists c3b0686e25a9bef4"),
     # The tiny game (tiny/) from power-on in eight chunks, with the switches of the power-on runs and few saves at most: neither run above dreams. Dreams name both bosses, one is
     # killed, and full archives are trimmed. The commit whose form of --dream was the first to kill both of Metroid's bosses (5f010595) plays it just so. Needs no ROM but our own.
-    "refC": ("--dream --item-age --proven-health --odd-tries --keep-saves 1500", "32894 saves dba72e10cb5bae18, 10 hoard lists 517a73fab09005ec, 12 dreams df0085d90a130ae9"),
+    "refC": ("--seed 5 --most 8 --chunk 1 --workers 1 --knob BOSS_HEALTH=3 -- --dream --item-age --proven-health --odd-tries --keep-saves 1500", "32894 saves dba72e10cb5bae18, 10 hoard lists 517a73fab09005ec, 12 dreams df0085d90a130ae9"),
 }
-LITTLE_GAME = {"seed": 5, "most": 8e6, "chunk": 1e6, "workers": 1, "knobs": {"BOSS_HEALTH": 3}}  # refC's: one worker, whose finds always come in the same order
 
 
 def fingerprint(connection, run):
@@ -79,17 +77,13 @@ def dreamt(connection, run):
 SAYS = {"refA": (fingerprint,), "refB": (fingerprint, lists_learned), "refC": (fingerprint, lists_learned, dreamt)}
 
 
-def played(name, folder):
-    """Makes the reference run name of Metroid: its facts."""
+def played(name, folder, *more):
+    """Makes the reference run name with these options more: its facts."""
     subprocess.run(["rm", "-rf", f"runs/{name}"], check=True)
-    subprocess.run(["python", "-u", "go_explore.py", name, *REFERENCES[name][0].split()], check=True, capture_output=True,
+    program = ["-m", "tiny.play", folder] if name == "refC" else ["go_explore.py", name]
+    subprocess.run(["python", "-u", *program, *more, *REFERENCES[name][0].split()], check=True, capture_output=True,
                    env={**os.environ, "PYTHONHASHSEED": "0", "EXPLORER_FACTS": f"{folder}/facts.sqlite"})
     return f"{folder}/facts.sqlite"
-
-
-def little_game(folder, kill=False):
-    """Plays refC from power-on, chunk after chunk: what tiny.play.play says of it. kill: its third chunk is killed on the way and played again."""
-    return play(f"{folder}/run", **LITTLE_GAME, flags=REFERENCES["refC"][0].split(), kill=kill)
 
 
 def said(name, database):
@@ -103,7 +97,7 @@ def check(name):
     """Makes the reference run name and says whether it is as it was."""
     expected = REFERENCES[name][1]
     with tempfile.TemporaryDirectory() as scratch:
-        found = said(name, little_game(scratch)["facts"] if name == "refC" else played(name, scratch))
+        found = said(name, played(name, scratch))
     print(f"{name} {found}: {'unchanged' if found == expected else 'CHANGED (expected ' + expected + ')'}", flush=True)
     return found == expected
 
