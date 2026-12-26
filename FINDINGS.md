@@ -14866,3 +14866,13 @@ Acting on: tag mended; seed 2's fourth go and three jobs that test tests cancell
 - By its marks: a way within 25M of the goal's naming (yes), live ones outside the Lair (yes), 10% of the tries (no: 7.0%; 15 to 17% until the goal was done, then falling).
 - None stands in Tourian yet. Next: is something needed on the way down, or only turns?
 - Open fault: a boss's byte that falls once (130 to 128) becomes a supply and is no win any more; a goal still open would be lost with it.
+
+## Goals in Rust raise both statues on two seeds, from one start (noted Dec 26, 12:22; tag: repeated over dice, not over starts; marks before; branch rust-goals-2 1105d9ae; ~/metroid-work/rust-goals/MARKS-2.md)
+- From W1's last saves, 500M frames: 81 and 147 live saves with both bosses dead and both statues raised (seeds 2 and 3), none before the mend (seed 2). Nothing put in but the start.
+- **All winners go back to one save again,** another one than Python's: it already stood on the lift out of the Lair, with 300 energy and 83 missiles. From Ridley's room 0 of 942 and 0 of 1,008 tries came any nearer. So a goal brings home who is on the way; it doesn't yet get the weak many out of the Lair's bottom.
+- Statues to Tourian: one new room in 5 of 2,000 tries whatever was lent, and the 81 had got only 83 tries in the run: can't say whether something is needed.
+
+## An amount nobody had got a boss down to is news, like a new item: bosses fall, false names cost less (noted Dec 26, 12:22; tag: marks read, one of five missed; branch rust-held 1d74885b; ~/metroid-work/rust-held)
+- True name given, begun beside him, 30M frames: Kraid 8 of 8 (median 5.6M), Ridley 7 of 8; with tries only shared 0 and 1. Main's rule kills both 8 of 8 and faster (Kraid 0.8 to 2.7M).
+- From power-on, 27M frames, 16 seeds: median 16 map squares, as with shared tries, against 14 for main's rule on other seeds. Little game 5 of 5. Speed the same. **Missed: it should have come out smaller:** 5,325 lines against 5,322.
+- Open: which wins in a whole run, main's rule (faster kills, more waste) or this one.
