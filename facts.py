@@ -42,6 +42,8 @@ chunk_codes   what each of a run's chunks ran on: the code (git SHA, short befor
               nix store path names the build; journal.py) and keep_rule, how its saves were kept (keep.py; NULL: by the rule
               in the run's policy). Only a fork by copy (fork.py) has chunks of different rules.
 skills        what spends a proven supply (byte), each time that changed (skills.py; learned_skills.py; empty: nothing does; NULL: not known), with --learn-skills.
+dreams        with --dream, a room asked at a chunk's start which byte set low lets somebody win (weak.py): tried, the run's tries begun there until then;
+              found, what won and the marks it left (dreamt.Dream); frames, what asking took, which the run's frame counts include.
 dictionaries  zstd dictionaries states are packed with (states.py), named by their id; shared by all runs.
 blocks        the saves, tries, retirements and labels of runs since Dec 22, a column of many rows at a time, compressed
               (packed.py): a tenth of their size as rows, and written once with no index to rewrite. chunk's rows from key

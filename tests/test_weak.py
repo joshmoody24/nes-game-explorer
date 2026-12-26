@@ -1,4 +1,5 @@
 """weak.py: what it names, on the tiny game with nothing told; when it asks, and how long a name counts."""
+import contextlib
 import itertools
 import json
 import os
@@ -15,6 +16,7 @@ import go_explore
 import hoard
 import keep
 import places
+import replay
 import weak
 import workers
 from emulator import Emulator
@@ -124,6 +126,8 @@ def test_dreams_never_cost_more_than_the_account_holds(monkeypatch, pieces):
     monkeypatch.setattr(weak, "ask", lambda known, seed, most, asked: ((), 1, most))
     rows = weak.take_turn(archive, [], 1, pieces * weak.A_PIECE, 1, map, lambda _: None)
     assert len(rows) == int(pieces) and len({dream.room for dream in rows}) == len(rows)
+    monkeypatch.setattr(weak, "AT_ONCE", 3)
+    assert weak.take_turn(archive, [], 1, pieces * weak.A_PIECE, 1, map, lambda _: None) == rows
 
 
 def test_a_full_archive_spares_the_saves_furthest_along_with_a_boss():
@@ -177,9 +181,9 @@ def chunks(tmp_path, monkeypatch):
     """Plays a chunk of one run from power-on, each in an explorer of its own: its archive. After the first, every room has been dreamt in, but where a turn takes weak.take_turn's place."""
     monkeypatch.setattr(go_explore, "RUNS", tmp_path)
 
-    def play(number, turn=None):
+    def play(number, turn=None, options=("--dream",), file="facts.sqlite"):
         monkeypatch.setattr(weak, "take_turn", turn or (lambda *_: []))
-        args, settings = go_explore.parse_arguments(["test", "--facts", str(tmp_path / "facts.sqlite"), "--seed", str(number), "--workers", "1", "--segments", "30", "--chunk", str(number), "--dream", *(["--resume", "1"] if number else [])])
+        args, settings = go_explore.parse_arguments(["test", "--facts", str(tmp_path / file), "--seed", str(number), "--workers", "1", "--segments", "30", "--chunk", str(number), *(["--resume", "1"] if number else []), *options])
         explorer, run_dir = go_explore.started(args, settings)
         go_explore.explore_chunk(explorer, args, run_dir)
         if not number and not turn:
@@ -216,6 +220,36 @@ def test_a_name_that_falls_takes_its_levelled_saves_with_it(chunks, tmp_path, mo
     for fold in folds:
         fold.unlink()
     chunks(3)  # its replay prunes them too: resuming checks the fingerprints
+
+
+def test_forks_go_on_with_what_their_run_dreamt(chunks, tmp_path):
+    """One that knew no boss would prune every save kept by a health at its first chunk."""
+    chunks(0)
+    before = {place for place in live_places(chunks(1)) if dreamt.health_of(place)}
+    connection = facts.connect(tmp_path / "facts.sqlite")
+    asked, own = facts.dreams(connection, 1), Dream(("room", 9, 9), 5, (), 1000)
+    replay.compact(connection, 1, tmp_path / "compact.sqlite")
+    for file in ("facts.sqlite", "compact.sqlite"):
+        with contextlib.closing(facts.connect(tmp_path / file)) as copy:
+            run = facts.new_run(copy, "a fork", parent_run=1)
+            archive = chunks(1, lambda *_: [own], ("--dream", "--fork", "--run-id", str(run)), file)
+            assert facts.dreams(copy, run) == [*asked, own]
+        assert before & set(live_places(archive))
+
+
+def test_dreams_are_refused_where_they_would_say_nothing(chunks, tmp_path):
+    chunks(0, lambda *_: [])
+    fork = lambda: ("--fork", "--run-id", str(facts.new_run(facts.connect(tmp_path / "facts.sqlite"), "a fork", parent_run=1)))
+    with pytest.raises(SystemExit, match="fork.py makes a long fork"):
+        chunks(1, options=("--dream", *fork()))
+
+
+def test_a_run_whose_saves_are_kept_by_a_health_cant_go_on_without_dreams(chunks, tmp_path):
+    """340 of 1,582 live saves stood where nothing new came any more, and a "without dreams" arm wasn't one."""
+    chunks(0), chunks(1)
+    fork = facts.new_run(facts.connect(tmp_path / "facts.sqlite"), "a fork", parent_run=1)
+    with pytest.raises(AssertionError, match="can't be switched off"):
+        chunks(2, options=("--fork", "--run-id", str(fork)))
 
 
 def test_what_was_dreamt_is_paid_from_the_account_and_resumes(chunks, tmp_path):

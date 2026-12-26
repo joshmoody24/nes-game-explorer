@@ -263,6 +263,9 @@ def as_the_run_plays(connection, run, options, supplies_named):
     # an older checkout (--code) looks for the player's bytes anew at every chunk
     player = functools.partial(go_explore.player_of_run, connection, run) if hasattr(go_explore, "player_of_run") else go_explore.player_settings
     settings, _ = player(workers.emulator(), GAME.start_game(workers.emulator()), dataclasses.replace(settings, hoard_list=listed))
+    if getattr(args, "dream", False):  # an older checkout (--code) never dreams
+        import dreamt
+        settings = dataclasses.replace(settings, bosses=dreamt.bosses(facts.dreams(connection, run)))
     rule = go_explore.policy_of(args).keep_rule if options else last_rule(connection, run, policy)
     return settings, rule, sorted(map(int, supplies_named)) or sorted(here | before), notes
 

@@ -119,7 +119,7 @@ def proven_entries(hoard_list):
 
 def marked(hoard_list, proven):
     """hoard_list with PROVEN on its spendable entries of the bytes proven (as listed writes them), and on no others."""
-    return ",".join(e + PROVEN * (e.partition(":")[0] in proven) for e in entries(hoard_list))
+    return ",".join(e + PROVEN * (e.partition(":")[0] in proven) + UNSURE * (k in unsure_positions(hoard_list)) for k, e in enumerate(entries(hoard_list)))
 
 
 def with_unsure(hoard_list, unsure):

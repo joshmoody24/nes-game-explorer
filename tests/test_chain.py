@@ -321,8 +321,8 @@ def test_a_byte_only_ever_gained_counts_as_an_item_with_no_pickup_but_no_clock_d
     beside = np.zeros(8, bool)
     beside[[OPEN, RESET_ONCE, CLOCK]] = True
     tally["away"] = {"at the door": beside | (np.arange(8) == ONE_ROOM), "beside it": beside}
-    items = lambda **options: go_explore.items_with((), tally, [], {CLOCK: 0, OPEN: 123}, **options)
-    assert items() == [] and items(lasting_changes=True) == [OPEN]
+    items = lambda lasting: go_explore.items_with((), tally, [], {CLOCK: 0, OPEN: 123}, lasting_changes=lasting)
+    assert items(False) == [] and items(True) == [OPEN]
 
 
 @pytest.mark.parametrize("events, marked", [

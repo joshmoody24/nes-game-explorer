@@ -149,6 +149,15 @@ def test_the_options_asked_for_keep_as_a_fork_with_them_would(tmp_path):
     assert wall.proven_in(connection, run) == {263}
 
 
+def test_a_look_at_a_run_that_dreamt_places_and_keeps_as_the_run_did(tmp_path):
+    connection, run = noted_run(tmp_path, listed=f"{LIST},9&255?", dream=True)
+    with connection:
+        connection.execute("INSERT INTO dreams (run, chunk, at_frames, room, tried, found, frames) VALUES (?, 0, 0, ?, 1, ?, 1)", (run, '["room", 1, 0]', "[[7, [[[8, 1, 1], 7]], 7, 40]]"))
+    seen = lambda *options: wall.as_the_run_plays(connection, run, options, ())[0]
+    assert seen().bosses == ((("room", 1, 0), 7, ((8, 1, 1),)),)
+    assert seen("--proven-health").hoard_list == f"{LIST},9&255?"  # nothing is proven here
+
+
 def test_a_checkout_whose_judge_cant_say_what_is_proven_is_refused_by_name(tmp_path, monkeypatch):
     connection, run = noted_run(tmp_path)
     monkeypatch.setattr(supplies, "Evidence", type("Evidence", (), {}))

@@ -32,6 +32,7 @@ UNTOUCHED = 100  # tries that show which bytes only fall; and tries since its la
 WINS = next(n for n in range(1, 100) if dreams.chance_of(n, 0) <= dreams.WRONG / dreams.NEEDS)
 # By feel:
 SAVES = 100  # of a room, asked at most
+AT_ONCE = 200  # rooms whose saves are unpacked at a time: 0.4 GB
 SHARE = 1 / 2  # of the frames a run has played, dreamt at most
 A_ROOM = (UNTOUCHED + PASSES) * dreams.STEPS * FRAMES_PER_STEP  # the frames asking one room costs if few bytes fall there and none wins
 A_PIECE = 4 * A_ROOM  # the frames a room gets at a time: enough to see which bytes fall and to set its few low in every pass, or its thousand in some
@@ -58,7 +59,7 @@ def take_turn(archive, before, frames_a_try, left, seed, map_, say):
         by_room[room_of(archive.places[i])].append(i)
     luck, everybody = np.random.default_rng(seed), known(archive, live)
     waiting, asked = [room for room in sorted(rooms, key=rooms.get, reverse=True) if by_room[room]], []
-    while waiting and (together := int(left // A_PIECE)):
+    while waiting and (together := min(AT_ONCE, int(left // A_PIECE))):
         batch = [(room, [bytes(archive.state(int(i))) for i in luck.permutation(by_room[room])[:SAVES]]) for room in waiting[:together]]
         waiting = waiting[together:]
         for (room, _), (found, falling, frames) in zip(batch, map_(functools.partial(ask, everybody, seed, A_PIECE), batch)):
