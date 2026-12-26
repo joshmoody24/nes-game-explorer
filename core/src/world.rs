@@ -2,14 +2,15 @@
 #![forbid(unsafe_code)]
 use std::collections::BTreeMap;
 
-use anyhow::{Context, Result};
-use rustc_hash::FxHashMap;
+use anyhow::{ensure, Context, Result};
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::archive::{Archive, Save};
-use crate::counts::{new_items, Pickups, Tally};
-use crate::dreams::{bosses, Boss, Dream, Known};
+use crate::counts::{learned, new_items, Hoard, Pickups, Tally};
+use crate::dreams::{bosses, Boss, Dream, Known, Lending};
+use crate::goals::Goal;
 use crate::keep::Visit;
-use crate::log::{Arrival, Id, Record, SaveRecord};
+use crate::log::{Arrival, Id, Learnt, Record, SaveRecord};
 use crate::place::{within_a_screen, Anchors, Place, Point};
 use crate::supplies::Evidence;
 
@@ -55,6 +56,10 @@ pub struct World {
     pub known: Known,
     pub dreams: Vec<Dream>,
     pub bosses: Vec<Boss>,
+    pub lendings: Vec<Lending>,
+    pub goals: Vec<Goal>,
+    /// From the room where a try began to each it came to, kept there or not: where the crowd has long been, nothing new is kept. By their numbers in rooms
+    pub roads: FxHashSet<(u32, u32)>,
     named: FxHashMap<(Point, usize), Named>,
     /// Looks that say where she is, in the order adopted
     pub anchors: Vec<(u32, Option<Point>)>,
@@ -82,6 +87,9 @@ impl World {
             known: Known::default(),
             dreams: Vec::new(),
             bosses: Vec::new(),
+            lendings: Vec::new(),
+            goals: Vec::new(),
+            roads: FxHashSet::default(),
             named: FxHashMap::default(),
             anchors: Vec::new(),
             anchored: FxHashMap::default(),
@@ -106,6 +114,9 @@ impl World {
                 self.frames += tried.frames;
                 self.tries += 1;
                 self.rooms.extend((self.rooms.len() as u32..).zip(tried.new_rooms).map(|(number, room)| (room, number)));
+                if let Some((from, others)) = tried.came.split_first() {
+                    self.roads.extend(others.iter().map(|to| (from.room, to.room)));
+                }
                 self.archive.tried(tried.start, tried.frames);
                 tried.anchors.into_iter().for_each(|(look, origin)| self.anchor(look, origin));
                 tried.reached.into_iter().for_each(|name| { self.reached.entry(name).or_insert(self.frames); });
@@ -132,6 +143,19 @@ impl World {
                 self.dreams.extend(dreams);
                 self.name_bosses();
             }
+            Record::Lent(lendings) => {
+                let frames: u64 = lendings.iter().map(|lending| lending.frames).sum();
+                self.frames += frames;
+                self.dreamt += frames;
+                self.goals.extend(lendings.iter().flat_map(Goal::all_of));
+                self.lendings.extend(lendings);
+            }
+            Record::Learnt(Learnt { tally, pickups, evidence, dreams, made }) => {
+                ensure!(self.archive.is_empty(), "what another run had learnt comes before the first save");
+                (self.bosses, self.dreams) = (bosses(&dreams), dreams);
+                (self.tally, self.pickups, self.evidence, self.made) = (tally, pickups, evidence, made);
+                self.archive.rehoard(self.worth_holding(&self.evidence), Vec::new());
+            }
         }
         Ok(())
     }
@@ -154,6 +178,11 @@ impl World {
         bosses(&dreams)
     }
 
+    /// By all that is known, and evidence.
+    pub fn worth_holding(&self, evidence: &Evidence) -> Hoard {
+        learned(&self.tally, &self.pickups, &self.standing_bosses(), &evidence.proven(), &evidence.junk())
+    }
+
     fn take_save(&mut self, id: Id, record: SaveRecord, Memories { before, now }: Memories) {
         let SaveRecord { parent, length, place, position, look, held, style, .. } = record;
         let save = Save { place, visit: Visit { held, length }, parent, position, look, style, at: self.frames, tries: 0, found: 0, ground: id };
@@ -166,6 +195,9 @@ impl World {
             self.beaten.get_or_insert(id);
         }
         self.known.see(&now);
+        if parent != Id(0) {
+            self.goals.iter_mut().for_each(|goal| goal.see(&self.archive.hoard, &before, &now));
+        }
         if let Some(room) = place.room().filter(|_| parent != Id(0)) {
             self.tally.count(&before, &now, room);
         }
@@ -229,6 +261,18 @@ mod tests {
         assert!(!named(&clock).is_health());
         let wandering: Vec<u8> = (0..40).flat_map(|k| [90 - k, 70 - k, 80 - k]).collect();
         assert!(!named(&wandering).is_health());
+    }
+
+    #[test]
+    fn a_try_that_kept_nothing_shows_the_ways_from_its_start() {
+        let mut world = World::new(vec![0; 4], &[], 1000);
+        let mut tried = |new_rooms: Vec<Point>, came: &[u32]| {
+            let came = came.iter().map(|&room| Arrival { room, levels: Vec::new() }).collect();
+            world.take(Id(0), Record::Tried(crate::log::Tried { new_rooms, came, ..Default::default() }), None).unwrap();
+            world.roads.clone()
+        };
+        assert!(tried(vec![[0, 0]], &[0]).is_empty() && tried(Vec::new(), &[]).is_empty());
+        assert_eq!(tried(vec![[1, 0], [2, 0]], &[0, 1, 2]), FxHashSet::from_iter([(0, 1), (0, 2)]), "nobody knows whether the second leads to the third");
     }
 
     #[test]

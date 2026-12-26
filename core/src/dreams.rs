@@ -24,6 +24,7 @@ const UNTOUCHED: u32 = 100; // tries that show which bytes only fall
 const PATIENCE: u32 = 40; // tries since its last win after which a byte is given up: one that wins 1 try in 11 gets by 49 times of 50
 const WRONG: f64 = 0.01; // how often luck alone may name a byte that does nothing
 const LOSSES: u32 = 7; // tries in which nothing low won and the byte low didn't, after which it is given up
+const LOANS: u32 = 64; // tries of a room, each with about half of the wins its save lacks: a thing that a win does once in 16 tries is missed 1 time in 8
 /// The frames that asking a room costs, unless nothing falls there: a fifth shows which bytes do, the rest sets a hundred of them low a hundred times.
 pub const A_PIECE: u64 = 512_000;
 // By feel; at Kraid's and Ridley's rooms 124 of 125 false names went by both:
@@ -32,6 +33,8 @@ const OF_THE_PLACE: f64 = 0.5;
 
 /// A byte, bits of it that nobody ever changed in play, and what they became.
 pub type Mark = (usize, u8, u8);
+/// A bit of a byte that somebody won and kept.
+pub type Win = (usize, u8);
 /// A boss's health byte, and how much of it is left.
 pub type Level = (usize, u8);
 
@@ -90,17 +93,27 @@ pub struct Found {
     pub tries: u32,
 }
 
+/// One room where wins were lent once.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Lending {
+    pub room: Point,
+    pub played: u64,
+    /// The wins that, lent alone, do something the run never saw
+    pub found: Vec<(Win, Found)>,
+    pub frames: u64,
+}
+
 /// The rooms to ask, those played longest first: where the crowd has played, since they were last asked, for as long as asking will cost. That is
-/// A_PIECE, and what they cost until now as well, so dreaming takes at most about as much as playing. played: the frames of the tries begun in each room.
-pub fn due(before: &[Dream], played: &FxHashMap<Point, u64>) -> Vec<Point> {
+/// price, and what they cost until now as well, so dreaming takes at most about as much as playing. before: rooms, played and spent, asking by asking. played: the frames of the tries begun in each room.
+pub fn due(before: impl Iterator<Item = (Point, u64, u64)>, price: u64, played: &FxHashMap<Point, u64>) -> Vec<Point> {
     let mut asked: FxHashMap<Point, (u64, u64)> = FxHashMap::default();
-    for dream in before {
-        let (played, spent) = asked.entry(dream.room).or_default();
-        (*played, *spent) = (dream.played, *spent + dream.frames);
+    for (room, then, frames) in before {
+        let (played, spent) = asked.entry(room).or_default();
+        (*played, *spent) = (then, *spent + frames);
     }
     let pays = |room: &Point, now: u64| {
         let (then, spent) = asked.get(room).copied().unwrap_or_default();
-        now.saturating_sub(then) >= A_PIECE + spent
+        now.saturating_sub(then) >= price + spent
     };
     let mut rooms: Vec<_> = played.iter().filter(|&(room, &now)| pays(room, now)).map(|(&room, &now)| (std::cmp::Reverse(now), room)).collect();
     rooms.sort_unstable();
@@ -118,6 +131,15 @@ pub fn ask(console: &mut Console, rules: &Rules, learned: Learned, asked: &Asked
         asking.judge(&by_winnings(asking.player.console, learned.lasting, &asked.states), &mut named); // None: the frames were spent before all was asked; what was named by then counts
     }
     Dream { room: asked.room, played: asked.played, found: named.into_values().collect(), frames: asking.player.frames }
+}
+
+/// One room's saves lent wins they lack, bit by bit: does something in memory change for good that never did in the whole run, and not without the loan?
+pub fn lend(console: &mut Console, rules: &Rules, known: &Known, wins: &[Win], asked: &Asked, frames: u64, seed: i64) -> Lending {
+    let player = Player { console, rules, still: known.differed.iter().map(|differed| !differed).collect(), frames: 0, most: frames };
+    let mut asking = Asking { player, dice: Dice::new(&[seed, asked.room[0], asked.room[1]]), most: &[], states: &asked.states };
+    let mut found = BTreeMap::new();
+    asking.lend(wins, &mut found);
+    Lending { room: asked.room, played: asked.played, found: found.into_iter().filter_map(|(win, found)| Some((win, found?))).collect(), frames: asking.player.frames }
 }
 
 /// The saves by what they have won for good. A draw takes one of these groups first: where a boss's killers crowd the room, he would hardly be asked of
@@ -153,19 +175,47 @@ impl Asking<'_> {
             self.dice.shuffle(&mut low);
             low.truncate(TOGETHER);
             let seed = self.dice.throw() as i64;
-            if self.player.left_by(&state, &low, seed)?.is_empty() {
-                continue;
-            }
-            let untouched = self.player.left_by(&state, &[], seed)?;
-            for byte in low {
-                let won = without(&self.player.left_by(&state, &[byte], seed)?, &untouched);
-                if won.is_empty() {
-                    continue;
+            self.alone(&state, &low.iter().map(|&byte| set_low(byte)).collect::<Vec<_>>(), seed, |asking, low, won| {
+                match asking.won_alone(low, &groups[group], strong, won)? {
+                    Some(found) => { named.insert(low.0, found); }
+                    None => { given_up.insert((low.0, strong)); }
                 }
-                match self.won_alone(byte, &groups[group], strong, &won)? {
-                    Some(found) => { named.insert(byte, found); }
-                    None => { given_up.insert((byte, strong)); }
-                }
+                Some(())
+            })?;
+        }
+        Some(())
+    }
+
+    /// found: each win that did something once, and what came of asking it for sure. None: the frames are spent.
+    fn lend(&mut self, wins: &[Win], found: &mut BTreeMap<Win, Option<Found>>) -> Option<()> {
+        let memories: Vec<Vec<u8>> = self.states.iter().map(|state| self.player.memory_of(state)).collect();
+        let lacks = |save: usize, (byte, bits): Win| memories[save][byte] & bits == 0;
+        for _ in 0..LOANS {
+            let save = self.dice.below(self.states.len() as u64) as usize;
+            let mut lent: Vec<Mark> = wins.iter().filter(|&&win| lacks(save, win) && !found.contains_key(&win)).map(|&(byte, bits)| (byte, bits, bits)).collect();
+            lent.retain(|_| self.dice.below(2) == 1);
+            let (state, seed) = (&self.states[save], self.dice.throw() as i64);
+            self.alone(state, &lent, seed, |asking, loan, won| {
+                let win = (loan.0, loan.1);
+                let lacking: Vec<usize> = (0..memories.len()).filter(|&save| lacks(save, win)).collect();
+                let sure = asking.won_alone(loan, &lacking, false, won)?;
+                found.insert(win, sure);
+                Some(())
+            })?;
+        }
+        Some(())
+    }
+
+    /// Where a try with all of set leaves something, tells of each that by itself does so by the same buttons, and what they don't leave without it.
+    fn alone(&mut self, state: &[u8], set: &[Mark], seed: i64, mut tell: impl FnMut(&mut Self, Mark, &[Mark]) -> Option<()>) -> Option<()> {
+        if set.is_empty() || self.player.left_by(state, set, seed)?.is_empty() {
+            return Some(());
+        }
+        let untouched = self.player.left_by(state, &[], seed)?;
+        for &one in set {
+            let won = without(&self.player.left_by(state, &[one], seed)?, &untouched);
+            if !won.is_empty() {
+                tell(self, one, &won)?;
             }
         }
         Some(())
@@ -188,12 +238,12 @@ impl Asking<'_> {
         Some((0..size).filter(|&byte| seen.iter().any(|(fell, rose)| fell[byte] && !rose[byte])).collect())
     }
 
-    /// byte, if low by itself it leaves some of won clearly more often than the same buttons do when nothing is low, asked of the saves it won for.
-    fn won_alone(&mut self, byte: usize, saves: &[usize], strong: bool, won: &[Mark]) -> Option<Option<Found>> {
+    /// What setting one leaves, if by itself it leaves some of won clearly more often than the same buttons do when nothing is set, asked of the saves it won for.
+    fn won_alone(&mut self, one: Mark, saves: &[usize], strong: bool, won: &[Mark]) -> Option<Option<Found>> {
         let (mut always, mut wins, mut losses, mut last) = (won.to_vec(), 0, 0, 0);
         for tries in 1.. {
             let (state, seed) = (self.copy(saves, strong), self.dice.throw() as i64);
-            let [low, untouched] = [&[byte][..], &[]].map(|low| self.player.left_by(&state, low, seed));
+            let [low, untouched] = [&[one][..], &[]].map(|low| self.player.left_by(&state, low, seed));
             let (low, untouched) = (low?, untouched?);
             let ahead = without(&low, &untouched);
             if always.iter().any(|mark| ahead.contains(mark)) {
@@ -202,7 +252,7 @@ impl Asking<'_> {
             }
             losses += u32::from(without(&untouched, &low).iter().any(|mark| won.contains(mark)));
             if surely_more(wins, losses) {
-                return Some(Some(Found { byte, marks: always, wins, tries }));
+                return Some(Some(Found { byte: one.0, marks: always, wins, tries }));
             }
             if tries - last > PATIENCE || losses > LOSSES {
                 break;
@@ -334,16 +384,16 @@ impl Player<'_> {
         Some((fell, rose))
     }
 
-    /// What changed for good, though in still it never had, in a try from state with the bytes of low set to 1; without what setting them does by itself, no
+    /// What changed for good, though in still it never had, in a try from state with these bits set; without them, and without what setting them does by itself, no
     /// button pressed. The same seed, the same buttons. None: the frames left don't pay for it.
-    fn left_by(&mut self, state: &[u8], low: &[usize], seed: i64) -> Option<Vec<Mark>> {
+    fn left_by(&mut self, state: &[u8], set: &[Mark], seed: i64) -> Option<Vec<Mark>> {
         self.pays(2 * (STEPS + 2 * LOOK) + 2 * self.rules.patience.frozen_steps)?;
-        let (start, dice) = (self.poked(state, low.iter().map(|&byte| (byte, 1))), &mut Dice::new(&[seed]));
+        let (start, dice) = (self.poked(state, with_bits(&self.memory_of(state), set)), &mut Dice::new(&[seed]));
         self.load(&start);
         self.press_any(STEPS, dice);
         let memory = self.memory();
         let mut new: Vec<u8> = self.memory_of(state).iter().zip(&memory).zip(&self.still).map(|((was, is), still)| (was ^ is) & still).collect();
-        low.iter().for_each(|&byte| new[byte] = 0);
+        set.iter().for_each(|&(byte, bits, _)| new[byte] &= !bits);
         for _ in 0..2 {
             if new.iter().all(|&bits| bits == 0) {
                 return Some(Vec::new());
@@ -361,6 +411,20 @@ impl Player<'_> {
     }
 }
 
+fn set_low(byte: usize) -> Mark {
+    (byte, 255, 1)
+}
+
+/// Each byte of marks as it is once they are true.
+fn with_bits(memory: &[u8], marks: &[Mark]) -> BTreeMap<usize, u8> {
+    let mut bytes = BTreeMap::new();
+    for &(byte, bits, now) in marks {
+        let value = bytes.entry(byte).or_insert(memory[byte]);
+        *value = *value & !bits | now;
+    }
+    bytes
+}
+
 fn keep_bits(bits: &mut [u8], memory: &[u8], other: &[u8], which: fn(u8) -> u8) {
     bits.iter_mut().zip(memory.iter().zip(other)).for_each(|(bits, (a, b))| *bits &= which(a ^ b));
 }
@@ -376,7 +440,7 @@ fn surely_more(ups: u32, downs: u32) -> bool {
     (0..=downs).map(ways).sum::<f64>() < WRONG * 2f64.powi(tosses as i32)
 }
 
-fn lacks(marks: &[Mark], memory: impl Fn(usize) -> u8) -> bool {
+pub fn lacks(marks: &[Mark], memory: impl Fn(usize) -> u8) -> bool {
     marks.iter().any(|&(byte, bits, now)| memory(byte) & bits != now)
 }
 
@@ -550,10 +614,15 @@ mod tests {
     #[test]
     fn a_room_is_asked_once_it_was_played_for_as_long_as_asking_costs() {
         let played = |here| FxHashMap::from_iter([(HERE, here), (FAR, A_PIECE - 1), (BESIDE, 9 * A_PIECE)]);
-        assert_eq!(due(&[], &played(A_PIECE)), [BESIDE, HERE]);
-        let asked = Dream { room: HERE, played: A_PIECE, found: vec![], frames: 3 * A_PIECE };
-        assert_eq!(due(std::slice::from_ref(&asked), &played(5 * A_PIECE - 1)), [BESIDE]);
-        assert_eq!(due(&[asked], &played(5 * A_PIECE)), [BESIDE, HERE]);
+        assert_eq!(due([].into_iter(), A_PIECE, &played(A_PIECE)), [BESIDE, HERE]);
+        let asked = || [(HERE, A_PIECE, 3 * A_PIECE)].into_iter();
+        assert_eq!(due(asked(), A_PIECE, &played(5 * A_PIECE - 1)), [BESIDE]);
+        assert_eq!(due(asked(), A_PIECE, &played(5 * A_PIECE)), [BESIDE, HERE]);
+    }
+
+    #[test]
+    fn a_loan_leaves_the_rest_of_its_byte_as_it_was() {
+        assert_eq!(with_bits(&[4, 9], &[(0, 1, 1), (0, 2, 2), set_low(1)]), BTreeMap::from([(0, 7), (1, 1)]));
     }
 
     #[test]
