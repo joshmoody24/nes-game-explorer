@@ -14860,3 +14860,9 @@ Acting on: tag mended; seed 2's fourth go and three jobs that test tests cancell
 
 ## Why goals sent nobody: a map drawn from kept saves only (noted Dec 26, 10:46; tag: cause seen on one kept run, the mend is playing)
 - From W1's last saves, seed 2, 500M frames: both-boss saves got 1,257 of 1.1M tries and never left eight rooms, as none had a known way to the statues. A road was noted only where a try left a kept save, and old rooms full of good saves keep nothing new. By every room a try came to (in the file since today) 1,069 of 1,104 have a way at 75M frames, before the goal is named at 90M.
+
+## Goals in Rust raise both statues once her map is drawn from every room she came to (noted Dec 26, 11:20; tag: first look, one seed, seed 3 decides; marks before; branch rust-goals-2 114745b6; ~/metroid-work/rust-goals/MARKS-2.md)
+- From W1's last saves, seed 2, 500M frames: **81 live saves with both bosses dead have both statues raised,** the first between 150M and 200M; the same seed before the mend: none, both-boss saves never left the Lair. Nothing put in by hand but the start, and that start lacks the lucky save all of Python's winners came from. They hold 30 energy and at most 39 missiles.
+- By its marks: a way within 25M of the goal's naming (yes), live ones outside the Lair (yes), 10% of the tries (no: 7.0%; 15 to 17% until the goal was done, then falling).
+- None stands in Tourian yet. Next: is something needed on the way down, or only turns?
+- Open fault: a boss's byte that falls once (130 to 128) becomes a supply and is no win any more; a goal still open would be lost with it.
