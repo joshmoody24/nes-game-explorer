@@ -90,6 +90,18 @@ pub struct Found {
     pub tries: u32,
 }
 
+/// Whose copy a try takes.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Draw {
+    /// A set of lasting things first, then a save that has it
+    #[default]
+    BySet,
+    /// Every save as often
+    Evenly,
+    /// The one or the other by a coin
+    Either,
+}
+
 /// How an asking came to its names, for whoever looks into one.
 #[derive(Clone, Debug, Default)]
 pub struct Course {
@@ -127,14 +139,14 @@ pub fn due(before: &[Dream], played: &FxHashMap<Point, u64>) -> Vec<Point> {
 
 /// One room asked on one console for frames at most. A room with much to ask isn't done by then: another seed goes on elsewhere in it.
 pub fn ask(console: &mut Console, rules: &Rules, learned: Learned, asked: &Asked, frames: u64, seed: i64) -> Dream {
-    ask_and_tell(console, rules, learned, asked, frames, seed).0
+    ask_and_tell(console, rules, learned, asked, frames, seed, Draw::BySet).0
 }
 
-pub fn ask_and_tell(console: &mut Console, rules: &Rules, learned: Learned, asked: &Asked, frames: u64, seed: i64) -> (Dream, Course) {
+pub fn ask_and_tell(console: &mut Console, rules: &Rules, learned: Learned, asked: &Asked, frames: u64, seed: i64, draw: Draw) -> (Dream, Course) {
     let mut still: Vec<u8> = learned.known.differed.iter().map(|differed| !differed).collect();
     learned.lasting.iter().for_each(|&byte| still[byte] = 255);
     let player = Player { console, rules, still, frames: 0, most: frames };
-    let mut asking = Asking { player, dice: Dice::new(&[seed, asked.room[0], asked.room[1]]), most: learned.most, states: &asked.states, course: Course::default() };
+    let mut asking = Asking { player, dice: Dice::new(&[seed, asked.room[0], asked.room[1]]), most: learned.most, states: &asked.states, draw, course: Course::default() };
     let mut named = BTreeMap::new();
     if !asked.states.is_empty() {
         asking.judge(&by_winnings(asking.player.console, learned.lasting, &asked.states), &mut named); // None: the frames were spent before all was asked; what was named by then counts
@@ -172,6 +184,7 @@ struct Asking<'a> {
     dice: Dice,
     most: &'a [Level],
     states: &'a [Vec<u8>],
+    draw: Draw,
     course: Course,
 }
 
@@ -256,7 +269,14 @@ impl Asking<'_> {
 
     /// One of groups, a copy of a save of it, and whether that was made strong.
     fn someone(&mut self, groups: &[Vec<usize>]) -> (usize, Vec<u8>, bool) {
-        let (group, strong) = (self.dice.below(groups.len() as u64) as usize, self.dice.below(2) == 1);
+        let evenly = self.draw == Draw::Evenly || self.draw == Draw::Either && self.dice.below(2) == 1;
+        let group = if evenly {
+            let save = self.dice.below(self.states.len() as u64) as usize;
+            groups.iter().position(|group| group.contains(&save)).expect("every save is of a group")
+        } else {
+            self.dice.below(groups.len() as u64) as usize
+        };
+        let strong = self.dice.below(2) == 1;
         (group, self.copy(&groups[group], strong), strong)
     }
 

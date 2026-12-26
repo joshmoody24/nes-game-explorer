@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 use explorer_core::console::Console;
-use explorer_core::dreams::{ask_and_tell, of_each, Asked, Known, Learned, A_PIECE};
+use explorer_core::dreams::{ask_and_tell, of_each, Asked, Draw, Known, Learned, A_PIECE};
 use explorer_core::game::Game;
 use explorer_core::log::{Id, Packer, Reader, Record};
 use explorer_core::place::Point;
@@ -59,6 +59,9 @@ enum Does {
         /// Not dreams, but each save's own odds: --each <mark's byte>, --seeds tries each, about the first byte asked after
         #[arg(long)]
         each: Option<usize>,
+        /// Whose copies (dreams::Draw): set, as the run did, evenly or either
+        #[arg(long, default_value = "set")]
+        draw: String,
     },
 }
 
@@ -95,7 +98,7 @@ fn main() -> Result<()> {
             }
             Ok(())
         }
-        Does::Ask { cuts, first_seed, seeds, threads, about, lend, at_least, knowing, but_supplies, each } => {
+        Does::Ask { cuts, first_seed, seeds, threads, about, lend, at_least, knowing, but_supplies, each, draw } => {
             for path in cuts {
                 let mut moment = Moment::read(&path)?;
                 for lent in &lend {
@@ -104,6 +107,15 @@ fn main() -> Result<()> {
                     moment.saves.iter_mut().for_each(|(_, state)| state[at] = if at_least { state[at].max(value) } else { value });
                 }
                 let mut told = lend.clone();
+                let whose = match draw.as_str() {
+                    "set" => Draw::BySet,
+                    "evenly" => Draw::Evenly,
+                    "either" => Draw::Either,
+                    _ => anyhow::bail!("draw set, evenly or either"),
+                };
+                if whose != Draw::BySet {
+                    told.push(draw.clone());
+                }
                 if let Some(other) = &knowing {
                     let Moment { at, known, lasting, most, .. } = Moment::read(other)?;
                     (moment.known, moment.lasting) = (known, lasting);
@@ -132,7 +144,7 @@ fn main() -> Result<()> {
                 }
                 pool.map((first_seed..first_seed + seeds).collect(), move |player, &seed| {
                     let learned = Learned { known: &known, lasting: &lasting, most: &most };
-                    let (dream, course) = ask_and_tell(&mut player.console, &rules, learned, &asked, A_PIECE, seed);
+                    let (dream, course) = ask_and_tell(&mut player.console, &rules, learned, &asked, A_PIECE, seed, whose);
                     let about: BTreeMap<usize, _> = about.iter().map(|&byte| {
                         let low = course.rounds.iter().filter(|round| round.low.contains(&byte));
                         let (rounds, strong, won) = low.fold((0, 0, 0), |(n, s, w), round| (n + 1, s + u32::from(round.strong), w + u32::from(round.won)));
