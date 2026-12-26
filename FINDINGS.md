@@ -14852,3 +14852,11 @@ Acting on: tag mended; seed 2's fourth go and three jobs that test tests cancell
 
 ## Goals in Rust: the positive control passes, barely (noted Dec 26, 09:42; tag: first look, one seed; ~/metroid-work/rust-goals)
 - From Python's own start (W1 at chunk 95) one save raised both statues, at 491M of 500M frames, some 400M after she had named the goal by herself; Python took about 140M with its answers put in. So the port can do it and is slower, or it was luck; from W1's end 500M may be too short. Its run file was deleted before anybody looked where the others stop.
+
+## "What does it need?" can be answered by lending amounts: 10 missiles at Tourian's first door (noted Dec 26, 10:46; tag: first look, third go of a probe, marks before each; helped saves in Tourian; ~/metroid-work/rust-goals/MARKS-2.md)
+- New rooms in 20,000 tries an arm, from 167 saves holding 27 missiles or more, energy lent, missiles set to: 95: 29, 27: 29, 11: 26, **10: 14, 9: 0, 5: 0, 2: 0, 1: 0.** 21 different saves came through at 95. The arms share their buttons, so 95 and 27 aren't two confirmations. The door takes ten: nobody had told her.
+- Energy counts as well: 29 with it, 0 without at 27 missiles. It looks like living long enough, not like a lock.
+- **Dear:** once in some 700 tries of 1,400 frames, about 1M frames a pass; the 64 tries a room asked today would miss it 9 times in 10. Two earlier goes were void: one save already stood in the open door, and 0 missiles makes a state the game can't have (she then shows 255).
+
+## Why goals sent nobody: a map drawn from kept saves only (noted Dec 26, 10:46; tag: cause seen on one kept run, the mend is playing)
+- From W1's last saves, seed 2, 500M frames: both-boss saves got 1,257 of 1.1M tries and never left eight rooms, as none had a known way to the statues. A road was noted only where a try left a kept save, and old rooms full of good saves keep nothing new. By every room a try came to (in the file since today) 1,069 of 1,104 have a way at 75M frames, before the goal is named at 90M.
