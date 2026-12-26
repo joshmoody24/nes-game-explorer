@@ -83,7 +83,8 @@ impl Seeker<'_> {
         // The true one can answer less well than its place on screen: it stops at a wall, the camera doesn't. Two thirds named it most often (three games).
         let listed: Vec<usize> = (0..agree.len()).filter(|&byte| score(byte) > 0 && 3 * score(byte) >= 2 * best).collect();
         let mut followed = vec![0; listed.len()];
-        for state in self.saves[..PUSHED_IN].to_vec() {
+        let saves = self.saves[..PUSHED_IN].to_vec();
+        for state in saves {
             let still = self.after(&state, 0, IDLE)?;
             for (byte, followed) in listed.iter().zip(&mut followed) {
                 *followed += self.followers(&state, &still, *byte)?;

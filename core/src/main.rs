@@ -1,3 +1,4 @@
+use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -6,10 +7,11 @@ use clap::{Args, Parser, Subcommand};
 use explorer_core::console::Console;
 use explorer_core::dice::Dice;
 use explorer_core::game::Game;
-use explorer_core::log::{Id, Reader};
+use explorer_core::log::{Id, Packer, Reader, Record};
 use explorer_core::race::{self, Side};
 use explorer_core::run::{self, Limits, Told};
 use explorer_core::{clip, player, pool, show, starts, translate};
+use serde_json::json;
 
 /// Explores a game it was told nothing about, from power-on to its ending.
 #[derive(Parser)]
@@ -59,6 +61,13 @@ enum Does {
         last: f64,
         #[arg(long, default_value = "clip.mp4")]
         to: PathBuf,
+    },
+    /// What bytes of memory each save ever made held, a line of JSON each: its id, the frames played by then, its place, the bytes.
+    Bytes {
+        #[command(flatten)]
+        stored: Stored,
+        #[arg(required = true)]
+        bytes: Vec<usize>,
     },
     /// Two sides play the same start and seeds at the same time, and what show says of them is laid side by side.
     Race {
@@ -151,6 +160,25 @@ fn main() -> Result<()> {
             let Told { settings, first, world, .. } = Told::by(&log, &console)?;
             let save = save.map(Id).or(world.beaten).or_else(|| world.archive.saves().last().map(|(id, _)| id)).context("the run holds no save")?;
             clip::film(&log, &mut console, &settings.rules, &first, save, last, &to)?;
+        }
+        Does::Bytes { stored: Stored { known, run }, bytes } => {
+            let (log, console) = (Reader::open(&run)?, Console::open(&known.core, &known.game()?.rom, None)?);
+            let mut packer = Packer::new(&log.first()?)?;
+            let mut out = BufWriter::new(std::io::stdout().lock());
+            let mut frames = 0;
+            log.replay(|id, record| {
+                match record {
+                    Record::Save(save) => {
+                        let held = console.bytes(&packer.unpack(&save.state)?, &bytes);
+                        writeln!(out, "{}", json!({"id": id, "at": frames, "place": save.place, "bytes": held}))?;
+                    }
+                    Record::Tried(tried) => frames += tried.frames,
+                    Record::Dreamt(dreams) => frames += dreams.iter().map(|dream| dream.frames).sum::<u64>(),
+                    Record::Began { .. } | Record::Hoard { .. } => {}
+                }
+                Ok(())
+            })?;
+            out.flush()?;
         }
         Does::Race { game, side, seeds, folder, told } => {
             let sides = side.try_into().ok().context("a race has two sides")?;

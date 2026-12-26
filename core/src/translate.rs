@@ -32,7 +32,9 @@ const A_WEEK: Duration = Duration::from_secs(7 * 86400);
 /// The ROM's translated code for a core, made if it isn't here. played_from: states from which play shows what code to translate.
 pub fn made(core: &Path, rom: &Path, played_from: &[Vec<u8>]) -> Result<PathBuf> {
     let mut made_from = Sha256::new();
-    [rom, core].iter().try_for_each(|path| anyhow::Ok(made_from.update(Sha256::digest(std::fs::read(path)?))))?;
+    for path in [rom, core] {
+        made_from.update(Sha256::digest(std::fs::read(path)?));
+    }
     MADE_BY.iter().for_each(|text| made_from.update(Sha256::digest(text)));
     let game = rom.file_stem().context("no ROM file")?.to_string_lossy();
     let folder = home()?.join("translated");
@@ -155,8 +157,8 @@ mod tests {
     #[test]
     fn translated_code_plays_as_the_interpreter() {
         let core = PathBuf::from(std::env::var_os("QUICKNES_CORE").expect("run in the flake's shell"));
-        let roms = ["TINY_ROM", "TEST_ROM"].iter().filter_map(std::env::var_os);
-        for rom in roms.map(PathBuf::from) {
+        let tiny = std::env::var_os("TINY_ROM").expect("run in the flake's shell");
+        for rom in [Some(tiny), std::env::var_os("TEST_ROM")].into_iter().flatten().map(PathBuf::from) {
             let mut plain = Console::open(&core, &rom, None).unwrap();
             plain.hold(0, 200);
             let start = plain.now().unwrap();
