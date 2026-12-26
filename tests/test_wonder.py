@@ -87,11 +87,11 @@ def house(monkeypatch):
         return foe, ~foe, functools.reduce(House.press, map(int, buttons), moment).memory()
     monkeypatch.setattr(wonder, "while_she_stays", falls)
 
-    def built(opens=no, hurts=no, also=no, always=no, own=lambda k: {}, foe=60, still=range(16)):
+    def built(opens=no, hurts=no, also=no, always=no, own=lambda k: {}, foe=60, far_foe=60, still=range(16)):
         rules = SimpleNamespace(opens=opens, hurts=hurts, also=also, always=always)
         monkeypatch.setattr(wonder, "Moment", SimpleNamespace(of=lambda state, *_: House(state, rules)))
         saves = [(save(HEALTH=foe, LUCK=k, **own(k)), None) for k in range(12)]
-        fars = [(save(HEALTH=foe, LUCK=k, ROOM=7), None) for k in range(12)]
+        fars = [(save(HEALTH=far_foe, LUCK=k, ROOM=7), None) for k in range(12)]
         bits = np.array([255 * (byte in still and byte not in (X, LUCK, HEALTH, ROOM, SHOTS)) for byte in range(16)], np.uint8)
         return wonder.Run(frozenset({HERE, FAR}), bits, np.zeros(16, np.uint8), CARRIED, SETTINGS, {}), wonder.Room(HERE, saves, fars)
     return built
@@ -190,6 +190,12 @@ def test_a_check_wants_the_change_to_do_better_than_nothing_and_than_far_away(al
     by_itself = {"also": lambda m: m.__setitem__(STATUE, m[STATUE] | (m[ROOM] == 0 and m[LUCK] % 64 == 0))}
     risen = ("bit", STATUE, 1, 1)
     assert [alone({f"{KEY}&4": 1}, risen, **rules) for rules in (here, anywhere, by_itself)] == [True, False, False]
+
+
+def test_setting_low_never_raises(alone):
+    """The little game takes a health of 1 in a room without a boss for a boss, and marks him dead when he's hit (Dec 25)."""
+    dies = lambda m: m.__setitem__(DEAD, m[DEAD] | 2 * (m[HEALTH] == 1 and m[LUCK] % 16 == 0))
+    assert [alone({f"{HEALTH}": 1}, DIES, also=dies, far_foe=foe) for foe in (0, 60)] == [True, False]
 
 
 def test_a_bit_with_no_room_far_off_to_compare_with_is_no_line_but_a_room_is(alone):

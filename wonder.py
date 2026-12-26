@@ -105,8 +105,14 @@ def sights(run, saves, room):
     return [Sight(Moment.of(state, position, run.settings, run.anchors), room, run.stood_in) for state, position in saves]
 
 
+def lacking(run, changes, save):
+    """What of changes does anything to save: what is lent only adds, what is set low only takes away. (A 1 put where no boss is was a boss, one the little game counts as killed.)"""
+    return {thing: amount for thing, amount in changes.items() if (amount > save[thing] if thing in run.most else amount < save[thing])}
+
+
 def happened(run, room, still, save, changes, buttons):
     """What never happened in the run and does in one try of save with changes: {("room", the new one)} or {("bit", byte, bits, what they are now)}."""
+    changes = lacking(run, changes, save)
     start = sight = save.changed(changes)
     was = None
     for button in buttons[:STEPS]:
@@ -189,7 +195,7 @@ def gathered(run, job):
         start, buttons = int(luck.integers(len(saves))), buttons_of(luck)
         save = saves[start]
         low = luck.permutation(falls)[:TOGETHER].tolist() if lowers else []
-        changes = lacking((run.most if lends else {}) | dict.fromkeys(low, 1), save)
+        changes = lacking(run, (run.most if lends else {}) | dict.fromkeys(low, 1), save)
         seen = lambda part: happened(run, room.name, still, save, part, buttons)
         news = {what for what in seen(changes) if len(wins[what]) < WINS} if changes else set()
         if not news or not (news := news - seen({})):
@@ -224,10 +230,6 @@ def nearest(own, given, still):
         between = (own + given) // 2
         own, given = (own, between) if still(between) else (between, given)
     return given
-
-
-def lacking(things, save):
-    return {thing: amount for thing, amount in things.items() if amount != save[thing]}
 
 
 # --- what they come to ---
