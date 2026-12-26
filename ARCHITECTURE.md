@@ -27,7 +27,8 @@ All in `core/src/`. Each file's head says what it is for.
 | `choice.rs` | which save is next | how a try is played |
 | `counts.rs`, `supplies.rs` | which bytes are items, which are supplies worth holding | choice |
 | `dreams.rs` | which byte of a room, set low, lets somebody win: a boss's health | the run; only answers leave it, never a state |
-| `goals.rs` | what the run makes of a win that, lent (`dreams::lend`), did something new in a room: who goes there, and when it is done | how a win is lent |
+| `lend.rs` | what copies of a room's saves would do that no try did if they held more, and what of it that took | the run; only answers leave it, never a state |
+| `goals.rs` | what some things together do at a room: who holds them all goes there, who lacks one goes where it is gained | how a thing is lent |
 | `world.rs` | what a run knows, and when a boss's name falls because play says otherwise. Taken in record by record: a live run and one read from its file use the same function | threads |
 | `run.rs`, `pool.rs` | the order of all this, and the threads that do it | |
 | `log.rs` | how a run's file is written and read, and what of it is whole | what the records are for |

@@ -510,7 +510,7 @@ fn a_file_that_cannot_grow_keeps_what_is_whole() {
 
 /// A run's live saves and what it has learnt, as another begins with them.
 fn handed_over(world: &World, log: &Reader) -> (Learnt, Vec<Start>) {
-    let mut packer = Packer::new(&log.first().unwrap()).unwrap();
+    let mut packer = Packer::new(&log.began().unwrap().first).unwrap();
     let World { tally, pickups, evidence, archive, made, .. } = world.clone();
     let starts = archive.saves().map(|(id, save)| {
         let state = packer.unpack(log, &log.save(id).unwrap().state).unwrap();
