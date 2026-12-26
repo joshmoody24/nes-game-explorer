@@ -142,6 +142,21 @@ pub fn ask_and_tell(console: &mut Console, rules: &Rules, learned: Learned, aske
     (Dream { room: asked.room, played: asked.played, found: named.into_values().collect(), frames: asking.player.frames }, asking.course)
 }
 
+/// How often a save, as it is and made strong, wins what sets mark once byte is low, and how often an untouched try of it sees byte fall and not rise.
+pub fn of_each(console: &mut Console, rules: &Rules, learned: Learned, asked: &Asked, save: usize, byte: usize, mark: usize, tries: i64) -> [(u32, u32); 2] {
+    let mut still: Vec<u8> = learned.known.differed.iter().map(|differed| !differed).collect();
+    learned.lasting.iter().for_each(|&byte| still[byte] = 255);
+    let mut player = Player { console, rules, still, frames: 0, most: u64::MAX };
+    [false, true].map(|strong| {
+        let state = player.poked(&asked.states[save], if strong { learned.most.to_vec() } else { Vec::new() });
+        (0..tries).fold((0, 0), |(wins, falls), seed| {
+            let [low, untouched] = [&[byte][..], &[]].map(|low| player.left_by(&state, low, seed).expect("frames enough"));
+            let (down, up) = player.untouched(&state, &mut Dice::new(&[seed, 1])).expect("frames enough");
+            (wins + u32::from(without(&low, &untouched).iter().any(|&(of, ..)| of == mark)), falls + u32::from(down[byte] && !up[byte]))
+        })
+    })
+}
+
 /// The saves by what they have won for good. A draw takes one of these groups first: where a boss's killers crowd the room, he would hardly be asked of
 /// anybody he lives for.
 fn by_winnings(console: &Console, lasting: &[usize], states: &[Vec<u8>]) -> Vec<Vec<usize>> {

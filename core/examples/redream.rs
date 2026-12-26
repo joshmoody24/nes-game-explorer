@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 use explorer_core::console::Console;
-use explorer_core::dreams::{ask_and_tell, Asked, Known, Learned, A_PIECE};
+use explorer_core::dreams::{ask_and_tell, of_each, Asked, Known, Learned, A_PIECE};
 use explorer_core::game::Game;
 use explorer_core::log::{Id, Packer, Reader, Record};
 use explorer_core::place::Point;
@@ -47,6 +47,18 @@ enum Does {
         /// byte=value lent to every save
         #[arg(long, value_delimiter = ',')]
         lend: Vec<String>,
+        /// Lent only where it is more than the save has
+        #[arg(long)]
+        at_least: bool,
+        /// A cut whose run knew what these dreams are told, in place of their own
+        #[arg(long)]
+        knowing: Option<PathBuf>,
+        /// Which supplies' most goes along with it: all of the other cut's (default) or none of them
+        #[arg(long)]
+        but_supplies: bool,
+        /// Not dreams, but each save's own odds: --each <mark's byte>, --seeds tries each, about the first byte asked after
+        #[arg(long)]
+        each: Option<usize>,
     },
 }
 
@@ -83,13 +95,22 @@ fn main() -> Result<()> {
             }
             Ok(())
         }
-        Does::Ask { cuts, first_seed, seeds, threads, about, lend } => {
+        Does::Ask { cuts, first_seed, seeds, threads, about, lend, at_least, knowing, but_supplies, each } => {
             for path in cuts {
                 let mut moment = Moment::read(&path)?;
                 for lent in &lend {
                     let (byte, value) = lent.split_once('=').context("byte=value")?;
                     let (at, value) = (plain.offset(byte.parse()?), value.parse()?);
-                    moment.saves.iter_mut().for_each(|(_, state)| state[at] = value);
+                    moment.saves.iter_mut().for_each(|(_, state)| state[at] = if at_least { state[at].max(value) } else { value });
+                }
+                let mut told = lend.clone();
+                if let Some(other) = &knowing {
+                    let Moment { at, known, lasting, most, .. } = Moment::read(other)?;
+                    (moment.known, moment.lasting) = (known, lasting);
+                    if !but_supplies {
+                        moment.most = most;
+                    }
+                    told.push(format!("knows{}{}", at / 1_000_000, if but_supplies { "butsupplies" } else { "" }));
                 }
                 let begun = std::iter::once(moment.first.clone()).chain(moment.saves.iter().step_by(moment.saves.len() / 60 + 1).map(|(_, state)| state.clone()));
                 let made = pool::Game { core: core.clone(), rom: game.rom.clone(), pieces: Some(translate::made(&core, &game.rom, &begun.collect::<Vec<_>>())?) };
@@ -97,8 +118,18 @@ fn main() -> Result<()> {
                 let pool = Pool::new(&made, threads, &moment.first, [0, 0])?;
                 let Moment { at, room, played, known, lasting, most, saves, .. } = moment;
                 let asked = Asked { room, played, states: saves.into_iter().map(|(_, state)| state).collect() };
-                let (name, lend) = (at / 1_000_000, lend.clone());
+                let (name, lend) = (at / 1_000_000, told);
                 let about = about.clone();
+                if let Some(mark) = each {
+                    let byte = about[0];
+                    pool.map((0..asked.states.len()).collect(), move |player, &save| {
+                        let learned = Learned { known: &known, lasting: &lasting, most: &most };
+                        let odds = of_each(&mut player.console, &rules, learned, &asked, save, byte, mark, seeds);
+                        println!("{}", json!({"moment": name, "save": save, "tries": seeds, "as it is": odds[0], "strong": odds[1]}));
+                        Ok(())
+                    })?;
+                    continue;
+                }
                 pool.map((first_seed..first_seed + seeds).collect(), move |player, &seed| {
                     let learned = Learned { known: &known, lasting: &lasting, most: &most };
                     let (dream, course) = ask_and_tell(&mut player.console, &rules, learned, &asked, A_PIECE, seed);
