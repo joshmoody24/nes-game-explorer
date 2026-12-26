@@ -75,6 +75,10 @@ impl Pool {
         }).collect::<Result<_>>().map(Pool)
     }
 
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
     /// Has every thread do the same thing at once, and waits for all.
     pub fn each<R: Send + 'static>(&self, thing: impl Fn(&mut Player) -> Result<R> + Send + Sync + 'static) -> Result<Vec<R>> {
         let thing = Arc::new(thing);

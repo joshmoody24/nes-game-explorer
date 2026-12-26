@@ -368,6 +368,8 @@ fn held_anew(pool: &Pool, rules: &Arc<Rules>, log: &Reader, run: &RwLock<Run>, o
     })
 }
 
+static BUSY: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 /// Frames that play has paid for and no dream has spent.
 fn to_dream(world: &World) -> u64 {
     ((world.frames - world.dreamt) / DREAMS).saturating_sub(world.dreamt)
@@ -375,9 +377,15 @@ fn to_dream(world: &World) -> u64 {
 
 /// Asks the rooms that are due what would change for good if some byte were low (dreams.rs).
 fn dream(pool: &Pool, rules: &Arc<Rules>, log: &Reader, run: &Arc<RwLock<Run>>, dice: &mut Dice) -> Result<()> {
+    let (threads, began) = (pool.len(), Instant::now());
+    let told;
     let asked: Vec<(Point, u64, Vec<Id>, i64)> = {
         let world = &run.read().expect("a thread died").world;
         let pieces = to_dream(world) / A_PIECE;
+        told = (pieces, dreams::due(&world.dreams, &world.archive.played).len());
+        if std::env::var_os("SAVE_UP").is_some() && pieces < threads as u64 {
+            return Ok(());
+        }
         dreams::due(&world.dreams, &world.archive.played).into_iter().take(pieces as usize).map(|room| {
             let saves: Vec<Id> = world.archive.saves().filter(|(_, save)| save.place.room() == Some(room)).map(|(id, _)| id).collect();
             (room, world.archive.played[&room], saves, dice.throw() as i64)
@@ -386,6 +394,7 @@ fn dream(pool: &Pool, rules: &Arc<Rules>, log: &Reader, run: &Arc<RwLock<Run>>, 
     if asked.is_empty() {
         return Ok(());
     }
+    let count = asked.len();
     let (log, rules, shared) = (log.clone(), rules.clone(), run.clone());
     let known = {
         let world = &run.read().expect("a thread died").world;
@@ -394,11 +403,15 @@ fn dream(pool: &Pool, rules: &Arc<Rules>, log: &Reader, run: &Arc<RwLock<Run>>, 
         (world.tally.lasting(), most)
     };
     let dreams: Vec<Dream> = pool.map(asked, move |player, (room, played, saves, seed)| {
+        let began = Instant::now();
         let states = saves.iter().map(|&id| player.state(&log, id)).collect::<Result<_>>()?;
         let run = shared.read().expect("a thread died");
         let known = dreams::Learned { known: &run.world.known, lasting: &known.0, most: &known.1 };
-        Ok(dreams::ask(&mut player.console, &rules, known, &dreams::Asked { room: *room, played: *played, states }, A_PIECE, *seed))
+        let dream = dreams::ask(&mut player.console, &rules, known, &dreams::Asked { room: *room, played: *played, states }, A_PIECE, *seed);
+        BUSY.fetch_add(began.elapsed().as_millis() as u64, std::sync::atomic::Ordering::Relaxed);
+        Ok(dream)
     })?;
+    eprintln!("DREAM pieces {} due {} asked {count} wall_ms {} busy_ms {} dreamt {}", told.0, told.1, began.elapsed().as_millis(), BUSY.swap(0, std::sync::atomic::Ordering::Relaxed), dreams.iter().map(|d| d.frames).sum::<u64>());
     run.write().expect("a thread died").note(Record::Dreamt(dreams))
 }
 
