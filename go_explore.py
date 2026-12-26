@@ -518,7 +518,7 @@ def player_noted(connection, run):
     """{PLAYER_NOTES: as run noted it}: its saves are placed by them."""
     noted = json.loads((facts.run_row(connection, run) or {}).get("settings") or "{}")
     if "player_bytes" not in noted:
-        raise SystemExit(f"run {run} {facts.OLDER}")
+        raise SystemExit(f"run {run} {keep.OLDER}")
     return {name: noted[name] for name in PLAYER} | {"conventions": noted.get("conventions")}
 
 
