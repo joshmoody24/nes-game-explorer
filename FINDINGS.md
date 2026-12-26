@@ -14797,7 +14797,7 @@ Read: main since Dec 25, 13:23 (first tidying's last mends, the goal explorer's 
 - **Dreams cost more than their frames:** 16 fresh seeds each, equal frames played: median 14 with dreams, 17 without (p 0.004). They named 1 to 7 bosses within the first 27 squares, all false. Guess, untested: each false name splits places by a junk number. Later, at real bosses, dreams are what wins.
 - Choosing from fresher weights, and nobody thrown out at a relearn, looked better on seeds 1-8 and weren't on 9-24.
 
-## Small goals lead both-boss saves to both statues, on two seeds (noted Dec 26, 06:14; tag: repeated, but every run starts from one copy of W1 after both kills; ~/metroid-work/few-goals/MARKS.md)
+## Small goals lead both-boss saves to both statues, on two seeds (noted Dec 26, 06:14; tag: seen on two seeds, not yet repeated by its marks: seed 1 was a no on older code, seed 2 was cut short; every run starts from one copy of W1 after both kills, and the goals' answers, dreamt beforehand by the same code, were put in by hand before the first chunk; ~/metroid-work/few-goals/MARKS.md)
 - Both statues raised in one save: seed 2 92 saves by 250M frames (cut short there by a fault of our script; the marks asked for 400M), seed 3 4,747 by 483M. Without goals: 0 at 530M and 550M (seeds 1, 2), seed 3 still playing (0 at 304M). Goals aimed at two wrong rooms: 0 at 514M, though 8,920 of its both-boss saves also left the Lair.
 - Seed 1 (0 at 572M) was played before the goal's turns were shared evenly between sets of wins: its both-boss saves had got 0.3% of them.
 - 8 of seed 2's 92 were played from the start's file by their buttons alone: all raise both. All 92 come from one save. She had died on the way and came back with 30 energy and her 79 missiles.
@@ -14809,3 +14809,10 @@ Read: main since Dec 25, 13:23 (first tidying's last mends, the goal explorer's 
 - **Same seed after it:** 12 names, 14,584 places. Not a clean pair: this one played with `--odd-tries`, the first without. False names with only 2 or 3 values mostly stay; they split little.
 - **Doubts:** (1) "twice" and "1 of 100" are typed numbers, set after looking at W1. (2) "A health comes back only whole" is false for what heals bit by bit, like the barriers before Mother Brain. A rule without typed numbers is being weighed against it.
 - **The run's file:** 7.1 GB a billion frames became 1.7, by packing whole records and each state against an earlier one of its line.
+
+## Audit (Dec 26, 07:00)
+1. **"1,493 both-boss saves in Tourian" says little about getting through it** (told to Josh so): the count doesn't ask whether they live 3 s later. Of 300 doubles read from their states, all beside the statues: none has Ice, middle energy 3, middle missiles 0, 140 alive 3 s later. Tourian's first door takes 10 missiles. The entry above was tagged "repeated" too soon: mended.
+2. **R1, the first whole Rust run, ends at 10,000M frames, just where W1 got its first double (9,861M), and has no goals.** It can show that Rust kills bosses, not that it equals Python (one seed, several changes).
+3. **"Rust explores as far" is shown for 20M frames without dreams.** With dreams 14 against 17. The rule against false names in R1 has two typed numbers and was made after looking at W1.
+Landing: no tag `python-final` yet; tag few-goals and count-up too; lost: viewer, goals, learned moves. **Overlooked by all: nobody works on bringing Ice, energy and missiles to Tourian.**
+Acting on: tag mended; seed 2's fourth go and three jobs that test tests cancelled; R1 goes on past 10,000M; goals ported to Rust next, played from W1's doubles, with every arrival counted, kept or not.
