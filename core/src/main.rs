@@ -34,6 +34,9 @@ enum Does {
         /// A new run only: a quarter of its tries hold one button, a quarter draw every button at even odds
         #[arg(long)]
         odd_tries: bool,
+        /// A new run only: lend wins, and go where they do something new
+        #[arg(long)]
+        goals: bool,
         /// A new run only: live saves at most
         #[arg(long, default_value_t = 1_000_000)]
         saves: usize,
@@ -46,9 +49,6 @@ enum Does {
         threads: usize,
         #[arg(long, default_value_t = 0)]
         seed: i64,
-        /// Lend wins, and go where they do something new (under test)
-        #[arg(long)]
-        goals: bool,
     },
     /// How far a run got.
     Show {
@@ -150,17 +150,17 @@ struct Stored {
 
 fn main() -> Result<()> {
     match Command::parse().does {
-        Does::Play { stored: Stored { known, run }, from, odd_tries, saves, frames, minutes, threads, seed, goals } => {
+        Does::Play { stored: Stored { known, run }, from, odd_tries, goals, saves, frames, minutes, threads, seed } => {
             let game = known.game()?;
             let made = known.made(&game, from.as_deref())?;
             if !run.exists() {
                 let player = if game.position.is_none() { Some(known.player(&game, &made)?) } else { None };
-                let begun = run::begin(&run, &game.settings(player, odd_tries, saves).to_string(), &made, from.as_deref())?;
+                let begun = run::begin(&run, &game.settings(player, odd_tries, goals, saves).to_string(), &made, from.as_deref())?;
                 if from.is_some() {
                     println!("{begun} saves to begin from; those that another at their place makes unnecessary don't stay, by what their file says is worth holding");
                 }
             }
-            run::go_on(&run, &made, &Limits { frames, time: Duration::from_secs_f64(minutes * 60.0), threads, seed, goals })?;
+            run::go_on(&run, &made, &Limits { frames, time: Duration::from_secs_f64(minutes * 60.0), threads, seed })?;
         }
         Does::Show { stored: Stored { known, run } } => {
             let game = known.game()?;

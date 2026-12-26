@@ -21,6 +21,8 @@ alive = { any = [
 [milestones]
 "kraid killed" = { not = { byte = [0x107b, 0, 0x83] } }
 "ridley killed" = { not = { byte = [0x107c, 0, 0x83] } }
+"both killed in one save" = { all = [{ not = { byte = [0x107b, 0, 0x83] } }, { not = { byte = [0x107c, 0, 0x83] } }] }
+"both statues raised" = { all = [{ byte = [0x107b, 0x80, 0x80] }, { byte = [0x107c, 0x80, 0x80] }] }
 
 # For people only (explorer show): what a save has, and how much.
 [has]

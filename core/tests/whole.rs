@@ -29,7 +29,7 @@ fn tiny() -> Game {
 }
 
 fn settings() -> String {
-    tiny().settings(Some(Player { bytes: vec![771, 772], scrolled: [true, false] }), true, 400).to_string()
+    tiny().settings(Some(Player { bytes: vec![771, 772], scrolled: [true, false] }), true, true, 400).to_string()
 }
 
 fn new_run(name: &str) -> PathBuf {
@@ -129,7 +129,7 @@ fn a_boss_out_of_reach_is_named_and_no_other_byte_that_falls() {
 }
 
 fn limits(frames: u64, threads: usize) -> Limits {
-    Limits { frames, time: Duration::from_secs(600), threads, seed: 5, goals: true }
+    Limits { frames, time: Duration::from_secs(600), threads, seed: 5 }
 }
 
 #[test]
@@ -205,6 +205,20 @@ fn a_try_comes_to_no_room_once_the_game_is_over() {
     };
     assert!(most_rooms(Sign::never()) > Some(1));
     assert_eq!(most_rooms(Sign::always()), Some(1), "only its start's");
+}
+
+#[test]
+fn goals_are_a_setting_of_the_run_whoever_goes_on_with_it() {
+    for goals in [true, false] {
+        let mut settings: serde_json::Value = serde_json::from_str(&settings()).unwrap();
+        settings["goals"] = goals.into();
+        let path = run_by(&format!("goals-{goals}"), &settings.to_string());
+        go_on(&path, &game(), &limits(1_000_000, 4)).unwrap();
+        let world = go_on(&path, &game(), &limits(3_000_000, 4)).unwrap();
+        assert_eq!(!world.lendings.is_empty(), goals);
+        assert!(goals || world.goals.is_empty() && world.tries_for_goals == 0);
+        std::fs::remove_file(path).unwrap();
+    }
 }
 
 #[test]
@@ -386,12 +400,12 @@ fn a_file_that_cannot_grow_keeps_what_is_whole() {
 /// A run's live saves and what it has learnt, as another begins with them.
 fn handed_over(world: &World, log: &Reader) -> (Learnt, Vec<Start>) {
     let mut packer = Packer::new(&log.first().unwrap()).unwrap();
-    let World { tally, pickups, evidence, dreams, archive, made, .. } = world.clone();
+    let World { tally, pickups, evidence, archive, made, .. } = world.clone();
     let starts = archive.saves().map(|(id, save)| {
         let state = packer.unpack(log, &log.save(id).unwrap().state).unwrap();
         Start { name: id.0.to_string(), state, position: Some(save.position), held: Vec::new(), length: save.visit.length }
     }).collect();
-    let dreams = dreams.into_iter().map(|dream| Dream { played: 0, ..dream }).collect();
+    let dreams = world.standing_dreams().into_iter().map(|dream| Dream { played: 0, ..dream }).collect();
     (Learnt { tally, pickups, evidence, dreams, made: made - archive.len() as u64 }, starts)
 }
 
@@ -410,7 +424,7 @@ fn a_run_begun_from_anothers_saves_knows_what_that_had_learnt_and_goes_on() {
     assert!(before.archive.hoard.items().count() > 0);
     assert_eq!(begun.archive.hoard, before.worth_holding(&before.evidence));
     assert!(begun.tally == before.tally && begun.pickups == before.pickups, "what it had seen");
-    assert_eq!((&begun.bosses, begun.frames), (&before.bosses, 0));
+    assert_eq!((&begun.bosses, begun.frames), (&before.standing_bosses(), 0));
     assert!(learnt.made < begun.made && begun.made <= before.made); // a given save that another makes unnecessary isn't counted again
     // Where each stands is asked of the new run: a boss named since the old one kept it can have made its place another.
     let (hoard, mut given) = (&begun.archive.hoard, 0);

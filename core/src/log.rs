@@ -48,6 +48,8 @@ pub struct Packed {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Tried {
     pub start: Id,
+    /// Its start was drawn from those who go toward a goal
+    pub for_a_goal: bool,
     pub frames: u64,
     pub died: bool,
     pub anchors: Vec<(u32, Option<Point>)>,

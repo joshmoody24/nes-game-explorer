@@ -61,11 +61,12 @@ impl Game {
     }
 
     /// What a new run of it goes by all its life (run::Settings), as its file keeps it. The numbers are the same for every game.
-    pub fn settings(&self, player: Option<Player>, odd_tries: bool, saves: usize) -> Value {
+    pub fn settings(&self, player: Option<Player>, odd_tries: bool, goals: bool, saves: usize) -> Value {
         let Player { bytes, scrolled } = player.unwrap_or_default();
         json!({
             "start": self.start,
             "budget": saves,
+            "goals": goals,
             "rules": {
                 "presses": random_presses(),
                 "odd_tries": odd_tries,
