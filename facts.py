@@ -79,6 +79,7 @@ from pathlib import Path
 import numpy as np
 
 import hoard
+import keep
 import packed
 from dreamt import Dream
 from places import BEATEN
@@ -512,6 +513,15 @@ def keep_rules(connection, run):
     if "keep_rule" not in {column[1] for column in connection.execute("PRAGMA table_info(chunk_codes)")}:
         return {}
     return dict(connection.execute("SELECT chunk, keep_rule FROM chunk_codes WHERE run = ? AND keep_rule IS NOT NULL", (run,)))
+
+
+OLDER = "is from before Dec 24, 2026: e0ca1d73 is the last commit on main that opens it. The starts cut from it (known_starts.py) were written anew and open here"
+
+
+def refuse_older(connection, run):
+    """Refuses a run some of whose saves were kept by another rule than this code's: replayed by this one it would lose saves the run kept."""
+    if {policy(connection, run).get("keep_rule"), *keep_rules(connection, run).values()} != {keep.RULE}:
+        raise SystemExit(f"run {run} {OLDER}")
 
 
 def parent_run(connection, run):

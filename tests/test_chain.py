@@ -12,11 +12,7 @@ import explorers
 import go_explore
 import facts
 import hoard
-import keep
-import starts
-from archive import Archive
 from finds import Taken
-from states import Store
 
 
 def kept_save(index, step, memory):
@@ -482,45 +478,8 @@ def test_a_run_pinned_before_the_dec_18_choice_cleanup_resumes_with_the_deleted_
     go_explore.pin_policy(connection, run, policy)
 
 
-# What a policy pinned before Dec 20 named of the learned value, all off.
-VALUE_ERA = {"value_shuffled": False, "value_few": 0, "monotone_prior": False, "find_weights": False, "value_narrow": False,
-             "value_full": False, "value_slim": False, "acquisition_finds": False}
-
-
-@pytest.mark.parametrize("value_off, prefer_young, refused", [(False, False, "learned value"), (False, True, "learned value"),
-                                                              (True, False, "--prefer-young off"), (True, True, None)])
-def test_a_run_that_chose_by_the_learned_value_is_refused(tmp_path, value_off, prefer_young, refused):
-    connection = facts.connect(tmp_path / "facts.sqlite")
-    run = facts.new_run(connection, "test")
-    policy = all_off()
-    facts.update_run(connection, run, policy=json.dumps(go_explore.as_noted(policy) | VALUE_ERA | {"value_off": value_off, "prefer_young": prefer_young}))
-    if refused is None:
-        go_explore.pin_policy(connection, run, policy)
-        return
-    with pytest.raises(SystemExit, match=refused):
-        go_explore.pin_policy(connection, run, policy)
-
-
-def test_a_run_whose_list_left_items_out_is_refused_wherever_its_saves_would_be_read(tmp_path):
-    """--gear-items marked entries "~": read as items like any other, a fork's first sightings would come out otherwise."""
-    connection = facts.connect(tmp_path / "facts.sqlite")
-    run = facts.new_run(connection, "GC1")
-    facts.update_run(connection, run, policy=json.dumps(go_explore.as_noted(all_off()) | {"gear_items": True}))
-    with connection:
-        facts.append(connection, "saves", {"run": [run], "row": [0], "place": ["('scroll', 0, 0, 0, 0)"], "inherits": [0]})
-        facts.append(connection, "hoardings", {"run": [run], "id": [0], "at_frames": [0], "list": ["263,4216&1,4231&2~"], "chunk": [0]})
-    starts.write(connection, run, Archive(states=Store(connection), run=run, hoard_list="263,4216&1,4231&2~"), tmp_path / "start.sqlite")
-    for read in (lambda: go_explore.check_policy(connection, run, all_off()), lambda: go_explore.resumed(connection, run, fork=run + 1),
-                 lambda: go_explore.imported(connection, None, None, go_explore.new_archive(connection, run + 1, all_off()), run),
-                 lambda: starts.opened(tmp_path / "start.sqlite", facts.connect(tmp_path / "fork.sqlite"))):
-        with pytest.raises(SystemExit, match="gear-items"):
-            read()
-    assert hoard.entries("263,4216&1,4231&2~") == ["263", "4216&1", "4231&2"]  # its facts are still read (viewer)
-
-
-@pytest.mark.parametrize("rule", ["healthiest of nested items, one per line of progress", "healthiest of nested items, progress before supplies"])
-def test_a_run_kept_by_fight_progress_is_refused_wherever_its_saves_would_be_read(tmp_path, rule):
-    """F2 and F3 (Dec 20): kept by another rule, or their hoard list read as bytes, their saves would come out wrong."""
+@pytest.mark.parametrize("rule", ["healthiest of nested items", "healthiest of nested items, progress before supplies"])
+def test_a_run_kept_by_another_rule_is_refused_wherever_its_saves_would_be_read(tmp_path, rule):
     connection = facts.connect(tmp_path / "facts.sqlite")
     run = facts.new_run(connection, "test")
     facts.update_run(connection, run, policy=json.dumps(go_explore.as_noted(all_off()) | {"keep_rule": rule}))
@@ -531,7 +490,7 @@ def test_a_run_kept_by_fight_progress_is_refused_wherever_its_saves_would_be_rea
              "a resume or fork": lambda: go_explore.resumed(connection, run, fork=run + 1),
              "an import": lambda: go_explore.imported(connection, None, None, go_explore.new_archive(connection, run + 1, all_off()), run)}
     for read in reads.values():
-        with pytest.raises(SystemExit, match="fight-progress"):
+        with pytest.raises(SystemExit, match="e0ca1d73 is the last commit"):
             read()
 
 
@@ -579,15 +538,12 @@ def test_once_an_option_is_the_behaviour_only_runs_that_had_it_go_on(tmp_path, m
 
 
 @pytest.mark.parametrize("option", sorted(go_explore.BUILT_IN))
-def test_a_run_that_never_named_an_option_now_the_behaviour_goes_on_only_if_policies_didnt_name_it_then(tmp_path, option):
+def test_a_run_that_never_named_an_option_now_the_behaviour_is_refused(tmp_path, option):
     connection = facts.connect(tmp_path / "facts.sqlite")
     run = facts.new_run(connection, "test")
     facts.update_run(connection, run, policy=json.dumps({k: v for k, v in go_explore.as_noted(all_off()).items() if k != option}))
-    if option in go_explore.BUILT_IN_UNNAMED:
+    with pytest.raises(SystemExit, match=f"--{option.replace('_', '-')} off, which this code no longer has"):
         go_explore.pin_policy(connection, run, all_off())
-    else:
-        with pytest.raises(SystemExit, match=f"--{option.replace('_', '-')} off, which this code no longer has"):
-            go_explore.pin_policy(connection, run, all_off())
 
 
 @pytest.mark.parametrize("option", NEWER)
@@ -620,36 +576,9 @@ def test_a_run_resumes_after_an_option_is_built_in_only_if_it_had_it_on(tmp_path
         go_explore.pin_policy(connection, run, policy)
 
 
-def test_a_run_kept_by_the_rule_before_higher_counters_goes_on_only_as_a_fork(tmp_path):
-    connection = facts.connect(tmp_path / "facts.sqlite")
-    run = facts.new_run(connection, "P4")
-    facts.update_run(connection, run, policy=json.dumps(go_explore.as_noted(all_off()) | {"keep_rule": keep.NESTED_ITEMS}))
-    with pytest.raises(SystemExit, match="another rule"):
-        go_explore.pin_policy(connection, run, all_off())
-    assert keep.rule_of(facts.policy(connection, run)) == keep.NESTED_ITEMS  # what replays it, for a fork too
-
-
-@pytest.mark.parametrize("noted, refusal", [({}, "every save none beats"), ({"one_per_place": False, "records": True}, "every save none beats"),
-                                            ({"one_per_place": True, "records": False}, "--one-per-place on"),
-                                            ({"one_per_place": True, "records": True}, "every save none beats")])
-def test_a_run_pinned_before_the_dec_19_keep_rule_is_refused_before_its_replay(tmp_path, noted, refusal):
-    """Runs before Dec 19 kept every unbeaten save, and record saves: only their own code replays them (Josh, Dec 21). OR3
-    kept a place's healthiest save (one_per_place, no records): it still replays (keep.rule_of), but no chunk goes on."""
-    connection = facts.connect(tmp_path / "facts.sqlite")
-    run = facts.new_run(connection, "test")
-    policy = go_explore.policy_of(go_explore.parse_arguments(["test"])[0])
-    old = {k: v for k, v in go_explore.as_noted(policy).items() if k != "keep_rule"} | noted
-    facts.update_run(connection, run, policy=json.dumps(old))
-    with pytest.raises(SystemExit, match=refusal):
-        go_explore.check_policy(connection, run, policy)
-    facts.update_run(connection, run, policy=None)
-    go_explore.pin_policy(connection, run, policy)
-    go_explore.pin_policy(connection, run, policy)
-
-
 @pytest.mark.parametrize("deleted, off, on", [
     *((name, False, True) for name in ("moving_records", "rarity_scorecard", "pair_fresh", "thin_interior", "place_tries", "goals")),
-    ("pair_power", None, 2.0), ("keep_by", "productive", "health")])
+    ("pair_power", None, 2.0)])
 def test_a_run_pinned_with_a_deleted_option_on_is_refused_by_name(tmp_path, deleted, off, on):
     connection = facts.connect(tmp_path / "facts.sqlite")
     run = facts.new_run(connection, "test")
@@ -659,17 +588,6 @@ def test_a_run_pinned_with_a_deleted_option_on_is_refused_by_name(tmp_path, dele
     facts.update_run(connection, run, policy=json.dumps(go_explore.as_noted(policy) | {deleted: on}))
     with pytest.raises(SystemExit, match=f"--{deleted.replace('_', '-')} on, which this code no longer has"):
         go_explore.pin_policy(connection, run, policy)
-
-
-def test_an_import_keeps_saves_by_the_runs_rule(tmp_path):
-    """A replay keeps saves by the policy's rule (replay.replayed). An import (go_explore.imported) offered its saves by the
-    default rule before the run's rule was set, and diverged (F2's import, Dec 20)."""
-    connection = facts.connect(tmp_path / "facts.sqlite")
-    run = facts.new_run(connection, "a run")
-    policy = dataclasses.replace(all_off(), keep_rule=keep.HEALTHIEST)
-    go_explore.pin_policy(connection, run, policy)
-    archive = go_explore.new_archive(connection, run, policy)
-    assert archive.keep_rule == keep.HEALTHIEST
 
 
 def test_a_game_paused_by_select_is_soon_seen_as_played():

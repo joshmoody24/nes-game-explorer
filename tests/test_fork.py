@@ -12,7 +12,7 @@ import keep
 FLAGS = ["--keep-saves", "10000000", "--item-age", "--proven-stays"]
 # P4's policy (Dec 23), with the options deleted since.
 P4 = {"borrow_habits": False, "even_draw": False, "freeze_items": True, "gear_items": False, "item_age": True, "judge_moments": True,
-      "keep_by": "productive", "keep_rule": keep.NESTED_ITEMS, "keep_saves": 10_000_000, "pair_fresh": False, "pair_power": None,
+      "keep_rule": keep.RULE, "keep_saves": 10_000_000, "pair_fresh": False, "pair_power": None,
       "place_grain": 1.0, "place_tries": False, "plain_tries": False, "prefer_young": True, "proven_stays": True, "refill_prior": False,
       "thin_interior": False, "value_off": True}
 
@@ -27,12 +27,11 @@ def source(tmp_path):
     return connection
 
 
-def test_a_run_of_older_code_forks_onto_todays_rule(source, tmp_path):
+def test_a_run_of_older_code_forks_onto_todays_options(source, tmp_path):
     changed = fork.fork(source, 1, tmp_path / "fork.sqlite", "P5", "keeps its boss kills", FLAGS)
-    assert changed["keep_rule"] == (keep.NESTED_ITEMS, keep.RULE)
+    assert "keep_rule" not in changed and changed["dream"] == (None, False)
     forked = facts.connect(tmp_path / "fork.sqlite")
     go_explore.check_policy(forked, 1, go_explore.policy_of(go_explore.parse_arguments(["P5", *FLAGS])[0]))
-    assert facts.keep_rules(forked, 1) == {0: keep.NESTED_ITEMS, 1: keep.NESTED_ITEMS}
     row = facts.run_row(forked, 1)
     was = json.loads(row["settings"])["forked from"]
     assert (row["name"], row["ended_at"], row["outcome"]) == ("P5", None, None)

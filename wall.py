@@ -208,7 +208,7 @@ def look(path, run, group, goal="", steps=None, options=(), supplies_named=(), t
     (keeping and tries, as a fork with them would). supplies_named: bytes to count as the proven supplies."""
     began, path = time.time(), str(Path(path).expanduser().resolve())
     connection = facts_at(path)
-    settings, rule, proven, notes = as_the_run_plays(connection, run, options, supplies_named)
+    settings, proven, notes = as_the_run_plays(connection, run, options, supplies_named)
     question = Question(path, run, settings, tuple(proven), group, goal or "", tuple((steps or {}).items()))
     rows = [row for row, in connection.execute("SELECT row FROM states WHERE run = ? ORDER BY row", (run,))]
     with workers.pool(cores) as pool:
@@ -223,8 +223,8 @@ def look(path, run, group, goal="", steps=None, options=(), supplies_named=(), t
     ground = live.places_of_the_as_good()
     told = {arm: [counted(t, live, ground) for t in done] for arm, done in outcomes.items()}
     own = "odd" if getattr(settings, "odd_tries", False) else "own"
-    arrivals = kept_of([t for arm in ("own", "odd") for t in told[arm]], live, rule)
-    result = {"facts": path, "run": run, "group": group, "goal": goal or GROUND, "notes": notes, "keep rule": rule, "played as": own,
+    arrivals = kept_of([t for arm in ("own", "odd") for t in told[arm]], live)
+    result = {"facts": path, "run": run, "group": group, "goal": goal or GROUND, "notes": notes, "keep rule": keep.RULE, "played as": own,
               "live saves": len(rows), "saves": len(saves), "rooms": rooms_of(saves), "left alone": dict(alone),
               "share": share_of(connection, run, live.rows[live.group]), "buttons": buttons_of(saves, passers_styles(connection, run, live)),
               "supplies": live.supplies_told(proven, settings.hoard_list), "amounts": amounts,
@@ -237,7 +237,7 @@ def look(path, run, group, goal="", steps=None, options=(), supplies_named=(), t
 
 
 def as_the_run_plays(connection, run, options, supplies_named):
-    """(the settings of the run's tries with its latest hoard list, its keep rule, its proven supplies' bytes, what to know about these)."""
+    """(the settings of the run's tries with its latest hoard list, its proven supplies' bytes, what to know about these)."""
     policy, notes = facts.policy(connection, run), []
     known = known_options()
     if missing := sorted(name for name, on in policy.items() if on is True and name not in known):
@@ -266,8 +266,7 @@ def as_the_run_plays(connection, run, options, supplies_named):
     if getattr(args, "dream", False):  # an older checkout (--code) never dreams
         import dreamt
         settings = dataclasses.replace(settings, bosses=dreamt.bosses(facts.dreams(connection, run)))
-    rule = go_explore.policy_of(args).keep_rule if options else last_rule(connection, run, policy)
-    return settings, rule, sorted(map(int, supplies_named)) or sorted(here | before), notes
+    return settings, sorted(map(int, supplies_named)) or sorted(here | before), notes
 
 
 def known_options():
@@ -292,11 +291,6 @@ def proven_before(connection, run):
     energy so (FINDINGS Dec 23)."""
     parent = facts.parent_run(connection, run)
     return set() if parent is None else proven_in(connection, parent) | proven_before(connection, parent)
-
-
-def last_rule(connection, run, policy):
-    noted = facts.keep_rules(connection, run)
-    return keep.rule_of(policy | ({"keep_rule": noted[max(noted)]} if noted else {}))
 
 
 class Living:
@@ -377,9 +371,9 @@ def counted(t, live, ground):
     return Counted(t.passed | ({GROUND} if fresh else set()), t.blocks, t.lowest, t.pressed, t.died, [(p, v) for p, v, at_goal, _ in finds if at_goal], fresh)
 
 
-def kept_of(tries, live, rule):
-    """For the goal and for new ground: how many tries arrived, how many of them with a find the rule would keep, and who beats the rest by what."""
-    winner = functools.cache(lambda place, visit: beaten_by(rule, visit, live.visits(place), live.hoard_list))
+def kept_of(tries, live):
+    """For the goal and for new ground: how many tries arrived, how many of them with a find the keep rule would keep, and who beats the rest by what."""
+    winner = functools.cache(lambda place, visit: beaten_by(visit, live.visits(place), live.hoard_list))
     told = {}
     for name, finds_of in ((GOAL, lambda t: t.at_goal), (GROUND, lambda t: t.on_new_ground)):
         arrived = [[winner(place, visit) for place, visit in finds_of(t)] for t in tries if finds_of(t)]
@@ -389,11 +383,11 @@ def kept_of(tries, live, rule):
     return told
 
 
-def beaten_by(rule, visit, visits, hoard_list):
+def beaten_by(visit, visits, hoard_list):
     """Why the keep rule turns visit away from a place where visits live, or None: it is kept."""
-    if not keep.contest(rule, visit, visits, hoard_list)[0]:
+    if not keep.contest(visit, visits, hoard_list)[0]:
         return None
-    alone = [old for old in visits if keep.contest(rule, visit, [old], hoard_list)[0]]
+    alone = [old for old in visits if keep.contest(visit, [old], hoard_list)[0]]
     return why_beaten(visit, alone[0], hoard_list) if alone else "several there together"
 
 

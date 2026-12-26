@@ -100,17 +100,17 @@ import os, numpy as np, contingency, game
 from emulator import Emulator
 emulator = Emulator(os.environ["QUICKNES_CORE"], game.current().rom)
 start = game.current().start_game(emulator)
-print([find(emulator, start, np.random.default_rng(0), True) for find in (contingency.player_bytes, contingency.player_bytes_before_push)])
+print(contingency.player_bytes(emulator, start, np.random.default_rng(0), True))
 """
 
 
-@pytest.mark.parametrize("name, today, before", [("metroid", [782, 781], [782, 781]), ("zelda", [112, 132], [591, 132]), ("smb", [134, 206], [134, 2])])
-def test_what_new_runs_go_by_and_what_the_runs_before_went_by(name, today, before):
-    """before: the stored runs' saves are placed by these. today: what each game itself keeps the player's position in."""
+@pytest.mark.parametrize("name, today", [("metroid", [782, 781]), ("zelda", [112, 132]), ("smb", [134, 206])])
+def test_what_new_runs_go_by(name, today):
+    """today: what each game itself keeps the player's position in."""
     if not os.path.exists(game.load(name).rom):
         pytest.skip(f"no ROM for {name}")
     said = subprocess.run([sys.executable, "-c", FIND], env=os.environ | {"EXPLORER_GAME": name}, capture_output=True, text=True, check=True).stdout
-    assert json.loads(said) == [today, before]
+    assert json.loads(said) == today
 
 
 NOTED = {"player_bytes": "7,9", "player_x_scrolled": True, "player_y_screen": True, "conventions": "x measured, y default"}
@@ -118,20 +118,25 @@ NOTED = {"player_bytes": "7,9", "player_x_scrolled": True, "player_y_screen": Tr
 
 @pytest.fixture
 def sees(monkeypatch):
-    """What a run goes by, where today's way would find 1 and 2 and the way of old 3 and 4."""
+    """What a run goes by, where a new run's way would find nothing."""
     monkeypatch.setattr(go_explore, "varied_saves", lambda *_: [])
     monkeypatch.setattr(go_explore, "x_is_scrolled", lambda *_: (False, False)), monkeypatch.setattr(go_explore, "y_is_scrolled", lambda *_: (False, False))
-    monkeypatch.setattr(go_explore, "player_bytes_before_push", lambda *_: [3, 4])
     return lambda connection, run: go_explore.player_of_run(connection, run, None, None, Settings())
 
 
-@pytest.mark.parametrize("noted, player_bytes", [(NOTED, "7,9"), (NOTED | {"player_bytes": ""}, ""), ({"flags": []}, "3,4"), (None, "3,4")])
-def test_a_run_goes_on_by_the_bytes_it_noted_and_one_that_noted_none_by_the_old_way(tmp_path, sees, noted, player_bytes):
+@pytest.mark.parametrize("noted, player_bytes", [(NOTED, "7,9"), (NOTED | {"player_bytes": ""}, "")])
+def test_a_run_goes_on_by_the_bytes_it_noted(tmp_path, sees, noted, player_bytes):
     connection = facts.connect(tmp_path / "facts.sqlite")
     settings, conventions = sees(connection, facts.new_run(connection, "a run", settings=noted))
     assert settings.player_bytes == player_bytes
-    if noted and "player_bytes" in noted:
-        assert settings.player_x_scrolled and settings.player_y_screen and conventions == NOTED["conventions"]
+    assert settings.player_x_scrolled and settings.player_y_screen and conventions == NOTED["conventions"]
+
+
+@pytest.mark.parametrize("noted", [{"flags": []}, None])
+def test_a_run_that_noted_no_player_bytes_is_refused(tmp_path, sees, noted):
+    connection = facts.connect(tmp_path / "facts.sqlite")
+    with pytest.raises(SystemExit, match="e0ca1d73 is the last commit"):
+        sees(connection, facts.new_run(connection, "a run", settings=noted))
 
 
 def test_a_fork_in_a_file_of_its_own_goes_by_the_bytes_of_its_run(tmp_path, sees):
@@ -145,7 +150,7 @@ def test_a_fork_in_a_file_of_its_own_goes_by_the_bytes_of_its_run(tmp_path, sees
 
 @pytest.mark.skipif(not os.path.exists(game.current().rom), reason="no ROM")
 def test_every_way_into_a_run_goes_by_its_own_bytes(tmp_path, monkeypatch):
-    """A new run finds them; its next chunk, a fork beside it and wall.py take what it noted, or the old way's where it noted none."""
+    """A new run finds them; its next chunk, a fork beside it and wall.py take what it noted."""
     file = str(tmp_path / "facts.sqlite")
     connection = facts.connect(file)
 
@@ -156,12 +161,11 @@ def test_every_way_into_a_run_goes_by_its_own_bytes(tmp_path, monkeypatch):
             go_explore.explore_chunk(explorer, args, run_dir)
         return explorer.settings.player_bytes
 
-    monkeypatch.setattr(contingency, "followers", lambda emulator, state, listed: np.arange(1, len(listed) + 1))  # today's way picks other bytes than the old
-    monkeypatch.setattr(go_explore, "player_bytes_before_push", lambda *_: [31, 32])
+    monkeypatch.setattr(contingency, "followers", lambda emulator, state, listed: np.arange(1, len(listed) + 1))  # other bytes than the game's own
     try:
         found = bytes_of()
-        assert found not in ("31,32", "782,781")
-        for noted, expected in ((None, found), ({"flags": []}, "31,32")):
+        assert found != "782,781"
+        for noted, expected in ((None, found), (NOTED, "7,9")):
             if noted:
                 facts.update_run(connection, 1, settings=noted)
             assert wall.as_the_run_plays(connection, 1, [], set())[0].player_bytes == expected

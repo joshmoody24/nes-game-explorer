@@ -1,6 +1,5 @@
 """A start (starts.py) is the run's archive as it stood, and goes on as the run's own facts do."""
 import contextlib
-import dataclasses
 import importlib.util
 import io
 import os
@@ -17,9 +16,7 @@ import pytest
 import zstandard
 
 import facts
-import fork
 import go_explore
-import keep
 import replay
 import starts
 import steps
@@ -69,27 +66,6 @@ def test_a_start_is_the_archive_the_facts_replay_to(run, tmp_path, moment):
     assert mine.keys() == theirs.keys() and mine["steps"] == theirs["steps"]
     assert all(np.array_equal(mine[name], theirs[name]) for name in ("origin", "up", "down", "small", "cleared"))
     assert all(np.array_equal(mine["away"][room], held) for room, held in theirs["away"].items())
-    states.use(None)
-
-
-@pytest.mark.slow
-def test_a_start_of_a_fork_under_another_keep_rule_replays_each_chunk_by_the_rule_it_ran_by(run, tmp_path, monkeypatch):
-    source, run = run
-    file, policy_of = tmp_path / "fork.sqlite", go_explore.policy_of
-    monkeypatch.setattr(go_explore, "policy_of", lambda args: dataclasses.replace(policy_of(args), keep_rule=keep.HEALTHIEST))
-    fork.fork(facts.reader(source.with_name("first-chunk.sqlite")), run, file, "test-starts", "test", [])
-    by_the_rule = "import keep, runpy; keep.RULE = keep.HEALTHIEST; runpy.run_path('go_explore.py', run_name='__main__')"
-    subprocess.run(["python", "-u", "-c", by_the_rule, "test-starts", "--minutes", "3", "--segments", "300", "--workers", "2", "--facts", str(file),
-                    "--seed", "2", "--resume", "1", "--chunk", "1"], check=True, capture_output=True)
-    connection = facts.connect(file)
-    assert facts.keep_rules(connection, run) == {0: keep.RULE, 1: keep.HEALTHIEST}
-    states.use(connection)
-    archive = replay.replayed(connection, run)
-    starts.extract(file, run, facts.frames_so_far(connection, run), tmp_path / "start.sqlite", processes=2)
-    with contextlib.closing(facts.connect(tmp_path / "start.sqlite")) as start:
-        assert facts.keep_rules(start, run) == facts.keep_rules(connection, run)
-    opened_run, opened = starts.opened(tmp_path / "start.sqlite", facts.connect(tmp_path / "played.sqlite"))
-    assert go_explore.fingerprint(opened) == go_explore.fingerprint(archive)
     states.use(None)
 
 
@@ -188,16 +164,6 @@ def test_a_start_opens_though_the_class_it_had_judged_with_is_gone(monkeypatch):
         archive.supply_verdicts = gone()
         blob = starts.packed(archive)
     assert vars(starts.unpacked(blob).supply_verdicts) == vars(Archive(states=states.Store(None)).supply_verdicts)
-
-
-@pytest.mark.parametrize("listed", ["263", "263+"])
-def test_a_start_opens_under_an_arms_older_code_that_cant_refuse_older_lists(tmp_path, monkeypatch, listed):
-    """The suite runs starts.py on each arm's own modules: every crowd start of a race against older code would have crashed."""
-    connection = facts.connect(tmp_path / "facts.sqlite")
-    run = facts.new_run(connection, "test")
-    starts.write(connection, run, Archive(states=states.Store(connection), run=run, hoard_list=listed), tmp_path / "start.sqlite")
-    monkeypatch.delattr("hoard.refuse_older")
-    assert starts.opened(tmp_path / "start.sqlite", facts.connect(tmp_path / "fork.sqlite"))[1].hoard_list == listed
 
 
 def test_a_start_opens_under_an_arms_older_code_that_counts_no_steps(monkeypatch):

@@ -63,12 +63,12 @@ def test_a_strong_save_turned_away_for_five_missiles_of_room_says_so():
     """FINDINGS Dec 23: 380 energy lost the lift out of Kraid's Lair to 30."""
     visit = lambda *holdings: keep.Visit(holdings, 1, 0)
     strong, weak = visit(56, 79, 95), visit(3, 50, 100)
-    assert "holding more items (4218&255 ($687A MAX_MISSILES) 100 v 95)" in beaten_by(keep.RULE, strong, [weak], LIST)
-    assert beaten_by(keep.RULE, strong, [visit(3, 50, 95)], LIST) is None
-    assert "higher sum" in beaten_by(keep.RULE, visit(56, 1, 95), [visit(3, 90, 95)], LIST)
-    assert beaten_by(keep.RULE, strong, [], LIST) is None
+    assert "holding more items (4218&255 ($687A MAX_MISSILES) 100 v 95)" in beaten_by(strong, [weak], LIST)
+    assert beaten_by(strong, [visit(3, 50, 95)], LIST) is None
+    assert "higher sum" in beaten_by(visit(56, 1, 95), [visit(3, 90, 95)], LIST)
+    assert beaten_by(strong, [], LIST) is None
     marked = hoard.marked(LIST, {"263", "4217"})
-    assert "more proven supplies" in beaten_by(keep.RULE, visit(56, 1, 95), [visit(3, 90, 95)], marked)
+    assert "more proven supplies" in beaten_by(visit(56, 1, 95), [visit(3, 90, 95)], marked)
 
 
 def test_the_background_notes_what_changes_where_it_was_seen_and_nothing_after_a_redraw():

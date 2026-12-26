@@ -105,13 +105,12 @@ def test_a_run_from_anothers_saves_says_what_it_does_otherwise(tmp_path):
     assert said(None, item_age=True) == "not known, it noted no policy"
 
 
-@pytest.mark.parametrize("unnamed", [(), ("prefer_young",), ("prefer_young", "value_off")])
-def test_what_a_run_does_otherwise_than_an_older_one_names_what_either_never_heard_of(tmp_path, unnamed):
+def test_what_a_run_does_otherwise_than_an_older_one_names_what_either_never_heard_of(tmp_path):
     """It said "nothing" of F1, which chose saves by the learned value and had never heard of --item-age."""
-    f1 = {"find_weights": True, "keep_by": "productive", "keep_rule": "healthiest of nested items", "keep_saves": go_explore.KEEP_SAVES, "place_grain": 0.5, "prefer_young": False, "value_off": False, "value_shuffled": False}
+    f1 = {"find_weights": True, "keep_by": "productive", "freeze_items": True, "keep_rule": "healthiest of nested items", "keep_saves": go_explore.KEEP_SAVES, "place_grain": 0.5, "prefer_young": False, "value_off": False, "value_shuffled": False}
     connection = facts.connect(tmp_path / "facts.sqlite")
     policy = go_explore.policy_of(go_explore.parse_arguments(["new", "--place-grain", "0.5", "--item-age"])[0])
-    said = go_explore.differences(connection, facts.new_run(connection, "F1", policy={name: f1[name] for name in f1 if name not in unnamed}), policy)
+    said = go_explore.differences(connection, facts.new_run(connection, "F1", policy=f1), policy)
     assert "item_age True (there off)" in said and "find_weights gone (there True)" in said
     assert "value_off True (there False)" in said and "prefer_young True (there False)" in said
     assert "place_grain" not in said and "freeze_items" not in said

@@ -76,23 +76,6 @@ def followers(emulator, state, listed):
     return np.array([follow(byte) for byte in listed])
 
 
-def player_bytes_before_push(emulator, start_state, rng, turbo, count=150):
-    """player_bytes as it was until Dec 24, 2026, only for runs from then that didn't note theirs: their saves are placed by what this finds. Of the bytes
-    within 10% of the best button score, the one with the steadiest gap to the player's sprite. Goes when no such run is played on any more."""
-    saves, chosen = varied_saves(emulator, start_state, rng, count, turbo), []
-    for press, opposite in GAME.player_axes.values():
-        score = scores(emulator, saves, press, opposite)
-        ranked = [int(b) for b in np.argsort(-score, kind="stable") if int(b) not in chosen]
-        close = [b for b in ranked if score[b] >= 0.9 * score[ranked[0]]]
-        if not chosen:
-            gaps = lambda b, scrolled: _x_gaps(emulator, saves, b, scrolled, False)
-        else:
-            x_scrolled, _ = x_is_scrolled(emulator, saves, chosen[0])
-            gaps = lambda b, scrolled: _y_gaps(emulator, saves, chosen[0], x_scrolled, b, scrolled, False)
-        chosen.append(max(close, key=lambda b: max(_steadiness(gaps(b, scrolled)) for scrolled in (False, True))))  # of ties the best score
-    return chosen
-
-
 def _steadiness(gaps):
     """How many saves share the most common gap (4 px bins, neighbours merged so a gap on a bin edge counts once)."""
     counts = np.bincount(np.asarray(gaps, int) % 256 // 4, minlength=64)
@@ -113,27 +96,27 @@ def _sprites(emulator, state):
     return sprites[sprites[:, 0] < 0xEF].astype(int)
 
 
-def _x_gaps(emulator, saves, x_byte, scrolled, decisive_only=True):
-    """Per save: nearest sprite x minus the byte's screen x under one reading. decisive_only skips saves where both
-    readings agree (scroll x 0)."""
+def _x_gaps(emulator, saves, x_byte, scrolled):
+    """Per save: nearest sprite x minus the byte's screen x under one reading. Saves where both
+    readings agree (scroll x 0) are left out."""
     gaps = []
     for state in saves:
         sprites = _sprites(emulator, state)
         value, scroll_x = int(emulator.view(state)[x_byte]), emulator.scroll(state)[0]
-        if not len(sprites) or (decisive_only and scroll_x % 256 == 0):
+        if not len(sprites) or scroll_x % 256 == 0:
             continue
         target = (value - scroll_x) % 256 if scrolled else value
         gaps.append(sprites[np.abs((sprites[:, 3] - target + 128) % 256 - 128).argmin(), 3] - target)
     return gaps
 
 
-def _y_gaps(emulator, saves, x_byte, x_scrolled, y_byte, scrolled, decisive_only=True):
+def _y_gaps(emulator, saves, x_byte, x_scrolled, y_byte, scrolled):
     """Per save: the player sprite's height (the sprite nearest the player's screen x) minus the byte's screen height."""
     gaps = []
     for state in saves:
         sprites = _sprites(emulator, state)
         view, (scroll_x, scroll_y) = emulator.view(state), emulator.scroll(state)
-        if not len(sprites) or (decisive_only and scroll_y % 240 == 0):
+        if not len(sprites) or scroll_y % 240 == 0:
             continue
         screen_x = (int(view[x_byte]) - scroll_x) % 256 if x_scrolled else int(view[x_byte])
         player = sprites[np.abs(sprites[:, 3] - screen_x).argmin()]
