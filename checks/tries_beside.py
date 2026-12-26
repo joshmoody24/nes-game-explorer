@@ -10,14 +10,26 @@ import multiprocessing
 import os
 import pickle
 import time
-from collections import deque
+from collections import Counter, deque
 from pathlib import Path
 
+import dreamt
 import explorers
 import game_position
+import hoard
 import tries
 from emulator import switched_on
 from keep import Visit
+
+
+def met(task, segment):
+    """What a try went through, by name: a rule no try met was not held to anything."""
+    ends = [one[-1] for one in segment.milestones.values()]
+    return Counter(name for name, was in {
+        "died": segment.died, "respawned": segment.respawned_at is not None, "START pressed": explorers.pickable(explorers.actions(True)) in segment.actions,
+        "acquired": segment.acquired, "item in play": segment.in_play, "a milestone lasting": any(ends), "a milestone lost": None in ends, "a look shared": None in segment.anchors.values(),
+        "beat the game": any(place == explorers.BEATEN for (place, _), _ in segment.candidates), "beside a boss": any(dreamt.health_of(place) for (place, _), _ in segment.candidates),
+        "began with a snapshot": task[6], "knew skills": task[9], "knew proven supplies": hoard.PROVEN in task[8], "found nothing": not segment.candidates}.items() if was)
 
 
 def first_step_apart(ours, theirs):
@@ -48,7 +60,7 @@ class Beside:
 
     def __init__(self, connection, settings, seed, index):
         self._connection, self._index = connection, index
-        self._tasks, self._core = deque(), tries.Core(settings, [seed, index])
+        self._met, self._tasks, self._core = Counter(), deque(), tries.Core(settings, [seed, index])
         self._count, self._seconds, self._finds, self.python = 0, 0, 0, 0
 
     def recv(self):
@@ -62,12 +74,13 @@ class Beside:
         rust = self._core.play(task)
         self._seconds += time.perf_counter() - begun
         self._count, self._finds = self._count + 1, self._finds + len(segment.candidates)
+        self._met += met(task, segment)
         if told := differences(segment, rust):
             print(f"worker {self._index}, try {self._count} (save {segment.start}, path {task[2]}): Rust's segment differs\n  " + "\n  ".join(told), flush=True)
             os._exit(1)
         if self._count % 100 == 0 and "TRIES_TOLD" in os.environ:
             with open(os.environ["TRIES_TOLD"], "a") as file:
-                print(json.dumps({"worker": self._index, "same": self._count, "finds": self._finds, "seconds, turn by turn": {"Python": round(self.python, 2), "Rust": round(self._core.seconds, 2), "Rust with the telling": round(self._seconds, 2)}}), file=file)
+                print(json.dumps({"worker": self._index, "same": self._count, "finds": self._finds, "met": self._met, "seconds, turn by turn": {"Python": round(self.python, 2), "Rust": round(self._core.seconds, 2), "Rust with the telling": round(self._seconds, 2)}}), file=file)
         self._connection.send(segment)
 
 
@@ -107,7 +120,8 @@ if __name__ == "__main__":
     parser.add_argument("--player-bytes", default="")
     parser.add_argument("--hoard-list", default="")
     parser.add_argument("--game-position", default="")
+    parser.add_argument("--skills", default="")
     args = parser.parse_args()
     from_saves([path.read_bytes() for path in args.states], args.tries, explorers.Settings(
-        hoard_list=args.hoard_list, player_bytes=args.player_bytes, game_position=game_position.named(args.game_position), odd_tries=True))
+        hoard_list=args.hoard_list, skills=args.skills, player_bytes=args.player_bytes, game_position=game_position.named(args.game_position), odd_tries=True))
     print(f"{args.tries} tries from {len(args.states)} saves: the same")
