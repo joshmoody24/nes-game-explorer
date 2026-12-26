@@ -14905,3 +14905,11 @@ Read: the whole Rust program on main but translate/. **Nothing found that loses 
 4. A race whose one side fails leaves the other playing, and its finished seeds are never printed.
 5. `--from`, `--odd-tries` and `--saves` are ignored without a word when the run's file exists.
 6. A run ends by copying its whole world for nobody.
+
+## Tourian's first door is a matter of energy: one save got past it in 1,800M frames (noted Dec 26, 13:29; tag: first look, two starts of one origin, plain play; ~/metroid-work/tourian-rust/MARKS.md)
+- 849M and 952M frames on from the raised statues: 5,632 and 12,507 kept saves alive in Tourian; one stands in the room beside the shaft, in the first start only. They hold 26 missiles in the middle in one, 2 in the other, energy 3 and 7, never over 30: all of them died and came back on the way, and nobody fills up there. None has Ice.
+- With what lending showed (10 missiles, and energy to live through it) the next need is energy before going down.
+
+## She works out alone that the statues' way takes both kills (noted Dec 26, 13:29; tag: first look, marks before, one probe; branch rust-needs; ~/metroid-work/rust-needs/MARKS.md)
+- From R2's saves, where nobody has both: everything lent at once, then taken away piece by piece. 702 dreams in four statue rooms left a mark never seen in play (byte 84), and most took Kraid's kill and Ridley's and nothing else; each statue's own raising took its own kill only. Four ordinary rooms: no need at all.
+- Not shown: a room beyond (the probe's time ran out before raised statues were lent). Marks with 2 to 7 dreams named two to five things too many.
