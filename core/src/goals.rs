@@ -93,8 +93,9 @@ pub fn to_lend(world: &World) -> Vec<Thing> {
     bits.chain(amounts).collect::<BTreeSet<_>>().into_iter().collect()
 }
 
-/// Which rooms to lend in for so many frames, and whether only to look. Equal frames for each kind there is: rooms from which an end was dreamt that isn't
-/// sure yet, rooms where dreams left a mark, both for a whole piece; and a look at all others. Of each kind those asked least first, then those played longest.
+/// Which rooms to lend in for so many frames, and whether only to look. Looks at all rooms and whole pieces have had equal frames in the end; of the pieces
+/// every other one is for a room from which an end was dreamt that isn't sure yet, the rest for rooms where dreams left a mark. Of each kind those asked least
+/// first, then those played longest.
 pub fn to_ask(world: &World, frames: u64) -> Vec<(Point, bool)> {
     let (mut pieces, mut looks): (FxHashMap<Point, usize>, FxHashMap<Point, usize>) = Default::default();
     world.lendings.iter().for_each(|lending| *if lending.looked { &mut looks } else { &mut pieces }.entry(lending.room).or_default() += 1);
@@ -105,10 +106,22 @@ pub fn to_ask(world: &World, frames: u64) -> Vec<(Point, bool)> {
     };
     let unsure = least_asked(open_ends(world).filter(|(_, dreamt)| !dreamt.is_sure()).flat_map(|(_, dreamt)| &dreamt.from).copied().collect(), &pieces);
     let marked = least_asked(world.lendings.iter().filter(|lending| lending.left).map(|lending| lending.room).collect(), &pieces);
-    let all = least_asked(world.archive.played.keys().copied().collect(), &looks);
-    let kinds: Vec<_> = [(unsure, false), (marked, false), (all, true)].into_iter().filter(|(rooms, _)| !rooms.is_empty()).collect();
-    let share = frames / kinds.len().max(1) as u64;
-    kinds.iter().flat_map(|(rooms, looks)| rooms.iter().take((share / if *looks { A_LOOK } else { A_PIECE }) as usize).map(|room| (*room, *looks))).collect()
+    let mut to_look = least_asked(world.archive.played.keys().copied().collect(), &looks).into_iter();
+    let (mut unsure, mut marked) = (unsure.iter().cycle(), marked.iter().cycle());
+    let spent = |looked: bool| world.lendings.iter().filter(|lending| lending.looked == looked).map(|lending| lending.frames).sum::<u64>();
+    let (mut looking, mut in_pieces, mut left) = (spent(true), spent(false), frames);
+    let mut asked = Vec::new();
+    while left > 0 {
+        let turns = if asked.len() % 2 == 0 { [&mut unsure, &mut marked] } else { [&mut marked, &mut unsure] };
+        let next = if in_pieces > looking { None } else { turns.into_iter().find_map(Iterator::next) };
+        let (room, price) = match next {
+            Some(room) => { in_pieces += A_PIECE; ((*room, false), A_PIECE) }
+            None => { let Some(room) = to_look.next() else { break }; looking += A_LOOK; ((room, true), A_LOOK) }
+        };
+        asked.push(room);
+        left = left.saturating_sub(price);
+    }
+    asked
 }
 
 /// How many roads lie between a room and the nearest of these, for the rooms with a way.
@@ -249,17 +262,20 @@ mod tests {
     }
 
     #[test]
-    fn unsure_ends_marked_rooms_and_looks_share_the_frames() {
+    fn looks_and_pieces_get_equal_frames_and_unsure_ends_every_other_piece() {
         let mut world = world(&[]);
-        world.archive.played = FxHashMap::from_iter([(START, 5), (HIS_ROOM, 9), (STATUES, 1)]);
+        world.archive.played = FxHashMap::from_iter([(START, 5), (HIS_ROOM, 9), (HER_ROOM, 1)]);
         assert!(to_ask(&world, 0).is_empty());
         assert_eq!(to_ask(&world, 2 * A_LOOK), [(HIS_ROOM, true), (START, true)]);
-        let lending = |room, looked, left| Lending { room, looked, left, ends: Vec::new(), frames: 0 };
-        world.lendings.push(lending(HIS_ROOM, true, false));
-        world.lendings.push(lending(START, true, true));
-        assert_eq!(to_ask(&world, 2 * A_PIECE), [(START, false), (STATUES, true), (HIS_ROOM, true), (START, true)]);
+        let lending = |room, looked, left, frames| Lending { room, looked, left, ends: Vec::new(), frames };
+        world.lendings.push(lending(HIS_ROOM, true, false, A_LOOK));
+        world.lendings.push(lending(START, true, true, A_LOOK));
+        assert_eq!(to_ask(&world, 1), [(START, false)], "dear as it is, a piece is due");
+        world.lendings.push(lending(START, false, true, A_PIECE));
+        assert_eq!(to_ask(&world, 1), [(HER_ROOM, true)]);
+        world.lendings.push(lending(HER_ROOM, true, false, 4 * A_PIECE));
         dream(&mut world, &[HIS], 1);
-        assert_eq!(to_ask(&world, 3 * A_PIECE)[..3], [(STATUES, false), (START, false), (STATUES, true)]);
+        assert_eq!(to_ask(&world, 2 * A_PIECE), [(STATUES, false), (START, false)]);
     }
 
     #[test]
