@@ -14702,7 +14702,7 @@ Read: main since 6eaced9e (four commits) and the branch tidy-1 before it lands. 
 |---|---|---|
 | Kraid | 1,857M | 1,900M |
 | Ridley | 5,232M (first asking of his room) | 5,247M |
-- In different saves: at 6,329M 102,894 live saves have Kraid dead, 5,220 Ridley, none both. The replay of Ridley's kill from power-on is still to be read.
+- In different saves: at 6,329M 102,894 live saves have Kraid dead, 5,220 Ridley, none both. Ridley's kill replays from power-on to the same memory: 27,858 steps, 31.0 minutes, 8 energy.
 - **W1 was stopped at 9,774M in all by main, too soon, and goes on since 18:56** from the same place: its stuck rule counts rooms and landmarks, and couldn't see Ridley's killers wearing Kraid down (one or two new rooms in the last 2,500M; no landmark since the Varia at 6,424M): 2,162 saves with Kraid dead, 127,982 with Ridley dead, none both. Everything is saved; it can go on.
 - Given by us: the list in whole-run/MARKS.md. No run without dreams beside them.
 
