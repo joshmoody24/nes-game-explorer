@@ -1,6 +1,7 @@
 //! `explorer race`: two programs, or one with two settings, play the same game from the same start and the same seeds, at the same time.
 #![forbid(unsafe_code)]
 use std::collections::BTreeMap;
+use std::io::Write;
 use std::path::Path;
 use std::process::{Child, Command};
 use std::time::Instant;
@@ -39,8 +40,18 @@ fn numbers(shown: &str) -> BTreeMap<String, f64> {
     shown.lines().filter_map(number).collect()
 }
 
-/// Plays both sides on each seed, side by side, and returns the table. told: what both are told (frames, threads, a start).
-pub fn run(game: &Path, sides: &[Side; 2], seeds: &[i64], told: &[String], folder: &Path) -> Result<String> {
+/// A side at play. It ends with the race: when the other side fails, nobody waits for this one.
+struct Playing(Child);
+
+impl Drop for Playing {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+/// Plays both sides on each seed, side by side, and writes the table of the seeds so far as each ends. told: what both are told (frames, threads, a start).
+pub fn run(out: &mut impl Write, game: &Path, sides: &[Side; 2], seeds: &[i64], told: &[String], folder: &Path) -> Result<()> {
     std::fs::create_dir_all(folder)?;
     let mut shown: Vec<[BTreeMap<String, f64>; 2]> = Vec::new();
     for seed in seeds {
@@ -48,16 +59,16 @@ pub fn run(game: &Path, sides: &[Side; 2], seeds: &[i64], told: &[String], folde
         for side in sides {
             ensure!(!file(side).exists(), "{} is there already: a race begins anew", file(side).display());
         }
-        let begin = |side: &Side| -> Result<Child> {
+        let begin = |side: &Side| -> Result<Playing> {
             let seed = seed.to_string();
-            Command::new(&side.program).arg("play").arg(game).arg(file(side)).args(["--seed", &seed]).args(told).args(&side.told).spawn().with_context(|| side.program.clone())
+            Command::new(&side.program).arg("play").arg(game).arg(file(side)).args(["--seed", &seed]).args(told).args(&side.told).spawn().map(Playing).with_context(|| side.program.clone())
         };
         let began = Instant::now();
         let mut playing = [begin(&sides[0])?, begin(&sides[1])?];
         let mut seconds = [None; 2];
         while seconds.contains(&None) {
             for (playing, seconds) in playing.iter_mut().zip(&mut seconds).filter(|(_, seconds)| seconds.is_none()) {
-                if let Some(done) = playing.try_wait()? {
+                if let Some(done) = playing.0.try_wait()? {
                     ensure!(done.success(), "a side ended with {done} on seed {seed}");
                     *seconds = Some(began.elapsed().as_secs_f64());
                 }
@@ -70,8 +81,9 @@ pub fn run(game: &Path, sides: &[Side; 2], seeds: &[i64], told: &[String], folde
             shown.extend(speed.map(|speed| ("frames a second".into(), speed)));
         }
         shown.push(of_seed);
+        writeln!(out, "{}", table(sides, &seeds[..shown.len()], &shown))?;
     }
-    Ok(table(sides, seeds, &shown))
+    Ok(())
 }
 
 /// A line for each thing shown: each seed's number on both sides, and on how many seeds which side has more.

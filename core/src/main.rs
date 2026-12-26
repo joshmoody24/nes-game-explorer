@@ -191,7 +191,7 @@ fn main() -> Result<()> {
         }
         Does::Race { game, side, seeds, folder, told } => {
             let sides = side.try_into().ok().context("a race has two sides")?;
-            print!("{}", race::run(&game, &sides, &seeds, &told, &folder)?);
+            race::run(&mut std::io::stdout(), &game, &sides, &seeds, &told, &folder)?;
         }
         Does::Translate { known, later } => {
             let made = known.made(&known.game()?, later.as_deref())?;
