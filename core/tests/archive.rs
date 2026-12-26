@@ -255,8 +255,7 @@ fn killer_and_who_has_worn_him_down_most_play_though_hurt() {
 fn weights_are_these() {
     let mut archive = Archive::new(100);
     archive.rehoard(hoard(&[0, 0]), Vec::new());
-    let saves: [(i64, [u8; 2], i64, Option<u8>, u32); 7] =
-        [(0, [1, 0], 5, None, 3), (0, [0, 1], 6, None, 0), (2, [0, 0], 5, None, 8), (4, [0, 0], 7, Some(9), 0), (4, [0, 0], 7, Some(8), 0), (4, [0, 0], 7, Some(7), 4), (4, [0, 0], 7, Some(6), 1)];
+    let saves = [(0, [1, 0], 5, None, 3), (0, [0, 1], 6, None, 0), (2, [0, 0], 5, None, 8), (4, [0, 0], 7, Some(9), 0), (4, [0, 0], 7, Some(8), 0), (4, [0, 0], 7, Some(7), 4), (4, [0, 0], 7, Some(6), 1_u32)];
     for (id, (cell, held, look, left, tries)) in (1..).zip(saves) {
         let visit = Visit { held: held.to_vec(), left: left.map(|left| (HEALTH, left)).into_iter().collect(), length: 9 };
         assert!(archive.offer(Id(id), Save { look, visit, ..save(cell, &[], 9, Id(0)) }));

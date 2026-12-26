@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use crate::counts::{Entry, Hoard};
+use crate::counts::{Entry, Hoard, Kind};
 use crate::dreams::{furthest, Boss, Level};
 use crate::keep::{contest, Visit};
 use crate::log::Id;
@@ -168,8 +168,7 @@ impl Archive {
     /// The latest of the saves that first brought to its room one of save's items, or what is left of its boss; what is not known there came with since.
     fn first_with(&mut self, save: &Save, since: Id) -> Id {
         let Some(room) = save.place.room() else { return since };
-        let held = |entry: &Entry| self.hoard.position(entry.byte, entry.mask).map_or(0, |k| save.visit.held[k]);
-        let items = self.hoard.items().map(|entry| (entry.byte, entry.mask, held(&entry))).filter(|&(.., held)| held > 0);
+        let items = self.hoard.of(Kind::Item).map(|k| (self.hoard.entries[k].byte, self.hoard.entries[k].mask, save.visit.held[k])).filter(|&(.., held)| held > 0);
         let news: Vec<(u32, u8, u8)> = items.chain(save.visit.left.iter().map(|&(byte, left)| (byte as u32, 255, left))).collect();
         news.into_iter().map(|(byte, mask, held)| *self.brought.entry((byte, mask, held, room)).or_insert(since)).max().unwrap_or(Id(0))
     }
@@ -205,7 +204,7 @@ impl Archive {
         let saves: Vec<_> = ranked.iter().filter_map(with_room).collect();
         let has_won = |id: Id, boss: &Boss| {
             let left = |entry: &Entry| boss.death.iter().any(|&(byte, _, now)| byte == entry.byte as usize && entry.mask & now != 0);
-            self.hoard.items().filter(left).any(|entry| self.hoard.position(entry.byte, entry.mask).is_some_and(|k| self.saves[&id].visit.held[k] > 0))
+            self.hoard.of(Kind::Item).filter(|&k| left(&self.hoard.entries[k])).any(|k| self.saves[&id].visit.held[k] > 0)
         };
         furthest(&self.hoard.bosses, &saves, has_won, self.budget / SPARED).into_iter().collect()
     }
