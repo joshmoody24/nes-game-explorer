@@ -14896,3 +14896,12 @@ Acting on: entries mended; plain play from the statue saves at once; the long ru
 - 16 seeds from power-on, 27M frames: median 16 map squares, main 16.5 (p 0.50). It spends fewer tries on saves only a name keeps (0.10 against 0.18), which brought nothing.
 - True name given: Kraid 8 of 8 both, median 5.5M frames against main's 1.5M (p 0.001); Ridley 7 of 8 in 5.0M against 8 of 8 in 0.9M (p 0.007).
 - So main's simple rule stays, with its two typed numbers for false names. Seven hours went into two mends of a cost that main had mostly mended already: main itself should have been raced on the first day's seeds, before any mend was built.
+
+## Code review (Dec 26, 13:22)
+Read: the whole Rust program on main but translate/. **Nothing found that loses or fakes a save:** 4,086 saves replayed from their parents gave the same state, holdings and place; no way for a changed copy into a run; counts fit 11,000M frames and 14 million saves. Six faults, all seen in the code by main, being mended on `rust-mends`:
+1. **An older program goes on with a newer run's file and spoils it without a word** (reproduced): no format number, leftover bytes and unknown settings ignored.
+2. **Dreaming leaves most threads idle:** one room, one thread, all wait: in the little game with 4 threads 7.9 of 18 s. The more threads, the worse.
+3. `show` holds every live save's memory at once, some 10 GB at a million saves.
+4. A race whose one side fails leaves the other playing, and its finished seeds are never printed.
+5. `--from`, `--odd-tries` and `--saves` are ignored without a word when the run's file exists.
+6. A run ends by copying its whole world for nobody.
