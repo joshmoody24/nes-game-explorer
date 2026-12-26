@@ -106,9 +106,18 @@ def test_one_false_name_far_away_costs_a_boss_nothing():
     assert [room for room, *_ in lines.levels([dreamt(HERE, HEALTH, dead), *false, dreamt(HERE, HEALTH, dead)])] == [HERE]
 
 
-def test_what_a_line_leaves_is_an_item_unless_it_is_cleared():
-    assert lines.items_left([dreamt(HERE, HEALTH, (FLAGS, 1, 1)), dreamt(HERE, HEALTH, (OTHER, 4, 0))]) == {FLAGS}
-    assert lines.items_left([dreamt(("room", 5 * k, 0), HEALTH, (FLAGS, 1, 1)) for k in range(3)]) == set()
+@pytest.mark.parametrize("fell, listed", [(0, ["7&1?", "8&1"]), (1, ["7&1?"])])
+def test_a_line_vouches_for_a_byte_that_never_fell_and_makes_no_other_an_item(fell, listed):
+    """A false line named the first boss's own health (seed 2613): as an item, whoever hadn't hurt him yet pushed out who had."""
+    tally = hoard.new_tally(np.zeros(10, np.uint8))
+    tally["steps"], NAMED, UNNAMED = 10_000, 8, 7
+    tally["up"][[NAMED, UNNAMED]], tally["down"][NAMED] = 10, fell
+    levels = lines.levels([dreamt(HERE, HEALTH, (NAMED, 1, 1))])
+    assert lines.left_by_wins(levels) == {NAMED}
+    tally["away"] = {place: np.isin(np.arange(10), [NAMED, UNNAMED]) for place in ("here", "beside")}
+    items = go_explore.items_with((), tally, [], {}, lasting_changes=True)
+    unsure = set(items) - lines.left_by_wins(levels)
+    assert hoard.with_unsure(",".join(f"{byte}&1" for byte in items), unsure).split(",") == listed
 
 
 def test_a_room_is_asked_once_it_was_played_for_as_long_as_asking_costs():
@@ -190,7 +199,9 @@ def live_places(archive):
 
 
 def test_a_run_that_dreams_between_chunks_goes_on_and_replays(chunks, tmp_path):
-    levelled = [sum(isinstance(place[-1], tuple) for place in live_places(chunks(number))) for number in range(3)]  # resuming checks the live fingerprint against the replay's
+    archives = [chunks(number) for number in range(3)]  # resuming checks the live fingerprint against the replay's
+    levelled = [sum(isinstance(place[-1], tuple) for place in live_places(archive)) for archive in archives]
+    assert not [entry for entry in hoard.entries(archives[2].hoard_list) if hoard.byte(entry) >= 2000]  # what the lines name never rose: no item yet
     assert levelled[0] == 0 < levelled[1] < levelled[2]
     connection = facts.connect(tmp_path / "facts.sqlite")
     _, played, a_try = facts.asked_and_played(connection, 1)

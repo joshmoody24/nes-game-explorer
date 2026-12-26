@@ -415,7 +415,7 @@ def inherited_items(connection, run):
     """The item bytes the run's list takes from its parent run besides its own evidence: a fork resumes its parent's
     saves, holding the parent's items. (Made for chain archives, whose own tally missed bytes their run picked up.)"""
     parent = facts.parent_run(connection, run)
-    return () if parent is None else tuple({*item_list(connection, parent), *lines.items_left(facts.askings(connection, parent))})
+    return () if parent is None else tuple(item_list(connection, parent))
 
 
 def item_list(connection, run):
@@ -467,7 +467,7 @@ def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_p
     if proven_health:
         hoard_list = hoard.marked(hoard_list, set(map(str, archive.supply_verdicts.proven())))
     if lasting_changes:
-        hoard_list = hoard.with_unsure(hoard_list, set(items) - set(items_with(inherited, archive.tally, freezes, in_play)))
+        hoard_list = hoard.with_unsure(hoard_list, set(items) - set(items_with(inherited, archive.tally, freezes, in_play)) - lines.left_by_wins(settings.levels))
     if hoard.item_listing(archive.tally, items) != hoard.item_entries_listed(archive.hoard_list):
         print(f"item entries: {hoard.item_listing(archive.tally, items) or 'none'}", file=sys.stderr, flush=True)
     if rescued := {hoard.byte(e) for e in hoard.entries(hoard_list)} - {int(b) for b in hoard.learn(archive.tally, ())}:
@@ -866,7 +866,7 @@ def explore_chunk(explorer, args, run_dir):
     frames = 0
     if policy.dream:
         asked, frames = turns.ask(archive, connection, run, args, journal)
-        settings, inherited = dataclasses.replace(settings, levels=lines.levels(asked)), {*inherited, *lines.items_left(asked)}
+        settings = dataclasses.replace(settings, levels=lines.levels(asked))
         cap.bosses = settings.levels
         if outdated := prune_unnamed(archive, settings.levels):
             journal.taken(0)  # as its other prunes before the first try (replay.py)

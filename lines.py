@@ -1,4 +1,4 @@
-"""What a run's facts.Askings come to: whose health counts as a level of his room, which bytes are items, and which saves are the furthest along with a boss."""
+"""What a run's facts.Askings come to: whose health counts as a level of his room, which lasting changes are vouched for, and which saves are the furthest along with a boss."""
 from collections import Counter, defaultdict
 
 import hoard
@@ -45,9 +45,9 @@ def levels(asked):
     return tuple(chosen)
 
 
-def items_left(asked):
-    """The bytes that rise by what the lines say: to hold such a bit counts as an item, though no pickup's freeze vouches for it."""
-    return {byte for (_, byte, _, now), rooms in of_a_place(asked).items() if now and rooms}
+def left_by_wins(levels):
+    """The bytes that rise by what the wins of levels (Settings.levels) leave. No items by that alone: a false line named a boss's own health so."""
+    return {byte for _, _, marks in levels for byte, _, now in marks if now}
 
 
 def furthest(archive, rank, bosses, most):
