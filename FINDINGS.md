@@ -14762,3 +14762,10 @@ Read the small goals' code, notes and logs; played nothing.
 - **Same fight, same buttons, energy set to 99 in a copy:** 19 flashes, 99 energy left. So it isn't a quirk of having 1 energy. **Same start, 99 energy, no buttons:** hits of 20 each, dead in about 10 s. So Kraid does hurt in this emulator.
 - **Over her whole game** 331 of 392 new flashes cost nothing, at 30 energy as at 1. Many come while she still flashes from the one before. What sets off the others isn't known (her own bombs' blast is a guess).
 - **Why everybody there has 1 energy:** whoever takes a real hit is dead and leaves no save; those left are the lines in which none came.
+
+## Code review (Dec 26, 01:30)
+Read: main since Dec 25, 13:23 (first tidying's last mends, the goal explorer's removal, the dreams). **Without `--dream` nothing found.** Four faults with it on, none loses or fakes anything; not mended yet, as each mend changes play and needs little games:
+1. **She relearns what counts far too often early on** (go_explore.py, "a new item byte counts at once"): her unsure items make the list differ nearly every time. Seen in a small run: 13 times by 1.9M frames against 5 by 2.9M, 8K frames a second against 12K. In W1's own data: 214 new lists in its first 1,000M frames, 504 in 17,800M: costs the early hours, not the late ones.
+2. **Unsure items still count as real ones** when a save is chosen and in what she remembers as seen (hoard.items_held), though the keep rule treats them as unsure.
+3. **One live save that killed a boss hides his health from dreams** (weak.known: a bit counts as "never changed" only if all live saves agree). Named in 3 of 4 askings, in 0 of 4 with one killer among the saves. It's W1's Ridley.
+4. **"Least health" can be another monster's** (dreamt.py): the byte belongs to a slot. Likely, not reproduced; matters only when the archive is full.
