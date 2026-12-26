@@ -107,21 +107,52 @@ pub fn due(before: &[Dream], played: &FxHashMap<Point, u64>) -> Vec<Point> {
     rooms.into_iter().map(|(_, room)| room).collect()
 }
 
-/// One room asked on one console for frames at most. A room with much to ask isn't done by then: another seed goes on elsewhere in it.
+/// Trial: whose copy a dream takes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Draw { BySet, Evenly, Either, InTurn, Door }
+/// Trial: what a copy gets. Today: all supplies at their most by a coin. Lent: things as backward's lend.rs does it (every other copy all, else a random half
+/// beside its own), these marks set back. Coin: each thing by a coin, whoever's it is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Lend { Today, Lent, Coin }
+/// A bit somebody holds (bits, bits), or an amount (255, most)
+pub type Thing = (usize, u8, u8);
+
+#[derive(Clone, Copy)]
+pub struct Trial<'a> {
+    pub draw: Draw,
+    pub lend: Lend,
+    /// A byte falls if in one try it fell and didn't rise; else if in none of the tries of saves asked together it rose
+    pub by_try: bool,
+    pub things: &'a [Thing],
+    pub back: &'a [Mark],
+    /// The states outside, where they are and the buttons that lead in, and which is whose
+    pub before: &'a [(Vec<u8>, Point, Vec<u16>)],
+    pub of: &'a [Option<usize>],
+}
+
+/// Trial: what came of the draws.
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct Course { pub falling: usize, pub about_falls: bool, pub draws: u32, pub not_in: u32, pub walked: u64, pub about_low: u32, pub about_won: u32, pub asked_for_sure: u32 }
+
 pub fn ask(console: &mut Console, rules: &Rules, learned: Learned, asked: &Asked, frames: u64, seed: i64) -> Dream {
+    let trial = Trial { draw: Draw::BySet, lend: Lend::Today, by_try: false, things: &[], back: &[], before: &[], of: &[] };
+    ask_as(console, rules, learned, asked, frames, seed, trial, 0).0
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn ask_as(console: &mut Console, rules: &Rules, learned: Learned, asked: &Asked, frames: u64, seed: i64, trial: Trial, about: usize) -> (Dream, Course) {
     let mut still: Vec<u8> = learned.known.differed.iter().map(|differed| !differed).collect();
     learned.lasting.iter().for_each(|&byte| still[byte] = 255);
     let player = Player { console, rules, still, frames: 0, most: frames };
-    let mut asking = Asking { player, dice: Dice::new(&[seed, asked.room[0], asked.room[1]]), most: learned.most, states: &asked.states };
+    let groups = by_winnings(player.console, learned.lasting, &asked.states);
+    let mut asking = Asking { player, dice: Dice::new(&[seed, asked.room[0], asked.room[1]]), most: learned.most, states: &asked.states, room: asked.room, groups, trial, turn: Vec::new(), about, course: Course::default() };
     let mut named = BTreeMap::new();
     if !asked.states.is_empty() {
-        asking.judge(&by_winnings(asking.player.console, learned.lasting, &asked.states), &mut named); // None: the frames were spent before all was asked; what was named by then counts
+        asking.judge(&mut named);
     }
-    Dream { room: asked.room, played: asked.played, found: named.into_values().collect(), frames: asking.player.frames }
+    (Dream { room: asked.room, played: asked.played, found: named.into_values().collect(), frames: asking.player.frames }, asking.course)
 }
 
-/// The saves by what they have won for good. A draw takes one of these groups first: where a boss's killers crowd the room, he would hardly be asked of
-/// anybody he lives for.
 fn by_winnings(console: &Console, lasting: &[usize], states: &[Vec<u8>]) -> Vec<Vec<usize>> {
     let mut groups: BTreeMap<Vec<u8>, Vec<usize>> = BTreeMap::new();
     for (save, state) in states.iter().enumerate() {
@@ -135,17 +166,26 @@ struct Asking<'a> {
     dice: Dice,
     most: &'a [Level],
     states: &'a [Vec<u8>],
+    room: Point,
+    groups: Vec<Vec<usize>>,
+    trial: Trial<'a>,
+    turn: Vec<usize>,
+    about: usize,
+    course: Course,
 }
 
+#[derive(Clone)]
+struct Copied { state: Vec<u8>, strong: bool, group: usize }
+
 impl Asking<'_> {
-    /// Sets some of the bytes that only fall here low, those that stand higher in the save drawn; when they win, presses the same buttons with each low alone,
-    /// and asks those that win too for sure. named: what came of it. None: the frames are spent.
-    fn judge(&mut self, groups: &[Vec<usize>], named: &mut BTreeMap<usize, Found>) -> Option<()> {
-        let falling = self.only_falling(groups)?;
+    fn judge(&mut self, named: &mut BTreeMap<usize, Found>) -> Option<()> {
+        let falling = self.only_falling()?;
+        (self.course.falling, self.course.about_falls) = (falling.len(), falling.contains(&self.about));
         let mut given_up = FxHashSet::default(); // byte, and whether the copies were strong
         while !falling.is_empty() {
-            let (group, state, strong) = self.someone(groups);
-            let memory = self.player.memory_of(&state);
+            let copied = self.someone()?;
+            let (state, strong) = (&copied.state, copied.strong);
+            let memory = self.player.memory_of(state);
             let open = |&byte: &usize| {
                 memory[byte] > 1 && !named.contains_key(&byte) && !given_up.contains(&(byte, strong)) && !(strong && self.is_supply(byte))
             };
@@ -153,16 +193,20 @@ impl Asking<'_> {
             self.dice.shuffle(&mut low);
             low.truncate(TOGETHER);
             let seed = self.dice.throw() as i64;
-            if self.player.left_by(&state, &low, seed)?.is_empty() {
+            let has = low.contains(&self.about);
+            self.course.about_low += u32::from(has);
+            if self.player.left_by(state, &low, seed)?.is_empty() {
                 continue;
             }
-            let untouched = self.player.left_by(&state, &[], seed)?;
+            self.course.about_won += u32::from(has);
+            let untouched = self.player.left_by(state, &[], seed)?;
             for byte in low {
-                let won = without(&self.player.left_by(&state, &[byte], seed)?, &untouched);
+                let won = without(&self.player.left_by(state, &[byte], seed)?, &untouched);
                 if won.is_empty() {
                     continue;
                 }
-                match self.won_alone(byte, &groups[group], strong, &won)? {
+                self.course.asked_for_sure += 1;
+                match self.won_alone(byte, &copied, &won)? {
                     Some(found) => { named.insert(byte, found); }
                     None => { given_up.insert((byte, strong)); }
                 }
@@ -171,28 +215,27 @@ impl Asking<'_> {
         Some(())
     }
 
-    /// The bytes that in untouched tries of saves that won the same fell and never rose while she was in the room, as a health does. Where he is dead another
-    /// monster can take his slot, and a rise there says nothing of him.
-    fn only_falling(&mut self, groups: &[Vec<usize>]) -> Option<Vec<usize>> {
+    fn only_falling(&mut self) -> Option<Vec<usize>> {
         let size = self.player.still.len();
-        let mut seen = vec![(vec![false; size], vec![false; size]); groups.len()];
+        let mut seen = vec![(vec![false; size], vec![false; size]); if self.trial.by_try { 1 } else { self.groups.len() }];
         for _ in 0..UNTOUCHED {
-            let (group, state, _) = self.someone(groups);
-            let (down, up) = self.player.untouched(&state, &mut self.dice)?;
-            let (fell, rose) = &mut seen[group];
+            let copied = self.someone()?;
+            let (down, up) = self.player.untouched(&copied.state, &mut self.dice)?;
+            let (fell, rose) = &mut seen[if self.trial.by_try { 0 } else { copied.group }];
             for byte in 0..size {
-                fell[byte] |= down[byte];
-                rose[byte] |= up[byte];
+                fell[byte] |= down[byte] && !(self.trial.by_try && up[byte]);
+                rose[byte] |= up[byte] && !self.trial.by_try;
             }
         }
         Some((0..size).filter(|&byte| seen.iter().any(|(fell, rose)| fell[byte] && !rose[byte])).collect())
     }
 
-    /// byte, if low by itself it leaves some of won clearly more often than the same buttons do when nothing is low, asked of the saves it won for.
-    fn won_alone(&mut self, byte: usize, saves: &[usize], strong: bool, won: &[Mark]) -> Option<Option<Found>> {
+    fn won_alone(&mut self, byte: usize, copied: &Copied, won: &[Mark]) -> Option<Option<Found>> {
         let (mut always, mut wins, mut losses, mut last) = (won.to_vec(), 0, 0, 0);
         for tries in 1.. {
-            let (state, seed) = (self.copy(saves, strong), self.dice.throw() as i64);
+            // By sets: another save that won the same. Else this very copy, whose buttons alone are new
+            let state = if matches!(self.trial.draw, Draw::BySet | Draw::Either) { self.of_group(copied.group, copied.strong) } else { copied.state.clone() };
+            let seed = self.dice.throw() as i64;
             let [low, untouched] = [&[byte][..], &[]].map(|low| self.player.left_by(&state, low, seed));
             let (low, untouched) = (low?, untouched?);
             let ahead = without(&low, &untouched);
@@ -211,16 +254,72 @@ impl Asking<'_> {
         Some(None)
     }
 
-    /// One of groups, a copy of a save of it, and whether that was made strong.
-    fn someone(&mut self, groups: &[Vec<usize>]) -> (usize, Vec<u8>, bool) {
-        let (group, strong) = (self.dice.below(groups.len() as u64) as usize, self.dice.below(2) == 1);
-        (group, self.copy(&groups[group], strong), strong)
-    }
-
-    /// A copy of one of saves; a strong one has all the supplies any save holds: a boss behind a door that ate every shot falls to the strong alone.
-    fn copy(&mut self, saves: &[usize], strong: bool) -> Vec<u8> {
+    fn of_group(&mut self, group: usize, strong: bool) -> Vec<u8> {
+        let saves = &self.groups[group];
         let state = &self.states[saves[self.dice.below(saves.len() as u64) as usize]];
         self.player.poked(state, if strong { self.most.to_vec() } else { Vec::new() })
+    }
+
+    fn someone(&mut self) -> Option<Copied> {
+        loop {
+            self.player.pays(1)?;
+            self.course.draws += 1;
+            let by_set = self.trial.draw == Draw::BySet || self.trial.draw == Draw::Either && self.dice.below(2) == 1;
+            let save = if by_set {
+                let saves = &self.groups[self.dice.below(self.groups.len() as u64) as usize];
+                saves[self.dice.below(saves.len() as u64) as usize]
+            } else if self.trial.draw == Draw::InTurn {
+                if self.turn.is_empty() {
+                    self.turn = (0..self.states.len()).collect();
+                    self.dice.shuffle(&mut self.turn);
+                }
+                self.turn.pop()?
+            } else {
+                self.dice.below(self.states.len() as u64) as usize
+            };
+            let group = self.groups.iter().position(|group| group.contains(&save)).expect("every save is of a group");
+            let door = if self.trial.draw == Draw::Door { Some(self.trial.of[save]) } else { None };
+            let (state, buttons) = match door {
+                None => (&self.states[save], None),
+                Some(None) => continue, // its line began in the room
+                Some(Some(door)) => { let (state, position, buttons) = &self.trial.before[door]; (state, Some((position, buttons))) }
+            };
+            let (values, strong) = self.loan(&self.player.memory_of(state));
+            let copy = self.player.poked(state, values);
+            let Some((position, buttons)) = buttons else { return Some(Copied { state: copy, strong, group }) };
+            match self.player.walked(&copy, *position, buttons, self.room)? {
+                (Some(state), frames) => { self.course.walked += frames; return Some(Copied { state, strong, group }) }
+                (None, frames) => { self.course.walked += frames; self.course.not_in += 1; }
+            }
+        }
+    }
+
+    /// What to write into a copy, and whether its supplies are lent.
+    fn loan(&mut self, memory: &[u8]) -> (Vec<Level>, bool) {
+        if self.trial.lend == Lend::Today {
+            let strong = self.dice.below(2) == 1;
+            return (if strong { self.most.to_vec() } else { Vec::new() }, strong);
+        }
+        let (coin, all) = (self.trial.lend == Lend::Coin, self.dice.below(2) == 1);
+        let mut values: BTreeMap<usize, u8> = BTreeMap::new();
+        for &(byte, bits, most) in self.trial.things {
+            let value = values.entry(byte).or_insert(memory[byte]);
+            let gets = !coin && all || self.dice.below(2) == 1;
+            *value = match (bits, gets) {
+                (255, true) => (*value).max(most),
+                (255, false) => *value,
+                (_, true) => *value | bits,
+                (_, false) if coin => *value & !bits,
+                (_, false) => *value,
+            };
+        }
+        if !coin {
+            for &(byte, bits, now) in self.trial.back {
+                let value = values.entry(byte).or_insert(memory[byte]);
+                *value = *value & !bits | (!now & bits);
+            }
+        }
+        (values.into_iter().collect(), true)
     }
 
     fn is_supply(&self, byte: usize) -> bool {
@@ -262,6 +361,23 @@ impl Player<'_> {
 
     fn press_any(&mut self, steps: u32, dice: &mut Dice) {
         self.any_buttons(steps, dice).into_iter().for_each(|button| self.press(button));
+    }
+
+    /// The copy once these buttons have led it into room; None if they don't. And the frames it took.
+    fn walked(&mut self, state: &[u8], position: Point, buttons: &[u16], room: Point) -> Option<(Option<Vec<u8>>, u64)> {
+        let before = self.frames;
+        self.pays(buttons.len() as u32)?;
+        self.load(state);
+        let rules = self.rules;
+        let (mut camera, mut anchors) = (Camera::new(&rules.whereabouts, self.console, state, position), Anchors::default());
+        let mut now = state.to_vec();
+        for &button in buttons {
+            self.press(button);
+            now = self.now();
+            camera.step(self.console, &now, &mut anchors);
+        }
+        let is_in = rules.whereabouts.place(camera.position, camera.scroll, &self.memory_of(&now), &[]).room() == Some(room);
+        Some((is_in.then_some(now), self.frames - before))
     }
 
     fn pays(&self, steps: u32) -> Option<()> {
