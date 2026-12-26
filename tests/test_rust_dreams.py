@@ -21,7 +21,7 @@ A_PIECE = 512_000
 
 @pytest.fixture(scope="module")
 def little(tmp_path_factory):
-    """ask(killers): the Dreams of five askings of the first boss's room, that many saves of who killed him among the ten or so of who has no shots left; and where the game keeps things."""
+    """ask(killers): the Dreams of eight askings of the first boss's room, that many saves of who killed him among the ten or so of who has no shots left; and where the game keeps things."""
     folder = tmp_path_factory.mktemp("little")
     rom, at = build.built()
     (folder / "tiny.nes").write_bytes(rom)
@@ -50,7 +50,7 @@ def little(tmp_path_factory):
         told = {"rules": rules, "known": {"first": memories[0].tolist(), "differed": np.bitwise_or.reduce(memories ^ memories[0]).tolist()}, "lasting": [at["dead"]],
                 "most": [(at["ammo"], 12)], "state_size": len(fighting[0]), "rooms": [(HERE, len(fighting) + killers)]}
         (folder / "rooms").write_bytes(json.dumps(told, default=int).encode() + b"\n" + b"".join(killed + fighting))
-        done = subprocess.run([os.environ["EXPLORER"], "dream", "--rom", folder / "tiny.nes", "--threads", "4", "--times", "5", folder / "rooms"], capture_output=True, text=True, check=True)
+        done = subprocess.run([os.environ["EXPLORER"], "dream", "--rom", folder / "tiny.nes", "--threads", "4", "--times", "8", folder / "rooms"], capture_output=True, text=True, check=True)
         *dreams, bosses = map(json.loads, done.stdout.splitlines())
         return dreams, bosses
     return ask, at
@@ -63,14 +63,15 @@ def poked(emulator, state, values):
     return bytes(copy)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("killers", [0, 1, 300], ids=["nobody killed him", "somebody did", "his killers crowd the room"])
-def test_a_boss_out_of_reach_is_named_and_nothing_else(little, killers):
+def test_a_boss_out_of_reach_is_named_and_none_of_the_other_bytes_that_fall(little, killers):
     ask, at = little
     dreams, bosses = ask(killers)
     named = [found for dream in dreams for found in dream["found"]]
     print([(found["byte"], found["wins"], found["tries"], found["marks"]) for found in named], [dream["frames"] for dream in dreams])
     assert {found["byte"] for found in named} == {at["foe"]}
-    assert len(named) >= 3
+    assert len(named) >= 5  # 3 or 4 when a mark seen once in 100 untouched tries didn't count: a strong copy kills him by plain play now and then
     assert [at["dead"], 1, 1] in named[0]["marks"]
     assert [(boss["room"], boss["health"]) for boss in bosses] == [(list(HERE), at["foe"])]
     assert all(dream["frames"] <= A_PIECE for dream in dreams)

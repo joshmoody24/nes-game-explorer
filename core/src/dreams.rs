@@ -141,7 +141,7 @@ impl Asking<'_> {
     /// Sets the bytes that only fall here low, a group at a time; when one wins, presses the same buttons with each of its bytes low alone, and asks those
     /// that win too for sure. named: what came of it. None: the frames are spent.
     fn judge(&mut self, groups: &[Vec<usize>], named: &mut BTreeMap<usize, Found>) -> Option<()> {
-        let mut falling = self.only_falling(groups);
+        let mut falling = self.only_falling(groups)?;
         let mut given_up = FxHashSet::default(); // byte, and whether the copies were strong
         while !falling.is_empty() {
             self.dice.shuffle(&mut falling);
@@ -171,19 +171,19 @@ impl Asking<'_> {
 
     /// The bytes that in untouched tries of saves that won the same fell and never rose while she was in the room, as a health does. Where he is dead another
     /// monster can take his slot, and a rise there says nothing of him.
-    fn only_falling(&mut self, groups: &[Vec<usize>]) -> Vec<usize> {
+    fn only_falling(&mut self, groups: &[Vec<usize>]) -> Option<Vec<usize>> {
         let size = self.player.still.len();
         let mut seen = vec![(vec![false; size], vec![false; size]); groups.len()];
         for _ in 0..UNTOUCHED {
             let (group, state, _) = self.someone(groups);
-            let (down, up) = self.player.untouched(&state, &mut self.dice);
+            let (down, up) = self.player.untouched(&state, &mut self.dice)?;
             let (fell, rose) = &mut seen[group];
             for byte in 0..size {
                 fell[byte] |= down[byte];
                 rose[byte] |= up[byte];
             }
         }
-        (0..size).filter(|&byte| seen.iter().any(|(fell, rose)| fell[byte] && !rose[byte])).collect()
+        Some((0..size).filter(|&byte| seen.iter().any(|(fell, rose)| fell[byte] && !rose[byte])).collect())
     }
 
     /// byte, if low by itself it leaves some of won clearly more often than the same buttons do when nothing is low, asked of the saves it won for.
@@ -262,6 +262,10 @@ impl Player<'_> {
         self.any_buttons(steps, dice).into_iter().for_each(|button| self.press(button));
     }
 
+    fn pays(&self, steps: u32) -> Option<()> {
+        (self.frames + u64::from(steps * FRAMES_PER_STEP) <= self.most).then_some(())
+    }
+
     /// Buttons at even odds, each held as briefly as a try ever holds them.
     fn any_buttons(&self, steps: u32, dice: &mut Dice) -> Vec<u16> {
         let [buttons @ .., _start] = &self.rules.presses[..] else { return Vec::new() };
@@ -292,15 +296,17 @@ impl Player<'_> {
     }
 
     /// Which bytes fell and which rose in an untouched try. None counts as fallen if she left the room: as the next one loads, its number and its walls fall too.
-    fn untouched(&mut self, state: &[u8], dice: &mut Dice) -> (Vec<bool>, Vec<bool>) {
+    /// None: the frames left don't pay for it.
+    fn untouched(&mut self, state: &[u8], dice: &mut Dice) -> Option<(Vec<bool>, Vec<bool>)> {
+        self.pays(1 + STEPS + LOOK)?;
         self.load(state);
         let rules = self.rules;
         let start = self.console.scroll(state);
         let mut camera = Camera::new(&rules.whereabouts, self.console, state, [0, 0]);
         let (from, mut anchors) = (camera.position, Anchors::default());
         self.press(0);
-        let (mut now, mut stays) = (self.now(), true);
-        stays &= self.console.scroll(&now) == start; // not a save in the middle of coming in
+        let mut now = self.now();
+        let mut stays = self.console.scroll(&now) == start; // not a save in the middle of coming in
         let mut before = self.memory_of(&now);
         let (mut fell, mut rose) = (vec![false; before.len()], vec![false; before.len()]);
         let waited = std::iter::repeat_n(0, LOOK as usize); // so that a scroll begun is seen
@@ -323,16 +329,13 @@ impl Player<'_> {
         if !stays || flipped {
             fell.fill(false);
         }
-        (fell, rose)
+        Some((fell, rose))
     }
 
     /// What changed for good, though in still it never had, in a try from state with the bytes of low set to 1; without what setting them does by itself, no
     /// button pressed. The same seed, the same buttons. None: the frames left don't pay for it.
     fn left_by(&mut self, state: &[u8], low: &[usize], seed: i64) -> Option<Vec<Mark>> {
-        let patience = &self.rules.patience;
-        if self.frames + 2 * u64::from((STEPS + 2 * LOOK) * FRAMES_PER_STEP) + patience.probe_frames() > self.most {
-            return None;
-        }
+        self.pays(2 * (STEPS + 2 * LOOK) + 2 * self.rules.patience.frozen_steps)?;
         let (start, dice) = (self.poked(state, low.iter().map(|&byte| (byte, 1))), &mut Dice::new(&[seed]));
         self.load(&start);
         self.press_any(STEPS, dice);
