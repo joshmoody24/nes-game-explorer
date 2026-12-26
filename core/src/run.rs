@@ -62,6 +62,11 @@ pub struct Told {
 impl Told {
     /// console: any of the run's game.
     pub fn by(log: &Reader, console: &Console) -> Result<Self> {
+        Self::watched(log, console, |_, _| Ok(()))
+    }
+
+    /// before: sees the world before it takes in each record.
+    pub fn watched(log: &Reader, console: &Console, mut before: impl FnMut(&World, &Record) -> Result<()>) -> Result<Self> {
         let Record::Began { rom, settings, clocks, first } = log.record(Id(0)).context("the file holds no run")? else { bail!("the file's first record isn't a run's") };
         let settings: Settings = serde_json::from_str(&settings).context("the run's settings")?;
         let mut world = World::new(console.whole_memory(&first), &clocks, settings.budget);
@@ -69,7 +74,10 @@ impl Told {
         let mut waiting = Vec::new();
         let mut take = |records: &mut Vec<(Id, Record)>| {
             let memories = memories(log, &first, &pieces, records)?;
-            records.drain(..).zip(memories).try_for_each(|((id, record), memories)| world.take(id, record, memories))
+            records.drain(..).zip(memories).try_for_each(|((id, record), memories)| {
+                before(&world, &record)?;
+                world.take(id, record, memories)
+            })
         };
         let whole = log.replay(|id, record| {
             waiting.push((id, record));
@@ -374,20 +382,14 @@ fn dream(pool: &Pool, rules: &Arc<Rules>, log: &Reader, run: &Arc<RwLock<Run>>, 
         let played = world.frames - world.dreamt;
         let left = (played / DREAMS).saturating_sub(world.dreamt) / A_PIECE;
         dreams::due(&world.dreams, &world.archive.played).into_iter().take(left as usize).map(|room| {
-            let saves: Vec<Id> = world.archive.saves().filter(|(_, save)| save.place.room() == Some(room)).map(|(id, _)| id).collect();
-            (room, world.archive.played[&room], saves, dice.throw() as i64)
+            (room, world.archive.played[&room], saves_in(world, room), dice.throw() as i64)
         }).filter(|(_, _, saves, _)| !saves.is_empty()).collect()
     };
     if asked.is_empty() {
         return Ok(());
     }
     let (log, rules, shared) = (log.clone(), rules.clone(), run.clone());
-    let known = {
-        let world = &run.read().expect("a thread died").world;
-        let most_of = |k: usize| world.archive.saves().map(|(_, save)| save.visit.held[k]).max().unwrap_or(0);
-        let most: Vec<(usize, u8)> = [Kind::Supply, Kind::Proven].into_iter().flat_map(|kind| world.archive.hoard.of(kind)).map(|k| (world.archive.hoard.0[k].byte as usize, most_of(k))).collect();
-        (world.tally.lasting(), most)
-    };
+    let known = lasting_and_most(&run.read().expect("a thread died").world);
     let dreams: Vec<Dream> = pool.map(asked, move |player, (room, played, saves, seed)| {
         let states = saves.iter().map(|&id| player.state(&log, id)).collect::<Result<_>>()?;
         let run = shared.read().expect("a thread died");
@@ -395,4 +397,15 @@ fn dream(pool: &Pool, rules: &Arc<Rules>, log: &Reader, run: &Arc<RwLock<Run>>, 
         Ok(dreams::ask(&mut player.console, &rules, known, &dreams::Asked { room: *room, played: *played, states }, A_PIECE, *seed))
     })?;
     run.write().expect("a thread died").note(Record::Dreamt(dreams))
+}
+
+pub fn saves_in(world: &World, room: Point) -> Vec<Id> {
+    world.archive.saves().filter(|(_, save)| save.place.room() == Some(room)).map(|(id, _)| id).collect()
+}
+
+/// What a dream is told beside the bits known to stay (dreams::Learned).
+pub fn lasting_and_most(world: &World) -> (Vec<usize>, Vec<(usize, u8)>) {
+    let most_of = |k: usize| world.archive.saves().map(|(_, save)| save.visit.held[k]).max().unwrap_or(0);
+    let most = [Kind::Supply, Kind::Proven].into_iter().flat_map(|kind| world.archive.hoard.of(kind)).map(|k| (world.archive.hoard.0[k].byte as usize, most_of(k))).collect();
+    (world.tally.lasting(), most)
 }

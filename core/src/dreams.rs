@@ -90,6 +90,24 @@ pub struct Found {
     pub tries: u32,
 }
 
+/// How an asking came to its names, for whoever looks into one.
+#[derive(Clone, Debug, Default)]
+pub struct Course {
+    /// The bytes that only fell in the untouched tries; none if the frames ended before
+    pub falling: Vec<usize>,
+    pub rounds: Vec<Round>,
+}
+
+/// Some bytes set low together in one save.
+#[derive(Clone, Debug)]
+pub struct Round {
+    pub strong: bool,
+    pub low: Vec<usize>,
+    pub won: bool,
+    /// Those that won alone, and whether they were named
+    pub alone: Vec<(usize, bool)>,
+}
+
 /// The rooms to ask, those played longest first: where the crowd has played, since they were last asked, for as long as asking will cost. That is
 /// A_PIECE, and what they cost until now as well, so dreaming takes at most about as much as playing. played: the frames of the tries begun in each room.
 pub fn due(before: &[Dream], played: &FxHashMap<Point, u64>) -> Vec<Point> {
@@ -109,15 +127,19 @@ pub fn due(before: &[Dream], played: &FxHashMap<Point, u64>) -> Vec<Point> {
 
 /// One room asked on one console for frames at most. A room with much to ask isn't done by then: another seed goes on elsewhere in it.
 pub fn ask(console: &mut Console, rules: &Rules, learned: Learned, asked: &Asked, frames: u64, seed: i64) -> Dream {
+    ask_and_tell(console, rules, learned, asked, frames, seed).0
+}
+
+pub fn ask_and_tell(console: &mut Console, rules: &Rules, learned: Learned, asked: &Asked, frames: u64, seed: i64) -> (Dream, Course) {
     let mut still: Vec<u8> = learned.known.differed.iter().map(|differed| !differed).collect();
     learned.lasting.iter().for_each(|&byte| still[byte] = 255);
     let player = Player { console, rules, still, frames: 0, most: frames };
-    let mut asking = Asking { player, dice: Dice::new(&[seed, asked.room[0], asked.room[1]]), most: learned.most, states: &asked.states };
+    let mut asking = Asking { player, dice: Dice::new(&[seed, asked.room[0], asked.room[1]]), most: learned.most, states: &asked.states, course: Course::default() };
     let mut named = BTreeMap::new();
     if !asked.states.is_empty() {
         asking.judge(&by_winnings(asking.player.console, learned.lasting, &asked.states), &mut named); // None: the frames were spent before all was asked; what was named by then counts
     }
-    Dream { room: asked.room, played: asked.played, found: named.into_values().collect(), frames: asking.player.frames }
+    (Dream { room: asked.room, played: asked.played, found: named.into_values().collect(), frames: asking.player.frames }, asking.course)
 }
 
 /// The saves by what they have won for good. A draw takes one of these groups first: where a boss's killers crowd the room, he would hardly be asked of
@@ -135,6 +157,7 @@ struct Asking<'a> {
     dice: Dice,
     most: &'a [Level],
     states: &'a [Vec<u8>],
+    course: Course,
 }
 
 impl Asking<'_> {
@@ -142,6 +165,7 @@ impl Asking<'_> {
     /// and asks those that win too for sure. named: what came of it. None: the frames are spent.
     fn judge(&mut self, groups: &[Vec<usize>], named: &mut BTreeMap<usize, Found>) -> Option<()> {
         let falling = self.only_falling(groups)?;
+        self.course.falling.clone_from(&falling);
         let mut given_up = FxHashSet::default(); // byte, and whether the copies were strong
         while !falling.is_empty() {
             let (group, state, strong) = self.someone(groups);
@@ -153,7 +177,9 @@ impl Asking<'_> {
             self.dice.shuffle(&mut low);
             low.truncate(TOGETHER);
             let seed = self.dice.throw() as i64;
-            if self.player.left_by(&state, &low, seed)?.is_empty() {
+            let won = !self.player.left_by(&state, &low, seed)?.is_empty();
+            self.course.rounds.push(Round { strong, low: low.clone(), won, alone: Vec::new() });
+            if !won {
                 continue;
             }
             let untouched = self.player.left_by(&state, &[], seed)?;
@@ -162,7 +188,9 @@ impl Asking<'_> {
                 if won.is_empty() {
                     continue;
                 }
-                match self.won_alone(byte, &groups[group], strong, &won)? {
+                let answer = self.won_alone(byte, &groups[group], strong, &won)?;
+                self.course.rounds.last_mut().expect("pushed above").alone.push((byte, answer.is_some()));
+                match answer {
                     Some(found) => { named.insert(byte, found); }
                     None => { given_up.insert((byte, strong)); }
                 }
