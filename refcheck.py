@@ -2,7 +2,7 @@
 Fingerprint of a run's archive, for exact before/after comparisons. With no run named, makes the reference runs and
 checks them against REFERENCES: a change that shouldn't alter what the explorer does must leave them unchanged.
 
-Usage: python refcheck.py              (both reference runs, ~5 minutes)
+Usage: python refcheck.py              (all three reference runs, ~7 minutes)
        python refcheck.py refA         (the short one alone, seconds: it learns no hoard list)
        python refcheck.py <run id>     (prints that facts run's fingerprint)
 """
@@ -14,6 +14,7 @@ import sys
 
 import facts
 import states
+from tiny.play import play
 
 # Changes on purpose only, with the reason: 2026-12-02, saves became rows that are only added (a better visit is a new
 # row, the beaten one retired), so the archive keeps retired rows: 177 saves bb7934959738c76a -> 673 d68b5738486c2de9.
@@ -43,7 +44,11 @@ REFERENCES = {
     # refA ends before its first hoard list, so a change to counting, judging or listing supplies passed as "unchanged"
     # (Dec 22). This one learns several, and judges.
     "refB": ("--minutes 60 --segments 12000 --seed 3 --start-state cache/col11-bottom.state --workers 1", "25550 saves eae53b3714891428, 6 hoard lists c3b0686e25a9bef4"),
+    # The tiny game (tiny/) from power-on in eight chunks, with the switches of the power-on runs and few saves at most: neither run above dreams. Dreams name both bosses, one is
+    # killed, and full archives are trimmed. The commit whose form of --dream was the first to kill both of Metroid's bosses (5f010595) plays it just so. Needs no ROM but our own.
+    "refC": ("--dream --item-age --proven-health --odd-tries --keep-saves 1500", "32894 saves dba72e10cb5bae18, 10 hoard lists 517a73fab09005ec, 12 dreams df0085d90a130ae9"),
 }
+LITTLE_GAME = {"seed": 5, "most": 8e6, "chunk": 1e6, "workers": 1, "knobs": {"BOSS_HEALTH": 3}}  # refC's: one worker, whose finds always come in the same order
 
 
 def fingerprint(connection, run):
@@ -65,16 +70,40 @@ def lists_learned(connection, run):
     return f"{len(lists)} hoard lists {hashlib.sha256(repr(lists).encode()).hexdigest()[:16]}"
 
 
+def dreamt(connection, run):
+    """What the run's dreams found and cost, in order."""
+    rows = connection.execute("SELECT chunk, at_frames, room, tried, found, frames FROM dreams WHERE run = ? ORDER BY rowid", (run,)).fetchall()
+    return f"{len(rows)} dreams {hashlib.sha256(repr(rows).encode()).hexdigest()[:16]}"
+
+
+SAYS = {"refA": (fingerprint,), "refB": (fingerprint, lists_learned), "refC": (fingerprint, lists_learned, dreamt)}
+
+
+def played(name, folder):
+    """Makes the reference run name of Metroid: its facts."""
+    subprocess.run(["rm", "-rf", f"runs/{name}"], check=True)
+    subprocess.run(["python", "-u", "go_explore.py", name, *REFERENCES[name][0].split()], check=True, capture_output=True,
+                   env={**os.environ, "PYTHONHASHSEED": "0", "EXPLORER_FACTS": f"{folder}/facts.sqlite"})
+    return f"{folder}/facts.sqlite"
+
+
+def little_game(folder, kill=False):
+    """Plays refC from power-on, chunk after chunk: what tiny.play.play says of it. kill: its third chunk is killed on the way and played again."""
+    return play(f"{folder}/run", **LITTLE_GAME, flags=REFERENCES["refC"][0].split(), kill=kill)
+
+
+def said(name, database):
+    """What the reference run name in database comes to."""
+    connection = facts.connect(database)
+    states.use(connection)  # the dictionaries its states are packed with
+    return ", ".join(says(connection, 1) for says in SAYS[name])
+
+
 def check(name):
     """Makes the reference run name and says whether it is as it was."""
-    options, expected = REFERENCES[name]
-    subprocess.run(["rm", "-rf", f"runs/{name}"], check=True)
+    expected = REFERENCES[name][1]
     with tempfile.TemporaryDirectory() as scratch:
-        subprocess.run(["python", "-u", "go_explore.py", name, *options.split()], check=True, capture_output=True,
-                       env={**os.environ, "PYTHONHASHSEED": "0", "EXPLORER_FACTS": f"{scratch}/facts.sqlite"})
-        connection = facts.connect(f"{scratch}/facts.sqlite")
-        states.use(connection)  # the dictionaries its states are packed with
-        found = fingerprint(connection, 1) + (f", {lists_learned(connection, 1)}" if name == "refB" else "")
+        found = said(name, little_game(scratch)["facts"] if name == "refC" else played(name, scratch))
     print(f"{name} {found}: {'unchanged' if found == expected else 'CHANGED (expected ' + expected + ')'}", flush=True)
     return found == expected
 

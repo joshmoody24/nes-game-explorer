@@ -31,7 +31,7 @@ def play(folder, seed=1, most=20e6, chunk=2e6, growth=1, workers=4, flags=(), kn
     rom, addresses = build.built(console, **(knobs or {}))
     file = folder.resolve() / f"tiny.{console}"
     file.write_bytes(rom)
-    environment = os.environ | {"EXPLORER_GAME": "tiny", "TINY_ROM": str(file)}
+    environment = os.environ | {"EXPLORER_GAME": "tiny", "TINY_ROM": str(file), "PYTHONHASHSEED": "0"}  # a seed played by one worker always comes to the same
     facts, small_files, log = folder / "facts.sqlite", Path("runs") / name, folder / "log.txt"
     frames, number, child = 0, 0, None
     try:

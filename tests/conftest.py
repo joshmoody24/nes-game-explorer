@@ -18,7 +18,8 @@ os.environ["EXPLORER_FACTS"] = os.path.join(tempfile.mkdtemp(), "facts.sqlite") 
 
 # These play real chunks in subprocesses (or many real tries), most of the suite's time: tools/test leaves them out,
 # tools/test all runs them.
-SLOW = {"test_a_fork_resumes_a_snapshot_of_a_run", "test_a_run_survives_kill_9_mid_chunk", "test_the_explorer_beats_the_whole_game_though_killed_on_the_way"}
+SLOW = {"test_a_fork_resumes_a_snapshot_of_a_run", "test_a_run_survives_kill_9_mid_chunk", "test_the_explorer_beats_the_whole_game_though_killed_on_the_way",
+        "test_a_run_that_dreams_plays_as_it_always_did"}
 
 
 def pytest_configure(config):
