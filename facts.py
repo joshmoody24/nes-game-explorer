@@ -73,12 +73,13 @@ from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
 
 import hoard
 import packed
-from places import BEATEN
+from places import BEATEN, read
 
 # EXPLORER_FACTS: a throwaway database for the reference run and tests, so they don't grow the machine's real one.
 DATABASE = Path(os.environ.get("EXPLORER_FACTS", "runs/explorer.sqlite"))
@@ -110,6 +111,7 @@ TABLES = {
                      "at_frames": "INTEGER"},
     "outside_pickups": {"run": "INTEGER", "byte": "INTEGER", "at_frames": "INTEGER"},
     "skills": {"run": "INTEGER", "chunk": "INTEGER", "byte": "INTEGER", "at_frames": "INTEGER", "text": "TEXT"},
+    "askings": {"run": "INTEGER", "chunk": "INTEGER", "at_frames": "INTEGER", "room": "TEXT", "tried": "INTEGER", "lines": "TEXT", "frames": "INTEGER"},
     "chunk_codes": {"run": "INTEGER", "chunk": "INTEGER", "code": "TEXT", "core": "TEXT", "keep_rule": "TEXT"},
     "blocks": {"run": "INTEGER", "table": "TEXT", "id": "INTEGER", "column": "TEXT", "chunk": "INTEGER", "rows": "INTEGER",
                "first": "INTEGER", "last": "INTEGER", "data": "BLOB"},
@@ -614,6 +616,43 @@ def anchors(connection, run):
     """[(look, origin)] of the run's anchors in the order adopted (origin None: found ambiguous)."""
     import ast
     return [(look, ast.literal_eval(origin)) for look, origin in connection.execute("SELECT look, origin FROM anchors WHERE run = ? ORDER BY rowid", (run,))]
+
+
+class Line(NamedTuple):
+    """In a room asked in throwaway copies, with this changed, that happened."""
+    lent: dict  # {hoard entry: how much}
+    low: tuple  # the bytes set to 1
+    what: tuple  # ("bit", byte, bits that had never changed, what they became)
+    times: int
+    tries: int
+
+
+class Asking(NamedTuple):
+    """One room asked once."""
+    at_frames: int
+    room: tuple
+    tried: int  # the crowd's tries begun there until then
+    lines: tuple
+    frames: int
+
+
+def askings(connection, run):
+    """The run's Askings in order, those of the runs it goes on from first."""
+    return [] if run is None else askings(connection, parent_run(connection, run)) + own_askings(connection, run)
+
+
+def own_askings(connection, run):
+    if not _has(connection, "table", "askings"):  # facts from before Dec 25
+        return []
+    own = connection.execute("SELECT at_frames, room, tried, lines, frames FROM askings WHERE run = ? ORDER BY rowid", (run,)).fetchall()
+    return [Asking(at, read(room), tried, tuple(Line(*line) for line in read(lines)), frames) for at, room, tried, lines, frames in own]
+
+
+def asked_and_played(connection, run):
+    """(the run's own frames of asking, its own frames of play, what one of its tries takes)."""
+    asked = sum(asking.frames for asking in own_askings(connection, run))
+    played = frames_so_far(connection, run) - asked
+    return asked, played, played / max(1, sum(len(chosen) for _, (chosen,) in arrays(connection, run, "tries", ("chosen_at_frames",))))
 
 
 def skills(connection, run):

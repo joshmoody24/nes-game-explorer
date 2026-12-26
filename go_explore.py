@@ -45,11 +45,12 @@ from controls import CONSOLE, FRAMES_PER_STEP, actions, pickable
 from emulator import Emulator, png, switched_on
 from contingency import player_bytes, player_bytes_before_push, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
-from explorers import BEATEN, ROM, SNAPSHOTS, Explorers, FOUND_IN_PLAY, Settings, place_of_state
+from explorers import BEATEN, ROM, SNAPSHOTS, Explorers, FOUND_IN_PLAY, Settings, level_of, place_of_state
 import game
 import game_position
 import grading
 import held
+import lines
 from archive import Archive
 import keep
 from listening import NOTHING_SEEN, lasting_holdings, noted
@@ -59,6 +60,7 @@ from nes import scroll_place
 from places import is_arrival, room_of
 import states
 import supplies
+import turns
 from states import Store
 
 GAME = game.current()
@@ -106,17 +108,32 @@ def productive(times_chosen, children):
     return [((1 + c) / (1 + t), i) for i, (t, c) in enumerate(zip(times_chosen, children))]
 
 
-def trim(archive, budget):
-    """Prunes the live saves past budget, the least productive first (kept_within). A policy, not the
+SPARED = 1 / 16  # of the live saves, for all bosses together
+
+
+def trim(archive, budget, bosses=()):
+    """Prunes the live saves past budget, the least productive first (kept_within), but for those furthest along with one of bosses (lines.furthest). A policy, not the
     keep rule: its retirements go to the facts like any other, and a replay does them again (replay.py)."""
     live = np.flatnonzero(archive.active.view()).tolist()
     places = [archive.places[i] for i in live]
     attention = archive.attention
     rank = productive([attention.times_chosen[i] for i in live], [attention.children[i] for i in live])
-    kept = kept_within(places, budget, rank)
+    spared = lines.furthest(archive, dict(zip(live, rank)), bosses, int(budget * SPARED))
+    kept = kept_within(places, budget, [None if i in spared else r for i, r in zip(live, rank)])
     for k, i in enumerate(live):
         if k not in kept:
             archive.prune(i)
+
+
+def prune_unnamed(archive, levels):
+    """Prunes the live saves kept by a byte that levels (Settings.levels) no longer name in their room: how many. Else what a false name kept would stay for good. A byte that only
+    lost its turn or a mark keeps its saves: they may be the furthest along with a boss, or his killers."""
+    named = {(room, byte) for room, byte, _ in levels}
+    outdated = [i for i in np.flatnonzero(archive.active.view()).tolist()
+                if (level := level_of(archive.places[i])) and (room_of(archive.places[i]), level[0]) not in named]
+    for i in outdated:
+        archive.prune(i)
+    return len(outdated)
 
 
 class Cap:
@@ -126,7 +143,7 @@ class Cap:
 
     def __init__(self, archive, policy):
         self.archive, self.budget = archive, policy.keep_saves
-        self.bar = self.budget
+        self.bar, self.bosses = self.budget, ()
         self.live, self.made = math.inf, 0  # live saves at the last count, and the saves made by then
 
     def hold(self):
@@ -135,7 +152,7 @@ class Cap:
             return
         self.count()
         if self.live > most:
-            trim(self.archive, self.budget)
+            trim(self.archive, self.budget, self.bosses)
             self.count()
             self.bar = max(self.budget, self.live)
 
@@ -240,6 +257,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--proven-health", action="store_true", help="temporary: of two saves with the same items, a place keeps the one with more of the supplies proven by trying them (supplies.Evidence), a rise of which counts once it lasts (listening.Refills); everything else counted only breaks ties (keep.health)")
     parser.add_argument("--supplies-stay", action="store_true", help="temporary: a supply proven while it was on the hoard list (supplies.Evidence) stays on it when kept saves refill it more than half as often as they spend it, until trying it says otherwise")
     parser.add_argument("--item-age", action="store_true", help="temporary: to a save holding an item that nobody had brought to its room before, its place counts as found only then, not when anybody first stood there (choice.place_age)")
+    parser.add_argument("--dream", action="store_true", help="temporary: at a chunk's start the run asks rooms, in throwaway copies, which byte set low lets a try change something for good that never changed (weak.py), and from then on keeps saves there by how low it is")
     parser.add_argument("--resume", help="a facts run id: continue that run from its facts")
     parser.add_argument("--keep-saves", type=int, default=KEEP_SAVES, help="live saves kept at most (Cap): past it, the least valuable are pruned during the run")
     parser.add_argument("--fork", action="store_true", help="a throwaway fork (suite.py): small facts, no checkpoints or furthest save")
@@ -395,7 +413,7 @@ def inherited_items(connection, run):
     """The item bytes the run's list takes from its parent run besides its own evidence: a fork resumes its parent's
     saves, holding the parent's items. (Made for chain archives, whose own tally missed bytes their run picked up.)"""
     parent = facts.parent_run(connection, run)
-    return () if parent is None else tuple(item_list(connection, parent))
+    return () if parent is None else tuple({*item_list(connection, parent), *lines.items_left(facts.askings(connection, parent))})
 
 
 def item_list(connection, run):
@@ -641,7 +659,7 @@ def started(args, settings):
         width = len(scroll_place((0, 0)))
         widths = Counter(len(archive.places[i]) for i in np.flatnonzero(archive.active.view()).tolist()
                          if archive.places[i][0] == "scroll" and archive.path_length(i) > 0)
-        assert set(widths) <= {width}, f"resumed scroll places are {dict(widths)} long, new ones {width}"
+        assert set(widths) <= {width, width + 1}, f"resumed scroll places are {dict(widths)} long, new ones {width}"
         check_places(connection, resumed_run, settings)
         print(f"resumed {len(archive.places)} saves ({np.count_nonzero(archive.active.view())} live) in "
               f"{resume_seconds:.0f}s; main process {resident_gigabytes():.2f} GB; archive {logged_fingerprint(archive)}",
@@ -732,6 +750,7 @@ class Policy:
     item_age: bool
     odd_tries: bool
     learn_skills: bool
+    dream: bool
     keep_saves: int
     keep_rule: str = keep.RULE  # older runs pinned older rules (keep.rule_of)
 
@@ -841,6 +860,15 @@ def explore_chunk(explorer, args, run_dir):
         journal.outside(archive.in_play, 0)  # not the frame count: they change while nobody plays (hoard.returned)
     rng = np.random.default_rng(args.seed)
     frames = 0
+    if policy.dream:
+        asked, frames = turns.ask(archive, connection, run, args, journal)
+        settings, inherited = dataclasses.replace(settings, levels=lines.levels(asked)), {*inherited, *lines.items_left(asked)}
+        cap.bosses = settings.levels
+        if outdated := prune_unnamed(archive, settings.levels):
+            journal.taken(0)  # as its other prunes before the first try (replay.py)
+            turns.say(f"pruned {outdated} saves whose byte is no longer named")
+        turns.say(f"levels: {' '.join(f'{room[1]},{room[2]}:{byte}' for room, byte, _ in settings.levels)}")
+    frames_asked = frames
     gaps = []
     tries_finished = 0
     explorers = Explorers(args.workers, settings, args.seed)
@@ -864,7 +892,7 @@ def explore_chunk(explorer, args, run_dir):
     grader, milestones = grading.Grader(args.stop_when, archive, emulator), Milestones(run_dir, emulator)
     def metrics_line(now):
         return {"seconds": round(now - started, 1), "frames": frames, "places": len(archive.index),
-                "frames per second": round(frames / max(now - started, 1e-9)),
+                "frames per second": round((frames - frames_asked) / max(now - started, 1e-9)),
                 "steps between discoveries (50/90/99%)": np.percentile(gaps, [50, 90, 99]).round().tolist() if gaps else None,
                 "item sets": len(archive.history.item_sets), "item bytes": hoard.items_listed(archive.hoard_list),
                 "anchors (looks, ambiguous)": [len(archive.anchors), list(archive.anchors.values()).count(None)]}

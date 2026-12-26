@@ -8,12 +8,17 @@ from places import room_of
 
 class Steps(Watcher):
     def __init__(self):
+        self.tries_in = Counter()  # room -> tries begun there
         self.along = Counter()  # (room, hoard entry, whether any was left) -> how often somebody who held some came in there
 
     def kept(self, save):
+        self.tries_in[room_of(save.place)] += 0  # the rooms stood in
         if save.along and not save.came_back:  # dying and starting over is no road
             room = room_of(save.place)
             self.along.update((room, *what) for what in save.along)
+
+    def begun(self, room, times):
+        self.tries_in[room] += times
 
     def is_the_rooms(self, entry, room):
         """Whether it isn't there any more when she comes into room, so that nobody can bring it: a door's hits left, a boss's health. Asked of that room first: a door's byte in N1 went along through 1,955 of 1,956

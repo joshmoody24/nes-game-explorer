@@ -32,13 +32,13 @@ def refuse_older(run, hoard_list):
 
 
 def entries(hoard_list):
-    """A hoard list's entries ("byte", "byte:scale" or "byte&mask"), without their marks (PROVEN; an older run's: OLDER)."""
+    """A hoard list's entries ("byte", "byte:scale" or "byte&mask"), without their marks (PROVEN; an older run's: OLDER, and "?" of W1, Dec 25)."""
     return list(_parsed(hoard_list))
 
 
 @functools.lru_cache(maxsize=8)
 def _parsed(hoard_list):
-    return tuple(e.rstrip("~" + PROVEN) for e in hoard_list.split(",") if e and e != "none")
+    return tuple(e.rstrip("~?" + PROVEN) for e in hoard_list.split(",") if e and e != "none")
 
 
 @functools.lru_cache(maxsize=8)

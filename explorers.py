@@ -8,6 +8,7 @@ better. The main process keeps an append-only log of (place, visit) updates: wor
 
 import atexit
 import dataclasses
+import functools
 from collections import deque
 import cProfile
 import os
@@ -32,7 +33,7 @@ import skills
 import workers
 
 import game
-from places import BEATEN, room_of
+from places import BEATEN, is_arrival, room_of
 
 
 GAME = game.current()
@@ -62,15 +63,38 @@ class Settings:
     odd_tries: bool = False  # half the tries drop their line's habits: half of those hold one random button, half draw at even odds; a find still inherits the line's
     learn_skills: bool = False  # what spends a proven supply is learned (learned_skills.py), and tries may press it as one button (drawn_try)
     skills: str = ""  # the skills learned so far (skills.py)
+    levels: tuple = ()  # (room, byte, marks)s found by dreaming (lines.levels): to a save that lacks what his death leaves, a place in that room also says how low the byte is, so that who paid for a hit isn't pushed out by who holds more
 
 HOARDED, ITEM = 1, 2  # the marks of bytes that explore asks its News about
 
-FOUND_IN_PLAY = ("hoard_list", "skills", "player_bytes", "player_y_screen", "player_x_scrolled")  # Settings a run finds by itself: no options
+FOUND_IN_PLAY = ("hoard_list", "skills", "levels", "player_bytes", "player_y_screen", "player_x_scrolled")  # Settings a run finds by itself: no options
 
 
 def place_of_state(emulator, state, settings):
     """The place of a stored state with no history."""
     return scroll_place(emulator.scroll(state), settings.place_grain) + player_part(player_values(emulator.view(state), settings))
+
+
+@functools.lru_cache(maxsize=4)
+def levels_by_room(levels):
+    """{room: (byte, marks)s} of Settings.levels."""
+    found = {}
+    for room, byte, marks in levels:
+        found.setdefault(room, []).append((byte, marks))
+    return found
+
+
+def with_level(place, memory, settings):
+    """place, and beside it (byte, how low it is) of the first that Settings.levels names for its room, but those whose marks memory holds all of: that boss is dead to this save. One at
+    most: a place for each pair of two bosses' healths would be thousands."""
+    low = next(((byte, int(memory[byte])) for byte, marks in levels_by_room(settings.levels).get(room_of(place), ())
+                if any(memory[at] & bits != now for at, bits, now in marks)), None)
+    return (*place, low) if low else place
+
+
+def level_of(place):
+    """What with_level put beside place, or None."""
+    return place[-1] if isinstance(place[-1], tuple) and not is_arrival(place) else None
 
 
 @dataclass
@@ -216,7 +240,7 @@ def explore(emulator, rng, settings, known, experience, start, start_state, star
         camera.step(state)
         if news.touched & HOARDED:
             held = GAME.holdings(memory, settings)
-        place = GAME.place(camera.position, camera.scroll, memory, settings)
+        place = with_level(GAME.place(camera.position, camera.scroll, memory, settings), memory, settings)
         length = start_path_length + step + 1
         new = place not in known and place not in found_places
         alike = GAME.copy_kind(memory, settings)

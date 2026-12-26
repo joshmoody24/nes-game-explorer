@@ -112,11 +112,15 @@ def test_the_explorer_gets_to_the_ending(tmp_path, console):
 EASY_BOSSES = {"BOSS_HEALTH": 1}
 
 
-@pytest.mark.parametrize("console", ["nes", "pocket"])
-def test_the_explorer_beats_the_whole_game_though_killed_on_the_way(tmp_path, console):
-    came = play(tmp_path, most=100e6, knobs=EASY_BOSSES, kill=True, console=console)
+DREAM = ("--dream", "--item-age")  # with these it wins at 5 and 6 too
+
+
+@pytest.mark.parametrize("console, flags", [("nes", ()), ("nes", DREAM), ("pocket", ())])
+def test_the_explorer_beats_the_whole_game_though_killed_on_the_way(tmp_path, console, flags):
+    came = play(tmp_path, most=100e6, flags=flags, knobs=EASY_BOSSES, kill=True, console=console)
     assert came["won"], f"not beaten in {came['frames']:,} frames"
     assert (came["ending"]["at_the_end"], came["ending"]["dead"], came["ending"]["boots"], came["ending"]["open"]) == (True, BOTH, 1, 1)
     assert "KILLED" in came["log"], f"won in {came['chunks']} chunks, before the one to kill"
     after = came["log"].split("KILLED")[1]
     assert "resumed" in after
+    assert not flags or "DREAM levels: " in after
