@@ -40,6 +40,8 @@ pub struct Settings {
     pub start: Vec<(u16, u32)>,
     /// Live saves at most
     pub budget: usize,
+    /// Lend wins, and go where they do something new (goals.rs)
+    pub goals: bool,
 }
 
 /// How far to go on this time.
@@ -50,8 +52,6 @@ pub struct Limits {
     pub time: Duration,
     pub threads: usize,
     pub seed: i64,
-    /// Wins are lent and what they do is gone for: under test
-    pub goals: bool,
 }
 
 /// What a log tells.
@@ -114,7 +114,7 @@ fn digest(rom: &Path) -> Result<String> {
 
 /// Writes a new run's first records: settings as JSON, and the saves it begins from, starts' or the one where play begins; and says how many.
 pub fn begin(path: &Path, settings: &str, game: &Game, starts: Option<&Path>) -> Result<usize> {
-    let Settings { rules, start, budget } = serde_json::from_str(settings).context("the settings")?;
+    let Settings { rules, start, budget, .. } = serde_json::from_str(settings).context("the settings")?;
     let mut console = game.console()?;
     start.iter().for_each(|&(buttons, frames)| console.hold(buttons, frames));
     let first = console.now()?;
@@ -330,7 +330,7 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
             break;
         }
         learn(&pool, &rules, &log, &run, &mut dice)?;
-        if limits.goals {
+        if settings.goals {
             lend(&pool, &rules, &log, &run, &mut dice)?;
         }
         dream(&pool, &rules, &log, &run, &mut dice)?;
