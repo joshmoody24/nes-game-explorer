@@ -14913,3 +14913,12 @@ Read: the whole Rust program on main but translate/. **Nothing found that loses 
 ## She works out alone that the statues' way takes both kills (noted Dec 26, 13:29; tag: first look, marks before, one probe; branch rust-needs; ~/metroid-work/rust-needs/MARKS.md)
 - From R2's saves, where nobody has both: everything lent at once, then taken away piece by piece. 702 dreams in four statue rooms left a mark never seen in play (byte 84), and most took Kraid's kill and Ridley's and nothing else; each statue's own raising took its own kill only. Four ordinary rooms: no need at all.
 - Not shown: a room beyond (the probe's time ran out before raised statues were lent). Marks with 2 to 7 dreams named two to five things too many.
+
+## Ways to dream, at equal frames: follow, or draw from the values the game really uses (noted Dec 26, 14:33; tag: first look, 2 to 4 dice, OR3's saves, 6M frames a room; marks before; ~/metroid-work/dream-ways)
+- Found the true number: following what moved 6 of 6 (barrier, Kraid, Ridley), a value drawn from those seen in saves 9 of 12, any value from 0 to 255 3 of 12, today's "set to 1" 4 of 6 (never the barrier, bosses soonest: 0.2 to 0.7M frames against 1.6 to 2.7M). Blind dice over all bytes: by arithmetic once in 280M frames.
+- Following tried 21,000 values a room, watched dice 50,000. Equal turns of three ways (computed) had a worse worst room than following alone.
+- False names in 3 ordinary rooms: following 1, any value 2, values seen 3. Few dice, and one unlucky draw drops a byte for good, which hurts the random ways unfairly.
+
+## The backward rule's first race: never tried, as she never believed the fact it needs (noted Dec 26, 14:33; tag: no result; ~/metroid-work/rust-needs/MARKS.md)
+- From R2's saves nobody got both kills into one save: plain 2 x 500M frames, goals 2 x 500M, goals with one step back 290M (and 125M, stopped by main). She named "both kills" by one dream only, which counts as nought; the turns went to some 70 other goals. 219K frames a second against some 600K.
+- Goals do get Kraid's killers out: they stand in 94 and 67 rooms at the end, in plain play in 8 and 8.
