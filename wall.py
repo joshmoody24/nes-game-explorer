@@ -238,6 +238,8 @@ def look(path, run, group, goal="", steps=None, options=(), supplies_named=(), t
 
 def as_the_run_plays(connection, run, options, supplies_named):
     """(the settings of the run's tries with its latest hoard list, its proven supplies' bytes, what to know about these)."""
+    if hasattr(facts, "refuse_older"):  # an older checkout (--code) opens the runs of its time
+        facts.refuse_older(connection, run)
     policy, notes = facts.policy(connection, run), []
     known = known_options()
     if missing := sorted(name for name, on in policy.items() if on is True and name not in known):

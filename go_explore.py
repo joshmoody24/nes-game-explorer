@@ -514,12 +514,18 @@ PLAYER = ("player_bytes", "player_x_scrolled", "player_y_screen")  # the Setting
 PLAYER_NOTES = (*PLAYER, "conventions")  # what a run's settings row keeps of them
 
 
-def player_of_run(connection, run, emulator, game_start, settings):
-    """player_settings for going on from run: as it noted them, since its saves are placed by them."""
+def player_noted(connection, run):
+    """{PLAYER_NOTES: as run noted it}: its saves are placed by them."""
     noted = json.loads((facts.run_row(connection, run) or {}).get("settings") or "{}")
-    if "player_bytes" in noted:
-        return dataclasses.replace(settings, **{name: noted[name] for name in PLAYER}), noted.get("conventions")
-    raise SystemExit(f"run {run} {facts.OLDER}")
+    if "player_bytes" not in noted:
+        raise SystemExit(f"run {run} {keep.OLDER}")
+    return {name: noted[name] for name in PLAYER} | {"conventions": noted.get("conventions")}
+
+
+def player_of_run(connection, run, emulator, game_start, settings):
+    """player_settings for going on from run: as it noted them."""
+    noted = player_noted(connection, run)
+    return dataclasses.replace(settings, **{name: noted[name] for name in PLAYER}), noted["conventions"]
 
 
 def player_settings(emulator, game_start, settings):

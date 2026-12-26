@@ -25,6 +25,8 @@ def beats(a, b):
 
 # How a place's saves compete, as each chunk notes it (facts chunk_codes.keep_rule): this code replays and goes on with no run that kept them by another.
 RULE = "healthiest of nested items, a higher counter being more"
+# What a run kept otherwise is told: a new RULE needs its own date and last commit here.
+OLDER = "is from before Dec 24, 2026: e0ca1d73 is the last commit on main that opens it. The starts cut from it (known_starts.py) were written anew and open here"
 
 
 def health(visit, hoard_list):

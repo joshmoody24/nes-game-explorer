@@ -178,7 +178,7 @@ def test_an_older_zelda_run_goes_on_as_it_was(tmp_path, monkeypatch, policy):
     monkeypatch.setenv("EXPLORER_GAME", "zelda")
     connection = facts.connect(tmp_path / "facts.sqlite")
     policy = policy | {"keep_rule": go_explore.keep.RULE, "keep_saves": go_explore.KEEP_SAVES}
-    run = facts.new_run(connection, "a run", name="a run", policy=policy)
+    run = facts.new_run(connection, "a run", name="a run", policy=policy, settings=dict.fromkeys(go_explore.PLAYER, ""))
     of_run = ("--facts", str(tmp_path / "facts.sqlite"))
     fork.fork(connection, run, tmp_path / "fork.sqlite", "a fork", "test", [])
     for flags in (["--resume", str(run), *of_run], ["--start-saves", str(run), *of_run], wall.flags_of(policy), ["--resume", str(run), "--facts", str(tmp_path / "fork.sqlite")]):
@@ -288,7 +288,7 @@ def test_what_names_places_is_every_runs_setting_and_policy():
 def test_a_long_fork_and_a_look_at_a_wall_go_by_the_runs_own_bytes(tmp_path, monkeypatch):
     policy = {"place_grain": 1.0, "game_position": FLIPS.text(), "keep_rule": go_explore.keep.RULE, "item_age": True}
     connection = facts.connect(tmp_path / "facts.sqlite")
-    run = facts.new_run(connection, "by the bytes", name="a run", policy=policy)
+    run = facts.new_run(connection, "by the bytes", name="a run", policy=policy, settings=dict.fromkeys(go_explore.PLAYER, ""))
     with pytest.raises(SystemExit, match="game_position"):
         fork.fork(connection, run, tmp_path / "fork.sqlite", "a fork", "test", ["--game-position", ""])
     args, settings = go_explore.parse_arguments(["wall", *wall.flags_of(policy)])
