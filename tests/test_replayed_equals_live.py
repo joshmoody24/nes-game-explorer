@@ -307,13 +307,12 @@ class Tries:
 
 
 def made_up_lines(luck):
-    """Stands in for turns.take_turn: now and then a room's supply, set low, changes a bit of an item; or a loan of a supply does, or leads to a room."""
-    def take_turn(archive, settings, asked, a_try, left, seed, map_):
+    """Stands in for turns.take_turn: now and then a room's supply, set low, changes a bit of an item."""
+    def take_turn(archive, asked, a_try, left, seed, map_):
         for room in [("room", int(x), 0) for x in luck.permutation(3)[:luck.integers(0, 3)]]:
             byte, supply = int(luck.choice(ITEM_BYTES)), int(luck.choice(SUPPLY_BYTES))
             bit = ("bit", byte, 1, 1)
-            made = [facts.Line({}, (supply,), bit, 7, 40), facts.Line({f"{supply}": 5}, (), bit, 7, 40), facts.Line({f"{supply}": 2}, (), ("room", ("room", 9, 9)), 7, 40)]
-            yield room, int(archive.steps.tries_in[room]), tuple(made[k] for k in luck.permutation(3)[:luck.integers(0, 4)]), int(luck.integers(1, 10 ** 7))
+            yield room, int(archive.steps.tries_in[room]), (facts.Line({}, (supply,), bit, 7, 40),) * int(luck.integers(0, 2)), int(luck.integers(1, 10 ** 7))
     return take_turn
 
 

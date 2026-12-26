@@ -48,7 +48,6 @@ import hoard
 from explorers import BEATEN, ROM, SNAPSHOTS, Explorers, FOUND_IN_PLAY, Settings, level_of, place_of_state
 import game
 import game_position
-import goals
 import grading
 import held
 import lines
@@ -865,10 +864,8 @@ def explore_chunk(explorer, args, run_dir):
         journal.outside(archive.in_play, 0)  # not the frame count: they change while nobody plays (hoard.returned)
     rng = np.random.default_rng(args.seed)
     frames = 0
-    to_do = []
     if policy.dream:
-        asked, frames = turns.ask(archive, connection, run, settings, args, journal)
-        to_do = goals.goals(archive, lines.lent(asked), policy.item_age)
+        asked, frames = turns.ask(archive, connection, run, args, journal)
         settings, inherited = dataclasses.replace(settings, levels=lines.levels(asked)), {*inherited, *lines.items_left(asked)}
         cap.bosses = settings.levels
         if outdated := prune_unnamed(archive, settings.levels):
@@ -886,7 +883,7 @@ def explore_chunk(explorer, args, run_dir):
     queued = [deque() for _ in range(explorers.count)]
 
     def assign(worker_index):
-        index = turns.pick(choice, to_do, rng) if to_do else choice.pick(rng)
+        index = choice.pick(rng)
         number = journal.choose()
         state = archive.state(index)
         queued[worker_index].append((index, state, number, frames))
@@ -916,8 +913,6 @@ def explore_chunk(explorer, args, run_dir):
         """A find just kept (finds.take_in): into the journal, and to the grader, which may end the chunk."""
         nonlocal deadline
         journal.save(save.index, frames, number, save.memory, save.player)
-        for goal in to_do:
-            goal.kept(save.index, save.memory)
         why = grader.saw(save.memory) or ("the game is beaten" if archive.places[save.index] == BEATEN else None)
         if why:
             # The save that passed, as small files: the run's final video.
@@ -987,8 +982,6 @@ def explore_chunk(explorer, args, run_dir):
                 last_log = now
     memory = memory_use.breakdown(archive, journal, explorers.pids(), f"{SNAPSHOTS}-{os.getpid()}")  # near its peak: before the facts are written and retired saves forgotten
     explorers.close()
-    for goal in to_do:
-        turns.say(f"goal {goal}")
     for queue in queued:  # chosen, but the chunk ended first
         for start, _, number, chosen_at in queue:
             journal.tried(number, start, chosen_at, None)

@@ -124,7 +124,7 @@ def unpacked(blob):
         vars(archive.steps).update({name: counted_as(vars(archive.steps).get(name, empty), empty) for name, empty in vars(code.steps).items()})
         for name in vars(archive.steps).keys() - vars(code.steps).keys():
             delattr(archive.steps, name)
-    if "into" in vars(getattr(code, "steps", object)) and not {"into", "tries_in"} <= counted:
+    if "tries_in" in vars(getattr(code, "steps", object)) and "tries_in" not in counted:
         recount(archive)
     archive.respawned = held_as(archive.respawned, code.respawned)
     check_names(archive, code)
@@ -132,15 +132,12 @@ def unpacked(blob):
 
 
 def recount(archive):
-    """Gives the steps of a start from before they counted rooms what its live saves still say: too few tries and ways, but every room."""
-    steps, live = archive.steps, np.flatnonzero(archive.active.view()).tolist()
+    """Gives the steps of a start from before they counted rooms what its live saves still say: too few tries, but every room."""
+    steps = archive.steps
     steps.tries_in.clear()
     steps.tries_in.update({room_of(place): 0 for place, _ in archive.history.visits()})
-    for i in live:
-        room, parent = room_of(archive.places[i]), archive.parents[i]
-        steps.begun(room, archive.attention.times_chosen[i])
-        if parent >= 0 and archive.active[parent] and not archive.respawned[i]:
-            steps.walked(room_of(archive.places[parent]), room)
+    for i in np.flatnonzero(archive.active.view()).tolist():
+        steps.begun(room_of(archive.places[i]), archive.attention.times_chosen[i])
 
 
 def counted_as(held, empty):

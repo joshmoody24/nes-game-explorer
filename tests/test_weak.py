@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-import asking
+import dreams
 import explorers
 import facts
 import go_explore
@@ -88,9 +88,9 @@ def test_what_the_live_saves_say_of_each_byte(monkeypatch):
     memories = {"a": np.array([5, 0b0101, 30], np.uint8), "b": np.array([5, 0b0110, 20], np.uint8)}
     monkeypatch.setattr(workers, "emulator", lambda: SimpleNamespace(memory=memories.get))
     archive = SimpleNamespace(state="abc".__getitem__, hoard_list="2,1&1", holdings=[(30, 1), (20, 0)])
-    known = asking.known(archive, [0, 1])
+    known = weak.known(archive, [0, 1])
     assert known.still.tolist() == [255, 0b11111100, 255 ^ 30 ^ 20]
-    assert known.value.tolist() == [5, 0b0101, 30] and known.most == {"2": 30, "1&1": 1}
+    assert known.value.tolist() == [5, 0b0101, 30] and known.most == {2: 30}
 
 
 def test_what_rooms_everywhere_name_alike_is_no_event_of_any():
@@ -122,11 +122,11 @@ def test_a_room_is_asked_once_it_was_played_for_as_long_as_asking_costs():
 @pytest.mark.parametrize("pieces", [0, 1, 7.5])
 def test_dreams_never_cost_more_than_the_account_holds(monkeypatch, pieces):
     ROOMS = [("room", 9 * k, 0) for k in range(20)]
-    archive = SimpleNamespace(steps=SimpleNamespace(tries_in=dict.fromkeys(ROOMS, 10 ** 9)), active=SimpleNamespace(view=lambda: np.ones(20, bool)), places=[("scroll", *room[1:], 0, 0) for room in ROOMS], state=lambda i: b"", positions=[None] * 20, anchors={})
-    monkeypatch.setattr(asking, "known", lambda *_: None)
+    archive = SimpleNamespace(steps=SimpleNamespace(tries_in=dict.fromkeys(ROOMS, 10 ** 9)), active=SimpleNamespace(view=lambda: np.ones(20, bool)), places=[("scroll", *room[1:], 0, 0) for room in ROOMS], state=lambda i: b"")
+    monkeypatch.setattr(weak, "known", lambda *_: None)
     monkeypatch.setattr(turns, "room_of", lambda place: ("room", *place[1:3]))
-    monkeypatch.setattr(turns, "both", lambda known, at_home, seed, asked: ([], "", 2 * weak.a_piece()))
-    rows = list(turns.take_turn(archive, None, [], 1, pieces * 2 * weak.a_piece(), 1, map))
+    monkeypatch.setattr(weak, "weaknesses", lambda known, seed, most, asked: ([], 1, most))
+    rows = list(turns.take_turn(archive, [], 1, pieces * weak.a_piece(), 1, map))
     assert len(rows) == int(pieces) and len({room for room, *_ in rows}) == len(rows)
 
 
@@ -187,7 +187,7 @@ def test_a_name_that_falls_takes_its_levelled_saves_with_it(chunks, tmp_path, mo
 
 def test_what_was_dreamt_is_paid_from_the_account_and_resumes(chunks, tmp_path):
     lefts, FRAMES = [], 1000
-    def turn(archive, settings, asked, frames_a_try, left, *_):
+    def turn(archive, asked, frames_a_try, left, *_):
         lefts.append((len(asked), left))
         return [(("room", 9, 9), 5, [], FRAMES)]
     connection = facts.connect(tmp_path / "facts.sqlite")
@@ -227,19 +227,17 @@ def test_a_boss_out_of_reach_is_named_by_what_his_death_leaves(tmp_path, monkeyp
             break
         lived.append(memory)
         if memory[at["room"]] == 1 and memory[at["foe"]] == build.KNOBS["BOSS_HEALTH"]:
-            fighting.append(asking.poked(state, {at["ammo"]: 0}))
+            fighting.append(weak.poked(state, {at["ammo"]: 0}))
         for _ in range(3):
-            asking.press(even_odds(luck, asking.STEPS))
+            weak.press(even_odds(luck, dreams.STEPS))
             lived.append(emulator.memory().copy())
         emulator.load(state)
     lived = np.stack([memory for memory in lived if not memory[at["dead"]]])
-    known = asking.Known(~np.bitwise_or.reduce(lived ^ lived[0]), lived[0], {str(at["ammo"]): 12})
+    known = weak.Known(~np.bitwise_or.reduce(lived ^ lived[0]), lived[0], {at["ammo"]: 12})
     for seed in range(4):  # one asking in ten or so misses him; a run asks again
-        found, asked, _ = weak.weaknesses(known, np.random.default_rng((seed, 1, 0)), float("inf"), fighting)
+        found, asked, _ = weak.weaknesses(known, seed, float("inf"), (HERE, fighting))
         assert asked < 20  # not the room's walls and number, which fall as she leaves
         if named := [one for one in found if one.low == (at["foe"],)]:
             break
-    began = emulator.frames_run
-    weak.weaknesses(known, np.random.default_rng(0), weak.a_piece() / 2, fighting)
-    assert emulator.frames_run - began <= weak.a_piece() / 2
+    assert weak.weaknesses(known, 0, weak.a_piece() / 2, (HERE, fighting))[2] <= weak.a_piece() / 2
     assert (at["dead"], 1, 1) in {line.what[1:] for line in named}
