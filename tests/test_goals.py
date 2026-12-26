@@ -14,6 +14,7 @@ import weak
 from archive import Archive
 from choice import Choice
 from goals import Goal, Lending, Turns
+from places import BEATEN
 from states import Store
 from tests.test_weak import chunks  # noqa: F401  (a fixture)
 
@@ -188,6 +189,12 @@ def test_what_nobody_has_or_everybody_or_an_amount_is_no_win(monkeypatch):
     assert asked(archive, monkeypatch=monkeypatch) == ([], [])
 
 
+def test_nothing_is_lent_to_who_has_beaten_the_game(monkeypatch):
+    archive = explored((0, 0), (1, 1))
+    archive.offer(BEATEN, b"state", (0, 0), -1, position=(0, 0))
+    assert [room for room, _ in asked(archive, monkeypatch=monkeypatch)[1]] == [HOME]
+
+
 @pytest.mark.parametrize("with_it, without, named", [(.2, 0, True), (.2, 1, False), (0, 0, False)])
 def test_only_what_the_loan_brings_about_is_named(monkeypatch, with_it, without, named):
     monkeypatch.setattr(lend.workers, "emulator", lambda: SimpleNamespace(frames_run=0))
@@ -204,6 +211,15 @@ def test_the_lent_bits_are_no_news_and_the_rest_of_their_byte_is(monkeypatch):
     monkeypatch.setattr(weak, "stays", lambda start, luck, still, value: looked_at.append(int(still[7])) or {(7, 129, 128)})
     ask = lambda win: lend.happened(SimpleNamespace(begin=lambda: here), win, 1, HOME, {HOME}, NOTHING_CHANGED)
     assert ask(KILL) == ask(None) == {("bit", 7, 1, 0), STATUE} and looked_at == [254, 255] and NOTHING_CHANGED.still[7] == 255
+
+
+@pytest.mark.parametrize("room, stays, news", [(ISLAND, True, {("room", ISLAND)}), (ISLAND, False, set()), (HALL, True, set())])
+def test_a_room_nobody_stood_in_is_news_if_she_can_stay_there(monkeypatch, room, stays, news):
+    there = SimpleNamespace(moment=SimpleNamespace(_state=b""), left=HOME, room=room, press=lambda button: there, lasts=lambda holds: (stays and bool(holds(there)),))
+    monkeypatch.setattr(lend, "Sight", lambda *_: SimpleNamespace(moment=there.moment, press=lambda button: there))
+    monkeypatch.setattr(lend.workers, "emulator", lambda: SimpleNamespace(load=lambda state: None))
+    monkeypatch.setattr(weak, "stays", lambda *_: [])
+    assert lend.happened(SimpleNamespace(begin=lambda: None), None, 1, HOME, {HOME, HALL}, NOTHING_CHANGED) == news
 
 
 def test_goals_are_paid_from_the_dreams_account_and_known_after_a_resume_and_in_a_fork(chunks, tmp_path, monkeypatch):  # noqa: F811
@@ -228,6 +244,11 @@ def test_goals_are_paid_from_the_dreams_account_and_known_after_a_resume_and_in_
     assert lefts[2][0] == 2 and len(seen[-1]) == 3
     with pytest.raises(SystemExit, match="run 1 runs with"):
         chunks(2, lambda *_: [], ("--dream",))
+
+
+def test_a_run_that_only_dreams_lends_nothing(chunks, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(lend, "take_turn", lambda *_: pytest.fail("lent without --lend"))
+    chunks(0), chunks(1)
 
 
 def test_goals_without_dreams_are_refused():
