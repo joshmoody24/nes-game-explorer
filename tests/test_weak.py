@@ -11,6 +11,7 @@ import explorers
 import facts
 import go_explore
 import hoard
+import keep
 import lines
 import places
 import turns
@@ -137,6 +138,31 @@ def test_a_full_archive_spares_the_saves_furthest_along_with_a_boss():
     rank = {i: (1 / (1 + i), i) for i in range(10)}
     assert lines.furthest(archive, rank, ((HERE, HEALTH, (KRAID,)),), 4) == {6, 7, 9}
     assert lines.furthest(archive, rank, (), 4) == set()
+
+
+def test_a_lasting_change_nobody_vouches_for_never_beats_a_supply():
+    listed = hoard.with_unsure("3,7&255,8&255", {8})
+    rich, junk, item = (keep.Visit(holdings, 5, 0) for holdings in ((9, 0, 0), (1, 0, 3), (1, 1, 0)))
+    better = lambda a, b: keep.healthier(a, b, listed, keep.RULE)
+    assert better(rich, junk) and not better(junk, rich) and better(item, rich)
+    assert better(rich._replace(holdings=(9, 0, 1)), rich)
+    assert hoard.entries(listed) == ["3", "7&255", "8&255"]
+
+
+def test_who_opened_a_door_is_kept_beside_who_kept_her_shots():
+    listed = hoard.with_unsure("3,7&255,8&255,9&255", {8, 9})
+    def left(*holdings):
+        visits = []
+        for each in holdings:
+            visit = keep.Visit(each, 5, 0)
+            out, gone = keep.contest(keep.RULE, visit, visits, listed)
+            visits = [old for k, old in enumerate(visits) if k not in gone] + [visit] * (not out)
+        return {visit.holdings for visit in visits}
+    rich, opened, poorer, other, item = (9, 0, 0, 0), (5, 0, 1, 0), (4, 0, 1, 0), (6, 0, 0, 1), (2, 1, 0, 0)
+    for order in itertools.permutations((rich, opened, poorer)):
+        assert left(*order) == {rich, opened}
+    assert left(rich, opened, other) == {rich, other}
+    assert left(rich, opened, item) == {item, opened}
 
 
 @pytest.fixture
