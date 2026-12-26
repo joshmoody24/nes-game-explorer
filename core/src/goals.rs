@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
+use crate::archive::Save;
 use crate::counts::{Hoard, Kind};
 use crate::dreams::{lacks, Lending, Mark, Win};
 use crate::log::Id;
@@ -88,26 +89,39 @@ fn steps_to(room: u32, roads: &FxHashSet<(u32, u32)>) -> FxHashMap<u32, u64> {
     steps
 }
 
+/// The saves that hold a goal's win, each with where it stands in the archive's order, and the wins of goals and the kills it holds.
+fn winners(world: &World) -> impl Iterator<Item = (usize, Id, &Save, Wins)> {
+    let is_a_goals = |win: &Win| world.goals.iter().any(|goal| goal.win == *win);
+    let bits = bits(&world.archive.hoard).into_iter().filter(|(_, win)| is_a_goals(win) || is_a_kill(world, win));
+    let (of_goals, telling): (Vec<_>, Vec<_>) = bits.partition(|(_, win)| is_a_goals(win));
+    world.archive.saves().enumerate().filter_map(move |(at, (id, save))| {
+        let held = &save.visit.held;
+        those_held(&of_goals, held).next()?; // most hold none: this runs over every save while all threads wait
+        Some((at, id, save, those_held(&of_goals, held).chain(those_held(&telling, held)).collect()))
+    })
+}
+
+/// Each goal as the run tells of it: its room, its win, and how many saves it is still open to.
+pub fn told(world: &World) -> Vec<String> {
+    let mut open = vec![0; world.goals.len()];
+    winners(world).for_each(|(.., wins)| open.iter_mut().zip(&world.goals).for_each(|(open, goal)| *open += usize::from(goal.is_open_to(&wins))));
+    let told = |(goal, open): (&Goal, usize)| format!("{},{} by {}&{} for {open}", goal.room[0], goal.room[1], goal.win.0, goal.win.1);
+    world.goals.iter().zip(open).map(told).collect()
+}
+
 /// Who may go: for each goal's room, for each goal there and all who won the same, the saves with their weights. A turn is drawn evenly at each level: who
 /// has won most mostly stands farthest, and all together got 1 turn of 250. weights: the crowd's, in the archive's order.
 pub fn parties(world: &World, weights: &[u64]) -> Vec<Vec<Vec<(Id, u64)>>> {
-    let World { archive, goals, roads, rooms: numbers, .. } = world;
+    let World { goals, roads, rooms: numbers, .. } = world;
     if goals.is_empty() {
         return Vec::new();
     }
-    let is_a_goals = |win: &Win| goals.iter().any(|goal| goal.win == *win);
-    let (of_goals, telling): (Vec<_>, Vec<_>) = bits(&archive.hoard).into_iter().filter(|(_, win)| is_a_goals(win) || is_a_kill(world, win)).partition(|(_, win)| is_a_goals(win));
     let ways: FxHashMap<Point, FxHashMap<u32, u64>> = goals.iter().filter_map(|goal| Some((goal.room, steps_to(*numbers.get(&goal.room)?, roads)))).collect();
     let mut rooms: BTreeMap<Point, BTreeMap<(usize, Wins), Party>> = BTreeMap::new();
-    for ((id, save), &weight) in archive.saves().zip(weights) {
-        let held = &save.visit.held;
-        if those_held(&of_goals, held).next().is_none() {
-            continue; // nearly all: this runs over every save while all threads wait
-        }
-        let wins: Wins = those_held(&of_goals, held).chain(those_held(&telling, held)).collect();
+    for (at, id, save, wins) in winners(world) {
         for (k, goal) in goals.iter().enumerate().filter(|(_, goal)| goal.is_open_to(&wins)) {
             if let Some(&steps) = save.place.room().and_then(|room| ways.get(&goal.room)?.get(numbers.get(&room)?)) {
-                rooms.entry(goal.room).or_default().entry((k, wins.clone())).or_default().push((id, steps, weight));
+                rooms.entry(goal.room).or_default().entry((k, wins.clone())).or_default().push((id, steps, weights[at]));
             }
         }
     }
@@ -163,7 +177,6 @@ mod tests {
 
     #[test]
     fn who_killed_more_goes_as_a_party_of_their_own_though_nothing_vouches_for_the_kill() {
-        use crate::archive::Save;
         use crate::{dreams::Boss, keep::Visit, place::Place};
         let mut world = World::new(vec![0; 2], &[], 100);
         let entry = |byte, mask, kind| crate::counts::Entry { byte, mask, kind };
@@ -179,15 +192,16 @@ mod tests {
         world.roads.insert((0, 1));
         let ids = |world: &World| parties(world, &[1; 4]).concat().into_iter().map(|party| party.into_iter().map(|(id, _)| id.0).collect::<Vec<_>>()).collect::<Vec<_>>();
         assert_eq!(ids(&world), [vec![1, 2], vec![3]]);
+        assert_eq!(told(&world), ["1,0 by 0&1 for 3"]);
         let hoard = world.archive.hoard.clone();
         world.goals[0].see(&hoard, &[1, 0], &[129, 0]);
         assert_eq!(ids(&world), [vec![3]]);
+        assert_eq!(told(&world), ["1,0 by 0&1 for 1"]);
         assert_eq!(to_lend(&world), Wins::from([KRAID, RIDLEY]));
     }
 
     #[test]
     fn of_a_partys_saves_at_one_spot_the_least_tried_goes() {
-        use crate::archive::Save;
         use crate::choice::weights;
         use crate::{keep::Visit, place::Place};
         let mut world = World::new(vec![0; 3], &[], 100);

@@ -42,6 +42,8 @@ pub struct World {
     pub frames: u64,
     pub dreamt: u64,
     pub tries: u64,
+    /// Of them, those begun from who goes toward a goal
+    pub tries_for_goals: u64,
     pub made: u64,
     /// Each milestone's first time
     pub reached: BTreeMap<String, u64>,
@@ -68,6 +70,7 @@ impl World {
             frames: 0,
             dreamt: 0,
             tries: 0,
+            tries_for_goals: 0,
             made: 0,
             reached: BTreeMap::new(),
             beaten: None,
@@ -84,6 +87,7 @@ impl World {
             Record::Tried(tried) => {
                 self.frames += tried.frames;
                 self.tries += 1;
+                self.tries_for_goals += u64::from(tried.for_a_goal);
                 self.rooms.extend((self.rooms.len() as u32..).zip(tried.new_rooms).map(|(number, room)| (room, number)));
                 if let Some((from, others)) = tried.came.split_first() {
                     self.roads.extend(others.iter().map(|to| (from.room, to.room)));

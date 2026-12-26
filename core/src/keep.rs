@@ -35,8 +35,9 @@ pub fn contest(hoard: &Hoard, visit: &Visit, others: &[&Visit]) -> Option<Vec<us
     let rivals: Vec<usize> = (0..others.len())
         .filter(|&k| hoard.has_every_item_of(&visit.held, &others[k].held) || hoard.has_every_item_of(&others[k].held, &visit.held))
         .collect();
-    let healthiest = |among: &[usize]| among.iter().copied().max_by_key(|&k| hoard.health(&others[k].held));
-    let wins = |among: &[usize]| among.iter().all(|&k| visit.healthier(others[k], hoard));
+    // Among equals one it beats: else the shorter way to the same things is kept out by a third as healthy.
+    let healthiest = |among: &[usize]| among.iter().copied().max_by_key(|&k| (hoard.health(&others[k].held), visit.beats(others[k])));
+    let wins = |among: &[usize]| healthiest(among).is_none_or(|k| visit.healthier(others[k], hoard));
     let first = if wins(&rivals) { None } else { healthiest(&rivals) };
     let best = first.map_or(visit, |k| others[k]);
     let openers: Vec<usize> = rivals.iter().copied().filter(|&k| Some(k) != first && hoard.has_more_unsure(&others[k].held, &best.held)).collect();

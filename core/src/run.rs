@@ -203,13 +203,14 @@ impl Run {
     }
 
     fn line(&self) -> String {
-        let World { archive, frames, dreamt, tries, made, reached, .. } = &self.world;
+        let World { archive, frames, dreamt, tries, tries_for_goals, made, reached, .. } = &self.world;
         let items: Vec<String> = archive.hoard.items().map(|entry| format!("{}&{}", entry.byte, entry.mask)).collect();
         let held = archive.hoard.of(Kind::Item).filter(|&k| archive.saves().any(|(_, save)| save.visit.held[k] > 0)).count();
         let supplies: Vec<u32> = archive.hoard.of(Kind::Proven).map(|k| archive.hoard.entries[k].byte).collect();
         let bosses: Vec<String> = archive.hoard.bosses.iter().map(|boss| format!("{},{}:{}", boss.room[0], boss.room[1], boss.health)).collect();
+        let goals = goals::told(&self.world);
         format!(
-            "{:.0} s, {:.2}M frames ({:.0}K a second), {:.2}M dreamt, {tries} tries, {made} saves made, {} live, {} places, {} rooms, {held} items held, items {items:?}, supplies {supplies:?}, {} unsure, {} bosses named {bosses:?}, {} saves kept only for what is left of them, reached {reached:?}, log {:.1} MB",
+            "{:.0} s, {:.2}M frames ({:.0}K a second), {:.2}M dreamt, {tries} tries, {tries_for_goals} toward goals, {made} saves made, {} live, {} places, {} rooms, {held} items held, items {items:?}, supplies {supplies:?}, {} unsure, {} bosses named {bosses:?}, {} saves kept only for what is left of them, goals {goals:?}, reached {reached:?}, log {:.1} MB",
             self.began.elapsed().as_secs_f64(),
             *frames as f64 / 1e6,
             (frames - self.at_first) as f64 / 1e3 / self.began.elapsed().as_secs_f64(),
@@ -241,12 +242,12 @@ impl Round {
     }
 
     /// Choice and archive under one lock at a time: the choice is made, then the save is read from the file.
-    fn start(&self, player: &mut Player) -> Result<Option<(Id, Start)>> {
+    fn start(&self, player: &mut Player) -> Result<Option<(Id, bool, Start)>> {
         let run = self.run.read().expect("a thread died");
         if self.is_over(&run) {
             return Ok(None);
         }
-        let id = self.choice.lock().expect("a thread died").pick(&run.world, &mut player.dice);
+        let (id, for_a_goal) = self.choice.lock().expect("a thread died").pick(&run.world, &mut player.dice);
         let save = run.world.save(id)?;
         let mut start = Start { place: save.place, position: save.position, style: Some(save.style.clone()), length: save.visit.length, state: Vec::new() };
         let anchors = &run.world.anchors[player.anchors..];
@@ -254,21 +255,21 @@ impl Round {
         player.anchors += anchors.len();
         drop(run);
         start.state = player.state(&self.log, id)?;
-        Ok(Some((id, start)))
+        Ok(Some((id, for_a_goal, start)))
     }
 
     fn play(&self, player: &mut Player) -> Result<()> {
         player.experience.new_round();
-        while let Some((id, start)) = self.start(player)? {
+        while let Some((id, for_a_goal, start)) = self.start(player)? {
             let known = |place: &_, left: &_| self.run.read().expect("a thread died").world.archive.visits(place, left);
             let segment = explore(&mut player.console, &self.rules, known, &mut player.experience, &self.learned, &start, &mut player.dice)?;
-            self.take(player, id, &start, segment)?;
+            self.take(player, (id, for_a_goal), &start, segment)?;
         }
         Ok(())
     }
 
     /// The file gets only what the archive keeps: asked before the work of packing, and again when nobody else can add.
-    fn take(&self, player: &mut Player, start_id: Id, start: &Start, segment: Segment) -> Result<()> {
+    fn take(&self, player: &mut Player, (start_id, for_a_goal): (Id, bool), start: &Start, segment: Segment) -> Result<()> {
         let Segment { finds, frames, died, style, anchors, acquired, in_play, reached, came, presses } = segment;
         let wanted: Vec<(SaveRecord, Vec<u8>)> = {
             let archive = &self.run.read().expect("a thread died").world.archive;
@@ -291,7 +292,7 @@ impl Round {
             }
         }
         let (new_rooms, came) = run.world.numbered(came);
-        run.note(Record::Tried(Tried { start: start_id, frames, died, anchors, acquired, in_play, reached, new_rooms, came }))?;
+        run.note(Record::Tried(Tried { start: start_id, for_a_goal, frames, died, anchors, acquired, in_play, reached, new_rooms, came }))?;
         if run.said.elapsed() > Duration::from_secs(60) {
             run.said = Instant::now();
             println!("{}", run.line());

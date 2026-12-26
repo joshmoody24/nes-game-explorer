@@ -42,7 +42,8 @@ impl Drawn {
 }
 
 impl Choice {
-    pub fn pick(&mut self, world: &World, dice: &mut Dice) -> Id {
+    /// And whether it goes toward a goal.
+    pub fn pick(&mut self, world: &World, dice: &mut Dice) -> (Id, bool) {
         let archive = &world.archive;
         loop {
             if self.left == 0 || archive.len() * 100 > self.crowd.ids.len() * 101 {
@@ -52,7 +53,7 @@ impl Choice {
             let party = (!self.toward.is_empty() && dice.chance(TOWARD_GOALS)).then(|| any(any(&self.toward, dice), dice));
             let id = party.unwrap_or(&self.crowd).pick(dice);
             if archive.get(id).is_some() {
-                return id;
+                return (id, party.is_some());
             }
             self.left = 0;
         }

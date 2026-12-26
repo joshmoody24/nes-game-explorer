@@ -113,7 +113,7 @@ proptest! {
         world.archive = archive;
         let (mut choice, mut dice) = (Choice::default(), Dice::new(&[seed]));
         for _ in 0..20 {
-            prop_assert!(world.archive.get(choice.pick(&world, &mut dice)).is_some());
+            prop_assert!(world.archive.get(choice.pick(&world, &mut dice).0).is_some());
         }
     }
 }
@@ -295,6 +295,17 @@ fn of_two_alike_the_shorter_way_stays() {
     archive.rehoard(hoard(&[0]), Vec::new());
     assert!([(1, 5, true), (2, 6, false), (3, 4, true)].into_iter().all(|(id, length, stays)| archive.offer(Id(id), save(0, &[0], length, Id(0))) == stays));
     assert_eq!(archive.len(), 1);
+}
+
+#[test]
+fn the_shorter_way_stays_though_another_is_as_healthy() {
+    for others in [[[2, 0], [1, 1]], [[1, 1], [2, 0]]] {
+        let mut archive = Archive::new(100);
+        archive.rehoard(hoard(&[1, 1]), Vec::new());
+        assert!((1..).zip(others).all(|(id, held)| archive.offer(Id(id), save(0, &held, 9, Id(0)))));
+        assert!(archive.offer(Id(3), save(0, &[1, 1], 8, Id(0))));
+        assert_eq!((archive.len(), beaten(&archive)), (2, 0));
+    }
 }
 
 #[test]
