@@ -5,8 +5,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 since=${1:-github/main}; shift || true
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
-git diff --relative=core "$since" > "$work/diff"
+git diff --relative=core --src-prefix=a/ --dst-prefix=b/ "$since" > "$work/diff"
 # cargo mutants copies core/ alone to TMPDIR, and the tests read these beside it.
 ln -s "$PWD"/{games,tiny,shim} "$work"
 cd core; TMPDIR=$work ../tools/dev cargo mutants --in-diff "$work/diff" -o "$work" --no-shuffle "$@" || true
+[ -s "$work/mutants.out/outcomes.json" ] || { echo "nothing was tested"; exit 1; }
 cat "$work"/mutants.out/{missed,timeout}.txt
