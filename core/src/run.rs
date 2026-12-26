@@ -67,7 +67,7 @@ impl Told {
         let mut waiting = Vec::new();
         let mut take = |records: &mut Vec<(Id, Record)>| {
             let memories = memories(log, &first, &pieces, records)?;
-            records.drain(..).zip(memories).try_for_each(|((id, record), memories)| world.take(id, record, |_| memories.context("no save")))
+            records.drain(..).zip(memories).try_for_each(|((id, record), memories)| world.take(id, record, memories))
         };
         let whole = log.replay(|id, record| {
             waiting.push((id, record));
@@ -154,15 +154,14 @@ struct Run {
 }
 
 impl Run {
-    fn take(&mut self, record: Record, memories: impl FnOnce(&Id) -> Result<Memories>) -> Result<Id> {
+    fn take(&mut self, record: Record, memories: Option<Memories>) -> Result<()> {
         let id = self.log.append(&record)?;
-        self.world.take(id, record, memories)?;
-        Ok(id)
+        self.world.take(id, record, memories)
     }
 
     /// A record of no save.
     fn note(&mut self, record: Record) -> Result<()> {
-        self.take(record, |_| bail!("no save"))?;
+        self.take(record, None)?;
         self.log.flush()
     }
 
@@ -249,7 +248,7 @@ impl Round {
         let mut run = self.run.write().expect("a thread died");
         for (record, now) in packed {
             if run.world.archive.wants(&record.place, &Visit { held: record.held.clone(), length: record.length }) {
-                run.take(Record::Save(record), |_| Ok(Memories { before: before.clone(), now }))?;
+                run.take(Record::Save(record), Some(Memories { before: before.clone(), now }))?;
             }
         }
         let reached = milestones.into_iter().filter(|reached| reached.lasted).map(|reached| reached.name).collect();
