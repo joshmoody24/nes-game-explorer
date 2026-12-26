@@ -65,7 +65,7 @@ def played():
         archive = Archive(states=Store(None), hoard_list=BOTH_COUNT)
         states = [np.array([0] * 7 + [flags, *more, 0, 0][:3], np.uint8) for _, flags, *more in saves]
         for k, ((x, *_), memory) in enumerate(zip(saves, states)):
-            archive.offer(("scroll", x, 0, 16 * x + k, 0), memory.tobytes(), (0, memory[7] & 1, memory[7] & 2, memory[8]), -1, position=(256 * x, 0))
+            archive.offer(("scroll", x, 0, 16 * x + k, 0), memory.tobytes(), (0, *map(int, (memory[7] & 1, memory[7] & 2, memory[8]))), -1, position=(256 * x, 0))
         open_goals = goals.goals(asked, archive, lambda state: np.frombuffer(bytes(state), np.uint8))
         turns = Turns(Choice(archive), open_goals)
         return {(goal.win, goal.room): sorted(i for (one, _), toward in turns.toward[goal.room].items() if one == goal for saves in toward.holders.values() for i in saves) for goal in open_goals}
