@@ -31,7 +31,7 @@ def test_the_cap_trims_at_the_try_a_count_after_every_try_would(monkeypatch):
     def trimmed_at(counts_always):
         rng, trims = np.random.default_rng(0), []
         archive = SimpleNamespace(places=[], active=Column(bool))
-        def trim(archive, budget):
+        def trim(archive, budget, spared):
             trims.append(len(archive.places))
             live = np.flatnonzero(archive.active.view())
             archive.active.view()[live[:len(live) - budget]] = False

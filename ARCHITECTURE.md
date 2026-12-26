@@ -33,6 +33,9 @@ True of the commit it sits in: whoever moves a decision changes this page with i
 | `facts.py`, `journal.py`, `replay.py` | what is written down, when, and the way back from it | why a save was kept or chosen |
 | `states.py`, `column.py`, `routes.py`, `shared_places.py`, `packed.py`, `replay_cache.py`, `memory_use.py` | how to hold all this in little memory, and how much it takes | the search |
 | `moment.py` | what a planner may do with a game: press, read memory, change it, ask where the player is | places' layout, saves, who asks |
+| `wonder.py` | what could happen in a room that never did in the run, and what it takes: asked in throwaway copies of its saves, checked before it is said (`facts.Line`) | who goes there, the facts |
+| `goals.py` | which saves can go on to what a line says, and whether it is done | how a line was found |
+| `turns.py` | who plays next: the crowd, the goals or wondering, a third each | how each of them chooses |
 | `dreams.py`, `edges.py` | what a goal needs, asked in throwaway copies of saves, and that of every room beside unknown ground with nothing named; the answer is a maybe | the facts, `go_explore.py` *(tested)* |
 | `console.py` | which console a game is for (its file's ending), and what a console's module must answer: `nes.py` and `pocket.py`, a made-up one that shows what isn't the NES's | the games |
 | `emulator.py`, `controls.py`, `looks.py` | playing the console: its core, its buttons, its screen | places, saves |
