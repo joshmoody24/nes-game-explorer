@@ -2,14 +2,14 @@
 #![forbid(unsafe_code)]
 use std::collections::BTreeMap;
 
-use anyhow::{Context, Result};
+use anyhow::{ensure, Context, Result};
 use rustc_hash::FxHashMap;
 
 use crate::archive::{Archive, Save};
-use crate::counts::{new_items, Pickups, Tally};
+use crate::counts::{learned, new_items, Hoard, Pickups, Tally};
 use crate::dreams::{bosses, Boss, Dream, Known};
 use crate::keep::Visit;
-use crate::log::{Id, Record, SaveRecord};
+use crate::log::{Id, Learnt, Record, SaveRecord};
 use crate::place::{within_a_screen, Anchors, Place, Point};
 use crate::supplies::Evidence;
 
@@ -129,6 +129,12 @@ impl World {
                 self.dreams.extend(dreams);
                 self.name_bosses();
             }
+            Record::Learnt(Learnt { tally, pickups, evidence, dreams, made }) => {
+                ensure!(self.archive.is_empty(), "what another run had learnt comes before the first save");
+                (self.bosses, self.dreams) = (bosses(&dreams), dreams);
+                (self.tally, self.pickups, self.evidence, self.made) = (tally, pickups, evidence, made);
+                self.archive.rehoard(self.worth_holding(&self.evidence), Vec::new());
+            }
         }
         Ok(())
     }
@@ -149,6 +155,11 @@ impl World {
             dream.found.retain(|found| !self.is_refuted(dream.room, found.byte));
         }
         bosses(&dreams)
+    }
+
+    /// By all that is known, and evidence.
+    pub fn worth_holding(&self, evidence: &Evidence) -> Hoard {
+        learned(&self.tally, &self.pickups, &self.standing_bosses(), &evidence.proven(), &evidence.junk())
     }
 
     fn take_save(&mut self, id: Id, record: SaveRecord, Memories { before, now }: Memories) {

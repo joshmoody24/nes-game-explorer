@@ -84,7 +84,7 @@ impl Hoard {
 }
 
 /// How often each byte changed from a save to the save its try found, and how.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 struct Changes {
     up: u32,
     down: u32,
@@ -103,16 +103,36 @@ impl Changes {
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Tally {
     origin: Vec<u8>,
     changes: Vec<Changes>,
     steps: u32,
     /// For each room, the bytes some save there held away from the origin's value
+    #[serde(with = "pairs")]
     away: FxHashMap<Point, Vec<bool>>,
 }
 
+/// A map as a list of its pairs: JSON takes only text for keys.
+mod pairs {
+    use super::{FxHashMap, Point};
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(map: &FxHashMap<Point, Vec<bool>>, to: S) -> Result<S::Ok, S::Error> {
+        to.collect_seq(map)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<FxHashMap<Point, Vec<bool>>, D::Error> {
+        Ok(Vec::deserialize(from)?.into_iter().collect())
+    }
+}
+
 impl Tally {
+    /// Whether it is of a memory of so many bytes.
+    pub fn is_of(&self, bytes: usize) -> bool {
+        self.origin.len() == bytes && self.changes.len() == bytes && self.away.values().all(|away| away.len() == bytes)
+    }
+
     pub fn new(origin: Vec<u8>) -> Self {
         Tally { changes: vec![Changes::default(); origin.len()], origin, steps: 0, away: FxHashMap::default() }
     }
@@ -174,7 +194,7 @@ impl Tally {
 }
 
 /// What play said of bytes beside their counts.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Pickups {
     /// Bytes that change while nobody plays
     clocks: BTreeSet<u32>,
@@ -245,4 +265,20 @@ pub fn learned(tally: &Tally, pickups: &Pickups, bosses: &[Boss], proven: &BTree
     let mut entries = [listed(tally, &sure, Kind::Item), listed(tally, &unsure, Kind::Unsure), supplies.iter().map(supply).collect()].concat();
     entries.sort_by_key(|entry| (entry.byte, entry.mask));
     Hoard(entries)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_tally_is_of_as_many_bytes_as_all_its_parts() {
+        let mut whole = Tally::new(vec![0; 3]);
+        whole.count(&[0; 3], &[1; 3], [0, 0]);
+        let broken = |change: fn(&mut Tally)| { let mut tally = whole.clone(); change(&mut tally); tally.is_of(3) };
+        assert!(whole.is_of(3) && !whole.is_of(4));
+        assert!(!broken(|tally| tally.origin.truncate(2)));
+        assert!(!broken(|tally| tally.changes.truncate(2)));
+        assert!(!broken(|tally| { tally.away.insert([1, 0], vec![true]); }));
+    }
 }

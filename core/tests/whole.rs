@@ -4,16 +4,18 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use explorer_core::console::Console;
+use explorer_core::counts::Tally;
 use explorer_core::dice::Dice;
 use explorer_core::dreams::{ask, bosses, Asked, Dream, Known, Learned, A_PIECE};
 use explorer_core::game::{buttons, Game, Press};
-use explorer_core::log::{Id, Packer, Reader, Record};
+use explorer_core::log::{Id, Learnt, Packer, Reader, Record};
 use explorer_core::play::{outlived, FRAMES_PER_STEP};
 use explorer_core::player::Player;
 use explorer_core::pool;
 use explorer_core::run::{begin, go_on, Limits, Settings, Told};
 use explorer_core::sign::Sign;
 use explorer_core::starts::{self, Start};
+use explorer_core::world::World;
 
 fn game() -> pool::Game {
     let path = |name: &str| PathBuf::from(std::env::var_os(name).expect("run in the flake's shell"));
@@ -242,26 +244,31 @@ fn a_run_begins_from_the_very_states_of_its_file_and_one_that_fails_leaves_no_ru
     tiny().begin(&mut console).unwrap();
     let mut dice = Dice::new(&[1]);
     let later: Vec<Start> = (0..5).map(|k| {
-        (0..50).for_each(|_| console.hold(1 << (4 + dice.below(4)), 4));
-        Start { name: k.to_string(), state: console.now().unwrap(), position: (k > 0).then_some([256 * k, 0]), held: vec![(0, 4)] }
+        (0..400).for_each(|_| console.hold(1 << (4 + dice.below(4)), 4));
+        Start { name: k.to_string(), state: console.now().unwrap(), position: (k > 1).then_some([256 * k, 0]), held: vec![(0, 4)], length: 1 }
     }).collect();
     let folder = tempfile::tempdir().unwrap();
     let [file, whole, failed] = ["five.starts", "whole.run", "failed.run"].map(|name| folder.path().join(name));
 
-    starts::write(&file, &later).unwrap();
+    starts::write(&file, None, &later).unwrap();
     assert_eq!(begin(&whole, &settings(), &game(), Some(&file)).unwrap(), 5);
     let log = Reader::open(&whole).unwrap();
     let mut packer = Packer::new(&log.first().unwrap()).unwrap();
-    let mut begun = Vec::new();
+    let (mut begun, mut positions) = (Vec::new(), Vec::new());
     log.replay(|_, record| {
         if let Record::Save(save) = record {
+            positions.push(save.position);
             begun.push((packer.unpack(&log, &save.state)?, save.presses.len()));
         }
         Ok(())
     }).unwrap();
+    // Of two nobody knows how they lie to each other: no place of one is one of the other's.
+    let scrolled = [0, 1].map(|k| console.scroll(&later[k].state));
+    assert!([positions[0][1], positions[1][1]] == scrolled.map(|scroll| scroll[1]));
+    assert!(positions[1][0] - positions[0][0] > 1_000_000 && positions[2..] == [[512, 0], [768, 0], [1024, 0]]);
     assert!(begun == later.iter().map(|start| (start.state.clone(), 1)).collect::<Vec<_>>());
 
-    starts::write(&file, &[later[0].clone(), Start { state: vec![0; 9], ..later[1].clone() }]).unwrap();
+    starts::write(&file, None, &[later[0].clone(), Start { state: vec![0; 9], ..later[1].clone() }]).unwrap();
     assert!(begin(&failed, &settings(), &game(), Some(&file)).is_err());
     assert!(!failed.exists());
 }
@@ -284,4 +291,54 @@ fn a_file_that_cannot_grow_keeps_what_is_whole() {
     let size = std::fs::metadata(&path).unwrap().len();
     assert!(size > 2_000_000);
     assert_eq!(Told::by(&Reader::open(&path).unwrap(), &game().console().unwrap()).unwrap().whole, size);
+}
+
+/// A run's live saves and what it has learnt, as another begins with them.
+fn handed_over(world: &World, log: &Reader) -> (Learnt, Vec<Start>) {
+    let mut packer = Packer::new(&log.first().unwrap()).unwrap();
+    let World { tally, pickups, evidence, dreams, archive, made, .. } = world.clone();
+    let starts = archive.saves().map(|(id, save)| {
+        let state = packer.unpack(log, &log.save(id).unwrap().state).unwrap();
+        Start { name: id.0.to_string(), state, position: Some(save.position), held: Vec::new(), length: save.visit.length }
+    }).collect();
+    let dreams = dreams.into_iter().map(|dream| Dream { played: 0, ..dream }).collect();
+    (Learnt { tally, pickups, evidence, dreams, made: made - archive.len() as u64 }, starts)
+}
+
+#[test]
+fn a_run_begun_from_anothers_saves_knows_what_that_had_learnt_and_goes_on() {
+    let (old, new) = (new_run("old"), std::env::temp_dir().join(format!("new-{}.run", std::process::id())));
+    let _ = std::fs::remove_file(&new);
+    let before = go_on(&old, &game(), &limits(4_000_000, 4)).unwrap();
+    let (learnt, starts) = handed_over(&before, &Reader::open(&old).unwrap());
+    let file = new.with_extension("starts");
+    starts::write(&file, Some(&learnt), &starts).unwrap();
+    begin(&new, &settings(), &game(), Some(&file)).unwrap();
+
+    let console = game().console().unwrap();
+    let begun = Told::by(&Reader::open(&new).unwrap(), &console).unwrap().world;
+    assert!(before.archive.hoard.items().count() > 0);
+    assert_eq!(begun.archive.hoard, before.worth_holding(&before.evidence));
+    assert_eq!((&begun.tally, &begun.pickups, &begun.bosses, begun.frames), (&before.tally, &before.pickups, &before.bosses, 0));
+    assert!(learnt.made < begun.made && begun.made <= before.made); // a given save that another makes unnecessary isn't counted again
+    // Where each stands is asked of the new run: a boss named since the old one kept it can have made its place another.
+    let (hoard, mut given) = (&begun.archive.hoard, 0);
+    Reader::open(&new).unwrap().replay(|id, record| {
+        if let Record::Save(save) = record {
+            given += 1;
+            assert!(begun.archive.visits(&save.place).iter().any(|visit| hoard.has_every_item_of(&visit.held, &save.held)), "{} left nobody with its items", id.0);
+        }
+        Ok(())
+    }).unwrap();
+    assert_eq!(given, starts.len());
+
+    let live = go_on(&new, &game(), &limits(2_500_000, 4)).unwrap();
+    assert!(live.tally != begun.tally && live.made > begun.made);
+    assert_eq!(Told::by(&Reader::open(&new).unwrap(), &console).unwrap().world, live);
+
+    let short = Learnt { tally: Tally::new(vec![0; 5]), ..learnt };
+    starts::write(&file, Some(&short), &starts).unwrap();
+    std::fs::remove_file(&new).unwrap();
+    assert!(begin(&new, &settings(), &game(), Some(&file)).is_err() && !new.exists());
+    [old, file].into_iter().for_each(|path| std::fs::remove_file(path).unwrap());
 }
