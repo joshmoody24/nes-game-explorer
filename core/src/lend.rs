@@ -67,13 +67,23 @@ pub struct Lending {
     pub frames: u64,
 }
 
-/// What all of them took: of each thing the least that one did with.
-pub fn common<'a>(mut dreams: impl Iterator<Item = &'a Vec<Thing>>) -> Vec<Thing> {
-    let first = dreams.next().cloned().unwrap_or_default();
-    dreams.fold(first, |common, needs| {
-        let least = |thing: Thing| needs.iter().find(|need| (need.byte, need.bits) == (thing.byte, thing.bits)).map(|need| Thing { least: need.least.min(thing.least), ..thing });
-        common.into_iter().filter_map(least).collect()
-    })
+/// What most of these dreams took, and the least of it that one did with. Most, for a door may already stand open for one save.
+pub fn takes(dreams: &[&Vec<Thing>]) -> Vec<Thing> {
+    let mut least: BTreeMap<(usize, u8), Vec<u8>> = BTreeMap::new();
+    dreams.iter().flat_map(|needs| needs.iter()).for_each(|thing| least.entry((thing.byte, thing.bits)).or_default().push(thing.least));
+    let most = least.into_iter().filter(|(_, amounts)| 2 * amounts.len() > dreams.len());
+    most.map(|((byte, bits), amounts)| Thing { byte, bits, least: amounts.into_iter().min().unwrap_or(0) }).collect()
+}
+
+/// So many count as few as they may well stand for: one alone as none.
+pub fn surely(times: usize) -> f64 {
+    times as f64 - (times as f64).sqrt()
+}
+
+/// Whether she did it often enough with nothing of note to ask no more what it takes.
+fn is_free(dreams: &[&Vec<Thing>]) -> bool {
+    let free = dreams.iter().filter(|needs| needs.is_empty()).count();
+    surely(free) > (dreams.len() - free) as f64
 }
 
 /// things: all there is to lend, amounts at the most any save holds. before: what dreams of this room did already. positions: of the asked states.
@@ -106,6 +116,8 @@ struct Scene<'a> {
     seed: i64,
     /// What stands in her memory where a thing is lent
     lent: BTreeMap<usize, u8>,
+    /// What was done with one byte at another value
+    done: BTreeMap<(usize, u8), BTreeSet<Deed>>,
 }
 
 impl Lender<'_> {
@@ -119,11 +131,10 @@ impl Lender<'_> {
                 *value = *value & !thing.bits | thing.least;
             }
         }
-        let scene = Scene { state, position, seed: dice.throw() as i64, lent };
+        let mut scene = Scene { state, position, seed: dice.throw() as i64, lent, done: BTreeMap::new() };
         for deed in self.deeds(&scene, None)? {
-            let settled = self.did.iter().any(|did| did.deed == deed) && common(self.did.iter().filter(|did| did.deed == deed).map(|did| &did.needs)).is_empty();
-            if !settled {
-                let needs = self.needs(&scene, &memory, deed)?;
+            if !is_free(&self.did.iter().filter(|did| did.deed == deed).map(|did| &did.needs).collect::<Vec<_>>()) {
+                let needs = self.needs(&mut scene, &memory, deed)?;
                 self.did.push(Did { deed, needs });
             }
         }
@@ -131,11 +142,10 @@ impl Lender<'_> {
         Some(())
     }
 
-    fn needs(&mut self, scene: &Scene, memory: &[u8], deed: Deed) -> Option<Vec<Thing>> {
-        let held = |thing: &Thing| scene.lent.get(&thing.byte).copied().unwrap_or(memory[thing.byte]);
+    fn needs(&mut self, scene: &mut Scene, memory: &[u8], deed: Deed) -> Option<Vec<Thing>> {
         let mut needs = Vec::new();
         for &thing in self.things {
-            let had = held(&thing);
+            let had = scene.lent.get(&thing.byte).copied().unwrap_or(memory[thing.byte]);
             if thing.is_amount() {
                 if had > 1 && !self.does(scene, thing.byte, 1, deed)? { // never 0: a shot from none left makes 255
                     let (mut fails, mut works) = (1, had);
@@ -152,8 +162,12 @@ impl Lender<'_> {
         Some(needs)
     }
 
-    fn does(&mut self, scene: &Scene, byte: usize, value: u8, deed: Deed) -> Option<bool> {
-        Some(self.deeds(scene, Some((byte, value)))?.contains(&deed))
+    fn does(&mut self, scene: &mut Scene, byte: usize, value: u8, deed: Deed) -> Option<bool> {
+        if !scene.done.contains_key(&(byte, value)) {
+            let done = self.deeds(scene, Some((byte, value)))?;
+            scene.done.insert((byte, value), done);
+        }
+        Some(scene.done[&(byte, value)].contains(&deed))
     }
 
     /// What the scene's buttons do that the run never saw, she alive after; and not by itself, no button pressed. but: one byte otherwise than lent.

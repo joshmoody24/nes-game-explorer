@@ -62,7 +62,7 @@ pub struct World {
     /// From the room where a try began to each it came to, kept there or not: where the crowd has long been, nothing new is kept. By their numbers in rooms
     pub roads: FxHashSet<(u32, u32)>,
     /// By byte and mask: how much of it kept saves gained on the way from the save they came from, and in which room they then stood
-    gained: FxHashMap<(u32, u8), BTreeMap<Point, u64>>,
+    pub gained: FxHashMap<(u32, u8), BTreeMap<Point, u64>>,
     named: FxHashMap<(Point, usize), Named>,
     /// Looks that say where she is, in the order adopted
     pub anchors: Vec<(u32, Option<Point>)>,

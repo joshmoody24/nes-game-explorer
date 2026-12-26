@@ -7,7 +7,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::counts::{Hoard, Kind};
 use crate::dreams::Win;
-use crate::lend::{self, common, Deed, Lending, Thing, A_TRY};
+use crate::lend::{self, surely, Deed, Lending, Thing, A_TRY};
 use crate::log::Id;
 use crate::place::Point;
 use crate::world::World;
@@ -29,9 +29,9 @@ pub struct Goal {
 }
 
 impl Goal {
-    /// What no dream did it without. Nothing: then she needs no goal for it, only tries.
+    /// Nothing: then she needs no goal for it, only tries.
     pub fn takes(&self) -> Vec<Thing> {
-        common(self.needs.iter())
+        lend::takes(&self.needs.iter().collect::<Vec<_>>())
     }
 
     /// before: the memory of the save that a try began from: doing it can use a kill up, as his raised statue clears Kraid's.
@@ -110,10 +110,10 @@ struct Known<'a> {
 }
 
 impl Known<'_> {
-    /// Dreams that did it with no more than this, of all asked there. So many count as few as they may well stand for, so one alone counts nothing.
+    /// Dreams that did it with no more than this, of all asked there.
     fn chance(&self, goal: &Goal, holds: &Holds) -> f64 {
-        let times = goal.needs.iter().filter(|needs| needs.iter().all(|thing| has(holds, thing))).count() as f64;
-        (times - times.sqrt()) / f64::from(self.tries[&goal.room].max(1))
+        let times = goal.needs.iter().filter(|needs| needs.iter().all(|thing| has(holds, thing))).count();
+        surely(times) / f64::from(self.tries[&goal.room].max(1))
     }
 
     /// The cheapest way for who holds this to do it: go as she is, or first fetch what one of the dreams took. She plays again from where she stands, so what
@@ -206,4 +206,147 @@ fn nearest_first(party: Vec<(Id, u64, u64)>, turns: f64) -> Vec<(Id, u64)> {
     party.iter().for_each(|&(_, steps, weight)| *rings.entry(steps).or_default() += weight);
     let share: BTreeMap<u64, f64> = rings.into_iter().zip(1..).map(|((steps, sum), ring)| (steps, turns * (1u64 << 40) as f64 / (sum as f64 * f64::from(ring)))).collect();
     party.into_iter().map(|(id, steps, weight)| (id, ((weight as f64 * share[&steps]) as u64).max(1))).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::archive::Save;
+    use crate::counts::Entry;
+    use crate::dreams::Boss;
+    use crate::keep::Visit;
+    use crate::lend::Did;
+    use crate::place::Place;
+
+    const KRAID: Thing = Thing { byte: 0, bits: 1, least: 1 };
+    const RIDLEY: Thing = Thing { byte: 1, bits: 2, least: 2 };
+    const RAISED: Thing = Thing { byte: 0, bits: 128, least: 128 };
+    const HIS_ROOM: Point = [2, 0];
+    const STATUES: Point = [1, 0];
+    const BEHIND: Deed = Deed::Came([9, 9]);
+
+    fn missiles(least: u8) -> Thing {
+        Thing { byte: 2, bits: 255, least }
+    }
+
+    /// Kraid can be beaten in HIS_ROOM; the saves stand in [0, 0], from where roads lead there and to the statues. dreams: at the statues, of so many tries.
+    fn world(saves: &[[u8; 3]], dreams: &[(Deed, Vec<Thing>)], tries: u32) -> World {
+        let mut world = World::new(vec![0; 3], &[], 100);
+        let entry = |byte, mask, kind| Entry { byte, mask, kind };
+        let hoard = vec![entry(0, 1, Kind::Item), entry(0, 128, Kind::Item), entry(1, 2, Kind::Unsure), entry(2, 255, Kind::Proven)];
+        world.archive.rehoard(Hoard(hoard), Vec::new());
+        world.bosses = vec![Boss { room: HIS_ROOM, health: 9, death: vec![(0, 1, 1)] }, Boss { room: [7, 7], health: 9, death: vec![(1, 2, 2)] }];
+        world.rooms = FxHashMap::from_iter([([0, 0], 0), (STATUES, 1), (HIS_ROOM, 2)]);
+        world.roads = FxHashSet::from_iter([(0, 1), (0, 2)]);
+        for (id, memory) in (1..).zip(saves) {
+            let place = Place::Scroll { room: [0, 0], cell: [id as i64, 0], health: None };
+            let visit = Visit { held: world.archive.hoard.held(memory), length: 1 };
+            world.archive.offer(Id(id), Save { place, visit, parent: Id(0), position: [0, 0], look: 0, style: Vec::new(), at: 0, tries: 0, found: 0, ground: Id(id) });
+        }
+        let did = dreams.iter().map(|(deed, needs)| Did { deed: *deed, needs: needs.clone() }).collect();
+        let lending = Lending { room: STATUES, played: 0, tries, did, frames: 0 };
+        dreamt(&mut world.goals, &lending);
+        world.lendings = vec![lending];
+        world
+    }
+
+    fn both_kills(times: usize) -> Vec<(Deed, Vec<Thing>)> {
+        vec![(BEHIND, vec![KRAID, RIDLEY]); times]
+    }
+
+    fn way(world: &World, holds: &[(usize, u8)]) -> Option<Way> {
+        let goal = world.goals.iter().find(|goal| goal.deed == BEHIND)?;
+        Known { world, tries: lend::tries(&world.lendings) }.way(goal, &holds.iter().copied().collect(), &[])
+    }
+
+    fn goes(world: &World, holds: &[(usize, u8)]) -> Option<Vec<Point>> {
+        way(world, holds).map(|(_, rooms)| rooms)
+    }
+
+    #[test]
+    fn who_holds_all_goes_there_and_who_lacks_a_kill_where_it_is_won() {
+        let world = world(&[], &both_kills(2), 100);
+        assert_eq!(goes(&world, &[(0, 1), (1, 2)]), Some(vec![STATUES]));
+        assert_eq!(goes(&world, &[(1, 2)]), Some(vec![HIS_ROOM]));
+        assert_eq!(goes(&world, &[(0, 1)]), Some(vec![[7, 7]]));
+        assert!(way(&world, &[]).unwrap().0 > way(&world, &[(0, 1)]).unwrap().0);
+    }
+
+    #[test]
+    fn what_only_a_deed_gives_is_a_goal_of_its_own() {
+        let raise = Deed::Left { byte: 0, bit: 128, now: 128 };
+        let world = world(&[], &[(BEHIND, vec![RAISED]), (BEHIND, vec![RAISED]), (raise, vec![KRAID]), (raise, vec![KRAID])], 100);
+        assert_eq!([goes(&world, &[]), goes(&world, &[(0, 1)]), goes(&world, &[(0, 128)])], [Some(vec![HIS_ROOM]), Some(vec![STATUES]), Some(vec![STATUES])]);
+        assert!(way(&world, &[]).unwrap().0 > way(&world, &[(0, 1)]).unwrap().0 && way(&world, &[(0, 1)]).unwrap().0 > way(&world, &[(0, 128)]).unwrap().0);
+    }
+
+    #[test]
+    fn she_fetches_as_much_as_pays_and_the_least_is_a_fact() {
+        let dreams: Vec<_> = [&[10; 14][..], &[11; 12], &[27; 3]].concat().into_iter().map(|least| (BEHIND, vec![missiles(least)])).collect();
+        let mut world = world(&[], &dreams, 20_000);
+        assert_eq!(world.goals[0].takes(), [missiles(10)]);
+        assert_eq!(goes(&world, &[(2, 9)]), None, "nobody knows where missiles are");
+        let price_of_one = |world: &mut World, frames| {
+            world.archive.played = FxHashMap::from_iter([(HIS_ROOM, frames)]);
+            world.gained = FxHashMap::from_iter([((2, 255), BTreeMap::from([(HIS_ROOM, 99)]))]);
+        };
+        price_of_one(&mut world, 100_000); // some 1,000 frames each
+        assert_eq!([9, 10, 27].map(|held| goes(&world, &[(2, held)]).unwrap()), [vec![HIS_ROOM], vec![HIS_ROOM], vec![STATUES]]);
+        price_of_one(&mut world, 1_000_000_000); // some 5M each: more than all the tries that one more saves
+        assert_eq!([9, 10].map(|held| goes(&world, &[(2, held)]).unwrap()), [vec![HIS_ROOM], vec![STATUES]]);
+    }
+
+    #[test]
+    fn one_dream_alone_or_one_that_did_without_makes_no_goal() {
+        let ids = |world: &World| parties(world, &[1; 3]).concat().len();
+        let saves = [[1, 2, 0], [0, 2, 0], [0, 0, 0]];
+        assert_eq!(ids(&world(&saves, &both_kills(1), 100)), 0);
+        assert!(ids(&world(&saves, &both_kills(2), 100)) > 0);
+        assert_eq!(ids(&world(&saves, &[(BEHIND, vec![KRAID]), (BEHIND, vec![]), (BEHIND, vec![])], 100)), 0);
+    }
+
+    #[test]
+    fn who_holds_less_than_another_stays_and_a_room_somebody_came_to_is_no_goal() {
+        let mut world = world(&[[0, 0, 0], [0, 2, 0], [1, 0, 0]], &both_kills(2), 100);
+        world.rooms.insert([7, 7], 3);
+        world.roads.insert((0, 3));
+        let ids = |world: &World| parties(world, &[1; 3]).concat().into_iter().map(|(id, _)| id.0).collect::<BTreeSet<_>>();
+        assert_eq!(ids(&world), BTreeSet::from([2, 3]));
+        world.rooms.insert([9, 9], 4);
+        assert!(ids(&world).is_empty());
+    }
+
+    #[test]
+    fn a_mark_made_in_play_stays_a_goal_for_who_has_killed_more() {
+        let raise = Deed::Left { byte: 0, bit: 128, now: 128 };
+        let mut goal = Goal { room: STATUES, deed: raise, needs: Vec::new(), done_by: BTreeSet::new() };
+        let kills = Wins::from([(0, 1), (1, 2)]);
+        let (alone, both) = (Wins::from([(0, 1)]), kills.clone());
+        goal.see(&kills, &[128, 2], &[128, 2]);
+        assert!(goal.is_open_to(&alone) && goal.is_open_to(&both), "it was so before");
+        goal.see(&kills, &[1, 0], &[130, 0]); // the raised statue clears the kill
+        assert!(!goal.is_open_to(&alone) && goal.is_open_to(&both));
+        goal.see(&kills, &[1, 2], &[130, 2]);
+        assert!(!goal.is_open_to(&both));
+    }
+
+    #[test]
+    fn a_kill_is_held_whatever_its_byte_is_taken_for() {
+        let hoard = |mask, kind| Hoard(vec![Entry { byte: 0, mask, kind }]);
+        assert_eq!([value(&hoard(1, Kind::Unsure), &[1], 0), value(&hoard(255, Kind::Supply), &[129], 0), value(&hoard(1, Kind::Item), &[1], 1)], [1, 129, 0]);
+    }
+
+    #[test]
+    fn steps_follow_the_roads_one_way() {
+        let roads = FxHashSet::from_iter([(0, 1), (1, 2), (0, 2), (2, 3), (2, 1)]);
+        assert_eq!(steps_to(&[2], &roads), FxHashMap::from_iter([(2, 0), (1, 1), (0, 1)]));
+        assert_eq!(steps_to(&[1, 3], &roads), FxHashMap::from_iter([(1, 0), (3, 0), (2, 1), (0, 1)]));
+    }
+
+    #[test]
+    fn each_ring_has_its_share_however_many_stand_in_it() {
+        let party = nearest_first(vec![(Id(1), 3, 5), (Id(2), 7, 100), (Id(3), 7, 300)], 1.0);
+        let of = |k: usize| party[k].1 as f64;
+        assert!((of(0) / (of(1) + of(2)) - 2.0).abs() < 1e-6 && (of(2) / of(1) - 3.0).abs() < 1e-6);
+    }
 }
