@@ -11,11 +11,11 @@ use sha2::{Digest, Sha256};
 
 use crate::choice::Choice;
 use crate::console::{memory_in, Console};
-use crate::counts::{candidates, learned, Held, Hoard, Kind};
+use crate::counts::{candidates, Held, Hoard, Kind};
 use crate::dice::Dice;
 use crate::dreams::{self, Dream, A_PIECE};
 use crate::keep::Visit;
-use crate::log::{Id, Log, Packer, Reader, Record, SaveRecord, Tried};
+use crate::log::{Id, Learnt, Log, Packer, Reader, Record, SaveRecord, Tried};
 use crate::place::{sprite_look, Point};
 use crate::play::{explore, Find, Learned, Rules, Segment, Start, FRAMES_PER_STEP};
 use crate::pool::{Game, Player, Pool};
@@ -106,44 +106,50 @@ fn digest(rom: &Path) -> Result<String> {
     Ok(Sha256::digest(std::fs::read(rom).with_context(|| format!("{}", rom.display()))?).iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
-/// Writes a new run's first records: settings as JSON, and the save where play begins.
+/// Writes a new run's first records: settings as JSON, and the saves it begins from, starts' or the one where play begins; and says how many.
 pub fn begin(path: &Path, settings: &str, game: &Game, starts: Option<&Path>) -> Result<usize> {
-    let Settings { rules, start, .. } = serde_json::from_str(settings).context("the settings")?;
+    let Settings { rules, start, budget } = serde_json::from_str(settings).context("the settings")?;
     let mut console = game.console()?;
     start.iter().for_each(|&(buttons, frames)| console.hold(buttons, frames));
     let first = console.now()?;
     let clocks = clocks(&mut console, &first)?;
-    let mut packer = Packer::new(&first)?;
-    let mut save = |state: &[u8], position: Option<Point>, presses: Vec<u8>| -> Result<Record> {
-        let (memory, scroll) = (console.whole_memory(state), console.scroll(state));
-        let position = position.unwrap_or(scroll);
-        Ok(Record::Save(SaveRecord {
-            parent: Id(0),
-            length: presses.len() as u64,
-            presses,
-            place: rules.whereabouts.place(position, scroll, &memory, &[]),
-            position,
-            look: sprite_look(&memory),
-            held: Held::new(),
-            style: vec![0; rules.presses.len() - 1],
-            state: packer.pack(state)?,
-        }))
+    let (learnt, starts): (Option<Learnt>, Box<dyn Iterator<Item = Result<starts::Start>>>) = match starts {
+        None => (None, Box::new(std::iter::once(Ok(starts::Start { name: "power-on".into(), state: first.clone(), position: None, held: Vec::new(), length: 0 })))),
+        Some(file) => {
+            let (learnt, starts) = starts::read(file)?;
+            (learnt, Box::new(starts))
+        }
     };
     // Under its own name only once it is whole: a run begun by half would be gone on with.
     let unfinished = path.with_extension("begun");
     let mut log = Log::open(&unfinished, 0)?;
+    let mut world = World::new(console.whole_memory(&first), &clocks, budget);
     log.append(&Record::Began { rom: digest(&game.rom)?, settings: settings.into(), clocks, first: first.clone() })?;
-    let mut begun = 1;
-    match starts {
-        None => { log.append(&save(&first, None, Vec::new())?)?; }
-        Some(file) => for (k, start) in starts::read(file)?.enumerate() {
-            let start = start?;
-            ensure!(start.state.len() == first.len(), "{}: not a state of this game and core", start.name);
-            let [x, y] = console.scroll(&start.state);
-            log.append(&save(&start.state, Some(start.position.unwrap_or([(k * FAR) as i64 + x, y])), start.presses(&rules.presses)?)?)?;
-            log.flush()?;
-            begun = k + 1;
-        }
+    if let Some(learnt) = learnt {
+        ensure!(learnt.tally.is_of(console.whole_memory(&first).len()), "what the starts' run had learnt is of another game's memory");
+        let learnt = Record::Learnt(learnt);
+        world.take(log.append(&learnt)?, learnt, None)?;
+    }
+    let mut packer = Packer::new(&first)?;
+    let mut begun = 0;
+    for start in starts {
+        let start = start?;
+        ensure!(start.state.len() == first.len(), "{}: not a state of this game and core", start.name);
+        let (memory, scroll) = (console.whole_memory(&start.state), console.scroll(&start.state));
+        let position = start.position.unwrap_or([(begun * FAR) as i64 + scroll[0], scroll[1]]);
+        log.append(&Record::Save(SaveRecord {
+            parent: Id(0),
+            presses: start.presses(&rules.presses)?,
+            length: start.length,
+            place: rules.whereabouts.place(position, scroll, &memory, &world.bosses),
+            position,
+            look: sprite_look(&memory),
+            held: lasting(&mut console, &rules, &world.archive.hoard, &start.state)?,
+            style: vec![0; rules.presses.len() - 1],
+            state: packer.pack(&start.state)?,
+        }))?;
+        log.flush()?;
+        begun += 1;
     }
     log.flush()?;
     std::fs::rename(unfinished, path)?;
@@ -290,7 +296,7 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
     let resumed = Instant::now();
     let Told { world, settings, rom, first, whole } = Told::by(&log, &game.console()?)?;
     ensure!(rom == digest(&game.rom)?, "{} is a run of another ROM", path.display());
-    println!("{} saves read in {:.1} s", world.made, resumed.elapsed().as_secs_f64());
+    println!("{} live saves read in {:.1} s", world.archive.len(), resumed.elapsed().as_secs_f64());
     let pool = Pool::new(game, limits.threads, &first, [limits.seed, world.frames as i64])?;
     let mut dice = Dice::new(&[limits.seed, -1, world.frames as i64]);
     let rules = Arc::new(settings.rules);
@@ -325,14 +331,25 @@ fn learn(pool: &Pool, rules: &Arc<Rules>, log: &Reader, run: &Arc<RwLock<Run>>, 
         for (byte, answers) in supplies::ask(pool, rules, log, archive, &evidence.due(&asked, *made), dice)? {
             evidence.add(byte, &answers, *made);
         }
-        (learned(tally, pickups, bosses, &evidence.proven(), &evidence.junk()), evidence, archive.hoard.clone())
+        (run.world.worth_holding(&evidence), evidence, archive.hoard.clone())
     };
     let held = (hoard != old).then(|| held_anew(pool, rules, log, run, &old, &hoard)).transpose()?;
     run.write().expect("a thread died").note(Record::Hoard { hoard, held, evidence })
 }
 
-/// What each of the archive's compared saves holds of hoard. What it holds of old's entries is known, but of a supply only now proven only what lasts counts:
-/// a dying save can hold any amount for a moment.
+/// What state holds of hoard; of a proven supply only what lasts counts: a dying save can hold any amount for a moment.
+fn lasting(console: &mut Console, rules: &Rules, hoard: &Hoard, state: &[u8]) -> Result<Held> {
+    let mut held = hoard.held(&console.whole_memory(state));
+    if hoard.of(Kind::Proven).next().is_some() {
+        console.load(state)?;
+        console.hold(0, rules.patience.settle_steps * FRAMES_PER_STEP);
+        let settled = hoard.held(&console.whole_memory(&console.now()?));
+        hoard.of(Kind::Proven).for_each(|k| held[k] = held[k].min(settled[k]));
+    }
+    Ok(held)
+}
+
+/// What each of the archive's compared saves holds of hoard. What it holds of old's entries is known, but not of a supply only now proven (lasting).
 fn held_anew(pool: &Pool, rules: &Arc<Rules>, log: &Reader, run: &RwLock<Run>, old: &Hoard, hoard: &Hoard) -> Result<Vec<Held>> {
     let compared: Vec<(Id, Held)> = run.read().expect("a thread died").world.archive.compared().into_iter().map(|(id, visit)| (id, visit.held.clone())).collect();
     let known: Vec<Option<usize>> = hoard.0.iter().map(|entry| {
@@ -344,14 +361,7 @@ fn held_anew(pool: &Pool, rules: &Arc<Rules>, log: &Reader, run: &RwLock<Run>, o
     pool.map(compared, move |player, (id, held)| {
         let read = if all_known { Vec::new() } else {
             let state = player.state(&log, *id)?;
-            let mut read = hoard.held(&player.console.whole_memory(&state));
-            if only_now_proven {
-                player.console.load(&state)?;
-                player.console.hold(0, rules.patience.settle_steps * FRAMES_PER_STEP);
-                let settled = hoard.held(&player.console.whole_memory(&player.console.now()?));
-                hoard.of(Kind::Proven).for_each(|k| read[k] = read[k].min(settled[k]));
-            }
-            read
+            if only_now_proven { lasting(&mut player.console, &rules, &hoard, &state)? } else { hoard.held(&player.console.whole_memory(&state)) }
         };
         Ok(known.iter().enumerate().map(|(k, known)| known.map_or_else(|| read[k], |was| held[was])).collect())
     })

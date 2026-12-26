@@ -84,7 +84,7 @@ impl Hoard {
 }
 
 /// How often each byte changed from a save to the save its try found, and how.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 struct Changes {
     up: u32,
     down: u32,
@@ -103,16 +103,36 @@ impl Changes {
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Tally {
     origin: Vec<u8>,
     changes: Vec<Changes>,
     steps: u32,
     /// For each room, the bytes some save there held away from the origin's value
+    #[serde(with = "pairs")]
     away: FxHashMap<Point, Vec<bool>>,
 }
 
+/// A map as a list of its pairs: JSON takes only text for keys.
+mod pairs {
+    use super::{FxHashMap, Point};
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(map: &FxHashMap<Point, Vec<bool>>, to: S) -> Result<S::Ok, S::Error> {
+        to.collect_seq(map)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<FxHashMap<Point, Vec<bool>>, D::Error> {
+        Ok(Vec::deserialize(from)?.into_iter().collect())
+    }
+}
+
 impl Tally {
+    /// Whether it is of a memory of so many bytes.
+    pub fn is_of(&self, bytes: usize) -> bool {
+        self.origin.len() == bytes && self.changes.len() == bytes && self.away.values().all(|away| away.len() == bytes)
+    }
+
     pub fn new(origin: Vec<u8>) -> Self {
         Tally { changes: vec![Changes::default(); origin.len()], origin, steps: 0, away: FxHashMap::default() }
     }
@@ -174,7 +194,7 @@ impl Tally {
 }
 
 /// What play said of bytes beside their counts.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Pickups {
     /// Bytes that change while nobody plays
     clocks: BTreeSet<u32>,

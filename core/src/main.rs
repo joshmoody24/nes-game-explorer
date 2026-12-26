@@ -123,8 +123,8 @@ impl Known {
     fn made(&self, game: &Game, later: Option<&Path>) -> Result<pool::Game> {
         let mut moments = vec![self.begun(game)?];
         if let Some(file) = later {
-            let every = starts::read(file)?.count() / MOMENTS + 1;
-            for start in starts::read(file)?.step_by(every) {
+            let every = starts::read(file)?.1.count() / MOMENTS + 1;
+            for start in starts::read(file)?.1.step_by(every) {
                 moments.push(start?.state);
             }
         }
@@ -154,7 +154,7 @@ fn main() -> Result<()> {
                 let player = if game.position.is_none() { Some(known.player(&game, &made)?) } else { None };
                 let begun = run::begin(&run, &game.settings(player, odd_tries, saves).to_string(), &made, from.as_deref())?;
                 if from.is_some() {
-                    println!("{begun} saves to begin from; of those at one place that hold different things only one stays, as a new run doesn't know yet what is worth holding");
+                    println!("{begun} saves to begin from; those that another at their place makes unnecessary don't stay, by what their file says is worth holding");
                 }
             }
             run::go_on(&run, &made, &Limits { frames, time: Duration::from_secs_f64(minutes * 60.0), threads, seed })?;
@@ -183,7 +183,7 @@ fn main() -> Result<()> {
                     }
                     Record::Tried(tried) => frames += tried.frames,
                     Record::Dreamt(dreams) => frames += dreams.iter().map(|dream| dream.frames).sum::<u64>(),
-                    Record::Began { .. } | Record::Hoard { .. } => {}
+                    Record::Began { .. } | Record::Hoard { .. } | Record::Learnt(_) => {}
                 }
                 Ok(())
             })?;

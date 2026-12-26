@@ -13,7 +13,7 @@ use rustc_hash::FxHasher;
 use serde::{Deserialize, Serialize};
 use zstd::bulk::{Compressor, Decompressor};
 
-use crate::counts::{Held, Hoard};
+use crate::counts::{Held, Hoard, Pickups, Tally};
 use crate::dreams::Dream;
 use crate::place::{Place, Point};
 use crate::supplies::Evidence;
@@ -49,6 +49,18 @@ pub struct Tried {
     pub reached: Vec<String>,
 }
 
+/// What another run had learnt of the game, for one that begins from its saves.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Learnt {
+    pub tally: Tally,
+    pub pickups: Pickups,
+    pub evidence: Evidence,
+    /// played: 0, for the new run has played nowhere
+    pub dreams: Vec<Dream>,
+    /// Saves it made beside those handed over
+    pub made: u64,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Record {
     /// The file's first. settings: run::Settings as JSON; clocks: bytes that change while nobody plays; first: the state where play begins (Packer)
@@ -59,6 +71,8 @@ pub enum Record {
     /// Another list of what is worth holding, and how much of it each save has that the archive compares (Archive::compared)
     Hoard { hoard: Hoard, held: Option<Vec<Held>>, evidence: Evidence },
     Dreamt(Vec<Dream>),
+    /// Before the first save
+    Learnt(Learnt),
 }
 
 const HEAD: usize = 8;

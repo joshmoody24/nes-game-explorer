@@ -134,12 +134,12 @@ fn a_run_begins_from_the_very_states_of_its_file_and_one_that_fails_leaves_no_ru
     let mut dice = Dice::new(&[1]);
     let later: Vec<Start> = (0..5).map(|k| {
         (0..50).for_each(|_| console.hold(1 << (4 + dice.below(4)), 4));
-        Start { name: k.to_string(), state: console.now().unwrap(), position: (k > 0).then_some([256 * k, 0]), held: vec![(0, 4)] }
+        Start { name: k.to_string(), state: console.now().unwrap(), position: (k > 0).then_some([256 * k, 0]), held: vec![(0, 4)], length: 1 }
     }).collect();
     let folder = tempfile::tempdir().unwrap();
     let [file, whole, failed] = ["five.starts", "whole.run", "failed.run"].map(|name| folder.path().join(name));
 
-    starts::write(&file, &later).unwrap();
+    starts::write(&file, None, &later).unwrap();
     assert_eq!(begin(&whole, &settings(), &game(), Some(&file)).unwrap(), 5);
     let log = Reader::open(&whole).unwrap();
     let mut packer = Packer::new(&log.first().unwrap()).unwrap();
@@ -152,7 +152,7 @@ fn a_run_begins_from_the_very_states_of_its_file_and_one_that_fails_leaves_no_ru
     }).unwrap();
     assert!(begun == later.iter().map(|start| (start.state.clone(), 1)).collect::<Vec<_>>());
 
-    starts::write(&file, &[later[0].clone(), Start { state: vec![0; 9], ..later[1].clone() }]).unwrap();
+    starts::write(&file, None, &[later[0].clone(), Start { state: vec![0; 9], ..later[1].clone() }]).unwrap();
     assert!(begin(&failed, &settings(), &game(), Some(&file)).is_err());
     assert!(!failed.exists());
 }
