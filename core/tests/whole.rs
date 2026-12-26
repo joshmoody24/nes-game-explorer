@@ -36,7 +36,8 @@ fn run_from(name: &str, start: Option<Vec<(u16, u32)>>) -> PathBuf {
 /// The written win without its ending's credits and its last seconds before them.
 fn almost_home() -> Vec<(u16, u32)> {
     let button = |name: &str| match name { "A" => A, "B" => B, "START" => START, "UP" => UP, "DOWN" => DOWN, "LEFT" => LEFT, "RIGHT" => RIGHT, _ => panic!("{name}?") };
-    let line = include_str!("../../tiny/winning_line.txt").lines().filter(|line| !line.is_empty() && !line.starts_with('#'));
+    let written = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../tiny/winning_line.txt")).unwrap();
+    let line = written.lines().filter(|line| !line.is_empty() && !line.starts_with('#'));
     let mut presses: Vec<(u16, u32)> = line.map(|line| {
         let mut words: Vec<&str> = line.split(' ').collect();
         let frames = words.pop().unwrap().parse().unwrap();
