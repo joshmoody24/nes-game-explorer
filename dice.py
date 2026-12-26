@@ -15,7 +15,7 @@ class Dice:
         """seeds: whole numbers, such as (the run's seed, the worker's number); other seeds, other throws."""
         self._state = 0
         for seed in seeds:
-            self._state = _mixed(self._state + seed + GAMMA & EVERY_BIT)
+            self._state = _mixed(self._state + int(seed) + GAMMA & EVERY_BIT)
 
     def throw(self):
         """64 even bits."""
@@ -26,9 +26,16 @@ class Dice:
         """A whole number from 0 to n - 1."""
         return self.throw() * n >> 64
 
+    def one_of(self, things):
+        return things[self.below(len(things))]
+
+    def share(self):
+        """A float from 0 up to 1. Exact: no rounding differs between languages."""
+        return (self.throw() >> 11) * 2.0 ** -53
+
     def chance(self, share):
-        """True this share of the time; share a float from 0 to 1. Exact: no rounding differs between languages."""
-        return (self.throw() >> 11) * 2.0 ** -53 < share
+        """True this share of the time."""
+        return self.share() < share
 
     def drawn(self, cumulative):
         """A position, each as often as its whole-number weight says: cumulative holds the weights' running sums."""

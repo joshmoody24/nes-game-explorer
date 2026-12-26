@@ -42,7 +42,9 @@ import states
 import supplies
 import workers
 from controls import BUTTONS, FRAMES_PER_STEP, actions, button_mask, pickable
-from explorers import explore, odds_of, style_values
+from dice import Dice
+import habits
+from explorers import explore
 from listening import Experience, frozen
 from looks import visible
 from nes import BLOCK
@@ -151,7 +153,7 @@ def one_try(question, settings, experience, save, seed, lent, own_habits):
     for offset, amount in zip(emulator.state_offsets(list(lent)), lent.values()) if lent else ():
         state[offset] = amount
     state = bytes(state)
-    segment = explore(emulator, np.random.default_rng(seed), settings, Known(), experience, 0, state, 0, save.place, save.position, save.style if own_habits else None)
+    segment = explore(emulator, Dice(*seed), settings, Known(), experience, 0, state, 0, save.place, save.position, save.style if own_habits else None)
     passed, blocks, lowest = on_the_way(emulator, question, state, save.position, segment.actions)
     finds = [(place, hoard.holdings_blob(held, settings.hoard_list), kind, bool(question.goal) and says(question.goal, emulator.memory(find)), tuple(emulator.view(find).take(np.array(question.supplies, np.int64)).tolist()))
              for (place, kind), found in segment.candidates.items() for find, _, held, _ in found]
@@ -342,8 +344,8 @@ def rooms_of(saves):
 
 def play(pool, question, saves, amounts, tries, seconds, cores, seed):
     """{arm: its Trys}: up to tries an arm, fewer when seconds are over. Every arm plays the same starts and seeds."""
-    began, rng, outcomes = time.time(), np.random.default_rng(seed), {arm: [] for arm in ARMS if arm in amounts or arm not in ("lent", "cut")}
-    drawn = [(saves[int(rng.integers(len(saves)))], (seed, k)) for k in range(tries)]
+    began, dice, outcomes = time.time(), Dice(seed), {arm: [] for arm in ARMS if arm in amounts or arm not in ("lent", "cut")}
+    drawn = [(dice.one_of(saves), (seed, k)) for k in range(tries)]
     batches = [drawn[k:k + BATCH] for k in range(0, tries, BATCH)]
     for k in range(0, len(batches), 2 * cores):
         if time.time() - began > seconds:
@@ -429,9 +431,9 @@ def buttons_of(saves, passers):
     """{button: its chance at a draw} for the group's middle save, at even odds and for the middle one of passers."""
     choices = pickable(PRESSES)
     pressing = {name: np.array([bool(int(press) & button_mask(name)) for press in PRESSES[:choices]]) for name in BUTTONS if name != "START"}
-    middle = lambda styles, mask: float(np.median([odds_of(np.resize(style_values(style), choices))[mask].sum() for style in styles])) if styles else None
-    habits = [save.style for save in saves if save.style is not None]
-    return {name: {"group": middle(habits, mask), "even": float(mask.mean()), "past": middle(passers, mask)} for name, mask in pressing.items()}
+    middle = lambda styles, mask: float(np.median([habits.shares(habits.read(style, choices))[mask].sum() for style in styles])) if styles else None
+    theirs = [save.style for save in saves if save.style is not None]
+    return {name: {"group": middle(theirs, mask), "even": float(mask.mean()), "past": middle(passers, mask)} for name, mask in pressing.items()}
 
 
 def passers_styles(connection, run, live, at_most=500):

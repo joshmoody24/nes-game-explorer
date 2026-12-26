@@ -45,6 +45,7 @@ import numpy as np
 
 from controls import CONSOLE, FRAMES_PER_STEP, actions, pickable
 from emulator import Emulator, png, switched_on
+from dice import Dice
 from contingency import player_bytes, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
 from explorers import BEATEN, ROM, SNAPSHOTS, Explorers, FOUND_IN_PLAY, Settings, place_of_state
@@ -424,7 +425,7 @@ def changed_while_idle(emulator, state):
     return changed
 
 
-def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play, inherited, rng=None, proven_stays=False, supplies_stay=False, proven_health=False, lasting_changes=False):
+def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play, inherited, dice=None, proven_stays=False, supplies_stay=False, proven_health=False, lasting_changes=False):
     """Relearns which bytes to hoard from the tally (hoard.learn), the item bytes among them (items_with).
     proven_stays: every byte that moves both ways in
     small steps is judged, and what the judge says outranks its counts. supplies_stay: only what the counts list is judged, and what is
@@ -445,7 +446,7 @@ def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_p
         must_fall = spendables - gained if proven_stays else dropped
         one_way = gained if proven_stays or supplies_stay else set()
         with explorers.spare() as pool:
-            junk, asked, said = archive.supply_verdicts.judge(len(archive.places), spendables, supplies.supply_test(emulator, settings, archive, rng, pool.map, must_fall, one_way))
+            junk, asked, said = archive.supply_verdicts.judge(len(archive.places), spendables, supplies.supply_test(emulator, settings, archive, dice, pool.map, must_fall, one_way))
             proven = archive.supply_verdicts.proven() & spendables if proven_stays else None
             staying = archive.supply_verdicts.proven() & spendables if supplies_stay else set()
             said = [f"supply rules: {line}" for line in said]
@@ -471,7 +472,7 @@ def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_p
     return settings, {"relearned": hoard_list, "asked": sorted(asked), "changed": changed, "steps": archive.tally["steps"], "seconds": round(time.perf_counter() - started, 2)}, added
 
 
-def relearn_skills(archive, explorers, asked, known, rng, note):
+def relearn_skills(archive, explorers, asked, known, dice, note):
     """What spends each proven supply (known: {byte: its text, "" where nothing does}), learned anew for those the judge asked this time or that nothing is
     known of. What was known stands where the learning can't say, and where the judge can't (a fork of a stored start has yet to ask); of junk nothing is known.
     note(byte, text or None) for each that changed."""
@@ -481,7 +482,7 @@ def relearn_skills(archive, explorers, asked, known, rng, note):
         with explorers.spare() as pool:
             for byte in due:
                 started = time.perf_counter()
-                text, said = learned_skills.learned(archive, byte, rng, functools.partial(pool.map, chunksize=8))
+                text, said = learned_skills.learned(archive, byte, dice, functools.partial(pool.map, chunksize=8))
                 texts |= {} if text is None else {byte: text}
                 print(f"skill, to spend {byte}: {said}; {time.perf_counter() - started:.0f}s", file=sys.stderr, flush=True)
     for byte, text in texts.items():
@@ -525,12 +526,12 @@ def player_of_run(connection, run, emulator, game_start, settings):
 def player_settings(emulator, game_start, settings):
     """settings with the game's player bytes, and their conventions; and which conventions the saves settled (None: no
     player bytes found)."""
-    found = player_bytes(emulator, game_start, np.random.default_rng(0), True)  # a fixed seed: runs of one game read the same bytes
+    found = player_bytes(emulator, game_start, Dice(0), True)  # a fixed seed: runs of one game read the same bytes
     settings = dataclasses.replace(settings, player_bytes=",".join(map(str, found)))
     print(f"player bytes (by contingency): {settings.player_bytes}", flush=True)
     conventions = None
     if found and CONSOLE.SCROLLS:
-        saves = varied_saves(emulator, game_start, np.random.default_rng(1), 150, True)
+        saves = varied_saves(emulator, game_start, Dice(1), 150, True)
         x_scrolled, x_decided = x_is_scrolled(emulator, saves, found[0])
         settings = dataclasses.replace(settings, player_x_scrolled=x_scrolled)
         y_decided = False
@@ -593,7 +594,8 @@ def first_drift(emulator, start, steps=1000):
     step, or None. Saves leave out when the sound chip's frame interrupt is due (loading counts it from zero again), so
     in a game that uses it a save's buttons don't lead back to it."""
     buttons = actions(True)
-    pressed = np.random.default_rng(0).integers(pickable(buttons), size=steps)
+    dice = Dice(0)
+    pressed = [dice.below(pickable(buttons)) for _ in range(steps)]
 
     def states(loading):
         emulator.load(start)
@@ -854,7 +856,7 @@ def explore_chunk(explorer, args, run_dir):
     held_before, held_said = (None, []) if args.fork else held.begun(connection, run, archive, explorer.kills)
     if probed:
         journal.outside(archive.in_play, 0)  # not the frame count: they change while nobody plays (hoard.returned)
-    rng = np.random.default_rng(args.seed)
+    dice = Dice(args.seed)
     frames = 0
     gaps = []
     tries_finished = 0
@@ -870,7 +872,7 @@ def explore_chunk(explorer, args, run_dir):
     queued = [deque() for _ in range(explorers.count)]
 
     def assign(worker_index):
-        index = choice.pick(rng)
+        index = choice.pick(dice)
         number = journal.choose()
         state = archive.state(index)
         queued[worker_index].append((index, state, number, frames))
@@ -943,7 +945,6 @@ def explore_chunk(explorer, args, run_dir):
                 cap.hold()  # after the try's saves, stamped at their frames: a replay prunes after them (replay.Fold.through)
                 journal.taken(frames)
                 forgetting.after_a_try(start for queue in queued for start, *_ in queue)
-                rng.random()  # it once chose tries to record: dropping the draw changes refA
                 tries_finished += 1
                 if (args.max_frames and frames >= args.max_frames) or (args.segments and tries_finished >= args.segments):
                     deadline = time.perf_counter()
@@ -952,12 +953,12 @@ def explore_chunk(explorer, args, run_dir):
             now = time.perf_counter()
             if frames - learned_at > max(LEARN_KEEP_EVERY_FRAMES, GAME.learn_keep_frames_per_save * len(archive.index)):
                 settings, event, added = relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_play=in_play, inherited=inherited,
-                                                      rng=np.random.default_rng(frames), proven_stays=policy.proven_stays,
+                                                      dice=Dice(frames), proven_stays=policy.proven_stays,
                                                       supplies_stay=policy.supplies_stay, proven_health=policy.proven_health, lasting_changes=policy.dream)
                 learned_at = frames
                 journal.hoarding(archive.hoard_list, frames, added)
                 if policy.learn_skills:
-                    known_skills = relearn_skills(archive, explorers, event["asked"], known_skills, np.random.default_rng([args.seed, frames, 1]),
+                    known_skills = relearn_skills(archive, explorers, event["asked"], known_skills, Dice(args.seed, frames, 1),
                                                   lambda byte, text: journal.skill(byte, text, frames))
                     settings = dataclasses.replace(settings, skills=learned_skills.together(known_skills))
                     explorers.skills = settings.skills

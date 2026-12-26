@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from dice import Dice
 import explorers
 import listening
 import news
@@ -62,7 +63,7 @@ def tried(steps, **options):
     start, settings = GAME.start_game(emulator), explorers.Settings(**options)
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(explorers, "drawn_try", lambda *_: (steps, nothing))
-        return explorers.explore(emulator, np.random.default_rng(0), settings, Known(), Experience(), 0, start, 0,
+        return explorers.explore(emulator, Dice(0), settings, Known(), Experience(), 0, start, 0,
                                  explorers.place_of_state(emulator, start, settings), emulator.scroll(start))
 
 

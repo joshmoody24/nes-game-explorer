@@ -51,7 +51,6 @@ class GameProfile:
     # Buttons (explorers.py, contingency.py)
     repeat_probability: float  # a try's chance to hold its last buttons another step
     repeat_spread: float  # spread of that chance across tries
-    style_mutation: float  # log-scale noise on each try's inherited button odds
     long_try_share: float  # share of tries that run long_try_factor times longer
     long_try_factor: int
     player_axes: dict  # contingency test: {axis name: (button mask one way, the other way)}
@@ -60,10 +59,8 @@ class GameProfile:
     beaten_steps: int  # the goal (listening.beaten): the game still ignores input after this many steps of pressing START
     start_every: int  # ... pressed once every this many steps
 
-    # Pickups and attention (listening.py, choice.py), and the contingency test's presses
+    # Pickups (listening.py), and the contingency test's presses
     rise_steps: int  # a byte that rose on any of the last this many steps is a pickup candidate at a quiet step
-    choice_power: float  # a save weighs 1 / (1 + times chosen) ** this
-    novelty: float  # saves weigh 1 / (saves sharing their look) ** this
     learn_keep_frames_per_save: int  # frames per live save between hoard relearns
     press_short: int  # contingency test: steps of a short press
     press_long: int  # ... and of a long one

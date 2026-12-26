@@ -96,11 +96,12 @@ def test_a_push_leaves_the_save_as_it_was():
 
 
 FIND = """
-import os, numpy as np, contingency, game
+import os, contingency, game
+from dice import Dice
 from emulator import Emulator
 emulator = Emulator(os.environ["QUICKNES_CORE"], game.current().rom)
 start = game.current().start_game(emulator)
-print(contingency.player_bytes(emulator, start, np.random.default_rng(0), True))
+print(contingency.player_bytes(emulator, start, Dice(0), True))
 """
 
 

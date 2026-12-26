@@ -24,6 +24,7 @@ from typing import NamedTuple
 import numpy as np
 
 from controls import FRAMES_PER_STEP
+from dice import Dice
 from supplies import even_odds
 
 SHARES = {"opens": 1, "which": 1 / 2, "needed": 1}  # of what may be lent, in one try: does this open it, which of these does, which of a holder's things
@@ -157,8 +158,8 @@ def lacking(things, memory):
 
 def drawn(question, luck, memory):
     """What one try is lent."""
-    offer = question.offers[luck.integers(len(question.offers))]
-    return lacking({byte: int(luck.choice(values)) for byte, values in offer.items() if luck.random() < SHARES[question.kind]}, memory)
+    offer = luck.one_of(question.offers)
+    return lacking({byte: int(luck.one_of(offer[byte])) for byte in sorted(offer) if luck.chance(SHARES[question.kind])}, memory)
 
 
 def with_own_starts(question, tries):
@@ -170,7 +171,7 @@ def with_own_starts(question, tries):
 def tried(seed, one):
     """(a Win or None, the frames played) for one of with_own_starts."""
     question, start, k = one
-    luck = np.random.default_rng((seed, k))
+    luck = Dice(seed, k)
     moment, spent = question.begin(0), []
     memory, presses = moment.memory(), even_odds(luck, STEPS)
     things = drawn(question, luck, memory)
@@ -208,7 +209,7 @@ class Pair(NamedTuple):
 def beside_nothing(seed, things, tries, asking, one):
     """The Pair that things make of one of with_own_starts. tries: how many found the things, asking: which time things are lent alone; both make these draws of their own."""
     question, start, k = one
-    moment, presses = question.begin(0), even_odds(np.random.default_rng((seed, k, tries, asking)), STEPS)
+    moment, presses = question.begin(0), even_odds(Dice(seed, k, tries, asking), STEPS)
     lent = moment.changed(things)
     there, frames = arrives(lent, presses, question.opened)
     unchanged, more = arrives(moment, presses, question.opened)

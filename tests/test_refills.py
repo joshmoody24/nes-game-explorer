@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from dice import Dice
 import explorers
 import facts
 import finds
@@ -35,7 +36,7 @@ def tried(monkeypatch, high_when, settings=SETTINGS):
         monkeypatch.setattr(module, "GAME", dataclasses.replace(module.GAME, holdings=reading))
     emulator = Emulator(os.environ["QUICKNES_CORE"], ROM)
     state = open(STATE, "rb").read()
-    return explore(emulator, np.random.default_rng(0), settings, Known(), Experience(), 0, state, 0,
+    return explore(emulator, Dice(0), settings, Known(), Experience(), 0, state, 0,
                    place_of_state(emulator, state, settings), emulator.scroll(state))
 
 

@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from archive import Archive
-from choice import Choice
+from choice import Choice, sharing
 from states import Store
 
 LIST = "4216&1,4216&2"
@@ -77,8 +77,8 @@ def test_the_world_has_what_the_rules_are_checked_on():
 
 def test_the_checks_catch_a_rule_that_gives_each_save_a_whole_groups_share():
     class Unshared(Choice):
-        def place_shares(self, groups):
-            return np.ones(len(groups))
+        def weights(self, rows):
+            return super().weights(rows) * sharing(self.archive.crowds.group_of.at(rows))
     a = world()
     assert problems(a, weights_with(a), weights_with(a, choice=Unshared), False) == ["changes a choice group's total weight"]
 

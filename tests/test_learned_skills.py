@@ -4,6 +4,7 @@ import types
 import numpy as np
 import pytest
 
+from dice import Dice
 import learned_skills
 import skills
 import workers
@@ -65,7 +66,7 @@ def archive(rooms=24, saves=20, ammo=9, away=range(1, 2)):
 def learned(monkeypatch, console, saves):
     monkeypatch.setattr(workers, "emulator", lambda: console)
     monkeypatch.setattr(learned_skills, "room_of", lambda place: place[1])
-    return learned_skills.learned(saves, AMMO, np.random.default_rng(0), lambda f, jobs: list(map(f, jobs)))
+    return learned_skills.learned(saves, AMMO, Dice(0), lambda f, jobs: list(map(f, jobs)))
 
 
 def test_it_learns_to_switch_the_gun_on_and_not_to_switch_it_off_again(monkeypatch):
@@ -121,7 +122,7 @@ def test_a_supply_no_button_spends_gets_no_skill(monkeypatch):
 def test_pieces_are_cut_learned_and_checked_in_rooms_of_their_own(monkeypatch):
     monkeypatch.setattr(workers, "emulator", Console)
     monkeypatch.setattr(learned_skills, "room_of", lambda place: place[1])
-    groups = [{state[ROOM] for _, state in saves} for saves in learned_skills.holders(archive(), AMMO, np.random.default_rng(0))]
+    groups = [{state[ROOM] for _, state in saves} for saves in learned_skills.holders(archive(), AMMO, Dice(0))]
     assert sorted(map(len, groups)) == [6, 6, 12] and len(set.union(*groups)) == 24
 
 

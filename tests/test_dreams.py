@@ -7,6 +7,7 @@ from typing import Callable, NamedTuple
 import numpy as np
 import pytest
 
+from dice import Dice
 import dreams
 import facts
 import go_explore
@@ -435,7 +436,7 @@ def test_what_was_used_up_on_the_way():
 
 def test_what_she_already_has_isnt_lent():
     question = Question("opens", "", (), opened, "", ({SHOTS: np.array([3]), KEY: np.array([1])},), MOST)
-    assert dreams.drawn(question, np.random.default_rng(1), {SHOTS: 3, KEY: 0}) == {KEY: 1}
+    assert dreams.drawn(question, Dice(1), {SHOTS: 3, KEY: 0}) == {KEY: 1}
 
 
 def test_nobody_through_used_up_nothing():

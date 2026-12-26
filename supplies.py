@@ -15,6 +15,7 @@ import numpy as np
 
 import game
 from controls import BUTTONS, FRAMES_PER_STEP, actions, pickable
+from dice import Dice
 
 PAIRS = 20_000  # live saves compared with the live save they came from, to find falls
 TRIES = 600  # tries at even odds from random live saves, to find more
@@ -24,16 +25,16 @@ AFTER = 50  # steps played on from a moment
 PRESSES = actions(True)
 EVEN = pickable(actions(False))  # the buttons an even-odds try picks from: the first of PRESSES
 QUESTIONS = (*(name for name in BUTTONS if name != "START"), "less of it")  # each button: does it alone spend it? And: does play go worse with less of it?
-# What an answer says, as log odds of a supply against junk, from the shares measured on Metroid, Zelda and SMB (FINDINGS Dec 22): a
+# What an answer says, as log odds of a supply against junk in thousandths (whole, so that their sums are the same in any language), from the shares measured on Metroid, Zelda and SMB (FINDINGS Dec 22): a
 # button spends its supply at 9 moments in 10 or more, junk at a third at most; less of a supply is worse at half its
 # moments or more and hardly ever better, less of junk is as often better.
-ALONE = {True: np.log(0.9 / 0.33), False: np.log(0.1 / 0.67)}
-LESS_IS = {"worse": np.log(0.5 / 0.08), "better": np.log(0.02 / 0.08), "the same": np.log(0.48 / 0.84)}
+ALONE = {True: 1003, False: -1902}  # ln(0.9 / 0.33), ln(0.1 / 0.67)
+LESS_IS = {"worse": 1833, "better": -1386, "the same": -560}  # ln(0.5 / 0.08), ln(0.02 / 0.08), ln(0.48 / 0.84)
 # A supply rarely rises, and what goes up and stays rarely falls: of the tries at even odds that moved one, about 1 in 20 moved
 # it back. Junk (positions, flags, shots) goes both ways as readily. Kept saves can't tell: they hold more refills than play
 # does (P3's missiles fell 1.9 times as often as they rose among kept saves, 178 times as often in tries; FINDINGS Dec 23).
-ITS_WAY, BACK = np.log(0.95 / 0.5), np.log(0.05 / 0.5)
-SURE = np.log(1000)
+ITS_WAY, BACK = 642, -2303  # ln(0.95 / 0.5), ln(0.05 / 0.5)
+SURE = 6908  # ln(1000)
 MOST = 3 * SURE  # what a byte's past counts at most, so that it can change its mind
 
 
@@ -64,28 +65,29 @@ def moves(watched, play):
     return found, rose
 
 
-def even_odds(rng, steps):
+def even_odds(dice, steps):
     """Buttons for a try at even odds, each held as briefly as a try ever holds them: the lowest repeat chance of explorers.explore."""
     profile = game.current()
-    new = rng.random(steps) > profile.repeat_probability - profile.repeat_spread
-    new[0] = True
-    return bytes(rng.integers(EVEN, size=steps)[np.maximum.accumulate(np.where(new, np.arange(steps), 0))].tolist())
+    stay, buttons = profile.repeat_probability - profile.repeat_spread, [dice.below(EVEN)]
+    while len(buttons) < steps:
+        buttons.append(buttons[-1] if dice.chance(stay) else dice.below(EVEN))
+    return bytes(buttons)
 
 
-def moments(emulator, archive, listed, rng, map_):
+def moments(emulator, archive, listed, dice, map_):
     """For the bytes listed: ({byte: its Moments}, {byte: (the least of it, the most but for one save in 100) in the saves looked at},
     {byte: (how many tries it fell in, how many it rose in)})."""
     watched = np.array(listed)
-    live = np.flatnonzero(archive.active.view())
-    with_parent = (int(i) for i in rng.permutation(live) if archive.parents[i] >= 0 and archive.states.live(archive.parents[i]))
-    children, starts = list(itertools.islice(with_parent, PAIRS)), rng.choice(live, TRIES)
+    live = np.flatnonzero(archive.active.view()).tolist()
+    with_parent = (i for i in dice.shuffled(live) if archive.parents[i] >= 0 and archive.states.live(archive.parents[i]))
+    children, starts = list(itertools.islice(with_parent, PAIRS)), [dice.one_of(live) for _ in range(TRIES)]
     amounts = lambda saves: np.array([emulator.view(archive.state(i)).take(watched) for i in saves], np.uint8).reshape(-1, len(watched))
     left, held = amounts(children), amounts(archive.parents[i] for i in children)
     fell = [[children[k] for k in np.flatnonzero(column)[:MOMENTS]] for column in (left < held).T]
     replayed = sorted({i for saves in fell for i in saves})
     in_plays = functools.partial(map_, functools.partial(moves, watched))
     replays = dict(zip(replayed, in_plays([(archive.state(archive.parents[i]), archive.pressed_since_parent(i)) for i in replayed])))
-    tries = list(in_plays([(archive.state(i), even_odds(rng, TRY_STEPS)) for i in starts]))
+    tries = list(in_plays([(archive.state(i), even_odds(dice, TRY_STEPS)) for i in starts]))
     seen = np.concatenate([left, held, amounts(starts)])
     return ({byte: [replays[i][0][j] for i in fell[j] if j in replays[i][0]] + [found[j] for found, _ in tries if j in found][:MOMENTS] for j, byte in enumerate(listed)},
             dict(zip(listed, zip(seen.min(0).tolist(), np.percentile(seen, 99, axis=0, method="nearest").tolist()))),
@@ -106,8 +108,8 @@ def answers(settings, asked):
 
     def alone(button):
         pressed, unpressed = ([s for action, s in spent.items() if bool(action >> BUTTONS[button] & 1) == on] for on in (True, False))
-        return np.mean(pressed) >= 0.5 and not any(unpressed)
-    buttons = moment.buttons[:AFTER] + even_odds(np.random.default_rng(seed), AFTER)
+        return 2 * sum(pressed) >= len(pressed) and not any(unpressed)
+    buttons = moment.buttons[:AFTER] + even_odds(Dice(seed), AFTER)
     poor, rich = (reach(emulator, settings, moment.state[:offset] + bytes([amount]) + moment.state[offset + 1:], buttons)
                   for amount in (least, max(most, moment.held)))
     return [*(ALONE[bool(alone(button))] for button in QUESTIONS[:-1]), LESS_IS["worse" if poor < rich else "better" if poor > rich else "the same"]]
@@ -142,6 +144,9 @@ class Evidence:
     odds: dict = field(default_factory=dict)  # key -> the log odds each question gives
     made: dict = field(default_factory=dict)  # key -> saves made when last asked
 
+    def __post_init__(self):
+        self.odds = {key: in_thousandths(odds) for key, odds in self.odds.items()}
+
     def judge(self, made, candidates, test):
         """(the candidates that are junk, those asked this time, lines saying what was judged). test: keys -> {key: its answers, each a row of log odds by question}."""
         due = sorted(key for key in set(candidates) if made >= 2 * self.made.get(key, 0))
@@ -150,7 +155,7 @@ class Evidence:
             self.odds[key] = np.clip(self.odds.get(key, 0) + np.reshape(answered, (-1, len(self.questions))).sum(0), -MOST, MOST)
             self.made[key] = made
             best = int(np.argmax(self.odds[key]))
-            said.append(f"{key}: {self.verdict(key)} ({self.questions[best]}: {self.odds[key][best]:+.0f}; {len(answered)} answers), judged again at {2 * made} saves made")
+            said.append(f"{key}: {self.verdict(key)} ({self.questions[best]}: {self.odds[key][best] / 1000:+.0f}; {len(answered)} answers), judged again at {2 * made} saves made")
         return self.junk() & set(candidates), set(due), said
 
     def verdict(self, key):
@@ -164,18 +169,23 @@ class Evidence:
         return {key for key in self.odds if self.verdict(key) == "proven"}
 
 
+def in_thousandths(odds):
+    """odds as Evidence sums them. Runs until Dec 26 stored them as floats."""
+    return np.floor(odds * 1000 + 0.5).astype(np.int64) if odds.dtype.kind == "f" else odds
+
+
 def against_one_way(its_way, back):
     """The log odds, never for it, that a byte goes one way as a supply goes down: tries that moved it its way, and back."""
     return min(0, its_way * ITS_WAY + back * BACK)
 
 
-def supply_test(emulator, settings, archive, rng, map_, must_fall=(), one_way=()):
+def supply_test(emulator, settings, archive, dice, map_, must_fall=(), one_way=()):
     """Evidence.judge's test of spendable bytes, on the archive as it is. map_ runs its presses and tries: a pool's map spreads them
     over its processes, with the same result. A byte that tries move the wrong way too readily answers no to every question: up, for one of
     must_fall (nothing but trying it says it is a supply); both ways, for one of one_way (its counts say it goes up and stays, as
     Zelda's pause flag and Metroid's timer do when kept saves have mostly seen them set)."""
     def test(listed):
-        found, amounts, moved = moments(emulator, archive, listed, rng, map_)
+        found, amounts, moved = moments(emulator, archive, listed, dice, map_)
         against = {byte: against_one_way(fell, rose) if byte in must_fall
                    else max(against_one_way(fell, rose), against_one_way(rose, fell)) if byte in one_way else 0 for byte, (fell, rose) in moved.items()}
         said = {byte: [[no] * len(QUESTIONS)] if no else [] for byte, no in against.items()}

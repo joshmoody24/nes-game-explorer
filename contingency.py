@@ -25,13 +25,13 @@ def _after(emulator, state, buttons, steps):
     return emulator.memory().astype(np.int16)
 
 
-def varied_saves(emulator, start_state, rng, count, turbo, steps=300):
+def varied_saves(emulator, start_state, dice, count, turbo, steps=300):
     """Saves spread around the start by random play, so the probe isn't fooled by one spot (e.g. a wall)."""
     buttons, saves = actions(turbo), []
     for _ in range(count):
         emulator.load(start_state)
-        for _ in range(rng.integers(steps)):
-            emulator.run(buttons[rng.integers(len(buttons))], FRAMES_PER_STEP)
+        for _ in range(dice.below(steps)):
+            emulator.run(dice.one_of(buttons), FRAMES_PER_STEP)
         saves.append(emulator.save())
     return saves
 
@@ -46,11 +46,11 @@ def scores(emulator, saves, press, opposite):
     return np.minimum(np.abs(agree), grew) / len(saves)
 
 
-def player_bytes(emulator, start_state, rng, turbo, count=150):
+def player_bytes(emulator, start_state, dice, turbo, count=150):
     """memory() indices of the player's position, one an axis; it ends before an axis where no byte both answers the buttons and stays where it is put.
     Many copies of the position answer the buttons as well as it does. A copy is written from the true position, so it follows when that is pushed and
     nothing else touches it; nothing follows a copy."""
-    saves, chosen = varied_saves(emulator, start_state, rng, count, turbo), []
+    saves, chosen = varied_saves(emulator, start_state, dice, count, turbo), []
     for press, opposite in GAME.player_axes.values():
         score = scores(emulator, saves, press, opposite)[:RAM]
         score[STACK] = score[chosen] = 0

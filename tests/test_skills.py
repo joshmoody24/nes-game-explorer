@@ -5,6 +5,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from dice import Dice
 import explorers
 import skills
 from controls import FRAMES_PER_STEP, actions, pickable
@@ -51,9 +52,9 @@ HABIT = 6
 
 def the_presses(settings, seed, memories):
     """What one try presses at each step when it finds these memories."""
-    odds = np.zeros(pickable(PRESSES))
-    odds[HABIT] = 1
-    _, presses = drawn_try(np.random.default_rng(seed), odds, settings)
+    weights = np.zeros(pickable(PRESSES), int)
+    weights[HABIT] = 1
+    _, presses = drawn_try(Dice(seed), weights, settings)
     return [int(presses.send(memory)) for memory in memories]
 
 
@@ -69,10 +70,9 @@ def test_a_try_presses_pieces_to_their_end_and_looks_at_memory_as_it_stands_befo
     fire = {k for k, press in enumerate(PRESSES) if press & button_mask("B")}
     whole = alone = 0
     for seed in range(200):
-        odds = np.zeros(pickable(PRESSES))
-        odds[0] = 1  # even odds draw SELECT and B too: only what follows a skill's own draw is asked
+        first_only = [1] * pickable(PRESSES)  # even odds draw SELECT and B too: only what follows a skill's own draw is asked
         gun, before, memory = 0, None, np.zeros(300, np.uint8)
-        presses = explorers.held_and_drawn(np.random.default_rng(seed), odds, 0, 0.9, (FIRES,))
+        presses = explorers.held_and_drawn(Dice(seed), first_only, 0, 0.9, (FIRES,))
         next(presses)
         for _ in range(60):
             memory[270] = gun
@@ -89,14 +89,14 @@ def test_a_try_presses_pieces_to_their_end_and_looks_at_memory_as_it_stands_befo
 
 
 def test_a_real_try_presses_its_skill_and_what_it_finds_still_inherits_its_lines_habits():
-    habits = np.full(pickable(PRESSES), -20, np.float16)
+    habits = np.full(pickable(PRESSES), -300, np.int16)
     habits[HABIT] = 0
     down = PRESSES.index(button_mask("DOWN"))
     settings = Settings(skills="DOWN,wait,DOWN")
     tries = [tried(settings, seed, habits.tobytes()) for seed in range(12)]
     assert any(bytes([down, 0, down] * 3) in segment.actions for segment in tries)
     assert any(set(segment.actions) == {HABIT} for segment in tries)
-    assert all(np.frombuffer(segment.style, np.float16).argmax() == HABIT for segment in tries)
+    assert all(np.frombuffer(segment.style, np.int16).argmax() == HABIT for segment in tries)
     assert [segment.actions for segment in tries] == [tried(dataclasses.replace(settings), seed, habits.tobytes()).actions for seed in range(12)]
 
 
