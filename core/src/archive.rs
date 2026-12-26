@@ -261,8 +261,10 @@ impl Archive {
         }
         for (id, mut save) in homeless_sleepers {
             save.place = save.place.without_health();
-            self.spots.entry(save.place).or_insert_with(|| Spot::found_by(id));
-            self.lay_down(id, save);
+            // Nobody awake left there: the place is new again, and a sleeper mustn't make it old.
+            if self.spots.contains_key(&save.place) {
+                self.lay_down(id, save);
+            }
         }
     }
 

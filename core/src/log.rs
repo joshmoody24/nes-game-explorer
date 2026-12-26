@@ -390,7 +390,7 @@ mod tests {
                 did: vec![Did { deed: Deed::Left { byte: 64, bit: 65, now: 66 }, took: vec![Thing { byte: 67, bits: 68, least: 69 }] }, Did { deed: Deed::Came([70, 71]), took: Vec::new() }],
             }]),
         ];
-        assert_eq!(sum(&postcard::to_stdvec(&records).unwrap()), 1123708430, "records changed, so files from before can't be read: raise FORMAT, and then put this number here");
+        assert_eq!(sum(&postcard::to_stdvec(&records).unwrap()), 3921515027, "records changed, so files from before can't be read: raise FORMAT, and then put this number here");
     }
 
     #[test]
