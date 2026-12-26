@@ -131,13 +131,14 @@ fn a_boss_out_of_reach_is_named_and_no_other_byte_that_falls() {
     }
 }
 
-/// What dreams in a room of tiny/ did, asked in the states that the written win passes there until done, with these bytes set in them.
-fn lent(room: u8, done: impl Fn(&[u8]) -> bool, set: &[(usize, u8)], things: &[Thing]) -> Vec<Lending> {
+/// What dreams in a room of tiny/ did, all rooms but one stood in, asked in the states that the written win passes there until done, with these bytes set in them.
+fn lent(room: u8, new: u8, done: impl Fn(&[u8]) -> bool, set: &[(usize, u8)], things: &[Thing]) -> Vec<Lending> {
     const ROOM: usize = 770;
     let at = |room: u8| [i64::from(room % 4), i64::from(room / 4)];
+    let rooms = (0..12).filter(|room| *room != new).map(at).collect();
     let mut console = game().console().unwrap();
     let rules = serde_json::from_str::<Settings>(&settings()).unwrap().rules;
-    let (mut known, mut rooms, mut states) = (Known::default(), rustc_hash::FxHashSet::default(), Vec::new());
+    let (mut known, mut states) = (Known::default(), Vec::new());
     for (buttons, frames) in almost_home() {
         for _ in 0..frames.div_ceil(16) {
             console.hold(buttons, 16.min(frames));
@@ -147,7 +148,6 @@ fn lent(room: u8, done: impl Fn(&[u8]) -> bool, set: &[(usize, u8)], things: &[T
                 break;
             }
             known.see(&memory);
-            rooms.insert(at(memory[ROOM]));
             if memory[ROOM] == room {
                 states.push(poked(&console, &state, set));
             }
@@ -168,11 +168,10 @@ fn lent(room: u8, done: impl Fn(&[u8]) -> bool, set: &[(usize, u8)], things: &[T
 #[test]
 fn dreams_tell_how_many_shots_a_door_takes_and_that_it_takes_no_kill() {
     let (kill, ammo) = (Thing { byte: 778, bits: 1, least: 1 }, Thing { byte: 775, bits: 255, least: 12 });
-    let lendings = lent(5, |memory| memory[779] != 0, &[(775, 0)], &[ammo, kill]);
-    let ends: Vec<_> = lendings.into_iter().flat_map(|lending| lending.ends).collect();
-    assert!(ends.len() > 1 && ends.iter().all(|end| end.room == ends[0].room), "{ends:?}");
-    let took: Vec<_> = ends.into_iter().map(|end| end.took).collect();
-    assert_eq!(takes(&took), [Thing { least: 5, ..ammo }]);
+    let lendings = lent(5, 1, |memory| memory[779] != 0, &[(775, 0)], &[ammo, kill]);
+    let behind: Vec<_> = lendings.into_iter().flat_map(|lending| lending.ends).filter(|end| end.room == [1, 0]).map(|end| end.took).collect();
+    let [shots] = takes(&behind)[..] else { panic!("{behind:?}") };
+    assert!(shots.byte == ammo.byte && (5..=7).contains(&shots.least), "the door takes 5, a line may miss with some: {behind:?}");
 }
 
 fn limits(frames: u64, threads: usize) -> Limits {
