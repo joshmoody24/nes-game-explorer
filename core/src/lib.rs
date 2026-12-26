@@ -1,4 +1,4 @@
-//! The explorer: how it plays, keeps, chooses, learns and dreams (ARCHITECTURE.md), and the tools around that.
+//! The explorer: it plays a game from power-on by itself (run.rs) and writes all it did into one file (log.rs).
 pub mod archive;
 pub mod choice;
 pub mod clip;
