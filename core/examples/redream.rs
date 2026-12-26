@@ -136,7 +136,7 @@ fn main() -> Result<()> {
                     let byte = about[0];
                     pool.map((0..asked.states.len()).collect(), move |player, &save| {
                         let learned = Learned { known: &known, lasting: &lasting, most: &most };
-                        let odds = of_each(&mut player.console, &rules, learned, &asked, save, byte, mark, seeds);
+                        let odds = of_each(&mut player.console, &rules, learned, &asked, save, (byte, mark), seeds);
                         println!("{}", json!({"moment": name, "save": save, "tries": seeds, "as it is": odds[0], "strong": odds[1]}));
                         Ok(())
                     })?;

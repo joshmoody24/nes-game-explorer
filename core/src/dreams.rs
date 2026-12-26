@@ -155,7 +155,7 @@ pub fn ask_and_tell(console: &mut Console, rules: &Rules, learned: Learned, aske
 }
 
 /// How often a save, as it is and made strong, wins what sets mark once byte is low, and how often an untouched try of it sees byte fall and not rise.
-pub fn of_each(console: &mut Console, rules: &Rules, learned: Learned, asked: &Asked, save: usize, byte: usize, mark: usize, tries: i64) -> [(u32, u32); 2] {
+pub fn of_each(console: &mut Console, rules: &Rules, learned: Learned, asked: &Asked, save: usize, (byte, mark): (usize, usize), tries: i64) -> [(u32, u32); 2] {
     let mut still: Vec<u8> = learned.known.differed.iter().map(|differed| !differed).collect();
     learned.lasting.iter().for_each(|&byte| still[byte] = 255);
     let mut player = Player { console, rules, still, frames: 0, most: u64::MAX };
