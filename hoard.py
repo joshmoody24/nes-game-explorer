@@ -149,14 +149,16 @@ def items_held(held, hoard_list):
     return _item_sets.setdefault(found, found)
 
 
-def bits_held(held, hoard_list):
-    """The entries of the item bits a save holds, its counters left out."""
-    return _bits_held(item_values(held, hoard_list), hoard_list)
+def bits_held(held, hoard_list, also=frozenset()):
+    """The entries of the item bits a save holds, its counters left out. also: bits it holds too where their byte is listed as a counter by now and it has at least that much:
+    Kraid's statue, rising, cleared a bit beside his death, and the run took the byte for a counter."""
+    return _bits_held(item_values(held, hoard_list), hoard_list, also)
 
 
 @functools.lru_cache(maxsize=1 << 16)
-def _bits_held(values, hoard_list):
-    return frozenset(entry for (_, entry), value in zip(item_positions(hoard_list), values) if value and mask(entry) != COUNTER)
+def _bits_held(values, hoard_list, also):
+    held = [(entry, value) for (_, entry), value in zip(item_positions(hoard_list), values) if value]
+    return frozenset([entry for entry, _ in held if mask(entry) != COUNTER] + [bit for bit in also for entry, value in held if mask(entry) == COUNTER and byte(entry) == byte(bit) and value >= mask(bit)])
 
 
 def item_values(held, hoard_list):

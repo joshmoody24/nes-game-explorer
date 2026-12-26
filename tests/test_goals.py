@@ -81,6 +81,17 @@ def test_who_holds_more_than_all_who_did_it_still_goes(played):
     assert played([(2, BOTH, 9), (3, BOTH | RAISED, 1), (0, 0)]) == {goal: []}  # an amount is no win: else whoever has most of anything would go for ever
 
 
+def test_a_goal_outlives_its_win_being_taken_for_a_counter():
+    """In seed 2 of the copy of W1 the first raised statue made Kraid's byte a counter: nobody held his kill any more, and the goal ended before anybody with both kills had been there."""
+    archive = Archive(states=Store(None), hoard_list="3,7&255,8&2")
+    for k, (kraid, ridley) in enumerate(((1, 0), (1, 2), (129, 0), (0, 2))):
+        archive.offer(("scroll", k, 0, 16 * k, 0), bytes([kraid, ridley]), (0, kraid, ridley), -1, position=(256 * k, 0))
+    memory_of = lambda state: np.array([0] * 7 + list(bytes(state)), np.uint8)
+    open_goals = goals.goals([Lending(STATUES, 9, (KILL,), ((KILL, (STATUE,), 7, 80),), 5)], archive, memory_of)
+    sent = Turns(Choice(archive), open_goals).toward[STATUES].values()
+    assert [i for toward in sent for saves in toward.holders.values() for i in saves] == [1]
+
+
 def test_a_goal_is_done_when_all_its_things_have_happened(played):
     asked = lambda *things: (Lending(STATUES, 9, (KILL,), ((KILL, things, 7, 80),), 5),)
     scratch, island = ("bit", 9, 1, 1), ("room", ISLAND)

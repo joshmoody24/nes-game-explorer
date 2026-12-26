@@ -38,7 +38,7 @@ class Goal(NamedTuple):
 def goals(lendings, archive, memory_of):
     """The Goals these Lendings found. memory_of: gives a state's memory."""
     found = [(win, lending.room, things) for lending in lendings for win, things, *_ in lending.found]
-    did = who_did({thing for *_, things in found for thing in things}, {win for win, *_ in found}, archive, memory_of)
+    did = who_did({thing for *_, things in found for thing in things}, frozenset(win for win, *_ in found), archive, memory_of)
     return tuple(Goal(win, room, things, tuple(did[thing] for thing in things)) for win, room, things in found)
 
 
@@ -46,7 +46,7 @@ def who_did(things, wins, archive, memory_of):
     """{thing: the sets of wins of the live saves that show it, of those who hold one of wins}. Without the win it says nothing of what the win opens."""
     did = {thing: frozenset() for thing in things}
     for i in np.flatnonzero(archive.active.view()).tolist() if things else ():
-        theirs = hoard.bits_held(archive.holdings[i], archive.hoard_list)
+        theirs = hoard.bits_held(archive.holdings[i], archive.hoard_list, wins)
         if not wins.isdisjoint(theirs):
             did |= {thing: did[thing] | {theirs} for thing in things if theirs not in did[thing] and shows(archive, i, thing, memory_of)}
     return did
@@ -94,7 +94,7 @@ class Turns:
     stands farthest: all together, W1's 1,007 with both kills got 1 of 250 turns. Who has no way there gives the turn back."""
 
     def __init__(self, crowd, goals):
-        self.archive, self.crowd = crowd.archive, crowd
+        self.archive, self.crowd, self.wins = crowd.archive, crowd, frozenset(goal.win for goal in goals)
         self.toward = defaultdict(dict)  # room -> {(a goal, wins it is open to): Toward}
         self.steps = functools.cache(lambda room: steps_to(room, self.archive.steps.crossings))
         self.open_to = functools.cache(lambda wins: [goal for goal in goals if goal.is_open_to(wins)])
@@ -103,7 +103,7 @@ class Turns:
 
     def arrived(self, i):
         """Save i is one to draw from now on."""
-        wins = hoard.bits_held(self.archive.holdings[i], self.archive.hoard_list)
+        wins = hoard.bits_held(self.archive.holdings[i], self.archive.hoard_list, self.wins)
         for goal in self.open_to(wins):
             if (goal, wins) not in self.toward[goal.room]:
                 self.toward[goal.room][goal, wins] = Toward(self.archive, self.steps(goal.room), self.crowd.item_age)
