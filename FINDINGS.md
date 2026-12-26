@@ -14937,3 +14937,10 @@ Read: the whole Rust program on main but translate/. **Nothing found that loses 
 
 ## Rust named Kraid late: five dreams in his room missed, and each miss put off the next (noted Dec 26, 15:20; tag: one Rust run against two Python runs; ~/metroid-work/late-kraid)
 - In his room at 1,907M (Python 1,582M and by 1,340M); his health named at 7,951M (1,838M, 1,857M). Luck or early saves that dream worse: being tested.
+
+## What lasts, in place of "items freeze the game": the plain list finds all that the freeze does, plus some 14 more bytes; one run, not raced (Dec 26 15:33; tag: offline, R2, Mario, tiny; marks first; ~/metroid-work/what-lasts/MARKS.md, out/, branch what-lasts)
+- **The list:** a byte that rose from a save to the next, never fell, rarely changes, and is held in 2 rooms (tally.lasting, in the code already). At 300M, 3,600M and 10,900M it had every right thing that today's list had. Log bytes 7, 6, 5 (today 7, 5, 7), unknown bytes 24, 23, 14 (today 1, 2, 4). In the tiny game it also has the door she opened, which the freeze can't see.
+- **Fails mark 1 as written** (one log byte more at 3,600M, and more unknowns).
+- **Weeding by real finds fails:** take the thing away and press the buttons of a stored find again. Of the plain list's unknown bytes 0, 0 and 2 are left, of the log 0, 1 and 1 (its count), but the tanks are missed at 300M and both kills always: Ridley's was held in 330 finds, needed in 0. So "never needed" is no reason to drop a thing. Gear was needed in 363 of 3,358 finds, missile room in 133 of 3,170, tanks in 81 of 3,084.
+- **Waiting for a second room:** 0 to 9M frames, Kraid 22.5M, and up to some 31M to the next look unless a new thing on the list starts one. Two rooms did cost early play before (Dec 19: 8 v 10 of 10 out of the first rooms by 30M).
+- **Limits:** one run; today's two tiers of saves shaped its archive, so 1.08 to 1.28 times the (place, set) pairs in it is a lower bound (tiny: 1.87).
