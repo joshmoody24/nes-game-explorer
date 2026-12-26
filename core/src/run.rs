@@ -320,9 +320,8 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
         dream(&pool, &rules, &log, &run, &mut dice)?;
     }
     println!("{}", run.read().expect("a thread died").line());
-    drop(pool);
-    let run = run.read().expect("a thread died");
-    Ok(run.world.clone())
+    let run = Arc::into_inner(run).expect("what the threads were given is free once they told").into_inner();
+    Ok(run.expect("a thread died").world)
 }
 
 /// Learns anew what is worth holding, and reads from every save how much of it that has.
