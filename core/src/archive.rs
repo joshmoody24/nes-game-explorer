@@ -61,13 +61,6 @@ impl Spot {
     }
 }
 
-/// What a visit wins at a spot.
-struct Win {
-    /// Whom it drives from the best; None: it is none of them
-    from_best: Option<Vec<Id>>,
-    against: Vec<Level>,
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct Archive {
     pub hoard: Hoard,
@@ -124,16 +117,17 @@ impl Archive {
 
     /// Whether offer would keep such a save.
     pub fn wants(&self, place: &Place, visit: &Visit) -> bool {
-        self.spots.get(place).is_none_or(|spot| !spot.turns_away(visit) && self.win(spot, visit).is_some())
+        self.spots.get(place).is_none_or(|spot| !spot.turns_away(visit) && self.won(spot, visit).is_some())
     }
 
-    fn win(&self, spot: &Spot, visit: &Visit) -> Option<Win> {
+    /// Whom a visit drives from a spot's best, None if it is none of them; and for which amounts left it is the healthiest. None: it isn't wanted.
+    fn won(&self, spot: &Spot, visit: &Visit) -> Option<(Option<Vec<Id>>, Vec<Level>)> {
         let best: Vec<&Visit> = spot.best.iter().map(|old| &self.saves[old].visit).collect();
         let from_best = contest(&self.hoard, visit, &best).map(|beaten| beaten.into_iter().map(|k| spot.best[k]).collect());
         let poorer = best.iter().any(|old| self.hoard.has_more_items(&old.held, &visit.held));
         let healthiest = |level: &Level| spot.against.get(level).is_none_or(|old| visit.healthier(&self.saves[old].visit, &self.hoard));
         let against: Vec<Level> = visit.left.iter().copied().filter(|level| !poorer && healthiest(level)).collect();
-        (from_best.is_some() || !against.is_empty()).then_some(Win { from_best, against })
+        (from_best.is_some() || !against.is_empty()).then_some((from_best, against))
     }
 
     /// Keeps a save unless those at its place make it unnecessary. save's tries, found and ground are the archive's to say.
@@ -157,7 +151,7 @@ impl Archive {
 
     /// The saves that save drives from its place, None if they keep it out.
     fn join(&mut self, id: Id, save: &Save) -> Option<Vec<Save>> {
-        let Win { from_best, against } = self.win(&self.spots[&save.place], &save.visit)?;
+        let (from_best, against) = self.won(&self.spots[&save.place], &save.visit)?;
         let spot = self.spots.get_mut(&save.place).expect("its place was entered");
         let before: Vec<Id> = spot.live().collect();
         spot.against.extend(against.into_iter().map(|level| (level, id)));

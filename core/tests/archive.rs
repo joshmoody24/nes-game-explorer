@@ -178,17 +178,23 @@ fn bits(of: u8) -> Vec<u8> {
     (0..6).map(|bit| of >> bit & 1).collect()
 }
 
+/// Were its amounts not news, untried or tried as often as other cells: where they are first seen it can draw what one untried save would, no more.
 #[test]
 fn a_false_boss_draws_no_more_than_one_save_would() {
-    let healths = || (1..=50).map(|left| (vec![(HEALTH, left)], vec![0; 6]));
-    let junk = || (1..=50).map(|left| (vec![(HEALTH, left)], bits(left)));
-    let two = || (1..=50).map(|left| (vec![(HEALTH, left), (TIMER, 200 - left)], vec![0; 6]));
-    for (name, mut cells) in [("one", Cells::with(&[0; 6], healths())), ("unsure bits differ", Cells::with(&[1; 6], junk())), ("two at once", Cells::with(&[0; 6], two()))] {
-        assert!(cells.0.len() >= 1049, "{name}: {}", cells.0.len());
-        let untried = cells.at_0();
-        (2000..2050).for_each(|id| (0..2).for_each(|_| cells.0.tried(Id(id), 100)));
-        // On the youngest ground it weighs twice the middle one.
-        assert!(untried < 21.0 && (1.0..3.0).contains(&cells.at_0()), "{name}: {untried}, then {}", cells.at_0());
+    let kinds = [("sure items", [0; 6]), ("unsure bits that differ", [1; 6])];
+    let left = |amount| vec![(HEALTH, amount), (TIMER, 200 - amount)];
+    for (name, kinds) in kinds {
+        let held = |amount: u8| if kinds[0] == 1 { bits(amount) } else { vec![0; 6] };
+        let mut cells = Cells::with(&kinds, (1..=50).map(|amount| (left(amount), held(amount))));
+        assert!(cells.0.len() >= 1049 && cells.at_0() < 21.0, "{name}: {}, {}", cells.0.len(), cells.at_0());
+        for amount in 1..=50 {
+            let id = Id(3000 + u64::from(amount));
+            let visit = Visit { held: held(amount), left: left(amount), length: 9 };
+            assert!(cells.0.offer(id, Save { look: 0, visit, ..save(1, &[], 9, Id(0)) }));
+            (0..2).for_each(|_| cells.0.tried(id, 100));
+        }
+        let beside = cells.share(|_, save| save.place == self::save(1, &[], 9, Id(0)).place);
+        assert!((1.0..2.1).contains(&beside), "{name}: {beside}"); // on young ground it weighs twice the middle one
     }
 }
 
@@ -243,11 +249,28 @@ fn killer_and_who_has_worn_him_down_most_play_though_hurt() {
     assert!(cells.share(|id, _| id == Id(2001)) > 4.0 * cells.share(|id, _| id == Id(2000)));
 }
 
+/// The rule in numbers: 2^20 / sqrt(1 + a group's tries since its youngest ground), times how many grounds are as old, over the groups at its spot and those
+/// with its look; the least tried of the group share it.
+#[test]
+fn weights_are_these() {
+    let mut archive = Archive::new(100);
+    archive.rehoard(hoard(&[0, 0]), Vec::new());
+    let saves: [(i64, [u8; 2], i64, Option<u8>, u32); 7] =
+        [(0, [1, 0], 5, None, 3), (0, [0, 1], 6, None, 0), (2, [0, 0], 5, None, 8), (4, [0, 0], 7, Some(9), 0), (4, [0, 0], 7, Some(8), 0), (4, [0, 0], 7, Some(7), 4), (4, [0, 0], 7, Some(6), 1)];
+    for (id, (cell, held, look, left, tries)) in (1..).zip(saves) {
+        let visit = Visit { held: held.to_vec(), left: left.map(|left| (HEALTH, left)).into_iter().collect(), length: 9 };
+        assert!(archive.offer(Id(id), Save { look, visit, ..save(cell, &[], 9, Id(0)) }));
+        (0..tries).for_each(|_| archive.tried(Id(id), 100));
+    }
+    let (once, eight_times) = (741_455, 349_525);
+    assert_eq!(weights(&archive), [(1 << 19) / (2 * 2), (1 << 20) * 2 / 2, eight_times * 3 / 2, once * 4 / 2, once * 4 / 2, 1, 1]);
+}
+
 type Fight = (Vec<u8>, u64, [u8; 2]);
 
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(2000))]
-    /// For each amount left of each boss, somebody with it stays, unless who was there had more items; and it is the healthiest that came by the same items.
+    /// Whoever comes, somebody as healthy with as much left of each boss is there afterwards, unless one there has more items.
     #[test]
     fn each_amount_left_keeps_its_healthiest(kinds in proptest::collection::vec(0..4usize, 5), fights in proptest::collection::vec((proptest::collection::vec(0..4u8, 5), 0..6u64, any::<[u8; 2]>()), 1..60)) {
         let mut archive = Archive::new(usize::MAX / 2);
@@ -258,14 +281,12 @@ proptest! {
             fight.visit = visit.clone();
             let wanted = archive.wants(&fight.place, visit);
             prop_assert_eq!(archive.offer(Id(k as u64 + 1), fight), wanted);
-        }
-        prop_assert_eq!(beaten(&archive), 0);
-        let live: Vec<&Visit> = archive.saves().map(|(_, save)| &save.visit).collect();
-        for visit in &fights {
+            let live: Vec<&Visit> = archive.saves().map(|(_, save)| &save.visit).collect();
             let poorer = live.iter().any(|other| archive.hoard.has_more_items(&other.held, &visit.held));
             let kept = |level| live.iter().any(|other| other.left.contains(level) && archive.hoard.health(&other.held) >= archive.hoard.health(&visit.held));
             prop_assert!(poorer || visit.left.iter().all(kept), "{visit:?} in {live:?}");
         }
+        prop_assert_eq!(beaten(&archive), 0);
     }
 }
 
