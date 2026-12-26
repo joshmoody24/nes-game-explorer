@@ -81,7 +81,7 @@ pub fn kills(world: &World) -> Wins {
     world.bosses.iter().flat_map(|boss| &boss.death).flat_map(bits).filter(|&(byte, _)| !is_supply(byte)).collect()
 }
 
-/// What to lend: every item and kill that some save holds, what a dream left, and of each proven supply the most that any holds.
+/// What to lend: every item and kill that some save holds, and of each proven supply the most that any holds.
 pub fn to_lend(world: &World) -> Vec<Thing> {
     let hoard = &world.archive.hoard;
     let mut most = vec![0u8; hoard.0.len()];
@@ -92,12 +92,8 @@ pub fn to_lend(world: &World) -> Vec<Thing> {
     let bit = |(byte, bits)| Thing { byte, bits, least: bits };
     let items = hoard.items().filter(|entry| entry.mask.count_ones() == 1).map(|entry| (entry.byte as usize, entry.mask));
     let held = items.chain(kills(world)).filter(|&(byte, bits)| value(hoard, &some, byte) & bits != 0).map(bit);
-    let left = world.goals.iter().filter(|goal| !goal.takes().is_empty()).filter_map(|goal| match goal.deed {
-        Deed::Left { byte, bit: bits, now } if now != 0 => Some(bit((byte, bits))),
-        _ => None,
-    });
     let amounts = hoard.of(Kind::Proven).filter(|&k| most[k] > 1).map(|k| Thing { byte: hoard.0[k].byte as usize, bits: 255, least: most[k] });
-    held.chain(left).chain(amounts).collect::<BTreeSet<_>>().into_iter().collect()
+    held.chain(amounts).collect::<BTreeSet<_>>().into_iter().collect()
 }
 
 /// How many roads lie between a room and the nearest of these, for the rooms with a way.
@@ -129,11 +125,11 @@ impl Known<'_> {
     }
 
     /// The cheapest way for who holds this to do it: go as she is, or first fetch what one of the dreams took. She plays again from where she stands, so what
-    /// she fetches is paid for once, a try as often as it takes. on_the_way: the deeds this one is for.
-    fn way(&self, goal: &Goal, holds: &Holds, on_the_way: &[Deed]) -> Option<Way> {
+    /// she fetches is paid for once, a try as often as it takes.
+    fn way(&self, goal: &Goal, holds: &Holds) -> Option<Way> {
         std::iter::once(&Vec::new()).chain(&goal.needs).filter_map(|needs| {
             let lacked = needs.iter().filter(|thing| !has(holds, thing));
-            let fetched = lacked.clone().map(|thing| self.fetch(thing, holds, &[on_the_way, &[goal.deed]].concat())).collect::<Option<Vec<Way>>>()?;
+            let fetched = lacked.clone().map(|thing| self.fetch(thing, holds)).collect::<Option<Vec<Way>>>()?;
             let effort: f64 = fetched.iter().map(|(price, _)| price).sum();
             let mut then = holds.clone();
             lacked.for_each(|thing| { let value = then.entry(thing.byte).or_default(); *value = if thing.is_amount() { thing.least } else { *value | thing.bits }; });
@@ -142,16 +138,13 @@ impl Known<'_> {
         }).min_by(|(a, _), (b, _)| a.total_cmp(b))
     }
 
-    /// The same for something to hold: a deed that gives it, or where saves gained it, for the frames that this took until now.
-    fn fetch(&self, thing: &Thing, holds: &Holds, on_the_way: &[Deed]) -> Option<Way> {
-        let deeds = self.world.goals.iter().filter(|goal| goal.deed.gives(thing) && !on_the_way.contains(&goal.deed));
-        let by_deed = deeds.filter_map(|goal| self.way(goal, holds, on_the_way)).min_by(|(a, _), (b, _)| a.total_cmp(b));
-        by_deed.or_else(|| {
-            let (rooms, times): (Vec<Point>, Vec<u64>) = self.world.gained_in(thing).into_iter().unzip();
-            let played: u64 = rooms.iter().filter_map(|room| self.world.archive.played.get(room)).sum();
-            let missing = if thing.is_amount() { thing.least - holds.get(&thing.byte).copied().unwrap_or(0) } else { 1 };
-            (!rooms.is_empty()).then(|| (f64::from(missing) * (played + A_TRY) as f64 / (times.iter().sum::<u64>() + 1) as f64, rooms))
-        })
+    /// The same for something to hold: where saves gained it, for the frames that this took until now. One step back only: what a dream left and nobody
+    /// gained in play is not gone for.
+    fn fetch(&self, thing: &Thing, holds: &Holds) -> Option<Way> {
+        let (rooms, times): (Vec<Point>, Vec<u64>) = self.world.gained_in(thing).into_iter().unzip();
+        let played: u64 = rooms.iter().filter_map(|room| self.world.archive.played.get(room)).sum();
+        let missing = if thing.is_amount() { thing.least - holds.get(&thing.byte).copied().unwrap_or(0) } else { 1 };
+        (!rooms.is_empty()).then(|| (f64::from(missing) * (played + A_TRY) as f64 / (times.iter().sum::<u64>() + 1) as f64, rooms))
     }
 }
 
@@ -191,7 +184,7 @@ pub fn parties(world: &World, weights: &[u64]) -> Vec<Vec<(Id, u64)>> {
         let ways: Vec<(Holds, &Group, Way)> = groups.iter().filter_map(|(values, saves)| {
             let holds: Holds = matters.keys().copied().zip(values.iter().copied()).collect();
             let won = kills.iter().filter(|(byte, bit)| holds.get(byte).is_some_and(|value| value & bit != 0)).copied().collect();
-            let way = goal.is_open_to(&won).then(|| known.way(goal, &holds, &[]))??;
+            let way = goal.is_open_to(&won).then(|| known.way(goal, &holds))??;
             Some((holds, saves, way))
         }).collect();
         let less = |a: &Holds, b: &Holds| { let bits = || matters.iter().filter(|(_, (_, amounts))| amounts.is_empty()).map(|(byte, _)| (a[byte], b[byte])); bits().all(|(a, b)| a & b == a) && bits().any(|(a, b)| a != b) };
@@ -268,7 +261,7 @@ mod tests {
 
     fn way(world: &World, holds: &[(usize, u8)]) -> Option<Way> {
         let goal = world.goals.iter().find(|goal| goal.deed == BEHIND)?;
-        Known { world, tries: lend::tries(&world.lendings) }.way(goal, &holds.iter().copied().collect(), &[])
+        Known { world, tries: lend::tries(&world.lendings) }.way(goal, &holds.iter().copied().collect())
     }
 
     fn goes(world: &World, holds: &[(usize, u8)]) -> Option<Vec<Point>> {
@@ -285,11 +278,9 @@ mod tests {
     }
 
     #[test]
-    fn what_only_a_deed_gives_is_a_goal_of_its_own() {
-        let raise = Deed::Left { byte: 0, bit: 128, now: 128 };
-        let world = world(&[], &[(BEHIND, vec![RAISED]), (BEHIND, vec![RAISED]), (raise, vec![KRAID]), (raise, vec![KRAID])], 100);
-        assert_eq!([goes(&world, &[]), goes(&world, &[(0, 1)]), goes(&world, &[(0, 128)])], [Some(vec![HIS_ROOM]), Some(vec![STATUES]), Some(vec![STATUES])]);
-        assert!(way(&world, &[]).unwrap().0 > way(&world, &[(0, 1)]).unwrap().0 && way(&world, &[(0, 1)]).unwrap().0 > way(&world, &[(0, 128)]).unwrap().0);
+    fn what_nobody_gained_in_play_is_not_gone_for_yet() {
+        let world = world(&[], &[(BEHIND, vec![RAISED]), (BEHIND, vec![RAISED])], 100);
+        assert_eq!([goes(&world, &[(0, 1)]), goes(&world, &[(0, 128)])], [None, Some(vec![STATUES])]);
     }
 
     #[test]

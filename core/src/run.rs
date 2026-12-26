@@ -29,7 +29,6 @@ use crate::world::{Memories, World};
 const CLOCK_FRAMES: u32 = 80_000; // left alone this long, a play clock's bytes show themselves
 const FAR: usize = 1 << 24; // px between starts of which nobody knows how they lie to each other
 const READ_TOGETHER: usize = 4096; // records of a file, 20 KB of memory each
-const A_LENDING: u64 = 100_000; // frames that lending to a room may be expected to cost: 64 tries of 800, and a few looked at closely
 const LENT_TO: usize = 64; // of a room's saves, one a try
 const DREAMS: u64 = 2; // so many frames played pay for one dreamt
 
@@ -398,12 +397,18 @@ fn in_room(world: &World, room: Point) -> Vec<Id> {
     world.archive.saves().filter(|(_, save)| save.place.room() == Some(room)).map(|(id, _)| id).collect()
 }
 
+/// What one took until now, at most A_PIECE.
+fn lending_costs(world: &World) -> u64 {
+    let spent: u64 = world.lendings.iter().map(|lending| lending.frames).sum();
+    spent.checked_div(world.lendings.len() as u64).unwrap_or(A_PIECE).max(1)
+}
+
 /// Asks the rooms that are due what somebody there would do that the run never saw if she held more (goals.rs).
 fn lend(pool: &Pool, rules: &Arc<Rules>, log: &Reader, run: &Arc<RwLock<Run>>, dice: &mut Dice) -> Result<()> {
     let (tasks, things, known, rooms) = {
         let world = &run.read().expect("a thread died").world;
         let before = world.lendings.iter().map(|lending| (lending.room, lending.played, lending.frames));
-        let rooms = dreams::due(before, 0, &world.archive.played).into_iter().take((to_dream(world) / A_LENDING) as usize);
+        let rooms = dreams::due(before, 0, &world.archive.played).into_iter().take((to_dream(world) / lending_costs(world)) as usize);
         let tasks: Vec<_> = rooms.map(|room| {
             let mut saves = in_room(world, room);
             dice.shuffle(&mut saves);

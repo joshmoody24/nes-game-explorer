@@ -43,13 +43,6 @@ pub enum Deed {
     Came(Point),
 }
 
-impl Deed {
-    /// Whether to have done it is to hold this.
-    pub fn gives(&self, thing: &Thing) -> bool {
-        matches!(self, Deed::Left { byte, bit, now } if *byte == thing.byte && !thing.is_amount() && bit & now & thing.bits != 0)
-    }
-}
-
 /// One dream that did it, and the least of each thing with which its buttons still do.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Did {
