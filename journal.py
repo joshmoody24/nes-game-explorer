@@ -38,8 +38,8 @@ class Journal:
         self.first_new_row = first_new_row = facts.next_key(connection, run, "saves")
         self.hoarding_id, self.hoard_list = facts.latest_hoarding(connection, run)
         self.hoard_list = self.hoard_list if self.hoarding_id is not None else None
-        self.rows = {table: [] for table in ("saves", "tries", "retirements", "labels", "hoardings", "anchors", "acquisitions", "outside_pickups", "skills", "dreams")}
-        self.kept = ("saves", "tries", "hoardings", "acquisitions", "anchors", "skills", "dreams") if fork else tuple(self.rows)
+        self.rows = {table: [] for table in ("saves", "tries", "retirements", "labels", "hoardings", "anchors", "acquisitions", "outside_pickups", "skills", "dreams", "lendings")}
+        self.kept = ("saves", "tries", "hoardings", "acquisitions", "anchors", "skills", "dreams", "lendings") if fork else tuple(self.rows)
         self.blocks = []  # rows packed so far (facts.Block)
         self.retired_before = []  # retired saves of earlier chunks: their states leave the facts
         self.unlabeled = []
@@ -106,6 +106,9 @@ class Journal:
 
     def dreamt(self, dream, frames):
         self.rows["dreams"].append((self.run, self.chunk, self.frames(frames), json.dumps(dream.room), dream.tried, json.dumps(dream.found), dream.frames))
+
+    def lent(self, lending, frames):
+        self.rows["lendings"].append((self.run, self.chunk, self.frames(frames), json.dumps(lending.room), json.dumps(lending.wins), json.dumps(lending.found), lending.frames))
 
     def acquired(self, row, byte, value, frames):
         self.rows["acquisitions"].append((self.run, self.chunk, row, byte, value, self.frames(frames)))

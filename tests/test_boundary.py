@@ -17,6 +17,8 @@ MUST_NOT_KNOW = {
     "moment": {"archive", "choice", "facts", "finds", "journal", "replay", "states"},
     "dreamt": {"archive", "emulator", "explorers", "facts", "journal", "weak", "workers"},
     "dreams": {"archive", "facts", "finds", "go_explore", "journal", "replay"},
+    "goals": {"archive", "emulator", "explorers", "facts", "journal", "lend", "weak", "workers"},
+    "lend": {"archive", "facts", "finds", "go_explore", "journal", "replay"},
     "edges": {"archive", "facts", "finds", "go_explore", "journal", "replay"},
     "keep": {"archive", "choice", "emulator", "explorers", "facts", "states"},
     "history": {"archive", "choice", "emulator", "explorers", "facts", "states"},

@@ -49,15 +49,15 @@ class Spent(Exception):
     """An asking has played the frames it was given."""
 
 
-def take_turn(archive, before, frames_a_try, left, seed, map_, say):
-    """The Dreams of the rooms that are due, those played on the longest first, while left frames pay for a whole piece of one. before: the run's Dreams until now."""
+def take_turn(archive, before, frames_a_try, left, seed, map_, known, say):
+    """The Dreams of the rooms that are due, those played on the longest first, while left frames pay for a whole piece of one. before: the run's Dreams until now; known: gives its Known."""
     rooms = due(archive, before, frames_a_try)
     if not rooms or left < A_PIECE:
         return []
     live, by_room = np.flatnonzero(archive.active.view()).tolist(), defaultdict(list)
     for i in live:
         by_room[room_of(archive.places[i])].append(i)
-    luck, everybody = np.random.default_rng(seed), known(archive, live)
+    luck, everybody = np.random.default_rng(seed), known()
     waiting, asked = [room for room in sorted(rooms, key=rooms.get, reverse=True) if by_room[room]], []
     while waiting and (together := min(AT_ONCE, int(left // A_PIECE))):
         batch = [(room, [bytes(archive.state(int(i))) for i in luck.permutation(by_room[room])[:SAVES]]) for room in waiting[:together]]
@@ -80,7 +80,8 @@ def due(archive, before, frames_a_try):
     return {room: tries for room, tries in archive.steps.tries_in.items() if room != BEATEN and (tries - tried[room]) * frames_a_try >= A_ROOM + spent[room]}
 
 
-def known(archive, live):
+def known(archive):
+    live = np.flatnonzero(archive.active.view()).tolist()
     emulator = workers.emulator()
     first = emulator.memory(archive.state(live[0])).copy()
     still = np.full(len(first), 255, np.uint8)
@@ -170,9 +171,16 @@ def marks_left(state, low, luck_seed, still, value):
     emulator, luck, start = workers.emulator(), np.random.default_rng(luck_seed), poked(state, dict.fromkeys(map(int, low), 1))
     emulator.load(start)
     press(even_odds(luck, dreams.STEPS))
+    still = still.copy()
+    still[low] = 0
+    return stays(start, luck, still, value)
+
+
+def stays(start, luck, still, value):
+    """marks_left of what the emulator, dreams.STEPS after start, shows now."""
+    emulator = workers.emulator()
     memory = emulator.memory().copy()
     new = still & (memory ^ value)
-    new[low] = 0
     for _ in range(2):
         if not new.any():
             return set()

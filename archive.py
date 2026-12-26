@@ -102,20 +102,24 @@ class Archive:
         items = hoard.items_held(held, self.hoard_list)
         new = self.history.first_sighting(place, items)
         replaces = beaten[0] if beaten and not new else -1
-        along = self.along(parent, place, held)  # before its parent is retired
+        came_from = self.came_from(parent, place)  # before its parent is retired
+        along = self.along(parent, held) if came_from else ()
         for i in beaten:
             self.retire(i)
-        saved = self.add(place, state, visit, parent, path, position, style, stored, look, row, respawned, replaces, new, inherits, items, along)
+        saved = self.add(place, state, visit, parent, path, position, style, stored, look, row, respawned, replaces, new, inherits, items, came_from, along)
         for watcher in self.watchers():
             watcher.kept(saved)
         return "new" if new else "better"
 
-    def along(self, parent, place, held):
+    def came_from(self, parent, place):
         if parent < 0 or self.holdings[parent] is None or room_of(self.places[parent]) == room_of(place):
-            return ()
+            return None
+        return room_of(self.places[parent])
+
+    def along(self, parent, held):
         return tuple((entry, now > 0) for entry, before, now in zip(hoard.entries(self.hoard_list), self.holdings[parent], held) if before > 0)
 
-    def add(self, place, state, visit, parent, path, position, style, stored, look, row, respawned, replaces, new, inherits, items, along):
+    def add(self, place, state, visit, parent, path, position, style, stored, look, row, respawned, replaces, new, inherits, items, came_from, along):
         """A new save's row (a better visit is a new save, never written over an old one: overwriting a save's row in a
         dozen lists missed one, the novelty counts); what the watchers are told of it."""
         index = len(self.places)
@@ -139,7 +143,7 @@ class Archive:
         if inherits is None:  # decided now (a live run); a replay passes what the facts say was decided
             inherits = replaces >= 0
         self.inherits.append(bool(inherits))
-        return Kept(index, place, visit, parent, replaces, self.holds_more(index), look, new, bool(inherits), items, along,
+        return Kept(index, place, visit, parent, replaces, self.holds_more(index), look, new, bool(inherits), items, came_from, along,
                     respawned == 2 or bool(respawned and parent >= 0 and not self.respawned[parent]))  # before Dec 24 a run noted no 2
 
     def chosen(self, i, times=1):

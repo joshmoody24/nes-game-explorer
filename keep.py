@@ -121,6 +121,7 @@ class Kept(NamedTuple):
     new: bool  # the first save at its place holding its item set (History.first_sighting)
     inherits: bool  # it takes over the tries of the save it replaces (Archive.offer decides; the facts keep it)
     items: frozenset  # the items it holds (hoard.items_held)
+    came_from: tuple  # the room its parent stood in, if that was another; else None
     along: tuple  # if its parent stood in another room: (hoard entry its parent held some of, whether it still does)
     came_back: bool  # its try went through a respawn, its parent's line hadn't
 

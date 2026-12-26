@@ -44,6 +44,8 @@ chunk_codes   what each of a run's chunks ran on: the code (git SHA, short befor
 skills        what spends a proven supply (byte), each time that changed (skills.py; learned_skills.py; empty: nothing does; NULL: not known), with --learn-skills.
 dreams        with --dream, a room asked at a chunk's start which byte set low lets somebody win (weak.py): tried, the run's tries begun there until then;
               found, what won and the marks it left (dreamt.Dream); frames, what asking took, which the run's frame counts include.
+lendings      with --goals, a room asked at a chunk's start where wins matter (lend.py): wins, the item entries lent there; found, what they did that the run
+              never saw (goals.Lending); frames, as in dreams.
 dictionaries  zstd dictionaries states are packed with (states.py), named by their id; shared by all runs.
 blocks        the saves, tries, retirements and labels of runs since Dec 22, a column of many rows at a time, compressed
               (packed.py): a tenth of their size as rows, and written once with no index to rewrite. chunk's rows from key
@@ -81,6 +83,7 @@ import numpy as np
 import hoard
 import packed
 from dreamt import Dream
+from goals import Lending
 from places import BEATEN
 
 # EXPLORER_FACTS: a throwaway database for the reference run and tests, so they don't grow the machine's real one.
@@ -114,6 +117,7 @@ TABLES = {
     "outside_pickups": {"run": "INTEGER", "byte": "INTEGER", "at_frames": "INTEGER"},
     "skills": {"run": "INTEGER", "chunk": "INTEGER", "byte": "INTEGER", "at_frames": "INTEGER", "text": "TEXT"},
     "dreams": {"run": "INTEGER", "chunk": "INTEGER", "at_frames": "INTEGER", "room": "TEXT", "tried": "INTEGER", "found": "TEXT", "frames": "INTEGER"},
+    "lendings": {"run": "INTEGER", "chunk": "INTEGER", "at_frames": "INTEGER", "room": "TEXT", "wins": "TEXT", "found": "TEXT", "frames": "INTEGER"},
     "chunk_codes": {"run": "INTEGER", "chunk": "INTEGER", "code": "TEXT", "core": "TEXT", "keep_rule": "TEXT"},
     "blocks": {"run": "INTEGER", "table": "TEXT", "id": "INTEGER", "column": "TEXT", "chunk": "INTEGER", "rows": "INTEGER",
                "first": "INTEGER", "last": "INTEGER", "data": "BLOB"},
@@ -643,21 +647,31 @@ def _last_skills(connection, run):
 
 def dreams(connection, run):
     """The run's Dreams in order, those of the runs it goes on from first. One begun from another's saves (RUN_SAVES) goes on from none: its rooms may have other names."""
-    if not _has(connection, "table", "dreams"):  # facts from before Dec 25
+    return _asked(connection, run, "dreams", Dream)
+
+
+def lendings(connection, run):
+    """The run's Lendings, as dreams."""
+    return _asked(connection, run, "lendings", Lending)
+
+
+def _asked(connection, run, table, kind_of_row):
+    if not _has(connection, "table", table):  # facts from before Dec 25, 26
         return []
     parent, kind = connection.execute("SELECT parent_run, start_kind FROM runs WHERE id = ?", (run,)).fetchone()
     parent = None if kind == RUN_SAVES else parent
     if parent is not None and (first := first_key(connection, run, "saves")) is not None and next_key(connection, parent, "saves") > first:
         raise SystemExit(f"run {parent} went on after run {run} was forked from it, and these facts don't say what it had dreamt until then")
     as_tuples = lambda value: tuple(map(as_tuples, value)) if isinstance(value, list) else value
-    own = connection.execute("SELECT room, tried, found, frames FROM dreams WHERE run = ? ORDER BY rowid", (run,)).fetchall()
-    return ([] if parent is None else dreams(connection, parent)) + [Dream(as_tuples(json.loads(room)), tried, as_tuples(json.loads(found)), frames) for room, tried, found, frames in own]
+    own = connection.execute(f"SELECT {', '.join(kind_of_row._fields)} FROM {table} WHERE run = ? ORDER BY rowid", (run,)).fetchall()
+    return ([] if parent is None else _asked(connection, parent, table, kind_of_row)) + [
+        kind_of_row(*(as_tuples(json.loads(value)) if isinstance(value, str) else value for value in row)) for row in own]
 
 
 def played_and_dreamt(connection, run):
-    """(the frames of the run's own tries, those of its own dreams, what one of its tries takes)."""
+    """(the frames of the run's own tries, those of its own dreams and lendings, what one of its tries takes)."""
     frames = frames_so_far(connection, run) or connection.execute("SELECT max(at_frames) FROM tallies WHERE run = ?", (run,)).fetchone()[0] or 0  # a start holds no tries
-    dreamt = connection.execute("SELECT total(frames) FROM dreams WHERE run = ?", (run,)).fetchone()[0]
+    dreamt = sum(connection.execute(f"SELECT total(frames) FROM {table} WHERE run = ?", (run,)).fetchone()[0] for table in ("dreams", "lendings") if _has(connection, "table", table))
     tries = next_key(connection, run, "tries") - (first_key(connection, run, "tries") or 0)
     return frames - dreamt, dreamt, (frames - dreamt) / max(1, tries)
 

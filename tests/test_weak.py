@@ -90,8 +90,8 @@ def test_two_bosses_that_raise_one_counter_keep_their_names_however_often_each_i
 def test_what_the_live_saves_say_of_each_byte(monkeypatch):
     memories = {"a": np.array([5, 0b0101, 30], np.uint8), "b": np.array([5, 0b0110, 20], np.uint8)}
     monkeypatch.setattr(workers, "emulator", lambda: SimpleNamespace(memory=memories.get))
-    archive = SimpleNamespace(state="abc".__getitem__, hoard_list="2,1&1", holdings=[(30, 1), (20, 0)])
-    known = weak.known(archive, [0, 1])
+    archive = SimpleNamespace(active=SimpleNamespace(view=lambda: np.array([1, 1, 0], np.uint8)), state="abc".__getitem__, hoard_list="2,1&1", holdings=[(30, 1), (20, 0)])
+    known = weak.known(archive)
     assert known.still.tolist() == [255, 0b11111100, 255 ^ 30 ^ 20]
     assert known.value.tolist() == [5, 0b0101, 30] and known.most == {2: 30}
 
@@ -121,13 +121,12 @@ def test_a_room_is_asked_once_it_was_played_for_as_long_as_asking_costs():
 def test_dreams_never_cost_more_than_the_account_holds(monkeypatch, pieces):
     ROOMS = [("room", 9 * k, 0) for k in range(20)]
     archive = SimpleNamespace(steps=SimpleNamespace(tries_in=dict.fromkeys(ROOMS, 10 ** 9)), active=SimpleNamespace(view=lambda: np.ones(20, bool)), places=[("scroll", *room[1:], 0, 0) for room in ROOMS], state=lambda i: b"")
-    monkeypatch.setattr(weak, "known", lambda *_: None)
     monkeypatch.setattr(weak, "room_of", lambda place: ("room", *place[1:3]))
     monkeypatch.setattr(weak, "ask", lambda known, seed, most, asked: ((), 1, most))
-    rows = weak.take_turn(archive, [], 1, pieces * weak.A_PIECE, 1, map, lambda _: None)
+    rows = weak.take_turn(archive, [], 1, pieces * weak.A_PIECE, 1, map, lambda: None, lambda _: None)
     assert len(rows) == int(pieces) and len({dream.room for dream in rows}) == len(rows)
     monkeypatch.setattr(weak, "AT_ONCE", 3)
-    assert weak.take_turn(archive, [], 1, pieces * weak.A_PIECE, 1, map, lambda _: None) == rows
+    assert weak.take_turn(archive, [], 1, pieces * weak.A_PIECE, 1, map, lambda: None, lambda _: None) == rows
 
 
 def test_a_full_archive_spares_the_saves_furthest_along_with_a_boss():

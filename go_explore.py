@@ -18,6 +18,7 @@ import hashlib
 import itertools
 
 import dreamt
+import goals
 import facts
 import replay
 import replay_cache
@@ -28,6 +29,7 @@ from journal import Journal
 from routes import ROOT
 import json
 import learned_skills
+import lend
 import memory_use
 import shutil
 import signal
@@ -253,6 +255,7 @@ def parse_arguments(argv=None):
     parser.add_argument("--keep-saves", type=int, default=KEEP_SAVES, help="live saves kept at most (Cap): past it, the least valuable are pruned during the run")
     parser.add_argument("--fork", action="store_true", help="a throwaway fork (suite.py): small facts, no checkpoints or furthest save")
     parser.add_argument("--stop-when", help="a case of the game's cases.py: stop at the first new save past it that is still there 3 s later")
+    parser.add_argument("--goals", action="store_true", help="temporary, with --dream: at a chunk's start the run lends what somebody won to saves that lack it (lend.py); where that does something new, those who hold it go (goals.py)")
     parser.add_argument("--max-frames", type=int, default=0, help="stop after this many emulated frames (a budget that means the same on any machine; --dream's count too); 0 = no limit")
     parser.add_argument("--segments", type=int, default=0, help="stop after this many tries (for exact before/after comparisons); 0 = no limit")
     parser.add_argument("--start-state", help="a file holding a save state to explore from, instead of power-on")
@@ -276,6 +279,8 @@ def parse_arguments(argv=None):
         parser.error(f"unrecognized arguments: {' '.join(unknown)}{last_with(name.lstrip('-') for name in unknown)}")
     if args.proven_stays and args.supplies_stay:
         parser.error("--supplies-stay takes the place of --proven-stays: give one of them")
+    if args.goals and not args.dream:
+        parser.error("--goals needs --dream: they are paid from one account")
     if left_out := [name for name in PLACED_BY if getattr(args, name) is None]:
         vars(args).update(placed_by(args, left_out))
     args.game_position = game_position.named(args.game_position)
@@ -748,6 +753,7 @@ class Policy:
     odd_tries: bool
     learn_skills: bool
     dream: bool
+    goals: bool
     keep_saves: int
     keep_rule: str = keep.RULE  # older runs pinned older rules (keep.rule_of)
 
@@ -831,19 +837,28 @@ BUILT_IN = frozenset({"freeze_items", "value_off", "prefer_young", "judge_moment
 BUILT_IN_UNNAMED = frozenset({"freeze_items", "value_off", "prefer_young"})
 
 
-def dreams_turn(archive, connection, run, journal, args):
-    """What a chunk does first with --dream (weak.take_turn): the bosses known by now, and the frames it took."""
+def dreams_turn(archive, connection, run, journal, args, settings):
+    """What a chunk does first with --dream (weak.take_turn, with --goals lend.take_turn before it, paid from one account): the bosses known by now, the open goals, and the frames it took."""
     say = lambda line: print(f"DREAM {line}", file=sys.stderr, flush=True)
     before, (played, spent, a_try) = facts.dreams(connection, run), facts.played_and_dreamt(connection, run)
     if args.fork and not before:
         raise SystemExit("--dream can't be tried in a throwaway fork (--fork) of a run that hasn't dreamt: dreams are paid for by the run's own play, and it has none yet, so it "
                          "would play without any. fork.py makes a long fork, which dreams")
+    known, frames = functools.cache(lambda: weak.known(archive)), 0
+    lent, open_goals = facts.lendings(connection, run) if args.goals else [], ()
     with workers.pool(args.workers) as pool:
-        dreams = weak.take_turn(archive, before, a_try, played * weak.SHARE - spent, args.seed, pool.map, say)
-    ends = list(itertools.accumulate(dream.frames for dream in dreams))
-    for dream, frames in zip(dreams, ends):
+        if args.goals:
+            for lending in lend.take_turn(archive, lent.copy(), played * weak.SHARE - spent, settings, args.seed, pool.map, known, say):
+                frames += lending.frames
+                lent.append(lending)
+                journal.lent(lending, frames)
+            open_goals = goals.goals(lent, archive.steps.tries_in, known()) if any(one.found for one in lent) else ()
+            say(f"goals: {' '.join(f'{win}->{room[1]},{room[2]}' for win, room, _ in open_goals) or 'none'}")
+        dreams = weak.take_turn(archive, before, a_try, played * weak.SHARE - spent - frames, args.seed, pool.map, known, say)
+    for dream in dreams:
+        frames += dream.frames
         journal.dreamt(dream, frames)
-    bosses, frames = dreamt.bosses([*before, *dreams]), ends[-1] if ends else 0
+    bosses = dreamt.bosses([*before, *dreams])
     say(f"account: {(spent + frames) / 1e6:.1f}M dreamt beside {played / 1e6:.1f}M played")
     if outdated := dreamt.outdated({i: archive.places[i] for i in np.flatnonzero(archive.active.view()).tolist()}, bosses):
         for i in outdated:
@@ -851,7 +866,7 @@ def dreams_turn(archive, connection, run, journal, args):
         journal.taken(0)  # as its other prunes before the first try (replay.py)
         say(f"pruned {len(outdated)} saves whose byte is no longer named")
     say(f"bosses: {' '.join(f'{room[1]},{room[2]}:{health}' for room, health, _ in bosses)}")
-    return bosses, frames
+    return bosses, open_goals, frames
 
 
 def explore_chunk(explorer, args, run_dir):
@@ -870,7 +885,7 @@ def explore_chunk(explorer, args, run_dir):
     noted = facts.outside_pickups(connection, run)
     archive.in_play = (noted or {}) | archive.in_play if probed else noted or archive.in_play
     archive.keep_rule = policy.keep_rule  # a fork's replay kept its source run's saves by that run's rule
-    choice = Choice(archive, item_age=policy.item_age)
+    turns = goals.Turns(Choice(archive, item_age=policy.item_age), ())
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume), came_from=explorer.came_from)
     cap, forgetting = Cap(archive, policy), Forgetting(archive)
     cap.hold()
@@ -883,8 +898,9 @@ def explore_chunk(explorer, args, run_dir):
     gaps = []
     tries_finished = 0
     if policy.dream:
-        cap.bosses, frames = dreams_turn(archive, connection, run, journal, args)
+        cap.bosses, open_goals, frames = dreams_turn(archive, connection, run, journal, args, settings)
         settings = dataclasses.replace(settings, bosses=cap.bosses)
+        turns = goals.Turns(turns.crowd, open_goals)
     frames_dreamt = frames
     explorers = Explorers(args.workers, settings, args.seed)
 
@@ -894,7 +910,7 @@ def explore_chunk(explorer, args, run_dir):
     queued = [deque() for _ in range(explorers.count)]
 
     def assign(worker_index):
-        index = choice.pick(rng)
+        index = turns.pick(rng)
         number = journal.choose()
         state = archive.state(index)
         queued[worker_index].append((index, state, number, frames))
@@ -924,6 +940,7 @@ def explore_chunk(explorer, args, run_dir):
         """A find just kept (finds.take_in): into the journal, and to the grader, which may end the chunk."""
         nonlocal deadline
         journal.save(save.index, frames, number, save.memory, save.player)
+        turns.arrived(save.index)
         why = grader.saw(save.memory) or ("the game is beaten" if archive.places[save.index] == BEATEN else None)
         if why:
             # The save that passed, as small files: the run's final video.

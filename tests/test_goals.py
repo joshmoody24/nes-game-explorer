@@ -1,0 +1,184 @@
+"""lend.py and goals.py: where a won thing is lent, what counts as news, and who goes there."""
+import dataclasses
+from collections import Counter
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+import facts
+import go_explore
+import goals
+import lend
+import weak
+from archive import Archive
+from choice import Choice
+from goals import Goal, Lending, Turns
+from states import Store
+from tests.test_weak import chunks  # noqa: F401  (a fixture)
+
+KILL, STATUE = "7&1", ("bit", 7, 128, 1)
+HOME, HALL, LAIR, STATUES, ISLAND = (("room", x, 0) for x in range(5))
+
+
+def explored(*saves, roads=((HOME, HALL), (LAIR, HALL), (HALL, STATUES))):
+    """An archive with these (room's x, what the save holds of KILL)."""
+    archive = Archive(states=Store(None), hoard_list=f"3,{KILL}")
+    for k, (x, held) in enumerate(saves):
+        add(archive, k, x, held)
+    archive.steps.roads = Counter(roads)
+    return archive
+
+
+def add(archive, k, x, held):
+    archive.offer(("scroll", x, 0, 16 * x + k, 0), b"state", (0, held), -1, position=(256 * x, 0))
+
+
+def drawn(archive, *open_goals, tries=3000):
+    turns, luck = Turns(Choice(archive), open_goals), np.random.default_rng(1)
+    return Counter(turns.pick(luck) for _ in range(tries))
+
+
+def known(value, *changed):
+    still = np.full(10, 255, np.uint8)
+    for byte, bits in changed:
+        still[byte] &= ~np.uint8(bits)
+    return weak.Known(still, np.array(value, np.uint8), {})
+
+
+NOTHING_CHANGED = known([0] * 10)
+
+
+def test_a_goal_is_open_until_all_its_things_have_happened():
+    asked = [Lending(STATUES, (KILL, "7&2"), ((KILL, (STATUE, ("bit", 8, 1, 1)), 7, 80),), 5), Lending(HALL, (KILL,), (), 5), Lending(LAIR, (KILL,), ((KILL, (("room", ISLAND),), 7, 9),), 5)]
+    both = (Goal(KILL, STATUES, (STATUE, ("bit", 8, 1, 1))), Goal(KILL, LAIR, (("room", ISLAND),)))
+    assert goals.goals(asked, {HOME, HALL}, NOTHING_CHANGED) == both
+    assert goals.goals(asked, {ISLAND}, known([0] * 10, (8, 1))) == both[:1]  # a byte of scratch flips anywhere: the statue is still down
+    assert goals.goals(asked, {ISLAND}, known([0] * 10, (8, 1), (7, 128))) == ()
+    assert goals.goals(asked, {ISLAND}, known([0] * 7 + [128, 1, 0])) == ()  # everybody has it
+    assert goals.goals(asked, {ISLAND}, known([0] * 10, (8, 1), (7, 1))) == both[:1]  # the kill itself is not the statue
+
+
+def test_ways_go_only_where_somebody_went():
+    assert goals.steps_to(STATUES, [(HOME, HALL), (HALL, STATUES), (STATUES, ISLAND), (HALL, HOME)]) == {STATUES: 0, HALL: 1, HOME: 2}
+    assert goals.steps_to(STATUES, []) == {STATUES: 0}
+
+
+def test_half_the_tries_go_to_holders_the_nearest_most():
+    archive = explored((0, 0), (1, 0), (2, 1), (1, 1), (4, 1))  # saves 2 and 3 can go on to the statues; 4 holds it where no road leads out
+    archive.steps.roads[ISLAND, ISLAND] = 1
+    plain, going = drawn(archive), drawn(archive, Goal(KILL, STATUES, (STATUE,)))
+    toward = {i: going[i] / 3000 - plain[i] / 6000 for i in range(5)}
+    assert toward[3] == pytest.approx(1 / 3, abs=.05) and toward[2] == pytest.approx(1 / 6, abs=.05) and max(abs(toward[i]) for i in (0, 1, 4)) < .04
+
+
+def test_who_wins_it_meanwhile_goes_too_and_who_is_pruned_no_more():
+    archive = explored((0, 0), (0, 1))
+    turns, luck = Turns(Choice(archive), [Goal(KILL, STATUES, (STATUE,))]), np.random.default_rng(1)
+    add(archive, 2, 3, 1), add(archive, 3, 3, 0)
+    turns.arrived(2), turns.arrived(3)
+    archive.prune(1)
+    toward = turns.toward[STATUES][0]
+    assert {toward.pick(luck) for _ in range(50)} == {2}
+
+
+@pytest.mark.parametrize("room, win", [(ISLAND, KILL), (STATUES, "7&2")])
+def test_a_goal_nobody_can_go_to_gives_its_turns_back(room, win):
+    """Nobody has a way there; the run no longer takes the win for an item."""
+    archive = explored((0, 0), (1, 1))
+    assert drawn(archive, Goal(win, room, (STATUE,))).total() == 3000 and Turns(Choice(archive), [Goal(win, room, (STATUE,))]).toward[room][0].pick(np.random.default_rng(1)) is None
+
+
+def test_rooms_share_evenly_however_many_goals_each_has(monkeypatch):
+    archive = explored((3, 1), (2, 1))
+    open_goals = [Goal(KILL, STATUES, (STATUE,)), *(Goal(KILL, LAIR, (("bit", 9, 1 << k, 1),)) for k in range(3))]
+    archive.steps.roads.clear()  # each holder stands in one goal's room and has no way to the other's
+    monkeypatch.setattr(goals, "SHARE", 1)
+    assert drawn(archive, *open_goals)[0] == pytest.approx(1500, abs=120)
+
+
+def test_without_goals_the_crowd_draws_as_ever():
+    one, two = (np.random.default_rng(3) for _ in range(2))
+    a, b = (explored((0, 0), (1, 1), (2, 0)) for _ in range(2))
+    turns, crowd = Turns(Choice(a), ()), Choice(b)
+    assert [turns.pick(one) for _ in range(500)] == [crowd.pick(two) for _ in range(500)]
+
+
+@pytest.mark.parametrize("respawned, counted", [(0, True), (2, False)])
+def test_a_road_is_noted_as_a_save_goes_from_room_to_room(respawned, counted):
+    archive = Archive(states=Store(None), hoard_list="3")
+    for x, parent in ((0, -1), (1, 0), (1, 1)):
+        archive.offer(("scroll", x, 0, 16 * x + parent, 0), b"state", (0,), parent, position=(256 * x, 0), respawned=respawned if x else 0)
+    assert dict(archive.steps.roads) == ({(HOME, HALL): 1} if counted else {})
+
+
+def asked(archive, before=(), left=1e18, monkeypatch=None):
+    lent = []
+    def answer(known, stood_in, seed, task):
+        lent.append((task[0], [(win, len(saves)) for win, saves in task[1]]))
+        return (), 10
+    monkeypatch.setattr(lend, "ask", answer)
+    return lend.take_turn(archive, list(before), left, None, 1, map, lambda: None, lambda _: None), lent
+
+
+def test_a_win_is_lent_once_in_each_room_to_those_who_lack_it(monkeypatch):
+    archive = explored((0, 0), (0, 0), (0, 1), (1, 0), (2, 1))
+    archive.chosen(3)  # the most played first
+    rows, lent = asked(archive, monkeypatch=monkeypatch)
+    assert lent == [(HALL, [(KILL, 1)]), (HOME, [(KILL, 2)])]  # in the lair nobody lacks it
+    assert rows == [Lending(HALL, (KILL,), (), 10), Lending(HOME, (KILL,), (), 10)]
+    assert asked(archive, rows[:1], monkeypatch=monkeypatch)[1] == lent[1:] and asked(archive, rows, monkeypatch=monkeypatch) == ([], [])
+    price = lend.TRIES * weak.a_try()
+    assert [len(asked(archive, left=left, monkeypatch=monkeypatch)[0]) for left in (0, price - 1, price, 2 * price)] == [0, 0, 1, 2]
+
+
+def test_what_nobody_has_or_everybody_or_an_amount_is_no_win(monkeypatch):
+    for held in (0, 1):
+        assert asked(explored((0, held), (1, held)), monkeypatch=monkeypatch) == ([], [])
+    archive = dataclasses.replace(explored((0, 0), (1, 1)), hoard_list="3,7&255")
+    assert asked(archive, monkeypatch=monkeypatch) == ([], [])
+
+
+@pytest.mark.parametrize("with_it, without, named", [(.2, 0, True), (.2, 1, False), (0, 0, False)])
+def test_only_what_the_loan_brings_about_is_named(monkeypatch, with_it, without, named):
+    monkeypatch.setattr(lend.workers, "emulator", lambda: SimpleNamespace(frames_run=0))
+    chance = lambda win, seed: np.random.default_rng(seed).random() < (with_it if win else 0) or np.random.default_rng(seed + 1).random() < without
+    monkeypatch.setattr(lend, "happened", lambda start, win, seed, *_: {STATUE} if chance(win, seed) else set())
+    found, _ = lend.ask(None, None, 1, (STATUES, [(KILL, ["a", "b"])]))
+    assert [(win, things) for win, things, *_ in found] == ([(KILL, (STATUE,))] if named else [])
+
+
+def test_the_lent_bits_are_no_news_and_the_rest_of_their_byte_is(monkeypatch):
+    looked_at = []
+    here = SimpleNamespace(_state=b"", press=lambda button: here, place=lambda: None, memory=lambda: np.zeros(10, np.uint8), changed=lambda values: here)
+    monkeypatch.setattr(lend.workers, "emulator", lambda: SimpleNamespace(load=lambda state: None))
+    monkeypatch.setattr(weak, "stays", lambda start, luck, still, value: looked_at.append(int(still[7])) or {(7, 129, 128)})
+    ask = lambda win: lend.happened(SimpleNamespace(begin=lambda: here), win, 1, HOME, {HOME}, NOTHING_CHANGED)
+    assert ask(KILL) == ask(None) == {("bit", 7, 1, 0), STATUE} and looked_at == [254, 255] and NOTHING_CHANGED.still[7] == 255
+
+
+def test_goals_are_paid_from_the_dreams_account_and_known_after_a_resume_and_in_a_fork(chunks, tmp_path, monkeypatch):  # noqa: F811
+    UNSEEN = "room", ("room", 99, 99)
+    lefts, OPTIONS, row = [], ("--dream", "--goals"), Lending(STATUES, (KILL,), ((KILL, (UNSEEN,), 7, 80),), 1000)
+    def turn(archive, before, left, *_):
+        lefts.append((len(before), left))
+        return [row]
+    monkeypatch.setattr(lend, "take_turn", turn)
+    seen = []
+    monkeypatch.setattr(goals, "Turns", lambda crowd, open_goals, usual=Turns: seen.append(open_goals) or usual(crowd, open_goals))
+    chunks(0, lambda *_: [], OPTIONS), chunks(1, lambda *_: [], OPTIONS)
+    connection = facts.connect(tmp_path / "facts.sqlite")
+    assert facts.lendings(connection, 1) == [row] * 2 and facts.played_and_dreamt(connection, 1)[1] == 2000
+    assert lefts[0] == (0, 0) and lefts[1][0] == 1 and seen[-1] == (Goal(KILL, STATUES, (UNSEEN,)),) * 2
+    run = facts.new_run(connection, "a fork", parent_run=1)
+    monkeypatch.setattr(facts, "dreams", lambda *_: [None])
+    monkeypatch.setattr(go_explore.dreamt, "bosses", lambda _: ())
+    chunks(2, lambda *_: [], (*OPTIONS, "--fork", "--run-id", str(run)))
+    assert lefts[2][0] == 2 and len(seen[-1]) == 3
+    with pytest.raises(SystemExit, match="run 1 runs with"):
+        chunks(2, lambda *_: [], ("--dream",))
+
+
+def test_goals_without_dreams_are_refused():
+    with pytest.raises(SystemExit):
+        go_explore.parse_arguments(["test", "--goals"])

@@ -23,14 +23,16 @@ class Choice:
         self.cached = None  # (archive size, live rows of some weight, their cumulative weights, uses)
 
     def pick(self, rng):
-        """The save to try next. The weights take time proportional to the archive, so they are reused for
+        """The save to try next, None if there is none to draw from. The weights take time proportional to the archive, so they are reused for
         WEIGHTS_REUSE choices while it grows under 1%."""
         size, rows, cumulative, uses = self.cached or (0, None, None, WEIGHTS_REUSE)
         if uses >= max(WEIGHTS_REUSE, size // 1000) or len(self.archive.places) > size * 1.01:
-            live = np.flatnonzero(self.archive.active.view())
-            weights = self.weights(live)
+            live, weights = self.weighed()
             rows, cumulative = live[weights > 0], cumulative_of(weights[weights > 0])
             size, uses = len(self.archive.places), 0
+        if not len(rows):
+            self.cached = (size, rows, cumulative, uses + 1)
+            return None
         position = int(cumulative.searchsorted(rng.random(), side="right"))
         index = int(rows[position])
         if not self.archive.states.live(index):  # retired since the weights were computed: recompute
@@ -39,6 +41,11 @@ class Choice:
         self.cached = (size, rows, cumulative, uses + 1)
         self.archive.chosen(index)
         return index
+
+    def weighed(self):
+        """(the saves it draws from, their weights)."""
+        live = np.flatnonzero(self.archive.active.view())
+        return live, self.weights(live)
 
     def weights(self, rows):
         """The worth of the live saves rows: rarely tried, one of few saves at its place, showing a rare look, at a young
@@ -179,4 +186,4 @@ def cumulative_of(weights):
     """What rng.choice(len(weights), p=weights) draws from, kept: rebuilt for every draw it took ~5 ms at 1M saves, most of
     the main process's time while workers waited. searchsorted(rng.random(), side="right") on it gives the same draws."""
     cumulative = np.cumsum(weights / weights.sum())
-    return cumulative / cumulative[-1]
+    return cumulative / cumulative[-1:]
