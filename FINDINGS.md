@@ -14769,3 +14769,18 @@ Read: main since Dec 25, 13:23 (first tidying's last mends, the goal explorer's 
 2. **Unsure items still count as real ones** when a save is chosen and in what she remembers as seen (hoard.items_held), though the keep rule treats them as unsure.
 3. **One live save that killed a boss hides his health from dreams** (weak.known: a bit counts as "never changed" only if all live saves agree). Named in 3 of 4 askings, in 0 of 4 with one killer among the saves. It's W1's Ridley.
 4. **"Least health" can be another monster's** (dreamt.py): the byte belongs to a slot. Likely, not reproduced; matters only when the archive is full.
+
+## "What if the same hit came again, and again?" names a barrier's climbing count and both bosses by one rule; Mother Brain only now and then, and ordinary rooms are too loud (Dec 26; tag: first look, marks first and script frozen, two of three marks missed; ~/metroid-work/count-up, branch count-up, checks/count_up)
+- **The question:** when a byte moves in an ordinary try, go back to just before, set it to what the step made of it, play the same step, and so on until a value comes back. Where the game then does something else, play on: does a bit that never changed in the run change for good? No direction, no "set to 1", no "never rises"; healing doesn't disturb it.
+- **Marked test, 4 dice, 6M frames an asking** (weak.ask beside it on the same saves, which stops itself after about 0.4M):
+| what | same hit again | today's rule |
+|---|---|---|
+| first barrier's hits (lone helped save) | 4 of 4, value 7 won | 0 of 4 |
+| Mother Brain's hits (lone helped save) | **0 of 4** | 0 of 4 |
+| Kraid, Ridley on OR3 | 4 of 4, 4 of 4 | 2 of 4, 3 of 4 |
+| Kraid, Ridley on N1 (run never seen by the script) | 4 of 4, 4 of 4 | 4 of 4, 4 of 4 |
+| 12 ordinary rooms keep a false name | **3, 2, 4, 4** | 1, 0, 1, 0 |
+- **Not equal terms:** today's rule had about a fourteenth of the frames; asked again and again it might reach the bosses as well.
+- **Mother Brain:** hit 0, 1, 1 and 2 times in 6M frames with this crowd of saves; each of the three hits asked won by value 31, the right one. 7 hits are asked for. In rehearsals with another crowd (25 to 74 hits) she was named in 3 of the 5 last forms: no result, the script was still being changed.
+- **False names, before the sieve:** the game's clock is named in nearly every room (its carry never came yet): a true counter and no goal.
+- **Doesn't show:** that saves kept by these bytes break the wall.
