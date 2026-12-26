@@ -15,6 +15,8 @@
         name = "explorer-core";
         src = ./core;
         cargoLock.lockFile = ./core/Cargo.lock;
+        nativeBuildInputs = [ pkgs.pkg-config ];
+        buildInputs = [ pkgs.zstd ];
       };
       # QuickNES that skips the passes of a loop waiting for an interrupt, stays exact when silent, and plays a ROM's translated code
       # (tests/test_core.py). Its headers go along: that code is compiled against them (translated/).

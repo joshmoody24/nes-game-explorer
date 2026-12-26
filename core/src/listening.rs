@@ -10,7 +10,8 @@ use serde::Deserialize;
 use crate::console::{Console, A, B, DOWN, LEFT, RIGHT, SELECT, START, UP};
 use crate::news::Steps;
 use crate::place::Point;
-use crate::play::{Hoard, FRAMES_PER_STEP};
+use crate::counts::{Held, Hoard, Kind};
+use crate::play::FRAMES_PER_STEP;
 
 const HUNG_CHANGES: usize = 4;
 
@@ -20,7 +21,7 @@ pub struct Patience {
     pub idle_steps: u32,
     pub settle_steps: u32,
     quiet_changes: usize,
-    frozen_diff: usize,
+    pub frozen_diff: usize,
     frozen_steps: u32,
     listen_every: i64,
     listen_steps: i64,
@@ -31,7 +32,7 @@ pub struct Patience {
 }
 
 impl Patience {
-    fn probe_frames(&self) -> u64 {
+    pub fn probe_frames(&self) -> u64 {
         u64::from(2 * self.frozen_steps * FRAMES_PER_STEP)
     }
 }
@@ -41,7 +42,7 @@ fn apart(a: &[u8], b: &[u8]) -> usize {
 }
 
 /// How many bytes of memory two different inputs leave apart, and whether the picture moved; puts the game back to state.
-fn probe(console: &mut Console, patience: &Patience, state: &[u8]) -> Result<(usize, bool)> {
+pub fn probe(console: &mut Console, patience: &Patience, state: &[u8]) -> Result<(usize, bool)> {
     let mut ends = Vec::new();
     for buttons in [RIGHT, LEFT | A] {
         console.load(state)?;
@@ -54,7 +55,7 @@ fn probe(console: &mut Console, patience: &Patience, state: &[u8]) -> Result<(us
     Ok((apart(&ends[0].0, &ends[1].0), ends.iter().any(|(_, scroll)| *scroll != before)))
 }
 
-fn frozen(console: &mut Console, patience: &Patience, state: &[u8]) -> Result<bool> {
+pub fn frozen(console: &mut Console, patience: &Patience, state: &[u8]) -> Result<bool> {
     let (apart, moved) = probe(console, patience, state)?;
     Ok(apart <= patience.frozen_diff && !moved)
 }
@@ -231,14 +232,14 @@ impl ItemsInPlay {
 
 /// A proven supply that rises counts only if it is still higher once the game was left alone for a moment.
 pub struct Refills {
-    pub trusted: Vec<f64>,
+    pub trusted: Held,
     pub probe_frames: u64,
 }
 
 impl Refills {
     /// Whether a save of state, holding held, may be kept.
-    pub fn hold(&mut self, console: &mut Console, patience: &Patience, state: &[u8], held: &[f64], hoard: &Hoard) -> Result<bool> {
-        let risen: Vec<usize> = hoard.proven().filter(|&k| held[k] > self.trusted[k]).collect();
+    pub fn hold(&mut self, console: &mut Console, patience: &Patience, state: &[u8], held: &[u8], hoard: &Hoard) -> Result<bool> {
+        let risen: Vec<usize> = hoard.of(Kind::Proven).filter(|&k| held[k] > self.trusted[k]).collect();
         if !risen.is_empty() {
             console.load(state)?;
             console.hold(0, patience.settle_steps * FRAMES_PER_STEP);

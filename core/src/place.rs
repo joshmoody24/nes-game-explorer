@@ -1,77 +1,36 @@
 //! Where she is: the camera's position in the world, step by step, by the game's own bytes (game_position.Follower) or by dead reckoning
 //! (reckoning.Reckoning), and the place that makes (nes.place, dreamt.beside).
 #![forbid(unsafe_code)]
-use anyhow::{Context, Result};
+use anyhow::Context;
 use rustc_hash::FxHashMap;
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
-use serde_json::{json, Value};
+use serde::{Deserialize, Serialize};
 
 use crate::console::Console;
+use crate::dreams::{level, Boss};
 
 pub type Point = [i64; 2];
 /// What each look of the screen says: where the picture's corner lay at its first sighting (position less scroll), or that rooms share it.
 pub type Anchors = FxHashMap<u32, Option<Point>>;
 
-const SCREEN: Point = [256, 240]; // px of one name table
+pub const SCREEN: Point = [256, 240]; // px of one name table
 const ROOM: i64 = 256; // px of a room's side
 const BLOCK: i64 = 16;
 const PATCHES: i64 = 1 << 14; // game_position.py: layers lie as patches on one map
 const PATCH: i64 = 256;
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Place {
     Beaten,
     /// health: in a boss's room, the byte that holds his and how much is left
     Scroll { room: Point, cell: Point, health: Option<(usize, u8)> },
-    /// A run's first save's, which no try makes: the player's bytes stand beside the camera's cell (explorers.place_of_state)
-    First { room: Point, cell: Point, player: Point },
 }
 
 impl Place {
-    /// Python's repr of its tuple.
-    pub fn text(&self) -> String {
-        match self {
-            Place::Beaten => "('beaten',)".into(),
-            Place::Scroll { room: [a, b], cell: [c, d], health: None } => format!("('scroll', {a}, {b}, {c}, {d})"),
-            Place::Scroll { room: [a, b], cell: [c, d], health: Some((byte, left)) } => format!("('scroll', {a}, {b}, {c}, {d}, ({byte}, {left}))"),
-            Place::First { room: [a, b], cell: [c, d], player: [e, f] } => format!("('scroll', {a}, {b}, {c}, {d}, {e}, {f})"),
-        }
-    }
-
     pub fn room(&self) -> Option<Point> {
         match self {
             Place::Beaten => None,
-            Place::Scroll { room, .. } | Place::First { room, .. } => Some(*room),
+            Place::Scroll { room, .. } => Some(*room),
         }
-    }
-}
-
-impl Serialize for Place {
-    fn serialize<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
-        match self {
-            Place::Beaten => json!(["beaten"]),
-            Place::Scroll { room, cell, health: None } => json!(["scroll", room[0], room[1], cell[0], cell[1]]),
-            Place::Scroll { room, cell, health } => json!(["scroll", room[0], room[1], cell[0], cell[1], health]),
-            Place::First { room, cell, player } => json!(["scroll", room[0], room[1], cell[0], cell[1], player[0], player[1]]),
-        }
-        .serialize(to)
-    }
-}
-
-impl<'de> Deserialize<'de> for Place {
-    fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
-        let parts = Vec::<Value>::deserialize(from)?;
-        let number = |k: usize| parts[k].as_i64();
-        let read = || match (parts.first()?.as_str()?, parts.len()) {
-            ("beaten", 1) => Some(Place::Beaten),
-            ("scroll", 5 | 6) => {
-                let health = parts.get(5).map(|pair| serde_json::from_value(pair.clone())).transpose().ok()?;
-                Some(Place::Scroll { room: [number(1)?, number(2)?], cell: [number(3)?, number(4)?], health })
-            }
-            ("scroll", 7) => Some(Place::First { room: [number(1)?, number(2)?], cell: [number(3)?, number(4)?], player: [number(5)?, number(6)?] }),
-            _ => None,
-        };
-        read().ok_or_else(|| serde::de::Error::custom(format!("not a place the core knows: {parts:?}")))
     }
 }
 
@@ -86,19 +45,10 @@ pub struct Whereabouts {
     /// px of a place's side
     cell: i64,
     position: Option<Model>,
-    bosses: Vec<Boss>,
-}
-
-#[derive(Deserialize)]
-struct Boss {
-    room: Point,
-    health: usize,
-    /// (byte, bits, what they are once he is dead)
-    death: Vec<(usize, u8, u8)>,
 }
 
 impl Whereabouts {
-    pub fn place(&self, camera: Point, scroll: Point, memory: &[u8]) -> Place {
+    pub fn place(&self, camera: Point, scroll: Point, memory: &[u8], bosses: &[Boss]) -> Place {
         let mut at = camera;
         for (k, &byte) in self.player.iter().take(2).enumerate() {
             let on_screen = i64::from(memory[byte]);
@@ -106,17 +56,8 @@ impl Whereabouts {
             at[k] += if scrolled { (on_screen - scroll[k]).rem_euclid(SCREEN[k]) } else { on_screen };
         }
         let room = at.map(|p| p.div_euclid(ROOM));
-        let lives = |boss: &&Boss| boss.room == room && boss.death.iter().any(|&(byte, bits, now)| memory[byte] & bits != now);
-        let health = self.bosses.iter().find(lives).map(|boss| (boss.health, memory[boss.health]));
+        let health = level(bosses, room, memory);
         Place::Scroll { room, cell: at.map(|p| p.div_euclid(self.cell)), health }
-    }
-}
-
-/// nes.position_of: where a BLOCK-wide place's save stood.
-pub fn position_of(place: &Place, scroll: Point) -> Point {
-    match place {
-        Place::Beaten => scroll,
-        Place::Scroll { cell, .. } | Place::First { cell, .. } => [0, 1].map(|k| cell[k] * BLOCK + scroll[k] % BLOCK),
     }
 }
 
@@ -249,18 +190,18 @@ impl<'a> Camera<'a> {
     }
 }
 
-fn within_a_screen(a: Point, b: Point) -> bool {
+pub fn within_a_screen(a: Point, b: Point) -> bool {
     (0..2).all(|k| (a[k] - b[k]).abs() <= SCREEN[k])
 }
 
 /// Which bytes hold the camera's position (game_position.Model).
-#[derive(Deserialize, Clone)]
+#[derive(Deserialize, Serialize, Clone)]
 pub struct Model {
     axes: [Option<Axis>; 2],
     layer: Vec<usize>,
 }
 
-#[derive(Deserialize, Clone)]
+#[derive(Deserialize, Serialize, Clone)]
 struct Axis {
     page: usize,
     step: i64,

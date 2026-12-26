@@ -26,13 +26,19 @@ pub const LEFT: u16 = 1 << 6;
 pub const RIGHT: u16 = 1 << 7;
 pub const A: u16 = 1 << 8;
 
+/// What a filmed frame is, and the sound with it (libretro.cpp of QuickNES).
+pub const FRAMES_A_SECOND: f64 = 60.0988;
+pub const SAMPLES_A_SECOND: u32 = 44_100;
+pub const PICTURE_WIDTH: usize = 256;
+
 const JOYPAD: c_uint = 1;
 const GET_CAN_DUPE: c_uint = 3;
 const GET_SYSTEM_DIRECTORY: c_uint = 9;
 const SET_PIXEL_FORMAT: c_uint = 10;
 const GET_SAVE_DIRECTORY: c_uint = 31;
 const GET_AUDIO_VIDEO_ENABLE: c_uint = 47 | 0x10000;
-const NO_SOUND: c_int = 8;
+const SOUND: c_int = 2;
+const NO_SOUND: c_int = 8; // not even made
 
 #[repr(C)]
 struct GameInfo {
@@ -51,6 +57,8 @@ thread_local! {
     static PRESSED: Cell<u16> = const { Cell::new(0) };
     /// The last picture as the core drew it, while one is wanted
     static DRAWN: RefCell<Option<Vec<u8>>> = const { RefCell::new(None) };
+    /// What was heard, left and right by turns, while it is wanted
+    static HEARD: RefCell<Option<Vec<i16>>> = const { RefCell::new(None) };
 }
 
 extern "C" fn input_state(port: c_uint, device: c_uint, _index: c_uint, button: c_uint) -> i16 {
@@ -64,7 +72,12 @@ unsafe extern "C" fn video(data: *const c_void, _width: c_uint, height: c_uint, 
     });
 }
 extern "C" fn audio_sample(_left: i16, _right: i16) {}
-extern "C" fn audio_batch(_data: *const i16, frames: usize) -> usize {
+unsafe extern "C" fn audio_batch(data: *const i16, frames: usize) -> usize {
+    HEARD.with_borrow_mut(|heard| {
+        if let Some(heard) = heard {
+            heard.extend_from_slice(std::slice::from_raw_parts(data, 2 * frames));
+        }
+    });
     frames
 }
 extern "C" fn input_poll() {}
@@ -73,7 +86,10 @@ unsafe extern "C" fn environment(command: c_uint, data: *mut c_void) -> bool {
     match command {
         GET_CAN_DUPE => *data.cast::<bool>() = true,
         GET_SYSTEM_DIRECTORY | GET_SAVE_DIRECTORY => *data.cast::<*const c_char>() = c"/tmp".as_ptr(),
-        GET_AUDIO_VIDEO_ENABLE => *data.cast::<c_int>() = NO_SOUND | c_int::from(DRAWN.with_borrow(Option::is_some)),
+        GET_AUDIO_VIDEO_ENABLE => {
+            let (picture, sound) = (DRAWN.with_borrow(Option::is_some), HEARD.with_borrow(Option::is_some));
+            *data.cast::<c_int>() = c_int::from(picture) | if sound { SOUND } else { NO_SOUND };
+        }
         SET_PIXEL_FORMAT => {}
         _ => return false,
     }
@@ -153,7 +169,7 @@ impl Console {
             library.get::<unsafe extern "C" fn(unsafe extern "C" fn(c_uint, *mut c_void) -> bool)>(c"retro_set_environment")?(environment);
             library.get::<unsafe extern "C" fn(unsafe extern "C" fn(*const c_void, c_uint, c_uint, usize))>(c"retro_set_video_refresh")?(video);
             library.get::<unsafe extern "C" fn(extern "C" fn(i16, i16))>(c"retro_set_audio_sample")?(audio_sample);
-            library.get::<unsafe extern "C" fn(extern "C" fn(*const i16, usize) -> usize)>(c"retro_set_audio_sample_batch")?(audio_batch);
+            library.get::<unsafe extern "C" fn(unsafe extern "C" fn(*const i16, usize) -> usize)>(c"retro_set_audio_sample_batch")?(audio_batch);
             library.get::<unsafe extern "C" fn(extern "C" fn())>(c"retro_set_input_poll")?(input_poll);
             library.get::<unsafe extern "C" fn(extern "C" fn(c_uint, c_uint, c_uint, c_uint) -> i16)>(c"retro_set_input_state")?(input_state);
             library.get::<unsafe extern "C" fn()>(c"retro_init")?();
@@ -240,6 +256,12 @@ impl Console {
         self.layout.memory.clone()
     }
 
+    /// Where a byte of memory lies in a saved state.
+    pub fn offset(&self, index: usize) -> usize {
+        let [own, cartridges] = self.memory_pieces();
+        if index < own.len() { own.start + index } else { cartridges.start + index - own.len() }
+    }
+
     pub fn state_size(&self) -> usize {
         self.state_size
     }
@@ -269,5 +291,17 @@ impl Console {
         DRAWN.set(Some(Vec::new()));
         self.play(0, 1);
         DRAWN.take().unwrap_or_default()
+    }
+
+    /// Holds buttons for some frames as hold does, and hands over each frame's picture and sound.
+    pub fn film(&mut self, buttons: u16, frames: u32, mut each: impl FnMut(&[u8], &[i16]) -> Result<()>) -> Result<()> {
+        for frame in 0..frames {
+            DRAWN.set(Some(Vec::new()));
+            HEARD.set(Some(Vec::new()));
+            let released = buttons & TURBO != 0 && frame >= frames / 2;
+            self.play(buttons & !TURBO & if released { !ACTION } else { !0 }, 1);
+            each(&DRAWN.take().unwrap_or_default(), &HEARD.take().unwrap_or_default())?;
+        }
+        Ok(())
     }
 }

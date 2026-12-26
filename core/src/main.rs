@@ -1,18 +1,17 @@
-use std::hint::black_box;
-use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
-use std::sync::Barrier;
-use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use clap::{Args, Parser, Subcommand};
 use explorer_core::console::Console;
 use explorer_core::dice::Dice;
 use explorer_core::game::Game;
-use explorer_core::{player, starts, tape, translate};
+use explorer_core::log::{Id, Reader};
+use explorer_core::race::{self, Side};
+use explorer_core::run::{self, Limits, Told};
+use explorer_core::{clip, player, pool, show, starts, translate};
 
+/// Explores a game it was told nothing about, from power-on to its ending.
 #[derive(Parser)]
 struct Command {
     #[command(subcommand)]
@@ -21,17 +20,62 @@ struct Command {
 
 #[derive(Subcommand)]
 enum Does {
-    /// Plays a tape once and writes the state and the memory after each hold to standard output.
+    /// Plays: goes on with a run, or begins one where there is no such file.
     Play {
         #[command(flatten)]
-        played: Played,
-        /// So many other threads play it too meanwhile, each on a console of its own
+        stored: Stored,
+        /// A new run only: begin from these saves (starts.rs), not from power-on
+        #[arg(long)]
+        from: Option<PathBuf>,
+        /// A new run only: a quarter of its tries hold one button, a quarter draw every button at even odds
+        #[arg(long)]
+        odd_tries: bool,
+        /// A new run only: live saves at most
+        #[arg(long, default_value_t = 1_000_000)]
+        saves: usize,
+        /// Stop at so many frames of the run in all
+        #[arg(long, default_value_t = u64::MAX)]
+        frames: u64,
+        #[arg(long, default_value_t = 1e6)]
+        minutes: f64,
+        #[arg(long, default_value_t = 1)]
+        threads: usize,
         #[arg(long, default_value_t = 0)]
-        beside: usize,
+        seed: i64,
     },
-    /// Plays the tries asked for on standard input as a worker of the explorer does, and writes what each found to standard output (tries.rs).
-    Tries,
-    /// Turns a game's code into machine code, which plays several times faster; the file's name goes to standard output. Runs do it by themselves.
+    /// How far a run got.
+    Show {
+        #[command(flatten)]
+        stored: Stored,
+    },
+    /// A video of the way to a save, with sound.
+    Clip {
+        #[command(flatten)]
+        stored: Stored,
+        /// As show names it; without one, the save that beat the game
+        save: Option<u64>,
+        /// So many of the way's last seconds
+        #[arg(long, default_value_t = 60.0)]
+        last: f64,
+        #[arg(long, default_value = "clip.mp4")]
+        to: PathBuf,
+    },
+    /// Two sides play the same start and seeds at the same time, and what show says of them is laid side by side.
+    Race {
+        game: PathBuf,
+        /// "name=program options...": an explorer, and what its play is told besides
+        #[arg(long, value_parser = Side::read, num_args = 1, required = true)]
+        side: Vec<Side>,
+        #[arg(long, value_delimiter = ',', default_value = "1,2,3")]
+        seeds: Vec<i64>,
+        /// Where the runs' files go
+        #[arg(long)]
+        folder: PathBuf,
+        /// What both sides' play is told: -- --frames 20000000 --threads 2
+        #[arg(last = true)]
+        told: Vec<String>,
+    },
+    /// Turns a game's code into machine code, which plays several times faster, and names the file. Play does it by itself, from its starts.
     Translate {
         #[command(flatten)]
         known: Known,
@@ -43,15 +87,6 @@ enum Does {
     Player {
         #[command(flatten)]
         known: Known,
-    },
-    /// Plays a tape over and over, on several threads at once, and says how many frames a second that makes together.
-    Speed {
-        #[command(flatten)]
-        played: Played,
-        #[arg(long, default_value_t = 1)]
-        threads: usize,
-        #[arg(long, default_value_t = 5.0)]
-        seconds: f64,
     },
 }
 
@@ -69,117 +104,67 @@ impl Known {
         Game::read(&self.game)
     }
 
-    /// A console at the first moment of play, and that moment.
-    fn begun(&self, game: &Game) -> Result<(Console, Vec<u8>)> {
-        let mut console = Console::open(&self.core, &game.rom, None)?;
-        let first = game.begin(&mut console)?;
-        Ok((console, first))
+    fn begun(&self, game: &Game) -> Result<Vec<u8>> {
+        game.begin(&mut Console::open(&self.core, &game.rom, None)?)
     }
 
-    /// The ROM's translated code, made if it isn't here: from the beginning and some later moments.
-    fn translated(&self, game: &Game, later: Option<&Path>) -> Result<PathBuf> {
+    /// The game as a run's threads open it; its translated code is made if it isn't here.
+    fn made(&self, game: &Game, later: Option<&Path>) -> Result<pool::Game> {
         let later = later.map(starts::read).transpose()?.unwrap_or_default();
-        translate::made(&self.core, &game.rom, &[vec![self.begun(game)?.1], later.into_iter().map(|start| start.state).collect()].concat())
+        let moments: Vec<_> = std::iter::once(self.begun(game)?).chain(later.into_iter().map(|start| start.state)).collect();
+        Ok(pool::Game { core: self.core.clone(), rom: game.rom.clone(), pieces: Some(translate::made(&self.core, &game.rom, &moments)?) })
+    }
+
+    fn player(&self, game: &Game, made: &pool::Game) -> Result<player::Player> {
+        player::find(&mut made.console()?, &self.begun(game)?, [game.across, game.up_and_down], &mut Dice::new(&[0]))
     }
 }
 
+/// A game and a run of it.
 #[derive(Args)]
-struct Played {
-    #[arg(long, env = "QUICKNES_CORE")]
-    core: PathBuf,
-    #[arg(long)]
-    rom: PathBuf,
-    /// The ROM's translated code for this core
-    #[arg(long)]
-    pieces: Option<PathBuf>,
-    #[arg(long)]
-    tape: PathBuf,
-    /// Saved states, by which the tape numbers them
-    starts: Vec<PathBuf>,
-}
-
-impl Played {
-    fn console(&self) -> Result<Console> {
-        Console::open(&self.core, &self.rom, self.pieces.as_deref())
-    }
-
-    fn read(&self) -> Result<(Vec<Vec<u8>>, Vec<tape::Act>)> {
-        Ok((self.starts.iter().map(std::fs::read).collect::<Result<_, _>>()?, tape::read(&std::fs::read_to_string(&self.tape)?)?))
-    }
-}
-
-fn play(played: &Played, beside: usize) -> Result<()> {
-    let (starts, tape) = played.read()?;
-    let done = AtomicBool::new(false);
-    let other = || -> Result<()> {
-        let mut console = played.console()?;
-        while !done.load(Relaxed) {
-            tape::play(&mut console, &starts, &tape[..tape.len().min(100)], |_, _| Ok(()))?;
-        }
-        Ok(())
-    };
-    let written = || -> Result<()> {
-        let mut out = BufWriter::new(std::io::stdout().lock());
-        tape::play(&mut played.console()?, &starts, &tape, |state, memory| {
-            out.write_all(state)?;
-            memory.into_iter().try_for_each(|piece| Ok(out.write_all(piece)?))
-        })?;
-        Ok(out.flush()?)
-    };
-    thread::scope(|scope| {
-        let others: Vec<_> = (0..beside).map(|_| scope.spawn(other)).collect();
-        let result = written();
-        done.store(true, Relaxed);
-        others.into_iter().try_for_each(|thread| thread.join().expect("a thread panicked"))?;
-        result
-    })
-}
-
-/// Frames a second of all threads together.
-fn speed(played: &Played, threads: usize, seconds: f64) -> Result<f64> {
-    let (starts, tape) = played.read()?;
-    let ready = Barrier::new(threads);
-    let one = || -> Result<f64> {
-        let console = played.console();
-        ready.wait();
-        let mut console = console?;
-        let mut memory = Vec::new();
-        let (began, mut frames) = (Instant::now(), 0);
-        while began.elapsed() < Duration::from_secs_f64(seconds) {
-            frames += tape::play(&mut console, &starts, &tape, |_, pieces| {
-                memory.clear();
-                pieces.into_iter().for_each(|piece| memory.extend_from_slice(piece));
-                black_box(&memory);
-                Ok(())
-            })?;
-        }
-        Ok(frames as f64 / began.elapsed().as_secs_f64())
-    };
-    thread::scope(|scope| {
-        let playing: Vec<_> = (0..threads).map(|_| scope.spawn(one)).collect();
-        playing.into_iter().map(|thread| thread.join().expect("a thread panicked")).sum()
-    })
+struct Stored {
+    #[command(flatten)]
+    known: Known,
+    /// The run's file
+    run: PathBuf,
 }
 
 fn main() -> Result<()> {
     match Command::parse().does {
-        Does::Play { played, beside } => play(&played, beside),
-        Does::Tries => explorer_core::tries::serve(std::io::stdin().lock(), BufWriter::new(std::io::stdout().lock())),
+        Does::Play { stored: Stored { known, run }, from, odd_tries, saves, frames, minutes, threads, seed } => {
+            let game = known.game()?;
+            let made = known.made(&game, from.as_deref())?;
+            if !run.exists() {
+                let starts = from.as_deref().map(starts::read).transpose()?.unwrap_or_default();
+                let player = if game.position.is_none() { Some(known.player(&game, &made)?) } else { None };
+                run::begin(&run, &game.settings(player, odd_tries, saves).to_string(), &made, &starts)?;
+            }
+            run::go_on(&run, &made, &Limits { frames, time: Duration::from_secs_f64(minutes * 60.0), threads, seed })?;
+        }
+        Does::Show { stored: Stored { known, run } } => {
+            let game = known.game()?;
+            show::write(&mut std::io::stdout().lock(), &Reader::open(&run)?, &Console::open(&known.core, &game.rom, None)?, &game)?;
+        }
+        Does::Clip { stored: Stored { known, run }, save, last, to } => {
+            let (game, log) = (known.game()?, Reader::open(&run)?);
+            let mut console = known.made(&game, None)?.console()?;
+            let Told { settings, first, world, .. } = Told::by(&log, &console)?;
+            let save = save.map(Id).or(world.beaten).context("the run hasn't beaten the game: name a save (explorer show)")?;
+            clip::film(&log, &mut console, &settings.rules, &first, save, last, &to)?;
+        }
+        Does::Race { game, side, seeds, folder, told } => {
+            let sides = side.try_into().ok().context("a race has two sides")?;
+            print!("{}", race::run(&game, &sides, &seeds, &told, &folder)?);
+        }
         Does::Translate { known, later } => {
-            println!("{}", known.translated(&known.game()?, later.as_deref())?.display());
-            Ok(())
+            let made = known.made(&known.game()?, later.as_deref())?;
+            println!("{}", made.pieces.expect("made just now").display());
         }
         Does::Player { known } => {
             let game = known.game()?;
-            let pieces = known.translated(&game, None)?;
-            let first = known.begun(&game)?.1;
-            let found = player::find(&mut Console::open(&known.core, &game.rom, Some(&pieces))?, &first, [game.across, game.up_and_down], &mut Dice::new(&[0]))?;
+            let found = known.player(&game, &known.made(&game, None)?)?;
             println!("bytes {:?}, on the background (not the screen): {:?}", found.bytes, found.scrolled);
-            Ok(())
-        }
-        Does::Speed { played, threads, seconds } => {
-            println!("{:.0}", speed(&played, threads, seconds)?);
-            Ok(())
         }
     }
+    Ok(())
 }

@@ -19,6 +19,7 @@ const STACK: std::ops::Range<usize> = 0x100..0x200;
 const SPRITES: usize = 0x200; // the page most games copy to the picture chip: y, tile, looks, x for each of 64
 const SCREEN: [i64; 2] = [256, 240];
 
+#[derive(Default)]
 pub struct Player {
     /// Where the console's own memory holds x, then y; fewer where no byte answers
     pub bytes: Vec<usize>,

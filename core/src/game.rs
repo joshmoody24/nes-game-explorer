@@ -5,10 +5,14 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{bail, ensure, Context, Result};
 use serde::{Deserialize, Deserializer};
+use serde_json::{json, Value};
 
-use crate::console::{Console, A, B, DOWN, LEFT, RIGHT, SELECT, START, UP};
+use crate::console::{Console, A, B, DOWN, LEFT, RIGHT, SELECT, START, TURBO, UP};
 use crate::place::Model;
+use crate::player::Player;
 use crate::sign::Sign;
+
+const SETTLE_STEPS: u32 = 3; // Metroid's room loads
 
 /// Buttons held for so many frames.
 pub type Press = (u16, u32);
@@ -55,6 +59,56 @@ impl Game {
         self.start.iter().for_each(|&(buttons, frames)| console.hold(buttons, frames));
         console.now()
     }
+
+    /// What a new run of it goes by all its life (run::Settings), as its file keeps it. The numbers are the same for every game.
+    pub fn settings(&self, player: Option<Player>, odd_tries: bool, saves: usize) -> Value {
+        let Player { bytes, scrolled } = player.unwrap_or_default();
+        json!({
+            "start": self.start,
+            "budget": saves,
+            "rules": {
+                "presses": random_presses(),
+                "odd_tries": odd_tries,
+                "repeat_probability": 0.99, // FINDINGS "Long holds" (Metroid's shafts and long jumps)
+                "repeat_spread": 0.09,
+                "long_try_share": 0.1, // a pause (an item's jingle, a door) can outlast a normal try
+                "long_try_factor": 4,
+                "patience": {
+                    "idle_steps": 30, // a Metroid game over idled at once
+                    "settle_steps": SETTLE_STEPS,
+                    "quiet_changes": 24, // Metroid's freezes against its play
+                    "frozen_diff": 4,
+                    "frozen_steps": 4,
+                    // An item's jingle freezes Metroid for some 56 steps and ends by itself; a game over waits for START however long; a door 6 to 12
+                    "listen_every": 8,
+                    "listen_steps": 128,
+                    "long_freeze": 32,
+                    "rise_steps": 3,
+                    "beaten_steps": 1000, // the longest wait in play was 272 (elevators, doors, a boss's death); Metroid's ending took 1,504 and more
+                    "start_every": 8,
+                },
+                "whereabouts": {
+                    "cut": 32, // px a step: at 16, falls counted as jumps (FINDINGS "Two tracking bugs")
+                    "settle_steps": SETTLE_STEPS,
+                    "cell": 16,
+                    "position": self.position,
+                    "player": bytes,
+                    "x_scrolled": scrolled[0],
+                    "y_on_screen": !scrolled[1],
+                },
+                "game_over": self.game_over,
+                "milestones": self.milestones.iter().collect::<Vec<_>>(),
+            },
+        })
+    }
+}
+
+/// Every direction with every way to hold the action buttons, those again with the action buttons tapped, and last START, which play never
+/// presses at random: it pauses most games. SELECT stays in: without it, Metroid's red doors could never be opened.
+fn random_presses() -> Vec<u16> {
+    let held: Vec<u16> = [0, UP, DOWN, LEFT, RIGHT].iter().flat_map(|way| [0, A, B, A | B, SELECT].map(|action| way | action)).collect();
+    let tapped = held.iter().filter(|&press| press & (A | B) != 0).map(|press| press | TURBO);
+    held.iter().copied().chain(tapped).chain([START]).collect()
 }
 
 /// "A+RIGHT" as buttons, "-" as none.

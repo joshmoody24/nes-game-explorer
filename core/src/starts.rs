@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::game::Press;
 use crate::place::Point;
+use crate::play::FRAMES_PER_STEP;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Start {
@@ -17,8 +18,20 @@ pub struct Start {
     pub state: Vec<u8>,
     /// Where its camera is in the world the file's starts share; None: nobody knows
     pub position: Option<Point>,
-    /// All that was held from power-on until this state, where that is known
+    /// All that was held from the game's first moment of play until this state, where that is known
     pub held: Vec<Press>,
+}
+
+impl Start {
+    /// What was held, a step at a time, each as its number among the presses a run can make.
+    pub fn presses(&self, of: &[u16]) -> Result<Vec<u8>> {
+        let steps = |&(held, frames): &Press| {
+            let press = of.iter().position(|&press| press == held).filter(|_| frames % FRAMES_PER_STEP == 0);
+            let press = press.with_context(|| format!("{}: buttons {held} for {frames} frames are no steps of a run", self.name))?;
+            Ok(vec![press as u8; (frames / FRAMES_PER_STEP) as usize])
+        };
+        Ok(self.held.iter().map(steps).collect::<Result<Vec<_>>>()?.concat())
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -64,8 +77,10 @@ mod tests {
     fn what_was_written_is_read_and_a_cut_file_is_refused() {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("two.starts");
-        let start = |name: &str, state: &[u8], position| Start { name: name.into(), state: state.into(), position, held: vec![(8, 5), (0, 120)] };
+        let start = |name: &str, state: &[u8], position| Start { name: name.into(), state: state.into(), position, held: vec![(8, 4), (0, 116)] };
         let two = [start("a", b"line\nin a state\n", Some([-3, 7])), start("b", b"", None)];
+        assert_eq!(two[0].presses(&[0, 8]).unwrap().len(), 30);
+        assert!(two[0].presses(&[0]).is_err());
         write(&path, &two).unwrap();
         assert_eq!(read(&path).unwrap(), two);
         let whole = std::fs::read(&path).unwrap();

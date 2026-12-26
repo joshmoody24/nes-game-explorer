@@ -1,8 +1,8 @@
 //! What a game's profile says of a moment (game over, a boss's death), as tables of tests in the game's file (games/).
 #![forbid(unsafe_code)]
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Sign {
     /// (byte, value, mask): whether the bits of mask are value

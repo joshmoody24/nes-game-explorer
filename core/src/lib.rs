@@ -1,15 +1,25 @@
-//! The explorer's core in Rust. Until it plays whole runs, Python calls its pieces (news.py) or holds them to its own (checks/rust_check.py).
+//! The explorer: how it plays, keeps, chooses, learns and dreams (ARCHITECTURE.md), and the tools around that.
+pub mod archive;
+pub mod choice;
+pub mod clip;
 pub mod console;
+pub mod counts;
 pub mod dice;
+pub mod dreams;
 pub mod game;
 pub mod keep;
 pub mod listening;
+pub mod log;
 pub mod news;
 pub mod place;
 pub mod play;
 pub mod player;
+pub mod pool;
+pub mod race;
+pub mod run;
+pub mod show;
 pub mod sign;
 pub mod starts;
-pub mod tape;
+pub mod supplies;
 pub mod translate;
-pub mod tries;
+pub mod world;
