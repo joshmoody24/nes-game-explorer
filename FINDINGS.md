@@ -14713,3 +14713,10 @@ Read the simple form's code, notes and logs; played nothing.
 3. **"Too weak" is plausible, not shown** (entry above mended); a probe with energy, missiles and doors lent decides.
 4. **Claims:** the speed verdict and the old runs' different lengths now stand in MILESTONES; the milestone for both bosses waits for the replay of Ridley's kill.
 5. **Seven agents since midday went past their 200K tokens.**
+
+## The ceiling for a rewrite: 963K frames a second on 4 cores without any rules (Dec 25, 18:56; tag: measured once, bare.py, translated Metroid core, quiet cores; ~/metroid-work/speed-ceilings/translated.md)
+| frames a second | 1 process | 4 processes together |
+|---|---|---|
+| the game alone | 295K | 1,139K |
+| and saving, and reading memory each step (a try with no rules) | 244K | 963K |
+- Beside it: whole Metroid runs do 356K to 388K with 8 workers. At 8 and more processes it isn't measured yet (memory and shared cores will cost something), nor what the rules themselves would cost in Rust.
