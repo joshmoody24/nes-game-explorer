@@ -67,7 +67,8 @@ impl Told {
             let packed = if let Record::Save(save) = &mut record { std::mem::take(&mut save.state) } else { Vec::new() };
             world.take(id, record, |&parent| {
                 if parent != before.0 {
-                    before = (parent, console.whole_memory(&packer.unpack(&log.save(parent)?.state)?));
+                    let memory = if parent == Id(0) { Vec::new() } else { console.whole_memory(&packer.unpack(&log.save(parent)?.state)?) };
+                    before = (parent, memory);
                 }
                 Ok(Memories { before: before.1.clone(), now: console.whole_memory(&packer.unpack(&packed)?) })
             })

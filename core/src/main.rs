@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result};
 use clap::{Args, Parser, Subcommand};
 use explorer_core::console::Console;
-use explorer_core::log::{Id, Reader};
+use explorer_core::log::{Id, Packer, Reader, Record};
 use explorer_core::pool::Game;
 use explorer_core::run::{begin, go_on, Limits, Told};
 use explorer_core::tape;
@@ -52,6 +52,13 @@ enum Does {
     Saves {
         #[command(flatten)]
         stored: Stored,
+    },
+    /// What bytes of memory each save ever made held, a line of JSON each: its id, the frames played by then, its place, the bytes.
+    Bytes {
+        #[command(flatten)]
+        stored: Stored,
+        #[arg(required = true)]
+        bytes: Vec<usize>,
     },
     /// The buttons from a run's start to a save, a byte a step: positions in the rules' presses.
     Presses { log: PathBuf, id: u64 },
@@ -180,6 +187,25 @@ fn main() -> Result<()> {
                 let line = json!({"id": id, "parent": save.parent, "place": save.place, "position": save.position, "held": save.visit.held, "length": save.visit.length, "at": save.at, "tries": save.tries});
                 writeln!(out, "{line}")?;
             }
+            Ok(out.flush()?)
+        }
+        Does::Bytes { stored, bytes } => {
+            let (log, console) = (Reader::open(&stored.log)?, stored.game().console()?);
+            let mut packer = Packer::new(&log.first()?)?;
+            let mut out = BufWriter::new(std::io::stdout().lock());
+            let mut frames = 0;
+            log.replay(|id, record| {
+                match record {
+                    Record::Save(save) => {
+                        let held = console.bytes(&packer.unpack(&save.state)?, &bytes);
+                        writeln!(out, "{}", json!({"id": id, "at": frames, "place": save.place, "bytes": held}))?;
+                    }
+                    Record::Tried(tried) => frames += tried.frames,
+                    Record::Dreamt(dreams) => frames += dreams.iter().map(|dream| dream.frames).sum::<u64>(),
+                    Record::Began { .. } | Record::Hoard { .. } => {}
+                }
+                Ok(())
+            })?;
             Ok(out.flush()?)
         }
         Does::Presses { log, id } => Ok(std::io::stdout().write_all(&Reader::open(&log)?.presses(Id(id))?)?),
