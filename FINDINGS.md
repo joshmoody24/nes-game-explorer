@@ -14849,3 +14849,6 @@ Acting on: tag mended; seed 2's fourth go and three jobs that test tests cancell
 - Nothing was put in by hand this time: lending all wins together, room by room, she named Kraid's kill at both statue rooms and nothing false, for 18M frames (Python lent each win apart, some 40 times dearer).
 - With goals the both-boss saves grow from 1,026 to 14,745, without to 1,033. Where they stop isn't known yet.
 - This start lacks the one save all of Python's statue winners came from. Next: Python's own start as a positive control, then the room where they stop.
+
+## Goals in Rust: the positive control passes, barely (noted Dec 26, 09:42; tag: first look, one seed; ~/metroid-work/rust-goals)
+- From Python's own start (W1 at chunk 95) one save raised both statues, at 491M of 500M frames, some 400M after she had named the goal by herself; Python took about 140M with its answers put in. So the port can do it and is slower, or it was luck; from W1's end 500M may be too short. Its run file was deleted before anybody looked where the others stop.
