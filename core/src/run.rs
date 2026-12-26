@@ -328,14 +328,13 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
 fn learn(pool: &Pool, rules: &Arc<Rules>, log: &Reader, run: &Arc<RwLock<Run>>, dice: &mut Dice) -> Result<()> {
     let (hoard, evidence, old) = {
         let run = run.read().expect("a thread died");
-        let World { tally, pickups, archive, evidence, made, .. } = &run.world;
-        let bosses = run.world.standing_bosses();
-        let asked = candidates(tally, pickups, &bosses);
+        let World { tally, pickups, bosses, archive, evidence, made, .. } = &run.world;
+        let asked = candidates(tally, pickups, bosses);
         let mut evidence = evidence.clone();
         for (byte, answers) in supplies::ask(pool, rules, log, archive, &evidence.due(&asked, *made), dice)? {
             evidence.add(byte, &answers, *made);
         }
-        (learned(tally, pickups, &bosses, &evidence.proven(), &evidence.junk()), evidence, archive.hoard.clone())
+        (learned(tally, pickups, bosses, &evidence.proven(), &evidence.junk()), evidence, archive.hoard.clone())
     };
     let held = (hoard != old).then(|| held_anew(pool, rules, log, run, &old, &hoard)).transpose()?;
     run.write().expect("a thread died").note(Record::Hoard { hoard, held, evidence })

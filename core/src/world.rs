@@ -16,30 +16,6 @@ use crate::supplies::Evidence;
 const LEARN_EVERY: u64 = 1_000_000; // frames between looks at what is worth holding, at least
 const LEARN_FRAMES_A_PLACE: u64 = 250; // each costs a read of every save, so the wait grows with them
 
-const CREPT: u64 = 2; // times a named byte may have come back in part, whatever else it did
-const CREPT_SHARE: f64 = 0.01; // of the times it fell; in a run of Python's Kraid's and Ridley's did 0.0007 and 0.002 times, false names 0.05 to 1
-
-/// What play says of a byte that a dream named a health, from saves and the saves they came from in his room: a health falls bit by bit and comes back
-/// only whole, with a new one of him; a clock, a scroll or a position creeps up as well.
-#[derive(Clone, Debug, Default, PartialEq)]
-struct Named {
-    top: u8,
-    fell: u64,
-    crept: u64,
-}
-
-impl Named {
-    fn see(&mut self, before: u8, now: u8) {
-        self.top = self.top.max(before);
-        self.fell += u64::from(now < before);
-        self.crept += u64::from(before < now && now < self.top);
-    }
-
-    fn is_health(&self) -> bool {
-        self.crept <= CREPT || self.crept as f64 <= CREPT_SHARE * self.fell as f64
-    }
-}
-
 /// The memory of a save and of the one it came from.
 pub struct Memories {
     pub before: Vec<u8>,
@@ -55,8 +31,6 @@ pub struct World {
     pub known: Known,
     pub dreams: Vec<Dream>,
     pub bosses: Vec<Boss>,
-    named: FxHashMap<(Point, usize), Named>,
-    /// Bytes named a health in a room that play showed to be none
     /// Looks that say where she is, in the order adopted
     pub anchors: Vec<(u32, Option<Point>)>,
     anchored: Anchors,
@@ -81,7 +55,6 @@ impl World {
             known: Known::default(),
             dreams: Vec::new(),
             bosses: Vec::new(),
-            named: FxHashMap::default(),
             anchors: Vec::new(),
             anchored: FxHashMap::default(),
             frames: 0,
@@ -118,43 +91,22 @@ impl World {
                 if let Some(held) = held {
                     self.archive.rehoard(hoard, held);
                 }
-                if self.bosses.iter().any(|boss| self.is_refuted(boss.room, boss.health)) {
-                    self.name_bosses();
-                }
             }
             Record::Dreamt(dreams) => {
                 let frames: u64 = dreams.iter().map(|dream| dream.frames).sum();
                 self.frames += frames;
                 self.dreamt += frames;
                 self.dreams.extend(dreams);
-                self.name_bosses();
+                self.bosses = bosses(&self.dreams);
+                self.archive.forget_bosses(&self.bosses);
             }
         }
         Ok(())
     }
 
-    fn name_bosses(&mut self) {
-        self.bosses = self.standing_bosses();
-        self.archive.forget_bosses(&self.bosses);
-    }
-
-    fn is_refuted(&self, room: Point, byte: usize) -> bool {
-        self.named.get(&(room, byte)).is_some_and(|named| !named.is_health())
-    }
-
-    /// Those named less those play has refuted since: what counts from the next Hoard on.
-    pub fn standing_bosses(&self) -> Vec<Boss> {
-        let mut dreams = self.dreams.clone();
-        for dream in &mut dreams {
-            dream.found.retain(|found| !self.is_refuted(dream.room, found.byte));
-        }
-        bosses(&dreams)
-    }
-
     fn take_save(&mut self, id: Id, record: SaveRecord, Memories { before, now }: Memories) {
         let SaveRecord { parent, length, place, position, look, held, style, .. } = record;
         let save = Save { place, visit: Visit { held, length }, parent, position, look, style, at: self.frames, tries: 0, found: 0, ground: id };
-        let came_from = self.archive.get(parent).map(|parent| parent.place);
         if !self.archive.offer(id, save) {
             return;
         }
@@ -165,13 +117,6 @@ impl World {
         self.known.see(&now);
         if let Some(room) = place.room().filter(|_| parent != Id(0)) {
             self.tally.count(&before, &now, room);
-        }
-        if let (Some(Place::Scroll { room: from, health: Some((was, before)), .. }), Place::Scroll { room, health: Some((byte, now)), .. }) = (came_from, place) {
-            if (from, was) == (room, byte) {
-                let named = self.named.entry((room, byte)).or_default();
-                named.see(before, now);
-                self.learn_now |= !named.is_health();
-            }
         }
     }
 
@@ -194,56 +139,5 @@ impl World {
 
     pub fn save(&self, id: Id) -> Result<&Save> {
         self.archive.get(id).with_context(|| format!("no live save {}", id.0))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn named(readings: &[u8]) -> Named {
-        let mut named = Named::default();
-        readings.windows(2).for_each(|pair| named.see(pair[0], pair[1]));
-        named
-    }
-
-    #[test]
-    fn a_health_comes_back_only_whole() {
-        let fought: Vec<u8> = (0..50).flat_map(|_| (0..=96).rev()).collect();
-        assert!(named(&fought).is_health());
-        let healed_a_little_once: Vec<u8> = [&[9, 5, 6][..], &fought].concat();
-        assert!(named(&healed_a_little_once).is_health());
-        let clock: Vec<u8> = (0..10).flat_map(|_| 0..=96).collect();
-        assert!(!named(&clock).is_health());
-        let wandering: Vec<u8> = (0..40).flat_map(|k| [90 - k, 70 - k, 80 - k]).collect();
-        assert!(!named(&wandering).is_health());
-    }
-
-    #[test]
-    fn a_byte_that_creeps_up_in_play_is_no_boss_any_more_and_its_saves_stay() {
-        const SLOT: usize = 2;
-        let found = |byte| crate::dreams::Found { byte, marks: vec![(1, 1, 1)], wins: 9, tries: 9 };
-        let dream = || Record::Dreamt(vec![Dream { room: [0, 0], played: 0, found: vec![found(SLOT)], frames: 100 }]);
-        let mut world = World::new(vec![0; 4], &[], 1000);
-        world.take(Id(0), dream(), None).unwrap();
-        assert_eq!(world.bosses.len(), 1);
-        let save = |world: &mut World, id: u64, before: u8, left: u8| {
-            let record = SaveRecord {
-                parent: Id(id - 1), presses: Vec::new(), length: id, place: Place::Scroll { room: [0, 0], cell: [id as i64, 0], health: Some((SLOT, left)) },
-                position: [0, 0], look: 0, held: Vec::new(), style: Vec::new(), state: Default::default(),
-            };
-            world.take(Id(id), Record::Save(record), Some(Memories { before: vec![0, 0, before, 0], now: vec![0, 0, left, 0] })).unwrap();
-        };
-        let levels = [90, 50, 60, 40, 55, 30, 35];
-        for (k, &left) in levels.iter().enumerate() {
-            assert!(!world.learn_now);
-            save(&mut world, k as u64 + 1, if k == 0 { 0 } else { levels[k - 1] }, left);
-        }
-        assert!(world.learns_next());
-        world.take(Id(8), Record::Hoard { hoard: Default::default(), held: None, evidence: Evidence::default() }, None).unwrap();
-        assert!(world.bosses.is_empty() && !world.learn_now);
-        assert_eq!(world.archive.saves().map(|(_, save)| save.place).filter(|place| *place == place.without_health()).count(), levels.len());
-        world.take(Id(9), dream(), None).unwrap();
-        assert!(world.bosses.is_empty(), "named again though play had shown it to be none");
     }
 }
