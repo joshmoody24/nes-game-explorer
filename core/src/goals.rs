@@ -27,9 +27,13 @@ impl Goal {
         lending.found.iter().map(|(win, found)| Goal { win: *win, room: lending.room, marks: found.marks.clone(), done_by: BTreeSet::new() })
     }
 
-    pub fn see(&mut self, memory: &[u8], wins: &Wins) {
-        if wins.contains(&self.win) && !lacks(&self.marks, |byte| memory[byte]) {
-            self.done_by.insert(wins.clone());
+    /// before: the memory of the save that a try began from: doing it can use the win up, as his raised statue clears Kraid's kill. One mark is enough: where
+    /// many stirred at once in a copy, they may never all stand together in play.
+    pub fn see(&mut self, hoard: &Hoard, before: &[u8], now: &[u8]) {
+        let did = self.marks.iter().any(|mark| !lacks(&[*mark], |byte| now[byte]) && lacks(&[*mark], |byte| before[byte]));
+        if did {
+            let wins = &wins(hoard, &hoard.held(before)) | &wins(hoard, &hoard.held(now));
+            self.done_by.extend(wins.contains(&self.win).then_some(wins));
         }
     }
 
@@ -39,10 +43,22 @@ impl Goal {
     }
 }
 
-/// The items a save holds, bit by bit: a win stays one when its byte is taken for a counter.
+/// What a save holds that lasts, bit by bit: a win stays one when its byte is taken for a counter, and a kill that nothing vouches for yet tells its killers apart.
 pub fn wins(hoard: &Hoard, held: &[u8]) -> Wins {
     let bits = |k: usize| (0..8).map(|bit| 1 << bit).filter(move |bit| held[k] & bit != 0).map(move |bit| (hoard.0[k].byte as usize, bit));
-    hoard.of(Kind::Item).flat_map(bits).collect()
+    [Kind::Item, Kind::Unsure].into_iter().flat_map(|kind| hoard.of(kind)).flat_map(bits).collect()
+}
+
+fn is_a_kill(world: &World, &(byte, bit): &Win) -> bool {
+    world.bosses.iter().flat_map(|boss| &boss.death).any(|&(other, bits, now)| other == byte && bits & now & bit != 0)
+}
+
+/// What some save holds and is worth lending: single items, no amounts, and the bosses' deaths.
+pub fn to_lend(world: &World) -> Wins {
+    let hoard = &world.archive.hoard;
+    let is_item = |&(byte, bit): &Win| hoard.position(byte as u32, bit).is_some_and(|k| hoard.0[k].kind == Kind::Item);
+    let held: Wins = world.archive.saves().flat_map(|(_, save)| wins(hoard, &save.visit.held)).collect();
+    held.into_iter().filter(|win| is_item(win) || is_a_kill(world, win)).collect()
 }
 
 /// How many roads lie between a room and this one, for the rooms with a way.
@@ -64,12 +80,11 @@ fn steps_to(room: Point, roads: &FxHashSet<(Point, Point)>) -> FxHashMap<Point, 
 /// Who may go: for each goal's room, for each goal there and all who won the same, the saves with their weights. A turn is drawn evenly at each level: who
 /// has won most mostly stands farthest, and all together got 1 turn of 250. weights: the crowd's, in the archive's order.
 pub fn parties(world: &World, weights: &[u64]) -> Vec<Vec<Vec<(Id, u64)>>> {
-    let World { archive, goals, bosses, roads, .. } = world;
+    let World { archive, goals, roads, .. } = world;
     if goals.is_empty() {
         return Vec::new();
     }
-    let telling: Wins = bosses.iter().flat_map(|boss| &boss.death).map(|&(byte, bits, _)| (byte, bits)).chain(goals.iter().map(|goal| goal.win)).collect();
-    let tells = |&(byte, bit): &Win| telling.iter().any(|&(other, bits)| other == byte && bits & bit != 0);
+    let tells = |win: &Win| is_a_kill(world, win) || goals.iter().any(|goal| goal.win == *win);
     let ways: FxHashMap<Point, FxHashMap<Point, u64>> = goals.iter().map(|goal| (goal.room, steps_to(goal.room, roads))).collect();
     let mut rooms: BTreeMap<Point, BTreeMap<(usize, Wins), Vec<(Id, u64, u64)>>> = BTreeMap::new();
     for ((id, save), &weight) in archive.saves().zip(weights) {
@@ -105,22 +120,48 @@ mod tests {
 
     #[test]
     fn a_goal_stays_open_to_who_has_won_more_than_those_who_did_it() {
+        let hoard = Hoard([(0, 1), (0, 2), (0, 128), (1, 2)].map(|(byte, mask)| crate::counts::Entry { byte, mask, kind: Kind::Item }).to_vec());
         let (alone, both) = (Wins::from([KRAID]), Wins::from([KRAID, RIDLEY]));
         let mut goal = goal();
-        goal.see(&[1, 0], &alone);
+        goal.see(&hoard, &[1, 0], &[1, 0]);
         assert!(goal.is_open_to(&alone) && goal.is_open_to(&both) && !goal.is_open_to(&Wins::from([RIDLEY])));
-        goal.see(&[128, 2], &Wins::from([RIDLEY]));
+        goal.see(&hoard, &[0, 2], &[128, 2]);
         assert!(goal.is_open_to(&alone), "somebody without the win says nothing of it");
-        goal.see(&[129, 0], &alone);
+        goal.see(&hoard, &[1, 0], &[130, 0]); // the raised statue clears the kill
         assert!(!goal.is_open_to(&alone) && goal.is_open_to(&both));
-        goal.see(&[129, 2], &both);
+        goal.see(&hoard, &[1, 2], &[130, 2]);
         assert!(!goal.is_open_to(&both));
     }
 
     #[test]
     fn a_win_whose_byte_is_taken_for_a_counter_is_still_held() {
-        let hoard = |mask| Hoard(vec![crate::counts::Entry { byte: 0, mask, kind: Kind::Item }]);
+        let of = |kind, mask| Hoard(vec![crate::counts::Entry { byte: 0, mask, kind }]);
+        let hoard = |mask| of(Kind::Item, mask);
+        assert!(wins(&of(Kind::Unsure, 1), &[1]).contains(&KRAID) && wins(&of(Kind::Supply, 1), &[1]).is_empty());
         assert!(wins(&hoard(1), &[1]).contains(&KRAID) && wins(&hoard(255), &[129]).contains(&KRAID) && !wins(&hoard(255), &[128]).contains(&KRAID));
+    }
+
+    #[test]
+    fn who_killed_more_goes_as_a_party_of_their_own_though_nothing_vouches_for_the_kill() {
+        use crate::archive::Save;
+        use crate::{dreams::Boss, keep::Visit, place::Place};
+        let mut world = World::new(vec![0; 2], &[], 100);
+        let entry = |byte, mask, kind| crate::counts::Entry { byte, mask, kind };
+        world.archive.rehoard(Hoard(vec![entry(0, 1, Kind::Item), entry(1, 2, Kind::Unsure), entry(1, 4, Kind::Unsure)]), Vec::new());
+        world.bosses = vec![Boss { room: [9, 9], health: 1, death: vec![(1, 2, 2)] }];
+        world.goals = vec![goal()];
+        for (id, held) in (1..).zip([[1, 0, 0], [1, 0, 4], [1, 2, 0], [0, 2, 0]]) {
+            let place = Place::Scroll { room: [0, 0], cell: [id as i64, 0], health: None };
+            world.archive.offer(Id(id), Save { place, visit: Visit { held: held.to_vec(), length: 1 }, parent: Id(0), position: [0, 0], look: 0, style: Vec::new(), at: 0, tries: 0, found: 0, ground: Id(id) });
+        }
+        assert!(parties(&world, &[1; 4]).is_empty(), "nobody knows a way");
+        world.roads.insert(([0, 0], [1, 0]));
+        let ids = |world: &World| parties(world, &[1; 4]).concat().into_iter().map(|party| party.into_iter().map(|(id, _)| id.0).collect::<Vec<_>>()).collect::<Vec<_>>();
+        assert_eq!(ids(&world), [vec![1, 2], vec![3]]);
+        let hoard = world.archive.hoard.clone();
+        world.goals[0].see(&hoard, &[1, 0], &[129, 0]);
+        assert_eq!(ids(&world), [vec![3]]);
+        assert_eq!(to_lend(&world), Wins::from([KRAID, RIDLEY]));
     }
 
     #[test]

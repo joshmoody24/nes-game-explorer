@@ -8,7 +8,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use crate::archive::{Archive, Save};
 use crate::counts::{learned, new_items, Hoard, Pickups, Tally};
 use crate::dreams::{bosses, Boss, Dream, Known, Lending};
-use crate::goals::{wins, Goal};
+use crate::goals::Goal;
 use crate::keep::Visit;
 use crate::log::{Id, Learnt, Record, SaveRecord};
 use crate::place::{within_a_screen, Anchors, Place, Point};
@@ -189,9 +189,8 @@ impl World {
             self.beaten.get_or_insert(id);
         }
         self.known.see(&now);
-        if !self.goals.is_empty() {
-            let wins = wins(&self.archive.hoard, &self.archive.get(id).expect("kept just now").visit.held);
-            self.goals.iter_mut().for_each(|goal| goal.see(&now, &wins));
+        if parent != Id(0) {
+            self.goals.iter_mut().for_each(|goal| goal.see(&self.archive.hoard, &before, &now));
         }
         if let (Some(from), Some(to)) = (came_from.and_then(|place| place.room()), place.room()) {
             self.roads.extend((from != to).then_some((from, to)));

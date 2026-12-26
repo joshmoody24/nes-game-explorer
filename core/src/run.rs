@@ -398,8 +398,7 @@ fn in_room(world: &World, room: Point) -> Vec<Id> {
 fn lend(pool: &Pool, rules: &Arc<Rules>, log: &Reader, run: &Arc<RwLock<Run>>, dice: &mut Dice) -> Result<()> {
     let (tasks, known) = {
         let world = &run.read().expect("a thread died").world;
-        let held: goals::Wins = world.archive.saves().flat_map(|(_, save)| goals::wins(&world.archive.hoard, &save.visit.held)).collect();
-        let is_one_bit = |&(byte, bit): &Win| world.archive.hoard.position(byte as u32, bit).is_some(); // not an amount
+        let wins = goals::to_lend(world);
         let before = world.lendings.iter().map(|lending| (lending.room, lending.played, lending.frames));
         let rooms = dreams::due(before, 0, &world.archive.played).into_iter().take((to_dream(world) / A_LENDING) as usize);
         let tasks: Vec<_> = rooms.map(|room| {
@@ -407,7 +406,7 @@ fn lend(pool: &Pool, rules: &Arc<Rules>, log: &Reader, run: &Arc<RwLock<Run>>, d
             let mut saves = in_room(world, room);
             dice.shuffle(&mut saves);
             saves.truncate(LENT_TO);
-            let wins: Vec<Win> = held.iter().copied().filter(|win| is_one_bit(win) && !answered(win)).collect();
+            let wins: Vec<Win> = wins.iter().copied().filter(|win| !answered(win)).collect();
             (room, world.archive.played[&room], saves, wins, dice.throw() as i64)
         }).filter(|(_, _, saves, ..)| !saves.is_empty()).collect();
         (tasks, world.known.clone())

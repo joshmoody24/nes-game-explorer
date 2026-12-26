@@ -89,7 +89,7 @@ struct Changes {
     up: u32,
     down: u32,
     small: u32,
-    /// Rose while losing a bit: it counts, it is no set of bits
+    /// Rose a little while losing a bit: it counts, it is no set of bits. A flag that gives way to a higher one (Kraid's kill, 1, to his raised statue, 130) leaps
     cleared: u32,
 }
 
@@ -143,7 +143,7 @@ impl Tally {
             changes.up += u32::from(is > was);
             changes.down += u32::from(is < was);
             changes.small += u32::from(is.abs_diff(was) <= SMALL);
-            changes.cleared += u32::from(is > was && is & was != was);
+            changes.cleared += u32::from(is > was && is & was != was && is - was <= SMALL);
         }
         let away = self.away.entry(room).or_insert_with(|| vec![false; now.len()]);
         away.iter_mut().zip(now.iter().zip(&self.origin)).for_each(|(away, (now, origin))| *away |= now != origin);
@@ -270,6 +270,12 @@ pub fn learned(tally: &Tally, pickups: &Pickups, bosses: &[Boss], proven: &BTree
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_flag_that_gives_way_to_a_higher_one_makes_no_counter() {
+        let cleared = |was, is| { let mut tally = Tally::new(vec![0]); tally.count(&[was], &[is], [0, 0]); tally.changes[0].cleared > 0 };
+        assert!(cleared(1, 2) && cleared(5, 10) && !cleared(1, 130) && !cleared(1, 3));
+    }
 
     #[test]
     fn a_tally_is_of_as_many_bytes_as_all_its_parts() {
