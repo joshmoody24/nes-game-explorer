@@ -8,7 +8,7 @@ use std::path::Path;
 use anyhow::{ensure, Context, Result};
 use serde::{Deserialize, Serialize};
 
-use crate::game::Press;
+use crate::console::Press;
 use crate::place::Point;
 use crate::play::FRAMES_PER_STEP;
 

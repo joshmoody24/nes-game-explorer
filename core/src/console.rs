@@ -25,6 +25,11 @@ pub const DOWN: u16 = 1 << 5;
 pub const LEFT: u16 = 1 << 6;
 pub const RIGHT: u16 = 1 << 7;
 pub const A: u16 = 1 << 8;
+/// All of them, for whoever needs no names: a press is any of these switches on.
+pub const SWITCHES: [u16; 8] = [A, B, SELECT, START, UP, DOWN, LEFT, RIGHT];
+
+/// Buttons held for so many frames.
+pub type Press = (u16, u32);
 
 /// What a filmed frame is, and the sound with it (libretro.cpp of QuickNES).
 pub const FRAMES_A_SECOND: f64 = 60.0988;

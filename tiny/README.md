@@ -9,4 +9,4 @@ A game of our own, small enough that a person beats it in about two minutes, so 
 **To find the piece that stops a run,** take pieces out or make them smaller: the `#ifndef`s at the head of `world.c` can be set from outside.
 
     tools/dev tiny/build roms/tiny.nes -DBOSSES=1 -DBOSS_HEALTH=1
-    explorer play games/tiny.toml /dev/shm/look.run --frames 20000000 --threads 4
+    explorer play roms/tiny.nes /dev/shm/look.run --frames 20000000 --threads 4

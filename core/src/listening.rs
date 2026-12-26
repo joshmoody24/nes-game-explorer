@@ -37,7 +37,7 @@ impl Patience {
     }
 }
 
-fn apart(a: &[u8], b: &[u8]) -> usize {
+pub fn apart(a: &[u8], b: &[u8]) -> usize {
     a.iter().zip(b).filter(|(a, b)| a != b).count()
 }
 
@@ -89,10 +89,18 @@ fn some_differ<const N: usize>(console: &mut Console, patience: &Patience, state
     Ok(ends[1..].iter().any(|end| apart(end, &ends[0]) > patience.frozen_diff))
 }
 
-/// Whether the game is beaten at state, and the frames that took: for a long while no button changes anything, START and SELECT among them, and the game
-/// goes on by itself. Every other wait (a door, an elevator, a jingle, a game over) listens sooner; one that takes START or SELECT is being played; one that
-/// hangs ignores every button too, but doesn't go on.
-fn beaten(console: &mut Console, patience: &Patience, state: &[u8]) -> Result<(bool, u64)> {
+#[derive(PartialEq)]
+enum Wait {
+    /// The game listens by itself, now or after a while, or it hangs
+    Passes,
+    /// START or SELECT changes something, now or after a while: that is being played
+    Asks,
+    /// The game is beaten: for a long while no button changes anything, START and SELECT among them, and it goes on by itself
+    Ends,
+}
+
+/// What the game waits for at state, and the frames it took to tell.
+fn wait(console: &mut Console, patience: &Patience, state: &[u8]) -> Result<(Wait, u64)> {
     let step = u64::from(FRAMES_PER_STEP);
     let mut frames = 0;
     console.load(state)?;
@@ -101,23 +109,24 @@ fn beaten(console: &mut Console, patience: &Patience, state: &[u8]) -> Result<(b
         let here = console.now()?;
         frames += patience.probe_frames();
         if probe(console, patience, &here)?.0 > patience.frozen_diff {
-            return Ok((false, frames));
+            return Ok((Wait::Passes, frames));
         }
         if waited == patience.beaten_steps {
             break here;
         }
         frames += 3 * u64::from(patience.start_every) * step;
         if some_differ(console, patience, &here, &[0, SELECT, START].map(|first| [(first, 1), (0, patience.start_every - 1)]))? {
-            return Ok((false, frames));
+            return Ok((Wait::Asks, frames));
         }
         waited += patience.start_every;
     };
     let ways = [0, UP, DOWN, LEFT, RIGHT, A, B].map(|button| [(button, patience.frozen_steps), (0, patience.frozen_steps)]);
     frames += ways.len() as u64 * 2 * u64::from(patience.frozen_steps) * step;
     if some_differ(console, patience, &last, &ways)? {
-        return Ok((false, frames));
+        return Ok((Wait::Passes, frames));
     }
-    Ok((moves_by_itself(console, state, patience.beaten_steps * FRAMES_PER_STEP)?, frames + u64::from(patience.beaten_steps) * step))
+    let moves = moves_by_itself(console, state, patience.beaten_steps * FRAMES_PER_STEP)?;
+    Ok((if moves { Wait::Ends } else { Wait::Passes }, frames + u64::from(patience.beaten_steps) * step))
 }
 
 /// Whether the game goes on alone: another picture, and more of its memory changed than a hung game's clocks change.
@@ -130,20 +139,20 @@ fn moves_by_itself(console: &mut Console, state: &[u8], frames: u32) -> Result<b
     Ok(apart(&console.whole_memory(&end), &console.whole_memory(state)) > HUNG_CHANGES && picture != later)
 }
 
-/// Rooms where a try ended ignoring input and the game listened again (an elevator, a jingle): beaten isn't asked there again, which had cost 27-36% of
-/// the time near one.
+/// Rooms where a try ended ignoring input and the game listened again by itself (an elevator, a jingle): it isn't asked there again, which had cost
+/// 27-36% of the time near one.
 pub type WaitsEnd = FxHashSet<Option<Point>>;
 
 /// Whether a try's last step beat the game, and the frames that took. changed: how many bytes that step did (None: the try's first).
-pub fn beaten_at_end(console: &mut Console, patience: &Patience, state: &[u8], room: Option<Point>, changed: Option<usize>, died: bool, waits_end: &mut WaitsEnd) -> Result<(bool, u64)> {
+pub fn beaten_at_end(console: &mut Console, patience: &Patience, state: &[u8], room: Option<Point>, changed: Option<usize>, waits_end: &mut WaitsEnd) -> Result<(bool, u64)> {
     if changed.is_none_or(|changed| changed > patience.quiet_changes) || waits_end.contains(&room) {
         return Ok((false, 0));
     }
-    let (won, frames) = beaten(console, patience, state)?;
-    if !won && frames > patience.probe_frames() && !died {
+    let (wait, frames) = wait(console, patience, state)?;
+    if wait == Wait::Passes && frames > patience.probe_frames() {
         waits_end.insert(room);
     }
-    Ok((won, frames))
+    Ok((wait == Wait::Ends, frames))
 }
 
 /// What a try picks up: bytes that rose while the game froze, once it listens again by itself.

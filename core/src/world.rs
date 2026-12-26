@@ -1,6 +1,5 @@
 //! All a run knows, as its log's records tell it: a live run and one that goes on from its file take in the same records by the same function.
 #![forbid(unsafe_code)]
-use std::collections::BTreeMap;
 
 use anyhow::{Context, Result};
 use rustc_hash::FxHashMap;
@@ -65,8 +64,6 @@ pub struct World {
     pub dreamt: u64,
     pub tries: u64,
     pub made: u64,
-    /// Each milestone's first time
-    pub reached: BTreeMap<String, u64>,
     pub beaten: Option<Id>,
     learned_at: u64,
     learn_now: bool,
@@ -90,7 +87,6 @@ impl World {
             dreamt: 0,
             tries: 0,
             made: 0,
-            reached: BTreeMap::new(),
             beaten: None,
             learned_at: 0,
             learn_now: false,
@@ -108,7 +104,6 @@ impl World {
                 self.rooms.extend((self.rooms.len() as u32..).zip(tried.new_rooms).map(|(number, room)| (room, number)));
                 self.archive.tried(tried.start, tried.frames);
                 tried.anchors.into_iter().for_each(|(look, origin)| self.anchor(look, origin));
-                tried.reached.into_iter().for_each(|name| { self.reached.entry(name).or_insert(self.frames); });
                 if !tried.acquired.is_empty() || !tried.in_play.is_empty() {
                     self.pickups.see(&tried.acquired, &tried.in_play);
                     self.learn_now |= new_items(&self.tally, &self.pickups, &self.bosses, &self.archive.hoard);

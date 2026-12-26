@@ -1,0 +1,22 @@
+# Metroid's words for people, which only `explorer show --names` and `explorer race --names` read: nothing that plays can open this file.
+# A byte counts as the console keeps memory: its own $0000-$07FF, then the cartridge's $6000-$7FFF from 0x800 on.
+
+# What a save has.
+[has]
+"bombs" = [0x1078, 0x01]
+"high jump" = [0x1078, 0x02]
+"long beam" = [0x1078, 0x04]
+"screw attack" = [0x1078, 0x08]
+"morph ball" = [0x1078, 0x10]
+"varia" = [0x1078, 0x20]
+"wave beam" = [0x1078, 0x40]
+"ice beam" = [0x1078, 0x80]
+# Low bits: the boss is dead; bit 7: his statue is raised.
+"kraid killed" = [0x107b, 0x83]
+"ridley killed" = [0x107c, 0x83]
+
+# And how much.
+[most]
+"energy tanks" = 0x1077
+missiles = 0x1079
+"missile room" = 0x107a

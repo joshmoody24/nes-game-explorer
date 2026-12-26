@@ -12,11 +12,9 @@ use crate::keep::Visit;
 use crate::listening::{beaten_at_end, ItemsInPlay, Patience, Pickups, Refills, WaitsEnd};
 use crate::news::Steps;
 use crate::place::{sprite_look, Anchors, Camera, Place, Point, Whereabouts};
-use crate::sign::Sign;
 
 pub const FRAMES_PER_STEP: u32 = 4;
 pub const STEPS_PER_TRY: usize = 50;
-const OUTLIVED: u32 = 180; // frames
 const HOARDED: u8 = 1; // the marks of bytes the try asks its news about
 const ITEM: u8 = 2;
 
@@ -33,9 +31,6 @@ pub struct Rules {
     pub long_try_factor: usize,
     pub patience: Patience,
     pub whereabouts: Whereabouts,
-    pub game_over: Sign,
-    pub milestones: Vec<(String, Sign)>,
-    pub alive: Sign,
 }
 
 impl Rules {
@@ -65,8 +60,6 @@ pub struct Start {
 pub struct Learned {
     pub hoard: Hoard,
     pub bosses: Vec<Boss>,
-    /// The milestones some try has reached already
-    pub reached: Vec<String>,
 }
 
 /// What a worker's tries share.
@@ -99,15 +92,12 @@ pub struct Find {
 pub struct Segment {
     pub finds: Vec<(Place, Vec<Find>)>,
     pub frames: u64,
-    pub died: bool,
     pub style: Vec<i16>,
     pub anchors: Vec<(u32, Option<Point>)>,
     /// Bytes that rose while the game froze for a pickup, and to what
     pub acquired: Vec<(u32, u8)>,
     /// Item bytes that changed without one
     pub in_play: Vec<u32>,
-    /// Milestones the try reached, that she outlived
-    pub reached: Vec<String>,
     /// log.rs's Tried::came
     pub came: Vec<(Point, Vec<u8>)>,
     pub presses: Vec<u8>,
@@ -177,18 +167,9 @@ impl Finds {
     }
 }
 
-/// Which of milestones, true in state, still are after 3 s without buttons, and she alive.
-pub fn outlived(console: &mut Console, rules: &Rules, state: &[u8], milestones: &[&(String, Sign)]) -> Result<Vec<String>> {
-    console.load(state)?;
-    console.hold(0, OUTLIVED);
-    let memory = console.whole_memory(&console.now()?);
-    let lives = rules.alive.holds(&memory) && !rules.game_over.holds(&memory);
-    Ok(milestones.iter().filter(|(_, sign)| lives && sign.holds(&memory)).map(|(name, _)| name.clone()).collect())
-}
-
 pub fn explore(console: &mut Console, rules: &Rules, known: impl Fn(&Place) -> Vec<Visit>, experience: &mut Experience, learned: &Learned, start: &Start, dice: &mut Dice) -> Result<Segment> {
     let (patience, whereabouts) = (&rules.patience, &rules.whereabouts);
-    let (Learned { hoard, bosses, reached }, start_state) = (learned, &start.state);
+    let (Learned { hoard, bosses }, start_state) = (learned, &start.state);
     let Experience { news, waits_end, anchors } = experience;
     console.load(start_state)?;
     let bytes = |items: bool| hoard.0.iter().filter(move |entry| entry.kind == Kind::Item || !items).map(|entry| entry.byte as usize);
@@ -202,7 +183,7 @@ pub fn explore(console: &mut Console, rules: &Rules, known: impl Fn(&Place) -> V
     let (steps, mut pressing) = Presses::drawn(rules, &style, dice);
     let mut camera = Camera::new(whereabouts, console, start_state, start.position);
     let mut finds = Finds::default();
-    let (mut idle_steps, mut died) = (0, false);
+    let mut idle_steps = 0;
     let mut judged: Option<(Place, Held)> = None; // the last visit held against the known ones
     let (mut at, mut there) = (start.place, Vec::new()); // the place last stood at, and its known visits
     let mut presses = Vec::with_capacity(steps);
@@ -222,7 +203,6 @@ pub fn explore(console: &mut Console, rules: &Rules, known: impl Fn(&Place) -> V
         pickups.step(console, patience, &state, step as i64, news)?;
         items.step(console, patience, &state, step as i64, news.carrying(ITEM))?;
         let memory = news.memory();
-        died = died || rules.game_over.holds(memory);
         camera.step(console, &state, anchors);
         if news.touched() & HOARDED != 0 {
             held = hoard.held(memory);
@@ -231,7 +211,7 @@ pub fn explore(console: &mut Console, rules: &Rules, known: impl Fn(&Place) -> V
         if step == 0 || place != at {
             (at, there) = (place, known(&place));
         }
-        if let Some(room) = place.room().filter(|room| camera.sure && !died && came.iter().all(|(known, _)| known != room)) {
+        if let Some(room) = place.room().filter(|room| camera.sure && came.iter().all(|(known, _)| known != room)) {
             came.push((room, hoard.levels(&held)));
         }
         if camera.sure && !judged.as_ref().is_some_and(|(where_, what)| *where_ == place && *what == held) && refills.hold(console, patience, &state, &held, hoard)? {
@@ -242,23 +222,19 @@ pub fn explore(console: &mut Console, rules: &Rules, known: impl Fn(&Place) -> V
     }
     pickups.end(console, patience, &state, steps as i64 - 1)?;
     let changed = (steps > 1).then(|| news.changed().len());
-    let (won, frames) = beaten_at_end(console, patience, &state, at.room(), changed, died, waits_end)?;
+    let (won, frames) = beaten_at_end(console, patience, &state, at.room(), changed, waits_end)?;
     if won {
         let memory = news.memory();
         let find = Find { held: hoard.held(memory), length: start.length + steps as u64, position: camera.position, look: sprite_look(memory), state: state.clone() };
         finds.of.push((Place::Beaten, vec![find]));
     }
-    let ahead: Vec<_> = rules.milestones.iter().filter(|(name, sign)| !reached.contains(name) && sign.holds(news.memory())).collect();
-    let (reached, stood) = if ahead.is_empty() { (Vec::new(), 0) } else { (outlived(console, rules, &state, &ahead)?, OUTLIVED) };
     Ok(Segment {
         finds: finds.of,
-        frames: steps as u64 * u64::from(FRAMES_PER_STEP) + pickups.probe_frames + items.probe_frames + refills.probe_frames + frames + u64::from(stood),
-        died,
+        frames: steps as u64 * u64::from(FRAMES_PER_STEP) + pickups.probe_frames + items.probe_frames + refills.probe_frames + frames,
         style,
         anchors: camera.new_anchors,
         acquired: pickups.acquired,
         in_play: items.in_play.into_iter().collect(),
-        reached,
         came,
         presses,
     })

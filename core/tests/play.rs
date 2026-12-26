@@ -5,10 +5,14 @@ use std::process::Command;
 use explorer_core::console::Console;
 use explorer_core::starts::{self, Start};
 
+fn env(name: &str) -> PathBuf {
+    PathBuf::from(std::env::var_os(name).expect("run in the flake's shell"))
+}
+
 /// None: it played. Else what it said was wrong.
 fn play(folder: &Path, run: &str, options: &str) -> Option<String> {
     let mut command = Command::new(env!("CARGO_BIN_EXE_explorer"));
-    command.current_dir(folder).env("EXPLORER_HOME", folder).args(["play", "tiny.toml", run, "--frames", "1"]).args(options.split_whitespace());
+    command.current_dir(folder).env("EXPLORER_HOME", folder).args(["play", &env("TINY_ROM").into_os_string().into_string().unwrap(), run, "--frames", "1"]).args(options.split_whitespace());
     let done = command.output().unwrap();
     (!done.status.success()).then(|| String::from_utf8(done.stderr).unwrap())
 }
@@ -16,9 +20,6 @@ fn play(folder: &Path, run: &str, options: &str) -> Option<String> {
 #[test]
 fn a_run_that_is_there_refuses_what_it_was_not_begun_with() {
     let folder = tempfile::tempdir().unwrap();
-    let env = |name: &str| PathBuf::from(std::env::var_os(name).expect("run in the flake's shell"));
-    let game = std::fs::read_to_string("../games/tiny.toml").unwrap().replace("roms/tiny.nes", env("TINY_ROM").to_str().unwrap());
-    std::fs::write(folder.path().join("tiny.toml"), game).unwrap();
     let mut console = Console::open(&env("QUICKNES_CORE"), &env("TINY_ROM"), None).unwrap();
     for name in ["one", "other"] {
         console.hold(0, 1000);
