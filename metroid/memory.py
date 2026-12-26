@@ -1,4 +1,5 @@
 """Metroid's RAM: addresses (Data Crystal / nmikstas disassembly) and what they say."""
+from signs import AllOf, AnyOf, Byte, Not
 
 PLAYING = 3  # values of the main routine index $001E; picking up an item briefly switches to 9 (wait timer)
 GAME_OVER = 4
@@ -71,12 +72,8 @@ def kraid_hp(memory):
     return None if slot is None else slot[1]
 
 
-def kraid_dead(memory):
-    return bool(memory[at(KRAID_STATUE)] & BOSS_DEAD)
-
-
-def ridley_dead(memory):
-    return bool(memory[at(RIDLEY_STATUE)] & BOSS_DEAD)
+kraid_dead = Not(Byte(at(KRAID_STATUE), 0, BOSS_DEAD))
+ridley_dead = Not(Byte(at(RIDLEY_STATUE), 0, BOSS_DEAD))
 
 
 MAP_BLOCK = 32  # px per side of the blocks map_place splits a room into
@@ -90,8 +87,11 @@ def map_place(memory):
             int(memory[at(MAX_MISSILES)]) // 5)
 
 
-def game_over(ram):
-    return ram[GAME_MODE] == GAME_OVER
+game_over = Byte(GAME_MODE, GAME_OVER)
+ENERGY_ONES, ENERGY_TENS = 0x106, 0x107  # two digits a byte, the tanks above the tens
+_under_900 = AnyOf((Byte(ENERGY_TENS, 0, 0x80), Byte(ENERGY_TENS, 0x80, 0xF0)))  # past it is a dying save's energy, wrapped
+_some_energy = AnyOf((Not(Byte(ENERGY_TENS, 0)), Not(Byte(ENERGY_ONES, 0))))
+survived = AnyOf((Not(Byte(GAME_MODE, PLAYING)), AllOf((_under_900, _some_energy))))  # a boss's death freezes the game: judged once it goes on
 
 
 def labels(memory):

@@ -8,6 +8,7 @@ better. The main process keeps an append-only log of (place, visit) updates: wor
 
 import atexit
 import dataclasses
+import importlib
 from collections import deque
 import cProfile
 import os
@@ -328,7 +329,9 @@ class Explorers:
         self._listening = selectors.PollSelector()  # made once: multiprocessing's wait signs up every worker's pipe anew at each call
         for index, connection in enumerate(self._connections):
             self._listening.register(connection, selectors.EVENT_READ, index)
-        self._processes = [context.Process(target=worker, args=(worker_end, settings, seed, index), daemon=True)
+        # EXPLORER_WORKER: the module whose worker plays the tries: tries (the core in Rust), or checks.tries_beside (both, held to each other).
+        plays = importlib.import_module(os.environ.get("EXPLORER_WORKER", "explorers")).worker
+        self._processes = [context.Process(target=plays, args=(worker_end, settings, seed, index), daemon=True)
                            for index, (_, worker_end) in enumerate(pipes)]
         for process in self._processes:
             process.start()

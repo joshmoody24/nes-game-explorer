@@ -1,5 +1,7 @@
 //! The run's own dice: SplitMix64 (Steele, Lea, Flood 2014; Vigna's splitmix64.c). Whole numbers only, so that Python throws the same.
 
+use std::collections::VecDeque;
+
 const GAMMA: u64 = 0x9E37_79B9_7F4A_7C15;
 
 fn mixed(mut z: u64) -> u64 {
@@ -29,9 +31,14 @@ impl Dice {
         ((u128::from(self.throw()) * u128::from(n)) >> 64) as u64
     }
 
+    /// From 0 to less than 1.
+    pub fn share(&mut self) -> f64 {
+        (self.throw() >> 11) as f64 * (1.0 / (1u64 << 53) as f64)
+    }
+
     /// True this share of the time, a share from 0 to 1.
     pub fn chance(&mut self, share: f64) -> bool {
-        ((self.throw() >> 11) as f64) * (1.0 / (1u64 << 53) as f64) < share
+        self.share() < share
     }
 
     /// A position, each as often as its whole-number weight says: cumulative holds the weights' running sums.
@@ -50,6 +57,63 @@ impl Dice {
     pub fn nudge(&mut self) -> i32 {
         self.throw().count_ones() as i32 - 32
     }
+}
+
+/// Where a try's chances come from: the dice, or a recorded try's own (checks/recorded_tries.py), in the order they are asked for.
+pub enum Draws {
+    Dice(Dice),
+    Recorded(VecDeque<f64>),
+}
+
+impl Draws {
+    fn next(recorded: &mut VecDeque<f64>) -> f64 {
+        recorded.pop_front().expect("the recorded try asked for fewer draws")
+    }
+
+    /// From 0 to less than 1.
+    pub fn share(&mut self) -> f64 {
+        match self {
+            Draws::Dice(dice) => dice.share(),
+            Draws::Recorded(draws) => Self::next(draws),
+        }
+    }
+
+    pub fn chance(&mut self, share: f64) -> bool {
+        self.share() < share
+    }
+
+    pub fn below(&mut self, n: usize) -> usize {
+        match self {
+            Draws::Dice(dice) => dice.below(n as u64) as usize,
+            Draws::Recorded(draws) => Self::next(draws) as usize,
+        }
+    }
+
+    pub fn drawn(&mut self, cumulative: &[u64]) -> usize {
+        match self {
+            Draws::Dice(dice) => dice.drawn(cumulative),
+            Draws::Recorded(draws) => Self::next(draws) as usize,
+        }
+    }
+
+    /// A try's habits: its line's, each button nudged, the best at 0. A recorded try's draws tell what its habits led to, not what they were.
+    pub fn mutated(&mut self, line: Option<&[i16]>, buttons: usize) -> Vec<i16> {
+        let Draws::Dice(dice) = self else { return vec![0; buttons] };
+        let nudged: Vec<i32> = (0..buttons).map(|k| line.map_or(0, |line| i32::from(line[k % line.len()])) + dice.nudge()).collect();
+        let best = *nudged.iter().max().expect("a console has buttons");
+        nudged.iter().map(|habit| (habit - best).max(i32::from(i16::MIN)) as i16).collect()
+    }
+}
+
+/// The running sums of the buttons' weights by a line's habits: each step below the best is e^-0.075 of the weight.
+pub fn habit_odds(habits: &[i16]) -> Vec<u64> {
+    let mut weights = vec![1u64 << 32];
+    while let Some(less) = weights.last().map(|weight| weight * 60801 >> 16).filter(|&less| less > 0) {
+        weights.push(less);
+    }
+    let best = habits.iter().copied().max().unwrap_or(0);
+    let weight = |&habit: &i16| weights.get((i32::from(best) - i32::from(habit)) as usize).copied().unwrap_or(0);
+    habits.iter().map(weight).scan(0, |sum, weight| { *sum += weight; Some(*sum) }).collect()
 }
 
 #[cfg(test)]

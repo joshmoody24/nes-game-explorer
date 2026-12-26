@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 import console as consoles
+import signs
 
 
 @dataclass(frozen=True)
@@ -19,15 +20,17 @@ class GameProfile:
     # The game
     rom: str  # the ROM file
     start_game: Callable  # emulator -> the save state once play begins (from power-on, through the title screens)
-    game_over: Callable  # system RAM -> whether the game is over (a try that reaches it died)
+    game_over: Callable  # a sign (signs.py): memory -> whether the game is over (a try that reaches it died)
     watch: Callable  # memory -> {name: number}: values graders follow over each try (go_explore's watch.jsonl); never steers
     labels: Callable  # memory -> (area, map y, map x, energy, game mode): a save's labels row, for graders and the viewer
+
+    watched: tuple  # the bytes watch reads
 
     # Grading: how far a run got by the game's own measures; never steers
     playing_mode: int  # the labels' game mode during play: a save in play stands in the room (area, map y, map x)
     game_over_mode: int  # the labels' game mode once the game is over
     progress: Callable  # memory -> {measure: count}: how far along a save is, compared in this order (higher is further)
-    milestones: dict  # {name: memory -> bool}, such as a boss's death: one counts when a try turns it true and leaves a state where it still is 3 s later (go_explore.Milestones, which saves its first frame's state and screenshot)
+    milestones: dict  # {name: a sign (signs.py)}, such as a boss's death: one counts when a try turns it true and leaves a state where it still is 3 s later (go_explore.Milestones, which saves its first frame's state and screenshot)
 
     # How this game describes a save; NES defaults in nes.py
     place: Callable  # (position, scroll, memory, settings) -> where a save is: saves at one place compete (keep.beats)
@@ -84,7 +87,7 @@ class GameProfile:
     # Grading again: what a hoard list's entries are in the game's words, for whoever reads held.py's rows
     names: dict = dataclasses.field(default_factory=dict)
     # A default, as in most games who is dying no longer plays
-    alive: Callable = lambda memory: True  # memory -> whether the player lives, where the labels' mode still says play as he dies
+    alive: Callable = signs.Not(signs.NEVER)  # a sign: whether the player lives, where the labels' mode still says play as he dies
 
     @property
     def console(self):
@@ -96,8 +99,8 @@ def unread(rom, start_game, player_axes):
     Metroid's tuning, borrowed untuned (metroid/__init__.py says what each was tuned on)."""
     import nes  # here: nes.py's own imports read this module
     return dataclasses.replace(load("metroid"), rom=rom, start_game=start_game, player_axes=player_axes,
-                               game_over=lambda memory: False, watch=lambda memory: {}, names={}, labels=nes.no_labels, playing_mode=0,
-                               game_over_mode=-1, progress=lambda memory: {}, milestones={}, alive=lambda memory: True)
+                               game_over=signs.NEVER, watch=lambda memory: {}, watched=(), names={}, labels=nes.no_labels, playing_mode=0,
+                               game_over_mode=-1, progress=lambda memory: {}, milestones={}, alive=signs.Not(signs.NEVER))
 
 
 @functools.lru_cache(maxsize=None)

@@ -27,6 +27,8 @@ enum Does {
         #[arg(long, default_value_t = 0)]
         beside: usize,
     },
+    /// Plays the tries asked for on standard input as a worker of the explorer does, and writes what each found to standard output (tries.rs).
+    Tries,
     /// Plays a tape over and over, on several threads at once, and says how many frames a second that makes together.
     Speed {
         #[command(flatten)]
@@ -119,6 +121,7 @@ fn speed(played: &Played, threads: usize, seconds: f64) -> Result<f64> {
 fn main() -> Result<()> {
     match Command::parse().does {
         Does::Play { played, beside } => play(&played, beside),
+        Does::Tries => explorer_core::tries::serve(std::io::stdin().lock(), BufWriter::new(std::io::stdout().lock())),
         Does::Speed { played, threads, seconds } => {
             println!("{:.0}", speed(&played, threads, seconds)?);
             Ok(())

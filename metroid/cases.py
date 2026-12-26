@@ -20,7 +20,7 @@ Metroid's hard spots for the suite (suite.py), in game order. Plain data:
     seconds      what a fork may play, or {version: seconds}: about 4 times what main takes to pass; 240 where it hardly
                  ever does, so a change that passes in a minute or two isn't cut off
 """
-from metroid.memory import CURRENT_MISSILES, GAME_MODE, ITEMS, PLAYING, ROOM_X, ROOM_Y, area_of, at, energy_of, in_kraid_room, kraid_dead, kraid_hp, ridley_dead, true_cell
+from metroid.memory import CURRENT_MISSILES, GAME_MODE, ITEMS, PLAYING, ROOM_X, ROOM_Y, area_of, at, energy_of, in_kraid_room, kraid_dead, kraid_hp, ridley_dead, survived, true_cell
 
 BRINSTAR, NORFAIR, KRAIDS_LAIR, TOURIAN, RIDLEYS_LAIR = range(5)
 BOMBS, LONG_BEAM, ICE_BEAM = 0x01, 0x04, 0x80
@@ -49,7 +49,6 @@ armed = lambda memory: memory[at(CURRENT_MISSILES)] >= 5  # a red door takes 5 m
 dry = lambda memory: memory[ROOM_Y] < 200  # where a room has lava or acid, its surface is lower
 # The far bank of the last lava starts 60 px before column 20: half of those who land there are knocked back onto its first step.
 over_the_lava = lambda memory: within(memory, BRINSTAR, (11,), range(20, 23)) or within(memory, BRINSTAR, (11,), (19,)) and memory[ROOM_X] >= 192 and dry(memory)
-survived = lambda memory: memory[GAME_MODE] != PLAYING or spot(memory) is not None  # a boss's death freezes the game: judged once it goes on
 hurt = lambda memory, left: kraid_hp(memory) is not None and spot(memory) is not None and kraid_hp(memory) <= left
 ZEBETITE_HITS, BROKEN = (0x75B, 0x763, 0x76B, 0x773, 0x77B), 8
 MOTHER_BRAIN, HER_BOMB_SET, ESCAPE_CLOCK, STOPPED = 0x98, 6, 0x10B, 0xFF  # her state: 1 awake, 2 hit, 6 for a second once dead, then 0 while the clock runs

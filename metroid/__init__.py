@@ -1,8 +1,7 @@
 """Metroid: getting into the game and its GameProfile. Generic code reaches Metroid only through PROFILE (game.load)."""
 from game import GameProfile
-from metroid.cases import survived
-from metroid.grading import MILESTONES, NAMES, progress, watch
-from metroid.memory import GAME_MODE, GAME_OVER, PLAYING, game_over, labels
+from metroid.grading import MILESTONES, NAMES, WATCHED, progress, watch
+from metroid.memory import GAME_MODE, GAME_OVER, PLAYING, game_over, labels, survived
 import nes
 
 
@@ -21,6 +20,7 @@ PROFILE = GameProfile(
     start_game=start_game,
     game_over=game_over,
     watch=watch,
+    watched=WATCHED,
     labels=labels,
     playing_mode=PLAYING,
     game_over_mode=GAME_OVER,

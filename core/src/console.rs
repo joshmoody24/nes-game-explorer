@@ -1,6 +1,6 @@
 //! The game console: a libretro core (QuickNES) with one game in it. Hides the C interface, the translated code and where a saved state keeps
 //! the memory. A core keeps its state in globals, so each Console loads a copy of the core of its own, and a process can hold many.
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::ffi::{c_char, c_int, c_uint, c_void, CString};
 use std::fs::File;
 use std::io::Write;
@@ -15,7 +15,16 @@ use sha2::{Digest, Sha256};
 
 /// Not a real button: the action buttons are pressed for only the first half of the frames.
 pub const TURBO: u16 = 1 << 15;
-const ACTION: u16 = 1 << 8 | 1; // A and B, by libretro's numbers
+const ACTION: u16 = A | B; // by libretro's numbers
+
+pub const B: u16 = 1 << 0;
+pub const SELECT: u16 = 1 << 2;
+pub const START: u16 = 1 << 3;
+pub const UP: u16 = 1 << 4;
+pub const DOWN: u16 = 1 << 5;
+pub const LEFT: u16 = 1 << 6;
+pub const RIGHT: u16 = 1 << 7;
+pub const A: u16 = 1 << 8;
 
 const JOYPAD: c_uint = 1;
 const GET_CAN_DUPE: c_uint = 3;
@@ -23,7 +32,7 @@ const GET_SYSTEM_DIRECTORY: c_uint = 9;
 const SET_PIXEL_FORMAT: c_uint = 10;
 const GET_SAVE_DIRECTORY: c_uint = 31;
 const GET_AUDIO_VIDEO_ENABLE: c_uint = 47 | 0x10000;
-const NO_PICTURE_NO_SOUND: c_int = 8;
+const NO_SOUND: c_int = 8;
 
 #[repr(C)]
 struct GameInfo {
@@ -40,12 +49,20 @@ type RetroUnserialize = unsafe extern "C" fn(*const c_void, usize) -> bool;
 thread_local! {
     // The core asks for it by a callback that says nothing of who asks; a Console stays on its thread.
     static PRESSED: Cell<u16> = const { Cell::new(0) };
+    /// The last picture as the core drew it, while one is wanted
+    static DRAWN: RefCell<Option<Vec<u8>>> = const { RefCell::new(None) };
 }
 
 extern "C" fn input_state(port: c_uint, device: c_uint, _index: c_uint, button: c_uint) -> i16 {
     i16::from(port == 0 && device == JOYPAD && button < 16 && PRESSED.get() >> button & 1 == 1)
 }
-extern "C" fn video(_data: *const c_void, _width: c_uint, _height: c_uint, _pitch: usize) {}
+unsafe extern "C" fn video(data: *const c_void, _width: c_uint, height: c_uint, pitch: usize) {
+    DRAWN.with_borrow_mut(|drawn| {
+        if let Some(drawn) = drawn.as_mut().filter(|_| !data.is_null()) {
+            *drawn = std::slice::from_raw_parts(data.cast(), height as usize * pitch).to_vec();
+        }
+    });
+}
 extern "C" fn audio_sample(_left: i16, _right: i16) {}
 extern "C" fn audio_batch(_data: *const i16, frames: usize) -> usize {
     frames
@@ -56,7 +73,7 @@ unsafe extern "C" fn environment(command: c_uint, data: *mut c_void) -> bool {
     match command {
         GET_CAN_DUPE => *data.cast::<bool>() = true,
         GET_SYSTEM_DIRECTORY | GET_SAVE_DIRECTORY => *data.cast::<*const c_char>() = c"/tmp".as_ptr(),
-        GET_AUDIO_VIDEO_ENABLE => *data.cast::<c_int>() = NO_PICTURE_NO_SOUND,
+        GET_AUDIO_VIDEO_ENABLE => *data.cast::<c_int>() = NO_SOUND | c_int::from(DRAWN.with_borrow(Option::is_some)),
         SET_PIXEL_FORMAT => {}
         _ => return false,
     }
@@ -87,8 +104,16 @@ fn sealed(path: &Path) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
-/// Where the memory lies in a saved state: the console's own ($0000-$07FF), then the cartridge's ($6000-$7FFF).
-fn memory_in(state: &[u8]) -> Result<[Range<usize>; 2]> {
+/// Where things lie in a saved state.
+#[derive(Default)]
+struct Layout {
+    /// The console's own ($0000-$07FF), then the cartridge's ($6000-$7FFF)
+    memory: [Range<usize>; 2],
+    nametable: Range<usize>,
+    picture_chip: Range<usize>,
+}
+
+fn layout_of(state: &[u8]) -> Result<Layout> {
     // An 8-byte header, then blocks: tag, size, data.
     let mut blocks = Vec::new();
     let mut at = 8;
@@ -101,7 +126,7 @@ fn memory_in(state: &[u8]) -> Result<[Range<usize>; 2]> {
         let found = blocks.iter().find(|(name, range)| *name == tag.as_bytes() && range.end <= state.len());
         found.map(|(_, range)| range.clone()).with_context(|| format!("these saved states have no block {tag}"))
     };
-    Ok([block("LRAM")?, block("SRAM")?])
+    Ok(Layout { memory: [block("LRAM")?, block("SRAM")?], nametable: block("NTAB")?, picture_chip: block("PPUR")? })
 }
 
 pub struct Console {
@@ -109,7 +134,7 @@ pub struct Console {
     serialize: RetroSerialize,
     unserialize: RetroUnserialize,
     state_size: usize,
-    memory: [Range<usize>; 2],
+    layout: Layout,
     _core: Copy, // above _pieces: the core goes first
     _pieces: Option<Copy>,
     _one_thread: PhantomData<*const ()>, // see PRESSED
@@ -126,7 +151,7 @@ impl Console {
         // libretro.h's interface, and retro_use_pieces from shim/pieces.patch.
         unsafe {
             library.get::<unsafe extern "C" fn(unsafe extern "C" fn(c_uint, *mut c_void) -> bool)>(c"retro_set_environment")?(environment);
-            library.get::<unsafe extern "C" fn(extern "C" fn(*const c_void, c_uint, c_uint, usize))>(c"retro_set_video_refresh")?(video);
+            library.get::<unsafe extern "C" fn(unsafe extern "C" fn(*const c_void, c_uint, c_uint, usize))>(c"retro_set_video_refresh")?(video);
             library.get::<unsafe extern "C" fn(extern "C" fn(i16, i16))>(c"retro_set_audio_sample")?(audio_sample);
             library.get::<unsafe extern "C" fn(extern "C" fn(*const i16, usize) -> usize)>(c"retro_set_audio_sample_batch")?(audio_batch);
             library.get::<unsafe extern "C" fn(extern "C" fn())>(c"retro_set_input_poll")?(input_poll);
@@ -144,14 +169,14 @@ impl Console {
                 serialize: *library.get(c"retro_serialize")?,
                 unserialize: *library.get(c"retro_unserialize")?,
                 state_size: library.get::<unsafe extern "C" fn() -> usize>(c"retro_serialize_size")?(),
-                memory: [0..0, 0..0],
+                layout: Layout::default(),
                 _core: copy,
                 _pieces: pieces,
                 _one_thread: PhantomData,
             };
             let mut power_on = Vec::new();
             console.save(&mut power_on)?;
-            console.memory = memory_in(&power_on)?;
+            console.layout = layout_of(&power_on)?;
             Ok(console)
         }
     }
@@ -185,6 +210,55 @@ impl Console {
 
     /// The memory a saved state holds, in its two pieces.
     pub fn memory<'a>(&self, state: &'a [u8]) -> [&'a [u8]; 2] {
-        self.memory.clone().map(|range| &state[range])
+        self.layout.memory.clone().map(|range| &state[range])
+    }
+
+    pub fn whole_memory(&self, state: &[u8]) -> Vec<u8> {
+        self.memory(state).concat()
+    }
+
+    /// One byte of it.
+    pub fn byte(&self, state: &[u8], index: usize) -> u8 {
+        let [own, cartridge] = self.memory(state);
+        own.get(index).copied().unwrap_or_else(|| cartridge[index - own.len()])
+    }
+
+    pub fn bytes(&self, state: &[u8], indices: &[usize]) -> Vec<u8> {
+        indices.iter().map(|&index| self.byte(state, index)).collect()
+    }
+
+    pub fn memory_pieces(&self) -> [Range<usize>; 2] {
+        self.layout.memory.clone()
+    }
+
+    pub fn state_size(&self) -> usize {
+        self.state_size
+    }
+
+    /// The background's tiles (2 KB).
+    pub fn nametable<'a>(&self, state: &'a [u8]) -> &'a [u8] {
+        &state[self.layout.nametable.clone()]
+    }
+
+    /// The picture chip's scroll, x 0-511 and y 0-479, from its registers (nes.Layout.scroll).
+    pub fn scroll(&self, state: &[u8]) -> [i64; 2] {
+        let chip = &state[self.layout.picture_chip.clone()];
+        let t = i64::from(u16::from_le_bytes([chip[8], chip[9]]));
+        let x = (t & 31) * 8 + i64::from(chip[10] & 7) + 256 * (t >> 10 & 1);
+        let y = (t >> 5 & 31) * 8 + (t >> 12 & 7) + 240 * (t >> 11 & 1);
+        [x, y.min(479)]
+    }
+
+    pub fn now(&self) -> Result<Vec<u8>> {
+        let mut state = Vec::new();
+        self.save(&mut state)?;
+        Ok(state)
+    }
+
+    /// Plays one frame without buttons and returns its picture, as the core draws it: good for comparing.
+    pub fn picture(&mut self) -> Vec<u8> {
+        DRAWN.set(Some(Vec::new()));
+        self.play(0, 1);
+        DRAWN.take().unwrap_or_default()
     }
 }
