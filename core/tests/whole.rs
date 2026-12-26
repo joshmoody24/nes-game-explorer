@@ -3,14 +3,17 @@ use std::fs::OpenOptions;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use explorer_core::counts::Tally;
 use explorer_core::dice::Dice;
+use explorer_core::dreams::Dream;
 use explorer_core::game::{buttons, Game, Press};
-use explorer_core::log::{Id, Packer, Reader, Record};
+use explorer_core::log::{Id, Learnt, Packer, Reader, Record};
 use explorer_core::play::FRAMES_PER_STEP;
 use explorer_core::player::Player;
 use explorer_core::pool;
 use explorer_core::run::{begin, go_on, Limits, Told};
 use explorer_core::starts::{self, Start};
+use explorer_core::world::World;
 
 fn game() -> pool::Game {
     let path = |name: &str| PathBuf::from(std::env::var_os(name).expect("run in the flake's shell"));
@@ -155,4 +158,48 @@ fn a_run_begins_from_the_very_states_of_its_file_and_one_that_fails_leaves_no_ru
     starts::write(&file, None, &[later[0].clone(), Start { state: vec![0; 9], ..later[1].clone() }]).unwrap();
     assert!(begin(&failed, &settings(), &game(), Some(&file)).is_err());
     assert!(!failed.exists());
+}
+
+/// A run's live saves and what it has learnt, as another begins with them.
+fn handed_over(world: &World, log: &Reader) -> (Learnt, Vec<Start>) {
+    let mut packer = Packer::new(&log.first().unwrap()).unwrap();
+    let World { tally, pickups, evidence, dreams, archive, made, .. } = world.clone();
+    let starts = archive.saves().map(|(id, save)| {
+        let state = packer.unpack(&log.save(id).unwrap().state).unwrap();
+        Start { name: id.0.to_string(), state, position: Some(save.position), held: Vec::new(), length: save.visit.length }
+    }).collect();
+    let dreams = dreams.into_iter().map(|dream| Dream { played: 0, ..dream }).collect();
+    (Learnt { tally, pickups, evidence, dreams, made: made - archive.len() as u64 }, starts)
+}
+
+#[test]
+fn a_run_begun_from_anothers_saves_knows_what_that_had_learnt_and_goes_on() {
+    let (old, new) = (new_run("old"), std::env::temp_dir().join(format!("new-{}.run", std::process::id())));
+    let _ = std::fs::remove_file(&new);
+    let before = go_on(&old, &game(), &limits(4_000_000, 4)).unwrap();
+    let (learnt, starts) = handed_over(&before, &Reader::open(&old).unwrap());
+    let file = new.with_extension("starts");
+    starts::write(&file, Some(&learnt), &starts).unwrap();
+    begin(&new, &settings(), &game(), Some(&file)).unwrap();
+
+    let console = game().console().unwrap();
+    let begun = Told::by(&Reader::open(&new).unwrap(), &console).unwrap().world;
+    assert!(before.archive.hoard.items().count() > 0);
+    assert_eq!(begun.archive.hoard, before.worth_holding(&before.evidence));
+    assert_eq!((&begun.tally, &begun.pickups, &begun.bosses, begun.made, begun.frames), (&before.tally, &before.pickups, &before.bosses, before.made, 0));
+    let hoard = &begun.archive.hoard;
+    for (start, (_, save)) in starts.iter().zip(before.archive.saves()) {
+        let held = hoard.held(&console.whole_memory(&start.state));
+        assert!(begun.archive.visits(&save.place).iter().any(|visit| hoard.has_every_item_of(&visit.held, &held)), "{} left nobody with its items", start.name);
+    }
+
+    let live = go_on(&new, &game(), &limits(2_500_000, 4)).unwrap();
+    assert!(live.tally != begun.tally && live.made > begun.made);
+    assert_eq!(Told::by(&Reader::open(&new).unwrap(), &console).unwrap().world, live);
+
+    let short = Learnt { tally: Tally::new(vec![0; 5]), ..learnt };
+    starts::write(&file, Some(&short), &starts).unwrap();
+    std::fs::remove_file(&new).unwrap();
+    assert!(begin(&new, &settings(), &game(), Some(&file)).is_err() && !new.exists());
+    [old, file].into_iter().for_each(|path| std::fs::remove_file(path).unwrap());
 }

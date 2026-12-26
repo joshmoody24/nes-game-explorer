@@ -27,6 +27,7 @@ True of the commit it sits in: whoever moves a decision changes this page with i
 | `signs.py`, `core/src/sign.rs` | how a game's profile says that a game is over or a boss dead, as a table both languages ask | which game |
 | `core/src/`: `run.rs` | the whole explorer in Rust, one process: rounds of tries by all threads, between them learning what is worth holding, and dreams. To work on it: `nix develop .#rust` | which game, what a record does |
 | `core/src/`: `world.rs`, `log.rs` | all a run knows, folded from one append-only file: a live run and one that goes on take in each record by the same function; a save's id is its place in the file | threads, consoles |
+| `core/src/starts.rs` | how saves and what their run had learnt go from one run to another, as one file | what a run makes of them |
 | `core/src/`: `archive.rs`, `keep.rs`, `choice.rs`, `counts.rs`, `supplies.rs` | the same ideas as in Python, written anew: not held to it save for save | files, threads |
 | `core/src/dreams.rs` | in throwaway copies, which byte of a room set low lets somebody change something for good (`ask`); what the run makes of it: bosses, a save's level, whom a full archive spares | the archive, what the bytes mean, threads |
 | `core/src/`: `play.rs`, `listening.rs`, `place.rs`, `dice.rs`, `console.rs`, `pool.rs`, `tape.rs` | a try, the console (held to Python's by `checks/rust_check.py`), and the threads that each own one | the archive, the file |
