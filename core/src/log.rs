@@ -95,6 +95,14 @@ impl Reader {
         }
     }
 
+    /// The state where play begins.
+    pub fn first(&self) -> Result<Vec<u8>> {
+        match self.record(Id(0)).context("the file holds no run")? {
+            Record::Began { first, .. } => Ok(first),
+            _ => bail!("the file's first record isn't a run's"),
+        }
+    }
+
     /// From the run's start to the save.
     pub fn presses(&self, id: Id) -> Result<Vec<u8>> {
         let mut parts = Vec::new();
