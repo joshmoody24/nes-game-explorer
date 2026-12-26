@@ -108,6 +108,8 @@ class Archive:
         saved = self.add(place, state, visit, parent, path, position, style, stored, look, row, respawned, replaces, new, inherits, items, along)
         for watcher in self.watchers():
             watcher.kept(saved)
+        if parent >= 0 and not saved.came_back:  # dying and starting over is no road
+            self.steps.walked(room_of(self.places[parent]), room_of(place))
         return "new" if new else "better"
 
     def along(self, parent, place, held):

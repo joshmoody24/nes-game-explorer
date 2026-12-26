@@ -4,106 +4,34 @@ the whole run changes and stays. A boss whose health is set to 1 falls to a luck
 low is then what a run can work towards (lines.levels). Only facts.Lines leave the process, never a state.
 """
 import contextlib
-import itertools
-from collections import Counter
-from typing import NamedTuple
 
 import numpy as np
 
-import dreams
-import game
 import hoard
 import workers
-from controls import FRAMES_PER_STEP, actions
+from asking import LOOK, SAVES, STEPS, UNTOUCHED, WINS, Spent, a_try, alone, least_part, marks_left, poked, press
+from controls import FRAMES_PER_STEP
 from facts import Line
-from listening import probe_input
 from places import SCREEN
 from reckoning import Reckoning, camera_move
 from supplies import even_odds
 
-LOOK = 75  # steps between looks at whether a change stays (~5 s), as in the boss rooms it was measured in (~/metroid-work/boss-alone)
 TOGETHER = 32  # bytes set low at once: there one health in a group this big still won about as often as alone
-WINS = next(n for n in range(1, 100) if dreams.chance_of(n, 0) <= dreams.WRONG / dreams.NEEDS)  # of pairs, the unchanged copy winning none
-SAVES = 100  # of a room, asked at most
 PASSES = 60  # each byte is set low once in each: at three boss rooms (Kraid's twice, Ridley's) the health was named 10 times of 10 so
-UNTOUCHED = 100  # tries that show which bytes only go down (while_she_stays)
 
 
-class Known(NamedTuple):
-    """What the run's saves say of each byte of memory."""
-    still: np.ndarray  # its bits that were the same in all of them: one byte can hold the deaths of several bosses, and must go on counting after the first
-    value: np.ndarray  # what they were
-    most: dict  # byte of a supply -> the most of it any save holds
-
-
-class Spent(Exception):
-    """An asking has played the frames it was given."""
-
-
-def known(archive, live):
-    emulator = workers.emulator()
-    first = emulator.memory(archive.state(live[0])).copy()
-    still = np.full(len(first), 255, np.uint8)
-    for i in live[1:]:
-        still &= ~(emulator.memory(archive.state(i)) ^ first)
-    listed = hoard.entries(archive.hoard_list)
-    held = np.array([archive.holdings[i] for i in live]).max(0)
-    return Known(still, first, {hoard.byte(entry): int(hoard.amount(entry, held[k])) for k, entry in enumerate(listed) if "&" not in str(entry)})
-
-
-def poked(state, values):
-    copy = bytearray(state)
-    for offset, value in zip(workers.emulator().state_offsets(list(values)).tolist(), values.values()):
-        copy[offset] = value
-    return bytes(copy)
-
-
-def press(buttons):
-    emulator, masks = workers.emulator(), actions(True)
-    for button in buttons:
-        emulator.run(masks[button], FRAMES_PER_STEP)
-
-
-def a_try():
-    """The most frames one marks_left plays."""
-    return 2 * (dreams.STEPS + 2 * LOOK + game.current().frozen_steps) * FRAMES_PER_STEP
-
-
-def marks_left(state, changes, luck_seed, still, value):
-    """{(byte, bits that flipped, what they are now)} of what changed for good though it never had, in a try from state with changes; without what the same copy left alone comes to."""
-    emulator, luck, start = workers.emulator(), np.random.default_rng(luck_seed), poked(state, changes)
-    emulator.load(start)
-    press(even_odds(luck, dreams.STEPS))
-    memory = emulator.memory().copy()
-    new = still & (memory ^ value)
-    new[list(changes)] = 0
-    for _ in range(2):
-        if not new.any():
-            return set()
-        press(even_odds(luck, LOOK))
-        new &= ~(emulator.memory() ^ memory)
-    if new.any() and probe_input(emulator, emulator.save())[0] <= game.current().frozen_diff:  # a game over, an ending: she can't go on from it
-        return set()
-    if new.any():
-        emulator.load(start)
-        press([0] * (dreams.STEPS + 2 * LOOK))
-        new &= emulator.memory() ^ memory
-    return {(int(byte), int(new[byte]), int(memory[byte] & new[byte])) for byte in np.flatnonzero(new)}
-
-
-def weaknesses(known, seed, most, asked):
+def weaknesses(known, luck, most, states):
     """
-    (the Lines of one room, how many bytes were asked, the frames played: at most most). asked: (the room, states of saves in it). A dear room isn't done by then; what each
+    (the Lines of the room whose saves' states these are, how many bytes were asked, the run's still bits but those that change by themselves here); at most most frames. A dear room isn't done by then; what each
     asking tries is drawn afresh, so its next ones go on where this one stopped.
     """
-    room, states = asked
-    emulator, luck = workers.emulator(), np.random.default_rng((seed, *map(abs, room[1:])))
+    emulator, supplies = workers.emulator(), {hoard.byte(entry): most for entry, most in known.most.items() if "&" not in entry}
     began = emulator.frames_run
-    strong = [poked(state, known.most) for state in states]
+    strong = [poked(state, supplies) for state in states]
     copies = [copy for pair in zip(states, strong) for copy in pair]
     still, falls, rises = known.still.copy(), *np.zeros((2, len(known.still)), bool)
     for k in range(UNTOUCHED):
-        fell, rose = while_she_stays(copies[k % len(copies)], even_odds(luck, dreams.STEPS))
+        fell, rose = while_she_stays(copies[k % len(copies)], even_odds(luck, STEPS))
         falls, rises = falls | fell, rises | rose
         still &= ~(emulator.memory() ^ known.value)
     memories = np.stack([emulator.memory(copy).copy() for copy in copies])
@@ -115,20 +43,25 @@ def weaknesses(known, seed, most, asked):
             raise Spent
         return marks_left(state, changes, luck_seed, still, known.value)
 
+    def low_alone(byte, of_its_kind):
+        """A Line for each mark that every win of byte by itself left for good."""
+        always, tries = alone(lambda: tried(of_its_kind[luck.integers(len(of_its_kind))], {byte: 1}, int(luck.integers(1 << 30))), UNTOUCHED)
+        return [Line({}, (byte,), what, WINS, tries) for what in always]
+
     with contextlib.suppress(Spent):
         for _ in range(PASSES if len(candidates) else 0):
             for group in np.array_split(luck.permutation(candidates), max(1, round(len(candidates) / TOGETHER))):
                 drawn, luck_seed = luck.integers(len(copies)), int(luck.integers(1 << 30))
                 state, kind = copies[drawn], drawn % 2  # as it is, or strong: a boss behind a door that ate every shot falls to the strong alone
                 if kind:
-                    group = np.setdiff1d(group, list(known.most))  # her own energy and shots set low, she isn't strong: Kraid was never named so
+                    group = np.setdiff1d(group, list(supplies))  # her own energy and shots set low, she isn't strong: Kraid was never named so
                 left = lambda part: tried(state, dict.fromkeys(map(int, part), 1), luck_seed)
                 if not len(group) or not (won := left(group)):
                     continue
-                for byte in dreams.least_part(group.tolist(), lambda part: bool(left(part) & won)):
+                for byte in least_part(group.tolist(), lambda part: bool(left(part) & won)):
                     if (byte, kind) not in found:
-                        found[byte, kind] = alone(byte, copies[kind::2], luck, tried)
-    return [line for lines in {byte: lines for (byte, _), lines in found.items() if lines}.values() for line in lines], len(candidates), emulator.frames_run - began
+                        found[byte, kind] = low_alone(byte, copies[kind::2])
+    return [line for lines in {byte: lines for (byte, _), lines in found.items() if lines}.values() for line in lines], len(candidates), still
 
 
 def while_she_stays(state, buttons):
@@ -155,23 +88,9 @@ def while_she_stays(state, buttons):
     return fell & (stays and not flipped), rose
 
 
-def alone(byte, of_its_kind, luck, tried):
-    """A Line for each mark that every win of byte by itself left for good."""
-    marks, wins, last = Counter(), 0, 0
-    for tries in itertools.count(1):
-        if tries - last > UNTOUCHED:  # since its last win, not in all: a health that wins 1 try in 11 missed the needed wins in 100 tries as often as not
-            return ()
-        left = tried(of_its_kind[luck.integers(len(of_its_kind))], {byte: 1}, int(luck.integers(1 << 30)))
-        marks.update(left)
-        if left:
-            wins, last = wins + 1, tries
-        if wins >= WINS:
-            return tuple(Line({}, (byte,), ("bit", *mark), wins, tries) for mark, times in marks.items() if times == wins)
-
-
 def a_room():
     """The frames asking one room costs if few bytes go down there and none wins."""
-    return (UNTOUCHED + PASSES) * dreams.STEPS * FRAMES_PER_STEP
+    return (UNTOUCHED + PASSES) * STEPS * FRAMES_PER_STEP
 
 
 def a_piece():

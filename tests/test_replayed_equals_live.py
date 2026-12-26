@@ -32,10 +32,12 @@ import replay
 import replay_cache
 import supplies
 import states
+import turns
+import workers
 from archive import JUDGES, Archive
 from choice import Choice
 from column import Column, Forgotten
-from explorers import Settings
+from explorers import Settings, with_level
 from nes import holdings
 from replay import replayed
 from routes import ROOT
@@ -247,7 +249,7 @@ class Script:
         """What a try from task found: saves a few steps on, some holding a new item or other supplies, each of one of two
         kinds."""
         rng = self.rng
-        settings = Settings(hoard_list=task.hoard_list)
+        settings = Settings(hoard_list=task.hoard_list, levels=task.levels)
         memory, found, acquired = np.frombuffer(task.state, np.uint8), {}, []
         steps = int(rng.integers(0, 4))
         for step in range(steps):
@@ -258,7 +260,7 @@ class Script:
                 b = int(rng.choice(ITEM_BYTES))
                 memory[b] += 1
                 acquired.append((b, int(memory[b])))
-            place = ("scroll", int(x) // 4, 0, int(x), int(y))
+            place = with_level(("scroll", int(x) // 4, 0, int(x), int(y)), memory, settings)
             found[place, int(rng.integers(0, 2))] = (memory.tobytes(), task.path_length + step + 1, holdings(memory, settings),
                                                      (int(x) * 16, int(y) * 16), int(rng.integers(0, 5)))
         return SimpleNamespace(
@@ -272,7 +274,7 @@ class Tries:
     """Stands in for explorers.Explorers: the tasks it is sent come back, one at a time and in turn, as the script's tries."""
 
     def __init__(self, script, count, settings):
-        self.script, self.count, self.hoard_list, self.skills = script, count, settings.hoard_list, settings.skills
+        self.script, self.count, self.hoard_list, self.skills, self.levels = script, count, settings.hoard_list, settings.skills, settings.levels
         self.tasks, self.turn = [[] for _ in range(count)], 0
 
     def relearned(self, hoard_list, updates):
@@ -284,7 +286,7 @@ class Tries:
     def send(self, worker, start, state, path_length, place, position, style, updates, anchor_log=()):
         # As shared_places.write asserts: a superseded record pruned after it retired once took stale supplies to workers (GC1).
         assert len({len(visit.holdings) for _, visit in updates}) <= 1, "a snapshot's supplies follow one hoard list"
-        self.tasks[worker].append(SimpleNamespace(start=start, state=state, path_length=path_length, hoard_list=self.hoard_list, skills=self.skills))
+        self.tasks[worker].append(SimpleNamespace(start=start, state=state, path_length=path_length, hoard_list=self.hoard_list, skills=self.skills, levels=self.levels))
 
     def finished(self):
         script = self.script
@@ -302,6 +304,17 @@ class Tries:
 
     def close(self):
         pass
+
+
+def made_up_lines(luck):
+    """Stands in for turns.take_turn: now and then a room's supply, set low, changes a bit of an item; or a loan of a supply does, or leads to a room."""
+    def take_turn(archive, settings, asked, a_try, left, seed, map_):
+        for room in [("room", int(x), 0) for x in luck.permutation(3)[:luck.integers(0, 3)]]:
+            byte, supply = int(luck.choice(ITEM_BYTES)), int(luck.choice(SUPPLY_BYTES))
+            bit = ("bit", byte, 1, 1)
+            made = [facts.Line({}, (supply,), bit, 7, 40), facts.Line({f"{supply}": 5}, (), bit, 7, 40), facts.Line({f"{supply}": 2}, (), ("room", ("room", 9, 9)), 7, 40)]
+            yield room, int(archive.steps.tries_in[room]), tuple(made[k] for k in luck.permutation(3)[:luck.integers(0, 4)]), int(luck.integers(1, 10 ** 7))
+    return take_turn
 
 
 def begun(script, database, monkeypatch):
@@ -324,11 +337,14 @@ def begun(script, database, monkeypatch):
         return take_in(archive, emulator, settings, segment, noted, start_state)
     monkeypatch.setattr(go_explore, "take_in", of_its_own_start)
     monkeypatch.setattr(go_explore, "RUNS", database.parent / "runs")
+    monkeypatch.setattr(turns, "take_turn", made_up_lines(np.random.default_rng([script.seed, 3])))
+    monkeypatch.setattr(workers, "emulator", lambda: game)
+    monkeypatch.setattr(workers, "pool", lambda count: ThreadPoolExecutor(1))
     connection = facts.connect(database)
     facts.new_run(connection, "replayed equals live")
     states.use(connection)
     order = lambda chunk: [NAME, "--segments", "40", "--workers", "2", "--seed", str(script.seed), "--chunk", str(chunk), "--run-id", "1", "--resume", "1",
-                           "--keep-saves", KEEP, "--facts", str(database)] + (["--item-age"] if script.seed % 3 == 0 else ["--proven-health"]) + (["--supplies-stay"] if script.seed % 5 == 0 else []) + BARE_WARD[script.seed % len(BARE_WARD)]
+                           "--keep-saves", KEEP, "--facts", str(database)] + (["--item-age"] if script.seed % 3 == 0 else ["--proven-health"]) + (["--supplies-stay"] if script.seed % 5 == 0 else []) + BARE_WARD[script.seed % len(BARE_WARD)] + ["--dream"] * (script.seed % 2)
     settings = go_explore.parse_arguments(order(0))[1]
     start = game.save()
     archive = Archive(states=states.Store(connection), run=1)
@@ -460,6 +476,8 @@ def test_the_archive_replayed_from_the_facts_is_the_live_one(seed, tmp_path, mon
         noted, (_, replayed) = held.loaded(json.loads(facts.run_row(connection, 1)["outcome"])["held"]), [*held.of_stored_run(connection, 1)][-1]
         assert {row: now for row, (now, *_) in replayed.items() if row[0] not in held.GAME.milestones} == {row: noted[row][0] for row in replayed if row[0] not in held.GAME.milestones}, "the rows each chunk made of the last one"  # a stored run can't look at kills
         facts.unpacked(connection, 1, "saves")
+        rooms = [facts.read(place) for place, in connection.execute("SELECT place FROM saves WHERE run = 1")]
+        covered.update({"levelled saves": sum(isinstance(place[-1], tuple) for place in rooms), "askings": len(facts.askings(connection, 1))})
         proven = [{e for _, e in hoard.proven_entries(listed)} for listed, in connection.execute("SELECT list FROM hoardings ORDER BY id")]
         covered.update({"supplies proven": len(set().union(*proven)), "no longer proven": sum(bool(then - now) for then, now in itertools.pairwise(proven)),
                         "kind 1": connection.execute("SELECT count(*) FROM saves WHERE kind = 1").fetchone()[0],
@@ -581,7 +599,7 @@ def test_the_seeds_cover_what_broke_resumes(request, coverage_folder):
     total = sum((Counter(json.loads(report.read_text())) for report in reports()), Counter())
     assert all(total[k] > 0 for k in ("prunes", "live checkpoints", "resumed from a whole checkpoint", "kind 1", "relearns adding entries", "supplies proven", "no longer proven",
                                                  "items marked again", "healthier, not beating", "a higher counter won", "items neither way", "forgot mid-chunk",
-                                                 "forgot around a retired start")), total
+                                                 "forgot around a retired start", "levelled saves", "askings")), total
 
 
 @pytest.mark.parametrize("seed", range(6))

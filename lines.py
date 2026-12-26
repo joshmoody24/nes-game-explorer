@@ -34,7 +34,7 @@ def levels(asked):
     for when, asking in enumerate(asked):
         for line in asking.lines:
             if asking.room in rooms[line.what]:
-                for byte in line.low:
+                for byte in line.low:  # what is lent makes a goal (goals.py), not a level
                     first.setdefault((asking.room, byte), (when, -line.times / line.tries, byte))
                     leaves[asking.room, byte].add(line.what[1:])
     chosen, stood_for = [], defaultdict(set)
@@ -47,7 +47,13 @@ def levels(asked):
 
 def items_left(asked):
     """The bytes that rise by what the lines say: to hold such a bit counts as an item, though no pickup's freeze vouches for it."""
-    return {byte for (_, byte, _, now), rooms in of_a_place(asked).items() if now and rooms}
+    return {what[1] for what, rooms in of_a_place(asked).items() if what[0] == "bit" and what[3] and rooms}
+
+
+def lent(asked):
+    """The (room, facts.Line)s that say what more it took there, one of each."""
+    rooms = of_a_place(asked)
+    return list({(asking.room, line.what, *line.lent): (asking.room, line) for asking in asked for line in asking.lines if line.lent and asking.room in rooms[line.what]}.values())
 
 
 def furthest(archive, rank, bosses, most):

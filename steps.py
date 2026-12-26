@@ -1,6 +1,6 @@
 """What went along when the archive's saves went from room to room, counted as they are kept. A replay counts the same again."""
 import math
-from collections import Counter
+from collections import Counter, defaultdict
 
 from keep import Watcher
 from places import room_of
@@ -9,6 +9,7 @@ from places import room_of
 class Steps(Watcher):
     def __init__(self):
         self.tries_in = Counter()  # room -> tries begun there
+        self.into = defaultdict(set)  # room -> the rooms that saves came into it from
         self.along = Counter()  # (room, hoard entry, whether any was left) -> how often somebody who held some came in there
 
     def kept(self, save):
@@ -16,6 +17,9 @@ class Steps(Watcher):
         if save.along and not save.came_back:  # dying and starting over is no road
             room = room_of(save.place)
             self.along.update((room, *what) for what in save.along)
+
+    def walked(self, before, room):
+        self.into[room].add(before)
 
     def begun(self, room, times):
         self.tries_in[room] += times
