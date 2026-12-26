@@ -96,9 +96,9 @@ struct Changes {
     small: u32,
     /// Rose a little while losing a bit: it counts, it is no set of bits. A flag that gives way to a higher one (Kraid's kill, 1, to his raised statue, 130) leaps
     cleared: u32,
-    /// Went back to what it was when the game began
-    #[serde(default)] // starts written before it was counted
-    undone: u32,
+    /// Lost some bits, kept others and won none, and isn't as when the game began: Kraid's raised statue, 130, can become 128
+    #[serde(default)] // starts written before it was counted: each fall is then a loss
+    gave_way: u32,
 }
 
 impl Changes {
@@ -151,7 +151,7 @@ impl Tally {
             changes.up += u32::from(is > was);
             changes.down += u32::from(is < was);
             changes.small += u32::from(is.abs_diff(was) <= SMALL);
-            changes.undone += u32::from(is == self.origin[byte]);
+            changes.gave_way += u32::from(is < was && is & !was == 0 && is != 0 && is != self.origin[byte]);
             changes.cleared += u32::from(is > was && is & was != was && is - was <= SMALL);
         }
         let away = self.away.entry(room).or_insert_with(|| vec![false; now.len()]);
@@ -175,9 +175,9 @@ impl Tally {
             && self.rooms(byte) >= rooms
     }
 
-    /// Such a mark isn't lost where it only becomes another: Kraid's kill, 1, gives way to his raised statue, 130, and that to 128.
+    /// Such a mark isn't lost where it only gives way to another.
     fn left_by_a_death(&self, byte: usize) -> bool {
-        self.stays(byte, ROOMS, self.changes[byte].undone)
+        self.stays(byte, ROOMS, self.changes[byte].down - self.changes[byte].gave_way)
     }
 
     fn spent(&self, byte: usize) -> bool {
@@ -266,9 +266,8 @@ fn listed(tally: &Tally, bytes: &BTreeSet<u32>, kind: Kind) -> Vec<Entry> {
 }
 
 /// Whether the items are others than hoard's: a change to tell every save at once.
-pub fn new_items(tally: &Tally, pickups: &Pickups, bosses: &[Boss], hoard: &Hoard) -> bool {
-    let proven = hoard.of(Kind::Proven).map(|k| hoard.0[k].byte).collect();
-    listed(tally, &items(tally, pickups, bosses, &proven).0, Kind::Item) != hoard.items().collect::<Vec<_>>()
+pub fn new_items(tally: &Tally, pickups: &Pickups, bosses: &[Boss], proven: &BTreeSet<u32>, hoard: &Hoard) -> bool {
+    listed(tally, &items(tally, pickups, bosses, proven).0, Kind::Item) != hoard.items().collect::<Vec<_>>()
 }
 
 /// The bytes that may be supplies: what the judge (supplies.rs) is asked about.
@@ -318,6 +317,16 @@ mod tests {
         assert_eq!((kinds(&fell, vec![BY_KRAID], &[]), kinds(&fell, Vec::new(), &[])), (BTreeSet::from([Kind::Item]), BTreeSet::new()));
         assert!(kinds(&fell, vec![(0, 1, 0)], &[]).is_empty(), "a death that clears a bit leaves nothing to hold");
         assert!(kinds(&count(100, 1, 0), vec![BY_KRAID], &[]).is_empty(), "what goes back to how the game began isn't kept");
+    }
+
+    #[test]
+    fn a_death_makes_no_item_of_what_is_spent() {
+        let mut tally = Tally::new(vec![0]);
+        let mut count = |was, is| (0..300).for_each(|step| tally.count(&[was], &[is], [step % 2, 0]));
+        (0..300).for_each(|_| count(0, 0));
+        count(25, 30);
+        (26..=30).for_each(|left| count(left, left - 1));
+        assert!(!kinds(&tally, vec![(0, 1, 1)], &[]).contains(&Kind::Item));
     }
 
     #[test]

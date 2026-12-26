@@ -126,7 +126,7 @@ impl World {
                 tried.reached.into_iter().for_each(|name| { self.reached.entry(name).or_insert(self.frames); });
                 if !tried.acquired.is_empty() || !tried.in_play.is_empty() {
                     self.pickups.see(&tried.acquired, &tried.in_play);
-                    self.learn_now |= new_items(&self.tally, &self.pickups, &self.bosses, &self.archive.hoard);
+                    self.learn_now |= new_items(&self.tally, &self.pickups, &self.bosses, &self.evidence.proven(), &self.archive.hoard);
                 }
                 self.archive.trim(&self.bosses);
             }
