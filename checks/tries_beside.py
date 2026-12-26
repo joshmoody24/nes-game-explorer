@@ -3,16 +3,23 @@ Holds the tries of the core in Rust to Python's inside a real run: EXPLORER_WORK
 ever; each task then goes to `explorer tries` with the draws Python's try made, and both segments must be the same, field by field. The first that isn't
 ends the run. TRIES_TOLD: a file that gets a line a worker, every 100 tries.
 """
+import argparse
 import dataclasses
 import json
+import multiprocessing
 import os
+import pickle
 import time
 from collections import deque
+from pathlib import Path
 
 import numpy as np
 
 import explorers
+import game_position
 import tries
+from emulator import switched_on
+from keep import Visit
 
 
 class Recorder:
@@ -117,3 +124,33 @@ def worker(connection, settings, seed, index):
         return segment
     explorers.explore = timed
     explorers.worker(beside, settings, seed, index)
+
+
+def from_saves(states, count, settings):
+    """Tries from saved states in turn, no run around them: each knows what the ones before it found there. Python's half is a real worker."""
+    main_end, worker_end = multiprocessing.Pipe()
+    process = multiprocessing.get_context("spawn").Process(target=worker, args=(worker_end, settings, 0, 0))
+    process.start()
+    worker_end.close()
+    emulator, log, anchors = switched_on(explorers.ROM), [], {}
+    for number in range(count):
+        state = states[number % len(states)]
+        main_end.send((number, state, 1000, explorers.place_of_state(emulator, state, settings), None, None, None, log, settings.hoard_list, settings.skills, list(anchors.items())))
+        segment = main_end.recv()
+        anchors = segment.anchors
+        log = [pickle.dumps((place, Visit(held, length, alike))) for (place, alike), (_, length, held, *_) in segment.candidates]
+    main_end.send(None)
+    process.join()
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("states", nargs="+", type=Path)
+    parser.add_argument("--tries", type=int, default=1000)
+    parser.add_argument("--player-bytes", default="")
+    parser.add_argument("--hoard-list", default="")
+    parser.add_argument("--game-position", default="")
+    args = parser.parse_args()
+    from_saves([path.read_bytes() for path in args.states], args.tries, explorers.Settings(
+        hoard_list=args.hoard_list, player_bytes=args.player_bytes, game_position=game_position.named(args.game_position), odd_tries=True))
+    print(f"{args.tries} tries from {len(args.states)} saves: the same")
