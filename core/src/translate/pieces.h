@@ -1,4 +1,4 @@
-// What translated pieces are made of (pieces.py writes them). Each step does exactly what Nes_Cpu::run does for its instruction.
+// What translated pieces are made of (translate.rs writes them). Each step does exactly what Nes_Cpu::run does for its instruction.
 #include "Nes_Core.h"
 #include <string.h>
 #define NEVER __builtin_expect

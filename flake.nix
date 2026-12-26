@@ -41,6 +41,10 @@
         POCKET_CORE = "${shim}/lib/pocket_libretro.so";  # our made-up console (console.py)
       };
       # To work on core/: cargo build, cargo test, cargo clippy.
-      devShells.x86_64-linux.rust = pkgs.mkShell { packages = [ pkgs.cargo pkgs.rustc pkgs.clippy pkgs.rustfmt ]; };
+      devShells.x86_64-linux.rust = pkgs.mkShell {
+        packages = [ pkgs.cargo pkgs.rustc pkgs.clippy pkgs.rustfmt pkgs.cc65 pkgs.ffmpeg-headless ];
+        QUICKNES_CORE = coreIn quicknes;
+        QUICKNES_HEADERS = "${quicknes}/include";
+      };
     };
 }

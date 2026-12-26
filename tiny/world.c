@@ -1,6 +1,50 @@
-/* A tiny game to play from power-on to its ending. README.md says what for, rooms.txt what is where, build.py what can be left out. */
+/* A tiny game to play from power-on to its ending. README.md says what for, rooms.h what is where. */
 #include <string.h>
 #include "rooms.h"
+
+/* What can be left out or made smaller, to find out which piece a player trips over: -D<name>=<value>. */
+#ifndef DOOR_SHOTS
+#define DOOR_SHOTS 5 /* the door in the spikes' room; 0: it stands open */
+#endif
+#ifndef BOSSES
+#define BOSSES 2 /* 1: only the first; 0: none, the last door opens at once */
+#endif
+#ifndef BOSS_HEALTH
+#define BOSS_HEALTH 5 /* shots the first boss takes; the second takes one more */
+#endif
+#ifndef HAZARD
+#define HAZARD 1 /* the spikes and what walks among them */
+#endif
+#ifndef WATER
+#define WATER 1 /* south of the crossing: the boots cross it */
+#endif
+#ifndef LEDGE
+#define LEDGE 1 /* below the boots: down only */
+#endif
+#ifndef REGROW
+#define REGROW 1 /* the wall before the second boss */
+#endif
+#ifndef GROWS_BACK
+#define GROWS_BACK 180 /* frames until it does (255 at most) */
+#endif
+#ifndef MOST_ENERGY
+#define MOST_ENERGY 6
+#endif
+#ifndef MOST_AMMO
+#define MOST_AMMO 12
+#endif
+#ifndef BOX_AMMO
+#define BOX_AMMO 5 /* shots a box holds */
+#endif
+#ifndef FANFARE
+#define FANFARE 150 /* frames the game stands still for the boots and for a dead boss */
+#endif
+#ifndef SLOW_DRAWING
+#define SLOW_DRAWING 1 /* a new room takes more than a frame to draw, and for that long the scroll registers hold where it draws, not the scroll */
+#endif
+#ifndef ENDING_FRAMES
+#define ENDING_FRAMES 3600 /* the ending's scene, before its last picture */
+#endif
 
 enum { A = 0x80, B = 0x40, SELECT = 0x20, START = 0x10, UP = 0x08, DOWN = 0x04, LEFT = 0x02, RIGHT = 0x01 };
 enum { FAR_RIGHT = 248, FAR_DOWN = 232, SPEED = 2, SHOT_SPEED = 6 };
@@ -18,7 +62,7 @@ static unsigned char clock_low, clock_high;
 static volatile unsigned char home; /* the ending has begun: for whoever checks a win */
 
 static void wait_frame(void);
-#include "console.h" /* nes.h or pocket.h: the picture, the buttons and the next frame */
+#include "nes.h" /* the picture, the buttons and the next frame */
 
 static void wait_frame(void) {
     next_frame();

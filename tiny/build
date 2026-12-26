@@ -1,0 +1,11 @@
+#!/bin/sh
+# Makes the tiny game's ROM with cc65. Usage: tiny/build <file.nes> [-DKNOB=value ...]   (the knobs: world.c)
+set -eu
+here=$(cd "$(dirname "$0")" && pwd)
+rom=$1; shift
+made=$(mktemp -d)
+trap 'rm -rf "$made"' EXIT
+cc65 -t none -O -g -W -const-comparison "$@" "$here/world.c" -o "$made/world.s"
+ca65 "$made/world.s" -o "$made/world.o"
+ca65 "$here/start.s" -o "$made/start.o"
+ld65 -C "$here/nes.cfg" "$made/start.o" "$made/world.o" none.lib -o "$rom"

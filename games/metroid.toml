@@ -1,0 +1,39 @@
+# Metroid: every fact of it that the explorer or its reports know. A byte counts as the console keeps memory: its own $0000-$07FF, then the
+# cartridge's $6000-$7FFF from 0x800 on. A test {byte = [index, value, mask]} asks whether the bits of mask are value.
+rom = "roms/metroid.nes"
+# From power-on through the title to the first moment of play: "BUTTONS+BUTTONS frames"
+start = ["- 3000", "START 5", "- 120", "START 5", "- 120", "START 5", "- 120", "START 5", "- 120", "- 69"]
+# Two opposite presses for each way to go, by which the player is found: A jumps
+across = ["RIGHT", "LEFT"]
+up_and_down = ["A", "-"]
+
+game_over = { byte = [0x1E, 4, 0xFF] }
+# Once the game goes on after a boss's death: energy that is neither gone nor wrapped below nothing
+alive = { any = [
+    { not = { byte = [0x1E, 3, 0xFF] } },
+    { all = [
+        { any = [{ byte = [0x107, 0, 0x80] }, { byte = [0x107, 0x80, 0xF0] }] },
+        { any = [{ not = { byte = [0x107, 0, 0xFF] } }, { not = { byte = [0x106, 0, 0xFF] } }] },
+    ] },
+] }
+
+# Counted when a try makes one true and it still is 3 s later. Low bits: the boss is dead; bit 7: his statue is raised.
+[milestones]
+"kraid killed" = { not = { byte = [0x107b, 0, 0x83] } }
+"ridley killed" = { not = { byte = [0x107c, 0, 0x83] } }
+
+# For people only (explorer show): what a save has, and how much.
+[has]
+"bombs" = { byte = [0x1078, 0x01, 0x01] }
+"high jump" = { byte = [0x1078, 0x02, 0x02] }
+"long beam" = { byte = [0x1078, 0x04, 0x04] }
+"screw attack" = { byte = [0x1078, 0x08, 0x08] }
+"morph ball" = { byte = [0x1078, 0x10, 0x10] }
+"varia" = { byte = [0x1078, 0x20, 0x20] }
+"wave beam" = { byte = [0x1078, 0x40, 0x40] }
+"ice beam" = { byte = [0x1078, 0x80, 0x80] }
+
+[most]
+"energy tanks" = 0x1077
+missiles = 0x1079
+"missile room" = 0x107a

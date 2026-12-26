@@ -97,4 +97,4 @@ _lay_screens:
 .segment "VECTORS"
 .word nmi, reset, irq
 .segment "CHARS"
-.incbin "pictures.chr"
+.include "pictures.s"

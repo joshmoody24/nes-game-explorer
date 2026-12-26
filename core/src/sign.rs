@@ -1,4 +1,4 @@
-//! What a game's profile says of a moment (game over, a boss's death), as the table of tests signs.py writes.
+//! What a game's profile says of a moment (game over, a boss's death), as tables of tests in the game's file (games/).
 #![forbid(unsafe_code)]
 use serde::Deserialize;
 
@@ -13,6 +13,14 @@ pub enum Sign {
 }
 
 impl Sign {
+    pub fn never() -> Self {
+        Sign::Any(Vec::new())
+    }
+
+    pub fn always() -> Self {
+        Sign::All(Vec::new())
+    }
+
     pub fn holds(&self, memory: &[u8]) -> bool {
         match self {
             Sign::Byte(byte, value, mask) => memory[*byte] & mask == *value,

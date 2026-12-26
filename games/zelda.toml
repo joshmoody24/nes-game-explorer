@@ -1,0 +1,13 @@
+# The Legend of Zelda: no byte of it but those that say where the camera is, found from play.
+rom = "roms/zelda.nes"
+# Through the name screen: one letter, REGISTER, then START twice. A menu where every press moves a cursor never idles long enough for the
+# explorer to press START itself.
+start = ["- 3000", "START 5", "- 120", "START 5", "- 120", "START 5", "- 120", "START 5", "- 120",
+    "A 5", "- 20", "SELECT 5", "- 20", "SELECT 5", "- 20", "SELECT 5", "- 20", "START 5", "- 20", "START 5", "- 20", "- 300"]
+across = ["RIGHT", "LEFT"]
+up_and_down = ["UP", "DOWN"]
+
+# Found in Z1 (5.6B frames); four pairs of 300M frames held 1.4x the ground by it (FINDINGS, "The long Zelda run by the game's own position").
+[position]
+axes = [{ page = 235, step = 1, lead = [] }, { page = 235, step = 16, lead = [] }]
+layer = [1545]

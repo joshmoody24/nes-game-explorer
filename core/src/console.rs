@@ -1,7 +1,7 @@
 //! The game console: a libretro core (QuickNES) with one game in it. Hides the C interface, the translated code and where a saved state keeps
 //! the memory. A core keeps its state in globals, so each Console loads a copy of the core of its own, and a process can hold many.
 use std::cell::{Cell, RefCell};
-use std::ffi::{c_char, c_int, c_uint, c_void, CString};
+use std::ffi::{c_char, c_int, c_uint, c_void, CStr, CString};
 use std::fs::File;
 use std::io::Write;
 use std::marker::PhantomData;
@@ -96,11 +96,11 @@ impl Copy {
     }
 }
 
-/// The library in a file of translated code, held to the sum it ends with (translated/__init__.py's seal): a half-written one took its process down.
+/// The library in a file of translated code, held to the sum it ends with (translate.rs seals it): a half-written one took its process down.
 fn sealed(path: &Path) -> Result<Vec<u8>> {
     let mut bytes = std::fs::read(path).with_context(|| format!("{}", path.display()))?;
     let whole = bytes.len().checked_sub(32).filter(|&end| Sha256::digest(&bytes[..end])[..] == bytes[end..]);
-    bytes.truncate(whole.with_context(|| format!("{} is not whole: make it again (python -m translated.build)", path.display()))?);
+    bytes.truncate(whole.with_context(|| format!("{} is not whole: delete it, and the next run makes it again", path.display()))?);
     Ok(bytes)
 }
 
@@ -179,6 +179,15 @@ impl Console {
             console.layout = layout_of(&power_on)?;
             Ok(console)
         }
+    }
+
+    /// What the file of translated code keeps under a name.
+    ///
+    /// # Safety
+    /// It must be a T there.
+    pub unsafe fn of_pieces<T>(&self, name: &CStr) -> Result<&T> {
+        let pieces = self._pieces.as_ref().context("no translated code")?;
+        Ok(&*pieces.library.get::<*const T>(name)?.try_as_raw_ptr().context("nothing there")?.cast::<T>())
     }
 
     /// Holds buttons for some frames.

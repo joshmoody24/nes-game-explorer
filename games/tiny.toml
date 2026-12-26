@@ -1,0 +1,5 @@
+# Our own tiny game (tiny/README.md), read for nothing.
+rom = "roms/tiny.nes"
+start = ["- 3000", "START 5", "- 120", "START 5", "- 120", "START 5", "- 120", "START 5", "- 120"]
+across = ["RIGHT", "LEFT"]
+up_and_down = ["UP", "DOWN"]

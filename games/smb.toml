@@ -1,0 +1,6 @@
+# Super Mario Bros., read for nothing.
+rom = "roms/smb.nes"
+# The last START ends the pause the one before began.
+start = ["- 3000", "START 5", "- 120", "START 5", "- 120", "START 5", "- 120", "START 5", "- 120", "START 5", "- 20"]
+across = ["RIGHT", "LEFT"]
+up_and_down = ["A", "-"]

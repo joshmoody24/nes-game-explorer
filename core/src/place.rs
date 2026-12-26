@@ -254,13 +254,13 @@ fn within_a_screen(a: Point, b: Point) -> bool {
 }
 
 /// Which bytes hold the camera's position (game_position.Model).
-#[derive(Deserialize)]
-struct Model {
+#[derive(Deserialize, Clone)]
+pub struct Model {
     axes: [Option<Axis>; 2],
     layer: Vec<usize>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 struct Axis {
     page: usize,
     step: i64,
