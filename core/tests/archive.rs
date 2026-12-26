@@ -265,6 +265,57 @@ fn weights_are_these() {
     assert_eq!(weights(&archive), [(1 << 19) / (2 * 2), (1 << 20) * 2 / 2, eight_times * 3 / 2, once * 4 / 2, once * 4 / 2, 1, 1]);
 }
 
+fn fight(cell: i64, held: &[u8], length: u64, left: u8) -> Save {
+    let mut fight = save(cell, held, length, Id(0));
+    fight.visit.left = vec![(HEALTH, left)];
+    fight
+}
+
+#[test]
+fn an_amount_left_keeps_its_save_until_somebody_with_more_items_comes() {
+    let mut archive = Archive::new(100);
+    archive.rehoard(hoard(&[0, 3]), Vec::new());
+    assert!(archive.offer(Id(1), fight(0, &[0, 9], 9, 5)));
+    assert!(archive.offer(Id(2), fight(0, &[0, 1], 9, 3)));
+    assert!(archive.offer(Id(3), fight(0, &[0, 12], 9, 5)));
+    assert_eq!(archive.saves().map(|(id, _)| id).collect::<Vec<_>>(), [Id(2), Id(3)]);
+    let there = fight(0, &[0, 1], 9, 3);
+    assert_eq!(archive.visits(&there.place, &there.visit.left), [there.visit]);
+    assert!(archive.offer(Id(4), fight(0, &[1, 1], 9, 5)));
+    assert_eq!(archive.saves().map(|(id, _)| id).collect::<Vec<_>>(), [Id(4)]);
+    assert!(!archive.offer(Id(5), fight(0, &[0, 12], 9, 3)));
+}
+
+#[test]
+fn of_two_alike_the_shorter_way_stays() {
+    let mut archive = Archive::new(100);
+    archive.rehoard(hoard(&[0]), Vec::new());
+    assert!([(1, 5, true), (2, 6, false), (3, 4, true)].into_iter().all(|(id, length, stays)| archive.offer(Id(id), save(0, &[0], length, Id(0))) == stays));
+    assert_eq!(archive.len(), 1);
+}
+
+#[test]
+fn tries_without_an_item_do_not_count_with_it() {
+    let mut archive = Archive::new(100);
+    archive.rehoard(hoard(&[0]), Vec::new());
+    archive.offer(Id(1), save(1, &[1], 9, Id(0)));
+    archive.offer(Id(2), save(0, &[0], 9, Id(0)));
+    archive.tried(Id(2), 100);
+    archive.offer(Id(3), save(0, &[1], 9, Id(0)));
+    let with_item = archive.get(Id(3)).unwrap();
+    assert_eq!((with_item.tries, with_item.ground), (0, Id(2)));
+}
+
+#[test]
+fn lacking_an_item_is_no_news() {
+    let mut archive = Archive::new(100);
+    archive.rehoard(hoard(&[0, 0]), Vec::new());
+    archive.offer(Id(1), save(0, &[1, 0], 9, Id(0)));
+    archive.offer(Id(2), save(1, &[1, 1], 9, Id(0)));
+    archive.offer(Id(3), save(0, &[0, 1], 9, Id(0)));
+    assert_eq!(archive.get(Id(3)).unwrap().ground, Id(2));
+}
+
 type Fight = (Vec<u8>, u64, [u8; 2]);
 
 proptest! {
@@ -293,11 +344,7 @@ proptest! {
 fn a_seat_emptied_by_more_items_goes_to_nobody_that_is_beaten() {
     let mut archive = Archive::new(100);
     archive.rehoard(hoard(&[0, 0, 2]), Vec::new());
-    let mut offer = |id, held: [u8; 3], left| {
-        let mut fight = save(0, &held, 9, Id(0));
-        fight.visit.left = vec![(HEALTH, left)];
-        archive.offer(Id(id), fight)
-    };
+    let mut offer = |id, held: [u8; 3], left| archive.offer(Id(id), fight(0, &held, 9, left));
     assert!(offer(1, [1, 0, 3], 5));
     assert!(offer(2, [0, 1, 2], 5), "as good as the first but for her items");
     assert!(offer(3, [2, 0, 3], 6), "and the first gives up its seat");
@@ -312,12 +359,25 @@ fn a_full_archive_gives_up_first_whom_only_a_name_keeps() {
     (0..90).for_each(|cell| { archive.offer(Id(cell + 1), save(cell as i64, &[0], 9, Id(0))); });
     (0..90).for_each(|cell| archive.tried(Id(cell + 1), 100));
     for left in 1..=50 {
-        let mut fight = save(0, &[0], 9, Id(0));
-        fight.visit.left = vec![(HEALTH, left)];
-        archive.offer(Id(100 + u64::from(left)), fight);
+        archive.offer(Id(100 + u64::from(left)), fight(0, &[0], 9, left));
     }
     archive.trim();
     assert_eq!((archive.len(), archive.places()), (100, 90));
     assert!((0..90).all(|cell| archive.get(Id(cell + 1)).is_some()));
     assert!((1..=3).all(|left| archive.get(Id(100 + left)).is_some()), "the furthest along are spared");
+}
+
+#[test]
+fn the_most_tried_for_nothing_go_first_but_not_who_won_what_a_boss_leaves() {
+    let mut archive = Archive::new(100);
+    let boss = Boss { room: [0, 0], health: HEALTH, death: vec![(0, 0, 1), (1, 1, 0)] };
+    archive.rehoard(Hoard { bosses: vec![boss], ..hoard(&[0, 0]) }, Vec::new());
+    archive.offer(Id(1), save(1000, &[1, 0], 9, Id(0)));
+    (0..1000).for_each(|_| archive.tried(Id(1), 100));
+    for id in 2..=107 {
+        archive.offer(Id(id), save(1000 + id as i64, &[0, 1], 9, Id(0)));
+        (0..id).for_each(|_| archive.tried(Id(id), 100));
+    }
+    archive.trim();
+    assert_eq!(archive.saves().map(|(id, _)| id).collect::<Vec<_>>(), (1..=100).map(Id).collect::<Vec<_>>());
 }
