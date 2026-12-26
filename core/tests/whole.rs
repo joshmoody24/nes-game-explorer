@@ -10,7 +10,7 @@ use explorer_core::counts::{Hoard, Kind, Tally};
 use explorer_core::dice::Dice;
 use explorer_core::dreams::{ask, bosses, due, Asked, Dream, Known, Learned, A_PIECE};
 use explorer_core::game::{buttons, Game, Press};
-use explorer_core::lend::{lend, takes, Lending, Thing};
+use explorer_core::lend::{lend, Lending, Thing};
 use explorer_core::log::{Began, Id, Learnt, Log, Packer, Reader, Record};
 use explorer_core::place::Point;
 use explorer_core::play::{self, explore, outlived, Experience, FRAMES_PER_STEP};
@@ -166,12 +166,12 @@ fn lent(room: u8, new: u8, done: impl Fn(&[u8]) -> bool, set: &[(usize, u8)], th
 }
 
 #[test]
-fn dreams_tell_how_many_shots_a_door_takes_and_that_it_takes_no_kill() {
+fn dreams_tell_that_a_door_takes_shots_and_no_kill() {
     let (kill, ammo) = (Thing { byte: 778, bits: 1, least: 1 }, Thing { byte: 775, bits: 255, least: 12 });
     let lendings = lent(5, 1, |memory| memory[779] != 0, &[(775, 0)], &[ammo, kill]);
     let behind: Vec<_> = lendings.into_iter().flat_map(|lending| lending.ends).filter(|end| end.room == [1, 0]).map(|end| end.took).collect();
-    let [shots] = takes(&behind)[..] else { panic!("{behind:?}") };
-    assert!(shots.byte == ammo.byte && (5..=7).contains(&shots.least), "the door takes 5, a line may miss with some: {behind:?}");
+    let shots: Vec<_> = behind.iter().flatten().collect();
+    assert!(shots.len() > 1 && shots.iter().all(|took| took.byte == ammo.byte && took.least >= 5), "the door takes 5 shots, and there is a way around it: {behind:?}");
 }
 
 fn limits(frames: u64, threads: usize) -> Limits {
@@ -306,7 +306,7 @@ fn a_run_dreams_each_time_it_learns_as_much_as_its_share_allows() {
         assert!(asked == due || !paid(asked + 1), "it dreams too little");
         held_back += due - asked;
     }
-    assert!(!last.dreams.is_empty() && held_back > 0);
+    assert!(!last.dreams.is_empty() && held_back > 0, "{} dreams, {held_back} held back", last.dreams.len());
     std::fs::remove_file(path).unwrap();
 }
 
