@@ -14720,3 +14720,10 @@ Read the simple form's code, notes and logs; played nothing.
 | the game alone | 295K | 1,139K |
 | and saving, and reading memory each step (a try with no rules) | 244K | 963K |
 - Beside it: whole Metroid runs do 356K to 388K with 8 workers. At 8 and more processes it isn't measured yet (memory and shared cores will cost something), nor what the rules themselves would cost in Rust.
+
+## From power-on: one save has killed both bosses (Dec 25, 19:15, noted 19:29; tag: first look, one seed (W1), mark C written before play; ~/metroid-work/whole-run, commit dde41de1, seed 2512)
+- **At 9,861M frames in all:** a save that had killed Ridley (its line's Ridley fell without a dream) finishes Kraid, whose health the run had dreamt at 1,838M. Replayed from power-on to the same memory; she stands 3 s later. At 19:29 478 live saves hold both kills, all in Kraid's Lair, 1 energy in the middle, 30 at best, 75 missiles, no Ice.
+- **How:** nobody was steered. Ridley's killers were in his Lair by 7.4G and in his room by 9.8G, all with 1 energy, and wore him down from 96 between them, as his room keeps a save for each step of his health.
+- **By our hands:** the list in whole-run/MARKS.md; and the run was stopped by main at 18:47 and started again from its last whole chunk at 18:56, no setting changed.
+- Six earlier runs from power-on, other lengths and older code, never had both in one save.
+- **Next:** 1 energy, no Ice, the statues half a map away: on the helped run that took 730M to 890M frames more for each step, and there killers were given most of the tries.
