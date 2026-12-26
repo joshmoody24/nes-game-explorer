@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 
 import facts
+import go_explore
 import hoard
 import keep
 import states

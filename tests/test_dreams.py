@@ -9,6 +9,7 @@ import pytest
 
 import dreams
 import facts
+import go_explore
 import keep
 import starts
 import states
