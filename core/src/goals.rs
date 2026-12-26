@@ -12,6 +12,8 @@ use crate::place::Point;
 use crate::world::World;
 
 pub type Wins = BTreeSet<Win>;
+/// Saves with their steps to the goal and their weights
+type Party = Vec<(Id, u64, u64)>;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Goal {
@@ -96,7 +98,7 @@ pub fn parties(world: &World, weights: &[u64]) -> Vec<Vec<Vec<(Id, u64)>>> {
     let is_a_goals = |win: &Win| goals.iter().any(|goal| goal.win == *win);
     let (of_goals, telling): (Vec<_>, Vec<_>) = bits(&archive.hoard).into_iter().filter(|(_, win)| is_a_goals(win) || is_a_kill(world, win)).partition(|(_, win)| is_a_goals(win));
     let ways: FxHashMap<Point, FxHashMap<u32, u64>> = goals.iter().filter_map(|goal| Some((goal.room, steps_to(*numbers.get(&goal.room)?, roads)))).collect();
-    let mut rooms: BTreeMap<Point, BTreeMap<(usize, Wins), Vec<(Id, u64, u64)>>> = BTreeMap::new();
+    let mut rooms: BTreeMap<Point, BTreeMap<(usize, Wins), Party>> = BTreeMap::new();
     for ((id, save), &weight) in archive.saves().zip(weights) {
         let held = &save.visit.held;
         if those_held(&of_goals, held).next().is_none() {
@@ -113,7 +115,7 @@ pub fn parties(world: &World, weights: &[u64]) -> Vec<Vec<Vec<(Id, u64)>>> {
 }
 
 /// The nearest get a share, the next nearest half of that, then a third: the nearest may stand before a wall.
-fn nearest_first(party: Vec<(Id, u64, u64)>) -> Vec<(Id, u64)> {
+fn nearest_first(party: Party) -> Vec<(Id, u64)> {
     let mut rings: BTreeMap<u64, u64> = BTreeMap::new();
     party.iter().for_each(|&(_, steps, weight)| *rings.entry(steps).or_default() += weight);
     let share: BTreeMap<u64, f64> = rings.into_iter().zip(1..).map(|((steps, sum), ring)| (steps, (1u64 << 40) as f64 / (sum as f64 * f64::from(ring)))).collect();
