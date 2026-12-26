@@ -136,7 +136,7 @@ fn a_run_begins_from_the_very_states_of_its_file_and_one_that_fails_leaves_no_ru
     tiny().begin(&mut console).unwrap();
     let mut dice = Dice::new(&[1]);
     let later: Vec<Start> = (0..5).map(|k| {
-        (0..50).for_each(|_| console.hold(1 << (4 + dice.below(4)), 4));
+        (0..400).for_each(|_| console.hold(1 << (4 + dice.below(4)), 4));
         Start { name: k.to_string(), state: console.now().unwrap(), position: (k > 1).then_some([256 * k, 0]), held: vec![(0, 4)], length: 1 }
     }).collect();
     let folder = tempfile::tempdir().unwrap();
@@ -155,6 +155,8 @@ fn a_run_begins_from_the_very_states_of_its_file_and_one_that_fails_leaves_no_ru
         Ok(())
     }).unwrap();
     // Of two nobody knows how they lie to each other: no place of one is one of the other's.
+    let scrolled = [0, 1].map(|k| console.scroll(&later[k].state));
+    assert!([positions[0][1], positions[1][1]] == scrolled.map(|scroll| scroll[1]));
     assert!(positions[1][0] - positions[0][0] > 1_000_000 && positions[2..] == [[512, 0], [768, 0], [1024, 0]]);
     assert!(begun == later.iter().map(|start| (start.state.clone(), 1)).collect::<Vec<_>>());
 
