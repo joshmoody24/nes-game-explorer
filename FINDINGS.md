@@ -14695,3 +14695,12 @@ Read: main since 6eaced9e (four commits) and the branch tidy-1 before it lands. 
 | Kraid dead | Kraid's Lair | 1,424 | 2 / 127 |
 - **None of Ridley's killers stands in Kraid's room;** in his Lair one of 21,339 has more than 100 energy. Kraid's killers never left his Lair in this run (in W2 they did, and reached Ridley's row).
 - So "nobody goes for the other boss" (told to Josh at 15:07 and 17:07) was wrong: what's missing is energy on the way, not the direction alone.
+
+## Both bosses dreamt and then killed in one run from power-on (Dec 25, noted 18:49; tag: first look for the pair, one seed (W2); mark B written before play; ~/metroid-work/whole-run, commit dde41de1, seed 2513)
+| W2, M frames in all | his health named | killed for real |
+|---|---|---|
+| Kraid | 1,857M | 1,900M |
+| Ridley | 5,232M (first asking of his room) | 5,247M |
+- In different saves: at 6,329M 102,894 live saves have Kraid dead, 5,220 Ridley, none both. The replay of Ridley's kill from power-on is still to be read.
+- **W1 stopped at 9,774M in all** by its own rule (one or two new rooms in the last 2,500M; no landmark since the Varia at 6,424M): 2,162 saves with Kraid dead, 127,982 with Ridley dead, none both. Everything is saved; it can go on.
+- Given by us: the list in whole-run/MARKS.md. No run without dreams beside them.
