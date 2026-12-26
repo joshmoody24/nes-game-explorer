@@ -24,7 +24,9 @@ True of the commit it sits in: whoever moves a decision changes this page with i
 | `choice.py` | which save is next | how a try is played *(tested)* |
 | `listening.py` | whether the game listens to the buttons: a freeze and what was picked up in it, when START is due, the end; whether a rise of a supply lasts, and so what a save holds of a proven one | places, saves |
 | `news.py`, `core/src/news.rs` | what a step changed in memory, and which bytes hold a value no try of this worker saw before | which console, what the bytes mean, places |
-| `core/src/console.rs`, `tape.rs`, `dice.rs` | the core to come in Rust: a console a thread, held to `emulator.py` by `checks/rust_check.py`; no run uses it yet. To work on it: `nix develop .#rust` | places, saves, the game |
+| `signs.py`, `core/src/sign.rs` | how a game's profile says that a game is over or a boss dead, as a table both languages ask | which game |
+| `core/src/`: `tries.rs`, `play.rs`, `listening.rs`, `place.rs`, `keep.rs`, `dice.rs`, `console.rs`, `tape.rs` | the core to come in Rust, by the names of what it does in Python: so far a worker's tries, held to Python's by `checks/tries_beside.py`, and the console by `checks/rust_check.py`; no run uses it yet. A rule changes in both languages in one commit. To work on it: `nix develop .#rust` | the archive's choice, the facts, the game |
+| `tries.py` | speaks to that core in a worker's place (`EXPLORER_WORKER=tries`) | how a try is played |
 | `explorers.py`, `skills.py`, `workers.py` | how one try is played, what pieces of buttons it may press as one, and the worker processes | the archive, the facts *(tested)* |
 | `finds.py` | how a try's finds enter the archive | what stops a run |
 | `hoard.py`, `supplies.py` | which bytes are items, supplies or junk | choice *(tested)* |
