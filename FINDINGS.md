@@ -14727,3 +14727,13 @@ Read the simple form's code, notes and logs; played nothing.
 - **By our hands:** the list in whole-run/MARKS.md; and the run was stopped by main at 18:47 and started again from its last whole chunk at 18:56, no setting changed.
 - Six earlier runs from power-on, other lengths and older code, never had both in one save.
 - **Next:** 1 energy, no Ice, the statues half a map away: on the helped run that took 730M to 890M frames more for each step, and there killers were given most of the tries.
+
+## New forms of the dream don't match the old one in the little game (Dec 25, noted 21:05; tag: marks first, fresh seeds; ~/metroid-work/wonder, lines; branches wonder ab17a568, lines 0c3daed1, neither landing)
+| form | practice (5 spent seeds) | fresh tens |
+|---|---|---|
+| old (keeper16-dream 5f010595 and before) | | 9 of 10, 9 of 10 |
+| wonder, one loop with goals (5 forms played on all five) | 3, 3, 2, 4 and 3 of 5 | not played |
+| | (a sixth, 1f77bc8a: 3 of 5) | |
+| lines, the old search in new files | 5 of 5 | 6 of 10 (a fault: every byte a line named became an item), mended 7 of 10 |
+- **Goals hurt at bosses:** a line found with his health at 1 names too few shots, and who holds that many counts as ready.
+- **Goals for doors weren't tested fairly** (same fault), and the little game never has a door she is short for.
