@@ -36,7 +36,7 @@ pub type Mark = (usize, u8, u8);
 pub type Level = (usize, u8);
 
 /// Which bits of memory were the same in every save the run kept: one byte can hold the deaths of several bosses, and must go on counting after the first.
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Known {
     first: Vec<u8>,
     differed: Vec<u8>,
