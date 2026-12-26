@@ -1,20 +1,22 @@
-//! Lending: what would she do here if she held more, and what of it did it take? Copies of a room's saves are lent about half of what they lack. Where one
-//! then does something the run never saw, the same buttons are pressed again with each thing taken away, and each amount halved: what it doesn't work
-//! without is what it took. Two that only work together both show, as taking either away ends it. Only answers leave this module, never a state.
+//! Lending: what would she do here if she held all that some save holds? A try in a throwaway copy is lent it. Where a try leaves a mark that play never
+//! made, others go on from there. A line that comes so to a room nobody stood in is played again with fewer and fewer of the things, all else cleared:
+//! the fewest that are enough are what it took. Only answers leave this module, never a state.
 #![forbid(unsafe_code)]
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
-use rustc_hash::{FxHashMap, FxHashSet};
+use rustc_hash::FxHashSet;
 use serde::{Deserialize, Serialize};
 
 use crate::console::Console;
 use crate::dice::Dice;
-use crate::dreams::{Asked, Known, Player, LOOK, STEPS};
+use crate::dreams::{Asked, Known, Player, LOOK};
 use crate::place::{Anchors, Camera, Point};
 use crate::play::{Rules, FRAMES_PER_STEP};
 
-const LOANS: u32 = 64; // tries of one asking
-pub const A_TRY: u64 = ((STEPS + 2 * LOOK) * FRAMES_PER_STEP) as u64;
+const LOOKED: u32 = 16; // tries of a look
+const STEPS: u32 = 350; // of 24 ways behind Metroid's statues once they were lent, 21 took more than the 200 steps of dreams.rs
+/// The frames of a look that leaves nothing
+pub const A_LOOK: u64 = (LOOKED * STEPS * FRAMES_PER_STEP) as u64;
 
 /// Something to hold: a bit of a byte, or at least so much of a whole one. Kraid's kill and ten missiles are the same kind of fact.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -34,19 +36,11 @@ impl Thing {
     }
 }
 
-/// Something the run never saw.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-pub enum Deed {
-    /// A bit of a byte that became so for good
-    Left { byte: usize, bit: u8, now: u8 },
-    /// A room nobody had come to
-    Came(Point),
-}
-
-/// One dream that did it, and the least of each thing with which its buttons still do.
+/// One line that came to a room nobody stood in.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Did {
-    pub deed: Deed,
+pub struct End {
+    pub room: Point,
+    /// The fewest things with which its buttons still come there, and as little of each
     pub took: Vec<Thing>,
 }
 
@@ -54,160 +48,194 @@ pub struct Did {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Lending {
     pub room: Point,
-    pub played: u64,
-    pub tries: u32,
-    pub did: Vec<Did>,
+    /// A few tries, to see whether anything new is left at all
+    pub looked: bool,
+    /// Whether a try left a mark that play never made
+    pub left: bool,
+    /// Each room once
+    pub ends: Vec<End>,
     pub frames: u64,
 }
 
 /// What most of these dreams took, and the least of it that one did with. Most, for a door may already stand open for one save.
-pub fn takes(dreams: &[&Vec<Thing>]) -> Vec<Thing> {
+pub fn takes(dreams: &[Vec<Thing>]) -> Vec<Thing> {
     let mut least: BTreeMap<(usize, u8), Vec<u8>> = BTreeMap::new();
-    dreams.iter().flat_map(|took| took.iter()).for_each(|thing| least.entry((thing.byte, thing.bits)).or_default().push(thing.least));
+    dreams.iter().flatten().for_each(|thing| least.entry((thing.byte, thing.bits)).or_default().push(thing.least));
     let most = least.into_iter().filter(|(_, amounts)| 2 * amounts.len() > dreams.len());
     most.map(|((byte, bits), amounts)| Thing { byte, bits, least: amounts.into_iter().min().unwrap_or(0) }).collect()
 }
 
-/// So many count as few as they may well stand for: one alone as none.
-pub fn surely(times: usize) -> f64 {
-    times as f64 - (times as f64).sqrt()
-}
-
-/// Whether she did it often enough with nothing of note to ask no more what it takes.
-fn is_free(dreams: &[&Vec<Thing>]) -> bool {
-    let free = dreams.iter().filter(|took| took.is_empty()).count();
-    surely(free) > (dreams.len() - free) as f64
-}
-
-/// things: all there is to lend, amounts at the most any save holds. before: what dreams of this room did already. positions: of the asked states.
+/// rooms: where somebody stood. things: all there is to lend, of a supply the most that any save holds. positions: of the asked states. looks: only that,
+/// else until the frames are spent.
 #[allow(clippy::too_many_arguments)]
-pub fn lend(console: &mut Console, rules: &Rules, known: &Known, rooms: &FxHashSet<Point>, things: &[Thing], before: &[Did], asked: &Asked, positions: &[Point], frames: u64, seed: i64) -> Lending {
-    let mut lender = Lender { player: Player::new(console, rules, known.never_changed(), frames), rooms, things, did: before.to_vec(), tries: 0 };
+pub fn lend(console: &mut Console, rules: &Rules, known: &Known, rooms: &FxHashSet<Point>, things: &[Thing], asked: &Asked, positions: &[Point], looks: bool, frames: u64, seed: i64) -> Lending {
+    let mut lender = Lender { player: Player::new(console, rules, known.never_changed(), frames), rooms, things, lines: Vec::new(), ends: Vec::new() };
     let mut dice = Dice::new(&[seed, asked.room[0], asked.room[1]]);
-    for _ in 0..LOANS {
-        let save = dice.below(asked.states.len() as u64) as usize;
-        if lender.dream(&asked.states[save], positions[save], &mut dice).is_none() {
-            break; // the frames are spent
+    for _ in 0..if looks { LOOKED } else { u32::MAX } {
+        if lender.dream(&asked.states, positions, &mut dice).is_none() {
+            break;
         }
     }
-    let Lender { player, did, tries, .. } = lender;
-    Lending { room: asked.room, played: asked.played, tries, did: did[before.len()..].to_vec(), frames: player.frames }
+    let Lender { player, lines, ends, .. } = lender;
+    Lending { room: asked.room, looked: looks, left: !lines.is_empty(), ends, frames: player.frames }
 }
 
 struct Lender<'a> {
     player: Player<'a>,
     rooms: &'a FxHashSet<Point>,
     things: &'a [Thing],
-    did: Vec<Did>,
-    tries: u32,
+    /// Those that left a mark
+    lines: Vec<Line<'a>>,
+    ends: Vec<End>,
 }
 
-/// Where the same buttons are pressed again and again.
-struct Scene<'a> {
-    state: &'a [u8],
+#[derive(Clone)]
+struct Line<'a> {
+    start: &'a [u8],
     position: Point,
-    seed: i64,
-    /// What stands in her memory where a thing is lent
-    lent: BTreeMap<usize, u8>,
-    /// What was done with one byte at another value
-    done: BTreeMap<(usize, u8), BTreeSet<Deed>>,
+    /// Of the things those she held at the start, lent or her own
+    held: Vec<Thing>,
+    presses: Vec<u16>,
+    now: Vec<u8>,
+    now_at: Point,
 }
 
-impl Lender<'_> {
+impl<'a> Lender<'a> {
     /// None, here and below: the frames are spent.
-    fn dream(&mut self, state: &[u8], position: Point, dice: &mut Dice) -> Option<()> {
-        let memory = self.player.memory_of(state);
-        let mut lent = BTreeMap::new();
-        for thing in self.things.iter().filter(|thing| !thing.is_in(memory[thing.byte])) {
-            if dice.below(2) == 1 {
-                let value = lent.entry(thing.byte).or_insert(memory[thing.byte]);
-                *value = *value & !thing.bits | thing.least;
+    fn dream(&mut self, states: &'a [Vec<u8>], positions: &[Point], dice: &mut Dice) -> Option<()> {
+        let goes_on = !self.lines.is_empty() && dice.below(2) == 1;
+        let mut line = if goes_on { self.lines[dice.below(self.lines.len() as u64) as usize].clone() } else {
+            let save = dice.below(states.len() as u64) as usize;
+            self.lent(&states[save], positions[save], dice)
+        };
+        let before = self.player.memory_of(&line.now);
+        let presses = self.player.any_buttons(STEPS, dice);
+        let came = self.play(&mut line, &presses)?;
+        line.presses.extend(presses);
+        let new: Vec<Point> = came.into_iter().filter(|room| !self.rooms.contains(room) && self.ends.iter().all(|end| end.room != *room)).collect();
+        let after = self.player.memory();
+        let marks: Vec<u8> = before.iter().zip(&after).zip(&self.player.still).map(|((was, is), still)| (was ^ is) & still).collect();
+        if new.is_empty() && marks.iter().all(|&bits| bits == 0) {
+            return Some(());
+        }
+        let Some(marks) = self.outlived(marks, &after)? else { return Some(()) };
+        for room in new {
+            if let Some(took) = self.took(&line, room)? {
+                self.ends.push(End { room, took });
             }
         }
-        let mut scene = Scene { state, position, seed: dice.throw() as i64, lent, done: BTreeMap::new() };
-        for deed in self.deeds(&scene, None)? {
-            if !is_free(&self.did.iter().filter(|did| did.deed == deed).map(|did| &did.took).collect::<Vec<_>>()) {
-                let took = self.took(&mut scene, &memory, deed)?;
-                self.did.push(Did { deed, took });
-            }
+        let marks = self.not_by_itself(marks, &after, &line)?;
+        if marks.iter().any(|&bits| bits != 0) {
+            self.player.still.iter_mut().zip(marks).for_each(|(still, bits)| *still &= !bits); // a second line to the same is no news
+            self.lines.push(line);
         }
-        self.tries += 1;
         Some(())
     }
 
-    fn took(&mut self, scene: &mut Scene, memory: &[u8], deed: Deed) -> Option<Vec<Thing>> {
-        let mut took = Vec::new();
-        for &thing in self.things {
-            let had = scene.lent.get(&thing.byte).copied().unwrap_or(memory[thing.byte]);
-            if thing.is_amount() {
-                if had > 1 && !self.does(scene, thing.byte, 1, deed)? { // never 0: a shot from none left makes 255
-                    let (mut fails, mut works) = (1, had);
-                    while works - fails > 1 {
-                        let half = fails + (works - fails) / 2;
-                        *if self.does(scene, thing.byte, half, deed)? { &mut works } else { &mut fails } = half;
-                    }
-                    took.push(Thing { least: works, ..thing });
-                }
-            } else if thing.is_in(had) && !self.does(scene, thing.byte, had & !thing.bits, deed)? {
-                took.push(thing);
-            }
-        }
-        Some(took)
+    /// Every other copy is lent all there is, the rest a random half of it, as one loan may shut what another opens.
+    fn lent(&self, start: &'a [u8], position: Point, dice: &mut Dice) -> Line<'a> {
+        let (memory, all) = (self.player.memory_of(start), dice.below(2) == 1);
+        let mut held: Vec<Thing> = self.things.iter().filter_map(|&thing| {
+            let own = Thing { least: if thing.is_amount() { memory[thing.byte] } else { thing.bits }, ..thing };
+            if thing.is_in(memory[thing.byte]) { Some(own) } else if all || dice.below(2) == 1 { Some(thing) } else { (thing.is_amount() && own.least > 1).then_some(own) }
+        }).collect();
+        dice.shuffle(&mut held);
+        let now = self.player.poked(start, holding(self.things, &memory, &held));
+        Line { start, position, held, presses: Vec::new(), now, now_at: position }
     }
 
-    fn does(&mut self, scene: &mut Scene, byte: usize, value: u8, deed: Deed) -> Option<bool> {
-        if !scene.done.contains_key(&(byte, value)) {
-            let done = self.deeds(scene, Some((byte, value)))?;
-            scene.done.insert((byte, value), done);
-        }
-        Some(scene.done[&(byte, value)].contains(&deed))
-    }
-
-    /// What the scene's buttons do that the run never saw, she alive after; and not by itself, no button pressed. but: one byte otherwise than lent.
-    fn deeds(&mut self, scene: &Scene, but: Option<(usize, u8)>) -> Option<BTreeSet<Deed>> {
-        let player = &mut self.player;
-        player.pays(2 * (STEPS + 2 * LOOK) + 2 * player.rules.patience.frozen_steps)?;
-        let mut set = scene.lent.clone();
-        set.extend(but);
-        let (start, dice) = (player.poked(scene.state, set.clone()), &mut Dice::new(&[scene.seed]));
-        let (mut camera, mut anchors) = (Camera::new(&player.rules.whereabouts, player.console, &start, scene.position), Anchors::default());
-        let mut came = BTreeSet::new();
-        player.load(&start);
-        for button in player.any_buttons(STEPS, dice) {
+    /// Goes on with the line; says which rooms it came to.
+    fn play(&mut self, line: &mut Line, presses: &[u16]) -> Option<FxHashSet<Point>> {
+        let (player, mut anchors) = (&mut self.player, Anchors::default());
+        player.pays(presses.len() as u32)?;
+        let mut camera = Camera::new(&player.rules.whereabouts, player.console, &line.now, line.now_at);
+        let mut came = FxHashSet::default();
+        player.load(&line.now);
+        for &button in presses {
             player.press(button);
-            let now = player.now();
-            camera.step(player.console, &now, &mut anchors);
-            let room = player.rules.whereabouts.place(camera.position, camera.scroll, &player.memory_of(&now), &[]).room();
-            came.extend(room.filter(|room| camera.sure && !self.rooms.contains(room)));
+            line.now = player.now();
+            camera.step(player.console, &line.now, &mut anchors);
+            let room = player.rules.whereabouts.place(camera.position, camera.scroll, &player.memory_of(&line.now), &[]).room();
+            came.extend(room.filter(|_| camera.sure));
         }
-        let (was, memory) = (player.memory_of(&start), player.memory());
-        let mut new: Vec<u8> = was.iter().zip(&memory).zip(&player.still).map(|((was, is), still)| (was ^ is) & still).collect();
-        let own = player.memory_of(scene.state);
-        set.iter().for_each(|(&byte, value)| new[byte] &= !(value ^ own[byte]));
+        line.now_at = camera.position;
+        Some(came)
+    }
+
+    /// Which of these bits stay as they are after for some 10 s of any buttons; None: she doesn't outlive that.
+    fn outlived(&mut self, mut marks: Vec<u8>, after: &[u8]) -> Option<Option<Vec<u8>>> {
+        let (player, dice) = (&mut self.player, &mut Dice::new(&[0]));
+        player.pays(2 * LOOK + player.rules.patience.frozen_steps)?;
         for _ in 0..2 {
-            if came.is_empty() && new.iter().all(|&bits| bits == 0) {
-                return Some(BTreeSet::new());
-            }
             player.press_any(LOOK, dice);
-            player.memory().iter().zip(&memory).zip(&mut new).for_each(|((now, then), new)| *new &= !(now ^ then));
+            player.memory().iter().zip(after).zip(&mut marks).for_each(|((now, then), bits)| *bits &= !(now ^ then));
         }
-        if player.over() {
-            return Some(BTreeSet::new());
+        Some((!player.over()).then_some(marks))
+    }
+
+    /// Which of these bits don't become so without a button.
+    fn not_by_itself(&mut self, mut marks: Vec<u8>, after: &[u8], line: &Line) -> Option<Vec<u8>> {
+        if marks.iter().all(|&bits| bits == 0) {
+            return Some(marks);
         }
-        if new.iter().any(|&bits| bits != 0) {
-            player.load(&start);
-            (0..STEPS + 2 * LOOK).for_each(|_| player.press(0));
-            player.memory().iter().zip(&memory).zip(&mut new).for_each(|((idle, then), new)| *new &= idle ^ then);
+        let start = self.player.poked(line.start, holding(self.things, &self.player.memory_of(line.start), &line.held));
+        self.player.pays(STEPS + 2 * LOOK)?;
+        self.player.load(&start);
+        (0..STEPS + 2 * LOOK).for_each(|_| self.player.press(0));
+        let idle = self.player.memory();
+        idle.iter().zip(after).zip(&mut marks).for_each(|((idle, after), bits)| *bits &= idle ^ after);
+        Some(marks)
+    }
+
+    /// The fewest things with which the whole line comes to room. None in Some: not even with all it had, as looking at it cost it her life.
+    fn took(&mut self, line: &Line, room: Point) -> Option<Option<Vec<Thing>>> {
+        if !self.comes(line, &line.held, room)? {
+            return Some(None);
         }
-        let bits = (0..memory.len()).flat_map(|byte| (0..8).map(move |bit| (byte, 1 << bit))).filter(|&(byte, bit)| new[byte] & bit != 0);
-        let left = bits.map(|(byte, bit)| Deed::Left { byte, bit, now: memory[byte] & bit });
-        Some(left.chain(came.into_iter().map(Deed::Came)).collect())
+        let (mut took, mut rest) = (Vec::new(), line.held.clone());
+        // With took and rest it does, always: so the last thing of the shortest beginning of rest that is enough beside took is needed.
+        while !self.comes(line, &took, room)? {
+            let enough = self.least(rest.len(), |lender, enough| lender.comes(line, &[&took[..], &rest[..enough]].concat(), room))?;
+            rest.truncate(enough);
+            took.extend(rest.pop());
+        }
+        for k in (0..took.len()).filter(|&k| took[k].is_amount()).collect::<Vec<_>>() {
+            let enough = self.least(took[k].least as usize, |lender, enough| {
+                let mut less = took.clone();
+                less[k].least = enough as u8;
+                lender.comes(line, &less, room)
+            })?;
+            took[k].least = enough as u8;
+        }
+        Some(Some(took))
+    }
+
+    /// By halves: how much is enough, where works is known to be and none not to.
+    fn least(&mut self, mut works: usize, mut is_enough: impl FnMut(&mut Self, usize) -> Option<bool>) -> Option<usize> {
+        let mut fails = 0;
+        while works - fails > 1 {
+            let half = fails + (works - fails) / 2;
+            *if is_enough(self, half)? { &mut works } else { &mut fails } = half;
+        }
+        Some(works)
+    }
+
+    /// Whether the line's buttons, she holding of the things only these at its start, come to room and she outlives it.
+    fn comes(&mut self, line: &Line, held: &[Thing], room: Point) -> Option<bool> {
+        let now = self.player.poked(line.start, holding(self.things, &self.player.memory_of(line.start), held));
+        let mut again = Line { now, now_at: line.position, ..line.clone() };
+        let came = self.play(&mut again, &line.presses)?.contains(&room);
+        Some(came && self.outlived(Vec::new(), &[])?.is_some())
     }
 }
 
-/// How many tries each room was lent in.
-pub fn tries(lendings: &[Lending]) -> FxHashMap<Point, u32> {
-    let mut tries = FxHashMap::default();
-    lendings.iter().for_each(|lending| *tries.entry(lending.room).or_default() += lending.tries);
-    tries
+/// Her memory, holding of the things these alone. Of an amount one is left, never 0: a shot from none left makes 255.
+fn holding(things: &[Thing], memory: &[u8], held: &[Thing]) -> BTreeMap<usize, u8> {
+    let mut values = BTreeMap::new();
+    for thing in things {
+        let value = values.entry(thing.byte).or_insert(memory[thing.byte]);
+        *value = if thing.is_amount() { (*value).min(1) } else { *value & !thing.bits };
+    }
+    held.iter().for_each(|thing| { values.entry(thing.byte).and_modify(|value| *value = if thing.is_amount() { thing.least } else { *value | thing.bits }); });
+    values
 }

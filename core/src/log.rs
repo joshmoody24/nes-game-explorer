@@ -117,7 +117,7 @@ pub struct Began {
 
 /// Raised with every change to what the records hold or mean (a test below holds what they hold): a program goes on only with files it would have written.
 /// So Began stays the first kind of Record, and its format the first thing in it.
-pub const FORMAT: u32 = 2;
+pub const FORMAT: u32 = 3;
 
 fn unpacked(bytes: &[u8]) -> Result<Record> {
     if let Ok(((0, format), _)) = postcard::take_from_bytes::<(u32, u32)>(bytes) {
@@ -362,7 +362,7 @@ mod tests {
     use super::*;
     use crate::counts::{Entry, Kind};
     use crate::dreams::Found;
-    use crate::lend::{Deed, Did, Thing};
+    use crate::lend::{End, Thing};
 
     #[test]
     fn records_hold_what_this_format_says() {
@@ -386,11 +386,11 @@ mod tests {
             Record::Dreamt(vec![Dream { room: [47, 48], played: 49, found: vec![Found { byte: 50, marks: vec![(51, 52, 53)], wins: 54, tries: 55 }], frames: 56 }]),
             Record::Learnt(Learnt { tally, pickups: Pickups::new(&[57]), evidence, dreams: Vec::new(), made: 58 }),
             Record::Lent(vec![Lending {
-                room: [59, 60], played: 61, tries: 62, frames: 63,
-                did: vec![Did { deed: Deed::Left { byte: 64, bit: 65, now: 66 }, took: vec![Thing { byte: 67, bits: 68, least: 69 }] }, Did { deed: Deed::Came([70, 71]), took: Vec::new() }],
+                room: [59, 60], looked: true, left: false, frames: 61,
+                ends: vec![End { room: [62, 63], took: vec![Thing { byte: 64, bits: 65, least: 66 }] }],
             }]),
         ];
-        assert_eq!(sum(&postcard::to_stdvec(&records).unwrap()), 1123708430, "records changed, so files from before can't be read: raise FORMAT, and then put this number here");
+        assert_eq!(sum(&postcard::to_stdvec(&records).unwrap()), 2055767506, "records changed, so files from before can't be read: raise FORMAT, and then put this number here");
     }
 
     #[test]
