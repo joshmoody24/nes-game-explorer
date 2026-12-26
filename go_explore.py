@@ -854,7 +854,7 @@ def dreams_turn(crowd, connection, run, journal, args, settings):
                 frames += lending.frames
                 lent.append(lending)
                 journal.lent(lending, frames)
-        turns = goals.Turns(crowd, goals.goals(lent, archive, known(), workers.emulator().memory) if any(one.found for one in lent) else ())
+        turns = goals.Turns(crowd, goals.goals(lent, archive, workers.emulator().memory))
         if args.lend:
             say(f"goals: {turns}")
         dreams = weak.take_turn(archive, before, a_try, played * weak.SHARE - spent - frames, args.seed, pool.map, known, say)

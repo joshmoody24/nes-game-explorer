@@ -58,16 +58,14 @@ BOTH_COUNT = f"3,{KILL},{OTHER_KILL},8&255"
 
 
 @pytest.fixture
-def played(monkeypatch):
+def played():
     """An archive of saves (room's x, their byte 7, their byte 8, a counter), and which of them the open goals of asked send."""
     def sent(saves, asked=(Lending(STATUES, 9, (KILL,), ((KILL, (STATUE,), 7, 80),), 5),)):
         archive = Archive(states=Store(None), hoard_list=BOTH_COUNT)
         states = [np.array([0] * 7 + [flags, *more, 0, 0][:3], np.uint8) for _, flags, *more in saves]
         for k, ((x, *_), memory) in enumerate(zip(saves, states)):
             archive.offer(("scroll", x, 0, 16 * x + k, 0), memory.tobytes(), (0, memory[7] & 1, memory[7] & 2, memory[8]), -1, position=(256 * x, 0))
-        memory_of = lambda state: np.frombuffer(bytes(state), np.uint8)
-        monkeypatch.setattr(weak.workers, "emulator", lambda: SimpleNamespace(memory=memory_of))
-        turns = Turns(Choice(archive), goals.goals(asked, archive, weak.known(archive), memory_of))
+        turns = Turns(Choice(archive), goals.goals(asked, archive, lambda state: np.frombuffer(bytes(state), np.uint8)))
         return {(one.goal.win, one.goal.room): sorted(i for saves in one.holders.values() for i in saves) for its in turns.toward.values() for one in its}
     return sent
 

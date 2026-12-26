@@ -23,30 +23,24 @@ TRIES = 32  # of a win in a room each time
 SAVES = 20  # that lack a win, of a room
 
 
-def wins_of(archive, live):
-    """The items somebody holds and somebody lacks. An item byte listed whole is an amount, no win."""
-    held = {hoard.bits_held(archive.holdings[i], archive.hoard_list) for i in live}
-    return frozenset.union(*held) - frozenset.intersection(*held)
-
-
 def take_turn(archive, before, frames_a_try, left, settings, seed, map_, known, say):
     """
     The new Lendings, while left frames pay for them: first the rooms where a win wasn't lent yet, those played in the longest first, then the silent wins again, drawn afresh, in the rooms
     that are due as for a dream. A thing that stirs once in 16 tries is missed 1 time in 8. known: gives the run's weak.Known.
     """
-    live, by_room = np.flatnonzero(archive.active.view()).tolist(), defaultdict(list)
-    for i in live:
+    holds = {i: hoard.bits_held(archive.holdings[i], archive.hoard_list) for i in np.flatnonzero(archive.active.view()).tolist()}
+    held, by_room = frozenset.union(*set(holds.values())), defaultdict(list)
+    for i in holds:
         by_room[room_of(archive.places[i])].append(i)
-    wins, price, due = sorted(wins_of(archive, live)), TRIES * weak.a_try(), weak.due(archive, before, frames_a_try, 0)
+    lacked = {room: sorted(held - frozenset.intersection(*{holds[i] for i in saves})) for room, saves in by_room.items() if room != BEATEN}
+    price, due = TRIES * weak.a_try(), weak.due(archive, before, frames_a_try, 0)
     lent, answered = {(one.room, win) for one in before for win in one.wins}, {(one.room, win) for one in before for win, *_ in one.found}
-    to_lend = {room: its for room in by_room if room != BEATEN and (its := [win for win in wins if (room, win) not in lent or room in due and (room, win) not in answered])}
+    to_lend = {room: its for room, wins in lacked.items() if (its := [win for win in wins if (room, win) not in lent or room in due and (room, win) not in answered])}
     luck, tried, asked = np.random.default_rng(seed), archive.steps.tries_in, []
 
     def task(room, most):
         saves = luck.permutation(by_room[room]).tolist()
-        holds = functools.cache(lambda i: hoard.bits_held(archive.holdings[i], archive.hoard_list))
-        lacking = {win: some for win in to_lend[room] if (some := [i for i in saves if win not in holds(i)][:SAVES])}
-        lacking = dict(list(lacking.items())[:most])
+        lacking = {win: [i for i in saves if win not in holds[i]][:SAVES] for win in to_lend[room][:most]}
         starts = {i: dreams.Start(None, bytes(archive.state(i)), archive.positions[i], settings, archive.anchors) for i in {i for some in lacking.values() for i in some}}
         return room, [(win, [starts[i] for i in some]) for win, some in lacking.items()]
 
@@ -55,9 +49,8 @@ def take_turn(archive, before, frames_a_try, left, settings, seed, map_, known, 
         batch = []
         while waiting and len(batch) < weak.AT_ONCE and left >= price:
             room, its = task(waiting.pop(0), int(left // price))
-            if its:
-                batch.append((room, its))
-                left -= price * len(its)
+            batch.append((room, its))
+            left -= price * len(its)
         for (room, its), (found, frames) in zip(batch, map_(functools.partial(ask, known(), frozenset(tried), seed), batch)):
             left += price * len(its) - frames
             asked.append(Lending(room, tried[room], tuple(win for win, _ in its), found, frames))

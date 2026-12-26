@@ -36,21 +36,20 @@ class Goal(NamedTuple):
         return self.win in wins and not all(any(wins <= theirs for theirs in did) for did in self.done_by)
 
 
-def goals(lendings, archive, known, memory_of):
-    """The Goals these Lendings found. known: what the run's saves say of each byte (weak.Known); memory_of: gives a state's memory."""
+def goals(lendings, archive, memory_of):
+    """The Goals these Lendings found. memory_of: gives a state's memory."""
     found = [(win, lending.room, things) for lending in lendings for win, things, *_ in lending.found]
-    did = who_did({thing for *_, things in found for thing in things}, {win for win, *_ in found}, archive, known, memory_of)
+    did = who_did({thing for *_, things in found for thing in things}, {win for win, *_ in found}, archive, memory_of)
     return tuple(Goal(win, room, things, tuple(did[thing] for thing in things)) for win, room, things in found)
 
 
-def who_did(things, wins, archive, known, memory_of):
-    """{thing: the sets of wins of the live saves that show it, of those who hold one of wins}. Their memory is read only when a thing has happened at all."""
+def who_did(things, wins, archive, memory_of):
+    """{thing: the sets of wins of the live saves that show it, of those who hold one of wins}. Without the win it says nothing of what the win opens."""
     did = {thing: frozenset() for thing in things}
-    happened = [thing for thing in things if thing[0] == "room" or not known.still[thing[1]] & thing[2] or bool(known.value[thing[1]] & thing[2]) == bool(thing[3])]
-    for i in np.flatnonzero(archive.active.view()).tolist() if happened else ():
+    for i in np.flatnonzero(archive.active.view()).tolist() if things else ():
         theirs = hoard.bits_held(archive.holdings[i], archive.hoard_list)
         if not wins.isdisjoint(theirs):
-            did |= {thing: did[thing] | {theirs} for thing in happened if theirs not in did[thing] and shows(archive, i, thing, memory_of)}
+            did |= {thing: did[thing] | {theirs} for thing in things if theirs not in did[thing] and shows(archive, i, thing, memory_of)}
     return did
 
 
