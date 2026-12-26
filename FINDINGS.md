@@ -14956,3 +14956,8 @@ Read: the whole Rust program on main but translate/. **Nothing found that loses 
 - No save with both kills in 500M and some 480M frames. "Nearest first" sends those with under 10 energy and no missiles; from 250M on they stood two rooms before Kraid's, 23,806 tries, three of four died.
 - Rooms first dreamt and then entered are no sign: plain play from the same start finds as many new rooms (545 to 559 and 555, against 544 to 559 and 554).
 
+## One dream for everything: half of it holds. Lending what lasts names the statues and the 10-missile door every time; guessing values for what just moved names neither boss nor barrier (noted Dec 26, 16:45; tag: exam, 4 dice, marks before; same saves as the rehearsals; ~/metroid-work/one-dream)
+- Not passed: 2 of 5 known answers in each dice, 4 of 5 in 3 dice was asked. Statues and door 4 of 4, Kraid, Ridley and the first barrier 0 of 4.
+- Lending what lasts named no way in any of 32 plays of ordinary rooms. Beside the right ways stood 7 to 12 wrong or partial ones at the statues and 4 to 13 at the door, most of them marks, not rooms. 6M frames a room, 12M at the door.
+- The bosses' zeros say little about the idea: value 1 put in by hand kills at 121 of 359 hits, but the frozen rule counted each miss as a loss, and the right value was drawn at 11 of 230 and 1 of 88 hits. A looser rule named 3 to 10 false bytes a room. All false names in ordinary rooms (1 to 5 a dice) came from this half.
+- So: what lasts is lent, everything at once and then taken apart; numbers that move keep a way of their own (set a falling one to 1, or follow what moved: "Ways to dream", above).
