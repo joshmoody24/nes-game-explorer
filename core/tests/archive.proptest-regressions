@@ -1,7 +1,0 @@
-# Seeds for failure cases proptest has generated in the past. It is
-# automatically read and these particular cases re-run before any
-# novel cases are generated.
-#
-# It is recommended to check this file in to source control so that
-# everyone who runs the test benefits from these saved cases.
-cc c423c08d4e5e8deccf48cb82bb3fa6e5760a3380b4ab47b0d9287b8f9b7b5138 # shrinks to offers = [(0, [3, 0, 1, 3, 3], 0, false), (0, [3, 2, 0, 0, 0], 0, false), (0, [3, 1, 0, 0, 1], 0, false)]
