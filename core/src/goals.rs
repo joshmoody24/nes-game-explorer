@@ -3,16 +3,17 @@
 #![forbid(unsafe_code)]
 use std::collections::{BTreeMap, BTreeSet};
 
-use rustc_hash::{FxHashMap, FxHashSet};
+use rustc_hash::FxHashMap;
 
 use crate::counts::{Hoard, Kind};
 use crate::dreams::{Win, A_PIECE};
 use crate::lend::{takes, Lending, Thing, A_LOOK};
 use crate::log::Id;
 use crate::place::Point;
+use crate::roads::Roads;
 use crate::world::World;
 
-/// Saves with their steps to go and their weights
+/// Saves with the tries they are away and their weights
 type Party = Vec<(Id, u64, u64)>;
 
 /// The dreams that came to a room.
@@ -22,6 +23,8 @@ pub struct Dreamt {
     from: BTreeSet<Point>,
     /// What each took
     took: Vec<Vec<Thing>>,
+    /// Since it is sure: what came of the tries of those who lack the same for it
+    roads: BTreeMap<BTreeSet<Thing>, Roads>,
 }
 
 impl Dreamt {
@@ -32,6 +35,10 @@ impl Dreamt {
 
     pub fn takes(&self) -> Vec<Thing> {
         takes(&self.took)
+    }
+
+    fn lacked(&self, hoard: &Hoard, held: &[u8]) -> BTreeSet<Thing> {
+        self.takes().into_iter().filter(|thing| !thing.is_in(value(hoard, held, thing.byte))).collect()
     }
 }
 
@@ -57,6 +64,14 @@ fn open_ends(world: &World) -> impl Iterator<Item = (Point, &Dreamt)> {
 /// Of which it is known what they take: dreams that come there again tell nothing new.
 pub fn sure_ends(world: &World) -> impl Iterator<Item = (Point, &Dreamt)> {
     open_ends(world).filter(|(_, dreamt)| dreamt.is_sure())
+}
+
+/// A try from a save of this room came to these.
+pub fn tried(world: &mut World, held: &[u8], from: u32, came: &[u32]) {
+    let World { ends, rooms, archive, .. } = world;
+    for (_, end) in ends.iter_mut().filter(|(room, end)| !rooms.contains_key(*room) && end.is_sure()) {
+        end.roads.entry(end.lacked(&archive.hoard, held)).or_default().tried(from, came.iter().copied());
+    }
 }
 
 /// Each end as the run tells of it.
@@ -124,25 +139,25 @@ pub fn to_ask(world: &World, frames: u64) -> Vec<(Point, bool)> {
     asked
 }
 
-/// How many roads lie between a room and the nearest of these, for the rooms with a way.
-fn steps_to(rooms: &[u32], roads: &FxHashSet<(u32, u32)>) -> FxHashMap<u32, u64> {
-    let mut before: FxHashMap<u32, Vec<u32>> = FxHashMap::default();
-    roads.iter().for_each(|&(from, to)| before.entry(to).or_default().push(from));
-    let (mut steps, mut ring) = (rooms.iter().map(|&room| (room, 0)).collect::<FxHashMap<_, _>>(), rooms.to_vec());
-    for step in 1.. {
-        let next = ring.iter().flat_map(|here| before.get(here).into_iter().flatten()).copied();
-        ring = next.collect::<BTreeSet<_>>().into_iter().filter(|there| !steps.contains_key(there)).collect();
-        steps.extend(ring.iter().map(|&there| (there, step)));
-        if ring.is_empty() {
-            break;
-        }
-    }
-    steps
-}
-
 /// The rooms to go to for who lacks these for an end.
 fn next_rooms(world: &World, end: &Dreamt, lacked: &BTreeSet<Thing>) -> BTreeSet<Point> {
     if lacked.is_empty() { end.from.clone() } else { lacked.iter().flat_map(|thing| world.gained_in(thing).into_keys()).collect() }
+}
+
+/// Who goes toward an end, by what they lack for it: how many tries each is away from where that is won, or from the end itself. Who lacks more than
+/// another stays.
+pub fn crowds(world: &World, end: &Dreamt) -> BTreeMap<BTreeSet<Thing>, Vec<(Id, u64)>> {
+    let mut crowds: BTreeMap<BTreeSet<Thing>, Vec<(Id, u32)>> = BTreeMap::new();
+    for (id, save) in world.archive.saves() {
+        let Some(&room) = save.place.room().and_then(|room| world.rooms.get(&room)) else { continue };
+        crowds.entry(end.lacked(&world.archive.hoard, &save.visit.held)).or_default().push((id, room));
+    }
+    let goes = |lacked: &BTreeSet<Thing>| !crowds.keys().any(|less| less.len() < lacked.len() && less.is_subset(lacked));
+    crowds.iter().filter(|(lacked, _)| goes(lacked)).map(|(lacked, saves)| {
+        let rooms: Vec<u32> = next_rooms(world, end, lacked).iter().filter_map(|room| world.rooms.get(room)).copied().collect();
+        let far = world.roads.tries_to(&rooms, end.roads.get(lacked).unwrap_or(&Roads::default()));
+        (lacked.clone(), saves.iter().filter_map(|&(id, room)| Some((id, *far.get(&room)?))).collect())
+    }).collect()
 }
 
 /// Turns toward each end, for the saves that go. The nearest first, among equals the stronger. weights: the crowd's, in the archive's order.
@@ -150,29 +165,19 @@ pub fn parties(world: &World, weights: &[u64]) -> Vec<Vec<(Id, u64)>> {
     let hoard = &world.archive.hoard;
     let supplies = hoard.of(Kind::Proven).map(|k| (k, f64::from(world.archive.saves().map(|(_, save)| save.visit.held[k]).max().unwrap_or(0).max(1)))).collect::<Vec<_>>();
     let strength = |held: &[u8]| supplies.iter().map(|&(k, most)| f64::from(held[k]) / most).sum::<f64>();
-    sure_ends(world).map(|(_, end)| {
-        let takes = end.takes();
-        let mut groups: BTreeMap<BTreeSet<Thing>, Vec<(Id, u32, u64)>> = BTreeMap::new();
-        for ((id, save), &weight) in world.archive.saves().zip(weights) {
-            let Some(&room) = save.place.room().and_then(|room| world.rooms.get(&room)) else { continue };
-            let lacked = takes.iter().filter(|thing| !thing.is_in(value(hoard, &save.visit.held, thing.byte))).copied().collect();
-            groups.entry(lacked).or_default().push((id, room, ((weight as f64 * strength(&save.visit.held)) as u64).max(1)));
-        }
-        let goes = |lacked: &BTreeSet<Thing>| !groups.keys().any(|less| less.len() < lacked.len() && less.is_subset(lacked));
-        groups.iter().filter(|(lacked, _)| goes(lacked)).flat_map(|(lacked, saves)| {
-            let rooms: Vec<u32> = next_rooms(world, end, lacked).iter().filter_map(|room| world.rooms.get(room)).copied().collect();
-            let steps = steps_to(&rooms, &world.roads);
-            nearest_first(saves.iter().filter_map(|&(id, room, weight)| Some((id, *steps.get(&room)?, weight))).collect())
-        }).collect()
-    }).filter(|party: &Vec<_>| !party.is_empty()).collect()
+    let weights: FxHashMap<Id, u64> = world.archive.saves().zip(weights).map(|((id, save), &weight)| (id, ((weight as f64 * strength(&save.visit.held)) as u64).max(1))).collect();
+    let party = |(_, end): (Point, &Dreamt)| crowds(world, end).into_values().flat_map(|saves| {
+        nearest_first(saves.into_iter().map(|(id, tries)| (id, tries, weights[&id])).collect())
+    }).collect();
+    sure_ends(world).map(party).filter(|party: &Vec<_>| !party.is_empty()).collect()
 }
 
 /// The nearest get a share, the next nearest half of that, then a third: the nearest may stand before a wall.
 fn nearest_first(party: Party) -> Vec<(Id, u64)> {
     let mut rings: BTreeMap<u64, u64> = BTreeMap::new();
-    party.iter().for_each(|&(_, steps, weight)| *rings.entry(steps).or_default() += weight);
-    let share: BTreeMap<u64, f64> = rings.into_iter().zip(1..).map(|((steps, sum), ring)| (steps, (1u64 << 40) as f64 / (sum as f64 * f64::from(ring)))).collect();
-    party.into_iter().map(|(id, steps, weight)| (id, ((weight as f64 * share[&steps]) as u64).max(1))).collect()
+    party.iter().for_each(|&(_, tries, weight)| *rings.entry(tries).or_default() += weight);
+    let share: BTreeMap<u64, f64> = rings.into_iter().zip(1..).map(|((tries, sum), ring)| (tries, (1u64 << 40) as f64 / (sum as f64 * f64::from(ring)))).collect();
+    party.into_iter().map(|(id, tries, weight)| (id, ((weight as f64 * share[&tries]) as u64).max(1))).collect()
 }
 
 #[cfg(test)]
@@ -183,6 +188,7 @@ mod tests {
     use crate::dreams::Boss;
     use crate::keep::Visit;
     use crate::lend::End;
+    use crate::log::{Arrival, Record, Tried};
     use crate::place::Place;
 
     const HIS: Thing = Thing { byte: 0, bits: 1, least: 1 };
@@ -201,7 +207,7 @@ mod tests {
         world.archive.rehoard(Hoard(hoard), Vec::new());
         world.bosses = vec![Boss { room: HIS_ROOM, health: 9, death: vec![(0, 1, 1)] }, Boss { room: HER_ROOM, health: 9, death: vec![(1, 2, 2)] }];
         world.rooms = FxHashMap::from_iter([(START, 0), (STATUES, 1), (HIS_ROOM, 2), (HER_ROOM, 3)]);
-        world.roads = FxHashSet::from_iter([(0, 1), (0, 2), (0, 3)]);
+        world.roads.tried(0, [0, 1, 2, 3]);
         for (id, memory) in (1..).zip(saves) {
             let place = Place::Scroll { room: START, cell: [id as i64, 0], health: None };
             let visit = Visit { held: world.archive.hoard.held(memory), length: 1 };
@@ -240,6 +246,19 @@ mod tests {
         assert_eq!(goers_of(&[[1, 0, 0], [0, 2, 0], [0, 0, 0]]), BTreeSet::from([1, 2]));
         assert_eq!(goers_of(&[[1, 0, 0], [0, 2, 0], [1, 2, 0]]), BTreeSet::from([3]), "one holds all: a second needn't fetch");
         assert_eq!(goers_of(&[[0, 0, 0]]), BTreeSet::from([1]));
+    }
+
+    #[test]
+    fn a_crowds_vain_tries_lengthen_the_way_for_itself_alone() {
+        let mut world = world(&[[1, 0, 0], [0, 2, 0]]);
+        dream(&mut world, &[HIS, HERS], 3);
+        let far = |world: &World| crowds(world, &world.ends[&BEHIND]).into_values().map(|saves| saves[0].1).collect::<Vec<_>>();
+        assert_eq!(far(&world), [1, 1]);
+        for _ in 0..99 {
+            let vain = Tried { held: world.archive.hoard.held(&[1, 0, 0]), came: vec![Arrival { room: 0, levels: Vec::new() }], ..Tried::default() };
+            world.take(Id(0), Record::Tried(vain), None).unwrap();
+        }
+        assert_eq!(far(&world), [100, 199], "she who lacks his kill knows only what everybody's tries cost");
     }
 
     #[test]
@@ -282,13 +301,6 @@ mod tests {
     fn a_kill_is_held_whatever_its_byte_is_taken_for() {
         let hoard = |mask, kind| Hoard(vec![Entry { byte: 0, mask, kind }]);
         assert_eq!([value(&hoard(1, Kind::Unsure), &[1], 0), value(&hoard(255, Kind::Supply), &[129], 0), value(&hoard(1, Kind::Item), &[1], 1)], [1, 129, 0]);
-    }
-
-    #[test]
-    fn steps_follow_the_roads_one_way() {
-        let roads = FxHashSet::from_iter([(0, 1), (1, 2), (0, 2), (2, 3), (2, 1)]);
-        assert_eq!(steps_to(&[2], &roads), FxHashMap::from_iter([(2, 0), (1, 1), (0, 1)]));
-        assert_eq!(steps_to(&[1, 3], &roads), FxHashMap::from_iter([(1, 0), (3, 0), (2, 1), (0, 1)]));
     }
 
     #[test]

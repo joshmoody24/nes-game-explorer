@@ -244,6 +244,13 @@ impl Run {
     }
 }
 
+/// A save to try from.
+struct Chosen {
+    id: Id,
+    held: Held,
+    for_a_goal: bool,
+}
+
 /// What a round's threads work with.
 struct Round {
     run: Arc<RwLock<Run>>,
@@ -260,34 +267,35 @@ impl Round {
     }
 
     /// Choice and archive under one lock at a time: the choice is made, then the save is read from the file.
-    fn start(&self, player: &mut Player) -> Result<Option<(Id, bool, Start)>> {
+    fn start(&self, player: &mut Player) -> Result<Option<(Chosen, Start)>> {
         let run = self.run.read().expect("a thread died");
         if self.is_over(&run) {
             return Ok(None);
         }
         let (id, for_a_goal) = self.choice.lock().expect("a thread died").pick(&run.world, &mut player.dice);
         let save = run.world.save(id)?;
+        let chosen = Chosen { id, held: save.visit.held.clone(), for_a_goal };
         let mut start = Start { place: save.place, position: save.position, style: Some(save.style.clone()), length: save.visit.length, state: Vec::new() };
         let anchors = &run.world.anchors[player.anchors..];
         player.experience.anchors.extend(anchors.iter().copied());
         player.anchors += anchors.len();
         drop(run);
         start.state = player.state(&self.log, id)?;
-        Ok(Some((id, for_a_goal, start)))
+        Ok(Some((chosen, start)))
     }
 
     fn play(&self, player: &mut Player) -> Result<()> {
         player.experience.new_round();
-        while let Some((id, for_a_goal, start)) = self.start(player)? {
+        while let Some((chosen, start)) = self.start(player)? {
             let known = |place: &_| self.run.read().expect("a thread died").world.archive.visits(place);
             let segment = explore(&mut player.console, &self.rules, known, &mut player.experience, &self.learned, &start, &mut player.dice)?;
-            self.take(player, (id, for_a_goal), &start, segment)?;
+            self.take(player, chosen, &start, segment)?;
         }
         Ok(())
     }
 
     /// The file gets only what the archive keeps: asked before the work of packing, and again when nobody else can add.
-    fn take(&self, player: &mut Player, (start_id, for_a_goal): (Id, bool), start: &Start, segment: Segment) -> Result<()> {
+    fn take(&self, player: &mut Player, chosen: Chosen, start: &Start, segment: Segment) -> Result<()> {
         let Segment { finds, frames, died, style, anchors, acquired, in_play, reached, came, presses } = segment;
         let wanted: Vec<(SaveRecord, Vec<u8>)> = {
             let archive = &self.run.read().expect("a thread died").world.archive;
@@ -295,11 +303,11 @@ impl Round {
                 let visit = Visit { held, length };
                 archive.wants(&place, &visit).then(|| {
                     let presses = presses[..(length - start.length) as usize].to_vec();
-                    (SaveRecord { parent: start_id, presses, length, place, position, look, held: visit.held, style: style.clone(), state: Packed::default() }, state)
+                    (SaveRecord { parent: chosen.id, presses, length, place, position, look, held: visit.held, style: style.clone(), state: Packed::default() }, state)
                 })
             }).collect()
         };
-        let key = if wanted.is_empty() { None } else { self.log.key(start_id)? };
+        let key = if wanted.is_empty() { None } else { self.log.key(chosen.id)? };
         let before = if wanted.is_empty() { Vec::new() } else { player.console.whole_memory(&start.state) };
         let packed = wanted.into_iter().map(|(record, state)| {
             Ok((SaveRecord { state: player.packer.pack(&self.log, key, &state)?, ..record }, player.console.whole_memory(&state)))
@@ -311,7 +319,7 @@ impl Round {
             }
         }
         let (new_rooms, came) = run.world.numbered(came);
-        run.note(Record::Tried(Tried { start: start_id, for_a_goal, frames, died, anchors, acquired, in_play, reached, new_rooms, came }))?;
+        run.note(Record::Tried(Tried { start: chosen.id, held: chosen.held, for_a_goal: chosen.for_a_goal, frames, died, anchors, acquired, in_play, reached, new_rooms, came }))?;
         if run.said.elapsed() > Duration::from_secs(60) {
             run.said = Instant::now();
             println!("{}", run.line());

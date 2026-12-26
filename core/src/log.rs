@@ -49,6 +49,8 @@ pub struct Packed {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Tried {
     pub start: Id,
+    /// What the start held: a better save may have taken its place since
+    pub held: Held,
     /// Its start was drawn from those who go toward a goal
     pub for_a_goal: bool,
     pub frames: u64,
@@ -117,7 +119,7 @@ pub struct Began {
 
 /// Raised with every change to what the records hold or mean (a test below holds what they hold): a program goes on only with files it would have written.
 /// So Began stays the first kind of Record, and its format the first thing in it.
-pub const FORMAT: u32 = 3;
+pub const FORMAT: u32 = 4;
 
 fn unpacked(bytes: &[u8]) -> Result<Record> {
     if let Ok(((0, format), _)) = postcard::take_from_bytes::<(u32, u32)>(bytes) {
@@ -379,7 +381,7 @@ mod tests {
             save(Place::Beaten, None),
             save(Place::Scroll { room: [19, 20], cell: [21, 22], health: Some((23, 24)) }, Some(Id(25))),
             Record::Tried(Tried {
-                start: Id(26), for_a_goal: true, frames: 27, died: true, anchors: vec![(28, None), (29, Some([30, 31]))], acquired: vec![(32, 33)], in_play: vec![34],
+                start: Id(26), held: vec![67], for_a_goal: true, frames: 27, died: true, anchors: vec![(28, None), (29, Some([30, 31]))], acquired: vec![(32, 33)], in_play: vec![34],
                 reached: vec!["reached".into()], new_rooms: vec![[35, 36]], came: vec![Arrival { room: 37, levels: vec![38, 39] }],
             }),
             Record::Hoard { hoard: Hoard((40..).zip(kinds).map(|(byte, kind)| Entry { byte, mask: 44, kind }).collect()), held: Some(vec![vec![45, 46]]), evidence: evidence.clone() },
@@ -390,7 +392,7 @@ mod tests {
                 ends: vec![End { room: [62, 63], took: vec![Thing { byte: 64, bits: 65, least: 66 }] }],
             }]),
         ];
-        assert_eq!(sum(&postcard::to_stdvec(&records).unwrap()), 2055767506, "records changed, so files from before can't be read: raise FORMAT, and then put this number here");
+        assert_eq!(sum(&postcard::to_stdvec(&records).unwrap()), 2824496592, "records changed, so files from before can't be read: raise FORMAT, and then put this number here");
     }
 
     #[test]

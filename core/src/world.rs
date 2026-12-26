@@ -3,16 +3,17 @@
 use std::collections::BTreeMap;
 
 use anyhow::{ensure, Context, Result};
-use rustc_hash::{FxHashMap, FxHashSet};
+use rustc_hash::FxHashMap;
 
 use crate::archive::{Archive, Save};
 use crate::counts::{learned, new_items, Hoard, Pickups, Tally};
 use crate::dreams::{bosses, Boss, Dream, Known};
-use crate::goals::{dreamt, Ends};
+use crate::goals::{self, Ends};
 use crate::lend::{Lending, Thing};
 use crate::keep::Visit;
 use crate::log::{Arrival, Id, Learnt, Record, SaveRecord};
 use crate::place::{within_a_screen, Anchors, Place, Point};
+use crate::roads::Roads;
 use crate::supplies::Evidence;
 
 const LEARN_EVERY: u64 = 1_000_000; // frames between looks at what is worth holding, at least
@@ -59,8 +60,8 @@ pub struct World {
     pub bosses: Vec<Boss>,
     pub lendings: Vec<Lending>,
     pub ends: Ends,
-    /// From the room where a try began to each it came to, kept there or not: where the crowd has long been, nothing new is kept. By their numbers in rooms
-    pub roads: FxHashSet<(u32, u32)>,
+    /// By every try, whether or not a save was kept where it came to: where the crowd has long been, nothing new is
+    pub roads: Roads,
     /// By byte and mask: how much of it kept saves gained on the way from the save they came from, and in which room they then stood
     pub gained: FxHashMap<(u32, u8), BTreeMap<Point, u64>>,
     named: FxHashMap<(Point, usize), Named>,
@@ -94,7 +95,7 @@ impl World {
             bosses: Vec::new(),
             lendings: Vec::new(),
             ends: Ends::default(),
-            roads: FxHashSet::default(),
+            roads: Roads::default(),
             gained: FxHashMap::default(),
             named: FxHashMap::default(),
             anchors: Vec::new(),
@@ -122,9 +123,7 @@ impl World {
                 self.tries += 1;
                 self.tries_for_goals += u64::from(tried.for_a_goal);
                 self.rooms.extend((self.rooms.len() as u32..).zip(tried.new_rooms).map(|(number, room)| (room, number)));
-                if let Some((from, others)) = tried.came.split_first() {
-                    self.roads.extend(others.iter().map(|to| (from.room, to.room)));
-                }
+                self.count_ways(&tried.held, &tried.came);
                 self.archive.tried(tried.start, tried.frames);
                 tried.anchors.into_iter().for_each(|(look, origin)| self.anchor(look, origin));
                 tried.reached.into_iter().for_each(|name| { self.reached.entry(name).or_insert(self.frames); });
@@ -155,7 +154,7 @@ impl World {
                 let frames: u64 = lendings.iter().map(|lending| lending.frames).sum();
                 self.frames += frames;
                 self.dreamt += frames;
-                lendings.iter().for_each(|lending| dreamt(&mut self.ends, lending));
+                lendings.iter().for_each(|lending| goals::dreamt(&mut self.ends, lending));
                 self.lendings.extend(lendings);
             }
             Record::Learnt(Learnt { tally, pickups, evidence, dreams, made }) => {
@@ -221,6 +220,14 @@ impl World {
                 named.see(before, now);
                 self.learn_now |= !named.is_health();
             }
+        }
+    }
+
+    fn count_ways(&mut self, held: &[u8], came: &[Arrival]) {
+        let came: Vec<u32> = came.iter().map(|arrival| arrival.room).collect();
+        if let Some(&from) = came.first() {
+            self.roads.tried(from, came.iter().copied());
+            goals::tried(self, held, from, &came);
         }
     }
 
@@ -291,13 +298,13 @@ mod tests {
     #[test]
     fn a_try_that_kept_nothing_shows_the_ways_from_its_start() {
         let mut world = World::new(vec![0; 4], &[], 1000);
-        let mut tried = |new_rooms: Vec<Point>, came: &[u32]| {
+        let mut far = |new_rooms: Vec<Point>, came: &[u32]| {
             let came = came.iter().map(|&room| Arrival { room, levels: Vec::new() }).collect();
             world.take(Id(0), Record::Tried(crate::log::Tried { new_rooms, came, ..Default::default() }), None).unwrap();
-            world.roads.clone()
+            [1, 2].map(|room| world.roads.tries_to(&[room], &Roads::default()).remove(&(room - 1)))
         };
-        assert!(tried(vec![[0, 0]], &[0]).is_empty() && tried(Vec::new(), &[]).is_empty());
-        assert_eq!(tried(vec![[1, 0], [2, 0]], &[0, 1, 2]), FxHashSet::from_iter([(0, 1), (0, 2)]), "nobody knows whether the second leads to the third");
+        assert_eq!([far(vec![[0, 0]], &[0]), far(Vec::new(), &[])], [[None; 2]; 2]);
+        assert_eq!(far(vec![[1, 0], [2, 0]], &[0, 1, 2]), [Some(2), None], "nobody knows whether the second leads to the third");
     }
 
     #[test]
