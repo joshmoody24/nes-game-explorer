@@ -173,17 +173,31 @@ fn a_run_killed_anywhere_goes_on_as_it_was() {
 }
 
 #[test]
+fn a_try_counts_though_its_own_find_replaced_its_start() {
+    let path = new_run("counted");
+    let world = go_on(&path, &game(), &limits(1_500_000, 1)).unwrap();
+    assert_eq!(world.archive.played.values().sum::<u64>(), world.frames - world.dreamt);
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
 fn a_tries_record_tells_every_room_it_came_to_and_what_it_held() {
     let path = new_run("came");
     let world = go_on(&path, &game(), &limits(3_000_000, 4)).unwrap();
     let (log, console) = (Reader::open(&path).unwrap(), game().console().unwrap());
     let mut packer = Packer::new(&log.began().unwrap().first).unwrap();
     let mut hoard = Hoard::default();
-    let (mut rooms, mut found) = (Vec::new(), Vec::new());
+    let (mut rooms, mut kept) = (Vec::new(), Vec::new());
+    let mut last: Option<(Id, Vec<Point>)> = None; // the try whose saves come next: its start, and the rooms it came to
     let (mut told_levels, mut not_kept) = (0, 0);
     log.replay(|_, record| {
         match record {
-            Record::Save(save) => found.push(save),
+            Record::Save(save) => if let Some((start, came)) = &last {
+                assert_eq!(save.parent, *start);
+                let room = save.place.room();
+                assert!(room.is_none_or(|room| came.contains(&room)));
+                kept.extend(room);
+            },
             Record::Hoard { hoard: learned, held, .. } => if held.is_some() { hoard = learned },
             Record::Tried(tried) => {
                 rooms.extend(tried.new_rooms);
@@ -195,9 +209,10 @@ fn a_tries_record_tells_every_room_it_came_to_and_what_it_held() {
                 let memory = console.whole_memory(&packer.unpack(&log, &start.state)?);
                 assert_eq!(tried.came[0].levels, hoard.levels(&hoard.held(&memory)));
                 told_levels += tried.came[0].levels.len();
-                let kept: Vec<Point> = found.drain(..).filter(|save| save.parent == tried.start).filter_map(|save| save.place.room()).collect();
-                assert!(kept.iter().all(|room| came.contains(room)));
-                not_kept += came[1..].iter().filter(|room| !kept.contains(room)).count();
+                if let Some((_, came)) = last.replace((tried.start, came)) {
+                    not_kept += came[1..].iter().filter(|room| !kept.contains(room)).count();
+                }
+                kept.clear();
             }
             _ => {}
         }

@@ -163,6 +163,7 @@ impl World {
         self.known.see(&now);
         if let Some(room) = place.room().filter(|_| parent != Id(0)) {
             self.tally.count(&before, &now, room);
+            self.learn_now |= self.pickups.rose(&before, &now) && new_items(&self.tally, &self.pickups, &self.bosses, &self.archive.hoard);
         }
         if let (Some(Place::Scroll { room: from, health: Some((was, before)), .. }), Place::Scroll { room, health: Some((byte, now)), .. }) = (came_from, place) {
             if (from, was) == (room, byte) {
@@ -207,6 +208,7 @@ impl World {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::log::Tried;
 
     fn named(readings: &[u8]) -> Named {
         let mut named = Named::default();
@@ -224,6 +226,24 @@ mod tests {
         assert!(!named(&clock).is_health());
         let wandering: Vec<u8> = (0..40).flat_map(|k| [90 - k, 70 - k, 80 - k]).collect();
         assert!(!named(&wandering).is_health());
+    }
+
+    #[test]
+    fn a_new_item_is_learned_with_the_first_save_that_holds_it() {
+        const SAVES: u64 = 200;
+        let mut world = World::new(vec![0; 4], &[], 1000);
+        let save = |world: &mut World, id: u64, held: u8| {
+            let record = SaveRecord {
+                parent: Id(1), presses: Vec::new(), length: 1, place: Place::Scroll { room: [0, 0], cell: [id as i64, 0], health: None },
+                position: [0, 0], look: 0, held: Vec::new(), style: Vec::new(), state: Default::default(),
+            };
+            world.take(Id(id), Record::Save(record), Some(Memories { before: vec![0; 4], now: vec![0, held, 0, 0] })).unwrap();
+        };
+        (1..SAVES).for_each(|id| save(&mut world, id, 0));
+        world.take(Id(SAVES), Record::Tried(Tried { acquired: vec![(1, 1)], ..Tried::default() }), None).unwrap();
+        assert!(!world.learn_now, "nobody holds it yet");
+        save(&mut world, SAVES + 1, 1);
+        assert!(world.learn_now);
     }
 
     #[test]

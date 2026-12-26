@@ -297,13 +297,15 @@ impl Round {
             Ok((SaveRecord { state: player.packer.pack(&self.log, key, &state)?, ..record }, player.console.whole_memory(&state)))
         }).collect::<Result<Vec<_>>>()?;
         let mut run = self.run.write().expect("a thread died");
+        // Before its saves: one that replaces the start takes over the start's tries, this one among them.
+        let (new_rooms, came) = run.world.numbered(came);
+        run.take(Record::Tried(Tried { start: start_id, frames, anchors, acquired, in_play, new_rooms, came }), None)?;
         for (record, now) in packed {
             if run.world.archive.wants(&record.place, &Visit { held: record.held.clone(), length: record.length }) {
                 run.take(Record::Save(record), Some(Memories { before: before.clone(), now }))?;
             }
         }
-        let (new_rooms, came) = run.world.numbered(came);
-        run.note(Record::Tried(Tried { start: start_id, frames, anchors, acquired, in_play, new_rooms, came }))?;
+        run.log.flush()?;
         if run.said.elapsed() > Duration::from_secs(60) {
             run.said = Instant::now();
             println!("{}", run.line());
