@@ -10,6 +10,13 @@ move to the bottom with the date.
 
 Each moved code without changing how a run plays or what it keeps. Josh needn't approve them beforehand; they stay here until he has seen them.
 
+- **Dec 25: dreaming the bosses weak is on main, switched off (`--dream`).** It is the form that, told nothing, dreamt and killed both of Metroid's bosses in one run from power-on (one seed, W2; FINDINGS "Both bosses dreamt and then killed").
+  - *What it does:* before a chunk the run takes throwaway copies of saves in rooms it has played in a lot, sets bytes low and presses random buttons. If something then changes for good that never changed before, that byte is probably a boss's health. From then on the run keeps saves in that room by how low the byte is, so whoever hurt the boss isn't thrown out.
+  - *Off by default:* without it runs play and keep the same (refA, refB). Start reading: `weak.py` (how it asks), `dreamt.py` (what the run makes of the answer).
+  - *What it costs when on:* dreams take up to half as many frames as play, on top of it. Earlier runs held about 2.4 times the live saves and peaked at 5 GB where plain ones took 2.5.
+  - *refC, a new fixed run:* our little game with dreams, 8M frames, always the same result. It joins refA and refB in every check, and it is what the Rust program will have to match. In it only the second boss is named, so rules for two bosses hang on the unit tests.
+  - *Mended in review:* a trial of `--dream` from a run that never dreamt would have played without a single dream and said "doesn't help"; now it is refused. Use `fork.py`. And once saves are kept by a boss's health, the run can't go on without `--dream`.
+  - *Left open:* IDEAS, "Open on dreaming the bosses".
 - **Dec 25: first tidying: the explorer no longer reaches into its own tools, and three dead things are gone.** Runs play the same (refA, refB).
   - *Borders:* the code that asks a stored run, and needs the tools for it, sat inside `dreams.py` and `edges.py`, which every run loads. It is now `stored_dreams.py`: `python stored_dreams.py wall ...` was `python dreams.py ...`, and `rooms` was `python edges.py ...`. The test for borders now follows imports all the way.
   - *Deleted:* `ratchets.py`, which nobody ever held a change against; the last line of `wall.py`, "THE WALL: ...", which was wrong too often (its counts stay, and which link of the chain looks broken); the option `--steps-per-segment`, which no run ever changed.
