@@ -16,8 +16,8 @@ const TOWARD_GOALS: f64 = 0.5; // of the tries while there are goals: with run::
 pub struct Choice {
     crowd: Drawn,
     left: usize,
-    /// Who goes toward a goal: by room, by party
-    toward: Vec<Vec<Drawn>>,
+    /// Who goes toward a goal, by its room
+    toward: Vec<Drawn>,
 }
 
 #[derive(Default)]
@@ -46,7 +46,7 @@ impl Choice {
                 self.weigh(world);
             }
             self.left -= 1;
-            let party = (!self.toward.is_empty() && dice.chance(TOWARD_GOALS)).then(|| any(any(&self.toward, dice), dice));
+            let party = (!self.toward.is_empty() && dice.chance(TOWARD_GOALS)).then(|| &self.toward[dice.below(self.toward.len() as u64) as usize]);
             let id = party.unwrap_or(&self.crowd).pick(dice);
             if archive.get(id).is_some() {
                 return id;
@@ -57,14 +57,10 @@ impl Choice {
 
     fn weigh(&mut self, world: &World) {
         let weights = weights(&world.archive);
-        self.toward = parties(world, &weights).into_iter().map(|room| room.into_iter().map(|party| Drawn::of(party.into_iter())).collect()).collect();
+        self.toward = parties(world, &weights).into_iter().map(|room| Drawn::of(room.into_iter())).collect();
         self.crowd = Drawn::of(world.archive.saves().map(|(id, _)| id).zip(weights));
         self.left = REUSE.max(self.crowd.ids.len() / 1000);
     }
-}
-
-fn any<'a, T>(of: &'a [T], dice: &mut Dice) -> &'a T {
-    &of[dice.below(of.len() as u64) as usize]
 }
 
 fn cumulative(weights: Vec<u64>) -> impl Iterator<Item = u64> {

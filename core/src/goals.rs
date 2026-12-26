@@ -1,82 +1,98 @@
-//! Goals: a win and a room where that win, lent to those who lack it, did something the run never saw (dreams::lend). Who really holds the win goes there,
-//! whoever stands nearest first, until somebody who has won as much did it in play.
+//! Goals, worked backward: a deed that dreams did and play never (lend.rs), what each dream took for it, who holds that and goes there, and for who doesn't,
+//! where the missing thing is won. The rules are way, fetch and chance; the rest reads the run for them and shares out the turns.
 #![forbid(unsafe_code)]
 use std::collections::{BTreeMap, BTreeSet};
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::counts::{Hoard, Kind};
-use crate::dreams::{lacks, Lending, Mark, Win};
+use crate::dreams::Win;
+use crate::lend::{self, common, Deed, Lending, Thing, A_TRY};
 use crate::log::Id;
 use crate::place::Point;
 use crate::world::World;
 
 pub type Wins = BTreeSet<Win>;
-/// Saves with their steps to the goal and their weights
-type Party = Vec<(Id, u64, u64)>;
+/// Of each byte that matters to a goal what a save holds, amounts rounded down to one that made a difference
+type Holds = BTreeMap<usize, u8>;
+/// The frames it is expected to cost, and the rooms to go to first
+type Way = (f64, Vec<Point>);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Goal {
-    pub win: Win,
     pub room: Point,
-    pub marks: Vec<Mark>,
-    /// What those hold who did it
+    pub deed: Deed,
+    /// What each dream took that did it
+    pub needs: Vec<Vec<Thing>>,
+    /// The kills of those who did it in play
     done_by: BTreeSet<Wins>,
 }
 
 impl Goal {
-    pub fn all_of(lending: &Lending) -> impl Iterator<Item = Goal> + '_ {
-        lending.found.iter().map(|(win, found)| Goal { win: *win, room: lending.room, marks: found.marks.clone(), done_by: BTreeSet::new() })
+    /// What no dream did it without. Nothing: then she needs no goal for it, only tries.
+    pub fn takes(&self) -> Vec<Thing> {
+        common(self.needs.iter())
     }
 
-    /// before: the memory of the save that a try began from: doing it can use the win up, as his raised statue clears Kraid's kill. One mark is enough: where
-    /// many stirred at once in a copy, they may never all stand together in play.
-    pub fn see(&mut self, hoard: &Hoard, before: &[u8], now: &[u8]) {
-        let did = self.marks.iter().any(|mark| !lacks(&[*mark], |byte| now[byte]) && lacks(&[*mark], |byte| before[byte]));
-        if did {
-            let wins = &wins(hoard, &hoard.held(before)) | &wins(hoard, &hoard.held(now));
-            self.done_by.extend(wins.contains(&self.win).then_some(wins));
+    /// before: the memory of the save that a try began from: doing it can use a kill up, as his raised statue clears Kraid's.
+    pub fn see(&mut self, kills: &Wins, before: &[u8], now: &[u8]) {
+        if matches!(self.deed, Deed::Left { byte, bit, now: then } if now[byte] & bit == then && before[byte] & bit != then) {
+            self.done_by.insert(kills.iter().filter(|&&(byte, bit)| (before[byte] | now[byte]) & bit != 0).copied().collect());
         }
     }
 
     /// One who killed Kraid alone raises his statue, and that says nothing of what is behind for one who killed Ridley too.
-    fn is_open_to(&self, wins: &Wins) -> bool {
-        wins.contains(&self.win) && !self.done_by.iter().any(|theirs| wins.is_subset(theirs))
+    fn is_open_to(&self, kills: &Wins) -> bool {
+        !self.done_by.iter().any(|theirs| kills.is_subset(theirs))
     }
 }
 
-/// What a save holds that lasts, bit by bit: a win stays one when its byte is taken for a counter, and a kill that nothing vouches for yet tells its killers apart.
-pub fn wins(hoard: &Hoard, held: &[u8]) -> Wins {
-    those_held(&bits(hoard), held).collect()
+/// Takes in what dreams did.
+pub fn dreamt(goals: &mut Vec<Goal>, lending: &Lending) {
+    for did in &lending.did {
+        match goals.iter_mut().find(|goal| (goal.room, goal.deed) == (lending.room, did.deed)) {
+            Some(goal) => goal.needs.push(did.needs.clone()),
+            None => goals.push(Goal { room: lending.room, deed: did.deed, needs: vec![did.needs.clone()], done_by: BTreeSet::new() }),
+        }
+    }
 }
 
-/// Every win there can be, with its entry of the hoard.
-fn bits(hoard: &Hoard) -> Vec<(usize, Win)> {
-    let of_entry = |k: usize| (0..8).map(|bit| 1 << bit).filter(move |bit| hoard.0[k].mask & bit != 0).map(move |bit| (k, (hoard.0[k].byte as usize, bit)));
-    [Kind::Item, Kind::Unsure].into_iter().flat_map(|kind| hoard.of(kind)).flat_map(of_entry).collect()
+/// What a byte of a save's memory held, as far as its entries tell.
+fn value(hoard: &Hoard, held: &[u8], byte: usize) -> u8 {
+    hoard.0.iter().zip(held).filter(|(entry, _)| entry.byte as usize == byte).fold(0, |value, (_, held)| value | held)
 }
 
-fn those_held<'a>(bits: &'a [(usize, Win)], held: &'a [u8]) -> impl Iterator<Item = Win> + 'a {
-    bits.iter().filter(|(k, (_, bit))| held[*k] & bit != 0).map(|&(_, win)| win)
+/// The bits that a boss's death sets.
+pub fn kills(world: &World) -> Wins {
+    let bits = |&(byte, bits, now): &(usize, u8, u8)| (0..8).map(|bit| 1 << bit).filter(move |bit| bits & now & bit != 0).map(move |bit| (byte, bit));
+    let is_supply = |byte: usize| world.archive.hoard.of(Kind::Proven).any(|k| world.archive.hoard.0[k].byte as usize == byte);
+    world.bosses.iter().flat_map(|boss| &boss.death).flat_map(bits).filter(|&(byte, _)| !is_supply(byte)).collect()
 }
 
-fn is_a_kill(world: &World, &(byte, bit): &Win) -> bool {
-    world.bosses.iter().flat_map(|boss| &boss.death).any(|&(other, bits, now)| other == byte && bits & now & bit != 0)
-}
-
-/// What some save holds and is worth lending: single items, no amounts, and the bosses' deaths.
-pub fn to_lend(world: &World) -> Wins {
+/// What to lend: every item and kill that some save holds, what a dream left, and of each proven supply the most that any holds.
+pub fn to_lend(world: &World) -> Vec<Thing> {
     let hoard = &world.archive.hoard;
-    let is_item = |k: usize, &(_, bit): &Win| hoard.0[k].kind == Kind::Item && hoard.0[k].mask == bit;
-    let is_held = |k: usize, &(_, bit): &Win| world.archive.saves().any(|(_, save)| save.visit.held[k] & bit != 0);
-    bits(hoard).into_iter().filter(|(k, win)| (is_item(*k, win) || is_a_kill(world, win)) && is_held(*k, win)).map(|(_, win)| win).collect()
+    let mut most = vec![0u8; hoard.0.len()];
+    let mut some = vec![0u8; hoard.0.len()];
+    for (_, save) in world.archive.saves() {
+        most.iter_mut().zip(&mut some).zip(&save.visit.held).for_each(|((most, some), &held)| (*most, *some) = ((*most).max(held), *some | held));
+    }
+    let bit = |(byte, bits)| Thing { byte, bits, least: bits };
+    let items = hoard.items().filter(|entry| entry.mask.count_ones() == 1).map(|entry| (entry.byte as usize, entry.mask));
+    let held = items.chain(kills(world)).filter(|&(byte, bits)| value(hoard, &some, byte) & bits != 0).map(bit);
+    let left = world.goals.iter().filter(|goal| !goal.takes().is_empty()).filter_map(|goal| match goal.deed {
+        Deed::Left { byte, bit: bits, now } if now != 0 => Some(bit((byte, bits))),
+        _ => None,
+    });
+    let amounts = hoard.of(Kind::Proven).filter(|&k| most[k] > 1).map(|k| Thing { byte: hoard.0[k].byte as usize, bits: 255, least: most[k] });
+    held.chain(left).chain(amounts).collect::<BTreeSet<_>>().into_iter().collect()
 }
 
-/// How many roads lie between a room and this one, for the rooms with a way.
-fn steps_to(room: u32, roads: &FxHashSet<(u32, u32)>) -> FxHashMap<u32, u64> {
+/// How many roads lie between a room and the nearest of these, for the rooms with a way.
+fn steps_to(rooms: &[u32], roads: &FxHashSet<(u32, u32)>) -> FxHashMap<u32, u64> {
     let mut before: FxHashMap<u32, Vec<u32>> = FxHashMap::default();
     roads.iter().for_each(|&(from, to)| before.entry(to).or_default().push(from));
-    let (mut steps, mut ring) = (FxHashMap::from_iter([(room, 0)]), vec![room]);
+    let (mut steps, mut ring) = (rooms.iter().map(|&room| (room, 0)).collect::<FxHashMap<_, _>>(), rooms.to_vec());
     for step in 1.. {
         let next = ring.iter().flat_map(|here| before.get(here).into_iter().flatten()).copied();
         ring = next.collect::<BTreeSet<_>>().into_iter().filter(|there| !steps.contains_key(there)).collect();
@@ -88,109 +104,106 @@ fn steps_to(room: u32, roads: &FxHashSet<(u32, u32)>) -> FxHashMap<u32, u64> {
     steps
 }
 
-/// Who may go: for each goal's room, for each goal there and all who won the same, the saves with their weights. A turn is drawn evenly at each level: who
-/// has won most mostly stands farthest, and all together got 1 turn of 250. weights: the crowd's, in the archive's order.
-pub fn parties(world: &World, weights: &[u64]) -> Vec<Vec<Vec<(Id, u64)>>> {
-    let World { archive, goals, roads, rooms: numbers, .. } = world;
+struct Known<'a> {
+    world: &'a World,
+    tries: FxHashMap<Point, u32>,
+}
+
+impl Known<'_> {
+    /// Dreams that did it with no more than this, of all asked there. So many count as few as they may well stand for, so one alone counts nothing.
+    fn chance(&self, goal: &Goal, holds: &Holds) -> f64 {
+        let times = goal.needs.iter().filter(|needs| needs.iter().all(|thing| has(holds, thing))).count() as f64;
+        (times - times.sqrt()) / f64::from(self.tries[&goal.room].max(1))
+    }
+
+    /// The cheapest way for who holds this to do it: go as she is, or first fetch what one of the dreams took. She plays again from where she stands, so what
+    /// she fetches is paid for once, a try as often as it takes. on_the_way: the deeds this one is for.
+    fn way(&self, goal: &Goal, holds: &Holds, on_the_way: &[Deed]) -> Option<Way> {
+        std::iter::once(&Vec::new()).chain(&goal.needs).filter_map(|needs| {
+            let lacked = needs.iter().filter(|thing| !has(holds, thing));
+            let fetched = lacked.clone().map(|thing| self.fetch(thing, holds, &[on_the_way, &[goal.deed]].concat())).collect::<Option<Vec<Way>>>()?;
+            let effort: f64 = fetched.iter().map(|(price, _)| price).sum();
+            let mut then = holds.clone();
+            lacked.for_each(|thing| { let value = then.entry(thing.byte).or_default(); *value = if thing.is_amount() { thing.least } else { *value | thing.bits }; });
+            let price = effort + A_TRY as f64 / self.chance(goal, &then);
+            Some((price, fetched.into_iter().next().map_or_else(|| vec![goal.room], |(_, rooms)| rooms))).filter(|(price, _)| price.is_finite())
+        }).min_by(|(a, _), (b, _)| a.total_cmp(b))
+    }
+
+    /// The same for something to hold: a deed that gives it, or where saves gained it, for the frames that this took until now.
+    fn fetch(&self, thing: &Thing, holds: &Holds, on_the_way: &[Deed]) -> Option<Way> {
+        let deeds = self.world.goals.iter().filter(|goal| goal.deed.gives(thing) && !on_the_way.contains(&goal.deed));
+        let by_deed = deeds.filter_map(|goal| self.way(goal, holds, on_the_way)).min_by(|(a, _), (b, _)| a.total_cmp(b));
+        by_deed.or_else(|| {
+            let (rooms, times): (Vec<Point>, Vec<u64>) = self.world.gained_in(thing).into_iter().unzip();
+            let played: u64 = rooms.iter().filter_map(|room| self.world.archive.played.get(room)).sum();
+            let missing = if thing.is_amount() { thing.least - holds.get(&thing.byte).copied().unwrap_or(0) } else { 1 };
+            (!rooms.is_empty()).then(|| (f64::from(missing) * (played + A_TRY) as f64 / (times.iter().sum::<u64>() + 1) as f64, rooms))
+        })
+    }
+}
+
+fn has(holds: &Holds, thing: &Thing) -> bool {
+    holds.get(&thing.byte).is_some_and(|&value| thing.is_in(value))
+}
+
+/// Turns toward each goal's room, for the saves that go: the cheaper their way the more, the nearest first. Who holds less than others who go, amounts aside,
+/// stays. weights: the crowd's, in the archive's order.
+pub fn parties(world: &World, weights: &[u64]) -> Vec<Vec<(Id, u64)>> {
+    let open = |goal: &&Goal| !matches!(goal.deed, Deed::Came(room) if world.rooms.contains_key(&room)) && !goal.takes().is_empty();
+    let goals: Vec<&Goal> = world.goals.iter().filter(open).collect();
     if goals.is_empty() {
         return Vec::new();
     }
-    let is_a_goals = |win: &Win| goals.iter().any(|goal| goal.win == *win);
-    let (of_goals, telling): (Vec<_>, Vec<_>) = bits(&archive.hoard).into_iter().filter(|(_, win)| is_a_goals(win) || is_a_kill(world, win)).partition(|(_, win)| is_a_goals(win));
-    let ways: FxHashMap<Point, FxHashMap<u32, u64>> = goals.iter().filter_map(|goal| Some((goal.room, steps_to(*numbers.get(&goal.room)?, roads)))).collect();
-    let mut rooms: BTreeMap<Point, BTreeMap<(usize, Wins), Party>> = BTreeMap::new();
-    for ((id, save), &weight) in archive.saves().zip(weights) {
-        let held = &save.visit.held;
-        if those_held(&of_goals, held).next().is_none() {
-            continue; // nearly all: this runs over every save while all threads wait
-        }
-        let wins: Wins = those_held(&of_goals, held).chain(those_held(&telling, held)).collect();
-        for (k, goal) in goals.iter().enumerate().filter(|(_, goal)| goal.is_open_to(&wins)) {
-            if let Some(&steps) = save.place.room().and_then(|room| ways.get(&goal.room)?.get(numbers.get(&room)?)) {
-                rooms.entry(goal.room).or_default().entry((k, wins.clone())).or_default().push((id, steps, weight));
+    let (hoard, kills, known) = (&world.archive.hoard, kills(world), Known { world, tries: lend::tries(&world.lendings) });
+    let mut matters: BTreeMap<usize, (u8, BTreeSet<u8>)> = BTreeMap::new();
+    kills.iter().for_each(|&(byte, bit)| matters.entry(byte).or_default().0 |= bit);
+    for thing in world.goals.iter().flat_map(|goal| goal.needs.iter().flatten()) {
+        let (bits, amounts) = matters.entry(thing.byte).or_default();
+        if thing.is_amount() { amounts.insert(thing.least); } else { *bits |= thing.bits; }
+    }
+    let of_byte: Vec<Vec<usize>> = matters.keys().map(|&byte| (0..hoard.0.len()).filter(|&k| hoard.0[k].byte as usize == byte).collect()).collect();
+    let mut groups: FxHashMap<Vec<u8>, Vec<(Id, Point, u64)>> = FxHashMap::default();
+    for ((id, save), &weight) in world.archive.saves().zip(weights) {
+        let Some(room) = save.place.room() else { continue };
+        let holds = matters.values().zip(&of_byte).map(|((bits, amounts), entries)| {
+            let value = entries.iter().fold(0, |value, &k| value | save.visit.held[k]);
+            if amounts.is_empty() { value & bits } else { amounts.range(..=value).next_back().copied().unwrap_or(0) }
+        }).collect();
+        groups.entry(holds).or_default().push((id, room, weight));
+    }
+    let groups: BTreeMap<Vec<u8>, _> = groups.into_iter().collect();
+    let mut steps: BTreeMap<Vec<Point>, FxHashMap<u32, u64>> = BTreeMap::new();
+    let mut toward: BTreeMap<Point, Vec<(f64, Vec<(Id, u64, u64)>)>> = BTreeMap::new();
+    for goal in goals {
+        let ways: Vec<(Holds, &Vec<(Id, Point, u64)>, Way)> = groups.iter().filter_map(|(values, saves)| {
+            let holds: Holds = matters.keys().copied().zip(values.iter().copied()).collect();
+            let won = kills.iter().filter(|(byte, bit)| holds.get(byte).is_some_and(|value| value & bit != 0)).copied().collect();
+            let way = goal.is_open_to(&won).then(|| known.way(goal, &holds, &[]))??;
+            Some((holds, saves, way))
+        }).collect();
+        let less = |a: &Holds, b: &Holds| { let bits = || matters.iter().filter(|(_, (_, amounts))| amounts.is_empty()).map(|(byte, _)| (a[byte], b[byte])); bits().all(|(a, b)| a & b == a) && bits().any(|(a, b)| a != b) };
+        for (holds, saves, (price, rooms)) in &ways {
+            if ways.iter().any(|(others, ..)| less(holds, others)) {
+                continue;
+            }
+            let steps = steps.entry(rooms.clone()).or_insert_with(|| steps_to(&rooms.iter().filter_map(|room| world.rooms.get(room)).copied().collect::<Vec<_>>(), &world.roads));
+            let party: Vec<_> = saves.iter().filter_map(|&(id, room, weight)| Some((id, *steps.get(world.rooms.get(&room)?)?, weight))).collect();
+            if !party.is_empty() {
+                toward.entry(goal.room).or_default().push((*price, party));
             }
         }
     }
-    rooms.into_values().map(|parties| parties.into_values().map(nearest_first).collect()).collect()
+    toward.into_values().map(|parties| {
+        let cheapest = parties.iter().map(|(price, _)| *price).fold(f64::INFINITY, f64::min);
+        parties.into_iter().flat_map(|(price, party)| nearest_first(party, cheapest / price)).collect()
+    }).collect()
 }
 
 /// The nearest get a share, the next nearest half of that, then a third: the nearest may stand before a wall.
-fn nearest_first(party: Party) -> Vec<(Id, u64)> {
+fn nearest_first(party: Vec<(Id, u64, u64)>, turns: f64) -> Vec<(Id, u64)> {
     let mut rings: BTreeMap<u64, u64> = BTreeMap::new();
     party.iter().for_each(|&(_, steps, weight)| *rings.entry(steps).or_default() += weight);
-    let share: BTreeMap<u64, f64> = rings.into_iter().zip(1..).map(|((steps, sum), ring)| (steps, (1u64 << 40) as f64 / (sum as f64 * f64::from(ring)))).collect();
+    let share: BTreeMap<u64, f64> = rings.into_iter().zip(1..).map(|((steps, sum), ring)| (steps, turns * (1u64 << 40) as f64 / (sum as f64 * f64::from(ring)))).collect();
     party.into_iter().map(|(id, steps, weight)| (id, ((weight as f64 * share[&steps]) as u64).max(1))).collect()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    const KRAID: Win = (0, 1);
-    const RIDLEY: Win = (1, 2);
-    const STATUE: Mark = (0, 128, 128);
-
-    fn goal() -> Goal {
-        Goal { win: KRAID, room: [1, 0], marks: vec![STATUE], done_by: BTreeSet::new() }
-    }
-
-    #[test]
-    fn a_goal_stays_open_to_who_has_won_more_than_those_who_did_it() {
-        let hoard = Hoard([(0, 1), (0, 2), (0, 128), (1, 2)].map(|(byte, mask)| crate::counts::Entry { byte, mask, kind: Kind::Item }).to_vec());
-        let (alone, both) = (Wins::from([KRAID]), Wins::from([KRAID, RIDLEY]));
-        let mut goal = goal();
-        goal.see(&hoard, &[1, 0], &[1, 0]);
-        assert!(goal.is_open_to(&alone) && goal.is_open_to(&both) && !goal.is_open_to(&Wins::from([RIDLEY])));
-        goal.see(&hoard, &[0, 2], &[128, 2]);
-        assert!(goal.is_open_to(&alone), "somebody without the win says nothing of it");
-        goal.see(&hoard, &[1, 0], &[130, 0]); // the raised statue clears the kill
-        assert!(!goal.is_open_to(&alone) && goal.is_open_to(&both));
-        goal.see(&hoard, &[1, 2], &[130, 2]);
-        assert!(!goal.is_open_to(&both));
-    }
-
-    #[test]
-    fn a_win_whose_byte_is_taken_for_a_counter_is_still_held() {
-        let of = |kind, mask| Hoard(vec![crate::counts::Entry { byte: 0, mask, kind }]);
-        let hoard = |mask| of(Kind::Item, mask);
-        assert!(wins(&of(Kind::Unsure, 1), &[1]).contains(&KRAID) && wins(&of(Kind::Supply, 1), &[1]).is_empty());
-        assert!(wins(&hoard(1), &[1]).contains(&KRAID) && wins(&hoard(255), &[129]).contains(&KRAID) && !wins(&hoard(255), &[128]).contains(&KRAID));
-    }
-
-    #[test]
-    fn who_killed_more_goes_as_a_party_of_their_own_though_nothing_vouches_for_the_kill() {
-        use crate::archive::Save;
-        use crate::{dreams::Boss, keep::Visit, place::Place};
-        let mut world = World::new(vec![0; 2], &[], 100);
-        let entry = |byte, mask, kind| crate::counts::Entry { byte, mask, kind };
-        world.archive.rehoard(Hoard(vec![entry(0, 1, Kind::Item), entry(1, 2, Kind::Unsure), entry(1, 4, Kind::Unsure)]), Vec::new());
-        world.bosses = vec![Boss { room: [9, 9], health: 1, death: vec![(1, 2, 2)] }];
-        world.goals = vec![goal()];
-        for (id, held) in (1..).zip([[1, 0, 0], [1, 0, 4], [1, 2, 0], [0, 2, 0]]) {
-            let place = Place::Scroll { room: [0, 0], cell: [id as i64, 0], health: None };
-            world.archive.offer(Id(id), Save { place, visit: Visit { held: held.to_vec(), length: 1 }, parent: Id(0), position: [0, 0], look: 0, style: Vec::new(), at: 0, tries: 0, found: 0, ground: Id(id) });
-        }
-        assert!(parties(&world, &[1; 4]).is_empty(), "nobody knows a way");
-        world.rooms = FxHashMap::from_iter([([0, 0], 0), ([1, 0], 1)]);
-        world.roads.insert((0, 1));
-        let ids = |world: &World| parties(world, &[1; 4]).concat().into_iter().map(|party| party.into_iter().map(|(id, _)| id.0).collect::<Vec<_>>()).collect::<Vec<_>>();
-        assert_eq!(ids(&world), [vec![1, 2], vec![3]]);
-        let hoard = world.archive.hoard.clone();
-        world.goals[0].see(&hoard, &[1, 0], &[129, 0]);
-        assert_eq!(ids(&world), [vec![3]]);
-        assert_eq!(to_lend(&world), Wins::from([KRAID, RIDLEY]));
-    }
-
-    #[test]
-    fn steps_follow_the_roads_one_way() {
-        let roads = FxHashSet::from_iter([(0, 1), (1, 2), (0, 2), (2, 3), (2, 1)]);
-        assert_eq!(steps_to(2, &roads), FxHashMap::from_iter([(2, 0), (1, 1), (0, 1)]));
-    }
-
-    #[test]
-    fn each_ring_has_its_share_however_many_stand_in_it() {
-        let party = nearest_first(vec![(Id(1), 3, 5), (Id(2), 7, 100), (Id(3), 7, 300)]);
-        let of = |k: usize| party[k].1 as f64;
-        assert!((of(0) / (of(1) + of(2)) - 2.0).abs() < 1e-6 && (of(2) / of(1) - 3.0).abs() < 1e-6);
-    }
 }

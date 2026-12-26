@@ -40,6 +40,11 @@ impl Entry {
     pub fn read(&self, memory: &[u8]) -> u8 {
         memory[self.byte as usize] & self.mask
     }
+
+    /// Whether it is spent and refilled, by ones.
+    pub fn is_amount(&self) -> bool {
+        matches!(self.kind, Kind::Supply | Kind::Proven)
+    }
 }
 
 /// What a save holds of each entry of the hoard.

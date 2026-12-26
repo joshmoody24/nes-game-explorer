@@ -1,11 +1,13 @@
 //! A run: threads choose saves and play tries from them, round after round; between rounds the run learns what is worth holding, and dreams.
 #![forbid(unsafe_code)]
+use std::collections::BTreeSet;
 use std::ops::Range;
 use std::path::Path;
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
 use anyhow::{bail, ensure, Context, Result};
+use rustc_hash::FxHashSet;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
@@ -13,9 +15,10 @@ use crate::choice::Choice;
 use crate::console::{memory_in, Console};
 use crate::counts::{candidates, Held, Hoard, Kind};
 use crate::dice::Dice;
-use crate::dreams::{self, Dream, Win, A_PIECE};
-use crate::goals::{self, Goal};
+use crate::dreams::{self, Dream, A_PIECE};
+use crate::goals;
 use crate::keep::Visit;
+use crate::lend::{self, Deed, Did};
 use crate::log::{Id, Learnt, Log, Packed, Packer, Reader, Record, SaveRecord, Tried};
 use crate::place::{sprite_look, Point};
 use crate::play::{explore, Find, Learned, Rules, Segment, Start, FRAMES_PER_STEP};
@@ -395,35 +398,41 @@ fn in_room(world: &World, room: Point) -> Vec<Id> {
     world.archive.saves().filter(|(_, save)| save.place.room() == Some(room)).map(|(id, _)| id).collect()
 }
 
-/// Asks the rooms that are due what each single win would do there for who lacks it (goals.rs).
+/// Asks the rooms that are due what somebody there would do that the run never saw if she held more (goals.rs).
 fn lend(pool: &Pool, rules: &Arc<Rules>, log: &Reader, run: &Arc<RwLock<Run>>, dice: &mut Dice) -> Result<()> {
-    let (tasks, known) = {
+    let (tasks, things, known, rooms) = {
         let world = &run.read().expect("a thread died").world;
-        let wins = goals::to_lend(world);
         let before = world.lendings.iter().map(|lending| (lending.room, lending.played, lending.frames));
         let rooms = dreams::due(before, 0, &world.archive.played).into_iter().take((to_dream(world) / A_LENDING) as usize);
         let tasks: Vec<_> = rooms.map(|room| {
-            let answered = |win: &Win| world.goals.iter().any(|goal| (goal.room, goal.win) == (room, *win));
             let mut saves = in_room(world, room);
             dice.shuffle(&mut saves);
             saves.truncate(LENT_TO);
-            let wins: Vec<Win> = wins.iter().copied().filter(|win| !answered(win)).collect();
-            (room, world.archive.played[&room], saves, wins, dice.throw() as i64)
+            let saves: Vec<(Id, Point)> = saves.into_iter().map(|id| (id, world.archive.get(id).expect("in the room").position)).collect();
+            let did: Vec<Did> = world.goals.iter().filter(|goal| goal.room == room).flat_map(|goal| goal.needs.iter().map(|needs| Did { deed: goal.deed, needs: needs.clone() })).collect();
+            (room, world.archive.played[&room], saves, did, dice.throw() as i64)
         }).filter(|(_, _, saves, ..)| !saves.is_empty()).collect();
-        (tasks, world.known.clone())
+        let stood_in = world.archive.saves().filter_map(|(_, save)| save.place.room());
+        (tasks, goals::to_lend(world), world.known.clone(), stood_in.chain(world.rooms.keys().copied()).collect::<FxHashSet<Point>>())
     };
     if tasks.is_empty() {
         return Ok(());
     }
     let (log, rules) = (log.clone(), rules.clone());
-    let lendings = pool.map(tasks, move |player, (room, played, saves, wins, seed)| {
-        let states = saves.iter().map(|&id| player.state(&log, id)).collect::<Result<_>>()?;
-        Ok(dreams::lend(&mut player.console, &rules, &known, wins, &dreams::Asked { room: *room, played: *played, states }, A_PIECE, *seed))
+    let lendings = pool.map(tasks, move |player, (room, played, saves, did, seed)| {
+        let states = saves.iter().map(|&(id, _)| player.state(&log, id)).collect::<Result<_>>()?;
+        let positions: Vec<Point> = saves.iter().map(|&(_, position)| position).collect();
+        let asked = dreams::Asked { room: *room, played: *played, states };
+        Ok(lend::lend(&mut player.console, &rules, &known, &rooms, &things, did, &asked, &positions, A_PIECE, *seed))
     })?;
     let mut run = run.write().expect("a thread died");
-    println!("{} rooms lent wins in {:.1}M frames", lendings.len(), lendings.iter().map(|lending| lending.frames).sum::<u64>() as f64 / 1e6);
-    lendings.iter().flat_map(Goal::all_of).for_each(|goal| println!("goal: {}&{} at {:?} does {:?}", goal.win.0, goal.win.1, goal.room, goal.marks));
-    run.note(Record::Lent(lendings))
+    println!("{} rooms lent things in {:.1}M frames", lendings.len(), lendings.iter().map(|lending| lending.frames).sum::<u64>() as f64 / 1e6);
+    let did: BTreeSet<(Point, Deed)> = lendings.iter().flat_map(|lending| lending.did.iter().map(|did| (lending.room, did.deed))).collect();
+    run.note(Record::Lent(lendings))?;
+    for goal in run.world.goals.iter().filter(|goal| did.contains(&(goal.room, goal.deed)) && !goal.takes().is_empty()) {
+        println!("goal: {:?} at {:?} takes {:?}, by {} dreams", goal.deed, goal.room, goal.takes(), goal.needs.len());
+    }
+    Ok(())
 }
 
 /// Asks the rooms that are due what would change for good if some byte were low (dreams.rs).

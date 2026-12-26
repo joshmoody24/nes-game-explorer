@@ -14,7 +14,8 @@ use serde::{Deserialize, Serialize};
 use zstd::bulk::{Compressor, Decompressor};
 
 use crate::counts::{Held, Hoard, Pickups, Tally};
-use crate::dreams::{Dream, Lending};
+use crate::dreams::Dream;
+use crate::lend::Lending;
 use crate::place::{Place, Point};
 use crate::supplies::Evidence;
 

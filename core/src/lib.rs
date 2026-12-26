@@ -9,6 +9,7 @@ pub mod dreams;
 pub mod game;
 pub mod goals;
 pub mod keep;
+pub mod lend;
 pub mod listening;
 pub mod log;
 pub mod news;

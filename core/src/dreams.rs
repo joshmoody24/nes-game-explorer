@@ -17,14 +17,13 @@ use crate::place::{Anchors, Camera, Point, SCREEN};
 use crate::play::{Rules, FRAMES_PER_STEP};
 
 // Measured in the rooms of Metroid's two bosses, nowhere else:
-const STEPS: u32 = 200; // buttons a try presses
-const LOOK: u32 = 75; // steps between looks at whether a change stays, some 5 s
+pub(crate) const STEPS: u32 = 200; // buttons a try presses
+pub(crate) const LOOK: u32 = 75; // steps between looks at whether a change stays, some 5 s
 const TOGETHER: usize = 32; // bytes set low at once: one health in a group this big still won about as often as alone
 const UNTOUCHED: u32 = 100; // tries that show which bytes only fall
 const PATIENCE: u32 = 40; // tries since its last win after which a byte is given up: one that wins 1 try in 11 gets by 49 times of 50
 const WRONG: f64 = 0.01; // how often luck alone may name a byte that does nothing
 const LOSSES: u32 = 7; // tries in which nothing low won and the byte low didn't, after which it is given up
-const LOANS: u32 = 64; // tries of a room, each with about half of the wins its save lacks: a thing that a win does once in 16 tries is missed 1 time in 8
 /// The frames that asking a room costs, unless nothing falls there: a fifth shows which bytes do, the rest sets a hundred of them low a hundred times.
 pub const A_PIECE: u64 = 512_000;
 // By feel; at Kraid's and Ridley's rooms 124 of 125 false names went by both:
@@ -46,6 +45,11 @@ pub struct Known {
 }
 
 impl Known {
+    /// Its bits
+    pub fn never_changed(&self) -> Vec<u8> {
+        self.differed.iter().map(|differed| !differed).collect()
+    }
+
     pub fn see(&mut self, memory: &[u8]) {
         if self.first.is_empty() {
             (self.first, self.differed) = (memory.to_vec(), vec![0; memory.len()]);
@@ -93,16 +97,6 @@ pub struct Found {
     pub tries: u32,
 }
 
-/// One room where wins were lent once.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Lending {
-    pub room: Point,
-    pub played: u64,
-    /// The wins that, lent alone, do something the run never saw
-    pub found: Vec<(Win, Found)>,
-    pub frames: u64,
-}
-
 /// The rooms to ask, those played longest first: where the crowd has played, since they were last asked, for as long as asking will cost. That is
 /// price, and what they cost until now as well, so dreaming takes at most about as much as playing. before: rooms, played and spent, asking by asking. played: the frames of the tries begun in each room.
 pub fn due(before: impl Iterator<Item = (Point, u64, u64)>, price: u64, played: &FxHashMap<Point, u64>) -> Vec<Point> {
@@ -122,24 +116,15 @@ pub fn due(before: impl Iterator<Item = (Point, u64, u64)>, price: u64, played: 
 
 /// One room asked on one console for frames at most. A room with much to ask isn't done by then: another seed goes on elsewhere in it.
 pub fn ask(console: &mut Console, rules: &Rules, learned: Learned, asked: &Asked, frames: u64, seed: i64) -> Dream {
-    let mut still: Vec<u8> = learned.known.differed.iter().map(|differed| !differed).collect();
+    let mut still: Vec<u8> = learned.known.never_changed();
     learned.lasting.iter().for_each(|&byte| still[byte] = 255);
-    let player = Player { console, rules, still, frames: 0, most: frames };
+    let player = Player::new(console, rules, still, frames);
     let mut asking = Asking { player, dice: Dice::new(&[seed, asked.room[0], asked.room[1]]), most: learned.most, states: &asked.states };
     let mut named = BTreeMap::new();
     if !asked.states.is_empty() {
         asking.judge(&by_winnings(asking.player.console, learned.lasting, &asked.states), &mut named); // None: the frames were spent before all was asked; what was named by then counts
     }
     Dream { room: asked.room, played: asked.played, found: named.into_values().collect(), frames: asking.player.frames }
-}
-
-/// One room's saves lent wins they lack, bit by bit: does something in memory change for good that never did in the whole run, and not without the loan?
-pub fn lend(console: &mut Console, rules: &Rules, known: &Known, wins: &[Win], asked: &Asked, frames: u64, seed: i64) -> Lending {
-    let player = Player { console, rules, still: known.differed.iter().map(|differed| !differed).collect(), frames: 0, most: frames };
-    let mut asking = Asking { player, dice: Dice::new(&[seed, asked.room[0], asked.room[1]]), most: &[], states: &asked.states };
-    let mut found = BTreeMap::new();
-    asking.lend(wins, &mut found);
-    Lending { room: asked.room, played: asked.played, found: found.into_iter().filter_map(|(win, found)| Some((win, found?))).collect(), frames: asking.player.frames }
 }
 
 /// The saves by what they have won for good. A draw takes one of these groups first: where a boss's killers crowd the room, he would hardly be asked of
@@ -180,26 +165,6 @@ impl Asking<'_> {
                     Some(found) => { named.insert(low.0, found); }
                     None => { given_up.insert((low.0, strong)); }
                 }
-                Some(())
-            })?;
-        }
-        Some(())
-    }
-
-    /// found: each win that did something once, and what came of asking it for sure. None: the frames are spent.
-    fn lend(&mut self, wins: &[Win], found: &mut BTreeMap<Win, Option<Found>>) -> Option<()> {
-        let memories: Vec<Vec<u8>> = self.states.iter().map(|state| self.player.memory_of(state)).collect();
-        let lacks = |save: usize, (byte, bits): Win| memories[save][byte] & bits == 0;
-        for _ in 0..LOANS {
-            let save = self.dice.below(self.states.len() as u64) as usize;
-            let mut lent: Vec<Mark> = wins.iter().filter(|&&win| lacks(save, win) && !found.contains_key(&win)).map(|&(byte, bits)| (byte, bits, bits)).collect();
-            lent.retain(|_| self.dice.below(2) == 1);
-            let (state, seed) = (&self.states[save], self.dice.throw() as i64);
-            self.alone(state, &lent, seed, |asking, loan, won| {
-                let win = (loan.0, loan.1);
-                let lacking: Vec<usize> = (0..memories.len()).filter(|&save| lacks(save, win)).collect();
-                let sure = asking.won_alone(loan, &lacking, false, won)?;
-                found.insert(win, sure);
                 Some(())
             })?;
         }
@@ -279,47 +244,51 @@ impl Asking<'_> {
 }
 
 /// Plays throwaway copies, for most frames.
-struct Player<'a> {
-    console: &'a mut Console,
-    rules: &'a Rules,
+pub(crate) struct Player<'a> {
+    pub console: &'a mut Console,
+    pub rules: &'a Rules,
     /// The bits that never changed in the whole run
-    still: Vec<u8>,
-    frames: u64,
+    pub still: Vec<u8>,
+    pub frames: u64,
     most: u64,
 }
 
-impl Player<'_> {
-    fn load(&mut self, state: &[u8]) {
+impl<'a> Player<'a> {
+    pub fn new(console: &'a mut Console, rules: &'a Rules, still: Vec<u8>, most: u64) -> Self {
+        Player { console, rules, still, frames: 0, most }
+    }
+
+    pub fn load(&mut self, state: &[u8]) {
         self.console.load(state).expect("a saved state of this game loads");
     }
 
-    fn now(&self) -> Vec<u8> {
+    pub fn now(&self) -> Vec<u8> {
         self.console.now().expect("saving works")
     }
 
-    fn memory_of(&self, state: &[u8]) -> Vec<u8> {
+    pub fn memory_of(&self, state: &[u8]) -> Vec<u8> {
         self.console.whole_memory(state)
     }
 
-    fn memory(&self) -> Vec<u8> {
+    pub fn memory(&self) -> Vec<u8> {
         self.memory_of(&self.now())
     }
 
-    fn press(&mut self, button: u16) {
+    pub fn press(&mut self, button: u16) {
         self.console.hold(button, FRAMES_PER_STEP);
         self.frames += u64::from(FRAMES_PER_STEP);
     }
 
-    fn press_any(&mut self, steps: u32, dice: &mut Dice) {
+    pub fn press_any(&mut self, steps: u32, dice: &mut Dice) {
         self.any_buttons(steps, dice).into_iter().for_each(|button| self.press(button));
     }
 
-    fn pays(&self, steps: u32) -> Option<()> {
+    pub fn pays(&self, steps: u32) -> Option<()> {
         (self.frames + u64::from(steps * FRAMES_PER_STEP) <= self.most).then_some(())
     }
 
     /// Buttons at even odds, each held as briefly as a try ever holds them.
-    fn any_buttons(&self, steps: u32, dice: &mut Dice) -> Vec<u16> {
+    pub fn any_buttons(&self, steps: u32, dice: &mut Dice) -> Vec<u16> {
         let [buttons @ .., _start] = &self.rules.presses[..] else { return Vec::new() };
         let stay = self.rules.repeat_probability - self.rules.repeat_spread;
         let mut pressed: Vec<u16> = Vec::new();
@@ -331,14 +300,14 @@ impl Player<'_> {
     }
 
     /// Whether the game no longer answers to buttons: a game over, an ending.
-    fn over(&mut self) -> bool {
+    pub fn over(&mut self) -> bool {
         let patience = &self.rules.patience;
         self.frames += patience.probe_frames();
         let here = self.now();
         probe(self.console, patience, &here).expect("a copy plays").0 <= patience.frozen_diff
     }
 
-    fn poked(&self, state: &[u8], values: impl IntoIterator<Item = Level>) -> Vec<u8> {
+    pub fn poked(&self, state: &[u8], values: impl IntoIterator<Item = Level>) -> Vec<u8> {
         let [own, cartridge] = self.console.memory_pieces();
         let mut copy = state.to_vec();
         for (byte, value) in values {

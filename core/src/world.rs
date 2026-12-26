@@ -7,8 +7,9 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::archive::{Archive, Save};
 use crate::counts::{learned, new_items, Hoard, Pickups, Tally};
-use crate::dreams::{bosses, Boss, Dream, Known, Lending};
-use crate::goals::Goal;
+use crate::dreams::{bosses, Boss, Dream, Known};
+use crate::goals::{dreamt, kills, Goal};
+use crate::lend::{Lending, Thing};
 use crate::keep::Visit;
 use crate::log::{Arrival, Id, Learnt, Record, SaveRecord};
 use crate::place::{within_a_screen, Anchors, Place, Point};
@@ -60,6 +61,8 @@ pub struct World {
     pub goals: Vec<Goal>,
     /// From the room where a try began to each it came to, kept there or not: where the crowd has long been, nothing new is kept. By their numbers in rooms
     pub roads: FxHashSet<(u32, u32)>,
+    /// By byte and mask: how much of it kept saves gained on the way from the save they came from, and in which room they then stood
+    gained: FxHashMap<(u32, u8), BTreeMap<Point, u64>>,
     named: FxHashMap<(Point, usize), Named>,
     /// Looks that say where she is, in the order adopted
     pub anchors: Vec<(u32, Option<Point>)>,
@@ -90,6 +93,7 @@ impl World {
             lendings: Vec::new(),
             goals: Vec::new(),
             roads: FxHashSet::default(),
+            gained: FxHashMap::default(),
             named: FxHashMap::default(),
             anchors: Vec::new(),
             anchored: FxHashMap::default(),
@@ -147,7 +151,7 @@ impl World {
                 let frames: u64 = lendings.iter().map(|lending| lending.frames).sum();
                 self.frames += frames;
                 self.dreamt += frames;
-                self.goals.extend(lendings.iter().flat_map(Goal::all_of));
+                lendings.iter().for_each(|lending| dreamt(&mut self.goals, lending));
                 self.lendings.extend(lendings);
             }
             Record::Learnt(Learnt { tally, pickups, evidence, dreams, made }) => {
@@ -196,10 +200,15 @@ impl World {
         }
         self.known.see(&now);
         if parent != Id(0) {
-            self.goals.iter_mut().for_each(|goal| goal.see(&self.archive.hoard, &before, &now));
+            let kills = if self.goals.is_empty() { Default::default() } else { kills(self) };
+            self.goals.iter_mut().for_each(|goal| goal.see(&kills, &before, &now));
         }
         if let Some(room) = place.room().filter(|_| parent != Id(0)) {
             self.tally.count(&before, &now, room);
+            for entry in self.archive.hoard.0.iter().filter(|entry| entry.read(&now) > entry.read(&before)) {
+                let units = if entry.is_amount() { entry.read(&now) - entry.read(&before) } else { 1 };
+                *self.gained.entry((entry.byte, entry.mask)).or_default().entry(room).or_default() += u64::from(units);
+            }
         }
         if let (Some(Place::Scroll { room: from, health: Some((was, before)), .. }), Place::Scroll { room, health: Some((byte, now)), .. }) = (came_from, place) {
             if (from, was) == (room, byte) {
@@ -229,6 +238,17 @@ impl World {
         };
         self.anchored.insert(look, adopted);
         self.anchors.push((look, adopted));
+    }
+
+    /// The rooms where it is won, and how much of it was: where kept saves gained it, and none yet in the room of a boss who dies of it only in dreams.
+    pub fn gained_in(&self, thing: &Thing) -> BTreeMap<Point, u64> {
+        let gives = |byte: usize, bits: u8| byte == thing.byte && if thing.is_amount() { bits == 255 } else { bits & thing.bits != 0 };
+        let dreamt = self.bosses.iter().filter(|boss| boss.death.iter().any(|&(byte, bits, now)| gives(byte, bits & now))).map(|boss| (boss.room, 0));
+        let mut rooms: BTreeMap<Point, u64> = dreamt.collect();
+        for (room, units) in self.gained.iter().filter(|((byte, mask), _)| gives(*byte as usize, *mask)).flat_map(|(_, rooms)| rooms) {
+            *rooms.entry(*room).or_default() += units;
+        }
+        rooms
     }
 
     /// Whether it is time to learn anew what is worth holding.
