@@ -276,7 +276,7 @@ def alone(run, room, still, saves, far, changes, what, luck, patience, until):
         start, buttons = int(luck.integers(len(saves))), buttons_of(luck)
         does = lambda save, part: what in happened(run, room, still, save, part, buttons)
         did, without = does(saves[start], changes), does(saves[start], {})
-        elsewhere = bool(what[0] == "bit" and far and does(far[luck.integers(len(far))], changes))
+        elsewhere = what[0] == "bit" and (not far or does(far[luck.integers(len(far))], changes))  # nowhere to compare with is no yes
         times, beside = times + did, beside + (without or elsewhere)
         ahead[start] += did - (without or elsewhere)
         ups, downs = sum(n > 0 for n in ahead.values()), sum(n < 0 for n in ahead.values())

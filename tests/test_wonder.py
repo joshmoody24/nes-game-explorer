@@ -175,8 +175,9 @@ def test_a_bit_that_moves_by_itself_here_is_no_news(house):
 @pytest.fixture
 def alone(house):
     """One check of a change, in a house of these rules: whether it holds."""
-    def held(change, what, until=10 ** 7, patience=60, **rules):
+    def held(change, what, until=10 ** 7, patience=60, far=True, **rules):
         run, room = house(**rules)
+        room = room if far else room._replace(far=[])
         saves, far = wonder.sights(run, room.saves, HERE), wonder.sights(run, room.far, HERE)
         line, holds = wonder.alone(run, HERE, run.still, saves, far, change, what, np.random.default_rng(3), patience, until)
         assert 0 <= line.times <= line.tries
@@ -189,6 +190,13 @@ def test_a_check_wants_the_change_to_do_better_than_nothing_and_than_far_away(al
     by_itself = {"also": lambda m: m.__setitem__(STATUE, m[STATUE] | (m[ROOM] == 0 and m[LUCK] % 64 == 0))}
     risen = ("bit", STATUE, 1, 1)
     assert [alone({f"{KEY}&4": 1}, risen, **rules) for rules in (here, anywhere, by_itself)] == [True, False, False]
+
+
+def test_a_bit_with_no_room_far_off_to_compare_with_is_no_line_but_a_room_is(alone):
+    """In a run's first minutes her own shot in flight became an item so (the little game, Dec 25)."""
+    rises = lambda m: m.__setitem__(STATUE, m[STATUE] | bool(m[ROOM] == 0 and m[LUCK] % 16 == 0 and m[KEY] & 4))
+    assert [alone({f"{KEY}&4": 1}, ("bit", STATUE, 1, 1), far=far, also=rises) for far in (True, False)] == [True, False]
+    assert alone({f"{SHOTS}": 9}, THROUGH, far=False, opens=lambda m: m[SHOTS] >= 5)
 
 
 def test_a_check_that_runs_out_says_nothing(alone):
