@@ -85,3 +85,55 @@ pub fn weights(archive: &Archive) -> impl Fn(&Save) -> u64 + '_ {
 fn rarely_tried(tries: u64) -> u64 {
     ((1u64 << 40) / (1 + tries)).isqrt()
 }
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use super::*;
+    use crate::counts::{Entry, Hoard, Kind};
+    use crate::goals::dreamt;
+    use crate::keep::Visit;
+    use crate::lend::{Deed, Did, Lending, Thing};
+    use crate::place::Place;
+
+    /// One place's saves: more room for missiles but weak, awake; and strong with less room, asleep. Both can do what dreams did next door.
+    fn world(has_goal: bool) -> World {
+        let mut world = World::new(vec![0; 3], &[], 100);
+        let entry = |byte, mask, kind| Entry { byte, mask, kind };
+        world.archive.rehoard(Hoard(vec![entry(0, 1, Kind::Item), entry(1, 255, Kind::Item), entry(2, 255, Kind::Proven)]), Vec::new());
+        for (id, held) in (1..).zip([vec![1, 2, 1], vec![1, 1, 99]]) {
+            let place = Place::Scroll { room: [0, 0], cell: [0, 0], health: None };
+            let save = Save { place, visit: Visit { held, length: 1 }, parent: Id(0), position: [0, 0], look: id as i64, style: Vec::new(), at: 0, tries: 0, found: 0, ground: Id(id) };
+            world.archive.offer(Id(id), save);
+        }
+        if has_goal {
+            (world.rooms, world.roads) = ([([0, 0], 0), ([1, 0], 1)].into_iter().collect(), [(0, 1)].into_iter().collect());
+            let did = vec![Did { deed: Deed::Came([2, 0]), took: vec![Thing { byte: 0, bits: 1, least: 1 }] }; 3];
+            let lending = Lending { room: [1, 0], played: 0, tries: 9, did, frames: 0 };
+            dreamt(&mut world.goals, &lending);
+            world.lendings = vec![lending];
+        }
+        world
+    }
+
+    #[test]
+    fn only_a_goal_wakes_a_sleeper() {
+        let picked = |has_goal| {
+            let (world, mut choice, mut dice) = (world(has_goal), Choice::default(), Dice::new(&[1]));
+            (0..99).map(|_| choice.pick(&world, &mut dice)).map(|(id, for_a_goal)| (id.0, for_a_goal)).collect::<BTreeSet<_>>()
+        };
+        assert_eq!(picked(false), BTreeSet::from([(1, false)]));
+        assert_eq!(picked(true), BTreeSet::from([(1, false), (1, true), (2, true)]));
+    }
+
+    #[test]
+    fn who_fell_asleep_since_the_last_look_is_no_more_for_the_crowd() {
+        let (mut world, mut choice, mut dice) = (world(false), Choice::default(), Dice::new(&[1]));
+        choice.pick(&world, &mut dice);
+        let better = Save { visit: Visit { held: vec![1, 3, 0], length: 1 }, ..world.archive.get(Id(1)).unwrap().clone() };
+        world.archive.offer(Id(3), better);
+        assert!(world.archive.get(Id(1)).is_none() && world.archive.find(Id(1)).is_some());
+        assert_eq!(choice.pick(&world, &mut dice), (Id(3), false));
+    }
+}
