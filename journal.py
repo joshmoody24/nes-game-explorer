@@ -108,7 +108,7 @@ class Journal:
         self.rows["dreams"].append((self.run, self.chunk, self.frames(frames), json.dumps(dream.room), dream.tried, json.dumps(dream.found), dream.frames))
 
     def lent(self, lending, frames):
-        self.rows["lendings"].append((self.run, self.chunk, self.frames(frames), json.dumps(lending.room), json.dumps(lending.wins), json.dumps(lending.found), lending.frames))
+        self.rows["lendings"].append((self.run, self.chunk, self.frames(frames), json.dumps(lending.room), lending.tried, json.dumps(lending.wins), json.dumps(lending.found), lending.frames))
 
     def acquired(self, row, byte, value, frames):
         self.rows["acquisitions"].append((self.run, self.chunk, row, byte, value, self.frames(frames)))

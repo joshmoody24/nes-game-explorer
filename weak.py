@@ -51,7 +51,7 @@ class Spent(Exception):
 
 def take_turn(archive, before, frames_a_try, left, seed, map_, known, say):
     """The Dreams of the rooms that are due, those played on the longest first, while left frames pay for a whole piece of one. before: the run's Dreams until now; known: gives its Known."""
-    rooms = due(archive, before, frames_a_try)
+    rooms = due(archive, before, frames_a_try, A_ROOM)
     if not rooms or left < A_PIECE:
         return []
     live, by_room = np.flatnonzero(archive.active.view()).tolist(), defaultdict(list)
@@ -70,14 +70,14 @@ def take_turn(archive, before, frames_a_try, left, seed, map_, known, say):
     return asked
 
 
-def due(archive, before, frames_a_try):
-    """{room: the crowd's tries begun there} of the rooms where it has played, since they were last asked, for as long as asking will cost: at first A_ROOM, then what they cost until now as
-    well. So dreaming takes at most about as much as playing."""
+def due(archive, before, frames_a_try, first):
+    """{room: the crowd's tries begun there} of the rooms where it has played, since they were last asked, for as long as asking will cost: at first the frames first, then what they cost
+    until now as well. So asking takes at most about as much as playing. before: Dreams or Lendings."""
     spent, tried = Counter(), Counter()
-    for dream in before:
-        spent[dream.room] += dream.frames
-        tried[dream.room] = dream.tried
-    return {room: tries for room, tries in archive.steps.tries_in.items() if room != BEATEN and (tries - tried[room]) * frames_a_try >= A_ROOM + spent[room]}
+    for asked in before:
+        spent[asked.room] += asked.frames
+        tried[asked.room] = asked.tried
+    return {room: tries for room, tries in archive.steps.tries_in.items() if room != BEATEN and (tries - tried[room]) * frames_a_try >= first + spent[room]}
 
 
 def known(archive):

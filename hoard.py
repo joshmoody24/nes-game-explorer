@@ -149,6 +149,16 @@ def items_held(held, hoard_list):
     return _item_sets.setdefault(found, found)
 
 
+def bits_held(held, hoard_list):
+    """The entries of the item bits a save holds, its counters left out."""
+    return _bits_held(item_values(held, hoard_list), hoard_list)
+
+
+@functools.lru_cache(maxsize=1 << 16)
+def _bits_held(values, hoard_list):
+    return frozenset(entry for (_, entry), value in zip(item_positions(hoard_list), values) if value and mask(entry) != COUNTER)
+
+
 def item_values(held, hoard_list):
     """The values of a list's item entries that a save's supplies hold, zeros too, in the list's order: what two saves' items are compared by."""
     return _item_values_of(hoard_list)(held)

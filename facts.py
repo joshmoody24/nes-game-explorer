@@ -44,7 +44,7 @@ chunk_codes   what each of a run's chunks ran on: the code (git SHA, short befor
 skills        what spends a proven supply (byte), each time that changed (skills.py; learned_skills.py; empty: nothing does; NULL: not known), with --learn-skills.
 dreams        with --dream, a room asked at a chunk's start which byte set low lets somebody win (weak.py): tried, the run's tries begun there until then;
               found, what won and the marks it left (dreamt.Dream); frames, what asking took, which the run's frame counts include.
-lendings      with --lend, a room asked at a chunk's start where wins matter (lend.py): wins, the item entries lent there; found, what they did that the run
+lendings      with --lend, a room asked at a chunk's start where wins matter (lend.py): tried, as in dreams; wins, the item entries lent there; found, what they did that the run
               never saw (goals.Lending); frames, as in dreams.
 dictionaries  zstd dictionaries states are packed with (states.py), named by their id; shared by all runs.
 blocks        the saves, tries, retirements and labels of runs since Dec 22, a column of many rows at a time, compressed
@@ -117,7 +117,7 @@ TABLES = {
     "outside_pickups": {"run": "INTEGER", "byte": "INTEGER", "at_frames": "INTEGER"},
     "skills": {"run": "INTEGER", "chunk": "INTEGER", "byte": "INTEGER", "at_frames": "INTEGER", "text": "TEXT"},
     "dreams": {"run": "INTEGER", "chunk": "INTEGER", "at_frames": "INTEGER", "room": "TEXT", "tried": "INTEGER", "found": "TEXT", "frames": "INTEGER"},
-    "lendings": {"run": "INTEGER", "chunk": "INTEGER", "at_frames": "INTEGER", "room": "TEXT", "wins": "TEXT", "found": "TEXT", "frames": "INTEGER"},
+    "lendings": {"run": "INTEGER", "chunk": "INTEGER", "at_frames": "INTEGER", "room": "TEXT", "tried": "INTEGER", "wins": "TEXT", "found": "TEXT", "frames": "INTEGER"},
     "chunk_codes": {"run": "INTEGER", "chunk": "INTEGER", "code": "TEXT", "core": "TEXT", "keep_rule": "TEXT"},
     "blocks": {"run": "INTEGER", "table": "TEXT", "id": "INTEGER", "column": "TEXT", "chunk": "INTEGER", "rows": "INTEGER",
                "first": "INTEGER", "last": "INTEGER", "data": "BLOB"},

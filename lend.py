@@ -19,32 +19,38 @@ from places import room_of
 from supplies import even_odds
 
 # Measured at the statues of a Metroid run with 57 wins and 503 rooms (~/metroid-work/few-goals), nowhere else: both their rooms stirred within 16 tries for three sets of dice, no other did in 32
-TRIES = 32  # of a win in a room; one that never stirs isn't asked there again
+TRIES = 32  # of a win in a room each time
 SAVES = 20  # that lack a win, of a room
 
 
 def wins_of(archive, live):
-    """{win: its position in the hoard list}: the items somebody holds and somebody lacks. An item byte listed whole is an amount, no win."""
-    held = [archive.holdings[i] for i in live]
-    return {entry: k for k, entry in hoard.item_positions(archive.hoard_list) if hoard.mask(entry) != hoard.COUNTER and len({bool(one[k]) for one in held}) == 2}
+    """The items somebody holds and somebody lacks. An item byte listed whole is an amount, no win."""
+    held = {hoard.bits_held(archive.holdings[i], archive.hoard_list) for i in live}
+    return frozenset.union(*held) - frozenset.intersection(*held)
 
 
-def take_turn(archive, before, left, settings, seed, map_, known, say):
-    """The Lendings of rooms where a win wasn't lent yet, those played in the longest first, while left frames pay for them. known: gives the run's weak.Known."""
+def take_turn(archive, before, frames_a_try, left, settings, seed, map_, known, say):
+    """
+    The new Lendings, while left frames pay for them: first the rooms where a win wasn't lent yet, those played in the longest first, then the silent wins again, drawn afresh, in the rooms
+    that are due as for a dream. A thing that stirs once in 16 tries is missed 1 time in 8. known: gives the run's weak.Known.
+    """
     live, by_room = np.flatnonzero(archive.active.view()).tolist(), defaultdict(list)
     for i in live:
         by_room[room_of(archive.places[i])].append(i)
-    wins, lent, price = wins_of(archive, live), {(one.room, win) for one in before for win in one.wins}, TRIES * weak.a_try()
+    wins, price, due = sorted(wins_of(archive, live)), TRIES * weak.a_try(), weak.due(archive, before, frames_a_try, 0)
+    lent, answered = {(one.room, win) for one in before for win in one.wins}, {(one.room, win) for one in before for win, *_ in one.found}
+    to_lend = {room: its for room in by_room if room != BEATEN and (its := [win for win in wins if (room, win) not in lent or room in due and (room, win) not in answered])}
     luck, tried, asked = np.random.default_rng(seed), archive.steps.tries_in, []
 
     def task(room, most):
         saves = luck.permutation(by_room[room]).tolist()
-        lacking = {win: some for win, k in wins.items() if (room, win) not in lent and (some := [i for i in saves if not archive.holdings[i][k]][:SAVES])}
+        holds = functools.cache(lambda i: hoard.bits_held(archive.holdings[i], archive.hoard_list))
+        lacking = {win: some for win in to_lend[room] if (some := [i for i in saves if win not in holds(i)][:SAVES])}
         lacking = dict(list(lacking.items())[:most])
         starts = {i: dreams.Start(None, bytes(archive.state(i)), archive.positions[i], settings, archive.anchors) for i in {i for some in lacking.values() for i in some}}
         return room, [(win, [starts[i] for i in some]) for win, some in lacking.items()]
 
-    waiting = [room for room in sorted(by_room, key=lambda room: -tried[room]) if room != BEATEN and any((room, win) not in lent for win in wins)]
+    waiting = sorted(to_lend, key=lambda room: (all((room, win) in lent for win in to_lend[room]), -tried[room]))
     while waiting and left >= price:
         batch = []
         while waiting and len(batch) < weak.AT_ONCE and left >= price:
@@ -54,7 +60,7 @@ def take_turn(archive, before, left, settings, seed, map_, known, say):
                 left -= price * len(its)
         for (room, its), (found, frames) in zip(batch, map_(functools.partial(ask, known(), frozenset(tried), seed), batch)):
             left += price * len(its) - frames
-            asked.append(Lending(room, tuple(win for win, _ in its), found, frames))
+            asked.append(Lending(room, tried[room], tuple(win for win, _ in its), found, frames))
             for win, things, times, tries in found:
                 say(f"room {room[1]},{room[2]}: with {win} lent, {times} of {tries} tries came to {things}")
     if asked:

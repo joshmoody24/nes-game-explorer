@@ -112,9 +112,9 @@ def test_a_room_is_asked_once_it_was_played_for_as_long_as_asking_costs():
     begun = {HERE: 100, FAR: 1, explorers.BEATEN: 100}
     archive = SimpleNamespace(steps=SimpleNamespace(tries_in=begun))
     enough = weak.A_ROOM / 100
-    assert weak.due(archive, [], enough) == {HERE: 100} and weak.due(archive, [], enough * .99) == {}
-    assert weak.due(archive, [asked_once(HERE, HEALTH, (FLAGS, 1, 1), tried=50, frames=weak.A_ROOM)], enough) == {}
-    assert weak.due(archive, [asked_once(HERE, HEALTH, (FLAGS, 1, 1), frames=weak.A_ROOM)], enough) == {}  # the second asking is paid for by twice the play
+    assert weak.due(archive, [], enough, weak.A_ROOM) == {HERE: 100} and weak.due(archive, [], enough * .99, weak.A_ROOM) == {}
+    assert weak.due(archive, [asked_once(HERE, HEALTH, (FLAGS, 1, 1), tried=50, frames=weak.A_ROOM)], enough, weak.A_ROOM) == {}
+    assert weak.due(archive, [asked_once(HERE, HEALTH, (FLAGS, 1, 1), frames=weak.A_ROOM)], enough, weak.A_ROOM) == {}  # the second asking is paid for by twice the play
 
 
 @pytest.mark.parametrize("pieces", [0, 1, 7.5])

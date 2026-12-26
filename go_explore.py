@@ -837,23 +837,26 @@ BUILT_IN = frozenset({"freeze_items", "value_off", "prefer_young", "judge_moment
 BUILT_IN_UNNAMED = frozenset({"freeze_items", "value_off", "prefer_young"})
 
 
-def dreams_turn(archive, connection, run, journal, args, settings):
-    """What a chunk does first with --dream (weak.take_turn, with --lend lend.take_turn before it, paid from one account): the bosses known by now, the open goals, and the frames it took."""
+def dreams_turn(crowd, connection, run, journal, args, settings):
+    """What a chunk does first with --dream (weak.take_turn, with --lend lend.take_turn before it, paid from one account): the bosses known by now, whose turn it is
+    (goals.Turns of the crowd's choice), and the frames it took."""
+    archive = crowd.archive
     say = lambda line: print(f"DREAM {line}", file=sys.stderr, flush=True)
     before, (played, spent, a_try) = facts.dreams(connection, run), facts.played_and_dreamt(connection, run)
     if args.fork and not before:
         raise SystemExit("--dream can't be tried in a throwaway fork (--fork) of a run that hasn't dreamt: dreams are paid for by the run's own play, and it has none yet, so it "
                          "would play without any. fork.py makes a long fork, which dreams")
     known, frames = functools.cache(lambda: weak.known(archive)), 0
-    lent, open_goals = facts.lendings(connection, run) if args.lend else [], ()
+    lent = facts.lendings(connection, run) if args.lend else []
     with workers.pool(args.workers) as pool:
         if args.lend:
-            for lending in lend.take_turn(archive, lent.copy(), played * weak.SHARE - spent, settings, args.seed, pool.map, known, say):
+            for lending in lend.take_turn(archive, lent.copy(), a_try, (played * weak.SHARE - spent) / 2, settings, args.seed, pool.map, known, say):
                 frames += lending.frames
                 lent.append(lending)
                 journal.lent(lending, frames)
-            open_goals = goals.goals(lent, archive.steps.tries_in, known()) if any(one.found for one in lent) else ()
-            say(f"goals: {' '.join(f'{win}->{room[1]},{room[2]}' for win, room, _ in open_goals) or 'none'}")
+        turns = goals.Turns(crowd, goals.goals(lent, archive, known(), workers.emulator().memory) if any(one.found for one in lent) else ())
+        if args.lend:
+            say(f"goals: {turns}")
         dreams = weak.take_turn(archive, before, a_try, played * weak.SHARE - spent - frames, args.seed, pool.map, known, say)
     for dream in dreams:
         frames += dream.frames
@@ -866,7 +869,7 @@ def dreams_turn(archive, connection, run, journal, args, settings):
         journal.taken(0)  # as its other prunes before the first try (replay.py)
         say(f"pruned {len(outdated)} saves whose byte is no longer named")
     say(f"bosses: {' '.join(f'{room[1]},{room[2]}:{health}' for room, health, _ in bosses)}")
-    return bosses, open_goals, frames
+    return bosses, turns, frames
 
 
 def explore_chunk(explorer, args, run_dir):
@@ -898,9 +901,8 @@ def explore_chunk(explorer, args, run_dir):
     gaps = []
     tries_finished = 0
     if policy.dream:
-        cap.bosses, open_goals, frames = dreams_turn(archive, connection, run, journal, args, settings)
+        cap.bosses, turns, frames = dreams_turn(turns.crowd, connection, run, journal, args, settings)
         settings = dataclasses.replace(settings, bosses=cap.bosses)
-        turns = goals.Turns(turns.crowd, open_goals)
     frames_dreamt = frames
     explorers = Explorers(args.workers, settings, args.seed)
 
