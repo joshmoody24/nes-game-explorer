@@ -126,7 +126,7 @@ def test_its_tries_press_the_skills_the_run_had_learned_by_the_end(tmp_path):
     """They pressed none, whatever the run knew (code review Dec 24)."""
     connection, run = noted_run(tmp_path, learn_skills=True)
     pressed = lambda run, *options: wall.as_the_run_plays(connection, run, options, ())[0].skills
-    says = lambda run, *options: any("knows no skill" in note for note in wall.as_the_run_plays(connection, run, options, ())[3])
+    says = lambda run, *options: any("knows no skill" in note for note in wall.as_the_run_plays(connection, run, options, ())[2])
     assert pressed(run) == "" and says(run)
     with connection:
         connection.executemany("INSERT INTO skills (run, at_frames, byte, text) VALUES (?, ?, ?, ?)", [(run, 0, 4217, "SELECT"), (run, 1, 4217, "270=1?B:SELECT,B"), (run, 1, 263, "")])
