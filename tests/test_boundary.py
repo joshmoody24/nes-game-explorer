@@ -15,6 +15,7 @@ MUST_NOT_KNOW = {
     "listening": {"archive", "choice", "explorers", "facts", "keep", "places"},
     "game_position": {"archive", "choice", "explorers", "facts", "hoard", "keep", "places"},
     "moment": {"archive", "choice", "facts", "finds", "journal", "replay", "states"},
+    "dreamt": {"archive", "emulator", "explorers", "facts", "journal", "weak", "workers"},
     "dreams": {"archive", "facts", "finds", "go_explore", "journal", "replay"},
     "edges": {"archive", "facts", "finds", "go_explore", "journal", "replay"},
     "keep": {"archive", "choice", "emulator", "explorers", "facts", "states"},

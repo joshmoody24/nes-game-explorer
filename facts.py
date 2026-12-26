@@ -73,12 +73,12 @@ from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import NamedTuple
 
 import numpy as np
 
 import hoard
 import packed
+from dreamt import Dream
 from places import BEATEN
 
 # EXPLORER_FACTS: a throwaway database for the reference run and tests, so they don't grow the machine's real one.
@@ -639,65 +639,25 @@ def _last_skills(connection, run):
     return before | dict(connection.execute("SELECT byte, text FROM skills WHERE run = ? ORDER BY rowid", (run,)).fetchall())
 
 
-class Dream(NamedTuple):
-    """One room asked what could be weakened there (weak.py)."""
-    at_frames: int
-    room: tuple
-    tried: int  # the crowd's tries begun there until then
-    found: tuple  # weak.Weakness without its room, ...
-    frames: int
-
-
 def dreams(connection, run):
-    """The run's Dreams in order, those of the runs it goes on from first."""
-    return _rows_as(connection, run, "dreams", Dream)
-
-
-def _rows_as(connection, run, table, kind):
-    if not _has(connection, "table", table):  # facts from before Dec 25
+    """The run's Dreams in order, those of the runs it goes on from first. One begun from another's saves (RUN_SAVES) goes on from none: its rooms may have other names."""
+    if not _has(connection, "table", "dreams"):  # facts from before Dec 25
         return []
-    said = {name for name in kind._fields if TABLES[table][name] == "TEXT"}
-    return [kind(*(_value(v) if name in said else v + began if name == "at_frames" else v for name, v in zip(kind._fields, row)))
-            for one, began in clocks(connection, run)
-            for row in connection.execute(f"SELECT {', '.join(kind._fields)} FROM {table} WHERE run = ? ORDER BY rowid", (one,)).fetchall()]
+    parent, kind = connection.execute("SELECT parent_run, start_kind FROM runs WHERE id = ?", (run,)).fetchone()
+    parent = None if kind == RUN_SAVES else parent
+    if parent is not None and (first := first_key(connection, run, "saves")) is not None and next_key(connection, parent, "saves") > first:
+        raise SystemExit(f"run {parent} went on after run {run} was forked from it, and these facts don't say what it had dreamt until then")
+    as_tuples = lambda value: tuple(map(as_tuples, value)) if isinstance(value, list) else value
+    own = connection.execute("SELECT room, tried, found, frames FROM dreams WHERE run = ? ORDER BY rowid", (run,)).fetchall()
+    return ([] if parent is None else dreams(connection, parent)) + [Dream(as_tuples(json.loads(room)), tried, as_tuples(json.loads(found)), frames) for room, tried, found, frames in own]
 
 
-def _value(text):
-    """Lists as tuples, to know a room again."""
-    as_tuples = lambda value: tuple(map(as_tuples, value)) if isinstance(value, list) else {k: as_tuples(v) for k, v in value.items()} if isinstance(value, dict) else value
-    return None if text is None else as_tuples(json.loads(text))
-
-
-def clocks(connection, run):
-    """[(run, the frames played before it began)] of the run and those it goes on from, the oldest first. One begun from another's
-    saves (RUN_SAVES) goes on from none: its frames begin at 0, and its rooms may have other names."""
-    line, before = [], run
-    while before is not None:
-        line.insert(0, before)
-        parent, kind = connection.execute("SELECT parent_run, start_kind FROM runs WHERE id = ?", (before,)).fetchone()
-        parent = None if kind == RUN_SAVES else parent
-        if parent is not None and (first := first_key(connection, before, "saves")) is not None and next_key(connection, parent, "saves") > first:
-            raise SystemExit(f"run {parent} went on after run {before} was forked from it, and these facts don't say what it had played and dreamt until then")
-        before = parent
-    return list(zip(line, itertools.accumulate((_own_frames(connection, one) for one in line), initial=0)))
-
-
-def _own_frames(connection, run):
-    return frames_so_far(connection, run) or (connection.execute("SELECT max(at_frames) FROM tallies WHERE run = ?", (run,)).fetchone()[0] or 0)  # a start holds no tries
-
-
-def own_crowds_frames(connection, run):
-    """The run's own frames that its tries took, not its dreams."""
-    return _own_frames(connection, run) - own_dreamt_frames(connection, run)
-
-
-def frames_a_try(connection, run):
-    """What one of the run's own tries takes."""
-    return own_crowds_frames(connection, run) / max(1, next_key(connection, run, "tries") - (first_key(connection, run, "tries") or 0))
-
-
-def own_dreamt_frames(connection, run):
-    return connection.execute("SELECT total(frames) FROM dreams WHERE run = ?", (run,)).fetchone()[0]
+def played_and_dreamt(connection, run):
+    """(the frames of the run's own tries, those of its own dreams, what one of its tries takes)."""
+    frames = frames_so_far(connection, run) or connection.execute("SELECT max(at_frames) FROM tallies WHERE run = ?", (run,)).fetchone()[0] or 0  # a start holds no tries
+    dreamt = connection.execute("SELECT total(frames) FROM dreams WHERE run = ?", (run,)).fetchone()[0]
+    tries = next_key(connection, run, "tries") - (first_key(connection, run, "tries") or 0)
+    return frames - dreamt, dreamt, (frames - dreamt) / max(1, tries)
 
 
 def latest_hoarding(connection, run):

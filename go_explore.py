@@ -15,7 +15,9 @@ import ctypes
 import dataclasses
 import functools
 import hashlib
+import itertools
 
+import dreamt
 import facts
 import replay
 import replay_cache
@@ -45,7 +47,7 @@ from controls import CONSOLE, FRAMES_PER_STEP, actions, pickable
 from emulator import Emulator, png, switched_on
 from contingency import player_bytes, player_bytes_before_push, varied_saves, x_is_scrolled, y_is_scrolled
 import hoard
-from explorers import BEATEN, ROM, SNAPSHOTS, Explorers, FOUND_IN_PLAY, Settings, level_of, place_of_state
+from explorers import BEATEN, ROM, SNAPSHOTS, Explorers, FOUND_IN_PLAY, Settings, place_of_state
 import game
 import game_position
 import grading
@@ -108,32 +110,21 @@ def productive(times_chosen, children):
     return [((1 + c) / (1 + t), i) for i, (t, c) in enumerate(zip(times_chosen, children))]
 
 
-SPARED = 1 / 16  # of the live saves, for all bosses together
+SPARED = 1 / 16  # of the live saves, for all bosses together: by feel
 
 
 def trim(archive, budget, bosses=()):
-    """Prunes the live saves past budget, the least productive first (kept_within), but for those furthest along with one of bosses (weak.furthest). A policy, not the
+    """Prunes the live saves past budget, the least productive first (kept_within), but for those furthest along with one of bosses (dreamt.furthest). A policy, not the
     keep rule: its retirements go to the facts like any other, and a replay does them again (replay.py)."""
     live = np.flatnonzero(archive.active.view()).tolist()
     places = [archive.places[i] for i in live]
     attention = archive.attention
     rank = productive([attention.times_chosen[i] for i in live], [attention.children[i] for i in live])
-    spared = weak.furthest(archive, dict(zip(live, rank)), bosses, int(budget * SPARED))
+    spared = dreamt.furthest(archive, dict(zip(live, rank)), bosses, int(budget * SPARED))
     kept = kept_within(places, budget, [None if i in spared else r for i, r in zip(live, rank)])
     for k, i in enumerate(live):
         if k not in kept:
             archive.prune(i)
-
-
-def prune_unnamed(archive, levels):
-    """Prunes the live saves kept by a byte that levels (Settings.levels) no longer name in their room: how many. Else what a false name kept would stay for good. A byte that only
-    lost its turn or a mark keeps its saves: they may be the furthest along with a boss, or his killers."""
-    named = {(room, byte) for room, byte, _ in levels}
-    outdated = [i for i in np.flatnonzero(archive.active.view()).tolist()
-                if (level := level_of(archive.places[i])) and (room_of(archive.places[i]), level[0]) not in named]
-    for i in outdated:
-        archive.prune(i)
-    return len(outdated)
 
 
 class Cap:
@@ -467,7 +458,7 @@ def relearn_keep(archive, settings, explorers, emulator, acquired, freezes, in_p
     if proven_health:
         hoard_list = hoard.marked(hoard_list, set(map(str, archive.supply_verdicts.proven())))
     if lasting_changes:
-        hoard_list = hoard.with_unsure(hoard_list, set(items) - set(items_with(inherited, archive.tally, freezes, in_play)) - weak.left_by_wins(settings.levels))
+        hoard_list = hoard.with_unsure(hoard_list, set(items) - set(items_with(inherited, archive.tally, freezes, in_play)) - dreamt.left_by_deaths(settings.bosses))
     if hoard.item_listing(archive.tally, items) != hoard.item_entries_listed(archive.hoard_list):
         print(f"item entries: {hoard.item_listing(archive.tally, items) or 'none'}", file=sys.stderr, flush=True)
     if rescued := {hoard.byte(e) for e in hoard.entries(hoard_list)} - {int(b) for b in hoard.learn(archive.tally, ())}:
@@ -661,7 +652,7 @@ def started(args, settings):
         # saved without made every find "new"; audit, Dec 4 ~23:30). Live saves only: the start save's place (place_of_state)
         # is longer.
         width = len(scroll_place((0, 0)))
-        widths_now = {width, width + 1}  # with a byte's level (explorers.with_level)
+        widths_now = {width, width + 1}  # with a boss's health (dreamt.beside)
         widths = Counter(len(archive.places[i]) for i in np.flatnonzero(archive.active.view()).tolist()
                          if archive.places[i][0] == "scroll" and archive.path_length(i) > 0)
         assert set(widths) <= widths_now, f"resumed scroll places are {dict(widths)} long, new ones {width}"
@@ -839,6 +830,26 @@ BUILT_IN = frozenset({"freeze_items", "value_off", "prefer_young", "judge_moment
 BUILT_IN_UNNAMED = frozenset({"freeze_items", "value_off", "prefer_young"})
 
 
+def dreams_turn(archive, connection, run, journal, args):
+    """What a chunk does first with --dream (weak.take_turn): the bosses known by now, and the frames it took."""
+    say = lambda line: print(f"DREAM {line}", file=sys.stderr, flush=True)
+    before, (played, spent, a_try) = facts.dreams(connection, run), facts.played_and_dreamt(connection, run)
+    with workers.pool(args.workers) as pool:
+        dreams = weak.take_turn(archive, before, a_try, played * weak.SHARE - spent, args.seed, pool.map, say)
+    ends = list(itertools.accumulate(dream.frames for dream in dreams))
+    for dream, frames in zip(dreams, ends):
+        journal.dreamt(dream, frames)
+    bosses, frames = dreamt.bosses([*before, *dreams]), ends[-1] if ends else 0
+    say(f"account: {(spent + frames) / 1e6:.1f}M dreamt beside {played / 1e6:.1f}M played")
+    if outdated := dreamt.outdated({i: archive.places[i] for i in np.flatnonzero(archive.active.view()).tolist()}, bosses):
+        for i in outdated:
+            archive.prune(i)
+        journal.taken(0)  # as its other prunes before the first try (replay.py)
+        say(f"pruned {len(outdated)} saves whose byte is no longer named")
+    say(f"bosses: {' '.join(f'{room[1]},{room[2]}:{health}' for room, health, _ in bosses)}")
+    return bosses, frames
+
+
 def explore_chunk(explorer, args, run_dir):
     """One chunk: args' --minutes (or --max-frames, --segments) of exploring from the archive, its facts written at the end."""
     connection, emulator, run, resumed_run, start, archive = (explorer.connection, explorer.emulator, explorer.run, explorer.resumed_run,
@@ -859,7 +870,6 @@ def explore_chunk(explorer, args, run_dir):
     journal = Journal(connection, run, args.chunk, archive, emulator, fork=args.fork, adopt=not (args.fork and args.resume), came_from=explorer.came_from)
     cap, forgetting = Cap(archive, policy), Forgetting(archive)
     cap.hold()
-    dreamt = facts.dreams(connection, run) if policy.dream else []
     journal.taken(0)  # stamped at the chunk's start, before its saves: a replay prunes them again (replay.py)
     held_before, held_said = (None, []) if args.fork else held.begun(connection, run, archive, explorer.kills)
     if probed:
@@ -869,21 +879,8 @@ def explore_chunk(explorer, args, run_dir):
     gaps = []
     tries_finished = 0
     if policy.dream:
-        with workers.pool(args.workers) as pool:
-            played, spent = facts.own_crowds_frames(connection, run), facts.own_dreamt_frames(connection, run)
-            rows = weak.take_turn(archive, dreamt, facts.frames_a_try(connection, run), played * weak.SHARE - spent, args.seed, pool.map,
-                                  lambda line: print(f"DREAM {line}", file=sys.stderr, flush=True))
-        for row in rows:
-            frames += row["frames"]
-            journal.dreamt(row, frames)
-            dreamt.append(facts.Dream(journal.frames(frames), *row.values()))
-        settings = dataclasses.replace(settings, levels=weak.levels(dreamt))
-        print(f"DREAM account: {(spent + frames) / 1e6:.1f}M dreamt beside {played / 1e6:.1f}M played", file=sys.stderr, flush=True)
-        cap.bosses = settings.levels
-        if outdated := prune_unnamed(archive, settings.levels):
-            journal.taken(0)  # as its other prunes before the first try (replay.py)
-            print(f"DREAM pruned {outdated} saves whose byte is no longer named", file=sys.stderr, flush=True)
-        print(f"DREAM levels: {' '.join(f'{room[1]},{room[2]}:{byte}' for room, byte, _ in settings.levels)}", file=sys.stderr, flush=True)
+        cap.bosses, frames = dreams_turn(archive, connection, run, journal, args)
+        settings = dataclasses.replace(settings, bosses=cap.bosses)
     frames_dreamt = frames
     explorers = Explorers(args.workers, settings, args.seed)
 

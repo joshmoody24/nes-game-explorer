@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 
 import dreams
+import dreamt
 import explorers
 import facts
 import go_explore
@@ -17,7 +18,7 @@ import places
 import weak
 import workers
 from emulator import Emulator
-from facts import Dream
+from dreamt import Boss, Dream
 from supplies import even_odds
 from tests.test_tiny import LINE, ENDING, press
 from tiny import build
@@ -27,16 +28,16 @@ HERE, BESIDE, FAR = ("room", 1, 0), ("room", 1, 1), ("room", 5, 5)
 HEALTH, OTHER, FLAGS = 7, 8, 9
 
 
-def dreamt(room, byte, mark, tried=0, frames=0):
-    return Dream(0, room, tried, ((byte, ((mark, 7),), 7, 40),), frames)
+def asked_once(room, byte, mark, tried=0, frames=0):
+    return Dream(room, tried, ((byte, ((mark, 7),), 7, 40),), frames)
 
 
 def places_of(asked, *flags):
     """What is beside HERE's place, for a save with the health at 3 and OTHER at 4 whose FLAGS byte holds each of these."""
-    settings, place = explorers.Settings(levels=weak.levels(asked)), ("scroll", 1, 0, 24, 3)
+    bosses, place = dreamt.bosses(asked), ("scroll", 1, 0, 24, 3)
     memory = np.zeros(10, np.uint8)
     memory[HEALTH], memory[OTHER] = 3, 4
-    return [explorers.with_level(place, memory + np.eye(10, dtype=np.uint8)[FLAGS] * flag, settings)[len(place):] for flag in flags]
+    return [dreamt.beside(place, memory + np.eye(10, dtype=np.uint8)[FLAGS] * flag, bosses)[len(place):] for flag in flags]
 
 
 KRAID, RIDLEY = (FLAGS, 1, 1), (FLAGS, 2, 2)
@@ -44,20 +45,20 @@ KRAID, RIDLEY = (FLAGS, 1, 1), (FLAGS, 2, 2)
 
 def test_a_boss_counts_for_each_save_he_still_lives_for():
     """Kraid dead in one line and Ridley in another switched both off for everybody (audit, Dec 25)."""
-    asked = [dreamt(HERE, HEALTH, KRAID), dreamt(BESIDE, OTHER, RIDLEY)]
+    asked = [asked_once(HERE, HEALTH, KRAID), asked_once(BESIDE, OTHER, RIDLEY)]
     assert places_of(asked, 0, 1, 2, 3) == [((HEALTH, 3),), (), ((HEALTH, 3),), ()]
-    assert [room for room, *_ in weak.levels(asked)] == [HERE, BESIDE]
+    assert [room for room, *_ in dreamt.bosses(asked)] == [HERE, BESIDE]
 
 
 def test_two_bosses_of_a_room_count_one_after_the_other():
     """Each beside the other, their healths would multiply the room's places."""
-    asked = [dreamt(HERE, HEALTH, KRAID), dreamt(HERE, HEALTH, KRAID), dreamt(HERE, OTHER, RIDLEY)]
+    asked = [asked_once(HERE, HEALTH, KRAID), asked_once(HERE, HEALTH, KRAID), asked_once(HERE, OTHER, RIDLEY)]
     assert places_of(asked, 0, 1, 3) == [((HEALTH, 3),), ((OTHER, 4),), ()]
 
 
 def test_bytes_that_leave_the_same_are_one_boss():
-    asked = [dreamt(HERE, HEALTH, KRAID), dreamt(HERE, OTHER, KRAID), dreamt(HERE, OTHER, KRAID)]
-    assert [byte for _, byte, _ in weak.levels(asked)] == [HEALTH]
+    asked = [asked_once(HERE, HEALTH, KRAID), asked_once(HERE, OTHER, KRAID), asked_once(HERE, OTHER, KRAID)]
+    assert [byte for _, byte, _ in dreamt.bosses(asked)] == [HEALTH]
 
 
 def test_the_byte_that_counts_in_a_room_stays_the_same_as_it_is_asked_again():
@@ -73,15 +74,15 @@ def test_the_byte_that_counts_in_a_room_stays_the_same_as_it_is_asked_again():
               [(ridley, won(1035, 62, counter), other(178)), (kraid, won(1035, 29, counter, kraids)), (elsewhere, won(1449, 98, counter))]]
     asked, counted = [], []
     for chunk in chunks:
-        asked += [Dream(0, room, 0, tuple(found), 0) for room, *found in chunk]
-        counted.append(next(byte for room, byte, _ in weak.levels(asked) if room == ridley))
+        asked += [Dream(room, 0, tuple(found), 0) for room, *found in chunk]
+        counted.append(next(byte for room, byte, _ in dreamt.bosses(asked) if room == ridley))
     assert counted == [1035] * 4
 
 
 @pytest.mark.parametrize("times", [1, 5])
 def test_two_bosses_that_raise_one_counter_keep_their_names_however_often_each_is_asked(times):
-    asked = [dreamt(HERE, HEALTH, KRAID), *[dreamt(FAR, HEALTH, KRAID)] * times]
-    assert {room for room, *_ in weak.levels(asked)} == {HERE, FAR}
+    asked = [asked_once(HERE, HEALTH, KRAID), *[asked_once(FAR, HEALTH, KRAID)] * times]
+    assert {room for room, *_ in dreamt.bosses(asked)} == {HERE, FAR}
 
 
 def test_what_the_live_saves_say_of_each_byte(monkeypatch):
@@ -95,23 +96,23 @@ def test_what_the_live_saves_say_of_each_byte(monkeypatch):
 
 def test_what_rooms_everywhere_name_alike_is_no_event_of_any():
     same = (FLAGS, 1, 1)
-    assert len(weak.levels([dreamt(HERE, HEALTH, same), dreamt(BESIDE, HEALTH, same)])) == 2
-    assert weak.levels([dreamt(("room", 5 * k, 0), HEALTH, same) for k in range(3)]) == ()
+    assert len(dreamt.bosses([asked_once(HERE, HEALTH, same), asked_once(BESIDE, HEALTH, same)])) == 2
+    assert dreamt.bosses([asked_once(("room", 5 * k, 0), HEALTH, same) for k in range(3)]) == ()
 
 
 def test_one_false_name_far_away_costs_a_boss_nothing():
     dead = (FLAGS, 1, 1)
-    false = [dreamt(("room", 5 * k, 0), OTHER, dead) for k in (3, 5)]
-    assert [room for room, *_ in weak.levels([dreamt(HERE, HEALTH, dead), *false, dreamt(HERE, HEALTH, dead)])] == [HERE]
+    false = [asked_once(("room", 5 * k, 0), OTHER, dead) for k in (3, 5)]
+    assert [room for room, *_ in dreamt.bosses([asked_once(HERE, HEALTH, dead), *false, asked_once(HERE, HEALTH, dead)])] == [HERE]
 
 
 def test_a_room_is_asked_once_it_was_played_for_as_long_as_asking_costs():
     begun = {HERE: 100, FAR: 1, explorers.BEATEN: 100}
     archive = SimpleNamespace(steps=SimpleNamespace(tries_in=begun))
-    enough = weak.a_room() / 100
+    enough = weak.A_ROOM / 100
     assert weak.due(archive, [], enough) == {HERE: 100} and weak.due(archive, [], enough * .99) == {}
-    assert weak.due(archive, [dreamt(HERE, HEALTH, (FLAGS, 1, 1), tried=50, frames=weak.a_room())], enough) == {}
-    assert weak.due(archive, [dreamt(HERE, HEALTH, (FLAGS, 1, 1), frames=weak.a_room())], enough) == {}  # the second asking is paid for by twice the play
+    assert weak.due(archive, [asked_once(HERE, HEALTH, (FLAGS, 1, 1), tried=50, frames=weak.A_ROOM)], enough) == {}
+    assert weak.due(archive, [asked_once(HERE, HEALTH, (FLAGS, 1, 1), frames=weak.A_ROOM)], enough) == {}  # the second asking is paid for by twice the play
 
 
 @pytest.mark.parametrize("pieces", [0, 1, 7.5])
@@ -120,9 +121,9 @@ def test_dreams_never_cost_more_than_the_account_holds(monkeypatch, pieces):
     archive = SimpleNamespace(steps=SimpleNamespace(tries_in=dict.fromkeys(ROOMS, 10 ** 9)), active=SimpleNamespace(view=lambda: np.ones(20, bool)), places=[("scroll", *room[1:], 0, 0) for room in ROOMS], state=lambda i: b"")
     monkeypatch.setattr(weak, "known", lambda *_: None)
     monkeypatch.setattr(weak, "room_of", lambda place: ("room", *place[1:3]))
-    monkeypatch.setattr(weak, "weaknesses", lambda known, seed, most, asked: ([], 1, most))
-    rows = weak.take_turn(archive, [], 1, pieces * weak.a_piece(), 1, map, lambda _: None)
-    assert len(rows) == int(pieces) and len({row["room"] for row in rows}) == len(rows)
+    monkeypatch.setattr(weak, "ask", lambda known, seed, most, asked: ((), 1, most))
+    rows = weak.take_turn(archive, [], 1, pieces * weak.A_PIECE, 1, map, lambda _: None)
+    assert len(rows) == int(pieces) and len({dream.room for dream in rows}) == len(rows)
 
 
 def test_a_full_archive_spares_the_saves_furthest_along_with_a_boss():
@@ -130,8 +131,8 @@ def test_a_full_archive_spares_the_saves_furthest_along_with_a_boss():
     healths = [9, 9, 9, 9, 9, 9, 1, 2, 9, 9]
     archive = SimpleNamespace(hoard_list=f"3,{FLAGS}&1,{FLAGS}&2", places=[("scroll", 1, 0, 24, 3, (HEALTH, health)) for health in healths], holdings=[(5, 0, 2)] * 9 + [(5, 1, 0)])
     rank = {i: (1 / (1 + i), i) for i in range(10)}
-    assert weak.furthest(archive, rank, ((HERE, HEALTH, (KRAID,)),), 4) == {6, 7, 9}
-    assert weak.furthest(archive, rank, (), 4) == set()
+    assert dreamt.furthest(archive, rank, (Boss(HERE, HEALTH, (KRAID,)),), 4) == {6, 7, 9}
+    assert dreamt.furthest(archive, rank, (), 4) == set()
 
 
 def test_a_lasting_change_nobody_vouches_for_never_beats_a_supply():
@@ -187,14 +188,15 @@ def test_a_run_that_dreams_between_chunks_goes_on_and_replays(chunks, tmp_path):
     levelled = [sum(isinstance(place[-1], tuple) for place in live_places(chunks(number))) for number in range(3)]  # resuming checks the live fingerprint against the replay's
     assert levelled[0] == 0 < levelled[1] < levelled[2]
     connection = facts.connect(tmp_path / "facts.sqlite")
-    assert 90 <= facts.own_crowds_frames(connection, 1) / facts.frames_a_try(connection, 1) < 100  # tries: 30 a chunk and those still queued
+    played, _, a_try = facts.played_and_dreamt(connection, 1)
+    assert 90 <= played / a_try < 100  # tries: 30 a chunk and those still queued
 
 
 def test_a_name_that_falls_takes_its_levelled_saves_with_it(chunks, tmp_path, monkeypatch):
-    levelled = lambda archive: sum(explorers.level_of(place) is not None for place in live_places(archive))
+    levelled = lambda archive: sum(dreamt.health_of(place) is not None for place in live_places(archive))
     chunks(0)
     assert levelled(chunks(1))
-    monkeypatch.setattr(weak, "levels", lambda asked: ())
+    monkeypatch.setattr(dreamt, "bosses", lambda asked: ())
     archive = chunks(2)
     assert not levelled(archive) and live_places(archive)
     folds = list(tmp_path.rglob("*replay-1"))
@@ -208,11 +210,11 @@ def test_what_was_dreamt_is_paid_from_the_account_and_resumes(chunks, tmp_path):
     lefts, FRAMES = [], 1000
     def turn(archive, asked, frames_a_try, left, *_):
         lefts.append((len(asked), left))
-        return [{"room": ("room", 9, 9), "tried": 5, "found": [], "frames": FRAMES}]
+        return [Dream(("room", 9, 9), 5, (), FRAMES)]
     connection = facts.connect(tmp_path / "facts.sqlite")
     chunks(0, turn)
     played = facts.frames_so_far(connection, 1) - FRAMES
-    assert facts.own_crowds_frames(connection, 1) == played > 0
+    assert facts.played_and_dreamt(connection, 1)[:2] == (played, FRAMES) and played > 0
     chunks(1, turn)
     assert lefts == [(0, 0), (1, played * weak.SHARE - FRAMES)]
     assert [(dream.room, dream.tried, dream.frames) for dream in facts.dreams(connection, 1)] == [(("room", 9, 9), 5, FRAMES)] * 2
@@ -220,16 +222,9 @@ def test_what_was_dreamt_is_paid_from_the_account_and_resumes(chunks, tmp_path):
 
 def test_only_a_byte_no_longer_named_in_the_room_takes_its_saves_along():
     """A name that fell and came back put another byte first: all saves of the byte between went, and a killer whose mark was no longer the place's."""
-    left = lambda *levels: pruned_of([("scroll", 1, 0, 24, 3, (HEALTH, 1)), ("scroll", 1, 0, 24, 3), ("scroll", 5, 5, 24, 3, (HEALTH, 1)), ("arrived", 1, 2, HERE)], levels)
-    assert left((HERE, OTHER, (KRAID,)), (HERE, HEALTH, (RIDLEY,))) == [2]
-    assert left() == [0, 2]
-
-
-def pruned_of(kept_at, levels):
-    gone = []
-    archive = SimpleNamespace(places=kept_at, active=SimpleNamespace(view=lambda: np.ones(len(kept_at), bool)), prune=gone.append)
-    assert go_explore.prune_unnamed(archive, levels) == len(gone)
-    return gone
+    places = dict(enumerate([("scroll", 1, 0, 24, 3, (HEALTH, 1)), ("scroll", 1, 0, 24, 3), ("scroll", 5, 5, 24, 3, (HEALTH, 1))]))
+    assert dreamt.outdated(places, (Boss(HERE, OTHER, (KRAID,)), Boss(HERE, HEALTH, (RIDLEY,)))) == [2]
+    assert dreamt.outdated(places, ()) == [0, 2]
 
 
 def test_a_boss_out_of_reach_is_named_by_what_his_death_leaves(tmp_path, monkeypatch):
@@ -254,9 +249,9 @@ def test_a_boss_out_of_reach_is_named_by_what_his_death_leaves(tmp_path, monkeyp
     lived = np.stack([memory for memory in lived if not memory[at["dead"]]])
     known = weak.Known(~np.bitwise_or.reduce(lived ^ lived[0]), lived[0], {at["ammo"]: 12})
     for seed in range(4):  # one asking in ten or so misses him; a run asks again
-        found, asked, _ = weak.weaknesses(known, seed, float("inf"), (HERE, fighting))
+        found, asked, _ = weak.ask(known, seed, float("inf"), (HERE, fighting))
         assert asked < 20  # not the room's walls and number, which fall as she leaves
-        if named := [one for one in found if one.byte == at["foe"]]:
+        if named := [marks for byte, marks, *_ in found if byte == at["foe"]]:
             break
-    assert weak.weaknesses(known, 0, weak.a_piece() / 2, (HERE, fighting))[2] <= weak.a_piece() / 2
-    assert (at["dead"], 1, 1) in {mark for mark, _ in named[0].marks}
+    assert weak.ask(known, 0, weak.A_PIECE / 2, (HERE, fighting))[2] <= weak.A_PIECE / 2
+    assert (at["dead"], 1, 1) in {mark for mark, _ in named[0]}

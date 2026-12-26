@@ -104,10 +104,8 @@ class Journal:
         """What spends the supply byte from now on, "": nothing does, None: not known."""
         self.rows["skills"].append((self.run, self.chunk, byte, self.frames(frames), text))
 
-    def dreamt(self, row, frames):
-        """A row of dreams, its values by column; room and found as JSON."""
-        values = {"run": self.run, "chunk": self.chunk, "at_frames": self.frames(frames)} | row
-        self.rows["dreams"].append(tuple(json.dumps(v) if isinstance(v, tuple | list) else v for v in (values[name] for name in facts.TABLES["dreams"])))
+    def dreamt(self, dream, frames):
+        self.rows["dreams"].append((self.run, self.chunk, self.frames(frames), json.dumps(dream.room), dream.tried, json.dumps(dream.found), dream.frames))
 
     def acquired(self, row, byte, value, frames):
         self.rows["acquisitions"].append((self.run, self.chunk, row, byte, value, self.frames(frames)))
