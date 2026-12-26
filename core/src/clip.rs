@@ -13,12 +13,18 @@ use crate::play::{Rules, FRAMES_PER_STEP};
 
 const LARGER: usize = 3; // times the console's own picture
 
-/// first: the state where the run began. Refuses a replay that ends anywhere but in the save.
+/// first: the game's first moment of play. Refuses a replay that ends anywhere but in the save.
 pub fn film(log: &Reader, console: &mut Console, rules: &Rules, first: &[u8], save: Id, seconds: f64, video: &Path) -> Result<()> {
     let presses = log.presses(save)?;
     let filmed = ((seconds * FRAMES_A_SECOND) as usize / FRAMES_PER_STEP as usize).min(presses.len());
     let (before, last) = presses.split_at(presses.len() - filmed);
-    console.load(first)?;
+    let mut root = log.save(save)?;
+    while root.parent != Id(0) {
+        root = log.save(root.parent)?;
+    }
+    // A run can begin from a save nobody knows the way to: then the clip begins there.
+    let begin = if root.presses.is_empty() { Packer::new(first)?.unpack(&root.state)? } else { first.to_vec() };
+    console.load(&begin)?;
     before.iter().for_each(|&press| console.hold(rules.presses[usize::from(press)], FRAMES_PER_STEP));
     let folder = tempfile::tempdir_in("/dev/shm")?;
     let (silent, sound) = (folder.path().join("silent.mp4"), folder.path().join("sound"));

@@ -28,7 +28,7 @@ pub const A: u16 = 1 << 8;
 
 /// What a filmed frame is, and the sound with it (libretro.cpp of QuickNES).
 pub const FRAMES_A_SECOND: f64 = 60.0988;
-pub const SAMPLES_A_SECOND: u32 = 44_100;
+pub const SAMPLES_A_SECOND: u32 = 48_000;
 pub const PICTURE_WIDTH: usize = 256;
 
 const JOYPAD: c_uint = 1;

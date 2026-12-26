@@ -22,6 +22,7 @@ use crate::supplies;
 use crate::world::{Memories, World};
 
 const CLOCK_FRAMES: u32 = 80_000; // left alone this long, a play clock's bytes show themselves
+const FAR: usize = 1 << 24; // px between starts of which nobody knows how they lie to each other
 const DREAMS: u64 = 2; // at most one in so many frames is dreamt
 
 /// What a run goes by all its life; its log holds them.
@@ -104,9 +105,10 @@ pub fn begin(path: &Path, settings: &str, game: &Game, starts: &[starts::Start])
         }))
     };
     let mut saves = if starts.is_empty() { vec![save(&first, None, Vec::new())?] } else { Vec::new() };
-    for start in starts {
+    for (apart, start) in (0..).step_by(FAR).zip(starts) {
         ensure!(start.state.len() == first.len(), "{}: not a state of this game and core", start.name);
-        saves.push(save(&start.state, start.position, start.presses(&rules.presses)?)?);
+        let [x, y] = game.console()?.scroll(&start.state);
+        saves.push(save(&start.state, Some(start.position.unwrap_or([apart + x, y])), start.presses(&rules.presses)?)?);
     }
     let clocks = clocks(&mut console, &first)?;
     let mut log = Log::open(path, 0)?;
