@@ -62,6 +62,11 @@ pub struct Told {
 impl Told {
     /// console: any of the run's game.
     pub fn by(log: &Reader, console: &Console) -> Result<Self> {
+        Self::watched(log, console, |_, _, _| Ok(()))
+    }
+
+    /// before: sees the world before it takes in each record.
+    pub fn watched(log: &Reader, console: &Console, mut before: impl FnMut(&World, &Record, Option<&Memories>) -> Result<()>) -> Result<Self> {
         let Record::Began { rom, settings, clocks, first } = log.record(Id(0)).context("the file holds no run")? else { bail!("the file's first record isn't a run's") };
         let settings: Settings = serde_json::from_str(&settings).context("the run's settings")?;
         let mut world = World::new(console.whole_memory(&first), &clocks, settings.budget);
@@ -69,7 +74,10 @@ impl Told {
         let mut waiting = Vec::new();
         let mut take = |records: &mut Vec<(Id, Record)>| {
             let memories = memories(log, &first, &pieces, records)?;
-            records.drain(..).zip(memories).try_for_each(|((id, record), memories)| world.take(id, record, memories))
+            records.drain(..).zip(memories).try_for_each(|((id, record), memories)| {
+                before(&world, &record, memories.as_ref())?;
+                world.take(id, record, memories)
+            })
         };
         let whole = log.replay(|id, record| {
             waiting.push((id, record));
