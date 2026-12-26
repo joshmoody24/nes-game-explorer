@@ -89,24 +89,39 @@ fn steps_to(room: u32, roads: &FxHashSet<(u32, u32)>) -> FxHashMap<u32, u64> {
     steps
 }
 
-/// The saves that hold a goal's win, each with where it stands in the archive's order, and the wins of goals and the kills it holds.
-fn winners(world: &World) -> impl Iterator<Item = (usize, Id, &Save, Wins)> {
+/// A save, with where it stands in the archive's order.
+type Winner<'a> = (usize, Id, &'a Save);
+
+/// The saves that hold a goal's win, by the wins of goals and the kills they hold.
+fn winners(world: &World) -> Vec<(Wins, Vec<Winner<'_>>)> {
     let is_a_goals = |win: &Win| world.goals.iter().any(|goal| goal.win == *win);
     let bits = bits(&world.archive.hoard).into_iter().filter(|(_, win)| is_a_goals(win) || is_a_kill(world, win));
     let (of_goals, telling): (Vec<_>, Vec<_>) = bits.partition(|(_, win)| is_a_goals(win));
-    world.archive.saves().enumerate().filter_map(move |(at, (id, save))| {
+    let all = [of_goals.as_slice(), &telling].concat();
+    // This runs over every save while all threads wait, so a set is made once for all who hold the same.
+    let (mut groups, mut of, mut holds) = (Vec::<(Wins, Vec<Winner>)>::new(), FxHashMap::<Vec<bool>, usize>::default(), Vec::new());
+    for (at, (id, save)) in world.archive.saves().enumerate() {
         let held = &save.visit.held;
-        those_held(&of_goals, held).next()?; // most hold none: this runs over every save while all threads wait
-        Some((at, id, save, those_held(&of_goals, held).chain(those_held(&telling, held)).collect()))
-    })
+        if those_held(&of_goals, held).next().is_none() {
+            continue;
+        }
+        holds.clear();
+        holds.extend(all.iter().map(|(k, (_, bit))| held[*k] & bit != 0));
+        let group = of.get(&holds).copied().unwrap_or_else(|| {
+            of.insert(holds.clone(), groups.len());
+            groups.push((those_held(&all, held).collect(), Vec::new()));
+            groups.len() - 1
+        });
+        groups[group].1.push((at, id, save));
+    }
+    groups
 }
 
 /// Each goal as the run tells of it: its room, its win, and how many saves it is still open to.
 pub fn told(world: &World) -> Vec<String> {
-    let mut open = vec![0; world.goals.len()];
-    winners(world).for_each(|(.., wins)| open.iter_mut().zip(&world.goals).for_each(|(open, goal)| *open += usize::from(goal.is_open_to(&wins))));
-    let told = |(goal, open): (&Goal, usize)| format!("{},{} by {}&{} for {open}", goal.room[0], goal.room[1], goal.win.0, goal.win.1);
-    world.goals.iter().zip(open).map(told).collect()
+    let winners = winners(world);
+    let open = |goal: &Goal| winners.iter().filter(|(wins, _)| goal.is_open_to(wins)).map(|(_, saves)| saves.len()).sum::<usize>();
+    world.goals.iter().map(|goal| format!("{},{} by {}&{} for {}", goal.room[0], goal.room[1], goal.win.0, goal.win.1, open(goal))).collect()
 }
 
 /// Who may go: for each goal's room, for each goal there and all who won the same, the saves with their weights. A turn is drawn evenly at each level: who
@@ -117,15 +132,18 @@ pub fn parties(world: &World, weights: &[u64]) -> Vec<Vec<Vec<(Id, u64)>>> {
         return Vec::new();
     }
     let ways: FxHashMap<Point, FxHashMap<u32, u64>> = goals.iter().filter_map(|goal| Some((goal.room, steps_to(*numbers.get(&goal.room)?, roads)))).collect();
-    let mut rooms: BTreeMap<Point, BTreeMap<(usize, Wins), Party>> = BTreeMap::new();
-    for (at, id, save, wins) in winners(world) {
-        for (k, goal) in goals.iter().enumerate().filter(|(_, goal)| goal.is_open_to(&wins)) {
-            if let Some(&steps) = save.place.room().and_then(|room| ways.get(&goal.room)?.get(numbers.get(&room)?)) {
-                rooms.entry(goal.room).or_default().entry((k, wins.clone())).or_default().push((id, steps, weights[at]));
+    let (winners, mut rooms) = (winners(world), BTreeMap::<Point, Vec<Vec<(Id, u64)>>>::new());
+    for goal in goals {
+        let Some(ways) = ways.get(&goal.room) else { continue };
+        for (_, saves) in winners.iter().filter(|(wins, _)| goal.is_open_to(wins)) {
+            let steps = |save: &Save| ways.get(numbers.get(&save.place.room()?)?).copied();
+            let party: Party = saves.iter().filter_map(|&(at, id, save)| Some((id, steps(save)?, weights[at]))).collect();
+            if !party.is_empty() {
+                rooms.entry(goal.room).or_default().push(nearest_first(party));
             }
         }
     }
-    rooms.into_values().map(|parties| parties.into_values().map(nearest_first).collect()).collect()
+    rooms.into_values().collect()
 }
 
 /// The nearest get a share, the next nearest half of that, then a third: the nearest may stand before a wall.
