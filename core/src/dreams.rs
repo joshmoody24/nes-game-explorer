@@ -138,31 +138,33 @@ struct Asking<'a> {
 }
 
 impl Asking<'_> {
-    /// Sets the bytes that only fall here low, a group at a time; when one wins, presses the same buttons with each of its bytes low alone, and asks those
-    /// that win too for sure. named: what came of it. None: the frames are spent.
+    /// Sets some of the bytes that only fall here low, those that stand higher in the save drawn; when they win, presses the same buttons with each low alone,
+    /// and asks those that win too for sure. named: what came of it. None: the frames are spent.
     fn judge(&mut self, groups: &[Vec<usize>], named: &mut BTreeMap<usize, Found>) -> Option<()> {
-        let mut falling = self.only_falling(groups)?;
+        let falling = self.only_falling(groups)?;
         let mut given_up = FxHashSet::default(); // byte, and whether the copies were strong
         while !falling.is_empty() {
-            self.dice.shuffle(&mut falling);
-            for together in falling.chunks(TOGETHER) {
-                let (group, state, strong) = self.someone(groups);
-                let open = |&byte: &usize| !named.contains_key(&byte) && !given_up.contains(&(byte, strong)) && !(strong && self.is_supply(byte));
-                let low: Vec<usize> = together.iter().copied().filter(open).collect();
-                let seed = self.dice.throw() as i64;
-                if self.player.left_by(&state, &low, seed)?.is_empty() {
+            let (group, state, strong) = self.someone(groups);
+            let memory = self.player.memory_of(&state);
+            let open = |&byte: &usize| {
+                memory[byte] > 1 && !named.contains_key(&byte) && !given_up.contains(&(byte, strong)) && !(strong && self.is_supply(byte))
+            };
+            let mut low: Vec<usize> = falling.iter().copied().filter(open).collect();
+            self.dice.shuffle(&mut low);
+            low.truncate(TOGETHER);
+            let seed = self.dice.throw() as i64;
+            if self.player.left_by(&state, &low, seed)?.is_empty() {
+                continue;
+            }
+            let untouched = self.player.left_by(&state, &[], seed)?;
+            for byte in low {
+                let won = without(&self.player.left_by(&state, &[byte], seed)?, &untouched);
+                if won.is_empty() {
                     continue;
                 }
-                let untouched = self.player.left_by(&state, &[], seed)?;
-                for byte in low {
-                    let won = without(&self.player.left_by(&state, &[byte], seed)?, &untouched);
-                    if won.is_empty() {
-                        continue;
-                    }
-                    match self.won_alone(byte, &groups[group], strong, &won)? {
-                        Some(found) => { named.insert(byte, found); }
-                        None => { given_up.insert((byte, strong)); }
-                    }
+                match self.won_alone(byte, &groups[group], strong, &won)? {
+                    Some(found) => { named.insert(byte, found); }
+                    None => { given_up.insert((byte, strong)); }
                 }
             }
         }
