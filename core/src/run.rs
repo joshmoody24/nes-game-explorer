@@ -24,7 +24,7 @@ use crate::world::{Memories, World};
 
 const CLOCK_FRAMES: u32 = 80_000; // left alone this long, a play clock's bytes show themselves
 const READ_TOGETHER: usize = 4096; // records of a file, 20 KB of memory each
-const DREAMS: u64 = 2; // at most one in so many frames is dreamt
+const DREAMS: u64 = 2; // so many frames played pay for one dreamt
 
 /// What a run goes by all its life; its log holds them.
 #[derive(Deserialize)]
@@ -342,7 +342,8 @@ fn held_anew(pool: &Pool, rules: &Arc<Rules>, log: &Reader, run: &RwLock<Run>, o
 fn dream(pool: &Pool, rules: &Arc<Rules>, log: &Reader, run: &Arc<RwLock<Run>>, dice: &mut Dice) -> Result<()> {
     let asked: Vec<(Point, u64, Vec<Id>, i64)> = {
         let world = &run.read().expect("a thread died").world;
-        let left = (world.frames / DREAMS).saturating_sub(world.dreamt) / A_PIECE;
+        let played = world.frames - world.dreamt;
+        let left = (played / DREAMS).saturating_sub(world.dreamt) / A_PIECE;
         dreams::due(&world.dreams, &world.archive.played).into_iter().take(left as usize).map(|room| {
             let saves: Vec<Id> = world.archive.saves().filter(|(_, save)| save.place.room() == Some(room)).map(|(id, _)| id).collect();
             (room, world.archive.played[&room], saves, dice.throw() as i64)
