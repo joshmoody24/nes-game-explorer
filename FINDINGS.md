@@ -14837,3 +14837,9 @@ Acting on: tag mended; seed 2's fourth go and three jobs that test tests cancell
 - **Per walk of ten tries** lent energy reaches 1.79 times as many far rooms: she lives longer. Per frame that is lost again, as the weak die early and cheaply. This measure flatters the weak on long walks.
 - Filling up from under 16 energy to 128 costs some 1 to 1.5M frames; rooms here cost 0.01 to 0.1M: grinding first would pay only for goals of 4 to 6M frames or more (rough).
 - **What it doesn't cover: locks,** where the odds are nought without the thing (10 missiles at Tourian's door, Ice for Metroids), and bosses. There a need decides, not a chance.
+
+## "What if the same hit came again, and again?": one question for numbers that fall and numbers that climb (noted Dec 26, 08:28; tag: first look, marks before, script frozen, 4 dice; 2 of 3 marks missed; branch count-up 6f1d0477, Python; ~/metroid-work/count-up)
+- **The question:** when a byte moves in a step, set it to what the step made of it, play the step again, and so on. Where the game does something else on that way, does something change for good? No direction, no "set to 1".
+- **Holds:** the first barrier of Tourian named in 4 of 4 with the right value (7), today's rule 0 of 4. Kraid and Ridley 16 of 16, today's rule 13 of 16, half of them on a run it had never seen.
+- **Missed: Mother Brain 0 of 4.** She was hit 0 to 2 times in 6M frames and seven wins are asked; all three hits asked won at 31, the right value. **Missed: silence.** 3, 2, 4 and 4 of 12 ordinary rooms keep a false name, today 1, 0, 1, 0. It costs about 14 times today's frames.
+- Tourian's saves come from two hand-picked, helped states. Whether keeping saves by these bytes breaks the wall wasn't tried.
