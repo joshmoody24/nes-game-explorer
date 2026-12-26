@@ -1,0 +1,27 @@
+[package]
+name = "explorer-core"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[lib]
+name = "explorer_core"
+crate-type = ["rlib", "cdylib"]  # cdylib: news.py loads it (NEWS in flake.nix)
+
+[[bin]]
+name = "explorer"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "=1.0.105"
+clap = { version = "=4.6.10", features = ["derive", "env"] }
+libloading = "=0.9.1"
+rustix = { version = "=1.1.7", features = ["fs"] }
+sha2 = "=0.11.3"
+
+[profile.release]
+panic = "abort"
+
+[lints.clippy]
+missing_safety_doc = "allow"  # what a C caller must keep to is in the comments of the struct it hands over

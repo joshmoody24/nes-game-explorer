@@ -8,3 +8,4 @@ heuristic/runs/
 heuristic/features/
 *.state
 *.nes
+core/target/

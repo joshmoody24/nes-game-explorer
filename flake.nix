@@ -10,10 +10,12 @@
         buildPhase = "$CC -O2 -shared -fPIC shim.c -o libshim.so; $CC -O2 -shared -fPIC pocket.c -o pocket_libretro.so";
         installPhase = "mkdir -p $out/lib && cp *.so $out/lib/";
       };
-      # What a step changed (news.py). One file and no packages: plain rustc.
-      news = pkgs.runCommandCC "news" { nativeBuildInputs = [ pkgs.rustc ]; } ''
-        mkdir -p $out/lib && rustc --edition 2021 -D warnings -C opt-level=3 -C panic=abort --crate-type cdylib ${./news.rs} -o $out/lib/libnews.so
-      '';
+      # core/: the program `explorer`, and the library news.py asks what a step changed.
+      core = pkgs.rustPlatform.buildRustPackage {
+        name = "explorer-core";
+        src = ./core;
+        cargoLock.lockFile = ./core/Cargo.lock;
+      };
       # QuickNES that skips the passes of a loop waiting for an interrupt, stays exact when silent, and plays a ROM's translated code
       # (tests/test_core.py). Its headers go along: that code is compiled against them (translated/).
       quicknes = pkgs.libretro.quicknes.overrideAttrs {
@@ -34,8 +36,11 @@
         QUICKNES_HEADERS = "${quicknes}/include";
         STOCK_QUICKNES_CORE = coreIn pkgs.libretro.quicknes;
         SHIM = "${shim}/lib/libshim.so";
-        NEWS = "${news}/lib/libnews.so";
+        NEWS = "${core}/lib/libexplorer_core.so";
+        EXPLORER = "${core}/bin/explorer";
         POCKET_CORE = "${shim}/lib/pocket_libretro.so";  # our made-up console (console.py)
       };
+      # To work on core/: cargo build, cargo test, cargo clippy.
+      devShells.x86_64-linux.rust = pkgs.mkShell { packages = [ pkgs.cargo pkgs.rustc pkgs.clippy pkgs.rustfmt ]; };
     };
 }

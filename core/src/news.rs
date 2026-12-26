@@ -17,7 +17,11 @@ pub extern "C" fn news_is_new(value: u8, bits: u8, highest: u8) -> bool {
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum Before { Nothing, OneStep, Changes }
+enum Before {
+    Nothing,
+    OneStep,
+    Changes,
+}
 
 /// memory, bytes and risen are the caller's arrays, each as long as the memory; so is marks.
 #[repr(C)]
@@ -64,7 +68,8 @@ pub extern "C" fn news_size() -> usize {
 #[no_mangle]
 pub unsafe extern "C" fn news_open(news: &mut News) {
     let size = news.size();
-    news.inner = Box::into_raw(Box::new(Inner { before: Before::Nothing, last: Vec::with_capacity(size), bits: vec![0; size], highest: vec![0; size] }));
+    news.inner =
+        Box::into_raw(Box::new(Inner { before: Before::Nothing, last: Vec::with_capacity(size), bits: vec![0; size], highest: vec![0; size] }));
 }
 
 #[no_mangle]
