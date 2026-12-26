@@ -14891,3 +14891,8 @@ Acting on: entries mended; plain play from the statue saves at once; the long ru
 ## Which numbers make a dream come true (noted Dec 26, 12:57; tag: measured, few hits; ~/metroid-work/dream-ways)
 - All 256 values set just before a real hit: Kraid's and Ridley's health work at 1 alone (1 to 4 for a missile), the first barrier at 7 alone; Mother Brain at 31 to 254, but only with a real hit. Any byte at any value would meet the first three once in some 280M frames: blind dice are no way.
 - Josh's guess holds: 0, 1, 2, 255 and single bits are 18% of the different values bytes held in the run's saves, 4% by dice; 0 is the commonest, 255 second.
+
+## New lows as news against main itself: no gain, slower kills; it goes (noted Dec 26, 13:01; tag: settled for this form; same seeds, marks before; branch rust-held kept for reference; ~/metroid-work/rust-held/MARKS.md)
+- 16 seeds from power-on, 27M frames: median 16 map squares, main 16.5 (p 0.50). It spends fewer tries on saves only a name keeps (0.10 against 0.18), which brought nothing.
+- True name given: Kraid 8 of 8 both, median 5.5M frames against main's 1.5M (p 0.001); Ridley 7 of 8 in 5.0M against 8 of 8 in 0.9M (p 0.007).
+- So main's simple rule stays, with its two typed numbers for false names. Seven hours went into two mends of a cost that main had mostly mended already: main itself should have been raced on the first day's seeds, before any mend was built.
