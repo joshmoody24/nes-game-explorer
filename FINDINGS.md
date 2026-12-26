@@ -14741,3 +14741,10 @@ Read the simple form's code, notes and logs; played nothing.
 | lines, the old search in new files | 5 of 5 | 6 of 10 (a fault: every byte a line named became an item), mended 7 of 10 |
 - **Goals hurt at bosses:** a line found with his health at 1 names too few shots, and who holds that many counts as ready.
 - **Goals for doors weren't tested fairly** (same fault), and the little game never has a door she is short for.
+
+## Where does a win matter? Asked of the whole map, only the statues answer (noted Dec 26, 00:32; tag: offline, marks first, 3 seeds of 3; ~/metroid-work/few-goals, jobs 1416 to 1421)
+- **The question:** W1's archive (run from power-on, told nothing) holds 57 things won for real as bits. Each is lent to saves that lack it, in each of 503 rooms, 32 tries a room; an answer is a new room, or a bit that never changed in the run and stays changed, checked beside unchanged copies. Only the lent bits themselves are no news.
+- **The answer, in all three seeds:** Kraid's kill, in the two rooms of the statues, his statue raised. Nothing else anywhere: 2 goals, none false, 56 wins silent. The form before made 215 to 296 goals on the same run, one of them the statues'.
+- **Price:** 8 rounds are enough in 3 of 3 (one is not); 16 rounds with checks 270M frames, 2.3% of what the run had played.
+- **By the way:** 31,186 of its live saves had raised Ridley's statue for real, so his win no longer has a question open.
+- **Doesn't show:** another win than this one, nor that steering there brings anybody.
