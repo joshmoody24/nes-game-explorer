@@ -382,17 +382,22 @@ impl World {
     /// A copy of as much of it as goals::going looks at.
     pub fn for_who_goes(&self) -> World {
         let World { archive, bosses, ends, roads, gained, rooms, frames, dreamt, tries, .. } = self;
-        let asked: BTreeSet<Point> = goals::sure_ends(self).flat_map(|(_, dreamt)| dreamt.rooms()).copied().collect();
-        let lendings = self.lendings.iter().filter(|lending| asked.contains(&lending.room)).cloned().collect();
-        let dreams = self.dreams.iter().filter(|dream| asked.contains(&dream.room)).cloned().collect();
+        let lendings = self.lendings.iter().map(|lending| Lending { ends: lending.ends.clone(), doubted: Vec::new(), left: Vec::new(), ..*lending }).collect();
+        let dreams = self.dreams.iter().filter(|dream| dream.both).map(|Dream { room, frames, ends, .. }| Dream { room: *room, both: true, frames: *frames, ends: ends.clone(), ..Dream::default() }).collect();
         let (archive, bosses, ends, roads) = (archive.clone(), bosses.clone(), ends.clone(), roads.clone());
         World { archive, bosses, ends, roads, gained: gained.clone(), rooms: rooms.clone(), lendings, dreams, frames: *frames, dreamt: *dreamt, tries: *tries, ..World::new(Vec::new(), &[], 0) }
     }
 
-    /// Of each asking there that lent things, its frames and the ends it came to.
-    pub fn lent_in(&self, room: Point) -> impl Iterator<Item = (u64, &[End])> {
-        let both = self.dreams.iter().filter(|dream| dream.both).map(|dream| (dream.room, dream.frames, &dream.ends[..]));
-        self.lendings.iter().map(|lending| (lending.room, lending.frames, &lending.ends[..])).chain(both).filter(move |(asked, ..)| *asked == room).map(|(_, frames, ends)| (frames, ends))
+    /// Of each asking there that lent things, its frames and the ends it came to. Once somebody stands in the end nobody is told of coming there: then those
+    /// up to the last who came.
+    pub fn asked_for(&self, end: Point, room: Point) -> Vec<(u64, &[End])> {
+        let lent = self.lendings.iter().filter(|lending| lending.room == room).map(|lending| (lending.frames, &lending.ends[..])).collect();
+        let both = self.dreams.iter().filter(|dream| dream.both && dream.room == room).map(|dream| (dream.frames, &dream.ends[..])).collect();
+        [lent, both].into_iter().flat_map(|askings: Vec<(u64, &[End])>| {
+            let last = askings.iter().rposition(|(_, ends)| ends.iter().any(|came| came.room == end));
+            let told = if self.rooms.contains_key(&end) { last.map_or(0, |last| last + 1) } else { askings.len() };
+            askings.into_iter().take(told)
+        }).collect()
     }
 
     /// The rooms where it is won, and how much of it was: where kept saves gained it, and none yet in the room of a boss who dies of it only in dreams.

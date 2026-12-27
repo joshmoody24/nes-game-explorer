@@ -61,6 +61,10 @@ impl Front {
         None
     }
 
+    pub fn price(&self) -> u64 {
+        self.price
+    }
+
     pub fn is_empty(&self) -> bool {
         self.spots.is_empty()
     }

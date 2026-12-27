@@ -37,12 +37,22 @@ fn a_run_that_is_there_refuses_what_it_was_not_begun_with() {
     let is = Stored::read(&folder.path().join("full")).unwrap();
     assert!(is.began == was.began && is.world == was.world);
     for (run, options, wrong) in [
-        ("full", "--from other", "--from"), ("full", "--saves 501", "--saves"), ("full", "--saves 1000000", "--saves"),
-        ("plain", "--from one", "--from"), ("plain", "--odd-tries", "--odd-tries"), ("plain", "--saves 500", "--saves"),
+        ("full", "--from other", "this --from,"), ("full", "--saves 499", "not told to keep 499"),
+        ("plain", "--from one", "this --from,"), ("plain", "--odd-tries", "this --odd-tries,"), ("plain", "--saves 500", "not told to keep 500"),
     ] {
         let before = std::fs::read(folder.path().join(run)).unwrap();
         let said = play(folder.path(), run, options).unwrap_or_else(|| panic!("{run} went on with {options}"));
-        assert!(said.contains(&format!("this {wrong},")), "{said}");
+        assert!(said.contains(wrong), "{said}");
         assert!(std::fs::read(folder.path().join(run)).unwrap() == before);
     }
+}
+
+#[test]
+fn a_run_that_goes_on_can_be_given_room_for_more_saves_for_good() {
+    let folder = tempfile::tempdir().unwrap();
+    assert_eq!(play(folder.path(), "run", "--saves 500"), None);
+    assert_eq!(play(folder.path(), "run", "--saves 600"), None);
+    assert_eq!(play(folder.path(), "run", ""), None);
+    let said = play(folder.path(), "run", "--saves 599").expect("it holds no fewer than before");
+    assert!(said.contains("may hold 600 saves"), "{said}");
 }

@@ -43,7 +43,7 @@ const DREAMS: u64 = 2; // so many frames played pay for one dreamt
 #[serde(deny_unknown_fields)]
 pub struct Settings {
     pub rules: Rules,
-    /// Live saves at most
+    /// Live saves at most, until it is given more (Limits::saves)
     pub budget: usize,
     /// Lend wins, and go where they do something new (goals.rs)
     pub goals: bool,
@@ -63,6 +63,8 @@ pub struct Limits {
     pub time: Duration,
     pub threads: usize,
     pub seed: i64,
+    /// Live saves at most from now on, no fewer than it could hold; None: as many as before
+    pub saves: Option<usize>,
     /// Between two writings of the file: a kill loses as many at most, and those of the round it falls in
     pub chunk: u64,
 }
@@ -257,8 +259,7 @@ impl Round {
     fn play(&self, player: &mut Player) -> Result<()> {
         player.experience.new_round();
         while let Some((chosen, start)) = self.start(player)? {
-            let known = |place: &_| self.run.read().expect("a thread died").world.archive.visits(place);
-            let segment = explore(&mut player.console, &self.rules, known, &mut player.experience, &self.learned, &start, &mut player.dice)?;
+            let segment = explore(&mut player.console, &self.rules, &mut player.experience, &self.learned, &start, &mut player.dice)?;
             self.take(player, chosen, &start, segment)?;
         }
         Ok(())
@@ -267,11 +268,13 @@ impl Round {
     /// Whether the archive wants a save is asked before the work of packing, and again when nobody else can add.
     fn take(&self, player: &mut Player, Chosen { id, save: from, aim }: Chosen, start: &Start, segment: Segment) -> Result<()> {
         let Segment { finds, frames, style, way, acquired, in_play, came, won, presses } = segment;
-        let wanted: Vec<(Place, Find<Vec<u8>>)> = {
+        let mut wanted: Vec<(Place, Find<Vec<u8>>)> = {
             let archive = &self.run.read().expect("a thread died").world.archive;
             let finds = finds.into_iter().flat_map(|(place, finds)| finds.into_iter().map(move |find| (place, find)));
             finds.filter(|(place, find)| archive.wants(place, &find.visit())).collect()
         };
+        // As they were made: once a find replaced the start, the start has no more merit of those after it.
+        wanted.sort_by_key(|(_, find)| find.length);
         let mut memories = Memories { before: if wanted.is_empty() { Vec::new() } else { player.console.whole_memory(&start.state) }, now: Vec::new() };
         let packed = wanted.into_iter().map(|(place, find)| {
             let now = player.console.whole_memory(&find.state);
@@ -287,8 +290,7 @@ impl Round {
                 let (place, steps) = (save.place, (save.visit.length - start.length) as usize);
                 let made = run.world.found(&from, presses[..steps].to_vec(), save, &memories);
                 if let Some(id) = made {
-                    let Run { world, choice, .. } = &mut *run;
-                    choice.get_mut().expect("a thread died").found(world, id);
+                    run.choice.get_mut().expect("a thread died").found(id);
                 }
                 saves.extend(made.map(|id| Made { id, place, steps }));
             }
@@ -310,7 +312,10 @@ fn is_done(run: &Run, limits: &Limits) -> bool {
 /// Plays the run in path until it is beaten or past its limits, from where its file was last written.
 pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
     let resumed = Instant::now();
-    let (mut file, stored) = file::Held::open(path)?;
+    let (mut file, mut stored) = file::Held::open(path)?;
+    if let Some(saves) = limits.saves {
+        stored.world.archive.give_room(saves)?;
+    }
     let Settings { rules, goals, .. } = Settings::of(&stored.began)?;
     ensure!(stored.began.rom == digest(&game.rom)?, "{} is a run of another ROM", path.display());
     let rules = Arc::new(rules);

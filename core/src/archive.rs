@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::ops::Bound::{Excluded, Unbounded};
 
+use anyhow::{ensure, Result};
 use rustc_hash::{FxHashMap, FxHashSet};
 use serde::{Deserialize, Serialize};
 
@@ -115,6 +116,12 @@ impl Archive {
         Archive { hoard: Hoard::default(), budget, saves: BTreeMap::new(), sleepers: BTreeMap::new(), spots: FxHashMap::default(), brought: FxHashMap::default(), played: FxHashMap::default() }
     }
 
+    pub fn give_room(&mut self, budget: usize) -> Result<()> {
+        ensure!(budget >= self.budget, "a run that may hold {} saves can be given room for more, not told to keep {budget}", self.budget);
+        self.budget = budget;
+        Ok(())
+    }
+
     /// The awake.
     pub fn len(&self) -> usize {
         self.saves.len()
@@ -183,7 +190,7 @@ impl Archive {
         self.spots.keys().filter(|&&place| place != place.without_health()).count()
     }
 
-    /// Every visit a find at a place must better; empty: nobody was there.
+    /// For tests: every visit a find at a place must better; empty: nobody was there.
     pub fn visits(&self, place: &Place) -> Vec<Visit> {
         let Some(spot) = self.spots.get(place) else { return Vec::new() };
         spot.live.iter().map(|id| self.saves[id].visit.clone()).chain(spot.pruned.iter().map(|(_, visit)| visit.clone())).collect()
@@ -285,13 +292,14 @@ impl Archive {
         if self.saves.len() <= self.budget + self.budget / SLACK {
             return;
         }
-        let mut ranked: Vec<Id> = self.saves.keys().copied().collect();
-        let worth = |id: &Id| ((1 + self.saves[id].found) as f64 / (1 + self.saves[id].tries) as f64, *id);
-        ranked.sort_by(|a, b| worth(b).partial_cmp(&worth(a)).expect("counts are numbers"));
+        let worth = |save: &Save| (1 + save.found) as f64 / (1 + save.tries) as f64;
+        let mut worths: Vec<(f64, Id, &Save)> = self.saves.iter().map(|(&id, save)| (worth(save), id, save)).collect();
+        worths.sort_unstable_by(|a, b| (b.0, b.1).partial_cmp(&(a.0, a.1)).expect("counts are numbers"));
+        let ranked: Vec<(Id, &Save)> = worths.into_iter().map(|(_, id, save)| (id, save)).collect();
         let mut spared = self.furthest(&ranked, bosses);
         spared.insert(playing);
         let room = self.budget.saturating_sub(spared.len());
-        let given_up: Vec<Id> = ranked.into_iter().filter(|id| !spared.contains(id)).skip(room).collect();
+        let given_up: Vec<Id> = ranked.into_iter().map(|(id, _)| id).filter(|id| !spared.contains(id)).skip(room).collect();
         given_up.into_iter().for_each(|id| self.prune(id));
     }
 
@@ -327,14 +335,15 @@ impl Archive {
         ranked
     }
 
-    fn furthest(&self, ranked: &[Id], bosses: &[Boss]) -> FxHashSet<Id> {
-        let with_room = |id: &Id| self.saves[id].place.room().map(|room| (*id, room, self.saves[id].boss()));
-        let saves: Vec<_> = ranked.iter().filter_map(with_room).collect();
-        let has_won = |id: Id, boss: &Boss| {
-            let left = |entry: &Entry| boss.death.iter().any(|&(byte, _, now)| byte == entry.byte as usize && entry.mask & now != 0);
-            self.hoard.items().filter(left).any(|entry| self.hoard.position(entry.byte, entry.mask).is_some_and(|k| self.saves[&id].visit.held[k] > 0))
+    fn furthest(&self, ranked: &[(Id, &Save)], bosses: &[Boss]) -> FxHashSet<Id> {
+        let with_room = |(k, (_, save)): (usize, &(Id, &Save))| save.place.room().map(|room| (k, room, save.boss()));
+        let saves: Vec<_> = ranked.iter().enumerate().filter_map(with_room).collect();
+        let won = |boss: &Boss| {
+            let is_left = |entry: &Entry| boss.death.iter().any(|&(byte, _, now)| byte == entry.byte as usize && entry.mask & now != 0);
+            let left: Vec<usize> = self.hoard.of(Kind::Item).filter(|&k| is_left(&self.hoard.0[k])).collect();
+            move |k: usize| left.iter().any(|&entry| ranked[k].1.visit.held[entry] > 0)
         };
-        furthest(bosses, &saves, has_won, self.budget / SPARED).into_iter().collect()
+        furthest(bosses, &saves, won, self.budget / SPARED).into_iter().map(|k| ranked[k].0).collect()
     }
 
     fn prune(&mut self, id: Id) {
@@ -456,6 +465,23 @@ mod tests {
         assert!(archive.spots.values().flat_map(|spot| &spot.asleep).all(|id| archive.sleepers.contains_key(id)));
         archive.trim(&[], Id(0));
         assert_eq!(archive.sleepers.len(), 2, "within the budget all stay");
+    }
+
+    #[test]
+    fn past_the_budget_the_first_who_won_what_a_boss_leaves_stays_however_worn() {
+        let mut archive = Archive::new(2 * SPARED);
+        archive.rehoard(hoard(0), Vec::new());
+        let boss = Boss { room: [0, 0], health: 7, death: vec![(0, 0, 1), (1, 1, 0)] };
+        let worn = [(50, [1, 0, 0, 0, 0]), (60, [1, 0, 0, 0, 0]), (40, [0, 1, 0, 0, 0])];
+        let fresh = std::iter::repeat_n((0, [0; 5]), 3 * SPARED);
+        for (cell, (tries, held)) in (0..).zip(worn.into_iter().chain(fresh)) {
+            let id = Id(cell as u64 + 1);
+            archive.offer(id, at(cell, held));
+            (0..tries).for_each(|_| archive.tried(id, None, 0));
+        }
+        archive.trim(&[boss], Id(0));
+        let left: Vec<u64> = archive.saves().map(|(id, _)| id.0).filter(|&id| id <= 3).collect();
+        assert_eq!((left, archive.len()), (vec![1], 2 * SPARED - 1), "one is spared for a boss of a 16th of 32; the one in play has a place kept");
     }
 
     #[test]

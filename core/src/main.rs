@@ -44,6 +44,9 @@ enum Does {
         threads: usize,
         #[arg(long, default_value_t = 0)]
         seed: i64,
+        /// Live saves at most [default for a new run: 1000000]. A run that goes on can be given more, for good
+        #[arg(long)]
+        saves: Option<usize>,
         /// Writes the file every so many frames, and at the end: a kill loses no more
         #[arg(long, default_value_t = CHUNK)]
         chunk: u64,
@@ -201,22 +204,18 @@ struct Beginning {
     /// A new run only: lend things, and go where they do something new (goals.rs)
     #[arg(long)]
     goals: bool,
-    /// A new run only: live saves at most [default: 1000000]
-    #[arg(long)]
-    saves: Option<usize>,
 }
 
 impl Beginning {
     fn fits(&self, run: &Path) -> Result<()> {
         let began = file::Stored::read(run)?.began;
         let has = Settings::of(&began)?;
-        let Beginning { from, odd_tries, goals, saves } = self; // each, so that an option added is asked about too
+        let Beginning { from, odd_tries, goals } = self; // each, so that an option added is asked about too
         let from = from.as_deref().map(run::digest).transpose()?;
         for (other, option) in [
             (from.is_some() && from != began.from, "--from"),
             (*odd_tries && !has.rules.odd_tries, "--odd-tries"),
             (*goals && !has.goals, "--goals"),
-            (saves.is_some_and(|saves| saves != has.budget), "--saves"),
         ] {
             ensure!(!other, "{} wasn't begun with this {option}, and a run keeps what it was begun with", run.display());
         }
@@ -235,11 +234,11 @@ struct Stored {
 
 fn main() -> Result<()> {
     match Command::parse().does {
-        Does::Play { stored: Stored { known, run }, beginning, frames, minutes, threads, seed, chunk } => {
+        Does::Play { stored: Stored { known, run }, beginning, frames, minutes, threads, seed, saves, chunk } => {
             if run.exists() {
                 beginning.fits(&run)?;
             }
-            let Beginning { from, odd_tries, goals, saves } = beginning;
+            let Beginning { from, odd_tries, goals } = beginning;
             let moments = known.moments(from.as_deref())?;
             let made = known.made(&moments)?;
             if !run.exists() {
@@ -248,7 +247,7 @@ fn main() -> Result<()> {
                     println!("{begun} saves to begin from; those that another at their place makes unnecessary don't stay, by what their file says is worth holding");
                 }
             }
-            run::go_on(&run, &made, &Limits { frames, time: Duration::from_secs_f64(minutes * 60.0), threads, seed, chunk })?;
+            run::go_on(&run, &made, &Limits { frames, time: Duration::from_secs_f64(minutes * 60.0), threads, seed, saves, chunk })?;
         }
         Does::Show { stored: Stored { known, run }, names } => {
             let names = names.as_deref().map(Names::read).transpose()?.unwrap_or_default();

@@ -20,7 +20,6 @@ use explorer_core::game::{enter, settings as new_settings};
 use explorer_core::lend::{lend, End, Lending, Thing};
 use explorer_core::lines::{Id, Leg, Lines};
 use explorer_core::listening::{beaten_at_end, start_leads_on, WaitsEnd};
-use explorer_core::keep::Visit;
 use explorer_core::packed::{Packed, Packer};
 use explorer_core::place::{Camera, Place, Point, SCREEN};
 use explorer_core::play::{explore, Experience, Learned as Listed, Rules, Start as From, Way, FRAMES_PER_STEP};
@@ -245,7 +244,7 @@ fn dreams_tell_that_a_door_takes_shots_and_no_kill() {
 }
 
 fn limits(frames: u64, threads: usize) -> Limits {
-    Limits { frames, time: Duration::from_secs(600), threads, seed: 5, chunk: 1_000_000 }
+    Limits { frames, time: Duration::from_secs(600), threads, seed: 5, saves: None, chunk: 1_000_000 }
 }
 
 fn packer(run: &Path) -> Packer {
@@ -308,6 +307,7 @@ fn is_told_in_full(run: &Path, world: &World) {
     let entries: Vec<(u64, Entry)> = diary::read(run).unwrap().map(Result::unwrap).collect();
     let tries: Vec<&Entry> = entries.iter().map(|(_, entry)| entry).filter(|entry| matches!(entry, Entry::Tried { .. })).collect();
     assert_eq!((entries.last().unwrap().0, tries.len() as u64), (world.frames, world.tries));
+    assert!(tries.iter().all(|entry| matches!(entry, Entry::Tried { saves, .. } if saves.is_sorted_by_key(|save| save.steps))), "a try's saves in the order it made them");
     let at: HashMap<Id, (u64, Place, Leg)> = entries.iter().flat_map(|(frames, entry)| {
         let places = if let Entry::Tried { saves, .. } = entry { saves.iter().map(|save| save.place).collect() } else { Vec::new() };
         entry.legs().into_iter().zip(places).map(|((id, leg), place)| (id, (*frames, place, leg)))
@@ -446,7 +446,12 @@ fn a_run_goes_on_without_the_few_saves_that_come_out_different() {
         let (_, world) = read(&damaged, &game()).unwrap();
         assert_eq!(ids(&world), stay);
         for (id, save) in world.archive.with_sleepers() {
-            assert!(whole.archive.find(id) == Some(save), "save {}", id.0);
+            let mut was = whole.archive.find(id).unwrap().clone();
+            // She is who she was, though the buttons before her entrance led elsewhere.
+            if let (Some(was), Some(now)) = (&mut was.came_in, save.came_in.as_ref().filter(|now| way(now.by).any(|id| id == pressed))) {
+                was.state = now.state.clone();
+            }
+            assert!(was == *save, "save {}", id.0);
             assert_eq!(world.lines.way(id).unwrap(), written.way(id).unwrap());
         }
         (went, went_with_others) = (went + usize::from(!gone.is_empty()), went_with_others + usize::from(gone.len() > 1));
@@ -489,7 +494,7 @@ fn a_try_counts_though_its_own_find_replaced_its_start() {
 }
 
 #[test]
-fn a_try_tells_every_room_it_came_to_and_all_it_won_whether_or_not_it_kept_a_save_there() {
+fn a_try_tells_every_room_it_came_to_and_all_it_won() {
     let path = new_run("came");
     let world = go_on(&path, &game(), &limits(1_500_000, 1)).unwrap();
     let began = Stored::read(&path).unwrap().began;
@@ -498,26 +503,21 @@ fn a_try_tells_every_room_it_came_to_and_all_it_won_whether_or_not_it_kept_a_sav
     // Few of these saves lack a thing that a try wins: where she stands across a screen goes up in nearly every one.
     let hoard = Hoard([&world.archive.hoard.0[..], &[Listing { byte: X as u32, mask: 255, kind: Kind::Unsure }]].concat());
     let listed = Listed { hoard, bosses: world.bosses.clone() };
-    let (mut other_rooms, mut wins) = (0, [0; 2]);
+    let (mut other_rooms, mut wins) = (0, 0);
     for (_, save) in world.archive.saves() {
         let from = From { place: save.place, position: save.position, style: Some(save.style.clone()), length: save.visit.length, state: packer.unpack(&save.state).unwrap() };
-        let nothing_is_news = |_: &Place| vec![Visit { held: vec![255; listed.hoard.0.len()], length: 0 }];
-        for all in [true, false] {
-            let known = |place: &Place| if all { Vec::new() } else { nothing_is_news(place) };
-            let segment = explore(&mut console, &rules, known, &mut experience, &listed, &from, &mut dice).unwrap();
-            let rooms: Vec<Point> = segment.finds.iter().filter_map(|(place, _)| place.room()).collect();
-            assert!(rooms.iter().all(|room| segment.came.contains(room)) && all || rooms.is_empty());
-            assert_eq!(segment.came.first().copied(), save.place.room());
-            assert_eq!(segment.came.iter().collect::<HashSet<_>>().len(), segment.came.len(), "each room once");
-            other_rooms += segment.came.len() - 1;
-            let had = listed.hoard.held(&console.whole_memory(&from.state));
-            let kept = segment.finds.iter().filter(|(place, _)| place.room().is_some()).flat_map(|(_, finds)| finds);
-            assert!(kept.flat_map(|find| find.held.iter().zip(&had).zip(&segment.won)).all(|((now, had), won)| now <= had || won & now & !had != 0));
-            assert!(segment.won.iter().zip(&had).all(|(won, had)| won & had == 0), "what she had she didn't win");
-            wins[usize::from(all)] += usize::from(segment.won.iter().any(|&bits| bits != 0));
-        }
+        let segment = explore(&mut console, &rules, &mut experience, &listed, &from, &mut dice).unwrap();
+        assert!(segment.finds.iter().filter_map(|(place, _)| place.room()).all(|room| segment.came.contains(&room)));
+        assert_eq!(segment.came.first().copied(), save.place.room());
+        assert_eq!(segment.came.iter().collect::<HashSet<_>>().len(), segment.came.len(), "each room once");
+        other_rooms += segment.came.len() - 1;
+        let had = listed.hoard.held(&console.whole_memory(&from.state));
+        let kept = segment.finds.iter().filter(|(place, _)| place.room().is_some()).flat_map(|(_, finds)| finds);
+        assert!(kept.flat_map(|find| find.held.iter().zip(&had).zip(&segment.won)).all(|((now, had), won)| now <= had || won & now & !had != 0));
+        assert!(segment.won.iter().zip(&had).all(|(won, had)| won & had == 0), "what she had she didn't win");
+        wins += usize::from(segment.won.iter().any(|&bits| bits != 0));
     }
-    assert!(other_rooms > 9 && wins[0] > 9 && wins[1] > 9, "{other_rooms} {wins:?}");
+    assert!(other_rooms > 9 && wins > 9, "{other_rooms} {wins}");
     assert_eq!(world.rooms.values().copied().collect::<HashSet<_>>(), (0..world.rooms.len() as u32).collect(), "a number for each room");
     std::fs::remove_file(path).unwrap();
 }
@@ -610,7 +610,7 @@ fn a_try_says_how_it_drew_its_buttons() {
     let start = From { place: Place::Scroll { room: [0, 0], cell: [0, 0], health: None }, position: [0, 0], style: None, length: 0, state };
     let start_button = told.rules.presses.len() - 1;
     let ways: Vec<Way> = (0..60).map(|_| {
-        let tried = explore(&mut console, &told.rules, |_| Vec::new(), &mut experience, &Default::default(), &start, &mut dice).unwrap();
+        let tried = explore(&mut console, &told.rules, &mut experience, &Default::default(), &start, &mut dice).unwrap();
         let drawn: HashSet<u8> = tried.presses.into_iter().filter(|&press| usize::from(press) != start_button).collect();
         assert!(drawn.len() == 1 || tried.way != Way::OneButtonHeld, "one held, but {} pressed", drawn.len());
         tried.way
@@ -634,7 +634,7 @@ fn a_false_health_named_first_does_not_hide_the_true_one() {
     let start = From { place: Place::Scroll { room: HIS_ROOM, cell: [16, 0], health: Some((X, 1)) }, position: [256, 0], style: None, length: 0, state: before_him };
     let (mut experience, mut dice) = (Experience::new(&console), Dice::new(&[1]));
     let shown: Vec<BTreeSet<usize>> = (0..60).map(|_| {
-        let tried = explore(&mut console, &told.rules, |_| Vec::new(), &mut experience, &listed, &start, &mut dice).unwrap();
+        let tried = explore(&mut console, &told.rules, &mut experience, &listed, &start, &mut dice).unwrap();
         tried.finds.iter().filter_map(|(place, _)| if let Place::Scroll { room: HIS_ROOM, health, .. } = place { health.map(|(byte, _)| byte) } else { None }).collect()
     }).collect();
     assert!(shown.iter().all(|bytes| bytes.len() <= 1), "a try goes by one: {shown:?}");
@@ -783,7 +783,8 @@ fn a_run_dreams_each_time_it_learns_as_much_as_its_share_allows() {
 #[test]
 fn show_tells_the_most_of_a_byte_who_has_it_and_the_shortest_way_there_awake_and_asleep_apart() {
     let path = new_run("show");
-    go_on(&path, &game(), &limits(1_500_000, 1)).unwrap();
+    // Room for all, else who sleeps goes first
+    go_on(&path, &game(), &Limits { saves: Some(10_000), seed: 1, ..limits(1_500_000, 1) }).unwrap();
     let (began, world) = read(&path, &game()).unwrap();
     let (console, mut packer) = (game().console().unwrap(), packer(&path));
     let memories: Vec<(u64, u64, Vec<u8>)> = world.archive.with_sleepers().map(|(id, save)| {
