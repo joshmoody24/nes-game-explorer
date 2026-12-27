@@ -34,9 +34,9 @@ fn filled(kinds: &[usize], offers: &[Offer], budget: usize) -> Archive {
         let id = Id(k as u64 + 1);
         archive.offer(id, save(*place, held, *length, Id(k as u64 / 2)));
         if *tried {
-            archive.tried(id, 100);
+            archive.tried(id, Some([0, 0]), 100);
         }
-        archive.trim(&[]);
+        archive.trim(&[], id);
     }
     archive
 }
@@ -111,12 +111,26 @@ proptest! {
 }
 
 #[test]
+fn a_start_whose_finds_are_still_to_come_isnt_given_up_and_its_room_counts_after_it_is_gone() {
+    let mut archive = Archive::new(1);
+    archive.rehoard(hoard(&[]), Vec::new());
+    (1..=3).for_each(|k| assert!(archive.offer(Id(k), save(k as i64, &[], 3, Id(0)))));
+    (0..9).for_each(|_| archive.tried(Id(2), Some([0, 0]), 10));
+    archive.trim(&[], Id(2));
+    assert!(archive.get(Id(2)).is_some());
+    archive.trim(&[], Id(0));
+    assert!(archive.get(Id(2)).is_none());
+    archive.tried(Id(2), Some([0, 0]), 10);
+    assert_eq!(archive.played[&[0, 0]], 100);
+}
+
+#[test]
 fn a_new_item_makes_old_ground_young_and_tries_start_anew() {
     let mut archive = Archive::new(100);
     archive.rehoard(hoard(&[0, 3]), Vec::new());
     archive.offer(Id(1), save(0, &[0, 5], 3, Id(0)));
     archive.offer(Id(2), save(1, &[0, 5], 3, Id(0)));
-    (0..9).for_each(|_| archive.tried(Id(1), 10));
+    (0..9).for_each(|_| archive.tried(Id(1), Some([0, 0]), 10));
     archive.offer(Id(3), save(0, &[0, 7], 3, Id(1)));
     let better = archive.get(Id(3)).unwrap();
     assert_eq!((better.tries, better.ground), (9, Id(1)));
@@ -136,7 +150,7 @@ proptest! {
             let Place::Scroll { room, cell, .. } = save.place else { unreachable!() };
             save.place = Place::Scroll { room, cell, health: health.map(|left| (7, left)) };
             archive.offer(Id(k as u64 + 1), save);
-            archive.trim(&[Boss { room, health: 7, death: Vec::new() }]);
+            archive.trim(&[Boss { room, health: 7, death: Vec::new() }], Id(0));
         }
         let had: Vec<Save> = archive.saves().map(|(_, save)| save.clone()).collect();
         prop_assert!(archive.split_by_bosses() > 0 || had.iter().all(|save| save.place == save.place.without_health()));

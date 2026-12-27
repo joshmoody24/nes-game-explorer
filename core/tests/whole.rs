@@ -27,8 +27,12 @@ const BOOTS: usize = 777;
 const HEALTH: usize = 785; // of whoever is in the room
 
 fn game() -> pool::Game {
+    game_of("TINY_ROM")
+}
+
+fn game_of(rom: &str) -> pool::Game {
     let path = |name: &str| PathBuf::from(std::env::var_os(name).expect("run in the flake's shell"));
-    pool::Game { core: path("QUICKNES_CORE"), rom: path("TINY_ROM"), pieces: None }
+    pool::Game { core: path("QUICKNES_CORE"), rom: path(rom), pieces: None }
 }
 
 fn settings() -> String {
@@ -268,6 +272,18 @@ fn a_room_where_she_lost_can_still_be_where_the_game_ends() {
 }
 
 #[test]
+fn a_long_death_that_start_ends_at_last_is_no_ending() {
+    let mut console = game_of("TINY_SLOW_DEATH_ROM").console().unwrap();
+    let told: Settings = serde_json::from_str(&settings()).unwrap();
+    let first = enter(&mut console).unwrap();
+    console.load(&poked(&console, &first, &[(ENERGY, 0)])).unwrap();
+    console.hold(0, 8);
+    let dying = console.now().unwrap();
+    let (won, frames) = beaten_at_end(&mut console, &told.rules.patience, &dying, Some([0, 0]), Some(0), &mut WaitsEnd::default()).unwrap();
+    assert!(!won && frames > 10_000, "it was waited out, and START answers in the end");
+}
+
+#[test]
 fn from_power_on_she_gets_into_play_and_is_found_there_by_no_buttons_name() {
     let mut console = game().console().unwrap();
     let first = enter(&mut console).unwrap();
@@ -279,7 +295,7 @@ fn from_power_on_she_gets_into_play_and_is_found_there_by_no_buttons_name() {
     };
     assert!(x_after(LEFT) < x_after(0) && x_after(0) < x_after(RIGHT));
     for seed in 0..3 {
-        assert_eq!(find(&mut console, &first, &mut Dice::new(&[seed])).unwrap().bytes, [X, X + 1]);
+        assert_eq!(find(&mut console, std::slice::from_ref(&first), &mut Dice::new(&[seed])).unwrap().bytes, [X, X + 1]);
     }
 }
 

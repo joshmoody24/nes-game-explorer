@@ -102,13 +102,14 @@ impl World {
                 self.frames += tried.frames;
                 self.tries += 1;
                 self.rooms.extend((self.rooms.len() as u32..).zip(tried.new_rooms).map(|(number, room)| (room, number)));
-                self.archive.tried(tried.start, tried.frames);
+                let room = tried.came.first().and_then(|first| self.rooms.iter().find(|(_, number)| **number == first.room)).map(|(room, _)| *room);
+                self.archive.tried(tried.start, room, tried.frames);
                 tried.anchors.into_iter().for_each(|(look, origin)| self.anchor(look, origin));
                 if !tried.acquired.is_empty() || !tried.in_play.is_empty() {
                     self.pickups.see(&tried.acquired, &tried.in_play);
                     self.learn_now |= new_items(&self.tally, &self.pickups, &self.bosses, &self.archive.hoard);
                 }
-                self.archive.trim(&self.bosses);
+                self.archive.trim(&self.bosses, tried.start);
             }
             Record::Hoard { hoard, held, evidence } => {
                 self.evidence = evidence;

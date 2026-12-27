@@ -73,7 +73,7 @@ pub enum Record {
     /// The file's first
     Began(Began),
     Save(SaveRecord),
-    /// After the saves it found
+    /// Before the saves it found
     Tried(Tried),
     /// Another list of what is worth holding, and how much of it each save has that the archive compares (Archive::compared)
     Hoard { hoard: Hoard, held: Option<Vec<Held>>, evidence: Evidence },

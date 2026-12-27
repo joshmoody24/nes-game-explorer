@@ -157,24 +157,26 @@ impl Archive {
     }
 
     /// A try from start ended.
-    pub fn tried(&mut self, start: Id, frames: u64) {
+    /// room: the start's, which may be gone by now.
+    pub fn tried(&mut self, start: Id, room: Option<Point>, frames: u64) {
         if let Some(save) = self.saves.get_mut(&start) {
             save.tries += 1;
-            if let Some(room) = save.place.room() {
-                *self.played.entry(room).or_default() += frames;
-            }
+        }
+        if let Some(room) = room {
+            *self.played.entry(room).or_default() += frames;
         }
     }
 
-    /// Gives up the least productive saves past the budget, the oldest first among equals.
-    pub fn trim(&mut self, bosses: &[Boss]) {
+    /// Gives up the least productive saves past the budget, the oldest first among equals. playing: a start whose finds are still to come.
+    pub fn trim(&mut self, bosses: &[Boss], playing: Id) {
         if self.saves.len() <= self.budget + self.budget / SLACK {
             return;
         }
         let mut ranked: Vec<Id> = self.saves.keys().copied().collect();
         let worth = |id: &Id| ((1 + self.saves[id].found) as f64 / (1 + self.saves[id].tries) as f64, *id);
         ranked.sort_by(|a, b| worth(b).partial_cmp(&worth(a)).expect("counts are numbers"));
-        let spared = self.furthest(&ranked, bosses);
+        let mut spared = self.furthest(&ranked, bosses);
+        spared.insert(playing);
         let room = self.budget.saturating_sub(spared.len());
         let given_up: Vec<Id> = ranked.into_iter().filter(|id| !spared.contains(id)).skip(room).collect();
         given_up.into_iter().for_each(|id| self.prune(id));
