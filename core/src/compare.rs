@@ -2,7 +2,7 @@
 //! each stage of the game which finds things sooner. A game has one thread: there the same dice play the same game, so two sides are alike until their
 //! first difference, which takes most of the luck out of a pair.
 #![forbid(unsafe_code)]
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -74,13 +74,17 @@ impl fmt::Display for Pair {
     }
 }
 
-/// The pairs among the lines a comparison printed.
+/// The pairs among the lines a comparison printed, each once: two comparisons of the same sides at the same time play the same dice.
 pub fn pairs(printed: &str) -> Result<Vec<Pair>> {
     let read = |line: &str| -> Result<Pair> {
         let [stage, seed, sooner, clock] = line.split(' ').collect::<Vec<_>>().try_into().ok().context("a pair cut short")?;
         Ok(Pair { stage: stage.parse()?, seed: seed.parse()?, sooner: sooner.parse()?, clock: clock.parse()? })
     };
-    printed.lines().filter_map(|line| line.strip_prefix("pair ")).map(|line| read(line).with_context(|| line.to_string())).collect()
+    let lines = printed.lines().filter_map(|line| line.strip_prefix("pair "));
+    let mut pairs = lines.map(|line| read(line).with_context(|| line.to_string())).collect::<Result<Vec<_>>>()?;
+    let mut seen = HashSet::new();
+    pairs.retain(|pair| seen.insert((pair.stage, pair.seed)));
+    Ok(pairs)
 }
 
 /// A side at play. It ends with those beside it: when another game fails, nobody waits for this one.
@@ -262,30 +266,44 @@ impl Comparison<'_> {
                 }
                 _ => String::new(),
             };
-            let clock = of.iter().map(|pair| pair.clock).sum::<f64>() / of.len().max(1) as f64;
-            format!("{:<16}{answer}: {range}, {} pairs{note}; {:.2} times the frames a second\n", stage.name, of.len(), clock.exp())
+            format!("{:<16}{answer}: {range}, {} pairs{note}; {}\n", stage.name, of.len(), speed(known, n))
         };
+        let named: Vec<(&str, Answer)> =
+            self.counted.stages.iter().zip(&answers).map(|(stage, (_, answer))| (stage.name.as_str(), *answer)).collect();
         let stages: String = self.counted.stages.iter().zip(&answers).enumerate().map(of_stage).collect();
-        let short: Vec<String> = self
-            .counted
-            .stages
+        let short: Vec<String> = named
             .iter()
             .zip(&answers)
-            .map(|(stage, (range, answer))| format!("{} {answer} {:.2}", stage.name, range.middle.exp()))
+            .enumerate()
+            .map(|(n, ((name, answer), (range, _)))| format!("{name} {answer} {:.2} at {}", range.middle.exp(), speed(known, n)))
             .collect();
-        format!("How soon the new side finds things, by frames, against the old one; in brackets where the truth lies: all of them hold, 19 times in 20\n{stages}{}: {}\n", whole(&answers.iter().map(|(_, answer)| *answer).collect::<Vec<_>>()), short.join(", "))
+        format!("How soon the new side finds things, by frames, against the old one; in brackets where the truth lies: all of them hold, 19 times in 20\n{stages}{}: {}\n", whole(&named), short.join(", "))
     }
 }
 
-/// The stages' answers in a word.
-fn whole(stages: &[Answer]) -> String {
-    let [better, worse] = [Answer::Better, Answer::Worse].map(|answer| stages.contains(&answer));
-    match (better, worse) {
-        (true, true) => "MIXED".into(),
-        (true, false) => Answer::Better.to_string(),
-        (false, true) => Answer::Worse.to_string(),
-        _ if stages.iter().all(|stage| *stage == Answer::Same) => Answer::Same.to_string(),
-        _ => Answer::TooClose.to_string(),
+/// By the clock: a side that needs fewer frames may still need more time for them.
+fn speed(known: &[Pair], stage: usize) -> String {
+    let of: Vec<f64> = known.iter().filter(|pair| pair.stage == stage).map(|pair| pair.clock).collect();
+    format!("{:.2} times the frames a second", (of.iter().sum::<f64>() / of.len().max(1) as f64).exp())
+}
+
+/// The stages' answers in a word, and which of them could still change it.
+fn whole(stages: &[(&str, Answer)]) -> String {
+    let [better, worse, open] = [Answer::Better, Answer::Worse, Answer::TooClose].map(|answer| {
+        let names: Vec<&str> = stages.iter().filter(|(_, of)| *of == answer).map(|(name, _)| *name).collect();
+        names.join(" and ")
+    });
+    let so_far = match (better.is_empty(), worse.is_empty()) {
+        (false, false) => "MIXED".to_string(),
+        (false, true) => Answer::Better.to_string(),
+        (true, false) => Answer::Worse.to_string(),
+        (true, true) if open.is_empty() => return Answer::Same.to_string(),
+        (true, true) => return Answer::TooClose.to_string(),
+    };
+    if open.is_empty() {
+        so_far
+    } else {
+        format!("{so_far} SO FAR, {open} open")
     }
 }
 
@@ -318,21 +336,24 @@ mod tests {
     #[test]
     fn pairs_are_read_as_they_were_written() {
         let pair = Pair { stage: 1, seed: 7, sooner: 1.0 / 3.0, clock: -0.1 };
-        assert_eq!(pairs(&format!("compiled\n{pair}\nSAME: ...\n")).unwrap(), [pair]);
+        assert_eq!(pairs(&format!("compiled\n{pair}\nSAME: ...\n")).unwrap(), [pair.clone()]);
+        assert_eq!(pairs(&format!("{pair}\n{pair}\n")).unwrap(), [pair], "played by two comparisons at once");
         assert!(pairs("pair 7 1").is_err());
     }
 
     #[test]
-    fn a_loss_at_one_stage_is_never_hidden_by_a_gain_at_another() {
+    fn a_gain_at_one_stage_hides_neither_a_loss_at_another_nor_that_it_is_open() {
         use Answer::*;
         for (stages, told) in [
             ([Better, Worse], "MIXED"),
             ([Better, Same], "BETTER"),
-            ([TooClose, Worse], "WORSE"),
+            ([Same, Worse], "WORSE"),
+            ([TooClose, Better], "BETTER SO FAR, begin open"),
+            ([Worse, TooClose], "WORSE SO FAR, late open"),
             ([Same, Same], "SAME"),
             ([Same, TooClose], "TOO CLOSE"),
         ] {
-            assert_eq!(whole(&stages), told);
+            assert_eq!(whole(&[("begin", stages[0]), ("late", stages[1])]), told);
         }
     }
 }

@@ -52,7 +52,8 @@ fn it_plays_until_it_is_clear_goes_on_from_known_pairs_and_ends_with_a_side_that
     let (answers, out) = play([slow.clone(), fast.clone()], "", 1.0);
     assert_eq!(answers.unwrap(), [Answer::Better; 2], "{out}");
     assert!(out.contains("late            BETTER: 2.00 times as fast (2.00 to 2.00), "), "{out}");
-    assert_eq!(out.lines().last().unwrap(), "BETTER: begin BETTER 2.00, late BETTER 2.00");
+    let last = out.lines().last().unwrap();
+    assert!(last.starts_with("BETTER: begin BETTER 2.00 at ") && last.contains(" times the frames a second, late BETTER 2.00 at "), "{out}");
     assert!(
         out.lines().filter_map(|line| line.strip_prefix("pair ")).all(|pair| pair.rsplit(' ').next().unwrap().parse::<f64>().unwrap() > 0.0),
         "{out}"
