@@ -19,8 +19,8 @@ fn side(folder: &Path, name: &str, play: &str, finds: &str) -> Side {
     format!("{} --word", program.display()).parse().unwrap()
 }
 
-fn find(at: u64, mode: u8, square: u8) -> String {
-    format!(r#"echo '{{"id":2,"at":{at},"place":"x","bytes":[{mode},{square}]}}'"#)
+fn find(at: u64, mode: u8, square: u8, place: &str) -> String {
+    format!(r#"echo '{{"id":2,"at":{at},"place":"{place}","bytes":[{mode},{square}]}}'"#)
 }
 
 #[test]
@@ -44,8 +44,8 @@ fn it_plays_until_it_is_clear_goes_on_from_known_pairs_and_ends_with_a_side_that
     };
     let told = folder.join("told");
     let ok = format!("echo \"$*\" >> '{}'", told.display());
-    // Square 9 is where it began; 7 was seen out of play first; 8 comes twice.
-    let finds = |at: u64| [find(0, 1, 7), find(at, 3, 8), find(at + 1, 3, 8), find(900, 3, 9)].join(";");
+    // Square 9 is where it began; 7 was seen out of play first; 8 comes twice, and before that where a try got lost.
+    let finds = |at: u64| [find(0, 1, 7, "x"), find(100, 3, 8, "Lost"), find(at, 3, 8, "x"), find(at + 1, 3, 8, "x"), find(900, 3, 9, "x")].join(";");
     let slow = side(folder, "slow", &format!("{ok}; sleep 0.2"), &finds(400));
     let fast = side(folder, "fast", &ok, &finds(200));
 

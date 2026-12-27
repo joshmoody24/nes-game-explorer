@@ -13,7 +13,6 @@ use std::time::{Duration, Instant};
 use anyhow::{ensure, Context, Error, Result};
 use serde::Deserialize;
 
-use crate::place::Place;
 use crate::verdict::{answer, range, Answer, Range, MISSES};
 
 /// So many pairs play at once, each on two threads.
@@ -229,7 +228,7 @@ impl Comparison<'_> {
         #[derive(Deserialize)]
         struct Save {
             at: u64,
-            place: Option<Place>,
+            place: serde_json::Value,
             bytes: Vec<u8>,
         }
         let (playing, value) = self.counted.playing;
@@ -241,7 +240,7 @@ impl Comparison<'_> {
         for line in told.stdout.split(|&byte| byte == b'\n').filter(|line| !line.is_empty()) {
             let Save { at, place, bytes } = serde_json::from_slice(line)?;
             // Where a try got lost, only programs until Dec 26 wrote down.
-            if bytes[0] == value && place != Some(Place::Lost) {
+            if bytes[0] == value && place != "Lost" {
                 first.entry(bytes[1..].to_vec()).or_insert(at);
             }
         }
