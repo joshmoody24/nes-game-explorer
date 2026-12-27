@@ -378,14 +378,18 @@ mod tests {
     fn who_joins_is_priced_by_the_ways_of_the_cheapest() {
         let mut world = world(true);
         world.archive.offer(Id(3), next_door(&world, 3));
+        world.archive.tried(Id(3), None, 1);
+        let near = world.archive.get(Id(3)).unwrap().place;
         let at = world.archive.get(Id(1)).unwrap().place;
         let dear = Goer::at(1, at, 12, 2, 0).with_ways(&[(0, 12), (1, 10)]);
         let cheap = Goer::at(2, at, 5, 3, 0).with_ways(&[(0, 5), (1, 4)]);
-        let party = Party { lacks: Some(Arc::default()), turns: vec![(dear, 1), (cheap, 1)], steps: Steps::default() };
+        let party = Party { lacks: Some(Arc::default()), turns: vec![(dear, 1), (cheap, 1)], steps: [(near, 7)].into_iter().collect() };
         let mut crowd = Toward::of([2, 0], vec![party]).crowds.remove(0);
         assert_eq!(crowd.front.ids().collect::<Vec<_>>(), [Id(1)]);
         crowd.join(&world, &world.ends[&[2, 0]], Id(3));
         assert_eq!(crowd.front.ids().collect::<Vec<_>>(), [Id(3)]);
+        let joined = crowd.front.pick(&mut Dice::new(&[1]));
+        assert_eq!((joined.price, joined.beyond, joined.steps, joined.tries), (4, 0, 7, 1), "her own, not the cheapest's");
     }
 
     /// Nobody has the item, and it is known where it is won.
