@@ -178,14 +178,14 @@ impl Asking<'_> {
         Some(())
     }
 
-    /// The bytes that fell in more of the untouched tries than they rose in while she was in the room, as a health does. A rise alone says little: another
-    /// monster can hold the same byte. Never a supply: she has the most of it.
+    /// The bytes that only fell in more of the untouched tries than they rose in while she was in the room, as a health does. A rise alone says little:
+    /// another monster can hold the same byte. Never a supply: she has the most of it.
     fn falling(&mut self) -> Option<Vec<usize>> {
         let mut balance = vec![0i32; self.player.still.len()];
         for _ in 0..UNTOUCHED {
             let state = self.someone()?;
             let (fell, rose) = self.player.untouched(&state, &mut self.dice)?;
-            balance.iter_mut().zip(fell.iter().zip(rose)).for_each(|(balance, (&fell, rose))| *balance += i32::from(fell) - i32::from(rose));
+            balance.iter_mut().zip(fell.iter().zip(rose)).for_each(|(balance, (&fell, rose))| *balance += i32::from(fell && !rose) - i32::from(rose));
         }
         self.things.iter().filter(|thing| thing.is_amount()).for_each(|thing| balance[thing.byte] = 0);
         Some((0..balance.len()).filter(|&byte| balance[byte] > 0).collect())

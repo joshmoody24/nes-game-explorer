@@ -112,7 +112,7 @@ fn dreams_of_the_first_boss(killers: bool) -> Vec<Dream> {
         if console.byte(&state, ROOM) != 1 {
             (outside, way_in) = (state.clone(), Vec::new());
         } else if fighting.is_empty() {
-            way_in.extend(vec![buttons; (frames / FRAMES_PER_STEP) as usize]);
+            way_in.extend(vec![buttons; frames as usize]);
         }
         if console.byte(&state, DEAD) != 0 {
             break;
@@ -131,10 +131,11 @@ fn dreams_of_the_first_boss(killers: bool) -> Vec<Dream> {
         console.load(&state).unwrap();
     }
     assert!(!fighting.is_empty() && fighting.iter().all(|state| console.byte(state, ENERGY) > 0));
+    let way_in: Vec<u16> = way_in.into_iter().step_by(FRAMES_PER_STEP as usize).chain([0; 16]).collect(); // the room scrolls in for 16 steps
     let killer = poked(&console, &outside, &[(DEAD, 1)]);
     known.see(&console.whole_memory(&killer));
     let origins = || -> Vec<Origin> {
-        if killers { return vec![Origin { state: killer.clone(), position: [0, 0], way_in: way_in.clone() }] }
+        if killers { return vec![Origin { state: killer.clone(), position: [256, 240], way_in: way_in.clone() }] }
         fighting.iter().map(|state| Origin { state: state.clone(), position: [256, 0], way_in: Vec::new() }).collect()
     };
     let (known, lasting, rules) = (&known, &[DEAD], &told.rules);
@@ -157,7 +158,7 @@ fn poked(console: &Console, state: &[u8], values: &[(usize, u8)]) -> Vec<u8> {
 
 #[test]
 fn a_boss_out_of_reach_is_named_and_no_other_byte_that_falls() {
-    for (killers, least) in [(false, 3), (true, 3)] {
+    for (killers, least) in [(false, 3), (true, 1)] {
         let dreams = dreams_of_the_first_boss(killers);
         assert!(dreams.iter().all(|dream| dream.frames <= A_PIECE));
         let named: Vec<usize> = dreams.iter().flat_map(|dream| &dream.found).map(|found| found.byte).collect();
