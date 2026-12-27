@@ -374,11 +374,11 @@ mod tests {
         Save { place: Place::Scroll { room: [1, 0], cell: [id as i64, 0], health: None }, parent: Id(1), visit: Visit { held: held.to_vec(), length: 1 }, ..world.archive.get(Id(1)).unwrap().clone() }
     }
 
-    /// As a run does, whoever's try left it.
+    /// As a run does, whoever's try left it: the next pick lets it join.
     fn found(world: &mut World, choice: &mut Choice, id: u64, save: Save) {
         world.archive.offer(Id(id), save);
         choice.found(Id(id));
-        choice.let_join(world);
+        choice.pick(world, &mut Dice::new(&[1]));
     }
 
     const ITEM: Thing = Thing { byte: 0, bits: 1, least: 1 };
@@ -496,7 +496,7 @@ mod tests {
         found(&mut world, &mut choice, 3, near.clone());
         found(&mut world, &mut choice, 4, weak);
         choice.found(Id(5));
-        choice.let_join(&world);
+        choice.pick(&world, &mut Dice::new(&[1]));
         assert_eq!(fronts(&choice), [[3]], "4 lacks what it takes, 5 wasn't kept");
         let parts = parts(&world, &mut choice);
         assert!(is_near(parts[&3].0, 0.5) && is_near(parts[&4].0, 1.0 / 3.0), "{parts:?}");

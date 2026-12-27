@@ -246,11 +246,13 @@ impl Round {
     /// Whether the archive wants a save is asked before the work of packing, and again when nobody else can add.
     fn take(&self, player: &mut Player, Chosen { id, save: from, aim }: Chosen, start: &Start, segment: Segment) -> Result<()> {
         let Segment { finds, frames, style, way, acquired, in_play, came, won, presses } = segment;
-        let wanted: Vec<(Place, Find<Vec<u8>>)> = {
+        let mut wanted: Vec<(Place, Find<Vec<u8>>)> = {
             let archive = &self.run.read().expect("a thread died").world.archive;
             let finds = finds.into_iter().flat_map(|(place, finds)| finds.into_iter().map(move |find| (place, find)));
             finds.filter(|(place, find)| archive.wants(place, &find.visit())).collect()
         };
+        // As they were made: once a find replaced the start, the start has no more merit of those after it.
+        wanted.sort_by_key(|(_, find)| find.length);
         let mut memories = Memories { before: if wanted.is_empty() { Vec::new() } else { player.console.whole_memory(&start.state) }, now: Vec::new() };
         let packed = wanted.into_iter().map(|(place, find)| {
             let now = player.console.whole_memory(&find.state);

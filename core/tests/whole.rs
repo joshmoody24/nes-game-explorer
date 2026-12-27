@@ -307,6 +307,7 @@ fn is_told_in_full(run: &Path, world: &World) {
     let entries: Vec<(u64, Entry)> = diary::read(run).unwrap().map(Result::unwrap).collect();
     let tries: Vec<&Entry> = entries.iter().map(|(_, entry)| entry).filter(|entry| matches!(entry, Entry::Tried { .. })).collect();
     assert_eq!((entries.last().unwrap().0, tries.len() as u64), (world.frames, world.tries));
+    assert!(tries.iter().all(|entry| matches!(entry, Entry::Tried { saves, .. } if saves.is_sorted_by_key(|save| save.steps))), "a try's saves in the order it made them");
     let at: HashMap<Id, (u64, Place, Leg)> = entries.iter().flat_map(|(frames, entry)| {
         let places = if let Entry::Tried { saves, .. } = entry { saves.iter().map(|save| save.place).collect() } else { Vec::new() };
         entry.legs().into_iter().zip(places).map(|((id, leg), place)| (id, (*frames, place, leg)))
