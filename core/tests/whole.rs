@@ -14,7 +14,7 @@ use explorer_core::lend::{lend, Lending, Thing};
 use explorer_core::listening::{beaten_at_end, start_leads_on, WaitsEnd};
 use explorer_core::log::{Began, Id, Learnt, Log, Packer, Reader, Record, SaveRecord};
 use explorer_core::place::{Camera, Place, Point, SCREEN};
-use explorer_core::play::FRAMES_PER_STEP;
+use explorer_core::play::{explore, Experience, Start as Beginning, Way, FRAMES_PER_STEP};
 use explorer_core::player::{find, Player};
 use explorer_core::pool;
 use explorer_core::run::{begin, go_on, Limits, Settings, Told};
@@ -395,6 +395,24 @@ fn start_leads_on_from_a_game_over_and_not_from_play() {
     console.hold(0, 60 * FRAMES_PER_STEP);
     let over = console.now().unwrap();
     assert!(asked(&mut console, &over));
+}
+
+#[test]
+fn a_try_says_how_it_drew_its_buttons() {
+    let mut console = game().console().unwrap();
+    let told: Settings = serde_json::from_str(&settings()).unwrap();
+    let state = enter(&mut console).unwrap();
+    let (mut experience, mut dice) = (Experience::new(&console), Dice::new(&[1]));
+    let start = Beginning { place: Place::Scroll { room: [0, 0], cell: [0, 0], health: None }, position: [0, 0], style: None, length: 0, state };
+    let start_button = told.rules.presses.len() - 1;
+    let ways: Vec<Way> = (0..60).map(|_| {
+        let tried = explore(&mut console, &told.rules, |_| Vec::new(), &mut experience, &Default::default(), &start, &mut dice).unwrap();
+        let drawn: HashSet<u8> = tried.presses.into_iter().filter(|&press| usize::from(press) != start_button).collect();
+        assert_eq!(drawn.len() == 1, tried.way == Way::OneButtonHeld);
+        tried.way
+    }).collect();
+    let share = |way: Way| ways.iter().filter(|&&other| other == way).count();
+    assert!(share(Way::Habits) > share(Way::EvenOdds) && share(Way::EvenOdds) > 0 && share(Way::OneButtonHeld) > 0);
 }
 
 #[test]

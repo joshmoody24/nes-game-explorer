@@ -300,7 +300,7 @@ impl Round {
 
     /// The file gets only what the archive keeps, and the end of who got lost: asked before the work of packing, and again when nobody else can add.
     fn take(&self, player: &mut Player, chosen: Chosen, start: &Start, segment: Segment) -> Result<()> {
-        let Segment { finds, frames, style, acquired, in_play, came, presses } = segment;
+        let Segment { finds, frames, style, way: _, acquired, in_play, came, presses } = segment;
         let wanted: Vec<(SaveRecord, Vec<u8>)> = {
             let archive = &self.run.read().expect("a thread died").world.archive;
             finds.into_iter().flat_map(|(place, finds)| finds.into_iter().map(move |find| (place, find))).filter_map(|(place, Find { held, length, position, look, state })| {
