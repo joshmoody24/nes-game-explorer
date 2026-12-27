@@ -18,7 +18,7 @@ use crate::world::World;
 
 /// Fields are written by name, so a later program goes on with this one's files after it dropped a field, or added one that says what it is where there was
 /// none (serde's default). Raise this when a field means something else than before, or holds another type: then no file from before can be read.
-pub const FORMAT: u32 = 14;
+pub const FORMAT: u32 = 16;
 
 const LEVEL: i32 = 3; // of zstd
 

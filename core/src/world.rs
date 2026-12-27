@@ -1,6 +1,6 @@
 //! All a run knows. Its file holds this and nothing else of what happened (file.rs): what isn't kept here is forgotten.
 #![forbid(unsafe_code)]
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use anyhow::{Context, Result};
 use rustc_hash::FxHashMap;
@@ -14,7 +14,7 @@ use crate::lend::{Lending, Thing};
 use crate::lines::{Id, Lines};
 use crate::packed::Packed;
 use crate::place::{Place, Point};
-use crate::roads::Roads;
+use crate::roads::{Holding, Roads, To};
 use crate::supplies::Evidence;
 
 const LEARN_EVERY: u64 = 1_000_000; // frames between looks at what is worth holding, at least
@@ -126,6 +126,8 @@ pub struct World {
     pub roads: Roads,
     /// By byte and mask: how much of it kept saves gained on the way from the save they came from, and in which room they then stood
     pub gained: FxHashMap<(u32, u8), BTreeMap<Point, u64>>,
+    /// The last try: the room where it began, what it held, and what its saves won. They are told after it
+    trying: Option<(u32, Holding, BTreeSet<To>)>,
     named: FxHashMap<(Point, usize), Named>,
     /// Every room a try came to, by the order first seen
     pub rooms: FxHashMap<Point, u32>,
@@ -156,6 +158,7 @@ impl World {
             ends: Ends::default(),
             roads: Roads::default(),
             gained: FxHashMap::default(),
+            trying: None,
             named: FxHashMap::default(),
             rooms: FxHashMap::default(),
             frames: 0,
@@ -184,9 +187,10 @@ impl World {
             let next = self.rooms.len() as u32;
             *self.rooms.entry(room).or_insert(next)
         }).collect();
-        if let Some(&from) = came.first() {
-            self.roads.tried(from, came.iter().copied());
-            goals::tried(self, &tried.held, from, &came);
+        self.trying = came.first().map(|&from| (from, goals::holding(&self.archive.hoard, &goals::kills(self), &tried.held), BTreeSet::new()));
+        if let Some((from, held, _)) = &self.trying {
+            self.roads.tried(*from, held);
+            came[1..].iter().for_each(|&to| self.roads.came(*from, held, To::Room(to)));
         }
         self.archive.tried(tried.start, tried.came.first().copied(), tried.frames);
         if !tried.acquired.is_empty() || !tried.in_play.is_empty() {
@@ -280,6 +284,12 @@ impl World {
             for entry in self.archive.hoard.0.iter().filter(|entry| entry.read(now) > entry.read(before)) {
                 let units = if entry.is_amount() { entry.read(now) - entry.read(before) } else { 1 };
                 *self.gained.entry((entry.byte, entry.mask)).or_default().entry(room).or_default() += u64::from(units);
+                let Some((from, held, won)) = &mut self.trying else { continue };
+                for thing in goals::won(entry, entry.read(now) & !entry.read(before)) {
+                    if won.insert(thing) {
+                        self.roads.came(*from, held, thing);
+                    }
+                }
             }
             self.learn_now |= self.pickups.rose(before, now) && new_items(&self.tally, &self.pickups, &self.bosses, &self.evidence.proven(), &self.archive.hoard);
         }
@@ -366,6 +376,7 @@ impl World {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::counts::{Entry, Kind};
     use crate::keep::Visit;
 
     fn named(readings: &[u8]) -> Named {
@@ -400,7 +411,7 @@ mod tests {
 
     fn find(world: &mut World, length: u64, parent: Id, place: Place, [before, now]: [Vec<u8>; 2]) {
         let save = Save {
-            place, visit: Visit { held: Vec::new(), length }, parent, position: [0, 0], look: 0, style: Vec::new(), at: 0, tries: 0, found: 0, ground: Id(0),
+            place, visit: Visit { held: world.archive.hoard.held(&now), length }, parent, position: [0, 0], look: 0, style: Vec::new(), at: 0, tries: 0, found: 0, ground: Id(0),
             came_in: None, state: Packed::default(),
         };
         world.found(&save.clone(), Vec::new(), save, &Memories { before, now });
@@ -433,10 +444,10 @@ mod tests {
         let mut world = World::new(vec![0; 4], &[], 1000);
         let mut far = |came: &[Point]| {
             world.tried(Tried { came: came.to_vec(), ..Tried::default() });
-            [1, 2].map(|room| world.roads.tries_to(&[room], &Roads::default()).remove(&(room - 1)))
+            [1, 2].map(|room| world.roads.tries_to(&BTreeSet::from([(room, None)]), &Holding::default()).remove(&(room - 1)))
         };
         assert_eq!([far(&[[0, 0]]), far(&[])], [[None; 2]; 2]);
-        assert_eq!(far(&[[0, 0], [1, 0], [2, 0]]), [Some(2), None], "nobody knows whether the second leads to the third");
+        assert_eq!(far(&[[0, 0], [1, 0], [2, 0]]), [Some(3), None], "nobody knows whether the second leads to the third");
     }
 
     #[test]
@@ -446,6 +457,26 @@ mod tests {
         assert_eq!(world.archive.len(), SAVES as usize - 1, "who is lost isn't kept");
         saved(&mut world, SAVES + 2, cell(SAVES + 2), [0, 1]);
         assert!(!world.learn_now);
+    }
+
+    #[test]
+    fn what_a_trys_saves_won_is_told_once_of_that_try() {
+        let mut world = World::new(vec![0; 4], &[], 1000);
+        world.archive.rehoard(Hoard(vec![Entry { byte: 1, mask: 1, kind: Kind::Item }]), Vec::new());
+        let tried = |world: &mut World, room: u32| {
+            world.tried(Tried { held: vec![0], came: vec![[i64::from(room), 0]], ..Tried::default() });
+        };
+        let save = |world: &mut World, id: u64| saved(world, id, cell(id), [0, 1]);
+        save(&mut world, 2);
+        tried(&mut world, 0);
+        [3, 4].into_iter().for_each(|id| save(&mut world, id));
+        tried(&mut world, 1);
+        let won = To::Won(1, 1);
+        assert_eq!(world.roads.won_from(won).collect::<Vec<_>>(), [0], "the first save came with no try, the second try kept none");
+        let tries = |world: &World| world.roads.tries_to(&BTreeSet::from([(0, Some(won))]), &Holding::default())[&0];
+        assert_eq!(tries(&world), 1);
+        tried(&mut world, 0);
+        assert_eq!(tries(&world), 2, "two tries, of which one won, though two of its saves show it: (2 + 2) / (1 + 1)");
     }
 
     #[test]

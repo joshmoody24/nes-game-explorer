@@ -145,8 +145,8 @@ impl Asking<'_> {
         let mut given_up = FxHashSet::default();
         while !falling.is_empty() {
             let state = self.someone()?;
-            let memory = self.player.memory_of(&state);
-            let open = |&byte: &usize| memory[byte] > 1 && !named.contains_key(&byte) && !given_up.contains(&byte);
+            let (memory, stack) = (self.player.memory_of(&state), self.player.console.stack(&state));
+            let open = |&byte: &usize| memory[byte] > 1 && !stack.contains(&byte) && !named.contains_key(&byte) && !given_up.contains(&byte);
             let mut low: Vec<usize> = falling.iter().copied().filter(open).collect();
             self.dice.shuffle(&mut low);
             low.truncate(TOGETHER);
