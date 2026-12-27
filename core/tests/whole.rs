@@ -314,7 +314,10 @@ fn is_told_in_full(run: &Path, world: &World) {
     }).collect();
     assert!(world.made > 1 && at.len() as u64 + 1 >= world.made);
     for (id, save) in world.archive.with_sleepers().filter(|(_, save)| save.parent != Id(0)) {
-        assert_eq!(at[&id], (save.at, save.place, world.lines.leg(id).unwrap().clone()), "save {}", id.0);
+        let (at, place, leg) = &at[&id];
+        assert_eq!((*at, leg), (save.at, world.lines.leg(id).unwrap()), "save {}", id.0);
+        // The diary tells where she was then. If a boss's name falls later, she stands there without his health.
+        assert!([*place, place.without_health()].contains(&save.place), "save {} was told at {place:?} and stands at {:?}", id.0, save.place);
     }
     let ways: HashSet<String> = tries.iter().filter_map(|entry| if let Entry::Tried { way, .. } = entry { Some(format!("{way:?}")) } else { None }).collect();
     assert_eq!(ways.len(), 3, "{ways:?}");
