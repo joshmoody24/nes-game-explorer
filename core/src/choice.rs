@@ -45,14 +45,14 @@ pub struct Choice {
     pub took: Duration,
 }
 
-/// Who goes toward an end. The dice are equal for each crowd and for all next door, but one whose saves were tried since steps back more often
+/// Who goes toward an end. Those next door are one more crowd, and one whose saves were tried since steps back more often
 struct Toward {
     end: Point,
     takes: Vec<Thing>,
     crowds: Vec<Crowd>,
     /// The rooms next door, and the price from there
     doors: BTreeMap<Point, u64>,
-    /// Whoever stands there, by the room and by how much she holds of what the end takes. Equal turns for each: what dreams took changes the chance, nobody
+    /// Whoever stands there, by the room and by how much she holds of what the end takes. Equal turns for each amount: what dreams took changes the chance, nobody
     /// knows how much, and who begins to use it up holds less than all
     next_door: BTreeMap<(Point, Vec<u8>), Front>,
 }
@@ -115,11 +115,12 @@ impl Toward {
     }
 
     fn pick(&self, dice: &mut Dice) -> (Aim, Goer) {
-        let turn = dice.below(self.crowds.len() as u64 + u64::from(!self.next_door.is_empty())) as usize;
-        if let Some(crowd) = self.crowds.get(turn) {
+        let next_door = self.next_door.keys().map(|(room, _)| self.doors[room]).min();
+        if let Some(crowd) = self.crowds.get(by_price(self.crowds.iter().map(|crowd| crowd.least).chain(next_door), dice)) {
             return crowd.pick(self.end, dice);
         }
-        let ((_, holds), front) = self.next_door.iter().nth(dice.below(self.next_door.len() as u64) as usize).expect("as many as were counted");
+        let turn = by_price(self.next_door.keys().map(|(room, _)| self.doors[room]), dice);
+        let ((_, holds), front) = self.next_door.iter().nth(turn).expect("as many as were priced");
         let goer = front.pick(dice);
         (Aim { end: self.end, lacks: lacks(&self.takes, holds).into_iter().collect(), fetches: false, price: goer.price, beyond: 0 }, goer)
     }
@@ -135,6 +136,11 @@ impl Toward {
         self.next_door.values_mut().for_each(|front| front.leave(id));
         self.next_door.retain(|_, front| !front.is_empty());
     }
+}
+
+/// One of these, by how many tries each costs: twice as dear, half as often.
+fn by_price(prices: impl Iterator<Item = u64>, dice: &mut Dice) -> usize {
+    dice.drawn(&cumulative(prices.map(|price| ((1 << 40) / price.max(1)).max(1)).collect()).collect::<Vec<_>>())
 }
 
 #[derive(Default)]
@@ -353,30 +359,36 @@ mod tests {
         let mut choice = choice(&world);
         let part = |parts: &BTreeMap<u64, (f64, Aim)>, ids: std::ops::Range<u64>| parts.range(ids).map(|(_, (part, _))| part).sum::<f64>();
         let before = parts(&world, &mut choice);
-        assert!(is_near(part(&before, 2..3), 0.5) && is_near(part(&before, 3..13), 0.5), "she who holds all is a room further back");
+        assert!(is_near(part(&before, 2..3), 1.0 / 3.0) && is_near(part(&before, 3..13), 2.0 / 3.0), "she who holds all is a room further back");
         // One comes next door with all, and one try after another shoots.
         [(13, 9), (14, 4), (15, 3)].into_iter().for_each(|(id, supply)| { let save = next_door(&world, id, [1, 1, supply]); found(&mut world, &mut choice, id, save) });
         let after = parts(&world, &mut choice);
-        assert!([14, 15].iter().all(|id| is_near(after[id].0, 0.125)) && is_near(part(&after, 3..13), 0.125), "{after:?}");
-        assert!(is_near(after[&13].0, 0.25 + 0.125), "half of those who hold all, and what they have next door as anybody");
+        assert!([14, 15].iter().all(|id| is_near(after[id].0, 1.0 / 6.0)) && is_near(part(&after, 3..13), 1.0 / 6.0), "{after:?}");
+        assert!(is_near(after[&13].0, 1.0 / 6.0 + 1.0 / 6.0), "half of those who hold all, and what they have next door as anybody");
         let aim = |lacks: Vec<Thing>| Aim { end: [2, 0], lacks, fetches: false, price: 1, beyond: 0 };
         assert_eq!([13, 14, 3].map(|id| after[&id].1.clone()), [aim(vec![]), aim(vec![FIVE]), aim(vec![ITEM, FIVE])]);
         world.tries = 1000;
         choice.new_round(&world);
         let anew = parts(&world, &mut choice);
-        assert!([3..13, 14..15, 15..16].into_iter().all(|ids| is_near(part(&anew, ids), 0.125)), "found anew it is the same: {anew:?}");
+        assert!([3..13, 14..15, 15..16].into_iter().all(|ids| is_near(part(&anew, ids), 0.125)), "found anew those who hold all are as near: {anew:?}");
     }
 
     #[test]
-    fn rooms_next_door_have_equal_turns_whatever_they_cost() {
+    fn twice_as_dear_has_half_the_turns() {
         let mut world = world(true);
         world.rooms.insert([5, 0], 2);
         dreamt(&mut world.ends, [5, 0], &[End { room: [2, 0], took: vec![ITEM], without: None }], false);
-        (0..99).for_each(|_| world.roads.tried(1, &Holding::default()));
+        (0..5).for_each(|_| world.roads.tried(1, &Holding::default()));
+        (0..2).for_each(|_| world.roads.tried(2, &Holding::default()));
         world.archive.offer(Id(3), next_door(&world, 3, [0, 0, 0]));
         world.archive.offer(Id(4), Save { place: Place::Scroll { room: [5, 0], cell: [80, 0], health: None }, ..next_door(&world, 4, [0, 0, 0]) });
-        let parts = parts(&world, &mut choice(&world));
-        assert!(is_near(parts[&3].0, 0.25) && is_near(parts[&4].0, 0.25) && parts[&3].1.price > parts[&4].1.price, "{parts:?}");
+        let mut parts = parts(&world, &mut choice(&world));
+        let back = parts[&1].0 + parts[&2].0;
+        let [(dear, dears), (cheap, cheaps)] = [3, 4].map(|id| parts.remove(&id).unwrap());
+        assert_eq!([parts[&1].1.price, dears.price, cheaps.price], [6, 10, 4], "a room further back they hold all, and vain tries without it count but once");
+        let of = |price: f64, others: &[f64]| 1.0 / price / others.iter().map(|other| 1.0 / other).sum::<f64>();
+        let next_door = of(4.0, &[4.0, 6.0]);
+        assert!(is_near(back, of(6.0, &[4.0, 6.0])) && is_near(dear, next_door * of(10.0, &[10.0, 4.0])) && is_near(cheap, next_door * of(4.0, &[10.0, 4.0])), "{back} {dear} {cheap}");
     }
 
     /// Nobody can win the item, so nobody but those next door goes.
@@ -414,7 +426,7 @@ mod tests {
         choice.found(&world, Id(5));
         assert_eq!(fronts(&choice), [[3]], "4 lacks what it takes, 5 wasn't kept");
         let parts = parts(&world, &mut choice);
-        assert!(is_near(parts[&3].0, 0.5) && is_near(parts[&4].0, 0.25), "{parts:?}");
+        assert!(is_near(parts[&3].0, 0.5) && is_near(parts[&4].0, 1.0 / 3.0), "{parts:?}");
         assert!(parts.iter().all(|(id, (_, aim))| aim.price == if *id < 3 { 2 } else { 1 } && aim.beyond == 0));
         found(&mut world, &mut choice, 6, Save { visit: Visit { held: vec![1, 2, 9], length: 1 }, ..near });
         assert!(world.archive.find(Id(3)).is_none());

@@ -26,7 +26,7 @@ All in `core/src/`. Each file's head says what it is for.
 | `game.rs` | how to get from power-on into play, once at a new run; the numbers every game's run goes by | which game |
 | `player.rs` | which bytes hold the player's position, once at a new run | places, saves, what a button is called |
 | `keep.rs`, `archive.rs` | who stays at a place, and which saves go when there are too many | how a try is played |
-| `choice.rs` | which save is next; when who goes toward goals is found anew, on a copy while the others play on, and that a save made since joins them at once; that whoever stands next door to an end tries as she is, with equal turns for every amount she may still hold of what it takes | how a try is played |
+| `choice.rs` | which save is next; when who goes toward goals is found anew, on a copy while the others play on, and that a save made since joins them at once; that whoever stands next door to an end tries as she is, with equal turns for every amount she may still hold of what it takes; that of all who go for one end those twice as many tries away have half the turns | how a try is played |
 | `counts.rs`, `supplies.rs` | which bytes are items, which are supplies worth holding (only an item that never was one is learned at once: `world.rs`) | choice |
 | `dreams.rs` | which byte of a room, set low, lets somebody win: a boss's health | the run; only answers leave it, never a state |
 | `lend.rs` | which rooms nobody stood in copies of a room's saves come to when they hold more, going on from where they left a new lasting mark, and what those very buttons took; and, a doubted thing left out by turns, what comes without it | the run; only answers leave it, never a state |
