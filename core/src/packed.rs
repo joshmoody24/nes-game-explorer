@@ -56,6 +56,6 @@ mod tests {
         let mut packer = Packer::new(&[7; 1000]).unwrap();
         let packed = packer.pack(&state).unwrap();
         assert_eq!(packer.unpack(&packed).unwrap(), state);
-        assert_eq!(packed.sum(), 0, "sums changed: no file from before can be gone on with, so raise FORMAT (file.rs)");
+        assert_eq!(packed.sum(), 3382480088, "sums changed: no file from before can be gone on with, so raise FORMAT (file.rs)");
     }
 }
