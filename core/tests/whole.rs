@@ -12,7 +12,7 @@ use explorer_core::dreams::{ask, bosses, due, Asked, Dream, Known, Learned, A_PI
 use explorer_core::game::{enter, settings as new_settings};
 use explorer_core::listening::{beaten_at_end, WaitsEnd};
 use explorer_core::log::{Began, Id, Log, Packer, Reader, Record};
-use explorer_core::place::Point;
+use explorer_core::place::{Camera, Point};
 use explorer_core::play::FRAMES_PER_STEP;
 use explorer_core::player::{find, Player};
 use explorer_core::pool;
@@ -21,6 +21,7 @@ use explorer_core::show::{self, Names};
 use explorer_core::starts::{self, Start};
 
 // Where tiny/ keeps them
+const ROOM: usize = 770; // four across
 const X: usize = 771;
 const ENERGY: usize = 774;
 const BOOTS: usize = 777;
@@ -282,6 +283,28 @@ fn a_long_death_that_start_ends_at_last_is_no_ending() {
     let (won, frames) = beaten_at_end(&mut console, &told.rules.patience, &dying, Some([0, 0]), Some(0), &mut WaitsEnd::default()).unwrap();
     assert!(!won);
     assert!(frames > 2048, "START didn't answer at once");
+}
+
+#[test]
+fn after_a_game_over_nobody_says_where_she_is() {
+    const WHERE_SHE_LOST: Point = [512, 480];
+    let mut console = game().console().unwrap();
+    let told: Settings = serde_json::from_str(&settings()).unwrap();
+    almost_home().iter().for_each(|&(buttons, frames)| console.hold(buttons, frames));
+    let lost = poked(&console, &console.now().unwrap(), &[(ENERGY, 0)]);
+    console.load(&lost).unwrap();
+    let mut camera = Camera::new(&told.rules.whereabouts, &console, &lost, WHERE_SHE_LOST);
+    let mut sure = Vec::new();
+    for step in 0..100 {
+        if step == 60 {
+            camera.lose();
+        }
+        console.hold(if step == 60 { START } else { 0 }, FRAMES_PER_STEP);
+        camera.step(&console, &console.now().unwrap());
+        sure.push(camera.sure());
+    }
+    assert!(sure[0] && sure[60..].iter().all(|sure| !sure));
+    assert_ne!(console.byte(&console.now().unwrap(), ROOM), console.byte(&lost, ROOM), "she is elsewhere by then");
 }
 
 #[test]

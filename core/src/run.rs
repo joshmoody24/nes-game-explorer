@@ -260,9 +260,6 @@ impl Round {
         let id = self.choice.lock().expect("a thread died").pick(&run.world.archive, &mut player.dice);
         let save = run.world.save(id)?;
         let mut start = Start { place: save.place, position: save.position, style: Some(save.style.clone()), length: save.visit.length, state: Vec::new() };
-        let anchors = &run.world.anchors[player.anchors..];
-        player.experience.anchors.extend(anchors.iter().copied());
-        player.anchors += anchors.len();
         drop(run);
         start.state = player.state(&self.log, id)?;
         Ok(Some((id, start)))
@@ -280,7 +277,7 @@ impl Round {
 
     /// The file gets only what the archive keeps: asked before the work of packing, and again when nobody else can add.
     fn take(&self, player: &mut Player, start_id: Id, start: &Start, segment: Segment) -> Result<()> {
-        let Segment { finds, frames, style, anchors, acquired, in_play, came, presses } = segment;
+        let Segment { finds, frames, style, acquired, in_play, came, presses } = segment;
         let wanted: Vec<(SaveRecord, Vec<u8>)> = {
             let archive = &self.run.read().expect("a thread died").world.archive;
             finds.into_iter().flat_map(|(place, finds)| finds.into_iter().map(move |find| (place, find))).filter_map(|(place, Find { held, length, position, look, state })| {
@@ -299,7 +296,7 @@ impl Round {
         let mut run = self.run.write().expect("a thread died");
         // Before its saves: one that replaces the start takes over the start's tries, this one among them.
         let (new_rooms, came) = run.world.numbered(came);
-        run.take(Record::Tried(Tried { start: start_id, frames, anchors, acquired, in_play, new_rooms, came }), None)?;
+        run.take(Record::Tried(Tried { start: start_id, frames, acquired, in_play, new_rooms, came }), None)?;
         for (record, now) in packed {
             if run.world.archive.wants(&record.place, &Visit { held: record.held.clone(), length: record.length }) {
                 run.take(Record::Save(record), Some(Memories { before: before.clone(), now }))?;
