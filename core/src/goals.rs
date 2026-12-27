@@ -197,16 +197,16 @@ pub fn doubted(world: &World, room: Point, things: &[Thing]) -> Vec<Thing> {
     doubted.filter(|thing| things.contains(thing)).collect::<BTreeSet<_>>().into_iter().collect()
 }
 
-/// Told apart by today's items and kills, and by the amounts that matter for this end: those it takes, and those that most dreams took to come where an item for it
+/// What tells passages apart: today's items and kills, and by the amounts that matter for this end: those it takes, and those that most dreams took to come where an item for it
 /// is won. By all amounts hardly any two tries would compare, and the ways would be too many to find.
-pub fn ways(world: &World, takes: &[Thing]) -> Ways {
+fn tell_apart(world: &World, takes: &[Thing]) -> BTreeSet<(usize, u8)> {
     let hoard = &world.archive.hoard;
     let won: BTreeSet<u32> = takes.iter().filter(|thing| !thing.is_amount()).flat_map(|item| where_won(world, item)).collect();
     let on_the_way = world.ends.iter().filter(|(room, _)| world.rooms.get(*room).is_some_and(|room| won.contains(room))).flat_map(|(_, dreamt)| lend::takes(&dreamt.took));
     let matter: BTreeSet<usize> = on_the_way.chain(takes.iter().copied()).map(|thing| thing.byte).collect();
     let amounts = hoard.of(Kind::Proven).map(|k| (hoard.0[k].byte as usize, 255)).filter(|(byte, _)| matter.contains(byte));
     let items = hoard.of(Kind::Item).map(|k| (hoard.0[k].byte as usize, hoard.0[k].mask));
-    Ways::new(&world.roads, items.chain(kills(world)).chain(amounts).collect())
+    items.chain(kills(world)).chain(amounts).collect()
 }
 
 fn where_won(world: &World, thing: &Thing) -> BTreeSet<u32> {
@@ -336,12 +336,14 @@ pub struct Going {
 
 /// weight: any save's.
 pub fn going(world: &World, weight: &dyn Fn(&Save) -> u64) -> Vec<Going> {
+    // Ends that take the same amounts share them.
+    let mut all_ways: BTreeMap<BTreeSet<(usize, u8)>, Ways> = BTreeMap::new();
     sure_ends(world).map(|(end, dreamt)| {
         let takes = dreamt.takes();
-        let mut ways = ways(world, &takes);
+        let ways = all_ways.entry(tell_apart(world, &takes)).or_insert_with_key(|things| Ways::new(&world.roads, things.clone()));
         let through = ways.find(&last_steps(world, dreamt, &BTreeSet::new(), false), &Holding::default());
         let doors = dreamt.from.iter().filter_map(|room| Some((*room, *through.get(world.rooms.get(room)?)?))).collect();
-        let (crowds, lost) = crowds(world, dreamt, &takes, &mut ways);
+        let (crowds, lost) = crowds(world, dreamt, &takes, ways);
         let party = |((lacks, fetches), Crowd { saves, far }): (Errand, Crowd)| {
             let goers = saves.into_iter().map(|Walker { id, price }| {
                 let save = world.archive.find(id).expect("of the archive");
@@ -521,7 +523,7 @@ mod tests {
             (0..tries).for_each(|_| world.roads.tried(0, &held(much)));
             (0..came).for_each(|_| world.roads.came(0, &held(much), To::Room(2)));
         }
-        let far = |world: &World| ways(world, &[HIS, HERS]).find(&LastSteps::from([(2, None)]), &held(3))[&0];
+        let far = |world: &World| Ways::new(&world.roads, tell_apart(world, &[HIS, HERS])).find(&LastSteps::from([(2, None)]), &held(3))[&0];
         let whatever_she_holds = far(&world);
         dreamt(&mut world.ends, STATUES, &vec![End { room: HIS_ROOM, took: vec![Thing { byte: 2, bits: 255, least: 3 }], without: None }; 3], false);
         assert!(far(&world) < whatever_she_holds);
@@ -537,7 +539,7 @@ mod tests {
         }
         let far = |takes: &[Thing]| [1, 3, 9].map(|much| {
             let holding = holding(&world.archive.hoard, &BTreeSet::new(), &world.archive.hoard.held(&[0, 0, much]));
-            ways(&world, takes).find(&LastSteps::from([(3, None)]), &holding)[&0]
+            Ways::new(&world.roads, tell_apart(&world, takes)).find(&LastSteps::from([(3, None)]), &holding)[&0]
         });
         let ([few, some, many], others) = (far(&[Thing { byte: 2, bits: 255, least: 4 }]), far(&[HIS, HERS]));
         assert!(few > some && some > many, "{few} {some} {many}");

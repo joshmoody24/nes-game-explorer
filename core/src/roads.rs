@@ -91,64 +91,86 @@ impl Roads {
 
     #[cfg(test)]
     pub fn tries_to(&self, last: &LastSteps, held: &Holding) -> Far {
-        self.tries_by(&Rows::of(&self.holdings), last, held)
-    }
-
-    /// For each room with a way, how many tries she is away from one of these last steps being done.
-    fn tries_by(&self, rows: &Rows, last: &LastSteps, held: &Holding) -> Far {
-        let her = rows.compare(held);
-        let mut before: FxHashMap<u32, Vec<u32>> = FxHashMap::default();
-        for (&from, exits) in &self.rooms {
-            exits.came.keys().for_each(|to| if let To::Room(to) = to { before.entry(*to).or_default().push(from) });
-        }
-        let mut far = Far::default();
-        let mut next: BTreeSet<(u64, u32)> = last.iter().map(|&(room, to)| (self.length(rows, &her, room, to), room)).collect();
-        while let Some((tries, here)) = next.pop_first() {
-            if far.contains_key(&here) {
-                continue;
-            }
-            far.insert(here, tries);
-            let open = before.get(&here).into_iter().flatten().filter(|from| !far.contains_key(from));
-            next.extend(open.map(|&from| (tries + self.length(rows, &her, from, Some(To::Room(here))), from)));
-        }
-        far
+        Ways::new(self, self.holdings.iter().chain([held]).flat_map(|held| held.0.keys().copied()).collect()).find(last, held).as_ref().clone()
     }
 
     /// The rooms where tries that won this began.
     pub fn won_from(&self, thing: To) -> impl Iterator<Item = u32> + '_ {
         self.rooms.iter().filter(move |(_, exits)| exits.came.contains_key(&thing)).map(|(&room, _)| room)
     }
+}
 
+/// A room's tries laid out so that all these passages out of it are priced at once: thousands who each hold something else ask for all of them.
+struct Laid {
+    /// Those tried there, by their numbers
+    holdings: Vec<usize>,
+    /// Of each, which of the others hold no less, and which no more
+    above: Vec<Vec<u64>>,
+    below: Vec<Vec<u64>>,
+    /// Of each, its tries, and how often it came through which passage
+    tries: Vec<u64>,
+    came: Vec<Vec<(usize, u64)>>,
+    /// What each passage cost everybody
+    at_first: Vec<u64>,
+}
+
+impl Laid {
+    fn of(rows: &Rows, exits: &Exits, passages: &[Option<To>]) -> Self {
+        let holdings: Vec<usize> = exits.tries.keys().copied().collect();
+        let came = |to: &Option<To>| to.and_then(|to| exits.came.get(&to));
+        let which = |is_in: &dyn Fn(usize) -> bool| bits(holdings.iter().map(|&its| is_in(its)));
+        let sum = |counts: &Counts| counts.values().sum::<u64>().max(1);
+        Laid {
+            above: holdings.iter().map(|&one| which(&|its| rows.is_within(one, its))).collect(),
+            below: holdings.iter().map(|&one| which(&|its| rows.is_within(its, one))).collect(),
+            tries: holdings.iter().map(|its| exits.tries[its]).collect(),
+            came: holdings.iter().map(|its| passages.iter().enumerate().filter_map(|(passage, to)| Some((passage, *came(to)?.get(its)?))).collect()).collect(),
+            at_first: passages.iter().map(|to| sum(&exits.tries).div_ceil(came(to).map_or(1, sum))).collect(),
+            holdings,
+        }
+    }
+
+    /// The tries that each passage costs her.
     /// The rate at which she gets through can only rise with what she holds. So, among tries of between so much and so much, hers in the midst: the most any
     /// lower end shows, each by the upper end that shows the least. Before any try one passage counts, at what it cost everybody.
-    fn length(&self, rows: &Rows, her: &Her, from: u32, to: Option<To>) -> u64 {
-        let (none, nobody) = (Exits::default(), Counts::default());
-        let exits = self.rooms.get(&from).unwrap_or(&none);
-        let came = to.and_then(|to| exits.came.get(&to)).unwrap_or(&nobody);
-        let price = exits.tries.values().sum::<u64>().max(1).div_ceil(came.values().sum::<u64>().max(1));
-        let (mut less, mut more, mut same) = (Vec::new(), Vec::new(), [price, 1]);
-        for (&its, &tries) in &exits.tries {
-            let counts = [tries, came.get(&its).copied().unwrap_or(0)];
-            match (her.is_less[its], her.is_more[its]) {
-                (true, true) => same = sum(same, counts),
-                (true, false) => less.push((its, counts)),
-                (false, true) => more.push((its, counts)),
-                (false, false) => (),
-            }
-        }
+    fn prices(&self, her: &Her) -> Vec<u64> {
+        let which = |is_in: &dyn Fn(usize) -> bool| bits(self.holdings.iter().map(|&its| is_in(its)));
+        let (less, more) = (which(&|its| her.is_less[its] && !her.is_more[its]), which(&|its| her.is_more[its] && !her.is_less[its]));
+        let same = self.sums(&which(&|its| her.is_less[its] && her.is_more[its]));
         // Whoever compares and holds no less than the one end and no more than the other: some who hold less than she and some who hold more.
-        let parts = |those: &[(usize, [u64; 2])], is_in: &dyn Fn(usize, usize) -> bool| {
-            let part = |end| those.iter().filter(|(its, _)| is_in(*its, end)).fold([0, 0], |part, (_, counts)| sum(part, *counts));
-            those.iter().map(|(end, _)| part(*end)).chain([[0, 0]]).collect::<Vec<_>>()
+        let parts = |those: &[u64], within: &[Vec<u64>]| {
+            let part = |end: usize| self.sums(&those.iter().zip(&within[end]).map(|(those, within)| those & within).collect::<Vec<_>>());
+            ones(those).map(part).chain([(0, vec![0; self.at_first.len()])]).collect::<Vec<_>>()
         };
-        let (lows, highs) = (parts(&less, &|its, end| rows.is_within(end, its)), parts(&more, &|its, end| rows.is_within(its, end)));
-        let tries = |low, high| { let [tries, came] = sum(sum(same, low), high); tries.div_ceil(came) };
-        lows.into_iter().filter_map(|low| highs.iter().map(|high| tries(low, *high)).max()).min().expect("her own holding is an end")
+        let (lows, highs) = (parts(&less, &self.above), parts(&more, &self.below));
+        self.at_first.iter().enumerate().map(|(passage, at_first)| {
+            let price = |low: &Sums, high: &Sums| (at_first + same.0 + low.0 + high.0).div_ceil(1 + same.1[passage] + low.1[passage] + high.1[passage]);
+            lows.iter().filter_map(|low| highs.iter().map(|high| price(low, high)).max()).min().expect("her own holding is an end")
+        }).collect()
+    }
+
+    /// Of all these holdings.
+    fn sums(&self, those: &[u64]) -> Sums {
+        let (mut tries, mut came) = (0, vec![0; self.at_first.len()]);
+        for its in ones(those) {
+            tries += self.tries[its];
+            self.came[its].iter().for_each(|&(passage, times)| came[passage] += times);
+        }
+        (tries, came)
     }
 }
 
-fn sum(one: [u64; 2], other: [u64; 2]) -> [u64; 2] {
-    [one[0] + other[0], one[1] + other[1]]
+/// Tries, and how many of them came through each passage
+type Sums = (u64, Vec<u64>);
+
+fn bits(those: impl ExactSizeIterator<Item = bool>) -> Vec<u64> {
+    let mut bits = vec![0; those.len().div_ceil(64)];
+    those.enumerate().filter(|(_, is_in)| *is_in).for_each(|(k, _)| bits[k / 64] |= 1 << (k % 64));
+    bits
+}
+
+fn ones(bits: &[u64]) -> impl Iterator<Item = usize> + '_ {
+    bits.iter().enumerate().flat_map(|(word, &bits)| std::iter::successors(Some(bits), |bits| Some(bits & bits.wrapping_sub(1))).take_while(|bits| *bits != 0).map(move |bits| 64 * word + bits.trailing_zeros() as usize))
 }
 
 /// Of each holding, by its number, a bit for each amount of each thing that anybody holds: whether it is as much. They are compared with each other millions of times.
@@ -208,6 +230,9 @@ pub struct Ways {
     things: BTreeSet<(usize, u8)>,
     roads: Roads,
     rows: Rows,
+    /// The rooms that each leads to, and its passages there
+    rooms: BTreeMap<u32, (Vec<u32>, Laid)>,
+    last: FxHashMap<(u32, Option<To>), Laid>,
     far: FxHashMap<(LastSteps, Holding), Arc<Far>>,
 }
 
@@ -215,12 +240,45 @@ impl Ways {
     /// Told apart by what is held of these things alone.
     pub fn new(roads: &Roads, things: BTreeSet<(usize, u8)>) -> Self {
         let roads = roads.only(&things);
-        Ways { rows: Rows::of(&roads.holdings), roads, things, far: FxHashMap::default() }
+        let rows = Rows::of(&roads.holdings);
+        let rooms = roads.rooms.iter().map(|(&room, exits)| {
+            let to: Vec<u32> = exits.came.keys().filter_map(|to| if let To::Room(room) = to { Some(*room) } else { None }).collect();
+            let laid = Laid::of(&rows, exits, &to.iter().map(|&room| Some(To::Room(room))).collect::<Vec<_>>());
+            (room, (to, laid))
+        }).collect();
+        Ways { rooms, roads, rows, things, last: FxHashMap::default(), far: FxHashMap::default() }
     }
 
     pub fn find(&mut self, last: &LastSteps, held: &Holding) -> Arc<Far> {
         let held = held.only(&self.things);
-        self.far.entry((last.clone(), held.clone())).or_insert_with(|| Arc::new(self.roads.tries_by(&self.rows, last, &held))).clone()
+        if let Some(far) = self.far.get(&(last.clone(), held.clone())) {
+            return far.clone();
+        }
+        for &(room, to) in last {
+            self.last.entry((room, to)).or_insert_with(|| Laid::of(&self.rows, self.roads.rooms.get(&room).unwrap_or(&Exits::default()), &[to]));
+        }
+        let far = Arc::new(self.tries_to(last, &held));
+        self.far.insert((last.clone(), held), far.clone());
+        far
+    }
+
+    /// For each room with a way, how many tries she is away from one of these last steps being done.
+    fn tries_to(&self, last: &LastSteps, held: &Holding) -> Far {
+        let her = self.rows.compare(held);
+        let mut before: FxHashMap<u32, Vec<(u32, u64)>> = FxHashMap::default();
+        for (&from, (to, laid)) in &self.rooms {
+            to.iter().zip(laid.prices(&her)).for_each(|(&to, price)| before.entry(to).or_default().push((from, price)));
+        }
+        let mut far = Far::default();
+        let mut next: BTreeSet<(u64, u32)> = last.iter().map(|step| (self.last[step].prices(&her)[0], step.0)).collect();
+        while let Some((tries, here)) = next.pop_first() {
+            if far.contains_key(&here) {
+                continue;
+            }
+            far.insert(here, tries);
+            next.extend(before.get(&here).into_iter().flatten().filter(|(from, _)| !far.contains_key(from)).map(|&(from, price)| (tries + price, from)));
+        }
+        far
     }
 }
 
@@ -230,6 +288,10 @@ mod tests {
     use crate::dice::Dice;
 
     const MISSILES: (usize, u8) = (7, 255);
+
+    fn sum(one: [u64; 2], other: [u64; 2]) -> [u64; 2] {
+        [one[0] + other[0], one[1] + other[1]]
+    }
 
     fn with(missiles: u8) -> Holding {
         Holding::new([(MISSILES, missiles)])
