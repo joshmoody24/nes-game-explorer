@@ -105,7 +105,7 @@ mod tests {
         tally.count(&[0, 0, 0], &[0, 9, 1], Some([-3, 7]));
         let mut pickups = Pickups::new(&[2]);
         pickups.see(&[(1, 9)], &[0]);
-        let dreams = vec![Dream { room: [-3, 7], frames: 5, found: vec![Found { byte: 1, marks: vec![(2, 3, 1)], wins: 7, tries: 9 }] }];
+        let dreams = vec![Dream { room: [-3, 7], frames: 5, found: vec![Found { byte: 1, marks: vec![(2, 3, 1)], wins: 7, tries: 9 }], ..Dream::default() }];
         let mut evidence = Evidence::default();
         evidence.add(1, &[[-1; 8]], 4);
         let learnt = Learnt { tally, pickups, evidence, dreams, made: 6 };

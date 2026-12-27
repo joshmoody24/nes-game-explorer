@@ -9,12 +9,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::console::Console;
 use crate::dice::Dice;
-use crate::dreams::{Asked, Known, Player, Origin, LOOK};
+use crate::dreams::{Asked, Known, Mark, Player, Origin, LOOK};
 use crate::place::{Camera, Point};
 use crate::play::{Rules, FRAMES_PER_STEP};
 
 const LOOKED: u32 = 16; // tries of a look
-const STEPS: u32 = 350; // of 24 ways behind Metroid's statues once they were lent, 21 took more than the 200 steps of dreams.rs
+pub(crate) const STEPS: u32 = 350; // of 24 ways behind Metroid's statues once they were lent, 21 took more than the 200 steps of dreams.rs
 /// The frames of a look that leaves nothing
 pub const A_LOOK: u64 = (LOOKED * STEPS * FRAMES_PER_STEP) as u64;
 
@@ -59,11 +59,12 @@ pub struct Lending {
     pub looked: bool,
     /// The things of which one or none was left out, by turns
     pub doubted: Vec<Thing>,
-    /// Whether a try left a mark that play never made
-    pub left: bool,
+    /// Marks that play never made
+    pub left: Vec<Mark>,
     /// Each room once
     pub ends: Vec<End>,
     pub frames: u64,
+    pub seed: i64,
 }
 
 /// What most of these dreams took, and the least of it that one did with. Most, for a door may already stand open for one save.
@@ -78,52 +79,70 @@ pub fn takes(dreams: &[Vec<Thing>]) -> Vec<Thing> {
 /// else until the frames are spent.
 #[allow(clippy::too_many_arguments)]
 pub fn lend(console: &mut Console, rules: &Rules, known: &Known, rooms: &FxHashSet<Point>, things: &[Thing], doubted: &[Thing], asked: &Asked, looks: bool, frames: u64, seed: i64) -> Lending {
-    let mut lender = Lender { player: Player::new(console, rules, known.never_changed(), frames), rooms, things, doubted, lines: Vec::new(), ends: Vec::new() };
+    let player = Player::new(console, rules, known.never_changed(), STEPS, frames);
+    let mut lender = Lender::new(player, known, rooms, things, doubted);
     let mut dice = Dice::new(&[seed, asked.room[0], asked.room[1]]);
     for _ in 0..if looks { LOOKED } else { u32::MAX } {
         if lender.dream(&asked.origins, &mut dice).is_none() {
             break;
         }
     }
-    let Lender { player, lines, ends, .. } = lender;
-    Lending { room: asked.room, looked: looks, doubted: doubted.to_vec(), left: !lines.is_empty(), ends, frames: player.frames }
+    let Lender { player, left, ends, .. } = lender;
+    Lending { room: asked.room, looked: looks, doubted: doubted.to_vec(), left, ends, frames: player.frames, seed }
 }
 
-struct Lender<'a> {
-    player: Player<'a>,
+pub(crate) struct Lender<'a> {
+    pub player: Player<'a>,
+    /// Bits whose change is a mark that nobody made yet, in play or here
+    news: Vec<u8>,
     rooms: &'a FxHashSet<Point>,
-    things: &'a [Thing],
+    pub things: &'a [Thing],
     doubted: &'a [Thing],
-    /// Those that left a mark
+    /// Those that left a mark, and all the marks
     lines: Vec<Line<'a>>,
-    ends: Vec<End>,
+    pub left: Vec<Mark>,
+    pub ends: Vec<End>,
 }
 
 #[derive(Clone)]
-struct Line<'a> {
+pub(crate) struct Line<'a> {
     start: &'a Origin,
     /// Of the things those she held at the start, lent or her own
     held: Vec<Thing>,
     without: Option<Thing>,
     presses: Vec<u16>,
-    now: Vec<u8>,
-    now_at: Point,
+    pub now: Vec<u8>,
+    pub now_at: Point,
+    /// Where it is sure in which room she is
+    room: Option<Point>,
 }
 
 impl<'a> Lender<'a> {
+    pub fn new(player: Player<'a>, known: &Known, rooms: &'a FxHashSet<Point>, things: &'a [Thing], doubted: &'a [Thing]) -> Self {
+        Lender { player, news: known.never_changed(), rooms, things, doubted, lines: Vec::new(), left: Vec::new(), ends: Vec::new() }
+    }
+
     /// None, here and below: the frames are spent.
     fn dream(&mut self, origins: &'a [Origin], dice: &mut Dice) -> Option<()> {
-        let goes_on = !self.lines.is_empty() && dice.below(2) == 1;
-        let mut line = if goes_on { self.lines[dice.below(self.lines.len() as u64) as usize].clone() } else {
-            self.lent(&origins[dice.below(origins.len() as u64) as usize], dice)
-        };
-        let before = self.player.memory_of(&line.now);
+        let line = self.one_to_go_on(dice).unwrap_or_else(|| self.lent(&origins[dice.below(origins.len() as u64) as usize], dice));
         let presses = self.player.any_buttons(STEPS, dice);
-        let came = self.play(&mut line, &presses)?;
+        self.follow(line, presses, |_, _, _| ())
+    }
+
+    /// Every other time one of the lines that left a mark, if any did.
+    pub fn one_to_go_on(&self, dice: &mut Dice) -> Option<Line<'a>> {
+        let goes_on = !self.lines.is_empty() && dice.below(2) == 1;
+        goes_on.then(|| self.lines[dice.below(self.lines.len() as u64) as usize].clone())
+    }
+
+    /// Goes on with the line, and takes apart what is new. saw: as in play.
+    pub fn follow(&mut self, mut line: Line<'a>, presses: Vec<u16>, saw: impl FnMut(&Console, &Camera, &[u8])) -> Option<()> {
+        let before = self.player.memory_of(&line.now);
+        let came = self.play(&mut line, &presses, saw)?;
         line.presses.extend(presses);
         let new: Vec<Point> = came.into_iter().filter(|room| !self.rooms.contains(room) && self.ends.iter().all(|end| end.room != *room)).collect();
         let after = self.player.memory();
-        let marks: Vec<u8> = before.iter().zip(&after).zip(&self.player.still).map(|((was, is), still)| (was ^ is) & still).collect();
+        let marks: Vec<u8> = before.iter().zip(&after).zip(&self.news).map(|((was, is), news)| (was ^ is) & news).collect();
         if new.is_empty() && marks.iter().all(|&bits| bits == 0) {
             return Some(());
         }
@@ -135,7 +154,8 @@ impl<'a> Lender<'a> {
         }
         let marks = self.not_by_itself(marks, &after, &line)?;
         if marks.iter().any(|&bits| bits != 0) {
-            self.player.still.iter_mut().zip(marks).for_each(|(still, bits)| *still &= !bits); // a second line to the same is no news
+            self.news.iter_mut().zip(&marks).for_each(|(news, bits)| *news &= !bits); // a second line to the same is none
+            self.left.extend(marks.iter().enumerate().filter(|(_, &bits)| bits != 0).map(|(byte, &bits)| (byte, bits, after[byte] & bits)));
             self.lines.push(line);
         }
         Some(())
@@ -148,12 +168,28 @@ impl<'a> Lender<'a> {
         let all_but_one = || self.things.iter().filter(|&&thing| without != Some(thing)).map(|&thing| if thing.is_in(memory[thing.byte]) { thing.of(&memory) } else { thing }).collect();
         let mut held: Vec<Thing> = if self.doubted.is_empty() { loan(self.things, &memory, dice) } else { all_but_one() };
         dice.shuffle(&mut held);
-        let now = self.player.poked(&start.state, holding(self.things, &memory, &held));
-        Line { start, held, without, presses: Vec::new(), now, now_at: start.position }
+        Line { without, ..self.holds(start, held) }
     }
 
-    /// Goes on with the line; says which rooms it came to.
-    fn play(&mut self, line: &mut Line, presses: &[u16]) -> Option<FxHashSet<Point>> {
+    /// A copy that holds of the things these alone. took finds the last of held needed first.
+    pub fn holds(&self, start: &'a Origin, held: Vec<Thing>) -> Line<'a> {
+        let now = self.player.poked(&start.state, holding(self.things, &self.player.memory_of(&start.state), &held));
+        Line { start, held, without: None, presses: Vec::new(), now, now_at: start.position, room: None }
+    }
+
+    /// The line after its start's way in; None in Some: other things or other luck led it elsewhere.
+    pub fn led_in(&mut self, mut line: Line<'a>, room: Point) -> Option<Option<Line<'a>>> {
+        let way_in = &line.start.way_in;
+        if way_in.is_empty() {
+            return Some(Some(line));
+        }
+        self.play(&mut line, way_in, |_, _, _| ())?;
+        line.presses.extend(way_in);
+        Some((line.room == Some(room)).then_some(line))
+    }
+
+    /// Goes on with the line; says which rooms it came to. saw is shown each step, and the state after it.
+    fn play(&mut self, line: &mut Line, presses: &[u16], mut saw: impl FnMut(&Console, &Camera, &[u8])) -> Option<FxHashSet<Point>> {
         let player = &mut self.player;
         player.pays(presses.len() as u32)?;
         let mut camera = Camera::new(&player.rules.whereabouts, player.console, &line.now, line.now_at);
@@ -163,8 +199,9 @@ impl<'a> Lender<'a> {
             player.press(button);
             line.now = player.now();
             camera.step(player.console, &line.now);
-            let room = player.rules.whereabouts.place(camera.position, camera.scroll, &player.memory_of(&line.now), &[]).room();
-            came.extend(room.filter(|_| camera.sure()));
+            line.room = player.rules.whereabouts.place(camera.position, camera.scroll, &player.memory_of(&line.now), &[]).room().filter(|_| camera.sure());
+            came.extend(line.room);
+            saw(player.console, &camera, &line.now);
         }
         line.now_at = camera.position;
         Some(came)
@@ -232,7 +269,7 @@ impl<'a> Lender<'a> {
     fn comes(&mut self, line: &Line, held: &[Thing], room: Point) -> Option<bool> {
         let now = self.player.poked(&line.start.state, holding(self.things, &self.player.memory_of(&line.start.state), held));
         let mut again = Line { now, now_at: line.start.position, ..line.clone() };
-        let came = self.play(&mut again, &line.presses)?.contains(&room);
+        let came = self.play(&mut again, &line.presses, |_, _, _| ())?.contains(&room);
         Some(came && self.outlived(Vec::new(), &[])?.is_some())
     }
 }

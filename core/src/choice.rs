@@ -96,7 +96,7 @@ mod tests {
     use crate::counts::{Entry, Hoard, Kind};
     use crate::goals::dreamt;
     use crate::keep::Visit;
-    use crate::lend::{End, Lending, Thing};
+    use crate::lend::{End, Thing};
     use crate::place::Place;
     use crate::roads::{Holding, To};
 
@@ -115,7 +115,7 @@ mod tests {
             world.roads.tried(0, &Holding::default());
             world.roads.came(0, &Holding::default(), To::Room(1));
             let ends = vec![End { room: [2, 0], took: vec![Thing { byte: 0, bits: 1, least: 1 }], without: None }];
-            (0..3).for_each(|_| dreamt(&mut world.ends, &Lending { room: [1, 0], looked: false, doubted: Vec::new(), left: false, ends: ends.clone(), frames: 0 }));
+            (0..3).for_each(|_| dreamt(&mut world.ends, [1, 0], &ends, false));
         }
         world
     }

@@ -1,5 +1,6 @@
 //! The explorer: it plays a game from power-on by itself (run.rs) and writes all it did into one file (log.rs).
 pub mod archive;
+pub mod both;
 pub mod choice;
 pub mod clip;
 pub mod console;

@@ -141,6 +141,7 @@ impl World {
                 let frames: u64 = dreams.iter().map(|dream| dream.frames).sum();
                 self.frames += frames;
                 self.dreamt += frames;
+                dreams.iter().for_each(|dream| goals::dreamt(&mut self.ends, dream.room, &dream.ends, false));
                 self.dreams.extend(dreams);
                 self.name_bosses();
             }
@@ -148,7 +149,7 @@ impl World {
                 let frames: u64 = lendings.iter().map(|lending| lending.frames).sum();
                 self.frames += frames;
                 self.dreamt += frames;
-                lendings.iter().for_each(|lending| goals::dreamt(&mut self.ends, lending));
+                lendings.iter().for_each(|lending| goals::dreamt(&mut self.ends, lending.room, &lending.ends, !lending.doubted.is_empty()));
                 self.lendings.extend(lendings);
             }
             Record::Learnt(Learnt { tally, pickups, evidence, dreams, made }) => {
@@ -370,7 +371,7 @@ mod tests {
     fn a_byte_that_creeps_up_in_play_is_no_boss_any_more_and_its_saves_stay() {
         const SLOT: usize = 2;
         let found = |byte| crate::dreams::Found { byte, marks: vec![(1, 1, 1)], wins: 9, tries: 9 };
-        let dream = || Record::Dreamt(vec![Dream { room: [0, 0], found: vec![found(SLOT)], frames: 100 }]);
+        let dream = || Record::Dreamt(vec![Dream { room: [0, 0], found: vec![found(SLOT)], frames: 100, ..Dream::default() }]);
         let mut world = World::new(vec![0; 4], &[], 1000);
         world.take(Id(0), dream(), None).unwrap();
         assert_eq!(world.bosses.len(), 1);

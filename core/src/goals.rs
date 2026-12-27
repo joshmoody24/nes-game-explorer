@@ -8,7 +8,7 @@ use rustc_hash::FxHashMap;
 use crate::archive::Save;
 use crate::counts::{Entry, Hoard, Kind};
 use crate::dreams::{Win, A_PIECE};
-use crate::lend::{takes, Lending, Thing, A_LOOK};
+use crate::lend::{takes, End, Thing, A_LOOK};
 use crate::log::Id;
 use crate::place::Point;
 use crate::roads::{Holding, LastSteps, To, Ways};
@@ -74,12 +74,13 @@ fn at_most(times: usize) -> f64 {
     times as f64 + (times as f64 + 1.0).sqrt()
 }
 
-pub fn dreamt(ends: &mut Ends, lending: &Lending) {
-    for end in &lending.ends {
+/// came: those of an asking of the room from. doubting: whether that left things out by turns.
+pub fn dreamt(ends: &mut Ends, from: Point, came: &[End], doubting: bool) {
+    for end in came {
         let dreamt = ends.entry(end.room).or_default();
-        dreamt.from.insert(lending.room);
+        dreamt.from.insert(from);
         dreamt.took.push(end.took.clone());
-        if !lending.doubted.is_empty() {
+        if doubting {
             *dreamt.came.entry(end.without).or_default() += 1;
         }
     }
@@ -155,7 +156,7 @@ pub fn to_ask(world: &World, frames: u64) -> Vec<(Point, bool)> {
         rooms
     };
     let unsure = least_asked(open_ends(world).filter(|(_, dreamt)| !dreamt.is_sure() || dreamt.doubted().any(|thing| dreamt.needs(&thing).is_none())).flat_map(|(_, dreamt)| &dreamt.from).copied().collect(), &pieces);
-    let marked = least_asked(world.lendings.iter().filter(|lending| lending.left).map(|lending| lending.room).collect(), &pieces);
+    let marked = least_asked(world.lendings.iter().filter(|lending| !lending.left.is_empty()).map(|lending| lending.room).collect(), &pieces);
     let mut to_look = least_asked(world.archive.played.keys().copied().collect(), &looks).into_iter();
     let (mut unsure, mut marked) = (unsure.iter().cycle(), marked.iter().cycle());
     let spent = |looked: bool| world.lendings.iter().filter(|lending| lending.looked == looked).map(|lending| lending.frames).sum::<u64>();
@@ -260,7 +261,7 @@ mod tests {
     use crate::counts::Entry;
     use crate::dreams::Boss;
     use crate::keep::Visit;
-    use crate::lend::End;
+    use crate::lend::Lending;
     use crate::log::{Arrival, Record, Tried};
     use crate::place::Place;
 
@@ -292,8 +293,8 @@ mod tests {
 
     fn dream(world: &mut World, took: &[Thing], times: usize) {
         for _ in 0..times {
-            let lending = Lending { room: STATUES, looked: false, doubted: Vec::new(), left: true, ends: vec![End { room: BEHIND, took: took.to_vec(), without: None }], frames: 0 };
-            dreamt(&mut world.ends, &lending);
+            let lending = Lending { room: STATUES, looked: false, doubted: Vec::new(), left: vec![(0, 1, 1)], ends: vec![End { room: BEHIND, took: took.to_vec(), without: None }], frames: 0, seed: 0 };
+            dreamt(&mut world.ends, STATUES, &lending.ends, false);
             world.lendings.push(lending);
         }
     }
@@ -381,7 +382,7 @@ mod tests {
         let mut came = |without, times| {
             for _ in 0..times {
                 let ends = vec![End { room: BEHIND, took: vec![HIS, HERS], without }];
-                dreamt(&mut world.ends, &Lending { room: STATUES, looked: false, doubted: vec![HIS, HERS], left: true, ends, frames: 0 });
+                dreamt(&mut world.ends, STATUES, &ends, true);
             }
             let end = &world.ends[&BEHIND];
             (end.takes(), [HIS, HERS].map(|thing| end.needs(&thing)))
@@ -399,7 +400,7 @@ mod tests {
         world.archive.played = FxHashMap::from_iter([(START, 5), (HIS_ROOM, 9), (HER_ROOM, 1)]);
         assert!(to_ask(&world, 0).is_empty());
         assert_eq!(to_ask(&world, 2 * A_LOOK), [(HIS_ROOM, true), (START, true)]);
-        let lending = |room, looked, left, frames| Lending { room, looked, doubted: Vec::new(), left, ends: Vec::new(), frames };
+        let lending = |room, looked, left, frames| Lending { room, looked, doubted: Vec::new(), left: if left { vec![(0, 1, 1)] } else { Vec::new() }, ends: Vec::new(), frames, seed: 0 };
         world.lendings.push(lending(HIS_ROOM, true, false, A_LOOK));
         world.lendings.push(lending(START, true, true, A_LOOK));
         assert_eq!(to_ask(&world, 1), [(START, false)], "dear as it is, a piece is due");

@@ -116,7 +116,7 @@ pub struct Began {
 
 /// Raised with every change to what the records hold or mean (a test below holds what they hold): a program goes on only with files it would have written.
 /// So Began stays the first kind of Record, and its format the first thing in it.
-pub const FORMAT: u32 = 15;
+pub const FORMAT: u32 = 17;
 
 fn unpacked(bytes: &[u8]) -> Result<Record> {
     if let Ok(((0, format), _)) = postcard::take_from_bytes::<(u32, u32)>(bytes) {
@@ -383,14 +383,16 @@ mod tests {
                 new_rooms: vec![[35, 36]], came: vec![Arrival { room: 37, levels: vec![38, 39] }],
             }),
             Record::Hoard { hoard: Hoard((40..).zip(kinds).map(|(byte, kind)| Entry { byte, mask: 44, kind }).collect()), held: Some(vec![vec![45, 46]]), evidence: evidence.clone() },
-            Record::Dreamt(vec![Dream { room: [47, 48], found: vec![Found { byte: 50, marks: vec![(51, 52, 53)], wins: 54, tries: 55 }], frames: 56 }]),
+            Record::Dreamt(vec![Dream {
+                room: [47, 48], both: true, left: vec![(73, 74, 75)], ends: vec![End { room: [76, 77], took: Vec::new(), without: None }], seed: 78, found: vec![Found { byte: 50, marks: vec![(51, 52, 53)], wins: 54, tries: 55 }], frames: 56,
+            }]),
             Record::Learnt(Learnt { tally, pickups: Pickups::new(&[57]), evidence, dreams: Vec::new(), made: 58 }),
             Record::Lent(vec![Lending {
-                room: [59, 60], looked: true, doubted: vec![Thing { byte: 70, bits: 71, least: 72 }], left: false, frames: 61,
+                room: [59, 60], looked: true, doubted: vec![Thing { byte: 70, bits: 71, least: 72 }], left: vec![(79, 80, 81)], frames: 61, seed: 82,
                 ends: vec![End { room: [62, 63], took: vec![Thing { byte: 64, bits: 65, least: 66 }], without: Some(Thing { byte: 67, bits: 68, least: 69 }) }],
             }]),
         ];
-        assert_eq!(sum(&postcard::to_stdvec(&records).unwrap()), 526961336, "records changed, so files from before can't be read: raise FORMAT, and then put this number here");
+        assert_eq!(sum(&postcard::to_stdvec(&records).unwrap()), 2628557964, "records changed, so files from before can't be read: raise FORMAT, and then put this number here");
     }
 
     #[test]

@@ -12,13 +12,13 @@ use serde::{Deserialize, Serialize};
 
 use crate::console::Console;
 use crate::dice::Dice;
-use crate::lend::{holding, loan, Thing};
+use crate::lend::{holding, loan, End, Thing};
 use crate::listening::probe;
 use crate::place::{Camera, Point, SCREEN};
 use crate::play::{Rules, FRAMES_PER_STEP};
 
 // Measured in the rooms of Metroid's two bosses, nowhere else:
-pub(crate) const STEPS: u32 = 200; // buttons a try presses
+const STEPS: u32 = 200; // buttons a try presses
 pub(crate) const LOOK: u32 = 75; // steps between looks at whether a change stays, some 5 s
 const TOGETHER: usize = 32; // bytes set low at once: one health in a group this big still won about as often as alone
 const UNTOUCHED: u32 = 100; // tries that show which bytes only fall
@@ -73,6 +73,15 @@ pub struct Learned<'a> {
     pub bosses: &'a [Boss],
 }
 
+impl Learned<'_> {
+    /// Bits whose change is a win
+    pub(crate) fn still(&self) -> Vec<u8> {
+        let mut still = self.known.never_changed();
+        self.lasting.iter().for_each(|&byte| still[byte] = 255);
+        still
+    }
+}
+
 /// Where a try in a room begins.
 pub struct Origin {
     pub state: Vec<u8>,
@@ -87,11 +96,17 @@ pub struct Asked {
 }
 
 /// One room asked once.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Dream {
     pub room: Point,
+    /// Whether things were lent and numbers set low in one asking (both.rs); the next two are empty otherwise
+    pub both: bool,
+    /// What it won with nothing set low
+    pub left: Vec<Mark>,
+    pub ends: Vec<End>,
     pub found: Vec<Found>,
     pub frames: u64,
+    pub seed: i64,
 }
 
 /// A byte that wins by itself when set low.
@@ -105,27 +120,38 @@ pub struct Found {
 }
 
 /// The rooms in the order to ask them: least dreamt in first, of those the longest played. Dreams miss by bad luck, so a room mustn't wait long for its next.
-pub fn least_dreamt(mut rooms: Vec<Point>, before: &[Dream], played: &FxHashMap<Point, u64>) -> Vec<Point> {
+pub fn least_dreamt<'a>(mut rooms: Vec<Point>, before: impl IntoIterator<Item = &'a Dream>, played: &FxHashMap<Point, u64>) -> Vec<Point> {
     let mut spent: FxHashMap<Point, u64> = FxHashMap::default();
-    before.iter().for_each(|dream| *spent.entry(dream.room).or_default() += dream.frames);
+    before.into_iter().for_each(|dream| *spent.entry(dream.room).or_default() += dream.frames);
     rooms.sort_by_key(|room| (spent.get(room).copied(), std::cmp::Reverse(played.get(room).copied()), *room));
     rooms
 }
 
 /// One room asked on one console for frames at most. A room with much to ask isn't done by then: another seed goes on elsewhere in it.
 pub fn ask(console: &mut Console, rules: &Rules, learned: Learned, asked: &Asked, frames: u64, seed: i64) -> Dream {
-    let mut still: Vec<u8> = learned.known.never_changed();
-    learned.lasting.iter().for_each(|&byte| still[byte] = 255);
-    let player = Player::new(console, rules, still, frames);
+    let player = Player::new(console, rules, learned.still(), STEPS, frames);
     let is_supply = |byte: usize| learned.things.iter().any(|thing| thing.byte == byte && thing.is_amount());
     let deaths = learned.bosses.iter().filter(|boss| boss.room == asked.room).flat_map(|boss| &boss.death);
     let undone = deaths.filter(|mark| !is_supply(mark.0)).map(|&(byte, bits, now)| (byte, bits, !now & bits)).collect();
     let mut asking = Asking { player, dice: Dice::new(&[seed, asked.room[0], asked.room[1]]), things: learned.things, undone, asked };
-    let mut named = BTreeMap::new();
+    let mut judged = Judged::default();
     if !asked.origins.is_empty() {
-        asking.judge(&mut named); // None: the frames were spent before all was asked; what was named by then counts
+        asking.judge(&mut judged); // None: the frames were spent before all was asked; what was named by then counts
     }
-    Dream { room: asked.room, found: named.into_values().collect(), frames: asking.player.frames }
+    Dream { room: asked.room, found: judged.named.into_values().collect(), frames: asking.player.frames, seed, ..Dream::default() }
+}
+
+/// Bytes asked about, and what came of it.
+#[derive(Default)]
+pub(crate) struct Judged {
+    pub named: BTreeMap<usize, Found>,
+    given_up: FxHashSet<usize>,
+}
+
+impl Judged {
+    pub fn is_open(&self, byte: usize) -> bool {
+        !self.named.contains_key(&byte) && !self.given_up.contains(&byte)
+    }
 }
 
 struct Asking<'a> {
@@ -138,80 +164,23 @@ struct Asking<'a> {
 }
 
 impl Asking<'_> {
-    /// Sets some of the bytes that mostly fall here low, those that stand higher in the save drawn; when they win, presses the same buttons with each low alone,
-    /// and asks those that win too for sure. named: what came of it. None: the frames are spent.
-    fn judge(&mut self, named: &mut BTreeMap<usize, Found>) -> Option<()> {
+    /// Asks of the bytes that mostly fall here until the frames are spent: then None.
+    fn judge(&mut self, judged: &mut Judged) -> Option<()> {
         let falling = self.falling()?;
-        let mut given_up = FxHashSet::default();
         while !falling.is_empty() {
             let state = self.someone()?;
-            let (memory, stack) = (self.player.memory_of(&state), self.player.console.stack(&state));
-            let open = |&byte: &usize| memory[byte] > 1 && !stack.contains(&byte) && !named.contains_key(&byte) && !given_up.contains(&byte);
-            let mut low: Vec<usize> = falling.iter().copied().filter(open).collect();
-            self.dice.shuffle(&mut low);
-            low.truncate(TOGETHER);
-            let seed = self.dice.throw() as i64;
-            self.alone(&state, &low.iter().map(|&byte| set_low(byte)).collect::<Vec<_>>(), seed, |asking, low, won| {
-                match asking.won_alone(low, &state, won)? {
-                    Some(found) => { named.insert(low.0, found); }
-                    None => { given_up.insert(low.0); }
-                }
-                Some(())
-            })?;
+            self.player.weaken(&state, &falling, judged, &mut self.dice)?;
         }
         Some(())
     }
 
-    /// Where a try with all of set leaves something, tells of each that by itself does so by the same buttons, and what they don't leave without it.
-    fn alone(&mut self, state: &[u8], set: &[Mark], seed: i64, mut tell: impl FnMut(&mut Self, Mark, &[Mark]) -> Option<()>) -> Option<()> {
-        let left = self.player.left_by(state, set, seed)?;
-        let untouched = if left.is_empty() { Vec::new() } else { self.player.left_by(state, &[], seed)? };
-        if without(&left, &untouched).is_empty() {
-            return Some(()); // who is lent much leaves marks with nothing set
-        }
-        for &one in set {
-            let won = without(&self.player.left_by(state, &[one], seed)?, &untouched);
-            if !won.is_empty() {
-                tell(self, one, &won)?;
-            }
-        }
-        Some(())
-    }
-
-    /// The bytes that only fell in more of the untouched tries than they rose in while she was in the room, as a health does. A rise alone says little:
-    /// another monster can hold the same byte. Never a supply: she has the most of it.
     fn falling(&mut self) -> Option<Vec<usize>> {
-        let mut balance = vec![0i32; self.player.still.len()];
+        let mut balance = vec![0; self.player.still.len()];
         for _ in 0..UNTOUCHED {
             let state = self.someone()?;
-            let (fell, rose) = self.player.untouched(&state, &mut self.dice)?;
-            balance.iter_mut().zip(fell.iter().zip(rose)).for_each(|(balance, (&fell, rose))| *balance += i32::from(fell && !rose) - i32::from(rose));
+            weigh(&mut balance, self.player.untouched(&state, &mut self.dice)?);
         }
-        self.things.iter().filter(|thing| thing.is_amount()).for_each(|thing| balance[thing.byte] = 0);
-        Some((0..balance.len()).filter(|&byte| balance[byte] > 0).collect())
-    }
-
-    /// What setting one leaves, if by itself it leaves some of won clearly more often than the same buttons do when nothing is set, asked of the copy it won for.
-    fn won_alone(&mut self, one: Mark, state: &[u8], won: &[Mark]) -> Option<Option<Found>> {
-        let (mut always, mut wins, mut losses, mut last) = (won.to_vec(), 0, 0, 0);
-        for tries in 1.. {
-            let seed = self.dice.throw() as i64;
-            let [low, untouched] = [&[one][..], &[]].map(|low| self.player.left_by(state, low, seed));
-            let (low, untouched) = (low?, untouched?);
-            let ahead = without(&low, &untouched);
-            if always.iter().any(|mark| ahead.contains(mark)) {
-                always.retain(|mark| ahead.contains(mark));
-                (wins, last) = (wins + 1, tries);
-            }
-            losses += u32::from(without(&untouched, &low).iter().any(|mark| won.contains(mark)));
-            if surely_more(wins, losses) {
-                return Some(Some(Found { byte: one.0, marks: always, wins, tries }));
-            }
-            if tries - last > PATIENCE || losses > LOSSES {
-                break;
-            }
-        }
-        Some(None)
+        Some(falling(&balance, self.things))
     }
 
     /// A copy of one of the origins, lent things and led into the room.
@@ -235,13 +204,15 @@ pub(crate) struct Player<'a> {
     pub rules: &'a Rules,
     /// The bits that never changed in the whole run
     pub still: Vec<u8>,
+    /// Buttons a try presses
+    pub steps: u32,
     pub frames: u64,
     most: u64,
 }
 
 impl<'a> Player<'a> {
-    pub fn new(console: &'a mut Console, rules: &'a Rules, still: Vec<u8>, most: u64) -> Self {
-        Player { console, rules, still, frames: 0, most }
+    pub fn new(console: &'a mut Console, rules: &'a Rules, still: Vec<u8>, steps: u32, most: u64) -> Self {
+        Player { console, rules, still, steps, frames: 0, most }
     }
 
     pub fn load(&mut self, state: &[u8]) {
@@ -320,50 +291,88 @@ impl<'a> Player<'a> {
         copy
     }
 
-    /// Which bytes fell and which rose in an untouched try. None counts as fallen if she left the room: as the next one loads, its number and its walls fall too.
-    /// None: the frames left don't pay for it.
-    fn untouched(&mut self, state: &[u8], dice: &mut Dice) -> Option<(Vec<bool>, Vec<bool>)> {
-        self.pays(1 + STEPS + LOOK)?;
-        self.load(state);
-        let rules = self.rules;
-        let start = self.console.scroll(state);
-        let mut camera = Camera::new(&rules.whereabouts, self.console, state, [0, 0]);
-        let from = camera.position;
-        self.press(0);
-        let mut now = self.now();
-        let mut stays = self.console.scroll(&now) == start; // not a save in the middle of coming in
-        let mut before = self.memory_of(&now);
-        let (mut fell, mut rose) = (vec![false; before.len()], vec![false; before.len()]);
-        let waited = std::iter::repeat_n(0, LOOK as usize); // so that a scroll begun is seen
-        for button in self.any_buttons(STEPS, dice).into_iter().chain(waited) {
-            self.press(button);
-            now = self.now();
-            camera.step(self.console, &now);
-            stays &= camera.sure() && (0..2).all(|k| 2 * (camera.position[k] - from[k]).abs() < SCREEN[k]);
-            let memory = self.memory_of(&now);
-            if stays {
-                for (byte, (was, is)) in before.iter().zip(&memory).enumerate() {
-                    fell[byte] |= is < was && *was > 1; // so that 1 is low for it
-                    rose[byte] |= is > was;
-                }
+    /// Sets some of the falling bytes low, those that stand higher in the state; when they win, presses the same buttons with each low alone, and asks
+    /// those that win too for sure. None: the frames are spent.
+    pub fn weaken(&mut self, state: &[u8], falling: &[usize], judged: &mut Judged, dice: &mut Dice) -> Option<()> {
+        let (memory, stack) = (self.memory_of(state), self.console.stack(state));
+        let mut low: Vec<usize> = falling.iter().copied().filter(|&byte| memory[byte] > 1 && !stack.contains(&byte) && judged.is_open(byte)).collect();
+        dice.shuffle(&mut low);
+        low.truncate(TOGETHER.min(low.len().div_ceil(2))); // never all: one that spoils a win when low would spoil every try
+        let seed = dice.throw() as i64;
+        self.alone(state, &low.iter().map(|&byte| set_low(byte)).collect::<Vec<_>>(), seed, |player, low, won| {
+            match player.won_alone(low, state, won, dice)? {
+                Some(found) => { judged.named.insert(low.0, found); }
+                None => { judged.given_up.insert(low.0); }
             }
-            before = memory;
+            Some(())
+        })
+    }
+
+    /// Where a try with all of set leaves something, tells of each that by itself does so by the same buttons, and what they don't leave without it.
+    fn alone(&mut self, state: &[u8], set: &[Mark], seed: i64, mut tell: impl FnMut(&mut Self, Mark, &[Mark]) -> Option<()>) -> Option<()> {
+        let left = self.left_by(state, set, seed)?;
+        let untouched = if left.is_empty() { Vec::new() } else { self.left_by(state, &[], seed)? };
+        if without(&left, &untouched).is_empty() {
+            return Some(()); // who is lent much leaves marks with nothing set
         }
-        let end = self.console.scroll(&now);
-        let flipped = (0..2).any(|k| (end[k] - start[k] - camera.position[k] + from[k]).rem_euclid(2 * SCREEN[k]) != 0); // no move to the camera, but a game over's screen can come so
-        if !stays || flipped {
-            fell.fill(false);
+        for &one in set {
+            let won = without(&self.left_by(state, &[one], seed)?, &untouched);
+            if !won.is_empty() {
+                tell(self, one, &won)?;
+            }
         }
-        Some((fell, rose))
+        Some(())
+    }
+
+    /// What setting one leaves, if by itself it leaves some of won clearly more often than the same buttons do when nothing is set, asked of the copy it won for.
+    fn won_alone(&mut self, one: Mark, state: &[u8], won: &[Mark], dice: &mut Dice) -> Option<Option<Found>> {
+        let (mut always, mut wins, mut losses, mut last) = (won.to_vec(), 0, 0, 0);
+        for tries in 1.. {
+            let seed = dice.throw() as i64;
+            let [low, untouched] = [&[one][..], &[]].map(|low| self.left_by(state, low, seed));
+            let (low, untouched) = (low?, untouched?);
+            let ahead = without(&low, &untouched);
+            if always.iter().any(|mark| ahead.contains(mark)) {
+                always.retain(|mark| ahead.contains(mark));
+                (wins, last) = (wins + 1, tries);
+            }
+            losses += u32::from(without(&untouched, &low).iter().any(|mark| won.contains(mark)));
+            if surely_more(wins, losses) {
+                return Some(Some(Found { byte: one.0, marks: always, wins, tries }));
+            }
+            if tries - last > PATIENCE || losses > LOSSES {
+                break;
+            }
+        }
+        Some(None)
+    }
+
+    /// Which bytes fell and which rose in an untouched try. None: the frames left don't pay for it.
+    fn untouched(&mut self, state: &[u8], dice: &mut Dice) -> Option<(Vec<bool>, Vec<bool>)> {
+        self.pays(1 + self.steps + LOOK)?;
+        self.load(state);
+        let mut camera = Camera::new(&self.rules.whereabouts, self.console, state, [0, 0]);
+        self.press(0);
+        let now = self.now();
+        let mut falls = Falls::new(self.console, state, &now, camera.position);
+        let waited = std::iter::repeat_n(0, LOOK as usize); // so that a scroll begun is seen
+        for button in self.any_buttons(self.steps, dice).into_iter().chain(waited) {
+            self.press(button);
+            let now = self.now();
+            camera.step(self.console, &now);
+            falls.follow(&camera);
+            falls.count(self.memory_of(&now));
+        }
+        Some(falls.told(&camera))
     }
 
     /// What changed for good, though in still it never had, in a try from state with these bits set; without them, and without what setting them does by itself, no
     /// button pressed. The same seed, the same buttons. None: the frames left don't pay for it.
     fn left_by(&mut self, state: &[u8], set: &[Mark], seed: i64) -> Option<Vec<Mark>> {
-        self.pays(2 * (STEPS + 2 * LOOK) + 2 * self.rules.patience.frozen_steps)?;
+        self.pays(2 * (self.steps + 2 * LOOK) + 2 * self.rules.patience.frozen_steps)?;
         let (start, dice) = (self.poked(state, with_bits(&self.memory_of(state), set)), &mut Dice::new(&[seed]));
         self.load(&start);
-        self.press_any(STEPS, dice);
+        self.press_any(self.steps, dice);
         let memory = self.memory();
         let mut new: Vec<u8> = self.memory_of(state).iter().zip(&memory).zip(&self.still).map(|((was, is), still)| (was ^ is) & still).collect();
         set.iter().for_each(|&(byte, bits, _)| new[byte] &= !bits);
@@ -378,10 +387,66 @@ impl<'a> Player<'a> {
             return Some(Vec::new());
         }
         self.load(&start);
-        (0..STEPS + 2 * LOOK).for_each(|_| self.press(0));
+        (0..self.steps + 2 * LOOK).for_each(|_| self.press(0));
         keep_bits(&mut new, &memory, &self.memory(), |differ| differ);
         Some(new.iter().enumerate().filter(|(_, &bits)| bits != 0).map(|(byte, &bits)| (byte, bits, memory[byte] & bits)).collect())
     }
+}
+
+/// Which bytes fall and which rise in a try while she is in the room where it began. None counts as fallen if she left it: as the next one loads, its
+/// number and its walls fall too.
+pub(crate) struct Falls {
+    /// The picture's scroll at the start, and where she was
+    start: Point,
+    from: Point,
+    stays: bool,
+    before: Vec<u8>,
+    fell: Vec<bool>,
+    rose: Vec<bool>,
+}
+
+impl Falls {
+    /// now: state after a step without a button.
+    pub fn new(console: &Console, state: &[u8], now: &[u8], from: Point) -> Self {
+        let (start, before) = (console.scroll(state), console.whole_memory(now));
+        let stays = console.scroll(now) == start; // not a save in the middle of coming in
+        Falls { start, from, stays, fell: vec![false; before.len()], rose: vec![false; before.len()], before }
+    }
+
+    pub fn follow(&mut self, camera: &Camera) {
+        self.stays &= camera.sure() && (0..2).all(|k| 2 * (camera.position[k] - self.from[k]).abs() < SCREEN[k]);
+    }
+
+    pub fn count(&mut self, memory: Vec<u8>) {
+        if self.stays {
+            for (byte, (was, is)) in self.before.iter().zip(&memory).enumerate() {
+                self.fell[byte] |= is < was && *was > 1; // so that 1 is low for it
+                self.rose[byte] |= is > was;
+            }
+        }
+        self.before = memory;
+    }
+
+    /// camera: at the try's end.
+    pub fn told(&mut self, camera: &Camera) -> (Vec<bool>, Vec<bool>) {
+        let moved = |k: usize| camera.scroll[k] - self.start[k] - camera.position[k] + self.from[k];
+        let flipped = (0..2).any(|k| moved(k).rem_euclid(2 * SCREEN[k]) != 0); // no move to the camera, but a game over's screen can come so
+        if !self.stays || flipped {
+            self.fell.fill(false);
+        }
+        (std::mem::take(&mut self.fell), std::mem::take(&mut self.rose))
+    }
+}
+
+/// Adds a try to how many more times each byte only fell than it rose: a rise alone says little, for another monster can hold the same byte.
+pub(crate) fn weigh(balance: &mut [i32], (fell, rose): (Vec<bool>, Vec<bool>)) {
+    balance.iter_mut().zip(fell.into_iter().zip(rose)).for_each(|(balance, (fell, rose))| *balance += i32::from(fell && !rose) - i32::from(rose));
+}
+
+/// The bytes that fall as a health does, by weigh. Never a supply: she has the most of it.
+pub(crate) fn falling(balance: &[i32], things: &[Thing]) -> Vec<usize> {
+    let is_supply = |byte: usize| things.iter().any(|thing| thing.is_amount() && thing.byte == byte);
+    (0..balance.len()).filter(|&byte| balance[byte] > 0 && !is_supply(byte)).collect()
 }
 
 fn set_low(byte: usize) -> Mark {
@@ -517,7 +582,7 @@ mod tests {
     const RIDLEY: Mark = (FLAGS, 2, 2);
 
     fn dream(room: Point, byte: usize, mark: Mark) -> Dream {
-        Dream { room, found: vec![Found { byte, marks: vec![mark], wins: 7, tries: 40 }], frames: 0 }
+        Dream { room, found: vec![Found { byte, marks: vec![mark], wins: 7, tries: 40 }], ..Dream::default() }
     }
 
     fn rooms(bosses: &[Boss]) -> Vec<Point> {
@@ -586,7 +651,7 @@ mod tests {
 
     #[test]
     fn the_room_least_dreamt_in_is_next_and_of_those_the_longest_played() {
-        let dreamt = |room, frames| Dream { room, found: vec![], frames };
+        let dreamt = |room, frames| Dream { room, frames, ..Dream::default() };
         let played = FxHashMap::from_iter([(HERE, 9), (FAR, 1), (BESIDE, 2)]);
         let order = |before: &[Dream]| least_dreamt(vec![HERE, FAR, BESIDE], before, &played);
         assert_eq!(order(&[]), [HERE, BESIDE, FAR]);
