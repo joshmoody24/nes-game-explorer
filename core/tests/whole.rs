@@ -138,7 +138,7 @@ fn the_stack_holds_the_places_in_the_code_to_go_back_to() {
         console.hold(buttons, frames);
         let state = console.now().unwrap();
         let stack = console.memory(&state)[0][console.stack(&state)].to_vec();
-        assert!(!stack.is_empty() && stack.len() % 2 == 0 && stack.chunks(2).all(|place| place[1] >= 0x80), "{stack:x?}"); // in the cartridge
+        assert!(!stack.is_empty() && stack.len().is_multiple_of(2) && stack.chunks(2).all(|place| place[1] >= 0x80), "{stack:x?}"); // in the cartridge
     }
 }
 
