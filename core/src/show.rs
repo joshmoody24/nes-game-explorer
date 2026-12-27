@@ -58,7 +58,7 @@ impl Most {
 /// first: the run's first state (Packer).
 pub fn write(out: &mut impl Write, first: &[u8], world: &World, console: &Console, names: &Names) -> Result<()> {
     let mut packer = Packer::new(first)?;
-    const WHO: [&str; 2] = ["awake", "asleep"];
+    const WHO: [&str; 2] = ["", ", asleep"]; // the first are the awake: so race can hold a program against one that told of them alone
     let (mut has, mut most) = (vec![<[Most; 2]>::default(); names.has.len()], vec![<[Most; 2]>::default(); names.most.len()]);
     let (mut saves, mut rooms) = ([0; 2], <[BTreeSet<_>; 2]>::default());
     // One memory at a time: a million live saves' would be 10 GB.
@@ -74,8 +74,8 @@ pub fn write(out: &mut impl Write, first: &[u8], world: &World, console: &Consol
     writeln!(out, "frames: {}", world.frames)?;
     writeln!(out, "tries: {}", world.tries)?;
     for ((who, saves), rooms) in WHO.iter().zip(saves).zip(&rooms) {
-        writeln!(out, "saves, {who}: {saves}")?;
-        writeln!(out, "rooms, {who}: {}", rooms.len())?;
+        writeln!(out, "live saves{who}: {saves}")?;
+        writeln!(out, "rooms{who}: {}", rooms.len())?;
     }
     writeln!(out, "places: {}", world.archive.places())?;
     writeln!(out, "dreams: {}", world.dreams.len())?;
@@ -85,12 +85,12 @@ pub fn write(out: &mut impl Write, first: &[u8], world: &World, console: &Consol
     }
     for (name, has) in names.has.keys().zip(&has) {
         for (who, has) in WHO.iter().zip(has) {
-            writeln!(out, "saves with {name}, {who}: {}{}", has.with, has.save())?;
+            writeln!(out, "saves with {name}{who}: {}{}", has.with, has.save())?;
         }
     }
     for (name, most) in names.most.keys().zip(&most) {
         for (who, most) in WHO.iter().zip(most) {
-            writeln!(out, "most {name}, {who}: {}{}", most.value, most.save())?;
+            writeln!(out, "most {name}{who}: {}{}", most.value, most.save())?;
         }
     }
     Ok(())

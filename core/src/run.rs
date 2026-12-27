@@ -169,16 +169,19 @@ impl Run {
     fn line(&self) -> String {
         let World { archive, frames, dreamt, tries, tries_for_goals, made, bosses, .. } = &self.world;
         let items: Vec<String> = archive.hoard.items().map(|entry| format!("{}&{}", entry.byte, entry.mask)).collect();
-        let holds = |k: usize| move |(_, save): (Id, &Save)| save.visit.held[k] > 0;
-        let held = archive.hoard.of(Kind::Item).filter(|&k| archive.with_sleepers().any(holds(k))).count();
-        let held_awake = archive.hoard.of(Kind::Item).filter(|&k| archive.saves().any(holds(k))).count();
+        let some_hold = |saves: &mut dyn Iterator<Item = (Id, &Save)>| {
+            let mut most = vec![0; archive.hoard.0.len()];
+            saves.for_each(|(_, save)| most.iter_mut().zip(&save.visit.held).for_each(|(most, &held)| *most |= held));
+            archive.hoard.of(Kind::Item).filter(|&k| most[k] > 0).count()
+        };
+        let (held, held_awake) = (some_hold(&mut archive.with_sleepers()), some_hold(&mut archive.saves()));
         let supplies: Vec<u32> = archive.hoard.of(Kind::Proven).map(|k| archive.hoard.0[k].byte).collect();
         let bosses: Vec<String> = bosses.iter().map(|boss| format!("{},{}:{}", boss.room[0], boss.room[1], boss.health)).collect();
         let choice = self.choice.lock().expect("a thread died");
         let goals = goals::told(&self.world, &choice.lost);
         let [lent, low, both] = spent(&self.world).map(|frames| frames as f64 / 1e6);
         format!(
-            "{:.0} s, {:.2}M frames ({:.0}K a second), {:.2}M dreamt ({lent:.2} lending, {low:.2} low, {both:.2} both), {tries} tries, {tries_for_goals} toward goals, {made} saves made, {} awake, {} asleep, {} places, {} rooms, {held} items held, {held_awake} of them by who is awake, items {items:?}, supplies {supplies:?}, {} unsure, {} bosses named {bosses:?} on {} of the places, goals {goals:?}, {:.1} s spent on who goes, file {:.1} MB",
+            "{:.0} s, {:.2}M frames ({:.0}K a second), {:.2}M dreamt ({lent:.2} lending, {low:.2} low, {both:.2} both), {tries} tries, {tries_for_goals} toward goals, {made} saves made, {} live awake, {} asleep, {} places, {} rooms, {held} items held, {held_awake} of them by who is awake, items {items:?}, supplies {supplies:?}, {} unsure, {} bosses named {bosses:?} on {} of the places, goals {goals:?}, {:.1} s spent on who goes, file {:.1} MB",
             self.began.elapsed().as_secs_f64(),
             *frames as f64 / 1e6,
             (frames - self.at_first) as f64 / 1e3 / self.began.elapsed().as_secs_f64(),

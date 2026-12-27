@@ -782,12 +782,12 @@ fn show_tells_the_most_of_a_byte_who_has_it_and_the_shortest_way_there_awake_and
     let told = String::from_utf8(out).unwrap();
     assert!(!told.contains("nothing at frame") && told.contains(&format!("it at frame: {first}\n")));
     let sleeping = world.archive.with_sleepers().skip(awake.len());
-    for (who, saves, rooms) in [("awake", awake, world.archive.saves().map(|(_, save)| save.place.room()).collect::<HashSet<_>>()), ("asleep", asleep, sleeping.map(|(_, save)| save.place.room()).collect())] {
+    for (who, saves, rooms) in [("", awake, world.archive.saves().map(|(_, save)| save.place.room()).collect::<HashSet<_>>()), (", asleep", asleep, sleeping.map(|(_, save)| save.place.room()).collect())] {
         let most = most_of(saves, byte);
         let ((count, shortest), (_, shortest_to_most)) = (with(saves, &|value| value & mask != 0, byte), with(saves, &|value| value == most, byte));
         for line in [
-            format!("saves, {who}: {}", saves.len()), format!("rooms, {who}: {}", rooms.iter().flatten().count()), format!("saves with nothing, {who}: 0"),
-            format!("saves with it, {who}: {count}  (save {})", shortest.unwrap()), format!("most of it, {who}: {most}  (save {})", shortest_to_most.unwrap()),
+            format!("live saves{who}: {}", saves.len()), format!("rooms{who}: {}", rooms.iter().flatten().count()), format!("saves with nothing{who}: 0"),
+            format!("saves with it{who}: {count}  (save {})", shortest.unwrap()), format!("most of it{who}: {most}  (save {})", shortest_to_most.unwrap()),
         ] {
             assert!(told.lines().any(|told| told == line), "{line} is not in\n{told}");
         }
