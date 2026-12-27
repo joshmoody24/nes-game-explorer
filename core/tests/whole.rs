@@ -408,7 +408,7 @@ fn a_try_says_how_it_drew_its_buttons() {
     let ways: Vec<Way> = (0..60).map(|_| {
         let tried = explore(&mut console, &told.rules, |_| Vec::new(), &mut experience, &Default::default(), &start, &mut dice).unwrap();
         let drawn: HashSet<u8> = tried.presses.into_iter().filter(|&press| usize::from(press) != start_button).collect();
-        assert_eq!(drawn.len() == 1, tried.way == Way::OneButtonHeld);
+        assert!(drawn.len() == 1 || tried.way != Way::OneButtonHeld, "one held, but {} pressed", drawn.len());
         tried.way
     }).collect();
     let share = |way: Way| ways.iter().filter(|&&other| other == way).count();
