@@ -127,6 +127,7 @@ struct Layout {
     memory: [Range<usize>; 2],
     nametable: Range<usize>,
     picture_chip: Range<usize>,
+    processor: Range<usize>,
 }
 
 fn layout_of(state: &[u8]) -> Result<Layout> {
@@ -142,7 +143,7 @@ fn layout_of(state: &[u8]) -> Result<Layout> {
         let found = blocks.iter().find(|(name, range)| *name == tag.as_bytes() && range.end <= state.len());
         found.map(|(_, range)| range.clone()).with_context(|| format!("these saved states have no block {tag}"))
     };
-    Ok(Layout { memory: [block("LRAM")?, block("SRAM")?], nametable: block("NTAB")?, picture_chip: block("PPUR")? })
+    Ok(Layout { memory: [block("LRAM")?, block("SRAM")?], nametable: block("NTAB")?, picture_chip: block("PPUR")?, processor: block("CPUR")? })
 }
 
 /// pieces: Console::memory_pieces, for whoever has no console at hand.
@@ -283,6 +284,12 @@ impl Console {
         let x = (t & 31) * 8 + i64::from(chip[10] & 7) + 256 * (t >> 10 & 1);
         let y = (t >> 5 & 31) * 8 + (t >> 12 & 7) + 240 * (t >> 11 & 1);
         [x, y.min(479)]
+    }
+
+    /// The bytes of memory that the processor's stack holds: where the code goes back to. Another value there and it runs wild.
+    pub fn stack(&self, state: &[u8]) -> Range<usize> {
+        let pointer = state[self.layout.processor.start + 2]; // after the two bytes of the program counter
+        0x101 + usize::from(pointer)..0x200
     }
 
     pub fn now(&self) -> Result<Vec<u8>> {
