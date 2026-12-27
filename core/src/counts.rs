@@ -169,8 +169,8 @@ impl Tally {
         away.iter_mut().zip(now.iter().zip(&self.origin)).for_each(|(away, (now, origin))| *away |= now != origin);
     }
 
-    fn rooms(&self, byte: usize) -> usize {
-        self.away.values().filter(|away| away[byte]).count()
+    fn is_in(&self, rooms: usize, byte: usize) -> bool {
+        self.away.values().filter(|away| away[byte]).take(rooms).count() == rooms
     }
 
     /// Goes up rarely and stays.
@@ -183,7 +183,7 @@ impl Tally {
         changes.up > lost
             && changes.all() <= RARE * f64::from(self.steps)
             && f64::from(changes.up) >= ONE_WAY * f64::from(changes.up + lost)
-            && self.rooms(byte) >= rooms
+            && self.is_in(rooms, byte)
     }
 
     /// Such a mark isn't lost where it only gives way to another.
@@ -204,7 +204,7 @@ impl Tally {
 
     fn falls_oftener(&self, byte: usize) -> bool {
         let changes = self.changes[byte];
-        changes.up >= 1 && changes.down >= SPENT * changes.up && self.rooms(byte) >= ROOMS
+        changes.up >= 1 && changes.down >= SPENT * changes.up && self.is_in(ROOMS, byte)
     }
 
     /// Falls in small steps now and then, as ammunition does and an item doesn't.
