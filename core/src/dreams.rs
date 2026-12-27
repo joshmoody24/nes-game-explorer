@@ -274,15 +274,17 @@ impl<'a> Player<'a> {
 
     /// Whether the game no longer answers to buttons: a game over, an ending.
     pub fn over(&mut self) -> bool {
-        self.is_deaf(&self.now(), &[])
-    }
-
-    /// Whether the game doesn't answer to buttons from state with these bits set.
-    fn is_deaf(&mut self, state: &[u8], set: &[Mark]) -> bool {
         let patience = &self.rules.patience;
         self.frames += patience.probe_frames();
-        let start = self.poked(state, with_bits(&self.memory_of(state), set));
-        probe(self.console, patience, &start).expect("a copy plays").0 <= patience.frozen_diff
+        let here = self.now();
+        probe(self.console, patience, &here).expect("a copy plays").0 <= patience.frozen_diff
+    }
+
+    /// Whether the game no longer answers a little after these bits were set in state: at once, Metroid still did.
+    fn is_deaf(&mut self, state: &[u8], set: &[Mark]) -> bool {
+        self.load(&self.poked(state, with_bits(&self.memory_of(state), set)));
+        (0..self.rules.patience.frozen_steps).for_each(|_| self.press(0));
+        self.over()
     }
 
     pub fn poked(&self, state: &[u8], values: impl IntoIterator<Item = Level>) -> Vec<u8> {
@@ -302,7 +304,7 @@ impl<'a> Player<'a> {
         dice.shuffle(&mut low);
         low.truncate(TOGETHER.min(low.len().div_ceil(2))); // never all: one that spoils a win when low would spoil every try
         let low: Vec<Mark> = low.into_iter().map(set_low).collect();
-        self.pays((2 + low.len() as u32) * 2 * self.rules.patience.frozen_steps)?;
+        self.pays((2 + low.len() as u32) * 3 * self.rules.patience.frozen_steps)?;
         let halting = self.halting(state, &low);
         if !halting.is_empty() {
             judged.given_up.extend(halting);
