@@ -1,7 +1,8 @@
-//! Goals, worked backward from an end: a room that dreams came to and nobody stood in (lend.rs). Who holds all it takes goes there; who lacks something goes
-//! where that was won. Who lacks more than another stays.
+//! Goals, worked backward from an end: a room that dreams came to and nobody stood in (lend.rs). Who holds all it takes goes there, and
+//! as often who lacks something: what dreams took changes the chance, nobody knows how much. While nobody holds all, who lacks least also goes where that was won.
 #![forbid(unsafe_code)]
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
@@ -191,30 +192,25 @@ pub fn ways(world: &World) -> Ways {
     Ways::new(&world.roads, spare(world))
 }
 
-/// What to do at last, and in which rooms, for who lacks these for an end: win one of them, or go through to the end.
-fn last_steps(world: &World, end: &Dreamt, lacked: &BTreeSet<Thing>) -> LastSteps {
+/// What to do at last, and in which rooms: win one of these, or if there are none go through to the end.
+fn last_steps(world: &World, end: &Dreamt, to_win: &BTreeSet<Thing>) -> LastSteps {
     let numbers = |rooms: Vec<Point>| rooms.into_iter().filter_map(|room| world.rooms.get(&room).copied()).collect::<Vec<u32>>();
-    if lacked.is_empty() {
+    if to_win.is_empty() {
         return numbers(end.from.iter().copied().collect()).into_iter().map(|room| (room, None)).collect();
     }
     let where_won = |thing: &Thing| {
         let won = To::Won(thing.byte, thing.bits);
         numbers(world.gained_in(thing).into_keys().collect()).into_iter().chain(world.roads.won_from(won)).map(|room| (room, Some(won))).collect::<Vec<_>>()
     };
-    lacked.iter().flat_map(where_won).collect()
+    to_win.iter().flat_map(where_won).collect()
 }
 
-/// Those who lack the same for an end.
-#[derive(Default)]
-pub struct Crowd {
-    /// Asleep or awake, and how many tries each is away from the end, or from winning what it lacks
-    pub saves: Vec<(Id, u64)>,
-    /// How many more know no way
-    pub lost: usize,
-}
+/// Who goes for the same, asleep or awake: how many tries each is away, and what she lacks for the end. By what they go to win, nothing being the end itself, and
+/// whether they lack nothing.
+type Crowds = BTreeMap<(BTreeSet<Thing>, bool), Vec<(Id, u64, Arc<BTreeSet<Thing>>)>>;
 
-/// Who goes toward an end, by what they lack for it. Who lacks more than another stays.
-pub fn crowds(world: &World, end: &Dreamt, ways: &mut Ways) -> BTreeMap<BTreeSet<Thing>, Crowd> {
+/// Who goes toward an end, and how many know no way.
+fn crowds(world: &World, end: &Dreamt, ways: &mut Ways) -> (Crowds, usize) {
     let (hoard, kills) = (&world.archive.hoard, kills(world));
     let mut kinds: Vec<(Kin, Vec<(Id, u32)>)> = Vec::new();
     let mut numbers: FxHashMap<Kin, usize> = FxHashMap::default();
@@ -230,27 +226,35 @@ pub fn crowds(world: &World, end: &Dreamt, ways: &mut Ways) -> BTreeMap<BTreeSet
         });
         kinds[number].1.push((id, room));
     }
-    let goes = |lacked: &BTreeSet<Thing>| !kinds.iter().any(|((less, _), _)| less.len() < lacked.len() && less.is_subset(lacked));
-    let mut crowds: BTreeMap<BTreeSet<Thing>, Crowd> = BTreeMap::new();
-    for ((lacked, holding), saves) in kinds.iter().filter(|((lacked, _), _)| goes(lacked)) {
-        let far = ways.find(&last_steps(world, end, lacked), holding);
-        let crowd = crowds.entry(lacked.clone()).or_default();
-        let before = crowd.saves.len();
-        crowd.saves.extend(saves.iter().filter_map(|&(id, room)| Some((id, *far.get(&room)?))));
-        crowd.lost += saves.len() - (crowd.saves.len() - before);
+    let lacks_least = |lacked: &BTreeSet<Thing>| !kinds.iter().any(|((less, _), _)| less.len() < lacked.len() && less.is_subset(lacked));
+    let (mut crowds, mut lost) = (Crowds::new(), 0);
+    for ((lacked, holding), saves) in &kinds {
+        let mut to_win = BTreeSet::from([BTreeSet::new()]);
+        if lacks_least(lacked) {
+            to_win.insert(lacked.clone());
+        }
+        let found: Vec<_> = to_win.into_iter().map(|to_win| (ways.find(&last_steps(world, end, &to_win), holding), to_win)).collect();
+        lost += saves.iter().filter(|(_, room)| found.iter().all(|(far, _)| !far.contains_key(room))).count();
+        let lacks = Arc::new(lacked.clone());
+        for (far, to_win) in found {
+            crowds.entry((to_win, lacked.is_empty())).or_default().extend(saves.iter().filter_map(|&(id, room)| Some((id, *far.get(&room)?, lacks.clone()))));
+        }
     }
-    crowds
+    crowds.retain(|_, saves| !saves.is_empty());
+    (crowds, lost)
 }
 
 /// What a try toward a goal went for.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Aim {
     pub end: Point,
-    /// By what she lacks for it; who lacks nothing goes to the end itself
+    /// Of what dreams took there
     pub lacks: Vec<Thing>,
+    /// Whether she went to win some of that, not to the end itself
+    pub fetches: bool,
     /// How many tries her way was reckoned to cost
     pub price: u64,
-    /// Of them, how many more than the nearest of those who lack the same
+    /// Of them, how many more than the nearest of those who go for the same
     pub beyond: u64,
     pub equal: Equal,
 }
@@ -275,9 +279,10 @@ impl Equal {
 }
 
 /// A save that goes: as in its Aim, and how often it was tried when that was found.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub struct Goer {
     pub id: Id,
+    pub lacks: Arc<BTreeSet<Thing>>,
     pub price: u64,
     pub beyond: u64,
     pub tries: u64,
@@ -285,7 +290,7 @@ pub struct Goer {
 
 /// A crowd, with each save's part of its turns, by what is equal.
 pub struct Party {
-    pub lacks: Vec<Thing>,
+    pub fetches: bool,
     pub turns: [(Equal, Vec<(Goer, u64)>); 2],
 }
 
@@ -293,26 +298,25 @@ pub struct Party {
 pub struct Going {
     pub end: Point,
     pub parties: Vec<Party>,
-    /// How many more know no way
+    /// How many know no way
     pub lost: usize,
 }
 
 /// weight: any save's.
 pub fn going(world: &World, weight: &dyn Fn(&Save) -> u64) -> Vec<Going> {
     let mut ways = ways(world);
-    let party = |(lacks, crowd): (BTreeSet<Thing>, Crowd)| {
-        let least = crowd.saves.iter().map(|&(_, price)| price).min().unwrap_or(0);
-        let weighed = |(id, price): (Id, u64)| {
+    let party = |fetches, saves: Vec<(Id, u64, _)>| {
+        let least = saves.iter().map(|&(_, price, _)| price).min().unwrap_or(0);
+        let weighed = |(id, price, lacks)| {
             let save = world.archive.find(id).expect("of the archive");
-            (Goer { id, price, beyond: price - least, tries: save.tries }, weight(save))
+            (Goer { id, lacks, price, beyond: price - least, tries: save.tries }, weight(save))
         };
-        let saves: Vec<(Goer, u64)> = crowd.saves.into_iter().map(weighed).collect();
-        Party { lacks: lacks.into_iter().collect(), turns: Equal::ALL.map(|equal| (equal, turns(equal, &saves))) }
+        let saves: Vec<(Goer, u64)> = saves.into_iter().map(weighed).collect();
+        Party { fetches, turns: Equal::ALL.map(|equal| (equal, turns(equal, &saves))) }
     };
     sure_ends(world).map(|(end, dreamt)| {
-        let crowds = crowds(world, dreamt, &mut ways);
-        let lost = crowds.values().map(|crowd| crowd.lost).sum();
-        Going { end, parties: crowds.into_iter().filter(|(_, crowd)| !crowd.saves.is_empty()).map(party).collect(), lost }
+        let (crowds, lost) = crowds(world, dreamt, &mut ways);
+        Going { end, parties: crowds.into_iter().map(|((to_win, _), saves)| party(!to_win.is_empty(), saves)).collect(), lost }
     }).collect()
 }
 
@@ -322,7 +326,7 @@ fn turns(equal: Equal, saves: &[(Goer, u64)]) -> Vec<(Goer, u64)> {
     let mut weights: BTreeMap<u64, u64> = BTreeMap::new();
     saves.iter().for_each(|(goer, weight)| *weights.entry(equal.part(goer.beyond)).or_default() += weight);
     let part = (1u64 << 40) as f64 / weights.len() as f64;
-    saves.iter().map(|&(goer, weight)| (goer, ((part * weight as f64 / weights[&equal.part(goer.beyond)] as f64) as u64).max(1))).collect()
+    saves.iter().map(|(goer, weight)| (goer.clone(), ((part * *weight as f64 / weights[&equal.part(goer.beyond)] as f64) as u64).max(1))).collect()
 }
 
 #[cfg(test)]
@@ -370,8 +374,16 @@ mod tests {
         }
     }
 
-    fn goers(world: &World) -> BTreeSet<u64> {
-        going(world, &|_| 1).into_iter().flat_map(|going| going.parties).flat_map(|party| party.turns).flat_map(|(_, turns)| turns).map(|(goer, _)| goer.id.0).collect()
+    /// Each with the price of her way: who goes to the end lacking nothing, who goes there lacking something, and who fetches.
+    fn goers(world: &World) -> [BTreeMap<u64, u64>; 3] {
+        let all: Vec<_> = going(world, &|_| 1).into_iter().flat_map(|going| going.parties).flat_map(|party| {
+            party.turns.into_iter().flat_map(|(_, turns)| turns).map(move |(goer, _)| (party.fetches, goer))
+        }).collect();
+        [(false, true), (false, false), (true, false)].map(|kind| all.iter().filter(|(fetches, goer)| (*fetches, goer.lacks.is_empty()) == kind).map(|(_, goer)| (goer.id.0, goer.price)).collect())
+    }
+
+    fn ids(goers: [BTreeMap<u64, u64>; 3]) -> [Vec<u64>; 3] {
+        goers.map(|goers| goers.into_keys().collect())
     }
 
     #[test]
@@ -386,22 +398,22 @@ mod tests {
     }
 
     #[test]
-    fn who_lacks_more_than_another_stays() {
+    fn whatever_she_lacks_she_goes_to_the_end_but_only_who_lacks_least_fetches() {
         let goers_of = |saves: &[[u8; 3]]| {
             let mut world = world(saves);
             dream(&mut world, &[HIS, HERS], 3);
-            goers(&world)
+            ids(goers(&world))
         };
-        assert_eq!(goers_of(&[[1, 0, 0], [0, 2, 0], [0, 0, 0]]), BTreeSet::from([1, 2]));
-        assert_eq!(goers_of(&[[1, 0, 0], [0, 2, 0], [1, 2, 0]]), BTreeSet::from([3]), "one holds all: a second needn't fetch");
-        assert_eq!(goers_of(&[[0, 0, 0]]), BTreeSet::from([1]));
+        assert_eq!(goers_of(&[[1, 0, 0], [0, 2, 0], [0, 0, 0]]), [vec![], vec![1, 2, 3], vec![1, 2]]);
+        assert_eq!(goers_of(&[[1, 0, 0], [0, 2, 0], [1, 2, 0]]), [vec![3], vec![1, 2], vec![]], "one holds all: a second needn't fetch");
+        assert_eq!(goers_of(&[[0, 0, 0]]), [vec![], vec![1], vec![1]]);
     }
 
     #[test]
     fn vain_tries_lengthen_the_way_for_who_compares_with_them() {
         let mut world = world(&[[1, 0, 1], [1, 0, 9], [0, 2, 0]]);
         dream(&mut world, &[HIS, HERS, Thing { byte: 2, bits: 255, least: 1 }], 3);
-        let far = |world: &World| crowds(world, &world.ends[&BEHIND], &mut ways(world)).into_values().flat_map(|crowd| crowd.saves).collect::<BTreeMap<_, _>>().into_values().collect::<Vec<_>>();
+        let far = |world: &World| goers(world)[2].values().copied().collect::<Vec<_>>();
         assert_eq!(far(&world), [2, 2, 2], "one passage and one try to win");
         for _ in 0..99 {
             let vain = Tried { held: world.archive.hoard.held(&[1, 0, 1]), came: vec![START], ..Tried::default() };
@@ -420,8 +432,7 @@ mod tests {
                 world.tried(Tried { held: world.archive.hoard.held(&memory), came, ..Tried::default() });
             }
         }
-        let far = crowds(&world, &world.ends[&BEHIND], &mut ways(&world)).into_values().flat_map(|crowd| crowd.saves).collect::<BTreeMap<_, _>>();
-        assert_eq!([far[&Id(1)], far[&Id(2)]], [18, 3]);
+        assert_eq!(goers(&world)[2], BTreeMap::from([(1, 18), (2, 3)]));
     }
 
     #[test]
@@ -437,21 +448,24 @@ mod tests {
     fn who_knows_no_way_is_counted() {
         let mut world = world(&[[1, 0, 0], [1, 0, 1]]);
         dream(&mut world, &[HIS, HERS], 3);
+        let told = |world: &World| told(world, &going(world, &|_| 1).into_iter().map(|going| (going.end, going.lost)).collect()).remove(0);
         world.rooms.remove(&HER_ROOM);
-        assert!(goers(&world).is_empty());
-        let lost = going(&world, &|_| 1).into_iter().map(|going| (going.end, going.lost)).collect();
-        assert!(told(&world, &lost)[0].ends_with("; 2 know no way"));
+        assert_eq!(ids(goers(&world)), [vec![], vec![1, 2], vec![]]);
+        assert!(told(&world).ends_with("; 0 know no way"), "to fetch, but to the end they do");
+        world.rooms.remove(&STATUES);
+        assert!(going(&world, &|_| 1)[0].parties.is_empty());
+        assert!(told(&world).ends_with("; 2 know no way"));
     }
 
     #[test]
     fn two_dreams_are_not_sure_and_a_room_somebody_stood_in_is_no_end() {
         let mut world = world(&[[1, 0, 0]]);
         dream(&mut world, &[HIS], 2);
-        assert!(goers(&world).is_empty());
+        assert!(going(&world, &|_| 1).is_empty());
         dream(&mut world, &[HIS], 1);
-        assert_eq!(goers(&world).len(), 1);
+        assert_eq!(ids(goers(&world)), [vec![1], vec![], vec![]]);
         world.rooms.insert(BEHIND, 4);
-        assert!(goers(&world).is_empty() && told(&world, &BTreeMap::new()).is_empty());
+        assert!(going(&world, &|_| 1).is_empty() && told(&world, &BTreeMap::new()).is_empty());
     }
 
     #[test]
@@ -473,7 +487,7 @@ mod tests {
         assert_eq!(came(Some(HERS), 3), (vec![HIS, HERS], [None, None]), "three of four may be luck");
         assert_eq!(came(None, 1), (vec![HIS, HERS], [Some(true), None]));
         assert_eq!(came(Some(HERS), 2), (vec![HIS], [Some(true), Some(false)]));
-        assert_eq!(goers(&world), BTreeSet::from([1]), "who lacks only hers has all it takes");
+        assert_eq!(ids(goers(&world)), [vec![1], vec![2], vec![]], "who lacks only hers has all it takes");
     }
 
     #[test]
@@ -515,7 +529,7 @@ mod tests {
     #[test]
     fn every_doubling_or_every_distance_has_an_equal_part_of_its_crowds_turns() {
         let of = |equal, saves: &[(u64, u64)]| {
-            let saves: Vec<_> = saves.iter().map(|&(beyond, weight)| (Goer { id: Id(1), price: 9, beyond, tries: 0 }, weight)).collect();
+            let saves: Vec<_> = saves.iter().map(|&(beyond, weight)| (Goer { id: Id(1), lacks: Arc::default(), price: 9, beyond, tries: 0 }, weight)).collect();
             turns(equal, &saves).into_iter().map(|(_, turns)| turns as f64 / (1u64 << 40) as f64).collect::<Vec<_>>()
         };
         let is = |turns: Vec<f64>, right: &[f64]| turns.len() == right.len() && turns.iter().zip(right).all(|(turns, right)| (turns - right).abs() < 1e-6);

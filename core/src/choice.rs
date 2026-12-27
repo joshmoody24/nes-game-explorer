@@ -8,7 +8,6 @@ use rustc_hash::FxHashMap;
 use crate::archive::{Archive, Save};
 use crate::dice::Dice;
 use crate::goals::{going, sure_ends, Aim, Equal, Goer, Party};
-use crate::lend::Thing;
 use crate::lines::Id;
 use crate::place::Point;
 use crate::world::World;
@@ -31,27 +30,28 @@ pub struct Choice {
     pub took: Duration,
 }
 
-/// Who goes toward an end, by what they lack; each such crowd is drawn as often as another
+/// Who goes toward an end; each crowd is drawn as often as another, for nobody knows which gets there first
 struct Toward {
     end: Point,
     crowds: Vec<Crowd>,
 }
 
 struct Crowd {
-    lacks: Vec<Thing>,
+    fetches: bool,
     turns: [(Equal, Drawn<Goer>); 2],
 }
 
 impl Toward {
     fn of(end: Point, parties: Vec<Party>) -> Self {
-        Toward { end, crowds: parties.into_iter().map(|party| Crowd { lacks: party.lacks, turns: party.turns.map(|(equal, saves)| (equal, Drawn::of(saves.into_iter()))) }).collect() }
+        Toward { end, crowds: parties.into_iter().map(|party| Crowd { fetches: party.fetches, turns: party.turns.map(|(equal, saves)| (equal, Drawn::of(saves.into_iter()))) }).collect() }
     }
 
     fn pick(&self, dice: &mut Dice) -> (Goer, Aim) {
         let crowd = one_of(&self.crowds, dice);
         let (equal, saves) = one_of(&crowd.turns, dice);
         let goer = saves.pick(dice);
-        (goer, Aim { end: self.end, lacks: crowd.lacks.clone(), price: goer.price, beyond: goer.beyond, equal: *equal })
+        let aim = Aim { end: self.end, lacks: goer.lacks.iter().copied().collect(), fetches: crowd.fetches, price: goer.price, beyond: goer.beyond, equal: *equal };
+        (goer, aim)
     }
 }
 
@@ -66,14 +66,14 @@ struct Drawn<T> {
     cumulative: Vec<u64>,
 }
 
-impl<T: Copy> Drawn<T> {
+impl<T: Clone> Drawn<T> {
     fn of(weighed: impl Iterator<Item = (T, u64)>) -> Self {
         let (those, weights) = weighed.unzip();
         Drawn { those, cumulative: cumulative(weights).collect() }
     }
 
     fn pick(&self, dice: &mut Dice) -> T {
-        self.those[dice.drawn(&self.cumulative)]
+        self.those[dice.drawn(&self.cumulative)].clone()
     }
 }
 
@@ -154,7 +154,7 @@ mod tests {
     use crate::counts::{Entry, Hoard, Kind};
     use crate::goals::dreamt;
     use crate::keep::Visit;
-    use crate::lend::End;
+    use crate::lend::{End, Thing};
     use crate::place::Place;
     use crate::roads::{Holding, To};
 
@@ -192,8 +192,22 @@ mod tests {
     fn who_goes_toward_a_goal_knows_its_end_and_the_price() {
         let (world, mut choice, mut dice) = (world(true), Choice::default(), Dice::new(&[1]));
         let aims: Vec<Aim> = (0..99).filter_map(|_| choice.pick(&world, &mut dice).1).collect();
-        assert!(aims.iter().all(|aim| *aim == Aim { end: [2, 0], lacks: Vec::new(), price: 2, beyond: 0, equal: aim.equal }), "one try to come through, one to win");
+        assert!(aims.iter().all(|aim| *aim == Aim { end: [2, 0], lacks: Vec::new(), fetches: false, price: 2, beyond: 0, equal: aim.equal }), "one try to come through, one to win");
         assert!(Equal::ALL.iter().all(|equal| aims.iter().any(|aim| aim.equal == *equal)));
+    }
+
+    /// A dream took the item from next door, where a save stands that hasn't got it; those who have it are a room further back.
+    #[test]
+    fn who_stands_next_door_goes_as_often_as_who_holds_all_it_took() {
+        let (mut world, mut choice, mut dice) = (world(true), Choice::default(), Dice::new(&[1]));
+        let weak = Save { place: Place::Scroll { room: [1, 0], cell: [0, 0], health: None }, visit: Visit { held: vec![0, 0, 0], length: 1 }, ..world.archive.get(Id(1)).unwrap().clone() };
+        world.archive.offer(Id(3), weak);
+        let aims: Vec<(Id, Aim)> = (0..4000).map(|_| choice.pick(&world, &mut dice)).filter_map(|(id, aim)| Some((id, aim?))).collect();
+        let (weak, strong): (Vec<_>, Vec<_>) = aims.into_iter().partition(|(id, _)| *id == Id(3));
+        assert!((0.9..1.1).contains(&(weak.len() as f64 / strong.len() as f64)), "{} and {}", weak.len(), strong.len());
+        let item = Thing { byte: 0, bits: 1, least: 1 };
+        assert!(weak.iter().all(|(_, aim)| *aim == Aim { end: [2, 0], lacks: vec![item], fetches: false, price: 1, beyond: 0, equal: aim.equal }));
+        assert!(strong.iter().all(|(_, aim)| aim.lacks.is_empty()));
     }
 
     #[test]

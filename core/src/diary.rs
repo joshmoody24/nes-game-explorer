@@ -16,7 +16,7 @@ use crate::place::{Place, Point};
 use crate::play::Way;
 
 /// Raised when an Entry changes.
-const FORMAT: u64 = 1;
+const FORMAT: u64 = 2;
 const LEVEL: i32 = 9; // of zstd
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
