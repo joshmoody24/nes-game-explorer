@@ -12,6 +12,7 @@ Each moved code without changing how a run plays or what it keeps. Josh needn't 
 
 - **Dec 26: a run is told a ROM and nothing else (your "get rid of those Metroid specific things").** `explorer play roms/x.nes x.run`; the game files are gone. FINDINGS "Told nothing".
   - *No longer told:* how a game over looks, her energy, the bosses' bits, the START presses through the title, which buttons go across, up and down. She presses whatever changes most until several switches each show on the picture, and finds herself by pushing bytes and watching her sprites follow. No button has a name in either.
+  - *Its limit:* a menu whose cursor moves several ways (a name screen) passes for play, and she never leaves it: on a small ROM with such a screen all 484 saves stood on it. A title with a plain cursor is fine. Left to the branch any-controller, with that ROM as its test.
   - *A game over has no name any more* (you: it is a valid way): the room it puts her in counts as come to.
   - *Gone with nothing in its place:* a place by the bytes in which a game keeps its position. Only Zelda's file named such bytes, and there they held 1.4 times the ground of today's reckoning. The last commit with it is `578ba13e`.
   - *Names for people* are in `names/metroid.toml`, which only `explorer show --names` and `explorer race --names` can read. "Kraid killed at frame" now counts saves that were kept, not tries.
