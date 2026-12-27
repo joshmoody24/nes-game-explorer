@@ -179,12 +179,11 @@ impl Choice {
     /// One hundredth more tries hardly change it. Many threads play on by the last answer; one alone waits, so that it plays the same by the same dice.
     fn find_who_goes(&mut self, world: &World) {
         let sure: Vec<Point> = sure_ends(world).map(|(end, _)| end).collect();
-        self.toward.retain(|toward| sure.contains(&toward.end));
         let is_due = self.finding.is_none() && (world.tries * 100 >= self.toward_at * 101 || sure != self.sure);
         let began = Instant::now();
         if is_due {
             let world = world.for_who_goes();
-            (self.toward_at, self.sure) = (world.tries, sure);
+            (self.toward_at, self.sure) = (world.tries, sure.clone());
             self.finding = Some(std::thread::spawn(move || {
                 let going = going(&world, &weights(&world.archive));
                 let lost = going.iter().map(|going| (going.end, going.lost)).collect();
@@ -198,6 +197,7 @@ impl Choice {
             (newest, self.lost, self.toward) = found.join().expect("finding who goes failed");
             world.archive.since(newest).for_each(|id| self.found(world, id));
         }
+        self.toward.retain(|toward| sure.contains(&toward.end));
         self.took += if has_waited { began.elapsed() } else { Duration::ZERO };
     }
 
