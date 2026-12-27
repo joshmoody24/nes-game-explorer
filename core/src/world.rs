@@ -389,15 +389,18 @@ impl World {
     }
 
     /// Of each asking there that lent things, its frames and the ends it came to. Once somebody stands in the end nobody is told of coming there: then those
-    /// up to the last who came.
+    /// up to the last who came. Both ways of asking have as many frames at any time (run.rs), so the frames spent on each tell which came first.
     pub fn asked_for(&self, end: Point, room: Point) -> Vec<(u64, &[End])> {
-        let lent = self.lendings.iter().filter(|lending| lending.room == room).map(|lending| (lending.frames, &lending.ends[..])).collect();
-        let both = self.dreams.iter().filter(|dream| dream.both && dream.room == room).map(|dream| (dream.frames, &dream.ends[..])).collect();
-        [lent, both].into_iter().flat_map(|askings: Vec<(u64, &[End])>| {
-            let last = askings.iter().rposition(|(_, ends)| ends.iter().any(|came| came.room == end));
-            let told = if self.rooms.contains_key(&end) { last.map_or(0, |last| last + 1) } else { askings.len() };
-            askings.into_iter().take(told)
-        }).collect()
+        let lent = self.lendings.iter().map(|lending| (lending.room, lending.frames, &lending.ends[..])).collect();
+        let both = self.dreams.iter().filter(|dream| dream.both).map(|dream| (dream.room, dream.frames, &dream.ends[..])).collect();
+        let mut askings: Vec<(u64, u64, &[End])> = [lent, both].into_iter().flat_map(|askings: Vec<(Point, u64, &[End])>| {
+            let mut spent = 0;
+            askings.into_iter().map(move |(of, frames, ends)| { spent += frames; (of, (spent, frames, ends)) })
+        }).filter(|(of, _)| *of == room).map(|(_, asking)| asking).collect();
+        askings.sort_by_key(|(spent, ..)| *spent);
+        let last = askings.iter().rposition(|(.., ends)| ends.iter().any(|came| came.room == end));
+        let told = if self.rooms.contains_key(&end) { last.map_or(0, |last| last + 1) } else { askings.len() };
+        askings.into_iter().take(told).map(|(_, frames, ends)| (frames, ends)).collect()
     }
 
     /// The rooms where it is won, and how much of it was: where kept saves gained it, and none yet in the room of a boss who dies of it only in dreams.
