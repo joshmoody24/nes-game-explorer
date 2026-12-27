@@ -85,7 +85,11 @@ fn it_plays_until_it_is_clear_goes_on_from_known_pairs_and_ends_with_a_side_that
     let begin = "begin           TOO CLOSE: 1.65 times as fast (0.88 to 3.08), 12 pairs; not more than 3.08 times faster, not more than 1.13 times slower; 2.01 times";
     assert!(out.contains(begin) && out.lines().last().unwrap().starts_with("TOO CLOSE: "), "{out}");
     let (_, out) = play([slow.clone(), fast.clone()], "pair 0 1 0.5 0\n", 0.0);
-    assert!(out.contains("(too few pairs for a range), 1 pairs; 1.00 times the frames") && !out.contains("did nothing"), "{out}");
+    assert!(
+        out.contains("begin           TOO CLOSE: 1.65 times as fast (too few pairs for a range), 1 pairs; 1.00 times the frames")
+            && !out.contains("did nothing"),
+        "{out}"
+    );
 
     let endless = side(folder, "endless", "exec sleep 300", "true");
     let (answers, out) = play([fast.clone(), endless], "", 0.01);

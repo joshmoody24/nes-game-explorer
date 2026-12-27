@@ -12,19 +12,21 @@ JOB_MINUTES=10 # the queue asks more of longer ones
 
 # Each commit's explorer, once a machine, with the console it was made for
 build() {
-  local at=~/explorer/compare commit console; mkdir -p "$at/bin"
+  local at=~/explorer/compare commit console target; mkdir -p "$at/bin"
   exec 9> "$at/lock"; flock 9
+  target=$(mktemp -d -p /dev/shm)
   for commit; do
     [ ! -x "$at/bin/$commit" ] || continue
     git cat-file -e "$commit^{commit}" 2> /dev/null || git fetch -q github "$commit"
     rm -rf "$at/src"; mkdir "$at/src"
     git archive "$commit" | tar xm -C "$at/src" # m: with git's times, cargo takes the last commit's build for this one's
-    (cd "$at/src/core"; CARGO_TARGET_DIR=$at/target ../tools/dev cargo build --release --bin explorer)
+    (cd "$at/src/core"; CARGO_TARGET_DIR=$target ../tools/dev cargo build --release --bin explorer)
     console=$("$at/src/tools/dev" printenv QUICKNES_CORE)
-    mv "$at/target/release/explorer" "$at/bin/$commit.explorer"
+    mv "$target/release/explorer" "$at/bin/$commit.explorer"
     printf '#!/bin/sh\nQUICKNES_CORE=%s exec %s "$@"\n' "$console" "$at/bin/$commit.explorer" > "$at/bin/$commit.new"
     chmod +x "$at/bin/$commit.new"; mv "$at/bin/$commit.new" "$at/bin/$commit"
   done
+  rm -rf "$target"
   exec 9>&-
 }
 

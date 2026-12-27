@@ -4,6 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 since=${1:-github/main}; shift || true
+[ ! -w /dev/shm ] || export TMPDIR=/dev/shm # every break is a build: many gigabytes
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 git diff --relative=core --src-prefix=a/ --dst-prefix=b/ "$since" > "$work/diff"
 # cargo mutants copies core/ alone to TMPDIR, and the tests read these beside it.
