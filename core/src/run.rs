@@ -43,7 +43,7 @@ const DREAMS: u64 = 2; // so many frames played pay for one dreamt
 #[serde(deny_unknown_fields)]
 pub struct Settings {
     pub rules: Rules,
-    /// Live saves at most
+    /// Live saves at most, until it is given more (Limits::saves)
     pub budget: usize,
     /// Lend wins, and go where they do something new (goals.rs)
     pub goals: bool,
@@ -63,6 +63,8 @@ pub struct Limits {
     pub time: Duration,
     pub threads: usize,
     pub seed: i64,
+    /// Live saves at most from now on, no fewer than it could hold; None: as many as before
+    pub saves: Option<usize>,
     /// Between two writings of the file: a kill loses as many at most, and those of the round it falls in
     pub chunk: u64,
 }
@@ -288,7 +290,10 @@ fn is_done(run: &Run, limits: &Limits) -> bool {
 /// Plays the run in path until it is beaten or past its limits, from where its file was last written.
 pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
     let resumed = Instant::now();
-    let (mut file, stored) = file::Held::open(path)?;
+    let (mut file, mut stored) = file::Held::open(path)?;
+    if let Some(saves) = limits.saves {
+        stored.world.archive.give_room(saves)?;
+    }
     let Settings { rules, goals, .. } = Settings::of(&stored.began)?;
     ensure!(stored.began.rom == digest(&game.rom)?, "{} is a run of another ROM", path.display());
     let rules = Arc::new(rules);

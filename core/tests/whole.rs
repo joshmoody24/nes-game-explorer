@@ -245,7 +245,7 @@ fn dreams_tell_that_a_door_takes_shots_and_no_kill() {
 }
 
 fn limits(frames: u64, threads: usize) -> Limits {
-    Limits { frames, time: Duration::from_secs(600), threads, seed: 5, chunk: 1_000_000 }
+    Limits { frames, time: Duration::from_secs(600), threads, seed: 5, saves: None, chunk: 1_000_000 }
 }
 
 fn packer(run: &Path) -> Packer {

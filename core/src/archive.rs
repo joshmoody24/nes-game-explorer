@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::ops::Bound::{Excluded, Unbounded};
 
+use anyhow::{ensure, Result};
 use rustc_hash::{FxHashMap, FxHashSet};
 use serde::{Deserialize, Serialize};
 
@@ -113,6 +114,12 @@ pub struct Archive {
 impl Archive {
     pub fn new(budget: usize) -> Self {
         Archive { hoard: Hoard::default(), budget, saves: BTreeMap::new(), sleepers: BTreeMap::new(), spots: FxHashMap::default(), brought: FxHashMap::default(), played: FxHashMap::default() }
+    }
+
+    pub fn give_room(&mut self, budget: usize) -> Result<()> {
+        ensure!(budget >= self.budget, "a run that may hold {} saves can be given room for more, not told to keep {budget}", self.budget);
+        self.budget = budget;
+        Ok(())
     }
 
     /// The awake.
