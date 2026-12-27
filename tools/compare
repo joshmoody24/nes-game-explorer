@@ -48,7 +48,7 @@ queue() { # a command where the queue's code is
   if [ "$(hostname)" = unit ]; then bash -c "$line"; else ssh unit "$line"; fi
 }
 home=$(queue printenv HOME)/explorer
-kept=$home/compared/$(cat "$counted" - <<< "$old | $new | $longer" | sha256sum | cut -c1-16)
+kept=$home/compared/$(cat "$counted" - <<< "$old | $new | $longer" | git hash-object --stdin | cut -c1-16)
 queue bash -c "mkdir -p $kept && echo '$old | $new | $longer' > $kept/sides && touch $kept/rounds"
 seed=$((16#${new:0:8}))
 last="TOO CLOSE: nothing played yet"
