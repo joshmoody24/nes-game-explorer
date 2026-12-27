@@ -1,6 +1,7 @@
 //! The saves worth keeping, by place. Some are awake: any try may begin from them. The others sleep: only a goal knows what they are worth, and wakes them.
 #![forbid(unsafe_code)]
 use std::collections::BTreeMap;
+use std::ops::Bound::{Excluded, Unbounded};
 
 use rustc_hash::{FxHashMap, FxHashSet};
 use serde::{Deserialize, Serialize};
@@ -136,6 +137,15 @@ impl Archive {
 
     pub fn with_sleepers(&self) -> impl Iterator<Item = (Id, &Save)> {
         self.saves().chain(self.sleepers.iter().map(|(&id, save)| (id, save)))
+    }
+
+    pub fn newest(&self) -> Id {
+        [&self.saves, &self.sleepers].into_iter().filter_map(|saves| Some(*saves.last_key_value()?.0)).max().unwrap_or(Id(0))
+    }
+
+    /// The saves made after this one, awake or asleep.
+    pub fn since(&self, id: Id) -> impl Iterator<Item = Id> + '_ {
+        [&self.saves, &self.sleepers].into_iter().flat_map(move |saves| saves.range((Excluded(id), Unbounded)).map(|(&id, _)| id))
     }
 
     pub fn all_mut(&mut self) -> impl Iterator<Item = (Id, &mut Save)> {

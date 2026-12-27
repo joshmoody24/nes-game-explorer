@@ -14,13 +14,13 @@ use sha2::{Digest, Sha256};
 
 use crate::archive::Save;
 use crate::both;
-use crate::choice::{Choice, Sent};
+use crate::choice::Choice;
 use crate::console::Console;
 use crate::counts::{candidates, Held, Hoard, Kind};
 use crate::diary::{self, Diary, Entry, Made};
 use crate::dice::Dice;
 use crate::dreams::{self, Dream, A_PIECE};
-use crate::goals;
+use crate::goals::{self, Aim};
 use crate::file::{self, Began, Stored};
 use crate::game::enter;
 use crate::lend::{self, Lending, A_LOOK};
@@ -194,7 +194,7 @@ impl Run {
 struct Chosen {
     id: Id,
     save: Save,
-    sent: Option<Sent>,
+    aim: Option<Aim>,
 }
 
 /// What a round's threads work with.
@@ -215,12 +215,12 @@ impl Round {
         if self.is_over(&run) {
             return Ok(None);
         }
-        let (id, sent) = run.choice.lock().expect("a thread died").pick(&run.world, &mut player.dice);
+        let (id, aim) = run.choice.lock().expect("a thread died").pick(&run.world, &mut player.dice);
         let save = run.world.save(id)?.clone();
         drop(run);
         let state = player.packer.unpack(&save.state)?;
         let start = Start { place: save.place, position: save.position, style: Some(save.style.clone()), length: save.visit.length, state };
-        Ok(Some((Chosen { id, save, sent }, start)))
+        Ok(Some((Chosen { id, save, aim }, start)))
     }
 
     fn play(&self, player: &mut Player) -> Result<()> {
@@ -234,7 +234,7 @@ impl Round {
     }
 
     /// Whether the archive wants a save is asked before the work of packing, and again when nobody else can add.
-    fn take(&self, player: &mut Player, Chosen { id, save: from, sent }: Chosen, start: &Start, segment: Segment) -> Result<()> {
+    fn take(&self, player: &mut Player, Chosen { id, save: from, aim }: Chosen, start: &Start, segment: Segment) -> Result<()> {
         let Segment { finds, frames, style, way, acquired, in_play, came, presses } = segment;
         let wanted: Vec<(Place, Find<Vec<u8>>)> = {
             let archive = &self.run.read().expect("a thread died").world.archive;
@@ -248,22 +248,22 @@ impl Round {
         }).collect::<Result<Vec<_>>>()?;
         let mut run = self.run.write().expect("a thread died");
         // Before its saves: one that replaces the start takes over the start's tries, this one among them.
-        run.world.tried(Tried { start: id, held: from.visit.held.clone(), for_a_goal: sent.is_some(), frames, acquired, in_play, came: came.clone() });
+        run.world.tried(Tried { start: id, held: from.visit.held.clone(), for_a_goal: aim.is_some(), frames, acquired, in_play, came: came.clone() });
         let mut saves = Vec::new();
         for (save, now) in packed {
             if run.world.archive.wants(&save.place, &save.visit) {
                 memories.now = now;
                 let (place, steps) = (save.place, (save.visit.length - start.length) as usize);
                 let made = run.world.found(&from, presses[..steps].to_vec(), save, &memories);
-                if let (Some(sent), Some(id)) = (&sent, made) {
+                if let Some(id) = made {
                     let Run { world, choice, .. } = &mut *run;
-                    choice.get_mut().expect("a thread died").found(world, sent, id);
+                    choice.get_mut().expect("a thread died").found(world, id);
                 }
                 saves.extend(made.map(|id| Made { id, place, steps }));
             }
         }
         let steps = saves.iter().map(|save| save.steps).max().unwrap_or(0);
-        run.diary.note(Entry::Tried { start: id, way, aim: sent.map(|sent| sent.aim), frames, came, presses: presses[..steps].to_vec(), saves })?;
+        run.diary.note(Entry::Tried { start: id, way, aim, frames, came, presses: presses[..steps].to_vec(), saves })?;
         if run.said.elapsed() > Duration::from_secs(60) {
             run.said = Instant::now();
             println!("{}", run.line());

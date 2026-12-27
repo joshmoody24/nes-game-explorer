@@ -1,5 +1,5 @@
-//! Those of a crowd who are nearest to where it goes: half of its turns are theirs. Whom a try of the crowd left nearer, or as near, is one of them at once.
-//! The crowd itself is found anew but now and then (choice.rs), and by that alone it would come one step further each time.
+//! Those of a crowd who are nearest to where it goes. Whom a try left nearer, or as near, is one of them at once: who goes is found anew but now and then
+//! (choice.rs), and by that alone a crowd would come one step further each time.
 #![forbid(unsafe_code)]
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
@@ -22,7 +22,7 @@ impl Front {
         let mut crowd: Vec<&Goer> = crowd.collect();
         crowd.sort_by_key(|goer| goer.price);
         let mut front = Front::default();
-        crowd.into_iter().for_each(|goer| front.join(goer.clone()));
+        crowd.into_iter().for_each(|goer| front.join(*goer));
         front
     }
 
@@ -66,7 +66,7 @@ impl Front {
             (*most, *sum) = ((*most).max(rarely_tried(goer.tries)), *sum + rarely_tried(goer.tries));
         }
         let weight = |goer: &Goer| { let (most, sum) = spots[&goer.place]; (rarely_tried(goer.tries) * most / sum).max(1) };
-        self.goers[dice.drawn(&cumulative(self.goers.iter().map(weight).collect()).collect::<Vec<_>>())].clone()
+        self.goers[dice.drawn(&cumulative(self.goers.iter().map(weight).collect()).collect::<Vec<_>>())]
     }
 }
 
@@ -76,7 +76,7 @@ mod tests {
     use crate::place::Point;
 
     fn goer(id: u64, room: i64, price: u64, steps: u32) -> Goer {
-        Goer::at(id, spot(room, id as i64), price, steps, 0)
+        Goer { id: Id(id), place: spot(room, id as i64), price, tries: 0, steps }
     }
 
     fn spot(room: i64, cell: i64) -> Place {
@@ -123,7 +123,7 @@ mod tests {
 
     #[test]
     fn who_was_rarely_tried_goes_more_often_and_those_on_one_spot_share_its_turns() {
-        let goer = |id, cell, tries| Goer::at(id, spot(0, cell), 5, 2, tries);
+        let goer = |id, cell, tries| Goer { id: Id(id), place: spot(0, cell), price: 5, tries, steps: 2 };
         assert_eq!(turns(&[goer(1, 1, 0), goer(2, 1, 0), goer(3, 2, 8), goer(4, 3, 8)]), [3, 3, 2, 2]);
     }
 }
