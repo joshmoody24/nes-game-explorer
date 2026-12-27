@@ -116,7 +116,7 @@ pub enum Draw { BySet, Evenly, Either, InTurn, Door, Both }
 pub enum Lend { Today, Lent, Coin }
 /// Trial: which bytes only fall: judged within each set, within one try, over all tries, or falling in more tries than rising.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Falls { InSet, InTry, InAll, InMore, InAllSet }
+pub enum Falls { InSet, InTry, InAll, InMore, InAllSet, InSure }
 /// A bit somebody holds (bits, bits), or an amount (255, most)
 pub type Thing = (usize, u8, u8);
 
@@ -242,6 +242,7 @@ impl Asking<'_> {
             Falls::InSet | Falls::InAll | Falls::InAllSet => fell > 0 && rose == 0,
             Falls::InTry => alone,
             Falls::InMore => fell > rose,
+            Falls::InSure => surely_more(fell, rose),
         };
         Some((0..size).filter(|&byte| seen.iter().any(|seen| only_falls(&seen[byte]))).collect())
     }
