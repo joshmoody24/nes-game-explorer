@@ -62,6 +62,11 @@ pub fn frozen(console: &mut Console, patience: &Patience, state: &[u8]) -> Resul
     Ok(apart <= patience.frozen_diff && !moved)
 }
 
+/// Whether the game heeds the buttons.
+pub fn listens(console: &mut Console, patience: &Patience, state: &[u8]) -> Result<bool> {
+    Ok(probe(console, patience, state)?.0 > patience.frozen_diff)
+}
+
 /// The steps the game, left alone from state, takes to listen again, if it does in time; and the frames that took.
 fn listens_again(console: &mut Console, patience: &Patience, state: &[u8]) -> Result<(Option<i64>, u64)> {
     console.load(state)?;

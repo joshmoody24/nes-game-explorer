@@ -9,7 +9,7 @@ use crate::dice::{habit_odds, nudged, Dice};
 use crate::counts::{Held, Hoard, Kind};
 use crate::dreams::Boss;
 use crate::keep::Visit;
-use crate::listening::{beaten_at_end, probe, ItemsInPlay, Patience, Pickups, Refills, WaitsEnd};
+use crate::listening::{beaten_at_end, listens, ItemsInPlay, Patience, Pickups, Refills, WaitsEnd};
 use crate::news::Steps;
 use crate::place::{sprite_look, Camera, Place, Point, Whereabouts};
 
@@ -181,7 +181,7 @@ pub fn explore(console: &mut Console, rules: &Rules, known: impl Fn(&Place) -> V
     let (steps, mut pressing) = Presses::drawn(rules, &style, dice);
     let mut camera = Camera::new(whereabouts, console, start_state, start.position);
     let mut finds = Finds::default();
-    let (mut idle_steps, mut idle_frames) = (0, 0);
+    let (mut idle_steps, mut probe_frames) = (0, 0);
     let mut judged: Option<(Place, Held)> = None; // the last visit held against the known ones
     let (mut at, mut there) = (start.place, Vec::new()); // the place last stood at, and its known visits
     let mut presses = Vec::with_capacity(steps);
@@ -191,8 +191,8 @@ pub fn explore(console: &mut Console, rules: &Rules, known: impl Fn(&Place) -> V
         if pickups.starts(patience, idle_steps, step as i64) {
             press = buttons;
             idle_steps = 0;
-            idle_frames += patience.probe_frames();
-            if probe(console, patience, &state)?.0 <= patience.frozen_diff {
+            probe_frames += patience.probe_frames();
+            if !listens(console, patience, &state)? {
                 camera.lose(); // not who only stood still
             }
         }
@@ -224,14 +224,22 @@ pub fn explore(console: &mut Console, rules: &Rules, known: impl Fn(&Place) -> V
     pickups.end(console, patience, &state, steps as i64 - 1)?;
     let changed = (steps > 1).then(|| news.changed().len());
     let (won, frames) = beaten_at_end(console, patience, &state, at.room(), changed, waits_end)?;
-    if won {
+    let end = if won {
+        Some(Place::Beaten)
+    } else if camera.is_lost() {
+        probe_frames += patience.probe_frames();
+        listens(console, patience, &state)?.then_some(Place::Lost)
+    } else {
+        None
+    };
+    if let Some(place) = end {
         let memory = news.memory();
         let find = Find { held: hoard.held(memory), length: start.length + steps as u64, position: camera.position, look: sprite_look(memory), state: state.clone() };
-        finds.of.push((Place::Beaten, vec![find]));
+        finds.of.push((place, vec![find]));
     }
     Ok(Segment {
         finds: finds.of,
-        frames: steps as u64 * u64::from(FRAMES_PER_STEP) + pickups.probe_frames + items.probe_frames + refills.probe_frames + idle_frames + frames,
+        frames: steps as u64 * u64::from(FRAMES_PER_STEP) + pickups.probe_frames + items.probe_frames + refills.probe_frames + probe_frames + frames,
         style,
         acquired: pickups.acquired,
         in_play: items.in_play.into_iter().collect(),

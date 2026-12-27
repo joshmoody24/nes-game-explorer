@@ -372,10 +372,11 @@ mod tests {
         let mut evidence = Evidence::default();
         evidence.add(13, &[[1, -2, 3, 0, 0, 0, 0, 4]], 14);
         let mut tally = Tally::new(vec![72]);
-        tally.count(&[73], &[74], [75, 76]);
+        tally.count(&[73], &[74], Some([75, 76]));
         let records = [
             Record::Began(Began { format: FORMAT, rom: "rom".into(), settings: "settings".into(), from: Some("from".into()), clocks: vec![15, 16], first: vec![17, 18] }),
             save(Place::Beaten, None),
+            save(Place::Lost, None),
             save(Place::Scroll { room: [19, 20], cell: [21, 22], health: Some((23, 24)) }, Some(Id(25))),
             Record::Tried(Tried {
                 start: Id(26), held: vec![67], for_a_goal: true, frames: 27, acquired: vec![(32, 33)], in_play: vec![34],
@@ -389,7 +390,7 @@ mod tests {
                 ends: vec![End { room: [62, 63], took: vec![Thing { byte: 64, bits: 65, least: 66 }], without: Some(Thing { byte: 67, bits: 68, least: 69 }) }],
             }]),
         ];
-        assert_eq!(sum(&postcard::to_stdvec(&records).unwrap()), 4202722585, "records changed, so files from before can't be read: raise FORMAT, and then put this number here");
+        assert_eq!(sum(&postcard::to_stdvec(&records).unwrap()), 952807797, "records changed, so files from before can't be read: raise FORMAT, and then put this number here");
     }
 
     #[test]

@@ -188,6 +188,9 @@ impl World {
 
     fn take_save(&mut self, id: Id, record: SaveRecord, Memories { before, now }: Memories) {
         let SaveRecord { parent, length, place, position, look, held, style, .. } = record;
+        if place == Place::Lost {
+            return self.tally.count(&before, &now, None);
+        }
         let save = Save { place, visit: Visit { held, length }, parent, position, look, style, at: self.frames, tries: 0, found: 0, ground: id };
         let came_from = self.archive.get(parent).map(|parent| parent.place);
         // What is worth holding is learnt from the awake alone: who sleeps changes no try but a goal's.
@@ -200,7 +203,7 @@ impl World {
         }
         self.known.see(&now);
         if let Some(room) = place.room().filter(|_| parent != Id(0)) {
-            self.tally.count(&before, &now, room);
+            self.tally.count(&before, &now, Some(room));
             for entry in self.archive.hoard.0.iter().filter(|entry| entry.read(&now) > entry.read(&before)) {
                 let units = if entry.is_amount() { entry.read(&now) - entry.read(&before) } else { 1 };
                 *self.gained.entry((entry.byte, entry.mask)).or_default().entry(room).or_default() += u64::from(units);
@@ -277,21 +280,31 @@ mod tests {
         assert!(!named(&wandering).is_health());
     }
 
+    /// A save of a world of 4 bytes, the second of which its try took from before to now.
+    fn saved(world: &mut World, id: u64, place: Place, [before, now]: [u8; 2]) {
+        let record = SaveRecord { parent: Id(1), presses: Vec::new(), length: 1, place, position: [0, 0], look: 0, held: Vec::new(), style: Vec::new(), state: Default::default() };
+        world.take(Id(id), Record::Save(record), Some(Memories { before: vec![0, before, 0, 0], now: vec![0, now, 0, 0] })).unwrap();
+    }
+
+    fn cell(at: u64) -> Place {
+        Place::Scroll { room: [0, 0], cell: [at as i64, 0], health: None }
+    }
+
+    const SAVES: u64 = 200;
+
+    /// A world of SAVES saves in which the second byte rose at a pickup.
+    fn with_a_pickup() -> World {
+        let mut world = World::new(vec![0; 4], &[], 1000);
+        (1..SAVES).for_each(|id| saved(&mut world, id, cell(id), [0, 0]));
+        world.take(Id(SAVES), Record::Tried(Tried { acquired: vec![(1, 1)], ..Tried::default() }), None).unwrap();
+        world
+    }
+
     #[test]
     fn a_new_item_is_learned_with_the_first_save_that_holds_it() {
-        const SAVES: u64 = 200;
-        let mut world = World::new(vec![0; 4], &[], 1000);
-        let save = |world: &mut World, id: u64, held: u8| {
-            let record = SaveRecord {
-                parent: Id(1), presses: Vec::new(), length: 1, place: Place::Scroll { room: [0, 0], cell: [id as i64, 0], health: None },
-                position: [0, 0], look: 0, held: Vec::new(), style: Vec::new(), state: Default::default(),
-            };
-            world.take(Id(id), Record::Save(record), Some(Memories { before: vec![0; 4], now: vec![0, held, 0, 0] })).unwrap();
-        };
-        (1..SAVES).for_each(|id| save(&mut world, id, 0));
-        world.take(Id(SAVES), Record::Tried(Tried { acquired: vec![(1, 1)], ..Tried::default() }), None).unwrap();
+        let mut world = with_a_pickup();
         assert!(!world.learn_now, "nobody holds it yet");
-        save(&mut world, SAVES + 1, 1);
+        saved(&mut world, SAVES + 1, cell(SAVES + 1), [0, 1]);
         assert!(world.learn_now);
     }
 
@@ -305,6 +318,15 @@ mod tests {
         };
         assert_eq!([far(vec![[0, 0]], &[0]), far(Vec::new(), &[])], [[None; 2]; 2]);
         assert_eq!(far(vec![[1, 0], [2, 0]], &[0, 1, 2]), [Some(2), None], "nobody knows whether the second leads to the third");
+    }
+
+    #[test]
+    fn what_a_game_over_undoes_is_no_item() {
+        let mut world = with_a_pickup();
+        saved(&mut world, SAVES + 1, Place::Lost, [1, 0]);
+        assert_eq!(world.archive.len(), SAVES as usize - 1, "who is lost isn't kept");
+        saved(&mut world, SAVES + 2, cell(SAVES + 2), [0, 1]);
+        assert!(!world.learn_now);
     }
 
     #[test]

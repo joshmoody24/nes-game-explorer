@@ -155,7 +155,7 @@ impl Tally {
         Tally { changes: vec![Changes::default(); origin.len()], origin, steps: 0, away: FxHashMap::default() }
     }
 
-    pub fn count(&mut self, before: &[u8], now: &[u8], room: Point) {
+    pub fn count(&mut self, before: &[u8], now: &[u8], room: Option<Point>) {
         self.steps += 1;
         for (byte, (changes, (&was, &is))) in self.changes.iter_mut().zip(before.iter().zip(now)).enumerate().filter(|(_, (_, (was, is)))| was != is) {
             changes.up += u32::from(is > was);
@@ -164,6 +164,7 @@ impl Tally {
             changes.gave_way += u32::from(is < was && is & !was == 0 && is != 0 && is != self.origin[byte]);
             changes.cleared += u32::from(is > was && is & was != was && is - was <= SMALL);
         }
+        let Some(room) = room else { return };
         let away = self.away.entry(room).or_insert_with(|| vec![false; now.len()]);
         away.iter_mut().zip(now.iter().zip(&self.origin)).for_each(|(away, (now, origin))| *away |= now != origin);
     }
@@ -309,7 +310,7 @@ mod tests {
 
     #[test]
     fn a_flag_that_gives_way_to_a_higher_one_makes_no_counter() {
-        let cleared = |was, is| { let mut tally = Tally::new(vec![0]); tally.count(&[was], &[is], [0, 0]); tally.changes[0].cleared > 0 };
+        let cleared = |was, is| { let mut tally = Tally::new(vec![0]); tally.count(&[was], &[is], Some([0, 0])); tally.changes[0].cleared > 0 };
         assert!(cleared(1, 2) && cleared(5, 10) && !cleared(1, 130) && !cleared(1, 3));
     }
 
@@ -323,7 +324,7 @@ mod tests {
     #[test]
     fn what_a_bosss_death_leaves_stays_an_item_though_it_becomes_another_mark() {
         let mut tally = Tally::new(vec![0]);
-        let mut count = |times: u32, was, is| { (0..times).for_each(|step| tally.count(&[was], &[is], [i64::from(step % 2), 0])); tally.clone() };
+        let mut count = |times: u32, was, is| { (0..times).for_each(|step| tally.count(&[was], &[is], Some([i64::from(step % 2), 0]))); tally.clone() };
         count(100_000, 0, 0);
         let killed = count(100, 0, 1);
         assert_eq!((kinds(&killed, vec![BY_KRAID], &[]), kinds(&killed, Vec::new(), &[])), (BTreeSet::from([Kind::Item]), BTreeSet::from([Kind::Unsure])));
@@ -337,7 +338,7 @@ mod tests {
     #[test]
     fn a_death_makes_no_item_of_what_is_spent() {
         let mut tally = Tally::new(vec![0]);
-        let mut count = |was, is| (0..300).for_each(|step| tally.count(&[was], &[is], [step % 2, 0]));
+        let mut count = |was, is| (0..300).for_each(|step| tally.count(&[was], &[is], Some([step % 2, 0])));
         (0..300).for_each(|_| count(0, 0));
         count(25, 30);
         (26..=30).for_each(|left| count(left, left - 1));
@@ -347,7 +348,7 @@ mod tests {
     #[test]
     fn a_death_makes_no_item_of_a_proven_supply() {
         let mut tally = Tally::new(vec![0]);
-        (0..100_000u32).for_each(|step| tally.count(&[9], &[match step % 2000 { 0 => 8, k if k % 200 == 1 => 12, _ => 9 }], [i64::from(step % 2), 0]));
+        (0..100_000u32).for_each(|step| tally.count(&[9], &[match step % 2000 { 0 => 8, k if k % 200 == 1 => 12, _ => 9 }], Some([i64::from(step % 2), 0])));
         assert_eq!(kinds(&tally, vec![(0, 128, 128)], &[]), BTreeSet::from([Kind::Item]));
         assert_eq!(kinds(&tally, vec![(0, 128, 128)], &[0]), BTreeSet::from([Kind::Proven]));
     }
@@ -355,7 +356,7 @@ mod tests {
     #[test]
     fn a_tally_is_of_as_many_bytes_as_all_its_parts() {
         let mut whole = Tally::new(vec![0; 3]);
-        whole.count(&[0; 3], &[1; 3], [0, 0]);
+        whole.count(&[0; 3], &[1; 3], Some([0, 0]));
         let broken = |change: fn(&mut Tally)| { let mut tally = whole.clone(); change(&mut tally); tally.is_of(3) };
         assert!(whole.is_of(3) && !whole.is_of(4));
         assert!(!broken(|tally| tally.origin.truncate(2)));
