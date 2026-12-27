@@ -104,7 +104,7 @@ fn wait(console: &mut Console, patience: &Patience, state: &[u8]) -> Result<(Wai
     let step = u64::from(FRAMES_PER_STEP);
     let mut frames = 0;
     console.load(state)?;
-    let mut waited: u32 = 0;
+    let mut waited = 0;
     let last = loop {
         let here = console.now()?;
         frames += patience.probe_frames();
@@ -118,12 +118,7 @@ fn wait(console: &mut Console, patience: &Patience, state: &[u8]) -> Result<(Wai
         if some_differ(console, patience, &here, &[0, SELECT, START].map(|first| [(first, 1), (0, patience.start_every - 1)]))? {
             return Ok((Wait::Asks, frames));
         }
-        // Twice as long before each next look: looking all along cost four times the wait itself.
-        let next = (2 * waited).clamp(patience.start_every, patience.beaten_steps);
-        let on = (next - waited).saturating_sub(patience.start_every);
-        console.hold(0, on * FRAMES_PER_STEP);
-        frames += u64::from(on) * step;
-        waited = next;
+        waited += patience.start_every;
     };
     let ways = [0, UP, DOWN, LEFT, RIGHT, A, B].map(|button| [(button, patience.frozen_steps), (0, patience.frozen_steps)]);
     frames += ways.len() as u64 * 2 * u64::from(patience.frozen_steps) * step;
