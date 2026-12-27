@@ -157,6 +157,17 @@ fn poked(console: &Console, state: &[u8], values: &[(usize, u8)]) -> Vec<u8> {
 }
 
 #[test]
+fn the_stack_holds_the_places_in_the_code_to_go_back_to() {
+    let mut console = game().console().unwrap();
+    for (buttons, frames) in almost_home() {
+        console.hold(buttons, frames);
+        let state = console.now().unwrap();
+        let stack = console.memory(&state)[0][console.stack(&state)].to_vec();
+        assert!(!stack.is_empty() && stack.len().is_multiple_of(2) && stack.chunks(2).all(|place| place[1] >= 0x80), "{stack:x?}"); // in the cartridge
+    }
+}
+
+#[test]
 fn a_boss_out_of_reach_is_named_and_no_other_byte_that_falls() {
     for (killers, least) in [(false, 3), (true, 1)] {
         let dreams = dreams_of_the_first_boss(killers);
