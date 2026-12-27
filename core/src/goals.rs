@@ -217,7 +217,9 @@ fn last_steps(world: &World, end: &Dreamt, lacked: &BTreeSet<Thing>, fetches: bo
         let won = To::Won(thing.byte, thing.bits);
         numbers(world.gained_in(thing).into_keys().collect()).into_iter().chain(world.roads.won_from(won)).map(|room| (room, Some(won))).collect::<Vec<_>>()
     };
-    lacked.iter().flat_map(where_won).collect()
+    // An amount comes last: it is used up on the way to the rest.
+    let lacks_but_amounts = lacked.iter().all(Thing::is_amount);
+    lacked.iter().filter(|thing| lacks_but_amounts || !thing.is_amount()).flat_map(where_won).collect()
 }
 
 /// Asleep or awake.
@@ -468,9 +470,12 @@ mod tests {
         dream(&mut world, &[HIS, HERS], 3);
         world.roads.tried(1, &Holding::default());
         world.roads.came(1, &Holding::default(), To::Won(0, 1));
+        world.gained.entry((2, 255)).or_default().insert(START, 1);
         let steps = |lacked: &[Thing]| last_steps(&world, &world.ends[&BEHIND], &lacked.iter().copied().collect(), !lacked.is_empty()).into_iter().collect::<Vec<_>>();
         let (his, hers) = ([(1, Some(To::Won(0, 1))), (2, Some(To::Won(0, 1)))], (3, Some(To::Won(1, 2))));
         assert_eq!([steps(&[]), steps(&[HIS]), steps(&[HERS]), steps(&[HIS, HERS])], [vec![(1, None)], his.to_vec(), vec![hers], vec![his[0], his[1], hers]], "his was won once by a try from the statues");
+        let amount = Thing { byte: 2, bits: 255, least: 4 };
+        assert_eq!([steps(&[amount]), steps(&[amount, HIS])], [vec![(0, Some(To::Won(2, 255)))], his.to_vec()], "she would use the amount up on her way to him");
     }
 
     /// Each of these holds so much, there.
