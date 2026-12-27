@@ -109,7 +109,7 @@ pub fn due(before: &[Dream], played: &FxHashMap<Point, u64>) -> Vec<Point> {
 
 /// Trial: whose copy a dream takes.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Draw { BySet, Evenly, Either, InTurn, Door }
+pub enum Draw { BySet, Evenly, Either, InTurn, Door, Both }
 /// Trial: what a copy gets. Today: all supplies at their most by a coin. Lent: things as backward's lend.rs does it (every other copy all, else a random half
 /// beside its own), these marks set back. Coin: each thing by a coin, whoever's it is.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -294,7 +294,7 @@ impl Asking<'_> {
                 self.dice.below(self.states.len() as u64) as usize
             };
             let group = self.groups.iter().position(|group| group.contains(&save)).expect("every save is of a group");
-            let door = if self.trial.draw == Draw::Door { Some(self.trial.of[save]) } else { None };
+            let door = if self.trial.draw == Draw::Door || self.trial.draw == Draw::Both && self.dice.below(2) == 1 { Some(self.trial.of[save]) } else { None };
             let (state, buttons) = match door {
                 None => (&self.states[save], None),
                 Some(None) => continue, // its line began in the room
