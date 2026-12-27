@@ -1,7 +1,6 @@
 //! A run's file: what the run knew when it was last written, and what she pressed to each living save. It holds no states but those the run began from:
 //! the others are played again. It is written whole, beside the old one and then in its place, so a kill leaves one or the other.
 #![forbid(unsafe_code)]
-use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::{BufReader, BufWriter, Read, Write};
 use std::os::unix::fs::MetadataExt;
@@ -86,15 +85,7 @@ impl Stored {
         world.lines = Arc::into_inner(lines).expect("what the threads were given is free once they told");
         let living: Vec<Packed> = world.archive.with_sleepers().map(|(id, _)| states[&id].clone()).collect();
         let looks = pool.map(living, |player, state| Ok(sprite_look(&player.console.whole_memory(&player.packer.unpack(state)?))))?;
-        let entrances: BTreeMap<Id, (Point, Packed)> = world.archive.with_sleepers().filter_map(|(_, save)| save.came_in.as_ref())
-            .map(|entrance| Ok((entrance.by, (entrance.position, states[&world.lines.leg(entrance.by)?.parent].clone())))).collect::<Result<_>>()?;
-        let (by, before): (Vec<Id>, Vec<(Point, Packed)>) = entrances.into_iter().unzip();
-        let rules = rules.clone();
-        let from = pool.map(before, move |player, (position, state)| {
-            let state = player.packer.unpack(state)?;
-            Ok(rules.whereabouts.place(*position, player.console.scroll(&state), &player.console.whole_memory(&state), &[]))
-        })?;
-        world.give_back(&states, looks, &by.into_iter().zip(from).collect())?;
+        world.give_back(&states, looks)?;
         Ok(world)
     }
 

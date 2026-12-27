@@ -48,9 +48,6 @@ pub struct Entrance {
     pub by: Id,
     /// Before those buttons
     pub position: Point,
-    /// The spot she left the room before from
-    #[serde(skip)] // follows from its line, as the state does (World::give_back)
-    pub from: Option<Place>,
     #[serde(skip)]
     pub state: Packed,
 }

@@ -108,14 +108,6 @@ impl Roads {
         far
     }
 
-    /// The rooms that her cheapest ways there lead to next.
-    fn next(&self, far: &Far, from: u32, held: &Holding) -> BTreeSet<u32> {
-        let her = Her::of(self, held);
-        let tos = self.rooms.get(&from).into_iter().flat_map(|exits| exits.came.keys());
-        let rooms = tos.filter_map(|to| if let To::Room(room) = to { Some((*room, far.get(room)? + self.length(&her, from, Some(*to)))) } else { None });
-        rooms.filter(|(_, tries)| far.get(&from) == Some(tries)).map(|(room, _)| room).collect()
-    }
-
     /// The rooms where tries that won this began.
     pub fn won_from(&self, thing: To) -> impl Iterator<Item = u32> + '_ {
         self.rooms.iter().filter(move |(_, exits)| exits.came.contains_key(&thing)).map(|(&room, _)| room)
@@ -173,11 +165,6 @@ impl Ways {
         self.far.entry((last.clone(), held.clone())).or_insert_with(|| Arc::new(self.roads.tries_to(last, &held))).clone()
     }
 
-    /// The rooms that her cheapest ways there lead to next; none: the last step is there.
-    pub fn next(&mut self, last: &LastSteps, from: u32, held: &Holding) -> BTreeSet<u32> {
-        let far = self.find(last, held);
-        self.roads.next(&far, from, &held.without(&self.without))
-    }
 }
 
 #[cfg(test)]
@@ -240,16 +227,6 @@ mod tests {
         let last = BTreeSet::from([(1, None)]);
         let far = |without: &[usize]| Ways::new(&roads, without.iter().copied().collect()).find(&last, &clock(1))[&0];
         assert_eq!([far(&[]), far(&[8])], [1 + 17, 1 + 9]);
-    }
-
-    #[test]
-    fn she_goes_on_to_the_rooms_her_cheapest_ways_lead_to() {
-        let clock = |time| Holding::new([(MISSILES, 1), ((8, 255), time)]);
-        let mut all = roads(&[(0, 1, &[1], 1), (0, 1, &[], 9), (0, 1, &[2], 5), (0, 1, &[4], 5), (1, 1, &[3], 1), (2, 1, &[1], 1), (4, 1, &[1], 1), (3, 1, &[0], 1)]);
-        goes(&mut all, 0, &clock(5), []);
-        let last = BTreeSet::from([(3, Some(To::Room(0)))]);
-        let next = |from| Ways::new(&all, BTreeSet::from([8])).next(&last, from, &clock(3));
-        assert_eq!([0, 1, 2, 3, 9].map(next), [BTreeSet::from([2, 4]), BTreeSet::from([3]), BTreeSet::from([1]), BTreeSet::new(), BTreeSet::new()], "the last step is no way on");
     }
 
     #[test]

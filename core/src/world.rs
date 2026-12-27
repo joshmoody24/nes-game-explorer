@@ -293,7 +293,7 @@ impl World {
         }
         let (place, parent) = (save.place, save.parent);
         let id = self.lines.go_on(parent, presses);
-        save.came_in = if from.place.room() == place.room() { from.came_in.clone() } else { Some(Entrance { by: id, position: from.position, from: Some(from.place.without_health()), state: from.state.clone() }) };
+        save.came_in = if from.place.room() == place.room() { from.came_in.clone() } else { Some(Entrance { by: id, position: from.position, state: from.state.clone() }) };
         let came_from = self.archive.get(parent).map(|parent| parent.place);
         // What is worth holding is learnt from the awake alone: who sleeps changes no try but a goal's.
         if !self.keep(id, save, now) {
@@ -348,14 +348,13 @@ impl World {
         self.archive.with_sleepers().flat_map(move |(id, save)| [(id, &save.state)].into_iter().chain(save.came_in.iter().map(move |entrance| (before(entrance), &entrance.state))))
     }
 
-    /// Gives a world read from a file what follows from its lines: the states, how each living save looks, in their order,
-    /// and from where each first of a line in its room came.
-    pub fn give_back(&mut self, states: &FxHashMap<Id, Packed>, looks: Vec<i64>, from: &FxHashMap<Id, Place>) -> Result<()> {
+    /// Gives a world read from a file what follows from its lines: the states, and how each living save looks, in their order.
+    pub fn give_back(&mut self, states: &FxHashMap<Id, Packed>, looks: Vec<i64>) -> Result<()> {
         self.archive.give_places();
         for ((id, save), look) in self.archive.all_mut().zip(looks) {
             (save.state, save.look, save.parent) = (states[&id].clone(), look, self.lines.leg(id)?.parent);
             if let Some(entrance) = &mut save.came_in {
-                (entrance.state, entrance.from) = (states[&self.lines.leg(entrance.by)?.parent].clone(), Some(from[&entrance.by]));
+                entrance.state = states[&self.lines.leg(entrance.by)?.parent].clone();
             }
         }
         Ok(())

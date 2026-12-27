@@ -1,7 +1,7 @@
 //! Goals, worked backward from an end: a room that dreams came to and nobody stood in (lend.rs). Who holds all it takes goes there; who lacks something goes
 //! where that was won. Who lacks more than another stays, unless she stands next door (choice.rs).
 #![forbid(unsafe_code)]
-use std::collections::{hash_map, BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use rustc_hash::FxHashMap;
@@ -235,8 +235,6 @@ pub struct Crowd {
     pub saves: Vec<Walker>,
     /// The price from every room, by the ways of who is nearest: by those of two who hold different things the same room is not as near
     far: Arc<Far>,
-    /// What the nearest holds
-    held: Holding,
 }
 
 /// Who goes toward an end, by what they lack for it, and how many more know no way. Who lacks more than another who has a way stays; but too little of an
@@ -270,7 +268,7 @@ pub fn crowds(world: &World, end: &Dreamt, takes: &[Thing], ways: &mut Ways) -> 
             let walkers: Vec<Walker> = saves.iter().filter_map(|&(id, room)| Some(Walker { id, price: *far.get(&room)? })).collect();
             let nearest = |walkers: &[Walker]| walkers.iter().map(|walker| walker.price).min().unwrap_or(u64::MAX);
             if nearest(&walkers) < nearest(&crowd.saves) {
-                (crowd.far, crowd.held) = (far, holding.clone());
+                crowd.far = far;
             }
             crowd.saves.extend(walkers);
         }
@@ -301,57 +299,11 @@ pub struct Goer {
     pub place: Place,
     pub price: u64,
     pub tries: u64,
-    /// Inside the room: as in Steps, u32::MAX where nobody knows
-    pub steps: u32,
 }
 
 impl Goer {
-    pub fn of(id: Id, save: &Save, price: u64, steps: &Steps) -> Self {
-        let place = save.place.without_health();
-        Goer { id, place, price, tries: save.tries, steps: steps.get(&place).copied().unwrap_or(u32::MAX) }
-    }
-}
-
-/// By spot: how many tries, one after another, led from it to the next room on the way
-pub type Steps = FxHashMap<Place, u32>;
-
-/// The spots between which tries went that left a save which still lives.
-struct Went {
-    /// From a room to another
-    out: BTreeMap<(u32, u32), BTreeSet<Place>>,
-    /// To each spot, from others of its room
-    inside: FxHashMap<Place, BTreeSet<Place>>,
-}
-
-impl Went {
-    fn of(world: &World) -> Self {
-        let mut went = Went { out: BTreeMap::new(), inside: FxHashMap::default() };
-        let number = |place: &Place| place.room().and_then(|room| world.rooms.get(&room)).copied();
-        for (_, save) in world.archive.with_sleepers() {
-            let from = save.came_in.as_ref().and_then(|entrance| entrance.from);
-            if let Some((from, room, to)) = from.and_then(|from| Some((from, number(&from)?, number(&save.place)?))) {
-                went.out.entry((room, to)).or_default().insert(from);
-            }
-            if let Some(parent) = world.archive.find(save.parent).filter(|parent| parent.place.room() == save.place.room()) {
-                went.inside.entry(save.place.without_health()).or_default().insert(parent.place.without_health());
-            }
-        }
-        went
-    }
-
-    /// next: the rooms a way leads to from each.
-    fn steps(&self, mut next: impl FnMut(u32) -> BTreeSet<u32>) -> Steps {
-        let mut leads: FxHashMap<u32, BTreeSet<u32>> = FxHashMap::default();
-        let on_way = self.out.iter().filter(|((from, to), _)| leads.entry(*from).or_insert_with(|| next(*from)).contains(to));
-        let mut coming: VecDeque<(Place, u32)> = on_way.flat_map(|(_, spots)| spots).map(|&spot| (spot, 1)).collect();
-        let mut steps = Steps::default();
-        while let Some((spot, count)) = coming.pop_front() {
-            if let hash_map::Entry::Vacant(new) = steps.entry(spot) {
-                new.insert(count);
-                coming.extend(self.inside.get(&spot).into_iter().flatten().map(|&from| (from, count + 1)));
-            }
-        }
-        steps
+    pub fn of(id: Id, save: &Save, price: u64) -> Self {
+        Goer { id, place: save.place.without_health(), price, tries: save.tries }
     }
 }
 
@@ -363,7 +315,6 @@ pub struct Party {
     pub far: Arc<Far>,
     /// Each save's part of the turns, but for the half that is the front's
     pub turns: Vec<(Goer, u64)>,
-    pub steps: Steps,
 }
 
 /// Who goes toward a sure end.
@@ -379,20 +330,18 @@ pub struct Going {
 
 /// weight: any save's.
 pub fn going(world: &World, weight: &dyn Fn(&Save) -> u64) -> Vec<Going> {
-    let (mut ways, went) = (ways(world), Went::of(world));
+    let mut ways = ways(world);
     sure_ends(world).map(|(end, dreamt)| {
         let takes = dreamt.takes();
         let through = ways.find(&last_steps(world, dreamt, &BTreeSet::new(), false), &Holding::default());
         let doors = dreamt.from.iter().filter_map(|room| Some((*room, *through.get(world.rooms.get(room)?)?))).collect();
         let (crowds, lost) = crowds(world, dreamt, &takes, &mut ways);
-        let party = |((lacks, fetches), Crowd { saves, far, held }): (Errand, Crowd)| {
-            let last = last_steps(world, dreamt, &lacks, fetches);
-            let steps = went.steps(|from| ways.next(&last, from, &held));
+        let party = |((lacks, fetches), Crowd { saves, far }): (Errand, Crowd)| {
             let goers = saves.into_iter().map(|Walker { id, price }| {
                 let save = world.archive.find(id).expect("of the archive");
-                (Goer::of(id, save, price, &steps), weight(save))
+                (Goer::of(id, save, price), weight(save))
             });
-            Party { turns: turns(goers.collect()), lacks, fetches, far, steps }
+            Party { turns: turns(goers.collect()), lacks, fetches, far }
         };
         Going { end, takes, doors, parties: crowds.into_iter().filter(|(_, crowd)| !crowd.saves.is_empty()).map(party).collect(), lost }
     }).collect()
@@ -412,7 +361,6 @@ fn turns(saves: Vec<(Goer, u64)>) -> Vec<(Goer, u64)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::archive::Entrance;
     use crate::counts::Entry;
     use crate::dreams::{Boss, Dream};
     use crate::keep::Visit;
@@ -535,41 +483,6 @@ mod tests {
 
     fn at(room: Point, cell: i64) -> Place {
         Place::Scroll { room, cell: [cell, 0], health: None }
-    }
-
-    /// Who is nearest of those who hold all, once each of these came from there into the room where it stands, and each of these from that save.
-    fn nearest(world: &World, came: &[(u64, Place)], parents: &[(u64, u64)]) -> Vec<u64> {
-        let mut world = world.clone();
-        for (id, save) in world.archive.all_mut() {
-            let from = came.iter().find(|(by, _)| *by == id.0).map(|&(_, from)| from);
-            save.came_in = from.map(|from| Entrance { by: id, position: [0, 0], from: Some(from), state: Packed::default() });
-            save.parent = Id(parents.iter().find(|(by, _)| *by == id.0).map_or(0, |&(_, parent)| parent));
-        }
-        let party = going(&world, &|_| 1).remove(0).parties.remove(0);
-        let least = party.turns.iter().map(|(goer, _)| goer.steps).min();
-        party.turns.iter().filter(|(goer, _)| Some(goer.steps) == least).map(|(goer, _)| goer.id.0).collect()
-    }
-
-    #[test]
-    fn the_nearest_spot_is_one_from_which_somebody_went_on_her_way() {
-        let weak = [0, 0, 0];
-        let world = world_of(&[([1, 2, 0], START), ([1, 2, 0], START), ([1, 2, 0], START), (weak, STATUES), (weak, HIS_ROOM)]);
-        let elsewhere = (5, at(START, 1));
-        assert_eq!(nearest(&world, &[elsewhere, (4, at(START, 2))], &[]), [2], "whatever she held who went, but not whoever went elsewhere");
-        assert_eq!(nearest(&world, &[elsewhere, (4, at(HIS_ROOM, 2))], &[]), [1, 2, 3], "she came in from another room");
-        assert_eq!(nearest(&world, &[], &[]), [1, 2, 3], "nobody ever went");
-    }
-
-    #[test]
-    fn if_nobody_stands_there_the_nearest_spot_is_by_the_tries_that_led_there_one_after_another() {
-        let weak = [0, 0, 0];
-        let world = world_of(&[([1, 2, 0], START), ([1, 2, 0], START), ([1, 2, 0], START), (weak, STATUES), (weak, START), (weak, START), (weak, HIS_ROOM)]);
-        let nearest = |parents: &[(u64, u64)]| nearest(&world, &[(4, at(START, 5))], parents);
-        assert_eq!(nearest(&[]), [1, 2, 3], "nobody knows how to get there");
-        assert_eq!(nearest(&[(5, 2)]), [2]);
-        assert_eq!(nearest(&[(5, 6), (6, 3), (3, 1)]), [3]);
-        assert_eq!(nearest(&[(5, 6), (6, 5)]), [1, 2, 3], "round and round");
-        assert_eq!(nearest(&[(5, 7), (7, 2)]), [1, 2, 3], "not by another room");
     }
 
     #[test]
@@ -724,7 +637,7 @@ mod tests {
     #[test]
     fn every_ring_has_equal_turns() {
         let of = |saves: &[(u64, u64)]| {
-            let goer = |beyond| Goer { id: Id(1), place: at(START, 0), price: 9 + beyond, tries: 0, steps: u32::MAX };
+            let goer = |beyond| Goer { id: Id(1), place: at(START, 0), price: 9 + beyond, tries: 0 };
             turns(saves.iter().map(|&(beyond, weight)| (goer(beyond), weight)).collect()).into_iter().map(|(_, turns)| turns as f64 / (1u64 << 40) as f64).collect::<Vec<_>>()
         };
         let is = |turns: Vec<f64>, right: &[f64]| turns.len() == right.len() && turns.iter().zip(right).all(|(turns, right)| (turns - right).abs() < 1e-6);

@@ -10,7 +10,7 @@ use rustc_hash::FxHashMap;
 use crate::archive::{Archive, Save};
 use crate::dice::Dice;
 use crate::front::Front;
-use crate::goals::{going, holds, lacks, sure_ends, Aim, Goer, Going, Party, Steps};
+use crate::goals::{going, holds, lacks, sure_ends, Aim, Goer, Going, Party};
 use crate::lend::Thing;
 use crate::lines::Id;
 use crate::place::Point;
@@ -65,20 +65,19 @@ struct Crowd {
     far: Arc<Far>,
     least: u64,
     saves: Drawn<Goer>,
-    steps: Steps,
 }
 
 impl Crowd {
-    fn of(Party { lacks, fetches, far, turns, steps }: Party) -> Self {
+    fn of(Party { lacks, fetches, far, turns }: Party) -> Self {
         let least = turns.iter().map(|(goer, _)| goer.price).min().expect("nobody goes");
-        Crowd { lacks, fetches, front: Front::of(turns.iter().map(|(goer, _)| goer)), far, least, saves: Drawn::of(turns.into_iter()), steps }
+        Crowd { lacks, fetches, front: Front::of(turns.iter().map(|(goer, _)| goer)), far, least, saves: Drawn::of(turns.into_iter()) }
     }
 
     /// If the save is as near as the front.
     fn join(&mut self, world: &World, id: Id, save: &Save) {
         let room = save.place.room().and_then(|room| world.rooms.get(&room));
         if let Some(&price) = room.and_then(|room| self.far.get(room)) {
-            self.front.join(Goer::of(id, save, price, &self.steps), &world.archive);
+            self.front.join(Goer::of(id, save, price), &world.archive);
         }
     }
 
@@ -111,7 +110,7 @@ impl Toward {
     fn join_next_door(&mut self, world: &World, id: Id, save: &Save) {
         if let Some((room, price)) = save.place.room().and_then(|room| Some((room, *self.doors.get(&room)?))) {
             let holds = holds(&self.takes, &world.archive.hoard, &save.visit.held);
-            self.next_door.entry((room, holds)).or_default().join(Goer::of(id, save, price, &Steps::default()), &world.archive);
+            self.next_door.entry((room, holds)).or_default().join(Goer::of(id, save, price), &world.archive);
         }
     }
 
@@ -501,21 +500,20 @@ mod tests {
         assert_eq!((fronts(&choice), choice.toward[0].next_door.values().flat_map(Front::ids).count()), (vec![vec![3]], 1), "who was in the answer doesn't join again");
     }
 
-    /// Who stands on the better spot holds something else, and by her ways even next door is further than the front's room is by the other's.
     #[test]
     fn who_joins_is_priced_by_the_ways_of_the_nearest() {
         let mut world = world(true);
         world.archive.offer(Id(3), next_door(&world, 3, [1, 2, 1]));
         world.archive.tried(Id(3), None, 1);
         let (near, at) = (world.archive.get(Id(3)).unwrap(), world.archive.get(Id(1)).unwrap().place);
-        let goer = |id, price, steps| (Goer { id: Id(id), place: at, price, tries: 0, steps }, 1);
+        let goer = |id, price| (Goer { id: Id(id), place: at, price, tries: 0 }, 1);
         let far = Arc::new([(0, 5), (1, 4)].into_iter().collect());
-        let mut crowd = Crowd::of(Party { lacks: BTreeSet::new(), fetches: false, far, turns: vec![goer(1, 12, 2), goer(2, 5, 3)], steps: [(near.place, 7)].into_iter().collect() });
-        assert_eq!(crowd.front.ids().collect::<Vec<_>>(), [Id(1)]);
+        let mut crowd = Crowd::of(Party { lacks: BTreeSet::new(), fetches: false, far, turns: vec![goer(1, 12), goer(2, 5)] });
+        assert_eq!(crowd.front.ids().collect::<Vec<_>>(), [Id(2), Id(1)]);
         crowd.join(&world, Id(3), near);
         assert_eq!(crowd.front.ids().collect::<Vec<_>>(), [Id(3)]);
         let joined = crowd.front.pick(&mut Dice::new(&[1]));
-        assert_eq!((joined.price, joined.steps, joined.tries), (4, 7, 1), "her own steps and tries");
+        assert_eq!((joined.price, joined.tries), (4, 1), "her own tries");
         let price = |goer: u64| (0..99).map(|seed| crowd.pick([2, 0], &mut Dice::new(&[seed]))).find(|(_, picked)| picked.id == Id(goer)).unwrap().0;
         assert_eq!([1, 2, 3].map(price).map(|aim| (aim.price, aim.beyond)), [(12, 7), (5, 0), (4, 0)]);
     }

@@ -1,7 +1,6 @@
 //! Those of a crowd who are nearest to where it goes. Whom a try left nearer, or as near, is one of them at once: who goes is found anew but now and then
 //! (choice.rs), and by that alone a crowd would come one step further each time.
 #![forbid(unsafe_code)]
-use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
 use crate::archive::Archive;
@@ -41,23 +40,15 @@ impl Front {
         self.add(goer);
     }
 
-    /// The nearest room counts first, then the steps inside it.
+    /// All of the cheapest room are as near.
     fn add(&mut self, goer: Goer) {
         let is_mate = |other: &Goer| other.place.room() == goer.place.room();
-        let mate = self.goers.iter().find(|other| is_mate(other));
-        let nearer = match mate {
-            Some(mate) => goer.steps.cmp(&mate.steps),
-            None if self.is_empty() => Ordering::Less,
-            None => goer.price.cmp(&self.price),
-        };
-        let has_mate = mate.is_some();
-        if nearer == Ordering::Greater {
+        if self.is_empty() || goer.price < self.price {
+            self.goers.retain(is_mate);
+            self.price = goer.price;
+        } else if goer.price > self.price && !self.goers.iter().any(is_mate) {
             return;
         }
-        if nearer == Ordering::Less {
-            self.goers.retain(|other| has_mate && !is_mate(other));
-        }
-        self.price = if has_mate { self.price.min(goer.price) } else { goer.price };
         self.goers.push(goer);
     }
 
@@ -82,8 +73,8 @@ mod tests {
     use super::*;
     use crate::place::Point;
 
-    fn goer(id: u64, room: i64, price: u64, steps: u32) -> Goer {
-        Goer { id: Id(id), place: spot(room, id as i64), price, tries: 0, steps }
+    fn goer(id: u64, room: i64, price: u64) -> Goer {
+        Goer { id: Id(id), place: spot(room, id as i64), price, tries: 0 }
     }
 
     fn spot(room: i64, cell: i64) -> Place {
@@ -95,30 +86,27 @@ mod tests {
         front.goers.iter().map(|goer| goer.id.0).collect()
     }
 
-    const UNKNOWN: u32 = u32::MAX;
-
     #[test]
-    fn nearest_is_the_cheapest_room_and_in_it_the_fewest_steps() {
+    fn nearest_are_all_of_the_cheapest_room() {
         let of = |goers: &[Goer]| ids(&Front::of(goers.iter()));
         assert_eq!(of(&[]), [0; 0]);
-        assert_eq!(of(&[goer(1, 1, 9, 1), goer(2, 2, 5, 3), goer(3, 2, 5, 2), goer(4, 2, 5, UNKNOWN)]), [3]);
-        assert_eq!(of(&[goer(1, 1, 9, 1), goer(2, 2, 12, 2), goer(3, 2, 5, 3)]), [2], "the dearer save of the nearest room stands better");
-        assert_eq!(of(&[goer(1, 1, 5, 1), goer(2, 2, 5, 3), goer(3, 2, 5, 4)]), [1, 2], "two rooms as near");
+        assert_eq!(of(&[goer(1, 1, 9), goer(2, 2, 12), goer(3, 2, 5), goer(4, 2, 5)]), [3, 4, 2], "whatever each has to do by her own price");
+        assert_eq!(of(&[goer(1, 1, 5), goer(2, 2, 5), goer(3, 3, 6)]), [1, 2], "two rooms as near");
     }
 
     #[test]
     fn who_comes_nearer_takes_the_turns_and_who_is_as_near_shares_them() {
-        let mut front = Front::of([goer(2, 2, 12, 2), goer(3, 2, 5, 3)].iter());
+        let mut front = Front::of([goer(2, 2, 12), goer(3, 2, 5)].iter());
         let mut joined = |goer| { front.add(goer); ids(&front) };
-        assert_eq!(joined(goer(4, 1, 9, 1)), [2], "a room dearer than its cheapest");
-        assert_eq!(joined(goer(5, 2, 5, 2)), [2, 5]);
-        assert_eq!(joined(goer(6, 2, 5, 3)), [2, 5]);
-        assert_eq!(joined(goer(7, 2, 20, 1)), [7]);
-        assert_eq!(joined(goer(8, 1, 5, 9)), [7, 8]);
-        assert_eq!(joined(goer(9, 3, 4, UNKNOWN)), [9]);
-        assert_eq!(joined(goer(10, 2, 5, 0)), [9]);
-        front.leave(Id(9));
+        assert_eq!(joined(goer(4, 1, 9)), [3, 2], "a room dearer than its cheapest");
+        assert_eq!(joined(goer(5, 2, 20)), [3, 2, 5]);
+        assert_eq!(joined(goer(6, 1, 5)), [3, 2, 5, 6]);
+        assert_eq!(joined(goer(7, 2, 4)), [3, 2, 5, 7]);
+        assert_eq!(joined(goer(8, 3, 3)), [8]);
+        front.leave(Id(8));
         assert!(front.is_empty());
+        front.add(goer(9, 1, 9));
+        assert_eq!(ids(&front), [9]);
     }
 
     /// Of 9000 turns, in thousands.
@@ -130,7 +118,7 @@ mod tests {
 
     #[test]
     fn who_was_rarely_tried_goes_more_often_and_those_on_one_spot_share_its_turns() {
-        let goer = |id, cell, tries| Goer { id: Id(id), place: spot(0, cell), price: 5, tries, steps: 2 };
+        let goer = |id, cell, tries| Goer { id: Id(id), place: spot(0, cell), price: 5, tries };
         assert_eq!(turns(&[goer(1, 1, 0), goer(2, 1, 0), goer(3, 2, 8), goer(4, 3, 8)]), [3, 3, 2, 2]);
     }
 }
