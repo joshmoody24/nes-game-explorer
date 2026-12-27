@@ -242,20 +242,21 @@ pub fn crowds(world: &World, end: &Dreamt, ways: &mut Ways) -> BTreeMap<BTreeSet
     crowds
 }
 
-/// Turns toward each end, for the saves that go, the nearest first. weight: any save's.
+/// Turns toward each end, for the saves that go. weight: any save's.
 pub fn parties(world: &World, weight: &dyn Fn(&Save) -> u64) -> Vec<Vec<(Id, u64)>> {
     let mut ways = ways(world);
     let weighed = |(id, tries): (Id, u64)| (id, tries, weight(world.archive.find(id).expect("of the archive")));
-    let party = |(_, end): (Point, &Dreamt)| crowds(world, end, &mut ways).into_values().flat_map(|crowd| nearest_first(crowd.saves.into_iter().map(weighed).collect())).collect();
+    let party = |(_, end): (Point, &Dreamt)| crowds(world, end, &mut ways).into_values().flat_map(|crowd| by_distance(crowd.saves.into_iter().map(weighed).collect())).collect();
     sure_ends(world).map(party).filter(|party: &Vec<_>| !party.is_empty()).collect()
 }
 
-/// The nearest get a share, the next nearest half of that, then a third: the nearest may stand before a wall.
-fn nearest_first(party: Party) -> Vec<(Id, u64)> {
-    let mut rings: BTreeMap<u64, u64> = BTreeMap::new();
-    party.iter().for_each(|&(_, tries, weight)| *rings.entry(tries).or_default() += weight);
-    let share: BTreeMap<u64, f64> = rings.into_iter().zip(1..).map(|((tries, sum), ring)| (tries, (1u64 << 40) as f64 / (sum as f64 * f64::from(ring)))).collect();
-    party.into_iter().map(|(id, tries, weight)| (id, ((weight as f64 * share[&tries]) as u64).max(1))).collect()
+/// Every doubling of the way has an equal part of the crowd's turns. What a way costs is a guess, lowest where nobody like her has tried yet.
+fn by_distance(party: Party) -> Vec<(Id, u64)> {
+    let doubling = |tries: u64| tries.max(1).ilog2();
+    let mut weights: BTreeMap<u32, u64> = BTreeMap::new();
+    party.iter().for_each(|&(_, tries, weight)| *weights.entry(doubling(tries)).or_default() += weight);
+    let part = (1u64 << 40) as f64 / weights.len() as f64;
+    party.into_iter().map(|(id, tries, weight)| (id, ((part * weight as f64 / weights[&doubling(tries)] as f64) as u64).max(1))).collect()
 }
 
 #[cfg(test)]
@@ -421,9 +422,10 @@ mod tests {
     }
 
     #[test]
-    fn each_ring_has_its_share_however_many_stand_in_it() {
-        let party = nearest_first(vec![(Id(1), 3, 5), (Id(2), 7, 100), (Id(3), 7, 300)]);
-        let of = |k: usize| party[k].1 as f64;
-        assert!((of(0) / (of(1) + of(2)) - 2.0).abs() < 1e-6 && (of(2) / of(1) - 3.0).abs() < 1e-6);
+    fn every_doubling_of_the_way_has_an_equal_part_of_its_crowds_turns() {
+        let of = |party: Party| by_distance(party).into_iter().map(|(_, turns)| turns as f64 / (1u64 << 40) as f64).collect::<Vec<_>>();
+        let is = |turns: Vec<f64>, right: &[f64]| turns.len() == right.len() && turns.iter().zip(right).all(|(turns, right)| (turns - right).abs() < 1e-6);
+        assert!(is(of(vec![(Id(1), 3, 5), (Id(2), 4, 100), (Id(3), 7, 300)]), &[0.5, 0.125, 0.375]));
+        assert!(is(of(vec![(Id(1), 0, 1), (Id(2), 1, 3)]), &[0.25, 0.75]));
     }
 }
