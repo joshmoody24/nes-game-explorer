@@ -135,7 +135,7 @@ pub fn begin(path: &Path, settings: &str, game: &Game, starts: Option<&Path>) ->
     let Settings { rules, .. } = serde_json::from_str(settings).context("the settings")?;
     let mut console = game.console()?;
     let first = enter(&mut console)?;
-    let clocks = clocks(&mut console, &first)?;
+    let clocks = clocks(&mut console, &starts.map_or_else(|| Ok(first.clone()), starts::first)?)?;
     let mut packer = Packer::new(&first)?;
     let unfinished = path.with_extension("begun");
     // A begin killed at its very end leaves this as a second name of the run it began: emptied, it would take that run along.

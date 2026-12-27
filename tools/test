@@ -2,5 +2,7 @@
 # The tests, some 80 s: they play the little game (tiny/). TEST_ROM=<a ROM> also plays that one with its translated code against the plain console.
 # Usage: tools/test [cargo test arguments]
 set -euo pipefail
-cd "$(dirname "$0")/../core"
+cd "$(dirname "$0")/.."
+nix eval --raw .#default.drvPath > /dev/null # the package names files of ours that may be gone
+cd core
 exec ../tools/dev sh -c 'cargo clippy --all-targets -- -D warnings && cargo test "$@"' sh "$@"

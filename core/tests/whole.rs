@@ -173,6 +173,23 @@ fn a_run_killed_anywhere_goes_on_as_it_was() {
 }
 
 #[test]
+fn a_run_from_a_file_learns_its_clocks_where_the_file_begins() {
+    let folder = tempfile::tempdir().unwrap();
+    let [file, from_file, from_power_on] = ["title.starts", "file.run", "power.run"].map(|name| folder.path().join(name));
+    let console = game().console().unwrap();
+    starts::write(&file, &[Start { name: "title".into(), state: console.now().unwrap(), position: None, held: Vec::new() }]).unwrap();
+    begin(&from_file, &settings(), &game(), Some(&file)).unwrap();
+    begin(&from_power_on, &settings(), &game(), None).unwrap();
+    let clocks = |run| Reader::open(run).unwrap().began().unwrap().clocks;
+    assert_ne!(clocks(&from_file), clocks(&from_power_on));
+}
+
+#[test]
+fn metroids_names_can_be_read() {
+    Names::read(std::path::Path::new("../names/metroid.toml")).unwrap();
+}
+
+#[test]
 fn a_try_counts_though_its_own_find_replaced_its_start() {
     let path = new_run("counted");
     let world = go_on(&path, &game(), &limits(1_500_000, 1)).unwrap();

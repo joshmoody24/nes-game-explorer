@@ -129,9 +129,9 @@ impl Known {
     }
 }
 
-fn find_player(made: &pool::Game) -> Result<player::Player> {
+fn find_player(made: &pool::Game, from: Option<&Path>) -> Result<player::Player> {
     let mut console = made.console()?;
-    let start = game::enter(&mut console)?;
+    let start = from.map_or_else(|| game::enter(&mut console), starts::first)?;
     player::find(&mut console, &start, &mut Dice::new(&[0]))
 }
 
@@ -184,7 +184,7 @@ fn main() -> Result<()> {
             let Beginning { from, odd_tries, saves } = beginning;
             let made = known.made(from.as_deref())?;
             if !run.exists() {
-                let begun = run::begin(&run, &game::settings(find_player(&made)?, odd_tries, saves.unwrap_or(SAVES)).to_string(), &made, from.as_deref())?;
+                let begun = run::begin(&run, &game::settings(find_player(&made, from.as_deref())?, odd_tries, saves.unwrap_or(SAVES)).to_string(), &made, from.as_deref())?;
                 if from.is_some() {
                     println!("{begun} saves to begin from; of those at one place that hold different things only one stays, as a new run doesn't know yet what is worth holding");
                 }
@@ -230,7 +230,7 @@ fn main() -> Result<()> {
             println!("{}", made.pieces.expect("made just now").display());
         }
         Does::Player { known } => {
-            let found = find_player(&known.made(None)?)?;
+            let found = find_player(&known.made(None)?, None)?;
             println!("bytes {:?}, on the background (not the screen): {:?}", found.bytes, found.scrolled);
         }
     }
