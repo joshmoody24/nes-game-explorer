@@ -118,6 +118,7 @@ fn a_start_whose_finds_are_still_to_come_isnt_given_up_and_its_room_counts_after
     (0..9).for_each(|_| archive.tried(Id(2), Some([0, 0]), 10));
     archive.trim(&[], Id(2));
     assert!(archive.get(Id(2)).is_some());
+    assert!(archive.offer(Id(4), save(4, &[], 3, Id(2))));
     archive.trim(&[], Id(0));
     assert!(archive.get(Id(2)).is_none());
     archive.tried(Id(2), Some([0, 0]), 10);

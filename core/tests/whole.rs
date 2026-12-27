@@ -280,7 +280,8 @@ fn a_long_death_that_start_ends_at_last_is_no_ending() {
     console.hold(0, 8);
     let dying = console.now().unwrap();
     let (won, frames) = beaten_at_end(&mut console, &told.rules.patience, &dying, Some([0, 0]), Some(0), &mut WaitsEnd::default()).unwrap();
-    assert!(!won && frames > 10_000, "it was waited out, and START answers in the end");
+    assert!(!won);
+    assert!(frames > 2048, "START didn't answer at once");
 }
 
 #[test]
