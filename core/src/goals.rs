@@ -788,6 +788,25 @@ mod tests {
         assert_eq!(doors.iter().map(Door::price).collect::<Vec<_>>(), [Some(all.div_ceil(5))]);
     }
 
+    /// The statues were asked three times in each way until one came, and more often since.
+    #[test]
+    fn what_was_asked_in_vain_in_one_way_counts_though_who_came_was_asked_in_the_other() {
+        let ends = vec![End { room: BEHIND, took: vec![HIS], without: None }];
+        for came_lent in [true, false] {
+            let mut world = world(&[]);
+            (world.frames, world.tries) = (10_000, 100);
+            world.rooms.insert(BEHIND, 4);
+            let came = |lent: bool, k: usize| if lent == came_lent && k == 3 { ends.clone() } else { Vec::new() };
+            for k in 0..9 {
+                let (room, late) = (if k == 0 { START } else { STATUES }, |lent| if lent == came_lent { 100 } else { 0 });
+                world.lendings.push(Lending { room, looked: false, doubted: Vec::new(), left: Vec::new(), ends: came(true, k), frames: 10_000 + late(true), seed: 0 });
+                world.dreams.push(Dream { room, both: true, frames: 10_000 + late(false), ends: came(false, k), ..Dream::default() });
+            }
+            dreamt(&mut world.ends, STATUES, &ends, false);
+            assert_eq!(doors(&world, BEHIND, &world.ends[&BEHIND])[0].price(), Some((3 * 10_100 + 3 * 10_000) / 100));
+        }
+    }
+
     #[test]
     fn what_three_dreams_did_without_is_not_taken_until_new_buttons_tell() {
         let mut world = world(&[[1, 0, 0], [0, 0, 0]]);
