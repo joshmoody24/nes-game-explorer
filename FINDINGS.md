@@ -14999,6 +14999,15 @@ Read: the whole Rust program on main but translate/. **Nothing found that loses 
 - Named in its worst room 23 of 48; today's rule 9 of 64 in Kraid's worst and 0 of 64 among Ridley's killers. The branch's own code got 5 of 14 in its worst room: luck, 25 of 48 there on fresh seeds. A room of W1, where rehearsals got 0, was left out after that was seen.
 - A dead boss whose mark is set back is there again only if she comes INTO the room (55 of 55), not while she stands in it.
 
+## Audit (Dec 27, 06:47)
+Fresh eyes over the second half of the night (145b5218 to 1df32258, seven swaps in one run).
+1. **The last step's price can't tell strong from weak.** Without any success everybody starts at what all vain tries together cost: 543,209 for one without missiles, 547,361 for a winner of both bosses with 13. Probably why no new room came for 4,700M frames. Acting now.
+2. **She may only fetch what the end takes, not what the way takes:** Kraid's killers were never sent for the high jump in 610,000 tries at a shaft. After that price, prices by where she came in, and one meaning of price; then old rules go one by one.
+3. **All gains of the goals come from one seed (2603) or one stored game.** Fresh seeds, goals on against off, before more is claimed.
+4. **Land what plays with goals off** (they are an option of a new run); keep the unproven branches out.
+5. **Our watch was blind:** no word when ssh failed, half speed or a map standing still. Mended.
+Also: 16 of 22 helpers passed 180K tokens; tools/breaks calls caught breaks timeouts.
+
 ## Code review (Dec 27, 01:40)
 Of what plays tonight (752406df against 2c421e4f), before it lands. Nothing found that corrupts a run or loses saves on a normal day. Proven by small tests or in stored runs, and being mended:
 1. Goals don't get their half: a save refused for being tried often has the coin "goal or free" tossed again (34 to 47% of tries went to goals in three stored games).
