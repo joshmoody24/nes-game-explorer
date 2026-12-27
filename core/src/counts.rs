@@ -29,7 +29,7 @@ pub enum Kind {
 }
 
 /// Bits of a byte of memory. An item byte is one whole number if it counts, else one entry a bit.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct Entry {
     pub byte: u32,
     pub mask: u8,
@@ -265,14 +265,17 @@ impl Pickups {
     }
 }
 
-/// The bytes that are items for sure: vouched for by a pickup or a boss's death; and lasting changes nothing vouches for.
-fn items(tally: &Tally, pickups: &Pickups, bosses: &[Boss], proven: &BTreeSet<u32>) -> (BTreeSet<u32>, BTreeSet<u32>) {
+/// The bytes that are items for sure: vouched for by a pickup or a boss's death.
+fn sure_items(tally: &Tally, pickups: &Pickups, bosses: &[Boss], proven: &BTreeSet<u32>) -> BTreeSet<u32> {
     let left_by_deaths = bosses.iter().flat_map(|boss| &boss.death).filter(|(.., now)| *now != 0).map(|&(byte, ..)| byte);
-    let but_clocks = |bytes: Vec<usize>| bytes.into_iter().map(|byte| byte as u32).filter(|byte| !pickups.clocks.contains(byte)).collect::<BTreeSet<u32>>();
-    let lasting = but_clocks(tally.lasting());
-    let by_deaths = &but_clocks(left_by_deaths.filter(|&byte| tally.left_by_a_death(byte)).collect()) - proven;
-    let sure = &pickups.items(tally) | &by_deaths;
-    let unsure = &lasting - &sure;
+    let by_deaths = left_by_deaths.filter(|&byte| tally.left_by_a_death(byte)).map(|byte| byte as u32).filter(|byte| !pickups.clocks.contains(byte) && !proven.contains(byte));
+    pickups.items(tally).into_iter().chain(by_deaths).collect()
+}
+
+/// Those, and lasting changes nothing vouches for.
+fn items(tally: &Tally, pickups: &Pickups, bosses: &[Boss], proven: &BTreeSet<u32>) -> (BTreeSet<u32>, BTreeSet<u32>) {
+    let sure = sure_items(tally, pickups, bosses, proven);
+    let unsure = tally.lasting().into_iter().map(|byte| byte as u32).filter(|byte| !pickups.clocks.contains(byte) && !sure.contains(byte)).collect();
     (sure, unsure)
 }
 
@@ -281,9 +284,8 @@ fn listed(tally: &Tally, bytes: &BTreeSet<u32>, kind: Kind) -> Vec<Entry> {
     bytes.iter().flat_map(|&byte| masks(byte).into_iter().map(move |mask| Entry { byte, mask, kind })).collect()
 }
 
-/// Whether the items are others than hoard's: a change to tell every save at once.
-pub fn new_items(tally: &Tally, pickups: &Pickups, bosses: &[Boss], proven: &BTreeSet<u32>, hoard: &Hoard) -> bool {
-    listed(tally, &items(tally, pickups, bosses, proven).0, Kind::Item) != hoard.items().collect::<Vec<_>>()
+pub fn sure_entries(tally: &Tally, pickups: &Pickups, bosses: &[Boss], proven: &BTreeSet<u32>) -> Vec<Entry> {
+    listed(tally, &sure_items(tally, pickups, bosses, proven), Kind::Item)
 }
 
 /// The bytes that may be supplies: what the judge (supplies.rs) is asked about.

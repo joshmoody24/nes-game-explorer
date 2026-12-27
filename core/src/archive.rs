@@ -247,9 +247,8 @@ impl Archive {
     /// The latest of the saves that first brought one of save's items to its room; an item not known there came with since.
     fn first_with(&mut self, save: &Save, since: Id) -> Id {
         let Some(room) = save.place.room() else { return since };
-        let held = |entry: &Entry| self.hoard.position(entry.byte, entry.mask).map_or(0, |k| save.visit.held[k]);
-        let items: Vec<(u32, u8, u8)> = self.hoard.items().map(|entry| (entry.byte, entry.mask, held(&entry))).filter(|&(.., held)| held > 0).collect();
-        items.into_iter().map(|(byte, mask, held)| *self.brought.entry((byte, mask, held, room)).or_insert(since)).max().unwrap_or(Id(0))
+        let items = self.hoard.0.iter().zip(&save.visit.held).filter(|(entry, held)| entry.kind == Kind::Item && **held > 0);
+        items.map(|(entry, &held)| *self.brought.entry((entry.byte, entry.mask, held, room)).or_insert(since)).max().unwrap_or(Id(0))
     }
 
     /// A try from start ended.

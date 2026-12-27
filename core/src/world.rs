@@ -7,7 +7,7 @@ use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 
 use crate::archive::{Archive, Entrance, Save};
-use crate::counts::{learned, new_items, Held, Hoard, Pickups, Tally};
+use crate::counts::{learned, sure_entries, Entry, Held, Hoard, Pickups, Tally};
 use crate::dreams::{bosses, Boss, Dream, Known};
 use crate::goals::{self, Ends};
 use crate::lend::{Lending, Thing};
@@ -117,6 +117,10 @@ pub struct World {
     pub tally: Tally,
     pub pickups: Pickups,
     pub evidence: Evidence,
+    /// All that ever counted as items. Only a new one is worth learning anew at once: a byte at the limit of what an item may do drops out and comes back with
+    /// every other save (it once took half of a run).
+    #[serde(default)]
+    were_items: BTreeSet<Entry>,
     pub known: Known,
     pub dreams: Vec<Dream>,
     pub bosses: Vec<Boss>,
@@ -154,6 +158,7 @@ impl World {
             tally: Tally::new(origin),
             pickups: Pickups::new(clocks),
             evidence: Evidence::default(),
+            were_items: BTreeSet::new(),
             known: Known::default(),
             dreams: Vec::new(),
             bosses: Vec::new(),
@@ -179,7 +184,18 @@ impl World {
     pub fn learnt(&mut self, Learnt { tally, pickups, evidence, dreams, made }: Learnt) {
         (self.bosses, self.dreams) = (bosses(&dreams), dreams);
         (self.tally, self.pickups, self.evidence, self.made) = (tally, pickups, evidence, made);
-        self.archive.rehoard(self.worth_holding(&self.evidence), Vec::new());
+        self.count_by(self.worth_holding(&self.evidence), Vec::new());
+    }
+
+    fn count_by(&mut self, hoard: Hoard, held: Vec<Held>) {
+        self.were_items.extend(hoard.items());
+        self.archive.rehoard(hoard, held);
+    }
+
+    /// Whether something counts as an item that never did: each is new once.
+    fn has_new_item(&mut self) -> bool {
+        let items = sure_entries(&self.tally, &self.pickups, &self.bosses, &self.evidence.proven());
+        items.into_iter().filter(|&item| self.were_items.insert(item)).count() > 0
     }
 
     pub fn tried(&mut self, tried: Tried) {
@@ -198,7 +214,7 @@ impl World {
         self.archive.tried(tried.start, tried.came.first().copied(), tried.frames);
         if !tried.acquired.is_empty() || !tried.in_play.is_empty() {
             self.pickups.see(&tried.acquired, &tried.in_play);
-            self.learn_now |= new_items(&self.tally, &self.pickups, &self.bosses, &self.evidence.proven(), &self.archive.hoard);
+            self.learn_now |= self.has_new_item();
         }
         self.archive.trim(&self.bosses, tried.start);
     }
@@ -208,7 +224,7 @@ impl World {
         self.evidence = evidence;
         (self.learned_at, self.learn_now) = (self.frames, false);
         if let Some((hoard, held)) = anew {
-            self.archive.rehoard(hoard, held);
+            self.count_by(hoard, held);
         }
         if self.bosses.iter().any(|boss| self.is_refuted(boss.room, boss.health)) {
             self.name_bosses();
@@ -295,7 +311,7 @@ impl World {
                     }
                 }
             }
-            self.learn_now |= self.pickups.rose(before, now) && new_items(&self.tally, &self.pickups, &self.bosses, &self.evidence.proven(), &self.archive.hoard);
+            self.learn_now |= self.pickups.rose(before, now) && self.has_new_item();
         }
         if let (Some(Place::Scroll { room: from, health: Some((was, before)), .. }), Place::Scroll { room, health: Some((byte, now)), .. }) = (came_from, place) {
             if (from, was) == (room, byte) {
@@ -443,6 +459,32 @@ mod tests {
         assert!(!world.learn_now, "nobody holds it yet");
         saved(&mut world, SAVES + 1, cell(SAVES + 1), [0, 1]);
         assert!(world.learn_now);
+    }
+
+    #[test]
+    fn a_byte_at_the_limit_of_what_an_item_may_do_hurries_nobody_twice() {
+        let mut world = with_a_pickup();
+        let (mut came_and_went, mut hurried) = (0, 0);
+        for id in SAVES + 1..4 * SAVES {
+            let was = world.archive.hoard.items().count();
+            saved(&mut world, id, cell(id), [0, u8::from(was > 0 || id == SAVES + 1)]);
+            hurried += usize::from(world.learn_now);
+            let hoard = world.worth_holding(&Evidence::default());
+            came_and_went += usize::from(hoard.items().count() != was);
+            let held = vec![vec![0; hoard.0.len()]; world.archive.compared().len()];
+            world.judged(Evidence::default(), Some((hoard, held)));
+        }
+        assert!(came_and_went > 4, "{came_and_went}");
+        assert_eq!(hurried, 1);
+    }
+
+    #[test]
+    fn an_item_gone_again_before_anybody_looked_hurries_nobody_twice() {
+        let mut world = with_a_pickup();
+        saved(&mut world, SAVES + 1, cell(SAVES + 1), [0, 1]);
+        world.judged(Evidence::default(), None);
+        saved(&mut world, SAVES + 2, cell(SAVES + 2), [0, 1]);
+        assert!(!world.learn_now);
     }
 
     #[test]
