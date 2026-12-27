@@ -149,7 +149,7 @@ impl Asking<'_> {
             let open = |&byte: &usize| memory[byte] > 1 && !stack.contains(&byte) && !named.contains_key(&byte) && !given_up.contains(&byte);
             let mut low: Vec<usize> = falling.iter().copied().filter(open).collect();
             self.dice.shuffle(&mut low);
-            low.truncate(TOGETHER);
+            low.truncate(TOGETHER.min(low.len().div_ceil(2))); // never all: one that spoils a win when low would spoil every try
             let seed = self.dice.throw() as i64;
             self.alone(&state, &low.iter().map(|&byte| set_low(byte)).collect::<Vec<_>>(), seed, |asking, low, won| {
                 match asking.won_alone(low, &state, won)? {
