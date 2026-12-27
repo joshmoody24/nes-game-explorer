@@ -316,7 +316,7 @@ mod tests {
     use crate::counts::{Entry, Hoard, Kind};
     use crate::goals::dreamt;
     use crate::keep::Visit;
-    use crate::lend::{End, Lending, Thing};
+    use crate::lend::{End, Thing};
     use crate::place::Place;
     use crate::roads::To;
 
@@ -334,8 +334,8 @@ mod tests {
             world.rooms = [([0, 0], 0), ([1, 0], 1)].into_iter().collect();
             world.roads.tried(0, &Holding::default());
             world.roads.came(0, &Holding::default(), To::Room(1));
-            let ends = vec![End { room: [2, 0], took: vec![Thing { byte: 0, bits: 1, least: 1 }], without: None }];
-            (0..3).for_each(|_| dreamt(&mut world.ends, [1, 0], &ends, false));
+            let ends = vec![End { room: [2, 0], took: vec![Thing { byte: 0, bits: 1, least: 1 }], lacked: None }];
+            (0..3).for_each(|_| dreamt(&mut world.ends, [1, 0], &ends));
         }
         world
     }
@@ -385,7 +385,7 @@ mod tests {
     fn world_of_a_door() -> World {
         let mut world = world(true);
         world.ends.clear();
-        (0..3).for_each(|_| dreamt(&mut world.ends, [1, 0], &[End { room: [2, 0], took: vec![ITEM, FIVE], without: None }], false));
+        (0..3).for_each(|_| dreamt(&mut world.ends, [1, 0], &[End { room: [2, 0], took: vec![ITEM, FIVE], lacked: None }]));
         world
     }
 
@@ -426,8 +426,8 @@ mod tests {
     #[test]
     fn twice_as_dear_has_half_the_turns() {
         let mut world = world(true);
-        let ends = vec![End { room: [2, 0], took: vec![ITEM], without: None }];
-        world.lendings.push(Lending { room: [1, 0], looked: true, doubted: Vec::new(), left: Vec::new(), ends, frames: 1, seed: 0 });
+        let ends = vec![End { room: [2, 0], took: vec![ITEM], lacked: None }];
+        world.dreams.push(Dream { room: [1, 0], left: Vec::new(), ends, frames: 1, seed: 0, ..Dream::default() });
         (0..3).for_each(|_| world.roads.tried(1, &Holding::default()));
         world.archive.offer(Id(3), next_door(&world, 3, [0, 0, 0]));
         let parts = parts(&world, &mut choice(&world));
@@ -439,7 +439,7 @@ mod tests {
     fn world_to_fill_up_in(vain: usize, on_the_way: usize) -> World {
         let mut world = world(true);
         world.ends.clear();
-        (0..3).for_each(|_| dreamt(&mut world.ends, [1, 0], &[End { room: [2, 0], took: vec![Thing { least: 10, ..FIVE }], without: None }], false));
+        (0..3).for_each(|_| dreamt(&mut world.ends, [1, 0], &[End { room: [2, 0], took: vec![Thing { least: 10, ..FIVE }], lacked: None }]));
         world.gained.entry((2, 255)).or_default().insert([0, 0], 1);
         let full = Holding::new([((2, 255), 255)]);
         (0..on_the_way).for_each(|_| { world.roads.tried(0, &full); world.roads.came(0, &Holding::default(), To::Won(2, 255)); });

@@ -1,6 +1,5 @@
 //! The explorer: it plays a game from power-on by itself (run.rs) and keeps what it knows in one file (file.rs).
 pub mod archive;
-pub mod both;
 pub mod choice;
 pub mod clip;
 pub mod compare;

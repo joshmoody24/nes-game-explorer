@@ -68,7 +68,8 @@ impl Stored {
             the file's FORMAT (some other number: from before Dec 27, 2026, when a run was a log)"
         );
         let mut reader = rmp_serde::Deserializer::new(BufReader::new(zstd::Decoder::new(file)?));
-        let stored = Stored::deserialize(&mut reader).context("the file is damaged")?;
+        let mut stored = Stored::deserialize(&mut reader).context("the file is damaged")?;
+        stored.world.take_lendings();
         let left = reader.into_inner().read_to_end(&mut Vec::new()).context("the file is damaged")?;
         ensure!(left == 0, "the file is damaged: it goes on after its end");
         Ok(stored)
@@ -182,7 +183,7 @@ mod tests {
     use crate::archive::Save;
     use crate::counts::{Entry, Hoard, Kind, Pickups, Tally};
     use crate::dreams::{Dream, Found, Move};
-    use crate::lend::{End, Lending, Thing};
+    use crate::lend::{End, Thing};
     use crate::packed::Packer;
     use crate::place::{Place, Point};
     use crate::play::Find;
@@ -216,7 +217,7 @@ mod tests {
         world.found(&first, vec![3], inside.clone(), &Memories { before: vec![0, 0, 9, 0], now: vec![1, 2, 8, 0] });
         world.found(&inside, vec![4], save(Id(2), 0, 7, vec![1, 0]), &Memories { before: vec![1, 2, 8, 0], now: vec![1, 0, 7, 0] });
         let thing = Thing { byte: 0, bits: 1, least: 1 };
-        world.lent(vec![Lending { room: [1, 0], looked: true, doubted: vec![thing], left: vec![(3, 4, 4)], frames: 61, seed: 5, ends: vec![End { room: [7, 7], took: vec![thing], without: Some(thing) }] }]);
+        world.lent(vec![Dream { room: [1, 0], looked: true, doubted: vec![thing], left: vec![(3, 4, 4)], frames: 61, seed: 5, ends: vec![End { room: [7, 7], took: vec![thing], without: Some(thing) }] }]);
         world.dreamt(vec![dream]);
         world.forget_the_dead();
         (began, world)

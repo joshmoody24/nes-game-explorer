@@ -342,7 +342,7 @@ fn is_told_in_full(run: &Path, world: &World) {
     let of = |told: &dyn Fn(&Entry) -> usize| entries.iter().map(|(_, entry)| told(entry)).sum::<usize>();
     assert_eq!(of(&|entry| usize::from(matches!(entry, Entry::Tried { aim: Some(_), .. }))) as u64, world.tries_for_goals);
     assert_eq!(of(&|entry| if let Entry::Dreamt(dreams) = entry { dreams.len() } else { 0 }), world.dreams.len());
-    assert_eq!(of(&|entry| if let Entry::Lent(lendings) = entry { lendings.len() } else { 0 }), world.lendings.len());
+    assert_eq!(of(&|entry| if let Entry::Lent(lendings) = entry { lendings.len() } else { 0 }), world.dreams.len());
 }
 
 #[test]
@@ -734,7 +734,7 @@ fn goals_are_a_setting_of_the_run_whoever_goes_on_with_it() {
         let path = run_by(&format!("goals-{goals}"), &settings.to_string());
         go_on(&path, &game(), &limits(1_000_000, 4)).unwrap();
         let world = go_on(&path, &game(), &limits(6_000_000, 4)).unwrap(); // enough for each way of dreaming to have had its turn
-        assert_eq!(!world.lendings.is_empty(), goals);
+        assert_eq!(!world.dreams.is_empty(), goals);
         assert_eq!(world.dreams.iter().any(|dream| dream.both), goals);
         assert!(goals || world.ends.is_empty() && world.tries_for_goals == 0);
         std::fs::remove_file(path).unwrap();
@@ -748,7 +748,7 @@ fn goals_go_on_over_every_write_of_the_file() {
     go_on(&path, &game(), &limits(1_000_000, 4)).unwrap();
     let (began, mut world) = read(&path, &game()).unwrap();
     let room = world.archive.saves().find_map(|(_, save)| save.place.room()).unwrap();
-    let dream = Lending { room, looked: false, doubted: Vec::new(), left: Vec::new(), ends: vec![End { room: [1 << 40, 0], took: Vec::new(), without: None }], frames: 0, seed: 0 };
+    let dream = Dream { room, left: Vec::new(), ends: vec![End { room: [1 << 40, 0], took: Vec::new(), lacked: None }], frames: 0, seed: 0, ..Dream::default() };
     world.lent(vec![dream; 9]);
     std::fs::remove_file(&with_an_end).unwrap();
     file::begin(&with_an_end, &began, &world).unwrap();
@@ -763,7 +763,7 @@ fn each_way_of_dreaming_gets_a_third_of_the_frames() {
     let path = new_run("thirds");
     let world = go_on(&path, &game(), &limits(12_000_000, 4)).unwrap();
     let dreamt = |both| world.dreams.iter().filter(|dream| dream.both == both).map(|dream| dream.frames).sum::<u64>();
-    let spent = [world.lendings.iter().map(|lending| lending.frames).sum(), dreamt(false), dreamt(true)];
+    let spent = [world.dreams.iter().map(|lending| lending.frames).sum(), dreamt(false), dreamt(true)];
     assert!(spent.iter().sum::<u64>() == world.dreamt && world.dreamt > 6 * A_PIECE, "{spent:?}");
     assert!(spent.iter().max().unwrap() - spent.iter().min().unwrap() <= 2 * A_PIECE, "{spent:?}");
     std::fs::remove_file(path).unwrap();

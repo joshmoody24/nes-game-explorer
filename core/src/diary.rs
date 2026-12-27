@@ -11,7 +11,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::dreams::Dream;
 use crate::goals::Aim;
-use crate::lend::Lending;
 use crate::lines::{Id, Leg, Lines};
 use crate::place::{Place, Point};
 use crate::play::Way;
@@ -24,8 +23,8 @@ const LEVEL: i32 = 9; // of zstd
 pub enum Entry {
     /// came: as in world.rs's Tried. presses: those that led to its saves
     Tried { start: Id, way: Way, aim: Option<Aim>, frames: u64, came: Vec<Point>, presses: Vec<u8>, saves: Vec<Made> },
+    #[serde(alias = "Lent")] // when there was more than one way of dreaming
     Dreamt(Vec<Dream>),
-    Lent(Vec<Lending>),
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -41,7 +40,6 @@ impl Entry {
         match self {
             Entry::Tried { frames, .. } => *frames,
             Entry::Dreamt(dreams) => dreams.iter().map(|dream| dream.frames).sum(),
-            Entry::Lent(lendings) => lendings.iter().map(|lending| lending.frames).sum(),
         }
     }
 
@@ -50,7 +48,6 @@ impl Entry {
         match self {
             Entry::Tried { came, .. } => came.contains(&room),
             Entry::Dreamt(dreams) => dreams.iter().any(|dream| dream.room == room),
-            Entry::Lent(lendings) => lendings.iter().any(|lending| lending.room == room),
         }
     }
 

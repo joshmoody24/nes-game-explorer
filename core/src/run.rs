@@ -13,17 +13,15 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
 use crate::archive::Save;
-use crate::both;
 use crate::choice::Choice;
 use crate::console::Console;
 use crate::counts::{candidates, Held, Hoard, Kind};
 use crate::diary::{self, Diary, Entry, Made};
 use crate::dice::Dice;
-use crate::dreams::{self, Dream, A_PIECE};
+use crate::dreams::{self, AN_ASKING};
 use crate::goals::{self, Aim};
 use crate::file::{self, Began, Stored};
 use crate::game::enter;
-use crate::lend::{self, Lending, A_LOOK};
 use crate::lines::Id;
 use crate::packed::{Packed, Packer};
 use crate::place::{sprite_look, Place, Point};
@@ -35,7 +33,6 @@ use crate::world::{Beginning, Learnt, Memories, Tried, World};
 
 const CLOCK_FRAMES: u32 = 80_000; // left alone this long, a play clock's bytes show themselves
 const FAR: usize = 1 << 24; // px between starts of which nobody knows how they lie to each other
-const LENT_TO: usize = 64; // of a room's saves, one a try
 const DREAMS: u64 = 2; // so many frames played pay for one dreamt
 
 /// What a run goes by all its life; its file holds them.
@@ -203,9 +200,8 @@ impl Run {
         let bosses: Vec<String> = bosses.iter().map(|boss| format!("{},{}: {}", boss.room[0], boss.room[1], boss.health)).collect();
         let choice = self.choice.lock().expect("a thread died");
         let goals = goals::told(&self.world, &choice.lost);
-        let [lent, numbers, both] = spent(&self.world).map(|frames| frames as f64 / 1e6);
         format!(
-            "{:.0} s, {:.2}M frames ({:.0}K a second), {:.2}M dreamt ({lent:.2} lending, {numbers:.2} numbers, {both:.2} both), {tries} tries, {tries_for_goals} toward goals, {made} saves made, {} live awake, {} asleep, {} places, {} rooms, {held} items held, {held_awake} of them by who is awake, items {items:?}, supplies {supplies:?}, {} unsure, {} bosses named {bosses:?} on {} of the places, goals {goals:?}, {:.1} s spent on who goes, file {:.1} MB",
+            "{:.0} s, {:.2}M frames ({:.0}K a second), {:.2}M dreamt, {tries} tries, {tries_for_goals} toward goals, {made} saves made, {} live awake, {} asleep, {} places, {} rooms, {held} items held, {held_awake} of them by who is awake, items {items:?}, supplies {supplies:?}, {} unsure, {} bosses named {bosses:?} on {} of the places, goals {goals:?}, {:.1} s spent on who goes, file {:.1} MB",
             self.began.elapsed().as_secs_f64(),
             *frames as f64 / 1e6,
             (frames - self.at_first) as f64 / 1e3 / self.began.elapsed().as_secs_f64(),
@@ -436,63 +432,12 @@ fn to_dream(world: &World) -> u64 {
     ((world.frames - world.dreamt) / DREAMS).saturating_sub(world.dreamt)
 }
 
-/// Some of the saves in each room, by dice.
+/// The saves in each room, in an order by dice.
 fn by_room(world: &World, dice: &mut Dice) -> BTreeMap<Point, Vec<Id>> {
     let mut rooms: BTreeMap<Point, Vec<Id>> = BTreeMap::new();
     world.archive.saves().for_each(|(id, save)| if let Some(room) = save.place.room() { rooms.entry(room).or_default().push(id) });
-    for saves in rooms.values_mut() {
-        dice.shuffle(saves);
-        saves.truncate(LENT_TO);
-    }
+    rooms.values_mut().for_each(|saves| dice.shuffle(saves));
     rooms
-}
-
-/// What a room is asked in throwaway copies.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Question {
-    /// What she would do that the run never saw if she held more (lend.rs); looks: only a few tries
-    Lent { looks: bool },
-    /// What would change for good if some number's move went on (dreams.rs)
-    Number,
-    /// The two in one (both.rs)
-    Both,
-}
-
-/// Frames spent by each question, in the order of Question.
-fn spent(world: &World) -> [u64; 3] {
-    let dreams = |both| world.dreams.iter().filter(|dream| dream.both == both).map(|dream| dream.frames).sum();
-    [world.lendings.iter().map(|lending| lending.frames).sum(), dreams(false), dreams(true)]
-}
-
-/// Which rooms to ask what for so many frames. The question on which the fewest frames were spent is next, so that in the end the run itself tells which finds
-/// most; each has its own rule for the room. Without goals nobody could go where lending leads.
-fn to_ask(world: &World, goals: bool, rooms: &[Point], frames: u64, dice: &mut Dice) -> Vec<(Point, Question)> {
-    let [spent_lending, spent_on_numbers, spent_both] = spent(world);
-    let dreams = |both, spent| {
-        let next = dreams::least_dreamt(rooms.to_vec(), world.dreams.iter().filter(|dream| dream.both == both), &world.archive.played);
-        let asked = next.into_iter().map(|room| (room, if both { Question::Both } else { Question::Number }, A_PIECE)).collect::<Vec<_>>();
-        (spent, asked.into_iter().peekable())
-    };
-    let lent = |spent| {
-        let next = goals::to_ask(world, rooms, frames).into_iter();
-        let asked = next.map(|(room, looks)| (room, Question::Lent { looks }, if looks { A_LOOK } else { A_PIECE })).collect::<Vec<_>>();
-        (spent, asked.into_iter().peekable())
-    };
-    let mut arms = if goals { vec![lent(spent_lending), dreams(false, spent_on_numbers), dreams(true, spent_both)] } else { vec![dreams(false, spent_on_numbers)] };
-    let (mut asked, mut left) = (Vec::new(), frames);
-    loop {
-        dice.shuffle(&mut arms); // who is first of those with as many
-        let waiting = arms.iter_mut().filter_map(|(spent, next)| next.peek().is_some().then_some((spent, next)));
-        let Some((spent, next)) = waiting.min_by_key(|(spent, _)| **spent) else { return asked };
-        let Some((room, question, price)) = next.next_if(|(_, _, price)| *price <= left) else { return asked };
-        (*spent, left) = (*spent + price, left - price);
-        asked.push((room, question));
-    }
-}
-
-enum Answer {
-    Lent(Lending),
-    Dreamt(Dream),
 }
 
 /// Asks as many rooms as play has paid for.
@@ -501,12 +446,11 @@ fn dream(pool: &Pool, rules: &Arc<Rules>, goals: bool, run: &Arc<RwLock<Run>>, d
         let world = &run.read().expect("a thread died").world;
         let saves = by_room(world, dice);
         let rooms: Vec<Point> = saves.keys().copied().collect();
-        let asked = to_ask(world, goals, &rooms, to_dream(world), dice);
-        let tasks: Vec<(Point, Question, Vec<Beginning>, i64)> = asked.into_iter().map(|(room, question)| {
-            // Every other one by the door: a boss they have killed is there again only for who comes in
-            let by_the_door = |k: usize| k % 2 == 1 && !matches!(question, Question::Lent { .. });
-            let origins = saves[&room].iter().enumerate().map(|(k, &id)| if by_the_door(k) { world.comes_in(id) } else { world.stands(id) }).collect::<Result<_>>()?;
-            Ok((room, question, origins, dice.throw() as i64))
+        let asked = goals::to_ask(world, &rooms, (to_dream(world) / AN_ASKING) as usize);
+        let tasks: Vec<(Point, Vec<Beginning>, i64)> = asked.into_iter().map(|room| {
+            // Every other one by the door: what they have killed is there again only for who comes in
+            let origins = saves[&room].iter().take(dreams::TRIES).enumerate().map(|(k, &id)| if k % 2 == 1 { world.comes_in(id) } else { world.stands(id) }).collect::<Result<_>>()?;
+            Ok((room, origins, dice.throw() as i64))
         }).collect::<Result<_>>()?;
         let stood_in: FxHashSet<Point> = rooms.into_iter().chain(world.rooms.keys().copied()).collect();
         (tasks, world.tally.lasting(), goals::to_lend(world), stood_in)
@@ -515,33 +459,16 @@ fn dream(pool: &Pool, rules: &Arc<Rules>, goals: bool, run: &Arc<RwLock<Run>>, d
         return Ok(());
     }
     let (rules, shared) = (rules.clone(), run.clone());
-    let answers = pool.map(tasks, move |player, &(room, question, ref saves, seed)| {
+    let mut dreams = pool.map(tasks, move |player, &(room, ref saves, seed)| {
         let origins = saves.iter().map(|save| player.origin(&rules, save)).collect::<Result<_>>()?;
-        let asked = dreams::Asked { room, origins };
         let world = &shared.read().expect("a thread died").world;
-        let learned = dreams::Learned { known: &world.known, lasting: &lasting, things: &things, bosses: &world.bosses };
-        let console = &mut player.console;
-        Ok(match question {
-            Question::Lent { looks } => Answer::Lent(lend::lend(console, &rules, &world.known, &stood_in, &things, &goals::doubted(world, room, &things), &asked, looks, A_PIECE, seed)),
-            Question::Number => Answer::Dreamt(dreams::ask(console, &rules, learned, &asked, A_PIECE, seed)),
-            Question::Both => Answer::Dreamt(both::ask(console, &rules, learned, &stood_in, &asked, A_PIECE, seed)),
-        })
+        let learned = dreams::Learned { known: &world.known, lasting: &lasting, things: &things, rooms: &stood_in };
+        Ok(dreams::ask(&mut player.console, &rules, learned, &dreams::Asked { room, origins }, seed))
     })?;
-    let (mut lendings, mut dreams) = (Vec::new(), Vec::new());
-    for answer in answers {
-        match answer {
-            Answer::Lent(lending) => lendings.push(lending),
-            Answer::Dreamt(dream) => dreams.push(dream),
-        }
+    if !goals {
+        dreams.iter_mut().for_each(|dream| dream.ends.clear()); // or she would go there
     }
     let mut run = run.write().expect("a thread died");
-    if !lendings.is_empty() {
-        run.world.lent(lendings.clone());
-        run.diary.note(Entry::Lent(lendings))?;
-    }
-    if dreams.is_empty() {
-        return Ok(());
-    }
     run.world.dreamt(dreams.clone());
     run.diary.note(Entry::Dreamt(dreams))
 }
@@ -549,30 +476,6 @@ fn dream(pool: &Pool, rules: &Arc<Rules>, goals: bool, run: &Arc<RwLock<Run>>, d
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// What is asked for so many frames, by who was asked before, in a world of two rooms where nothing was ever left.
-    fn asked(goals: bool, dreams: &[(Point, bool, u64)], frames: u64, seed: i64) -> Vec<(Point, Question)> {
-        let mut world = World::new(Vec::new(), &[], 1);
-        world.dreams = dreams.iter().map(|&(room, both, frames)| Dream { room, both, frames, ..Dream::default() }).collect();
-        world.archive.played.extend([([0, 0], 2), ([1, 0], 1)]);
-        to_ask(&world, goals, &[[0, 0], [1, 0]], frames, &mut Dice::new(&[seed]))
-    }
-
-    #[test]
-    fn who_had_the_fewest_frames_asks_next_and_ties_fall_by_dice() {
-        let first: Vec<Question> = (0..20).map(|seed| asked(true, &[], A_PIECE, seed)[0].1).collect();
-        assert!([Question::Lent { looks: true }, Question::Number, Question::Both].iter().all(|question| first.contains(question)), "{first:?}");
-        let behind = |both: bool| asked(true, &[([0, 0], !both, 9 * A_PIECE), ([1, 0], both, 1)], A_PIECE + 2 * A_LOOK, 1);
-        for (both, question) in [(true, Question::Both), (false, Question::Number)] {
-            assert_eq!(behind(both), [([0, 0], Question::Lent { looks: true }), ([0, 0], question), ([1, 0], Question::Lent { looks: true })]);
-        }
-    }
-
-    #[test]
-    fn each_question_has_its_own_turn_of_the_rooms_and_none_costs_more_than_is_paid() {
-        assert!(asked(false, &[], A_PIECE - 1, 1).is_empty());
-        assert_eq!(asked(false, &[([0, 0], false, 5), ([1, 0], true, 5)], 9 * A_PIECE, 1), [([1, 0], Question::Number), ([0, 0], Question::Number)], "without goals only this one");
-    }
 
     #[test]
     fn two_frames_played_pay_for_one_dreamt() {

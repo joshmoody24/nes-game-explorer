@@ -10,7 +10,7 @@ use crate::archive::{Archive, Entrance, Save};
 use crate::counts::{learned, sure_entries, Entry, Held, Hoard, Pickups, Tally};
 use crate::dreams::{bosses, surely_more, Boss, Dream, Known, Move};
 use crate::goals::{self, Ends};
-use crate::lend::{End, Lending, Thing};
+use crate::lend::{End, Thing};
 use crate::lines::{Id, Lines};
 use crate::packed::{in_order, Packed};
 use crate::place::{Place, Point};
@@ -125,8 +125,10 @@ pub struct World {
     were_items: BTreeSet<Entry>,
     pub known: Known,
     pub dreams: Vec<Dream>,
+    /// What files hold from before there was one way of dreaming (take_lendings)
+    #[serde(default, skip_serializing)]
+    lendings: Vec<Dream>,
     pub bosses: Vec<Boss>,
-    pub lendings: Vec<Lending>,
     pub ends: Ends,
     /// By every try, whether or not a save was kept where it came to or of what it won: where the crowd has long been, nothing new is
     pub roads: Roads,
@@ -233,21 +235,16 @@ impl World {
     }
 
     pub fn dreamt(&mut self, dreams: Vec<Dream>) {
-        self.count_dreamt(dreams.iter().map(|dream| dream.frames).sum());
-        dreams.iter().for_each(|dream| goals::dreamt(&mut self.ends, dream.room, &dream.ends, false));
+        let frames: u64 = dreams.iter().map(|dream| dream.frames).sum();
+        (self.frames, self.dreamt) = (self.frames + frames, self.dreamt + frames);
+        dreams.iter().for_each(|dream| goals::dreamt(&mut self.ends, dream.room, &dream.ends));
         self.dreams.extend(dreams);
         self.name_bosses();
     }
 
-    pub fn lent(&mut self, lendings: Vec<Lending>) {
-        self.count_dreamt(lendings.iter().map(|lending| lending.frames).sum());
-        lendings.iter().for_each(|lending| goals::dreamt(&mut self.ends, lending.room, &lending.ends, !lending.doubted.is_empty()));
-        self.lendings.extend(lendings);
-    }
-
-    fn count_dreamt(&mut self, frames: u64) {
-        self.frames += frames;
-        self.dreamt += frames;
+    /// Of a file just read
+    pub fn take_lendings(&mut self) {
+        self.dreams.append(&mut self.lendings);
     }
 
     fn name_bosses(&mut self) {
@@ -390,25 +387,18 @@ impl World {
     /// A copy of as much of it as goals::going looks at.
     pub fn for_who_goes(&self) -> World {
         let World { archive, bosses, ends, roads, gained, rooms, frames, dreamt, tries, .. } = self;
-        let lendings = self.lendings.iter().map(|lending| Lending { ends: lending.ends.clone(), doubted: Vec::new(), left: Vec::new(), ..*lending }).collect();
-        let dreams = self.dreams.iter().filter(|dream| dream.both).map(|Dream { room, frames, ends, .. }| Dream { room: *room, both: true, frames: *frames, ends: ends.clone(), ..Dream::default() }).collect();
+        let dreams = self.dreams.iter().map(|Dream { room, frames, ends, .. }| Dream { room: *room, frames: *frames, ends: ends.clone(), ..Dream::default() }).collect();
         let (archive, bosses, ends, roads) = (archive.clone(), bosses.clone(), ends.clone(), roads.clone());
-        World { archive, bosses, ends, roads, gained: gained.clone(), rooms: rooms.clone(), lendings, dreams, frames: *frames, dreamt: *dreamt, tries: *tries, ..World::new(Vec::new(), &[], 0) }
+        World { archive, bosses, ends, roads, gained: gained.clone(), rooms: rooms.clone(), dreams, frames: *frames, dreamt: *dreamt, tries: *tries, ..World::new(Vec::new(), &[], 0) }
     }
 
-    /// Of each asking there that lent things, its frames and the ends it came to. Once somebody stands in the end nobody is told of coming there: then those
-    /// up to the last who came. Both ways of asking have as many frames at any time (run.rs), so the frames spent on each tell which came first.
+    /// Of each asking there its frames and the ends it came to. Once somebody stands in the end nobody is told of coming there: then those up to the last who came.
     pub fn asked_for(&self, end: Point, room: Point) -> Vec<(u64, &[End])> {
-        let lent = self.lendings.iter().map(|lending| (lending.room, lending.frames, &lending.ends[..])).collect();
-        let both = self.dreams.iter().filter(|dream| dream.both).map(|dream| (dream.room, dream.frames, &dream.ends[..])).collect();
-        let mut askings: Vec<(u64, u64, &[End])> = [lent, both].into_iter().flat_map(|askings: Vec<(Point, u64, &[End])>| {
-            let mut spent = 0;
-            askings.into_iter().map(move |(of, frames, ends)| { spent += frames; (of, (spent, frames, ends)) })
-        }).filter(|(of, _)| *of == room).map(|(_, asking)| asking).collect();
-        askings.sort_by_key(|(spent, ..)| *spent);
-        let last = askings.iter().rposition(|(.., ends)| ends.iter().any(|came| came.room == end));
-        let told = if self.rooms.contains_key(&end) { last.map_or(0, |last| last + 1) } else { askings.len() };
-        askings.into_iter().take(told).map(|(_, frames, ends)| (frames, ends)).collect()
+        let mut askings: Vec<(u64, &[End])> = self.dreams.iter().filter(|dream| dream.room == room).map(|dream| (dream.frames, &dream.ends[..])).collect();
+        if self.rooms.contains_key(&end) {
+            askings.truncate(askings.iter().rposition(|(_, ends)| ends.iter().any(|came| came.room == end)).map_or(0, |last| last + 1));
+        }
+        askings
     }
 
     /// The rooms where it is won, and how much of it was: where kept saves gained it, and none yet in the room of a boss who dies of it only in dreams.
