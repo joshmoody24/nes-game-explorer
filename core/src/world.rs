@@ -1,6 +1,6 @@
 //! All a run knows, as its log's records tell it: a live run and one that goes on from its file take in the same records by the same function.
 #![forbid(unsafe_code)]
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use anyhow::{ensure, Context, Result};
 use rustc_hash::FxHashMap;
@@ -13,7 +13,7 @@ use crate::lend::{Lending, Thing};
 use crate::keep::Visit;
 use crate::log::{Arrival, Id, Learnt, Record, SaveRecord};
 use crate::place::{Place, Point};
-use crate::roads::Roads;
+use crate::roads::{Holding, Roads, To};
 use crate::supplies::Evidence;
 
 const LEARN_EVERY: u64 = 1_000_000; // frames between looks at what is worth holding, at least
@@ -64,6 +64,8 @@ pub struct World {
     pub roads: Roads,
     /// By byte and mask: how much of it kept saves gained on the way from the save they came from, and in which room they then stood
     pub gained: FxHashMap<(u32, u8), BTreeMap<Point, u64>>,
+    /// The last try: the room where it began, what it held, and what its saves won. Their records follow its own
+    trying: Option<(u32, Holding, BTreeSet<To>)>,
     named: FxHashMap<(Point, usize), Named>,
     /// Every room a try came to, by its number in the file
     pub rooms: FxHashMap<Point, u32>,
@@ -92,6 +94,7 @@ impl World {
             ends: Ends::default(),
             roads: Roads::default(),
             gained: FxHashMap::default(),
+            trying: None,
             named: FxHashMap::default(),
             rooms: FxHashMap::default(),
             frames: 0,
@@ -207,6 +210,12 @@ impl World {
             for entry in self.archive.hoard.0.iter().filter(|entry| entry.read(&now) > entry.read(&before)) {
                 let units = if entry.is_amount() { entry.read(&now) - entry.read(&before) } else { 1 };
                 *self.gained.entry((entry.byte, entry.mask)).or_default().entry(room).or_default() += u64::from(units);
+                let Some((from, held, won)) = &mut self.trying else { continue };
+                for thing in goals::won(entry, entry.read(&now) & !entry.read(&before)) {
+                    if won.insert(thing) {
+                        self.roads.came(*from, held, thing);
+                    }
+                }
             }
             self.learn_now |= self.pickups.rose(&before, &now) && new_items(&self.tally, &self.pickups, &self.bosses, &self.evidence.proven(), &self.archive.hoard);
         }
@@ -220,10 +229,10 @@ impl World {
     }
 
     fn count_ways(&mut self, held: &[u8], came: &[Arrival]) {
-        let came: Vec<u32> = came.iter().map(|arrival| arrival.room).collect();
-        if let Some(&from) = came.first() {
-            self.roads.tried(from, came.iter().copied());
-            goals::tried(self, held, from, &came);
+        self.trying = came.first().map(|from| (from.room, goals::holding(&self.archive.hoard, &goals::kills(self), held), BTreeSet::new()));
+        if let Some((from, held, _)) = &self.trying {
+            self.roads.tried(*from, held);
+            came[1..].iter().for_each(|to| self.roads.came(*from, held, To::Room(to.room)));
         }
     }
 
@@ -260,6 +269,7 @@ impl World {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::counts::{Entry, Kind};
     use crate::log::Tried;
 
     fn named(readings: &[u8]) -> Named {
@@ -314,10 +324,10 @@ mod tests {
         let mut far = |new_rooms: Vec<Point>, came: &[u32]| {
             let came = came.iter().map(|&room| Arrival { room, levels: Vec::new() }).collect();
             world.take(Id(0), Record::Tried(crate::log::Tried { new_rooms, came, ..Default::default() }), None).unwrap();
-            [1, 2].map(|room| world.roads.tries_to(&[room], &Roads::default()).remove(&(room - 1)))
+            [1, 2].map(|room| world.roads.tries_to(&BTreeSet::from([(room, None)]), &Holding::default()).remove(&(room - 1)))
         };
         assert_eq!([far(vec![[0, 0]], &[0]), far(Vec::new(), &[])], [[None; 2]; 2]);
-        assert_eq!(far(vec![[1, 0], [2, 0]], &[0, 1, 2]), [Some(2), None], "nobody knows whether the second leads to the third");
+        assert_eq!(far(vec![[1, 0], [2, 0]], &[0, 1, 2]), [Some(3), None], "nobody knows whether the second leads to the third");
     }
 
     #[test]
@@ -327,6 +337,33 @@ mod tests {
         assert_eq!(world.archive.len(), SAVES as usize - 1, "who is lost isn't kept");
         saved(&mut world, SAVES + 2, cell(SAVES + 2), [0, 1]);
         assert!(!world.learn_now);
+    }
+
+    #[test]
+    fn what_a_trys_saves_won_is_told_once_of_that_try() {
+        let mut world = World::new(vec![0; 4], &[], 1000);
+        world.archive.rehoard(Hoard(vec![Entry { byte: 1, mask: 1, kind: Kind::Item }]), Vec::new());
+        let tried = |world: &mut World, room: u32| {
+            let came = vec![Arrival { room, levels: Vec::new() }];
+            world.take(Id(0), Record::Tried(Tried { held: vec![0], new_rooms: vec![[i64::from(room), 0]], came, ..Tried::default() }), None).unwrap();
+        };
+        let save = |world: &mut World, id: u64| {
+            let record = SaveRecord {
+                parent: Id(1), presses: Vec::new(), length: 1, place: Place::Scroll { room: [0, 0], cell: [id as i64, 0], health: None },
+                position: [0, 0], look: 0, held: vec![1], style: Vec::new(), state: Default::default(),
+            };
+            world.take(Id(id), Record::Save(record), Some(Memories { before: vec![0; 4], now: vec![0, 1, 0, 0] })).unwrap();
+        };
+        save(&mut world, 2);
+        tried(&mut world, 0);
+        [3, 4].into_iter().for_each(|id| save(&mut world, id));
+        tried(&mut world, 1);
+        let won = To::Won(1, 1);
+        assert_eq!(world.roads.won_from(won).collect::<Vec<_>>(), [0], "the first save came with no try, the second try kept none");
+        let tries = |world: &World| world.roads.tries_to(&BTreeSet::from([(0, Some(won))]), &Holding::default())[&0];
+        assert_eq!(tries(&world), 1);
+        tried(&mut world, 0);
+        assert_eq!(tries(&world), 2, "two tries, of which one won, though two of its saves show it: (2 + 2) / (1 + 1)");
     }
 
     #[test]
