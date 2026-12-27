@@ -27,7 +27,7 @@ pub struct Means {
 
 impl Means {
     pub fn of(takes: &[Thing], things: &BTreeSet<(usize, u8)>, hoard: &Hoard, held: &[u8]) -> Self {
-        Means { lacks: lacks(takes, &holds(takes, hoard, held)), holding: holding_by(level, hoard, |byte| things.range((byte, 0)..=(byte, 255)).next().is_some(), things, held).only(things) }
+        Means { lacks: lacks(takes, &holds(takes, hoard, held)), holding: holding(things, level, hoard, held) }
     }
 
     pub fn lacks_no_item(&self) -> bool {
@@ -129,6 +129,10 @@ fn ends(world: &World) -> impl Iterator<Item = (Point, Dreamt)> + '_ {
     world.ends.iter().map(move |(room, dreamt)| (*room, dreamt.of_today(&today)))
 }
 
+pub fn taken<'a>(ends: impl IntoIterator<Item = &'a End, IntoIter: 'a>) -> impl Iterator<Item = Win> + 'a {
+    ends.into_iter().flat_map(|end| &end.took).map(|thing| (thing.byte, thing.bits))
+}
+
 fn open_ends(world: &World) -> impl Iterator<Item = (Point, Dreamt)> + '_ {
     ends(world).filter(|(room, _)| !world.rooms.contains_key(room))
 }
@@ -154,7 +158,7 @@ fn value(hoard: &Hoard, held: &[u8], byte: usize) -> u8 {
 }
 
 /// The bits that a boss's death sets.
-pub fn kills(world: &World) -> BTreeSet<Win> {
+fn kills(world: &World) -> BTreeSet<Win> {
     let bits = |&(byte, bits, now): &(usize, u8, u8)| (0..8).map(|bit| 1 << bit).filter(move |bit| bits & now & bit != 0).map(move |bit| (byte, bit));
     let supplies: Vec<usize> = world.archive.hoard.of(Kind::Proven).map(|k| world.archive.hoard.0[k].byte as usize).collect();
     world.bosses.iter().flat_map(|boss| &boss.death).flat_map(bits).filter(|(byte, _)| !supplies.contains(byte)).collect()
@@ -167,17 +171,17 @@ fn what_counts(world: &World) -> BTreeSet<Win> {
     entries.map(|entry| (entry.byte as usize, entry.mask)).chain(kills(world)).collect()
 }
 
-/// What tells passages apart: items, kills, and supplies by their levels.
-pub fn holding(hoard: &Hoard, kills: &BTreeSet<Win>, held: &[u8]) -> Holding {
-    holding_by(level, hoard, |_| true, kills, held)
-}
-
-fn holding_by(measure: impl Fn(u8) -> u8, hoard: &Hoard, counts: impl Fn(usize) -> bool, kills: &BTreeSet<Win>, held: &[u8]) -> Holding {
-    let entries = || hoard.0.iter().zip(held).filter(|(entry, held)| **held > 0 && counts(entry.byte as usize)).map(|(entry, held)| (entry.byte as usize, entry, *held));
-    let items = entries().filter(|(_, entry, _)| entry.kind == Kind::Item).map(|(byte, entry, held)| ((byte, entry.mask), held));
-    let killed = entries().flat_map(|(byte, _, held)| (0..8).map(|bit| 1 << bit).filter(move |bit| held & bit != 0).map(move |bit| (byte, bit))).filter(|kill| kills.contains(kill));
-    let supplies = entries().filter(|(_, entry, _)| entry.kind == Kind::Proven).map(|(byte, _, held)| ((byte, 255), measure(held)));
-    Holding::new(items.chain(killed.map(|kill| (kill, kill.1))).chain(supplies))
+/// How much is held of each of these things, whatever its byte is taken for, an amount by this measure. Of a byte that the hoard doesn't tell of, nothing is said.
+pub fn holding(things: &BTreeSet<Win>, measure: impl Fn(u8) -> u8, hoard: &Hoard, held: &[u8]) -> Holding {
+    let mut told: BTreeMap<usize, (u8, u8)> = BTreeMap::new();
+    for (entry, held) in hoard.0.iter().zip(held).filter(|(entry, _)| things.range((entry.byte as usize, 0)..=(entry.byte as usize, 255)).next().is_some()) {
+        let (mask, value) = told.entry(entry.byte as usize).or_default();
+        (*mask, *value) = (*mask | entry.mask, *value | held);
+    }
+    Holding::new(things.iter().filter_map(|&(byte, bits)| {
+        let (mask, value) = *told.get(&byte)?;
+        (mask & bits == bits).then(|| ((byte, bits), if bits == 255 { measure(value) } else { value & bits }))
+    }))
 }
 
 /// What is won when an entry rises by these bits.
@@ -239,7 +243,7 @@ pub fn doubted(world: &World, room: Point, things: &[Thing]) -> Vec<Thing> {
     doubted.filter(|thing| things.contains(thing)).collect::<BTreeSet<_>>().into_iter().collect()
 }
 
-/// What tells passages apart: of what counts today (by nothing else is a try told apart, World::tried) the items and kills that most dreams to some room took, and the amounts that matter for this end: those it takes, and those
+/// What tells passages apart: the items and kills that most dreams to some room took, and the amounts that matter for this end: those it takes, and those
 /// that most dreams took to come where an item for it is won. By all that saves hold hardly any two tries would compare (which doors she opened is held as well), and the ways
 /// would be too many to find.
 fn tell_apart(world: &World, takes: &[Thing]) -> BTreeSet<(usize, u8)> {
@@ -248,8 +252,9 @@ fn tell_apart(world: &World, takes: &[Thing]) -> BTreeSet<(usize, u8)> {
     let on_the_way = ends(world).filter(|(room, _)| world.rooms.get(room).is_some_and(|room| won.contains(room))).flat_map(|(_, dreamt)| taken(&dreamt));
     let amounts = on_the_way.chain(takes.iter().copied()).filter(Thing::is_amount);
     let items = ends(world).filter(|(_, dreamt)| dreamt.is_sure()).flat_map(|(_, dreamt)| taken(&dreamt)).filter(|thing| !thing.is_amount()).map(|thing| (thing.byte, thing.bits));
-    let today = what_counts(world);
-    amounts.map(|thing| (thing.byte, thing.bits)).chain(items).filter(|thing| today.contains(thing)).collect()
+    let things = amounts.map(|thing| (thing.byte, thing.bits)).chain(items).collect();
+    let hoard = &world.archive.hoard;
+    holding(&things, level, hoard, &vec![0; hoard.0.len()]).things() // of what the hoard doesn't tell of no try can say anything
 }
 
 fn where_won(world: &World, thing: &Thing) -> BTreeSet<u32> {
@@ -356,7 +361,7 @@ fn crowds(world: &World, doors: &[Door], takes: &[Thing], things: &BTreeSet<(usi
     kinds.sort_by_key(|alike| alike.means.lacks.len());
     let (mut crowds, mut lost): (Vec<Crowd>, usize) = (Vec::new(), 0);
     for Alike { means, least, saves } in kinds {
-        let much = holding_by(|amount| amount, &world.archive.hoard, |_| true, things, &least);
+        let much = holding(things, |amount| amount, &world.archive.hoard, &least);
         let has_a_way = |crowd: &Crowd| crowd.fetches || crowd.means.lacks_no_item();
         let fetches = means.lacks_no_item() || !crowds.iter().any(|crowd| has_a_way(crowd) && crowd.means.lacks.len() < means.lacks.len() && crowd.means.lacks.is_subset(&means.lacks));
         let go_on: Vec<(Id, u32)> = saves.iter().filter(|(_, room)| means.goes_on(doors.iter().any(|door| door.room == *room))).copied().collect();
@@ -478,6 +483,14 @@ mod tests {
     const STATUES: Point = [1, 0];
     const BEHIND: Point = [9, 9];
 
+    fn all() -> BTreeSet<Win> {
+        BTreeSet::from([(0, 1), (0, 128), (1, 2), (2, 255)])
+    }
+
+    fn nothing() -> Holding {
+        Holding::new(all().into_iter().map(|thing| (thing, 0)))
+    }
+
     /// His kill is won in HIS_ROOM, hers in HER_ROOM; roads lead there and to the statues from START, where the saves stand, by number from 1.
     fn world(saves: &[[u8; 3]]) -> World {
         let mut world = World::new(vec![0; 3], &[], 100);
@@ -486,8 +499,9 @@ mod tests {
         world.archive.rehoard(Hoard(hoard), Vec::new());
         world.bosses = vec![Boss { room: HIS_ROOM, health: 9, death: vec![(0, 1, 1)] }, Boss { room: HER_ROOM, health: 9, death: vec![(1, 2, 2)] }];
         world.rooms = FxHashMap::from_iter([(START, 0), (STATUES, 1), (HIS_ROOM, 2), (HER_ROOM, 3)]);
-        world.roads.tried(0, &Holding::default());
-        [1, 2, 3].into_iter().for_each(|to| world.roads.came(0, &Holding::default(), To::Room(to)));
+        world.roads.things = all();
+        world.roads.tried(0, &nothing());
+        [1, 2, 3].into_iter().for_each(|to| world.roads.came(0, &nothing(), To::Room(to)));
         for (id, memory) in (1..).zip(saves) {
             let place = Place::Scroll { room: START, cell: [id as i64, 0], health: None };
             let visit = Visit { held: world.archive.hoard.held(memory), length: 1 };
@@ -518,8 +532,8 @@ mod tests {
     fn who_holds_all_goes_there_and_who_lacks_a_kill_where_it_is_won() {
         let mut world = world(&[]);
         dream(&mut world, &[HIS, HERS], 3);
-        world.roads.tried(1, &Holding::default());
-        world.roads.came(1, &Holding::default(), To::Won(0, 1));
+        world.roads.tried(1, &nothing());
+        world.roads.came(1, &nothing(), To::Won(0, 1));
         world.gained.entry((2, 255)).or_default().insert(START, 1);
         let doors = doors(&world, BEHIND, &world.ends[&BEHIND]);
         let steps = |lacked: &[Thing]| last_steps(&world, &doors, lacked, &lacked.iter().copied().collect(), !lacked.is_empty(), &Holding::default()).into_keys().collect::<Vec<_>>();
@@ -616,6 +630,26 @@ mod tests {
     }
 
     #[test]
+    fn a_bit_that_counts_as_part_of_an_amount_by_now_goes_on_telling_who_won_it() {
+        let mut world = world(&[[1, 0, 0]]);
+        dream(&mut world, &[HIS, HERS], 3);
+        world.archive.rehoard(Hoard([(0, 1, Kind::Item), (1, 255, Kind::Proven)].map(|(byte, mask, kind)| Entry { byte, mask, kind }).to_vec()), vec![vec![1, 0]]);
+        world.bosses.clear();
+        world.tried(Tried { held: vec![0, 0], came: vec![HER_ROOM], won: vec![0, 6], ..Tried::default() });
+        (0..1000).for_each(|_| world.roads.tried(3, &Holding::new([((0, 1), 1), ((0, 128), 0), ((1, 2), 2), ((2, 255), 0)])));
+        assert_eq!(goers(&world)[1], BTreeMap::from([(1, 2)]));
+    }
+
+    #[test]
+    fn a_kill_whose_byte_nobody_reads_any_more_tells_no_passages_apart() {
+        let mut world = world(&[]);
+        dream(&mut world, &[HIS, HERS], 3);
+        assert_eq!(tell_apart(&world, &[]), BTreeSet::from([(0, 1), (1, 2)]));
+        world.archive.rehoard(Hoard(vec![Entry { byte: 0, mask: 1, kind: Kind::Item }]), Vec::new());
+        assert_eq!(tell_apart(&world, &[]), BTreeSet::from([(0, 1)]));
+    }
+
+    #[test]
     fn who_lacks_an_item_that_dreams_took_somewhere_learns_nothing_from_those_who_had_it() {
         let mut world = world(&[[1, 0, 0], [129, 0, 0]]);
         dream(&mut world, &[HIS, HERS], 3);
@@ -660,7 +694,6 @@ mod tests {
         let without = Hoard(hoard.0.iter().map(|entry| Entry { kind: if entry.byte == 2 { Kind::Unsure } else { entry.kind }, ..*entry }).collect());
         world.archive.rehoard(without, vec![vec![1, 0, 0, 1]]);
         assert_eq!(ends_and_next_asked(&world), (0, (STATUES, false)));
-        assert!(!tell_apart(&world, &[amount]).contains(&(2, 255)));
         let mut again = world.clone();
         again.archive.rehoard(hoard, vec![vec![1, 0, 0, 1]]);
         assert_eq!(ends_and_next_asked(&again).0, 1, "it counts again");
@@ -687,7 +720,7 @@ mod tests {
         dream(&mut world, &[HIS], 3);
         world.lendings.iter_mut().for_each(|lending| lending.frames = 100);
         world.rooms.insert(BEHIND, 4);
-        world.roads.tried(1, &Holding::default());
+        world.roads.tried(1, &nothing());
         let beyond = vec![End { room: FAR, took: vec![HIS], without: None }; 3];
         dreamt(&mut world.ends, BEHIND, &beyond, false);
         world.lendings.push(Lending { room: BEHIND, ends: beyond, ..world.lendings[0].clone() });
@@ -726,7 +759,7 @@ mod tests {
             }
         }
         let far = |takes: &[Thing]| [1, 3, 9].map(|much| {
-            let holding = holding(&world.archive.hoard, &BTreeSet::new(), &world.archive.hoard.held(&[0, 0, much]));
+            let holding = holding(&BTreeSet::from([(2, 255)]), level, &world.archive.hoard, &world.archive.hoard.held(&[0, 0, much]));
             Ways::new(&world.roads, tell_apart(&world, takes), &Passages::new()).find(&LastSteps::from([((3, None), None)]), &holding)[&0]
         });
         let ([few, some, many], others) = (far(&[Thing { byte: 2, bits: 255, least: 4 }]), far(&[HIS, HERS]));
@@ -739,8 +772,8 @@ mod tests {
         let mut world = world_of(&[([1, 0, 0], START), ([1, 2, 0], HER_ROOM)]);
         assert_eq!(ids(goers(&world)), [vec![], vec![1]]);
         assert_eq!(going(&world, &|_| 1)[0].lost, 1);
-        world.roads.tried(3, &Holding::default());
-        world.roads.came(3, &Holding::default(), To::Room(0));
+        world.roads.tried(3, &nothing());
+        world.roads.came(3, &nothing(), To::Room(0));
         assert_eq!(ids(goers(&world)), [vec![2], vec![]]);
     }
 
@@ -883,12 +916,16 @@ mod tests {
     }
 
     #[test]
-    fn a_holding_is_of_items_kills_and_the_levels_of_proven_supplies() {
-        let entry = |(byte, (mask, kind))| Entry { byte, mask, kind };
-        let hoard = Hoard((0..).zip([(4, Kind::Item), (255, Kind::Proven), (255, Kind::Supply), (255, Kind::Unsure), (255, Kind::Proven)]).map(entry).collect());
-        let held = |held: &[u8]| holding(&hoard, &BTreeSet::from([(2, 1), (3, 2), (3, 8)]), held);
-        assert_eq!(held(&[4, 5, 9, 3, 0]), Holding::new([((0, 4), 4), ((1, 255), 3), ((2, 1), 1), ((3, 2), 2)]));
-        assert_eq!(held(&[0; 5]), Holding::default());
+    fn a_holding_says_how_much_of_each_thing_whatever_its_byte_is_taken_for_and_nothing_of_a_byte_nobody_reads() {
+        let things = BTreeSet::from([(0, 4), (1, 255), (2, 1), (3, 2), (3, 8), (4, 255)]);
+        let hoard = |kinds: [Kind; 3]| Hoard((0..).zip([(4, kinds[0]), (255, kinds[1]), (255, Kind::Supply), (255, kinds[2])]).map(|(byte, (mask, kind))| Entry { byte, mask, kind }).collect());
+        for kinds in [[Kind::Item, Kind::Proven, Kind::Unsure], [Kind::Unsure, Kind::Supply, Kind::Item]] {
+            let of = |held: &[u8]| holding(&things, level, &hoard(kinds), held);
+            assert_eq!(of(&[4, 5, 9, 3]), Holding::new([((0, 4), 4), ((1, 255), 3), ((2, 1), 1), ((3, 2), 2), ((3, 8), 0)]));
+            assert_eq!(of(&[0; 4]), Holding::new([((0, 4), 0), ((1, 255), 0), ((2, 1), 0), ((3, 2), 0), ((3, 8), 0)]));
+        }
+        let by_bits = Hoard([1, 4].map(|mask| Entry { byte: 0, mask, kind: Kind::Item }).to_vec());
+        assert_eq!(holding(&BTreeSet::from([(0, 1), (0, 2), (0, 4), (0, 255)]), level, &by_bits, &[1, 4]), Holding::new([((0, 1), 1), ((0, 4), 4)]), "its other bits nobody reads");
     }
 
     #[test]

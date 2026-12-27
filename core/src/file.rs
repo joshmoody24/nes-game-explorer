@@ -19,8 +19,11 @@ use crate::pool::Pool;
 use crate::world::World;
 
 /// Fields are written by name, so a later program goes on with this one's files after it dropped a field, or added one that says what it is where there was
-/// none (serde's default). Raise this when a field means something else than before, or holds another type: then no file from before can be read.
-pub const FORMAT: u32 = 22;
+/// none (serde's default). Raise this when a field means something else than before, or holds another type: then a file from before is refused, or put right as it is read.
+pub const FORMAT: u32 = 23;
+
+/// Until Dec 27, 2026: its tries were noted by what counted at the time (World::note_by_what_dreams_took).
+const BY_WHAT_COUNTED: u32 = 22;
 
 const LEVEL: i32 = 9; // of zstd
 
@@ -59,18 +62,19 @@ impl Stored {
     }
 
     fn of(mut file: File) -> Result<Self> {
-        let mut format = [0; 4];
-        file.read_exact(&mut format).context("no run can be read from the file")?;
-        let format = u32::from_le_bytes(format);
+        let format = format(&mut file)?;
         ensure!(
-            format == FORMAT,
+            [FORMAT, BY_WHAT_COUNTED].contains(&format),
             "the file's format is {format} and this program's is {FORMAT}; go on with the program that began it, or one whose core/src/file.rs has \
             the file's FORMAT (some other number: from before Dec 27, 2026, when a run was a log)"
         );
         let mut reader = rmp_serde::Deserializer::new(BufReader::new(zstd::Decoder::new(file)?));
-        let stored = Stored::deserialize(&mut reader).context("the file is damaged")?;
+        let mut stored = Stored::deserialize(&mut reader).context("the file is damaged")?;
         let left = reader.into_inner().read_to_end(&mut Vec::new()).context("the file is damaged")?;
         ensure!(left == 0, "the file is damaged: it goes on after its end");
+        if format == BY_WHAT_COUNTED {
+            stored.world.note_by_what_dreams_took();
+        }
         Ok(stored)
     }
 
@@ -107,6 +111,12 @@ impl Stored {
     pub fn sum(&self, id: Id) -> Option<u32> {
         self.world.states().zip(&self.sums).find(|((of, _), _)| *of == id).map(|(_, &sum)| sum)
     }
+}
+
+fn format(mut file: impl Read) -> Result<u32> {
+    let mut format = [0; 4];
+    file.read_exact(&mut format).context("no run can be read from the file")?;
+    Ok(u32::from_le_bytes(format))
 }
 
 /// Returns the file's size.
@@ -147,7 +157,11 @@ impl Held {
         ensure!(file.metadata()?.ino() == std::fs::metadata(path)?.ino(), other());
         let stored = Stored::read(path)?;
         let size = file.metadata()?.len();
-        Ok((Held { path: path.into(), began: stored.began.clone(), file, size }, stored))
+        let held = Held { path: path.into(), began: stored.began.clone(), file, size };
+        if format(&held.file)? != FORMAT {
+            held.set_aside(stored.world.frames)?; // the program that began it can't read what this one writes
+        }
+        Ok((held, stored))
     }
 
     /// Leaves the file as it is under another name when the next is written.
@@ -178,6 +192,7 @@ impl Held {
 
 #[cfg(test)]
 mod tests {
+    use crate::roads::Holding;
     use super::*;
     use crate::archive::Save;
     use crate::counts::{Entry, Hoard, Kind, Pickups, Tally};
@@ -228,7 +243,7 @@ mod tests {
         assert!(world.archive.len() == 3 && !world.archive.hoard.0.is_empty() && !world.gained.is_empty() && !world.ends.is_empty() && !world.bosses.is_empty());
         let mut sum = rustc_hash::FxHasher::default();
         std::hash::Hasher::write(&mut sum, &rmp_serde::to_vec_named(&(began, world)).unwrap());
-        assert_eq!(std::hash::Hasher::finish(&sum) as u32, 1384614526, "what a file holds changed: see what FORMAT says, and then put this number here");
+        assert_eq!(std::hash::Hasher::finish(&sum) as u32, 710272115, "what a file holds changed: see what FORMAT says, and then put this number here");
     }
 
     #[test]
@@ -248,6 +263,27 @@ mod tests {
         assert!(told(packed(&[&inside[..], &[0]].concat())).contains("goes on after its end"));
         assert!(told([&(FORMAT + 1).to_le_bytes(), &whole[4..]].concat()).contains(&format!("the file's format is {}", FORMAT + 1)));
         assert!(told(Vec::new()).contains("no run can be read"));
+    }
+
+    #[test]
+    fn a_file_from_when_tries_were_noted_by_what_counted_is_read_as_if_what_it_does_not_say_was_none() {
+        let (began, mut world) = stored();
+        world.roads.tried(0, &Holding::default());
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("a.run");
+        begin(&path, &began, &world).unwrap();
+        assert_eq!(Stored::read(&path).unwrap().world.roads, world.roads);
+        let bytes = [&BY_WHAT_COUNTED.to_le_bytes(), &std::fs::read(&path).unwrap()[4..]].concat();
+        std::fs::write(&path, &bytes).unwrap();
+        world.note_by_what_dreams_took();
+        let (mut held, read) = Held::open(&path).unwrap();
+        assert_eq!(read.world.roads, world.roads);
+        held.write(&read.world).unwrap();
+        drop(held);
+        drop(Held::open(&path).unwrap());
+        assert_eq!(Stored::read(&path).unwrap().world.roads, world.roads);
+        let beside: Vec<_> = std::fs::read_dir(folder.path()).unwrap().map(|entry| entry.unwrap().path()).filter(|entry| *entry != path).collect();
+        assert_eq!(beside.iter().map(|path| std::fs::read(path).unwrap()).collect::<Vec<_>>(), [bytes], "the program that began it can go on with it");
     }
 
     #[test]

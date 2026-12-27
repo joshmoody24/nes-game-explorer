@@ -226,13 +226,15 @@ impl Choice {
         let is_due = self.finding.is_none() && (world.tries * 100 >= self.toward_at * 101 || sure != self.sure);
         let began = Instant::now();
         if is_due {
-            let world = world.for_who_goes();
             (self.toward_at, self.sure) = (world.tries, sure.clone());
-            self.finding = Some(std::thread::spawn(move || {
-                let going = going(&world, &weights(&world.archive));
-                let lost = going.iter().map(|going| (going.end, going.lost)).collect();
-                (world.archive.newest(), lost, going.into_iter().map(Toward::of).filter(|toward| !toward.crowds.is_empty()).collect())
-            }));
+            self.finding = (!sure.is_empty()).then(|| {
+                let world = world.for_who_goes();
+                std::thread::spawn(move || {
+                    let going = going(&world, &weights(&world.archive));
+                    let lost = going.iter().map(|going| (going.end, going.lost)).collect();
+                    (world.archive.newest(), lost, going.into_iter().map(Toward::of).filter(|toward| !toward.crowds.is_empty()).collect())
+                })
+            });
         }
         let answer = self.finding.take_if(|finding| self.threads == 1 || finding.is_finished());
         let has_waited = is_due || answer.is_some();
@@ -243,6 +245,7 @@ impl Choice {
             self.let_join(world);
         }
         self.toward.retain(|toward| sure.contains(&toward.end));
+        self.lost.retain(|end, _| sure.contains(end));
         self.took += if has_waited { began.elapsed() } else { Duration::ZERO };
     }
 
@@ -320,6 +323,10 @@ mod tests {
     use crate::place::Place;
     use crate::roads::To;
 
+    fn holds(item: u8, amount: u8) -> Holding {
+        Holding::new([((0, 1), item), ((2, 255), amount)])
+    }
+
     /// One place's saves: more room for missiles but weak, awake; and strong with less room, asleep. Both can do what dreams did next door.
     fn world(has_goal: bool) -> World {
         let mut world = World::new(vec![0; 3], &[], 100);
@@ -332,8 +339,8 @@ mod tests {
         }
         if has_goal {
             world.rooms = [([0, 0], 0), ([1, 0], 1)].into_iter().collect();
-            world.roads.tried(0, &Holding::default());
-            world.roads.came(0, &Holding::default(), To::Room(1));
+            world.roads.tried(0, &holds(0, 0));
+            world.roads.came(0, &holds(0, 0), To::Room(1));
             let ends = vec![End { room: [2, 0], took: vec![Thing { byte: 0, bits: 1, least: 1 }], without: None }];
             (0..3).for_each(|_| dreamt(&mut world.ends, [1, 0], &ends, false));
         }
@@ -428,7 +435,7 @@ mod tests {
         let mut world = world(true);
         let ends = vec![End { room: [2, 0], took: vec![ITEM], without: None }];
         world.lendings.push(Lending { room: [1, 0], looked: true, doubted: Vec::new(), left: Vec::new(), ends, frames: 1, seed: 0 });
-        (0..3).for_each(|_| world.roads.tried(1, &Holding::default()));
+        (0..3).for_each(|_| world.roads.tried(1, &holds(0, 0)));
         world.archive.offer(Id(3), next_door(&world, 3, [0, 0, 0]));
         let parts = parts(&world, &mut choice(&world));
         assert_eq!([1, 3].map(|id| parts[&id].1.price), [2, 4], "vain tries without the item say nothing about who holds it");
@@ -442,8 +449,8 @@ mod tests {
         (0..3).for_each(|_| dreamt(&mut world.ends, [1, 0], &[End { room: [2, 0], took: vec![Thing { least: 10, ..FIVE }], without: None }], false));
         world.gained.entry((2, 255)).or_default().insert([0, 0], 1);
         let full = Holding::new([((2, 255), 255)]);
-        (0..on_the_way).for_each(|_| { world.roads.tried(0, &full); world.roads.came(0, &Holding::default(), To::Won(2, 255)); });
-        world.roads.came(0, &Holding::default(), To::Won(2, 255));
+        (0..on_the_way).for_each(|_| { world.roads.tried(0, &full); world.roads.came(0, &holds(0, 0), To::Won(2, 255)); });
+        world.roads.came(0, &holds(0, 0), To::Won(2, 255));
         (0..vain).for_each(|_| world.roads.tried(1, &full));
         world
     }
@@ -746,6 +753,27 @@ mod tests {
         goals(&world, &mut choice);
         found(&choice);
         assert_eq!(goals(&world, &mut choice), 0);
+    }
+
+    #[test]
+    fn nobody_is_looked_for_while_there_is_nowhere_to_go_and_at_once_when_there_is() {
+        let (mut world, mut choice) = (world(true), Choice::new(2));
+        let ends = std::mem::take(&mut world.ends);
+        for tries in [0, 1000] {
+            world.tries = tries;
+            choice.new_round(&world);
+            assert!(choice.finding.is_none());
+        }
+        for _ in 0..2 {
+            world.ends = ends.clone();
+            choice.new_round(&world);
+            assert!(choice.finding.is_some(), "nobody tried since");
+            while choice.finding.is_some() { choice.new_round(&world); }
+            assert_eq!(choice.toward.len(), 1);
+            world.ends.clear();
+            choice.new_round(&world);
+            assert!(choice.finding.is_none() && choice.toward.is_empty() && choice.lost.is_empty());
+        }
     }
 
     #[test]
