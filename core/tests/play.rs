@@ -22,7 +22,7 @@ fn a_run_that_is_there_refuses_what_it_was_not_begun_with() {
     let mut console = Console::open(&env("QUICKNES_CORE"), &env("TINY_ROM"), None).unwrap();
     for name in ["one", "other"] {
         console.hold(0, 1000);
-        starts::write(&folder.path().join(name), &[Start { name: name.into(), state: console.now().unwrap(), position: None, held: Vec::new() }]).unwrap();
+        starts::write(&folder.path().join(name), None, &[Start { name: name.into(), state: console.now().unwrap(), position: None, held: Vec::new(), length: 0 }]).unwrap();
     }
 
     let same = "--from one --odd-tries --saves 500";

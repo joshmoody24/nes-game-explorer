@@ -4,36 +4,63 @@ use rustc_hash::FxHashMap;
 
 use crate::archive::{Archive, Save};
 use crate::dice::Dice;
+use crate::goals::parties;
 use crate::log::Id;
+use crate::world::World;
 
 const REUSE: usize = 200; // choices by the same weights: at least this many, or a thousandth of the archive
 
+const TOWARD_GOALS: f64 = 0.5; // of the tries while there are goals: with run::DREAMS a third of the frames each for free play, goals and dreaming (Josh, Dec 25)
+
 #[derive(Default)]
 pub struct Choice {
+    crowd: Drawn,
+    left: usize,
+    /// Who goes toward a goal, by its room
+    toward: Vec<Drawn>,
+}
+
+#[derive(Default)]
+struct Drawn {
     ids: Vec<Id>,
     /// Running sums of the saves' weights
     cumulative: Vec<u64>,
-    left: usize,
+}
+
+impl Drawn {
+    fn of(saves: impl Iterator<Item = (Id, u64)>) -> Self {
+        let (ids, weights) = saves.unzip();
+        Drawn { ids, cumulative: cumulative(weights).collect() }
+    }
+
+    fn pick(&self, dice: &mut Dice) -> Id {
+        self.ids[dice.drawn(&self.cumulative)]
+    }
 }
 
 impl Choice {
-    pub fn pick(&mut self, archive: &Archive, dice: &mut Dice) -> Id {
+    /// And whether it goes toward a goal.
+    pub fn pick(&mut self, world: &World, dice: &mut Dice) -> (Id, bool) {
+        let archive = &world.archive;
         loop {
-            if self.left == 0 || archive.len() * 100 > self.ids.len() * 101 {
-                self.weigh(archive);
+            if self.left == 0 || archive.len() * 100 > self.crowd.ids.len() * 101 {
+                self.weigh(world);
             }
             self.left -= 1;
-            let id = self.ids[dice.drawn(&self.cumulative)];
-            if archive.get(id).is_some() {
-                return id;
+            let party = (!self.toward.is_empty() && dice.chance(TOWARD_GOALS)).then(|| &self.toward[dice.below(self.toward.len() as u64) as usize]);
+            let id = party.unwrap_or(&self.crowd).pick(dice);
+            if if party.is_some() { archive.find(id) } else { archive.get(id) }.is_some() {
+                return (id, party.is_some());
             }
             self.left = 0;
         }
     }
 
-    fn weigh(&mut self, archive: &Archive) {
-        (self.ids, self.cumulative) = archive.saves().map(|(id, _)| id).zip(cumulative(weights(archive))).unzip();
-        self.left = REUSE.max(self.ids.len() / 1000);
+    fn weigh(&mut self, world: &World) {
+        let weight = weights(&world.archive);
+        self.toward = parties(world, &weight).into_iter().map(|room| Drawn::of(room.into_iter())).collect();
+        self.crowd = Drawn::of(world.archive.saves().map(|(id, save)| (id, weight(save))));
+        self.left = REUSE.max(self.crowd.ids.len() / 1000);
     }
 }
 
@@ -41,20 +68,71 @@ fn cumulative(weights: Vec<u64>) -> impl Iterator<Item = u64> {
     weights.into_iter().scan(0, |sum, weight| { *sum += weight; Some(*sum) })
 }
 
-/// In the archive's order.
-pub fn weights(archive: &Archive) -> Vec<u64> {
+/// What a save's turns are by, awake or asleep: how the awake look and how old their ground is.
+pub fn weights(archive: &Archive) -> impl Fn(&Save) -> u64 + '_ {
     let mut looks: FxHashMap<i64, u64> = FxHashMap::default();
     archive.saves().for_each(|(_, save)| *looks.entry(save.look).or_default() += 1);
     let mut ages: Vec<Id> = archive.saves().map(|(_, save)| save.ground).collect();
     ages.sort_unstable();
-    let at_least_as_old = |save: &Save| ages.partition_point(|&ground| ground <= save.ground) as u64;
-    archive.saves().map(|(_, save)| {
-        let alike = archive.crowd(&save.place) as u64 * looks[&save.look];
+    let at_least_as_old = move |save: &Save| ages.partition_point(|&ground| ground <= save.ground) as u64;
+    move |save| {
+        let alike = archive.crowd(&save.place).max(1) as u64 * looks.get(&save.look).unwrap_or(&1);
         (rarely_tried(save.tries) * at_least_as_old(save) / alike).max(1)
-    }).collect()
+    }
 }
 
 /// 2^20 / sqrt(1 + tries), rounded down.
 fn rarely_tried(tries: u64) -> u64 {
     ((1u64 << 40) / (1 + tries)).isqrt()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use super::*;
+    use crate::counts::{Entry, Hoard, Kind};
+    use crate::goals::dreamt;
+    use crate::keep::Visit;
+    use crate::lend::{End, Lending, Thing};
+    use crate::place::Place;
+
+    /// One place's saves: more room for missiles but weak, awake; and strong with less room, asleep. Both can do what dreams did next door.
+    fn world(has_goal: bool) -> World {
+        let mut world = World::new(vec![0; 3], &[], 100);
+        let entry = |byte, mask, kind| Entry { byte, mask, kind };
+        world.archive.rehoard(Hoard(vec![entry(0, 1, Kind::Item), entry(1, 255, Kind::Item), entry(2, 255, Kind::Proven)]), Vec::new());
+        for (id, held) in (1..).zip([vec![1, 2, 1], vec![1, 1, 9]]) {
+            let place = Place::Scroll { room: [0, 0], cell: [0, 0], health: None };
+            let save = Save { place, visit: Visit { held, length: 1 }, parent: Id(0), position: [0, 0], look: id as i64, style: Vec::new(), at: 0, tries: 0, found: 0, ground: Id(id) };
+            world.archive.offer(Id(id), save);
+        }
+        if has_goal {
+            world.rooms = [([0, 0], 0), ([1, 0], 1)].into_iter().collect();
+            world.roads.tried(0, [0, 1]);
+            let ends = vec![End { room: [2, 0], took: vec![Thing { byte: 0, bits: 1, least: 1 }], without: None }];
+            (0..3).for_each(|_| dreamt(&mut world.ends, &Lending { room: [1, 0], looked: false, doubted: Vec::new(), left: false, ends: ends.clone(), frames: 0 }));
+        }
+        world
+    }
+
+    #[test]
+    fn only_a_goal_wakes_a_sleeper() {
+        let picked = |has_goal| {
+            let (world, mut choice, mut dice) = (world(has_goal), Choice::default(), Dice::new(&[1]));
+            (0..99).map(|_| choice.pick(&world, &mut dice)).map(|(id, for_a_goal)| (id.0, for_a_goal)).collect::<BTreeSet<_>>()
+        };
+        assert_eq!(picked(false), BTreeSet::from([(1, false)]));
+        assert_eq!(picked(true), BTreeSet::from([(1, false), (1, true), (2, true)]));
+    }
+
+    #[test]
+    fn who_fell_asleep_since_the_last_look_is_no_more_for_the_crowd() {
+        let (mut world, mut choice, mut dice) = (world(false), Choice::default(), Dice::new(&[1]));
+        choice.pick(&world, &mut dice);
+        let better = Save { visit: Visit { held: vec![1, 3, 0], length: 1 }, ..world.archive.get(Id(1)).unwrap().clone() };
+        world.archive.offer(Id(3), better);
+        assert!(world.archive.get(Id(1)).is_none() && world.archive.find(Id(1)).is_some());
+        assert_eq!(choice.pick(&world, &mut dice), (Id(3), false));
+    }
 }

@@ -10,8 +10,9 @@ use anyhow::{Context, Result};
 
 use crate::console::Console;
 use crate::dice::Dice;
+use crate::dreams::Origin;
 use crate::log::{Id, Packer, Reader};
-use crate::play::Experience;
+use crate::play::{Experience, Rules};
 
 /// What a thread has for as long as it lives.
 pub struct Player {
@@ -27,6 +28,27 @@ impl Player {
     /// A stored save's state.
     pub fn state(&mut self, log: &Reader, id: Id) -> Result<Vec<u8>> {
         self.packer.unpack(log, &log.save(id)?.state)
+    }
+
+    /// The save as the start of a dream.
+    pub fn stands(&mut self, log: &Reader, id: Id) -> Result<Origin> {
+        let save = log.save(id)?;
+        Ok(Origin { state: self.packer.unpack(log, &save.state)?, position: save.position, way_in: Vec::new() })
+    }
+
+    /// The save from which its line came into its room, and the buttons that led in; the save itself where the line began in the room.
+    pub fn comes_in(&mut self, log: &Reader, rules: &Rules, id: Id) -> Result<Origin> {
+        let mut inside = log.save(id)?;
+        let room = inside.place.room();
+        while inside.parent != Id(0) {
+            let parent = log.save(inside.parent)?;
+            if parent.place.room() != room {
+                let way_in = inside.presses.iter().map(|&press| rules.presses[usize::from(press)]).collect();
+                return Ok(Origin { state: self.packer.unpack(log, &parent.state)?, position: parent.position, way_in });
+            }
+            inside = parent;
+        }
+        self.stands(log, id)
     }
 }
 
