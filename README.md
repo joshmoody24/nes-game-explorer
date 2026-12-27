@@ -17,7 +17,7 @@ reads them.
     explorer play roms/metroid.nes m.run --from w.starts              begins it from saves of elsewhere (core/src/starts.rs)
     explorer show roms/metroid.nes m.run --names names/metroid.toml   how far it got, and the save that got there first
     explorer clip roms/metroid.nes m.run 81234 --to kraid.mp4         a video with sound of the way to a save
-    explorer bytes roms/metroid.nes m.run 268                         what some bytes held in every save it made, for a program to read
+    explorer bytes roms/metroid.nes m.run 268                         what some bytes held in every save it made, for a program to read (a big run: with --living)
     explorer diary m.run --room 12,40                                 every try that came to a room, and what was dreamt there
 
 A run is one file: what it knows, and the buttons to each living save, but no states, so `play` first plays all living saves again (a minute at most). It
