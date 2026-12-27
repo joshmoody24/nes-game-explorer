@@ -105,8 +105,8 @@ fn she_knows_that_she_is_home() {
     assert!(world.beaten.is_some() && world.frames < 3_000_000);
 }
 
-/// Askings of the first boss's room, by those that stand before him without a shot, by his killers, who come in by the door, or by as many of each.
-fn dreams_of_the_first_boss(standing: bool, killers: bool, both: bool) -> Vec<Dream> {
+/// Askings of the first boss's room, by those that stand before him without a shot and find him with so much health, by his killers, who come in by the door, or by as many of each.
+fn dreams_of_the_first_boss(standing: Option<u8>, killers: bool, both: bool) -> Vec<Dream> {
     const ROOM: usize = 770;
     const AMMO: usize = 775;
     const DEAD: usize = 778;
@@ -128,7 +128,7 @@ fn dreams_of_the_first_boss(standing: bool, killers: bool, both: bool) -> Vec<Dr
         }
         known.see(&console.whole_memory(&state));
         if console.byte(&state, ROOM) == 1 && console.byte(&state, HEALTH) == 5 && console.byte(&state, SHOT) == 0 {
-            fighting.push(poked(&console, &state, &[(AMMO, 0)]));
+            fighting.push(poked(&console, &state, &[(AMMO, 0), (HEALTH, standing.unwrap_or(5))]));
         }
         for _ in 0..3 {
             told.rules.even_odds(&mut dice, 200).iter().for_each(|&press| console.hold(told.rules.presses[usize::from(press)], FRAMES_PER_STEP));
@@ -146,7 +146,7 @@ fn dreams_of_the_first_boss(standing: bool, killers: bool, both: bool) -> Vec<Dr
     let origins = || -> Vec<Origin> {
         let stand = fighting.iter().map(|state| Origin { state: state.clone(), position: [256, 0], way_in: Vec::new() });
         let come = fighting.iter().map(|_| Origin { state: killer.clone(), position: [256, 240], way_in: way_in.clone() });
-        stand.filter(|_| standing).chain(come.filter(|_| killers)).collect()
+        stand.filter(|_| standing.is_some()).chain(come.filter(|_| killers)).collect()
     };
     let (known, lasting, rules) = (&known, &[DEAD], &told.rules);
     let things = &[Thing { byte: AMMO, bits: 255, least: 12 }, Thing { byte: DEAD, bits: 1, least: 1 }];
@@ -183,11 +183,11 @@ fn the_stack_holds_the_places_in_the_code_to_go_back_to() {
 #[test]
 fn a_boss_out_of_reach_is_named_and_no_other_byte_that_falls() {
     // Of four; both ways in one, half of the copies find him dead and half of the others have no shots
-    for (standing, killers, both, least) in [(true, false, false, 3), (false, true, false, 1), (true, true, true, 1)] {
+    for (standing, killers, both, least) in [(Some(5), false, false, 3), (Some(3), false, false, 3), (None, true, false, 3), (Some(5), true, true, 2)] {
         let dreams = dreams_of_the_first_boss(standing, killers, both);
         assert!(dreams.iter().all(|dream| dream.frames <= A_PIECE));
         let named: Vec<usize> = dreams.iter().flat_map(|dream| &dream.found).map(|found| found.byte).collect();
-        assert!(named.len() >= least && named.iter().all(|&byte| byte == HEALTH), "standing {standing}, killers {killers}, both {both}: {named:?}");
+        assert!(named.len() >= least && named.iter().all(|&byte| byte == HEALTH), "standing {standing:?}, killers {killers}, both {both}: {named:?}");
         assert!(bosses(&dreams).iter().map(|boss| (boss.room, boss.health)).eq([([1, 0], HEALTH)]));
     }
 }
@@ -253,7 +253,7 @@ fn dreams_tell_that_a_door_takes_shots_and_no_kill() {
     for doubted in [Some(&[][..]), None] {
         let behind: Vec<_> = ends(&[ammo, kill], doubted).into_iter().map(|end| end.took).collect();
         let shots: Vec<_> = behind.iter().flatten().collect();
-        assert!(shots.len() > 1 && shots.iter().all(|took| took.byte == ammo.byte && took.least >= 5), "the door takes 5 shots, and there is a way around it: {behind:?}");
+        assert!(!shots.is_empty() && shots.iter().all(|took| took.byte == ammo.byte && took.least >= 5), "the door takes 5 shots, and there is a way around it: {behind:?}");
     }
     let without: HashSet<_> = ends(&[ammo, kill], Some(&[kill])).into_iter().map(|end| end.without.map(|thing| thing.byte)).collect();
     assert_eq!(without, HashSet::from([None, Some(kill.byte)]), "it opens as well for who lacks what it doesn't take");

@@ -181,9 +181,9 @@ impl Run {
         let bosses: Vec<String> = bosses.iter().map(|boss| format!("{},{}:{}", boss.room[0], boss.room[1], boss.health)).collect();
         let choice = self.choice.lock().expect("a thread died");
         let goals = goals::told(&self.world, &choice.lost);
-        let [lent, low, both] = spent(&self.world).map(|frames| frames as f64 / 1e6);
+        let [lent, numbers, both] = spent(&self.world).map(|frames| frames as f64 / 1e6);
         format!(
-            "{:.0} s, {:.2}M frames ({:.0}K a second), {:.2}M dreamt ({lent:.2} lending, {low:.2} low, {both:.2} both), {tries} tries, {tries_for_goals} toward goals, {made} saves made, {} live awake, {} asleep, {} places, {} rooms, {held} items held, {held_awake} of them by who is awake, items {items:?}, supplies {supplies:?}, {} unsure, {} bosses named {bosses:?} on {} of the places, goals {goals:?}, {:.1} s spent on who goes, file {:.1} MB",
+            "{:.0} s, {:.2}M frames ({:.0}K a second), {:.2}M dreamt ({lent:.2} lending, {numbers:.2} numbers, {both:.2} both), {tries} tries, {tries_for_goals} toward goals, {made} saves made, {} live awake, {} asleep, {} places, {} rooms, {held} items held, {held_awake} of them by who is awake, items {items:?}, supplies {supplies:?}, {} unsure, {} bosses named {bosses:?} on {} of the places, goals {goals:?}, {:.1} s spent on who goes, file {:.1} MB",
             self.began.elapsed().as_secs_f64(),
             *frames as f64 / 1e6,
             (frames - self.at_first) as f64 / 1e3 / self.began.elapsed().as_secs_f64(),
@@ -430,8 +430,8 @@ fn by_room(world: &World, dice: &mut Dice) -> BTreeMap<Point, Vec<Id>> {
 enum Question {
     /// What she would do that the run never saw if she held more (lend.rs); looks: only a few tries
     Lent { looks: bool },
-    /// What would change for good if some number were low (dreams.rs)
-    Low,
+    /// What would change for good if some number's move went on (dreams.rs)
+    Number,
     /// The two in one (both.rs)
     Both,
 }
@@ -445,10 +445,10 @@ fn spent(world: &World) -> [u64; 3] {
 /// Which rooms to ask what for so many frames. The question on which the fewest frames were spent is next, so that in the end the run itself tells which finds
 /// most; each has its own rule for the room. Without goals nobody could go where lending leads.
 fn to_ask(world: &World, goals: bool, rooms: &[Point], frames: u64, dice: &mut Dice) -> Vec<(Point, Question)> {
-    let [spent_lending, spent_low, spent_both] = spent(world);
+    let [spent_lending, spent_on_numbers, spent_both] = spent(world);
     let dreams = |both, spent| {
         let next = dreams::least_dreamt(rooms.to_vec(), world.dreams.iter().filter(|dream| dream.both == both), &world.archive.played);
-        let asked = next.into_iter().map(|room| (room, if both { Question::Both } else { Question::Low }, A_PIECE)).collect::<Vec<_>>();
+        let asked = next.into_iter().map(|room| (room, if both { Question::Both } else { Question::Number }, A_PIECE)).collect::<Vec<_>>();
         (spent, asked.into_iter().peekable())
     };
     let lent = |spent| {
@@ -456,7 +456,7 @@ fn to_ask(world: &World, goals: bool, rooms: &[Point], frames: u64, dice: &mut D
         let asked = next.map(|(room, looks)| (room, Question::Lent { looks }, if looks { A_LOOK } else { A_PIECE })).collect::<Vec<_>>();
         (spent, asked.into_iter().peekable())
     };
-    let mut arms = if goals { vec![lent(spent_lending), dreams(false, spent_low), dreams(true, spent_both)] } else { vec![dreams(false, spent_low)] };
+    let mut arms = if goals { vec![lent(spent_lending), dreams(false, spent_on_numbers), dreams(true, spent_both)] } else { vec![dreams(false, spent_on_numbers)] };
     let (mut asked, mut left) = (Vec::new(), frames);
     loop {
         dice.shuffle(&mut arms); // who is first of those with as many
@@ -501,7 +501,7 @@ fn dream(pool: &Pool, rules: &Arc<Rules>, goals: bool, run: &Arc<RwLock<Run>>, d
         let console = &mut player.console;
         Ok(match question {
             Question::Lent { looks } => Answer::Lent(lend::lend(console, &rules, &world.known, &stood_in, &things, &goals::doubted(world, room, &things), &asked, looks, A_PIECE, seed)),
-            Question::Low => Answer::Dreamt(dreams::ask(console, &rules, learned, &asked, A_PIECE, seed)),
+            Question::Number => Answer::Dreamt(dreams::ask(console, &rules, learned, &asked, A_PIECE, seed)),
             Question::Both => Answer::Dreamt(both::ask(console, &rules, learned, &stood_in, &asked, A_PIECE, seed)),
         })
     })?;
@@ -539,9 +539,9 @@ mod tests {
     #[test]
     fn who_had_the_fewest_frames_asks_next_and_ties_fall_by_dice() {
         let first: Vec<Question> = (0..20).map(|seed| asked(true, &[], A_PIECE, seed)[0].1).collect();
-        assert!([Question::Lent { looks: true }, Question::Low, Question::Both].iter().all(|question| first.contains(question)), "{first:?}");
+        assert!([Question::Lent { looks: true }, Question::Number, Question::Both].iter().all(|question| first.contains(question)), "{first:?}");
         let behind = |both: bool| asked(true, &[([0, 0], !both, 9 * A_PIECE), ([1, 0], both, 1)], A_PIECE + 2 * A_LOOK, 1);
-        for (both, question) in [(true, Question::Both), (false, Question::Low)] {
+        for (both, question) in [(true, Question::Both), (false, Question::Number)] {
             assert_eq!(behind(both), [([0, 0], Question::Lent { looks: true }), ([0, 0], question), ([1, 0], Question::Lent { looks: true })]);
         }
     }
@@ -549,7 +549,7 @@ mod tests {
     #[test]
     fn each_question_has_its_own_turn_of_the_rooms_and_none_costs_more_than_is_paid() {
         assert!(asked(false, &[], A_PIECE - 1, 1).is_empty());
-        assert_eq!(asked(false, &[([0, 0], false, 5), ([1, 0], true, 5)], 9 * A_PIECE, 1), [([1, 0], Question::Low), ([0, 0], Question::Low)], "without goals only this one");
+        assert_eq!(asked(false, &[([0, 0], false, 5), ([1, 0], true, 5)], 9 * A_PIECE, 1), [([1, 0], Question::Number), ([0, 0], Question::Number)], "without goals only this one");
     }
 
     #[test]

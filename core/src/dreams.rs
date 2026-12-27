@@ -1,6 +1,6 @@
 //! Dreams: what if that which just happened to a number went on happening? Asked in throwaway copies of a room's saves: press random buttons, and of the
-//! numbers that moved take one. The step that moved it is played again on what it made of it, and so on, whichever way it goes. Where that step then does
-//! something else than it did, she plays on from there, and we see whether something in memory that never once changed in the whole run changes and
+//! numbers that moved take one. The step that moved it is played again on what it made of it, and so on, whichever way it goes. Where that step does
+//! something new after what it had done before, she plays on from there, and we see whether something in memory that never once changed in the whole run changes and
 //! stays: a boss at his last shot dies, a barrier hit often enough is gone. The number then becomes a level of the place (level), so that the crowd takes it
 //! further for real. Whether it is a boss at all is only a guess.
 //! Only what was found leaves this module, never a state.
@@ -95,9 +95,9 @@ pub struct Asked {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Dream {
     pub room: Point,
-    /// Whether things were lent and numbers set low in one asking (both.rs); the next two are empty otherwise
+    /// Whether things were lent and numbers asked about in one asking (both.rs); the next two are empty otherwise
     pub both: bool,
-    /// What it won with nothing set low
+    /// What it won with no number changed
     pub left: Vec<Mark>,
     pub ends: Vec<End>,
     pub found: Vec<Found>,
@@ -105,7 +105,7 @@ pub struct Dream {
     pub seed: i64,
 }
 
-/// A byte that wins by itself when set low.
+/// A byte that wins something if its move goes on.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Found {
     pub byte: usize,
@@ -221,14 +221,15 @@ struct Step<'a> {
 #[derive(Default)]
 pub(crate) struct Moves {
     pub named: BTreeMap<usize, Found>,
-    /// Frames spent on asking about each
-    spent: FxHashMap<Move, u64>,
+    asked: FxHashMap<Move, u32>,
     /// In how many tries each came
     seen: FxHashMap<Move, u32>,
+    /// Frames spent on asking
+    spent: u64,
 }
 
 impl Moves {
-    /// Asks about numbers that moved in the try, whoever had the fewest frames first, of those the ones that seldom move, for the others will come again, until asking has cost as much as all else. Never about a supply: she has the most of it.
+    /// Asks about numbers that moved in the try, whoever was asked least first, of those the ones that seldom move, for the others will come again, until asking has cost as much as all else. Never about a supply: she has the most of it.
     pub fn ask(&mut self, player: &mut Player, watched: &Watched, buttons: &[u16], things: &[Thing], dice: &mut Dice) -> Option<()> {
         let stack = player.console.stack(&watched.states[0].0);
         let is_supply = |byte: usize| things.iter().any(|thing| thing.is_amount() && thing.byte == byte);
@@ -236,16 +237,18 @@ impl Moves {
         moved.retain(|((byte, _), _)| !stack.contains(byte) && !is_supply(*byte) && !self.named.contains_key(byte));
         dice.shuffle(&mut moved);
         moved.iter().for_each(|(way, _)| *self.seen.entry(*way).or_default() += 1);
-        moved.sort_by_key(|(way, _)| (self.spent.get(way).copied(), self.seen[way]));
+        moved.sort_by_key(|(way, _)| (self.asked.get(way).copied(), self.seen[way]));
         for (way, steps) in moved {
-            if 2 * self.spent.values().sum::<u64>() >= player.frames {
+            if 2 * self.spent >= player.frames {
                 break;
             }
             let step = steps[dice.below(steps.len() as u64) as usize];
             let before = player.frames;
-            let found = player.goes_on(&Step { try_from: &watched.states[0].0, try_length: buttons.len() as u32, before: &watched.states[step].0, button: buttons[step] }, way.0, dice)?;
-            *self.spent.entry(way).or_default() += player.frames - before;
-            self.named.extend(found.map(|found| (way.0, found)));
+            *self.asked.entry(way).or_default() += 1;
+            if let Some(found) = player.goes_on(&Step { try_from: &watched.states[0].0, try_length: buttons.len() as u32, before: &watched.states[step].0, button: buttons[step] }, way.0, dice)? {
+                self.named.insert(way.0, found);
+            }
+            self.spent += player.frames - before;
         }
         Some(())
     }
@@ -344,16 +347,21 @@ impl<'a> Player<'a> {
 
     /// What comes of it if the step's move of this byte goes on and on: found if it surely leaves something for good that neither the step as it was nor the number by itself does.
     fn goes_on(&mut self, step: &Step, byte: usize, dice: &mut Dice) -> Option<Option<Found>> {
+        let mut lost = 0;
         for (number, then) in self.turns(step, byte)? {
-            if let Some(found) = self.surely_won(step, (byte, number, then), dice)? {
-                return Some(Some(found));
+            match self.surely_won(step, (byte, number, then), dice)? {
+                Ok(found) => return Some(Some(found)),
+                Err(losses) => lost += losses,
+            }
+            if surely_more(lost, 0) {
+                break; // what wins now and then at each of many turns took whole dreams
             }
         }
         Some(None)
     }
 
-    /// The numbers on the way that the step goes with this byte, where it first does something else than it did, and what it makes of them. None on a way
-    /// that comes to as many things as one: nothing is counted there.
+    /// The numbers on the way that the step goes with this byte where, after doing what it did before, it does something new, and what it makes of them. None on a
+    /// way that comes to more things than one comes often, as a room's number does: nothing is counted there.
     fn turns(&mut self, step: &Step, byte: usize) -> Option<Vec<(u8, u8)>> {
         let mut number = self.memory_of(step.before)[byte];
         let mut way: Vec<(u8, u8, u64)> = Vec::new();
@@ -367,15 +375,17 @@ impl<'a> Player<'a> {
             number = then;
         }
         let mut times: BTreeMap<u64, usize> = BTreeMap::new();
-        way.iter().for_each(|&(.., does)| *times.entry(does).or_default() += 1);
-        if times.values().all(|&most| most <= times.len()) {
+        way.iter().filter(|(number, then, _)| number != then).for_each(|&(.., does)| *times.entry(does).or_default() += 1);
+        if times.values().max() < Some(&times.len()) {
             return Some(Vec::new());
         }
-        let mut told = FxHashSet::from_iter([way[0].2]);
-        Some(way.into_iter().filter(|&(.., does)| told.insert(does)).map(|(number, then, _)| (number, then)).collect())
+        let mut told = FxHashSet::default();
+        let is_new: Vec<bool> = way.iter().map(|&(.., does)| told.insert(does)).collect();
+        Some((1..way.len()).filter(|&turn| is_new[turn] && !is_new[turn - 1]).map(|turn| (way[turn].0, way[turn].1)).collect())
     }
 
-    fn surely_won(&mut self, step: &Step, (byte, number, then): (usize, u8, u8), dice: &mut Dice) -> Option<Option<Found>> {
+    /// Or how often it lost by the time it was not sure to win.
+    fn surely_won(&mut self, step: &Step, (byte, number, then): (usize, u8, u8), dice: &mut Dice) -> Option<Result<Found, u32>> {
         let after = self.after(step.before, step.button);
         let there = self.poked(step.before, [(byte, number)]);
         let (moved_there, only_there) = (self.after(&there, step.button), self.poked(&after, [(byte, then)]));
@@ -389,16 +399,16 @@ impl<'a> Player<'a> {
                     left = without(&left, &self.left_by(step.before, other, seed)?);
                 }
             }
-            if left.is_empty() {
+            if left.is_empty() || wins == 0 && self.comes_by_itself(step, byte)? {
                 losses += 1;
             } else {
                 (always, wins) = (Some(left), wins + 1);
             }
-            if losses > wins || (wins, losses) == (1, 0) && self.comes_by_itself(step, byte)? {
-                return Some(None);
+            if losses > wins.min(1) {
+                return Some(Err(losses));
             }
         }
-        Some(always.map(|marks| Found { byte, marks, wins, tries: wins + losses }))
+        Some(Ok(Found { byte, marks: always.unwrap_or_default(), wins, tries: wins + losses }))
     }
 
     /// Whether the byte goes from the same number to the same though nothing is pressed from where the try began on: then it is a clock.
@@ -460,7 +470,7 @@ fn without(marks: &[Mark], others: &[Mark]) -> Vec<Mark> {
 }
 
 /// Whether a fair coin would fall up so often against down in fewer than WRONG of all cases.
-fn surely_more(ups: u32, downs: u32) -> bool {
+pub(crate) fn surely_more(ups: u32, downs: u32) -> bool {
     let tosses = ups + downs;
     let ways = |k: u32| (0..k).fold(1.0, |ways, i| ways * f64::from(tosses - i) / f64::from(i + 1));
     (0..=downs).map(ways).sum::<f64>() < WRONG * 2f64.powi(tosses as i32)
