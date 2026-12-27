@@ -167,7 +167,8 @@ fn a_run_killed_anywhere_goes_on_as_it_was() {
         let live = go_on(&path, &game(), &limits(turn * 1_200_000, 4)).unwrap();
         let log = Reader::open(&path).unwrap();
         assert_eq!(Told::by(&log, &console).unwrap().world, live);
-        assert!(live.archive.len() > 1 && live.archive.len() <= 425);
+        let a_try = 50; // its own saves come after the trim
+        assert!(live.archive.len() > 1 && live.archive.len() <= 425 + a_try);
         // A kill leaves the file's beginning: cut it somewhere in its last tenth.
         let size = std::fs::metadata(&path).unwrap().len();
         let cut = size - dice.below(size / 10);
