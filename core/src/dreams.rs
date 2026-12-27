@@ -114,6 +114,9 @@ pub enum Draw { BySet, Evenly, Either, InTurn, Door }
 /// beside its own), these marks set back. Coin: each thing by a coin, whoever's it is.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Lend { Today, Lent, Coin }
+/// Trial: which bytes only fall: judged within each set, within one try, over all tries, or falling in more tries than rising.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Falls { InSet, InTry, InAll, InMore }
 /// A bit somebody holds (bits, bits), or an amount (255, most)
 pub type Thing = (usize, u8, u8);
 
@@ -121,8 +124,7 @@ pub type Thing = (usize, u8, u8);
 pub struct Trial<'a> {
     pub draw: Draw,
     pub lend: Lend,
-    /// A byte falls if in one try it fell and didn't rise; else if in none of the tries of saves asked together it rose
-    pub by_try: bool,
+    pub falls: Falls,
     pub things: &'a [Thing],
     pub back: &'a [Mark],
     /// The states outside, where they are and the buttons that lead in, and which is whose
@@ -135,7 +137,7 @@ pub struct Trial<'a> {
 pub struct Course { pub falling: usize, pub about_falls: bool, pub draws: u32, pub not_in: u32, pub walked: u64, pub about_low: u32, pub about_won: u32, pub asked_for_sure: u32, pub named_at: Option<u64>, pub rounds: u32 }
 
 pub fn ask(console: &mut Console, rules: &Rules, learned: Learned, asked: &Asked, frames: u64, seed: i64) -> Dream {
-    let trial = Trial { draw: Draw::BySet, lend: Lend::Today, by_try: false, things: &[], back: &[], before: &[], of: &[] };
+    let trial = Trial { draw: Draw::BySet, lend: Lend::Today, falls: Falls::InSet, things: &[], back: &[], before: &[], of: &[] };
     ask_as(console, rules, learned, asked, frames, seed, trial, 0).0
 }
 
@@ -222,25 +224,28 @@ impl Asking<'_> {
     }
 
     fn only_falling(&mut self) -> Option<Vec<usize>> {
-        let size = self.player.still.len();
-        let mut seen = vec![(vec![false; size], vec![false; size]); if self.trial.by_try { 1 } else { self.groups.len() }];
+        let (size, falls) = (self.player.still.len(), self.trial.falls);
+        let mut seen = vec![vec![(0u32, 0u32, false); size]; if falls == Falls::InSet { self.groups.len() } else { 1 }];
         for _ in 0..UNTOUCHED {
             let copied = self.someone()?;
             let (down, up) = self.player.untouched(&copied.state, &mut self.dice)?;
-            let (fell, rose) = &mut seen[if self.trial.by_try { 0 } else { copied.group }];
-            for byte in 0..size {
-                fell[byte] |= down[byte] && !(self.trial.by_try && up[byte]);
-                rose[byte] |= up[byte] && !self.trial.by_try;
+            for (byte, (fell, rose, alone)) in seen[if falls == Falls::InSet { copied.group } else { 0 }].iter_mut().enumerate() {
+                (*fell, *rose, *alone) = (*fell + u32::from(down[byte]), *rose + u32::from(up[byte]), *alone || down[byte] && !up[byte]);
             }
         }
-        Some((0..size).filter(|&byte| seen.iter().any(|(fell, rose)| fell[byte] && !rose[byte])).collect())
+        let only_falls = |&(fell, rose, alone): &(u32, u32, bool)| match falls {
+            Falls::InSet | Falls::InAll => fell > 0 && rose == 0,
+            Falls::InTry => alone,
+            Falls::InMore => fell > rose,
+        };
+        Some((0..size).filter(|&byte| seen.iter().any(|seen| only_falls(&seen[byte]))).collect())
     }
 
     fn won_alone(&mut self, byte: usize, copied: &Copied, won: &[Mark]) -> Option<Option<Found>> {
         let (mut always, mut wins, mut losses, mut last) = (won.to_vec(), 0, 0, 0);
         for tries in 1.. {
             // By sets: another save that won the same. Else this very copy, whose buttons alone are new
-            let state = if matches!(self.trial.draw, Draw::BySet | Draw::Either) { self.of_group(copied.group, copied.strong) } else { copied.state.clone() };
+            let state = if self.trial.falls == Falls::InSet { self.of_group(copied.group, copied.strong) } else { copied.state.clone() };
             let seed = self.dice.throw() as i64;
             let [low, untouched] = [&[byte][..], &[]].map(|low| self.player.left_by(&state, low, seed));
             let (low, untouched) = (low?, untouched?);
