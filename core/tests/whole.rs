@@ -100,8 +100,8 @@ fn she_knows_that_she_is_home() {
     assert!(world.beaten.is_some() && world.frames < 3_000_000);
 }
 
-/// Askings of the first boss's room, by those that stand before him without a shot, or by his killers alone, who come in by the door.
-fn dreams_of_the_first_boss(killers: bool, both: bool) -> Vec<Dream> {
+/// Askings of the first boss's room, by those that stand before him without a shot, by his killers, who come in by the door, or by as many of each.
+fn dreams_of_the_first_boss(standing: bool, killers: bool, both: bool) -> Vec<Dream> {
     const ROOM: usize = 770;
     const AMMO: usize = 775;
     const DEAD: usize = 778;
@@ -138,8 +138,9 @@ fn dreams_of_the_first_boss(killers: bool, both: bool) -> Vec<Dream> {
     let killer = poked(&console, &outside, &[(DEAD, 1)]);
     known.see(&console.whole_memory(&killer));
     let origins = || -> Vec<Origin> {
-        if killers { return vec![Origin { state: killer.clone(), position: [256, 240], way_in: way_in.clone() }] }
-        fighting.iter().map(|state| Origin { state: state.clone(), position: [256, 0], way_in: Vec::new() }).collect()
+        let stand = fighting.iter().map(|state| Origin { state: state.clone(), position: [256, 0], way_in: Vec::new() });
+        let come = fighting.iter().map(|_| Origin { state: killer.clone(), position: [256, 240], way_in: way_in.clone() });
+        stand.filter(|_| standing).chain(come.filter(|_| killers)).collect()
     };
     let (known, lasting, rules) = (&known, &[DEAD], &told.rules);
     let things = &[Thing { byte: AMMO, bits: 255, least: 12 }, Thing { byte: DEAD, bits: 1, least: 1 }];
@@ -176,11 +177,11 @@ fn the_stack_holds_the_places_in_the_code_to_go_back_to() {
 #[test]
 fn a_boss_out_of_reach_is_named_and_no_other_byte_that_falls() {
     // Of four; both ways in one, half of the copies find him dead and half of the others have no shots
-    for (killers, both, least) in [(false, false, 3), (true, false, 1), (false, true, 1), (true, true, 1)] {
-        let dreams = dreams_of_the_first_boss(killers, both);
+    for (standing, killers, both, least) in [(true, false, false, 3), (false, true, false, 1), (true, true, true, 1)] {
+        let dreams = dreams_of_the_first_boss(standing, killers, both);
         assert!(dreams.iter().all(|dream| dream.frames <= A_PIECE));
         let named: Vec<usize> = dreams.iter().flat_map(|dream| &dream.found).map(|found| found.byte).collect();
-        assert!(named.len() >= least && named.iter().all(|&byte| byte == HEALTH), "by killers {killers}, both {both}: {named:?}");
+        assert!(named.len() >= least && named.iter().all(|&byte| byte == HEALTH), "standing {standing}, killers {killers}, both {both}: {named:?}");
         assert!(bosses(&dreams).iter().map(|boss| (boss.room, boss.health)).eq([([1, 0], HEALTH)]));
     }
 }
