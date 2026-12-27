@@ -15,7 +15,7 @@ use explorer_core::{clip, player, pool, starts, translate, verdict};
 use serde_json::json;
 
 const SAVES: usize = 1_000_000;
-const MOMENTS: usize = 64; // of a file of starts, that show which code to translate
+const MOMENTS: usize = 64; // of a file of starts, that show which code to translate and where the player is
 
 /// Explores a game it was told nothing about, from power-on to its ending.
 #[derive(Parser)]
@@ -117,6 +117,9 @@ enum Does {
     Player {
         #[command(flatten)]
         known: Known,
+        /// Later moments of the game (a file of starts), as a run from that file looks too
+        #[arg(long)]
+        later: Option<PathBuf>,
     },
 }
 
@@ -134,8 +137,8 @@ impl Known {
         Console::open(&self.core, &self.rom, None)
     }
 
-    /// The game as a run's threads open it; its translated code is made if it isn't here.
-    fn made(&self, later: Option<&Path>) -> Result<pool::Game> {
+    /// Where play begins, and moments spread over a file of starts.
+    fn moments(&self, later: Option<&Path>) -> Result<Vec<Vec<u8>>> {
         let mut moments = vec![game::enter(&mut self.console()?)?];
         if let Some(file) = later {
             let every = starts::read(file)?.count() / MOMENTS + 1;
@@ -143,14 +146,17 @@ impl Known {
                 moments.push(start?.state);
             }
         }
-        Ok(pool::Game { core: self.core.clone(), rom: self.rom.clone(), pieces: Some(translate::made(&self.core, &self.rom, &moments)?) })
+        Ok(moments)
+    }
+
+    /// The game as a run's threads open it; its translated code is made if it isn't here.
+    fn made(&self, moments: &[Vec<u8>]) -> Result<pool::Game> {
+        Ok(pool::Game { core: self.core.clone(), rom: self.rom.clone(), pieces: Some(translate::made(&self.core, &self.rom, moments)?) })
     }
 }
 
-fn find_player(made: &pool::Game, from: Option<&Path>) -> Result<player::Player> {
-    let mut console = made.console()?;
-    let start = from.map_or_else(|| game::enter(&mut console), starts::first)?;
-    player::find(&mut console, &start, &mut Dice::new(&[0]))
+fn find_player(made: &pool::Game, moments: &[Vec<u8>]) -> Result<player::Player> {
+    player::find(&mut made.console()?, moments, &mut Dice::new(&[0]))
 }
 
 /// What a run keeps from its beginning on: refused for a run that is there already, unless it was begun with the same.
@@ -200,9 +206,10 @@ fn main() -> Result<()> {
                 beginning.fits(&run)?;
             }
             let Beginning { from, odd_tries, saves } = beginning;
-            let made = known.made(from.as_deref())?;
+            let moments = known.moments(from.as_deref())?;
+            let made = known.made(&moments)?;
             if !run.exists() {
-                let begun = run::begin(&run, &game::settings(find_player(&made, from.as_deref())?, odd_tries, saves.unwrap_or(SAVES)).to_string(), &made, from.as_deref())?;
+                let begun = run::begin(&run, &game::settings(find_player(&made, &moments)?, odd_tries, saves.unwrap_or(SAVES)).to_string(), &made, from.as_deref())?;
                 if from.is_some() {
                     println!("{begun} saves to begin from; of those at one place that hold different things only one stays, as a new run doesn't know yet what is worth holding");
                 }
@@ -215,7 +222,7 @@ fn main() -> Result<()> {
         }
         Does::Clip { stored: Stored { known, run }, save, last, to } => {
             let log = Reader::open(&run)?;
-            let mut console = known.made(None)?.console()?;
+            let mut console = known.made(&known.moments(None)?)?.console()?;
             let Told { settings, first, world, .. } = Told::by(&log, &console)?;
             let save = save.map(Id).or(world.beaten).or_else(|| world.archive.saves().last().map(|(id, _)| id)).context("the run holds no save")?;
             clip::film(&log, &mut console, &settings.rules, &first, save, last, &to)?;
@@ -249,11 +256,12 @@ fn main() -> Result<()> {
             println!("{}: {range}", verdict::answer(&range, within));
         }
         Does::Translate { known, later } => {
-            let made = known.made(later.as_deref())?;
+            let made = known.made(&known.moments(later.as_deref())?)?;
             println!("{}", made.pieces.expect("made just now").display());
         }
-        Does::Player { known } => {
-            let found = find_player(&known.made(None)?, None)?;
+        Does::Player { known, later } => {
+            let moments = known.moments(later.as_deref())?;
+            let found = find_player(&known.made(&moments)?, &moments)?;
             println!("bytes {:?}, on the background (not the screen): {:?}", found.bytes, found.scrolled);
         }
     }

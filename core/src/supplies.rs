@@ -13,7 +13,7 @@ use crate::console::{A, B, DOWN, LEFT, RIGHT, SELECT, TURBO, UP};
 use crate::dice::Dice;
 use crate::listening::frozen;
 use crate::log::{Id, Reader};
-use crate::place::{Anchors, Camera, Point};
+use crate::place::{Camera, Point};
 use crate::play::{Rules, FRAMES_PER_STEP};
 use crate::pool::{Player, Pool};
 
@@ -186,12 +186,12 @@ fn reach(player: &mut Player, rules: &Rules, mut state: Vec<u8>, presses: &[u8])
     console.load(&state)?;
     let start: Point = console.scroll(&state);
     let mut camera = Camera::new(&rules.whereabouts, console, &state, start);
-    let (mut anchors, mut places) = (Anchors::default(), FxHashSet::default());
+    let mut places = FxHashSet::default();
     for &press in presses {
         console.hold(rules.presses[usize::from(press)], FRAMES_PER_STEP);
         console.save(&mut state)?;
         let memory = console.whole_memory(&state);
-        camera.step(console, &state, &mut anchors);
+        camera.step(console, &state);
         places.insert(rules.whereabouts.place(camera.position, camera.scroll, &memory, &[]));
     }
     Ok((!frozen(console, &rules.patience, &state)?, places.len()))

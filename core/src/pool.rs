@@ -19,8 +19,6 @@ pub struct Player {
     pub experience: Experience,
     pub dice: Dice,
     pub packer: Packer,
-    /// How many of the run's anchors its experience holds
-    pub anchors: usize,
 }
 
 impl Player {
@@ -60,7 +58,7 @@ impl Pool {
                 let player = || -> Result<Player> {
                     let console = game.console()?;
                     let [seed, so_far] = seeds;
-                    Ok(Player { experience: Experience::new(&console), console, dice: Dice::new(&[seed, number as i64, so_far]), packer: Packer::new(&first)?, anchors: 0 })
+                    Ok(Player { experience: Experience::new(&console), console, dice: Dice::new(&[seed, number as i64, so_far]), packer: Packer::new(&first)? })
                 };
                 match player() {
                     Ok(mut player) => {

@@ -62,6 +62,18 @@ pub fn frozen(console: &mut Console, patience: &Patience, state: &[u8]) -> Resul
     Ok(apart <= patience.frozen_diff && !moved)
 }
 
+/// Whether START takes the game somewhere: out of a game over, a title, a menu; and the frames that asking took. Puts the game back to state.
+pub fn start_leads_on(console: &mut Console, patience: &Patience, state: &[u8]) -> Result<(bool, u64)> {
+    let leads = some_differ(console, patience, state, &[0, START].map(|first| [(first, 1), (0, patience.start_every - 1)]))?;
+    console.load(state)?;
+    Ok((leads, u64::from(2 * patience.start_every * FRAMES_PER_STEP)))
+}
+
+/// Whether the game heeds the buttons.
+pub fn listens(console: &mut Console, patience: &Patience, state: &[u8]) -> Result<bool> {
+    Ok(probe(console, patience, state)?.0 > patience.frozen_diff)
+}
+
 /// The steps the game, left alone from state, takes to listen again, if it does in time; and the frames that took.
 fn listens_again(console: &mut Console, patience: &Patience, state: &[u8]) -> Result<(Option<i64>, u64)> {
     console.load(state)?;
@@ -104,7 +116,7 @@ fn wait(console: &mut Console, patience: &Patience, state: &[u8]) -> Result<(Wai
     let step = u64::from(FRAMES_PER_STEP);
     let mut frames = 0;
     console.load(state)?;
-    let mut waited: u32 = 0;
+    let mut waited = 0;
     let last = loop {
         let here = console.now()?;
         frames += patience.probe_frames();
@@ -118,12 +130,7 @@ fn wait(console: &mut Console, patience: &Patience, state: &[u8]) -> Result<(Wai
         if some_differ(console, patience, &here, &[0, SELECT, START].map(|first| [(first, 1), (0, patience.start_every - 1)]))? {
             return Ok((Wait::Asks, frames));
         }
-        // Twice as long before each next look: looking all along cost four times the wait itself.
-        let next = (2 * waited).clamp(patience.start_every, patience.beaten_steps);
-        let on = (next - waited).saturating_sub(patience.start_every);
-        console.hold(0, on * FRAMES_PER_STEP);
-        frames += u64::from(on) * step;
-        waited = next;
+        waited += patience.start_every;
     };
     let ways = [0, UP, DOWN, LEFT, RIGHT, A, B].map(|button| [(button, patience.frozen_steps), (0, patience.frozen_steps)]);
     frames += ways.len() as u64 * 2 * u64::from(patience.frozen_steps) * step;

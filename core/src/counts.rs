@@ -122,7 +122,7 @@ impl Tally {
         Tally { changes: vec![Changes::default(); origin.len()], origin, steps: 0, away: FxHashMap::default() }
     }
 
-    pub fn count(&mut self, before: &[u8], now: &[u8], room: Point) {
+    pub fn count(&mut self, before: &[u8], now: &[u8], room: Option<Point>) {
         self.steps += 1;
         for (changes, (&was, &is)) in self.changes.iter_mut().zip(before.iter().zip(now)).filter(|(_, (was, is))| was != is) {
             changes.up += u32::from(is > was);
@@ -130,6 +130,7 @@ impl Tally {
             changes.small += u32::from(is.abs_diff(was) <= SMALL);
             changes.cleared += u32::from(is > was && is & was != was);
         }
+        let Some(room) = room else { return };
         let away = self.away.entry(room).or_insert_with(|| vec![false; now.len()]);
         away.iter_mut().zip(now.iter().zip(&self.origin)).for_each(|(away, (now, origin))| *away |= now != origin);
     }

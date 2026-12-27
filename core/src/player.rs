@@ -34,10 +34,11 @@ struct Seeker<'a> {
     saves: Vec<Vec<u8>>,
 }
 
-pub fn find(console: &mut Console, start: &[u8], dice: &mut Dice) -> Result<Player> {
+/// moments: of play, at most SAVES of them count.
+pub fn find(console: &mut Console, moments: &[Vec<u8>], dice: &mut Dice) -> Result<Player> {
     let mut saves = Vec::new();
-    for _ in 0..SAVES {
-        console.load(start)?;
+    for moment in moments.iter().cycle().take(SAVES) {
+        console.load(moment)?;
         for _ in 0..dice.below(ROAMED) {
             let [one, other] = [(); 2].map(|()| SWITCHES[dice.below(SWITCHES.len() as u64) as usize]);
             console.hold(one | other, STEP);
@@ -46,10 +47,13 @@ pub fn find(console: &mut Console, start: &[u8], dice: &mut Dice) -> Result<Play
     }
     let mut seeker = Seeker { console, saves };
     let followed = seeker.followed()?;
-    let bytes: Vec<usize> = (0..2).map_while(|axis| {
-        let most = followed.iter().max_by_key(|(byte, sprites)| (sprites[axis], std::cmp::Reverse(*byte)))?;
-        (most.1[axis] > 0).then_some(most.0)
-    }).collect();
+    let most_followed = |axis: usize, taken: Option<usize>| {
+        let able = followed.iter().filter(|(byte, sprites)| sprites[axis] > 0 && Some(*byte) != taken);
+        able.max_by_key(|(byte, sprites)| (sprites[axis], std::cmp::Reverse(*byte))).map(|(byte, _)| *byte)
+    };
+    let across = most_followed(0, None);
+    let down = across.and_then(|across| most_followed(1, Some(across)));
+    let bytes: Vec<usize> = [across, down].into_iter().flatten().collect();
     let scrolled = seeker.scrolled(&bytes)?;
     Ok(Player { bytes, scrolled })
 }
