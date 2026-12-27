@@ -285,13 +285,14 @@ impl Archive {
         if self.saves.len() <= self.budget + self.budget / SLACK {
             return;
         }
-        let mut ranked: Vec<Id> = self.saves.keys().copied().collect();
-        let worth = |id: &Id| ((1 + self.saves[id].found) as f64 / (1 + self.saves[id].tries) as f64, *id);
-        ranked.sort_by(|a, b| worth(b).partial_cmp(&worth(a)).expect("counts are numbers"));
+        let worth = |save: &Save| (1 + save.found) as f64 / (1 + save.tries) as f64;
+        let mut worths: Vec<(f64, Id, &Save)> = self.saves.iter().map(|(&id, save)| (worth(save), id, save)).collect();
+        worths.sort_unstable_by(|a, b| (b.0, b.1).partial_cmp(&(a.0, a.1)).expect("counts are numbers"));
+        let ranked: Vec<(Id, &Save)> = worths.into_iter().map(|(_, id, save)| (id, save)).collect();
         let mut spared = self.furthest(&ranked, bosses);
         spared.insert(playing);
         let room = self.budget.saturating_sub(spared.len());
-        let given_up: Vec<Id> = ranked.into_iter().filter(|id| !spared.contains(id)).skip(room).collect();
+        let given_up: Vec<Id> = ranked.into_iter().map(|(id, _)| id).filter(|id| !spared.contains(id)).skip(room).collect();
         given_up.into_iter().for_each(|id| self.prune(id));
     }
 
@@ -327,14 +328,15 @@ impl Archive {
         ranked
     }
 
-    fn furthest(&self, ranked: &[Id], bosses: &[Boss]) -> FxHashSet<Id> {
-        let with_room = |id: &Id| self.saves[id].place.room().map(|room| (*id, room, self.saves[id].boss()));
-        let saves: Vec<_> = ranked.iter().filter_map(with_room).collect();
-        let has_won = |id: Id, boss: &Boss| {
-            let left = |entry: &Entry| boss.death.iter().any(|&(byte, _, now)| byte == entry.byte as usize && entry.mask & now != 0);
-            self.hoard.items().filter(left).any(|entry| self.hoard.position(entry.byte, entry.mask).is_some_and(|k| self.saves[&id].visit.held[k] > 0))
+    fn furthest(&self, ranked: &[(Id, &Save)], bosses: &[Boss]) -> FxHashSet<Id> {
+        let with_room = |(k, (_, save)): (usize, &(Id, &Save))| save.place.room().map(|room| (k, room, save.boss()));
+        let saves: Vec<_> = ranked.iter().enumerate().filter_map(with_room).collect();
+        let won = |boss: &Boss| {
+            let is_left = |entry: &Entry| boss.death.iter().any(|&(byte, _, now)| byte == entry.byte as usize && entry.mask & now != 0);
+            let left: Vec<usize> = self.hoard.of(Kind::Item).filter(|&k| is_left(&self.hoard.0[k])).collect();
+            move |k: usize| left.iter().any(|&entry| ranked[k].1.visit.held[entry] > 0)
         };
-        furthest(bosses, &saves, has_won, self.budget / SPARED).into_iter().collect()
+        furthest(bosses, &saves, won, self.budget / SPARED).into_iter().map(|k| ranked[k].0).collect()
     }
 
     fn prune(&mut self, id: Id) {

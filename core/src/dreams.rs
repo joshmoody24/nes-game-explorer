@@ -550,7 +550,7 @@ pub fn outdated(bosses: &[Boss], room: Point, level: Option<Level>) -> bool {
 /// The saves furthest along with each of bosses, most in all: half of each one's share to those that won what he leaves, half to those against whom he has
 /// little health, as many for each amount from the least up. For games keep a health in a slot: the least may be another monster's, or his before he is
 /// there. saves: the most productive first, with where they are kept.
-pub fn furthest<Id: Copy + Eq + Hash>(bosses: &[Boss], saves: &[(Id, Point, Option<Level>)], won: impl Fn(Id, &Boss) -> bool, most: usize) -> FxHashSet<Id> {
+pub fn furthest<Id: Copy + Eq + Hash, Won: Fn(Id) -> bool>(bosses: &[Boss], saves: &[(Id, Point, Option<Level>)], won: impl Fn(&Boss) -> Won, most: usize) -> FxHashSet<Id> {
     let share = most / (2 * bosses.len()).max(1);
     let of = |boss: &Boss| {
         let mut against: BTreeMap<u8, Vec<Id>> = BTreeMap::new();
@@ -561,7 +561,8 @@ pub fn furthest<Id: Copy + Eq + Hash>(bosses: &[Boss], saves: &[(Id, Point, Opti
         }
         let turns = against.values().map(Vec::len).max().unwrap_or(0);
         let in_turn = (0..turns).flat_map(|turn| against.values().filter_map(move |saves| saves.get(turn).copied()));
-        let winners = saves.iter().map(|&(save, ..)| save).filter(|&save| won(save, boss));
+        let has_won = won(boss);
+        let winners = saves.iter().map(|&(save, ..)| save).filter(|&save| has_won(save));
         winners.take(share).chain(in_turn.take(share)).collect::<Vec<_>>()
     };
     bosses.iter().flat_map(of).collect()
@@ -641,11 +642,11 @@ mod tests {
         let boss = bosses(&[dream(HERE, HEALTH, KRAID)]);
         let healths = [vec![0; 20], vec![96; 5], vec![7, 7, 3, 50]].concat();
         let saves: Vec<_> = (0..).zip(&healths).map(|(save, &left)| (save, HERE, Some((HEALTH, left)))).collect();
-        let spared = |most, winner| furthest(&boss, &saves, |save: u64, _| Some(save) == winner, most).into_iter().collect::<BTreeSet<_>>();
+        let spared = |most, winner| furthest(&boss, &saves, |_| move |save: u64| Some(save) == winner, most).into_iter().collect::<BTreeSet<_>>();
         assert_eq!(spared(6, None), BTreeSet::from([0, 27, 25]));
         assert_eq!(spared(14, None), BTreeSet::from([0, 27, 25, 28, 20, 1, 26]));
         assert_eq!(spared(6, Some(24)), BTreeSet::from([0, 27, 25, 24]));
-        assert!(furthest(&[], &saves, |_, _| true, 6).is_empty());
+        assert!(furthest(&[], &saves, |_| |_| true, 6).is_empty());
     }
 
     #[test]
