@@ -217,19 +217,22 @@ struct Step<'a> {
 pub(crate) struct Moves {
     pub named: BTreeMap<usize, Found>,
     asked: FxHashMap<usize, u32>,
+    /// In how many tries each moved
+    seen: FxHashMap<usize, u32>,
     /// Frames spent on asking
     spent: u64,
 }
 
 impl Moves {
-    /// Asks about numbers that moved in the try, whoever was asked least first, until asking has cost as much as all else. Never about a supply: she has the most of it.
+    /// Asks about numbers that moved in the try, whoever was asked least first, of those the ones that seldom move, for the others will come again, until asking has cost as much as all else. Never about a supply: she has the most of it.
     pub fn ask(&mut self, player: &mut Player, watched: &Watched, buttons: &[u16], things: &[Thing], dice: &mut Dice) -> Option<()> {
         let stack = player.console.stack(&watched.states[0].0);
         let is_supply = |byte: usize| things.iter().any(|thing| thing.is_amount() && thing.byte == byte);
         let mut moved: Vec<(usize, Vec<usize>)> = watched.moved(player.console).into_iter().collect();
         moved.retain(|(byte, _)| !stack.contains(byte) && !is_supply(*byte) && !self.named.contains_key(byte));
         dice.shuffle(&mut moved);
-        moved.sort_by_key(|(byte, _)| self.asked.get(byte).copied());
+        moved.iter().for_each(|(byte, _)| *self.seen.entry(*byte).or_default() += 1);
+        moved.sort_by_key(|(byte, _)| (self.asked.get(byte).copied(), self.seen[byte]));
         for (byte, steps) in moved {
             if 2 * self.spent >= player.frames {
                 break;
