@@ -190,7 +190,7 @@ impl Archive {
         self.spots.keys().filter(|&&place| place != place.without_health()).count()
     }
 
-    /// Every visit a find at a place must better; empty: nobody was there.
+    /// For tests: every visit a find at a place must better; empty: nobody was there.
     pub fn visits(&self, place: &Place) -> Vec<Visit> {
         let Some(spot) = self.spots.get(place) else { return Vec::new() };
         spot.live.iter().map(|id| self.saves[id].visit.clone()).chain(spot.pruned.iter().map(|(_, visit)| visit.clone())).collect()

@@ -517,6 +517,7 @@ mod tests {
             let better = next_door(&world, id, [1, 2, id as u8]);
             found(&mut world, &mut choice, id, Save { place: Place::Scroll { room: [1, 0], cell: [0, 0], health: None }, ..better });
         }
+        assert_eq!(choice.toward[0].next_door.values().flat_map(Front::ids).count(), 100, "undrawn");
         assert!(world.archive.find(Id(101)).is_none() && is_near(parts(&world, &mut choice)[&102].0, 5.0 / 6.0), "next door has two thirds, and half of the rest is the front's");
         assert_eq!(fronts(&choice), [[102]]);
         assert_eq!(choice.toward[0].next_door.values().flat_map(Front::ids).collect::<Vec<_>>(), [Id(102)]);

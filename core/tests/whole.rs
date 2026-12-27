@@ -432,7 +432,12 @@ fn a_run_goes_on_without_the_few_saves_that_come_out_different() {
         let (_, world) = read(&damaged, &game()).unwrap();
         assert_eq!(ids(&world), stay);
         for (id, save) in world.archive.with_sleepers() {
-            assert!(whole.archive.find(id) == Some(save), "save {}", id.0);
+            let mut was = whole.archive.find(id).unwrap().clone();
+            // She is who she was, though the buttons before her entrance led elsewhere.
+            if let (Some(was), Some(now)) = (&mut was.came_in, save.came_in.as_ref().filter(|now| way(now.by).any(|id| id == pressed))) {
+                was.state = now.state.clone();
+            }
+            assert!(was == *save, "save {}", id.0);
             assert_eq!(world.lines.way(id).unwrap(), written.way(id).unwrap());
         }
         (went, went_with_others) = (went + usize::from(!gone.is_empty()), went_with_others + usize::from(gone.len() > 1));
