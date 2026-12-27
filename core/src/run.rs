@@ -289,7 +289,7 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
     loop {
         let round = {
             let run_now = run.read().expect("a thread died");
-            run_now.choice.lock().expect("a thread died").new_round();
+            run_now.choice.lock().expect("a thread died").new_round(&run_now.world);
             let learned = Learned { hoard: run_now.world.archive.hoard.clone(), bosses: run_now.world.bosses.clone() };
             Round { run: run.clone(), rules: rules.clone(), learned, limits: limits.clone() }
         };
