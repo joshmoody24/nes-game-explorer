@@ -100,11 +100,11 @@ fn it_plays_until_it_is_clear_goes_on_from_known_pairs_and_ends_with_a_side_that
         let playing = folder.join("playing");
         let _ = std::fs::remove_file(&playing);
         let fails = side(folder, "fails", &format!("until [ -s '{0}' ]; do sleep 0.01; done; echo it is broken; exit 1", playing.display()), "true");
-        let mut sides = [fails, side(folder, "plays", &format!("echo $$ > '{}'; exec sleep 300", playing.display()), "true")];
+        let mut sides = [fails, side(folder, "plays", &format!("echo $$ >> '{}'; exec sleep 300", playing.display()), "true")];
         sides.rotate_left(failing);
         let error = play(sides, "", 1.0).0.unwrap_err().to_string();
         assert!(error.contains("seed 4") && error.contains("it is broken"), "{error}");
-        let process = Path::new("/proc").join(std::fs::read_to_string(&playing).unwrap().trim());
-        assert!(!process.exists(), "the other side still plays");
+        let processes = std::fs::read_to_string(&playing).unwrap();
+        assert!(!processes.lines().any(|process| Path::new("/proc").join(process).exists()), "another game still plays");
     }
 }
