@@ -116,7 +116,10 @@ impl Toward {
 
     fn pick(&self, dice: &mut Dice) -> (Aim, Goer) {
         let next_door = self.next_door.keys().map(|(room, _)| self.doors[room]).min();
-        if let Some(crowd) = self.crowds.get(by_price(self.crowds.iter().map(|crowd| crowd.least).chain(next_door), dice)) {
+        // What is filled up is used up again, and some can't hold that much: filling up, however cheap, takes no more turns than next door.
+        let fills_up = |crowd: &Crowd| !crowd.lacks.is_empty() && crowd.lacks.iter().all(Thing::is_amount);
+        let price = |crowd: &Crowd| if fills_up(crowd) { crowd.least.max(next_door.unwrap_or(0)) } else { crowd.least };
+        if let Some(crowd) = self.crowds.get(by_price(self.crowds.iter().map(price).chain(next_door), dice)) {
             return crowd.pick(self.end, dice);
         }
         let turn = by_price(self.next_door.keys().map(|(room, _)| self.doors[room]), dice);
@@ -391,6 +394,20 @@ mod tests {
         let of = |price: f64, others: &[f64]| 1.0 / price / others.iter().map(|other| 1.0 / other).sum::<f64>();
         let next_door = of(4.0, &[4.0, 6.0]);
         assert!(is_near(back, of(6.0, &[4.0, 6.0])) && is_near(dear, next_door * of(10.0, &[10.0, 4.0])) && is_near(cheap, next_door * of(4.0, &[10.0, 4.0])), "{back} {dear} {cheap}");
+    }
+
+    #[test]
+    fn filling_up_takes_no_more_turns_than_next_door() {
+        let mut world = world(true);
+        world.ends.clear();
+        (0..3).for_each(|_| dreamt(&mut world.ends, [1, 0], &[End { room: [2, 0], took: vec![Thing { least: 10, ..FIVE }], without: None }], false));
+        world.gained.entry((2, 255)).or_default().insert([0, 0], 1);
+        world.roads.came(0, &Holding::default(), To::Won(2, 255));
+        (0..200).for_each(|_| world.roads.tried(1, &Holding::default()));
+        world.archive.offer(Id(3), next_door(&world, 3, [0, 0, 0]));
+        let parts = parts(&world, &mut choice(&world));
+        assert!(parts[&1].1.fetches && parts[&1].1.price < 5 && parts[&3].1.price > 200);
+        assert!(is_near(parts[&3].0, 0.5), "{parts:?}");
     }
 
     /// Nobody can win the item, so nobody but those next door goes.

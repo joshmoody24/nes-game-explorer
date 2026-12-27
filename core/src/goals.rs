@@ -43,8 +43,11 @@ impl Dreamt {
         takes(&self.took).into_iter().filter(|thing| self.needs(thing).unwrap_or_else(|| surely(did_without(thing)) < 1.0)).collect()
     }
 
-    /// Whether new buttons come there less than half as often without it; None: not enough came to say.
+    /// Whether new buttons come there less than half as often without it; None: not enough came to say, or it was never left out.
     fn needs(&self, thing: &Thing) -> Option<bool> {
+        if thing.is_amount() {
+            return None;
+        }
         let of = |without| self.came.get(&without).copied().unwrap_or(0);
         let (without, with) = (of(Some(*thing)), of(None));
         if 2.0 * surely(without) > with as f64 {
@@ -648,6 +651,15 @@ mod tests {
         let end = |without| End { room: BEHIND, took: vec![HIS, HERS], without };
         dreamt(&mut world.ends, STATUES, &vec![end(None); 5], true);
         assert_eq!(takes(&world), [HIS, HERS]);
+    }
+
+    #[test]
+    fn an_amount_is_not_needed_because_all_came_with_it() {
+        let mut world = world(&[]);
+        dream(&mut world, &[], 3);
+        let amount = Thing { byte: 2, bits: 255, least: 4 };
+        dreamt(&mut world.ends, STATUES, &vec![End { room: BEHIND, took: vec![amount], without: None }; 5], true);
+        assert_eq!(world.ends[&BEHIND].takes(), [], "nobody asked without it");
     }
 
     #[test]
