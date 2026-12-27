@@ -114,6 +114,7 @@ impl Diary {
         let mut file = File::options().read(true).write(true).create(true).truncate(false).open(beside(run))?;
         let (size, mut whole) = (file.metadata()?.len(), 0);
         while let Some(head) = Head::read(&mut file).filter(|head| head.to <= frames && whole + Head::SIZE + head.size <= size) {
+            ensure!(head.format == FORMAT, "the diary's format is {} and this program's is {FORMAT}: move it away to go on without", head.format);
             whole = file.seek(SeekFrom::Current(head.size as i64))?;
         }
         file.set_len(whole)?;
@@ -174,4 +175,20 @@ pub fn recall(run: &Path, lines: &mut Lines) -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_diary_of_another_format_is_neither_gone_on_with_nor_cut() {
+        let run = std::env::temp_dir().join(format!("other-diary-{}", std::process::id()));
+        for (format, opens) in [(FORMAT, true), (FORMAT - 1, false)] {
+            Head { format, from: 0, to: 5, size: 0 }.write(&mut File::create(beside(&run)).unwrap()).unwrap();
+            assert_eq!(Diary::open(&run, 9).is_ok(), opens);
+            assert_eq!(std::fs::metadata(beside(&run)).unwrap().len(), Head::SIZE);
+        }
+        std::fs::remove_file(beside(&run)).unwrap();
+    }
 }

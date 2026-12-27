@@ -7,7 +7,7 @@ use rustc_hash::FxHashMap;
 
 use crate::archive::{Archive, Save};
 use crate::dice::Dice;
-use crate::goals::{going, sure_ends, Aim, Equal, Goer, Party};
+use crate::goals::{going, sure_ends, Aim, Goer, Party};
 use crate::lines::Id;
 use crate::place::Point;
 use crate::world::World;
@@ -30,7 +30,7 @@ pub struct Choice {
     pub took: Duration,
 }
 
-/// Who goes toward an end; each crowd is drawn as often as another, for nobody knows which gets there first
+/// Who goes toward an end. The dice are equal for each crowd, but one whose saves were tried since steps back more often
 struct Toward {
     end: Point,
     crowds: Vec<Crowd>,
@@ -38,19 +38,18 @@ struct Toward {
 
 struct Crowd {
     fetches: bool,
-    turns: [(Equal, Drawn<Goer>); 2],
+    saves: Drawn<Goer>,
 }
 
 impl Toward {
     fn of(end: Point, parties: Vec<Party>) -> Self {
-        Toward { end, crowds: parties.into_iter().map(|party| Crowd { fetches: party.fetches, turns: party.turns.map(|(equal, saves)| (equal, Drawn::of(saves.into_iter()))) }).collect() }
+        Toward { end, crowds: parties.into_iter().map(|party| Crowd { fetches: party.fetches, saves: Drawn::of(party.turns.into_iter()) }).collect() }
     }
 
     fn pick(&self, dice: &mut Dice) -> (Goer, Aim) {
         let crowd = one_of(&self.crowds, dice);
-        let (equal, saves) = one_of(&crowd.turns, dice);
-        let goer = saves.pick(dice);
-        let aim = Aim { end: self.end, lacks: goer.lacks.iter().copied().collect(), fetches: crowd.fetches, price: goer.price, beyond: goer.beyond, equal: *equal };
+        let goer = crowd.saves.pick(dice);
+        let aim = Aim { end: self.end, lacks: goer.lacks.iter().copied().collect(), fetches: crowd.fetches, price: goer.price, beyond: goer.beyond };
         (goer, aim)
     }
 }
@@ -192,21 +191,22 @@ mod tests {
     fn who_goes_toward_a_goal_knows_its_end_and_the_price() {
         let (world, mut choice, mut dice) = (world(true), Choice::default(), Dice::new(&[1]));
         let aims: Vec<Aim> = (0..99).filter_map(|_| choice.pick(&world, &mut dice).1).collect();
-        assert!(aims.iter().all(|aim| *aim == Aim { end: [2, 0], lacks: Vec::new(), fetches: false, price: 2, beyond: 0, equal: aim.equal }), "one try to come through, one to win");
-        assert!(Equal::ALL.iter().all(|equal| aims.iter().any(|aim| aim.equal == *equal)));
+        assert!(aims.iter().all(|aim| *aim == Aim { end: [2, 0], lacks: Vec::new(), fetches: false, price: 2, beyond: 0 }), "one try to come through, one to win");
     }
 
-    /// A dream took the item from next door, where a save stands that hasn't got it; those who have it are a room further back.
+    /// A dream took the item from next door, where ten saves stand that haven't got it; the two who have it are a room further back.
     #[test]
-    fn who_stands_next_door_goes_as_often_as_who_holds_all_it_took() {
+    fn those_next_door_go_as_often_as_those_who_hold_all_it_took() {
         let (mut world, mut choice, mut dice) = (world(true), Choice::default(), Dice::new(&[1]));
-        let weak = Save { place: Place::Scroll { room: [1, 0], cell: [0, 0], health: None }, visit: Visit { held: vec![0, 0, 0], length: 1 }, ..world.archive.get(Id(1)).unwrap().clone() };
-        world.archive.offer(Id(3), weak);
+        for id in 3..13 {
+            let place = Place::Scroll { room: [1, 0], cell: [id as i64, 0], health: None };
+            world.archive.offer(Id(id), Save { place, visit: Visit { held: vec![0, 0, 0], length: 1 }, ..world.archive.get(Id(1)).unwrap().clone() });
+        }
         let aims: Vec<(Id, Aim)> = (0..4000).map(|_| choice.pick(&world, &mut dice)).filter_map(|(id, aim)| Some((id, aim?))).collect();
-        let (weak, strong): (Vec<_>, Vec<_>) = aims.into_iter().partition(|(id, _)| *id == Id(3));
+        let (strong, weak): (Vec<_>, Vec<_>) = aims.into_iter().partition(|(id, _)| id.0 < 3);
         assert!((0.9..1.1).contains(&(weak.len() as f64 / strong.len() as f64)), "{} and {}", weak.len(), strong.len());
         let item = Thing { byte: 0, bits: 1, least: 1 };
-        assert!(weak.iter().all(|(_, aim)| *aim == Aim { end: [2, 0], lacks: vec![item], fetches: false, price: 1, beyond: 0, equal: aim.equal }));
+        assert!(weak.iter().all(|(_, aim)| *aim == Aim { end: [2, 0], lacks: vec![item], fetches: false, price: 1, beyond: 0 }));
         assert!(strong.iter().all(|(_, aim)| aim.lacks.is_empty()));
     }
 
