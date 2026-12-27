@@ -17,7 +17,7 @@ use explorer_core::dice::Dice;
 use explorer_core::dreams::{ask, bosses, least_dreamt, Asked, Boss, Dream, Known, Learned, Origin, A_PIECE};
 use explorer_core::file::{self, Began, Stored};
 use explorer_core::game::{enter, settings as new_settings};
-use explorer_core::lend::{lend, Thing};
+use explorer_core::lend::{lend, End, Lending, Thing};
 use explorer_core::lines::{Id, Leg, Lines};
 use explorer_core::listening::{beaten_at_end, start_leads_on, WaitsEnd};
 use explorer_core::keep::Visit;
@@ -709,6 +709,23 @@ fn goals_are_a_setting_of_the_run_whoever_goes_on_with_it() {
         assert!(goals || world.ends.is_empty() && world.tries_for_goals == 0);
         std::fs::remove_file(path).unwrap();
     }
+}
+
+/// Who goes is found on a thread of its own and is there only some rounds later: if a write threw it away, nobody would go in a run that writes after every round.
+#[test]
+fn goals_go_on_over_every_write_of_the_file() {
+    let [path, with_an_end] = ["goals-over-writes", "goals-over-writes-with-an-end"].map(new_run);
+    go_on(&path, &game(), &limits(1_000_000, 4)).unwrap();
+    let (began, mut world) = read(&path, &game()).unwrap();
+    let room = world.archive.saves().find_map(|(_, save)| save.place.room()).unwrap();
+    let dream = Lending { room, looked: false, doubted: Vec::new(), left: Vec::new(), ends: vec![End { room: [1 << 40, 0], took: Vec::new(), without: None }], frames: 0, seed: 0 };
+    world.lent(vec![dream; 9]);
+    std::fs::remove_file(&with_an_end).unwrap();
+    file::begin(&with_an_end, &began, &world).unwrap();
+    let played = go_on(&with_an_end, &game(), &Limits { chunk: 1, ..limits(3_000_000, 4) }).unwrap();
+    let (tries, for_goals) = (played.tries - world.tries, played.tries_for_goals - world.tries_for_goals);
+    assert!(for_goals * 5 > tries, "{for_goals} of {tries}");
+    [path, with_an_end].map(|path| std::fs::remove_file(path).unwrap());
 }
 
 #[test]

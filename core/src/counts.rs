@@ -47,11 +47,6 @@ impl Entry {
     }
 }
 
-/// 0, 1, 2-3, 4-7, on to 128-255, are 0 to 8.
-pub fn doublings(much: u8) -> u8 {
-    (u8::BITS - much.leading_zeros()) as u8
-}
-
 /// What a save holds of each entry of the hoard.
 pub type Held = Vec<u8>;
 
@@ -84,9 +79,9 @@ impl Hoard {
         [told(Kind::Item), proven, proven + told(Kind::Supply), told(Kind::Unsure)]
     }
 
-    /// How much is held of each proven supply.
+    /// How much is held of each proven supply, by doublings: 0, 1, 2-3, 4-7, on to 128-255, are 0 to 8.
     pub fn levels(&self, held: &[u8]) -> Vec<u8> {
-        self.of(Kind::Proven).map(|k| doublings(held[k])).collect()
+        self.of(Kind::Proven).map(|k| (u8::BITS - held[k].leading_zeros()) as u8).collect()
     }
 
     pub fn has_every_item_of(&self, mine: &[u8], its: &[u8]) -> bool {
