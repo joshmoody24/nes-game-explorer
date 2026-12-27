@@ -10,7 +10,6 @@ use crate::player::Player;
 pub type Point = [i64; 2];
 
 pub const SCREEN: Point = [256, 240]; // px of one name table, and of a room
-const BLOCK: i64 = 16;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Place {
@@ -86,9 +85,8 @@ impl<'a> Camera<'a> {
     pub fn step(&mut self, console: &Console, state: &[u8]) {
         let scroll = console.scroll(state);
         let moves = [0, 1].map(|k| short_way(scroll[k] - self.scroll[k], 2 * SCREEN[k]));
-        for (position, moved) in self.position.iter_mut().zip(moves) {
-            // A jump isn't travel: only its remainder keeps position and scroll in step.
-            *position += if moved.abs() <= self.where_.cut { moved } else { short_way(moved, BLOCK) };
+        for (k, position) in self.position.iter_mut().enumerate() {
+            *position += short_way(moves[k], SCREEN[k]); // never out of step with the scroll within a screen, however it jumps
         }
         self.scroll = scroll;
         let jumped = (0..2).any(|k| moves[k].abs() > self.where_.cut && moves[k].abs() != SCREEN[k]);
