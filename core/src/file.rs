@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use anyhow::{ensure, Context, Result};
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 use serde::{Deserialize, Serialize};
 
 use crate::lines::Id;
@@ -92,6 +92,15 @@ impl Stored {
         let looks = pool.map(living, |player, state| Ok(sprite_look(&player.console.whole_memory(&player.packer.unpack(state)?))))?;
         world.give_back(&states, looks)?;
         Ok((world, gone))
+    }
+
+    /// The living saves whose state here isn't what the file was written with. If that is most of them, it isn't the saves' fault.
+    pub fn led_elsewhere(&self, states: &FxHashMap<Id, Packed>) -> Result<FxHashSet<Id>> {
+        let living: FxHashSet<Id> = self.world.archive.with_sleepers().map(|(id, _)| id).collect();
+        let written = self.world.states().map(|(id, _)| id).zip(&self.sums).filter(|(id, _)| living.contains(id));
+        let elsewhere: FxHashSet<Id> = written.filter(|(id, &sum)| states[id].sum() != sum).map(|(id, _)| id).collect();
+        ensure!(2 * elsewhere.len() <= living.len(), "the buttons of {} saves of {} led somewhere else: is it this core and game?", elsewhere.len(), living.len());
+        Ok(elsewhere)
     }
 
     /// The sum of a living save's state.

@@ -338,17 +338,17 @@ fn dead_saves_are_rebuilt_from_the_diary() {
     let world = Stored::read(&path).unwrap().world;
     let dead: Vec<Id> = had.keys().copied().filter(|&id| world.lines.leg(id).is_err()).collect();
     assert!(dead.len() >= 100, "{} died", dead.len());
-    let rebuilt = run::rebuilt(&path, &game(), &dead).unwrap();
-    assert!(rebuilt.len() == dead.len() && rebuilt.iter().all(|(id, state)| packer.unpack(state).unwrap() == had[id]));
-    let every = run::every_save(&path).unwrap();
-    let living: BTreeMap<Id, (u64, Option<Place>)> = world.archive.with_sleepers().map(|(id, save)| (id, (save.at, Some(save.place)))).collect();
-    assert!(had.keys().chain(living.keys()).all(|id| every.contains_key(id)) && living.iter().all(|(id, made)| every[id] == *made));
-    let ats: Vec<u64> = every.values().map(|(at, _)| *at).collect();
+    let replayed = |only_living| run::replayed(&path, &game(), only_living).unwrap().1;
+    let every = replayed(false);
+    assert!(had.iter().all(|(id, state)| packer.unpack(&every[id].state).unwrap() == *state));
+    let living: BTreeMap<Id, &Save> = world.archive.with_sleepers().collect();
+    assert!(living.iter().all(|(id, save)| (every[id].at, every[id].place) == (save.at, Some(save.place))));
+    let ats: Vec<u64> = every.values().map(|save| save.at).collect();
     assert!(ats[..2] != [0, 0] && ats[0] == 0 && ats.is_sorted(), "one start, and the rest as they came: {ats:?}");
+    assert!(replayed(true).keys().eq(living.keys()));
     let beside = path.with_extension("run.diary");
     std::fs::remove_file(&beside).unwrap();
-    assert!(run::rebuilt(&path, &game(), &dead).is_err());
-    assert!(run::every_save(&path).unwrap().keys().eq(world.lines.roots().chain(living.keys().copied()).collect::<BTreeSet<_>>().iter()));
+    assert!(replayed(false).keys().eq(world.lines.roots().chain(living.keys().copied()).collect::<BTreeSet<_>>().iter()));
     let world = go_on(&path, &game(), &limits(world.frames + 200_000, 4)).unwrap(); // the last dreams may have led beyond the limit
     assert_eq!(diary::read(&path).unwrap().last().unwrap().unwrap().0, world.frames);
     [path, beside].iter().for_each(|file| std::fs::remove_file(file).unwrap());
@@ -410,6 +410,7 @@ fn a_run_goes_on_without_the_few_saves_that_come_out_different() {
     let ids = |world: &World| world.archive.with_sleepers().map(|(id, _)| id).collect::<BTreeSet<Id>>();
     let lines = || rmp_serde::from_slice::<Opened>(&rmp_serde::to_vec_named(&whole.lines).unwrap()).unwrap();
     let way = |id: Id| std::iter::successors(Some(id), |&id| Some(whole.lines.leg(id).unwrap().parent).filter(|&id| id != Id(0)));
+    let (pool, rules) = (pool::Pool::new(&game(), 4, &began.first).unwrap(), Arc::new(Settings::of(&began).unwrap().rules));
     let mut after: BTreeMap<Id, usize> = BTreeMap::new();
     ids(&whole).into_iter().flat_map(way).for_each(|id| *after.entry(id).or_default() += 1);
     let mut legs: Vec<Id> = after.keys().copied().filter(|&id| !whole.lines.leg(id).unwrap().presses.is_empty()).collect();
@@ -424,11 +425,13 @@ fn a_run_goes_on_without_the_few_saves_that_come_out_different() {
         let mut world = whole.clone();
         world.lines = written.clone();
         file::begin(&damaged, &began, &world).unwrap();
-        let now = run::rebuilt(&damaged, &game(), &ids(&whole).into_iter().collect::<Vec<_>>()).unwrap();
+        let now = Arc::new(written.clone()).states(&pool, &rules, ids(&whole).into_iter().collect()).unwrap();
         let stay: BTreeSet<Id> = whole.archive.with_sleepers().filter(|(id, save)| now[id] == save.state).map(|(id, _)| id).collect();
         let gone: Vec<Id> = ids(&whole).difference(&stay).copied().collect();
         assert!(gone.iter().all(|&id| way(id).any(|id| id == pressed)));
         let awake = whole.archive.saves().filter(|(id, _)| stay.contains(id)).count();
+        let told = run::replayed(&damaged, &game(), true).map(|(_, saves)| saves.into_keys().collect::<BTreeSet<_>>());
+        assert_eq!(told.ok(), (2 * stay.len() >= ids(&whole).len()).then(|| stay.clone()), "bytes tells none that came out different");
         if 2 * awake < whole.archive.len() || 2 * stay.len() < ids(&whole).len() {
             let error = read(&damaged, &game()).unwrap_err();
             assert!(format!("{error:#}").contains(&format!("the buttons of {} saves of {} led somewhere else", gone.len(), ids(&whole).len())), "{error:#}");

@@ -11,7 +11,7 @@ use explorer_core::dice::Dice;
 use explorer_core::{file, game};
 use explorer_core::lines::Id;
 use explorer_core::packed::Packer;
-use explorer_core::run::{self, Limits, Settings};
+use explorer_core::run::{self, Limits, Replayed, Settings};
 use explorer_core::show::{self, Names};
 use explorer_core::{clip, player, pool, starts, translate, verdict};
 use serde_json::json;
@@ -83,11 +83,14 @@ enum Does {
         #[arg(long, default_value_t = u64::MAX)]
         until: u64,
     },
-    /// What bytes of memory held in every save the run made (without its diary: in the living), a line of JSON each: its id, the frames played when it was
+    /// What bytes of memory held in every save the run made (without its diary: in those it began from and the living), a line of JSON each: its id, the frames played when it was
     /// made, its place, the bytes.
     Bytes {
         #[command(flatten)]
         stored: Stored,
+        /// Only the living saves. Of a big run anything else takes more memory than there is
+        #[arg(long)]
+        living: bool,
         #[arg(required = true)]
         bytes: Vec<usize>,
     },
@@ -270,13 +273,12 @@ fn main() -> Result<()> {
             }
             out.flush()?;
         }
-        Does::Bytes { stored: Stored { known, run }, bytes } => {
-            let every = run::every_save(&run)?;
-            let states = run::rebuilt(&run, &known.played()?, &every.keys().copied().collect::<Vec<_>>())?;
-            let (console, mut packer) = (known.console()?, Packer::new(&file::Stored::read(&run)?.began.first)?);
+        Does::Bytes { stored: Stored { known, run }, living, bytes } => {
+            let (began, saves) = run::replayed(&run, &known.played()?, living)?;
+            let (console, mut packer) = (known.console()?, Packer::new(&began.first)?);
             let mut out = BufWriter::new(std::io::stdout().lock());
-            for (id, (at, place)) in every {
-                let held = console.bytes(&packer.unpack(&states[&id])?, &bytes);
+            for (id, Replayed { at, place, state }) in saves {
+                let held = console.bytes(&packer.unpack(&state)?, &bytes);
                 writeln!(out, "{}", json!({"id": id, "at": at, "place": place, "bytes": held}))?;
             }
             out.flush()?;

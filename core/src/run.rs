@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
 use anyhow::{ensure, Context, Result};
-use rustc_hash::{FxHashMap, FxHashSet};
+use rustc_hash::FxHashSet;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
@@ -79,26 +79,37 @@ pub fn read(path: &Path, game: &Game) -> Result<(Began, World)> {
     Ok((began, world))
 }
 
-/// The states of these saves, dead or alive, played again from what the run's file and its diary know of their lines.
-pub fn rebuilt(path: &Path, game: &Game, saves: &[Id]) -> Result<FxHashMap<Id, Packed>> {
-    let Stored { began, world, .. } = Stored::read(path)?;
-    let mut lines = world.lines;
-    diary::recall(path, &mut lines)?;
-    saves.iter().try_for_each(|&id| lines.leg(id).map(drop))?;
-    lines.keep(saves.iter().copied());
-    let pool = Pool::new(game, std::thread::available_parallelism()?.get(), &began.first)?;
-    Arc::new(lines).states(&pool, &Arc::new(Settings::of(&began)?.rules), saves.iter().copied().collect())
+/// What a save was, and its state, played again. Nobody wrote down the place of a dead one that the run began from.
+pub struct Replayed {
+    /// The run's frames when it was made
+    pub at: u64,
+    pub place: Option<Place>,
+    pub state: Packed,
 }
 
-/// Every save the run ever made, dead or alive, as far as its file and its diary know their lines: the run's frames when it was made, and its place, which
-/// nobody wrote down of a dead one that the run began from. Without a diary: the living.
-pub fn every_save(path: &Path) -> Result<BTreeMap<Id, (u64, Option<Place>)>> {
-    let mut world = Stored::read(path)?.world;
-    diary::recall(path, &mut world.lines)?;
-    let begun = world.lines.roots().map(|id| (id, (0, None)));
-    let told = diary::saves(path)?.into_iter().map(|(at, made)| (made.id, (at, Some(made.place))));
-    let living = world.archive.with_sleepers().map(|(id, save)| (id, (save.at, Some(save.place))));
-    Ok(begun.chain(told).chain(living).filter(|(id, _)| world.lines.leg(*id).is_ok()).collect())
+/// Every save the run ever made, dead or alive, as far as its file and its diary know the lines; or only the living, for a big run made more than fit in memory.
+pub fn replayed(path: &Path, game: &Game, only_living: bool) -> Result<(Began, BTreeMap<Id, Replayed>)> {
+    let mut stored = Stored::read(path)?;
+    let mut made: BTreeMap<Id, (u64, Option<Place>)> = BTreeMap::new();
+    if !only_living {
+        diary::recall(path, &mut stored.world.lines)?;
+        made.extend(stored.world.lines.roots().map(|id| (id, (0, None))));
+        // A run that was killed goes on from its file: what the diary tells of later never happened.
+        made.extend(diary::saves(path)?.into_iter().filter(|(at, _)| *at <= stored.world.frames).map(|(at, made)| (made.id, (at, Some(made.place)))));
+    }
+    made.extend(stored.world.archive.with_sleepers().map(|(id, save)| (id, (save.at, Some(save.place)))));
+    made.retain(|&id, _| stored.world.lines.leg(id).is_ok());
+    stored.world.lines.keep(made.keys().copied());
+    let pool = Pool::new(game, std::thread::available_parallelism()?.get(), &stored.began.first)?;
+    let lines = Arc::new(std::mem::take(&mut stored.world.lines));
+    let mut states = lines.states(&pool, &Arc::new(Settings::of(&stored.began)?.rules), made.keys().copied().collect())?;
+    stored.world.lines = Arc::into_inner(lines).expect("what the threads were given is free once they told");
+    let elsewhere = stored.led_elsewhere(&states)?;
+    if !elsewhere.is_empty() {
+        eprintln!("{} living saves came out different and are left out", elsewhere.len());
+        states.retain(|id, _| !elsewhere.contains(id));
+    }
+    Ok((stored.began, made.into_iter().filter_map(|(id, (at, place))| Some((id, Replayed { at, place, state: states.remove(&id)? }))).collect()))
 }
 
 pub fn digest(file: &Path) -> Result<String> {
