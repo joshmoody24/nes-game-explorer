@@ -245,6 +245,7 @@ impl Choice {
             self.let_join(world);
         }
         self.toward.retain(|toward| sure.contains(&toward.end));
+        self.lost.retain(|end, _| sure.contains(end));
         self.took += if has_waited { began.elapsed() } else { Duration::ZERO };
     }
 
@@ -771,7 +772,7 @@ mod tests {
             assert_eq!(choice.toward.len(), 1);
             world.ends.clear();
             choice.new_round(&world);
-            assert!(choice.finding.is_none() && choice.toward.is_empty());
+            assert!(choice.finding.is_none() && choice.toward.is_empty() && choice.lost.is_empty());
         }
     }
 

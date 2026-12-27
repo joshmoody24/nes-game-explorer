@@ -20,7 +20,10 @@ use crate::world::World;
 
 /// Fields are written by name, so a later program goes on with this one's files after it dropped a field, or added one that says what it is where there was
 /// none (serde's default). Raise this when a field means something else than before, or holds another type: then no file from before can be read.
-pub const FORMAT: u32 = 22;
+pub const FORMAT: u32 = 23;
+
+/// Until Dec 27, 2026: its tries were noted by what counted at the time (World::note_by_what_dreams_took).
+const BY_WHAT_COUNTED: u32 = 22;
 
 const LEVEL: i32 = 9; // of zstd
 
@@ -63,7 +66,7 @@ impl Stored {
         file.read_exact(&mut format).context("no run can be read from the file")?;
         let format = u32::from_le_bytes(format);
         ensure!(
-            format == FORMAT,
+            [FORMAT, BY_WHAT_COUNTED].contains(&format),
             "the file's format is {format} and this program's is {FORMAT}; go on with the program that began it, or one whose core/src/file.rs has \
             the file's FORMAT (some other number: from before Dec 27, 2026, when a run was a log)"
         );
@@ -71,7 +74,9 @@ impl Stored {
         let mut stored = Stored::deserialize(&mut reader).context("the file is damaged")?;
         let left = reader.into_inner().read_to_end(&mut Vec::new()).context("the file is damaged")?;
         ensure!(left == 0, "the file is damaged: it goes on after its end");
-        stored.world.note_by_what_dreams_took();
+        if format == BY_WHAT_COUNTED {
+            stored.world.note_by_what_dreams_took();
+        }
         Ok(stored)
     }
 
@@ -170,6 +175,7 @@ impl Held {
 
 #[cfg(test)]
 mod tests {
+    use crate::roads::Holding;
     use super::*;
     use crate::archive::Save;
     use crate::counts::{Entry, Hoard, Kind, Pickups, Tally};
@@ -240,6 +246,20 @@ mod tests {
         assert!(told(packed(&[&inside[..], &[0]].concat())).contains("goes on after its end"));
         assert!(told([&(FORMAT + 1).to_le_bytes(), &whole[4..]].concat()).contains(&format!("the file's format is {}", FORMAT + 1)));
         assert!(told(Vec::new()).contains("no run can be read"));
+    }
+
+    #[test]
+    fn a_file_from_when_tries_were_noted_by_what_counted_is_read_as_if_what_it_does_not_say_was_none() {
+        let (began, mut world) = stored();
+        world.roads.tried(0, &Holding::default());
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("a.run");
+        begin(&path, &began, &world).unwrap();
+        assert_eq!(Stored::read(&path).unwrap().world.roads, world.roads);
+        let bytes = [&BY_WHAT_COUNTED.to_le_bytes(), &std::fs::read(&path).unwrap()[4..]].concat();
+        std::fs::write(&path, bytes).unwrap();
+        world.note_by_what_dreams_took();
+        assert_eq!(Stored::read(&path).unwrap().world.roads, world.roads);
     }
 
     #[test]

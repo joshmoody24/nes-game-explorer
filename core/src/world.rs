@@ -208,7 +208,10 @@ impl World {
         if let Some((&from, others)) = came.split_first() {
             let hoard = &self.archive.hoard;
             let held = goals::holding(&self.roads.things, level, hoard, &tried.held);
-            let won = hoard.0.iter().zip(&tried.won).flat_map(|(entry, &bits)| goals::won(entry, bits));
+            let rose = || hoard.0.iter().zip(&tried.won);
+            let did_rise = |&&(byte, bits): &&(usize, u8)| bits != 255 && rose().any(|(entry, rose)| entry.byte as usize == byte && rose & bits != 0);
+            let taken = self.roads.things.iter().filter(did_rise).map(|&(byte, bits)| To::Won(byte, bits));
+            let won: BTreeSet<To> = rose().flat_map(|(entry, &bits)| goals::won(entry, bits)).chain(taken).collect();
             self.roads.tried(from, &held);
             others.iter().map(|&room| To::Room(room)).chain(won).for_each(|to| self.roads.came(from, &held, to));
         }
@@ -253,10 +256,8 @@ impl World {
 
     /// Of a file from before tries were noted by what dreams took: they were by all that counted at the time.
     pub fn note_by_what_dreams_took(&mut self) {
-        if self.roads.things.is_empty() {
-            let ends = self.lendings.iter().flat_map(|lending| &lending.ends).chain(self.dreams.iter().flat_map(|dream| &dream.ends));
-            self.roads = self.roads.as_if_asked_for(goals::taken(ends).collect());
-        }
+        let ends = self.lendings.iter().flat_map(|lending| &lending.ends).chain(self.dreams.iter().flat_map(|dream| &dream.ends));
+        self.roads = self.roads.as_if_asked_for(goals::taken(ends).collect());
     }
 
     fn count_dreamt(&mut self, frames: u64) {
@@ -628,12 +629,9 @@ mod tests {
             (0..times).for_each(|_| { roads.tried(0, held); roads.came(0, held, To::Room(1)); });
         }
         assert_eq!(world.roads, roads);
-        let mut before = world.clone();
-        before.roads.things.clear();
-        before.note_by_what_dreams_took();
-        assert_eq!(before.roads, roads.as_if_asked_for(roads.things.clone()), "a file from before: what isn't said was none");
+        assert_eq!(world.roads.holdings(), 4);
         world.note_by_what_dreams_took();
-        assert_eq!(world.roads, roads, "and only then");
+        assert_eq!(world.roads, roads.as_if_asked_for(roads.things.clone()), "of a file from before: what isn't said was none");
     }
 
     #[test]

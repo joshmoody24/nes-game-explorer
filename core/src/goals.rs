@@ -633,8 +633,7 @@ mod tests {
         dream(&mut world, &[HIS, HERS], 3);
         world.archive.rehoard(Hoard([(0, 1, Kind::Item), (1, 255, Kind::Proven)].map(|(byte, mask, kind)| Entry { byte, mask, kind }).to_vec()), vec![vec![1, 0]]);
         world.bosses.clear();
-        world.roads.tried(3, &nothing());
-        world.roads.came(3, &nothing(), To::Won(1, 2));
+        world.tried(Tried { held: vec![0, 0], came: vec![HER_ROOM], won: vec![0, 6], ..Tried::default() });
         (0..1000).for_each(|_| world.roads.tried(3, &Holding::new([((0, 1), 1), ((0, 128), 0), ((1, 2), 2), ((2, 255), 0)])));
         assert_eq!(goers(&world)[1], BTreeMap::from([(1, 2)]));
     }
