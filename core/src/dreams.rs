@@ -1,6 +1,6 @@
 //! Dreams: what if that which just happened to a number went on happening? Asked in throwaway copies of a room's saves: press random buttons, and of the
 //! numbers that moved take one. The step that moved it is played again on what it made of it, and so on, whichever way it goes. Where that step then does
-//! something else than it mostly does, she plays on from there, and we see whether something in memory that never once changed in the whole run changes and
+//! something else than it did, she plays on from there, and we see whether something in memory that never once changed in the whole run changes and
 //! stays: a boss at his last shot dies, a barrier hit often enough is gone. The number then becomes a level of the place (level), so that the crowd takes it
 //! further for real. Whether it is a boss at all is only a guess.
 //! Only what was found leaves this module, never a state.
@@ -355,7 +355,7 @@ impl<'a> Player<'a> {
         Some(None)
     }
 
-    /// The numbers on the way that the step goes with this byte, where it does something else than it mostly does, and what it makes of them. None on a way
+    /// The numbers on the way that the step goes with this byte, where it first does something else than it did, and what it makes of them. None on a way
     /// that comes to as many things as one: nothing is counted there.
     fn turns(&mut self, step: &Step, byte: usize) -> Option<Vec<(u8, u8)>> {
         let mut number = self.memory_of(step.before)[byte];
@@ -371,11 +371,10 @@ impl<'a> Player<'a> {
         }
         let mut times: BTreeMap<u64, usize> = BTreeMap::new();
         way.iter().for_each(|&(.., does)| *times.entry(does).or_default() += 1);
-        let (&mostly, &most) = times.iter().max_by_key(|(_, times)| **times).expect("a way of one step at least");
-        if most <= times.len() {
+        if times.values().all(|&most| most <= times.len()) {
             return Some(Vec::new());
         }
-        let mut told = FxHashSet::from_iter([mostly]);
+        let mut told = FxHashSet::from_iter([way[0].2]);
         Some(way.into_iter().filter(|&(.., does)| told.insert(does)).map(|(number, then, _)| (number, then)).collect())
     }
 
