@@ -36,8 +36,13 @@ if [ "$1" = --job ]; then # within a job: PAIRS STARTS WITHIN SEED FRAMES, then 
     --within "$within" --seed "$seed" --frames "$frames" --seconds $((JOB_MINUTES * 60 - 30 - SECONDS))
 fi
 
-side() { local commit options; read -r commit options <<< "$1"; commit=$(git rev-parse --verify --quiet "$commit^{commit}") || { echo "no commit: $1" >&2; exit 1; }; echo "$commit${options:+ $options}"; }
-old=$(side "$1") new=$(side "$2"); shift 2
+side() { local commit options; read -r commit options <<< "$1"; commit=$(git rev-parse --verify --quiet "$commit^{commit}") || { echo "no commit: $1" >&2; exit 1; }
+  # A program with a diary but without this tells finds by the living saves only, so all of them look late.
+  if git cat-file -e "$commit:core/src/diary.rs" 2> /dev/null && ! git grep -q "fn replayed" "$commit" -- core/src/run.rs; then echo "its finds can't be counted, merge main into it first: $1" >&2; exit 1; fi
+  echo "$commit${options:+ $options}"
+}
+old=$(side "$1")
+new=$(side "$2"); shift 2
 within=1.25 minutes=40 frames=10000000 on=()
 while [ $# -gt 0 ]; do case $1 in
   --within) within=$2;; --minutes) minutes=$2;; --frames) frames=$2;; --on) on=(--on "$2");; *) echo "what is $1?" >&2; exit 1;; esac; shift 2; done
