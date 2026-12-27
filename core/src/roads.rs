@@ -39,6 +39,10 @@ pub enum To {
     Won(usize, u8),
 }
 
+fn won(to: Option<To>) -> Option<(usize, u8)> {
+    if let Some(To::Won(byte, bits)) = to { Some((byte, bits)) } else { None }
+}
+
 /// Tries by the number of their holding
 type Counts = FxHashMap<usize, u64>;
 
@@ -85,6 +89,11 @@ impl Roads {
         })
     }
 
+    /// How many different holdings were tried: they are never forgotten.
+    pub fn holdings(&self) -> usize {
+        self.holdings.len()
+    }
+
     /// The same tries as if nobody had looked at anything else, as what counted once.
     fn only(&self, things: &BTreeSet<(usize, u8)>) -> Roads {
         let mut roads = Roads::default();
@@ -122,11 +131,12 @@ struct Laid {
 }
 
 impl Laid {
-    fn of(rows: &Rows, exits: &Exits, passages: &[(Option<To>, Option<u64>)]) -> Self {
-        let holdings: Vec<usize> = exits.tries.keys().copied().collect();
+    /// tells: of whose tries, by the number of their holding.
+    fn of(rows: &Rows, exits: &Exits, tells: impl Fn(usize) -> bool, passages: &[(Option<To>, Option<u64>)]) -> Self {
+        let holdings: Vec<usize> = exits.tries.keys().copied().filter(|&its| tells(its)).collect();
         let came = |to: &Option<To>| to.and_then(|to| exits.came.get(&to));
         let which = |is_in: &dyn Fn(usize) -> bool| bits(holdings.iter().map(|&its| is_in(its)));
-        let sum = |counts: &Counts| counts.values().sum::<u64>().max(1);
+        let sum = |counts: &Counts| counts.iter().filter(|(its, _)| tells(**its)).map(|(_, times)| times).sum::<u64>().max(1);
         Laid {
             above: holdings.iter().map(|&one| which(&|its| rows.is_within(one, its))).collect(),
             below: holdings.iter().map(|&one| which(&|its| rows.is_within(its, one))).collect(),
@@ -244,7 +254,8 @@ pub struct Ways {
     far: FxHashMap<(LastSteps, Holding), Arc<Far>>,
 }
 
-type LastStep = ((u32, Option<To>), Option<u64>);
+/// And how much of what is won there those hold at most whose tries tell
+type LastStep = ((u32, Option<To>), Option<u64>, u8);
 
 impl Ways {
     /// Told apart by what is held of these things alone.
@@ -254,7 +265,7 @@ impl Ways {
         let rooms = roads.rooms.iter().map(|(&room, exits)| {
             let played = exits.came.keys().filter_map(|to| if let To::Room(to) = to { Some((*to, None)) } else { None });
             let to: BTreeMap<u32, Option<u64>> = played.chain(dreamt.range((room, 0)..=(room, u32::MAX)).map(|(&(_, to), &price)| (to, Some(price)))).collect();
-            let laid = Laid::of(&rows, exits, &to.iter().map(|(&room, &in_dreams)| (Some(To::Room(room)), in_dreams)).collect::<Vec<_>>());
+            let laid = Laid::of(&rows, exits, |_| true, &to.iter().map(|(&room, &in_dreams)| (Some(To::Room(room)), in_dreams)).collect::<Vec<_>>());
             (room, (to.into_keys().collect(), laid))
         }).collect();
         Ways { rooms, roads, rows, things, last: FxHashMap::default(), far: FxHashMap::default() }
@@ -268,23 +279,27 @@ impl Ways {
         if let Some(far) = self.far.get(&key) {
             return far.clone();
         }
-        for (&(room, to), &in_dreams) in last {
-            self.last.entry(((room, to), in_dreams)).or_insert_with(|| Laid::of(&self.rows, self.roads.rooms.get(&room).unwrap_or(&Exits::default()), &[(to, in_dreams)]));
+        // Who holds more of it than she can't win what she lacks: that they came for nothing says nothing about her.
+        let steps: Vec<LastStep> = last.iter().map(|(&(room, to), &in_dreams)| ((room, to), in_dreams, won(to).map_or(u8::MAX, |thing| key.1.much(thing)))).collect();
+        for &step in &steps {
+            let ((room, to), in_dreams, at_most) = step;
+            let tells = |its: usize| won(to).is_none_or(|thing| self.roads.holdings[its].much(thing) <= at_most);
+            self.last.entry(step).or_insert_with(|| Laid::of(&self.rows, self.roads.rooms.get(&room).unwrap_or(&Exits::default()), tells, &[(to, in_dreams)]));
         }
-        let far = Arc::new(self.tries_to(last, &key.1));
+        let far = Arc::new(self.tries_to(&steps, &key.1));
         self.far.insert(key, far.clone());
         far
     }
 
     /// For each room with a way, how many tries she is away from one of these last steps being done.
-    fn tries_to(&self, last: &LastSteps, held: &Holding) -> Far {
+    fn tries_to(&self, last: &[LastStep], held: &Holding) -> Far {
         let her = self.rows.compare(held);
         let mut before: FxHashMap<u32, Vec<(u32, u64)>> = FxHashMap::default();
         for (&from, (to, laid)) in &self.rooms {
             to.iter().zip(laid.prices(&her)).for_each(|(&to, price)| before.entry(to).or_default().push((from, price)));
         }
         let mut far = Far::default();
-        let mut next: BTreeSet<(u64, u32)> = last.iter().map(|(&step, &in_dreams)| (self.last[&(step, in_dreams)].prices(&her)[0], step.0)).collect();
+        let mut next: BTreeSet<(u64, u32)> = last.iter().map(|step| (self.last[step].prices(&her)[0], step.0.0)).collect();
         while let Some((tries, here)) = next.pop_first() {
             if far.contains_key(&here) {
                 continue;
@@ -437,6 +452,32 @@ mod tests {
         goes(&mut roads, 0, &with(5), [boss]);
         assert_eq!(roads.won_from(boss).collect::<Vec<_>>(), [0]);
         assert_eq!([1, 5].map(|missiles| roads.tries_to(&last, &with(missiles))[&0]), [110, 35]);
+    }
+
+    #[test]
+    fn who_has_won_it_already_makes_it_no_dearer_to_win() {
+        let (his, hers) = ((1, 1), (2, 1));
+        let kills = |those: &[(usize, u8)]| Holding::new(those.iter().map(|&kill| (kill, 1)));
+        let mut roads = Roads::default();
+        (0..5).for_each(|_| goes(&mut roads, 0, &kills(&[his]), [To::Won(2, 1)]));
+        (0..10_000).for_each(|_| goes(&mut roads, 0, &kills(&[his, hers]), []));
+        let price = |roads: &Roads, held: &Holding| roads.tries_to(&steps(&[(0, Some(To::Won(2, 1)))]), held)[&0];
+        assert_eq!([price(&roads, &kills(&[his])), price(&roads, &kills(&[]))], [1, 1]);
+        (0..60).for_each(|_| goes(&mut roads, 0, &kills(&[his]), []));
+        assert_eq!(price(&roads, &kills(&[his])), 13, "at first 65 tries for 5, then as many again for 5 and one");
+        assert_eq!(roads.tries_to(&steps(&[(0, None)]), &kills(&[his]))[&0], 2 * 10_065, "what isn't won costs what it cost everybody");
+    }
+
+    #[test]
+    fn who_is_fuller_than_she_makes_it_no_dearer_to_fill_up() {
+        let mut roads = Roads::default();
+        (0..50).for_each(|_| goes(&mut roads, 0, &with(1), [To::Won(7, 255)]));
+        (0..90).for_each(|k| goes(&mut roads, 0, &with(4), (k < 10).then_some(To::Won(7, 255))));
+        (0..10_000).for_each(|_| goes(&mut roads, 0, &with(9), []));
+        let last = steps(&[(0, Some(To::Won(7, 255)))]);
+        let mut ways = Ways::new(&roads, BTreeSet::from([MISSILES]), &Passages::new());
+        assert_eq!([1, 4, 9].map(|missiles| ways.find(&last, &with(missiles))[&0]), [1, 3, 169], "the same ways, asked by one after another");
+        assert_eq!(ways.find(&last, &Holding::default())[&0], 1, "nobody tried with so few: it is worth a try");
     }
 
     #[test]
