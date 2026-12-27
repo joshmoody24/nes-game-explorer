@@ -193,7 +193,18 @@ impl Tally {
 
     fn spent(&self, byte: usize) -> bool {
         let changes = self.changes[byte];
-        changes.up >= 1 && changes.down >= SPENT * changes.up && changes.mostly_small() && self.rooms(byte) >= ROOMS
+        self.falls_oftener(byte) && changes.mostly_small()
+    }
+
+    /// Its falls are small, but what it is given may come in heaps.
+    fn spent_and_given(&self, byte: usize) -> bool {
+        let changes = self.changes[byte];
+        self.falls_oftener(byte) && changes.all() - f64::from(changes.small) <= f64::from(changes.up) + (1.0 - SMALL_SHARE) * changes.all()
+    }
+
+    fn falls_oftener(&self, byte: usize) -> bool {
+        let changes = self.changes[byte];
+        changes.up >= 1 && changes.down >= SPENT * changes.up && self.rooms(byte) >= ROOMS
     }
 
     /// Falls in small steps now and then, as ammunition does and an item doesn't.
@@ -298,8 +309,8 @@ pub fn candidates(tally: &Tally, pickups: &Pickups, bosses: &[Boss], proven: &BT
 pub fn learned(tally: &Tally, pickups: &Pickups, bosses: &[Boss], proven: &BTreeSet<u32>, junk: &BTreeSet<u32>) -> Hoard {
     let (sure, unsure) = items(tally, pickups, bosses, proven);
     let preferred = &(&sure | &unsure) | &pickups.vouched(tally);
-    // What is proven stays, whatever its changes look like later: a great gift now and then doesn't make it less of a supply.
-    let supplies = &(&(&(&(&tally.movers(&preferred, junk) | &pickups.vouched(tally)) | proven) - junk) - &sure) - &unsure;
+    let proven_still = proven.iter().copied().filter(|&byte| tally.spent_and_given(byte as usize)).collect();
+    let supplies = &(&(&(&(&tally.movers(&preferred, junk) | &pickups.vouched(tally)) | &proven_still) - junk) - &sure) - &unsure;
     let supply = |&byte: &u32| Entry { byte, mask: 255, kind: if proven.contains(&byte) { Kind::Proven } else { Kind::Supply } };
     let mut entries = [listed(tally, &sure, Kind::Item), listed(tally, &unsure, Kind::Unsure), supplies.iter().map(supply).collect()].concat();
     entries.sort_by_key(|entry| (entry.byte, entry.mask));
@@ -345,6 +356,8 @@ mod tests {
         (0..30).for_each(|step| tally.count(&[0], &[75], Some([step % 2, 0])));
         assert!(!kinds(&tally, Vec::new(), &[]).contains(&Kind::Supply), "one that nobody proved goes");
         assert_eq!(kinds(&tally, Vec::new(), &[0]), BTreeSet::from([Kind::Proven]));
+        (0..200).for_each(|step| tally.count(&[75], &[0], Some([step % 2, 0])));
+        assert!(kinds(&tally, Vec::new(), &[0]).is_empty(), "what goes in heaps isn't spent");
     }
 
     #[test]
