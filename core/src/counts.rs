@@ -365,7 +365,7 @@ mod tests {
     fn a_supply_falls_oftener_than_it_rises_and_not_in_one_room_alone() {
         let changed = |rises: i64, falls: i64, rooms: i64| {
             let mut tally = Tally::new(vec![0]);
-            [(rises, 11), (falls, 9)].map(|(times, now)| (0..times).for_each(|step| tally.count(&[10], &[now], Some([step % rooms, 0]))));
+            [(rises, 11), (falls, 9)].iter().for_each(|&(times, now)| (0..times).for_each(|step| tally.count(&[10], &[now], Some([step % rooms, 0]))));
             kinds(&tally, Vec::new(), &[])
         };
         assert_eq!(changed(100, 300, 2), BTreeSet::from([Kind::Supply]));
