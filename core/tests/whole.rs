@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use explorer_core::console::{Console, DOWN, START, UP};
+use explorer_core::console::Console;
 use explorer_core::counts::{Hoard, Kind};
 use explorer_core::dice::Dice;
 use explorer_core::dreams::{ask, bosses, least_dreamt, Asked, Dream, Known, Learned, A_PIECE};
