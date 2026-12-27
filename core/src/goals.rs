@@ -93,12 +93,12 @@ pub fn sure_ends(world: &World) -> impl Iterator<Item = (Point, &Dreamt)> {
     open_ends(world).filter(|(_, dreamt)| dreamt.is_sure())
 }
 
-/// Each end as the run tells of it.
-pub fn told(world: &World) -> Vec<String> {
+/// Each end as the run tells of it. lost: of the sure ones, how many knew no way when that was last found.
+pub fn told(world: &World, lost: &BTreeMap<Point, usize>) -> Vec<String> {
     let thing = |thing: &Thing| if thing.is_amount() { format!("{} from {}", thing.byte, thing.least) } else { format!("{}&{}", thing.byte, thing.bits) };
     open_ends(world).map(|(room, dreamt)| {
         let came = dreamt.came.iter().map(|(without, times)| format!("{times} without {}", without.as_ref().map_or("any loss".into(), thing))).collect::<Vec<_>>();
-        let lost: usize = if dreamt.is_sure() { crowds(world, dreamt, &mut ways(world)).values().map(|crowd| crowd.lost).sum() } else { 0 };
+        let lost = lost.get(&room).unwrap_or(&0);
         format!("{},{} takes {}, by {} dreams ({}); {lost} know no way", room[0], room[1], dreamt.takes().iter().map(thing).collect::<Vec<_>>().join(" "), dreamt.took.len(), came.join(", "))
     }).collect()
 }
@@ -144,12 +144,12 @@ pub fn to_lend(world: &World) -> Vec<Thing> {
 
 /// Which rooms to lend in for so many frames, and whether only to look. Looks at all rooms and whole pieces have had equal frames in the end; of the pieces
 /// every other one is for a room from which an end was dreamt that isn't sure yet, or not what it takes, the rest for rooms where dreams left a mark. Of each kind those asked least
-/// first, then those played longest.
-pub fn to_ask(world: &World, frames: u64) -> Vec<(Point, bool)> {
+/// first, then those played longest. awake: the rooms where somebody could begin.
+pub fn to_ask(world: &World, awake: &[Point], frames: u64) -> Vec<(Point, bool)> {
     let (mut pieces, mut looks): (FxHashMap<Point, usize>, FxHashMap<Point, usize>) = Default::default();
     world.lendings.iter().for_each(|lending| *if lending.looked { &mut looks } else { &mut pieces }.entry(lending.room).or_default() += 1);
     let least_asked = |rooms: BTreeSet<Point>, asked: &FxHashMap<Point, usize>| {
-        let mut rooms: Vec<Point> = rooms.into_iter().collect();
+        let mut rooms: Vec<Point> = rooms.into_iter().filter(|room| awake.contains(room)).collect();
         rooms.sort_by_key(|room| (asked.get(room).copied(), std::cmp::Reverse(world.archive.played.get(room))));
         rooms
     };
@@ -288,8 +288,16 @@ pub struct Party {
     pub turns: [(Equal, Vec<(Goer, u64)>); 2],
 }
 
-/// Who goes toward each end. weight: any save's.
-pub fn parties(world: &World, weight: &dyn Fn(&Save) -> u64) -> Vec<(Point, Vec<Party>)> {
+/// Who goes toward a sure end.
+pub struct Going {
+    pub end: Point,
+    pub parties: Vec<Party>,
+    /// How many more know no way
+    pub lost: usize,
+}
+
+/// weight: any save's.
+pub fn going(world: &World, weight: &dyn Fn(&Save) -> u64) -> Vec<Going> {
     let mut ways = ways(world);
     let party = |(lacks, crowd): (BTreeSet<Thing>, Crowd)| {
         let least = crowd.saves.iter().map(|&(_, price)| price).min().unwrap_or(0);
@@ -300,9 +308,11 @@ pub fn parties(world: &World, weight: &dyn Fn(&Save) -> u64) -> Vec<(Point, Vec<
         let saves: Vec<(Goer, u64)> = crowd.saves.into_iter().map(weighed).collect();
         Party { lacks: lacks.into_iter().collect(), turns: Equal::ALL.map(|equal| (equal, turns(equal, &saves))) }
     };
-    sure_ends(world).map(|(room, end)| {
-        (room, crowds(world, end, &mut ways).into_iter().filter(|(_, crowd)| !crowd.saves.is_empty()).map(party).collect::<Vec<_>>())
-    }).filter(|(_, parties)| !parties.is_empty()).collect()
+    sure_ends(world).map(|(end, dreamt)| {
+        let crowds = crowds(world, dreamt, &mut ways);
+        let lost = crowds.values().map(|crowd| crowd.lost).sum();
+        Going { end, parties: crowds.into_iter().filter(|(_, crowd)| !crowd.saves.is_empty()).map(party).collect(), lost }
+    }).collect()
 }
 
 /// Equal by what a save is beyond the nearest, not by the whole price: the last step may cost all of them so much that no walk shows beside it.
@@ -360,7 +370,7 @@ mod tests {
     }
 
     fn goers(world: &World) -> BTreeSet<u64> {
-        parties(world, &|_| 1).into_iter().flat_map(|(_, parties)| parties).flat_map(|party| party.turns).flat_map(|(_, turns)| turns).map(|(goer, _)| goer.id.0).collect()
+        going(world, &|_| 1).into_iter().flat_map(|going| going.parties).flat_map(|party| party.turns).flat_map(|(_, turns)| turns).map(|(goer, _)| goer.id.0).collect()
     }
 
     #[test]
@@ -427,7 +437,9 @@ mod tests {
         let mut world = world(&[[1, 0, 0], [1, 0, 1]]);
         dream(&mut world, &[HIS, HERS], 3);
         world.rooms.remove(&HER_ROOM);
-        assert!(goers(&world).is_empty() && told(&world)[0].ends_with("; 2 know no way"));
+        assert!(goers(&world).is_empty());
+        let lost = going(&world, &|_| 1).into_iter().map(|going| (going.end, going.lost)).collect();
+        assert!(told(&world, &lost)[0].ends_with("; 2 know no way"));
     }
 
     #[test]
@@ -438,7 +450,7 @@ mod tests {
         dream(&mut world, &[HIS], 1);
         assert_eq!(goers(&world).len(), 1);
         world.rooms.insert(BEHIND, 4);
-        assert!(goers(&world).is_empty() && told(&world).is_empty());
+        assert!(goers(&world).is_empty() && told(&world, &BTreeMap::new()).is_empty());
     }
 
     #[test]
@@ -467,17 +479,19 @@ mod tests {
     fn looks_and_pieces_get_equal_frames_and_unsure_ends_every_other_piece() {
         let mut world = world(&[]);
         world.archive.played = FxHashMap::from_iter([(START, 5), (HIS_ROOM, 9), (HER_ROOM, 1)]);
-        assert!(to_ask(&world, 0).is_empty());
-        assert_eq!(to_ask(&world, 2 * A_LOOK), [(HIS_ROOM, true), (START, true)]);
+        let asked = |world: &World, frames| to_ask(world, &[START, HIS_ROOM, HER_ROOM, STATUES], frames);
+        assert!(asked(&world, 0).is_empty());
+        assert_eq!(asked(&world, 2 * A_LOOK), [(HIS_ROOM, true), (START, true)]);
         let lending = |room, looked, left, frames| Lending { room, looked, doubted: Vec::new(), left: if left { vec![(0, 1, 1)] } else { Vec::new() }, ends: Vec::new(), frames, seed: 0 };
         world.lendings.push(lending(HIS_ROOM, true, false, A_LOOK));
         world.lendings.push(lending(START, true, true, A_LOOK));
-        assert_eq!(to_ask(&world, 1), [(START, false)], "dear as it is, a piece is due");
+        assert_eq!(asked(&world, 1), [(START, false)], "dear as it is, a piece is due");
         world.lendings.push(lending(START, false, true, A_PIECE));
-        assert_eq!(to_ask(&world, 1), [(HER_ROOM, true)]);
+        assert_eq!(asked(&world, 1), [(HER_ROOM, true)]);
         world.lendings.push(lending(HER_ROOM, true, false, 4 * A_PIECE));
         dream(&mut world, &[HIS], 1);
-        assert_eq!(to_ask(&world, 2 * A_PIECE), [(STATUES, false), (START, false)]);
+        assert_eq!(asked(&world, 2 * A_PIECE), [(STATUES, false), (START, false)]);
+        assert_eq!(to_ask(&world, &[START], A_PIECE), [(START, false)], "a room where nobody is awake takes nobody's turn");
     }
 
     #[test]

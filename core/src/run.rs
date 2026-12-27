@@ -153,6 +153,7 @@ fn clocks(console: &mut Console, state: &[u8]) -> Result<Vec<u32>> {
 struct Run {
     world: World,
     diary: Diary,
+    choice: Mutex<Choice>,
     /// Of its file, in bytes
     size: u64,
     began: Instant,
@@ -168,10 +169,11 @@ impl Run {
         let held = archive.hoard.of(Kind::Item).filter(|&k| archive.saves().any(|(_, save)| save.visit.held[k] > 0)).count();
         let supplies: Vec<u32> = archive.hoard.of(Kind::Proven).map(|k| archive.hoard.0[k].byte).collect();
         let bosses: Vec<String> = bosses.iter().map(|boss| format!("{},{}:{}", boss.room[0], boss.room[1], boss.health)).collect();
-        let goals = goals::told(&self.world);
+        let choice = self.choice.lock().expect("a thread died");
+        let goals = goals::told(&self.world, &choice.lost);
         let [lent, low, both] = spent(&self.world).map(|frames| frames as f64 / 1e6);
         format!(
-            "{:.0} s, {:.2}M frames ({:.0}K a second), {:.2}M dreamt ({lent:.2} lending, {low:.2} low, {both:.2} both), {tries} tries, {tries_for_goals} toward goals, {made} saves made, {} live, {} places, {} rooms, {held} items held, items {items:?}, supplies {supplies:?}, {} unsure, {} bosses named {bosses:?} on {} of the places, goals {goals:?}, file {:.1} MB",
+            "{:.0} s, {:.2}M frames ({:.0}K a second), {:.2}M dreamt ({lent:.2} lending, {low:.2} low, {both:.2} both), {tries} tries, {tries_for_goals} toward goals, {made} saves made, {} live, {} places, {} rooms, {held} items held, items {items:?}, supplies {supplies:?}, {} unsure, {} bosses named {bosses:?} on {} of the places, goals {goals:?}, {:.1} s spent on who goes, file {:.1} MB",
             self.began.elapsed().as_secs_f64(),
             *frames as f64 / 1e6,
             (frames - self.at_first) as f64 / 1e3 / self.began.elapsed().as_secs_f64(),
@@ -182,6 +184,7 @@ impl Run {
             archive.hoard.of(Kind::Unsure).count(),
             bosses.len(),
             archive.split_by_bosses(),
+            choice.took.as_secs_f64(),
             self.size as f64 / 1e6
         )
     }
@@ -197,7 +200,6 @@ struct Chosen {
 /// What a round's threads work with.
 struct Round {
     run: Arc<RwLock<Run>>,
-    choice: Mutex<Choice>,
     rules: Arc<Rules>,
     learned: Learned,
     limits: Limits,
@@ -213,7 +215,7 @@ impl Round {
         if self.is_over(&run) {
             return Ok(None);
         }
-        let (id, aim) = self.choice.lock().expect("a thread died").pick(&run.world, &mut player.dice);
+        let (id, aim) = run.choice.lock().expect("a thread died").pick(&run.world, &mut player.dice);
         let save = run.world.save(id)?.clone();
         drop(run);
         let state = player.packer.unpack(&save.state)?;
@@ -281,14 +283,15 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
     let world = stored.played(&pool, &rules)?;
     println!("{} live saves played again in {:.1} s", world.archive.with_sleepers().count(), resumed.elapsed().as_secs_f64());
     let at_first = world.frames;
-    let run = Arc::new(RwLock::new(Run { world, diary: Diary::open(path, at_first)?, size: file.size, began: Instant::now(), at_first, said: Instant::now() }));
+    let run = Arc::new(RwLock::new(Run { world, diary: Diary::open(path, at_first)?, choice: Mutex::default(), size: file.size, began: Instant::now(), at_first, said: Instant::now() }));
     let mut dice = begin_anew(&pool, limits.seed, at_first)?;
     let mut written = at_first;
     loop {
         let round = {
             let run_now = run.read().expect("a thread died");
+            run_now.choice.lock().expect("a thread died").new_round();
             let learned = Learned { hoard: run_now.world.archive.hoard.clone(), bosses: run_now.world.bosses.clone() };
-            Round { run: run.clone(), choice: Mutex::default(), rules: rules.clone(), learned, limits: limits.clone() }
+            Round { run: run.clone(), rules: rules.clone(), learned, limits: limits.clone() }
         };
         pool.each(move |player| round.play(player))?;
         if is_done(&run.read().expect("a thread died"), limits) {
@@ -301,6 +304,7 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
             write(&mut file, &run)?;
             written = frames;
             // As who goes on from here does
+            run.write().expect("a thread died").choice = Mutex::default();
             dice = begin_anew(&pool, limits.seed, frames)?;
         }
     }
@@ -425,7 +429,7 @@ fn to_ask(world: &World, goals: bool, rooms: &[Point], frames: u64, dice: &mut D
         (spent, asked.into_iter().peekable())
     };
     let lent = |spent| {
-        let next = goals::to_ask(world, frames).into_iter().filter(|(room, _)| rooms.contains(room));
+        let next = goals::to_ask(world, rooms, frames).into_iter();
         let asked = next.map(|(room, looks)| (room, Question::Lent { looks }, if looks { A_LOOK } else { A_PIECE })).collect::<Vec<_>>();
         (spent, asked.into_iter().peekable())
     };

@@ -1,10 +1,13 @@
 //! Which save is played next: rarely tried ones, few at their place, with a rare look, on young ground.
 #![forbid(unsafe_code)]
+use std::collections::BTreeMap;
+use std::time::{Duration, Instant};
+
 use rustc_hash::FxHashMap;
 
 use crate::archive::{Archive, Save};
 use crate::dice::Dice;
-use crate::goals::{parties, Aim, Equal, Goer, Party};
+use crate::goals::{going, sure_ends, Aim, Equal, Goer, Party};
 use crate::lend::Thing;
 use crate::lines::Id;
 use crate::place::Point;
@@ -19,8 +22,13 @@ pub struct Choice {
     crowd: Drawn<Id>,
     left: usize,
     toward: Vec<Toward>,
-    /// The run's tries when that was found
+    /// The run's tries when that was found, and which ends were sure
     toward_at: u64,
+    sure: Vec<Point>,
+    /// Of each of them, how many knew no way
+    pub lost: BTreeMap<Point, usize>,
+    /// All that finding who goes has taken; the other threads wait for it
+    pub took: Duration,
 }
 
 /// Who goes toward an end, by what they lack; each such crowd is drawn as often as another
@@ -35,7 +43,7 @@ struct Crowd {
 }
 
 impl Toward {
-    fn of((end, parties): (Point, Vec<Party>)) -> Self {
+    fn of(end: Point, parties: Vec<Party>) -> Self {
         Toward { end, crowds: parties.into_iter().map(|party| Crowd { lacks: party.lacks, turns: party.turns.map(|(equal, saves)| (equal, Drawn::of(saves.into_iter()))) }).collect() }
     }
 
@@ -70,6 +78,11 @@ impl<T: Copy> Drawn<T> {
 }
 
 impl Choice {
+    /// Saves may have gone, or hold something else. Who goes toward goals stays: to find that can take longer than a round.
+    pub fn new_round(&mut self) {
+        self.left = 0;
+    }
+
     /// And what for, if toward a goal.
     pub fn pick(&mut self, world: &World, dice: &mut Dice) -> (Id, Option<Aim>) {
         let archive = &world.archive;
@@ -97,9 +110,14 @@ impl Choice {
     fn weigh(&mut self, world: &World) {
         let weight = weights(&world.archive);
         // Finding who goes can take longer than a thousand tries, and one more hardly changes it.
-        if world.tries * 100 >= self.toward_at * 101 {
-            self.toward = parties(world, &weight).into_iter().map(Toward::of).collect();
-            self.toward_at = world.tries;
+        let sure: Vec<Point> = sure_ends(world).map(|(end, _)| end).collect();
+        if world.tries * 100 >= self.toward_at * 101 || sure != self.sure {
+            let began = Instant::now();
+            let going = going(world, &weight);
+            self.lost = going.iter().map(|going| (going.end, going.lost)).collect();
+            self.toward = going.into_iter().filter(|going| !going.parties.is_empty()).map(|going| Toward::of(going.end, going.parties)).collect();
+            (self.toward_at, self.sure) = (world.tries, sure);
+            self.took += began.elapsed();
         }
         self.crowd = Drawn::of(world.archive.saves().map(|(id, save)| (id, weight(save))));
         self.left = REUSE.max(self.crowd.those.len() / 1000);
@@ -203,6 +221,23 @@ mod tests {
         assert_eq!(goers(&world), BTreeSet::from([1, 2]));
         world.tries = 1010;
         assert_eq!(goers(&world), BTreeSet::from([1, 2, 3]));
+    }
+
+    #[test]
+    fn who_goes_is_kept_from_round_to_round_until_an_end_is_reached() {
+        let (mut world, mut choice, mut dice) = (world(true), Choice::default(), Dice::new(&[1]));
+        let mut round = |world: &World| {
+            choice.new_round();
+            let goals = (0..99).filter(|_| choice.pick(world, &mut dice).1.is_some()).count();
+            (goals > 0, choice.took)
+        };
+        world.tries = 1000;
+        let first = round(&world);
+        assert!(first.0 && !first.1.is_zero());
+        assert_eq!(round(&world), first);
+        world.rooms.insert([2, 0], 2);
+        let reached = round(&world);
+        assert!(!reached.0 && reached.1 > first.1);
     }
 
     #[test]
