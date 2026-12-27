@@ -4,8 +4,10 @@ use rustc_hash::FxHashMap;
 
 use crate::archive::{Archive, Save};
 use crate::dice::Dice;
-use crate::goals::parties;
+use crate::goals::{parties, Aim, Party};
+use crate::lend::Thing;
 use crate::log::Id;
+use crate::place::Point;
 use crate::world::World;
 
 const REUSE: usize = 200; // choices by the same weights: at least this many, or a thousandth of the archive
@@ -14,51 +16,72 @@ const TOWARD_GOALS: f64 = 0.5; // of the tries while there are goals: with run::
 
 #[derive(Default)]
 pub struct Choice {
-    crowd: Drawn,
+    crowd: Drawn<Id>,
     left: usize,
-    /// Who goes toward a goal, by its room
-    toward: Vec<Drawn>,
+    toward: Vec<Toward>,
     /// The run's tries when that was found
     toward_at: u64,
 }
 
+/// Who goes toward an end, by what they lack; each such crowd is drawn as often as another
+struct Toward {
+    end: Point,
+    crowds: Vec<(Vec<Thing>, Drawn<(Id, u64)>)>,
+}
+
+impl Toward {
+    fn of((end, parties): (Point, Vec<Party>)) -> Self {
+        Toward { end, crowds: parties.into_iter().map(|party| (party.lacks, Drawn::of(party.saves.into_iter()))).collect() }
+    }
+
+    fn pick(&self, dice: &mut Dice) -> (Id, Aim) {
+        let (lacks, saves) = one_of(&self.crowds, dice);
+        let (id, price) = saves.pick(dice);
+        (id, Aim { end: self.end, lacks: lacks.clone(), price })
+    }
+}
+
+fn one_of<'a, T>(all: &'a [T], dice: &mut Dice) -> &'a T {
+    &all[dice.below(all.len() as u64) as usize]
+}
+
 #[derive(Default)]
-struct Drawn {
-    ids: Vec<Id>,
-    /// Running sums of the saves' weights
+struct Drawn<T> {
+    those: Vec<T>,
+    /// Running sums of their weights
     cumulative: Vec<u64>,
 }
 
-impl Drawn {
-    fn of(saves: impl Iterator<Item = (Id, u64)>) -> Self {
-        let (ids, weights) = saves.unzip();
-        Drawn { ids, cumulative: cumulative(weights).collect() }
+impl<T: Copy> Drawn<T> {
+    fn of(weighed: impl Iterator<Item = (T, u64)>) -> Self {
+        let (those, weights) = weighed.unzip();
+        Drawn { those, cumulative: cumulative(weights).collect() }
     }
 
-    fn pick(&self, dice: &mut Dice) -> Id {
-        self.ids[dice.drawn(&self.cumulative)]
+    fn pick(&self, dice: &mut Dice) -> T {
+        self.those[dice.drawn(&self.cumulative)]
     }
 }
 
 impl Choice {
-    /// And whether it goes toward a goal.
-    pub fn pick(&mut self, world: &World, dice: &mut Dice) -> (Id, bool) {
+    /// And what for, if toward a goal.
+    pub fn pick(&mut self, world: &World, dice: &mut Dice) -> (Id, Option<Aim>) {
         let archive = &world.archive;
         loop {
-            if self.left == 0 || archive.len() * 100 > self.crowd.ids.len() * 101 {
+            if self.left == 0 || archive.len() * 100 > self.crowd.those.len() * 101 {
                 self.weigh(world);
             }
             self.left -= 1;
             if !self.toward.is_empty() && dice.chance(TOWARD_GOALS) {
-                let id = self.toward[dice.below(self.toward.len() as u64) as usize].pick(dice);
+                let (id, aim) = one_of(&self.toward, dice).pick(dice);
                 if archive.find(id).is_some() {
-                    return (id, true);
+                    return (id, Some(aim));
                 }
                 continue;
             }
             let id = self.crowd.pick(dice);
             if archive.get(id).is_some() {
-                return (id, false);
+                return (id, None);
             }
             self.left = 0;
         }
@@ -68,11 +91,11 @@ impl Choice {
         let weight = weights(&world.archive);
         // Finding who goes can take longer than a thousand tries, and one more hardly changes it.
         if world.tries * 100 >= self.toward_at * 101 {
-            self.toward = parties(world, &weight).into_iter().map(|room| Drawn::of(room.into_iter())).collect();
+            self.toward = parties(world, &weight).into_iter().map(Toward::of).collect();
             self.toward_at = world.tries;
         }
         self.crowd = Drawn::of(world.archive.saves().map(|(id, save)| (id, weight(save))));
-        self.left = REUSE.max(self.crowd.ids.len() / 1000);
+        self.left = REUSE.max(self.crowd.those.len() / 1000);
     }
 }
 
@@ -106,7 +129,7 @@ mod tests {
     use crate::counts::{Entry, Hoard, Kind};
     use crate::goals::dreamt;
     use crate::keep::Visit;
-    use crate::lend::{End, Lending, Thing};
+    use crate::lend::{End, Lending};
     use crate::place::Place;
     use crate::roads::{Holding, To};
 
@@ -134,10 +157,17 @@ mod tests {
     fn only_a_goal_wakes_a_sleeper() {
         let picked = |has_goal| {
             let (world, mut choice, mut dice) = (world(has_goal), Choice::default(), Dice::new(&[1]));
-            (0..99).map(|_| choice.pick(&world, &mut dice)).map(|(id, for_a_goal)| (id.0, for_a_goal)).collect::<BTreeSet<_>>()
+            (0..99).map(|_| choice.pick(&world, &mut dice)).map(|(id, aim)| (id.0, aim.is_some())).collect::<BTreeSet<_>>()
         };
         assert_eq!(picked(false), BTreeSet::from([(1, false)]));
         assert_eq!(picked(true), BTreeSet::from([(1, false), (1, true), (2, true)]));
+    }
+
+    #[test]
+    fn who_goes_toward_a_goal_knows_its_end_and_the_price() {
+        let (world, mut choice, mut dice) = (world(true), Choice::default(), Dice::new(&[1]));
+        let aims: Vec<Aim> = (0..99).filter_map(|_| choice.pick(&world, &mut dice).1).collect();
+        assert!(!aims.is_empty() && aims.iter().all(|aim| *aim == Aim { end: [2, 0], lacks: Vec::new(), price: 2 }), "one try to come through, one to win");
     }
 
     #[test]
@@ -145,7 +175,7 @@ mod tests {
         let (mut world, mut choice, mut dice) = (world(true), Choice::default(), Dice::new(&[1]));
         let mut goers = |world: &World| {
             choice.left = 0;
-            (0..99).map(|_| choice.pick(world, &mut dice)).filter(|(_, for_a_goal)| *for_a_goal).map(|(id, _)| id.0).collect::<BTreeSet<_>>()
+            (0..99).map(|_| choice.pick(world, &mut dice)).filter(|(_, aim)| aim.is_some()).map(|(id, _)| id.0).collect::<BTreeSet<_>>()
         };
         world.tries = 1000;
         assert_eq!(goers(&world), BTreeSet::from([1, 2]));
@@ -165,6 +195,6 @@ mod tests {
         let better = Save { visit: Visit { held: vec![1, 3, 0], length: 1 }, ..world.archive.get(Id(1)).unwrap().clone() };
         world.archive.offer(Id(3), better);
         assert!(world.archive.get(Id(1)).is_none() && world.archive.find(Id(1)).is_some());
-        assert_eq!(choice.pick(&world, &mut dice), (Id(3), false));
+        assert_eq!(choice.pick(&world, &mut dice), (Id(3), None));
     }
 }

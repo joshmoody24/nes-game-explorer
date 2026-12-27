@@ -17,7 +17,7 @@ use crate::console::{memory_in, Console};
 use crate::counts::{candidates, Held, Hoard, Kind};
 use crate::dice::Dice;
 use crate::dreams::{self, Dream, A_PIECE};
-use crate::goals;
+use crate::goals::{self, Aim};
 use crate::game::enter;
 use crate::keep::Visit;
 use crate::lend;
@@ -254,7 +254,7 @@ impl Run {
 struct Chosen {
     id: Id,
     held: Held,
-    for_a_goal: bool,
+    aim: Option<Aim>,
 }
 
 /// What a round's threads work with.
@@ -278,9 +278,9 @@ impl Round {
         if self.is_over(&run) {
             return Ok(None);
         }
-        let (id, for_a_goal) = self.choice.lock().expect("a thread died").pick(&run.world, &mut player.dice);
+        let (id, aim) = self.choice.lock().expect("a thread died").pick(&run.world, &mut player.dice);
         let save = run.world.save(id)?;
-        let chosen = Chosen { id, held: save.visit.held.clone(), for_a_goal };
+        let chosen = Chosen { id, held: save.visit.held.clone(), aim };
         let mut start = Start { place: save.place, position: save.position, style: Some(save.style.clone()), length: save.visit.length, state: Vec::new() };
         drop(run);
         start.state = player.state(&self.log, id)?;
@@ -318,7 +318,7 @@ impl Round {
         let mut run = self.run.write().expect("a thread died");
         // Before its saves: one that replaces the start takes over the start's tries, this one among them.
         let (new_rooms, came) = run.world.numbered(came);
-        run.take(Record::Tried(Tried { start: chosen.id, held: chosen.held, for_a_goal: chosen.for_a_goal, frames, acquired, in_play, new_rooms, came }), None)?;
+        run.take(Record::Tried(Tried { start: chosen.id, held: chosen.held, aim: chosen.aim, frames, acquired, in_play, new_rooms, came }), None)?;
         for (record, now) in packed {
             if run.world.archive.wants(&record.place, &Visit { held: record.held.clone(), length: record.length }) {
                 run.take(Record::Save(record), Some(Memories { before: before.clone(), now }))?;

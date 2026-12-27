@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use rustc_hash::FxHashMap;
+use serde::{Deserialize, Serialize};
 
 use crate::archive::Save;
 use crate::counts::{Entry, Hoard, Kind};
@@ -13,9 +14,6 @@ use crate::log::Id;
 use crate::place::Point;
 use crate::roads::{Holding, LastSteps, To, Ways};
 use crate::world::World;
-
-/// Saves with the tries they are away and their weights
-type Party = Vec<(Id, u64, u64)>;
 
 /// What saves lack for an end, and hold of what tells passages apart
 type Kin = (BTreeSet<Thing>, Holding);
@@ -242,21 +240,43 @@ pub fn crowds(world: &World, end: &Dreamt, ways: &mut Ways) -> BTreeMap<BTreeSet
     crowds
 }
 
-/// Turns toward each end, for the saves that go. weight: any save's.
-pub fn parties(world: &World, weight: &dyn Fn(&Save) -> u64) -> Vec<Vec<(Id, u64)>> {
-    let mut ways = ways(world);
-    let weighed = |(id, tries): (Id, u64)| (id, tries, weight(world.archive.find(id).expect("of the archive")));
-    let party = |(_, end): (Point, &Dreamt)| crowds(world, end, &mut ways).into_values().flat_map(|crowd| by_distance(crowd.saves.into_iter().map(weighed).collect())).collect();
-    sure_ends(world).map(party).filter(|party: &Vec<_>| !party.is_empty()).collect()
+/// What a try toward a goal went for.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Aim {
+    pub end: Point,
+    /// By what she lacks for it; who lacks nothing goes to the end itself
+    pub lacks: Vec<Thing>,
+    /// How many tries her way was reckoned to cost
+    pub price: u64,
 }
 
-/// Every doubling of the way has an equal part of the crowd's turns. What a way costs is a guess, lowest where nobody like her has tried yet.
-fn by_distance(party: Party) -> Vec<(Id, u64)> {
-    let doubling = |tries: u64| tries.max(1).ilog2();
+/// How often the way's price doubled.
+pub fn ring(price: u64) -> u32 {
+    price.max(1).ilog2()
+}
+
+/// A crowd, with each save's price and its part of the crowd's turns.
+pub struct Party {
+    pub lacks: Vec<Thing>,
+    pub saves: Vec<((Id, u64), u64)>,
+}
+
+/// Who goes toward each end. weight: any save's.
+pub fn parties(world: &World, weight: &dyn Fn(&Save) -> u64) -> Vec<(Point, Vec<Party>)> {
+    let mut ways = ways(world);
+    let weighed = |(id, price): (Id, u64)| (id, price, weight(world.archive.find(id).expect("of the archive")));
+    let party = |(lacks, crowd): (BTreeSet<Thing>, Crowd)| Party { lacks: lacks.into_iter().collect(), saves: by_ring(crowd.saves.into_iter().map(weighed).collect()) };
+    sure_ends(world).map(|(room, end)| {
+        (room, crowds(world, end, &mut ways).into_iter().filter(|(_, crowd)| !crowd.saves.is_empty()).map(party).collect::<Vec<_>>())
+    }).filter(|(_, parties)| !parties.is_empty()).collect()
+}
+
+/// Every ring has an equal part of the crowd's turns. What a way costs is a guess, lowest where nobody like her has tried yet.
+fn by_ring(saves: Vec<(Id, u64, u64)>) -> Vec<((Id, u64), u64)> {
     let mut weights: BTreeMap<u32, u64> = BTreeMap::new();
-    party.iter().for_each(|&(_, tries, weight)| *weights.entry(doubling(tries)).or_default() += weight);
+    saves.iter().for_each(|&(_, price, weight)| *weights.entry(ring(price)).or_default() += weight);
     let part = (1u64 << 40) as f64 / weights.len() as f64;
-    party.into_iter().map(|(id, tries, weight)| (id, ((part * weight as f64 / weights[&doubling(tries)] as f64) as u64).max(1))).collect()
+    saves.into_iter().map(|(id, price, weight)| ((id, price), ((part * weight as f64 / weights[&ring(price)] as f64) as u64).max(1))).collect()
 }
 
 #[cfg(test)]
@@ -304,7 +324,7 @@ mod tests {
     }
 
     fn goers(world: &World) -> BTreeSet<u64> {
-        parties(world, &|_| 1).concat().into_iter().map(|(id, _)| id.0).collect()
+        parties(world, &|_| 1).into_iter().flat_map(|(_, parties)| parties).flat_map(|party| party.saves).map(|((id, _), _)| id.0).collect()
     }
 
     #[test]
@@ -431,8 +451,8 @@ mod tests {
     }
 
     #[test]
-    fn every_doubling_of_the_way_has_an_equal_part_of_its_crowds_turns() {
-        let of = |party: Party| by_distance(party).into_iter().map(|(_, turns)| turns as f64 / (1u64 << 40) as f64).collect::<Vec<_>>();
+    fn every_ring_has_an_equal_part_of_its_crowds_turns() {
+        let of = |saves| by_ring(saves).into_iter().map(|(_, turns)| turns as f64 / (1u64 << 40) as f64).collect::<Vec<_>>();
         let is = |turns: Vec<f64>, right: &[f64]| turns.len() == right.len() && turns.iter().zip(right).all(|(turns, right)| (turns - right).abs() < 1e-6);
         assert!(is(of(vec![(Id(1), 3, 5), (Id(2), 4, 100), (Id(3), 7, 300)]), &[0.5, 0.125, 0.375]));
         assert!(is(of(vec![(Id(1), 0, 1), (Id(2), 1, 3)]), &[0.25, 0.75]));

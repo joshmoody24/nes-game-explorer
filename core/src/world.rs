@@ -116,7 +116,7 @@ impl World {
             Record::Tried(tried) => {
                 self.frames += tried.frames;
                 self.tries += 1;
-                self.tries_for_goals += u64::from(tried.for_a_goal);
+                self.tries_for_goals += u64::from(tried.aim.is_some());
                 self.rooms.extend((self.rooms.len() as u32..).zip(tried.new_rooms).map(|(number, room)| (room, number)));
                 self.count_ways(&tried.held, &tried.came);
                 let room = tried.came.first().and_then(|first| self.rooms.iter().find(|(_, number)| **number == first.room)).map(|(room, _)| *room);

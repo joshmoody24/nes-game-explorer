@@ -15,6 +15,7 @@ use zstd::bulk::{Compressor, Decompressor};
 
 use crate::counts::{Held, Hoard, Pickups, Tally};
 use crate::dreams::Dream;
+use crate::goals::Aim;
 use crate::lend::Lending;
 use crate::place::{Place, Point};
 use crate::supplies::Evidence;
@@ -51,8 +52,8 @@ pub struct Tried {
     pub start: Id,
     /// What the start held: a better save may have taken its place since
     pub held: Held,
-    /// Its start was drawn from those who go toward a goal
-    pub for_a_goal: bool,
+    /// If its start was drawn from those who go toward a goal
+    pub aim: Option<Aim>,
     pub frames: u64,
     pub acquired: Vec<(u32, u8)>,
     pub in_play: Vec<u32>,
@@ -116,7 +117,7 @@ pub struct Began {
 
 /// Raised with every change to what the records hold or mean (a test below holds what they hold): a program goes on only with files it would have written.
 /// So Began stays the first kind of Record, and its format the first thing in it.
-pub const FORMAT: u32 = 7;
+pub const FORMAT: u32 = 19;
 
 fn unpacked(bytes: &[u8]) -> Result<Record> {
     if let Ok(((0, format), _)) = postcard::take_from_bytes::<(u32, u32)>(bytes) {
@@ -378,7 +379,7 @@ mod tests {
             save(Place::Beaten, None),
             save(Place::Scroll { room: [19, 20], cell: [21, 22], health: Some((23, 24)) }, Some(Id(25))),
             Record::Tried(Tried {
-                start: Id(26), held: vec![67], for_a_goal: true, frames: 27, acquired: vec![(32, 33)], in_play: vec![34],
+                start: Id(26), held: vec![67], aim: Some(Aim { end: [79, 80], lacks: vec![Thing { byte: 81, bits: 82, least: 83 }], price: 84 }), frames: 27, acquired: vec![(32, 33)], in_play: vec![34],
                 new_rooms: vec![[35, 36]], came: vec![Arrival { room: 37, levels: vec![38, 39] }],
             }),
             Record::Hoard { hoard: Hoard((40..).zip(kinds).map(|(byte, kind)| Entry { byte, mask: 44, kind }).collect()), held: Some(vec![vec![45, 46]]), evidence: evidence.clone() },
