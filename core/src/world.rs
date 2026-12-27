@@ -9,7 +9,7 @@ use crate::counts::{new_items, Pickups, Tally};
 use crate::dreams::{bosses, Boss, Dream, Known};
 use crate::keep::Visit;
 use crate::log::{Arrival, Id, Record, SaveRecord};
-use crate::place::{within_a_screen, Anchors, Place, Point};
+use crate::place::{Place, Point};
 use crate::supplies::Evidence;
 
 const LEARN_EVERY: u64 = 1_000_000; // frames between looks at what is worth holding, at least
@@ -55,9 +55,6 @@ pub struct World {
     pub dreams: Vec<Dream>,
     pub bosses: Vec<Boss>,
     named: FxHashMap<(Point, usize), Named>,
-    /// Looks that say where she is, in the order adopted
-    pub anchors: Vec<(u32, Option<Point>)>,
-    anchored: Anchors,
     /// Every room a try came to, by its number in the file
     pub rooms: FxHashMap<Point, u32>,
     pub frames: u64,
@@ -80,8 +77,6 @@ impl World {
             dreams: Vec::new(),
             bosses: Vec::new(),
             named: FxHashMap::default(),
-            anchors: Vec::new(),
-            anchored: FxHashMap::default(),
             rooms: FxHashMap::default(),
             frames: 0,
             dreamt: 0,
@@ -103,7 +98,6 @@ impl World {
                 self.tries += 1;
                 self.rooms.extend((self.rooms.len() as u32..).zip(tried.new_rooms).map(|(number, room)| (room, number)));
                 self.archive.tried(tried.start, tried.frames);
-                tried.anchors.into_iter().for_each(|(look, origin)| self.anchor(look, origin));
                 if !tried.acquired.is_empty() || !tried.in_play.is_empty() {
                     self.pickups.see(&tried.acquired, &tried.in_play);
                     self.learn_now |= new_items(&self.tally, &self.pickups, &self.bosses, &self.archive.hoard);
@@ -180,18 +174,6 @@ impl World {
         let number = |room| *self.rooms.get(&room).unwrap_or_else(|| &numbers[&room]);
         let came = came.into_iter().map(|(room, levels)| Arrival { room: number(room), levels }).collect();
         (new, came)
-    }
-
-    /// The first sighting of a look counts; another far from it says that rooms share the look, and then it tells nothing.
-    fn anchor(&mut self, look: u32, origin: Option<Point>) {
-        let adopted = match (self.anchored.get(&look), origin) {
-            (None, _) => origin,
-            (Some(Some(known)), Some(origin)) if within_a_screen(*known, origin) => return,
-            (Some(None), _) => return,
-            (Some(Some(_)), _) => None,
-        };
-        self.anchored.insert(look, adopted);
-        self.anchors.push((look, adopted));
     }
 
     /// Whether it is time to learn anew what is worth holding.

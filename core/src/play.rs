@@ -11,7 +11,7 @@ use crate::dreams::Boss;
 use crate::keep::Visit;
 use crate::listening::{beaten_at_end, ItemsInPlay, Patience, Pickups, Refills, WaitsEnd};
 use crate::news::Steps;
-use crate::place::{sprite_look, Anchors, Camera, Place, Point, Whereabouts};
+use crate::place::{sprite_look, Camera, Place, Point, Whereabouts};
 
 pub const FRAMES_PER_STEP: u32 = 4;
 pub const STEPS_PER_TRY: usize = 50;
@@ -66,12 +66,11 @@ pub struct Learned {
 pub struct Experience {
     news: Steps,
     waits_end: WaitsEnd,
-    pub anchors: Anchors,
 }
 
 impl Experience {
     pub fn new(console: &Console) -> Self {
-        Experience { news: Steps::new(console), waits_end: WaitsEnd::default(), anchors: Anchors::default() }
+        Experience { news: Steps::new(console), waits_end: WaitsEnd::default() }
     }
 
     /// A room that once only paused may by now be where the game ends.
@@ -93,7 +92,6 @@ pub struct Segment {
     pub finds: Vec<(Place, Vec<Find>)>,
     pub frames: u64,
     pub style: Vec<i16>,
-    pub anchors: Vec<(u32, Option<Point>)>,
     /// Bytes that rose while the game froze for a pickup, and to what
     pub acquired: Vec<(u32, u8)>,
     /// Item bytes that changed without one
@@ -170,7 +168,7 @@ impl Finds {
 pub fn explore(console: &mut Console, rules: &Rules, known: impl Fn(&Place) -> Vec<Visit>, experience: &mut Experience, learned: &Learned, start: &Start, dice: &mut Dice) -> Result<Segment> {
     let (patience, whereabouts) = (&rules.patience, &rules.whereabouts);
     let (Learned { hoard, bosses }, start_state) = (learned, &start.state);
-    let Experience { news, waits_end, anchors } = experience;
+    let Experience { news, waits_end } = experience;
     console.load(start_state)?;
     let bytes = |items: bool| hoard.0.iter().filter(move |entry| entry.kind == Kind::Item || !items).map(|entry| entry.byte as usize);
     news.begin(start_state, &[bytes(false).collect(), bytes(true).collect()]);
@@ -203,7 +201,7 @@ pub fn explore(console: &mut Console, rules: &Rules, known: impl Fn(&Place) -> V
         pickups.step(console, patience, &state, step as i64, news)?;
         items.step(console, patience, &state, step as i64, news.carrying(ITEM))?;
         let memory = news.memory();
-        camera.step(console, &state, anchors);
+        camera.step(console, &state);
         if news.touched() & HOARDED != 0 {
             held = hoard.held(memory);
         }
@@ -211,10 +209,10 @@ pub fn explore(console: &mut Console, rules: &Rules, known: impl Fn(&Place) -> V
         if step == 0 || place != at {
             (at, there) = (place, known(&place));
         }
-        if let Some(room) = place.room().filter(|room| camera.sure && came.iter().all(|(known, _)| known != room)) {
+        if let Some(room) = place.room().filter(|room| camera.sure() && came.iter().all(|(known, _)| known != room)) {
             came.push((room, hoard.levels(&held)));
         }
-        if camera.sure && !judged.as_ref().is_some_and(|(where_, what)| *where_ == place && *what == held) && refills.hold(console, patience, &state, &held, hoard)? {
+        if camera.sure() && !judged.as_ref().is_some_and(|(where_, what)| *where_ == place && *what == held) && refills.hold(console, patience, &state, &held, hoard)? {
             judged = Some((place, held.clone()));
             let visit = Visit { held: held.clone(), length: start.length + step as u64 + 1 };
             finds.keep(&there, place, &visit, || Find { held: held.clone(), length: visit.length, position: camera.position, look: sprite_look(memory), state: state.clone() });
@@ -232,7 +230,6 @@ pub fn explore(console: &mut Console, rules: &Rules, known: impl Fn(&Place) -> V
         finds: finds.of,
         frames: steps as u64 * u64::from(FRAMES_PER_STEP) + pickups.probe_frames + items.probe_frames + refills.probe_frames + frames,
         style,
-        anchors: camera.new_anchors,
         acquired: pickups.acquired,
         in_play: items.in_play.into_iter().collect(),
         came,
