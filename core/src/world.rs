@@ -14,7 +14,7 @@ use crate::lend::{Lending, Thing};
 use crate::lines::{Id, Lines};
 use crate::packed::{in_order, Packed};
 use crate::place::{Place, Point};
-use crate::roads::{Holding, Roads, To};
+use crate::roads::{Roads, To};
 use crate::supplies::Evidence;
 
 const LEARN_EVERY: u64 = 1_000_000; // frames between looks at what is worth holding, at least
@@ -77,6 +77,8 @@ pub struct Tried {
     /// her back in counts like one behind a door.
     /// So they tell ways from the start only: there, back and on to a third room reads like from there to the third.
     pub came: Vec<Point>,
+    /// Of each entry of the hoard, the bits it rose by over what the start had, whether or not a save was kept there; empty: none
+    pub won: Held,
 }
 
 /// Where a dream begins.
@@ -126,13 +128,11 @@ pub struct World {
     pub bosses: Vec<Boss>,
     pub lendings: Vec<Lending>,
     pub ends: Ends,
-    /// By every try, whether or not a save was kept where it came to: where the crowd has long been, nothing new is
+    /// By every try, whether or not a save was kept where it came to or of what it won: where the crowd has long been, nothing new is
     pub roads: Roads,
     /// By byte and mask: how much of it kept saves gained on the way from the save they came from, and in which room they then stood
     #[serde(serialize_with = "in_order")]
     pub gained: FxHashMap<(u32, u8), BTreeMap<Point, u64>>,
-    /// The last try: the room where it began, what it held, and what its saves won. They are told after it
-    trying: Option<(u32, Holding, BTreeSet<To>)>,
     #[serde(serialize_with = "in_order")]
     named: FxHashMap<(Point, usize), Named>,
     /// Every room a try came to, by the order first seen
@@ -166,7 +166,6 @@ impl World {
             ends: Ends::default(),
             roads: Roads::default(),
             gained: FxHashMap::default(),
-            trying: None,
             named: FxHashMap::default(),
             rooms: FxHashMap::default(),
             frames: 0,
@@ -206,10 +205,12 @@ impl World {
             let next = self.rooms.len() as u32;
             *self.rooms.entry(room).or_insert(next)
         }).collect();
-        self.trying = came.first().map(|&from| (from, goals::holding(&self.archive.hoard, &goals::kills(self), &tried.held), BTreeSet::new()));
-        if let Some((from, held, _)) = &self.trying {
-            self.roads.tried(*from, held);
-            came[1..].iter().for_each(|&to| self.roads.came(*from, held, To::Room(to)));
+        if let Some((&from, others)) = came.split_first() {
+            let hoard = &self.archive.hoard;
+            let held = goals::holding(hoard, &goals::kills(self), &tried.held);
+            let won = hoard.0.iter().zip(&tried.won).flat_map(|(entry, &bits)| goals::won(entry, bits));
+            self.roads.tried(from, &held);
+            others.iter().map(|&room| To::Room(room)).chain(won).for_each(|to| self.roads.came(from, &held, to));
         }
         self.archive.tried(tried.start, tried.came.first().copied(), tried.frames);
         if !tried.acquired.is_empty() || !tried.in_play.is_empty() {
@@ -304,12 +305,6 @@ impl World {
             for entry in self.archive.hoard.0.iter().filter(|entry| entry.read(now) > entry.read(before)) {
                 let units = if entry.is_amount() { entry.read(now) - entry.read(before) } else { 1 };
                 *self.gained.entry((entry.byte, entry.mask)).or_default().entry(room).or_default() += u64::from(units);
-                let Some((from, held, won)) = &mut self.trying else { continue };
-                for thing in goals::won(entry, entry.read(now) & !entry.read(before)) {
-                    if won.insert(thing) {
-                        self.roads.came(*from, held, thing);
-                    }
-                }
             }
             self.learn_now |= self.pickups.rose(before, now) && self.has_new_item();
         }
@@ -408,6 +403,7 @@ mod tests {
     use super::*;
     use crate::counts::{Entry, Kind};
     use crate::keep::Visit;
+    use crate::roads::Holding;
 
     fn named(readings: &[u8]) -> Named {
         let mut named = Named::default();
@@ -516,23 +512,21 @@ mod tests {
     }
 
     #[test]
-    fn what_a_trys_saves_won_is_told_once_of_that_try() {
+    fn what_a_try_won_counts_as_every_try_does_though_no_save_of_it_is_kept() {
         let mut world = World::new(vec![0; 4], &[], 1000);
-        world.archive.rehoard(Hoard(vec![Entry { byte: 1, mask: 1, kind: Kind::Item }]), Vec::new());
-        let tried = |world: &mut World, room: u32| {
-            world.tried(Tried { held: vec![0], came: vec![[i64::from(room), 0]], ..Tried::default() });
+        let entry = |byte, mask, kind| Entry { byte, mask, kind };
+        world.archive.rehoard(Hoard(vec![entry(1, 1, Kind::Item), entry(2, 255, Kind::Proven), entry(3, 255, Kind::Item)]), Vec::new());
+        let mut tried = |won: Held| {
+            world.tried(Tried { held: vec![0; 3], came: vec![[0, 0]], won, ..Tried::default() });
+            [To::Won(1, 1), To::Won(2, 255), To::Won(3, 1), To::Won(3, 4)].map(|thing| {
+                let is_known = world.roads.won_from(thing).count() > 0;
+                is_known.then(|| world.roads.tries_to(&BTreeSet::from([(0, Some(thing))]), &Holding::default())[&0])
+            })
         };
-        let save = |world: &mut World, id: u64| saved(world, id, cell(id), [0, 1]);
-        save(&mut world, 2);
-        tried(&mut world, 0);
-        [3, 4].into_iter().for_each(|id| save(&mut world, id));
-        tried(&mut world, 1);
-        let won = To::Won(1, 1);
-        assert_eq!(world.roads.won_from(won).collect::<Vec<_>>(), [0], "the first save came with no try, the second try kept none");
-        let tries = |world: &World| world.roads.tries_to(&BTreeSet::from([(0, Some(won))]), &Holding::default())[&0];
-        assert_eq!(tries(&world), 1);
-        tried(&mut world, 0);
-        assert_eq!(tries(&world), 2, "two tries, of which one won, though two of its saves show it: (2 + 2) / (1 + 1)");
+        assert_eq!(tried(Vec::new()), [None; 4]);
+        assert_eq!(tried(vec![1, 0, 0]), [Some(2), None, None, None], "two tries, of which one won: (2 + 2) / (1 + 1)");
+        assert_eq!(tried(vec![0, 6, 5]), [Some(3), Some(3), Some(3), Some(3)], "an amount as one, an item bit by bit");
+        assert_eq!((0..997).map(|_| tried(vec![1, 6, 5])).last(), Some([Some(2); 4]), "it costs no more for being won again and again");
     }
 
     #[test]

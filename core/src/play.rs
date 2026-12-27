@@ -111,6 +111,8 @@ pub struct Segment {
     pub in_play: Vec<u32>,
     /// world.rs's Tried::came
     pub came: Vec<Point>,
+    /// world.rs's Tried::won
+    pub won: Held,
     pub presses: Vec<u8>,
 }
 
@@ -192,6 +194,7 @@ pub fn explore(console: &mut Console, rules: &Rules, known: impl Fn(&Place) -> V
     let mut bosses = bosses.clone();
     dice.shuffle(&mut bosses);
     let mut came: Vec<Point> = start.place.room().into_iter().collect();
+    let (at_start, mut won) = (held.clone(), vec![0; held.len()]);
     let mut refills = Refills { trusted: held.clone(), probe_frames: 0 };
     let buttons = rules.presses.len() - 1;
     let style = nudged(start.style.as_deref(), buttons, dice);
@@ -235,14 +238,17 @@ pub fn explore(console: &mut Console, rules: &Rules, known: impl Fn(&Place) -> V
         }
         if camera.sure() && !judged.as_ref().is_some_and(|(where_, what)| *where_ == place && *what == held) && refills.hold(console, patience, &state, &held, hoard)? {
             judged = Some((place, held.clone()));
+            if place.room().is_some() {
+                won.iter_mut().zip(held.iter().zip(&at_start)).filter(|(_, (now, before))| now > before).for_each(|(won, (now, before))| *won |= now & !before);
+            }
             let visit = Visit { held: held.clone(), length: start.length + step as u64 + 1 };
             finds.keep(&there, place, &visit, || Find { held: held.clone(), length: visit.length, position: camera.position, look: sprite_look(memory), state: state.clone() });
         }
     }
     pickups.end(console, patience, &state, steps as i64 - 1)?;
     let changed = (steps > 1).then(|| news.changed().len());
-    let (won, frames) = beaten_at_end(console, patience, &state, at.room(), changed, waits_end)?;
-    let end = if won {
+    let (is_beaten, frames) = beaten_at_end(console, patience, &state, at.room(), changed, waits_end)?;
+    let end = if is_beaten {
         Some(Place::Beaten)
     } else if camera.is_lost() {
         probe_frames += patience.probe_frames();
@@ -263,6 +269,7 @@ pub fn explore(console: &mut Console, rules: &Rules, known: impl Fn(&Place) -> V
         acquired: pickups.acquired,
         in_play: items.in_play.into_iter().collect(),
         came,
+        won,
         presses,
     })
 }

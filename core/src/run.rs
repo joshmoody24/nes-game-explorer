@@ -235,7 +235,7 @@ impl Round {
 
     /// Whether the archive wants a save is asked before the work of packing, and again when nobody else can add.
     fn take(&self, player: &mut Player, Chosen { id, save: from, aim }: Chosen, start: &Start, segment: Segment) -> Result<()> {
-        let Segment { finds, frames, style, way, acquired, in_play, came, presses } = segment;
+        let Segment { finds, frames, style, way, acquired, in_play, came, won, presses } = segment;
         let wanted: Vec<(Place, Find<Vec<u8>>)> = {
             let archive = &self.run.read().expect("a thread died").world.archive;
             let finds = finds.into_iter().flat_map(|(place, finds)| finds.into_iter().map(move |find| (place, find)));
@@ -248,7 +248,7 @@ impl Round {
         }).collect::<Result<Vec<_>>>()?;
         let mut run = self.run.write().expect("a thread died");
         // Before its saves: one that replaces the start takes over the start's tries, this one among them.
-        run.world.tried(Tried { start: id, held: from.visit.held.clone(), for_a_goal: aim.is_some(), frames, acquired, in_play, came: came.clone() });
+        run.world.tried(Tried { start: id, held: from.visit.held.clone(), for_a_goal: aim.is_some(), frames, acquired, in_play, came: came.clone(), won });
         let mut saves = Vec::new();
         for (save, now) in packed {
             if run.world.archive.wants(&save.place, &save.visit) {

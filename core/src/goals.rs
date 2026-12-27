@@ -138,10 +138,11 @@ pub fn holding(hoard: &Hoard, kills: &BTreeSet<Win>, held: &[u8]) -> Holding {
     Holding::new(items.chain(kills.iter().map(|&(byte, bit)| ((byte, bit), value(hoard, held, byte) & bit))).chain(supplies.map(|(byte, level)| ((byte, 255), level))))
 }
 
-/// What a rise of an entry by these bits is worth as something won.
-pub fn won(entry: &Entry, rose: u8) -> Vec<To> {
-    let byte = entry.byte as usize;
-    if entry.is_amount() { vec![To::Won(byte, 255)] } else { (0..8).map(|bit| 1 << bit).filter(|bit| rose & bit != 0).map(|bit| To::Won(byte, bit)).collect() }
+/// What is won when an entry rises by these bits.
+pub fn won(entry: &Entry, bits: u8) -> impl Iterator<Item = To> {
+    let (byte, is_amount) = (entry.byte as usize, entry.is_amount());
+    let parts = (0..8).map(|bit| 1 << bit).filter(move |bit| !is_amount && bits & bit != 0);
+    (is_amount && bits != 0).then_some(255).into_iter().chain(parts).map(move |bits| To::Won(byte, bits))
 }
 
 /// What to lend: every item and kill that some save holds, and of each proven supply the most that any holds.

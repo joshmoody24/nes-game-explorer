@@ -398,14 +398,14 @@ fn a_try_counts_though_its_own_find_replaced_its_start() {
 }
 
 #[test]
-fn a_try_tells_every_room_it_came_to_whether_or_not_it_kept_a_save_there() {
+fn a_try_tells_every_room_it_came_to_and_all_it_won_whether_or_not_it_kept_a_save_there() {
     let path = new_run("came");
     let world = go_on(&path, &game(), &limits(1_500_000, 4)).unwrap();
     let began = Stored::read(&path).unwrap().began;
     let (rules, mut console, mut packer) = (Settings::of(&began).unwrap().rules, game().console().unwrap(), Packer::new(&began.first).unwrap());
     let (mut experience, mut dice) = (Experience::new(&console), Dice::new(&[1]));
     let listed = Listed { hoard: world.archive.hoard.clone(), bosses: world.bosses.clone() };
-    let mut other_rooms = 0;
+    let (mut other_rooms, mut wins) = (0, [0; 2]);
     for (_, save) in world.archive.saves() {
         let from = From { place: save.place, position: save.position, style: Some(save.style.clone()), length: save.visit.length, state: packer.unpack(&save.state).unwrap() };
         let nothing_is_news = |_: &Place| vec![Visit { held: vec![255; listed.hoard.0.len()], length: 0 }];
@@ -417,9 +417,14 @@ fn a_try_tells_every_room_it_came_to_whether_or_not_it_kept_a_save_there() {
             assert_eq!(segment.came.first().copied(), save.place.room());
             assert_eq!(segment.came.iter().collect::<HashSet<_>>().len(), segment.came.len(), "each room once");
             other_rooms += segment.came.len() - 1;
+            let had = listed.hoard.held(&console.whole_memory(&from.state));
+            let kept = segment.finds.iter().filter(|(place, _)| place.room().is_some()).flat_map(|(_, finds)| finds);
+            assert!(kept.flat_map(|find| find.held.iter().zip(&had).zip(&segment.won)).all(|((now, had), won)| now <= had || won & now & !had != 0));
+            assert!(segment.won.iter().zip(&had).all(|(won, had)| won & had == 0), "what she had she didn't win");
+            wins[usize::from(all)] += usize::from(segment.won.iter().any(|&bits| bits != 0));
         }
     }
-    assert!(other_rooms > 9);
+    assert!(other_rooms > 9 && wins[0] > 9 && wins[1] > 9, "{other_rooms} {wins:?}");
     assert_eq!(world.rooms.values().copied().collect::<HashSet<_>>(), (0..world.rooms.len() as u32).collect(), "a number for each room");
     std::fs::remove_file(path).unwrap();
 }
