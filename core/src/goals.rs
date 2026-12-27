@@ -180,9 +180,9 @@ pub fn doubted(world: &World, room: Point, things: &[Thing]) -> Vec<Thing> {
     doubted.filter(|thing| things.contains(thing)).collect::<BTreeSet<_>>().into_iter().collect()
 }
 
-/// The supplies that no sure end takes. By all of them few tries would compare, and finding the ways would take twenty times as long.
+/// The supplies that no dream took on its way to an end. By all of them few tries would compare, and finding the ways would take twenty times as long.
 fn spare(world: &World) -> BTreeSet<usize> {
-    let taken: BTreeSet<usize> = sure_ends(world).flat_map(|(_, end)| end.takes()).map(|thing| thing.byte).collect();
+    let taken: BTreeSet<usize> = world.ends.values().flat_map(|end| &end.took).flatten().map(|thing| thing.byte).collect();
     let hoard = &world.archive.hoard;
     hoard.of(Kind::Proven).map(|k| hoard.0[k].byte as usize).filter(|byte| !taken.contains(byte)).collect()
 }
@@ -355,6 +355,15 @@ mod tests {
         }
         let far = crowds(&world, &world.ends[&BEHIND], &mut ways(&world)).into_values().flat_map(|crowd| crowd.saves).collect::<BTreeMap<_, _>>();
         assert_eq!([far[&Id(1)], far[&Id(2)]], [18, 3]);
+    }
+
+    #[test]
+    fn a_supply_tells_passages_apart_once_a_dream_took_it() {
+        let mut world = world(&[]);
+        dream(&mut world, &[HIS, HERS], 3);
+        assert_eq!(spare(&world), BTreeSet::from([2]));
+        dream(&mut world, &[Thing { byte: 2, bits: 255, least: 1 }], 1);
+        assert!(spare(&world).is_empty(), "though most dreams did without it");
     }
 
     #[test]
