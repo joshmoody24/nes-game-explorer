@@ -317,7 +317,9 @@ fn is_told_in_full(run: &Path, world: &World) {
         let (at, place, leg) = &at[&id];
         assert_eq!((*at, leg), (save.at, world.lines.leg(id).unwrap()), "save {}", id.0);
         // The diary tells where she was then. If a boss's name falls later, she stands there without his health.
-        assert!([*place, place.without_health()].contains(&save.place), "save {} was told at {place:?} and stands at {:?}", id.0, save.place);
+        let is_named = |room: &Point, byte: usize| world.bosses.iter().any(|boss| boss.room == *room && boss.health == byte);
+        let has_fallen = matches!(place, Place::Scroll { room, health: Some((byte, _)), .. } if !is_named(room, *byte));
+        assert!(save.place == *place || has_fallen && save.place == place.without_health(), "save {} was told at {place:?} and stands at {:?}", id.0, save.place);
     }
     let ways: HashSet<String> = tries.iter().filter_map(|entry| if let Entry::Tried { way, .. } = entry { Some(format!("{way:?}")) } else { None }).collect();
     assert_eq!(ways.len(), 3, "{ways:?}");
