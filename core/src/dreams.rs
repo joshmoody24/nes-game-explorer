@@ -125,6 +125,8 @@ pub struct Trial<'a> {
     pub draw: Draw,
     pub lend: Lend,
     pub falls: Falls,
+    /// Each byte that falls is set low by a coin, so that one that spoils it isn't always along
+    pub half: bool,
     pub things: &'a [Thing],
     pub back: &'a [Mark],
     /// The states outside, where they are and the buttons that lead in, and which is whose
@@ -137,7 +139,7 @@ pub struct Trial<'a> {
 pub struct Course { pub falling: usize, pub about_falls: bool, pub draws: u32, pub not_in: u32, pub walked: u64, pub about_low: u32, pub about_won: u32, pub asked_for_sure: u32, pub named_at: Option<u64>, pub rounds: u32, pub rises: Vec<(u8, u8)> }
 
 pub fn ask(console: &mut Console, rules: &Rules, learned: Learned, asked: &Asked, frames: u64, seed: i64) -> Dream {
-    let trial = Trial { draw: Draw::BySet, lend: Lend::Today, falls: Falls::InSet, things: &[], back: &[], before: &[], of: &[] };
+    let trial = Trial { draw: Draw::BySet, lend: Lend::Today, falls: Falls::InSet, half: false, things: &[], back: &[], before: &[], of: &[] };
     ask_as(console, rules, learned, asked, frames, seed, trial, 0).0
 }
 
@@ -193,6 +195,10 @@ impl Asking<'_> {
                 memory[byte] > 1 && !named.contains_key(&byte) && !given_up.contains(&(byte, strong)) && !(strong && self.is_supply(byte))
             };
             let mut low: Vec<usize> = falling.iter().copied().filter(open).collect();
+            if self.trial.half {
+                let dice = &mut self.dice;
+                low.retain(|_| dice.below(2) == 1);
+            }
             self.dice.shuffle(&mut low);
             low.truncate(TOGETHER);
             let seed = self.dice.throw() as i64;
