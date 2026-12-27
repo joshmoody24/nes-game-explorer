@@ -46,13 +46,17 @@ fn it_plays_until_it_is_clear_goes_on_from_known_pairs_and_ends_with_a_side_that
     let ok = format!("echo \"$*\" >> '{}'", told.display());
     // Square 9 is where it began; 7 was seen out of play first; 8 comes twice.
     let finds = |at: u64| [find(0, 1, 7), find(at, 3, 8), find(at + 1, 3, 8), find(900, 3, 9)].join(";");
-    let slow = side(folder, "slow", &ok, &finds(400));
+    let slow = side(folder, "slow", &format!("{ok}; sleep 0.2"), &finds(400));
     let fast = side(folder, "fast", &ok, &finds(200));
 
     let (answers, out) = play([slow.clone(), fast.clone()], "", 1.0);
     assert_eq!(answers.unwrap(), [Answer::Better; 2], "{out}");
     assert!(out.contains("late            BETTER: 2.00 times as fast (2.00 to 2.00), "), "{out}");
     assert_eq!(out.lines().last().unwrap(), "BETTER: begin BETTER 2.00, late BETTER 2.00");
+    assert!(
+        out.lines().filter_map(|line| line.strip_prefix("pair ")).all(|pair| pair.rsplit(' ').next().unwrap().parse::<f64>().unwrap() > 0.0),
+        "{out}"
+    );
     let seen = pairs(&out).unwrap();
     let told = std::fs::read_to_string(told).unwrap();
     assert!(seen.len() < 20 && told.lines().count() == 2 * seen.len());
@@ -75,10 +79,13 @@ fn it_plays_until_it_is_clear_goes_on_from_known_pairs_and_ends_with_a_side_that
 
     assert_eq!(play([fast.clone(), slow.clone()], "", 1.0).0.unwrap(), [Answer::Worse; 2]);
     assert!(play([slow.clone(), fast.clone()], "pair 2 1 0 0\n", 1.0).0.is_err(), "pairs of other stages");
-    let noisy: String = (0..12).map(|seed| format!("pair {} {seed} {} 0\n", seed % 2, seed / 2 % 2)).collect();
+    let noisy: String = (0..24).map(|seed| format!("pair {} {seed} {} 0.7\n", seed % 2, seed / 2 % 2)).collect();
     let (answers, out) = play([slow.clone(), fast.clone()], &noisy, 0.0);
     assert_eq!(answers.unwrap(), [Answer::TooClose; 2]);
-    assert!(out.contains("; not more than ") && out.lines().last().unwrap().starts_with("TOO CLOSE: "), "{out}");
+    let begin = "begin           TOO CLOSE: 1.65 times as fast (0.88 to 3.08), 12 pairs; not more than 3.08 times faster, not more than 1.13 times slower; 2.01 times";
+    assert!(out.contains(begin) && out.lines().last().unwrap().starts_with("TOO CLOSE: "), "{out}");
+    let (_, out) = play([slow.clone(), fast.clone()], "pair 0 1 0.5 0\n", 0.0);
+    assert!(out.contains("(too few pairs for a range), 1 pairs; 1.00 times the frames") && !out.contains("did nothing"), "{out}");
 
     let endless = side(folder, "endless", "exec sleep 300", "true");
     let (answers, out) = play([fast.clone(), endless], "", 0.01);

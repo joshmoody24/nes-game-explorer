@@ -130,6 +130,17 @@ mod tests {
     }
 
     #[test]
+    fn the_range_is_the_one_in_the_books() {
+        let one_up_one_down: Vec<f64> = (0..12).map(|n| f64::from(n % 2) * 2.0 - 1.0).collect();
+        for (misses, errors) in [(0.05, 3.68), (0.05 / 3.0, 4.43)] {
+            let Range { middle, half } = range(&one_up_one_down, misses);
+            let standard_error = (12.0_f64 / 11.0 / 12.0).sqrt();
+            assert!(middle == 0.0 && (half / standard_error - errors).abs() < 0.01, "{}", half / standard_error);
+        }
+        assert_eq!(Range { middle: 3.0_f64.ln(), half: 2.0_f64.ln() }.to_string(), "3.00 times as fast (1.50 to 6.00)");
+    }
+
+    #[test]
     fn few_differences_say_nothing_however_alike() {
         for n in 0..5 {
             assert_eq!(answer(&range(&vec![0.7 + n as f64 * 1e-9; n], MISSES), 1.25), Answer::TooClose, "{n}");
