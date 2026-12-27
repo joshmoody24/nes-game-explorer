@@ -18,7 +18,7 @@ use crate::place::{Camera, Point, SCREEN};
 use crate::play::{Rules, FRAMES_PER_STEP};
 
 // Measured in the rooms of Metroid's two bosses, nowhere else:
-const STEPS: u32 = 200; // buttons a try presses
+pub(crate) const STEPS: u32 = 200; // buttons a try presses: with 350, as lend.rs has, Metroid's healths were named half as often in as many frames
 pub(crate) const LOOK: u32 = 75; // steps between looks at whether a change stays, some 5 s
 const TOGETHER: usize = 32; // bytes set low at once: one health in a group this big still won about as often as alone
 const UNTOUCHED: u32 = 100; // tries that show which bytes only fall
@@ -129,7 +129,7 @@ pub fn least_dreamt<'a>(mut rooms: Vec<Point>, before: impl IntoIterator<Item = 
 
 /// One room asked on one console for frames at most. A room with much to ask isn't done by then: another seed goes on elsewhere in it.
 pub fn ask(console: &mut Console, rules: &Rules, learned: Learned, asked: &Asked, frames: u64, seed: i64) -> Dream {
-    let player = Player::new(console, rules, learned.still(), STEPS, frames);
+    let player = Player::new(console, rules, learned.still(), frames);
     let is_supply = |byte: usize| learned.things.iter().any(|thing| thing.byte == byte && thing.is_amount());
     let deaths = learned.bosses.iter().filter(|boss| boss.room == asked.room).flat_map(|boss| &boss.death);
     let undone = deaths.filter(|mark| !is_supply(mark.0)).map(|&(byte, bits, now)| (byte, bits, !now & bits)).collect();
@@ -204,15 +204,13 @@ pub(crate) struct Player<'a> {
     pub rules: &'a Rules,
     /// The bits that never changed in the whole run
     pub still: Vec<u8>,
-    /// Buttons a try presses
-    pub steps: u32,
     pub frames: u64,
     most: u64,
 }
 
 impl<'a> Player<'a> {
-    pub fn new(console: &'a mut Console, rules: &'a Rules, still: Vec<u8>, steps: u32, most: u64) -> Self {
-        Player { console, rules, still, steps, frames: 0, most }
+    pub fn new(console: &'a mut Console, rules: &'a Rules, still: Vec<u8>, most: u64) -> Self {
+        Player { console, rules, still, frames: 0, most }
     }
 
     pub fn load(&mut self, state: &[u8]) {
@@ -276,10 +274,15 @@ impl<'a> Player<'a> {
 
     /// Whether the game no longer answers to buttons: a game over, an ending.
     pub fn over(&mut self) -> bool {
+        self.is_deaf(&self.now(), &[])
+    }
+
+    /// Whether the game doesn't answer to buttons from state with these bits set.
+    fn is_deaf(&mut self, state: &[u8], set: &[Mark]) -> bool {
         let patience = &self.rules.patience;
         self.frames += patience.probe_frames();
-        let here = self.now();
-        probe(self.console, patience, &here).expect("a copy plays").0 <= patience.frozen_diff
+        let start = self.poked(state, with_bits(&self.memory_of(state), set));
+        probe(self.console, patience, &start).expect("a copy plays").0 <= patience.frozen_diff
     }
 
     pub fn poked(&self, state: &[u8], values: impl IntoIterator<Item = Level>) -> Vec<u8> {
@@ -298,14 +301,29 @@ impl<'a> Player<'a> {
         let mut low: Vec<usize> = falling.iter().copied().filter(|&byte| memory[byte] > 1 && !stack.contains(&byte) && judged.is_open(byte)).collect();
         dice.shuffle(&mut low);
         low.truncate(TOGETHER.min(low.len().div_ceil(2))); // never all: one that spoils a win when low would spoil every try
+        let low: Vec<Mark> = low.into_iter().map(set_low).collect();
+        self.pays((2 + low.len() as u32) * 2 * self.rules.patience.frozen_steps)?;
+        let halting = self.halting(state, &low);
+        if !halting.is_empty() {
+            judged.given_up.extend(halting);
+            return Some(());
+        }
         let seed = dice.throw() as i64;
-        self.alone(state, &low.iter().map(|&byte| set_low(byte)).collect::<Vec<_>>(), seed, |player, low, won| {
+        self.alone(state, &low, seed, |player, low, won| {
             match player.won_alone(low, state, won, dice)? {
                 Some(found) => { judged.named.insert(low.0, found); }
                 None => { judged.given_up.insert(low.0); }
             }
             Some(())
         })
+    }
+
+    /// Which of these by itself stops the game from answering, as a copy of one of the console's own registers can: no try with it low could win.
+    fn halting(&mut self, state: &[u8], set: &[Mark]) -> Vec<usize> {
+        if !self.is_deaf(state, set) || self.is_deaf(state, &[]) {
+            return Vec::new();
+        }
+        set.iter().filter(|&&one| self.is_deaf(state, &[one])).map(|one| one.0).collect()
     }
 
     /// Where a try with all of set leaves something, tells of each that by itself does so by the same buttons, and what they don't leave without it.
@@ -349,14 +367,14 @@ impl<'a> Player<'a> {
 
     /// Which bytes fell and which rose in an untouched try. None: the frames left don't pay for it.
     fn untouched(&mut self, state: &[u8], dice: &mut Dice) -> Option<(Vec<bool>, Vec<bool>)> {
-        self.pays(1 + self.steps + LOOK)?;
+        self.pays(1 + STEPS + LOOK)?;
         self.load(state);
         let mut camera = Camera::new(&self.rules.whereabouts, self.console, state, [0, 0]);
         self.press(0);
         let now = self.now();
         let mut falls = Falls::new(self.console, state, &now, camera.position);
         let waited = std::iter::repeat_n(0, LOOK as usize); // so that a scroll begun is seen
-        for button in self.any_buttons(self.steps, dice).into_iter().chain(waited) {
+        for button in self.any_buttons(STEPS, dice).into_iter().chain(waited) {
             self.press(button);
             let now = self.now();
             camera.step(self.console, &now);
@@ -369,10 +387,10 @@ impl<'a> Player<'a> {
     /// What changed for good, though in still it never had, in a try from state with these bits set; without them, and without what setting them does by itself, no
     /// button pressed. The same seed, the same buttons. None: the frames left don't pay for it.
     fn left_by(&mut self, state: &[u8], set: &[Mark], seed: i64) -> Option<Vec<Mark>> {
-        self.pays(2 * (self.steps + 2 * LOOK) + 2 * self.rules.patience.frozen_steps)?;
+        self.pays(2 * (STEPS + 2 * LOOK) + 2 * self.rules.patience.frozen_steps)?;
         let (start, dice) = (self.poked(state, with_bits(&self.memory_of(state), set)), &mut Dice::new(&[seed]));
         self.load(&start);
-        self.press_any(self.steps, dice);
+        self.press_any(STEPS, dice);
         let memory = self.memory();
         let mut new: Vec<u8> = self.memory_of(state).iter().zip(&memory).zip(&self.still).map(|((was, is), still)| (was ^ is) & still).collect();
         set.iter().for_each(|&(byte, bits, _)| new[byte] &= !bits);
@@ -387,7 +405,7 @@ impl<'a> Player<'a> {
             return Some(Vec::new());
         }
         self.load(&start);
-        (0..self.steps + 2 * LOOK).for_each(|_| self.press(0));
+        (0..STEPS + 2 * LOOK).for_each(|_| self.press(0));
         keep_bits(&mut new, &memory, &self.memory(), |differ| differ);
         Some(new.iter().enumerate().filter(|(_, &bits)| bits != 0).map(|(byte, &bits)| (byte, bits, memory[byte] & bits)).collect())
     }
@@ -583,6 +601,23 @@ mod tests {
 
     fn dream(room: Point, byte: usize, mark: Mark) -> Dream {
         Dream { room, found: vec![Found { byte, marks: vec![mark], wins: 7, tries: 40 }], ..Dream::default() }
+    }
+
+    #[test]
+    fn a_byte_that_halts_the_game_when_low_is_found_among_others() {
+        let [core, tiny] = ["QUICKNES_CORE", "TINY_ROM"].map(|name| std::path::PathBuf::from(std::env::var_os(name).expect("run in the flake's shell")));
+        let mut console = Console::open(&core, &tiny, None).unwrap();
+        [(0, 200), (crate::console::START, 8), (0, 200)].into_iter().for_each(|(buttons, frames)| console.hold(buttons, frames));
+        let nobody = crate::player::Player { bytes: vec![], scrolled: [true, true] };
+        let rules: Rules = serde_json::from_value(crate::game::settings(nobody, true, false, 1)["rules"].take()).unwrap();
+        let state = console.now().unwrap();
+        let halting = console.stack(&state).start; // where the code goes back to
+        let mut player = Player::new(&mut console, &rules, vec![], A_PIECE);
+        assert_eq!(player.halting(&state, &[5, halting, 6].map(set_low)), [halting]);
+        const NONE: [usize; 0] = [];
+        assert_eq!(player.halting(&state, &[5, 6].map(set_low)), NONE);
+        let halted = player.poked(&state, [(halting, 1)]);
+        assert_eq!(player.halting(&halted, &[5, 6].map(set_low)), NONE, "nor is one to blame for a game that heeds nothing without it");
     }
 
     fn rooms(bosses: &[Boss]) -> Vec<Point> {

@@ -79,7 +79,7 @@ pub fn takes(dreams: &[Vec<Thing>]) -> Vec<Thing> {
 /// else until the frames are spent.
 #[allow(clippy::too_many_arguments)]
 pub fn lend(console: &mut Console, rules: &Rules, known: &Known, rooms: &FxHashSet<Point>, things: &[Thing], doubted: &[Thing], asked: &Asked, looks: bool, frames: u64, seed: i64) -> Lending {
-    let player = Player::new(console, rules, known.never_changed(), STEPS, frames);
+    let player = Player::new(console, rules, known.never_changed(), frames);
     let mut lender = Lender::new(player, known, rooms, things, doubted);
     let mut dice = Dice::new(&[seed, asked.room[0], asked.room[1]]);
     for _ in 0..if looks { LOOKED } else { u32::MAX } {

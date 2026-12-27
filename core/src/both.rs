@@ -6,14 +6,14 @@ use rustc_hash::FxHashSet;
 
 use crate::console::Console;
 use crate::dice::Dice;
-use crate::dreams::{falling, weigh, Asked, Dream, Falls, Judged, Learned, Player, LOOK};
+use crate::dreams::{self, falling, weigh, Asked, Dream, Falls, Judged, Learned, Player, LOOK};
 use crate::lend::{Lender, Line, STEPS};
 use crate::place::Point;
 use crate::play::Rules;
 
 /// One room asked for frames at most. rooms: where somebody stood.
 pub fn ask(console: &mut Console, rules: &Rules, learned: Learned, rooms: &FxHashSet<Point>, asked: &Asked, frames: u64, seed: i64) -> Dream {
-    let player = Player::new(console, rules, learned.still(), STEPS, frames);
+    let player = Player::new(console, rules, learned.still(), frames);
     let balance = vec![0; learned.known.never_changed().len()];
     let lender = Lender::new(player, learned.known, rooms, learned.things, &[]);
     let mut asking = Asking { lender, dice: Dice::new(&[seed, asked.room[0], asked.room[1]]), balance, judged: Judged::default(), asked };
@@ -55,10 +55,10 @@ impl<'a> Asking<'a> {
             let falls = falls.get_or_insert_with(|| Falls::new(console, &start, now, from));
             falls.follow(camera);
             steps += 1;
-            if steps <= STEPS - LOOK { // so that a scroll begun is seen
+            if steps <= dreams::STEPS {
                 falls.count(console.whole_memory(now));
             }
-            if steps == STEPS + 1 {
+            if steps == dreams::STEPS + LOOK { // so that a scroll begun is seen
                 told = Some(falls.told(camera));
             }
         })?;
