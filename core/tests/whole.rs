@@ -1,5 +1,5 @@
 //! Real runs of our own little game (tiny/), held to their files.
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs::OpenOptions;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -12,7 +12,7 @@ use explorer_core::dreams::{ask, bosses, due, Asked, Dream, Known, Learned, A_PI
 use explorer_core::game::{enter, settings as new_settings};
 use explorer_core::listening::{beaten_at_end, WaitsEnd};
 use explorer_core::log::{Began, Id, Log, Packer, Reader, Record};
-use explorer_core::place::{Camera, Point};
+use explorer_core::place::{Camera, Point, SCREEN};
 use explorer_core::play::FRAMES_PER_STEP;
 use explorer_core::player::{find, Player};
 use explorer_core::pool;
@@ -270,6 +270,34 @@ fn a_room_where_she_lost_can_still_be_where_the_game_ends() {
     assert!(!won(&lost, &mut waits_end) && waits_end.is_empty());
     assert!(won(&ending, &mut waits_end));
     assert!(!won(&fanfare, &mut waits_end) && waits_end.contains(&room), "a wait that passes by itself isn't waited out twice");
+}
+
+/// tiny's rooms are its true map: only this test knows them.
+#[test]
+fn the_map_is_the_games_own() {
+    let path = new_run("map");
+    let world = go_on(&path, &game(), &limits(5_000_000, 4)).unwrap();
+    let (log, mut console) = (Reader::open(&path).unwrap(), game().console().unwrap());
+    let mut packer = Packer::new(&log.began().unwrap().first).unwrap();
+    let mut rooms: HashMap<(Point, Point), usize> = HashMap::new();
+    for (id, save) in world.archive.saves() {
+        let state = packer.unpack(&log, &log.save(id).unwrap().state).unwrap();
+        let scroll = console.scroll(&state);
+        assert!((0..2).all(|k| (save.position[k] - scroll[k]) % SCREEN[k] == 0), "{:?} at scroll {scroll:?}", save.position);
+        console.load(&state).unwrap();
+        console.hold(0, 4 * FRAMES_PER_STEP);
+        let later = console.now().unwrap();
+        let slides = console.scroll(&later) != scroll || scroll.iter().zip(SCREEN).any(|(scroll, screen)| scroll % screen != 0);
+        if let Some(reckoned) = save.place.room().filter(|_| !slides && console.byte(&state, ENERGY) > 0) {
+            let room = i64::from(console.byte(&state, ROOM));
+            *rooms.entry(([room % 4, room / 4], reckoned)).or_default() += 1;
+        }
+    }
+    let wrong: Vec<_> = rooms.iter().filter(|((own, reckoned), _)| own != reckoned).collect();
+    // Who leaves a game over by herself, without a wait, is still reckoned to stand where she lost.
+    assert!(100 * wrong.iter().map(|(_, saves)| **saves).sum::<usize>() < rooms.values().sum(), "tiny's room and hers, saves: {wrong:?} of {rooms:?}");
+    assert!(rooms.len() - wrong.len() >= 6);
+    std::fs::remove_file(path).unwrap();
 }
 
 #[test]
