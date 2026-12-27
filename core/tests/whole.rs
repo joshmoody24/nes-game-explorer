@@ -743,7 +743,7 @@ fn goals_go_on_over_every_write_of_the_file() {
     go_on(&path, &game(), &limits(1_000_000, 4)).unwrap();
     let (began, mut world) = read(&path, &game()).unwrap();
     let room = world.archive.saves().find_map(|(_, save)| save.place.room()).unwrap();
-    let dream = Dream { room, left: Vec::new(), ends: vec![End { room: [1 << 40, 0], took: Vec::new() }], frames: 0, seed: 0, ..Dream::default() };
+    let dream = Dream { room, tries: Some(0), ends: vec![End { room: [1 << 40, 0], took: Vec::new() }], frames: 0, seed: 0, ..Dream::default() };
     world.dreamt(vec![dream; 9]);
     std::fs::remove_file(&with_an_end).unwrap();
     file::begin(&with_an_end, &began, &world).unwrap();

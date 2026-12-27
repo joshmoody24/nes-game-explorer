@@ -68,8 +68,7 @@ impl Stored {
             the file's FORMAT (some other number: from before Dec 27, 2026, when a run was a log)"
         );
         let mut reader = rmp_serde::Deserializer::new(BufReader::new(zstd::Decoder::new(file)?));
-        let mut stored = Stored::deserialize(&mut reader).context("the file is damaged")?;
-        stored.world.take_lendings();
+        let stored = Stored::deserialize(&mut reader).context("the file is damaged")?;
         let left = reader.into_inner().read_to_end(&mut Vec::new()).context("the file is damaged")?;
         ensure!(left == 0, "the file is damaged: it goes on after its end");
         Ok(stored)
@@ -217,7 +216,7 @@ mod tests {
         world.found(&first, vec![3], inside.clone(), &Memories { before: vec![0, 0, 9, 0], now: vec![1, 2, 8, 0] });
         world.found(&inside, vec![4], save(Id(2), 0, 7, vec![1, 0]), &Memories { before: vec![1, 2, 8, 0], now: vec![1, 0, 7, 0] });
         let thing = Thing { byte: 0, bits: 1, least: 1 };
-        world.dreamt(vec![Dream { room: [1, 0], left: vec![(3, 4, 4)], frames: 61, seed: 5, ends: vec![End { room: [7, 7], took: vec![thing] }], tries: Some(7), ..Dream::default() }]);
+        world.dreamt(vec![Dream { room: [1, 0], frames: 61, seed: 5, ends: vec![End { room: [7, 7], took: vec![thing] }], tries: Some(7), ..Dream::default() }]);
         world.dreamt(vec![dream]);
         world.forget_the_dead();
         (began, world)
@@ -229,7 +228,7 @@ mod tests {
         assert!(world.archive.len() == 3 && !world.archive.hoard.0.is_empty() && !world.gained.is_empty() && !world.ends.is_empty() && !world.bosses.is_empty());
         let mut sum = rustc_hash::FxHasher::default();
         std::hash::Hasher::write(&mut sum, &rmp_serde::to_vec_named(&(began, world)).unwrap());
-        assert_eq!(std::hash::Hasher::finish(&sum) as u32, 1213864909, "what a file holds changed: see what FORMAT says, and then put this number here");
+        assert_eq!(std::hash::Hasher::finish(&sum) as u32, 288958249, "what a file holds changed: see what FORMAT says, and then put this number here");
     }
 
     #[test]
@@ -268,20 +267,23 @@ mod tests {
     }
 
     #[test]
-    fn what_was_dreamt_when_there_was_more_than_one_way_is_read_with_the_rest() {
+    fn numbers_are_read_with_their_way_and_a_byte_alone_falls() {
+        let both = [HEALTH, Move { byte: 0, rises: true }];
+        let written = rmp_serde::to_vec(&both).unwrap();
+        assert_eq!(rmp_serde::from_slice::<[Move; 2]>(&written).unwrap(), both);
+        assert_eq!(rmp_serde::from_slice::<Move>(&rmp_serde::to_vec(&2usize).unwrap()).unwrap(), HEALTH);
+    }
+
+    /// Whose frames went to other questions too: they price no passage.
+    #[test]
+    fn dreams_from_before_there_was_one_way_are_read_but_price_nothing() {
         #[derive(Serialize)]
-        struct Lending { room: Point, looked: bool, left: Vec<Mark>, frames: u64 }
-        #[derive(Serialize)]
-        struct OldWorld<'a> { #[serde(flatten)] world: &'a World, lendings: Vec<Lending> }
-        #[derive(Serialize)]
-        struct Old<'a> { began: &'a Began, world: OldWorld<'a>, sums: Vec<u32> }
-        let (began, world) = stored();
-        let lendings = vec![Lending { room: [1, 0], looked: true, left: vec![(3, 4, 4)], frames: 80 }];
-        let old = Old { began: &began, world: OldWorld { world: &world, lendings }, sums: Vec::new() };
-        let bytes = [&FORMAT.to_le_bytes()[..], &zstd::encode_all(&rmp_serde::to_vec_named(&old).unwrap()[..], LEVEL).unwrap()].concat();
-        let file = tempfile::NamedTempFile::new().unwrap();
-        std::fs::write(file.path(), bytes).unwrap();
-        let lent = Dream { room: [1, 0], left: vec![(3, 4, 4)], frames: 80, ..Dream::default() };
-        assert_eq!(Stored::read(file.path()).unwrap().world.dreams, [&world.dreams[..], &[lent]].concat());
+        struct Old { room: Point, both: bool, left: Vec<Mark>, ends: Vec<End>, frames: u64 }
+        let old = Old { room: [1, 0], both: true, left: vec![(3, 4, 4)], ends: vec![End { room: [7, 7], took: Vec::new() }], frames: 80 };
+        let dream: Dream = rmp_serde::from_slice(&rmp_serde::to_vec_named(&old).unwrap()).unwrap();
+        assert_eq!((dream.frames, dream.ends.len()), (80, 1));
+        let mut world = World::new(vec![0; 4], &[], 0);
+        world.dreams = vec![dream.clone(), Dream { tries: Some(1), ..dream }];
+        assert_eq!(world.asked_for([7, 7], [1, 0]).len(), 1);
     }
 }

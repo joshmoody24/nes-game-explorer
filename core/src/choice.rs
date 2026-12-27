@@ -428,7 +428,7 @@ mod tests {
     fn twice_as_dear_has_half_the_turns() {
         let mut world = world(true);
         let ends = vec![End { room: [2, 0], took: vec![ITEM] }];
-        world.dreams.push(Dream { room: [1, 0], left: Vec::new(), ends, frames: 1, seed: 0, ..Dream::default() });
+        world.dreams.push(Dream { room: [1, 0], ends, tries: Some(0), frames: 1, seed: 0, ..Dream::default() });
         (0..3).for_each(|_| world.roads.tried(1, &Holding::default()));
         world.archive.offer(Id(3), next_door(&world, 3, [0, 0, 0]));
         let parts = parts(&world, &mut choice(&world));

@@ -126,9 +126,6 @@ pub struct World {
     were_items: BTreeSet<Entry>,
     pub known: Known,
     pub dreams: Vec<Dream>,
-    /// What files hold from before there was one way of dreaming (take_lendings)
-    #[serde(default, skip_serializing)]
-    lendings: Vec<Dream>,
     pub bosses: Vec<Boss>,
     pub ends: Ends,
     /// By every try, whether or not a save was kept where it came to or of what it won: where the crowd has long been, nothing new is
@@ -165,7 +162,6 @@ impl World {
             known: Known::default(),
             dreams: Vec::new(),
             bosses: Vec::new(),
-            lendings: Vec::new(),
             ends: Ends::default(),
             roads: Roads::default(),
             gained: FxHashMap::default(),
@@ -241,11 +237,6 @@ impl World {
         dreams.iter().for_each(|dream| goals::dreamt(&mut self.ends, dream.room, &dream.ends));
         self.dreams.extend(dreams);
         self.name_bosses();
-    }
-
-    /// Of a file just read
-    pub fn take_lendings(&mut self) {
-        self.dreams.append(&mut self.lendings);
     }
 
     fn name_bosses(&mut self) {
@@ -396,7 +387,7 @@ impl World {
 
     /// Of each asking there the frames of its tries and the ends it came to. Once somebody stands in the end nobody is told of coming there: then those up to the last who came.
     pub fn asked_for(&self, end: Point, room: Point) -> Vec<(u64, &[End])> {
-        let mut askings: Vec<(u64, &[End])> = self.dreams.iter().filter(|dream| dream.room == room).map(|dream| (dream.frames_of_tries(), &dream.ends[..])).collect();
+        let mut askings: Vec<(u64, &[End])> = self.dreams.iter().filter(|dream| dream.room == room).filter_map(|dream| Some((dream.frames_of_tries()?, &dream.ends[..]))).collect();
         if self.rooms.contains_key(&end) {
             askings.truncate(askings.iter().rposition(|(_, ends)| ends.iter().any(|came| came.room == end)).map_or(0, |last| last + 1));
         }

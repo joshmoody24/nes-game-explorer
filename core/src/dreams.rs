@@ -35,7 +35,7 @@ pub type Mark = (usize, u8, u8);
 pub type Win = (usize, u8);
 /// A byte and which way it goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(from = "Written", into = "(usize, bool)")]
+#[serde(from = "i64", into = "i64")]
 pub struct Move {
     pub byte: usize,
     pub rises: bool,
@@ -58,26 +58,17 @@ impl fmt::Display for Move {
     }
 }
 
-/// Files from before numbers could rise hold the byte alone.
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum Written {
-    Falls(usize),
-    Goes(usize, bool),
-}
-
-impl From<Written> for Move {
-    fn from(written: Written) -> Self {
-        match written {
-            Written::Falls(byte) => Move::down(byte),
-            Written::Goes(byte, rises) => Move { byte, rises },
-        }
+/// One that falls is its byte alone, as files had it when all were taken to fall; one that rises is what no byte is: less than 0.
+impl From<i64> for Move {
+    fn from(written: i64) -> Self {
+        let rises = written < 0;
+        Move { byte: if rises { !written } else { written } as usize, rises }
     }
 }
 
-impl From<Move> for (usize, bool) {
+impl From<Move> for i64 {
     fn from(Move { byte, rises }: Move) -> Self {
-        (byte, rises)
+        if rises { !(byte as i64) } else { byte as i64 }
     }
 }
 
@@ -147,12 +138,10 @@ pub struct Asked {
 #[serde(default)] // files from before there was one way of dreaming tell less of some
 pub struct Dream {
     pub room: Point,
-    /// Marks that play never made
-    pub left: Vec<Mark>,
     /// Each room once
     pub ends: Vec<End>,
     pub found: Vec<Found>,
-    /// How many times she played on, each time holding all there is; None: a file from before that was counted
+    /// How many times she played on, each time holding all there is; None: an asking of before, whose frames went to other questions too
     pub tries: Option<u64>,
     /// With all that was asked of what happened in them
     pub frames: u64,
@@ -160,9 +149,8 @@ pub struct Dream {
 }
 
 impl Dream {
-    /// The frames of its tries alone, as far as it tells.
-    pub fn frames_of_tries(&self) -> u64 {
-        self.tries.map_or(self.frames, |tries| tries * A_TRY)
+    pub fn frames_of_tries(&self) -> Option<u64> {
+        self.tries.map(|tries| tries * A_TRY)
     }
 }
 
@@ -199,8 +187,8 @@ pub fn ask(console: &mut Console, rules: &Rules, learned: Learned, asked: &Asked
             moves.ask(&mut lender.player, &watched, &buttons, learned.things, &mut dice);
         }
     }
-    let Lender { player, tries, left, ends, .. } = lender;
-    Dream { room: asked.room, left, ends, found: moves.named.into_values().collect(), tries: Some(tries), frames: player.frames, seed }
+    let Lender { player, tries, ends, .. } = lender;
+    Dream { room: asked.room, ends, found: moves.named.into_values().collect(), tries: Some(tries), frames: player.frames, seed }
 }
 
 /// A try, step by step.

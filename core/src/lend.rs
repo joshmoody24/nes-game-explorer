@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::console::Console;
 use crate::dice::Dice;
-use crate::dreams::{Mark, Player, Origin, LOOK};
+use crate::dreams::{Player, Origin, LOOK};
 use crate::place::{Camera, Point};
 
 pub(crate) const STEPS: u32 = 350; // of 24 ways behind Metroid's statues once they were lent, 21 took more than 200 steps
@@ -53,11 +53,10 @@ pub(crate) struct Lender<'a> {
     news: Vec<u8>,
     rooms: &'a FxHashSet<Point>,
     pub things: &'a [Thing],
-    /// Those that left a mark, and all the marks
+    /// Those that left a mark
     lines: Vec<Line<'a>>,
     /// How many times a line was gone on with
     pub tries: u64,
-    pub left: Vec<Mark>,
     pub ends: Vec<End>,
 }
 
@@ -76,7 +75,7 @@ pub(crate) struct Line<'a> {
 impl<'a> Lender<'a> {
     /// rooms: where somebody stood. things: all there is to lend, of a supply the most that any save holds.
     pub fn new(player: Player<'a>, news: Vec<u8>, rooms: &'a FxHashSet<Point>, things: &'a [Thing]) -> Self {
-        Lender { player, news, rooms, things, lines: Vec::new(), tries: 0, left: Vec::new(), ends: Vec::new() }
+        Lender { player, news, rooms, things, lines: Vec::new(), tries: 0, ends: Vec::new() }
     }
 
     /// Every other time one of the lines that left a mark, if any did.
@@ -124,7 +123,6 @@ impl<'a> Lender<'a> {
         let marks = self.not_by_itself(marks, &after, &line);
         if marks.iter().any(|&bits| bits != 0) {
             self.news.iter_mut().zip(&marks).for_each(|(news, bits)| *news &= !bits); // a second line to the same is none
-            self.left.extend(marks.iter().enumerate().filter(|(_, &bits)| bits != 0).map(|(byte, &bits)| (byte, bits, after[byte] & bits)));
             self.lines.push(line);
         }
     }

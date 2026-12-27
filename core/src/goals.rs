@@ -206,7 +206,7 @@ struct Door<'a> {
     room: u32,
     /// None: nobody stood there yet
     to: Option<u32>,
-    /// How many tries of play all dreams there cost
+    /// What the tries of all dreams there cost, in tries of play; not what was asked of what happened in them
     tries: u64,
     /// What those took who came
     took: Vec<&'a [Thing]>,
@@ -438,7 +438,7 @@ mod tests {
 
     fn dream(world: &mut World, took: &[Thing], times: usize) {
         for _ in 0..times {
-            let lending = Dream { room: STATUES, left: vec![(0, 1, 1)], ends: vec![End { room: BEHIND, took: took.to_vec() }], frames: 0, seed: 0, ..Dream::default() };
+            let lending = Dream { room: STATUES, ends: vec![End { room: BEHIND, took: took.to_vec() }], tries: Some(0), frames: 0, seed: 0, ..Dream::default() };
             dreamt(&mut world.ends, STATUES, &lending.ends);
             world.dreams.push(lending);
         }
@@ -502,7 +502,7 @@ mod tests {
             let mut world = world(&[[1, 0, 4], [1, 0, 30]]);
             dream(&mut world, &[HIS, amount(4)], 4);
             dream(&mut world, took, 1);
-            world.dreams.iter_mut().for_each(|lending| lending.frames = 100);
+            world.dreams.iter_mut().for_each(|dream| dream.tries = Some(1));
             world.gained.entry((2, 255)).or_default().insert(START, 1);
             let parties = going(&world.for_who_goes(), &|_| 1).into_iter().flat_map(|going| going.parties);
             parties.map(|party| (party.fetches, party.turns.iter().map(|(goer, _)| goer.id.0).collect::<Vec<_>>())).collect::<Vec<_>>()
@@ -578,7 +578,7 @@ mod tests {
     fn an_end_that_takes_what_counts_no_more_is_asked_anew_until_dreams_come_without_it() {
         let mut world = world(&[[1, 0, 1]]);
         world.archive.played = FxHashMap::from_iter([(START, 5)]);
-        world.dreams.push(Dream { room: START, left: Vec::new(), ends: Vec::new(), frames: 9, seed: 0, ..Dream::default() });
+        world.dreams.push(Dream { room: START, frames: 9, ..Dream::default() });
         let amount = Thing { byte: 2, bits: 255, least: 1 };
         dream(&mut world, &[amount], 10);
         let ends_and_next_asked = |world: &World| (going(world, &|_| 1).len(), to_ask(world, &[START, STATUES], 1)[0]);
@@ -612,15 +612,15 @@ mod tests {
         const FAR: Point = [20, 20];
         let mut world = world(&[[1, 0, 0]]);
         dream(&mut world, &[HIS], 3);
-        world.dreams.iter_mut().for_each(|lending| lending.frames = 100);
+        world.dreams.iter_mut().for_each(|dream| dream.tries = Some(1));
         world.rooms.insert(BEHIND, 4);
         world.roads.tried(1, &Holding::default());
         let beyond = vec![End { room: FAR, took: vec![HIS] }; 3];
         dreamt(&mut world.ends, BEHIND, &beyond);
         world.dreams.push(Dream { room: BEHIND, ends: beyond, ..world.dreams[0].clone() });
-        assert_eq!(goers(&world)[0], BTreeMap::from([(1, 1 + 100 + 34)]), "to the statues, through them and on, though no try but that of who held nothing began there");
-        world.dreams.push(Dream { ends: Vec::new(), frames: 9999, ..world.dreams[0].clone() });
-        assert_eq!(goers(&world)[0], BTreeMap::from([(1, 1 + 100 + 34)]), "of a room somebody stood in no dream is told any more");
+        assert_eq!(goers(&world)[0], BTreeMap::from([(1, 1 + 1400 + 467)]), "to the statues, through them and on, though no try but that of who held nothing began there");
+        world.dreams.push(Dream { ends: Vec::new(), tries: Some(99), ..world.dreams[0].clone() });
+        assert_eq!(goers(&world)[0], BTreeMap::from([(1, 1 + 1400 + 467)]), "of a room somebody stood in no dream is told any more");
     }
 
     #[test]
@@ -696,21 +696,20 @@ mod tests {
     fn all_dreams_there_together_tell_what_the_last_step_costs() {
         let amount = |least| Thing { byte: 2, bits: 255, least };
         let mut world = world(&[]);
-        (world.frames, world.dreamt, world.tries) = (15_000, 5_000, 100);
+        (world.frames, world.dreamt, world.tries) = (15_000, 5_000, 100); // a try of play is 100 frames, one of a dream 1400
         dream(&mut world, &[amount(10)], 1);
         dream(&mut world, &[amount(20)], 1);
         dream(&mut world, &[HIS, amount(12)], 2);
-        world.dreams.iter_mut().for_each(|lending| lending.frames = 20_000);
-        let vain = |room| Dream { room, left: Vec::new(), ends: Vec::new(), frames: 40_000, seed: 0, ..Dream::default() };
+        world.dreams.iter_mut().for_each(|dream| dream.tries = Some(20));
+        let vain = |room| Dream { room, tries: Some(40), frames: 999_999, ..Dream::default() };
         world.dreams.extend([vain(STATUES), vain(HIS_ROOM)]);
         let ends = vec![End { room: BEHIND, took: vec![amount(40)] }];
-        world.dreams.push(Dream { room: STATUES, frames: 120_000, ends: ends.clone(), ..Dream::default() });
+        world.dreams.push(Dream { room: STATUES, tries: Some(120), ends: ends.clone(), ..Dream::default() });
         dreamt(&mut world.ends, STATUES, &ends);
-        let price = |world: &World| doors(&world.for_who_goes(), BEHIND, &world.ends[&BEHIND]).iter().map(Door::price).collect::<Vec<_>>();
-        let all: u64 = (4 * 20_000 + 40_000 + 120_000) / 100;
-        assert_eq!(price(&world), [Some(all.div_ceil(5))]);
-        world.dreams.iter_mut().for_each(|dream| dream.tries = Some(1));
-        assert_eq!(price(&world), [Some((6 * 1400u64).div_ceil(100).div_ceil(5))], "what was asked of what happened in the tries is no part of what coming there cost");
+        let world = world.for_who_goes();
+        let doors = doors(&world, BEHIND, &world.ends[&BEHIND]);
+        let all: u64 = (4 * 20 + 40 + 120) * 1400 / 100;
+        assert_eq!(doors.iter().map(Door::price).collect::<Vec<_>>(), [Some(all.div_ceil(5))], "what was asked of what happened in the tries is no part of it");
     }
 
     /// The statues were asked three times until one came, and more often since.
@@ -720,11 +719,11 @@ mod tests {
         (world.frames, world.tries) = (10_000, 100);
         let ends = vec![End { room: BEHIND, took: vec![HIS] }];
         dreamt(&mut world.ends, STATUES, &ends);
-        world.dreams = (0..9).map(|k| Dream { room: if k == 0 { START } else { STATUES }, ends: if k == 3 { ends.clone() } else { Vec::new() }, frames: 10_000, ..Dream::default() }).collect();
+        world.dreams = (0..9).map(|k| Dream { room: if k == 0 { START } else { STATUES }, ends: if k == 3 { ends.clone() } else { Vec::new() }, tries: Some(1), ..Dream::default() }).collect();
         let price = |world: &World| doors(world, BEHIND, &world.ends[&BEHIND])[0].price();
-        assert_eq!(price(&world), Some(8 * 10_000 / 100), "nobody stands there: all of them");
+        assert_eq!(price(&world), Some(8 * 1400 / 100), "nobody stands there: all of them");
         world.rooms.insert(BEHIND, 4);
-        assert_eq!(price(&world), Some(3 * 10_000 / 100));
+        assert_eq!(price(&world), Some(3 * 1400 / 100));
     }
 
     #[test]
