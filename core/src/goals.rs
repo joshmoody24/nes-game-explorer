@@ -272,6 +272,7 @@ pub struct Aim {
 #[derive(Clone)]
 pub struct Goer {
     pub id: Id,
+    pub room: Option<Point>,
     pub lacks: Arc<BTreeSet<Thing>>,
     pub price: u64,
     pub beyond: u64,
@@ -299,7 +300,7 @@ pub fn going(world: &World, weight: &dyn Fn(&Save) -> u64) -> Vec<Going> {
         let least = saves.iter().map(|&(_, price, _)| price).min().unwrap_or(0);
         let goer = |(id, price, lacks)| {
             let save = world.archive.find(id).expect("of the archive");
-            (Goer { id, lacks, price, beyond: price - least, tries: save.tries }, weight(save))
+            (Goer { id, room: save.place.room(), lacks, price, beyond: price - least, tries: save.tries }, weight(save))
         };
         saves.into_iter().map(goer).collect::<Vec<_>>()
     };
@@ -316,14 +317,20 @@ pub fn going(world: &World, weight: &dyn Fn(&Save) -> u64) -> Vec<Going> {
     }).collect()
 }
 
-/// Equal for ever wider rings around the nearest, each twice as wide as the one before. By what a save is beyond the nearest, not by the whole price: the last
-/// step may cost all of them so much that no walk shows beside it. And not all for the nearest: a price is a guess, lowest where nobody like her has tried yet.
+/// Half for the nearest room: one room further is what a try can reach. Half for ever wider rings around it, each twice as wide as the one before, if the nearest
+/// are stuck: a price is a guess, lowest where nobody like her has tried yet. By what a save is beyond the nearest, not by the whole price: the last step may
+/// cost all of them so much that no walk shows beside it.
 fn turns(saves: Vec<(Goer, u64)>) -> Vec<(Goer, u64)> {
+    let nearest = saves.iter().min_by_key(|(goer, _)| goer.beyond).and_then(|(goer, _)| goer.room);
     let ring = |goer: &Goer| goer.beyond.max(1).ilog2();
-    let mut weights: BTreeMap<u32, u64> = BTreeMap::new();
-    saves.iter().for_each(|(goer, weight)| *weights.entry(ring(goer)).or_default() += weight);
-    let part = (1u64 << 40) as f64 / weights.len() as f64;
-    saves.into_iter().map(|(goer, weight)| { let turns = part * weight as f64 / weights[&ring(&goer)] as f64; (goer, (turns as u64).max(1)) }).collect()
+    let (mut rings, mut there): (BTreeMap<u32, u64>, u64) = (BTreeMap::new(), 0);
+    for (goer, weight) in &saves {
+        *rings.entry(ring(goer)).or_default() += weight;
+        there += if goer.room == nearest { *weight } else { 0 };
+    }
+    let part = |goer: &Goer| 1.0 / (rings.len() as u64 * rings[&ring(goer)]) as f64 + if goer.room == nearest { 1.0 / there as f64 } else { 0.0 };
+    let turns: Vec<u64> = saves.iter().map(|(goer, weight)| (((1u64 << 39) as f64 * *weight as f64 * part(goer)) as u64).max(1)).collect();
+    saves.into_iter().zip(turns).map(|((goer, _), turns)| (goer, turns)).collect()
 }
 
 #[cfg(test)]
@@ -547,13 +554,14 @@ mod tests {
     }
 
     #[test]
-    fn every_ring_around_the_nearest_has_an_equal_part_of_its_crowds_turns() {
-        let of = |saves: &[(u64, u64)]| {
-            let saves = saves.iter().map(|&(beyond, weight)| (Goer { id: Id(1), lacks: Arc::default(), price: 9, beyond, tries: 0 }, weight)).collect();
+    fn half_the_turns_are_the_nearest_rooms_and_half_are_equal_for_every_ring() {
+        let of = |saves: &[(i64, u64, u64)]| {
+            let saves = saves.iter().map(|&(x, beyond, weight)| (Goer { id: Id(1), room: Some([x, 0]), lacks: Arc::default(), price: 9, beyond, tries: 0 }, weight)).collect();
             turns(saves).into_iter().map(|(_, turns)| turns as f64 / (1u64 << 40) as f64).collect::<Vec<_>>()
         };
         let is = |turns: Vec<f64>, right: &[f64]| turns.len() == right.len() && turns.iter().zip(right).all(|(turns, right)| (turns - right).abs() < 1e-6);
-        assert!(is(of(&[(3, 5), (4, 100), (7, 300)]), &[0.5, 0.125, 0.375]));
-        assert!(is(of(&[(0, 1), (1, 3)]), &[0.25, 0.75]));
+        assert!(is(of(&[(2, 4, 100), (1, 3, 5), (2, 7, 300)]), &[0.0625, 0.75, 0.1875]));
+        assert!(is(of(&[(1, 0, 1), (1, 9, 3), (2, 1, 1)]), &[0.25, 0.625, 0.125]), "in the nearest room the dearer save has her part too");
+        assert!(of(&[]).is_empty());
     }
 }
