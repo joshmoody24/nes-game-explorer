@@ -36,9 +36,11 @@ impl Dreamt {
         surely(self.took.len()) >= 1.0
     }
 
-    /// What most took, but what new buttons do without.
+    /// What most took, as far as new buttons need it. Before they tell, what enough dreams did without isn't taken: who has none may only need more tries, and
+    /// else she would never go.
     pub fn takes(&self) -> Vec<Thing> {
-        takes(&self.took).into_iter().filter(|thing| self.needs(thing) != Some(false)).collect()
+        let did_without = |thing: &Thing| self.took.iter().filter(|took| !took.iter().any(|took| (took.byte, took.bits) == (thing.byte, thing.bits))).count();
+        takes(&self.took).into_iter().filter(|thing| self.needs(thing).unwrap_or_else(|| surely(did_without(thing)) < 1.0)).collect()
     }
 
     /// Whether new buttons come there less than half as often without it; None: not enough came to say.
@@ -630,6 +632,22 @@ mod tests {
         assert_eq!(came(None, 1), (vec![HIS, HERS], [Some(true), None]));
         assert_eq!(came(Some(HERS), 2), (vec![HIS], [Some(true), Some(false)]));
         assert_eq!(ids(goers(&world)), [vec![1], vec![]], "who lacks only hers has all it takes");
+    }
+
+    #[test]
+    fn what_three_dreams_did_without_is_not_taken_until_new_buttons_tell() {
+        let mut world = world(&[[1, 0, 0], [0, 0, 0]]);
+        dream(&mut world, &[HIS, HERS], 4);
+        dream(&mut world, &[HERS], 2);
+        let takes = |world: &World| world.ends[&BEHIND].takes();
+        assert_eq!(takes(&world), [HIS, HERS], "of two one may be wrong");
+        assert_eq!(ids(goers(&world)), [vec![], vec![1]], "she has his");
+        dream(&mut world, &[HERS], 1);
+        assert_eq!(takes(&world), [HERS]);
+        assert_eq!(ids(goers(&world)), [vec![], vec![1, 2]]);
+        let end = |without| End { room: BEHIND, took: vec![HIS, HERS], without };
+        dreamt(&mut world.ends, STATUES, &vec![end(None); 5], true);
+        assert_eq!(takes(&world), [HIS, HERS]);
     }
 
     #[test]
