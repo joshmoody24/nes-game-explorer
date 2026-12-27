@@ -369,7 +369,7 @@ impl World {
     /// The save from which its line came into its room, and the buttons that led in; the save itself where the line began in the room.
     pub fn comes_in(&self, id: Id) -> Result<Beginning> {
         match &self.save(id)?.came_in {
-            Some(Entrance { by, position, state, .. }) => Ok(Beginning { state: state.clone(), position: *position, way_in: self.lines.leg(*by)?.presses.clone() }),
+            Some(Entrance { by, position, state }) => Ok(Beginning { state: state.clone(), position: *position, way_in: self.lines.leg(*by)?.presses.clone() }),
             None => self.stands(id),
         }
     }

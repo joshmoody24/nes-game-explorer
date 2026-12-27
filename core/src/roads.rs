@@ -164,7 +164,6 @@ impl Ways {
         let held = held.without(&self.without);
         self.far.entry((last.clone(), held.clone())).or_insert_with(|| Arc::new(self.roads.tries_to(last, &held))).clone()
     }
-
 }
 
 #[cfg(test)]

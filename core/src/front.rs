@@ -14,7 +14,10 @@ use crate::place::Place;
 pub struct Front {
     /// Of the nearest room
     price: u64,
-    goers: Vec<Goer>,
+    /// The fewest any had as she was added: nobody has fewer now
+    tries: u64,
+    /// Those on each spot, some gone since
+    spots: BTreeMap<Place, Vec<Goer>>,
 }
 
 impl Front {
@@ -26,51 +29,53 @@ impl Front {
         front
     }
 
-    pub fn ids(&self) -> impl Iterator<Item = Id> + '_ {
-        self.goers.iter().map(|goer| goer.id)
+    /// All of the cheapest room are as near.
+    pub fn add(&mut self, goer: Goer) {
+        let is_mate = |place: &Place| place.room() == goer.place.room();
+        if self.is_empty() || goer.price < self.price {
+            self.spots.retain(|place, _| is_mate(place));
+            self.price = goer.price;
+        } else if goer.price > self.price && !self.spots.keys().any(is_mate) {
+            return;
+        }
+        self.tries = if self.is_empty() { goer.tries } else { self.tries.min(goer.tries) };
+        self.spots.entry(goer.place).or_default().push(goer);
+    }
+
+    /// A spot has the turns of who was tried least on it by now, and shares them out: many saves on one are no more likely to come through. None: all are gone.
+    pub fn pick(&mut self, archive: &Archive, dice: &mut Dice) -> Option<Goer> {
+        let tries = |goer: &Goer| archive.find(goer.id).map(|save| save.tries);
+        while !self.is_empty() {
+            let spot = dice.below(self.spots.len() as u64) as usize;
+            let (&place, goers) = self.spots.iter_mut().nth(spot)?;
+            goers.retain(|goer| tries(goer).is_some());
+            let turns: Vec<u64> = goers.iter().filter_map(tries).map(rarely_tried).collect();
+            let Some(&most) = turns.iter().max() else {
+                self.spots.remove(&place);
+                continue;
+            };
+            if dice.chance(most as f64 / rarely_tried(self.tries) as f64) {
+                return Some(goers[dice.drawn(&cumulative(turns).collect::<Vec<_>>())]);
+            }
+        }
+        None
     }
 
     pub fn is_empty(&self) -> bool {
-        self.goers.is_empty()
+        self.spots.is_empty()
     }
 
-    /// A save made since. Those she bettered go at once: they would take her spot's turns until each is drawn.
-    pub fn join(&mut self, goer: Goer, archive: &Archive) {
-        self.goers.retain(|other| other.place != goer.place || archive.find(other.id).is_some());
-        self.add(goer);
-    }
-
-    /// All of the cheapest room are as near.
-    fn add(&mut self, goer: Goer) {
-        let is_mate = |other: &Goer| other.place.room() == goer.place.room();
-        if self.is_empty() || goer.price < self.price {
-            self.goers.retain(is_mate);
-            self.price = goer.price;
-        } else if goer.price > self.price && !self.goers.iter().any(is_mate) {
-            return;
-        }
-        self.goers.push(goer);
-    }
-
-    pub fn leave(&mut self, id: Id) {
-        self.goers.retain(|goer| goer.id != id);
-    }
-
-    /// A spot has the turns of who was tried least on it, and shares them out: many saves on one are no more likely to come through.
-    pub fn pick(&self, dice: &mut Dice) -> Goer {
-        let mut spots: BTreeMap<Place, (u64, u64)> = BTreeMap::new();
-        for goer in &self.goers {
-            let (most, sum) = spots.entry(goer.place).or_default();
-            (*most, *sum) = ((*most).max(rarely_tried(goer.tries)), *sum + rarely_tried(goer.tries));
-        }
-        let weight = |goer: &Goer| { let (most, sum) = spots[&goer.place]; (rarely_tried(goer.tries) * most / sum).max(1) };
-        self.goers[dice.drawn(&cumulative(self.goers.iter().map(weight).collect()).collect::<Vec<_>>())]
+    pub fn ids(&self) -> impl Iterator<Item = Id> + '_ {
+        self.spots.values().flatten().map(|goer| goer.id)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::archive::Save;
+    use crate::counts::{Entry, Hoard, Kind};
+    use crate::keep::Visit;
     use crate::place::Point;
 
     fn goer(id: u64, room: i64, price: u64) -> Goer {
@@ -83,14 +88,14 @@ mod tests {
     }
 
     fn ids(front: &Front) -> Vec<u64> {
-        front.goers.iter().map(|goer| goer.id.0).collect()
+        front.ids().map(|id| id.0).collect()
     }
 
     #[test]
     fn nearest_are_all_of_the_cheapest_room() {
         let of = |goers: &[Goer]| ids(&Front::of(goers.iter()));
         assert_eq!(of(&[]), [0; 0]);
-        assert_eq!(of(&[goer(1, 1, 9), goer(2, 2, 12), goer(3, 2, 5), goer(4, 2, 5)]), [3, 4, 2], "whatever each has to do by her own price");
+        assert_eq!(of(&[goer(1, 1, 9), goer(2, 2, 12), goer(3, 2, 5), goer(4, 2, 5)]), [2, 3, 4], "whatever each has to do by her own price");
         assert_eq!(of(&[goer(1, 1, 5), goer(2, 2, 5), goer(3, 3, 6)]), [1, 2], "two rooms as near");
     }
 
@@ -98,27 +103,33 @@ mod tests {
     fn who_comes_nearer_takes_the_turns_and_who_is_as_near_shares_them() {
         let mut front = Front::of([goer(2, 2, 12), goer(3, 2, 5)].iter());
         let mut joined = |goer| { front.add(goer); ids(&front) };
-        assert_eq!(joined(goer(4, 1, 9)), [3, 2], "a room dearer than its cheapest");
-        assert_eq!(joined(goer(5, 2, 20)), [3, 2, 5]);
-        assert_eq!(joined(goer(6, 1, 5)), [3, 2, 5, 6]);
-        assert_eq!(joined(goer(7, 2, 4)), [3, 2, 5, 7]);
+        assert_eq!(joined(goer(4, 1, 9)), [2, 3], "a room dearer than its cheapest");
+        assert_eq!(joined(goer(5, 2, 20)), [2, 3, 5]);
+        assert_eq!(joined(goer(6, 1, 5)), [6, 2, 3, 5]);
+        assert_eq!(joined(goer(7, 2, 4)), [2, 3, 5, 7]);
         assert_eq!(joined(goer(8, 3, 3)), [8]);
-        front.leave(Id(8));
-        assert!(front.is_empty());
+        assert!(front.pick(&Archive::new(9), &mut Dice::new(&[1])).is_none());
         front.add(goer(9, 1, 9));
-        assert_eq!(ids(&front), [9]);
-    }
-
-    /// Of 9000 turns, in thousands.
-    fn turns(goers: &[Goer]) -> Vec<u64> {
-        let (front, mut dice) = (Front::of(goers.iter()), Dice::new(&[1]));
-        let picked: Vec<Id> = (0..9000).map(|_| front.pick(&mut dice).id).collect();
-        goers.iter().map(|goer| (picked.iter().filter(|id| **id == goer.id).count() as u64 + 500) / 1000).collect()
+        assert_eq!(ids(&front), [9], "8 is gone");
     }
 
     #[test]
-    fn who_was_rarely_tried_goes_more_often_and_those_on_one_spot_share_its_turns() {
-        let goer = |id, cell, tries| Goer { id: Id(id), place: spot(0, cell), price: 5, tries };
-        assert_eq!(turns(&[goer(1, 1, 0), goer(2, 1, 0), goer(3, 2, 8), goer(4, 3, 8)]), [3, 3, 2, 2]);
+    fn who_was_rarely_tried_by_now_goes_more_often_and_those_on_one_spot_share_its_turns() {
+        let (mut archive, mut dice) = (Archive::new(9), Dice::new(&[1]));
+        let item = |byte| Entry { byte, mask: 1, kind: Kind::Item };
+        archive.rehoard(Hoard(vec![item(0), item(1)]), Vec::new());
+        let of = |id, cell, held: [u8; 2]| Save { place: spot(0, cell), visit: Visit { held: held.to_vec(), length: 1 }, parent: Id(0), position: [0, 0], look: 0, style: Vec::new(), at: 0, tries: 0, found: 0, ground: Id(id), came_in: None, state: Default::default() };
+        let saves = [of(1, 1, [1, 0]), of(2, 1, [0, 1]), of(3, 2, [0, 0]), of(4, 3, [0, 0])];
+        let goers: Vec<Goer> = (1..).map(Id).zip(&saves).map(|(id, save)| Goer::of(id, save, 5)).collect();
+        (1..).map(Id).zip(saves).for_each(|(id, save)| assert!(archive.offer(id, save)));
+        let mut front = Front::of(goers.iter());
+        let mut turns = |archive: &Archive| {
+            let picked: Vec<Id> = (0..9000).map(|_| front.pick(archive, &mut dice).unwrap().id).collect();
+            goers.iter().map(|goer| (picked.iter().filter(|id| **id == goer.id).count() + 500) / 1000).collect::<Vec<_>>()
+        };
+        (0..8).for_each(|_| [3, 4].into_iter().for_each(|id| archive.tried(Id(id), None, 1)));
+        assert_eq!(turns(&archive), [3, 3, 2, 2]);
+        (0..8).for_each(|_| archive.tried(Id(1), None, 1));
+        assert_eq!(turns(&archive), [1, 4, 2, 2], "a spot has the turns of who was tried least on it");
     }
 }

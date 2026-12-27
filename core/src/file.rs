@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::lines::Id;
 use crate::packed::Packed;
-use crate::place::{sprite_look, Point};
+use crate::place::sprite_look;
 use crate::play::Rules;
 use crate::pool::Pool;
 use crate::world::World;
@@ -161,7 +161,7 @@ mod tests {
     use crate::dreams::{Dream, Found};
     use crate::lend::{End, Lending, Thing};
     use crate::packed::Packer;
-    use crate::place::Place;
+    use crate::place::{Place, Point};
     use crate::play::Find;
     use crate::supplies::Evidence;
     use crate::world::{Learnt, Memories, Tried};

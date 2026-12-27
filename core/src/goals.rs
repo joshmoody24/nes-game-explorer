@@ -481,10 +481,6 @@ mod tests {
         assert!(doors(&world)[&STATUES] > 3);
     }
 
-    fn at(room: Point, cell: i64) -> Place {
-        Place::Scroll { room, cell: [cell, 0], health: None }
-    }
-
     #[test]
     fn vain_tries_lengthen_the_way_for_who_compares_with_them() {
         let mut world = world(&[[1, 0, 1], [1, 0, 9], [0, 2, 0]]);
@@ -637,7 +633,7 @@ mod tests {
     #[test]
     fn every_ring_has_equal_turns() {
         let of = |saves: &[(u64, u64)]| {
-            let goer = |beyond| Goer { id: Id(1), place: at(START, 0), price: 9 + beyond, tries: 0 };
+            let goer = |beyond| Goer { id: Id(1), place: Place::Scroll { room: START, cell: [0, 0], health: None }, price: 9 + beyond, tries: 0 };
             turns(saves.iter().map(|&(beyond, weight)| (goer(beyond), weight)).collect()).into_iter().map(|(_, turns)| turns as f64 / (1u64 << 40) as f64).collect::<Vec<_>>()
         };
         let is = |turns: Vec<f64>, right: &[f64]| turns.len() == right.len() && turns.iter().zip(right).all(|(turns, right)| (turns - right).abs() < 1e-6);
