@@ -217,6 +217,7 @@ impl Archive {
 
     /// Gives up the least productive saves past the budget, the oldest first among equals. playing: a start whose finds are still to come.
     pub fn trim(&mut self, bosses: &[Boss], playing: Id) {
+        self.trim_sleepers();
         if self.saves.len() <= self.budget + self.budget / SLACK {
             return;
         }
@@ -228,6 +229,30 @@ impl Archive {
         let room = self.budget.saturating_sub(spared.len());
         let given_up: Vec<Id> = ranked.into_iter().filter(|id| !spared.contains(id)).skip(room).collect();
         given_up.into_iter().for_each(|id| self.prune(id));
+    }
+
+    /// The sleepers have what room the awake leave them. First go those who hold no more than another in their room, then the oldest.
+    fn trim_sleepers(&mut self) {
+        if self.saves.len() + self.sleepers.len() <= self.budget + self.budget / SLACK {
+            return;
+        }
+        let mut best: FxHashMap<Option<Point>, Vec<(Id, &Visit)>> = FxHashMap::default();
+        for (id, save) in self.with_sleepers() {
+            let best = best.entry(save.place.room()).or_default();
+            let covers = |one: &Visit, other: &Visit| self.hoard.covers(&one.held, &other.held);
+            if !best.iter().any(|(_, other)| covers(other, &save.visit)) {
+                best.retain(|(_, other)| !covers(&save.visit, other));
+                best.push((id, &save.visit));
+            }
+        }
+        let best: FxHashSet<Id> = best.into_values().flatten().map(|(id, _)| id).collect();
+        let mut ranked: Vec<Id> = self.sleepers.keys().copied().collect();
+        ranked.sort_by_key(|id| (best.contains(id), *id));
+        ranked.truncate((self.saves.len() + self.sleepers.len() - self.budget).min(self.sleepers.len()));
+        for id in ranked {
+            let place = self.sleepers.remove(&id).expect("a sleeper").place;
+            self.spots.get_mut(&place).expect("a save's place is known").asleep.retain(|&asleep| asleep != id);
+        }
     }
 
     fn furthest(&self, ranked: &[Id], bosses: &[Boss]) -> FxHashSet<Id> {
@@ -324,6 +349,25 @@ mod tests {
         }
     }
 
+    fn at(cell: i64, held: [u8; 5]) -> Save {
+        let place = Place::Scroll { room: [cell / 10, 0], cell: [cell, 0], health: None };
+        Save { place, visit: Visit { held: held.to_vec(), length: 1 }, parent: Id(0), position: [0, 0], look: 0, style: Vec::new(), at: 0, tries: 0, found: 0, ground: Id(0) }
+    }
+
+    #[test]
+    fn past_the_budget_sleepers_go_first_who_hold_no_more_than_another_in_their_room() {
+        let mut archive = Archive::new(4);
+        archive.rehoard(hoard(0), Vec::new());
+        (1..).zip([at(1, [1, 0, 0, 0, 0]), at(2, [0, 0, 0, 0, 1])]).for_each(|(id, save)| { archive.offer(Id(id), save); });
+        let sleepers = [at(3, [0, 0, 0, 0, 5]), at(1, [0, 0, 0, 0, 1]), at(12, [0, 0, 0, 0, 1]), at(2, [0, 0, 0, 0, 3])];
+        (3..).zip(sleepers).for_each(|(id, save)| { archive.spots.entry(save.place).or_insert_with(|| Spot::found_by(Id(id))).asleep.push(Id(id)); archive.sleepers.insert(Id(id), save); });
+        archive.trim(&[], Id(0));
+        assert_eq!(archive.with_sleepers().map(|(id, _)| id.0).collect::<Vec<_>>(), [1, 2, 3, 5], "4 and 6 hold no more than 3");
+        assert!(archive.spots.values().flat_map(|spot| &spot.asleep).all(|id| archive.sleepers.contains_key(id)));
+        archive.trim(&[], Id(0));
+        assert_eq!(archive.sleepers.len(), 2, "within the budget all stay");
+    }
+
     proptest! {
         #![proptest_config(ProptestConfig::with_cases(2000))]
         /// So free play goes as if nobody slept.
@@ -337,8 +381,8 @@ mod tests {
                 let save = Save { place, visit: Visit { held, length }, parent: Id(k as u64 / 2), position: [0, 0], look: 0, style: Vec::new(), at: 0, tries: 9, found: 9, ground: Id(0) };
                 let step = |archive: &mut Archive| {
                     let kept = archive.offer(Id(k as u64 + 1), save.clone());
-                    archive.tried(Id(k as u64 / 3 + 1), Some([cell / 2, 0]), 100);
-                    archive.trim(&[], Id(k as u64 + 1));
+                    archive.tried(Id(k as u64 / 3 + 1), Some([0, 0]), 100);
+                    archive.trim(&[], Id(0));
                     match then {
                         0 => archive.forget_bosses(&[]),
                         1 => {
