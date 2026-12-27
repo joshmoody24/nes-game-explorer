@@ -146,21 +146,17 @@ impl<'a> Her<'a> {
     }
 }
 
-/// The ways found lately: finding them takes longer than choosing a hundred saves.
-#[derive(Default)]
+/// Ways over the same roads, each found once.
 pub struct Ways {
-    tries: u64,
     without: BTreeSet<usize>,
     roads: Roads,
     far: FxHashMap<(LastSteps, Holding), Arc<Far>>,
 }
 
 impl Ways {
-    /// Of roads after so many tries, whatever is held of the bytes to do without. Found anew once a hundredth more was tried.
-    pub fn renew(&mut self, roads: &Roads, tries: u64, without: BTreeSet<usize>) {
-        if tries * 100 >= self.tries * 101 || without != self.without {
-            *self = Ways { tries, roads: roads.without(&without), without, far: FxHashMap::default() };
-        }
+    /// Over roads, whatever is held of the bytes to do without.
+    pub fn new(roads: &Roads, without: BTreeSet<usize>) -> Self {
+        Ways { roads: roads.without(&without), without, far: FxHashMap::default() }
     }
 
     pub fn find(&mut self, last: &LastSteps, held: &Holding) -> Arc<Far> {
@@ -227,11 +223,7 @@ mod tests {
         let clock = |time| Holding::new([(MISSILES, 3), ((8, 255), time)]);
         (1..=9).for_each(|time| goes(&mut roads, 0, &clock(time), (time == 9).then_some(To::Room(1))));
         let last = BTreeSet::from([(1, None)]);
-        let mut ways = Ways::default();
-        let mut far = |without: &[usize]| {
-            ways.renew(&roads, 100, without.iter().copied().collect());
-            ways.find(&last, &clock(1))[&0]
-        };
+        let far = |without: &[usize]| Ways::new(&roads, without.iter().copied().collect()).find(&last, &clock(1))[&0];
         assert_eq!([far(&[]), far(&[8])], [1 + 17, 1 + 9]);
     }
 

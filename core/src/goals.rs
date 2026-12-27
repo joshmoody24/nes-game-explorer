@@ -99,7 +99,7 @@ pub fn told(world: &World) -> Vec<String> {
     let thing = |thing: &Thing| if thing.is_amount() { format!("{} from {}", thing.byte, thing.least) } else { format!("{}&{}", thing.byte, thing.bits) };
     open_ends(world).map(|(room, dreamt)| {
         let came = dreamt.came.iter().map(|(without, times)| format!("{times} without {}", without.as_ref().map_or("any loss".into(), thing))).collect::<Vec<_>>();
-        let lost: usize = if dreamt.is_sure() { crowds(world, dreamt, &mut Ways::default()).values().map(|crowd| crowd.lost).sum() } else { 0 };
+        let lost: usize = if dreamt.is_sure() { crowds(world, dreamt, &mut ways(world)).values().map(|crowd| crowd.lost).sum() } else { 0 };
         format!("{},{} takes {}, by {} dreams ({}); {lost} know no way", room[0], room[1], dreamt.takes().iter().map(thing).collect::<Vec<_>>().join(" "), dreamt.took.len(), came.join(", "))
     }).collect()
 }
@@ -187,6 +187,10 @@ fn spare(world: &World) -> BTreeSet<usize> {
     hoard.of(Kind::Proven).map(|k| hoard.0[k].byte as usize).filter(|byte| !taken.contains(byte)).collect()
 }
 
+pub fn ways(world: &World) -> Ways {
+    Ways::new(&world.roads, spare(world))
+}
+
 /// What to do at last, and in which rooms, for who lacks these for an end: win one of them, or go through to the end.
 fn last_steps(world: &World, end: &Dreamt, lacked: &BTreeSet<Thing>) -> LastSteps {
     let numbers = |rooms: Vec<Point>| rooms.into_iter().filter_map(|room| world.rooms.get(&room).copied()).collect::<Vec<u32>>();
@@ -212,7 +216,6 @@ pub struct Crowd {
 /// Who goes toward an end, by what they lack for it. Who lacks more than another stays.
 pub fn crowds(world: &World, end: &Dreamt, ways: &mut Ways) -> BTreeMap<BTreeSet<Thing>, Crowd> {
     let (hoard, kills) = (&world.archive.hoard, kills(world));
-    ways.renew(&world.roads, world.tries, spare(world));
     let mut kinds: Vec<(Kin, Vec<(Id, u32)>)> = Vec::new();
     let mut numbers: FxHashMap<Kin, usize> = FxHashMap::default();
     let mut number_of: FxHashMap<&[u8], usize> = FxHashMap::default(); // saves are many, what they hold is mostly the same
@@ -240,9 +243,10 @@ pub fn crowds(world: &World, end: &Dreamt, ways: &mut Ways) -> BTreeMap<BTreeSet
 }
 
 /// Turns toward each end, for the saves that go, the nearest first. weight: any save's.
-pub fn parties(world: &World, weight: &dyn Fn(&Save) -> u64, ways: &mut Ways) -> Vec<Vec<(Id, u64)>> {
+pub fn parties(world: &World, weight: &dyn Fn(&Save) -> u64) -> Vec<Vec<(Id, u64)>> {
+    let mut ways = ways(world);
     let weighed = |(id, tries): (Id, u64)| (id, tries, weight(world.archive.find(id).expect("of the archive")));
-    let party = |(_, end): (Point, &Dreamt)| crowds(world, end, ways).into_values().flat_map(|crowd| nearest_first(crowd.saves.into_iter().map(weighed).collect())).collect();
+    let party = |(_, end): (Point, &Dreamt)| crowds(world, end, &mut ways).into_values().flat_map(|crowd| nearest_first(crowd.saves.into_iter().map(weighed).collect())).collect();
     sure_ends(world).map(party).filter(|party: &Vec<_>| !party.is_empty()).collect()
 }
 
@@ -299,7 +303,7 @@ mod tests {
     }
 
     fn goers(world: &World) -> BTreeSet<u64> {
-        parties(world, &|_| 1, &mut Ways::default()).concat().into_iter().map(|(id, _)| id.0).collect()
+        parties(world, &|_| 1).concat().into_iter().map(|(id, _)| id.0).collect()
     }
 
     #[test]
@@ -329,7 +333,7 @@ mod tests {
     fn vain_tries_lengthen_the_way_for_who_compares_with_them() {
         let mut world = world(&[[1, 0, 1], [1, 0, 9], [0, 2, 0]]);
         dream(&mut world, &[HIS, HERS, Thing { byte: 2, bits: 255, least: 1 }], 3);
-        let far = |world: &World| crowds(world, &world.ends[&BEHIND], &mut Ways::default()).into_values().flat_map(|crowd| crowd.saves).collect::<BTreeMap<_, _>>().into_values().collect::<Vec<_>>();
+        let far = |world: &World| crowds(world, &world.ends[&BEHIND], &mut ways(world)).into_values().flat_map(|crowd| crowd.saves).collect::<BTreeMap<_, _>>().into_values().collect::<Vec<_>>();
         assert_eq!(far(&world), [2, 2, 2], "one passage and one try to win");
         for _ in 0..99 {
             let vain = Tried { held: world.archive.hoard.held(&[1, 0, 1]), came: vec![Arrival { room: 0, levels: Vec::new() }], ..Tried::default() };
@@ -348,7 +352,7 @@ mod tests {
                 world.take(Id(0), Record::Tried(Tried { held: world.archive.hoard.held(&memory), came, ..Tried::default() }), None).unwrap();
             }
         }
-        let far = crowds(&world, &world.ends[&BEHIND], &mut Ways::default()).into_values().flat_map(|crowd| crowd.saves).collect::<BTreeMap<_, _>>();
+        let far = crowds(&world, &world.ends[&BEHIND], &mut ways(&world)).into_values().flat_map(|crowd| crowd.saves).collect::<BTreeMap<_, _>>();
         assert_eq!([far[&Id(1)], far[&Id(2)]], [18, 3]);
     }
 

@@ -6,7 +6,6 @@ use crate::archive::{Archive, Save};
 use crate::dice::Dice;
 use crate::goals::parties;
 use crate::log::Id;
-use crate::roads::Ways;
 use crate::world::World;
 
 const REUSE: usize = 200; // choices by the same weights: at least this many, or a thousandth of the archive
@@ -19,7 +18,8 @@ pub struct Choice {
     left: usize,
     /// Who goes toward a goal, by its room
     toward: Vec<Drawn>,
-    ways: Ways,
+    /// The run's tries when that was found
+    toward_at: u64,
 }
 
 #[derive(Default)]
@@ -49,10 +49,16 @@ impl Choice {
                 self.weigh(world);
             }
             self.left -= 1;
-            let party = (!self.toward.is_empty() && dice.chance(TOWARD_GOALS)).then(|| &self.toward[dice.below(self.toward.len() as u64) as usize]);
-            let id = party.unwrap_or(&self.crowd).pick(dice);
-            if if party.is_some() { archive.find(id) } else { archive.get(id) }.is_some() {
-                return (id, party.is_some());
+            if !self.toward.is_empty() && dice.chance(TOWARD_GOALS) {
+                let id = self.toward[dice.below(self.toward.len() as u64) as usize].pick(dice);
+                if archive.find(id).is_some() {
+                    return (id, true);
+                }
+                continue;
+            }
+            let id = self.crowd.pick(dice);
+            if archive.get(id).is_some() {
+                return (id, false);
             }
             self.left = 0;
         }
@@ -60,7 +66,11 @@ impl Choice {
 
     fn weigh(&mut self, world: &World) {
         let weight = weights(&world.archive);
-        self.toward = parties(world, &weight, &mut self.ways).into_iter().map(|room| Drawn::of(room.into_iter())).collect();
+        // Finding who goes can take longer than a thousand tries, and one more hardly changes it.
+        if world.tries * 100 >= self.toward_at * 101 {
+            self.toward = parties(world, &weight).into_iter().map(|room| Drawn::of(room.into_iter())).collect();
+            self.toward_at = world.tries;
+        }
         self.crowd = Drawn::of(world.archive.saves().map(|(id, save)| (id, weight(save))));
         self.left = REUSE.max(self.crowd.ids.len() / 1000);
     }
@@ -128,6 +138,24 @@ mod tests {
         };
         assert_eq!(picked(false), BTreeSet::from([(1, false)]));
         assert_eq!(picked(true), BTreeSet::from([(1, false), (1, true), (2, true)]));
+    }
+
+    #[test]
+    fn who_goes_is_found_anew_once_a_hundredth_more_was_tried() {
+        let (mut world, mut choice, mut dice) = (world(true), Choice::default(), Dice::new(&[1]));
+        let mut goers = |world: &World| {
+            choice.left = 0;
+            (0..99).map(|_| choice.pick(world, &mut dice)).filter(|(_, for_a_goal)| *for_a_goal).map(|(id, _)| id.0).collect::<BTreeSet<_>>()
+        };
+        world.tries = 1000;
+        assert_eq!(goers(&world), BTreeSet::from([1, 2]));
+        let place = Place::Scroll { room: [0, 0], cell: [1, 0], health: None };
+        let other = Save { place, ..world.archive.get(Id(1)).unwrap().clone() };
+        world.archive.offer(Id(3), other);
+        world.tries = 1009;
+        assert_eq!(goers(&world), BTreeSet::from([1, 2]));
+        world.tries = 1010;
+        assert_eq!(goers(&world), BTreeSet::from([1, 2, 3]));
     }
 
     #[test]
