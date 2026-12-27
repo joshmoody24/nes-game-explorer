@@ -34,6 +34,8 @@ pub struct Choice {
     weighed_at: Option<u64>,
     gone: u64,
     toward: Vec<Toward>,
+    /// Saves made since who goes was asked that haven't joined yet
+    newcomers: Vec<Id>,
     /// Found meanwhile: that can take a second and more, and the world stands still for whoever reads it
     finding: Option<JoinHandle<Found>>,
     /// The run's tries when that was asked, and which ends were sure
@@ -205,7 +207,7 @@ impl<T: Clone> Drawn<T> {
 
 impl Choice {
     pub fn new(threads: usize) -> Self {
-        Choice { threads, crowd: Drawn::default(), weighed_at: None, gone: 0, toward: Vec::new(), finding: None, toward_at: 0, sure: Vec::new(), lost: BTreeMap::new(), took: Duration::ZERO }
+        Choice { threads, crowd: Drawn::default(), weighed_at: None, gone: 0, toward: Vec::new(), newcomers: Vec::new(), finding: None, toward_at: 0, sure: Vec::new(), lost: BTreeMap::new(), took: Duration::ZERO }
     }
 
     /// Saves may have gone, or hold something else. Call it from one thread always: malloc keeps the room of a freed copy for the thread that made it.
@@ -238,7 +240,8 @@ impl Choice {
         if let Some(found) = answer {
             let newest;
             (newest, self.lost, self.toward) = found.join().expect("finding who goes failed");
-            world.archive.since(newest).for_each(|id| self.found(world, id));
+            self.newcomers = world.archive.since(newest).collect();
+            self.let_join(world);
         }
         self.toward.retain(|toward| sure.contains(&toward.end));
         self.took += if has_waited { began.elapsed() } else { Duration::ZERO };
@@ -246,6 +249,7 @@ impl Choice {
 
     /// And what for, if toward a goal.
     pub fn pick(&mut self, world: &World, dice: &mut Dice) -> (Id, Option<Aim>) {
+        self.let_join(world);
         let is_for_a_goal = !self.toward.is_empty() && dice.chance(TOWARD_GOALS);
         while is_for_a_goal && !self.toward.is_empty() {
             let turn = dice.below(self.toward.len() as u64) as usize;
@@ -267,9 +271,15 @@ impl Choice {
         }
     }
 
-    /// A save made since who goes was asked.
-    pub fn found(&mut self, world: &World, id: Id) {
-        self.toward.iter_mut().for_each(|toward| toward.join(world, id));
+    /// Who was made joins those who go before the next is picked, not here: whoever writes a try keeps everybody waiting.
+    pub fn found(&mut self, id: Id) {
+        self.newcomers.push(id);
+    }
+
+    fn let_join(&mut self, world: &World) {
+        for id in std::mem::take(&mut self.newcomers) {
+            self.toward.iter_mut().for_each(|toward| toward.join(world, id));
+        }
     }
 
     fn weigh(&mut self, world: &World) {
@@ -367,7 +377,8 @@ mod tests {
     /// As a run does, whoever's try left it.
     fn found(world: &mut World, choice: &mut Choice, id: u64, save: Save) {
         world.archive.offer(Id(id), save);
-        choice.found(world, Id(id));
+        choice.found(Id(id));
+        choice.let_join(world);
     }
 
     const ITEM: Thing = Thing { byte: 0, bits: 1, least: 1 };
@@ -484,7 +495,8 @@ mod tests {
         let [near, weak] = [(3, [1, 2, 1]), (4, [0, 2, 1])].map(|(id, held)| next_door(&world, id, held));
         found(&mut world, &mut choice, 3, near.clone());
         found(&mut world, &mut choice, 4, weak);
-        choice.found(&world, Id(5));
+        choice.found(Id(5));
+        choice.let_join(&world);
         assert_eq!(fronts(&choice), [[3]], "4 lacks what it takes, 5 wasn't kept");
         let parts = parts(&world, &mut choice);
         assert!(is_near(parts[&3].0, 0.5) && is_near(parts[&4].0, 1.0 / 3.0), "{parts:?}");

@@ -267,8 +267,7 @@ impl Round {
                 let (place, steps) = (save.place, (save.visit.length - start.length) as usize);
                 let made = run.world.found(&from, presses[..steps].to_vec(), save, &memories);
                 if let Some(id) = made {
-                    let Run { world, choice, .. } = &mut *run;
-                    choice.get_mut().expect("a thread died").found(world, id);
+                    run.choice.get_mut().expect("a thread died").found(id);
                 }
                 saves.extend(made.map(|id| Made { id, place, steps }));
             }
