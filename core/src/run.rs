@@ -235,8 +235,9 @@ impl Run {
         let supplies: Vec<u32> = archive.hoard.of(Kind::Proven).map(|k| archive.hoard.0[k].byte).collect();
         let bosses: Vec<String> = bosses.iter().map(|boss| format!("{},{}:{}", boss.room[0], boss.room[1], boss.health)).collect();
         let goals = goals::told(&self.world);
+        let [lent, low, both] = spent(&self.world).map(|frames| frames as f64 / 1e6);
         format!(
-            "{:.0} s, {:.2}M frames ({:.0}K a second), {:.2}M dreamt, {tries} tries, {tries_for_goals} toward goals, {made} saves made, {} live, {} places, {} rooms, {held} items held, items {items:?}, supplies {supplies:?}, {} unsure, {} bosses named {bosses:?} on {} of the places, goals {goals:?}, log {:.1} MB",
+            "{:.0} s, {:.2}M frames ({:.0}K a second), {:.2}M dreamt ({lent:.2} lending, {low:.2} low, {both:.2} both), {tries} tries, {tries_for_goals} toward goals, {made} saves made, {} live, {} places, {} rooms, {held} items held, items {items:?}, supplies {supplies:?}, {} unsure, {} bosses named {bosses:?} on {} of the places, goals {goals:?}, log {:.1} MB",
             self.began.elapsed().as_secs_f64(),
             *frames as f64 / 1e6,
             (frames - self.at_first) as f64 / 1e3 / self.began.elapsed().as_secs_f64(),
@@ -445,21 +446,27 @@ enum Question {
     Both,
 }
 
+/// Frames spent by each question, in the order of Question.
+fn spent(world: &World) -> [u64; 3] {
+    let dreams = |both| world.dreams.iter().filter(|dream| dream.both == both).map(|dream| dream.frames).sum();
+    [world.lendings.iter().map(|lending| lending.frames).sum(), dreams(false), dreams(true)]
+}
+
 /// Which rooms to ask what for so many frames. The question on which the fewest frames were spent is next, so that in the end the run itself tells which finds
 /// most; each has its own rule for the room. Without goals nobody could go where lending leads.
 fn to_ask(world: &World, goals: bool, rooms: &[Point], frames: u64, dice: &mut Dice) -> Vec<(Point, Question)> {
-    let dreams = |both| {
-        let before = world.dreams.iter().filter(move |dream| dream.both == both);
-        let next = dreams::least_dreamt(rooms.to_vec(), before.clone(), &world.archive.played);
-        let asked = next.into_iter().map(move |room| (room, if both { Question::Both } else { Question::Low }, A_PIECE)).collect::<Vec<_>>();
-        (before.map(|dream| dream.frames).sum::<u64>(), asked.into_iter().peekable())
+    let [spent_lending, spent_low, spent_both] = spent(world);
+    let dreams = |both, spent| {
+        let next = dreams::least_dreamt(rooms.to_vec(), world.dreams.iter().filter(|dream| dream.both == both), &world.archive.played);
+        let asked = next.into_iter().map(|room| (room, if both { Question::Both } else { Question::Low }, A_PIECE)).collect::<Vec<_>>();
+        (spent, asked.into_iter().peekable())
     };
-    let lent = || {
+    let lent = |spent| {
         let next = goals::to_ask(world, frames).into_iter().filter(|(room, _)| rooms.contains(room));
         let asked = next.map(|(room, looks)| (room, Question::Lent { looks }, if looks { A_LOOK } else { A_PIECE })).collect::<Vec<_>>();
-        (world.lendings.iter().map(|lending| lending.frames).sum(), asked.into_iter().peekable())
+        (spent, asked.into_iter().peekable())
     };
-    let mut arms = if goals { vec![lent(), dreams(false), dreams(true)] } else { vec![dreams(false)] };
+    let mut arms = if goals { vec![lent(spent_lending), dreams(false, spent_low), dreams(true, spent_both)] } else { vec![dreams(false, spent_low)] };
     let (mut asked, mut left) = (Vec::new(), frames);
     loop {
         dice.shuffle(&mut arms); // who is first of those with as many
