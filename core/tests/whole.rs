@@ -225,6 +225,21 @@ fn asked_there<T: Send>(room: u8, new: u8, done: impl Fn(&[u8]) -> bool, set: &[
     })
 }
 
+/// She has one shot and the door takes five: each hit raises a number, and from the fifth on every hit opens it. Beside it the game's clock counts too.
+#[test]
+fn a_door_that_takes_more_shots_than_she_has_is_named_by_its_hits() {
+    const OPEN: usize = 779;
+    const HITS: usize = 780;
+    for both in [false, true] {
+        let dreams = asked_there(5, 1, |memory| memory[OPEN] != 0, &[(775, 1)], |console, rules, known, rooms, asked, seed| {
+            let learned = Learned { known, lasting: &[], things: &[], bosses: &[] };
+            if both { both::ask(console, rules, learned, rooms, asked, A_PIECE, seed) } else { ask(console, rules, learned, asked, A_PIECE, seed) }
+        });
+        let found: Vec<_> = dreams.iter().flat_map(|dream| &dream.found).map(|found| (found.byte, found.marks.clone())).collect();
+        assert!(!found.is_empty() && found.iter().all(|(byte, marks)| *byte == HITS && marks.contains(&(OPEN, 1, 1))), "both {both}: {found:?}");
+    }
+}
+
 #[test]
 fn dreams_tell_that_a_door_takes_shots_and_no_kill() {
     let (kill, ammo) = (Thing { byte: 778, bits: 1, least: 1 }, Thing { byte: 775, bits: 255, least: 12 });

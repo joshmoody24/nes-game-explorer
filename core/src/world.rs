@@ -24,7 +24,7 @@ const CREPT: u64 = 2; // times a named byte may have come back in part, whatever
 const CREPT_SHARE: f64 = 0.01; // of the times it fell; in a run of Python's Kraid's and Ridley's did 0.0007 and 0.002 times, false names 0.05 to 1
 
 /// What play says of a byte that a dream named a health, from saves and the saves they came from in his room: a health falls bit by bit and comes back
-/// only whole, with a new one of him; a clock, a scroll or a position creeps up as well.
+/// only whole, with a new one of him; a clock, a scroll or a position creeps up as well. So does what heals: that one the dreams name again and again.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 struct Named {
     top: u8,
@@ -256,7 +256,13 @@ impl World {
     }
 
     fn is_refuted(&self, room: Point, byte: usize) -> bool {
-        self.named.get(&(room, byte)).is_some_and(|named| !named.is_health())
+        self.named.get(&(room, byte)).is_some_and(|named| !named.is_health()) && !self.is_named_by_most(room, byte)
+    }
+
+    /// Of the dreams there since the first that named it.
+    fn is_named_by_most(&self, room: Point, byte: usize) -> bool {
+        let names: Vec<bool> = self.dreams.iter().filter(|dream| dream.room == room).map(|dream| dream.found.iter().any(|found| found.byte == byte)).skip_while(|names| !names).collect();
+        2 * names.iter().filter(|names| **names).count() > names.len()
     }
 
     /// What dreams found, less what play has refuted since.
@@ -311,8 +317,9 @@ impl World {
         if let (Some(Place::Scroll { room: from, health: Some((was, before)), .. }), Place::Scroll { room, health: Some((byte, now)), .. }) = (came_from, place) {
             if (from, was) == (room, byte) {
                 let named = self.named.entry((room, byte)).or_default();
+                let was_health = named.is_health();
                 named.see(before, now);
-                self.learn_now |= !named.is_health();
+                self.learn_now |= was_health && !named.is_health();
             }
         }
         Some(id)
@@ -583,7 +590,7 @@ mod tests {
     }
 
     #[test]
-    fn a_byte_that_creeps_up_in_play_is_no_boss_any_more_and_its_saves_stay() {
+    fn a_byte_that_creeps_up_in_play_and_that_few_dreams_name_is_no_boss_any_more_and_its_saves_stay() {
         const SLOT: usize = 2;
         let found = |byte| crate::dreams::Found { byte, marks: vec![(1, 1, 1)], wins: 9, tries: 9 };
         let dream = || vec![Dream { room: [0, 0], found: vec![found(SLOT)], frames: 100, ..Dream::default() }];
@@ -601,9 +608,11 @@ mod tests {
         }
         assert!(world.learns_next());
         world.judged(Evidence::default(), None);
-        assert!(world.bosses.is_empty() && !world.learn_now);
+        assert!(world.bosses.len() == 1 && !world.learn_now, "what heals creeps up too: while most dreams name it, it stays");
+        world.dreamt(vec![Dream { room: [0, 0], frames: 100, ..Dream::default() }]);
+        assert!(world.bosses.is_empty());
         assert_eq!(world.archive.saves().map(|(_, save)| save.place).filter(|place| *place == place.without_health()).count(), levels.len());
-        world.dreamt(dream());
+        world.dreamt([vec![Dream { room: [0, 0], frames: 100, ..Dream::default() }], dream()].concat());
         assert!(world.bosses.is_empty(), "named again though play had shown it to be none");
     }
 }
