@@ -342,7 +342,7 @@ fn dead_saves_are_rebuilt_from_the_diary() {
     let beside = path.with_extension("run.diary");
     std::fs::remove_file(&beside).unwrap();
     assert!(run::rebuilt(&path, &game(), &dead).is_err());
-    let world = go_on(&path, &game(), &limits((turns + 1) * 200_000, 4)).unwrap();
+    let world = go_on(&path, &game(), &limits(world.frames + 200_000, 4)).unwrap(); // the last dreams may have led beyond the limit
     assert_eq!(diary::read(&path).unwrap().last().unwrap().unwrap().0, world.frames);
     [path, beside].iter().for_each(|file| std::fs::remove_file(file).unwrap());
 }
