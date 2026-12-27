@@ -83,7 +83,8 @@ enum Does {
         #[arg(long, default_value_t = u64::MAX)]
         until: u64,
     },
-    /// What bytes of memory each living save holds, a line of JSON each: its id, the frames played when it was made, its place, the bytes.
+    /// What bytes of memory held in every save the run made (without its diary: in the living), a line of JSON each: its id, the frames played when it was
+    /// made, its place, the bytes.
     Bytes {
         #[command(flatten)]
         stored: Stored,
@@ -270,12 +271,13 @@ fn main() -> Result<()> {
             out.flush()?;
         }
         Does::Bytes { stored: Stored { known, run }, bytes } => {
-            let (began, world) = run::read(&run, &known.played()?)?;
-            let (console, mut packer) = (known.console()?, Packer::new(&began.first)?);
+            let every = run::every_save(&run)?;
+            let states = run::rebuilt(&run, &known.played()?, &every.keys().copied().collect::<Vec<_>>())?;
+            let (console, mut packer) = (known.console()?, Packer::new(&file::Stored::read(&run)?.began.first)?);
             let mut out = BufWriter::new(std::io::stdout().lock());
-            for (id, save) in world.archive.with_sleepers() {
-                let held = console.bytes(&packer.unpack(&save.state)?, &bytes);
-                writeln!(out, "{}", json!({"id": id, "at": save.at, "place": save.place, "bytes": held}))?;
+            for (id, (at, place)) in every {
+                let held = console.bytes(&packer.unpack(&states[&id])?, &bytes);
+                writeln!(out, "{}", json!({"id": id, "at": at, "place": place, "bytes": held}))?;
             }
             out.flush()?;
         }

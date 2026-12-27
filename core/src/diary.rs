@@ -204,14 +204,28 @@ pub fn read(run: &Path) -> Result<impl Iterator<Item = Result<(u64, Entry)>>> {
     }))
 }
 
+/// As read, and nothing where there is no diary.
+fn read_if_there(run: &Path) -> Result<impl Iterator<Item = Result<(u64, Entry)>>> {
+    Ok(beside(run).exists().then(|| read(run)).transpose()?.into_iter().flatten())
+}
+
 /// Adds the way to every save the diary tells of, if there is one.
 pub fn recall(run: &Path, lines: &mut Lines) -> Result<()> {
-    if beside(run).exists() {
-        for entry in read(run)? {
-            entry?.1.legs().into_iter().for_each(|(id, leg)| lines.recall(id, leg));
-        }
+    for entry in read_if_there(run)? {
+        entry?.1.legs().into_iter().for_each(|(id, leg)| lines.recall(id, leg));
     }
     Ok(())
+}
+
+/// Every save the diary tells of, if there is one, with the run's frames when it was made.
+pub fn saves(run: &Path) -> Result<Vec<(u64, Made)>> {
+    let mut saves = Vec::new();
+    for entry in read_if_there(run)? {
+        if let (frames, Entry::Tried { saves: made, .. }) = entry? {
+            saves.extend(made.into_iter().map(|made| (frames, made)));
+        }
+    }
+    Ok(saves)
 }
 
 #[cfg(test)]

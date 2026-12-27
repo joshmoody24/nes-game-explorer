@@ -82,16 +82,20 @@ impl Lines {
         self.begun.get(&root)
     }
 
-    /// Forgets every save that isn't one of these or on the way to one.
+    /// The saves the run began from.
+    pub fn roots(&self) -> impl Iterator<Item = Id> + '_ {
+        self.begun.keys().copied()
+    }
+
+    /// Forgets every save that isn't one of these, on the way to one, or one the run began from: from those the diary's dead can be played again.
     pub fn keep(&mut self, saves: impl IntoIterator<Item = Id>) {
-        let mut kept = FxHashSet::default();
+        let mut kept: FxHashSet<Id> = self.roots().collect();
         for mut at in saves {
             while at != Id(0) && kept.insert(at) {
                 at = self.legs[&at].parent;
             }
         }
         self.legs.retain(|id, _| kept.contains(id));
-        self.begun.retain(|id, _| kept.contains(id));
     }
 
     /// Plays every line again, each leg once, and tells the states of these saves.
@@ -207,15 +211,17 @@ mod tests {
         let [one, other] = [1, 2].map(|press| lines.begin(vec![press], Packed::default()));
         let dead = lines.go_on(one, vec![3, 3]);
         let living = lines.go_on(dead, vec![4]);
-        let gone = [lines.go_on(living, vec![5]), lines.go_on(dead, vec![6]), lines.go_on(other, Vec::new()), other];
+        let gone = [lines.go_on(living, vec![5]), lines.go_on(dead, vec![6]), lines.go_on(other, vec![7])];
+        let after_it = lines.go_on(gone[2], vec![8]);
         lines.keep([living]);
         assert_eq!(lines.way(living).unwrap(), (one, vec![1, 3, 3, 4]));
         assert_eq!(lines.way(dead).unwrap(), (one, vec![1, 3, 3]));
-        assert!(gone.iter().all(|&id| lines.leg(id).is_err()) && lines.begun(one).is_some() && lines.begun(other).is_none());
+        assert!(gone.iter().all(|&id| lines.leg(id).is_err()) && lines.leg(after_it).is_err());
+        assert_eq!((lines.roots().collect::<Vec<_>>(), lines.way(other).unwrap()), (vec![one, other], (other, vec![2])));
         lines.recall(gone[1], Leg { parent: dead, presses: vec![6] });
-        lines.recall(gone[2], Leg { parent: other, presses: Vec::new() });
+        lines.recall(after_it, Leg { parent: gone[2], presses: vec![8] });
         assert_eq!(lines.way(gone[1]).unwrap(), (one, vec![1, 3, 3, 6]));
-        assert!(lines.leg(gone[2]).is_err(), "its line's beginning is gone");
+        assert!(lines.leg(after_it).is_err(), "nobody told of who it came from");
         assert!(lines.go_on(living, Vec::new()) > *gone.iter().max().unwrap(), "no id is given twice");
     }
 }

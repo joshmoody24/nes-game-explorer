@@ -90,6 +90,17 @@ pub fn rebuilt(path: &Path, game: &Game, saves: &[Id]) -> Result<FxHashMap<Id, P
     Arc::new(lines).states(&pool, &Arc::new(Settings::of(&began)?.rules), saves.iter().copied().collect())
 }
 
+/// Every save the run ever made, dead or alive, as far as its file and its diary know their lines: the run's frames when it was made, and its place, which
+/// nobody wrote down of a dead one that the run began from. Without a diary: the living.
+pub fn every_save(path: &Path) -> Result<BTreeMap<Id, (u64, Option<Place>)>> {
+    let mut world = Stored::read(path)?.world;
+    diary::recall(path, &mut world.lines)?;
+    let begun = world.lines.roots().map(|id| (id, (0, None)));
+    let told = diary::saves(path)?.into_iter().map(|(at, made)| (made.id, (at, Some(made.place))));
+    let living = world.archive.with_sleepers().map(|(id, save)| (id, (save.at, Some(save.place))));
+    Ok(begun.chain(told).chain(living).filter(|(id, _)| world.lines.leg(*id).is_ok()).collect())
+}
+
 pub fn digest(file: &Path) -> Result<String> {
     let mut read = BufReader::new(File::open(file).with_context(|| format!("{}", file.display()))?);
     let mut digest = Sha256::new();

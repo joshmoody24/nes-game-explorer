@@ -340,9 +340,15 @@ fn dead_saves_are_rebuilt_from_the_diary() {
     assert!(dead.len() >= 100, "{} died", dead.len());
     let rebuilt = run::rebuilt(&path, &game(), &dead).unwrap();
     assert!(rebuilt.len() == dead.len() && rebuilt.iter().all(|(id, state)| packer.unpack(state).unwrap() == had[id]));
+    let every = run::every_save(&path).unwrap();
+    let living: BTreeMap<Id, (u64, Option<Place>)> = world.archive.with_sleepers().map(|(id, save)| (id, (save.at, Some(save.place)))).collect();
+    assert!(had.keys().chain(living.keys()).all(|id| every.contains_key(id)) && living.iter().all(|(id, made)| every[id] == *made));
+    let ats: Vec<u64> = every.values().map(|(at, _)| *at).collect();
+    assert!(ats[..2] != [0, 0] && ats[0] == 0 && ats.is_sorted(), "one start, and the rest as they came: {ats:?}");
     let beside = path.with_extension("run.diary");
     std::fs::remove_file(&beside).unwrap();
     assert!(run::rebuilt(&path, &game(), &dead).is_err());
+    assert!(run::every_save(&path).unwrap().keys().eq(world.lines.roots().chain(living.keys().copied()).collect::<BTreeSet<_>>().iter()));
     let world = go_on(&path, &game(), &limits(world.frames + 200_000, 4)).unwrap(); // the last dreams may have led beyond the limit
     assert_eq!(diary::read(&path).unwrap().last().unwrap().unwrap().0, world.frames);
     [path, beside].iter().for_each(|file| std::fs::remove_file(file).unwrap());

@@ -54,11 +54,11 @@ impl Most {
     }
 }
 
-/// Lines of "what: number", which race reads too, some with a save's number behind it for clip. Those awake and those asleep are told apart: only the awake are tried from by turns.
+/// Lines of "what: number", some with a save's number behind it for clip. Those awake and those asleep are told apart: only the awake are tried from by turns.
 /// first: the run's first state (Packer).
 pub fn write(out: &mut impl Write, first: &[u8], world: &World, console: &Console, names: &Names) -> Result<()> {
     let mut packer = Packer::new(first)?;
-    const WHO: [&str; 2] = ["", ", asleep"]; // the first are the awake: so race can hold a program against one that told of them alone
+    const WHO: [&str; 2] = ["", ", asleep"]; // of who is awake and who isn't
     let (mut has, mut most) = (vec![<[Most; 2]>::default(); names.has.len()], vec![<[Most; 2]>::default(); names.most.len()]);
     let (mut saves, mut rooms) = ([0; 2], <[BTreeSet<_>; 2]>::default());
     // One memory at a time: a million live saves' would be 10 GB.
