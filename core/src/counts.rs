@@ -54,6 +54,11 @@ pub type Held = Vec<u8>;
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Hoard(pub Vec<Entry>);
 
+/// An amount by doublings: 0, 1, 2-3, 4-7, on to 128-255, are 0 to 8.
+pub fn level(amount: u8) -> u8 {
+    (u8::BITS - amount.leading_zeros()) as u8
+}
+
 impl Hoard {
     pub fn held(&self, memory: &[u8]) -> Held {
         self.0.iter().map(|entry| entry.read(memory)).collect()
@@ -79,9 +84,9 @@ impl Hoard {
         [told(Kind::Item), proven, proven + told(Kind::Supply), told(Kind::Unsure)]
     }
 
-    /// How much is held of each proven supply, by doublings: 0, 1, 2-3, 4-7, on to 128-255, are 0 to 8.
+    /// How much is held of each proven supply.
     pub fn levels(&self, held: &[u8]) -> Vec<u8> {
-        self.of(Kind::Proven).map(|k| (u8::BITS - held[k].leading_zeros()) as u8).collect()
+        self.of(Kind::Proven).map(|k| level(held[k])).collect()
     }
 
     pub fn has_every_item_of(&self, mine: &[u8], its: &[u8]) -> bool {

@@ -381,9 +381,11 @@ impl World {
 
     /// A copy of as much of it as goals::going looks at.
     pub fn for_who_goes(&self) -> World {
-        let World { archive, bosses, ends, roads, gained, rooms, tries, .. } = self;
+        let World { archive, bosses, ends, roads, gained, rooms, frames, dreamt, tries, .. } = self;
+        let asked: BTreeSet<Point> = goals::sure_ends(self).flat_map(|(_, dreamt)| dreamt.rooms()).copied().collect();
+        let lendings = self.lendings.iter().filter(|lending| asked.contains(&lending.room)).cloned().collect();
         let (archive, bosses, ends, roads) = (archive.clone(), bosses.clone(), ends.clone(), roads.clone());
-        World { archive, bosses, ends, roads, gained: gained.clone(), rooms: rooms.clone(), tries: *tries, ..World::new(Vec::new(), &[], 0) }
+        World { archive, bosses, ends, roads, gained: gained.clone(), rooms: rooms.clone(), lendings, frames: *frames, dreamt: *dreamt, tries: *tries, ..World::new(Vec::new(), &[], 0) }
     }
 
     /// The rooms where it is won, and how much of it was: where kept saves gained it, and none yet in the room of a boss who dies of it only in dreams.
@@ -535,7 +537,7 @@ mod tests {
         let mut world = World::new(vec![0; 4], &[], 1000);
         let mut far = |came: &[Point]| {
             world.tried(Tried { came: came.to_vec(), ..Tried::default() });
-            [1, 2].map(|room| world.roads.tries_to(&BTreeSet::from([(room, None)]), &Holding::default()).remove(&(room - 1)))
+            [1, 2].map(|room| world.roads.tries_to(&[((room, None), None)].into(), &Holding::default()).remove(&(room - 1)))
         };
         assert_eq!([far(&[[0, 0]]), far(&[])], [[None; 2]; 2]);
         assert_eq!(far(&[[0, 0], [1, 0], [2, 0]]), [Some(3), None], "nobody knows whether the second leads to the third");
@@ -559,7 +561,7 @@ mod tests {
             world.tried(Tried { held: vec![0; 3], came: vec![[0, 0]], won, ..Tried::default() });
             [To::Won(1, 1), To::Won(2, 255), To::Won(3, 1), To::Won(3, 4)].map(|thing| {
                 let is_known = world.roads.won_from(thing).count() > 0;
-                is_known.then(|| world.roads.tries_to(&BTreeSet::from([(0, Some(thing))]), &Holding::default())[&0])
+                is_known.then(|| world.roads.tries_to(&[((0, Some(thing)), None)].into(), &Holding::default())[&0])
             })
         };
         assert_eq!(tried(Vec::new()), [None; 4]);
