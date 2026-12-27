@@ -181,11 +181,7 @@ impl<'a> Camera<'a> {
                 (Some(Some(origin)), Some(_)) => (self.position, *lost_at) = ([0, 1].map(|k| origin[k] + scroll[k]), None),
                 (_, Some(_)) => {}
                 (None, None) => note(Some(corner)),
-                (Some(Some(origin)), None) if within_a_screen(origin, corner) => {
-                    if settled {
-                        self.position = [0, 1].map(|k| origin[k] + scroll[k]);
-                    }
-                }
+                (Some(Some(origin)), None) if within_a_screen(origin, corner) => {} // it places only who is lost: the next door's picture can look the same
                 (Some(Some(_)), None) => note(None),
                 (Some(None), None) => {}
             }
