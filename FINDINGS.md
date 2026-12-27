@@ -14999,6 +14999,12 @@ Read: the whole Rust program on main but translate/. **Nothing found that loses 
 - Named in its worst room 23 of 48; today's rule 9 of 64 in Kraid's worst and 0 of 64 among Ridley's killers. The branch's own code got 5 of 14 in its worst room: luck, 25 of 48 there on fresh seeds. A room of W1, where rehearsals got 0, was left out after that was seen.
 - A dead boss whose mark is set back is there again only if she comes INTO the room (55 of 55), not while she stands in it.
 
+## Can the judgement of what counts (items, supplies) go? Mostly no (Dec 27; first looks, seed 1, no marked test)
+The hope: dreams alone say what helps, and counts.rs and supplies.rs (some 500 lines, 18 typed numbers) go. What the list really gives is telling what is HERS from what is the PLACE's, and that can't be counted without a typed number: bytes in which two saves differ, both having carried them through a door, are about 1,000 at 204M and 600M frames; through three doors 283 and 383, but then missiles drop out at 204M. The game keeps old rooms' walls in memory.
+- **Lending another save's bytes** (whole or a random half) came to the true room behind three red doors in 10, 2 and 5 of 12 dreams, today's rule in 12, 12, 12; six dreams went to false rooms; it mostly named the door's hits, not missiles.
+- **Lending everything today's tally lists, proven or not** (151 things for 40): as good at 600M (12, 12, 12; 49 ways against 50), worse at 7M (10 of 40 dreams took a byte that isn't hers, today none).
+- So the proof of supplies stays for now. Perhaps it can go for lending once what isn't lent is left as it was (setting it to 1 breaks bytes she needs to walk): to be looked at again with the one dream, which lends everything. For who stays at a spot the simplest replacement would be one more save a spot, drawn by dice; not tried.
+
 ## Code review (Dec 27, 13:20; landing 9899a993, from 752406df)
 Nothing found that loses saves, spoils the file, hangs or crashes a run (by reading). Three faults send goal turns to the wrong place, each shown with a small test in made-up worlds, none measured in the game yet:
 1. **Who already has a thing makes it look dear for who still needs it:** the price of winning it counts every try begun in that room, also by those who can't win it again (1 becomes 2,001 after 10,000 such tries). Being mended (who-can-win).
