@@ -145,17 +145,20 @@ pub fn won(entry: &Entry, bits: u8) -> impl Iterator<Item = To> {
     (is_amount && bits != 0).then_some(255).into_iter().chain(parts).map(move |bits| To::Won(byte, bits))
 }
 
-/// What to lend: every item and kill that some save holds, and of each proven supply the most that any holds.
+/// What to lend: every item and kill that some save holds, asleep or awake, and of each number, a proven supply or an item that counts, the most that any holds.
+/// A number that kills leave bits of is lent by those alone: with both, half the dreams would name the one and half the other, and neither would count as needed.
 pub fn to_lend(world: &World) -> Vec<Thing> {
     let hoard = &world.archive.hoard;
     let mut most = vec![0u8; hoard.0.len()];
     let mut some = vec![0u8; hoard.0.len()];
-    for (_, save) in world.archive.saves() {
+    for (_, save) in world.archive.with_sleepers() {
         most.iter_mut().zip(&mut some).zip(&save.visit.held).for_each(|((most, some), &held)| (*most, *some) = ((*most).max(held), *some | held));
     }
     let items = hoard.items().filter(|entry| entry.mask.count_ones() == 1).map(|entry| (entry.byte as usize, entry.mask));
-    let bits = items.chain(kills(world)).filter(|&(byte, bits)| value(hoard, &some, byte) & bits != 0).map(|(byte, bits)| Thing { byte, bits, least: bits });
-    let amounts = hoard.of(Kind::Proven).filter(|&k| most[k] > 1).map(|k| Thing { byte: hoard.0[k].byte as usize, bits: 255, least: most[k] });
+    let kills = kills(world);
+    let bits = items.chain(kills.iter().copied()).filter(|&(byte, bits)| value(hoard, &some, byte) & bits != 0).map(|(byte, bits)| Thing { byte, bits, least: bits });
+    let is_number = |entry: &Entry| entry.mask == 255 && matches!(entry.kind, Kind::Proven | Kind::Item) && !kills.iter().any(|&(byte, _)| byte == entry.byte as usize);
+    let amounts = hoard.0.iter().zip(&most).filter(|&(entry, &most)| is_number(entry) && most > 1).map(|(entry, &least)| Thing { byte: entry.byte as usize, bits: 255, least });
     bits.chain(amounts).collect::<BTreeSet<_>>().into_iter().collect()
 }
 
@@ -214,9 +217,12 @@ fn last_steps(world: &World, end: &Dreamt, lacked: &BTreeSet<Thing>, fetches: bo
     if !fetches {
         return numbers(end.from.iter().copied().collect()).into_iter().map(|room| (room, None)).collect();
     }
+    let hoard = &world.archive.hoard;
     let where_won = |thing: &Thing| {
-        let won = To::Won(thing.byte, thing.bits);
-        numbers(world.gained_in(thing).into_keys().collect()).into_iter().chain(world.roads.won_from(won)).map(|room| (room, Some(won))).collect::<Vec<_>>()
+        let gained = numbers(world.gained_in(thing).into_keys().collect());
+        let entry = hoard.position(thing.byte as u32, thing.bits).map(|k| hoard.0[k]);
+        let wins = entry.map_or_else(|| vec![To::Won(thing.byte, thing.bits)], |entry| won(&entry, thing.bits).collect()); // as World::tried tells them
+        wins.into_iter().flat_map(|won| gained.iter().copied().chain(world.roads.won_from(won)).map(move |room| (room, Some(won))).collect::<Vec<_>>()).collect::<Vec<_>>()
     };
     // An amount comes last: it is used up on the way to the rest.
     let lacks_but_amounts = lacked.iter().all(Thing::is_amount);
@@ -714,6 +720,43 @@ mod tests {
         assert_eq!(asked(&world), [(HIS_ROOM, true)]);
         world.dreams.push(Dream { room: START, both: true, left: vec![(0, 1, 1)], ..Dream::default() });
         assert_eq!(asked(&world), [(START, false)]);
+    }
+
+    /// Its byte 0 has the most of three numbers: an item that counts, of which his death leaves a bit, a proven supply, and one that nothing proved.
+    fn with_numbers() -> World {
+        let mut world = world(&[]);
+        let number = |byte, kind| Entry { byte, mask: 255, kind };
+        world.archive.rehoard(Hoard(vec![number(0, Kind::Item), number(1, Kind::Supply), number(2, Kind::Proven)]), Vec::new());
+        for (id, held) in [(1, [3, 9, 5]), (2, [2, 9, 9])] {
+            let visit = Visit { held: held.to_vec(), length: 1 };
+            let place = Place::Scroll { room: START, cell: [0, 0], health: None };
+            world.archive.offer(Id(id), Save { place, visit, parent: Id(0), position: [0, 0], look: 0, style: Vec::new(), at: 0, tries: 0, found: 0, ground: Id(id), came_in: None, state: Packed::default() });
+        }
+        world
+    }
+
+    fn number(byte: usize, least: u8) -> Thing {
+        Thing { byte, bits: 255, least }
+    }
+
+    #[test]
+    fn of_every_number_the_most_is_lent_that_any_save_holds_asleep_or_awake() {
+        let mut world = with_numbers();
+        assert_eq!((world.archive.len(), world.archive.with_sleepers().count()), (1, 2));
+        assert_eq!(to_lend(&world), [HIS, number(2, 9)], "his death leaves a bit of the one that counts");
+        world.bosses.clear();
+        assert_eq!(to_lend(&world), [number(0, 3), number(2, 9)]);
+        world.archive.rehoard(Hoard(vec![Entry { byte: 2, mask: 255, kind: Kind::Item }]), vec![vec![1], vec![1]]);
+        assert_eq!(to_lend(&world), [], "where one is all there is nothing could be taken back");
+    }
+
+    #[test]
+    fn who_has_too_few_of_an_item_that_counts_goes_where_it_is_won() {
+        let mut world = with_numbers();
+        dream(&mut world, &[number(0, 4)], 3);
+        assert_eq!(ids(goers(&world)), [vec![1, 2], vec![]], "nobody ever won it: they only go on as they are");
+        world.tried(Tried { held: vec![3, 9, 5], came: vec![HIS_ROOM], won: vec![4, 0, 0], ..Tried::default() });
+        assert_eq!(goers(&world)[1], BTreeMap::from([(1, 2), (2, 2)]), "and now also there: one try to his room, and one in it, where whoever tried won");
     }
 
     #[test]
