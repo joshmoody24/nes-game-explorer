@@ -10,7 +10,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use crate::archive::{Archive, Save};
 use crate::dice::Dice;
 use crate::front::Front;
-use crate::goals::{going, sure_ends, Aim, Goer, Party, Steps};
+use crate::goals::{going, sure_ends, Aim, Dreamt, Goer, Party, Steps};
 use crate::lend::Thing;
 use crate::lines::Id;
 use crate::place::Point;
@@ -50,11 +50,22 @@ struct Toward {
 struct Crowd {
     lacks: Option<Arc<BTreeSet<Thing>>>,
     front: Front,
+    /// Who joins the front is priced by her ways: by those of two who hold different things the same room is not as near
+    cheapest: Option<Goer>,
     saves: Drawn<Goer>,
     steps: Steps,
 }
 
-/// Toward what a save was drawn. As she was when who goes was found, so her tries' saves can go on from her.
+impl Crowd {
+    /// If the save is as near as the front.
+    fn join(&mut self, world: &World, end: &Dreamt, id: Id) {
+        if let Some(goer) = self.cheapest.as_ref().and_then(|cheapest| cheapest.leads(world, end, id, &self.steps)) {
+            self.front.join(goer);
+        }
+    }
+}
+
+/// Toward what a save was drawn, and with whom.
 pub struct Sent {
     pub aim: Aim,
     goer: Goer,
@@ -65,7 +76,8 @@ impl Toward {
     fn of(end: Point, parties: Vec<Party>) -> Self {
         let crowd = |Party { lacks, turns, steps }| {
             let front = if lacks.is_some() { Front::of(turns.iter().map(|(goer, _)| goer)) } else { Front::default() };
-            Crowd { lacks, front, saves: Drawn::of(turns.into_iter()), steps }
+            let cheapest = turns.iter().map(|(goer, _)| goer).min_by_key(|goer| goer.price).cloned();
+            Crowd { lacks, front, cheapest, saves: Drawn::of(turns.into_iter()), steps }
         };
         Toward { end, crowds: parties.into_iter().map(crowd).collect() }
     }
@@ -82,10 +94,9 @@ impl Toward {
         let Some(end) = world.ends.get(&self.end) else { return };
         for crowd in &mut self.crowds {
             let Some(before) = before.crowds.iter().find(|before| before.lacks.is_some() && before.lacks == crowd.lacks) else { continue };
-            let Some(nearest) = crowd.front.first().cloned() else { continue };
             let known: FxHashSet<Id> = crowd.saves.those.iter().map(|goer| goer.id).collect();
             for id in before.front.ids().filter(|id| !known.contains(id)) {
-                nearest.leads(world, end, id, &crowd.steps).into_iter().for_each(|goer| crowd.front.join(goer));
+                crowd.join(world, end, id);
             }
         }
     }
@@ -191,13 +202,11 @@ impl Choice {
     }
 
     /// A save that a try toward a goal made goes on at once if it is as near as the nearest.
-    pub fn found(&mut self, world: &World, Sent { aim, goer, crowd: lacks }: &Sent, id: Id) {
+    pub fn found(&mut self, world: &World, Sent { aim, crowd: lacks, .. }: &Sent, id: Id) {
         let Some(end) = world.ends.get(&aim.end) else { return };
         let crowds = self.toward.iter_mut().filter(|toward| toward.end == aim.end).flat_map(|toward| &mut toward.crowds);
         for crowd in crowds.filter(|crowd| lacks.is_some() && crowd.lacks == *lacks) {
-            if let Some(follower) = goer.leads(world, end, id, &crowd.steps) {
-                crowd.front.join(follower);
-            }
+            crowd.join(world, end, id);
         }
     }
 
@@ -361,7 +370,22 @@ mod tests {
         choice.found(&world, &sent, Id(3));
         answered(&world, &mut choice);
         assert_eq!(fronts(&choice), [[3]]);
-        assert_eq!(choice.toward[0].crowds[0].front.first().unwrap().price, 1);
+        assert_eq!(choice.toward[0].crowds[0].front.pick(&mut Dice::new(&[1])).price, 1);
+    }
+
+    /// Who stands on the better spot holds something else, and by her ways even next door is further than the front's room is by the other's.
+    #[test]
+    fn who_joins_is_priced_by_the_ways_of_the_cheapest() {
+        let mut world = world(true);
+        world.archive.offer(Id(3), next_door(&world, 3));
+        let at = world.archive.get(Id(1)).unwrap().place;
+        let dear = Goer::at(1, at, 12, 2, 0).with_ways(&[(0, 12), (1, 10)]);
+        let cheap = Goer::at(2, at, 5, 3, 0).with_ways(&[(0, 5), (1, 4)]);
+        let party = Party { lacks: Some(Arc::default()), turns: vec![(dear, 1), (cheap, 1)], steps: Steps::default() };
+        let mut crowd = Toward::of([2, 0], vec![party]).crowds.remove(0);
+        assert_eq!(crowd.front.ids().collect::<Vec<_>>(), [Id(1)]);
+        crowd.join(&world, &world.ends[&[2, 0]], Id(3));
+        assert_eq!(crowd.front.ids().collect::<Vec<_>>(), [Id(3)]);
     }
 
     /// Nobody has the item, and it is known where it is won.

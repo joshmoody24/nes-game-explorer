@@ -298,6 +298,11 @@ impl Goer {
         Goer { id: Id(id), place, lacks: Arc::default(), price, beyond: 0, tries, steps, far: Arc::default() }
     }
 
+    #[cfg(test)]
+    pub fn with_ways(self, far: &[(u32, u64)]) -> Self {
+        Goer { far: Arc::new(far.iter().copied().collect()), ..self }
+    }
+
     /// A save that lacks the same as she, priced by her ways: None from where none was known when hers were found.
     pub fn leads(&self, world: &World, end: &Dreamt, id: Id, steps: &Steps) -> Option<Goer> {
         let save = world.archive.find(id).filter(|save| end.lacked(&world.archive.hoard, &save.visit.held) == *self.lacks)?;

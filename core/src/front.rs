@@ -26,10 +26,6 @@ impl Front {
         front
     }
 
-    pub fn first(&self) -> Option<&Goer> {
-        self.goers.first()
-    }
-
     pub fn ids(&self) -> impl Iterator<Item = Id> + '_ {
         self.goers.iter().map(|goer| goer.id)
     }
@@ -64,12 +60,12 @@ impl Front {
 
     /// A spot has the turns of who was tried least on it, and shares them out: many saves on one are no more likely to come through.
     pub fn pick(&self, dice: &mut Dice) -> Goer {
-        let mut spots: BTreeMap<Place, Vec<u64>> = BTreeMap::new();
-        self.goers.iter().for_each(|goer| spots.entry(goer.place).or_default().push(rarely_tried(goer.tries)));
-        let weight = |goer: &Goer| {
-            let there = &spots[&goer.place];
-            (rarely_tried(goer.tries) * there.iter().max().unwrap_or(&1) / there.iter().sum::<u64>()).max(1)
-        };
+        let mut spots: BTreeMap<Place, (u64, u64)> = BTreeMap::new();
+        for goer in &self.goers {
+            let (most, sum) = spots.entry(goer.place).or_default();
+            (*most, *sum) = ((*most).max(rarely_tried(goer.tries)), *sum + rarely_tried(goer.tries));
+        }
+        let weight = |goer: &Goer| { let (most, sum) = spots[&goer.place]; (rarely_tried(goer.tries) * most / sum).max(1) };
         self.goers[dice.drawn(&cumulative(self.goers.iter().map(weight).collect()).collect::<Vec<_>>())].clone()
     }
 }
