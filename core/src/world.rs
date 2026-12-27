@@ -1,6 +1,6 @@
 //! All a run knows, as its log's records tell it: a live run and one that goes on from its file take in the same records by the same function.
 #![forbid(unsafe_code)]
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use anyhow::{ensure, Context, Result};
 use rustc_hash::FxHashMap;
@@ -13,7 +13,7 @@ use crate::lend::{Lending, Thing};
 use crate::keep::Visit;
 use crate::log::{Arrival, Id, Learnt, Record, SaveRecord};
 use crate::place::{within_a_screen, Anchors, Place, Point};
-use crate::roads::Roads;
+use crate::roads::{Roads, To};
 use crate::supplies::Evidence;
 
 const LEARN_EVERY: u64 = 1_000_000; // frames between looks at what is worth holding, at least
@@ -64,6 +64,8 @@ pub struct World {
     pub roads: Roads,
     /// By byte and mask: how much of it kept saves gained on the way from the save they came from, and in which room they then stood
     pub gained: FxHashMap<(u32, u8), BTreeMap<Point, u64>>,
+    /// What kept saves won since the last try's record: a try's record follows its saves
+    won: BTreeSet<To>,
     named: FxHashMap<(Point, usize), Named>,
     /// Looks that say where she is, in the order adopted
     pub anchors: Vec<(u32, Option<Point>)>,
@@ -97,6 +99,7 @@ impl World {
             ends: Ends::default(),
             roads: Roads::default(),
             gained: FxHashMap::default(),
+            won: BTreeSet::new(),
             named: FxHashMap::default(),
             anchors: Vec::new(),
             anchored: FxHashMap::default(),
@@ -213,6 +216,7 @@ impl World {
             for entry in self.archive.hoard.0.iter().filter(|entry| entry.read(&now) > entry.read(&before)) {
                 let units = if entry.is_amount() { entry.read(&now) - entry.read(&before) } else { 1 };
                 *self.gained.entry((entry.byte, entry.mask)).or_default().entry(room).or_default() += u64::from(units);
+                self.won.extend(goals::won(entry, entry.read(&now) & !entry.read(&before)));
             }
         }
         if let (Some(Place::Scroll { room: from, health: Some((was, before)), .. }), Place::Scroll { room, health: Some((byte, now)), .. }) = (came_from, place) {
@@ -225,10 +229,9 @@ impl World {
     }
 
     fn count_ways(&mut self, held: &[u8], came: &[Arrival]) {
-        let came: Vec<u32> = came.iter().map(|arrival| arrival.room).collect();
-        if let Some(&from) = came.first() {
-            self.roads.tried(from, came.iter().copied());
-            goals::tried(self, held, from, &came);
+        let won = std::mem::take(&mut self.won);
+        if let Some(from) = came.first() {
+            self.roads.tried(from.room, goals::holding(&self.archive.hoard, &goals::kills(self), held), came.iter().map(|to| To::Room(to.room)).chain(won));
         }
     }
 
@@ -277,6 +280,7 @@ impl World {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::roads::Holding;
 
     fn named(readings: &[u8]) -> Named {
         let mut named = Named::default();
@@ -302,10 +306,10 @@ mod tests {
         let mut far = |new_rooms: Vec<Point>, came: &[u32]| {
             let came = came.iter().map(|&room| Arrival { room, levels: Vec::new() }).collect();
             world.take(Id(0), Record::Tried(crate::log::Tried { new_rooms, came, ..Default::default() }), None).unwrap();
-            [1, 2].map(|room| world.roads.tries_to(&[room], &Roads::default()).remove(&(room - 1)))
+            [1, 2].map(|room| world.roads.tries_to(&BTreeSet::from([(room, None)]), &Holding::default()).remove(&(room - 1)))
         };
         assert_eq!([far(vec![[0, 0]], &[0]), far(Vec::new(), &[])], [[None; 2]; 2]);
-        assert_eq!(far(vec![[1, 0], [2, 0]], &[0, 1, 2]), [Some(2), None], "nobody knows whether the second leads to the third");
+        assert_eq!(far(vec![[1, 0], [2, 0]], &[0, 1, 2]), [Some(3), None], "nobody knows whether the second leads to the third");
     }
 
     #[test]
