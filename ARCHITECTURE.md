@@ -5,7 +5,7 @@ True of the commit it sits in: whoever moves a decision changes this page with i
 ## The explorer in seven sentences
 
 1. A run keeps **save states**.
-2. Every save stands at a **place**: where on the map, and how low a boss there is.
+2. Every save stands at a **place**: where on the map (its rooms are one screen each), and how low a boss there is.
 3. At a place a save stays unless a rival there makes it unnecessary, or the run holds more saves than its cap. One that has to go sleeps instead, if nobody there holds
    as much of all that counts.
 4. The next save to play is drawn from those that stayed. Only a goal wakes a sleeper.
@@ -28,8 +28,8 @@ All in `core/src/`. Each file's head says what it is for.
 | `choice.rs` | which save is next | how a try is played |
 | `counts.rs`, `supplies.rs` | which bytes are items, which are supplies worth holding | choice |
 | `dreams.rs` | which byte of a room, set low, lets somebody win: a boss's health | the run; only answers leave it, never a state |
-| `lend.rs` | which rooms nobody stood in copies of a room's saves come to when they hold more, going on from where they left a new lasting mark, and what those very buttons took | the run; only answers leave it, never a state |
-| `goals.rs` | which such rooms are sure ends, what they take, which rooms to ask next; who holds all it takes goes there, who lacks something where it is gained | how a thing is lent |
+| `lend.rs` | which rooms nobody stood in copies of a room's saves come to when they hold more, going on from where they left a new lasting mark, and what those very buttons took; and, a doubted thing left out by turns, what comes without it | the run; only answers leave it, never a state |
+| `goals.rs` | which such rooms are sure ends, what they take (not what new buttons do without half as well), which rooms to ask next; who holds all it takes goes there, who lacks something where it is gained | how a thing is lent |
 | `roads.rs` | how many tries one room lies from another: a crowd's own tries a passage, begun at what one cost everybody | why anybody wants to go there |
 | `world.rs` | what a run knows, and when a boss's name falls because play says otherwise. Taken in record by record: a live run and one read from its file use the same function | threads |
 | `run.rs`, `pool.rs` | the order of all this, and the threads that do it | |
