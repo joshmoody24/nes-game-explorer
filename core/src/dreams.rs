@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use crate::console::Console;
 use crate::dice::Dice;
 use crate::listening::probe;
-use crate::place::{Anchors, Camera, Point, SCREEN};
+use crate::place::{Camera, Point, SCREEN};
 use crate::play::{Rules, FRAMES_PER_STEP};
 
 // Measured in the rooms of Metroid's two bosses, nowhere else:
@@ -324,7 +324,7 @@ impl<'a> Player<'a> {
         let rules = self.rules;
         let start = self.console.scroll(state);
         let mut camera = Camera::new(&rules.whereabouts, self.console, state, [0, 0]);
-        let (from, mut anchors) = (camera.position, Anchors::default());
+        let from = camera.position;
         self.press(0);
         let mut now = self.now();
         let mut stays = self.console.scroll(&now) == start; // not a save in the middle of coming in
@@ -334,8 +334,8 @@ impl<'a> Player<'a> {
         for button in self.any_buttons(STEPS, dice).into_iter().chain(waited) {
             self.press(button);
             now = self.now();
-            camera.step(self.console, &now, &mut anchors);
-            stays &= camera.sure && (0..2).all(|k| 2 * (camera.position[k] - from[k]).abs() < SCREEN[k]);
+            camera.step(self.console, &now);
+            stays &= camera.sure() && (0..2).all(|k| 2 * (camera.position[k] - from[k]).abs() < SCREEN[k]);
             let memory = self.memory_of(&now);
             if stays {
                 for (byte, (was, is)) in before.iter().zip(&memory).enumerate() {

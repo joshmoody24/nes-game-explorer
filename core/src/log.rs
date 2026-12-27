@@ -54,15 +54,12 @@ pub struct Tried {
     /// Its start was drawn from those who go toward a goal
     pub for_a_goal: bool,
     pub frames: u64,
-    pub died: bool,
-    pub anchors: Vec<(u32, Option<Point>)>,
     pub acquired: Vec<(u32, u8)>,
     pub in_play: Vec<u32>,
-    pub reached: Vec<String>,
     /// Rooms no try came to before: World::rooms gives them the next numbers
     pub new_rooms: Vec<Point>,
-    /// Those it came to, whether or not a save was kept there: its start's, then in the order first seen, each once; none after a game over,
-    /// if the game's file says how that looks: elsewhere the room a dead player is put back in counts as come to.
+    /// Those it came to, whether or not a save was kept there: its start's, then in the order first seen, each once. The room a game over puts
+    /// her back in counts like one behind a door.
     /// So they tell ways from the start only: there, back and on to a third room reads like from there to the third.
     pub came: Vec<Arrival>,
 }
@@ -92,7 +89,7 @@ pub enum Record {
     /// The file's first
     Began(Began),
     Save(SaveRecord),
-    /// After the saves it found
+    /// Before the saves it found
     Tried(Tried),
     /// Another list of what is worth holding, and how much of it each save has that the archive compares (Archive::compared)
     Hoard { hoard: Hoard, held: Option<Vec<Held>>, evidence: Evidence },
@@ -119,7 +116,7 @@ pub struct Began {
 
 /// Raised with every change to what the records hold or mean (a test below holds what they hold): a program goes on only with files it would have written.
 /// So Began stays the first kind of Record, and its format the first thing in it.
-pub const FORMAT: u32 = 5;
+pub const FORMAT: u32 = 7;
 
 fn unpacked(bytes: &[u8]) -> Result<Record> {
     if let Ok(((0, format), _)) = postcard::take_from_bytes::<(u32, u32)>(bytes) {
@@ -381,8 +378,8 @@ mod tests {
             save(Place::Beaten, None),
             save(Place::Scroll { room: [19, 20], cell: [21, 22], health: Some((23, 24)) }, Some(Id(25))),
             Record::Tried(Tried {
-                start: Id(26), held: vec![67], for_a_goal: true, frames: 27, died: true, anchors: vec![(28, None), (29, Some([30, 31]))], acquired: vec![(32, 33)], in_play: vec![34],
-                reached: vec!["reached".into()], new_rooms: vec![[35, 36]], came: vec![Arrival { room: 37, levels: vec![38, 39] }],
+                start: Id(26), held: vec![67], for_a_goal: true, frames: 27, acquired: vec![(32, 33)], in_play: vec![34],
+                new_rooms: vec![[35, 36]], came: vec![Arrival { room: 37, levels: vec![38, 39] }],
             }),
             Record::Hoard { hoard: Hoard((40..).zip(kinds).map(|(byte, kind)| Entry { byte, mask: 44, kind }).collect()), held: Some(vec![vec![45, 46]]), evidence: evidence.clone() },
             Record::Dreamt(vec![Dream { room: [47, 48], played: 49, found: vec![Found { byte: 50, marks: vec![(51, 52, 53)], wins: 54, tries: 55 }], frames: 56 }]),

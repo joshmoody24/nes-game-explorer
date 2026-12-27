@@ -15,6 +15,10 @@ impl Holding {
         Holding(held.into_iter().filter(|&(_, much)| much > 0).collect())
     }
 
+    pub fn of(&self, bytes: &BTreeSet<usize>) -> Self {
+        Holding(self.0.iter().filter(|((byte, _), _)| bytes.contains(byte)).map(|(&thing, &much)| (thing, much)).collect())
+    }
+
     fn is_within(&self, other: &Holding) -> bool {
         self.0.iter().all(|(thing, much)| other.0.get(thing) >= Some(much))
     }
@@ -51,16 +55,33 @@ pub struct Roads {
 }
 
 impl Roads {
-    /// came: each once.
-    pub fn tried(&mut self, from: u32, held: Holding, came: impl IntoIterator<Item = To>) {
-        let next = self.holdings.len();
-        let number = *self.numbers.entry(held.clone()).or_insert(next);
-        if number == next {
-            self.holdings.push(held);
-        }
-        let exits = self.rooms.entry(from).or_default();
-        *exits.tries.entry(number).or_default() += 1;
-        came.into_iter().filter(|&to| to != To::Room(from)).for_each(|to| *exits.came.entry(to).or_default().entry(number).or_default() += 1);
+    pub fn tried(&mut self, from: u32, held: &Holding) {
+        let number = self.number(held);
+        *self.rooms.entry(from).or_default().tries.entry(number).or_default() += 1;
+    }
+
+    /// What a try that was told came to, each once.
+    pub fn came(&mut self, from: u32, held: &Holding, to: To) {
+        let number = self.number(held);
+        *self.rooms.entry(from).or_default().came.entry(to).or_default().entry(number).or_default() += 1;
+    }
+
+    fn number(&mut self, held: &Holding) -> usize {
+        *self.numbers.entry(held.clone()).or_insert_with(|| {
+            self.holdings.push(held.clone());
+            self.holdings.len() - 1
+        })
+    }
+
+    /// The same tries as if of all that is held only these bytes told passages apart.
+    pub fn by(&self, bytes: &BTreeSet<usize>) -> Roads {
+        let mut by = Roads::default();
+        let numbers: Vec<usize> = self.holdings.iter().map(|held| by.number(&held.of(bytes))).collect();
+        let together = |counts: &Counts| counts.iter().fold(Counts::default(), |mut sums, (&its, times)| { *sums.entry(numbers[its]).or_default() += times; sums });
+        by.rooms = self.rooms.iter().map(|(&from, exits)| {
+            (from, Exits { tries: together(&exits.tries), came: exits.came.iter().map(|(&to, counts)| (to, together(counts))).collect() })
+        }).collect();
+        by
     }
 
     /// For each room with a way, how many tries she is away from one of these last steps being done: from a room to what is won there, or to where nobody came (None).
@@ -122,22 +143,26 @@ impl<'a> Her<'a> {
     }
 }
 
-/// The ways found lately: finding them takes longer than choosing a hundred saves. Found anew once a hundredth more was tried.
+/// The ways found lately: finding them takes longer than choosing a hundred saves.
 #[derive(Default)]
 pub struct Ways {
     tries: u64,
+    bytes: BTreeSet<usize>,
+    roads: Roads,
     far: FxHashMap<(BTreeSet<(u32, Option<To>)>, Holding), Arc<Far>>,
 }
 
 impl Ways {
-    pub fn forget_old(&mut self, tries: u64) {
-        if tries * 100 > self.tries * 101 {
-            *self = Ways { tries, far: FxHashMap::default() };
+    /// Of roads after so many tries, by what is held of these bytes. Found anew once a hundredth more was tried.
+    pub fn renew(&mut self, roads: &Roads, tries: u64, bytes: BTreeSet<usize>) {
+        if tries * 100 >= self.tries * 101 || bytes != self.bytes {
+            *self = Ways { tries, roads: roads.by(&bytes), bytes, far: FxHashMap::default() };
         }
     }
 
-    pub fn find(&mut self, roads: &Roads, last: &BTreeSet<(u32, Option<To>)>, held: &Holding) -> Arc<Far> {
-        self.far.entry((last.clone(), held.clone())).or_insert_with(|| Arc::new(roads.tries_to(last, held))).clone()
+    pub fn find(&mut self, last: &BTreeSet<(u32, Option<To>)>, held: &Holding) -> Arc<Far> {
+        let held = held.of(&self.bytes);
+        self.far.entry((last.clone(), held.clone())).or_insert_with(|| Arc::new(self.roads.tries_to(last, &held))).clone()
     }
 }
 
@@ -151,10 +176,15 @@ mod tests {
         Holding::new([(MISSILES, missiles)])
     }
 
+    fn goes(roads: &mut Roads, from: u32, held: &Holding, came: impl IntoIterator<Item = To>) {
+        roads.tried(from, held);
+        came.into_iter().for_each(|to| roads.came(from, held, to));
+    }
+
     /// From a room, with so many missiles, to these rooms, so many times.
     fn roads(tries: &[(u32, u8, &[u32], usize)]) -> Roads {
         let mut roads = Roads::default();
-        tries.iter().for_each(|&(from, missiles, came, times)| (0..times).for_each(|_| roads.tried(from, with(missiles), came.iter().map(|&to| To::Room(to)))));
+        tries.iter().for_each(|&(from, missiles, came, times)| (0..times).for_each(|_| goes(&mut roads, from, &with(missiles), came.iter().map(|&to| To::Room(to)))));
         roads
     }
 
@@ -183,9 +213,23 @@ mod tests {
     fn where_nobody_like_her_tried_it_costs_what_it_cost_everybody() {
         let mut roads = Roads::default();
         let sword = Holding::new([((1, 1), 1)]);
-        (0..10).for_each(|k| roads.tried(0, sword.clone(), (k < 2).then_some(To::Room(1))));
+        (0..10).for_each(|k| goes(&mut roads, 0, &sword, (k < 2).then_some(To::Room(1))));
         assert_eq!(roads.tries_to(&BTreeSet::from([(1, None)]), &with(9))[&0], 1 + 5);
         assert_eq!(roads.tries_to(&BTreeSet::from([(1, None)]), &Holding::default())[&0], 1 + 5);
+    }
+
+    #[test]
+    fn what_no_goal_takes_tells_no_passages_apart() {
+        let mut roads = Roads::default();
+        let clock = |time| Holding::new([(MISSILES, 3), ((8, 255), time)]);
+        (1..=9).for_each(|time| goes(&mut roads, 0, &clock(time), (time == 1).then_some(To::Room(1))));
+        let last = BTreeSet::from([(1, None)]);
+        let mut ways = Ways::default();
+        let mut far = |tries, bytes: &[usize]| {
+            ways.renew(&roads, tries, bytes.iter().copied().collect());
+            ways.find(&last, &clock(9))[&0]
+        };
+        assert_eq!([far(100, &[7, 8]), far(100, &[7])], [1 + 18, 1 + 9]);
     }
 
     #[test]
@@ -194,7 +238,7 @@ mod tests {
         let mut roads = roads(&[(0, 1, &[], 50), (0, 5, &[], 9)]);
         let last = BTreeSet::from([(0, Some(boss))]);
         assert_eq!([1, 5].map(|missiles| roads.tries_to(&last, &with(missiles))[&0]), [118, 68], "nobody won yet, she has tried less often");
-        roads.tried(0, with(5), [boss]);
+        goes(&mut roads, 0, &with(5), [boss]);
         assert_eq!(roads.won_from(boss).collect::<Vec<_>>(), [0]);
         assert_eq!([1, 5].map(|missiles| roads.tries_to(&last, &with(missiles))[&0]), [110, 35]);
     }

@@ -248,6 +248,11 @@ impl Pickups {
         self.in_play.extend(in_play);
     }
 
+    /// Whether a byte seen in a pickup rose: only a save can make an item of it.
+    pub fn rose(&self, before: &[u8], now: &[u8]) -> bool {
+        self.froze.keys().any(|&byte| now[byte as usize] > before[byte as usize])
+    }
+
     fn vouched(&self, tally: &Tally) -> BTreeSet<u32> {
         self.froze.keys().copied().filter(|&byte| tally.gained(byte as usize, ROOMS)).collect()
     }

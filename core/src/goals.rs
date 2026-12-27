@@ -176,6 +176,11 @@ pub fn doubted(world: &World, room: Point, things: &[Thing]) -> Vec<Thing> {
     doubted.filter(|thing| things.contains(thing)).collect::<BTreeSet<_>>().into_iter().collect()
 }
 
+/// The bytes that sure ends take something of.
+fn taken(world: &World) -> BTreeSet<usize> {
+    sure_ends(world).flat_map(|(_, end)| end.takes()).map(|thing| thing.byte).collect()
+}
+
 /// What to do at last, and in which rooms, for who lacks these for an end: win one of them, or go through to the end.
 fn last_steps(world: &World, end: &Dreamt, lacked: &BTreeSet<Thing>) -> BTreeSet<(u32, Option<To>)> {
     let numbers = |rooms: Vec<Point>| rooms.into_iter().filter_map(|room| world.rooms.get(&room).copied()).collect::<Vec<u32>>();
@@ -201,6 +206,7 @@ pub struct Crowd {
 /// Who goes toward an end, by what they lack for it. Who lacks more than another stays.
 pub fn crowds(world: &World, end: &Dreamt, ways: &mut Ways) -> BTreeMap<BTreeSet<Thing>, Crowd> {
     let (hoard, kills) = (&world.archive.hoard, kills(world));
+    ways.renew(&world.roads, world.tries, taken(world));
     let mut kinds: Vec<((BTreeSet<Thing>, Holding), Vec<(Id, u32)>)> = Vec::new();
     let mut numbers: FxHashMap<(BTreeSet<Thing>, Holding), usize> = FxHashMap::default();
     let mut number_of: FxHashMap<&[u8], usize> = FxHashMap::default(); // saves are many, what they hold is mostly the same
@@ -218,7 +224,7 @@ pub fn crowds(world: &World, end: &Dreamt, ways: &mut Ways) -> BTreeMap<BTreeSet
     let goes = |lacked: &BTreeSet<Thing>| !kinds.iter().any(|((less, _), _)| less.len() < lacked.len() && less.is_subset(lacked));
     let mut crowds: BTreeMap<BTreeSet<Thing>, Crowd> = BTreeMap::new();
     for ((lacked, holding), saves) in kinds.iter().filter(|((lacked, _), _)| goes(lacked)) {
-        let far = ways.find(&world.roads, &last_steps(world, end, lacked), holding);
+        let far = ways.find(&last_steps(world, end, lacked), holding);
         let crowd = crowds.entry(lacked.clone()).or_default();
         let before = crowd.saves.len();
         crowd.saves.extend(saves.iter().filter_map(|&(id, room)| Some((id, *far.get(&room)?))));
@@ -268,7 +274,8 @@ mod tests {
         world.archive.rehoard(Hoard(hoard), Vec::new());
         world.bosses = vec![Boss { room: HIS_ROOM, health: 9, death: vec![(0, 1, 1)] }, Boss { room: HER_ROOM, health: 9, death: vec![(1, 2, 2)] }];
         world.rooms = FxHashMap::from_iter([(START, 0), (STATUES, 1), (HIS_ROOM, 2), (HER_ROOM, 3)]);
-        world.roads.tried(0, Holding::default(), [1, 2, 3].map(To::Room));
+        world.roads.tried(0, &Holding::default());
+        [1, 2, 3].map(|to| world.roads.came(0, &Holding::default(), To::Room(to)));
         for (id, memory) in (1..).zip(saves) {
             let place = Place::Scroll { room: START, cell: [id as i64, 0], health: None };
             let visit = Visit { held: world.archive.hoard.held(memory), length: 1 };
@@ -293,7 +300,8 @@ mod tests {
     fn who_holds_all_goes_there_and_who_lacks_a_kill_where_it_is_won() {
         let mut world = world(&[]);
         dream(&mut world, &[HIS, HERS], 3);
-        world.roads.tried(1, Holding::default(), [To::Won(0, 1)]);
+        world.roads.tried(1, &Holding::default());
+        world.roads.came(1, &Holding::default(), To::Won(0, 1));
         let steps = |lacked: &[Thing]| last_steps(&world, &world.ends[&BEHIND], &lacked.iter().copied().collect()).into_iter().collect::<Vec<_>>();
         let (his, hers) = ([(1, Some(To::Won(0, 1))), (2, Some(To::Won(0, 1)))], (3, Some(To::Won(1, 2))));
         assert_eq!([steps(&[]), steps(&[HIS]), steps(&[HERS]), steps(&[HIS, HERS])], [vec![(1, None)], his.to_vec(), vec![hers], vec![his[0], his[1], hers]], "his was won once by a try from the statues");
@@ -314,7 +322,7 @@ mod tests {
     #[test]
     fn vain_tries_lengthen_the_way_for_who_holds_no_more() {
         let mut world = world(&[[1, 0, 1], [1, 0, 9], [0, 2, 0]]);
-        dream(&mut world, &[HIS, HERS], 3);
+        dream(&mut world, &[HIS, HERS, Thing { byte: 2, bits: 255, least: 1 }], 3);
         let far = |world: &World| crowds(world, &world.ends[&BEHIND], &mut Ways::default()).into_values().flat_map(|crowd| crowd.saves).collect::<BTreeMap<_, _>>().into_values().collect::<Vec<_>>();
         assert_eq!(far(&world), [2, 2, 2], "one passage and one try to win");
         for _ in 0..99 {

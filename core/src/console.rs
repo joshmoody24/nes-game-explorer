@@ -25,6 +25,11 @@ pub const DOWN: u16 = 1 << 5;
 pub const LEFT: u16 = 1 << 6;
 pub const RIGHT: u16 = 1 << 7;
 pub const A: u16 = 1 << 8;
+/// All of them, for whoever needs no names: a press is any of these switches on.
+pub const SWITCHES: [u16; 8] = [A, B, SELECT, START, UP, DOWN, LEFT, RIGHT];
+
+/// Buttons held for so many frames.
+pub type Press = (u16, u32);
 
 /// What a filmed frame is, and the sound with it (libretro.cpp of QuickNES).
 pub const FRAMES_A_SECOND: f64 = 60.0988;
@@ -125,7 +130,6 @@ fn sealed(path: &Path) -> Result<Vec<u8>> {
 struct Layout {
     /// The console's own ($0000-$07FF), then the cartridge's ($6000-$7FFF)
     memory: [Range<usize>; 2],
-    nametable: Range<usize>,
     picture_chip: Range<usize>,
 }
 
@@ -142,7 +146,7 @@ fn layout_of(state: &[u8]) -> Result<Layout> {
         let found = blocks.iter().find(|(name, range)| *name == tag.as_bytes() && range.end <= state.len());
         found.map(|(_, range)| range.clone()).with_context(|| format!("these saved states have no block {tag}"))
     };
-    Ok(Layout { memory: [block("LRAM")?, block("SRAM")?], nametable: block("NTAB")?, picture_chip: block("PPUR")? })
+    Ok(Layout { memory: [block("LRAM")?, block("SRAM")?], picture_chip: block("PPUR")? })
 }
 
 /// pieces: Console::memory_pieces, for whoever has no console at hand.
@@ -269,11 +273,6 @@ impl Console {
 
     pub fn state_size(&self) -> usize {
         self.state_size
-    }
-
-    /// The background's tiles (2 KB).
-    pub fn nametable<'a>(&self, state: &'a [u8]) -> &'a [u8] {
-        &state[self.layout.nametable.clone()]
     }
 
     /// The picture chip's scroll, x 0-511 and y 0-479, from its registers (nes.Layout.scroll).

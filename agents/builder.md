@@ -9,7 +9,7 @@ Read this before you write code. It is what your branch will be reviewed by, so 
 
 **While you write**
 4. One idea in one place, one name for it. Values rather than state, functions rather than objects that remember. A caller shouldn't have to know what is inside.
-5. No new option, no typed number, no fact about one game outside its file in `games/`, unless you say why it must be.
+5. No new option, no typed number, unless you say why it must be. No fact about one game where a run could read it: `names/` is for people.
 6. A line of code a tired person gets at once. Comments only for why.
 
 **Before you say it works**

@@ -25,8 +25,8 @@ impl Side {
     }
 
     /// What its own show says of a run. Each side reads its own files: another build may write them another way.
-    fn shown(&self, game: &Path, run: &Path) -> Result<BTreeMap<String, f64>> {
-        let out = Command::new(&self.program).arg("show").arg(game).arg(run).output().with_context(|| self.program.clone())?;
+    fn shown(&self, rom: &Path, names: Option<&Path>, run: &Path) -> Result<BTreeMap<String, f64>> {
+        let out = Command::new(&self.program).arg("show").arg(rom).arg(run).args(names.iter().flat_map(|names| [Path::new("--names"), names])).output().with_context(|| self.program.clone())?;
         ensure!(out.status.success(), "{} show: {}", self.program, String::from_utf8_lossy(&out.stderr));
         Ok(numbers(&String::from_utf8(out.stdout)?))
     }
@@ -51,7 +51,7 @@ impl Drop for Playing {
 }
 
 /// Plays both sides on each seed, side by side, and writes the table of the seeds so far as each ends. told: what both are told (frames, threads, a start).
-pub fn run(out: &mut impl Write, game: &Path, sides: &[Side; 2], seeds: &[i64], told: &[String], folder: &Path) -> Result<()> {
+pub fn run(out: &mut impl Write, rom: &Path, names: Option<&Path>, sides: &[Side; 2], seeds: &[i64], told: &[String], folder: &Path) -> Result<()> {
     std::fs::create_dir_all(folder)?;
     let mut shown: Vec<[BTreeMap<String, f64>; 2]> = Vec::new();
     for seed in seeds {
@@ -61,7 +61,7 @@ pub fn run(out: &mut impl Write, game: &Path, sides: &[Side; 2], seeds: &[i64], 
         }
         let begin = |side: &Side| -> Result<Playing> {
             let seed = seed.to_string();
-            Command::new(&side.program).arg("play").arg(game).arg(file(side)).args(["--seed", &seed]).args(told).args(&side.told).spawn().map(Playing).with_context(|| side.program.clone())
+            Command::new(&side.program).arg("play").arg(rom).arg(file(side)).args(["--seed", &seed]).args(told).args(&side.told).spawn().map(Playing).with_context(|| side.program.clone())
         };
         let began = Instant::now();
         let mut playing = [begin(&sides[0])?, begin(&sides[1])?];
@@ -75,7 +75,7 @@ pub fn run(out: &mut impl Write, game: &Path, sides: &[Side; 2], seeds: &[i64], 
             }
             std::thread::sleep(std::time::Duration::from_millis(50));
         }
-        let mut of_seed = [sides[0].shown(game, &file(&sides[0]))?, sides[1].shown(game, &file(&sides[1]))?];
+        let mut of_seed = [sides[0].shown(rom, names, &file(&sides[0]))?, sides[1].shown(rom, names, &file(&sides[1]))?];
         for (shown, seconds) in of_seed.iter_mut().zip(seconds.into_iter().flatten()) {
             let speed = shown.get("frames").map(|frames| (frames / seconds).round());
             shown.extend(speed.map(|speed| ("frames a second".into(), speed)));

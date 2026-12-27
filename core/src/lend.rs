@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::console::Console;
 use crate::dice::Dice;
 use crate::dreams::{Asked, Known, Player, LOOK};
-use crate::place::{Anchors, Camera, Point};
+use crate::place::{Camera, Point};
 use crate::play::{Rules, FRAMES_PER_STEP};
 
 const LOOKED: u32 = 16; // tries of a look
@@ -154,7 +154,7 @@ impl<'a> Lender<'a> {
 
     /// Goes on with the line; says which rooms it came to.
     fn play(&mut self, line: &mut Line, presses: &[u16]) -> Option<FxHashSet<Point>> {
-        let (player, mut anchors) = (&mut self.player, Anchors::default());
+        let player = &mut self.player;
         player.pays(presses.len() as u32)?;
         let mut camera = Camera::new(&player.rules.whereabouts, player.console, &line.now, line.now_at);
         let mut came = FxHashSet::default();
@@ -162,9 +162,9 @@ impl<'a> Lender<'a> {
         for &button in presses {
             player.press(button);
             line.now = player.now();
-            camera.step(player.console, &line.now, &mut anchors);
+            camera.step(player.console, &line.now);
             let room = player.rules.whereabouts.place(camera.position, camera.scroll, &player.memory_of(&line.now), &[]).room();
-            came.extend(room.filter(|_| camera.sure));
+            came.extend(room.filter(|_| camera.sure()));
         }
         line.now_at = camera.position;
         Some(came)

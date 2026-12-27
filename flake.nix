@@ -11,31 +11,31 @@
         postInstall = "find nes_emu libretro -name '*.h' | cpio -pdm $out/include";
         nativeBuildInputs = pkgs.libretro.quicknes.nativeBuildInputs ++ [ pkgs.cpio ];
       };
-      console = {
+      env = {
         QUICKNES_CORE = "${quicknes}/lib/retroarch/cores/quicknes_libretro.so";
         QUICKNES_HEADERS = "${quicknes}/include";
+        TINY_ROM = tiny "";
+        TINY_SLOW_DEATH_ROM = tiny "-DDYING_FRAMES=3000";
       };
-      tiny = pkgs.runCommand "tiny.nes" { nativeBuildInputs = [ pkgs.cc65 ]; } "sh ${./tiny}/build $out";
+      tiny = knobs: pkgs.runCommand "tiny.nes" { nativeBuildInputs = [ pkgs.cc65 ]; } "sh ${./tiny}/build $out ${knobs}";
       explorer = pkgs.rustPlatform.buildRustPackage ({
         name = "explorer";
-        src = with pkgs.lib.fileset; toSource { root = ./.; fileset = unions [ ./core ./games ./tiny/winning_line.txt ]; };
+        src = with pkgs.lib.fileset; toSource { root = ./.; fileset = unions [ ./core ./names ./tiny/winning_line.txt ]; };
         cargoRoot = "core";
         buildAndTestSubdir = "core";
         cargoLock.lockFile = ./core/Cargo.lock;
         nativeBuildInputs = [ pkgs.makeWrapper pkgs.pkg-config ];
         buildInputs = [ pkgs.zstd ];
-        TINY_ROM = tiny;
         checkType = "debug"; # a release build stops dead on a panic, and tests need to catch it
         preCheck = "export NIX_ENFORCE_PURITY=0"; # a test links translated code outside the build's folder
         # What it runs besides itself: a compiler for a game's translated code, ffmpeg for clips.
         postInstall = "wrapProgram $out/bin/explorer --set-default QUICKNES_CORE $QUICKNES_CORE --set-default QUICKNES_HEADERS $QUICKNES_HEADERS --suffix PATH : ${pkgs.lib.makeBinPath [ pkgs.gcc pkgs.ffmpeg-headless ]}";
-      } // console);
+      } // env);
     in
     {
-      packages.x86_64-linux = { default = explorer; inherit tiny; };
+      packages.x86_64-linux = { default = explorer; tiny = tiny ""; };
       devShells.x86_64-linux.default = pkgs.mkShell ({
         packages = [ pkgs.cargo pkgs.rustc pkgs.clippy pkgs.rustfmt pkgs.cargo-mutants pkgs.pkg-config pkgs.zstd pkgs.cc65 pkgs.ffmpeg-headless ];
-        TINY_ROM = tiny;
-      } // console);
+      } // env);
     };
 }

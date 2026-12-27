@@ -23,25 +23,25 @@ All in `core/src/`. Each file's head says what it is for.
 | `listening.rs` | whether the game listens: a freeze and what was picked up in it, START, the end; whether a refill lasts | places, saves |
 | `news.rs` | what a step changed in memory, and what no try saw before | what the bytes mean |
 | `place.rs` | where the camera is, and what a place is called | who stays or is chosen |
-| `player.rs` | which bytes hold the player's position, once at a new run | places, saves |
+| `game.rs` | how to get from power-on into play, once at a new run; the numbers every game's run goes by | which game |
+| `player.rs` | which bytes hold the player's position, once at a new run | places, saves, what a button is called |
 | `keep.rs`, `archive.rs` | who stays at a place, and which saves go when there are too many | how a try is played |
 | `choice.rs` | which save is next | how a try is played |
 | `counts.rs`, `supplies.rs` | which bytes are items, which are supplies worth holding | choice |
 | `dreams.rs` | which byte of a room, set low, lets somebody win: a boss's health | the run; only answers leave it, never a state |
 | `lend.rs` | which rooms nobody stood in copies of a room's saves come to when they hold more, going on from where they left a new lasting mark, and what those very buttons took; and, a doubted thing left out by turns, what comes without it | the run; only answers leave it, never a state |
 | `goals.rs` | which such rooms are sure ends, what they take (not what new buttons do without half as well), which rooms to ask next; who holds all it takes goes there, who lacks something where it is gained | how a thing is lent |
-| `roads.rs` | how many tries one room lies from another: a crowd's own tries a passage, begun at what one cost everybody | why anybody wants to go there |
+| `roads.rs` | how many tries one room lies from another, or from winning something, for who holds so much of what sure ends take: whoever held no more and came through shows that she can, whoever held no less and failed counts against her; begun at what it cost everybody | why anybody wants to go there |
 | `world.rs` | what a run knows, and when a boss's name falls because play says otherwise. Taken in record by record: a live run and one read from its file use the same function | threads |
 | `run.rs`, `pool.rs` | the order of all this, and the threads that do it | |
 | `log.rs` | how a run's file is written and read, and what of it is whole | what the records are for |
 | `console.rs`, `translate.rs` | playing the console: its core, buttons, picture, sound; the ROM's code as machine code, which changes no state | places, saves |
 | `dice.rs` | every draw that steers play, in whole numbers | what is drawn |
-| `game.rs`, `sign.rs` | what a game's file can say; and the numbers every game's run goes by | which game |
 | `starts.rs` | the file of saves a run can begin from | where they come from |
 | `show.rs`, `clip.rs`, `race.rs` | what people see of a run. Nothing here steers play | |
 
-**A game is a file** in `games/`: its ROM, the buttons that lead into play, what a game over looks like, and words for what people want to see (`show`).
-No fact about one game stands anywhere else. Where a game's file says how it keeps its position, a run uses that; without it, it finds the player by itself.
+**A run is told a ROM and nothing else.** A game over has no name in it: it is a wait that a button ends, and a way to a place nobody can name: that try keeps no more saves. `names/` holds people's
+words for a game's memory, and only `show.rs` can read them: no fact about one game stands anywhere else.
 
 **Tests** lie beside what they test, and in `core/tests/`: whole runs of `tiny/`, a small NES game of our own. A run cut off anywhere goes on as it was, one
 thread and one seed play the same twice, a save's buttons lead to that save, and translated code comes to the same states as the console alone.

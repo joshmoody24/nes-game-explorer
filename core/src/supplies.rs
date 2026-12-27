@@ -13,7 +13,7 @@ use crate::console::{A, B, DOWN, LEFT, RIGHT, SELECT, TURBO, UP};
 use crate::dice::Dice;
 use crate::listening::frozen;
 use crate::log::{Id, Reader};
-use crate::place::{Anchors, Camera, Point};
+use crate::place::{Camera, Point};
 use crate::play::{Rules, FRAMES_PER_STEP};
 use crate::pool::{Player, Pool};
 
@@ -180,21 +180,18 @@ fn answer(player: &mut Player, rules: &Rules, byte: u32, (least, most): (u8, u8)
     Ok(std::array::from_fn(|k| BUTTONS.get(k).map_or(less_is, |&button| if alone(button) { SPENDS_IT } else { DOES_NOT })))
 }
 
-/// How far presses get: whether the game still listens at the end, and how many places they saw. A game over is neither.
+/// How far presses get: whether the game still listens at the end, and how many places they saw.
 fn reach(player: &mut Player, rules: &Rules, mut state: Vec<u8>, presses: &[u8]) -> Result<(bool, usize)> {
     let console = &mut player.console;
     console.load(&state)?;
     let start: Point = console.scroll(&state);
     let mut camera = Camera::new(&rules.whereabouts, console, &state, start);
-    let (mut anchors, mut places) = (Anchors::default(), FxHashSet::default());
+    let mut places = FxHashSet::default();
     for &press in presses {
         console.hold(rules.presses[usize::from(press)], FRAMES_PER_STEP);
         console.save(&mut state)?;
         let memory = console.whole_memory(&state);
-        if rules.game_over.holds(&memory) {
-            return Ok((false, 0));
-        }
-        camera.step(console, &state, &mut anchors);
+        camera.step(console, &state);
         places.insert(rules.whereabouts.place(camera.position, camera.scroll, &memory, &[]));
     }
     Ok((!frozen(console, &rules.patience, &state)?, places.len()))

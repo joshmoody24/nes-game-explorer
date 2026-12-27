@@ -9,7 +9,7 @@ use std::path::Path;
 use anyhow::{ensure, Context, Result};
 use serde::{Deserialize, Serialize};
 
-use crate::game::Press;
+use crate::console::Press;
 use crate::log::Learnt;
 use crate::place::Point;
 use crate::play::FRAMES_PER_STEP;
@@ -45,6 +45,11 @@ struct Header {
     held: Vec<Press>,
     length: u64,
     state_size: usize,
+}
+
+/// The first start's state.
+pub fn first(path: &Path) -> Result<Vec<u8>> {
+    Ok(read(path)?.next().with_context(|| format!("{} holds no start", path.display()))??.state)
 }
 
 /// One start at a time: a run's live saves can be hundreds of thousands, some 10 GB of states.

@@ -60,7 +60,6 @@ impl Choice {
 
     fn weigh(&mut self, world: &World) {
         let weight = weights(&world.archive);
-        self.ways.forget_old(world.tries);
         self.toward = parties(world, &weight, &mut self.ways).into_iter().map(|room| Drawn::of(room.into_iter())).collect();
         self.crowd = Drawn::of(world.archive.saves().map(|(id, save)| (id, weight(save))));
         self.left = REUSE.max(self.crowd.ids.len() / 1000);

@@ -18,6 +18,7 @@ use crate::counts::{candidates, Held, Hoard, Kind};
 use crate::dice::Dice;
 use crate::dreams::{self, Dream, A_PIECE};
 use crate::goals;
+use crate::game::enter;
 use crate::keep::Visit;
 use crate::lend;
 use crate::log::{Began, Id, Learnt, Log, Packed, Packer, Reader, Record, SaveRecord, Tried, FORMAT};
@@ -39,8 +40,6 @@ const DREAMS: u64 = 2; // so many frames played pay for one dreamt
 #[serde(deny_unknown_fields)]
 pub struct Settings {
     pub rules: Rules,
-    /// (buttons, frames) from power-on to where play begins
-    pub start: Vec<(u16, u32)>,
     /// Live saves at most
     pub budget: usize,
     /// Lend wins, and go where they do something new (goals.rs)
@@ -77,6 +76,11 @@ pub struct Told {
 impl Told {
     /// console: any of the run's game.
     pub fn by(log: &Reader, console: &Console) -> Result<Self> {
+        Self::seen_by(log, console, |_, _| ())
+    }
+
+    /// saw is given each save ever made: the frames played by then, and its memory.
+    pub fn seen_by(log: &Reader, console: &Console, mut saw: impl FnMut(u64, &[u8])) -> Result<Self> {
         let began = log.began()?;
         let settings = Settings::of(&began)?;
         let Began { rom, clocks, first, .. } = began;
@@ -85,7 +89,10 @@ impl Told {
         let mut waiting = Vec::new();
         let mut take = |records: &mut Vec<(Id, Record)>| {
             let memories = memories(log, &first, &pieces, records)?;
-            records.drain(..).zip(memories).try_for_each(|((id, record), memories)| world.take(id, record, memories))
+            records.drain(..).zip(memories).try_for_each(|((id, record), memories)| {
+                memories.iter().for_each(|memories| saw(world.frames, &memories.now));
+                world.take(id, record, memories)
+            })
         };
         let whole = log.replay(|id, record| {
             waiting.push((id, record));
@@ -131,11 +138,10 @@ pub fn digest(file: &Path) -> Result<String> {
 
 /// Writes a new run's first records: settings as JSON, and the saves it begins from, starts' or the one where play begins; and says how many.
 pub fn begin(path: &Path, settings: &str, game: &Game, starts: Option<&Path>) -> Result<usize> {
-    let Settings { rules, start, budget, .. } = serde_json::from_str(settings).context("the settings")?;
+    let Settings { rules, budget, .. } = serde_json::from_str(settings).context("the settings")?;
     let mut console = game.console()?;
-    start.iter().for_each(|&(buttons, frames)| console.hold(buttons, frames));
-    let first = console.now()?;
-    let clocks = clocks(&mut console, &first)?;
+    let first = enter(&mut console)?;
+    let clocks = clocks(&mut console, &starts.map_or_else(|| Ok(first.clone()), starts::first)?)?;
     let mut packer = Packer::new(&first)?;
     let unfinished = path.with_extension("begun");
     // A begin killed at its very end leaves this as a second name of the run it began: emptied, it would take that run along.
@@ -221,14 +227,14 @@ impl Run {
     }
 
     fn line(&self) -> String {
-        let World { archive, frames, dreamt, tries, tries_for_goals, made, reached, bosses, .. } = &self.world;
+        let World { archive, frames, dreamt, tries, tries_for_goals, made, bosses, .. } = &self.world;
         let items: Vec<String> = archive.hoard.items().map(|entry| format!("{}&{}", entry.byte, entry.mask)).collect();
         let held = archive.hoard.of(Kind::Item).filter(|&k| archive.saves().any(|(_, save)| save.visit.held[k] > 0)).count();
         let supplies: Vec<u32> = archive.hoard.of(Kind::Proven).map(|k| archive.hoard.0[k].byte).collect();
         let bosses: Vec<String> = bosses.iter().map(|boss| format!("{},{}:{}", boss.room[0], boss.room[1], boss.health)).collect();
         let goals = goals::told(&self.world);
         format!(
-            "{:.0} s, {:.2}M frames ({:.0}K a second), {:.2}M dreamt, {tries} tries, {tries_for_goals} toward goals, {made} saves made, {} live, {} places, {} rooms, {held} items held, items {items:?}, supplies {supplies:?}, {} unsure, {} bosses named {bosses:?} on {} of the places, goals {goals:?}, reached {reached:?}, log {:.1} MB",
+            "{:.0} s, {:.2}M frames ({:.0}K a second), {:.2}M dreamt, {tries} tries, {tries_for_goals} toward goals, {made} saves made, {} live, {} places, {} rooms, {held} items held, items {items:?}, supplies {supplies:?}, {} unsure, {} bosses named {bosses:?} on {} of the places, goals {goals:?}, log {:.1} MB",
             self.began.elapsed().as_secs_f64(),
             *frames as f64 / 1e6,
             (frames - self.at_first) as f64 / 1e3 / self.began.elapsed().as_secs_f64(),
@@ -276,9 +282,6 @@ impl Round {
         let save = run.world.save(id)?;
         let chosen = Chosen { id, held: save.visit.held.clone(), for_a_goal };
         let mut start = Start { place: save.place, position: save.position, style: Some(save.style.clone()), length: save.visit.length, state: Vec::new() };
-        let anchors = &run.world.anchors[player.anchors..];
-        player.experience.anchors.extend(anchors.iter().copied());
-        player.anchors += anchors.len();
         drop(run);
         start.state = player.state(&self.log, id)?;
         Ok(Some((chosen, start)))
@@ -296,7 +299,7 @@ impl Round {
 
     /// The file gets only what the archive keeps: asked before the work of packing, and again when nobody else can add.
     fn take(&self, player: &mut Player, chosen: Chosen, start: &Start, segment: Segment) -> Result<()> {
-        let Segment { finds, frames, died, style, anchors, acquired, in_play, reached, came, presses } = segment;
+        let Segment { finds, frames, style, acquired, in_play, came, presses } = segment;
         let wanted: Vec<(SaveRecord, Vec<u8>)> = {
             let archive = &self.run.read().expect("a thread died").world.archive;
             finds.into_iter().flat_map(|(place, finds)| finds.into_iter().map(move |find| (place, find))).filter_map(|(place, Find { held, length, position, look, state })| {
@@ -313,13 +316,15 @@ impl Round {
             Ok((SaveRecord { state: player.packer.pack(&self.log, key, &state)?, ..record }, player.console.whole_memory(&state)))
         }).collect::<Result<Vec<_>>>()?;
         let mut run = self.run.write().expect("a thread died");
+        // Before its saves: one that replaces the start takes over the start's tries, this one among them.
+        let (new_rooms, came) = run.world.numbered(came);
+        run.take(Record::Tried(Tried { start: chosen.id, held: chosen.held, for_a_goal: chosen.for_a_goal, frames, acquired, in_play, new_rooms, came }), None)?;
         for (record, now) in packed {
             if run.world.archive.wants(&record.place, &Visit { held: record.held.clone(), length: record.length }) {
                 run.take(Record::Save(record), Some(Memories { before: before.clone(), now }))?;
             }
         }
-        let (new_rooms, came) = run.world.numbered(came);
-        run.note(Record::Tried(Tried { start: chosen.id, held: chosen.held, for_a_goal: chosen.for_a_goal, frames, died, anchors, acquired, in_play, reached, new_rooms, came }))?;
+        run.log.flush()?;
         if run.said.elapsed() > Duration::from_secs(60) {
             run.said = Instant::now();
             println!("{}", run.line());
@@ -349,7 +354,7 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
     loop {
         let round = {
             let run_now = run.read().expect("a thread died");
-            let learned = Learned { hoard: run_now.world.archive.hoard.clone(), bosses: run_now.world.bosses.clone(), reached: run_now.world.reached.keys().cloned().collect() };
+            let learned = Learned { hoard: run_now.world.archive.hoard.clone(), bosses: run_now.world.bosses.clone() };
             Round { run: run.clone(), choice: Mutex::default(), rules: rules.clone(), learned, log: log.clone(), limits: limits.clone() }
         };
         pool.each(move |player| round.play(player))?;
