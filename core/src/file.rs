@@ -12,6 +12,8 @@ use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 
 use crate::lines::Id;
+use crate::packed::Packed;
+use crate::place::sprite_look;
 use crate::play::Rules;
 use crate::pool::Pool;
 use crate::world::World;
@@ -39,8 +41,8 @@ pub struct Stored {
     pub began: Began,
     /// Its saves have no states yet: played gives them
     pub world: World,
-    /// Of each state that played must come to
-    sums: FxHashMap<Id, u32>,
+    /// Of each state that played must come to, in the order of World::states
+    sums: Vec<u32>,
 }
 
 /// Stored, as it is written
@@ -48,7 +50,7 @@ pub struct Stored {
 struct Writing<'a> {
     began: &'a Began,
     world: &'a World,
-    sums: FxHashMap<Id, u32>,
+    sums: Vec<u32>,
 }
 
 impl Stored {
@@ -75,24 +77,27 @@ impl Stored {
     /// The world as it was, its saves' states played again from their buttons and held to what they were.
     pub fn played(self, pool: &Pool, rules: &Arc<Rules>) -> Result<World> {
         let Stored { mut world, sums, .. } = self;
+        let sums: FxHashMap<Id, u32> = world.states().map(|(id, _)| id).zip(sums).collect();
         let lines = Arc::new(std::mem::take(&mut world.lines));
         let states = lines.states(pool, rules, sums.keys().copied().collect())?;
         let other: Vec<u64> = sums.iter().filter(|(id, &sum)| states[id].sum() != sum).map(|(id, _)| id.0).collect();
         ensure!(other.is_empty(), "the buttons of {} saves of {} led somewhere else, save {}'s among them: is it this core and game?", other.len(), sums.len(), other[0]);
         world.lines = Arc::into_inner(lines).expect("what the threads were given is free once they told");
-        world.give_states(&states)?;
+        let living: Vec<Packed> = world.archive.with_sleepers().map(|(id, _)| states[&id].clone()).collect();
+        let looks = pool.map(living, |player, state| Ok(sprite_look(&player.console.whole_memory(&player.packer.unpack(state)?))))?;
+        world.give_back(&states, looks)?;
         Ok(world)
     }
 
     /// The sum of a living save's state.
     pub fn sum(&self, id: Id) -> Option<u32> {
-        self.sums.get(&id).copied()
+        self.world.states().zip(&self.sums).find(|((of, _), _)| *of == id).map(|(_, &sum)| sum)
     }
 }
 
 /// Returns the file's size.
 fn write(file: &File, began: &Began, world: &World) -> Result<u64> {
-    let sums: FxHashMap<Id, u32> = world.states().map(|(id, state)| (id, state.sum())).collect();
+    let sums = world.states().map(|(_, state)| state.sum()).collect();
     let mut packed = zstd::Encoder::new(file, LEVEL)?;
     packed.get_mut().write_all(&FORMAT.to_le_bytes())?;
     packed.include_checksum(true)?;
@@ -231,7 +236,7 @@ mod tests {
             stored: Writing<'a>,
         }
         let (began, world) = stored();
-        let more = More { dropped_since: vec![Some([1, 2]), None], stored: Writing { began: &began, world: &world, sums: FxHashMap::default() } };
+        let more = More { dropped_since: vec![Some([1, 2]), None], stored: Writing { began: &began, world: &world, sums: Vec::new() } };
         let bytes = [&FORMAT.to_le_bytes()[..], &zstd::encode_all(&rmp_serde::to_vec_named(&more).unwrap()[..], LEVEL).unwrap()].concat();
         let file = tempfile::NamedTempFile::new().unwrap();
         std::fs::write(file.path(), bytes).unwrap();

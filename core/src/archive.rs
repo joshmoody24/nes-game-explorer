@@ -9,7 +9,7 @@ use crate::counts::{Entry, Held, Hoard, Kind};
 use crate::dreams::{furthest, outdated, Boss};
 use crate::keep::{contest, Visit};
 use crate::lines::Id;
-use crate::packed::Packed;
+use crate::packed::{in_order, Packed};
 use crate::place::{Place, Point};
 use crate::play::Find;
 
@@ -21,8 +21,10 @@ pub struct Save {
     pub place: Place,
     pub visit: Visit,
     /// Id(0): none, the run began here
+    #[serde(skip)] // these follow from its line (World::give_back)
     pub parent: Id,
     pub position: Point,
+    #[serde(skip)]
     pub look: i64,
     pub style: Vec<i16>,
     /// Frames the run had played when it was found
@@ -34,7 +36,7 @@ pub struct Save {
     pub ground: Id,
     /// None: its line began in its room
     pub came_in: Option<Entrance>,
-    #[serde(skip)] // played again (file.rs)
+    #[serde(skip)]
     pub state: Packed,
 }
 
@@ -67,10 +69,17 @@ impl Save {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 struct Spot {
     first: Id,
+    /// Oldest first, as those asleep
+    #[serde(skip)] // these follow from where the saves stand (Archive::give_places)
     live: Vec<Id>,
+    #[serde(skip)]
     asleep: Vec<Id>,
     /// Given up for room, not beaten: finding the same again is no news
     pruned: Vec<(Id, Visit)>,
+}
+
+fn insert(ids: &mut Vec<Id>, id: Id) {
+    ids.insert(ids.partition_point(|&other| other < id), id);
 }
 
 impl Spot {
@@ -90,10 +99,13 @@ pub struct Archive {
     saves: BTreeMap<Id, Save>,
     /// Who isn't among the saves, though nobody at her place holds as much of all that counts
     sleepers: BTreeMap<Id, Save>,
+    #[serde(serialize_with = "in_order")]
     spots: FxHashMap<Place, Spot>,
     /// The first save to hold an item in a room
+    #[serde(serialize_with = "in_order")]
     brought: FxHashMap<(u32, u8, u8, Point), Id>,
     /// Frames of the tries begun in each room
+    #[serde(serialize_with = "in_order")]
     pub played: FxHashMap<Point, u64>,
 }
 
@@ -125,6 +137,16 @@ impl Archive {
 
     pub fn all_mut(&mut self) -> impl Iterator<Item = (Id, &mut Save)> {
         self.saves.iter_mut().chain(&mut self.sleepers).map(|(&id, save)| (id, save))
+    }
+
+    /// To an archive read from a file.
+    pub fn give_places(&mut self) {
+        for (saves, awake) in [(&self.saves, true), (&self.sleepers, false)] {
+            for (&id, save) in saves {
+                let spot = self.spots.get_mut(&save.place).expect("a save's place is known");
+                if awake { spot.live.push(id) } else { spot.asleep.push(id) }
+            }
+        }
     }
 
     /// Awake or asleep.
@@ -199,7 +221,7 @@ impl Archive {
     fn lay_down(&mut self, id: Id, save: Save) {
         if !self.is_covered(&self.spots[&save.place], &save.visit) {
             self.drop_covered(&save);
-            self.spots.get_mut(&save.place).expect("its place was entered").asleep.push(id);
+            insert(&mut self.spots.get_mut(&save.place).expect("its place was entered").asleep, id);
             self.sleepers.insert(id, save);
         }
     }
@@ -217,7 +239,7 @@ impl Archive {
         let retired = self.retired_by(&self.spots[&save.place], &save.visit)?;
         let spot = self.spots.get_mut(&save.place).expect("its place was entered");
         spot.live.retain(|old| !retired.contains(old));
-        spot.live.push(id);
+        insert(&mut spot.live, id);
         spot.pruned.retain(|(_, old)| !save.visit.beats(old));
         Some(retired.into_iter().filter_map(|old| Some((old, self.saves.remove(&old)?))).collect())
     }

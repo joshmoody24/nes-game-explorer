@@ -11,7 +11,7 @@ True of the commit it sits in: whoever moves a decision changes this page with i
 4. The next save to play is drawn from those that stayed. Only a goal wakes a sleeper.
 5. A **try** presses random buttons from it and offers what it finds.
 6. What counts as an item, a supply or a boss is learned from play.
-7. What happened is written into one file, and reading it again gives the same run.
+7. What the run knows is written into one file, and reading it again gives the same run. A state isn't in it: it follows from the buttons.
 
 ## Where each decision lives
 
@@ -32,9 +32,11 @@ All in `core/src/`. Each file's head says what it is for.
 | `lend.rs` | which rooms nobody stood in copies of a room's saves come to when they hold more, going on from where they left a new lasting mark, and what those very buttons took; and, a doubted thing left out by turns, what comes without it | the run; only answers leave it, never a state |
 | `goals.rs` | which such rooms are sure ends, what they take (not what new buttons do without half as well), which rooms to ask next; who holds all it takes goes there, who lacks something where it is gained | how a thing is lent |
 | `roads.rs` | how many tries one room lies from another, or from winning something, by what she holds of items, kills and the supplies that sure ends take: whoever held no more and came through shows that she can, whoever held no less and failed counts against her; begun at what it cost everybody | why anybody wants to go there |
-| `world.rs` | what a run knows, and when a boss's name falls because play says otherwise. Taken in record by record: a live run and one read from its file use the same function | threads |
+| `world.rs` | what a run knows, and when a boss's name falls because play says otherwise. What it doesn't keep, nobody knows later | threads |
 | `run.rs`, `pool.rs` | the order of all this, and the threads that do it | |
-| `log.rs` | how a run's file is written and read, and what of it is whole | what the records are for |
+| `file.rs` | how a run's file is written and read, and which programs can go on with it | what the world is made of |
+| `lines.rs`, `packed.rs` | what she pressed to each living save, and its state from that; how small a state is held in memory | why a save lives |
+| `diary.rs` | what is told of every try and dream to people. The run never reads it | |
 | `console.rs`, `translate.rs` | playing the console: its core, buttons, picture, sound; the ROM's code as machine code, which changes no state | places, saves |
 | `dice.rs` | every draw that steers play, in whole numbers | what is drawn |
 | `starts.rs` | the file of saves a run can begin from | where they come from |

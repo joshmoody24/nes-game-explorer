@@ -18,9 +18,13 @@ reads them.
     explorer clip roms/metroid.nes m.run 81234 --to kraid.mp4         a video with sound of the way to a save
     explorer race roms/metroid.nes --side "main=old/explorer" --side "new=new/explorer --odd-tries" --folder races -- --frames 20000000
                                                                       two programs or settings, same start, same seeds, side by side
-    explorer bytes roms/metroid.nes m.run 268                         what some bytes held in every save it made, for a program to read
+    explorer bytes roms/metroid.nes m.run 268                         what some bytes hold in every living save, for a program to read
+    explorer diary m.run --room 12,40                                 every try that came to a room, and what was dreamt there
 
-A run is one file that only grows. Stop it however you like: `play` goes on from what is whole. To fork a run, copy its file.
+A run is one file: what it knows, and the buttons to each living save, but no states, so `play` first plays all living saves again (a minute at most). It
+is written every 400 million frames, some ten minutes, and at the end. Stop it however you like: `play` goes on from what was written last. To fork a run,
+copy its file. The diary beside it, `m.run.diary`, tells every try, save and dream; the run never reads it, so delete it if you like, and then only the
+living saves can be shown and filmed.
 
 The first run of a game turns the ROM's own code into machine code, which takes a minute or two on each machine and plays it several times faster. That
 file goes to `~/explorer/translated`, and never into this repo.

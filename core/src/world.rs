@@ -12,7 +12,7 @@ use crate::dreams::{bosses, Boss, Dream, Known};
 use crate::goals::{self, Ends};
 use crate::lend::{Lending, Thing};
 use crate::lines::{Id, Lines};
-use crate::packed::Packed;
+use crate::packed::{in_order, Packed};
 use crate::place::{Place, Point};
 use crate::roads::{Holding, Roads, To};
 use crate::supplies::Evidence;
@@ -125,11 +125,14 @@ pub struct World {
     /// By every try, whether or not a save was kept where it came to: where the crowd has long been, nothing new is
     pub roads: Roads,
     /// By byte and mask: how much of it kept saves gained on the way from the save they came from, and in which room they then stood
+    #[serde(serialize_with = "in_order")]
     pub gained: FxHashMap<(u32, u8), BTreeMap<Point, u64>>,
     /// The last try: the room where it began, what it held, and what its saves won. They are told after it
     trying: Option<(u32, Holding, BTreeSet<To>)>,
+    #[serde(serialize_with = "in_order")]
     named: FxHashMap<(Point, usize), Named>,
     /// Every room a try came to, by the order first seen
+    #[serde(serialize_with = "in_order")]
     pub rooms: FxHashMap<Point, u32>,
     pub frames: u64,
     pub dreamt: u64,
@@ -328,9 +331,11 @@ impl World {
         self.archive.with_sleepers().flat_map(move |(id, save)| [(id, &save.state)].into_iter().chain(save.came_in.iter().map(move |entrance| (before(entrance), &entrance.state))))
     }
 
-    pub fn give_states(&mut self, states: &FxHashMap<Id, Packed>) -> Result<()> {
-        for (id, save) in self.archive.all_mut() {
-            save.state = states[&id].clone();
+    /// Gives a world read from a file what follows from its lines: the states, and how each living save looks, in their order.
+    pub fn give_back(&mut self, states: &FxHashMap<Id, Packed>, looks: Vec<i64>) -> Result<()> {
+        self.archive.give_places();
+        for ((id, save), look) in self.archive.all_mut().zip(looks) {
+            (save.state, save.look, save.parent) = (states[&id].clone(), look, self.lines.leg(id)?.parent);
             if let Some(entrance) = &mut save.came_in {
                 entrance.state = states[&self.lines.leg(entrance.by)?.parent].clone();
             }
