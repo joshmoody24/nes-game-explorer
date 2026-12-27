@@ -9,7 +9,7 @@ use crate::counts::{new_items, Pickups, Tally};
 use crate::dreams::{bosses, Boss, Dream, Known};
 use crate::keep::Visit;
 use crate::log::{Arrival, Id, Record, SaveRecord};
-use crate::place::{within_a_screen, Anchors, Place, Point};
+use crate::place::{Place, Point};
 use crate::supplies::Evidence;
 
 const LEARN_EVERY: u64 = 1_000_000; // frames between looks at what is worth holding, at least
@@ -55,9 +55,6 @@ pub struct World {
     pub dreams: Vec<Dream>,
     pub bosses: Vec<Boss>,
     named: FxHashMap<(Point, usize), Named>,
-    /// Looks that say where she is, in the order adopted
-    pub anchors: Vec<(u32, Option<Point>)>,
-    anchored: Anchors,
     /// Every room a try came to, by its number in the file
     pub rooms: FxHashMap<Point, u32>,
     pub frames: u64,
@@ -80,8 +77,6 @@ impl World {
             dreams: Vec::new(),
             bosses: Vec::new(),
             named: FxHashMap::default(),
-            anchors: Vec::new(),
-            anchored: FxHashMap::default(),
             rooms: FxHashMap::default(),
             frames: 0,
             dreamt: 0,
@@ -104,7 +99,6 @@ impl World {
                 self.rooms.extend((self.rooms.len() as u32..).zip(tried.new_rooms).map(|(number, room)| (room, number)));
                 let room = tried.came.first().and_then(|first| self.rooms.iter().find(|(_, number)| **number == first.room)).map(|(room, _)| *room);
                 self.archive.tried(tried.start, room, tried.frames);
-                tried.anchors.into_iter().for_each(|(look, origin)| self.anchor(look, origin));
                 if !tried.acquired.is_empty() || !tried.in_play.is_empty() {
                     self.pickups.see(&tried.acquired, &tried.in_play);
                     self.learn_now |= new_items(&self.tally, &self.pickups, &self.bosses, &self.archive.hoard);
@@ -152,6 +146,9 @@ impl World {
 
     fn take_save(&mut self, id: Id, record: SaveRecord, Memories { before, now }: Memories) {
         let SaveRecord { parent, length, place, position, look, held, style, .. } = record;
+        if place == Place::Lost {
+            return self.tally.count(&before, &now, None);
+        }
         let save = Save { place, visit: Visit { held, length }, parent, position, look, style, at: self.frames, tries: 0, found: 0, ground: id };
         let came_from = self.archive.get(parent).map(|parent| parent.place);
         if !self.archive.offer(id, save) {
@@ -163,7 +160,7 @@ impl World {
         }
         self.known.see(&now);
         if let Some(room) = place.room().filter(|_| parent != Id(0)) {
-            self.tally.count(&before, &now, room);
+            self.tally.count(&before, &now, Some(room));
             self.learn_now |= self.pickups.rose(&before, &now) && new_items(&self.tally, &self.pickups, &self.bosses, &self.archive.hoard);
         }
         if let (Some(Place::Scroll { room: from, health: Some((was, before)), .. }), Place::Scroll { room, health: Some((byte, now)), .. }) = (came_from, place) {
@@ -182,18 +179,6 @@ impl World {
         let number = |room| *self.rooms.get(&room).unwrap_or_else(|| &numbers[&room]);
         let came = came.into_iter().map(|(room, levels)| Arrival { room: number(room), levels }).collect();
         (new, came)
-    }
-
-    /// The first sighting of a look counts; another far from it says that rooms share the look, and then it tells nothing.
-    fn anchor(&mut self, look: u32, origin: Option<Point>) {
-        let adopted = match (self.anchored.get(&look), origin) {
-            (None, _) => origin,
-            (Some(Some(known)), Some(origin)) if within_a_screen(*known, origin) => return,
-            (Some(None), _) => return,
-            (Some(Some(_)), _) => None,
-        };
-        self.anchored.insert(look, adopted);
-        self.anchors.push((look, adopted));
     }
 
     /// Whether it is time to learn anew what is worth holding.
@@ -229,22 +214,41 @@ mod tests {
         assert!(!named(&wandering).is_health());
     }
 
+    /// A save of a world of 4 bytes, the second of which its try took from before to now.
+    fn saved(world: &mut World, id: u64, place: Place, [before, now]: [u8; 2]) {
+        let record = SaveRecord { parent: Id(1), presses: Vec::new(), length: 1, place, position: [0, 0], look: 0, held: Vec::new(), style: Vec::new(), state: Default::default() };
+        world.take(Id(id), Record::Save(record), Some(Memories { before: vec![0, before, 0, 0], now: vec![0, now, 0, 0] })).unwrap();
+    }
+
+    fn cell(at: u64) -> Place {
+        Place::Scroll { room: [0, 0], cell: [at as i64, 0], health: None }
+    }
+
+    const SAVES: u64 = 200;
+
+    /// A world of SAVES saves in which the second byte rose at a pickup.
+    fn with_a_pickup() -> World {
+        let mut world = World::new(vec![0; 4], &[], 1000);
+        (1..SAVES).for_each(|id| saved(&mut world, id, cell(id), [0, 0]));
+        world.take(Id(SAVES), Record::Tried(Tried { acquired: vec![(1, 1)], ..Tried::default() }), None).unwrap();
+        world
+    }
+
     #[test]
     fn a_new_item_is_learned_with_the_first_save_that_holds_it() {
-        const SAVES: u64 = 200;
-        let mut world = World::new(vec![0; 4], &[], 1000);
-        let save = |world: &mut World, id: u64, held: u8| {
-            let record = SaveRecord {
-                parent: Id(1), presses: Vec::new(), length: 1, place: Place::Scroll { room: [0, 0], cell: [id as i64, 0], health: None },
-                position: [0, 0], look: 0, held: Vec::new(), style: Vec::new(), state: Default::default(),
-            };
-            world.take(Id(id), Record::Save(record), Some(Memories { before: vec![0; 4], now: vec![0, held, 0, 0] })).unwrap();
-        };
-        (1..SAVES).for_each(|id| save(&mut world, id, 0));
-        world.take(Id(SAVES), Record::Tried(Tried { acquired: vec![(1, 1)], ..Tried::default() }), None).unwrap();
+        let mut world = with_a_pickup();
         assert!(!world.learn_now, "nobody holds it yet");
-        save(&mut world, SAVES + 1, 1);
+        saved(&mut world, SAVES + 1, cell(SAVES + 1), [0, 1]);
         assert!(world.learn_now);
+    }
+
+    #[test]
+    fn what_a_game_over_undoes_is_no_item() {
+        let mut world = with_a_pickup();
+        saved(&mut world, SAVES + 1, Place::Lost, [1, 0]);
+        assert_eq!(world.archive.len(), SAVES as usize - 1, "who is lost isn't kept");
+        saved(&mut world, SAVES + 2, cell(SAVES + 2), [0, 1]);
+        assert!(!world.learn_now);
     }
 
     #[test]

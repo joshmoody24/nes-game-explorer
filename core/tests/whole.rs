@@ -1,5 +1,5 @@
 //! Real runs of our own little game (tiny/), held to their files.
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs::OpenOptions;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -10,17 +10,19 @@ use explorer_core::counts::{Hoard, Kind};
 use explorer_core::dice::Dice;
 use explorer_core::dreams::{ask, bosses, due, Asked, Dream, Known, Learned, A_PIECE};
 use explorer_core::game::{enter, settings as new_settings};
-use explorer_core::listening::{beaten_at_end, WaitsEnd};
-use explorer_core::log::{Began, Id, Log, Packer, Reader, Record};
-use explorer_core::place::Point;
+use explorer_core::listening::{beaten_at_end, start_leads_on, WaitsEnd};
+use explorer_core::log::{Began, Id, Log, Packer, Reader, Record, SaveRecord};
+use explorer_core::place::{Camera, Place, Point, SCREEN};
 use explorer_core::play::FRAMES_PER_STEP;
 use explorer_core::player::{find, Player};
 use explorer_core::pool;
 use explorer_core::run::{begin, go_on, Limits, Settings, Told};
 use explorer_core::show::{self, Names};
 use explorer_core::starts::{self, Start};
+use explorer_core::world::Memories;
 
 // Where tiny/ keeps them
+const ROOM: usize = 770; // four across
 const X: usize = 771;
 const ENERGY: usize = 774;
 const BOOTS: usize = 777;
@@ -166,7 +168,8 @@ fn a_run_killed_anywhere_goes_on_as_it_was() {
         let live = go_on(&path, &game(), &limits(turn * 1_200_000, 4)).unwrap();
         let log = Reader::open(&path).unwrap();
         assert_eq!(Told::by(&log, &console).unwrap().world, live);
-        assert!(live.archive.len() > 1 && live.archive.len() <= 425);
+        let a_try = 50; // its own saves come after the trim
+        assert!(live.archive.len() > 1 && live.archive.len() <= 425 + a_try);
         // A kill leaves the file's beginning: cut it somewhere in its last tenth.
         let size = std::fs::metadata(&path).unwrap().len();
         let cut = size - dice.below(size / 10);
@@ -271,6 +274,33 @@ fn a_room_where_she_lost_can_still_be_where_the_game_ends() {
     assert!(!won(&fanfare, &mut waits_end) && waits_end.contains(&room), "a wait that passes by itself isn't waited out twice");
 }
 
+/// tiny's rooms are its true map: only this test knows them.
+#[test]
+fn the_map_is_the_games_own() {
+    let path = new_run("map");
+    let world = go_on(&path, &game(), &limits(5_000_000, 4)).unwrap();
+    let (log, mut console) = (Reader::open(&path).unwrap(), game().console().unwrap());
+    let mut packer = Packer::new(&log.began().unwrap().first).unwrap();
+    let mut rooms: HashMap<(Point, Point), usize> = HashMap::new();
+    for (id, save) in world.archive.saves() {
+        let state = packer.unpack(&log, &log.save(id).unwrap().state).unwrap();
+        let scroll = console.scroll(&state);
+        assert!((0..2).all(|k| (save.position[k] - scroll[k]) % SCREEN[k] == 0), "{:?} at scroll {scroll:?}", save.position);
+        console.load(&state).unwrap();
+        console.hold(0, 4 * FRAMES_PER_STEP);
+        let later = console.now().unwrap();
+        let slides = console.scroll(&later) != scroll || scroll.iter().zip(SCREEN).any(|(scroll, screen)| scroll % screen != 0);
+        if let Some(reckoned) = save.place.room().filter(|_| !slides && console.byte(&state, ENERGY) > 0) {
+            let room = i64::from(console.byte(&state, ROOM));
+            *rooms.entry(([room % 4, room / 4], reckoned)).or_default() += 1;
+        }
+    }
+    let wrong: Vec<_> = rooms.iter().filter(|((own, reckoned), _)| own != reckoned).collect();
+    assert!(wrong.is_empty(), "tiny's room and hers, saves: {wrong:?} of {rooms:?}");
+    assert!(rooms.len() >= 6);
+    std::fs::remove_file(path).unwrap();
+}
+
 #[test]
 fn a_long_death_that_start_ends_at_last_is_no_ending() {
     let mut console = game_of("TINY_SLOW_DEATH_ROM").console().unwrap();
@@ -282,6 +312,71 @@ fn a_long_death_that_start_ends_at_last_is_no_ending() {
     let (won, frames) = beaten_at_end(&mut console, &told.rules.patience, &dying, Some([0, 0]), Some(0), &mut WaitsEnd::default()).unwrap();
     assert!(!won);
     assert!(frames > 2048, "START didn't answer at once");
+}
+
+#[test]
+fn start_leads_on_from_a_game_over_and_not_from_play() {
+    let mut console = game().console().unwrap();
+    let told: Settings = serde_json::from_str(&settings()).unwrap();
+    let playing = enter(&mut console).unwrap();
+    let asked = |console: &mut Console, state: &[u8]| start_leads_on(console, &told.rules.patience, state).unwrap().0;
+    assert!(!asked(&mut console, &playing));
+    assert_eq!(console.now().unwrap(), playing, "put back");
+    console.load(&poked(&console, &playing, &[(ENERGY, 0)])).unwrap();
+    console.hold(0, 60 * FRAMES_PER_STEP);
+    let over = console.now().unwrap();
+    assert!(asked(&mut console, &over));
+}
+
+#[test]
+fn who_got_lost_is_read_from_the_file_as_it_was_told_and_never_kept() {
+    let path = new_run("lost");
+    let mut live = go_on(&path, &game(), &limits(500_000, 1)).unwrap();
+    let console = game().console().unwrap();
+    let kept: Vec<Id> = live.archive.saves().map(|(id, _)| id).collect();
+    let parent = kept[kept.len() - 1];
+    {
+        let (mut log, reader) = Log::open(&path, |reader| Ok((reader.replay(|_, _| Ok(()))?, reader.clone()))).unwrap();
+        let mut packer = Packer::new(&reader.began().unwrap().first).unwrap();
+        let start = reader.save(parent).unwrap();
+        let before = packer.unpack(&reader, &start.state).unwrap();
+        let now = poked(&console, &before, &[(BOOTS, console.byte(&before, BOOTS) ^ 1)]);
+        let state = packer.pack(&reader, reader.key(parent).unwrap(), &now).unwrap();
+        let record = Record::Save(SaveRecord { parent, place: Place::Lost, state, ..start });
+        let id = log.append(&record).unwrap();
+        log.flush().unwrap();
+        let tally = live.tally.clone();
+        live.take(id, record, Some(Memories { before: console.whole_memory(&before), now: console.whole_memory(&now) })).unwrap();
+        assert_ne!(live.tally, tally);
+    }
+    assert_eq!(live.archive.saves().map(|(id, _)| id).collect::<Vec<_>>(), kept);
+    assert_eq!(Told::by(&Reader::open(&path).unwrap(), &console).unwrap().world, live);
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn after_a_game_over_nobody_says_where_she_is() {
+    const WHERE_SHE_LOST: Point = [512, 480];
+    let mut console = game().console().unwrap();
+    let told: Settings = serde_json::from_str(&settings()).unwrap();
+    almost_home().iter().for_each(|&(buttons, frames)| console.hold(buttons, frames));
+    let lost = poked(&console, &console.now().unwrap(), &[(ENERGY, 0)]);
+    console.load(&lost).unwrap();
+    let mut camera = Camera::new(&told.rules.whereabouts, &console, &lost, WHERE_SHE_LOST);
+    let mut sure = Vec::new();
+    let mut waiting = lost.clone();
+    for step in 0..100 {
+        if step == 60 {
+            assert!(start_leads_on(&mut console, &told.rules.patience, &waiting).unwrap().0);
+            camera.lose();
+        }
+        console.hold(if step == 60 { START } else { 0 }, FRAMES_PER_STEP);
+        waiting = console.now().unwrap();
+        camera.step(&console, &waiting);
+        sure.push(camera.sure());
+    }
+    assert!(sure[0] && sure[60..].iter().all(|sure| !sure));
+    assert_ne!(console.byte(&console.now().unwrap(), ROOM), console.byte(&lost, ROOM), "she is elsewhere by then");
 }
 
 #[test]

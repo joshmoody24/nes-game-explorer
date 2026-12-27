@@ -130,7 +130,6 @@ fn sealed(path: &Path) -> Result<Vec<u8>> {
 struct Layout {
     /// The console's own ($0000-$07FF), then the cartridge's ($6000-$7FFF)
     memory: [Range<usize>; 2],
-    nametable: Range<usize>,
     picture_chip: Range<usize>,
 }
 
@@ -147,7 +146,7 @@ fn layout_of(state: &[u8]) -> Result<Layout> {
         let found = blocks.iter().find(|(name, range)| *name == tag.as_bytes() && range.end <= state.len());
         found.map(|(_, range)| range.clone()).with_context(|| format!("these saved states have no block {tag}"))
     };
-    Ok(Layout { memory: [block("LRAM")?, block("SRAM")?], nametable: block("NTAB")?, picture_chip: block("PPUR")? })
+    Ok(Layout { memory: [block("LRAM")?, block("SRAM")?], picture_chip: block("PPUR")? })
 }
 
 /// pieces: Console::memory_pieces, for whoever has no console at hand.
@@ -274,11 +273,6 @@ impl Console {
 
     pub fn state_size(&self) -> usize {
         self.state_size
-    }
-
-    /// The background's tiles (2 KB).
-    pub fn nametable<'a>(&self, state: &'a [u8]) -> &'a [u8] {
-        &state[self.layout.nametable.clone()]
     }
 
     /// The picture chip's scroll, x 0-511 and y 0-479, from its registers (nes.Layout.scroll).
