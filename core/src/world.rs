@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::archive::{Archive, Entrance, Save};
 use crate::counts::{learned, sure_entries, Entry, Held, Hoard, Pickups, Tally};
-use crate::dreams::{bosses, surely_more, Boss, Dream, Known};
+use crate::dreams::{bosses, surely_more, Boss, Dream, Known, Move};
 use crate::goals::{self, Ends};
 use crate::lend::{End, Lending, Thing};
 use crate::lines::{Id, Lines};
@@ -134,7 +134,7 @@ pub struct World {
     #[serde(serialize_with = "in_order")]
     pub gained: FxHashMap<(u32, u8), BTreeMap<Point, u64>>,
     #[serde(serialize_with = "in_order")]
-    named: FxHashMap<(Point, usize), Named>,
+    named: FxHashMap<(Point, Move), Named>,
     /// Every room a try came to, by the order first seen
     #[serde(serialize_with = "in_order")]
     pub rooms: FxHashMap<Point, u32>,
@@ -255,13 +255,13 @@ impl World {
         self.archive.forget_bosses(&self.bosses);
     }
 
-    fn is_refuted(&self, room: Point, byte: usize) -> bool {
-        self.named.get(&(room, byte)).is_some_and(|named| !named.is_health()) && !self.is_named_often(room, byte)
+    fn is_refuted(&self, room: Point, number: Move) -> bool {
+        self.named.get(&(room, number)).is_some_and(|named| !named.is_health()) && !self.is_named_often(room, number)
     }
 
     /// Of the dreams there since the first that named it at least half may well do: about so many name what heals and is hit.
-    fn is_named_often(&self, room: Point, byte: usize) -> bool {
-        let names: Vec<bool> = self.dreams.iter().filter(|dream| dream.room == room).map(|dream| dream.found.iter().any(|found| found.byte == byte)).skip_while(|names| !names).collect();
+    fn is_named_often(&self, room: Point, number: Move) -> bool {
+        let names: Vec<bool> = self.dreams.iter().filter(|dream| dream.room == room).map(|dream| dream.found.iter().any(|found| found.number == number)).skip_while(|names| !names).collect();
         let times = names.iter().filter(|names| **names).count() as u32;
         !surely_more(names.len() as u32 - times, times)
     }
@@ -270,7 +270,7 @@ impl World {
     pub fn standing_dreams(&self) -> Vec<Dream> {
         let mut dreams = self.dreams.clone();
         for dream in &mut dreams {
-            dream.found.retain(|found| !self.is_refuted(dream.room, found.byte));
+            dream.found.retain(|found| !self.is_refuted(dream.room, found.number));
         }
         dreams
     }
@@ -595,8 +595,8 @@ mod tests {
 
     #[test]
     fn a_byte_that_creeps_up_in_play_and_that_few_dreams_name_is_no_boss_any_more_and_its_saves_stay() {
-        const SLOT: usize = 2;
-        let found = |byte| crate::dreams::Found { byte, marks: vec![(1, 1, 1)], wins: 9, tries: 9 };
+        const SLOT: Move = Move::down(2);
+        let found = |number| crate::dreams::Found { number, marks: vec![(1, 1, 1)], wins: 9, tries: 9 };
         let dream = || vec![Dream { room: [0, 0], found: vec![found(SLOT)], frames: 100, ..Dream::default() }];
         let mut world = World::new(vec![0; 4], &[], 1000);
         world.dreamt(dream());

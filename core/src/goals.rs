@@ -484,7 +484,7 @@ mod tests {
         let entry = |byte, mask, kind| Entry { byte, mask, kind };
         let hoard = vec![entry(0, 1, Kind::Item), entry(0, 128, Kind::Item), entry(1, 2, Kind::Unsure), entry(2, 255, Kind::Proven)];
         world.archive.rehoard(Hoard(hoard), Vec::new());
-        world.bosses = vec![Boss { room: HIS_ROOM, health: 9, death: vec![(0, 1, 1)] }, Boss { room: HER_ROOM, health: 9, death: vec![(1, 2, 2)] }];
+        world.bosses = vec![Boss { room: HIS_ROOM, health: crate::dreams::Move::down(9), death: vec![(0, 1, 1)] }, Boss { room: HER_ROOM, health: crate::dreams::Move::down(9), death: vec![(1, 2, 2)] }];
         world.rooms = FxHashMap::from_iter([(START, 0), (STATUES, 1), (HIS_ROOM, 2), (HER_ROOM, 3)]);
         world.roads.tried(0, &Holding::default());
         [1, 2, 3].into_iter().for_each(|to| world.roads.came(0, &Holding::default(), To::Room(to)));

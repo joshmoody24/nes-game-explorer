@@ -200,7 +200,7 @@ impl Run {
         };
         let (held, held_awake) = (some_hold(&mut archive.with_sleepers()), some_hold(&mut archive.saves()));
         let supplies: Vec<u32> = archive.hoard.of(Kind::Proven).map(|k| archive.hoard.0[k].byte).collect();
-        let bosses: Vec<String> = bosses.iter().map(|boss| format!("{},{}:{}", boss.room[0], boss.room[1], boss.health)).collect();
+        let bosses: Vec<String> = bosses.iter().map(|boss| format!("{},{}: {}", boss.room[0], boss.room[1], boss.health)).collect();
         let choice = self.choice.lock().expect("a thread died");
         let goals = goals::told(&self.world, &choice.lost);
         let [lent, numbers, both] = spent(&self.world).map(|frames| frames as f64 / 1e6);

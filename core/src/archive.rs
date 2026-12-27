@@ -8,7 +8,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use serde::{Deserialize, Serialize};
 
 use crate::counts::{Entry, Held, Hoard, Kind};
-use crate::dreams::{furthest, outdated, Boss};
+use crate::dreams::{furthest, outdated, Boss, Level};
 use crate::keep::{contest, Visit};
 use crate::lines::Id;
 use crate::packed::{in_order, Packed};
@@ -60,7 +60,7 @@ impl Save {
         Save { place, visit: Visit { held, length }, parent, position, look, style, at: 0, tries: 0, found: 0, ground: Id(0), came_in: None, state }
     }
 
-    fn boss(&self) -> Option<(usize, u8)> {
+    fn boss(&self) -> Option<Level> {
         match self.place {
             Place::Scroll { health, .. } => health,
             Place::Beaten | Place::Lost => None,
@@ -471,7 +471,7 @@ mod tests {
     fn past_the_budget_the_first_who_won_what_a_boss_leaves_stays_however_worn() {
         let mut archive = Archive::new(2 * SPARED);
         archive.rehoard(hoard(0), Vec::new());
-        let boss = Boss { room: [0, 0], health: 7, death: vec![(0, 0, 1), (1, 1, 0)] };
+        let boss = Boss { room: [0, 0], health: crate::dreams::Move::down(7), death: vec![(0, 0, 1), (1, 1, 0)] };
         let worn = [(50, [1, 0, 0, 0, 0]), (60, [1, 0, 0, 0, 0]), (40, [0, 1, 0, 0, 0])];
         let fresh = std::iter::repeat_n((0, [0; 5]), 3 * SPARED);
         for (cell, (tries, held)) in (0..).zip(worn.into_iter().chain(fresh)) {
@@ -513,7 +513,7 @@ mod tests {
             with.rehoard(hoard(0), Vec::new());
             let mut without = with.clone();
             for (k, (cell, held, length, health, then)) in finds.into_iter().enumerate() {
-                let place = Place::Scroll { room: [cell / 2, 0], cell: [cell, 0], health: (health > 0).then_some((7, health)) };
+                let place = Place::Scroll { room: [cell / 2, 0], cell: [cell, 0], health: (health > 0).then_some((crate::dreams::Move::down(7), health)) };
                 let save = Save { place, visit: Visit { held, length }, parent: Id(k as u64 / 2), position: [0, 0], look: 0, style: Vec::new(), at: 0, tries: 9, found: 9, ground: Id(0), came_in: None, state: Packed::default() };
                 let step = |archive: &mut Archive| {
                     let kept = archive.offer(Id(k as u64 + 1), save.clone());

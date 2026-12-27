@@ -4,7 +4,7 @@ use anyhow::Context;
 use serde::{Deserialize, Serialize};
 
 use crate::console::Console;
-use crate::dreams::{level, Boss};
+use crate::dreams::{level, Boss, Level};
 use crate::player::Player;
 
 pub type Point = [i64; 2];
@@ -16,8 +16,8 @@ pub enum Place {
     Beaten,
     /// Nobody can say, since the game waited. Never kept, but what she holds there tells what lasts: a game over undoes what no item is
     Lost,
-    /// health: in a boss's room, the byte that holds his and how much is left
-    Scroll { room: Point, cell: Point, health: Option<(usize, u8)> },
+    /// health: in a room with a number worth moving on, that and how far it still is from its end
+    Scroll { room: Point, cell: Point, health: Option<Level> },
 }
 
 impl Place {

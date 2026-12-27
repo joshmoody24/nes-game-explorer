@@ -14,7 +14,7 @@ use explorer_core::console::{Console, Press, A, B, DOWN, LEFT, RIGHT, START, UP}
 use explorer_core::counts::{Entry as Listing, Hoard, Kind, Tally};
 use explorer_core::diary::{self, Entry};
 use explorer_core::dice::Dice;
-use explorer_core::dreams::{ask, bosses, least_dreamt, Asked, Boss, Dream, Known, Learned, Origin, A_PIECE};
+use explorer_core::dreams::{ask, bosses, least_dreamt, Asked, Boss, Dream, Known, Learned, Move, Origin, A_PIECE};
 use explorer_core::file::{self, Began, Stored};
 use explorer_core::game::{enter, settings as new_settings};
 use explorer_core::lend::{lend, End, Lending, Thing};
@@ -150,7 +150,7 @@ fn dreams_of_the_first_boss(standing: Option<u8>, killers: bool, both: bool) -> 
     };
     let (known, lasting, rules) = (&known, &[DEAD], &told.rules);
     let things = &[Thing { byte: AMMO, bits: 255, least: 12 }, Thing { byte: DEAD, bits: 1, least: 1 }];
-    let bosses = &[Boss { room: [1, 0], health: HEALTH, death: vec![(DEAD, 1, 1)] }];
+    let bosses = &[Boss { room: [1, 0], health: Move::down(HEALTH), death: vec![(DEAD, 1, 1)] }];
     std::thread::scope(|scope| {
         let askings: Vec<_> = (0..4).map(|seed| {
             let asked = Asked { room: [1, 0], origins: origins() };
@@ -186,9 +186,9 @@ fn a_boss_out_of_reach_is_named_and_no_other_byte_that_falls() {
     for (standing, killers, both, least) in [(Some(5), false, false, 3), (Some(3), false, false, 3), (None, true, false, 3), (Some(5), true, true, 2)] {
         let dreams = dreams_of_the_first_boss(standing, killers, both);
         assert!(dreams.iter().all(|dream| dream.frames <= A_PIECE));
-        let named: Vec<usize> = dreams.iter().flat_map(|dream| &dream.found).map(|found| found.byte).collect();
-        assert!(named.len() >= least && named.iter().all(|&byte| byte == HEALTH), "standing {standing:?}, killers {killers}, both {both}: {named:?}");
-        assert!(bosses(&dreams).iter().map(|boss| (boss.room, boss.health)).eq([([1, 0], HEALTH)]));
+        let named: Vec<Move> = dreams.iter().flat_map(|dream| &dream.found).map(|found| found.number).collect();
+        assert!(named.len() >= least && named.iter().all(|&number| number == Move::down(HEALTH)), "standing {standing:?}, killers {killers}, both {both}: {named:?}");
+        assert!(bosses(&dreams).iter().map(|boss| (boss.room, boss.health)).eq([([1, 0], Move::down(HEALTH))]));
     }
 }
 
@@ -236,7 +236,7 @@ fn a_door_that_takes_more_shots_than_she_has_is_named_by_its_hits() {
             let learned = Learned { known, lasting: &[], things: &[], bosses: &[] };
             if both { both::ask(console, rules, learned, rooms, asked, A_PIECE, seed) } else { ask(console, rules, learned, asked, A_PIECE, seed) }
         });
-        let tells = |dream: &&Dream| dream.found.iter().any(|found| found.byte == HITS && found.marks.contains(&(OPEN, 1, 1)));
+        let tells = |dream: &&Dream| dream.found.iter().any(|found| found.number == Move { byte: HITS, rises: true } && found.marks.contains(&(OPEN, 1, 1)));
         assert!(dreams.iter().filter(tells).count() > 1, "both {both}: {:?}", dreams.iter().map(|dream| &dream.found).collect::<Vec<_>>());
     }
 }
@@ -333,8 +333,8 @@ fn is_told_in_full(run: &Path, world: &World) {
         let (at, place, leg) = &at[&id];
         assert_eq!((*at, leg), (save.at, world.lines.leg(id).unwrap()), "save {}", id.0);
         // The diary tells where she was then. If a boss's name falls later, she stands there without his health.
-        let is_named = |room: &Point, byte: usize| world.bosses.iter().any(|boss| boss.room == *room && boss.health == byte);
-        let has_fallen = matches!(place, Place::Scroll { room, health: Some((byte, _)), .. } if !is_named(room, *byte));
+        let is_named = |room: &Point, number: Move| world.bosses.iter().any(|boss| boss.room == *room && boss.health == number);
+        let has_fallen = matches!(place, Place::Scroll { room, health: Some((number, _)), .. } if !is_named(room, *number));
         assert!(save.place == *place || has_fallen && save.place == place.without_health(), "save {} was told at {place:?} and stands at {:?}", id.0, save.place);
     }
     let ways: HashSet<String> = tries.iter().filter_map(|entry| if let Entry::Tried { way, .. } = entry { Some(format!("{way:?}")) } else { None }).collect();
@@ -646,12 +646,12 @@ fn a_false_health_named_first_does_not_hide_the_true_one() {
         Some(console.now().unwrap()).filter(|state| console.byte(state, ROOM) == 1 && console.byte(state, HEALTH) == 5)
     }).unwrap();
     let named = |health, death| Boss { room: HIS_ROOM, health, death: vec![death] };
-    let listed = Listed { bosses: vec![named(X, (BOOTS, 128, 128)), named(HEALTH, (778, 1, 1))], ..Default::default() };
-    let start = From { place: Place::Scroll { room: HIS_ROOM, cell: [16, 0], health: Some((X, 1)) }, position: [256, 0], style: None, length: 0, state: before_him };
+    let listed = Listed { bosses: vec![named(Move::down(X), (BOOTS, 128, 128)), named(Move::down(HEALTH), (778, 1, 1))], ..Default::default() };
+    let start = From { place: Place::Scroll { room: HIS_ROOM, cell: [16, 0], health: Some((Move::down(X), 1)) }, position: [256, 0], style: None, length: 0, state: before_him };
     let (mut experience, mut dice) = (Experience::new(&console), Dice::new(&[1]));
     let shown: Vec<BTreeSet<usize>> = (0..60).map(|_| {
         let tried = explore(&mut console, &told.rules, &mut experience, &listed, &start, &mut dice).unwrap();
-        tried.finds.iter().filter_map(|(place, _)| if let Place::Scroll { room: HIS_ROOM, health, .. } = place { health.map(|(byte, _)| byte) } else { None }).collect()
+        tried.finds.iter().filter_map(|(place, _)| if let Place::Scroll { room: HIS_ROOM, health, .. } = place { health.map(|(number, _)| number.byte) } else { None }).collect()
     }).collect();
     assert!(shown.iter().all(|bytes| bytes.len() <= 1), "a try goes by one: {shown:?}");
     let tries = |byte: usize| shown.iter().filter(|bytes| bytes.contains(&byte)).count();

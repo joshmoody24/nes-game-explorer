@@ -181,7 +181,7 @@ mod tests {
     use super::*;
     use crate::archive::Save;
     use crate::counts::{Entry, Hoard, Kind, Pickups, Tally};
-    use crate::dreams::{Dream, Found};
+    use crate::dreams::{Dream, Found, Move};
     use crate::lend::{End, Lending, Thing};
     use crate::packed::Packer;
     use crate::place::{Place, Point};
@@ -189,7 +189,7 @@ mod tests {
     use crate::supplies::Evidence;
     use crate::world::{Learnt, Memories, Tried};
 
-    const HEALTH: usize = 2;
+    const HEALTH: Move = Move::down(2);
 
     /// A run in which every kind of thing happened that a file tells of.
     fn stored() -> (Began, World) {
@@ -200,7 +200,7 @@ mod tests {
         tally.count(&[0; 4], &[1, 0, 0, 0], Some([5, 6]));
         let mut evidence = Evidence::default();
         evidence.add(1, &[[1, -2, 3, 0, 0, 0, 0, 4]], 14);
-        let dream = Dream { room: [0, 0], found: vec![Found { byte: HEALTH, marks: vec![(0, 1, 1)], wins: 9, tries: 9 }], frames: 56, ..Dream::default() };
+        let dream = Dream { room: [0, 0], found: vec![Found { number: HEALTH, marks: vec![(0, 1, 1)], wins: 9, tries: 9 }], frames: 56, ..Dream::default() };
         world.learnt(Learnt { tally, pickups: Pickups::new(&[3]), evidence: evidence.clone(), dreams: vec![dream.clone()], made: 58 });
         let mut save = |parent, room: i64, health: u8, held: Vec<u8>| {
             let place = Place::Scroll { room: [room, 0], cell: [room, 1], health: Some((HEALTH, health)) };

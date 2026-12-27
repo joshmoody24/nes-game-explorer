@@ -3,7 +3,7 @@ use explorer_core::archive::{Archive, Save};
 use explorer_core::choice::{weights, Choice};
 use explorer_core::counts::{Entry, Hoard, Kind};
 use explorer_core::dice::Dice;
-use explorer_core::dreams::Boss;
+use explorer_core::dreams::{Boss, Move};
 use explorer_core::keep::Visit;
 use explorer_core::lines::Id;
 use explorer_core::packed::Packed;
@@ -174,9 +174,9 @@ proptest! {
         for (k, ((place, held, length, _), health)) in offers.iter().zip(healths).enumerate() {
             let mut save = save(*place, held, *length, Id(0));
             let Place::Scroll { room, cell, .. } = save.place else { unreachable!() };
-            save.place = Place::Scroll { room, cell, health: health.map(|left| (7, left)) };
+            save.place = Place::Scroll { room, cell, health: health.map(|left| (Move::down(7), left)) };
             archive.offer(Id(k as u64 + 1), save);
-            archive.trim(&[Boss { room, health: 7, death: Vec::new() }], Id(0));
+            archive.trim(&[Boss { room, health: Move::down(7), death: Vec::new() }], Id(0));
         }
         let had: Vec<Save> = archive.saves().map(|(_, save)| save.clone()).collect();
         prop_assert!(archive.split_by_bosses() > 0 || had.iter().all(|save| save.place == save.place.without_health()));

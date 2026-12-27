@@ -6,6 +6,7 @@
 //! Only what was found leaves this module, never a state.
 #![forbid(unsafe_code)]
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
 use std::hash::{BuildHasher, Hash};
 
 use rustc_hash::{FxBuildHasher, FxHashMap, FxHashSet};
@@ -31,8 +32,56 @@ const OF_THE_PLACE: f64 = 0.5;
 pub type Mark = (usize, u8, u8);
 /// A bit of a byte that somebody won and kept.
 pub type Win = (usize, u8);
-/// A boss's health byte, and how much of it is left.
-pub type Level = (usize, u8);
+/// A byte and which way it goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(from = "Written", into = "(usize, bool)")]
+pub struct Move {
+    pub byte: usize,
+    pub rises: bool,
+}
+
+impl Move {
+    pub const fn down(byte: usize) -> Self {
+        Move { byte, rises: false }
+    }
+
+    /// How far a byte of this value is from the end of the way.
+    fn left(self, value: u8) -> u8 {
+        if self.rises { !value } else { value }
+    }
+}
+
+impl fmt::Display for Move {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        write!(f, "{} {}", self.byte, if self.rises { "up" } else { "down" })
+    }
+}
+
+/// Files from before numbers could rise hold the byte alone.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Written {
+    Falls(usize),
+    Goes(usize, bool),
+}
+
+impl From<Written> for Move {
+    fn from(written: Written) -> Self {
+        match written {
+            Written::Falls(byte) => Move::down(byte),
+            Written::Goes(byte, rises) => Move { byte, rises },
+        }
+    }
+}
+
+impl From<Move> for (usize, bool) {
+    fn from(Move { byte, rises }: Move) -> Self {
+        (byte, rises)
+    }
+}
+
+/// A number that is worth moving on, and how far it still is from its end.
+pub type Level = (Move, u8);
 
 /// Which bits of memory were the same in every save the run kept: one byte can hold the deaths of several bosses, and must go on counting after the first.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -105,10 +154,11 @@ pub struct Dream {
     pub seed: i64,
 }
 
-/// A byte that wins something if its move goes on.
+/// A number that wins something if its move goes on.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Found {
-    pub byte: usize,
+    #[serde(alias = "byte")]
+    pub number: Move,
     /// What every win left
     pub marks: Vec<Mark>,
     pub wins: u32,
@@ -200,14 +250,11 @@ impl Watched {
         let mut moved: BTreeMap<Move, Vec<usize>> = BTreeMap::new();
         for (step, pair) in self.states.windows(2).enumerate().filter(|(_, pair)| pair.iter().all(|(_, here)| *here)) {
             let [before, after] = [0, 1].map(|k| console.whole_memory(&pair[k].0));
-            (0..before.len()).filter(|&byte| before[byte] != after[byte]).for_each(|byte| moved.entry((byte, after[byte] > before[byte])).or_default().push(step));
+            (0..before.len()).filter(|&byte| before[byte] != after[byte]).for_each(|byte| moved.entry(Move { byte, rises: after[byte] > before[byte] }).or_default().push(step));
         }
         moved
     }
 }
-
-/// A byte, and whether it rises: what heals and what is hit are asked about by turns.
-type Move = (usize, bool);
 
 /// A step of a try.
 struct Step<'a> {
@@ -220,7 +267,7 @@ struct Step<'a> {
 /// The numbers asked about, and what came of it.
 #[derive(Default)]
 pub(crate) struct Moves {
-    pub named: BTreeMap<usize, Found>,
+    pub named: BTreeMap<Move, Found>,
     asked: FxHashMap<Move, u32>,
     /// In how many tries each came
     seen: FxHashMap<Move, u32>,
@@ -229,12 +276,12 @@ pub(crate) struct Moves {
 }
 
 impl Moves {
-    /// Asks about numbers that moved in the try, whoever was asked least first, of those the ones that seldom move, for the others will come again, until asking has cost as much as all else. Never about a supply: she has the most of it.
+    /// Asks about numbers that moved in the try, up and down by turns, whoever was asked least first, of those the ones that seldom move, for the others will come again, until asking has cost as much as all else. Never about a supply: she has the most of it.
     pub fn ask(&mut self, player: &mut Player, watched: &Watched, buttons: &[u16], things: &[Thing], dice: &mut Dice) -> Option<()> {
         let stack = player.console.stack(&watched.states[0].0);
         let is_supply = |byte: usize| things.iter().any(|thing| thing.is_amount() && thing.byte == byte);
         let mut moved: Vec<(Move, Vec<usize>)> = watched.moved(player.console).into_iter().collect();
-        moved.retain(|((byte, _), _)| !stack.contains(byte) && !is_supply(*byte) && !self.named.contains_key(byte));
+        moved.retain(|(way, _)| !stack.contains(&way.byte) && !is_supply(way.byte) && !self.named.contains_key(way));
         dice.shuffle(&mut moved);
         moved.iter().for_each(|(way, _)| *self.seen.entry(*way).or_default() += 1);
         moved.sort_by_key(|(way, _)| (self.asked.get(way).copied(), self.seen[way]));
@@ -245,8 +292,8 @@ impl Moves {
             let step = steps[dice.below(steps.len() as u64) as usize];
             let before = player.frames;
             *self.asked.entry(way).or_default() += 1;
-            if let Some(found) = player.goes_on(&Step { try_from: &watched.states[0].0, try_length: buttons.len() as u32, before: &watched.states[step].0, button: buttons[step] }, way.0, dice)? {
-                self.named.insert(way.0, found);
+            if let Some(found) = player.goes_on(&Step { try_from: &watched.states[0].0, try_length: buttons.len() as u32, before: &watched.states[step].0, button: buttons[step] }, way, dice)? {
+                self.named.insert(way, found);
             }
             self.spent += player.frames - before;
         }
@@ -336,7 +383,7 @@ impl<'a> Player<'a> {
         probe(self.console, patience, &here).expect("a copy plays").0 <= patience.frozen_diff
     }
 
-    pub fn poked(&self, state: &[u8], values: impl IntoIterator<Item = Level>) -> Vec<u8> {
+    pub fn poked(&self, state: &[u8], values: impl IntoIterator<Item = (usize, u8)>) -> Vec<u8> {
         let [own, cartridge] = self.console.memory_pieces();
         let mut copy = state.to_vec();
         for (byte, value) in values {
@@ -346,10 +393,10 @@ impl<'a> Player<'a> {
     }
 
     /// What comes of it if the step's move of this byte goes on and on: found if it surely leaves something for good that neither the step as it was nor the number by itself does.
-    fn goes_on(&mut self, step: &Step, byte: usize, dice: &mut Dice) -> Option<Option<Found>> {
+    fn goes_on(&mut self, step: &Step, way: Move, dice: &mut Dice) -> Option<Option<Found>> {
         let mut lost = 0;
-        for (number, then) in self.turns(step, byte)? {
-            match self.surely_won(step, (byte, number, then), dice)? {
+        for (number, then) in self.turns(step, way.byte)? {
+            match self.surely_won(step, (way, number, then), dice)? {
                 Ok(found) => return Some(Some(found)),
                 Err(losses) => lost += losses,
             }
@@ -385,7 +432,8 @@ impl<'a> Player<'a> {
     }
 
     /// Or how often it lost by the time it was not sure to win.
-    fn surely_won(&mut self, step: &Step, (byte, number, then): (usize, u8, u8), dice: &mut Dice) -> Option<Result<Found, u32>> {
+    fn surely_won(&mut self, step: &Step, (way, number, then): (Move, u8, u8), dice: &mut Dice) -> Option<Result<Found, u32>> {
+        let byte = way.byte;
         let after = self.after(step.before, step.button);
         let there = self.poked(step.before, [(byte, number)]);
         let (moved_there, only_there) = (self.after(&there, step.button), self.poked(&after, [(byte, then)]));
@@ -408,7 +456,7 @@ impl<'a> Player<'a> {
                 return Some(Err(losses));
             }
         }
-        Some(Ok(Found { byte, marks: always.unwrap_or_default(), wins, tries: wins + losses }))
+        Some(Ok(Found { number: way, marks: always.unwrap_or_default(), wins, tries: wins + losses }))
     }
 
     /// Whether the byte goes from the same number to the same though nothing is pressed from where the try began on: then it is a clock.
@@ -483,8 +531,7 @@ pub fn lacks(marks: &[Mark], memory: impl Fn(usize) -> u8) -> bool {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Boss {
     pub room: Point,
-    /// The byte
-    pub health: usize,
+    pub health: Move,
     pub death: Vec<Mark>,
 }
 
@@ -492,15 +539,15 @@ pub struct Boss {
 /// same the first stands for all.
 pub fn bosses(dreams: &[Dream]) -> Vec<Boss> {
     let rooms = rooms_by_mark(dreams);
-    let mut leaves: Vec<((Point, usize), BTreeSet<Mark>)> = Vec::new();
+    let mut leaves: Vec<((Point, Move), BTreeSet<Mark>)> = Vec::new();
     for dream in dreams {
         let mut found: Vec<&Found> = dream.found.iter().collect();
-        found.sort_by_key(|found| (found.tries, found.byte));
+        found.sort_by_key(|found| (found.tries, found.number));
         for found in found {
             let its: BTreeSet<Mark> = found.marks.iter().copied().filter(|mark| rooms[mark].contains(&dream.room)).collect();
-            match leaves.iter_mut().find(|(who, _)| *who == (dream.room, found.byte)) {
+            match leaves.iter_mut().find(|(who, _)| *who == (dream.room, found.number)) {
                 Some((_, marks)) => marks.extend(its),
-                None if !its.is_empty() => leaves.push(((dream.room, found.byte), its)),
+                None if !its.is_empty() => leaves.push(((dream.room, found.number), its)),
                 None => {}
             }
         }
@@ -533,11 +580,11 @@ fn rooms_by_mark(dreams: &[Dream]) -> FxHashMap<Mark, BTreeSet<Point>> {
     askings.into_iter().map(|(mark, askings)| (mark, askings.keys().copied().filter(|room| is_of(room, &askings)).collect())).collect()
 }
 
-/// In a room of bosses, the health left of the first who lives for the save with this memory. One at most: a place for each pair of two healths would be
+/// In a room of bosses, how far it is to the end of the first who lives for the save with this memory. One at most: a place for each pair of two healths would be
 /// thousands. So each try draws who is first (play.rs).
 pub fn level(bosses: &[Boss], room: Point, memory: &[u8]) -> Option<Level> {
     let boss = bosses.iter().find(|boss| boss.room == room && lacks(&boss.death, |byte| memory[byte]))?;
-    Some((boss.health, memory[boss.health]))
+    Some((boss.health, boss.health.left(memory[boss.health.byte])))
 }
 
 /// Whether a save's level is by a byte that is no boss's health in its room any more: else what a false name kept would stay for good. A byte that only lost
@@ -546,8 +593,8 @@ pub fn outdated(bosses: &[Boss], room: Point, level: Option<Level>) -> bool {
     level.is_some_and(|(byte, _)| !bosses.iter().any(|boss| (boss.room, boss.health) == (room, byte)))
 }
 
-/// The saves furthest along with each of bosses, most in all: half of each one's share to those that won what he leaves, half to those against whom he has
-/// little health, as many for each amount from the least up. For games keep a health in a slot: the least may be another monster's, or his before he is
+/// The saves furthest along with each of bosses, most in all: half of each one's share to those that won what he leaves, half to those nearest his end,
+/// as many for each distance from the least up. For games keep a health in a slot: the least may be another monster's, or his before he is
 /// there. saves: the most productive first, with where they are kept.
 pub fn furthest<Id: Copy + Eq + Hash, Won: Fn(Id) -> bool>(bosses: &[Boss], saves: &[(Id, Point, Option<Level>)], won: impl Fn(&Boss) -> Won, most: usize) -> FxHashSet<Id> {
     let share = most / (2 * bosses.len()).max(1);
@@ -574,14 +621,14 @@ mod tests {
     const HERE: Point = [1, 0];
     const BESIDE: Point = [1, 1];
     const FAR: Point = [5, 5];
-    const HEALTH: usize = 7;
-    const OTHER: usize = 8;
+    const HEALTH: Move = Move::down(7);
+    const OTHER: Move = Move::down(8);
     const FLAGS: usize = 9;
     const KRAID: Mark = (FLAGS, 1, 1);
     const RIDLEY: Mark = (FLAGS, 2, 2);
 
-    fn dream(room: Point, byte: usize, mark: Mark) -> Dream {
-        Dream { room, found: vec![Found { byte, marks: vec![mark], wins: 7, tries: 40 }], ..Dream::default() }
+    fn dream(room: Point, number: Move, mark: Mark) -> Dream {
+        Dream { room, found: vec![Found { number, marks: vec![mark], wins: 7, tries: 40 }], ..Dream::default() }
     }
 
     fn rooms(bosses: &[Boss]) -> Vec<Point> {
@@ -655,6 +702,24 @@ mod tests {
         let order = |before: &[Dream]| least_dreamt(vec![HERE, FAR, BESIDE], before, &played);
         assert_eq!(order(&[]), [HERE, BESIDE, FAR]);
         assert_eq!(order(&[dreamt(HERE, 5), dreamt(BESIDE, 3), dreamt(BESIDE, 3)]), [FAR, HERE, BESIDE]);
+    }
+
+    #[test]
+    fn a_number_that_rises_is_further_along_the_higher_it_is() {
+        let hits = Move { byte: 7, rises: true };
+        let named = bosses(&[dream(HERE, hits, KRAID)]);
+        let at = |value| level(&named, HERE, &[0, 0, 0, 0, 0, 0, 0, value, 0, 0]);
+        let saves: Vec<_> = (0..=9).map(|value| (value, HERE, at(value))).collect();
+        assert_eq!(furthest(&named, &saves, |_| |_| false, 6), FxHashSet::from_iter([9, 8, 7]));
+        assert_eq!(at(255), Some((hits, 0)));
+    }
+
+    #[test]
+    fn a_byte_alone_in_an_old_file_falls_and_a_number_keeps_its_way() {
+        let read = |bytes: Vec<u8>| rmp_serde::from_slice::<Level>(&bytes).unwrap();
+        let rising = (Move { byte: 1035, rises: true }, 7u8);
+        assert_eq!(read(rmp_serde::to_vec_named(&(1035usize, 7u8)).unwrap()), (Move::down(1035), 7));
+        assert_eq!(read(rmp_serde::to_vec_named(&rising).unwrap()), rising);
     }
 
     #[test]
