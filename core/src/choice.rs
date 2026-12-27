@@ -4,7 +4,7 @@ use rustc_hash::FxHashMap;
 
 use crate::archive::{Archive, Save};
 use crate::dice::Dice;
-use crate::goals::{parties, Aim, Party};
+use crate::goals::{parties, Aim, Goer, Party};
 use crate::lend::Thing;
 use crate::log::Id;
 use crate::place::Point;
@@ -26,18 +26,23 @@ pub struct Choice {
 /// Who goes toward an end, by what they lack; each such crowd is drawn as often as another
 struct Toward {
     end: Point,
-    crowds: Vec<(Vec<Thing>, Drawn<(Id, u64)>)>,
+    crowds: Vec<Crowd>,
+}
+
+struct Crowd {
+    lacks: Vec<Thing>,
+    saves: Drawn<Goer>,
 }
 
 impl Toward {
     fn of((end, parties): (Point, Vec<Party>)) -> Self {
-        Toward { end, crowds: parties.into_iter().map(|party| (party.lacks, Drawn::of(party.saves.into_iter()))).collect() }
+        Toward { end, crowds: parties.into_iter().map(|party| Crowd { lacks: party.lacks, saves: Drawn::of(party.saves.into_iter()) }).collect() }
     }
 
-    fn pick(&self, dice: &mut Dice) -> (Id, Aim) {
-        let (lacks, saves) = one_of(&self.crowds, dice);
-        let (id, price) = saves.pick(dice);
-        (id, Aim { end: self.end, lacks: lacks.clone(), price })
+    fn pick(&self, dice: &mut Dice) -> (Goer, Aim) {
+        let crowd = one_of(&self.crowds, dice);
+        let goer = crowd.saves.pick(dice);
+        (goer, Aim { end: self.end, lacks: crowd.lacks.clone(), price: goer.price, beyond: goer.beyond })
     }
 }
 
@@ -73,9 +78,10 @@ impl Choice {
             }
             self.left -= 1;
             if !self.toward.is_empty() && dice.chance(TOWARD_GOALS) {
-                let (id, aim) = one_of(&self.toward, dice).pick(dice);
-                if archive.find(id).is_some() {
-                    return (id, Some(aim));
+                let (goer, aim) = one_of(&self.toward, dice).pick(dice);
+                // Tries since who goes was found count at once: else one save that stands alone at its price is sent over and over.
+                if archive.find(goer.id).is_some_and(|save| dice.chance(rarely_tried(save.tries) as f64 / rarely_tried(goer.tries) as f64)) {
+                    return (goer.id, Some(aim));
                 }
                 continue;
             }
@@ -167,7 +173,16 @@ mod tests {
     fn who_goes_toward_a_goal_knows_its_end_and_the_price() {
         let (world, mut choice, mut dice) = (world(true), Choice::default(), Dice::new(&[1]));
         let aims: Vec<Aim> = (0..99).filter_map(|_| choice.pick(&world, &mut dice).1).collect();
-        assert!(!aims.is_empty() && aims.iter().all(|aim| *aim == Aim { end: [2, 0], lacks: Vec::new(), price: 2 }), "one try to come through, one to win");
+        assert!(!aims.is_empty() && aims.iter().all(|aim| *aim == Aim { end: [2, 0], lacks: Vec::new(), price: 2, beyond: 0 }), "one try to come through, one to win");
+    }
+
+    #[test]
+    fn who_was_tried_since_goes_less_often_at_once() {
+        let (mut world, mut choice, mut dice) = (world(true), Choice::default(), Dice::new(&[1]));
+        let mut turns = |world: &World| (0..4000).map(|_| choice.pick(world, &mut dice)).filter(|(id, aim)| aim.is_some() && *id == Id(2)).count() as f64;
+        let before = turns(&world);
+        (0..99).for_each(|_| world.archive.tried(Id(2), None, 1));
+        assert!((0.05..0.2).contains(&(turns(&world) / before)), "a tenth as often, by the root of a hundred");
     }
 
     #[test]

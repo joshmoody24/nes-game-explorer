@@ -30,7 +30,7 @@ All in `core/src/`. Each file's head says what it is for.
 | `counts.rs`, `supplies.rs` | which bytes are items, which are supplies worth holding | choice |
 | `dreams.rs` | which byte of a room, set low, lets somebody win: a boss's health | the run; only answers leave it, never a state |
 | `lend.rs` | which rooms nobody stood in copies of a room's saves come to when they hold more, going on from where they left a new lasting mark, and what those very buttons took; and, a doubted thing left out by turns, what comes without it | the run; only answers leave it, never a state |
-| `goals.rs` | which such rooms are sure ends, what they take (not what new buttons do without half as well), which rooms to ask next; who holds all it takes goes there, who lacks something where it is gained; near and far get equal turns | how a thing is lent |
+| `goals.rs` | which such rooms are sure ends, what they take (not what new buttons do without half as well), which rooms to ask next; who holds all it takes goes there, who lacks something where it is gained; every doubling of the way beyond the nearest gets equal turns | how a thing is lent |
 | `roads.rs` | how many tries one room lies from another, or from winning something, by what she holds of items, kills and the supplies that sure ends take: whoever held no more and came through shows that she can, whoever held no less and failed counts against her; begun at what it cost everybody | why anybody wants to go there |
 | `world.rs` | what a run knows, and when a boss's name falls because play says otherwise. Taken in record by record: a live run and one read from its file use the same function | threads |
 | `run.rs`, `pool.rs` | the order of all this, and the threads that do it | |
