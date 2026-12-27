@@ -4,6 +4,7 @@
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
+use crate::archive::Archive;
 use crate::choice::{cumulative, rarely_tried};
 use crate::dice::Dice;
 use crate::goals::Goer;
@@ -22,7 +23,7 @@ impl Front {
         let mut crowd: Vec<&Goer> = crowd.collect();
         crowd.sort_by_key(|goer| goer.price);
         let mut front = Front::default();
-        crowd.into_iter().for_each(|goer| front.join(*goer));
+        crowd.into_iter().for_each(|goer| front.add(*goer));
         front
     }
 
@@ -34,8 +35,14 @@ impl Front {
         self.goers.is_empty()
     }
 
+    /// A save made since. Those she bettered go at once: they would take her spot's turns until each is drawn.
+    pub fn join(&mut self, goer: Goer, archive: &Archive) {
+        self.goers.retain(|other| other.place != goer.place || archive.find(other.id).is_some());
+        self.add(goer);
+    }
+
     /// The nearest room counts first, then the steps inside it.
-    pub fn join(&mut self, goer: Goer) {
+    fn add(&mut self, goer: Goer) {
         let is_mate = |other: &Goer| other.place.room() == goer.place.room();
         let mate = self.goers.iter().find(|other| is_mate(other));
         let nearer = match mate {
@@ -102,7 +109,7 @@ mod tests {
     #[test]
     fn who_comes_nearer_takes_the_turns_and_who_is_as_near_shares_them() {
         let mut front = Front::of([goer(2, 2, 12, 2), goer(3, 2, 5, 3)].iter());
-        let mut joined = |goer| { front.join(goer); ids(&front) };
+        let mut joined = |goer| { front.add(goer); ids(&front) };
         assert_eq!(joined(goer(4, 1, 9, 1)), [2], "a room dearer than its cheapest");
         assert_eq!(joined(goer(5, 2, 5, 2)), [2, 5]);
         assert_eq!(joined(goer(6, 2, 5, 3)), [2, 5]);

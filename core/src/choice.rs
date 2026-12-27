@@ -77,7 +77,7 @@ impl Crowd {
     fn join(&mut self, world: &World, id: Id, save: &Save) {
         let room = save.place.room().and_then(|room| world.rooms.get(&room));
         if let Some(&price) = room.and_then(|room| self.far.get(room)) {
-            self.front.join(Goer::of(id, save, price, &self.steps));
+            self.front.join(Goer::of(id, save, price, &self.steps), &world.archive);
         }
     }
 
@@ -99,7 +99,7 @@ impl Toward {
         self.crowds.is_empty() && self.next_door.is_empty()
     }
 
-    /// A save made since goes on at once where she would if who goes were found anew, whoever's try left her.
+    /// A save made since goes on at once with those who lack the same, and with those next door if she stands there, whoever's try left her.
     fn join(&mut self, world: &World, id: Id) {
         let Some(save) = world.archive.find(id) else { return };
         let lacks = lacks(&self.takes, &holds(&self.takes, &world.archive.hoard, &save.visit.held));
@@ -110,7 +110,7 @@ impl Toward {
     fn join_next_door(&mut self, world: &World, id: Id, save: &Save) {
         if let Some((room, price)) = save.place.room().and_then(|room| Some((room, *self.doors.get(&room)?))) {
             let holds = holds(&self.takes, &world.archive.hoard, &save.visit.held);
-            self.next_door.entry((room, holds)).or_default().join(Goer::of(id, save, price, &Steps::default()));
+            self.next_door.entry((room, holds)).or_default().join(Goer::of(id, save, price, &Steps::default()), &world.archive);
         }
     }
 
@@ -181,12 +181,14 @@ impl Choice {
                 (world.archive.newest(), lost, going.into_iter().map(|going| Toward::of(&world, going)).filter(|toward| !toward.is_empty()).collect())
             }));
         }
-        if let Some(found) = self.finding.take_if(|finding| self.threads == 1 || finding.is_finished()) {
+        let answer = self.finding.take_if(|finding| self.threads == 1 || finding.is_finished());
+        let has_waited = is_due || answer.is_some();
+        if let Some(found) = answer {
             let newest;
             (newest, self.lost, self.toward) = found.join().expect("finding who goes failed");
             world.archive.since(newest).for_each(|id| self.found(world, id));
         }
-        self.took += if is_due { began.elapsed() } else { Duration::ZERO };
+        self.took += if has_waited { began.elapsed() } else { Duration::ZERO };
     }
 
     /// And what for, if toward a goal.
@@ -419,6 +421,19 @@ mod tests {
         let mut dice = Dice::new(&[1]);
         (0..99).for_each(|_| { choice.pick(&world, &mut dice); });
         assert_eq!(fronts(&choice), [[6]], "a better save has her place in front");
+    }
+
+    /// Undrawn betweentimes, as many are in a long run between two findings of who goes.
+    #[test]
+    fn a_spot_bettered_again_and_again_keeps_its_turns() {
+        let mut world = world(true);
+        let mut choice = choice(&world);
+        for id in 3..103 {
+            let better = next_door(&world, id, [1, 2, id as u8]);
+            found(&mut world, &mut choice, id, Save { place: Place::Scroll { room: [1, 0], cell: [0, 0], health: None }, ..better });
+        }
+        assert_eq!((fronts(&choice), world.archive.find(Id(101)).is_none()), (vec![vec![102]], true));
+        assert_eq!(choice.toward[0].next_door.values().flat_map(Front::ids).collect::<Vec<_>>(), [Id(102)]);
     }
 
     #[test]
