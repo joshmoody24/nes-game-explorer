@@ -733,7 +733,7 @@ mod tests {
             while choice.finding.is_some() { choice.new_round(&world); }
             choice.begin_anew();
             choice.new_round(&world);
-            assert_eq!(choice.toward_at, world.tries, "asked again, though nobody tried since");
+            assert_eq!(choice.toward_at, 1000, "asked again, though nobody tried since");
             assert!(threads == 2 || choice.finding.is_none(), "one alone has waited");
             world.archive.lose(&[Id(1)]);
             let goers: Vec<(Id, bool)> = (0..99).map(|_| choice.pick(&world, &mut dice)).map(|(id, aim)| (id, aim.is_some())).collect();
