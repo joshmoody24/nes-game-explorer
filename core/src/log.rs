@@ -117,7 +117,7 @@ pub struct Began {
 
 /// Raised with every change to what the records hold or mean (a test below holds what they hold): a program goes on only with files it would have written.
 /// So Began stays the first kind of Record, and its format the first thing in it.
-pub const FORMAT: u32 = 19;
+pub const FORMAT: u32 = 20;
 
 fn unpacked(bytes: &[u8]) -> Result<Record> {
     if let Ok(((0, format), _)) = postcard::take_from_bytes::<(u32, u32)>(bytes) {
@@ -363,6 +363,7 @@ mod tests {
     use crate::counts::{Entry, Kind};
     use crate::dreams::Found;
     use crate::lend::{End, Thing};
+    use crate::goals::Equal;
 
     #[test]
     fn records_hold_what_this_format_says() {
@@ -379,7 +380,7 @@ mod tests {
             save(Place::Beaten, None),
             save(Place::Scroll { room: [19, 20], cell: [21, 22], health: Some((23, 24)) }, Some(Id(25))),
             Record::Tried(Tried {
-                start: Id(26), held: vec![67], aim: Some(Aim { end: [79, 80], lacks: vec![Thing { byte: 81, bits: 82, least: 83 }], price: 84, beyond: 85 }), frames: 27, acquired: vec![(32, 33)], in_play: vec![34],
+                start: Id(26), held: vec![67], aim: Some(Aim { end: [79, 80], lacks: vec![Thing { byte: 81, bits: 82, least: 83 }], price: 84, beyond: 85, equal: Equal::Distances }), frames: 27, acquired: vec![(32, 33)], in_play: vec![34],
                 new_rooms: vec![[35, 36]], came: vec![Arrival { room: 37, levels: vec![38, 39] }],
             }),
             Record::Hoard { hoard: Hoard((40..).zip(kinds).map(|(byte, kind)| Entry { byte, mask: 44, kind }).collect()), held: Some(vec![vec![45, 46]]), evidence: evidence.clone() },

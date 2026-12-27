@@ -4,7 +4,7 @@ use rustc_hash::FxHashMap;
 
 use crate::archive::{Archive, Save};
 use crate::dice::Dice;
-use crate::goals::{parties, Aim, Goer, Party};
+use crate::goals::{parties, Aim, Equal, Goer, Party};
 use crate::lend::Thing;
 use crate::log::Id;
 use crate::place::Point;
@@ -31,18 +31,19 @@ struct Toward {
 
 struct Crowd {
     lacks: Vec<Thing>,
-    saves: Drawn<Goer>,
+    turns: [(Equal, Drawn<Goer>); 2],
 }
 
 impl Toward {
     fn of((end, parties): (Point, Vec<Party>)) -> Self {
-        Toward { end, crowds: parties.into_iter().map(|party| Crowd { lacks: party.lacks, saves: Drawn::of(party.saves.into_iter()) }).collect() }
+        Toward { end, crowds: parties.into_iter().map(|party| Crowd { lacks: party.lacks, turns: party.turns.map(|(equal, saves)| (equal, Drawn::of(saves.into_iter()))) }).collect() }
     }
 
     fn pick(&self, dice: &mut Dice) -> (Goer, Aim) {
         let crowd = one_of(&self.crowds, dice);
-        let goer = crowd.saves.pick(dice);
-        (goer, Aim { end: self.end, lacks: crowd.lacks.clone(), price: goer.price, beyond: goer.beyond })
+        let (equal, saves) = one_of(&crowd.turns, dice);
+        let goer = saves.pick(dice);
+        (goer, Aim { end: self.end, lacks: crowd.lacks.clone(), price: goer.price, beyond: goer.beyond, equal: *equal })
     }
 }
 
@@ -173,7 +174,8 @@ mod tests {
     fn who_goes_toward_a_goal_knows_its_end_and_the_price() {
         let (world, mut choice, mut dice) = (world(true), Choice::default(), Dice::new(&[1]));
         let aims: Vec<Aim> = (0..99).filter_map(|_| choice.pick(&world, &mut dice).1).collect();
-        assert!(!aims.is_empty() && aims.iter().all(|aim| *aim == Aim { end: [2, 0], lacks: Vec::new(), price: 2, beyond: 0 }), "one try to come through, one to win");
+        assert!(aims.iter().all(|aim| *aim == Aim { end: [2, 0], lacks: Vec::new(), price: 2, beyond: 0, equal: aim.equal }), "one try to come through, one to win");
+        assert!(Equal::ALL.iter().all(|equal| aims.iter().any(|aim| aim.equal == *equal)));
     }
 
     #[test]

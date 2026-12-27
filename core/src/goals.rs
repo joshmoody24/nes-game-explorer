@@ -250,11 +250,26 @@ pub struct Aim {
     pub price: u64,
     /// Of them, how many more than the nearest of those who lack the same
     pub beyond: u64,
+    pub equal: Equal,
 }
 
-/// Two rings away is four times as far beyond the nearest.
-pub fn ring(beyond: u64) -> u32 {
-    beyond.max(1).ilog2()
+/// What has equal turns among those who go. Which finds more isn't known, so dice pick one for each try and the run's file tells.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Equal {
+    /// Ever wider rings around the nearest: the nearer, the more turns for each distance
+    Doublings,
+    Distances,
+}
+
+impl Equal {
+    pub const ALL: [Equal; 2] = [Equal::Doublings, Equal::Distances];
+
+    fn part(self, beyond: u64) -> u64 {
+        match self {
+            Equal::Doublings => beyond.max(1).ilog2().into(),
+            Equal::Distances => beyond,
+        }
+    }
 }
 
 /// A save that goes: as in its Aim, and how often it was tried when that was found.
@@ -266,10 +281,10 @@ pub struct Goer {
     pub tries: u64,
 }
 
-/// A crowd, with each save's part of its turns.
+/// A crowd, with each save's part of its turns, by what is equal.
 pub struct Party {
     pub lacks: Vec<Thing>,
-    pub saves: Vec<(Goer, u64)>,
+    pub turns: [(Equal, Vec<(Goer, u64)>); 2],
 }
 
 /// Who goes toward each end. weight: any save's.
@@ -281,20 +296,21 @@ pub fn parties(world: &World, weight: &dyn Fn(&Save) -> u64) -> Vec<(Point, Vec<
             let save = world.archive.find(id).expect("of the archive");
             (Goer { id, price, beyond: price - least, tries: save.tries }, weight(save))
         };
-        Party { lacks: lacks.into_iter().collect(), saves: by_ring(crowd.saves.into_iter().map(weighed).collect()) }
+        let saves: Vec<(Goer, u64)> = crowd.saves.into_iter().map(weighed).collect();
+        Party { lacks: lacks.into_iter().collect(), turns: Equal::ALL.map(|equal| (equal, turns(equal, &saves))) }
     };
     sure_ends(world).map(|(room, end)| {
         (room, crowds(world, end, &mut ways).into_iter().filter(|(_, crowd)| !crowd.saves.is_empty()).map(party).collect::<Vec<_>>())
     }).filter(|(_, parties)| !parties.is_empty()).collect()
 }
 
-/// Every ring around the nearest has an equal part of the crowd's turns. Not around the end: the last step may cost all of them so much that no walk shows beside it.
+/// Equal by what a save is beyond the nearest, not by the whole price: the last step may cost all of them so much that no walk shows beside it.
 /// And not all for the nearest: a price is a guess, lowest where nobody like her has tried yet.
-fn by_ring(saves: Vec<(Goer, u64)>) -> Vec<(Goer, u64)> {
-    let mut weights: BTreeMap<u32, u64> = BTreeMap::new();
-    saves.iter().for_each(|(goer, weight)| *weights.entry(ring(goer.beyond)).or_default() += weight);
+fn turns(equal: Equal, saves: &[(Goer, u64)]) -> Vec<(Goer, u64)> {
+    let mut weights: BTreeMap<u64, u64> = BTreeMap::new();
+    saves.iter().for_each(|(goer, weight)| *weights.entry(equal.part(goer.beyond)).or_default() += weight);
     let part = (1u64 << 40) as f64 / weights.len() as f64;
-    saves.into_iter().map(|(goer, weight)| (goer, ((part * weight as f64 / weights[&ring(goer.beyond)] as f64) as u64).max(1))).collect()
+    saves.iter().map(|&(goer, weight)| (goer, ((part * weight as f64 / weights[&equal.part(goer.beyond)] as f64) as u64).max(1))).collect()
 }
 
 #[cfg(test)]
@@ -469,13 +485,14 @@ mod tests {
     }
 
     #[test]
-    fn every_ring_has_an_equal_part_of_its_crowds_turns() {
-        let of = |saves: &[(u64, u64)]| {
-            let saves = saves.iter().map(|&(beyond, weight)| (Goer { id: Id(1), price: 9, beyond, tries: 0 }, weight)).collect();
-            by_ring(saves).into_iter().map(|(_, turns)| turns as f64 / (1u64 << 40) as f64).collect::<Vec<_>>()
+    fn every_doubling_or_every_distance_has_an_equal_part_of_its_crowds_turns() {
+        let of = |equal, saves: &[(u64, u64)]| {
+            let saves: Vec<_> = saves.iter().map(|&(beyond, weight)| (Goer { id: Id(1), price: 9, beyond, tries: 0 }, weight)).collect();
+            turns(equal, &saves).into_iter().map(|(_, turns)| turns as f64 / (1u64 << 40) as f64).collect::<Vec<_>>()
         };
         let is = |turns: Vec<f64>, right: &[f64]| turns.len() == right.len() && turns.iter().zip(right).all(|(turns, right)| (turns - right).abs() < 1e-6);
-        assert!(is(of(&[(3, 5), (4, 100), (7, 300)]), &[0.5, 0.125, 0.375]));
-        assert!(is(of(&[(0, 1), (1, 3)]), &[0.25, 0.75]));
+        assert!(is(of(Equal::Doublings, &[(3, 5), (4, 100), (7, 300)]), &[0.5, 0.125, 0.375]));
+        assert!(is(of(Equal::Doublings, &[(0, 1), (1, 3)]), &[0.25, 0.75]));
+        assert!(is(of(Equal::Distances, &[(0, 5), (7, 100), (7, 300), (900, 1)]), &[1.0 / 3.0, 1.0 / 12.0, 0.25, 1.0 / 3.0]));
     }
 }
