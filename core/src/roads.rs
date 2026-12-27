@@ -16,8 +16,10 @@ impl Holding {
         Holding(held.into_iter().filter(|&(_, much)| much > 0).collect())
     }
 
-    pub fn without(&self, bytes: &BTreeSet<usize>) -> Self {
-        Holding(self.0.iter().filter(|((byte, _), _)| !bytes.contains(byte)).map(|(&thing, &much)| (thing, much)).collect())
+    /// Of each of these amounts only whether it is enough; none counts if none is.
+    fn seen_by(&self, enough: &Enough) -> Self {
+        let seen = |thing: (usize, u8), much: u8| enough.get(&thing).map_or(much, |least| least.filter(|least| *least <= much).unwrap_or(0));
+        Holding::new(self.0.iter().map(|(&thing, &much)| (thing, seen(thing, much))))
     }
 
     fn is_within(&self, other: &Holding) -> bool {
@@ -77,10 +79,10 @@ impl Roads {
         })
     }
 
-    /// The same tries as if nobody had looked at these bytes.
-    pub fn without(&self, bytes: &BTreeSet<usize>) -> Roads {
+    /// The same tries as if nobody had looked closer.
+    fn seen_by(&self, enough: &Enough) -> Roads {
         let mut roads = Roads::default();
-        let numbers: Vec<usize> = self.holdings.iter().map(|held| roads.number(&held.without(bytes))).collect();
+        let numbers: Vec<usize> = self.holdings.iter().map(|held| roads.number(&held.seen_by(enough))).collect();
         let together = |counts: &Counts| counts.iter().fold(Counts::default(), |mut sums, (&its, times)| { *sums.entry(numbers[its]).or_default() += times; sums });
         roads.rooms = self.rooms.iter().map(|(&from, exits)| {
             (from, Exits { tries: together(&exits.tries), came: exits.came.iter().map(|(&to, counts)| (to, together(counts))).collect() })
@@ -90,20 +92,24 @@ impl Roads {
 
     /// For each room with a way, how many tries she is away from one of these last steps being done.
     pub fn tries_to(&self, last: &LastSteps, held: &Holding) -> Far {
+        self.tries_by(&Rows::of(&self.holdings), last, held)
+    }
+
+    fn tries_by(&self, rows: &Rows, last: &LastSteps, held: &Holding) -> Far {
         let her = Her::of(self, held);
         let mut before: FxHashMap<u32, Vec<u32>> = FxHashMap::default();
         for (&from, exits) in &self.rooms {
             exits.came.keys().for_each(|to| if let To::Room(to) = to { before.entry(*to).or_default().push(from) });
         }
         let mut far = Far::default();
-        let mut next: BTreeSet<(u64, u32)> = last.iter().map(|&(room, to)| (self.length(&her, room, to), room)).collect();
+        let mut next: BTreeSet<(u64, u32)> = last.iter().map(|&(room, to)| (self.length(rows, &her, room, to), room)).collect();
         while let Some((tries, here)) = next.pop_first() {
             if far.contains_key(&here) {
                 continue;
             }
             far.insert(here, tries);
             let open = before.get(&here).into_iter().flatten().filter(|from| !far.contains_key(from));
-            next.extend(open.map(|&from| (tries + self.length(&her, from, Some(To::Room(here))), from)));
+            next.extend(open.map(|&from| (tries + self.length(rows, &her, from, Some(To::Room(here))), from)));
         }
         far
     }
@@ -115,60 +121,96 @@ impl Roads {
 
     /// The rate at which she gets through can only rise with what she holds. So, among tries of between so much and so much, hers in the midst: the most any
     /// lower end shows, each by the upper end that shows the least. Before any try one passage counts, at what it cost everybody.
-    fn length(&self, her: &Her, from: u32, to: Option<To>) -> u64 {
+    fn length(&self, rows: &Rows, her: &Her, from: u32, to: Option<To>) -> u64 {
         let (none, nobody) = (Exits::default(), Counts::default());
         let exits = self.rooms.get(&from).unwrap_or(&none);
         let came = to.and_then(|to| exits.came.get(&to)).unwrap_or(&nobody);
         let price = exits.tries.values().sum::<u64>().max(1).div_ceil(came.values().sum::<u64>().max(1));
-        let like: Vec<(usize, u64, u64)> = exits.tries.iter().filter(|(&its, _)| her.is_less[its] || her.is_more[its]).map(|(its, &tries)| (*its, tries, came.get(its).copied().unwrap_or(0))).collect();
-        let ends = |is_one: &[bool]| like.iter().map(|&(its, ..)| its).filter(|&its| is_one[its]).map(|its| &self.holdings[its]).chain([her.held]).collect::<Vec<_>>();
-        let (lows, highs) = (ends(&her.is_less), ends(&her.is_more));
-        let within = |ends: &[&Holding], is: &dyn Fn(&Holding, &Holding) -> bool| ends.iter().map(|end| like.iter().map(|&(its, ..)| is(end, &self.holdings[its])).collect::<Vec<bool>>()).collect::<Vec<_>>();
-        let (over, under) = (within(&lows, &|end, its| end.is_within(its)), within(&highs, &|end, its| its.is_within(end)));
-        let tries = |over: &[bool], under: &[bool]| {
-            let (tries, came) = like.iter().zip(over).zip(under).filter(|((_, over), under)| **over && **under).fold((price, 1), |(tries, came), ((like, _), _)| (tries + like.1, came + like.2));
-            tries.div_ceil(came)
+        let (mut less, mut more, mut same) = (Vec::new(), Vec::new(), [price, 1]);
+        for (&its, &tries) in &exits.tries {
+            let counts = [tries, came.get(&its).copied().unwrap_or(0)];
+            match (her.is_less[its], her.is_more[its]) {
+                (true, true) => same = sum(same, counts),
+                (true, false) => less.push((its, counts)),
+                (false, true) => more.push((its, counts)),
+                (false, false) => (),
+            }
+        }
+        // Whoever compares and holds no less than the one end and no more than the other: some who hold less than she and some who hold more.
+        let parts = |those: &[(usize, [u64; 2])], is_in: &dyn Fn(usize, usize) -> bool| {
+            let part = |end| those.iter().filter(|(its, _)| is_in(*its, end)).fold([0, 0], |part, (_, counts)| sum(part, *counts));
+            those.iter().map(|(end, _)| part(*end)).chain([[0, 0]]).collect::<Vec<_>>()
         };
-        over.iter().filter_map(|over| under.iter().map(|under| tries(over, under)).max()).min().expect("her own holding is an end")
+        let (lows, highs) = (parts(&less, &|its, end| rows.is_within(end, its)), parts(&more, &|its, end| rows.is_within(its, end)));
+        let tries = |low, high| { let [tries, came] = sum(sum(same, low), high); tries.div_ceil(came) };
+        lows.iter().filter_map(|low| highs.iter().map(|high| tries(*low, *high)).max()).min().expect("her own holding is an end")
+    }
+}
+
+fn sum(one: [u64; 2], other: [u64; 2]) -> [u64; 2] {
+    [one[0] + other[0], one[1] + other[1]]
+}
+
+/// Of each holding, by its number, which of all the things held it holds, by how much: a bit each, as they are compared with each other millions of times.
+struct Rows(Vec<Vec<u64>>);
+
+impl Rows {
+    fn of(holdings: &[Holding]) -> Self {
+        let things: BTreeSet<((usize, u8), u8)> = holdings.iter().flat_map(|held| held.0.iter().map(|(&thing, &much)| (thing, much))).collect();
+        let bits: BTreeMap<_, usize> = things.into_iter().zip(0..).collect();
+        let row = |held: &Holding| {
+            let mut row = vec![0; bits.len().div_ceil(64)];
+            held.0.iter().flat_map(|(&thing, &much)| bits.range((thing, 0)..=(thing, much))).for_each(|(_, bit)| row[bit / 64] |= 1 << (bit % 64));
+            row
+        };
+        Rows(holdings.iter().map(row).collect())
+    }
+
+    fn is_within(&self, one: usize, other: usize) -> bool {
+        self.0[one].iter().zip(&self.0[other]).all(|(one, other)| one & !other == 0)
     }
 }
 
 /// Which holdings are no more and no less than hers, by their numbers.
-struct Her<'a> {
-    held: &'a Holding,
+struct Her {
     is_less: Vec<bool>,
     is_more: Vec<bool>,
 }
 
-impl<'a> Her<'a> {
-    fn of(roads: &Roads, held: &'a Holding) -> Self {
+impl Her {
+    fn of(roads: &Roads, held: &Holding) -> Self {
         let of = |is: &dyn Fn(&Holding) -> bool| roads.holdings.iter().map(is).collect();
-        Her { held, is_less: of(&|its| its.is_within(held)), is_more: of(&|its| held.is_within(its)) }
+        Her { is_less: of(&|its| its.is_within(held)), is_more: of(&|its| held.is_within(its)) }
     }
 }
 
+/// How much of an amount is enough; None: any.
+pub type Enough = BTreeMap<(usize, u8), Option<u8>>;
+
 /// Ways over the same roads, each found once.
 pub struct Ways {
-    without: BTreeSet<usize>,
+    enough: Enough,
     roads: Roads,
+    rows: Rows,
     far: FxHashMap<(LastSteps, Holding), Arc<Far>>,
 }
 
 impl Ways {
-    /// Over roads, whatever is held of the bytes to do without.
-    pub fn new(roads: &Roads, without: BTreeSet<usize>) -> Self {
-        Ways { roads: roads.without(&without), without, far: FxHashMap::default() }
+    pub fn new(roads: &Roads, enough: Enough) -> Self {
+        let roads = roads.seen_by(&enough);
+        Ways { rows: Rows::of(&roads.holdings), roads, enough, far: FxHashMap::default() }
     }
 
     pub fn find(&mut self, last: &LastSteps, held: &Holding) -> Arc<Far> {
-        let held = held.without(&self.without);
-        self.far.entry((last.clone(), held.clone())).or_insert_with(|| Arc::new(self.roads.tries_to(last, &held))).clone()
+        let held = held.seen_by(&self.enough);
+        self.far.entry((last.clone(), held.clone())).or_insert_with(|| Arc::new(self.roads.tries_by(&self.rows, last, &held))).clone()
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::dice::Dice;
 
     const MISSILES: (usize, u8) = (7, 255);
 
@@ -218,14 +260,37 @@ mod tests {
         assert_eq!(roads.tries_to(&BTreeSet::from([(1, None)]), &Holding::default())[&0], 1 + 5);
     }
 
+    /// The cheapest of all lower ends, each at its dearest upper end.
     #[test]
-    fn what_no_goal_takes_tells_no_passages_apart() {
+    fn a_price_is_that_of_all_between_two_who_compare_with_her() {
+        let mut dice = Dice::new(&[5]);
+        let mut any = || Holding::new([1, 2, 3].map(|byte| ((byte, 255), [0, 1, 200][dice.below(3) as usize])));
+        for round in 0..300 {
+            let (mut roads, her) = (Roads::default(), any());
+            let tried: Vec<(Holding, u64, u64)> = (0..12).map(|k| (any(), (round * k) % 40 + 1, (round + k) % 3)).collect();
+            for (held, tries, came) in &tried {
+                (0..*tries).for_each(|k| goes(&mut roads, 0, held, (k < *came).then_some(To::Room(1))));
+            }
+            let of = |low: &Holding, high: &Holding, sums: [u64; 2]| tried.iter().filter(|(held, ..)| low.is_within(held) && held.is_within(high) && (held.is_within(&her) || her.is_within(held)))
+                .fold(sums, |sums, (_, tries, came)| sum(sums, [*tries, *came.min(tries)]));
+            let ends = |is: &dyn Fn(&Holding) -> bool| tried.iter().map(|(held, ..)| held).filter(|held| is(held)).chain([&her]).collect::<Vec<_>>();
+            let all = tried.iter().fold([0, 0], |sums, (_, tries, came)| sum(sums, [*tries, *came.min(tries)]));
+            let price = |low, high| { let [tries, came] = of(low, high, [all[0].div_ceil(all[1].max(1)), 1]); tries.div_ceil(came) };
+            let (lows, highs) = (ends(&|held| held.is_within(&her)), ends(&|held| her.is_within(held)));
+            let least = lows.iter().map(|low| highs.iter().map(|high| price(low, high)).max().unwrap()).min().unwrap();
+            assert_eq!(roads.tries_to(&BTreeSet::from([(0, Some(To::Room(1)))]), &her)[&0], least);
+        }
+    }
+
+    #[test]
+    fn passages_are_told_apart_only_by_who_holds_enough() {
         let mut roads = Roads::default();
         let clock = |time| Holding::new([(MISSILES, 3), ((8, 255), time)]);
         (1..=9).for_each(|time| goes(&mut roads, 0, &clock(time), (time == 9).then_some(To::Room(1))));
         let last = BTreeSet::from([(1, None)]);
-        let far = |without: &[usize]| Ways::new(&roads, without.iter().copied().collect()).find(&last, &clock(1))[&0];
-        assert_eq!([far(&[]), far(&[8])], [1 + 17, 1 + 9]);
+        let far = |enough: &[Option<u8>], time| Ways::new(&roads, enough.iter().map(|&least| ((8, 255), least)).collect()).find(&last, &clock(time))[&0];
+        assert_eq!([far(&[], 1), far(&[None], 1)], [1 + 17, 1 + 9]);
+        assert_eq!([4, 8, 9].map(|time| far(&[Some(9)], time)), [1 + 17, 1 + 17, 1 + 5], "eight without enough paid more, and one who had it came through");
     }
 
     #[test]
