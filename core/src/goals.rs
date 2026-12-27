@@ -154,7 +154,8 @@ pub fn to_ask(world: &World, awake: &[Point], frames: u64) -> Vec<(Point, bool)>
         rooms
     };
     let unsure = least_asked(open_ends(world).filter(|(_, dreamt)| !dreamt.is_sure() || dreamt.doubted().any(|thing| dreamt.needs(&thing).is_none())).flat_map(|(_, dreamt)| &dreamt.from).copied().collect(), &pieces);
-    let marked = least_asked(world.lendings.iter().filter(|lending| !lending.left.is_empty()).map(|lending| lending.room).collect(), &pieces);
+    let askings = world.lendings.iter().map(|lending| (lending.room, &lending.left)).chain(world.dreams.iter().map(|dream| (dream.room, &dream.left)));
+    let marked = least_asked(askings.filter(|(_, marks)| !marks.is_empty()).map(|(room, _)| room).collect(), &pieces);
     let mut to_look = least_asked(world.archive.played.keys().copied().collect(), &looks).into_iter();
     let (mut unsure, mut marked) = (unsure.iter().cycle(), marked.iter().cycle());
     let spent = |looked: bool| world.lendings.iter().filter(|lending| lending.looked == looked).map(|lending| lending.frames).sum::<u64>();
@@ -328,7 +329,7 @@ fn turns(equal: Equal, saves: &[(Goer, u64)]) -> Vec<(Goer, u64)> {
 mod tests {
     use super::*;
     use crate::counts::Entry;
-    use crate::dreams::Boss;
+    use crate::dreams::{Boss, Dream};
     use crate::keep::Visit;
     use crate::lend::Lending;
     use crate::world::Tried;
@@ -492,6 +493,17 @@ mod tests {
         dream(&mut world, &[HIS], 1);
         assert_eq!(asked(&world, 2 * A_PIECE), [(STATUES, false), (START, false)]);
         assert_eq!(to_ask(&world, &[START], A_PIECE), [(START, false)], "a room where nobody is awake takes nobody's turn");
+    }
+
+    #[test]
+    fn a_mark_is_followed_up_whichever_way_of_dreaming_left_it() {
+        let mut world = world(&[]);
+        world.archive.played = FxHashMap::from_iter([(START, 5), (HIS_ROOM, 9)]);
+        world.lendings.push(Lending { room: START, looked: true, doubted: Vec::new(), left: Vec::new(), ends: Vec::new(), frames: A_LOOK, seed: 0 });
+        let asked = |world: &World| to_ask(world, &[START, HIS_ROOM], 1);
+        assert_eq!(asked(&world), [(HIS_ROOM, true)]);
+        world.dreams.push(Dream { room: START, both: true, left: vec![(0, 1, 1)], ..Dream::default() });
+        assert_eq!(asked(&world), [(START, false)]);
     }
 
     #[test]
