@@ -167,6 +167,14 @@ impl Archive {
         }
     }
 
+    /// These go, and turn nobody away who comes where they stood. Of an archive read from a file, before give_places.
+    pub fn lose(&mut self, gone: &FxHashSet<Id>) {
+        self.saves.retain(|id, _| !gone.contains(id));
+        self.sleepers.retain(|id, _| !gone.contains(id));
+        let held: FxHashSet<Place> = self.with_sleepers().map(|(_, save)| save.place).collect();
+        self.spots.retain(|place, spot| held.contains(place) || !spot.pruned.is_empty());
+    }
+
     /// Awake or asleep.
     pub fn find(&self, id: Id) -> Option<&Save> {
         self.saves.get(&id).or_else(|| self.sleepers.get(&id))
@@ -441,6 +449,21 @@ mod tests {
         assert!(archive.spots.values().flat_map(|spot| &spot.asleep).all(|id| archive.sleepers.contains_key(id)));
         archive.trim(&[], Id(0));
         assert_eq!(archive.sleepers.len(), 2, "within the budget all stay");
+    }
+
+    #[test]
+    fn who_is_lost_turns_nobody_away() {
+        let mut archive = Archive::new(4);
+        archive.rehoard(hoard(0), Vec::new());
+        let [alone, pruned, stays] = [at(1, [1, 0, 0, 0, 0]), at(2, [0, 0, 0, 0, 1]), at(3, [0, 0, 0, 0, 1])];
+        (1..).zip([&alone, &pruned, &stays]).for_each(|(id, save)| assert!(archive.offer(Id(id), save.clone())));
+        archive.prune(Id(2));
+        let mut read: Archive = rmp_serde::from_slice(&rmp_serde::to_vec_named(&archive).unwrap()).unwrap();
+        read.lose(&FxHashSet::from_iter([Id(1)]));
+        read.give_places();
+        assert_eq!(read.with_sleepers().map(|(id, _)| id).collect::<Vec<_>>(), [Id(3)]);
+        assert!(read.places() == 2 && read.visits(&alone.place).is_empty(), "nobody was there");
+        assert!(!read.offer(Id(4), pruned) && read.offer(Id(5), alone) && !read.offer(Id(6), stays));
     }
 
     proptest! {

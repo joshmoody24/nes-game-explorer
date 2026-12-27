@@ -75,15 +75,17 @@ impl Stored {
         Ok(stored)
     }
 
-    /// The world as it was, its saves' states played again from their buttons and held to what they were.
-    pub fn played(self, pool: &Pool, rules: &Arc<Rules>) -> Result<World> {
+    /// The world as it was, its saves' states played again from their buttons and held to what they were; and how many came out different and are gone.
+    /// If most do, it isn't the saves' fault.
+    pub fn played(self, pool: &Pool, rules: &Arc<Rules>) -> Result<(World, usize)> {
         let Stored { mut world, sums, .. } = self;
         let sums: FxHashMap<Id, u32> = world.states().map(|(id, _)| id).zip(sums).collect();
         let lines = Arc::new(std::mem::take(&mut world.lines));
         let states = lines.states(pool, rules, sums.keys().copied().collect())?;
-        let other: Vec<u64> = sums.iter().filter(|(id, &sum)| states[id].sum() != sum).map(|(id, _)| id.0).collect();
-        ensure!(other.is_empty(), "the buttons of {} saves of {} led somewhere else, save {}'s among them: is it this core and game?", other.len(), sums.len(), other[0]);
         world.lines = Arc::into_inner(lines).expect("what the threads were given is free once they told");
+        let (awake, all) = (world.archive.len(), world.archive.with_sleepers().count());
+        let gone = world.lose(&sums.into_iter().filter(|(id, sum)| states[id].sum() != *sum).map(|(id, _)| id).collect());
+        ensure!(2 * world.archive.len() >= awake, "the buttons of {gone} saves of {all} led somewhere else: is it this core and game?");
         let living: Vec<Packed> = world.archive.with_sleepers().map(|(id, _)| states[&id].clone()).collect();
         let looks = pool.map(living, |player, state| Ok(sprite_look(&player.console.whole_memory(&player.packer.unpack(state)?))))?;
         let entrances: BTreeMap<Id, (Point, Packed)> = world.archive.with_sleepers().filter_map(|(_, save)| save.came_in.as_ref())
@@ -95,7 +97,7 @@ impl Stored {
             Ok(rules.whereabouts.place(*position, player.console.scroll(&state), &player.console.whole_memory(&state), &[]))
         })?;
         world.give_back(&states, looks, &by.into_iter().zip(from).collect())?;
-        Ok(world)
+        Ok((world, gone))
     }
 
     /// The sum of a living save's state.
