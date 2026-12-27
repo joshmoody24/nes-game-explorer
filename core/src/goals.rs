@@ -223,16 +223,16 @@ pub fn doubted(world: &World, room: Point, things: &[Thing]) -> Vec<Thing> {
     doubted.filter(|thing| things.contains(thing)).collect::<BTreeSet<_>>().into_iter().collect()
 }
 
-/// What tells passages apart: today's items and kills, and by the amounts that matter for this end: those it takes, and those that most dreams took to come where an item for it
-/// is won. By all amounts hardly any two tries would compare, and the ways would be too many to find.
+/// What tells passages apart: the items and kills that most dreams to some room took, and the amounts that matter for this end: those it takes, and those that most
+/// dreams took to come where an item for it is won. By all that saves hold hardly any two tries would compare (which doors she opened is held as well), and the ways
+/// would be too many to find.
 fn tell_apart(world: &World, takes: &[Thing]) -> BTreeSet<(usize, u8)> {
-    let hoard = &world.archive.hoard;
+    let taken = |dreamt: &Dreamt| lend::takes(&dreamt.took);
     let won: BTreeSet<u32> = takes.iter().filter(|thing| !thing.is_amount()).flat_map(|item| where_won(world, item)).collect();
-    let on_the_way = world.ends.iter().filter(|(room, _)| world.rooms.get(*room).is_some_and(|room| won.contains(room))).flat_map(|(_, dreamt)| lend::takes(&dreamt.took));
-    let matter: BTreeSet<usize> = on_the_way.chain(takes.iter().copied()).map(|thing| thing.byte).collect();
-    let amounts = hoard.of(Kind::Proven).map(|k| (hoard.0[k].byte as usize, 255)).filter(|(byte, _)| matter.contains(byte));
-    let items = hoard.of(Kind::Item).map(|k| (hoard.0[k].byte as usize, hoard.0[k].mask));
-    items.chain(kills(world)).chain(amounts).collect()
+    let on_the_way = world.ends.iter().filter(|(room, _)| world.rooms.get(*room).is_some_and(|room| won.contains(room))).flat_map(|(_, dreamt)| taken(dreamt));
+    let amounts = on_the_way.chain(takes.iter().copied()).filter(Thing::is_amount);
+    let items = world.ends.values().filter(|dreamt| dreamt.is_sure()).flat_map(taken).filter(|thing| !thing.is_amount());
+    amounts.chain(items).map(|thing| (thing.byte, thing.bits)).collect()
 }
 
 fn where_won(world: &World, thing: &Thing) -> BTreeSet<u32> {
@@ -604,7 +604,7 @@ mod tests {
     }
 
     #[test]
-    fn who_lacks_an_item_learns_nothing_from_those_who_had_it() {
+    fn who_lacks_an_item_that_dreams_took_somewhere_learns_nothing_from_those_who_had_it() {
         let mut world = world(&[[1, 0, 0], [129, 0, 0]]);
         dream(&mut world, &[HIS, HERS], 3);
         for memory in [[1, 0, 0], [129, 0, 0]] {
@@ -613,6 +613,9 @@ mod tests {
                 world.tried(Tried { held: world.archive.hoard.held(&memory), came, ..Tried::default() });
             }
         }
+        assert_eq!(goers(&world)[1], BTreeMap::from([(1, 3), (2, 3)]), "no dream took it anywhere");
+        let took = vec![Thing { byte: 0, bits: 128, least: 128 }];
+        dreamt(&mut world.ends, STATUES, &vec![End { room: HER_ROOM, took, without: None }; 3], false);
         assert_eq!(goers(&world)[1], BTreeMap::from([(1, 18), (2, 3)]));
     }
 
