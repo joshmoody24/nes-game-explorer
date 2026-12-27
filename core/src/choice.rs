@@ -52,7 +52,8 @@ struct Toward {
     crowds: Vec<Crowd>,
     /// The rooms next door, and the price from there
     doors: BTreeMap<Point, u64>,
-    /// Whoever stands there, by the room and by how much she holds of what the end takes: nobody knows how much a try needs there, so each has equal turns
+    /// Whoever stands there, by the room and by how much she holds of what the end takes. Equal turns for each: what dreams took changes the chance, nobody
+    /// knows how much, and who begins to use it up holds less than all
     next_door: BTreeMap<(Point, Vec<u8>), Front>,
 }
 

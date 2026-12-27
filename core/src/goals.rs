@@ -1,5 +1,5 @@
 //! Goals, worked backward from an end: a room that dreams came to and nobody stood in (lend.rs). Who holds all it takes goes there; who lacks something goes
-//! where that was won. Who lacks more than another stays, unless she stands next door: what dreams took changes the chance, nobody knows how much.
+//! where that was won. Who lacks more than another stays, unless she stands next door (choice.rs).
 #![forbid(unsafe_code)]
 use std::collections::{hash_map, BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
