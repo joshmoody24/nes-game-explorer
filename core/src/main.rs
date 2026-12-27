@@ -5,16 +5,19 @@ use std::time::Duration;
 use anyhow::{ensure, Context, Result};
 use clap::{Args, Parser, Subcommand};
 use explorer_core::console::Console;
+use explorer_core::diary::{self, Entry};
 use explorer_core::dice::Dice;
-use explorer_core::game;
-use explorer_core::log::{Id, Packer, Reader, Record};
+use explorer_core::{file, game};
+use explorer_core::lines::Id;
+use explorer_core::packed::Packer;
 use explorer_core::race::{self, Side};
-use explorer_core::run::{self, Limits, Settings, Told};
+use explorer_core::run::{self, Limits, Settings};
 use explorer_core::show::{self, Names};
 use explorer_core::{clip, player, pool, starts, translate};
 use serde_json::json;
 
 const SAVES: usize = 1_000_000;
+const CHUNK: u64 = 800_000_000; // frames, some 20 minutes on 16 threads; each writing of a late run's file is tens of MB
 const MOMENTS: usize = 64; // of a file of starts, that show which code to translate and where the player is
 
 /// Explores a game it was told nothing about, from power-on to its ending.
@@ -41,6 +44,9 @@ enum Does {
         threads: usize,
         #[arg(long, default_value_t = 0)]
         seed: i64,
+        /// Writes the file every so many frames, and at the end: a kill loses no more
+        #[arg(long, default_value_t = CHUNK)]
+        chunk: u64,
     },
     /// How far a run got.
     Show {
@@ -62,7 +68,22 @@ enum Does {
         #[arg(long, default_value = "clip.mp4")]
         to: PathBuf,
     },
-    /// What bytes of memory each save ever made held, a line of JSON each: its id, the frames played by then, its place, the bytes.
+    /// What a run did, a line of JSON for each try and for the dreams of each round, with the run's frames after it.
+    Diary {
+        run: PathBuf,
+        /// Tries from this save
+        #[arg(long)]
+        start: Option<u64>,
+        /// Tries that came to this room and dreams of it: x,y
+        #[arg(long, value_delimiter = ',', num_args = 2, allow_hyphen_values = true)]
+        room: Option<Vec<i64>>,
+        /// In frames of the run
+        #[arg(long, default_value_t = 0)]
+        after: u64,
+        #[arg(long, default_value_t = u64::MAX)]
+        until: u64,
+    },
+    /// What bytes of memory each living save holds, a line of JSON each: its id, the frames played when it was made, its place, the bytes.
     Bytes {
         #[command(flatten)]
         stored: Stored,
@@ -131,6 +152,11 @@ impl Known {
         Ok(moments)
     }
 
+    /// For whoever plays a stored run's lines again.
+    fn played(&self) -> Result<pool::Game> {
+        self.made(&self.moments(None)?)
+    }
+
     /// The game as a run's threads open it; its translated code is made if it isn't here.
     fn made(&self, moments: &[Vec<u8>]) -> Result<pool::Game> {
         Ok(pool::Game { core: self.core.clone(), rom: self.rom.clone(), pieces: Some(translate::made(&self.core, &self.rom, moments)?) })
@@ -160,7 +186,7 @@ struct Beginning {
 
 impl Beginning {
     fn fits(&self, run: &Path) -> Result<()> {
-        let began = Reader::open(run)?.began()?;
+        let began = file::Stored::read(run)?.began;
         let has = Settings::of(&began)?;
         let Beginning { from, odd_tries, goals, saves } = self; // each, so that an option added is asked about too
         let from = from.as_deref().map(run::digest).transpose()?;
@@ -187,7 +213,7 @@ struct Stored {
 
 fn main() -> Result<()> {
     match Command::parse().does {
-        Does::Play { stored: Stored { known, run }, beginning, frames, minutes, threads, seed } => {
+        Does::Play { stored: Stored { known, run }, beginning, frames, minutes, threads, seed, chunk } => {
             if run.exists() {
                 beginning.fits(&run)?;
             }
@@ -200,37 +226,39 @@ fn main() -> Result<()> {
                     println!("{begun} saves to begin from; those that another at their place makes unnecessary don't stay, by what their file says is worth holding");
                 }
             }
-            run::go_on(&run, &made, &Limits { frames, time: Duration::from_secs_f64(minutes * 60.0), threads, seed })?;
+            run::go_on(&run, &made, &Limits { frames, time: Duration::from_secs_f64(minutes * 60.0), threads, seed, chunk })?;
         }
         Does::Show { stored: Stored { known, run }, names } => {
             let names = names.as_deref().map(Names::read).transpose()?.unwrap_or_default();
-            show::write(&mut std::io::stdout().lock(), &Reader::open(&run)?, &known.console()?, &names)?;
+            let (began, world) = run::read(&run, &known.played()?)?;
+            show::write(&mut std::io::stdout().lock(), &began.first, &world, &known.console()?, &names)?;
         }
         Does::Clip { stored: Stored { known, run }, save, last, to } => {
-            let log = Reader::open(&run)?;
-            let mut console = known.made(&known.moments(None)?)?.console()?;
-            let Told { settings, first, world, .. } = Told::by(&log, &console)?;
+            let mut stored = file::Stored::read(&run)?;
+            diary::recall(&run, &mut stored.world.lines)?;
+            let world = &stored.world;
             let save = save.map(Id).or(world.beaten).or_else(|| world.archive.saves().last().map(|(id, _)| id)).context("the run holds no save")?;
-            clip::film(&log, &mut console, &settings.rules, &first, save, last, &to)?;
+            clip::film(&stored, &mut known.played()?.console()?, &Settings::of(&stored.began)?.rules, save, last, &to)?;
+        }
+        Does::Diary { run, start, room, after, until } => {
+            let mut out = BufWriter::new(std::io::stdout().lock());
+            for entry in diary::read(&run)? {
+                let (frames, entry) = entry?;
+                let from_there = start.is_none_or(|save| matches!(entry, Entry::Tried { start, .. } if start == Id(save)));
+                if from_there && (after..=until).contains(&frames) && room.as_ref().is_none_or(|room| entry.is_of([room[0], room[1]])) {
+                    writeln!(out, "{}", json!({"frames": frames, "did": entry}))?;
+                }
+            }
+            out.flush()?;
         }
         Does::Bytes { stored: Stored { known, run }, bytes } => {
-            let (log, console) = (Reader::open(&run)?, known.console()?);
-            let mut packer = Packer::new(&log.began()?.first)?;
+            let (began, world) = run::read(&run, &known.played()?)?;
+            let (console, mut packer) = (known.console()?, Packer::new(&began.first)?);
             let mut out = BufWriter::new(std::io::stdout().lock());
-            let mut frames = 0;
-            log.replay(|id, record| {
-                match record {
-                    Record::Save(save) => {
-                        let held = console.bytes(&packer.unpack(&log, &save.state)?, &bytes);
-                        writeln!(out, "{}", json!({"id": id, "at": frames, "place": save.place, "bytes": held}))?;
-                    }
-                    Record::Tried(tried) => frames += tried.frames,
-                    Record::Dreamt(dreams) => frames += dreams.iter().map(|dream| dream.frames).sum::<u64>(),
-                    Record::Lent(lendings) => frames += lendings.iter().map(|lending| lending.frames).sum::<u64>(),
-                    Record::Began(_) | Record::Hoard { .. } | Record::Learnt(_) => {}
-                }
-                Ok(())
-            })?;
+            for (id, save) in world.archive.with_sleepers() {
+                let held = console.bytes(&packer.unpack(&save.state)?, &bytes);
+                writeln!(out, "{}", json!({"id": id, "at": save.at, "place": save.place, "bytes": held}))?;
+            }
             out.flush()?;
         }
         Does::Race { rom, side, seeds, names, folder, told } => {

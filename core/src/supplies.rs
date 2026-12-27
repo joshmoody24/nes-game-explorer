@@ -8,14 +8,14 @@ use anyhow::Result;
 use rustc_hash::{FxHashMap, FxHashSet};
 use serde::{Deserialize, Serialize};
 
-use crate::archive::Archive;
 use crate::console::{A, B, DOWN, LEFT, RIGHT, SELECT, TURBO, UP};
 use crate::dice::Dice;
+use crate::lines::Id;
 use crate::listening::frozen;
-use crate::log::{Id, Reader};
 use crate::place::{Camera, Point};
 use crate::play::{Rules, FRAMES_PER_STEP};
 use crate::pool::{Player, Pool};
+use crate::world::World;
 
 const PAIRS: usize = 20_000; // live saves compared with the live save they came from, to find falls
 const TRIES: usize = 600; // tries at even odds from any live save, to find more
@@ -89,38 +89,41 @@ fn percentile_99(mut values: Vec<u8>) -> u8 {
 }
 
 /// Asks about bytes from the saves of today: the answers for each.
-pub fn ask(pool: &Pool, rules: &Arc<Rules>, log: &Reader, archive: &Archive, bytes: &[u32], dice: &mut Dice) -> Result<Vec<(u32, Vec<Odds>)>> {
+pub fn ask(pool: &Pool, rules: &Arc<Rules>, world: &World, bytes: &[u32], dice: &mut Dice) -> Result<Vec<(u32, Vec<Odds>)>> {
     if bytes.is_empty() {
         return Ok(Vec::new());
     }
     let bytes: Arc<Vec<u32>> = Arc::new(bytes.to_vec());
+    let archive = &world.archive;
     let mut live: Vec<(Id, Id)> = archive.saves().map(|(id, save)| (id, save.parent)).collect();
-    let starts: Vec<(Id, i64)> = (0..TRIES).map(|_| (live[dice.below(live.len() as u64) as usize].0, dice.throw() as i64)).collect();
+    let state = |id: Id| world.save(id).map(|save| save.state.clone());
+    let starts = (0..TRIES).map(|_| Ok((state(live[dice.below(live.len() as u64) as usize].0)?, dice.throw() as i64))).collect::<Result<Vec<_>>>()?;
     dice.shuffle(&mut live);
     let pairs: Vec<(Id, Id)> = live.into_iter().filter(|(_, parent)| archive.get(*parent).is_some()).take(PAIRS).collect();
 
-    let (reader, listed) = (log.clone(), bytes.clone());
-    let amounts = pool.map(pairs.clone(), move |player, &(id, parent)| {
-        let of = |player: &mut Player, id| -> Result<Vec<u8>> {
-            let state = player.state(&reader, id)?;
+    let listed = bytes.clone();
+    let states = pairs.iter().map(|&(id, parent)| Ok([state(parent)?, state(id)?])).collect::<Result<Vec<_>>>()?;
+    let amounts = pool.map(states, move |player, [parent, id]| {
+        let mut of = |state| -> Result<Vec<u8>> {
+            let state = player.packer.unpack(state)?;
             Ok(listed.iter().map(|&byte| player.console.byte(&state, byte as usize)).collect())
         };
-        Ok((of(player, parent)?, of(player, id)?))
+        Ok((of(parent)?, of(id)?))
     })?;
     let fell = |k: usize| amounts.iter().zip(&pairs).filter(move |((before, now), _)| now[k] < before[k]).map(|(_, pair)| *pair).take(MOMENTS);
     let replayed: Vec<(Id, Id)> = (0..bytes.len()).flat_map(fell).collect::<BTreeSet<_>>().into_iter().collect();
 
-    let (reader, listed) = (log.clone(), bytes.clone());
-    let presses = rules.clone();
-    let replays = pool.map(replayed.clone(), move |player, &(id, parent)| {
-        let state = player.state(&reader, parent)?;
-        falls(player, &presses, &listed, state, &reader.save(id)?.presses)
+    let (listed, presses) = (bytes.clone(), rules.clone());
+    let ways = replayed.iter().map(|&(id, parent)| Ok((state(parent)?, world.lines.leg(id)?.presses.clone()))).collect::<Result<Vec<_>>>()?;
+    let replays = pool.map(ways, move |player, (parent, pressed)| {
+        let state = player.packer.unpack(parent)?;
+        falls(player, &presses, &listed, state, pressed)
     })?;
     let replays: FxHashMap<(Id, Id), Vec<Option<Moment>>> = replayed.into_iter().zip(replays).collect();
-    let (reader, listed, presses) = (log.clone(), bytes.clone(), rules.clone());
-    let tries = pool.map(starts, move |player, &(id, seed)| {
-        let state = player.state(&reader, id)?;
-        falls(player, &presses, &listed, state, &presses.even_odds(&mut Dice::new(&[seed]), TRY_STEPS))
+    let (listed, presses) = (bytes.clone(), rules.clone());
+    let tries = pool.map(starts, move |player, (state, seed)| {
+        let state = player.packer.unpack(state)?;
+        falls(player, &presses, &listed, state, &presses.even_odds(&mut Dice::new(&[*seed]), TRY_STEPS))
     })?;
 
     let questions: Vec<(usize, u8, u8, Moment, i64)> = (0..bytes.len()).flat_map(|k| {

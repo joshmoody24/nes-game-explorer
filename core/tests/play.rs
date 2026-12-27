@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use explorer_core::console::Console;
+use explorer_core::file::Stored;
 use explorer_core::starts::{self, Start};
 
 fn env(name: &str) -> PathBuf {
@@ -29,11 +30,12 @@ fn a_run_that_is_there_refuses_what_it_was_not_begun_with() {
     let same = "--from one --odd-tries --saves 500";
     assert_eq!(play(folder.path(), "full", same), None);
     assert_eq!(play(folder.path(), "plain", ""), None);
-    let was = std::fs::read(folder.path().join("full")).unwrap();
+    let was = Stored::read(&folder.path().join("full")).unwrap();
     for (run, options) in [("full", same), ("full", ""), ("full", "--seed 3"), ("plain", "--saves 1000000")] {
         assert_eq!(play(folder.path(), run, options), None, "{run} {options}");
     }
-    assert!(std::fs::read(folder.path().join("full")).unwrap().starts_with(&was));
+    let is = Stored::read(&folder.path().join("full")).unwrap();
+    assert!(is.began == was.began && is.world == was.world);
     for (run, options, wrong) in [
         ("full", "--from other", "--from"), ("full", "--saves 501", "--saves"), ("full", "--saves 1000000", "--saves"),
         ("plain", "--from one", "--from"), ("plain", "--odd-tries", "--odd-tries"), ("plain", "--saves 500", "--saves"),

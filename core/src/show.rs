@@ -8,8 +8,9 @@ use anyhow::{Context, Result};
 use serde::Deserialize;
 
 use crate::console::Console;
-use crate::log::{Id, Packer, Reader};
-use crate::run::Told;
+use crate::lines::Id;
+use crate::packed::Packer;
+use crate::world::World;
 
 #[derive(Default, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -54,16 +55,13 @@ impl Most {
 }
 
 /// Lines of "what: number", which race reads too, some with a save's number behind it for clip.
-pub fn write(out: &mut impl Write, log: &Reader, console: &Console, names: &Names) -> Result<()> {
-    let mut firsts: Vec<Option<u64>> = vec![None; names.has.len()];
-    let Told { world, first, .. } = Told::seen_by(log, console, |frames, memory| {
-        firsts.iter_mut().zip(names.has.values()).filter(|(first, (byte, mask))| first.is_none() && memory[*byte] & mask != 0).for_each(|(first, _)| *first = Some(frames));
-    })?;
-    let mut packer = Packer::new(&first)?;
+/// first: the run's first state (Packer).
+pub fn write(out: &mut impl Write, first: &[u8], world: &World, console: &Console, names: &Names) -> Result<()> {
+    let mut packer = Packer::new(first)?;
     let (mut has, mut most) = (vec![Most::default(); names.has.len()], vec![Most::default(); names.most.len()]);
     // One memory at a time: a million live saves' would be 10 GB.
     for (id, save) in world.archive.saves() {
-        let memory = console.whole_memory(&packer.unpack(log, &log.save(id)?.state)?);
+        let memory = console.whole_memory(&packer.unpack(&save.state)?);
         let save = (save.visit.length, id);
         has.iter_mut().zip(names.has.values()).for_each(|(has, (byte, mask))| has.see((memory[*byte] & mask != 0).into(), save));
         most.iter_mut().zip(names.most.values()).for_each(|(most, &byte)| most.see(memory[byte], save));
@@ -76,7 +74,7 @@ pub fn write(out: &mut impl Write, log: &Reader, console: &Console, names: &Name
     writeln!(out, "rooms: {}", rooms.len())?;
     writeln!(out, "dreams: {}", world.dreams.len())?;
     writeln!(out, "beaten: {}{}", u8::from(world.beaten.is_some()), world.beaten.map_or(String::new(), |id| format!("  (save {})", id.0)))?;
-    for (name, frames) in names.has.keys().zip(firsts).filter_map(|(name, first)| Some((name, first?))) {
+    for (name, frames) in names.has.iter().filter_map(|(name, &(byte, mask))| Some((name, world.firsts.of(byte, mask)?))) {
         writeln!(out, "{name} at frame: {frames}")?;
     }
     for (name, has) in names.has.keys().zip(&has) {

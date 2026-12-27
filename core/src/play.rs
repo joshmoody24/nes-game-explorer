@@ -79,12 +79,24 @@ impl Experience {
     }
 }
 
-pub struct Find {
+/// S: its state, packed or not
+pub struct Find<S = Vec<u8>> {
     pub held: Held,
     pub length: u64,
     pub position: Point,
     pub look: i64,
-    pub state: Vec<u8>,
+    pub state: S,
+}
+
+impl<S> Find<S> {
+    pub fn visit(&self) -> Visit {
+        Visit { held: self.held.clone(), length: self.length }
+    }
+
+    pub fn with<T>(self, change: impl FnOnce(S) -> Result<T>) -> Result<Find<T>> {
+        let Find { held, length, position, look, state } = self;
+        Ok(Find { held, length, position, look, state: change(state)? })
+    }
 }
 
 /// What a try came to.
@@ -97,8 +109,8 @@ pub struct Segment {
     pub acquired: Vec<(u32, u8)>,
     /// Item bytes that changed without one
     pub in_play: Vec<u32>,
-    /// log.rs's Tried::came
-    pub came: Vec<(Point, Vec<u8>)>,
+    /// world.rs's Tried::came
+    pub came: Vec<Point>,
     pub presses: Vec<u8>,
 }
 
@@ -150,13 +162,12 @@ impl Finds {
     /// Keeps find unless a save known there, or one the try kept, beats it; the try's own that it beats go.
     fn keep(&mut self, known: &[Visit], place: Place, visit: &Visit, find: impl FnOnce() -> Find) -> bool {
         let mine = self.at.get(&place).map(|&at| &mut self.of[at].1);
-        let of = |find: &Find| Visit { held: find.held.clone(), length: find.length };
-        if known.iter().any(|rival| rival.beats(visit)) || mine.iter().flat_map(|finds| finds.iter()).any(|rival| of(rival).beats(visit)) {
+        if known.iter().any(|rival| rival.beats(visit)) || mine.iter().flat_map(|finds| finds.iter()).any(|rival| rival.visit().beats(visit)) {
             return false;
         }
         match mine {
             Some(finds) => {
-                finds.retain(|old| !visit.beats(&of(old)));
+                finds.retain(|old| !visit.beats(&old.visit()));
                 finds.push(find());
             }
             None => {
@@ -177,7 +188,7 @@ pub fn explore(console: &mut Console, rules: &Rules, known: impl Fn(&Place) -> V
     news.begin(start_state, &[bytes(false).collect(), bytes(true).collect()]);
     let (mut pickups, mut items) = (Pickups::default(), ItemsInPlay::default());
     let mut held = hoard.held(news.memory());
-    let mut came: Vec<(Point, Vec<u8>)> = start.place.room().map(|room| (room, hoard.levels(&held))).into_iter().collect();
+    let mut came: Vec<Point> = start.place.room().into_iter().collect();
     let mut refills = Refills { trusted: held.clone(), probe_frames: 0 };
     let buttons = rules.presses.len() - 1;
     let style = nudged(start.style.as_deref(), buttons, dice);
@@ -216,8 +227,8 @@ pub fn explore(console: &mut Console, rules: &Rules, known: impl Fn(&Place) -> V
         if step == 0 || place != at {
             (at, there) = (place, known(&place));
         }
-        if let Some(room) = place.room().filter(|room| camera.sure() && came.iter().all(|(known, _)| known != room)) {
-            came.push((room, hoard.levels(&held)));
+        if let Some(room) = place.room().filter(|room| camera.sure() && !came.contains(room)) {
+            came.push(room);
         }
         if camera.sure() && !judged.as_ref().is_some_and(|(where_, what)| *where_ == place && *what == held) && refills.hold(console, patience, &state, &held, hoard)? {
             judged = Some((place, held.clone()));

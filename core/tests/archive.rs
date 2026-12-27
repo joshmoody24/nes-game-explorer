@@ -5,7 +5,8 @@ use explorer_core::counts::{Entry, Hoard, Kind};
 use explorer_core::dice::Dice;
 use explorer_core::dreams::Boss;
 use explorer_core::keep::Visit;
-use explorer_core::log::Id;
+use explorer_core::lines::Id;
+use explorer_core::packed::Packed;
 use explorer_core::place::Place;
 use explorer_core::world::World;
 use proptest::prelude::*;
@@ -19,7 +20,7 @@ fn hoard(kinds: &[usize]) -> Hoard {
 fn save(place: i64, held: &[u8], length: u64, parent: Id) -> Save {
     let place = Place::Scroll { room: [place / 2, 0], cell: [place, 0], health: None };
     let visit = Visit { held: held.to_vec(), length };
-    Save { place, visit, parent, position: [0, 0], look: length as i64 % 3, style: Vec::new(), at: 0, tries: 0, found: 0, ground: Id(0) }
+    Save { place, visit, parent, position: [0, 0], look: length as i64 % 3, style: Vec::new(), at: 0, tries: 0, found: 0, ground: Id(0), came_in: None, state: Packed::default() }
 }
 
 type Offer = (i64, Vec<u8>, u64, bool);

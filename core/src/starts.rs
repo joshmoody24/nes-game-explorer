@@ -10,9 +10,9 @@ use anyhow::{ensure, Context, Result};
 use serde::{Deserialize, Serialize};
 
 use crate::console::Press;
-use crate::log::Learnt;
 use crate::place::Point;
 use crate::play::FRAMES_PER_STEP;
+use crate::world::Learnt;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Start {

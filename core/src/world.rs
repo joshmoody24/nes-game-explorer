@@ -1,17 +1,18 @@
-//! All a run knows, as its log's records tell it: a live run and one that goes on from its file take in the same records by the same function.
+//! All a run knows. Its file holds this and nothing else of what happened (file.rs): what isn't kept here is forgotten.
 #![forbid(unsafe_code)]
 use std::collections::{BTreeMap, BTreeSet};
 
-use anyhow::{ensure, Context, Result};
+use anyhow::{Context, Result};
 use rustc_hash::FxHashMap;
+use serde::{Deserialize, Serialize};
 
-use crate::archive::{Archive, Save};
-use crate::counts::{learned, new_items, Hoard, Pickups, Tally};
+use crate::archive::{Archive, Entrance, Save};
+use crate::counts::{learned, new_items, Held, Hoard, Pickups, Tally};
 use crate::dreams::{bosses, Boss, Dream, Known};
 use crate::goals::{self, Ends};
 use crate::lend::{Lending, Thing};
-use crate::keep::Visit;
-use crate::log::{Arrival, Id, Learnt, Record, SaveRecord};
+use crate::lines::{Id, Lines};
+use crate::packed::{in_order, Packed};
 use crate::place::{Place, Point};
 use crate::roads::{Holding, Roads, To};
 use crate::supplies::Evidence;
@@ -24,7 +25,7 @@ const CREPT_SHARE: f64 = 0.01; // of the times it fell; in a run of Python's Kra
 
 /// What play says of a byte that a dream named a health, from saves and the saves they came from in his room: a health falls bit by bit and comes back
 /// only whole, with a new one of him; a clock, a scroll or a position creeps up as well.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 struct Named {
     top: u8,
     fell: u64,
@@ -49,9 +50,70 @@ pub struct Memories {
     pub now: Vec<u8>,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+/// What another run had learnt of the game, for one that begins from its saves.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Learnt {
+    pub tally: Tally,
+    pub pickups: Pickups,
+    pub evidence: Evidence,
+    /// played: 0, for the new run has played nowhere
+    pub dreams: Vec<Dream>,
+    /// Saves it made beside those handed over
+    pub made: u64,
+}
+
+/// What a try showed beside its saves.
+#[derive(Clone, Debug, Default)]
+pub struct Tried {
+    pub start: Id,
+    /// What the start held: a better save may have taken its place since
+    pub held: Held,
+    /// Its start was drawn from those who go toward a goal
+    pub for_a_goal: bool,
+    pub frames: u64,
+    pub acquired: Vec<(u32, u8)>,
+    pub in_play: Vec<u32>,
+    /// Rooms it came to, whether or not a save was kept there: its start's, then in the order first seen, each once. The room a game over puts
+    /// her back in counts like one behind a door.
+    /// So they tell ways from the start only: there, back and on to a third room reads like from there to the third.
+    pub came: Vec<Point>,
+}
+
+/// Where a dream begins.
+pub struct Beginning {
+    pub state: Packed,
+    pub position: Point,
+    /// The presses that lead from there into the room; none: it is in the room
+    pub way_in: Vec<u8>,
+}
+
+/// When some save first had each bit of the memory set, in frames of the run: people ask (show.rs), and the saves that had it first are long gone.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Firsts {
+    seen: Vec<u8>,
+    at: BTreeMap<(usize, u8), u64>,
+}
+
+impl Firsts {
+    fn see(&mut self, memory: &[u8], frames: u64) {
+        self.seen.resize(memory.len(), 0);
+        for (byte, (seen, now)) in self.seen.iter_mut().zip(memory).enumerate().filter(|(_, (seen, now))| **now & !**seen != 0) {
+            (0..8).map(|bit| 1 << bit).filter(|bit| now & !*seen & bit != 0).for_each(|bit| { self.at.insert((byte, bit), frames); });
+            *seen |= now;
+        }
+    }
+
+    /// When the first of these bits was set.
+    pub fn of(&self, byte: usize, mask: u8) -> Option<u64> {
+        self.at.range((byte, 0)..=(byte, 255)).filter(|((_, bit), _)| mask & bit != 0).map(|(_, &frames)| frames).min()
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct World {
     pub archive: Archive,
+    pub lines: Lines,
+    pub firsts: Firsts,
     pub tally: Tally,
     pub pickups: Pickups,
     pub evidence: Evidence,
@@ -63,11 +125,14 @@ pub struct World {
     /// By every try, whether or not a save was kept where it came to: where the crowd has long been, nothing new is
     pub roads: Roads,
     /// By byte and mask: how much of it kept saves gained on the way from the save they came from, and in which room they then stood
+    #[serde(serialize_with = "in_order")]
     pub gained: FxHashMap<(u32, u8), BTreeMap<Point, u64>>,
-    /// The last try: the room where it began, what it held, and what its saves won. Their records follow its own
+    /// The last try: the room where it began, what it held, and what its saves won. They are told after it
     trying: Option<(u32, Holding, BTreeSet<To>)>,
+    #[serde(serialize_with = "in_order")]
     named: FxHashMap<(Point, usize), Named>,
-    /// Every room a try came to, by its number in the file
+    /// Every room a try came to, by the order first seen
+    #[serde(serialize_with = "in_order")]
     pub rooms: FxHashMap<Point, u32>,
     pub frames: u64,
     pub dreamt: u64,
@@ -84,6 +149,8 @@ impl World {
     pub fn new(origin: Vec<u8>, clocks: &[u32], budget: usize) -> Self {
         World {
             archive: Archive::new(budget),
+            lines: Lines::default(),
+            firsts: Firsts::default(),
             tally: Tally::new(origin),
             pickups: Pickups::new(clocks),
             evidence: Evidence::default(),
@@ -108,58 +175,62 @@ impl World {
         }
     }
 
-    /// memories: a save's.
-    pub fn take(&mut self, id: Id, record: Record, memories: Option<Memories>) -> Result<()> {
-        match record {
-            Record::Began(_) => {}
-            Record::Save(save) => self.take_save(id, save, memories.context("a save without its memory")?),
-            Record::Tried(tried) => {
-                self.frames += tried.frames;
-                self.tries += 1;
-                self.tries_for_goals += u64::from(tried.for_a_goal);
-                self.rooms.extend((self.rooms.len() as u32..).zip(tried.new_rooms).map(|(number, room)| (room, number)));
-                self.count_ways(&tried.held, &tried.came);
-                let room = tried.came.first().and_then(|first| self.rooms.iter().find(|(_, number)| **number == first.room)).map(|(room, _)| *room);
-                self.archive.tried(tried.start, room, tried.frames);
-                if !tried.acquired.is_empty() || !tried.in_play.is_empty() {
-                    self.pickups.see(&tried.acquired, &tried.in_play);
-                    self.learn_now |= new_items(&self.tally, &self.pickups, &self.bosses, &self.evidence.proven(), &self.archive.hoard);
-                }
-                self.archive.trim(&self.bosses, tried.start);
-            }
-            Record::Hoard { hoard, held, evidence } => {
-                self.evidence = evidence;
-                (self.learned_at, self.learn_now) = (self.frames, false);
-                if let Some(held) = held {
-                    self.archive.rehoard(hoard, held);
-                }
-                if self.bosses.iter().any(|boss| self.is_refuted(boss.room, boss.health)) {
-                    self.name_bosses();
-                }
-            }
-            Record::Dreamt(dreams) => {
-                let frames: u64 = dreams.iter().map(|dream| dream.frames).sum();
-                self.frames += frames;
-                self.dreamt += frames;
-                dreams.iter().for_each(|dream| goals::dreamt(&mut self.ends, dream.room, &dream.ends, false));
-                self.dreams.extend(dreams);
-                self.name_bosses();
-            }
-            Record::Lent(lendings) => {
-                let frames: u64 = lendings.iter().map(|lending| lending.frames).sum();
-                self.frames += frames;
-                self.dreamt += frames;
-                lendings.iter().for_each(|lending| goals::dreamt(&mut self.ends, lending.room, &lending.ends, !lending.doubted.is_empty()));
-                self.lendings.extend(lendings);
-            }
-            Record::Learnt(Learnt { tally, pickups, evidence, dreams, made }) => {
-                ensure!(self.archive.is_empty(), "what another run had learnt comes before the first save");
-                (self.bosses, self.dreams) = (bosses(&dreams), dreams);
-                (self.tally, self.pickups, self.evidence, self.made) = (tally, pickups, evidence, made);
-                self.archive.rehoard(self.worth_holding(&self.evidence), Vec::new());
-            }
+    /// Before the first save.
+    pub fn learnt(&mut self, Learnt { tally, pickups, evidence, dreams, made }: Learnt) {
+        (self.bosses, self.dreams) = (bosses(&dreams), dreams);
+        (self.tally, self.pickups, self.evidence, self.made) = (tally, pickups, evidence, made);
+        self.archive.rehoard(self.worth_holding(&self.evidence), Vec::new());
+    }
+
+    pub fn tried(&mut self, tried: Tried) {
+        self.frames += tried.frames;
+        self.tries += 1;
+        self.tries_for_goals += u64::from(tried.for_a_goal);
+        let came: Vec<u32> = tried.came.iter().map(|&room| {
+            let next = self.rooms.len() as u32;
+            *self.rooms.entry(room).or_insert(next)
+        }).collect();
+        self.trying = came.first().map(|&from| (from, goals::holding(&self.archive.hoard, &goals::kills(self), &tried.held), BTreeSet::new()));
+        if let Some((from, held, _)) = &self.trying {
+            self.roads.tried(*from, held);
+            came[1..].iter().for_each(|&to| self.roads.came(*from, held, To::Room(to)));
         }
-        Ok(())
+        self.archive.tried(tried.start, tried.came.first().copied(), tried.frames);
+        if !tried.acquired.is_empty() || !tried.in_play.is_empty() {
+            self.pickups.see(&tried.acquired, &tried.in_play);
+            self.learn_now |= new_items(&self.tally, &self.pickups, &self.bosses, &self.evidence.proven(), &self.archive.hoard);
+        }
+        self.archive.trim(&self.bosses, tried.start);
+    }
+
+    /// Another list of what is worth holding, and how much of it each save has that the archive compares (Archive::compared); None: the list is the old one.
+    pub fn judged(&mut self, evidence: Evidence, anew: Option<(Hoard, Vec<Held>)>) {
+        self.evidence = evidence;
+        (self.learned_at, self.learn_now) = (self.frames, false);
+        if let Some((hoard, held)) = anew {
+            self.archive.rehoard(hoard, held);
+        }
+        if self.bosses.iter().any(|boss| self.is_refuted(boss.room, boss.health)) {
+            self.name_bosses();
+        }
+    }
+
+    pub fn dreamt(&mut self, dreams: Vec<Dream>) {
+        self.count_dreamt(dreams.iter().map(|dream| dream.frames).sum());
+        dreams.iter().for_each(|dream| goals::dreamt(&mut self.ends, dream.room, &dream.ends, false));
+        self.dreams.extend(dreams);
+        self.name_bosses();
+    }
+
+    pub fn lent(&mut self, lendings: Vec<Lending>) {
+        self.count_dreamt(lendings.iter().map(|lending| lending.frames).sum());
+        lendings.iter().for_each(|lending| goals::dreamt(&mut self.ends, lending.room, &lending.ends, !lending.doubted.is_empty()));
+        self.lendings.extend(lendings);
+    }
+
+    fn count_dreamt(&mut self, frames: u64) {
+        self.frames += frames;
+        self.dreamt += frames;
     }
 
     fn name_bosses(&mut self) {
@@ -190,35 +261,41 @@ impl World {
         learned(&self.tally, &self.pickups, &self.standing_bosses(), &evidence.proven(), &evidence.junk())
     }
 
-    fn take_save(&mut self, id: Id, record: SaveRecord, Memories { before, now }: Memories) {
-        let SaveRecord { parent, length, place, position, look, held, style, .. } = record;
-        if place == Place::Lost {
-            return self.tally.count(&before, &now, None);
+    /// A save the run begins from.
+    pub fn begin(&mut self, presses: Vec<u8>, save: Save, memory: &[u8]) {
+        let id = self.lines.begin(presses, save.state.clone());
+        self.firsts.see(memory, self.frames);
+        self.keep(id, save, memory);
+    }
+
+    /// A save that a try from another came to, by these presses. Who got lost is none.
+    pub fn found(&mut self, from: &Save, presses: Vec<u8>, mut save: Save, Memories { before, now }: &Memories) -> Option<Id> {
+        self.firsts.see(now, self.frames);
+        if save.place == Place::Lost {
+            self.tally.count(before, now, None);
+            return None;
         }
-        let save = Save { place, visit: Visit { held, length }, parent, position, look, style, at: self.frames, tries: 0, found: 0, ground: id };
+        let (place, parent) = (save.place, save.parent);
+        let id = self.lines.go_on(parent, presses);
+        save.came_in = if from.place.room() == place.room() { from.came_in.clone() } else { Some(Entrance { by: id, position: from.position, state: from.state.clone() }) };
         let came_from = self.archive.get(parent).map(|parent| parent.place);
         // What is worth holding is learnt from the awake alone: who sleeps changes no try but a goal's.
-        if !self.archive.offer(id, save) {
-            return;
+        if !self.keep(id, save, now) {
+            return Some(id);
         }
-        self.made += 1;
-        if place == Place::Beaten {
-            self.beaten.get_or_insert(id);
-        }
-        self.known.see(&now);
-        if let Some(room) = place.room().filter(|_| parent != Id(0)) {
-            self.tally.count(&before, &now, Some(room));
-            for entry in self.archive.hoard.0.iter().filter(|entry| entry.read(&now) > entry.read(&before)) {
-                let units = if entry.is_amount() { entry.read(&now) - entry.read(&before) } else { 1 };
+        if let Some(room) = place.room() {
+            self.tally.count(before, now, Some(room));
+            for entry in self.archive.hoard.0.iter().filter(|entry| entry.read(now) > entry.read(before)) {
+                let units = if entry.is_amount() { entry.read(now) - entry.read(before) } else { 1 };
                 *self.gained.entry((entry.byte, entry.mask)).or_default().entry(room).or_default() += u64::from(units);
                 let Some((from, held, won)) = &mut self.trying else { continue };
-                for thing in goals::won(entry, entry.read(&now) & !entry.read(&before)) {
+                for thing in goals::won(entry, entry.read(now) & !entry.read(before)) {
                     if won.insert(thing) {
                         self.roads.came(*from, held, thing);
                     }
                 }
             }
-            self.learn_now |= self.pickups.rose(&before, &now) && new_items(&self.tally, &self.pickups, &self.bosses, &self.evidence.proven(), &self.archive.hoard);
+            self.learn_now |= self.pickups.rose(before, now) && new_items(&self.tally, &self.pickups, &self.bosses, &self.evidence.proven(), &self.archive.hoard);
         }
         if let (Some(Place::Scroll { room: from, health: Some((was, before)), .. }), Place::Scroll { room, health: Some((byte, now)), .. }) = (came_from, place) {
             if (from, was) == (room, byte) {
@@ -227,23 +304,58 @@ impl World {
                 self.learn_now |= !named.is_health();
             }
         }
+        Some(id)
     }
 
-    fn count_ways(&mut self, held: &[u8], came: &[Arrival]) {
-        self.trying = came.first().map(|from| (from.room, goals::holding(&self.archive.hoard, &goals::kills(self), held), BTreeSet::new()));
-        if let Some((from, held, _)) = &self.trying {
-            self.roads.tried(*from, held);
-            came[1..].iter().for_each(|to| self.roads.came(*from, held, To::Room(to.room)));
+    /// Whether it is kept, and awake.
+    fn keep(&mut self, id: Id, save: Save, memory: &[u8]) -> bool {
+        let is_end = save.place == Place::Beaten;
+        if !self.archive.offer(id, Save { at: self.frames, ..save }) {
+            return false;
         }
+        self.made += 1;
+        if is_end {
+            self.beaten.get_or_insert(id);
+        }
+        self.known.see(memory);
+        true
     }
 
-    /// What a try's record says of the rooms it came to, each told once: those new to the run, and its arrivals.
-    pub fn numbered(&self, came: Vec<(Point, Vec<u8>)>) -> (Vec<Point>, Vec<Arrival>) {
-        let new: Vec<Point> = came.iter().map(|(room, _)| *room).filter(|room| !self.rooms.contains_key(room)).collect();
-        let numbers: FxHashMap<Point, u32> = new.iter().copied().zip(self.rooms.len() as u32..).collect();
-        let number = |room| *self.rooms.get(&room).unwrap_or_else(|| &numbers[&room]);
-        let came = came.into_iter().map(|(room, levels)| Arrival { room: number(room), levels }).collect();
-        (new, came)
+    /// Forgets the ways to saves that are gone. No try may be at play: its start may be gone by now.
+    pub fn forget_the_dead(&mut self) {
+        self.lines.keep(self.archive.with_sleepers().map(|(id, _)| id).chain(self.beaten));
+    }
+
+    /// Of each living save, and of those that lines came into their rooms from.
+    pub fn states(&self) -> impl Iterator<Item = (Id, &Packed)> {
+        let before = |entrance: &Entrance| self.lines.leg(entrance.by).expect("a living save's way is known").parent;
+        self.archive.with_sleepers().flat_map(move |(id, save)| [(id, &save.state)].into_iter().chain(save.came_in.iter().map(move |entrance| (before(entrance), &entrance.state))))
+    }
+
+    /// Gives a world read from a file what follows from its lines: the states, and how each living save looks, in their order.
+    pub fn give_back(&mut self, states: &FxHashMap<Id, Packed>, looks: Vec<i64>) -> Result<()> {
+        self.archive.give_places();
+        for ((id, save), look) in self.archive.all_mut().zip(looks) {
+            (save.state, save.look, save.parent) = (states[&id].clone(), look, self.lines.leg(id)?.parent);
+            if let Some(entrance) = &mut save.came_in {
+                entrance.state = states[&self.lines.leg(entrance.by)?.parent].clone();
+            }
+        }
+        Ok(())
+    }
+
+    /// The save as the start of a dream.
+    pub fn stands(&self, id: Id) -> Result<Beginning> {
+        let save = self.save(id)?;
+        Ok(Beginning { state: save.state.clone(), position: save.position, way_in: Vec::new() })
+    }
+
+    /// The save from which its line came into its room, and the buttons that led in; the save itself where the line began in the room.
+    pub fn comes_in(&self, id: Id) -> Result<Beginning> {
+        match &self.save(id)?.came_in {
+            Some(Entrance { by, position, state }) => Ok(Beginning { state: state.clone(), position: *position, way_in: self.lines.leg(*by)?.presses.clone() }),
+            None => self.stands(id),
+        }
     }
 
     /// The rooms where it is won, and how much of it was: where kept saves gained it, and none yet in the room of a boss who dies of it only in dreams.
@@ -271,12 +383,19 @@ impl World {
 mod tests {
     use super::*;
     use crate::counts::{Entry, Kind};
-    use crate::log::Tried;
+    use crate::keep::Visit;
 
     fn named(readings: &[u8]) -> Named {
         let mut named = Named::default();
         readings.windows(2).for_each(|pair| named.see(pair[0], pair[1]));
         named
+    }
+
+    #[test]
+    fn the_first_time_of_a_bit_stays() {
+        let mut firsts = Firsts::default();
+        [(5, [0, 1]), (6, [2, 1]), (7, [6, 0]), (8, [2, 1])].into_iter().for_each(|(frames, memory)| firsts.see(&memory, frames));
+        assert_eq!([(0, 2), (0, 4), (0, 6), (0, 8), (1, 255)].map(|(byte, mask)| firsts.of(byte, mask)), [Some(6), Some(7), Some(6), None, Some(5)]);
     }
 
     #[test]
@@ -292,9 +411,16 @@ mod tests {
     }
 
     /// A save of a world of 4 bytes, the second of which its try took from before to now.
-    fn saved(world: &mut World, id: u64, place: Place, [before, now]: [u8; 2]) {
-        let record = SaveRecord { parent: Id(1), presses: Vec::new(), length: 1, place, position: [0, 0], look: 0, held: Vec::new(), style: Vec::new(), state: Default::default() };
-        world.take(Id(id), Record::Save(record), Some(Memories { before: vec![0, before, 0, 0], now: vec![0, now, 0, 0] })).unwrap();
+    fn saved(world: &mut World, length: u64, place: Place, [before, now]: [u8; 2]) {
+        find(world, length, Id(1), place, [vec![0, before, 0, 0], vec![0, now, 0, 0]]);
+    }
+
+    fn find(world: &mut World, length: u64, parent: Id, place: Place, [before, now]: [Vec<u8>; 2]) {
+        let save = Save {
+            place, visit: Visit { held: world.archive.hoard.held(&now), length }, parent, position: [0, 0], look: 0, style: Vec::new(), at: 0, tries: 0, found: 0, ground: Id(0),
+            came_in: None, state: Packed::default(),
+        };
+        world.found(&save.clone(), Vec::new(), save, &Memories { before, now });
     }
 
     fn cell(at: u64) -> Place {
@@ -307,7 +433,7 @@ mod tests {
     fn with_a_pickup() -> World {
         let mut world = World::new(vec![0; 4], &[], 1000);
         (1..SAVES).for_each(|id| saved(&mut world, id, cell(id), [0, 0]));
-        world.take(Id(SAVES), Record::Tried(Tried { acquired: vec![(1, 1)], ..Tried::default() }), None).unwrap();
+        world.tried(Tried { acquired: vec![(1, 1)], ..Tried::default() });
         world
     }
 
@@ -322,13 +448,12 @@ mod tests {
     #[test]
     fn a_try_that_kept_nothing_shows_the_ways_from_its_start() {
         let mut world = World::new(vec![0; 4], &[], 1000);
-        let mut far = |new_rooms: Vec<Point>, came: &[u32]| {
-            let came = came.iter().map(|&room| Arrival { room, levels: Vec::new() }).collect();
-            world.take(Id(0), Record::Tried(crate::log::Tried { new_rooms, came, ..Default::default() }), None).unwrap();
+        let mut far = |came: &[Point]| {
+            world.tried(Tried { came: came.to_vec(), ..Tried::default() });
             [1, 2].map(|room| world.roads.tries_to(&BTreeSet::from([(room, None)]), &Holding::default()).remove(&(room - 1)))
         };
-        assert_eq!([far(vec![[0, 0]], &[0]), far(Vec::new(), &[])], [[None; 2]; 2]);
-        assert_eq!(far(vec![[1, 0], [2, 0]], &[0, 1, 2]), [Some(3), None], "nobody knows whether the second leads to the third");
+        assert_eq!([far(&[[0, 0]]), far(&[])], [[None; 2]; 2]);
+        assert_eq!(far(&[[0, 0], [1, 0], [2, 0]]), [Some(3), None], "nobody knows whether the second leads to the third");
     }
 
     #[test]
@@ -345,16 +470,9 @@ mod tests {
         let mut world = World::new(vec![0; 4], &[], 1000);
         world.archive.rehoard(Hoard(vec![Entry { byte: 1, mask: 1, kind: Kind::Item }]), Vec::new());
         let tried = |world: &mut World, room: u32| {
-            let came = vec![Arrival { room, levels: Vec::new() }];
-            world.take(Id(0), Record::Tried(Tried { held: vec![0], new_rooms: vec![[i64::from(room), 0]], came, ..Tried::default() }), None).unwrap();
+            world.tried(Tried { held: vec![0], came: vec![[i64::from(room), 0]], ..Tried::default() });
         };
-        let save = |world: &mut World, id: u64| {
-            let record = SaveRecord {
-                parent: Id(1), presses: Vec::new(), length: 1, place: Place::Scroll { room: [0, 0], cell: [id as i64, 0], health: None },
-                position: [0, 0], look: 0, held: vec![1], style: Vec::new(), state: Default::default(),
-            };
-            world.take(Id(id), Record::Save(record), Some(Memories { before: vec![0; 4], now: vec![0, 1, 0, 0] })).unwrap();
-        };
+        let save = |world: &mut World, id: u64| saved(world, id, cell(id), [0, 1]);
         save(&mut world, 2);
         tried(&mut world, 0);
         [3, 4].into_iter().for_each(|id| save(&mut world, id));
@@ -371,16 +489,13 @@ mod tests {
     fn a_byte_that_creeps_up_in_play_is_no_boss_any_more_and_its_saves_stay() {
         const SLOT: usize = 2;
         let found = |byte| crate::dreams::Found { byte, marks: vec![(1, 1, 1)], wins: 9, tries: 9 };
-        let dream = || Record::Dreamt(vec![Dream { room: [0, 0], found: vec![found(SLOT)], frames: 100, ..Dream::default() }]);
+        let dream = || vec![Dream { room: [0, 0], found: vec![found(SLOT)], frames: 100, ..Dream::default() }];
         let mut world = World::new(vec![0; 4], &[], 1000);
-        world.take(Id(0), dream(), None).unwrap();
+        world.dreamt(dream());
         assert_eq!(world.bosses.len(), 1);
         let save = |world: &mut World, id: u64, before: u8, left: u8| {
-            let record = SaveRecord {
-                parent: Id(id - 1), presses: Vec::new(), length: id, place: Place::Scroll { room: [0, 0], cell: [id as i64, 0], health: Some((SLOT, left)) },
-                position: [0, 0], look: 0, held: Vec::new(), style: Vec::new(), state: Default::default(),
-            };
-            world.take(Id(id), Record::Save(record), Some(Memories { before: vec![0, 0, before, 0], now: vec![0, 0, left, 0] })).unwrap();
+            let place = Place::Scroll { room: [0, 0], cell: [id as i64, 0], health: Some((SLOT, left)) };
+            find(world, id, Id(id - 1), place, [vec![0, 0, before, 0], vec![0, 0, left, 0]]);
         };
         let levels = [90, 50, 60, 40, 55, 30, 35];
         for (k, &left) in levels.iter().enumerate() {
@@ -388,10 +503,10 @@ mod tests {
             save(&mut world, k as u64 + 1, if k == 0 { 0 } else { levels[k - 1] }, left);
         }
         assert!(world.learns_next());
-        world.take(Id(8), Record::Hoard { hoard: Default::default(), held: None, evidence: Evidence::default() }, None).unwrap();
+        world.judged(Evidence::default(), None);
         assert!(world.bosses.is_empty() && !world.learn_now);
         assert_eq!(world.archive.saves().map(|(_, save)| save.place).filter(|place| *place == place.without_health()).count(), levels.len());
-        world.take(Id(9), dream(), None).unwrap();
+        world.dreamt(dream());
         assert!(world.bosses.is_empty(), "named again though play had shown it to be none");
     }
 }

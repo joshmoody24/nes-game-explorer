@@ -1,19 +1,22 @@
-//! The explorer: it plays a game from power-on by itself (run.rs) and writes all it did into one file (log.rs).
+//! The explorer: it plays a game from power-on by itself (run.rs) and keeps what it knows in one file (file.rs).
 pub mod archive;
 pub mod both;
 pub mod choice;
 pub mod clip;
 pub mod console;
 pub mod counts;
+pub mod diary;
 pub mod dice;
 pub mod dreams;
+pub mod file;
 pub mod game;
 pub mod goals;
 pub mod keep;
 pub mod lend;
+pub mod lines;
 pub mod listening;
-pub mod log;
 pub mod news;
+pub mod packed;
 pub mod place;
 pub mod play;
 pub mod player;
