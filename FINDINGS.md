@@ -14999,6 +14999,24 @@ Read: the whole Rust program on main but translate/. **Nothing found that loses 
 - Named in its worst room 23 of 48; today's rule 9 of 64 in Kraid's worst and 0 of 64 among Ridley's killers. The branch's own code got 5 of 14 in its worst room: luck, 25 of 48 there on fresh seeds. A room of W1, where rehearsals got 0, was left out after that was seen.
 - A dead boss whose mark is set back is there again only if she comes INTO the room (55 of 55), not while she stands in it.
 
+## A price by what she holds, from what each dream needed: no, as worded (Dec 27; reckoned on nine stored files of four games)
+The idea: tries dreamt / arrivals whose own least set she holds, a curve by amount in place of "takes it or not". Held against the first arrival by play at 74 ways (all but two from one game), from the dreams known before it: within 3-fold at 25, too dear at 44; today's one price for all: 43, too dear at 17. A perfect price would come to about 2 in 3. On the hard doors (red doors, statues, Tourian's first) the curve was nearer, but still 2 to 4 times too cheap.
+- **53 of 74 first arrivers held less than any dream had taken.**
+- **What she holds when her try begins isn't what opened the way.** At 14 ways every dream took missiles; in 10 of them the first one in held none at her try's start, but 9 of the 14 had come INTO THE ROOM with enough: an earlier try had shot the door. By missiles on coming in the first arriver ranks above 72% of the tries there (50 +- 6 is chance), by missiles at the start 51%. The tries of play in roads.rs are noted by the start too, so they should have the same fault: next to be measured.
+- Items tell who gets in (81%, 11 ways), energy doesn't (45 +- 6).
+
+## Two numbers for a run: choosing and hands (Josh's idea, Dec 27; seed 2603, one run, mended on the way)
+For the first save at a milestone, take the saves it goes back to. **Choosing**: the share of all tries begun from them. **Hands**: how many tries each of its steps got.
+| first save | frames | choosing | tries a step |
+|---|---|---|---|
+| Kraid's lair | 3,711M | 0.093% | 11.6 |
+| Ridley dead | 7,202M | 0.063% | 10.9 |
+| Kraid dead | 12,523M | 0.033% | 10.4 |
+| both dead in one save | 24,700M | 0.147% | 47.6 |
+| Tourian | 29,873M | 0.017% | 8.8 |
+| Tourian's first door | 52,619M | 0.010% | 8.7 |
+Nearly all is lost in choosing. It is a lower bound (others would have got there too) and falls with a run's length: compare the same milestone only. Only for "both dead" did a few steps eat much: 8 of 1,378 took half.
+
 ## Can the judgement of what counts (items, supplies) go? Mostly no (Dec 27; first looks, seed 1, no marked test)
 The hope: dreams alone say what helps, and counts.rs and supplies.rs (some 500 lines, 18 typed numbers) go. What the list really gives is telling what is HERS from what is the PLACE's, and that can't be counted without a typed number: bytes in which two saves differ, both having carried them through a door, are about 1,000 at 204M and 600M frames; through three doors 283 and 383, but then missiles drop out at 204M. The game keeps old rooms' walls in memory.
 - **Lending another save's bytes** (whole or a random half) came to the true room behind three red doors in 10, 2 and 5 of 12 dreams, today's rule in 12, 12, 12; six dreams went to false rooms; it mostly named the door's hits, not missiles.
