@@ -5,12 +5,12 @@ use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::archive::{Archive, Save};
 use crate::dice::Dice;
 use crate::front::Front;
-use crate::goals::{going, sure_ends, Aim, Goer, Going, Party, Steps};
+use crate::goals::{going, sure_ends, Aim, Goer, Party, Steps};
 use crate::lend::Thing;
 use crate::lines::Id;
 use crate::place::Point;
@@ -19,6 +19,9 @@ use crate::world::World;
 const NEWS: u64 = 50; // the saves are weighed anew once one in so many is new or gone: weighing takes 10 ms at 80,000 saves, and all wait
 
 const TOWARD_GOALS: f64 = 0.5; // of the tries while there are goals: with run::DREAMS a third of the frames each for free play, goals and dreaming (Josh, Dec 25)
+
+/// By end, how many knew no way
+type Lost = BTreeMap<Point, usize>;
 
 pub struct Choice {
     threads: usize,
@@ -29,12 +32,11 @@ pub struct Choice {
     gone: u64,
     toward: Vec<Toward>,
     /// Found meanwhile: that can take a second and more, and the world stands still for whoever reads it
-    finding: Option<JoinHandle<Vec<Going>>>,
+    finding: Option<JoinHandle<(Lost, Vec<Toward>)>>,
     /// The run's tries when that was asked, and which ends were sure
     toward_at: u64,
     sure: Vec<Point>,
-    /// Of each of them, how many knew no way
-    pub lost: BTreeMap<Point, usize>,
+    pub lost: Lost,
     /// All that everybody waited for who goes
     pub took: Duration,
 }
@@ -56,6 +58,7 @@ struct Crowd {
 pub struct Sent {
     pub aim: Aim,
     goer: Goer,
+    crowd: Option<Arc<BTreeSet<Thing>>>,
 }
 
 impl Toward {
@@ -71,7 +74,20 @@ impl Toward {
         let crowd = one_of(&self.crowds, dice);
         let goer = if !crowd.front.is_empty() && dice.chance(0.5) { crowd.front.pick(dice) } else { crowd.saves.pick(dice) };
         let fetches = crowd.lacks.as_ref().is_some_and(|lacks| !lacks.is_empty());
-        Sent { aim: Aim { end: self.end, lacks: goer.lacks.iter().copied().collect(), fetches, price: goer.price, beyond: goer.beyond }, goer }
+        Sent { aim: Aim { end: self.end, lacks: goer.lacks.iter().copied().collect(), fetches, price: goer.price, beyond: goer.beyond }, goer, crowd: crowd.lacks.clone() }
+    }
+
+    /// The saves that joined a front since this was asked for go on in it.
+    fn go_on_from(&mut self, world: &World, before: &Toward) {
+        let Some(end) = world.ends.get(&self.end) else { return };
+        for crowd in &mut self.crowds {
+            let Some(before) = before.crowds.iter().find(|before| before.lacks.is_some() && before.lacks == crowd.lacks) else { continue };
+            let Some(nearest) = crowd.front.first().cloned() else { continue };
+            let known: FxHashSet<Id> = crowd.saves.those.iter().map(|goer| goer.id).collect();
+            for id in before.front.ids().filter(|id| !known.contains(id)) {
+                nearest.leads(world, end, id, &crowd.steps).into_iter().for_each(|goer| crowd.front.join(goer));
+            }
+        }
     }
 
     /// A save that is gone.
@@ -127,12 +143,20 @@ impl Choice {
         if is_due {
             let world = world.for_who_goes();
             (self.toward_at, self.sure) = (world.tries, sure);
-            self.finding = Some(std::thread::spawn(move || going(&world, &weights(&world.archive))));
+            self.finding = Some(std::thread::spawn(move || {
+                let going = going(&world, &weights(&world.archive));
+                let lost = going.iter().map(|going| (going.end, going.lost)).collect();
+                (lost, going.into_iter().filter(|going| !going.parties.is_empty()).map(|going| Toward::of(going.end, going.parties)).collect())
+            }));
         }
         if let Some(found) = self.finding.take_if(|finding| self.threads == 1 || finding.is_finished()) {
-            let going = found.join().expect("finding who goes failed");
-            self.lost = going.iter().map(|going| (going.end, going.lost)).collect();
-            self.toward = going.into_iter().filter(|going| !going.parties.is_empty()).map(|going| Toward::of(going.end, going.parties)).collect();
+            let (lost, mut toward) = found.join().expect("finding who goes failed");
+            for toward in &mut toward {
+                if let Some(before) = self.toward.iter().find(|before| before.end == toward.end) {
+                    toward.go_on_from(world, before);
+                }
+            }
+            (self.lost, self.toward) = (lost, toward);
         }
         self.took += if is_due { began.elapsed() } else { Duration::ZERO };
     }
@@ -158,18 +182,20 @@ impl Choice {
                 Some(_) => (),
                 None => {
                     self.gone += 1;
-                    self.toward.iter_mut().for_each(|toward| toward.forget(id, archive));
+                    if archive.find(id).is_none() {
+                        self.toward.iter_mut().for_each(|toward| toward.forget(id, archive));
+                    }
                 }
             }
         }
     }
 
     /// A save that a try toward a goal made goes on at once if it is as near as the nearest.
-    pub fn found(&mut self, world: &World, Sent { aim, goer }: &Sent, id: Id) {
+    pub fn found(&mut self, world: &World, Sent { aim, goer, crowd: lacks }: &Sent, id: Id) {
         let Some(end) = world.ends.get(&aim.end) else { return };
         let crowds = self.toward.iter_mut().filter(|toward| toward.end == aim.end).flat_map(|toward| &mut toward.crowds);
-        for crowd in crowds.filter(|crowd| crowd.lacks.as_ref() == Some(&goer.lacks)) {
-            if let Some(follower) = goer.followed_by(world, end, id, &crowd.steps) {
+        for crowd in crowds.filter(|crowd| lacks.is_some() && crowd.lacks == *lacks) {
+            if let Some(follower) = goer.leads(world, end, id, &crowd.steps) {
                 crowd.front.join(follower);
             }
         }
@@ -290,10 +316,14 @@ mod tests {
         let (near, weak) = (stands(vec![1, 2, 1], 16), stands(vec![0, 2, 1], 17));
         world.archive.offer(Id(3), near);
         world.archive.offer(Id(4), weak);
+        world.rooms.insert([5, 0], 2);
+        world.archive.offer(Id(7), Save { place: Place::Scroll { room: [5, 0], cell: [80, 0], health: None }, ..world.archive.get(Id(3)).unwrap().clone() });
+        choice.found(&world, &sent, Id(7));
+        assert!(!fronts(&choice).concat().contains(&7), "nor before anybody is nearer");
         [3, 4, 5].into_iter().for_each(|id| choice.found(&world, &sent, Id(id)));
         let mut turns = |world: &World, choice: &mut Choice| {
             let goers: Vec<(Id, Aim)> = (0..4000).filter_map(|_| { let (id, sent) = choice.pick(world, &mut dice); Some((id, sent?.aim)) }).collect();
-            assert!(goers.iter().all(|(id, _)| id.0 < 4), "4 lacks what it takes, and 5 wasn't kept");
+            assert!(goers.iter().all(|(id, _)| id.0 < 4), "4 lacks what it takes, 5 wasn't kept, 7 knows no way");
             assert!(goers.iter().all(|(id, aim)| aim.price == if id.0 == 3 { 1 } else { 2 } && aim.beyond == 0));
             goers.iter().filter(|(id, _)| id.0 == 3).count() as f64 / goers.len() as f64
         };
@@ -303,6 +333,67 @@ mod tests {
         assert!(world.archive.find(Id(3)).is_none());
         assert_eq!(turns(&world, &mut choice), 0.0, "she is gone, and who is next nearest goes");
         assert!(choice.toward[0].crowds.iter().any(|crowd| !crowd.front.is_empty()));
+    }
+
+    /// As a save that a try toward the goal left next door, of like holdings as the first.
+    fn next_door(world: &World, id: u64) -> Save {
+        Save { place: Place::Scroll { room: [1, 0], cell: [id as i64, 0], health: None }, parent: Id(1), ..world.archive.get(Id(1)).unwrap().clone() }
+    }
+
+    fn fronts(choice: &Choice) -> Vec<Vec<u64>> {
+        choice.toward[0].crowds.iter().map(|crowd| crowd.front.ids().map(|id| id.0).collect()).collect()
+    }
+
+    fn sent(world: &World, choice: &mut Choice, is_it: impl Fn(&Sent) -> bool) -> Sent {
+        let mut dice = Dice::new(&[1]);
+        std::iter::repeat_with(|| choice.pick(world, &mut dice)).find_map(|(_, sent)| sent.filter(&is_it)).unwrap()
+    }
+
+    #[test]
+    fn who_joined_while_who_goes_was_found_goes_on_in_the_new_answer() {
+        let (mut world, mut choice) = (world(true), Choice::new(2));
+        let answered = |world: &World, choice: &mut Choice| while { choice.new_round(world); choice.finding.is_some() } { std::thread::yield_now() };
+        answered(&world, &mut choice);
+        let sent = sent(&world, &mut choice, |_| true);
+        world.tries = 1000;
+        choice.new_round(&world);
+        world.archive.offer(Id(3), next_door(&world, 3));
+        choice.found(&world, &sent, Id(3));
+        answered(&world, &mut choice);
+        assert_eq!(fronts(&choice), [[3]]);
+        assert_eq!(choice.toward[0].crowds[0].front.first().unwrap().price, 1);
+    }
+
+    /// Nobody has the item, and it is known where it is won.
+    #[test]
+    fn who_went_from_next_door_joins_nobody_who_goes_to_win_it() {
+        let mut world = world(true);
+        let weak = |save: Save| Save { visit: Visit { held: vec![0, 2, 1], length: 1 }, ..save };
+        let far = weak(world.archive.get(Id(1)).unwrap().clone());
+        let [near, follower] = [4, 5].map(|id| weak(next_door(&world, id)));
+        let hoard = world.archive.hoard.clone();
+        world.archive = Archive::new(100);
+        world.archive.rehoard(hoard, Vec::new());
+        world.archive.offer(Id(3), far);
+        world.archive.offer(Id(4), near);
+        world.roads.came(0, &Holding::default(), To::Won(0, 1));
+        let mut choice = choice(&world);
+        let before = fronts(&choice);
+        let sent = sent(&world, &mut choice, |sent| !sent.aim.fetches);
+        assert_eq!((sent.goer.id, before.iter().filter(|front| !front.is_empty()).count()), (Id(4), 1));
+        world.archive.offer(Id(5), follower);
+        choice.found(&world, &sent, Id(5));
+        assert_eq!(fronts(&choice), before);
+    }
+
+    #[test]
+    fn a_free_draw_of_who_fell_asleep_leaves_her_in_front() {
+        let (world, mut dice) = (world(true), Dice::new(&[1]));
+        let mut choice = choice(&world);
+        (choice.crowd, choice.weighed_at) = (Drawn::of([((Id(2), 0), 1)].into_iter()), Some(world.made));
+        let mut before = fronts(&choice);
+        (0..99).for_each(|_| { choice.pick(&world, &mut dice); });
+        assert!(before.iter_mut().zip(fronts(&choice)).all(|(before, front)| before.contains(&2) && *before == front));
     }
 
     #[test]

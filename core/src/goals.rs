@@ -298,11 +298,11 @@ impl Goer {
         Goer { id: Id(id), place, lacks: Arc::default(), price, beyond: 0, tries, steps, far: Arc::default() }
     }
 
-    /// A save that a try from her made, if it lacks the same. Where no way was known when hers was found it is as near as she.
-    pub fn followed_by(&self, world: &World, end: &Dreamt, id: Id, steps: &Steps) -> Option<Goer> {
+    /// A save that lacks the same as she, priced by her ways: None from where none was known when hers were found.
+    pub fn leads(&self, world: &World, end: &Dreamt, id: Id, steps: &Steps) -> Option<Goer> {
         let save = world.archive.find(id).filter(|save| end.lacked(&world.archive.hoard, &save.visit.held) == *self.lacks)?;
         let (place, room) = (save.place.without_health(), world.rooms.get(&save.place.room()?)?);
-        let price = self.far.get(room).copied().unwrap_or(self.price);
+        let price = *self.far.get(room)?;
         let beyond = price.saturating_sub(self.price - self.beyond);
         Some(Goer { id, place, price, beyond, tries: save.tries, steps: steps_at(steps, &place), ..self.clone() })
     }

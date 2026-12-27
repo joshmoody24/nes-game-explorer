@@ -26,6 +26,14 @@ impl Front {
         front
     }
 
+    pub fn first(&self) -> Option<&Goer> {
+        self.goers.first()
+    }
+
+    pub fn ids(&self) -> impl Iterator<Item = Id> + '_ {
+        self.goers.iter().map(|goer| goer.id)
+    }
+
     pub fn is_empty(&self) -> bool {
         self.goers.is_empty()
     }
@@ -54,11 +62,14 @@ impl Front {
         self.goers.retain(|goer| goer.id != id);
     }
 
-    /// Who was rarely tried goes more often. Where nobody knows a way on, every spot has equal turns.
+    /// A spot has the turns of who was tried least on it, and shares them out: many saves on one are no more likely to come through.
     pub fn pick(&self, dice: &mut Dice) -> Goer {
-        let mut spots: BTreeMap<Place, u64> = BTreeMap::new();
-        self.goers.iter().for_each(|goer| *spots.entry(goer.place).or_default() += rarely_tried(goer.tries));
-        let weight = |goer: &Goer| if goer.steps == u32::MAX { (rarely_tried(goer.tries) << 20) / spots[&goer.place] } else { rarely_tried(goer.tries) };
+        let mut spots: BTreeMap<Place, Vec<u64>> = BTreeMap::new();
+        self.goers.iter().for_each(|goer| spots.entry(goer.place).or_default().push(rarely_tried(goer.tries)));
+        let weight = |goer: &Goer| {
+            let there = &spots[&goer.place];
+            (rarely_tried(goer.tries) * there.iter().max().unwrap_or(&1) / there.iter().sum::<u64>()).max(1)
+        };
         self.goers[dice.drawn(&cumulative(self.goers.iter().map(weight).collect()).collect::<Vec<_>>())].clone()
     }
 }
@@ -115,9 +126,8 @@ mod tests {
     }
 
     #[test]
-    fn who_was_rarely_tried_goes_more_often_and_where_no_way_on_is_known_every_spot_as_often() {
-        let goer = |id, cell, steps, tries| Goer::at(id, spot(0, cell), 5, steps, tries);
-        assert_eq!(turns(&[goer(1, 1, 2, 0), goer(2, 1, 2, 0), goer(3, 2, 2, 8), goer(4, 3, 2, 8)]), [3, 3, 1, 1]);
-        assert_eq!(turns(&[goer(1, 1, UNKNOWN, 0), goer(2, 1, UNKNOWN, 3), goer(3, 2, UNKNOWN, 99), goer(4, 3, UNKNOWN, 0)]), [2, 1, 3, 3]);
+    fn who_was_rarely_tried_goes_more_often_and_those_on_one_spot_share_its_turns() {
+        let goer = |id, cell, tries| Goer::at(id, spot(0, cell), 5, 2, tries);
+        assert_eq!(turns(&[goer(1, 1, 0), goer(2, 1, 0), goer(3, 2, 8), goer(4, 3, 8)]), [3, 3, 2, 2]);
     }
 }
