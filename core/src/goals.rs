@@ -358,7 +358,7 @@ mod tests {
     }
 
     fn goers(world: &World) -> BTreeSet<u64> {
-        parties(world, &|_| 1).into_iter().flat_map(|(_, parties)| parties).flat_map(|party| party.saves).map(|(goer, _)| goer.id.0).collect()
+        parties(world, &|_| 1).into_iter().flat_map(|(_, parties)| parties).flat_map(|party| party.turns).flat_map(|(_, turns)| turns).map(|(goer, _)| goer.id.0).collect()
     }
 
     #[test]

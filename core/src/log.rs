@@ -362,8 +362,8 @@ mod tests {
     use super::*;
     use crate::counts::{Entry, Kind};
     use crate::dreams::Found;
-    use crate::lend::{End, Thing};
     use crate::goals::Equal;
+    use crate::lend::{End, Thing};
 
     #[test]
     fn records_hold_what_this_format_says() {
