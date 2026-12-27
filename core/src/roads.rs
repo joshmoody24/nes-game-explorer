@@ -243,6 +243,16 @@ mod tests {
     }
 
     #[test]
+    fn she_goes_on_to_the_rooms_her_cheapest_ways_lead_to() {
+        let clock = |time| Holding::new([(MISSILES, 1), ((8, 255), time)]);
+        let mut all = roads(&[(0, 1, &[1], 1), (0, 1, &[], 9), (0, 1, &[2], 5), (0, 1, &[4], 5), (1, 1, &[3], 1), (2, 1, &[1], 1), (4, 1, &[1], 1), (3, 1, &[0], 1)]);
+        goes(&mut all, 0, &clock(5), []);
+        let last = BTreeSet::from([(3, Some(To::Room(0)))]);
+        let next = |from| Ways::new(&all, BTreeSet::from([8])).next(&last, from, &clock(3));
+        assert_eq!([0, 1, 2, 3, 9].map(next), [BTreeSet::from([2, 4]), BTreeSet::from([3]), BTreeSet::from([1]), BTreeSet::new(), BTreeSet::new()], "the last step is no way on");
+    }
+
+    #[test]
     fn the_last_step_costs_too() {
         let boss = To::Won(9, 1);
         let mut roads = roads(&[(0, 1, &[], 50), (0, 5, &[], 9)]);

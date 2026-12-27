@@ -357,6 +357,7 @@ fn turns(saves: Vec<(Goer, u64)>, ways_on: &BTreeSet<Place>) -> Vec<(Goer, u64)>
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::archive::Entrance;
     use crate::counts::Entry;
     use crate::dreams::{Boss, Dream};
     use crate::keep::Visit;
@@ -457,6 +458,38 @@ mod tests {
         let party = going(&world, &|_| 7).remove(0).parties.pop().unwrap();
         let [one, other] = &party.turns[..] else { panic!("{} go", party.turns.len()) };
         assert!(one.0.price > other.0.price && one.1 == other.1);
+    }
+
+    fn at(room: Point, cell: i64) -> Place {
+        Place::Scroll { room, cell: [cell, 0], health: None }
+    }
+
+    /// What part of the turns of those who hold all has each, by number, once each of these came from there into the room where it stands.
+    fn parts(mut world: World, came: &[(u64, Place)]) -> Vec<f64> {
+        for (id, save) in world.archive.all_mut() {
+            let from = came.iter().find(|(by, _)| *by == id.0).map(|&(_, from)| from);
+            save.came_in = from.map(|from| Entrance { by: id, position: [0, 0], from: Some(from), state: Packed::default() });
+        }
+        let party = going(&world, &|_| 1).remove(0).parties.remove(0);
+        let all: u64 = party.turns.iter().map(|(_, turns)| turns).sum();
+        party.turns.iter().map(|(_, turns)| (100.0 * *turns as f64 / all as f64).round()).collect()
+    }
+
+    #[test]
+    fn half_the_turns_are_for_the_spots_from_which_somebody_went_on_her_way() {
+        let world = world_of(&[([1, 2, 0], START), ([1, 2, 0], START), ([1, 2, 0], START), ([0, 0, 0], STATUES), ([0, 0, 0], HIS_ROOM)]);
+        let elsewhere = (5, at(START, 1));
+        assert_eq!(parts(world.clone(), &[elsewhere, (4, at(START, 2))]), [17.0, 67.0, 17.0], "whatever she held who went, but not whoever went elsewhere");
+        assert_eq!(parts(world.clone(), &[elsewhere, (4, at(START, 2)), (6, at(START, 3))]), [17.0, 67.0, 17.0]);
+        assert_eq!(parts(world, &[elsewhere, (4, at(HIS_ROOM, 2))]), [33.0; 3], "she came in from another room");
+    }
+
+    #[test]
+    fn where_nobody_went_on_from_a_spot_with_somebody_on_it_all_spots_have_equal_turns() {
+        let mut world = world_of(&[([1, 2, 0], START), ([1, 2, 0], START), ([1, 2, 0], START), ([0, 0, 0], STATUES)]);
+        world.archive.all_mut().take(2).for_each(|(_, save)| save.place = at(START, 1));
+        assert_eq!(parts(world.clone(), &[]), [29.0, 29.0, 42.0], "a third each by the ring, and a half for each spot");
+        assert_eq!(parts(world, &[(4, at(START, 9))]), [29.0, 29.0, 42.0], "nobody stands there now");
     }
 
     #[test]
