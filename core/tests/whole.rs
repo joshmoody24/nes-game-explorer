@@ -10,15 +10,16 @@ use explorer_core::counts::{Hoard, Kind};
 use explorer_core::dice::Dice;
 use explorer_core::dreams::{ask, bosses, due, Asked, Dream, Known, Learned, A_PIECE};
 use explorer_core::game::{enter, settings as new_settings};
-use explorer_core::listening::{beaten_at_end, WaitsEnd};
-use explorer_core::log::{Began, Id, Log, Packer, Reader, Record};
-use explorer_core::place::{Camera, Point, SCREEN};
+use explorer_core::listening::{beaten_at_end, start_leads_on, WaitsEnd};
+use explorer_core::log::{Began, Id, Log, Packer, Reader, Record, SaveRecord};
+use explorer_core::place::{Camera, Place, Point, SCREEN};
 use explorer_core::play::FRAMES_PER_STEP;
 use explorer_core::player::{find, Player};
 use explorer_core::pool;
 use explorer_core::run::{begin, go_on, Limits, Settings, Told};
 use explorer_core::show::{self, Names};
 use explorer_core::starts::{self, Start};
+use explorer_core::world::Memories;
 
 // Where tiny/ keeps them
 const ROOM: usize = 770; // four across
@@ -314,6 +315,46 @@ fn a_long_death_that_start_ends_at_last_is_no_ending() {
 }
 
 #[test]
+fn start_leads_on_from_a_game_over_and_not_from_play() {
+    let mut console = game().console().unwrap();
+    let told: Settings = serde_json::from_str(&settings()).unwrap();
+    let playing = enter(&mut console).unwrap();
+    let asked = |console: &mut Console, state: &[u8]| start_leads_on(console, &told.rules.patience, state).unwrap().0;
+    assert!(!asked(&mut console, &playing));
+    assert_eq!(console.now().unwrap(), playing, "put back");
+    console.load(&poked(&console, &playing, &[(ENERGY, 0)])).unwrap();
+    console.hold(0, 60 * FRAMES_PER_STEP);
+    let over = console.now().unwrap();
+    assert!(asked(&mut console, &over));
+}
+
+#[test]
+fn who_got_lost_is_read_from_the_file_as_it_was_told_and_never_kept() {
+    let path = new_run("lost");
+    let mut live = go_on(&path, &game(), &limits(500_000, 1)).unwrap();
+    let console = game().console().unwrap();
+    let kept: Vec<Id> = live.archive.saves().map(|(id, _)| id).collect();
+    let parent = kept[kept.len() - 1];
+    {
+        let (mut log, reader) = Log::open(&path, |reader| Ok((reader.replay(|_, _| Ok(()))?, reader.clone()))).unwrap();
+        let mut packer = Packer::new(&reader.began().unwrap().first).unwrap();
+        let start = reader.save(parent).unwrap();
+        let before = packer.unpack(&reader, &start.state).unwrap();
+        let now = poked(&console, &before, &[(BOOTS, console.byte(&before, BOOTS) ^ 1)]);
+        let state = packer.pack(&reader, reader.key(parent).unwrap(), &now).unwrap();
+        let record = Record::Save(SaveRecord { parent, place: Place::Lost, state, ..start });
+        let id = log.append(&record).unwrap();
+        log.flush().unwrap();
+        let tally = live.tally.clone();
+        live.take(id, record, Some(Memories { before: console.whole_memory(&before), now: console.whole_memory(&now) })).unwrap();
+        assert_ne!(live.tally, tally);
+    }
+    assert_eq!(live.archive.saves().map(|(id, _)| id).collect::<Vec<_>>(), kept);
+    assert_eq!(Told::by(&Reader::open(&path).unwrap(), &console).unwrap().world, live);
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
 fn after_a_game_over_nobody_says_where_she_is() {
     const WHERE_SHE_LOST: Point = [512, 480];
     let mut console = game().console().unwrap();
@@ -323,12 +364,15 @@ fn after_a_game_over_nobody_says_where_she_is() {
     console.load(&lost).unwrap();
     let mut camera = Camera::new(&told.rules.whereabouts, &console, &lost, WHERE_SHE_LOST);
     let mut sure = Vec::new();
+    let mut waiting = lost.clone();
     for step in 0..100 {
         if step == 60 {
+            assert!(start_leads_on(&mut console, &told.rules.patience, &waiting).unwrap().0);
             camera.lose();
         }
         console.hold(if step == 60 { START } else { 0 }, FRAMES_PER_STEP);
-        camera.step(&console, &console.now().unwrap());
+        waiting = console.now().unwrap();
+        camera.step(&console, &waiting);
         sure.push(camera.sure());
     }
     assert!(sure[0] && sure[60..].iter().all(|sure| !sure));

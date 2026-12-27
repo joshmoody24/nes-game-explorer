@@ -101,8 +101,8 @@ impl<'a> Camera<'a> {
     fn scrolled_to(&mut self, scroll: Point) {
         let jumped = (0..2).map(|k| (short_way(scroll[k] - self.scroll[k], 2 * SCREEN[k]).abs(), SCREEN[k])).any(|(moved, turned)| moved > self.where_.cut && moved != turned);
         self.settling = if self.is_lost() { u32::MAX } else if jumped { self.settling.max(self.where_.settle_steps) } else { self.settling.saturating_sub(1) };
-        // From where it last stood, so that what a redraw scrolls through on its way counts for nothing; within a screen the scroll is always right.
-        let [position, from] = self.stood;
+        // A jump counts from where the picture last stood: what a redraw scrolls through on its way is no way she went.
+        let [position, from] = if jumped { self.stood } else { [self.position, self.scroll] };
         self.position = [0, 1].map(|k| position[k] + short_way(scroll[k] - from[k], SCREEN[k]));
         self.scroll = scroll;
         if self.sure() {
@@ -159,7 +159,13 @@ mod tests {
 
     #[test]
     fn a_slide_that_begins_by_turning_to_the_other_table_loses_nothing() {
-        assert_eq!(stands([256, 0], &[[0, 0], [244, 0], [228, 0], [212, 0], [196, 0]]).last(), Some(&([196, 0], true)));
+        for px in [16, 32] {
+            for k in [0, 1] {
+                let along = |at: i64| if k == 0 { [at, 0] } else { [0, at] };
+                let slid: Vec<Point> = [0].into_iter().chain((0..=(SCREEN[k] - 1) / px).rev().map(|n| n * px)).map(along).collect();
+                assert_eq!(stands(along(SCREEN[k]), &slid).last(), Some(&([0, 0], true)), "{px} px a step along {k}");
+            }
+        }
     }
 
     #[test]
