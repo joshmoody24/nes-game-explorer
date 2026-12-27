@@ -9,6 +9,7 @@ use anyhow::{ensure, Context, Result};
 use serde::{Deserialize, Serialize};
 
 use crate::dreams::Dream;
+use crate::goals::Aim;
 use crate::lend::Lending;
 use crate::lines::{Id, Leg, Lines};
 use crate::place::{Place, Point};
@@ -20,8 +21,8 @@ const LEVEL: i32 = 9; // of zstd
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Entry {
-    /// came, for_a_goal: as in world.rs's Tried. presses: those that led to its saves
-    Tried { start: Id, way: Way, for_a_goal: bool, frames: u64, came: Vec<Point>, presses: Vec<u8>, saves: Vec<Made> },
+    /// came: as in world.rs's Tried. presses: those that led to its saves
+    Tried { start: Id, way: Way, aim: Option<Aim>, frames: u64, came: Vec<Point>, presses: Vec<u8>, saves: Vec<Made> },
     Dreamt(Vec<Dream>),
     Lent(Vec<Lending>),
 }

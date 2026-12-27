@@ -304,6 +304,7 @@ fn is_told_in_full(run: &Path, world: &World) {
     let ways: HashSet<String> = tries.iter().filter_map(|entry| if let Entry::Tried { way, .. } = entry { Some(format!("{way:?}")) } else { None }).collect();
     assert_eq!(ways.len(), 3, "{ways:?}");
     let of = |told: &dyn Fn(&Entry) -> usize| entries.iter().map(|(_, entry)| told(entry)).sum::<usize>();
+    assert_eq!(of(&|entry| usize::from(matches!(entry, Entry::Tried { aim: Some(_), .. }))) as u64, world.tries_for_goals);
     assert_eq!(of(&|entry| if let Entry::Dreamt(dreams) = entry { dreams.len() } else { 0 }), world.dreams.len());
     assert_eq!(of(&|entry| if let Entry::Lent(lendings) = entry { lendings.len() } else { 0 }), world.lendings.len());
 }
