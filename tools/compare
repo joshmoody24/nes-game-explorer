@@ -33,7 +33,7 @@ if [ "$1" = --job ]; then # within a job: PAIRS STARTS WITHIN SEED FRAMES, then 
   build "$judge" "${old%% *}" "${new%% *}"
   export TMPDIR=/dev/shm
   exec tools/dev env TMPDIR=/dev/shm "$bin/$judge" compare "$rom" --old "$bin/$old" --new "$bin/$new" --counted "$counted" --starts "$starts" --known "$known" \
-    --within "$within" --seed "$seed" --frames "$frames" --minutes "$(bc <<< "scale=1; $JOB_MINUTES - 0.5 - $SECONDS / 60")"
+    --within "$within" --seed "$seed" --frames "$frames" --seconds $((JOB_MINUTES * 60 - 30 - SECONDS))
 fi
 
 side() { local commit options; read -r commit options <<< "$1"; commit=$(git rev-parse --verify --quiet "$commit^{commit}") || { echo "no commit: $1" >&2; exit 1; }; echo "$commit${options:+ $options}"; }
@@ -65,10 +65,12 @@ for ((job = 0; job < (minutes + JOB_MINUTES - 1) / JOB_MINUTES; job++)); do
   where=${told##*log and out/: } # machine:folder
   printed=$(queue python3 -c "$READ_LOG" "${where%%:*}" "${where#*:}/log")
   [ $ended = 0 ] || { tail -20 <<< "$printed" >&2; exit 1; }
-  grep '^pair ' <<< "$printed" | queue tee -a "$kept/pairs" > /dev/null || true
+  pairs=$(grep '^pair ' <<< "$printed") || true
+  queue tee -a "$kept/pairs" <<< "$pairs" > /dev/null
   sed -n '/^How soon/,$p' <<< "$printed" >&2
   last=$(tail -1 <<< "$printed")
   [[ $printed == *"How soon"* ]] || { echo "job $id told nothing" >&2; exit 1; }
   [[ $last == *"TOO CLOSE"* ]] || break # a stage is still open
+  [ -n "$pairs" ] || { echo "no pair of games ended within a job of $JOB_MINUTES minutes: ask for fewer --frames" >&2; exit 1; }
 done
 echo "$last"
