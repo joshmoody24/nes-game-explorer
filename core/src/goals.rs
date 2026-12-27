@@ -123,9 +123,14 @@ pub fn dreamt(ends: &mut Ends, from: Point, came: &[End], doubting: bool) {
     }
 }
 
-fn open_ends(world: &World) -> impl Iterator<Item = (Point, Dreamt)> + '_ {
+/// Every room that dreams came to, by those of today.
+fn ends(world: &World) -> impl Iterator<Item = (Point, Dreamt)> + '_ {
     let today = what_counts(world);
-    world.ends.iter().filter(|(room, _)| !world.rooms.contains_key(*room)).map(move |(room, dreamt)| (*room, dreamt.of_today(&today)))
+    world.ends.iter().map(move |(room, dreamt)| (*room, dreamt.of_today(&today)))
+}
+
+fn open_ends(world: &World) -> impl Iterator<Item = (Point, Dreamt)> + '_ {
+    ends(world).filter(|(room, _)| !world.rooms.contains_key(room))
 }
 
 /// Of which it is known what they take: dreams that come there again tell nothing new.
@@ -240,9 +245,9 @@ pub fn doubted(world: &World, room: Point, things: &[Thing]) -> Vec<Thing> {
 fn tell_apart(world: &World, takes: &[Thing]) -> BTreeSet<(usize, u8)> {
     let taken = |dreamt: &Dreamt| lend::takes(&dreamt.took);
     let won: BTreeSet<u32> = takes.iter().filter(|thing| !thing.is_amount()).flat_map(|item| where_won(world, item)).collect();
-    let on_the_way = world.ends.iter().filter(|(room, _)| world.rooms.get(*room).is_some_and(|room| won.contains(room))).flat_map(|(_, dreamt)| taken(dreamt));
+    let on_the_way = ends(world).filter(|(room, _)| world.rooms.get(room).is_some_and(|room| won.contains(room))).flat_map(|(_, dreamt)| taken(&dreamt));
     let amounts = on_the_way.chain(takes.iter().copied()).filter(Thing::is_amount);
-    let items = world.ends.values().filter(|dreamt| dreamt.is_sure()).flat_map(taken).filter(|thing| !thing.is_amount()).map(|thing| (thing.byte, thing.bits));
+    let items = ends(world).filter(|(_, dreamt)| dreamt.is_sure()).flat_map(|(_, dreamt)| taken(&dreamt)).filter(|thing| !thing.is_amount()).map(|thing| (thing.byte, thing.bits));
     let today = what_counts(world);
     amounts.map(|thing| (thing.byte, thing.bits)).chain(items).filter(|thing| today.contains(thing)).collect()
 }
@@ -621,7 +626,8 @@ mod tests {
     #[test]
     fn what_is_an_item_or_kill_no_more_tells_nobody_apart() {
         let mut world = world(&[]);
-        dream(&mut world, &[HIS, HERS], 3);
+        dream(&mut world, &[HIS, HERS], 4);
+        dream(&mut world, &[HIS], 3);
         assert_eq!(tell_apart(&world, &[HIS, HERS]), BTreeSet::from([(0, 1), (1, 2)]));
         world.bosses.pop();
         assert_eq!(tell_apart(&world, &[HIS, HERS]), BTreeSet::from([(0, 1)]));
@@ -634,7 +640,7 @@ mod tests {
         world.archive.played = FxHashMap::from_iter([(START, 5)]);
         world.lendings.push(Lending { room: START, looked: true, doubted: Vec::new(), left: Vec::new(), ends: Vec::new(), frames: 9 * A_LOOK, seed: 0 });
         let amount = Thing { byte: 2, bits: 255, least: 1 };
-        dream(&mut world, &[HIS, amount], 10);
+        dream(&mut world, &[amount], 10);
         let ends_and_next_asked = |world: &World| (going(world, &|_| 1).len(), to_ask(world, &[START, STATUES], 1)[0]);
         assert_eq!(ends_and_next_asked(&world).0, 1);
         let hoard = world.archive.hoard.clone();
@@ -647,6 +653,7 @@ mod tests {
         assert_eq!(ends_and_next_asked(&again).0, 1, "it counts again");
         dream(&mut world, &[HIS], 3);
         assert_eq!(sure_ends(&world).map(|(_, dreamt)| dreamt.takes()).collect::<Vec<_>>(), [[HIS]]);
+        assert!(tell_apart(&world, &[HIS]).contains(&(HIS.byte, HIS.bits)));
     }
 
     #[test]
