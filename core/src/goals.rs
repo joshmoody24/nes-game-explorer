@@ -603,6 +603,19 @@ mod tests {
     }
 
     #[test]
+    fn who_stays_around_where_she_won_it_makes_it_no_dearer_for_who_still_needs_it() {
+        let mut world = world(&[[1, 0, 0]]);
+        dream(&mut world, &[HIS, HERS], 3);
+        let mut tries = |times, memory: &[u8], won: &[u8]| for _ in 0..times {
+            let [held, won] = [memory, won].map(|bytes| world.archive.hoard.held(bytes));
+            world.tried(Tried { held, came: vec![HER_ROOM], won, ..Tried::default() });
+            assert_eq!(goers(&world)[1], BTreeMap::from([(1, 2)]), "a passage and a try to win");
+        };
+        tries(5, &[1, 0, 0], &[0, 2, 0]);
+        tries(100, &[1, 2, 0], &[0; 3]);
+    }
+
+    #[test]
     fn who_lacks_an_item_that_dreams_took_somewhere_learns_nothing_from_those_who_had_it() {
         let mut world = world(&[[1, 0, 0], [129, 0, 0]]);
         dream(&mut world, &[HIS, HERS], 3);
