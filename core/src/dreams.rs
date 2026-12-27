@@ -212,8 +212,7 @@ type Move = (usize, bool);
 /// A step of a try.
 struct Step<'a> {
     try_from: &'a [u8],
-    /// How many steps of the try came before it
-    at: u32,
+    try_length: u32,
     before: &'a [u8],
     button: u16,
 }
@@ -246,7 +245,7 @@ impl Moves {
             let step = steps[dice.below(steps.len() as u64) as usize];
             let before = player.frames;
             *self.asked.entry(way).or_default() += 1;
-            if let Some(found) = player.goes_on(&Step { try_from: &watched.states[0].0, at: step as u32, before: &watched.states[step].0, button: buttons[step] }, way.0, dice)? {
+            if let Some(found) = player.goes_on(&Step { try_from: &watched.states[0].0, try_length: buttons.len() as u32, before: &watched.states[step].0, button: buttons[step] }, way.0, dice)? {
                 self.named.insert(way.0, found);
             }
             self.spent += player.frames - before;
@@ -406,14 +405,16 @@ impl<'a> Player<'a> {
         Some(always.map(|marks| Found { byte, marks, wins, tries: wins + losses }))
     }
 
-    /// Whether the byte takes the very same step though nothing is pressed from where the try began: then it is a clock.
+    /// Whether the byte goes from the same number to the same though nothing is pressed from where the try began on: then it is a clock.
     fn comes_by_itself(&mut self, step: &Step, byte: usize) -> Option<bool> {
-        self.pays(step.at + 2)?;
+        self.pays(step.try_length + 1)?;
+        let its = [step.before.to_vec(), self.after(step.before, step.button)].map(|state| self.memory_of(&state)[byte]);
         self.load(step.try_from);
-        (0..step.at).for_each(|_| self.press(0));
-        let idle = self.now();
-        let mut moves = |state: &[u8], button| [state.to_vec(), self.after(state, button)].map(|state| self.memory_of(&state)[byte]);
-        Some(moves(&idle, 0) == moves(step.before, step.button))
+        let mut number = self.memory()[byte];
+        Some((0..step.try_length).any(|_| {
+            self.press(0);
+            [std::mem::replace(&mut number, self.memory()[byte]), number] == its
+        }))
     }
 
     fn after(&mut self, state: &[u8], button: u16) -> Vec<u8> {
