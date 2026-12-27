@@ -14999,6 +14999,15 @@ Read: the whole Rust program on main but translate/. **Nothing found that loses 
 - Named in its worst room 23 of 48; today's rule 9 of 64 in Kraid's worst and 0 of 64 among Ridley's killers. The branch's own code got 5 of 14 in its worst room: luck, 25 of 48 there on fresh seeds. A room of W1, where rehearsals got 0, was left out after that was seen.
 - A dead boss whose mark is set back is there again only if she comes INTO the room (55 of 55), not while she stands in it.
 
+## Audit (Dec 27, 00:55)
+Fresh eyes over the evening's branches (f5990de7 to 752406df); the whole page is kept outside the repo.
+1. **One save that replays differently refuses the whole run file** (file.rs): never seen in 246,003 replays, but it would end a night. Acting: that save goes and is counted, the rest plays on. Until then a copy of each leg's file is kept.
+2. **Every split by dice should be readable from the diary**; nearest against spread, the short list and which health a try went by are not. Acting with the next change of the diary's format.
+3. **The night's own marks:** Kraid's lair came at 3,672M frames and his room at 4,551M, both LATE by the marks written before play (2,000M and 3,800M). From his room to his health named took 22M frames (mark: under 1,500M; the older run 6,044M). Ridley's death is real but no win of the goals: 689 of 695 kills were by free tries.
+4. **Main is 124 commits behind what plays.** Acting on Dec 27: main into the playing line, whole suite, fresh seeds against main with goals off and on, then one merge.
+5. **Who goes has grown to four rules** (next door, nearest room, spot and list, spread). One rule might do: for each amount still held of what the end takes, go on from the spots with the fewest known tries to the next step. A proposal, not played.
+Also: 25 of 36 helpers passed the 180K tokens we had set, so that becomes a hook; look into one stored game before playing six more.
+
 ## Audit (Dec 26, 18:50)
 Fresh eyes on 12:50 to 18:47. Its points, and what I do:
 1. **The big run shouldn't wait for goals** (both bosses fell at 8,088M in R2, 3 hours in): done, a builder makes one tested program of main, looks-gone and dream-draw, goals switched off, tiny and a 240M game on the exact commit first.
