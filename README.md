@@ -16,8 +16,6 @@ reads them.
     explorer play roms/metroid.nes m.run --from w.starts              begins it from saves of elsewhere (core/src/starts.rs)
     explorer show roms/metroid.nes m.run --names names/metroid.toml   how far it got, and the save that got there first
     explorer clip roms/metroid.nes m.run 81234 --to kraid.mp4         a video with sound of the way to a save
-    explorer race roms/metroid.nes --side "main=old/explorer" --side "new=new/explorer --odd-tries" --folder races -- --frames 20000000
-                                                                      two programs or settings, same start, same seeds, side by side
     explorer bytes roms/metroid.nes m.run 268                         what some bytes hold in every living save, for a program to read
     explorer diary m.run --room 12,40                                 every try that came to a room, and what was dreamt there
 
@@ -32,6 +30,8 @@ file goes to `~/explorer/translated`, and never into this repo.
 ## Working on it
 
 - `tools/test`: clippy and all tests, which play whole runs of `tiny/`, our own little game.
+- `tools/compare <old commit> <new commit>`: is the new one better? It plays both, in pairs, until that is clear, and says BETTER, WORSE, SAME or TOO CLOSE, by
+  how much and how sure. For a test of your own, `explorer verdict` takes pairs of numbers and answers by the same rule.
 - `tools/breaks`: makes small breaks in the lines you changed and lists those no test notices.
 - `tools/dev <command>`: runs anything in the flake's shell without `nix develop`'s wait.
 - `tools/capped 4G <command>`: every job on our machines runs in it. It keeps the budgets of memory and disk in `write_budget.py`. These two are the last Python.

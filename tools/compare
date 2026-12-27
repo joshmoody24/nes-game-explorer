@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# Plays two commits against each other through the job queue until it is clear which finds things sooner, and says it in one line of the new one:
+# BETTER, WORSE, MIXED (better at one stage of the game, worse at another), SAME (within the margin) or TOO CLOSE (the minutes are over); SO FAR while a
+# stage is still open. Above it a line for each stage: by how much, and how sure (core/src/verdict.rs).
+# Asked again, it goes on from the pairs already played. Dice come from the new commit, so every version of a change meets fresh ones.
+# Usage: tools/compare "<old commit> [play options]" "<new commit> [play options]" [--within 1.25] [--minutes 40, of the jobs]
+#   [--frames 10000000, of a game: more for a change that acts only once a run has learnt something] [--on a machine]
+set -euo pipefail
+cd "$(dirname "$0")/.."
+counted=names/metroid.compare.toml rom=roms/metroid.nes
+JOB_MINUTES=10 # the queue asks more of longer ones
+
+# Each commit's explorer, once a machine, with the console it was made for. In a shell of its own: the lock and the folder in memory end with it.
+build() (
+  at=~/explorer/compare; mkdir -p "$at/bin"
+  exec 9> "$at/lock"; flock 9
+  target=$(mktemp -d -p /dev/shm); trap 'rm -rf "$target"' EXIT
+  for commit; do
+    [ ! -x "$at/bin/$commit" ] || continue
+    git cat-file -e "$commit^{commit}" 2> /dev/null || git fetch -q github "$commit"
+    rm -rf "$at/src"; mkdir "$at/src"
+    git archive "$commit" | tar xm -C "$at/src" # m: with git's times, cargo takes the last commit's build for this one's
+    (cd "$at/src/core"; CARGO_TARGET_DIR=$target ../tools/dev cargo build --release --bin explorer)
+    console=$("$at/src/tools/dev" printenv QUICKNES_CORE)
+    mv "$target/release/explorer" "$at/bin/$commit.explorer"
+    printf '#!/bin/sh\nQUICKNES_CORE=%s exec %s "$@"\n' "$console" "$at/bin/$commit.explorer" > "$at/bin/$commit.new"
+    chmod +x "$at/bin/$commit.new"; mv "$at/bin/$commit.new" "$at/bin/$commit"
+  done
+)
+
+if [ "$1" = --job ]; then # within a job: PAIRS STARTS WITHIN SEED FRAMES, then both sides
+  known=$2 starts=$3 within=$4 seed=$5 frames=$6 old=$7 new=$8 judge=$(git rev-parse HEAD) bin=~/explorer/compare/bin
+  build "$judge" "${old%% *}" "${new%% *}"
+  export TMPDIR=/dev/shm
+  exec tools/dev env TMPDIR=/dev/shm "$bin/$judge" compare "$rom" --old "$bin/$old" --new "$bin/$new" --counted "$counted" --starts "$starts" --known "$known" \
+    --within "$within" --seed "$seed" --frames "$frames" --seconds $((JOB_MINUTES * 60 - 30 - SECONDS))
+fi
+
+side() { local commit options; read -r commit options <<< "$1"; commit=$(git rev-parse --verify --quiet "$commit^{commit}") || { echo "no commit: $1" >&2; exit 1; }; echo "$commit${options:+ $options}"; }
+old=$(side "$1") new=$(side "$2"); shift 2
+within=1.25 minutes=40 frames=10000000 on=()
+while [ $# -gt 0 ]; do case $1 in
+  --within) within=$2;; --minutes) minutes=$2;; --frames) frames=$2;; --on) on=(--on "$2");; *) echo "what is $1?" >&2; exit 1;; esac; shift 2; done
+judge=$(git rev-parse HEAD)
+[ -z "$(git status --porcelain -- core tools names)" ] || { echo "the job plays what is committed and pushed, and here are edits" >&2; exit 1; }
+
+queue() { # a command where the queue's code is
+  local line; line="cd ~/explorer/queue/code && $(printf '%q ' "$@")"
+  if [ "$(hostname)" = unit ]; then bash -c "$line"; else ssh unit "$line"; fi
+}
+# A job's log stays on the machine that played it, and `tools/job log` reads only its own.
+READ_LOG='import json, os, subprocess, sys
+machines = json.load(open(os.path.expanduser("~/explorer/queue/machines.json")))
+subprocess.run([*machines[sys.argv[1]].get("reach", []), "cat", sys.argv[2]], check=True, stdin=subprocess.DEVNULL)'
+home=$(queue printenv HOME)/explorer
+# A pair counts on only where the starts, the sides and what is measured are the same.
+measured=$(git rev-parse HEAD:core/src/compare.rs "HEAD:$counted" && queue bash -c "cat $home/starts/compare/* | git hash-object --stdin")
+kept=$home/compared/$(git hash-object --stdin <<< "$old | $new | $frames | $measured" | cut -c1-16)
+queue bash -c "mkdir -p $kept && echo '$old | $new | $frames' > $kept/sides && touch $kept/pairs"
+seed=$((16#${new:0:8}))
+last="TOO CLOSE: nothing played yet"
+for ((job = 0; job < (minutes + JOB_MINUTES - 1) / JOB_MINUTES; job++)); do
+  id=$(queue tools/job add --who compare "${on[@]}" --cores 8 --memory 8G --minutes "$JOB_MINUTES" --write-gb 0.5 --why "pairs until it is clear" --commit "$judge" \
+    --files "$kept/pairs" --files "$home/starts/compare" -- tools/compare --job "$kept/pairs" "$home/starts/compare" "$within" "$seed" "$frames" "$old" "$new")
+  echo "job $id" >&2
+  ended=0; told=$(queue tools/job wait "$id") || ended=$?
+  where=${told##*log and out/: } # machine:folder
+  [[ $where != nowhere:* ]] || { echo "job $id never started: $told" >&2; exit 1; }
+  printed=$(queue python3 -c "$READ_LOG" "${where%%:*}" "${where#*:}/log")
+  [ $ended = 0 ] || { tail -20 <<< "$printed" >&2; exit 1; }
+  pairs=$(grep '^pair ' <<< "$printed") || true
+  queue tee -a "$kept/pairs" <<< "$pairs" > /dev/null
+  sed -n '/^How soon/,$p' <<< "$printed" >&2
+  last=$(tail -1 <<< "$printed")
+  [[ $printed == *"How soon"* ]] || { echo "job $id told nothing" >&2; exit 1; }
+  [[ $last == *"TOO CLOSE"* ]] || break # a stage is still open
+  [ -n "$pairs" ] || { echo "no pair of games ended within a job of $JOB_MINUTES minutes: ask for fewer --frames" >&2; exit 1; }
+done
+echo "$last"

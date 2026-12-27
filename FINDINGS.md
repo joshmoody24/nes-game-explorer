@@ -14996,8 +14996,36 @@ Read: the whole Rust program on main but translate/. **Nothing found that loses 
 - The kill is too rare to take apart: 0 in 400 tries a line even with everything lent; how far his health falls does show what energy is worth (2.2 as she is, 9.6 with everything; missiles hardly matter to random buttons).
 
 ## A boss dream needs no kinds of saves: half the copies start where the save stands, half come in by the door it came by, all get everything lasting (noted Dec 26, 18:50; tag: 48 dreams a room, six rooms, all of R2, marks before; ~/metroid-work/dream-draw)
-- Named in its worst room 23 of 48; today's rule 9 of 64 in Kraid's worst and 0 of 64 among Ridley's killers. The branch's own code got 5 of 14 in its worst room: not explained yet. A room of W1, where rehearsals got 0, was left out after that was seen.
+- Named in its worst room 23 of 48; today's rule 9 of 64 in Kraid's worst and 0 of 64 among Ridley's killers. The branch's own code got 5 of 14 in its worst room: luck, 25 of 48 there on fresh seeds. A room of W1, where rehearsals got 0, was left out after that was seen.
 - A dead boss whose mark is set back is there again only if she comes INTO the room (55 of 55), not while she stands in it.
+
+## Audit (Dec 27, 06:47)
+Fresh eyes over the second half of the night (145b5218 to 1df32258, seven swaps in one run).
+1. **The last step's price can't tell strong from weak.** Without any success everybody starts at what all vain tries together cost: 543,209 for one without missiles, 547,361 for a winner of both bosses with 13. Probably why no new room came for 4,700M frames. Acting now.
+2. **She may only fetch what the end takes, not what the way takes:** Kraid's killers were never sent for the high jump in 610,000 tries at a shaft. After that price, prices by where she came in, and one meaning of price; then old rules go one by one.
+3. **All gains of the goals come from one seed (2603) or one stored game.** Fresh seeds, goals on against off, before more is claimed.
+4. **Land what plays with goals off** (they are an option of a new run); keep the unproven branches out.
+5. **Our watch was blind:** no word when ssh failed, half speed or a map standing still. Mended.
+Also: 16 of 22 helpers passed 180K tokens; tools/breaks calls caught breaks timeouts.
+
+## Code review (Dec 27, 01:40)
+Of what plays tonight (752406df against 2c421e4f), before it lands. Nothing found that corrupts a run or loses saves on a normal day. Proven by small tests or in stored runs, and being mended:
+1. Goals don't get their half: a save refused for being tried often has the coin "goal or free" tossed again (34 to 47% of tries went to goals in three stored games).
+2. Things kept as a number (room for missiles) are never lent, so no dream can say a room takes them.
+3. The price of winning something rises by itself: a win counts only if its save stays awake, the try always.
+4. One holder that knows no way keeps the others at home.
+5. A diary ending in zeros stops a run from going on.
+6. `show` and the log count only the awake.
+Could go: playing without goals (some 60 lines) and `odd_tries: false` (12). Random buttons and the walk into a room are written twice, and differ. Most shaped by one game: seven buttons by name decide what is a supply (supplies.rs).
+
+## Audit (Dec 27, 00:55)
+Fresh eyes over the evening's branches (f5990de7 to 752406df); the whole page is kept outside the repo.
+1. **One save that replays differently refuses the whole run file** (file.rs): never seen in 246,003 replays, but it would end a night. Acting: that save goes and is counted, the rest plays on. Until then a copy of each leg's file is kept.
+2. **Every split by dice should be readable from the diary**; nearest against spread, the short list and which health a try went by are not. Acting with the next change of the diary's format.
+3. **The night's own marks:** Kraid's lair came at 3,672M frames and his room at 4,551M, both LATE by the marks written before play (2,000M and 3,800M). From his room to his health named took 22M frames (mark: under 1,500M; the older run 6,044M). Ridley's death is real but no win of the goals: 689 of 695 kills were by free tries.
+4. **Main is 124 commits behind what plays.** Acting on Dec 27: main into the playing line, whole suite, fresh seeds against main with goals off and on, then one merge.
+5. **Who goes has grown to four rules** (next door, nearest room, spot and list, spread). One rule might do: for each amount still held of what the end takes, go on from the spots with the fewest known tries to the next step. A proposal, not played.
+Also: 25 of 36 helpers passed the 180K tokens we had set, so that becomes a hook; look into one stored game before playing six more.
 
 ## Audit (Dec 26, 18:50)
 Fresh eyes on 12:50 to 18:47. Its points, and what I do:
@@ -15016,3 +15044,13 @@ Fresh eyes on 12:50 to 18:47. Its points, and what I do:
 - **Junk may still come late.** Those games had 20M frames. A run of 240M with this and dream-draw named 1036, 1052, 1843 and 4236 (one seed, big-run-3's rehearsal). 1036 is of another sort: no game over resets it, and it was named with the pictures too. A race against the old program at 240M is to tell whether there is more of it now.
 - **Not solved, Mario:** 10 to 47% of his saves lie off, 29 to 56% with the pictures. Not looked at; a guess is that a new life that starts by itself is reckoned on from where he died.
 - **Limits:** the START menu could begin a new game and make real items fall. In 7 lost tries from saves with many items it didn't; 7 is few. In the tiny game GAME OVER never counts as a wait, as the set of bytes that change varies, so no test reaches a lost try by play.
+
+## One byte that stops the game hid Kraid: bytes set low together must never be all of them (noted Dec 26, 20:15; tag: 48 dreams a room, picked on one set of seeds, repeated on fresh ones, marks before; ~/metroid-work/dream-draw/MARKS.md)
+- A stricter rule for what may be a health (it only falls, in more tries than it rises in) cleared a false name in the tiny game and halved Kraid's: 55 of 192 dreams in his four early rooms, 105 with the old rule on the same seeds. It had been checked only for whether it lets his health through (yes, in 154 of 160 dreams), not for what it does to the naming.
+- **Why:** fewer bytes passed (middle 43 of a dream, 57 before; fewer once some are given up), so the 32 set low together were soon all of them, byte 255 too (reckoned from that count, not counted try by try). With his health low he died in 0 of 756 tries when 255 was low too, in 98 of 835 when it wasn't; none of 60 other bytes did that. 255 is the game's copy of the picture chip's control register (its code reads or writes the two together at all 9 places where it sets the register), and 1 turns off the interrupt of each picture; that the game then waits for ever is a conclusion, not looked at.
+- **Mend:** a random half of what is open, 32 at most. Old seeds 134 of 192, fresh seeds 118 of 192 (the coin of late-kraid: 102 of 192, other seeds). Ridley's early room 40 of 48, his killers' 35 of 48.
+- **350 steps a try instead of 200 halve it:** Kraid 67 of 192 against 134, same seeds and frames. So one asking for health and for new rooms can't simply use the longer tries that the way behind the statues needs.
+- **False names in 29 of 288 fresh dreams,** one more than the 10% allowed beforehand; taken as a pass by main. 24 of them in the killers' room, nearly always bytes 959 and 1576.
+- **The stack:** setting low a byte in which the processor keeps the place in the code to go back to makes the game run wild, at a fortieth of its speed (tiny, byte 507: all 367 slow tries of 2,046). Such bytes are never set now. Speed in tiny after it, 25M frames, 3 seeds: with goals as its base, without them 8% slower on each seed.
+- **Half of what is dreamt now goes to lending;** before, it got all while no room was due for a boss dream. Tries toward goals in tiny, 25M frames, 3 seeds: 0, 1,469, 6,162 against 91, 10,351, 4,249 before. Reckoned, not played: finding what one new room takes costs some 60M lent frames, and a sixth of all frames is lent, so 360M of a night's 20,000M.
+- **A young Metroid game** (240M frames from power-on, one game each, same seed): 11 bytes taken for a health, on 2,945 of 15,965 places; 21 before the mend, the coin 10 (8 without goals), main 12 (it and the 8 without goals; bytes counted by big-run-3). All false, as nobody had reached a boss's room: early on, many bits have simply never changed yet.
