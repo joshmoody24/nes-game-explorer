@@ -363,15 +363,33 @@ mod tests {
 
     #[test]
     fn a_supply_falls_oftener_than_it_rises_and_not_in_one_room_alone() {
-        let changed = |rises: i64, falls: i64, rooms: i64| {
+        let judged = |rises: i64, falls: i64, rooms: i64, proven: &[u32]| {
             let mut tally = Tally::new(vec![0]);
             [(rises, 11), (falls, 9)].iter().for_each(|&(times, now)| (0..times).for_each(|step| tally.count(&[10], &[now], Some([step % rooms, 0]))));
-            kinds(&tally, Vec::new(), &[])
+            kinds(&tally, Vec::new(), proven)
         };
-        assert_eq!(changed(100, 300, 2), BTreeSet::from([Kind::Supply]));
+        let changed = |rises, falls, rooms| judged(rises, falls, rooms, &[]);
+        assert_eq!((changed(100, 300, 2), judged(100, 300, 2, &[0])), (BTreeSet::from([Kind::Supply]), BTreeSet::from([Kind::Proven])));
         assert!(changed(100, 300, 1).is_empty(), "one room's object");
         assert!(changed(200, 300, 2).is_empty(), "it rises nearly as often");
         assert!(changed(0, 300, 2).is_empty(), "nobody was ever given any");
+    }
+
+    #[test]
+    fn what_a_pickup_or_a_death_vouches_for_stands_for_all_that_moves_with_it() {
+        let told = |large: u8, picked_up: &[(u32, u8)], death: Vec<Mark>| {
+            let mut tally = Tally::new(vec![0; 2]);
+            (0..100_000).for_each(|_| tally.count(&[0; 2], &[0; 2], None));
+            [(100, 0, large), (5, large, 0)].iter().for_each(|&(times, was, is)| (0..times).for_each(|step| tally.count(&[was; 2], &[is; 2], Some([step % 2, 0]))));
+            let mut pickups = Pickups::default();
+            pickups.see(picked_up, &[]);
+            let hoard = learned(&tally, &pickups, &[Boss { room: [0, 0], health: 9, death }], &BTreeSet::new(), &BTreeSet::new());
+            hoard.0.iter().map(|entry| (entry.byte, entry.kind)).collect::<BTreeSet<_>>()
+        };
+        assert_eq!(told(100, &[], Vec::new()), BTreeSet::from([(0, Kind::Supply)]), "the first, if nothing vouches for either");
+        assert_eq!(told(100, &[(1, 100)], Vec::new()), BTreeSet::from([(1, Kind::Item)]));
+        assert_eq!(told(1, &[], vec![(1, 1, 1)]), BTreeSet::from([(1, Kind::Item)]));
+        assert_eq!(told(1, &[(1, 1)], Vec::new()), BTreeSet::from([(1, Kind::Supply)]), "it falls in small steps, so it is no item");
     }
 
     #[test]
