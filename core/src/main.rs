@@ -17,7 +17,7 @@ use explorer_core::{clip, player, pool, starts, translate};
 use serde_json::json;
 
 const SAVES: usize = 1_000_000;
-const CHUNK: u64 = 400_000_000; // frames, some 10 minutes on 16 threads; each writing of a late run's file is tens of MB
+const CHUNK: u64 = 800_000_000; // frames, some 20 minutes on 16 threads; each writing of a late run's file is tens of MB
 const MOMENTS: usize = 64; // of a file of starts, that show which code to translate and where the player is
 
 /// Explores a game it was told nothing about, from power-on to its ending.

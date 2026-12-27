@@ -22,7 +22,7 @@ reads them.
     explorer diary m.run --room 12,40                                 every try that came to a room, and what was dreamt there
 
 A run is one file: what it knows, and the buttons to each living save, but no states, so `play` first plays all living saves again (a minute at most). It
-is written every 400 million frames, some ten minutes, and at the end. Stop it however you like: `play` goes on from what was written last. To fork a run,
+is written every 800 million frames, some twenty minutes, and at the end. Stop it however you like: `play` goes on from what was written last. To fork a run,
 copy its file. The diary beside it, `m.run.diary`, tells every try, save and dream; the run never reads it, so delete it if you like, and then only the
 living saves can be shown and filmed.
 
