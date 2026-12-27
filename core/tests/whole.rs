@@ -763,7 +763,8 @@ fn a_run_dreams_each_time_it_learns_as_much_as_its_share_allows() {
 #[test]
 fn show_tells_the_most_of_a_byte_who_has_it_and_the_shortest_way_there_awake_and_asleep_apart() {
     let path = new_run("show");
-    go_on(&path, &game(), &limits(1_500_000, 1)).unwrap();
+    // Room for all, else who sleeps goes first
+    go_on(&path, &game(), &Limits { saves: Some(10_000), seed: 1, ..limits(1_500_000, 1) }).unwrap();
     let (began, world) = read(&path, &game()).unwrap();
     let (console, mut packer) = (game().console().unwrap(), packer(&path));
     let memories: Vec<(u64, u64, Vec<u8>)> = world.archive.with_sleepers().map(|(id, save)| {
