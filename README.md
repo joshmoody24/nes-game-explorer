@@ -29,8 +29,8 @@ The first run of a game turns the ROM's own code into machine code, which takes 
 file goes to `~/explorer/translated`, and never into this repo.
 
 **Dreams.** While a run plays, a share of its frames goes to throwaway copies of its saves whose memory is changed. Only what is learnt from them stays,
-never a save. There are three ways to ask: set some numbers of a room nearly to nothing and see whether that lets her win something (so she learns what a boss's
-health is, `dreams.rs`); hold everything any save holds and see which rooms open (`lend.rs`, only with goals); and both at once (`both.rs`, only with goals).
+never a save. A copy holds everything any save holds, she plays on, and whatever happens is asked further. A new room opened: how little of all that is enough
+(`lend.rs`)? A number moved: does it win her something if that goes on happening (`dreams.rs`; so she learns what a boss's health is)?
 
 **Goals.** With `--goals`, up to half of the tries are for something: a room that dreams came to and nobody stood in yet. What the dreams needed to get there
 she goes and wins first, if she lacks it. The other tries are free play (`goals.rs`).

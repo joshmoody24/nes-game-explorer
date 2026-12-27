@@ -182,7 +182,7 @@ mod tests {
     use super::*;
     use crate::archive::Save;
     use crate::counts::{Entry, Hoard, Kind, Pickups, Tally};
-    use crate::dreams::{Dream, Found, Move};
+    use crate::dreams::{Dream, Found, Mark, Move};
     use crate::lend::{End, Thing};
     use crate::packed::Packer;
     use crate::place::{Place, Point};
@@ -265,5 +265,23 @@ mod tests {
         let file = tempfile::NamedTempFile::new().unwrap();
         std::fs::write(file.path(), bytes).unwrap();
         assert_eq!(Stored::read(file.path()).unwrap().world.lines, world.lines);
+    }
+
+    #[test]
+    fn what_was_dreamt_when_there_was_more_than_one_way_is_read_with_the_rest() {
+        #[derive(Serialize)]
+        struct Lending { room: Point, looked: bool, left: Vec<Mark>, frames: u64 }
+        #[derive(Serialize)]
+        struct OldWorld<'a> { #[serde(flatten)] world: &'a World, lendings: Vec<Lending> }
+        #[derive(Serialize)]
+        struct Old<'a> { began: &'a Began, world: OldWorld<'a>, sums: Vec<u32> }
+        let (began, world) = stored();
+        let lendings = vec![Lending { room: [1, 0], looked: true, left: vec![(3, 4, 4)], frames: 80 }];
+        let old = Old { began: &began, world: OldWorld { world: &world, lendings }, sums: Vec::new() };
+        let bytes = [&FORMAT.to_le_bytes()[..], &zstd::encode_all(&rmp_serde::to_vec_named(&old).unwrap()[..], LEVEL).unwrap()].concat();
+        let file = tempfile::NamedTempFile::new().unwrap();
+        std::fs::write(file.path(), bytes).unwrap();
+        let lent = Dream { room: [1, 0], left: vec![(3, 4, 4)], frames: 80, ..Dream::default() };
+        assert_eq!(Stored::read(file.path()).unwrap().world.dreams, [&world.dreams[..], &[lent]].concat());
     }
 }

@@ -309,4 +309,14 @@ mod tests {
         end_block(&mut diary, 4).unwrap();
         assert_eq!(told(&run), [1, 2, 4]);
     }
+
+    #[test]
+    fn what_was_told_when_there_was_more_than_one_way_of_dreaming_is_read() {
+        #[derive(Serialize)]
+        enum Old { Lent(Vec<Lending>) }
+        #[derive(Serialize)]
+        struct Lending { room: Point, looked: bool, frames: u64 }
+        let bytes = rmp_serde::to_vec_named(&Old::Lent(vec![Lending { room: [1, 2], looked: false, frames: 9 }])).unwrap();
+        assert_eq!(rmp_serde::from_slice::<Entry>(&bytes).unwrap(), Entry::Dreamt(vec![Dream { room: [1, 2], frames: 9, ..Dream::default() }]));
+    }
 }

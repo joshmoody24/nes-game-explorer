@@ -188,20 +188,21 @@ fn the_stack_holds_the_places_in_the_code_to_go_back_to() {
     }
 }
 
+/// Not among the cases: that nobody stands before him alive and somebody holds the kill. Every copy holds it then and finds him dead, so nothing names him.
 #[test]
 fn a_boss_out_of_reach_is_named_and_no_other_byte() {
-    for (standing, killers) in [(Some(5), false), (Some(3), false), (None, true), (Some(5), true)] {
+    for (standing, killers) in [(Some(5), false), (Some(3), false), (Some(5), true)] {
         let dreams = dreams_of_the_first_boss(standing, killers);
         let named: Vec<BTreeSet<Move>> = dreams.iter().map(|dream| dream.found.iter().map(|found| found.number).collect()).collect();
         println!("standing {standing:?}, killers {killers}: {named:?}, {:?} frames", dreams.iter().map(|dream| dream.frames).collect::<Vec<_>>());
-        let least = if standing.is_some() && killers { 2 } else { 3 }; // of four
+        let least = if killers { 2 } else { 3 }; // of four
         assert!(named.iter().flatten().count() >= least && named.iter().flatten().all(|&number| number == Move::down(HEALTH)), "standing {standing:?}, killers {killers}: {named:?}");
         assert!(bosses(&dreams).iter().map(|boss| (boss.room, boss.health)).eq([([1, 0], Move::down(HEALTH))]));
     }
 }
 
-/// What four seeds dream of a room of tiny/, all rooms but one stood in, from the states that the written win passes there until done, with these bytes set in them.
-fn asked_there(room: u8, new: u8, done: impl Fn(&[u8]) -> bool, set: &[(usize, u8)], things: &[Thing]) -> Vec<Dream> {
+/// What so many seeds dream of a room of tiny/, all rooms but one stood in, from the states that the written win passes there until done, with these bytes set in them.
+fn asked_there(room: u8, new: u8, done: impl Fn(&[u8]) -> bool, set: &[(usize, u8)], things: &[Thing], seeds: i64) -> Vec<Dream> {
     const ROOM: usize = 770;
     let at = |room: u8| [i64::from(room % 4), i64::from(room / 4)];
     let rooms = (0..12).filter(|room| *room != new).map(at).collect();
@@ -226,7 +227,7 @@ fn asked_there(room: u8, new: u8, done: impl Fn(&[u8]) -> bool, set: &[(usize, u
     let position = [256 * at(room)[0], 240 * at(room)[1]];
     let asked = Asked { room: at(room), origins: states.into_iter().map(|state| Origin { state, position, way_in: Vec::new() }).collect() };
     std::thread::scope(|scope| {
-        let askings: Vec<_> = (0..4).map(|seed| {
+        let askings: Vec<_> = (0..seeds).map(|seed| {
             let (rules, asked, learned) = (&rules, &asked, Learned { known: &known, lasting: &[], things, rooms: &rooms });
             scope.spawn(move || asked_often(&mut game().console().unwrap(), rules, learned, asked, seed))
         }).collect();
@@ -239,15 +240,16 @@ fn asked_there(room: u8, new: u8, done: impl Fn(&[u8]) -> bool, set: &[(usize, u
 fn a_door_that_takes_more_shots_than_she_has_is_named_by_its_hits() {
     const OPEN: usize = 779;
     const HITS: Move = Move { byte: 780, rises: true };
-    let dreams = asked_there(5, 1, |memory| memory[OPEN] != 0, &[(775, 1)], &[]);
+    let dreams = asked_there(5, 1, |memory| memory[OPEN] != 0, &[(775, 1)], &[], 12);
     let tells = |dream: &&Dream| dream.found.iter().any(|found| found.number == HITS && found.marks.contains(&(OPEN, 1, 1)));
-    assert!(dreams.iter().filter(tells).count() > 1, "{:?}", dreams.iter().map(|dream| &dream.found).collect::<Vec<_>>());
+    let told = dreams.iter().filter(tells).count();
+    assert!(told >= 4, "{told} of 12, where 15 of 24 did when this was written: {:?}", dreams.iter().map(|dream| &dream.found).collect::<Vec<_>>());
 }
 
 #[test]
 fn dreams_tell_that_a_door_takes_shots_and_no_kill() {
     let (kill, ammo) = (Thing { byte: 778, bits: 1, least: 1 }, Thing { byte: 775, bits: 255, least: 12 });
-    let dreams = asked_there(5, 1, |memory| memory[779] != 0, &[(775, 0)], &[ammo, kill]);
+    let dreams = asked_there(5, 1, |memory| memory[779] != 0, &[(775, 0)], &[ammo, kill], 4);
     let behind: Vec<_> = dreams.iter().flat_map(|dream| &dream.ends).filter(|end| end.room == [1, 0]).collect();
     let shots: Vec<_> = behind.iter().flat_map(|end| &end.took).collect();
     println!("{behind:?}");
