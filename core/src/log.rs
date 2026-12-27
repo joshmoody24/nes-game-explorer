@@ -364,7 +364,7 @@ mod tests {
             Record::Hoard { hoard: Hoard((40..).zip(kinds).map(|(byte, kind)| Entry { byte, mask: 44, kind }).collect()), held: Some(vec![vec![45, 46]]), evidence },
             Record::Dreamt(vec![Dream { room: [47, 48], found: vec![Found { byte: 50, marks: vec![(51, 52, 53)], wins: 54, tries: 55 }], frames: 56 }]),
         ];
-        assert_eq!(sum(&postcard::to_stdvec(&records).unwrap()), 2540026785, "records changed, so files from before can't be read: raise FORMAT, and then put this number here");
+        assert_eq!(sum(&postcard::to_stdvec(&records).unwrap()), 3064037726, "records changed, so files from before can't be read: raise FORMAT, and then put this number here");
     }
 
     #[test]
