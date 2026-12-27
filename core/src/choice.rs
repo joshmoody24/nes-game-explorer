@@ -135,7 +135,8 @@ impl Toward {
         let Some(save) = world.archive.find(id) else { return };
         let lacks = lacks(&self.takes, &holds(&self.takes, &world.archive.hoard, &save.visit.held));
         let holding = holding(&world.archive.hoard, &self.things, &save.visit.held).only(&self.things);
-        self.crowds.iter_mut().filter(|crowd| crowd.errand == Errand::of(&self.takes, &lacks, &holding, crowd.errand.fetches)).for_each(|crowd| crowd.join(world, id, save, &holding));
+        let errands = [false, true].map(|fetches| Errand::of(&self.takes, &lacks, &holding, fetches));
+        self.crowds.iter_mut().filter(|crowd| errands.contains(&crowd.errand)).for_each(|crowd| crowd.join(world, id, save, &holding));
         self.join_next_door(world, id, save);
     }
 
