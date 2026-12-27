@@ -11,14 +11,16 @@ use zstd::bulk::{Compressor, Decompressor};
 const LEVEL: i32 = 1; // of zstd
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct Packed(Arc<[u8]>);
+pub struct Packed {
+    /// Of the state itself, however it is packed
+    sum: u32,
+    bytes: Arc<[u8]>,
+}
 
 impl Packed {
     /// The same state always has the same.
     pub fn sum(&self) -> u32 {
-        let mut sum = FxHasher::default();
-        sum.write(&self.0);
-        sum.finish() as u32
+        self.sum
     }
 }
 
@@ -34,10 +36,26 @@ impl Packer {
     }
 
     pub fn pack(&mut self, state: &[u8]) -> Result<Packed> {
-        Ok(Packed(self.pack.compress(state)?.into()))
+        let mut sum = FxHasher::default();
+        sum.write(state);
+        Ok(Packed { sum: sum.finish() as u32, bytes: self.pack.compress(state)?.into() })
     }
 
     pub fn unpack(&mut self, packed: &Packed) -> Result<Vec<u8>> {
-        Ok(self.unpack.decompress(&packed.0, self.size)?)
+        Ok(self.unpack.decompress(&packed.bytes, self.size)?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_state_has_the_sum_that_files_know_it_by() {
+        let state: Vec<u8> = (0..=255).cycle().take(1000).collect();
+        let mut packer = Packer::new(&[7; 1000]).unwrap();
+        let packed = packer.pack(&state).unwrap();
+        assert_eq!(packer.unpack(&packed).unwrap(), state);
+        assert_eq!(packed.sum(), 0, "sums changed: no file from before can be gone on with, so raise FORMAT (file.rs)");
     }
 }

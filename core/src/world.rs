@@ -260,11 +260,12 @@ impl World {
         self.keep(id, save, memory);
     }
 
-    /// A save that a try from another came to, by these presses.
-    pub fn found(&mut self, from: &Save, presses: Vec<u8>, mut save: Save, Memories { before, now }: &Memories) {
+    /// A save that a try from another came to, by these presses. Who got lost is none.
+    pub fn found(&mut self, from: &Save, presses: Vec<u8>, mut save: Save, Memories { before, now }: &Memories) -> Option<Id> {
         self.firsts.see(now, self.frames);
         if save.place == Place::Lost {
-            return self.tally.count(before, now, None);
+            self.tally.count(before, now, None);
+            return None;
         }
         let (place, parent) = (save.place, save.parent);
         let id = self.lines.go_on(parent, presses);
@@ -272,7 +273,7 @@ impl World {
         let came_from = self.archive.get(parent).map(|parent| parent.place);
         // What is worth holding is learnt from the awake alone: who sleeps changes no try but a goal's.
         if !self.keep(id, save, now) {
-            return;
+            return Some(id);
         }
         if let Some(room) = place.room() {
             self.tally.count(before, now, Some(room));
@@ -289,6 +290,7 @@ impl World {
                 self.learn_now |= !named.is_health();
             }
         }
+        Some(id)
     }
 
     /// Whether it is kept, and awake.

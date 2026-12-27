@@ -4,6 +4,7 @@ pub mod choice;
 pub mod clip;
 pub mod console;
 pub mod counts;
+pub mod diary;
 pub mod dice;
 pub mod dreams;
 pub mod file;

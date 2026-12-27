@@ -5,6 +5,7 @@ use std::time::Duration;
 use anyhow::{ensure, Context, Result};
 use clap::{Args, Parser, Subcommand};
 use explorer_core::console::Console;
+use explorer_core::diary::{self, Entry};
 use explorer_core::dice::Dice;
 use explorer_core::{file, game};
 use explorer_core::lines::Id;
@@ -63,6 +64,21 @@ enum Does {
         last: f64,
         #[arg(long, default_value = "clip.mp4")]
         to: PathBuf,
+    },
+    /// What a run did, a line of JSON for each try and for the dreams of each round, with the run's frames after it.
+    Diary {
+        run: PathBuf,
+        /// Tries from this save
+        #[arg(long)]
+        start: Option<u64>,
+        /// Tries that came to this room and dreams of it: x,y
+        #[arg(long, value_delimiter = ',', num_args = 2, allow_hyphen_values = true)]
+        room: Option<Vec<i64>>,
+        /// In frames of the run
+        #[arg(long, default_value_t = 0)]
+        after: u64,
+        #[arg(long, default_value_t = u64::MAX)]
+        until: u64,
     },
     /// What bytes of memory each living save holds, a line of JSON each: its id, the frames played when it was made, its place, the bytes.
     Bytes {
@@ -215,10 +231,22 @@ fn main() -> Result<()> {
             show::write(&mut std::io::stdout().lock(), &began.first, &world, &known.console()?, &names)?;
         }
         Does::Clip { stored: Stored { known, run }, save, last, to } => {
-            let stored = file::Stored::read(&run)?;
+            let mut stored = file::Stored::read(&run)?;
+            diary::recall(&run, &mut stored.world.lines)?;
             let world = &stored.world;
             let save = save.map(Id).or(world.beaten).or_else(|| world.archive.saves().last().map(|(id, _)| id)).context("the run holds no save")?;
             clip::film(&stored, &mut known.played()?.console()?, &Settings::of(&stored.began)?.rules, save, last, &to)?;
+        }
+        Does::Diary { run, start, room, after, until } => {
+            let mut out = BufWriter::new(std::io::stdout().lock());
+            for entry in diary::read(&run)? {
+                let (frames, entry) = entry?;
+                let from_there = start.is_none_or(|save| matches!(entry, Entry::Tried { start, .. } if start == Id(save)));
+                if from_there && (after..=until).contains(&frames) && room.as_ref().is_none_or(|room| entry.is_of([room[0], room[1]])) {
+                    writeln!(out, "{}", json!({"frames": frames, "did": entry}))?;
+                }
+            }
+            out.flush()?;
         }
         Does::Bytes { stored: Stored { known, run }, bytes } => {
             let (began, world) = run::read(&run, &known.played()?)?;

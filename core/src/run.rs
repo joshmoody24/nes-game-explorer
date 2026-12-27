@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
 use anyhow::{ensure, Context, Result};
-use rustc_hash::FxHashSet;
+use rustc_hash::{FxHashMap, FxHashSet};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
@@ -16,6 +16,7 @@ use crate::archive::Save;
 use crate::choice::Choice;
 use crate::console::Console;
 use crate::counts::{candidates, Held, Hoard, Kind};
+use crate::diary::{self, Diary, Entry, Made};
 use crate::dice::Dice;
 use crate::dreams::{self, Dream, A_PIECE};
 use crate::goals;
@@ -72,6 +73,17 @@ pub fn read(path: &Path, game: &Game) -> Result<(Began, World)> {
     let pool = Pool::new(game, std::thread::available_parallelism()?.get(), &began.first)?;
     let world = stored.played(&pool, &Arc::new(Settings::of(&began)?.rules))?;
     Ok((began, world))
+}
+
+/// The states of these saves, dead or alive, played again from what the run's file and its diary know of their lines.
+pub fn rebuilt(path: &Path, game: &Game, saves: &[Id]) -> Result<FxHashMap<Id, Packed>> {
+    let Stored { began, world, .. } = Stored::read(path)?;
+    let mut lines = world.lines;
+    diary::recall(path, &mut lines)?;
+    saves.iter().try_for_each(|&id| lines.leg(id).map(drop))?;
+    lines.keep(saves.iter().copied());
+    let pool = Pool::new(game, std::thread::available_parallelism()?.get(), &began.first)?;
+    Arc::new(lines).states(&pool, &Arc::new(Settings::of(&began)?.rules), saves.iter().copied().collect())
 }
 
 pub fn digest(file: &Path) -> Result<String> {
@@ -139,6 +151,7 @@ fn clocks(console: &mut Console, state: &[u8]) -> Result<Vec<u32>> {
 /// What the threads share.
 struct Run {
     world: World,
+    diary: Diary,
     /// Of its file, in bytes
     size: u64,
     began: Instant,
@@ -231,14 +244,18 @@ impl Round {
         }).collect::<Result<Vec<_>>>()?;
         let mut run = self.run.write().expect("a thread died");
         // Before its saves: one that replaces the start takes over the start's tries, this one among them.
-        run.world.tried(Tried { start: id, held: from.visit.held.clone(), for_a_goal, frames, acquired, in_play, came });
+        run.world.tried(Tried { start: id, held: from.visit.held.clone(), for_a_goal, frames, acquired, in_play, came: came.clone() });
+        let mut saves = Vec::new();
         for (save, now) in packed {
             if run.world.archive.wants(&save.place, &save.visit) {
                 memories.now = now;
-                let presses = presses[..(save.visit.length - start.length) as usize].to_vec();
-                run.world.found(&from, presses, save, &memories);
+                let (place, steps) = (save.place, (save.visit.length - start.length) as usize);
+                let made = run.world.found(&from, presses[..steps].to_vec(), save, &memories);
+                saves.extend(made.map(|id| Made { id, place, steps }));
             }
         }
+        let steps = saves.iter().map(|save| save.steps).max().unwrap_or(0);
+        run.diary.note(&Entry::Tried { start: id, for_a_goal, frames, came, presses: presses[..steps].to_vec(), saves })?;
         if run.said.elapsed() > Duration::from_secs(60) {
             run.said = Instant::now();
             println!("{}", run.line());
@@ -262,7 +279,7 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
     let world = stored.played(&pool, &rules)?;
     println!("{} live saves played again in {:.1} s", world.archive.with_sleepers().count(), resumed.elapsed().as_secs_f64());
     let at_first = world.frames;
-    let run = Arc::new(RwLock::new(Run { world, size: file.size, began: Instant::now(), at_first, said: Instant::now() }));
+    let run = Arc::new(RwLock::new(Run { world, diary: Diary::open(path, at_first)?, size: file.size, began: Instant::now(), at_first, said: Instant::now() }));
     let mut dice = deal(&pool, limits.seed, at_first)?;
     let mut written = at_first;
     loop {
@@ -303,6 +320,8 @@ fn deal(pool: &Pool, seed: i64, frames: u64) -> Result<Dice> {
 /// No try may be at play.
 fn write(file: &mut file::Held, run: &RwLock<Run>) -> Result<()> {
     let mut run = run.write().expect("a thread died");
+    let frames = run.world.frames;
+    run.diary.end_block(frames)?;
     run.world.forget_the_dead();
     file.write(&run.world)?;
     run.size = file.size;
@@ -410,8 +429,8 @@ fn lend(pool: &Pool, rules: &Arc<Rules>, run: &Arc<RwLock<Run>>, dice: &mut Dice
     })?;
     let mut run = run.write().expect("a thread died");
     println!("{} rooms lent things in {:.1}M frames", lendings.len(), lendings.iter().map(|lending| lending.frames).sum::<u64>() as f64 / 1e6);
-    run.world.lent(lendings);
-    Ok(())
+    run.world.lent(lendings.clone());
+    run.diary.note(&Entry::Lent(lendings))
 }
 
 /// Asks as many rooms as play has paid for what would change for good if some byte were low (dreams.rs).
@@ -439,8 +458,9 @@ fn dream(pool: &Pool, rules: &Arc<Rules>, run: &Arc<RwLock<Run>>, dice: &mut Dic
         let learned = dreams::Learned { known: &world.known, lasting: &lasting, things: &things, bosses: &world.bosses };
         Ok(dreams::ask(&mut player.console, &rules, learned, &dreams::Asked { room: *room, origins }, A_PIECE, *seed))
     })?;
-    run.write().expect("a thread died").world.dreamt(dreams);
-    Ok(())
+    let mut run = run.write().expect("a thread died");
+    run.world.dreamt(dreams.clone());
+    run.diary.note(&Entry::Dreamt(dreams))
 }
 
 #[cfg(test)]

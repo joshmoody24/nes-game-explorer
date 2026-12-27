@@ -2,7 +2,7 @@
 //! the others are played again. It is written whole, beside the old one and then in its place, so a kill leaves one or the other.
 #![forbid(unsafe_code)]
 use std::fs::File;
-use std::io::{BufWriter, Read, Write};
+use std::io::{BufReader, BufWriter, Read, Write};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -16,7 +16,8 @@ use crate::play::Rules;
 use crate::pool::Pool;
 use crate::world::World;
 
-/// Raised with every change to what a file holds or means (a test below holds what it holds): a program goes on only with files it would have written.
+/// Fields are written by name, so a later program goes on with this one's files after it dropped a field, or added one that says what it is where there was
+/// none (serde's default). Raise this when a field means something else than before, or holds another type: then no file from before can be read.
 pub const FORMAT: u32 = 14;
 
 const LEVEL: i32 = 3; // of zstd
@@ -33,12 +34,20 @@ pub struct Began {
 }
 
 /// A run as its file has it.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Deserialize)]
 pub struct Stored {
     pub began: Began,
     /// Its saves have no states yet: played gives them
     pub world: World,
     /// Of each state that played must come to
+    sums: FxHashMap<Id, u32>,
+}
+
+/// Stored, as it is written
+#[derive(Serialize)]
+struct Writing<'a> {
+    began: &'a Began,
+    world: &'a World,
     sums: FxHashMap<Id, u32>,
 }
 
@@ -56,10 +65,10 @@ impl Stored {
             "the file's format is {format} and this program's is {FORMAT}; go on with the program that began it, or one whose core/src/file.rs has \
             the file's FORMAT (some other number: from before Dec 27, 2026, when a run was a log)"
         );
-        let mut bytes = Vec::new();
-        zstd::Decoder::new(file)?.read_to_end(&mut bytes).context("the file is damaged")?;
-        let (stored, left) = postcard::take_from_bytes(&bytes)?;
-        ensure!(left.is_empty(), "the file holds more than this program knows of: another program wrote it");
+        let mut reader = rmp_serde::Deserializer::new(BufReader::new(zstd::Decoder::new(file)?));
+        let stored = Stored::deserialize(&mut reader).context("the file is damaged")?;
+        let left = reader.into_inner().read_to_end(&mut Vec::new()).context("the file is damaged")?;
+        ensure!(left == 0, "the file is damaged: it goes on after its end");
         Ok(stored)
     }
 
@@ -87,7 +96,8 @@ fn write(file: &File, began: &Began, world: &World) -> Result<u64> {
     let mut packed = zstd::Encoder::new(file, LEVEL)?;
     packed.get_mut().write_all(&FORMAT.to_le_bytes())?;
     packed.include_checksum(true)?;
-    let packed = postcard::to_io(&(began, world, sums), BufWriter::with_capacity(1 << 17, packed))?;
+    let mut packed = BufWriter::with_capacity(1 << 17, packed);
+    Writing { began, world, sums }.serialize(&mut rmp_serde::Serializer::new(&mut packed).with_struct_map())?;
     packed.into_inner().map_err(|error| error.into_error())?.finish()?.sync_all()?;
     Ok(file.metadata()?.len())
 }
@@ -146,7 +156,7 @@ mod tests {
     use crate::dreams::{Dream, Found};
     use crate::lend::{End, Lending, Thing};
     use crate::packed::Packer;
-    use crate::place::Place;
+    use crate::place::{Place, Point};
     use crate::play::Find;
     use crate::supplies::Evidence;
     use crate::world::{Learnt, Memories, Tried};
@@ -189,8 +199,8 @@ mod tests {
         let (began, world) = stored();
         assert!(world.archive.len() == 3 && !world.archive.hoard.0.is_empty() && !world.gained.is_empty() && !world.ends.is_empty() && !world.bosses.is_empty());
         let mut sum = rustc_hash::FxHasher::default();
-        std::hash::Hasher::write(&mut sum, &postcard::to_stdvec(&(began, world)).unwrap());
-        assert_eq!(std::hash::Hasher::finish(&sum) as u32, 0, "what a file holds changed, so files from before can't be read: raise FORMAT, and then put this number here");
+        std::hash::Hasher::write(&mut sum, &rmp_serde::to_vec_named(&(began, world)).unwrap());
+        assert_eq!(std::hash::Hasher::finish(&sum) as u32, 0, "what a file holds changed: see what FORMAT says, and then put this number here");
     }
 
     #[test]
@@ -207,8 +217,24 @@ mod tests {
         let packed = |bytes: &[u8]| [&FORMAT.to_le_bytes()[..], &zstd::encode_all(bytes, LEVEL).unwrap()].concat();
         let inside = zstd::decode_all(&whole[4..]).unwrap();
         assert_eq!(told(packed(&inside)), "read");
-        assert!(told(packed(&[&inside[..], &[0]].concat())).contains("holds more"));
+        assert!(told(packed(&[&inside[..], &[0]].concat())).contains("goes on after its end"));
         assert!(told([&(FORMAT + 1).to_le_bytes(), &whole[4..]].concat()).contains(&format!("the file's format is {}", FORMAT + 1)));
         assert!(told(Vec::new()).contains("no run can be read"));
+    }
+
+    #[test]
+    fn a_file_with_a_field_nobody_knows_is_read() {
+        #[derive(Serialize)]
+        struct More<'a> {
+            dropped_since: Vec<Option<Point>>,
+            #[serde(flatten)]
+            stored: Writing<'a>,
+        }
+        let (began, world) = stored();
+        let more = More { dropped_since: vec![Some([1, 2]), None], stored: Writing { began: &began, world: &world, sums: FxHashMap::default() } };
+        let bytes = [&FORMAT.to_le_bytes()[..], &zstd::encode_all(&rmp_serde::to_vec_named(&more).unwrap()[..], LEVEL).unwrap()].concat();
+        let file = tempfile::NamedTempFile::new().unwrap();
+        std::fs::write(file.path(), bytes).unwrap();
+        assert_eq!(Stored::read(file.path()).unwrap().world.lines, world.lines);
     }
 }

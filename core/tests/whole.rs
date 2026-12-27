@@ -1,5 +1,5 @@
 //! Real runs of our own little game (tiny/), held to their files.
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::Arc;
@@ -8,11 +8,13 @@ use std::time::Duration;
 use explorer_core::archive::Save;
 use explorer_core::console::{Console, Press, A, B, DOWN, LEFT, RIGHT, START, UP};
 use explorer_core::counts::Tally;
+use explorer_core::diary::{self, Entry};
 use explorer_core::dice::Dice;
-use explorer_core::dreams::{ask, bosses, Asked, Boss, Dream, Known, Learned, Origin, A_PIECE};
+use explorer_core::dreams::{ask, bosses, least_dreamt, Asked, Boss, Dream, Known, Learned, Origin, A_PIECE};
 use explorer_core::file::{self, Began, Stored};
 use explorer_core::game::{enter, settings as new_settings};
 use explorer_core::lend::{lend, Lending, Thing};
+use explorer_core::lines::{Id, Leg};
 use explorer_core::listening::{beaten_at_end, start_leads_on, WaitsEnd};
 use explorer_core::keep::Visit;
 use explorer_core::packed::Packer;
@@ -20,7 +22,7 @@ use explorer_core::place::{Camera, Place, Point, SCREEN};
 use explorer_core::play::{explore, Experience, Learned as Listed, Start as From, FRAMES_PER_STEP};
 use explorer_core::player::{find, Player};
 use explorer_core::pool;
-use explorer_core::run::{begin, go_on, read, Limits, Settings};
+use explorer_core::run::{self, begin, go_on, read, Limits, Settings};
 use explorer_core::show::{self, Names};
 use explorer_core::starts::{self, Start};
 use explorer_core::world::{Learnt, Memories, World};
@@ -248,9 +250,9 @@ fn files_during<T>(path: &Path, thing: impl FnOnce() -> T) -> (T, Vec<Vec<u8>>) 
 #[test]
 fn a_run_killed_anywhere_goes_on_as_if_it_never_was() {
     let path = new_run("killed");
-    let limits = Limits { chunk: 400_000, ..limits(3_000_000, 1) };
+    let limits = Limits { chunk: 1, ..limits(3_500_000, 1) };
     let (never_killed, files) = files_during(&path, || go_on(&path, &game(), &limits).unwrap());
-    assert!(files.len() > 4, "written {} times", files.len());
+    assert!(files.len() > 3, "written {} times", files.len());
     for left in &files[..files.len() - 1] {
         std::fs::write(&path, left).unwrap();
         std::fs::write(path.with_extension("next"), &left[..left.len() / 2]).unwrap(); // killed as it wrote
@@ -258,6 +260,7 @@ fn a_run_killed_anywhere_goes_on_as_if_it_never_was() {
         assert!(before.frames < never_killed.frames);
         let world = go_on(&path, &game(), &limits).unwrap();
         assert!(world == never_killed, "killed at {} frames", before.frames);
+        is_told_in_full(&path, &world);
     }
     std::fs::remove_file(path).unwrap();
 }
@@ -272,6 +275,48 @@ fn the_world_read_from_the_file_is_the_one_that_played() {
         assert!(live.archive.len() > 1 && live.archive.len() <= 425 + a_try);
     }
     std::fs::remove_file(path).unwrap();
+}
+
+/// Every try and save up to the world's last frame, each once.
+fn is_told_in_full(run: &Path, world: &World) {
+    let entries: Vec<(u64, Entry)> = diary::read(run).unwrap().map(Result::unwrap).collect();
+    let tries: Vec<&Entry> = entries.iter().map(|(_, entry)| entry).filter(|entry| matches!(entry, Entry::Tried { .. })).collect();
+    assert_eq!((entries.last().unwrap().0, tries.len() as u64), (world.frames, world.tries));
+    let at: HashMap<Id, (u64, Place, Leg)> = entries.iter().flat_map(|(frames, entry)| {
+        let places = if let Entry::Tried { saves, .. } = entry { saves.iter().map(|save| save.place).collect() } else { Vec::new() };
+        entry.legs().into_iter().zip(places).map(|((id, leg), place)| (id, (*frames, place, leg)))
+    }).collect();
+    assert!(world.made > 1 && at.len() as u64 + 1 >= world.made);
+    for (id, save) in world.archive.with_sleepers().filter(|(_, save)| save.parent != Id(0)) {
+        assert_eq!(at[&id], (save.at, save.place, world.lines.leg(id).unwrap().clone()), "save {}", id.0);
+    }
+    let of = |told: &dyn Fn(&Entry) -> usize| entries.iter().map(|(_, entry)| told(entry)).sum::<usize>();
+    assert_eq!(of(&|entry| if let Entry::Dreamt(dreams) = entry { dreams.len() } else { 0 }), world.dreams.len());
+    assert_eq!(of(&|entry| if let Entry::Lent(lendings) = entry { lendings.len() } else { 0 }), world.lendings.len());
+}
+
+#[test]
+fn dead_saves_are_rebuilt_from_the_diary() {
+    let path = new_run("dead");
+    let mut had: HashMap<Id, Vec<u8>> = HashMap::new();
+    let mut packer = packer(&path);
+    let turns = 12;
+    for turn in 1..=turns {
+        let world = go_on(&path, &game(), &limits(turn * 200_000, 4)).unwrap();
+        is_told_in_full(&path, &world);
+        had.extend(world.archive.saves().map(|(id, save)| (id, packer.unpack(&save.state).unwrap())));
+    }
+    let world = Stored::read(&path).unwrap().world;
+    let dead: Vec<Id> = had.keys().copied().filter(|&id| world.lines.leg(id).is_err()).collect();
+    assert!(dead.len() >= 100, "{} died", dead.len());
+    let rebuilt = run::rebuilt(&path, &game(), &dead).unwrap();
+    assert!(rebuilt.len() == dead.len() && rebuilt.iter().all(|(id, state)| packer.unpack(state).unwrap() == had[id]));
+    let beside = path.with_extension("run.diary");
+    std::fs::remove_file(&beside).unwrap();
+    assert!(run::rebuilt(&path, &game(), &dead).is_err());
+    let world = go_on(&path, &game(), &limits((turns + 1) * 200_000, 4)).unwrap();
+    assert_eq!(diary::read(&path).unwrap().last().unwrap().unwrap().0, world.frames);
+    [path, beside].iter().for_each(|file| std::fs::remove_file(file).unwrap());
 }
 
 #[test]
@@ -519,15 +564,23 @@ fn a_run_dreams_each_time_it_learns_as_much_as_its_share_allows() {
     let path = run_by("dreams", &settings.to_string());
     let every_round = Limits { chunk: 1, ..limits(5_000_000, 4) };
     let (_, files) = files_during(&path, || go_on(&path, &game(), &every_round).unwrap());
-    let after_dreams = &files[1..files.len() - 1];
-    assert!(after_dreams.len() > 1);
-    for file in after_dreams {
+    let (mut before, mut held_back) = (0, 0);
+    for file in &files[1..files.len() - 1] {
         std::fs::write(&path, file).unwrap();
         let world = Stored::read(&path).unwrap().world;
+        let (old, asked) = world.dreams.split_at(before);
+        let rooms: BTreeSet<Point> = world.archive.saves().filter_map(|(_, save)| save.place.room()).collect();
+        let next = least_dreamt(rooms.into_iter().collect(), old, &world.archive.played);
+        assert!(next.starts_with(&asked.iter().map(|dream| dream.room).collect::<Vec<_>>()));
         // A frame dreamt for two played
-        let (played, paid) = (world.frames - world.dreamt, (world.frames - world.dreamt) / 2);
-        assert!(!world.dreams.is_empty() && world.dreamt <= paid && paid - world.dreamt < 2 * A_PIECE, "{} dreamt for {played} played", world.dreamt);
+        let dreamt = world.dreamt - asked.iter().map(|dream| dream.frames).sum::<u64>();
+        let paid = |pieces: usize| 2 * (dreamt + pieces as u64 * A_PIECE) <= world.frames - world.dreamt;
+        assert!(asked.is_empty() || paid(asked.len()), "it dreams too much");
+        assert!(asked.len() == next.len() || !paid(asked.len() + 1), "it dreams too little");
+        held_back += next.len() - asked.len();
+        before = world.dreams.len();
     }
+    assert!(before > 0 && held_back > 0, "{before} dreams, {held_back} held back");
     std::fs::remove_file(path).unwrap();
 }
 
@@ -677,23 +730,17 @@ fn a_run_begins_from_the_very_states_of_its_file_and_one_that_fails_leaves_no_ru
 }
 
 #[test]
-fn a_file_that_cannot_grow_keeps_what_is_whole() {
-    let folder = tempfile::tempdir().unwrap();
-    let path = folder.path().join("full.run");
-    // A limit on a file's size stands in for a full disk: the write that crosses it is done in part, as there.
-    let play = |limit: &str, frames: u64| {
-        let play = format!(
-            "'{0}' translate '{1}' && ulimit -f {limit} && trap '' XFSZ && exec '{0}' play '{1}' '{2}' --threads 4 --frames {frames}",
-            env!("CARGO_BIN_EXE_explorer"), std::env::var("TINY_ROM").unwrap(), path.display()
-        );
-        std::process::Command::new("bash").arg("-c").arg(play).env("EXPLORER_HOME", folder.path()).current_dir(folder.path()).output().unwrap()
-    };
-    assert!(play("unlimited", 1_000_000).status.success());
+fn a_file_that_cannot_be_written_stays_as_it_was() {
+    let path = new_run("full");
+    go_on(&path, &game(), &limits(300_000, 4)).unwrap();
     let was = std::fs::read(&path).unwrap();
-    let done = play(&(was.len() / 1024 / 2).to_string(), 2_000_000);
-    assert!(!done.status.success() && String::from_utf8_lossy(&done.stderr).contains("can't be written"), "{done:?}");
-    assert_eq!(std::fs::read(&path).unwrap(), was);
-    assert!(!path.with_extension("next").exists());
+    std::os::unix::fs::symlink("/dev/full", path.with_extension("next")).unwrap();
+    let refused = go_on(&path, &game(), &limits(600_000, 4)).unwrap_err();
+    assert!(format!("{refused:#}").contains("can't be written"), "{refused:#}");
+    assert!(std::fs::read(&path).unwrap() == was);
+    let world = go_on(&path, &game(), &limits(600_000, 4)).unwrap();
+    is_told_in_full(&path, &world);
+    std::fs::remove_file(path).unwrap();
 }
 
 /// A run's live saves and what it has learnt, as another begins with them.

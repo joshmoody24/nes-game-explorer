@@ -47,6 +47,22 @@ impl Lines {
         id
     }
 
+    /// A forgotten save, by who still knows (diary.rs), those before it on its line first: one whose beginning nobody knows stays forgotten.
+    pub fn recall(&mut self, id: Id, leg: Leg) {
+        if self.legs.contains_key(&leg.parent) {
+            self.legs.entry(id).or_insert(leg);
+        }
+    }
+
+    /// Saves whose way is known.
+    pub fn len(&self) -> usize {
+        self.legs.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.legs.is_empty()
+    }
+
     pub fn leg(&self, id: Id) -> Result<&Leg> {
         self.legs.get(&id).with_context(|| format!("no way to save {} is known", id.0))
     }
@@ -196,6 +212,10 @@ mod tests {
         assert_eq!(lines.way(living).unwrap(), (one, vec![1, 3, 3, 4]));
         assert_eq!(lines.way(dead).unwrap(), (one, vec![1, 3, 3]));
         assert!(gone.iter().all(|&id| lines.leg(id).is_err()) && lines.begun(one).is_some() && lines.begun(other).is_none());
+        lines.recall(gone[1], Leg { parent: dead, presses: vec![6] });
+        lines.recall(gone[2], Leg { parent: other, presses: Vec::new() });
+        assert_eq!(lines.way(gone[1]).unwrap(), (one, vec![1, 3, 3, 6]));
+        assert!(lines.leg(gone[2]).is_err(), "its line's beginning is gone");
         assert!(lines.go_on(living, Vec::new()) > *gone.iter().max().unwrap(), "no id is given twice");
     }
 }
