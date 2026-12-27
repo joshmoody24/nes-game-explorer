@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::archive::{Archive, Entrance, Save};
 use crate::counts::{learned, sure_entries, Entry, Held, Hoard, Pickups, Tally};
-use crate::dreams::{bosses, Boss, Dream, Known};
+use crate::dreams::{bosses, surely_more, Boss, Dream, Known};
 use crate::goals::{self, Ends};
 use crate::lend::{End, Lending, Thing};
 use crate::lines::{Id, Lines};
@@ -256,13 +256,14 @@ impl World {
     }
 
     fn is_refuted(&self, room: Point, byte: usize) -> bool {
-        self.named.get(&(room, byte)).is_some_and(|named| !named.is_health()) && !self.is_named_by_most(room, byte)
+        self.named.get(&(room, byte)).is_some_and(|named| !named.is_health()) && !self.is_named_often(room, byte)
     }
 
-    /// Of the dreams there since the first that named it.
-    fn is_named_by_most(&self, room: Point, byte: usize) -> bool {
+    /// Of the dreams there since the first that named it at least half may well do: about so many name what heals and is hit.
+    fn is_named_often(&self, room: Point, byte: usize) -> bool {
         let names: Vec<bool> = self.dreams.iter().filter(|dream| dream.room == room).map(|dream| dream.found.iter().any(|found| found.byte == byte)).skip_while(|names| !names).collect();
-        2 * names.iter().filter(|names| **names).count() > names.len()
+        let times = names.iter().filter(|names| **names).count() as u32;
+        !surely_more(names.len() as u32 - times, times)
     }
 
     /// What dreams found, less what play has refuted since.
@@ -608,11 +609,14 @@ mod tests {
         }
         assert!(world.learns_next());
         world.judged(Evidence::default(), None);
-        assert!(world.bosses.len() == 1 && !world.learn_now, "what heals creeps up too: while most dreams name it, it stays");
-        world.dreamt(vec![Dream { room: [0, 0], frames: 100, ..Dream::default() }]);
+        assert!(world.bosses.len() == 1 && !world.learn_now, "what heals creeps up too: while dreams name it often, it stays");
+        let silent = |dreams| vec![Dream { room: [0, 0], frames: 100, ..Dream::default() }; dreams];
+        world.dreamt(silent(9));
+        assert_eq!(world.bosses.len(), 1, "one of ten may still be bad luck");
+        world.dreamt(silent(3));
         assert!(world.bosses.is_empty());
         assert_eq!(world.archive.saves().map(|(_, save)| save.place).filter(|place| *place == place.without_health()).count(), levels.len());
-        world.dreamt([vec![Dream { room: [0, 0], frames: 100, ..Dream::default() }], dream()].concat());
+        world.dreamt(dream());
         assert!(world.bosses.is_empty(), "named again though play had shown it to be none");
     }
 }
