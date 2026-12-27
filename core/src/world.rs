@@ -323,7 +323,7 @@ mod tests {
         world.archive.rehoard(Hoard(vec![Entry { byte: 1, mask: 1, kind: Kind::Item }]), Vec::new());
         let tried = |world: &mut World, room: u32| {
             let came = vec![Arrival { room, levels: Vec::new() }];
-            world.take(Id(0), Record::Tried(Tried { new_rooms: vec![[i64::from(room), 0]], came, ..Tried::default() }), None).unwrap();
+            world.take(Id(0), Record::Tried(Tried { held: vec![0], new_rooms: vec![[i64::from(room), 0]], came, ..Tried::default() }), None).unwrap();
         };
         let save = |world: &mut World, id: u64| {
             let record = SaveRecord {

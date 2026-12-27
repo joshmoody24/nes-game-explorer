@@ -389,7 +389,7 @@ mod tests {
                 ends: vec![End { room: [62, 63], took: vec![Thing { byte: 64, bits: 65, least: 66 }], without: Some(Thing { byte: 67, bits: 68, least: 69 }) }],
             }]),
         ];
-        assert_eq!(sum(&postcard::to_stdvec(&records).unwrap()), 878582632, "records changed, so files from before can't be read: raise FORMAT, and then put this number here");
+        assert_eq!(sum(&postcard::to_stdvec(&records).unwrap()), 2737151793, "records changed, so files from before can't be read: raise FORMAT, and then put this number here");
     }
 
     #[test]

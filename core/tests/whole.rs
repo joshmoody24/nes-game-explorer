@@ -91,7 +91,7 @@ fn she_knows_that_she_is_home() {
     almost_home().iter().for_each(|&(buttons, frames)| console.hold(buttons, frames));
     let folder = tempfile::tempdir().unwrap();
     let [path, home] = ["home.run", "home.starts"].map(|name| folder.path().join(name));
-    starts::write(&home, &[Start { name: "home".into(), state: console.now().unwrap(), position: None, held: Vec::new() }]).unwrap();
+    starts::write(&home, None, &[Start { name: "home".into(), state: console.now().unwrap(), position: None, held: Vec::new(), length: 0 }]).unwrap();
     begin(&path, &settings(), &game(), Some(&home)).unwrap();
     let world = go_on(&path, &game(), &limits(3_000_000, 4)).unwrap();
     assert!(world.beaten.is_some() && world.frames < 3_000_000);

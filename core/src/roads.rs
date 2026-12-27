@@ -15,8 +15,8 @@ impl Holding {
         Holding(held.into_iter().filter(|&(_, much)| much > 0).collect())
     }
 
-    pub fn of(&self, bytes: &BTreeSet<usize>) -> Self {
-        Holding(self.0.iter().filter(|((byte, _), _)| bytes.contains(byte)).map(|(&thing, &much)| (thing, much)).collect())
+    pub fn without(&self, bytes: &BTreeSet<usize>) -> Self {
+        Holding(self.0.iter().filter(|((byte, _), _)| !bytes.contains(byte)).map(|(&thing, &much)| (thing, much)).collect())
     }
 
     fn is_within(&self, other: &Holding) -> bool {
@@ -35,6 +35,9 @@ pub enum To {
 
 /// Tries by the number of their holding
 type Counts = FxHashMap<usize, u64>;
+
+/// From a room to what is won there, or to where nobody came (None)
+pub type LastSteps = BTreeSet<(u32, Option<To>)>;
 
 /// The rooms with a way, each with the tries it takes
 pub type Far = FxHashMap<u32, u64>;
@@ -73,19 +76,19 @@ impl Roads {
         })
     }
 
-    /// The same tries as if of all that is held only these bytes told passages apart.
-    pub fn by(&self, bytes: &BTreeSet<usize>) -> Roads {
-        let mut by = Roads::default();
-        let numbers: Vec<usize> = self.holdings.iter().map(|held| by.number(&held.of(bytes))).collect();
+    /// The same tries as if nobody had looked at these bytes.
+    pub fn without(&self, bytes: &BTreeSet<usize>) -> Roads {
+        let mut roads = Roads::default();
+        let numbers: Vec<usize> = self.holdings.iter().map(|held| roads.number(&held.without(bytes))).collect();
         let together = |counts: &Counts| counts.iter().fold(Counts::default(), |mut sums, (&its, times)| { *sums.entry(numbers[its]).or_default() += times; sums });
-        by.rooms = self.rooms.iter().map(|(&from, exits)| {
+        roads.rooms = self.rooms.iter().map(|(&from, exits)| {
             (from, Exits { tries: together(&exits.tries), came: exits.came.iter().map(|(&to, counts)| (to, together(counts))).collect() })
         }).collect();
-        by
+        roads
     }
 
-    /// For each room with a way, how many tries she is away from one of these last steps being done: from a room to what is won there, or to where nobody came (None).
-    pub fn tries_to(&self, last: &BTreeSet<(u32, Option<To>)>, held: &Holding) -> Far {
+    /// For each room with a way, how many tries she is away from one of these last steps being done.
+    pub fn tries_to(&self, last: &LastSteps, held: &Holding) -> Far {
         let her = Her::of(self, held);
         let mut before: FxHashMap<u32, Vec<u32>> = FxHashMap::default();
         for (&from, exits) in &self.rooms {
@@ -147,21 +150,21 @@ impl<'a> Her<'a> {
 #[derive(Default)]
 pub struct Ways {
     tries: u64,
-    bytes: BTreeSet<usize>,
+    without: BTreeSet<usize>,
     roads: Roads,
-    far: FxHashMap<(BTreeSet<(u32, Option<To>)>, Holding), Arc<Far>>,
+    far: FxHashMap<(LastSteps, Holding), Arc<Far>>,
 }
 
 impl Ways {
-    /// Of roads after so many tries, by what is held of these bytes. Found anew once a hundredth more was tried.
-    pub fn renew(&mut self, roads: &Roads, tries: u64, bytes: BTreeSet<usize>) {
-        if tries * 100 >= self.tries * 101 || bytes != self.bytes {
-            *self = Ways { tries, roads: roads.by(&bytes), bytes, far: FxHashMap::default() };
+    /// Of roads after so many tries, whatever is held of the bytes to do without. Found anew once a hundredth more was tried.
+    pub fn renew(&mut self, roads: &Roads, tries: u64, without: BTreeSet<usize>) {
+        if tries * 100 >= self.tries * 101 || without != self.without {
+            *self = Ways { tries, roads: roads.without(&without), without, far: FxHashMap::default() };
         }
     }
 
-    pub fn find(&mut self, last: &BTreeSet<(u32, Option<To>)>, held: &Holding) -> Arc<Far> {
-        let held = held.of(&self.bytes);
+    pub fn find(&mut self, last: &LastSteps, held: &Holding) -> Arc<Far> {
+        let held = held.without(&self.without);
         self.far.entry((last.clone(), held.clone())).or_insert_with(|| Arc::new(self.roads.tries_to(last, &held))).clone()
     }
 }
@@ -222,14 +225,14 @@ mod tests {
     fn what_no_goal_takes_tells_no_passages_apart() {
         let mut roads = Roads::default();
         let clock = |time| Holding::new([(MISSILES, 3), ((8, 255), time)]);
-        (1..=9).for_each(|time| goes(&mut roads, 0, &clock(time), (time == 1).then_some(To::Room(1))));
+        (1..=9).for_each(|time| goes(&mut roads, 0, &clock(time), (time == 9).then_some(To::Room(1))));
         let last = BTreeSet::from([(1, None)]);
         let mut ways = Ways::default();
-        let mut far = |tries, bytes: &[usize]| {
-            ways.renew(&roads, tries, bytes.iter().copied().collect());
-            ways.find(&last, &clock(9))[&0]
+        let mut far = |without: &[usize]| {
+            ways.renew(&roads, 100, without.iter().copied().collect());
+            ways.find(&last, &clock(1))[&0]
         };
-        assert_eq!([far(100, &[7, 8]), far(100, &[7])], [1 + 18, 1 + 9]);
+        assert_eq!([far(&[]), far(&[8])], [1 + 17, 1 + 9]);
     }
 
     #[test]

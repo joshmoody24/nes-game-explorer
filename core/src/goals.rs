@@ -11,11 +11,14 @@ use crate::dreams::{Win, A_PIECE};
 use crate::lend::{takes, Lending, Thing, A_LOOK};
 use crate::log::Id;
 use crate::place::Point;
-use crate::roads::{Holding, To, Ways};
+use crate::roads::{Holding, LastSteps, To, Ways};
 use crate::world::World;
 
 /// Saves with the tries they are away and their weights
 type Party = Vec<(Id, u64, u64)>;
+
+/// What saves lack for an end, and hold of what tells passages apart
+type Kin = (BTreeSet<Thing>, Holding);
 
 /// The dreams that came to a room.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -113,10 +116,11 @@ pub fn kills(world: &World) -> BTreeSet<Win> {
     world.bosses.iter().flat_map(|boss| &boss.death).flat_map(bits).filter(|&(byte, _)| !is_supply(byte)).collect()
 }
 
-/// What tells passages apart: kills, and supplies by their levels. Over all that is held hardly any two saves could be compared.
+/// What tells passages apart: items, kills, and supplies by their levels.
 pub fn holding(hoard: &Hoard, kills: &BTreeSet<Win>, held: &[u8]) -> Holding {
     let supplies = hoard.of(Kind::Proven).map(|k| hoard.0[k].byte as usize).zip(hoard.levels(held));
-    Holding::new(kills.iter().map(|&(byte, bit)| ((byte, bit), value(hoard, held, byte) & bit)).chain(supplies.map(|(byte, level)| ((byte, 255), level))))
+    let items = hoard.of(Kind::Item).map(|k| ((hoard.0[k].byte as usize, hoard.0[k].mask), held[k]));
+    Holding::new(items.chain(kills.iter().map(|&(byte, bit)| ((byte, bit), value(hoard, held, byte) & bit))).chain(supplies.map(|(byte, level)| ((byte, 255), level))))
 }
 
 /// What a rise of an entry by these bits is worth as something won.
@@ -176,13 +180,15 @@ pub fn doubted(world: &World, room: Point, things: &[Thing]) -> Vec<Thing> {
     doubted.filter(|thing| things.contains(thing)).collect::<BTreeSet<_>>().into_iter().collect()
 }
 
-/// The bytes that sure ends take something of.
-fn taken(world: &World) -> BTreeSet<usize> {
-    sure_ends(world).flat_map(|(_, end)| end.takes()).map(|thing| thing.byte).collect()
+/// The supplies that no sure end takes. By all of them few tries would compare, and finding the ways would take twenty times as long.
+fn spare(world: &World) -> BTreeSet<usize> {
+    let taken: BTreeSet<usize> = sure_ends(world).flat_map(|(_, end)| end.takes()).map(|thing| thing.byte).collect();
+    let hoard = &world.archive.hoard;
+    hoard.of(Kind::Proven).map(|k| hoard.0[k].byte as usize).filter(|byte| !taken.contains(byte)).collect()
 }
 
 /// What to do at last, and in which rooms, for who lacks these for an end: win one of them, or go through to the end.
-fn last_steps(world: &World, end: &Dreamt, lacked: &BTreeSet<Thing>) -> BTreeSet<(u32, Option<To>)> {
+fn last_steps(world: &World, end: &Dreamt, lacked: &BTreeSet<Thing>) -> LastSteps {
     let numbers = |rooms: Vec<Point>| rooms.into_iter().filter_map(|room| world.rooms.get(&room).copied()).collect::<Vec<u32>>();
     if lacked.is_empty() {
         return numbers(end.from.iter().copied().collect()).into_iter().map(|room| (room, None)).collect();
@@ -206,9 +212,9 @@ pub struct Crowd {
 /// Who goes toward an end, by what they lack for it. Who lacks more than another stays.
 pub fn crowds(world: &World, end: &Dreamt, ways: &mut Ways) -> BTreeMap<BTreeSet<Thing>, Crowd> {
     let (hoard, kills) = (&world.archive.hoard, kills(world));
-    ways.renew(&world.roads, world.tries, taken(world));
-    let mut kinds: Vec<((BTreeSet<Thing>, Holding), Vec<(Id, u32)>)> = Vec::new();
-    let mut numbers: FxHashMap<(BTreeSet<Thing>, Holding), usize> = FxHashMap::default();
+    ways.renew(&world.roads, world.tries, spare(world));
+    let mut kinds: Vec<(Kin, Vec<(Id, u32)>)> = Vec::new();
+    let mut numbers: FxHashMap<Kin, usize> = FxHashMap::default();
     let mut number_of: FxHashMap<&[u8], usize> = FxHashMap::default(); // saves are many, what they hold is mostly the same
     for (id, save) in world.archive.with_sleepers() {
         let Some(&room) = save.place.room().and_then(|room| world.rooms.get(&room)) else { continue };
@@ -275,7 +281,7 @@ mod tests {
         world.bosses = vec![Boss { room: HIS_ROOM, health: 9, death: vec![(0, 1, 1)] }, Boss { room: HER_ROOM, health: 9, death: vec![(1, 2, 2)] }];
         world.rooms = FxHashMap::from_iter([(START, 0), (STATUES, 1), (HIS_ROOM, 2), (HER_ROOM, 3)]);
         world.roads.tried(0, &Holding::default());
-        [1, 2, 3].map(|to| world.roads.came(0, &Holding::default(), To::Room(to)));
+        [1, 2, 3].into_iter().for_each(|to| world.roads.came(0, &Holding::default(), To::Room(to)));
         for (id, memory) in (1..).zip(saves) {
             let place = Place::Scroll { room: START, cell: [id as i64, 0], health: None };
             let visit = Visit { held: world.archive.hoard.held(memory), length: 1 };
@@ -320,7 +326,7 @@ mod tests {
     }
 
     #[test]
-    fn vain_tries_lengthen_the_way_for_who_holds_no_more() {
+    fn vain_tries_lengthen_the_way_for_who_compares_with_them() {
         let mut world = world(&[[1, 0, 1], [1, 0, 9], [0, 2, 0]]);
         dream(&mut world, &[HIS, HERS, Thing { byte: 2, bits: 255, least: 1 }], 3);
         let far = |world: &World| crowds(world, &world.ends[&BEHIND], &mut Ways::default()).into_values().flat_map(|crowd| crowd.saves).collect::<BTreeMap<_, _>>().into_values().collect::<Vec<_>>();
@@ -329,7 +335,21 @@ mod tests {
             let vain = Tried { held: world.archive.hoard.held(&[1, 0, 1]), came: vec![Arrival { room: 0, levels: Vec::new() }], ..Tried::default() };
             world.take(Id(0), Record::Tried(vain), None).unwrap();
         }
-        assert_eq!(far(&world), [101, 51, 101], "everybody's price is 100, and one nobody like her came through at");
+        assert_eq!(far(&world), [101, 101, 52], "the third holds no kill of theirs: the one like her came through");
+    }
+
+    #[test]
+    fn who_lacks_an_item_learns_nothing_from_those_who_had_it() {
+        let mut world = world(&[[1, 0, 0], [129, 0, 0]]);
+        dream(&mut world, &[HIS, HERS], 3);
+        for memory in [[1, 0, 0], [129, 0, 0]] {
+            for _ in 0..30 {
+                let came = if memory[0] == 129 { vec![Arrival { room: 0, levels: Vec::new() }, Arrival { room: 3, levels: Vec::new() }] } else { vec![Arrival { room: 0, levels: Vec::new() }] };
+                world.take(Id(0), Record::Tried(Tried { held: world.archive.hoard.held(&memory), came, ..Tried::default() }), None).unwrap();
+            }
+        }
+        let far = crowds(&world, &world.ends[&BEHIND], &mut Ways::default()).into_values().flat_map(|crowd| crowd.saves).collect::<BTreeMap<_, _>>();
+        assert_eq!([far[&Id(1)], far[&Id(2)]], [18, 3]);
     }
 
     #[test]
