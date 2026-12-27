@@ -205,7 +205,7 @@ impl Run {
         let goals = goals::told(&self.world, &choice.lost);
         let [lent, low, both] = spent(&self.world).map(|frames| frames as f64 / 1e6);
         format!(
-            "{:.0} s, {:.2}M frames ({:.0}K a second), {:.2}M dreamt ({lent:.2} lending, {low:.2} low, {both:.2} both), {tries} tries, {tries_for_goals} toward goals, {made} saves made, {} live awake, {} asleep, {} places, {} rooms, {held} items held, {held_awake} of them by who is awake, items {items:?}, supplies {supplies:?}, {} unsure, {} bosses named {bosses:?} on {} of the places, goals {goals:?}, {:.1} s spent on who goes, file {:.1} MB",
+            "{:.0} s, {:.2}M frames ({:.0}K a second), {:.2}M dreamt ({lent:.2} lending, {low:.2} low, {both:.2} both), {tries} tries, {tries_for_goals} toward goals, {made} saves made, {} live awake, {} asleep, {} places, {} rooms, {held} items held, {held_awake} of them by who is awake, items {items:?}, supplies {supplies:?}, {} unsure, {} bosses named {bosses:?} on {} of the places, goals {goals:?}, {} holdings tried, {:.1} s spent on who goes, file {:.1} MB",
             self.began.elapsed().as_secs_f64(),
             *frames as f64 / 1e6,
             (frames - self.at_first) as f64 / 1e3 / self.began.elapsed().as_secs_f64(),
@@ -217,6 +217,7 @@ impl Run {
             archive.hoard.of(Kind::Unsure).count(),
             bosses.len(),
             archive.split_by_bosses(),
+            self.world.roads.holdings(),
             choice.took.as_secs_f64(),
             self.size as f64 / 1e6
         )
