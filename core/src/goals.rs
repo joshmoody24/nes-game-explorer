@@ -438,7 +438,6 @@ mod tests {
     use crate::counts::Entry;
     use crate::dreams::{Boss, Dream};
     use crate::keep::Visit;
-    use crate::dreams::Dream;
     use crate::world::Tried;
     use crate::packed::Packed;
 
@@ -610,7 +609,7 @@ mod tests {
     fn an_end_that_takes_what_counts_no_more_is_asked_anew_until_dreams_come_without_it() {
         let mut world = world(&[[1, 0, 1]]);
         world.archive.played = FxHashMap::from_iter([(START, 5)]);
-        world.dreams.push(Dream { room: START, left: Vec::new(), ends: Vec::new(), frames: 9 * A_LOOK, seed: 0, ..Dream::default() });
+        world.dreams.push(Dream { room: START, left: Vec::new(), ends: Vec::new(), frames: 9, seed: 0, ..Dream::default() });
         let amount = Thing { byte: 2, bits: 255, least: 1 };
         dream(&mut world, &[amount], 10);
         let ends_and_next_asked = |world: &World| (going(world, &|_| 1).len(), to_ask(world, &[START, STATUES], 1)[0]);
@@ -618,7 +617,7 @@ mod tests {
         let hoard = world.archive.hoard.clone();
         let without = Hoard(hoard.0.iter().map(|entry| Entry { kind: if entry.byte == 2 { Kind::Unsure } else { entry.kind }, ..*entry }).collect());
         world.archive.rehoard(without, vec![vec![1, 0, 0, 1]]);
-        assert_eq!(ends_and_next_asked(&world), (0, (STATUES, false)));
+        assert_eq!(ends_and_next_asked(&world), (0, STATUES));
         assert!(!tell_apart(&world, &[amount]).contains(&(2, 255)));
         let mut again = world.clone();
         again.archive.rehoard(hoard, vec![vec![1, 0, 0, 1]]);
@@ -728,21 +727,19 @@ mod tests {
     fn what_new_buttons_do_without_is_not_taken() {
         let mut world = world(&[[1, 0, 0], [0, 2, 0]]);
         dream(&mut world, &[HIS, HERS], 2);
-        assert!(doubted(&world, STATUES, &[HIS, HERS]).is_empty(), "not sure yet");
         dream(&mut world, &[HIS, HERS], 1);
-        assert_eq!([doubted(&world, STATUES, &[HIS, HERS]), doubted(&world, STATUES, &[HIS]), doubted(&world, START, &[HIS])], [vec![HIS, HERS], vec![HIS], vec![]]);
-        let mut came = |without, times| {
+        let mut came = |lacked: &[Thing], times| {
             for _ in 0..times {
-                let ends = vec![End { room: BEHIND, took: vec![HIS, HERS], without }];
+                let ends = vec![End { room: BEHIND, took: vec![HIS, HERS], lacked: Some(lacked.to_vec()) }];
                 dreamt(&mut world.ends, STATUES, &ends);
             }
             let end = &world.ends[&BEHIND];
             (end.takes(), [HIS, HERS].map(|thing| end.needs(&thing)))
         };
-        assert_eq!(came(None, 4), (vec![HIS, HERS], [None, None]));
-        assert_eq!(came(Some(HERS), 3), (vec![HIS, HERS], [None, None]), "three of four may be luck");
-        assert_eq!(came(None, 1), (vec![HIS, HERS], [Some(true), None]));
-        assert_eq!(came(Some(HERS), 2), (vec![HIS], [Some(true), Some(false)]));
+        assert_eq!(came(&[], 4), (vec![HIS, HERS], [None, None]));
+        assert_eq!(came(&[HERS], 3), (vec![HIS, HERS], [Some(true), None]), "three of seven may be luck");
+        assert_eq!(came(&[], 1), (vec![HIS, HERS], [Some(true), None]));
+        assert_eq!(came(&[HERS], 2), (vec![HIS], [Some(true), Some(false)]));
         assert_eq!(ids(goers(&world)), [vec![1], vec![]], "who lacks only hers has all it takes");
     }
 
@@ -759,7 +756,7 @@ mod tests {
         let vain = |room| Dream { room, left: Vec::new(), ends: Vec::new(), frames: 40_000, seed: 0, ..Dream::default() };
         world.dreams.extend([vain(STATUES), vain(HIS_ROOM)]);
         let ends = vec![End { room: BEHIND, took: vec![amount(40)], lacked: None }];
-        world.dreams.extend([true, false].map(|both| Dream { room: STATUES, both, frames: 120_000, ends: if both { ends.clone() } else { Vec::new() }, ..Dream::default() }));
+        world.dreams.push(Dream { room: STATUES, frames: 120_000, ends: ends.clone(), ..Dream::default() });
         dreamt(&mut world.ends, STATUES, &ends);
         let world = world.for_who_goes();
         let doors = doors(&world, BEHIND, &world.ends[&BEHIND]);
@@ -767,23 +764,18 @@ mod tests {
         assert_eq!(doors.iter().map(Door::price).collect::<Vec<_>>(), [Some(all.div_ceil(5))]);
     }
 
-    /// The statues were asked three times in each way until one came, and more often since.
+    /// The statues were asked three times until one came, and more often since.
     #[test]
-    fn what_was_asked_in_vain_in_one_way_counts_though_who_came_was_asked_in_the_other() {
+    fn once_somebody_stands_there_only_what_was_asked_until_the_last_came_counts() {
+        let mut world = world(&[]);
+        (world.frames, world.tries) = (10_000, 100);
         let ends = vec![End { room: BEHIND, took: vec![HIS], lacked: None }];
-        for came_lent in [true, false] {
-            let mut world = world(&[]);
-            (world.frames, world.tries) = (10_000, 100);
-            world.rooms.insert(BEHIND, 4);
-            let came = |lent: bool, k: usize| if lent == came_lent && k == 3 { ends.clone() } else { Vec::new() };
-            for k in 0..9 {
-                let (room, late) = (if k == 0 { START } else { STATUES }, |lent| if lent == came_lent { 100 } else { 0 });
-                world.dreams.push(Dream { room, left: Vec::new(), ends: came(true, k), frames: 10_000 + late(true), seed: 0, ..Dream::default() });
-                world.dreams.push(Dream { room, frames: 10_000 + late(false), ends: came(false, k), ..Dream::default() });
-            }
-            dreamt(&mut world.ends, STATUES, &ends);
-            assert_eq!(doors(&world, BEHIND, &world.ends[&BEHIND])[0].price(), Some((3 * 10_100 + 3 * 10_000) / 100));
-        }
+        dreamt(&mut world.ends, STATUES, &ends);
+        world.dreams = (0..9).map(|k| Dream { room: if k == 0 { START } else { STATUES }, ends: if k == 3 { ends.clone() } else { Vec::new() }, frames: 10_000, ..Dream::default() }).collect();
+        let price = |world: &World| doors(world, BEHIND, &world.ends[&BEHIND])[0].price();
+        assert_eq!(price(&world), Some(8 * 10_000 / 100), "nobody stands there: all of them");
+        world.rooms.insert(BEHIND, 4);
+        assert_eq!(price(&world), Some(3 * 10_000 / 100));
     }
 
     #[test]
@@ -797,8 +789,7 @@ mod tests {
         dream(&mut world, &[HERS], 1);
         assert_eq!(takes(&world), [HERS]);
         assert_eq!(ids(goers(&world)), [vec![], vec![1, 2]]);
-        let end = |without| End { room: BEHIND, took: vec![HIS, HERS], without };
-        dreamt(&mut world.ends, STATUES, &vec![end(None); 5]);
+        dreamt(&mut world.ends, STATUES, &vec![End { room: BEHIND, took: vec![HIS, HERS], lacked: None }; 5]);
         assert_eq!(takes(&world), [HIS, HERS]);
     }
 
@@ -812,33 +803,20 @@ mod tests {
     }
 
     #[test]
-    fn looks_and_pieces_get_equal_frames_and_unsure_ends_every_other_piece() {
+    fn the_least_dreamt_room_is_next_and_every_other_turn_is_for_an_unsure_end() {
         let mut world = world(&[]);
         world.archive.played = FxHashMap::from_iter([(START, 5), (HIS_ROOM, 9), (HER_ROOM, 1)]);
-        let asked = |world: &World, frames| to_ask(world, &[START, HIS_ROOM, HER_ROOM, STATUES], frames);
+        let asked = |world: &World, times| to_ask(world, &[START, HIS_ROOM, HER_ROOM, STATUES], times);
         assert!(asked(&world, 0).is_empty());
-        assert_eq!(asked(&world, 2 * A_LOOK), [(HIS_ROOM, true), (START, true)]);
-        let lending = |room, looked, left, frames| Dream { room, looked, doubted: Vec::new(), left: if left { vec![(0, 1, 1)] } else { Vec::new() }, ends: Vec::new(), frames, seed: 0, ..Dream::default() };
-        world.dreams.push(lending(HIS_ROOM, true, false, A_LOOK));
-        world.dreams.push(lending(START, true, true, A_LOOK));
-        assert_eq!(asked(&world, 1), [(START, false)], "dear as it is, a piece is due");
-        world.dreams.push(lending(START, false, true, A_PIECE));
-        assert_eq!(asked(&world, 1), [(HER_ROOM, true)]);
-        world.dreams.push(lending(HER_ROOM, true, false, 4 * A_PIECE));
+        assert_eq!(asked(&world, 9), [HIS_ROOM, START, HER_ROOM, STATUES], "each once a round");
+        world.dreams.push(Dream { room: HIS_ROOM, frames: 1, ..Dream::default() });
+        assert_eq!(asked(&world, 2), [START, HER_ROOM]);
         dream(&mut world, &[HIS], 1);
-        assert_eq!(asked(&world, 2 * A_PIECE), [(STATUES, false), (START, false)]);
-        assert_eq!(to_ask(&world, &[START], A_PIECE), [(START, false)], "a room where nobody is awake takes nobody's turn");
-    }
-
-    #[test]
-    fn a_mark_is_followed_up_whichever_way_of_dreaming_left_it() {
-        let mut world = world(&[]);
-        world.archive.played = FxHashMap::from_iter([(START, 5), (HIS_ROOM, 9)]);
-        world.dreams.push(Dream { room: START, left: Vec::new(), ends: Vec::new(), frames: A_LOOK, seed: 0, ..Dream::default() });
-        let asked = |world: &World| to_ask(world, &[START, HIS_ROOM], 1);
-        assert_eq!(asked(&world), [(HIS_ROOM, true)]);
-        world.dreams.push(Dream { room: START, left: vec![(0, 1, 1)], ..Dream::default() });
-        assert_eq!(asked(&world), [(START, false)]);
+        world.dreams.push(Dream { room: STATUES, frames: 9, ..Dream::default() });
+        assert_eq!(asked(&world, 3), [STATUES, START, HER_ROOM], "one end is unsure");
+        dream(&mut world, &[HIS], 2);
+        assert_eq!(asked(&world, 4), [START, HER_ROOM, HIS_ROOM, STATUES], "now it is sure");
+        assert_eq!(to_ask(&world, &[START], 2), [START], "a room where nobody is awake takes nobody's turn");
     }
 
     #[test]

@@ -217,7 +217,7 @@ mod tests {
         world.found(&first, vec![3], inside.clone(), &Memories { before: vec![0, 0, 9, 0], now: vec![1, 2, 8, 0] });
         world.found(&inside, vec![4], save(Id(2), 0, 7, vec![1, 0]), &Memories { before: vec![1, 2, 8, 0], now: vec![1, 0, 7, 0] });
         let thing = Thing { byte: 0, bits: 1, least: 1 };
-        world.lent(vec![Dream { room: [1, 0], looked: true, doubted: vec![thing], left: vec![(3, 4, 4)], frames: 61, seed: 5, ends: vec![End { room: [7, 7], took: vec![thing], without: Some(thing) }] }]);
+        world.dreamt(vec![Dream { room: [1, 0], left: vec![(3, 4, 4)], frames: 61, seed: 5, ends: vec![End { room: [7, 7], took: vec![thing], lacked: Some(vec![thing]) }], ..Dream::default() }]);
         world.dreamt(vec![dream]);
         world.forget_the_dead();
         (began, world)

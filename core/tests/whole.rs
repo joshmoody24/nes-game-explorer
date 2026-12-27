@@ -9,15 +9,14 @@ use rustc_hash::FxHashSet;
 use serde::{Deserialize, Serialize};
 
 use explorer_core::archive::Save;
-use explorer_core::both;
 use explorer_core::console::{Console, Press, A, B, DOWN, LEFT, RIGHT, START, UP};
 use explorer_core::counts::{Entry as Listing, Hoard, Kind, Tally};
 use explorer_core::diary::{self, Entry};
 use explorer_core::dice::Dice;
-use explorer_core::dreams::{ask, bosses, least_dreamt, Asked, Boss, Dream, Known, Learned, Move, Origin, A_PIECE};
+use explorer_core::dreams::{ask, bosses, least_dreamt, Asked, Boss, Dream, Known, Learned, Move, Origin, AN_ASKING};
 use explorer_core::file::{self, Began, Stored};
 use explorer_core::game::{enter, settings as new_settings};
-use explorer_core::lend::{lend, End, Lending, Thing};
+use explorer_core::lend::{End, Thing};
 use explorer_core::lines::{Id, Leg, Lines};
 use explorer_core::listening::{beaten_at_end, start_leads_on, WaitsEnd};
 use explorer_core::packed::{Packed, Packer};
@@ -106,7 +105,7 @@ fn she_knows_that_she_is_home() {
 }
 
 /// Askings of the first boss's room, by those that stand before him without a shot and find him with so much health, by his killers, who come in by the door, or by as many of each.
-fn dreams_of_the_first_boss(standing: Option<u8>, killers: bool, both: bool) -> Vec<Dream> {
+fn dreams_of_the_first_boss(standing: Option<u8>, killers: bool) -> Vec<Dream> {
     const ROOM: usize = 770;
     const AMMO: usize = 775;
     const DEAD: usize = 778;
@@ -150,17 +149,26 @@ fn dreams_of_the_first_boss(standing: Option<u8>, killers: bool, both: bool) -> 
     };
     let (known, lasting, rules) = (&known, &[DEAD], &told.rules);
     let things = &[Thing { byte: AMMO, bits: 255, least: 12 }, Thing { byte: DEAD, bits: 1, least: 1 }];
-    let bosses = &[Boss { room: [1, 0], health: Move::down(HEALTH), death: vec![(DEAD, 1, 1)] }];
+    let rooms = &FxHashSet::from_iter([[1, 0]]);
     std::thread::scope(|scope| {
         let askings: Vec<_> = (0..4).map(|seed| {
             let asked = Asked { room: [1, 0], origins: origins() };
-            scope.spawn(move || {
-                let (console, learned) = (&mut game().console().unwrap(), Learned { known, lasting, things, bosses });
-                if both { both::ask(console, rules, learned, &FxHashSet::from_iter([[1, 0]]), &asked, A_PIECE, seed) } else { ask(console, rules, learned, &asked, A_PIECE, seed) }
-            })
+            scope.spawn(move || asked_often(&mut game().console().unwrap(), rules, Learned { known, lasting, things, rooms }, &asked, seed))
         }).collect();
         askings.into_iter().map(|asking| asking.join().unwrap()).collect()
     })
+}
+
+/// As many askings as are worth half a million frames, in one.
+fn asked_often(console: &mut Console, rules: &Rules, learned: Learned, asked: &Asked, seed: i64) -> Dream {
+    let mut all = Dream { room: asked.room, ..Dream::default() };
+    while all.frames < 500_000 {
+        let dream = ask(console, rules, learned, asked, seed + all.frames as i64 * 4);
+        all.frames += dream.frames;
+        all.found.extend(dream.found);
+        all.ends.extend(dream.ends);
+    }
+    all
 }
 
 fn poked(console: &Console, state: &[u8], values: &[(usize, u8)]) -> Vec<u8> {
@@ -181,19 +189,19 @@ fn the_stack_holds_the_places_in_the_code_to_go_back_to() {
 }
 
 #[test]
-fn a_boss_out_of_reach_is_named_and_no_other_byte_that_falls() {
-    // Of four; both ways in one, half of the copies find him dead and half of the others have no shots
-    for (standing, killers, both, least) in [(Some(5), false, false, 3), (Some(3), false, false, 3), (None, true, false, 3), (Some(5), true, true, 2)] {
-        let dreams = dreams_of_the_first_boss(standing, killers, both);
-        assert!(dreams.iter().all(|dream| dream.frames <= A_PIECE));
-        let named: Vec<Move> = dreams.iter().flat_map(|dream| &dream.found).map(|found| found.number).collect();
-        assert!(named.len() >= least && named.iter().all(|&number| number == Move::down(HEALTH)), "standing {standing:?}, killers {killers}, both {both}: {named:?}");
+fn a_boss_out_of_reach_is_named_and_no_other_byte() {
+    for (standing, killers) in [(Some(5), false), (Some(3), false), (None, true), (Some(5), true)] {
+        let dreams = dreams_of_the_first_boss(standing, killers);
+        let named: Vec<BTreeSet<Move>> = dreams.iter().map(|dream| dream.found.iter().map(|found| found.number).collect()).collect();
+        println!("standing {standing:?}, killers {killers}: {named:?}, {:?} frames", dreams.iter().map(|dream| dream.frames).collect::<Vec<_>>());
+        let least = if killers { 1 } else { 3 }; // of four; three quarters of the copies find him dead
+        assert!(named.iter().flatten().count() >= least && named.iter().flatten().all(|&number| number == Move::down(HEALTH)), "standing {standing:?}, killers {killers}: {named:?}");
         assert!(bosses(&dreams).iter().map(|boss| (boss.room, boss.health)).eq([([1, 0], Move::down(HEALTH))]));
     }
 }
 
-/// What four seeds of ask say of a room of tiny/, all rooms but one stood in, from the states that the written win passes there until done, with these bytes set in them.
-fn asked_there<T: Send>(room: u8, new: u8, done: impl Fn(&[u8]) -> bool, set: &[(usize, u8)], ask: impl Fn(&mut Console, &Rules, &Known, &FxHashSet<Point>, &Asked, i64) -> T + Sync) -> Vec<T> {
+/// What four seeds dream of a room of tiny/, all rooms but one stood in, from the states that the written win passes there until done, with these bytes set in them.
+fn asked_there(room: u8, new: u8, done: impl Fn(&[u8]) -> bool, set: &[(usize, u8)], things: &[Thing]) -> Vec<Dream> {
     const ROOM: usize = 770;
     let at = |room: u8| [i64::from(room % 4), i64::from(room / 4)];
     let rooms = (0..12).filter(|room| *room != new).map(at).collect();
@@ -219,8 +227,8 @@ fn asked_there<T: Send>(room: u8, new: u8, done: impl Fn(&[u8]) -> bool, set: &[
     let asked = Asked { room: at(room), origins: states.into_iter().map(|state| Origin { state, position, way_in: Vec::new() }).collect() };
     std::thread::scope(|scope| {
         let askings: Vec<_> = (0..4).map(|seed| {
-            let (rules, known, rooms, asked, ask) = (&rules, &known, &rooms, &asked, &ask);
-            scope.spawn(move || ask(&mut game().console().unwrap(), rules, known, rooms, asked, seed))
+            let (rules, asked, learned) = (&rules, &asked, Learned { known: &known, lasting: &[], things, rooms: &rooms });
+            scope.spawn(move || asked_often(&mut game().console().unwrap(), rules, learned, asked, seed))
         }).collect();
         askings.into_iter().map(|asking| asking.join().unwrap()).collect()
     })
@@ -230,33 +238,20 @@ fn asked_there<T: Send>(room: u8, new: u8, done: impl Fn(&[u8]) -> bool, set: &[
 #[test]
 fn a_door_that_takes_more_shots_than_she_has_is_named_by_its_hits() {
     const OPEN: usize = 779;
-    const HITS: usize = 780;
-    for both in [false, true] {
-        let dreams = asked_there(5, 1, |memory| memory[OPEN] != 0, &[(775, 1)], |console, rules, known, rooms, asked, seed| {
-            let learned = Learned { known, lasting: &[], things: &[], bosses: &[] };
-            if both { both::ask(console, rules, learned, rooms, asked, A_PIECE, seed) } else { ask(console, rules, learned, asked, A_PIECE, seed) }
-        });
-        let tells = |dream: &&Dream| dream.found.iter().any(|found| found.number == Move { byte: HITS, rises: true } && found.marks.contains(&(OPEN, 1, 1)));
-        assert!(dreams.iter().filter(tells).count() > 1, "both {both}: {:?}", dreams.iter().map(|dream| &dream.found).collect::<Vec<_>>());
-    }
+    const HITS: Move = Move { byte: 780, rises: true };
+    let dreams = asked_there(5, 1, |memory| memory[OPEN] != 0, &[(775, 1)], &[]);
+    let tells = |dream: &&Dream| dream.found.iter().any(|found| found.number == HITS && found.marks.contains(&(OPEN, 1, 1)));
+    assert!(dreams.iter().filter(tells).count() > 1, "{:?}", dreams.iter().map(|dream| &dream.found).collect::<Vec<_>>());
 }
 
 #[test]
 fn dreams_tell_that_a_door_takes_shots_and_no_kill() {
     let (kill, ammo) = (Thing { byte: 778, bits: 1, least: 1 }, Thing { byte: 775, bits: 255, least: 12 });
-    let ends = |things: &[Thing], doubted: Option<&[Thing]>| {
-        asked_there(5, 1, |memory| memory[779] != 0, &[(775, 0)], |console, rules, known, rooms, asked, seed| match doubted {
-            Some(doubted) => lend(console, rules, known, rooms, things, doubted, asked, false, A_PIECE, seed).ends,
-            None => both::ask(console, rules, Learned { known, lasting: &[], things, bosses: &[] }, rooms, asked, A_PIECE, seed).ends,
-        }).concat().into_iter().filter(|end| end.room == [1, 0]).collect::<Vec<_>>()
-    };
-    for doubted in [Some(&[][..]), None] {
-        let behind: Vec<_> = ends(&[ammo, kill], doubted).into_iter().map(|end| end.took).collect();
-        let shots: Vec<_> = behind.iter().flatten().collect();
-        assert!(!shots.is_empty() && shots.iter().all(|took| took.byte == ammo.byte && took.least >= 5), "the door takes 5 shots, and there is a way around it: {behind:?}");
-    }
-    let without: HashSet<_> = ends(&[ammo, kill], Some(&[kill])).into_iter().map(|end| end.without.map(|thing| thing.byte)).collect();
-    assert_eq!(without, HashSet::from([None, Some(kill.byte)]), "it opens as well for who lacks what it doesn't take");
+    let dreams = asked_there(5, 1, |memory| memory[779] != 0, &[(775, 0)], &[ammo, kill]);
+    let behind: Vec<_> = dreams.iter().flat_map(|dream| &dream.ends).filter(|end| end.room == [1, 0]).collect();
+    let shots: Vec<_> = behind.iter().flat_map(|end| &end.took).collect();
+    println!("{behind:?}");
+    assert!(!shots.is_empty() && shots.iter().all(|took| took.byte == ammo.byte && took.least >= 5), "the door takes 5 shots, and there is a way around it: {behind:?}");
 }
 
 fn limits(frames: u64, threads: usize) -> Limits {
@@ -342,7 +337,6 @@ fn is_told_in_full(run: &Path, world: &World) {
     let of = |told: &dyn Fn(&Entry) -> usize| entries.iter().map(|(_, entry)| told(entry)).sum::<usize>();
     assert_eq!(of(&|entry| usize::from(matches!(entry, Entry::Tried { aim: Some(_), .. }))) as u64, world.tries_for_goals);
     assert_eq!(of(&|entry| if let Entry::Dreamt(dreams) = entry { dreams.len() } else { 0 }), world.dreams.len());
-    assert_eq!(of(&|entry| if let Entry::Lent(lendings) = entry { lendings.len() } else { 0 }), world.dreams.len());
 }
 
 #[test]
@@ -733,9 +727,8 @@ fn goals_are_a_setting_of_the_run_whoever_goes_on_with_it() {
         settings["goals"] = goals.into();
         let path = run_by(&format!("goals-{goals}"), &settings.to_string());
         go_on(&path, &game(), &limits(1_000_000, 4)).unwrap();
-        let world = go_on(&path, &game(), &limits(6_000_000, 4)).unwrap(); // enough for each way of dreaming to have had its turn
-        assert_eq!(!world.dreams.is_empty(), goals);
-        assert_eq!(world.dreams.iter().any(|dream| dream.both), goals);
+        let world = go_on(&path, &game(), &limits(6_000_000, 4)).unwrap();
+        assert!(!world.dreams.is_empty());
         assert!(goals || world.ends.is_empty() && world.tries_for_goals == 0);
         std::fs::remove_file(path).unwrap();
     }
@@ -749,24 +742,13 @@ fn goals_go_on_over_every_write_of_the_file() {
     let (began, mut world) = read(&path, &game()).unwrap();
     let room = world.archive.saves().find_map(|(_, save)| save.place.room()).unwrap();
     let dream = Dream { room, left: Vec::new(), ends: vec![End { room: [1 << 40, 0], took: Vec::new(), lacked: None }], frames: 0, seed: 0, ..Dream::default() };
-    world.lent(vec![dream; 9]);
+    world.dreamt(vec![dream; 9]);
     std::fs::remove_file(&with_an_end).unwrap();
     file::begin(&with_an_end, &began, &world).unwrap();
     let played = go_on(&with_an_end, &game(), &Limits { chunk: 1, ..limits(3_000_000, 4) }).unwrap();
     let (tries, for_goals) = (played.tries - world.tries, played.tries_for_goals - world.tries_for_goals);
     assert!(for_goals * 5 > tries, "{for_goals} of {tries}");
     [path, with_an_end].iter().for_each(|path| std::fs::remove_file(path).unwrap());
-}
-
-#[test]
-fn each_way_of_dreaming_gets_a_third_of_the_frames() {
-    let path = new_run("thirds");
-    let world = go_on(&path, &game(), &limits(12_000_000, 4)).unwrap();
-    let dreamt = |both| world.dreams.iter().filter(|dream| dream.both == both).map(|dream| dream.frames).sum::<u64>();
-    let spent = [world.dreams.iter().map(|lending| lending.frames).sum(), dreamt(false), dreamt(true)];
-    assert!(spent.iter().sum::<u64>() == world.dreamt && world.dreamt > 6 * A_PIECE, "{spent:?}");
-    assert!(spent.iter().max().unwrap() - spent.iter().min().unwrap() <= 2 * A_PIECE, "{spent:?}");
-    std::fs::remove_file(path).unwrap();
 }
 
 #[test]
@@ -786,7 +768,7 @@ fn a_run_dreams_each_time_it_learns_as_much_as_its_share_allows() {
         assert!(next.starts_with(&asked.iter().map(|dream| dream.room).collect::<Vec<_>>()));
         // A frame dreamt for two played
         let dreamt = world.dreamt - asked.iter().map(|dream| dream.frames).sum::<u64>();
-        let paid = |pieces: usize| 2 * (dreamt + pieces as u64 * A_PIECE) <= world.frames - world.dreamt;
+        let paid = |pieces: usize| 2 * (dreamt + pieces as u64 * AN_ASKING) <= world.frames - world.dreamt;
         assert!(asked.is_empty() || paid(asked.len()), "it dreams too much");
         assert!(asked.len() == next.len() || !paid(asked.len() + 1), "it dreams too little");
         held_back += next.len() - asked.len();

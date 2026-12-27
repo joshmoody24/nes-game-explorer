@@ -316,6 +316,7 @@ mod tests {
     use crate::counts::{Entry, Hoard, Kind};
     use crate::goals::dreamt;
     use crate::keep::Visit;
+    use crate::dreams::Dream;
     use crate::lend::{End, Thing};
     use crate::place::Place;
     use crate::roads::To;
