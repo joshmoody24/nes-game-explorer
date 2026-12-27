@@ -14999,6 +14999,16 @@ Read: the whole Rust program on main but translate/. **Nothing found that loses 
 - Named in its worst room 23 of 48; today's rule 9 of 64 in Kraid's worst and 0 of 64 among Ridley's killers. The branch's own code got 5 of 14 in its worst room: luck, 25 of 48 there on fresh seeds. A room of W1, where rehearsals got 0, was left out after that was seen.
 - A dead boss whose mark is set back is there again only if she comes INTO the room (55 of 55), not while she stands in it.
 
+## Code review (Dec 27, 01:40)
+Of what plays tonight (752406df against 2c421e4f), before it lands. Nothing found that corrupts a run or loses saves on a normal day. Proven by small tests or in stored runs, and being mended:
+1. Goals don't get their half: a save refused for being tried often has the coin "goal or free" tossed again (34 to 47% of tries went to goals in three stored games).
+2. Things kept as a number (room for missiles) are never lent, so no dream can say a room takes them.
+3. The price of winning something rises by itself: a win counts only if its save stays awake, the try always.
+4. One holder that knows no way keeps the others at home.
+5. A diary ending in zeros stops a run from going on.
+6. `show` and the log count only the awake.
+Could go: playing without goals (some 60 lines) and `odd_tries: false` (12). Random buttons and the walk into a room are written twice, and differ. Most shaped by one game: seven buttons by name decide what is a supply (supplies.rs).
+
 ## Audit (Dec 27, 00:55)
 Fresh eyes over the evening's branches (f5990de7 to 752406df); the whole page is kept outside the repo.
 1. **One save that replays differently refuses the whole run file** (file.rs): never seen in 246,003 replays, but it would end a night. Acting: that save goes and is counted, the rest plays on. Until then a copy of each leg's file is kept.
