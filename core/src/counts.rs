@@ -356,8 +356,22 @@ mod tests {
         (0..30).for_each(|step| tally.count(&[0], &[75], Some([step % 2, 0])));
         assert!(!kinds(&tally, Vec::new(), &[]).contains(&Kind::Supply), "one that nobody proved goes");
         assert_eq!(kinds(&tally, Vec::new(), &[0]), BTreeSet::from([Kind::Proven]));
-        (0..200).for_each(|step| tally.count(&[75], &[0], Some([step % 2, 0])));
-        assert!(kinds(&tally, Vec::new(), &[0]).is_empty(), "what goes in heaps isn't spent");
+        let mut lost_in_heaps = |times| { (0..times).for_each(|step| tally.count(&[75], &[0], Some([step % 2, 0]))); kinds(&tally, Vec::new(), &[0]) };
+        assert_eq!(lost_in_heaps(3), BTreeSet::from([Kind::Proven]), "one change in a hundred may be a large fall");
+        assert!(lost_in_heaps(60).is_empty(), "what goes in heaps isn't spent");
+    }
+
+    #[test]
+    fn a_supply_falls_oftener_than_it_rises_and_not_in_one_room_alone() {
+        let changed = |rises: i64, falls: i64, rooms: i64| {
+            let mut tally = Tally::new(vec![0]);
+            [(rises, 11), (falls, 9)].map(|(times, now)| (0..times).for_each(|step| tally.count(&[10], &[now], Some([step % rooms, 0]))));
+            kinds(&tally, Vec::new(), &[])
+        };
+        assert_eq!(changed(100, 300, 2), BTreeSet::from([Kind::Supply]));
+        assert!(changed(100, 300, 1).is_empty(), "one room's object");
+        assert!(changed(200, 300, 2).is_empty(), "it rises nearly as often");
+        assert!(changed(0, 300, 2).is_empty(), "nobody was ever given any");
     }
 
     #[test]
