@@ -22,7 +22,7 @@ use crate::world::World;
 /// none (serde's default). Raise this when a field means something else than before, or holds another type: then no file from before can be read.
 pub const FORMAT: u32 = 16;
 
-const LEVEL: i32 = 3; // of zstd
+const LEVEL: i32 = 9; // of zstd
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Began {
@@ -205,7 +205,7 @@ mod tests {
         assert!(world.archive.len() == 3 && !world.archive.hoard.0.is_empty() && !world.gained.is_empty() && !world.ends.is_empty() && !world.bosses.is_empty());
         let mut sum = rustc_hash::FxHasher::default();
         std::hash::Hasher::write(&mut sum, &rmp_serde::to_vec_named(&(began, world)).unwrap());
-        assert_eq!(std::hash::Hasher::finish(&sum) as u32, 3394263300, "what a file holds changed: see what FORMAT says, and then put this number here");
+        assert_eq!(std::hash::Hasher::finish(&sum) as u32, 2358371237, "what a file holds changed: see what FORMAT says, and then put this number here");
     }
 
     #[test]

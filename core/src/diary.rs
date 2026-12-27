@@ -12,15 +12,16 @@ use crate::dreams::Dream;
 use crate::lend::Lending;
 use crate::lines::{Id, Leg, Lines};
 use crate::place::{Place, Point};
+use crate::play::Way;
 
 /// Raised when an Entry changes.
 const FORMAT: u64 = 1;
-const LEVEL: i32 = 3; // of zstd
+const LEVEL: i32 = 9; // of zstd
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Entry {
     /// came, for_a_goal: as in world.rs's Tried. presses: those that led to its saves
-    Tried { start: Id, for_a_goal: bool, frames: u64, came: Vec<Point>, presses: Vec<u8>, saves: Vec<Made> },
+    Tried { start: Id, way: Way, for_a_goal: bool, frames: u64, came: Vec<Point>, presses: Vec<u8>, saves: Vec<Made> },
     Dreamt(Vec<Dream>),
     Lent(Vec<Lending>),
 }
@@ -49,6 +50,11 @@ impl Entry {
             Entry::Dreamt(dreams) => dreams.iter().any(|dream| dream.room == room),
             Entry::Lent(lendings) => lendings.iter().any(|lending| lending.room == room),
         }
+    }
+
+    fn ids(&mut self) -> impl Iterator<Item = &mut u64> {
+        let saves = if let Entry::Tried { saves, .. } = self { &mut saves[..] } else { &mut [] };
+        saves.iter_mut().map(|save| &mut save.id.0)
     }
 
     /// The way to each save it made.
@@ -97,6 +103,8 @@ pub struct Diary {
     /// The run's frames when the block began
     from: u64,
     block: Block,
+    /// The last save told of in the block: its file has each id as the distance from the one before, for those are nearly all 1
+    last: u64,
 }
 
 impl Diary {
@@ -109,11 +117,12 @@ impl Diary {
         }
         file.set_len(whole)?;
         file.seek(SeekFrom::Start(whole))?;
-        Ok(Diary { file, from: frames, block: Block::new(Vec::new(), LEVEL)? })
+        Ok(Diary { file, from: frames, block: Block::new(Vec::new(), LEVEL)?, last: 0 })
     }
 
-    pub fn note(&mut self, entry: &Entry) -> Result<()> {
-        Ok(self.block.write_all(&postcard::to_stdvec(entry)?)?)
+    pub fn note(&mut self, mut entry: Entry) -> Result<()> {
+        entry.ids().for_each(|id| *id -= std::mem::replace(&mut self.last, *id));
+        Ok(self.block.write_all(&postcard::to_stdvec(&entry)?)?)
     }
 
     /// Before the run's own file is written: open cuts off what that never came to know.
@@ -121,7 +130,7 @@ impl Diary {
         let block = std::mem::replace(&mut self.block, Block::new(Vec::new(), LEVEL)?).finish()?;
         Head { format: FORMAT, from: self.from, to: frames, size: block.len() as u64 }.write(&mut self.file)?;
         self.file.write_all(&block)?;
-        self.from = frames;
+        (self.from, self.last) = (frames, 0);
         Ok(())
     }
 }
@@ -140,13 +149,14 @@ pub fn read(run: &Path) -> Result<impl Iterator<Item = Result<(u64, Entry)>>> {
     });
     Ok(blocks.flat_map(|block| {
         let (mut frames, bytes, mut failed) = block.map_or_else(|error| (0, Vec::new(), Some(error)), |(from, bytes)| (from, bytes, None));
-        let mut at = 0;
+        let (mut at, mut last) = (0, 0);
         std::iter::from_fn(move || {
             if let Some(error) = failed.take() {
                 return Some(Err(error));
             }
             (at < bytes.len()).then(|| {
-                let (entry, left) = postcard::take_from_bytes::<Entry>(&bytes[at..])?;
+                let (mut entry, left) = postcard::take_from_bytes::<Entry>(&bytes[at..])?;
+                entry.ids().for_each(|id| { last += *id; *id = last; });
                 at = bytes.len() - left.len();
                 frames += entry.frames();
                 Ok((frames, entry))

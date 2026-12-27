@@ -75,10 +75,11 @@ impl Pool {
         }).collect::<Result<_>>().map(Pool)
     }
 
-    /// Gives every thread dice of its own by these seeds.
-    pub fn deal(&self, [seed, so_far]: [i64; 2]) -> Result<()> {
+    /// Has every thread begin as a new program's would, with dice of its own by these seeds.
+    pub fn begin_anew(&self, [seed, so_far]: [i64; 2]) -> Result<()> {
         self.each(move |player| {
             player.dice = Dice::new(&[seed, player.number as i64, so_far]);
+            player.experience = Experience::new(&player.console);
             Ok(())
         })?;
         Ok(())

@@ -44,6 +44,9 @@ enum Does {
         threads: usize,
         #[arg(long, default_value_t = 0)]
         seed: i64,
+        /// Writes the file every so many frames, and at the end: a kill loses no more
+        #[arg(long, default_value_t = CHUNK)]
+        chunk: u64,
     },
     /// How far a run got.
     Show {
@@ -210,7 +213,7 @@ struct Stored {
 
 fn main() -> Result<()> {
     match Command::parse().does {
-        Does::Play { stored: Stored { known, run }, beginning, frames, minutes, threads, seed } => {
+        Does::Play { stored: Stored { known, run }, beginning, frames, minutes, threads, seed, chunk } => {
             if run.exists() {
                 beginning.fits(&run)?;
             }
@@ -223,7 +226,7 @@ fn main() -> Result<()> {
                     println!("{begun} saves to begin from; those that another at their place makes unnecessary don't stay, by what their file says is worth holding");
                 }
             }
-            run::go_on(&run, &made, &Limits { frames, time: Duration::from_secs_f64(minutes * 60.0), threads, seed, chunk: CHUNK })?;
+            run::go_on(&run, &made, &Limits { frames, time: Duration::from_secs_f64(minutes * 60.0), threads, seed, chunk })?;
         }
         Does::Show { stored: Stored { known, run }, names } => {
             let names = names.as_deref().map(Names::read).transpose()?.unwrap_or_default();

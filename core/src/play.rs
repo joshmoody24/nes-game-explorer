@@ -2,7 +2,7 @@
 #![forbid(unsafe_code)]
 use anyhow::Result;
 use rustc_hash::FxHashMap;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::console::{Console, START, TURBO};
 use crate::dice::{habit_odds, nudged, Dice};
@@ -104,6 +104,7 @@ pub struct Segment {
     pub finds: Vec<(Place, Vec<Find>)>,
     pub frames: u64,
     pub style: Vec<i16>,
+    pub way: Way,
     /// Bytes that rose while the game froze for a pickup, and to what
     pub acquired: Vec<(u32, u8)>,
     /// Item bytes that changed without one
@@ -115,14 +116,16 @@ pub struct Segment {
 
 /// A button at each step.
 struct Presses {
+    way: Way,
     stay: f64,
     /// Running sums of the buttons' weights
     odds: Vec<u64>,
     button: usize,
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum Way {
+/// How a try draws its buttons.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Way {
     Habits,
     EvenOdds,
     OneButtonHeld,
@@ -137,7 +140,7 @@ impl Presses {
         let odds = if way == Way::Habits { habit_odds(style) } else { (1..=style.len() as u64).collect() };
         let stay = if way == Way::OneButtonHeld { 1.0 } else { stay };
         let button = dice.drawn(&odds);
-        (steps, Presses { stay, odds, button })
+        (steps, Presses { way, stay, odds, button })
     }
 
     fn next(&mut self, dice: &mut Dice) -> usize {
@@ -253,6 +256,7 @@ pub fn explore(console: &mut Console, rules: &Rules, known: impl Fn(&Place) -> V
         finds: finds.of,
         frames: steps as u64 * u64::from(FRAMES_PER_STEP) + pickups.probe_frames + items.probe_frames + refills.probe_frames + probe_frames + frames,
         style,
+        way: pressing.way,
         acquired: pickups.acquired,
         in_play: items.in_play.into_iter().collect(),
         came,

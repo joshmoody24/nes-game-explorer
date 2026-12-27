@@ -231,7 +231,7 @@ impl Round {
 
     /// Whether the archive wants a save is asked before the work of packing, and again when nobody else can add.
     fn take(&self, player: &mut Player, Chosen { id, save: from, for_a_goal }: Chosen, start: &Start, segment: Segment) -> Result<()> {
-        let Segment { finds, frames, style, acquired, in_play, came, presses } = segment;
+        let Segment { finds, frames, style, way, acquired, in_play, came, presses } = segment;
         let wanted: Vec<(Place, Find<Vec<u8>>)> = {
             let archive = &self.run.read().expect("a thread died").world.archive;
             let finds = finds.into_iter().flat_map(|(place, finds)| finds.into_iter().map(move |find| (place, find)));
@@ -255,7 +255,7 @@ impl Round {
             }
         }
         let steps = saves.iter().map(|save| save.steps).max().unwrap_or(0);
-        run.diary.note(&Entry::Tried { start: id, for_a_goal, frames, came, presses: presses[..steps].to_vec(), saves })?;
+        run.diary.note(Entry::Tried { start: id, way, for_a_goal, frames, came, presses: presses[..steps].to_vec(), saves })?;
         if run.said.elapsed() > Duration::from_secs(60) {
             run.said = Instant::now();
             println!("{}", run.line());
@@ -280,7 +280,7 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
     println!("{} live saves played again in {:.1} s", world.archive.with_sleepers().count(), resumed.elapsed().as_secs_f64());
     let at_first = world.frames;
     let run = Arc::new(RwLock::new(Run { world, diary: Diary::open(path, at_first)?, size: file.size, began: Instant::now(), at_first, said: Instant::now() }));
-    let mut dice = deal(&pool, limits.seed, at_first)?;
+    let mut dice = begin_anew(&pool, limits.seed, at_first)?;
     let mut written = at_first;
     loop {
         let round = {
@@ -302,7 +302,7 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
             write(&mut file, &run)?;
             written = frames;
             // As who goes on from here does
-            dice = deal(&pool, limits.seed, frames)?;
+            dice = begin_anew(&pool, limits.seed, frames)?;
         }
     }
     write(&mut file, &run)?;
@@ -312,8 +312,8 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
 }
 
 /// New dice for all, by the seed and how far the run is.
-fn deal(pool: &Pool, seed: i64, frames: u64) -> Result<Dice> {
-    pool.deal([seed, frames as i64])?;
+fn begin_anew(pool: &Pool, seed: i64, frames: u64) -> Result<Dice> {
+    pool.begin_anew([seed, frames as i64])?;
     Ok(Dice::new(&[seed, -1, frames as i64]))
 }
 
@@ -430,7 +430,7 @@ fn lend(pool: &Pool, rules: &Arc<Rules>, run: &Arc<RwLock<Run>>, dice: &mut Dice
     let mut run = run.write().expect("a thread died");
     println!("{} rooms lent things in {:.1}M frames", lendings.len(), lendings.iter().map(|lending| lending.frames).sum::<u64>() as f64 / 1e6);
     run.world.lent(lendings.clone());
-    run.diary.note(&Entry::Lent(lendings))
+    run.diary.note(Entry::Lent(lendings))
 }
 
 /// Asks as many rooms as play has paid for what would change for good if some byte were low (dreams.rs).
@@ -460,7 +460,7 @@ fn dream(pool: &Pool, rules: &Arc<Rules>, run: &Arc<RwLock<Run>>, dice: &mut Dic
     })?;
     let mut run = run.write().expect("a thread died");
     run.world.dreamt(dreams.clone());
-    run.diary.note(&Entry::Dreamt(dreams))
+    run.diary.note(Entry::Dreamt(dreams))
 }
 
 #[cfg(test)]

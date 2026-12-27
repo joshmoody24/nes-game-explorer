@@ -19,7 +19,7 @@ use explorer_core::listening::{beaten_at_end, start_leads_on, WaitsEnd};
 use explorer_core::keep::Visit;
 use explorer_core::packed::Packer;
 use explorer_core::place::{Camera, Place, Point, SCREEN};
-use explorer_core::play::{explore, Experience, Learned as Listed, Start as From, FRAMES_PER_STEP};
+use explorer_core::play::{explore, Experience, Learned as Listed, Start as From, Way, FRAMES_PER_STEP};
 use explorer_core::player::{find, Player};
 use explorer_core::pool;
 use explorer_core::run::{self, begin, go_on, read, Limits, Settings};
@@ -301,6 +301,8 @@ fn is_told_in_full(run: &Path, world: &World) {
     for (id, save) in world.archive.with_sleepers().filter(|(_, save)| save.parent != Id(0)) {
         assert_eq!(at[&id], (save.at, save.place, world.lines.leg(id).unwrap().clone()), "save {}", id.0);
     }
+    let ways: HashSet<String> = tries.iter().filter_map(|entry| if let Entry::Tried { way, .. } = entry { Some(format!("{way:?}")) } else { None }).collect();
+    assert_eq!(ways.len(), 3, "{ways:?}");
     let of = |told: &dyn Fn(&Entry) -> usize| entries.iter().map(|(_, entry)| told(entry)).sum::<usize>();
     assert_eq!(of(&|entry| if let Entry::Dreamt(dreams) = entry { dreams.len() } else { 0 }), world.dreams.len());
     assert_eq!(of(&|entry| if let Entry::Lent(lendings) = entry { lendings.len() } else { 0 }), world.lendings.len());
@@ -484,6 +486,24 @@ fn start_leads_on_from_a_game_over_and_not_from_play() {
     console.hold(0, 60 * FRAMES_PER_STEP);
     let over = console.now().unwrap();
     assert!(asked(&mut console, &over));
+}
+
+#[test]
+fn a_try_says_how_it_drew_its_buttons() {
+    let mut console = game().console().unwrap();
+    let told: Settings = serde_json::from_str(&settings()).unwrap();
+    let state = enter(&mut console).unwrap();
+    let (mut experience, mut dice) = (Experience::new(&console), Dice::new(&[1]));
+    let start = From { place: Place::Scroll { room: [0, 0], cell: [0, 0], health: None }, position: [0, 0], style: None, length: 0, state };
+    let start_button = told.rules.presses.len() - 1;
+    let ways: Vec<Way> = (0..60).map(|_| {
+        let tried = explore(&mut console, &told.rules, |_| Vec::new(), &mut experience, &Default::default(), &start, &mut dice).unwrap();
+        let drawn: HashSet<u8> = tried.presses.into_iter().filter(|&press| usize::from(press) != start_button).collect();
+        assert_eq!(drawn.len() == 1, tried.way == Way::OneButtonHeld);
+        tried.way
+    }).collect();
+    let share = |way: Way| ways.iter().filter(|&&other| other == way).count();
+    assert!(share(Way::Habits) > share(Way::EvenOdds) && share(Way::EvenOdds) > 0 && share(Way::OneButtonHeld) > 0);
 }
 
 #[test]
