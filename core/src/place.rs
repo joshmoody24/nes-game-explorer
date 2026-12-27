@@ -1,5 +1,4 @@
-//! Where she is: the camera's position in the world, step by step, by the game's own bytes or by dead reckoning, and the
-//! place that makes.
+//! Where she is: the camera's position in the world, reckoned step by step from the picture's scroll, and the place that makes.
 #![forbid(unsafe_code)]
 use anyhow::Context;
 use rustc_hash::FxHashMap;
@@ -7,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::console::Console;
 use crate::dreams::{level, Boss};
+use crate::player::Player;
 
 pub type Point = [i64; 2];
 /// What each look of the screen says: where the picture's corner lay at its first sighting (position less scroll), or that rooms share it.
@@ -15,8 +15,6 @@ pub type Anchors = FxHashMap<u32, Option<Point>>;
 pub const SCREEN: Point = [256, 240]; // px of one name table
 const ROOM: i64 = 256; // px of a room's side
 const BLOCK: i64 = 16;
-const PATCHES: i64 = 1 << 14; // px apart: a game's layers lie as patches on one map
-const PATCH: i64 = 256;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Place {
@@ -41,27 +39,23 @@ impl Place {
     }
 }
 
-/// What a run says of where its player is, and what of its game's profile bears on it.
+/// What a run goes by to say where its player is.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Whereabouts {
     pub cut: i64,
     pub settle_steps: u32,
-    player: Vec<usize>,
-    y_on_screen: bool,
-    x_scrolled: bool,
+    player: Player,
     /// px of a place's side
     cell: i64,
-    position: Option<Model>,
 }
 
 impl Whereabouts {
     pub fn place(&self, camera: Point, scroll: Point, memory: &[u8], bosses: &[Boss]) -> Place {
         let mut at = camera;
-        for (k, &byte) in self.player.iter().take(2).enumerate() {
-            let on_screen = i64::from(memory[byte]);
-            let scrolled = self.x_scrolled && (k == 0 || !self.y_on_screen);
-            at[k] += if scrolled { (on_screen - scroll[k]).rem_euclid(SCREEN[k]) } else { on_screen };
+        for (k, &byte) in self.player.bytes.iter().enumerate() {
+            let value = i64::from(memory[byte]);
+            at[k] += if self.player.scrolled[k] { (value - scroll[k]).rem_euclid(SCREEN[k]) } else { value };
         }
         let room = at.map(|p| p.div_euclid(ROOM));
         let health = level(bosses, room, memory);
@@ -74,82 +68,32 @@ pub struct Camera<'a> {
     pub scroll: Point,
     /// Whether a save may be kept there
     pub sure: bool,
-    /// The step at which a try that had waited stood far off at once: a game over puts the player somewhere else
-    pub respawned_at: Option<i64>,
     /// Looks first seen on this try, or found shared, in that order
     pub new_anchors: Vec<(u32, Option<Point>)>,
-    steps: i64,
-    by: By<'a>,
+    settling: u32,
+    still: u32,
+    /// The game waited, and nobody knows yet where it went on
+    lost: bool,
     where_: &'a Whereabouts,
-}
-
-enum By<'a> {
-    Reckoning { settling: u32, still: u32, lost_at: Option<Point> },
-    Bytes(Follower<'a>),
 }
 
 impl<'a> Camera<'a> {
     pub fn new(where_: &'a Whereabouts, console: &Console, state: &[u8], position: Point) -> Self {
-        let by = match &where_.position {
-            None => By::Reckoning { settling: 0, still: 0, lost_at: None },
-            Some(model) => By::Bytes(Follower {
-                model,
-                layer: console.bytes(state, &model.layer),
-                stands: console.bytes(state, &where_.player),
-                arrived: true,
-                lost: None,
-            }),
-        };
-        let mut camera = Camera { position, scroll: console.scroll(state), sure: true, respawned_at: None, new_anchors: Vec::new(), steps: -1, by, where_ };
-        if matches!(camera.by, By::Bytes(_)) {
-            camera.step(console, state, &mut Anchors::default());
-        } else {
-            camera.steps = 0;
-        }
-        camera
+        Camera { position, scroll: console.scroll(state), sure: true, new_anchors: Vec::new(), settling: 0, still: 0, lost: false, where_ }
     }
 
     /// The game waited (a game over, a title screen, a menu).
     pub fn lose(&mut self) {
-        match &mut self.by {
-            By::Reckoning { lost_at, .. } if lost_at.is_none() => (*lost_at, self.sure) = (Some(self.position), false),
-            By::Bytes(follower) if follower.lost.is_none() => {
-                let here = follower.on_the_map(self.position);
-                follower.lost = Some(Lost { at: here, stood_at: here, stood_as: follower.stands.clone() });
-            }
-            _ => {}
-        }
+        (self.lost, self.sure) = (true, false);
     }
 
     pub fn step(&mut self, console: &Console, state: &[u8], anchors: &mut Anchors) {
         let scroll = console.scroll(state);
-        match &mut self.by {
-            By::Reckoning { .. } => self.reckon(console, state, scroll, anchors),
-            By::Bytes(follower) => {
-                let layer = console.bytes(state, &follower.model.layer);
-                let stands = console.bytes(state, &self.where_.player);
-                follower.arrived = layer == follower.layer && (follower.arrived || stands != follower.stands || stands.is_empty());
-                (follower.layer, follower.stands) = (layer, stands);
-                let (camera, known) = follower.model.locate(|byte| console.byte(state, byte), scroll);
-                let patch = follower.patch();
-                self.position = [0, 1].map(|k| camera[k] + patch[k]);
-                self.scroll = [0, 1].map(|k| self.position[k].rem_euclid(SCREEN[k]));
-                self.sure = known && follower.arrived;
-                if self.sure && follower.respawned(self.position) && self.respawned_at.is_none() {
-                    self.respawned_at = Some(self.steps);
-                }
-            }
-        }
-        self.steps += 1;
-    }
-
-    fn reckon(&mut self, console: &Console, state: &[u8], scroll: Point, anchors: &mut Anchors) {
-        let By::Reckoning { settling, still, lost_at } = &mut self.by else { return };
         let settle_steps = self.where_.settle_steps;
-        if scroll == self.scroll && *settling == 0 && *still >= settle_steps {
+        if scroll == self.scroll && self.settling == 0 && self.still >= settle_steps {
             return; // most steps: it stood, and stands
         }
-        let settled = *settling == 1;
+        let settled = self.settling == 1;
         if scroll != self.scroll {
             let moves = [0, 1].map(|k| (scroll[k] - self.scroll[k] + SCREEN[k]).rem_euclid(2 * SCREEN[k]) - SCREEN[k]);
             let cut = self.where_.cut;
@@ -157,17 +101,16 @@ impl<'a> Camera<'a> {
                 // A jump isn't travel: only its remainder keeps position and scroll in step.
                 *position += if moved.abs() <= cut { moved } else { (moved + BLOCK / 2).rem_euclid(BLOCK) - BLOCK / 2 };
             }
-            (self.scroll, *still) = (scroll, 0);
+            (self.scroll, self.still) = (scroll, 0);
             if (0..2).any(|k| moves[k].abs() > cut && moves[k].abs() != SCREEN[k]) {
-                (*settling, self.sure) = (settle_steps, false);
+                (self.settling, self.sure) = (settle_steps, false);
                 return;
             }
         } else {
-            *still += 1;
+            self.still += 1;
         }
-        *settling = settling.saturating_sub(1);
-        if settled || (*still == settle_steps && *settling == 0) {
-            let was_lost = *lost_at;
+        self.settling = self.settling.saturating_sub(1);
+        if settled || (self.still == settle_steps && self.settling == 0) {
             let look = screen_look(console.nametable(state), scroll);
             let corner = [0, 1].map(|k| self.position[k] - scroll[k]);
             let known = anchors.get(&look).copied();
@@ -178,115 +121,22 @@ impl<'a> Camera<'a> {
                     None => self.new_anchors.push((look, origin)),
                 }
             };
-            match (known, was_lost) {
-                (Some(Some(origin)), Some(_)) => (self.position, *lost_at) = ([0, 1].map(|k| origin[k] + scroll[k]), None),
-                (_, Some(_)) => {}
-                (None, None) => note(Some(corner)),
-                (Some(Some(origin)), None) if within_a_screen(origin, corner) => {
-                    if settled {
-                        self.position = [0, 1].map(|k| origin[k] + scroll[k]);
-                    }
+            match known {
+                Some(Some(origin)) if self.lost || (settled && within_a_screen(origin, corner)) => {
+                    (self.position, self.lost) = ([0, 1].map(|k| origin[k] + scroll[k]), false);
                 }
-                (Some(Some(_)), None) => note(None),
-                (Some(None), None) => {}
-            }
-            if let (Some(before), None, None) = (was_lost, *lost_at, self.respawned_at) {
-                self.respawned_at = (!within_a_screen(before, self.position)).then_some(self.steps);
+                _ if self.lost => {}
+                None => note(Some(corner)),
+                Some(Some(origin)) if !within_a_screen(origin, corner) => note(None),
+                Some(_) => {}
             }
         }
-        self.sure = *settling == 0 && lost_at.is_none();
+        self.sure = self.settling == 0 && !self.lost;
     }
 }
 
 pub fn within_a_screen(a: Point, b: Point) -> bool {
     (0..2).all(|k| (a[k] - b[k]).abs() <= SCREEN[k])
-}
-
-/// Which bytes hold the camera's position.
-#[derive(Deserialize, Serialize, Clone)]
-#[serde(deny_unknown_fields)]
-pub struct Model {
-    axes: [Option<Axis>; 2],
-    layer: Vec<usize>,
-}
-
-#[derive(Deserialize, Serialize, Clone)]
-#[serde(deny_unknown_fields)]
-struct Axis {
-    page: usize,
-    step: i64,
-    fine: Option<usize>,
-    flag: Option<usize>,
-    lead: Vec<(u8, i64)>,
-}
-
-impl Model {
-    /// (the camera's position without the layer's patch, whether it is known).
-    fn locate(&self, byte: impl Fn(usize) -> u8, scroll: Point) -> (Point, bool) {
-        let along = |k: usize| {
-            let (size, Some(axis)) = (SCREEN[k], &self.axes[k]) else { return (scroll[k] % SCREEN[k], true) };
-            let fine = axis.fine.map_or(scroll[k], |fine| i64::from(byte(fine))) % size;
-            let mut page = i64::from(byte(axis.page));
-            if let Some(flag) = axis.flag {
-                page -= axis.lead.iter().filter(|(value, _)| byte(flag) == *value && fine > 0).map(|(_, screens)| axis.step * screens).sum::<i64>();
-            }
-            if let [Some(across), Some(down)] = &self.axes {
-                let tall = across.step.abs().max(down.step.abs());
-                if across.page == down.page && axis.step.abs() != tall {
-                    page = page.rem_euclid(tall); // one byte holds the row and the column
-                }
-            }
-            (floor_divided(page, axis.step) * size + fine, axis.fine.is_some() || scroll[k] % size == 0)
-        };
-        let ((x, known_x), (y, known_y)) = (along(0), along(1));
-        ([x, y], known_x && known_y)
-    }
-}
-
-fn floor_divided(a: i64, b: i64) -> i64 {
-    a.div_euclid(b) - i64::from(b < 0 && a.rem_euclid(b) != 0)
-}
-
-struct Follower<'a> {
-    model: &'a Model,
-    layer: Vec<u8>,
-    stands: Vec<u8>,
-    /// The player has moved since the layer changed: a dying one stands still while Zelda's song stops
-    arrived: bool,
-    lost: Option<Lost>,
-}
-
-struct Lost {
-    at: Point,
-    stood_at: Point,
-    stood_as: Vec<u8>,
-}
-
-impl Follower<'_> {
-    fn patch(&self) -> Point {
-        if self.model.layer.is_empty() {
-            return [0, 0];
-        }
-        let number = i64::from(crc32(self.layer.iter().copied()));
-        [number % PATCHES * PATCH * SCREEN[0], number / PATCHES % PATCHES * PATCH * SCREEN[1]]
-    }
-
-    fn on_the_map(&self, position: Point) -> Point {
-        let patch = self.patch();
-        [0, 1].map(|k| position[k] - patch[k])
-    }
-
-    /// After a wait: whether he stands far off at once. Once he moved on from where he stood, a leap is a door's.
-    fn respawned(&mut self, position: Point) -> bool {
-        let here = self.on_the_map(position);
-        let Some(lost) = &mut self.lost else { return false };
-        let leapt = !within_a_screen(here, lost.stood_at) && !within_a_screen(here, lost.at);
-        lost.stood_at = here;
-        if leapt || self.stands != lost.stood_as {
-            self.lost = None;
-        }
-        leapt
-    }
 }
 
 /// The background on screen as one number.

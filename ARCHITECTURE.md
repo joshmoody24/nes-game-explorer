@@ -22,7 +22,8 @@ All in `core/src/`. Each file's head says what it is for.
 | `listening.rs` | whether the game listens: a freeze and what was picked up in it, START, the end; whether a refill lasts | places, saves |
 | `news.rs` | what a step changed in memory, and what no try saw before | what the bytes mean |
 | `place.rs` | where the camera is, and what a place is called | who stays or is chosen |
-| `player.rs` | which bytes hold the player's position, once at a new run | places, saves |
+| `game.rs` | how to get from power-on into play, once at a new run; the numbers every game's run goes by | which game |
+| `player.rs` | which bytes hold the player's position, once at a new run | places, saves, what a button is called |
 | `keep.rs`, `archive.rs` | who stays at a place, and which saves go when there are too many | how a try is played |
 | `choice.rs` | which save is next | how a try is played |
 | `counts.rs`, `supplies.rs` | which bytes are items, which are supplies worth holding | choice |
@@ -32,12 +33,11 @@ All in `core/src/`. Each file's head says what it is for.
 | `log.rs` | how a run's file is written and read, and what of it is whole | what the records are for |
 | `console.rs`, `translate.rs` | playing the console: its core, buttons, picture, sound; the ROM's code as machine code, which changes no state | places, saves |
 | `dice.rs` | every draw that steers play, in whole numbers | what is drawn |
-| `game.rs`, `sign.rs` | what a game's file can say; and the numbers every game's run goes by | which game |
 | `starts.rs` | the file of saves a run can begin from | where they come from |
 | `show.rs`, `clip.rs`, `race.rs` | what people see of a run. Nothing here steers play | |
 
-**A game is a file** in `games/`: its ROM, the buttons that lead into play, what a game over looks like, and words for what people want to see (`show`).
-No fact about one game stands anywhere else. Where a game's file says how it keeps its position, a run uses that; without it, it finds the player by itself.
+**A run is told a ROM and nothing else.** A game over has no name in it: it is a wait that a button ends, and a way to another place. `names/` holds people's
+words for a game's memory, and only `show.rs` can read them: no fact about one game stands anywhere else.
 
 **Tests** lie beside what they test, and in `core/tests/`: whole runs of `tiny/`, a small NES game of our own. A run cut off anywhere goes on as it was, one
 thread and one seed play the same twice, a save's buttons lead to that save, and translated code comes to the same states as the console alone.

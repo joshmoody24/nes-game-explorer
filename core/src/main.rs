@@ -6,15 +6,16 @@ use anyhow::{ensure, Context, Result};
 use clap::{Args, Parser, Subcommand};
 use explorer_core::console::Console;
 use explorer_core::dice::Dice;
-use explorer_core::game::Game;
+use explorer_core::game;
 use explorer_core::log::{Id, Packer, Reader, Record};
 use explorer_core::race::{self, Side};
 use explorer_core::run::{self, Limits, Settings, Told};
-use explorer_core::{clip, player, pool, show, starts, translate};
+use explorer_core::show::{self, Names};
+use explorer_core::{clip, player, pool, starts, translate};
 use serde_json::json;
 
 const SAVES: usize = 1_000_000;
-const MOMENTS: usize = 64; // of a file of starts, that show which code to translate
+const MOMENTS: usize = 64; // of a file of starts, that show which code to translate and where the player is
 
 /// Explores a game it was told nothing about, from power-on to its ending.
 #[derive(Parser)]
@@ -45,6 +46,9 @@ enum Does {
     Show {
         #[command(flatten)]
         stored: Stored,
+        /// People's words for what the game's memory holds: names/metroid.toml
+        #[arg(long)]
+        names: Option<PathBuf>,
     },
     /// A video of the way to a save, with sound.
     Clip {
@@ -67,12 +71,15 @@ enum Does {
     },
     /// Two sides play the same start and seeds at the same time, and what show says of them is laid side by side.
     Race {
-        game: PathBuf,
+        rom: PathBuf,
         /// "name=program options...": an explorer, and what its play is told besides
         #[arg(long, value_parser = Side::read, num_args = 1, required = true)]
         side: Vec<Side>,
         #[arg(long, value_delimiter = ',', default_value = "1,2,3")]
         seeds: Vec<i64>,
+        /// What both sides' show is told, as show is
+        #[arg(long)]
+        names: Option<PathBuf>,
         /// Where the runs' files go
         #[arg(long)]
         folder: PathBuf,
@@ -92,42 +99,46 @@ enum Does {
     Player {
         #[command(flatten)]
         known: Known,
+        /// Later moments of the game (a file of starts), as a run from that file looks too
+        #[arg(long)]
+        later: Option<PathBuf>,
     },
 }
 
-/// A game and the program that plays it.
+/// All that a run is told: a game and the program that plays it.
 #[derive(Args)]
 struct Known {
-    /// The game's file: games/metroid.toml
-    game: PathBuf,
+    /// The game: roms/metroid.nes
+    rom: PathBuf,
     #[arg(long, env = "QUICKNES_CORE")]
     core: PathBuf,
 }
 
 impl Known {
-    fn game(&self) -> Result<Game> {
-        Game::read(&self.game)
+    fn console(&self) -> Result<Console> {
+        Console::open(&self.core, &self.rom, None)
     }
 
-    fn begun(&self, game: &Game) -> Result<Vec<u8>> {
-        game.begin(&mut Console::open(&self.core, &game.rom, None)?)
-    }
-
-    /// The game as a run's threads open it; its translated code is made if it isn't here.
-    fn made(&self, game: &Game, later: Option<&Path>) -> Result<pool::Game> {
-        let mut moments = vec![self.begun(game)?];
+    /// Where play begins, and moments spread over a file of starts.
+    fn moments(&self, later: Option<&Path>) -> Result<Vec<Vec<u8>>> {
+        let mut moments = vec![game::enter(&mut self.console()?)?];
         if let Some(file) = later {
             let every = starts::read(file)?.count() / MOMENTS + 1;
             for start in starts::read(file)?.step_by(every) {
                 moments.push(start?.state);
             }
         }
-        Ok(pool::Game { core: self.core.clone(), rom: game.rom.clone(), pieces: Some(translate::made(&self.core, &game.rom, &moments)?) })
+        Ok(moments)
     }
 
-    fn player(&self, game: &Game, made: &pool::Game) -> Result<player::Player> {
-        player::find(&mut made.console()?, &self.begun(game)?, [game.across, game.up_and_down], &mut Dice::new(&[0]))
+    /// The game as a run's threads open it; its translated code is made if it isn't here.
+    fn made(&self, moments: &[Vec<u8>]) -> Result<pool::Game> {
+        Ok(pool::Game { core: self.core.clone(), rom: self.rom.clone(), pieces: Some(translate::made(&self.core, &self.rom, moments)?) })
     }
+}
+
+fn find_player(made: &pool::Game, moments: &[Vec<u8>]) -> Result<player::Player> {
+    player::find(&mut made.console()?, moments, &mut Dice::new(&[0]))
 }
 
 /// What a run keeps from its beginning on: refused for a run that is there already, unless it was begun with the same.
@@ -176,31 +187,30 @@ fn main() -> Result<()> {
             if run.exists() {
                 beginning.fits(&run)?;
             }
-            let game = known.game()?;
             let Beginning { from, odd_tries, saves } = beginning;
-            let made = known.made(&game, from.as_deref())?;
+            let moments = known.moments(from.as_deref())?;
+            let made = known.made(&moments)?;
             if !run.exists() {
-                let player = if game.position.is_none() { Some(known.player(&game, &made)?) } else { None };
-                let begun = run::begin(&run, &game.settings(player, odd_tries, saves.unwrap_or(SAVES)).to_string(), &made, from.as_deref())?;
+                let begun = run::begin(&run, &game::settings(find_player(&made, &moments)?, odd_tries, saves.unwrap_or(SAVES)).to_string(), &made, from.as_deref())?;
                 if from.is_some() {
                     println!("{begun} saves to begin from; of those at one place that hold different things only one stays, as a new run doesn't know yet what is worth holding");
                 }
             }
             run::go_on(&run, &made, &Limits { frames, time: Duration::from_secs_f64(minutes * 60.0), threads, seed })?;
         }
-        Does::Show { stored: Stored { known, run } } => {
-            let game = known.game()?;
-            show::write(&mut std::io::stdout().lock(), &Reader::open(&run)?, &Console::open(&known.core, &game.rom, None)?, &game)?;
+        Does::Show { stored: Stored { known, run }, names } => {
+            let names = names.as_deref().map(Names::read).transpose()?.unwrap_or_default();
+            show::write(&mut std::io::stdout().lock(), &Reader::open(&run)?, &known.console()?, &names)?;
         }
         Does::Clip { stored: Stored { known, run }, save, last, to } => {
-            let (game, log) = (known.game()?, Reader::open(&run)?);
-            let mut console = known.made(&game, None)?.console()?;
+            let log = Reader::open(&run)?;
+            let mut console = known.made(&known.moments(None)?)?.console()?;
             let Told { settings, first, world, .. } = Told::by(&log, &console)?;
             let save = save.map(Id).or(world.beaten).or_else(|| world.archive.saves().last().map(|(id, _)| id)).context("the run holds no save")?;
             clip::film(&log, &mut console, &settings.rules, &first, save, last, &to)?;
         }
         Does::Bytes { stored: Stored { known, run }, bytes } => {
-            let (log, console) = (Reader::open(&run)?, Console::open(&known.core, &known.game()?.rom, None)?);
+            let (log, console) = (Reader::open(&run)?, known.console()?);
             let mut packer = Packer::new(&log.began()?.first)?;
             let mut out = BufWriter::new(std::io::stdout().lock());
             let mut frames = 0;
@@ -218,17 +228,17 @@ fn main() -> Result<()> {
             })?;
             out.flush()?;
         }
-        Does::Race { game, side, seeds, folder, told } => {
+        Does::Race { rom, side, seeds, names, folder, told } => {
             let sides = side.try_into().ok().context("a race has two sides")?;
-            race::run(&mut std::io::stdout(), &game, &sides, &seeds, &told, &folder)?;
+            race::run(&mut std::io::stdout(), &rom, names.as_deref(), &sides, &seeds, &told, &folder)?;
         }
         Does::Translate { known, later } => {
-            let made = known.made(&known.game()?, later.as_deref())?;
+            let made = known.made(&known.moments(later.as_deref())?)?;
             println!("{}", made.pieces.expect("made just now").display());
         }
-        Does::Player { known } => {
-            let game = known.game()?;
-            let found = known.player(&game, &known.made(&game, None)?)?;
+        Does::Player { known, later } => {
+            let moments = known.moments(later.as_deref())?;
+            let found = find_player(&known.made(&moments)?, &moments)?;
             println!("bytes {:?}, on the background (not the screen): {:?}", found.bytes, found.scrolled);
         }
     }

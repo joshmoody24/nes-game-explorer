@@ -180,7 +180,7 @@ fn answer(player: &mut Player, rules: &Rules, byte: u32, (least, most): (u8, u8)
     Ok(std::array::from_fn(|k| BUTTONS.get(k).map_or(less_is, |&button| if alone(button) { SPENDS_IT } else { DOES_NOT })))
 }
 
-/// How far presses get: whether the game still listens at the end, and how many places they saw. A game over is neither.
+/// How far presses get: whether the game still listens at the end, and how many places they saw.
 fn reach(player: &mut Player, rules: &Rules, mut state: Vec<u8>, presses: &[u8]) -> Result<(bool, usize)> {
     let console = &mut player.console;
     console.load(&state)?;
@@ -191,9 +191,6 @@ fn reach(player: &mut Player, rules: &Rules, mut state: Vec<u8>, presses: &[u8])
         console.hold(rules.presses[usize::from(press)], FRAMES_PER_STEP);
         console.save(&mut state)?;
         let memory = console.whole_memory(&state);
-        if rules.game_over.holds(&memory) {
-            return Ok((false, 0));
-        }
         camera.step(console, &state, &mut anchors);
         places.insert(rules.whereabouts.place(camera.position, camera.scroll, &memory, &[]));
     }

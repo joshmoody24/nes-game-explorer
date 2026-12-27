@@ -42,6 +42,9 @@
 #ifndef SLOW_DRAWING
 #define SLOW_DRAWING 1 /* a new room takes more than a frame to draw, and for that long the scroll registers hold where it draws, not the scroll */
 #endif
+#ifndef DYING_FRAMES
+#define DYING_FRAMES 60 /* from her last energy to GAME OVER */
+#endif
 #ifndef ENDING_FRAMES
 #define ENDING_FRAMES 3600 /* the ending's scene, before its last picture */
 #endif
@@ -71,7 +74,7 @@ static void wait_frame(void) {
     late_y = y;
 }
 
-static void wait_frames(unsigned char count) {
+static void wait_frames(unsigned int count) {
     while (count--) wait_frame();
 }
 
@@ -309,7 +312,7 @@ void main(void) {
         if (cells[cell_at(x + 4, y + 4)] == 'e') ending();
         draw_sprites();
         if (!energy) {
-            wait_frames(60);
+            wait_frames(DYING_FRAMES);
             show_words("GAME OVER", 9);
             wait_for_start();
             begin();

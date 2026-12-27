@@ -9,15 +9,16 @@ What stands in them until Dec 26 was done by the Python this program replaced; g
 ## Using it
 
 No game is included: bring your own ROMs, into `roms/`. With Nix, `nix build` makes `result/bin/explorer`; `nix develop` gives a shell in which
-`cargo build --release` in `core/` does. A game is a small file in `games/`.
+`cargo build --release` in `core/` does. A ROM is all that a run is told. `names/` holds people's words for what a game's memory means: only `show`
+reads them.
 
-    explorer play games/metroid.toml m.run --threads 8 --minutes 60   begins the run m.run, or goes on with it
-    explorer play games/metroid.toml m.run --from w.starts            begins it from saves of elsewhere (core/src/starts.rs)
-    explorer show games/metroid.toml m.run                            how far it got, and the save that got there first
-    explorer clip games/metroid.toml m.run 81234 --to kraid.mp4       a video with sound of the way to a save
-    explorer race games/metroid.toml --side "main=old/explorer" --side "new=new/explorer --odd-tries" --folder races -- --frames 20000000
+    explorer play roms/metroid.nes m.run --threads 8 --minutes 60     begins the run m.run, or goes on with it
+    explorer play roms/metroid.nes m.run --from w.starts              begins it from saves of elsewhere (core/src/starts.rs)
+    explorer show roms/metroid.nes m.run --names names/metroid.toml   how far it got, and the save that got there first
+    explorer clip roms/metroid.nes m.run 81234 --to kraid.mp4         a video with sound of the way to a save
+    explorer race roms/metroid.nes --side "main=old/explorer" --side "new=new/explorer --odd-tries" --folder races -- --frames 20000000
                                                                       two programs or settings, same start, same seeds, side by side
-    explorer bytes games/metroid.toml m.run 268                       what some bytes held in every save it made, for a program to read
+    explorer bytes roms/metroid.nes m.run 268                         what some bytes held in every save it made, for a program to read
 
 A run is one file that only grows. Stop it however you like: `play` goes on from what is whole. To fork a run, copy its file.
 
