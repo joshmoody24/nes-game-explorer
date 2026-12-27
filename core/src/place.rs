@@ -12,8 +12,7 @@ pub type Point = [i64; 2];
 /// What each look of the screen says: where the picture's corner lay at its first sighting (position less scroll), or that rooms share it.
 pub type Anchors = FxHashMap<u32, Option<Point>>;
 
-pub const SCREEN: Point = [256, 240]; // px of one name table
-const ROOM: i64 = 256; // px of a room's side
+pub const SCREEN: Point = [256, 240]; // px of one name table, and of a room
 const BLOCK: i64 = 16;
 const PATCHES: i64 = 1 << 14; // px apart: a game's layers lie as patches on one map
 const PATCH: i64 = 256;
@@ -63,7 +62,7 @@ impl Whereabouts {
             let scrolled = self.x_scrolled && (k == 0 || !self.y_on_screen);
             at[k] += if scrolled { (on_screen - scroll[k]).rem_euclid(SCREEN[k]) } else { on_screen };
         }
-        let room = at.map(|p| p.div_euclid(ROOM));
+        let room = [0, 1].map(|k| at[k].div_euclid(SCREEN[k]));
         let health = level(bosses, room, memory);
         Place::Scroll { room, cell: at.map(|p| p.div_euclid(self.cell)), health }
     }
@@ -328,4 +327,18 @@ pub fn sprite_look(memory: &[u8]) -> i64 {
     let sum = mixed ^ (tiles.count() as u64 + 1).wrapping_mul(1_927_868_237);
     let hash = (sum ^ sum >> 11 ^ sum >> 25).wrapping_mul(69_069).wrapping_add(907_133_923) as i64;
     if hash == -1 { 590_923_713 } else { hash }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_room_is_one_screen() {
+        let here = Whereabouts { cut: 0, settle_steps: 0, player: vec![0, 1], y_on_screen: true, x_scrolled: false, cell: 16, position: None };
+        let room = |camera: Point| here.place(camera, [0, 0], &[0, 0], &[]).room();
+        for n in [-14, 0, 15] {
+            assert_eq!([room([256 * n, 240 * n]), room([256 * n + 255, 240 * n + 239])], [Some([n, n]); 2]);
+        }
+    }
 }
