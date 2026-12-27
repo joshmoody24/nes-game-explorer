@@ -237,8 +237,7 @@ impl Round {
     fn play(&self, player: &mut Player) -> Result<()> {
         player.experience.new_round();
         while let Some((chosen, start)) = self.start(player)? {
-            let known = |place: &_| self.run.read().expect("a thread died").world.archive.visits(place);
-            let segment = explore(&mut player.console, &self.rules, known, &mut player.experience, &self.learned, &start, &mut player.dice)?;
+            let segment = explore(&mut player.console, &self.rules, &mut player.experience, &self.learned, &start, &mut player.dice)?;
             self.take(player, chosen, &start, segment)?;
         }
         Ok(())

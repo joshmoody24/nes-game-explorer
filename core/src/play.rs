@@ -161,10 +161,11 @@ struct Finds {
 }
 
 impl Finds {
-    /// Keeps find unless a save known there, or one the try kept, beats it; the try's own that it beats go.
-    fn keep(&mut self, known: &[Visit], place: Place, visit: &Visit, find: impl FnOnce() -> Find) -> bool {
+    /// Keeps find unless one of the try's beats it; those that it beats go. Whether the archive wants it is asked once, at the try's end: each question there has
+    /// to wait for whoever writes.
+    fn keep(&mut self, place: Place, visit: &Visit, find: impl FnOnce() -> Find) -> bool {
         let mine = self.at.get(&place).map(|&at| &mut self.of[at].1);
-        if known.iter().any(|rival| rival.beats(visit)) || mine.iter().flat_map(|finds| finds.iter()).any(|rival| rival.visit().beats(visit)) {
+        if mine.iter().flat_map(|finds| finds.iter()).any(|rival| rival.visit().beats(visit)) {
             return false;
         }
         match mine {
@@ -181,7 +182,7 @@ impl Finds {
     }
 }
 
-pub fn explore(console: &mut Console, rules: &Rules, known: impl Fn(&Place) -> Vec<Visit>, experience: &mut Experience, learned: &Learned, start: &Start, dice: &mut Dice) -> Result<Segment> {
+pub fn explore(console: &mut Console, rules: &Rules, experience: &mut Experience, learned: &Learned, start: &Start, dice: &mut Dice) -> Result<Segment> {
     let (patience, whereabouts) = (&rules.patience, &rules.whereabouts);
     let (Learned { hoard, bosses }, start_state) = (learned, &start.state);
     let Experience { news, waits_end } = experience;
@@ -202,8 +203,8 @@ pub fn explore(console: &mut Console, rules: &Rules, known: impl Fn(&Place) -> V
     let mut camera = Camera::new(whereabouts, console, start_state, start.position);
     let mut finds = Finds::default();
     let (mut idle_steps, mut probe_frames) = (0, 0);
-    let mut judged: Option<(Place, Held)> = None; // the last visit held against the known ones
-    let (mut at, mut there) = (start.place, Vec::new()); // the place last stood at, and its known visits
+    let mut judged: Option<(Place, Held)> = None; // the last visit held against the others
+    let mut at = start.place; // the place last stood at
     let mut presses = Vec::with_capacity(steps);
     let mut state = Vec::new();
     for step in 0..steps {
@@ -230,9 +231,7 @@ pub fn explore(console: &mut Console, rules: &Rules, known: impl Fn(&Place) -> V
             held = hoard.held(memory);
         }
         let place = whereabouts.place(camera.position, camera.scroll, memory, &bosses);
-        if step == 0 || place != at {
-            (at, there) = (place, known(&place));
-        }
+        at = place;
         if let Some(room) = place.room().filter(|room| camera.sure() && !came.contains(room)) {
             came.push(room);
         }
@@ -242,7 +241,7 @@ pub fn explore(console: &mut Console, rules: &Rules, known: impl Fn(&Place) -> V
                 won.iter_mut().zip(held.iter().zip(&at_start)).filter(|(_, (now, before))| now > before).for_each(|(won, (now, before))| *won |= now & !before);
             }
             let visit = Visit { held: held.clone(), length: start.length + step as u64 + 1 };
-            finds.keep(&there, place, &visit, || Find { held: held.clone(), length: visit.length, position: camera.position, look: sprite_look(memory), state: state.clone() });
+            finds.keep(place, &visit, || Find { held: held.clone(), length: visit.length, position: camera.position, look: sprite_look(memory), state: state.clone() });
         }
     }
     pickups.end(console, patience, &state, steps as i64 - 1)?;
