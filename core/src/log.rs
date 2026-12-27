@@ -119,7 +119,7 @@ pub struct Began {
 
 /// Raised with every change to what the records hold or mean (a test below holds what they hold): a program goes on only with files it would have written.
 /// So Began stays the first kind of Record, and its format the first thing in it.
-pub const FORMAT: u32 = 4;
+pub const FORMAT: u32 = 5;
 
 fn unpacked(bytes: &[u8]) -> Result<Record> {
     if let Ok(((0, format), _)) = postcard::take_from_bytes::<(u32, u32)>(bytes) {

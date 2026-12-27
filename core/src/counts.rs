@@ -88,6 +88,11 @@ impl Hoard {
         self.of(Kind::Item).all(|k| mine[k] >= its[k])
     }
 
+    /// At least as much of all that surely counts.
+    pub fn covers(&self, mine: &[u8], its: &[u8]) -> bool {
+        self.has_every_item_of(mine, its) && self.of(Kind::Proven).all(|k| mine[k] >= its[k])
+    }
+
     pub fn has_more_unsure(&self, mine: &[u8], its: &[u8]) -> bool {
         self.of(Kind::Unsure).any(|k| mine[k] > its[k])
     }

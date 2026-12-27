@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use rustc_hash::FxHashMap;
 
+use crate::archive::Save;
 use crate::counts::{Hoard, Kind};
 use crate::dreams::{Win, A_PIECE};
 use crate::lend::{takes, Lending, Thing, A_LOOK};
@@ -145,10 +146,10 @@ fn next_rooms(world: &World, end: &Dreamt, lacked: &BTreeSet<Thing>) -> BTreeSet
 }
 
 /// Who goes toward an end, by what they lack for it: how many tries each is away from where that is won, or from the end itself. Who lacks more than
-/// another stays.
+/// another stays. Asleep or awake.
 pub fn crowds(world: &World, end: &Dreamt) -> BTreeMap<BTreeSet<Thing>, Vec<(Id, u64)>> {
     let mut crowds: BTreeMap<BTreeSet<Thing>, Vec<(Id, u32)>> = BTreeMap::new();
-    for (id, save) in world.archive.saves() {
+    for (id, save) in world.archive.with_sleepers() {
         let Some(&room) = save.place.room().and_then(|room| world.rooms.get(&room)) else { continue };
         crowds.entry(end.lacked(&world.archive.hoard, &save.visit.held)).or_default().push((id, room));
     }
@@ -160,12 +161,12 @@ pub fn crowds(world: &World, end: &Dreamt) -> BTreeMap<BTreeSet<Thing>, Vec<(Id,
     }).collect()
 }
 
-/// Turns toward each end, for the saves that go. The nearest first, among equals the stronger. weights: the crowd's, in the archive's order.
-pub fn parties(world: &World, weights: &[u64]) -> Vec<Vec<(Id, u64)>> {
+/// Turns toward each end, for the saves that go. The nearest first, among equals the stronger, asleep or awake. weight: the crowd's, of any save.
+pub fn parties(world: &World, weight: &dyn Fn(&Save) -> u64) -> Vec<Vec<(Id, u64)>> {
     let hoard = &world.archive.hoard;
-    let supplies = hoard.of(Kind::Proven).map(|k| (k, f64::from(world.archive.saves().map(|(_, save)| save.visit.held[k]).max().unwrap_or(0).max(1)))).collect::<Vec<_>>();
+    let supplies = hoard.of(Kind::Proven).map(|k| (k, f64::from(world.archive.with_sleepers().map(|(_, save)| save.visit.held[k]).max().unwrap_or(0).max(1)))).collect::<Vec<_>>();
     let strength = |held: &[u8]| supplies.iter().map(|&(k, most)| f64::from(held[k]) / most).sum::<f64>();
-    let weights: FxHashMap<Id, u64> = world.archive.saves().zip(weights).map(|((id, save), &weight)| (id, ((weight as f64 * strength(&save.visit.held)) as u64).max(1))).collect();
+    let weights: FxHashMap<Id, u64> = world.archive.with_sleepers().map(|(id, save)| (id, ((weight(save) as f64 * strength(&save.visit.held)) as u64).max(1))).collect();
     let party = |(_, end): (Point, &Dreamt)| crowds(world, end).into_values().flat_map(|saves| {
         nearest_first(saves.into_iter().map(|(id, tries)| (id, tries, weights[&id])).collect())
     }).collect();
@@ -183,7 +184,6 @@ fn nearest_first(party: Party) -> Vec<(Id, u64)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::archive::Save;
     use crate::counts::Entry;
     use crate::dreams::Boss;
     use crate::keep::Visit;
@@ -225,7 +225,7 @@ mod tests {
     }
 
     fn goers(world: &World) -> BTreeSet<u64> {
-        parties(world, &[1; 9]).concat().into_iter().map(|(id, _)| id.0).collect()
+        parties(world, &|_| 1).concat().into_iter().map(|(id, _)| id.0).collect()
     }
 
     #[test]
@@ -276,7 +276,7 @@ mod tests {
     fn among_equals_the_stronger_go_more() {
         let mut world = world(&[[1, 2, 10], [1, 2, 40]]);
         dream(&mut world, &[HIS, HERS], 3);
-        let party = parties(&world, &[100; 2]).concat();
+        let party = parties(&world, &|_| 100).concat();
         assert!((party[1].1 as f64 / party[0].1 as f64 - 4.0).abs() < 1e-6);
     }
 

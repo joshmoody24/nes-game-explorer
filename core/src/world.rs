@@ -199,6 +199,7 @@ impl World {
         let SaveRecord { parent, length, place, position, look, held, style, .. } = record;
         let save = Save { place, visit: Visit { held, length }, parent, position, look, style, at: self.frames, tries: 0, found: 0, ground: id };
         let came_from = self.archive.get(parent).map(|parent| parent.place);
+        // What is worth holding is learnt from the awake alone: who sleeps changes no try but a goal's.
         if !self.archive.offer(id, save) {
             return;
         }
@@ -269,7 +270,7 @@ impl World {
     }
 
     pub fn save(&self, id: Id) -> Result<&Save> {
-        self.archive.get(id).with_context(|| format!("no live save {}", id.0))
+        self.archive.find(id).with_context(|| format!("no save {}", id.0))
     }
 }
 

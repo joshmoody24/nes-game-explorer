@@ -6,8 +6,9 @@ True of the commit it sits in: whoever moves a decision changes this page with i
 
 1. A run keeps **save states**.
 2. Every save stands at a **place**: where on the map, and how low a boss there is.
-3. At a place a save stays unless a rival there makes it unnecessary, or the run holds more saves than its cap.
-4. The next save to play is drawn from those that stayed.
+3. At a place a save stays unless a rival there makes it unnecessary, or the run holds more saves than its cap. One that has to go sleeps instead, if nobody there holds
+   as much of all that counts.
+4. The next save to play is drawn from those that stayed. Only a goal wakes a sleeper.
 5. A **try** presses random buttons from it and offers what it finds.
 6. What counts as an item, a supply or a boss is learned from play.
 7. What happened is written into one file, and reading it again gives the same run.

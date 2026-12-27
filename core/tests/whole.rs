@@ -284,7 +284,7 @@ fn a_run_dreams_each_time_it_learns_as_much_as_its_share_allows() {
     // They lead to few rooms, so more are soon due than the share pays for.
     settings["rules"]["presses"] = vec![UP, DOWN, START].into();
     let path = run_by("dreams", &settings.to_string());
-    let last = go_on(&path, &game(), &limits(3_000_000, 4)).unwrap();
+    let last = go_on(&path, &game(), &limits(5_000_000, 4)).unwrap();
     let (log, console) = (Reader::open(&path).unwrap(), game().console().unwrap());
     let mut records = Vec::new();
     log.replay(|id, record| { records.push((id, record)); Ok(()) }).unwrap();
