@@ -489,9 +489,8 @@ pub struct Boss {
     pub death: Vec<Mark>,
 }
 
-/// The bosses that a run's dreams name, all of them, in the order they were dreamt. A room's come in the order they count for a save (level): as they were
-/// first named, the likelier to win first among those of one asking. A later asking puts none before them: a place tells one health, and what the saves
-/// kept by another had won would count for nothing. Of bytes that leave the same the first stands for all.
+/// The bosses that a run's dreams name, all of them, as they were first named, the likelier to win first among those of one asking. Of bytes that leave the
+/// same the first stands for all.
 pub fn bosses(dreams: &[Dream]) -> Vec<Boss> {
     let rooms = rooms_by_mark(dreams);
     let mut leaves: Vec<((Point, usize), BTreeSet<Mark>)> = Vec::new();
@@ -535,7 +534,8 @@ fn rooms_by_mark(dreams: &[Dream]) -> FxHashMap<Mark, BTreeSet<Point>> {
     askings.into_iter().map(|(mark, askings)| (mark, askings.keys().copied().filter(|room| is_of(room, &askings)).collect())).collect()
 }
 
-/// In a room of bosses, the health left of the first who lives for the save with this memory. One at most: a place for each pair of two healths would be thousands.
+/// In a room of bosses, the health left of the first who lives for the save with this memory. One at most: a place for each pair of two healths would be
+/// thousands. So who is first goes by turns (play.rs).
 pub fn level(bosses: &[Boss], room: Point, memory: &[u8]) -> Option<Level> {
     let boss = bosses.iter().find(|boss| boss.room == room && lacks(&boss.death, |byte| memory[byte]))?;
     Some((boss.health, memory[boss.health]))
