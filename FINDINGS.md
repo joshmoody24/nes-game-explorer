@@ -15054,3 +15054,19 @@ Fresh eyes on 12:50 to 18:47. Its points, and what I do:
 - **The stack:** setting low a byte in which the processor keeps the place in the code to go back to makes the game run wild, at a fortieth of its speed (tiny, byte 507: all 367 slow tries of 2,046). Such bytes are never set now. Speed in tiny after it, 25M frames, 3 seeds: with goals as its base, without them 8% slower on each seed.
 - **Half of what is dreamt now goes to lending;** before, it got all while no room was due for a boss dream. Tries toward goals in tiny, 25M frames, 3 seeds: 0, 1,469, 6,162 against 91, 10,351, 4,249 before. Reckoned, not played: finding what one new room takes costs some 60M lent frames, and a sixth of all frames is lent, so 360M of a night's 20,000M.
 - **A young Metroid game** (240M frames from power-on, one game each, same seed): 11 bytes taken for a health, on 2,945 of 15,965 places; 21 before the mend, the coin 10 (8 without goals), main 12 (it and the 8 without goals; bytes counted by big-run-3). All false, as nobody had reached a boss's room: early on, many bits have simply never changed yet.
+
+## The night of Dec 26 to 27: both bosses in one save, others in Tourian, and seven mends on the way (noted Dec 27, 08:20; tag: one run, seed 2603, marks before play, program changed during play; ~/metroid-work/night/MORNING.md, NOTES.md)
+From power-on, goals on, told nothing about the game; 36.9B frames at the last count (B: billion frames, dreams counted).
+- **When:** Kraid's lair 3.67B, his room 4.55B, Ridley's lair 5.49B, Ridley dead 7.20B, Kraid dead 12.5B, both in one save 25.0B, Tourian 29.9B. The marks had Kraid's lair by 2B, his room by 3.8B and his death by 8.1B: all three late.
+- **Not one line:** the 774 saves in Tourian at the morning's count killed nobody and hold no missiles. Those with both kills stand before the statues without missiles, and the statues must be shot. No new room from about 31B on.
+- **What goals did:** nearly nothing for the first kills (Ridley: 689 of 695 kills by free tries; Kraid's first killer had 79 goal tries in a line of 690, none toward him in its last billion frames). Both kills in one save is theirs: 554 of the line's last 662 tries. Into Tourian: 101 of the line's last 105 tries were goal tries, for the statues; the last step was free play. It was first told as luck; that was wrong.
+- **The mends, in the order they went in, and what was seen after each.** "Test" is a copy with a control beside it, the rest is before and after in one run, so it may be chance.
+  1. Who took a step goes on at once: goal tries that go on from a step just made 5 of 83,405 before, 5,299 of 42,879 after (test).
+  2. A false health no longer hides the true one: Kraid dead 4 minutes later.
+  3. Turns by chance instead of yes or no, and doors that only some get through: goal tries from 24% to 50%.
+  4. Missiles count again (they had dropped off the list of supplies): Kraid's red door open within 100M frames. The first form let junk in and cost half the speed for 25 minutes.
+  5. Who stands in front keeps her turns: their share 4 to 9% before, 17 to 21% after (test). One broken save no longer ends a run.
+  6. Who goes is worked out in seconds, on a copy, while the others play: goals had been silent twice for 15 minutes.
+  7. More missiles are worth more than fewer: nothing to show for it yet.
+- **The wall at the end:** the price of the last step didn't look at what she herself holds. Without any success everybody began at what all vain tries together had cost, 543,209 for one without missiles against 547,361 for a winner of both bosses with 13; on copies 10 missiles got through 3 of 3 and none 0 of 3. Mended after the count; no result yet.
+- **Not known:** whether it holds on a fresh game. All gains of the goals above come from this seed or from one stored game, and the last two fair rounds before the night (Dec 26) had said "clearly worse".
