@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 use std::fs::File;
 use std::io::{BufReader, Read, Seek, SeekFrom, Write};
+use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
 
 use anyhow::{ensure, Context, Result};
@@ -86,8 +87,8 @@ impl Head {
         Some(Head { format, from, to, size })
     }
 
-    fn write(&self, file: &mut impl Write) -> std::io::Result<()> {
-        file.write_all(&[self.format, self.from, self.to, self.size].map(u64::to_le_bytes).concat())
+    fn bytes(&self) -> Vec<u8> {
+        [self.format, self.from, self.to, self.size].map(u64::to_le_bytes).concat()
     }
 }
 
@@ -99,8 +100,16 @@ fn beside(run: &Path) -> PathBuf {
 
 type Block = zstd::Encoder<'static, Vec<u8>>;
 
+fn new_block() -> Result<Block> {
+    let mut block = Block::new(Vec::new(), LEVEL)?;
+    block.include_checksum(true)?;
+    Ok(block)
+}
+
 pub struct Diary {
     file: File,
+    /// Where its last whole block ends
+    whole: u64,
     /// The run's frames when the block began
     from: u64,
     block: Block,
@@ -109,17 +118,31 @@ pub struct Diary {
 }
 
 impl Diary {
-    /// Of a run that goes on from so many frames: what is told of later never happened.
+    /// Of a run that goes on from so many frames: what is told of later never happened. What isn't whole, as a power cut leaves it, goes too.
     pub fn open(run: &Path, frames: u64) -> Result<Self> {
         let mut file = File::options().read(true).write(true).create(true).truncate(false).open(beside(run))?;
-        let (size, mut whole) = (file.metadata()?.len(), 0);
-        while let Some(head) = Head::read(&mut file).filter(|head| head.to <= frames && whole + Head::SIZE + head.size <= size) {
-            ensure!(head.format == FORMAT, "the diary's format is {} and this program's is {FORMAT}: move it away to go on without", head.format);
+        let (size, mut starts, mut whole) = (file.metadata()?.len(), Vec::new(), 0);
+        while let Some(head) = Head::read(&mut file) {
+            let is_another_programs = starts.is_empty() && ![0, FORMAT].contains(&head.format); // no program wrote 0
+            ensure!(!is_another_programs, "the diary's format is {} and this program's is {FORMAT}: move it away to go on without", head.format);
+            if head.format != FORMAT || head.to > frames || head.size > size - whole - Head::SIZE {
+                break;
+            }
+            starts.push(whole);
             whole = file.seek(SeekFrom::Current(head.size as i64))?;
         }
-        file.set_len(whole)?;
-        file.seek(SeekFrom::Start(whole))?;
-        Ok(Diary { file, from: frames, block: Block::new(Vec::new(), LEVEL)?, last: 0 })
+        while let Some(start) = starts.pop() {
+            file.seek(SeekFrom::Start(start + Head::SIZE))?;
+            if std::io::copy(&mut zstd::Decoder::new((&file).take(whole - start - Head::SIZE))?, &mut std::io::sink()).is_ok() {
+                break;
+            }
+            whole = start;
+        }
+        if whole < size {
+            println!("{} bytes cut off the diary's end, not whole or later than the run's file", size - whole);
+            file.set_len(whole)?;
+        }
+        Ok(Diary { file, whole, from: frames, block: new_block()?, last: 0 })
     }
 
     pub fn note(&mut self, mut entry: Entry) -> Result<()> {
@@ -127,12 +150,18 @@ impl Diary {
         Ok(self.block.write_all(&postcard::to_stdvec(&entry)?)?)
     }
 
-    /// Before the run's own file is written: open cuts off what that never came to know.
+    /// Before the run's own file is written: open cuts off what that never came to know. If it fails, what the block told is lost and the next is written in its place.
     pub fn end_block(&mut self, frames: u64) -> Result<()> {
-        let block = std::mem::replace(&mut self.block, Block::new(Vec::new(), LEVEL)?).finish()?;
-        Head { format: FORMAT, from: self.from, to: frames, size: block.len() as u64 }.write(&mut self.file)?;
-        self.file.write_all(&block)?;
-        (self.from, self.last) = (frames, 0);
+        let block = std::mem::replace(&mut self.block, new_block()?).finish()?;
+        let head = Head { format: FORMAT, from: std::mem::replace(&mut self.from, frames), to: frames, size: block.len() as u64 };
+        self.last = 0;
+        let bytes = [head.bytes(), block].concat();
+        let written = self.file.write_all_at(&bytes, self.whole).and_then(|()| self.file.sync_data());
+        if written.is_err() {
+            let _ = self.file.set_len(self.whole);
+        }
+        written?;
+        self.whole += bytes.len() as u64;
         Ok(())
     }
 }
@@ -185,10 +214,62 @@ mod tests {
     fn a_diary_of_another_format_is_neither_gone_on_with_nor_cut() {
         let run = std::env::temp_dir().join(format!("other-diary-{}", std::process::id()));
         for (format, opens) in [(FORMAT, true), (FORMAT - 1, false)] {
-            Head { format, from: 0, to: 5, size: 0 }.write(&mut File::create(beside(&run)).unwrap()).unwrap();
-            assert_eq!(Diary::open(&run, 9).is_ok(), opens);
-            assert_eq!(std::fs::metadata(beside(&run)).unwrap().len(), Head::SIZE);
+            for frames in [0, 9] {
+                std::fs::write(beside(&run), Head { format, from: 0, to: 5, size: 0 }.bytes()).unwrap();
+                assert_eq!(Diary::open(&run, frames).is_ok(), opens);
+                assert_eq!(std::fs::metadata(beside(&run)).unwrap().len(), if opens { 0 } else { Head::SIZE });
+            }
         }
         std::fs::remove_file(beside(&run)).unwrap();
+    }
+
+    fn told(run: &Path) -> Vec<u64> {
+        read(run).unwrap().map(|entry| entry.unwrap().0).collect()
+    }
+
+    /// A block that tells of the frame before this many.
+    fn end_block(diary: &mut Diary, frames: u64) -> Result<()> {
+        diary.note(Entry::Dreamt(vec![Dream { frames: 1, ..Dream::default() }])).unwrap();
+        diary.end_block(frames)
+    }
+
+    fn with_blocks(run: &Path, count: u64) -> Diary {
+        let mut diary = Diary::open(run, 0).unwrap();
+        (1..=count).for_each(|frames| end_block(&mut diary, frames).unwrap());
+        diary
+    }
+
+    #[test]
+    fn a_diary_that_ends_in_anything_goes_on_from_its_last_whole_block() {
+        let folder = tempfile::tempdir().unwrap();
+        let run = folder.path().join("run");
+        with_blocks(&run, 3);
+        let whole = std::fs::read(beside(&run)).unwrap();
+        let block = whole.len() / 3;
+        assert_eq!(block * 3, whole.len());
+        let zeroed = |from: usize| [&whole[..from], &vec![0; whole.len() - from]].concat();
+        let endings = [
+            (vec![0; 64], 0), (whole[..9].to_vec(), 0), (zeroed(0), 0), ([&whole[..], &[0; 64]].concat(), 3), ([&whole[..], &[7; 64]].concat(), 3),
+            (whole[..whole.len() - 1].to_vec(), 2), (zeroed(2 * block + Head::SIZE as usize), 2), (zeroed(block + Head::SIZE as usize), 1), (zeroed(whole.len() - 1), 2), (whole.clone(), 3),
+        ];
+        for (bytes, left) in endings {
+            std::fs::write(beside(&run), &bytes).unwrap();
+            let mut diary = Diary::open(&run, 3).unwrap();
+            assert_eq!(told(&run), (1..=left).collect::<Vec<_>>(), "of {bytes:?}");
+            end_block(&mut diary, 4).unwrap();
+            assert_eq!(told(&run), (1..=left).chain([4]).collect::<Vec<_>>());
+        }
+    }
+
+    #[test]
+    fn a_block_that_cannot_be_written_is_lost_alone() {
+        let folder = tempfile::tempdir().unwrap();
+        let run = folder.path().join("run");
+        let mut diary = with_blocks(&run, 2);
+        let writable = std::mem::replace(&mut diary.file, File::open(beside(&run)).unwrap());
+        assert!(end_block(&mut diary, 3).is_err());
+        diary.file = writable;
+        end_block(&mut diary, 4).unwrap();
+        assert_eq!(told(&run), [1, 2, 4]);
     }
 }

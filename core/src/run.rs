@@ -328,7 +328,9 @@ fn begin_anew(pool: &Pool, seed: i64, frames: u64) -> Result<Dice> {
 fn write(file: &mut file::Held, run: &RwLock<Run>) -> Result<()> {
     let mut run = run.write().expect("a thread died");
     let frames = run.world.frames;
-    run.diary.end_block(frames)?;
+    if let Err(error) = run.diary.end_block(frames) {
+        println!("the diary can't be written and won't tell of this stretch, the run goes on: {error:#}");
+    }
     run.world.forget_the_dead();
     file.write(&run.world)?;
     run.size = file.size;

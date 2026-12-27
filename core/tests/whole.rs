@@ -348,6 +348,18 @@ fn dead_saves_are_rebuilt_from_the_diary() {
 }
 
 #[test]
+fn a_run_whose_diary_cannot_be_written_is_written_all_the_same() {
+    let path = new_run("full-disk");
+    let beside = path.with_extension("run.diary");
+    std::os::unix::fs::symlink("/dev/full", &beside).unwrap();
+    let limits = Limits { chunk: 1, ..limits(1_500_000, 4) };
+    let world = go_on(&path, &game(), &limits).unwrap();
+    assert!(world.frames >= 1_500_000 && read(&path, &game()).unwrap().1 == world);
+    std::fs::remove_file(beside).unwrap();
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
 fn two_programs_cannot_play_one_run() {
     let path = new_run("held");
     let (_held, _) = file::Held::open(&path).unwrap();
