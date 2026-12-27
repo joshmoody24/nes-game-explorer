@@ -7,8 +7,9 @@ use std::sync::Arc;
 use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 
-/// How much a save holds of what tells passages apart, by byte and bits. Of two holdings neither may be the greater.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+/// How much a save holds of what tells passages apart, by byte and bits. Of two holdings neither may be the greater (is_within);
+/// their order is for maps alone.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct Holding(BTreeMap<(usize, u8), u8>);
 
 impl Holding {
