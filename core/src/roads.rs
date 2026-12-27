@@ -108,6 +108,14 @@ impl Roads {
         far
     }
 
+    /// The rooms that her cheapest ways there lead to next.
+    fn next(&self, far: &Far, from: u32, held: &Holding) -> BTreeSet<u32> {
+        let her = Her::of(self, held);
+        let tos = self.rooms.get(&from).into_iter().flat_map(|exits| exits.came.keys());
+        let rooms = tos.filter_map(|to| if let To::Room(room) = to { Some((*room, far.get(room)? + self.length(&her, from, Some(*to)))) } else { None });
+        rooms.filter(|(_, tries)| far.get(&from) == Some(tries)).map(|(room, _)| room).collect()
+    }
+
     /// The rooms where tries that won this began.
     pub fn won_from(&self, thing: To) -> impl Iterator<Item = u32> + '_ {
         self.rooms.iter().filter(move |(_, exits)| exits.came.contains_key(&thing)).map(|(&room, _)| room)
@@ -163,6 +171,12 @@ impl Ways {
     pub fn find(&mut self, last: &LastSteps, held: &Holding) -> Arc<Far> {
         let held = held.without(&self.without);
         self.far.entry((last.clone(), held.clone())).or_insert_with(|| Arc::new(self.roads.tries_to(last, &held))).clone()
+    }
+
+    /// The rooms that her cheapest ways there lead to next; none: the last step is there.
+    pub fn next(&mut self, last: &LastSteps, from: u32, held: &Holding) -> BTreeSet<u32> {
+        let far = self.find(last, held);
+        self.roads.next(&far, from, &held.without(&self.without))
     }
 }
 
