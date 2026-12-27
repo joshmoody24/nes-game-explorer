@@ -8,7 +8,7 @@ use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 
 use crate::archive::Save;
-use crate::counts::{doublings, Entry, Hoard, Kind};
+use crate::counts::{Entry, Hoard, Kind};
 use crate::dreams::{Win, A_PIECE};
 use crate::lend::{takes, End, Thing, A_LOOK};
 use crate::lines::Id;
@@ -197,27 +197,33 @@ pub fn doubted(world: &World, room: Point, things: &[Thing]) -> Vec<Thing> {
     doubted.filter(|thing| things.contains(thing)).collect::<BTreeSet<_>>().into_iter().collect()
 }
 
-/// The ways of who holds about enough (by doublings) of each amount these take, or too little. By every level of every amount that some end takes, they would be
-/// too many to find.
+/// By every amount few tries would compare, and the ways would be too many to find: only those tell passages apart that the end takes, or that it took to come where
+/// an item for it is won.
 pub fn ways(world: &World, takes: &[Thing]) -> Ways {
     let hoard = &world.archive.hoard;
-    let enough = |byte: usize| takes.iter().find(|thing| thing.is_amount() && thing.byte == byte).map(|thing| doublings(thing.least));
-    Ways::new(&world.roads, hoard.of(Kind::Proven).map(|k| hoard.0[k].byte as usize).map(|byte| (byte, enough(byte))).collect())
+    let won: BTreeSet<u32> = takes.iter().filter(|thing| !thing.is_amount()).flat_map(|item| where_won(world, item)).collect();
+    let on_the_way = world.ends.iter().filter(|(room, _)| world.rooms.get(*room).is_some_and(|room| won.contains(room))).flat_map(|(_, dreamt)| dreamt.takes());
+    let matter: BTreeSet<usize> = on_the_way.chain(takes.iter().copied()).map(|thing| thing.byte).collect();
+    Ways::new(&world.roads, hoard.of(Kind::Proven).map(|k| hoard.0[k].byte as usize).filter(|byte| !matter.contains(byte)).collect())
+}
+
+fn where_won(world: &World, thing: &Thing) -> BTreeSet<u32> {
+    numbers(world, world.gained_in(thing).into_keys()).chain(world.roads.won_from(To::Won(thing.byte, thing.bits))).collect()
+}
+
+fn numbers<'a>(world: &'a World, rooms: impl IntoIterator<Item = Point> + 'a) -> impl Iterator<Item = u32> + 'a {
+    rooms.into_iter().filter_map(|room| world.rooms.get(&room).copied())
 }
 
 /// What to do at last, and in which rooms, for who lacks these for an end: win one of them, or go through to the end.
 fn last_steps(world: &World, end: &Dreamt, lacked: &BTreeSet<Thing>, fetches: bool) -> LastSteps {
-    let numbers = |rooms: Vec<Point>| rooms.into_iter().filter_map(|room| world.rooms.get(&room).copied()).collect::<Vec<u32>>();
     if !fetches {
-        return numbers(end.from.iter().copied().collect()).into_iter().map(|room| (room, None)).collect();
+        return numbers(world, end.from.iter().copied()).map(|room| (room, None)).collect();
     }
-    let where_won = |thing: &Thing| {
-        let won = To::Won(thing.byte, thing.bits);
-        numbers(world.gained_in(thing).into_keys().collect()).into_iter().chain(world.roads.won_from(won)).map(|room| (room, Some(won))).collect::<Vec<_>>()
-    };
+    let steps = |thing: &Thing| { let won = To::Won(thing.byte, thing.bits); where_won(world, thing).into_iter().map(move |room| (room, Some(won))) };
     // An amount comes last: it is used up on the way to the rest.
     let lacks_but_amounts = lacked.iter().all(Thing::is_amount);
-    lacked.iter().filter(|thing| lacks_but_amounts || !thing.is_amount()).flat_map(where_won).collect()
+    lacked.iter().filter(|thing| lacks_but_amounts || !thing.is_amount()).flat_map(steps).collect()
 }
 
 /// Asleep or awake.
@@ -506,7 +512,21 @@ mod tests {
     }
 
     #[test]
-    fn for_each_end_an_amount_tells_passages_apart_by_whether_it_is_what_that_end_takes() {
+    fn so_does_an_amount_that_it_took_to_come_where_an_item_for_the_end_is_won() {
+        let mut world = world(&[]);
+        let held = |much| Holding::new([((2, 255), much)]);
+        for (much, tries, came) in [(1, 300, 0), (3, 30, 30)] {
+            (0..tries).for_each(|_| world.roads.tried(0, &held(much)));
+            (0..came).for_each(|_| world.roads.came(0, &held(much), To::Room(2)));
+        }
+        let far = |world: &World| ways(world, &[HIS, HERS]).find(&LastSteps::from([(2, None)]), &held(3))[&0];
+        let whatever_she_holds = far(&world);
+        dreamt(&mut world.ends, STATUES, &vec![End { room: HIS_ROOM, took: vec![Thing { byte: 2, bits: 255, least: 3 }], without: None }; 3], false);
+        assert!(far(&world) < whatever_she_holds);
+    }
+
+    #[test]
+    fn an_amount_tells_passages_apart_for_the_ends_that_take_it() {
         let mut world = world(&[]);
         for (much, came) in [(1, 0), (3, 3), (9, 30)] {
             for k in 0..30 {
@@ -518,7 +538,7 @@ mod tests {
             ways(&world, takes).find(&LastSteps::from([(3, None)]), &holding)[&0]
         });
         let ([few, some, many], others) = (far(&[Thing { byte: 2, bits: 255, least: 4 }]), far(&[HIS, HERS]));
-        assert!(few == some && some > many, "{few} {some} {many}");
+        assert!(few > some && some > many, "{few} {some} {many}");
         assert!(others.iter().all(|tries| *tries == others[0]), "{others:?}");
     }
 

@@ -16,12 +16,11 @@ impl Holding {
         Holding(held.into_iter().filter(|&(_, much)| much > 0).collect())
     }
 
-    /// Of each of these amounts only whether it is enough. What its bits were held for before it was known to be an amount no longer counts.
-    fn seen_by(&self, enough: &Enough) -> Self {
-        let seen = |&(byte, bits): &(usize, u8), much: u8| enough.get(&byte).map_or(much, |least| least.filter(|least| bits == 255 && *least <= much).unwrap_or(0));
-        Holding::new(self.0.iter().map(|(thing, &much)| (*thing, seen(thing, much))))
+    pub fn without(&self, bytes: &BTreeSet<usize>) -> Self {
+        Holding(self.0.iter().filter(|((byte, _), _)| !bytes.contains(byte)).map(|(&thing, &much)| (thing, much)).collect())
     }
 
+    #[cfg(test)]
     fn is_within(&self, other: &Holding) -> bool {
         self.0.iter().all(|(thing, much)| other.0.get(thing) >= Some(much))
     }
@@ -79,10 +78,10 @@ impl Roads {
         })
     }
 
-    /// The same tries as if nobody had looked closer.
-    fn seen_by(&self, enough: &Enough) -> Roads {
+    /// The same tries as if nobody had looked at these bytes.
+    fn without(&self, bytes: &BTreeSet<usize>) -> Roads {
         let mut roads = Roads::default();
-        let numbers: Vec<usize> = self.holdings.iter().map(|held| roads.number(&held.seen_by(enough))).collect();
+        let numbers: Vec<usize> = self.holdings.iter().map(|held| roads.number(&held.without(bytes))).collect();
         let together = |counts: &Counts| counts.iter().fold(Counts::default(), |mut sums, (&its, times)| { *sums.entry(numbers[its]).or_default() += times; sums });
         roads.rooms = self.rooms.iter().map(|(&from, exits)| {
             (from, Exits { tries: together(&exits.tries), came: exits.came.iter().map(|(&to, counts)| (to, together(counts))).collect() })
@@ -97,7 +96,7 @@ impl Roads {
 
     /// For each room with a way, how many tries she is away from one of these last steps being done.
     fn tries_by(&self, rows: &Rows, last: &LastSteps, held: &Holding) -> Far {
-        let her = Her::of(self, held);
+        let her = rows.compare(held);
         let mut before: FxHashMap<u32, Vec<u32>> = FxHashMap::default();
         for (&from, exits) in &self.rooms {
             exits.came.keys().for_each(|to| if let To::Room(to) = to { before.entry(*to).or_default().push(from) });
@@ -144,7 +143,7 @@ impl Roads {
         };
         let (lows, highs) = (parts(&less, &|its, end| rows.is_within(end, its)), parts(&more, &|its, end| rows.is_within(its, end)));
         let tries = |low, high| { let [tries, came] = sum(sum(same, low), high); tries.div_ceil(came) };
-        lows.iter().filter_map(|low| highs.iter().map(|high| tries(*low, *high)).max()).min().expect("her own holding is an end")
+        lows.into_iter().filter_map(|low| highs.iter().map(|high| tries(low, *high)).max()).min().expect("her own holding is an end")
     }
 }
 
@@ -152,24 +151,50 @@ fn sum(one: [u64; 2], other: [u64; 2]) -> [u64; 2] {
     [one[0] + other[0], one[1] + other[1]]
 }
 
-/// Of each holding, by its number, which of all the things held it holds, by how much: a bit each, as they are compared with each other millions of times.
-struct Rows(Vec<Vec<u64>>);
+/// Of each holding, by its number, a bit for each amount of each thing that anybody holds: whether it is as much. They are compared with each other millions of times.
+struct Rows {
+    bits: Bits,
+    rows: Vec<Vec<u64>>,
+}
 
 impl Rows {
     fn of(holdings: &[Holding]) -> Self {
-        let things: BTreeSet<((usize, u8), u8)> = holdings.iter().flat_map(|held| held.0.iter().map(|(&thing, &much)| (thing, much))).collect();
-        let bits: BTreeMap<_, usize> = things.into_iter().zip(0..).collect();
-        let row = |held: &Holding| {
-            let mut row = vec![0; bits.len().div_ceil(64)];
-            held.0.iter().flat_map(|(&thing, &much)| bits.range((thing, 0)..=(thing, much))).for_each(|(_, bit)| row[bit / 64] |= 1 << (bit % 64));
-            row
-        };
-        Rows(holdings.iter().map(row).collect())
+        let amounts: BTreeSet<_> = holdings.iter().flat_map(|held| held.0.iter().map(|(&thing, &much)| (thing, much))).collect();
+        let bits: BTreeMap<_, usize> = amounts.into_iter().zip(0..).collect();
+        Rows { rows: holdings.iter().map(|held| row(&bits, held.0.iter().flat_map(|(&thing, &much)| up_to(&bits, thing, much)))).collect(), bits }
     }
 
     fn is_within(&self, one: usize, other: usize) -> bool {
-        self.0[one].iter().zip(&self.0[other]).all(|(one, other)| one & !other == 0)
+        is_within(&self.rows[one], &self.rows[other])
     }
+
+    /// Which are no more and which no less than this.
+    fn compare(&self, held: &Holding) -> Her {
+        let hers = row(&self.bits, held.0.iter().flat_map(|(&thing, &much)| up_to(&self.bits, thing, much)));
+        let next = |(&thing, &much): (&(usize, u8), &u8)| self.bits.range((thing, much)..=(thing, u8::MAX)).next().map(|(_, bit)| *bit);
+        let more: Option<Vec<usize>> = held.0.iter().map(next).collect(); // None: nobody holds as much
+        let more = more.map(|bits| row(&self.bits, bits));
+        Her {
+            is_less: self.rows.iter().map(|its| is_within(its, &hers)).collect(),
+            is_more: self.rows.iter().map(|its| more.as_ref().is_some_and(|more| is_within(more, its))).collect(),
+        }
+    }
+}
+
+type Bits = BTreeMap<((usize, u8), u8), usize>;
+
+fn up_to(bits: &Bits, thing: (usize, u8), much: u8) -> impl Iterator<Item = usize> + '_ {
+    bits.range((thing, 0)..=(thing, much)).map(|(_, bit)| *bit)
+}
+
+fn row(bits: &Bits, set: impl IntoIterator<Item = usize>) -> Vec<u64> {
+    let mut row = vec![0; bits.len().div_ceil(64)];
+    set.into_iter().for_each(|bit| row[bit / 64] |= 1 << (bit % 64));
+    row
+}
+
+fn is_within(one: &[u64], other: &[u64]) -> bool {
+    one.iter().zip(other).all(|(one, other)| one & !other == 0)
 }
 
 /// Which holdings are no more and no less than hers, by their numbers.
@@ -178,32 +203,23 @@ struct Her {
     is_more: Vec<bool>,
 }
 
-impl Her {
-    fn of(roads: &Roads, held: &Holding) -> Self {
-        let of = |is: &dyn Fn(&Holding) -> bool| roads.holdings.iter().map(is).collect();
-        Her { is_less: of(&|its| its.is_within(held)), is_more: of(&|its| held.is_within(its)) }
-    }
-}
-
-/// How much of an amount is enough, by its byte; None: any.
-pub type Enough = BTreeMap<usize, Option<u8>>;
-
 /// Ways over the same roads, each found once.
 pub struct Ways {
-    enough: Enough,
+    without: BTreeSet<usize>,
     roads: Roads,
     rows: Rows,
     far: FxHashMap<(LastSteps, Holding), Arc<Far>>,
 }
 
 impl Ways {
-    pub fn new(roads: &Roads, enough: Enough) -> Self {
-        let roads = roads.seen_by(&enough);
-        Ways { rows: Rows::of(&roads.holdings), roads, enough, far: FxHashMap::default() }
+    /// Over roads, whatever is held of the bytes to do without.
+    pub fn new(roads: &Roads, without: BTreeSet<usize>) -> Self {
+        let roads = roads.without(&without);
+        Ways { rows: Rows::of(&roads.holdings), roads, without, far: FxHashMap::default() }
     }
 
     pub fn find(&mut self, last: &LastSteps, held: &Holding) -> Arc<Far> {
-        let held = held.seen_by(&self.enough);
+        let held = held.without(&self.without);
         self.far.entry((last.clone(), held.clone())).or_insert_with(|| Arc::new(self.roads.tries_by(&self.rows, last, &held))).clone()
     }
 }
@@ -284,24 +300,13 @@ mod tests {
     }
 
     #[test]
-    fn passages_are_told_apart_only_by_who_holds_enough() {
+    fn what_no_goal_takes_tells_no_passages_apart() {
         let mut roads = Roads::default();
         let clock = |time| Holding::new([(MISSILES, 3), ((8, 255), time)]);
         (1..=9).for_each(|time| goes(&mut roads, 0, &clock(time), (time == 9).then_some(To::Room(1))));
         let last = BTreeSet::from([(1, None)]);
-        let far = |enough: &[Option<u8>], time| Ways::new(&roads, enough.iter().map(|&least| (8, least)).collect()).find(&last, &clock(time))[&0];
-        assert_eq!([far(&[], 1), far(&[None], 1)], [1 + 17, 1 + 9]);
-        assert_eq!([4, 8, 9].map(|time| far(&[Some(9)], time)), [1 + 17, 1 + 17, 1 + 5], "eight without enough paid more, and one who had it came through");
-    }
-
-    #[test]
-    fn what_was_held_of_an_amount_before_it_was_known_to_be_one_no_longer_counts() {
-        let mut roads = Roads::default();
-        let bit = Holding::new([((8, 4), 4)]);
-        (0..100).for_each(|k| goes(&mut roads, 0, &bit, (k < 90).then_some(To::Room(1))));
-        (0..100).for_each(|_| goes(&mut roads, 0, &Holding::default(), None));
-        let far = |enough| Ways::new(&roads, enough).find(&BTreeSet::from([(1, None)]), &Holding::default())[&0];
-        assert_eq!([Enough::from([(8, None)]), Enough::from([(8, Some(3))]), Enough::new()].map(far), [1 + 3, 1 + 3, 1 + 103]);
+        let far = |without: &[usize]| Ways::new(&roads, without.iter().copied().collect()).find(&last, &clock(1))[&0];
+        assert_eq!([far(&[]), far(&[8])], [1 + 17, 1 + 9]);
     }
 
     #[test]
@@ -309,9 +314,15 @@ mod tests {
         let mut dice = Dice::new(&[7]);
         let holdings: Vec<Holding> = (0..60).map(|k| Holding::new((0..40).map(|byte| ((byte, 255), k / 10 + u8::from(dice.chance(0.02)))))).collect();
         let rows = Rows::of(&holdings);
-        assert!(rows.0[0].len() > 1);
+        assert!(rows.rows[0].len() > 1);
         for (one, held) in holdings.iter().enumerate() {
             holdings.iter().enumerate().for_each(|(other, its)| assert_eq!(rows.is_within(one, other), held.is_within(its), "{held:?} {its:?}"));
+        }
+        let others = (0..60).map(|k| Holding::new((0..40).map(|byte| ((byte + usize::from(k / 30), 255), 2 * (k / 10) + u8::from(dice.chance(0.02))))));
+        for held in others.chain(holdings.iter().cloned()) {
+            let her = rows.compare(&held);
+            assert_eq!(her.is_less, holdings.iter().map(|its| its.is_within(&held)).collect::<Vec<_>>(), "{held:?}");
+            assert_eq!(her.is_more, holdings.iter().map(|its| held.is_within(its)).collect::<Vec<_>>(), "{held:?}");
         }
     }
 

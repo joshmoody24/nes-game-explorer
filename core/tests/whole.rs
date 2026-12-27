@@ -725,7 +725,7 @@ fn goals_go_on_over_every_write_of_the_file() {
     let played = go_on(&with_an_end, &game(), &Limits { chunk: 1, ..limits(3_000_000, 4) }).unwrap();
     let (tries, for_goals) = (played.tries - world.tries, played.tries_for_goals - world.tries_for_goals);
     assert!(for_goals * 5 > tries, "{for_goals} of {tries}");
-    [path, with_an_end].map(|path| std::fs::remove_file(path).unwrap());
+    [path, with_an_end].iter().for_each(|path| std::fs::remove_file(path).unwrap());
 }
 
 #[test]
