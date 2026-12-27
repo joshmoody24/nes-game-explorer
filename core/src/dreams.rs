@@ -136,7 +136,7 @@ pub struct Trial<'a> {
 
 /// Trial: what came of the draws.
 #[derive(Clone, Debug, Default, Serialize)]
-pub struct Course { pub falling: usize, pub about_falls: bool, pub draws: u32, pub not_in: u32, pub walked: u64, pub about_low: u32, pub about_won: u32, pub asked_for_sure: u32, pub named_at: Option<u64>, pub rounds: u32, pub rises: Vec<(u8, u8)>, pub fell_rose: (u32, u32) }
+pub struct Course { pub falling: usize, pub about_falls: bool, pub draws: u32, pub not_in: u32, pub walked: u64, pub about_low: u32, pub about_won: u32, pub asked_for_sure: u32, pub named_at: Option<u64>, pub rounds: u32, pub rises: Vec<(u8, u8)>, pub fell_rose: (u32, u32), pub both: u32, pub strict: usize }
 
 pub fn ask(console: &mut Console, rules: &Rules, learned: Learned, asked: &Asked, frames: u64, seed: i64) -> Dream {
     let trial = Trial { draw: Draw::BySet, lend: Lend::Today, falls: Falls::InSet, half: false, things: &[], back: &[], before: &[], of: &[] };
@@ -237,14 +237,18 @@ impl Asking<'_> {
     fn only_falling(&mut self) -> Option<Vec<usize>> {
         let (size, falls) = (self.player.still.len(), self.trial.falls);
         let mut seen = vec![vec![(0u32, 0u32, false); size]; if falls == Falls::InSet { self.groups.len() } else { 1 }];
+        let mut both = vec![0u32; size];
         for _ in 0..UNTOUCHED {
             let copied = self.someone()?;
             let (down, up) = self.player.untouched(&copied.state, &mut self.dice)?;
+            both.iter_mut().zip(down.iter().zip(&up)).for_each(|(both, (&down, &up))| *both += u32::from(down && up));
             for (byte, (fell, rose, alone)) in seen[if falls == Falls::InSet { copied.group } else { 0 }].iter_mut().enumerate() {
                 (*fell, *rose, *alone) = (*fell + u32::from(down[byte]), *rose + u32::from(up[byte]), *alone || down[byte] && !up[byte]);
             }
         }
         self.course.fell_rose = (seen[0][self.about].0, seen[0][self.about].1);
+        self.course.both = both[self.about];
+        self.course.strict = (0..size).filter(|&byte| seen[0][byte].0 > both[byte] + seen[0][byte].1).count();
         let only_falls = |&(fell, rose, alone): &(u32, u32, bool)| match falls {
             Falls::InSet | Falls::InAll | Falls::InAllSet => fell > 0 && rose == 0,
             Falls::InTry => alone,
