@@ -1,6 +1,6 @@
 //! Lending: what would she do here if she held all that some save holds? A try in a throwaway copy is lent it. Where a try leaves a mark that play never
 //! made, others go on from there. A line that comes so to a room nobody stood in is played again with fewer and fewer of the things, all else cleared:
-//! the fewest that are enough are what it took. Only answers leave this module, never a state.
+//! the fewest that are enough are what it took. Other buttons might do with less: where things are doubted, each is left out by turns. Only answers leave this module, never a state.
 #![forbid(unsafe_code)]
 use std::collections::BTreeMap;
 
@@ -42,6 +42,8 @@ pub struct End {
     pub room: Point,
     /// The fewest things with which its buttons still come there, and as little of each
     pub took: Vec<Thing>,
+    /// The doubted thing it had to do without
+    pub without: Option<Thing>,
 }
 
 /// One room where things were lent once.
@@ -50,6 +52,8 @@ pub struct Lending {
     pub room: Point,
     /// A few tries, to see whether anything new is left at all
     pub looked: bool,
+    /// The things of which one or none was left out, by turns
+    pub doubted: Vec<Thing>,
     /// Whether a try left a mark that play never made
     pub left: bool,
     /// Each room once
@@ -65,11 +69,11 @@ pub fn takes(dreams: &[Vec<Thing>]) -> Vec<Thing> {
     most.map(|((byte, bits), amounts)| Thing { byte, bits, least: amounts.into_iter().min().unwrap_or(0) }).collect()
 }
 
-/// rooms: where somebody stood. things: all there is to lend, of a supply the most that any save holds. positions: of the asked states. looks: only that,
+/// rooms: where somebody stood. things: all there is to lend, of a supply the most that any save holds. doubted: those of them to leave out by turns. positions: of the asked states. looks: only that,
 /// else until the frames are spent.
 #[allow(clippy::too_many_arguments)]
-pub fn lend(console: &mut Console, rules: &Rules, known: &Known, rooms: &FxHashSet<Point>, things: &[Thing], asked: &Asked, positions: &[Point], looks: bool, frames: u64, seed: i64) -> Lending {
-    let mut lender = Lender { player: Player::new(console, rules, known.never_changed(), frames), rooms, things, lines: Vec::new(), ends: Vec::new() };
+pub fn lend(console: &mut Console, rules: &Rules, known: &Known, rooms: &FxHashSet<Point>, things: &[Thing], doubted: &[Thing], asked: &Asked, positions: &[Point], looks: bool, frames: u64, seed: i64) -> Lending {
+    let mut lender = Lender { player: Player::new(console, rules, known.never_changed(), frames), rooms, things, doubted, lines: Vec::new(), ends: Vec::new() };
     let mut dice = Dice::new(&[seed, asked.room[0], asked.room[1]]);
     for _ in 0..if looks { LOOKED } else { u32::MAX } {
         if lender.dream(&asked.states, positions, &mut dice).is_none() {
@@ -77,13 +81,14 @@ pub fn lend(console: &mut Console, rules: &Rules, known: &Known, rooms: &FxHashS
         }
     }
     let Lender { player, lines, ends, .. } = lender;
-    Lending { room: asked.room, looked: looks, left: !lines.is_empty(), ends, frames: player.frames }
+    Lending { room: asked.room, looked: looks, doubted: doubted.to_vec(), left: !lines.is_empty(), ends, frames: player.frames }
 }
 
 struct Lender<'a> {
     player: Player<'a>,
     rooms: &'a FxHashSet<Point>,
     things: &'a [Thing],
+    doubted: &'a [Thing],
     /// Those that left a mark
     lines: Vec<Line<'a>>,
     ends: Vec<End>,
@@ -95,6 +100,7 @@ struct Line<'a> {
     position: Point,
     /// Of the things those she held at the start, lent or her own
     held: Vec<Thing>,
+    without: Option<Thing>,
     presses: Vec<u16>,
     now: Vec<u8>,
     now_at: Point,
@@ -121,7 +127,7 @@ impl<'a> Lender<'a> {
         let Some(marks) = self.outlived(marks, &after)? else { return Some(()) };
         for room in new {
             if let Some(took) = self.took(&line, room)? {
-                self.ends.push(End { room, took });
+                self.ends.push(End { room, took, without: line.without });
             }
         }
         let marks = self.not_by_itself(marks, &after, &line)?;
@@ -132,16 +138,18 @@ impl<'a> Lender<'a> {
         Some(())
     }
 
-    /// Every other copy is lent all there is, the rest a random half of it, as one loan may shut what another opens.
+    /// Every other copy is lent all there is, the rest a random half of it, as one loan may shut what another opens. Where things are doubted each copy
+    /// is lent all, or all but one of these, at equal odds.
     fn lent(&self, start: &'a [u8], position: Point, dice: &mut Dice) -> Line<'a> {
-        let (memory, all) = (self.player.memory_of(start), dice.below(2) == 1);
-        let mut held: Vec<Thing> = self.things.iter().filter_map(|&thing| {
+        let (memory, all) = (self.player.memory_of(start), !self.doubted.is_empty() || dice.below(2) == 1);
+        let without = self.doubted.get(dice.below(self.doubted.len() as u64 + 1) as usize).copied();
+        let mut held: Vec<Thing> = self.things.iter().filter(|thing| without != Some(**thing)).filter_map(|&thing| {
             let own = Thing { least: if thing.is_amount() { memory[thing.byte] } else { thing.bits }, ..thing };
             if thing.is_in(memory[thing.byte]) { Some(own) } else if all || dice.below(2) == 1 { Some(thing) } else { (thing.is_amount() && own.least > 1).then_some(own) }
         }).collect();
         dice.shuffle(&mut held);
         let now = self.player.poked(start, holding(self.things, &memory, &held));
-        Line { start, position, held, presses: Vec::new(), now, now_at: position }
+        Line { start, position, held, without, presses: Vec::new(), now, now_at: position }
     }
 
     /// Goes on with the line; says which rooms it came to.

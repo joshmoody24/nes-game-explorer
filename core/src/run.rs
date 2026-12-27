@@ -438,25 +438,26 @@ fn in_room(world: &World, room: Point) -> Vec<Id> {
 fn lend(pool: &Pool, rules: &Arc<Rules>, log: &Reader, run: &Arc<RwLock<Run>>, dice: &mut Dice) -> Result<()> {
     let (tasks, things, known, stood_in) = {
         let world = &run.read().expect("a thread died").world;
+        let things = goals::to_lend(world);
         let tasks: Vec<_> = goals::to_ask(world, to_lend(world)).into_iter().map(|(room, looks)| {
             let mut saves = in_room(world, room);
             dice.shuffle(&mut saves);
             saves.truncate(LENT_TO);
             let saves: Vec<(Id, Point)> = saves.into_iter().map(|id| (id, world.archive.get(id).expect("in the room").position)).collect();
-            (room, looks, saves, dice.throw() as i64)
-        }).filter(|(_, _, saves, _)| !saves.is_empty()).collect();
+            (room, looks, goals::doubted(world, room, &things), saves, dice.throw() as i64)
+        }).filter(|(_, _, _, saves, _)| !saves.is_empty()).collect();
         let stood_in = world.archive.saves().filter_map(|(_, save)| save.place.room());
-        (tasks, goals::to_lend(world), world.known.clone(), stood_in.chain(world.rooms.keys().copied()).chain(goals::sure_ends(world).map(|(room, _)| room)).collect::<FxHashSet<Point>>())
+        (tasks, things, world.known.clone(), stood_in.chain(world.rooms.keys().copied()).collect::<FxHashSet<Point>>())
     };
     if tasks.is_empty() {
         return Ok(());
     }
     let (log, rules) = (log.clone(), rules.clone());
-    let lendings = pool.map(tasks, move |player, (room, looks, saves, seed)| {
+    let lendings = pool.map(tasks, move |player, (room, looks, doubted, saves, seed)| {
         let states = saves.iter().map(|&(id, _)| player.state(&log, id)).collect::<Result<_>>()?;
         let positions: Vec<Point> = saves.iter().map(|&(_, position)| position).collect();
         let asked = dreams::Asked { room: *room, played: 0, states };
-        Ok(lend::lend(&mut player.console, &rules, &known, &stood_in, &things, &asked, &positions, *looks, A_PIECE, *seed))
+        Ok(lend::lend(&mut player.console, &rules, &known, &stood_in, &things, doubted, &asked, &positions, *looks, A_PIECE, *seed))
     })?;
     let mut run = run.write().expect("a thread died");
     println!("{} rooms lent things in {:.1}M frames", lendings.len(), lendings.iter().map(|lending| lending.frames).sum::<u64>() as f64 / 1e6);

@@ -132,7 +132,7 @@ fn a_boss_out_of_reach_is_named_and_no_other_byte_that_falls() {
 }
 
 /// What dreams in a room of tiny/ did, all rooms but one stood in, asked in the states that the written win passes there until done, with these bytes set in them.
-fn lent(room: u8, new: u8, done: impl Fn(&[u8]) -> bool, set: &[(usize, u8)], things: &[Thing]) -> Vec<Lending> {
+fn lent(room: u8, new: u8, done: impl Fn(&[u8]) -> bool, set: &[(usize, u8)], things: &[Thing], doubted: &[Thing]) -> Vec<Lending> {
     const ROOM: usize = 770;
     let at = |room: u8| [i64::from(room % 4), i64::from(room / 4)];
     let rooms = (0..12).filter(|room| *room != new).map(at).collect();
@@ -159,7 +159,7 @@ fn lent(room: u8, new: u8, done: impl Fn(&[u8]) -> bool, set: &[(usize, u8)], th
     std::thread::scope(|scope| {
         let askings: Vec<_> = (0..4).map(|seed| {
             let (rules, known, rooms, asked, positions) = (&rules, &known, &rooms, &asked, &positions);
-            scope.spawn(move || lend(&mut game().console().unwrap(), rules, known, rooms, things, asked, positions, false, A_PIECE, seed))
+            scope.spawn(move || lend(&mut game().console().unwrap(), rules, known, rooms, things, doubted, asked, positions, false, A_PIECE, seed))
         }).collect();
         askings.into_iter().map(|asking| asking.join().unwrap()).collect()
     })
@@ -168,10 +168,13 @@ fn lent(room: u8, new: u8, done: impl Fn(&[u8]) -> bool, set: &[(usize, u8)], th
 #[test]
 fn dreams_tell_that_a_door_takes_shots_and_no_kill() {
     let (kill, ammo) = (Thing { byte: 778, bits: 1, least: 1 }, Thing { byte: 775, bits: 255, least: 12 });
-    let lendings = lent(5, 1, |memory| memory[779] != 0, &[(775, 0)], &[ammo, kill]);
+    let lendings = lent(5, 1, |memory| memory[779] != 0, &[(775, 0)], &[ammo, kill], &[]);
     let behind: Vec<_> = lendings.into_iter().flat_map(|lending| lending.ends).filter(|end| end.room == [1, 0]).map(|end| end.took).collect();
     let shots: Vec<_> = behind.iter().flatten().collect();
     assert!(shots.len() > 1 && shots.iter().all(|took| took.byte == ammo.byte && took.least >= 5), "the door takes 5 shots, and there is a way around it: {behind:?}");
+    let doubting = lent(5, 1, |memory| memory[779] != 0, &[(775, 0)], &[ammo, kill], &[kill]);
+    let without: HashSet<_> = doubting.into_iter().flat_map(|lending| lending.ends).filter(|end| end.room == [1, 0]).map(|end| end.without.map(|thing| thing.byte)).collect();
+    assert_eq!(without, HashSet::from([None, Some(kill.byte)]), "it opens as well for who lacks what it doesn't take");
 }
 
 fn limits(frames: u64, threads: usize) -> Limits {

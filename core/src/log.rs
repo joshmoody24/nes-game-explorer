@@ -388,8 +388,8 @@ mod tests {
             Record::Dreamt(vec![Dream { room: [47, 48], played: 49, found: vec![Found { byte: 50, marks: vec![(51, 52, 53)], wins: 54, tries: 55 }], frames: 56 }]),
             Record::Learnt(Learnt { tally, pickups: Pickups::new(&[57]), evidence, dreams: Vec::new(), made: 58 }),
             Record::Lent(vec![Lending {
-                room: [59, 60], looked: true, left: false, frames: 61,
-                ends: vec![End { room: [62, 63], took: vec![Thing { byte: 64, bits: 65, least: 66 }] }],
+                room: [59, 60], looked: true, doubted: vec![Thing { byte: 70, bits: 71, least: 72 }], left: false, frames: 61,
+                ends: vec![End { room: [62, 63], took: vec![Thing { byte: 64, bits: 65, least: 66 }], without: Some(Thing { byte: 67, bits: 68, least: 69 }) }],
             }]),
         ];
         assert_eq!(sum(&postcard::to_stdvec(&records).unwrap()), 2824496592, "records changed, so files from before can't be read: raise FORMAT, and then put this number here");

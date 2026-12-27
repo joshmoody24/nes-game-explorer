@@ -110,8 +110,8 @@ mod tests {
         if has_goal {
             world.rooms = [([0, 0], 0), ([1, 0], 1)].into_iter().collect();
             world.roads.tried(0, [0, 1]);
-            let ends = vec![End { room: [2, 0], took: vec![Thing { byte: 0, bits: 1, least: 1 }] }];
-            (0..3).for_each(|_| dreamt(&mut world.ends, &Lending { room: [1, 0], looked: false, left: false, ends: ends.clone(), frames: 0 }));
+            let ends = vec![End { room: [2, 0], took: vec![Thing { byte: 0, bits: 1, least: 1 }], without: None }];
+            (0..3).for_each(|_| dreamt(&mut world.ends, &Lending { room: [1, 0], looked: false, doubted: Vec::new(), left: false, ends: ends.clone(), frames: 0 }));
         }
         world
     }
