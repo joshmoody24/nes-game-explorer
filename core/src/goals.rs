@@ -196,6 +196,9 @@ pub fn crowds(world: &World, end: &Dreamt) -> BTreeMap<BTreeSet<Thing>, Vec<(Id,
 
 /// Turns toward each end, for the saves that go. The nearest first, among equals the stronger, asleep or awake. weight: the crowd's, of any save.
 pub fn parties(world: &World, weight: &dyn Fn(&Save) -> u64) -> Vec<Vec<(Id, u64)>> {
+    if sure_ends(world).next().is_none() {
+        return Vec::new(); // weighing every save takes long
+    }
     let hoard = &world.archive.hoard;
     let supplies = hoard.of(Kind::Proven).map(|k| (k, f64::from(world.archive.with_sleepers().map(|(_, save)| save.visit.held[k]).max().unwrap_or(0).max(1)))).collect::<Vec<_>>();
     let strength = |held: &[u8]| supplies.iter().map(|&(k, most)| f64::from(held[k]) / most).sum::<f64>();

@@ -231,11 +231,22 @@ impl Archive {
         given_up.into_iter().for_each(|id| self.prune(id));
     }
 
-    /// The sleepers have what room the awake leave them. First go those who hold no more than another in their room, then the oldest.
+    /// The sleepers have what room the awake leave them.
     fn trim_sleepers(&mut self) {
-        if self.saves.len() + self.sleepers.len() <= self.budget + self.budget / SLACK {
+        let all = self.saves.len() + self.sleepers.len();
+        if all <= self.budget + self.budget / SLACK {
             return;
         }
+        let too_many = all - self.budget;
+        let gone: Vec<Id> = if too_many >= self.sleepers.len() { self.sleepers.keys().copied().collect() } else { self.least_needed_sleepers(too_many) };
+        for id in gone {
+            let place = self.sleepers.remove(&id).expect("a sleeper").place;
+            self.spots.get_mut(&place).expect("a save's place is known").asleep.retain(|&asleep| asleep != id);
+        }
+    }
+
+    /// First those who hold no more than another in their room, then the oldest.
+    fn least_needed_sleepers(&self, count: usize) -> Vec<Id> {
         let mut best: FxHashMap<Option<Point>, Vec<(Id, &Visit)>> = FxHashMap::default();
         for (id, save) in self.with_sleepers() {
             let best = best.entry(save.place.room()).or_default();
@@ -248,11 +259,8 @@ impl Archive {
         let best: FxHashSet<Id> = best.into_values().flatten().map(|(id, _)| id).collect();
         let mut ranked: Vec<Id> = self.sleepers.keys().copied().collect();
         ranked.sort_by_key(|id| (best.contains(id), *id));
-        ranked.truncate((self.saves.len() + self.sleepers.len() - self.budget).min(self.sleepers.len()));
-        for id in ranked {
-            let place = self.sleepers.remove(&id).expect("a sleeper").place;
-            self.spots.get_mut(&place).expect("a save's place is known").asleep.retain(|&asleep| asleep != id);
-        }
+        ranked.truncate(count);
+        ranked
     }
 
     fn furthest(&self, ranked: &[Id], bosses: &[Boss]) -> FxHashSet<Id> {
