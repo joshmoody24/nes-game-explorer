@@ -268,9 +268,11 @@ pub struct Ways {
     rows: Rows,
     /// The rooms that each leads to, in play or in dreams, and its passages there
     rooms: BTreeMap<u32, (Vec<u32>, Laid)>,
-    last: FxHashMap<((u32, Option<To>), Option<u64>), Laid>,
+    last: FxHashMap<LastStep, Laid>,
     far: FxHashMap<(LastSteps, Holding), Arc<Far>>,
 }
+
+type LastStep = ((u32, Option<To>), Option<u64>);
 
 impl Ways {
     /// Told apart by what is held of these things alone.
