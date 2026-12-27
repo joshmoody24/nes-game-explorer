@@ -14999,6 +14999,13 @@ Read: the whole Rust program on main but translate/. **Nothing found that loses 
 - Named in its worst room 23 of 48; today's rule 9 of 64 in Kraid's worst and 0 of 64 among Ridley's killers. The branch's own code got 5 of 14 in its worst room: luck, 25 of 48 there on fresh seeds. A room of W1, where rehearsals got 0, was left out after that was seen.
 - A dead boss whose mark is set back is there again only if she comes INTO the room (55 of 55), not while she stands in it.
 
+## Audit (Dec 27, 12:55)
+1. **A doubtful goal eats half of all play.** Ends share the goal turns evenly, whatever they cost or however long they fail: one that nobody can meet had a quarter of the goal tries, then all. Acting now: ends by price, like the groups in them.
+2. **Landing:** five pairs scatter from 0.65 to 1.19 of main (goals off); eight would almost surely settle nothing, and nobody will play goals off. Goals on against main decides, written before play, with one hash for landing, games and the clean run.
+3. **The clean run needs its marks first:** frozen program, unused seed, limits, stop rules, how the two new metrics are counted.
+4. **Three rules about who goes are gone, but the code grew:** 956 lines without tests at 1df32258, 1,134 at 42dc02a8.
+5. **Told too firmly:** a price "off by 200" (one arrival after 3,700 tries fits a true price from 1,000 to 146,000); "a double winner every 12 minutes" (none came); "the one dream can take over" (it never played alone, and named a third more false healths).
+
 ## Audit (Dec 27, 06:47)
 Fresh eyes over the second half of the night (145b5218 to 1df32258, seven swaps in one run).
 1. **The last step's price can't tell strong from weak.** Without any success everybody starts at what all vain tries together cost: 543,209 for one without missiles, 547,361 for a winner of both bosses with 13. Probably why no new room came for 4,700M frames. Acting now.
