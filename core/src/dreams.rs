@@ -195,16 +195,19 @@ impl Watched {
         self.states.push((now.to_vec(), camera.sure() && place.room() == Some(self.room)));
     }
 
-    /// Of each byte the steps that moved it. Not while another room comes in: that moves everything.
-    fn moved(&self, console: &Console) -> BTreeMap<usize, Vec<usize>> {
-        let mut moved: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    /// Of each byte the steps that moved it up, and those that moved it down. Not while another room comes in: that moves everything.
+    fn moved(&self, console: &Console) -> BTreeMap<Move, Vec<usize>> {
+        let mut moved: BTreeMap<Move, Vec<usize>> = BTreeMap::new();
         for (step, pair) in self.states.windows(2).enumerate().filter(|(_, pair)| pair.iter().all(|(_, here)| *here)) {
             let [before, after] = [0, 1].map(|k| console.whole_memory(&pair[k].0));
-            (0..before.len()).filter(|&byte| before[byte] != after[byte]).for_each(|byte| moved.entry(byte).or_default().push(step));
+            (0..before.len()).filter(|&byte| before[byte] != after[byte]).for_each(|byte| moved.entry((byte, after[byte] > before[byte])).or_default().push(step));
         }
         moved
     }
 }
+
+/// A byte, and whether it rises: what heals and what is hit are asked about by turns.
+type Move = (usize, bool);
 
 /// A step of a try: the state before it, and its button.
 struct Step<'a> {
@@ -216,9 +219,9 @@ struct Step<'a> {
 #[derive(Default)]
 pub(crate) struct Moves {
     pub named: BTreeMap<usize, Found>,
-    asked: FxHashMap<usize, u32>,
-    /// In how many tries each moved
-    seen: FxHashMap<usize, u32>,
+    asked: FxHashMap<Move, u32>,
+    /// In how many tries each came
+    seen: FxHashMap<Move, u32>,
     /// Frames spent on asking
     spent: u64,
 }
@@ -228,20 +231,20 @@ impl Moves {
     pub fn ask(&mut self, player: &mut Player, watched: &Watched, buttons: &[u16], things: &[Thing], dice: &mut Dice) -> Option<()> {
         let stack = player.console.stack(&watched.states[0].0);
         let is_supply = |byte: usize| things.iter().any(|thing| thing.is_amount() && thing.byte == byte);
-        let mut moved: Vec<(usize, Vec<usize>)> = watched.moved(player.console).into_iter().collect();
-        moved.retain(|(byte, _)| !stack.contains(byte) && !is_supply(*byte) && !self.named.contains_key(byte));
+        let mut moved: Vec<(Move, Vec<usize>)> = watched.moved(player.console).into_iter().collect();
+        moved.retain(|((byte, _), _)| !stack.contains(byte) && !is_supply(*byte) && !self.named.contains_key(byte));
         dice.shuffle(&mut moved);
-        moved.iter().for_each(|(byte, _)| *self.seen.entry(*byte).or_default() += 1);
-        moved.sort_by_key(|(byte, _)| (self.asked.get(byte).copied(), self.seen[byte]));
-        for (byte, steps) in moved {
+        moved.iter().for_each(|(way, _)| *self.seen.entry(*way).or_default() += 1);
+        moved.sort_by_key(|(way, _)| (self.asked.get(way).copied(), self.seen[way]));
+        for (way, steps) in moved {
             if 2 * self.spent >= player.frames {
                 break;
             }
             let step = steps[dice.below(steps.len() as u64) as usize];
             let before = player.frames;
-            *self.asked.entry(byte).or_default() += 1;
-            if let Some(found) = player.goes_on(&Step { before: &watched.states[step].0, button: buttons[step] }, byte, dice)? {
-                self.named.insert(byte, found);
+            *self.asked.entry(way).or_default() += 1;
+            if let Some(found) = player.goes_on(&Step { before: &watched.states[step].0, button: buttons[step] }, way.0, dice)? {
+                self.named.insert(way.0, found);
             }
             self.spent += player.frames - before;
         }
