@@ -208,8 +208,6 @@ impl Watched {
 
 /// A step of a try: the state before it, and its button.
 struct Step<'a> {
-    /// Where the try began
-    start: &'a [u8],
     before: &'a [u8],
     button: u16,
 }
@@ -239,7 +237,7 @@ impl Moves {
             let step = steps[dice.below(steps.len() as u64) as usize];
             let before = player.frames;
             *self.asked.entry(byte).or_default() += 1;
-            if let Some(found) = player.goes_on(&Step { start: &watched.states[0].0, before: &watched.states[step].0, button: buttons[step] }, byte, dice)? {
+            if let Some(found) = player.goes_on(&Step { before: &watched.states[step].0, button: buttons[step] }, byte, dice)? {
                 self.named.insert(byte, found);
             }
             self.spent += player.frames - before;
@@ -392,27 +390,11 @@ impl<'a> Player<'a> {
             } else {
                 (always, wins) = (Some(left), wins + 1);
             }
-            if losses > wins || wins == 1 && losses == 0 && self.goes_by_itself(step, byte)? {
+            if losses > wins {
                 return Some(None);
             }
         }
         Some(always.map(|marks| Found { byte, marks, wins, tries: wins + losses }))
-    }
-
-    /// Whether the number is moved just so when she presses nothing from the try's start on: a clock is, and gets there without her.
-    fn goes_by_itself(&mut self, step: &Step, byte: usize) -> Option<bool> {
-        let [was, is] = [step.before.to_vec(), self.after(step.before, step.button)].map(|state| self.memory_of(&state)[byte]);
-        self.pays(STEPS)?;
-        self.load(step.start);
-        let mut number = self.memory_of(step.start)[byte];
-        for _ in 0..STEPS {
-            self.press(0);
-            let before = std::mem::replace(&mut number, self.memory()[byte]);
-            if before != number && number.wrapping_sub(before) == is.wrapping_sub(was) {
-                return Some(true);
-            }
-        }
-        Some(false)
     }
 
     fn after(&mut self, state: &[u8], button: u16) -> Vec<u8> {
