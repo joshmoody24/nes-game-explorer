@@ -24,10 +24,6 @@ impl Holding {
         self.0.get(&thing).copied().unwrap_or(0)
     }
 
-    pub fn with(&self, thing: (usize, u8), much: u8) -> Self {
-        Holding(self.0.iter().map(|(&thing, &much)| (thing, much)).chain([(thing, much)]).collect())
-    }
-
     pub fn is_within(&self, other: &Holding) -> bool {
         self.0.iter().all(|(thing, much)| other.0.get(thing) >= Some(much))
     }
@@ -258,6 +254,9 @@ impl Ways {
     }
 
     pub fn find(&mut self, last: &LastSteps, held: &Holding) -> Arc<Far> {
+        if last.is_empty() {
+            return Arc::default();
+        }
         let held = held.only(&self.things);
         if let Some(far) = self.far.get(&(last.clone(), held.clone())) {
             return far.clone();

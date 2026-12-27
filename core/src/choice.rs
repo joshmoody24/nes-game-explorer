@@ -80,7 +80,8 @@ impl Crowd {
         }
     }
 
-    /// Whose holding is a new one goes by the ways of somebody who holds no more, the nearest from this room: by those of others she may seem near and never come through.
+    /// Whose holding is a new one goes by the ways of somebody who holds no more, the nearest from where she is first seen: by those of others she may seem near and
+    /// never come through.
     fn ways_of(&mut self, holding: &Holding, room: u32) -> &Far {
         if !self.ways.contains_key(holding) {
             let weaker = self.ways.iter().filter(|(its, _)| its.is_within(holding)).map(|(_, far)| far);
