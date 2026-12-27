@@ -198,11 +198,15 @@ impl Asking<'_> {
             let has = low.contains(&self.about);
             self.course.rounds += 1;
             self.course.about_low += u32::from(has);
-            if self.player.left_by(state, &low, seed)?.is_empty() {
+            let left = self.player.left_by(state, &low, seed)?;
+            if left.is_empty() {
+                continue;
+            }
+            let untouched = self.player.left_by(state, &[], seed)?;
+            if self.trial.falls != Falls::InSet && without(&left, &untouched).is_empty() {
                 continue;
             }
             self.course.about_won += u32::from(has);
-            let untouched = self.player.left_by(state, &[], seed)?;
             for byte in low {
                 let won = without(&self.player.left_by(state, &[byte], seed)?, &untouched);
                 if won.is_empty() {
