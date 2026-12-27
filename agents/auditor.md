@@ -6,7 +6,7 @@ Read-only: don't edit files, run explorations or anything CPU-heavy, or touch ot
 specific; generic advice is useless.
 
 Read: `FINDINGS.md` (focus on entries since your last audit), `MILESTONES.md`, what scores a run (`core/src/show.rs`,
-`core/src/race.rs`), and the experiment scripts and reports in `/home/josh/metroid-work/` (`scripts/`, `reports/`). Previous audits' recommendations are listed in FINDINGS under "Audit"; check which were acted on.
+`core/src/compare.rs`), and the experiment scripts and reports in `/home/josh/metroid-work/` (`scripts/`, `reports/`). Previous audits' recommendations are listed in FINDINGS under "Audit"; check which were acted on.
 
 Where things go: everything in `~/explorer` (see the README's "Working on it"), nothing loose in the home folder, `~/code` or
 `/tmp`. Once a result is in FINDINGS its data goes, without asking.

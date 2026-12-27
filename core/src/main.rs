@@ -4,14 +4,14 @@ use std::time::Duration;
 
 use anyhow::{ensure, Context, Result};
 use clap::{Args, Parser, Subcommand};
+use explorer_core::compare::{self, Comparison, Counted, Side};
 use explorer_core::console::Console;
 use explorer_core::dice::Dice;
 use explorer_core::game;
 use explorer_core::log::{Id, Packer, Reader, Record};
-use explorer_core::race::{self, Side};
 use explorer_core::run::{self, Limits, Settings, Told};
 use explorer_core::show::{self, Names};
-use explorer_core::{clip, player, pool, starts, translate};
+use explorer_core::{clip, player, pool, starts, translate, verdict};
 use serde_json::json;
 
 const SAVES: usize = 1_000_000;
@@ -69,23 +69,41 @@ enum Does {
         #[arg(required = true)]
         bytes: Vec<usize>,
     },
-    /// Two sides play the same start and seeds at the same time, and what show says of them is laid side by side.
-    Race {
+    /// Two explorers play the same starts with the same dice until it is clear which finds things sooner. tools/compare does it for two commits.
+    Compare {
         rom: PathBuf,
-        /// "name=program options...": an explorer, and what its play is told besides
-        #[arg(long, value_parser = Side::read, num_args = 1, required = true)]
-        side: Vec<Side>,
-        #[arg(long, value_delimiter = ',', default_value = "1,2,3")]
-        seeds: Vec<i64>,
-        /// What both sides' show is told, as show is
+        /// "program options...": the explorer as it was, and what its play is told besides
         #[arg(long)]
-        names: Option<PathBuf>,
-        /// Where the runs' files go
+        old: Side,
+        /// The same of the changed one
         #[arg(long)]
-        folder: PathBuf,
-        /// What both sides' play is told: -- --frames 20000000 --threads 2
-        #[arg(last = true)]
-        told: Vec<String>,
+        new: Side,
+        /// What counts as found, and the stages to play: names/metroid.compare.toml
+        #[arg(long)]
+        counted: PathBuf,
+        /// The folder of the stages' saves
+        #[arg(long)]
+        starts: PathBuf,
+        /// What earlier comparisons of the same two printed: their pairs count too
+        #[arg(long)]
+        known: Option<PathBuf>,
+        /// How many times as fast still counts as the same
+        #[arg(long, default_value_t = 1.25)]
+        within: f64,
+        /// The length of a game. A change that acts only once a run has learnt something (goals) needs long ones
+        #[arg(long, default_value_t = 10_000_000)]
+        frames: u64,
+        /// Ends within so many seconds; games still at play then don't count
+        #[arg(long, default_value_t = 600)]
+        seconds: u64,
+        #[arg(long, default_value_t = 0)]
+        seed: i64,
+    },
+    /// The same rule for a test of your own. It reads a pair of numbers a line, the old side's and the new one's: rates, or anything above 0 where
+    /// twice as much is twice as good. Ask after every pair, stop once it is clear.
+    Verdict {
+        #[arg(long, default_value_t = 1.25)]
+        within: f64,
     },
     /// Turns a game's code into machine code, which plays several times faster, and names the file. Play does it by itself, from its starts.
     Translate {
@@ -228,9 +246,14 @@ fn main() -> Result<()> {
             })?;
             out.flush()?;
         }
-        Does::Race { rom, side, seeds, names, folder, told } => {
-            let sides = side.try_into().ok().context("a race has two sides")?;
-            race::run(&mut std::io::stdout(), &rom, names.as_deref(), &sides, &seeds, &told, &folder)?;
+        Does::Compare { rom, old, new, counted, starts, known, within, frames, seconds, seed } => {
+            let known = known.map(std::fs::read_to_string).transpose()?.unwrap_or_default();
+            let comparison = Comparison { rom: &rom, sides: [old, new], counted: Counted::read(&counted)?, starts: &starts, within, frames };
+            comparison.play(&mut std::io::stdout(), compare::pairs(&known)?, seed, Duration::from_secs(seconds))?;
+        }
+        Does::Verdict { within } => {
+            let range = verdict::range(&verdict::differences(&std::io::read_to_string(std::io::stdin())?)?, verdict::MISSES);
+            println!("{}: {range}", verdict::answer(&range, within));
         }
         Does::Translate { known, later } => {
             let made = known.made(&known.moments(later.as_deref())?)?;

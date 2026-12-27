@@ -1,4 +1,4 @@
-# Metroid's words for people, which only `explorer show --names` and `explorer race --names` read: nothing that plays can open this file.
+# Metroid's words for people, which only `explorer show --names` reads: nothing that plays can open this file.
 # A byte counts as the console keeps memory: its own $0000-$07FF, then the cartridge's $6000-$7FFF from 0x800 on.
 
 # What a save has.
