@@ -341,7 +341,7 @@ mod tests {
         world.archive.offer(Id(6), better);
         assert!(world.archive.find(Id(3)).is_none());
         assert_eq!(turns(&world, &mut choice), 0.0, "she is gone, and who is next nearest goes");
-        assert!(choice.toward[0].crowds.iter().any(|crowd| !crowd.front.is_empty()));
+        assert_eq!(fronts(&choice), [[1, 2]]);
     }
 
     /// As a save that a try toward the goal left next door, of like holdings as the first.
