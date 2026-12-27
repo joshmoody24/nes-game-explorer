@@ -353,6 +353,7 @@ mod tests {
         let records = [
             Record::Began(Began { format: FORMAT, rom: "rom".into(), settings: "settings".into(), from: Some("from".into()), clocks: vec![15, 16], first: vec![17, 18] }),
             save(Place::Beaten, None),
+            save(Place::Lost, None),
             save(Place::Scroll { room: [19, 20], cell: [21, 22], health: Some((23, 24)) }, Some(Id(25))),
             Record::Tried(Tried {
                 start: Id(26), frames: 27, acquired: vec![(32, 33)], in_play: vec![34],
@@ -361,7 +362,7 @@ mod tests {
             Record::Hoard { hoard: Hoard((40..).zip(kinds).map(|(byte, kind)| Entry { byte, mask: 44, kind }).collect()), held: Some(vec![vec![45, 46]]), evidence },
             Record::Dreamt(vec![Dream { room: [47, 48], played: 49, found: vec![Found { byte: 50, marks: vec![(51, 52, 53)], wins: 54, tries: 55 }], frames: 56 }]),
         ];
-        assert_eq!(sum(&postcard::to_stdvec(&records).unwrap()), 764938301, "records changed, so files from before can't be read: raise FORMAT, and then put this number here");
+        assert_eq!(sum(&postcard::to_stdvec(&records).unwrap()), 4259155004, "records changed, so files from before can't be read: raise FORMAT, and then put this number here");
     }
 
     #[test]

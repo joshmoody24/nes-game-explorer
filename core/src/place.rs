@@ -14,6 +14,8 @@ pub const SCREEN: Point = [256, 240]; // px of one name table, and of a room
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Place {
     Beaten,
+    /// Nobody can say, since the game waited. Never kept, but what she holds there tells what lasts: a game over undoes what no item is
+    Lost,
     /// health: in a boss's room, the byte that holds his and how much is left
     Scroll { room: Point, cell: Point, health: Option<(usize, u8)> },
 }
@@ -21,14 +23,14 @@ pub enum Place {
 impl Place {
     pub fn room(&self) -> Option<Point> {
         match self {
-            Place::Beaten => None,
+            Place::Beaten | Place::Lost => None,
             Place::Scroll { room, .. } => Some(*room),
         }
     }
 
     pub fn without_health(self) -> Self {
         match self {
-            Place::Beaten => self,
+            Place::Beaten | Place::Lost => self,
             Place::Scroll { room, cell, .. } => Place::Scroll { room, cell, health: None },
         }
     }
@@ -88,13 +90,17 @@ impl<'a> Camera<'a> {
         self.settling = u32::MAX;
     }
 
+    pub fn is_lost(&self) -> bool {
+        self.settling == u32::MAX
+    }
+
     pub fn step(&mut self, console: &Console, state: &[u8]) {
         self.scrolled_to(console.scroll(state));
     }
 
     fn scrolled_to(&mut self, scroll: Point) {
         let jumped = (0..2).map(|k| (short_way(scroll[k] - self.scroll[k], 2 * SCREEN[k]).abs(), SCREEN[k])).any(|(moved, turned)| moved > self.where_.cut && moved != turned);
-        self.settling = if jumped { self.settling.max(self.where_.settle_steps) } else { self.settling.saturating_sub(1) };
+        self.settling = if self.is_lost() { u32::MAX } else if jumped { self.settling.max(self.where_.settle_steps) } else { self.settling.saturating_sub(1) };
         // From where it last stood, so that what a redraw scrolls through on its way counts for nothing; within a screen the scroll is always right.
         let [position, from] = self.stood;
         self.position = [0, 1].map(|k| position[k] + short_way(scroll[k] - from[k], SCREEN[k]));

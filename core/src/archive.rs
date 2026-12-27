@@ -35,7 +35,7 @@ impl Save {
     fn boss(&self) -> Option<(usize, u8)> {
         match self.place {
             Place::Scroll { health, .. } => health,
-            Place::Beaten => None,
+            Place::Beaten | Place::Lost => None,
         }
     }
 }
