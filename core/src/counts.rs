@@ -298,7 +298,8 @@ pub fn candidates(tally: &Tally, pickups: &Pickups, bosses: &[Boss], proven: &BT
 pub fn learned(tally: &Tally, pickups: &Pickups, bosses: &[Boss], proven: &BTreeSet<u32>, junk: &BTreeSet<u32>) -> Hoard {
     let (sure, unsure) = items(tally, pickups, bosses, proven);
     let preferred = &(&sure | &unsure) | &pickups.vouched(tally);
-    let supplies = &(&(&(&tally.movers(&preferred, junk) | &pickups.vouched(tally)) - junk) - &sure) - &unsure;
+    // What is proven stays, whatever its changes look like later: a great gift now and then doesn't make it less of a supply.
+    let supplies = &(&(&(&(&tally.movers(&preferred, junk) | &pickups.vouched(tally)) | proven) - junk) - &sure) - &unsure;
     let supply = |&byte: &u32| Entry { byte, mask: 255, kind: if proven.contains(&byte) { Kind::Proven } else { Kind::Supply } };
     let mut entries = [listed(tally, &sure, Kind::Item), listed(tally, &unsure, Kind::Unsure), supplies.iter().map(supply).collect()].concat();
     entries.sort_by_key(|entry| (entry.byte, entry.mask));
@@ -335,6 +336,15 @@ mod tests {
         assert_eq!((kinds(&fell, vec![BY_KRAID], &[]), kinds(&fell, Vec::new(), &[])), (BTreeSet::from([Kind::Item]), BTreeSet::new()));
         assert!(kinds(&fell, vec![(0, 1, 0)], &[]).is_empty(), "a death that clears a bit leaves nothing to hold");
         assert!(kinds(&count(100, 1, 0), vec![BY_KRAID], &[]).is_empty(), "what goes back to how the game began isn't kept");
+    }
+
+    #[test]
+    fn a_proven_supply_stays_though_it_is_given_in_heaps() {
+        let mut tally = Tally::new(vec![0]);
+        (0..300).for_each(|step| tally.count(&[75 - (step % 75) as u8], &[74 - (step % 75) as u8], Some([step % 2, 0])));
+        (0..30).for_each(|step| tally.count(&[0], &[75], Some([step % 2, 0])));
+        assert!(!kinds(&tally, Vec::new(), &[]).contains(&Kind::Supply), "one that nobody proved goes");
+        assert_eq!(kinds(&tally, Vec::new(), &[0]), BTreeSet::from([Kind::Proven]));
     }
 
     #[test]
