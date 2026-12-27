@@ -116,7 +116,7 @@ pub enum Draw { BySet, Evenly, Either, InTurn, Door }
 pub enum Lend { Today, Lent, Coin }
 /// Trial: which bytes only fall: judged within each set, within one try, over all tries, or falling in more tries than rising.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Falls { InSet, InTry, InAll, InMore }
+pub enum Falls { InSet, InTry, InAll, InMore, InAllSet }
 /// A bit somebody holds (bits, bits), or an amount (255, most)
 pub type Thing = (usize, u8, u8);
 
@@ -134,7 +134,7 @@ pub struct Trial<'a> {
 
 /// Trial: what came of the draws.
 #[derive(Clone, Debug, Default, Serialize)]
-pub struct Course { pub falling: usize, pub about_falls: bool, pub draws: u32, pub not_in: u32, pub walked: u64, pub about_low: u32, pub about_won: u32, pub asked_for_sure: u32, pub named_at: Option<u64>, pub rounds: u32 }
+pub struct Course { pub falling: usize, pub about_falls: bool, pub draws: u32, pub not_in: u32, pub walked: u64, pub about_low: u32, pub about_won: u32, pub asked_for_sure: u32, pub named_at: Option<u64>, pub rounds: u32, pub rises: Vec<(u8, u8)> }
 
 pub fn ask(console: &mut Console, rules: &Rules, learned: Learned, asked: &Asked, frames: u64, seed: i64) -> Dream {
     let trial = Trial { draw: Draw::BySet, lend: Lend::Today, falls: Falls::InSet, things: &[], back: &[], before: &[], of: &[] };
@@ -145,13 +145,14 @@ pub fn ask(console: &mut Console, rules: &Rules, learned: Learned, asked: &Asked
 pub fn ask_as(console: &mut Console, rules: &Rules, learned: Learned, asked: &Asked, frames: u64, seed: i64, trial: Trial, about: usize) -> (Dream, Course) {
     let mut still: Vec<u8> = learned.known.differed.iter().map(|differed| !differed).collect();
     learned.lasting.iter().for_each(|&byte| still[byte] = 255);
-    let player = Player { console, rules, still, frames: 0, most: frames };
+    let player = Player { console, rules, still, frames: 0, most: frames, from_zero: trial.falls == Falls::InAllSet, rises: BTreeSet::new() };
     let groups = by_winnings(player.console, learned.lasting, &asked.states);
     let mut asking = Asking { player, dice: Dice::new(&[seed, asked.room[0], asked.room[1]]), most: learned.most, states: &asked.states, room: asked.room, groups, trial, turn: Vec::new(), about, course: Course::default() };
     let mut named = BTreeMap::new();
     if !asked.states.is_empty() {
         asking.judge(&mut named);
     }
+    asking.course.rises = asking.player.rises.iter().copied().collect();
     (Dream { room: asked.room, played: asked.played, found: named.into_values().collect(), frames: asking.player.frames }, asking.course)
 }
 
@@ -238,7 +239,7 @@ impl Asking<'_> {
             }
         }
         let only_falls = |&(fell, rose, alone): &(u32, u32, bool)| match falls {
-            Falls::InSet | Falls::InAll => fell > 0 && rose == 0,
+            Falls::InSet | Falls::InAll | Falls::InAllSet => fell > 0 && rose == 0,
             Falls::InTry => alone,
             Falls::InMore => fell > rose,
         };
@@ -350,6 +351,8 @@ struct Player<'a> {
     still: Vec<u8>,
     frames: u64,
     most: u64,
+    from_zero: bool,
+    rises: BTreeSet<(u8, u8)>,
 }
 
 impl Player<'_> {
@@ -452,7 +455,8 @@ impl Player<'_> {
             if stays {
                 for (byte, (was, is)) in before.iter().zip(&memory).enumerate() {
                     fell[byte] |= is < was && *was > 1; // so that 1 is low for it
-                    rose[byte] |= is > was;
+                    rose[byte] |= is > was && !(self.from_zero && *was == 0);
+                    if byte == 1035 && is > was { self.rises.insert((*was, *is)); }
                 }
             }
             before = memory;
