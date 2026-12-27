@@ -93,7 +93,7 @@ enum Does {
         /// The length of a game. A change that acts only once a run has learnt something (goals) needs long ones
         #[arg(long, default_value_t = 10_000_000)]
         frames: u64,
-        /// Not begun: pairs that may not end within so many minutes
+        /// Ends within so many minutes; games still at play then don't count
         #[arg(long, default_value_t = 10.0)]
         minutes: f64,
         #[arg(long, default_value_t = 0)]

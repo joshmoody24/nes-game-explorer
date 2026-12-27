@@ -48,6 +48,10 @@ queue() { # a command where the queue's code is
   local line; line="cd ~/explorer/queue/code && $(printf '%q ' "$@")"
   if [ "$(hostname)" = unit ]; then bash -c "$line"; else ssh unit "$line"; fi
 }
+# A job's log stays on the machine that played it, and `tools/job log` reads only its own.
+READ_LOG='import json, os, subprocess, sys
+machines = json.load(open(os.path.expanduser("~/explorer/queue/machines.json")))
+subprocess.run([*machines[sys.argv[1]].get("reach", []), "cat", sys.argv[2]], check=True, stdin=subprocess.DEVNULL)'
 home=$(queue printenv HOME)/explorer
 kept=$home/compared/$(cat "$counted" - <<< "$old | $new | $frames" | git hash-object --stdin | cut -c1-16)
 queue bash -c "mkdir -p $kept && echo '$old | $new | $frames' > $kept/sides && touch $kept/pairs"
@@ -57,11 +61,14 @@ for ((job = 0; job < (minutes + JOB_MINUTES - 1) / JOB_MINUTES; job++)); do
   id=$(queue tools/job add --who compare "${on[@]}" --cores 8 --memory 8G --minutes "$JOB_MINUTES" --write-gb 0.5 --why "pairs until it is clear" --commit "$judge" \
     --files "$kept/pairs" --files "$home/starts/compare" -- tools/compare --job "$kept/pairs" "$home/starts/compare" "$within" "$seed" "$frames" "$old" "$new")
   echo "job $id" >&2
-  queue tools/job wait "$id" > /dev/null || { queue tools/job log "$id" | tail -20 >&2; exit 1; }
-  printed=$(queue tools/job log "$id")
+  ended=0; told=$(queue tools/job wait "$id") || ended=$?
+  where=${told##*log and out/: } # machine:folder
+  printed=$(queue python3 -c "$READ_LOG" "${where%%:*}" "${where#*:}/log")
+  [ $ended = 0 ] || { tail -20 <<< "$printed" >&2; exit 1; }
   grep '^pair ' <<< "$printed" | queue tee -a "$kept/pairs" > /dev/null || true
   sed -n '/^How soon/,$p' <<< "$printed" >&2
   last=$(tail -1 <<< "$printed")
+  [[ $printed == *"How soon"* ]] || { echo "job $id told nothing" >&2; exit 1; }
   [[ $last == *"TOO CLOSE"* ]] || break # a stage is still open
 done
 echo "$last"

@@ -118,7 +118,8 @@ impl Comparison<'_> {
                 break;
             }
             let playing = Instant::now();
-            for pair in self.games(&next)? {
+            let Some(pairs) = self.games(&next, began + time)? else { break };
+            for pair in pairs {
                 writeln!(out, "{pair}")?;
                 known.push(pair);
             }
@@ -157,7 +158,8 @@ impl Comparison<'_> {
         (0..AT_ONCE).map_while(one).collect()
     }
 
-    fn games(&self, of: &[(usize, i64)]) -> Result<Vec<Pair>> {
+    /// None: they didn't end in time.
+    fn games(&self, of: &[(usize, i64)], until: Instant) -> Result<Option<Vec<Pair>>> {
         let folder = tempfile::tempdir()?;
         let file = |pair: usize, side: usize| folder.path().join(format!("{pair}-{side}.run"));
         let begin = |pair: usize, side: usize| -> Result<Playing> {
@@ -182,6 +184,9 @@ impl Comparison<'_> {
         }
         let mut seconds = vec![[0.0; 2]; of.len()];
         while !playing.is_empty() {
+            if Instant::now() > until {
+                return Ok(None);
+            }
             let mut still = Vec::new();
             for (pair, side, mut game) in playing {
                 match game.0.try_wait()? {
@@ -210,7 +215,7 @@ impl Comparison<'_> {
                 clock: (old / new).ln(),
             })
         };
-        of.iter().zip(&seconds).enumerate().map(shown).collect()
+        of.iter().zip(&seconds).enumerate().map(shown).collect::<Result<_>>().map(Some)
     }
 
     /// The frames at which a run came to each thing its beginning didn't have, earliest first. Each side reads its own files: another build may write them

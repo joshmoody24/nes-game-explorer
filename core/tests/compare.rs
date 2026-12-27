@@ -80,6 +80,10 @@ fn it_plays_until_it_is_clear_goes_on_from_known_pairs_and_ends_with_a_side_that
     assert_eq!(answers.unwrap(), [Answer::TooClose; 2]);
     assert!(out.contains("; not more than ") && out.lines().last().unwrap().starts_with("TOO CLOSE: "), "{out}");
 
+    let endless = side(folder, "endless", "exec sleep 300", "true");
+    let (answers, out) = play([fast.clone(), endless], "", 0.01);
+    assert_eq!((answers.unwrap(), pairs(&out).unwrap().len()), (vec![Answer::TooClose; 2], 0), "stopped in time, and nothing made up");
+
     for failing in [0, 1] {
         let playing = folder.join("playing");
         let _ = std::fs::remove_file(&playing);
