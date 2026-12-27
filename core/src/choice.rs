@@ -226,13 +226,15 @@ impl Choice {
         let is_due = self.finding.is_none() && (world.tries * 100 >= self.toward_at * 101 || sure != self.sure);
         let began = Instant::now();
         if is_due {
-            let world = world.for_who_goes();
             (self.toward_at, self.sure) = (world.tries, sure.clone());
-            self.finding = Some(std::thread::spawn(move || {
-                let going = going(&world, &weights(&world.archive));
-                let lost = going.iter().map(|going| (going.end, going.lost)).collect();
-                (world.archive.newest(), lost, going.into_iter().map(Toward::of).filter(|toward| !toward.crowds.is_empty()).collect())
-            }));
+            self.finding = (!sure.is_empty()).then(|| {
+                let world = world.for_who_goes();
+                std::thread::spawn(move || {
+                    let going = going(&world, &weights(&world.archive));
+                    let lost = going.iter().map(|going| (going.end, going.lost)).collect();
+                    (world.archive.newest(), lost, going.into_iter().map(Toward::of).filter(|toward| !toward.crowds.is_empty()).collect())
+                })
+            });
         }
         let answer = self.finding.take_if(|finding| self.threads == 1 || finding.is_finished());
         let has_waited = is_due || answer.is_some();
@@ -750,6 +752,27 @@ mod tests {
         goals(&world, &mut choice);
         found(&choice);
         assert_eq!(goals(&world, &mut choice), 0);
+    }
+
+    #[test]
+    fn nobody_is_looked_for_while_there_is_nowhere_to_go_and_at_once_when_there_is() {
+        let (mut world, mut choice) = (world(true), Choice::new(2));
+        let ends = std::mem::take(&mut world.ends);
+        for tries in [0, 1000] {
+            world.tries = tries;
+            choice.new_round(&world);
+            assert!(choice.finding.is_none());
+        }
+        for _ in 0..2 {
+            world.ends = ends.clone();
+            choice.new_round(&world);
+            assert!(choice.finding.is_some(), "nobody tried since");
+            while choice.finding.is_some() { choice.new_round(&world); }
+            assert_eq!(choice.toward.len(), 1);
+            world.ends.clear();
+            choice.new_round(&world);
+            assert!(choice.finding.is_none() && choice.toward.is_empty());
+        }
     }
 
     #[test]
