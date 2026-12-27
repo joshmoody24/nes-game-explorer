@@ -82,7 +82,7 @@ impl Crowd {
     }
 
     fn pick(&self, end: Point, dice: &mut Dice) -> (Aim, Goer) {
-        let goer = if !self.front.is_empty() && dice.chance(0.5) { self.front.pick(dice) } else { self.saves.pick(dice) };
+        let goer = if dice.chance(0.5) { self.front.pick(dice) } else { self.saves.pick(dice) };
         (Aim { end, lacks: self.lacks.iter().copied().collect(), fetches: !self.lacks.is_empty(), price: goer.price, beyond: goer.price.saturating_sub(self.least) }, goer)
     }
 }
@@ -127,12 +127,13 @@ impl Toward {
 
     /// A save that is gone.
     fn forget(&mut self, id: Id, archive: &Archive) {
-        for crowd in self.crowds.iter_mut().filter(|crowd| !crowd.front.is_empty()) {
+        for crowd in &mut self.crowds {
             crowd.front.leave(id);
             if crowd.front.is_empty() {
                 crowd.front = Front::of(crowd.saves.those.iter().filter(|goer| archive.find(goer.id).is_some()));
             }
         }
+        self.crowds.retain(|crowd| !crowd.front.is_empty());
         self.next_door.values_mut().for_each(|front| front.leave(id));
         self.next_door.retain(|_, front| !front.is_empty());
     }
@@ -200,11 +201,12 @@ impl Choice {
     /// And what for, if toward a goal.
     pub fn pick(&mut self, world: &World, dice: &mut Dice) -> (Id, Option<Aim>) {
         let archive = &world.archive;
+        let is_for_a_goal = !self.toward.is_empty() && dice.chance(TOWARD_GOALS);
         loop {
             if self.weighed_at.is_none_or(|at| (world.made - at + self.gone) * NEWS > self.crowd.those.len() as u64) {
                 self.weigh(world);
             }
-            let (id, tries, aim) = if !self.toward.is_empty() && dice.chance(TOWARD_GOALS) {
+            let (id, tries, aim) = if is_for_a_goal && !self.toward.is_empty() {
                 let (aim, goer) = self.toward[dice.below(self.toward.len() as u64) as usize].pick(dice);
                 (goer.id, goer.tries, Some(aim))
             } else {
@@ -514,6 +516,27 @@ mod tests {
         let before = turns(&world);
         (0..99).for_each(|_| world.archive.tried(Id(2), None, 1));
         assert!((0.05..0.2).contains(&(turns(&world) / before)), "a tenth as often, by the root of a hundred");
+    }
+
+    #[test]
+    fn goals_have_their_half_however_often_the_few_who_go_were_tried() {
+        let (mut world, mut dice) = (world(true), Dice::new(&[1]));
+        (3..203).for_each(|id| { world.archive.offer(Id(id), Save { place: Place::Scroll { room: [0, 0], cell: [id as i64, 0], health: None }, ..next_door(&world, id, [0, 0, 0]) }); });
+        let mut choice = choice(&world);
+        let toward = (0..4000).filter(|_| { let (id, aim) = choice.pick(&world, &mut dice); world.archive.tried(id, None, 1); aim.is_some() }).count();
+        assert!((1900..2100).contains(&toward), "{toward}");
+    }
+
+    #[test]
+    fn free_play_has_every_turn_once_all_who_go_are_gone() {
+        let (mut world, mut dice) = (world(true), Dice::new(&[1]));
+        let mut choice = choice(&world);
+        let other = Save { place: Place::Scroll { room: [5, 0], cell: [0, 0], health: None }, ..world.archive.get(Id(1)).unwrap().clone() };
+        world.archive = Archive::new(100);
+        world.archive.offer(Id(5), other);
+        world.made = 9;
+        assert!((0..99).map(|_| choice.pick(&world, &mut dice)).all(|(id, aim)| id == Id(5) && aim.is_none()));
+        assert!(choice.toward.is_empty());
     }
 
     /// 200 saves of like weight, each at a place of its own.
