@@ -203,6 +203,11 @@ impl Choice {
         self.find_who_goes(world);
     }
 
+    /// From here on as who begins with this world does: who goes is due, whenever it was asked last. Until that is found the last answer goes on.
+    pub fn begin_anew(&mut self) {
+        self.toward_at = 0;
+    }
+
     /// One hundredth more tries hardly change it. Many threads play on by the last answer; one alone waits, so that it plays the same by the same dice.
     fn find_who_goes(&mut self, world: &World) {
         let sure: Vec<Point> = sure_ends(world).map(|(end, _)| end).collect();
@@ -698,6 +703,23 @@ mod tests {
         goals(&world, &mut choice);
         found(&choice);
         assert_eq!(goals(&world, &mut choice), 0);
+    }
+
+    #[test]
+    fn a_choice_begun_anew_keeps_who_goes_until_that_is_found_again() {
+        for threads in [1, 2] {
+            let (mut world, mut choice, mut dice) = (world(true), choice(&world(true)), Dice::new(&[1]));
+            choice.threads = threads;
+            world.tries = 1000;
+            choice.new_round(&world);
+            while choice.finding.is_some() { choice.new_round(&world); }
+            choice.begin_anew();
+            choice.new_round(&world);
+            assert_eq!(choice.finding.is_some(), threads == 2, "asked again, though nobody tried since; one alone has waited");
+            world.archive.lose(&[Id(1)]);
+            let goers: Vec<(Id, bool)> = (0..99).map(|_| choice.pick(&world, &mut dice)).map(|(id, aim)| (id, aim.is_some())).collect();
+            assert!(goers.contains(&(Id(2), true)) && !goers.iter().any(|(id, _)| *id == Id(1)), "who is gone since goes no more");
+        }
     }
 
     #[test]
