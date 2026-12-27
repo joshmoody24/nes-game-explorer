@@ -84,11 +84,6 @@ impl Hoard {
         [told(Kind::Item), proven, proven + told(Kind::Supply), told(Kind::Unsure)]
     }
 
-    /// How much is held of each proven supply.
-    pub fn levels(&self, held: &[u8]) -> Vec<u8> {
-        self.of(Kind::Proven).map(|k| level(held[k])).collect()
-    }
-
     pub fn has_every_item_of(&self, mine: &[u8], its: &[u8]) -> bool {
         self.of(Kind::Item).all(|k| mine[k] >= its[k])
     }
@@ -395,11 +390,7 @@ mod tests {
     }
 
     #[test]
-    fn levels_double_and_are_of_proven_supplies_alone() {
-        let entry = |(byte, kind)| Entry { byte, mask: 255, kind };
-        let hoard = Hoard((0..).zip([Kind::Item, Kind::Proven, Kind::Supply, Kind::Proven]).map(entry).collect());
-        for (held, level) in [(0, 0), (1, 1), (2, 2), (3, 2), (4, 3), (127, 7), (128, 8), (255, 8)] {
-            assert_eq!(hoard.levels(&[9, held, 9, 1]), [level, 1]);
-        }
+    fn levels_double() {
+        assert_eq!([0, 1, 2, 3, 4, 127, 128, 255].map(level), [0, 1, 2, 2, 3, 7, 8, 8]);
     }
 }

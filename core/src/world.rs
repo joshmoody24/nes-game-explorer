@@ -10,7 +10,7 @@ use crate::archive::{Archive, Entrance, Save};
 use crate::counts::{learned, sure_entries, Entry, Held, Hoard, Pickups, Tally};
 use crate::dreams::{bosses, Boss, Dream, Known};
 use crate::goals::{self, Ends};
-use crate::lend::{Lending, Thing};
+use crate::lend::{End, Lending, Thing};
 use crate::lines::{Id, Lines};
 use crate::packed::{in_order, Packed};
 use crate::place::{Place, Point};
@@ -384,8 +384,15 @@ impl World {
         let World { archive, bosses, ends, roads, gained, rooms, frames, dreamt, tries, .. } = self;
         let asked: BTreeSet<Point> = goals::sure_ends(self).flat_map(|(_, dreamt)| dreamt.rooms()).copied().collect();
         let lendings = self.lendings.iter().filter(|lending| asked.contains(&lending.room)).cloned().collect();
+        let dreams = self.dreams.iter().filter(|dream| asked.contains(&dream.room)).cloned().collect();
         let (archive, bosses, ends, roads) = (archive.clone(), bosses.clone(), ends.clone(), roads.clone());
-        World { archive, bosses, ends, roads, gained: gained.clone(), rooms: rooms.clone(), lendings, frames: *frames, dreamt: *dreamt, tries: *tries, ..World::new(Vec::new(), &[], 0) }
+        World { archive, bosses, ends, roads, gained: gained.clone(), rooms: rooms.clone(), lendings, dreams, frames: *frames, dreamt: *dreamt, tries: *tries, ..World::new(Vec::new(), &[], 0) }
+    }
+
+    /// Of each asking there that lent things, its frames and the ends it came to.
+    pub fn lent_in(&self, room: Point) -> impl Iterator<Item = (u64, &[End])> {
+        let both = self.dreams.iter().filter(|dream| dream.both).map(|dream| (dream.room, dream.frames, &dream.ends[..]));
+        self.lendings.iter().map(|lending| (lending.room, lending.frames, &lending.ends[..])).chain(both).filter(move |(asked, ..)| *asked == room).map(|(_, frames, ends)| (frames, ends))
     }
 
     /// The rooms where it is won, and how much of it was: where kept saves gained it, and none yet in the room of a boss who dies of it only in dreams.

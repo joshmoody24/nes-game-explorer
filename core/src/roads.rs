@@ -16,8 +16,16 @@ impl Holding {
         Holding(held.into_iter().filter(|&(_, much)| much > 0).collect())
     }
 
-    fn only(&self, things: &BTreeSet<(usize, u8)>) -> Self {
+    pub fn only(&self, things: &BTreeSet<(usize, u8)>) -> Self {
         Holding(self.0.iter().filter(|(thing, _)| things.contains(thing)).map(|(&thing, &much)| (thing, much)).collect())
+    }
+
+    pub fn much(&self, thing: (usize, u8)) -> u8 {
+        self.0.get(&thing).copied().unwrap_or(0)
+    }
+
+    pub fn with(&self, thing: (usize, u8), much: u8) -> Self {
+        Holding(self.0.iter().map(|(&thing, &much)| (thing, much)).chain([(thing, much)]).collect())
     }
 
     pub fn is_within(&self, other: &Holding) -> bool {
@@ -413,5 +421,15 @@ mod tests {
         goes(&mut roads, 0, &with(5), [boss]);
         assert_eq!(roads.won_from(boss).collect::<Vec<_>>(), [0]);
         assert_eq!([1, 5].map(|missiles| roads.tries_to(&last, &with(missiles))[&0]), [110, 35]);
+    }
+
+    #[test]
+    fn who_holds_what_dreams_came_with_begins_at_what_it_cost_them_and_pays_for_her_own_vain_tries() {
+        let mut all = roads(&[(0, 1, &[], 5000)]);
+        let price = |roads: &Roads, missiles, dreamt| roads.tries_to(&LastSteps::from([((0, None), dreamt)]), &with(missiles))[&0];
+        assert_eq!([price(&all, 5, None), price(&all, 5, Some(70)), price(&all, 5, Some(9000))], [5000, 70, 5000], "dreams make nothing dearer");
+        assert_eq!(price(&all, 1, None), 10_000);
+        (0..30).for_each(|_| goes(&mut all, 0, &with(5), []));
+        assert_eq!([price(&all, 5, Some(70)), price(&all, 9, Some(70))], [100, 70], "more may be enough");
     }
 }
