@@ -8,22 +8,23 @@ use std::process::{Child, Command, Stdio};
 use anyhow::{ensure, Context, Result};
 
 use crate::console::{Console, FRAMES_A_SECOND, PICTURE_WIDTH, SAMPLES_A_SECOND};
-use crate::log::{Id, Packer, Reader};
+use crate::file::Stored;
+use crate::lines::Id;
+use crate::packed::Packer;
 use crate::play::{Rules, FRAMES_PER_STEP};
 
 const LARGER: usize = 3; // times the console's own picture
 
-/// first: the game's first moment of play. Refuses a replay that ends anywhere but in the save.
-pub fn film(log: &Reader, console: &mut Console, rules: &Rules, first: &[u8], save: Id, seconds: f64, video: &Path) -> Result<()> {
-    let presses = log.presses(save)?;
+/// save: a living one, or one on the way to one. Refuses a replay that ends anywhere but in a living save.
+pub fn film(stored: &Stored, console: &mut Console, rules: &Rules, save: Id, seconds: f64, video: &Path) -> Result<()> {
+    let (lines, first) = (&stored.world.lines, &stored.began.first);
+    let (root, presses) = lines.way(save)?;
     let filmed = ((seconds * FRAMES_A_SECOND) as usize / FRAMES_PER_STEP as usize).min(presses.len());
     let (before, last) = presses.split_at(presses.len() - filmed);
-    let mut root = log.save(save)?;
-    while root.parent != Id(0) {
-        root = log.save(root.parent)?;
-    }
     // A run can begin from a save nobody knows the way to: then the clip begins there.
-    let begin = if root.presses.is_empty() { Packer::new(first)?.unpack(log, &root.state)? } else { first.to_vec() };
+    let begun = lines.begun(root).context("a line that begins nowhere")?;
+    let mut packer = Packer::new(first)?;
+    let begin = if lines.leg(root)?.presses.is_empty() { packer.unpack(begun)? } else { first.clone() };
     console.load(&begin)?;
     before.iter().for_each(|&press| console.hold(rules.presses[usize::from(press)], FRAMES_PER_STEP));
     let folder = tempfile::tempdir_in("/dev/shm")?;
@@ -39,7 +40,8 @@ pub fn film(log: &Reader, console: &mut Console, rules: &Rules, first: &[u8], sa
             encoder.iter_mut().try_for_each(|encoder| Ok(encoder.stdin.as_mut().context("ffmpeg takes nothing")?.write_all(picture)?))
         })?;
     }
-    ensure!(console.now()? == Packer::new(first)?.unpack(log, &log.save(save)?.state)?, "the buttons of save {} led somewhere else", save.0);
+    let came_to = packer.pack(&console.now()?)?.sum();
+    ensure!(stored.sum(save).is_none_or(|sum| sum == came_to), "the buttons of save {} led somewhere else", save.0);
     heard.flush()?;
     let done = encoder.context("no picture was drawn")?.wait_with_output()?.status;
     ensure!(done.success(), "ffmpeg ended with {done}");

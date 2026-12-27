@@ -1,0 +1,214 @@
+//! A run's file: what the run knew when it was last written, and what she pressed to each living save. It holds no states but those the run began from:
+//! the others are played again. It is written whole, beside the old one and then in its place, so a kill leaves one or the other.
+#![forbid(unsafe_code)]
+use std::fs::File;
+use std::io::{BufWriter, Read, Write};
+use std::os::unix::fs::MetadataExt;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use anyhow::{ensure, Context, Result};
+use rustc_hash::FxHashMap;
+use serde::{Deserialize, Serialize};
+
+use crate::lines::Id;
+use crate::play::Rules;
+use crate::pool::Pool;
+use crate::world::World;
+
+/// Raised with every change to what a file holds or means (a test below holds what it holds): a program goes on only with files it would have written.
+pub const FORMAT: u32 = 14;
+
+const LEVEL: i32 = 3; // of zstd
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Began {
+    pub rom: String,
+    /// run::Settings as JSON
+    pub settings: String,
+    /// The digest of the file of starts it began from
+    pub from: Option<String>,
+    /// The state where play begins (Packer)
+    pub first: Vec<u8>,
+}
+
+/// A run as its file has it.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Stored {
+    pub began: Began,
+    /// Its saves have no states yet: played gives them
+    pub world: World,
+    /// Of each state that played must come to
+    sums: FxHashMap<Id, u32>,
+}
+
+impl Stored {
+    pub fn read(path: &Path) -> Result<Self> {
+        Self::of(File::open(path).with_context(|| format!("{}", path.display()))?).with_context(|| format!("{}", path.display()))
+    }
+
+    fn of(mut file: File) -> Result<Self> {
+        let mut format = [0; 4];
+        file.read_exact(&mut format).context("no run can be read from the file")?;
+        let format = u32::from_le_bytes(format);
+        ensure!(
+            format == FORMAT,
+            "the file's format is {format} and this program's is {FORMAT}; go on with the program that began it, or one whose core/src/file.rs has \
+            the file's FORMAT (some other number: from before Dec 27, 2026, when a run was a log)"
+        );
+        let mut bytes = Vec::new();
+        zstd::Decoder::new(file)?.read_to_end(&mut bytes).context("the file is damaged")?;
+        let (stored, left) = postcard::take_from_bytes(&bytes)?;
+        ensure!(left.is_empty(), "the file holds more than this program knows of: another program wrote it");
+        Ok(stored)
+    }
+
+    /// The world as it was, its saves' states played again from their buttons and held to what they were.
+    pub fn played(self, pool: &Pool, rules: &Arc<Rules>) -> Result<World> {
+        let Stored { mut world, sums, .. } = self;
+        let lines = Arc::new(std::mem::take(&mut world.lines));
+        let states = lines.states(pool, rules, sums.keys().copied().collect())?;
+        let other: Vec<u64> = sums.iter().filter(|(id, &sum)| states[id].sum() != sum).map(|(id, _)| id.0).collect();
+        ensure!(other.is_empty(), "the buttons of {} saves of {} led somewhere else, save {}'s among them: is it this core and game?", other.len(), sums.len(), other[0]);
+        world.lines = Arc::into_inner(lines).expect("what the threads were given is free once they told");
+        world.give_states(&states)?;
+        Ok(world)
+    }
+
+    /// The sum of a living save's state.
+    pub fn sum(&self, id: Id) -> Option<u32> {
+        self.sums.get(&id).copied()
+    }
+}
+
+/// Returns the file's size.
+fn write(file: &File, began: &Began, world: &World) -> Result<u64> {
+    let sums: FxHashMap<Id, u32> = world.states().map(|(id, state)| (id, state.sum())).collect();
+    let mut packed = zstd::Encoder::new(file, LEVEL)?;
+    packed.get_mut().write_all(&FORMAT.to_le_bytes())?;
+    packed.include_checksum(true)?;
+    let packed = postcard::to_io(&(began, world, sums), BufWriter::with_capacity(1 << 17, packed))?;
+    packed.into_inner().map_err(|error| error.into_error())?.finish()?.sync_all()?;
+    Ok(file.metadata()?.len())
+}
+
+/// Writes a new run's file, unless one is there already.
+pub fn begin(path: &Path, began: &Began, world: &World) -> Result<()> {
+    let folder = path.parent().filter(|folder| *folder != Path::new("")).unwrap_or(Path::new("."));
+    let file = tempfile::NamedTempFile::new_in(folder)?;
+    write(file.as_file(), began, world)?;
+    file.persist_noclobber(path).with_context(|| format!("{} is there already", path.display()))?;
+    Ok(())
+}
+
+/// A run's file while a program plays the run: no other can.
+pub struct Held {
+    path: PathBuf,
+    began: Began,
+    file: File,
+    pub size: u64,
+}
+
+impl Held {
+    pub fn open(path: &Path) -> Result<(Self, Stored)> {
+        let other = || format!("{}: another program plays it", path.display());
+        let file = File::open(path).with_context(|| format!("{}", path.display()))?;
+        file.try_lock().with_context(other)?;
+        // Whoever held it may have put another in its place since it was opened.
+        ensure!(file.metadata()?.ino() == std::fs::metadata(path)?.ino(), other());
+        let stored = Stored::read(path)?;
+        let size = file.metadata()?.len();
+        Ok((Held { path: path.into(), began: stored.began.clone(), file, size }, stored))
+    }
+
+    pub fn write(&mut self, world: &World) -> Result<()> {
+        let next = self.path.with_extension("next");
+        let written = || -> Result<(File, u64)> {
+            let file = File::create(&next)?;
+            file.try_lock()?;
+            let size = write(&file, &self.began, world)?;
+            std::fs::rename(&next, &self.path)?;
+            Ok((file, size))
+        }();
+        if written.is_err() {
+            let _ = std::fs::remove_file(&next);
+        }
+        (self.file, self.size) = written.with_context(|| format!("{} can't be written, and stays as it was", self.path.display()))?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::archive::Save;
+    use crate::counts::{Entry, Hoard, Kind, Pickups, Tally};
+    use crate::dreams::{Dream, Found};
+    use crate::lend::{End, Lending, Thing};
+    use crate::packed::Packer;
+    use crate::place::Place;
+    use crate::play::Find;
+    use crate::supplies::Evidence;
+    use crate::world::{Learnt, Memories, Tried};
+
+    const HEALTH: usize = 2;
+
+    /// A run in which every kind of thing happened that a file tells of.
+    fn stored() -> (Began, World) {
+        let began = Began { rom: "rom".into(), settings: "settings".into(), from: Some("from".into()), first: vec![1; 9] };
+        let mut packer = Packer::new(&began.first).unwrap();
+        let mut world = World::new(vec![0; 4], &[3], 100);
+        let mut tally = Tally::new(vec![0; 4]);
+        tally.count(&[0; 4], &[1, 0, 0, 0], Some([5, 6]));
+        let mut evidence = Evidence::default();
+        evidence.add(1, &[[1, -2, 3, 0, 0, 0, 0, 4]], 14);
+        let dream = Dream { room: [0, 0], found: vec![Found { byte: HEALTH, marks: vec![(0, 1, 1)], wins: 9, tries: 9 }], frames: 56 };
+        world.learnt(Learnt { tally, pickups: Pickups::new(&[3]), evidence: evidence.clone(), dreams: vec![dream.clone()], made: 58 });
+        let mut save = |parent, room: i64, health: u8, held: Vec<u8>| {
+            let place = Place::Scroll { room: [room, 0], cell: [room, 1], health: Some((HEALTH, health)) };
+            Save::new(parent, place, Find { held, length: 7, position: [4, 5], look: 6, state: packer.pack(&[health; 9]).unwrap() }, vec![9, 10])
+        };
+        let kinds = [(0, 1, Kind::Item), (1, 255, Kind::Proven)];
+        let hoard = Hoard(kinds.map(|(byte, mask, kind)| Entry { byte, mask, kind }).to_vec());
+        world.judged(evidence, Some((hoard, Vec::new())));
+        let first = save(Id(0), 1, 9, vec![0, 0]);
+        world.begin(vec![1, 2], first.clone(), &[0, 0, 9, 0]);
+        world.tried(Tried { start: Id(1), held: vec![0, 0], for_a_goal: true, frames: 27, acquired: vec![(0, 1)], in_play: vec![1], came: vec![[1, 0], [0, 0]] });
+        let inside = save(Id(1), 0, 8, vec![1, 2]);
+        world.found(&first, vec![3], inside.clone(), &Memories { before: vec![0, 0, 9, 0], now: vec![1, 2, 8, 0] });
+        world.found(&inside, vec![4], save(Id(2), 0, 7, vec![1, 0]), &Memories { before: vec![1, 2, 8, 0], now: vec![1, 0, 7, 0] });
+        let thing = Thing { byte: 0, bits: 1, least: 1 };
+        world.lent(vec![Lending { room: [1, 0], looked: true, doubted: vec![thing], left: false, frames: 61, ends: vec![End { room: [7, 7], took: vec![thing], without: Some(thing) }] }]);
+        world.dreamt(vec![dream]);
+        world.forget_the_dead();
+        (began, world)
+    }
+
+    #[test]
+    fn files_hold_what_this_format_says() {
+        let (began, world) = stored();
+        assert!(world.archive.len() == 3 && !world.archive.hoard.0.is_empty() && !world.gained.is_empty() && !world.ends.is_empty() && !world.bosses.is_empty());
+        let mut sum = rustc_hash::FxHasher::default();
+        std::hash::Hasher::write(&mut sum, &postcard::to_stdvec(&(began, world)).unwrap());
+        assert_eq!(std::hash::Hasher::finish(&sum) as u32, 0, "what a file holds changed, so files from before can't be read: raise FORMAT, and then put this number here");
+    }
+
+    #[test]
+    fn a_file_of_another_program_is_refused() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("a.run");
+        let (began, world) = stored();
+        begin(&path, &began, &world).unwrap();
+        let whole = std::fs::read(&path).unwrap();
+        let told = |bytes: Vec<u8>| {
+            std::fs::write(&path, bytes).unwrap();
+            Stored::read(&path).map_or_else(|error| format!("{error:#}"), |_| "read".into())
+        };
+        let packed = |bytes: &[u8]| [&FORMAT.to_le_bytes()[..], &zstd::encode_all(bytes, LEVEL).unwrap()].concat();
+        let inside = zstd::decode_all(&whole[4..]).unwrap();
+        assert_eq!(told(packed(&inside)), "read");
+        assert!(told(packed(&[&inside[..], &[0]].concat())).contains("holds more"));
+        assert!(told([&(FORMAT + 1).to_le_bytes(), &whole[4..]].concat()).contains(&format!("the file's format is {}", FORMAT + 1)));
+        assert!(told(Vec::new()).contains("no run can be read"));
+    }
+}

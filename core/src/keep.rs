@@ -1,8 +1,10 @@
 //! Which saves at one place are worth keeping, judged by what they hold and how long their way was.
 #![forbid(unsafe_code)]
+use serde::{Deserialize, Serialize};
+
 use crate::counts::{Held, Hoard};
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Visit {
     pub held: Held,
     /// Steps from the start

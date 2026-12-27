@@ -3,7 +3,6 @@
 use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::{BufRead, BufReader};
-use std::ops::Range;
 use std::path::Path;
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
@@ -13,30 +12,31 @@ use rustc_hash::FxHashSet;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
+use crate::archive::Save;
 use crate::choice::Choice;
-use crate::console::{memory_in, Console};
+use crate::console::Console;
 use crate::counts::{candidates, Held, Hoard, Kind};
 use crate::dice::Dice;
 use crate::dreams::{self, Dream, A_PIECE};
 use crate::goals;
+use crate::file::{self, Began, Stored};
 use crate::game::enter;
-use crate::keep::Visit;
 use crate::lend;
-use crate::log::{Began, Id, Learnt, Log, Packed, Packer, Reader, Record, SaveRecord, Tried, FORMAT};
-use crate::place::{sprite_look, Point};
+use crate::lines::Id;
+use crate::packed::{Packed, Packer};
+use crate::place::{sprite_look, Place, Point};
 use crate::play::{explore, Find, Learned, Rules, Segment, Start, FRAMES_PER_STEP};
 use crate::pool::{Game, Player, Pool};
 use crate::starts;
 use crate::supplies;
-use crate::world::{Memories, World};
+use crate::world::{Beginning, Learnt, Memories, Tried, World};
 
 const CLOCK_FRAMES: u32 = 80_000; // left alone this long, a play clock's bytes show themselves
 const FAR: usize = 1 << 24; // px between starts of which nobody knows how they lie to each other
-const READ_TOGETHER: usize = 4096; // records of a file, 20 KB of memory each
 const LENT_TO: usize = 64; // of a room's saves, one a try
 const DREAMS: u64 = 2; // so many frames played pay for one dreamt
 
-/// What a run goes by all its life; its log holds them.
+/// What a run goes by all its life; its file holds them.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Settings {
@@ -61,69 +61,17 @@ pub struct Limits {
     pub time: Duration,
     pub threads: usize,
     pub seed: i64,
+    /// Between two writings of the file: a kill loses as many at most, and those of the round it falls in
+    pub chunk: u64,
 }
 
-/// What a log tells.
-pub struct Told {
-    pub world: World,
-    pub settings: Settings,
-    pub rom: String,
-    /// The state where play begins
-    pub first: Vec<u8>,
-    /// Where the file's whole records end
-    pub whole: u64,
-}
-
-impl Told {
-    /// console: any of the run's game.
-    pub fn by(log: &Reader, console: &Console) -> Result<Self> {
-        Self::seen_by(log, console, |_, _| ())
-    }
-
-    /// saw is given each save ever made: the frames played by then, and its memory.
-    pub fn seen_by(log: &Reader, console: &Console, mut saw: impl FnMut(u64, &[u8])) -> Result<Self> {
-        let began = log.began()?;
-        let settings = Settings::of(&began)?;
-        let Began { rom, clocks, first, .. } = began;
-        let mut world = World::new(console.whole_memory(&first), &clocks, settings.budget);
-        let pieces = console.memory_pieces();
-        let mut waiting = Vec::new();
-        let mut take = |records: &mut Vec<(Id, Record)>| {
-            let memories = memories(log, &first, &pieces, records)?;
-            records.drain(..).zip(memories).try_for_each(|((id, record), memories)| {
-                memories.iter().for_each(|memories| saw(world.frames, &memories.now));
-                world.take(id, record, memories)
-            })
-        };
-        let whole = log.replay(|id, record| {
-            waiting.push((id, record));
-            if waiting.len() < READ_TOGETHER { Ok(()) } else { take(&mut waiting) }
-        })?;
-        take(&mut waiting)?;
-        Ok(Told { world, settings, rom, first, whole })
-    }
-}
-
-/// Of each record that is a save's, unpacked by as many threads as there are cores: that is most of the work of reading a file.
-fn memories(log: &Reader, first: &[u8], pieces: &[Range<usize>; 2], records: &[(Id, Record)]) -> Result<Vec<Option<Memories>>> {
-    let of_some = |records: &[(Id, Record)]| {
-        let mut packer = Packer::new(first)?;
-        // A try's finds come one after another, so the start's memory is wanted again.
-        let mut before = (Id(0), Vec::new());
-        records.iter().map(|(_, record)| {
-            let Record::Save(save) = record else { return Ok(None) };
-            if save.parent != before.0 {
-                let memory = if save.parent == Id(0) { Vec::new() } else { memory_in(pieces, &packer.unpack(log, &log.save(save.parent)?.state)?) };
-                before = (save.parent, memory);
-            }
-            Ok(Some(Memories { before: before.1.clone(), now: memory_in(pieces, &packer.unpack(log, &save.state)?) }))
-        }).collect::<Result<Vec<_>>>()
-    };
-    let threads = std::thread::available_parallelism()?.get();
-    std::thread::scope(|scope| {
-        let parts: Vec<_> = records.chunks(records.len().div_ceil(threads).max(1)).map(|part| scope.spawn(move || of_some(part))).collect();
-        parts.into_iter().map(|part| part.join().expect("a thread died")).collect::<Result<Vec<_>>>()
-    }).map(|parts| parts.into_iter().flatten().collect())
+/// A stored run whole again, by as many threads as there are cores.
+pub fn read(path: &Path, game: &Game) -> Result<(Began, World)> {
+    let stored = Stored::read(path)?;
+    let began = stored.began.clone();
+    let pool = Pool::new(game, std::thread::available_parallelism()?.get(), &began.first)?;
+    let world = stored.played(&pool, &Arc::new(Settings::of(&began)?.rules))?;
+    Ok((began, world))
 }
 
 pub fn digest(file: &Path) -> Result<String> {
@@ -137,19 +85,13 @@ pub fn digest(file: &Path) -> Result<String> {
     Ok(digest.finalize().iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
-/// Writes a new run's first records: settings as JSON, and the saves it begins from, starts' or the one where play begins; and says how many.
+/// Writes a new run's file: settings as JSON, and the saves it begins from, starts' or the one where play begins; and says how many.
 pub fn begin(path: &Path, settings: &str, game: &Game, starts: Option<&Path>) -> Result<usize> {
     let Settings { rules, budget, .. } = serde_json::from_str(settings).context("the settings")?;
     let mut console = game.console()?;
     let first = enter(&mut console)?;
     let clocks = clocks(&mut console, &starts.map_or_else(|| Ok(first.clone()), starts::first)?)?;
     let mut packer = Packer::new(&first)?;
-    let unfinished = path.with_extension("begun");
-    // A begin killed at its very end leaves this as a second name of the run it began: emptied, it would take that run along.
-    if unfinished.exists() {
-        std::fs::remove_file(&unfinished)?;
-    }
-    let (mut log, reader) = Log::open(&unfinished, |reader| Ok((0, reader.clone())))?;
     let from = starts.map(digest).transpose()?;
     let (learnt, starts): (Option<Learnt>, Box<dyn Iterator<Item = Result<starts::Start>>>) = match starts {
         None => (None, Box::new(std::iter::once(Ok(starts::Start { name: "power-on".into(), state: first.clone(), position: None, held: Vec::new(), length: 0 })))),
@@ -158,14 +100,10 @@ pub fn begin(path: &Path, settings: &str, game: &Game, starts: Option<&Path>) ->
             (learnt, Box::new(starts))
         }
     };
-    // Under its own name only once it is whole: a run begun by half would be gone on with.
     let mut world = World::new(console.whole_memory(&first), &clocks, budget);
-    let began = Began { format: FORMAT, rom: digest(&game.rom)?, settings: settings.into(), from, clocks, first: first.clone() };
-    log.append(&Record::Began(began))?;
     if let Some(learnt) = learnt {
         ensure!(learnt.tally.is_of(console.whole_memory(&first).len()), "what the starts' run had learnt is of another game's memory");
-        let learnt = Record::Learnt(learnt);
-        world.take(log.append(&learnt)?, learnt, None)?;
+        world.learnt(learnt);
     }
     let mut begun = 0;
     for start in starts {
@@ -173,23 +111,16 @@ pub fn begin(path: &Path, settings: &str, game: &Game, starts: Option<&Path>) ->
         ensure!(start.state.len() == first.len(), "{}: not a state of this game and core", start.name);
         let (memory, scroll) = (console.whole_memory(&start.state), console.scroll(&start.state));
         let position = start.position.unwrap_or([(begun * FAR) as i64 + scroll[0], scroll[1]]);
-        log.append(&Record::Save(SaveRecord {
-            parent: Id(0),
-            presses: start.presses(&rules.presses)?,
-            length: start.length,
-            place: rules.whereabouts.place(position, scroll, &memory, &world.bosses),
-            position,
-            look: sprite_look(&memory),
-            held: lasting(&mut console, &rules, &world.archive.hoard, &start.state)?,
-            style: vec![0; rules.presses.len() - 1],
-            state: packer.pack(&reader, None, &start.state)?,
-        }))?;
-        log.flush()?;
+        let find = Find {
+            held: lasting(&mut console, &rules, &world.archive.hoard, &start.state)?, length: start.length, position, look: sprite_look(&memory),
+            state: packer.pack(&start.state)?,
+        };
+        let place = rules.whereabouts.place(position, scroll, &memory, &world.bosses);
+        world.begin(start.presses(&rules.presses)?, Save::new(Id(0), place, find, vec![0; rules.presses.len() - 1]), &memory);
         begun += 1;
     }
-    log.flush()?;
-    std::fs::hard_link(&unfinished, path).with_context(|| format!("{} is there already", path.display()))?;
-    std::fs::remove_file(unfinished)?;
+    world.forget_the_dead();
+    file::begin(path, &Began { rom: digest(&game.rom)?, settings: settings.into(), from, first }, &world)?;
     Ok(begun)
 }
 
@@ -208,7 +139,8 @@ fn clocks(console: &mut Console, state: &[u8]) -> Result<Vec<u32>> {
 /// What the threads share.
 struct Run {
     world: World,
-    log: Log,
+    /// Of its file, in bytes
+    size: u64,
     began: Instant,
     /// Frames when it began, and when it last said how it goes
     at_first: u64,
@@ -216,17 +148,6 @@ struct Run {
 }
 
 impl Run {
-    fn take(&mut self, record: Record, memories: Option<Memories>) -> Result<()> {
-        let id = self.log.append(&record)?;
-        self.world.take(id, record, memories)
-    }
-
-    /// A record of no save.
-    fn note(&mut self, record: Record) -> Result<()> {
-        self.take(record, None)?;
-        self.log.flush()
-    }
-
     fn line(&self) -> String {
         let World { archive, frames, dreamt, tries, tries_for_goals, made, bosses, .. } = &self.world;
         let items: Vec<String> = archive.hoard.items().map(|entry| format!("{}&{}", entry.byte, entry.mask)).collect();
@@ -235,7 +156,7 @@ impl Run {
         let bosses: Vec<String> = bosses.iter().map(|boss| format!("{},{}:{}", boss.room[0], boss.room[1], boss.health)).collect();
         let goals = goals::told(&self.world);
         format!(
-            "{:.0} s, {:.2}M frames ({:.0}K a second), {:.2}M dreamt, {tries} tries, {tries_for_goals} toward goals, {made} saves made, {} live, {} places, {} rooms, {held} items held, items {items:?}, supplies {supplies:?}, {} unsure, {} bosses named {bosses:?} on {} of the places, goals {goals:?}, log {:.1} MB",
+            "{:.0} s, {:.2}M frames ({:.0}K a second), {:.2}M dreamt, {tries} tries, {tries_for_goals} toward goals, {made} saves made, {} live, {} places, {} rooms, {held} items held, items {items:?}, supplies {supplies:?}, {} unsure, {} bosses named {bosses:?} on {} of the places, goals {goals:?}, file {:.1} MB",
             self.began.elapsed().as_secs_f64(),
             *frames as f64 / 1e6,
             (frames - self.at_first) as f64 / 1e3 / self.began.elapsed().as_secs_f64(),
@@ -246,7 +167,7 @@ impl Run {
             archive.hoard.of(Kind::Unsure).count(),
             bosses.len(),
             archive.split_by_bosses(),
-            self.log.size() as f64 / 1e6
+            self.size as f64 / 1e6
         )
     }
 }
@@ -254,7 +175,7 @@ impl Run {
 /// A save to try from.
 struct Chosen {
     id: Id,
-    held: Held,
+    save: Save,
     for_a_goal: bool,
 }
 
@@ -264,7 +185,6 @@ struct Round {
     choice: Mutex<Choice>,
     rules: Arc<Rules>,
     learned: Learned,
-    log: Reader,
     limits: Limits,
 }
 
@@ -273,19 +193,17 @@ impl Round {
         run.world.learns_next() || is_done(run, &self.limits)
     }
 
-    /// Choice and archive under one lock at a time: the choice is made, then the save is read from the file.
     fn start(&self, player: &mut Player) -> Result<Option<(Chosen, Start)>> {
         let run = self.run.read().expect("a thread died");
         if self.is_over(&run) {
             return Ok(None);
         }
         let (id, for_a_goal) = self.choice.lock().expect("a thread died").pick(&run.world, &mut player.dice);
-        let save = run.world.save(id)?;
-        let chosen = Chosen { id, held: save.visit.held.clone(), for_a_goal };
-        let mut start = Start { place: save.place, position: save.position, style: Some(save.style.clone()), length: save.visit.length, state: Vec::new() };
+        let save = run.world.save(id)?.clone();
         drop(run);
-        start.state = player.state(&self.log, id)?;
-        Ok(Some((chosen, start)))
+        let state = player.packer.unpack(&save.state)?;
+        let start = Start { place: save.place, position: save.position, style: Some(save.style.clone()), length: save.visit.length, state };
+        Ok(Some((Chosen { id, save, for_a_goal }, start)))
     }
 
     fn play(&self, player: &mut Player) -> Result<()> {
@@ -298,34 +216,29 @@ impl Round {
         Ok(())
     }
 
-    /// The file gets only what the archive keeps, and the end of who got lost: asked before the work of packing, and again when nobody else can add.
-    fn take(&self, player: &mut Player, chosen: Chosen, start: &Start, segment: Segment) -> Result<()> {
+    /// Whether the archive wants a save is asked before the work of packing, and again when nobody else can add.
+    fn take(&self, player: &mut Player, Chosen { id, save: from, for_a_goal }: Chosen, start: &Start, segment: Segment) -> Result<()> {
         let Segment { finds, frames, style, acquired, in_play, came, presses } = segment;
-        let wanted: Vec<(SaveRecord, Vec<u8>)> = {
+        let wanted: Vec<(Place, Find<Vec<u8>>)> = {
             let archive = &self.run.read().expect("a thread died").world.archive;
-            finds.into_iter().flat_map(|(place, finds)| finds.into_iter().map(move |find| (place, find))).filter_map(|(place, Find { held, length, position, look, state })| {
-                let visit = Visit { held, length };
-                archive.wants(&place, &visit).then(|| {
-                    let presses = presses[..(length - start.length) as usize].to_vec();
-                    (SaveRecord { parent: chosen.id, presses, length, place, position, look, held: visit.held, style: style.clone(), state: Packed::default() }, state)
-                })
-            }).collect()
+            let finds = finds.into_iter().flat_map(|(place, finds)| finds.into_iter().map(move |find| (place, find)));
+            finds.filter(|(place, find)| archive.wants(place, &find.visit())).collect()
         };
-        let key = if wanted.is_empty() { None } else { self.log.key(chosen.id)? };
-        let before = if wanted.is_empty() { Vec::new() } else { player.console.whole_memory(&start.state) };
-        let packed = wanted.into_iter().map(|(record, state)| {
-            Ok((SaveRecord { state: player.packer.pack(&self.log, key, &state)?, ..record }, player.console.whole_memory(&state)))
+        let mut memories = Memories { before: if wanted.is_empty() { Vec::new() } else { player.console.whole_memory(&start.state) }, now: Vec::new() };
+        let packed = wanted.into_iter().map(|(place, find)| {
+            let now = player.console.whole_memory(&find.state);
+            Ok((Save::new(id, place, find.with(|state| player.packer.pack(&state))?, style.clone()), now))
         }).collect::<Result<Vec<_>>>()?;
         let mut run = self.run.write().expect("a thread died");
         // Before its saves: one that replaces the start takes over the start's tries, this one among them.
-        let (new_rooms, came) = run.world.numbered(came);
-        run.take(Record::Tried(Tried { start: chosen.id, held: chosen.held, for_a_goal: chosen.for_a_goal, frames, acquired, in_play, new_rooms, came }), None)?;
-        for (record, now) in packed {
-            if run.world.archive.wants(&record.place, &Visit { held: record.held.clone(), length: record.length }) {
-                run.take(Record::Save(record), Some(Memories { before: before.clone(), now }))?;
+        run.world.tried(Tried { start: id, held: from.visit.held.clone(), for_a_goal, frames, acquired, in_play, came });
+        for (save, now) in packed {
+            if run.world.archive.wants(&save.place, &save.visit) {
+                memories.now = now;
+                let presses = presses[..(save.visit.length - start.length) as usize].to_vec();
+                run.world.found(&from, presses, save, &memories);
             }
         }
-        run.log.flush()?;
         if run.said.elapsed() > Duration::from_secs(60) {
             run.said = Instant::now();
             println!("{}", run.line());
@@ -338,56 +251,80 @@ fn is_done(run: &Run, limits: &Limits) -> bool {
     run.world.frames >= limits.frames || run.world.beaten.is_some() || run.began.elapsed() >= limits.time
 }
 
-/// Plays the run in path until it is beaten or past its limits, from where its file ends.
+/// Plays the run in path until it is beaten or past its limits, from where its file was last written.
 pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
     let resumed = Instant::now();
-    let (written, (log, Told { world, settings, first, .. })) = Log::open(path, |log| {
-        let told = Told::by(log, &game.console()?)?;
-        ensure!(told.rom == digest(&game.rom)?, "{} is a run of another ROM", path.display());
-        Ok((told.whole, (log.clone(), told)))
-    })?;
-    println!("{} live saves read in {:.1} s", world.archive.len(), resumed.elapsed().as_secs_f64());
-    let pool = Pool::new(game, limits.threads, &first, [limits.seed, world.frames as i64])?;
-    let mut dice = Dice::new(&[limits.seed, -1, world.frames as i64]);
-    let rules = Arc::new(settings.rules);
+    let (mut file, stored) = file::Held::open(path)?;
+    let Settings { rules, goals, .. } = Settings::of(&stored.began)?;
+    ensure!(stored.began.rom == digest(&game.rom)?, "{} is a run of another ROM", path.display());
+    let rules = Arc::new(rules);
+    let pool = Pool::new(game, limits.threads, &stored.began.first)?;
+    let world = stored.played(&pool, &rules)?;
+    println!("{} live saves played again in {:.1} s", world.archive.with_sleepers().count(), resumed.elapsed().as_secs_f64());
     let at_first = world.frames;
-    let run = Arc::new(RwLock::new(Run { world, log: written, began: Instant::now(), at_first, said: Instant::now() }));
+    let run = Arc::new(RwLock::new(Run { world, size: file.size, began: Instant::now(), at_first, said: Instant::now() }));
+    let mut dice = deal(&pool, limits.seed, at_first)?;
+    let mut written = at_first;
     loop {
         let round = {
             let run_now = run.read().expect("a thread died");
             let learned = Learned { hoard: run_now.world.archive.hoard.clone(), bosses: run_now.world.bosses.clone() };
-            Round { run: run.clone(), choice: Mutex::default(), rules: rules.clone(), learned, log: log.clone(), limits: limits.clone() }
+            Round { run: run.clone(), choice: Mutex::default(), rules: rules.clone(), learned, limits: limits.clone() }
         };
         pool.each(move |player| round.play(player))?;
         if is_done(&run.read().expect("a thread died"), limits) {
             break;
         }
-        learn(&pool, &rules, &log, &run, &mut dice)?;
-        if settings.goals {
-            lend(&pool, &rules, &log, &run, &mut dice)?;
+        learn(&pool, &rules, &run, &mut dice)?;
+        if goals {
+            lend(&pool, &rules, &run, &mut dice)?;
         }
-        dream(&pool, &rules, &log, &run, &mut dice)?;
+        dream(&pool, &rules, &run, &mut dice)?;
+        let frames = run.read().expect("a thread died").world.frames;
+        if frames - written >= limits.chunk {
+            write(&mut file, &run)?;
+            written = frames;
+            // As who goes on from here does
+            dice = deal(&pool, limits.seed, frames)?;
+        }
     }
+    write(&mut file, &run)?;
     println!("{}", run.read().expect("a thread died").line());
     let run = Arc::into_inner(run).expect("what the threads were given is free once they told").into_inner();
     Ok(run.expect("a thread died").world)
 }
 
+/// New dice for all, by the seed and how far the run is.
+fn deal(pool: &Pool, seed: i64, frames: u64) -> Result<Dice> {
+    pool.deal([seed, frames as i64])?;
+    Ok(Dice::new(&[seed, -1, frames as i64]))
+}
+
+/// No try may be at play.
+fn write(file: &mut file::Held, run: &RwLock<Run>) -> Result<()> {
+    let mut run = run.write().expect("a thread died");
+    run.world.forget_the_dead();
+    file.write(&run.world)?;
+    run.size = file.size;
+    Ok(())
+}
+
 /// Learns anew what is worth holding, and reads from every save how much of it that has.
-fn learn(pool: &Pool, rules: &Arc<Rules>, log: &Reader, run: &Arc<RwLock<Run>>, dice: &mut Dice) -> Result<()> {
+fn learn(pool: &Pool, rules: &Arc<Rules>, run: &Arc<RwLock<Run>>, dice: &mut Dice) -> Result<()> {
     let (hoard, evidence, old) = {
         let run = run.read().expect("a thread died");
         let World { tally, pickups, archive, evidence, made, .. } = &run.world;
         let bosses = run.world.standing_bosses();
         let asked = candidates(tally, pickups, &bosses, &evidence.proven());
         let mut evidence = evidence.clone();
-        for (byte, answers) in supplies::ask(pool, rules, log, archive, &evidence.due(&asked, *made), dice)? {
+        for (byte, answers) in supplies::ask(pool, rules, &run.world, &evidence.due(&asked, *made), dice)? {
             evidence.add(byte, &answers, *made);
         }
         (run.world.worth_holding(&evidence), evidence, archive.hoard.clone())
     };
-    let held = (hoard != old).then(|| held_anew(pool, rules, log, run, &old, &hoard)).transpose()?;
-    run.write().expect("a thread died").note(Record::Hoard { hoard, held, evidence })
+    let anew = (hoard != old).then(|| held_anew(pool, rules, run, &old, &hoard).map(|held| (hoard, held))).transpose()?;
+    run.write().expect("a thread died").world.judged(evidence, anew);
+    Ok(())
 }
 
 /// What state holds of hoard; of a proven supply only what lasts counts: a dying save can hold any amount for a moment.
@@ -403,18 +340,25 @@ fn lasting(console: &mut Console, rules: &Rules, hoard: &Hoard, state: &[u8]) ->
 }
 
 /// What each of the archive's compared saves holds of hoard. What it holds of old's entries is known, but not of a supply only now proven (lasting).
-fn held_anew(pool: &Pool, rules: &Arc<Rules>, log: &Reader, run: &RwLock<Run>, old: &Hoard, hoard: &Hoard) -> Result<Vec<Held>> {
-    let compared: Vec<(Id, Held)> = run.read().expect("a thread died").world.archive.compared().into_iter().map(|(id, visit)| (id, visit.held.clone())).collect();
+/// Nobody knows what else a pruned save held: it counts as nothing, so who comes there with it is news.
+fn held_anew(pool: &Pool, rules: &Arc<Rules>, run: &RwLock<Run>, old: &Hoard, hoard: &Hoard) -> Result<Vec<Held>> {
+    let compared: Vec<(Option<Packed>, Held)> = {
+        let archive = &run.read().expect("a thread died").world.archive;
+        archive.compared().into_iter().map(|(id, visit)| (archive.find(id).map(|save| save.state.clone()), visit.held.clone())).collect()
+    };
     let known: Vec<Option<usize>> = hoard.0.iter().map(|entry| {
         old.position(entry.byte, entry.mask).filter(|&k| entry.kind != Kind::Proven || old.0[k].kind == Kind::Proven)
     }).collect();
-    let (hoard, log, rules) = (hoard.clone(), log.clone(), rules.clone());
+    let (hoard, rules) = (hoard.clone(), rules.clone());
     let only_now_proven = known.iter().zip(&hoard.0).any(|(known, entry)| known.is_none() && entry.kind == Kind::Proven);
     let all_known = known.iter().all(Option::is_some);
-    pool.map(compared, move |player, (id, held)| {
-        let read = if all_known { Vec::new() } else {
-            let state = player.state(&log, *id)?;
-            if only_now_proven { lasting(&mut player.console, &rules, &hoard, &state)? } else { hoard.held(&player.console.whole_memory(&state)) }
+    pool.map(compared, move |player, (state, held)| {
+        let read = match state {
+            Some(state) if !all_known => {
+                let state = player.packer.unpack(state)?;
+                if only_now_proven { lasting(&mut player.console, &rules, &hoard, &state)? } else { hoard.held(&player.console.whole_memory(&state)) }
+            }
+            _ => vec![0; hoard.0.len()],
         };
         Ok(known.iter().enumerate().map(|(k, known)| known.map_or_else(|| read[k], |was| held[was])).collect())
     })
@@ -443,53 +387,60 @@ fn by_room(world: &World, dice: &mut Dice) -> BTreeMap<Point, Vec<Id>> {
 }
 
 /// Asks what somebody would do that the run never saw if she held more (goals.rs).
-fn lend(pool: &Pool, rules: &Arc<Rules>, log: &Reader, run: &Arc<RwLock<Run>>, dice: &mut Dice) -> Result<()> {
+fn lend(pool: &Pool, rules: &Arc<Rules>, run: &Arc<RwLock<Run>>, dice: &mut Dice) -> Result<()> {
     let (tasks, things, known, stood_in) = {
         let world = &run.read().expect("a thread died").world;
         let things = goals::to_lend(world);
         let saves = by_room(world, dice);
         let tasks: Vec<_> = goals::to_ask(world, to_lend(world)).into_iter().filter_map(|(room, looks)| {
-            Some((room, looks, goals::doubted(world, room, &things), saves.get(&room)?.clone(), dice.throw() as i64))
-        }).collect();
+            let saves = saves.get(&room)?.iter().map(|&id| world.stands(id)).collect::<Result<Vec<_>>>();
+            Some(saves.map(|saves| (room, looks, goals::doubted(world, room, &things), saves, dice.throw() as i64)))
+        }).collect::<Result<_>>()?;
         let stood_in = world.archive.saves().filter_map(|(_, save)| save.place.room());
         (tasks, things, world.known.clone(), stood_in.chain(world.rooms.keys().copied()).collect::<FxHashSet<Point>>())
     };
     if tasks.is_empty() {
         return Ok(());
     }
-    let (log, rules) = (log.clone(), rules.clone());
+    let rules = rules.clone();
     let lendings = pool.map(tasks, move |player, (room, looks, doubted, saves, seed)| {
-        let origins = saves.iter().map(|&id| player.stands(&log, id)).collect::<Result<_>>()?;
+        let origins = saves.iter().map(|save| player.origin(&rules, save)).collect::<Result<_>>()?;
         let asked = dreams::Asked { room: *room, origins };
         Ok(lend::lend(&mut player.console, &rules, &known, &stood_in, &things, doubted, &asked, *looks, A_PIECE, *seed))
     })?;
     let mut run = run.write().expect("a thread died");
     println!("{} rooms lent things in {:.1}M frames", lendings.len(), lendings.iter().map(|lending| lending.frames).sum::<u64>() as f64 / 1e6);
-    run.note(Record::Lent(lendings))
+    run.world.lent(lendings);
+    Ok(())
 }
 
 /// Asks as many rooms as play has paid for what would change for good if some byte were low (dreams.rs).
-fn dream(pool: &Pool, rules: &Arc<Rules>, log: &Reader, run: &Arc<RwLock<Run>>, dice: &mut Dice) -> Result<()> {
-    let (asked, lasting, things): (Vec<(Point, Vec<Id>, i64)>, _, _) = {
+fn dream(pool: &Pool, rules: &Arc<Rules>, run: &Arc<RwLock<Run>>, dice: &mut Dice) -> Result<()> {
+    let (asked, lasting, things): (Vec<(Point, Vec<Beginning>, i64)>, _, _) = {
         let world = &run.read().expect("a thread died").world;
         let mut saves = by_room(world, dice);
         let rooms = dreams::least_dreamt(saves.keys().copied().collect(), &world.dreams, &world.archive.played);
         let pieces = to_dream(world) / A_PIECE;
-        let asked = rooms.into_iter().take(pieces as usize).map(|room| (room, saves.remove(&room).expect("a room of theirs"), dice.throw() as i64)).collect();
+        let asked = rooms.into_iter().take(pieces as usize).map(|room| {
+            // Every other one by the door: a boss they have killed is there again only for who comes in
+            let saves = saves.remove(&room).expect("a room of theirs").into_iter().enumerate();
+            let origins = saves.map(|(k, id)| if k % 2 == 0 { world.stands(id) } else { world.comes_in(id) }).collect::<Result<_>>()?;
+            Ok((room, origins, dice.throw() as i64))
+        }).collect::<Result<_>>()?;
         (asked, world.tally.lasting(), goals::to_lend(world))
     };
     if asked.is_empty() {
         return Ok(());
     }
-    let (log, rules, shared) = (log.clone(), rules.clone(), run.clone());
+    let (rules, shared) = (rules.clone(), run.clone());
     let dreams: Vec<Dream> = pool.map(asked, move |player, (room, saves, seed)| {
-        // Every other one by the door: a boss they have killed is there again only for who comes in
-        let origins = saves.iter().enumerate().map(|(k, &id)| if k % 2 == 0 { player.stands(&log, id) } else { player.comes_in(&log, &rules, id) }).collect::<Result<_>>()?;
+        let origins = saves.iter().map(|save| player.origin(&rules, save)).collect::<Result<_>>()?;
         let world = &shared.read().expect("a thread died").world;
         let learned = dreams::Learned { known: &world.known, lasting: &lasting, things: &things, bosses: &world.bosses };
         Ok(dreams::ask(&mut player.console, &rules, learned, &dreams::Asked { room: *room, origins }, A_PIECE, *seed))
     })?;
-    run.write().expect("a thread died").note(Record::Dreamt(dreams))
+    run.write().expect("a thread died").world.dreamt(dreams);
+    Ok(())
 }
 
 #[cfg(test)]

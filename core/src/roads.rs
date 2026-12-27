@@ -3,8 +3,9 @@
 use std::collections::BTreeSet;
 
 use rustc_hash::FxHashMap;
+use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 struct Exits {
     /// Begun in the room
     tries: u64,
@@ -13,7 +14,7 @@ struct Exits {
 }
 
 /// What came of tries, by the room where they began. Rooms by their numbers in World::rooms.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Roads(FxHashMap<u32, Exits>);
 
 impl Roads {

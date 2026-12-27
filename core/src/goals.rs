@@ -4,12 +4,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use rustc_hash::FxHashMap;
+use serde::{Deserialize, Serialize};
 
 use crate::archive::Save;
 use crate::counts::{Hoard, Kind};
 use crate::dreams::{Win, A_PIECE};
 use crate::lend::{takes, Lending, Thing, A_LOOK};
-use crate::log::Id;
+use crate::lines::Id;
 use crate::place::Point;
 use crate::roads::Roads;
 use crate::world::World;
@@ -18,7 +19,7 @@ use crate::world::World;
 type Party = Vec<(Id, u64, u64)>;
 
 /// The dreams that came to a room.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Dreamt {
     /// Where the saves stood
     from: BTreeSet<Point>,
@@ -224,7 +225,8 @@ mod tests {
     use crate::dreams::Boss;
     use crate::keep::Visit;
     use crate::lend::End;
-    use crate::log::{Arrival, Record, Tried};
+    use crate::world::Tried;
+    use crate::packed::Packed;
     use crate::place::Place;
 
     const HIS: Thing = Thing { byte: 0, bits: 1, least: 1 };
@@ -247,7 +249,7 @@ mod tests {
         for (id, memory) in (1..).zip(saves) {
             let place = Place::Scroll { room: START, cell: [id as i64, 0], health: None };
             let visit = Visit { held: world.archive.hoard.held(memory), length: 1 };
-            world.archive.offer(Id(id), Save { place, visit, parent: Id(0), position: [0, 0], look: 0, style: Vec::new(), at: 0, tries: 0, found: 0, ground: Id(id) });
+            world.archive.offer(Id(id), Save { place, visit, parent: Id(0), position: [0, 0], look: 0, style: Vec::new(), at: 0, tries: 0, found: 0, ground: Id(id), came_in: None, state: Packed::default() });
         }
         world
     }
@@ -291,8 +293,8 @@ mod tests {
         let far = |world: &World| crowds(world, &world.ends[&BEHIND]).into_values().map(|saves| saves[0].1).collect::<Vec<_>>();
         assert_eq!(far(&world), [1, 1]);
         for _ in 0..99 {
-            let vain = Tried { held: world.archive.hoard.held(&[1, 0, 0]), came: vec![Arrival { room: 0, levels: Vec::new() }], ..Tried::default() };
-            world.take(Id(0), Record::Tried(vain), None).unwrap();
+            let vain = Tried { held: world.archive.hoard.held(&[1, 0, 0]), came: vec![START], ..Tried::default() };
+            world.tried(vain);
         }
         assert_eq!(far(&world), [100, 199], "she who lacks his kill knows only what everybody's tries cost");
     }

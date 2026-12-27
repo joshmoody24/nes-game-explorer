@@ -3,17 +3,20 @@
 use std::collections::BTreeMap;
 
 use rustc_hash::{FxHashMap, FxHashSet};
+use serde::{Deserialize, Serialize};
 
 use crate::counts::{Entry, Held, Hoard, Kind};
 use crate::dreams::{furthest, outdated, Boss};
 use crate::keep::{contest, Visit};
-use crate::log::Id;
+use crate::lines::Id;
+use crate::packed::Packed;
 use crate::place::{Place, Point};
+use crate::play::Find;
 
 const SLACK: usize = 16; // the archive may pass its budget by a 16th, so that many new saves pay for a sort of all
 const SPARED: usize = 16; // a 16th of the budget is for the saves furthest along with a boss
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Save {
     pub place: Place,
     pub visit: Visit,
@@ -29,9 +32,30 @@ pub struct Save {
     pub found: u64,
     /// The save that made its ground new: the first at its place, or a later one that first brought an item it holds to its room
     pub ground: Id,
+    /// None: its line began in its room
+    pub came_in: Option<Entrance>,
+    #[serde(skip)] // played again (file.rs)
+    pub state: Packed,
+}
+
+/// How a save's line came into its room.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Entrance {
+    /// The first of the line in the room: its buttons led in
+    pub by: Id,
+    /// Before those buttons
+    pub position: Point,
+    #[serde(skip)]
+    pub state: Packed,
 }
 
 impl Save {
+    /// As it was found: the rest is the world's and the archive's to say.
+    pub fn new(parent: Id, place: Place, find: Find<Packed>, style: Vec<i16>) -> Self {
+        let Find { held, length, position, look, state } = find;
+        Save { place, visit: Visit { held, length }, parent, position, look, style, at: 0, tries: 0, found: 0, ground: Id(0), came_in: None, state }
+    }
+
     fn boss(&self) -> Option<(usize, u8)> {
         match self.place {
             Place::Scroll { health, .. } => health,
@@ -40,7 +64,7 @@ impl Save {
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 struct Spot {
     first: Id,
     live: Vec<Id>,
@@ -59,7 +83,7 @@ impl Spot {
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Archive {
     pub hoard: Hoard,
     budget: usize,
@@ -97,6 +121,10 @@ impl Archive {
 
     pub fn with_sleepers(&self) -> impl Iterator<Item = (Id, &Save)> {
         self.saves().chain(self.sleepers.iter().map(|(&id, save)| (id, save)))
+    }
+
+    pub fn all_mut(&mut self) -> impl Iterator<Item = (Id, &mut Save)> {
+        self.saves.iter_mut().chain(&mut self.sleepers).map(|(&id, save)| (id, save))
     }
 
     /// Awake or asleep.
@@ -359,7 +387,7 @@ mod tests {
 
     fn at(cell: i64, held: [u8; 5]) -> Save {
         let place = Place::Scroll { room: [cell / 10, 0], cell: [cell, 0], health: None };
-        Save { place, visit: Visit { held: held.to_vec(), length: 1 }, parent: Id(0), position: [0, 0], look: 0, style: Vec::new(), at: 0, tries: 0, found: 0, ground: Id(0) }
+        Save { place, visit: Visit { held: held.to_vec(), length: 1 }, parent: Id(0), position: [0, 0], look: 0, style: Vec::new(), at: 0, tries: 0, found: 0, ground: Id(0), came_in: None, state: Packed::default() }
     }
 
     #[test]
@@ -386,7 +414,7 @@ mod tests {
             let mut without = with.clone();
             for (k, (cell, held, length, health, then)) in finds.into_iter().enumerate() {
                 let place = Place::Scroll { room: [cell / 2, 0], cell: [cell, 0], health: (health > 0).then_some((7, health)) };
-                let save = Save { place, visit: Visit { held, length }, parent: Id(k as u64 / 2), position: [0, 0], look: 0, style: Vec::new(), at: 0, tries: 9, found: 9, ground: Id(0) };
+                let save = Save { place, visit: Visit { held, length }, parent: Id(k as u64 / 2), position: [0, 0], look: 0, style: Vec::new(), at: 0, tries: 9, found: 9, ground: Id(0), came_in: None, state: Packed::default() };
                 let step = |archive: &mut Archive| {
                     let kept = archive.offer(Id(k as u64 + 1), save.clone());
                     archive.tried(Id(k as u64 / 3 + 1), Some([0, 0]), 100);
