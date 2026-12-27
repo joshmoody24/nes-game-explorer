@@ -10,7 +10,7 @@ use rustc_hash::FxHashSet;
 use explorer_core::archive::Save;
 use explorer_core::both;
 use explorer_core::console::{Console, Press, A, B, DOWN, LEFT, RIGHT, START, UP};
-use explorer_core::counts::Tally;
+use explorer_core::counts::{Entry as Listing, Hoard, Kind, Tally};
 use explorer_core::diary::{self, Entry};
 use explorer_core::dice::Dice;
 use explorer_core::dreams::{ask, bosses, least_dreamt, Asked, Boss, Dream, Known, Learned, Origin, A_PIECE};
@@ -400,11 +400,13 @@ fn a_try_counts_though_its_own_find_replaced_its_start() {
 #[test]
 fn a_try_tells_every_room_it_came_to_and_all_it_won_whether_or_not_it_kept_a_save_there() {
     let path = new_run("came");
-    let world = go_on(&path, &game(), &limits(1_500_000, 4)).unwrap();
+    let world = go_on(&path, &game(), &limits(1_500_000, 1)).unwrap();
     let began = Stored::read(&path).unwrap().began;
     let (rules, mut console, mut packer) = (Settings::of(&began).unwrap().rules, game().console().unwrap(), Packer::new(&began.first).unwrap());
     let (mut experience, mut dice) = (Experience::new(&console), Dice::new(&[1]));
-    let listed = Listed { hoard: world.archive.hoard.clone(), bosses: world.bosses.clone() };
+    // Few of these saves lack a thing that a try wins: where she stands across a screen goes up in nearly every one.
+    let hoard = Hoard([&world.archive.hoard.0[..], &[Listing { byte: X as u32, mask: 255, kind: Kind::Unsure }]].concat());
+    let listed = Listed { hoard, bosses: world.bosses.clone() };
     let (mut other_rooms, mut wins) = (0, [0; 2]);
     for (_, save) in world.archive.saves() {
         let from = From { place: save.place, position: save.position, style: Some(save.style.clone()), length: save.visit.length, state: packer.unpack(&save.state).unwrap() };
