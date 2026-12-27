@@ -14956,7 +14956,7 @@ Read: the whole Rust program on main but translate/. **Nothing found that loses 
 - No save with both kills in 500M and some 480M frames. "Nearest first" sends those with under 10 energy and no missiles; from 250M on they stood two rooms before Kraid's, 23,806 tries, three of four died.
 - Rooms first dreamt and then entered are no sign: plain play from the same start finds as many new rooms (545 to 559 and 555, against 544 to 559 and 554).
 
-## One dream for everything: half of it holds. Lending what lasts names the statues and the 10-missile door every time; guessing values for what just moved names neither boss nor barrier (noted Dec 26, 16:45; tag: exam, 4 dice, marks before; same saves as the rehearsals; ~/metroid-work/one-dream)
+## One dream for everything: half of it holds. Lending what lasts names the statues and the 10-missile door every time; guessing values for what just moved names neither boss nor barrier (noted Dec 26, 16:23; tag: exam, 4 dice, marks before; same saves as the rehearsals; ~/metroid-work/one-dream)
 - Not passed: 2 of 5 known answers in each dice, 4 of 5 in 3 dice was asked. Statues and door 4 of 4, Kraid, Ridley and the first barrier 0 of 4.
 - Lending what lasts named no way in any of 32 plays of ordinary rooms. Beside the right ways stood 7 to 12 wrong or partial ones at the statues and 4 to 13 at the door, most of them marks, not rooms. 6M frames a room, 12M at the door.
 - The bosses' zeros say little about the idea: value 1 put in by hand kills at 121 of 359 hits, but the frozen rule counted each miss as a loss, and the right value was drawn at 11 of 230 and 1 of 88 hits. A looser rule named 3 to 10 false bytes a room. All false names in ordinary rooms (1 to 5 a dice) came from this half.
@@ -14982,3 +14982,27 @@ Read: the whole Rust program on main but translate/. **Nothing found that loses 
 - **Asking "has the game ended?"** costs 8 to 9% of Metroid's frames, all in waits that START ends (pause, title, game over), about 570 frames each. Looking half as often saved 6 to 10% of a wait, and took a long death scene that START ends for the ending (now a test): taken back. What costs is how many such waits there are.
 - **Known and unchanged: `first_with`** (how young ground is for what she holds) counts every higher number of an item as new, where the Python program did so once an item and room. Which is better is untested.
 - **Can't yet:** a menu whose cursor moves several ways (a name screen) passes for play: on a small ROM with one, all 484 saves stood on it.
+
+## Why the map went wrong in R2: the remembered look, 230 times, one screen sideways 3 steps after a door (noted Dec 26, 18:50; tag: every first mistake of one Rust run replayed step by step, corrected key; ~/metroid-work/true-map, branch looks-gone)
+- 16,767 of 236,347 live saves with a clear place were off (7.1%), all from 230 first mistakes, all by a known look of the picture that moved her a screen right (189) or left (41). Summing the scroll, deaths and game overs made none. Metroid from R2's saves only: tiny has a second cause (the GAME OVER picture is taken for a place), and 10 to 47% of Mario's saves are off with and without the mend.
+- Our ruler was wrong first: the game's own square names the screen she scrolls TO.
+- Without the looks and with rooms of one screen (they were 256 px high, the screen has 240): 0 of 89,435 off, main 27 and 208 of some 45,000; 89 rides on lifts, none slipped. Not landed yet: from power-on more junk is named an item (3 of 7 seeds against 1).
+
+## Goals on a better map: the plan is named, a road's price is learnt, and still no save has both kills (noted Dec 26, 18:50; tag: first look, 0 of 7 seeds from R2's saves in all forms so far; ~/metroid-work/{backward,roads,goals-right-map}/MARKS.md)
+- Stage 1, a run names by itself what the room behind the statues takes: 3 of 3 seeds within 60M frames lent. High jump and bombs were named too, as the same buttons land elsewhere without them; with new buttons 97 and 99 passes against 93 with everything, without the ball 21 (20,000 tries each).
+- A road as long as the tries it cost: one count for all doesn't help, as others do pass where this crowd can't; counted for those who lack the same thing the false road is left after some 300 tries.
+- "They stand in his room" was wrong once (the corridor above, 16 px of it, counted as his room), right once later: one save, 4 energy, by the game's square and a picture.
+- Who goes: no rule won in a toy model that failed its own check (who-goes/). Saves the keep rule threw away can sleep for goals to wake (asleep/): free play as before in 4 of 4 seeds, as many asleep as awake, no limit yet.
+- The kill is too rare to take apart: 0 in 400 tries a line even with everything lent; how far his health falls does show what energy is worth (2.2 as she is, 9.6 with everything; missiles hardly matter to random buttons).
+
+## A boss dream needs no kinds of saves: half the copies start where the save stands, half come in by the door it came by, all get everything lasting (noted Dec 26, 18:50; tag: 48 dreams a room, six rooms, all of R2, marks before; ~/metroid-work/dream-draw)
+- Named in its worst room 23 of 48; today's rule 9 of 64 in Kraid's worst and 0 of 64 among Ridley's killers. The branch's own code got 5 of 14 in its worst room: not explained yet. A room of W1, where rehearsals got 0, was left out after that was seen.
+- A dead boss whose mark is set back is there again only if she comes INTO the room (55 of 55), not while she stands in it.
+
+## Audit (Dec 26, 18:50)
+Fresh eyes on 12:50 to 18:47. Its points, and what I do:
+1. **The big run shouldn't wait for goals** (both bosses fell at 8,088M in R2, 3 hours in): done, a builder makes one tested program of main, looks-gone and dream-draw, goals switched off, tiny and a 240M game on the exact commit first.
+2. **Goals meet one wall at a time: a relay.** Every leg after the first kill started as if the one before had worked (kill in his room with the other kill lent, statues, energy and Tourian's door): done, started. Lent saves are thrown away.
+3. **The price rule** compares kills and supplies only, so a save without the ball is priced by those who have it; its good numbers come from the runs it was made on: told to its builder.
+4. **Softened here:** "one cause", the boss dream's numbers, "in his room", and told-nothing on tiny (2 of 9 beaten against 4 of 9: not shown worse, not "as good").
+5. Too many branches (77 folders) and agents past their cap (17 of 25): clean-up after the run has started.
