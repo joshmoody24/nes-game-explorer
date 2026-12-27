@@ -283,7 +283,7 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
     let world = stored.played(&pool, &rules)?;
     println!("{} live saves played again in {:.1} s", world.archive.with_sleepers().count(), resumed.elapsed().as_secs_f64());
     let at_first = world.frames;
-    let run = Arc::new(RwLock::new(Run { world, diary: Diary::open(path, at_first)?, choice: Mutex::default(), size: file.size, began: Instant::now(), at_first, said: Instant::now() }));
+    let run = Arc::new(RwLock::new(Run { world, diary: Diary::open(path, at_first)?, choice: Mutex::new(Choice::new(limits.threads)), size: file.size, began: Instant::now(), at_first, said: Instant::now() }));
     let mut dice = begin_anew(&pool, limits.seed, at_first)?;
     let mut written = at_first;
     loop {
@@ -304,7 +304,7 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
             write(&mut file, &run)?;
             written = frames;
             // As who goes on from here does
-            run.write().expect("a thread died").choice = Mutex::default();
+            run.write().expect("a thread died").choice = Mutex::new(Choice::new(limits.threads));
             dice = begin_anew(&pool, limits.seed, frames)?;
         }
     }

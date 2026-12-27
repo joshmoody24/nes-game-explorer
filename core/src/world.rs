@@ -374,6 +374,13 @@ impl World {
         }
     }
 
+    /// A copy of as much of it as goals::going looks at.
+    pub fn for_who_goes(&self) -> World {
+        let World { archive, bosses, ends, roads, gained, rooms, tries, .. } = self;
+        let (archive, bosses, ends, roads) = (archive.clone(), bosses.clone(), ends.clone(), roads.clone());
+        World { archive, bosses, ends, roads, gained: gained.clone(), rooms: rooms.clone(), tries: *tries, ..World::new(Vec::new(), &[], 0) }
+    }
+
     /// The rooms where it is won, and how much of it was: where kept saves gained it, and none yet in the room of a boss who dies of it only in dreams.
     pub fn gained_in(&self, thing: &Thing) -> BTreeMap<Point, u64> {
         let gives = |byte: usize, bits: u8| byte == thing.byte && if thing.is_amount() { bits == 255 } else { bits & thing.bits != 0 };

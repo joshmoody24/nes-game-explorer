@@ -380,7 +380,7 @@ mod tests {
 
     /// Each with the price of her way: who goes to the end lacking nothing, who tries from next door lacking something, and who fetches.
     fn goers(world: &World) -> [BTreeMap<u64, u64>; 3] {
-        let all: Vec<_> = going(world, &|_| 1).into_iter().flat_map(|going| going.parties).flat_map(|party| {
+        let all: Vec<_> = going(&world.for_who_goes(), &|_| 1).into_iter().flat_map(|going| going.parties).flat_map(|party| {
             party.turns.into_iter().map(move |(goer, _)| (party.fetches, goer))
         }).collect();
         [(false, true), (false, false), (true, false)].map(|kind| all.iter().filter(|(fetches, goer)| (*fetches, goer.lacks.is_empty()) == kind).map(|(_, goer)| (goer.id.0, goer.price)).collect())
@@ -480,7 +480,7 @@ mod tests {
         dream(&mut world, &[HIS, HERS], 3);
         world.rooms.remove(&HER_ROOM);
         assert!(ids(goers(&world)).iter().all(Vec::is_empty));
-        let lost = going(&world, &|_| 1).into_iter().map(|going| (going.end, going.lost)).collect();
+        let lost = going(&world.for_who_goes(), &|_| 1).into_iter().map(|going| (going.end, going.lost)).collect();
         assert!(told(&world, &lost)[0].ends_with("; 2 know no way"));
     }
 

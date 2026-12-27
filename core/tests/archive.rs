@@ -128,7 +128,7 @@ proptest! {
         prop_assert!(archive.with_sleepers().map(|(_, save)| weights(&archive)(save)).all(|weight| weight >= 1));
         let mut world = World::new(Vec::new(), &[], 1000);
         world.archive = archive;
-        let (mut choice, mut dice) = (Choice::default(), Dice::new(&[seed]));
+        let (mut choice, mut dice) = (Choice::new(1), Dice::new(&[seed]));
         for _ in 0..20 {
             prop_assert!(world.archive.get(choice.pick(&world, &mut dice).0).is_some());
         }
