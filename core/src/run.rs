@@ -73,8 +73,8 @@ pub fn read(path: &Path, game: &Game) -> Result<(Began, World)> {
     let began = stored.began.clone();
     let pool = Pool::new(game, std::thread::available_parallelism()?.get(), &began.first)?;
     let (world, gone) = stored.played(&pool, &Arc::new(Settings::of(&began)?.rules))?;
-    if gone > 0 {
-        eprintln!("{gone} saves came out different and are left out");
+    if !gone.is_empty() {
+        eprintln!("{} saves came out different and are left out", gone.len());
     }
     Ok((began, world))
 }
@@ -291,8 +291,12 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
     let rules = Arc::new(rules);
     let pool = Pool::new(game, limits.threads, &stored.began.first)?;
     let (world, gone) = stored.played(&pool, &rules)?;
-    println!("{} live saves played again in {:.1} s, {gone} came out different and went", world.archive.with_sleepers().count() + gone, resumed.elapsed().as_secs_f64());
+    println!("{} live saves played again in {:.1} s, {} came out different and went", world.archive.with_sleepers().count() + gone.len(), resumed.elapsed().as_secs_f64(), gone.len());
     let at_first = world.frames;
+    if !gone.is_empty() {
+        let some: Vec<u64> = gone.iter().take(10).map(|id| id.0).collect();
+        println!("among them {some:?}; the file with them: {:?}", file.set_aside(at_first));
+    }
     let run = Arc::new(RwLock::new(Run { world, diary: Diary::open(path, at_first)?, choice: Mutex::new(Choice::new(limits.threads)), size: file.size, began: Instant::now(), at_first, said: Instant::now() }));
     let mut dice = begin_anew(&pool, limits.seed, at_first)?;
     let mut written = at_first;

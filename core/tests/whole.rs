@@ -418,15 +418,12 @@ fn a_run_goes_on_without_the_few_saves_that_come_out_different() {
         let mut world = whole.clone();
         world.lines = written.clone();
         file::begin(&damaged, &began, &world).unwrap();
-        let before = |save: &Save| save.came_in.as_ref().map(|entrance| whole.lines.leg(entrance.by).unwrap().parent);
-        let states: HashMap<Id, Packed> = whole.states().map(|(id, state)| (id, state.clone())).collect();
-        let now = run::rebuilt(&damaged, &game(), &states.keys().copied().collect::<Vec<_>>()).unwrap();
-        let is_as_it_was = |id: Id| now[&id] == states[&id];
-        let stay: BTreeSet<Id> = whole.archive.with_sleepers().filter(|(id, save)| is_as_it_was(*id) && before(save).is_none_or(is_as_it_was)).map(|(id, _)| id).collect();
+        let now = run::rebuilt(&damaged, &game(), &ids(&whole).into_iter().collect::<Vec<_>>()).unwrap();
+        let stay: BTreeSet<Id> = whole.archive.with_sleepers().filter(|(id, save)| now[id] == save.state).map(|(id, _)| id).collect();
         let gone: Vec<Id> = ids(&whole).difference(&stay).copied().collect();
         assert!(gone.iter().all(|&id| way(id).any(|id| id == pressed)));
         let awake = whole.archive.saves().filter(|(id, _)| stay.contains(id)).count();
-        if 2 * awake < whole.archive.len() {
+        if 2 * awake < whole.archive.len() || 2 * stay.len() < ids(&whole).len() {
             let error = read(&damaged, &game()).unwrap_err();
             assert!(format!("{error:#}").contains(&format!("the buttons of {} saves of {} led somewhere else", gone.len(), ids(&whole).len())), "{error:#}");
             refused += 1;
@@ -440,7 +437,10 @@ fn a_run_goes_on_without_the_few_saves_that_come_out_different() {
         }
         (went, went_with_others) = (went + usize::from(!gone.is_empty()), went_with_others + usize::from(gone.len() > 1));
         if went_with_others < 4 && gone.len() > 1 {
+            let was = std::fs::read(&damaged).unwrap();
             let live = go_on(&damaged, &game(), &limits(whole.frames + 600_000, 4)).unwrap();
+            assert!(std::fs::read(damaged.with_extension(format!("{}.run", whole.frames))).unwrap() == was, "the file with them stays for who looks for the fault");
+            std::fs::remove_file(damaged.with_extension(format!("{}.run", whole.frames))).unwrap();
             assert!(live.frames > whole.frames && gone.iter().all(|&id| live.archive.find(id).is_none()));
             assert!(read(&damaged, &game()).unwrap().1 == live);
         }

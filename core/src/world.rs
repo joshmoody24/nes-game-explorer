@@ -339,32 +339,24 @@ impl World {
 
     /// Of each living save, and of those that lines came into their rooms from.
     pub fn states(&self) -> impl Iterator<Item = (Id, &Packed)> {
-        self.archive.with_sleepers().flat_map(|(id, save)| [(id, &save.state)].into_iter().chain(save.came_in.iter().map(|entrance| (self.before(entrance), &entrance.state))))
+        let before = |entrance: &Entrance| self.lines.leg(entrance.by).expect("a living save's way is known").parent;
+        self.archive.with_sleepers().flat_map(move |(id, save)| [(id, &save.state)].into_iter().chain(save.came_in.iter().map(move |entrance| (before(entrance), &entrance.state))))
     }
 
-    /// The save from which a line came into its room.
-    fn before(&self, entrance: &Entrance) -> Id {
-        self.lines.leg(entrance.by).expect("a living save's way is known").parent
-    }
-
-    /// Of a world read from a file: these saves' buttons don't lead to what they were. They go, and who came into her room from one, and what only they knew
-    /// the way to. Returns how many.
-    pub fn lose(&mut self, untrue: &FxHashSet<Id>) -> usize {
-        if untrue.is_empty() {
-            return 0;
+    /// The buttons to these saves don't lead to what they were. The living among them go, and are returned; whoever came from one and is what she was stays.
+    pub fn lose(&mut self, untrue: &FxHashSet<Id>) -> Vec<Id> {
+        let gone: Vec<Id> = self.archive.with_sleepers().map(|(id, _)| id).filter(|id| untrue.contains(id)).collect();
+        if !gone.is_empty() {
+            self.archive.lose(&gone);
+            self.beaten = self.archive.with_sleepers().find(|(_, save)| save.place == Place::Beaten).map(|(id, _)| id);
+            self.forget_the_dead();
         }
-        let is_untrue = |id: Id, save: &Save| untrue.contains(&id) || save.came_in.as_ref().is_some_and(|entrance| untrue.contains(&self.before(entrance)));
-        let gone: FxHashSet<Id> = self.archive.with_sleepers().filter(|(id, save)| is_untrue(*id, save)).map(|(id, _)| id).collect();
-        self.archive.lose(&gone);
-        self.beaten = self.archive.saves().find(|(_, save)| save.place == Place::Beaten).map(|(id, _)| id);
-        self.forget_the_dead();
-        gone.len()
+        gone
     }
 
     /// Gives a world read from a file what follows from its lines: the states, how each living save looks, in their order,
     /// and from where each first of a line in its room came.
     pub fn give_back(&mut self, states: &FxHashMap<Id, Packed>, looks: Vec<i64>, from: &FxHashMap<Id, Place>) -> Result<()> {
-        self.archive.give_places();
         for ((id, save), look) in self.archive.all_mut().zip(looks) {
             (save.state, save.look, save.parent) = (states[&id].clone(), look, self.lines.leg(id)?.parent);
             if let Some(entrance) = &mut save.came_in {
@@ -476,30 +468,33 @@ mod tests {
     }
 
     #[test]
-    fn who_is_untrue_goes_and_who_came_into_her_room_from_one() {
+    fn who_is_untrue_goes_and_no_other() {
         let mut world = World::new(vec![0; 4], &[], 1000);
-        let save = |parent, place, length| Save {
-            place, visit: Visit { held: Vec::new(), length }, parent: Id(parent), position: [0, 0], look: 0, style: Vec::new(), at: 0, tries: 0, found: 0, ground: Id(0),
+        world.archive.rehoard(Hoard(vec![Entry { byte: 1, mask: 255, kind: Kind::Proven }, Entry { byte: 2, mask: 1, kind: Kind::Item }]), Vec::new());
+        let save = |parent, place, held| Save {
+            place, visit: Visit { held, length: 1 }, parent: Id(parent), position: [0, 0], look: 0, style: Vec::new(), at: 0, tries: 0, found: 0, ground: Id(0),
             came_in: None, state: Packed::default(),
         };
         let next_door = |cell| Place::Scroll { room: [1, 0], cell: [cell, 0], health: None };
-        world.begin(Vec::new(), save(0, cell(0), 1), &[0; 4]);
-        for (parent, place, length) in [(1, next_door(0), 2), (2, next_door(1), 3), (2, Place::Beaten, 5), (3, Place::Beaten, 4)] {
+        world.begin(Vec::new(), save(0, cell(0), vec![0, 0]), &[0; 4]);
+        for (parent, place, held) in [(1, next_door(0), vec![0, 0]), (2, next_door(1), vec![0, 0]), (2, Place::Beaten, vec![1, 0]), (3, Place::Beaten, vec![0, 1])] {
             let from = world.archive.find(Id(parent)).unwrap().clone();
-            world.found(&from, vec![1], save(parent, place, length), &Memories { before: vec![0; 4], now: vec![0; 4] });
+            world.found(&from, vec![1], save(parent, place, held), &Memories { before: vec![0; 4], now: vec![0; 4] });
         }
-        assert!(world.beaten == Some(Id(4)) && world.archive.find(Id(4)).is_none(), "a shorter way took its place");
+        assert!(world.beaten == Some(Id(4)) && world.archive.get(Id(4)).is_none() && world.archive.find(Id(4)).is_some(), "she sleeps");
         let without = |untrue: &[u64]| {
             let mut world = world.clone();
             let gone = world.lose(&untrue.iter().map(|&id| Id(id)).collect());
             assert!(world.archive.with_sleepers().all(|(id, _)| world.lines.way(id).is_ok()));
-            (gone, world.archive.with_sleepers().map(|(id, _)| id.0).collect::<Vec<_>>(), world.beaten, world.lines.len())
+            let ids = |ids: Vec<Id>| ids.into_iter().map(|id| id.0).collect::<Vec<_>>();
+            (ids(gone), ids(world.archive.with_sleepers().map(|(id, _)| id).collect()), world.beaten, world.lines.len())
         };
-        assert_eq!(without(&[]), (0, vec![1, 2, 3, 5], Some(Id(4)), 5));
-        assert_eq!(without(&[2]), (1, vec![1, 3, 5], Some(Id(5)), 4), "it is still on the way of others");
-        assert_eq!(without(&[5]), (1, vec![1, 2, 3], None, 3));
-        assert_eq!(without(&[1]), (3, vec![5], Some(Id(5)), 4));
-        assert_eq!(without(&[1, 3]), (4, Vec::new(), None, 0));
+        assert_eq!(without(&[]), (vec![], vec![1, 2, 3, 5, 4], Some(Id(4)), 5));
+        assert_eq!(without(&[9]), without(&[]));
+        assert_eq!(without(&[2]), (vec![2], vec![1, 3, 5, 4], Some(Id(5)), 5), "it is still on the way of others");
+        assert_eq!(without(&[5]), (vec![5], vec![1, 2, 3, 4], Some(Id(4)), 4));
+        assert_eq!(without(&[4, 5]), (vec![5, 4], vec![1, 2, 3], None, 3));
+        assert_eq!(without(&[3, 4]), (vec![3, 4], vec![1, 2, 5], Some(Id(5)), 4));
     }
 
     #[test]

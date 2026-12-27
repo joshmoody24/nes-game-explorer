@@ -75,17 +75,20 @@ impl Stored {
         Ok(stored)
     }
 
-    /// The world as it was, its saves' states played again from their buttons and held to what they were; and how many came out different and are gone.
+    /// The world as it was, its saves' states played again from their buttons and held to what they were; and which came out different and are gone.
     /// If most do, it isn't the saves' fault.
-    pub fn played(self, pool: &Pool, rules: &Arc<Rules>) -> Result<(World, usize)> {
+    pub fn played(self, pool: &Pool, rules: &Arc<Rules>) -> Result<(World, Vec<Id>)> {
         let Stored { mut world, sums, .. } = self;
         let sums: FxHashMap<Id, u32> = world.states().map(|(id, _)| id).zip(sums).collect();
         let lines = Arc::new(std::mem::take(&mut world.lines));
         let states = lines.states(pool, rules, sums.keys().copied().collect())?;
         world.lines = Arc::into_inner(lines).expect("what the threads were given is free once they told");
-        let (awake, all) = (world.archive.len(), world.archive.with_sleepers().count());
+        world.archive.give_places();
+        let count = |world: &World| [world.archive.len(), world.archive.with_sleepers().count()];
+        let were = count(&world);
         let gone = world.lose(&sums.into_iter().filter(|(id, sum)| states[id].sum() != *sum).map(|(id, _)| id).collect());
-        ensure!(2 * world.archive.len() >= awake, "the buttons of {gone} saves of {all} led somewhere else: is it this core and game?");
+        let most_are_left = count(&world).iter().zip(were).all(|(are, were)| 2 * are >= were);
+        ensure!(most_are_left, "the buttons of {} saves of {} led somewhere else, save {}'s among them: is it this core and game?", gone.len(), were[1], gone[0].0);
         let living: Vec<Packed> = world.archive.with_sleepers().map(|(id, _)| states[&id].clone()).collect();
         let looks = pool.map(living, |player, state| Ok(sprite_look(&player.console.whole_memory(&player.packer.unpack(state)?))))?;
         let entrances: BTreeMap<Id, (Point, Packed)> = world.archive.with_sleepers().filter_map(|(_, save)| save.came_in.as_ref())
@@ -145,6 +148,15 @@ impl Held {
         let stored = Stored::read(path)?;
         let size = file.metadata()?.len();
         Ok((Held { path: path.into(), began: stored.began.clone(), file, size }, stored))
+    }
+
+    /// Leaves the file as it is under another name when the next is written.
+    pub fn set_aside(&self, frames: u64) -> Result<PathBuf> {
+        let aside = self.path.with_extension(format!("{frames}.run"));
+        if !aside.exists() {
+            std::fs::hard_link(&self.path, &aside).with_context(|| format!("{}", aside.display()))?;
+        }
+        Ok(aside)
     }
 
     pub fn write(&mut self, world: &World) -> Result<()> {
