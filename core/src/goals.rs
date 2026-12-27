@@ -158,7 +158,7 @@ fn value(hoard: &Hoard, held: &[u8], byte: usize) -> u8 {
 }
 
 /// The bits that a boss's death sets.
-pub fn kills(world: &World) -> BTreeSet<Win> {
+fn kills(world: &World) -> BTreeSet<Win> {
     let bits = |&(byte, bits, now): &(usize, u8, u8)| (0..8).map(|bit| 1 << bit).filter(move |bit| bits & now & bit != 0).map(move |bit| (byte, bit));
     let supplies: Vec<usize> = world.archive.hoard.of(Kind::Proven).map(|k| world.archive.hoard.0[k].byte as usize).collect();
     world.bosses.iter().flat_map(|boss| &boss.death).flat_map(bits).filter(|(byte, _)| !supplies.contains(byte)).collect()
@@ -243,7 +243,7 @@ pub fn doubted(world: &World, room: Point, things: &[Thing]) -> Vec<Thing> {
     doubted.filter(|thing| things.contains(thing)).collect::<BTreeSet<_>>().into_iter().collect()
 }
 
-/// What tells passages apart: of what counts today (by nothing else is a try told apart, World::tried) the items and kills that most dreams to some room took, and the amounts that matter for this end: those it takes, and those
+/// What tells passages apart: the items and kills that most dreams to some room took, and the amounts that matter for this end: those it takes, and those
 /// that most dreams took to come where an item for it is won. By all that saves hold hardly any two tries would compare (which doors she opened is held as well), and the ways
 /// would be too many to find.
 fn tell_apart(world: &World, takes: &[Thing]) -> BTreeSet<(usize, u8)> {
@@ -252,8 +252,7 @@ fn tell_apart(world: &World, takes: &[Thing]) -> BTreeSet<(usize, u8)> {
     let on_the_way = ends(world).filter(|(room, _)| world.rooms.get(room).is_some_and(|room| won.contains(room))).flat_map(|(_, dreamt)| taken(&dreamt));
     let amounts = on_the_way.chain(takes.iter().copied()).filter(Thing::is_amount);
     let items = ends(world).filter(|(_, dreamt)| dreamt.is_sure()).flat_map(|(_, dreamt)| taken(&dreamt)).filter(|thing| !thing.is_amount()).map(|thing| (thing.byte, thing.bits));
-    let today = what_counts(world);
-    amounts.map(|thing| (thing.byte, thing.bits)).chain(items).filter(|thing| today.contains(thing)).collect()
+    amounts.map(|thing| (thing.byte, thing.bits)).chain(items).collect()
 }
 
 fn where_won(world: &World, thing: &Thing) -> BTreeSet<u32> {
@@ -629,6 +628,18 @@ mod tests {
     }
 
     #[test]
+    fn a_bit_that_counts_as_part_of_an_amount_by_now_goes_on_telling_who_won_it() {
+        let mut world = world(&[[1, 0, 0]]);
+        dream(&mut world, &[HIS, HERS], 3);
+        world.archive.rehoard(Hoard([(0, 1, Kind::Item), (1, 255, Kind::Proven)].map(|(byte, mask, kind)| Entry { byte, mask, kind }).to_vec()), vec![vec![1, 0]]);
+        world.bosses.clear();
+        world.roads.tried(3, &nothing());
+        world.roads.came(3, &nothing(), To::Won(1, 2));
+        (0..1000).for_each(|_| world.roads.tried(3, &Holding::new([((0, 1), 1), ((0, 128), 0), ((1, 2), 2), ((2, 255), 0)])));
+        assert_eq!(goers(&world)[1], BTreeMap::from([(1, 2)]));
+    }
+
+    #[test]
     fn who_lacks_an_item_that_dreams_took_somewhere_learns_nothing_from_those_who_had_it() {
         let mut world = world(&[[1, 0, 0], [129, 0, 0]]);
         dream(&mut world, &[HIS, HERS], 3);
@@ -673,7 +684,6 @@ mod tests {
         let without = Hoard(hoard.0.iter().map(|entry| Entry { kind: if entry.byte == 2 { Kind::Unsure } else { entry.kind }, ..*entry }).collect());
         world.archive.rehoard(without, vec![vec![1, 0, 0, 1]]);
         assert_eq!(ends_and_next_asked(&world), (0, (STATUES, false)));
-        assert!(!tell_apart(&world, &[amount]).contains(&(2, 255)));
         let mut again = world.clone();
         again.archive.rehoard(hoard, vec![vec![1, 0, 0, 1]]);
         assert_eq!(ends_and_next_asked(&again).0, 1, "it counts again");
