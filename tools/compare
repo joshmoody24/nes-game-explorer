@@ -65,6 +65,7 @@ for ((job = 0; job < (minutes + JOB_MINUTES - 1) / JOB_MINUTES; job++)); do
   echo "job $id" >&2
   ended=0; told=$(queue tools/job wait "$id") || ended=$?
   where=${told##*log and out/: } # machine:folder
+  [[ $where != nowhere:* ]] || { echo "job $id never started: $told" >&2; exit 1; }
   printed=$(queue python3 -c "$READ_LOG" "${where%%:*}" "${where#*:}/log")
   [ $ended = 0 ] || { tail -20 <<< "$printed" >&2; exit 1; }
   pairs=$(grep '^pair ' <<< "$printed") || true
