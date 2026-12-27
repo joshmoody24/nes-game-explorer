@@ -197,11 +197,12 @@ pub fn doubted(world: &World, room: Point, things: &[Thing]) -> Vec<Thing> {
     doubted.filter(|thing| things.contains(thing)).collect::<BTreeSet<_>>().into_iter().collect()
 }
 
-/// The ways of who holds enough of each amount these take, or too little. Told apart by every level of every amount that some end takes, they would be too many to find.
+/// The ways of who holds about enough (by doublings) of each amount these take, or too little. By every level of every amount that some end takes, they would be
+/// too many to find.
 pub fn ways(world: &World, takes: &[Thing]) -> Ways {
     let hoard = &world.archive.hoard;
     let enough = |byte: usize| takes.iter().find(|thing| thing.is_amount() && thing.byte == byte).map(|thing| doublings(thing.least));
-    Ways::new(&world.roads, hoard.of(Kind::Proven).map(|k| hoard.0[k].byte as usize).map(|byte| ((byte, 255), enough(byte))).collect())
+    Ways::new(&world.roads, hoard.of(Kind::Proven).map(|k| hoard.0[k].byte as usize).map(|byte| (byte, enough(byte))).collect())
 }
 
 /// What to do at last, and in which rooms, for who lacks these for an end: win one of them, or go through to the end.
