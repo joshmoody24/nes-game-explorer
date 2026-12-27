@@ -468,6 +468,23 @@ mod tests {
     }
 
     #[test]
+    fn past_the_budget_the_first_who_won_what_a_boss_leaves_stays_however_worn() {
+        let mut archive = Archive::new(2 * SPARED);
+        archive.rehoard(hoard(0), Vec::new());
+        let boss = Boss { room: [0, 0], health: 7, death: vec![(0, 0, 1), (1, 1, 0)] };
+        let worn = [(50, [1, 0, 0, 0, 0]), (60, [1, 0, 0, 0, 0]), (40, [0, 1, 0, 0, 0])];
+        let fresh = std::iter::repeat_n((0, [0; 5]), 3 * SPARED);
+        for (cell, (tries, held)) in (0..).zip(worn.into_iter().chain(fresh)) {
+            let id = Id(cell as u64 + 1);
+            archive.offer(id, at(cell, held));
+            (0..tries).for_each(|_| archive.tried(id, None, 0));
+        }
+        archive.trim(&[boss], Id(0));
+        let left: Vec<u64> = archive.saves().map(|(id, _)| id.0).filter(|&id| id <= 3).collect();
+        assert_eq!((left, archive.len()), (vec![1], 2 * SPARED - 1), "one is spared for a boss of a 16th of 32; the one in play has a place kept");
+    }
+
+    #[test]
     fn who_is_lost_turns_nobody_away() {
         let mut archive = Archive::new(9);
         archive.rehoard(hoard(0), Vec::new());
