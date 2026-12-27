@@ -9,7 +9,7 @@ use crate::dice::{habit_odds, nudged, Dice};
 use crate::counts::{Held, Hoard, Kind};
 use crate::dreams::Boss;
 use crate::keep::Visit;
-use crate::listening::{beaten_at_end, ItemsInPlay, Patience, Pickups, Refills, WaitsEnd};
+use crate::listening::{beaten_at_end, probe, ItemsInPlay, Patience, Pickups, Refills, WaitsEnd};
 use crate::news::Steps;
 use crate::place::{sprite_look, Camera, Place, Point, Whereabouts};
 
@@ -181,7 +181,7 @@ pub fn explore(console: &mut Console, rules: &Rules, known: impl Fn(&Place) -> V
     let (steps, mut pressing) = Presses::drawn(rules, &style, dice);
     let mut camera = Camera::new(whereabouts, console, start_state, start.position);
     let mut finds = Finds::default();
-    let mut idle_steps = 0;
+    let (mut idle_steps, mut idle_frames) = (0, 0);
     let mut judged: Option<(Place, Held)> = None; // the last visit held against the known ones
     let (mut at, mut there) = (start.place, Vec::new()); // the place last stood at, and its known visits
     let mut presses = Vec::with_capacity(steps);
@@ -190,8 +190,11 @@ pub fn explore(console: &mut Console, rules: &Rules, known: impl Fn(&Place) -> V
         let mut press = pressing.next(dice);
         if pickups.starts(patience, idle_steps, step as i64) {
             press = buttons;
-            camera.lose();
             idle_steps = 0;
+            idle_frames += patience.probe_frames();
+            if probe(console, patience, &state)?.0 <= patience.frozen_diff {
+                camera.lose(); // not who only stood still
+            }
         }
         console.hold(rules.presses[press], FRAMES_PER_STEP);
         presses.push(press as u8);
@@ -228,7 +231,7 @@ pub fn explore(console: &mut Console, rules: &Rules, known: impl Fn(&Place) -> V
     }
     Ok(Segment {
         finds: finds.of,
-        frames: steps as u64 * u64::from(FRAMES_PER_STEP) + pickups.probe_frames + items.probe_frames + refills.probe_frames + frames,
+        frames: steps as u64 * u64::from(FRAMES_PER_STEP) + pickups.probe_frames + items.probe_frames + refills.probe_frames + idle_frames + frames,
         style,
         acquired: pickups.acquired,
         in_play: items.in_play.into_iter().collect(),

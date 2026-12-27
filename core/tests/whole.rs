@@ -294,9 +294,8 @@ fn the_map_is_the_games_own() {
         }
     }
     let wrong: Vec<_> = rooms.iter().filter(|((own, reckoned), _)| own != reckoned).collect();
-    // Who leaves a game over by herself, without a wait, is still reckoned to stand where she lost.
-    assert!(100 * wrong.iter().map(|(_, saves)| **saves).sum::<usize>() < rooms.values().sum(), "tiny's room and hers, saves: {wrong:?} of {rooms:?}");
-    assert!(rooms.len() - wrong.len() >= 6);
+    assert!(wrong.is_empty(), "tiny's room and hers, saves: {wrong:?} of {rooms:?}");
+    assert!(rooms.len() >= 6);
     std::fs::remove_file(path).unwrap();
 }
 

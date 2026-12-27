@@ -36,7 +36,7 @@ All in `core/src/`. Each file's head says what it is for.
 | `starts.rs` | the file of saves a run can begin from | where they come from |
 | `show.rs`, `clip.rs`, `race.rs` | what people see of a run. Nothing here steers play | |
 
-**A run is told a ROM and nothing else.** A game over has no name in it: it is a wait that a button ends, and a way to another place. `names/` holds people's
+**A run is told a ROM and nothing else.** A game over has no name in it: it is a wait that a button ends, and a way to a place nobody can name: that try keeps no more saves. `names/` holds people's
 words for a game's memory, and only `show.rs` can read them: no fact about one game stands anywhere else.
 
 **Tests** lie beside what they test, and in `core/tests/`: whole runs of `tiny/`, a small NES game of our own. A run cut off anywhere goes on as it was, one

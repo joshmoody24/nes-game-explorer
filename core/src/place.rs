@@ -61,7 +61,9 @@ impl Whereabouts {
 pub struct Camera<'a> {
     pub position: Point,
     pub scroll: Point,
-    /// Steps until the picture stands after a jump
+    /// Position and scroll when the picture last stood or slid
+    stood: [Point; 2],
+    /// Steps until it does again after a jump
     settling: u32,
     where_: &'a Whereabouts,
 }
@@ -69,7 +71,11 @@ pub struct Camera<'a> {
 impl<'a> Camera<'a> {
     /// position: where the save of state is known to stand.
     pub fn new(where_: &'a Whereabouts, console: &Console, state: &[u8], position: Point) -> Self {
-        Camera { position, scroll: console.scroll(state), settling: 0, where_ }
+        Self::at(where_, position, console.scroll(state))
+    }
+
+    fn at(where_: &'a Whereabouts, position: Point, scroll: Point) -> Self {
+        Camera { position, scroll, stood: [position, scroll], settling: 0, where_ }
     }
 
     /// Whether a save may be kept there.
@@ -83,14 +89,19 @@ impl<'a> Camera<'a> {
     }
 
     pub fn step(&mut self, console: &Console, state: &[u8]) {
-        let scroll = console.scroll(state);
-        let moves = [0, 1].map(|k| short_way(scroll[k] - self.scroll[k], 2 * SCREEN[k]));
-        for (k, position) in self.position.iter_mut().enumerate() {
-            *position += short_way(moves[k], SCREEN[k]); // never out of step with the scroll within a screen, however it jumps
-        }
-        self.scroll = scroll;
-        let jumped = (0..2).any(|k| moves[k].abs() > self.where_.cut && moves[k].abs() != SCREEN[k]);
+        self.scrolled_to(console.scroll(state));
+    }
+
+    fn scrolled_to(&mut self, scroll: Point) {
+        let jumped = (0..2).map(|k| (short_way(scroll[k] - self.scroll[k], 2 * SCREEN[k]).abs(), SCREEN[k])).any(|(moved, turned)| moved > self.where_.cut && moved != turned);
         self.settling = if jumped { self.settling.max(self.where_.settle_steps) } else { self.settling.saturating_sub(1) };
+        // From where it last stood, so that what a redraw scrolls through on its way counts for nothing; within a screen the scroll is always right.
+        let [position, from] = self.stood;
+        self.position = [0, 1].map(|k| position[k] + short_way(scroll[k] - from[k], SCREEN[k]));
+        self.scroll = scroll;
+        if self.sure() {
+            self.stood = [self.position, scroll];
+        }
     }
 }
 
@@ -115,9 +126,48 @@ pub fn sprite_look(memory: &[u8]) -> i64 {
 mod tests {
     use super::*;
 
+    fn whereabouts() -> Whereabouts {
+        Whereabouts { cut: 32, settle_steps: 3, player: Player { bytes: vec![0, 1], scrolled: [false; 2] }, cell: 16 }
+    }
+
+    /// Where the camera stands after each of these scrolls, and whether that is sure.
+    fn stands(from: Point, scrolls: &[Point]) -> Vec<(Point, bool)> {
+        let here = whereabouts();
+        let mut camera = Camera::at(&here, from, from.map(|p| p.rem_euclid(480)));
+        scrolls.iter().map(|&scroll| { camera.scrolled_to(scroll); (camera.position, camera.sure()) }).collect()
+    }
+
+    #[test]
+    fn the_camera_goes_as_the_picture_slides() {
+        assert_eq!(stands([0, 0], &[[8, 0], [40, 0], [8, 0], [504, 0]]), [([8, 0], true), ([40, 0], true), ([8, 0], true), ([-8, 0], true)]);
+        assert_eq!(stands([0, 470], &[[0, 478], [0, 6]]), [([0, 478], true), ([0, 486], true)]);
+        assert_eq!(stands([0, 0], &[[256, 240]]), [([0, 0], true)], "the other name table");
+    }
+
+    #[test]
+    fn a_redraw_that_scrolls_about_moves_nobody() {
+        let redrawn = stands([0, 0], &[[100, 0], [200, 90], [0, 0], [0, 0], [0, 0], [0, 0]]);
+        assert_eq!(redrawn.iter().map(|(_, sure)| *sure).collect::<Vec<_>>(), [false, false, false, false, false, true]);
+        assert_eq!(redrawn[5].0, [0, 0]);
+    }
+
+    #[test]
+    fn a_slide_that_begins_by_turning_to_the_other_table_loses_nothing() {
+        assert_eq!(stands([256, 0], &[[0, 0], [244, 0], [228, 0], [212, 0], [196, 0]]).last(), Some(&([196, 0], true)));
+    }
+
+    #[test]
+    fn who_is_lost_stays_so() {
+        let here = whereabouts();
+        let mut camera = Camera::at(&here, [0, 0], [0, 0]);
+        camera.lose();
+        (0..100).for_each(|_| camera.scrolled_to([0, 0]));
+        assert!(!camera.sure());
+    }
+
     #[test]
     fn a_room_is_one_screen() {
-        let here = Whereabouts { cut: 0, settle_steps: 0, player: Player { bytes: vec![0, 1], scrolled: [false; 2] }, cell: 16 };
+        let here = whereabouts();
         let room = |camera: Point| here.place(camera, [0, 0], &[0, 0], &[]).room();
         for n in [-14, 0, 15] {
             assert_eq!([room([256 * n, 240 * n]), room([256 * n + 255, 240 * n + 239])], [Some([n, n]); 2]);
