@@ -231,7 +231,7 @@ pub struct Crowd {
     pub lost: usize,
 }
 
-/// Who goes toward an end, by what they lack for it. Who lacks more than another stays.
+/// Who goes toward an end, by what they lack for it. Who lacks more than another who has a way stays.
 pub fn crowds(world: &World, end: &Dreamt, takes: &[Thing], ways: &mut Ways) -> BTreeMap<BTreeSet<Thing>, Crowd> {
     let (hoard, kills) = (&world.archive.hoard, kills(world));
     let mut kinds: Vec<(Kin, Vec<(Id, u32)>)> = Vec::new();
@@ -248,9 +248,12 @@ pub fn crowds(world: &World, end: &Dreamt, takes: &[Thing], ways: &mut Ways) -> 
         });
         kinds[number].1.push((id, room));
     }
-    let goes = |lacked: &BTreeSet<Thing>| !kinds.iter().any(|((less, _), _)| less.len() < lacked.len() && less.is_subset(lacked));
+    kinds.sort_by_key(|((lacked, _), _)| lacked.len());
     let mut crowds: BTreeMap<BTreeSet<Thing>, Crowd> = BTreeMap::new();
-    for ((lacked, holding), saves) in kinds.iter().filter(|((lacked, _), _)| goes(lacked)) {
+    for ((lacked, holding), saves) in &kinds {
+        if crowds.iter().any(|(less, crowd)| less.len() < lacked.len() && less.is_subset(lacked) && !crowd.saves.is_empty()) {
+            continue;
+        }
         let far = ways.find(&last_steps(world, end, lacked), holding);
         let crowd = crowds.entry(lacked.clone()).or_default();
         let walkers: Vec<Walker> = saves.iter().filter_map(|&(id, room)| Some(Walker { id, price: *far.get(&room)? })).collect();
@@ -574,6 +577,16 @@ mod tests {
         assert_eq!(spare(&world), BTreeSet::from([2]));
         dream(&mut world, &[Thing { byte: 2, bits: 255, least: 1 }], 1);
         assert!(spare(&world).is_empty(), "though most dreams did without it");
+    }
+
+    #[test]
+    fn who_holds_all_but_knows_no_way_keeps_nobody_at_home() {
+        let mut world = world_of(&[([1, 0, 0], START), ([1, 2, 0], HER_ROOM)]);
+        assert_eq!(ids(goers(&world)), [vec![], vec![1]]);
+        assert_eq!(going(&world, &|_| 1)[0].lost, 1);
+        world.roads.tried(3, &Holding::default());
+        world.roads.came(3, &Holding::default(), To::Room(0));
+        assert_eq!(ids(goers(&world)), [vec![2], vec![]]);
     }
 
     #[test]
