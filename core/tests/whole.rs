@@ -175,7 +175,8 @@ fn the_stack_holds_the_places_in_the_code_to_go_back_to() {
 
 #[test]
 fn a_boss_out_of_reach_is_named_and_no_other_byte_that_falls() {
-    for (killers, both, least) in [(false, false, 3), (true, false, 1), (false, true, 3), (true, true, 1)] {
+    // Of four; both ways in one, half of the copies find him dead and half of the others have no shots
+    for (killers, both, least) in [(false, false, 3), (true, false, 1), (false, true, 1), (true, true, 1)] {
         let dreams = dreams_of_the_first_boss(killers, both);
         assert!(dreams.iter().all(|dream| dream.frames <= A_PIECE));
         let named: Vec<usize> = dreams.iter().flat_map(|dream| &dream.found).map(|found| found.byte).collect();
@@ -512,8 +513,9 @@ fn goals_are_a_setting_of_the_run_whoever_goes_on_with_it() {
         settings["goals"] = goals.into();
         let path = run_by(&format!("goals-{goals}"), &settings.to_string());
         go_on(&path, &game(), &limits(1_000_000, 4)).unwrap();
-        let world = go_on(&path, &game(), &limits(3_000_000, 4)).unwrap();
+        let world = go_on(&path, &game(), &limits(6_000_000, 4)).unwrap(); // enough for each way of dreaming to have had its turn
         assert_eq!(!world.lendings.is_empty(), goals);
+        assert_eq!(world.dreams.iter().any(|dream| dream.both), goals);
         assert!(goals || world.ends.is_empty() && world.tries_for_goals == 0);
         std::fs::remove_file(path).unwrap();
     }
