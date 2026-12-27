@@ -320,6 +320,10 @@ mod tests {
     use crate::place::Place;
     use crate::roads::To;
 
+    fn holds(item: u8, amount: u8) -> Holding {
+        Holding::new([((0, 1), item), ((2, 255), amount)])
+    }
+
     /// One place's saves: more room for missiles but weak, awake; and strong with less room, asleep. Both can do what dreams did next door.
     fn world(has_goal: bool) -> World {
         let mut world = World::new(vec![0; 3], &[], 100);
@@ -332,8 +336,8 @@ mod tests {
         }
         if has_goal {
             world.rooms = [([0, 0], 0), ([1, 0], 1)].into_iter().collect();
-            world.roads.tried(0, &Holding::default());
-            world.roads.came(0, &Holding::default(), To::Room(1));
+            world.roads.tried(0, &holds(0, 0));
+            world.roads.came(0, &holds(0, 0), To::Room(1));
             let ends = vec![End { room: [2, 0], took: vec![Thing { byte: 0, bits: 1, least: 1 }], without: None }];
             (0..3).for_each(|_| dreamt(&mut world.ends, [1, 0], &ends, false));
         }
@@ -428,7 +432,7 @@ mod tests {
         let mut world = world(true);
         let ends = vec![End { room: [2, 0], took: vec![ITEM], without: None }];
         world.lendings.push(Lending { room: [1, 0], looked: true, doubted: Vec::new(), left: Vec::new(), ends, frames: 1, seed: 0 });
-        (0..3).for_each(|_| world.roads.tried(1, &Holding::default()));
+        (0..3).for_each(|_| world.roads.tried(1, &holds(0, 0)));
         world.archive.offer(Id(3), next_door(&world, 3, [0, 0, 0]));
         let parts = parts(&world, &mut choice(&world));
         assert_eq!([1, 3].map(|id| parts[&id].1.price), [2, 4], "vain tries without the item say nothing about who holds it");
@@ -442,8 +446,8 @@ mod tests {
         (0..3).for_each(|_| dreamt(&mut world.ends, [1, 0], &[End { room: [2, 0], took: vec![Thing { least: 10, ..FIVE }], without: None }], false));
         world.gained.entry((2, 255)).or_default().insert([0, 0], 1);
         let full = Holding::new([((2, 255), 255)]);
-        (0..on_the_way).for_each(|_| { world.roads.tried(0, &full); world.roads.came(0, &Holding::default(), To::Won(2, 255)); });
-        world.roads.came(0, &Holding::default(), To::Won(2, 255));
+        (0..on_the_way).for_each(|_| { world.roads.tried(0, &full); world.roads.came(0, &holds(0, 0), To::Won(2, 255)); });
+        world.roads.came(0, &holds(0, 0), To::Won(2, 255));
         (0..vain).for_each(|_| world.roads.tried(1, &full));
         world
     }

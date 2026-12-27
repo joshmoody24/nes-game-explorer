@@ -68,9 +68,10 @@ impl Stored {
             the file's FORMAT (some other number: from before Dec 27, 2026, when a run was a log)"
         );
         let mut reader = rmp_serde::Deserializer::new(BufReader::new(zstd::Decoder::new(file)?));
-        let stored = Stored::deserialize(&mut reader).context("the file is damaged")?;
+        let mut stored = Stored::deserialize(&mut reader).context("the file is damaged")?;
         let left = reader.into_inner().read_to_end(&mut Vec::new()).context("the file is damaged")?;
         ensure!(left == 0, "the file is damaged: it goes on after its end");
+        stored.world.note_by_what_dreams_took();
         Ok(stored)
     }
 
@@ -219,7 +220,7 @@ mod tests {
         assert!(world.archive.len() == 3 && !world.archive.hoard.0.is_empty() && !world.gained.is_empty() && !world.ends.is_empty() && !world.bosses.is_empty());
         let mut sum = rustc_hash::FxHasher::default();
         std::hash::Hasher::write(&mut sum, &rmp_serde::to_vec_named(&(began, world)).unwrap());
-        assert_eq!(std::hash::Hasher::finish(&sum) as u32, 1384614526, "what a file holds changed: see what FORMAT says, and then put this number here");
+        assert_eq!(std::hash::Hasher::finish(&sum) as u32, 710272115, "what a file holds changed: see what FORMAT says, and then put this number here");
     }
 
     #[test]

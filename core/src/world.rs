@@ -7,7 +7,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use serde::{Deserialize, Serialize};
 
 use crate::archive::{Archive, Entrance, Save};
-use crate::counts::{learned, sure_entries, Entry, Held, Hoard, Pickups, Tally};
+use crate::counts::{learned, level, sure_entries, Entry, Held, Hoard, Pickups, Tally};
 use crate::dreams::{bosses, Boss, Dream, Known};
 use crate::goals::{self, Ends};
 use crate::lend::{End, Lending, Thing};
@@ -207,7 +207,7 @@ impl World {
         }).collect();
         if let Some((&from, others)) = came.split_first() {
             let hoard = &self.archive.hoard;
-            let held = goals::holding(hoard, &goals::kills(self), &tried.held);
+            let held = goals::holding(&self.roads.things, level, hoard, &tried.held);
             let won = hoard.0.iter().zip(&tried.won).flat_map(|(entry, &bits)| goals::won(entry, bits));
             self.roads.tried(from, &held);
             others.iter().map(|&room| To::Room(room)).chain(won).for_each(|to| self.roads.came(from, &held, to));
@@ -234,15 +234,29 @@ impl World {
 
     pub fn dreamt(&mut self, dreams: Vec<Dream>) {
         self.count_dreamt(dreams.iter().map(|dream| dream.frames).sum());
-        dreams.iter().for_each(|dream| goals::dreamt(&mut self.ends, dream.room, &dream.ends, false));
+        dreams.iter().for_each(|dream| self.came_in_dreams(dream.room, &dream.ends, false));
         self.dreams.extend(dreams);
         self.name_bosses();
     }
 
     pub fn lent(&mut self, lendings: Vec<Lending>) {
         self.count_dreamt(lendings.iter().map(|lending| lending.frames).sum());
-        lendings.iter().for_each(|lending| goals::dreamt(&mut self.ends, lending.room, &lending.ends, !lending.doubted.is_empty()));
+        lendings.iter().for_each(|lending| self.came_in_dreams(lending.room, &lending.ends, !lending.doubted.is_empty()));
         self.lendings.extend(lendings);
+    }
+
+    /// From here on tries say how much they held of what these took.
+    fn came_in_dreams(&mut self, from: Point, ends: &[End], doubting: bool) {
+        goals::dreamt(&mut self.ends, from, ends, doubting);
+        self.roads.things.extend(goals::taken(ends));
+    }
+
+    /// Of a file from before tries were noted by what dreams took: they were by all that counted at the time.
+    pub fn note_by_what_dreams_took(&mut self) {
+        if self.roads.things.is_empty() {
+            let ends = self.lendings.iter().flat_map(|lending| &lending.ends).chain(self.dreams.iter().flat_map(|dream| &dream.ends));
+            self.roads = self.roads.as_if_asked_for(goals::taken(ends).collect());
+        }
     }
 
     fn count_dreamt(&mut self, frames: u64) {
@@ -583,6 +597,43 @@ mod tests {
         assert_eq!(tried(vec![1, 0, 0]), [Some(2), None, None, None], "two tries, of which one won: (2 + 2) / (1 + 1)");
         assert_eq!(tried(vec![0, 6, 5]), [Some(3), Some(3), Some(3), Some(3)], "an amount as one, an item bit by bit");
         assert_eq!((0..997).map(|_| tried(vec![1, 6, 5])).last(), Some([Some(2); 4]), "it costs no more for being won again and again");
+    }
+
+    #[test]
+    fn a_try_says_how_much_it_held_of_what_dreams_took_so_far_whatever_that_counts_as() {
+        let mut world = World::new(vec![0; 4], &[], 1000);
+        let hoard = |kinds: &[Kind]| Hoard((0..).zip(kinds).map(|(byte, &kind)| Entry { byte, mask: 255, kind }).collect());
+        let took = |byte| vec![Thing { byte, bits: 255, least: 3 }];
+        let lending = |byte| Lending { room: [0, 0], looked: false, doubted: Vec::new(), left: Vec::new(), ends: vec![End { room: [9, 9], took: took(byte), without: None }], frames: 1, seed: 0 };
+        let tried = |world: &mut World, held: Held| world.tried(Tried { held, came: vec![[0, 0], [1, 0]], ..Tried::default() });
+        let mut noted = Vec::new();
+        let by = |things: &[((usize, u8), u8)]| Holding::new(things.iter().copied());
+        world.archive.rehoard(hoard(&[Kind::Proven, Kind::Item]), Vec::new());
+        tried(&mut world, vec![5, 1]);
+        noted.push(by(&[]));
+        world.lent(vec![lending(0)]);
+        for kinds in [[Kind::Proven, Kind::Item], [Kind::Unsure, Kind::Item], [Kind::Supply, Kind::Item]] {
+            world.archive.rehoard(hoard(&kinds), Vec::new());
+            tried(&mut world, vec![5, 1]);
+        }
+        tried(&mut world, vec![0, 1]);
+        noted.extend([by(&[((0, 255), 3)]), by(&[((0, 255), 0)])]);
+        world.dreamt(vec![Dream { ends: lending(1).ends, ..Dream::default() }]);
+        tried(&mut world, vec![5, 1]);
+        noted.push(by(&[((0, 255), 3), ((1, 255), 1)]));
+        world.archive.rehoard(hoard(&[Kind::Proven]), Vec::new());
+        tried(&mut world, vec![5]);
+        let mut roads = Roads::default().as_if_asked_for(BTreeSet::from([(0, 255), (1, 255)]));
+        for (held, times) in noted.iter().zip([1, 3, 1, 1]).chain([(&noted[1], 1)]) {
+            (0..times).for_each(|_| { roads.tried(0, held); roads.came(0, held, To::Room(1)); });
+        }
+        assert_eq!(world.roads, roads);
+        let mut before = world.clone();
+        before.roads.things.clear();
+        before.note_by_what_dreams_took();
+        assert_eq!(before.roads, roads.as_if_asked_for(roads.things.clone()), "a file from before: what isn't said was none");
+        world.note_by_what_dreams_took();
+        assert_eq!(world.roads, roads, "and only then");
     }
 
     #[test]
