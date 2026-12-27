@@ -16,8 +16,8 @@ impl Holding {
         Holding(held.into_iter().filter(|&(_, much)| much > 0).collect())
     }
 
-    pub fn without(&self, bytes: &BTreeSet<usize>) -> Self {
-        Holding(self.0.iter().filter(|((byte, _), _)| !bytes.contains(byte)).map(|(&thing, &much)| (thing, much)).collect())
+    fn only(&self, things: &BTreeSet<(usize, u8)>) -> Self {
+        Holding(self.0.iter().filter(|(thing, _)| things.contains(thing)).map(|(&thing, &much)| (thing, much)).collect())
     }
 
     #[cfg(test)]
@@ -78,10 +78,10 @@ impl Roads {
         })
     }
 
-    /// The same tries as if nobody had looked at these bytes.
-    fn without(&self, bytes: &BTreeSet<usize>) -> Roads {
+    /// The same tries as if nobody had looked at anything else, as what counted once.
+    fn only(&self, things: &BTreeSet<(usize, u8)>) -> Roads {
         let mut roads = Roads::default();
-        let numbers: Vec<usize> = self.holdings.iter().map(|held| roads.number(&held.without(bytes))).collect();
+        let numbers: Vec<usize> = self.holdings.iter().map(|held| roads.number(&held.only(things))).collect();
         let together = |counts: &Counts| counts.iter().fold(Counts::default(), |mut sums, (&its, times)| { *sums.entry(numbers[its]).or_default() += times; sums });
         roads.rooms = self.rooms.iter().map(|(&from, exits)| {
             (from, Exits { tries: together(&exits.tries), came: exits.came.iter().map(|(&to, counts)| (to, together(counts))).collect() })
@@ -205,21 +205,21 @@ struct Her {
 
 /// Ways over the same roads, each found once.
 pub struct Ways {
-    without: BTreeSet<usize>,
+    things: BTreeSet<(usize, u8)>,
     roads: Roads,
     rows: Rows,
     far: FxHashMap<(LastSteps, Holding), Arc<Far>>,
 }
 
 impl Ways {
-    /// Over roads, whatever is held of the bytes to do without.
-    pub fn new(roads: &Roads, without: BTreeSet<usize>) -> Self {
-        let roads = roads.without(&without);
-        Ways { rows: Rows::of(&roads.holdings), roads, without, far: FxHashMap::default() }
+    /// Told apart by what is held of these things alone.
+    pub fn new(roads: &Roads, things: BTreeSet<(usize, u8)>) -> Self {
+        let roads = roads.only(&things);
+        Ways { rows: Rows::of(&roads.holdings), roads, things, far: FxHashMap::default() }
     }
 
     pub fn find(&mut self, last: &LastSteps, held: &Holding) -> Arc<Far> {
-        let held = held.without(&self.without);
+        let held = held.only(&self.things);
         self.far.entry((last.clone(), held.clone())).or_insert_with(|| Arc::new(self.roads.tries_by(&self.rows, last, &held))).clone()
     }
 }
@@ -305,8 +305,19 @@ mod tests {
         let clock = |time| Holding::new([(MISSILES, 3), ((8, 255), time)]);
         (1..=9).for_each(|time| goes(&mut roads, 0, &clock(time), (time == 9).then_some(To::Room(1))));
         let last = BTreeSet::from([(1, None)]);
-        let far = |without: &[usize]| Ways::new(&roads, without.iter().copied().collect()).find(&last, &clock(1))[&0];
-        assert_eq!([far(&[]), far(&[8])], [1 + 17, 1 + 9]);
+        let far = |things: &[(usize, u8)]| Ways::new(&roads, things.iter().copied().collect()).find(&last, &clock(1))[&0];
+        assert_eq!([far(&[MISSILES, (8, 255)]), far(&[MISSILES])], [1 + 17, 1 + 9]);
+    }
+
+    #[test]
+    fn what_counted_once_splits_the_tries_no_more() {
+        let mut roads = Roads::default();
+        for once in [(8, 4), (9, 255)] {
+            (0..100).for_each(|k| goes(&mut roads, 0, &Holding::new([(once, 4)]), (k < 90).then_some(To::Room(1))));
+        }
+        (0..100).for_each(|_| goes(&mut roads, 0, &Holding::default(), None));
+        let far = |things: &[(usize, u8)]| Ways::new(&roads, things.iter().copied().collect()).find(&BTreeSet::from([(1, None)]), &Holding::default())[&0];
+        assert_eq!([far(&[(8, 255)]), far(&[(8, 4), (9, 255)])], [1 + 2, 1 + 102]);
     }
 
     #[test]

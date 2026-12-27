@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::archive::Save;
 use crate::counts::{Entry, Hoard, Kind};
 use crate::dreams::{Win, A_PIECE};
-use crate::lend::{takes, End, Thing, A_LOOK};
+use crate::lend::{self, End, Thing, A_LOOK};
 use crate::lines::Id;
 use crate::place::{Place, Point};
 use crate::roads::{Far, Holding, LastSteps, To, Ways};
@@ -43,7 +43,7 @@ impl Dreamt {
     /// else she would never go.
     pub fn takes(&self) -> Vec<Thing> {
         let did_without = |thing: &Thing| self.took.iter().filter(|took| !took.iter().any(|took| (took.byte, took.bits) == (thing.byte, thing.bits))).count();
-        takes(&self.took).into_iter().filter(|thing| self.needs(thing).unwrap_or_else(|| surely(did_without(thing)) < 1.0)).collect()
+        lend::takes(&self.took).into_iter().filter(|thing| self.needs(thing).unwrap_or_else(|| surely(did_without(thing)) < 1.0)).collect()
     }
 
     /// Whether new buttons come there less than half as often without it; None: not enough came to say, or it was never left out.
@@ -61,7 +61,7 @@ impl Dreamt {
     }
 
     fn doubted(&self) -> impl Iterator<Item = Thing> + '_ {
-        takes(&self.took).into_iter().filter(|thing| self.is_sure() && !thing.is_amount())
+        lend::takes(&self.took).into_iter().filter(|thing| self.is_sure() && !thing.is_amount())
     }
 
 }
@@ -197,14 +197,16 @@ pub fn doubted(world: &World, room: Point, things: &[Thing]) -> Vec<Thing> {
     doubted.filter(|thing| things.contains(thing)).collect::<BTreeSet<_>>().into_iter().collect()
 }
 
-/// By every amount few tries would compare, and the ways would be too many to find: only those tell passages apart that the end takes, or that it took to come where
-/// an item for it is won.
+/// Told apart by today's items and kills, and by the amounts that matter for this end: those it takes, and those that most dreams took to come where an item for it
+/// is won. By all amounts hardly any two tries would compare, and the ways would be too many to find.
 pub fn ways(world: &World, takes: &[Thing]) -> Ways {
     let hoard = &world.archive.hoard;
     let won: BTreeSet<u32> = takes.iter().filter(|thing| !thing.is_amount()).flat_map(|item| where_won(world, item)).collect();
-    let on_the_way = world.ends.iter().filter(|(room, _)| world.rooms.get(*room).is_some_and(|room| won.contains(room))).flat_map(|(_, dreamt)| dreamt.takes());
+    let on_the_way = world.ends.iter().filter(|(room, _)| world.rooms.get(*room).is_some_and(|room| won.contains(room))).flat_map(|(_, dreamt)| lend::takes(&dreamt.took));
     let matter: BTreeSet<usize> = on_the_way.chain(takes.iter().copied()).map(|thing| thing.byte).collect();
-    Ways::new(&world.roads, hoard.of(Kind::Proven).map(|k| hoard.0[k].byte as usize).filter(|byte| !matter.contains(byte)).collect())
+    let amounts = hoard.of(Kind::Proven).map(|k| (hoard.0[k].byte as usize, 255)).filter(|(byte, _)| matter.contains(byte));
+    let items = hoard.of(Kind::Item).map(|k| (hoard.0[k].byte as usize, hoard.0[k].mask));
+    Ways::new(&world.roads, items.chain(kills(world)).chain(amounts).collect())
 }
 
 fn where_won(world: &World, thing: &Thing) -> BTreeSet<u32> {
