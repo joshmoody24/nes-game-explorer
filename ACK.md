@@ -10,6 +10,11 @@ move to the bottom with the date.
 
 Each moved code without changing how a run plays or what it keeps. Josh needn't approve them beforehand; they stay here until he has seen them.
 
+- **Dec 26: the known pictures that placed her are gone, and a room is one screen.** All 230 first mistakes of R2's map were theirs. FINDINGS "The map went wrong by the known pictures alone".
+  - *Lost with them:* after a game over nobody says where she is until the try ends, so nothing is kept from there. It cost no saves in Metroid.
+  - *New:* such a try's last memory goes to the count of what rises and falls, and nowhere else. Without it junk was named as items.
+  - *Still wrong:* Mario's map. The game's own position bytes are to mend that (branch true-map).
+  - *Old runs don't go on* (format 10).
 - **Dec 26: a run is told a ROM and nothing else (your "get rid of those Metroid specific things").** `explorer play roms/x.nes x.run`; the game files are gone. FINDINGS "Told nothing".
   - *No longer told:* how a game over looks, her energy, the bosses' bits, the START presses through the title, which buttons go across, up and down. She presses whatever changes most until several switches each show on the picture, and finds herself by pushing bytes and watching her sprites follow. No button has a name in either.
   - *Its limit:* a menu whose cursor moves several ways (a name screen) passes for play, and she never leaves it: on a small ROM with such a screen all 484 saves stood on it. A title with a plain cursor is fine. Left to the branch any-controller, with that ROM as its test.
