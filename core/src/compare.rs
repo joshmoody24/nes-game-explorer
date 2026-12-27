@@ -334,10 +334,9 @@ mod tests {
     }
 
     #[test]
-    fn pairs_are_read_as_they_were_written() {
+    fn pairs_are_read_as_they_were_written_and_each_counts_once() {
         let pair = Pair { stage: 1, seed: 7, sooner: 1.0 / 3.0, clock: -0.1 };
-        assert_eq!(pairs(&format!("compiled\n{pair}\nSAME: ...\n")).unwrap(), [pair.clone()]);
-        assert_eq!(pairs(&format!("{pair}\n{pair}\n")).unwrap(), [pair], "played by two comparisons at once");
+        assert_eq!(pairs(&format!("compiled\n{pair}\nSAME: ...\n{pair}\n")).unwrap(), [pair], "two comparisons at once played it");
         assert!(pairs("pair 7 1").is_err());
     }
 
