@@ -280,13 +280,6 @@ impl<'a> Player<'a> {
         probe(self.console, patience, &here).expect("a copy plays").0 <= patience.frozen_diff
     }
 
-    /// Whether the game no longer answers a little after these bits were set in state: at once, Metroid still did.
-    fn is_deaf(&mut self, state: &[u8], set: &[Mark]) -> bool {
-        self.load(&self.poked(state, with_bits(&self.memory_of(state), set)));
-        (0..self.rules.patience.frozen_steps).for_each(|_| self.press(0));
-        self.over()
-    }
-
     pub fn poked(&self, state: &[u8], values: impl IntoIterator<Item = Level>) -> Vec<u8> {
         let [own, cartridge] = self.console.memory_pieces();
         let mut copy = state.to_vec();
@@ -304,12 +297,6 @@ impl<'a> Player<'a> {
         dice.shuffle(&mut low);
         low.truncate(TOGETHER.min(low.len().div_ceil(2))); // never all: one that spoils a win when low would spoil every try
         let low: Vec<Mark> = low.into_iter().map(set_low).collect();
-        self.pays((2 + low.len() as u32) * 3 * self.rules.patience.frozen_steps)?;
-        let halting = self.halting(state, &low);
-        if !halting.is_empty() {
-            judged.given_up.extend(halting);
-            return Some(());
-        }
         let seed = dice.throw() as i64;
         self.alone(state, &low, seed, |player, low, won| {
             match player.won_alone(low, state, won, dice)? {
@@ -318,14 +305,6 @@ impl<'a> Player<'a> {
             }
             Some(())
         })
-    }
-
-    /// Which of these by itself stops the game from answering, as a copy of one of the console's own registers can: no try with it low could win.
-    fn halting(&mut self, state: &[u8], set: &[Mark]) -> Vec<usize> {
-        if !self.is_deaf(state, set) || self.is_deaf(state, &[]) {
-            return Vec::new();
-        }
-        set.iter().filter(|&&one| self.is_deaf(state, &[one])).map(|one| one.0).collect()
     }
 
     /// Where a try with all of set leaves something, tells of each that by itself does so by the same buttons, and what they don't leave without it.
@@ -603,23 +582,6 @@ mod tests {
 
     fn dream(room: Point, byte: usize, mark: Mark) -> Dream {
         Dream { room, found: vec![Found { byte, marks: vec![mark], wins: 7, tries: 40 }], ..Dream::default() }
-    }
-
-    #[test]
-    fn a_byte_that_halts_the_game_when_low_is_found_among_others() {
-        let [core, tiny] = ["QUICKNES_CORE", "TINY_ROM"].map(|name| std::path::PathBuf::from(std::env::var_os(name).expect("run in the flake's shell")));
-        let mut console = Console::open(&core, &tiny, None).unwrap();
-        [(0, 200), (crate::console::START, 8), (0, 200)].into_iter().for_each(|(buttons, frames)| console.hold(buttons, frames));
-        let nobody = crate::player::Player { bytes: vec![], scrolled: [true, true] };
-        let rules: Rules = serde_json::from_value(crate::game::settings(nobody, true, false, 1)["rules"].take()).unwrap();
-        let state = console.now().unwrap();
-        let halting = console.stack(&state).start; // where the code goes back to
-        let mut player = Player::new(&mut console, &rules, vec![], A_PIECE);
-        assert_eq!(player.halting(&state, &[5, halting, 6].map(set_low)), [halting]);
-        const NONE: [usize; 0] = [];
-        assert_eq!(player.halting(&state, &[5, 6].map(set_low)), NONE);
-        let halted = player.poked(&state, [(halting, 1)]);
-        assert_eq!(player.halting(&halted, &[5, 6].map(set_low)), NONE, "nor is one to blame for a game that heeds nothing without it");
     }
 
     fn rooms(bosses: &[Boss]) -> Vec<Point> {
