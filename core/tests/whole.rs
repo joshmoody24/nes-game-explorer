@@ -275,7 +275,7 @@ fn files_during<T>(path: &Path, thing: impl FnOnce() -> T) -> (T, Vec<Vec<u8>>) 
 #[test]
 fn a_run_killed_anywhere_goes_on_as_if_it_never_was() {
     let path = new_run("killed");
-    let limits = Limits { chunk: 1, ..limits(1_500_000, 1) };
+    let limits = Limits { chunk: 1, ..limits(2_500_000, 1) };
     let (never_killed, files) = files_during(&path, || go_on(&path, &game(), &limits).unwrap());
     assert!(files.len() > 3, "written {} times", files.len());
     for left in &files[..files.len() - 1] {
