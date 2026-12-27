@@ -14999,6 +14999,13 @@ Read: the whole Rust program on main but translate/. **Nothing found that loses 
 - Named in its worst room 23 of 48; today's rule 9 of 64 in Kraid's worst and 0 of 64 among Ridley's killers. The branch's own code got 5 of 14 in its worst room: luck, 25 of 48 there on fresh seeds. A room of W1, where rehearsals got 0, was left out after that was seen.
 - A dead boss whose mark is set back is there again only if she comes INTO the room (55 of 55), not while she stands in it.
 
+## Code review (Dec 27, 13:20; landing 9899a993, from 752406df)
+Nothing found that loses saves, spoils the file, hangs or crashes a run (by reading). Three faults send goal turns to the wrong place, each shown with a small test in made-up worlds, none measured in the game yet:
+1. **Who already has a thing makes it look dear for who still needs it:** the price of winning it counts every try begun in that room, also by those who can't win it again (1 becomes 2,001 after 10,000 such tries). Being mended (who-can-win).
+2. **An end keeps asking for an amount that no longer counts.** That is the doubtful goal that ate half of the big run's play since at least 54,218M. Being mended (ends-by-price).
+3. **Tries from before a thing counted are kept as "held none of it",** which makes a way look open to those without. Being counted on the run's file first.
+Smaller: the table of holdings only grows (its length goes into the log); with no end at all the archive is still searched for who goes.
+
 ## Audit (Dec 27, 12:55)
 1. **A doubtful goal eats half of all play.** Ends share the goal turns evenly, whatever they cost or however long they fail: one that nobody can meet had a quarter of the goal tries, then all. Acting now: ends by price, like the groups in them.
 2. **Landing:** five pairs scatter from 0.65 to 1.19 of main (goals off); eight would almost surely settle nothing, and nobody will play goals off. Goals on against main decides, written before play, with one hash for landing, games and the clean run.
