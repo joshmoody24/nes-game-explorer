@@ -15077,3 +15077,18 @@ From power-on, goals on, told nothing about the game; 36.9B frames at the mornin
   7. More missiles are worth more than fewer: nothing to show for it yet.
 - **The wall at the end:** the price of the last step didn't look at what she herself holds. Without any success everybody began at what all vain tries together had cost, 543,209 for one without missiles against 547,361 for a winner of both bosses with 13; on copies 10 missiles got through 3 of 3 and none 0 of 3. Mended after the count; no result yet.
 - **Not known:** whether it holds on a fresh game. All gains of the goals above come from this seed or from one stored game, and the last two fair rounds before the night (Dec 26) had said "clearly worse".
+
+## The night's program on fresh games: slower than main without goals, about as soon with them (noted Dec 27; tag: marks before play, 13 games, stopped early; ~/metroid-work/landing/MARKS.md, out/games)
+Metroid from power-on, 600M frames a game, dreams counted, seeds 3301 to 3305. The number is how many times as soon as main (aed5c796) a side first held its 1st, 2nd, 3rd .. map square, over 1 is better. This is fc2f080e and before, not the goals that came after it.
+
+| seed | main, squares | goals off | | goals on | |
+|---|---|---|---|---|---|
+| 3301 | 131 | 156 | 0.74 | 187 | 0.92 |
+| 3302 | 132 | 124 | 0.65 | 158 | 0.90 |
+| 3303 | 162 | 130 | 0.68 | 171 | 0.97 |
+| 3304 | 126 | 131 | 1.19 | | |
+| 3305 | 182 | 121 | 0.72 | | |
+
+- **Goals off: slower in 4 of 5.** Stopped after the 5th pair without a verdict: as far apart as they are, 8 would hardly have told. More dreaming (33% of the frames against 23 to 29%) is a bit over a third of the lag in the first four pairs (0.79 on average by all frames, 0.87 by those played). The rest isn't found: who gets the next turn and which saves are kept changed in many places on Dec 26.
+- **Goals on: no sooner than main, but more squares at the end,** in all three games. Three games are no answer.
+- **By the rule written before play goals failed:** within those three games goal tries found 15 things in 315M frames, free tries 53 in 375M; about 31 of the 68 were due, and so few come by luck less than once in 1,000 times. The rule books a find to its last step only, so it can't see what goal tries made ready for free ones; it was replaced by whole games for what came after.
