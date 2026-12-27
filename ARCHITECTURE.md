@@ -12,6 +12,7 @@ True of the commit it sits in: whoever moves a decision changes this page with i
 5. A **try** presses random buttons from it and offers what it finds.
 6. What counts as an item, a supply or a boss is learned from play.
 7. What the run knows is written into one file, and reading it again gives the same run. A state isn't in it: it follows from the buttons.
+   A save that they no longer lead to goes, and the run plays on without it; if most go, it is another game or program, and the file is refused.
 
 ## Where each decision lives
 

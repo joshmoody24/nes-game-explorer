@@ -67,12 +67,15 @@ pub struct Limits {
     pub chunk: u64,
 }
 
-/// A stored run whole again, by as many threads as there are cores.
+/// A stored run whole again, as go_on begins with it, by as many threads as there are cores.
 pub fn read(path: &Path, game: &Game) -> Result<(Began, World)> {
     let stored = Stored::read(path)?;
     let began = stored.began.clone();
     let pool = Pool::new(game, std::thread::available_parallelism()?.get(), &began.first)?;
-    let world = stored.played(&pool, &Arc::new(Settings::of(&began)?.rules))?;
+    let (world, gone) = stored.played(&pool, &Arc::new(Settings::of(&began)?.rules))?;
+    if !gone.is_empty() {
+        eprintln!("{} saves came out different and are left out", gone.len());
+    }
     Ok((began, world))
 }
 
@@ -166,19 +169,25 @@ impl Run {
     fn line(&self) -> String {
         let World { archive, frames, dreamt, tries, tries_for_goals, made, bosses, .. } = &self.world;
         let items: Vec<String> = archive.hoard.items().map(|entry| format!("{}&{}", entry.byte, entry.mask)).collect();
-        let held = archive.hoard.of(Kind::Item).filter(|&k| archive.saves().any(|(_, save)| save.visit.held[k] > 0)).count();
+        let some_hold = |saves: &mut dyn Iterator<Item = (Id, &Save)>| {
+            let mut most = vec![0; archive.hoard.0.len()];
+            saves.for_each(|(_, save)| most.iter_mut().zip(&save.visit.held).for_each(|(most, &held)| *most |= held));
+            archive.hoard.of(Kind::Item).filter(|&k| most[k] > 0).count()
+        };
+        let (held, held_awake) = (some_hold(&mut archive.with_sleepers()), some_hold(&mut archive.saves()));
         let supplies: Vec<u32> = archive.hoard.of(Kind::Proven).map(|k| archive.hoard.0[k].byte).collect();
         let bosses: Vec<String> = bosses.iter().map(|boss| format!("{},{}:{}", boss.room[0], boss.room[1], boss.health)).collect();
         let choice = self.choice.lock().expect("a thread died");
         let goals = goals::told(&self.world, &choice.lost);
         let [lent, low, both] = spent(&self.world).map(|frames| frames as f64 / 1e6);
         format!(
-            "{:.0} s, {:.2}M frames ({:.0}K a second), {:.2}M dreamt ({lent:.2} lending, {low:.2} low, {both:.2} both), {tries} tries, {tries_for_goals} toward goals, {made} saves made, {} live, {} places, {} rooms, {held} items held, items {items:?}, supplies {supplies:?}, {} unsure, {} bosses named {bosses:?} on {} of the places, goals {goals:?}, {:.1} s spent on who goes, file {:.1} MB",
+            "{:.0} s, {:.2}M frames ({:.0}K a second), {:.2}M dreamt ({lent:.2} lending, {low:.2} low, {both:.2} both), {tries} tries, {tries_for_goals} toward goals, {made} saves made, {} live awake, {} asleep, {} places, {} rooms, {held} items held, {held_awake} of them by who is awake, items {items:?}, supplies {supplies:?}, {} unsure, {} bosses named {bosses:?} on {} of the places, goals {goals:?}, {:.1} s spent on who goes, file {:.1} MB",
             self.began.elapsed().as_secs_f64(),
             *frames as f64 / 1e6,
             (frames - self.at_first) as f64 / 1e3 / self.began.elapsed().as_secs_f64(),
             *dreamt as f64 / 1e6,
             archive.len(),
+            archive.asleep(),
             archive.places(),
             archive.played.len(),
             archive.hoard.of(Kind::Unsure).count(),
@@ -235,7 +244,7 @@ impl Round {
 
     /// Whether the archive wants a save is asked before the work of packing, and again when nobody else can add.
     fn take(&self, player: &mut Player, Chosen { id, save: from, aim }: Chosen, start: &Start, segment: Segment) -> Result<()> {
-        let Segment { finds, frames, style, way, acquired, in_play, came, presses } = segment;
+        let Segment { finds, frames, style, way, acquired, in_play, came, won, presses } = segment;
         let wanted: Vec<(Place, Find<Vec<u8>>)> = {
             let archive = &self.run.read().expect("a thread died").world.archive;
             let finds = finds.into_iter().flat_map(|(place, finds)| finds.into_iter().map(move |find| (place, find)));
@@ -248,7 +257,7 @@ impl Round {
         }).collect::<Result<Vec<_>>>()?;
         let mut run = self.run.write().expect("a thread died");
         // Before its saves: one that replaces the start takes over the start's tries, this one among them.
-        run.world.tried(Tried { start: id, held: from.visit.held.clone(), for_a_goal: aim.is_some(), frames, acquired, in_play, came: came.clone() });
+        run.world.tried(Tried { start: id, held: from.visit.held.clone(), for_a_goal: aim.is_some(), frames, acquired, in_play, came: came.clone(), won });
         let mut saves = Vec::new();
         for (save, now) in packed {
             if run.world.archive.wants(&save.place, &save.visit) {
@@ -284,9 +293,13 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
     ensure!(stored.began.rom == digest(&game.rom)?, "{} is a run of another ROM", path.display());
     let rules = Arc::new(rules);
     let pool = Pool::new(game, limits.threads, &stored.began.first)?;
-    let world = stored.played(&pool, &rules)?;
-    println!("{} live saves played again in {:.1} s", world.archive.with_sleepers().count(), resumed.elapsed().as_secs_f64());
+    let (world, gone) = stored.played(&pool, &rules)?;
+    println!("{} live saves played again in {:.1} s, {} came out different and went", world.archive.with_sleepers().count() + gone.len(), resumed.elapsed().as_secs_f64(), gone.len());
     let at_first = world.frames;
+    if !gone.is_empty() {
+        let some: Vec<u64> = gone.iter().take(10).map(|id| id.0).collect();
+        println!("among them {some:?}; the file with them: {:?}", file.set_aside(at_first));
+    }
     let run = Arc::new(RwLock::new(Run { world, diary: Diary::open(path, at_first)?, choice: Mutex::new(Choice::new(limits.threads)), size: file.size, began: Instant::now(), at_first, said: Instant::now() }));
     let mut dice = begin_anew(&pool, limits.seed, at_first)?;
     let mut written = at_first;
@@ -328,7 +341,9 @@ fn begin_anew(pool: &Pool, seed: i64, frames: u64) -> Result<Dice> {
 fn write(file: &mut file::Held, run: &RwLock<Run>) -> Result<()> {
     let mut run = run.write().expect("a thread died");
     let frames = run.world.frames;
-    run.diary.end_block(frames)?;
+    if let Err(error) = run.diary.end_block(frames) {
+        println!("the diary can't be written and won't tell of this stretch, the run goes on: {error:#}");
+    }
     run.world.forget_the_dead();
     file.write(&run.world)?;
     run.size = file.size;

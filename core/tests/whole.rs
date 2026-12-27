@@ -1,26 +1,27 @@
 //! Real runs of our own little game (tiny/), held to their files.
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::Arc;
 use std::time::Duration;
 
 use rustc_hash::FxHashSet;
+use serde::{Deserialize, Serialize};
 
 use explorer_core::archive::Save;
 use explorer_core::both;
 use explorer_core::console::{Console, Press, A, B, DOWN, LEFT, RIGHT, START, UP};
-use explorer_core::counts::Tally;
+use explorer_core::counts::{Entry as Listing, Hoard, Kind, Tally};
 use explorer_core::diary::{self, Entry};
 use explorer_core::dice::Dice;
 use explorer_core::dreams::{ask, bosses, least_dreamt, Asked, Boss, Dream, Known, Learned, Origin, A_PIECE};
 use explorer_core::file::{self, Began, Stored};
 use explorer_core::game::{enter, settings as new_settings};
 use explorer_core::lend::{lend, Thing};
-use explorer_core::lines::{Id, Leg};
+use explorer_core::lines::{Id, Leg, Lines};
 use explorer_core::listening::{beaten_at_end, start_leads_on, WaitsEnd};
 use explorer_core::keep::Visit;
-use explorer_core::packed::Packer;
+use explorer_core::packed::{Packed, Packer};
 use explorer_core::place::{Camera, Place, Point, SCREEN};
 use explorer_core::play::{explore, Experience, Learned as Listed, Rules, Start as From, Way, FRAMES_PER_STEP};
 use explorer_core::player::{find, Player};
@@ -348,6 +349,18 @@ fn dead_saves_are_rebuilt_from_the_diary() {
 }
 
 #[test]
+fn a_run_whose_diary_cannot_be_written_is_written_all_the_same() {
+    let path = new_run("full-disk");
+    let beside = path.with_extension("run.diary");
+    std::os::unix::fs::symlink("/dev/full", &beside).unwrap();
+    let limits = Limits { chunk: 1, ..limits(1_500_000, 4) };
+    let world = go_on(&path, &game(), &limits).unwrap();
+    assert!(world.frames >= 1_500_000 && read(&path, &game()).unwrap().1 == world);
+    std::fs::remove_file(beside).unwrap();
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
 fn two_programs_cannot_play_one_run() {
     let path = new_run("held");
     let (_held, _) = file::Held::open(&path).unwrap();
@@ -370,6 +383,70 @@ fn a_state_that_the_buttons_do_not_give_is_refused() {
     let refused = read(&other, &game()).unwrap_err();
     assert!(format!("{refused:#}").contains("led somewhere else"), "{refused:#}");
     [path, other].iter().for_each(|file| std::fs::remove_file(file).unwrap());
+}
+
+/// Lines as their file has them, for a test to press something else.
+#[derive(Serialize, Deserialize)]
+struct Opened {
+    made: u64,
+    legs: BTreeMap<Id, Leg>,
+    begun: BTreeMap<Id, Packed>,
+}
+
+/// Other buttons in one leg each time, first in the one with the most saves after it: most come out different, or a few.
+#[test]
+fn a_run_goes_on_without_the_few_saves_that_come_out_different() {
+    let folder = tempfile::tempdir().unwrap();
+    let [path, damaged] = ["whole.run", "damaged.run"].map(|name| folder.path().join(name));
+    begin(&path, &settings(), &game(), None).unwrap();
+    go_on(&path, &game(), &limits(1_500_000, 1)).unwrap();
+    let (began, whole) = read(&path, &game()).unwrap();
+    let ids = |world: &World| world.archive.with_sleepers().map(|(id, _)| id).collect::<BTreeSet<Id>>();
+    let lines = || rmp_serde::from_slice::<Opened>(&rmp_serde::to_vec_named(&whole.lines).unwrap()).unwrap();
+    let way = |id: Id| std::iter::successors(Some(id), |&id| Some(whole.lines.leg(id).unwrap().parent).filter(|&id| id != Id(0)));
+    let mut after: BTreeMap<Id, usize> = BTreeMap::new();
+    ids(&whole).into_iter().flat_map(way).for_each(|id| *after.entry(id).or_default() += 1);
+    let mut legs: Vec<Id> = after.keys().copied().filter(|&id| !whole.lines.leg(id).unwrap().presses.is_empty()).collect();
+    legs.sort_by_key(|id| std::cmp::Reverse(after[id]));
+    let (mut went, mut went_with_others, mut refused) = (0, 0, 0);
+    for &pressed in legs.iter().step_by(legs.len() / 20) {
+        let mut lines = lines();
+        let presses = &mut lines.legs.get_mut(&pressed).unwrap().presses;
+        presses.iter_mut().for_each(|press| *press = (*press + 1) % 8);
+        let written: Lines = rmp_serde::from_slice(&rmp_serde::to_vec_named(&lines).unwrap()).unwrap();
+        let _ = std::fs::remove_file(&damaged);
+        let mut world = whole.clone();
+        world.lines = written.clone();
+        file::begin(&damaged, &began, &world).unwrap();
+        let now = run::rebuilt(&damaged, &game(), &ids(&whole).into_iter().collect::<Vec<_>>()).unwrap();
+        let stay: BTreeSet<Id> = whole.archive.with_sleepers().filter(|(id, save)| now[id] == save.state).map(|(id, _)| id).collect();
+        let gone: Vec<Id> = ids(&whole).difference(&stay).copied().collect();
+        assert!(gone.iter().all(|&id| way(id).any(|id| id == pressed)));
+        let awake = whole.archive.saves().filter(|(id, _)| stay.contains(id)).count();
+        if 2 * awake < whole.archive.len() || 2 * stay.len() < ids(&whole).len() {
+            let error = read(&damaged, &game()).unwrap_err();
+            assert!(format!("{error:#}").contains(&format!("the buttons of {} saves of {} led somewhere else", gone.len(), ids(&whole).len())), "{error:#}");
+            refused += 1;
+            continue;
+        }
+        let (_, world) = read(&damaged, &game()).unwrap();
+        assert_eq!(ids(&world), stay);
+        for (id, save) in world.archive.with_sleepers() {
+            assert!(whole.archive.find(id) == Some(save), "save {}", id.0);
+            assert_eq!(world.lines.way(id).unwrap(), written.way(id).unwrap());
+        }
+        (went, went_with_others) = (went + usize::from(!gone.is_empty()), went_with_others + usize::from(gone.len() > 1));
+        if went_with_others < 4 && gone.len() > 1 {
+            let was = std::fs::read(&damaged).unwrap();
+            let live = go_on(&damaged, &game(), &limits(whole.frames + 600_000, 4)).unwrap();
+            assert!(std::fs::read(damaged.with_extension(format!("{}.run", whole.frames))).unwrap() == was, "the file with them stays for who looks for the fault");
+            std::fs::remove_file(damaged.with_extension(format!("{}.run", whole.frames))).unwrap();
+            assert!(live.frames > whole.frames && gone.iter().all(|&id| live.archive.find(id).is_none()));
+            assert!(read(&damaged, &game()).unwrap().1 == live);
+        }
+    }
+    println!("{went} times some went, {went_with_others} times with others, {refused} times refused");
+    assert!(went > 4 && went_with_others > 1 && refused > 0);
 }
 
 #[test]
@@ -398,14 +475,16 @@ fn a_try_counts_though_its_own_find_replaced_its_start() {
 }
 
 #[test]
-fn a_try_tells_every_room_it_came_to_whether_or_not_it_kept_a_save_there() {
+fn a_try_tells_every_room_it_came_to_and_all_it_won_whether_or_not_it_kept_a_save_there() {
     let path = new_run("came");
-    let world = go_on(&path, &game(), &limits(1_500_000, 4)).unwrap();
+    let world = go_on(&path, &game(), &limits(1_500_000, 1)).unwrap();
     let began = Stored::read(&path).unwrap().began;
     let (rules, mut console, mut packer) = (Settings::of(&began).unwrap().rules, game().console().unwrap(), Packer::new(&began.first).unwrap());
     let (mut experience, mut dice) = (Experience::new(&console), Dice::new(&[1]));
-    let listed = Listed { hoard: world.archive.hoard.clone(), bosses: world.bosses.clone() };
-    let mut other_rooms = 0;
+    // Few of these saves lack a thing that a try wins: where she stands across a screen goes up in nearly every one.
+    let hoard = Hoard([&world.archive.hoard.0[..], &[Listing { byte: X as u32, mask: 255, kind: Kind::Unsure }]].concat());
+    let listed = Listed { hoard, bosses: world.bosses.clone() };
+    let (mut other_rooms, mut wins) = (0, [0; 2]);
     for (_, save) in world.archive.saves() {
         let from = From { place: save.place, position: save.position, style: Some(save.style.clone()), length: save.visit.length, state: packer.unpack(&save.state).unwrap() };
         let nothing_is_news = |_: &Place| vec![Visit { held: vec![255; listed.hoard.0.len()], length: 0 }];
@@ -417,9 +496,14 @@ fn a_try_tells_every_room_it_came_to_whether_or_not_it_kept_a_save_there() {
             assert_eq!(segment.came.first().copied(), save.place.room());
             assert_eq!(segment.came.iter().collect::<HashSet<_>>().len(), segment.came.len(), "each room once");
             other_rooms += segment.came.len() - 1;
+            let had = listed.hoard.held(&console.whole_memory(&from.state));
+            let kept = segment.finds.iter().filter(|(place, _)| place.room().is_some()).flat_map(|(_, finds)| finds);
+            assert!(kept.flat_map(|find| find.held.iter().zip(&had).zip(&segment.won)).all(|((now, had), won)| now <= had || won & now & !had != 0));
+            assert!(segment.won.iter().zip(&had).all(|(won, had)| won & had == 0), "what she had she didn't win");
+            wins[usize::from(all)] += usize::from(segment.won.iter().any(|&bits| bits != 0));
         }
     }
-    assert!(other_rooms > 9);
+    assert!(other_rooms > 9 && wins[0] > 9 && wins[1] > 9, "{other_rooms} {wins:?}");
     assert_eq!(world.rooms.values().copied().collect::<HashSet<_>>(), (0..world.rooms.len() as u32).collect(), "a number for each room");
     std::fs::remove_file(path).unwrap();
 }
@@ -666,37 +750,47 @@ fn a_run_dreams_each_time_it_learns_as_much_as_its_share_allows() {
 }
 
 #[test]
-fn show_tells_the_most_of_a_byte_who_has_it_and_the_shortest_way_there() {
+fn show_tells_the_most_of_a_byte_who_has_it_and_the_shortest_way_there_awake_and_asleep_apart() {
     let path = new_run("show");
-    let world = go_on(&path, &game(), &limits(1_500_000, 4)).unwrap();
-    let (began, stored) = read(&path, &game()).unwrap();
+    go_on(&path, &game(), &limits(1_500_000, 1)).unwrap();
+    let (began, world) = read(&path, &game()).unwrap();
     let (console, mut packer) = (game().console().unwrap(), packer(&path));
-    let live: Vec<(u64, u64, Vec<u8>)> = world.archive.saves().map(|(id, save)| {
+    let memories: Vec<(u64, u64, Vec<u8>)> = world.archive.with_sleepers().map(|(id, save)| {
         (save.visit.length, id.0, console.whole_memory(&packer.unpack(&save.state).unwrap()))
     }).collect();
-    let values = |byte: usize| live.iter().map(move |(_, _, memory)| memory[byte]);
+    let (awake, asleep) = memories.split_at(world.archive.len());
+    // How many have any of these bits, or as much, and the shortest way to one
+    let with = |saves: &[(u64, u64, Vec<u8>)], has: &dyn Fn(u8) -> bool, byte: usize| {
+        let with: Vec<(u64, u64)> = saves.iter().filter(|(.., memory)| has(memory[byte])).map(|(length, id, _)| (*length, *id)).collect();
+        (with.len(), with.iter().min().map(|(_, id)| *id))
+    };
+    let most_of = |saves: &[(u64, u64, Vec<u8>)], byte: usize| saves.iter().map(|(.., memory)| memory[byte]).max().unwrap();
     let byte = (0..2048).find(|&byte| {
-        let most = values(byte).max().unwrap();
-        let with = values(byte).filter(|&value| value == most).count();
-        most > 0 && with > 1 && with < live.len() && values(byte).next() != Some(most)
+        let [most_awake, most_asleep] = [awake, asleep].map(|saves| most_of(saves, byte));
+        let (count, _) = with(awake, &|value| value == most_awake, byte);
+        most_awake != most_asleep && most_awake & most_asleep != 0 && count > 1 && count < awake.len() && awake[0].2[byte] != most_awake
     }).unwrap();
-    let most = values(byte).max().unwrap();
-    let with: Vec<(u64, u64)> = live.iter().filter(|(_, _, memory)| memory[byte] == most).map(|(length, id, _)| (*length, *id)).collect();
-    let shortest = with.iter().min().unwrap().1;
-
-    let first = world.firsts.of(byte, most).unwrap();
-    let living = world.archive.saves().zip(&live).filter(|(_, (.., memory))| memory[byte] & most != 0).map(|((_, save), _)| save.at).min().unwrap();
+    let mask = most_of(awake, byte);
+    let first = world.firsts.of(byte, mask).unwrap();
+    let living = world.archive.with_sleepers().zip(&memories).filter(|(_, (.., memory))| memory[byte] & mask != 0).map(|((_, save), _)| save.at).min().unwrap();
     assert!(first <= living);
 
     let file = path.with_extension("names");
-    std::fs::write(&file, format!("[has]\nit = [{byte}, {most}]\nnothing = [{byte}, 0]\n[most]\n\"of it\" = {byte}\n")).unwrap();
+    std::fs::write(&file, format!("[has]\nit = [{byte}, {mask}]\nnothing = [{byte}, 0]\n[most]\n\"of it\" = {byte}\n")).unwrap();
     let mut out = Vec::new();
-    show::write(&mut out, &began.first, &stored, &console, &Names::read(&file).unwrap()).unwrap();
+    show::write(&mut out, &began.first, &world, &console, &Names::read(&file).unwrap()).unwrap();
     let told = String::from_utf8(out).unwrap();
-    assert!(!told.contains("nothing at frame"));
-    let of_it = values(byte).filter(|value| value & most != 0).count();
-    for line in [format!("live saves: {}", live.len()), format!("saves with it: {of_it}  ("), format!("it at frame: {}", first), "saves with nothing: 0".into(), format!("most of it: {most}  (save {shortest})")] {
-        assert!(told.lines().any(|told| told.starts_with(&line)), "{line} is not in\n{told}");
+    assert!(!told.contains("nothing at frame") && told.contains(&format!("it at frame: {first}\n")));
+    let sleeping = world.archive.with_sleepers().skip(awake.len());
+    for (who, saves, rooms) in [("", awake, world.archive.saves().map(|(_, save)| save.place.room()).collect::<HashSet<_>>()), (", asleep", asleep, sleeping.map(|(_, save)| save.place.room()).collect())] {
+        let most = most_of(saves, byte);
+        let ((count, shortest), (_, shortest_to_most)) = (with(saves, &|value| value & mask != 0, byte), with(saves, &|value| value == most, byte));
+        for line in [
+            format!("live saves{who}: {}", saves.len()), format!("rooms{who}: {}", rooms.iter().flatten().count()), format!("saves with nothing{who}: 0"),
+            format!("saves with it{who}: {count}  (save {})", shortest.unwrap()), format!("most of it{who}: {most}  (save {})", shortest_to_most.unwrap()),
+        ] {
+            assert!(told.lines().any(|told| told == line), "{line} is not in\n{told}");
+        }
     }
     std::fs::remove_file(path).unwrap();
 }

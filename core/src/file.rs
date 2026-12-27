@@ -74,19 +74,24 @@ impl Stored {
         Ok(stored)
     }
 
-    /// The world as it was, its saves' states played again from their buttons and held to what they were.
-    pub fn played(self, pool: &Pool, rules: &Arc<Rules>) -> Result<World> {
+    /// The world as it was, its saves' states played again from their buttons and held to what they were; and which came out different and are gone.
+    /// If most do, it isn't the saves' fault.
+    pub fn played(self, pool: &Pool, rules: &Arc<Rules>) -> Result<(World, Vec<Id>)> {
         let Stored { mut world, sums, .. } = self;
         let sums: FxHashMap<Id, u32> = world.states().map(|(id, _)| id).zip(sums).collect();
         let lines = Arc::new(std::mem::take(&mut world.lines));
         let states = lines.states(pool, rules, sums.keys().copied().collect())?;
-        let other: Vec<u64> = sums.iter().filter(|(id, &sum)| states[id].sum() != sum).map(|(id, _)| id.0).collect();
-        ensure!(other.is_empty(), "the buttons of {} saves of {} led somewhere else, save {}'s among them: is it this core and game?", other.len(), sums.len(), other[0]);
         world.lines = Arc::into_inner(lines).expect("what the threads were given is free once they told");
+        world.archive.give_places();
+        let count = |world: &World| [world.archive.len(), world.archive.with_sleepers().count()];
+        let were = count(&world);
+        let gone = world.lose(&sums.into_iter().filter(|(id, sum)| states[id].sum() != *sum).map(|(id, _)| id).collect());
+        let most_are_left = count(&world).iter().zip(were).all(|(are, were)| 2 * are >= were);
+        ensure!(most_are_left, "the buttons of {} saves of {} led somewhere else, save {}'s among them: is it this core and game?", gone.len(), were[1], gone[0].0);
         let living: Vec<Packed> = world.archive.with_sleepers().map(|(id, _)| states[&id].clone()).collect();
         let looks = pool.map(living, |player, state| Ok(sprite_look(&player.console.whole_memory(&player.packer.unpack(state)?))))?;
         world.give_back(&states, looks)?;
-        Ok(world)
+        Ok((world, gone))
     }
 
     /// The sum of a living save's state.
@@ -134,6 +139,15 @@ impl Held {
         let stored = Stored::read(path)?;
         let size = file.metadata()?.len();
         Ok((Held { path: path.into(), began: stored.began.clone(), file, size }, stored))
+    }
+
+    /// Leaves the file as it is under another name when the next is written.
+    pub fn set_aside(&self, frames: u64) -> Result<PathBuf> {
+        let aside = self.path.with_extension(format!("{frames}.run"));
+        if !aside.exists() {
+            std::fs::hard_link(&self.path, &aside).with_context(|| format!("{}", aside.display()))?;
+        }
+        Ok(aside)
     }
 
     pub fn write(&mut self, world: &World) -> Result<()> {
@@ -188,7 +202,7 @@ mod tests {
         world.judged(evidence, Some((hoard, Vec::new())));
         let first = save(Id(0), 1, 9, vec![0, 0]);
         world.begin(vec![1, 2], first.clone(), &[0, 0, 9, 0]);
-        world.tried(Tried { start: Id(1), held: vec![0, 0], for_a_goal: true, frames: 27, acquired: vec![(0, 1)], in_play: vec![1], came: vec![[1, 0], [0, 0]] });
+        world.tried(Tried { start: Id(1), held: vec![0, 0], for_a_goal: true, frames: 27, acquired: vec![(0, 1)], in_play: vec![1], came: vec![[1, 0], [0, 0]], won: vec![1, 2] });
         let inside = save(Id(1), 0, 8, vec![1, 2]);
         world.found(&first, vec![3], inside.clone(), &Memories { before: vec![0, 0, 9, 0], now: vec![1, 2, 8, 0] });
         world.found(&inside, vec![4], save(Id(2), 0, 7, vec![1, 0]), &Memories { before: vec![1, 2, 8, 0], now: vec![1, 0, 7, 0] });
@@ -205,7 +219,7 @@ mod tests {
         assert!(world.archive.len() == 3 && !world.archive.hoard.0.is_empty() && !world.gained.is_empty() && !world.ends.is_empty() && !world.bosses.is_empty());
         let mut sum = rustc_hash::FxHasher::default();
         std::hash::Hasher::write(&mut sum, &rmp_serde::to_vec_named(&(began, world)).unwrap());
-        assert_eq!(std::hash::Hasher::finish(&sum) as u32, 3143378845, "what a file holds changed: see what FORMAT says, and then put this number here");
+        assert_eq!(std::hash::Hasher::finish(&sum) as u32, 1384614526, "what a file holds changed: see what FORMAT says, and then put this number here");
     }
 
     #[test]
