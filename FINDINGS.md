@@ -14999,6 +14999,16 @@ Read: the whole Rust program on main but translate/. **Nothing found that loses 
 - Named in its worst room 23 of 48; today's rule 9 of 64 in Kraid's worst and 0 of 64 among Ridley's killers. The branch's own code got 5 of 14 in its worst room: luck, 25 of 48 there on fresh seeds. A room of W1, where rehearsals got 0, was left out after that was seen.
 - A dead boss whose mark is set back is there again only if she comes INTO the room (55 of 55), not while she stands in it.
 
+## Who gets through a door that takes missiles: those who came in with enough, or whose line had opened it (Dec 27; seven stored games, 22 such ways, 17 from one game; reckoned)
+Tries are noted by what the start held, so the first one through "held none": 17 of 22 look short of missiles that way, 5 of 22 by what she came into the room with. Noting by what she came in with mends that only for a while: lines go through, come back and come in again without any. At red doors, in stays begun after the first arrival:
+| her line in that room | never behind the door | behind it before |
+|---|---|---|
+| never had enough | 1 try in 176,236 | too few |
+| came in with enough | 1 in 174 | 1 in 17 |
+| none now, enough in an earlier stay | 1 in 62 (3 stays) | 1 in 16 |
+
+So "holds none" is two sorts of people: the door stands open for her, or it doesn't. And noting and asking must change together: in the night's file 31% and 97% of the saves with under 5 missiles have a line that had been behind two of the red doors; told the honest price they'd be sent to fetch missiles for a door that is open. Not built. Items aren't spent, so nothing changes for them.
+
 ## A price by what she holds, from what each dream needed: no, as worded (Dec 27; reckoned on nine stored files of four games)
 The idea: tries dreamt / arrivals whose own least set she holds, a curve by amount in place of "takes it or not". Held against the first arrival by play at 74 ways (all but two from one game), from the dreams known before it: within 3-fold at 25, too dear at 44; today's one price for all: 43, too dear at 17. A perfect price would come to about 2 in 3. On the hard doors (red doors, statues, Tourian's first) the curve was nearer, but still 2 to 4 times too cheap.
 - **53 of 74 first arrivers held less than any dream had taken.**
