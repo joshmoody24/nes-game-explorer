@@ -19,7 +19,7 @@ use crate::pool::Pool;
 use crate::world::World;
 
 /// Fields are written by name, so a later program goes on with this one's files after it dropped a field, or added one that says what it is where there was
-/// none (serde's default). Raise this when a field means something else than before, or holds another type: then no file from before can be read.
+/// none (serde's default). Raise this when a field means something else than before, or holds another type: then a file from before is refused, or put right as it is read.
 pub const FORMAT: u32 = 23;
 
 /// Until Dec 27, 2026: its tries were noted by what counted at the time (World::note_by_what_dreams_took).
@@ -62,9 +62,7 @@ impl Stored {
     }
 
     fn of(mut file: File) -> Result<Self> {
-        let mut format = [0; 4];
-        file.read_exact(&mut format).context("no run can be read from the file")?;
-        let format = u32::from_le_bytes(format);
+        let format = format(&mut file)?;
         ensure!(
             [FORMAT, BY_WHAT_COUNTED].contains(&format),
             "the file's format is {format} and this program's is {FORMAT}; go on with the program that began it, or one whose core/src/file.rs has \
@@ -106,6 +104,12 @@ impl Stored {
     }
 }
 
+fn format(mut file: impl Read) -> Result<u32> {
+    let mut format = [0; 4];
+    file.read_exact(&mut format).context("no run can be read from the file")?;
+    Ok(u32::from_le_bytes(format))
+}
+
 /// Returns the file's size.
 fn write(file: &File, began: &Began, world: &World) -> Result<u64> {
     let sums = world.states().map(|(_, state)| state.sum()).collect();
@@ -144,7 +148,11 @@ impl Held {
         ensure!(file.metadata()?.ino() == std::fs::metadata(path)?.ino(), other());
         let stored = Stored::read(path)?;
         let size = file.metadata()?.len();
-        Ok((Held { path: path.into(), began: stored.began.clone(), file, size }, stored))
+        let held = Held { path: path.into(), began: stored.began.clone(), file, size };
+        if format(&held.file)? != FORMAT {
+            held.set_aside(stored.world.frames)?; // the program that began it can't read what this one writes
+        }
+        Ok((held, stored))
     }
 
     /// Leaves the file as it is under another name when the next is written.
@@ -257,9 +265,16 @@ mod tests {
         begin(&path, &began, &world).unwrap();
         assert_eq!(Stored::read(&path).unwrap().world.roads, world.roads);
         let bytes = [&BY_WHAT_COUNTED.to_le_bytes(), &std::fs::read(&path).unwrap()[4..]].concat();
-        std::fs::write(&path, bytes).unwrap();
+        std::fs::write(&path, &bytes).unwrap();
         world.note_by_what_dreams_took();
+        let (mut held, read) = Held::open(&path).unwrap();
+        assert_eq!(read.world.roads, world.roads);
+        held.write(&read.world).unwrap();
+        drop(held);
+        drop(Held::open(&path).unwrap());
         assert_eq!(Stored::read(&path).unwrap().world.roads, world.roads);
+        let beside: Vec<_> = std::fs::read_dir(folder.path()).unwrap().map(|entry| entry.unwrap().path()).filter(|entry| *entry != path).collect();
+        assert_eq!(beside.iter().map(|path| std::fs::read(path).unwrap()).collect::<Vec<_>>(), [bytes], "the program that began it can go on with it");
     }
 
     #[test]

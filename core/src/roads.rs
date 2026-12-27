@@ -17,6 +17,11 @@ impl Holding {
         Holding(held.into_iter().collect())
     }
 
+    /// What it tells of
+    pub fn things(&self) -> BTreeSet<(usize, u8)> {
+        self.0.keys().copied().collect()
+    }
+
     /// And of all else none, as far as is known.
     pub fn has(&self) -> impl Iterator<Item = ((usize, u8), u8)> + '_ {
         self.0.iter().filter(|(_, much)| **much > 0).map(|(&thing, &much)| (thing, much))

@@ -252,7 +252,9 @@ fn tell_apart(world: &World, takes: &[Thing]) -> BTreeSet<(usize, u8)> {
     let on_the_way = ends(world).filter(|(room, _)| world.rooms.get(room).is_some_and(|room| won.contains(room))).flat_map(|(_, dreamt)| taken(&dreamt));
     let amounts = on_the_way.chain(takes.iter().copied()).filter(Thing::is_amount);
     let items = ends(world).filter(|(_, dreamt)| dreamt.is_sure()).flat_map(|(_, dreamt)| taken(&dreamt)).filter(|thing| !thing.is_amount()).map(|thing| (thing.byte, thing.bits));
-    amounts.map(|thing| (thing.byte, thing.bits)).chain(items).collect()
+    let things = amounts.map(|thing| (thing.byte, thing.bits)).chain(items).collect();
+    let hoard = &world.archive.hoard;
+    holding(&things, level, hoard, &vec![0; hoard.0.len()]).things() // of what the hoard doesn't tell of no try can say anything
 }
 
 fn where_won(world: &World, thing: &Thing) -> BTreeSet<u32> {
@@ -636,6 +638,15 @@ mod tests {
         world.tried(Tried { held: vec![0, 0], came: vec![HER_ROOM], won: vec![0, 6], ..Tried::default() });
         (0..1000).for_each(|_| world.roads.tried(3, &Holding::new([((0, 1), 1), ((0, 128), 0), ((1, 2), 2), ((2, 255), 0)])));
         assert_eq!(goers(&world)[1], BTreeMap::from([(1, 2)]));
+    }
+
+    #[test]
+    fn a_kill_whose_byte_nobody_reads_any_more_tells_no_passages_apart() {
+        let mut world = world(&[]);
+        dream(&mut world, &[HIS, HERS], 3);
+        assert_eq!(tell_apart(&world, &[]), BTreeSet::from([(0, 1), (1, 2)]));
+        world.archive.rehoard(Hoard(vec![Entry { byte: 0, mask: 1, kind: Kind::Item }]), Vec::new());
+        assert_eq!(tell_apart(&world, &[]), BTreeSet::from([(0, 1)]));
     }
 
     #[test]
