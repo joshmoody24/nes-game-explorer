@@ -521,6 +521,29 @@ fn a_try_says_how_it_drew_its_buttons() {
     assert!(share(Way::Habits) > share(Way::EvenOdds) && share(Way::EvenOdds) > 0 && share(Way::OneButtonHeld) > 0);
 }
 
+/// In Metroid a false one, named 12M frames before Kraid's, hid his from everybody.
+#[test]
+fn a_false_health_named_first_does_not_hide_the_true_one() {
+    const HIS_ROOM: Point = [1, 0];
+    let mut console = game().console().unwrap();
+    let told: Settings = serde_json::from_str(&settings()).unwrap();
+    let before_him = almost_home().into_iter().find_map(|(buttons, frames)| {
+        console.hold(buttons, frames);
+        Some(console.now().unwrap()).filter(|state| console.byte(state, ROOM) == 1 && console.byte(state, HEALTH) == 5)
+    }).unwrap();
+    let named = |health, death| Boss { room: HIS_ROOM, health, death: vec![death] };
+    let listed = Listed { bosses: vec![named(X, (BOOTS, 128, 128)), named(HEALTH, (778, 1, 1))], ..Default::default() };
+    let start = From { place: Place::Scroll { room: HIS_ROOM, cell: [16, 0], health: Some((X, 1)) }, position: [256, 0], style: None, length: 0, state: before_him };
+    let (mut experience, mut dice) = (Experience::new(&console), Dice::new(&[1]));
+    let shown: Vec<BTreeSet<usize>> = (0..60).map(|_| {
+        let tried = explore(&mut console, &told.rules, |_| Vec::new(), &mut experience, &listed, &start, &mut dice).unwrap();
+        tried.finds.iter().filter_map(|(place, _)| if let Place::Scroll { room: HIS_ROOM, health, .. } = place { health.map(|(byte, _)| byte) } else { None }).collect()
+    }).collect();
+    assert!(shown.iter().all(|bytes| bytes.len() <= 1), "a try goes by one: {shown:?}");
+    let tries = |byte: usize| shown.iter().filter(|bytes| bytes.contains(&byte)).count();
+    assert!(tries(X) >= 20 && tries(HEALTH) >= 20, "by dice: {shown:?}");
+}
+
 #[test]
 fn who_got_lost_is_counted_and_never_kept() {
     let path = new_run("lost");

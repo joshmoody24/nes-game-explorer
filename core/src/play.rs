@@ -188,6 +188,9 @@ pub fn explore(console: &mut Console, rules: &Rules, known: impl Fn(&Place) -> V
     news.begin(start_state, &[bytes(false).collect(), bytes(true).collect()]);
     let (mut pickups, mut items) = (Pickups::default(), ItemsInPlay::default());
     let mut held = hoard.held(news.memory());
+    // A place tells one of its room's healths, in each try by dice which: a false one that lasts would hide the true one for good.
+    let mut bosses = bosses.clone();
+    dice.shuffle(&mut bosses);
     let mut came: Vec<Point> = start.place.room().into_iter().collect();
     let mut refills = Refills { trusted: held.clone(), probe_frames: 0 };
     let buttons = rules.presses.len() - 1;
@@ -223,7 +226,7 @@ pub fn explore(console: &mut Console, rules: &Rules, known: impl Fn(&Place) -> V
         if news.touched() & HOARDED != 0 {
             held = hoard.held(memory);
         }
-        let place = whereabouts.place(camera.position, camera.scroll, memory, bosses);
+        let place = whereabouts.place(camera.position, camera.scroll, memory, &bosses);
         if step == 0 || place != at {
             (at, there) = (place, known(&place));
         }
