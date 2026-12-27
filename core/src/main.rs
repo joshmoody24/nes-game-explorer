@@ -90,6 +90,9 @@ enum Does {
         /// How many times as fast still counts as the same
         #[arg(long, default_value_t = 1.25)]
         within: f64,
+        /// So many times the stages' frames a game: for a change that only acts once a run has learnt something (goals, dreams)
+        #[arg(long, default_value_t = 1)]
+        longer: u64,
         /// Not begun: a round that may not end within so many minutes
         #[arg(long, default_value_t = 10.0)]
         minutes: f64,
@@ -236,9 +239,9 @@ fn main() -> Result<()> {
             })?;
             out.flush()?;
         }
-        Does::Compare { rom, old, new, counted, starts, known, within, minutes, seed } => {
+        Does::Compare { rom, old, new, counted, starts, known, within, longer, minutes, seed } => {
             let known = known.map(std::fs::read_to_string).transpose()?.unwrap_or_default();
-            let comparison = Comparison { rom: &rom, sides: [old, new], counted: Counted::read(&counted)?, starts: &starts, within };
+            let comparison = Comparison { rom: &rom, sides: [old, new], counted: Counted::read(&counted)?, starts: &starts, within, longer };
             comparison.play(&mut std::io::stdout(), compare::rounds(&known)?, seed, Duration::from_secs_f64(minutes * 60.0))?;
         }
         Does::Verdict { within } => {

@@ -101,6 +101,8 @@ pub struct Comparison<'a> {
     pub starts: &'a Path,
     /// how many times as fast still counts as the same
     pub within: f64,
+    /// how many times as many frames a game has as its stage says
+    pub longer: u64,
 }
 
 impl Comparison<'_> {
@@ -122,6 +124,10 @@ impl Comparison<'_> {
         Ok(self.answer(&known))
     }
 
+    fn frames(&self, stage: &Stage) -> u64 {
+        stage.frames * self.longer
+    }
+
     fn answer(&self, rounds: &[Round]) -> Answer {
         answer(&range(&overall(rounds)), self.within)
     }
@@ -132,7 +138,14 @@ impl Comparison<'_> {
         let begin = |n: usize, stage: &Stage, side: usize| -> Result<Playing> {
             let Side { program, told } = &self.sides[side];
             let mut play = Command::new(program);
-            play.arg("play").arg(self.rom).arg(file(n, side)).args(["--seed", &seed.to_string(), "--frames", &stage.frames.to_string(), "--threads", "1"]);
+            play.arg("play").arg(self.rom).arg(file(n, side)).args([
+                "--seed",
+                &seed.to_string(),
+                "--frames",
+                &self.frames(stage).to_string(),
+                "--threads",
+                "1",
+            ]);
             play.args(stage.from.iter().flat_map(|from| [PathBuf::from("--from"), self.starts.join(from)])).args(told);
             let log = std::fs::File::create(file(n, side).with_extension("log"))?;
             play.stdout(log.try_clone()?).stderr(log).spawn().map(Playing).with_context(|| program.clone())
@@ -152,14 +165,19 @@ impl Comparison<'_> {
                     Some(done) if done.success() => seconds[side] += began.elapsed().as_secs_f64(),
                     Some(done) => {
                         let said = std::fs::read_to_string(file(stage, side).with_extension("log"))?;
-                        anyhow::bail!("{} ended with {done} on seed {seed}, {}: {}", self.sides[side].program, self.counted.stages[stage].name, said.trim());
+                        anyhow::bail!(
+                            "{} ended with {done} on seed {seed}, {}: {}",
+                            self.sides[side].program,
+                            self.counted.stages[stage].name,
+                            said.trim()
+                        );
                     }
                 }
             }
             playing = still;
             std::thread::sleep(Duration::from_millis(50));
         }
-        let of_stage = |(n, stage): (usize, &Stage)| Ok(sooner(&self.finds(0, &file(n, 0))?, &self.finds(1, &file(n, 1))?, stage.frames));
+        let of_stage = |(n, stage): (usize, &Stage)| Ok(sooner(&self.finds(0, &file(n, 0))?, &self.finds(1, &file(n, 1))?, self.frames(stage)));
         let stages = self.counted.stages.iter().enumerate().map(of_stage).collect::<Result<_>>()?;
         Ok(Round { seed, clock: (seconds[0] / seconds[1]).ln(), stages })
     }
@@ -192,12 +210,23 @@ impl Comparison<'_> {
 
     fn table(&self, rounds: &[Round]) -> String {
         let row = |name: &str, differences: &[f64]| format!("{name:<20}{}\n", range(differences));
-        let stages = self.counted.stages.iter().enumerate().map(|(n, stage)| row(&stage.name, &rounds.iter().map(|round| round.stages[n]).collect::<Vec<_>>()));
+        let stages = self
+            .counted
+            .stages
+            .iter()
+            .enumerate()
+            .map(|(n, stage)| row(&stage.name, &rounds.iter().map(|round| round.stages[n]).collect::<Vec<_>>()));
         let clock: Vec<f64> = rounds.iter().map(|round| round.clock).collect();
         let (all, answer) = (range(&overall(rounds)), self.answer(rounds));
         let note = match answer {
-            _ if rounds.iter().all(|round| round.stages.iter().all(|&stage| stage == 0.0)) => "; both sides found everything at the same frames: the change did nothing here".into(),
-            Answer::TooClose if all.half.is_finite() => format!("; it is not more than {:.2} times faster and not more than {:.2} times slower", (all.middle + all.half).exp(), (all.half - all.middle).exp()),
+            _ if rounds.iter().all(|round| round.stages.iter().all(|&stage| stage == 0.0)) => {
+                "; both sides found everything at the same frames: the change did nothing here".into()
+            }
+            Answer::TooClose if all.half.is_finite() => format!(
+                "; it is not more than {:.2} times faster and not more than {:.2} times slower",
+                (all.middle + all.half).exp(),
+                (all.half - all.middle).exp()
+            ),
             _ => String::new(),
         };
         format!(
