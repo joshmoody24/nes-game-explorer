@@ -9,6 +9,7 @@ pub mod diary;
 pub mod dice;
 pub mod dreams;
 pub mod file;
+pub mod front;
 pub mod game;
 pub mod goals;
 pub mod keep;
