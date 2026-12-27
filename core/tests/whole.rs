@@ -685,37 +685,47 @@ fn a_run_dreams_each_time_it_learns_as_much_as_its_share_allows() {
 }
 
 #[test]
-fn show_tells_the_most_of_a_byte_who_has_it_and_the_shortest_way_there() {
+fn show_tells_the_most_of_a_byte_who_has_it_and_the_shortest_way_there_awake_and_asleep_apart() {
     let path = new_run("show");
-    let world = go_on(&path, &game(), &limits(1_500_000, 4)).unwrap();
-    let (began, stored) = read(&path, &game()).unwrap();
+    go_on(&path, &game(), &limits(1_500_000, 1)).unwrap();
+    let (began, world) = read(&path, &game()).unwrap();
     let (console, mut packer) = (game().console().unwrap(), packer(&path));
-    let live: Vec<(u64, u64, Vec<u8>)> = world.archive.saves().map(|(id, save)| {
+    let memories: Vec<(u64, u64, Vec<u8>)> = world.archive.with_sleepers().map(|(id, save)| {
         (save.visit.length, id.0, console.whole_memory(&packer.unpack(&save.state).unwrap()))
     }).collect();
-    let values = |byte: usize| live.iter().map(move |(_, _, memory)| memory[byte]);
+    let (awake, asleep) = memories.split_at(world.archive.len());
+    // How many have any of these bits, or as much, and the shortest way to one
+    let with = |saves: &[(u64, u64, Vec<u8>)], has: &dyn Fn(u8) -> bool, byte: usize| {
+        let with: Vec<(u64, u64)> = saves.iter().filter(|(.., memory)| has(memory[byte])).map(|(length, id, _)| (*length, *id)).collect();
+        (with.len(), with.iter().min().map(|(_, id)| *id))
+    };
+    let most_of = |saves: &[(u64, u64, Vec<u8>)], byte: usize| saves.iter().map(|(.., memory)| memory[byte]).max().unwrap();
     let byte = (0..2048).find(|&byte| {
-        let most = values(byte).max().unwrap();
-        let with = values(byte).filter(|&value| value == most).count();
-        most > 0 && with > 1 && with < live.len() && values(byte).next() != Some(most)
+        let [most_awake, most_asleep] = [awake, asleep].map(|saves| most_of(saves, byte));
+        let (count, _) = with(awake, &|value| value == most_awake, byte);
+        most_awake != most_asleep && most_awake & most_asleep != 0 && count > 1 && count < awake.len() && awake[0].2[byte] != most_awake
     }).unwrap();
-    let most = values(byte).max().unwrap();
-    let with: Vec<(u64, u64)> = live.iter().filter(|(_, _, memory)| memory[byte] == most).map(|(length, id, _)| (*length, *id)).collect();
-    let shortest = with.iter().min().unwrap().1;
-
-    let first = world.firsts.of(byte, most).unwrap();
-    let living = world.archive.saves().zip(&live).filter(|(_, (.., memory))| memory[byte] & most != 0).map(|((_, save), _)| save.at).min().unwrap();
+    let mask = most_of(awake, byte);
+    let first = world.firsts.of(byte, mask).unwrap();
+    let living = world.archive.with_sleepers().zip(&memories).filter(|(_, (.., memory))| memory[byte] & mask != 0).map(|((_, save), _)| save.at).min().unwrap();
     assert!(first <= living);
 
     let file = path.with_extension("names");
-    std::fs::write(&file, format!("[has]\nit = [{byte}, {most}]\nnothing = [{byte}, 0]\n[most]\n\"of it\" = {byte}\n")).unwrap();
+    std::fs::write(&file, format!("[has]\nit = [{byte}, {mask}]\nnothing = [{byte}, 0]\n[most]\n\"of it\" = {byte}\n")).unwrap();
     let mut out = Vec::new();
-    show::write(&mut out, &began.first, &stored, &console, &Names::read(&file).unwrap()).unwrap();
+    show::write(&mut out, &began.first, &world, &console, &Names::read(&file).unwrap()).unwrap();
     let told = String::from_utf8(out).unwrap();
-    assert!(!told.contains("nothing at frame"));
-    let of_it = values(byte).filter(|value| value & most != 0).count();
-    for line in [format!("live saves: {}", live.len()), format!("saves with it: {of_it}  ("), format!("it at frame: {}", first), "saves with nothing: 0".into(), format!("most of it: {most}  (save {shortest})")] {
-        assert!(told.lines().any(|told| told.starts_with(&line)), "{line} is not in\n{told}");
+    assert!(!told.contains("nothing at frame") && told.contains(&format!("it at frame: {first}\n")));
+    let sleeping = world.archive.with_sleepers().skip(awake.len());
+    for (who, saves, rooms) in [("awake", awake, world.archive.saves().map(|(_, save)| save.place.room()).collect::<HashSet<_>>()), ("asleep", asleep, sleeping.map(|(_, save)| save.place.room()).collect())] {
+        let most = most_of(saves, byte);
+        let ((count, shortest), (_, shortest_to_most)) = (with(saves, &|value| value & mask != 0, byte), with(saves, &|value| value == most, byte));
+        for line in [
+            format!("saves, {who}: {}", saves.len()), format!("rooms, {who}: {}", rooms.iter().flatten().count()), format!("saves with nothing, {who}: 0"),
+            format!("saves with it, {who}: {count}  (save {})", shortest.unwrap()), format!("most of it, {who}: {most}  (save {})", shortest_to_most.unwrap()),
+        ] {
+            assert!(told.lines().any(|told| told == line), "{line} is not in\n{told}");
+        }
     }
     std::fs::remove_file(path).unwrap();
 }

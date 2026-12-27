@@ -30,7 +30,7 @@ impl Names {
     }
 }
 
-/// The highest value of something that any save has, how many have it, and the shortest way to one.
+/// The highest value of something that any of some saves has, how many have it, and the shortest way to one.
 #[derive(Clone, Default)]
 struct Most {
     value: u8,
@@ -54,34 +54,44 @@ impl Most {
     }
 }
 
-/// Lines of "what: number", which race reads too, some with a save's number behind it for clip.
+/// Lines of "what: number", which race reads too, some with a save's number behind it for clip. Those awake and those asleep are told apart: only the awake are tried from by turns.
 /// first: the run's first state (Packer).
 pub fn write(out: &mut impl Write, first: &[u8], world: &World, console: &Console, names: &Names) -> Result<()> {
     let mut packer = Packer::new(first)?;
-    let (mut has, mut most) = (vec![Most::default(); names.has.len()], vec![Most::default(); names.most.len()]);
+    const WHO: [&str; 2] = ["awake", "asleep"];
+    let (mut has, mut most) = (vec![<[Most; 2]>::default(); names.has.len()], vec![<[Most; 2]>::default(); names.most.len()]);
+    let (mut saves, mut rooms) = ([0; 2], <[BTreeSet<_>; 2]>::default());
     // One memory at a time: a million live saves' would be 10 GB.
-    for (id, save) in world.archive.saves() {
+    for (id, save) in world.archive.with_sleepers() {
+        let who = usize::from(world.archive.get(id).is_none());
+        saves[who] += 1;
+        rooms[who].extend(save.place.room());
         let memory = console.whole_memory(&packer.unpack(&save.state)?);
         let save = (save.visit.length, id);
-        has.iter_mut().zip(names.has.values()).for_each(|(has, (byte, mask))| has.see((memory[*byte] & mask != 0).into(), save));
-        most.iter_mut().zip(names.most.values()).for_each(|(most, &byte)| most.see(memory[byte], save));
+        has.iter_mut().zip(names.has.values()).for_each(|(has, (byte, mask))| has[who].see((memory[*byte] & mask != 0).into(), save));
+        most.iter_mut().zip(names.most.values()).for_each(|(most, &byte)| most[who].see(memory[byte], save));
     }
-    let rooms: BTreeSet<_> = world.archive.saves().filter_map(|(_, save)| save.place.room()).collect();
     writeln!(out, "frames: {}", world.frames)?;
     writeln!(out, "tries: {}", world.tries)?;
-    writeln!(out, "live saves: {}", world.archive.len())?;
+    for ((who, saves), rooms) in WHO.iter().zip(saves).zip(&rooms) {
+        writeln!(out, "saves, {who}: {saves}")?;
+        writeln!(out, "rooms, {who}: {}", rooms.len())?;
+    }
     writeln!(out, "places: {}", world.archive.places())?;
-    writeln!(out, "rooms: {}", rooms.len())?;
     writeln!(out, "dreams: {}", world.dreams.len())?;
     writeln!(out, "beaten: {}{}", u8::from(world.beaten.is_some()), world.beaten.map_or(String::new(), |id| format!("  (save {})", id.0)))?;
     for (name, frames) in names.has.iter().filter_map(|(name, &(byte, mask))| Some((name, world.firsts.of(byte, mask)?))) {
         writeln!(out, "{name} at frame: {frames}")?;
     }
     for (name, has) in names.has.keys().zip(&has) {
-        writeln!(out, "saves with {name}: {}{}", has.with, has.save())?;
+        for (who, has) in WHO.iter().zip(has) {
+            writeln!(out, "saves with {name}, {who}: {}{}", has.with, has.save())?;
+        }
     }
     for (name, most) in names.most.keys().zip(&most) {
-        writeln!(out, "most {name}: {}{}", most.value, most.save())?;
+        for (who, most) in WHO.iter().zip(most) {
+            writeln!(out, "most {name}, {who}: {}{}", most.value, most.save())?;
+        }
     }
     Ok(())
 }

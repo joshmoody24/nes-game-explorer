@@ -118,8 +118,13 @@ impl Archive {
         Archive { hoard: Hoard::default(), budget, saves: BTreeMap::new(), sleepers: BTreeMap::new(), spots: FxHashMap::default(), brought: FxHashMap::default(), played: FxHashMap::default() }
     }
 
+    /// The awake.
     pub fn len(&self) -> usize {
         self.saves.len()
+    }
+
+    pub fn asleep(&self) -> usize {
+        self.sleepers.len()
     }
 
     pub fn is_empty(&self) -> bool {
