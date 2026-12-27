@@ -194,7 +194,7 @@ fn a_boss_out_of_reach_is_named_and_no_other_byte() {
         let dreams = dreams_of_the_first_boss(standing, killers);
         let named: Vec<BTreeSet<Move>> = dreams.iter().map(|dream| dream.found.iter().map(|found| found.number).collect()).collect();
         println!("standing {standing:?}, killers {killers}: {named:?}, {:?} frames", dreams.iter().map(|dream| dream.frames).collect::<Vec<_>>());
-        let least = if killers { 1 } else { 3 }; // of four; three quarters of the copies find him dead
+        let least = if standing.is_some() && killers { 2 } else { 3 }; // of four
         assert!(named.iter().flatten().count() >= least && named.iter().flatten().all(|&number| number == Move::down(HEALTH)), "standing {standing:?}, killers {killers}: {named:?}");
         assert!(bosses(&dreams).iter().map(|boss| (boss.room, boss.health)).eq([([1, 0], Move::down(HEALTH))]));
     }
@@ -741,7 +741,7 @@ fn goals_go_on_over_every_write_of_the_file() {
     go_on(&path, &game(), &limits(1_000_000, 4)).unwrap();
     let (began, mut world) = read(&path, &game()).unwrap();
     let room = world.archive.saves().find_map(|(_, save)| save.place.room()).unwrap();
-    let dream = Dream { room, left: Vec::new(), ends: vec![End { room: [1 << 40, 0], took: Vec::new(), lacked: None }], frames: 0, seed: 0, ..Dream::default() };
+    let dream = Dream { room, left: Vec::new(), ends: vec![End { room: [1 << 40, 0], took: Vec::new() }], frames: 0, seed: 0, ..Dream::default() };
     world.dreamt(vec![dream; 9]);
     std::fs::remove_file(&with_an_end).unwrap();
     file::begin(&with_an_end, &began, &world).unwrap();

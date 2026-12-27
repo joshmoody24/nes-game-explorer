@@ -217,7 +217,7 @@ mod tests {
         world.found(&first, vec![3], inside.clone(), &Memories { before: vec![0, 0, 9, 0], now: vec![1, 2, 8, 0] });
         world.found(&inside, vec![4], save(Id(2), 0, 7, vec![1, 0]), &Memories { before: vec![1, 2, 8, 0], now: vec![1, 0, 7, 0] });
         let thing = Thing { byte: 0, bits: 1, least: 1 };
-        world.dreamt(vec![Dream { room: [1, 0], left: vec![(3, 4, 4)], frames: 61, seed: 5, ends: vec![End { room: [7, 7], took: vec![thing], lacked: Some(vec![thing]) }], ..Dream::default() }]);
+        world.dreamt(vec![Dream { room: [1, 0], left: vec![(3, 4, 4)], frames: 61, seed: 5, ends: vec![End { room: [7, 7], took: vec![thing] }], tries: Some(7), ..Dream::default() }]);
         world.dreamt(vec![dream]);
         world.forget_the_dead();
         (began, world)
@@ -229,7 +229,7 @@ mod tests {
         assert!(world.archive.len() == 3 && !world.archive.hoard.0.is_empty() && !world.gained.is_empty() && !world.ends.is_empty() && !world.bosses.is_empty());
         let mut sum = rustc_hash::FxHasher::default();
         std::hash::Hasher::write(&mut sum, &rmp_serde::to_vec_named(&(began, world)).unwrap());
-        assert_eq!(std::hash::Hasher::finish(&sum) as u32, 1384614526, "what a file holds changed: see what FORMAT says, and then put this number here");
+        assert_eq!(std::hash::Hasher::finish(&sum) as u32, 1213864909, "what a file holds changed: see what FORMAT says, and then put this number here");
     }
 
     #[test]

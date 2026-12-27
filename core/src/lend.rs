@@ -37,9 +37,6 @@ pub struct End {
     pub room: Point,
     /// The fewest things with which its buttons still come there, and as little of each
     pub took: Vec<Thing>,
-    /// Of a copy whose things fell by coins those it didn't hold: at even odds it might have; None: it held all
-    #[serde(default)]
-    pub lacked: Option<Vec<Thing>>,
 }
 
 /// What most of these dreams took, and the least of it that one did with. Most, for a door may already stand open for one save.
@@ -58,6 +55,8 @@ pub(crate) struct Lender<'a> {
     pub things: &'a [Thing],
     /// Those that left a mark, and all the marks
     lines: Vec<Line<'a>>,
+    /// How many times a line was gone on with
+    pub tries: u64,
     pub left: Vec<Mark>,
     pub ends: Vec<End>,
 }
@@ -65,10 +64,8 @@ pub(crate) struct Lender<'a> {
 #[derive(Clone)]
 pub(crate) struct Line<'a> {
     start: &'a Origin,
-    /// Of the things those she held at the start, lent or her own
+    /// The things, in the order in which it is asked whether they are needed
     held: Vec<Thing>,
-    /// As in End
-    lacked: Option<Vec<Thing>>,
     presses: Vec<u16>,
     pub now: Vec<u8>,
     pub now_at: Point,
@@ -79,7 +76,7 @@ pub(crate) struct Line<'a> {
 impl<'a> Lender<'a> {
     /// rooms: where somebody stood. things: all there is to lend, of a supply the most that any save holds.
     pub fn new(player: Player<'a>, news: Vec<u8>, rooms: &'a FxHashSet<Point>, things: &'a [Thing]) -> Self {
-        Lender { player, news, rooms, things, lines: Vec::new(), left: Vec::new(), ends: Vec::new() }
+        Lender { player, news, rooms, things, lines: Vec::new(), tries: 0, left: Vec::new(), ends: Vec::new() }
     }
 
     /// Every other time one of the lines that left a mark, if any did.
@@ -88,13 +85,11 @@ impl<'a> Lender<'a> {
         goes_on.then(|| self.lines[dice.below(self.lines.len() as u64) as usize].clone())
     }
 
-    /// A copy of start led into room. Every other one holds all the things, for a door may take many; the others each by a coin, her own too: one may shut what
-    /// another opens. None: other things or other luck led it elsewhere.
+    /// A copy of start that holds all the things, led into room; None: they or other luck led it elsewhere.
     pub fn copy(&mut self, start: &'a Origin, room: Point, dice: &mut Dice) -> Option<Line<'a>> {
-        let by_coins = dice.below(2) == 1;
-        let (mut held, lacked): (Vec<Thing>, Vec<Thing>) = self.things.iter().partition(|_| !by_coins || dice.below(2) == 1);
+        let mut held = self.things.to_vec();
         dice.shuffle(&mut held); // took finds the last of them needed first
-        let mut line = Line { start, now: self.lent(start, &held), held, lacked: by_coins.then_some(lacked), presses: Vec::new(), now_at: start.position, room: None };
+        let mut line = Line { start, now: self.lent(start, &held), held, presses: Vec::new(), now_at: start.position, room: None };
         if start.way_in.is_empty() {
             return Some(line);
         }
@@ -110,6 +105,7 @@ impl<'a> Lender<'a> {
 
     /// Goes on with the line, and takes apart what is new. saw: as in play.
     pub fn follow(&mut self, mut line: Line<'a>, presses: Vec<u16>, saw: impl FnMut(&Console, &Camera, &[u8])) {
+        self.tries += 1;
         let before = self.player.memory_of(&line.now);
         let came = self.play(&mut line, &presses, saw);
         line.presses.extend(presses);
@@ -122,7 +118,7 @@ impl<'a> Lender<'a> {
         let Some(marks) = self.player.outlives(marks, &after, &mut Dice::new(&[0])) else { return };
         for room in new {
             if let Some(took) = self.took(&line, room) {
-                self.ends.push(End { room, took, lacked: line.lacked.clone() });
+                self.ends.push(End { room, took });
             }
         }
         let marks = self.not_by_itself(marks, &after, &line);

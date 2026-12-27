@@ -20,6 +20,7 @@ use crate::supplies::Evidence;
 const LEARN_EVERY: u64 = 1_000_000; // frames between looks at what is worth holding, at least
 const LEARN_FRAMES_A_PLACE: u64 = 250; // each costs a read of every save, so the wait grows with them
 
+const OFTEN: u64 = 1_000_000; // frames, not dreams: those are of any length. By feel; at Kraid's, Ridley's, the barrier and Mother Brain a true name comes 1.2 to 3 times as often, false ones half as often
 const CREPT: u64 = 2; // times a named byte may have come back in part, whatever else it did
 const CREPT_SHARE: f64 = 0.01; // of the times it fell; in a run of Python's Kraid's and Ridley's did 0.0007 and 0.002 times, false names 0.05 to 1
 
@@ -256,11 +257,12 @@ impl World {
         self.named.get(&(room, number)).is_some_and(|named| !named.is_health()) && !self.is_named_often(room, number)
     }
 
-    /// Of the dreams there since the first that named it at least half may well do: about so many name what heals and is hit.
+    /// Of the dreams there since the first that named it one in OFTEN frames may well do: about so many name what heals and is hit.
     fn is_named_often(&self, room: Point, number: Move) -> bool {
-        let names: Vec<bool> = self.dreams.iter().filter(|dream| dream.room == room).map(|dream| dream.found.iter().any(|found| found.number == number)).skip_while(|names| !names).collect();
-        let times = names.iter().filter(|names| **names).count() as u32;
-        !surely_more(names.len() as u32 - times, times)
+        let names = |dream: &&Dream| dream.found.iter().any(|found| found.number == number);
+        let since: Vec<&Dream> = self.dreams.iter().filter(|dream| dream.room == room).skip_while(|dream| !names(dream)).collect();
+        let frames: u64 = since.iter().map(|dream| dream.frames).sum();
+        !surely_more((frames / OFTEN) as u32, since.into_iter().filter(names).count() as u32)
     }
 
     /// What dreams found, less what play has refuted since.
@@ -387,14 +389,14 @@ impl World {
     /// A copy of as much of it as goals::going looks at.
     pub fn for_who_goes(&self) -> World {
         let World { archive, bosses, ends, roads, gained, rooms, frames, dreamt, tries, .. } = self;
-        let dreams = self.dreams.iter().map(|Dream { room, frames, ends, .. }| Dream { room: *room, frames: *frames, ends: ends.clone(), ..Dream::default() }).collect();
+        let dreams = self.dreams.iter().map(|Dream { room, tries, frames, ends, .. }| Dream { room: *room, tries: *tries, frames: *frames, ends: ends.clone(), ..Dream::default() }).collect();
         let (archive, bosses, ends, roads) = (archive.clone(), bosses.clone(), ends.clone(), roads.clone());
         World { archive, bosses, ends, roads, gained: gained.clone(), rooms: rooms.clone(), dreams, frames: *frames, dreamt: *dreamt, tries: *tries, ..World::new(Vec::new(), &[], 0) }
     }
 
-    /// Of each asking there its frames and the ends it came to. Once somebody stands in the end nobody is told of coming there: then those up to the last who came.
+    /// Of each asking there the frames of its tries and the ends it came to. Once somebody stands in the end nobody is told of coming there: then those up to the last who came.
     pub fn asked_for(&self, end: Point, room: Point) -> Vec<(u64, &[End])> {
-        let mut askings: Vec<(u64, &[End])> = self.dreams.iter().filter(|dream| dream.room == room).map(|dream| (dream.frames, &dream.ends[..])).collect();
+        let mut askings: Vec<(u64, &[End])> = self.dreams.iter().filter(|dream| dream.room == room).map(|dream| (dream.frames_of_tries(), &dream.ends[..])).collect();
         if self.rooms.contains_key(&end) {
             askings.truncate(askings.iter().rposition(|(_, ends)| ends.iter().any(|came| came.room == end)).map_or(0, |last| last + 1));
         }
@@ -587,7 +589,7 @@ mod tests {
     fn a_byte_that_creeps_up_in_play_and_that_few_dreams_name_is_no_boss_any_more_and_its_saves_stay() {
         const SLOT: Move = Move::down(2);
         let found = |number| crate::dreams::Found { number, marks: vec![(1, 1, 1)], wins: 9, tries: 9 };
-        let dream = || vec![Dream { room: [0, 0], found: vec![found(SLOT)], frames: 100, ..Dream::default() }];
+        let dream = || vec![Dream { room: [0, 0], found: vec![found(SLOT)], frames: 50_000, ..Dream::default() }];
         let mut world = World::new(vec![0; 4], &[], 1000);
         world.dreamt(dream());
         assert_eq!(world.bosses.len(), 1);
@@ -603,10 +605,10 @@ mod tests {
         assert!(world.learns_next());
         world.judged(Evidence::default(), None);
         assert!(world.bosses.len() == 1 && !world.learn_now, "what heals creeps up too: while dreams name it often, it stays");
-        let silent = |dreams| vec![Dream { room: [0, 0], frames: 100, ..Dream::default() }; dreams];
-        world.dreamt(silent(9));
-        assert_eq!(world.bosses.len(), 1, "one of ten may still be bad luck");
-        world.dreamt(silent(3));
+        let silent = |dreams| vec![Dream { room: [0, 0], frames: 50_000, ..Dream::default() }; dreams];
+        world.dreamt(silent(180));
+        assert_eq!(world.bosses.len(), 1, "once in nine million frames may still be bad luck");
+        world.dreamt(silent(80));
         assert!(world.bosses.is_empty());
         assert_eq!(world.archive.saves().map(|(_, save)| save.place).filter(|place| *place == place.without_health()).count(), levels.len());
         world.dreamt(dream());

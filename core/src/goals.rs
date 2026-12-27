@@ -47,11 +47,6 @@ pub struct Dreamt {
     from: BTreeSet<Point>,
     /// What each took
     took: Vec<Vec<Thing>>,
-    /// How many held each thing by a coin, and how many of them came without which
-    #[serde(default)]
-    by_coins: usize,
-    #[serde(default)]
-    lacked: BTreeMap<Thing, usize>,
 }
 
 impl Dreamt {
@@ -63,30 +58,14 @@ impl Dreamt {
     /// Without those that took what counts no more: dreams are lent what counts at the time, and what doesn't today nobody can hold or win.
     fn of_today(&self, today: &BTreeSet<Win>) -> Dreamt {
         let counts = |thing: &Thing| today.iter().any(|&(byte, bits)| byte == thing.byte && bits & thing.bits == thing.bits);
-        Dreamt { took: self.took.iter().filter(|took| took.iter().all(counts)).cloned().collect(), ..self.clone() }
+        Dreamt { took: self.took.iter().filter(|took| took.iter().all(counts)).cloned().collect(), from: self.from.clone() }
     }
 
-    /// What most took, as far as new buttons need it. Before they tell, what enough dreams did without isn't taken: who has none may only need more tries, and
-    /// else she would never go.
+    /// What most took. What enough dreams did without isn't taken: who has none may only need more tries, and else she would never go.
     pub fn takes(&self) -> Vec<Thing> {
         let did_without = |thing: &Thing| self.took.iter().filter(|took| !took.iter().any(|took| (took.byte, took.bits) == (thing.byte, thing.bits))).count();
-        lend::takes(&self.took).into_iter().filter(|thing| self.needs(thing).unwrap_or_else(|| surely(did_without(thing)) < 1.0)).collect()
+        lend::takes(&self.took).into_iter().filter(|thing| surely(did_without(thing)) < 1.0).collect()
     }
-
-    /// Whether new buttons come there less than half as often without it; None: not enough came to say, or nobody who did lacked it.
-    fn needs(&self, thing: &Thing) -> Option<bool> {
-        if thing.is_amount() {
-            return None;
-        }
-        let without = self.lacked.get(thing).copied().unwrap_or(0);
-        let with = self.by_coins - without;
-        if 2.0 * surely(without) > with as f64 {
-            Some(false)
-        } else {
-            (2.0 * at_most(without) < surely(with)).then_some(true)
-        }
-    }
-
 }
 
 /// How much she holds of each of these things, but no more than it asks.
@@ -106,21 +85,12 @@ fn surely(times: usize) -> f64 {
     times as f64 - (times as f64).sqrt()
 }
 
-/// And as many as they may well stand for.
-fn at_most(times: usize) -> f64 {
-    times as f64 + (times as f64 + 1.0).sqrt()
-}
-
 /// came: those of an asking of the room from.
 pub fn dreamt(ends: &mut Ends, from: Point, came: &[End]) {
     for end in came {
         let dreamt = ends.entry(end.room).or_default();
         dreamt.from.insert(from);
         dreamt.took.push(end.took.clone());
-        if let Some(lacked) = &end.lacked {
-            dreamt.by_coins += 1;
-            lacked.iter().filter(|thing| !thing.is_amount()).for_each(|&thing| *dreamt.lacked.entry(thing).or_default() += 1);
-        }
     }
 }
 
@@ -143,9 +113,8 @@ pub fn sure_ends(world: &World) -> impl Iterator<Item = (Point, Dreamt)> + '_ {
 pub fn told(world: &World, lost: &BTreeMap<Point, usize>) -> Vec<String> {
     let thing = |thing: &Thing| if thing.is_amount() { format!("{} from {}", thing.byte, thing.least) } else { format!("{}&{}", thing.byte, thing.bits) };
     open_ends(world).map(|(room, dreamt)| {
-        let lacked = dreamt.lacked.iter().map(|(lacked, times)| format!(", {times} without {}", thing(lacked))).collect::<String>();
         let lost = lost.get(&room).unwrap_or(&0);
-        format!("{},{} takes {}, by {} dreams ({} by coins{lacked}); {lost} know no way", room[0], room[1], dreamt.takes().iter().map(thing).collect::<Vec<_>>().join(" "), dreamt.took.len(), dreamt.by_coins)
+        format!("{},{} takes {}, by {} dreams; {lost} know no way", room[0], room[1], dreamt.takes().iter().map(thing).collect::<Vec<_>>().join(" "), dreamt.took.len())
     }).collect()
 }
 
@@ -469,7 +438,7 @@ mod tests {
 
     fn dream(world: &mut World, took: &[Thing], times: usize) {
         for _ in 0..times {
-            let lending = Dream { room: STATUES, left: vec![(0, 1, 1)], ends: vec![End { room: BEHIND, took: took.to_vec(), lacked: None }], frames: 0, seed: 0, ..Dream::default() };
+            let lending = Dream { room: STATUES, left: vec![(0, 1, 1)], ends: vec![End { room: BEHIND, took: took.to_vec() }], frames: 0, seed: 0, ..Dream::default() };
             dreamt(&mut world.ends, STATUES, &lending.ends);
             world.dreams.push(lending);
         }
@@ -586,7 +555,7 @@ mod tests {
         assert_eq!(goers(&world)[1], BTreeMap::from([(1, 3), (2, 3)]), "no dream took it anywhere");
         let dream_more = |world: &mut World, times| {
             let took = vec![Thing { byte: 0, bits: 128, least: 128 }];
-            dreamt(&mut world.ends, STATUES, &vec![End { room: HER_ROOM, took, lacked: None }; times]);
+            dreamt(&mut world.ends, STATUES, &vec![End { room: HER_ROOM, took }; times]);
             goers(world)[1].clone()
         };
         assert_eq!(dream_more(&mut world, 2), BTreeMap::from([(1, 3), (2, 3)]), "two may be wrong");
@@ -646,7 +615,7 @@ mod tests {
         world.dreams.iter_mut().for_each(|lending| lending.frames = 100);
         world.rooms.insert(BEHIND, 4);
         world.roads.tried(1, &Holding::default());
-        let beyond = vec![End { room: FAR, took: vec![HIS], lacked: None }; 3];
+        let beyond = vec![End { room: FAR, took: vec![HIS] }; 3];
         dreamt(&mut world.ends, BEHIND, &beyond);
         world.dreams.push(Dream { room: BEHIND, ends: beyond, ..world.dreams[0].clone() });
         assert_eq!(goers(&world)[0], BTreeMap::from([(1, 1 + 100 + 34)]), "to the statues, through them and on, though no try but that of who held nothing began there");
@@ -671,7 +640,7 @@ mod tests {
         }
         let far = |world: &World| Ways::new(&world.roads, tell_apart(world, &[HIS, HERS]), &Passages::new()).find(&LastSteps::from([((2, None), None)]), &held(3))[&0];
         let whatever_she_holds = far(&world);
-        dreamt(&mut world.ends, STATUES, &vec![End { room: HIS_ROOM, took: vec![Thing { byte: 2, bits: 255, least: 3 }], lacked: None }; 3]);
+        dreamt(&mut world.ends, STATUES, &vec![End { room: HIS_ROOM, took: vec![Thing { byte: 2, bits: 255, least: 3 }] }; 3]);
         assert!(far(&world) < whatever_she_holds);
     }
 
@@ -724,27 +693,6 @@ mod tests {
     }
 
     #[test]
-    fn what_new_buttons_do_without_is_not_taken() {
-        let mut world = world(&[[1, 0, 0], [0, 2, 0]]);
-        dream(&mut world, &[HIS, HERS], 2);
-        dream(&mut world, &[HIS, HERS], 1);
-        let mut came = |lacked: &[Thing], times| {
-            for _ in 0..times {
-                let ends = vec![End { room: BEHIND, took: vec![HIS, HERS], lacked: Some(lacked.to_vec()) }];
-                dreamt(&mut world.ends, STATUES, &ends);
-            }
-            let end = &world.ends[&BEHIND];
-            (end.takes(), [HIS, HERS].map(|thing| end.needs(&thing)))
-        };
-        assert_eq!(came(&[], 4), (vec![HIS, HERS], [None, None]));
-        assert_eq!(came(&[HERS], 3), (vec![HIS, HERS], [Some(true), None]), "three of seven may be luck");
-        assert_eq!(came(&[], 1), (vec![HIS, HERS], [Some(true), None]));
-        assert_eq!(came(&[HERS], 2), (vec![HIS], [Some(true), Some(false)]));
-        assert_eq!(ids(goers(&world)), [vec![1], vec![]], "who lacks only hers has all it takes");
-    }
-
-    /// Asked of the statues, for as long as so many tries of play: three came with her kill, his or both and so much of the supply.
-    #[test]
     fn all_dreams_there_together_tell_what_the_last_step_costs() {
         let amount = |least| Thing { byte: 2, bits: 255, least };
         let mut world = world(&[]);
@@ -755,13 +703,14 @@ mod tests {
         world.dreams.iter_mut().for_each(|lending| lending.frames = 20_000);
         let vain = |room| Dream { room, left: Vec::new(), ends: Vec::new(), frames: 40_000, seed: 0, ..Dream::default() };
         world.dreams.extend([vain(STATUES), vain(HIS_ROOM)]);
-        let ends = vec![End { room: BEHIND, took: vec![amount(40)], lacked: None }];
+        let ends = vec![End { room: BEHIND, took: vec![amount(40)] }];
         world.dreams.push(Dream { room: STATUES, frames: 120_000, ends: ends.clone(), ..Dream::default() });
         dreamt(&mut world.ends, STATUES, &ends);
-        let world = world.for_who_goes();
-        let doors = doors(&world, BEHIND, &world.ends[&BEHIND]);
+        let price = |world: &World| doors(&world.for_who_goes(), BEHIND, &world.ends[&BEHIND]).iter().map(Door::price).collect::<Vec<_>>();
         let all: u64 = (4 * 20_000 + 40_000 + 120_000) / 100;
-        assert_eq!(doors.iter().map(Door::price).collect::<Vec<_>>(), [Some(all.div_ceil(5))]);
+        assert_eq!(price(&world), [Some(all.div_ceil(5))]);
+        world.dreams.iter_mut().for_each(|dream| dream.tries = Some(1));
+        assert_eq!(price(&world), [Some((6 * 1400u64).div_ceil(100).div_ceil(5))], "what was asked of what happened in the tries is no part of what coming there cost");
     }
 
     /// The statues were asked three times until one came, and more often since.
@@ -769,7 +718,7 @@ mod tests {
     fn once_somebody_stands_there_only_what_was_asked_until_the_last_came_counts() {
         let mut world = world(&[]);
         (world.frames, world.tries) = (10_000, 100);
-        let ends = vec![End { room: BEHIND, took: vec![HIS], lacked: None }];
+        let ends = vec![End { room: BEHIND, took: vec![HIS] }];
         dreamt(&mut world.ends, STATUES, &ends);
         world.dreams = (0..9).map(|k| Dream { room: if k == 0 { START } else { STATUES }, ends: if k == 3 { ends.clone() } else { Vec::new() }, frames: 10_000, ..Dream::default() }).collect();
         let price = |world: &World| doors(world, BEHIND, &world.ends[&BEHIND])[0].price();
@@ -779,7 +728,7 @@ mod tests {
     }
 
     #[test]
-    fn what_three_dreams_did_without_is_not_taken_until_new_buttons_tell() {
+    fn what_three_dreams_did_without_is_not_taken_though_most_took_it() {
         let mut world = world(&[[1, 0, 0], [0, 0, 0]]);
         dream(&mut world, &[HIS, HERS], 4);
         dream(&mut world, &[HERS], 2);
@@ -789,8 +738,8 @@ mod tests {
         dream(&mut world, &[HERS], 1);
         assert_eq!(takes(&world), [HERS]);
         assert_eq!(ids(goers(&world)), [vec![], vec![1, 2]]);
-        dreamt(&mut world.ends, STATUES, &vec![End { room: BEHIND, took: vec![HIS, HERS], lacked: None }; 5]);
-        assert_eq!(takes(&world), [HIS, HERS]);
+        dream(&mut world, &[HIS, HERS], 5);
+        assert_eq!(takes(&world), [HERS], "what it surely takes no dream does without");
     }
 
     #[test]
@@ -798,7 +747,7 @@ mod tests {
         let mut world = world(&[]);
         dream(&mut world, &[], 3);
         let amount = Thing { byte: 2, bits: 255, least: 4 };
-        dreamt(&mut world.ends, STATUES, &vec![End { room: BEHIND, took: vec![amount], lacked: None }; 5]);
+        dreamt(&mut world.ends, STATUES, &vec![End { room: BEHIND, took: vec![amount] }; 5]);
         assert_eq!(world.ends[&BEHIND].takes(), [], "nobody asked without it");
     }
 

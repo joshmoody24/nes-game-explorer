@@ -22,8 +22,9 @@ pub const TRIES: usize = 16; // of an asking: few, so that each room soon has it
 const STEPS: u32 = 200; // that a number moved on has to do something
 pub(crate) const LOOK: u32 = 75; // steps between looks at whether a change stays, some 5 s
 const WRONG: f64 = 0.01; // how often luck alone may name a byte that does nothing
+const A_TRY: u64 = (lend::STEPS * FRAMES_PER_STEP) as u64; // frames
 /// The frames of an asking in which nothing lasting comes: half of them ask about numbers
-pub const AN_ASKING: u64 = 2 * (TRIES as u32 * lend::STEPS * FRAMES_PER_STEP) as u64;
+pub const AN_ASKING: u64 = 2 * TRIES as u64 * A_TRY;
 // By feel; at Kraid's and Ridley's rooms 124 of 125 false names went by both:
 const NEAR: i64 = 2; // rooms
 const OF_THE_PLACE: f64 = 0.5;
@@ -151,8 +152,18 @@ pub struct Dream {
     /// Each room once
     pub ends: Vec<End>,
     pub found: Vec<Found>,
+    /// How many times she played on, each time holding all there is; None: a file from before that was counted
+    pub tries: Option<u64>,
+    /// With all that was asked of what happened in them
     pub frames: u64,
     pub seed: i64,
+}
+
+impl Dream {
+    /// The frames of its tries alone, as far as it tells.
+    pub fn frames_of_tries(&self) -> u64 {
+        self.tries.map_or(self.frames, |tries| tries * A_TRY)
+    }
 }
 
 /// A number that wins something if its move goes on.
@@ -188,8 +199,8 @@ pub fn ask(console: &mut Console, rules: &Rules, learned: Learned, asked: &Asked
             moves.ask(&mut lender.player, &watched, &buttons, learned.things, &mut dice);
         }
     }
-    let Lender { player, left, ends, .. } = lender;
-    Dream { room: asked.room, left, ends, found: moves.named.into_values().collect(), frames: player.frames, seed }
+    let Lender { player, tries, left, ends, .. } = lender;
+    Dream { room: asked.room, left, ends, found: moves.named.into_values().collect(), tries: Some(tries), frames: player.frames, seed }
 }
 
 /// A try, step by step.
