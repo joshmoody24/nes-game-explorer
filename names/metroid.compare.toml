@@ -8,19 +8,11 @@ found = [0x74, 0x50, 0x4f]
 # The files of saves are no part of the repo: ~/explorer/starts/compare on the machine that asks. Each holds 500, drawn at random.
 [[stage]]
 name = "power-on"
-frames = 3_000_000
 
 [[stage]]
 name = "first items"  # of R2: the ball, at most three things, no boss dead
 from = "items.starts"
-frames = 2_000_000
 
 [[stage]]
 name = "one boss dead"  # of W1
 from = "mid.starts"
-frames = 2_000_000
-
-[[stage]]
-name = "both bosses dead"  # of W1
-from = "bosses.starts"
-frames = 2_000_000

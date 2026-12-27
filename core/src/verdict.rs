@@ -4,8 +4,8 @@ use std::fmt;
 
 use anyhow::{ensure, Context, Result};
 
-/// How often the range may miss the truth, over all the times it is asked of one comparison.
-const MISSES: f64 = 0.05;
+/// How often a range may miss the truth, over all the times it is asked of one comparison.
+pub const MISSES: f64 = 0.05;
 /// How big a difference the range is quickest to see, in the differences' own spread. Another value would be as right, only slower for some sizes.
 const LIKELY_SIZE: f64 = 1.0;
 
@@ -25,13 +25,13 @@ pub enum Answer {
 }
 
 /// Where the true mean of the differences lies. Robbins' and Lai's range for a mean whose spread isn't known: the points that a bet with odds
-/// 1 / MISSES against them hasn't ruled out yet. It holds at every moment at once, unlike the usual one, so stopping when it looks good is fair.
-pub fn range(differences: &[f64]) -> Range {
+/// 1 / misses against them hasn't ruled out yet. It holds at every moment at once, unlike the usual one, so stopping when it looks good is fair.
+pub fn range(differences: &[f64], misses: f64) -> Range {
     let n = differences.len() as f64;
     let middle = differences.iter().sum::<f64>() / n.max(1.0);
     let squares: f64 = differences.iter().map(|difference| (difference - middle).powi(2)).sum();
     let wide = 1.0 + n * LIKELY_SIZE.powi(2);
-    let odds = (wide / MISSES.powi(2)).powf(1.0 / n);
+    let odds = (wide / misses.powi(2)).powf(1.0 / n);
     let half = if n < 2.0 || odds >= wide { f64::INFINITY } else { (squares * (odds - 1.0) / (1.0 - odds / wide) / n).sqrt() };
     Range { middle, half }
 }
@@ -74,7 +74,7 @@ impl fmt::Display for Range {
         let [low, middle, high] = [self.middle - self.half, self.middle, self.middle + self.half].map(f64::exp);
         match self.half.is_finite() {
             true => write!(to, "{middle:.2} times as fast ({low:.2} to {high:.2})"),
-            false => write!(to, "{middle:.2} times as fast (too few games for a range)"),
+            false => write!(to, "{middle:.2} times as fast (too few pairs for a range)"),
         }
     }
 }
@@ -98,7 +98,7 @@ mod tests {
             let mut last = Answer::TooClose;
             while last == Answer::TooClose && seen.len() < 60 {
                 seen.push(shift + spread * noise(&mut dice));
-                last = answer(&range(&seen), 1.25);
+                last = answer(&range(&seen, MISSES), 1.25);
             }
             count[last as usize] += 1;
         }
@@ -132,7 +132,7 @@ mod tests {
     #[test]
     fn few_differences_say_nothing_however_alike() {
         for n in 0..5 {
-            assert_eq!(answer(&range(&vec![0.7 + n as f64 * 1e-9; n]), 1.25), Answer::TooClose, "{n}");
+            assert_eq!(answer(&range(&vec![0.7 + n as f64 * 1e-9; n], MISSES), 1.25), Answer::TooClose, "{n}");
         }
     }
 
@@ -146,6 +146,6 @@ mod tests {
 
     #[test]
     fn sides_that_play_the_very_same_games_are_the_same() {
-        assert_eq!(answer(&range(&[0.0; 6]), 1.25), Answer::Same);
+        assert_eq!(answer(&range(&[0.0; 6], MISSES), 1.25), Answer::Same);
     }
 }

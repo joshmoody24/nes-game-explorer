@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Plays two commits against each other through the job queue until it is clear which finds things sooner, and says it in one line of the new one:
-# BETTER, WORSE, SAME (within the margin) or TOO CLOSE (the minutes are over), by how much and how sure (core/src/verdict.rs).
-# Asked again, it goes on from the rounds already played. Dice come from the new commit, so every version of a change meets fresh ones.
+# BETTER, WORSE, MIXED (better at one stage of the game, worse at another), SAME (within the margin) or TOO CLOSE (the minutes are over). Above it a line
+# for each stage: by how much, and how sure (core/src/verdict.rs).
+# Asked again, it goes on from the pairs already played. Dice come from the new commit, so every version of a change meets fresh ones.
 # Usage: tools/compare "<old commit> [play options]" "<new commit> [play options]" [--within 1.25] [--minutes 40, of the jobs]
-#   [--longer 10: so many times the frames a game, for a change that acts only once a run has learnt something] [--on a machine]
+#   [--frames 10000000, of a game: more for a change that acts only once a run has learnt something] [--on a machine]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 counted=names/metroid.compare.toml rom=roms/metroid.nes
@@ -27,19 +28,19 @@ build() {
   exec 9>&-
 }
 
-if [ "$1" = --job ]; then # within a job: ROUNDS STARTS WITHIN SEED LONGER, then both sides
-  known=$2 starts=$3 within=$4 seed=$5 longer=$6 old=$7 new=$8 judge=$(git rev-parse HEAD) bin=~/explorer/compare/bin
+if [ "$1" = --job ]; then # within a job: PAIRS STARTS WITHIN SEED FRAMES, then both sides
+  known=$2 starts=$3 within=$4 seed=$5 frames=$6 old=$7 new=$8 judge=$(git rev-parse HEAD) bin=~/explorer/compare/bin
   build "$judge" "${old%% *}" "${new%% *}"
   export TMPDIR=/dev/shm
   exec tools/dev env TMPDIR=/dev/shm "$bin/$judge" compare "$rom" --old "$bin/$old" --new "$bin/$new" --counted "$counted" --starts "$starts" --known "$known" \
-    --within "$within" --seed "$seed" --longer "$longer" --minutes "$(bc <<< "scale=1; $JOB_MINUTES - 0.5 - $SECONDS / 60")"
+    --within "$within" --seed "$seed" --frames "$frames" --minutes "$(bc <<< "scale=1; $JOB_MINUTES - 0.5 - $SECONDS / 60")"
 fi
 
 side() { local commit options; read -r commit options <<< "$1"; commit=$(git rev-parse --verify --quiet "$commit^{commit}") || { echo "no commit: $1" >&2; exit 1; }; echo "$commit${options:+ $options}"; }
 old=$(side "$1") new=$(side "$2"); shift 2
-within=1.25 minutes=40 longer=1 on=()
+within=1.25 minutes=40 frames=10000000 on=()
 while [ $# -gt 0 ]; do case $1 in
-  --within) within=$2;; --minutes) minutes=$2;; --longer) longer=$2;; --on) on=(--on "$2");; *) echo "what is $1?" >&2; exit 1;; esac; shift 2; done
+  --within) within=$2;; --minutes) minutes=$2;; --frames) frames=$2;; --on) on=(--on "$2");; *) echo "what is $1?" >&2; exit 1;; esac; shift 2; done
 judge=$(git rev-parse HEAD)
 [ -z "$(git status --porcelain -- core tools names)" ] || { echo "the job plays what is committed and pushed, and here are edits" >&2; exit 1; }
 
@@ -48,19 +49,19 @@ queue() { # a command where the queue's code is
   if [ "$(hostname)" = unit ]; then bash -c "$line"; else ssh unit "$line"; fi
 }
 home=$(queue printenv HOME)/explorer
-kept=$home/compared/$(cat "$counted" - <<< "$old | $new | $longer" | git hash-object --stdin | cut -c1-16)
-queue bash -c "mkdir -p $kept && echo '$old | $new | $longer' > $kept/sides && touch $kept/rounds"
+kept=$home/compared/$(cat "$counted" - <<< "$old | $new | $frames" | git hash-object --stdin | cut -c1-16)
+queue bash -c "mkdir -p $kept && echo '$old | $new | $frames' > $kept/sides && touch $kept/pairs"
 seed=$((16#${new:0:8}))
 last="TOO CLOSE: nothing played yet"
 for ((job = 0; job < (minutes + JOB_MINUTES - 1) / JOB_MINUTES; job++)); do
-  id=$(queue tools/job add --who compare "${on[@]}" --cores 8 --memory 8G --minutes "$JOB_MINUTES" --write-gb 0.5 --why "rounds until it is clear" --commit "$judge" \
-    --files "$kept/rounds" --files "$home/starts/compare" -- tools/compare --job "$kept/rounds" "$home/starts/compare" "$within" "$seed" "$longer" "$old" "$new")
+  id=$(queue tools/job add --who compare "${on[@]}" --cores 8 --memory 8G --minutes "$JOB_MINUTES" --write-gb 0.5 --why "pairs until it is clear" --commit "$judge" \
+    --files "$kept/pairs" --files "$home/starts/compare" -- tools/compare --job "$kept/pairs" "$home/starts/compare" "$within" "$seed" "$frames" "$old" "$new")
   echo "job $id" >&2
   queue tools/job wait "$id" > /dev/null || { queue tools/job log "$id" | tail -20 >&2; exit 1; }
   printed=$(queue tools/job log "$id")
-  grep '^round ' <<< "$printed" | queue tee -a "$kept/rounds" > /dev/null || true
+  grep '^pair ' <<< "$printed" | queue tee -a "$kept/pairs" > /dev/null || true
   sed -n '/^How soon/,$p' <<< "$printed" >&2
   last=$(tail -1 <<< "$printed")
-  [[ $last == "TOO CLOSE"* ]] || break
+  [[ $last == *"TOO CLOSE"* ]] || break # a stage is still open
 done
 echo "$last"

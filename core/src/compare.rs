@@ -1,6 +1,6 @@
-//! `explorer compare`: two programs play the same starts with the same dice at the same time, round after round, until it is clear which finds things
-//! sooner. A round is one pair of games from each stage, each game on one thread: there the same dice play the same game, so sides that don't differ
-//! in what they do come out exactly equal.
+//! `explorer compare`: two programs play the same starts with the same dice at the same time, a few pairs of games after another, until it is clear at
+//! each stage of the game which finds things sooner. A game has one thread: there the same dice play the same game, so two sides are alike until their
+//! first difference, which takes most of the luck out of a pair.
 #![forbid(unsafe_code)]
 use std::collections::HashMap;
 use std::fmt;
@@ -13,7 +13,10 @@ use std::time::{Duration, Instant};
 use anyhow::{ensure, Context, Error, Result};
 use serde::Deserialize;
 
-use crate::verdict::{answer, range, Answer};
+use crate::verdict::{answer, range, Answer, Range, MISSES};
+
+/// So many pairs play at once, each on two threads.
+const AT_ONCE: usize = 4;
 
 /// names/metroid.compare.toml
 #[derive(Deserialize)]
@@ -30,7 +33,6 @@ pub struct Counted {
 struct Stage {
     name: String,
     from: Option<PathBuf>,
-    frames: u64,
 }
 
 impl Counted {
@@ -57,32 +59,31 @@ impl FromStr for Side {
     }
 }
 
-/// What a round showed of the new side against the old one, as logs of "so many times as fast": in each stage by frames, and of all its games by the clock.
+/// What a pair of games showed of the new side against the old one, as logs of "so many times as fast": by frames, and by the clock.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Round {
+pub struct Pair {
+    stage: usize,
     seed: i64,
+    sooner: f64,
     clock: f64,
-    stages: Vec<f64>,
 }
 
-impl fmt::Display for Round {
+impl fmt::Display for Pair {
     fn fmt(&self, to: &mut fmt::Formatter) -> fmt::Result {
-        write!(to, "round {} {}", self.seed, self.clock)?;
-        self.stages.iter().try_for_each(|stage| write!(to, " {stage}"))
+        write!(to, "pair {} {} {} {}", self.stage, self.seed, self.sooner, self.clock)
     }
 }
 
-/// The rounds among the lines a comparison printed.
-pub fn rounds(printed: &str) -> Result<Vec<Round>> {
-    let read = |line: &str| -> Result<Round> {
-        let mut words = line.split(' ');
-        let mut next = || words.next().context("a round cut short");
-        Ok(Round { seed: next()?.parse()?, clock: next()?.parse()?, stages: words.map(str::parse).collect::<Result<_, _>>()? })
+/// The pairs among the lines a comparison printed.
+pub fn pairs(printed: &str) -> Result<Vec<Pair>> {
+    let read = |line: &str| -> Result<Pair> {
+        let [stage, seed, sooner, clock] = line.split(' ').collect::<Vec<_>>().try_into().ok().context("a pair cut short")?;
+        Ok(Pair { stage: stage.parse()?, seed: seed.parse()?, sooner: sooner.parse()?, clock: clock.parse()? })
     };
-    printed.lines().filter_map(|line| line.strip_prefix("round ")).map(|line| read(line).with_context(|| line.to_string())).collect()
+    printed.lines().filter_map(|line| line.strip_prefix("pair ")).map(|line| read(line).with_context(|| line.to_string())).collect()
 }
 
-/// A side at play. It ends with its round: when another game fails, nobody waits for this one.
+/// A side at play. It ends with those beside it: when another game fails, nobody waits for this one.
 struct Playing(Child);
 
 impl Drop for Playing {
@@ -101,70 +102,94 @@ pub struct Comparison<'a> {
     pub starts: &'a Path,
     /// how many times as fast still counts as the same
     pub within: f64,
-    /// how many times as many frames a game has as its stage says
-    pub longer: u64,
+    /// the length of a game
+    pub frames: u64,
 }
 
 impl Comparison<'_> {
-    /// Plays on from the rounds known, until it is clear or the time wouldn't hold another round. Every round is written as it ends, then the table.
-    pub fn play(&self, out: &mut impl Write, mut known: Vec<Round>, first_seed: i64, time: Duration) -> Result<Answer> {
-        ensure!(known.iter().all(|round| round.stages.len() == self.counted.stages.len()), "the rounds known are of other stages");
+    /// Plays on from the pairs known, until it is clear at every stage or the time wouldn't hold more. Every pair is written as it ends, then what they say.
+    pub fn play(&self, out: &mut impl Write, mut known: Vec<Pair>, first_seed: i64, time: Duration) -> Result<Vec<Answer>> {
+        ensure!(known.iter().all(|pair| pair.stage < self.counted.stages.len()), "the pairs known are of other stages");
         let began = Instant::now();
         let mut longest = Duration::ZERO;
-        while self.answer(&known) == Answer::TooClose && began.elapsed() + longest < time {
-            let of_round = Instant::now();
-            let seed = known.iter().map(|round| round.seed + 1).fold(first_seed, i64::max);
-            let round = self.round(seed)?;
-            longest = longest.max(of_round.elapsed());
-            writeln!(out, "{round}")?;
+        while began.elapsed() + longest < time {
+            let next = self.next(&known, first_seed);
+            if next.is_empty() {
+                break;
+            }
+            let playing = Instant::now();
+            for pair in self.games(&next)? {
+                writeln!(out, "{pair}")?;
+                known.push(pair);
+            }
             out.flush()?;
-            known.push(round);
+            longest = longest.max(playing.elapsed());
         }
-        write!(out, "{}", self.table(&known))?;
-        Ok(self.answer(&known))
+        write!(out, "{}", self.told(&known))?;
+        Ok(self.answers(&known).into_iter().map(|(_, answer)| answer).collect())
     }
 
-    fn frames(&self, stage: &Stage) -> u64 {
-        stage.frames * self.longer
+    /// Where it stands at each stage. All the ranges hold at once but for MISSES.
+    fn answers(&self, known: &[Pair]) -> Vec<(Range, Answer)> {
+        let of_stage = |stage| {
+            let seen: Vec<f64> = known.iter().filter(|pair| pair.stage == stage).map(|pair| pair.sooner).collect();
+            let range = range(&seen, MISSES / self.counted.stages.len() as f64);
+            let answer = answer(&range, self.within);
+            (range, answer)
+        };
+        (0..self.counted.stages.len()).map(of_stage).collect()
     }
 
-    fn answer(&self, rounds: &[Round]) -> Answer {
-        answer(&range(&overall(rounds)), self.within)
+    /// The stage and dice of the pairs to play next: of the stages not yet clear, each time the one with the fewest.
+    fn next(&self, known: &[Pair], first_seed: i64) -> Vec<(usize, i64)> {
+        let mut played: Vec<(i64, usize)> = self
+            .answers(known)
+            .iter()
+            .enumerate()
+            .filter(|(_, (_, answer))| *answer == Answer::TooClose)
+            .map(|(stage, _)| (known.iter().filter(|pair| pair.stage == stage).count() as i64, stage))
+            .collect();
+        let one = |_| {
+            let (count, stage) = played.iter_mut().min()?;
+            *count += 1;
+            Some((*stage, first_seed + *count - 1))
+        };
+        (0..AT_ONCE).map_while(one).collect()
     }
 
-    fn round(&self, seed: i64) -> Result<Round> {
+    fn games(&self, of: &[(usize, i64)]) -> Result<Vec<Pair>> {
         let folder = tempfile::tempdir()?;
-        let file = |stage: usize, side: usize| folder.path().join(format!("{stage}-{side}.run"));
-        let begin = |n: usize, stage: &Stage, side: usize| -> Result<Playing> {
-            let Side { program, told } = &self.sides[side];
+        let file = |pair: usize, side: usize| folder.path().join(format!("{pair}-{side}.run"));
+        let begin = |pair: usize, side: usize| -> Result<Playing> {
+            let ((stage, seed), Side { program, told }) = (of[pair], &self.sides[side]);
             let mut play = Command::new(program);
-            play.arg("play").arg(self.rom).arg(file(n, side)).args([
+            play.arg("play").arg(self.rom).arg(file(pair, side)).args([
                 "--seed",
                 &seed.to_string(),
                 "--frames",
-                &self.frames(stage).to_string(),
+                &self.frames.to_string(),
                 "--threads",
                 "1",
             ]);
-            play.args(stage.from.iter().flat_map(|from| [PathBuf::from("--from"), self.starts.join(from)])).args(told);
-            let log = std::fs::File::create(file(n, side).with_extension("log"))?;
+            play.args(self.counted.stages[stage].from.iter().flat_map(|from| [PathBuf::from("--from"), self.starts.join(from)])).args(told);
+            let log = std::fs::File::create(file(pair, side).with_extension("log"))?;
             play.stdout(log.try_clone()?).stderr(log).spawn().map(Playing).with_context(|| program.clone())
         };
         let began = Instant::now();
         let mut playing = Vec::new();
-        for (n, stage) in self.counted.stages.iter().enumerate() {
-            playing.push(((n, 0), begin(n, stage, 0)?));
-            playing.push(((n, 1), begin(n, stage, 1)?));
+        for (pair, side) in (0..of.len()).flat_map(|pair| [(pair, 0), (pair, 1)]) {
+            playing.push((pair, side, begin(pair, side)?));
         }
-        let mut seconds = [0.0; 2];
+        let mut seconds = vec![[0.0; 2]; of.len()];
         while !playing.is_empty() {
             let mut still = Vec::new();
-            for ((stage, side), mut game) in playing {
+            for (pair, side, mut game) in playing {
                 match game.0.try_wait()? {
-                    None => still.push(((stage, side), game)),
-                    Some(done) if done.success() => seconds[side] += began.elapsed().as_secs_f64(),
+                    None => still.push((pair, side, game)),
+                    Some(done) if done.success() => seconds[pair][side] = began.elapsed().as_secs_f64(),
                     Some(done) => {
-                        let said = std::fs::read_to_string(file(stage, side).with_extension("log"))?;
+                        let (stage, seed) = of[pair];
+                        let said = std::fs::read_to_string(file(pair, side).with_extension("log"))?;
                         anyhow::bail!(
                             "{} ended with {done} on seed {seed}, {}: {}",
                             self.sides[side].program,
@@ -177,9 +202,15 @@ impl Comparison<'_> {
             playing = still;
             std::thread::sleep(Duration::from_millis(50));
         }
-        let of_stage = |(n, stage): (usize, &Stage)| Ok(sooner(&self.finds(0, &file(n, 0))?, &self.finds(1, &file(n, 1))?, self.frames(stage)));
-        let stages = self.counted.stages.iter().enumerate().map(of_stage).collect::<Result<_>>()?;
-        Ok(Round { seed, clock: (seconds[0] / seconds[1]).ln(), stages })
+        let shown = |(pair, (&(stage, seed), [old, new])): (usize, (&(usize, i64), &[f64; 2]))| {
+            Ok(Pair {
+                stage,
+                seed,
+                sooner: sooner(&self.finds(0, &file(pair, 0))?, &self.finds(1, &file(pair, 1))?, self.frames),
+                clock: (old / new).ln(),
+            })
+        };
+        of.iter().zip(&seconds).enumerate().map(shown).collect()
     }
 
     /// The frames at which a run came to each thing its beginning didn't have, earliest first. Each side reads its own files: another build may write them
@@ -208,39 +239,49 @@ impl Comparison<'_> {
         Ok(found)
     }
 
-    fn table(&self, rounds: &[Round]) -> String {
-        let row = |name: &str, differences: &[f64]| format!("{name:<20}{}\n", range(differences));
-        let stages = self
+    /// A line for each stage, and the whole in one.
+    fn told(&self, known: &[Pair]) -> String {
+        let answers = self.answers(known);
+        let of_stage = |(n, (stage, (range, answer))): (usize, (&Stage, &(Range, Answer)))| {
+            let of: Vec<&Pair> = known.iter().filter(|pair| pair.stage == n).collect();
+            let note = match answer {
+                _ if !of.is_empty() && of.iter().all(|pair| pair.sooner == 0.0) => {
+                    "; the change did nothing here: both sides found everything at the same frames".into()
+                }
+                Answer::TooClose if range.half.is_finite() => {
+                    format!(
+                        "; not more than {:.2} times faster, not more than {:.2} times slower",
+                        (range.middle + range.half).exp(),
+                        (range.half - range.middle).exp()
+                    )
+                }
+                _ => String::new(),
+            };
+            let clock = of.iter().map(|pair| pair.clock).sum::<f64>() / of.len().max(1) as f64;
+            format!("{:<16}{answer}: {range}, {} pairs{note}; {:.2} times the frames a second\n", stage.name, of.len(), clock.exp())
+        };
+        let stages: String = self.counted.stages.iter().zip(&answers).enumerate().map(of_stage).collect();
+        let short: Vec<String> = self
             .counted
             .stages
             .iter()
-            .enumerate()
-            .map(|(n, stage)| row(&stage.name, &rounds.iter().map(|round| round.stages[n]).collect::<Vec<_>>()));
-        let clock: Vec<f64> = rounds.iter().map(|round| round.clock).collect();
-        let (all, answer) = (range(&overall(rounds)), self.answer(rounds));
-        let note = match answer {
-            _ if rounds.iter().all(|round| round.stages.iter().all(|&stage| stage == 0.0)) => {
-                "; both sides found everything at the same frames: the change did nothing here".into()
-            }
-            Answer::TooClose if all.half.is_finite() => format!(
-                "; it is not more than {:.2} times faster and not more than {:.2} times slower",
-                (all.middle + all.half).exp(),
-                (all.half - all.middle).exp()
-            ),
-            _ => String::new(),
-        };
-        format!(
-            "How soon the new side finds things, by frames, against the old one; in brackets where the truth lies, wrong at most 1 time in 20\n{}{}{answer}: {all}, {} rounds{note}\n",
-            stages.collect::<String>(),
-            row("frames a second", &clock),
-            rounds.len()
-        )
+            .zip(&answers)
+            .map(|(stage, (range, answer))| format!("{} {answer} {:.2}", stage.name, range.middle.exp()))
+            .collect();
+        format!("How soon the new side finds things, by frames, against the old one; in brackets where the truth lies: all of them hold, 19 times in 20\n{stages}{}: {}\n", whole(&answers.iter().map(|(_, answer)| *answer).collect::<Vec<_>>()), short.join(", "))
     }
 }
 
-/// A round's stages count alike.
-fn overall(rounds: &[Round]) -> Vec<f64> {
-    rounds.iter().map(|round| round.stages.iter().sum::<f64>() / round.stages.len() as f64).collect()
+/// The stages' answers in a word.
+fn whole(stages: &[Answer]) -> String {
+    let [better, worse] = [Answer::Better, Answer::Worse].map(|answer| stages.contains(&answer));
+    match (better, worse) {
+        (true, true) => "MIXED".into(),
+        (true, false) => Answer::Better.to_string(),
+        (false, true) => Answer::Worse.to_string(),
+        _ if stages.iter().all(|stage| *stage == Answer::Same) => Answer::Same.to_string(),
+        _ => Answer::TooClose.to_string(),
+    }
 }
 
 /// How many times sooner the new side made its first find, its second and so on, as the mean of the logs; what a side never found counts as found at the end.
@@ -270,9 +311,23 @@ mod tests {
     }
 
     #[test]
-    fn rounds_are_read_as_they_were_written() {
-        let round = Round { seed: 7, clock: -0.1, stages: vec![0.0, 1.0 / 3.0] };
-        assert_eq!(rounds(&format!("compiled\n{round}\nSAME: ...\n")).unwrap(), [round]);
-        assert!(rounds("round 7").is_err());
+    fn pairs_are_read_as_they_were_written() {
+        let pair = Pair { stage: 1, seed: 7, sooner: 1.0 / 3.0, clock: -0.1 };
+        assert_eq!(pairs(&format!("compiled\n{pair}\nSAME: ...\n")).unwrap(), [pair]);
+        assert!(pairs("pair 7 1").is_err());
+    }
+
+    #[test]
+    fn a_loss_at_one_stage_is_never_hidden_by_a_gain_at_another() {
+        use Answer::*;
+        for (stages, told) in [
+            ([Better, Worse], "MIXED"),
+            ([Better, Same], "BETTER"),
+            ([TooClose, Worse], "WORSE"),
+            ([Same, Same], "SAME"),
+            ([Same, TooClose], "TOO CLOSE"),
+        ] {
+            assert_eq!(whole(&stages), told);
+        }
     }
 }
