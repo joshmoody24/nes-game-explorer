@@ -535,7 +535,7 @@ fn rooms_by_mark(dreams: &[Dream]) -> FxHashMap<Mark, BTreeSet<Point>> {
 }
 
 /// In a room of bosses, the health left of the first who lives for the save with this memory. One at most: a place for each pair of two healths would be
-/// thousands. So who is first goes by turns (play.rs).
+/// thousands. So each try draws who is first (play.rs).
 pub fn level(bosses: &[Boss], room: Point, memory: &[u8]) -> Option<Level> {
     let boss = bosses.iter().find(|boss| boss.room == room && lacks(&boss.death, |byte| memory[byte]))?;
     Some((boss.health, memory[boss.health]))

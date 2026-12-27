@@ -541,7 +541,7 @@ fn a_false_health_named_first_does_not_hide_the_true_one() {
     }).collect();
     assert!(shown.iter().all(|bytes| bytes.len() <= 1), "a try goes by one: {shown:?}");
     let tries = |byte: usize| shown.iter().filter(|bytes| bytes.contains(&byte)).count();
-    assert!(tries(X) >= 20 && tries(HEALTH) >= 20, "by turns: {shown:?}");
+    assert!(tries(X) >= 20 && tries(HEALTH) >= 20, "by dice: {shown:?}");
 }
 
 #[test]
