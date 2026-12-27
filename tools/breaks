@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Makes small breaks in the lines of core/ changed since a commit, and lists those no test notices.
-# Usage: tools/breaks [commit, github/main if none] [cargo mutants arguments, e.g. -j 3]
+# Usage: tools/breaks [commit, github/main if none] [cargo mutants arguments, e.g. -j 3; --cargo-arg=--lib: only the quick tests, and only they are built]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 since=${1:-github/main}; shift || true
@@ -9,6 +9,8 @@ work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 git diff --relative=core --src-prefix=a/ --dst-prefix=b/ "$since" > "$work/diff"
 # cargo mutants copies core/ alone to TMPDIR, and the tests read these beside it.
 ln -s "$PWD"/{names,tiny,shim} "$work"
-cd core; TMPDIR=$work ../tools/dev cargo mutants --in-diff "$work/diff" -o "$work" --no-shuffle "$@" || true
+unset CARGO_TARGET_DIR # with one build folder for all copies of -j, the tests of one wait for the builds of the others until their time is up
+cd core; TMPDIR=$work ../tools/dev cargo mutants --in-diff "$work/diff" -o "$work" --no-shuffle --minimum-test-timeout 100 "$@" || true
 [ -s "$work/mutants.out/outcomes.json" ] || { echo "nothing was tested"; exit 1; }
-cat "$work"/mutants.out/{missed,timeout}.txt
+sed 's/^/no test notices: /' "$work/mutants.out/missed.txt"
+sed 's/^/its tests never ended, look yourself: /' "$work/mutants.out/timeout.txt"
