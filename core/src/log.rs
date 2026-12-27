@@ -116,7 +116,7 @@ pub struct Began {
 
 /// Raised with every change to what the records hold or mean (a test below holds what they hold): a program goes on only with files it would have written.
 /// So Began stays the first kind of Record, and its format the first thing in it.
-pub const FORMAT: u32 = 8;
+pub const FORMAT: u32 = 11;
 
 fn unpacked(bytes: &[u8]) -> Result<Record> {
     if let Ok(((0, format), _)) = postcard::take_from_bytes::<(u32, u32)>(bytes) {
@@ -390,7 +390,7 @@ mod tests {
                 ends: vec![End { room: [62, 63], took: vec![Thing { byte: 64, bits: 65, least: 66 }], without: Some(Thing { byte: 67, bits: 68, least: 69 }) }],
             }]),
         ];
-        assert_eq!(sum(&postcard::to_stdvec(&records).unwrap()), 952807797, "records changed, so files from before can't be read: raise FORMAT, and then put this number here");
+        assert_eq!(sum(&postcard::to_stdvec(&records).unwrap()), 212627162, "records changed, so files from before can't be read: raise FORMAT, and then put this number here");
     }
 
     #[test]

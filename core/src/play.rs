@@ -9,7 +9,7 @@ use crate::dice::{habit_odds, nudged, Dice};
 use crate::counts::{Held, Hoard, Kind};
 use crate::dreams::Boss;
 use crate::keep::Visit;
-use crate::listening::{beaten_at_end, listens, ItemsInPlay, Patience, Pickups, Refills, WaitsEnd};
+use crate::listening::{beaten_at_end, listens, start_leads_on, ItemsInPlay, Patience, Pickups, Refills, WaitsEnd};
 use crate::news::Steps;
 use crate::place::{sprite_look, Camera, Place, Point, Whereabouts};
 
@@ -191,9 +191,10 @@ pub fn explore(console: &mut Console, rules: &Rules, known: impl Fn(&Place) -> V
         if pickups.starts(patience, idle_steps, step as i64) {
             press = buttons;
             idle_steps = 0;
-            probe_frames += patience.probe_frames();
-            if !listens(console, patience, &state)? {
-                camera.lose(); // not who only stood still
+            let (leads_on, frames) = start_leads_on(console, patience, &state)?;
+            probe_frames += frames;
+            if leads_on {
+                camera.lose();
             }
         }
         console.hold(rules.presses[press], FRAMES_PER_STEP);

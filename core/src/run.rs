@@ -298,7 +298,7 @@ impl Round {
         Ok(())
     }
 
-    /// The file gets only what the archive keeps: asked before the work of packing, and again when nobody else can add.
+    /// The file gets only what the archive keeps, and the end of who got lost: asked before the work of packing, and again when nobody else can add.
     fn take(&self, player: &mut Player, chosen: Chosen, start: &Start, segment: Segment) -> Result<()> {
         let Segment { finds, frames, style, acquired, in_play, came, presses } = segment;
         let wanted: Vec<(SaveRecord, Vec<u8>)> = {
