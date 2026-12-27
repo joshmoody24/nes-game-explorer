@@ -1,15 +1,19 @@
 //! All a run knows, as its log's records tell it: a live run and one that goes on from its file take in the same records by the same function.
 #![forbid(unsafe_code)]
+use std::collections::BTreeMap;
 
-use anyhow::{Context, Result};
+use anyhow::{ensure, Context, Result};
 use rustc_hash::FxHashMap;
 
 use crate::archive::{Archive, Save};
-use crate::counts::{new_items, Pickups, Tally};
+use crate::counts::{learned, new_items, Hoard, Pickups, Tally};
 use crate::dreams::{bosses, Boss, Dream, Known};
+use crate::goals::{self, Ends};
+use crate::lend::{Lending, Thing};
 use crate::keep::Visit;
-use crate::log::{Arrival, Id, Record, SaveRecord};
+use crate::log::{Arrival, Id, Learnt, Record, SaveRecord};
 use crate::place::{Place, Point};
+use crate::roads::Roads;
 use crate::supplies::Evidence;
 
 const LEARN_EVERY: u64 = 1_000_000; // frames between looks at what is worth holding, at least
@@ -54,12 +58,20 @@ pub struct World {
     pub known: Known,
     pub dreams: Vec<Dream>,
     pub bosses: Vec<Boss>,
+    pub lendings: Vec<Lending>,
+    pub ends: Ends,
+    /// By every try, whether or not a save was kept where it came to: where the crowd has long been, nothing new is
+    pub roads: Roads,
+    /// By byte and mask: how much of it kept saves gained on the way from the save they came from, and in which room they then stood
+    pub gained: FxHashMap<(u32, u8), BTreeMap<Point, u64>>,
     named: FxHashMap<(Point, usize), Named>,
     /// Every room a try came to, by its number in the file
     pub rooms: FxHashMap<Point, u32>,
     pub frames: u64,
     pub dreamt: u64,
     pub tries: u64,
+    /// Of them, those begun from who goes toward a goal
+    pub tries_for_goals: u64,
     pub made: u64,
     pub beaten: Option<Id>,
     learned_at: u64,
@@ -76,11 +88,16 @@ impl World {
             known: Known::default(),
             dreams: Vec::new(),
             bosses: Vec::new(),
+            lendings: Vec::new(),
+            ends: Ends::default(),
+            roads: Roads::default(),
+            gained: FxHashMap::default(),
             named: FxHashMap::default(),
             rooms: FxHashMap::default(),
             frames: 0,
             dreamt: 0,
             tries: 0,
+            tries_for_goals: 0,
             made: 0,
             beaten: None,
             learned_at: 0,
@@ -96,12 +113,14 @@ impl World {
             Record::Tried(tried) => {
                 self.frames += tried.frames;
                 self.tries += 1;
+                self.tries_for_goals += u64::from(tried.for_a_goal);
                 self.rooms.extend((self.rooms.len() as u32..).zip(tried.new_rooms).map(|(number, room)| (room, number)));
+                self.count_ways(&tried.held, &tried.came);
                 let room = tried.came.first().and_then(|first| self.rooms.iter().find(|(_, number)| **number == first.room)).map(|(room, _)| *room);
                 self.archive.tried(tried.start, room, tried.frames);
                 if !tried.acquired.is_empty() || !tried.in_play.is_empty() {
                     self.pickups.see(&tried.acquired, &tried.in_play);
-                    self.learn_now |= new_items(&self.tally, &self.pickups, &self.bosses, &self.archive.hoard);
+                    self.learn_now |= new_items(&self.tally, &self.pickups, &self.bosses, &self.evidence.proven(), &self.archive.hoard);
                 }
                 self.archive.trim(&self.bosses, tried.start);
             }
@@ -122,6 +141,19 @@ impl World {
                 self.dreams.extend(dreams);
                 self.name_bosses();
             }
+            Record::Lent(lendings) => {
+                let frames: u64 = lendings.iter().map(|lending| lending.frames).sum();
+                self.frames += frames;
+                self.dreamt += frames;
+                lendings.iter().for_each(|lending| goals::dreamt(&mut self.ends, lending));
+                self.lendings.extend(lendings);
+            }
+            Record::Learnt(Learnt { tally, pickups, evidence, dreams, made }) => {
+                ensure!(self.archive.is_empty(), "what another run had learnt comes before the first save");
+                (self.bosses, self.dreams) = (bosses(&dreams), dreams);
+                (self.tally, self.pickups, self.evidence, self.made) = (tally, pickups, evidence, made);
+                self.archive.rehoard(self.worth_holding(&self.evidence), Vec::new());
+            }
         }
         Ok(())
     }
@@ -135,19 +167,30 @@ impl World {
         self.named.get(&(room, byte)).is_some_and(|named| !named.is_health())
     }
 
-    /// Those named less those play has refuted since: what counts from the next Hoard on.
-    pub fn standing_bosses(&self) -> Vec<Boss> {
+    /// What dreams found, less what play has refuted since.
+    pub fn standing_dreams(&self) -> Vec<Dream> {
         let mut dreams = self.dreams.clone();
         for dream in &mut dreams {
             dream.found.retain(|found| !self.is_refuted(dream.room, found.byte));
         }
-        bosses(&dreams)
+        dreams
+    }
+
+    /// What counts from the next Hoard on.
+    pub fn standing_bosses(&self) -> Vec<Boss> {
+        bosses(&self.standing_dreams())
+    }
+
+    /// By all that is known, and evidence.
+    pub fn worth_holding(&self, evidence: &Evidence) -> Hoard {
+        learned(&self.tally, &self.pickups, &self.standing_bosses(), &evidence.proven(), &evidence.junk())
     }
 
     fn take_save(&mut self, id: Id, record: SaveRecord, Memories { before, now }: Memories) {
         let SaveRecord { parent, length, place, position, look, held, style, .. } = record;
         let save = Save { place, visit: Visit { held, length }, parent, position, look, style, at: self.frames, tries: 0, found: 0, ground: id };
         let came_from = self.archive.get(parent).map(|parent| parent.place);
+        // What is worth holding is learnt from the awake alone: who sleeps changes no try but a goal's.
         if !self.archive.offer(id, save) {
             return;
         }
@@ -158,7 +201,11 @@ impl World {
         self.known.see(&now);
         if let Some(room) = place.room().filter(|_| parent != Id(0)) {
             self.tally.count(&before, &now, room);
-            self.learn_now |= self.pickups.rose(&before, &now) && new_items(&self.tally, &self.pickups, &self.bosses, &self.archive.hoard);
+            for entry in self.archive.hoard.0.iter().filter(|entry| entry.read(&now) > entry.read(&before)) {
+                let units = if entry.is_amount() { entry.read(&now) - entry.read(&before) } else { 1 };
+                *self.gained.entry((entry.byte, entry.mask)).or_default().entry(room).or_default() += u64::from(units);
+            }
+            self.learn_now |= self.pickups.rose(&before, &now) && new_items(&self.tally, &self.pickups, &self.bosses, &self.evidence.proven(), &self.archive.hoard);
         }
         if let (Some(Place::Scroll { room: from, health: Some((was, before)), .. }), Place::Scroll { room, health: Some((byte, now)), .. }) = (came_from, place) {
             if (from, was) == (room, byte) {
@@ -166,6 +213,14 @@ impl World {
                 named.see(before, now);
                 self.learn_now |= !named.is_health();
             }
+        }
+    }
+
+    fn count_ways(&mut self, held: &[u8], came: &[Arrival]) {
+        let came: Vec<u32> = came.iter().map(|arrival| arrival.room).collect();
+        if let Some(&from) = came.first() {
+            self.roads.tried(from, came.iter().copied());
+            goals::tried(self, held, from, &came);
         }
     }
 
@@ -178,13 +233,24 @@ impl World {
         (new, came)
     }
 
+    /// The rooms where it is won, and how much of it was: where kept saves gained it, and none yet in the room of a boss who dies of it only in dreams.
+    pub fn gained_in(&self, thing: &Thing) -> BTreeMap<Point, u64> {
+        let gives = |byte: usize, bits: u8| byte == thing.byte && if thing.is_amount() { bits == 255 } else { bits & thing.bits != 0 };
+        let dreamt = self.bosses.iter().filter(|boss| boss.death.iter().any(|&(byte, bits, now)| gives(byte, bits & now))).map(|boss| (boss.room, 0));
+        let mut rooms: BTreeMap<Point, u64> = dreamt.collect();
+        for (room, units) in self.gained.iter().filter(|((byte, mask), _)| gives(*byte as usize, *mask)).flat_map(|(_, rooms)| rooms) {
+            *rooms.entry(*room).or_default() += units;
+        }
+        rooms
+    }
+
     /// Whether it is time to learn anew what is worth holding.
     pub fn learns_next(&self) -> bool {
         self.learn_now || self.frames - self.learned_at > LEARN_EVERY.max(LEARN_FRAMES_A_PLACE * self.archive.places() as u64)
     }
 
     pub fn save(&self, id: Id) -> Result<&Save> {
-        self.archive.get(id).with_context(|| format!("no live save {}", id.0))
+        self.archive.find(id).with_context(|| format!("no save {}", id.0))
     }
 }
 
@@ -230,10 +296,22 @@ mod tests {
     }
 
     #[test]
+    fn a_try_that_kept_nothing_shows_the_ways_from_its_start() {
+        let mut world = World::new(vec![0; 4], &[], 1000);
+        let mut far = |new_rooms: Vec<Point>, came: &[u32]| {
+            let came = came.iter().map(|&room| Arrival { room, levels: Vec::new() }).collect();
+            world.take(Id(0), Record::Tried(crate::log::Tried { new_rooms, came, ..Default::default() }), None).unwrap();
+            [1, 2].map(|room| world.roads.tries_to(&[room], &Roads::default()).remove(&(room - 1)))
+        };
+        assert_eq!([far(vec![[0, 0]], &[0]), far(Vec::new(), &[])], [[None; 2]; 2]);
+        assert_eq!(far(vec![[1, 0], [2, 0]], &[0, 1, 2]), [Some(2), None], "nobody knows whether the second leads to the third");
+    }
+
+    #[test]
     fn a_byte_that_creeps_up_in_play_is_no_boss_any_more_and_its_saves_stay() {
         const SLOT: usize = 2;
         let found = |byte| crate::dreams::Found { byte, marks: vec![(1, 1, 1)], wins: 9, tries: 9 };
-        let dream = || Record::Dreamt(vec![Dream { room: [0, 0], played: 0, found: vec![found(SLOT)], frames: 100 }]);
+        let dream = || Record::Dreamt(vec![Dream { room: [0, 0], found: vec![found(SLOT)], frames: 100 }]);
         let mut world = World::new(vec![0; 4], &[], 1000);
         world.take(Id(0), dream(), None).unwrap();
         assert_eq!(world.bosses.len(), 1);

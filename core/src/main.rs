@@ -123,8 +123,8 @@ impl Known {
     fn moments(&self, later: Option<&Path>) -> Result<Vec<Vec<u8>>> {
         let mut moments = vec![game::enter(&mut self.console()?)?];
         if let Some(file) = later {
-            let every = starts::read(file)?.count() / MOMENTS + 1;
-            for start in starts::read(file)?.step_by(every) {
+            let every = starts::read(file)?.1.count() / MOMENTS + 1;
+            for start in starts::read(file)?.1.step_by(every) {
                 moments.push(start?.state);
             }
         }
@@ -150,6 +150,9 @@ struct Beginning {
     /// A new run only: a quarter of its tries hold one button, a quarter draw every button at even odds
     #[arg(long)]
     odd_tries: bool,
+    /// A new run only: lend things, and go where they do something new (goals.rs)
+    #[arg(long)]
+    goals: bool,
     /// A new run only: live saves at most [default: 1000000]
     #[arg(long)]
     saves: Option<usize>,
@@ -159,11 +162,12 @@ impl Beginning {
     fn fits(&self, run: &Path) -> Result<()> {
         let began = Reader::open(run)?.began()?;
         let has = Settings::of(&began)?;
-        let Beginning { from, odd_tries, saves } = self; // each, so that an option added is asked about too
+        let Beginning { from, odd_tries, goals, saves } = self; // each, so that an option added is asked about too
         let from = from.as_deref().map(run::digest).transpose()?;
         for (other, option) in [
             (from.is_some() && from != began.from, "--from"),
             (*odd_tries && !has.rules.odd_tries, "--odd-tries"),
+            (*goals && !has.goals, "--goals"),
             (saves.is_some_and(|saves| saves != has.budget), "--saves"),
         ] {
             ensure!(!other, "{} wasn't begun with this {option}, and a run keeps what it was begun with", run.display());
@@ -187,13 +191,13 @@ fn main() -> Result<()> {
             if run.exists() {
                 beginning.fits(&run)?;
             }
-            let Beginning { from, odd_tries, saves } = beginning;
+            let Beginning { from, odd_tries, goals, saves } = beginning;
             let moments = known.moments(from.as_deref())?;
             let made = known.made(&moments)?;
             if !run.exists() {
-                let begun = run::begin(&run, &game::settings(find_player(&made, &moments)?, odd_tries, saves.unwrap_or(SAVES)).to_string(), &made, from.as_deref())?;
+                let begun = run::begin(&run, &game::settings(find_player(&made, &moments)?, odd_tries, goals, saves.unwrap_or(SAVES)).to_string(), &made, from.as_deref())?;
                 if from.is_some() {
-                    println!("{begun} saves to begin from; of those at one place that hold different things only one stays, as a new run doesn't know yet what is worth holding");
+                    println!("{begun} saves to begin from; those that another at their place makes unnecessary don't stay, by what their file says is worth holding");
                 }
             }
             run::go_on(&run, &made, &Limits { frames, time: Duration::from_secs_f64(minutes * 60.0), threads, seed })?;
@@ -222,7 +226,8 @@ fn main() -> Result<()> {
                     }
                     Record::Tried(tried) => frames += tried.frames,
                     Record::Dreamt(dreams) => frames += dreams.iter().map(|dream| dream.frames).sum::<u64>(),
-                    Record::Began(_) | Record::Hoard { .. } => {}
+                    Record::Lent(lendings) => frames += lendings.iter().map(|lending| lending.frames).sum::<u64>(),
+                    Record::Began(_) | Record::Hoard { .. } | Record::Learnt(_) => {}
                 }
                 Ok(())
             })?;

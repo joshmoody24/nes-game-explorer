@@ -38,9 +38,10 @@ pub fn enter(console: &mut Console) -> Result<Vec<u8>> {
 }
 
 /// What a new run goes by all its life (run::Settings), as its file keeps it.
-pub fn settings(player: Player, odd_tries: bool, saves: usize) -> Value {
+pub fn settings(player: Player, odd_tries: bool, goals: bool, saves: usize) -> Value {
     json!({
         "budget": saves,
+        "goals": goals,
         "rules": {
             "presses": random_presses(),
             "odd_tries": odd_tries,

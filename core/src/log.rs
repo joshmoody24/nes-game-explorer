@@ -13,8 +13,9 @@ use rustc_hash::FxHasher;
 use serde::{Deserialize, Serialize};
 use zstd::bulk::{Compressor, Decompressor};
 
-use crate::counts::{Held, Hoard};
+use crate::counts::{Held, Hoard, Pickups, Tally};
 use crate::dreams::Dream;
+use crate::lend::Lending;
 use crate::place::{Place, Point};
 use crate::supplies::Evidence;
 
@@ -48,6 +49,10 @@ pub struct Packed {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Tried {
     pub start: Id,
+    /// What the start held: a better save may have taken its place since
+    pub held: Held,
+    /// Its start was drawn from those who go toward a goal
+    pub for_a_goal: bool,
     pub frames: u64,
     pub acquired: Vec<(u32, u8)>,
     pub in_play: Vec<u32>,
@@ -67,6 +72,18 @@ pub struct Arrival {
     pub levels: Vec<u8>,
 }
 
+/// What another run had learnt of the game, for one that begins from its saves.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Learnt {
+    pub tally: Tally,
+    pub pickups: Pickups,
+    pub evidence: Evidence,
+    /// played: 0, for the new run has played nowhere
+    pub dreams: Vec<Dream>,
+    /// Saves it made beside those handed over
+    pub made: u64,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Record {
     /// The file's first
@@ -77,6 +94,9 @@ pub enum Record {
     /// Another list of what is worth holding, and how much of it each save has that the archive compares (Archive::compared)
     Hoard { hoard: Hoard, held: Option<Vec<Held>>, evidence: Evidence },
     Dreamt(Vec<Dream>),
+    /// Before the first save
+    Learnt(Learnt),
+    Lent(Vec<Lending>),
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -96,7 +116,7 @@ pub struct Began {
 
 /// Raised with every change to what the records hold or mean (a test below holds what they hold): a program goes on only with files it would have written.
 /// So Began stays the first kind of Record, and its format the first thing in it.
-pub const FORMAT: u32 = 6;
+pub const FORMAT: u32 = 8;
 
 fn unpacked(bytes: &[u8]) -> Result<Record> {
     if let Ok(((0, format), _)) = postcard::take_from_bytes::<(u32, u32)>(bytes) {
@@ -341,6 +361,7 @@ mod tests {
     use super::*;
     use crate::counts::{Entry, Kind};
     use crate::dreams::Found;
+    use crate::lend::{End, Thing};
 
     #[test]
     fn records_hold_what_this_format_says() {
@@ -350,18 +371,25 @@ mod tests {
         let kinds = [Kind::Item, Kind::Unsure, Kind::Supply, Kind::Proven];
         let mut evidence = Evidence::default();
         evidence.add(13, &[[1, -2, 3, 0, 0, 0, 0, 4]], 14);
+        let mut tally = Tally::new(vec![72]);
+        tally.count(&[73], &[74], [75, 76]);
         let records = [
             Record::Began(Began { format: FORMAT, rom: "rom".into(), settings: "settings".into(), from: Some("from".into()), clocks: vec![15, 16], first: vec![17, 18] }),
             save(Place::Beaten, None),
             save(Place::Scroll { room: [19, 20], cell: [21, 22], health: Some((23, 24)) }, Some(Id(25))),
             Record::Tried(Tried {
-                start: Id(26), frames: 27, acquired: vec![(32, 33)], in_play: vec![34],
+                start: Id(26), held: vec![67], for_a_goal: true, frames: 27, acquired: vec![(32, 33)], in_play: vec![34],
                 new_rooms: vec![[35, 36]], came: vec![Arrival { room: 37, levels: vec![38, 39] }],
             }),
-            Record::Hoard { hoard: Hoard((40..).zip(kinds).map(|(byte, kind)| Entry { byte, mask: 44, kind }).collect()), held: Some(vec![vec![45, 46]]), evidence },
-            Record::Dreamt(vec![Dream { room: [47, 48], played: 49, found: vec![Found { byte: 50, marks: vec![(51, 52, 53)], wins: 54, tries: 55 }], frames: 56 }]),
+            Record::Hoard { hoard: Hoard((40..).zip(kinds).map(|(byte, kind)| Entry { byte, mask: 44, kind }).collect()), held: Some(vec![vec![45, 46]]), evidence: evidence.clone() },
+            Record::Dreamt(vec![Dream { room: [47, 48], found: vec![Found { byte: 50, marks: vec![(51, 52, 53)], wins: 54, tries: 55 }], frames: 56 }]),
+            Record::Learnt(Learnt { tally, pickups: Pickups::new(&[57]), evidence, dreams: Vec::new(), made: 58 }),
+            Record::Lent(vec![Lending {
+                room: [59, 60], looked: true, doubted: vec![Thing { byte: 70, bits: 71, least: 72 }], left: false, frames: 61,
+                ends: vec![End { room: [62, 63], took: vec![Thing { byte: 64, bits: 65, least: 66 }], without: Some(Thing { byte: 67, bits: 68, least: 69 }) }],
+            }]),
         ];
-        assert_eq!(sum(&postcard::to_stdvec(&records).unwrap()), 764938301, "records changed, so files from before can't be read: raise FORMAT, and then put this number here");
+        assert_eq!(sum(&postcard::to_stdvec(&records).unwrap()), 4202722585, "records changed, so files from before can't be read: raise FORMAT, and then put this number here");
     }
 
     #[test]

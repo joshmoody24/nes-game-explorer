@@ -7,6 +7,7 @@ use explorer_core::dreams::Boss;
 use explorer_core::keep::Visit;
 use explorer_core::log::Id;
 use explorer_core::place::Place;
+use explorer_core::world::World;
 use proptest::prelude::*;
 
 const KINDS: [Kind; 4] = [Kind::Item, Kind::Unsure, Kind::Supply, Kind::Proven];
@@ -71,6 +72,29 @@ proptest! {
         }
     }
 
+    /// Whoever held as much of nothing less than what others there hold is there still, awake or asleep, and nobody sleeps in vain.
+    #[test]
+    fn nobody_is_dropped_but_for_one_who_holds_as_much(kinds in proptest::collection::vec(0..4usize, 5), others in proptest::collection::vec(0..4usize, 5), offers in offers()) {
+        let mut archive = filled(&kinds, &offers, usize::MAX / 2);
+        let (mut there, mut all) = (archive.compared(), offers.iter().map(|(place, held, ..)| (save(*place, held, 0, Id(0)).place, held.clone())).collect::<Vec<_>>());
+        for again in [false, true] {
+            if again {
+                all = archive.with_sleepers().map(|(_, save)| (save.place, save.visit.held.iter().rev().copied().collect())).collect();
+                let held = there.values().map(|visit| visit.held.iter().rev().copied().collect()).collect();
+                archive.rehoard(hoard(&others), held);
+                there = archive.compared();
+            }
+            let kept: Vec<_> = archive.with_sleepers().map(|(id, save)| (id, save.place, save.visit.held.clone())).collect();
+            prop_assert_eq!(there.len(), kept.len());
+            for (place, held) in &all {
+                prop_assert!(kept.iter().any(|(_, at, its)| at == place && archive.hoard.covers(its, held)));
+            }
+            for (id, place, held) in kept.iter().filter(|(id, ..)| archive.get(*id).is_none()) {
+                prop_assert!(!kept.iter().any(|(other, at, its)| other != id && at == place && archive.hoard.covers(its, held)));
+            }
+        }
+    }
+
     /// Beside the healthiest stays one who opened the door (the second byte: open or not), if any did.
     #[test]
     fn an_opener_stays(offers in offers()) {
@@ -90,7 +114,7 @@ proptest! {
     fn the_pruned_is_not_kept_again(offers in offers()) {
         let mut archive = filled(&[0, 1, 2, 3, 3], &offers, 2);
         let known: Vec<_> = archive.compared().into_iter().map(|(id, visit)| (id, visit.clone())).collect();
-        let pruned: Vec<_> = known.into_iter().filter(|(id, _)| archive.get(*id).is_none()).collect();
+        let pruned: Vec<_> = known.into_iter().filter(|(id, _)| archive.find(*id).is_none()).collect();
         for (id, visit) in pruned {
             let place = offers[id.0 as usize - 1].0;
             prop_assert!(!archive.offer(Id(1000 + id.0), save(place, &visit.held, visit.length, Id(0))));
@@ -100,12 +124,12 @@ proptest! {
     #[test]
     fn choice_draws_live_saves_by_weight(offers in offers(), seed: i64) {
         let archive = filled(&[0, 1, 2, 3, 3], &offers, 1000);
-        let weights = weights(&archive);
-        prop_assert_eq!(weights.len(), archive.len());
-        prop_assert!(weights.iter().all(|&weight| weight >= 1));
+        prop_assert!(archive.with_sleepers().map(|(_, save)| weights(&archive)(save)).all(|weight| weight >= 1));
+        let mut world = World::new(Vec::new(), &[], 1000);
+        world.archive = archive;
         let (mut choice, mut dice) = (Choice::default(), Dice::new(&[seed]));
         for _ in 0..20 {
-            prop_assert!(archive.get(choice.pick(&archive, &mut dice)).is_some());
+            prop_assert!(world.archive.get(choice.pick(&world, &mut dice).0).is_some());
         }
     }
 }
