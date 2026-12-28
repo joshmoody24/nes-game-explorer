@@ -160,7 +160,7 @@ impl World {
     /// Before the first save.
     pub fn learnt(&mut self, Learnt { tally, pickups, evidence, dreams, made }: Learnt) {
         self.roads.things = goals::taken(&dreams);
-        (self.bosses, self.dreams) = (bosses(&dreams), dreams);
+        (self.bosses, self.dreams) = (bosses(&dreams, |byte| tally.counts(byte)), dreams);
         (self.tally, self.pickups, self.evidence, self.made) = (tally, pickups, evidence, made);
         self.count_by(self.worth_holding(&self.evidence), Vec::new());
     }
@@ -216,7 +216,7 @@ impl World {
         (self.frames, self.dreamt) = (self.frames + frames, self.dreamt + frames);
         self.roads.things.extend(goals::taken(&dreams)); // from here on tries say how much they held of it
         self.dreams.extend(dreams);
-        self.bosses = bosses(&self.dreams);
+        self.bosses = bosses(&self.dreams, |byte| self.tally.counts(byte));
         self.archive.forget_bosses(&self.bosses);
     }
 
