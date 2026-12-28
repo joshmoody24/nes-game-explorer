@@ -14999,6 +14999,14 @@ Read: the whole Rust program on main but translate/. **Nothing found that loses 
 - Named in its worst room 23 of 48; today's rule 9 of 64 in Kraid's worst and 0 of 64 among Ridley's killers. The branch's own code got 5 of 14 in its worst room: luck, 25 of 48 there on fresh seeds. A room of W1, where rehearsals got 0, was left out after that was seen.
 - A dead boss whose mark is set back is there again only if she comes INTO the room (55 of 55), not while she stands in it.
 
+## Audit (Dec 27, 18:45)
+1. **Next wall: both kills in one save.** Dead apart since 3,536M, no save with both by 8,102M. Acting now: count who is sent for the second kill and how far they come, before racing ways of going on.
+2. **Killers aren't seen as killers:** 62,516 of 352,021 awake saves are kept apart by a dead boss's health. With a fresh look now.
+3. **The one dream: no more rules about names;** it goes in once a copy of the game shows no harm.
+4. **Filling up is priced without the walk that follows.** Now first and alone. Whole numbers still can't be lent (lend-numbers waits).
+5. **The clean run was held against the wrong game** (corrected below).
+Small games: at 600M frames they end before what matters. Five seeds stay for the verdict, the rest is cancelled; four games to 4,000M (tonight's program and main) take their place.
+
 ## Both bosses killed by one frozen program, nobody helping (Dec 27; seed 4127, one game)
 Metroid from power-on, told the ROM and nothing else, program 909d3a2e, marks written before play. Beside it the night's run (seed 2603), whose program was changed 12 times on the way:
 | first save ever | this run | the night's run |
@@ -15008,6 +15016,8 @@ Metroid from power-on, told the ROM and nothing else, program 909d3a2e, marks wr
 | Kraid dead | 2,025M | 12,523M |
 | Ridley dead | 3,536M | 7,202M |
 All four were "early" by the marks (at most half of the night's). At each milestone the share of tries begun from saves of the winning line was higher (Kraid dead 0.100% against 0.033%), and a step of that line took half the tries (4.6 to 4.9 against 10.4 to 11.6). One game on each side: it doesn't tell which change did it, nor rule out luck. No save had both kills by 8,102M.
+
+**Correction (the same evening):** the night's run was a slow one to compare with. The Python games of Dec 25, also from power-on and told nothing (W1, W2; no goals), had Kraid dead at 2,027M and 1,900M, Ridley at 2,311M and 5,247M, both in one save at 9,861M (W1). So in frames this run is level with them, not ahead; new are one frozen program with goals, and its speed.
 
 ## Who gets through a door that takes missiles: those who came in with enough, or whose line had opened it (Dec 27; seven stored games, 22 such ways, 17 from one game; reckoned)
 Tries are noted by what the start held, so the first one through "held none": 17 of 22 look short of missiles that way, 5 of 22 by what she came into the room with. Noting by what she came in with mends that only for a while: lines go through, come back and come in again without any. At red doors, in stays begun after the first arrival:
