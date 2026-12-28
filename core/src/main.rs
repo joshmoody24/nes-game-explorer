@@ -59,7 +59,7 @@ enum Does {
         #[arg(long)]
         names: Option<PathBuf>,
     },
-    /// A video of the way to a save, with sound; after the one that beat the game it goes on for five minutes with nothing held.
+    /// A video of the way to a save, with sound; after the one that beat the game it goes on with nothing held, to show the ending.
     Clip {
         #[command(flatten)]
         stored: Stored,
@@ -252,7 +252,7 @@ fn main() -> Result<()> {
             if let Some(save) = beaten {
                 println!("beaten by save {} at {:.2}M frames", save.0, frames as f64 / 1e6);
                 let video = run.with_extension("mp4");
-                match file::Stored::read(&run).and_then(|stored| clip::film(stored, &mut made.console()?, save, f64::INFINITY, &video)) {
+                match file::Stored::read(&run).and_then(|stored| clip::film(stored, &made, save, f64::INFINITY, &video)) {
                     Ok(()) => println!("the film of it: {}", video.display()),
                     Err(error) => println!("no film of it, `explorer clip` makes one: {error:#}"),
                 }
@@ -268,7 +268,7 @@ fn main() -> Result<()> {
             diary::recall(&run, &mut stored.world.lines)?;
             let world = &stored.world;
             let save = save.map(Id).or(world.beaten).or_else(|| world.archive.saves().last().map(|(id, _)| id)).context("the run holds no save")?;
-            clip::film(stored, &mut known.played()?.console()?, save, last, &to)?;
+            clip::film(stored, &known.played()?, save, last, &to)?;
         }
         Does::Diary { run, start, room, after, until } => {
             let mut out = BufWriter::new(std::io::stdout().lock());

@@ -14,6 +14,7 @@ use crate::game::way_in;
 use crate::lines::Id;
 use crate::packed::Packer;
 use crate::play::FRAMES_PER_STEP;
+use crate::pool::Game;
 use crate::run::Settings;
 
 const LARGER: usize = 3; // times the console's own picture
@@ -21,9 +22,9 @@ const LARGER: usize = 3; // times the console's own picture
 const AFTER_THE_END: Press = (0, 5 * 60 * 60);
 
 /// save: a living one, or one on the way to one; if it beat the game, the film goes on after it. Refuses a replay that ends anywhere but in a living save.
-/// console: just switched on.
-pub fn film(stored: Stored, console: &mut Console, save: Id, seconds: f64, video: &Path) -> Result<()> {
-    let (begin, way) = way(&stored, console, save)?;
+pub fn film(stored: Stored, game: &Game, save: Id, seconds: f64, video: &Path) -> Result<()> {
+    let console = &mut game.console()?;
+    let Way { begin, held: way, switched_on } = way(&stored, console, save)?;
     let mut packer = Packer::new(&stored.began.first)?;
     let (comes_to, beat_the_game) = (stored.sum(save), stored.world.beaten == Some(save));
     drop(stored);
@@ -32,6 +33,9 @@ pub fn film(stored: Stored, console: &mut Console, save: Id, seconds: f64, video
     let until_the_save = way.iter().rev().scan(0, |frames, press| { *frames += press.1; Some(*frames) });
     let filmed = until_the_save.take_while(|&frames| f64::from(frames) <= seconds * FRAMES_A_SECOND).count();
     let (before, last) = way.split_at(way.len() - filmed);
+    if before.is_empty() && !switched_on {
+        println!("nobody knows the buttons from switching on to where the film begins");
+    }
     console.load(&begin)?;
     before.iter().for_each(|&(buttons, frames)| console.hold(buttons, frames));
     let mut reel = Reel::new()?;
@@ -53,20 +57,26 @@ fn give_back_memory() {
     unsafe { malloc_trim(0) };
 }
 
-/// The earliest state from which the way to save is known, switching on if it can be, and all that is held from there.
-fn way(stored: &Stored, console: &mut Console, save: Id) -> Result<(Vec<u8>, Vec<Press>)> {
+struct Way {
+    /// The earliest state from which it is known
+    begin: Vec<u8>,
+    held: Vec<Press>,
+    /// Whether it begins there
+    switched_on: bool,
+}
+
+/// console: just switched on.
+fn way(stored: &Stored, console: &mut Console, save: Id) -> Result<Way> {
     let (rules, lines, first) = (Settings::of(&stored.began)?.rules, &stored.world.lines, &stored.began.first);
     let (root, presses) = lines.way(save)?;
     // A run can begin from a save nobody knows the way to: then the film begins there.
     let begun = Packer::new(first)?.unpack(lines.begun(root).context("a line that begins nowhere")?)?;
     let plays_from = if lines.leg(root)?.presses.is_empty() { begun } else { first.clone() };
-    let switched_on = if plays_from == *first { from_switching_on(console, first)? } else { None };
-    if switched_on.is_none() {
-        println!("nobody knows the buttons from switching on to where the film begins");
-    }
-    let (begin, before_play) = switched_on.unwrap_or((plays_from, Vec::new()));
+    let from_there = if plays_from == *first { from_switching_on(console, first)? } else { None };
+    let switched_on = from_there.is_some();
+    let (begin, before_play) = from_there.unwrap_or((plays_from, Vec::new()));
     let play = presses.iter().map(|&press| (rules.presses[usize::from(press)], FRAMES_PER_STEP));
-    Ok((begin, before_play.into_iter().chain(play).collect()))
+    Ok(Way { begin, held: before_play.into_iter().chain(play).collect(), switched_on })
 }
 
 /// The game just switched on and what to hold from there to play's first moment, if that leads to first.
@@ -89,7 +99,7 @@ struct Reel {
 
 impl Reel {
     fn new() -> Result<Self> {
-        let folder = tempfile::tempdir_in("/dev/shm")?;
+        let folder = tempfile::tempdir()?;
         let heard = BufWriter::new(File::create(folder.path().join("sound"))?);
         Ok(Reel { folder, encoder: None, heard, pictures: 0, samples: 0 })
     }
@@ -105,18 +115,19 @@ impl Reel {
         })
     }
 
-    /// The pictures are spread over as long as the sound lasts: the console's own rate is a little off what the core says.
+    /// video is there once it is whole. The pictures are spread over as long as the sound lasts: the console's own rate is a little off what the core says.
     fn join(mut self, video: &Path) -> Result<()> {
         self.heard.flush()?;
         let done = self.encoder.context("no picture was drawn")?.wait_with_output()?.status;
         ensure!(done.success(), "ffmpeg ended with {done}");
         let longer = self.samples as f64 / f64::from(SAMPLES_A_SECOND) * FRAMES_A_SECOND / self.pictures as f64;
+        let unfinished = video.with_file_name(format!("unfinished-{}", video.file_name().context("a film needs a file's name")?.display()));
         let joined = ffmpeg()
             .args(["-itsscale", &longer.to_string(), "-i"]).arg(self.folder.path().join("silent.mp4"))
             .args(["-f", "s16le", "-ac", "2", "-ar", &SAMPLES_A_SECOND.to_string(), "-i"]).arg(self.folder.path().join("sound"))
-            .args(["-c:v", "copy"]).arg(video).status()?;
+            .args(["-c:v", "copy"]).arg(&unfinished).status()?;
         ensure!(joined.success(), "ffmpeg ended with {joined}");
-        Ok(())
+        Ok(std::fs::rename(unfinished, video)?)
     }
 }
 

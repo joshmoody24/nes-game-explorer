@@ -136,9 +136,12 @@ fn a_run_that_beats_the_game_says_by_which_save_and_films_it_to_the_last_words()
     almost_home().iter().for_each(|&(buttons, frames)| console.hold(buttons, frames));
     let home = console.now().unwrap();
     starts::write(&folder.path().join("home"), None, &[Start { name: "home".into(), state: home.clone(), position: None, held: Vec::new(), length: 1 }]).unwrap();
-    let mut command = Command::new(env!("CARGO_BIN_EXE_explorer"));
-    command.current_dir(folder.path()).env("EXPLORER_HOME", folder.path()).arg("play").arg(game().rom);
-    let said = String::from_utf8(output(command.args(["m.run", "--from", "home", "--goals", "--odd-tries", "--frames", "3000000", "--threads", "4"]))).unwrap();
+    let played = |path: &str| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_explorer"));
+        command.current_dir(folder.path()).env("EXPLORER_HOME", folder.path()).env("PATH", path).arg("play").arg(game().rom);
+        String::from_utf8(output(command.args(["m.run", "--from", "home", "--goals", "--odd-tries", "--frames", "3000000", "--threads", "4"]))).unwrap()
+    };
+    let said = played(&std::env::var("PATH").unwrap());
     println!("{said}");
 
     let Stored { began, world, .. } = Stored::read(&folder.path().join("m.run")).unwrap();
@@ -161,6 +164,11 @@ fn a_run_that_beats_the_game_says_by_which_save_and_films_it_to_the_last_words()
     let last = shown(&video, &["-sseof", "-0.02"]);
     println!("{} dots differ from the last words, {} from where the win was seen", apart(&last, &last_words), apart(&last, &before_the_end));
     assert!(10 * apart(&last, &last_words) < apart(&last, &before_the_end));
+
+    let was = std::fs::read(&video).unwrap();
+    let said = played("without ffmpeg");
+    assert!(said.contains(&news) && said.contains("no film of it"), "{said}");
+    assert!(std::fs::read(&video).unwrap() == was && Stored::read(&folder.path().join("m.run")).unwrap().world == world);
 }
 
 #[test]
@@ -176,7 +184,7 @@ fn a_film_of_all_there_is_begins_at_switching_on_and_one_of_the_last_seconds_end
     let title = before_play.iter().map(|press| press.1).sum::<u32>();
     let video = folder.path().join("m.mp4");
     let filmed = |seconds: f64| {
-        film(Stored::read(&path).unwrap(), &mut game().console().unwrap(), id, seconds, &video).unwrap();
+        film(Stored::read(&path).unwrap(), &game(), id, seconds, &video).unwrap();
         measured(&video)
     };
 
