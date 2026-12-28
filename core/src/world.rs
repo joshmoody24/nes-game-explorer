@@ -363,7 +363,7 @@ impl World {
     /// The askings of room that tell what coming from there to end costs. Once somebody stands in the end nobody is told of coming there: then those up to the last who came.
     pub fn asked_for(&self, end: Point, room: Point) -> Vec<&Dream> {
         let mut askings: Vec<&Dream> = self.dreams.iter().filter(|dream| dream.room == room && dream.tries.is_some()).collect();
-        if self.rooms.contains_key(&end) {
+        if self.archive.was_in(end) {
             askings.truncate(askings.iter().rposition(|dream| dream.came_to(end).is_some()).map_or(0, |last| last + 1));
         }
         askings
