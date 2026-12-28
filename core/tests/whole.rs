@@ -37,6 +37,7 @@ const ENERGY: usize = 774;
 const BOOTS: usize = 777;
 const HEALTH: usize = 785; // of whoever is in the room
 const DEAD: usize = 778;
+const DOOR_OPEN: usize = 779;
 
 fn game() -> pool::Game {
     game_of("TINY_ROM")
@@ -251,10 +252,9 @@ fn asked_there(rom: &str, room: u8, new: u8, done: impl Fn(&[u8]) -> bool, set: 
 /// She has one shot and the door takes five: each hit raises a number, and from the fifth on every hit opens it.
 #[test]
 fn a_door_that_takes_more_shots_than_she_has_is_named_by_its_hits() {
-    const OPEN: usize = 779;
     const HITS: Move = Move { byte: 780, rises: true };
-    let dreams = asked_there("TINY_ROM", 5, 1, |memory| memory[OPEN] != 0, &[(775, 1)], &[], 12);
-    let tells = |dream: &&Dream| dream.found.iter().any(|found| found.number == HITS && found.marks.contains(&(OPEN, 1, 1)));
+    let dreams = asked_there("TINY_ROM", 5, 1, |memory| memory[DOOR_OPEN] != 0, &[(775, 1)], &[], 12);
+    let tells = |dream: &&Dream| dream.found.iter().any(|found| found.number == HITS && found.marks.contains(&(DOOR_OPEN, 1, 1)));
     let told = dreams.iter().filter(tells).count();
     assert!(told >= 4, "{told} of 12, where 15 of 24 did when this was written: {:?}", dreams.iter().map(|dream| &dream.found).collect::<Vec<_>>());
 }
@@ -262,7 +262,7 @@ fn a_door_that_takes_more_shots_than_she_has_is_named_by_its_hits() {
 /// Each door takes 20 shots, she has twelve and finds no more: nobody comes to the room but by going on from where one door's hits went on to where the other's do.
 #[test]
 fn a_room_behind_two_doors_she_cannot_open_takes_both_doors_open() {
-    const OPEN: [usize; 2] = [779, 795];
+    const OPEN: [usize; 2] = [DOOR_OPEN, 795];
     let dreams = asked_there("TINY_TWO_DOORS_ROM", 5, 1, |memory| memory[OPEN[1]] != 0, &[(775, 12)], &[], 12);
     let behind: Vec<Vec<Thing>> = dreams.iter().flat_map(|dream| &dream.ends).filter(|end| end.room == [1, 0]).map(|end| end.took.clone()).collect();
     println!("{behind:?}");
@@ -284,11 +284,13 @@ fn a_room_that_is_open_anyway_takes_no_door() {
 #[test]
 fn dreams_tell_that_a_door_takes_shots_and_no_kill() {
     let (kill, ammo) = (Thing { byte: 778, bits: 1, least: 1 }, Thing { byte: 775, bits: 255, least: 12 });
-    let dreams = asked_there("TINY_ROM", 5, 1, |memory| memory[779] != 0, &[(775, 0)], &[ammo, kill], 4);
+    let dreams = asked_there("TINY_ROM", 5, 1, |memory| memory[DOOR_OPEN] != 0, &[(775, 0)], &[ammo, kill], 4);
     let behind: Vec<_> = dreams.iter().flat_map(|dream| &dream.ends).filter(|end| end.room == [1, 0]).collect();
-    let shots: Vec<_> = behind.iter().flat_map(|end| &end.took).collect();
+    let of = |byte: usize| behind.iter().filter(|end| end.took.iter().any(|took| took.byte == byte)).count();
+    let shots: Vec<u8> = behind.iter().flat_map(|end| &end.took).filter(|took| took.byte == ammo.byte).map(|took| took.least).collect();
     println!("{behind:?}");
-    assert!(!shots.is_empty() && shots.iter().all(|took| took.byte == ammo.byte && took.least >= 5), "the door takes 5 shots, and there is a way around it: {behind:?}");
+    assert!(shots.len() > of(DOOR_OPEN) && shots.iter().all(|&shots| shots >= 5), "the door takes 5 shots, or to be open, and there is a way around it: {behind:?}");
+    assert_eq!(of(kill.byte), 0, "{behind:?}");
 }
 
 fn limits(frames: u64, threads: usize) -> Limits {
