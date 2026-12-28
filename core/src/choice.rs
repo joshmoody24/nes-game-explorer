@@ -143,14 +143,9 @@ impl Toward {
         weaker.filter_map(|far| Some((far.get(&room)?, far))).min_by_key(|(price, _)| **price).map(|(_, far)| far.clone()).unwrap_or_default()
     }
 
-    /// Of each two crowds, those who go on first. Filling up, however cheap, has no more turns than going on with the same, or if nobody knows a way on with that, than
-    /// the nearest of all: what is filled up is used up again, and some can't hold that much.
+    /// Of each two crowds, those who go on first.
     fn turns(&self) -> impl Iterator<Item = u64> + '_ {
-        let nearest = self.crowds.values().filter_map(|crowds| crowds.going_on.price()).min();
-        self.crowds.iter().flat_map(move |(means, Crowds { going_on, fetching })| {
-            let at_least = if means.lacks_no_item() { going_on.price().or(nearest) } else { None };
-            [going_on.price(), fetching.price().map(|price| price.max(at_least.unwrap_or(0)))]
-        }).map(|price| price.map_or(0, turns_at))
+        self.crowds.values().flat_map(|crowds| [&crowds.going_on, &crowds.fetching]).map(|crowd| crowd.price().map_or(0, turns_at))
     }
 
     /// None: all are gone.
@@ -467,12 +462,12 @@ mod tests {
         let mut world = world_to_fill_up_in(200, 0);
         world.archive.offer(Id(3), next_door(&world, 3, [0, 0, 0]));
         let aims: Vec<Aim> = parts(&world, &mut choice(&world)).into_values().map(|(_, aim)| aim).collect();
-        assert!(aims.iter().all(|aim| if aim.fetches { aim.price < 5 } else { aim.price > 200 }), "{aims:?}");
+        assert!(aims.iter().all(|aim| aim.price > 200), "she has to go on from there: {aims:?}");
         assert!(is_near(part_of_fetching(&world, &mut choice(&world)), 2.0 / 5.0), "three go on, each with another amount, and two of them know where to fill up");
         world.rooms.insert([5, 5], 2);
         world.gained.get_mut(&(2, 255)).unwrap().insert([5, 5], 1);
         world.archive.offer(Id(4), Save { place: Place::Scroll { room: [5, 5], cell: [0, 0], health: None }, ..next_door(&world, 4, [0, 0, 3]) });
-        assert!(is_near(part_of_fetching(&world, &mut choice(&world)), 3.0 / 6.0), "who can but fill up has as many turns as who goes on");
+        assert!(!parts(&world, &mut choice(&world)).contains_key(&4), "she can fill up, but nobody knows a way on from there");
     }
 
     #[test]
@@ -482,7 +477,7 @@ mod tests {
         let mut choice_before = choice(&world);
         world.archive.lose(&[Id(3)]);
         let [after, anew] = [&mut choice_before, &mut choice(&world)].map(|choice| part_of_fetching(&world, choice));
-        assert!(is_near(after, 0.5) && is_near(anew, 0.5), "by her price filling up would have nearly all: {after} {anew}");
+        assert!(is_near(after, 0.5) && is_near(anew, 0.5), "by what filling up alone costs it would have nearly all: {after} {anew}");
     }
 
     /// Nobody can win the item, so nobody but those next door goes.

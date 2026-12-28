@@ -444,7 +444,7 @@ mod tests {
     use super::*;
     use crate::counts::{Entry, Kind};
     use crate::keep::Visit;
-    use crate::roads::Holding;
+    use crate::roads::{Holding, LastStep};
 
     fn named(readings: &[u8]) -> Named {
         let mut named = Named::default();
@@ -567,7 +567,7 @@ mod tests {
         let mut world = World::new(vec![0; 4], &[], 1000);
         let mut far = |came: &[Point]| {
             world.tried(Tried { came: came.to_vec(), ..Tried::default() });
-            [1, 2].map(|room| world.roads.tries_to(&[((room, None), None)].into(), &Holding::default()).remove(&(room - 1)))
+            [1, 2].map(|room| world.roads.tries_to(&[((room, None), LastStep::default())].into(), &Holding::default()).remove(&(room - 1)))
         };
         assert_eq!([far(&[[0, 0]]), far(&[])], [[None; 2]; 2]);
         assert_eq!(far(&[[0, 0], [1, 0], [2, 0]]), [Some(3), None], "nobody knows whether the second leads to the third");
@@ -591,7 +591,7 @@ mod tests {
             world.tried(Tried { held: vec![0; 3], came: vec![[0, 0]], won, ..Tried::default() });
             [To::Won(1, 1), To::Won(2, 255), To::Won(3, 1), To::Won(3, 4)].map(|thing| {
                 let is_known = world.roads.won_from(thing).count() > 0;
-                is_known.then(|| world.roads.tries_to(&[((0, Some(thing)), None)].into(), &Holding::default())[&0])
+                is_known.then(|| world.roads.tries_to(&[((0, Some(thing)), LastStep::default())].into(), &Holding::default())[&0])
             })
         };
         assert_eq!(tried(Vec::new()), [None; 4]);
