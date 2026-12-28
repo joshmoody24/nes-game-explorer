@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use anyhow::{bail, Result};
 use serde_json::{json, Value};
 
-use crate::console::{Console, A, B, DOWN, LEFT, RIGHT, SELECT, START, SWITCHES, TURBO, UP};
+use crate::console::{Console, Press, A, B, DOWN, LEFT, RIGHT, SELECT, START, SWITCHES, TURBO, UP};
 use crate::listening::apart;
 use crate::player::Player;
 
@@ -14,9 +14,15 @@ const HELD: u32 = 16; // frames a switch is held on the way into play, and then 
 const ANSWERS: usize = 3; // more than a title's: it starts the game, and its cursor moves
 const LONGEST_WAY_IN: usize = 1000; // switches: some 9 minutes
 
-/// From power-on to the first moment of play, always pressing what changes most. While the game shows a title, a film or a pause, hardly any switch
-/// shows on the picture; in play several do, each in another way.
+/// The first moment of play.
 pub fn enter(console: &mut Console) -> Result<Vec<u8>> {
+    Ok(way_in(console)?.0)
+}
+
+/// From power-on to the first moment of play, always pressing what changes most; that moment, and what was held until then. While the game shows a title,
+/// a film or a pause, hardly any switch shows on the picture; in play several do, each in another way.
+pub fn way_in(console: &mut Console) -> Result<(Vec<u8>, Vec<Press>)> {
+    let mut way = Vec::new();
     for _ in 0..LONGEST_WAY_IN {
         let here = console.now()?;
         let mut after = |switch| -> Result<(Vec<u8>, Vec<u8>)> {
@@ -29,10 +35,12 @@ pub fn enter(console: &mut Console) -> Result<Vec<u8>> {
         let ends = SWITCHES.into_iter().map(after).collect::<Result<Vec<_>>>()?;
         if ends.iter().map(|(_, shown)| shown).filter(|shown| **shown != picture).collect::<BTreeSet<_>>().len() >= ANSWERS {
             console.load(&untouched)?;
-            return Ok(untouched);
+            way.push((0, 2 * HELD));
+            return Ok((untouched, way));
         }
-        let (furthest, _) = ends.iter().max_by_key(|(end, _)| apart(end, &untouched)).expect("there are switches");
+        let (switch, (furthest, _)) = SWITCHES.iter().zip(&ends).max_by_key(|(_, (end, _))| apart(end, &untouched)).expect("there are switches");
         console.load(furthest)?;
+        way.extend([(*switch, HELD), (0, HELD)]);
     }
     bail!("nothing pressed since power-on led into play")
 }

@@ -1,6 +1,7 @@
 //! Real runs of our own little game (tiny/), held to their files.
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::Arc;
 use std::time::Duration;
@@ -9,7 +10,8 @@ use rustc_hash::FxHashSet;
 use serde::{Deserialize, Serialize};
 
 use explorer_core::archive::Save;
-use explorer_core::console::{Console, Press, A, B, DOWN, LEFT, RIGHT, START, UP};
+use explorer_core::clip::{film, from_switching_on};
+use explorer_core::console::{Console, Press, A, B, DOWN, FRAMES_A_SECOND, LEFT, RIGHT, START, UP};
 use explorer_core::counts::{Entry as Listing, Hoard, Kind, Tally};
 use explorer_core::diary::{self, Entry};
 use explorer_core::dice::Dice;
@@ -38,6 +40,8 @@ const BOOTS: usize = 777;
 const HEALTH: usize = 785; // of whoever is in the room
 const DEAD: usize = 778;
 const DOOR_OPEN: usize = 779;
+
+const FRAMES_AFTER_THE_END: u32 = 18_000; // that a film shows
 
 fn game() -> pool::Game {
     game_of("TINY_ROM")
@@ -95,16 +99,113 @@ fn buttons(names: &str) -> u16 {
     }).fold(0, |held, button| held | button)
 }
 
+fn output(command: &mut Command) -> Vec<u8> {
+    let done = command.output().unwrap();
+    assert!(done.status.success(), "{}", String::from_utf8_lossy(&done.stderr));
+    done.stdout
+}
+
+/// How many pictures a film has, and for how many seconds there are pictures and sound.
+fn measured(video: &Path) -> (u32, f64, f64) {
+    let told = |stream: &str| {
+        let entries = ["-v", "error", "-select_streams", stream, "-show_entries", "stream=duration,nb_frames", "-of", "csv=p=0"];
+        let told = String::from_utf8(output(Command::new("ffprobe").args(entries).arg(video))).unwrap();
+        let (seconds, frames) = told.trim().split_once(',').unwrap();
+        (frames.parse().unwrap(), seconds.parse().unwrap())
+    };
+    let ((pictures, shown), (_, heard)): ((u32, f64), (u32, f64)) = (told("v"), told("a"));
+    (pictures, shown, heard)
+}
+
+/// A film's picture as large as the console's, found by ffmpeg's options.
+fn shown(video: &Path, which: &[&str]) -> Vec<u8> {
+    output(Command::new("ffmpeg").args(["-v", "error"]).args(which).arg("-i").arg(video).args(["-frames:v", "1", "-vf", "scale=256:-1:flags=neighbor", "-pix_fmt", "rgb565le", "-f", "rawvideo", "-"]))
+}
+
+/// How many dots of two pictures clearly differ, by their green.
+fn apart(a: &[u8], b: &[u8]) -> usize {
+    assert_eq!(a.len(), b.len());
+    let green = |dot: &[u8]| i32::from(u16::from_le_bytes([dot[0], dot[1]]) >> 5 & 63);
+    a.chunks(2).zip(b.chunks(2)).filter(|(a, b)| (green(a) - green(b)).abs() > 12).count()
+}
+
 #[test]
-fn she_knows_that_she_is_home() {
+fn a_run_that_beats_the_game_says_by_which_save_and_films_it_to_the_last_words() {
+    let folder = tempfile::tempdir().unwrap();
     let mut console = game().console().unwrap();
     almost_home().iter().for_each(|&(buttons, frames)| console.hold(buttons, frames));
+    let home = console.now().unwrap();
+    starts::write(&folder.path().join("home"), None, &[Start { name: "home".into(), state: home.clone(), position: None, held: Vec::new(), length: 1 }]).unwrap();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_explorer"));
+    command.current_dir(folder.path()).env("EXPLORER_HOME", folder.path()).arg("play").arg(game().rom);
+    let said = String::from_utf8(output(command.args(["m.run", "--from", "home", "--goals", "--odd-tries", "--frames", "3000000", "--threads", "4"]))).unwrap();
+    println!("{said}");
+
+    let Stored { began, world, .. } = Stored::read(&folder.path().join("m.run")).unwrap();
+    let beaten = world.beaten.unwrap();
+    let news = format!("beaten by save {} at {:.2}M frames", beaten.0, world.frames as f64 / 1e6);
+    assert!(said.lines().rev().take(3).any(|line| line == news), "{news}");
+
+    let video = folder.path().join("m.mp4");
+    let (_, presses) = world.lines.way(beaten).unwrap();
+    let (pictures, seconds, of_sound) = measured(&video);
+    assert_eq!(pictures, presses.len() as u32 * FRAMES_PER_STEP + FRAMES_AFTER_THE_END, "nobody knows the way home, so it begins there");
+    assert!((seconds - of_sound).abs() < 0.03, "{seconds} s of pictures, {of_sound} s of sound");
+
+    let rules = Settings::of(&began).unwrap().rules;
+    console.load(&home).unwrap();
+    presses.iter().for_each(|&press| console.hold(rules.presses[usize::from(press)], FRAMES_PER_STEP));
+    let before_the_end = console.picture();
+    console.hold(0, FRAMES_AFTER_THE_END - 2);
+    let last_words = console.picture();
+    let last = shown(&video, &["-sseof", "-0.02"]);
+    println!("{} dots differ from the last words, {} from where the win was seen", apart(&last, &last_words), apart(&last, &before_the_end));
+    assert!(10 * apart(&last, &last_words) < apart(&last, &before_the_end));
+}
+
+#[test]
+fn a_film_of_all_there_is_begins_at_switching_on_and_one_of_the_last_seconds_ends_at_the_save() {
     let folder = tempfile::tempdir().unwrap();
-    let [path, home] = ["home.run", "home.starts"].map(|name| folder.path().join(name));
-    starts::write(&home, None, &[Start { name: "home".into(), state: console.now().unwrap(), position: None, held: Vec::new(), length: 1 }]).unwrap();
-    begin(&path, &settings(), &game(), Some(&home)).unwrap();
-    let world = go_on(&path, &game(), &limits(3_000_000, 4)).unwrap();
-    assert!(world.beaten.is_some() && world.frames < 3_000_000);
+    let path = folder.path().join("m.run");
+    begin(&path, &settings(), &game(), None).unwrap();
+    let world = go_on(&path, &game(), &limits(300_000, 4)).unwrap();
+    let (id, save) = world.archive.saves().max_by_key(|(_, save)| save.visit.length).unwrap();
+    let length = save.visit.length as u32 * FRAMES_PER_STEP;
+    let mut console = game().console().unwrap();
+    let (switched_on, before_play) = from_switching_on(&mut console, &Stored::read(&path).unwrap().began.first).unwrap().unwrap();
+    let title = before_play.iter().map(|press| press.1).sum::<u32>();
+    let video = folder.path().join("m.mp4");
+    let filmed = |seconds: f64| {
+        film(Stored::read(&path).unwrap(), &mut game().console().unwrap(), id, seconds, &video).unwrap();
+        measured(&video)
+    };
+
+    assert!(length > 400);
+    assert_eq!(filmed(2.0).0, 120, "whole steps");
+    let (pictures, seconds, of_sound) = filmed(f64::INFINITY);
+    assert_eq!(pictures, title + length);
+    assert!((seconds - of_sound).abs() < 0.03, "{seconds} s of pictures, {of_sound} s of sound");
+    console.load(&switched_on).unwrap();
+    let title_shown = console.picture();
+    console.load(&switched_on).unwrap();
+    before_play.iter().for_each(|&(buttons, frames)| console.hold(buttons, frames));
+    let play_begins = console.picture();
+    let then = shown(&video, &["-ss", &((f64::from(title) - 0.5) / FRAMES_A_SECOND).to_string()]);
+    println!("{} dots differ from where play begins, {} from the title", apart(&then, &play_begins), apart(&then, &title_shown));
+    assert!(10 * apart(&then, &play_begins) < apart(&then, &title_shown));
+}
+
+#[test]
+fn what_was_pressed_before_play_counts_only_if_it_leads_to_the_runs_first_moment() {
+    let first = enter(&mut game().console().unwrap()).unwrap();
+    let mut console = game().console().unwrap();
+    let (switched_on, before_play) = from_switching_on(&mut console, &first).unwrap().unwrap();
+    console.load(&switched_on).unwrap();
+    before_play.iter().for_each(|&(buttons, frames)| console.hold(buttons, frames));
+    assert!(console.now().unwrap() == first && switched_on == game().console().unwrap().now().unwrap());
+    console.hold(0, 1);
+    let later = console.now().unwrap();
+    assert!(from_switching_on(&mut game().console().unwrap(), &later).unwrap().is_none());
 }
 
 /// Askings of the first boss's room, where numbers have names, by those that stand before him without a shot and find him with so much health, by his killers, who come in by the door, or by as many of each.

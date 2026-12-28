@@ -25,6 +25,9 @@ is written every 800 million frames, some twenty minutes, and at the end. Stop i
 copy its file. The diary beside it, `m.run.diary`, tells every try, save and dream; the run never reads it, so delete it if you like, and then only the
 living saves can be shown and filmed.
 
+When a run beats the game it says by which save, and films the whole way from switching on to the last words, into `m.mp4` beside it. That takes some 5 GB of
+memory and a tenth to a fifth of the time that the way takes to play; `clip` makes it again.
+
 The first run of a game turns the ROM's own code into machine code, which takes a minute or two on each machine and plays it several times faster. That
 file goes to `~/explorer/translated`, and never into this repo.
 

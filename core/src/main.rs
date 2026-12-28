@@ -29,7 +29,7 @@ struct Command {
 
 #[derive(Subcommand)]
 enum Does {
-    /// Plays: goes on with a run, or begins one where there is no such file.
+    /// Plays: goes on with a run, or begins one where there is no such file. If it beats the game, the whole way is filmed, into an .mp4 beside the run.
     Play {
         #[command(flatten)]
         stored: Stored,
@@ -59,13 +59,13 @@ enum Does {
         #[arg(long)]
         names: Option<PathBuf>,
     },
-    /// A video of the way to a save, with sound.
+    /// A video of the way to a save, with sound; after the one that beat the game it goes on for five minutes with nothing held.
     Clip {
         #[command(flatten)]
         stored: Stored,
         /// As show names it; without one, the save that beat the game, or the newest
         save: Option<u64>,
-        /// So many of the way's last seconds
+        /// So many of the way's last seconds; more than there are: from switching on
         #[arg(long, default_value_t = 60.0)]
         last: f64,
         #[arg(long, default_value = "clip.mp4")]
@@ -247,7 +247,16 @@ fn main() -> Result<()> {
                     println!("{begun} saves to begin from; those that another at their place makes unnecessary don't stay, by what their file says is worth holding");
                 }
             }
-            run::go_on(&run, &made, &Limits { frames, time: Duration::from_secs_f64(minutes * 60.0), threads, seed, saves, chunk })?;
+            let limits = Limits { frames, time: Duration::from_secs_f64(minutes * 60.0), threads, seed, saves, chunk };
+            let (beaten, frames) = { let world = run::go_on(&run, &made, &limits)?; (world.beaten, world.frames) };
+            if let Some(save) = beaten {
+                println!("beaten by save {} at {:.2}M frames", save.0, frames as f64 / 1e6);
+                let video = run.with_extension("mp4");
+                match file::Stored::read(&run).and_then(|stored| clip::film(stored, &mut made.console()?, save, f64::INFINITY, &video)) {
+                    Ok(()) => println!("the film of it: {}", video.display()),
+                    Err(error) => println!("no film of it, `explorer clip` makes one: {error:#}"),
+                }
+            }
         }
         Does::Show { stored: Stored { known, run }, names } => {
             let names = names.as_deref().map(Names::read).transpose()?.unwrap_or_default();
@@ -259,7 +268,7 @@ fn main() -> Result<()> {
             diary::recall(&run, &mut stored.world.lines)?;
             let world = &stored.world;
             let save = save.map(Id).or(world.beaten).or_else(|| world.archive.saves().last().map(|(id, _)| id)).context("the run holds no save")?;
-            clip::film(&stored, &mut known.played()?.console()?, &Settings::of(&stored.began)?.rules, save, last, &to)?;
+            clip::film(stored, &mut known.played()?.console()?, save, last, &to)?;
         }
         Does::Diary { run, start, room, after, until } => {
             let mut out = BufWriter::new(std::io::stdout().lock());
