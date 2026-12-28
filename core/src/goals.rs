@@ -55,10 +55,17 @@ impl Dreamt {
         surely(self.took.len()) >= 1.0
     }
 
-    /// Without those that took what counts no more: dreams are lent what counts at the time, and what doesn't today nobody can hold or win.
+    /// Without those that took what counts no more: dreams are lent what counts at the time, and what doesn't today nobody can hold or win. What was lent bit by bit
+    /// before its byte was proven an amount is one amount, or it would have nothing in common with what later dreams took.
     fn of_today(&self, today: &BTreeSet<Win>) -> Dreamt {
         let counts = |thing: &Thing| today.iter().any(|&(byte, bits)| byte == thing.byte && bits & thing.bits == thing.bits);
-        Dreamt { took: self.took.iter().filter(|took| took.iter().all(counts)).cloned().collect(), from: self.from.clone() }
+        let by_today = |took: &Vec<Thing>| {
+            let (amounts, items): (Vec<Thing>, Vec<Thing>) = took.iter().partition(|thing| today.contains(&(thing.byte, 255)));
+            let least = |byte| amounts.iter().filter(|thing| thing.byte == byte).fold(0, |bits, thing| bits | thing.least);
+            let whole = amounts.iter().map(|thing| Thing { bits: 255, least: least(thing.byte), ..*thing }).collect::<BTreeSet<_>>();
+            items.into_iter().chain(whole).collect()
+        };
+        Dreamt { took: self.took.iter().filter(|took| took.iter().all(counts)).map(by_today).collect(), from: self.from.clone() }
     }
 
     /// Who lacks what only some took goes on as she is.
@@ -819,6 +826,15 @@ mod tests {
         dream(&mut world, &[HERS, Thing { byte: 2, bits: 255, least: 5 }], 1);
         assert_eq!(behind(&world).takes(), [HERS, Thing { byte: 2, bits: 255, least: 4 }], "one did without his");
         assert_eq!(ids(goers(&world)), [vec![], vec![1, 2]]);
+    }
+
+    #[test]
+    fn what_was_lent_bit_by_bit_is_an_amount_once_its_byte_is_proven_one() {
+        let mut world = world(&[]);
+        dream(&mut world, &[4, 1].map(|bit| Thing { byte: 2, bits: bit, least: bit }), 1);
+        dream(&mut world, &[Thing { byte: 2, bits: 255, least: 7 }], 2);
+        let taken = sure_ends(&world).map(|(_, dreamt)| dreamt.takes()).collect::<Vec<_>>();
+        assert_eq!(taken, [[Thing { byte: 2, bits: 255, least: 5 }]]);
     }
 
     #[test]
