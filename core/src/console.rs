@@ -316,3 +316,163 @@ impl Console {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::dice::Dice;
+
+    fn tiny() -> (std::path::PathBuf, Console) {
+        let [core, rom] = ["QUICKNES_CORE", "TINY_ROM"].map(|name| std::path::PathBuf::from(std::env::var_os(name).expect("run in the flake's shell")));
+        let console = Console::open(&core, &rom, None).unwrap();
+        (rom, console)
+    }
+
+    fn any_buttons(dice: &mut Dice) -> u16 {
+        dice.below(1 << 9) as u16 & !(1 << 1)
+    }
+
+    /// Saves on the way of a random game.
+    fn some_states(console: &mut Console, dice: &mut Dice) -> Vec<Vec<u8>> {
+        console.hold(0, 300);
+        (0..100).map(|_| { console.hold(any_buttons(dice), 8); console.now().unwrap() }).collect()
+    }
+
+    #[test]
+    fn an_instruction_across_a_pages_end_goes_on_in_the_next() {
+        let [store_a, store_x] = [0x8D, 0x8E];
+        let (rom, mut console) = tiny();
+        console.hold(0, 300);
+        let start = console.now().unwrap();
+        let first_of_program = std::fs::read(rom).unwrap()[16];
+        // the console's own memory is there again behind its end, and behind the cartridge's lies its program
+        for (at, third, store) in [(0x07FE_u16, 0x03, store_a), (0x07FE, 0x03, store_x), (0x7FFE, first_of_program, store_a), (0x7FFE, first_of_program, store_x)] {
+            let of = |address: u16| console.offset(usize::from(if address < 0x800 { address } else { address - 0x6000 + 0x800 }));
+            let stored_at = u16::from_le_bytes([0x10, third]);
+            let mut state = start.clone();
+            state[console.layout.picture_chip.start] = 0; // no interrupt
+            state[console.layout.processor.start..][..2].copy_from_slice(&at.to_le_bytes());
+            state[console.layout.processor.start + 4..][..2].fill(0x5A); // a and x
+            state[of(0)..][..4].copy_from_slice(&[0x03, 0x4C, 0x01, 0x00]); // and a jump to itself at 1
+            state[of(at)..][..2].copy_from_slice(&[store, 0x10]);
+            state[of(stored_at)] = 0;
+            let of = of(stored_at);
+            console.load(&state).unwrap();
+            console.hold(0, 1);
+            assert_eq!(console.now().unwrap()[of], 0x5A, "{store:#x} from {at:#x} to {stored_at:#x}");
+        }
+    }
+
+    fn block<'a>(state: &'a mut [u8], tag: &str) -> &'a mut [u8] {
+        let at = state.windows(4).position(|name| name == tag.as_bytes()).unwrap();
+        &mut state[at + 8..]
+    }
+
+    const SOLID: u8 = b'#';
+    const BLANK: u8 = b' ';
+    const BEFORE_SOLID: u8 = SOLID - 1; // blank too
+
+    /// Whether the first sprite hits the background in a frame whose picture is switched on so many cycles after the last one's end. Its first line comes after
+    /// 2273, each takes 114. It begins at $23FF, the last sign of the first table's last row, so that row goes on in the second table.
+    fn is_hit(console: &mut Console, start: &[u8], late: u16, sprite: [u8; 4], tables: [u8; 2]) -> bool {
+        let [fives, times] = [late % 1280 / 5, late / 1280].map(|count| count as u8 + 1);
+        #[rustfmt::skip]
+        let program = [
+            0x2C, 0x02, 0x20, 0x10, 0xFB, // until the picture ends
+            0xA9, 0x23, 0x8D, 0x06, 0x20, 0xA9, 0xFF, 0x8D, 0x06, 0x20, // where the next begins
+            0xA0, times, 0xA2, fives, 0xCA, 0xD0, 0xFD, 0x88, 0xD0, 0xFA, // wait
+            0xA9, 0x18, 0x8D, 0x01, 0x20, // switch it on
+            0xAD, 0x02, 0x20, 0xA8, 0x29, 0x40, 0x05, 0xF0, 0x85, 0xF0, 0x98, 0x10, 0xF3, // note a hit in $F0 until it ends
+            0xA9, 0x00, 0x8D, 0x01, 0x20, 0x4C, 0x30, 0x03,
+        ];
+        let mut state = start.to_vec();
+        block(&mut state, "PPUR")[..2].fill(0); // no interrupt, no picture
+        block(&mut state, "CPUR")[..2].copy_from_slice(&[0x00, 0x03]);
+        block(&mut state, "LRAM")[0xF0] = 0;
+        block(&mut state, "LRAM")[0x300..][..program.len()].copy_from_slice(&program);
+        block(&mut state, "SPRT")[..4].copy_from_slice(&sprite);
+        for (table, sign) in block(&mut state, "NTAB").chunks_mut(0x400).zip(tables) {
+            table[..0x400].fill(sign);
+        }
+        console.load(&state).unwrap();
+        console.hold(0, 4);
+        console.memory(&console.now().unwrap())[0][0xF0] != 0
+    }
+
+    #[test]
+    fn a_sprite_is_hit_only_by_its_own_lines() {
+        let mut console = tiny().1;
+        console.hold(0, 300);
+        let start = console.now().unwrap();
+        for turned in [0x00, 0x40, 0x80, 0xC0] {
+            let [seen, empty] = [SOLID, BEFORE_SOLID].map(|sign| [5, sign, turned, 100]);
+            assert!(is_hit(&mut console, &start, 1000, seen, [SOLID; 2]), "turned {turned:#x}");
+            for late in (1000..10_000).step_by(100) {
+                assert!(!is_hit(&mut console, &start, late, empty, [SOLID; 2]), "an empty one, {late}, turned {turned:#x}");
+                assert!(late < 4000 || !is_hit(&mut console, &start, late, seen, [SOLID; 2]), "one that ended, {late}, turned {turned:#x}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_last_row_goes_on_in_the_other_table() {
+        let mut console = tiny().1;
+        console.hold(0, 300);
+        let start = console.now().unwrap();
+        let on_the_first_lines = [0, SOLID, 0, 100];
+        for (tables, hit) in [([BLANK, SOLID], true), ([SOLID, BLANK], false)] {
+            assert_eq!(is_hit(&mut console, &start, 1000, on_the_first_lines, tables), hit, "{tables:?}");
+        }
+    }
+
+    #[test]
+    fn sprites_copied_twice_by_one_instruction_at_a_frames_end() {
+        let mut console = tiny().1;
+        console.hold(0, 300);
+        let mut state = console.now().unwrap();
+        block(&mut state, "PPUR")[..2].copy_from_slice(&[0x00, 0x18]);
+        block(&mut state, "CPUR")[..2].copy_from_slice(&[0x00, 0x03]);
+        block(&mut state, "LRAM")[0x300..][..6].copy_from_slice(&[0xEE, 0x14, 0x40, 0x4C, 0x00, 0x03]);
+        console.load(&state).unwrap();
+        console.hold(0, 600); // the core ended the process
+    }
+
+    /// Memory with odd values, the stack's among them, as lent copies have: the processor often runs wild, and comes to where no game does.
+    #[test]
+    fn a_state_and_its_buttons_lead_to_one_next_state_in_any_console() {
+        let mut dice = Dice::new(&[1]);
+        let mut consoles: Vec<Console> = (0..6).map(|_| tiny().1).collect();
+        let states = some_states(&mut consoles[0], &mut dice);
+        for start in 0..300 {
+            let mut state = states[dice.below(100) as usize].clone();
+            let [own, cartridge] = consoles[0].memory_pieces();
+            for (piece, changes) in [(own.start + 0x100..own.start + 0x200, 200), (own, 200), (cartridge, 1000)] {
+                for _ in 0..dice.below(changes) {
+                    state[piece.start + dice.below(piece.len() as u64) as usize] = dice.below(256) as u8;
+                }
+            }
+            let buttons = any_buttons(&mut dice);
+            let next: Vec<_> = consoles.iter_mut().map(|console| {
+                console.load(&states[dice.below(100) as usize]).unwrap();
+                console.hold(any_buttons(&mut dice), 1);
+                console.load(&state).unwrap();
+                console.hold(buttons, 12);
+                console.now().unwrap()
+            }).collect();
+            assert!(next.iter().all(|state| *state == next[0]), "start {start}");
+        }
+    }
+
+    #[test]
+    fn playing_on_is_saving_loading_and_playing() {
+        let mut dice = Dice::new(&[2]);
+        let ([mut on, mut loaded], before) = ([tiny().1, tiny().1], some_states(&mut tiny().1, &mut dice));
+        for frame in 0..3000 {
+            let (state, buttons) = (loaded.now().unwrap(), any_buttons(&mut dice));
+            loaded.load(&before[frame % 100]).unwrap();
+            loaded.load(&state).unwrap();
+            [&mut on, &mut loaded].into_iter().for_each(|console| console.hold(buttons, 1));
+            assert!(on.now().unwrap() == loaded.now().unwrap(), "frame {frame}");
+        }
+    }
+}

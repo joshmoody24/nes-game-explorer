@@ -24,9 +24,9 @@
 +		unsigned pc = start;
 +		for ( int n = max_ops; n--; )
 +		{
-+			uint8_t const* at = code_map [pc >> Nes_Cpu::page_bits] + pc;
-+			int const opcode = at [0], data = at [1];
-+			int const address = data + 0x100 * at [2];
++			auto byte = [&]( unsigned at ) { return code_map [at >> Nes_Cpu::page_bits] [at]; };
++			int const opcode = byte( pc ), data = byte( pc + 1 );
++			int const address = data + 0x100 * byte( pc + 2 );
 +			bool taken = false;
 +			cycles += clock_table [opcode];
 +			switch ( opcode )
@@ -73,7 +73,7 @@
  Nes_Cpu::result_t Nes_Cpu::run( nes_time_t end )
  {
  	set_end_time_( end );
-@@ -169,6 +235,20 @@
+@@ -169,13 +235,26 @@
  		SET_STATUS( temp );
  	}
  	
@@ -94,7 +94,36 @@
  	goto loop;
  dec_clock_loop:
  	clock_count--;
-@@ -280,6 +360,8 @@
+ loop:
+ 	
+-	uint8_t const* page = code_map [pc >> page_bits];
+-	unsigned opcode = page [pc];
++	unsigned opcode = READ_PROG( pc );
+ 	pc++;
+ 	
+ 	if ( clock_count >= clock_limit )
+@@ -183,15 +262,17 @@
+ 	
+ 	clock_count += clock_table [opcode];
+ 	unsigned data;
+-	data = page [pc];
++	data = READ_PROG( pc );
+ 	
+ 	switch ( opcode )
+ 	{
+ 
+ // Macros
+ 
+-#define GET_OPERAND( addr )   page [addr]
+-#define GET_OPERAND16( addr ) GET_LE16( &page [addr] )
++// Each byte by its own page: an instruction can cross an end, and behind the page it began in may lie what the core keeps there, addresses of this
++// process too. A program that ran wild into such a place went otherwise in each console.
++#define GET_OPERAND( addr )   READ_PROG( addr )
++#define GET_OPERAND16( addr ) (READ_PROG( addr ) + 0x100 * READ_PROG( (addr) + 1 ))
+ 
+ #define ADD_PAGE        (pc++, data += 0x100 * GET_OPERAND( pc ));
+ #define GET_ADDR()      GET_OPERAND16( pc )
+@@ -280,6 +361,8 @@
  	pc += offset;       \
  	pc = uint16_t( pc ); \
  	clock_count += (extra_clock >> 8) & 1;  \
@@ -103,7 +132,7 @@
  	goto loop;          \
  }
  
-@@ -305,7 +387,10 @@
+@@ -305,7 +388,10 @@
  	}
  	
  	case 0x4C: // JMP abs
@@ -185,6 +214,17 @@
  		return;
  	}
  	
+--- x/nes_emu/Nes_Ppu_Bg.h
++++ x/nes_emu/Nes_Ppu_Bg.h
+@@ -68,7 +68,7 @@
+ 	
+ 	count = count2;
+ 	count2 = 0;
+-	addr -= 32;
++	addr = (addr - 32) & 0x3ff; // the last tile of the last row went on to 0
+ 	attr_table = attr_table - nametable + nametable2;
+ 	nametable = nametable2;
+ 	if ( !count )
 --- x/nes_emu/Nes_Ppu_Impl.cpp
 +++ x/nes_emu/Nes_Ppu_Impl.cpp
 @@ -149,6 +149,7 @@
@@ -195,3 +235,43 @@
  	out->ppu_valid = true;
  	
  	memcpy( out->spr_ram, spr_ram, out->spr_ram_size );
+@@ -411,6 +412,8 @@
+ long Nes_Ppu_Impl::recalc_sprite_max( int scanline )
+ {
+ 	int const max_scanline_count = image_height;
++	if ( scanline >= max_scanline_count ) // sprites copied late in a frame, twice by one instruction
++		return 0;
+ 	
+ 	uint8_t sprite_max_scanlines [256 + 16];
+ 	
+--- x/nes_emu/Nes_Ppu_Rendering.cpp
++++ x/nes_emu/Nes_Ppu_Rendering.cpp
+@@ -305,15 +305,14 @@
+ 	
+ 	top += skip;
+ 	int visible = end - top;
+-	if ( visible <= 0 )
+-		return; // not visible
+-	
+ 	int height = sprite_height();
+-	if ( visible >= height )
++	if ( visible >= height - skip )
+ 	{
+-		visible = height;
++		visible = height - skip; // no line behind its last
+ 		sprite_hit_found = -1; // signal that no more hit checking will take place
+ 	}
++	if ( visible <= 0 )
++		return; // not visible
+ 	
+ 	// pixels
+ 	ptrdiff_t next_row = this->scanline_row_bytes;
+@@ -333,7 +332,7 @@
+ 	int final = skip + visible;
+ 	if ( spr_ram [2] & 0x80 )
+ 	{
+-		skip += height - 1;
++		skip = height - 1 - skip;
+ 		final = skip - visible;
+ 	}
+ 	
