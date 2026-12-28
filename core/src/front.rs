@@ -178,9 +178,11 @@ mod tests {
         add(&mut front, 1);
         add(&mut front, 2);
         let mut dice = Dice::new(&[1]);
-        front.spots.get_mut(&spot(0, 1)).unwrap().picked = 999;
-        let picked: Vec<u64> = (0..100).map(|_| front.pick(&archive, &mut dice).unwrap().id.0).collect();
-        assert!(picked.iter().filter(|id| **id == 1).count() < 20);
+        let mut of_the_first = |front: &mut Front| (0..1000).filter(|_| front.pick(&archive, &mut dice).unwrap().id == Id(1)).count();
+        front.add(Goer::of(Id(2), &save(2), 100.into()));
+        let first = of_the_first(&mut front);
+        assert!((400..650).contains(&first), "{first}: a hundred times cheaper, but for the first draws alone");
+        assert_eq!(front.price(), 1, "whoever goes from elsewhere has no more turns for it");
         front.add(Goer::of(Id(1), &save(1), 700.into()));
         assert_eq!(front.spots[&spot(0, 1)].price.after(front.spots[&spot(0, 1)].picked), 700, "a new save's price has all tries in it that ended");
     }
