@@ -1,7 +1,8 @@
 //! What it takes to get from one room to another, and to win something there: as many tries as it costs her, by what she holds. Whoever holds no more than
 //! she does and came through shows that she can; whoever holds no less and failed counts against her.
 #![forbid(unsafe_code)]
-use std::collections::{BTreeMap, BTreeSet};
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
 use std::sync::Arc;
 
 use rustc_hash::FxHashMap;
@@ -445,7 +446,18 @@ pub struct Ways {
     /// The rooms that each leads to, in play or in dreams, and its passages there
     rooms: BTreeMap<u32, (Vec<u32>, Laid)>,
     last: FxHashMap<Asked, Laid>,
+    /// By what is held
+    steps: FxHashMap<Holding, Steps>,
     far: FxHashMap<(LastSteps, Holding), Arc<Far>>,
+}
+
+/// What every step costs who holds the same: thousands of tries tell of it, and it is the same wherever she goes.
+struct Steps {
+    her: Her,
+    /// By the room it leads to, from which room and the tries
+    to: FxHashMap<u32, Vec<(u32, u64)>>,
+    /// The tries of each last step asked for so far
+    last: FxHashMap<Asked, u64>,
 }
 
 /// A last step, and what it cost in dreams
@@ -462,7 +474,7 @@ impl Ways {
             let laid = Laid::of(&rows, exits, &to.iter().map(|(&room, &in_dreams)| (Some(To::Room(room)), in_dreams)).collect::<Vec<_>>());
             (room, (to.into_keys().collect(), laid))
         }).collect();
-        Ways { rooms, roads, rows, things, last: FxHashMap::default(), far: FxHashMap::default() }
+        Ways { rooms, roads, rows, things, last: FxHashMap::default(), steps: FxHashMap::default(), far: FxHashMap::default() }
     }
 
     pub fn find(&mut self, last: &LastSteps, held: &Holding) -> Arc<Far> {
@@ -476,41 +488,58 @@ impl Ways {
         for ((room, to), LastStep { in_dreams, .. }) in last {
             self.last.entry(((*room, *to), *in_dreams)).or_insert_with(|| Laid::of(&self.rows, self.roads.rooms.get(room).unwrap_or(&Exits::default()), &[(*to, *in_dreams)]));
         }
-        let far = Arc::new(self.tries_to(last, &key.1));
+        let mut steps = self.steps.remove(&key.1).unwrap_or_else(|| self.steps(&key.1));
+        self.ask_last(last, &key.1, &mut steps);
+        let far = Arc::new(tries_to(last, &steps));
+        self.steps.insert(key.1.clone(), steps);
         self.far.insert(key, far.clone());
         far
     }
 
-    /// For each room with a way, how many tries she is away from one of these last steps being done, and from what comes after it.
-    fn tries_to(&self, last: &LastSteps, held: &Holding) -> Far {
+    fn steps(&self, held: &Holding) -> Steps {
         let her = self.rows.compare(held);
-        let mut before: FxHashMap<u32, Vec<(u32, u64)>> = FxHashMap::default();
+        let mut steps: FxHashMap<u32, Vec<(u32, u64)>> = FxHashMap::default();
         for (&from, (to, laid)) in &self.rooms {
-            to.iter().zip(laid.prices(&her)).for_each(|(&to, price)| before.entry(to).or_default().push((from, price)));
+            to.iter().zip(laid.prices(&her)).for_each(|(&to, price)| steps.entry(to).or_default().push((from, price)));
         }
+        Steps { her, to: steps, last: FxHashMap::default() }
+    }
+
+    fn ask_last(&self, last: &LastSteps, held: &Holding, steps: &mut Steps) {
         // Who holds more of it than she has won it or is fuller: what they won or didn't says nothing about her. Who doesn't say may be one of them, and
         // counts only in what it cost at first.
-        let to_win = |thing: (usize, u8)| {
+        let to_win = |her: &Her, thing: (usize, u8)| {
             let tells = self.roads.holdings.iter().map(|its| its.much(thing) <= held.much(thing)).collect::<Vec<_>>();
             let is_more = (0..).zip(&her.is_more).map(|(its, is_more)| *is_more && tells[its] && self.roads.holdings[its].0.contains_key(&thing)).collect();
             Her { is_less: her.is_less.clone(), is_more, tells: Some(tells) }
         };
-        let to_win: BTreeMap<(usize, u8), Her> = last.keys().filter_map(|&(_, to)| won(to)).map(|thing| (thing, to_win(thing))).collect();
-        let last_step = |(&(room, to), step): (&(u32, Option<To>), &LastStep)| {
-            let tries = self.last[&((room, to), step.in_dreams)].prices(won(to).map_or(&her, |thing| &to_win[&thing]))[0];
-            (tries + step.then, room, Step { to, tries, rest: step.then })
-        };
-        let mut far = Far::default();
-        let mut next: BTreeSet<(u64, u32, Step)> = last.iter().map(last_step).collect();
-        while let Some((all, here, step)) = next.pop_first() {
-            if far.contains_key(&here) {
-                continue;
+        let mut winning: BTreeMap<(usize, u8), Her> = BTreeMap::new();
+        for (&(room, to), step) in last {
+            let asked = ((room, to), step.in_dreams);
+            if !steps.last.contains_key(&asked) {
+                let her = won(to).map_or(&steps.her, |thing| winning.entry(thing).or_insert_with(|| to_win(&steps.her, thing)));
+                steps.last.insert(asked, self.last[&asked].prices(her)[0]);
             }
-            far.insert(here, step);
-            next.extend(before.get(&here).into_iter().flatten().filter(|(from, _)| !far.contains_key(from)).map(|&(from, tries)| (all + tries, from, Step { to: Some(To::Room(here)), tries, rest: all })));
         }
-        far
     }
+}
+
+/// For each room with a way, how many tries she is away from one of these last steps being done, and from what comes after it.
+fn tries_to(last: &LastSteps, steps: &Steps) -> Far {
+    let last_step = |(&(room, to), step): (&(u32, Option<To>), &LastStep)| {
+        let tries = steps.last[&((room, to), step.in_dreams)];
+        Reverse((tries + step.then, room, Step { to, tries, rest: step.then }))
+    };
+    let mut far = Far::default();
+    let mut next: BinaryHeap<Reverse<(u64, u32, Step)>> = last.iter().map(last_step).collect();
+    while let Some(Reverse((all, here, step))) = next.pop() {
+        if far.contains_key(&here) {
+            continue;
+        }
+        far.insert(here, step);
+        next.extend(steps.to.get(&here).into_iter().flatten().filter(|(from, _)| !far.contains_key(from)).map(|&(from, tries)| Reverse((all + tries, from, Step { to: Some(To::Room(here)), tries, rest: all }))));
+    }
+    far
 }
 
 #[cfg(test)]
