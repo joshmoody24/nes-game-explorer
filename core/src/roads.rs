@@ -56,8 +56,16 @@ fn won(to: Option<To>) -> Option<(usize, u8)> {
 /// Tries by the number of their holding
 type Counts = FxHashMap<usize, u64>;
 
-/// From a room to what is won there, or to where nobody came (None), each with what it cost in dreams, if any came
-pub type LastSteps = BTreeMap<(u32, Option<To>), Option<u64>>;
+/// From a room to what is won there, or to where nobody came (None)
+pub type LastSteps = BTreeMap<(u32, Option<To>), LastStep>;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct LastStep {
+    /// What it cost there, if any came
+    pub in_dreams: Option<u64>,
+    /// How many tries are to come after it
+    pub then: u64,
+}
 
 /// From room to room where dreams came through, each with what it cost them
 pub type Passages = BTreeMap<(u32, u32), u64>;
@@ -290,11 +298,12 @@ pub struct Ways {
     rows: Rows,
     /// The rooms that each leads to, in play or in dreams, and its passages there
     rooms: BTreeMap<u32, (Vec<u32>, Laid)>,
-    last: FxHashMap<LastStep, Laid>,
+    last: FxHashMap<Asked, Laid>,
     far: FxHashMap<(LastSteps, Holding), Arc<Far>>,
 }
 
-type LastStep = ((u32, Option<To>), Option<u64>);
+/// A last step, and what it cost in dreams
+type Asked = ((u32, Option<To>), Option<u64>);
 
 impl Ways {
     /// Told apart by what is held of these things alone.
@@ -318,7 +327,7 @@ impl Ways {
         if let Some(far) = self.far.get(&key) {
             return far.clone();
         }
-        for ((room, to), in_dreams) in last {
+        for ((room, to), LastStep { in_dreams, .. }) in last {
             self.last.entry(((*room, *to), *in_dreams)).or_insert_with(|| Laid::of(&self.rows, self.roads.rooms.get(room).unwrap_or(&Exits::default()), &[(*to, *in_dreams)]));
         }
         let far = Arc::new(self.tries_to(last, &key.1));
@@ -326,7 +335,7 @@ impl Ways {
         far
     }
 
-    /// For each room with a way, how many tries she is away from one of these last steps being done.
+    /// For each room with a way, how many tries she is away from one of these last steps being done, and from what comes after it.
     fn tries_to(&self, last: &LastSteps, held: &Holding) -> Far {
         let her = self.rows.compare(held);
         let mut before: FxHashMap<u32, Vec<(u32, u64)>> = FxHashMap::default();
@@ -341,7 +350,7 @@ impl Ways {
             Her { is_less: her.is_less.clone(), is_more, tells: Some(tells) }
         };
         let to_win: BTreeMap<(usize, u8), Her> = last.keys().filter_map(|&(_, to)| won(to)).map(|thing| (thing, to_win(thing))).collect();
-        let last_price = |(&(room, to), &in_dreams): (&(u32, Option<To>), &Option<u64>)| (self.last[&((room, to), in_dreams)].prices(won(to).map_or(&her, |thing| &to_win[&thing]))[0], room);
+        let last_price = |(&(room, to), step): (&(u32, Option<To>), &LastStep)| (self.last[&((room, to), step.in_dreams)].prices(won(to).map_or(&her, |thing| &to_win[&thing]))[0] + step.then, room);
         let mut far = Far::default();
         let mut next: BTreeSet<(u64, u32)> = last.iter().map(last_price).collect();
         while let Some((tries, here)) = next.pop_first() {
@@ -384,7 +393,7 @@ mod tests {
 
     /// Of which no dream tells.
     fn steps(last: &[(u32, Option<To>)]) -> LastSteps {
-        last.iter().map(|&step| (step, None)).collect()
+        last.iter().map(|&step| (step, LastStep::default())).collect()
     }
 
     fn far(roads: &Roads, missiles: u8, last: &[(u32, Option<To>)]) -> Far {
@@ -566,7 +575,7 @@ mod tests {
     #[test]
     fn the_last_step_begins_at_what_it_cost_in_dreams_and_her_own_vain_tries_make_it_dearer() {
         let mut all = roads(&[(0, 1, &[], 5000)]);
-        let price = |roads: &Roads, missiles, dreamt| roads.tries_to(&LastSteps::from([((0, None), dreamt)]), &with(missiles))[&0];
+        let price = |roads: &Roads, missiles, dreamt| roads.tries_to(&LastSteps::from([((0, None), LastStep { in_dreams: dreamt, then: 0 })]), &with(missiles))[&0];
         assert_eq!([price(&all, 5, None), price(&all, 5, Some(70)), price(&all, 5, Some(9000))], [5000, 70, 9000]);
         assert_eq!([price(&all, 1, None), price(&all, 1, Some(70))], [10_000, 5070]);
         (0..30).for_each(|_| goes(&mut all, 0, &with(5), []));
