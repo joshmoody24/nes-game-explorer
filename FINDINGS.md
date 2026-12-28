@@ -14999,6 +14999,16 @@ Read: the whole Rust program on main but translate/. **Nothing found that loses 
 - Named in its worst room 23 of 48; today's rule 9 of 64 in Kraid's worst and 0 of 64 among Ridley's killers. The branch's own code got 5 of 14 in its worst room: luck, 25 of 48 there on fresh seeds. A room of W1, where rehearsals got 0, was left out after that was seen.
 - A dead boss whose mark is set back is there again only if she comes INTO the room (55 of 55), not while she stands in it.
 
+## Both bosses killed by one frozen program, nobody helping (Dec 27; seed 4127, one game)
+Metroid from power-on, told the ROM and nothing else, program 909d3a2e, marks written before play. Beside it the night's run (seed 2603), whose program was changed 12 times on the way:
+| first save ever | this run | the night's run |
+|---|---|---|
+| Kraid's lair | 953M frames | 3,711M |
+| Kraid's room | 1,601M | 4,551M |
+| Kraid dead | 2,025M | 12,523M |
+| Ridley dead | 3,536M | 7,202M |
+All four were "early" by the marks (at most half of the night's). At each milestone the share of tries begun from saves of the winning line was higher (Kraid dead 0.100% against 0.033%), and a step of that line took half the tries (4.6 to 4.9 against 10.4 to 11.6). One game on each side: it doesn't tell which change did it, nor rule out luck. No save had both kills by 8,102M.
+
 ## Who gets through a door that takes missiles: those who came in with enough, or whose line had opened it (Dec 27; seven stored games, 22 such ways, 17 from one game; reckoned)
 Tries are noted by what the start held, so the first one through "held none": 17 of 22 look short of missiles that way, 5 of 22 by what she came into the room with. Noting by what she came in with mends that only for a while: lines go through, come back and come in again without any. At red doors, in stays begun after the first arrival:
 | her line in that room | never behind the door | behind it before |
