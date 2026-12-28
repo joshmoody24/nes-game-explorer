@@ -74,6 +74,8 @@ pub(crate) struct Line {
     start: Rc<Origin>,
     /// What the numbers left that were moved on before the start
     won: Vec<Thing>,
+    /// The line as far as the last of these wins, but without it
+    unmoved: Option<Rc<Line>>,
     /// The things, in the order in which it is asked whether they are needed
     held: Vec<Thing>,
     presses: Vec<u16>,
@@ -99,7 +101,7 @@ impl<'a> Lender<'a> {
     pub fn copy(&mut self, start: &Rc<Origin>, room: Point, dice: &mut Dice) -> Option<Line> {
         let mut held = self.things.to_vec();
         dice.shuffle(&mut held); // took finds the last of them needed first
-        let mut line = Line { start: start.clone(), won: Vec::new(), now: self.lent(start, &held), held, presses: Vec::new(), now_at: start.position, room: Some(room) };
+        let mut line = Line { start: start.clone(), won: Vec::new(), unmoved: None, now: self.lent(start, &held), held, presses: Vec::new(), now_at: start.position, room: Some(room) };
         if start.way_in.is_empty() {
             return Some(line);
         }
@@ -108,11 +110,12 @@ impl<'a> Lender<'a> {
         (line.room == Some(room)).then_some(line)
     }
 
-    /// Begun anew where the line won something, all things lent again: what the win itself takes is asked of the win, not of what lies behind it.
-    pub fn after(&self, line: &Line, won: &Won, room: Point) -> Line {
+    /// Begun anew where the line won something with these buttons, all things lent again: what the win itself takes is asked of the win, not of what lies behind it.
+    pub fn after(&self, line: &Line, buttons: &[u16], won: &Won, room: Point) -> Line {
         let start = Rc::new(Origin { state: won.now.clone(), position: won.now_at, way_in: Vec::new() });
-        let (now, now_at, held) = (self.lent(&start, &line.held), start.position, line.held.clone());
-        Line { start, won: [&line.won[..], &won.things].concat(), held, presses: Vec::new(), now, now_at, room: Some(room) }
+        let unmoved = Line { presses: [&line.presses, &buttons[..=won.step]].concat(), ..line.clone() };
+        let (now, now_at, held) = (self.lent(&start, &line.held), won.now_at, line.held.clone());
+        Line { start, won: [&line.won[..], &won.things].concat(), unmoved: Some(Rc::new(unmoved)), held, presses: Vec::new(), now, now_at, room: Some(room) }
     }
 
     /// Whether no line here left one of these yet. They are no news from now on.
@@ -141,7 +144,7 @@ impl<'a> Lender<'a> {
         }
         let Some(marks) = self.player.outlives(marks, &after, &mut Dice::new(&[0])) else { return };
         for room in new {
-            if let Some(took) = self.took(&line, room) {
+            if let Some(took) = self.took(&line, room, &after) {
                 self.ends.push(End { room, took, at: self.tries });
             }
         }
@@ -181,8 +184,13 @@ impl<'a> Lender<'a> {
         marks
     }
 
-    /// The fewest things with which the whole line comes to room; None: not even with all it had, as looking at it cost it her life.
-    fn took(&mut self, line: &Line, room: Point) -> Option<Vec<Thing>> {
+    /// The fewest things with which the whole line comes to room, and of what was won before it began what her memory still shows there, unless she comes without the
+    /// last win; None: not even with all it had, as looking at it cost it her life.
+    fn took(&mut self, line: &Line, room: Point, there: &[u8]) -> Option<Vec<Thing>> {
+        let unmoved = line.unmoved.as_ref().map(|unmoved| Line { presses: [&unmoved.presses[..], &line.presses].concat(), ..(**unmoved).clone() });
+        if let Some(unmoved) = unmoved.filter(|unmoved| self.comes(unmoved, &unmoved.held, room)) {
+            return self.took(&unmoved, room, there);
+        }
         if !self.comes(line, &line.held, room) {
             return None;
         }
@@ -199,7 +207,7 @@ impl<'a> Lender<'a> {
                 self.comes(line, &less, room)
             }) as u8;
         }
-        took.extend(&line.won);
+        took.extend(line.won.iter().filter(|won| there[won.byte] & won.bits != 0));
         Some(took)
     }
 

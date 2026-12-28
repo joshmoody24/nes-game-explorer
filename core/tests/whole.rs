@@ -271,6 +271,16 @@ fn a_room_behind_two_doors_she_cannot_open_takes_both_doors_open() {
     assert!(OPEN.iter().all(|&byte| took.contains(&Thing { byte, bits: 1, least: 1 })), "{took:?}");
 }
 
+/// The way there is open from the start, but tries from where a door went find it too.
+#[test]
+fn a_room_that_is_open_anyway_takes_no_door() {
+    let dreams = asked_there("TINY_TWO_DOORS_ROM", 5, 6, |memory| memory[795] != 0, &[(775, 12)], &[], 12);
+    let took: Vec<_> = dreams.iter().flat_map(|dream| &dream.ends).filter(|end| end.room == [2, 1]).map(|end| &end.took).collect();
+    println!("{took:?}");
+    let took_a_door = took.iter().filter(|took| !took.is_empty()).count();
+    assert!(took.len() >= 12 && took_a_door <= 2, "{took_a_door} of {}, where 1 of 39 did when this was written and 5 of 38 when nobody asked", took.len());
+}
+
 #[test]
 fn dreams_tell_that_a_door_takes_shots_and_no_kill() {
     let (kill, ammo) = (Thing { byte: 778, bits: 1, least: 1 }, Thing { byte: 775, bits: 255, least: 12 });

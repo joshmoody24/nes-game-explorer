@@ -231,7 +231,7 @@ pub fn ask(console: &mut Console, rules: &Rules, learned: Learned, asked: &Asked
         let mut watched = Watched::new(asked.room, &line);
         lender.follow(line.clone(), buttons.clone(), |console, camera, now| watched.see(console, rules, camera, now));
         if let Some(won) = moves.ask(&mut lender.player, &watched, &buttons, learned.things, &mut dice).filter(|won| lender.is_news(&won.things)) {
-            to_try.extend(vec![Some(lender.after(&line, &won, asked.room)); TRIES]);
+            to_try.extend(vec![Some(lender.after(&line, &buttons, &won, asked.room)); TRIES]);
         }
     }
     let Lender { player, tries, ends, .. } = lender;
@@ -256,6 +256,7 @@ struct Moment {
 
 /// A step that won something once a number was moved on before it.
 pub(crate) struct Won {
+    pub step: usize,
     /// The bits that this left; of a number with a name those that it is known to leave, for goals know nothing of others
     pub things: Vec<Thing>,
     /// What the step made of it
@@ -339,7 +340,7 @@ impl Moves {
             self.names.entry(way).or_insert_with(|| found.marks.clone());
             self.found.entry(way).and_modify(|before| before.marks.extend(without(&found.marks, &before.marks))).or_insert(found);
             if !things.is_empty() {
-                return Some(Won { things, now, now_at: watched.moments[step + 1].position });
+                return Some(Won { step, things, now, now_at: watched.moments[step + 1].position });
             }
         }
         None
