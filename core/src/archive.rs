@@ -230,7 +230,7 @@ impl Archive {
         }
         let first = spot.first;
         let Some(retired) = self.join(id, &save) else {
-            self.lay_down(id, Save { tries: 0, stayed: 0, found: 0, ground: first, ..save });
+            self.lay_down(id, Save { tries: 0, found: 0, ground: first, ..save });
             return false;
         };
         // The place's tries go on being counted, but with new items its old ground is worth trying anew.
@@ -486,6 +486,8 @@ mod tests {
         (0..7).for_each(|_| archive.tried(Id(1), None, 0, true));
         archive.offer(Id(2), Save { stayed: 1, ..at(1, [1, 0, 0, 0, 9]) });
         assert_eq!(archive.saves().map(|(id, save)| (id.0, save.tries, save.stayed)).collect::<Vec<_>>(), [(2, 7, 1)]);
+        assert!(!archive.offer(Id(3), Save { stayed: 1, ..at(1, [0, 0, 0, 0, 10]) }));
+        assert_eq!(archive.find(Id(3)).map(|save| save.stayed), Some(1), "who sleeps at once keeps what is known of her");
     }
 
     #[test]
