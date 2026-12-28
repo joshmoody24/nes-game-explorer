@@ -370,15 +370,17 @@ mod tests {
 
     const SOLID: u8 = b'#';
     const BLANK: u8 = b' ';
+    const BEFORE_SOLID: u8 = SOLID - 1; // blank too
 
-    /// Whether the first sprite hits the background in a frame whose picture is switched on 1285 x late cycles after the last one's end. Its first line comes
-    /// after 2273, each takes 114. It begins at $23FF, the last sign of the first table's last row, so that row goes on in the second table.
-    fn is_hit(console: &mut Console, start: &[u8], late: u8, sprite: [u8; 4], tables: [u8; 2]) -> bool {
+    /// Whether the first sprite hits the background in a frame whose picture is switched on so many cycles after the last one's end. Its first line comes after
+    /// 2273, each takes 114. It begins at $23FF, the last sign of the first table's last row, so that row goes on in the second table.
+    fn is_hit(console: &mut Console, start: &[u8], late: u16, sprite: [u8; 4], tables: [u8; 2]) -> bool {
+        let [fives, times] = [late % 1280 / 5, late / 1280].map(|count| count as u8 + 1);
         #[rustfmt::skip]
         let program = [
             0x2C, 0x02, 0x20, 0x10, 0xFB, // until the picture ends
             0xA9, 0x23, 0x8D, 0x06, 0x20, 0xA9, 0xFF, 0x8D, 0x06, 0x20, // where the next begins
-            0xA0, late, 0xA2, 0x00, 0xCA, 0xD0, 0xFD, 0x88, 0xD0, 0xF8, // wait
+            0xA0, times, 0xA2, fives, 0xCA, 0xD0, 0xFD, 0x88, 0xD0, 0xFA, // wait
             0xA9, 0x18, 0x8D, 0x01, 0x20, // switch it on
             0xAD, 0x02, 0x20, 0xA8, 0x29, 0x40, 0x05, 0xF0, 0x85, 0xF0, 0x98, 0x10, 0xF3, // note a hit in $F0 until it ends
             0xA9, 0x00, 0x8D, 0x01, 0x20, 0x4C, 0x30, 0x03,
@@ -398,15 +400,16 @@ mod tests {
     }
 
     #[test]
-    fn a_sprite_above_the_first_line_shown_isnt_hit() {
+    fn a_sprite_is_hit_only_by_its_own_lines() {
         let mut console = tiny().1;
         console.hold(0, 300);
         let start = console.now().unwrap();
         for turned in [0x00, 0x40, 0x80, 0xC0] {
-            let sprite = [5, SOLID, turned, 100];
-            assert!(is_hit(&mut console, &start, 1, sprite, [SOLID; 2]), "shown whole, turned {turned:#x}");
-            for late in 4..20 {
-                assert!(!is_hit(&mut console, &start, late, sprite, [SOLID; 2]), "{late}, turned {turned:#x}");
+            let [seen, empty] = [SOLID, BEFORE_SOLID].map(|sign| [5, sign, turned, 100]);
+            assert!(is_hit(&mut console, &start, 1000, seen, [SOLID; 2]), "turned {turned:#x}");
+            for late in (1000..10_000).step_by(100) {
+                assert!(!is_hit(&mut console, &start, late, empty, [SOLID; 2]), "an empty one, {late}, turned {turned:#x}");
+                assert!(late < 4000 || !is_hit(&mut console, &start, late, seen, [SOLID; 2]), "one that ended, {late}, turned {turned:#x}");
             }
         }
     }
@@ -418,7 +421,7 @@ mod tests {
         let start = console.now().unwrap();
         let on_the_first_lines = [0, SOLID, 0, 100];
         for (tables, hit) in [([BLANK, SOLID], true), ([SOLID, BLANK], false)] {
-            assert_eq!(is_hit(&mut console, &start, 1, on_the_first_lines, tables), hit, "{tables:?}");
+            assert_eq!(is_hit(&mut console, &start, 1000, on_the_first_lines, tables), hit, "{tables:?}");
         }
     }
 
