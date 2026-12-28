@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use crate::archive::Archive;
-use crate::choice::{cumulative, rarely_tried, turns_at};
+use crate::choice::{cumulative, turns_at, worth};
 use crate::dice::Dice;
 use crate::goals::Goer;
 use crate::lines::Id;
@@ -59,12 +59,11 @@ impl Front {
 
     /// Twice as dear a spot, half as often; and whoever is on it shares its turns: many saves on one are no more likely to come through. None: all are gone.
     pub fn pick(&mut self, archive: &Archive, dice: &mut Dice) -> Option<Goer> {
-        let tries = |goer: &Goer| archive.find(goer.id).map(|save| save.tries);
         while !self.is_empty() {
             let turns: Vec<u64> = cumulative(self.spots.values().map(|spot| turns_at(spot.price.after(spot.picked))).collect()).collect();
             let (&place, Spot { picked, goers, .. }) = self.spots.iter_mut().nth(dice.drawn(&turns))?;
-            goers.retain(|goer| tries(goer).is_some());
-            let turns: Vec<u64> = cumulative(goers.iter().filter_map(tries).map(rarely_tried).collect()).collect();
+            goers.retain(|goer| archive.find(goer.id).is_some());
+            let turns: Vec<u64> = cumulative(goers.iter().filter_map(|goer| archive.find(goer.id)).map(worth).collect()).collect();
             if !goers.is_empty() {
                 *picked += 1;
                 return Some(goers[dice.drawn(&turns)]);
@@ -105,7 +104,7 @@ mod tests {
     use crate::keep::Visit;
 
     fn goer(id: u64, room: i64, price: u64) -> Goer {
-        Goer { id: Id(id), place: spot(room, id as i64), price: price.into(), tries: 0 }
+        Goer { id: Id(id), place: spot(room, id as i64), price: price.into(), worth: 1 }
     }
 
     fn spot(room: i64, cell: i64) -> Place {
@@ -144,7 +143,7 @@ mod tests {
         let (mut archive, mut dice) = (Archive::new(9), Dice::new(&[1]));
         let item = |byte| Entry { byte, mask: 1, kind: Kind::Item };
         archive.rehoard(Hoard(vec![item(0), item(1)]), Vec::new());
-        let of = |id, cell, held: [u8; 2]| Save { place: spot(0, cell), visit: Visit { held: held.to_vec(), length: 1 }, parent: Id(0), position: [0, 0], look: 0, style: Vec::new(), at: 0, tries: 0, found: 0, ground: Id(id), before: None, came_in: None, state: Default::default() };
+        let of = |id, cell, held: [u8; 2]| Save { place: spot(0, cell), visit: Visit { held: held.to_vec(), length: 1 }, parent: Id(0), position: [0, 0], look: 0, style: Vec::new(), at: 0, tries: 0, stayed: 0, found: 0, ground: Id(id), before: None, came_in: None, state: Default::default() };
         let saves = [of(1, 1, [1, 0]), of(2, 1, [0, 1]), of(3, 2, [0, 0]), of(4, 3, [0, 0])];
         let goers: Vec<Goer> = (1..).map(Id).zip(&saves).map(|(id, save)| Goer::of(id, save, (1 << 30).into())).collect();
         (1..).map(Id).zip(saves).for_each(|(id, save)| assert!(archive.offer(id, save)));
@@ -154,10 +153,12 @@ mod tests {
             goers.iter().map(|goer| (picked.iter().filter(|id| **id == goer.id).count() + 500) / 1000).collect::<Vec<_>>()
         };
         assert_eq!(turns(&mut front, &archive), [2, 2, 3, 3], "each of two on one spot has half of its turns");
-        (0..8).for_each(|_| archive.tried(Id(1), None, 1));
+        (0..8).for_each(|_| archive.tried(Id(1), None, 1, false));
         assert_eq!(turns(&mut front, &archive), [1, 2, 3, 3], "who was rarely tried by now more");
         front.add(Goer { price: (1 << 31).into(), ..goers[3] });
         assert_eq!(turns(&mut front, &archive), [1, 3, 4, 2], "twice as dear, half as often");
+        (0..8).for_each(|_| archive.tried(Id(1), None, 1, true));
+        assert_eq!(turns(&mut front, &archive)[0], 0, "whose tries never leave her spot hardly any");
     }
 
     #[test]
@@ -174,7 +175,7 @@ mod tests {
     #[test]
     fn a_spot_drawn_often_grows_dear_at_once() {
         let mut archive = Archive::new(9);
-        let save = |cell| Save { place: spot(0, cell), visit: Visit { held: Vec::new(), length: 1 }, parent: Id(0), position: [0, 0], look: 0, style: Vec::new(), at: 0, tries: 0, found: 0, ground: Id(cell as u64), before: None, came_in: None, state: Default::default() };
+        let save = |cell| Save { place: spot(0, cell), visit: Visit { held: Vec::new(), length: 1 }, parent: Id(0), position: [0, 0], look: 0, style: Vec::new(), at: 0, tries: 0, stayed: 0, found: 0, ground: Id(cell as u64), before: None, came_in: None, state: Default::default() };
         let mut add = |front: &mut Front, id: u64| {
             assert!(archive.offer(Id(id), save(id as i64)));
             front.add(Goer::of(Id(id), &save(id as i64), 1.into()));

@@ -13,7 +13,7 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
 use crate::archive::Save;
-use crate::choice::Choice;
+use crate::choice::{cumulative, Choice};
 use crate::console::Console;
 use crate::counts::{candidates, Held, Hoard, Kind};
 use crate::diary::{self, Diary, Entry, Made};
@@ -264,7 +264,7 @@ impl Round {
 
     /// Whether the archive wants a save is asked before the work of packing, and again when nobody else can add.
     fn take(&self, player: &mut Player, Chosen { id, save: from, aim }: Chosen, start: &Start, segment: Segment) -> Result<()> {
-        let Segment { finds, frames, style, way, acquired, in_play, came, won, presses } = segment;
+        let Segment { finds, frames, style, way, acquired, in_play, came, won, stay, presses } = segment;
         let mut wanted: Vec<(Place, Find<Vec<u8>>)> = {
             let archive = &self.run.read().expect("a thread died").world.archive;
             let finds = finds.into_iter().flat_map(|(place, finds)| finds.into_iter().map(move |find| (place, find)));
@@ -275,11 +275,12 @@ impl Round {
         let mut memories = Memories { before: if wanted.is_empty() { Vec::new() } else { player.console.whole_memory(&start.state) }, now: Vec::new() };
         let packed = wanted.into_iter().map(|(place, find)| {
             let now = player.console.whole_memory(&find.state);
-            Ok((Save::new(id, place, find.with(|state| player.packer.pack(&state))?, style.clone()), now))
+            let stayed = stay.holds(place, find.length).into();
+            Ok((Save { stayed, ..Save::new(id, place, find.with(|state| player.packer.pack(&state))?, style.clone()) }, now))
         }).collect::<Result<Vec<_>>>()?;
         let mut run = self.run.write().expect("a thread died");
         // Before its saves: one that replaces the start takes over the start's tries, this one among them.
-        run.world.tried(Tried { start: id, spot: from.place.cell(), before: from.before, held: from.visit.held.clone(), for_a_goal: aim.is_some(), frames, acquired, in_play, came: came.clone(), won });
+        run.world.tried(Tried { start: id, spot: from.place.cell(), before: from.before, held: from.visit.held.clone(), for_a_goal: aim.is_some(), frames, stayed: stay.holds(from.place, start.length), acquired, in_play, came: came.clone(), won });
         let mut saves = Vec::new();
         for (save, now) in packed {
             if run.world.archive.wants(&save.place, &save.visit) {
@@ -440,6 +441,13 @@ fn by_room(world: &World, dice: &mut Dice) -> BTreeMap<Point, Vec<Id>> {
     rooms
 }
 
+/// Where the tries of an asking begin. Every other one by the door: what they have killed is there again only for who comes in.
+fn beginnings(world: &World, saves: &[Id], dice: &mut Dice) -> Result<Vec<Beginning>> {
+    let turns: Vec<u64> = cumulative(saves.iter().map(|&id| Ok(world.save(id)?.left_of(1 << 20))).collect::<Result<_>>()?).collect();
+    let begins = |(k, &id): (usize, &Id)| if k % 2 == 1 { world.comes_in(id) } else { world.stands(saves[dice.drawn(&turns)]) };
+    saves.iter().cycle().take(dreams::TRIES).enumerate().map(begins).collect()
+}
+
 /// Asks as many rooms as play has paid for.
 fn dream(pool: &Pool, rules: &Arc<Rules>, goals: bool, run: &Arc<RwLock<Run>>, dice: &mut Dice) -> Result<()> {
     let (tasks, lasting, things, stood_in) = {
@@ -448,9 +456,7 @@ fn dream(pool: &Pool, rules: &Arc<Rules>, goals: bool, run: &Arc<RwLock<Run>>, d
         let rooms: Vec<Point> = saves.keys().copied().collect();
         let asked = goals::to_ask(world, &rooms, (to_dream(world) / AN_ASKING) as usize);
         let tasks: Vec<(Point, Vec<Beginning>, Leaves, i64)> = asked.into_iter().map(|room| {
-            // Every other one by the door: what they have killed is there again only for who comes in
-            let origins = saves[&room].iter().take(dreams::TRIES).enumerate().map(|(k, &id)| if k % 2 == 1 { world.comes_in(id) } else { world.stands(id) }).collect::<Result<_>>()?;
-            Ok((room, origins, names.get(&room).cloned().unwrap_or_default(), dice.throw() as i64))
+            Ok((room, beginnings(world, &saves[&room], dice)?, names.get(&room).cloned().unwrap_or_default(), dice.throw() as i64))
         }).collect::<Result<_>>()?;
         let stood_in: FxHashSet<Point> = rooms.into_iter().chain(world.rooms.keys().copied()).collect();
         (tasks, world.pickups.lasting(&world.tally), goals::to_lend(world), stood_in)
@@ -476,6 +482,7 @@ fn dream(pool: &Pool, rules: &Arc<Rules>, goals: bool, run: &Arc<RwLock<Run>>, d
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::archive::Entrance;
 
     #[test]
     fn two_frames_played_pay_for_one_dreamt() {
@@ -485,5 +492,25 @@ mod tests {
             to_dream(&world)
         };
         assert_eq!([left(300, 0), left(300, 100), left(300, 150), left(300, 200)], [150, 50, 0, 0]);
+    }
+
+    #[test]
+    fn dreams_stand_where_her_buttons_do_something_and_come_in_by_any_door() {
+        let mut world = World::new(vec![0; 4], &[], 100);
+        for (k, tries_that_stayed) in (0..).zip([0, 0, 999, 999, 999, 999]) {
+            let place = Place::Scroll { room: [0, 0], cell: [k, 0], health: None };
+            let find = Find { held: Vec::new(), length: 1, position: [k, 0], before: None, look: 0, state: Packed::default() };
+            world.begin(Vec::new(), Save::new(Id(0), place, find, Vec::new()), &[0; 4]);
+            (0..tries_that_stayed).for_each(|_| world.archive.tried(Id(k as u64 + 1), None, 0, true));
+            let door = Entrance { by: Id(k as u64 + 1), position: [10 + k, 0], state: Packed::default() };
+            world.archive.all_mut().last().unwrap().1.came_in = Some(door);
+        }
+        let mut dice = Dice::new(&[1]);
+        let mut begun = |ids: &[u64]| -> Vec<i64> { beginnings(&world, &ids.iter().map(|&id| Id(id)).collect::<Vec<_>>(), &mut dice).unwrap().iter().map(|begins| begins.position[0]).collect() };
+        let all = begun(&[1, 2, 3, 4, 5, 6]);
+        assert_eq!(all.len(), dreams::TRIES);
+        assert!(all.iter().step_by(2).all(|&at| at <= 1) && [0, 1].iter().all(|at| all.contains(at)), "{all:?}");
+        assert!(all.iter().skip(1).step_by(2).all(|at| [11, 13, 15].contains(at)), "{all:?}");
+        assert_eq!(begun(&[4])[..3], [3, 13, 3], "if there is nobody else she dreams as well");
     }
 }

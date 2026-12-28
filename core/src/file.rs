@@ -229,7 +229,7 @@ mod tests {
         world.judged(evidence, Some((hoard, Vec::new())));
         let first = save(Id(0), 1, 9, vec![0, 0]);
         world.begin(vec![1, 2], first.clone(), &[0, 0, 9, 0]);
-        world.tried(Tried { start: Id(1), spot: Some([3, 4]), before: None, held: vec![0, 0], for_a_goal: true, frames: 27, acquired: vec![(0, 1)], in_play: vec![1], came: vec![[1, 0], [0, 0]], won: vec![1, 2] });
+        world.tried(Tried { start: Id(1), spot: Some([3, 4]), before: None, held: vec![0, 0], for_a_goal: true, frames: 27, stayed: true, acquired: vec![(0, 1)], in_play: vec![1], came: vec![[1, 0], [0, 0]], won: vec![1, 2] });
         let inside = save(Id(1), 0, 8, vec![1, 2]);
         world.found(&first, vec![3], inside.clone(), &Memories { before: vec![0, 0, 9, 0], now: vec![1, 2, 8, 0] });
         world.found(&inside, vec![4], save(Id(2), 0, 7, vec![1, 0]), &Memories { before: vec![1, 2, 8, 0], now: vec![1, 0, 7, 0] });
@@ -246,7 +246,7 @@ mod tests {
         assert!(world.archive.len() == 3 && !world.archive.hoard.0.is_empty() && !world.gained.is_empty() && !world.bosses.is_empty());
         let mut sum = rustc_hash::FxHasher::default();
         std::hash::Hasher::write(&mut sum, &rmp_serde::to_vec_named(&(began, world)).unwrap());
-        assert_eq!(std::hash::Hasher::finish(&sum) as u32, 3326172581, "what a file holds changed: see what FORMAT says, and then put this number here");
+        assert_eq!(std::hash::Hasher::finish(&sum) as u32, 3486061592, "what a file holds changed: see what FORMAT says, and then put this number here");
     }
 
     #[test]
@@ -287,6 +287,20 @@ mod tests {
         assert_eq!(Stored::read(&path).unwrap().world.roads, world.roads);
         let beside: Vec<_> = std::fs::read_dir(folder.path()).unwrap().map(|entry| entry.unwrap().path()).filter(|entry| *entry != path).collect();
         assert_eq!(beside.iter().map(|path| std::fs::read(path).unwrap()).collect::<Vec<_>>(), [bytes], "the program that began it can go on with it");
+    }
+
+    #[test]
+    fn a_save_of_a_file_that_does_not_tell_how_many_tries_stayed_has_all_her_turns() {
+        let (began, world) = stored();
+        assert!(world.archive.saves().any(|(_, save)| save.stayed > 0));
+        let mut bytes = rmp_serde::to_vec_named(&Writing { began: &began, world: &world, sums: Vec::new() }).unwrap();
+        while let Some(at) = bytes.windows(6).position(|name| name == b"stayed") {
+            bytes[at..at + 6].copy_from_slice(b"untold");
+        }
+        let file = tempfile::NamedTempFile::new().unwrap();
+        std::fs::write(file.path(), [&FORMAT.to_le_bytes()[..], &zstd::encode_all(&bytes[..], LEVEL).unwrap()].concat()).unwrap();
+        let archive = Stored::read(file.path()).unwrap().world.archive;
+        assert!(archive.len() == world.archive.len() && archive.saves().all(|(id, save)| save.stayed == 0 && save.tries == world.archive.get(id).unwrap().tries));
     }
 
     #[test]

@@ -20,7 +20,7 @@ fn hoard(kinds: &[usize]) -> Hoard {
 fn save(place: i64, held: &[u8], length: u64, parent: Id) -> Save {
     let place = Place::Scroll { room: [place / 2, 0], cell: [place, 0], health: None };
     let visit = Visit { held: held.to_vec(), length };
-    Save { place, visit, parent, position: [0, 0], look: length as i64 % 3, style: Vec::new(), at: 0, tries: 0, found: 0, ground: Id(0), before: None, came_in: None, state: Packed::default() }
+    Save { place, visit, parent, position: [0, 0], look: length as i64 % 3, style: Vec::new(), at: 0, tries: 0, stayed: 0, found: 0, ground: Id(0), before: None, came_in: None, state: Packed::default() }
 }
 
 type Offer = (i64, Vec<u8>, u64, bool);
@@ -36,7 +36,7 @@ fn filled(kinds: &[usize], offers: &[Offer], budget: usize) -> Archive {
         let id = Id(k as u64 + 1);
         archive.offer(id, save(*place, held, *length, Id(k as u64 / 2)));
         if *tried {
-            archive.tried(id, Some([0, 0]), 100);
+            archive.tried(id, Some([0, 0]), 100, false);
         }
         archive.trim(&[], id);
     }
@@ -140,13 +140,13 @@ fn a_start_whose_finds_are_still_to_come_isnt_given_up_and_its_room_counts_after
     let mut archive = Archive::new(1);
     archive.rehoard(hoard(&[]), Vec::new());
     (1..=3).for_each(|k| assert!(archive.offer(Id(k), save(k as i64, &[], 3, Id(0)))));
-    (0..9).for_each(|_| archive.tried(Id(2), Some([0, 0]), 10));
+    (0..9).for_each(|_| archive.tried(Id(2), Some([0, 0]), 10, false));
     archive.trim(&[], Id(2));
     assert!(archive.get(Id(2)).is_some());
     assert!(archive.offer(Id(4), save(4, &[], 3, Id(2))));
     archive.trim(&[], Id(0));
     assert!(archive.get(Id(2)).is_none());
-    archive.tried(Id(2), Some([0, 0]), 10);
+    archive.tried(Id(2), Some([0, 0]), 10, false);
     assert_eq!(archive.played[&[0, 0]], 100);
 }
 
@@ -156,7 +156,7 @@ fn a_new_item_makes_old_ground_young_and_tries_start_anew() {
     archive.rehoard(hoard(&[0, 3]), Vec::new());
     archive.offer(Id(1), save(0, &[0, 5], 3, Id(0)));
     archive.offer(Id(2), save(1, &[0, 5], 3, Id(0)));
-    (0..9).for_each(|_| archive.tried(Id(1), Some([0, 0]), 10));
+    (0..9).for_each(|_| archive.tried(Id(1), Some([0, 0]), 10, false));
     archive.offer(Id(3), save(0, &[0, 7], 3, Id(1)));
     let better = archive.get(Id(3)).unwrap();
     assert_eq!((better.tries, better.ground), (9, Id(1)));

@@ -555,6 +555,61 @@ fn a_try_tells_every_room_it_came_to_and_all_it_won() {
 }
 
 #[test]
+fn a_try_knows_from_where_on_it_was_on_no_other_spot() {
+    let path = new_run("stayed");
+    let world = go_on(&path, &game(), &limits(1_500_000, 1)).unwrap();
+    let began = Stored::read(&path).unwrap().began;
+    let (rules, mut console, mut packer) = (Settings::of(&began).unwrap().rules, game().console().unwrap(), Packer::new(&began.first).unwrap());
+    let (mut experience, mut dice) = (Experience::new(&console), Dice::new(&[1]));
+    let mut said = [[0; 2]; 2]; // of starts and finds, how many left their spot and how many stayed
+    for (_, save) in world.archive.saves() {
+        let from = From { place: save.place, position: save.position, before: save.before, style: None, length: save.visit.length, state: packer.unpack(&save.state).unwrap() };
+        let segment = explore(&mut console, &rules, &mut experience, &Listed { hoard: world.archive.hoard.clone(), bosses: world.bosses.clone() }, &from, &mut dice).unwrap();
+        if segment.presses.iter().any(|&press| usize::from(press) == rules.presses.len() - 1) {
+            continue; // START may have led to where nobody knows her spot
+        }
+        console.load(&from.state).unwrap();
+        let mut camera = Camera::new(&rules.whereabouts, &console, &from.state, from.position);
+        let spots: Vec<Option<Place>> = segment.presses.iter().map(|&press| {
+            console.hold(rules.presses[usize::from(press)], FRAMES_PER_STEP);
+            let now = console.now().unwrap();
+            camera.step(&console, &now);
+            camera.sure().then(|| rules.whereabouts.place(camera.position, camera.scroll, &console.whole_memory(&now), &[]))
+        }).collect();
+        let finds = segment.finds.iter().filter(|(place, _)| place.room().is_some()).flat_map(|(place, finds)| finds.iter().map(|find| (1, *place, find.length)));
+        for (whose, place, length) in [(0, from.place, from.length)].into_iter().chain(finds) {
+            let stayed = spots[(length - from.length) as usize..].iter().flatten().all(|spot| *spot == place.without_health());
+            assert_eq!(segment.stay.holds(place, length), stayed);
+            said[whose][usize::from(stayed)] += 1;
+        }
+    }
+    assert!(said.iter().flatten().all(|&times| times > 9), "{said:?}");
+    std::fs::remove_file(path).unwrap();
+}
+
+/// Metroid's picture after a game over looked like a new place, and one save of it was tried 2,697 times.
+#[test]
+fn a_save_whose_buttons_do_nothing_any_more_has_few_turns() {
+    let folder = tempfile::tempdir().unwrap();
+    let [path, both] = ["run", "starts"].map(|name| folder.path().join(name));
+    let mut console = game().console().unwrap();
+    let playing = enter(&mut console).unwrap();
+    console.load(&poked(&console, &playing, &[(ENERGY, 0)])).unwrap();
+    console.hold(0, 60 * FRAMES_PER_STEP);
+    let over = console.now().unwrap();
+    let start = |state: &Vec<u8>| Start { name: String::new(), state: state.clone(), position: None, held: Vec::new(), length: 1 };
+    starts::write(&both, None, &[start(&over), start(&playing)]).unwrap();
+    begin(&path, &settings(), &game(), Some(&both)).unwrap();
+    let world = go_on(&path, &game(), &Limits { saves: Some(10_000), ..limits(400_000, 1) }).unwrap(); // room for all
+    let lost = world.archive.find(Id(1)).unwrap();
+    assert!(lost.tries > 1 && lost.stayed == lost.tries, "{} of {} stayed", lost.stayed, lost.tries);
+    assert!(lost.tries * 100 < world.tries, "{} of {}", lost.tries, world.tries);
+    let new: Vec<&Save> = world.archive.saves().map(|(_, save)| save).filter(|save| save.tries == 0).collect();
+    let stayed = new.iter().filter(|save| save.stayed == 1).count();
+    assert!(new.iter().all(|save| save.stayed <= 1) && stayed > 0 && stayed < new.len(), "the rest of the try that found her: {stayed} of {}", new.len());
+}
+
+#[test]
 fn a_room_where_she_lost_can_still_be_where_the_game_ends() {
     let mut console = game().console().unwrap();
     let told: Settings = serde_json::from_str(&settings()).unwrap();

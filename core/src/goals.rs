@@ -8,6 +8,7 @@ use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 
 use crate::archive::Save;
+use crate::choice::worth;
 use crate::counts::{level, Entry, Held, Hoard, Kind};
 use crate::dreams::{in_doubt, least_dreamt, Dream, Win};
 use crate::lend::{self, Thing};
@@ -350,19 +351,19 @@ pub struct Aim {
     pub beyond: u64,
 }
 
-/// A save that goes, and how often it was tried when that was found.
+/// A save that goes, and what a turn from her was worth when that was found.
 #[derive(Clone, Copy)]
 pub struct Goer {
     pub id: Id,
     /// Without a boss's health
     pub place: Place,
     pub price: Price,
-    pub tries: u64,
+    pub worth: u64,
 }
 
 impl Goer {
     pub fn of(id: Id, save: &Save, price: Price) -> Self {
-        Goer { id, place: save.place.without_health(), price, tries: save.tries }
+        Goer { id, place: save.place.without_health(), price, worth: worth(save) }
     }
 }
 
@@ -462,7 +463,7 @@ mod tests {
         for (id, memory) in (1..).zip(saves) {
             let place = Place::Scroll { room: START, cell: [id as i64, 0], health: None };
             let visit = Visit { held: world.archive.hoard.held(memory), length: 1 };
-            world.archive.offer(Id(id), Save { place, visit, parent: Id(0), position: [0, 0], look: 0, style: Vec::new(), at: 0, tries: 0, found: 0, ground: Id(id), before: None, came_in: None, state: Packed::default() });
+            world.archive.offer(Id(id), Save { place, visit, parent: Id(0), position: [0, 0], look: 0, style: Vec::new(), at: 0, tries: 0, stayed: 0, found: 0, ground: Id(id), before: None, came_in: None, state: Packed::default() });
         }
         world
     }
@@ -871,7 +872,7 @@ mod tests {
     #[test]
     fn every_ring_has_equal_turns() {
         let of = |saves: &[(u64, u64)]| {
-            let goer = |beyond| Goer { id: Id(1), place: Place::Scroll { room: START, cell: [0, 0], health: None }, price: Price::from(9 + beyond), tries: 0 };
+            let goer = |beyond| Goer { id: Id(1), place: Place::Scroll { room: START, cell: [0, 0], health: None }, price: Price::from(9 + beyond), worth: 1 };
             turns(saves.iter().map(|&(beyond, weight)| (goer(beyond), weight)).collect()).into_iter().map(|(_, turns)| turns as f64 / (1u64 << 40) as f64).collect::<Vec<_>>()
         };
         let is = |turns: Vec<f64>, right: &[f64]| turns.len() == right.len() && turns.iter().zip(right).all(|(turns, right)| (turns - right).abs() < 1e-6);
