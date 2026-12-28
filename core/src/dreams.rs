@@ -17,7 +17,7 @@ use crate::console::Console;
 use crate::dice::Dice;
 use crate::lend::{self, End, Lender, Line, Thing};
 use crate::listening::probe;
-use crate::place::{Camera, Point};
+use crate::place::{Camera, Point, Whereabouts};
 use crate::play::{Rules, FRAMES_PER_STEP};
 
 pub const TRIES: usize = 16; // of an asking, and again from each win: few, so that each room soon has its first. What they begin is asked to its end
@@ -270,8 +270,20 @@ impl Watched {
     }
 
     pub fn see(&mut self, console: &Console, rules: &Rules, camera: &Camera, now: &[u8]) {
-        let place = rules.whereabouts.place(camera.position, camera.scroll, &console.whole_memory(now), &[]);
-        self.moments.push(Moment { state: now.to_vec(), position: camera.position, here: camera.sure() && place.room() == Some(self.room) });
+        self.moments.push(self.moment(console, &rules.whereabouts, camera, now));
+    }
+
+    fn moment(&self, console: &Console, whereabouts: &Whereabouts, camera: &Camera, now: &[u8]) -> Moment {
+        let place = whereabouts.place(camera.position, camera.scroll, &console.whole_memory(now), &[]);
+        Moment { state: now.to_vec(), position: camera.position, here: camera.sure() && place.room() == Some(self.room) }
+    }
+
+    /// The step once a number was moved on before it. The picture may not have scrolled as far as in the try: by the try's position she would be a room off.
+    fn moved_on(&self, console: &Console, whereabouts: &Whereabouts, step: usize, now: &[u8]) -> Moment {
+        let before = &self.moments[step];
+        let mut camera = Camera::new(whereabouts, console, &before.state, before.position);
+        camera.step(console, now);
+        self.moment(console, whereabouts, &camera, now)
     }
 
     /// Of each byte the steps that moved it up, and those that moved it down. Not while another room comes in: that moves everything.
@@ -339,8 +351,9 @@ impl Moves {
             let things: Vec<Thing> = found.marks.iter().filter(of_the_name).flat_map(lend::things).collect();
             self.names.entry(way).or_insert_with(|| found.marks.clone());
             self.found.entry(way).and_modify(|before| before.marks.extend(without(&found.marks, &before.marks))).or_insert(found);
-            if !things.is_empty() {
-                return Some(Won { step, things, now, now_at: watched.moments[step + 1].position });
+            let now = watched.moved_on(player.console, &player.rules.whereabouts, step, &now);
+            if !things.is_empty() && now.here {
+                return Some(Won { step, things, now: now.state, now_at: now.position });
             }
         }
         None
@@ -689,6 +702,7 @@ pub fn furthest<Id: Copy + Eq + Hash, Won: Fn(Id) -> bool>(bosses: &[Boss], save
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::console::{START, UP};
 
     fn bosses(dreams: &[Dream]) -> Vec<Boss> {
         super::bosses(dreams, |_| false)
@@ -715,6 +729,24 @@ mod tests {
     fn levels(dreams: &[Dream], flags: &[u8]) -> Vec<Option<Level>> {
         let bosses = bosses(dreams);
         flags.iter().map(|&flag| level(&bosses, HERE, &[0, 0, 0, 0, 0, 0, 0, 3, 4, flag])).collect()
+    }
+
+    /// Up from tiny/'s first room, whose picture scrolls 16 px in each of these steps.
+    #[test]
+    fn who_goes_on_from_a_number_stands_where_its_picture_is_and_not_in_another_room_or_where_it_jumped() {
+        let [core, rom] = ["QUICKNES_CORE", "TINY_ROM"].map(|name| std::env::var_os(name).expect("run in the flake's shell"));
+        let mut console = Console::open(core.as_ref(), rom.as_ref(), None).unwrap();
+        let whereabouts = serde_json::from_str(r#"{"cut": 64, "settle_steps": 4, "player": {"bytes": [771, 772], "scrolled": [true, false]}, "cell": 16}"#).unwrap();
+        for (buttons, frames) in [(0, 90), (START, 5), (0, 20), (UP, 70)] {
+            console.hold(buttons, frames);
+        }
+        let states: Vec<Vec<u8>> = (0..12).map(|_| { console.hold(0, 4); console.now().unwrap() }).collect();
+        let moment = |state: &Vec<u8>, position| Moment { state: state.clone(), position, here: true };
+        let from = |room| Watched { room, moments: vec![moment(&states[0], [0, 100]), moment(&states[2], [0, 68])] };
+        let held_up = |room| from(room).moved_on(&console, &whereabouts, 0, &states[1]);
+        assert_eq!((held_up([0, 0]).position, held_up([0, 0]).here, held_up([0, -1]).here), ([0, 84], true, false));
+        assert!(held_up([0, 0]).state == states[1]);
+        assert!([[0, 0], [0, -1]].iter().all(|&room| !from(room).moved_on(&console, &whereabouts, 0, &states[9]).here));
     }
 
     /// Kraid dead in one line and Ridley in another switched both off for everybody.
