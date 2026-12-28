@@ -6,6 +6,9 @@
 #ifndef DOOR_SHOTS
 #define DOOR_SHOTS 5 /* the door in the spikes' room; 0: it stands open */
 #endif
+#ifndef DOORS
+#define DOORS 1 /* 2: another door that takes as many shots stands before that one */
+#endif
 #ifndef BOSSES
 #define BOSSES 2 /* 1: only the first; 0: none, the last door opens at once */
 #endif
@@ -63,6 +66,9 @@ static unsigned char foe, foe_x, foe_y, foe_right, foe_down;
 static volatile unsigned char late_x, late_y;
 static unsigned char clock_low, clock_high;
 static volatile unsigned char home; /* the ending has begun: for whoever checks a win */
+#if DOORS > 1
+static unsigned char open_before, hits_before; /* of the door before the door */
+#endif
 
 static void wait_frame(void);
 #include "nes.h" /* the picture, the buttons and the next frame */
@@ -119,6 +125,10 @@ static void fill_cells(void) {
             || (what == 'v' && !LEDGE) || (what == 'b' && !REGROW)) cells[k] = '.';
     }
     hits = regrow = shot_way = 0;
+#if DOORS > 1
+    hits_before = 0;
+    if (room == SPIKES && !open_before) memset(cells + 22, 'D', 4);
+#endif
     foe = 0;
     if (room == SPIKES && HAZARD) foe = 1;
     if (room == FIRST_BOSS && BOSSES > 0 && !(dead & 1)) foe = BOSS_HEALTH;
@@ -150,7 +160,7 @@ static unsigned char cell_at(unsigned char at_x, unsigned char at_y) {
 }
 
 static unsigned char walls(unsigned char what, unsigned char way) {
-    return what == '#' || what == 'd' || what == 'l' || what == 'b' || (what == '~' && !boots) || (what == 'v' && way != DOWN);
+    return what == '#' || what == 'd' || (DOORS > 1 && what == 'D') || what == 'l' || what == 'b' || (what == '~' && !boots) || (what == 'v' && way != DOWN);
 }
 
 static unsigned char free_at(unsigned char at_x, unsigned char at_y, unsigned char way) {
@@ -227,6 +237,9 @@ static void shoot(void) {
     at = cell_at(shot_x + 4, shot_y + 4);
     switch (cells[at]) {
     case 'd': shot_way = 0; if (++hits >= DOOR_SHOTS) { open = 1; set_all('d', '.'); } break;
+#if DOORS > 1
+    case 'D': shot_way = 0; if (++hits_before >= DOOR_SHOTS) { open_before = 1; set_all('D', '.'); } break;
+#endif
     case 'b': shot_way = 0; set_cell(at, '.'); regrow = GROWS_BACK; break;
     case '#': case 'l': shot_way = 0; break;
     }
