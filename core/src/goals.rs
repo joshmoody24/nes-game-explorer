@@ -129,13 +129,10 @@ fn value(hoard: &Hoard, held: &[u8], byte: usize) -> u8 {
     hoard.0.iter().zip(held).filter(|(entry, _)| entry.byte as usize == byte).fold(0, |value, (_, held)| value | held)
 }
 
-/// The bits that a boss's death sets, of those the hoard tells of: of others nobody could be seen to hold them.
+/// The bits that a boss's death sets.
 fn kills(world: &World) -> BTreeSet<Win> {
-    let hoard = &world.archive.hoard;
-    let is_told = |&(byte, bits): &Win| hoard.0.iter().any(|entry| entry.byte as usize == byte && entry.mask & bits == bits);
-    let supplies: Vec<usize> = hoard.of(Kind::Proven).map(|k| hoard.0[k].byte as usize).collect();
-    let set = world.bosses.iter().flat_map(|boss| &boss.death).flat_map(lend::things).map(|thing| (thing.byte, thing.bits));
-    set.filter(|win| !supplies.contains(&win.0) && is_told(win)).collect()
+    let supplies: Vec<usize> = world.archive.hoard.of(Kind::Proven).map(|k| world.archive.hoard.0[k].byte as usize).collect();
+    world.bosses.iter().flat_map(|boss| &boss.death).flat_map(lend::things).map(|thing| (thing.byte, thing.bits)).filter(|(byte, _)| !supplies.contains(byte)).collect()
 }
 
 /// The items, kills and proven supplies of today.
@@ -627,7 +624,6 @@ mod tests {
     fn a_kill_whose_byte_nobody_reads_any_more_tells_no_passages_apart() {
         let mut world = world(&[]);
         dream(&mut world, &[HIS, HERS], 3);
-        world.dreams.extend(vec![came(START, HER_ROOM, &[HIS]); 3]);
         assert_eq!(tell_apart(&world, &all_took(&[])), BTreeSet::from([(0, 1), (1, 2)]));
         world.archive.rehoard(Hoard(vec![Entry { byte: 0, mask: 1, kind: Kind::Item }]), Vec::new());
         assert_eq!(tell_apart(&world, &all_took(&[])), BTreeSet::from([(0, 1)]));
@@ -777,17 +773,6 @@ mod tests {
         assert_eq!(ids(goers(&world)), [vec![1], vec![]]);
         world.rooms.insert(BEHIND, 4);
         assert!(going(&world, &|_| 1).is_empty() && told(&world, &BTreeMap::new()).is_empty());
-    }
-
-    #[test]
-    fn a_kill_whose_byte_nobody_reads_is_asked_of_nobody() {
-        let mut world = world(&[[1, 2, 0]]);
-        dream(&mut world, &[HIS, HERS], 3);
-        assert_eq!(ids(goers(&world)), [vec![1], vec![]]);
-        world.archive.rehoard(Hoard(vec![Entry { byte: 0, mask: 1, kind: Kind::Item }]), vec![vec![1]]);
-        assert_eq!(sure_ends(&world).count(), 0, "she holds all, but nothing tells so");
-        dream(&mut world, &[HIS], 3);
-        assert_eq!(ids(goers(&world)), [vec![1], vec![]]);
     }
 
     #[test]
