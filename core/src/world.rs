@@ -14,7 +14,7 @@ use crate::lend::Thing;
 use crate::lines::{Id, Lines};
 use crate::packed::{in_order, Packed};
 use crate::place::{Place, Point};
-use crate::roads::{Far, Holding, Price, Roads, Stand, To};
+use crate::roads::{Compared, Far, Price, Roads, Stand, To};
 use crate::supplies::Evidence;
 
 const LEARN_EVERY: u64 = 1_000_000; // frames between looks at what is worth holding, at least
@@ -250,8 +250,8 @@ impl World {
     }
 
     /// Of the way from there, for who holds this. None: there is none.
-    pub fn price(&self, far: &Far, (room, spot): (u32, Point), held: &Holding) -> Option<Price> {
-        Some(self.roads.price(far.get(&room)?, room, spot, held))
+    pub fn price(&self, far: &Far, (room, spot): (u32, Point), her: &mut Compared) -> Option<Price> {
+        Some(self.roads.price(far.get(&room)?, room, spot, her))
     }
 
     /// A save the run begins from.

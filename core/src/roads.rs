@@ -206,15 +206,14 @@ impl Roads {
 
     /// A way that begins with this step, for who holds this and stands there: beside what the step costs in the room, those count who tried it from her spot. Vain
     /// tries of who held less than she say nothing about her, nor do those who came through with more.
-    pub fn price(&self, step: &Step, room: u32, spot: Point, held: &Holding) -> Price {
+    pub fn price(&self, step: &Step, room: u32, spot: Point, her: &mut Compared) -> Price {
         let outcomes = self.spots.get(&(room, spot));
         let came = outcomes.and_then(|outcomes| outcomes.came.get(&step.to?));
         let first = outcomes.iter().flat_map(|outcomes| &outcomes.tries).fold([step.tries, 1], |[tries, through], (its, all)| {
             let came = came.and_then(|came| came.get(its)).copied().unwrap_or(0);
-            let its = &self.holdings[*its];
-            let is_no_more = held.0.iter().all(|(thing, much)| its.0.get(thing).is_some_and(|its| its <= much));
+            let (is_no_more, is_no_less) = her.with(*its, &self.holdings);
             // Who holds more of what is to be won has won it or is fuller.
-            let is_no_less = held.is_within(its) && won(step.to).is_none_or(|thing| its.0.get(&thing).is_some_and(|much| *much <= held.much(thing)));
+            let is_no_less = is_no_less && won(step.to).is_none_or(|thing| self.holdings[*its].0.get(&thing).is_some_and(|much| *much <= her.held.much(thing)));
             let counts = if is_no_more { came } else { 0 };
             [tries + counts + if is_no_less { all - came } else { 0 }, through + counts]
         });
@@ -257,6 +256,26 @@ impl Roads {
     /// The rooms where tries that won this began.
     pub fn won_from(&self, thing: To) -> impl Iterator<Item = u32> + '_ {
         self.rooms.iter().filter(move |(_, exits)| exits.came.contains_key(&thing)).map(|(&room, _)| room)
+    }
+}
+
+/// Her holding, and what is known of how others compare with it: on thousands of spots she meets the same ones.
+pub struct Compared<'a> {
+    held: &'a Holding,
+    /// By the number of a holding, whether it is no more and whether it is no less
+    known: FxHashMap<usize, (bool, bool)>,
+}
+
+impl<'a> Compared<'a> {
+    pub fn new(held: &'a Holding) -> Self {
+        Compared { held, known: FxHashMap::default() }
+    }
+
+    fn with(&mut self, number: usize, holdings: &[Holding]) -> (bool, bool) {
+        *self.known.entry(number).or_insert_with(|| {
+            let its = &holdings[number];
+            (self.held.0.iter().all(|(thing, much)| its.0.get(thing).is_some_and(|its| its <= much)), self.held.is_within(its))
+        })
     }
 }
 
@@ -748,7 +767,7 @@ mod tests {
         let step = Step { to: Some(To::Room(1)), tries: 10, rest: 5 };
         end(&mut roads, 0, 2, &[], 20);
         end(&mut roads, 1, 2, &[To::Room(1)], 4);
-        let price = |spot| roads.price(&step, 0, [spot, 0], &with(1));
+        let price = |spot| roads.price(&step, 0, [spot, 0], &mut Compared::new(&with(1)));
         assert_eq!([0, 1, 2].map(|spot| price(spot).tries()), [30 + 5, 3 + 5, 10 + 5]);
         assert_eq!(price(1).after(6), 4 + 5);
     }
@@ -758,7 +777,7 @@ mod tests {
         let price = |to, tries: &[(Holding, &[To])], her: &Holding| {
             let mut roads = Roads::default();
             tries.iter().for_each(|(held, came)| roads.ended(Stand { room: 0, spot: [0, 0], before: None }, held, came));
-            roads.price(&Step { to: Some(to), tries: 9, rest: 0 }, 0, [0, 0], her).first
+            roads.price(&Step { to: Some(to), tries: 9, rest: 0 }, 0, [0, 0], &mut Compared::new(her)).first
         };
         let door = |missiles, came: bool| price(To::Room(1), &[(with(missiles), if came { &[To::Room(1)] } else { &[] })], &with(5));
         assert_eq!([door(4, false), door(5, false), door(6, false)], [[9, 1], [10, 1], [10, 1]], "who held less and failed says nothing");

@@ -14,7 +14,7 @@ use crate::goals::{going, sure_ends, Aim, Goer, Going, Means, Party};
 use crate::lend::Thing;
 use crate::lines::Id;
 use crate::place::Point;
-use crate::roads::{Far, Holding, Price};
+use crate::roads::{Compared, Far, Holding, Price};
 use crate::world::World;
 
 const NEWS: u64 = 50; // the saves are weighed anew once one in so many is new or gone: weighing takes 10 ms at 80,000 saves, and all wait
@@ -123,13 +123,13 @@ impl Toward {
         let Some(stands @ (room, _)) = world.where_in(&save.place) else { return };
         let means = Means::of(&self.takes, &self.things, &world.archive.hoard, &save.visit.held);
         let goer = |price: Price| Goer::of(id, save, price);
-        if let Some(goer) = self.crowds.get(&means).and_then(|crowds| world.price(&crowds.fetching.far, stands, &means.holding)).map(goer) {
+        if let Some(goer) = self.crowds.get(&means).and_then(|crowds| world.price(&crowds.fetching.far, stands, &mut Compared::new(&means.holding))).map(goer) {
             self.crowds.get_mut(&means).expect("just seen").fetching.front.add(goer);
         }
         if means.goes_on(save.place.room().is_some_and(|at| self.doors.contains(&at))) {
             let known = self.crowds.get(&means).map(|crowds| &crowds.going_on.far).filter(|far| !far.is_empty());
             let far = known.cloned().unwrap_or_else(|| self.way_of_the_weaker(&means.holding, room));
-            if let Some(goer) = world.price(&far, stands, &means.holding).map(goer) {
+            if let Some(goer) = world.price(&far, stands, &mut Compared::new(&means.holding)).map(goer) {
                 let crowd = &mut self.crowds.entry(means).or_default().going_on;
                 crowd.far = far;
                 crowd.front.add(goer);

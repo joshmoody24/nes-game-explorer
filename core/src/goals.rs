@@ -13,7 +13,7 @@ use crate::dreams::{in_doubt, least_dreamt, Dream, Win};
 use crate::lend::{self, Thing};
 use crate::lines::Id;
 use crate::place::{Place, Point};
-use crate::roads::{Far, Holding, LastStep, LastSteps, Passages, Price, To, Ways};
+use crate::roads::{Compared, Far, Holding, LastStep, LastSteps, Passages, Price, To, Ways};
 use crate::world::World;
 
 /// What she has to go with: who has the same is of one crowd. Each goes beside the others, by its price: what dreams took changes the chance, nobody knows how much,
@@ -321,10 +321,11 @@ fn crowds(world: &World, doors: &[Door], takes: &[Thing], things: &BTreeSet<(usi
         let mut know_no_way = if fetches { saves.clone() } else { Vec::new() };
         let on = if go_on.is_empty() { Arc::default() } else { ways.find(&through(doors), &means.holding) };
         let won = if fetches { ways.find(&winning(world, doors, takes, &means.lacks, &much, &on), &means.holding) } else { Arc::default() };
+        let mut her = Compared::new(&means.holding);
         for (fetches, saves, far) in [(false, go_on, on), (true, if fetches { saves } else { Vec::new() }, won)] {
             know_no_way.retain(|(_, (room, _))| !far.contains_key(room));
             let mut prices: FxHashMap<(u32, Point), Option<Price>> = FxHashMap::default(); // many stand on one spot
-            let mut price = |stands| *prices.entry(stands).or_insert_with(|| world.price(&far, stands, &means.holding));
+            let mut price = |stands| *prices.entry(stands).or_insert_with(|| world.price(&far, stands, &mut her));
             let saves: Vec<(Id, Price)> = saves.iter().filter_map(|&(id, stands)| Some((id, price(stands)?))).collect();
             if !saves.is_empty() {
                 crowds.push(Crowd { means: means.clone(), fetches, far, saves });
