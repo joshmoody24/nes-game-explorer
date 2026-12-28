@@ -217,7 +217,7 @@ impl Tally {
     }
 
     /// Seen rising, never falling.
-    pub fn lasting(&self) -> Vec<usize> {
+    fn lasting(&self) -> Vec<usize> {
         (0..self.changes.len()).filter(|&byte| self.changes[byte].down == 0 && self.gained(byte, ROOMS)).collect()
     }
 
@@ -265,6 +265,11 @@ impl Pickups {
         self.froze.keys().any(|&byte| now[byte as usize] > before[byte as usize])
     }
 
+    /// Seen rising, never falling, and only while somebody plays.
+    pub fn lasting(&self, tally: &Tally) -> Vec<usize> {
+        tally.lasting().into_iter().filter(|&byte| !self.clocks.contains(&(byte as u32))).collect()
+    }
+
     fn vouched(&self, tally: &Tally) -> BTreeSet<u32> {
         self.froze.keys().copied().filter(|&byte| tally.gained(byte as usize, ROOMS)).collect()
     }
@@ -286,7 +291,7 @@ fn sure_items(tally: &Tally, pickups: &Pickups, bosses: &[Boss], proven: &BTreeS
 /// Those, and lasting changes nothing vouches for.
 fn items(tally: &Tally, pickups: &Pickups, bosses: &[Boss], proven: &BTreeSet<u32>) -> (BTreeSet<u32>, BTreeSet<u32>) {
     let sure = sure_items(tally, pickups, bosses, proven);
-    let unsure = tally.lasting().into_iter().map(|byte| byte as u32).filter(|byte| !pickups.clocks.contains(byte) && !sure.contains(byte)).collect();
+    let unsure = pickups.lasting(tally).into_iter().map(|byte| byte as u32).filter(|byte| !sure.contains(byte)).collect();
     (sure, unsure)
 }
 
@@ -347,6 +352,14 @@ mod tests {
         assert_eq!((kinds(&fell, vec![BY_KRAID], &[]), kinds(&fell, Vec::new(), &[])), (BTreeSet::from([Kind::Item]), BTreeSet::new()));
         assert!(kinds(&fell, vec![(0, 1, 0)], &[]).is_empty(), "a death that clears a bit leaves nothing to hold");
         assert!(kinds(&count(100, 1, 0), vec![BY_KRAID], &[]).is_empty(), "what goes back to how the game began isn't kept");
+    }
+
+    #[test]
+    fn what_rises_though_nobody_plays_tells_of_nothing_that_happened() {
+        let mut tally = Tally::new(vec![0, 0]);
+        (0..100_000).for_each(|_| tally.count(&[0, 0], &[0, 0], Some([0, 0])));
+        (0..100).for_each(|step| tally.count(&[0, 0], &[1, 1], Some([step % 2, 0])));
+        assert_eq!((Pickups::default().lasting(&tally), Pickups::new(&[0]).lasting(&tally)), (vec![0, 1], vec![1]));
     }
 
     #[test]

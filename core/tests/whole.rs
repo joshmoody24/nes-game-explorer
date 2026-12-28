@@ -13,9 +13,10 @@ use explorer_core::console::{Console, Press, A, B, DOWN, LEFT, RIGHT, START, UP}
 use explorer_core::counts::{Entry as Listing, Hoard, Kind, Tally};
 use explorer_core::diary::{self, Entry};
 use explorer_core::dice::Dice;
-use explorer_core::dreams::{ask, bosses, least_dreamt, Asked, Boss, Dream, Known, Learned, Move, Origin, AN_ASKING};
+use explorer_core::dreams::{ask, bosses, Asked, Boss, Dream, Known, Learned, Move, Origin, AN_ASKING};
 use explorer_core::file::{self, Began, Stored};
 use explorer_core::game::{enter, settings as new_settings};
+use explorer_core::goals::to_ask;
 use explorer_core::lend::{End, Thing};
 use explorer_core::lines::{Id, Leg, Lines};
 use explorer_core::listening::{beaten_at_end, start_leads_on, WaitsEnd};
@@ -766,9 +767,11 @@ fn a_run_dreams_each_time_it_learns_as_much_as_its_share_allows() {
     for file in &files[1..files.len() - 1] {
         std::fs::write(&path, file).unwrap();
         let world = Stored::read(&path).unwrap().world;
-        let (old, asked) = world.dreams.split_at(before);
+        let asked = &world.dreams[before..];
+        let mut then = world.clone();
+        then.dreams.truncate(before);
         let rooms: BTreeSet<Point> = world.archive.saves().filter_map(|(_, save)| save.place.room()).collect();
-        let next = least_dreamt(rooms.into_iter().collect(), old, &world.archive.played);
+        let next = to_ask(&then, &rooms.iter().copied().collect::<Vec<_>>(), rooms.len());
         assert!(next.starts_with(&asked.iter().map(|dream| dream.room).collect::<Vec<_>>()));
         // A frame dreamt for two played
         let dreamt = world.dreamt - asked.iter().map(|dream| dream.frames).sum::<u64>();
