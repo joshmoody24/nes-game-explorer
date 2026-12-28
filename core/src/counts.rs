@@ -126,9 +126,13 @@ impl Changes {
         self.cleared > 0
     }
 
-    /// Rises and falls, but in a set of bits an exchange is neither.
+    fn rises_and_falls(&self) -> (u32, u32) {
+        (self.up, self.down)
+    }
+
+    /// In a set of bits an exchange is neither.
     fn gains_and_losses(&self) -> (u32, u32) {
-        if self.counts() { (self.up, self.down) } else { (self.up - self.exchanged_up, self.down - self.exchanged_down) }
+        if self.counts() { self.rises_and_falls() } else { (self.up - self.exchanged_up, self.down - self.exchanged_down) }
     }
 
     fn mostly_small(&self) -> bool {
@@ -192,14 +196,22 @@ impl Tally {
     }
 
     /// Goes up rarely and stays.
-    fn gained(&self, byte: usize, rooms: usize) -> bool {
-        self.stays(byte, rooms, 0)
+    fn gained(&self, byte: usize) -> bool {
+        self.stays(byte, ROOMS, self.changes[byte].rises_and_falls())
     }
 
-    /// gave_way: how many of its losses are none.
-    fn stays(&self, byte: usize, rooms: usize, gave_way: u32) -> bool {
-        let (gained, lost) = self.changes[byte].gains_and_losses();
-        let lost = lost - gave_way;
+    /// One room is enough: a pickup vouches for it.
+    fn picked_up(&self, byte: usize) -> bool {
+        self.is_kept(byte, 1, 0)
+    }
+
+    /// A number that climbs by leaps looks like a set of bits, so either reading will do. gave_way: how many of its losses are none.
+    fn is_kept(&self, byte: usize, rooms: usize, gave_way: u32) -> bool {
+        let changes = self.changes[byte];
+        [changes.rises_and_falls(), changes.gains_and_losses()].into_iter().any(|(gained, lost)| self.stays(byte, rooms, (gained, lost - gave_way)))
+    }
+
+    fn stays(&self, byte: usize, rooms: usize, (gained, lost): (u32, u32)) -> bool {
         gained > lost
             && self.changes[byte].all() <= RARE * f64::from(self.steps)
             && f64::from(gained) >= ONE_WAY * f64::from(gained + lost)
@@ -208,7 +220,7 @@ impl Tally {
 
     /// Such a mark isn't lost where it only gives way to another.
     fn left_by_a_death(&self, byte: usize) -> bool {
-        self.stays(byte, ROOMS, self.changes[byte].gave_way)
+        self.is_kept(byte, ROOMS, self.changes[byte].gave_way)
     }
 
     fn spent(&self, byte: usize) -> bool {
@@ -238,13 +250,13 @@ impl Tally {
 
     /// Seen rising, never falling.
     fn lasting(&self) -> Vec<usize> {
-        (0..self.changes.len()).filter(|&byte| self.changes[byte].down == 0 && self.gained(byte, ROOMS)).collect()
+        (0..self.changes.len()).filter(|&byte| self.changes[byte].down == 0 && self.gained(byte)).collect()
     }
 
     /// The bytes that are gained or spent, one for all that moved as one: which of them stands for the rest is as good as the next, but a preferred one goes first.
     fn movers(&self, preferred: &BTreeSet<u32>, junk: &BTreeSet<u32>) -> BTreeSet<u32> {
         let mut together: FxHashMap<(u32, u32, Vec<bool>), Vec<u32>> = FxHashMap::default();
-        for byte in (0..self.changes.len()).filter(|&byte| self.gained(byte, ROOMS) || self.spent(byte)) {
+        for byte in (0..self.changes.len()).filter(|&byte| self.gained(byte) || self.spent(byte)) {
             let rooms = self.away.values().map(|away| away[byte]).collect();
             together.entry((self.changes[byte].up, self.changes[byte].down, rooms)).or_default().push(byte as u32);
         }
@@ -291,12 +303,11 @@ impl Pickups {
     }
 
     fn vouched(&self, tally: &Tally) -> BTreeSet<u32> {
-        self.froze.keys().copied().filter(|&byte| tally.gained(byte as usize, ROOMS)).collect()
+        self.froze.keys().copied().filter(|&byte| tally.gained(byte as usize)).collect()
     }
 
-    /// One room is enough: the freeze vouches for an item.
     fn items(&self, tally: &Tally) -> BTreeSet<u32> {
-        let is_item = |byte: u32| tally.gained(byte as usize, 1) && !tally.drops(byte as usize) && !self.in_play.contains(&byte) && !self.clocks.contains(&byte);
+        let is_item = |byte: u32| tally.picked_up(byte as usize) && !tally.drops(byte as usize) && !self.in_play.contains(&byte) && !self.clocks.contains(&byte);
         self.froze.keys().copied().filter(|&byte| is_item(byte)).collect()
     }
 }
@@ -353,21 +364,42 @@ mod tests {
         assert!(cleared(1, 2) && cleared(5, 10) && !cleared(1, 130) && !cleared(1, 3));
     }
 
+    fn tally_of(changes: &[(u32, u8, u8)]) -> Tally {
+        let mut tally = Tally::new(vec![0]);
+        tally.steps = 1_000_000;
+        changes.iter().for_each(|&(times, was, is)| (0..times).for_each(|step| tally.count(&[was], &[is], Some([i64::from(step % 2), 0]))));
+        tally
+    }
+
     #[test]
     fn an_exchange_of_bits_is_neither_a_gain_nor_a_loss_unless_the_byte_counts() {
-        let judged = |changes: &[(u32, u8, u8)]| {
-            let mut tally = Tally::new(vec![0]);
-            tally.steps = 1_000_000;
-            changes.iter().for_each(|&(times, was, is)| (0..times).for_each(|step| tally.count(&[was], &[is], Some([i64::from(step % 2), 0]))));
-            tally.gained(0, ROOMS)
-        };
+        let judged = |changes: &[(u32, u8, u8)]| tally_of(changes).picked_up(0);
         let (taken, ice_for_wave, wave_for_ice) = ((90, 19, 147), (300, 147, 83), (300, 83, 147));
         assert!(judged(&[taken, ice_for_wave]) && judged(&[taken, ice_for_wave, wave_for_ice]));
-        assert!(!judged(&[wave_for_ice]), "nobody gained anything");
-        assert!(judged(&[taken, (10, 147, 19)]) && !judged(&[taken, (11, 147, 19)]) && !judged(&[taken, wave_for_ice, (11, 147, 19)]), "exchanges don't make up for losses");
+        assert!(!judged(&[(50, 147, 83), wave_for_ice]), "nobody gained anything");
+        assert!(judged(&[taken, (10, 147, 19)]) && !judged(&[taken, (11, 147, 19)]) && !judged(&[taken, ice_for_wave, wave_for_ice, (11, 147, 19)]), "exchanges don't make up for losses");
         assert!(judged(&[taken, (10, 4, 3)]) && !judged(&[taken, (11, 4, 3)]), "a small step down is a loss, whatever its bits");
         assert!(!judged(&[taken, ice_for_wave, (1, 3, 4)]), "it counts: a leap down is a loss");
         assert!(judged(&[(9_000, 0, 1)]) && !judged(&[(9_000, 0, 1), (2_000, 64, 128)]), "one that changes at every turn is no item, and an exchange is a change");
+    }
+
+    #[test]
+    fn what_climbs_by_leaps_and_never_falls_stays() {
+        let climbs = [(50, 0, 30), (50, 30, 60), (50, 60, 90)];
+        assert!(tally_of(&climbs).picked_up(0) && !tally_of(&climbs).counts(0));
+        assert!(tally_of(&climbs[1..]).picked_up(0), "each of these wins some bits and loses others");
+        assert!(tally_of(&[climbs[1], climbs[2], (10, 90, 60)]).picked_up(0) && !tally_of(&[climbs[1], climbs[2], (12, 90, 60)]).picked_up(0));
+    }
+
+    #[test]
+    fn what_rises_and_falls_by_exchanges_is_no_supply() {
+        let mut tally = tally_of(&[(180, 0, 1), (100, 1, 64), (170, 64, 1)]);
+        let mut pickups = Pickups::default();
+        pickups.see(&[(0, 1)], &[0]);
+        let candidates = |tally: &Tally, pickups: &Pickups| candidates(tally, pickups, &[], &BTreeSet::new());
+        assert!(candidates(&tally, &pickups).is_empty(), "only an item's exchanges are left out");
+        tally.changes[0] = Changes { up: 280, down: 20, ..Changes::default() };
+        assert_eq!(candidates(&tally, &pickups), BTreeSet::from([0]));
     }
 
     #[test]

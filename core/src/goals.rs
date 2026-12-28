@@ -128,16 +128,18 @@ fn value(hoard: &Hoard, held: &[u8], byte: usize) -> u8 {
     hoard.0.iter().zip(held).filter(|(entry, _)| entry.byte as usize == byte).fold(0, |value, (_, held)| value | held)
 }
 
-/// The bits that a boss's death sets.
-fn kills(world: &World) -> BTreeSet<Win> {
-    let supplies: Vec<usize> = world.archive.hoard.of(Kind::Proven).map(|k| world.archive.hoard.0[k].byte as usize).collect();
+/// The bits that a boss's death sets, but for this hoard's proven supplies.
+fn kills(world: &World, hoard: &Hoard) -> BTreeSet<Win> {
+    let supplies: Vec<usize> = hoard.of(Kind::Proven).map(|k| hoard.0[k].byte as usize).collect();
     world.bosses.iter().flat_map(|boss| &boss.death).flat_map(lend::things).map(|thing| (thing.byte, thing.bits)).filter(|(byte, _)| !supplies.contains(byte)).collect()
 }
 
-/// Of what some dream took to a room nobody had stood in, what counts by today's hoard and no more by the next.
+/// Of what some dream took to a room nobody had stood in, what counts by today's hoard and no more by the next. A supply that is only in doubt again isn't gone: some waver.
 pub fn needed_and_gone(world: &World, next: &Hoard) -> Vec<String> {
-    let [today, next] = [&world.archive.hoard, next].map(|hoard| what_counts(world, hoard));
-    world.roads.things.iter().filter(|&&win| counts(&today, win) && !counts(&next, win)).map(|(byte, bits)| format!("{byte}&{bits}")).collect()
+    let hoards = [&world.archive.hoard, next];
+    let [today, tomorrow] = hoards.map(|hoard| what_counts(world, hoard));
+    let is_in_doubt = |(byte, bits): Win| hoards.map(|hoard| hoard.position(byte as u32, bits).map(|k| hoard.0[k].kind)) == [Some(Kind::Proven), Some(Kind::Supply)];
+    world.roads.things.iter().filter(|&&win| counts(&today, win) && !counts(&tomorrow, win) && !is_in_doubt(win)).map(|(byte, bits)| format!("{byte}&{bits}")).collect()
 }
 
 fn counts(what_counts: &BTreeSet<Win>, (byte, bits): Win) -> bool {
@@ -147,7 +149,7 @@ fn counts(what_counts: &BTreeSet<Win>, (byte, bits): Win) -> bool {
 /// The kills, and this hoard's items and proven supplies.
 fn what_counts(world: &World, hoard: &Hoard) -> BTreeSet<Win> {
     let entries = hoard.items().chain(hoard.of(Kind::Proven).map(|k| hoard.0[k]));
-    entries.map(|entry| (entry.byte as usize, entry.mask)).chain(kills(world)).collect()
+    entries.map(|entry| (entry.byte as usize, entry.mask)).chain(kills(world, hoard)).collect()
 }
 
 /// How much is held of each of these things, whatever its byte is taken for, an amount by this measure. Of a byte that the hoard doesn't tell of, nothing is said.
@@ -179,7 +181,7 @@ pub fn to_lend(world: &World) -> Vec<Thing> {
         most.iter_mut().zip(&mut some).zip(&save.visit.held).for_each(|((most, some), &held)| (*most, *some) = ((*most).max(held), *some | held));
     }
     let items = hoard.items().filter(|entry| entry.mask.count_ones() == 1).map(|entry| (entry.byte as usize, entry.mask));
-    let bits = items.chain(kills(world)).filter(|&(byte, bits)| value(hoard, &some, byte) & bits != 0).map(|(byte, bits)| Thing { byte, bits, least: bits });
+    let bits = items.chain(kills(world, hoard)).filter(|&(byte, bits)| value(hoard, &some, byte) & bits != 0).map(|(byte, bits)| Thing { byte, bits, least: bits });
     let amounts = hoard.of(Kind::Proven).filter(|&k| most[k] > 1).map(|k| Thing { byte: hoard.0[k].byte as usize, bits: 255, least: most[k] });
     bits.chain(amounts).collect::<BTreeSet<_>>().into_iter().collect()
 }
@@ -692,12 +694,16 @@ mod tests {
     #[test]
     fn what_a_dream_took_is_told_of_when_it_counts_no_more() {
         let mut world = world(&[]);
-        world.bosses.clear();
+        let boss = std::mem::take(&mut world.bosses).remove(0);
         world.archive.rehoard(Hoard([(1, 2, Kind::Item), (1, 4, Kind::Item), (2, 255, Kind::Proven)].map(|(byte, mask, kind)| Entry { byte, mask, kind }).to_vec()), Vec::new());
         world.roads.things = BTreeSet::from([(1, 2), (2, 255), (3, 1)]);
         let gone = |next: &[(u32, u8, Kind)]| needed_and_gone(&world, &Hoard(next.iter().map(|&(byte, mask, kind)| Entry { byte, mask, kind }).collect()));
-        assert_eq!(gone(&[(2, 255, Kind::Supply)]), ["1&2", "2&255"], "nobody took 1&4, and 3&1 didn't count before");
+        assert_eq!(gone(&[]), ["1&2", "2&255"], "nobody took 1&4, and 3&1 didn't count before");
+        assert_eq!(gone(&[(1, 2, Kind::Unsure), (2, 255, Kind::Supply)]), ["1&2"], "a supply in doubt is still on the list");
         assert!(gone(&[(1, 255, Kind::Item), (2, 255, Kind::Proven)]).is_empty(), "the byte is one whole number now");
+        world.archive.rehoard(Hoard(vec![Entry { byte: 0, mask: 255, kind: Kind::Proven }]), Vec::new());
+        (world.bosses, world.roads.things) = (vec![boss], BTreeSet::from([(0, 1)]));
+        assert!(needed_and_gone(&world, &Hoard(Vec::new())).is_empty(), "his mark counts, now that it's no supply");
     }
 
     #[test]
