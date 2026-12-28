@@ -52,7 +52,7 @@ fn way(stored: &Stored, console: &mut Console, save: Id) -> Result<(Vec<u8>, Vec
     let plays_from = if lines.leg(root)?.presses.is_empty() { begun } else { first.clone() };
     let switched_on = if plays_from == *first { from_switching_on(console, first)? } else { None };
     if switched_on.is_none() {
-        println!("the way there from switching on isn't known: the film begins at the earliest moment that is");
+        println!("nobody knows the buttons from switching on to where the film begins");
     }
     let (begin, before_play) = switched_on.unwrap_or((plays_from, Vec::new()));
     let play = presses.iter().map(|&press| (rules.presses[usize::from(press)], FRAMES_PER_STEP));
