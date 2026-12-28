@@ -15075,6 +15075,19 @@ Smaller: the table of holdings only grows (its length goes into the log); with n
 4. **Three rules about who goes are gone, but the code grew:** 956 lines without tests at 1df32258, 1,134 at 42dc02a8.
 5. **Told too firmly:** a price "off by 200" (one arrival after 3,700 tries fits a true price from 1,000 to 146,000); "a double winner every 12 minutes" (none came); "the one dream can take over" (it never played alone, and named a third more false healths).
 
+## Audit (Dec 28, 13:00): the foundation
+1. **Asking by changing memory was built before** ("Ask a wall what it needs, by changing memory", Dec 23): no list, halving, no save needed that had got through; 5 of 5 bomb walls. Join it with today's experiment (two saves at one spot, copy what differs, cut by the moment it changed, checks both ways: what lets her through found 6 of 6 at one red door, no false yes in 516 questions, but the right moment only 3 of 6). Acting.
+2. **Some saves beside an open door never come through because of their learned buttons,** not their memory: Down 94 to 97%, Right 0.0%, the door is on the right. With another save's habits 613 of 1,600 tries come through, with their own 0 of 800. Always ask first: same save, other habits? Acting.
+3. **It is a fifth way of asking what matters until the others go:** supplies.rs, half of counts.rs and listening.rs, the names in dreams.rs, `took`: some 700 of 7,468 lines. A table of what goes, what takes its job and which test allows it comes before the next experiment. Acting.
+4. **Password screens lie mixed with real rooms**, so an end may be false. To look at before sending anybody.
+5. **Agreed and still not so in the code:** items, supplies and bosses as kinds, "items freeze the game", buttons by name, what only ALL dreams took, opinions that delete saves; 16 points with file and line.
+The watching test failed: offered every byte, stored tries choose her position (40 of 42 steps). Watching finds what goes together; only changing finds the reason.
+
+## Audit (Dec 28, 06:55)
+1. **Her whole equipment was off the list of what counts** for 1.3 billion frames (529 rises, 59 falls: 89.97%, limit 90%). All 61 falls were ice beam given for wave beam. Mended: an exchange is neither a gain nor a loss.
+2. **She can refill behind the doors:** a frozen Metroid pays 30 missiles. A side game (started from the front of the big one, on a branch) then broke all five barriers.
+3. **Two runs that compared nothing:** no try went for a goal in either.
+
 ## Audit (Dec 27, 06:47)
 Fresh eyes over the second half of the night (145b5218 to 1df32258, seven swaps in one run).
 1. **The last step's price can't tell strong from weak.** Without any success everybody starts at what all vain tries together cost: 543,209 for one without missiles, 547,361 for a winner of both bosses with 13. Probably why no new room came for 4,700M frames. Acting now.
