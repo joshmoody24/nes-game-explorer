@@ -28,6 +28,13 @@ impl Place {
         }
     }
 
+    pub fn cell(&self) -> Option<Point> {
+        match self {
+            Place::Beaten | Place::Lost => None,
+            Place::Scroll { cell, .. } => Some(*cell),
+        }
+    }
+
     pub fn without_health(self) -> Self {
         match self {
             Place::Beaten | Place::Lost => self,

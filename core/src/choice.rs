@@ -14,7 +14,7 @@ use crate::goals::{going, sure_ends, Aim, Goer, Going, Means, Party};
 use crate::lend::Thing;
 use crate::lines::Id;
 use crate::place::Point;
-use crate::roads::{Far, Holding};
+use crate::roads::{Far, Holding, Price};
 use crate::world::World;
 
 const NEWS: u64 = 50; // the saves are weighed anew once one in so many is new or gone: weighing takes 10 ms at 80,000 saves, and all wait
@@ -120,16 +120,16 @@ impl Toward {
     /// goes on; whether she would fetch too is known when who goes is found anew.
     fn join(&mut self, world: &World, id: Id) {
         let Some(save) = world.archive.find(id) else { return };
-        let Some((at, room)) = save.place.room().and_then(|at| Some((at, *world.rooms.get(&at)?))) else { return };
+        let Some(stands @ (room, _)) = world.where_in(&save.place) else { return };
         let means = Means::of(&self.takes, &self.things, &world.archive.hoard, &save.visit.held);
-        let goer = |price: &u64| Goer::of(id, save, *price);
-        if let Some(goer) = self.crowds.get(&means).and_then(|crowds| crowds.fetching.far.get(&room)).map(goer) {
+        let goer = |price: Price| Goer::of(id, save, price);
+        if let Some(goer) = self.crowds.get(&means).and_then(|crowds| world.price(&crowds.fetching.far, stands, &means.holding)).map(goer) {
             self.crowds.get_mut(&means).expect("just seen").fetching.front.add(goer);
         }
-        if means.goes_on(self.doors.contains(&at)) {
+        if means.goes_on(save.place.room().is_some_and(|at| self.doors.contains(&at))) {
             let known = self.crowds.get(&means).map(|crowds| &crowds.going_on.far).filter(|far| !far.is_empty());
             let far = known.cloned().unwrap_or_else(|| self.way_of_the_weaker(&means.holding, room));
-            if let Some(goer) = far.get(&room).map(goer) {
+            if let Some(goer) = world.price(&far, stands, &means.holding).map(goer) {
                 let crowd = &mut self.crowds.entry(means).or_default().going_on;
                 crowd.far = far;
                 crowd.front.add(goer);
@@ -140,7 +140,7 @@ impl Toward {
     /// The nearest from where she is first seen, of those who go on and hold no more: by the ways of others she may seem near and never come through.
     fn way_of_the_weaker(&self, holding: &Holding, room: u32) -> Arc<Far> {
         let weaker = self.crowds.iter().filter(|(its, _)| its.holding.is_within(holding)).map(|(_, crowds)| &crowds.going_on.far);
-        weaker.filter_map(|far| Some((far.get(&room)?, far))).min_by_key(|(price, _)| **price).map(|(_, far)| far.clone()).unwrap_or_default()
+        weaker.filter_map(|far| Some((far.get(&room)?.price(), far))).min_by_key(|(price, _)| *price).map(|(_, far)| far.clone()).unwrap_or_default()
     }
 
     /// Of each two crowds, those who go on first.
@@ -160,7 +160,7 @@ impl Toward {
             let (Means { lacks, .. }, crowds) = self.crowds.iter_mut().nth(turn / 2).expect("as many as were priced");
             let crowd = if fetches { &mut crowds.fetching } else { &mut crowds.going_on };
             if let Some(goer) = crowd.pick(archive, dice) {
-                return Some((Aim { end: self.end, lacks: lacks.iter().copied().collect(), fetches, price: goer.price, beyond: goer.price.saturating_sub(crowd.front.price()) }, goer));
+                return Some((Aim { end: self.end, lacks: lacks.iter().copied().collect(), fetches, price: goer.price.tries(), beyond: goer.price.tries().saturating_sub(crowd.front.price()) }, goer));
             }
         }
     }
@@ -314,9 +314,11 @@ mod tests {
     use crate::counts::{Entry, Hoard, Kind};
     use crate::keep::Visit;
     use crate::dreams::Dream;
+    use crate::goals;
     use crate::lend::{End, Thing};
     use crate::place::Place;
     use crate::roads::To;
+    use crate::world::Tried;
 
     fn holds(item: u8, amount: u8) -> Holding {
         Holding::new([((0, 1), item), ((2, 255), amount)])
@@ -574,8 +576,8 @@ mod tests {
         let things = BTreeSet::from([(2, 255)]);
         let mut toward = Toward { end: [2, 0], takes: Vec::new(), things: things.clone(), doors: BTreeSet::new(), crowds: BTreeMap::new() };
         for (much, price) in [(2, 4), (1, 90)] {
-            let goer = Goer { id: Id(much as u64), place: world.archive.get(Id(1)).unwrap().place, price: price + 1, tries: 0 };
-            let crowd = Crowd { front: Front::of([goer].iter()), far: Arc::new([(1, price)].into_iter().collect()), saves: Drawn::default() };
+            let goer = Goer { id: Id(much as u64), place: world.archive.get(Id(1)).unwrap().place, price: (price + 1).into(), tries: 0 };
+            let crowd = Crowd { front: Front::of([goer].iter()), far: Arc::new([(1, price.into())].into_iter().collect()), saves: Drawn::default() };
             toward.crowds.insert(Means::of(&[], &things, &world.archive.hoard, &[1, 2, much]), Crowds { going_on: crowd, fetching: Crowd::default() });
         }
         for (id, much) in [(3, 1), (4, 0), (5, 9)] {
@@ -586,7 +588,25 @@ mod tests {
         let fronts: Vec<(u64, Vec<Id>)> = toward.crowds.values().map(|crowds| (crowds.going_on.front.price(), crowds.going_on.front.ids().collect())).collect();
         assert_eq!(fronts, [(90, vec![Id(3)]), (5, vec![Id(2)]), (4, vec![Id(5)])], "who holds more than any goes as the nearest who hold less, and nobody knows a way for who holds nothing");
         let joined = toward.crowds.values_mut().last().unwrap().going_on.pick(&world.archive, &mut Dice::new(&[1])).unwrap();
-        assert_eq!((joined.price, joined.tries), (4, 1), "her own tries");
+        assert_eq!((joined.price.tries(), joined.tries), (4, 1), "her own tries");
+    }
+
+    #[test]
+    fn who_joins_on_a_spot_begins_with_all_that_was_tried_there() {
+        let mut world = world(true);
+        let mut choice = choice(&world);
+        let price = |world: &mut World, choice: &mut Choice, id: u64| {
+            found(world, choice, id, next_door(world, id, [1, 2, 1]));
+            choice.let_join(world);
+            choice.toward[0].crowds.values().find_map(|crowds| crowds.going_on.front.goer(Id(id))).map(|goer| goer.price.tries())
+        };
+        world.roads.things = goals::taken(&world.dreams);
+        let fresh = price(&mut world, &mut choice, 3).unwrap();
+        for id in [4, 5] {
+            let held = world.archive.hoard.held(&[1, 2, 1]);
+            (0..7).for_each(|_| world.tried(Tried { spot: Some([id, 0]), held: held.clone(), came: vec![[1, 0]], ..Tried::default() }));
+        }
+        assert_eq!([4, 6].map(|id| price(&mut world, &mut choice, id).unwrap()), [fresh + 7, fresh]);
     }
 
     #[test]

@@ -667,7 +667,7 @@ fn who_got_lost_is_counted_and_never_kept() {
     let now = poked(&console, &before, &[(BOOTS, console.byte(&before, BOOTS) ^ 1)]);
     let lost = Save { place: Place::Lost, parent: id, ..from.clone() };
     let mut world = was.clone();
-    world.found(from, vec![0], lost, &Memories { before: console.whole_memory(&before), now: console.whole_memory(&now) });
+    world.found(from, &[], vec![0], lost, &Memories { before: console.whole_memory(&before), now: console.whole_memory(&now) });
     assert_ne!(world.tally, was.tally);
     assert!(world.archive == was.archive && world.lines == was.lines);
     std::fs::remove_file(path).unwrap();

@@ -47,6 +47,9 @@ pub struct Save {
 pub struct Entrance {
     /// The first of the line in the room: its buttons led in
     pub by: Id,
+    /// The room the line was in last before; None: of a file that didn't note it
+    #[serde(default)]
+    pub from: Option<Point>,
     /// Before those buttons
     pub position: Point,
     #[serde(skip)]

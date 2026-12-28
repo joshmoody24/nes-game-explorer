@@ -9,54 +9,65 @@ use crate::dice::Dice;
 use crate::goals::Goer;
 use crate::lines::Id;
 use crate::place::Place;
+use crate::roads::Price;
 
 #[derive(Default)]
 pub struct Front {
-    /// Of the nearest room
+    /// From the nearest spot, as it was added
     price: u64,
-    /// The fewest any had as she was added: nobody has fewer now
-    tries: u64,
-    /// Those on each spot, some gone since
-    spots: BTreeMap<Place, Vec<Goer>>,
+    spots: BTreeMap<Place, Spot>,
+}
+
+struct Spot {
+    /// By all tries from there that had ended when the last of its goers was added
+    price: Price,
+    /// Drawn since: a spot that many try at once, or that lets nobody through, is dearer at once
+    picked: u64,
+    /// Some gone since
+    goers: Vec<Goer>,
 }
 
 impl Front {
     pub fn of<'a>(crowd: impl Iterator<Item = &'a Goer>) -> Self {
         let mut crowd: Vec<&Goer> = crowd.collect();
-        crowd.sort_by_key(|goer| goer.price);
+        crowd.sort_by_key(|goer| goer.price.tries());
         let mut front = Front::default();
         crowd.into_iter().for_each(|goer| front.add(*goer));
         front
     }
 
-    /// All of the cheapest room are as near.
+    /// All of the nearest one's room come along.
     pub fn add(&mut self, goer: Goer) {
         let is_mate = |place: &Place| place.room() == goer.place.room();
-        if self.is_empty() || goer.price < self.price {
+        let price = goer.price.tries();
+        if self.is_empty() || price < self.price {
             self.spots.retain(|place, _| is_mate(place));
-            self.price = goer.price;
-        } else if goer.price > self.price && !self.spots.keys().any(is_mate) {
+            self.price = price;
+        } else if price > self.price && !self.spots.keys().any(is_mate) {
             return;
         }
-        self.tries = if self.is_empty() { goer.tries } else { self.tries.min(goer.tries) };
-        self.spots.entry(goer.place).or_default().push(goer);
+        let spot = self.spots.entry(goer.place).or_insert(Spot { price: goer.price, picked: 0, goers: Vec::new() });
+        (spot.price, spot.picked) = (goer.price, 0);
+        spot.goers.push(goer);
     }
 
-    /// A spot has the turns of who was tried least on it by now, and shares them out: many saves on one are no more likely to come through. None: all are gone.
+    /// Twice as dear a spot, half as often; and whoever is on it shares its turns: many saves on one are no more likely to come through. None: all are gone.
     pub fn pick(&mut self, archive: &Archive, dice: &mut Dice) -> Option<Goer> {
         let tries = |goer: &Goer| archive.find(goer.id).map(|save| save.tries);
         while !self.is_empty() {
-            let spot = dice.below(self.spots.len() as u64) as usize;
-            let (&place, goers) = self.spots.iter_mut().nth(spot)?;
+            let drawn = dice.below(self.spots.len() as u64) as usize;
+            let (&place, Spot { price, picked, goers }) = self.spots.iter_mut().nth(drawn)?;
+            if !dice.chance(self.price as f64 / price.after(*picked) as f64) {
+                continue;
+            }
             goers.retain(|goer| tries(goer).is_some());
-            let turns: Vec<u64> = goers.iter().filter_map(tries).map(rarely_tried).collect();
-            let Some(&most) = turns.iter().max() else {
+            if goers.is_empty() {
                 self.spots.remove(&place);
                 continue;
-            };
-            if dice.chance(most as f64 / rarely_tried(self.tries) as f64) {
-                return Some(goers[dice.drawn(&cumulative(turns).collect::<Vec<_>>())]);
             }
+            *picked += 1;
+            let turns = goers.iter().filter_map(tries).map(rarely_tried).collect();
+            return Some(goers[dice.drawn(&cumulative(turns).collect::<Vec<_>>())]);
         }
         None
     }
@@ -65,12 +76,17 @@ impl Front {
         self.price
     }
 
+    #[cfg(test)]
+    pub fn goer(&self, id: Id) -> Option<Goer> {
+        self.spots.values().flat_map(|spot| &spot.goers).find(|goer| goer.id == id).copied()
+    }
+
     pub fn is_empty(&self) -> bool {
         self.spots.is_empty()
     }
 
     pub fn ids(&self) -> impl Iterator<Item = Id> + '_ {
-        self.spots.values().flatten().map(|goer| goer.id)
+        self.spots.values().flat_map(|spot| &spot.goers).map(|goer| goer.id)
     }
 }
 
@@ -83,7 +99,7 @@ mod tests {
     use crate::place::Point;
 
     fn goer(id: u64, room: i64, price: u64) -> Goer {
-        Goer { id: Id(id), place: spot(room, id as i64), price, tries: 0 }
+        Goer { id: Id(id), place: spot(room, id as i64), price: price.into(), tries: 0 }
     }
 
     fn spot(room: i64, cell: i64) -> Place {
@@ -118,22 +134,42 @@ mod tests {
     }
 
     #[test]
-    fn who_was_rarely_tried_by_now_goes_more_often_and_those_on_one_spot_share_its_turns() {
+    fn a_spot_has_turns_by_its_price_and_those_on_it_share_them() {
         let (mut archive, mut dice) = (Archive::new(9), Dice::new(&[1]));
         let item = |byte| Entry { byte, mask: 1, kind: Kind::Item };
         archive.rehoard(Hoard(vec![item(0), item(1)]), Vec::new());
         let of = |id, cell, held: [u8; 2]| Save { place: spot(0, cell), visit: Visit { held: held.to_vec(), length: 1 }, parent: Id(0), position: [0, 0], look: 0, style: Vec::new(), at: 0, tries: 0, found: 0, ground: Id(id), came_in: None, state: Default::default() };
         let saves = [of(1, 1, [1, 0]), of(2, 1, [0, 1]), of(3, 2, [0, 0]), of(4, 3, [0, 0])];
-        let goers: Vec<Goer> = (1..).map(Id).zip(&saves).map(|(id, save)| Goer::of(id, save, 5)).collect();
+        let goers: Vec<Goer> = (1..).map(Id).zip(&saves).map(|(id, save)| Goer::of(id, save, (1 << 40).into())).collect();
         (1..).map(Id).zip(saves).for_each(|(id, save)| assert!(archive.offer(id, save)));
         let mut front = Front::of(goers.iter());
-        let mut turns = |archive: &Archive| {
+        let mut turns = |front: &mut Front, archive: &Archive| {
             let picked: Vec<Id> = (0..9000).map(|_| front.pick(archive, &mut dice).unwrap().id).collect();
             goers.iter().map(|goer| (picked.iter().filter(|id| **id == goer.id).count() + 500) / 1000).collect::<Vec<_>>()
         };
-        (0..8).for_each(|_| [3, 4].into_iter().for_each(|id| archive.tried(Id(id), None, 1)));
-        assert_eq!(turns(&archive), [3, 3, 2, 2]);
+        assert_eq!(turns(&mut front, &archive), [2, 2, 3, 3], "each of two on one spot has half of its turns");
         (0..8).for_each(|_| archive.tried(Id(1), None, 1));
-        assert_eq!(turns(&archive), [1, 4, 2, 2], "a spot has the turns of who was tried least on it");
+        assert_eq!(turns(&mut front, &archive), [1, 2, 3, 3], "who was rarely tried by now more");
+        front.add(Goer { price: (1 << 41).into(), ..goers[3] });
+        assert_eq!(turns(&mut front, &archive), [1, 3, 4, 2], "twice as dear, half as often");
+    }
+
+    #[test]
+    fn a_spot_drawn_often_grows_dear_at_once() {
+        let mut archive = Archive::new(9);
+        let save = |cell| Save { place: spot(0, cell), visit: Visit { held: Vec::new(), length: 1 }, parent: Id(0), position: [0, 0], look: 0, style: Vec::new(), at: 0, tries: 0, found: 0, ground: Id(cell as u64), came_in: None, state: Default::default() };
+        let mut add = |front: &mut Front, id: u64| {
+            assert!(archive.offer(Id(id), save(id as i64)));
+            front.add(Goer::of(Id(id), &save(id as i64), 1.into()));
+        };
+        let mut front = Front::default();
+        add(&mut front, 1);
+        add(&mut front, 2);
+        let mut dice = Dice::new(&[1]);
+        front.spots.get_mut(&spot(0, 1)).unwrap().picked = 999;
+        let picked: Vec<u64> = (0..100).map(|_| front.pick(&archive, &mut dice).unwrap().id.0).collect();
+        assert!(picked.iter().filter(|id| **id == 1).count() < 20);
+        front.add(Goer::of(Id(1), &save(1), 700.into()));
+        assert_eq!(front.spots[&spot(0, 1)].price.after(front.spots[&spot(0, 1)].picked), 700, "a new save's price has all tries in it that ended");
     }
 }

@@ -14,7 +14,7 @@ use crate::lend::Thing;
 use crate::lines::{Id, Lines};
 use crate::packed::{in_order, Packed};
 use crate::place::{Place, Point};
-use crate::roads::{Roads, To};
+use crate::roads::{Far, Holding, Price, Roads, Stand, To};
 use crate::supplies::Evidence;
 
 const LEARN_EVERY: u64 = 1_000_000; // frames between looks at what is worth holding, at least
@@ -42,6 +42,10 @@ pub struct Learnt {
 #[derive(Clone, Debug, Default)]
 pub struct Tried {
     pub start: Id,
+    /// Where it stood in its room; None: in none
+    pub spot: Option<Point>,
+    /// archive.rs's Entrance::from, of the start
+    pub before: Option<Point>,
     /// What the start held: a better save may have taken its place since
     pub held: Held,
     /// Its start was drawn from those who go toward a goal
@@ -187,8 +191,8 @@ impl World {
             let did_rise = |&&(byte, bits): &&(usize, u8)| bits != 255 && rose().any(|(entry, rose)| entry.byte as usize == byte && rose & bits != 0);
             let taken = self.roads.things.iter().filter(did_rise).map(|&(byte, bits)| To::Won(byte, bits));
             let won: BTreeSet<To> = rose().flat_map(|(entry, &bits)| goals::won(entry, bits)).chain(taken).collect();
-            self.roads.tried(from, &held);
-            others.iter().map(|&room| To::Room(room)).chain(won).for_each(|to| self.roads.came(from, &held, to));
+            let stand = Stand { room: from, spot: tried.spot.unwrap_or_default(), before: tried.before.and_then(|room| self.rooms.get(&room).copied()) };
+            self.roads.ended(stand, &held, &others.iter().map(|&room| To::Room(room)).chain(won).collect::<Vec<_>>());
         }
         self.archive.tried(tried.start, tried.came.first().copied(), tried.frames);
         if !tried.acquired.is_empty() || !tried.in_play.is_empty() {
@@ -240,6 +244,16 @@ impl World {
         learned(&self.tally, &self.pickups, &self.bosses, &evidence.proven(), &evidence.junk())
     }
 
+    /// The number of the room, and the spot in it.
+    pub fn where_in(&self, place: &Place) -> Option<(u32, Point)> {
+        Some((*self.rooms.get(&place.room()?)?, place.cell()?))
+    }
+
+    /// Of the way from there, for who holds this. None: there is none.
+    pub fn price(&self, far: &Far, (room, spot): (u32, Point), held: &Holding) -> Option<Price> {
+        Some(self.roads.price(far.get(&room)?, room, spot, held))
+    }
+
     /// A save the run begins from.
     pub fn begin(&mut self, presses: Vec<u8>, save: Save, memory: &[u8]) {
         let id = self.lines.begin(presses, save.state.clone());
@@ -247,8 +261,8 @@ impl World {
         self.keep(id, save, memory);
     }
 
-    /// A save that a try from another came to, by these presses. Who got lost is none.
-    pub fn found(&mut self, from: &Save, presses: Vec<u8>, mut save: Save, Memories { before, now }: &Memories) -> Option<Id> {
+    /// A save that a try from another came to, by these presses. Who got lost is none. came: as in Tried.
+    pub fn found(&mut self, from: &Save, came: &[Point], presses: Vec<u8>, mut save: Save, Memories { before, now }: &Memories) -> Option<Id> {
         self.firsts.see(now, self.frames);
         if save.place == Place::Lost {
             self.tally.count(before, now, None);
@@ -256,7 +270,12 @@ impl World {
         }
         let (place, parent) = (save.place, save.parent);
         let id = self.lines.go_on(parent, presses);
-        save.came_in = if from.place.room() == place.room() { from.came_in.clone() } else { Some(Entrance { by: id, position: from.position, state: from.state.clone() }) };
+        save.came_in = if from.place.room() == place.room() {
+            from.came_in.clone()
+        } else {
+            let last_before = came.iter().take_while(|room| Some(**room) != place.room()).last().copied();
+            Some(Entrance { by: id, from: last_before, position: from.position, state: from.state.clone() })
+        };
         // What is worth holding is learnt from the awake alone: who sleeps changes no try but a goal's.
         if !self.keep(id, save, now) {
             return Some(id);
@@ -328,7 +347,7 @@ impl World {
     /// The save from which its line came into its room, and the buttons that led in; the save itself where the line began in the room.
     pub fn comes_in(&self, id: Id) -> Result<Beginning> {
         match &self.save(id)?.came_in {
-            Some(Entrance { by, position, state }) => Ok(Beginning { state: state.clone(), position: *position, way_in: self.lines.leg(*by)?.presses.clone() }),
+            Some(Entrance { by, position, state, .. }) => Ok(Beginning { state: state.clone(), position: *position, way_in: self.lines.leg(*by)?.presses.clone() }),
             None => self.stands(id),
         }
     }
@@ -378,7 +397,7 @@ mod tests {
     use crate::counts::{Entry, Kind};
     use crate::dreams::Move;
     use crate::keep::Visit;
-    use crate::roads::{Holding, LastStep};
+    use crate::roads::LastStep;
 
     #[test]
     fn the_first_time_of_a_bit_stays() {
@@ -397,7 +416,7 @@ mod tests {
             place, visit: Visit { held: world.archive.hoard.held(&now), length }, parent, position: [0, 0], look: 0, style: Vec::new(), at: 0, tries: 0, found: 0, ground: Id(0),
             came_in: None, state: Packed::default(),
         };
-        world.found(&save.clone(), Vec::new(), save, &Memories { before, now });
+        world.found(&save.clone(), &[], Vec::new(), save, &Memories { before, now });
     }
 
     fn cell(at: u64) -> Place {
@@ -426,7 +445,7 @@ mod tests {
         world.begin(Vec::new(), save(0, cell(0), vec![0, 0]), &[0; 4]);
         for (parent, place, held) in [(1, next_door(0), vec![0, 0]), (2, next_door(1), vec![0, 0]), (2, Place::Beaten, vec![1, 0]), (3, Place::Beaten, vec![0, 1])] {
             let from = world.archive.find(Id(parent)).unwrap().clone();
-            world.found(&from, vec![1], save(parent, place, held), &Memories { before: vec![0; 4], now: vec![0; 4] });
+            world.found(&from, &[], vec![1], save(parent, place, held), &Memories { before: vec![0; 4], now: vec![0; 4] });
         }
         assert!(world.beaten == Some(Id(4)) && world.archive.get(Id(4)).is_none() && world.archive.find(Id(4)).is_some(), "she sleeps");
         let without = |untrue: &[u64]| {
@@ -490,6 +509,29 @@ mod tests {
     }
 
     #[test]
+    fn whose_line_had_just_come_from_a_room_says_nothing_about_the_way_there() {
+        let mut world = World::new(vec![0; 4], &[], 1000);
+        let at = |room| Save {
+            place: Place::Scroll { room, cell: [7, 0], health: None }, visit: Visit { held: Vec::new(), length: 1 }, parent: Id(1), position: [0, 0], look: 0, style: Vec::new(), at: 0, tries: 0,
+            found: 0, ground: Id(0), came_in: None, state: Packed::default(),
+        };
+        let first = at([0, 0]);
+        world.begin(vec![0], first.clone(), &[0; 4]);
+        let memories = Memories { before: vec![0; 4], now: vec![0; 4] };
+        let far_on = world.found(&first, &[[0, 0], [1, 0], [2, 0]], vec![1], at([2, 0]), &memories).unwrap();
+        let far_on = world.save(far_on).unwrap().clone();
+        let beside = world.found(&far_on, &[[2, 0]], vec![1], Save { place: Place::Scroll { room: [2, 0], cell: [8, 0], health: None }, ..far_on.clone() }, &memories).unwrap();
+        let before = [&first, &far_on, world.save(beside).unwrap()].map(|save| save.came_in.as_ref().and_then(|entrance| entrance.from));
+        assert_eq!(before, [None, Some([1, 0]), Some([1, 0])]);
+        let mut price = |before| {
+            world.tried(Tried { came: vec![[2, 0], [1, 0]], ..Tried::default() });
+            (0..9).for_each(|_| world.tried(Tried { before, came: vec![[2, 0]], ..Tried::default() }));
+            world.roads.tries_to(&[((1, None), LastStep::default())].into(), &Holding::default())[&0]
+        };
+        assert!(price(Some([1, 0])) < price(None));
+    }
+
+    #[test]
     fn what_a_game_over_undoes_is_no_item() {
         let mut world = with_a_pickup();
         saved(&mut world, SAVES + 1, Place::Lost, [1, 0]);
@@ -542,7 +584,7 @@ mod tests {
         tried(&mut world, vec![5]);
         let mut roads = Roads::default().as_if_asked_for(BTreeSet::from([(0, 255), (1, 255)]));
         for (held, times) in noted.iter().zip([1, 3, 1, 1]).chain([(&noted[1], 1)]) {
-            (0..times).for_each(|_| { roads.tried(0, held); roads.came(0, held, To::Room(1)); });
+            (0..times).for_each(|_| roads.ended(Stand { room: 0, spot: [0, 0], before: None }, held, &[To::Room(1)]));
         }
         assert_eq!(world.roads, roads);
         assert_eq!(world.roads.holdings(), 4);
