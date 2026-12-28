@@ -14999,6 +14999,13 @@ Read: the whole Rust program on main but translate/. **Nothing found that loses 
 - Named in its worst room 23 of 48; today's rule 9 of 64 in Kraid's worst and 0 of 64 among Ridley's killers. The branch's own code got 5 of 14 in its worst room: luck, 25 of 48 there on fresh seeds. A room of W1, where rehearsals got 0, was left out after that was seen.
 - A dead boss whose mark is set back is there again only if she comes INTO the room (55 of 55), not while she stands in it.
 
+## Code review (Dec 28, 01:25; branch dream-on ab3cfcab, all evening's parts read together)
+Nothing found that spoils the file or hangs a run. Being mended before it goes into the running game:
+1. **A thing that drops off the list of what counts, if only for minutes, takes its holders with it:** a save without it but with more missiles replaces them, for good. (This is how a swap threw out 280,000 saves the evening before: room for missiles had left the list; undone after six minutes.) What once counted now goes on counting.
+2. **A goal can ask for a bit that isn't on the list:** then everybody lacks it for ever.
+3. **One touch closes a goal:** a try that enters the room and leaves no save removes it, and dreams don't report the room again.
+Watched: at 2.2M saves the awake crowd out the sleepers by about 32,000M; a junk byte (44) counts as a supply again; the list of what tries are noted by only grows.
+
 ## Audit (Dec 27, 18:45)
 1. **Next wall: both kills in one save.** Dead apart since 3,536M, no save with both by 8,102M (it came at 10,803M, counted an hour later). Acting now: count who is sent for the second kill and how far they come, before racing ways of going on.
 2. **Killers aren't seen as killers:** 62,516 of 352,021 awake saves are kept apart by a dead boss's health. With a fresh look now.
