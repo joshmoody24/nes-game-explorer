@@ -176,7 +176,7 @@ proptest! {
             let Place::Scroll { room, cell, .. } = save.place else { unreachable!() };
             save.place = Place::Scroll { room, cell, health: health.map(|left| (Move::down(7), left)) };
             archive.offer(Id(k as u64 + 1), save);
-            archive.trim(&[Boss { room, health: Move::down(7), death: Vec::new() }], Id(0));
+            archive.trim(&[Boss { room, health: Move::down(7), death: Vec::new(), signs: Vec::new() }], Id(0));
         }
         let had: Vec<Save> = archive.saves().map(|(_, save)| save.clone()).collect();
         prop_assert!(archive.split_by_bosses() > 0 || had.iter().all(|save| save.place == save.place.without_health()));
