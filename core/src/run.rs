@@ -264,7 +264,7 @@ impl Round {
 
     /// Whether the archive wants a save is asked before the work of packing, and again when nobody else can add.
     fn take(&self, player: &mut Player, Chosen { id, save: from, aim }: Chosen, start: &Start, segment: Segment) -> Result<()> {
-        let Segment { finds, frames, style, way, acquired, in_play, came, won, stay, presses } = segment;
+        let Segment { finds, frames, style, way, acquired, in_play, came, won, moved, presses } = segment;
         let mut wanted: Vec<(Place, Find<Vec<u8>>)> = {
             let archive = &self.run.read().expect("a thread died").world.archive;
             let finds = finds.into_iter().flat_map(|(place, finds)| finds.into_iter().map(move |find| (place, find)));
@@ -272,15 +272,15 @@ impl Round {
         };
         // As they were made: once a find replaced the start, the start has no more merit of those after it.
         wanted.sort_by_key(|(_, find)| find.length);
+        let stayed = !moved && wanted.is_empty();
         let mut memories = Memories { before: if wanted.is_empty() { Vec::new() } else { player.console.whole_memory(&start.state) }, now: Vec::new() };
         let packed = wanted.into_iter().map(|(place, find)| {
             let now = player.console.whole_memory(&find.state);
-            let stayed = stay.holds(place, find.length).into();
-            Ok((Save { stayed, ..Save::new(id, place, find.with(|state| player.packer.pack(&state))?, style.clone()) }, now))
+            Ok((Save::new(id, place, find.with(|state| player.packer.pack(&state))?, style.clone()), now))
         }).collect::<Result<Vec<_>>>()?;
         let mut run = self.run.write().expect("a thread died");
         // Before its saves: one that replaces the start takes over the start's tries, this one among them.
-        run.world.tried(Tried { start: id, spot: from.place.cell(), before: from.before, held: from.visit.held.clone(), for_a_goal: aim.is_some(), frames, stayed: stay.holds(from.place, start.length), acquired, in_play, came: came.clone(), won });
+        run.world.tried(Tried { start: id, spot: from.place.cell(), before: from.before, held: from.visit.held.clone(), for_a_goal: aim.is_some(), frames, stayed, acquired, in_play, came: came.clone(), won });
         let mut saves = Vec::new();
         for (save, now) in packed {
             if run.world.archive.wants(&save.place, &save.visit) {

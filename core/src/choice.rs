@@ -9,7 +9,7 @@ use rustc_hash::FxHashMap;
 
 use crate::archive::{Archive, Save};
 use crate::dice::Dice;
-use crate::front::Front;
+use crate::front::{Front, Turn};
 use crate::goals::{going, sure_ends, Aim, Goer, Going, Means, Party};
 use crate::lend::Thing;
 use crate::lines::Id;
@@ -87,17 +87,17 @@ impl Crowd {
     }
 
     /// None: one who is gone was drawn, or all who go have joined since.
-    fn any(&self, archive: &Archive, dice: &mut Dice) -> Option<Goer> {
+    fn any(&self, archive: &Archive, dice: &mut Dice) -> Option<Turn> {
         while !self.saves.those.is_empty() {
             let goer = self.saves.pick(dice);
             if keeps_her_turn(archive.find(goer.id)?, goer.tries, dice) {
-                return Some(goer);
+                return Some(Turn::of(goer, archive, dice));
             }
         }
         None
     }
 
-    fn nearest(&mut self, archive: &Archive, dice: &mut Dice) -> Option<Goer> {
+    fn nearest(&mut self, archive: &Archive, dice: &mut Dice) -> Option<Turn> {
         self.front.pick(archive, dice).or_else(|| {
             self.front = Front::of(self.saves.those.iter().filter(|goer| archive.find(goer.id).is_some()));
             self.front.pick(archive, dice)
@@ -105,7 +105,7 @@ impl Crowd {
     }
 
     /// None: all are gone.
-    fn pick(&mut self, archive: &Archive, dice: &mut Dice) -> Option<Goer> {
+    fn pick(&mut self, archive: &Archive, dice: &mut Dice) -> Option<Turn> {
         let any = if dice.chance(0.5) { None } else { self.any(archive, dice) };
         any.or_else(|| self.nearest(archive, dice))
     }
@@ -160,7 +160,7 @@ impl Toward {
     }
 
     /// None: all are gone.
-    fn pick(&mut self, archive: &Archive, dice: &mut Dice) -> Option<(Aim, Goer)> {
+    fn pick(&mut self, archive: &Archive, dice: &mut Dice) -> Option<(Aim, Turn)> {
         loop {
             let turns: Vec<u64> = cumulative(self.turns().collect()).collect();
             if turns.last().is_none_or(|sum| *sum == 0) {
@@ -170,12 +170,13 @@ impl Toward {
             let fetches = turn % 2 == 1;
             let (Means { lacks, .. }, crowds) = self.crowds.iter_mut().nth(turn / 2).expect("as many as were priced");
             let crowd = if fetches { &mut crowds.fetching } else { &mut crowds.going_on };
-            if let Some(goer) = crowd.pick(archive, dice) {
+            if let Some(turn) = crowd.pick(archive, dice) {
+                let goer = turn.goer;
                 // What is won is held by others, so who fetches would only ever seem to fail.
-                if !fetches {
+                if !fetches && turn.is_taken {
                     *crowd.vain.entry(goer.place.room()).or_default() += 1;
                 }
-                return Some((Aim { end: self.end, lacks: lacks.iter().copied().collect(), fetches, price: goer.price.tries(), beyond: goer.price.tries().saturating_sub(crowd.front.price()) }, goer));
+                return Some((Aim { end: self.end, lacks: lacks.iter().copied().collect(), fetches, price: goer.price.tries(), beyond: goer.price.tries().saturating_sub(crowd.front.price()) }, turn));
             }
         }
     }
@@ -262,20 +263,20 @@ impl Choice {
     /// And what for, if toward a goal. Who lets her turn pass leaves it to everybody, free or toward a goal: she may be all there is where it fell.
     pub fn pick(&mut self, world: &World, dice: &mut Dice) -> (Id, Option<Aim>) {
         loop {
-            let drawn = self.draw(world, dice);
-            if world.archive.find(drawn.0).is_some_and(|save| dice.chance(save.takes())) {
-                return drawn;
+            if let Some(taken) = self.draw(world, dice) {
+                return taken;
             }
         }
     }
 
-    fn draw(&mut self, world: &World, dice: &mut Dice) -> (Id, Option<Aim>) {
+    /// None: she lets her turn pass.
+    fn draw(&mut self, world: &World, dice: &mut Dice) -> Option<(Id, Option<Aim>)> {
         self.let_join(world);
         let is_for_a_goal = !self.toward.is_empty() && dice.chance(TOWARD_GOALS);
         while is_for_a_goal && !self.toward.is_empty() {
             let turn = dice.below(self.toward.len() as u64) as usize;
-            if let Some((aim, goer)) = self.toward[turn].pick(&world.archive, dice) {
-                return (goer.id, Some(aim));
+            if let Some((aim, Turn { goer, is_taken })) = self.toward[turn].pick(&world.archive, dice) {
+                return is_taken.then_some((goer.id, Some(aim)));
             }
             self.toward.remove(turn);
         }
@@ -285,7 +286,7 @@ impl Choice {
             }
             let (id, tries) = self.crowd.pick(dice);
             match world.archive.get(id) {
-                Some(save) if keeps_her_turn(save, tries, dice) => return (id, None),
+                Some(save) if keeps_her_turn(save, tries, dice) => return dice.chance(save.takes()).then_some((id, None)),
                 Some(_) => (),
                 None => self.gone += 1,
             }
@@ -649,7 +650,7 @@ mod tests {
         }
         let fronts: Vec<(u64, Vec<Id>)> = toward.crowds.values().map(|crowds| (crowds.going_on.front.price(), crowds.going_on.front.ids().collect())).collect();
         assert_eq!(fronts, [(90, vec![Id(3)]), (5, vec![Id(2)]), (4, vec![Id(5)])], "who holds more than any goes as the nearest who hold less, and nobody knows a way for who holds nothing");
-        let joined = toward.crowds.values_mut().last().unwrap().going_on.pick(&world.archive, &mut Dice::new(&[1])).unwrap();
+        let joined = toward.crowds.values_mut().last().unwrap().going_on.pick(&world.archive, &mut Dice::new(&[1])).unwrap().goer;
         assert_eq!((joined.price.tries(), joined.tries), (4, 1), "her own tries");
     }
 
@@ -786,7 +787,10 @@ mod tests {
         world.archive.offer(Id(5), elsewhere);
         [1, 2].iter().for_each(|&id| (0..999).for_each(|_| world.archive.tried(Id(id), None, 1, true)));
         let mut choice = choice(&world);
-        assert!((0..1000).filter(|_| choice.pick(&world, &mut dice).0 == Id(5)).count() > 980);
+        let toward = (0..1000).filter(|_| choice.pick(&world, &mut dice).1.is_some()).count() as u64;
+        assert!(toward < 20);
+        let crowds = choice.toward.iter().flat_map(|toward| toward.crowds.values());
+        assert!(crowds.flat_map(|crowds| crowds.going_on.vain.values()).sum::<u64>() <= toward, "a turn she let pass is no try");
     }
 
     #[test]

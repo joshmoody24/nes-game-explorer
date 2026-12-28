@@ -103,29 +103,6 @@ impl<S> Find<S> {
     }
 }
 
-/// The spot she is on, whatever a boss's health there, and at which length of her line she came to it.
-pub struct Stay {
-    spot: Place,
-    since: u64,
-}
-
-impl Stay {
-    fn begun(place: Place, length: u64) -> Self {
-        Stay { spot: place.without_health(), since: length }
-    }
-
-    fn step(&mut self, place: Place, length: u64) {
-        if place.without_health() != self.spot {
-            *self = Stay::begun(place, length);
-        }
-    }
-
-    /// Whether she was there at that length already, and on no other spot since.
-    pub fn holds(&self, place: Place, length: u64) -> bool {
-        place.without_health() == self.spot && length >= self.since
-    }
-}
-
 /// What a try came to.
 pub struct Segment {
     pub finds: Vec<(Place, Vec<Find>)>,
@@ -141,7 +118,8 @@ pub struct Segment {
     /// world.rs's Tried::won
     pub won: Held,
     /// As it ended
-    pub stay: Stay,
+    /// She came to another spot, or a boss's health there to another level
+    pub moved: bool,
     pub presses: Vec<u8>,
 }
 
@@ -239,13 +217,14 @@ pub fn explore(console: &mut Console, rules: &Rules, experience: &mut Experience
     dice.shuffle(&mut bosses);
     let mut came: Vec<Point> = start.place.room().into_iter().collect();
     let mut rooms = Rooms { now: start.place.room(), before: start.before };
-    let mut stay = Stay::begun(start.place, start.length);
     let (at_start, mut won) = (held.clone(), vec![0; held.len()]);
     let mut refills = Refills { trusted: held.clone(), probe_frames: 0 };
     let buttons = rules.presses.len() - 1;
     let style = nudged(start.style.as_deref(), buttons, dice);
     let (steps, mut pressing) = Presses::drawn(rules, &style, dice);
     let mut camera = Camera::new(whereabouts, console, start_state, start.position);
+    // start.place may tell of another boss of the room
+    let (first, mut moved) = (whereabouts.place(camera.position, camera.scroll, news.memory(), &bosses), false);
     let mut finds = Finds::default();
     let (mut idle_steps, mut probe_frames) = (0, 0);
     let mut judged: Option<(Place, Held)> = None; // the last visit held against the others
@@ -279,7 +258,7 @@ pub fn explore(console: &mut Console, rules: &Rules, experience: &mut Experience
         at = place;
         let length = start.length + step as u64 + 1;
         if let Some(room) = place.room().filter(|_| camera.sure()) {
-            stay.step(place, length);
+            moved |= place != first;
             rooms.enter(room);
             if !came.contains(&room) {
                 came.push(room);
@@ -319,7 +298,7 @@ pub fn explore(console: &mut Console, rules: &Rules, experience: &mut Experience
         in_play: items.in_play.into_iter().collect(),
         came,
         won,
-        stay,
+        moved,
         presses,
     })
 }
@@ -327,23 +306,6 @@ pub fn explore(console: &mut Console, rules: &Rules, experience: &mut Experience
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::dreams::Move;
-
-    #[test]
-    fn who_was_on_the_last_spot_all_along_from_a_step_on_has_stayed_since() {
-        let place = |room, cell, health| Place::Scroll { room: [room, 0], cell: [cell, 0], health: Some((Move::down(1), health)) };
-        let stay = |way: &[Place]| {
-            let mut stay = Stay::begun(place(0, 0, 9), 10);
-            (11..).zip(way).for_each(|(length, &at)| stay.step(at, length));
-            stay
-        };
-        let [here, hurt, there, next_door] = [place(0, 0, 9), place(0, 0, 8), place(0, 1, 9), place(1, 0, 9)];
-        assert!([&[][..], &[here, hurt, here]].iter().all(|way| stay(way).holds(here, 10)), "a boss's health is no other spot");
-        assert!([there, next_door].iter().all(|&other| !stay(&[here, other]).holds(here, 10)));
-        let went_and_came_back = stay(&[there, there, here, here]);
-        assert!(!went_and_came_back.holds(here, 10) && !went_and_came_back.holds(there, 11));
-        assert!(went_and_came_back.holds(here, 13) && went_and_came_back.holds(hurt, 14));
-    }
 
     #[test]
     fn the_room_before_is_the_last_other_one_however_often_she_goes_there_and_back() {

@@ -51,7 +51,7 @@ pub struct Tried {
     /// Its start was drawn from those who go toward a goal
     pub for_a_goal: bool,
     pub frames: u64,
-    /// It never left its start's spot
+    /// It came to nothing, not even to another spot
     pub stayed: bool,
     pub acquired: Vec<(u32, u8)>,
     pub in_play: Vec<u32>,

@@ -20,10 +20,22 @@ pub struct Front {
     spots: BTreeMap<Place, Spot>,
 }
 
+/// Who was drawn, and whether she takes her turn: else it is everybody's again, and no try.
+pub struct Turn {
+    pub goer: Goer,
+    pub is_taken: bool,
+}
+
+impl Turn {
+    pub fn of(goer: Goer, archive: &Archive, dice: &mut Dice) -> Self {
+        Turn { goer, is_taken: archive.find(goer.id).is_some_and(|save| dice.chance(save.takes())) }
+    }
+}
+
 struct Spot {
     /// By all tries from there that had ended when the last of its goers was added
     price: Price,
-    /// Drawn since: a spot that many try at once, or that lets nobody through, is dearer at once
+    /// Turns taken since: a spot that many try at once, or that lets nobody through, is dearer at once
     picked: u64,
     /// Some gone since
     goers: Vec<Goer>,
@@ -58,7 +70,7 @@ impl Front {
     }
 
     /// Twice as dear a spot, half as often; and whoever is on it shares its turns: many saves on one are no more likely to come through. None: all are gone.
-    pub fn pick(&mut self, archive: &Archive, dice: &mut Dice) -> Option<Goer> {
+    pub fn pick(&mut self, archive: &Archive, dice: &mut Dice) -> Option<Turn> {
         let tries = |goer: &Goer| archive.find(goer.id).map(|save| save.tries);
         while !self.is_empty() {
             let turns: Vec<u64> = cumulative(self.spots.values().map(|spot| turns_at(spot.price.after(spot.picked))).collect()).collect();
@@ -66,8 +78,9 @@ impl Front {
             goers.retain(|goer| tries(goer).is_some());
             let turns: Vec<u64> = cumulative(goers.iter().filter_map(tries).map(rarely_tried).collect()).collect();
             if !goers.is_empty() {
-                *picked += 1;
-                return Some(goers[dice.drawn(&turns)]);
+                let turn = Turn::of(goers[dice.drawn(&turns)], archive, dice);
+                *picked += u64::from(turn.is_taken);
+                return Some(turn);
             }
             self.spots.remove(&place);
             self.reckon();
@@ -150,7 +163,7 @@ mod tests {
         (1..).map(Id).zip(saves).for_each(|(id, save)| assert!(archive.offer(id, save)));
         let mut front = Front::of(goers.iter());
         let mut turns = |front: &mut Front, archive: &Archive| {
-            let picked: Vec<Id> = (0..9000).map(|_| front.pick(archive, &mut dice).unwrap().id).collect();
+            let picked: Vec<Id> = (0..9000).map(|_| front.pick(archive, &mut dice).unwrap().goer.id).collect();
             goers.iter().map(|goer| (picked.iter().filter(|id| **id == goer.id).count() + 500) / 1000).collect::<Vec<_>>()
         };
         assert_eq!(turns(&mut front, &archive), [2, 2, 3, 3], "each of two on one spot has half of its turns");
@@ -183,12 +196,16 @@ mod tests {
         add(&mut front, 1);
         add(&mut front, 2);
         let mut dice = Dice::new(&[1]);
-        let mut of_the_first = |front: &mut Front| (0..1000).filter(|_| front.pick(&archive, &mut dice).unwrap().id == Id(1)).count();
+        let mut of_the_first = |front: &mut Front| (0..1000).filter(|_| front.pick(&archive, &mut dice).unwrap().goer.id == Id(1)).count();
         front.add(Goer::of(Id(2), &save(2), 100.into()));
         let first = of_the_first(&mut front);
         assert!((400..650).contains(&first), "{first}: a hundred times cheaper, but for the first draws alone");
         assert_eq!(front.price(), 1, "whoever goes from elsewhere has no more turns for it");
         front.add(Goer::of(Id(1), &save(1), 700.into()));
         assert_eq!(front.spots[&spot(0, 1)].price.after(front.spots[&spot(0, 1)].picked), 700, "a new save's price has all tries in it that ended");
+        (0..99).for_each(|_| archive.tried(Id(1), None, 1, true));
+        let taken: Vec<bool> = (0..999).filter_map(|_| front.pick(&archive, &mut dice)).filter(|turn| turn.goer.id == Id(1)).map(|turn| turn.is_taken).collect();
+        assert_eq!(front.spots[&spot(0, 1)].picked, taken.iter().filter(|taken| **taken).count() as u64, "a turn let pass is no try");
+        assert!(taken.contains(&false));
     }
 }

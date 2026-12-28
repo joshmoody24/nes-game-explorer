@@ -580,37 +580,36 @@ fn a_try_tells_every_room_it_came_to_and_all_it_won() {
 }
 
 #[test]
-fn a_try_knows_from_where_on_it_was_on_no_other_spot() {
-    let path = new_run("stayed");
+fn a_try_knows_whether_she_came_to_another_spot_or_moved_a_number_with_a_name() {
+    let path = new_run("moved");
     let world = go_on(&path, &game(), &limits(1_500_000, 1)).unwrap();
     let began = Stored::read(&path).unwrap().began;
     let (rules, mut console, mut packer) = (Settings::of(&began).unwrap().rules, game().console().unwrap(), Packer::new(&began.first).unwrap());
     let (mut experience, mut dice) = (Experience::new(&console), Dice::new(&[1]));
-    let mut said = [[0; 2]; 2]; // of starts and finds, how many left their spot and how many stayed
+    // Where she stands in the room, as if it were a health there: it moves on one spot too
+    let rooms: BTreeSet<Point> = world.archive.saves().filter_map(|(_, save)| save.place.room()).collect();
+    let bosses: Vec<Boss> = rooms.into_iter().map(|room| Boss { room, health: Move::down(X), death: Vec::new(), signs: Vec::new() }).collect();
+    let mut said = [0; 3]; // how many stayed, moved but the number, and came to another spot
     for (_, save) in world.archive.saves() {
         let from = From { place: save.place, position: save.position, before: save.before, style: None, length: save.visit.length, state: packer.unpack(&save.state).unwrap() };
-        let segment = explore(&mut console, &rules, &mut experience, &Listed { hoard: world.archive.hoard.clone(), bosses: world.bosses.clone() }, &from, &mut dice).unwrap();
+        let segment = explore(&mut console, &rules, &mut experience, &Listed { hoard: world.archive.hoard.clone(), bosses: bosses.clone() }, &from, &mut dice).unwrap();
         if segment.presses.iter().any(|&press| usize::from(press) == rules.presses.len() - 1) {
             continue; // START may have led to where nobody knows her spot
         }
         console.load(&from.state).unwrap();
         let mut camera = Camera::new(&rules.whereabouts, &console, &from.state, from.position);
-        let spots: Vec<Option<Place>> = segment.presses.iter().map(|&press| {
+        let place = |console: &Console, camera: &Camera, state: &[u8]| rules.whereabouts.place(camera.position, camera.scroll, &console.whole_memory(state), &bosses);
+        let first = place(&console, &camera, &from.state);
+        let places: Vec<Place> = segment.presses.iter().filter_map(|&press| {
             console.hold(rules.presses[usize::from(press)], FRAMES_PER_STEP);
             let now = console.now().unwrap();
             camera.step(&console, &now);
-            camera.sure().then(|| rules.whereabouts.place(camera.position, camera.scroll, &console.whole_memory(&now), &[]))
+            camera.sure().then(|| place(&console, &camera, &now))
         }).collect();
-        let finds = segment.finds.iter().filter(|(place, _)| place.room().is_some()).flat_map(|(place, finds)| finds.iter().map(|find| (1, *place, find.length)));
-        for (whose, place, length) in [(0, from.place, from.length)].into_iter().chain(finds) {
-            let stayed = spots[(length - from.length) as usize..].iter().flatten().all(|spot| *spot == place.without_health());
-            assert_eq!(segment.stay.holds(place, length), stayed);
-            said[whose][usize::from(stayed)] += 1;
-        }
+        assert_eq!(segment.moved, places.iter().any(|place| *place != first));
+        said[if !segment.moved { 0 } else if places.iter().all(|place| place.without_health() == first.without_health()) { 1 } else { 2 }] += 1;
     }
-    assert!(said.iter().flatten().all(|&times| times > 0), "{said:?}");
-    let stayed: BTreeSet<u64> = world.archive.saves().filter(|(_, save)| save.tries == 0).map(|(_, save)| save.stayed).collect();
-    assert_eq!(stayed, BTreeSet::from([0, 1]), "the rest of the try that found her is her first");
+    assert!(said.iter().all(|&times| times > 0), "{said:?}");
     std::fs::remove_file(path).unwrap();
 }
 
@@ -628,7 +627,7 @@ fn a_save_whose_buttons_do_nothing_any_more_is_known_by_its_tries() {
     begin(&path, &settings(), &game(), Some(&starts)).unwrap();
     let world = go_on(&path, &game(), &limits(20_000, 1)).unwrap();
     let lost = world.archive.find(Id(1)).unwrap();
-    assert!(lost.tries > 9 && lost.stayed == lost.tries, "{} of {} stayed", lost.stayed, lost.tries);
+    assert!(lost.tries > 9 && lost.stayed + 1 >= lost.tries, "{} of {} stayed; the first may have kept a save of where nobody knows", lost.stayed, lost.tries);
 }
 
 #[test]

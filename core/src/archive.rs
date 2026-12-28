@@ -32,7 +32,7 @@ pub struct Save {
     /// Frames the run had played when it was found
     pub at: u64,
     pub tries: u64,
-    /// Of them, how many up to the last never left its spot, the rest of the one that found it among them: her buttons may do nothing there any more
+    /// Of them, how many up to the last came to nothing: no other spot, no boss's health moved, no save kept. Her buttons may do nothing there any more
     #[serde(default)] // what a file from before doesn't tell counts as none
     pub stayed: u64,
     /// Saves its tries found
@@ -66,7 +66,7 @@ impl Save {
         Save { place, visit: Visit { held, length }, parent, position, look, style, at: 0, tries: 0, stayed: 0, found: 0, ground: Id(0), before, came_in: None, state }
     }
 
-    /// How many of the turns that fall to her she takes: one try that leaves her spot, and it's all of them again.
+    /// How many of the turns that fall to her she takes: one try that comes to anything, and it's all of them again.
     pub fn takes(&self) -> f64 {
         1.0 / (1 + self.stayed) as f64
     }
@@ -285,7 +285,7 @@ impl Archive {
     }
 
     /// A try from start ended.
-    /// room: the start's, which may be gone by now. stayed: it never left the start's spot.
+    /// room: the start's, which may be gone by now. stayed: it came to nothing, not even to another spot.
     pub fn tried(&mut self, start: Id, room: Option<Point>, frames: u64, stayed: bool) {
         if let Some(save) = self.saves.get_mut(&start).or_else(|| self.sleepers.get_mut(&start)) {
             save.tries += 1;
