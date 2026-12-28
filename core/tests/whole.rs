@@ -566,7 +566,7 @@ struct Opened {
     begun: BTreeMap<Id, Packed>,
 }
 
-/// Other buttons in one leg each time, first in the one with the most saves after it: most come out different, or a few.
+/// Other buttons in every leg, then in one leg each time: most saves come out different, then a few.
 #[test]
 fn a_run_goes_on_without_the_few_saves_that_come_out_different() {
     let folder = tempfile::tempdir().unwrap();
@@ -583,10 +583,12 @@ fn a_run_goes_on_without_the_few_saves_that_come_out_different() {
     let mut legs: Vec<Id> = after.keys().copied().filter(|&id| !whole.lines.leg(id).unwrap().presses.is_empty()).collect();
     legs.sort_by_key(|id| std::cmp::Reverse(after[id]));
     let (mut went, mut went_with_others, mut refused) = (0, 0, 0);
-    for &pressed in legs.iter().step_by(legs.len() / 20) {
+    let one_each = legs.iter().step_by(legs.len() / 20).map(|&leg| BTreeSet::from([leg]));
+    for pressed in std::iter::once(legs.iter().copied().collect()).chain(one_each) {
         let mut lines = lines();
-        let presses = &mut lines.legs.get_mut(&pressed).unwrap().presses;
-        presses.iter_mut().for_each(|press| *press = (*press + 1) % 8);
+        for leg in &pressed {
+            lines.legs.get_mut(leg).unwrap().presses.iter_mut().for_each(|press| *press = (*press + 1) % 8);
+        }
         let written: Lines = rmp_serde::from_slice(&rmp_serde::to_vec_named(&lines).unwrap()).unwrap();
         let _ = std::fs::remove_file(&damaged);
         let mut world = whole.clone();
@@ -595,7 +597,7 @@ fn a_run_goes_on_without_the_few_saves_that_come_out_different() {
         let now = Arc::new(written.clone()).states(&pool, &rules, ids(&whole).into_iter().collect()).unwrap();
         let stay: BTreeSet<Id> = whole.archive.with_sleepers().filter(|(id, save)| now[id] == save.state).map(|(id, _)| id).collect();
         let gone: Vec<Id> = ids(&whole).difference(&stay).copied().collect();
-        assert!(gone.iter().all(|&id| way(id).any(|id| id == pressed)));
+        assert!(gone.iter().all(|&id| way(id).any(|id| pressed.contains(&id))));
         let awake = whole.archive.saves().filter(|(id, _)| stay.contains(id)).count();
         let told = run::replayed(&damaged, &game(), true).map(|(_, saves)| saves.into_keys().collect::<BTreeSet<_>>());
         assert_eq!(told.ok(), (2 * stay.len() >= ids(&whole).len()).then(|| stay.clone()), "bytes tells none that came out different");
@@ -610,7 +612,7 @@ fn a_run_goes_on_without_the_few_saves_that_come_out_different() {
         for (id, save) in world.archive.with_sleepers() {
             let mut was = whole.archive.find(id).unwrap().clone();
             // She is who she was, though the buttons before her entrance led elsewhere.
-            if let (Some(was), Some(now)) = (&mut was.came_in, save.came_in.as_ref().filter(|now| way(now.by).any(|id| id == pressed))) {
+            if let (Some(was), Some(now)) = (&mut was.came_in, save.came_in.as_ref().filter(|now| way(now.by).any(|id| pressed.contains(&id)))) {
                 was.state = now.state.clone();
             }
             assert!(was == *save, "save {}", id.0);
