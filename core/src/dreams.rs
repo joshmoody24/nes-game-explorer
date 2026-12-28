@@ -408,11 +408,8 @@ impl<'a> Player<'a> {
     }
 
     pub fn poked(&self, state: &[u8], values: impl IntoIterator<Item = (usize, u8)>) -> Vec<u8> {
-        let [own, cartridge] = self.console.memory_pieces();
         let mut copy = state.to_vec();
-        for (byte, value) in values {
-            copy[if byte < own.len() { own.start + byte } else { cartridge.start + byte - own.len() }] = value;
-        }
+        values.into_iter().for_each(|(byte, value)| copy[self.console.offset(byte)] = value);
         copy
     }
 

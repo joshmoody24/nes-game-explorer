@@ -117,7 +117,6 @@ pub struct Segment {
     pub came: Vec<Point>,
     /// world.rs's Tried::won
     pub won: Held,
-    /// As it ended
     /// She came to another spot, or a boss's health there to another level
     pub moved: bool,
     pub presses: Vec<u8>,
