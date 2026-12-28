@@ -1,5 +1,5 @@
 //! `explorer clip`: a save's buttons played again, the last of them as a video with sound: from switching on, if all is asked for.
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
 use std::fs::File;
 use std::io::{BufWriter, Write};
 use std::path::Path;
@@ -26,7 +26,8 @@ pub fn film(stored: Stored, console: &mut Console, save: Id, seconds: f64, video
     let (begin, way) = way(&stored, console, save)?;
     let mut packer = Packer::new(&stored.began.first)?;
     let (comes_to, beat_the_game) = (stored.sum(save), stored.world.beaten == Some(save));
-    drop(stored); // a big run's takes gigabytes, and so does a long film
+    drop(stored);
+    give_back_memory();
 
     let until_the_save = way.iter().rev().scan(0, |frames, press| { *frames += press.1; Some(*frames) });
     let filmed = until_the_save.take_while(|&frames| f64::from(frames) <= seconds * FRAMES_A_SECOND).count();
@@ -41,6 +42,15 @@ pub fn film(stored: Stored, console: &mut Console, save: Id, seconds: f64, video
         reel.take(console, AFTER_THE_END)?;
     }
     reel.join(video)
+}
+
+/// What was dropped is the system's again: else the C library keeps the gigabytes of a run just played, and a long film needs some of its own.
+#[allow(unsafe_code)]
+fn give_back_memory() {
+    extern "C" {
+        fn malloc_trim(keep: usize) -> std::ffi::c_int;
+    }
+    unsafe { malloc_trim(0) };
 }
 
 /// The earliest state from which the way to save is known, switching on if it can be, and all that is held from there.
