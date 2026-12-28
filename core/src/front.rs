@@ -65,6 +65,10 @@ impl Front {
         self.price
     }
 
+    pub fn is_at(&self, place: &Place) -> bool {
+        self.spots.contains_key(place)
+    }
+
     pub fn is_empty(&self) -> bool {
         self.spots.is_empty()
     }
