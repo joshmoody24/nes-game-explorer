@@ -576,6 +576,15 @@ mod tests {
     }
 
     #[test]
+    fn what_play_saw_counting_is_no_part_of_a_death() {
+        let mut world = World::new(vec![0; 4], &[], 1000);
+        world.tally.count(&[0, 1, 0, 0], &[0, 2, 0, 0], None);
+        let found = crate::dreams::Found { number: Move::down(2), marks: vec![(1, 3, 2), (3, 1, 1)], wins: 9, tries: 9 };
+        world.dreamt(vec![Dream { found: vec![found.clone()], again: vec![Again { number: found.number, held: 1, failed: 0 }], ..Dream::default() }]);
+        assert_eq!(world.bosses[0].death, [(3, 1, 1)]);
+    }
+
+    #[test]
     fn a_name_that_no_longer_holds_is_no_boss_and_its_saves_stay() {
         let number = Move::down(2);
         let found = crate::dreams::Found { number, marks: vec![(1, 1, 1)], wins: 9, tries: 9 };
