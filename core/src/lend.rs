@@ -1,6 +1,6 @@
 //! Lending: a line is a throwaway copy that holds what some save holds, and what she pressed from there. One that comes to a room nobody stood in is played
-//! again with fewer and fewer of the things, all else cleared: the fewest that are enough are what it took. A line may also begin where a number moved on won something (dreams.rs): then that is of what it took, unless the same
-//! buttons come there without. Only answers leave this module, never a state.
+//! again with fewer and fewer of the things, all else cleared: the fewest that are enough are what it took. A line may also begin where a number that was moved on
+//! won something (dreams.rs): that too is what it took, unless the same buttons come there without. Only answers leave this module, never a state.
 #![forbid(unsafe_code)]
 use std::collections::BTreeMap;
 use std::rc::Rc;
