@@ -392,7 +392,7 @@ mod tests {
     use crate::counts::{Entry, Kind};
     use crate::dreams::Move;
     use crate::keep::Visit;
-    use crate::roads::LastStep;
+    use crate::roads::{Holding, LastStep};
 
     #[test]
     fn the_first_time_of_a_bit_stays() {

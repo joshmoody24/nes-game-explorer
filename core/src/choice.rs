@@ -71,12 +71,23 @@ struct Crowd {
     /// The price from every room
     far: Arc<Far>,
     saves: Drawn<Goer>,
+    /// The least price any had since who goes was found
+    nearest: Option<u64>,
+    /// Turns to go on from there since. Whoever came nearer began to count anew, so they were vain: many thousands may be, before who goes is found anew
+    vain: u64,
 }
 
 impl Crowd {
     /// From the nearest. None: nobody goes.
     fn price(&self) -> Option<u64> {
-        (!self.front.is_empty()).then(|| self.front.price())
+        (!self.front.is_empty()).then(|| self.front.price() + self.vain)
+    }
+
+    fn join(&mut self, goer: Goer) {
+        if self.nearest.is_none_or(|nearest| goer.price.tries() < nearest) {
+            (self.nearest, self.vain) = (Some(goer.price.tries()), 0);
+        }
+        self.front.add(goer);
     }
 
     /// None: one who is gone was drawn, or all who go have joined since.
@@ -109,7 +120,7 @@ impl Toward {
         let mut crowds: BTreeMap<Means, Crowds> = BTreeMap::new();
         for Party { means, fetches, far, turns } in parties {
             let saves = Drawn::of(turns.into_iter());
-            let crowd = Crowd { front: Front::of(saves.those.iter()), far, saves };
+            let crowd = Crowd { front: Front::of(saves.those.iter()), nearest: saves.those.iter().map(|goer| goer.price.tries()).min(), far, saves, vain: 0 };
             let crowds = crowds.entry(means).or_default();
             *if fetches { &mut crowds.fetching } else { &mut crowds.going_on } = crowd;
         }
@@ -132,7 +143,7 @@ impl Toward {
             if let Some(goer) = world.price(&far, stands, &mut Compared::new(&means.holding)).map(goer) {
                 let crowd = &mut self.crowds.entry(means).or_default().going_on;
                 crowd.far = far;
-                crowd.front.add(goer);
+                crowd.join(goer);
             }
         }
     }
@@ -145,7 +156,11 @@ impl Toward {
 
     /// Of each two crowds, those who go on first.
     fn turns(&self) -> impl Iterator<Item = u64> + '_ {
-        self.crowds.values().flat_map(|crowds| [&crowds.going_on, &crowds.fetching]).map(|crowd| crowd.price().map_or(0, turns_at))
+        self.crowds.iter().flat_map(|(means, Crowds { going_on, fetching })| {
+            // Once filled up she goes on, and that has failed as often.
+            let failed_after = if means.lacks_no_item() { going_on.vain } else { 0 };
+            [going_on.price(), fetching.price().map(|price| price + failed_after)]
+        }).map(|price| price.map_or(0, turns_at))
     }
 
     /// None: all are gone.
@@ -160,6 +175,8 @@ impl Toward {
             let (Means { lacks, .. }, crowds) = self.crowds.iter_mut().nth(turn / 2).expect("as many as were priced");
             let crowd = if fetches { &mut crowds.fetching } else { &mut crowds.going_on };
             if let Some(goer) = crowd.pick(archive, dice) {
+                // What is won is held by others, so who fetches would only ever seem to fail.
+                crowd.vain += u64::from(!fetches && crowd.front.is_at(&goer.place));
                 return Some((Aim { end: self.end, lacks: lacks.iter().copied().collect(), fetches, price: goer.price.tries(), beyond: goer.price.tries().saturating_sub(crowd.front.price()) }, goer));
             }
         }
@@ -396,10 +413,19 @@ mod tests {
         world
     }
 
+    /// Toward the goal, by the prices as they were found: each as if it were the first.
+    fn first_turns(world: &World, choice: &mut Choice) -> Vec<(Id, Aim)> {
+        let mut dice = Dice::new(&[1]);
+        let mut first = || {
+            choice.toward.iter_mut().flat_map(|toward| toward.crowds.values_mut()).for_each(|crowds| crowds.going_on.vain = 0);
+            choice.pick(world, &mut dice)
+        };
+        (0..20_000).filter_map(|_| { let (id, aim) = first(); Some((id, aim?)) }).collect()
+    }
+
     /// Of all turns toward the goal each save's part, and what it was sent for.
     fn parts(world: &World, choice: &mut Choice) -> BTreeMap<u64, (f64, Aim)> {
-        let mut dice = Dice::new(&[1]);
-        let aims: Vec<(Id, Aim)> = (0..20_000).filter_map(|_| { let (id, aim) = choice.pick(world, &mut dice); Some((id, aim?)) }).collect();
+        let aims = first_turns(world, choice);
         let mut parts: BTreeMap<u64, (f64, Aim)> = BTreeMap::new();
         aims.iter().for_each(|(id, aim)| parts.entry(id.0).or_insert((0.0, aim.clone())).0 += 1.0 / aims.len() as f64);
         parts
@@ -441,6 +467,29 @@ mod tests {
         assert!(is_near(parts[&3].0, 1.0 / 3.0), "{parts:?}");
     }
 
+    /// 43,000 tries in one room went at one price: that is found anew after one hundredth more tries only.
+    #[test]
+    fn failing_costs_a_crowd_its_turns_before_who_goes_is_found_anew() {
+        let mut world = world(true);
+        (world.dreams[0].tries, world.dreams[0].ends[0].at) = (Some(0), 0);
+        (0..999).for_each(|_| world.roads.tried(1, &holds(0, 0)));
+        world.archive.offer(Id(3), next_door(&world, 3, [0, 0, 0]));
+        let (mut choice, mut dice) = (choice(&world), Dice::new(&[1]));
+        let mut hers = |world: &World, choice: &mut Choice, turns: usize| (0..turns).filter_map(|_| { let (id, aim) = choice.pick(world, &mut dice); Some((id, aim?)) }).filter(|(id, _)| *id != Id(3)).collect::<Vec<_>>();
+        assert!(hers(&world, &mut choice, 100).len() > 40, "of about 50 toward the goal");
+        let many = hers(&world, &mut choice, 4000);
+        assert!((1200..1500).contains(&many.len()), "{}: not 1996 of 2000, for once she has failed a thousand times both are as dear", many.len());
+        assert!(many.iter().all(|(_, aim)| (aim.price, aim.beyond) == (2, 0)), "what her way was reckoned to cost");
+        let near = next_door(&world, 4, [1, 2, 1]);
+        found(&mut world, &mut choice, 4, near);
+        assert!(hers(&world, &mut choice, 100).len() > 40, "one came nearer");
+        hers(&world, &mut choice, 4000);
+        choice.toward[0].crowds.values_mut().filter(|crowds| crowds.going_on.front.ids().any(|id| id == Id(4))).for_each(|crowds| crowds.going_on.front = Front::default());
+        let as_near = next_door(&world, 5, [1, 2, 1]);
+        found(&mut world, &mut choice, 5, as_near);
+        assert!(hers(&world, &mut choice, 1000).len() < 440, "of about 500: one came as near again, once the nearest were gone");
+    }
+
     /// The dreams took ten of the supply, which can be won where the saves stand; so many vain tries next door, and so many to come there.
     fn world_to_fill_up_in(vain: usize, on_the_way: usize) -> World {
         let mut world = world(true);
@@ -455,9 +504,8 @@ mod tests {
 
     /// Of all turns toward the goal.
     fn part_of_fetching(world: &World, choice: &mut Choice) -> f64 {
-        let mut dice = Dice::new(&[1]);
-        let aims: Vec<Aim> = (0..20_000).filter_map(|_| choice.pick(world, &mut dice).1).collect();
-        aims.iter().filter(|aim| aim.fetches).count() as f64 / aims.len() as f64
+        let aims = first_turns(world, choice);
+        aims.iter().filter(|(_, aim)| aim.fetches).count() as f64 / aims.len() as f64
     }
 
     #[test]
@@ -467,6 +515,9 @@ mod tests {
         let aims: Vec<Aim> = parts(&world, &mut choice(&world)).into_values().map(|(_, aim)| aim).collect();
         assert!(aims.iter().all(|aim| aim.price > 200), "she has to go on from there: {aims:?}");
         assert!(is_near(part_of_fetching(&world, &mut choice(&world)), 2.0 / 5.0), "three go on, each with another amount, and two of them know where to fill up");
+        let (mut choice_, mut dice) = (choice(&world), Dice::new(&[1]));
+        let aims: Vec<Aim> = (0..20_000).filter_map(|_| choice_.pick(&world, &mut dice).1).collect();
+        assert!(is_near(aims.iter().filter(|aim| aim.fetches).count() as f64 / aims.len() as f64, 2.0 / 5.0), "nor once going on has failed thousands of times");
         world.rooms.insert([5, 5], 2);
         world.gained.get_mut(&(2, 255)).unwrap().insert([5, 5], 1);
         world.archive.offer(Id(4), Save { place: Place::Scroll { room: [5, 5], cell: [0, 0], health: None }, ..next_door(&world, 4, [0, 0, 3]) });
@@ -577,7 +628,7 @@ mod tests {
         let mut toward = Toward { end: [2, 0], takes: Vec::new(), things: things.clone(), doors: BTreeSet::new(), crowds: BTreeMap::new() };
         for (much, price) in [(2, 4), (1, 90)] {
             let goer = Goer { id: Id(much as u64), place: world.archive.get(Id(1)).unwrap().place, price: (price + 1).into(), tries: 0 };
-            let crowd = Crowd { front: Front::of([goer].iter()), far: Arc::new([(1, price.into())].into_iter().collect()), saves: Drawn::default() };
+            let crowd = Crowd { front: Front::of([goer].iter()), far: Arc::new([(1, price.into())].into_iter().collect()), ..Crowd::default() };
             toward.crowds.insert(Means::of(&[], &things, &world.archive.hoard, &[1, 2, much]), Crowds { going_on: crowd, fetching: Crowd::default() });
         }
         for (id, much) in [(3, 1), (4, 0), (5, 9)] {
