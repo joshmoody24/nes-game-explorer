@@ -316,3 +316,89 @@ impl Console {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::dice::Dice;
+
+    fn tiny() -> (std::path::PathBuf, Console) {
+        let [core, rom] = ["QUICKNES_CORE", "TINY_ROM"].map(|name| std::path::PathBuf::from(std::env::var_os(name).expect("run in the flake's shell")));
+        let console = Console::open(&core, &rom, None).unwrap();
+        (rom, console)
+    }
+
+    fn any_buttons(dice: &mut Dice) -> u16 {
+        dice.below(1 << 9) as u16 & !(1 << 1)
+    }
+
+    /// Saves on the way of a random game.
+    fn some_states(console: &mut Console, dice: &mut Dice) -> Vec<Vec<u8>> {
+        console.hold(0, 300);
+        (0..100).map(|_| { console.hold(any_buttons(dice), 8); console.now().unwrap() }).collect()
+    }
+
+    #[test]
+    fn an_instruction_across_a_pages_end_goes_on_in_the_next() {
+        const STORE_A: u8 = 0x8D;
+        let (rom, mut console) = tiny();
+        console.hold(0, 300);
+        let start = console.now().unwrap();
+        let first_of_program = std::fs::read(rom).unwrap()[16];
+        // the console's own memory is there again behind its end, and behind the cartridge's lies its program
+        for (at, third) in [(0x07FE_u16, 0x03), (0x7FFE, first_of_program)] {
+            let of = |address: u16| console.offset(usize::from(if address < 0x800 { address } else { address - 0x6000 + 0x800 }));
+            let stored_at = u16::from_le_bytes([0x10, third]);
+            let mut state = start.clone();
+            state[console.layout.picture_chip.start] = 0; // no interrupt
+            state[console.layout.processor.start..][..2].copy_from_slice(&at.to_le_bytes());
+            state[console.layout.processor.start + 4] = 0x5A; // a
+            state[of(0)..][..4].copy_from_slice(&[0x03, 0x4C, 0x01, 0x00]); // and a jump to itself at 1
+            state[of(at)..][..2].copy_from_slice(&[STORE_A, 0x10]);
+            state[of(stored_at)] = 0;
+            let of = of(stored_at);
+            console.load(&state).unwrap();
+            console.hold(0, 1);
+            assert_eq!(console.now().unwrap()[of], 0x5A, "from {at:#x} to {stored_at:#x}");
+        }
+    }
+
+    /// Memory with odd values, the stack's among them, as lent copies have: the processor often runs wild, and comes to where no game does.
+    #[test]
+    fn a_state_and_its_buttons_lead_to_one_next_state_in_any_console() {
+        let mut dice = Dice::new(&[1]);
+        let mut consoles: Vec<Console> = (0..6).map(|_| tiny().1).collect();
+        let states = some_states(&mut consoles[0], &mut dice);
+        for start in 0..300 {
+            let mut state = states[dice.below(100) as usize].clone();
+            let [own, cartridge] = consoles[0].memory_pieces();
+            for (piece, changes) in [(own.start + 0x100..own.start + 0x200, 200), (own, 200), (cartridge, 1000)] {
+                for _ in 0..dice.below(changes) {
+                    state[piece.start + dice.below(piece.len() as u64) as usize] = dice.below(256) as u8;
+                }
+            }
+            let buttons = any_buttons(&mut dice);
+            let next: Vec<_> = consoles.iter_mut().map(|console| {
+                console.load(&states[dice.below(100) as usize]).unwrap();
+                console.hold(any_buttons(&mut dice), 1);
+                console.load(&state).unwrap();
+                console.hold(buttons, 12);
+                console.now().unwrap()
+            }).collect();
+            assert!(next.iter().all(|state| *state == next[0]), "start {start}");
+        }
+    }
+
+    #[test]
+    fn playing_on_is_saving_loading_and_playing() {
+        let mut dice = Dice::new(&[2]);
+        let ([mut on, mut loaded], before) = ([tiny().1, tiny().1], some_states(&mut tiny().1, &mut dice));
+        for frame in 0..3000 {
+            let (state, buttons) = (loaded.now().unwrap(), any_buttons(&mut dice));
+            loaded.load(&before[frame % 100]).unwrap();
+            loaded.load(&state).unwrap();
+            [&mut on, &mut loaded].into_iter().for_each(|console| console.hold(buttons, 1));
+            assert!(on.now().unwrap() == loaded.now().unwrap(), "frame {frame}");
+        }
+    }
+}
