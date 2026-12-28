@@ -522,15 +522,17 @@ mod tests {
     }
 
     #[test]
-    fn past_the_budget_who_lets_her_turns_pass_goes_before_who_had_more_tries() {
+    fn past_the_budget_who_found_much_a_try_stays_and_half_as_worthy_if_she_lets_half_her_turns_pass() {
         let mut archive = Archive::new(20);
         archive.rehoard(hoard(0), Vec::new());
-        for (id, (tries, stayed)) in (1..).zip(std::iter::repeat_n((30, false), 20).chain(std::iter::repeat_n((6, true), 20))) {
-            archive.offer(Id(id), at(id as i64, [0; 5]));
-            (0..tries).for_each(|_| archive.tried(Id(id), None, 0, stayed));
+        let [once_stayed, fruitful, worn, lost] = [(1, 1, 0), (19, 0, 8), (30, 0, 0), (6, 6, 0)];
+        for (id, (tries, stayed, found)) in (1..).zip([lost, worn, fruitful, once_stayed].iter().flat_map(|&save| [save; 10])) {
+            archive.offer(Id(id), Save { stayed, ..at(id as i64, [0; 5]) });
+            let save = archive.saves.get_mut(&Id(id)).unwrap();
+            (save.tries, save.found) = (tries, found);
         }
         archive.trim(&[], Id(0));
-        assert!(archive.saves().count() > 15 && archive.saves().all(|(id, _)| id.0 <= 20));
+        assert!(archive.saves().count() > 15 && archive.saves().all(|(id, _)| id.0 > 20));
     }
 
     #[test]
