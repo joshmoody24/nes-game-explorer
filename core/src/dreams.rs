@@ -542,7 +542,11 @@ fn can_win(leaves: &[Mark], memory: &[u8]) -> bool {
 pub struct Boss {
     pub room: Point,
     pub health: Move,
+    /// All that his wins leave: worth holding
     pub death: Vec<Mark>,
+    /// What of it tells who killed him; none: of a file from before that was told apart
+    #[serde(default)]
+    pub signs: Vec<Mark>,
 }
 
 /// What came of asking a name again.
@@ -587,9 +591,8 @@ pub fn in_doubt(dreams: &[Dream]) -> Vec<Point> {
     open.into_iter().map(|(_, room, _)| room).filter(|&room| rooms.insert(room)).collect()
 }
 
-/// The names that dreams ever gave in each room, and what their wins leave: all that any of them left, for one that held some of it already leaves only the
-/// rest. A byte that counts something is no sign of it, unless there is no other: each win leaves another number, and nobody can hold two.
-pub fn names(dreams: &[Dream], counts: impl Fn(usize) -> bool) -> FxHashMap<Point, Leaves> {
+/// The names that dreams ever gave in each room, and what their wins leave: all that any of them left, for one that held some of it already leaves only the rest.
+fn leaves(dreams: &[Dream]) -> FxHashMap<Point, Leaves> {
     let rooms = rooms_by_mark(dreams);
     let mut names: FxHashMap<Point, Leaves> = FxHashMap::default();
     for (room, found) in dreams.iter().flat_map(|dream| dream.found.iter().map(|found| (dream.room, found))) {
@@ -597,24 +600,34 @@ pub fn names(dreams: &[Dream], counts: impl Fn(usize) -> bool) -> FxHashMap<Poin
         let leaves = names.entry(room).or_default().entry(found.number).or_default();
         leaves.extend(without(&marks, leaves));
     }
-    for leaves in names.values_mut().flat_map(BTreeMap::values_mut).filter(|leaves| leaves.iter().any(|mark| !counts(mark.0))) {
-        leaves.retain(|mark| !counts(mark.0));
-    }
+    names
+}
+
+/// What tells who won, of all that the wins leave: no byte that counts something, unless there is no other, for each win leaves another number, and nobody can hold two.
+fn signs(left: &[Mark], counts: impl Fn(usize) -> bool) -> Vec<Mark> {
+    let flags: Vec<Mark> = left.iter().copied().filter(|mark| !counts(mark.0)).collect();
+    if flags.is_empty() { left.to_vec() } else { flags }
+}
+
+/// The names that dreams ever gave in each room, and what tells who won there.
+pub fn names(dreams: &[Dream], counts: impl Fn(usize) -> bool) -> FxHashMap<Point, Leaves> {
+    let mut names = leaves(dreams);
+    names.values_mut().flat_map(BTreeMap::values_mut).for_each(|left| *left = signs(left, &counts));
     names
 }
 
 /// The bosses that a run's dreams name, as they were first named, the likelier to win first among those of one asking. Among thousands of numbers some win by
 /// luck: a name counts once it held when asked again, until that is surely SELDOM. Others hold in every room alike, as a clock's does.
 pub fn bosses(dreams: &[Dream], counts: impl Fn(usize) -> bool) -> Vec<Boss> {
-    let (answers, names) = (answers(dreams), names(dreams, counts));
+    let (answers, leaves) = (answers(dreams), leaves(dreams));
     let mut bosses: Vec<Boss> = Vec::new();
     for dream in dreams {
         let mut found: Vec<&Found> = dream.found.iter().filter(|found| answers[&(dream.room, found.number)].holds()).collect();
         found.sort_by_key(|found| (found.tries, found.number));
         for number in found.into_iter().map(|found| found.number) {
-            let death = &names[&dream.room][&number];
+            let death = &leaves[&dream.room][&number];
             if !death.is_empty() && !bosses.iter().any(|boss| (boss.room, boss.health) == (dream.room, number)) {
-                bosses.push(Boss { room: dream.room, health: number, death: death.clone() });
+                bosses.push(Boss { room: dream.room, health: number, death: death.clone(), signs: signs(death, &counts) });
             }
         }
     }
@@ -642,7 +655,7 @@ fn rooms_by_mark(dreams: &[Dream]) -> FxHashMap<Mark, BTreeSet<Point>> {
 /// In a room of bosses, how far it is to the end of the first who lives for the save with this memory. One at most: a place for each pair of two healths would be
 /// thousands. So each try draws who is first (play.rs).
 pub fn level(bosses: &[Boss], room: Point, memory: &[u8]) -> Option<Level> {
-    let boss = bosses.iter().find(|boss| boss.room == room && can_win(&boss.death, memory))?;
+    let boss = bosses.iter().find(|boss| boss.room == room && can_win(&boss.signs, memory))?;
     Some((boss.health, boss.health.left(memory[boss.health.byte])))
 }
 
@@ -739,18 +752,18 @@ mod tests {
 
     #[test]
     fn a_boss_leaves_whatever_his_number_left_at_any_time() {
-        assert_eq!(bosses(&[dream(HERE, HEALTH, KRAID), dream(HERE, HEALTH, RIDLEY)]), [Boss { room: HERE, health: HEALTH, death: vec![KRAID, RIDLEY] }]);
+        assert_eq!(bosses(&[dream(HERE, HEALTH, KRAID), dream(HERE, HEALTH, RIDLEY)]), [Boss { room: HERE, health: HEALTH, death: vec![KRAID, RIDLEY], signs: vec![KRAID, RIDLEY] }]);
     }
 
     #[test]
-    fn a_count_that_each_win_raises_is_no_part_of_his_death_unless_there_is_nothing_else() {
+    fn a_count_that_each_win_raises_is_no_sign_of_his_death_unless_there_is_nothing_else() {
         const ROOM_FOR_MISSILES: usize = 8;
         let won = |marks: &[Mark]| Dream { found: vec![Found { number: HEALTH, marks: marks.to_vec(), wins: 7, tries: 40 }], ..dream(HERE, HEALTH, KRAID) };
         let killed = [won(&[(ROOM_FOR_MISSILES, 85, 80), KRAID]), won(&[(ROOM_FOR_MISSILES, 127, 101), KRAID])];
         let copies_held_his_kill = won(&[(ROOM_FOR_MISSILES, 203, 139)]);
-        let death = |dreams: &[Dream]| super::bosses(dreams, |byte| byte == ROOM_FOR_MISSILES).remove(0).death;
-        assert_eq!([death(&killed[..1]), death(&killed), death(&[killed[0].clone(), copies_held_his_kill.clone()])], [[KRAID], [KRAID], [KRAID]]);
-        assert_eq!(death(&[copies_held_his_kill]), [(ROOM_FOR_MISSILES, 203, 139)]);
+        let signs = |dreams: &[Dream]| super::bosses(dreams, |byte| byte == ROOM_FOR_MISSILES).remove(0).signs;
+        assert_eq!([signs(&killed[..1]), signs(&killed), signs(&[killed[0].clone(), copies_held_his_kill.clone()])], [[KRAID], [KRAID], [KRAID]]);
+        assert_eq!(signs(&[copies_held_his_kill]), [(ROOM_FOR_MISSILES, 203, 139)]);
     }
 
     #[test]

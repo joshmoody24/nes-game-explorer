@@ -1,5 +1,6 @@
 //! Lending: a line is a throwaway copy that holds what some save holds, and what she pressed from there. One that comes to a room nobody stood in is played
-//! again with fewer and fewer of the things, all else cleared: the fewest that are enough are what it took. Only answers leave this module, never a state.
+//! again with fewer and fewer of the things, all else cleared: the fewest that are enough are what it took. A line may also begin where a number moved on won something (dreams.rs): then that is of what it took, unless the same
+//! buttons come there without. Only answers leave this module, never a state.
 #![forbid(unsafe_code)]
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -41,7 +42,7 @@ pub(crate) fn things(&(byte, bits, now): &Mark) -> impl Iterator<Item = Thing> {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct End {
     pub room: Point,
-    /// The fewest things with which its buttons still come there, and as little of each
+    /// The fewest things with which its buttons still come there, and as little of each; and what the wins before it left that she needed
     pub took: Vec<Thing>,
     /// With which try of the asking she first came there; 0: from before that was counted
     #[serde(default)]

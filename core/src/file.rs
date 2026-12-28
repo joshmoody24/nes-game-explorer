@@ -78,6 +78,9 @@ impl Stored {
         if format == BY_WHAT_COUNTED {
             stored.world.note_by_what_dreams_took();
         }
+        if stored.world.bosses.iter().any(|boss| boss.signs.is_empty()) {
+            stored.world.name_bosses();
+        }
         Ok(stored)
     }
 
@@ -290,6 +293,16 @@ mod tests {
     }
 
     #[test]
+    fn a_file_from_before_it_was_told_apart_what_tells_a_killer_has_its_bosses_named_anew() {
+        let (began, world) = stored();
+        let mut before = world.clone();
+        before.bosses.iter_mut().for_each(|boss| (boss.death, boss.signs) = (vec![(3, 1, 1)], Vec::new()));
+        let file = tempfile::NamedTempFile::new().unwrap();
+        write(file.as_file(), &began, &before).unwrap();
+        assert_eq!(Stored::read(file.path()).unwrap().world.bosses, world.bosses);
+    }
+
+    #[test]
     fn a_file_with_a_field_nobody_knows_is_read() {
         #[derive(Serialize)]
         struct More<'a> {
@@ -333,7 +346,7 @@ mod tests {
         let (began, mut world) = stored();
         let found = vec![Found { number: HEALTH, marks: vec![(0, 1, 1)], wins: 9, tries: 9 }];
         world.dreams = [1, 5].map(|frames| Dream { room: [1, 0], found: found.clone(), tries: Some(1), frames: frames * A_TRY, ..Dream::default() }).to_vec();
-        world.bosses = vec![Boss { room: [1, 0], health: HEALTH, death: vec![(0, 1, 1)] }];
+        world.bosses = vec![Boss { room: [1, 0], health: HEALTH, death: vec![(0, 1, 1)], signs: Vec::new() }];
         let old = OldStored { began: &began, world: OldWorld { world: &world, ends: Vec::new(), lendings: vec![old(false, 2 * A_TRY), old(false, 9 * A_TRY)] }, sums: Vec::new() };
         let file = tempfile::NamedTempFile::new().unwrap();
         std::fs::write(file.path(), [&23u32.to_le_bytes()[..], &zstd::encode_all(&rmp_serde::to_vec_named(&old).unwrap()[..], LEVEL).unwrap()].concat()).unwrap();
