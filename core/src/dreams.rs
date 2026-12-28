@@ -25,7 +25,7 @@ const WRONG: f64 = 0.01; // how often luck alone may name a byte that does nothi
 pub(crate) const A_TRY: u64 = (lend::STEPS * FRAMES_PER_STEP) as u64; // frames
 /// The frames of an asking in which nothing lasting comes: half of them ask about numbers
 pub const AN_ASKING: u64 = 2 * TRIES as u64 * A_TRY;
-const SELDOM: u32 = 50; // askings: of ten, Metroid's bosses, barriers and doors held in 1 to 10; false names in none of 3,900
+const SELDOM: u32 = 20; // askings: of ten, Metroid's bosses, barriers and doors held in 1 to 10; false names in none of 3,900
 
 /// A byte, bits of it that nobody ever changed in play, and what they became.
 pub type Mark = (usize, u8, u8);
@@ -181,7 +181,7 @@ impl Dream {
     }
 }
 
-/// How often a name held when it was asked again, and how often not.
+/// How often a name held when it was asked again, and how often not; never either if its number didn't move.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Again {
     pub number: Move,
@@ -211,7 +211,7 @@ pub fn least_dreamt<'a>(mut rooms: Vec<Point>, before: impl IntoIterator<Item = 
 /// One room asked once, on one console.
 pub fn ask(console: &mut Console, rules: &Rules, learned: Learned, asked: &Asked, seed: i64) -> Dream {
     let mut lender = Lender::new(Player::new(console, rules, learned.still()), learned.known.never_changed(), learned.rooms, learned.things);
-    let (mut moves, mut dice) = (Moves { names: asked.names.clone(), ..Moves::default() }, Dice::new(&[seed, asked.room[0], asked.room[1]]));
+    let (mut moves, mut dice) = (Moves { names: asked.names.clone(), again: asked.names.iter().map(|&name| (name, [0, 0])).collect(), ..Moves::default() }, Dice::new(&[seed, asked.room[0], asked.room[1]]));
     for origin in asked.origins.iter().cycle().take(if asked.origins.is_empty() { 0 } else { TRIES }) {
         let buttons = lender.player.any_buttons(lend::STEPS, &mut dice);
         if let Some(line) = lender.one_to_go_on(&mut dice) {
@@ -504,6 +504,48 @@ pub struct Boss {
     pub death: Vec<Mark>,
 }
 
+/// What came of asking a name again.
+#[derive(Clone, Copy, Default)]
+struct Answers {
+    dreams: u32,
+    held: u32,
+    failed: u32,
+}
+
+impl Answers {
+    fn is_surely_seldom(self) -> bool {
+        surely_more(self.failed / SELDOM, self.held)
+    }
+
+    fn holds(self) -> bool {
+        self.held > 0 && !self.is_surely_seldom()
+    }
+
+    fn is_open(self) -> bool {
+        !self.is_surely_seldom() && !surely_more(self.held, self.failed / SELDOM)
+    }
+}
+
+fn answers(dreams: &[Dream]) -> FxHashMap<(Point, Move), Answers> {
+    let mut all: FxHashMap<(Point, Move), Answers> = FxHashMap::default();
+    for dream in dreams {
+        dream.found.iter().for_each(|found| { all.entry((dream.room, found.number)).or_default(); });
+        for again in &dream.again {
+            let Answers { dreams, held, failed } = all.entry((dream.room, again.number)).or_default();
+            (*dreams, *held, *failed) = (*dreams + 1, *held + again.held, *failed + again.failed);
+        }
+    }
+    all
+}
+
+/// The rooms of the names that don't surely hold nor surely fail, what the fewest dreams asked again first.
+pub fn in_doubt(dreams: &[Dream]) -> Vec<Point> {
+    let mut open: Vec<(u32, Point, Move)> = answers(dreams).into_iter().filter(|(_, answers)| answers.is_open()).map(|((room, name), answers)| (answers.dreams, room, name)).collect();
+    open.sort_unstable();
+    let mut rooms = FxHashSet::default();
+    open.into_iter().map(|(_, room, _)| room).filter(|&room| rooms.insert(room)).collect()
+}
+
 /// The names that dreams ever gave in each room.
 pub fn names(dreams: &[Dream]) -> FxHashMap<Point, BTreeSet<Move>> {
     let mut names: FxHashMap<Point, BTreeSet<Move>> = FxHashMap::default();
@@ -514,12 +556,8 @@ pub fn names(dreams: &[Dream]) -> FxHashMap<Point, BTreeSet<Move>> {
 /// The bosses that a run's dreams name, as they were first named, the likelier to win first among those of one asking. Among thousands of numbers some win by
 /// luck: a name counts once it held when asked again, until that is surely SELDOM.
 pub fn bosses(dreams: &[Dream]) -> Vec<Boss> {
-    let mut asked: FxHashMap<(Point, Move), [u32; 2]> = FxHashMap::default();
-    for (room, again) in dreams.iter().flat_map(|dream| dream.again.iter().map(|again| (dream.room, again))) {
-        let [held, failed] = asked.entry((room, again.number)).or_default();
-        (*held, *failed) = (*held + again.held, *failed + again.failed);
-    }
-    let counts = |room, number| asked.get(&(room, number)).is_some_and(|&[held, failed]| held > 0 && !surely_more(failed / SELDOM, held));
+    let answers = answers(dreams);
+    let counts = |room, number| answers[&(room, number)].holds();
     let mut bosses: Vec<Boss> = Vec::new();
     for dream in dreams {
         let mut found: Vec<&Found> = dream.found.iter().filter(|found| counts(dream.room, found.number)).collect();
@@ -615,8 +653,16 @@ mod tests {
         let named = Dream { again: Vec::new(), ..dream([0, 0], HEALTH, KRAID) };
         let are = |again: &[Dream]| bosses(&[&[named.clone(), named.clone()], again].concat()).len();
         assert_eq!([are(&[]), are(&[asked(0, 9)]), are(&[asked(0, 9), asked(1, 0)])], [0, 0, 1], "named by luck twice is still unasked");
-        assert_eq!([9, 10].map(|times| are(&[asked(1, 50 * times)])), [1, 0]);
+        assert_eq!([9, 10].map(|times| are(&[asked(1, SELDOM * times)])), [1, 0]);
         assert_eq!(rooms(&bosses(&[dream(HERE, HEALTH, KRAID), Dream { room: FAR, ..named.clone() }])), [HERE], "what it does in one room says nothing of another");
+    }
+
+    #[test]
+    fn a_name_is_in_doubt_until_it_surely_holds_or_surely_doesnt_and_what_was_asked_again_least_goes_first() {
+        let named = |room, held, failed| Dream { again: vec![Again { number: HEALTH, held, failed }], ..dream(room, HEALTH, KRAID) };
+        let unasked = |room| Dream { again: Vec::new(), ..dream(room, HEALTH, KRAID) };
+        assert_eq!(in_doubt(&[named(HERE, 0, 0), named(HERE, 1, 9), named(FAR, 0, 9), unasked(BESIDE)]), [BESIDE, FAR, HERE]);
+        assert!(in_doubt(&[named(HERE, 7, 19), named(FAR, 0, 7 * SELDOM)]).is_empty());
     }
 
     #[test]

@@ -199,7 +199,7 @@ mod tests {
     use super::*;
     use crate::archive::Save;
     use crate::counts::{Entry, Hoard, Kind, Pickups, Tally};
-    use crate::dreams::{read_of_any_time, Again, Dream, Found, Mark, Move, A_TRY};
+    use crate::dreams::{bosses, read_of_any_time, Again, Boss, Dream, Found, Mark, Move, A_TRY};
     use crate::lend::{End, Thing};
     use crate::packed::Packer;
     use crate::place::{Place, Point};
@@ -331,12 +331,15 @@ mod tests {
         assert_eq!(told(&read(&[old(true, 80), old(false, 80), old(true, 3 * A_TRY)])), [(Some(1), A_TRY, 80), (None, 0, 80), (Some(3), 3 * A_TRY, 3 * A_TRY)]);
 
         let (began, mut world) = stored();
-        world.dreams = [1, 5].map(|frames| Dream { room: [1, 0], tries: Some(1), frames: frames * A_TRY, ..Dream::default() }).to_vec();
+        let found = vec![Found { number: HEALTH, marks: vec![(0, 1, 1)], wins: 9, tries: 9 }];
+        world.dreams = [1, 5].map(|frames| Dream { room: [1, 0], found: found.clone(), tries: Some(1), frames: frames * A_TRY, ..Dream::default() }).to_vec();
+        world.bosses = vec![Boss { room: [1, 0], health: HEALTH, death: vec![(0, 1, 1)] }];
         let old = OldStored { began: &began, world: OldWorld { world: &world, ends: Vec::new(), lendings: vec![old(false, 2 * A_TRY), old(false, 9 * A_TRY)] }, sums: Vec::new() };
         let file = tempfile::NamedTempFile::new().unwrap();
         std::fs::write(file.path(), [&23u32.to_le_bytes()[..], &zstd::encode_all(&rmp_serde::to_vec_named(&old).unwrap()[..], LEVEL).unwrap()].concat()).unwrap();
         let world = Stored::read(file.path()).unwrap().world;
         assert_eq!(world.dreams.iter().map(|dream| (dream.frames / A_TRY, dream.tries.unwrap())).collect::<Vec<_>>(), [(1, 1), (2, 2), (5, 1), (9, 9)], "in the order in which they were asked");
         assert_eq!(world.asked_for([7, 7], [1, 0]).len(), 4);
+        assert_eq!(bosses(&world.dreams), world.bosses, "a boss of before counts until he fails");
     }
 }

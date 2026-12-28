@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::archive::{Archive, Entrance, Save};
 use crate::counts::{learned, level, sure_entries, Entry, Held, Hoard, Pickups, Tally};
-use crate::dreams::{bosses, read_of_any_time, Boss, Dream, Known};
+use crate::dreams::{bosses, read_of_any_time, Again, Boss, Dream, Known};
 use crate::goals;
 use crate::lend::Thing;
 use crate::lines::{Id, Lines};
@@ -216,7 +216,7 @@ impl World {
         self.archive.forget_bosses(&self.bosses);
     }
 
-    /// Of a file from before there was one way of dreaming: three took turns, whichever had spent fewer frames.
+    /// Of a file from before there was one way of dreaming: three took turns, whichever had spent fewer frames, and no name was asked again. Its bosses count until they fail.
     pub fn take_lendings(&mut self) {
         let lendings = std::mem::take(&mut self.lendings).into_iter().map(|lending| (0, lending.of_before()));
         let dreams = std::mem::take(&mut self.dreams).into_iter().map(|dream| (1 + usize::from(dream.tries.is_some()), dream));
@@ -224,6 +224,10 @@ impl World {
         let mut all: Vec<(u64, Dream)> = lendings.chain(dreams).map(|(way, dream)| { spent[way] += dream.frames; (spent[way], dream) }).collect();
         all.sort_by_key(|(spent, _)| *spent);
         self.dreams = all.into_iter().map(|(_, dream)| dream).collect();
+        for boss in &self.bosses {
+            let named = self.dreams.iter_mut().rfind(|dream| dream.room == boss.room && dream.found.iter().any(|found| found.number == boss.health));
+            named.into_iter().for_each(|dream| dream.again.push(Again { number: boss.health, held: 1, failed: 0 }));
+        }
     }
 
     /// Of a file from before tries were noted by what dreams took: they were by all that counted at the time.
@@ -372,7 +376,7 @@ mod tests {
     use super::*;
     use crate::lend::End;
     use crate::counts::{Entry, Kind};
-    use crate::dreams::{Again, Move};
+    use crate::dreams::Move;
     use crate::keep::Visit;
     use crate::roads::Holding;
 
