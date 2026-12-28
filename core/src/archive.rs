@@ -66,9 +66,9 @@ impl Save {
         Save { place, visit: Visit { held, length }, parent, position, look, style, at: 0, tries: 0, stayed: 0, found: 0, ground: Id(0), before, came_in: None, state }
     }
 
-    /// What is left to her of so many turns: a try that leaves her spot brings all of them back.
-    pub fn left_of(&self, turns: u64) -> u64 {
-        (turns / (1 + self.stayed)).max(1)
+    /// How many of the turns that fall to her she takes: one try that leaves her spot, and it's all of them again.
+    pub fn takes(&self) -> f64 {
+        1.0 / (1 + self.stayed) as f64
     }
 
     fn boss(&self) -> Option<Level> {
@@ -302,7 +302,7 @@ impl Archive {
         if self.saves.len() <= self.budget + self.budget / SLACK {
             return;
         }
-        let worth = |save: &Save| (1 + save.found) as f64 / (1 + save.tries) as f64;
+        let worth = |save: &Save| save.takes() * (1 + save.found) as f64 / (1 + save.tries) as f64;
         let mut worths: Vec<(f64, Id, &Save)> = self.saves.iter().map(|(&id, save)| (worth(save), id, save)).collect();
         worths.sort_unstable_by(|a, b| (b.0, b.1).partial_cmp(&(a.0, a.1)).expect("counts are numbers"));
         let ranked: Vec<(Id, &Save)> = worths.into_iter().map(|(_, id, save)| (id, save)).collect();
@@ -470,9 +470,9 @@ mod tests {
         archive.offer(Id(1), at(1, [1, 0, 0, 0, 0]));
         let mut left = |tries: &[bool]| {
             tries.iter().for_each(|&stayed| archive.tried(Id(1), None, 0, stayed));
-            archive.find(Id(1)).unwrap().left_of(1000)
+            archive.find(Id(1)).unwrap().takes()
         };
-        assert_eq!([left(&[]), left(&[false; 5]), left(&[true]), left(&[true; 3]), left(&[false]), left(&[true]), left(&[true; 4999])], [1000, 1000, 500, 200, 1000, 500, 1], "never none");
+        assert_eq!([left(&[]), left(&[false; 5]), left(&[true]), left(&[true; 3]), left(&[false]), left(&[true]), left(&[true; 4998])], [1.0, 1.0, 0.5, 0.2, 1.0, 0.5, 0.0002]);
         archive.saves.remove(&Id(1)).into_iter().for_each(|save| { archive.sleepers.insert(Id(1), save); });
         archive.tried(Id(1), None, 0, false);
         assert_eq!(archive.find(Id(1)).unwrap().stayed, 0, "asleep too");
@@ -519,6 +519,18 @@ mod tests {
         archive.trim(&[boss], Id(0));
         let left: Vec<u64> = archive.saves().map(|(id, _)| id.0).filter(|&id| id <= 3).collect();
         assert_eq!((left, archive.len()), (vec![1], 2 * SPARED - 1), "one is spared for a boss of a 16th of 32; the one in play has a place kept");
+    }
+
+    #[test]
+    fn past_the_budget_who_lets_her_turns_pass_goes_before_who_had_more_tries() {
+        let mut archive = Archive::new(20);
+        archive.rehoard(hoard(0), Vec::new());
+        for (id, (tries, stayed)) in (1..).zip(std::iter::repeat_n((30, false), 20).chain(std::iter::repeat_n((6, true), 20))) {
+            archive.offer(Id(id), at(id as i64, [0; 5]));
+            (0..tries).for_each(|_| archive.tried(Id(id), None, 0, stayed));
+        }
+        archive.trim(&[], Id(0));
+        assert!(archive.saves().count() > 15 && archive.saves().all(|(id, _)| id.0 <= 20));
     }
 
     #[test]

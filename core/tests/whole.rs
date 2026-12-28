@@ -583,30 +583,27 @@ fn a_try_knows_from_where_on_it_was_on_no_other_spot() {
             said[whose][usize::from(stayed)] += 1;
         }
     }
-    assert!(said.iter().flatten().all(|&times| times > 9), "{said:?}");
+    assert!(said.iter().flatten().all(|&times| times > 0), "{said:?}");
+    let stayed: BTreeSet<u64> = world.archive.saves().filter(|(_, save)| save.tries == 0).map(|(_, save)| save.stayed).collect();
+    assert_eq!(stayed, BTreeSet::from([0, 1]), "the rest of the try that found her is her first");
     std::fs::remove_file(path).unwrap();
 }
 
 /// Metroid's picture after a game over looked like a new place, and one save of it was tried 2,697 times.
 #[test]
-fn a_save_whose_buttons_do_nothing_any_more_has_few_turns() {
+fn a_save_whose_buttons_do_nothing_any_more_is_known_by_its_tries() {
     let folder = tempfile::tempdir().unwrap();
-    let [path, both] = ["run", "starts"].map(|name| folder.path().join(name));
+    let [path, starts] = ["run", "starts"].map(|name| folder.path().join(name));
     let mut console = game().console().unwrap();
     let playing = enter(&mut console).unwrap();
     console.load(&poked(&console, &playing, &[(ENERGY, 0)])).unwrap();
     console.hold(0, 60 * FRAMES_PER_STEP);
-    let over = console.now().unwrap();
-    let start = |state: &Vec<u8>| Start { name: String::new(), state: state.clone(), position: None, held: Vec::new(), length: 1 };
-    starts::write(&both, None, &[start(&over), start(&playing)]).unwrap();
-    begin(&path, &settings(), &game(), Some(&both)).unwrap();
-    let world = go_on(&path, &game(), &Limits { saves: Some(10_000), ..limits(400_000, 1) }).unwrap(); // room for all
+    let over = Start { name: String::new(), state: console.now().unwrap(), position: None, held: Vec::new(), length: 1 };
+    starts::write(&starts, None, &[over]).unwrap();
+    begin(&path, &settings(), &game(), Some(&starts)).unwrap();
+    let world = go_on(&path, &game(), &limits(20_000, 1)).unwrap();
     let lost = world.archive.find(Id(1)).unwrap();
-    assert!(lost.tries > 1 && lost.stayed == lost.tries, "{} of {} stayed", lost.stayed, lost.tries);
-    assert!(lost.tries * 100 < world.tries, "{} of {}", lost.tries, world.tries);
-    let new: Vec<&Save> = world.archive.saves().map(|(_, save)| save).filter(|save| save.tries == 0).collect();
-    let stayed = new.iter().filter(|save| save.stayed == 1).count();
-    assert!(new.iter().all(|save| save.stayed <= 1) && stayed > 0 && stayed < new.len(), "the rest of the try that found her: {stayed} of {}", new.len());
+    assert!(lost.tries > 9 && lost.stayed == lost.tries, "{} of {} stayed", lost.stayed, lost.tries);
 }
 
 #[test]

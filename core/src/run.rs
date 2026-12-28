@@ -13,7 +13,7 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
 use crate::archive::Save;
-use crate::choice::{cumulative, Choice};
+use crate::choice::Choice;
 use crate::console::Console;
 use crate::counts::{candidates, Held, Hoard, Kind};
 use crate::diary::{self, Diary, Entry, Made};
@@ -443,9 +443,9 @@ fn by_room(world: &World, dice: &mut Dice) -> BTreeMap<Point, Vec<Id>> {
 
 /// Where the tries of an asking begin. Every other one by the door: what they have killed is there again only for who comes in.
 fn beginnings(world: &World, saves: &[Id], dice: &mut Dice) -> Result<Vec<Beginning>> {
-    let turns: Vec<u64> = cumulative(saves.iter().map(|&id| Ok(world.save(id)?.left_of(1 << 20))).collect::<Result<_>>()?).collect();
-    let begins = |(k, &id): (usize, &Id)| if k % 2 == 1 { world.comes_in(id) } else { world.stands(saves[dice.drawn(&turns)]) };
-    saves.iter().cycle().take(dreams::TRIES).enumerate().map(begins).collect()
+    let take_their_turn: Vec<Id> = saves.iter().copied().filter(|id| world.archive.find(*id).is_some_and(|save| dice.chance(save.takes()))).collect();
+    let stand = if take_their_turn.is_empty() { saves } else { &take_their_turn };
+    (0..dreams::TRIES).map(|k| if k % 2 == 1 { world.comes_in(saves[k % saves.len()]) } else { world.stands(stand[k / 2 % stand.len()]) }).collect()
 }
 
 /// Asks as many rooms as play has paid for.

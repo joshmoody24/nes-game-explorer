@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use crate::archive::Archive;
-use crate::choice::{cumulative, turns_at, worth};
+use crate::choice::{cumulative, rarely_tried, turns_at};
 use crate::dice::Dice;
 use crate::goals::Goer;
 use crate::lines::Id;
@@ -59,11 +59,12 @@ impl Front {
 
     /// Twice as dear a spot, half as often; and whoever is on it shares its turns: many saves on one are no more likely to come through. None: all are gone.
     pub fn pick(&mut self, archive: &Archive, dice: &mut Dice) -> Option<Goer> {
+        let tries = |goer: &Goer| archive.find(goer.id).map(|save| save.tries);
         while !self.is_empty() {
             let turns: Vec<u64> = cumulative(self.spots.values().map(|spot| turns_at(spot.price.after(spot.picked))).collect()).collect();
             let (&place, Spot { picked, goers, .. }) = self.spots.iter_mut().nth(dice.drawn(&turns))?;
-            goers.retain(|goer| archive.find(goer.id).is_some());
-            let turns: Vec<u64> = cumulative(goers.iter().filter_map(|goer| archive.find(goer.id)).map(worth).collect()).collect();
+            goers.retain(|goer| tries(goer).is_some());
+            let turns: Vec<u64> = cumulative(goers.iter().filter_map(tries).map(rarely_tried).collect()).collect();
             if !goers.is_empty() {
                 *picked += 1;
                 return Some(goers[dice.drawn(&turns)]);
@@ -104,7 +105,7 @@ mod tests {
     use crate::keep::Visit;
 
     fn goer(id: u64, room: i64, price: u64) -> Goer {
-        Goer { id: Id(id), place: spot(room, id as i64), price: price.into(), worth: 1 }
+        Goer { id: Id(id), place: spot(room, id as i64), price: price.into(), tries: 0 }
     }
 
     fn spot(room: i64, cell: i64) -> Place {
@@ -157,8 +158,6 @@ mod tests {
         assert_eq!(turns(&mut front, &archive), [1, 2, 3, 3], "who was rarely tried by now more");
         front.add(Goer { price: (1 << 31).into(), ..goers[3] });
         assert_eq!(turns(&mut front, &archive), [1, 3, 4, 2], "twice as dear, half as often");
-        (0..8).for_each(|_| archive.tried(Id(1), None, 1, true));
-        assert_eq!(turns(&mut front, &archive)[0], 0, "whose tries never leave her spot hardly any");
     }
 
     #[test]
