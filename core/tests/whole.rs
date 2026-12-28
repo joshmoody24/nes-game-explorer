@@ -136,12 +136,14 @@ fn a_run_that_beats_the_game_says_by_which_save_and_films_it_to_the_last_words()
     almost_home().iter().for_each(|&(buttons, frames)| console.hold(buttons, frames));
     let home = console.now().unwrap();
     starts::write(&folder.path().join("home"), None, &[Start { name: "home".into(), state: home.clone(), position: None, held: Vec::new(), length: 1 }]).unwrap();
-    let played = |path: &str| {
+    let explorer = |path: &str, does: &str, told: &[&str]| {
         let mut command = Command::new(env!("CARGO_BIN_EXE_explorer"));
-        command.current_dir(folder.path()).env("EXPLORER_HOME", folder.path()).env("PATH", path).arg("play").arg(game().rom);
-        String::from_utf8(output(command.args(["m.run", "--from", "home", "--goals", "--odd-tries", "--frames", "3000000", "--threads", "4"]))).unwrap()
+        command.current_dir(folder.path()).env("EXPLORER_HOME", folder.path()).env("PATH", path).arg(does).arg(game().rom).arg("m.run").args(told);
+        String::from_utf8(output(&mut command)).unwrap()
     };
-    let said = played(&std::env::var("PATH").unwrap());
+    let play = ["--from", "home", "--goals", "--odd-tries", "--frames", "3000000", "--threads", "4"];
+    let path = std::env::var("PATH").unwrap();
+    let said = explorer(&path, "play", &play);
     println!("{said}");
 
     let Stored { began, world, .. } = Stored::read(&folder.path().join("m.run")).unwrap();
@@ -151,6 +153,10 @@ fn a_run_that_beats_the_game_says_by_which_save_and_films_it_to_the_last_words()
 
     let video = folder.path().join("m.mp4");
     let (_, presses) = world.lines.way(beaten).unwrap();
+    let begins_late = "nobody knows the buttons";
+    let another = world.archive.saves().filter(|&(id, _)| id != beaten).max_by_key(|(_, save)| save.visit.length).unwrap().0;
+    assert!(said.contains(begins_late));
+    assert!(!explorer(&path, "clip", &[&another.0.to_string(), "--last", "0.1"]).contains(begins_late), "a clip of the last moments never begins there");
     let (pictures, seconds, of_sound) = measured(&video);
     assert_eq!(pictures, presses.len() as u32 * FRAMES_PER_STEP + FRAMES_AFTER_THE_END, "nobody knows the way home, so it begins there");
     assert!((seconds - of_sound).abs() < 0.03, "{seconds} s of pictures, {of_sound} s of sound");
@@ -166,7 +172,7 @@ fn a_run_that_beats_the_game_says_by_which_save_and_films_it_to_the_last_words()
     assert!(10 * apart(&last, &last_words) < apart(&last, &before_the_end));
 
     let was = std::fs::read(&video).unwrap();
-    let said = played("without ffmpeg");
+    let said = explorer("without ffmpeg", "play", &play);
     assert!(said.contains(&news) && said.contains("no film of it"), "{said}");
     assert!(std::fs::read(&video).unwrap() == was && Stored::read(&folder.path().join("m.run")).unwrap().world == world);
 }
