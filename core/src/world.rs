@@ -162,8 +162,8 @@ impl World {
     /// Before the first save.
     pub fn learnt(&mut self, Learnt { tally, pickups, evidence, dreams, made }: Learnt) {
         self.roads.things = goals::taken(&dreams);
-        (self.bosses, self.dreams) = (bosses(&dreams, |byte| tally.counts(byte)), dreams);
-        (self.tally, self.pickups, self.evidence, self.made) = (tally, pickups, evidence, made);
+        (self.tally, self.pickups, self.evidence, self.dreams, self.made) = (tally, pickups, evidence, dreams, made);
+        self.name_bosses();
         self.count_by(self.worth_holding(&self.evidence), Vec::new());
     }
 
@@ -218,8 +218,12 @@ impl World {
         (self.frames, self.dreamt) = (self.frames + frames, self.dreamt + frames);
         self.roads.things.extend(goals::taken(&dreams)); // from here on tries say how much they held of it
         self.dreams.extend(dreams);
-        self.bosses = bosses(&self.dreams, |byte| self.tally.counts(byte));
+        self.name_bosses();
         self.archive.forget_bosses(&self.bosses);
+    }
+
+    pub fn name_bosses(&mut self) {
+        self.bosses = bosses(&self.dreams, |byte| self.tally.counts(byte));
     }
 
     /// Of a file from before there was one way of dreaming: three took turns, whichever had spent fewer frames, and no name was asked again. Its bosses count until they fail.
@@ -578,12 +582,22 @@ mod tests {
     }
 
     #[test]
-    fn what_play_saw_counting_is_no_part_of_a_death() {
+    fn a_count_that_wins_raise_is_worth_holding_though_it_does_not_tell_who_won() {
+        const ROOM: Point = [0, 0];
         let mut world = World::new(vec![0; 4], &[], 1000);
-        world.tally.count(&[0, 1, 0, 0], &[0, 2, 0, 0], None);
+        let mut count = |times: i64, was: u8, is: u8| (0..times).for_each(|step| world.tally.count(&[0, was, 0, 0], &[0, is, 0, 0], Some([step % 2, 0])));
+        count(10_000, 0, 0);
+        count(50, 1, 2);
+        count(1, 2, 1); // so it isn't on the list by its own right
+        let is_item = |world: &World| world.worth_holding(&world.evidence).items().any(|item| (item.byte, item.mask) == (1, 255));
+        assert!(!is_item(&world));
+
         let found = crate::dreams::Found { number: Move::down(2), marks: vec![(1, 3, 2), (3, 1, 1)], wins: 9, tries: 9 };
         world.dreamt(vec![Dream { found: vec![found.clone()], again: vec![Again { number: found.number, held: 1, failed: 0 }], ..Dream::default() }]);
-        assert_eq!(world.bosses[0].death, [(3, 1, 1)]);
+        assert!(is_item(&world));
+        assert_eq!(world.gained_in(&Thing { byte: 1, bits: 2, least: 2 }), BTreeMap::from([(ROOM, 0)]));
+        let has_level = |memory: [u8; 4]| crate::dreams::level(&world.bosses, ROOM, &memory).is_some();
+        assert_eq!([[0, 5, 9, 1], [0, 2, 9, 0]].map(has_level), [false, true], "a killer by another count, and one who only has the count");
     }
 
     #[test]

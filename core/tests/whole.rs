@@ -716,7 +716,7 @@ fn a_false_health_named_first_does_not_hide_the_true_one() {
         console.hold(buttons, frames);
         Some(console.now().unwrap()).filter(|state| console.byte(state, ROOM) == 1 && console.byte(state, HEALTH) == 5)
     }).unwrap();
-    let named = |health, death| Boss { room: HIS_ROOM, health, death: vec![death] };
+    let named = |health, sign| Boss { room: HIS_ROOM, health, death: vec![sign], signs: vec![sign] };
     let listed = Listed { bosses: vec![named(Move::down(X), (BOOTS, 128, 128)), named(Move::down(HEALTH), (778, 1, 1))], ..Default::default() };
     let start = From { place: Place::Scroll { room: HIS_ROOM, cell: [16, 0], health: Some((Move::down(X), 1)) }, position: [256, 0], before: None, style: None, length: 0, state: before_him };
     let (mut experience, mut dice) = (Experience::new(&console), Dice::new(&[1]));

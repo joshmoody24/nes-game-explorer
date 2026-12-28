@@ -349,7 +349,7 @@ impl Archive {
         let with_room = |(k, (_, save)): (usize, &(Id, &Save))| save.place.room().map(|room| (k, room, save.boss()));
         let saves: Vec<_> = ranked.iter().enumerate().filter_map(with_room).collect();
         let won = |boss: &Boss| {
-            let is_left = |entry: &Entry| boss.death.iter().any(|&(byte, _, now)| byte == entry.byte as usize && entry.mask & now != 0);
+            let is_left = |entry: &Entry| boss.signs.iter().any(|&(byte, _, now)| byte == entry.byte as usize && entry.mask & now != 0);
             let left: Vec<usize> = self.hoard.of(Kind::Item).filter(|&k| is_left(&self.hoard.0[k])).collect();
             move |k: usize| left.iter().any(|&entry| ranked[k].1.visit.held[entry] > 0)
         };
@@ -506,7 +506,7 @@ mod tests {
     fn past_the_budget_the_first_who_won_what_a_boss_leaves_stays_however_worn() {
         let mut archive = Archive::new(2 * SPARED);
         archive.rehoard(hoard(0), Vec::new());
-        let boss = Boss { room: [0, 0], health: crate::dreams::Move::down(7), death: vec![(0, 0, 1), (1, 1, 0)] };
+        let boss = Boss { room: [0, 0], health: crate::dreams::Move::down(7), death: vec![(0, 0, 1), (1, 1, 0), (1, 2, 2)], signs: vec![(0, 0, 1), (1, 1, 0)] };
         let worn = [(50, [1, 0, 0, 0, 0]), (60, [1, 0, 0, 0, 0]), (40, [0, 1, 0, 0, 0])];
         let fresh = std::iter::repeat_n((0, [0; 5]), 3 * SPARED);
         for (cell, (tries, held)) in (0..).zip(worn.into_iter().chain(fresh)) {
