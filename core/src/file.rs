@@ -202,7 +202,7 @@ mod tests {
     use super::*;
     use crate::archive::Save;
     use crate::counts::{Entry, Hoard, Kind, Pickups, Tally};
-    use crate::dreams::{bosses, read_of_any_time, Again, Boss, Dream, Found, Mark, Move, A_TRY};
+    use crate::dreams::{read_of_any_time, Again, Boss, Dream, Found, Mark, Move, A_TRY};
     use crate::lend::{End, Thing};
     use crate::packed::Packer;
     use crate::place::{Place, Point};
@@ -249,7 +249,7 @@ mod tests {
         assert!(world.archive.len() == 3 && !world.archive.hoard.0.is_empty() && !world.gained.is_empty() && !world.bosses.is_empty());
         let mut sum = rustc_hash::FxHasher::default();
         std::hash::Hasher::write(&mut sum, &rmp_serde::to_vec_named(&(began, world)).unwrap());
-        assert_eq!(std::hash::Hasher::finish(&sum) as u32, 3326172581, "what a file holds changed: see what FORMAT says, and then put this number here");
+        assert_eq!(std::hash::Hasher::finish(&sum) as u32, 3388347950, "what a file holds changed: see what FORMAT says, and then put this number here");
     }
 
     #[test]
@@ -353,6 +353,6 @@ mod tests {
         let world = Stored::read(file.path()).unwrap().world;
         assert_eq!(world.dreams.iter().map(|dream| (dream.frames / A_TRY, dream.tries.unwrap())).collect::<Vec<_>>(), [(1, 1), (2, 2), (5, 1), (9, 9)], "in the order in which they were asked");
         assert_eq!(world.asked_for([7, 7], [1, 0]).len(), 4);
-        assert_eq!(bosses(&world.dreams, |_| false), world.bosses, "a boss of before counts until he fails");
+        assert_eq!(world.bosses, [Boss { room: [1, 0], health: HEALTH, death: vec![(0, 1, 1)], signs: vec![(0, 1, 1)] }], "a boss of before counts until he fails");
     }
 }
