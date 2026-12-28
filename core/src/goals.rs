@@ -50,7 +50,7 @@ pub struct Dreamt {
 }
 
 impl Dreamt {
-    /// Three dreams: the fewest of which one may be wrong and most are still right.
+    /// Three dreams: what fewer have in common may be luck.
     pub fn is_sure(&self) -> bool {
         surely(self.took.len()) >= 1.0
     }
@@ -61,10 +61,9 @@ impl Dreamt {
         Dreamt { took: self.took.iter().filter(|took| took.iter().all(counts)).cloned().collect(), from: self.from.clone() }
     }
 
-    /// What most took. What enough dreams did without isn't taken: who has none may only need more tries, and else she would never go.
+    /// Who lacks what only some took goes on as she is.
     pub fn takes(&self) -> Vec<Thing> {
-        let did_without = |thing: &Thing| self.took.iter().filter(|took| !took.iter().any(|took| (took.byte, took.bits) == (thing.byte, thing.bits))).count();
-        lend::takes(&self.took).into_iter().filter(|thing| surely(did_without(thing)) < 1.0).collect()
+        lend::takes(&self.took)
     }
 }
 
@@ -190,15 +189,14 @@ pub fn to_ask(world: &World, awake: &[Point], times: usize) -> Vec<Point> {
     turns.into_iter().map(|(.., room)| room).filter(|&room| asked.insert(room)).take(times).collect()
 }
 
-/// What tells passages apart: the items and kills that most dreams to some room took, and the amounts that matter for this end: those it takes, and those
-/// that most dreams took to come where an item for it is won. By all that saves hold hardly any two tries would compare (which doors she opened is held as well), and the ways
+/// What tells passages apart: the items and kills that all dreams to some room took, and the amounts that matter for this end: those it takes, and those
+/// that all dreams took to come where an item for it is won. By all that saves hold hardly any two tries would compare (which doors she opened is held as well), and the ways
 /// would be too many to find.
 fn tell_apart(world: &World, takes: &[Thing]) -> BTreeSet<(usize, u8)> {
-    let taken = |dreamt: &Dreamt| lend::takes(&dreamt.took);
     let won: BTreeSet<u32> = takes.iter().filter(|thing| !thing.is_amount()).flat_map(|item| where_won(world, item)).collect();
-    let on_the_way = ends(world).filter(|(room, _)| world.rooms.get(room).is_some_and(|room| won.contains(room))).flat_map(|(_, dreamt)| taken(&dreamt));
+    let on_the_way = ends(world).filter(|(room, _)| world.rooms.get(room).is_some_and(|room| won.contains(room))).flat_map(|(_, dreamt)| dreamt.takes());
     let amounts = on_the_way.chain(takes.iter().copied()).filter(Thing::is_amount);
-    let items = ends(world).filter(|(_, dreamt)| dreamt.is_sure()).flat_map(|(_, dreamt)| taken(&dreamt)).filter(|thing| !thing.is_amount()).map(|thing| (thing.byte, thing.bits));
+    let items = ends(world).filter(|(_, dreamt)| dreamt.is_sure()).flat_map(|(_, dreamt)| dreamt.takes()).filter(|thing| !thing.is_amount()).map(|thing| (thing.byte, thing.bits));
     let things = amounts.map(|thing| (thing.byte, thing.bits)).chain(items).collect();
     let hoard = &world.archive.hoard;
     holding(&things, level, hoard, &vec![0; hoard.0.len()]).things() // of what the hoard doesn't tell of no try can say anything
@@ -649,8 +647,8 @@ mod tests {
     #[test]
     fn what_is_an_item_or_kill_no_more_tells_nobody_apart() {
         let mut world = world(&[]);
-        dream(&mut world, &[HIS, HERS], 4);
-        dream(&mut world, &[HIS], 3);
+        dream(&mut world, &[HIS, HERS], 3);
+        world.dreams.extend(vec![came(START, HER_ROOM, &[HIS]); 3]);
         assert_eq!(tell_apart(&world, &[HIS, HERS]), BTreeSet::from([(0, 1), (1, 2)]));
         world.bosses.pop();
         assert_eq!(tell_apart(&world, &[HIS, HERS]), BTreeSet::from([(0, 1)]));
@@ -806,18 +804,16 @@ mod tests {
     }
 
     #[test]
-    fn what_three_dreams_did_without_is_not_taken_though_most_took_it() {
+    fn a_room_takes_what_every_dream_there_took_and_the_least_of_it() {
         let mut world = world(&[[1, 0, 0], [0, 0, 0]]);
-        dream(&mut world, &[HIS, HERS], 4);
-        dream(&mut world, &[HERS], 2);
-        let takes = |world: &World| behind(world).takes();
-        assert_eq!(takes(&world), [HIS, HERS], "of two one may be wrong");
+        let of_his = |least| [Thing { byte: 2, bits: 255, least }, HIS, HERS];
+        dream(&mut world, &of_his(9), 2);
+        dream(&mut world, &of_his(4), 1);
+        assert_eq!(behind(&world).takes(), [HIS, HERS, Thing { byte: 2, bits: 255, least: 4 }]);
         assert_eq!(ids(goers(&world)), [vec![], vec![1]], "she has his");
-        dream(&mut world, &[HERS], 1);
-        assert_eq!(takes(&world), [HERS]);
+        dream(&mut world, &[HERS, Thing { byte: 2, bits: 255, least: 5 }], 1);
+        assert_eq!(behind(&world).takes(), [HERS, Thing { byte: 2, bits: 255, least: 4 }], "one did without his");
         assert_eq!(ids(goers(&world)), [vec![], vec![1, 2]]);
-        dream(&mut world, &[HIS, HERS], 5);
-        assert_eq!(takes(&world), [HERS], "what it surely takes no dream does without");
     }
 
     #[test]
