@@ -33,7 +33,7 @@ const SELDOM: u32 = 20; // second askings: of ten, Metroid's bosses, barrier and
 /// A byte, bits of it that nobody ever changed in play, and what they became.
 pub type Mark = (usize, u8, u8);
 /// Numbers that win something, and what their wins leave.
-pub type Names = BTreeMap<Move, Vec<Mark>>;
+pub type Leaves = BTreeMap<Move, Vec<Mark>>;
 /// A bit of a byte that somebody won and kept.
 pub type Win = (usize, u8);
 /// A byte and which way it goes.
@@ -137,7 +137,7 @@ pub struct Asked {
     /// Of as many saves as may be, for each begins as many tries as any other
     pub origins: Vec<Origin>,
     /// That earlier askings of the room gave
-    pub names: Names,
+    pub names: Leaves,
 }
 
 /// One room asked once.
@@ -274,7 +274,7 @@ struct Step<'a> {
 #[derive(Default)]
 pub(crate) struct Moves {
     /// Given so far, by this asking or one before
-    names: Names,
+    names: Leaves,
     pub found: BTreeMap<Move, Found>,
     again: BTreeMap<Move, [u32; 2]>,
     asked: FxHashMap<Move, u32>,
@@ -559,9 +559,9 @@ pub fn in_doubt(dreams: &[Dream]) -> Vec<Point> {
 
 /// The names that dreams ever gave in each room, and what their wins leave: all that any of them left, for one that held some of it already leaves only the
 /// rest. But a byte that two of them left at odds counts something, and as nobody can hold both it says nothing, unless there is nothing else.
-pub fn names(dreams: &[Dream]) -> FxHashMap<Point, Names> {
+pub fn names(dreams: &[Dream]) -> FxHashMap<Point, Leaves> {
     let rooms = rooms_by_mark(dreams);
-    let mut names: FxHashMap<Point, Names> = FxHashMap::default();
+    let mut names: FxHashMap<Point, Leaves> = FxHashMap::default();
     for (room, found) in dreams.iter().flat_map(|dream| dream.found.iter().map(|found| (dream.room, found))) {
         let marks: Vec<Mark> = found.marks.iter().copied().filter(|mark| rooms[mark].contains(&room)).collect();
         let leaves = names.entry(room).or_default().entry(found.number).or_default();

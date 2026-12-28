@@ -13,7 +13,7 @@ use explorer_core::console::{Console, Press, A, B, DOWN, LEFT, RIGHT, START, UP}
 use explorer_core::counts::{Entry as Listing, Hoard, Kind, Tally};
 use explorer_core::diary::{self, Entry};
 use explorer_core::dice::Dice;
-use explorer_core::dreams::{ask, bosses, names, Asked, Boss, Dream, Known, Learned, Move, Origin, AN_ASKING};
+use explorer_core::dreams::{ask, bosses, names, Asked, Boss, Dream, Known, Learned, Leaves, Mark, Move, Origin, AN_ASKING};
 use explorer_core::file::{self, Began, Stored};
 use explorer_core::game::{enter, settings as new_settings};
 use explorer_core::goals::to_ask;
@@ -36,6 +36,7 @@ const X: usize = 771;
 const ENERGY: usize = 774;
 const BOOTS: usize = 777;
 const HEALTH: usize = 785; // of whoever is in the room
+const DEAD: usize = 778;
 
 fn game() -> pool::Game {
     game_of("TINY_ROM")
@@ -105,11 +106,10 @@ fn she_knows_that_she_is_home() {
     assert!(world.beaten.is_some() && world.frames < 3_000_000);
 }
 
-/// Askings of the first boss's room, by those that stand before him without a shot and find him with so much health, by his killers, who come in by the door, or by as many of each.
-fn dreams_of_the_first_boss(standing: Option<u8>, killers: bool) -> Vec<Dream> {
+/// Askings of the first boss's room, where numbers have names, by those that stand before him without a shot and find him with so much health, by his killers, who come in by the door, or by as many of each.
+fn dreams_of_the_first_boss(standing: Option<u8>, killers: bool, names: Leaves) -> Vec<Dream> {
     const ROOM: usize = 770;
     const AMMO: usize = 775;
-    const DEAD: usize = 778;
     const SHOT: usize = 784; // on its way: it would hit though she presses nothing
     let mut console = game().console().unwrap();
     let told: Settings = serde_json::from_str(&settings()).unwrap();
@@ -153,7 +153,7 @@ fn dreams_of_the_first_boss(standing: Option<u8>, killers: bool) -> Vec<Dream> {
     let rooms = &FxHashSet::from_iter([[1, 0]]);
     std::thread::scope(|scope| {
         let askings: Vec<_> = (0..4).map(|seed| {
-            let asked = Asked { room: [1, 0], origins: origins(), names: BTreeMap::new() };
+            let asked = Asked { room: [1, 0], origins: origins(), names: names.clone() };
             scope.spawn(move || asked_often(&mut game().console().unwrap(), rules, Learned { known, lasting, things, rooms }, asked, seed))
         }).collect();
         askings.into_iter().map(|asking| asking.join().unwrap()).collect()
@@ -169,7 +169,7 @@ fn asked_often(console: &mut Console, rules: &Rules, learned: Learned, mut asked
         all.found.extend(dream.found);
         all.again.extend(dream.again);
         all.ends.extend(dream.ends);
-        asked.names = names(std::slice::from_ref(&all)).remove(&all.room).unwrap_or_default();
+        asked.names.extend(names(std::slice::from_ref(&all)).remove(&all.room).unwrap_or_default());
     }
     all
 }
@@ -195,13 +195,22 @@ fn the_stack_holds_the_places_in_the_code_to_go_back_to() {
 #[test]
 fn a_boss_out_of_reach_is_named_and_no_other_byte() {
     for (standing, killers) in [(Some(5), false), (Some(3), false), (Some(5), true)] {
-        let dreams = dreams_of_the_first_boss(standing, killers);
+        let dreams = dreams_of_the_first_boss(standing, killers, Leaves::new());
         let named: Vec<BTreeSet<Move>> = dreams.iter().map(|dream| dream.found.iter().map(|found| found.number).collect()).collect();
         println!("standing {standing:?}, killers {killers}: {named:?}, {:?} frames", dreams.iter().map(|dream| dream.frames).collect::<Vec<_>>());
         let least = if killers { 2 } else { 3 }; // of four
         assert!(named.iter().filter(|named| named.contains(&Move::down(HEALTH))).count() >= least, "standing {standing:?}, killers {killers}: {named:?}");
         assert!(bosses(&dreams).iter().map(|boss| (boss.room, boss.health)).eq([([1, 0], Move::down(HEALTH))]), "another byte may be named by luck, but doesn't hold");
     }
+}
+
+/// Every copy holds his kill.
+#[test]
+fn a_name_is_asked_again_only_of_who_lacks_some_of_what_it_leaves() {
+    const KILLED: Mark = (DEAD, 1, 1);
+    let times = |leaves: &[Mark]| dreams_of_the_first_boss(Some(5), false, Leaves::from([(Move::down(HEALTH), leaves.to_vec())])).iter().flat_map(|dream| &dream.again).map(|again| again.held + again.failed).sum::<u32>();
+    assert_eq!(times(&[KILLED]), 0);
+    assert!(times(&[KILLED, (HEALTH, 255, 255)]) > 0, "nobody holds the second");
 }
 
 /// What so many seeds dream of a room of tiny/, all rooms but one stood in, from the states that the written win passes there until done, with these bytes set in them.
@@ -228,7 +237,7 @@ fn asked_there(room: u8, new: u8, done: impl Fn(&[u8]) -> bool, set: &[(usize, u
     }
     states.truncate(20); // later ones may have shot at the door
     let position = [256 * at(room)[0], 240 * at(room)[1]];
-    let asked = Asked { room: at(room), origins: states.into_iter().map(|state| Origin { state, position, way_in: Vec::new() }).collect(), names: BTreeMap::new() };
+    let asked = Asked { room: at(room), origins: states.into_iter().map(|state| Origin { state, position, way_in: Vec::new() }).collect(), names: Leaves::new() };
     std::thread::scope(|scope| {
         let askings: Vec<_> = (0..seeds).map(|seed| {
             let (rules, asked, learned) = (&rules, &asked, Learned { known: &known, lasting: &[], things, rooms: &rooms });
