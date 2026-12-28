@@ -241,6 +241,12 @@ impl World {
         }
     }
 
+    /// Of a file from when a dream could take a room for the one beside it. One where somebody stood is there, and no goal any more.
+    pub fn forget_unseen_ends(&mut self) {
+        let World { dreams, rooms, .. } = self;
+        dreams.iter_mut().for_each(|dream| dream.ends.retain(|end| rooms.contains_key(&end.room)));
+    }
+
     /// Of a file from before tries were noted by what dreams took: they were by all that counted at the time.
     pub fn note_by_what_dreams_took(&mut self) {
         self.roads = self.roads.as_if_asked_for(goals::taken(&self.dreams));

@@ -20,7 +20,13 @@ use crate::world::World;
 
 /// Fields are written by name, so a later program goes on with this one's files after it dropped a field, or added one that says what it is where there was
 /// none (serde's default). Raise this when a field means something else than before, or holds another type: then a file from before is refused, or put right as it is read.
-pub const FORMAT: u32 = 24;
+pub const FORMAT: u32 = 25;
+
+/// Until Dec 28, 2026: a dream could take a room for the one beside it (World::forget_unseen_ends).
+const BY_THE_TRYS_POSITION: u32 = 24;
+
+/// Until Dec 27, 2026: three ways of dreaming took turns (World::take_lendings).
+const IN_THREE_WAYS: u32 = 23;
 
 /// Until Dec 27, 2026: its tries were noted by what counted at the time (World::note_by_what_dreams_took).
 const BY_WHAT_COUNTED: u32 = 22;
@@ -72,11 +78,14 @@ impl Stored {
         let mut stored = Stored::deserialize(&mut reader).context("the file is damaged")?;
         let left = reader.into_inner().read_to_end(&mut Vec::new()).context("the file is damaged")?;
         ensure!(left == 0, "the file is damaged: it goes on after its end");
-        if format < FORMAT {
+        if format <= IN_THREE_WAYS {
             stored.world.take_lendings();
         }
         if format == BY_WHAT_COUNTED {
             stored.world.note_by_what_dreams_took();
+        }
+        if format <= BY_THE_TRYS_POSITION {
+            stored.world.forget_unseen_ends();
         }
         stored.world.name_bosses();
         Ok(stored)
@@ -288,6 +297,23 @@ mod tests {
         assert_eq!(Stored::read(&path).unwrap().world.roads, world.roads);
         let beside: Vec<_> = std::fs::read_dir(folder.path()).unwrap().map(|entry| entry.unwrap().path()).filter(|entry| *entry != path).collect();
         assert_eq!(beside.iter().map(|path| std::fs::read(path).unwrap()).collect::<Vec<_>>(), [bytes], "the program that began it can go on with it");
+    }
+
+    #[test]
+    fn a_file_from_when_a_dream_could_count_a_room_too_far_forgets_who_came_where_nobody_stood() {
+        let (began, mut world) = stored();
+        let ends = |rooms: &[Point]| rooms.iter().map(|&room| End { room, took: Vec::new(), at: 1 }).collect::<Vec<_>>();
+        let stood_in = *world.rooms.keys().next().unwrap();
+        world.dreams = vec![Dream { room: [1, 0], ends: ends(&[[7, 7], stood_in]), tries: Some(3), ..Dream::default() }];
+        let read = |format: u32| {
+            let file = tempfile::NamedTempFile::new().unwrap();
+            write(file.as_file(), &began, &world).unwrap();
+            let bytes = [&format.to_le_bytes(), &std::fs::read(file.path()).unwrap()[4..]].concat();
+            std::fs::write(file.path(), bytes).unwrap();
+            Stored::read(file.path()).unwrap().world.dreams
+        };
+        assert_eq!(read(FORMAT), world.dreams);
+        assert_eq!(read(BY_THE_TRYS_POSITION), [Dream { ends: ends(&[stood_in]), ..world.dreams[0].clone() }]);
     }
 
     #[test]
