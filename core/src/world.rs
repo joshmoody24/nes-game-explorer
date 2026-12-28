@@ -208,6 +208,7 @@ impl World {
     pub fn judged(&mut self, evidence: Evidence, anew: Option<(Hoard, Vec<Held>)>) {
         self.evidence = evidence;
         (self.learned_at, self.learn_now) = (self.frames, false);
+        self.name_bosses(); // by the tally of now, as who reads the file does
         if let Some((hoard, held)) = anew {
             self.count_by(hoard, held);
         }
@@ -598,6 +599,10 @@ mod tests {
         assert_eq!(world.gained_in(&Thing { byte: 1, bits: 2, least: 2 }), BTreeMap::from([(ROOM, 0)]));
         let has_level = |memory: [u8; 4]| crate::dreams::level(&world.bosses, ROOM, &memory).is_some();
         assert_eq!([[0, 5, 9, 1], [0, 2, 9, 0]].map(has_level), [false, true], "a killer by another count, and one who only has the count");
+
+        world.tally.count(&[0, 0, 0, 1], &[0, 0, 0, 2], None);
+        world.judged(world.evidence.clone(), None);
+        assert_eq!(world.bosses[0].signs, [(1, 3, 2), (3, 1, 1)], "now both count something");
     }
 
     #[test]
