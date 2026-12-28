@@ -25,7 +25,10 @@ const WRONG: f64 = 0.01; // how often luck alone may name a byte that does nothi
 pub(crate) const A_TRY: u64 = (lend::STEPS * FRAMES_PER_STEP) as u64; // frames
 /// The frames of an asking in which nothing lasting comes: half of them ask about numbers
 pub const AN_ASKING: u64 = 2 * TRIES as u64 * A_TRY;
-const SELDOM: u32 = 20; // askings: of ten, Metroid's bosses, barriers and doors held in 1 to 10; false names in none of 3,900
+// By feel; at Kraid's and Ridley's rooms 124 of 125 false names went by both:
+const NEAR: i64 = 2; // rooms
+const OF_THE_PLACE: f64 = 0.5;
+const SELDOM: u32 = 20; // second askings: of ten, Metroid's bosses, barrier and most red doors held in 1 to 10, and 114 other names that didn't count in none
 
 /// A byte, bits of it that nobody ever changed in play, and what they became.
 pub type Mark = (usize, u8, u8);
@@ -556,22 +559,42 @@ pub fn names(dreams: &[Dream]) -> FxHashMap<Point, BTreeSet<Move>> {
 }
 
 /// The bosses that a run's dreams name, as they were first named, the likelier to win first among those of one asking. Among thousands of numbers some win by
-/// luck: a name counts once it held when asked again, until that is surely SELDOM.
+/// luck: a name counts once it held when asked again, until that is surely SELDOM. Others hold in every room alike, as a clock's does.
 pub fn bosses(dreams: &[Dream]) -> Vec<Boss> {
-    let answers = answers(dreams);
+    let (answers, rooms) = (answers(dreams), rooms_by_mark(dreams));
     let counts = |room, number| answers[&(room, number)].holds();
     let mut bosses: Vec<Boss> = Vec::new();
     for dream in dreams {
         let mut found: Vec<&Found> = dream.found.iter().filter(|found| counts(dream.room, found.number)).collect();
         found.sort_by_key(|found| (found.tries, found.number));
         for found in found {
+            let marks: Vec<Mark> = found.marks.iter().copied().filter(|mark| rooms[mark].contains(&dream.room)).collect();
             match bosses.iter_mut().find(|boss| (boss.room, boss.health) == (dream.room, found.number)) {
-                Some(boss) => boss.death.extend(without(&found.marks, &boss.death)),
-                None => bosses.push(Boss { room: dream.room, health: found.number, death: found.marks.clone() }),
+                Some(boss) => boss.death.extend(without(&marks, &boss.death)),
+                None if !marks.is_empty() => bosses.push(Boss { room: dream.room, health: found.number, death: marks }),
+                None => {}
             }
         }
     }
     bosses
+}
+
+/// The rooms where a mark is an event of the place: not named far from there in both more askings and more rooms than in and beside it. What setting bytes
+/// does anywhere is no event of a place. Rooms count too because two bosses can raise one counter, and one is asked more often than the other; askings
+/// because one false name far away must cost a boss nothing.
+fn rooms_by_mark(dreams: &[Dream]) -> FxHashMap<Mark, BTreeSet<Point>> {
+    let mut askings: FxHashMap<Mark, BTreeMap<Point, usize>> = FxHashMap::default();
+    for dream in dreams {
+        for mark in dream.found.iter().flat_map(|found| &found.marks).copied().collect::<BTreeSet<_>>() {
+            *askings.entry(mark).or_default().entry(dream.room).or_default() += 1;
+        }
+    }
+    let most = |part: usize, all: usize| part as f64 >= OF_THE_PLACE * all as f64;
+    let is_of = |room: &Point, askings: &BTreeMap<Point, usize>| {
+        let beside: Vec<usize> = askings.iter().filter(|(other, _)| (0..2).all(|k| (room[k] - other[k]).abs() < NEAR)).map(|(_, &times)| times).collect();
+        most(beside.iter().sum(), askings.values().sum()) || most(beside.len(), askings.len())
+    };
+    askings.into_iter().map(|(mark, askings)| (mark, askings.keys().copied().filter(|room| is_of(room, &askings)).collect())).collect()
 }
 
 /// In a room of bosses, how far it is to the end of the first who lives for the save with this memory. One at most: a place for each pair of two healths would be
@@ -670,6 +693,21 @@ mod tests {
     #[test]
     fn a_boss_leaves_whatever_his_number_left_at_any_time() {
         assert_eq!(bosses(&[dream(HERE, HEALTH, KRAID), dream(HERE, HEALTH, RIDLEY)]), [Boss { room: HERE, health: HEALTH, death: vec![KRAID, RIDLEY] }]);
+    }
+
+    #[test]
+    fn what_rooms_everywhere_name_alike_is_no_event_of_any() {
+        assert_eq!(bosses(&[[0, 0], [5, 0], [10, 0]].map(|room| dream(room, HEALTH, KRAID))), []);
+        assert_eq!(rooms(&bosses(&[dream(HERE, HEALTH, KRAID), dream(BESIDE, HEALTH, KRAID)])), [HERE, BESIDE]);
+    }
+
+    #[test]
+    fn a_false_name_far_away_costs_a_boss_nothing_nor_does_another_boss_asked_more_often() {
+        let false_names = [dream([15, 0], OTHER, KRAID), dream([25, 0], OTHER, KRAID)];
+        assert_eq!(rooms(&bosses(&[&[dream(HERE, HEALTH, KRAID), dream(HERE, HEALTH, KRAID)], &false_names[..]].concat())), [HERE]);
+        assert_eq!(rooms(&bosses(&[vec![dream(HERE, HEALTH, KRAID)], vec![dream(FAR, HEALTH, KRAID); 5]].concat())), [HERE, FAR]);
+        let two_rooms_off = [HERE[0] + 2, HERE[1]];
+        assert_eq!(rooms(&bosses(&[vec![dream(HERE, HEALTH, KRAID), dream(FAR, HEALTH, KRAID)], vec![dream(two_rooms_off, HEALTH, KRAID); 5]].concat())), [two_rooms_off]);
     }
 
     #[test]
