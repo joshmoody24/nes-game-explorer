@@ -232,11 +232,12 @@ impl Roads {
     }
 
     /// The same tries by these things, of which who doesn't say is taken to have held none.
+    #[cfg(test)]
     pub fn as_if_asked_for(&self, things: BTreeSet<(usize, u8)>) -> Roads {
         self.noted(things.clone(), |held| Holding::new(things.iter().map(|&thing| (thing, held.much(thing)))))
     }
 
-    /// But for the spots: ways are found from room to room, and files that must be put right have none.
+    /// But for the spots: ways are found from room to room.
     fn noted(&self, things: BTreeSet<(usize, u8)>, held: impl Fn(&Holding) -> Holding) -> Roads {
         let mut roads = Roads { things, ..Roads::default() };
         let numbers: Vec<usize> = self.holdings.iter().map(|its| roads.number(&held(its))).collect();

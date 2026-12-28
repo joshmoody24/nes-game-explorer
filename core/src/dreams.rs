@@ -11,7 +11,7 @@ use std::hash::{BuildHasher, Hash};
 use std::rc::Rc;
 
 use rustc_hash::{FxBuildHasher, FxHashMap, FxHashSet};
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Serialize};
 
 use crate::console::Console;
 use crate::dice::Dice;
@@ -144,7 +144,6 @@ pub struct Asked {
 
 /// One room asked once.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)] // files from before there was one way of dreaming tell less of some
 pub struct Dream {
     pub room: Point,
     /// Each room once
@@ -159,27 +158,7 @@ pub struct Dream {
     pub seed: i64,
 }
 
-/// Those that lent something and set a number low in one asking said so in `both`.
-pub fn read_of_any_time<'de, D: Deserializer<'de>>(from: D) -> Result<Vec<Dream>, D::Error> {
-    #[derive(Deserialize)]
-    struct Any {
-        #[serde(flatten)]
-        dream: Dream,
-        #[serde(default)]
-        both: bool,
-    }
-    let dreams = Vec::<Any>::deserialize(from)?.into_iter();
-    Ok(dreams.map(|Any { dream, both }| if both { dream.of_before() } else { dream }).collect())
-}
-
 impl Dream {
-    /// A lending of before told of no tries: its frames, whatever they went to, count as tries, and she came with the last.
-    pub fn of_before(mut self) -> Dream {
-        let tries = self.frames.div_ceil(A_TRY).max(1);
-        self.ends.iter_mut().for_each(|end| end.at = tries);
-        Dream { tries: Some(tries), ..self }
-    }
-
     pub fn came_to(&self, end: Point) -> Option<&End> {
         self.ends.iter().find(|came| came.room == end)
     }

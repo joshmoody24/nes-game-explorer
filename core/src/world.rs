@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::archive::{Archive, Entrance, Save};
 use crate::counts::{learned, level, sure_entries, Entry, Held, Hoard, Pickups, Tally};
-use crate::dreams::{bosses, read_of_any_time, Again, Boss, Dream, Known};
+use crate::dreams::{bosses, Boss, Dream, Known};
 use crate::goals;
 use crate::lend::Thing;
 use crate::lines::{Id, Lines};
@@ -106,11 +106,7 @@ pub struct World {
     #[serde(default)]
     were_items: BTreeSet<Entry>,
     pub known: Known,
-    #[serde(deserialize_with = "read_of_any_time")]
     pub dreams: Vec<Dream>,
-    /// Of files from before there was one way of dreaming (take_lendings)
-    #[serde(default, skip_serializing)]
-    lendings: Vec<Dream>,
     pub bosses: Vec<Boss>,
     /// By every try, whether or not a save was kept where it came to or of what it won: where the crowd has long been, nothing new is
     pub roads: Roads,
@@ -143,7 +139,6 @@ impl World {
             were_items: BTreeSet::new(),
             known: Known::default(),
             dreams: Vec::new(),
-            lendings: Vec::new(),
             bosses: Vec::new(),
             roads: Roads::default(),
             gained: FxHashMap::default(),
@@ -225,31 +220,6 @@ impl World {
 
     pub fn name_bosses(&mut self) {
         self.bosses = bosses(&self.dreams, |byte| self.tally.counts(byte));
-    }
-
-    /// Of a file from before there was one way of dreaming: three took turns, whichever had spent fewer frames, and no name was asked again. Its bosses count until they fail.
-    pub fn take_lendings(&mut self) {
-        let lendings = std::mem::take(&mut self.lendings).into_iter().map(|lending| (0, lending.of_before()));
-        let dreams = std::mem::take(&mut self.dreams).into_iter().map(|dream| (1 + usize::from(dream.tries.is_some()), dream));
-        let mut spent = [0; 3];
-        let mut all: Vec<(u64, Dream)> = lendings.chain(dreams).map(|(way, dream)| { spent[way] += dream.frames; (spent[way], dream) }).collect();
-        all.sort_by_key(|(spent, _)| *spent);
-        self.dreams = all.into_iter().map(|(_, dream)| dream).collect();
-        for boss in &self.bosses {
-            let named = self.dreams.iter_mut().rfind(|dream| dream.room == boss.room && dream.found.iter().any(|found| found.number == boss.health));
-            named.into_iter().for_each(|dream| dream.again.push(Again { number: boss.health, held: 1, failed: 0 }));
-        }
-    }
-
-    /// Of a file from when a dream could take a room for the one beside it. One where somebody stood is there, and no goal any more.
-    pub fn forget_unseen_ends(&mut self) {
-        let World { dreams, rooms, .. } = self;
-        dreams.iter_mut().for_each(|dream| dream.ends.retain(|end| rooms.contains_key(&end.room)));
-    }
-
-    /// Of a file from before tries were noted by what dreams took: they were by all that counted at the time.
-    pub fn note_by_what_dreams_took(&mut self) {
-        self.roads = self.roads.as_if_asked_for(goals::taken(&self.dreams));
     }
 
     /// By all that is known, and evidence.
@@ -403,7 +373,7 @@ mod tests {
     use super::*;
     use crate::lend::End;
     use crate::counts::{Entry, Kind};
-    use crate::dreams::Move;
+    use crate::dreams::{Again, Move};
     use crate::keep::Visit;
     use crate::roads::{Holding, LastStep};
 
@@ -584,8 +554,6 @@ mod tests {
         }
         assert_eq!(world.roads, roads);
         assert_eq!(world.roads.holdings(), 4);
-        world.note_by_what_dreams_took();
-        assert_eq!(world.roads, roads.as_if_asked_for(roads.things.clone()), "of a file from before: what isn't said was none");
     }
 
     #[test]
