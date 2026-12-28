@@ -222,7 +222,7 @@ mod tests {
         world.learnt(Learnt { tally, pickups: Pickups::new(&[3]), evidence: evidence.clone(), dreams: vec![dream.clone()], made: 58 });
         let mut save = |parent, room: i64, health: u8, held: Vec<u8>| {
             let place = Place::Scroll { room: [room, 0], cell: [room, 1], health: Some((HEALTH, health)) };
-            Save::new(parent, place, Find { held, length: 7, position: [4, 5], look: 6, state: packer.pack(&[health; 9]).unwrap() }, vec![9, 10])
+            Save::new(parent, place, Find { held, length: 7, position: [4, 5], before: Some([1, 0]), look: 6, state: packer.pack(&[health; 9]).unwrap() }, vec![9, 10])
         };
         let kinds = [(0, 1, Kind::Item), (1, 255, Kind::Proven)];
         let hoard = Hoard(kinds.map(|(byte, mask, kind)| Entry { byte, mask, kind }).to_vec());
@@ -231,8 +231,8 @@ mod tests {
         world.begin(vec![1, 2], first.clone(), &[0, 0, 9, 0]);
         world.tried(Tried { start: Id(1), spot: Some([3, 4]), before: None, held: vec![0, 0], for_a_goal: true, frames: 27, acquired: vec![(0, 1)], in_play: vec![1], came: vec![[1, 0], [0, 0]], won: vec![1, 2] });
         let inside = save(Id(1), 0, 8, vec![1, 2]);
-        world.found(&first, &[], vec![3], inside.clone(), &Memories { before: vec![0, 0, 9, 0], now: vec![1, 2, 8, 0] });
-        world.found(&inside, &[], vec![4], save(Id(2), 0, 7, vec![1, 0]), &Memories { before: vec![1, 2, 8, 0], now: vec![1, 0, 7, 0] });
+        world.found(&first, vec![3], inside.clone(), &Memories { before: vec![0, 0, 9, 0], now: vec![1, 2, 8, 0] });
+        world.found(&inside, vec![4], save(Id(2), 0, 7, vec![1, 0]), &Memories { before: vec![1, 2, 8, 0], now: vec![1, 0, 7, 0] });
         let thing = Thing { byte: 0, bits: 1, least: 1 };
         world.dreamt(vec![Dream { room: [1, 0], frames: 61, seed: 5, ends: vec![End { room: [7, 7], took: vec![thing], at: 3 }], tries: Some(7), ..Dream::default() }]);
         world.dreamt(vec![dream]);
@@ -246,7 +246,7 @@ mod tests {
         assert!(world.archive.len() == 3 && !world.archive.hoard.0.is_empty() && !world.gained.is_empty() && !world.bosses.is_empty());
         let mut sum = rustc_hash::FxHasher::default();
         std::hash::Hasher::write(&mut sum, &rmp_serde::to_vec_named(&(began, world)).unwrap());
-        assert_eq!(std::hash::Hasher::finish(&sum) as u32, 4224442032, "what a file holds changed: see what FORMAT says, and then put this number here");
+        assert_eq!(std::hash::Hasher::finish(&sum) as u32, 3326172581, "what a file holds changed: see what FORMAT says, and then put this number here");
     }
 
     #[test]

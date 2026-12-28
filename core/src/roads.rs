@@ -236,16 +236,15 @@ impl Roads {
         self.noted(things.clone(), |held| Holding::new(things.iter().map(|&thing| (thing, held.much(thing)))))
     }
 
+    /// But for the spots: ways are found from room to room, and files that must be put right have none.
     fn noted(&self, things: BTreeSet<(usize, u8)>, held: impl Fn(&Holding) -> Holding) -> Roads {
         let mut roads = Roads { things, ..Roads::default() };
         let numbers: Vec<usize> = self.holdings.iter().map(|its| roads.number(&held(its))).collect();
         let together = |counts: &Counts| counts.iter().fold(Counts::default(), |mut sums, (&its, times)| { *sums.entry(numbers[its]).or_default() += times; sums });
-        let all_came = |came: &BTreeMap<To, Counts>| came.iter().map(|(&to, counts)| (to, together(counts))).collect();
         roads.rooms = self.rooms.iter().map(|(&from, Exits { tries, came, returned })| {
             let returned = returned.iter().map(|(&room, counts)| (room, counts.each_ref().map(together))).collect();
-            (from, Exits { tries: together(tries), came: all_came(came), returned })
+            (from, Exits { tries: together(tries), came: came.iter().map(|(&to, counts)| (to, together(counts))).collect(), returned })
         }).collect();
-        roads.spots = self.spots.iter().map(|(&spot, Outcomes { tries, came })| (spot, Outcomes { tries: together(tries), came: all_came(came) })).collect();
         roads
     }
 

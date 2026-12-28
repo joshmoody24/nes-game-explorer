@@ -44,7 +44,7 @@ pub struct Tried {
     pub start: Id,
     /// Where it stood in its room; None: in none
     pub spot: Option<Point>,
-    /// archive.rs's Entrance::from, of the start
+    /// archive.rs's Save::before, of the start
     pub before: Option<Point>,
     /// What the start held: a better save may have taken its place since
     pub held: Held,
@@ -261,8 +261,8 @@ impl World {
         self.keep(id, save, memory);
     }
 
-    /// A save that a try from another came to, by these presses. Who got lost is none. came: as in Tried.
-    pub fn found(&mut self, from: &Save, came: &[Point], presses: Vec<u8>, mut save: Save, Memories { before, now }: &Memories) -> Option<Id> {
+    /// A save that a try from another came to, by these presses. Who got lost is none.
+    pub fn found(&mut self, from: &Save, presses: Vec<u8>, mut save: Save, Memories { before, now }: &Memories) -> Option<Id> {
         self.firsts.see(now, self.frames);
         if save.place == Place::Lost {
             self.tally.count(before, now, None);
@@ -270,12 +270,7 @@ impl World {
         }
         let (place, parent) = (save.place, save.parent);
         let id = self.lines.go_on(parent, presses);
-        save.came_in = if from.place.room() == place.room() {
-            from.came_in.clone()
-        } else {
-            let last_before = came.iter().take_while(|room| Some(**room) != place.room()).last().copied();
-            Some(Entrance { by: id, from: last_before, position: from.position, state: from.state.clone() })
-        };
+        save.came_in = if from.place.room() == place.room() { from.came_in.clone() } else { Some(Entrance { by: id, position: from.position, state: from.state.clone() }) };
         // What is worth holding is learnt from the awake alone: who sleeps changes no try but a goal's.
         if !self.keep(id, save, now) {
             return Some(id);
@@ -347,7 +342,7 @@ impl World {
     /// The save from which its line came into its room, and the buttons that led in; the save itself where the line began in the room.
     pub fn comes_in(&self, id: Id) -> Result<Beginning> {
         match &self.save(id)?.came_in {
-            Some(Entrance { by, position, state, .. }) => Ok(Beginning { state: state.clone(), position: *position, way_in: self.lines.leg(*by)?.presses.clone() }),
+            Some(Entrance { by, position, state }) => Ok(Beginning { state: state.clone(), position: *position, way_in: self.lines.leg(*by)?.presses.clone() }),
             None => self.stands(id),
         }
     }
@@ -414,9 +409,9 @@ mod tests {
     fn find(world: &mut World, length: u64, parent: Id, place: Place, [before, now]: [Vec<u8>; 2]) {
         let save = Save {
             place, visit: Visit { held: world.archive.hoard.held(&now), length }, parent, position: [0, 0], look: 0, style: Vec::new(), at: 0, tries: 0, found: 0, ground: Id(0),
-            came_in: None, state: Packed::default(),
+            before: None, came_in: None, state: Packed::default(),
         };
-        world.found(&save.clone(), &[], Vec::new(), save, &Memories { before, now });
+        world.found(&save.clone(), Vec::new(), save, &Memories { before, now });
     }
 
     fn cell(at: u64) -> Place {
@@ -439,13 +434,13 @@ mod tests {
         world.archive.rehoard(Hoard(vec![Entry { byte: 1, mask: 255, kind: Kind::Proven }, Entry { byte: 2, mask: 1, kind: Kind::Item }]), Vec::new());
         let save = |parent, place, held| Save {
             place, visit: Visit { held, length: 1 }, parent: Id(parent), position: [0, 0], look: 0, style: Vec::new(), at: 0, tries: 0, found: 0, ground: Id(0),
-            came_in: None, state: Packed::default(),
+            before: None, came_in: None, state: Packed::default(),
         };
         let next_door = |cell| Place::Scroll { room: [1, 0], cell: [cell, 0], health: None };
         world.begin(Vec::new(), save(0, cell(0), vec![0, 0]), &[0; 4]);
         for (parent, place, held) in [(1, next_door(0), vec![0, 0]), (2, next_door(1), vec![0, 0]), (2, Place::Beaten, vec![1, 0]), (3, Place::Beaten, vec![0, 1])] {
             let from = world.archive.find(Id(parent)).unwrap().clone();
-            world.found(&from, &[], vec![1], save(parent, place, held), &Memories { before: vec![0; 4], now: vec![0; 4] });
+            world.found(&from, vec![1], save(parent, place, held), &Memories { before: vec![0; 4], now: vec![0; 4] });
         }
         assert!(world.beaten == Some(Id(4)) && world.archive.get(Id(4)).is_none() && world.archive.find(Id(4)).is_some(), "she sleeps");
         let without = |untrue: &[u64]| {
@@ -511,18 +506,6 @@ mod tests {
     #[test]
     fn whose_line_had_just_come_from_a_room_says_nothing_about_the_way_there() {
         let mut world = World::new(vec![0; 4], &[], 1000);
-        let at = |room| Save {
-            place: Place::Scroll { room, cell: [7, 0], health: None }, visit: Visit { held: Vec::new(), length: 1 }, parent: Id(1), position: [0, 0], look: 0, style: Vec::new(), at: 0, tries: 0,
-            found: 0, ground: Id(0), came_in: None, state: Packed::default(),
-        };
-        let first = at([0, 0]);
-        world.begin(vec![0], first.clone(), &[0; 4]);
-        let memories = Memories { before: vec![0; 4], now: vec![0; 4] };
-        let far_on = world.found(&first, &[[0, 0], [1, 0], [2, 0]], vec![1], at([2, 0]), &memories).unwrap();
-        let far_on = world.save(far_on).unwrap().clone();
-        let beside = world.found(&far_on, &[[2, 0]], vec![1], Save { place: Place::Scroll { room: [2, 0], cell: [8, 0], health: None }, ..far_on.clone() }, &memories).unwrap();
-        let before = [&first, &far_on, world.save(beside).unwrap()].map(|save| save.came_in.as_ref().and_then(|entrance| entrance.from));
-        assert_eq!(before, [None, Some([1, 0]), Some([1, 0])]);
         let mut price = |before| {
             world.tried(Tried { came: vec![[2, 0], [1, 0]], ..Tried::default() });
             (0..9).for_each(|_| world.tried(Tried { before, came: vec![[2, 0]], ..Tried::default() }));

@@ -518,13 +518,19 @@ fn a_try_tells_every_room_it_came_to_and_all_it_won() {
     // Few of these saves lack a thing that a try wins: where she stands across a screen goes up in nearly every one.
     let hoard = Hoard([&world.archive.hoard.0[..], &[Listing { byte: X as u32, mask: 255, kind: Kind::Unsure }]].concat());
     let listed = Listed { hoard, bosses: world.bosses.clone() };
-    let (mut other_rooms, mut wins) = (0, 0);
+    let (mut other_rooms, mut came_from_another, mut wins) = (0, 0, 0);
     for (_, save) in world.archive.saves() {
-        let from = From { place: save.place, position: save.position, style: Some(save.style.clone()), length: save.visit.length, state: packer.unpack(&save.state).unwrap() };
+        let from = From { place: save.place, position: save.position, before: save.before, style: Some(save.style.clone()), length: save.visit.length, state: packer.unpack(&save.state).unwrap() };
         let segment = explore(&mut console, &rules, &mut experience, &listed, &from, &mut dice).unwrap();
         assert!(segment.finds.iter().filter_map(|(place, _)| place.room()).all(|room| segment.came.contains(&room)));
         assert_eq!(segment.came.first().copied(), save.place.room());
         assert_eq!(segment.came.iter().collect::<HashSet<_>>().len(), segment.came.len(), "each room once");
+        for (place, finds) in segment.finds.iter().filter(|(place, _)| place.room().is_some()) {
+            let stayed = segment.came.len() == 1;
+            assert!(finds.iter().all(|find| if stayed { find.before == save.before } else { find.before != place.room() && (place.room() == save.place.room() || find.before.is_some()) }));
+        }
+        assert!(save.before.is_none_or(|before| Some(before) != save.place.room() && world.rooms.contains_key(&before)));
+        came_from_another += usize::from(save.before.is_some());
         other_rooms += segment.came.len() - 1;
         let had = listed.hoard.held(&console.whole_memory(&from.state));
         let kept = segment.finds.iter().filter(|(place, _)| place.room().is_some()).flat_map(|(_, finds)| finds);
@@ -532,7 +538,7 @@ fn a_try_tells_every_room_it_came_to_and_all_it_won() {
         assert!(segment.won.iter().zip(&had).all(|(won, had)| won & had == 0), "what she had she didn't win");
         wins += usize::from(segment.won.iter().any(|&bits| bits != 0));
     }
-    assert!(other_rooms > 9 && wins > 9, "{other_rooms} {wins}");
+    assert!(other_rooms > 9 && came_from_another > 9 && wins > 9, "{other_rooms} {came_from_another} {wins}");
     assert_eq!(world.rooms.values().copied().collect::<HashSet<_>>(), (0..world.rooms.len() as u32).collect(), "a number for each room");
     std::fs::remove_file(path).unwrap();
 }
@@ -622,7 +628,7 @@ fn a_try_says_how_it_drew_its_buttons() {
     let told: Settings = serde_json::from_str(&settings()).unwrap();
     let state = enter(&mut console).unwrap();
     let (mut experience, mut dice) = (Experience::new(&console), Dice::new(&[1]));
-    let start = From { place: Place::Scroll { room: [0, 0], cell: [0, 0], health: None }, position: [0, 0], style: None, length: 0, state };
+    let start = From { place: Place::Scroll { room: [0, 0], cell: [0, 0], health: None }, position: [0, 0], before: None, style: None, length: 0, state };
     let start_button = told.rules.presses.len() - 1;
     let ways: Vec<Way> = (0..60).map(|_| {
         let tried = explore(&mut console, &told.rules, &mut experience, &Default::default(), &start, &mut dice).unwrap();
@@ -646,7 +652,7 @@ fn a_false_health_named_first_does_not_hide_the_true_one() {
     }).unwrap();
     let named = |health, death| Boss { room: HIS_ROOM, health, death: vec![death] };
     let listed = Listed { bosses: vec![named(Move::down(X), (BOOTS, 128, 128)), named(Move::down(HEALTH), (778, 1, 1))], ..Default::default() };
-    let start = From { place: Place::Scroll { room: HIS_ROOM, cell: [16, 0], health: Some((Move::down(X), 1)) }, position: [256, 0], style: None, length: 0, state: before_him };
+    let start = From { place: Place::Scroll { room: HIS_ROOM, cell: [16, 0], health: Some((Move::down(X), 1)) }, position: [256, 0], before: None, style: None, length: 0, state: before_him };
     let (mut experience, mut dice) = (Experience::new(&console), Dice::new(&[1]));
     let shown: Vec<BTreeSet<usize>> = (0..60).map(|_| {
         let tried = explore(&mut console, &told.rules, &mut experience, &listed, &start, &mut dice).unwrap();
@@ -667,7 +673,7 @@ fn who_got_lost_is_counted_and_never_kept() {
     let now = poked(&console, &before, &[(BOOTS, console.byte(&before, BOOTS) ^ 1)]);
     let lost = Save { place: Place::Lost, parent: id, ..from.clone() };
     let mut world = was.clone();
-    world.found(from, &[], vec![0], lost, &Memories { before: console.whole_memory(&before), now: console.whole_memory(&now) });
+    world.found(from, vec![0], lost, &Memories { before: console.whole_memory(&before), now: console.whole_memory(&now) });
     assert_ne!(world.tally, was.tally);
     assert!(world.archive == was.archive && world.lines == was.lines);
     std::fs::remove_file(path).unwrap();

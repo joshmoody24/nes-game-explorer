@@ -36,6 +36,9 @@ pub struct Save {
     pub found: u64,
     /// The save that made its ground new: the first at its place, or a later one that first brought an item it holds to its room
     pub ground: Id,
+    /// The room its line was in last before; None: in no other, or it is of a file that didn't note it
+    #[serde(default)]
+    pub before: Option<Point>,
     /// None: its line began in its room
     pub came_in: Option<Entrance>,
     #[serde(skip)]
@@ -47,9 +50,6 @@ pub struct Save {
 pub struct Entrance {
     /// The first of the line in the room: its buttons led in
     pub by: Id,
-    /// The room the line was in last before; None: of a file that didn't note it
-    #[serde(default)]
-    pub from: Option<Point>,
     /// Before those buttons
     pub position: Point,
     #[serde(skip)]
@@ -59,8 +59,8 @@ pub struct Entrance {
 impl Save {
     /// As it was found: the rest is the world's and the archive's to say.
     pub fn new(parent: Id, place: Place, find: Find<Packed>, style: Vec<i16>) -> Self {
-        let Find { held, length, position, look, state } = find;
-        Save { place, visit: Visit { held, length }, parent, position, look, style, at: 0, tries: 0, found: 0, ground: Id(0), came_in: None, state }
+        let Find { held, length, position, before, look, state } = find;
+        Save { place, visit: Visit { held, length }, parent, position, look, style, at: 0, tries: 0, found: 0, ground: Id(0), before, came_in: None, state }
     }
 
     fn boss(&self) -> Option<Level> {
@@ -453,7 +453,7 @@ mod tests {
 
     fn at(cell: i64, held: [u8; 5]) -> Save {
         let place = Place::Scroll { room: [cell / 10, 0], cell: [cell, 0], health: None };
-        Save { place, visit: Visit { held: held.to_vec(), length: 1 }, parent: Id(0), position: [0, 0], look: 0, style: Vec::new(), at: 0, tries: 0, found: 0, ground: Id(0), came_in: None, state: Packed::default() }
+        Save { place, visit: Visit { held: held.to_vec(), length: 1 }, parent: Id(0), position: [0, 0], look: 0, style: Vec::new(), at: 0, tries: 0, found: 0, ground: Id(0), before: None, came_in: None, state: Packed::default() }
     }
 
     #[test]
@@ -517,7 +517,7 @@ mod tests {
             let mut without = with.clone();
             for (k, (cell, held, length, health, then)) in finds.into_iter().enumerate() {
                 let place = Place::Scroll { room: [cell / 2, 0], cell: [cell, 0], health: (health > 0).then_some((crate::dreams::Move::down(7), health)) };
-                let save = Save { place, visit: Visit { held, length }, parent: Id(k as u64 / 2), position: [0, 0], look: 0, style: Vec::new(), at: 0, tries: 9, found: 9, ground: Id(0), came_in: None, state: Packed::default() };
+                let save = Save { place, visit: Visit { held, length }, parent: Id(k as u64 / 2), position: [0, 0], look: 0, style: Vec::new(), at: 0, tries: 9, found: 9, ground: Id(0), before: None, came_in: None, state: Packed::default() };
                 let step = |archive: &mut Archive| {
                     let kept = archive.offer(Id(k as u64 + 1), save.clone());
                     archive.tried(Id(k as u64 / 3 + 1), Some([0, 0]), 100);

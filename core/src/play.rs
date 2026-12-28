@@ -49,6 +49,8 @@ impl Rules {
 pub struct Start {
     pub place: Place,
     pub position: Point,
+    /// archive.rs's Save::before
+    pub before: Option<Point>,
     /// The buttons' odds of its line, by dice.rs's table; None: even
     pub style: Option<Vec<i16>>,
     pub length: u64,
@@ -84,6 +86,8 @@ pub struct Find<S = Vec<u8>> {
     pub held: Held,
     pub length: u64,
     pub position: Point,
+    /// archive.rs's Save::before
+    pub before: Option<Point>,
     pub look: i64,
     pub state: S,
 }
@@ -94,8 +98,8 @@ impl<S> Find<S> {
     }
 
     pub fn with<T>(self, change: impl FnOnce(S) -> Result<T>) -> Result<Find<T>> {
-        let Find { held, length, position, look, state } = self;
-        Ok(Find { held, length, position, look, state: change(state)? })
+        let Find { held, length, position, before, look, state } = self;
+        Ok(Find { held, length, position, before, look, state: change(state)? })
     }
 }
 
@@ -182,6 +186,20 @@ impl Finds {
     }
 }
 
+/// The room she is in, and the other she was in last before
+struct Rooms {
+    now: Option<Point>,
+    before: Option<Point>,
+}
+
+impl Rooms {
+    fn enter(&mut self, room: Point) {
+        if self.now != Some(room) {
+            self.before = self.now.replace(room);
+        }
+    }
+}
+
 pub fn explore(console: &mut Console, rules: &Rules, experience: &mut Experience, learned: &Learned, start: &Start, dice: &mut Dice) -> Result<Segment> {
     let (patience, whereabouts) = (&rules.patience, &rules.whereabouts);
     let (Learned { hoard, bosses }, start_state) = (learned, &start.state);
@@ -195,6 +213,7 @@ pub fn explore(console: &mut Console, rules: &Rules, experience: &mut Experience
     let mut bosses = bosses.clone();
     dice.shuffle(&mut bosses);
     let mut came: Vec<Point> = start.place.room().into_iter().collect();
+    let mut rooms = Rooms { now: start.place.room(), before: start.before };
     let (at_start, mut won) = (held.clone(), vec![0; held.len()]);
     let mut refills = Refills { trusted: held.clone(), probe_frames: 0 };
     let buttons = rules.presses.len() - 1;
@@ -232,8 +251,11 @@ pub fn explore(console: &mut Console, rules: &Rules, experience: &mut Experience
         }
         let place = whereabouts.place(camera.position, camera.scroll, memory, &bosses);
         at = place;
-        if let Some(room) = place.room().filter(|room| camera.sure() && !came.contains(room)) {
-            came.push(room);
+        if let Some(room) = place.room().filter(|_| camera.sure()) {
+            rooms.enter(room);
+            if !came.contains(&room) {
+                came.push(room);
+            }
         }
         if camera.sure() && !judged.as_ref().is_some_and(|(where_, what)| *where_ == place && *what == held) && refills.hold(console, patience, &state, &held, hoard)? {
             judged = Some((place, held.clone()));
@@ -241,7 +263,7 @@ pub fn explore(console: &mut Console, rules: &Rules, experience: &mut Experience
                 won.iter_mut().zip(held.iter().zip(&at_start)).filter(|(_, (now, before))| now > before).for_each(|(won, (now, before))| *won |= now & !before);
             }
             let visit = Visit { held: held.clone(), length: start.length + step as u64 + 1 };
-            finds.keep(place, &visit, || Find { held: held.clone(), length: visit.length, position: camera.position, look: sprite_look(memory), state: state.clone() });
+            finds.keep(place, &visit, || Find { held: held.clone(), length: visit.length, position: camera.position, before: rooms.before, look: sprite_look(memory), state: state.clone() });
         }
     }
     pickups.end(console, patience, &state, steps as i64 - 1)?;
@@ -257,7 +279,7 @@ pub fn explore(console: &mut Console, rules: &Rules, experience: &mut Experience
     };
     if let Some(place) = end {
         let memory = news.memory();
-        let find = Find { held: hoard.held(memory), length: start.length + steps as u64, position: camera.position, look: sprite_look(memory), state: state.clone() };
+        let find = Find { held: hoard.held(memory), length: start.length + steps as u64, position: camera.position, before: rooms.before, look: sprite_look(memory), state: state.clone() };
         finds.of.push((place, vec![find]));
     }
     Ok(Segment {
@@ -271,4 +293,19 @@ pub fn explore(console: &mut Console, rules: &Rules, experience: &mut Experience
         won,
         presses,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_room_before_is_the_last_other_one_however_often_she_goes_there_and_back() {
+        let before = |line: &[i64]| {
+            let mut rooms = Rooms { now: Some([line[0], 0]), before: None };
+            line.iter().for_each(|&room| rooms.enter([room, 0]));
+            rooms.before.map(|room| room[0])
+        };
+        assert_eq!([&[1][..], &[1, 1], &[1, 2, 2], &[1, 2, 1], &[1, 2, 1, 3], &[1, 2, 3, 2]].map(before), [None, None, Some(1), Some(2), Some(1), Some(3)]);
+    }
 }
