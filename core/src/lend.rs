@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::console::Console;
 use crate::dice::Dice;
-use crate::dreams::{Player, Origin, LOOK};
+use crate::dreams::{Origin, Player, LOOK};
 use crate::place::{Camera, Point};
 
 pub(crate) const STEPS: u32 = 350; // of 24 ways behind Metroid's statues once they were lent, 21 took more than 200 steps
@@ -37,6 +37,9 @@ pub struct End {
     pub room: Point,
     /// The fewest things with which its buttons still come there, and as little of each
     pub took: Vec<Thing>,
+    /// With which try of the asking she first came there; 0: from before that was counted
+    #[serde(default)]
+    pub at: u64,
 }
 
 /// What most of these dreams took, and the least of it that one did with. Most, for a door may already stand open for one save.
@@ -84,7 +87,7 @@ impl<'a> Lender<'a> {
         goes_on.then(|| self.lines[dice.below(self.lines.len() as u64) as usize].clone())
     }
 
-    /// A copy of start that holds all the things, led into room; None: they or other luck led it elsewhere.
+    /// A copy of start that holds all the things, led into the room; None: they or other luck led it elsewhere.
     pub fn copy(&mut self, start: &'a Origin, room: Point, dice: &mut Dice) -> Option<Line<'a>> {
         let mut held = self.things.to_vec();
         dice.shuffle(&mut held); // took finds the last of them needed first
@@ -117,7 +120,7 @@ impl<'a> Lender<'a> {
         let Some(marks) = self.player.outlives(marks, &after, &mut Dice::new(&[0])) else { return };
         for room in new {
             if let Some(took) = self.took(&line, room) {
-                self.ends.push(End { room, took });
+                self.ends.push(End { room, took, at: self.tries });
             }
         }
         let marks = self.not_by_itself(marks, &after, &line);

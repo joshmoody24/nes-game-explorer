@@ -149,8 +149,13 @@ pub struct Dream {
 }
 
 impl Dream {
-    pub fn frames_of_tries(&self) -> Option<u64> {
-        self.tries.map(|tries| tries * A_TRY)
+    pub fn came_to(&self, end: Point) -> Option<&End> {
+        self.ends.iter().find(|came| came.room == end)
+    }
+
+    /// The frames of its tries until one came there, or of all.
+    pub fn frames_until(&self, end: Point) -> u64 {
+        A_TRY * self.came_to(end).map(|came| came.at).or(self.tries).unwrap_or(0)
     }
 }
 

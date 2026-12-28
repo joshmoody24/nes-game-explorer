@@ -226,13 +226,15 @@ impl Choice {
         let is_due = self.finding.is_none() && (world.tries * 100 >= self.toward_at * 101 || sure != self.sure);
         let began = Instant::now();
         if is_due {
-            let world = world.for_who_goes();
             (self.toward_at, self.sure) = (world.tries, sure.clone());
-            self.finding = Some(std::thread::spawn(move || {
-                let going = going(&world, &weights(&world.archive));
-                let lost = going.iter().map(|going| (going.end, going.lost)).collect();
-                (world.archive.newest(), lost, going.into_iter().map(Toward::of).filter(|toward| !toward.crowds.is_empty()).collect())
-            }));
+            self.finding = (!sure.is_empty()).then(|| {
+                let world = world.for_who_goes();
+                std::thread::spawn(move || {
+                    let going = going(&world, &weights(&world.archive));
+                    let lost = going.iter().map(|going| (going.end, going.lost)).collect();
+                    (world.archive.newest(), lost, going.into_iter().map(Toward::of).filter(|toward| !toward.crowds.is_empty()).collect())
+                })
+            });
         }
         let answer = self.finding.take_if(|finding| self.threads == 1 || finding.is_finished());
         let has_waited = is_due || answer.is_some();
@@ -243,6 +245,7 @@ impl Choice {
             self.let_join(world);
         }
         self.toward.retain(|toward| sure.contains(&toward.end));
+        self.lost.retain(|end, _| sure.contains(end));
         self.took += if has_waited { began.elapsed() } else { Duration::ZERO };
     }
 
@@ -314,12 +317,20 @@ pub fn rarely_tried(tries: u64) -> u64 {
 mod tests {
     use super::*;
     use crate::counts::{Entry, Hoard, Kind};
-    use crate::goals::dreamt;
     use crate::keep::Visit;
     use crate::dreams::Dream;
     use crate::lend::{End, Thing};
     use crate::place::Place;
     use crate::roads::To;
+
+    fn holds(item: u8, amount: u8) -> Holding {
+        Holding::new([((0, 1), item), ((2, 255), amount)])
+    }
+
+    /// Three dreams that came from next door to the end, each taking this.
+    fn came(took: &[Thing]) -> Vec<Dream> {
+        vec![Dream { room: [1, 0], ends: vec![End { room: [2, 0], took: took.to_vec(), at: 1 }], ..Dream::default() }; 3]
+    }
 
     /// One place's saves: more room for missiles but weak, awake; and strong with less room, asleep. Both can do what dreams did next door.
     fn world(has_goal: bool) -> World {
@@ -333,10 +344,9 @@ mod tests {
         }
         if has_goal {
             world.rooms = [([0, 0], 0), ([1, 0], 1)].into_iter().collect();
-            world.roads.tried(0, &Holding::default());
-            world.roads.came(0, &Holding::default(), To::Room(1));
-            let ends = vec![End { room: [2, 0], took: vec![Thing { byte: 0, bits: 1, least: 1 }] }];
-            (0..3).for_each(|_| dreamt(&mut world.ends, [1, 0], &ends));
+            world.roads.tried(0, &holds(0, 0));
+            world.roads.came(0, &holds(0, 0), To::Room(1));
+            world.dreams = came(&[ITEM]);
         }
         world
     }
@@ -385,8 +395,7 @@ mod tests {
     /// The dreams took the item and five of the supply.
     fn world_of_a_door() -> World {
         let mut world = world(true);
-        world.ends.clear();
-        (0..3).for_each(|_| dreamt(&mut world.ends, [1, 0], &[End { room: [2, 0], took: vec![ITEM, FIVE] }]));
+        world.dreams = came(&[ITEM, FIVE]);
         world
     }
 
@@ -427,9 +436,8 @@ mod tests {
     #[test]
     fn twice_as_dear_has_half_the_turns() {
         let mut world = world(true);
-        let ends = vec![End { room: [2, 0], took: vec![ITEM] }];
-        world.dreams.push(Dream { room: [1, 0], ends, tries: Some(0), frames: 1, seed: 0, ..Dream::default() });
-        (0..3).for_each(|_| world.roads.tried(1, &Holding::default()));
+        (world.dreams[0].tries, world.dreams[0].ends[0].at) = (Some(0), 0);
+        (0..3).for_each(|_| world.roads.tried(1, &holds(0, 0)));
         world.archive.offer(Id(3), next_door(&world, 3, [0, 0, 0]));
         let parts = parts(&world, &mut choice(&world));
         assert_eq!([1, 3].map(|id| parts[&id].1.price), [2, 4], "vain tries without the item say nothing about who holds it");
@@ -439,12 +447,11 @@ mod tests {
     /// The dreams took ten of the supply, which can be won where the saves stand; so many vain tries next door, and so many to come there.
     fn world_to_fill_up_in(vain: usize, on_the_way: usize) -> World {
         let mut world = world(true);
-        world.ends.clear();
-        (0..3).for_each(|_| dreamt(&mut world.ends, [1, 0], &[End { room: [2, 0], took: vec![Thing { least: 10, ..FIVE }] }]));
+        world.dreams = came(&[Thing { least: 10, ..FIVE }]);
         world.gained.entry((2, 255)).or_default().insert([0, 0], 1);
         let full = Holding::new([((2, 255), 255)]);
-        (0..on_the_way).for_each(|_| { world.roads.tried(0, &full); world.roads.came(0, &Holding::default(), To::Won(2, 255)); });
-        world.roads.came(0, &Holding::default(), To::Won(2, 255));
+        (0..on_the_way).for_each(|_| { world.roads.tried(0, &full); world.roads.came(0, &holds(0, 0), To::Won(2, 255)); });
+        world.roads.came(0, &holds(0, 0), To::Won(2, 255));
         (0..vain).for_each(|_| world.roads.tried(1, &full));
         world
     }
@@ -747,6 +754,27 @@ mod tests {
         goals(&world, &mut choice);
         found(&choice);
         assert_eq!(goals(&world, &mut choice), 0);
+    }
+
+    #[test]
+    fn nobody_is_looked_for_while_there_is_nowhere_to_go_and_at_once_when_there_is() {
+        let (mut world, mut choice) = (world(true), Choice::new(2));
+        let dreams = std::mem::take(&mut world.dreams);
+        for tries in [0, 1000] {
+            world.tries = tries;
+            choice.new_round(&world);
+            assert!(choice.finding.is_none());
+        }
+        for _ in 0..2 {
+            world.dreams = dreams.clone();
+            choice.new_round(&world);
+            assert!(choice.finding.is_some(), "nobody tried since");
+            while choice.finding.is_some() { choice.new_round(&world); }
+            assert_eq!(choice.toward.len(), 1);
+            world.dreams.clear();
+            choice.new_round(&world);
+            assert!(choice.finding.is_none() && choice.toward.is_empty() && choice.lost.is_empty());
+        }
     }
 
     #[test]

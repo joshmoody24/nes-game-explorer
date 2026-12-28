@@ -7,10 +7,10 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use serde::{Deserialize, Serialize};
 
 use crate::archive::{Archive, Entrance, Save};
-use crate::counts::{learned, sure_entries, Entry, Held, Hoard, Pickups, Tally};
+use crate::counts::{learned, level, sure_entries, Entry, Held, Hoard, Pickups, Tally};
 use crate::dreams::{bosses, surely_more, Boss, Dream, Known, Move};
-use crate::goals::{self, Ends};
-use crate::lend::{End, Thing};
+use crate::goals;
+use crate::lend::Thing;
 use crate::lines::{Id, Lines};
 use crate::packed::{in_order, Packed};
 use crate::place::{Place, Point};
@@ -20,7 +20,7 @@ use crate::supplies::Evidence;
 const LEARN_EVERY: u64 = 1_000_000; // frames between looks at what is worth holding, at least
 const LEARN_FRAMES_A_PLACE: u64 = 250; // each costs a read of every save, so the wait grows with them
 
-const OFTEN: u64 = 1_000_000; // frames, not dreams: those are of any length. By feel; at Kraid's, Ridley's, the barrier and Mother Brain a true name comes 1.2 to 3 times as often, false ones half as often
+const OFTEN: u64 = 4_000_000; // frames, not dreams: those are of any length. At six of Metroid's saves a true name came 0.4 to 7 times in a million frames; false ones in twelve rooms 0.2 to 0.3 times
 const CREPT: u64 = 2; // times a named byte may have come back in part, whatever else it did
 const CREPT_SHARE: f64 = 0.01; // of the times it fell; in a run of Python's Kraid's and Ridley's did 0.0007 and 0.002 times, false names 0.05 to 1
 
@@ -126,8 +126,10 @@ pub struct World {
     were_items: BTreeSet<Entry>,
     pub known: Known,
     pub dreams: Vec<Dream>,
+    /// Of files from before there was one way of dreaming (from_before)
+    #[serde(default, skip_serializing)]
+    lendings: Vec<Dream>,
     pub bosses: Vec<Boss>,
-    pub ends: Ends,
     /// By every try, whether or not a save was kept where it came to or of what it won: where the crowd has long been, nothing new is
     pub roads: Roads,
     /// By byte and mask: how much of it kept saves gained on the way from the save they came from, and in which room they then stood
@@ -161,8 +163,8 @@ impl World {
             were_items: BTreeSet::new(),
             known: Known::default(),
             dreams: Vec::new(),
+            lendings: Vec::new(),
             bosses: Vec::new(),
-            ends: Ends::default(),
             roads: Roads::default(),
             gained: FxHashMap::default(),
             named: FxHashMap::default(),
@@ -180,6 +182,7 @@ impl World {
 
     /// Before the first save.
     pub fn learnt(&mut self, Learnt { tally, pickups, evidence, dreams, made }: Learnt) {
+        self.roads.things = goals::taken(&dreams);
         (self.bosses, self.dreams) = (bosses(&dreams), dreams);
         (self.tally, self.pickups, self.evidence, self.made) = (tally, pickups, evidence, made);
         self.count_by(self.worth_holding(&self.evidence), Vec::new());
@@ -206,8 +209,11 @@ impl World {
         }).collect();
         if let Some((&from, others)) = came.split_first() {
             let hoard = &self.archive.hoard;
-            let held = goals::holding(hoard, &goals::kills(self), &tried.held);
-            let won = hoard.0.iter().zip(&tried.won).flat_map(|(entry, &bits)| goals::won(entry, bits));
+            let held = goals::holding(&self.roads.things, level, hoard, &tried.held);
+            let rose = || hoard.0.iter().zip(&tried.won);
+            let did_rise = |&&(byte, bits): &&(usize, u8)| bits != 255 && rose().any(|(entry, rose)| entry.byte as usize == byte && rose & bits != 0);
+            let taken = self.roads.things.iter().filter(did_rise).map(|&(byte, bits)| To::Won(byte, bits));
+            let won: BTreeSet<To> = rose().flat_map(|(entry, &bits)| goals::won(entry, bits)).chain(taken).collect();
             self.roads.tried(from, &held);
             others.iter().map(|&room| To::Room(room)).chain(won).for_each(|to| self.roads.came(from, &held, to));
         }
@@ -234,9 +240,20 @@ impl World {
     pub fn dreamt(&mut self, dreams: Vec<Dream>) {
         let frames: u64 = dreams.iter().map(|dream| dream.frames).sum();
         (self.frames, self.dreamt) = (self.frames + frames, self.dreamt + frames);
-        dreams.iter().for_each(|dream| goals::dreamt(&mut self.ends, dream.room, &dream.ends));
+        self.roads.things.extend(goals::taken(&dreams)); // from here on tries say how much they held of it
         self.dreams.extend(dreams);
         self.name_bosses();
+    }
+
+    /// Of a file from before there was one way of dreaming. What lendings came to stays known; their frames went to other questions than numbers, so they are no
+    /// sign that a number isn't named any more.
+    pub fn take_lendings(&mut self) {
+        self.dreams.extend(std::mem::take(&mut self.lendings).into_iter().map(|lending| Dream { frames: 0, ..lending }));
+    }
+
+    /// Of a file from before tries were noted by what dreams took: they were by all that counted at the time.
+    pub fn note_by_what_dreams_took(&mut self) {
+        self.roads = self.roads.as_if_asked_for(goals::taken(&self.dreams));
     }
 
     fn name_bosses(&mut self) {
@@ -379,17 +396,17 @@ impl World {
 
     /// A copy of as much of it as goals::going looks at.
     pub fn for_who_goes(&self) -> World {
-        let World { archive, bosses, ends, roads, gained, rooms, frames, dreamt, tries, .. } = self;
+        let World { archive, bosses, roads, gained, rooms, frames, dreamt, tries, .. } = self;
         let dreams = self.dreams.iter().map(|Dream { room, tries, frames, ends, .. }| Dream { room: *room, tries: *tries, frames: *frames, ends: ends.clone(), ..Dream::default() }).collect();
-        let (archive, bosses, ends, roads) = (archive.clone(), bosses.clone(), ends.clone(), roads.clone());
-        World { archive, bosses, ends, roads, gained: gained.clone(), rooms: rooms.clone(), dreams, frames: *frames, dreamt: *dreamt, tries: *tries, ..World::new(Vec::new(), &[], 0) }
+        let (archive, bosses, roads) = (archive.clone(), bosses.clone(), roads.clone());
+        World { archive, bosses, roads, gained: gained.clone(), rooms: rooms.clone(), dreams, frames: *frames, dreamt: *dreamt, tries: *tries, ..World::new(Vec::new(), &[], 0) }
     }
 
-    /// Of each asking there the frames of its tries and the ends it came to. Once somebody stands in the end nobody is told of coming there: then those up to the last who came.
-    pub fn asked_for(&self, end: Point, room: Point) -> Vec<(u64, &[End])> {
-        let mut askings: Vec<(u64, &[End])> = self.dreams.iter().filter(|dream| dream.room == room).filter_map(|dream| Some((dream.frames_of_tries()?, &dream.ends[..]))).collect();
+    /// The askings of room that tell what coming from there to end costs. Once somebody stands in the end nobody is told of coming there: then those up to the last who came.
+    pub fn asked_for(&self, end: Point, room: Point) -> Vec<&Dream> {
+        let mut askings: Vec<&Dream> = self.dreams.iter().filter(|dream| dream.room == room && dream.tries.is_some()).collect();
         if self.rooms.contains_key(&end) {
-            askings.truncate(askings.iter().rposition(|(_, ends)| ends.iter().any(|came| came.room == end)).map_or(0, |last| last + 1));
+            askings.truncate(askings.iter().rposition(|dream| dream.came_to(end).is_some()).map_or(0, |last| last + 1));
         }
         askings
     }
@@ -418,6 +435,7 @@ impl World {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::lend::End;
     use crate::counts::{Entry, Kind};
     use crate::keep::Visit;
     use crate::roads::Holding;
@@ -577,6 +595,40 @@ mod tests {
     }
 
     #[test]
+    fn a_try_says_how_much_it_held_of_what_dreams_took_so_far_whatever_that_counts_as() {
+        let mut world = World::new(vec![0; 4], &[], 1000);
+        let hoard = |kinds: &[Kind]| Hoard((0..).zip(kinds).map(|(byte, &kind)| Entry { byte, mask: 255, kind }).collect());
+        let took = |byte| vec![Thing { byte, bits: 255, least: 3 }];
+        let dream = |byte| vec![Dream { ends: vec![End { room: [9, 9], took: took(byte), at: 1 }], ..Dream::default() }];
+        let tried = |world: &mut World, held: Held| world.tried(Tried { held, came: vec![[0, 0], [1, 0]], ..Tried::default() });
+        let mut noted = Vec::new();
+        let by = |things: &[((usize, u8), u8)]| Holding::new(things.iter().copied());
+        world.archive.rehoard(hoard(&[Kind::Proven, Kind::Item]), Vec::new());
+        tried(&mut world, vec![5, 1]);
+        noted.push(by(&[]));
+        world.dreamt(dream(0));
+        for kinds in [[Kind::Proven, Kind::Item], [Kind::Unsure, Kind::Item], [Kind::Supply, Kind::Item]] {
+            world.archive.rehoard(hoard(&kinds), Vec::new());
+            tried(&mut world, vec![5, 1]);
+        }
+        tried(&mut world, vec![0, 1]);
+        noted.extend([by(&[((0, 255), 3)]), by(&[((0, 255), 0)])]);
+        world.dreamt(dream(1));
+        tried(&mut world, vec![5, 1]);
+        noted.push(by(&[((0, 255), 3), ((1, 255), 1)]));
+        world.archive.rehoard(hoard(&[Kind::Proven]), Vec::new());
+        tried(&mut world, vec![5]);
+        let mut roads = Roads::default().as_if_asked_for(BTreeSet::from([(0, 255), (1, 255)]));
+        for (held, times) in noted.iter().zip([1, 3, 1, 1]).chain([(&noted[1], 1)]) {
+            (0..times).for_each(|_| { roads.tried(0, held); roads.came(0, held, To::Room(1)); });
+        }
+        assert_eq!(world.roads, roads);
+        assert_eq!(world.roads.holdings(), 4);
+        world.note_by_what_dreams_took();
+        assert_eq!(world.roads, roads.as_if_asked_for(roads.things.clone()), "of a file from before: what isn't said was none");
+    }
+
+    #[test]
     fn a_byte_that_creeps_up_in_play_and_that_few_dreams_name_is_no_boss_any_more_and_its_saves_stay() {
         const SLOT: Move = Move::down(2);
         let found = |number| crate::dreams::Found { number, marks: vec![(1, 1, 1)], wins: 9, tries: 9 };
@@ -596,9 +648,9 @@ mod tests {
         assert!(world.learns_next());
         world.judged(Evidence::default(), None);
         assert!(world.bosses.len() == 1 && !world.learn_now, "what heals creeps up too: while dreams name it often, it stays");
-        let silent = |dreams| vec![Dream { room: [0, 0], frames: 50_000, ..Dream::default() }; dreams];
+        let silent = |dreams| vec![Dream { room: [0, 0], frames: 200_000, ..Dream::default() }; dreams];
         world.dreamt(silent(180));
-        assert_eq!(world.bosses.len(), 1, "once in nine million frames may still be bad luck");
+        assert_eq!(world.bosses.len(), 1, "once in 36 million frames may still be bad luck");
         world.dreamt(silent(80));
         assert!(world.bosses.is_empty());
         assert_eq!(world.archive.saves().map(|(_, save)| save.place).filter(|place| *place == place.without_health()).count(), levels.len());
