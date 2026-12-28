@@ -539,6 +539,7 @@ fn a_try_tells_every_room_it_came_to_and_all_it_won() {
             assert!(finds.iter().all(|find| if stayed { find.before == save.before } else { find.before != place.room() && (place.room() == save.place.room() || find.before.is_some()) }));
         }
         assert!(save.before.is_none_or(|before| Some(before) != save.place.room() && world.rooms.contains_key(&before)));
+        assert!(save.came_in.is_none() || save.before.is_some(), "a try goes on from what its start's line came through");
         came_from_another += usize::from(save.before.is_some());
         other_rooms += segment.came.len() - 1;
         let had = listed.hoard.held(&console.whole_memory(&from.state));
@@ -548,6 +549,7 @@ fn a_try_tells_every_room_it_came_to_and_all_it_won() {
         wins += usize::from(segment.won.iter().any(|&bits| bits != 0));
     }
     assert!(other_rooms > 9 && came_from_another > 9 && wins > 9, "{other_rooms} {came_from_another} {wins}");
+    assert!(format!("{:?}", world.roads).replace("returned: {}", "").contains("returned: {"), "tries are noted by where their starts had come from");
     assert_eq!(world.rooms.values().copied().collect::<HashSet<_>>(), (0..world.rooms.len() as u32).collect(), "a number for each room");
     std::fs::remove_file(path).unwrap();
 }
