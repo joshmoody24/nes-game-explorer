@@ -53,14 +53,14 @@ pub struct Pool(Vec<Sender<Job>>);
 impl Pool {
     /// first: the run's first state (Packer).
     pub fn new(game: &Game, threads: usize, first: &[u8]) -> Result<Self> {
-        (0..threads).map(|number| {
+        Packer::learning(first, threads)?.into_iter().enumerate().map(|(number, packer)| {
             let (jobs, given) = channel::<Job>();
             let (ready, is_ready) = channel();
-            let (game, first) = (game.clone(), first.to_vec());
+            let game = game.clone();
             thread::spawn(move || {
                 let player = || -> Result<Player> {
                     let console = game.console()?;
-                    Ok(Player { number, experience: Experience::new(&console), console, dice: Dice::new(&[number as i64]), packer: Packer::new(&first)? })
+                    Ok(Player { number, experience: Experience::new(&console), console, dice: Dice::new(&[number as i64]), packer })
                 };
                 match player() {
                     Ok(mut player) => {

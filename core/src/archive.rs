@@ -500,8 +500,8 @@ mod tests {
         (0..7).for_each(|_| archive.tried(Id(1), None, 0, true));
         archive.offer(Id(2), Save { stayed: 1, ..at(1, [1, 0, 0, 0, 9]) });
         assert_eq!(archive.saves().map(|(id, save)| (id.0, save.tries, save.stayed)).collect::<Vec<_>>(), [(2, 7, 1)]);
-        assert!(!archive.offer(Id(3), Save { stayed: 1, ..at(1, [0, 0, 0, 0, 10]) }));
-        assert_eq!(archive.find(Id(3)).map(|save| save.stayed), Some(1), "who sleeps at once keeps what is known of her");
+        assert!(!archive.offer(Id(3), Save { stayed: 1, tries: 4, found: 2, ground: Id(9), ..at(1, [0, 0, 0, 0, 10]) }));
+        assert_eq!(archive.find(Id(3)).map(|save| (save.stayed, save.tries, save.found, save.ground)), Some((1, 0, 0, Id(1))), "who sleeps at once keeps only that of what is known of her");
     }
 
     #[test]

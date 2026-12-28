@@ -15114,4 +15114,20 @@ A save counts how many of its last tries in a row never left its spot; if n of t
 - **Dreams hardly gain:** a copy at [6,-7] is lost 46% of the time if all are drawn alike, 36% by the rule; at [1,-7] 47% and 43%. Dreams' own tries aren't counted: the next step, if it matters.
 - **Dropped:** a share by how many tries left, inside each list: a lost save alone on its spot, or a group of only lost ones, kept all its turns. Making the way dearer: the lost would get rings of their own, and each ring gets an equal share.
 - **A wrong number on the way:** "81% of tries never leave their spot" came from playing the diary's buttons again. The diary keeps them only up to a try's last save, so a try without one looked like standing still. It can't be used to play whole tries again.
-- **Not known:** how many turns go to saves that are stuck but alive (s/stuck.rs would tell; not run), and whether she gets further.
+- **Mended after a review (ded302ea):** moving a boss's health or keeping a save counts as coming to something, a save just found begins at none, and a turn let pass no longer makes her room and spot dearer. Three fresh tries from every awake save of the hard rooms: the living are called stayed in 0 to 6% of tries, the lost in 90 to 94% on leg 3, on leg 6 in 44 to 96%. The low ones are the probe's: it hands no save in, so the same find is kept again each time; of tries really played there the lost kept something in 22 of 1,156. Five minutes from leg 3 against the form before: the same 94 things, awake saves, tries and goal tries all within 1%, memory the same. Who got the goal tries wasn't counted for this form.
+- **Not mended:** a wait longer than a try, as an item's jingle (56 steps, 9 in 10 tries have 50), looks like staying until one long try outlasts it; that matters only once the archive is full.
+- **Not known:** how many turns go to saves that are stuck but alive, and whether she gets further.
+
+## A run of a million saves takes 4.2 GB at most instead of 6.8 (Dec 28; branch less-memory; ~/metroid-work/less-memory/s)
+Leg 3 of the clean run (1,015,102 living saves), loaded and played on for 1.5 minutes by 6 threads, resident memory read every 5 s (`s/leg3.sh`), one run each.
+
+| | most | at the end |
+|---|---|---|
+| before | 6.81 GB | 6.79 GB |
+| the copy for who goes shares the saves | 5.73 GB | 5.55 GB |
+| and states are packed against the run's own | 4.16 GB | 3.95 GB |
+
+- **The copy** held each save twice, and the allocator kept what it left free. It is still made: finding who goes takes 4 to 5 s there, and would stop all threads if it read the archive itself.
+- **The states:** packed against the run's first state one takes 2,163 bytes on average (all 913,572 packed while loading leg 1). By the run's first 64 states 2,072; by 64 states made anew ever more seldom 887. How many hardly matters: 16 gives 982, 256 gives 877; nor how much more seldom: twice each time 875, 16 times 905.
+- **The same run:** one thread and one seed write the same file to the byte as before, on the tiny game and Metroid, over two reloads.
+- **Speed:** no difference told from noise, which is about 5%: 48, 45 and 47 s of one thread for the very same work, 668K, 671K and 640K frames a second by 6 threads (4 to 5 turns each, on a busy machine).
