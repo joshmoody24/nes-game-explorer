@@ -680,6 +680,7 @@ mod tests {
         let asked = [dream(HERE, HEALTH, KRAID), dream(BESIDE, OTHER, RIDLEY)];
         assert_eq!(levels(&asked, &[0, 1, 2, 3]), [Some((HEALTH, 3)), None, Some((HEALTH, 3)), None]);
         assert_eq!(rooms(&bosses(&asked)), [HERE, BESIDE]);
+        assert!(can_win(&[], &[]), "nobody knows what that leaves");
     }
 
     #[test]
