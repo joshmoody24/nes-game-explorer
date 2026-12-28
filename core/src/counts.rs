@@ -212,7 +212,8 @@ impl Tally {
         self.changes[byte].down > 0 && self.changes[byte].mostly_small()
     }
 
-    fn counts(&self, byte: usize) -> bool {
+    /// It went from one number to the next, not from flag to flag.
+    pub fn counts(&self, byte: usize) -> bool {
         self.changes[byte].cleared > 0
     }
 

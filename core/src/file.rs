@@ -340,6 +340,6 @@ mod tests {
         let world = Stored::read(file.path()).unwrap().world;
         assert_eq!(world.dreams.iter().map(|dream| (dream.frames / A_TRY, dream.tries.unwrap())).collect::<Vec<_>>(), [(1, 1), (2, 2), (5, 1), (9, 9)], "in the order in which they were asked");
         assert_eq!(world.asked_for([7, 7], [1, 0]).len(), 4);
-        assert_eq!(bosses(&world.dreams), world.bosses, "a boss of before counts until he fails");
+        assert_eq!(bosses(&world.dreams, |_| false), world.bosses, "a boss of before counts until he fails");
     }
 }

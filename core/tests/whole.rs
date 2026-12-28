@@ -169,7 +169,7 @@ fn asked_often(console: &mut Console, rules: &Rules, learned: Learned, mut asked
         all.found.extend(dream.found);
         all.again.extend(dream.again);
         all.ends.extend(dream.ends);
-        asked.names.extend(names(std::slice::from_ref(&all)).remove(&all.room).unwrap_or_default());
+        asked.names.extend(names(std::slice::from_ref(&all), |_| false).remove(&all.room).unwrap_or_default());
     }
     all
 }
@@ -200,7 +200,7 @@ fn a_boss_out_of_reach_is_named_and_no_other_byte() {
         println!("standing {standing:?}, killers {killers}: {named:?}, {:?} frames", dreams.iter().map(|dream| dream.frames).collect::<Vec<_>>());
         let least = if killers { 2 } else { 3 }; // of four
         assert!(named.iter().filter(|named| named.contains(&Move::down(HEALTH))).count() >= least, "standing {standing:?}, killers {killers}: {named:?}");
-        assert!(bosses(&dreams).iter().map(|boss| (boss.room, boss.health)).eq([([1, 0], Move::down(HEALTH))]), "another byte may be named by luck, but doesn't hold");
+        assert!(bosses(&dreams, |_| false).iter().map(|boss| (boss.room, boss.health)).eq([([1, 0], Move::down(HEALTH))]), "another byte may be named by luck, but doesn't hold");
     }
 }
 

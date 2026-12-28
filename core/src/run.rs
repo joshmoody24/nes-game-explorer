@@ -444,7 +444,7 @@ fn by_room(world: &World, dice: &mut Dice) -> BTreeMap<Point, Vec<Id>> {
 fn dream(pool: &Pool, rules: &Arc<Rules>, goals: bool, run: &Arc<RwLock<Run>>, dice: &mut Dice) -> Result<()> {
     let (tasks, lasting, things, stood_in) = {
         let world = &run.read().expect("a thread died").world;
-        let (saves, names) = (by_room(world, dice), dreams::names(&world.dreams));
+        let (saves, names) = (by_room(world, dice), dreams::names(&world.dreams, |byte| world.tally.counts(byte)));
         let rooms: Vec<Point> = saves.keys().copied().collect();
         let asked = goals::to_ask(world, &rooms, (to_dream(world) / AN_ASKING) as usize);
         let tasks: Vec<(Point, Vec<Beginning>, Leaves, i64)> = asked.into_iter().map(|room| {
