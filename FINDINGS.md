@@ -15075,6 +15075,14 @@ Smaller: the table of holdings only grows (its length goes into the log); with n
 4. **Three rules about who goes are gone, but the code grew:** 956 lines without tests at 1df32258, 1,134 at 42dc02a8.
 5. **Told too firmly:** a price "off by 200" (one arrival after 3,700 tries fits a true price from 1,000 to 146,000); "a double winner every 12 minutes" (none came); "the one dream can take over" (it never played alone, and named a third more false healths).
 
+## Code review (Dec 28, 13:20; bf2422f6 to 5fc2e843, and branch nobody-sleeps d898b527; by reading)
+No new fault that loses saves, spoils the file, hangs or crashes a run. Patches to what counts are frozen, so these are noted, not mended:
+1. A dead save that START leads out of the game over counts as having come to something and gets all her turns back; a quarter of the side game's saves in Tourian stand on the password screen.
+2. "Needed and gone" says nothing when a supply goes from proven to doubtful to gone, or when a boss's name falls.
+3. On nobody-sleeps an unproven supply that wraps high for one step can let a dying save push out better ones.
+4. Its test of a run begun from another's saves fails 7 times in 15, likely because the list of items comes and goes; not proven.
+Could go with the very same play, some 120 lines with their tests: reading file formats 22 to 24, the bosses kept in the file, two helpers that repeat others.
+
 ## Audit (Dec 28, 13:00): the foundation
 1. **Asking by changing memory was built before** ("Ask a wall what it needs, by changing memory", Dec 23): no list, halving, no save needed that had got through; 5 of 5 bomb walls. Join it with today's experiment (two saves at one spot, copy what differs, cut by the moment it changed, checks both ways: what lets her through found 6 of 6 at one red door, no false yes in 516 questions, but the right moment only 3 of 6). Acting.
 2. **Some saves beside an open door never come through because of their learned buttons,** not their memory: Down 94 to 97%, Right 0.0%, the door is on the right. With another save's habits 613 of 1,600 tries come through, with their own 0 of 800. Always ask first: same save, other habits? Acting.
