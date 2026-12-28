@@ -571,6 +571,10 @@ mod tests {
         let parts = parts(&world, &mut choice);
         assert!(is_near(parts[&3].0, 0.5), "{parts:?}");
         assert!(parts.iter().all(|(id, (_, aim))| (aim.price, aim.beyond) == if *id < 3 { (2, 1) } else { (1, 0) }));
+        let vain = |choice: &Choice| choice.toward[0].crowds.values().map(|crowds| crowds.going_on.vain).sum::<u64>();
+        let (before, mut dice) = (vain(&choice), Dice::new(&[2]));
+        let from_nearest = (0..100).filter(|_| choice.pick(&world, &mut dice).1.is_some_and(|aim| aim.beyond == 0)).count() as u64;
+        assert_eq!(vain(&choice) - before, from_nearest, "who begins a room further back says nothing about the nearest");
         found(&mut world, &mut choice, 6, Save { visit: Visit { held: vec![1, 2, 9], length: 1 }, ..near });
         assert!(world.archive.find(Id(3)).is_none());
         let mut dice = Dice::new(&[1]);
