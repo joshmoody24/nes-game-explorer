@@ -78,9 +78,7 @@ impl Stored {
         if format == BY_WHAT_COUNTED {
             stored.world.note_by_what_dreams_took();
         }
-        if stored.world.bosses.iter().any(|boss| boss.signs.is_empty()) {
-            stored.world.name_bosses();
-        }
+        stored.world.name_bosses();
         Ok(stored)
     }
 
@@ -249,7 +247,7 @@ mod tests {
         assert!(world.archive.len() == 3 && !world.archive.hoard.0.is_empty() && !world.gained.is_empty() && !world.bosses.is_empty());
         let mut sum = rustc_hash::FxHasher::default();
         std::hash::Hasher::write(&mut sum, &rmp_serde::to_vec_named(&(began, world)).unwrap());
-        assert_eq!(std::hash::Hasher::finish(&sum) as u32, 3388347950, "what a file holds changed: see what FORMAT says, and then put this number here");
+        assert_eq!(std::hash::Hasher::finish(&sum) as u32, 3326172581, "what a file holds changed: see what FORMAT says, and then put this number here");
     }
 
     #[test]
@@ -293,10 +291,10 @@ mod tests {
     }
 
     #[test]
-    fn a_file_from_before_it_was_told_apart_what_tells_a_killer_has_its_bosses_named_anew() {
+    fn a_file_whose_bosses_lack_some_of_what_their_wins_left_has_them_named_anew() {
         let (began, world) = stored();
         let mut before = world.clone();
-        before.bosses.iter_mut().for_each(|boss| (boss.death, boss.signs) = (vec![(3, 1, 1)], Vec::new()));
+        before.bosses.iter_mut().for_each(|boss| boss.death = vec![(3, 1, 1)]);
         let file = tempfile::NamedTempFile::new().unwrap();
         write(file.as_file(), &began, &before).unwrap();
         assert_eq!(Stored::read(file.path()).unwrap().world.bosses, world.bosses);

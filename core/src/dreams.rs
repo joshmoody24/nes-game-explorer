@@ -514,8 +514,8 @@ pub struct Boss {
     pub health: Move,
     /// All that his wins leave: worth holding
     pub death: Vec<Mark>,
-    /// What of it tells who killed him; none: of a file from before that was told apart
-    #[serde(default)]
+    /// What of it tells who killed him; not in the file: it follows from the dreams and the tally
+    #[serde(skip)]
     pub signs: Vec<Mark>,
 }
 
