@@ -66,6 +66,12 @@ impl Dreamt {
     pub fn takes(&self) -> Vec<Thing> {
         lend::takes(&self.took)
     }
+
+    /// Of each amount the most that any of them took: with more she comes through no less often (roads.rs).
+    fn amounts(&self) -> Vec<Thing> {
+        let by_least: BTreeSet<Thing> = self.took.iter().flatten().filter(|thing| thing.is_amount()).copied().collect();
+        by_least.into_iter().map(|thing| (thing.byte, thing)).collect::<BTreeMap<_, _>>().into_values().collect()
+    }
 }
 
 /// How much she holds of each of these things, but no more than it asks.
@@ -228,34 +234,29 @@ fn numbers<'a>(world: &'a World, rooms: impl IntoIterator<Item = Point> + 'a) ->
 }
 
 /// A room where dreams came to an end from.
-struct Door<'a> {
+struct Door {
     room: u32,
     /// None: nobody stood there yet
     to: Option<u32>,
     /// What the tries of all dreams there cost until they came, in tries of play; not what was asked of what happened in them
     tries: u64,
-    /// What those took who came
-    took: Vec<&'a [Thing]>,
+    came: u64,
 }
 
-impl Door<'_> {
+impl Door {
     /// How many tries one passage cost, whatever they took; None: none is told of any more.
     fn price(&self) -> Option<u64> {
-        (!self.took.is_empty()).then(|| self.tries.div_ceil(self.took.len() as u64))
+        (self.came > 0).then(|| self.tries.div_ceil(self.came))
     }
 }
 
-fn are_held<'a>(things: impl Iterator<Item = &'a Thing>, much: &Holding) -> bool {
-    Holding::new(things.map(|thing| ((thing.byte, thing.bits), if thing.is_amount() { thing.least } else { thing.bits }))).is_within(much)
-}
-
-fn doors<'a>(world: &'a World, end: Point, dreamt: &Dreamt) -> Vec<Door<'a>> {
+fn doors(world: &World, end: Point, dreamt: &Dreamt) -> Vec<Door> {
     let a_try = (world.frames - world.dreamt).div_ceil(world.tries.max(1)).max(1);
     dreamt.from.iter().filter_map(|from| {
         let askings = world.asked_for(end, *from);
-        let took = askings.iter().filter_map(|dream| dream.came_to(end)).map(|came| &came.took[..]).collect();
+        let came = askings.iter().filter(|dream| dream.came_to(end).is_some()).count() as u64;
         let tries = askings.iter().map(|dream| dream.frames_until(end)).sum::<u64>().div_ceil(a_try).max(1);
-        Some(Door { room: *world.rooms.get(from)?, to: world.rooms.get(&end).copied(), tries, took })
+        Some(Door { room: *world.rooms.get(from)?, to: world.rooms.get(&end).copied(), tries, came })
     }).collect()
 }
 
@@ -263,20 +264,14 @@ fn through(doors: &[Door]) -> LastSteps {
     doors.iter().map(|door| ((door.room, None), LastStep { in_dreams: door.price(), then: 0 })).collect()
 }
 
-/// What to win, and in which rooms, for who holds this much and lacks these of what an end takes: an item; or more of an amount, if a dream took more and no item that
-/// she lacks. on: the price of going on as she is. After filling up that is still to come: how much cheaper it gets nobody knows, and it is used up again. All who
-/// lack an item have to go on once it is won.
-fn winning(world: &World, doors: &[Door], takes: &[Thing], lacked: &BTreeSet<Thing>, much: &Holding, on: &Far) -> LastSteps {
-    let took_more = |thing: &Thing| {
-        let key = (thing.byte, thing.bits);
-        let could_be_hers = |took: &&[Thing]| are_held(took.iter().filter(|thing| !thing.is_amount() && tells(&world.archive.hoard, thing)), much);
-        doors.iter().flat_map(|door| &door.took).copied().filter(could_be_hers).flatten().any(|took| (took.byte, took.bits) == key && took.least > much.much(key))
-    };
+/// What to win first, and in which rooms, for who holds this much and lacks these: an item, for all who lack one have to go on once it is won; else more of an amount.
+/// on: the price of going on with that. Whatever else the dream took that took so much: if that alone doesn't help, who holds as much and fails makes it dear.
+fn winning(world: &World, amounts: &[Thing], lacked: &BTreeSet<Thing>, much: &Holding, mut on: impl FnMut(&Thing) -> Arc<Far>) -> LastSteps {
     // An amount comes last: it is used up on the way to the rest.
     let step = |room, thing: &Thing, then| ((room, Some(To::Won(thing.byte, thing.bits))), LastStep { in_dreams: None, then });
     if lacked.iter().all(Thing::is_amount) {
-        let amounts = takes.iter().filter(|thing| thing.is_amount() && (lacked.contains(thing) || took_more(thing)));
-        amounts.flat_map(|thing| where_won(world, thing).into_iter().filter_map(move |room| Some(step(room, thing, on.get(&room)?.price())))).collect()
+        let more = amounts.iter().filter(|thing| thing.least > much.much((thing.byte, thing.bits)));
+        more.flat_map(|thing| { let on = on(thing); where_won(world, thing).into_iter().filter_map(move |room| Some(step(room, thing, on.get(&room)?.price()))) }).collect()
     } else {
         lacked.iter().filter(|thing| !thing.is_amount()).flat_map(|item| where_won(world, item).into_iter().map(move |room| step(room, item, 0))).collect()
     }
@@ -323,7 +318,7 @@ pub struct Crowd {
 }
 
 /// Who goes toward an end, and how many more know no way. Who lacks more items than another who has a way stays, and who lacks any goes on only from next door.
-fn crowds(world: &World, doors: &[Door], takes: &[Thing], things: &BTreeSet<(usize, u8)>, ways: &mut Ways) -> (Vec<Crowd>, usize) {
+fn crowds(world: &World, doors: &[Door], takes: &[Thing], amounts: &[Thing], things: &BTreeSet<(usize, u8)>, ways: &mut Ways) -> (Vec<Crowd>, usize) {
     let mut kinds = alike(world, takes, things);
     kinds.sort_by_key(|alike| alike.means.lacks.len());
     let (mut crowds, mut lost): (Vec<Crowd>, usize) = (Vec::new(), 0);
@@ -334,7 +329,10 @@ fn crowds(world: &World, doors: &[Door], takes: &[Thing], things: &BTreeSet<(usi
         let go_on: Vec<(Id, (u32, Point))> = saves.iter().filter(|(_, (room, _))| means.goes_on(doors.iter().any(|door| door.room == *room))).copied().collect();
         let mut know_no_way = if fetches { saves.clone() } else { Vec::new() };
         let on = if go_on.is_empty() { Arc::default() } else { ways.find(&through(doors), &means.holding) };
-        let won = if fetches { ways.find(&winning(world, doors, takes, &means.lacks, &much, &on), &means.holding) } else { Arc::default() };
+        let won = if fetches {
+            let first = winning(world, amounts, &means.lacks, &much, |thing| ways.find(&through(doors), &means.holding.with((thing.byte, thing.bits), level(thing.least))));
+            ways.find(&first, &means.holding)
+        } else { Arc::default() };
         let mut her = Compared::new(&means.holding);
         for (fetches, saves, far) in [(false, go_on, on), (true, if fetches { saves } else { Vec::new() }, won)] {
             know_no_way.retain(|(_, (room, _))| !far.contains_key(room));
@@ -413,7 +411,7 @@ pub fn going(world: &World, weight: &dyn Fn(&Save) -> u64) -> Vec<Going> {
         let things = tell_apart(world, &dreamt);
         let ways = all_ways.entry(things.clone()).or_insert_with_key(|things| Ways::new(&world.roads, things.clone(), &passages));
         let doors = doors(world, end, &dreamt);
-        let (crowds, lost) = crowds(world, &doors, &takes, &things, ways);
+        let (crowds, lost) = crowds(world, &doors, &takes, &dreamt.amounts(), &things, ways);
         let party = |Crowd { means, fetches, far, saves }: Crowd| {
             let goers = saves.into_iter().map(|(id, price)| {
                 let save = world.archive.find(id).expect("of the archive");
@@ -517,8 +515,7 @@ mod tests {
         world.roads.tried(1, &nothing());
         world.roads.came(1, &nothing(), To::Won(0, 1));
         world.gained.entry((2, 255)).or_default().extend([(START, 1), (HIS_ROOM, 1)]);
-        let doors = doors(&world, BEHIND, &behind(&world));
-        let steps = |lacked: &[Thing]| winning(&world, &doors, lacked, &lacked.iter().copied().collect(), &Holding::default(), &Far::from_iter([(0, 7.into())])).into_iter().map(|((room, to), step)| (room, to, step.then)).collect::<Vec<_>>();
+        let steps = |lacked: &[Thing]| winning(&world, lacked, &lacked.iter().copied().collect(), &Holding::default(), |_| Far::from_iter([(0, 7.into())]).into()).into_iter().map(|((room, to), step)| (room, to, step.then)).collect::<Vec<_>>();
         let (his, hers) = ([(1, Some(To::Won(0, 1)), 0), (2, Some(To::Won(0, 1)), 0)], (3, Some(To::Won(1, 2)), 0));
         assert_eq!([steps(&[HIS]), steps(&[HERS]), steps(&[HIS, HERS])], [his.to_vec(), vec![hers], vec![his[0], his[1], hers]], "his was won once by a try from the statues");
         let amount = Thing { byte: 2, bits: 255, least: 4 };
@@ -565,20 +562,34 @@ mod tests {
     }
 
     #[test]
-    fn who_holds_the_bare_need_fills_up_if_a_dream_she_could_follow_took_more() {
+    fn who_holds_less_than_any_dream_took_fills_up_whatever_else_that_took() {
         let amount = |least| Thing { byte: 2, bits: 255, least };
         let of = |took: &[Thing]| {
             let mut world = world(&[[1, 0, 4], [1, 0, 30]]);
             dream(&mut world, &[HIS, amount(4)], 4);
             dream(&mut world, took, 1);
-            world.dreams.iter_mut().for_each(|dream| dream.tries = Some(1));
             world.gained.entry((2, 255)).or_default().insert(START, 1);
-            let parties = going(&world.for_who_goes(), &|_| 1).into_iter().flat_map(|going| going.parties);
-            parties.map(|party| (party.fetches, party.turns.iter().map(|(goer, _)| goer.id.0).collect::<Vec<_>>())).collect::<Vec<_>>()
+            ids(goers(&world))
         };
-        assert_eq!(of(&[HIS, amount(9)]), [(false, vec![1]), (true, vec![1]), (false, vec![2])], "who holds thirty has more than any dream took");
-        assert_eq!(of(&[HIS, HERS, amount(9)]), [(false, vec![1]), (false, vec![2])], "more alone wouldn't do");
-        assert_eq!(of(&[HIS, amount(4)]), [(false, vec![1]), (false, vec![2])]);
+        assert_eq!([of(&[HIS, amount(9)]), of(&[HIS, HERS, amount(9)])], [[vec![1, 2], vec![1]], [vec![1, 2], vec![1]]], "who holds thirty has more than any dream took");
+        assert_eq!([of(&[HIS]), of(&[HIS, amount(4)])], [[vec![1, 2], vec![]], [vec![1, 2], vec![]]]);
+    }
+
+    /// Dreams took 1 or 40, she holds 3, and nobody ever came through.
+    #[test]
+    fn filling_up_costs_the_way_on_as_who_holds_that_much() {
+        let mut world = world(&[[1, 0, 3]]);
+        (world.frames, world.tries) = (1400, 1); // as long as a try of a dream
+        [1, 40].into_iter().for_each(|least| dream(&mut world, &[HIS, Thing { byte: 2, bits: 255, least }], 3));
+        world.gained.entry((2, 255)).or_default().insert(START, 1);
+        let mut price_after_vain_tries_with = |much| {
+            (0..500).for_each(|_| world.roads.tried(1, &Holding::new([((0, 1), 1), ((2, 255), level(much))])));
+            goers(&world).map(|goers| goers[&1])
+        };
+        let [on, fills_up] = price_after_vain_tries_with(3);
+        assert!(on > 500 && fills_up < 50, "{on} {fills_up}: only who held as little has failed");
+        let [on, fills_up] = price_after_vain_tries_with(40);
+        assert!(on > 1000 && fills_up > 500 && fills_up < on, "{on} {fills_up}: who held as much failed too, and fewer times than she");
     }
 
     #[test]

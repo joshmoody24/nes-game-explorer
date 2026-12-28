@@ -152,11 +152,7 @@ impl Toward {
 
     /// Of each two crowds, those who go on first.
     fn turns(&self) -> impl Iterator<Item = u64> + '_ {
-        self.crowds.iter().flat_map(|(means, Crowds { going_on, fetching })| {
-            // Once filled up she goes on, and that has failed as often.
-            let failed_after = if means.lacks_no_item() { going_on.failed() } else { 0 };
-            [going_on.price(), fetching.price().map(|price| price + failed_after)]
-        }).map(|price| price.map_or(0, turns_at))
+        self.crowds.values().flat_map(|Crowds { going_on, fetching }| [going_on.price(), fetching.price()]).map(|price| price.map_or(0, turns_at))
     }
 
     /// None: all are gone.
@@ -507,7 +503,7 @@ mod tests {
     }
 
     #[test]
-    fn filling_up_takes_no_more_turns_than_going_on() {
+    fn her_vain_turns_to_go_on_as_she_is_make_filling_up_no_dearer() {
         let mut world = world_to_fill_up_in(200, 0);
         world.archive.offer(Id(3), next_door(&world, 3, [0, 0, 0]));
         let aims: Vec<Aim> = parts(&world, &mut choice(&world)).into_values().map(|(_, aim)| aim).collect();
@@ -515,7 +511,7 @@ mod tests {
         assert!(is_near(part_of_fetching(&world, &mut choice(&world)), 2.0 / 5.0), "three go on, each with another amount, and two of them know where to fill up");
         let (mut choice_, mut dice) = (choice(&world), Dice::new(&[1]));
         let aims: Vec<Aim> = (0..20_000).filter_map(|_| choice_.pick(&world, &mut dice).1).collect();
-        assert!(is_near(aims.iter().filter(|aim| aim.fetches).count() as f64 / aims.len() as f64, 2.0 / 5.0), "nor once going on has failed thousands of times");
+        assert!(aims.iter().filter(|aim| aim.fetches).count() as f64 / aims.len() as f64 > 0.5, "once going on has failed thousands of times");
         world.rooms.insert([5, 5], 2);
         world.gained.get_mut(&(2, 255)).unwrap().insert([5, 5], 1);
         world.archive.offer(Id(4), Save { place: Place::Scroll { room: [5, 5], cell: [0, 0], health: None }, ..next_door(&world, 4, [0, 0, 3]) });

@@ -38,6 +38,10 @@ impl Holding {
         self.0.get(&thing).copied().unwrap_or(0)
     }
 
+    pub fn with(&self, thing: (usize, u8), much: u8) -> Self {
+        Holding(self.0.iter().map(|(&thing, &much)| (thing, much)).chain([(thing, much)]).collect())
+    }
+
     pub fn is_within(&self, other: &Holding) -> bool {
         self.has().all(|(thing, much)| other.much(thing) >= much)
     }
