@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::console::Console;
 use crate::dice::Dice;
-use crate::dreams::{Origin, Player, LOOK};
+use crate::dreams::{Mark, Origin, Player, Won, LOOK};
 use crate::place::{Camera, Point};
 
 pub(crate) const STEPS: u32 = 350; // of 24 ways behind Metroid's statues once they were lent, 21 took more than 200 steps
@@ -31,6 +31,11 @@ impl Thing {
     }
 }
 
+/// What she holds who has these marks. A bit that a win cleared is nothing to hold.
+pub(crate) fn things(&(byte, bits, now): &Mark) -> impl Iterator<Item = Thing> {
+    (0..8).map(|bit| 1 << bit).filter(move |bit| bits & now & bit != 0).map(move |bit| Thing { byte, bits: bit, least: bit })
+}
+
 /// One line that came to a room nobody stood in.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct End {
@@ -40,6 +45,17 @@ pub struct End {
     /// With which try of the asking she first came there; 0: from before that was counted
     #[serde(default)]
     pub at: u64,
+}
+
+/// A step of a line: the button, and what a byte was set to before it, if the number was moved on there.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Press {
+    pub button: u16,
+    pub moved: Option<(usize, u8)>,
+}
+
+pub(crate) fn as_pressed(buttons: &[u16]) -> Vec<Press> {
+    buttons.iter().map(|&button| Press { button, moved: None }).collect()
 }
 
 /// What most of these dreams took, and the least of it that one did with. Most, for a door may already stand open for one save.
@@ -68,11 +84,22 @@ pub(crate) struct Line<'a> {
     start: &'a Origin,
     /// The things, in the order in which it is asked whether they are needed
     held: Vec<Thing>,
-    presses: Vec<u16>,
+    /// What the numbers left that were moved on
+    won: Vec<Thing>,
+    presses: Vec<Press>,
     pub now: Vec<u8>,
     pub now_at: Point,
     /// Where it is sure in which room she is
-    room: Option<Point>,
+    pub room: Option<Point>,
+}
+
+impl Line<'_> {
+    /// Gone on with these buttons as far as a step that won something, the number moved on before it.
+    pub fn won(&self, buttons: &[u16], won: &Won) -> Self {
+        let mut presses = [&self.presses[..], &as_pressed(&buttons[..=won.step])].concat();
+        presses.last_mut().expect("the step at least").moved = Some(won.moved);
+        Line { presses, won: [&self.won[..], &won.things].concat(), now: won.now.clone(), now_at: won.now_at, ..self.clone() }
+    }
 }
 
 impl<'a> Lender<'a> {
@@ -91,12 +118,13 @@ impl<'a> Lender<'a> {
     pub fn copy(&mut self, start: &'a Origin, room: Point, dice: &mut Dice) -> Option<Line<'a>> {
         let mut held = self.things.to_vec();
         dice.shuffle(&mut held); // took finds the last of them needed first
-        let mut line = Line { start, now: self.lent(start, &held), held, presses: Vec::new(), now_at: start.position, room: None };
+        let mut line = Line { start, now: self.lent(start, &held), held, won: Vec::new(), presses: Vec::new(), now_at: start.position, room: Some(room) };
         if start.way_in.is_empty() {
             return Some(line);
         }
-        self.play(&mut line, &start.way_in, |_, _, _| ());
-        line.presses.extend(&start.way_in);
+        let way_in = as_pressed(&start.way_in);
+        self.play(&mut line, &way_in, |_, _, _| ());
+        line.presses.extend(way_in);
         (line.room == Some(room)).then_some(line)
     }
 
@@ -106,9 +134,10 @@ impl<'a> Lender<'a> {
     }
 
     /// Goes on with the line, and takes apart what is new. saw: as in play.
-    pub fn follow(&mut self, mut line: Line<'a>, presses: Vec<u16>, saw: impl FnMut(&Console, &Camera, &[u8])) {
+    pub fn follow(&mut self, mut line: Line<'a>, buttons: &[u16], saw: impl FnMut(&Console, &Camera, &[u8])) {
         self.tries += 1;
         let before = self.player.memory_of(&line.now);
+        let presses = as_pressed(buttons);
         let came = self.play(&mut line, &presses, saw);
         line.presses.extend(presses);
         let new: Vec<Point> = came.into_iter().filter(|room| !self.rooms.contains(room) && self.ends.iter().all(|end| end.room != *room)).collect();
@@ -130,14 +159,24 @@ impl<'a> Lender<'a> {
         }
     }
 
+    /// Whether no line here left one of these yet. They are no news from now on.
+    pub fn is_news(&mut self, things: &[Thing]) -> bool {
+        let new = things.iter().any(|thing| self.news[thing.byte] & thing.bits != 0);
+        things.iter().for_each(|thing| self.news[thing.byte] &= !thing.bits);
+        new
+    }
+
     /// Goes on with the line; says which rooms it came to. saw is shown each step, and the state after it.
-    fn play(&mut self, line: &mut Line, presses: &[u16], mut saw: impl FnMut(&Console, &Camera, &[u8])) -> FxHashSet<Point> {
+    fn play(&mut self, line: &mut Line, presses: &[Press], mut saw: impl FnMut(&Console, &Camera, &[u8])) -> FxHashSet<Point> {
         let player = &mut self.player;
         let mut camera = Camera::new(&player.rules.whereabouts, player.console, &line.now, line.now_at);
         let mut came = FxHashSet::default();
         player.load(&line.now);
-        for &button in presses {
-            player.press(button);
+        for press in presses {
+            if let Some(moved) = press.moved {
+                player.load(&player.poked(&line.now, [moved]));
+            }
+            player.press(press.button);
             line.now = player.now();
             camera.step(player.console, &line.now);
             line.room = player.rules.whereabouts.place(camera.position, camera.scroll, &player.memory_of(&line.now), &[]).room().filter(|_| camera.sure());
@@ -177,6 +216,7 @@ impl<'a> Lender<'a> {
                 self.comes(line, &less, room)
             }) as u8;
         }
+        took.extend(&line.won);
         Some(took)
     }
 

@@ -17,7 +17,7 @@ use explorer_core::dreams::{ask, bosses, names, Asked, Boss, Dream, Known, Learn
 use explorer_core::file::{self, Began, Stored};
 use explorer_core::game::{enter, settings as new_settings};
 use explorer_core::goals::to_ask;
-use explorer_core::lend::{End, Thing};
+use explorer_core::lend::{takes, End, Thing};
 use explorer_core::lines::{Id, Leg, Lines};
 use explorer_core::listening::{beaten_at_end, start_leads_on, WaitsEnd};
 use explorer_core::packed::{Packed, Packer};
@@ -214,13 +214,13 @@ fn a_name_is_asked_again_only_of_who_lacks_some_of_what_it_leaves() {
 }
 
 /// What so many seeds dream of a room of tiny/, all rooms but one stood in, from the states that the written win passes there until done, with these bytes set in them.
-fn asked_there(room: u8, new: u8, done: impl Fn(&[u8]) -> bool, set: &[(usize, u8)], things: &[Thing], seeds: i64) -> Vec<Dream> {
+fn asked_there(rom: &str, room: u8, new: u8, done: impl Fn(&[u8]) -> bool, set: &[(usize, u8)], things: &[Thing], seeds: i64) -> Vec<Dream> {
     const ROOM: usize = 770;
     let at = |room: u8| [i64::from(room % 4), i64::from(room / 4)];
     let rooms = (0..12).filter(|room| *room != new).map(at).collect();
-    let mut console = game().console().unwrap();
+    let mut console = game_of(rom).console().unwrap();
     let rules = serde_json::from_str::<Settings>(&settings()).unwrap().rules;
-    let (mut known, mut states) = (Known::default(), Vec::new());
+    let (mut known, mut states, mut there_for) = (Known::default(), Vec::new(), 0);
     for (buttons, frames) in almost_home() {
         for _ in 0..frames.div_ceil(16) {
             console.hold(buttons, 16.min(frames));
@@ -230,8 +230,9 @@ fn asked_there(room: u8, new: u8, done: impl Fn(&[u8]) -> bool, set: &[(usize, u
                 break;
             }
             known.see(&memory);
-            if memory[ROOM] == room {
-                states.push(poked(&console, &state, set));
+            there_for = if memory[ROOM] == room { there_for + 1 } else { 0 };
+            if there_for > 6 {
+                states.push(poked(&console, &state, set)); // before, the picture is still scrolling and she'd be counted a room off
             }
         }
     }
@@ -241,7 +242,7 @@ fn asked_there(room: u8, new: u8, done: impl Fn(&[u8]) -> bool, set: &[(usize, u
     std::thread::scope(|scope| {
         let askings: Vec<_> = (0..seeds).map(|seed| {
             let (rules, asked, learned) = (&rules, &asked, Learned { known: &known, lasting: &[], things, rooms: &rooms });
-            scope.spawn(move || asked_often(&mut game().console().unwrap(), rules, learned, asked.clone(), seed))
+            scope.spawn(move || asked_often(&mut game_of(rom).console().unwrap(), rules, learned, asked.clone(), seed))
         }).collect();
         askings.into_iter().map(|asking| asking.join().unwrap()).collect()
     })
@@ -252,16 +253,28 @@ fn asked_there(room: u8, new: u8, done: impl Fn(&[u8]) -> bool, set: &[(usize, u
 fn a_door_that_takes_more_shots_than_she_has_is_named_by_its_hits() {
     const OPEN: usize = 779;
     const HITS: Move = Move { byte: 780, rises: true };
-    let dreams = asked_there(5, 1, |memory| memory[OPEN] != 0, &[(775, 1)], &[], 12);
+    let dreams = asked_there("TINY_ROM", 5, 1, |memory| memory[OPEN] != 0, &[(775, 1)], &[], 12);
     let tells = |dream: &&Dream| dream.found.iter().any(|found| found.number == HITS && found.marks.contains(&(OPEN, 1, 1)));
     let told = dreams.iter().filter(tells).count();
     assert!(told >= 4, "{told} of 12, where 15 of 24 did when this was written: {:?}", dreams.iter().map(|dream| &dream.found).collect::<Vec<_>>());
 }
 
+/// Each door takes 20 shots, she has twelve and finds no more: nobody comes to the room but by going on from where one door's hits went on to where the other's do.
+#[test]
+fn a_room_behind_two_doors_she_cannot_open_takes_both_doors_open() {
+    const OPEN: [usize; 2] = [779, 795];
+    let dreams = asked_there("TINY_TWO_DOORS_ROM", 5, 1, |memory| memory[OPEN[1]] != 0, &[(775, 12)], &[], 12);
+    let behind: Vec<Vec<Thing>> = dreams.iter().flat_map(|dream| &dream.ends).filter(|end| end.room == [1, 0]).map(|end| end.took.clone()).collect();
+    println!("{behind:?}");
+    assert!(behind.len() >= 2, "{} of 12 dreams, where 3 did when this was written", behind.len());
+    let took = takes(&behind);
+    assert!(OPEN.iter().all(|&byte| took.contains(&Thing { byte, bits: 1, least: 1 })), "{took:?}");
+}
+
 #[test]
 fn dreams_tell_that_a_door_takes_shots_and_no_kill() {
     let (kill, ammo) = (Thing { byte: 778, bits: 1, least: 1 }, Thing { byte: 775, bits: 255, least: 12 });
-    let dreams = asked_there(5, 1, |memory| memory[779] != 0, &[(775, 0)], &[ammo, kill], 4);
+    let dreams = asked_there("TINY_ROM", 5, 1, |memory| memory[779] != 0, &[(775, 0)], &[ammo, kill], 4);
     let behind: Vec<_> = dreams.iter().flat_map(|dream| &dream.ends).filter(|end| end.room == [1, 0]).collect();
     let shots: Vec<_> = behind.iter().flat_map(|end| &end.took).collect();
     println!("{behind:?}");

@@ -13,7 +13,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::console::Console;
 use crate::dice::Dice;
-use crate::lend::{self, End, Lender, Thing};
+use crate::lend::{self, End, Lender, Line, Thing};
 use crate::listening::probe;
 use crate::place::{Camera, Point};
 use crate::play::{Rules, FRAMES_PER_STEP};
@@ -219,14 +219,16 @@ pub fn least_dreamt<'a>(mut rooms: Vec<Point>, before: impl IntoIterator<Item = 
 pub fn ask(console: &mut Console, rules: &Rules, learned: Learned, asked: &Asked, seed: i64) -> Dream {
     let mut lender = Lender::new(Player::new(console, rules, learned.still()), learned.known.never_changed(), learned.rooms, learned.things);
     let (mut moves, mut dice) = (Moves { names: asked.names.clone(), again: asked.names.keys().map(|&name| (name, [0, 0])).collect(), ..Moves::default() }, Dice::new(&[seed, asked.room[0], asked.room[1]]));
-    for origin in asked.origins.iter().cycle().take(if asked.origins.is_empty() { 0 } else { TRIES }) {
+    let mut origins = asked.origins.iter().cycle();
+    let mut to_try = vec![None; TRIES]; // from the line that won something, or None: from any
+    while let Some(winner) = to_try.pop() {
+        let Some(origin) = origins.next() else { break };
         let buttons = lender.player.any_buttons(lend::STEPS, &mut dice);
-        if let Some(line) = lender.one_to_go_on(&mut dice) {
-            lender.follow(line, buttons, |_, _, _| ());
-        } else if let Some(line) = lender.copy(origin, asked.room, &mut dice) {
-            let mut watched = Watched::new(asked.room, line.now.clone());
-            lender.follow(line, buttons.clone(), |console, camera, now| watched.see(console, rules, camera, now));
-            moves.ask(&mut lender.player, &watched, &buttons, learned.things, &mut dice);
+        let Some(line) = winner.or_else(|| lender.one_to_go_on(&mut dice)).or_else(|| lender.copy(origin, asked.room, &mut dice)) else { continue };
+        let mut watched = Watched::new(asked.room, &line);
+        lender.follow(line.clone(), &buttons, |console, camera, now| watched.see(console, rules, camera, now));
+        if let Some(won) = moves.ask(&mut lender.player, &watched, &buttons, learned.things, &mut dice).filter(|won| lender.is_news(&won.things)) {
+            to_try.extend(vec![Some(line.won(&buttons, &won)); TRIES]);
         }
     }
     let Lender { player, tries, ends, .. } = lender;
@@ -237,25 +239,45 @@ pub fn ask(console: &mut Console, rules: &Rules, learned: Learned, asked: &Asked
 /// A try, step by step.
 pub(crate) struct Watched {
     room: Point,
-    /// The state at the start and after each step, and whether she was in the room for sure
-    states: Vec<(Vec<u8>, bool)>,
+    /// At the start and after each step
+    moments: Vec<Moment>,
+}
+
+#[derive(Clone)]
+struct Moment {
+    state: Vec<u8>,
+    position: Point,
+    /// Whether she was in the room for sure
+    here: bool,
+}
+
+/// A step that won something once a number was moved on before it.
+pub(crate) struct Won {
+    pub step: usize,
+    /// The byte, and what it was set to
+    pub moved: (usize, u8),
+    /// The bits that this left, of those known to be left by this number if any are
+    pub things: Vec<Thing>,
+    /// What the step made of it
+    pub now: Vec<u8>,
+    pub now_at: Point,
 }
 
 impl Watched {
-    pub fn new(room: Point, start: Vec<u8>) -> Self {
-        Watched { room, states: vec![(start, true)] }
+    pub fn new(room: Point, line: &Line) -> Self {
+        Watched { room, moments: vec![Moment { state: line.now.clone(), position: line.now_at, here: line.room == Some(room) }] }
     }
 
     pub fn see(&mut self, console: &Console, rules: &Rules, camera: &Camera, now: &[u8]) {
         let place = rules.whereabouts.place(camera.position, camera.scroll, &console.whole_memory(now), &[]);
-        self.states.push((now.to_vec(), camera.sure() && place.room() == Some(self.room)));
+        self.moments.push(Moment { state: now.to_vec(), position: camera.position, here: camera.sure() && place.room() == Some(self.room) });
     }
 
     /// Of each byte the steps that moved it up, and those that moved it down. Not while another room comes in: that moves everything.
     fn moved(&self, console: &Console) -> BTreeMap<Move, Vec<usize>> {
         let mut moved: BTreeMap<Move, Vec<usize>> = BTreeMap::new();
-        for (step, pair) in self.states.windows(2).enumerate().filter(|(_, pair)| pair.iter().all(|(_, here)| *here)) {
-            let [before, after] = [0, 1].map(|k| console.whole_memory(&pair[k].0));
+        for (step, pair) in self.moments.windows(2).enumerate().filter(|(_, pair)| pair.iter().all(|moment| moment.here)) {
+            let [before, after] = [0, 1].map(|k| console.whole_memory(&pair[k].state));
             (0..before.len()).filter(|&byte| before[byte] != after[byte]).for_each(|byte| moved.entry(Move { byte, rises: after[byte] > before[byte] }).or_default().push(step));
         }
         moved
@@ -280,16 +302,16 @@ pub(crate) struct Moves {
     asked: FxHashMap<Move, u32>,
     /// In how many tries each came
     seen: FxHashMap<Move, u32>,
-    /// Frames spent on asking
-    spent: u64,
+    /// Frames that asking cost where nothing came of it
+    in_vain: u64,
 }
 
 impl Moves {
     /// Asks about numbers that moved in the try, up and down by turns, whoever was asked least first, of those what has a name, then the ones that seldom move, for the others will come again, until asking has cost as much as all else. Never about a supply: she has the most of it;
     /// nor about a name whose wins leave what she holds: she can win nothing there, which says nothing against the name.
-    pub fn ask(&mut self, player: &mut Player, watched: &Watched, buttons: &[u16], things: &[Thing], dice: &mut Dice) {
-        let stack = player.console.stack(&watched.states[0].0);
-        let memory = player.memory_of(&watched.states[0].0);
+    pub fn ask(&mut self, player: &mut Player, watched: &Watched, buttons: &[u16], things: &[Thing], dice: &mut Dice) -> Option<Won> {
+        let stack = player.console.stack(&watched.moments[0].state);
+        let memory = player.memory_of(&watched.moments[0].state);
         let is_supply = |byte: usize| things.iter().any(|thing| thing.is_amount() && thing.byte == byte);
         let mut moved: Vec<(Move, Vec<usize>)> = watched.moved(player.console).into_iter().collect();
         moved.retain(|(way, _)| self.names.get(way).is_none_or(|leaves| can_win(leaves, &memory)));
@@ -298,22 +320,29 @@ impl Moves {
         moved.iter().for_each(|(way, _)| *self.seen.entry(*way).or_default() += 1);
         moved.sort_by_key(|(way, _)| (self.asked.get(way).copied(), !self.names.contains_key(way), self.seen[way]));
         for (way, steps) in moved {
-            if 2 * self.spent >= player.frames {
+            if 2 * self.in_vain >= player.frames {
                 break;
             }
             let step = steps[dice.below(steps.len() as u64) as usize];
             let before = player.frames;
             *self.asked.entry(way).or_default() += 1;
-            let found = player.goes_on(&Step { try_from: &watched.states[0].0, try_length: buttons.len() as u32, before: &watched.states[step].0, button: buttons[step] }, way, dice);
+            let found = player.goes_on(&Step { try_from: &watched.moments[0].state, try_length: buttons.len() as u32, before: &watched.moments[step].state, button: buttons[step] }, way, dice);
             if self.names.contains_key(&way) {
                 self.again.entry(way).or_default()[usize::from(found.is_none())] += 1;
             }
-            if let Some(found) = found {
-                self.names.entry(way).or_insert_with(|| found.marks.clone());
-                self.found.entry(way).and_modify(|before| before.marks.extend(without(&found.marks, &before.marks))).or_insert(found);
+            let Some((found, moved, now)) = found else {
+                self.in_vain += player.frames - before;
+                continue;
+            };
+            let of_the_name = |mark: &&Mark| self.names.get(&way).is_none_or(|leaves| leaves.contains(mark));
+            let things: Vec<Thing> = found.marks.iter().filter(of_the_name).flat_map(lend::things).collect();
+            self.names.entry(way).or_insert_with(|| found.marks.clone());
+            self.found.entry(way).and_modify(|before| before.marks.extend(without(&found.marks, &before.marks))).or_insert(found);
+            if !things.is_empty() {
+                return Some(Won { step, moved, things, now, now_at: watched.moments[step + 1].position });
             }
-            self.spent += player.frames - before;
         }
+        None
     }
 }
 
@@ -395,11 +424,11 @@ impl<'a> Player<'a> {
     }
 
     /// What comes of it if the step's move of this byte goes on and on: found if it surely leaves something for good that neither the step as it was nor the number by itself does.
-    fn goes_on(&mut self, step: &Step, way: Move, dice: &mut Dice) -> Option<Found> {
+    fn goes_on(&mut self, step: &Step, way: Move, dice: &mut Dice) -> Option<(Found, (usize, u8), Vec<u8>)> {
         let mut lost = 0;
         for (number, then) in self.turns(step, way.byte) {
             match self.surely_won(step, (way, number, then), dice) {
-                Ok(found) => return Some(found),
+                Ok(found) => return Some((found, (way.byte, number), self.after(&self.poked(step.before, [(way.byte, number)]), step.button))),
                 Err(losses) => lost += losses,
             }
             if surely_more(lost, 0) {
