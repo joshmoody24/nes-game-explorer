@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::archive::{Archive, Entrance, Save};
 use crate::counts::{learned, level, sure_entries, Entry, Held, Hoard, Pickups, Tally};
-use crate::dreams::{bosses, read_of_any_time, surely_more, Boss, Dream, Known, Move};
+use crate::dreams::{bosses, read_of_any_time, Boss, Dream, Known};
 use crate::goals;
 use crate::lend::Thing;
 use crate::lines::{Id, Lines};
@@ -19,31 +19,6 @@ use crate::supplies::Evidence;
 
 const LEARN_EVERY: u64 = 1_000_000; // frames between looks at what is worth holding, at least
 const LEARN_FRAMES_A_PLACE: u64 = 250; // each costs a read of every save, so the wait grows with them
-
-const OFTEN: u64 = 2_000_000; // frames, not dreams: those are of any length. At six of Metroid's saves a true name came 0.4 to 7 times in a million frames, false ones in twelve rooms 0.2 to 0.3 times
-const CREPT: u64 = 2; // times a named byte may have come back in part, whatever else it did
-const CREPT_SHARE: f64 = 0.01; // of the times it fell; in a run of Python's Kraid's and Ridley's did 0.0007 and 0.002 times, false names 0.05 to 1
-
-/// What play says of a byte that a dream named a health, from saves and the saves they came from in his room: a health falls bit by bit and comes back
-/// only whole, with a new one of him; a clock, a scroll or a position creeps up as well.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-struct Named {
-    top: u8,
-    fell: u64,
-    crept: u64,
-}
-
-impl Named {
-    fn see(&mut self, before: u8, now: u8) {
-        self.top = self.top.max(before);
-        self.fell += u64::from(now < before);
-        self.crept += u64::from(before < now && now < self.top);
-    }
-
-    fn is_health(&self) -> bool {
-        self.crept <= CREPT || self.crept as f64 <= CREPT_SHARE * self.fell as f64
-    }
-}
 
 /// The memory of a save and of the one it came from.
 pub struct Memories {
@@ -136,8 +111,6 @@ pub struct World {
     /// By byte and mask: how much of it kept saves gained on the way from the save they came from, and in which room they then stood
     #[serde(serialize_with = "in_order")]
     pub gained: FxHashMap<(u32, u8), BTreeMap<Point, u64>>,
-    #[serde(serialize_with = "in_order")]
-    named: FxHashMap<(Point, Move), Named>,
     /// Every room a try came to, by the order first seen
     #[serde(serialize_with = "in_order")]
     pub rooms: FxHashMap<Point, u32>,
@@ -168,7 +141,6 @@ impl World {
             bosses: Vec::new(),
             roads: Roads::default(),
             gained: FxHashMap::default(),
-            named: FxHashMap::default(),
             rooms: FxHashMap::default(),
             frames: 0,
             dreamt: 0,
@@ -233,9 +205,6 @@ impl World {
         if let Some((hoard, held)) = anew {
             self.count_by(hoard, held);
         }
-        if self.bosses.iter().any(|boss| self.does_play_refute(boss.room, boss.health)) {
-            self.name_bosses();
-        }
     }
 
     pub fn dreamt(&mut self, dreams: Vec<Dream>) {
@@ -243,7 +212,8 @@ impl World {
         (self.frames, self.dreamt) = (self.frames + frames, self.dreamt + frames);
         self.roads.things.extend(goals::taken(&dreams)); // from here on tries say how much they held of it
         self.dreams.extend(dreams);
-        self.name_bosses();
+        self.bosses = bosses(&self.dreams);
+        self.archive.forget_bosses(&self.bosses);
     }
 
     /// Of a file from before there was one way of dreaming: three took turns, whichever had spent fewer frames.
@@ -261,48 +231,9 @@ impl World {
         self.roads = self.roads.as_if_asked_for(goals::taken(&self.dreams));
     }
 
-    fn name_bosses(&mut self) {
-        self.bosses = self.standing_bosses();
-        self.archive.forget_bosses(&self.bosses);
-    }
-
-    /// Never what rises: a barrier's hits heal bit by bit, as a clock goes back.
-    fn does_play_refute(&self, room: Point, number: Move) -> bool {
-        self.named.get(&(room, number)).is_some_and(|named| !named.is_health())
-    }
-
-    /// What rises and what dreams of its room, since the first that named it, surely named less than once in OFTEN frames.
-    fn seldom_named(&self) -> FxHashSet<(Point, Move)> {
-        let mut spent: FxHashMap<Point, u64> = FxHashMap::default();
-        let mut names: FxHashMap<(Point, Move), (u64, u32)> = FxHashMap::default();
-        for dream in &self.dreams {
-            let spent = spent.entry(dream.room).or_default();
-            for number in dream.found.iter().map(|found| found.number).filter(|number| number.rises).collect::<BTreeSet<_>>() {
-                names.entry((dream.room, number)).or_insert((*spent, 0)).1 += 1;
-            }
-            *spent += dream.frames;
-        }
-        let is_seldom = |((room, _), (before, times)): &((Point, Move), (u64, u32))| surely_more(((spent[room] - before) / OFTEN) as u32, *times);
-        names.into_iter().filter(is_seldom).map(|(name, _)| name).collect()
-    }
-
-    /// What dreams found, less what play or further dreams have refuted since.
-    pub fn standing_dreams(&self) -> Vec<Dream> {
-        let (mut dreams, seldom) = (self.dreams.clone(), self.seldom_named());
-        for dream in &mut dreams {
-            dream.found.retain(|found| !self.does_play_refute(dream.room, found.number) && !seldom.contains(&(dream.room, found.number)));
-        }
-        dreams
-    }
-
-    /// What counts from the next Hoard on.
-    pub fn standing_bosses(&self) -> Vec<Boss> {
-        bosses(&self.standing_dreams())
-    }
-
     /// By all that is known, and evidence.
     pub fn worth_holding(&self, evidence: &Evidence) -> Hoard {
-        learned(&self.tally, &self.pickups, &self.standing_bosses(), &evidence.proven(), &evidence.junk())
+        learned(&self.tally, &self.pickups, &self.bosses, &evidence.proven(), &evidence.junk())
     }
 
     /// A save the run begins from.
@@ -322,7 +253,6 @@ impl World {
         let (place, parent) = (save.place, save.parent);
         let id = self.lines.go_on(parent, presses);
         save.came_in = if from.place.room() == place.room() { from.came_in.clone() } else { Some(Entrance { by: id, position: from.position, state: from.state.clone() }) };
-        let came_from = self.archive.get(parent).map(|parent| parent.place);
         // What is worth holding is learnt from the awake alone: who sleeps changes no try but a goal's.
         if !self.keep(id, save, now) {
             return Some(id);
@@ -334,14 +264,6 @@ impl World {
                 *self.gained.entry((entry.byte, entry.mask)).or_default().entry(room).or_default() += u64::from(units);
             }
             self.learn_now |= self.pickups.rose(before, now) && self.has_new_item();
-        }
-        if let (Some(Place::Scroll { room: from, health: Some((was, before)), .. }), Place::Scroll { room, health: Some((byte, now)), .. }) = (came_from, place) {
-            if (from, was) == (room, byte) && !byte.rises {
-                let named = self.named.entry((room, byte)).or_default();
-                let was_health = named.is_health();
-                named.see(before, now);
-                self.learn_now |= was_health && !named.is_health();
-            }
         }
         Some(id)
     }
@@ -450,32 +372,15 @@ mod tests {
     use super::*;
     use crate::lend::End;
     use crate::counts::{Entry, Kind};
+    use crate::dreams::{Again, Move};
     use crate::keep::Visit;
     use crate::roads::Holding;
-
-    fn named(readings: &[u8]) -> Named {
-        let mut named = Named::default();
-        readings.windows(2).for_each(|pair| named.see(pair[0], pair[1]));
-        named
-    }
 
     #[test]
     fn the_first_time_of_a_bit_stays() {
         let mut firsts = Firsts::default();
         [(5, [0, 1]), (6, [2, 1]), (7, [6, 0]), (8, [2, 1])].into_iter().for_each(|(frames, memory)| firsts.see(&memory, frames));
         assert_eq!([(0, 2), (0, 4), (0, 6), (0, 8), (1, 255)].map(|(byte, mask)| firsts.of(byte, mask)), [Some(6), Some(7), Some(6), None, Some(5)]);
-    }
-
-    #[test]
-    fn a_health_comes_back_only_whole() {
-        let fought: Vec<u8> = (0..50).flat_map(|_| (0..=96).rev()).collect();
-        assert!(named(&fought).is_health());
-        let healed_a_little_once: Vec<u8> = [&[9, 5, 6][..], &fought].concat();
-        assert!(named(&healed_a_little_once).is_health());
-        let clock: Vec<u8> = (0..10).flat_map(|_| 0..=96).collect();
-        assert!(!named(&clock).is_health());
-        let wandering: Vec<u8> = (0..40).flat_map(|k| [90 - k, 70 - k, 80 - k]).collect();
-        assert!(!named(&wandering).is_health());
     }
 
     /// A save of a world of 4 bytes, the second of which its try took from before to now.
@@ -642,47 +547,19 @@ mod tests {
     }
 
     #[test]
-    fn a_byte_that_creeps_up_in_play_is_no_boss_any_more_and_its_saves_stay_but_what_rises_may_heal() {
-        for rises in [false, true] {
-            let slot = Move { byte: 2, rises };
-            let found = crate::dreams::Found { number: slot, marks: vec![(1, 1, 1)], wins: 9, tries: 9 };
-            let dream = || vec![Dream { room: [0, 0], found: vec![found.clone()], frames: 100, ..Dream::default() }];
-            let mut world = World::new(vec![0; 4], &[], 1000);
-            world.dreamt(dream());
-            assert_eq!(world.bosses.len(), 1);
-            let save = |world: &mut World, id: u64, before: u8, left: u8| {
-                let place = Place::Scroll { room: [0, 0], cell: [id as i64, 0], health: Some((slot, left)) };
-                find(world, id, Id(id - 1), place, [vec![0, 0, before, 0], vec![0, 0, left, 0]]);
-            };
-            let levels = [90, 50, 60, 40, 55, 30, 35];
-            for (k, &left) in levels.iter().enumerate() {
-                assert!(!world.learn_now);
-                save(&mut world, k as u64 + 1, if k == 0 { 0 } else { levels[k - 1] }, left);
-            }
-            assert_eq!(world.learns_next(), !rises);
-            world.judged(Evidence::default(), None);
-            assert_eq!((world.bosses.len(), world.learn_now), (usize::from(rises), false));
-            assert_eq!(world.archive.saves().filter(|(_, save)| save.place == save.place.without_health()).count(), if rises { 0 } else { levels.len() });
-            world.dreamt(dream());
-            assert_eq!(world.bosses.len(), usize::from(rises), "named again though play had shown it to be none");
-        }
-    }
-
-    #[test]
-    fn what_rises_is_no_boss_any_more_once_dreams_of_its_room_surely_name_it_seldom() {
-        let dream = |x, numbers: &[Move], frames| {
-            let found = numbers.iter().map(|&number| crate::dreams::Found { number, marks: vec![(1, 1, 1)], wins: 9, tries: 9 }).collect();
-            Dream { room: [x, 0], found, frames, ..Dream::default() }
-        };
-        let (rising, falling) = (Move { byte: 2, rises: true }, Move::down(3));
+    fn a_name_that_no_longer_holds_is_no_boss_and_its_saves_stay() {
+        let number = Move::down(2);
+        let found = crate::dreams::Found { number, marks: vec![(1, 1, 1)], wins: 9, tries: 9 };
+        let asked = |held, failed| Dream { room: [0, 0], found: vec![found.clone(); held as usize], again: vec![Again { number, held, failed }], ..Dream::default() };
         let mut world = World::new(vec![0; 4], &[], 1000);
-        world.dreamt(vec![dream(0, &[], 90 * OFTEN), dream(1, &[rising], 0), dream(0, &[rising, rising], OFTEN / 2), dream(2, &[falling], 90 * OFTEN)]);
-        let bosses = |world: &World| world.bosses.iter().map(|boss| (boss.room[0], boss.health)).collect::<BTreeSet<_>>();
-        let all = BTreeSet::from([(0, rising), (1, rising), (2, falling)]);
-        assert_eq!(bosses(&world), all, "how long nobody had named it doesn't count");
-        world.dreamt(vec![dream(0, &[], OFTEN / 2); 18]);
-        assert_eq!(bosses(&world), all, "once in nine times as long may still be bad luck, twice in one dream is once");
-        world.dreamt(vec![dream(0, &[], OFTEN / 2), dream(2, &[], 90 * OFTEN)]);
-        assert_eq!(bosses(&world), BTreeSet::from([(1, rising), (2, falling)]));
+        world.dreamt(vec![asked(1, 2)]);
+        assert_eq!(world.bosses.len(), 1);
+        for (id, left) in [(1, 90), (2, 50), (3, 60)] {
+            find(&mut world, id, Id(id - 1), Place::Scroll { room: [0, 0], cell: [id as i64, 0], health: Some((number, left)) }, [vec![0; 4], vec![0, 0, left, 0]]);
+        }
+        let split = |world: &World| world.archive.split_by_bosses();
+        assert_eq!(split(&world), 3);
+        world.dreamt(vec![asked(0, 9999)]);
+        assert_eq!((world.bosses.len(), split(&world), world.archive.saves().count()), (0, 0, 3));
     }
 }

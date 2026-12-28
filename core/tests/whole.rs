@@ -152,7 +152,7 @@ fn dreams_of_the_first_boss(standing: Option<u8>, killers: bool) -> Vec<Dream> {
     let rooms = &FxHashSet::from_iter([[1, 0]]);
     std::thread::scope(|scope| {
         let askings: Vec<_> = (0..4).map(|seed| {
-            let asked = Asked { room: [1, 0], origins: origins() };
+            let asked = Asked { room: [1, 0], origins: origins(), names: BTreeSet::new() };
             scope.spawn(move || asked_often(&mut game().console().unwrap(), rules, Learned { known, lasting, things, rooms }, &asked, seed))
         }).collect();
         askings.into_iter().map(|asking| asking.join().unwrap()).collect()
@@ -196,8 +196,8 @@ fn a_boss_out_of_reach_is_named_and_no_other_byte() {
         let named: Vec<BTreeSet<Move>> = dreams.iter().map(|dream| dream.found.iter().map(|found| found.number).collect()).collect();
         println!("standing {standing:?}, killers {killers}: {named:?}, {:?} frames", dreams.iter().map(|dream| dream.frames).collect::<Vec<_>>());
         let least = if killers { 2 } else { 3 }; // of four
-        assert!(named.iter().flatten().count() >= least && named.iter().flatten().all(|&number| number == Move::down(HEALTH)), "standing {standing:?}, killers {killers}: {named:?}");
-        assert!(bosses(&dreams).iter().map(|boss| (boss.room, boss.health)).eq([([1, 0], Move::down(HEALTH))]));
+        assert!(named.iter().filter(|named| named.contains(&Move::down(HEALTH))).count() >= least, "standing {standing:?}, killers {killers}: {named:?}");
+        assert!(bosses(&dreams).iter().map(|boss| (boss.room, boss.health)).eq([([1, 0], Move::down(HEALTH))]), "another byte may be named by luck, but doesn't hold");
     }
 }
 
@@ -225,7 +225,7 @@ fn asked_there(room: u8, new: u8, done: impl Fn(&[u8]) -> bool, set: &[(usize, u
     }
     states.truncate(20); // later ones may have shot at the door
     let position = [256 * at(room)[0], 240 * at(room)[1]];
-    let asked = Asked { room: at(room), origins: states.into_iter().map(|state| Origin { state, position, way_in: Vec::new() }).collect() };
+    let asked = Asked { room: at(room), origins: states.into_iter().map(|state| Origin { state, position, way_in: Vec::new() }).collect(), names: BTreeSet::new() };
     std::thread::scope(|scope| {
         let askings: Vec<_> = (0..seeds).map(|seed| {
             let (rules, asked, learned) = (&rules, &asked, Learned { known: &known, lasting: &[], things, rooms: &rooms });
@@ -964,7 +964,7 @@ fn handed_over(world: &World, mut packer: Packer) -> (Learnt, Vec<Start>) {
         let state = packer.unpack(&save.state).unwrap();
         Start { name: id.0.to_string(), state, position: Some(save.position), held: Vec::new(), length: save.visit.length }
     }).collect();
-    let dreams = world.standing_dreams();
+    let dreams = world.dreams.clone();
     (Learnt { tally, pickups, evidence, dreams, made: made - archive.len() as u64 }, starts)
 }
 
@@ -983,7 +983,7 @@ fn a_run_begun_from_anothers_saves_knows_what_that_had_learnt_and_goes_on() {
     assert!(before.archive.hoard.items().count() > 0);
     assert_eq!(begun.archive.hoard, before.worth_holding(&before.evidence));
     assert!(begun.tally == before.tally && begun.pickups == before.pickups, "what it had seen");
-    assert_eq!((&begun.bosses, begun.frames), (&before.standing_bosses(), 0));
+    assert_eq!((&begun.bosses, begun.frames), (&before.bosses, 0));
     assert!(learnt.made < begun.made && begun.made <= before.made); // a given save that another makes unnecessary isn't counted again
     // Where each stands is asked of the new run: a boss named since the old one kept it can have made its place another.
     let (hoard, whereabouts) = (&begun.archive.hoard, Settings::of(&began).unwrap().rules.whereabouts);

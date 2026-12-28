@@ -1,6 +1,6 @@
 //! A run: threads choose saves and play tries from them, round after round; between rounds the run learns what is worth holding, and dreams.
 #![forbid(unsafe_code)]
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::path::Path;
@@ -18,7 +18,7 @@ use crate::console::Console;
 use crate::counts::{candidates, Held, Hoard, Kind};
 use crate::diary::{self, Diary, Entry, Made};
 use crate::dice::Dice;
-use crate::dreams::{self, AN_ASKING};
+use crate::dreams::{self, Move, AN_ASKING};
 use crate::goals::{self, Aim};
 use crate::file::{self, Began, Stored};
 use crate::game::enter;
@@ -378,8 +378,7 @@ fn learn(pool: &Pool, rules: &Arc<Rules>, run: &Arc<RwLock<Run>>, dice: &mut Dic
     let (hoard, evidence, old) = {
         let run = run.read().expect("a thread died");
         let World { tally, pickups, archive, evidence, made, .. } = &run.world;
-        let bosses = run.world.standing_bosses();
-        let asked = candidates(tally, pickups, &bosses, &evidence.proven());
+        let asked = candidates(tally, pickups, &run.world.bosses, &evidence.proven());
         let mut evidence = evidence.clone();
         for (byte, answers) in supplies::ask(pool, rules, &run.world, &evidence.due(&asked, *made), dice)? {
             evidence.add(byte, &answers, *made);
@@ -445,13 +444,13 @@ fn by_room(world: &World, dice: &mut Dice) -> BTreeMap<Point, Vec<Id>> {
 fn dream(pool: &Pool, rules: &Arc<Rules>, goals: bool, run: &Arc<RwLock<Run>>, dice: &mut Dice) -> Result<()> {
     let (tasks, lasting, things, stood_in) = {
         let world = &run.read().expect("a thread died").world;
-        let saves = by_room(world, dice);
+        let (saves, names) = (by_room(world, dice), dreams::names(&world.dreams));
         let rooms: Vec<Point> = saves.keys().copied().collect();
         let asked = goals::to_ask(world, &rooms, (to_dream(world) / AN_ASKING) as usize);
-        let tasks: Vec<(Point, Vec<Beginning>, i64)> = asked.into_iter().map(|room| {
+        let tasks: Vec<(Point, Vec<Beginning>, BTreeSet<Move>, i64)> = asked.into_iter().map(|room| {
             // Every other one by the door: what they have killed is there again only for who comes in
             let origins = saves[&room].iter().take(dreams::TRIES).enumerate().map(|(k, &id)| if k % 2 == 1 { world.comes_in(id) } else { world.stands(id) }).collect::<Result<_>>()?;
-            Ok((room, origins, dice.throw() as i64))
+            Ok((room, origins, names.get(&room).cloned().unwrap_or_default(), dice.throw() as i64))
         }).collect::<Result<_>>()?;
         let stood_in: FxHashSet<Point> = rooms.into_iter().chain(world.rooms.keys().copied()).collect();
         (tasks, world.tally.lasting(), goals::to_lend(world), stood_in)
@@ -460,11 +459,11 @@ fn dream(pool: &Pool, rules: &Arc<Rules>, goals: bool, run: &Arc<RwLock<Run>>, d
         return Ok(());
     }
     let (rules, shared) = (rules.clone(), run.clone());
-    let mut dreams = pool.map(tasks, move |player, &(room, ref saves, seed)| {
+    let mut dreams = pool.map(tasks, move |player, &(room, ref saves, ref names, seed)| {
         let origins = saves.iter().map(|save| player.origin(&rules, save)).collect::<Result<_>>()?;
         let world = &shared.read().expect("a thread died").world;
         let learned = dreams::Learned { known: &world.known, lasting: &lasting, things: &things, rooms: &stood_in };
-        Ok(dreams::ask(&mut player.console, &rules, learned, &dreams::Asked { room, origins }, seed))
+        Ok(dreams::ask(&mut player.console, &rules, learned, &dreams::Asked { room, origins, names: names.clone() }, seed))
     })?;
     if !goals {
         dreams.iter_mut().for_each(|dream| dream.ends.clear()); // or she would go there
