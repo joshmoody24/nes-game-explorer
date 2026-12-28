@@ -384,7 +384,12 @@ fn learn(pool: &Pool, rules: &Arc<Rules>, run: &Arc<RwLock<Run>>, dice: &mut Dic
         for (byte, answers) in supplies::ask(pool, rules, &run.world, &evidence.due(&asked, *made), dice)? {
             evidence.add(byte, &answers, *made);
         }
-        (run.world.worth_holding(&evidence), evidence, archive.hoard.clone())
+        let hoard = run.world.worth_holding(&evidence);
+        let gone = goals::needed_and_gone(&run.world, &hoard);
+        if !gone.is_empty() {
+            println!("needed and gone: {}, at {:.2}M frames", gone.join(" "), run.world.frames as f64 / 1e6);
+        }
+        (hoard, evidence, archive.hoard.clone())
     };
     let anew = (hoard != old).then(|| held_anew(pool, rules, run, &old, &hoard).map(|held| (hoard, held))).transpose()?;
     run.write().expect("a thread died").world.judged(evidence, anew);

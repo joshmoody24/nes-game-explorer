@@ -370,6 +370,12 @@ mod tests {
         assert!(judged(&[(9_000, 0, 1)]) && !judged(&[(9_000, 0, 1), (2_000, 64, 128)]), "one that changes at every turn is no item, and an exchange is a change");
     }
 
+    #[test]
+    fn a_tally_from_before_exchanges_were_told_apart_has_none() {
+        let told: Changes = serde_json::from_str(r#"{"up": 9, "down": 1, "small": 0, "cleared": 0}"#).unwrap();
+        assert_eq!(told.gains_and_losses(), (9, 1));
+    }
+
     fn kinds(tally: &Tally, death: Vec<Mark>, proven: &[u32]) -> BTreeSet<Kind> {
         let hoard = learned(tally, &Pickups::default(), &[Boss { room: [0, 0], health: crate::dreams::Move::down(9), death, signs: Vec::new() }], &proven.iter().copied().collect(), &BTreeSet::new());
         hoard.0.iter().map(|entry| entry.kind).collect()
