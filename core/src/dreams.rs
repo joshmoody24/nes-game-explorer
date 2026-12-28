@@ -544,8 +544,8 @@ pub struct Boss {
     pub health: Move,
     /// All that his wins leave: worth holding
     pub death: Vec<Mark>,
-    /// What of it tells who killed him; none: of a file from before that was told apart
-    #[serde(default)]
+    /// What of it tells who killed him; not in the file: it follows from the dreams and the tally
+    #[serde(skip)]
     pub signs: Vec<Mark>,
 }
 
@@ -763,6 +763,7 @@ mod tests {
         let copies_held_his_kill = won(&[(ROOM_FOR_MISSILES, 203, 139)]);
         let signs = |dreams: &[Dream]| super::bosses(dreams, |byte| byte == ROOM_FOR_MISSILES).remove(0).signs;
         assert_eq!([signs(&killed[..1]), signs(&killed), signs(&[killed[0].clone(), copies_held_his_kill.clone()])], [[KRAID], [KRAID], [KRAID]]);
+        assert_eq!(names(&killed, |byte| byte == ROOM_FOR_MISSILES)[&HERE], Leaves::from([(HEALTH, vec![KRAID])]), "what he is asked again with");
         assert_eq!(signs(&[copies_held_his_kill]), [(ROOM_FOR_MISSILES, 203, 139)]);
     }
 
