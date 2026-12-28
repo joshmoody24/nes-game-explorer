@@ -15000,7 +15000,7 @@ Read: the whole Rust program on main but translate/. **Nothing found that loses 
 - A dead boss whose mark is set back is there again only if she comes INTO the room (55 of 55), not while she stands in it.
 
 ## Audit (Dec 27, 18:45)
-1. **Next wall: both kills in one save.** Dead apart since 3,536M, no save with both by 8,102M. Acting now: count who is sent for the second kill and how far they come, before racing ways of going on.
+1. **Next wall: both kills in one save.** Dead apart since 3,536M, no save with both by 8,102M (it came at 10,803M, counted an hour later). Acting now: count who is sent for the second kill and how far they come, before racing ways of going on.
 2. **Killers aren't seen as killers:** 62,516 of 352,021 awake saves are kept apart by a dead boss's health. With a fresh look now.
 3. **The one dream: no more rules about names;** it goes in once a copy of the game shows no harm.
 4. **Filling up is priced without the walk that follows.** Now first and alone. Whole numbers still can't be lent (lend-numbers waits).
@@ -15015,7 +15015,8 @@ Metroid from power-on, told the ROM and nothing else, program 909d3a2e, marks wr
 | Kraid's room | 1,601M | 4,551M |
 | Kraid dead | 2,025M | 12,523M |
 | Ridley dead | 3,536M | 7,202M |
-All four were "early" by the marks (at most half of the night's). At each milestone the share of tries begun from saves of the winning line was higher (Kraid dead 0.100% against 0.033%), and a step of that line took half the tries (4.6 to 4.9 against 10.4 to 11.6). One game on each side: it doesn't tell which change did it, nor rule out luck. No save had both kills by 8,102M.
+| both dead in one save | 10,803M | 24,700M |
+All of them were "early" by the marks (at most half of the night's). At each milestone the share of tries begun from saves of the winning line was higher (Kraid dead 0.100% against 0.033%), and a step of that line took half the tries (4.6 to 4.9 against 10.4 to 11.6). One game on each side: it doesn't tell which change did it, nor rule out luck. The save with both came by goals: of its line's 1,624 steps 1,145 were goal tries, since 9,000M 495 of 498.
 
 **Correction (the same evening):** the night's run was a slow one to compare with. The Python games of Dec 25, also from power-on and told nothing (W1, W2; no goals), had Kraid dead at 2,027M and 1,900M, Ridley at 2,311M and 5,247M, both in one save at 9,861M (W1). So in frames this run is level with them, not ahead; new are one frozen program with goals, and its speed.
 
