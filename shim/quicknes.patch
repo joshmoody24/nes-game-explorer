@@ -214,6 +214,17 @@
  		return;
  	}
  	
+--- x/nes_emu/Nes_Ppu_Bg.h
++++ x/nes_emu/Nes_Ppu_Bg.h
+@@ -68,7 +68,7 @@
+ 	
+ 	count = count2;
+ 	count2 = 0;
+-	addr -= 32;
++	addr = (addr - 32) & 0x3ff; // the last tile of the last row went on to 0
+ 	attr_table = attr_table - nametable + nametable2;
+ 	nametable = nametable2;
+ 	if ( !count )
 --- x/nes_emu/Nes_Ppu_Impl.cpp
 +++ x/nes_emu/Nes_Ppu_Impl.cpp
 @@ -149,6 +149,7 @@
@@ -224,3 +235,43 @@
  	out->ppu_valid = true;
  	
  	memcpy( out->spr_ram, spr_ram, out->spr_ram_size );
+@@ -411,6 +412,8 @@
+ long Nes_Ppu_Impl::recalc_sprite_max( int scanline )
+ {
+ 	int const max_scanline_count = image_height;
++	if ( scanline >= max_scanline_count ) // sprites copied late in a frame, twice by one instruction
++		return 0;
+ 	
+ 	uint8_t sprite_max_scanlines [256 + 16];
+ 	
+--- x/nes_emu/Nes_Ppu_Rendering.cpp
++++ x/nes_emu/Nes_Ppu_Rendering.cpp
+@@ -305,15 +305,14 @@
+ 	
+ 	top += skip;
+ 	int visible = end - top;
+-	if ( visible <= 0 )
+-		return; // not visible
+-	
+ 	int height = sprite_height();
+-	if ( visible >= height )
++	if ( visible >= height - skip )
+ 	{
+-		visible = height;
++		visible = height - skip; // no line behind its last
+ 		sprite_hit_found = -1; // signal that no more hit checking will take place
+ 	}
++	if ( visible <= 0 )
++		return; // not visible
+ 	
+ 	// pixels
+ 	ptrdiff_t next_row = this->scanline_row_bytes;
+@@ -333,7 +332,7 @@
+ 	int final = skip + visible;
+ 	if ( spr_ram [2] & 0x80 )
+ 	{
+-		skip += height - 1;
++		skip = height - 1 - skip;
+ 		final = skip - visible;
+ 	}
+ 	

@@ -363,6 +363,77 @@ mod tests {
         }
     }
 
+    fn block<'a>(state: &'a mut [u8], tag: &str) -> &'a mut [u8] {
+        let at = state.windows(4).position(|name| name == tag.as_bytes()).unwrap();
+        &mut state[at + 8..]
+    }
+
+    const SOLID: u8 = b'#';
+    const BLANK: u8 = b' ';
+
+    /// Whether the first sprite hits the background in a frame whose picture is switched on 1285 x late cycles after the last one's end. Its first line comes
+    /// after 2273, each takes 114. It begins at $23FF, the last sign of the first table's last row, so that row goes on in the second table.
+    fn is_hit(console: &mut Console, start: &[u8], late: u8, sprite: [u8; 4], tables: [u8; 2]) -> bool {
+        #[rustfmt::skip]
+        let program = [
+            0x2C, 0x02, 0x20, 0x10, 0xFB, // until the picture ends
+            0xA9, 0x23, 0x8D, 0x06, 0x20, 0xA9, 0xFF, 0x8D, 0x06, 0x20, // where the next begins
+            0xA0, late, 0xA2, 0x00, 0xCA, 0xD0, 0xFD, 0x88, 0xD0, 0xF8, // wait
+            0xA9, 0x18, 0x8D, 0x01, 0x20, // switch it on
+            0xAD, 0x02, 0x20, 0xA8, 0x29, 0x40, 0x05, 0xF0, 0x85, 0xF0, 0x98, 0x10, 0xF3, // note a hit in $F0 until it ends
+            0xA9, 0x00, 0x8D, 0x01, 0x20, 0x4C, 0x30, 0x03,
+        ];
+        let mut state = start.to_vec();
+        block(&mut state, "PPUR")[..2].fill(0); // no interrupt, no picture
+        block(&mut state, "CPUR")[..2].copy_from_slice(&[0x00, 0x03]);
+        block(&mut state, "LRAM")[0xF0] = 0;
+        block(&mut state, "LRAM")[0x300..][..program.len()].copy_from_slice(&program);
+        block(&mut state, "SPRT")[..4].copy_from_slice(&sprite);
+        for (table, sign) in block(&mut state, "NTAB").chunks_mut(0x400).zip(tables) {
+            table[..0x400].fill(sign);
+        }
+        console.load(&state).unwrap();
+        console.hold(0, 4);
+        console.memory(&console.now().unwrap())[0][0xF0] != 0
+    }
+
+    #[test]
+    fn a_sprite_above_the_first_line_shown_isnt_hit() {
+        let mut console = tiny().1;
+        console.hold(0, 300);
+        let start = console.now().unwrap();
+        for turned in [0x00, 0x40, 0x80, 0xC0] {
+            let sprite = [5, SOLID, turned, 100];
+            assert!(is_hit(&mut console, &start, 1, sprite, [SOLID; 2]), "shown whole, turned {turned:#x}");
+            for late in 4..20 {
+                assert!(!is_hit(&mut console, &start, late, sprite, [SOLID; 2]), "{late}, turned {turned:#x}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_last_row_goes_on_in_the_other_table() {
+        let mut console = tiny().1;
+        console.hold(0, 300);
+        let start = console.now().unwrap();
+        let on_the_first_lines = [0, SOLID, 0, 100];
+        for (tables, hit) in [([BLANK, SOLID], true), ([SOLID, BLANK], false)] {
+            assert_eq!(is_hit(&mut console, &start, 1, on_the_first_lines, tables), hit, "{tables:?}");
+        }
+    }
+
+    #[test]
+    fn sprites_copied_twice_by_one_instruction_at_a_frames_end() {
+        let mut console = tiny().1;
+        console.hold(0, 300);
+        let mut state = console.now().unwrap();
+        block(&mut state, "PPUR")[..2].copy_from_slice(&[0x00, 0x18]);
+        block(&mut state, "CPUR")[..2].copy_from_slice(&[0x00, 0x03]);
+        block(&mut state, "LRAM")[0x300..][..6].copy_from_slice(&[0xEE, 0x14, 0x40, 0x4C, 0x00, 0x03]);
+        console.load(&state).unwrap();
+        console.hold(0, 600); // the core ended the process
+    }
+
     /// Memory with odd values, the stack's among them, as lent copies have: the processor often runs wild, and comes to where no game does.
     #[test]
     fn a_state_and_its_buttons_lead_to_one_next_state_in_any_console() {
