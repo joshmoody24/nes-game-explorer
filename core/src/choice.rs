@@ -486,7 +486,7 @@ mod tests {
         choice.toward[0].crowds.values_mut().filter(|crowds| crowds.going_on.front.ids().any(|id| id == Id(4))).for_each(|crowds| crowds.going_on.front = Front::default());
         let as_near = next_door(&world, 5, [1, 2, 1]);
         found(&mut world, &mut choice, 5, as_near);
-        assert!(hers(&world, &mut choice, 100).len() < 40, "one came as near again, once the nearest were gone");
+        assert!(hers(&world, &mut choice, 1000).len() < 440, "of about 500: one came as near again, once the nearest were gone");
     }
 
     /// The dreams took ten of the supply, which can be won where the saves stand; so many vain tries next door, and so many to come there.
