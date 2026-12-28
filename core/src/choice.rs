@@ -394,11 +394,6 @@ mod tests {
         Save { place: Place::Scroll { room: [1, 0], cell: [id as i64, 0], health: None }, parent: Id(1), visit: Visit { held: held.to_vec(), length: 1 }, ..world.archive.get(Id(1)).unwrap().clone() }
     }
 
-    fn stand_behind(world: &mut World) {
-        world.rooms.insert([2, 0], 2);
-        world.archive.offer(Id(99), Save { place: Place::Scroll { room: [2, 0], cell: [0, 0], health: None }, ..next_door(world, 99, [0, 0, 0]) });
-    }
-
     /// As a run does, whoever's try left it: the next pick lets it join.
     fn found(world: &mut World, choice: &mut Choice, id: u64, save: Save) {
         world.archive.offer(Id(id), save);
@@ -804,7 +799,7 @@ mod tests {
         let first = round(&world);
         assert!(first.0 && !first.1.is_zero());
         assert_eq!(round(&world), first);
-        stand_behind(&mut world);
+        world.rooms.insert([2, 0], 2);
         let reached = round(&world);
         assert!(!reached.0 && reached.1 > first.1);
     }
@@ -823,7 +818,7 @@ mod tests {
         goals(&world, &mut choice);
         found(&choice);
         assert!(goals(&world, &mut choice) > 0);
-        stand_behind(&mut world);
+        world.rooms.insert([2, 0], 2);
         goals(&world, &mut choice);
         found(&choice);
         assert_eq!(goals(&world, &mut choice), 0);

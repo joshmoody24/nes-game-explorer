@@ -188,11 +188,6 @@ impl Archive {
         self.spots.len()
     }
 
-    /// Whether a save was ever kept in the room. Who dies as she comes in leaves none.
-    pub fn was_in(&self, room: Point) -> bool {
-        self.spots.keys().any(|place| place.room() == Some(room))
-    }
-
     /// Those told apart from another only by how low a boss there is.
     pub fn split_by_bosses(&self) -> usize {
         self.spots.keys().filter(|&&place| place != place.without_health()).count()

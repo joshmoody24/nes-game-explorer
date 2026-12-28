@@ -452,7 +452,7 @@ fn dream(pool: &Pool, rules: &Arc<Rules>, goals: bool, run: &Arc<RwLock<Run>>, d
             let origins = saves[&room].iter().take(dreams::TRIES).enumerate().map(|(k, &id)| if k % 2 == 1 { world.comes_in(id) } else { world.stands(id) }).collect::<Result<_>>()?;
             Ok((room, origins, names.get(&room).cloned().unwrap_or_default(), dice.throw() as i64))
         }).collect::<Result<_>>()?;
-        let stood_in: FxHashSet<Point> = world.rooms.keys().copied().filter(|&room| world.archive.was_in(room)).collect();
+        let stood_in: FxHashSet<Point> = rooms.into_iter().chain(world.rooms.keys().copied()).collect();
         (tasks, world.pickups.lasting(&world.tally), goals::to_lend(world), stood_in)
     };
     if tasks.is_empty() {
