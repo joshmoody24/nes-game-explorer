@@ -36,7 +36,7 @@
  }
  
  void Nes_Cpu::reset( void const* unmapped_page )
-@@ -195,6 +200,27 @@
+@@ -180,6 +185,27 @@
  	}
  };
  
@@ -64,7 +64,7 @@
  Nes_Cpu::result_t Nes_Cpu::run( nes_time_t end )
  {
  	set_end_time_( end );
-@@ -250,6 +276,7 @@
+@@ -235,6 +261,7 @@
  		SET_STATUS( temp );
  	}
  	
@@ -72,7 +72,7 @@
  	unsigned busy_loop = 0x10000; // where the last loop that isn't a wait starts
  	
  	goto loop;
-@@ -269,6 +296,17 @@
+@@ -254,6 +281,17 @@
  	clock_count--;
  loop:
  	
@@ -87,9 +87,9 @@
 +			clock_count = this->clock_count;
 +#endif
 +		}
- 	uint8_t crossing [3];
- 	uint8_t const* page = instruction_at( code_map, pc, crossing ) - pc;
- 	unsigned opcode = page [pc];
+ 	unsigned opcode = READ_PROG( pc );
+ 	pc++;
+ 	
 --- x/nes_emu/Nes_Cpu.h
 +++ x/nes_emu/Nes_Cpu.h
 @@ -12,8 +12,33 @@

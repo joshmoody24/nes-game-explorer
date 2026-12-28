@@ -1,23 +1,9 @@
 --- x/nes_emu/Nes_Cpu.cpp
 +++ x/nes_emu/Nes_Cpu.cpp
-@@ -114,6 +114,87 @@
+@@ -114,6 +114,72 @@
  	3,5,2,8,4,4,6,6,2,4,2,7,4,4,7,7 // F
  };
  
-+// The instruction at pc. One that crosses a page's end goes on in the page mapped next: behind its own lies whatever the core keeps there, addresses of
-+// this process among it, and code that ran wild into such a place played otherwise in each console.
-+static inline uint8_t const* instruction_at( uint8_t const* const* code_map, unsigned pc, uint8_t (&crossing) [3] )
-+{
-+	if ( (pc & (Nes_Cpu::page_size - 1)) <= Nes_Cpu::page_size - sizeof crossing )
-+		return code_map [pc >> Nes_Cpu::page_bits] + pc;
-+	for ( unsigned n = 0; n < sizeof crossing; n++ )
-+	{
-+		unsigned const at = uint16_t( pc + n );
-+		crossing [n] = code_map [at >> Nes_Cpu::page_bits] [at];
-+	}
-+	return crossing;
-+}
-+
 +// A game waits for an interrupt in a short loop that reads RAM, writes nothing and gives itself the same registers again:
 +// until the next event only the clock changes. pass() plays one pass of such a loop from pc and returns its cycles,
 +// or 0 if an instruction it doesn't know (one that could write, or read a device) comes first or the pass doesn't return
@@ -38,10 +24,9 @@
 +		unsigned pc = start;
 +		for ( int n = max_ops; n--; )
 +		{
-+			uint8_t crossing [3];
-+			uint8_t const* at = instruction_at( code_map, pc, crossing );
-+			int const opcode = at [0], data = at [1];
-+			int const address = data + 0x100 * at [2];
++			auto byte = [&]( unsigned at ) { return code_map [at >> Nes_Cpu::page_bits] [at]; };
++			int const opcode = byte( pc ), data = byte( pc + 1 );
++			int const address = data + 0x100 * byte( pc + 2 );
 +			bool taken = false;
 +			cycles += clock_table [opcode];
 +			switch ( opcode )
@@ -88,7 +73,7 @@
  Nes_Cpu::result_t Nes_Cpu::run( nes_time_t end )
  {
  	set_end_time_( end );
-@@ -169,12 +250,27 @@
+@@ -169,13 +235,26 @@
  		SET_STATUS( temp );
  	}
  	
@@ -112,12 +97,33 @@
  loop:
  	
 -	uint8_t const* page = code_map [pc >> page_bits];
-+	uint8_t crossing [3];
-+	uint8_t const* page = instruction_at( code_map, pc, crossing ) - pc;
- 	unsigned opcode = page [pc];
+-	unsigned opcode = page [pc];
++	unsigned opcode = READ_PROG( pc );
  	pc++;
  	
-@@ -280,6 +376,8 @@
+ 	if ( clock_count >= clock_limit )
+@@ -183,15 +262,17 @@
+ 	
+ 	clock_count += clock_table [opcode];
+ 	unsigned data;
+-	data = page [pc];
++	data = READ_PROG( pc );
+ 	
+ 	switch ( opcode )
+ 	{
+ 
+ // Macros
+ 
+-#define GET_OPERAND( addr )   page [addr]
+-#define GET_OPERAND16( addr ) GET_LE16( &page [addr] )
++// Each byte by its own page: an instruction can cross an end, and behind the page it began in may lie what the core keeps there, addresses of this
++// process too. A program that ran wild into such a place went otherwise in each console.
++#define GET_OPERAND( addr )   READ_PROG( addr )
++#define GET_OPERAND16( addr ) (READ_PROG( addr ) + 0x100 * READ_PROG( (addr) + 1 ))
+ 
+ #define ADD_PAGE        (pc++, data += 0x100 * GET_OPERAND( pc ));
+ #define GET_ADDR()      GET_OPERAND16( pc )
+@@ -280,6 +361,8 @@
  	pc += offset;       \
  	pc = uint16_t( pc ); \
  	clock_count += (extra_clock >> 8) & 1;  \
@@ -126,7 +132,7 @@
  	goto loop;          \
  }
  
-@@ -305,7 +403,10 @@
+@@ -305,7 +388,10 @@
  	}
  	
  	case 0x4C: // JMP abs
