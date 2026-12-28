@@ -118,6 +118,7 @@ impl Learned<'_> {
 }
 
 /// Where a try in a room begins.
+#[derive(Clone)]
 pub struct Origin {
     pub state: Vec<u8>,
     pub position: Point,
@@ -125,6 +126,7 @@ pub struct Origin {
     pub way_in: Vec<u16>,
 }
 
+#[derive(Clone)]
 pub struct Asked {
     pub room: Point,
     /// Of as many saves as may be, for each begins as many tries as any other

@@ -153,19 +153,21 @@ fn dreams_of_the_first_boss(standing: Option<u8>, killers: bool) -> Vec<Dream> {
     std::thread::scope(|scope| {
         let askings: Vec<_> = (0..4).map(|seed| {
             let asked = Asked { room: [1, 0], origins: origins(), names: BTreeSet::new() };
-            scope.spawn(move || asked_often(&mut game().console().unwrap(), rules, Learned { known, lasting, things, rooms }, &asked, seed))
+            scope.spawn(move || asked_often(&mut game().console().unwrap(), rules, Learned { known, lasting, things, rooms }, asked, seed))
         }).collect();
         askings.into_iter().map(|asking| asking.join().unwrap()).collect()
     })
 }
 
-/// As many askings as are worth half a million frames, in one.
-fn asked_often(console: &mut Console, rules: &Rules, learned: Learned, asked: &Asked, seed: i64) -> Dream {
+/// As many askings as are worth half a million frames, in one, each told the names that those before gave.
+fn asked_often(console: &mut Console, rules: &Rules, learned: Learned, mut asked: Asked, seed: i64) -> Dream {
     let mut all = Dream { room: asked.room, ..Dream::default() };
     while all.frames < 500_000 {
-        let dream = ask(console, rules, learned, asked, seed + all.frames as i64 * 4);
+        let dream = ask(console, rules, learned, &asked, seed + all.frames as i64 * 4);
         all.frames += dream.frames;
+        asked.names.extend(dream.found.iter().map(|found| found.number));
         all.found.extend(dream.found);
+        all.again.extend(dream.again);
         all.ends.extend(dream.ends);
     }
     all
@@ -229,7 +231,7 @@ fn asked_there(room: u8, new: u8, done: impl Fn(&[u8]) -> bool, set: &[(usize, u
     std::thread::scope(|scope| {
         let askings: Vec<_> = (0..seeds).map(|seed| {
             let (rules, asked, learned) = (&rules, &asked, Learned { known: &known, lasting: &[], things, rooms: &rooms });
-            scope.spawn(move || asked_often(&mut game().console().unwrap(), rules, learned, asked, seed))
+            scope.spawn(move || asked_often(&mut game().console().unwrap(), rules, learned, asked.clone(), seed))
         }).collect();
         askings.into_iter().map(|asking| asking.join().unwrap()).collect()
     })
