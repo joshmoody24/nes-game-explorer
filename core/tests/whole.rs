@@ -13,7 +13,7 @@ use explorer_core::console::{Console, Press, A, B, DOWN, LEFT, RIGHT, START, UP}
 use explorer_core::counts::{Entry as Listing, Hoard, Kind, Tally};
 use explorer_core::diary::{self, Entry};
 use explorer_core::dice::Dice;
-use explorer_core::dreams::{ask, bosses, Asked, Boss, Dream, Known, Learned, Move, Origin, AN_ASKING};
+use explorer_core::dreams::{ask, bosses, names, Asked, Boss, Dream, Known, Learned, Move, Origin, AN_ASKING};
 use explorer_core::file::{self, Began, Stored};
 use explorer_core::game::{enter, settings as new_settings};
 use explorer_core::goals::to_ask;
@@ -153,7 +153,7 @@ fn dreams_of_the_first_boss(standing: Option<u8>, killers: bool) -> Vec<Dream> {
     let rooms = &FxHashSet::from_iter([[1, 0]]);
     std::thread::scope(|scope| {
         let askings: Vec<_> = (0..4).map(|seed| {
-            let asked = Asked { room: [1, 0], origins: origins(), names: BTreeSet::new() };
+            let asked = Asked { room: [1, 0], origins: origins(), names: BTreeMap::new() };
             scope.spawn(move || asked_often(&mut game().console().unwrap(), rules, Learned { known, lasting, things, rooms }, asked, seed))
         }).collect();
         askings.into_iter().map(|asking| asking.join().unwrap()).collect()
@@ -166,10 +166,10 @@ fn asked_often(console: &mut Console, rules: &Rules, learned: Learned, mut asked
     while all.frames < 500_000 {
         let dream = ask(console, rules, learned, &asked, seed + all.frames as i64 * 4);
         all.frames += dream.frames;
-        asked.names.extend(dream.found.iter().map(|found| found.number));
         all.found.extend(dream.found);
         all.again.extend(dream.again);
         all.ends.extend(dream.ends);
+        asked.names = names(std::slice::from_ref(&all)).remove(&all.room).unwrap_or_default();
     }
     all
 }
@@ -228,7 +228,7 @@ fn asked_there(room: u8, new: u8, done: impl Fn(&[u8]) -> bool, set: &[(usize, u
     }
     states.truncate(20); // later ones may have shot at the door
     let position = [256 * at(room)[0], 240 * at(room)[1]];
-    let asked = Asked { room: at(room), origins: states.into_iter().map(|state| Origin { state, position, way_in: Vec::new() }).collect(), names: BTreeSet::new() };
+    let asked = Asked { room: at(room), origins: states.into_iter().map(|state| Origin { state, position, way_in: Vec::new() }).collect(), names: BTreeMap::new() };
     std::thread::scope(|scope| {
         let askings: Vec<_> = (0..seeds).map(|seed| {
             let (rules, asked, learned) = (&rules, &asked, Learned { known: &known, lasting: &[], things, rooms: &rooms });

@@ -1,6 +1,6 @@
 //! A run: threads choose saves and play tries from them, round after round; between rounds the run learns what is worth holding, and dreams.
 #![forbid(unsafe_code)]
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::path::Path;
@@ -18,7 +18,7 @@ use crate::console::Console;
 use crate::counts::{candidates, Held, Hoard, Kind};
 use crate::diary::{self, Diary, Entry, Made};
 use crate::dice::Dice;
-use crate::dreams::{self, Move, AN_ASKING};
+use crate::dreams::{self, Names, AN_ASKING};
 use crate::goals::{self, Aim};
 use crate::file::{self, Began, Stored};
 use crate::game::enter;
@@ -447,7 +447,7 @@ fn dream(pool: &Pool, rules: &Arc<Rules>, goals: bool, run: &Arc<RwLock<Run>>, d
         let (saves, names) = (by_room(world, dice), dreams::names(&world.dreams));
         let rooms: Vec<Point> = saves.keys().copied().collect();
         let asked = goals::to_ask(world, &rooms, (to_dream(world) / AN_ASKING) as usize);
-        let tasks: Vec<(Point, Vec<Beginning>, BTreeSet<Move>, i64)> = asked.into_iter().map(|room| {
+        let tasks: Vec<(Point, Vec<Beginning>, Names, i64)> = asked.into_iter().map(|room| {
             // Every other one by the door: what they have killed is there again only for who comes in
             let origins = saves[&room].iter().take(dreams::TRIES).enumerate().map(|(k, &id)| if k % 2 == 1 { world.comes_in(id) } else { world.stands(id) }).collect::<Result<_>>()?;
             Ok((room, origins, names.get(&room).cloned().unwrap_or_default(), dice.throw() as i64))

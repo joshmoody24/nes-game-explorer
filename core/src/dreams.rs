@@ -32,6 +32,8 @@ const SELDOM: u32 = 20; // second askings: of ten, Metroid's bosses, barrier and
 
 /// A byte, bits of it that nobody ever changed in play, and what they became.
 pub type Mark = (usize, u8, u8);
+/// Numbers that win something, and what their wins leave.
+pub type Names = BTreeMap<Move, Vec<Mark>>;
 /// A bit of a byte that somebody won and kept.
 pub type Win = (usize, u8);
 /// A byte and which way it goes.
@@ -135,7 +137,7 @@ pub struct Asked {
     /// Of as many saves as may be, for each begins as many tries as any other
     pub origins: Vec<Origin>,
     /// That earlier askings of the room gave
-    pub names: BTreeSet<Move>,
+    pub names: Names,
 }
 
 /// One room asked once.
@@ -186,7 +188,7 @@ impl Dream {
     }
 }
 
-/// How often a name held when it was asked again, and how often not; never either if its number didn't move.
+/// How often a name held when it was asked again, and how often not; never either if its number didn't move, or she held already what it leaves.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Again {
     pub number: Move,
@@ -216,7 +218,7 @@ pub fn least_dreamt<'a>(mut rooms: Vec<Point>, before: impl IntoIterator<Item = 
 /// One room asked once, on one console.
 pub fn ask(console: &mut Console, rules: &Rules, learned: Learned, asked: &Asked, seed: i64) -> Dream {
     let mut lender = Lender::new(Player::new(console, rules, learned.still()), learned.known.never_changed(), learned.rooms, learned.things);
-    let (mut moves, mut dice) = (Moves { names: asked.names.clone(), again: asked.names.iter().map(|&name| (name, [0, 0])).collect(), ..Moves::default() }, Dice::new(&[seed, asked.room[0], asked.room[1]]));
+    let (mut moves, mut dice) = (Moves { names: asked.names.clone(), again: asked.names.keys().map(|&name| (name, [0, 0])).collect(), ..Moves::default() }, Dice::new(&[seed, asked.room[0], asked.room[1]]));
     for origin in asked.origins.iter().cycle().take(if asked.origins.is_empty() { 0 } else { TRIES }) {
         let buttons = lender.player.any_buttons(lend::STEPS, &mut dice);
         if let Some(line) = lender.one_to_go_on(&mut dice) {
@@ -271,8 +273,8 @@ struct Step<'a> {
 /// The numbers asked about, and what came of it.
 #[derive(Default)]
 pub(crate) struct Moves {
-    /// The names given so far, by this asking or one before
-    names: BTreeSet<Move>,
+    /// Given so far, by this asking or one before
+    names: Names,
     pub found: BTreeMap<Move, Found>,
     again: BTreeMap<Move, [u32; 2]>,
     asked: FxHashMap<Move, u32>,
@@ -283,15 +285,18 @@ pub(crate) struct Moves {
 }
 
 impl Moves {
-    /// Asks about numbers that moved in the try, up and down by turns, whoever was asked least first, of those what has a name, then the ones that seldom move, for the others will come again, until asking has cost as much as all else. Never about a supply: she has the most of it.
+    /// Asks about numbers that moved in the try, up and down by turns, whoever was asked least first, of those what has a name, then the ones that seldom move, for the others will come again, until asking has cost as much as all else. Never about a supply: she has the most of it;
+    /// nor about a name whose wins leave what she holds: she can win nothing there, which says nothing against the name.
     pub fn ask(&mut self, player: &mut Player, watched: &Watched, buttons: &[u16], things: &[Thing], dice: &mut Dice) {
         let stack = player.console.stack(&watched.states[0].0);
+        let memory = player.memory_of(&watched.states[0].0);
         let is_supply = |byte: usize| things.iter().any(|thing| thing.is_amount() && thing.byte == byte);
         let mut moved: Vec<(Move, Vec<usize>)> = watched.moved(player.console).into_iter().collect();
+        moved.retain(|(way, _)| self.names.get(way).is_none_or(|leaves| can_win(leaves, &memory)));
         moved.retain(|(way, _)| !stack.contains(&way.byte) && !is_supply(way.byte) && self.again.get(way).is_none_or(|[held, _]| *held == 0));
         dice.shuffle(&mut moved);
         moved.iter().for_each(|(way, _)| *self.seen.entry(*way).or_default() += 1);
-        moved.sort_by_key(|(way, _)| (self.asked.get(way).copied(), !self.names.contains(way), self.seen[way]));
+        moved.sort_by_key(|(way, _)| (self.asked.get(way).copied(), !self.names.contains_key(way), self.seen[way]));
         for (way, steps) in moved {
             if 2 * self.spent >= player.frames {
                 break;
@@ -300,11 +305,11 @@ impl Moves {
             let before = player.frames;
             *self.asked.entry(way).or_default() += 1;
             let found = player.goes_on(&Step { try_from: &watched.states[0].0, try_length: buttons.len() as u32, before: &watched.states[step].0, button: buttons[step] }, way, dice);
-            if self.names.contains(&way) {
+            if self.names.contains_key(&way) {
                 self.again.entry(way).or_default()[usize::from(found.is_none())] += 1;
             }
             if let Some(found) = found {
-                self.names.insert(way);
+                self.names.entry(way).or_insert_with(|| found.marks.clone());
                 self.found.entry(way).and_modify(|before| before.marks.extend(without(&found.marks, &before.marks))).or_insert(found);
             }
             self.spent += player.frames - before;
@@ -498,8 +503,9 @@ pub(crate) fn surely_more(ups: u32, downs: u32) -> bool {
     (0..=downs).map(ways).sum::<f64>() < WRONG * 2f64.powi(tosses as i32)
 }
 
-pub fn lacks(marks: &[Mark], memory: impl Fn(usize) -> u8) -> bool {
-    marks.iter().any(|&(byte, bits, now)| memory(byte) & bits != now)
+/// Whether she who holds this memory could still win something: she lacks some of what the wins of a number leave, or nobody knows what that is.
+fn can_win(leaves: &[Mark], memory: &[u8]) -> bool {
+    leaves.is_empty() || leaves.iter().any(|&(byte, bits, now)| memory[byte] & bits != now)
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -551,28 +557,38 @@ pub fn in_doubt(dreams: &[Dream]) -> Vec<Point> {
     open.into_iter().map(|(_, room, _)| room).filter(|&room| rooms.insert(room)).collect()
 }
 
-/// The names that dreams ever gave in each room.
-pub fn names(dreams: &[Dream]) -> FxHashMap<Point, BTreeSet<Move>> {
-    let mut names: FxHashMap<Point, BTreeSet<Move>> = FxHashMap::default();
-    dreams.iter().filter(|dream| !dream.found.is_empty()).for_each(|dream| names.entry(dream.room).or_default().extend(dream.found.iter().map(|found| found.number)));
+/// The names that dreams ever gave in each room, and what their wins leave: all that any of them left, for one that held some of it already leaves only the
+/// rest. But a byte that two of them left at odds counts something, and as nobody can hold both it says nothing, unless there is nothing else.
+pub fn names(dreams: &[Dream]) -> FxHashMap<Point, Names> {
+    let rooms = rooms_by_mark(dreams);
+    let mut names: FxHashMap<Point, Names> = FxHashMap::default();
+    for (room, found) in dreams.iter().flat_map(|dream| dream.found.iter().map(|found| (dream.room, found))) {
+        let marks: Vec<Mark> = found.marks.iter().copied().filter(|mark| rooms[mark].contains(&room)).collect();
+        let leaves = names.entry(room).or_default().entry(found.number).or_default();
+        leaves.extend(without(&marks, leaves));
+    }
+    let at_odds = |&(byte, bits, now): &Mark, &(other, its, then): &Mark| byte == other && (now ^ then) & bits & its != 0;
+    for leaves in names.values_mut().flat_map(BTreeMap::values_mut) {
+        let sure: Vec<Mark> = leaves.iter().copied().filter(|mark| !leaves.iter().any(|other| at_odds(mark, other))).collect();
+        if !sure.is_empty() {
+            *leaves = sure;
+        }
+    }
     names
 }
 
 /// The bosses that a run's dreams name, as they were first named, the likelier to win first among those of one asking. Among thousands of numbers some win by
 /// luck: a name counts once it held when asked again, until that is surely SELDOM. Others hold in every room alike, as a clock's does.
 pub fn bosses(dreams: &[Dream]) -> Vec<Boss> {
-    let (answers, rooms) = (answers(dreams), rooms_by_mark(dreams));
-    let counts = |room, number| answers[&(room, number)].holds();
+    let (answers, names) = (answers(dreams), names(dreams));
     let mut bosses: Vec<Boss> = Vec::new();
     for dream in dreams {
-        let mut found: Vec<&Found> = dream.found.iter().filter(|found| counts(dream.room, found.number)).collect();
+        let mut found: Vec<&Found> = dream.found.iter().filter(|found| answers[&(dream.room, found.number)].holds()).collect();
         found.sort_by_key(|found| (found.tries, found.number));
-        for found in found {
-            let marks: Vec<Mark> = found.marks.iter().copied().filter(|mark| rooms[mark].contains(&dream.room)).collect();
-            match bosses.iter_mut().find(|boss| (boss.room, boss.health) == (dream.room, found.number)) {
-                Some(boss) => boss.death.extend(without(&marks, &boss.death)),
-                None if !marks.is_empty() => bosses.push(Boss { room: dream.room, health: found.number, death: marks }),
-                None => {}
+        for number in found.into_iter().map(|found| found.number) {
+            let death = &names[&dream.room][&number];
+            if !death.is_empty() && !bosses.iter().any(|boss| (boss.room, boss.health) == (dream.room, number)) {
+                bosses.push(Boss { room: dream.room, health: number, death: death.clone() });
             }
         }
     }
@@ -600,7 +616,7 @@ fn rooms_by_mark(dreams: &[Dream]) -> FxHashMap<Mark, BTreeSet<Point>> {
 /// In a room of bosses, how far it is to the end of the first who lives for the save with this memory. One at most: a place for each pair of two healths would be
 /// thousands. So each try draws who is first (play.rs).
 pub fn level(bosses: &[Boss], room: Point, memory: &[u8]) -> Option<Level> {
-    let boss = bosses.iter().find(|boss| boss.room == room && lacks(&boss.death, |byte| memory[byte]))?;
+    let boss = bosses.iter().find(|boss| boss.room == room && can_win(&boss.death, memory))?;
     Some((boss.health, boss.health.left(memory[boss.health.byte])))
 }
 
@@ -693,6 +709,19 @@ mod tests {
     #[test]
     fn a_boss_leaves_whatever_his_number_left_at_any_time() {
         assert_eq!(bosses(&[dream(HERE, HEALTH, KRAID), dream(HERE, HEALTH, RIDLEY)]), [Boss { room: HERE, health: HEALTH, death: vec![KRAID, RIDLEY] }]);
+    }
+
+    #[test]
+    fn a_count_that_each_win_raises_from_elsewhere_is_no_part_of_his_death() {
+        const ROOM_FOR_MISSILES: usize = 8;
+        let won = |marks: &[Mark]| Dream { found: vec![Found { number: HEALTH, marks: marks.to_vec(), wins: 7, tries: 40 }], ..dream(HERE, HEALTH, KRAID) };
+        let killed = [won(&[(ROOM_FOR_MISSILES, 85, 80), KRAID]), won(&[(ROOM_FOR_MISSILES, 127, 101), KRAID])];
+        let copies_held_his_kill = won(&[(ROOM_FOR_MISSILES, 203, 139)]);
+        let death = |dreams: &[Dream]| bosses(dreams).remove(0).death;
+        assert_eq!([death(&killed), death(&[killed[0].clone(), copies_held_his_kill.clone()])], [[KRAID], [KRAID]]);
+        assert_eq!(death(&[won(&[(FLAGS, 3, 1)]), won(&[(FLAGS, 5, 5)])]), [(FLAGS, 3, 1), (FLAGS, 5, 5)], "their common bit is no other in one than in the other");
+        let only_counts = [won(&[(FLAGS, 85, 80)]), won(&[(FLAGS, 127, 101)])];
+        assert_eq!(levels(&only_counts, &[80, 101]), [Some((HEALTH, 3)); 2], "nothing tells whether he is dead, so nobody has killed him");
     }
 
     #[test]
