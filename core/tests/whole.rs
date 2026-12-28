@@ -882,26 +882,31 @@ fn a_run_dreams_each_time_it_learns_as_much_as_its_share_allows() {
 #[test]
 fn show_tells_the_most_of_a_byte_who_has_it_and_the_shortest_way_there_awake_and_asleep_apart() {
     let path = new_run("show");
-    // Room for all, else who sleeps goes first
-    go_on(&path, &game(), &Limits { saves: Some(10_000), seed: 1, ..limits(1_500_000, 1) }).unwrap();
-    let (began, world) = read(&path, &game()).unwrap();
-    let (console, mut packer) = (game().console().unwrap(), packer(&path));
-    let memories: Vec<(u64, u64, Vec<u8>)> = world.archive.with_sleepers().map(|(id, save)| {
-        (save.visit.length, id.0, console.whole_memory(&packer.unpack(&save.state).unwrap()))
-    }).collect();
-    let (awake, asleep) = memories.split_at(world.archive.len());
     // How many have any of these bits, or as much, and the shortest way to one
     let with = |saves: &[(u64, u64, Vec<u8>)], has: &dyn Fn(u8) -> bool, byte: usize| {
         let with: Vec<(u64, u64)> = saves.iter().filter(|(.., memory)| has(memory[byte])).map(|(length, id, _)| (*length, *id)).collect();
         (with.len(), with.iter().min().map(|(_, id)| *id))
     };
-    let most_of = |saves: &[(u64, u64, Vec<u8>)], byte: usize| saves.iter().map(|(.., memory)| memory[byte]).max().unwrap();
-    let byte = (0..2048).find(|&byte| {
-        let [most_awake, most_asleep] = [awake, asleep].map(|saves| most_of(saves, byte));
-        let (count, _) = with(awake, &|value| value == most_awake, byte);
-        most_awake != most_asleep && most_awake & most_asleep != 0 && count > 1 && count < awake.len() && awake[0].2[byte] != most_awake
-    }).unwrap();
-    let mask = most_of(awake, byte);
+    let most_of = |saves: &[(u64, u64, Vec<u8>)], byte: usize| saves.iter().map(|(.., memory)| memory[byte]).max();
+    let console = game().console().unwrap();
+    // Nobody sleeps before something is held, and when that is hangs on the dice, so it plays on till then. Room for all, else who sleeps goes first
+    let (began, world, memories, byte) = (1..=10).find_map(|round| {
+        go_on(&path, &game(), &Limits { saves: Some(10_000), seed: 1, ..limits(round * 1_500_000, 1) }).unwrap();
+        let (began, world) = read(&path, &game()).unwrap();
+        let mut packer = packer(&path);
+        let memories: Vec<(u64, u64, Vec<u8>)> = world.archive.with_sleepers().map(|(id, save)| {
+            (save.visit.length, id.0, console.whole_memory(&packer.unpack(&save.state).unwrap()))
+        }).collect();
+        let (awake, asleep) = memories.split_at(world.archive.len());
+        let byte = (0..2048).find(|&byte| {
+            let (Some(most_awake), Some(most_asleep)) = (most_of(awake, byte), most_of(asleep, byte)) else { return false };
+            let (count, _) = with(awake, &|value| value == most_awake, byte);
+            most_awake != most_asleep && most_awake & most_asleep != 0 && count > 1 && count < awake.len() && awake[0].2[byte] != most_awake
+        })?;
+        Some((began, world, memories, byte))
+    }).expect("nobody slept");
+    let (awake, asleep) = memories.split_at(world.archive.len());
+    let mask = most_of(awake, byte).unwrap();
     let first = world.firsts.of(byte, mask).unwrap();
     let living = world.archive.with_sleepers().zip(&memories).filter(|(_, (.., memory))| memory[byte] & mask != 0).map(|((_, save), _)| save.at).min().unwrap();
     assert!(first <= living);
@@ -914,7 +919,7 @@ fn show_tells_the_most_of_a_byte_who_has_it_and_the_shortest_way_there_awake_and
     assert!(!told.contains("nothing at frame") && told.contains(&format!("it at frame: {first}\n")));
     let sleeping = world.archive.with_sleepers().skip(awake.len());
     for (who, saves, rooms) in [("", awake, world.archive.saves().map(|(_, save)| save.place.room()).collect::<HashSet<_>>()), (", asleep", asleep, sleeping.map(|(_, save)| save.place.room()).collect())] {
-        let most = most_of(saves, byte);
+        let most = most_of(saves, byte).unwrap();
         let ((count, shortest), (_, shortest_to_most)) = (with(saves, &|value| value & mask != 0, byte), with(saves, &|value| value == most, byte));
         for line in [
             format!("live saves{who}: {}", saves.len()), format!("rooms{who}: {}", rooms.iter().flatten().count()), format!("saves with nothing{who}: 0"),
