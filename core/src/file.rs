@@ -72,7 +72,9 @@ impl Stored {
         let mut stored = Stored::deserialize(&mut reader).context("the file is damaged")?;
         let left = reader.into_inner().read_to_end(&mut Vec::new()).context("the file is damaged")?;
         ensure!(left == 0, "the file is damaged: it goes on after its end");
-        stored.world.take_lendings();
+        if format < FORMAT {
+            stored.world.take_lendings();
+        }
         if format == BY_WHAT_COUNTED {
             stored.world.note_by_what_dreams_took();
         }
@@ -197,7 +199,7 @@ mod tests {
     use super::*;
     use crate::archive::Save;
     use crate::counts::{Entry, Hoard, Kind, Pickups, Tally};
-    use crate::dreams::{Dream, Found, Mark, Move};
+    use crate::dreams::{read_of_any_time, Dream, Found, Mark, Move, A_TRY};
     use crate::lend::{End, Thing};
     use crate::packed::Packer;
     use crate::place::{Place, Point};
@@ -311,27 +313,30 @@ mod tests {
         assert_eq!(rmp_serde::from_slice::<Move>(&rmp_serde::to_vec(&2usize).unwrap()).unwrap(), HEALTH);
     }
 
-    /// Whose frames went to other questions too: they price no passage.
     #[test]
-    fn dreams_from_before_there_was_one_way_are_read_but_price_nothing() {
-        #[derive(Serialize)]
-        struct Old { room: Point, both: bool, left: Vec<Mark>, ends: Vec<End>, frames: u64 }
+    fn dreams_from_before_there_was_one_way_are_read_and_price_a_passage_by_all_their_frames() {
+        #[derive(Clone, Serialize)]
+        struct Old { room: Point, both: bool, left: Vec<Mark>, ends: Vec<Came>, frames: u64 }
+        #[derive(Clone, Serialize)]
+        struct Came { room: Point, took: Vec<Thing>, without: Option<u8> }
+        #[derive(Deserialize)]
+        struct Read(#[serde(deserialize_with = "read_of_any_time")] Vec<Dream>);
         #[derive(Serialize)]
         struct OldWorld<'a> { #[serde(flatten)] world: &'a World, ends: Vec<Point>, lendings: Vec<Old> }
         #[derive(Serialize)]
         struct OldStored<'a> { began: &'a Began, world: OldWorld<'a>, sums: Vec<u32> }
-        let old = || Old { room: [1, 0], both: true, left: vec![(3, 4, 4)], ends: vec![End { room: [7, 7], took: Vec::new(), at: 0 }], frames: 80 };
-        let dream: Dream = rmp_serde::from_slice(&rmp_serde::to_vec_named(&old()).unwrap()).unwrap();
-        assert_eq!((dream.frames, dream.ends.len()), (80, 1));
-        let mut world = World::new(vec![0; 4], &[], 0);
-        world.dreams = vec![dream.clone(), Dream { tries: Some(1), ..dream.clone() }];
-        assert_eq!(world.asked_for([7, 7], [1, 0]).len(), 1);
+        let old = |both, frames| Old { room: [1, 0], both, left: vec![(3, 4, 4)], ends: vec![Came { room: [7, 7], took: Vec::new(), without: None }], frames };
+        let read = |old: &[Old]| rmp_serde::from_slice::<Read>(&rmp_serde::to_vec_named(old).unwrap()).unwrap().0;
+        let told = |dreams: &[Dream]| dreams.iter().map(|dream| (dream.tries, dream.frames_until([7, 7]), dream.frames)).collect::<Vec<_>>();
+        assert_eq!(told(&read(&[old(true, 80), old(false, 80), old(true, 3 * A_TRY)])), [(Some(1), A_TRY, 80), (None, 0, 80), (Some(3), 3 * A_TRY, 3 * A_TRY)]);
 
-        let (began, world) = stored();
-        let old = OldStored { began: &began, world: OldWorld { world: &world, ends: Vec::new(), lendings: vec![old()] }, sums: Vec::new() };
+        let (began, mut world) = stored();
+        world.dreams = [1, 5].map(|frames| Dream { room: [1, 0], tries: Some(1), frames: frames * A_TRY, ..Dream::default() }).to_vec();
+        let old = OldStored { began: &began, world: OldWorld { world: &world, ends: Vec::new(), lendings: vec![old(false, 2 * A_TRY), old(false, 9 * A_TRY)] }, sums: Vec::new() };
         let file = tempfile::NamedTempFile::new().unwrap();
         std::fs::write(file.path(), [&23u32.to_le_bytes()[..], &zstd::encode_all(&rmp_serde::to_vec_named(&old).unwrap()[..], LEVEL).unwrap()].concat()).unwrap();
-        let read = Stored::read(file.path()).unwrap().world.dreams;
-        assert_eq!(read, [&world.dreams[..], &[Dream { frames: 0, ..dream }]].concat(), "a lending asked about no number");
+        let world = Stored::read(file.path()).unwrap().world;
+        assert_eq!(world.dreams.iter().map(|dream| (dream.frames / A_TRY, dream.tries.unwrap())).collect::<Vec<_>>(), [(1, 1), (2, 2), (5, 1), (9, 9)], "in the order in which they were asked");
+        assert_eq!(world.asked_for([7, 7], [1, 0]).len(), 4);
     }
 }

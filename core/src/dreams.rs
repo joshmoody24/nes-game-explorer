@@ -9,7 +9,7 @@ use std::fmt;
 use std::hash::{BuildHasher, Hash};
 
 use rustc_hash::{FxBuildHasher, FxHashMap, FxHashSet};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::console::Console;
 use crate::dice::Dice;
@@ -22,7 +22,7 @@ pub const TRIES: usize = 16; // of an asking: few, so that each room soon has it
 const STEPS: u32 = 200; // that a number moved on has to do something
 pub(crate) const LOOK: u32 = 75; // steps between looks at whether a change stays, some 5 s
 const WRONG: f64 = 0.01; // how often luck alone may name a byte that does nothing
-const A_TRY: u64 = (lend::STEPS * FRAMES_PER_STEP) as u64; // frames
+pub(crate) const A_TRY: u64 = (lend::STEPS * FRAMES_PER_STEP) as u64; // frames
 /// The frames of an asking in which nothing lasting comes: half of them ask about numbers
 pub const AN_ASKING: u64 = 2 * TRIES as u64 * A_TRY;
 // By feel; at Kraid's and Ridley's rooms 124 of 125 false names went by both:
@@ -141,14 +141,34 @@ pub struct Dream {
     /// Each room once
     pub ends: Vec<End>,
     pub found: Vec<Found>,
-    /// How many times she played on, each time holding all there is; None: an asking of before, whose frames went to other questions too
+    /// How many times she played on, each time holding all there is; None: an asking of before that lent nothing
     pub tries: Option<u64>,
     /// With all that was asked of what happened in them
     pub frames: u64,
     pub seed: i64,
 }
 
+/// Those that lent something and set a number low in one asking said so in `both`.
+pub fn read_of_any_time<'de, D: Deserializer<'de>>(from: D) -> Result<Vec<Dream>, D::Error> {
+    #[derive(Deserialize)]
+    struct Any {
+        #[serde(flatten)]
+        dream: Dream,
+        #[serde(default)]
+        both: bool,
+    }
+    let dreams = Vec::<Any>::deserialize(from)?.into_iter();
+    Ok(dreams.map(|Any { dream, both }| if both { dream.of_before() } else { dream }).collect())
+}
+
 impl Dream {
+    /// A lending of before told of no tries: its frames, whatever they went to, count as tries, and she came with the last.
+    pub fn of_before(mut self) -> Dream {
+        let tries = self.frames.div_ceil(A_TRY).max(1);
+        self.ends.iter_mut().for_each(|end| end.at = tries);
+        Dream { tries: Some(tries), ..self }
+    }
+
     pub fn came_to(&self, end: Point) -> Option<&End> {
         self.ends.iter().find(|came| came.room == end)
     }
