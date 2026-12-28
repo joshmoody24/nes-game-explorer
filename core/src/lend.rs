@@ -2,6 +2,7 @@
 //! again with fewer and fewer of the things, all else cleared: the fewest that are enough are what it took. Only answers leave this module, never a state.
 #![forbid(unsafe_code)]
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
 use rustc_hash::FxHashSet;
 use serde::{Deserialize, Serialize};
@@ -47,17 +48,6 @@ pub struct End {
     pub at: u64,
 }
 
-/// A step of a line: the button, and what a byte was set to before it, if the number was moved on there.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Press {
-    pub button: u16,
-    pub moved: Option<(usize, u8)>,
-}
-
-pub(crate) fn as_pressed(buttons: &[u16]) -> Vec<Press> {
-    buttons.iter().map(|&button| Press { button, moved: None }).collect()
-}
-
 /// What most of these dreams took, and the least of it that one did with. Most, for a door may already stand open for one save.
 pub fn takes(dreams: &[Vec<Thing>]) -> Vec<Thing> {
     let mut least: BTreeMap<(usize, u8), Vec<u8>> = BTreeMap::new();
@@ -73,33 +63,24 @@ pub(crate) struct Lender<'a> {
     rooms: &'a FxHashSet<Point>,
     pub things: &'a [Thing],
     /// Those that left a mark
-    lines: Vec<Line<'a>>,
+    lines: Vec<Line>,
     /// How many times a line was gone on with
     pub tries: u64,
     pub ends: Vec<End>,
 }
 
 #[derive(Clone)]
-pub(crate) struct Line<'a> {
-    start: &'a Origin,
+pub(crate) struct Line {
+    start: Rc<Origin>,
+    /// What the numbers left that were moved on before the start
+    won: Vec<Thing>,
     /// The things, in the order in which it is asked whether they are needed
     held: Vec<Thing>,
-    /// What the numbers left that were moved on
-    won: Vec<Thing>,
-    presses: Vec<Press>,
+    presses: Vec<u16>,
     pub now: Vec<u8>,
     pub now_at: Point,
     /// Where it is sure in which room she is
     pub room: Option<Point>,
-}
-
-impl Line<'_> {
-    /// Gone on with these buttons as far as a step that won something, the number moved on before it.
-    pub fn won(&self, buttons: &[u16], won: &Won) -> Self {
-        let mut presses = [&self.presses[..], &as_pressed(&buttons[..=won.step])].concat();
-        presses.last_mut().expect("the step at least").moved = Some(won.moved);
-        Line { presses, won: [&self.won[..], &won.things].concat(), now: won.now.clone(), now_at: won.now_at, ..self.clone() }
-    }
 }
 
 impl<'a> Lender<'a> {
@@ -109,23 +90,36 @@ impl<'a> Lender<'a> {
     }
 
     /// Every other time one of the lines that left a mark, if any did.
-    pub fn one_to_go_on(&self, dice: &mut Dice) -> Option<Line<'a>> {
+    pub fn one_to_go_on(&self, dice: &mut Dice) -> Option<Line> {
         let goes_on = !self.lines.is_empty() && dice.below(2) == 1;
         goes_on.then(|| self.lines[dice.below(self.lines.len() as u64) as usize].clone())
     }
 
     /// A copy of start that holds all the things, led into the room; None: they or other luck led it elsewhere.
-    pub fn copy(&mut self, start: &'a Origin, room: Point, dice: &mut Dice) -> Option<Line<'a>> {
+    pub fn copy(&mut self, start: &Rc<Origin>, room: Point, dice: &mut Dice) -> Option<Line> {
         let mut held = self.things.to_vec();
         dice.shuffle(&mut held); // took finds the last of them needed first
-        let mut line = Line { start, now: self.lent(start, &held), held, won: Vec::new(), presses: Vec::new(), now_at: start.position, room: Some(room) };
+        let mut line = Line { start: start.clone(), won: Vec::new(), now: self.lent(start, &held), held, presses: Vec::new(), now_at: start.position, room: Some(room) };
         if start.way_in.is_empty() {
             return Some(line);
         }
-        let way_in = as_pressed(&start.way_in);
-        self.play(&mut line, &way_in, |_, _, _| ());
-        line.presses.extend(way_in);
+        self.play(&mut line, &start.way_in, |_, _, _| ());
+        line.presses.extend(&start.way_in);
         (line.room == Some(room)).then_some(line)
+    }
+
+    /// Begun anew where the line won something, all things lent again: what the win itself takes is asked of the win, not of what lies behind it.
+    pub fn after(&self, line: &Line, won: &Won, room: Point) -> Line {
+        let start = Rc::new(Origin { state: won.now.clone(), position: won.now_at, way_in: Vec::new() });
+        let (now, now_at, held) = (self.lent(&start, &line.held), start.position, line.held.clone());
+        Line { start, won: [&line.won[..], &won.things].concat(), held, presses: Vec::new(), now, now_at, room: Some(room) }
+    }
+
+    /// Whether no line here left one of these yet. They are no news from now on.
+    pub fn is_news(&mut self, things: &[Thing]) -> bool {
+        let new = things.iter().any(|thing| self.news[thing.byte] & thing.bits != 0);
+        things.iter().for_each(|thing| self.news[thing.byte] &= !thing.bits);
+        new
     }
 
     /// start's state, holding of the things these alone.
@@ -134,10 +128,9 @@ impl<'a> Lender<'a> {
     }
 
     /// Goes on with the line, and takes apart what is new. saw: as in play.
-    pub fn follow(&mut self, mut line: Line<'a>, buttons: &[u16], saw: impl FnMut(&Console, &Camera, &[u8])) {
+    pub fn follow(&mut self, mut line: Line, presses: Vec<u16>, saw: impl FnMut(&Console, &Camera, &[u8])) {
         self.tries += 1;
         let before = self.player.memory_of(&line.now);
-        let presses = as_pressed(buttons);
         let came = self.play(&mut line, &presses, saw);
         line.presses.extend(presses);
         let new: Vec<Point> = came.into_iter().filter(|room| !self.rooms.contains(room) && self.ends.iter().all(|end| end.room != *room)).collect();
@@ -159,24 +152,14 @@ impl<'a> Lender<'a> {
         }
     }
 
-    /// Whether no line here left one of these yet. They are no news from now on.
-    pub fn is_news(&mut self, things: &[Thing]) -> bool {
-        let new = things.iter().any(|thing| self.news[thing.byte] & thing.bits != 0);
-        things.iter().for_each(|thing| self.news[thing.byte] &= !thing.bits);
-        new
-    }
-
     /// Goes on with the line; says which rooms it came to. saw is shown each step, and the state after it.
-    fn play(&mut self, line: &mut Line, presses: &[Press], mut saw: impl FnMut(&Console, &Camera, &[u8])) -> FxHashSet<Point> {
+    fn play(&mut self, line: &mut Line, presses: &[u16], mut saw: impl FnMut(&Console, &Camera, &[u8])) -> FxHashSet<Point> {
         let player = &mut self.player;
         let mut camera = Camera::new(&player.rules.whereabouts, player.console, &line.now, line.now_at);
         let mut came = FxHashSet::default();
         player.load(&line.now);
-        for press in presses {
-            if let Some(moved) = press.moved {
-                player.load(&player.poked(&line.now, [moved]));
-            }
-            player.press(press.button);
+        for &button in presses {
+            player.press(button);
             line.now = player.now();
             camera.step(player.console, &line.now);
             line.room = player.rules.whereabouts.place(camera.position, camera.scroll, &player.memory_of(&line.now), &[]).room().filter(|_| camera.sure());
@@ -190,7 +173,7 @@ impl<'a> Lender<'a> {
     /// Which of these bits don't become so without a button.
     fn not_by_itself(&mut self, mut marks: Vec<u8>, after: &[u8], line: &Line) -> Vec<u8> {
         if marks.iter().any(|&bits| bits != 0) {
-            self.player.load(&self.lent(line.start, &line.held));
+            self.player.load(&self.lent(&line.start, &line.held));
             (0..STEPS + 2 * LOOK).for_each(|_| self.player.press(0));
             let idle = self.player.memory();
             idle.iter().zip(after).zip(&mut marks).for_each(|((idle, after), bits)| *bits &= idle ^ after);
@@ -222,7 +205,7 @@ impl<'a> Lender<'a> {
 
     /// Whether the line's buttons, she holding of the things only these at its start, come to room and she outlives it.
     fn comes(&mut self, line: &Line, held: &[Thing], room: Point) -> bool {
-        let mut again = Line { now: self.lent(line.start, held), now_at: line.start.position, ..line.clone() };
+        let mut again = Line { now: self.lent(&line.start, held), now_at: line.start.position, ..line.clone() };
         self.play(&mut again, &line.presses, |_, _, _| ()).contains(&room) && self.player.outlives(Vec::new(), &[], &mut Dice::new(&[0])).is_some()
     }
 }

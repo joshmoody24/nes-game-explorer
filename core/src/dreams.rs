@@ -1,12 +1,14 @@
 //! Dreams: a copy of one of a room's saves holds what any save holds, she presses random buttons, and whatever happens is asked further. A new room or a lasting
 //! change: with how little of it do the same buttons still do that (lend.rs)? A number that moved: what if that went on happening? The step that moved it is played
 //! again on what it made of it, and so on, whichever way it goes. Where that step does something new after what it had done before, she plays on from there, and we see
-//! whether something that never once changed in the whole run changes and stays: a barrier hit often enough is gone. The number then becomes a level of the place
-//! (level), so that the crowd takes it further for real; that it is worth it is only a guess. Only what was found leaves this module, never a state.
+//! whether something that never once changed in the whole run changes and stays: a barrier hit often enough is gone. The dream goes on from there and asks the same
+//! again, so a room behind two barriers takes both of them gone. The number becomes a level of the place (level), so that the crowd takes it further for real; that
+//! it is worth it is only a guess. Only what was found leaves this module, never a state.
 #![forbid(unsafe_code)]
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::hash::{BuildHasher, Hash};
+use std::rc::Rc;
 
 use rustc_hash::{FxBuildHasher, FxHashMap, FxHashSet};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -18,7 +20,7 @@ use crate::listening::probe;
 use crate::place::{Camera, Point};
 use crate::play::{Rules, FRAMES_PER_STEP};
 
-pub const TRIES: usize = 16; // of an asking: few, so that each room soon has its first. What they begin is asked to its end
+pub const TRIES: usize = 16; // of an asking, and again from each win: few, so that each room soon has its first. What they begin is asked to its end
 const STEPS: u32 = 200; // that a number moved on has to do something
 pub(crate) const LOOK: u32 = 75; // steps between looks at whether a change stays, some 5 s
 const WRONG: f64 = 0.01; // how often luck alone may name a byte that does nothing
@@ -219,16 +221,17 @@ pub fn least_dreamt<'a>(mut rooms: Vec<Point>, before: impl IntoIterator<Item = 
 pub fn ask(console: &mut Console, rules: &Rules, learned: Learned, asked: &Asked, seed: i64) -> Dream {
     let mut lender = Lender::new(Player::new(console, rules, learned.still()), learned.known.never_changed(), learned.rooms, learned.things);
     let (mut moves, mut dice) = (Moves { names: asked.names.clone(), again: asked.names.keys().map(|&name| (name, [0, 0])).collect(), ..Moves::default() }, Dice::new(&[seed, asked.room[0], asked.room[1]]));
-    let mut origins = asked.origins.iter().cycle();
+    let origins: Vec<Rc<Origin>> = asked.origins.iter().cloned().map(Rc::new).collect();
+    let mut origins = origins.iter().cycle();
     let mut to_try = vec![None; TRIES]; // from the line that won something, or None: from any
     while let Some(winner) = to_try.pop() {
         let Some(origin) = origins.next() else { break };
         let buttons = lender.player.any_buttons(lend::STEPS, &mut dice);
         let Some(line) = winner.or_else(|| lender.one_to_go_on(&mut dice)).or_else(|| lender.copy(origin, asked.room, &mut dice)) else { continue };
         let mut watched = Watched::new(asked.room, &line);
-        lender.follow(line.clone(), &buttons, |console, camera, now| watched.see(console, rules, camera, now));
+        lender.follow(line.clone(), buttons.clone(), |console, camera, now| watched.see(console, rules, camera, now));
         if let Some(won) = moves.ask(&mut lender.player, &watched, &buttons, learned.things, &mut dice).filter(|won| lender.is_news(&won.things)) {
-            to_try.extend(vec![Some(line.won(&buttons, &won)); TRIES]);
+            to_try.extend(vec![Some(lender.after(&line, &won, asked.room)); TRIES]);
         }
     }
     let Lender { player, tries, ends, .. } = lender;
@@ -253,10 +256,7 @@ struct Moment {
 
 /// A step that won something once a number was moved on before it.
 pub(crate) struct Won {
-    pub step: usize,
-    /// The byte, and what it was set to
-    pub moved: (usize, u8),
-    /// The bits that this left, of those known to be left by this number if any are
+    /// The bits that this left; of a number with a name those that it is known to leave, for goals know nothing of others
     pub things: Vec<Thing>,
     /// What the step made of it
     pub now: Vec<u8>,
@@ -307,7 +307,7 @@ pub(crate) struct Moves {
 }
 
 impl Moves {
-    /// Asks about numbers that moved in the try, up and down by turns, whoever was asked least first, of those what has a name, then the ones that seldom move, for the others will come again, until asking has cost as much as all else. Never about a supply: she has the most of it;
+    /// Asks about numbers that moved in the try, up and down by turns, whoever was asked least first, of those what has a name, then the ones that seldom move, for the others will come again, until one wins something or asking in vain has cost as much as all else. Never about a supply: she has the most of it;
     /// nor about a name whose wins leave what she holds: she can win nothing there, which says nothing against the name.
     pub fn ask(&mut self, player: &mut Player, watched: &Watched, buttons: &[u16], things: &[Thing], dice: &mut Dice) -> Option<Won> {
         let stack = player.console.stack(&watched.moments[0].state);
@@ -330,7 +330,7 @@ impl Moves {
             if self.names.contains_key(&way) {
                 self.again.entry(way).or_default()[usize::from(found.is_none())] += 1;
             }
-            let Some((found, moved, now)) = found else {
+            let Some((found, now)) = found else {
                 self.in_vain += player.frames - before;
                 continue;
             };
@@ -339,7 +339,7 @@ impl Moves {
             self.names.entry(way).or_insert_with(|| found.marks.clone());
             self.found.entry(way).and_modify(|before| before.marks.extend(without(&found.marks, &before.marks))).or_insert(found);
             if !things.is_empty() {
-                return Some(Won { step, moved, things, now, now_at: watched.moments[step + 1].position });
+                return Some(Won { things, now, now_at: watched.moments[step + 1].position });
             }
         }
         None
@@ -424,11 +424,11 @@ impl<'a> Player<'a> {
     }
 
     /// What comes of it if the step's move of this byte goes on and on: found if it surely leaves something for good that neither the step as it was nor the number by itself does.
-    fn goes_on(&mut self, step: &Step, way: Move, dice: &mut Dice) -> Option<(Found, (usize, u8), Vec<u8>)> {
+    fn goes_on(&mut self, step: &Step, way: Move, dice: &mut Dice) -> Option<(Found, Vec<u8>)> {
         let mut lost = 0;
         for (number, then) in self.turns(step, way.byte) {
             match self.surely_won(step, (way, number, then), dice) {
-                Ok(found) => return Some((found, (way.byte, number), self.after(&self.poked(step.before, [(way.byte, number)]), step.button))),
+                Ok(found) => return Some((found, self.after(&self.poked(step.before, [(way.byte, number)]), step.button))),
                 Err(losses) => lost += losses,
             }
             if surely_more(lost, 0) {
