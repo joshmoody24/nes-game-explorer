@@ -340,26 +340,26 @@ mod tests {
 
     #[test]
     fn an_instruction_across_a_pages_end_goes_on_in_the_next() {
-        const STORE_A: u8 = 0x8D;
+        let [store_a, store_x] = [0x8D, 0x8E];
         let (rom, mut console) = tiny();
         console.hold(0, 300);
         let start = console.now().unwrap();
         let first_of_program = std::fs::read(rom).unwrap()[16];
         // the console's own memory is there again behind its end, and behind the cartridge's lies its program
-        for (at, third) in [(0x07FE_u16, 0x03), (0x7FFE, first_of_program)] {
+        for (at, third, store) in [(0x07FE_u16, 0x03, store_a), (0x07FE, 0x03, store_x), (0x7FFE, first_of_program, store_a), (0x7FFE, first_of_program, store_x)] {
             let of = |address: u16| console.offset(usize::from(if address < 0x800 { address } else { address - 0x6000 + 0x800 }));
             let stored_at = u16::from_le_bytes([0x10, third]);
             let mut state = start.clone();
             state[console.layout.picture_chip.start] = 0; // no interrupt
             state[console.layout.processor.start..][..2].copy_from_slice(&at.to_le_bytes());
-            state[console.layout.processor.start + 4] = 0x5A; // a
+            state[console.layout.processor.start + 4..][..2].fill(0x5A); // a and x
             state[of(0)..][..4].copy_from_slice(&[0x03, 0x4C, 0x01, 0x00]); // and a jump to itself at 1
-            state[of(at)..][..2].copy_from_slice(&[STORE_A, 0x10]);
+            state[of(at)..][..2].copy_from_slice(&[store, 0x10]);
             state[of(stored_at)] = 0;
             let of = of(stored_at);
             console.load(&state).unwrap();
             console.hold(0, 1);
-            assert_eq!(console.now().unwrap()[of], 0x5A, "from {at:#x} to {stored_at:#x}");
+            assert_eq!(console.now().unwrap()[of], 0x5A, "{store:#x} from {at:#x} to {stored_at:#x}");
         }
     }
 
