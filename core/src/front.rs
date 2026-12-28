@@ -8,13 +8,15 @@ use crate::choice::{cumulative, rarely_tried, turns_at};
 use crate::dice::Dice;
 use crate::goals::Goer;
 use crate::lines::Id;
-use crate::place::Place;
+use crate::place::{Place, Point};
 use crate::roads::Price;
 
 #[derive(Default)]
 pub struct Front {
     /// From the nearest spot; what was drawn since says only which of the spots is next
     price: u64,
+    /// Where that is
+    room: Option<Point>,
     spots: BTreeMap<Place, Spot>,
 }
 
@@ -52,7 +54,7 @@ impl Front {
     }
 
     fn reckon(&mut self) {
-        self.price = self.spots.values().map(|spot| spot.price.tries()).min().unwrap_or(0);
+        (self.price, self.room) = self.spots.iter().map(|(place, spot)| (spot.price.tries(), place.room())).min().unwrap_or_default();
     }
 
     /// Twice as dear a spot, half as often; and whoever is on it shares its turns: many saves on one are no more likely to come through. None: all are gone.
@@ -82,8 +84,8 @@ impl Front {
         self.spots.values().flat_map(|spot| &spot.goers).find(|goer| goer.id == id).copied()
     }
 
-    pub fn is_at(&self, place: &Place) -> bool {
-        self.spots.contains_key(place)
+    pub fn room(&self) -> Option<Point> {
+        self.room
     }
 
     pub fn is_empty(&self) -> bool {
@@ -101,7 +103,6 @@ mod tests {
     use crate::archive::Save;
     use crate::counts::{Entry, Hoard, Kind};
     use crate::keep::Visit;
-    use crate::place::Point;
 
     fn goer(id: u64, room: i64, price: u64) -> Goer {
         Goer { id: Id(id), place: spot(room, id as i64), price: price.into(), tries: 0 }
