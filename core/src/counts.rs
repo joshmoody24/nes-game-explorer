@@ -106,6 +106,11 @@ struct Changes {
     small: u32,
     /// Rose a little while losing a bit: it counts, it is no set of bits. A flag that gives way to a higher one (Kraid's kill, 1, to his raised statue, 130) leaps
     cleared: u32,
+    /// Of up and of down: won bits and lost others by a leap, as who takes the wave beam, 64, gives the ice beam, 128, for it
+    #[serde(default)] // files from before it was counted
+    exchanged_up: u32,
+    #[serde(default)]
+    exchanged_down: u32,
     /// Lost some bits, kept others and won none, and isn't as when the game began: Kraid's raised statue, 130, can become 128
     #[serde(default)] // starts written before it was counted: each fall is then a loss
     gave_way: u32,
@@ -114,6 +119,16 @@ struct Changes {
 impl Changes {
     fn all(&self) -> f64 {
         f64::from(self.up + self.down)
+    }
+
+    /// It went from one number to the next, not from flag to flag.
+    fn counts(&self) -> bool {
+        self.cleared > 0
+    }
+
+    /// Rises and falls, but in a set of bits an exchange is neither.
+    fn gains_and_losses(&self) -> (u32, u32) {
+        if self.counts() { (self.up, self.down) } else { (self.up - self.exchanged_up, self.down - self.exchanged_down) }
     }
 
     fn mostly_small(&self) -> bool {
@@ -158,11 +173,14 @@ impl Tally {
     pub fn count(&mut self, before: &[u8], now: &[u8], room: Option<Point>) {
         self.steps += 1;
         for (byte, (changes, (&was, &is))) in self.changes.iter_mut().zip(before.iter().zip(now)).enumerate().filter(|(_, (_, (was, is)))| was != is) {
+            let (is_small, swaps_bits) = (is.abs_diff(was) <= SMALL, is & !was != 0 && was & !is != 0);
             changes.up += u32::from(is > was);
             changes.down += u32::from(is < was);
-            changes.small += u32::from(is.abs_diff(was) <= SMALL);
+            changes.small += u32::from(is_small);
             changes.gave_way += u32::from(is < was && is & !was == 0 && is != 0 && is != self.origin[byte]);
-            changes.cleared += u32::from(is > was && is & was != was && is - was <= SMALL);
+            changes.cleared += u32::from(swaps_bits && is_small && is > was);
+            changes.exchanged_up += u32::from(swaps_bits && !is_small && is > was);
+            changes.exchanged_down += u32::from(swaps_bits && !is_small && is < was);
         }
         let Some(room) = room else { return };
         let away = self.away.entry(room).or_insert_with(|| vec![false; now.len()]);
@@ -175,20 +193,22 @@ impl Tally {
 
     /// Goes up rarely and stays.
     fn gained(&self, byte: usize, rooms: usize) -> bool {
-        self.stays(byte, rooms, self.changes[byte].down)
+        self.stays(byte, rooms, 0)
     }
 
-    fn stays(&self, byte: usize, rooms: usize, lost: u32) -> bool {
-        let changes = self.changes[byte];
-        changes.up > lost
-            && changes.all() <= RARE * f64::from(self.steps)
-            && f64::from(changes.up) >= ONE_WAY * f64::from(changes.up + lost)
+    /// gave_way: how many of its losses are none.
+    fn stays(&self, byte: usize, rooms: usize, gave_way: u32) -> bool {
+        let (gained, lost) = self.changes[byte].gains_and_losses();
+        let lost = lost - gave_way;
+        gained > lost
+            && self.changes[byte].all() <= RARE * f64::from(self.steps)
+            && f64::from(gained) >= ONE_WAY * f64::from(gained + lost)
             && self.is_in(rooms, byte)
     }
 
     /// Such a mark isn't lost where it only gives way to another.
     fn left_by_a_death(&self, byte: usize) -> bool {
-        self.stays(byte, ROOMS, self.changes[byte].down - self.changes[byte].gave_way)
+        self.stays(byte, ROOMS, self.changes[byte].gave_way)
     }
 
     fn spent(&self, byte: usize) -> bool {
@@ -212,9 +232,8 @@ impl Tally {
         self.changes[byte].down > 0 && self.changes[byte].mostly_small()
     }
 
-    /// It went from one number to the next, not from flag to flag.
     pub fn counts(&self, byte: usize) -> bool {
-        self.changes[byte].cleared > 0
+        self.changes[byte].counts()
     }
 
     /// Seen rising, never falling.
@@ -332,6 +351,23 @@ mod tests {
     fn a_flag_that_gives_way_to_a_higher_one_makes_no_counter() {
         let cleared = |was, is| { let mut tally = Tally::new(vec![0]); tally.count(&[was], &[is], Some([0, 0])); tally.changes[0].cleared > 0 };
         assert!(cleared(1, 2) && cleared(5, 10) && !cleared(1, 130) && !cleared(1, 3));
+    }
+
+    #[test]
+    fn an_exchange_of_bits_is_neither_a_gain_nor_a_loss_unless_the_byte_counts() {
+        let judged = |changes: &[(u32, u8, u8)]| {
+            let mut tally = Tally::new(vec![0]);
+            tally.steps = 1_000_000;
+            changes.iter().for_each(|&(times, was, is)| (0..times).for_each(|step| tally.count(&[was], &[is], Some([i64::from(step % 2), 0]))));
+            tally.gained(0, ROOMS)
+        };
+        let (taken, ice_for_wave, wave_for_ice) = ((90, 19, 147), (300, 147, 83), (300, 83, 147));
+        assert!(judged(&[taken, ice_for_wave]) && judged(&[taken, ice_for_wave, wave_for_ice]));
+        assert!(!judged(&[wave_for_ice]), "nobody gained anything");
+        assert!(judged(&[taken, (10, 147, 19)]) && !judged(&[taken, (11, 147, 19)]) && !judged(&[taken, wave_for_ice, (11, 147, 19)]), "exchanges don't make up for losses");
+        assert!(judged(&[taken, (10, 4, 3)]) && !judged(&[taken, (11, 4, 3)]), "a small step down is a loss, whatever its bits");
+        assert!(!judged(&[taken, ice_for_wave, (1, 3, 4)]), "it counts: a leap down is a loss");
+        assert!(judged(&[(9_000, 0, 1)]) && !judged(&[(9_000, 0, 1), (2_000, 64, 128)]), "one that changes at every turn is no item, and an exchange is a change");
     }
 
     fn kinds(tally: &Tally, death: Vec<Mark>, proven: &[u32]) -> BTreeSet<Kind> {
