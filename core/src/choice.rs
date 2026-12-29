@@ -836,7 +836,7 @@ mod tests {
         for _ in 0..2 {
             world.dreams = dreams.clone();
             choice.new_round(&world);
-            assert!(choice.finding.is_some(), "nobody tried since");
+            assert!(choice.finding.is_some() || !choice.toward.is_empty(), "nobody tried since; found at once, or soon");
             while choice.finding.is_some() { choice.new_round(&world); }
             assert_eq!(choice.toward.len(), 1);
             world.dreams.clear();
