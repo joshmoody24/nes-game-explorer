@@ -117,7 +117,7 @@ Each moved code without changing how a run plays or what it keeps. Josh needn't 
 
 ## Not yet acknowledged
 
-- **Dec 28, taken out: learned button habits** (8a3eb330; the last commit with them is 61ea9ce9). A line of saves no longer passes on which buttons it liked. Half of all tries hold one button to the end, the others press at even odds. With them went the option `--odd-tries`, its line in IDEAS.md and its open check.
+- **Dec 28, taken out: learned button habits** (8a3eb330; the last commit with them is 5174cdff). A line of saves no longer passes on which buttons it liked. Half of all tries hold one button to the end, the others press at even odds. With them went the option `--odd-tries`, its line in IDEAS.md and its open check.
   - *What it cost in 48 games:* from the middle of a game nothing to be seen (1.06, 90% range 0.97 to 1.15). From power-on the middle time to 25 rooms was 72M frames against 48M with them, but 1 of 12 games stuck against 2 of 12.
   - *Not known:* harm over more than 200M frames; how it is with goals, for 11 of the 24 middle games had no goal tries. FINDINGS "Three deletions in 48 games".
 - **Dec 28, taken out: fewer turns for a save whose last tries all came to nothing** (0337ef72; the last commit with it is 8a3eb330). Such a save is often dead or dying, and now gets as many turns as any other.
