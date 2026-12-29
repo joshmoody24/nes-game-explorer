@@ -91,6 +91,12 @@ impl Hoard {
         self.of(Kind::Item).map(|k| self.0[k])
     }
 
+    /// The entry that tells how much every save holds of another list's entry, though its kind may have changed. A number has a line of its own beside a supply's.
+    pub fn told_by(&self, entry: &Entry) -> Option<usize> {
+        let of_another_kind = || self.position(entry.byte, entry.mask).filter(|&k| !matches!(entry.kind, Kind::Proven | Kind::Down) && self.0[k].kind != Kind::Down);
+        self.0.iter().position(|own| own == entry).or_else(of_another_kind)
+    }
+
     pub fn position(&self, byte: u32, mask: u8) -> Option<usize> {
         self.0.iter().position(|entry| (entry.byte, entry.mask) == (byte, mask))
     }
@@ -302,6 +308,17 @@ pub fn learned(tally: &Tally, pushed: &[Pushed], proven: &BTreeSet<u32>, junk: &
 mod tests {
     use super::*;
     use crate::dreams::Mark;
+
+    #[test]
+    fn a_number_and_a_supply_of_the_same_byte_are_each_told_by_their_own_line() {
+        let entry = |kind| Entry { byte: 7, mask: 255, kind };
+        let told = |old: &[Kind], new| Hoard(old.iter().map(|&kind| entry(kind)).collect()).told_by(&entry(new));
+        for number in [Kind::Up, Kind::Down] {
+            assert_eq!([Kind::Proven, number].map(|kind| told(&[Kind::Proven, number], kind)), [Some(0), Some(1)]);
+        }
+        assert_eq!([told(&[Kind::Supply], Kind::Up), told(&[Kind::Up], Kind::Supply)], [Some(0); 2], "both read the byte as it is");
+        assert_eq!([told(&[Kind::Supply], Kind::Down), told(&[Kind::Down], Kind::Supply), told(&[Kind::Supply], Kind::Proven)], [None; 3]);
+    }
 
     #[test]
     fn a_flag_that_gives_way_to_a_higher_one_makes_no_counter() {
