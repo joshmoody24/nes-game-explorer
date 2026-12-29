@@ -60,6 +60,10 @@ fn is_covered(archive: &Archive, place: &Place, held: &[u8]) -> bool {
     archive.saves().any(|(_, save)| save.place == *place && archive.hoard.covers(&save.visit.held, held, SURE))
 }
 
+fn foremost(archive: &Archive) -> Vec<Id> {
+    archive.foremost().map(|(id, _)| id).collect()
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(2000))]
     #[test]
@@ -67,6 +71,11 @@ proptest! {
         let mut archive = filled(&kinds, &offers, budget);
         prop_assert!(archive.len() <= budget + budget / 16);
         prop_assert_eq!(unnecessary(&archive), 0);
+        let mut anew = archive.clone();
+        anew.rehoard(archive.hoard.clone(), archive.saves().map(|(_, save)| save.visit.held.clone()).collect());
+        prop_assert_eq!(foremost(&archive), foremost(&anew));
+        prop_assert!(foremost(&archive).is_sorted());
+        prop_assert_eq!(foremost(&archive).len(), archive.saves().map(|(_, save)| save.place).collect::<std::collections::HashSet<_>>().len());
         let held = archive.saves().map(|(_, save)| save.visit.held.iter().rev().copied().collect()).collect();
         archive.rehoard(hoard(&others), held);
         prop_assert_eq!(unnecessary(&archive), 0);
@@ -153,7 +162,7 @@ fn one_save_a_place_is_foremost_by_what_stays_then_by_being_ahead_in_most_amount
     for (id, (place, held, length)) in (1..).zip(offers) {
         assert!(archive.offer(Id(id), save(place, &held, length, Id(0))));
     }
-    assert_eq!(archive.foremost().map(|(id, _)| id.0).collect::<std::collections::BTreeSet<_>>(), [2, 4, 6].into());
+    assert_eq!(foremost(&archive), [2, 4, 6].map(Id));
 }
 
 proptest! {

@@ -6,9 +6,9 @@ True of the commit it sits in: whoever moves a decision changes this page with i
 
 1. A run keeps **save states**.
 2. Every save stands at a **place**: where on the map (its rooms are one screen each), and how far a number is moved on that wins something there.
-3. At a place a save stays unless a rival there makes it unnecessary, or the run holds more saves than its cap. One that has to go sleeps instead, if nobody there holds
-   as much of all that counts.
-4. The next save to play is drawn from those that stayed. Only a goal wakes a sleeper.
+3. At a place a save stays until another there makes it unnecessary: one with as much of all that surely counts, and more of it or a way no longer. Past the run's
+   cap each place gives up saves in turn.
+4. Of each place one save is the foremost, and the next to play is drawn from those. All the others wait there until a goal sends them.
 5. A **try** presses random buttons from it and offers what it finds.
 6. An item is what rose for good, by a step of play or by moving a number on to its end: a pickup, a door opened, or junk. That, and what counts as a supply or as worth moving on, is learned from play.
 7. What the run knows is written into one file, and reading it again gives the same run. A state isn't in it: it follows from the buttons.

@@ -140,9 +140,11 @@ impl Archive {
         self.spots.get(place).into_iter().flat_map(|spot| &spot.live).map(|id| (*id, &*self.saves[id]))
     }
 
-    /// Of each place one.
+    /// Of each place one, oldest first: a map read from a file has another order, and the dice fall on whoever comes at their number.
     pub fn foremost(&self) -> impl Iterator<Item = (Id, &Save)> {
-        self.spots.values().filter_map(|spot| spot.live.first()).map(|id| (*id, &*self.saves[id]))
+        let mut ids: Vec<Id> = self.spots.values().filter_map(|spot| spot.live.first().copied()).collect();
+        ids.sort_unstable();
+        ids.into_iter().map(|id| (id, &*self.saves[&id]))
     }
 
     /// Who is oftenest ahead of another there, number by number: in what stays, then in the amounts that matter, for those are found again; of equals who came
