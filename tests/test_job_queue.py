@@ -542,3 +542,70 @@ def test_a_pinned_capped_job_from_outside_counts_until_its_time_cap(outside):
 def test_an_unpinned_one_counts_the_cores_it_uses(outside):
     outside("78M", "sh", "-c", "while :; do :; done")
     assert seen_outside(78, lambda other: other["unpinned"] == 1)["cpus"] == []
+def rented(until, **other):
+    return machine(rented=True, until=until, **other)
+
+
+def test_the_rented_machine_gets_only_jobs_that_ask_for_it_and_end_before_it_closes():
+    machines = {"cloud1": rented(12 * MINUTE)}
+    planned = job_queue.plan([job(1), job(2, on="cloud", cores=4), job(3, or_rented=True), job(4, on="cloud", minutes=12)], machines, 0)
+    assert starts(planned) == {1: None, 2: 0, 3: None, 4: None}
+    assert starts(job_queue.plan([job(3, or_rented=True)], machines, 0)) == {3: 0}
+
+
+@pytest.fixture
+def cloud(queue, tmp_path, monkeypatch):
+    """The queue's other machine as the rented one; rsync goes there by a stand-in for ssh."""
+    other = json.loads((queue.home / "queue/machines.json").read_text())["other"]
+    ssh = tmp_path / "bin/ssh"
+    ssh.write_text(f'#!/bin/sh\nshift\n[ "$1" = {queue.home.name}/queue/code/tools/job ] || cd {queue.other}\nexec {other["reach"][0]} "$*"\n')
+    ssh.chmod(0o755)
+    queue.closes = queue.other / queue.home.name / "closes"
+    closing = queue.code.CLOSING_SECONDS
+    queue.closes.write_text(str(time.time() + closing + 3600))
+    queue.code.write_rented("cloud1", other | {"reach": [str(ssh), "there"], "rented": True, "until": time.time() + 3600})
+    return queue
+
+
+@systemd
+def test_a_rented_machines_job_has_ended_only_once_its_folder_is_here(cloud):
+    job_id = cloud.add("sh", "-c", 'echo kept > "$JOB_OUT/result"', on="cloud")
+    job = cloud.until(job_id, "ended")
+    assert job["machine"] == "cloud1" and job["back"] and cloud.out(job_id, "out/result") == "kept\n"
+
+
+@systemd
+def test_a_job_stopped_as_its_machine_closes_is_lost_and_its_files_come_back(cloud):
+    job_id = cloud.add("sh", "-c", 'echo so far > "$JOB_OUT/result"; exec sleep 50', on="cloud")
+    cloud.until(job_id, "running")
+    cloud.wait_for(cloud.other / cloud.home.name / f"scratch/job-{job_id}/out/result")
+    late = cloud.add("true", on="cloud")
+    cloud.closes.write_text(str(time.time() + 60))
+    subprocess.run(["systemctl", "--user", "stop", cloud.code.unit(job_id)], check=True)
+    assert "machine closes" in cloud.until(job_id, "lost")["note"] and cloud.out(job_id, "out/result") == "so far\n"
+    assert cloud.jobs()[late]["state"] == "waiting" and "closes too soon" in cloud.jobs()[late]["note"]
+
+
+@systemd
+def test_a_rented_machine_out_of_reach_past_its_end_is_forgotten_with_its_jobs(cloud):
+    job_id = cloud.add("sleep", "50", on="cloud")
+    cloud.until(job_id, "running")
+    cloud.asleep.touch()
+    cloud.code.tick(cloud.db)
+    assert cloud.jobs()[job_id]["state"] == "running"
+    cloud.code.write_rented("cloud1", cloud.code.all_machines()["cloud1"] | {"until": 1})
+    cloud.until(job_id, "lost")
+    late = cloud.add("true", on="cloud")
+    cloud.code.tick(cloud.db)
+    assert cloud.jobs()[late]["state"] == "waiting" and "switched off" in cloud.jobs()[late]["note"]
+
+
+@systemd
+def test_a_rented_machine_is_sent_the_files_a_job_names_but_never_a_rom(cloud, tmp_path):
+    data, rom = tmp_path / "data", tmp_path / "game.nes"
+    data.mkdir()
+    (data / "run").write_text("1")
+    rom.write_text("1")
+    fine, refused = (cloud.add("true", on="cloud", options=["--needs-data", str(path)]) for path in (data, rom))
+    assert cloud.until(fine, "ended")["status"] == 0
+    assert "no machine" in cloud.until(refused, "refused")["note"]

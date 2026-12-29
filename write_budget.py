@@ -38,14 +38,14 @@ from datetime import date, timedelta
 from pathlib import Path
 
 GB = 10**9
-DAILY_GB = {"unit": 60, "joshm-thinkpad": 25, "joshm-framework": 0.5}  # Josh, Dec 28: "okay bumping them a bit"
-SPACE_GB = {"unit": 60, "joshm-thinkpad": 20, "joshm-framework": 5}
-MEMORY_GB = {"unit": 40, "joshm-thinkpad": 20, "joshm-framework": 8}  # tools/capped's limits together, in its G (2**30)
+DAILY_GB = {"unit": 60, "joshm-thinkpad": 25, "joshm-framework": 0.5, "cloud": 1000}  # Josh, Dec 28: "okay bumping them a bit"
+SPACE_GB = {"unit": 60, "joshm-thinkpad": 20, "joshm-framework": 5, "cloud": 60}
+MEMORY_GB = {"unit": 40, "joshm-thinkpad": 20, "joshm-framework": 8, "cloud": 230}  # tools/capped's limits together, in its G (2**30)
 MEMORY_FOR_TESTS = "EXPLORER_MEMORY_GB"  # set, it takes their place
 KEEP_DAYS = 3
 REPLACEABLE = {"roms", "cache", "__pycache__", ".pytest_cache", "long-runs.log"}  # what a finished worktree may hold besides commits
 JOB_GB = 1
-MIN_FREE_GB = 100
+MIN_FREE_GB = 10 if socket.gethostname() == "cloud" else 100
 LOCK_SECONDS = 20  # the ledger is held for milliseconds: one that holds it longer is stopped or stuck
 MEMORY_WAIT_SECONDS = 5  # between looks for room in memory
 INSIDE_SECONDS = 20  # that a job waits for others in the same outer job to end: one that just did still counts for a moment
@@ -318,7 +318,9 @@ def left_inside(scopes=None):
 
 def memory_limit():
     asked = os.environ.get(MEMORY_FOR_TESTS)
-    return float(asked or MEMORY_GB.get(socket.gethostname(), min(MEMORY_GB.values()))) * 2**30
+    ours = MEMORY_GB.get(socket.gethostname(), min(MEMORY_GB.values()))
+    there_is = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")  # the rented machine isn't always of one size
+    return float(asked) * 2**30 if asked else min(ours * 2**30, 0.93 * there_is)
 
 
 def _no_room(limit, ahead):

@@ -24,12 +24,19 @@ that runs), jobs.sqlite, serve.log and machines.json, where a machine is a line:
     {"unit": {"cpus": [those it may use, best first], "quiet": [those fit for timing], "short": [those only for jobs of 4 minutes]},
      "other": {"reach": ["ssh", "-o", "ConnectTimeout=5", "other"], "cpus": ..., "quiet": ...}}
 Another machine needs only its own ~/explorer/queue/code. Its memory limit is write_budget's, as for tools/capped.
+
+Rented machines (cloud1, cloud2, ...) are there only while rented.json has a line for them, which whoever rents them writes. They
+get jobs that ask for one (--on cloud, or --or-rented) and end before it closes. Files a job names with --needs-data go there from here first
+(no *.nes: ROMs are put there by whoever rents it), and a job has ended only once its folder is back here: write what you want
+to keep to $JOB_OUT as you go. When a machine closes (idle, the day's money, or taken away with two minutes' notice), jobs on it
+get a SIGTERM and are "lost".
 To remove the queue: systemctl --user stop explorer-queue, and delete ~/explorer/queue with every scratch/job-* and
 worktrees/job-* (a new queue counts from 1 again).
 """
 import argparse
 import fcntl
 import json
+import math
 import os
 import re
 import shlex
@@ -57,6 +64,9 @@ REHEARSED_MINUTES = 10  # a reader that failed at the end cost two 30-minute gam
 FILES_BYTES = 10e6  # --files is for scripts; data stays where it is (--needs-data)
 ONE_AT_A_TIME = ("flock", CODE / ".git")  # git refuses one of two fetches that meet
 OPEN = ("waiting", "running", "cancelling")
+RENTED = "cloud"  # --on this: any of them. All have it as their host name
+CLOSES = HOME / "closes"  # on the rented machine: when it switches itself off, in seconds since 1970. Its guard writes and heeds this
+CLOSING_SECONDS = 110  # before that its guard stops the jobs, for their files to come back. Spot machines get two minutes' notice
 
 
 def unit(job_id):
@@ -101,9 +111,16 @@ def slot(job, machine, held, now):
         beside = [other for other in held if other["start"] < end and other["end"] > start]
         cpus = pick(job, machine, beside)
         room = sum(other["memory"] for other in beside) + write_budget.bytes_of(job["memory"]) <= machine["memory"]
+        if end > (machine.get("until") or math.inf):
+            return None
         if cpus and room:
             return start, *cpus, lacks
         lacks = lacks or ("memory" if cpus else "quiet cores" if job["quiet"] else "cores")
+
+
+def allowed(job, name, machine):
+    ours = not machine.get("rented")
+    return job["on"] == name or (ours and job["on"] is None) or (not ours and (job["on"] == RENTED or job.get("or_rented", False)))
 
 
 def plan(jobs, machines, now):
@@ -111,7 +128,7 @@ def plan(jobs, machines, now):
     held, planned = {name: list(machine["held"]) for name, machine in machines.items()}, {}
     for job in sorted(jobs, key=lambda job: (not job["first"], job["id"])):
         fits = [(found[0], name, *found[1:]) for name, machine in machines.items()
-                if job["on"] in (None, name) and set(job["needs"]) <= set(machine["has"]) and (found := slot(job, machine, held[name], now))]
+                if allowed(job, name, machine) and set(job["needs"]) <= set(machine["has"]) and (found := slot(job, machine, held[name], now))]
         planned[job["id"]] = best = min(fits, key=lambda fit: fit[0], default=None)
         if best:
             held[best[1]].append(holding(job, best[0], best[3], now))
@@ -151,13 +168,22 @@ def fate(job_id):
     return json.loads(result.read_text()) if result.exists() else None
 
 
+def until():
+    """When the jobs here must have ended, or None: this machine stays."""
+    return float(CLOSES.read_text()) - CLOSING_SECONDS if CLOSES.exists() else None
+
+
+def closing():
+    return time.time() >= (until() or math.inf)
+
+
 def look(asked):
     jobs, paths = json.loads(asked)
     cores = {}
     for cpu in range(os.cpu_count()):
         topology = Path(f"/sys/devices/system/cpu/cpu{cpu}/topology")
         cores.setdefault(tuple((topology / name).read_text() for name in ("physical_package_id", "core_id")), []).append(cpu)
-    print(json.dumps({"cores": list(cores.values()), "memory": write_budget.memory_limit(), "held": list(outsiders(jobs)),
+    print(json.dumps({"cores": list(cores.values()), "memory": write_budget.memory_limit(), "held": list(outsiders(jobs)), "until": until(),
                       "has": [path for path in paths if Path(path).exists()], "fates": {job_id: fate(job_id) for job_id in jobs}}))
 
 
@@ -168,6 +194,8 @@ def service(name, *command, properties):
 
 
 def start(job_id, cpus):
+    if closing():
+        sys.exit("this machine closes")
     folder(job_id).parent.mkdir(parents=True, exist_ok=True)
     subprocess.run(["tar", "-C", HOME / "scratch", "-x"], check=True)
     (folder(job_id) / "result.json").unlink(missing_ok=True)  # an earlier refusal's: a job lost now would pass for one that never began
@@ -203,7 +231,8 @@ def ended(job_id):
     """systemd runs this however the job ended. A tools/capped that was killed outright leaves its scope behind."""
     here = folder(job_id)
     lines = (here / "log").read_text(errors="replace").splitlines() or [""]
-    (here / "result.json").write_text(json.dumps({"began": (here / "began").exists(), "how": os.environ["EXIT_CODE"],
+    how = "stopped, as its machine closes," if closing() else os.environ["EXIT_CODE"]
+    (here / "result.json").write_text(json.dumps({"began": (here / "began").exists(), "how": how,
                                                   "status": os.environ["EXIT_STATUS"], "last": lines[-1][:200]}))
     if (here / "pid").exists():
         subprocess.run(["systemctl", "--user", "stop", f"capped-{(here / 'pid').read_text()}-*.scope"])
@@ -231,6 +260,39 @@ def change(db, job, only_from, **values):
                           (json.dumps(values), job["id"], *only_from)).rowcount == 1
 
 
+def all_machines():
+    known = [json.loads(file.read_text()) for file in (QUEUE / "machines.json", QUEUE / "rented.json") if file.exists()]
+    return {name: machine for some in known for name, machine in some.items()}
+
+
+COPIES = {}  # this process's, by what they are for
+
+
+def copied_over(machine, key, *words):
+    """Whether this rsync with a machine has ended well. The first call starts it, and nobody waits for it."""
+    key = (*machine["reach"], *key)
+    if key not in COPIES:
+        COPIES[key] = subprocess.Popen(["rsync", "-a", "-e", shlex.join(machine["reach"][:-1]), *map(str, words)], stdin=subprocess.DEVNULL)
+    if COPIES[key].poll():
+        print(clock(time.time()), "failed, comes again:", *COPIES.pop(key).args, file=sys.stderr, flush=True)
+        return False
+    return COPIES[key].returncode == 0
+
+
+def brought_back(job, machine):
+    return copied_over(machine, (job["id"], job["started"]), "--exclude=/files", f"{machine['reach'][-1]}:{HOME.name}/scratch/{folder(job['id']).name}/", f"{folder(job['id'])}/")
+
+
+def sendable(path):
+    return Path(path).exists() and not path.endswith(".nes")
+
+
+def sent(job, machine):
+    """Which of the files a job needs are on the rented machine by now, as they are here."""
+    return {path for path in job["needs"] if sendable(path) and copied_over(
+        machine, (job["id"], path), "--relative", "--no-implied-dirs", "--exclude=*.nes", path, f"{machine['reach'][-1]}:/")}
+
+
 def ask(machine, *words, send=None):
     """What a machine answers, or None when it can't be reached or fails."""
     command = [*machine.get("reach", ["sh", "-c"]), shlex.join([f"{HOME.name}/queue/code/tools/job", *map(str, words)])]
@@ -245,7 +307,7 @@ def ask(machine, *words, send=None):
 
 def settle(db, job, found):
     """Writes down what became of a job that no longer runs."""
-    now, last = time.time(), found["last"] if found else "its machine restarted"
+    now, last = time.time(), found["last"] if found else "its machine restarted or is gone"
     if job["state"] == "cancelling":
         change(db, job, OPEN, state="cancelled", ended=now, note="")
     elif not found and job.get("unanswered"):
@@ -269,6 +331,11 @@ def look_at(db, name, machine, jobs, paths):
     fates, now = {job["id"]: seen["fates"][str(job["id"])] for job in here}, time.time()
     for job in here:
         if fates[job["id"]] not in ("running", "in line"):
+            if machine.get("rented") and fates[job["id"]]:
+                if not brought_back(job, machine):
+                    change(db, job, OPEN, note="has ended, its files come back")
+                    continue
+                change(db, job, OPEN, back=True)
             settle(db, job, fates[job["id"]])
             continue
         if job["state"] == "cancelling":
@@ -278,23 +345,63 @@ def look_at(db, name, machine, jobs, paths):
         else:  # its minutes count from here
             change(db, job, OPEN, note="", unanswered=False, began=True, **({} if job["began"] else {"started": now}))
         seen["held"].append(holding(job, job["started"] if job["began"] else now, job["cpus"], now))
+    if machine.get("rented"):
+        there = [sent(job, machine) for job in jobs if job["state"] == "waiting" and allowed(job, name, machine)]
+        seen["has"] = list(set().union(*there))
     return machine | seen
+
+
+def follow_rented(machines, reached):
+    """Keeps rented.json at what the machine itself says of its end, and forgets one that is out of reach past it."""
+    for name, machine in machines.items():
+        if machine.get("rented") and name in reached and reached[name]["until"] != machine["until"]:
+            write_rented(name, machine | {"until": reached[name]["until"]})
+        elif machine.get("rented") and name not in reached and time.time() > machine["until"] + 2 * CLOSING_SECONDS:
+            write_rented(name, None)
+
+
+def write_rented(name, machine):
+    """Whoever rents or ends a machine calls it too, as tools/job _rented, so that no two writers meet."""
+    with open(QUEUE / "rented.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        file, new = QUEUE / "rented.json", QUEUE / "rented.json.new"
+        others = {other: line for other, line in (json.loads(file.read_text()) if file.exists() else {}).items() if other != name}
+        new.write_text(json.dumps(others | ({name: machine} if machine else {})))
+        new.rename(file)
+
+
+def why_nowhere(job, machines, reached, now):
+    """What a job waits for that fits on no machine at present, or None: it never will."""
+    may = [name for name, machine in machines.items() if allowed(job, name, machine)]
+    if job["on"] and not may:
+        return f"waits for {job['on']}: it is switched off"
+    if away := [name for name in may if name not in reached]:
+        return f"waits for {', '.join(away)}: out of reach"
+    would = [name for name in may if machines[name].get("rented") and all(map(sendable, job["needs"])) and slot(job, reached[name] | {"until": None}, [], now)]
+    if would:
+        ready = any(set(job["needs"]) <= set(reached[name]["has"]) for name in would)
+        return f"waits for {', '.join(would)}: " + ("it closes too soon" if ready else "its files are on their way there")
+    return None
 
 
 def begin(db, job, machine, name, cpus, kept):
     packed = subprocess.run(["tar", "-C", HOME / "scratch", "-c", folder(job["id"]).name], capture_output=True)
     if packed.returncode:  # set aside: raising would stop the queue for everybody, again after each restart
         change(db, job, ["waiting"], state="refused", ended=time.time(), note=f"its folder can't be read: {packed.stderr.decode().splitlines()[0]}")
-    elif change(db, job, ["waiting"], state="running", started=time.time(), machine=name, cpus=kept, note="", unanswered=False, began=False):
+    elif change(db, job, ["waiting"], state="running", started=time.time(), machine=name, cpus=kept, note="", unanswered=False, began=False, back=False):
         if ask(machine, "_start", job["id"], " ".join(map(str, cpus)), send=packed.stdout) is None:
             change(db, job, ["running"], unanswered=True)  # it may play all the same: the next look tells
 
 
 def tick(db):
     """One look at every machine: settle what ended, start what fits."""
-    machines, jobs = json.loads((QUEUE / "machines.json").read_text()), jobs_in(db)
+    machines, jobs = all_machines(), jobs_in(db)
     paths = sorted({path for job in jobs for path in job["needs"]})
     reached = {name: seen for name, machine in machines.items() if (seen := look_at(db, name, machine, jobs, paths))}
+    follow_rented(machines, reached)
+    for job in jobs:
+        if job["state"] != "waiting" and job["machine"] not in machines:
+            settle(db, job, None)
     now = time.time()
     # Not one tools/capped just refused: nobody knows when it can start, and keeping a place for it would hold up the rest for as long.
     # Nor one added since the look, which didn't ask for its files.
@@ -302,8 +409,8 @@ def tick(db):
     planned = plan(waiting, reached, now)
     for job in waiting:
         if (best := planned[job["id"]]) is None:
-            away = [name for name in machines if name not in reached and job["on"] in (None, name)]
-            change(db, job, ["waiting"], **({"note": f"waits for {', '.join(away)}: out of reach"} if away else {
+            why = why_nowhere(job, machines, reached, now)
+            change(db, job, ["waiting"], **({"note": why} if why else {
                 "state": "refused", "ended": now, "note": "no machine it may use has its cores, memory and files"}))
         elif best[0] > now:
             change(db, job, ["waiting"], note=f"waits for {best[4]} on {best[1]}, until {clock(best[0])} at most as things stand")
@@ -344,6 +451,7 @@ def add(words):
     option("--quiet", action="store_true", help="for timing: real cores of its own")
     option("--first", action="store_true", help="before all that wait: for the gate and Josh's long runs")
     option("--on", help="the only machine it may use")
+    option("--or-rented", action="store_true", help=f"without --on: {RENTED} will do too, which costs money")
     option("--needs-data", dest="needs", action="append", default=[], metavar="PATH", help="play it only where this is")
     option("--files", action="append", default=[], metavar="PATH", help="a script or folder outside the repo: copied now, so later edits don't matter")
     cut = words.index("--") if "--" in words else len(words)
@@ -355,7 +463,7 @@ def add(words):
     files = [Path(path) for path in job["files"]]
     there = all(path.is_absolute() and path.exists() for path in files)
     size = sum(file.stat().st_size for path in files if there for file in [path, *path.rglob("*")])
-    machines = json.loads((QUEUE / "machines.json").read_text())
+    machines = {**all_machines(), RENTED: None}
     refusals = [
         (not commit or not git("branch", "-r", "--contains", commit), f"{job['commit']} is no commit on GitHub: push it, and give its hash"),
         (job["minutes"] > SHORT_MINUTES and not job["why"], f"over {SHORT_MINUTES} minutes it needs --why"),
@@ -405,7 +513,8 @@ def wait(ids):
         time.sleep(1)
     done = [job for job in jobs_in(db, ("ended", "cancelled", "lost", "refused")) if str(job["id"]) in ids]
     for job in done:
-        print(line(job), f"log and out/: {job.get('machine', 'nowhere')}:{folder(job['id'])}", sep="\n  ")
+        where = QUEUE_MACHINE if job.get("back") else job.get("machine", "nowhere")
+        print(line(job), f"log and out/: {where}:{folder(job['id'])}", sep="\n  ")
     sys.exit(max(job.get("status", 1) for job in done) if done and len(done) == len(set(ids)) else "job: no such job among them")
 
 
@@ -418,8 +527,11 @@ def show(words):
 
 
 def log(ids):
-    for job_id in ids:
-        subprocess.run(["cat", folder(job_id) / "log"])
+    db, machines = database(), all_machines()
+    for job in jobs_in(db, ("running", "cancelling", "ended", "cancelled", "lost")):
+        if str(job["id"]) in ids:
+            there = {} if job.get("back") else machines.get(job.get("machine"), {})
+            subprocess.run([*there.get("reach", ["sh", "-c"]), shlex.join(["cat", f"{HOME.name}/scratch/{folder(job['id']).name}/log"])], cwd=HOME.parent)
 
 
 def cancel(ids):
@@ -430,7 +542,7 @@ def cancel(ids):
 
 
 def main(verb, *words):
-    inside = {"_look": look, "_start": start, "_play": play, "_ended": ended, "_serve": serve,
+    inside = {"_look": look, "_start": start, "_play": play, "_ended": ended, "_serve": serve, "_rented": lambda name, machine: write_rented(name, json.loads(machine)),
               "_stop": lambda job_id: subprocess.run(["systemctl", "--user", "stop", "--no-block", unit(job_id)]).returncode}
     if verb in inside:
         return inside[verb](*words)
