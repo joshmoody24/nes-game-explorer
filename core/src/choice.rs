@@ -407,7 +407,7 @@ mod tests {
     }
 
     #[test]
-    fn a_free_draw_of_who_fell_asleep_leaves_her_in_front() {
+    fn a_free_draw_leaves_who_goes_for_a_goal_in_front() {
         let (world, mut dice) = (world(true), Dice::new(&[1]));
         let mut choice = choice(&world);
         (choice.crowd, choice.weighed_at) = (Drawn::of([((Id(2), 0), 1)].into_iter()), Some(world.made));
