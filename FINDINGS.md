@@ -15497,3 +15497,23 @@ Fresh rooms by dice 6101 to 6110: today 88 93 95 91 79 89 92 90 94 95, new 94 95
 **Not covered.** What costs all the same is left out only as far as dreams priced it. Once thousands of tries have failed at the door in play, nearness counts for little: of two rooms 21 tries apart the further one has 2 of 100 turns, after 5,000 vain tries at the door 25 (reckoned, two saves in a made-up world). It was so in the race too, so changing it needs a new race. Hits made at an end that has no fight listed yet don't count for whoever made them. A barrier heals a hit about every 1.5 seconds, and the price knows nothing of time.
 
 Counted: ~/metroid-work/one-draw-2/MARKS.md, marks and results by date; `out/fresh-results.txt`; jobs 6148 to 6152 (old hall), 6023 to 6027 (leg 6), 6185 to 6196 and 6237 (Mario), 6240, 6247 to 6252 (little game), 5917, 5940, 5942, 5976 to 5978 (newest wall), 6116 to 6132 (the draw on paper).
+
+## The two faults of the review, mended (Dec 29; branch review-29b; ~/metroid-work/review-29b/MARKS.md)
+
+Each was first shown by a test that failed on main.
+- **252 where the best holds 9: found in no stored game,** only in the test. Bytes listed as a supply and moved on by dreams at once: none in two little games (looked at 15 times) and in leg 11's prepared file, three in new-7002, all rising, none proven. Two of them (1899, 1907) are hits on barriers that heal: they rise and fall like a supply. The third (1247) is 0 or 255 in 287 rooms.
+  - **Now** a number that dreams moved on to a win is no supply, unless it's proven one. The most anybody holds is read from supplies' lines only.
+- **One odd reading taken for a whole fight.** Now who is read at a fight's end and won nothing made no step; who wins a try after she came there made one.
+  - 700 real tries each at 30 numbers of new-7002 (job 6046; the lines put on the list by hand): 281 were read at the end and won nothing, all at two numbers (239 at byte 101, 42 at byte 1030), none at the barriers. Of the 22 that won, 13 had begun at the end or past it: they made no step before.
+- **Put back:** the test of the dreams compares with `to_ask` as before. Bounds in its place failed one run in seven by luck.
+
+**Played, first look.** Little game, twelve seeds beside main: the same to the last frame, for it never comes to these lines (4 of 4 looked at with counters). It can't judge them; random worlds must (asking/fuzzing.md). From leg 11's prepared file, 200M frames, barrier 2 broken at:
+
+| dice | main | mended |
+|---|---|---|
+| 6101 | not (5 of 8 hits) | 80.6M |
+| 6102 | 15.9M | 125.0M |
+
+One each way: nothing shown for or against. Whether the mends came into play in these four wasn't counted. Played before the draw in two steps came in; with it only the tests ran.
+
+**Not covered.** An odd reading short of the end still counts as steps. Who comes to the end in several steps and wins only in a later try has one step counted. What is held of a byte that's a proven supply and a rising number is still the larger bits of both lines (`value`, `holding`).
