@@ -15237,3 +15237,37 @@ All eight mixes of three deletions were played, so each deletion has 12 games wi
 - **No two deletions clash** beyond 25% (0.99, 0.98, 0.88).
 - **Can't say:** harm that builds up over more than 200M frames, and new rooms (2 to 8 a game).
 - **Nor how it is where goals send tries (seen in the review, after the result was told):** in 11 of the 24 middle games not one try was sent by a goal: in all 8 at 7.3 billion frames, in 3 of 8 at 4.0. The rule for vain tries was built for goals that pull at stuck saves, so its 0.92 doesn't judge it there; the sleepers' 0.43 at 7.3 billion comes wholly from games without goals; and "habits" is weaker for goal play too. Why goals were silent is being looked at (~/metroid-work/silent-goals).
+
+## Out for good: the freeze rule, learned habits, fewer turns after vain tries, old files (Dec 29; tag: first look, marks before play; ~/metroid-work/no-freezes, deletions, night/FRESH-28.md)
+Josh's word, Dec 29: the freeze rule goes now, without more games. What changes: an item is what rose for good, or what a boss's death left; nothing asks any more whether the game held still for a moment. A clock is no boss, whatever dreams say.
+
+| lines of Rust (`#[cfg(test)] mod tests` and `core/tests` count as tests) | program | tests |
+|---|---|---|
+| before the deletions, 5fc2e843 | 8,339 | 4,610 |
+| files of formats 22 to 26, and what only they needed | -81 | -86 |
+| learned habits | -64 | -13 |
+| fewer turns after vain tries | -44 | -119 |
+| the freeze rule and what hung on it: unsure items, their holders kept as a second save, items learned at once | -292 | -49 |
+| a clock is no boss (in) | +5 | +12 |
+| now | 7,863 | 4,355 |
+
+Main's last program (8a332508, Dec 27) had 5,252 lines, but no goals: those, one way of dreaming, the diary and films land with this. So main grows by 2,611 lines of program, and shrinks by 476 against what was played these days.
+
+**The freeze rule, from the middle** (goals at work; 200M frames more, one thread, the same dice; with the rule / without):
+
+| start, dice | rooms held better or fuller | things only | new squares of the true map where she lives on | living saves |
+|---|---|---|---|---|
+| 0.6 billion, 5301 | 270 / 252 | 96 / 99 | 20 / 23 | 113,413 / 151,595 |
+| 0.6 billion, 5302 | 247 / 258 | 106 / 104 | 28 / 19 | 122,311 / 145,900 |
+| 4.0 billion, 5301 | 237 / 276 | 73 / 82 | 5 / 4 | 662,251 / 655,520 |
+| 4.0 billion, 5302 | 260 / 264 | 73 / 68 | 3 / 6 | 661,847 / 672,025 |
+| mean ratio, 90% range | 1.04 (0.76-1.41) | 1.01 (0.96-1.07) | 1.06 (0.34-3.28) | 1.13 (0.54-2.33) |
+
+- **By its marks that is "can't say", no pass:** 0.80 lies inside the first range. A third start stopped at 158M of its 200M frames.
+- **From power-on,** rooms by her own count, with / without: 99 / 212 at 1,039M, 121 / 184 at 1,017M, 225 / 210 at 977M. The marks wanted 6 pairs. Three would show games that get stuck early, not a loss of 20%, nor that she is better without; in the first the game with the rule had only 7% of its tries for goals.
+- **Our little game** is beaten by both in 12 of 12, middle time 34M frames with the rule and 32M without. The first form, which wanted an item held in two rooms, beat it in 4 of 12: the boots' holders had nothing over the others in the boots' own room, so none got out. (The form that lost the race of Dec 26 had that condition too.)
+- **What it costs:** 3 to 4 times as many bytes count as items (32 to 75 before, 128 to 199 now), door marks and junk among them, so a goal may ask for a door mark. A new item is learned at the next look at the list, a million frames or more later. One real loss takes a byte off the list for good.
+
+**Fewer turns after vain tries:** in the 48 games 0.92 (0.85-1.01), nearly half of the middle ones without goals at work. With goals at work: 0.95 from the 0.6-billion start (4 games against 4), and four fresh games to 2.4 billion frames, without the rule / with it: 349 / 119 and 300 / 301 true squares; Kraid dead in both games without it and Ridley in one, no boss dead with it. Two seeds; how many tries go to dead saves wasn't counted. Habits: the entry before this one.
+
+**What none of this can show:** harm that builds up over billions of frames, and what the stored starts already owed to the rules they were played with. If she gets worse: the last program with the freeze rule is 91c3ee7d, with the turns rule 8a3eb330, with habits 5174cdff.

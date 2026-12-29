@@ -122,7 +122,13 @@ Each moved code without changing how a run plays or what it keeps. Josh needn't 
   - *Not known:* harm over more than 200M frames; how it is with goals, for 11 of the 24 middle games had no goal tries. FINDINGS "Three deletions in 48 games".
 - **Dec 28, taken out: fewer turns for a save whose last tries all came to nothing** (0337ef72; the last commit with it is 8a3eb330). Such a save is often dead or dying, and now gets as many turns as any other.
   - *What it cost in 48 games:* perhaps a little (0.92, 90% range 0.85 to 1.01; the mark was 0.80).
-  - *Not judged where it was built for:* goals that pull at stuck saves. There goal tries from lost saves had fallen from 22% to 14% by it (FINDINGS "Saves whose buttons do nothing any more get fewer turns"), and nearly half of the middle games had no goal tries. To be tested again with goals at work; it comes back if goals waste many tries on the lost.
+  - *Not judged where it was built for:* goals that pull at stuck saves. There goal tries from lost saves had fallen from 22% to 14% by it (FINDINGS "Saves whose buttons do nothing any more get fewer turns"), and nearly half of the middle games had no goal tries.
+  - *Since then, with goals at work* (Dec 29): 0.95 from one start (4 games against 4); in four fresh games no worse without it: 349 and 300 true squares at 2.4 billion frames against 119 and 301, and only without it were bosses dead by then. Two seeds. How many tries now go to dead saves wasn't counted.
+- **Dec 29, taken out on your word: "what changes while the game holds still for a moment is an item"** (d8fed95c; the last commit with it is 91c3ee7d). An item is now what rose for good. The biggest of the three: 292 lines of program.
+  - *Gone with it:* items in doubt; the second save kept at a place for a door she had opened (a door's mark is an item now, so its holder stays anyway); learning a new item the moment somebody holds it.
+  - *What it cost:* nothing seen, but by the marks "can't say": four games from the middle 1.04 (0.76 to 1.41), three fresh pairs no worse, our little game 12 of 12.
+  - *Known price:* 3 to 4 times as many items on her list, doors and junk among them, so a goal may ask for a door's mark. FINDINGS "Out for good".
+- **Dec 29, taken out: reading files of formats 22 to 26.** This program reads and writes format 28. An older run goes on with the program that wrote it, or after a conversion; the big game's file was converted so.
 
 - **Dec 24, changed how Zelda is played, on your standing yes: a new Zelda run now knows where it is from the game's own bytes**, without being asked. The long test passed all four marks you were shown: 1.4 times the ground, 30-42 dungeon rooms against 7-12, and a ninth of the saves.
   - *What stays:* old Zelda runs go on as they were, also when forked or when a new run takes their saves. Metroid and Mario play as before. `--game-position ""` plays Zelda the old way.
