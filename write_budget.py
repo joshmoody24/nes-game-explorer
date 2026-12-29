@@ -38,7 +38,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 GB = 10**9
-DAILY_GB = {"unit": 50, "joshm-thinkpad": 15, "joshm-framework": 0.5}
+DAILY_GB = {"unit": 60, "joshm-thinkpad": 25, "joshm-framework": 0.5}  # Josh, Dec 28: "okay bumping them a bit"
 SPACE_GB = {"unit": 60, "joshm-thinkpad": 20, "joshm-framework": 5}
 MEMORY_GB = {"unit": 40, "joshm-thinkpad": 20, "joshm-framework": 8}  # tools/capped's limits together, in its G (2**30)
 MEMORY_FOR_TESTS = "EXPLORER_MEMORY_GB"  # set, it takes their place

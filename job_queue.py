@@ -53,6 +53,7 @@ SLACK_SECONDS = 60  # for the checkout before a job's time cap starts, and for e
 RETRY_SECONDS = 60  # after tools/capped refused a job
 ANSWER_SECONDS = 30
 SHORT_MINUTES = 4  # tools/capped's: a longer job says why
+REHEARSED_MINUTES = 10  # a reader that failed at the end cost two 30-minute games on Dec 26
 FILES_BYTES = 10e6  # --files is for scripts; data stays where it is (--needs-data)
 ONE_AT_A_TIME = ("flock", CODE / ".git")  # git refuses one of two fetches that meet
 OPEN = ("waiting", "running", "cancelling")
@@ -322,6 +323,12 @@ def serve():
 
 # What people call.
 
+def went_well(job_id, who):
+    row = job_id and database().execute("SELECT job FROM jobs WHERE id = ?", [job_id]).fetchone()
+    job = row and json.loads(row[0])
+    return bool(job and job["who"] == who and job.get("status") == 0)
+
+
 def add(words):
     parser = argparse.ArgumentParser(prog="job add", epilog="then -- and the command")
     option = parser.add_argument
@@ -331,6 +338,8 @@ def add(words):
     option("--minutes", type=int, required=True, help="tools/capped ends it then")
     option("--commit", required=True, help="its hash: a branch's name moves")
     option("--why", default="", help=f"needed over {SHORT_MINUTES} minutes: why no short probe answers it")
+    option("--rehearsal", type=int, help=f"needed over {REHEARSED_MINUTES} minutes: your short job, ended well, that ran the same script to its last line, reading of the result included")
+    option("--look", default="", help=f"needed over {REHEARSED_MINUTES} minutes: what you look at early on (at a tenth of the time), and what you would stop it for")
     option("--write-gb", type=float, default=write_budget.JOB_GB)
     option("--quiet", action="store_true", help="for timing: real cores of its own")
     option("--first", action="store_true", help="before all that wait: for the gate and Josh's long runs")
@@ -350,6 +359,8 @@ def add(words):
     refusals = [
         (not commit or not git("branch", "-r", "--contains", commit), f"{job['commit']} is no commit on GitHub: push it, and give its hash"),
         (job["minutes"] > SHORT_MINUTES and not job["why"], f"over {SHORT_MINUTES} minutes it needs --why"),
+        (job["minutes"] > REHEARSED_MINUTES and not went_well(job["rehearsal"], job["who"]), f"over {REHEARSED_MINUTES} minutes it needs --rehearsal ID: a short job of yours that ran the same script to its end"),
+        (job["minutes"] > REHEARSED_MINUTES and not job["look"], f"over {REHEARSED_MINUTES} minutes it needs --look: what you check at a tenth of the time, and what would make you stop it"),
         (min(job["cores"], job["minutes"]) < 1, "it needs at least one core and one minute"),
         (not re.fullmatch(r"\d+(\.\d+)?[MG]", job["memory"]), f"--memory {job['memory']} is no size like 500M or 3G"),
         (not job["command"], "no command after --"),
