@@ -7,7 +7,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use serde::{Deserialize, Serialize};
 
 use crate::archive::{Archive, Entrance, Save};
-use crate::counts::{learned, Held, Hoard, Tally};
+use crate::counts::{learned, Held, Hoard, Memories, Tally};
 use crate::dreams::{pushed, Pushed, Dream, Known};
 use crate::fights::{fought, AllCosts, Fought};
 use crate::goals::{self, Asks};
@@ -19,12 +19,6 @@ use crate::supplies::Evidence;
 
 const LEARN_EVERY: u64 = 1_000_000; // frames between looks at what is worth holding, at least
 const LEARN_FRAMES_A_PLACE: u64 = 250; // each costs a read of every save, so the wait grows with them
-
-/// The memory of a save and of the one it came from.
-pub struct Memories {
-    pub before: Vec<u8>,
-    pub now: Vec<u8>,
-}
 
 /// What another run had learnt of the game, for one that begins from its saves.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -60,6 +54,7 @@ pub struct Tried {
     pub began: Held,
     /// Of each number of the room where it began, by its place in the hoard: what it held when that was last further on than ever before
     pub landed: BTreeMap<usize, Held>,
+    pub memories: Memories,
 }
 
 /// Where a dream begins.
@@ -157,6 +152,7 @@ impl World {
         self.frames += tried.frames;
         self.tries += 1;
         self.tries_for_goals += u64::from(tried.for_a_goal);
+        self.tally.count(&tried.memories.before, &tried.memories.after, tried.memories.room);
         let came: Vec<u32> = tried.came.iter().map(|&room| {
             let next = self.rooms.len() as u32;
             *self.rooms.entry(room).or_insert(next)
@@ -229,22 +225,15 @@ impl World {
     }
 
     /// A save that a try from another came to, by these presses. Who got lost is none.
-    pub fn found(&mut self, from: &Save, presses: Vec<u8>, mut save: Save, Memories { before, now }: &Memories) -> Option<Id> {
-        self.firsts.see(now, self.frames);
+    pub fn found(&mut self, from: &Save, presses: Vec<u8>, mut save: Save, memory: &[u8]) -> Option<Id> {
+        self.firsts.see(memory, self.frames);
         if save.place == Place::Lost {
-            self.tally.count(before, now, None);
             return None;
         }
         let (place, parent) = (save.place, save.parent);
         let id = self.lines.go_on(parent, presses);
         save.came_in = if from.place.room() == place.room() { from.came_in.clone() } else { Some(Entrance { by: id, position: from.position, state: from.state.clone() }) };
-        if !self.keep(id, save, now) {
-            return None;
-        }
-        if let Some(room) = place.room() {
-            self.tally.count(before, now, Some(room));
-        }
-        Some(id)
+        self.keep(id, save, memory).then_some(id)
     }
 
     /// Whether it is kept.
@@ -353,17 +342,12 @@ mod tests {
         assert_eq!([(0, 2), (0, 4), (0, 6), (0, 8), (1, 255)].map(|(byte, mask)| firsts.of(byte, mask)), [Some(6), Some(7), Some(6), None, Some(5)]);
     }
 
-    /// A save of a world of 4 bytes, the second of which its try took from before to now.
-    fn saved(world: &mut World, length: u64, place: Place, [before, now]: [u8; 2]) {
-        find(world, length, Id(1), place, [vec![0, before, 0, 0], vec![0, now, 0, 0]]);
-    }
-
-    fn find(world: &mut World, length: u64, parent: Id, place: Place, [before, now]: [Vec<u8>; 2]) {
+    fn find(world: &mut World, length: u64, parent: Id, place: Place, now: Vec<u8>) {
         let save = Save {
             place, visit: Visit { held: world.archive.hoard.held(&now), length }, parent, position: [0, 0], look: Some(0), at: 0, tries: 0, ground: Id(0),
             before: None, came_in: None, state: Packed::default(),
         };
-        world.found(&save.clone(), Vec::new(), save, &Memories { before, now });
+        world.found(&save.clone(), Vec::new(), save, &now);
     }
 
     fn cell(at: u64) -> Place {
@@ -376,7 +360,7 @@ mod tests {
         let learns = |world: &mut World, wait| { (world.learned_at, world.frames) = (3 * LEARN_EVERY, 3 * LEARN_EVERY + wait); world.learns_next() };
         assert!(!learns(&mut world, LEARN_EVERY) && learns(&mut world, LEARN_EVERY + 1));
         let places = LEARN_EVERY / LEARN_FRAMES_A_PLACE + 1;
-        (1..=places).for_each(|at| saved(&mut world, at, cell(at), [0, 0]));
+        (1..=places).for_each(|at| find(&mut world, at, Id(1), cell(at), vec![0; 4]));
         assert!(!learns(&mut world, places * LEARN_FRAMES_A_PLACE) && learns(&mut world, places * LEARN_FRAMES_A_PLACE + 1));
     }
 
@@ -392,7 +376,7 @@ mod tests {
         world.begin(Vec::new(), save(0, cell(0), vec![0, 0]), &[0; 4]);
         for (parent, place, held) in [(1, next_door(0), vec![0, 0]), (2, next_door(1), vec![0, 0]), (2, Place::Beaten, vec![1, 0]), (3, Place::Beaten, vec![0, 1])] {
             let from = world.archive.find(Id(parent)).unwrap().clone();
-            world.found(&from, vec![1], save(parent, place, held), &Memories { before: vec![0; 4], now: vec![0; 4] });
+            world.found(&from, vec![1], save(parent, place, held), &[0; 4]);
         }
         assert!(world.beaten == Some(Id(4)) && world.archive.find(Id(4)).is_some());
         let without = |untrue: &[u64]| {
@@ -433,15 +417,14 @@ mod tests {
     }
 
     #[test]
-    fn what_a_game_over_undoes_is_no_item() {
+    fn what_a_try_won_is_an_item_though_no_save_of_it_is_kept_and_what_a_game_over_undoes_is_none() {
         let mut world = World::new(vec![0; 4], &[], 1000);
-        (1..200).for_each(|id| saved(&mut world, id, cell(id), [0, 0]));
-        saved(&mut world, 200, cell(200), [0, 1]);
-        saved(&mut world, 201, Place::Scroll { room: [1, 0], cell: [0, 0], pushed: None }, [1, 1]);
-        let items = |world: &World| world.worth_holding(&world.evidence).items().count();
-        assert_eq!((world.archive.len(), items(&world)), (201, 8));
-        saved(&mut world, 202, Place::Lost, [1, 0]);
-        assert_eq!((world.archive.len(), items(&world)), (201, 0), "who is lost isn't kept");
+        let mut items = |[before, after]: [u8; 2], room| {
+            world.tried(Tried { memories: Memories { before: vec![0, before, 0, 0], after: vec![0, after, 0, 0], room }, ..Tried::default() });
+            world.worth_holding(&world.evidence).items().count()
+        };
+        (1..200).for_each(|_| assert_eq!(items([0, 0], Some([0, 0])), 0));
+        assert_eq!([items([0, 1], Some([0, 0])), items([1, 0], None)], [8, 0]);
     }
 
     #[test]
@@ -526,7 +509,7 @@ mod tests {
         world.dreamt(vec![asked(2, 2)]);
         assert_eq!(world.pushed.len(), 1);
         for (id, left) in [(1, 90), (2, 50), (3, 60)] {
-            find(&mut world, id, Id(id - 1), Place::Scroll { room: [0, 0], cell: [id as i64, 0], pushed: Some((number, left)) }, [vec![0; 4], vec![0, 0, left, 0]]);
+            find(&mut world, id, Id(id - 1), Place::Scroll { room: [0, 0], cell: [id as i64, 0], pushed: Some((number, left)) }, vec![0, 0, left, 0]);
         }
         let split = |world: &World| world.archive.split_by_numbers();
         assert_eq!(split(&world), 3);

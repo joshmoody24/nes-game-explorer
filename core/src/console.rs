@@ -318,11 +318,11 @@ impl Console {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::dice::Dice;
 
-    fn tiny() -> (std::path::PathBuf, Console) {
+    pub fn tiny() -> (std::path::PathBuf, Console) {
         let [core, rom] = ["QUICKNES_CORE", "TINY_ROM"].map(|name| std::path::PathBuf::from(std::env::var_os(name).expect("run in the flake's shell")));
         let console = Console::open(&core, &rom, None).unwrap();
         (rom, console)
