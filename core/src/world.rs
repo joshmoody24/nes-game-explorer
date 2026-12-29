@@ -163,7 +163,7 @@ impl World {
             let hoard = &self.archive.hoard;
             let held = goals::holding(&self.roads.things, hoard, &tried.held);
             let fought = fought(&self.pushed, hoard, tried.came[0], &tried.held, &tried.landed);
-            fought.iter().for_each(|step| self.costs.entry((tried.came[0], step.number)).or_default().tried(hoard, &tried.held, &tried.landed, step));
+            fought.iter().for_each(|step| self.costs.entry((tried.came[0], step.number)).or_default().tried(hoard, &tried, step));
             let won = hoard.0.iter().zip(tried.held.iter().zip(&tried.most)).flat_map(|(entry, (held, most))| goals::won(entry, *held, *most, &self.roads.things));
             let won = won.filter(|to| !fought.iter().any(|step| step.wins.contains(to))).chain(fought.iter().flat_map(Fought::won)).collect::<Vec<_>>();
             let stand = Stand { room: from, spot: tried.spot.unwrap_or_default(), before: tried.before.and_then(|room| self.rooms.get(&room).copied()) };

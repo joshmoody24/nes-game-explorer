@@ -2,7 +2,7 @@
 //! step cost in play tells whether she lasts to the last of them, and which supply gives out first.
 #![forbid(unsafe_code)]
 use std::cmp::Reverse;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -12,7 +12,7 @@ use crate::goals::surely;
 use crate::lend::{self, Thing};
 use crate::place::Point;
 use crate::roads::To;
-use crate::world::World;
+use crate::world::{Tried, World};
 
 /// What the steps of a number took so far, in play.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -22,18 +22,29 @@ pub struct Costs {
     steps: u64,
     /// Of each supply, by its byte: gone by the time they were made, less what came back meanwhile
     spent: BTreeMap<u32, i64>,
+    /// And those of which a try that made some never held any: they give out for nobody
+    needless: BTreeSet<u32>,
 }
 
 /// By the room and the number's byte
 pub type AllCosts = BTreeMap<(Point, u32), Costs>;
 
 impl Costs {
-    pub fn tried(&mut self, hoard: &Hoard, before: &[u8], landed: &[u8], step: &Fought) {
+    pub fn tried(&mut self, hoard: &Hoard, Tried { held, most, landed, .. }: &Tried, step: &Fought) {
         self.whole = self.whole.max(step.to_go);
         self.steps += u64::from(step.made);
         for k in hoard.of(Kind::Proven).filter(|_| step.made > 0) {
-            *self.spent.entry(hoard.0[k].byte).or_default() += i64::from(before[k]) - i64::from(landed[k]);
+            let byte = hoard.0[k].byte;
+            *self.spent.entry(byte).or_default() += i64::from(held[k]) - i64::from(landed[k]);
+            if most[k] == 0 {
+                self.needless.insert(byte);
+            }
         }
+    }
+
+    fn of_a_step(&self, supply: u32) -> f64 {
+        let spent = self.spent.get(&supply).filter(|_| !self.needless.contains(&supply)).map_or(0, |spent| *spent.max(&0));
+        spent as f64 / self.steps.max(1) as f64
     }
 }
 
@@ -87,8 +98,12 @@ pub fn line(one: &Pushed) -> Option<(Entry, u8)> {
 /// doesn't tell of it: so here enough of them do, and not all.
 pub fn won_next_door<'a>(world: &'a World, rooms: impl Fn(Point) -> bool, took: &[Vec<Thing>]) -> BTreeMap<Thing, &'a Pushed> {
     let times = |thing: &Thing| took.iter().filter(|took| took.contains(thing)).count();
-    let most = |one: &Pushed| one.leaves.iter().flat_map(lend::things).max_by_key(|thing| (times(thing), Reverse(*thing))).filter(|thing| surely(times(thing)) >= 1.0);
-    world.pushed.iter().rev().filter(|one| rooms(one.room) && one.at.is_some()).filter_map(|one| Some((most(one)?, one))).collect()
+    let numbers: Vec<&Pushed> = world.pushed.iter().rev().filter(|one| rooms(one.room) && one.at.is_some()).collect();
+    let leaves = |one: &Pushed, thing: &Thing| one.leaves.iter().flat_map(lend::things).any(|left| left == *thing);
+    // What two of them leave doesn't tell which it was.
+    let its_own = |one: &Pushed, thing: &Thing| numbers.iter().filter(|other| leaves(other, thing)).all(|other| other.number == one.number);
+    let most = |one: &Pushed| one.leaves.iter().flat_map(lend::things).filter(|thing| its_own(one, thing)).max_by_key(|thing| (times(thing), Reverse(*thing))).filter(|thing| surely(times(thing)) >= 1.0);
+    numbers.iter().filter_map(|one| Some((most(one)?, *one))).collect()
 }
 
 /// To win these things.
@@ -119,7 +134,7 @@ impl Fight {
 /// is a guess, and no more than the most that anybody holds: who has that can but try.
 pub fn gives_out(fights: &[(&Fight, u8)], hoard: &Hoard, held: &[u8], most: &[u8]) -> Option<Thing> {
     let lasts_for = |k: usize| {
-        let cost = |(fight, steps): &(&Fight, u8)| f64::from(*steps) * fight.costs.spent.get(&hoard.0[k].byte).map_or(0.0, |spent| (*spent as f64 / fight.costs.steps.max(1) as f64).max(0.0));
+        let cost = |(fight, steps): &(&Fight, u8)| f64::from(*steps) * fight.costs.of_a_step(hoard.0[k].byte);
         let needs = fights.iter().map(cost).sum::<f64>();
         let enough = (needs.ceil().min(128.0) as u8).next_power_of_two().min(most[k]);
         (f64::from(held[k]) < needs && held[k] < enough).then(|| (f64::from(held[k]) / needs, Thing { byte: hoard.0[k].byte as usize, bits: 255, least: enough }))
