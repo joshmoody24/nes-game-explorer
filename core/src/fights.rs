@@ -2,7 +2,7 @@
 //! step cost in play tells whether she lasts to the last of them, and which supply gives out first.
 #![forbid(unsafe_code)]
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
@@ -20,11 +20,15 @@ pub struct Costs {
     /// The most that were still to go when a try began in its room
     whole: u8,
     steps: u64,
+    begun: Begun,
     /// Of each supply, by its byte: gone by the time they were made, less what came back meanwhile
     spent: BTreeMap<u32, i64>,
-    /// And those of which a try that made some never held any: they give out for nobody
-    needless: BTreeSet<u32>,
+    /// And the tries that never held any of it
+    without: BTreeMap<u32, Begun>,
 }
+
+/// Tries, and how many of them made a step
+type Begun = [u64; 2];
 
 /// By the room and the number's byte
 pub type AllCosts = BTreeMap<(Point, u32), Costs>;
@@ -33,17 +37,27 @@ impl Costs {
     pub fn tried(&mut self, hoard: &Hoard, Tried { held, most, landed, .. }: &Tried, step: &Fought) {
         self.whole = self.whole.max(step.to_go);
         self.steps += u64::from(step.made);
-        for k in hoard.of(Kind::Proven).filter(|_| step.made > 0) {
+        let count = |[tries, made]: &mut Begun| (*tries, *made) = (*tries + 1, *made + u64::from(step.made > 0));
+        count(&mut self.begun);
+        for k in hoard.of(Kind::Proven) {
             let byte = hoard.0[k].byte;
-            *self.spent.entry(byte).or_default() += i64::from(held[k]) - i64::from(landed[k]);
             if most[k] == 0 {
-                self.needless.insert(byte);
+                count(self.without.entry(byte).or_default());
+            }
+            if step.made > 0 {
+                *self.spent.entry(byte).or_default() += i64::from(held[k]) - i64::from(landed[k]);
             }
         }
     }
 
+    /// Whether who has none of it makes steps at least half as often as who has some: then it gives out for nobody. By rates, for in a long game some make one by luck,
+    /// as with the last shot in the air.
+    fn is_needless(&self, supply: u32) -> bool {
+        self.without.get(&supply).is_some_and(|[tries, made]| *made > 0 && 2 * made * (self.begun[0] - tries) >= (self.begun[1] - made) * tries)
+    }
+
     fn of_a_step(&self, supply: u32) -> f64 {
-        let spent = if self.needless.contains(&supply) { 0 } else { self.spent.get(&supply).copied().unwrap_or(0).max(0) };
+        let spent = if self.is_needless(supply) { 0 } else { self.spent.get(&supply).copied().unwrap_or(0).max(0) };
         spent as f64 / self.steps.max(1) as f64
     }
 }

@@ -587,6 +587,8 @@ mod tests {
         assert_eq!(short(&world), BTreeMap::from([(1, Some(Thing { byte: 2, bits: 255, least: 32 })), (2, None), (3, None)]), "a step costs two: nine take 18, one takes 2");
         fought(&mut world, [0; 6], [0, 0, 0, 0, 0, 1]);
         assert_eq!(short(&world), BTreeMap::from([(1, None), (2, None), (3, None)]), "a step was made without any of it");
+        (0..9).for_each(|_| fought(&mut world, [0; 6], [0; 6]));
+        assert_eq!(short(&world).into_values().flatten().count(), 1, "that was luck: hardly any without it make one");
     }
 
     #[test]
@@ -602,6 +604,19 @@ mod tests {
         assert_eq!(takes(&world), won, "his came with it");
         world.pushed[3].leaves.push((3, 4, 4));
         assert!(to_tell(&world, &Hoard::default()).is_empty(), "either may have left it");
+    }
+
+    #[test]
+    fn where_it_was_not_won_nobody_could_come_and_that_tells_nothing_of_the_way_on() {
+        let mut world = world_with_a_fight(&[]);
+        (world.frames, world.tries) = (10_000, 100);
+        let asked = |marks: Vec<(usize, u8, u8)>| Dream { room: STATUES, tries: Some(30), found: vec![Found { number: Move { byte: 4, rises: true }, marks, wins: 1, tries: 1, at: Some(9) }], ..Dream::default() };
+        let price = |world: &World| doors(world, BEHIND, &behind(world))[0].price;
+        let at_first = price(&world);
+        world.dreams.push(asked(Vec::new()));
+        assert_eq!(price(&world), at_first);
+        world.dreams.push(asked(vec![(3, 4, 4)]));
+        assert!(price(&world) > at_first, "it was won and nobody came");
     }
 
     #[test]

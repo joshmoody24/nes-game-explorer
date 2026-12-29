@@ -744,6 +744,15 @@ mod tests {
     }
 
     #[test]
+    fn a_number_wins_at_the_middle_of_where_dreams_saw_it_win() {
+        let at = |at| Dream { found: vec![Found { number: NUMBER, marks: vec![KRAID], wins: 7, tries: 40, at }], ..dream(HERE, NUMBER, KRAID) };
+        let of = |ats: &[Option<u8>]| pushed(&ats.iter().map(|&one| at(one)).collect::<Vec<_>>())[0].at;
+        assert_eq!([of(&[None]), of(&[None, Some(8)]), of(&[Some(200), Some(8), Some(9)])], [None, Some(8), Some(9)]);
+        let beside = Dream { room: BESIDE, ..at(Some(1)) };
+        assert_eq!(pushed(&[at(Some(8)), beside.clone(), beside])[0].at, Some(8), "in another room it wins something else");
+    }
+
+    #[test]
     fn a_count_that_each_win_raises_is_no_sign_of_one_unless_there_is_nothing_else() {
         const ROOM_FOR_MISSILES: usize = 8;
         let won = |marks: &[Mark]| Dream { found: vec![Found { number: NUMBER, marks: marks.to_vec(), wins: 7, tries: 40, at: None }], ..dream(HERE, NUMBER, KRAID) };
