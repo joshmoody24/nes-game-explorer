@@ -316,6 +316,11 @@ struct Search<'a> {
 type Known = FxHashMap<(Vec<Thing>, Holding), Arc<Far>>;
 
 impl Search<'_> {
+    /// What is still to come for everybody once somebody stands next door
+    fn common(&self) -> u64 {
+        self.doors.iter().filter_map(|door| door.in_dreams).min().unwrap_or(0)
+    }
+
     /// How much of it would do, and as how much of it that is priced. Of an amount that nobody has as the most that anybody does: that nobody failed with more says nothing
     /// for it.
     fn enough(&self, thing: &Thing) -> [u8; 2] {
@@ -348,9 +353,9 @@ impl Search<'_> {
                 where_won(self.world, thing).into_iter().map(|room| LastStep { upto, ..LastStep::to(room, Some(To::Won(win.0, win.1))) }).collect()
             };
             last.into_iter().filter_map(move |last| {
-                // Who has an item may find a way out of where nobody left with it
+                // Who has an item may find a way out of where nobody left with it: how long, nobody knows
                 let on = on.get(&last.room).map(|step| step.price(step.last.lacks(&then)));
-                Some(LastStep { then: on.or((!thing.is_amount()).then_some(0))?, ..last })
+                Some(LastStep { then: on.or((!thing.is_amount()).then_some(self.common()))?, ..last })
             })
         }).collect()
     }
@@ -400,7 +405,7 @@ fn who_goes(world: &World, end: Point, dreamt: Dreamt, asks: Asks, ways: &mut Wa
     let doors = doors(world, end, &dreamt);
     let search = Search { world, doors: through(&doors), asks: &asks, amounts: &dreamt.amounts() };
     let mut toward = Toward::new(end, asks.clone(), dreamt.from);
-    toward.common = doors.iter().filter_map(|door| door.price).min().unwrap_or(0);
+    toward.common = search.common();
     let mut all: Vec<_> = alike(world, &asks).into_iter().collect();
     let most = |alike: &Alike| alike.keys().map(|have| have.iter().map(|&much| u32::from(much)).sum::<u32>()).max();
     all.sort_by_cached_key(|(_, alike)| Reverse(most(alike)));
@@ -497,6 +502,9 @@ mod tests {
         }
         world
     }
+
+    /// What it costs to come BEHIND from the statues, by these dreams: who wins something has that before her too
+    const TO_COME: u64 = 1400;
 
     fn dream(world: &mut World, took: &[Thing], times: usize) {
         for _ in 0..times {
@@ -862,8 +870,8 @@ mod tests {
         let search = Search { world: &world, doors, asks: &Asks { most: BTreeMap::from([(2, 255)]), ..Asks::default() }, amounts: &[] };
         let mut ways = Ways::new(&world.roads, BTreeSet::new(), &Passages::new());
         let mut steps = |lacks: &[Thing]| search.winning(&mut ways, &mut Known::default(), lacks, &[], &nothing()).into_iter().map(|step| (step.room, step.to, step.upto, step.then)).collect::<Vec<_>>();
-        let (his, hers) = ([(1, Some(To::Won(0, 1)), 1, 6), (2, Some(To::Won(0, 1)), 1, 0)], (3, Some(To::Won(1, 2)), 1, 0));
-        assert_eq!([steps(&[HIS]), steps(&[HERS]), steps(&[HIS, HERS])], [his.to_vec(), vec![hers], vec![his[0], his[1], hers]], "his was won once by a try from the statues");
+        let (his, hers) = ([(1, Some(To::Won(0, 1)), 1, 6), (2, Some(To::Won(0, 1)), 1, 5)], (3, Some(To::Won(1, 2)), 1, 5));
+        assert_eq!([steps(&[HIS]), steps(&[HERS]), steps(&[HIS, HERS])], [his.to_vec(), vec![hers], vec![his[0], his[1], hers]], "his was won once by a try from the statues, nobody left hers");
         assert_eq!(steps(&[amount]), [(0, Some(To::Won(2, 255)), 4, 7)], "from his room nobody knows a way on");
     }
 
@@ -1008,12 +1016,12 @@ mod tests {
         let mut world = world(&[[1, 0, 1], [1, 0, 9], [0, 2, 0]]);
         dream(&mut world, &[HIS, HERS, Thing { byte: 2, bits: 255, least: 1 }], 3);
         let far = |world: &World| goers_alone(world)[1].values().copied().collect::<Vec<_>>();
-        assert_eq!(far(&world), [2, 2, 2], "one passage and one try to win");
+        assert_eq!(far(&world), [TO_COME + 2; 3], "one passage and one try to win");
         for _ in 0..99 {
             let vain = Tried { held: world.archive.hoard.held(&[1, 0, 1]), came: vec![START], ..Tried::default() };
             world.tried(vain);
         }
-        assert_eq!(far(&world), [101, 101, 52], "the third holds no kill of theirs: the one like her came through");
+        assert_eq!(far(&world), [101, 101, 52].map(|tries| TO_COME + tries), "the third holds no kill of theirs: the one like her came through");
     }
 
     #[test]
@@ -1023,7 +1031,7 @@ mod tests {
         let mut tries = |times, memory: &[u8], most: &[u8]| for _ in 0..times {
             let [held, most] = [memory, most].map(|bytes| world.archive.hoard.held(bytes));
             world.tried(Tried { began: held.clone(), held, came: vec![HER_ROOM], most, ..Tried::default() });
-            assert_eq!(goers(&world)[1], BTreeMap::from([(1, 2)]), "a passage and a try to win");
+            assert_eq!(goers(&world)[1], BTreeMap::from([(1, TO_COME + 2)]), "a passage and a try to win");
         };
         tries(5, &[1, 0, 0], &[1, 2, 0]);
         tries(100, &[1, 2, 0], &[1, 2, 0]);
@@ -1038,7 +1046,7 @@ mod tests {
         world.tried(Tried { held: vec![0, 0], began: vec![0, 0], came: vec![HER_ROOM], most: vec![0, 6], ..Tried::default() });
         assert_eq!([(0, 1), (1, 2)].map(|(byte, bits)| world.roads.won_from(To::Won(byte, bits)).collect::<Vec<_>>()), [vec![], vec![3]]);
         (0..1000).for_each(|_| world.roads.tried(3, &Holding::new([((0, 1), 1), ((0, 128), 0), ((1, 2), 2), ((2, 255), 0)])));
-        assert_eq!(goers(&world)[1], BTreeMap::from([(1, 2)]));
+        assert_eq!(goers(&world)[1], BTreeMap::from([(1, TO_COME + 2)]));
     }
 
     #[test]
@@ -1060,13 +1068,13 @@ mod tests {
                 world.tried(Tried { held: world.archive.hoard.held(&memory), came, ..Tried::default() });
             }
         }
-        assert_eq!(goers_alone(&world)[1], BTreeMap::from([(1, 3), (2, 3)]), "no dream took it anywhere");
+        assert_eq!(goers_alone(&world)[1], BTreeMap::from([1, 2].map(|id| (id, TO_COME + 3))), "no dream took it anywhere");
         let dream_more = |world: &mut World, times| {
             world.dreams.extend(vec![came(STATUES, HER_ROOM, &[Thing { byte: 0, bits: 128, least: 128 }]); times]);
             goers_alone(world)[1].clone()
         };
-        assert_eq!(dream_more(&mut world, 2), BTreeMap::from([(1, 3), (2, 3)]), "two may be wrong");
-        assert_eq!(dream_more(&mut world, 1), BTreeMap::from([(1, 18), (2, 3)]));
+        assert_eq!(dream_more(&mut world, 2), BTreeMap::from([1, 2].map(|id| (id, TO_COME + 3))), "two may be wrong");
+        assert_eq!(dream_more(&mut world, 1), BTreeMap::from([(1, TO_COME + 18), (2, TO_COME + 3)]));
     }
 
     #[test]
