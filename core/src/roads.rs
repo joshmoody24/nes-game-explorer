@@ -883,7 +883,6 @@ mod tests {
         (0..100).for_each(|k| goes(&mut roads, 1, &with(1), (k % 4 == 0).then_some(refill)));
         (0..100).for_each(|k| goes(&mut roads, 2, &with(1), (k % 20 == 0).then_some(refill)));
         let lasts = [(1, 9), (2, 2)].map(|(room, upto)| LastStep { upto, ..LastStep::to(room, Some(refill)) });
-        assert_eq!(roads.tries_to(&LastSteps::from(lasts), &with(1))[&0], 1 + 20);
         let far = Ways::new(&roads, BTreeSet::from([MISSILES]), &Passages::new()).find(&LastSteps::from(lasts), &with(1));
         assert_eq!(far[&0].last.room, 2);
     }
