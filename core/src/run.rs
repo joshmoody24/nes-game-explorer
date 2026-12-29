@@ -23,9 +23,10 @@ use crate::goals::{self, Aim};
 use crate::file::{self, Began, Stored};
 use crate::game::enter;
 use crate::lines::Id;
+use crate::listening::settled;
 use crate::packed::{Packed, Packer};
 use crate::place::{sprite_look, Place, Point};
-use crate::play::{explore, Find, Learned, Rules, Segment, Start, FRAMES_PER_STEP};
+use crate::play::{explore, Find, Learned, Rules, Segment, Start};
 use crate::pool::{Game, Player, Pool};
 use crate::starts;
 use crate::supplies;
@@ -414,9 +415,7 @@ fn learn(pool: &Pool, rules: &Arc<Rules>, run: &Arc<RwLock<Run>>, dice: &mut Dic
 fn lasting(console: &mut Console, rules: &Rules, hoard: &Hoard, state: &[u8]) -> Result<Held> {
     let mut held = hoard.held(&console.whole_memory(state));
     if hoard.of(Kind::Proven).next().is_some() {
-        console.load(state)?;
-        console.hold(0, rules.patience.settle_steps * FRAMES_PER_STEP);
-        let settled = hoard.held(&console.whole_memory(&console.now()?));
+        let settled = settled(console, &rules.patience, state, hoard)?;
         hoard.of(Kind::Proven).for_each(|k| held[k] = held[k].min(settled[k]));
     }
     Ok(held)
