@@ -408,9 +408,7 @@ fn held_anew(pool: &Pool, rules: &Arc<Rules>, run: &RwLock<Run>, old: &Hoard, ho
         let archive = &run.read().expect("a thread died").world.archive;
         archive.compared().into_iter().map(|(id, visit)| (archive.find(id).map(|save| save.state.clone()), visit.held.clone())).collect()
     };
-    let known: Vec<Option<usize>> = hoard.0.iter().map(|entry| {
-        old.position(entry.byte, entry.mask).filter(|&k| old.0[k].kind == entry.kind || !matches!(entry.kind, Kind::Proven | Kind::Down) && old.0[k].kind != Kind::Down)
-    }).collect();
+    let known: Vec<Option<usize>> = hoard.0.iter().map(|entry| old.told_by(entry)).collect();
     let (hoard, rules) = (hoard.clone(), rules.clone());
     let only_now_proven = known.iter().zip(&hoard.0).any(|(known, entry)| known.is_none() && entry.kind == Kind::Proven);
     let all_known = known.iter().all(Option::is_some);

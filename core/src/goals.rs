@@ -242,7 +242,7 @@ pub fn to_tell(world: &World, hoard: &Hoard) -> Vec<Entry> {
     let of_dreams = ends_of(&world.dreams).into_iter().filter(|(room, dreamt)| !world.rooms.contains_key(room) && dreamt.is_sure());
     let fights = of_dreams.flat_map(|(_, dreamt)| dreamt.won_next_door(world));
     let entries = fights.filter_map(|(thing, one)| Some([line(one)?.0, Entry { byte: thing.byte as u32, mask: thing.bits, kind: Kind::Up }])).flatten();
-    let is_new = |entry: &Entry| hoard.0.iter().all(|its| its.byte != entry.byte || its.mask & entry.mask == 0);
+    let is_new = |entry: &Entry| entry.is_number() || hoard.0.iter().all(|its| its.byte != entry.byte || its.mask & entry.mask == 0);
     entries.filter(is_new).collect::<BTreeSet<_>>().into_iter().collect()
 }
 
@@ -590,6 +590,23 @@ mod tests {
         assert_eq!(a_step, 20 / 4, "four in twenty tries");
         assert_eq!(fetching[&2] - going_on[&3], 3 * a_step);
         assert!(fetching[&4] > fetching[&1], "in another room the byte tells of anything");
+    }
+
+    #[test]
+    fn a_number_that_is_listed_as_a_supply_in_the_midst_of_a_fight_keeps_its_line_and_its_next_step_counts() {
+        let number = Entry { byte: 4, mask: 255, kind: Kind::Up };
+        let mut world = world_with_a_fight(&[([0; 3], STATUES, 0, 4)]);
+        fought(&mut world, [0, 0, 0, 0, 0, 4], [0, 0, 0, 0, 0, 5]);
+        let own = world.archive.hoard.0[..4].iter().copied();
+        let mut list = Hoard(own.chain([Entry { kind: Kind::Supply, ..number }]).collect());
+        list.0.extend(to_tell(&world, &list));
+        let [five, six] = [5, 6].map(|steps| list.held(&[0, 0, 0, 0, steps]));
+        let k = list.0.iter().position(|entry| *entry == number).expect("it keeps its line");
+        world.archive.hoard = list.clone();
+        world.tried(Tried { held: five.clone(), began: five, most: six.clone(), landed: BTreeMap::from([(k, six)]), came: vec![STATUES], ..Tried::default() });
+        assert_eq!(world.costs[&(STATUES, number)].supplies[&2].tries[0], [2, 2], "two tries, each made a step");
+        world.pushed.last_mut().expect("it was pushed").number.rises = false;
+        assert!(to_tell(&world, &list).contains(&Entry { kind: Kind::Down, ..number }), "so does one that falls");
     }
 
     /// The hit that wins may set the count of hits back.

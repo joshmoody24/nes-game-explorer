@@ -15413,3 +15413,8 @@ Since 00:50. By reading; nothing run anew. The last audit's main points were act
 - So more askings would name the next goal: about 200, of which it now gets one a round. That is a job of its own.
 
 **Not covered.** Vain tries that count against one save's spot are multiplied by all steps still to go, so of two saves on different spots the one a step further can still be the dearer one. How long a fight is, for who hasn't begun, is what was typical, so she can look a bit nearer than she is.
+
+## A number that is worn down lost its line once it was listed as a supply too (Dec 29; branch moved-keeps-its-line; tag: first look, the cause read from one file, the mend not played yet; ~/metroid-work/one-draw-2/MARKS.md)
+A big game stood at a fourth barrier it had hit 554 times in 44,279 watched tries. The barrier's number (byte 1907) had been learnt as a supply, and an entry of the same byte kept the number's own line off the list: from then on no hit was noted, and the barrier was priced as one leap (816 tries at 130M frames, 44,600 to 89,000 at 135M). Now the line stands beside the other entry, and each is carried from list to list by its own (`Hoard::told_by`). Without the mend the test in goals.rs fails.
+Open, both only where a byte is a PROVEN supply and a number at once (not looked for in a game file): what is held of it is the larger bits of both readings together, and such a falling number may be fetched as a supply before its fight.
+Counted: `s/steps.sh bff5f737 <new-7002.run> -1,-3` of that folder (job 5850): the tries and hits noted for room [0,-3] in the file, and the prices its tries were begun at.
