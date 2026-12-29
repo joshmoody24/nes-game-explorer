@@ -117,6 +117,14 @@ Each moved code without changing how a run plays or what it keeps. Josh needn't 
 
 ## Not yet acknowledged
 
+- **Dec 29, on main now: its program grows by 2,611 lines, as goals come in, and is 476 lines smaller than what was played lately.** You haven't seen goals on main yet. What comes in, all of it played on branches since Dec 26:
+  - *Goals* (`--goals`, off without it): up to half of the tries go toward a room that dreams came to and nobody stood in, and first for what that takes. `goals.rs`, `choice.rs`, `front.rs`, and `roads.rs` for what a way costs.
+  - *One way of dreaming* (`dreams.rs`, `lend.rs`): a copy holds everything any save holds, and whatever happens is asked further. The two askers, for bosses and for rooms, are one now.
+  - *Sleepers:* a save that has to go, but holds something nobody there does, sleeps; a goal may wake it.
+  - *A small file:* a run keeps the buttons to each save, not the states, and plays all saves again when it goes on. Beside it a diary for us, `explorer diary`, that the run never reads (`file.rs`, `lines.rs`, `packed.rs`, `diary.rs`).
+  - *A film:* a run that beats the game films the whole way by itself.
+  - *What it won:* the first save with both bosses dead (MILESTONES, Dec 27). *What wasn't shown:* that goals beat main's old program on fresh games: about as soon, more squares at the end, in three games (FINDINGS "The night's program on fresh games").
+
 - **Dec 28, taken out: learned button habits** (8a3eb330; the last commit with them is 5174cdff). A line of saves no longer passes on which buttons it liked. Half of all tries hold one button to the end, the others press at even odds. With them went the option `--odd-tries`, its line in IDEAS.md and its open check.
   - *What it cost in 48 games:* from the middle of a game nothing to be seen (1.06, 90% range 0.97 to 1.15). From power-on the middle time to 25 rooms was 72M frames against 48M with them, but 1 of 12 games stuck against 2 of 12.
   - *Not known:* harm over more than 200M frames; how it is with goals, for 11 of the 24 middle games had no goal tries. FINDINGS "Three deletions in 48 games".

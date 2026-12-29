@@ -2,6 +2,8 @@
 
 Dated results, newest last. Each says what was measured and how to rerun it.
 
+**Lately:** main's program grows by 2,611 lines on Dec 29, as goals come in, and is 476 lines smaller than what was played lately (the last entry).
+
 ## 2026-11-24: emulator throughput (unit: Ryzen 9 9900X, 12 cores / 24 threads)
 
 Measured with `python -m checks.benchmark $QUICKNES_CORE 4` (random buttons, 4 frames per action, in-game).
@@ -15251,7 +15253,7 @@ Josh's word, Dec 29: the freeze rule goes now, without more games. What changes:
 | a clock is no boss (in) | +5 | +12 |
 | now | 7,863 | 4,355 |
 
-Main's last program (8a332508, Dec 27) had 5,252 lines, but no goals: those, one way of dreaming, the diary and films land with this. So main grows by 2,611 lines of program, and shrinks by 476 against what was played these days.
+**Main grows by 2,611 lines of program all the same:** its last one (8a332508, Dec 27) had 5,252, but no goals. They land with this, and one way of dreaming, the diary and films. Every table above since Dec 26 that speaks of goals was played by branches, not by main.
 
 **The freeze rule, from the middle** (goals at work; 200M frames more, one thread, the same dice; with the rule / without):
 
