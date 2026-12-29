@@ -117,7 +117,7 @@ Each moved code without changing how a run plays or what it keeps. Josh needn't 
 
 ## Not yet acknowledged
 
-- **Dec 29, on main now: each hit on something that has to be worn down is a step of its own, and who can't last goes to fetch first** (FINDINGS "Each hit is a step"). On a copy of leg 11 the savers nearest the end now get 30 of 100 turns toward goals, before 1. Reckoned only: no long game was played with it yet.
+- **Dec 29, on main now: each hit on something that has to be worn down is a step of its own, and who can't last goes to fetch first** (FINDINGS "Each hit is a step"). On a copy of leg 11 the savers nearest the end now get 30 of 100 turns toward goals, before 1. That was reckoned, and play says otherwise so far: in the first game from the big game's file (100M frames) goal turns past the first barrier were 1.3 of 100, before 0.3. A hit nobody has made yet is priced at tries from before anybody looked for it; the 3,000 tries added by hand had hidden that. Being mended (branch silent-tries).
   - *It adds, against "nothing in without something out":* 329 lines of program, half of them the new `fights.rs`. A hit wasn't counted anywhere before, so there was little to take out for it. What is to go for it: `front.rs` and most of the draws of who gets a turn, some 150 lines, on branch one-turn-rule. If that doesn't land, this stays owed.
   - *Dropped on the way:* a shorter way of pricing a room (68 lines fewer). It threw savers with no missiles in with those who hold 40, and at the statues the winner's group lost three quarters of its turns.
   - *Typed by hand:* a supply counts as not needed if savers without any make a hit at least half as often as savers who have some. The half isn't from play.
