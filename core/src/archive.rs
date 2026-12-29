@@ -250,7 +250,7 @@ impl Archive {
     }
 
     /// Past the budget every room gives up its saves in turn, and every place in it, for nobody can tell which is worth more: the last one of each stays longest.
-    /// First go those whom another in their room covers, and the oldest among equals. playing: a start whose finds are still to come.
+    /// First go those whom another in their room covers, then who was tried most, and the oldest among equals. playing: a start whose finds are still to come.
     pub fn trim(&mut self, playing: Id) {
         if self.saves.len() <= self.budget + self.budget / SLACK {
             return;
@@ -259,9 +259,9 @@ impl Archive {
         let is_covered = |id: &Id| !uncovered.contains(id);
         let mut rooms: FxHashMap<Option<Point>, Vec<_>> = FxHashMap::default();
         for (place, spot) in &self.spots {
-            rooms.entry(place.room()).or_default().extend(in_turn(spot.live.iter().map(|id| (is_covered(id), Reverse(*id)))));
+            rooms.entry(place.room()).or_default().extend(in_turn(spot.live.iter().map(|id| (is_covered(id), self.saves[id].tries, Reverse(*id)))));
         }
-        let mut ranked: Vec<_> = rooms.into_values().flat_map(in_turn).map(|(turn, (_, (is_covered, id)))| (id.0 != playing, is_covered, turn, id)).collect();
+        let mut ranked: Vec<_> = rooms.into_values().flat_map(in_turn).map(|(turn, (_, (is_covered, _, id)))| (id.0 != playing, is_covered, turn, id)).collect();
         ranked.sort_unstable();
         ranked.into_iter().skip(self.budget).for_each(|(.., Reverse(id))| self.remove(id));
     }
