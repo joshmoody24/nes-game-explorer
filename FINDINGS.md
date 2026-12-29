@@ -2,7 +2,7 @@
 
 Dated results, newest last. Each says what was measured and how to rerun it.
 
-**Lately:** main's program grows by 2,609 lines on Dec 29, as goals come in, and is 478 lines smaller than what was played lately (the last entry).
+**Lately:** nothing is a boss any more, only numbers whose wins luck can't explain; 50 lines of program fewer (the last entry). On the same day main's program grew by 2,609 lines, as goals came in ("Out for good").
 
 ## 2026-11-24: emulator throughput (unit: Ryzen 9 9900X, 12 cores / 24 threads)
 
@@ -15303,3 +15303,28 @@ Josh's word, Dec 29: the freeze rule goes now, without more games. What changes:
 **Fewer turns after vain tries:** in the 48 games 0.92 (0.85-1.01), nearly half of the middle ones without goals at work. With goals at work: 0.95 from the 0.6-billion start (4 games against 4), and four fresh games to 2.4 billion frames, without the rule / with it: 349 / 119 and 300 / 301 true squares; Kraid dead in both games without it and Ridley in one, no boss dead with it. Two seeds; how many tries go to dead saves wasn't counted. Habits: the entry before this one.
 
 **What none of this can show:** harm that builds up over billions of frames, and what the stored starts already owed to the rules they were played with. If she gets worse: the last program with the freeze rule is 91c3ee7d, with the turns rule 8a3eb330, with habits 5174cdff.
+
+## No boss in the program any more, and one question for every number: can luck explain it? (Dec 29; branch not-luck; tag: first look, marks before play; ~/metroid-work/not-luck/MARKS.md, s/)
+
+**Two changes.** A number that wins something when it is moved on (a monster's health, the hits on a door) used to count from the first time it won again when asked, until it failed 20 times as often. Now it counts while its wins are more than luck gives at 1 in 100 (`is_luck`, dreams.rs). And nothing is called a boss any more, nor kept apart as one: the 16th of all places that was held free for the most worn saves is out. The program is 50 lines shorter, its tests 29. The last program with bosses is b399cee1.
+
+| read from the big game's file at 45.9 billion frames | before | now |
+|---|---|---|
+| numbers that count | 81 | 48 |
+| the health in Kraid's and Ridley's room | 2 | 2 |
+| hits on barriers | 4 | 4 |
+| hits on doors | 35 | 29 |
+| numbers we know nothing of | 40 | 13 |
+
+- **Our little game,** its boss included, from power-on: beaten in 6 of 6, after 21 to 57 million frames.
+- **Kraid,** begun beside him from 40 saves of the big game with 75 to 96 of his 96 left, 15M frames, one thread: 4 dice; told from his kill bit in the saves.
+
+| places she may keep | before | now | first kill after so many M frames, before / now |
+|---|---|---|---|
+| 1,000,000 | 4 of 4 | 4 of 4 | 2.26, 1.88, 6.05, 0.36 / 0.10, 0.12, 2.27, 0.06 |
+| 2,000 | 3 of 4 | 4 of 4 | 10.27, 1.24, never, 0.63 / 0.10, 0.12, 0.89, 0.06 |
+
+  Before is 4fd00e2a, now is 3800ae0d, which also finds clocks in the new way. Whether the 16th that was held free was worth anything can't be said from this: in three of the four games now he fell at the same frame with much room and with little, so probably before the room was full. Four games can't show a small loss either. The starts had dreamt his name already: how long it takes to find such a number from nothing wasn't looked at here.
+- **What of the boss code had to stay, under another name:** in the room of such a number the saves at each of its values stand side by side (without that Kraid fell in 0 of 8 instead of 8 of 8, "A room's health places" above); what its win leaves counts as held; who has won already isn't told apart; and when a number stops counting, its saves go back and compete at the plain spot.
+- **What it costs once:** 299,743 of the big file's 2,257,465 awake saves were told apart only by numbers that no longer count. They go for good when the first dreams of this program end.
+- **What it costs later:** 6 of 35 true doors don't count for now. Four of them (19,-11; 22,-9; 12,-12; 24,3) were asked again only 1 to 9 times, though their rooms had 169 to 483 dreams while they counted: `least_asked_again` goes by dreams, not by askings, so they may stay out. A weak true number counts later, and may fall out again: 2 wins in 15 count, 2 in 16 don't. In a reckoning, not played, a number that wins in 6 of 100 fell out at least once in 10% of 1,000 runs, by the old rule in none; one that wins in 3 of 100 in 39%, by the old rule in 90%. Each time its saves are merged, which can't be undone.

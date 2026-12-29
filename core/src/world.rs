@@ -367,6 +367,16 @@ mod tests {
     }
 
     #[test]
+    fn it_learns_anew_after_a_while_that_grows_with_the_places() {
+        let mut world = World::new(vec![0; 4], &[], 1000);
+        let learns = |world: &mut World, wait| { (world.learned_at, world.frames) = (3 * LEARN_EVERY, 3 * LEARN_EVERY + wait); world.learns_next() };
+        assert!(!learns(&mut world, LEARN_EVERY) && learns(&mut world, LEARN_EVERY + 1));
+        let places = LEARN_EVERY / LEARN_FRAMES_A_PLACE + 1;
+        (1..=places).for_each(|at| saved(&mut world, at, cell(at), [0, 0]));
+        assert!(!learns(&mut world, places * LEARN_FRAMES_A_PLACE) && learns(&mut world, places * LEARN_FRAMES_A_PLACE + 1));
+    }
+
+    #[test]
     fn who_is_untrue_goes_and_no_other() {
         let mut world = World::new(vec![0; 4], &[], 1000);
         world.archive.rehoard(Hoard(vec![Entry { byte: 1, mask: 255, kind: Kind::Proven }, Entry { byte: 2, mask: 1, kind: Kind::Item }]), Vec::new());
