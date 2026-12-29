@@ -518,6 +518,24 @@ mod tests {
     }
 
     #[test]
+    fn who_has_won_some_goes_on_winning_and_leaves_behind_who_holds_less() {
+        let mut world = world_to_fill_up_in(0, 0);
+        let holds = |world: &World, id, supply| Save { place: Place::Scroll { room: [0, 0], cell: [id as i64, 0], health: None }, ..next_door(world, id, [0, 0, supply]) };
+        for (id, supply) in [(3, 4), (4, 4), (5, 5)] {
+            world.archive.offer(Id(id), holds(&world, id, supply));
+        }
+        let mut choice = choice(&world);
+        let lead = |choice: &Choice| choice.toward[0].crowds.values().flat_map(|crowds| crowds.fetching.front.ids()).map(|id| id.0).filter(|id| *id > 2).collect::<Vec<_>>();
+        let mut leads = vec![lead(&choice)];
+        for (id, supply) in [(6, 6), (7, 5), (8, 7), (9, 7)] {
+            let save = holds(&world, id, supply);
+            found(&mut world, &mut choice, id, save);
+            leads.push(lead(&choice));
+        }
+        assert_eq!(leads, [vec![5], vec![6], vec![6], vec![8], vec![8, 9]]);
+    }
+
+    #[test]
     fn once_the_nearest_who_goes_on_is_gone_the_turns_are_as_if_found_anew() {
         let mut world = world_to_fill_up_in(0, 300);
         world.archive.offer(Id(3), next_door(&world, 3, [0, 0, 9]));

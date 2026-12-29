@@ -147,12 +147,19 @@ impl Price {
         let [tries, came] = self.first;
         ((tries + more) * self.times).div_ceil(came) + self.rest
     }
+
+    pub fn left(&self) -> Left {
+        (self.times, self.rest)
+    }
 }
+
+/// How often the first step has to be made, and what is left after it: the same for all in a room who go for the same and lack as much of it
+pub type Left = (u64, u64);
 
 #[cfg(test)]
 impl From<u64> for Price {
-    fn from(rest: u64) -> Self {
-        Price { first: [0, 1], times: 1, rest }
+    fn from(tries: u64) -> Self {
+        Price { first: [tries, 1], times: 1, rest: 0 }
     }
 }
 
