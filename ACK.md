@@ -117,7 +117,7 @@ Each moved code without changing how a run plays or what it keeps. Josh needn't 
 
 ## Not yet acknowledged
 
-- **Dec 29, on main now: its program grows by 2,611 lines, as goals come in, and is 476 lines smaller than what was played lately.** You haven't seen goals on main yet. What comes in, all of it played on branches since Dec 26:
+- **Dec 29, on main now: its program grows by 2,609 lines, as goals come in, and is 478 lines smaller than what was played lately.** You haven't seen goals on main yet. What comes in, all of it played on branches since Dec 26:
   - *Goals* (`--goals`, off without it): up to half of the tries go toward a room that dreams came to and nobody stood in, and first for what that takes. `goals.rs`, `choice.rs`, `front.rs`, and `roads.rs` for what a way costs.
   - *One way of dreaming* (`dreams.rs`, `lend.rs`): a copy holds everything any save holds, and whatever happens is asked further. The two askers, for bosses and for rooms, are one now.
   - *Sleepers:* a save that has to go, but holds something nobody there does, sleeps; a goal may wake it.
@@ -134,9 +134,15 @@ Each moved code without changing how a run plays or what it keeps. Josh needn't 
   - *Since then, with goals at work* (Dec 29): 0.95 from one start (4 games against 4); in four fresh games no worse without it: 349 and 300 true squares at 2.4 billion frames against 119 and 301, and only without it were bosses dead by then. Two seeds. How many tries now go to dead saves wasn't counted.
 - **Dec 29, taken out on your word: "what changes while the game holds still for a moment is an item"** (d8fed95c; the last commit with it is 91c3ee7d). An item is now what rose for good. The biggest of the three: 292 lines of program.
   - *Gone with it:* items in doubt; the second save kept at a place for a door she had opened (a door's mark is an item now, so its holder stays anyway); learning a new item the moment somebody holds it.
-  - *What it cost:* nothing seen, but by the marks "can't say": four games from the middle 1.04 (0.76 to 1.41), three fresh pairs no worse, our little game 12 of 12.
-  - *Known price:* 2.7 to 4.9 times as many items on her list, doors and junk among them, so a goal may ask for a door's mark. FINDINGS "Out for good".
-- **Dec 29, taken out: reading files of formats 22 to 26.** This program reads and writes format 28. An older run goes on with the program that wrote it, or after a conversion; the big game's file was converted so.
+  - *What it cost:* nothing seen, but by the marks "can't say": four games from the middle 1.04 (0.76 to 1.41), of three fresh pairs better in two and a little worse in one (212 rooms against 99, 184 against 121, 227 against 248), our little game 12 of 12.
+  - *Known price:* 2.7 to 4.9 times as many items on her list, doors and junk among them, so a goal may ask for a door's mark. And one loss takes a number off the list for good: in a game whose game over empties the bag, everything in it. FINDINGS "Out for good".
+- **Dec 29, taken out: reading files of formats 22 to 26.** This program reads and writes format 28. Files of starts with what their run had learnt, written before Dec 28's evening, are refused too. An older run goes on with the program that wrote it, or after a conversion; the big game's file was converted so.
+- **Dec 29, for you to know, nothing changed: numbers in the general code that were fitted to Metroid,** by their own comments. A game that behaves otherwise may be played badly by them. The audit asked for the list:
+  - *How long a dream lasts:* 350 steps (`lend.rs`), for most ways behind Metroid's statues took more than 200.
+  - *How often a boss's name may fail when asked again:* it goes once it surely holds less than 1 time in 20 (`dreams.rs`, SELDOM), from Metroid's bosses and red doors. How near is "at the same place", 2 rooms and half the askings, is by feel and was looked at only in Kraid's and Ridley's rooms.
+  - *Whether the game listens* (`game.rs`, `listening.rs`): a room has loaded after 3 steps; a game over idles for 30; it stands still if at most 24 bytes change in a step; it ignores her if two inputs leave at most 4 bytes apart; it is beaten once it ignores her for 1,000 steps.
+  - *How she presses* (`game.rs`): a button stays held with odds of 0.99 (shafts and long jumps); one try in ten is four times as long (an item's jingle, a door); SELECT is among the buttons because of the red doors.
+  - *Not from Metroid alone:* what an answer says about whether a number is a supply (`supplies.rs`) was measured on Metroid, Zelda and Mario. *Without a source in the code:* what "rose for good" means (`counts.rs`: in at most 1% of the steps, 9 times in 10 upward, in 2 rooms).
 
 - **Dec 24, changed how Zelda is played, on your standing yes: a new Zelda run now knows where it is from the game's own bytes**, without being asked. The long test passed all four marks you were shown: 1.4 times the ground, 30-42 dungeon rooms against 7-12, and a ninth of the saves.
   - *What stays:* old Zelda runs go on as they were, also when forked or when a new run takes their saves. Metroid and Mario play as before. `--game-position ""` plays Zelda the old way.

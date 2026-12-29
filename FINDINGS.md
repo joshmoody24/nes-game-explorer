@@ -2,7 +2,7 @@
 
 Dated results, newest last. Each says what was measured and how to rerun it.
 
-**Lately:** main's program grows by 2,611 lines on Dec 29, as goals come in, and is 476 lines smaller than what was played lately (the last entry).
+**Lately:** main's program grows by 2,609 lines on Dec 29, as goals come in, and is 478 lines smaller than what was played lately (the last entry).
 
 ## 2026-11-24: emulator throughput (unit: Ryzen 9 9900X, 12 cores / 24 threads)
 
@@ -15258,9 +15258,10 @@ Josh's word, Dec 29: the freeze rule goes now, without more games. What changes:
 | fewer turns after vain tries | -44 | -119 |
 | the freeze rule and what hung on it: unsure items, their holders kept as a second save, items learned at once | -292 | -49 |
 | a clock is no boss (in) | +5 | +12 |
-| now | 7,863 | 4,355 |
+| mends of the review: clocks from power-on, files by a run's whole name | -2 | +10 |
+| now | 7,861 | 4,365 |
 
-**Main grows by 2,611 lines of program all the same:** its last one (8a332508, Dec 27) had 5,252, but no goals. They land with this, and one way of dreaming, the diary and films. Every table above since Dec 26 that speaks of goals was played by branches, not by main.
+**Main grows by 2,609 lines of program all the same:** its last one (8a332508, Dec 27) had 5,252, but no goals. They land with this, and one way of dreaming, the diary and films. Every table above since Dec 26 that speaks of goals was played by branches, not by main.
 
 **The freeze rule, from the middle** (goals at work; 200M frames more, one thread, the same dice; with the rule / without):
 
@@ -15276,6 +15277,7 @@ Josh's word, Dec 29: the freeze rule goes now, without more games. What changes:
 - **From power-on,** rooms by her own count, with / without: 99 / 212 at 1,039M, 121 / 184 at 1,017M, 248 / 227 at 1,110M. The marks wanted 6 pairs. Three would show games that get stuck early, not a loss of 20%, nor that she is better without; in the first the game with the rule had only 7% of its tries for goals. Her own count can hold rooms that aren't there; the true map wasn't read. A fourth pair was stopped at 134M (72 / 70).
 - **Our little game** is beaten by both in 12 of 12, middle time 34M frames with the rule and 32M without. The first form, which wanted an item held in two rooms, beat it in 4 of 12: the boots' holders had nothing over the others in the boots' own room, so none got out. (The form that lost the race of Dec 26 had that condition too.)
 - **What it costs:** 2.7 to 4.9 times as many bytes count as items (32 to 75 before, 128 to 199 now, in the two stored games above), door marks and junk among them, so a goal may ask for a door mark. A new item is learned at the next look at the list, a million frames or more later. One real loss takes a byte off the list for good.
+- **A fault the review found:** clocks were looked for where a run's first save stood. In 16 of 150 stored saves an enemy's health there (1035) moves by itself, so a run from such a file could never have named Kraid or Ridley. Now they are looked for from power-on.
 
 **Fewer turns after vain tries:** in the 48 games 0.92 (0.85-1.01), nearly half of the middle ones without goals at work. With goals at work: 0.95 from the 0.6-billion start (4 games against 4), and four fresh games to 2.4 billion frames, without the rule / with it: 349 / 119 and 300 / 301 true squares; Kraid dead in both games without it and Ridley in one, no boss dead with it. Two seeds; how many tries go to dead saves wasn't counted. Habits: the entry before this one.
 
