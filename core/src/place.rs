@@ -14,8 +14,6 @@ pub const SCREEN: Point = [256, 240]; // px of one name table, and of a room
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Place {
     Beaten,
-    /// Nobody can say, since the game waited. Never kept, but what she holds there tells what lasts: a game over undoes what no item is
-    Lost,
     Scroll {
         room: Point,
         cell: Point,
@@ -28,21 +26,21 @@ pub enum Place {
 impl Place {
     pub fn room(&self) -> Option<Point> {
         match self {
-            Place::Beaten | Place::Lost => None,
+            Place::Beaten => None,
             Place::Scroll { room, .. } => Some(*room),
         }
     }
 
     pub fn cell(&self) -> Option<Point> {
         match self {
-            Place::Beaten | Place::Lost => None,
+            Place::Beaten => None,
             Place::Scroll { cell, .. } => Some(*cell),
         }
     }
 
     pub fn plain(self) -> Self {
         match self {
-            Place::Beaten | Place::Lost => self,
+            Place::Beaten => self,
             Place::Scroll { room, cell, .. } => Place::Scroll { room, cell, pushed: None },
         }
     }

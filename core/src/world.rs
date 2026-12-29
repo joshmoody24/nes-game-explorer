@@ -54,7 +54,8 @@ pub struct Tried {
     pub began: Held,
     /// Of each number of the room where it began, by its place in the hoard: what it held when that was last further on than ever before
     pub landed: BTreeMap<usize, Held>,
-    pub memories: Memories,
+    /// None: the game waited at its end and hears no button, so nobody played there
+    pub memories: Option<Memories>,
 }
 
 /// Where a dream begins.
@@ -152,7 +153,9 @@ impl World {
         self.frames += tried.frames;
         self.tries += 1;
         self.tries_for_goals += u64::from(tried.for_a_goal);
-        self.tally.count(&tried.memories.before, &tried.memories.after, tried.memories.room);
+        if let Some(Memories { before, after, room }) = &tried.memories {
+            self.tally.count(before, after, *room);
+        }
         let came: Vec<u32> = tried.came.iter().map(|&room| {
             let next = self.rooms.len() as u32;
             *self.rooms.entry(room).or_insert(next)
@@ -224,17 +227,14 @@ impl World {
         self.keep(id, save, memory);
     }
 
-    /// A save that a try from another came to, by these presses. Who got lost is none.
-    pub fn found(&mut self, from: &Save, presses: Vec<u8>, mut save: Save, memory: &[u8]) -> Option<Id> {
+    /// A save that a try from another came to, by these presses.
+    pub fn found(&mut self, from: &Save, presses: Vec<u8>, mut save: Save, memory: &[u8]) -> Id {
         self.firsts.see(memory, self.frames);
-        if save.place == Place::Lost {
-            return None;
-        }
         let (place, parent) = (save.place, save.parent);
         let id = self.lines.go_on(parent, presses);
         save.came_in = if from.place.room() == place.room() { from.came_in.clone() } else { Some(Entrance { by: id, position: from.position, state: from.state.clone() }) };
         self.keep(id, save, memory);
-        Some(id)
+        id
     }
 
     fn keep(&mut self, id: Id, save: Save, memory: &[u8]) {
@@ -419,7 +419,7 @@ mod tests {
     fn what_a_try_won_is_an_item_though_no_save_of_it_is_kept_and_what_a_game_over_undoes_is_none() {
         let mut world = World::new(vec![0; 4], &[], 1000);
         let mut items = |[before, after]: [u8; 2], room| {
-            world.tried(Tried { memories: Memories { before: vec![0, before, 0, 0], after: vec![0, after, 0, 0], room }, ..Tried::default() });
+            world.tried(Tried { memories: Some(Memories { before: vec![0, before, 0, 0], after: vec![0, after, 0, 0], room }), ..Tried::default() });
             world.worth_holding(&world.evidence).items().count()
         };
         (1..200).for_each(|_| assert_eq!(items([0, 0], Some([0, 0])), 0));

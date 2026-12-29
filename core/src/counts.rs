@@ -1,4 +1,4 @@
-//! What saves hold: which bytes of memory are items and which supplies, learned from how tries end: of their saves only those are kept that hold more of what is known already.
+//! What saves hold: which bytes of memory are items and which supplies, learned from every try. From the kept saves alone it couldn't be: only who holds more of what is known already is kept.
 #![forbid(unsafe_code)]
 use std::collections::BTreeSet;
 
@@ -9,12 +9,12 @@ use crate::dreams::Pushed;
 use crate::place::Point;
 
 // General shapes with rough cutoffs, the same for every game.
-const RARE: f64 = 0.01; // an item changes on at most this share of the steps from a save to the next
+const RARE: f64 = 0.01; // an item changes on at most this share of the tries
 const ONE_WAY: f64 = 0.9; // ... with at least this share of its changes the same way
 const SPENT: u32 = 2; // a supply falls at least this many times as often as it rises
 const SMALL: u8 = 16; // a change of at most this is a small step
 const SMALL_SHARE: f64 = 0.99; // a supply's changes are nearly all small
-const ROOMS: usize = 2; // rooms whose saves hold the byte away from where it began: one room's object isn't a supply
+const ROOMS: usize = 2; // rooms where tries end with the byte away from where it began: one room's object isn't a supply
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum Kind {
@@ -173,7 +173,7 @@ pub struct Tally {
     clocks: BTreeSet<u32>,
     changes: Vec<Changes>,
     steps: u32,
-    /// For each room, the bytes some save there held away from the origin's value
+    /// For each room, the bytes that some try ended there with away from the origin's value
     #[serde(with = "pairs")]
     away: FxHashMap<Point, Vec<bool>>,
 }

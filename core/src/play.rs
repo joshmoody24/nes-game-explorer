@@ -125,7 +125,8 @@ pub struct Segment {
     pub most: Held,
     pub landed: BTreeMap<usize, Held>,
     pub presses: Vec<u8>,
-    pub memories: Memories,
+    /// world.rs's Tried
+    pub memories: Option<Memories>,
 }
 
 /// The finds of one try, by place in the order they were first kept.
@@ -240,20 +241,16 @@ pub fn explore(console: &mut Console, rules: &Rules, experience: &mut Experience
     }
     let changed = (steps > 1).then(|| news.changed().len());
     let (is_beaten, frames) = beaten_at_end(console, patience, &state, at.room(), changed, waits_end)?;
-    let memories = Memories { before, after: news.memory().to_vec(), room: at.room().filter(|_| camera.sure()) };
-    let end = if is_beaten {
-        Some(Place::Beaten)
-    } else if camera.is_lost() {
-        probe_frames += patience.probe_frames();
-        listens(console, patience, &state)?.then_some(Place::Lost)
-    } else {
-        None
-    };
-    if let Some(place) = end {
-        let memory = news.memory();
+    let memory = news.memory();
+    if is_beaten {
         let find = Find { held: hoard.held(memory), length: start.length + steps as u64, position: camera.position, before: rooms.before, look: sprite_look(memory), state: state.clone() };
-        finds.of.push((place, vec![find]));
+        finds.of.push((Place::Beaten, vec![find]));
     }
+    let still_plays = is_beaten || !camera.is_lost() || {
+        probe_frames += patience.probe_frames();
+        listens(console, patience, &state)?
+    };
+    let memories = still_plays.then(|| Memories { before, after: memory.to_vec(), room: at.room().filter(|_| camera.sure()) });
     Ok(Segment {
         finds: finds.of,
         frames: steps as u64 * u64::from(FRAMES_PER_STEP) + refills.probe_frames + probe_frames + frames,
