@@ -779,6 +779,7 @@ mod tests {
             let small = Small { saves: small.saves.iter().flat_map(|&(memory, room)| {
                 let mut further = memory;
                 (further[4], further[5]) = ((memory[4] + step).min(9), (memory[5] + step).min(9));
+                further[3] |= if further[4] == 9 && room == 1 { 4 } else { 0 } | if further[5] == 9 && room == small.second { 8 } else { 0 };
                 [(memory, room), (further, room)]
             }).collect(), ..small };
             let prices = prices_alone(&small.world());
