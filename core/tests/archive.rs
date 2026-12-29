@@ -188,5 +188,8 @@ proptest! {
         }
         let plain = archive.saves().all(|(_, save)| save.place == save.place.plain());
         prop_assert!(plain);
+        let mut anew = archive.clone();
+        anew.give_places();
+        prop_assert!(archive.foremost().map(|(id, _)| id).eq(anew.foremost().map(|(id, _)| id)));
     }
 }

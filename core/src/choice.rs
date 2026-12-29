@@ -1,4 +1,4 @@
-//! Which save is played next: rarely tried ones, few at their place, with a rare look, on young ground.
+//! Which of the places' foremost saves is played next: rarely tried ones, with a rare look, on young ground.
 #![forbid(unsafe_code)]
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;

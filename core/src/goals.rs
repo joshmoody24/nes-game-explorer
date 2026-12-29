@@ -233,12 +233,12 @@ pub fn to_lend(world: &World) -> Vec<Thing> {
 }
 
 /// Which so many rooms to dream in next, by turns: where an end was dreamt that isn't sure yet, for else it would wait for three rounds of all rooms at least; where
-/// a name was asked again least; and any. Of all the least dreamt in first. awake: the rooms where somebody could begin.
-pub fn to_ask(world: &World, awake: &[Point], times: usize) -> Vec<Point> {
-    let all = least_dreamt(awake.to_vec(), &world.dreams, &world.archive.played);
+/// a name was asked again least; and any. Of all the least dreamt in first. begun: the rooms where somebody could begin.
+pub fn to_ask(world: &World, begun: &[Point], times: usize) -> Vec<Point> {
+    let all = least_dreamt(begun.to_vec(), &world.dreams, &world.archive.played);
     let unsure: BTreeSet<Point> = open_ends(world).filter(|(_, dreamt)| !dreamt.is_sure()).flat_map(|(_, dreamt)| dreamt.from).collect();
     let unsure = all.iter().copied().filter(|room| unsure.contains(room)).collect();
-    let named = least_asked_again(&world.dreams).into_iter().filter(|room| awake.contains(room)).collect();
+    let named = least_asked_again(&world.dreams).into_iter().filter(|room| begun.contains(room)).collect();
     let mut turns: Vec<(usize, usize, Point)> = [unsure, named, all].iter().enumerate().flat_map(|(k, rooms): (_, &Vec<Point>)| rooms.iter().enumerate().map(move |(turn, &room)| (turn, k, room))).collect();
     turns.sort_unstable();
     let mut asked = BTreeSet::new();

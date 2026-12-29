@@ -1,8 +1,10 @@
 //! Which saves at one place are worth keeping, judged by what they hold and how long their way was.
 #![forbid(unsafe_code)]
+use std::cmp::Reverse;
+
 use serde::{Deserialize, Serialize};
 
-use crate::counts::{Held, Hoard, SURE};
+use crate::counts::{Held, Hoard, Kind, SURE};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Visit {
@@ -18,10 +20,20 @@ impl Visit {
     }
 }
 
+/// Of those at one place, oldest first, the one who plays there: who is oftenest ahead of another, number by number: in what stays, then in the amounts that matter,
+/// for those are found again; of equals who came the shorter way.
+pub fn foremost(there: &[&Visit], hoard: &Hoard) -> Option<usize> {
+    let is_same = |k: usize| there.iter().all(|visit| visit.held[k] == there[0].held[k]);
+    let numbers = [&[Kind::Item, Kind::Won][..], &[Kind::Proven]].map(|kinds| kinds.iter().flat_map(|&kind| hoard.of(kind)).filter(|&k| !is_same(k)).collect::<Vec<_>>());
+    let is_ahead = |visit: &Visit, k: usize| there.iter().filter(|other| visit.held[k] > other.held[k]).count();
+    let ahead = |visit| numbers.each_ref().map(|numbers| numbers.iter().map(|&k| is_ahead(visit, k)).sum::<usize>());
+    (0..there.len()).min_by_key(|&one| (Reverse(ahead(there[one])), there[one].length))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::counts::{Entry, Kind};
+    use crate::counts::Entry;
 
     #[test]
     fn how_far_on_a_number_is_makes_nobody_better() {
