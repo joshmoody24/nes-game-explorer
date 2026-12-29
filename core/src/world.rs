@@ -7,10 +7,9 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use serde::{Deserialize, Serialize};
 
 use crate::archive::{Archive, Entrance, Save};
-use crate::counts::{learned, level, Held, Hoard, Tally};
+use crate::counts::{learned, Held, Hoard, Tally};
 use crate::dreams::{bosses, Boss, Dream, Known};
 use crate::goals;
-use crate::lend::Thing;
 use crate::lines::{Id, Lines};
 use crate::packed::{in_order, Packed};
 use crate::place::{Place, Point};
@@ -54,8 +53,8 @@ pub struct Tried {
     /// her back in counts like one behind a door.
     /// So they tell ways from the start only: there, back and on to a third room reads like from there to the third.
     pub came: Vec<Point>,
-    /// Of each entry of the hoard, the bits it rose by over what the start had, whether or not a save was kept there; empty: none
-    pub won: Held,
+    /// The most it held of each entry of the hoard, the start's too, whether or not a save was kept there; empty: it won nothing
+    pub most: Held,
 }
 
 /// Where a dream begins.
@@ -101,9 +100,6 @@ pub struct World {
     pub bosses: Vec<Boss>,
     /// By every try, whether or not a save was kept where it came to or of what it won: where the crowd has long been, nothing new is
     pub roads: Roads,
-    /// By byte and mask: how much of it kept saves gained on the way from the save they came from, and in which room they then stood
-    #[serde(serialize_with = "in_order")]
-    pub gained: FxHashMap<(u32, u8), BTreeMap<Point, u64>>,
     /// Every room a try came to, by the order first seen
     #[serde(serialize_with = "in_order")]
     pub rooms: FxHashMap<Point, u32>,
@@ -129,7 +125,6 @@ impl World {
             dreams: Vec::new(),
             bosses: Vec::new(),
             roads: Roads::default(),
-            gained: FxHashMap::default(),
             rooms: FxHashMap::default(),
             frames: 0,
             dreamt: 0,
@@ -159,11 +154,8 @@ impl World {
         }).collect();
         if let Some((&from, others)) = came.split_first() {
             let hoard = &self.archive.hoard;
-            let held = goals::holding(&self.roads.things, level, hoard, &tried.held);
-            let rose = || hoard.0.iter().zip(&tried.won);
-            let did_rise = |&&(byte, bits): &&(usize, u8)| bits != 255 && rose().any(|(entry, rose)| entry.byte as usize == byte && rose & bits != 0);
-            let taken = self.roads.things.iter().filter(did_rise).map(|&(byte, bits)| To::Won(byte, bits));
-            let won: BTreeSet<To> = rose().flat_map(|(entry, &bits)| goals::won(entry, bits)).chain(taken).collect();
+            let held = goals::holding(&self.roads.things, hoard, &tried.held);
+            let won = hoard.0.iter().zip(tried.held.iter().zip(&tried.most)).flat_map(|(entry, (held, most))| goals::won(entry, *held, *most, &self.roads.things)).collect::<Vec<_>>();
             let stand = Stand { room: from, spot: tried.spot.unwrap_or_default(), before: tried.before.and_then(|room| self.rooms.get(&room).copied()) };
             self.roads.ended(stand, &held, &others.iter().map(|&room| To::Room(room)).chain(won).collect::<Vec<_>>());
         }
@@ -205,9 +197,10 @@ impl World {
         Some((*self.rooms.get(&place.room()?)?, place.cell()?))
     }
 
-    /// Of the way from there, for who holds this. None: there is none.
-    pub fn price(&self, far: &Far, (room, spot): (u32, Point), her: &mut Compared) -> Option<Price> {
-        Some(self.roads.price(far.get(&room)?, room, spot, her))
+    /// Of the way from there, for who holds all this, of which her tells what the roads are told apart by. None: there is none, or nothing to win on it.
+    pub fn price(&self, far: &Far, stands: (u32, Point), her: &mut Compared, held: &[u8]) -> Option<Price> {
+        let (step, lacks) = goals::begins(far, stands.0, &self.archive.hoard, held)?;
+        Some(self.roads.price(step, lacks, stands, her))
     }
 
     /// A save the run begins from.
@@ -233,10 +226,6 @@ impl World {
         }
         if let Some(room) = place.room() {
             self.tally.count(before, now, Some(room));
-            for entry in self.archive.hoard.0.iter().filter(|entry| entry.read(now) > entry.read(before)) {
-                let units = if entry.is_amount() { entry.read(now) - entry.read(before) } else { 1 };
-                *self.gained.entry((entry.byte, entry.mask)).or_default().entry(room).or_default() += u64::from(units);
-            }
         }
         Some(id)
     }
@@ -304,10 +293,10 @@ impl World {
 
     /// A copy of as much of it as goals::going looks at.
     pub fn for_who_goes(&self) -> World {
-        let World { archive, bosses, roads, gained, rooms, frames, dreamt, tries, .. } = self;
+        let World { archive, bosses, roads, rooms, frames, dreamt, tries, .. } = self;
         let dreams = self.dreams.iter().map(|Dream { room, tries, frames, ends, .. }| Dream { room: *room, tries: *tries, frames: *frames, ends: ends.clone(), ..Dream::default() }).collect();
         let (archive, bosses, roads) = (archive.clone(), bosses.clone(), roads.clone());
-        World { archive, bosses, roads, gained: gained.clone(), rooms: rooms.clone(), dreams, frames: *frames, dreamt: *dreamt, tries: *tries, ..World::new(Vec::new(), &[], 0) }
+        World { archive, bosses, roads, rooms: rooms.clone(), dreams, frames: *frames, dreamt: *dreamt, tries: *tries, ..World::new(Vec::new(), &[], 0) }
     }
 
     /// The askings of room that tell what coming from there to end costs. Once somebody stands in the end nobody is told of coming there: then those up to the last who came.
@@ -317,17 +306,6 @@ impl World {
             askings.truncate(askings.iter().rposition(|dream| dream.came_to(end).is_some()).map_or(0, |last| last + 1));
         }
         askings
-    }
-
-    /// The rooms where it is won, and how much of it was: where kept saves gained it, and none yet in the room of a boss who dies of it only in dreams.
-    pub fn gained_in(&self, thing: &Thing) -> BTreeMap<Point, u64> {
-        let gives = |byte: usize, bits: u8| byte == thing.byte && if thing.is_amount() { bits == 255 } else { bits & thing.bits != 0 };
-        let dreamt = self.bosses.iter().filter(|boss| boss.death.iter().any(|&(byte, bits, now)| gives(byte, bits & now))).map(|boss| (boss.room, 0));
-        let mut rooms: BTreeMap<Point, u64> = dreamt.collect();
-        for (room, units) in self.gained.iter().filter(|((byte, mask), _)| gives(*byte as usize, *mask)).flat_map(|(_, rooms)| rooms) {
-            *rooms.entry(*room).or_default() += units;
-        }
-        rooms
     }
 
     /// Whether it is time to learn anew what is worth holding.
@@ -343,7 +321,7 @@ impl World {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::lend::End;
+    use crate::lend::{End, Thing};
     use crate::counts::{Entry, Kind};
     use crate::dreams::{Again, Move};
     use crate::keep::Visit;
@@ -408,7 +386,7 @@ mod tests {
         let mut world = World::new(vec![0; 4], &[], 1000);
         let mut far = |came: &[Point]| {
             world.tried(Tried { came: came.to_vec(), ..Tried::default() });
-            [1, 2].map(|room| world.roads.tries_to(&[((room, None), LastStep::default())].into(), &Holding::default()).remove(&(room - 1)))
+            [1, 2].map(|room| world.roads.tries_to(&[LastStep::to(room, None)].into(), &Holding::default()).remove(&(room - 1)))
         };
         assert_eq!([far(&[[0, 0]]), far(&[])], [[None; 2]; 2]);
         assert_eq!(far(&[[0, 0], [1, 0], [2, 0]]), [Some(3), None], "nobody knows whether the second leads to the third");
@@ -420,7 +398,7 @@ mod tests {
         let mut price = |before| {
             world.tried(Tried { came: vec![[2, 0], [1, 0]], ..Tried::default() });
             (0..9).for_each(|_| world.tried(Tried { before, came: vec![[2, 0]], ..Tried::default() }));
-            world.roads.tries_to(&[((1, None), LastStep::default())].into(), &Holding::default())[&0]
+            world.roads.tries_to(&[LastStep::to(1, None)].into(), &Holding::default())[&0]
         };
         assert!(price(Some([1, 0])) < price(None));
     }
@@ -442,17 +420,17 @@ mod tests {
         let mut world = World::new(vec![0; 4], &[], 1000);
         let entry = |byte, mask, kind| Entry { byte, mask, kind };
         world.archive.rehoard(Hoard(vec![entry(1, 1, Kind::Item), entry(2, 255, Kind::Proven), entry(3, 255, Kind::Item)]), Vec::new());
-        let mut tried = |won: Held| {
-            world.tried(Tried { held: vec![0; 3], came: vec![[0, 0]], won, ..Tried::default() });
+        let mut tried = |most: Held| {
+            world.tried(Tried { held: vec![0; 3], came: vec![[0, 0]], most, ..Tried::default() });
             [To::Won(1, 1), To::Won(2, 255), To::Won(3, 1), To::Won(3, 4)].map(|thing| {
                 let is_known = world.roads.won_from(thing).count() > 0;
-                is_known.then(|| world.roads.tries_to(&[((0, Some(thing)), LastStep::default())].into(), &Holding::default())[&0])
+                is_known.then(|| world.roads.tries_to(&[LastStep::to(0, Some(thing))].into(), &Holding::default())[&0])
             })
         };
         assert_eq!(tried(Vec::new()), [None; 4]);
         assert_eq!(tried(vec![1, 0, 0]), [Some(2), None, None, None], "two tries, of which one won: (2 + 2) / (1 + 1)");
-        assert_eq!(tried(vec![0, 6, 5]), [Some(3), Some(3), Some(3), Some(3)], "an amount as one, an item bit by bit");
-        assert_eq!((0..997).map(|_| tried(vec![1, 6, 5])).last(), Some([Some(2); 4]), "it costs no more for being won again and again");
+        assert_eq!(tried(vec![0, 6, 5]), [Some(3), Some(1), Some(3), Some(3)], "six of an amount, an item bit by bit");
+        assert_eq!((0..997).map(|_| tried(vec![1, 6, 5])).last(), Some([Some(2), Some(1), Some(2), Some(2)]), "it costs no more for being won again and again");
     }
 
     #[test]
@@ -501,7 +479,6 @@ mod tests {
         let found = crate::dreams::Found { number: Move::down(2), marks: vec![(1, 3, 2), (3, 1, 1)], wins: 9, tries: 9 };
         world.dreamt(vec![Dream { found: vec![found.clone()], again: vec![Again { number: found.number, held: 1, failed: 0 }], ..Dream::default() }]);
         assert!(is_item(&world));
-        assert_eq!(world.gained_in(&Thing { byte: 1, bits: 2, least: 2 }), BTreeMap::from([(ROOM, 0)]));
         let has_level = |memory: [u8; 4]| crate::dreams::level(&world.bosses, ROOM, &memory).is_some();
         assert_eq!([[0, 5, 9, 1], [0, 2, 9, 0]].map(has_level), [false, true], "a killer by another count, and one who only has the count");
 

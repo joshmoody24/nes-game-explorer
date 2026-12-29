@@ -130,13 +130,13 @@ impl Toward {
         let Some(stands @ (room, _)) = world.where_in(&save.place) else { return };
         let means = Means::of(&self.takes, &self.things, &world.archive.hoard, &save.visit.held);
         let goer = |price: Price| Goer::of(id, save, price);
-        if let Some(goer) = self.crowds.get(&means).and_then(|crowds| world.price(&crowds.fetching.far, stands, &mut Compared::new(&means.holding))).map(goer) {
+        if let Some(goer) = self.crowds.get(&means).and_then(|crowds| world.price(&crowds.fetching.far, stands, &mut Compared::new(&means.holding), &save.visit.held)).map(goer) {
             self.crowds.get_mut(&means).expect("just seen").fetching.front.add(goer);
         }
         if means.goes_on(save.place.room().is_some_and(|at| self.doors.contains(&at))) {
             let known = self.crowds.get(&means).map(|crowds| &crowds.going_on.far).filter(|far| !far.is_empty());
             let far = known.cloned().unwrap_or_else(|| self.way_of_the_weaker(&means.holding, room));
-            if let Some(goer) = world.price(&far, stands, &mut Compared::new(&means.holding)).map(goer) {
+            if let Some(goer) = world.price(&far, stands, &mut Compared::new(&means.holding), &save.visit.held).map(goer) {
                 let crowd = &mut self.crowds.entry(means).or_default().going_on;
                 crowd.far = far;
                 crowd.front.add(goer);
@@ -488,7 +488,6 @@ mod tests {
     fn world_to_fill_up_in(vain: usize, on_the_way: usize) -> World {
         let mut world = world(true);
         world.dreams = came(&[Thing { least: 10, ..FIVE }]);
-        world.gained.entry((2, 255)).or_default().insert([0, 0], 1);
         let full = Holding::new([((2, 255), 255)]);
         (0..on_the_way).for_each(|_| { world.roads.tried(0, &full); world.roads.came(0, &holds(0, 0), To::Won(2, 255)); });
         world.roads.came(0, &holds(0, 0), To::Won(2, 255));
@@ -513,7 +512,7 @@ mod tests {
         let aims: Vec<Aim> = (0..20_000).filter_map(|_| choice_.pick(&world, &mut dice).1).collect();
         assert!(aims.iter().filter(|aim| aim.fetches).count() as f64 / aims.len() as f64 > 0.5, "once going on has failed thousands of times");
         world.rooms.insert([5, 5], 2);
-        world.gained.get_mut(&(2, 255)).unwrap().insert([5, 5], 1);
+        world.roads.came(2, &holds(0, 0), To::Won(2, 255));
         world.archive.offer(Id(4), Save { place: Place::Scroll { room: [5, 5], cell: [0, 0], health: None }, ..next_door(&world, 4, [0, 0, 3]) });
         assert!(!parts(&world, &mut choice(&world)).contains_key(&4), "she can fill up, but nobody knows a way on from there");
     }
