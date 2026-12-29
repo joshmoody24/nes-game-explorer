@@ -819,6 +819,17 @@ mod tests {
     }
 
     #[test]
+    fn young_ground_and_a_rare_look_give_turns() {
+        let mut world = world(false);
+        let one = world.archive.find(Id(1)).unwrap().clone();
+        world.archive.lose(&[Id(1), Id(2)]);
+        for (id, look) in [(3, 7), (4, 7), (5, 8)] {
+            world.archive.offer(Id(id), Save { place: Place::Scroll { room: [0, 0], cell: [id as i64, 0], pushed: None }, look: Some(look), ..one.clone() });
+        }
+        assert_eq!(world.archive.saves().map(|(_, save)| weights(&world.archive)(save) >> 19).collect::<Vec<_>>(), [1, 2, 6]);
+    }
+
+    #[test]
     fn who_was_found_for_an_end_that_was_reached_meanwhile_stays() {
         let (mut world, mut choice, mut dice) = (world(true), Choice::new(2), Dice::new(&[1]));
         choice.finding = Some(find_who_goes(world.for_who_goes()));

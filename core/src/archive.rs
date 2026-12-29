@@ -130,7 +130,6 @@ impl Archive {
 
     /// To an archive read from a file.
     pub fn give_places(&mut self) {
-        self.spots.values_mut().for_each(|spot| spot.live.clear());
         for (&id, save) in &self.saves {
             self.spots.get_mut(&save.place).expect("a save's place is known").live.push(id);
         }
@@ -341,6 +340,14 @@ mod tests {
         assert_eq!(left(&archive, 6, 3), [2, 3, 4, 5, 6, 7], "a start stays");
         assert_eq!(left(&archive, 5, 0), [2, 4, 5, 6, 7]);
         assert_eq!(left(&archive, 3, 0), [2, 5, 7], "one a place");
+    }
+
+    #[test]
+    fn a_sixteenth_past_the_budget_waits_for_the_next_sort() {
+        let mut archive = Archive::new(16);
+        archive.rehoard(hoard(0), Vec::new());
+        let left = (1..=18).map(|id| { archive.offer(Id(id), at(id as i64, [0; 5])); archive.trim(Id(0)); archive.len() });
+        assert_eq!(left.skip(15).collect::<Vec<_>>(), [16, 17, 16]);
     }
 
     #[test]

@@ -188,8 +188,8 @@ proptest! {
         }
         let plain = archive.saves().all(|(_, save)| save.place == save.place.plain());
         prop_assert!(plain);
-        let mut anew = archive.clone();
-        anew.give_places();
-        prop_assert_eq!(archive, anew);
+        let mut reread: Archive = rmp_serde::from_slice(&rmp_serde::to_vec_named(&archive).unwrap()).unwrap();
+        reread.give_places();
+        prop_assert_eq!(foremost(&archive), foremost(&reread));
     }
 }

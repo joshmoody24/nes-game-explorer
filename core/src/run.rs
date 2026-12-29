@@ -401,10 +401,7 @@ fn lasting(console: &mut Console, rules: &Rules, hoard: &Hoard, state: &[u8]) ->
 /// What each of the archive's saves holds of hoard. What it holds of old's entries is known, but not of a supply only now proven (lasting).
 fn held_anew(pool: &Pool, rules: &Arc<Rules>, run: &RwLock<Run>, old: &Hoard, hoard: &Hoard) -> Result<Vec<Held>> {
     let saves: Vec<(Packed, Held)> = run.read().expect("a thread died").world.archive.saves().map(|(_, save)| (save.state.clone(), save.visit.held.clone())).collect();
-    let known: Vec<Option<usize>> = hoard.0.iter().map(|entry| {
-        let reads_alike = |was: Kind| was == entry.kind || !matches!(entry.kind, Kind::Proven | Kind::Down) && was != Kind::Down;
-        old.0.iter().position(|was| (was.byte, was.mask) == (entry.byte, entry.mask) && reads_alike(was.kind))
-    }).collect();
+    let known: Vec<Option<usize>> = hoard.0.iter().map(|entry| old.told_by(entry)).collect();
     let (hoard, rules) = (hoard.clone(), rules.clone());
     let only_now_proven = known.iter().zip(&hoard.0).any(|(known, entry)| known.is_none() && entry.kind == Kind::Proven);
     let all_known = known.iter().all(Option::is_some);

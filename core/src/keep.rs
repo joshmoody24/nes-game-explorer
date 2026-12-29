@@ -43,4 +43,11 @@ mod tests {
         assert!(replaces(visit([5, 0], 3), visit([5, 200], 900)) && !replaces(visit([5, 200], 900), visit([5, 0], 3)));
         assert!(replaces(visit([6, 0], 900), visit([5, 200], 3)) && !replaces(visit([5, 200], 3), visit([6, 0], 900)));
     }
+
+    #[test]
+    fn who_is_ahead_of_most_is_foremost_and_nobody_is_ahead_of_an_equal() {
+        let hoard = Hoard([0, 1].map(|byte| Entry { byte, mask: 255, kind: Kind::Proven }).to_vec());
+        let visits = [[0, 1], [0, 1], [1, 0]].map(|held| Visit { held: held.to_vec(), length: 1 });
+        assert_eq!(foremost(&visits.each_ref(), &hoard), Some(2));
+    }
 }
