@@ -491,7 +491,7 @@ mod tests {
         let is_item = |world: &World| world.worth_holding(&world.evidence).items().any(|item| (item.byte, item.mask) == (1, 255));
         assert!(!is_item(&world));
 
-        let found = crate::dreams::Found { number: Move::down(2), marks: vec![(1, 3, 2), (3, 1, 1)], wins: 9, tries: 9 };
+        let found = crate::dreams::Found { number: Move::down(2), marks: vec![(1, 3, 2), (3, 1, 1)], wins: 9, tries: 9, at: None };
         world.dreamt(vec![Dream { found: vec![found.clone()], again: vec![Again { number: found.number, held: 2, failed: 0 }], ..Dream::default() }]);
         assert!(is_item(&world));
         let has_level = |memory: [u8; 4]| crate::dreams::level(&world.pushed, ROOM, &memory).is_some();
@@ -505,7 +505,7 @@ mod tests {
     #[test]
     fn a_name_that_no_longer_holds_counts_no_more_and_its_saves_stay() {
         let number = Move::down(2);
-        let found = crate::dreams::Found { number, marks: vec![(1, 1, 1)], wins: 9, tries: 9 };
+        let found = crate::dreams::Found { number, marks: vec![(1, 1, 1)], wins: 9, tries: 9, at: None };
         let asked = |held, failed| Dream { room: [0, 0], found: vec![found.clone(); held as usize], again: vec![Again { number, held, failed }], ..Dream::default() };
         let mut world = World::new(vec![0; 4], &[], 1000);
         world.dreamt(vec![asked(2, 2)]);
@@ -522,7 +522,7 @@ mod tests {
     #[test]
     fn a_clock_never_counts_whatever_dreams_say() {
         let number = Move::down(2);
-        let found = crate::dreams::Found { number, marks: vec![(1, 1, 1)], wins: 9, tries: 9 };
+        let found = crate::dreams::Found { number, marks: vec![(1, 1, 1)], wins: 9, tries: 9, at: None };
         let named = |clocks: &[u32]| {
             let mut world = World::new(vec![0; 4], clocks, 1000);
             world.dreamt(vec![Dream { found: vec![found.clone()], again: vec![Again { number, held: 2, failed: 0 }], ..Dream::default() }]);

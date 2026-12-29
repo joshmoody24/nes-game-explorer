@@ -214,7 +214,7 @@ mod tests {
         tally.count(&[0; 4], &[1, 0, 0, 0], Some([5, 6]));
         let mut evidence = Evidence::default();
         evidence.add(1, &[[1, -2, 3, 0, 0, 0, 0, 4]], 14);
-        let dream = Dream { room: [0, 0], found: vec![Found { number: NUMBER, marks: vec![(0, 1, 1)], wins: 9, tries: 9 }], again: vec![Again { number: NUMBER, held: 2, failed: 0 }], frames: 56, ..Dream::default() };
+        let dream = Dream { room: [0, 0], found: vec![Found { number: NUMBER, marks: vec![(0, 1, 1)], wins: 9, tries: 9, at: None }], again: vec![Again { number: NUMBER, held: 2, failed: 0 }], frames: 56, ..Dream::default() };
         world.learnt(Learnt { tally, evidence: evidence.clone(), dreams: vec![dream.clone()], made: 58 });
         let mut save = |parent, room: i64, left: u8, held: Vec<u8>| {
             let place = Place::Scroll { room: [room, 0], cell: [room, 1], pushed: Some((NUMBER, left)) };
@@ -225,7 +225,7 @@ mod tests {
         world.judged(evidence, Some((hoard, Vec::new())));
         let first = save(Id(0), 1, 9, vec![0, 0]);
         world.begin(vec![1, 2], first.clone(), &[0, 0, 9, 0]);
-        world.tried(Tried { start: Id(1), spot: Some([3, 4]), before: None, held: vec![0, 0], for_a_goal: true, frames: 27, came: vec![[1, 0], [0, 0]], most: vec![1, 2] });
+        world.tried(Tried { start: Id(1), spot: Some([3, 4]), before: None, held: vec![0, 0], for_a_goal: true, frames: 27, came: vec![[1, 0], [0, 0]], most: vec![1, 2], landed: vec![0, 0] });
         let inside = save(Id(1), 0, 8, vec![1, 2]);
         world.found(&first, vec![3], inside.clone(), &Memories { before: vec![0, 0, 9, 0], now: vec![1, 2, 8, 0] });
         world.found(&inside, vec![4], save(Id(2), 0, 7, vec![1, 0]), &Memories { before: vec![1, 2, 8, 0], now: vec![1, 0, 7, 0] });

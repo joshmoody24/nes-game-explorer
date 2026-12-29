@@ -667,7 +667,7 @@ mod tests {
     const RIDLEY: Mark = (FLAGS, 2, 2);
 
     fn dream(room: Point, number: Move, mark: Mark) -> Dream {
-        Dream { room, found: vec![Found { number, marks: vec![mark], wins: 7, tries: 40 }], again: vec![Again { number, held: 2, failed: 0 }], ..Dream::default() }
+        Dream { room, found: vec![Found { number, marks: vec![mark], wins: 7, tries: 40, at: None }], again: vec![Again { number, held: 2, failed: 0 }], ..Dream::default() }
     }
 
     fn rooms(pushed: &[Pushed]) -> Vec<Point> {
@@ -733,13 +733,13 @@ mod tests {
 
     #[test]
     fn a_number_leaves_whatever_it_left_at_any_time() {
-        assert_eq!(pushed(&[dream(HERE, NUMBER, KRAID), dream(HERE, NUMBER, RIDLEY)]), [Pushed { room: HERE, number: NUMBER, leaves: vec![KRAID, RIDLEY], signs: vec![KRAID, RIDLEY] }]);
+        assert_eq!(pushed(&[dream(HERE, NUMBER, KRAID), dream(HERE, NUMBER, RIDLEY)]), [Pushed { room: HERE, number: NUMBER, leaves: vec![KRAID, RIDLEY], signs: vec![KRAID, RIDLEY], at: None }]);
     }
 
     #[test]
     fn a_count_that_each_win_raises_is_no_sign_of_one_unless_there_is_nothing_else() {
         const ROOM_FOR_MISSILES: usize = 8;
-        let won = |marks: &[Mark]| Dream { found: vec![Found { number: NUMBER, marks: marks.to_vec(), wins: 7, tries: 40 }], ..dream(HERE, NUMBER, KRAID) };
+        let won = |marks: &[Mark]| Dream { found: vec![Found { number: NUMBER, marks: marks.to_vec(), wins: 7, tries: 40, at: None }], ..dream(HERE, NUMBER, KRAID) };
         let killed = [won(&[(ROOM_FOR_MISSILES, 85, 80), KRAID]), won(&[(ROOM_FOR_MISSILES, 127, 101), KRAID])];
         let copies_held_his_kill = won(&[(ROOM_FOR_MISSILES, 203, 139)]);
         let signs = |dreams: &[Dream]| super::pushed(dreams, |byte| byte == ROOM_FOR_MISSILES).remove(0).signs;

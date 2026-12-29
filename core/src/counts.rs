@@ -357,7 +357,7 @@ mod tests {
     }
 
     fn kinds(tally: &Tally, leaves: Vec<Mark>, proven: &[u32]) -> BTreeSet<Kind> {
-        let hoard = learned(tally, &[Pushed { room: [0, 0], number: crate::dreams::Move::down(9), leaves, signs: Vec::new() }], &proven.iter().copied().collect(), &BTreeSet::new());
+        let hoard = learned(tally, &[Pushed { room: [0, 0], number: crate::dreams::Move::down(9), leaves, signs: Vec::new(), at: None }], &proven.iter().copied().collect(), &BTreeSet::new());
         hoard.0.iter().map(|entry| entry.kind).collect()
     }
 
@@ -420,7 +420,7 @@ mod tests {
             let mut tally = Tally::new(vec![0; 2], &[]);
             (0..100_000).for_each(|_| tally.count(&[0; 2], &[0; 2], None));
             [(100, 0, large), (5, large, 0)].iter().for_each(|&(times, was, is)| (0..times).for_each(|step| tally.count(&[was; 2], &[is; 2], Some([step % 2, 0]))));
-            let hoard = learned(&tally, &[Pushed { room: [0, 0], number: crate::dreams::Move::down(9), leaves, signs: Vec::new() }], &BTreeSet::new(), &BTreeSet::new());
+            let hoard = learned(&tally, &[Pushed { room: [0, 0], number: crate::dreams::Move::down(9), leaves, signs: Vec::new(), at: None }], &BTreeSet::new(), &BTreeSet::new());
             hoard.0.iter().map(|entry| (entry.byte, entry.kind)).collect::<BTreeSet<_>>()
         };
         assert_eq!(told(100, Vec::new()), BTreeSet::from([(0, Kind::Supply)]), "the first, if no push left either");
