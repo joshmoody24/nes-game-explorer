@@ -65,6 +65,8 @@ impl Save {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 struct Spot {
     first: Id,
+    /// From here before all who stood here gave way for others
+    tries: u64,
     /// The foremost, then the oldest first
     #[serde(skip)] // follows from where the saves stand (Archive::give_places)
     live: Vec<Id>,
@@ -193,8 +195,8 @@ impl Archive {
         }
         // With new items old ground is worth trying anew.
         let has_her_items = |other: &Save| self.hoard.covers(&other.visit.held, &save.visit.held, &[Kind::Item]);
-        save.tries = self.at(&save.place).filter(|(_, other)| has_her_items(other)).map(|(_, other)| other.tries).max().unwrap_or(0);
-        let first = self.spots.get(&save.place).map_or(id, |spot| spot.first);
+        let (first, given_up) = self.spots.get(&save.place).map_or((id, 0), |spot| (spot.first, if spot.live.is_empty() { spot.tries } else { 0 }));
+        save.tries = self.at(&save.place).filter(|(_, other)| has_her_items(other)).map(|(_, other)| other.tries).max().unwrap_or(given_up);
         save.ground = first.max(self.first_with(&save, id));
         self.enter(id, Arc::new(save));
         true
@@ -208,7 +210,7 @@ impl Archive {
         let unnecessary: Vec<Id> = unnecessary.into_iter().map(|(other, _)| other).collect();
         unnecessary.iter().for_each(|other| { self.saves.remove(other); });
         self.saves.insert(id, save);
-        self.spots.entry(place).or_insert_with(|| Spot { first: id, live: Vec::new() }).live = live;
+        self.spots.entry(place).or_insert_with(|| Spot { first: id, tries: 0, live: Vec::new() }).live = live;
         self.arrange(&place);
     }
 
@@ -220,8 +222,10 @@ impl Archive {
     }
 
     fn remove(&mut self, id: Id) {
-        let place = self.saves.remove(&id).expect("a live save").place;
-        self.spots.get_mut(&place).expect("a save's place is known").live.retain(|&live| live != id);
+        let Save { place, tries, .. } = *self.saves.remove(&id).expect("a live save");
+        let spot = self.spots.get_mut(&place).expect("a save's place is known");
+        spot.live.retain(|&live| live != id);
+        spot.tries = tries;
         self.arrange(&place);
     }
 
