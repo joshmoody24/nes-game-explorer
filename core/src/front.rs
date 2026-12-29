@@ -11,12 +11,21 @@ use crate::lines::Id;
 use crate::place::{Place, Point};
 use crate::roads::{Left, Price};
 
+/// Where the nearest stand, and what is left of the way after their first step
+pub type Near = (Option<Point>, Left);
+
+impl Goer {
+    pub fn near(&self) -> Near {
+        (self.place.room(), self.price.left())
+    }
+}
+
 #[derive(Default)]
 pub struct Front {
     /// From the nearest spot; what was drawn since says only which of the spots is next
     price: u64,
     /// Where that is
-    room: Option<Point>,
+    near: Near,
     /// By what is left of the way after the first step too: of two in one room, who lacks less of what they go to win is nearer
     spots: BTreeMap<(Place, Left), Spot>,
 }
@@ -41,7 +50,7 @@ impl Front {
 
     /// All of the nearest one's room who have as much left to do come along: so whoever has just won some goes on winning, and leaves the others behind.
     pub fn add(&mut self, goer: Goer) {
-        let is_mate = |(place, left): &(Place, Left)| place.room() == goer.place.room() && *left == goer.price.left();
+        let is_mate = |(place, left): &(Place, Left)| (place.room(), *left) == goer.near();
         let price = goer.price.tries();
         if self.is_empty() || price < self.price {
             self.spots.retain(|spot, _| is_mate(spot));
@@ -55,7 +64,7 @@ impl Front {
     }
 
     fn reckon(&mut self) {
-        (self.price, self.room) = self.spots.iter().map(|((place, _), spot)| (spot.price.tries(), place.room())).min().unwrap_or_default();
+        (self.price, self.near) = self.spots.iter().map(|((place, left), spot)| (spot.price.tries(), (place.room(), *left))).min().unwrap_or_default();
     }
 
     /// Twice as dear a spot, half as often; and whoever is on it shares its turns: many saves on one are no more likely to come through. None: all are gone.
@@ -85,8 +94,8 @@ impl Front {
         self.spots.values().flat_map(|spot| &spot.goers).find(|goer| goer.id == id).copied()
     }
 
-    pub fn room(&self) -> Option<Point> {
-        self.room
+    pub fn near(&self) -> Near {
+        self.near
     }
 
     pub fn is_empty(&self) -> bool {

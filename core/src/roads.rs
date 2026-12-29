@@ -53,7 +53,7 @@ impl Holding {
 pub enum To {
     /// By its number in World::rooms
     Room(u32),
-    /// More of this byte's bits than she began with; of an amount (255) each unit is one
+    /// More of this byte's bits than she began with; of an amount (255), and of what is fought for (fights.rs), each unit is one
     Won(usize, u8),
 }
 
@@ -63,7 +63,8 @@ pub fn won(to: Option<To>) -> Option<(usize, u8)> {
 
 /// Whether its tries to win this tell her how hard it is: who holds enough has won it, unless she holds as much. Who can't get there, as with a full tank, fails for all below.
 fn still_wins(its: &Holding, hers: &Holding, thing: (usize, u8), upto: u8) -> bool {
-    its.much(thing) < level(upto) || its.much(thing) <= hers.much(thing)
+    let enough = if thing.1 == 255 { level(upto) } else { 1 };
+    its.much(thing) < enough || its.much(thing) <= hers.much(thing)
 }
 
 /// Tries by the number of their holding, or how often they came
@@ -254,6 +255,11 @@ impl Roads {
         });
         let times = if won(step.to).is_some() { lacks } else { 1 };
         Price { first, times: times.into(), rest: step.rest + u64::from(lacks) * step.each }
+    }
+
+    /// The most of it that anybody was tried with
+    pub fn most(&self, thing: (usize, u8)) -> u8 {
+        self.holdings.iter().map(|held| held.much(thing)).max().unwrap_or(0)
     }
 
     /// How many different holdings were tried: they are never forgotten.
@@ -543,16 +549,19 @@ impl Ways {
 
     fn ask_last(&self, last: &LastSteps, held: &Holding, steps: &mut Steps) {
         // Who doesn't say how much of it he holds may have won it, and counts only in what it cost at first.
-        let to_win = |her: &Her, thing: (usize, u8), upto| {
-            let tells = self.roads.holdings.iter().map(|its| still_wins(its, held, thing, upto)).collect::<Vec<_>>();
+        let to_win = |her: &Her, room: u32, thing: (usize, u8), upto| {
+            // Before a thing was told of nobody noted that it was won: once somebody has who says how much he held, only they count.
+            let says = |its: usize| self.roads.holdings[its].0.contains_key(&thing);
+            let is_noted = self.roads.rooms.get(&room).and_then(|exits| exits.came.get(&To::Won(thing.0, thing.1))).is_some_and(|came| came.keys().any(|its| says(*its)));
+            let tells = self.roads.holdings.iter().enumerate().map(|(k, its)| still_wins(its, held, thing, upto) && (says(k) || !is_noted)).collect::<Vec<_>>();
             let is_more = (0..).zip(&her.is_more).map(|(its, is_more)| *is_more && tells[its] && self.roads.holdings[its].0.contains_key(&thing)).collect();
             Her { is_less: her.is_less.clone(), is_more, tells: Some(tells) }
         };
-        let mut winning: BTreeMap<((usize, u8), u8), Her> = BTreeMap::new();
+        let mut winning: BTreeMap<(u32, (usize, u8), u8), Her> = BTreeMap::new();
         for step in last {
             let asked = (step.asked(), step.upto);
             if !steps.last.contains_key(&asked) {
-                let her = won(step.to).map_or(&steps.her, |thing| winning.entry((thing, step.upto)).or_insert_with(|| to_win(&steps.her, thing, step.upto)));
+                let her = won(step.to).map_or(&steps.her, |thing| winning.entry((step.room, thing, step.upto)).or_insert_with(|| to_win(&steps.her, step.room, thing, step.upto)));
                 steps.last.insert(asked, self.last[&asked.0].prices(her)[0]);
             }
         }

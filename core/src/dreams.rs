@@ -185,6 +185,9 @@ pub struct Found {
     pub marks: Vec<Mark>,
     pub wins: u32,
     pub tries: u32,
+    /// The value it had come to when it won; None: dreams of before Dec 29, 2026, don't say
+    #[serde(default)]
+    pub at: Option<u8>,
 }
 
 /// The rooms in the order to ask them: least dreamt in first, of those the longest played. Dreams miss by bad luck, so a room mustn't wait long for its next.
@@ -475,7 +478,7 @@ impl<'a> Player<'a> {
                 return Err(losses);
             }
         }
-        Ok(Found { number: way, marks: always.unwrap_or_default(), wins, tries: wins + losses })
+        Ok(Found { number: way, marks: always.unwrap_or_default(), wins, tries: wins + losses, at: Some(then) })
     }
 
     /// Whether the byte goes from the same number to the same though nothing is pressed from where the try began on: then it is a clock.
@@ -536,6 +539,8 @@ pub struct Pushed {
     pub leaves: Vec<Mark>,
     /// What of it tells who won
     pub signs: Vec<Mark>,
+    /// The value at which it wins, if a dream told
+    pub at: Option<u8>,
 }
 
 /// What came of asking a name again.
@@ -603,7 +608,9 @@ pub fn pushed(dreams: &[Dream], counts: impl Fn(usize) -> bool) -> Vec<Pushed> {
         for number in found.into_iter().map(|found| found.number) {
             let left = &leaves[&dream.room][&number];
             if !left.is_empty() && !pushed.iter().any(|one| (one.room, one.number) == (dream.room, number)) {
-                pushed.push(Pushed { room: dream.room, number, leaves: left.clone(), signs: signs(left, &counts) });
+                let mut at: Vec<u8> = dreams.iter().filter(|other| other.room == dream.room).flat_map(|other| &other.found).filter(|found| found.number == number).filter_map(|found| found.at).collect();
+                at.sort_unstable();
+                pushed.push(Pushed { room: dream.room, number, leaves: left.clone(), signs: signs(left, &counts), at: at.get(at.len() / 2).copied() });
             }
         }
     }

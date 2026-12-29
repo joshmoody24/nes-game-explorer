@@ -24,6 +24,10 @@ pub enum Kind {
     Supply,
     /// A supply that trying it proved to be one
     Proven,
+    /// Worth moving on up or down in some room (dreams.rs), or a mark that this leaves (up): goals ask how far she is with it, and no save is kept for it. What
+    /// goes down is read from its other end, so that more is always further
+    Up,
+    Down,
 }
 
 /// Bits of a byte of memory. An item byte is one whole number if it counts, else one entry a bit.
@@ -36,7 +40,13 @@ pub struct Entry {
 
 impl Entry {
     pub fn read(&self, memory: &[u8]) -> u8 {
-        memory[self.byte as usize] & self.mask
+        let value = memory[self.byte as usize];
+        (if self.kind == Kind::Down { !value } else { value }) & self.mask
+    }
+
+    /// Whether it is worth moving on.
+    pub fn is_number(&self) -> bool {
+        matches!(self.kind, Kind::Up | Kind::Down) && self.mask == 255
     }
 
     /// Whether it is spent and refilled, by ones.
@@ -70,6 +80,11 @@ impl Hoard {
     /// The positions of a kind's entries.
     pub fn of(&self, kind: Kind) -> impl Iterator<Item = usize> + '_ {
         self.0.iter().enumerate().filter(move |(_, entry)| entry.kind == kind).map(|(k, _)| k)
+    }
+
+    /// Of the numbers worth moving on
+    pub fn numbers(&self) -> impl Iterator<Item = usize> + '_ {
+        [Kind::Up, Kind::Down].into_iter().flat_map(|kind| self.of(kind)).filter(|&k| self.0[k].is_number())
     }
 
     pub fn items(&self) -> impl Iterator<Item = Entry> + '_ {

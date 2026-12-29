@@ -117,8 +117,9 @@ pub struct Segment {
     pub frames: u64,
     /// world.rs's Tried::came
     pub came: Vec<Point>,
-    /// world.rs's Tried::most
+    /// world.rs's Tried::most and Tried::landed
     pub most: Held,
+    pub landed: Held,
     pub presses: Vec<u8>,
 }
 
@@ -178,6 +179,8 @@ pub fn explore(console: &mut Console, rules: &Rules, experience: &mut Experience
     let mut came: Vec<Point> = start.place.room().into_iter().collect();
     let mut rooms = Rooms { now: start.place.room(), before: start.before };
     let mut most = held.clone();
+    let numbers: Vec<usize> = hoard.numbers().collect();
+    let mut landed = held.clone();
     let mut refills = Refills { trusted: held.clone(), probe_frames: 0 };
     let mut presses = rules.of_a_try(dice);
     let steps = presses.len();
@@ -220,6 +223,9 @@ pub fn explore(console: &mut Console, rules: &Rules, experience: &mut Experience
             if place.room().is_some() {
                 hoard.0.iter().zip(&held).zip(&mut most).for_each(|((entry, now), most)| *most = if entry.is_amount() { *now.max(most) } else { *most | now });
             }
+            if place.room() == start.place.room() && numbers.iter().any(|&k| held[k] > landed[k]) {
+                landed.clone_from(&held);
+            }
             let visit = Visit { held: held.clone(), length };
             finds.keep(place, &visit, || Find { held: held.clone(), length: visit.length, position: camera.position, before: rooms.before, look: sprite_look(memory), state: state.clone() });
         }
@@ -244,6 +250,7 @@ pub fn explore(console: &mut Console, rules: &Rules, experience: &mut Experience
         frames: steps as u64 * u64::from(FRAMES_PER_STEP) + refills.probe_frames + probe_frames + frames,
         came,
         most,
+        landed,
         presses,
     })
 }

@@ -8,6 +8,7 @@ pub mod counts;
 pub mod diary;
 pub mod dice;
 pub mod dreams;
+pub mod fights;
 pub mod file;
 pub mod front;
 pub mod game;

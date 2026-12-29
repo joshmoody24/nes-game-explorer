@@ -9,9 +9,8 @@ use rustc_hash::FxHashMap;
 
 use crate::archive::{Archive, Save};
 use crate::dice::Dice;
-use crate::front::Front;
-use crate::goals::{going, sure_ends, Aim, Goer, Going, Means, Party};
-use crate::lend::Thing;
+use crate::front::{Front, Near};
+use crate::goals::{going, sure_ends, Aim, Asks, Goer, Going, Means, Party};
 use crate::lines::Id;
 use crate::place::Point;
 use crate::roads::{Compared, Far, Holding, Price};
@@ -50,8 +49,7 @@ pub struct Choice {
 /// Who goes toward an end
 struct Toward {
     end: Point,
-    takes: Vec<Thing>,
-    things: BTreeSet<(usize, u8)>,
+    asks: Asks,
     /// The rooms next door
     doors: BTreeSet<Point>,
     crowds: BTreeMap<Means, Crowds>,
@@ -71,9 +69,9 @@ struct Crowd {
     /// The price from every room
     far: Arc<Far>,
     saves: Drawn<Goer>,
-    /// Turns since who goes was found, by the room they began in: vain, for whoever comes through goes on from the next, and who wins some lacks less. Many thousands may
-    /// be, before it is found anew
-    vain: BTreeMap<Option<Point>, u64>,
+    /// Turns since who goes was found, by the room they began in and what was left of the way: vain, for whoever comes through goes on from the next, and who wins some
+    /// lacks less. Many thousands may be, before it is found anew
+    vain: BTreeMap<Near, u64>,
 }
 
 impl Crowd {
@@ -83,7 +81,7 @@ impl Crowd {
     }
 
     fn failed(&self) -> u64 {
-        self.vain.get(&self.front.room()).copied().unwrap_or(0)
+        self.vain.get(&self.front.near()).copied().unwrap_or(0)
     }
 
     /// None: one who is gone was drawn, or all who go have joined since.
@@ -108,13 +106,13 @@ impl Crowd {
     fn pick(&mut self, archive: &Archive, dice: &mut Dice) -> Option<Goer> {
         let any = if dice.chance(0.5) { None } else { self.any(archive, dice) };
         let goer = any.or_else(|| self.nearest(archive, dice))?;
-        *self.vain.entry(goer.place.room()).or_default() += 1;
+        *self.vain.entry(goer.near()).or_default() += 1;
         Some(goer)
     }
 }
 
 impl Toward {
-    fn of(Going { end, takes, things, doors, parties, .. }: Going) -> Self {
+    fn of(Going { end, asks, doors, parties, .. }: Going) -> Self {
         let mut crowds: BTreeMap<Means, Crowds> = BTreeMap::new();
         for Party { means, fetches, far, turns } in parties {
             let saves = Drawn::of(turns.into_iter());
@@ -122,7 +120,7 @@ impl Toward {
             let crowds = crowds.entry(means).or_default();
             *if fetches { &mut crowds.fetching } else { &mut crowds.going_on } = crowd;
         }
-        Toward { end, takes, things, doors, crowds }
+        Toward { end, asks, doors, crowds }
     }
 
     /// A save made since goes at once with those who have the same. If nobody has, as when she begins to use up what she held, she is the first of a new crowd that
@@ -130,15 +128,15 @@ impl Toward {
     fn join(&mut self, world: &World, id: Id) {
         let Some(save) = world.archive.find(id) else { return };
         let Some(stands @ (room, _)) = world.where_in(&save.place) else { return };
-        let means = Means::of(&self.takes, &self.things, &world.archive.hoard, &save.visit.held);
+        let means = Means::of(&self.asks, &world.archive.hoard, room, &save.visit.held);
         let goer = |price: Price| Goer::of(id, save, price);
-        if let Some(goer) = self.crowds.get(&means).and_then(|crowds| world.price(&crowds.fetching.far, stands, &mut Compared::new(&means.holding), &save.visit.held)).map(goer) {
+        if let Some(goer) = self.crowds.get(&means).and_then(|crowds| world.price(&self.asks, &crowds.fetching.far, stands, &mut Compared::new(&means.holding), &save.visit.held)).map(goer) {
             self.crowds.get_mut(&means).expect("just seen").fetching.front.add(goer);
         }
-        if means.goes_on(save.place.room().is_some_and(|at| self.doors.contains(&at))) {
+        if means.goes_on(&self.asks, save.place.room().is_some_and(|at| self.doors.contains(&at))) {
             let known = self.crowds.get(&means).map(|crowds| &crowds.going_on.far).filter(|far| !far.is_empty());
             let far = known.cloned().unwrap_or_else(|| self.way_of_the_weaker(&means.holding, room));
-            if let Some(goer) = world.price(&far, stands, &mut Compared::new(&means.holding), &save.visit.held).map(goer) {
+            if let Some(goer) = world.price(&self.asks, &far, stands, &mut Compared::new(&means.holding), &save.visit.held).map(goer) {
                 let crowd = &mut self.crowds.entry(means).or_default().going_on;
                 crowd.far = far;
                 crowd.front.add(goer);

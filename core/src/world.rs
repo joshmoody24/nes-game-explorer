@@ -9,7 +9,8 @@ use serde::{Deserialize, Serialize};
 use crate::archive::{Archive, Entrance, Save};
 use crate::counts::{learned, Held, Hoard, Tally};
 use crate::dreams::{pushed, Pushed, Dream, Known};
-use crate::goals;
+use crate::fights::{fought, AllCosts, Fought};
+use crate::goals::{self, Asks};
 use crate::lines::{Id, Lines};
 use crate::packed::{in_order, Packed};
 use crate::place::{Place, Point};
@@ -55,6 +56,8 @@ pub struct Tried {
     pub came: Vec<Point>,
     /// The most it held of each entry of the hoard, the start's too, whether or not a save was kept there; empty: it won nothing
     pub most: Held,
+    /// What it held when a number was last further on than ever before in the room where it began
+    pub landed: Held,
 }
 
 /// Where a dream begins.
@@ -100,6 +103,9 @@ pub struct World {
     pub pushed: Vec<Pushed>,
     /// By every try, whether or not a save was kept where it came to or of what it won: where the crowd has long been, nothing new is
     pub roads: Roads,
+    /// What fighting took
+    #[serde(default)]
+    pub costs: AllCosts,
     /// Every room a try came to, by the order first seen
     #[serde(serialize_with = "in_order")]
     pub rooms: FxHashMap<Point, u32>,
@@ -125,6 +131,7 @@ impl World {
             dreams: Vec::new(),
             pushed: Vec::new(),
             roads: Roads::default(),
+            costs: AllCosts::new(),
             rooms: FxHashMap::default(),
             frames: 0,
             dreamt: 0,
@@ -155,7 +162,10 @@ impl World {
         if let Some((&from, others)) = came.split_first() {
             let hoard = &self.archive.hoard;
             let held = goals::holding(&self.roads.things, hoard, &tried.held);
-            let won = hoard.0.iter().zip(tried.held.iter().zip(&tried.most)).flat_map(|(entry, (held, most))| goals::won(entry, *held, *most, &self.roads.things)).collect::<Vec<_>>();
+            let fought = fought(&self.pushed, hoard, tried.came[0], &tried.held, &tried.landed);
+            fought.iter().for_each(|step| self.costs.entry((tried.came[0], step.number)).or_default().tried(hoard, &tried.held, &tried.landed, step));
+            let won = hoard.0.iter().zip(tried.held.iter().zip(&tried.most)).flat_map(|(entry, (held, most))| goals::won(entry, *held, *most, &self.roads.things));
+            let won = won.filter(|to| !fought.iter().any(|step| step.wins.contains(to))).chain(fought.iter().flat_map(Fought::won)).collect::<Vec<_>>();
             let stand = Stand { room: from, spot: tried.spot.unwrap_or_default(), before: tried.before.and_then(|room| self.rooms.get(&room).copied()) };
             self.roads.ended(stand, &held, &others.iter().map(|&room| To::Room(room)).chain(won).collect::<Vec<_>>());
         }
@@ -189,7 +199,10 @@ impl World {
 
     /// By all that is known, and evidence.
     pub fn worth_holding(&self, evidence: &Evidence) -> Hoard {
-        learned(&self.tally, &self.pushed, &evidence.proven(), &evidence.junk())
+        let mut hoard = learned(&self.tally, &self.pushed, &evidence.proven(), &evidence.junk());
+        hoard.0.extend(goals::to_tell(self, &hoard));
+        hoard.0.sort_by_key(|entry| (entry.byte, entry.mask));
+        hoard
     }
 
     /// The number of the room, and the spot in it.
@@ -198,8 +211,8 @@ impl World {
     }
 
     /// Of the way from there, for who holds all this, of which her tells what the roads are told apart by. None: there is none, or nothing to win on it.
-    pub fn price(&self, far: &Far, stands: (u32, Point), her: &mut Compared, held: &[u8]) -> Option<Price> {
-        let (step, lacks) = goals::begins(far, stands.0, &self.archive.hoard, held)?;
+    pub fn price(&self, asks: &Asks, far: &Far, stands: (u32, Point), her: &mut Compared, held: &[u8]) -> Option<Price> {
+        let (step, lacks) = asks.begins(far, stands.0, &self.archive.hoard, held)?;
         Some(self.roads.price(step, lacks, stands, her))
     }
 
@@ -293,10 +306,10 @@ impl World {
 
     /// A copy of as much of it as goals::going looks at.
     pub fn for_who_goes(&self) -> World {
-        let World { archive, pushed, roads, rooms, frames, dreamt, tries, .. } = self;
-        let dreams = self.dreams.iter().map(|Dream { room, tries, frames, ends, .. }| Dream { room: *room, tries: *tries, frames: *frames, ends: ends.clone(), ..Dream::default() }).collect();
+        let World { archive, pushed, roads, costs, rooms, frames, dreamt, tries, .. } = self;
+        let dreams = self.dreams.iter().map(|dream| Dream { again: Vec::new(), ..dream.clone() }).collect();
         let (archive, pushed, roads) = (archive.clone(), pushed.clone(), roads.clone());
-        World { archive, pushed, roads, rooms: rooms.clone(), dreams, frames: *frames, dreamt: *dreamt, tries: *tries, ..World::new(Vec::new(), &[], 0) }
+        World { archive, pushed, roads, costs: costs.clone(), rooms: rooms.clone(), dreams, frames: *frames, dreamt: *dreamt, tries: *tries, ..World::new(Vec::new(), &[], 0) }
     }
 
     /// The askings of room that tell what coming from there to end costs. Once somebody stands in the end nobody is told of coming there: then those up to the last who came.
