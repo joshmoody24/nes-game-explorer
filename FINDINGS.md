@@ -15346,13 +15346,13 @@ Josh's word, Dec 29: the freeze rule goes now, without more games. What changes:
 |---|---|---|---|
 | before | 0.15 | 0.85 | 1.0 |
 | dreams made, no hit counted yet | 12.4 | 2.8 | 15.2 |
-| after those 3,000 tries | 15.7 | 11.2 | 26.9 |
+| after those 3,000 tries | 19.5 | 10.3 | 29.9 |
 
 - **Six older moments,** turns out of a million vain ones for those who held the same as the save that later got through, now against before: 0.58, 0.47, 1.6, 0.91, 1.7 and 8.8 times. The one at 0.47 ([23,-2]) comes from who fills up now standing in groups of their own.
 - **Our little game** from power-on: beaten in 6 of 6.
-- **Finding who goes** on leg 11 takes 19 to 28 seconds, before 20.
-- **It adds 270 lines** (fights.rs, half of it, is new). What is to go for it are front.rs and the draws of who gets a turn, on branch one-turn-rule.
+- **Finding who goes** on leg 11 takes 15 to 31 seconds, before 20.
+- **It adds 329 lines** without tests (fights.rs, half of it, is new). What is to go for it are front.rs and the draws of who gets a turn, on branch one-turn-rule.
 - **Tried and out:** a room's price from only two sums, all who hold no more than she and all who hold no less (68 lines fewer). At the statues the winner's group fell to 0.27 of its turns: who holds 40 missiles at a door that takes three was priced 100 instead of 19, as those with none were thrown in with her.
 - **Whether a supply is needed** goes by rates: if who has none makes a step at least half as often as who has some, it gives out for nobody. Without this a byte nobody needs sent 14,000 of 50,000 turns to fetch it.
 - **Not covered:** what two such numbers in rooms next to one end both leave is told of neither; a better weapon only slowly changes what a step is known to take; the half in the rate above is typed by hand.
-- **A review found nine faults, all mended with a test each** but for the one in play.rs (the hits a try had made were forgotten when another number of the room moved after them), which has its test in fights.rs alone. The worst: how far on such a number was decided which saves stay, in every room.
+- **A review found nine faults, and a second look at the mends five more;** all are mended, and the figures here are from after that. The worst: how far on such a number was decided which saves stay, in every room; and how long a fight is, for who isn't there yet, was read off all tries in its room, most of which begin near its end. Now it is read off the first save of each line that came into the room. Two mends have no test of their own: that play notes for each number of a room by itself what was held at its last step, and that it hands on what was held as a try began.

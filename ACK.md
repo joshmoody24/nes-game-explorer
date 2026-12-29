@@ -117,11 +117,11 @@ Each moved code without changing how a run plays or what it keeps. Josh needn't 
 
 ## Not yet acknowledged
 
-- **Dec 29, on main now: each hit on something that has to be worn down is a step of its own, and who can't last goes to fetch first** (FINDINGS "Each hit is a step"). On a copy of leg 11 the savers nearest the end now get 27 of 100 turns toward goals, before 1. Reckoned only: no long game was played with it yet.
-  - *It adds, against "nothing in without something out":* 270 lines of program, half of them the new `fights.rs`. A hit wasn't counted anywhere before, so there was little to take out for it. What is to go for it: `front.rs` and most of the draws of who gets a turn, some 150 lines, on branch one-turn-rule. If that doesn't land, this stays owed.
+- **Dec 29, on main now: each hit on something that has to be worn down is a step of its own, and who can't last goes to fetch first** (FINDINGS "Each hit is a step"). On a copy of leg 11 the savers nearest the end now get 30 of 100 turns toward goals, before 1. Reckoned only: no long game was played with it yet.
+  - *It adds, against "nothing in without something out":* 329 lines of program, half of them the new `fights.rs`. A hit wasn't counted anywhere before, so there was little to take out for it. What is to go for it: `front.rs` and most of the draws of who gets a turn, some 150 lines, on branch one-turn-rule. If that doesn't land, this stays owed.
   - *Dropped on the way:* a shorter way of pricing a room (68 lines fewer). It threw savers with no missiles in with those who hold 40, and at the statues the winner's group lost three quarters of its turns.
   - *Typed by hand:* a supply counts as not needed if savers without any make a hit at least half as often as savers who have some. The half isn't from play.
-  - *Files:* format 30; older ones aren't read.
+  - *Files:* format 31; older ones aren't read.
 - **Dec 29, on main now: its program grows by 2,609 lines, as goals come in, and is 478 lines smaller than what was played lately.** You haven't seen goals on main yet. What comes in, all of it played on branches since Dec 26:
   - *Goals* (`--goals`, off without it): up to half of the tries go toward a room that dreams came to and nobody stood in, and first for what that takes. `goals.rs`, `choice.rs`, `front.rs`, and `roads.rs` for what a way costs.
   - *One way of dreaming* (`dreams.rs`, `lend.rs`): a copy holds everything any save holds, and whatever happens is asked further. The two askers, for bosses and for rooms, are one now.
