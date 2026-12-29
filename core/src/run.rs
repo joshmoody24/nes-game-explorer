@@ -163,7 +163,7 @@ pub fn begin(path: &Path, settings: &str, game: &Game, starts: Option<&Path>) ->
 }
 
 /// The bytes that change while nobody plays, from where play begins. Every frame is looked at: what goes round reads the same again.
-fn clocks(console: &mut Console, state: &[u8]) -> Result<Vec<u32>> {
+fn clocks(console: &mut Console, state: &[u8]) -> Result<Vec<usize>> {
     console.load(state)?;
     let before = console.whole_memory(state);
     let mut changed = vec![false; before.len()];
@@ -218,7 +218,7 @@ impl Run {
             archive.hoard.of(Kind::Item).filter(|&k| most[k] > 0).count()
         };
         let (held, held_awake) = (some_hold(&mut archive.with_sleepers()), some_hold(&mut archive.saves()));
-        let supplies: Vec<u32> = archive.hoard.of(Kind::Proven).map(|k| archive.hoard.0[k].byte).collect();
+        let supplies: Vec<usize> = archive.hoard.of(Kind::Proven).map(|k| archive.hoard.0[k].byte).collect();
         let pushed: Vec<String> = pushed.iter().map(|one| format!("{},{}: {}", one.room[0], one.room[1], one.number)).collect();
         let choice = self.choice.lock().expect("a thread died");
         let goals = goals::told(&self.world, &choice.lost);

@@ -120,7 +120,7 @@ pub struct World {
 }
 
 impl World {
-    pub fn new(origin: Vec<u8>, clocks: &[u32], budget: usize) -> Self {
+    pub fn new(origin: Vec<u8>, clocks: &[usize], budget: usize) -> Self {
         World {
             archive: Archive::new(budget),
             lines: Lines::default(),
@@ -531,7 +531,7 @@ mod tests {
     fn a_clock_never_counts_whatever_dreams_say() {
         let number = Move::down(2);
         let found = crate::dreams::Found { number, marks: vec![(1, 1, 1)], wins: 9, tries: 9, at: None };
-        let named = |clocks: &[u32]| {
+        let named = |clocks: &[usize]| {
             let mut world = World::new(vec![0; 4], clocks, 1000);
             world.dreamt(vec![Dream { found: vec![found.clone()], again: vec![Again { number, held: 2, failed: 0 }], ..Dream::default() }]);
             world.pushed.len()

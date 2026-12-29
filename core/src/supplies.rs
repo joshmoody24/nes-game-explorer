@@ -38,7 +38,7 @@ type Odds = [i64; QUESTIONS];
 
 /// What was answered so far about each byte.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct Evidence(BTreeMap<u32, Judged>);
+pub struct Evidence(BTreeMap<usize, Judged>);
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 struct Judged {
@@ -49,27 +49,27 @@ struct Judged {
 
 impl Evidence {
     /// Those not asked since the run has made twice the saves.
-    pub fn due(&self, bytes: &BTreeSet<u32>, made: u64) -> Vec<u32> {
+    pub fn due(&self, bytes: &BTreeSet<usize>, made: u64) -> Vec<usize> {
         bytes.iter().copied().filter(|byte| self.0.get(byte).is_none_or(|judged| made >= 2 * judged.made)).collect()
     }
 
-    pub fn add(&mut self, byte: u32, answers: &[Odds], made: u64) {
+    pub fn add(&mut self, byte: usize, answers: &[Odds], made: u64) {
         let judged = self.0.entry(byte).or_insert(Judged { odds: [0; QUESTIONS], made });
         judged.made = made;
         judged.odds = std::array::from_fn(|k| (judged.odds[k] + answers.iter().map(|odds| odds[k]).sum::<i64>()).clamp(-MOST, MOST));
     }
 
-    fn bytes(&self, says: impl Fn(i64) -> bool) -> BTreeSet<u32> {
+    fn bytes(&self, says: impl Fn(i64) -> bool) -> BTreeSet<usize> {
         self.0.iter().filter(|(_, judged)| says(*judged.odds.iter().max().expect("there are questions"))).map(|(&byte, _)| byte).collect()
     }
 
     /// One question is sure of it.
-    pub fn proven(&self) -> BTreeSet<u32> {
+    pub fn proven(&self) -> BTreeSet<usize> {
         self.bytes(|best| best >= SURE)
     }
 
     /// Every question is sure it is none.
-    pub fn junk(&self) -> BTreeSet<u32> {
+    pub fn junk(&self) -> BTreeSet<usize> {
         self.bytes(|best| best <= -SURE)
     }
 }
@@ -89,11 +89,11 @@ fn percentile_99(mut values: Vec<u8>) -> u8 {
 }
 
 /// Asks about bytes from the saves of today: the answers for each.
-pub fn ask(pool: &Pool, rules: &Arc<Rules>, world: &World, bytes: &[u32], dice: &mut Dice) -> Result<Vec<(u32, Vec<Odds>)>> {
+pub fn ask(pool: &Pool, rules: &Arc<Rules>, world: &World, bytes: &[usize], dice: &mut Dice) -> Result<Vec<(usize, Vec<Odds>)>> {
     if bytes.is_empty() {
         return Ok(Vec::new());
     }
-    let bytes: Arc<Vec<u32>> = Arc::new(bytes.to_vec());
+    let bytes: Arc<Vec<usize>> = Arc::new(bytes.to_vec());
     let archive = &world.archive;
     let mut live: Vec<(Id, Id)> = archive.saves().map(|(id, save)| (id, save.parent)).collect();
     let state = |id: Id| world.save(id).map(|save| save.state.clone());
@@ -106,7 +106,7 @@ pub fn ask(pool: &Pool, rules: &Arc<Rules>, world: &World, bytes: &[u32], dice: 
     let amounts = pool.map(states, move |player, [parent, id]| {
         let mut of = |state| -> Result<Vec<u8>> {
             let state = player.packer.unpack(state)?;
-            Ok(listed.iter().map(|&byte| player.console.byte(&state, byte as usize)).collect())
+            Ok(listed.iter().map(|&byte| player.console.byte(&state, byte)).collect())
         };
         Ok((of(parent)?, of(id)?))
     })?;
@@ -139,7 +139,7 @@ pub fn ask(pool: &Pool, rules: &Arc<Rules>, world: &World, bytes: &[u32], dice: 
 }
 
 /// The first moment each of bytes fell as presses were pressed.
-fn falls(player: &mut Player, rules: &Rules, bytes: &[u32], mut state: Vec<u8>, presses: &[u8]) -> Result<Vec<Option<Moment>>> {
+fn falls(player: &mut Player, rules: &Rules, bytes: &[usize], mut state: Vec<u8>, presses: &[u8]) -> Result<Vec<Option<Moment>>> {
     let console = &mut player.console;
     console.load(&state)?;
     let mut found: Vec<Option<Moment>> = vec![None; bytes.len()];
@@ -147,8 +147,8 @@ fn falls(player: &mut Player, rules: &Rules, bytes: &[u32], mut state: Vec<u8>, 
         console.hold(rules.presses[usize::from(press)], FRAMES_PER_STEP);
         let after = console.now()?;
         for (found, &byte) in found.iter_mut().zip(bytes) {
-            let held = console.byte(&state, byte as usize);
-            if found.is_none() && console.byte(&after, byte as usize) < held {
+            let held = console.byte(&state, byte);
+            if found.is_none() && console.byte(&after, byte) < held {
                 *found = Some(Moment { state: state.clone(), presses: presses[step..].to_vec(), held });
             }
         }
@@ -157,13 +157,13 @@ fn falls(player: &mut Player, rules: &Rules, bytes: &[u32], mut state: Vec<u8>, 
     Ok(found)
 }
 
-fn answer(player: &mut Player, rules: &Rules, byte: u32, (least, most): (u8, u8), moment: &Moment, seed: i64) -> Result<Odds> {
+fn answer(player: &mut Player, rules: &Rules, byte: usize, (least, most): (u8, u8), moment: &Moment, seed: i64) -> Result<Odds> {
     let console = &mut player.console;
     let mut spent = Vec::new();
     for &press in rules.presses.iter().filter(|&&press| press & TURBO == 0) {
         console.load(&moment.state)?;
         console.hold(press, FRAMES_PER_STEP);
-        spent.push((press, console.byte(&console.now()?, byte as usize) < moment.held));
+        spent.push((press, console.byte(&console.now()?, byte) < moment.held));
     }
     let alone = |button: u16| {
         let pressed = spent.iter().filter(|(press, _)| press & button != 0);
@@ -172,7 +172,7 @@ fn answer(player: &mut Player, rules: &Rules, byte: u32, (least, most): (u8, u8)
     let presses = [&moment.presses[..moment.presses.len().min(AFTER)], &rules.even_odds(&mut Dice::new(&[seed]), AFTER)].concat();
     let mut far = |amount: u8| -> Result<(bool, usize)> {
         let mut state = moment.state.clone();
-        state[player.console.offset(byte as usize)] = amount;
+        state[player.console.offset(byte)] = amount;
         reach(player, rules, state, &presses)
     };
     let less_is = match far(least)?.cmp(&far(most.max(moment.held))?) {

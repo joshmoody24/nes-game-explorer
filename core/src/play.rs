@@ -179,7 +179,7 @@ pub fn explore(console: &mut Console, rules: &Rules, experience: &mut Experience
     let (Learned { hoard, pushed }, start_state) = (learned, &start.state);
     let Experience { news, waits_end } = experience;
     console.load(start_state)?;
-    news.begin(start_state, hoard.0.iter().map(|entry| entry.byte as usize));
+    news.begin(start_state, hoard.0.iter().map(|entry| entry.byte));
     let mut held = hoard.held(news.memory());
     // A place tells one of its room's numbers, in each try by dice which: a false one that lasts would hide the true one for good.
     let mut pushed = pushed.clone();

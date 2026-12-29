@@ -14,7 +14,7 @@ use proptest::prelude::*;
 const KINDS: [Kind; 3] = [Kind::Item, Kind::Supply, Kind::Proven];
 
 fn hoard(kinds: &[usize]) -> Hoard {
-    Hoard(kinds.iter().enumerate().map(|(byte, &kind)| Entry { byte: byte as u32, mask: 255, kind: KINDS[kind] }).collect())
+    Hoard(kinds.iter().enumerate().map(|(byte, &kind)| Entry { byte, mask: 255, kind: KINDS[kind] }).collect())
 }
 
 fn save(place: i64, held: &[u8], length: u64, parent: Id) -> Save {
