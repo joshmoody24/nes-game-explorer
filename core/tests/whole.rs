@@ -310,14 +310,17 @@ fn the_stack_holds_the_places_in_the_code_to_go_back_to() {
 /// Not among the cases: that nobody stands before him alive and somebody holds the kill. Every copy holds it then and finds him dead, so nothing names him.
 #[test]
 fn a_boss_out_of_reach_is_named_and_no_other_byte() {
+    let mut all = Vec::new();
     for (standing, killers) in [(Some(5), false), (Some(3), false), (Some(5), true)] {
         let dreams = dreams_of_the_first_boss(standing, killers, Leaves::new());
         let named: Vec<BTreeSet<Move>> = dreams.iter().map(|dream| dream.found.iter().map(|found| found.number).collect()).collect();
         println!("standing {standing:?}, killers {killers}: {named:?}, {:?} frames", dreams.iter().map(|dream| dream.frames).collect::<Vec<_>>());
         let least = if killers { 2 } else { 3 }; // of four
         assert!(named.iter().filter(|named| named.contains(&Move::down(HEALTH))).count() >= least, "standing {standing:?}, killers {killers}: {named:?}");
-        assert!(pushed(&dreams, |_| false).iter().map(|one| (one.room, one.number)).eq([([1, 0], Move::down(HEALTH))]), "another byte may be named by luck, but doesn't hold");
+        all.extend(dreams);
     }
+    // One case's askings are too few: of 50 times his health held 3, and luck may do that.
+    assert!(pushed(&all, |_| false).iter().map(|one| (one.room, one.number)).eq([([1, 0], Move::down(HEALTH))]), "another byte may be named by luck, but doesn't hold");
 }
 
 /// Every copy holds his kill.
