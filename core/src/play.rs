@@ -6,17 +6,15 @@ use serde::Deserialize;
 
 use crate::console::{Console, START, TURBO};
 use crate::dice::Dice;
-use crate::counts::{Held, Hoard, Kind};
+use crate::counts::{Held, Hoard};
 use crate::dreams::Boss;
 use crate::keep::Visit;
-use crate::listening::{beaten_at_end, listens, start_leads_on, ItemsInPlay, Patience, Pickups, Refills, WaitsEnd};
+use crate::listening::{beaten_at_end, listens, start_leads_on, Patience, Refills, WaitsEnd};
 use crate::news::Steps;
 use crate::place::{sprite_look, Camera, Place, Point, Whereabouts};
 
 pub const FRAMES_PER_STEP: u32 = 4;
 pub const STEPS_PER_TRY: usize = 50;
-const HOARDED: u8 = 1; // the marks of bytes the try asks its news about
-const ITEM: u8 = 2;
 
 /// What one run's tries go by, all of its life.
 #[derive(Deserialize)]
@@ -117,10 +115,6 @@ impl<S> Find<S> {
 pub struct Segment {
     pub finds: Vec<(Place, Vec<Find>)>,
     pub frames: u64,
-    /// Bytes that rose while the game froze for a pickup, and to what
-    pub acquired: Vec<(u32, u8)>,
-    /// Item bytes that changed without one
-    pub in_play: Vec<u32>,
     /// world.rs's Tried::came
     pub came: Vec<Point>,
     /// world.rs's Tried::won
@@ -176,9 +170,7 @@ pub fn explore(console: &mut Console, rules: &Rules, experience: &mut Experience
     let (Learned { hoard, bosses }, start_state) = (learned, &start.state);
     let Experience { news, waits_end } = experience;
     console.load(start_state)?;
-    let bytes = |items: bool| hoard.0.iter().filter(move |entry| entry.kind == Kind::Item || !items).map(|entry| entry.byte as usize);
-    news.begin(start_state, &[bytes(false).collect(), bytes(true).collect()]);
-    let (mut pickups, mut items) = (Pickups::default(), ItemsInPlay::default());
+    news.begin(start_state, hoard.0.iter().map(|entry| entry.byte as usize));
     let mut held = hoard.held(news.memory());
     // A place tells one of its room's healths, in each try by dice which: a false one that lasts would hide the true one for good.
     let mut bosses = bosses.clone();
@@ -196,7 +188,7 @@ pub fn explore(console: &mut Console, rules: &Rules, experience: &mut Experience
     let mut at = start.place; // the place last stood at
     let mut state = Vec::new();
     for (step, press) in presses.iter_mut().enumerate() {
-        if pickups.starts(patience, idle_steps, step as i64) {
+        if idle_steps >= patience.idle_steps {
             *press = (rules.presses.len() - 1) as u8;
             idle_steps = 0;
             let (leads_on, frames) = start_leads_on(console, patience, &state)?;
@@ -209,11 +201,9 @@ pub fn explore(console: &mut Console, rules: &Rules, experience: &mut Experience
         console.save(&mut state)?;
         news.step(&state);
         idle_steps = if news.same() { idle_steps + 1 } else { 0 };
-        pickups.step(console, patience, &state, step as i64, news)?;
-        items.step(console, patience, &state, step as i64, news.carrying(ITEM))?;
         let memory = news.memory();
         camera.step(console, &state);
-        if news.touched() & HOARDED != 0 {
+        if news.touched() {
             held = hoard.held(memory);
         }
         let place = whereabouts.place(camera.position, camera.scroll, memory, &bosses);
@@ -234,7 +224,6 @@ pub fn explore(console: &mut Console, rules: &Rules, experience: &mut Experience
             finds.keep(place, &visit, || Find { held: held.clone(), length: visit.length, position: camera.position, before: rooms.before, look: sprite_look(memory), state: state.clone() });
         }
     }
-    pickups.end(console, patience, &state, steps as i64 - 1)?;
     let changed = (steps > 1).then(|| news.changed().len());
     let (is_beaten, frames) = beaten_at_end(console, patience, &state, at.room(), changed, waits_end)?;
     let end = if is_beaten {
@@ -252,9 +241,7 @@ pub fn explore(console: &mut Console, rules: &Rules, experience: &mut Experience
     }
     Ok(Segment {
         finds: finds.of,
-        frames: steps as u64 * u64::from(FRAMES_PER_STEP) + pickups.probe_frames + items.probe_frames + refills.probe_frames + probe_frames + frames,
-        acquired: pickups.acquired,
-        in_play: items.in_play.into_iter().collect(),
+        frames: steps as u64 * u64::from(FRAMES_PER_STEP) + refills.probe_frames + probe_frames + frames,
         came,
         won,
         presses,

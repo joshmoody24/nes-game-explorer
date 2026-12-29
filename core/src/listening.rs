@@ -1,13 +1,10 @@
-//! Whether the game listens to the buttons: a freeze, what was picked up in it, the end; and whether a refill lasts. All are found by playing on from a copy of the moment, and count the frames that cost.
+//! Whether the game listens to the buttons: a freeze, the end; and whether a refill lasts. All are found by playing on from a copy of the moment, and count the frames that cost.
 #![forbid(unsafe_code)]
-use std::collections::{BTreeMap, BTreeSet};
-
 use anyhow::Result;
 use rustc_hash::FxHashSet;
 use serde::Deserialize;
 
 use crate::console::{Console, A, B, DOWN, LEFT, RIGHT, SELECT, START, UP};
-use crate::news::Steps;
 use crate::place::Point;
 use crate::counts::{Held, Hoard, Kind};
 use crate::play::FRAMES_PER_STEP;
@@ -23,10 +20,6 @@ pub struct Patience {
     quiet_changes: usize,
     pub frozen_diff: usize,
     pub frozen_steps: u32,
-    listen_every: i64,
-    listen_steps: i64,
-    long_freeze: i64,
-    rise_steps: i64,
     beaten_steps: u32,
     start_every: u32,
 }
@@ -55,7 +48,7 @@ pub fn probe(console: &mut Console, patience: &Patience, state: &[u8]) -> Result
     Ok((apart(&ends[0].0, &ends[1].0), ends.iter().any(|(_, scroll)| *scroll != before)))
 }
 
-/// Whether the game ignores input and holds the picture still. A pickup's jingle leaves 2 bytes apart, play 44-469 (Metroid); a door's scroll ignores
+/// Whether the game ignores input and holds the picture still. An item's jingle leaves 2 bytes apart, play 44-469 (Metroid); a door's scroll ignores
 /// input too, but moves the picture.
 pub fn frozen(console: &mut Console, patience: &Patience, state: &[u8]) -> Result<bool> {
     let (apart, moved) = probe(console, patience, state)?;
@@ -72,21 +65,6 @@ pub fn start_leads_on(console: &mut Console, patience: &Patience, state: &[u8]) 
 /// Whether the game heeds the buttons.
 pub fn listens(console: &mut Console, patience: &Patience, state: &[u8]) -> Result<bool> {
     Ok(probe(console, patience, state)?.0 > patience.frozen_diff)
-}
-
-/// The steps the game, left alone from state, takes to listen again, if it does in time; and the frames that took.
-fn listens_again(console: &mut Console, patience: &Patience, state: &[u8]) -> Result<(Option<i64>, u64)> {
-    console.load(state)?;
-    let mut frames = 0;
-    for turn in 1..=patience.listen_steps / patience.listen_every {
-        console.hold(0, patience.listen_every as u32 * FRAMES_PER_STEP);
-        frames += patience.listen_every as u64 * u64::from(FRAMES_PER_STEP) + patience.probe_frames();
-        let here = console.now()?;
-        if !frozen(console, patience, &here)? {
-            return Ok((Some(turn * patience.listen_every), frames));
-        }
-    }
-    Ok((None, frames))
 }
 
 /// Whether some of these ways to play on from state ends elsewhere than the first; each way is buttons and how long they are held.
@@ -165,97 +143,6 @@ pub fn beaten_at_end(console: &mut Console, patience: &Patience, state: &[u8], r
         waits_end.insert(room);
     }
     Ok((wait == Wait::Ends, frames))
-}
-
-/// What a try picks up: bytes that rose while the game froze, once it listens again by itself.
-#[derive(Default)]
-pub struct Pickups {
-    pub acquired: Vec<(u32, u8)>,
-    waiting: Vec<(u32, u8)>,
-    frozen_at: i64,
-    frozen_since: i64,
-    pub probe_frames: u64,
-    rose: BTreeMap<i64, Vec<u32>>, // by the step they rose at
-}
-
-impl Pickups {
-    pub fn step(&mut self, console: &mut Console, patience: &Patience, state: &[u8], step: i64, news: &Steps) -> Result<()> {
-        if !news.rose().is_empty() {
-            self.rose.insert(step, news.rose().to_vec());
-        }
-        self.rose.retain(|at, _| step - at < patience.rise_steps);
-        if !self.rose.is_empty() && news.changed().len() <= patience.quiet_changes {
-            self.probe_frames += patience.probe_frames();
-            if frozen(console, patience, state)? {
-                if self.waiting.is_empty() {
-                    self.frozen_since = step;
-                }
-                self.frozen_at = step;
-                let risen: BTreeSet<u32> = self.rose.values().flatten().copied().collect();
-                self.waiting.extend(risen.into_iter().map(|byte| (byte, news.memory()[byte as usize])));
-            } else {
-                self.decide(news.memory(), step - self.frozen_since >= patience.long_freeze);
-            }
-            self.rose.clear();
-        } else if !self.waiting.is_empty() && step - self.frozen_at >= patience.listen_every {
-            self.probe_frames += patience.probe_frames();
-            if frozen(console, patience, state)? {
-                self.frozen_at = step;
-            } else {
-                self.decide(news.memory(), step - self.frozen_since >= patience.long_freeze);
-            }
-        }
-        Ok(())
-    }
-
-    /// The game listens again after a freeze, a long one or not.
-    fn decide(&mut self, memory: &[u8], long: bool) {
-        let waited = std::mem::take(&mut self.waiting);
-        self.acquired.extend(waited.into_iter().filter(|&(byte, value)| long && memory[byte as usize] == value));
-    }
-
-    pub fn end(&mut self, console: &mut Console, patience: &Patience, state: &[u8], step: i64) -> Result<()> {
-        if !self.waiting.is_empty() {
-            let (idled, frames) = listens_again(console, patience, state)?;
-            self.probe_frames += frames;
-            let now = console.now()?;
-            self.decide(&console.whole_memory(&now), idled.is_some_and(|idled| step + idled - self.frozen_since >= patience.long_freeze));
-        }
-        Ok(())
-    }
-
-    /// Whether a try presses START: the game waits, and not in what may be a pickup's jingle, which START would cut short. A game over waits however long,
-    /// so START still comes. What waited is then given up.
-    pub fn starts(&mut self, patience: &Patience, idle_steps: u32, step: i64) -> bool {
-        let starts = idle_steps >= patience.idle_steps && (self.waiting.is_empty() || step - self.frozen_since >= patience.listen_steps);
-        if starts {
-            self.waiting.clear();
-        }
-        starts
-    }
-}
-
-/// Item bytes that change with no freeze after (a clock, a list that records other events too): no items.
-#[derive(Default)]
-pub struct ItemsInPlay {
-    unexplained: BTreeMap<u32, i64>, // -> the step they changed at
-    pub in_play: BTreeSet<u32>,
-    pub probe_frames: u64,
-}
-
-impl ItemsInPlay {
-    pub fn step(&mut self, console: &mut Console, patience: &Patience, state: &[u8], step: i64, changed: Vec<u32>) -> Result<()> {
-        self.unexplained.extend(changed.into_iter().filter(|byte| !self.in_play.contains(byte)).map(|byte| (byte, step)));
-        if !self.unexplained.is_empty() {
-            self.probe_frames += patience.probe_frames();
-            if frozen(console, patience, state)? {
-                self.unexplained.clear();
-            }
-            self.in_play.extend(self.unexplained.iter().filter(|(_, &at)| step - at >= patience.rise_steps).map(|(byte, _)| byte));
-            self.unexplained.retain(|byte, _| !self.in_play.contains(byte));
-        }
-        Ok(())
-    }
 }
 
 /// A proven supply that rises counts only if it is still higher once the game was left alone for a moment. A killing blow wraps Metroid's energy to

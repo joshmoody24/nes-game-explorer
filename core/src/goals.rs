@@ -466,7 +466,7 @@ mod tests {
     fn world(saves: &[[u8; 3]]) -> World {
         let mut world = World::new(vec![0; 3], &[], 100);
         let entry = |byte, mask, kind| Entry { byte, mask, kind };
-        let hoard = vec![entry(0, 1, Kind::Item), entry(0, 128, Kind::Item), entry(1, 2, Kind::Unsure), entry(2, 255, Kind::Proven)];
+        let hoard = vec![entry(0, 1, Kind::Item), entry(0, 128, Kind::Item), entry(1, 2, Kind::Supply), entry(2, 255, Kind::Proven)];
         world.archive.rehoard(Hoard(hoard), Vec::new());
         world.bosses = vec![Boss { room: HIS_ROOM, health: crate::dreams::Move::down(9), death: vec![(0, 1, 1)], signs: Vec::new() }, Boss { room: HER_ROOM, health: crate::dreams::Move::down(9), death: vec![(1, 2, 2)], signs: Vec::new() }];
         world.rooms = FxHashMap::from_iter([(START, 0), (STATUES, 1), (HIS_ROOM, 2), (HER_ROOM, 3)]);
@@ -686,7 +686,7 @@ mod tests {
         let ends_and_next_asked = |world: &World| (going(world, &|_| 1).len(), to_ask(world, &[START, STATUES], 1)[0]);
         assert_eq!(ends_and_next_asked(&world).0, 1);
         let hoard = world.archive.hoard.clone();
-        let without = Hoard(hoard.0.iter().map(|entry| Entry { kind: if entry.byte == 2 { Kind::Unsure } else { entry.kind }, ..*entry }).collect());
+        let without = Hoard(hoard.0.iter().map(|entry| Entry { kind: if entry.byte == 2 { Kind::Supply } else { entry.kind }, ..*entry }).collect());
         world.archive.rehoard(without, vec![vec![1, 0, 0, 1]]);
         assert_eq!(ends_and_next_asked(&world), (0, STATUES));
         let mut again = world.clone();
@@ -709,7 +709,7 @@ mod tests {
         dream(&mut world, &[HIS, unseen, Thing { least: 9, ..amount }], 1);
         let parties: Vec<(bool, bool)> = going(&world, &|_| 1)[0].parties.iter().map(|party| (party.fetches, party.means.lacks.is_empty())).collect();
         assert_eq!(parties, [(false, true), (true, true)], "she goes on as she is, or fills up first");
-        world.archive.hoard.0.push(Entry { byte: 5, mask: 4, kind: Kind::Unsure });
+        world.archive.hoard.0.push(Entry { byte: 5, mask: 4, kind: Kind::Supply });
         assert_eq!(takes(&world), [vec![HIS, amount, unseen]], "it shows now");
     }
 
@@ -721,7 +721,7 @@ mod tests {
         world.roads.things = BTreeSet::from([(1, 2), (2, 255), (3, 1)]);
         let gone = |next: &[(u32, u8, Kind)]| needed_and_gone(&world, &Hoard(next.iter().map(|&(byte, mask, kind)| Entry { byte, mask, kind }).collect()));
         assert_eq!(gone(&[]), ["1&2", "2&255"], "nobody took 1&4, and 3&1 didn't count before");
-        assert_eq!(gone(&[(1, 2, Kind::Unsure), (2, 255, Kind::Supply)]), ["1&2"], "a supply in doubt is still on the list");
+        assert_eq!(gone(&[(1, 2, Kind::Supply), (2, 255, Kind::Supply)]), ["1&2"], "a supply in doubt is still on the list");
         assert!(gone(&[(1, 255, Kind::Item), (2, 255, Kind::Proven)]).is_empty(), "the byte is one whole number now");
         world.archive.rehoard(Hoard(vec![Entry { byte: 0, mask: 255, kind: Kind::Proven }]), Vec::new());
         (world.bosses, world.roads.things) = (vec![boss], BTreeSet::from([(0, 1)]));
@@ -733,7 +733,7 @@ mod tests {
         let mut world = world(&[]);
         world.bosses.clear();
         dream(&mut world, &[Thing { byte: 1, bits: 2, least: 2 }], 3);
-        for (mask, kind, ends) in [(255, Kind::Item, 1), (2, Kind::Item, 1), (4, Kind::Item, 0), (2, Kind::Unsure, 0)] {
+        for (mask, kind, ends) in [(255, Kind::Item, 1), (2, Kind::Item, 1), (4, Kind::Item, 0), (2, Kind::Supply, 0)] {
             world.archive.rehoard(Hoard(vec![Entry { byte: 1, mask, kind }]), Vec::new());
             assert_eq!(sure_ends(&world).count(), ends, "{mask} {kind:?}");
         }
@@ -900,7 +900,7 @@ mod tests {
     fn a_holding_says_how_much_of_each_thing_whatever_its_byte_is_taken_for_and_nothing_of_a_byte_nobody_reads() {
         let things = BTreeSet::from([(0, 4), (1, 255), (2, 1), (3, 2), (3, 8), (4, 255)]);
         let hoard = |kinds: [Kind; 3]| Hoard((0..).zip([(4, kinds[0]), (255, kinds[1]), (255, Kind::Supply), (255, kinds[2])]).map(|(byte, (mask, kind))| Entry { byte, mask, kind }).collect());
-        for kinds in [[Kind::Item, Kind::Proven, Kind::Unsure], [Kind::Unsure, Kind::Supply, Kind::Item]] {
+        for kinds in [[Kind::Item, Kind::Proven, Kind::Supply], [Kind::Supply, Kind::Supply, Kind::Item]] {
             let of = |held: &[u8]| holding(&things, level, &hoard(kinds), held);
             assert_eq!(of(&[4, 5, 9, 3]), Holding::new([((0, 4), 4), ((1, 255), 3), ((2, 1), 1), ((3, 2), 2), ((3, 8), 0)]));
             assert_eq!(of(&[0; 4]), Holding::new([((0, 4), 0), ((1, 255), 0), ((2, 1), 0), ((3, 2), 0), ((3, 8), 0)]));
@@ -912,7 +912,7 @@ mod tests {
     #[test]
     fn a_kill_is_held_whatever_its_byte_is_taken_for() {
         let hoard = |mask, kind| Hoard(vec![Entry { byte: 0, mask, kind }]);
-        assert_eq!([value(&hoard(1, Kind::Unsure), &[1], 0), value(&hoard(255, Kind::Supply), &[129], 0), value(&hoard(1, Kind::Item), &[1], 1)], [1, 129, 0]);
+        assert_eq!([value(&hoard(1, Kind::Supply), &[1], 0), value(&hoard(255, Kind::Supply), &[129], 0), value(&hoard(1, Kind::Item), &[1], 1)], [1, 129, 0]);
     }
 
     #[test]

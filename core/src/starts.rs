@@ -89,7 +89,7 @@ pub fn write(path: &Path, learnt: Option<&Learnt>, starts: &[Start]) -> Result<(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::counts::{Pickups, Tally};
+    use crate::counts::Tally;
     use crate::dreams::{Dream, Found, Move};
     use crate::supplies::Evidence;
 
@@ -101,14 +101,12 @@ mod tests {
         let two = [start("a", b"line\nin a state\n", Some([-3, 7])), start("b", b"", None)];
         assert_eq!(two[0].presses(&[0, 8]).unwrap().len(), 30);
         assert!(two[0].presses(&[0]).is_err());
-        let mut tally = Tally::new(vec![0; 3]);
+        let mut tally = Tally::new(vec![0; 3], &[2]);
         tally.count(&[0, 0, 0], &[0, 9, 1], Some([-3, 7]));
-        let mut pickups = Pickups::new(&[2]);
-        pickups.see(&[(1, 9)], &[0]);
         let dreams = vec![Dream { room: [-3, 7], frames: 5, found: vec![Found { number: Move::down(1), marks: vec![(2, 3, 1)], wins: 7, tries: 9 }], ..Dream::default() }];
         let mut evidence = Evidence::default();
         evidence.add(1, &[[-1; 8]], 4);
-        let learnt = Learnt { tally, pickups, evidence, dreams, made: 6 };
+        let learnt = Learnt { tally, evidence, dreams, made: 6 };
         write(&path, Some(&learnt), &two).unwrap();
         let all = |path| -> Result<_> {
             let (learnt, starts) = read(path)?;
