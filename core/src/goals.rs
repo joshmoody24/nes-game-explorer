@@ -208,7 +208,7 @@ pub fn holding(things: &BTreeSet<Win>, hoard: &Hoard, held: &[u8]) -> Holding {
 /// What is won when an entry rises from held to most: each unit of an amount, and each bit of the rest, or that some dream took.
 pub fn won<'a>(entry: &Entry, held: u8, most: u8, things: &'a BTreeSet<Win>) -> impl Iterator<Item = To> + 'a {
     let (byte, is_amount) = (entry.byte as usize, entry.is_amount());
-    let most = if entry.is_number() { held } else { most }; // each step of it wins some of what it leaves: fights.rs
+    let most = if entry.is_number() { held } else { most }; // its steps are noted by a name of their own: world.rs
     let bits = (0..8).map(|bit| 1 << bit).filter(move |bit| most & !held & bit != 0 && (!is_amount || things.contains(&(byte, *bit))));
     std::iter::repeat_n(255, if is_amount { usize::from(most - held) } else { 0 }).chain(bits).map(move |bits| To::Won(byte, bits))
 }
