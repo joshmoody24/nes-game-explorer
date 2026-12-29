@@ -18,7 +18,7 @@ use crate::console::Console;
 use crate::counts::{candidates, Held, Hoard, Kind};
 use crate::diary::{self, Diary, Entry, Made};
 use crate::dice::Dice;
-use crate::dreams::{self, Leaves, AN_ASKING};
+use crate::dreams::{self, Leaves};
 use crate::goals::{self, Aim};
 use crate::file::{self, Began, Stored};
 use crate::game::enter;
@@ -431,11 +431,10 @@ fn to_dream(world: &World) -> u64 {
     ((world.frames - world.dreamt) / DREAMS).saturating_sub(world.dreamt)
 }
 
-/// The saves in each room, in an order by dice.
-fn by_room(world: &World, dice: &mut Dice) -> BTreeMap<Point, Vec<Id>> {
+/// The saves in each room.
+fn by_room(world: &World) -> BTreeMap<Point, Vec<Id>> {
     let mut rooms: BTreeMap<Point, Vec<Id>> = BTreeMap::new();
     world.archive.saves().for_each(|(id, save)| if let Some(room) = save.place.room() { rooms.entry(room).or_default().push(id) });
-    rooms.values_mut().for_each(|saves| dice.shuffle(saves));
     rooms
 }
 
@@ -448,11 +447,13 @@ fn beginnings(world: &World, saves: &[Id]) -> Result<Vec<Beginning>> {
 fn dream(pool: &Pool, rules: &Arc<Rules>, goals: bool, run: &Arc<RwLock<Run>>, dice: &mut Dice) -> Result<()> {
     let (tasks, lasting, things, stood_in) = {
         let world = &run.read().expect("a thread died").world;
-        let (saves, names) = (by_room(world, dice), dreams::names(&world.dreams, |byte| world.tally.counts(byte)));
+        let (mut saves, names) = (by_room(world), dreams::names(&world.dreams, |byte| world.tally.counts(byte)));
         let rooms: Vec<Point> = saves.keys().copied().collect();
-        let asked = goals::to_ask(world, &rooms, (to_dream(world) / AN_ASKING) as usize);
+        let asked = dreams::to_ask(&rooms, &goals::unsure(world), &world.dreams, &world.archive.played, to_dream(world));
         let tasks: Vec<(Point, Vec<Beginning>, Leaves, i64)> = asked.into_iter().map(|room| {
-            Ok((room, beginnings(world, &saves[&room])?, names.get(&room).cloned().unwrap_or_default(), dice.throw() as i64))
+            let from = saves.get_mut(&room).expect("a room with saves");
+            dice.shuffle(from); // a room asked twice begins elsewhere
+            Ok((room, beginnings(world, from)?, names.get(&room).cloned().unwrap_or_default(), dice.throw() as i64))
         }).collect::<Result<_>>()?;
         let stood_in: FxHashSet<Point> = rooms.into_iter().chain(world.rooms.keys().copied()).collect();
         (tasks, world.tally.lasting(), goals::to_lend(world), stood_in)
