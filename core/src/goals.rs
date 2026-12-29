@@ -426,7 +426,7 @@ pub fn going(world: &World) -> Vec<Toward> {
     let came_there = ends.filter_map(|(end, dreamt)| Some((*world.rooms.get(&end)?, doors(world, end, &dreamt))));
     let passages: Passages = came_there.flat_map(|(to, doors)| doors.into_iter().filter_map(move |door| Some(((door.room, to), door.in_dreams?)))).collect();
     let most: BTreeMap<usize, u8> = world.archive.hoard.0.iter().zip(most_held(world)).map(|(entry, most)| (entry.byte, most)).collect();
-    let mut all_ways: BTreeMap<BTreeSet<(usize, u8)>, Ways> = BTreeMap::new(); // ends that take the same amounts share them
+    let mut all_ways: BTreeMap<BTreeSet<Win>, Ways> = BTreeMap::new(); // ends that take the same amounts share them
     sure_ends(world).map(|(end, dreamt)| {
         let takes = dreamt.takes();
         let asks = Asks { things: tell_apart(world, &dreamt), fights: fights(world, &takes), most: most.clone(), takes };

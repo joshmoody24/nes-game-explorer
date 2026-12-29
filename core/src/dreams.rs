@@ -37,7 +37,7 @@ const OF_THE_PLACE: f64 = 0.5;
 pub type Mark = (usize, u8, u8);
 /// Numbers that win something, and what their wins leave.
 pub type Leaves = BTreeMap<Move, Vec<Mark>>;
-/// A bit of a byte that somebody won and kept.
+/// What can be won and kept: a bit of a byte, or more of a whole one (255).
 pub type Win = (usize, u8);
 /// A byte and which way it goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
