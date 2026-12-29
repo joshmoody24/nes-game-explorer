@@ -409,15 +409,15 @@ fn who_goes(world: &World, end: Point, dreamt: Dreamt, asks: Asks, ways: &mut Wa
     let mut all: Vec<_> = alike(world, &asks).into_iter().collect();
     let most = |alike: &Alike| alike.keys().map(|have| have.iter().map(|&much| u32::from(much)).sum::<u32>()).max();
     all.sort_by_cached_key(|(_, alike)| Reverse(most(alike)));
-    let mut have_a_way: Vec<(Vec<u8>, u64)> = Vec::new(); // what one has, and how many tries it is from her
+    let mut have_a_way: Vec<(Vec<u8>, u32)> = Vec::new(); // what one has, and how far off she is, both by doublings
     for (means, alike) in all {
         let on = if alike.values().flatten().any(|(_, save)| toward.goes_on(&means, save)) { ways.find(&search.doors, &means.holding) } else { Arc::default() };
         let first = search.first(ways, &means);
-        let nearest = |far: &Far| -> Vec<(Vec<u8>, u64)> {
-            let from_them = |saves: &Vec<(Id, &Save)>| saves.iter().filter_map(|(_, save)| toward.price(far, world, save)).min();
+        let nearest = |far: &Far| -> Vec<(Vec<u8>, u32)> {
+            let from_them = |saves: &Vec<(Id, &Save)>| saves.iter().filter_map(|(_, save)| Some(toward.price(far, world, save)?.saturating_sub(toward.common).max(1).ilog2())).min();
             alike.iter().filter_map(|(have, saves)| Some((have.clone(), from_them(saves)?))).collect()
         };
-        let is_behind = |(hers, from_her): &(Vec<u8>, u64)| have_a_way.iter().any(|(its, from_it)| its != hers && from_it <= from_her && its.iter().zip(hers).all(|(its, hers)| its >= hers));
+        let is_behind = |(hers, from_her): &(Vec<u8>, u32)| have_a_way.iter().any(|(its, from_it)| its != hers && from_it <= from_her && its.iter().zip(hers).all(|(its, hers)| its >= hers));
         let win_first = nearest(&first);
         let wins_first = win_first.is_empty() || !win_first.iter().all(is_behind);
         have_a_way.extend(win_first.into_iter().chain(if means.lacks_no_item() { nearest(&on) } else { Vec::new() }));
