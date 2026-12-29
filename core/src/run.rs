@@ -180,10 +180,31 @@ struct Run {
     choice: Mutex<Choice>,
     /// Of its file, in bytes
     size: u64,
-    began: Instant,
-    /// Frames when it began, and when it last said how it goes
-    at_first: u64,
+    began: Moment,
+    threads: usize,
+    /// When it last said how it goes
     said: Instant,
+}
+
+struct Moment {
+    clock: Instant,
+    /// Processor time that all threads of the program have taken
+    worked: Duration,
+    frames: u64,
+}
+
+impl Moment {
+    fn now(frames: u64) -> Self {
+        let worked = rustix::time::clock_gettime(rustix::time::ClockId::ProcessCPUTime).try_into().expect("nobody worked less than nothing");
+        Moment { clock: Instant::now(), worked, frames }
+    }
+
+    /// Not by the clock: others share the machine. Still slower while others use the same cores. More than 100% are busy while who goes is found beside the threads that play (choice.rs).
+    fn speed_since(&self, began: &Moment, threads: usize) -> String {
+        let worked = (self.worked - began.worked).as_secs_f64();
+        let had = threads as f64 * (self.clock - began.clock).as_secs_f64();
+        format!("{:.0}K a processor second, {:.0}% of {threads} threads' time busy", (self.frames - began.frames) as f64 / 1e3 / worked, 100.0 * worked / had)
+    }
 }
 
 impl Run {
@@ -201,10 +222,10 @@ impl Run {
         let choice = self.choice.lock().expect("a thread died");
         let goals = goals::told(&self.world, &choice.lost);
         format!(
-            "{:.0} s, {:.2}M frames ({:.0}K a second), {:.2}M dreamt, {tries} tries, {tries_for_goals} toward goals, {made} saves made, {} live awake, {} asleep, {} places, {} rooms, {held} items held, {held_awake} of them by who is awake, items {items:?}, supplies {supplies:?}, {} numbers to push {pushed:?} on {} of the places, goals {goals:?}, {} holdings tried, {:.1} s spent on who goes, file {:.1} MB",
-            self.began.elapsed().as_secs_f64(),
+            "{:.0} s, {:.2}M frames ({}), {:.2}M dreamt, {tries} tries, {tries_for_goals} toward goals, {made} saves made, {} live awake, {} asleep, {} places, {} rooms, {held} items held, {held_awake} of them by who is awake, items {items:?}, supplies {supplies:?}, {} numbers to push {pushed:?} on {} of the places, goals {goals:?}, {} holdings tried, {:.1} s spent on who goes, file {:.1} MB",
+            self.began.clock.elapsed().as_secs_f64(),
             *frames as f64 / 1e6,
-            (frames - self.at_first) as f64 / 1e3 / self.began.elapsed().as_secs_f64(),
+            Moment::now(*frames).speed_since(&self.began, self.threads),
             *dreamt as f64 / 1e6,
             archive.len(),
             archive.asleep(),
@@ -298,7 +319,7 @@ impl Round {
 }
 
 fn is_done(run: &Run, limits: &Limits) -> bool {
-    run.world.frames >= limits.frames || run.world.beaten.is_some() || run.began.elapsed() >= limits.time
+    run.world.frames >= limits.frames || run.world.beaten.is_some() || run.began.clock.elapsed() >= limits.time
 }
 
 /// Plays the run in path until it is beaten or past its limits, from where its file was last written.
@@ -319,7 +340,7 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
         let some: Vec<u64> = gone.iter().take(10).map(|id| id.0).collect();
         println!("among them {some:?}; the file with them: {:?}", file.set_aside(at_first));
     }
-    let run = Arc::new(RwLock::new(Run { world, diary: Diary::open(path, at_first)?, choice: Mutex::new(Choice::new(limits.threads)), size: file.size, began: Instant::now(), at_first, said: Instant::now() }));
+    let run = Arc::new(RwLock::new(Run { world, diary: Diary::open(path, at_first)?, choice: Mutex::new(Choice::new(limits.threads)), size: file.size, began: Moment::now(at_first), threads: limits.threads, said: Instant::now() }));
     let mut dice = begin_anew(&pool, limits.seed, at_first)?;
     let mut written = at_first;
     loop {
@@ -489,6 +510,23 @@ mod tests {
     use crate::dreams::Dream;
     use crate::lend;
     use std::collections::BTreeSet;
+
+    #[test]
+    fn speed_is_told_by_the_work_since_it_began_whatever_the_clock_says() {
+        let clock = Instant::now();
+        let after = |seconds, worked, frames| Moment { clock: clock + Duration::from_secs(seconds), worked: Duration::from_secs(worked), frames };
+        let began = after(5, 30, 1_000_000);
+        assert_eq!(after(15, 40, 3_000_000).speed_since(&began, 4), "200K a processor second, 25% of 4 threads' time busy");
+        assert_eq!(after(10, 40, 3_000_000).speed_since(&began, 4), "200K a processor second, 50% of 4 threads' time busy");
+    }
+
+    #[test]
+    fn the_work_of_every_thread_counts() {
+        let began = Moment::now(0);
+        let worked = || Duration::try_from(rustix::time::clock_gettime(rustix::time::ClockId::ThreadCPUTime)).unwrap();
+        std::thread::spawn(move || while worked() < Duration::from_millis(50) {}).join().unwrap();
+        assert!(Moment::now(0).worked - began.worked >= Duration::from_millis(50));
+    }
 
     #[test]
     fn two_frames_played_pay_for_one_dreamt() {

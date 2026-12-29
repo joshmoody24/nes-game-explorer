@@ -144,6 +144,7 @@ fn a_run_that_beats_the_game_says_by_which_save_and_films_it_to_the_last_words()
     let path = std::env::var("PATH").unwrap();
     let said = explorer(&path, "play", &play);
     println!("{said}");
+    assert!(said.contains("K a processor second, ") && said.contains("% of 4 threads' time busy"));
 
     let Stored { began, world, .. } = Stored::read(&folder.path().join("m.run")).unwrap();
     let beaten = world.beaten.unwrap();
