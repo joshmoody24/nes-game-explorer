@@ -6,10 +6,12 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::archive::Save;
 use crate::counts::{Entry, Held, Hoard, Kind};
 use crate::dreams::{Pushed, Win};
 use crate::goals::surely;
 use crate::lend::Thing;
+use crate::lines::Id;
 use crate::place::Point;
 use crate::roads::To;
 use crate::world::{Tried, World};
@@ -17,8 +19,6 @@ use crate::world::{Tried, World};
 /// What the steps of a number took so far, in play.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Costs {
-    /// How many tries began in its room with so many steps still to go
-    begun: BTreeMap<u8, u64>,
     /// By the supply's byte
     supplies: BTreeMap<u32, Taken>,
 }
@@ -38,7 +38,6 @@ pub type AllCosts = BTreeMap<(Point, Entry), Costs>;
 
 impl Costs {
     pub fn tried(&mut self, hoard: &Hoard, Tried { began, most, .. }: &Tried, step: &Fought) {
-        *self.begun.entry(step.to_go).or_default() += 1;
         for k in hoard.of(Kind::Proven) {
             let taken = self.supplies.entry(hoard.0[k].byte).or_default();
             let has_some = most[k] > 0;
@@ -49,12 +48,6 @@ impl Costs {
                 taken.gone += i64::from(began[k]) - i64::from(step.landed[k]);
             }
         }
-    }
-
-    /// The most steps that tries begin with no more seldom than with any number of them: a freak reading isn't believed.
-    fn whole(&self) -> Option<u8> {
-        let all: u64 = self.begun.values().sum();
-        self.begun.iter().rev().find(|(_, times)| **times * self.begun.len() as u64 >= all).map(|(steps, _)| *steps)
     }
 }
 
@@ -73,8 +66,7 @@ pub struct Fought<'a> {
     pub number: Entry,
     /// What it leaves at its end, once for each step made
     pub won: Vec<To>,
-    /// The steps that were before her, and those that she made
-    to_go: u8,
+    /// How many steps she made
     made: u8,
     /// What she held at the last of them
     landed: &'a [u8],
@@ -86,7 +78,7 @@ pub fn fought<'a>(pushed: &[Pushed], hoard: &Hoard, room: Point, began: &[u8], l
         let landed = landed.get(&k).map_or(&[][..], |held| held);
         let to_go = end.saturating_sub(began[k]);
         let made = if landed.is_empty() { 0 } else { to_go - to_go.min(end.saturating_sub(landed[k])) };
-        Fought { number: hoard.0[k], won: one.wins().map(|thing| To::Won(thing.byte, thing.bits)).collect::<Vec<_>>().repeat(made.into()), to_go, made, landed }
+        Fought { number: hoard.0[k], won: one.wins().map(|thing| To::Won(thing.byte, thing.bits)).collect::<Vec<_>>().repeat(made.into()), made, landed }
     }).collect()
 }
 
@@ -108,6 +100,8 @@ pub struct Fight {
     /// How the hoard tells how far she is with it
     number: Entry,
     end: u8,
+    /// The steps that are before who comes into the room
+    pub whole: u8,
 }
 
 /// A number's line in the hoard, and where it wins as that line reads it; None: no dream told where.
@@ -127,26 +121,36 @@ pub fn won_next_door<'a>(world: &'a World, rooms: impl Fn(Point) -> bool, took: 
     numbers.iter().filter_map(|one| Some((most(one)?, *one))).collect()
 }
 
-/// To win these things: next door if these are won there.
-pub fn fights(world: &World, takes: &[Thing], next_door: &BTreeMap<Thing, &Pushed>) -> Vec<Fight> {
-    takes.iter().filter_map(|thing| {
-        let anywhere = world.pushed.iter().filter(|one| one.wins().any(|won| won == *thing));
-        next_door.get(thing).copied().into_iter().chain(anywhere).find_map(|one| {
-            let (number, end) = line(one).filter(|(number, _)| world.archive.hoard.0.contains(number))?;
-            let costs = world.costs.get(&(one.room, number)).cloned().unwrap_or_default();
-            Some(Fight { win: (thing.byte, thing.bits), room: *world.rooms.get(&one.room)?, costs, number, end })
-        })
-    }).collect()
+/// To win these things, any of those for the same thing.
+pub fn fights(world: &World, takes: &[Thing]) -> Vec<Fight> {
+    world.pushed.iter().flat_map(|one| one.wins().filter(|won| takes.contains(won)).filter_map(|thing| {
+        let (number, end) = line(one)?;
+        let k = world.archive.hoard.0.iter().position(|its| *its == number)?;
+        let whole = most_often_at_least(first_there(world, one.room).map(|held| end.saturating_sub(held[k]))).unwrap_or(end);
+        let costs = world.costs.get(&(one.room, number)).cloned().unwrap_or_default();
+        // Some are back at the beginning by the time they win.
+        Some(Fight { win: (thing.byte, thing.bits), room: *world.rooms.get(&one.room)?, costs, number, end, whole: whole.max(1) })
+    })).collect()
+}
+
+/// What the first save of each line in this room held.
+fn first_there(world: &World, room: Point) -> impl Iterator<Item = &Held> {
+    let is_first = |id: Id, save: &Save| save.came_in.as_ref().map_or(save.parent == Id(0), |entrance| entrance.by == id);
+    world.archive.with_sleepers().filter(move |(id, save)| save.place.room() == Some(room) && is_first(*id, save)).map(|(_, save)| &save.visit.held)
+}
+
+/// The highest that is no rarer than they are in the middle: a freak reading isn't believed.
+fn most_often_at_least(readings: impl Iterator<Item = u8>) -> Option<u8> {
+    let mut times: BTreeMap<u8, usize> = BTreeMap::new();
+    readings.for_each(|reading| *times.entry(reading).or_default() += 1);
+    let all: usize = times.values().sum();
+    times.iter().rev().find(|(_, count)| **count * times.len() >= all).map(|(reading, _)| *reading)
 }
 
 impl Fight {
     /// How many steps of it who stands there and holds this has before her. In another room the byte may tell of anything.
     pub fn to_go(&self, room: u32, hoard: &Hoard, held: &[u8]) -> u8 {
-        if room == self.room { self.end.saturating_sub(hoard.much(held, &self.number)).max(1) } else { self.whole() }
-    }
-
-    pub fn whole(&self) -> u8 {
-        self.costs.whole().unwrap_or(self.end).max(1) // some are back at the beginning by the time they win
+        if room == self.room { self.end.saturating_sub(hoard.much(held, &self.number)).max(1) } else { self.whole }
     }
 }
 
@@ -175,17 +179,17 @@ mod tests {
         let pushed = [one, other];
         let of = |before: [u8; 2], landed: &[(usize, [u8; 2])]| {
             let landed = landed.iter().map(|(k, memory)| (*k, hoard.held(memory))).collect();
-            fought(&pushed, &hoard, [0, 0], &hoard.held(&before), &landed).iter().map(|step| (step.to_go, step.made, step.won.len())).collect::<Vec<_>>()
+            fought(&pushed, &hoard, [0, 0], &hoard.held(&before), &landed).iter().map(|step| (step.made, step.won.len())).collect::<Vec<_>>()
         };
-        assert_eq!([of([0, 9], &[(0, [0, 6])]), of([0, 3], &[(0, [0, 0])])], [[(7, 3, 3), (2, 0, 0)], [(1, 1, 1), (2, 0, 0)]]);
-        assert_eq!(of([0, 9], &[(1, [2, 9]), (0, [0, 2])]), [(7, 7, 7), (2, 2, 2)], "the one was back at its beginning when the other fell");
+        assert_eq!([of([0, 9], &[(0, [0, 6])]), of([0, 3], &[(0, [0, 0])])], [[(3, 3), (0, 0)], [(1, 1), (0, 0)]]);
+        assert_eq!(of([0, 9], &[(1, [2, 9]), (0, [0, 2])]), [(7, 7), (2, 2)], "the one was back at its beginning when the other fell");
         assert!(fought(&pushed, &hoard, [1, 0], &[0, 0], &BTreeMap::new()).is_empty(), "in another room it tells of something else");
     }
 
     #[test]
     fn a_freak_reading_changes_neither_how_many_steps_there_are_nor_what_they_take() {
-        let begun = |begun: &[(u8, u64)]| Costs { begun: begun.iter().copied().collect(), ..Costs::default() }.whole();
-        assert_eq!([begun(&[]), begun(&[(9, 1000), (255, 1)]), begun(&[(0, 40), (3, 60), (8, 90), (255, 2)])], [None, Some(9), Some(8)]);
+        let whole = |readings: &[(u8, usize)]| most_often_at_least(readings.iter().flat_map(|&(reading, times)| std::iter::repeat_n(reading, times)));
+        assert_eq!([whole(&[]), whole(&[(9, 1000), (255, 1)]), whole(&[(0, 40), (3, 60), (8, 90), (255, 2)])], [None, Some(9), Some(8)]);
         let taken = |tries| Taken { gone: 20, steps: 10, tries }.by_a_step();
         assert_eq!([taken([[0, 0], [90, 9]]), taken([[1000, 1], [90, 9]]), taken([[1000, 50], [90, 9]]), taken([[9, 0], [90, 0]])], [2.0, 2.0, 0.0, 2.0]);
     }
@@ -197,10 +201,19 @@ mod tests {
         let mut costs = Costs::default();
         let mut made = |hoard: Vec<Entry>, times| (0..times).for_each(|_| {
             let tried = Tried { began: vec![0, 9], most: vec![1, 9], ..Tried::default() };
-            costs.tried(&Hoard(hoard.clone()), &tried, &Fought { number, won: Vec::new(), to_go: 8, made: 1, landed: &[1, 6] });
+            costs.tried(&Hoard(hoard.clone()), &tried, &Fought { number, won: Vec::new(), made: 1, landed: &[1, 6] });
         });
         made(vec![number], 90);
         made(vec![number, supply], 10);
         assert_eq!(costs.supplies[&1].by_a_step(), 3.0);
+    }
+
+    #[test]
+    fn who_needs_more_than_half_of_what_a_byte_can_hold_goes_for_the_most_there_is() {
+        let supply = Entry { byte: 1, mask: 255, kind: Kind::Proven };
+        let costs = Costs { supplies: BTreeMap::from([(1, Taken { gone: 100, steps: 1, tries: [[0, 0], [9, 1]] })]) };
+        let fight = Fight { win: (0, 1), room: 0, costs, number: supply, end: 9, whole: 9 };
+        let short = |steps, most| gives_out(&[(&fight, steps)], &Hoard(vec![supply]), &[90], &BTreeMap::from([(1, most)])).map(|thing| thing.least);
+        assert_eq!([short(2, 250), short(9, 250), short(1, 99), short(9, 80)], [Some(250), Some(250), Some(99), None]);
     }
 }
