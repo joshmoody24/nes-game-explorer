@@ -344,6 +344,19 @@ mod tests {
     const BY_KRAID: Mark = (0, 1, 1);
 
     #[test]
+    fn a_byte_of_flags_is_an_item_a_bit() {
+        let tally = tally_of(&[(90, 0, 1), (90, 1, 131)]);
+        let hoard = learned(&tally, &[], &BTreeSet::new(), &BTreeSet::new());
+        assert_eq!(hoard.items().map(|entry| entry.mask).collect::<Vec<_>>(), (0..8).map(|bit| 1 << bit).collect::<Vec<u8>>());
+    }
+
+    #[test]
+    fn health_is_the_items_then_the_proven_supplies_then_all_supplies() {
+        let hoard = Hoard([Kind::Item, Kind::Proven, Kind::Supply].map(|kind| Entry { byte: 0, mask: 255, kind }).to_vec());
+        assert_eq!(hoard.health(&[2, 3, 5]), [2, 3, 8]);
+    }
+
+    #[test]
     fn what_a_push_leaves_stays_an_item_though_it_becomes_another_mark() {
         let mut tally = Tally::new(vec![0], &[]);
         let mut count = |times: u32, was, is| { (0..times).for_each(|step| tally.count(&[was], &[is], Some([i64::from(step % 2), 0]))); tally.clone() };

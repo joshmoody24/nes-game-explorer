@@ -2,7 +2,7 @@
 
 Dated results, newest last. Each says what was measured and how to rerun it.
 
-**Lately:** main's program grows by 2,609 lines on Dec 29, as goals come in, and is 478 lines smaller than what was played lately (the last entry).
+**Lately:** nothing is a boss any more, only numbers whose wins luck can't explain; 50 lines of program fewer (the last entry). On the same day main's program grew by 2,609 lines, as goals came in ("Out for good").
 
 ## 2026-11-24: emulator throughput (unit: Ryzen 9 9900X, 12 cores / 24 threads)
 
@@ -15306,7 +15306,7 @@ Josh's word, Dec 29: the freeze rule goes now, without more games. What changes:
 
 ## No boss in the program any more, and one question for every number: can luck explain it? (Dec 29; branch not-luck; tag: first look, marks before play; ~/metroid-work/not-luck/MARKS.md, s/)
 
-**Two changes.** A number that wins something when it is moved on (a monster's health, the hits on a door) used to count from the first time it won again when asked, until it failed 20 times as often. Now it counts while its wins are more than luck gives at 1 in 100 (`is_luck`, dreams.rs). And nothing is called a boss any more, nor kept apart as one: the 16th of all places that was held free for the most worn saves is out.
+**Two changes.** A number that wins something when it is moved on (a monster's health, the hits on a door) used to count from the first time it won again when asked, until it failed 20 times as often. Now it counts while its wins are more than luck gives at 1 in 100 (`is_luck`, dreams.rs). And nothing is called a boss any more, nor kept apart as one: the 16th of all places that was held free for the most worn saves is out. The program is 50 lines shorter, its tests 29. The last program with bosses is b399cee1.
 
 | read from the big game's file at 45.9 billion frames | before | now |
 |---|---|---|
