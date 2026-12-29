@@ -608,7 +608,7 @@ mod tests {
 
     #[test]
     fn what_was_found_out_by_one_list_holds_by_the_next() {
-        let mut world = world_with_a_fight(&[([1, 2, 2], STATUES, 0, 3)]);
+        let mut world = world_with_a_fight(&[([1, 2, 40], STATUES, 0, 0)]);
         (0..9).for_each(|_| fought(&mut world, [0, 0, 0, 9, 0, 0], [0, 0, 0, 7, 0, 1]));
         let asks = going(&world.for_who_goes(), &|_| 1).remove(0).asks;
         let far = Far::from_iter([(1, Step { last: LastStep { upto: 9, ..LastStep::to(1, Some(To::Won(3, 4))) }, ..5.into() })]);
@@ -619,7 +619,7 @@ mod tests {
         };
         let Hoard(entries) = world.archive.hoard.clone();
         let before = told(&Hoard(entries.clone()));
-        assert_eq!((before.0.short.map(|thing| thing.least), before.1), (Some(2), Some(6)));
+        assert_eq!((before.0.short.map(|thing| thing.least), before.1), (Some(16), Some(6)));
         assert_eq!(told(&Hoard(entries.into_iter().rev().collect())), before);
         assert_eq!(told(&Hoard::default()).1, Some(9), "a list that tells of nothing");
     }
