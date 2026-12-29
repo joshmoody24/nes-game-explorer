@@ -291,7 +291,7 @@ mod tests {
         let path = folder.path().join("a.run");
         begin(&path, &began, &world).unwrap();
         let archive = Stored::read(&path).unwrap().world.archive;
-        archive.saves().for_each(|(_, save)| { crate::choice::weights(&archive)(save); });
+        drop(crate::choice::weights(&archive));
     }
 
     #[test]

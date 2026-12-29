@@ -199,7 +199,7 @@ impl Moment {
         Moment { clock: Instant::now(), worked, frames }
     }
 
-    /// Not by the clock: others share the machine. More than 100% are busy while who goes is found beside the threads that play (choice.rs).
+    /// Not by the clock: others share the machine. Still slower while others use the same cores. More than 100% are busy while who goes is found beside the threads that play (choice.rs).
     fn speed_since(&self, began: &Moment, threads: usize) -> String {
         let worked = (self.worked - began.worked).as_secs_f64();
         let had = threads as f64 * (self.clock - began.clock).as_secs_f64();
