@@ -15381,3 +15381,33 @@ Since 00:50. By reading; nothing run anew. The last audit's main points were act
 - **Our little game** can't tell either: the six games with it and the six without (one thread, dice 1 to 6) are beaten by the very same saves, after 21 to 54 million frames. It hardly has goals to go for: 0, 2,128, 0, 0, 1,731 and 945 of its 49,000 to 126,000 tries went toward one. That holds for every change to goals judged by it: "beaten in 6 of 6" says that nothing broke, no more.
 - **It is a change of play:** the vain turns counted since the last answer start from nought each round. The tries themselves stay counted in the price.
 - **Not mended:** a round learns first and dreams after, so what those dreams found counts from the next round on.
+
+## 2026-12-29: A try from before anybody looked says nothing, and every hit still to go counts from everywhere
+
+**What was wrong.** Two things kept those nearest the end from their turns toward goals:
+- A hit nobody had made yet was priced at every try ever begun in its room (535,718), also those from before anybody looked for it.
+- From far away one hit of a barrier was counted, however many were still to go. So who stood behind the first barrier looked no nearer than who hadn't begun on it.
+
+**Now** each step of such a fight has a name of its own. Play notes the tries that were watched for it and those that made it. Its price is the one by the other, times the steps still to go, the same from every room. Whoever wins the fight counts as having made all steps she had to go. 25 lines of program more.
+
+**Played** from the big game's file (leg 11, 400M frames, ten threads); in play nothing was lent and nobody was picked by hand. One game for each dice:
+
+| | dice 6101 | dice 6102 |
+|---|---|---|
+| goal turns from past barrier 1 | 11.5% of 88,784 | 9.5% of 272,503 |
+| of the second 100M frames | none were made | 7.6% |
+| first 5th hit on barrier 2 | 36.7M, by a goal turn | 85.9M, by a goal turn |
+| barrier 2 broken | 96.7M, by a goal turn | 124.2M, by a goal turn |
+| frames without any goal turn | the last 303M | the last 150M or so |
+
+- **The marks:** a 5th hit was met twice. At least 10% in the second 100M was not: not countable with 6101, 7.6% with 6102, which is "near" by what was written before.
+- **Is it the mend?** Not shown yet. Before it 1.3% of goal turns were from past barrier 1 (one game of 100M frames); a game of main without it, same start, dice 6101, 400M frames, is being played.
+- **The save that broke it** (6101) was pressed again from switching on: 87.0 minutes of game, the same state, alive, barrier 2 gone, picture looked at. With 10 energy she dies within a second of standing still. Another one past it has 22 missiles and 40 energy, stands still for 5 seconds, lives, and the barrier stays gone.
+- **On paper,** same file: 1.14% of 20,000 goal turns before, 12.8 after. Of six older moments none fell under two thirds.
+- **Our little game:** beaten in 6 of 6. It hardly has goals, so that says only that nothing broke.
+
+**Why goals fell silent** (6101). Somebody stood in the one room that three dreams had named. It is the same hall one screen on, in front of barrier 3. All 43 living saves there have 10 energy and at most 22 missiles. No dream named a room beyond it: in five rounds that room was asked once a round, 101 tries in all, while a middle room has had 538 askings.
+- **Asked 200 times from the kept file** (one dice): in 83 a number of barrier 3 was moved on and won, in 4 one of barrier 4 as well, and 3 came to a new room beyond, after both. Three are enough for a goal. They got there with about 260 to 290 energy; she has 10 to 40.
+- So more askings would name the next goal: about 200, of which it now gets one a round. That is a job of its own.
+
+**Not covered.** Vain tries that count against one save's spot are multiplied by all steps still to go, so of two saves on different spots the one a step further can still be the dearer one. How long a fight is, for who hasn't begun, is what was typical, so she can look a bit nearer than she is.
