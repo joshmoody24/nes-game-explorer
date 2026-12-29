@@ -442,7 +442,7 @@ fn files_during<T>(path: &Path, thing: impl FnOnce() -> T) -> (T, Vec<Vec<u8>>) 
 #[test]
 fn a_run_killed_anywhere_goes_on_as_if_it_never_was() {
     let (path, begun) = new_run_with_an_end("killed");
-    let limits = Limits { chunk: 1, ..limits(4_000_000, 1) };
+    let limits = Limits { chunk: 1, ..limits(5_000_000, 1) };
     let (never_killed, files) = files_during(&path, || go_on(&path, &game(), &limits).unwrap());
     assert!(never_killed.tries_for_goals > begun.tries_for_goals);
     assert!(files.len() > 3, "written {} times", files.len());
