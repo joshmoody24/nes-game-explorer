@@ -600,7 +600,6 @@ mod tests {
         assert!(fetching[&4] > fetching[&1], "in another room the byte tells of anything");
     }
 
-    /// The hit that wins may set the count of hits back.
     #[test]
     fn a_number_that_is_listed_as_a_supply_in_the_midst_of_a_fight_keeps_its_line_and_its_next_step_counts() {
         let number = Entry { byte: 4, mask: 255, kind: Kind::Up };
@@ -611,11 +610,14 @@ mod tests {
         list.0.extend(to_tell(&world, &list));
         let [five, six] = [5, 6].map(|steps| list.held(&[0, 0, 0, 0, steps]));
         let k = list.0.iter().position(|entry| *entry == number).expect("it keeps its line");
-        world.archive.hoard = list;
+        world.archive.hoard = list.clone();
         world.tried(Tried { held: five.clone(), began: five, most: six.clone(), landed: BTreeMap::from([(k, six)]), came: vec![STATUES], ..Tried::default() });
         assert_eq!(world.costs[&(STATUES, number)].supplies[&2].tries[0], [2, 2], "two tries, each made a step");
+        world.pushed.last_mut().expect("it was pushed").number.rises = false;
+        assert!(to_tell(&world, &list).contains(&Entry { kind: Kind::Down, ..number }), "so does one that falls");
     }
 
+    /// The hit that wins may set the count of hits back.
     #[test]
     fn who_wins_made_all_steps_she_had_to_go() {
         let mut world = world_with_a_fight(&[([0; 3], STATUES, 0, 0), ([0; 3], STATUES, 0, 8)]);
