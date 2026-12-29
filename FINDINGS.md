@@ -15131,3 +15131,18 @@ Leg 3 of the clean run (1,015,102 living saves), loaded and played on for 1.5 mi
 - **The states:** packed against the run's first state one takes 2,163 bytes on average (all 913,572 packed while loading leg 1). By the run's first 64 states 2,072; by 64 states made anew ever more seldom 887. How many hardly matters: 16 gives 982, 256 gives 877; nor how much more seldom: twice each time 875, 16 times 905.
 - **The same run:** one thread and one seed write the same file to the byte as before, on the tiny game and Metroid, over two reloads.
 - **Speed:** no difference told from noise, which is about 5%: 48, 45 and 47 s of one thread for the very same work, 668K, 671K and 640K frames a second by 6 threads (4 to 5 turns each, on a busy machine).
+
+## Three deletions in 48 games: learned habits and the rule for vain tries go, sleepers stay (noted Dec 28, 18:20; tag: one look, marks before play; ~/metroid-work/deletions/MARKS.md)
+All eight mixes of three deletions were played, so each deletion has 12 games with it and 12 without in each half. The habits: learned button habits (what is left holds one button in half of the tries). Vain tries: a save's turns shrank with her tries in a row that came to nothing. Sleepers: a save that goes sleeps instead of being dropped.
+- **From power-on** (seeds 5281 to 5283, until 25 rooms or 400M frames): 3 of 24 stuck. Habits out 1 of 12, else 2; vain tries out 2, else 1; sleepers out 1, else 2. So nothing leaves her stuck far more often; a smaller harm wouldn't show.
+- **From the middle** (3 stored games at 0.6, 4.0 and 7.3 billion frames, 200M more each, one thread). Marked measure: how often she came into a room with a mix of things and supplies nobody had there. Mean ratio with the deletion, 90% range of these three games:
+
+| out | things and supplies (the mark: not under 0.80) | things only (no mark) | saves made |
+|---|---|---|---|
+| habits | 1.06 (0.97-1.15) | 1.02 (0.91-1.15) | 1.04 |
+| vain tries | 0.92 (0.85-1.01) | 0.95 (0.84-1.06) | 0.99 |
+| sleepers | 1.09 (1.00-1.19) | **0.63 (0.56-0.71)** | 1.57 |
+
+- **Sleepers stay although the mark was met:** counting things only it is 0.98, 0.59 and 0.43 at 0.6, 4.0 and 7.3 billion frames, and in the two later games none of the four games without sleepers reaches one with them (54 62 53 57 against 93 101 86 105; 19 14 11 20 against 36 34 34 40). Why isn't looked at. In a test game the first item was also listed later without them: by 6M frames in 4 of 12 runs, with them by 4M in 15 of 15.
+- **No two deletions clash** beyond 25% (0.99, 0.98, 0.88).
+- **Can't say:** harm that builds up over more than 200M frames, and new rooms (2 to 8 a game).
