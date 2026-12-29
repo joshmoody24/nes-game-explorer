@@ -597,16 +597,16 @@ mod tests {
 
     #[test]
     fn who_cannot_last_first_fetches_what_gives_out_first() {
-        let mut world = world_with_a_fight(&[([0, 0, 2], STATUES, 0, 0), ([0, 0, 2], STATUES, 0, 8), ([0, 0, 40], STATUES, 0, 0)]);
+        let mut world = world_with_a_fight(&[([0, 0, 2], STATUES, 0, 0), ([0, 0, 2], STATUES, 0, 8), ([0, 0, 40], STATUES, 0, 0), ([0, 0, 2], START, 0, 8)]);
         world.roads.came(1, &nothing(), To::Room(0));
         world.roads.came(0, &nothing(), To::Won(2, 255));
         (0..9).for_each(|_| fought(&mut world, [0, 0, 0, 9, 0, 0], [0, 0, 0, 7, 0, 1]));
         let short = |world: &World| going(&world.for_who_goes(), &|_| 1).into_iter().flat_map(|going| going.parties).flat_map(|party| party.turns.into_iter().map(move |(goer, _)| (goer.id.0, party.means.short))).collect::<BTreeMap<_, _>>();
-        assert_eq!(short(&world), BTreeMap::from([(1, Some(Thing { byte: 2, bits: 255, least: 32 })), (2, None), (3, None)]), "a step costs two: nine take 18, one takes 2");
+        assert_eq!(short(&world), BTreeMap::from([(1, Some(Thing { byte: 2, bits: 255, least: 32 })), (2, None), (3, None), (4, Some(Thing { byte: 2, bits: 255, least: 32 }))]), "a step costs two: nine take 18, one takes 2");
         fought(&mut world, [0; 6], [0, 0, 0, 0, 0, 1]);
-        assert_eq!(short(&world), BTreeMap::from([(1, None), (2, None), (3, None)]), "a step was made without any of it");
+        assert_eq!(short(&world), BTreeMap::from([(1, None), (2, None), (3, None), (4, None)]), "a step was made without any of it");
         (0..9).for_each(|_| fought(&mut world, [0; 6], [0; 6]));
-        assert_eq!(short(&world).into_values().flatten().count(), 1, "that was luck: hardly any without it make one");
+        assert_eq!(short(&world).into_values().flatten().count(), 2, "that was luck: hardly any without it make one");
     }
 
     #[test]
@@ -654,6 +654,27 @@ mod tests {
         let mut world = world_with_a_fight(&[&[([0; 3], STATUES, 0, 1)][..], &[([0; 3], STATUES, 0, 8); 30]].concat());
         world.archive.all_mut().for_each(|(_, save)| save.came_in = Some(Entrance { by: Id(1), position: [0, 0], state: Packed::default() }));
         assert_eq!(fights(&world, &[Thing { byte: 3, bits: 4, least: 4 }]).iter().map(|fight| fight.whole).collect::<Vec<_>>(), [8]);
+    }
+
+    #[test]
+    fn whether_she_lasts_is_told_by_the_fight_where_she_stands() {
+        let mut world = world_with_a_fight(&[([0, 0, 12], STATUES, 0, 0), ([0, 0, 40], STATUES, 0, 0), ([0, 0, 40], HER_ROOM, 0, 8)]);
+        world.pushed.push(Pushed { room: HER_ROOM, ..world.pushed[2].clone() });
+        world.roads.came(1, &nothing(), To::Won(2, 255));
+        (0..9).for_each(|_| fought(&mut world, [0, 0, 0, 9, 0, 0], [0, 0, 0, 7, 0, 1]));
+        let going = going(&world.for_who_goes(), &|_| 1);
+        let short = |id| going[0].parties.iter().find(|party| party.turns.iter().any(|(goer, _)| goer.id == Id(id))).unwrap().means.short;
+        assert_eq!([short(1), short(2)], [Some(Thing { byte: 2, bits: 255, least: 32 }), None], "nine steps take 18; over there one takes nothing");
+    }
+
+    #[test]
+    fn what_fights_leave_is_lent_and_told_of_once() {
+        let mut world = world_with_a_fight(&[([0, 0, 5], STATUES, 0, 3), ([1, 0, 2], STATUES, 4, 9)]);
+        assert_eq!(to_lend(&world), [HIS, Thing { byte: 2, bits: 255, least: 5 }, Thing { byte: 3, bits: 4, least: 4 }]);
+        let told = |world: &World, mask| to_tell(world, &Hoard(vec![Entry { byte: 3, mask, kind: Kind::Item }])).iter().map(|entry| entry.byte).collect::<Vec<_>>();
+        assert_eq!([told(&world, 1), told(&world, 4)], [vec![3, 4], vec![4]]);
+        world.rooms.insert(BEHIND, 4);
+        assert!(told(&world, 1).is_empty(), "somebody stood there");
     }
 
     #[test]
