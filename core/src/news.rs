@@ -106,3 +106,29 @@ impl Steps {
         self.touched
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_step_tells_what_changed_whether_the_same_as_before_and_whether_it_is_watched() {
+        let mut steps = Steps {
+            pieces: [10..210, 220..230], state_size: 240, before: Before::Nothing, memory: vec![0; 210], watched: vec![false; 210],
+            changed: Vec::new(), changed_before: Vec::new(), same: false, touched: false,
+        };
+        let state = |set: &[(usize, u8)]| { let mut state = vec![0; 240]; set.iter().for_each(|&(at, value)| state[at] = value); state };
+        let mut told = |set: &[(usize, u8)]| { steps.step(&state(set)); (steps.changed().to_vec(), steps.same(), steps.touched()) };
+        assert_eq!(told(&[]), (vec![], false, true), "the first has nothing before it");
+        assert_eq!(told(&[(9, 1), (215, 1)]), (vec![], false, false), "outside the memory");
+        assert_eq!(told(&[(150, 1), (221, 1)]), (vec![140, 201], false, false));
+        assert_eq!(told(&[(150, 2), (221, 2)]), (vec![140, 201], true, false));
+        assert_eq!(told(&[(150, 3), (221, 2)]), (vec![140], false, false));
+        steps.begin(&state(&[(150, 4)]), [140, 201].into_iter());
+        assert_eq!(steps.memory()[140], 4);
+        let mut told = |set: &[(usize, u8)]| { steps.step(&state(set)); (steps.changed().to_vec(), steps.same(), steps.touched()) };
+        assert_eq!(told(&[(150, 5)]), (vec![], false, true));
+        assert_eq!(told(&[(150, 6), (151, 1)]), (vec![140, 141], false, true), "one watched is enough");
+        assert_eq!(told(&[(150, 6), (151, 2)]), (vec![141], false, false));
+    }
+}
