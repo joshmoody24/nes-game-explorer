@@ -250,7 +250,7 @@ pub fn to_tell(world: &World, hoard: &Hoard) -> Vec<Entry> {
     let of_dreams = ends_of(&world.dreams).into_iter().filter(|(room, dreamt)| !world.rooms.contains_key(room) && dreamt.is_sure());
     let fights = of_dreams.flat_map(|(_, dreamt)| dreamt.won_next_door(world));
     let entries = fights.filter_map(|(thing, one)| Some([line(one)?.0, Entry { byte: thing.byte as u32, mask: thing.bits, kind: Kind::Up }])).flatten();
-    let is_new = |entry: &Entry| hoard.0.iter().all(|its| its.byte != entry.byte || its.mask & entry.mask == 0);
+    let is_new = |entry: &Entry| entry.is_number() || hoard.0.iter().all(|its| its.byte != entry.byte || its.mask & entry.mask == 0);
     entries.filter(is_new).collect::<BTreeSet<_>>().into_iter().collect()
 }
 
@@ -601,6 +601,21 @@ mod tests {
     }
 
     /// The hit that wins may set the count of hits back.
+    #[test]
+    fn a_number_that_is_listed_as_a_supply_in_the_midst_of_a_fight_keeps_its_line_and_its_next_step_counts() {
+        let number = Entry { byte: 4, mask: 255, kind: Kind::Up };
+        let mut world = world_with_a_fight(&[([0; 3], STATUES, 0, 4)]);
+        fought(&mut world, [0, 0, 0, 0, 0, 4], [0, 0, 0, 0, 0, 5]);
+        let own = world.archive.hoard.0[..4].iter().copied();
+        let mut list = Hoard(own.chain([Entry { kind: Kind::Supply, ..number }]).collect());
+        list.0.extend(to_tell(&world, &list));
+        let [five, six] = [5, 6].map(|steps| list.held(&[0, 0, 0, 0, steps]));
+        let k = list.0.iter().position(|entry| *entry == number).expect("it keeps its line");
+        world.archive.hoard = list;
+        world.tried(Tried { held: five.clone(), began: five, most: six.clone(), landed: BTreeMap::from([(k, six)]), came: vec![STATUES], ..Tried::default() });
+        assert_eq!(world.costs[&(STATUES, number)].supplies[&2].tries[0], [2, 2], "two tries, each made a step");
+    }
+
     #[test]
     fn who_wins_made_all_steps_she_had_to_go() {
         let mut world = world_with_a_fight(&[([0; 3], STATUES, 0, 0), ([0; 3], STATUES, 0, 8)]);
