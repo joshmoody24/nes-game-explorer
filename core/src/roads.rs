@@ -257,11 +257,6 @@ impl Roads {
         Price { first, times: times.into(), rest: step.rest + u64::from(lacks) * step.each }
     }
 
-    /// The most of it that anybody was tried with
-    pub fn most(&self, thing: (usize, u8)) -> u8 {
-        self.holdings.iter().map(|held| held.much(thing)).max().unwrap_or(0)
-    }
-
     /// How many different holdings were tried: they are never forgotten.
     pub fn holdings(&self) -> usize {
         self.holdings.len()

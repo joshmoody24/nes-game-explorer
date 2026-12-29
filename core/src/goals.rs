@@ -301,13 +301,13 @@ fn through(doors: &[Door]) -> LastSteps {
     doors.iter().map(|door| LastStep { in_dreams: door.price(), ..LastStep::to(door.room, None) }).collect()
 }
 
-/// Where to win one of these first. on: the ways on from there, once she has won it, for who holds this. Of an amount that nobody was tried with yet it is who holds the
-/// most that was: that nobody failed with more says nothing for it.
+/// Where to win one of these first. on: the ways on from there, once she has won it, for who holds this. Of an amount that nobody has it is who holds the most that
+/// anybody does: that nobody failed with more says nothing for it.
 fn winning(world: &World, asks: &Asks, wanted: &[Thing], holding: &Holding, mut on: impl FnMut(&Thing, &Holding) -> Arc<Far>) -> LastSteps {
     wanted.iter().flat_map(|thing| {
         let win = (thing.byte, thing.bits);
         let fight = asks.fights.iter().find(|fight| fight.win == win);
-        let [upto, held] = if thing.is_amount() { [thing.least, level(thing.least).min(world.roads.most(win))] } else { [fight.map_or(1, Fight::whole), thing.bits] };
+        let [upto, held] = if thing.is_amount() { [thing.least, level(thing.least).min(level(value(&world.archive.hoard, &asks.most, thing.byte)))] } else { [fight.map_or(1, Fight::whole), thing.bits] };
         let on = on(thing, &holding.with(win, held));
         let has_enough = thing.is_amount() && least(holding.much(win)) >= upto;
         let rooms = if has_enough { BTreeSet::new() } else { fight.map_or_else(|| where_won(world, thing), |fight| BTreeSet::from([fight.room])) };
@@ -591,13 +591,12 @@ mod tests {
     }
 
     #[test]
-    fn an_amount_that_nobody_was_tried_with_looks_no_cheaper_than_the_most_that_failed() {
-        let mut world = world(&[]);
-        world.roads.came(0, &nothing(), To::Won(2, 255));
-        world.roads.tried(0, &nothing().with((2, 255), 3));
+    fn an_amount_that_nobody_has_looks_no_cheaper_than_the_most_that_anybody_has() {
+        let world = world(&[[0, 0, 4], [0, 0, 1]]);
+        let asks = Asks { most: most_held(&world), ..Asks::default() };
         let asked = |least| {
             let mut asked = 0;
-            winning(&world, &Asks::default(), &[Thing { byte: 2, bits: 255, least }], &nothing(), |_, holding| { asked = holding.much((2, 255)); Arc::default() });
+            winning(&world, &asks, &[Thing { byte: 2, bits: 255, least }], &nothing(), |_, holding| { asked = holding.much((2, 255)); Arc::default() });
             asked
         };
         assert_eq!([2, 6, 200].map(asked), [2, 3, 3]);
@@ -711,12 +710,11 @@ mod tests {
     #[test]
     fn what_comes_after_a_win_costs_as_for_who_holds_it_whether_an_item_or_an_amount() {
         for (thing, much) in [(HIS, 1), (Thing { byte: 2, bits: 255, least: 40 }, level(40))] {
-            let mut world = world(&[[0, 0, 0]]);
+            let mut world = world(&[[0, 0, 0], [0, 0, 40]]);
             world.pushed.clear(); // nobody knows a way on from their rooms
             (world.frames, world.tries) = (1400, 1); // as long as a try of a dream
             dream(&mut world, &[thing], 3);
             let win = (thing.byte, thing.bits);
-            world.roads.tried(0, &nothing().with(win, much));
             (0..thing.least).for_each(|_| world.roads.came(0, &nothing(), To::Won(win.0, win.1)));
             let mut fetching_after_vain_tries_with = |much| {
                 let held = Holding::new([(0, 1), (1, 2), (2, 255)].map(|other| (other, if other == win { much } else { 0 })));
