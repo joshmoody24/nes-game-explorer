@@ -9,7 +9,8 @@ Rented machines for our jobs (Amazon, spot): on and off with one command. Only f
                             is in unit:~/explorer/scratch/job-<its number>/out each minute, and at its end. --cores is only
                             told to it, as THREADS: nobody counts them yet
     cloud down [NAME]       stops the jobs, brings their files back, ends the machine(s), checks that they are gone
-    cloud image             makes a new image with the tools in it, and deletes the older ones
+    cloud image [--drop]    makes a new image with the tools in it, and deletes the older ones (or: all). Not needed: on Dec 29 a
+                            start took 1.3 minutes with one and 0.9 to 1.3 without, and the first build as long
     cloud cleanup [--yes]   lists everything of ours in the account; with --yes removes it and checks that nothing is left
 
 A machine ends by itself after 10 minutes without a job, and when its share of the day's $10 is used up (guard.py).
@@ -348,6 +349,8 @@ def drop_images(images):
 
 
 def image(words):
+    if words == ["--drop"]:
+        return drop_images(our_images())
     settle()
     if left() < LEAST_DOLLARS:
         sys.exit("cloud: too little of today's money is left")
