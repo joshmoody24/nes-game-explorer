@@ -211,9 +211,9 @@ impl Choice {
     /// Saves may have gone, or hold something else, and who goes is asked anew. Call it from one thread always: malloc keeps the room of a freed copy for the thread that
     /// made it.
     pub fn new_round(&mut self, world: &World) {
-        let began = Instant::now();
         self.weighed_at = None;
         self.leave_out_reached(world);
+        let began = Instant::now();
         if self.finding.is_none() && sure_ends(world).next().is_some() {
             let world = world.for_who_goes();
             self.finding = Some(std::thread::spawn(move || {
@@ -222,17 +222,20 @@ impl Choice {
                 (world.archive.newest(), lost, going.into_iter().map(Toward::of).filter(|toward| !toward.crowds.is_empty()).collect())
             }));
         }
-        self.hear_who_goes(world);
         self.took += began.elapsed();
+        self.hear_who_goes(world);
     }
 
     /// Many threads play on by the last answer; one alone waits, so that it plays the same by the same dice.
     fn hear_who_goes(&mut self, world: &World) {
+        let began = Instant::now();
         if let Some(found) = self.finding.take_if(|finding| self.threads == 1 || finding.is_finished()) {
             let newest;
             (newest, self.lost, self.toward) = found.join().expect("finding who goes failed");
             self.newcomers = world.archive.since(newest).collect();
+            self.let_join(world);
             self.leave_out_reached(world);
+            self.took += began.elapsed();
         }
     }
 
@@ -614,10 +617,7 @@ mod tests {
     #[test]
     fn who_was_found_while_who_goes_was_asked_goes_on_in_the_new_answer() {
         let (mut world, mut choice) = (world(true), Choice::new(2));
-        let answered = |world: &World, choice: &mut Choice| {
-            while choice.finding.is_some() { choice.hear_who_goes(world); }
-            choice.let_join(world);
-        };
+        let answered = |world: &World, choice: &mut Choice| while choice.finding.is_some() { choice.hear_who_goes(world); };
         choice.new_round(&world);
         world.archive.offer(Id(3), next_door(&world, 3, [1, 2, 1]));
         answered(&world, &mut choice);
@@ -821,6 +821,16 @@ mod tests {
             let goers: Vec<(Id, bool)> = (0..99).map(|_| choice.pick(&world, &mut dice)).map(|(id, aim)| (id, aim.is_some())).collect();
             assert!(goers.contains(&(Id(2), true)) && !goers.iter().any(|(id, _)| *id == Id(1)), "who is gone since goes no more");
         }
+    }
+
+    #[test]
+    fn what_was_learnt_since_is_used_from_the_next_round_on_though_nobody_was_tried() {
+        let mut world = world(true);
+        let mut choice = choice(&world);
+        assert_eq!(choice.toward[0].asks.things.len(), 1);
+        world.dreams = came(&[]);
+        choice.new_round(&world);
+        assert_eq!(choice.toward[0].asks.things.len(), 0);
     }
 
     #[test]
