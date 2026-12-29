@@ -22,7 +22,7 @@ pub struct Toward {
     pub asks: Asks,
     /// The rooms that dreams came to it from
     pub doors: BTreeSet<Point>,
-    /// What costs all of them the same, whoever it is: what is still to come once somebody stands next door. It says nothing of who is nearer
+    /// What costs all of them the same, whoever it is: what dreams needed from next door. It says nothing of who is nearer
     pub common: u64,
     /// How many more know no way
     pub lost: usize,

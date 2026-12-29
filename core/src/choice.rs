@@ -157,7 +157,7 @@ pub fn cumulative(weights: Vec<u64>) -> impl Iterator<Item = u64> {
     weights.into_iter().scan(0, |sum, weight| { *sum += weight; Some(*sum) })
 }
 
-/// What a save's turns are by, awake or asleep: how the awake look and how old their ground is.
+/// What the turns of a save that is awake are by: how the others look and how old their ground is.
 pub fn weights(archive: &Archive) -> impl Fn(&Save) -> u64 + '_ {
     let look = |save: &Save| save.look.expect("a save has a look once it was played again (Stored::played)");
     let mut looks: FxHashMap<i64, u64> = FxHashMap::default();
@@ -166,7 +166,7 @@ pub fn weights(archive: &Archive) -> impl Fn(&Save) -> u64 + '_ {
     ages.sort_unstable();
     let at_least_as_old = move |save: &Save| ages.partition_point(|&ground| ground <= save.ground) as u64;
     move |save| {
-        let alike = archive.crowd(&save.place).max(1) as u64 * looks.get(&look(save)).unwrap_or(&1);
+        let alike = archive.crowd(&save.place) as u64 * looks[&look(save)];
         (rarely_tried(save.tries) * at_least_as_old(save) / alike).max(1)
     }
 }
