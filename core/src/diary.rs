@@ -232,6 +232,12 @@ mod tests {
         read(run).unwrap().map(|entry| entry.unwrap().0).collect()
     }
 
+    #[test]
+    fn places_are_told_by_the_numbers_that_diaries_know() {
+        let scroll = Place::Scroll { room: [0, 0], cell: [0, 0], pushed: None };
+        assert_eq!([Place::Beaten, scroll].map(|place| postcard::to_stdvec(&place).unwrap()[0]), [0, 2], "else raise FORMAT, and today's diaries can't be read");
+    }
+
     /// A block that tells of the frame before this many.
     fn end_block(diary: &mut Diary, frames: u64) -> Result<()> {
         diary.note(Entry::Dreamt(vec![Dream { frames: 1, ..Dream::default() }])).unwrap();
