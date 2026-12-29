@@ -201,7 +201,7 @@ impl Run {
         let choice = self.choice.lock().expect("a thread died");
         let goals = goals::told(&self.world, &choice.lost);
         format!(
-            "{:.0} s, {:.2}M frames ({:.0}K a second), {:.2}M dreamt, {tries} tries, {tries_for_goals} toward goals, {made} saves made, {} live awake, {} asleep, {} places, {} rooms, {held} items held, {held_awake} of them by who is awake, items {items:?}, supplies {supplies:?}, {} unsure, {} bosses named {bosses:?} on {} of the places, goals {goals:?}, {} holdings tried, {:.1} s spent on who goes, file {:.1} MB",
+            "{:.0} s, {:.2}M frames ({:.0}K a second), {:.2}M dreamt, {tries} tries, {tries_for_goals} toward goals, {made} saves made, {} live awake, {} asleep, {} places, {} rooms, {held} items held, {held_awake} of them by who is awake, items {items:?}, supplies {supplies:?}, {} bosses named {bosses:?} on {} of the places, goals {goals:?}, {} holdings tried, {:.1} s spent on who goes, file {:.1} MB",
             self.began.elapsed().as_secs_f64(),
             *frames as f64 / 1e6,
             (frames - self.at_first) as f64 / 1e3 / self.began.elapsed().as_secs_f64(),
@@ -210,7 +210,6 @@ impl Run {
             archive.asleep(),
             archive.places(),
             archive.played.len(),
-            archive.hoard.of(Kind::Unsure).count(),
             bosses.len(),
             archive.split_by_bosses(),
             self.world.roads.holdings(),
@@ -264,7 +263,7 @@ impl Round {
 
     /// Whether the archive wants a save is asked before the work of packing, and again when nobody else can add.
     fn take(&self, player: &mut Player, Chosen { id, save: from, aim }: Chosen, start: &Start, segment: Segment) -> Result<()> {
-        let Segment { finds, frames, acquired, in_play, came, won, presses } = segment;
+        let Segment { finds, frames, came, won, presses } = segment;
         let mut wanted: Vec<(Place, Find<Vec<u8>>)> = {
             let archive = &self.run.read().expect("a thread died").world.archive;
             let finds = finds.into_iter().flat_map(|(place, finds)| finds.into_iter().map(move |find| (place, find)));
@@ -279,7 +278,7 @@ impl Round {
         }).collect::<Result<Vec<_>>>()?;
         let mut run = self.run.write().expect("a thread died");
         // Before its saves: one that replaces the start takes over the start's tries, this one among them.
-        run.world.tried(Tried { start: id, spot: from.place.cell(), before: from.before, held: from.visit.held.clone(), for_a_goal: aim.is_some(), frames, acquired, in_play, came: came.clone(), won });
+        run.world.tried(Tried { start: id, spot: from.place.cell(), before: from.before, held: from.visit.held.clone(), for_a_goal: aim.is_some(), frames, came: came.clone(), won });
         let mut saves = Vec::new();
         for (save, now) in packed {
             if run.world.archive.wants(&save.place, &save.visit) {
@@ -377,8 +376,8 @@ fn write(file: &mut file::Held, run: &RwLock<Run>) -> Result<()> {
 fn learn(pool: &Pool, rules: &Arc<Rules>, run: &Arc<RwLock<Run>>, dice: &mut Dice) -> Result<()> {
     let (hoard, evidence, old) = {
         let run = run.read().expect("a thread died");
-        let World { tally, pickups, archive, evidence, made, .. } = &run.world;
-        let asked = candidates(tally, pickups, &run.world.bosses, &evidence.proven());
+        let World { tally, archive, evidence, made, .. } = &run.world;
+        let asked = candidates(tally, &run.world.bosses, &evidence.proven());
         let mut evidence = evidence.clone();
         for (byte, answers) in supplies::ask(pool, rules, &run.world, &evidence.due(&asked, *made), dice)? {
             evidence.add(byte, &answers, *made);
@@ -461,7 +460,7 @@ fn dream(pool: &Pool, rules: &Arc<Rules>, goals: bool, run: &Arc<RwLock<Run>>, d
             Ok((room, beginnings(world, &saves[&room])?, names.get(&room).cloned().unwrap_or_default(), dice.throw() as i64))
         }).collect::<Result<_>>()?;
         let stood_in: FxHashSet<Point> = rooms.into_iter().chain(world.rooms.keys().copied()).collect();
-        (tasks, world.pickups.lasting(&world.tally), goals::to_lend(world), stood_in)
+        (tasks, world.tally.lasting(), goals::to_lend(world), stood_in)
     };
     if tasks.is_empty() {
         return Ok(());

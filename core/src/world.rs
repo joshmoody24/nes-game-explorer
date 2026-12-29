@@ -7,7 +7,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use serde::{Deserialize, Serialize};
 
 use crate::archive::{Archive, Entrance, Save};
-use crate::counts::{learned, level, sure_entries, Entry, Held, Hoard, Pickups, Tally};
+use crate::counts::{learned, level, Held, Hoard, Tally};
 use crate::dreams::{bosses, Boss, Dream, Known};
 use crate::goals;
 use crate::lend::Thing;
@@ -30,7 +30,6 @@ pub struct Memories {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Learnt {
     pub tally: Tally,
-    pub pickups: Pickups,
     pub evidence: Evidence,
     /// played: 0, for the new run has played nowhere
     pub dreams: Vec<Dream>,
@@ -51,8 +50,6 @@ pub struct Tried {
     /// Its start was drawn from those who go toward a goal
     pub for_a_goal: bool,
     pub frames: u64,
-    pub acquired: Vec<(u32, u8)>,
-    pub in_play: Vec<u32>,
     /// Rooms it came to, whether or not a save was kept there: its start's, then in the order first seen, each once. The room a game over puts
     /// her back in counts like one behind a door.
     /// So they tell ways from the start only: there, back and on to a third room reads like from there to the third.
@@ -97,11 +94,7 @@ pub struct World {
     pub lines: Lines,
     pub firsts: Firsts,
     pub tally: Tally,
-    pub pickups: Pickups,
     pub evidence: Evidence,
-    /// All that ever counted as items. Only a new one is worth learning anew at once: a byte at the limit of what an item may do drops out and comes back with
-    /// every other save (it once took half of a run).
-    were_items: BTreeSet<Entry>,
     pub known: Known,
     pub dreams: Vec<Dream>,
     #[serde(skip)] // these follow from the dreams (World::name_bosses)
@@ -122,7 +115,6 @@ pub struct World {
     pub made: u64,
     pub beaten: Option<Id>,
     learned_at: u64,
-    learn_now: bool,
 }
 
 impl World {
@@ -131,10 +123,8 @@ impl World {
             archive: Archive::new(budget),
             lines: Lines::default(),
             firsts: Firsts::default(),
-            tally: Tally::new(origin),
-            pickups: Pickups::new(clocks),
+            tally: Tally::new(origin, clocks),
             evidence: Evidence::default(),
-            were_items: BTreeSet::new(),
             known: Known::default(),
             dreams: Vec::new(),
             bosses: Vec::new(),
@@ -148,27 +138,15 @@ impl World {
             made: 0,
             beaten: None,
             learned_at: 0,
-            learn_now: false,
         }
     }
 
     /// Before the first save.
-    pub fn learnt(&mut self, Learnt { tally, pickups, evidence, dreams, made }: Learnt) {
+    pub fn learnt(&mut self, Learnt { tally, evidence, dreams, made }: Learnt) {
         self.roads.things = goals::taken(&dreams);
-        (self.tally, self.pickups, self.evidence, self.dreams, self.made) = (tally, pickups, evidence, dreams, made);
+        (self.tally, self.evidence, self.dreams, self.made) = (tally, evidence, dreams, made);
         self.name_bosses();
-        self.count_by(self.worth_holding(&self.evidence), Vec::new());
-    }
-
-    fn count_by(&mut self, hoard: Hoard, held: Vec<Held>) {
-        self.were_items.extend(hoard.items());
-        self.archive.rehoard(hoard, held);
-    }
-
-    /// Whether something counts as an item that never did: each is new once.
-    fn has_new_item(&mut self) -> bool {
-        let items = sure_entries(&self.tally, &self.pickups, &self.bosses, &self.evidence.proven());
-        items.into_iter().filter(|&item| self.were_items.insert(item)).count() > 0
+        self.archive.rehoard(self.worth_holding(&self.evidence), Vec::new());
     }
 
     pub fn tried(&mut self, tried: Tried) {
@@ -190,20 +168,16 @@ impl World {
             self.roads.ended(stand, &held, &others.iter().map(|&room| To::Room(room)).chain(won).collect::<Vec<_>>());
         }
         self.archive.tried(tried.start, tried.came.first().copied(), tried.frames);
-        if !tried.acquired.is_empty() || !tried.in_play.is_empty() {
-            self.pickups.see(&tried.acquired, &tried.in_play);
-            self.learn_now |= self.has_new_item();
-        }
         self.archive.trim(&self.bosses, tried.start);
     }
 
     /// Another list of what is worth holding, and how much of it each save has that the archive compares (Archive::compared); None: the list is the old one.
     pub fn judged(&mut self, evidence: Evidence, anew: Option<(Hoard, Vec<Held>)>) {
         self.evidence = evidence;
-        (self.learned_at, self.learn_now) = (self.frames, false);
+        self.learned_at = self.frames;
         self.name_bosses(); // by the tally of now, as who reads the file does
         if let Some((hoard, held)) = anew {
-            self.count_by(hoard, held);
+            self.archive.rehoard(hoard, held);
         }
     }
 
@@ -222,7 +196,7 @@ impl World {
 
     /// By all that is known, and evidence.
     pub fn worth_holding(&self, evidence: &Evidence) -> Hoard {
-        learned(&self.tally, &self.pickups, &self.bosses, &evidence.proven(), &evidence.junk())
+        learned(&self.tally, &self.bosses, &evidence.proven(), &evidence.junk())
     }
 
     /// The number of the room, and the spot in it.
@@ -262,7 +236,6 @@ impl World {
                 let units = if entry.is_amount() { entry.read(now) - entry.read(before) } else { 1 };
                 *self.gained.entry((entry.byte, entry.mask)).or_default().entry(room).or_default() += u64::from(units);
             }
-            self.learn_now |= self.pickups.rose(before, now) && self.has_new_item();
         }
         Some(id)
     }
@@ -358,7 +331,7 @@ impl World {
 
     /// Whether it is time to learn anew what is worth holding.
     pub fn learns_next(&self) -> bool {
-        self.learn_now || self.frames - self.learned_at > LEARN_EVERY.max(LEARN_FRAMES_A_PLACE * self.archive.places() as u64)
+        self.frames - self.learned_at > LEARN_EVERY.max(LEARN_FRAMES_A_PLACE * self.archive.places() as u64)
     }
 
     pub fn save(&self, id: Id) -> Result<&Save> {
@@ -399,16 +372,6 @@ mod tests {
         Place::Scroll { room: [0, 0], cell: [at as i64, 0], health: None }
     }
 
-    const SAVES: u64 = 200;
-
-    /// A world of SAVES saves in which the second byte rose at a pickup.
-    fn with_a_pickup() -> World {
-        let mut world = World::new(vec![0; 4], &[], 1000);
-        (1..SAVES).for_each(|id| saved(&mut world, id, cell(id), [0, 0]));
-        world.tried(Tried { acquired: vec![(1, 1)], ..Tried::default() });
-        world
-    }
-
     #[test]
     fn who_is_untrue_goes_and_no_other() {
         let mut world = World::new(vec![0; 4], &[], 1000);
@@ -440,40 +403,6 @@ mod tests {
     }
 
     #[test]
-    fn a_new_item_is_learned_with_the_first_save_that_holds_it() {
-        let mut world = with_a_pickup();
-        assert!(!world.learn_now, "nobody holds it yet");
-        saved(&mut world, SAVES + 1, cell(SAVES + 1), [0, 1]);
-        assert!(world.learn_now);
-    }
-
-    #[test]
-    fn a_byte_at_the_limit_of_what_an_item_may_do_hurries_nobody_twice() {
-        let mut world = with_a_pickup();
-        let (mut came_and_went, mut hurried) = (0, 0);
-        for id in SAVES + 1..4 * SAVES {
-            let was = world.archive.hoard.items().count();
-            saved(&mut world, id, cell(id), [0, u8::from(was > 0 || id == SAVES + 1)]);
-            hurried += usize::from(world.learn_now);
-            let hoard = world.worth_holding(&Evidence::default());
-            came_and_went += usize::from(hoard.items().count() != was);
-            let held = vec![vec![0; hoard.0.len()]; world.archive.compared().len()];
-            world.judged(Evidence::default(), Some((hoard, held)));
-        }
-        assert!(came_and_went > 4, "{came_and_went}");
-        assert_eq!(hurried, 1);
-    }
-
-    #[test]
-    fn an_item_gone_again_before_anybody_looked_hurries_nobody_twice() {
-        let mut world = with_a_pickup();
-        saved(&mut world, SAVES + 1, cell(SAVES + 1), [0, 1]);
-        world.judged(Evidence::default(), None);
-        saved(&mut world, SAVES + 2, cell(SAVES + 2), [0, 1]);
-        assert!(!world.learn_now);
-    }
-
-    #[test]
     fn a_try_that_kept_nothing_shows_the_ways_from_its_start() {
         let mut world = World::new(vec![0; 4], &[], 1000);
         let mut far = |came: &[Point]| {
@@ -497,11 +426,14 @@ mod tests {
 
     #[test]
     fn what_a_game_over_undoes_is_no_item() {
-        let mut world = with_a_pickup();
-        saved(&mut world, SAVES + 1, Place::Lost, [1, 0]);
-        assert_eq!(world.archive.len(), SAVES as usize - 1, "who is lost isn't kept");
-        saved(&mut world, SAVES + 2, cell(SAVES + 2), [0, 1]);
-        assert!(!world.learn_now);
+        let mut world = World::new(vec![0; 4], &[], 1000);
+        (1..200).for_each(|id| saved(&mut world, id, cell(id), [0, 0]));
+        saved(&mut world, 200, cell(200), [0, 1]);
+        saved(&mut world, 201, Place::Scroll { room: [1, 0], cell: [0, 0], health: None }, [1, 1]);
+        let items = |world: &World| world.worth_holding(&world.evidence).items().count();
+        assert_eq!((world.archive.len(), items(&world)), (201, 8));
+        saved(&mut world, 202, Place::Lost, [1, 0]);
+        assert_eq!((world.archive.len(), items(&world)), (201, 0), "who is lost isn't kept");
     }
 
     #[test]
@@ -535,7 +467,7 @@ mod tests {
         tried(&mut world, vec![5, 1]);
         noted.push(by(&[]));
         world.dreamt(dream(0));
-        for kinds in [[Kind::Proven, Kind::Item], [Kind::Unsure, Kind::Item], [Kind::Supply, Kind::Item]] {
+        for kinds in [[Kind::Proven, Kind::Item], [Kind::Supply, Kind::Item]] {
             world.archive.rehoard(hoard(&kinds), Vec::new());
             tried(&mut world, vec![5, 1]);
         }
@@ -547,7 +479,7 @@ mod tests {
         world.archive.rehoard(hoard(&[Kind::Proven]), Vec::new());
         tried(&mut world, vec![5]);
         let mut roads = Roads::default().as_if_asked_for(BTreeSet::from([(0, 255), (1, 255)]));
-        for (held, times) in noted.iter().zip([1, 3, 1, 1]).chain([(&noted[1], 1)]) {
+        for (held, times) in noted.iter().zip([1, 2, 1, 1]).chain([(&noted[1], 1)]) {
             (0..times).for_each(|_| roads.ended(Stand { room: 0, spot: [0, 0], before: None }, held, &[To::Room(1)]));
         }
         assert_eq!(world.roads, roads);

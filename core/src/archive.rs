@@ -435,7 +435,7 @@ mod tests {
 
     use super::*;
 
-    const KINDS: [Kind; 5] = [Kind::Item, Kind::Item, Kind::Unsure, Kind::Supply, Kind::Proven];
+    const KINDS: [Kind; 5] = [Kind::Item, Kind::Item, Kind::Item, Kind::Supply, Kind::Proven];
 
     fn hoard(from: usize) -> Hoard {
         Hoard((0..5).map(|byte| Entry { byte: byte as u32, mask: 255, kind: KINDS[(from + byte) % 5] }).collect())

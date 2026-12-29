@@ -21,7 +21,7 @@ use crate::world::World;
 /// Fields are written by name, so a later program goes on with this one's files after it dropped a field, or added one that says what it is where there was
 /// none (serde's default). Only run::Settings refuses a field it doesn't know. Raise this when it dropped one, or when a field anywhere means something else than
 /// before, or holds another type: then a file from before is refused.
-pub const FORMAT: u32 = 27;
+pub const FORMAT: u32 = 28;
 
 const LEVEL: i32 = 9; // of zstd
 
@@ -186,7 +186,7 @@ impl Held {
 mod tests {
     use super::*;
     use crate::archive::Save;
-    use crate::counts::{Entry, Hoard, Kind, Pickups, Tally};
+    use crate::counts::{Entry, Hoard, Kind, Tally};
     use crate::dreams::{Again, Dream, Found, Move};
     use crate::lend::{End, Thing};
     use crate::packed::Packer;
@@ -203,12 +203,12 @@ mod tests {
         let began = Began { rom: "rom".into(), settings, from: Some("from".into()), first: vec![1; 9] };
         let mut packer = Packer::new(&began.first).unwrap();
         let mut world = World::new(vec![0; 4], &[3], 100);
-        let mut tally = Tally::new(vec![0; 4]);
+        let mut tally = Tally::new(vec![0; 4], &[3]);
         tally.count(&[0; 4], &[1, 0, 0, 0], Some([5, 6]));
         let mut evidence = Evidence::default();
         evidence.add(1, &[[1, -2, 3, 0, 0, 0, 0, 4]], 14);
         let dream = Dream { room: [0, 0], found: vec![Found { number: HEALTH, marks: vec![(0, 1, 1)], wins: 9, tries: 9 }], again: vec![Again { number: HEALTH, held: 1, failed: 0 }], frames: 56, ..Dream::default() };
-        world.learnt(Learnt { tally, pickups: Pickups::new(&[3]), evidence: evidence.clone(), dreams: vec![dream.clone()], made: 58 });
+        world.learnt(Learnt { tally, evidence: evidence.clone(), dreams: vec![dream.clone()], made: 58 });
         let mut save = |parent, room: i64, health: u8, held: Vec<u8>| {
             let place = Place::Scroll { room: [room, 0], cell: [room, 1], health: Some((HEALTH, health)) };
             Save::new(parent, place, Find { held, length: 7, position: [4, 5], before: Some([1, 0]), look: 6, state: packer.pack(&[health; 9]).unwrap() })
@@ -218,7 +218,7 @@ mod tests {
         world.judged(evidence, Some((hoard, Vec::new())));
         let first = save(Id(0), 1, 9, vec![0, 0]);
         world.begin(vec![1, 2], first.clone(), &[0, 0, 9, 0]);
-        world.tried(Tried { start: Id(1), spot: Some([3, 4]), before: None, held: vec![0, 0], for_a_goal: true, frames: 27, acquired: vec![(0, 1)], in_play: vec![1], came: vec![[1, 0], [0, 0]], won: vec![1, 2] });
+        world.tried(Tried { start: Id(1), spot: Some([3, 4]), before: None, held: vec![0, 0], for_a_goal: true, frames: 27, came: vec![[1, 0], [0, 0]], won: vec![1, 2] });
         let inside = save(Id(1), 0, 8, vec![1, 2]);
         world.found(&first, vec![3], inside.clone(), &Memories { before: vec![0, 0, 9, 0], now: vec![1, 2, 8, 0] });
         world.found(&inside, vec![4], save(Id(2), 0, 7, vec![1, 0]), &Memories { before: vec![1, 2, 8, 0], now: vec![1, 0, 7, 0] });
@@ -235,7 +235,7 @@ mod tests {
         assert!(world.archive.len() == 3 && !world.archive.hoard.0.is_empty() && !world.gained.is_empty() && !world.bosses.is_empty());
         let mut sum = rustc_hash::FxHasher::default();
         std::hash::Hasher::write(&mut sum, &rmp_serde::to_vec_named(&(began, world)).unwrap());
-        assert_eq!(std::hash::Hasher::finish(&sum) as u32, 2986602197, "what a file holds changed: see what FORMAT says, and then put this number here");
+        assert_eq!(std::hash::Hasher::finish(&sum) as u32, 3155539719, "what a file holds changed: see what FORMAT says, and then put this number here");
     }
 
     #[test]

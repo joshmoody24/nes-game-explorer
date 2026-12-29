@@ -640,7 +640,7 @@ fn a_run_from_a_file_learns_its_clocks_where_the_file_begins() {
     starts::write(&file, None, &[Start { name: "title".into(), state: console.now().unwrap(), position: None, held: Vec::new(), length: 0 }]).unwrap();
     begin(&from_file, &settings(), &game(), Some(&file)).unwrap();
     begin(&from_power_on, &settings(), &game(), None).unwrap();
-    let clocks = |run| Stored::read(run).unwrap().world.pickups;
+    let clocks = |run| Stored::read(run).unwrap().world.tally;
     assert_ne!(clocks(&from_file), clocks(&from_power_on));
 }
 
@@ -665,7 +665,7 @@ fn a_try_tells_every_room_it_came_to_and_all_it_won() {
     let (rules, mut console, mut packer) = (Settings::of(&began).unwrap().rules, game().console().unwrap(), Packer::new(&began.first).unwrap());
     let (mut experience, mut dice) = (Experience::new(&console), Dice::new(&[1]));
     // Few of these saves lack a thing that a try wins: where she stands across a screen goes up in nearly every one.
-    let hoard = Hoard([&world.archive.hoard.0[..], &[Listing { byte: X as u32, mask: 255, kind: Kind::Unsure }]].concat());
+    let hoard = Hoard([&world.archive.hoard.0[..], &[Listing { byte: X as u32, mask: 255, kind: Kind::Item }]].concat());
     let listed = Listed { hoard, bosses: world.bosses.clone() };
     let (mut other_rooms, mut came_from_another, mut wins) = (0, 0, 0);
     for (_, save) in world.archive.saves() {
@@ -1124,13 +1124,13 @@ fn a_file_that_cannot_be_written_stays_as_it_was() {
 
 /// A run's live saves and what it has learnt, as another begins with them.
 fn handed_over(world: &World, mut packer: Packer) -> (Learnt, Vec<Start>) {
-    let World { tally, pickups, evidence, archive, made, .. } = world.clone();
+    let World { tally, evidence, archive, made, .. } = world.clone();
     let starts = archive.saves().map(|(id, save)| {
         let state = packer.unpack(&save.state).unwrap();
         Start { name: id.0.to_string(), state, position: Some(save.position), held: Vec::new(), length: save.visit.length }
     }).collect();
     let dreams = world.dreams.clone();
-    (Learnt { tally, pickups, evidence, dreams, made: made - archive.len() as u64 }, starts)
+    (Learnt { tally, evidence, dreams, made: made - archive.len() as u64 }, starts)
 }
 
 #[test]
@@ -1147,7 +1147,7 @@ fn a_run_begun_from_anothers_saves_knows_what_that_had_learnt_and_goes_on() {
     let (began, begun) = read(&new, &game()).unwrap();
     assert!(before.archive.hoard.items().count() > 0);
     assert_eq!(begun.archive.hoard, before.worth_holding(&before.evidence));
-    assert!(begun.tally == before.tally && begun.pickups == before.pickups, "what it had seen");
+    assert!(begun.tally == before.tally, "what it had seen");
     assert_eq!((&begun.bosses, begun.frames), (&before.bosses, 0));
     assert!(learnt.made < begun.made && begun.made <= before.made); // a given save that another makes unnecessary isn't counted again
     // Where each stands is asked of the new run: a boss named since the old one kept it can have made its place another.
@@ -1162,7 +1162,7 @@ fn a_run_begun_from_anothers_saves_knows_what_that_had_learnt_and_goes_on() {
     assert!(live.tally != begun.tally && live.made > begun.made);
     assert!(read(&new, &game()).unwrap().1 == live);
 
-    let short = Learnt { tally: Tally::new(vec![0; 5]), ..learnt };
+    let short = Learnt { tally: Tally::new(vec![0; 5], &[]), ..learnt };
     starts::write(&file, Some(&short), &starts).unwrap();
     std::fs::remove_file(&new).unwrap();
     assert!(begin(&new, &settings(), &game(), Some(&file)).is_err() && !new.exists());

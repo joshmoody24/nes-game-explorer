@@ -10,7 +10,7 @@ True of the commit it sits in: whoever moves a decision changes this page with i
    as much of all that counts.
 4. The next save to play is drawn from those that stayed. Only a goal wakes a sleeper.
 5. A **try** presses random buttons from it and offers what it finds.
-6. What counts as an item, a supply or a boss is learned from play.
+6. An item is what rose for good, by a step of play or by a boss's death: a pickup, a door opened, or junk. That, and what counts as a supply or a boss, is learned from play.
 7. What the run knows is written into one file, and reading it again gives the same run. A state isn't in it: it follows from the buttons.
    A save that they no longer lead to goes, and the run plays on without it; if most go, it is another game or program, and the file is refused.
 
@@ -21,14 +21,14 @@ All in `core/src/`. Each file's head says what it is for.
 | file | what it decides | must not know |
 |---|---|---|
 | `play.rs` | how one try is played | which save is next, what stays |
-| `listening.rs` | whether the game listens: a freeze and what was picked up in it, START, the end; whether a refill lasts | places, saves |
-| `news.rs` | what a step changed in memory, and what no try saw before | what the bytes mean |
+| `listening.rs` | whether the game listens: a freeze, START, the end; whether a refill lasts | places, saves |
+| `news.rs` | what a step changed in memory | what the bytes mean |
 | `place.rs` | where the camera is, and what a place is called | who stays or is chosen |
 | `game.rs` | how to get from power-on into play, once at a new run; the numbers every game's run goes by | which game |
 | `player.rs` | which bytes hold the player's position, once at a new run | places, saves, what a button is called |
 | `keep.rs`, `archive.rs` | who stays at a place, and which saves go when there are too many | how a try is played |
 | `choice.rs` | which save is next; when who goes toward goals is found anew, on a copy while the others play on, and that a save made since joins them at once, in the crowd of those who hold the same as she of what counts, or if there is none, as the first of a new one, by the ways of who holds no more; that of the crowds that go for one end one whose nearest is twice as many tries away has half the turns, each turn to go on from the nearest one's room since that was found counting as a vain try; that who was tried since gives her turn only to others of her list | how a try is played |
-| `counts.rs`, `supplies.rs` | which bytes are items, which are supplies worth holding (only an item that never was one is learned at once: `world.rs`) | choice |
+| `counts.rs`, `supplies.rs` | which bytes are items, which are supplies worth holding | choice |
 | `dreams.rs` | the one way of dreaming: copies of a room's saves hold everything any save holds, and of whatever happens as she plays on it is asked further. Which number wins something if what just happened to it goes on happening, up or down: a boss's health, how often a barrier was hit. What was won is gone on from like the start, so a room behind two barriers takes both gone. A name counts once it held when asked again on another save, until it surely holds too seldom. All that its wins leave is worth holding (`counts.rs`), but a byte that counts something doesn't tell who has won, unless there is no other | the run; only answers leave it, never a state |
 | `lend.rs` | such a copy; which rooms nobody stood in it comes to, going on from where one left a new lasting mark, and the least with which those very buttons still come there: also what a moved-on number won before, if she doesn't come without | the run; only answers leave it, never a state |
 | `goals.rs` | which such rooms are sure ends, by the dreams that took nothing but what counts today, what they take (what every such dream took, but for a kill the list of what counts has no line for: nobody can be seen to hold it), which rooms to ask next (by turns those of unsure ends, those of names in doubt, and any); who holds all it takes goes there, who lacks something where it is gained, or from next door as she is, and who lacks but some of an amount does either, and so does who holds enough if some dream took more; that filling up costs the way on from there too, as she is, so it is never cheaper than going on, and that nobody fills up where no way on is known; what counts: the items and kills that all dreams to some room took, and the amounts that any dream took to this end or to where an item for it is won; that all who hold the same of that are one crowd; what a passage cost dreams; the turns of a crowd are equal for every doubling of the way beyond its nearest | how a thing is lent |
