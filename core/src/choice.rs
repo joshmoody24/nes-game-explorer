@@ -50,7 +50,7 @@ pub struct Choice {
 /// Who goes toward an end
 struct Toward {
     end: Point,
-    takes: BTreeSet<Thing>,
+    takes: Vec<Thing>,
     things: BTreeSet<(usize, u8)>,
     /// The rooms next door
     doors: BTreeSet<Point>,
@@ -638,11 +638,11 @@ mod tests {
     fn who_joins_is_priced_by_what_she_holds() {
         let mut world = world(true);
         let things = BTreeSet::from([(2, 255)]);
-        let mut toward = Toward { end: [2, 0], takes: BTreeSet::new(), things: things.clone(), doors: BTreeSet::new(), crowds: BTreeMap::new() };
+        let mut toward = Toward { end: [2, 0], takes: Vec::new(), things: things.clone(), doors: BTreeSet::new(), crowds: BTreeMap::new() };
         for (much, price) in [(2, 4), (1, 90)] {
             let goer = Goer { id: Id(much as u64), place: world.archive.get(Id(1)).unwrap().place, price: (price + 1).into(), tries: 0 };
             let crowd = Crowd { front: Front::of([goer].iter()), far: Arc::new([(1, price.into())].into_iter().collect()), ..Crowd::default() };
-            toward.crowds.insert(Means::of(&BTreeSet::new(), &things, &world.archive.hoard, &[1, 2, much]), Crowds { going_on: crowd, fetching: Crowd::default() });
+            toward.crowds.insert(Means::of(&[], &things, &world.archive.hoard, &[1, 2, much]), Crowds { going_on: crowd, fetching: Crowd::default() });
         }
         for (id, much) in [(3, 1), (4, 0), (5, 9)] {
             world.archive.offer(Id(id), next_door(&world, id, [1, 2, much]));

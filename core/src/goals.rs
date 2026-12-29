@@ -21,21 +21,23 @@ use crate::world::World;
 /// until one came through without it or many failed.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Means {
-    /// Not of amounts: too little of one only makes it less likely, and the price tells how much
     pub lacks: BTreeSet<Thing>,
     /// Of what tells passages apart
     pub holding: Holding,
 }
 
 impl Means {
-    pub fn of(takes: &BTreeSet<Thing>, things: &BTreeSet<(usize, u8)>, hoard: &Hoard, held: &[u8]) -> Self {
-        let is_missing = |thing: &&Thing| value(hoard, held, thing.byte) & thing.bits != thing.bits;
-        Means { lacks: takes.iter().filter(is_missing).copied().collect(), holding: holding(things, hoard, held) }
+    pub fn of(takes: &[Thing], things: &BTreeSet<(usize, u8)>, hoard: &Hoard, held: &[u8]) -> Self {
+        Means { lacks: lacks(takes, &holds(takes, hoard, held)), holding: holding(things, hoard, held) }
     }
 
-    /// Without an item it is worth a try from next door.
+    pub fn lacks_no_item(&self) -> bool {
+        self.lacks.iter().all(Thing::is_amount)
+    }
+
+    /// Of an amount too little only makes it less likely; without an item it is worth a try from next door.
     pub fn goes_on(&self, is_next_door: bool) -> bool {
-        is_next_door || self.lacks.is_empty()
+        is_next_door || self.lacks_no_item()
     }
 }
 
@@ -60,7 +62,7 @@ impl Dreamt {
     }
 
     /// Who lacks what only some took goes on as she is.
-    pub fn takes(&self) -> BTreeSet<Thing> {
+    pub fn takes(&self) -> Vec<Thing> {
         lend::takes(&self.took)
     }
 
@@ -69,6 +71,16 @@ impl Dreamt {
         let most_first: BTreeSet<Reverse<Thing>> = self.took.iter().flatten().filter(|thing| thing.is_amount()).map(|thing| Reverse(*thing)).collect();
         most_first.into_iter().map(|Reverse(thing)| ((thing.byte, level(thing.least)), thing)).collect::<BTreeMap<_, _>>().into_values().collect()
     }
+}
+
+/// How much she holds of each of these things, but no more than it asks.
+pub fn holds(takes: &[Thing], hoard: &Hoard, held: &[u8]) -> Vec<u8> {
+    takes.iter().map(|thing| (value(hoard, held, thing.byte) & thing.bits).min(thing.least)).collect()
+}
+
+/// What is missing in what she holds of them.
+pub fn lacks(takes: &[Thing], holds: &[u8]) -> BTreeSet<Thing> {
+    takes.iter().zip(holds).filter(|(thing, holds)| **holds < thing.least).map(|(thing, _)| *thing).collect()
 }
 
 pub type Ends = BTreeMap<Point, Dreamt>;
@@ -107,12 +119,12 @@ pub fn sure_ends(world: &World) -> impl Iterator<Item = (Point, Dreamt)> + '_ {
     open_ends(world).filter(|(_, dreamt)| dreamt.is_sure())
 }
 
-/// Each end as the run tells of it: the items that all dreams took, and how much of an amount some did. lost: of the sure ones, how many knew no way when that was last found.
+/// Each end as the run tells of it. lost: of the sure ones, how many knew no way when that was last found.
 pub fn told(world: &World, lost: &BTreeMap<Point, usize>) -> Vec<String> {
     let thing = |thing: &Thing| if thing.is_amount() { format!("{} from {}", thing.byte, thing.least) } else { format!("{}&{}", thing.byte, thing.bits) };
     open_ends(world).map(|(room, dreamt)| {
         let lost = lost.get(&room).unwrap_or(&0);
-        format!("{},{} takes {}, by {} dreams; {lost} know no way", room[0], room[1], dreamt.takes().iter().chain(&dreamt.amounts()).map(thing).collect::<Vec<_>>().join(" "), dreamt.took.len())
+        format!("{},{} takes {}, by {} dreams; {lost} know no way", room[0], room[1], dreamt.takes().iter().map(thing).collect::<Vec<_>>().join(" "), dreamt.took.len())
     }).collect()
 }
 
@@ -184,10 +196,11 @@ pub fn to_ask(world: &World, awake: &[Point], times: usize) -> Vec<Point> {
 /// there, or where an item for it is won, for having none of what most need makes it less likely. By all that saves hold hardly any two tries would compare (which doors
 /// she opened is held as well), and the ways would be too many to find.
 fn tell_apart(world: &World, end: &Dreamt) -> BTreeSet<Win> {
-    let won: BTreeSet<u32> = end.takes().iter().flat_map(|item| where_won(world, item)).collect();
+    let items = |dreamt: &Dreamt| dreamt.takes().into_iter().filter(|thing| !thing.is_amount());
+    let won: BTreeSet<u32> = items(end).flat_map(|item| where_won(world, &item)).collect();
     let on_the_way = ends(world).filter(|(room, _)| world.rooms.get(room).is_some_and(|room| won.contains(room))).map(|(_, dreamt)| dreamt);
     let amounts = on_the_way.chain([end.clone()]).flat_map(|dreamt| dreamt.took).flatten().filter(Thing::is_amount);
-    let items = ends(world).filter(|(_, dreamt)| dreamt.is_sure()).flat_map(|(_, dreamt)| dreamt.takes());
+    let items = ends(world).filter(|(_, dreamt)| dreamt.is_sure()).flat_map(|(_, dreamt)| items(&dreamt).collect::<Vec<_>>());
     amounts.chain(items).map(|thing| (thing.byte, thing.bits)).collect()
 }
 
@@ -232,7 +245,8 @@ fn through(doors: &[Door]) -> LastSteps {
 /// amount of which a dream took more than she holds. on: the ways on from there, by what she then holds. Whatever else that dream took: if the amount alone doesn't
 /// help, who holds as much and fails makes it dear.
 fn winning(world: &World, amounts: &[Thing], Means { lacks, holding }: &Means, mut on: impl FnMut(&Holding) -> Arc<Far>) -> LastSteps {
-    let wanted: Vec<&Thing> = if lacks.is_empty() { amounts.iter().collect() } else { lacks.iter().collect() };
+    let items: Vec<&Thing> = lacks.iter().filter(|thing| !thing.is_amount()).collect();
+    let wanted = if items.is_empty() { amounts.iter().collect() } else { items };
     wanted.into_iter().flat_map(|thing| {
         let win = (thing.byte, thing.bits);
         let [upto, held] = if thing.is_amount() { [thing.least, level(thing.least)] } else { [1, thing.bits] };
@@ -249,7 +263,7 @@ fn winning(world: &World, amounts: &[Thing], Means { lacks, holding }: &Means, m
 /// Saves by what they lack and hold: where each stands, and all that she holds
 type Alike<'a> = BTreeMap<Means, Vec<(Id, (u32, Point), &'a [u8])>>;
 
-fn alike<'a>(world: &'a World, takes: &BTreeSet<Thing>, things: &BTreeSet<(usize, u8)>) -> Alike<'a> {
+fn alike<'a>(world: &'a World, takes: &[Thing], things: &BTreeSet<(usize, u8)>) -> Alike<'a> {
     let mut by_held: FxHashMap<&[u8], Vec<_>> = FxHashMap::default(); // saves are many, what they hold is mostly the same
     for (id, save) in world.archive.with_sleepers() {
         by_held.entry(&save.visit.held).or_default().extend(world.where_in(&save.place).map(|stands| (id, stands, &save.visit.held[..])));
@@ -278,13 +292,13 @@ pub struct Crowd {
 }
 
 /// Who goes toward an end, and how many more know no way. Who lacks more items than another who has a way stays, and who lacks any goes on only from next door.
-fn crowds(world: &World, doors: &[Door], takes: &BTreeSet<Thing>, amounts: &[Thing], things: &BTreeSet<(usize, u8)>, ways: &mut Ways) -> (Vec<Crowd>, usize) {
+fn crowds(world: &World, doors: &[Door], takes: &[Thing], amounts: &[Thing], things: &BTreeSet<(usize, u8)>, ways: &mut Ways) -> (Vec<Crowd>, usize) {
     let mut kinds: Vec<_> = alike(world, takes, things).into_iter().collect();
     kinds.sort_by_key(|(means, _)| means.lacks.len());
     let (mut crowds, mut lost): (Vec<Crowd>, usize) = (Vec::new(), 0);
     for (means, saves) in kinds {
-        let has_a_way = |crowd: &Crowd| crowd.fetches || crowd.means.lacks.is_empty();
-        let fetches = means.lacks.is_empty() || !crowds.iter().any(|crowd| has_a_way(crowd) && crowd.means.lacks.len() < means.lacks.len() && crowd.means.lacks.is_subset(&means.lacks));
+        let has_a_way = |crowd: &Crowd| crowd.fetches || crowd.means.lacks_no_item();
+        let fetches = means.lacks_no_item() || !crowds.iter().any(|crowd| has_a_way(crowd) && crowd.means.lacks.len() < means.lacks.len() && crowd.means.lacks.is_subset(&means.lacks));
         let go_on: Vec<_> = saves.iter().filter(|(_, (room, _), _)| means.goes_on(doors.iter().any(|door| door.room == *room))).copied().collect();
         let mut know_no_way = if fetches { saves.clone() } else { Vec::new() };
         let on = if go_on.is_empty() { Arc::default() } else { ways.find(&through(doors), &means.holding) };
@@ -350,7 +364,7 @@ pub struct Party {
 /// Who goes toward a sure end.
 pub struct Going {
     pub end: Point,
-    pub takes: BTreeSet<Thing>,
+    pub takes: Vec<Thing>,
     /// What tells passages apart on the way there
     pub things: BTreeSet<(usize, u8)>,
     /// The rooms that dreams came to it from
@@ -577,10 +591,12 @@ mod tests {
     }
 
     #[test]
-    fn an_item_is_missing_until_all_its_bits_are_held() {
-        let hoard = world(&[]).archive.hoard;
-        let lacks = |memory: &[u8]| Means::of(&BTreeSet::from([HIS, HERS]), &BTreeSet::new(), &hoard, &hoard.held(memory)).lacks;
-        assert_eq!([lacks(&[1, 3, 9]), lacks(&[1, 1, 5]), lacks(&[0, 0, 0])], [BTreeSet::new(), BTreeSet::from([HERS]), BTreeSet::from([HIS, HERS])]);
+    fn what_is_missing_is_told_by_how_much_is_held() {
+        let world = world(&[]);
+        let five = Thing { byte: 2, bits: 255, least: 5 };
+        let of = |memory: &[u8]| holds(&[HERS, five], &world.archive.hoard, &world.archive.hoard.held(memory));
+        assert_eq!([of(&[1, 3, 9]), of(&[1, 1, 5]), of(&[1, 2, 4])], [[2, 5], [0, 5], [2, 4]]);
+        assert_eq!([lacks(&[HERS, five], &[2, 5]), lacks(&[HERS, five], &[0, 4])], [BTreeSet::new(), BTreeSet::from([HERS, five])]);
     }
 
     #[test]
@@ -668,13 +684,13 @@ mod tests {
         world.bosses[0].death.push((5, 4, 4));
         dream(&mut world, &[HIS, unseen, amount], 3);
         let takes = |world: &World| sure_ends(world).map(|(_, dreamt)| dreamt.takes()).collect::<Vec<_>>();
-        assert_eq!(takes(&world), [BTreeSet::from([HIS])]);
+        assert_eq!(takes(&world), [[HIS, amount]]);
         world.roads.came(1, &nothing(), To::Won(2, 255));
         dream(&mut world, &[HIS, unseen, Thing { least: 9, ..amount }], 1);
         let parties: Vec<(bool, bool)> = going(&world, &|_| 1)[0].parties.iter().map(|party| (party.fetches, party.means.lacks.is_empty())).collect();
         assert_eq!(parties, [(false, true), (true, true)], "she goes on as she is, or fills up first");
         world.archive.hoard.0.push(Entry { byte: 5, mask: 4, kind: Kind::Supply });
-        assert_eq!(takes(&world), [BTreeSet::from([HIS, unseen])], "it shows now");
+        assert_eq!(takes(&world), [vec![HIS, amount, unseen]], "it shows now");
     }
 
     #[test]
@@ -682,9 +698,9 @@ mod tests {
         let mut world = world(&[]);
         let his = Thing { byte: 1, bits: 2, least: 2 };
         dream(&mut world, &[his], 3);
-        for (mask, kind, takes) in [(255, Kind::Item, &[his][..]), (2, Kind::Item, &[his]), (4, Kind::Item, &[]), (2, Kind::Supply, &[his])] {
+        for (mask, kind, takes) in [(255, Kind::Item, vec![his]), (2, Kind::Item, vec![his]), (4, Kind::Item, vec![]), (2, Kind::Supply, vec![his])] {
             world.archive.rehoard(Hoard(vec![Entry { byte: 1, mask, kind }]), Vec::new());
-            assert_eq!(sure_ends(&world).map(|(_, dreamt)| dreamt.takes()).collect::<Vec<_>>(), [takes.iter().copied().collect::<BTreeSet<_>>()], "{mask} {kind:?}");
+            assert_eq!(sure_ends(&world).map(|(_, dreamt)| dreamt.takes()).collect::<Vec<_>>(), [takes], "{mask} {kind:?}");
         }
     }
 
@@ -805,16 +821,25 @@ mod tests {
     }
 
     #[test]
-    fn a_room_takes_the_items_that_every_dream_there_took() {
+    fn a_room_takes_what_every_dream_there_took_and_the_least_of_it() {
         let mut world = world(&[[1, 0, 0], [0, 0, 0]]);
         let of_his = |least| [Thing { byte: 2, bits: 255, least }, HIS, HERS];
         dream(&mut world, &of_his(9), 2);
         dream(&mut world, &of_his(4), 1);
-        assert_eq!(behind(&world).takes(), BTreeSet::from([HIS, HERS]));
+        assert_eq!(behind(&world).takes(), [HIS, HERS, Thing { byte: 2, bits: 255, least: 4 }]);
         assert_eq!(ids(goers(&world)), [vec![], vec![1]], "she has his");
         dream(&mut world, &[HERS, Thing { byte: 2, bits: 255, least: 5 }], 1);
-        assert_eq!(behind(&world).takes(), BTreeSet::from([HERS]), "one did without his");
+        assert_eq!(behind(&world).takes(), [HERS, Thing { byte: 2, bits: 255, least: 4 }], "one did without his");
         assert_eq!(ids(goers(&world)), [vec![], vec![1, 2]]);
+    }
+
+    #[test]
+    fn an_amount_is_not_needed_because_all_came_with_it() {
+        let mut world = world(&[]);
+        dream(&mut world, &[], 3);
+        let amount = Thing { byte: 2, bits: 255, least: 4 };
+        dream(&mut world, &[amount], 5);
+        assert_eq!(behind(&world).takes(), [], "nobody asked without it");
     }
 
     #[test]
