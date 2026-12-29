@@ -82,6 +82,11 @@ impl Hoard {
         self.0.iter().enumerate().filter(move |(_, entry)| entry.kind == kind).map(|(k, _)| k)
     }
 
+    /// Of the entry that is the same, whatever its place in the list: that changes with each list.
+    pub fn much(&self, held: &[u8], entry: &Entry) -> u8 {
+        self.0.iter().position(|its| its == entry).map_or(0, |k| held[k])
+    }
+
     /// Of the numbers worth moving on
     pub fn numbers(&self) -> impl Iterator<Item = usize> + '_ {
         [Kind::Up, Kind::Down].into_iter().flat_map(|kind| self.of(kind)).filter(|&k| self.0[k].is_number())

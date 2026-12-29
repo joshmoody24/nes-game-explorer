@@ -635,7 +635,7 @@ mod tests {
     #[test]
     fn who_joins_is_priced_by_what_she_holds() {
         let mut world = world(true);
-        let mut toward = Toward { end: [2, 0], asks: Asks { things: BTreeSet::from([(2, 255)]), most: vec![1, 2, 9], ..Asks::default() }, doors: BTreeSet::new(), crowds: BTreeMap::new() };
+        let mut toward = Toward { end: [2, 0], asks: Asks { things: BTreeSet::from([(2, 255)]), most: BTreeMap::from([(2, 9)]), ..Asks::default() }, doors: BTreeSet::new(), crowds: BTreeMap::new() };
         for (much, price) in [(2, 4), (1, 90)] {
             let goer = Goer { id: Id(much as u64), place: world.archive.get(Id(1)).unwrap().place, price: (price + 1).into(), tries: 0 };
             let crowd = Crowd { front: Front::of([goer].iter()), far: Arc::new([(1, price.into())].into_iter().collect()), ..Crowd::default() };

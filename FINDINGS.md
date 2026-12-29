@@ -2,7 +2,7 @@
 
 Dated results, newest last. Each says what was measured and how to rerun it.
 
-**Lately:** nothing is a boss any more, only numbers whose wins luck can't explain; 50 lines of program fewer (the last entry). On the same day main's program grew by 2,609 lines, as goals came in ("Out for good").
+**Lately:** each hit on something that has to be worn down is a step of its own on the way to a goal; 270 lines of program more (the last entry). On Dec 26 main's program grew by 2,609 lines, as goals came in ("Out for good").
 
 ## 2026-11-24: emulator throughput (unit: Ryzen 9 9900X, 12 cores / 24 threads)
 
@@ -15328,3 +15328,30 @@ Josh's word, Dec 29: the freeze rule goes now, without more games. What changes:
 - **What of the boss code had to stay, under another name:** in the room of such a number the saves at each of its values stand side by side (without that Kraid fell in 0 of 8 instead of 8 of 8, "A room's health places" above); what its win leaves counts as held; who has won already isn't told apart; and when a number stops counting, its saves go back and compete at the plain spot.
 - **What it costs once:** 299,743 of the big file's 2,257,465 awake saves were told apart only by numbers that no longer count. They go for good when the first dreams of this program end.
 - **What it costs later:** 6 of 35 true doors don't count for now. Four of them (19,-11; 22,-9; 12,-12; 24,3) were asked again only 1 to 9 times, though their rooms had 169 to 483 dreams while they counted: `least_asked_again` goes by dreams, not by askings, so they may stay out. A weak true number counts later, and may fall out again: 2 wins in 15 count, 2 in 16 don't. In a reckoning, not played, a number that wins in 6 of 100 fell out at least once in 10% of 1,000 runs, by the old rule in none; one that wins in 3 of 100 in 39%, by the old rule in 90%. Each time its saves are merged, which can't be undone.
+
+## 2026-12-29: Each hit is a step, and who can't last fetches first
+
+**What was wrong.** One goal was left, behind five barriers of eight hits each. The savers who had broken the first, and the strong beside them, got 1 in 100 of the turns that went toward goals: nearly everybody's way was reckoned at 4,000 to 5,000 tries, however many hits were behind her.
+
+**Now:**
+- Each value such a number goes on is one more try to win, with a price counted from play. Hits made are behind her.
+- Play counts what a step takes of each supply. Who has too little for the steps left goes first to fetch what gives out first, priced as she then is, not as she was.
+- A step made ends her count of vain tries at once.
+- An amount nobody ever had is priced as the most anybody has.
+- Where a number wins comes from the dreams that saw it win.
+
+**Reckoned, not played.** Leg 11 of the clean game (45.9 billion frames), on a copy. Its file doesn't say yet where numbers win, so 12 dreams were made in [1,-3] first. Then the program picked, and of its picks 3,000 were played: those of the savers past the first barrier, of the strong beside them, and of the dead beside them. One dice.
+
+| of 50,000 goal turns | past barrier 1 | strong beside | together |
+|---|---|---|---|
+| before | 0.15 | 0.85 | 1.0 |
+| dreams made, no hit counted yet | 12.4 | 2.8 | 15.2 |
+| after those 3,000 tries | 15.7 | 11.2 | 26.9 |
+
+- **Six older moments,** turns out of a million vain ones for those who held the same as the save that later got through, now against before: 0.58, 0.47, 1.6, 0.91, 1.7 and 8.8 times. The one at 0.47 ([23,-2]) comes from who fills up now standing in groups of their own.
+- **Our little game** from power-on: beaten in 6 of 6.
+- **Finding who goes** on leg 11 takes 19 to 28 seconds, before 20.
+- **It adds 270 lines** (fights.rs, half of it, is new). What is to go for it are front.rs and the draws of who gets a turn, on branch one-turn-rule.
+- **Tried and out:** a room's price from only two sums, all who hold no more than she and all who hold no less (68 lines fewer). At the statues the winner's group fell to 0.27 of its turns: who holds 40 missiles at a door that takes three was priced 100 instead of 19, as those with none were thrown in with her.
+- **Whether a supply is needed** goes by rates: if who has none makes a step at least half as often as who has some, it gives out for nobody. Without this a byte nobody needs sent 14,000 of 50,000 turns to fetch it.
+- **Not covered:** what two such numbers in rooms next to one end both leave is told of neither; the steps left for somebody in another room are the most ever seen there; the half in the rate above is typed by hand.

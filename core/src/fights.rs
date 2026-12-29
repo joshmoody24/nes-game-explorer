@@ -76,9 +76,8 @@ pub struct Fought {
 /// Of a try from this room, by what she held before it and at the last step she made.
 pub fn fought(pushed: &[Pushed], hoard: &Hoard, room: Point, held: &[u8], landed: &[u8]) -> Vec<Fought> {
     pushed.iter().filter(|one| one.room == room).filter_map(|one| {
-        let (entry, end) = line(one)?;
-        let k = hoard.0.iter().position(|its| *its == entry)?;
-        let to_go = |held: &[u8]| end.saturating_sub(held[k]);
+        let (entry, end) = line(one).filter(|(entry, _)| hoard.0.contains(entry))?;
+        let to_go = |held: &[u8]| end.saturating_sub(hoard.much(held, &entry));
         let made = if landed.is_empty() { 0 } else { to_go(held).saturating_sub(to_go(landed)) };
         Some(Fought { number: entry.byte, won: one.wins().map(|thing| To::Won(thing.byte, thing.bits)).collect::<Vec<_>>().repeat(made.into()), to_go: to_go(held), made })
     }).collect()
@@ -91,8 +90,8 @@ pub struct Fight {
     /// By its number in World::rooms
     pub room: u32,
     costs: Costs,
-    /// Where the hoard tells how far she is with the number, and whether she has won
-    number: usize,
+    /// How the hoard tells how far she is with it
+    number: Entry,
     end: u8,
 }
 
@@ -117,9 +116,8 @@ pub fn won_next_door<'a>(world: &'a World, rooms: impl Fn(Point) -> bool, took: 
 pub fn fights(world: &World, takes: &[Thing]) -> Vec<Fight> {
     takes.iter().filter_map(|thing| {
         world.pushed.iter().filter(|one| one.wins().any(|won| won == *thing)).find_map(|one| {
-            let (entry, end) = line(one)?;
-            let number = world.archive.hoard.0.iter().position(|its| *its == entry)?;
-            let costs = world.costs.get(&(one.room, entry.byte)).cloned().unwrap_or_default();
+            let (number, end) = line(one).filter(|(number, _)| world.archive.hoard.0.contains(number))?;
+            let costs = world.costs.get(&(one.room, number.byte)).cloned().unwrap_or_default();
             Some(Fight { win: (thing.byte, thing.bits), room: *world.rooms.get(&one.room)?, costs, number, end })
         })
     }).collect()
@@ -127,8 +125,8 @@ pub fn fights(world: &World, takes: &[Thing]) -> Vec<Fight> {
 
 impl Fight {
     /// How many steps of it who stands there and holds this has before her. In another room the byte may tell of anything.
-    pub fn to_go(&self, room: u32, held: &[u8]) -> u8 {
-        if room == self.room { self.end.saturating_sub(held[self.number]).max(1) } else { self.whole() }
+    pub fn to_go(&self, room: u32, hoard: &Hoard, held: &[u8]) -> u8 {
+        if room == self.room { self.end.saturating_sub(hoard.much(held, &self.number)).max(1) } else { self.whole() }
     }
 
     pub fn whole(&self) -> u8 {
@@ -137,12 +135,12 @@ impl Fight {
 }
 
 /// What gives out before she has done with the fights she has before her, each with its steps, and how much would do: of all supplies the first. By doublings, for a cost
-/// is a guess, and no more than the most that anybody holds: who has that can but try.
-pub fn gives_out(fights: &[(&Fight, u8)], hoard: &Hoard, held: &[u8], most: &[u8]) -> Option<Thing> {
+/// is a guess, and no more than the most that anybody holds, by its byte: who has that can but try.
+pub fn gives_out(fights: &[(&Fight, u8)], hoard: &Hoard, held: &[u8], most: &BTreeMap<u32, u8>) -> Option<Thing> {
     let lasts_for = |k: usize| {
         let cost = |(fight, steps): &(&Fight, u8)| f64::from(*steps) * fight.costs.of_a_step(hoard.0[k].byte);
         let needs = fights.iter().map(cost).sum::<f64>();
-        let enough = (needs.ceil().min(128.0) as u8).next_power_of_two().min(most[k]);
+        let enough = (needs.ceil().min(128.0) as u8).next_power_of_two().min(most.get(&hoard.0[k].byte).copied().unwrap_or(0));
         (f64::from(held[k]) < needs && held[k] < enough).then(|| (f64::from(held[k]) / needs, Thing { byte: hoard.0[k].byte as usize, bits: 255, least: enough }))
     };
     hoard.of(Kind::Proven).filter_map(lasts_for).min_by(|(one, _), (other, _)| one.total_cmp(other)).map(|(_, thing)| thing)
