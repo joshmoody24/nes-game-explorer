@@ -4,7 +4,7 @@ use anyhow::Context;
 use serde::{Deserialize, Serialize};
 
 use crate::console::Console;
-use crate::dreams::{level, Boss, Level};
+use crate::dreams::{level, Pushed, Level};
 use crate::player::Player;
 
 pub type Point = [i64; 2];
@@ -16,8 +16,13 @@ pub enum Place {
     Beaten,
     /// Nobody can say, since the game waited. Never kept, but what she holds there tells what lasts: a game over undoes what no item is
     Lost,
-    /// health: in a room with a number worth moving on, that and how far it still is from its end
-    Scroll { room: Point, cell: Point, health: Option<Level> },
+    Scroll {
+        room: Point,
+        cell: Point,
+        /// In a room with a number worth moving on, that and how far it still is from its end
+        #[serde(rename = "health")] // as files of format 28 call it
+        pushed: Option<Level>,
+    },
 }
 
 impl Place {
@@ -35,10 +40,10 @@ impl Place {
         }
     }
 
-    pub fn without_health(self) -> Self {
+    pub fn plain(self) -> Self {
         match self {
             Place::Beaten | Place::Lost => self,
-            Place::Scroll { room, cell, .. } => Place::Scroll { room, cell, health: None },
+            Place::Scroll { room, cell, .. } => Place::Scroll { room, cell, pushed: None },
         }
     }
 }
@@ -55,15 +60,15 @@ pub struct Whereabouts {
 }
 
 impl Whereabouts {
-    pub fn place(&self, camera: Point, scroll: Point, memory: &[u8], bosses: &[Boss]) -> Place {
+    pub fn place(&self, camera: Point, scroll: Point, memory: &[u8], pushed: &[Pushed]) -> Place {
         let mut at = camera;
         for (k, &byte) in self.player.bytes.iter().enumerate() {
             let value = i64::from(memory[byte]);
             at[k] += if self.player.scrolled[k] { (value - scroll[k]).rem_euclid(SCREEN[k]) } else { value };
         }
         let room = [0, 1].map(|k| at[k].div_euclid(SCREEN[k]));
-        let health = level(bosses, room, memory);
-        Place::Scroll { room, cell: at.map(|p| p.div_euclid(self.cell)), health }
+        let pushed = level(pushed, room, memory);
+        Place::Scroll { room, cell: at.map(|p| p.div_euclid(self.cell)), pushed }
     }
 }
 

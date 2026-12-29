@@ -80,7 +80,7 @@ impl From<Move> for i64 {
 /// A number that is worth moving on, and how far it still is from its end.
 pub type Level = (Move, u8);
 
-/// Which bits of memory were the same in every save the run kept: one byte can hold the deaths of several bosses, and must go on counting after the first.
+/// Which bits of memory were the same in every save the run kept: one byte can hold several wins, and must go on counting after the first.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Known {
     first: Vec<u8>,
@@ -107,7 +107,7 @@ impl Known {
 #[derive(Clone, Copy)]
 pub struct Learned<'a> {
     pub known: &'a Known,
-    /// Bytes that rise and never fall. All their bits count as unchanged, or one living killer hides a boss from those he lives for
+    /// Bytes that rise and never fall. All their bits count as unchanged, or one save that won hides from all others that something can be won
     pub lasting: &'a [usize],
     /// All that some save holds (goals::to_lend)
     pub things: &'a [Thing],
@@ -527,14 +527,14 @@ fn can_win(leaves: &[Mark], memory: &[u8]) -> bool {
     leaves.is_empty() || leaves.iter().any(|&(byte, bits, now)| memory[byte] & bits != now)
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Boss {
+/// A number that wins something in its room if what moves it goes on.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pushed {
     pub room: Point,
-    pub health: Move,
-    /// All that his wins leave: worth holding
-    pub death: Vec<Mark>,
-    /// What of it tells who killed him; not in the file: it follows from the dreams and the tally
-    #[serde(skip)]
+    pub number: Move,
+    /// All that its wins leave: worth holding
+    pub leaves: Vec<Mark>,
+    /// What of it tells who won
     pub signs: Vec<Mark>,
 }
 
@@ -591,28 +591,28 @@ pub fn names(dreams: &[Dream], counts: impl Fn(usize) -> bool) -> FxHashMap<Poin
     names
 }
 
-/// The bosses that a run's dreams name, as they were first named, the likelier to win first among those of one asking. Among thousands of numbers some win by
+/// The numbers of a run's dreams that count, as they were first named, the likelier to win first among those of one asking. Among thousands of numbers some win by
 /// luck: a name counts while it held more often when asked again than luck explains. Others hold in every room alike, as a clock's does.
-pub fn bosses(dreams: &[Dream], counts: impl Fn(usize) -> bool) -> Vec<Boss> {
+pub fn pushed(dreams: &[Dream], counts: impl Fn(usize) -> bool) -> Vec<Pushed> {
     let (answers, leaves) = (answers(dreams), leaves(dreams));
     let holds = |answers: &Answers| !is_luck(answers.held, answers.failed, WRONG);
-    let mut bosses: Vec<Boss> = Vec::new();
+    let mut pushed: Vec<Pushed> = Vec::new();
     for dream in dreams {
         let mut found: Vec<&Found> = dream.found.iter().filter(|found| holds(&answers[&(dream.room, found.number)])).collect();
         found.sort_by_key(|found| (found.tries, found.number));
         for number in found.into_iter().map(|found| found.number) {
-            let death = &leaves[&dream.room][&number];
-            if !death.is_empty() && !bosses.iter().any(|boss| (boss.room, boss.health) == (dream.room, number)) {
-                bosses.push(Boss { room: dream.room, health: number, death: death.clone(), signs: signs(death, &counts) });
+            let left = &leaves[&dream.room][&number];
+            if !left.is_empty() && !pushed.iter().any(|one| (one.room, one.number) == (dream.room, number)) {
+                pushed.push(Pushed { room: dream.room, number, leaves: left.clone(), signs: signs(left, &counts) });
             }
         }
     }
-    bosses
+    pushed
 }
 
 /// The rooms where a mark is an event of the place: not named far from there in both more askings and more rooms than in and beside it. What setting bytes
-/// does anywhere is no event of a place. Rooms count too because two bosses can raise one counter, and one is asked more often than the other; askings
-/// because one false name far away must cost a boss nothing.
+/// does anywhere is no event of a place. Rooms count too because two wins can raise one counter, and one is asked about more often than the other; askings
+/// because one false name far away must cost a true one nothing.
 fn rooms_by_mark(dreams: &[Dream]) -> FxHashMap<Mark, BTreeSet<Point>> {
     let mut askings: FxHashMap<Mark, BTreeMap<Point, usize>> = FxHashMap::default();
     for dream in dreams {
@@ -628,17 +628,17 @@ fn rooms_by_mark(dreams: &[Dream]) -> FxHashMap<Mark, BTreeSet<Point>> {
     askings.into_iter().map(|(mark, askings)| (mark, askings.keys().copied().filter(|room| is_of(room, &askings)).collect())).collect()
 }
 
-/// In a room of bosses, how far it is to the end of the first who lives for the save with this memory. One at most: a place for each pair of two healths would be
-/// thousands. So each try draws who is first (play.rs).
-pub fn level(bosses: &[Boss], room: Point, memory: &[u8]) -> Option<Level> {
-    let boss = bosses.iter().find(|boss| boss.room == room && can_win(&boss.signs, memory))?;
-    Some((boss.health, boss.health.left(memory[boss.health.byte])))
+/// In a room of such numbers, how far it is to the end of the first with which the save of this memory can still win something. One at most: a place for each pair of
+/// two would be thousands. So each try draws which is first (play.rs).
+pub fn level(pushed: &[Pushed], room: Point, memory: &[u8]) -> Option<Level> {
+    let first = pushed.iter().find(|one| one.room == room && can_win(&one.signs, memory))?;
+    Some((first.number, first.number.left(memory[first.number.byte])))
 }
 
-/// Whether a save's level is by a byte that is no boss's health in its room any more: else what a false name kept would stay for good. A byte that only lost
-/// its turn keeps its saves: they may be the furthest along with him, or his killers.
-pub fn outdated(bosses: &[Boss], room: Point, level: Option<Level>) -> bool {
-    level.is_some_and(|(byte, _)| !bosses.iter().any(|boss| (boss.room, boss.health) == (room, byte)))
+/// Whether a save's level is by a number that doesn't count in its room any more: else what a false name kept would stay for good. One that only lost its turn
+/// keeps its saves: they may be the furthest along with it, or have won.
+pub fn outdated(pushed: &[Pushed], room: Point, level: Option<Level>) -> bool {
+    level.is_some_and(|(number, _)| !pushed.iter().any(|one| (one.room, one.number) == (room, number)))
 }
 
 #[cfg(test)]
@@ -646,14 +646,14 @@ mod tests {
     use super::*;
     use crate::console::{START, UP};
 
-    fn bosses(dreams: &[Dream]) -> Vec<Boss> {
-        super::bosses(dreams, |_| false)
+    fn pushed(dreams: &[Dream]) -> Vec<Pushed> {
+        super::pushed(dreams, |_| false)
     }
 
     const HERE: Point = [1, 0];
     const BESIDE: Point = [1, 1];
     const FAR: Point = [5, 5];
-    const HEALTH: Move = Move::down(7);
+    const NUMBER: Move = Move::down(7);
     const OTHER: Move = Move::down(8);
     const FLAGS: usize = 9;
     const KRAID: Mark = (FLAGS, 1, 1);
@@ -663,14 +663,14 @@ mod tests {
         Dream { room, found: vec![Found { number, marks: vec![mark], wins: 7, tries: 40 }], again: vec![Again { number, held: 2, failed: 0 }], ..Dream::default() }
     }
 
-    fn rooms(bosses: &[Boss]) -> Vec<Point> {
-        bosses.iter().map(|boss| boss.room).collect()
+    fn rooms(pushed: &[Pushed]) -> Vec<Point> {
+        pushed.iter().map(|one| one.room).collect()
     }
 
-    /// The level in HERE of a save with the health at 3 and OTHER at 4 whose FLAGS byte holds each of these.
+    /// The level in HERE of a save with NUMBER at 3 and OTHER at 4 whose FLAGS byte holds each of these.
     fn levels(dreams: &[Dream], flags: &[u8]) -> Vec<Option<Level>> {
-        let bosses = bosses(dreams);
-        flags.iter().map(|&flag| level(&bosses, HERE, &[0, 0, 0, 0, 0, 0, 0, 3, 4, flag])).collect()
+        let pushed = pushed(dreams);
+        flags.iter().map(|&flag| level(&pushed, HERE, &[0, 0, 0, 0, 0, 0, 0, 3, 4, flag])).collect()
     }
 
     /// Up from tiny/'s first room, whose picture scrolls 16 px in each of these steps.
@@ -693,74 +693,74 @@ mod tests {
 
     /// Kraid dead in one line and Ridley in another switched both off for everybody.
     #[test]
-    fn a_boss_counts_for_each_save_he_still_lives_for() {
-        let asked = [dream(HERE, HEALTH, KRAID), dream(BESIDE, OTHER, RIDLEY)];
-        assert_eq!(levels(&asked, &[0, 1, 2, 3]), [Some((HEALTH, 3)), None, Some((HEALTH, 3)), None]);
-        assert_eq!(rooms(&bosses(&asked)), [HERE, BESIDE]);
+    fn a_number_counts_for_each_save_that_can_still_win_by_it() {
+        let asked = [dream(HERE, NUMBER, KRAID), dream(BESIDE, OTHER, RIDLEY)];
+        assert_eq!(levels(&asked, &[0, 1, 2, 3]), [Some((NUMBER, 3)), None, Some((NUMBER, 3)), None]);
+        assert_eq!(rooms(&pushed(&asked)), [HERE, BESIDE]);
         assert!(can_win(&[], &[]), "nobody knows what that leaves");
     }
 
     #[test]
-    fn two_bosses_of_a_room_count_one_after_the_other_as_first_named() {
-        let asked = [dream(HERE, HEALTH, KRAID), dream(HERE, OTHER, RIDLEY), dream(HERE, OTHER, RIDLEY)];
-        assert_eq!(levels(&asked, &[0, 1, 3]), [Some((HEALTH, 3)), Some((OTHER, 4)), None]);
+    fn two_numbers_of_a_room_count_one_after_the_other_as_first_named() {
+        let asked = [dream(HERE, NUMBER, KRAID), dream(HERE, OTHER, RIDLEY), dream(HERE, OTHER, RIDLEY)];
+        assert_eq!(levels(&asked, &[0, 1, 3]), [Some((NUMBER, 3)), Some((OTHER, 4)), None]);
     }
 
     #[test]
     fn a_name_counts_while_luck_doesnt_explain_how_often_it_held_whatever_others_did() {
-        let asked = |held, failed| Dream { again: vec![Again { number: HEALTH, held, failed }], ..Dream::default() };
-        let named = Dream { again: Vec::new(), ..dream([0, 0], HEALTH, KRAID) };
-        let are = |again: &[Dream]| bosses(&[&[named.clone(), named.clone()], again].concat()).len();
+        let asked = |held, failed| Dream { again: vec![Again { number: NUMBER, held, failed }], ..Dream::default() };
+        let named = Dream { again: Vec::new(), ..dream([0, 0], NUMBER, KRAID) };
+        let are = |again: &[Dream]| pushed(&[&[named.clone(), named.clone()], again].concat()).len();
         assert_eq!([are(&[]), are(&[asked(0, 9)]), are(&[asked(1, 0)]), are(&[asked(1, 0), asked(1, 0)])], [0, 0, 0, 1], "named by luck twice is still unasked");
         assert_eq!([(2, 13), (2, 14), (3, 41), (3, 42), (900, 1100)].map(|(held, failed)| are(&[asked(held, failed)])), [1, 0, 1, 0, 1]);
-        assert_eq!(bosses(&[1, 2, 3, 4, 5].map(|byte| dream([5 * byte as i64, 0], Move::down(byte), (FLAGS, 1 << byte, 1 << byte)))).len(), 5, "all of a game's may be true");
-        assert_eq!(rooms(&bosses(&[dream(HERE, HEALTH, KRAID), Dream { room: FAR, ..named.clone() }])), [HERE], "what it does in one room says nothing of another");
+        assert_eq!(pushed(&[1, 2, 3, 4, 5].map(|byte| dream([5 * byte as i64, 0], Move::down(byte), (FLAGS, 1 << byte, 1 << byte)))).len(), 5, "all of a game's may be true");
+        assert_eq!(rooms(&pushed(&[dream(HERE, NUMBER, KRAID), Dream { room: FAR, ..named.clone() }])), [HERE], "what it does in one room says nothing of another");
     }
 
     #[test]
     fn the_room_of_the_name_that_was_asked_again_least_is_next_however_sure_the_name_is() {
-        let named = |room, held, failed| Dream { again: vec![Again { number: HEALTH, held, failed }], ..dream(room, HEALTH, KRAID) };
-        let unasked = Dream { again: Vec::new(), ..dream(BESIDE, HEALTH, KRAID) };
+        let named = |room, held, failed| Dream { again: vec![Again { number: NUMBER, held, failed }], ..dream(room, NUMBER, KRAID) };
+        let unasked = Dream { again: Vec::new(), ..dream(BESIDE, NUMBER, KRAID) };
         assert_eq!(least_asked_again(&[named(HERE, 9, 0), named(HERE, 9, 0), named(FAR, 0, 999), unasked]), [BESIDE, FAR, HERE]);
     }
 
     #[test]
-    fn a_boss_leaves_whatever_his_number_left_at_any_time() {
-        assert_eq!(bosses(&[dream(HERE, HEALTH, KRAID), dream(HERE, HEALTH, RIDLEY)]), [Boss { room: HERE, health: HEALTH, death: vec![KRAID, RIDLEY], signs: vec![KRAID, RIDLEY] }]);
+    fn a_number_leaves_whatever_it_left_at_any_time() {
+        assert_eq!(pushed(&[dream(HERE, NUMBER, KRAID), dream(HERE, NUMBER, RIDLEY)]), [Pushed { room: HERE, number: NUMBER, leaves: vec![KRAID, RIDLEY], signs: vec![KRAID, RIDLEY] }]);
     }
 
     #[test]
-    fn a_count_that_each_win_raises_is_no_sign_of_his_death_unless_there_is_nothing_else() {
+    fn a_count_that_each_win_raises_is_no_sign_of_one_unless_there_is_nothing_else() {
         const ROOM_FOR_MISSILES: usize = 8;
-        let won = |marks: &[Mark]| Dream { found: vec![Found { number: HEALTH, marks: marks.to_vec(), wins: 7, tries: 40 }], ..dream(HERE, HEALTH, KRAID) };
+        let won = |marks: &[Mark]| Dream { found: vec![Found { number: NUMBER, marks: marks.to_vec(), wins: 7, tries: 40 }], ..dream(HERE, NUMBER, KRAID) };
         let killed = [won(&[(ROOM_FOR_MISSILES, 85, 80), KRAID]), won(&[(ROOM_FOR_MISSILES, 127, 101), KRAID])];
         let copies_held_his_kill = won(&[(ROOM_FOR_MISSILES, 203, 139)]);
-        let signs = |dreams: &[Dream]| super::bosses(dreams, |byte| byte == ROOM_FOR_MISSILES).remove(0).signs;
+        let signs = |dreams: &[Dream]| super::pushed(dreams, |byte| byte == ROOM_FOR_MISSILES).remove(0).signs;
         assert_eq!([signs(&killed[..1]), signs(&killed), signs(&[killed[0].clone(), copies_held_his_kill.clone()])], [[KRAID], [KRAID], [KRAID]]);
-        assert_eq!(names(&killed, |byte| byte == ROOM_FOR_MISSILES)[&HERE], Leaves::from([(HEALTH, vec![KRAID])]), "what he is asked again with");
+        assert_eq!(names(&killed, |byte| byte == ROOM_FOR_MISSILES)[&HERE], Leaves::from([(NUMBER, vec![KRAID])]), "what he is asked again with");
         assert_eq!(signs(&[copies_held_his_kill]), [(ROOM_FOR_MISSILES, 203, 139)]);
     }
 
     #[test]
     fn what_rooms_everywhere_name_alike_is_no_event_of_any() {
-        assert_eq!(bosses(&[[0, 0], [5, 0], [10, 0]].map(|room| dream(room, HEALTH, KRAID))), []);
-        assert_eq!(rooms(&bosses(&[dream(HERE, HEALTH, KRAID), dream(BESIDE, HEALTH, KRAID)])), [HERE, BESIDE]);
+        assert_eq!(pushed(&[[0, 0], [5, 0], [10, 0]].map(|room| dream(room, NUMBER, KRAID))), []);
+        assert_eq!(rooms(&pushed(&[dream(HERE, NUMBER, KRAID), dream(BESIDE, NUMBER, KRAID)])), [HERE, BESIDE]);
     }
 
     #[test]
-    fn a_false_name_far_away_costs_a_boss_nothing_nor_does_another_boss_asked_more_often() {
+    fn a_false_name_far_away_costs_a_true_one_nothing_nor_does_another_asked_more_often() {
         let false_names = [dream([15, 0], OTHER, KRAID), dream([25, 0], OTHER, KRAID)];
-        assert_eq!(rooms(&bosses(&[&[dream(HERE, HEALTH, KRAID), dream(HERE, HEALTH, KRAID)], &false_names[..]].concat())), [HERE]);
-        assert_eq!(rooms(&bosses(&[vec![dream(HERE, HEALTH, KRAID)], vec![dream(FAR, HEALTH, KRAID); 5]].concat())), [HERE, FAR]);
+        assert_eq!(rooms(&pushed(&[&[dream(HERE, NUMBER, KRAID), dream(HERE, NUMBER, KRAID)], &false_names[..]].concat())), [HERE]);
+        assert_eq!(rooms(&pushed(&[vec![dream(HERE, NUMBER, KRAID)], vec![dream(FAR, NUMBER, KRAID); 5]].concat())), [HERE, FAR]);
         let two_rooms_off = [HERE[0] + 2, HERE[1]];
-        assert_eq!(rooms(&bosses(&[vec![dream(HERE, HEALTH, KRAID), dream(FAR, HEALTH, KRAID)], vec![dream(two_rooms_off, HEALTH, KRAID); 5]].concat())), [two_rooms_off]);
+        assert_eq!(rooms(&pushed(&[vec![dream(HERE, NUMBER, KRAID), dream(FAR, NUMBER, KRAID)], vec![dream(two_rooms_off, NUMBER, KRAID); 5]].concat())), [two_rooms_off]);
     }
 
     #[test]
-    fn only_a_byte_no_longer_named_in_the_room_takes_its_saves_along() {
-        let named = bosses(&[dream(HERE, OTHER, KRAID), dream(HERE, HEALTH, RIDLEY)]);
-        assert!(!outdated(&named, HERE, Some((HEALTH, 1))) && !outdated(&named, FAR, None));
-        assert!(outdated(&named, FAR, Some((HEALTH, 1))) && outdated(&[], HERE, Some((HEALTH, 1))));
+    fn only_a_number_no_longer_named_in_the_room_takes_its_saves_along() {
+        let named = pushed(&[dream(HERE, OTHER, KRAID), dream(HERE, NUMBER, RIDLEY)]);
+        assert!(!outdated(&named, HERE, Some((NUMBER, 1))) && !outdated(&named, FAR, None));
+        assert!(outdated(&named, FAR, Some((NUMBER, 1))) && outdated(&[], HERE, Some((NUMBER, 1))));
     }
 
     #[test]
@@ -770,6 +770,13 @@ mod tests {
         let order = |before: &[Dream]| least_dreamt(vec![HERE, FAR, BESIDE], before, &played);
         assert_eq!(order(&[]), [HERE, BESIDE, FAR]);
         assert_eq!(order(&[dreamt(HERE, 5), dreamt(BESIDE, 3), dreamt(BESIDE, 3)]), [FAR, HERE, BESIDE]);
+    }
+
+    #[test]
+    fn a_number_that_rises_is_nearer_its_end_the_higher_it_is() {
+        let hits = Move { byte: 7, rises: true };
+        let named = pushed(&[dream(HERE, hits, KRAID)]);
+        assert_eq!([0, 200, 255].map(|value| level(&named, HERE, &[0, 0, 0, 0, 0, 0, 0, value, 0, 0])), [255, 55, 0].map(|left| Some((hits, left))));
     }
 
     #[test]

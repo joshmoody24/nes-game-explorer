@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 
-use crate::dreams::Boss;
+use crate::dreams::Pushed;
 use crate::place::Point;
 
 // General shapes with rough cutoffs, the same for every game.
@@ -18,7 +18,7 @@ const ROOMS: usize = 2; // rooms whose saves hold the byte away from where it be
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum Kind {
-    /// Rose for good: picked up, a door opened, a boss killed, or junk
+    /// Rose for good: picked up, a door opened, a monster killed, or junk
     Item,
     /// Spent and refilled
     Supply,
@@ -207,7 +207,7 @@ impl Tally {
     }
 
     /// Such a mark isn't lost where it only gives way to another.
-    fn left_by_a_death(&self, byte: usize) -> bool {
+    fn is_left_for_good(&self, byte: usize) -> bool {
         self.reads(byte, |(gained, lost)| self.stays(byte, (gained, lost - self.changes[byte].gave_way)))
     }
 
@@ -253,21 +253,21 @@ impl Tally {
     }
 }
 
-/// The bytes that are items: that rose for good, or were left by a boss's death.
-fn items(tally: &Tally, bosses: &[Boss], proven: &BTreeSet<u32>) -> BTreeSet<u32> {
-    let left_by_deaths = bosses.iter().flat_map(|boss| &boss.death).filter(|(.., now)| *now != 0).map(|&(byte, ..)| byte);
-    let by_deaths = left_by_deaths.filter(|&byte| tally.left_by_a_death(byte) && !tally.is_clock(byte) && !proven.contains(&(byte as u32)));
-    tally.lasting().into_iter().chain(by_deaths).map(|byte| byte as u32).collect()
+/// The bytes that are items: that rose for good, or are left when a number is moved on to its end.
+fn items(tally: &Tally, pushed: &[Pushed], proven: &BTreeSet<u32>) -> BTreeSet<u32> {
+    let left_by_pushes = pushed.iter().flat_map(|one| &one.leaves).filter(|(.., now)| *now != 0).map(|&(byte, ..)| byte);
+    let by_pushes = left_by_pushes.filter(|&byte| tally.is_left_for_good(byte) && !tally.is_clock(byte) && !proven.contains(&(byte as u32)));
+    tally.lasting().into_iter().chain(by_pushes).map(|byte| byte as u32).collect()
 }
 
 /// The bytes that may be supplies: what the judge (supplies.rs) is asked about.
-pub fn candidates(tally: &Tally, bosses: &[Boss], proven: &BTreeSet<u32>) -> BTreeSet<u32> {
+pub fn candidates(tally: &Tally, pushed: &[Pushed], proven: &BTreeSet<u32>) -> BTreeSet<u32> {
     let none = BTreeSet::new();
-    &tally.movers(&none, &none) - &items(tally, bosses, proven)
+    &tally.movers(&none, &none) - &items(tally, pushed, proven)
 }
 
-pub fn learned(tally: &Tally, bosses: &[Boss], proven: &BTreeSet<u32>, junk: &BTreeSet<u32>) -> Hoard {
-    let items = items(tally, bosses, proven);
+pub fn learned(tally: &Tally, pushed: &[Pushed], proven: &BTreeSet<u32>, junk: &BTreeSet<u32>) -> Hoard {
+    let items = items(tally, pushed, proven);
     let proven_still = proven.iter().copied().filter(|&byte| tally.spent_and_given(byte as usize)).collect();
     let supplies = &(&(&tally.movers(&items, junk) | &proven_still) - junk) - &items;
     let masks = |byte: u32| if tally.counts(byte as usize) { vec![255] } else { (0..8).map(|bit| 1 << bit).collect() };
@@ -336,15 +336,15 @@ mod tests {
         assert_eq!(candidates(&tally), BTreeSet::from([0]));
     }
 
-    fn kinds(tally: &Tally, death: Vec<Mark>, proven: &[u32]) -> BTreeSet<Kind> {
-        let hoard = learned(tally, &[Boss { room: [0, 0], health: crate::dreams::Move::down(9), death, signs: Vec::new() }], &proven.iter().copied().collect(), &BTreeSet::new());
+    fn kinds(tally: &Tally, leaves: Vec<Mark>, proven: &[u32]) -> BTreeSet<Kind> {
+        let hoard = learned(tally, &[Pushed { room: [0, 0], number: crate::dreams::Move::down(9), leaves, signs: Vec::new() }], &proven.iter().copied().collect(), &BTreeSet::new());
         hoard.0.iter().map(|entry| entry.kind).collect()
     }
 
     const BY_KRAID: Mark = (0, 1, 1);
 
     #[test]
-    fn what_a_bosss_death_leaves_stays_an_item_though_it_becomes_another_mark() {
+    fn what_a_push_leaves_stays_an_item_though_it_becomes_another_mark() {
         let mut tally = Tally::new(vec![0], &[]);
         let mut count = |times: u32, was, is| { (0..times).for_each(|step| tally.count(&[was], &[is], Some([i64::from(step % 2), 0]))); tally.clone() };
         count(100_000, 0, 0);
@@ -353,7 +353,7 @@ mod tests {
         count(130, 1, 130);
         let fell = count(300, 130, 128);
         assert_eq!((kinds(&fell, vec![BY_KRAID], &[]), kinds(&fell, Vec::new(), &[])), (BTreeSet::from([Kind::Item]), BTreeSet::new()));
-        assert!(kinds(&fell, vec![(0, 1, 0)], &[]).is_empty(), "a death that clears a bit leaves nothing to hold");
+        assert!(kinds(&fell, vec![(0, 1, 0)], &[]).is_empty(), "one that clears a bit leaves nothing to hold");
         assert!(kinds(&count(100, 1, 0), vec![BY_KRAID], &[]).is_empty(), "what goes back to how the game began isn't kept");
     }
 
@@ -395,20 +395,20 @@ mod tests {
     }
 
     #[test]
-    fn what_a_death_leaves_stands_for_all_that_moves_with_it() {
-        let told = |large: u8, death: Vec<Mark>| {
+    fn what_a_push_leaves_stands_for_all_that_moves_with_it() {
+        let told = |large: u8, leaves: Vec<Mark>| {
             let mut tally = Tally::new(vec![0; 2], &[]);
             (0..100_000).for_each(|_| tally.count(&[0; 2], &[0; 2], None));
             [(100, 0, large), (5, large, 0)].iter().for_each(|&(times, was, is)| (0..times).for_each(|step| tally.count(&[was; 2], &[is; 2], Some([step % 2, 0]))));
-            let hoard = learned(&tally, &[Boss { room: [0, 0], health: crate::dreams::Move::down(9), death, signs: Vec::new() }], &BTreeSet::new(), &BTreeSet::new());
+            let hoard = learned(&tally, &[Pushed { room: [0, 0], number: crate::dreams::Move::down(9), leaves, signs: Vec::new() }], &BTreeSet::new(), &BTreeSet::new());
             hoard.0.iter().map(|entry| (entry.byte, entry.kind)).collect::<BTreeSet<_>>()
         };
-        assert_eq!(told(100, Vec::new()), BTreeSet::from([(0, Kind::Supply)]), "the first, if no death left either");
+        assert_eq!(told(100, Vec::new()), BTreeSet::from([(0, Kind::Supply)]), "the first, if no push left either");
         assert_eq!(told(1, vec![(1, 1, 1)]), BTreeSet::from([(1, Kind::Item)]));
     }
 
     #[test]
-    fn a_death_makes_no_item_of_what_is_spent() {
+    fn a_push_makes_no_item_of_what_is_spent() {
         let mut tally = Tally::new(vec![0], &[]);
         let mut count = |was, is| (0..300).for_each(|step| tally.count(&[was], &[is], Some([step % 2, 0])));
         (0..300).for_each(|_| count(0, 0));
@@ -418,7 +418,7 @@ mod tests {
     }
 
     #[test]
-    fn a_death_makes_no_item_of_a_proven_supply() {
+    fn a_push_makes_no_item_of_a_proven_supply() {
         let mut tally = Tally::new(vec![0], &[]);
         (0..100_000u32).for_each(|step| tally.count(&[9], &[match step % 2000 { 0 => 8, k if k % 200 == 1 => 12, _ => 9 }], Some([i64::from(step % 2), 0])));
         assert_eq!(kinds(&tally, vec![(0, 128, 128)], &[]), BTreeSet::from([Kind::Item]));

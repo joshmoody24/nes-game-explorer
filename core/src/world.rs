@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::archive::{Archive, Entrance, Save};
 use crate::counts::{learned, level, Held, Hoard, Tally};
-use crate::dreams::{bosses, Boss, Dream, Known};
+use crate::dreams::{pushed, Pushed, Dream, Known};
 use crate::goals;
 use crate::lend::Thing;
 use crate::lines::{Id, Lines};
@@ -97,8 +97,8 @@ pub struct World {
     pub evidence: Evidence,
     pub known: Known,
     pub dreams: Vec<Dream>,
-    #[serde(skip)] // these follow from the dreams (World::name_bosses)
-    pub bosses: Vec<Boss>,
+    #[serde(skip)] // these follow from the dreams (World::learn_pushed)
+    pub pushed: Vec<Pushed>,
     /// By every try, whether or not a save was kept where it came to or of what it won: where the crowd has long been, nothing new is
     pub roads: Roads,
     /// By byte and mask: how much of it kept saves gained on the way from the save they came from, and in which room they then stood
@@ -127,7 +127,7 @@ impl World {
             evidence: Evidence::default(),
             known: Known::default(),
             dreams: Vec::new(),
-            bosses: Vec::new(),
+            pushed: Vec::new(),
             roads: Roads::default(),
             gained: FxHashMap::default(),
             rooms: FxHashMap::default(),
@@ -145,7 +145,7 @@ impl World {
     pub fn learnt(&mut self, Learnt { tally, evidence, dreams, made }: Learnt) {
         self.roads.things = goals::taken(&dreams);
         (self.tally, self.evidence, self.dreams, self.made) = (tally, evidence, dreams, made);
-        self.name_bosses();
+        self.learn_pushed();
         self.archive.rehoard(self.worth_holding(&self.evidence), Vec::new());
     }
 
@@ -175,7 +175,7 @@ impl World {
     pub fn judged(&mut self, evidence: Evidence, anew: Option<(Hoard, Vec<Held>)>) {
         self.evidence = evidence;
         self.learned_at = self.frames;
-        self.name_bosses(); // by the tally of now, as who reads the file does
+        self.learn_pushed(); // by the tally of now, as who reads the file does
         if let Some((hoard, held)) = anew {
             self.archive.rehoard(hoard, held);
         }
@@ -186,18 +186,18 @@ impl World {
         (self.frames, self.dreamt) = (self.frames + frames, self.dreamt + frames);
         self.roads.things.extend(goals::taken(&dreams)); // from here on tries say how much they held of it
         self.dreams.extend(dreams);
-        self.name_bosses();
-        self.archive.forget_bosses(&self.bosses);
+        self.learn_pushed();
+        self.archive.forget_pushed(&self.pushed);
     }
 
-    pub fn name_bosses(&mut self) {
-        self.bosses = bosses(&self.dreams, |byte| self.tally.counts(byte));
-        self.bosses.retain(|boss| !self.tally.is_clock(boss.health.byte)); // its places would be as many as it has values
+    pub fn learn_pushed(&mut self) {
+        self.pushed = pushed(&self.dreams, |byte| self.tally.counts(byte));
+        self.pushed.retain(|one| !self.tally.is_clock(one.number.byte)); // its places would be as many as it has values
     }
 
     /// By all that is known, and evidence.
     pub fn worth_holding(&self, evidence: &Evidence) -> Hoard {
-        learned(&self.tally, &self.bosses, &evidence.proven(), &evidence.junk())
+        learned(&self.tally, &self.pushed, &evidence.proven(), &evidence.junk())
     }
 
     /// The number of the room, and the spot in it.
@@ -304,10 +304,10 @@ impl World {
 
     /// A copy of as much of it as goals::going looks at.
     pub fn for_who_goes(&self) -> World {
-        let World { archive, bosses, roads, gained, rooms, frames, dreamt, tries, .. } = self;
+        let World { archive, pushed, roads, gained, rooms, frames, dreamt, tries, .. } = self;
         let dreams = self.dreams.iter().map(|Dream { room, tries, frames, ends, .. }| Dream { room: *room, tries: *tries, frames: *frames, ends: ends.clone(), ..Dream::default() }).collect();
-        let (archive, bosses, roads) = (archive.clone(), bosses.clone(), roads.clone());
-        World { archive, bosses, roads, gained: gained.clone(), rooms: rooms.clone(), dreams, frames: *frames, dreamt: *dreamt, tries: *tries, ..World::new(Vec::new(), &[], 0) }
+        let (archive, pushed, roads) = (archive.clone(), pushed.clone(), roads.clone());
+        World { archive, pushed, roads, gained: gained.clone(), rooms: rooms.clone(), dreams, frames: *frames, dreamt: *dreamt, tries: *tries, ..World::new(Vec::new(), &[], 0) }
     }
 
     /// The askings of room that tell what coming from there to end costs. Once somebody stands in the end nobody is told of coming there: then those up to the last who came.
@@ -319,10 +319,10 @@ impl World {
         askings
     }
 
-    /// The rooms where it is won, and how much of it was: where kept saves gained it, and none yet in the room of a boss who dies of it only in dreams.
+    /// The rooms where it is won, and how much of it was: where kept saves gained it, and none yet where pushing a number won it only in dreams.
     pub fn gained_in(&self, thing: &Thing) -> BTreeMap<Point, u64> {
         let gives = |byte: usize, bits: u8| byte == thing.byte && if thing.is_amount() { bits == 255 } else { bits & thing.bits != 0 };
-        let dreamt = self.bosses.iter().filter(|boss| boss.death.iter().any(|&(byte, bits, now)| gives(byte, bits & now))).map(|boss| (boss.room, 0));
+        let dreamt = self.pushed.iter().filter(|one| one.leaves.iter().any(|&(byte, bits, now)| gives(byte, bits & now))).map(|one| (one.room, 0));
         let mut rooms: BTreeMap<Point, u64> = dreamt.collect();
         for (room, units) in self.gained.iter().filter(|((byte, mask), _)| gives(*byte as usize, *mask)).flat_map(|(_, rooms)| rooms) {
             *rooms.entry(*room).or_default() += units;
@@ -370,7 +370,7 @@ mod tests {
     }
 
     fn cell(at: u64) -> Place {
-        Place::Scroll { room: [0, 0], cell: [at as i64, 0], health: None }
+        Place::Scroll { room: [0, 0], cell: [at as i64, 0], pushed: None }
     }
 
     #[test]
@@ -381,7 +381,7 @@ mod tests {
             place, visit: Visit { held, length: 1 }, parent: Id(parent), position: [0, 0], look: 0, at: 0, tries: 0, found: 0, ground: Id(0),
             before: None, came_in: None, state: Packed::default(),
         };
-        let next_door = |cell| Place::Scroll { room: [1, 0], cell: [cell, 0], health: None };
+        let next_door = |cell| Place::Scroll { room: [1, 0], cell: [cell, 0], pushed: None };
         world.begin(Vec::new(), save(0, cell(0), vec![0, 0]), &[0; 4]);
         for (parent, place, held) in [(1, next_door(0), vec![0, 0]), (2, next_door(1), vec![0, 0]), (2, Place::Beaten, vec![1, 0]), (3, Place::Beaten, vec![0, 1])] {
             let from = world.archive.find(Id(parent)).unwrap().clone();
@@ -430,7 +430,7 @@ mod tests {
         let mut world = World::new(vec![0; 4], &[], 1000);
         (1..200).for_each(|id| saved(&mut world, id, cell(id), [0, 0]));
         saved(&mut world, 200, cell(200), [0, 1]);
-        saved(&mut world, 201, Place::Scroll { room: [1, 0], cell: [0, 0], health: None }, [1, 1]);
+        saved(&mut world, 201, Place::Scroll { room: [1, 0], cell: [0, 0], pushed: None }, [1, 1]);
         let items = |world: &World| world.worth_holding(&world.evidence).items().count();
         assert_eq!((world.archive.len(), items(&world)), (201, 8));
         saved(&mut world, 202, Place::Lost, [1, 0]);
@@ -502,39 +502,39 @@ mod tests {
         world.dreamt(vec![Dream { found: vec![found.clone()], again: vec![Again { number: found.number, held: 2, failed: 0 }], ..Dream::default() }]);
         assert!(is_item(&world));
         assert_eq!(world.gained_in(&Thing { byte: 1, bits: 2, least: 2 }), BTreeMap::from([(ROOM, 0)]));
-        let has_level = |memory: [u8; 4]| crate::dreams::level(&world.bosses, ROOM, &memory).is_some();
+        let has_level = |memory: [u8; 4]| crate::dreams::level(&world.pushed, ROOM, &memory).is_some();
         assert_eq!([[0, 5, 9, 1], [0, 2, 9, 0]].map(has_level), [false, true], "a killer by another count, and one who only has the count");
 
         world.tally.count(&[0, 0, 0, 1], &[0, 0, 0, 2], None);
         world.judged(world.evidence.clone(), None);
-        assert_eq!(world.bosses[0].signs, [(1, 3, 2), (3, 1, 1)], "now both count something");
+        assert_eq!(world.pushed[0].signs, [(1, 3, 2), (3, 1, 1)], "now both count something");
     }
 
     #[test]
-    fn a_name_that_no_longer_holds_is_no_boss_and_its_saves_stay() {
+    fn a_name_that_no_longer_holds_counts_no_more_and_its_saves_stay() {
         let number = Move::down(2);
         let found = crate::dreams::Found { number, marks: vec![(1, 1, 1)], wins: 9, tries: 9 };
         let asked = |held, failed| Dream { room: [0, 0], found: vec![found.clone(); held as usize], again: vec![Again { number, held, failed }], ..Dream::default() };
         let mut world = World::new(vec![0; 4], &[], 1000);
         world.dreamt(vec![asked(2, 2)]);
-        assert_eq!(world.bosses.len(), 1);
+        assert_eq!(world.pushed.len(), 1);
         for (id, left) in [(1, 90), (2, 50), (3, 60)] {
-            find(&mut world, id, Id(id - 1), Place::Scroll { room: [0, 0], cell: [id as i64, 0], health: Some((number, left)) }, [vec![0; 4], vec![0, 0, left, 0]]);
+            find(&mut world, id, Id(id - 1), Place::Scroll { room: [0, 0], cell: [id as i64, 0], pushed: Some((number, left)) }, [vec![0; 4], vec![0, 0, left, 0]]);
         }
-        let split = |world: &World| world.archive.split_by_bosses();
+        let split = |world: &World| world.archive.split_by_numbers();
         assert_eq!(split(&world), 3);
         world.dreamt(vec![asked(0, 9999)]);
-        assert_eq!((world.bosses.len(), split(&world), world.archive.saves().count()), (0, 0, 3));
+        assert_eq!((world.pushed.len(), split(&world), world.archive.saves().count()), (0, 0, 3));
     }
 
     #[test]
-    fn a_clock_is_no_boss_whatever_dreams_say() {
+    fn a_clock_never_counts_whatever_dreams_say() {
         let number = Move::down(2);
         let found = crate::dreams::Found { number, marks: vec![(1, 1, 1)], wins: 9, tries: 9 };
         let named = |clocks: &[u32]| {
             let mut world = World::new(vec![0; 4], clocks, 1000);
             world.dreamt(vec![Dream { found: vec![found.clone()], again: vec![Again { number, held: 2, failed: 0 }], ..Dream::default() }]);
-            world.bosses.len()
+            world.pushed.len()
         };
         assert_eq!([named(&[]), named(&[2])], [1, 0]);
     }

@@ -110,7 +110,7 @@ mod tests {
 
     fn spot(room: i64, cell: i64) -> Place {
         let room: Point = [room, 0];
-        Place::Scroll { room, cell: [cell, 0], health: None }
+        Place::Scroll { room, cell: [cell, 0], pushed: None }
     }
 
     fn ids(front: &Front) -> Vec<u64> {

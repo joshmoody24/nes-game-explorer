@@ -7,7 +7,7 @@ use serde::Deserialize;
 use crate::console::{Console, START, TURBO};
 use crate::dice::Dice;
 use crate::counts::{Held, Hoard};
-use crate::dreams::Boss;
+use crate::dreams::Pushed;
 use crate::keep::Visit;
 use crate::listening::{beaten_at_end, listens, start_leads_on, Patience, Refills, WaitsEnd};
 use crate::news::Steps;
@@ -69,7 +69,7 @@ pub struct Start {
 #[derive(Default)]
 pub struct Learned {
     pub hoard: Hoard,
-    pub bosses: Vec<Boss>,
+    pub pushed: Vec<Pushed>,
 }
 
 /// What a worker's tries share.
@@ -167,14 +167,14 @@ impl Rooms {
 
 pub fn explore(console: &mut Console, rules: &Rules, experience: &mut Experience, learned: &Learned, start: &Start, dice: &mut Dice) -> Result<Segment> {
     let (patience, whereabouts) = (&rules.patience, &rules.whereabouts);
-    let (Learned { hoard, bosses }, start_state) = (learned, &start.state);
+    let (Learned { hoard, pushed }, start_state) = (learned, &start.state);
     let Experience { news, waits_end } = experience;
     console.load(start_state)?;
     news.begin(start_state, hoard.0.iter().map(|entry| entry.byte as usize));
     let mut held = hoard.held(news.memory());
-    // A place tells one of its room's healths, in each try by dice which: a false one that lasts would hide the true one for good.
-    let mut bosses = bosses.clone();
-    dice.shuffle(&mut bosses);
+    // A place tells one of its room's numbers, in each try by dice which: a false one that lasts would hide the true one for good.
+    let mut pushed = pushed.clone();
+    dice.shuffle(&mut pushed);
     let mut came: Vec<Point> = start.place.room().into_iter().collect();
     let mut rooms = Rooms { now: start.place.room(), before: start.before };
     let (at_start, mut won) = (held.clone(), vec![0; held.len()]);
@@ -206,7 +206,7 @@ pub fn explore(console: &mut Console, rules: &Rules, experience: &mut Experience
         if news.touched() {
             held = hoard.held(memory);
         }
-        let place = whereabouts.place(camera.position, camera.scroll, memory, &bosses);
+        let place = whereabouts.place(camera.position, camera.scroll, memory, &pushed);
         at = place;
         let length = start.length + step as u64 + 1;
         if let Some(room) = place.room().filter(|_| camera.sure()) {

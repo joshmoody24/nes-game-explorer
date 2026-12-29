@@ -152,7 +152,7 @@ pub fn begin(path: &Path, settings: &str, game: &Game, starts: Option<&Path>) ->
             held: lasting(&mut console, &rules, &world.archive.hoard, &start.state)?, length: start.length, position, before: None, look: sprite_look(&memory),
             state: packer.pack(&start.state)?,
         };
-        let place = rules.whereabouts.place(position, scroll, &memory, &world.bosses);
+        let place = rules.whereabouts.place(position, scroll, &memory, &world.pushed);
         world.begin(start.presses(&rules.presses)?, Save::new(Id(0), place, find), &memory);
         begun += 1;
     }
@@ -188,7 +188,7 @@ struct Run {
 
 impl Run {
     fn line(&self) -> String {
-        let World { archive, frames, dreamt, tries, tries_for_goals, made, bosses, .. } = &self.world;
+        let World { archive, frames, dreamt, tries, tries_for_goals, made, pushed, .. } = &self.world;
         let items: Vec<String> = archive.hoard.items().map(|entry| format!("{}&{}", entry.byte, entry.mask)).collect();
         let some_hold = |saves: &mut dyn Iterator<Item = (Id, &Save)>| {
             let mut most = vec![0; archive.hoard.0.len()];
@@ -197,11 +197,11 @@ impl Run {
         };
         let (held, held_awake) = (some_hold(&mut archive.with_sleepers()), some_hold(&mut archive.saves()));
         let supplies: Vec<u32> = archive.hoard.of(Kind::Proven).map(|k| archive.hoard.0[k].byte).collect();
-        let bosses: Vec<String> = bosses.iter().map(|boss| format!("{},{}: {}", boss.room[0], boss.room[1], boss.health)).collect();
+        let pushed: Vec<String> = pushed.iter().map(|one| format!("{},{}: {}", one.room[0], one.room[1], one.number)).collect();
         let choice = self.choice.lock().expect("a thread died");
         let goals = goals::told(&self.world, &choice.lost);
         format!(
-            "{:.0} s, {:.2}M frames ({:.0}K a second), {:.2}M dreamt, {tries} tries, {tries_for_goals} toward goals, {made} saves made, {} live awake, {} asleep, {} places, {} rooms, {held} items held, {held_awake} of them by who is awake, items {items:?}, supplies {supplies:?}, {} bosses named {bosses:?} on {} of the places, goals {goals:?}, {} holdings tried, {:.1} s spent on who goes, file {:.1} MB",
+            "{:.0} s, {:.2}M frames ({:.0}K a second), {:.2}M dreamt, {tries} tries, {tries_for_goals} toward goals, {made} saves made, {} live awake, {} asleep, {} places, {} rooms, {held} items held, {held_awake} of them by who is awake, items {items:?}, supplies {supplies:?}, {} numbers to push {pushed:?} on {} of the places, goals {goals:?}, {} holdings tried, {:.1} s spent on who goes, file {:.1} MB",
             self.began.elapsed().as_secs_f64(),
             *frames as f64 / 1e6,
             (frames - self.at_first) as f64 / 1e3 / self.began.elapsed().as_secs_f64(),
@@ -210,8 +210,8 @@ impl Run {
             archive.asleep(),
             archive.places(),
             archive.played.len(),
-            bosses.len(),
-            archive.split_by_bosses(),
+            pushed.len(),
+            archive.split_by_numbers(),
             self.world.roads.holdings(),
             choice.took.as_secs_f64(),
             self.size as f64 / 1e6
@@ -330,7 +330,7 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
         let round = {
             let run_now = run.read().expect("a thread died");
             run_now.choice.lock().expect("a thread died").new_round(&run_now.world);
-            let learned = Learned { hoard: run_now.world.archive.hoard.clone(), bosses: run_now.world.bosses.clone() };
+            let learned = Learned { hoard: run_now.world.archive.hoard.clone(), pushed: run_now.world.pushed.clone() };
             Round { run: run.clone(), rules: rules.clone(), learned, limits: limits.clone() }
         };
         pool.each(move |player| round.play(player))?;
@@ -377,7 +377,7 @@ fn learn(pool: &Pool, rules: &Arc<Rules>, run: &Arc<RwLock<Run>>, dice: &mut Dic
     let (hoard, evidence, old) = {
         let run = run.read().expect("a thread died");
         let World { tally, archive, evidence, made, .. } = &run.world;
-        let asked = candidates(tally, &run.world.bosses, &evidence.proven());
+        let asked = candidates(tally, &run.world.pushed, &evidence.proven());
         let mut evidence = evidence.clone();
         for (byte, answers) in supplies::ask(pool, rules, &run.world, &evidence.due(&asked, *made), dice)? {
             evidence.add(byte, &answers, *made);
@@ -499,7 +499,7 @@ mod tests {
     fn dreams_stand_where_any_save_is_and_come_in_by_any_door() {
         let mut world = World::new(vec![0; 4], &[], 100);
         for k in 0..6 {
-            let place = Place::Scroll { room: [0, 0], cell: [k, 0], health: None };
+            let place = Place::Scroll { room: [0, 0], cell: [k, 0], pushed: None };
             let find = Find { held: Vec::new(), length: 1, position: [k, 0], before: None, look: 0, state: Packed::default() };
             world.begin(Vec::new(), Save::new(Id(0), place, find), &[0; 4]);
             let door = Entrance { by: Id(k as u64 + 1), position: [10 + k, 0], state: Packed::default() };

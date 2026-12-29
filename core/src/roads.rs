@@ -702,14 +702,14 @@ mod tests {
 
     #[test]
     fn the_last_step_costs_too() {
-        let boss = To::Won(9, 1);
+        let win = To::Won(9, 1);
         let alive = |missiles| Holding::new([(MISSILES, missiles), ((9, 1), 0)]);
         let mut roads = Roads::default();
         [(1, 50), (5, 9)].into_iter().for_each(|(missiles, times)| (0..times).for_each(|_| goes(&mut roads, 0, &alive(missiles), [])));
-        let last = steps(&[(0, Some(boss))]);
+        let last = steps(&[(0, Some(win))]);
         assert_eq!([1, 5].map(|missiles| roads.tries_to(&last, &alive(missiles))[&0]), [118, 68], "nobody won yet, she has tried less often");
-        goes(&mut roads, 0, &alive(5), [boss]);
-        assert_eq!(roads.won_from(boss).collect::<Vec<_>>(), [0]);
+        goes(&mut roads, 0, &alive(5), [win]);
+        assert_eq!(roads.won_from(win).collect::<Vec<_>>(), [0]);
         assert_eq!([1, 5].map(|missiles| roads.tries_to(&last, &alive(missiles))[&0]), [110, 35]);
     }
 

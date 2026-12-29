@@ -15,7 +15,7 @@ use explorer_core::console::{Console, Press, A, B, DOWN, FRAMES_A_SECOND, LEFT, 
 use explorer_core::counts::{Entry as Listing, Hoard, Kind, Tally};
 use explorer_core::diary::{self, Entry};
 use explorer_core::dice::Dice;
-use explorer_core::dreams::{ask, bosses, names, Asked, Boss, Dream, Known, Learned, Leaves, Mark, Move, Origin, AN_ASKING};
+use explorer_core::dreams::{ask, pushed, names, Asked, Pushed, Dream, Known, Learned, Leaves, Mark, Move, Origin, AN_ASKING};
 use explorer_core::file::{self, Began, Stored};
 use explorer_core::game::{enter, settings as new_settings};
 use explorer_core::goals::to_ask;
@@ -316,7 +316,7 @@ fn a_boss_out_of_reach_is_named_and_no_other_byte() {
         println!("standing {standing:?}, killers {killers}: {named:?}, {:?} frames", dreams.iter().map(|dream| dream.frames).collect::<Vec<_>>());
         let least = if killers { 2 } else { 3 }; // of four
         assert!(named.iter().filter(|named| named.contains(&Move::down(HEALTH))).count() >= least, "standing {standing:?}, killers {killers}: {named:?}");
-        assert!(bosses(&dreams, |_| false).iter().map(|boss| (boss.room, boss.health)).eq([([1, 0], Move::down(HEALTH))]), "another byte may be named by luck, but doesn't hold");
+        assert!(pushed(&dreams, |_| false).iter().map(|one| (one.room, one.number)).eq([([1, 0], Move::down(HEALTH))]), "another byte may be named by luck, but doesn't hold");
     }
 }
 
@@ -481,10 +481,10 @@ fn is_told_in_full(run: &Path, world: &World) {
     for (id, save) in world.archive.with_sleepers().filter(|(_, save)| save.parent != Id(0)) {
         let (at, place, leg) = &at[&id];
         assert_eq!((*at, leg), (save.at, world.lines.leg(id).unwrap()), "save {}", id.0);
-        // The diary tells where she was then. If a boss's name falls later, she stands there without his health.
-        let is_named = |room: &Point, number: Move| world.bosses.iter().any(|boss| boss.room == *room && boss.health == number);
-        let has_fallen = matches!(place, Place::Scroll { room, health: Some((number, _)), .. } if !is_named(room, *number));
-        assert!(save.place == *place || has_fallen && save.place == place.without_health(), "save {} was told at {place:?} and stands at {:?}", id.0, save.place);
+        // The diary tells where she was then. If a number's name falls later, she stands at the plain place.
+        let is_named = |room: &Point, number: Move| world.pushed.iter().any(|one| one.room == *room && one.number == number);
+        let has_fallen = matches!(place, Place::Scroll { room, pushed: Some((number, _)), .. } if !is_named(room, *number));
+        assert!(save.place == *place || has_fallen && save.place == place.plain(), "save {} was told at {place:?} and stands at {:?}", id.0, save.place);
     }
     let of = |told: &dyn Fn(&Entry) -> usize| entries.iter().map(|(_, entry)| told(entry)).sum::<usize>();
     assert_eq!(of(&|entry| usize::from(matches!(entry, Entry::Tried { aim: Some(_), .. }))) as u64, world.tries_for_goals);
@@ -666,7 +666,7 @@ fn a_try_tells_every_room_it_came_to_and_all_it_won() {
     let (mut experience, mut dice) = (Experience::new(&console), Dice::new(&[1]));
     // Few of these saves lack a thing that a try wins: where she stands across a screen goes up in nearly every one.
     let hoard = Hoard([&world.archive.hoard.0[..], &[Listing { byte: X as u32, mask: 255, kind: Kind::Item }]].concat());
-    let listed = Listed { hoard, bosses: world.bosses.clone() };
+    let listed = Listed { hoard, pushed: world.pushed.clone() };
     let (mut other_rooms, mut came_from_another, mut wins) = (0, 0, 0);
     for (_, save) in world.archive.saves() {
         let from = From { place: save.place, position: save.position, before: save.before, length: save.visit.length, state: packer.unpack(&save.state).unwrap() };
@@ -779,7 +779,7 @@ fn half_the_tries_hold_one_button_and_the_others_change_theirs() {
     let told: Settings = serde_json::from_str(&settings()).unwrap();
     let state = enter(&mut console).unwrap();
     let (mut experience, mut dice) = (Experience::new(&console), Dice::new(&[1]));
-    let start = From { place: Place::Scroll { room: [0, 0], cell: [0, 0], health: None }, position: [0, 0], before: None, length: 0, state };
+    let start = From { place: Place::Scroll { room: [0, 0], cell: [0, 0], pushed: None }, position: [0, 0], before: None, length: 0, state };
     let start_button = told.rules.presses.len() - 1;
     let drawn: Vec<usize> = (0..60).map(|_| {
         let tried = explore(&mut console, &told.rules, &mut experience, &Default::default(), &start, &mut dice).unwrap();
@@ -791,7 +791,7 @@ fn half_the_tries_hold_one_button_and_the_others_change_theirs() {
 
 /// In Metroid a false one, named 12M frames before Kraid's, hid his from everybody.
 #[test]
-fn a_false_health_named_first_does_not_hide_the_true_one() {
+fn a_false_number_named_first_does_not_hide_the_true_one() {
     const HIS_ROOM: Point = [1, 0];
     let mut console = game().console().unwrap();
     let told: Settings = serde_json::from_str(&settings()).unwrap();
@@ -799,13 +799,13 @@ fn a_false_health_named_first_does_not_hide_the_true_one() {
         console.hold(buttons, frames);
         Some(console.now().unwrap()).filter(|state| console.byte(state, ROOM) == 1 && console.byte(state, HEALTH) == 5)
     }).unwrap();
-    let named = |health, sign| Boss { room: HIS_ROOM, health, death: vec![sign], signs: vec![sign] };
-    let listed = Listed { bosses: vec![named(Move::down(X), (BOOTS, 128, 128)), named(Move::down(HEALTH), (778, 1, 1))], ..Default::default() };
-    let start = From { place: Place::Scroll { room: HIS_ROOM, cell: [16, 0], health: Some((Move::down(X), 1)) }, position: [256, 0], before: None, length: 0, state: before_him };
+    let named = |number, sign| Pushed { room: HIS_ROOM, number, leaves: vec![sign], signs: vec![sign] };
+    let listed = Listed { pushed: vec![named(Move::down(X), (BOOTS, 128, 128)), named(Move::down(HEALTH), (778, 1, 1))], ..Default::default() };
+    let start = From { place: Place::Scroll { room: HIS_ROOM, cell: [16, 0], pushed: Some((Move::down(X), 1)) }, position: [256, 0], before: None, length: 0, state: before_him };
     let (mut experience, mut dice) = (Experience::new(&console), Dice::new(&[1]));
     let shown: Vec<BTreeSet<usize>> = (0..60).map(|_| {
         let tried = explore(&mut console, &told.rules, &mut experience, &listed, &start, &mut dice).unwrap();
-        tried.finds.iter().filter_map(|(place, _)| if let Place::Scroll { room: HIS_ROOM, health, .. } = place { health.map(|(number, _)| number.byte) } else { None }).collect()
+        tried.finds.iter().filter_map(|(place, _)| if let Place::Scroll { room: HIS_ROOM, pushed, .. } = place { pushed.map(|(number, _)| number.byte) } else { None }).collect()
     }).collect();
     assert!(shown.iter().all(|bytes| bytes.len() <= 1), "a try goes by one: {shown:?}");
     let tries = |byte: usize| shown.iter().filter(|bytes| bytes.contains(&byte)).count();
@@ -1148,13 +1148,13 @@ fn a_run_begun_from_anothers_saves_knows_what_that_had_learnt_and_goes_on() {
     assert!(before.archive.hoard.items().count() > 0);
     assert_eq!(begun.archive.hoard, before.worth_holding(&before.evidence));
     assert!(begun.tally == before.tally, "what it had seen");
-    assert_eq!((&begun.bosses, begun.frames), (&before.bosses, 0));
+    assert_eq!((&begun.pushed, begun.frames), (&before.pushed, 0));
     assert!(learnt.made < begun.made && begun.made <= before.made); // a given save that another makes unnecessary isn't counted again
-    // Where each stands is asked of the new run: a boss named since the old one kept it can have made its place another.
+    // Where each stands is asked of the new run: a number named since the old one kept it can have made its place another.
     let (hoard, whereabouts) = (&begun.archive.hoard, Settings::of(&began).unwrap().rules.whereabouts);
     for start in &starts {
         let memory = console.whole_memory(&start.state);
-        let place = whereabouts.place(start.position.unwrap(), console.scroll(&start.state), &memory, &begun.bosses);
+        let place = whereabouts.place(start.position.unwrap(), console.scroll(&start.state), &memory, &begun.pushed);
         assert!(begun.archive.visits(&place).iter().any(|visit| hoard.has_every_item_of(&visit.held, &hoard.held(&memory))), "{} left nobody with its items", start.name);
     }
 

@@ -350,7 +350,7 @@ mod tests {
         let entry = |byte, mask, kind| Entry { byte, mask, kind };
         world.archive.rehoard(Hoard(vec![entry(0, 1, Kind::Item), entry(1, 255, Kind::Item), entry(2, 255, Kind::Proven)]), Vec::new());
         for (id, held) in (1..).zip([vec![1, 2, 1], vec![1, 1, 9]]) {
-            let place = Place::Scroll { room: [0, 0], cell: [0, 0], health: None };
+            let place = Place::Scroll { room: [0, 0], cell: [0, 0], pushed: None };
             let save = Save { place, visit: Visit { held, length: 1 }, parent: Id(0), position: [0, 0], look: id as i64, at: 0, tries: 0, found: 0, ground: Id(id), before: None, came_in: None, state: Default::default() };
             world.archive.offer(Id(id), save);
         }
@@ -391,7 +391,7 @@ mod tests {
 
     /// Of who holds so much and stands next door.
     fn next_door(world: &World, id: u64, held: [u8; 3]) -> Save {
-        Save { place: Place::Scroll { room: [1, 0], cell: [id as i64, 0], health: None }, parent: Id(1), visit: Visit { held: held.to_vec(), length: 1 }, ..world.archive.get(Id(1)).unwrap().clone() }
+        Save { place: Place::Scroll { room: [1, 0], cell: [id as i64, 0], pushed: None }, parent: Id(1), visit: Visit { held: held.to_vec(), length: 1 }, ..world.archive.get(Id(1)).unwrap().clone() }
     }
 
     /// As a run does, whoever's try left it: the next pick lets it join.
@@ -518,7 +518,7 @@ mod tests {
         assert!(is_near(aims.iter().filter(|aim| aim.fetches).count() as f64 / aims.len() as f64, 2.0 / 5.0), "nor once going on has failed thousands of times");
         world.rooms.insert([5, 5], 2);
         world.gained.get_mut(&(2, 255)).unwrap().insert([5, 5], 1);
-        world.archive.offer(Id(4), Save { place: Place::Scroll { room: [5, 5], cell: [0, 0], health: None }, ..next_door(&world, 4, [0, 0, 3]) });
+        world.archive.offer(Id(4), Save { place: Place::Scroll { room: [5, 5], cell: [0, 0], pushed: None }, ..next_door(&world, 4, [0, 0, 3]) });
         assert!(!parts(&world, &mut choice(&world)).contains_key(&4), "she can fill up, but nobody knows a way on from there");
     }
 
@@ -558,7 +558,7 @@ mod tests {
         let mut world = world(true);
         let mut choice = choice(&world);
         world.rooms.insert([5, 0], 2);
-        let astray = Save { place: Place::Scroll { room: [5, 0], cell: [80, 0], health: None }, ..next_door(&world, 7, [1, 2, 1]) };
+        let astray = Save { place: Place::Scroll { room: [5, 0], cell: [80, 0], pushed: None }, ..next_door(&world, 7, [1, 2, 1]) };
         found(&mut world, &mut choice, 7, astray);
         assert_eq!(fronts(&choice), [[1, 2]], "she knows no way");
         let [near, weak] = [(3, [1, 2, 1]), (4, [0, 2, 1])].map(|(id, held)| next_door(&world, id, held));
@@ -588,7 +588,7 @@ mod tests {
         let mut choice = choice(&world);
         for id in 3..103 {
             let better = next_door(&world, id, [1, 2, id as u8]);
-            found(&mut world, &mut choice, id, Save { place: Place::Scroll { room: [1, 0], cell: [0, 0], health: None }, ..better });
+            found(&mut world, &mut choice, id, Save { place: Place::Scroll { room: [1, 0], cell: [0, 0], pushed: None }, ..better });
         }
         assert_eq!(fronts(&choice)[0].len(), 100, "undrawn");
         assert!(world.archive.find(Id(101)).is_none() && is_near(parts(&world, &mut choice)[&102].0, 0.5), "half is the front's");
@@ -689,7 +689,7 @@ mod tests {
         let mut other = choice(&world).toward.remove(0);
         other.end = [9, 9];
         let one = world.archive.get(Id(1)).unwrap().clone();
-        let offer = |world: &mut World, id: u64, supply| world.archive.offer(Id(id), Save { place: Place::Scroll { room: [0, 0], cell: [id as i64 % 10, 1], health: None }, visit: Visit { held: vec![1, 2, supply], length: 1 }, ..one.clone() });
+        let offer = |world: &mut World, id: u64, supply| world.archive.offer(Id(id), Save { place: Place::Scroll { room: [0, 0], cell: [id as i64 % 10, 1], pushed: None }, visit: Visit { held: vec![1, 2, supply], length: 1 }, ..one.clone() });
         (10..20).for_each(|id| assert!(offer(&mut world, id, 1)));
         let mut choice = choice(&world);
         choice.toward.push(other);
@@ -713,7 +713,7 @@ mod tests {
     #[test]
     fn goals_have_their_half_however_often_the_few_who_go_were_tried() {
         let (mut world, mut dice) = (world(true), Dice::new(&[1]));
-        (3..203).for_each(|id| { world.archive.offer(Id(id), Save { place: Place::Scroll { room: [0, 0], cell: [id as i64, 0], health: None }, ..next_door(&world, id, [0, 0, 0]) }); });
+        (3..203).for_each(|id| { world.archive.offer(Id(id), Save { place: Place::Scroll { room: [0, 0], cell: [id as i64, 0], pushed: None }, ..next_door(&world, id, [0, 0, 0]) }); });
         let mut choice = choice(&world);
         let toward = (0..4000).filter(|_| { let (id, aim) = choice.pick(&world, &mut dice); world.archive.tried(id, None, 1); aim.is_some() }).count();
         assert!((1900..2100).contains(&toward), "{toward}");
@@ -723,7 +723,7 @@ mod tests {
     fn free_play_has_every_turn_once_all_who_go_are_gone() {
         let (mut world, mut dice) = (world(true), Dice::new(&[1]));
         let mut choice = choice(&world);
-        let other = Save { place: Place::Scroll { room: [5, 0], cell: [0, 0], health: None }, ..world.archive.get(Id(1)).unwrap().clone() };
+        let other = Save { place: Place::Scroll { room: [5, 0], cell: [0, 0], pushed: None }, ..world.archive.get(Id(1)).unwrap().clone() };
         world.archive = Archive::new(100);
         world.archive.offer(Id(5), other);
         world.made = 9;
@@ -736,7 +736,7 @@ mod tests {
         let mut world = world(false);
         let one = world.archive.get(Id(1)).unwrap().clone();
         for id in 3..202 {
-            world.archive.offer(Id(id), Save { place: Place::Scroll { room: [0, 0], cell: [id as i64, 0], health: None }, look: id as i64, ..one.clone() });
+            world.archive.offer(Id(id), Save { place: Place::Scroll { room: [0, 0], cell: [id as i64, 0], pushed: None }, look: id as i64, ..one.clone() });
         }
         world
     }
@@ -777,7 +777,7 @@ mod tests {
         };
         world.tries = 1000;
         assert_eq!(goers(&world), BTreeSet::from([1, 2]));
-        let place = Place::Scroll { room: [0, 0], cell: [1, 0], health: None };
+        let place = Place::Scroll { room: [0, 0], cell: [1, 0], pushed: None };
         let other = Save { place, ..world.archive.get(Id(1)).unwrap().clone() };
         world.archive.offer(Id(3), other);
         world.tries = 1009;

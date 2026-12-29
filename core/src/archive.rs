@@ -9,7 +9,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use serde::{Deserialize, Serialize};
 
 use crate::counts::{Held, Hoard, Kind};
-use crate::dreams::{outdated, Boss};
+use crate::dreams::{outdated, Pushed};
 use crate::keep::{contest, Visit};
 use crate::lines::Id;
 use crate::packed::{in_order, Packed};
@@ -180,9 +180,9 @@ impl Archive {
         self.spots.len()
     }
 
-    /// Those told apart from another only by how low a boss there is.
-    pub fn split_by_bosses(&self) -> usize {
-        self.spots.keys().filter(|&&place| place != place.without_health()).count()
+    /// Those told apart from another only by how far a number there was moved.
+    pub fn split_by_numbers(&self) -> usize {
+        self.spots.keys().filter(|&&place| place != place.plain()).count()
     }
 
     /// For tests: every visit a find at a place must better; empty: nobody was there.
@@ -354,18 +354,18 @@ impl Archive {
         }
     }
 
-    /// The saves kept by the health of a boss nobody names any more stand at the plain place again, and compete there, oldest first.
-    pub fn forget_bosses(&mut self, bosses: &[Boss]) {
-        let forgotten = |place: &Place| matches!(place, Place::Scroll { room, health, .. } if outdated(bosses, *room, *health));
+    /// The saves told apart by a number that doesn't count any more stand at the plain place again, and compete there, oldest first.
+    pub fn forget_pushed(&mut self, numbers: &[Pushed]) {
+        let forgotten = |place: &Place| matches!(place, Place::Scroll { room, pushed, .. } if outdated(numbers, *room, *pushed));
         self.spots.retain(|place, _| !forgotten(place));
         let homeless: Vec<(Id, Arc<Save>)> = self.saves.extract_if(.., |_, save| forgotten(&save.place)).collect();
         let homeless_sleepers: Vec<(Id, Arc<Save>)> = self.sleepers.extract_if(.., |_, save| forgotten(&save.place)).collect();
         for (id, mut save) in homeless {
-            Arc::make_mut(&mut save).place = save.place.without_health();
+            Arc::make_mut(&mut save).place = save.place.plain();
             self.settle(id, save);
         }
         for (id, mut save) in homeless_sleepers {
-            Arc::make_mut(&mut save).place = save.place.without_health();
+            Arc::make_mut(&mut save).place = save.place.plain();
             // Nobody awake left there: the place is new again, and a sleeper mustn't make it old.
             if self.spots.contains_key(&save.place) {
                 self.lay_down(id, save);
@@ -429,7 +429,7 @@ mod tests {
     }
 
     fn at(cell: i64, held: [u8; 5]) -> Save {
-        let place = Place::Scroll { room: [cell / 10, 0], cell: [cell, 0], health: None };
+        let place = Place::Scroll { room: [cell / 10, 0], cell: [cell, 0], pushed: None };
         Save { place, visit: Visit { held: held.to_vec(), length: 1 }, parent: Id(0), position: [0, 0], look: 0, at: 0, tries: 0, found: 0, ground: Id(0), before: None, came_in: None, state: Packed::default() }
     }
 
@@ -512,15 +512,15 @@ mod tests {
             let mut with = Archive::new(budget);
             with.rehoard(hoard(0), Vec::new());
             let mut without = with.clone();
-            for (k, (cell, held, length, health, then)) in finds.into_iter().enumerate() {
-                let place = Place::Scroll { room: [cell / 2, 0], cell: [cell, 0], health: (health > 0).then_some((crate::dreams::Move::down(7), health)) };
+            for (k, (cell, held, length, left, then)) in finds.into_iter().enumerate() {
+                let place = Place::Scroll { room: [cell / 2, 0], cell: [cell, 0], pushed: (left > 0).then_some((crate::dreams::Move::down(7), left)) };
                 let save = Save { place, visit: Visit { held, length }, parent: Id(k as u64 / 2), position: [0, 0], look: 0, at: 0, tries: 9, found: 9, ground: Id(0), before: None, came_in: None, state: Packed::default() };
                 let step = |archive: &mut Archive| {
                     let kept = archive.offer(Id(k as u64 + 1), save.clone());
                     archive.tried(Id(k as u64 / 3 + 1), Some([0, 0]), 100);
                     archive.trim(Id(0));
                     match then {
-                        0 => archive.forget_bosses(&[]),
+                        0 => archive.forget_pushed(&[]),
                         1 => {
                             let held = archive.compared().values().map(|visit| visit.held.clone()).collect();
                             archive.rehoard(hoard(k), held);

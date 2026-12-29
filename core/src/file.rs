@@ -70,7 +70,7 @@ impl Stored {
         let mut stored = Stored::deserialize(&mut reader).context("the file is damaged")?;
         let left = reader.into_inner().read_to_end(&mut Vec::new()).context("the file is damaged")?;
         ensure!(left == 0, "the file is damaged: it goes on after its end");
-        stored.world.name_bosses();
+        stored.world.learn_pushed();
         Ok(stored)
     }
 
@@ -202,7 +202,7 @@ mod tests {
     use crate::supplies::Evidence;
     use crate::world::{Learnt, Memories, Tried};
 
-    const HEALTH: Move = Move::down(2);
+    const NUMBER: Move = Move::down(2);
 
     /// A run in which every kind of thing happened that a file tells of.
     fn stored() -> (Began, World) {
@@ -214,11 +214,11 @@ mod tests {
         tally.count(&[0; 4], &[1, 0, 0, 0], Some([5, 6]));
         let mut evidence = Evidence::default();
         evidence.add(1, &[[1, -2, 3, 0, 0, 0, 0, 4]], 14);
-        let dream = Dream { room: [0, 0], found: vec![Found { number: HEALTH, marks: vec![(0, 1, 1)], wins: 9, tries: 9 }], again: vec![Again { number: HEALTH, held: 2, failed: 0 }], frames: 56, ..Dream::default() };
+        let dream = Dream { room: [0, 0], found: vec![Found { number: NUMBER, marks: vec![(0, 1, 1)], wins: 9, tries: 9 }], again: vec![Again { number: NUMBER, held: 2, failed: 0 }], frames: 56, ..Dream::default() };
         world.learnt(Learnt { tally, evidence: evidence.clone(), dreams: vec![dream.clone()], made: 58 });
-        let mut save = |parent, room: i64, health: u8, held: Vec<u8>| {
-            let place = Place::Scroll { room: [room, 0], cell: [room, 1], health: Some((HEALTH, health)) };
-            Save::new(parent, place, Find { held, length: 7, position: [4, 5], before: Some([1, 0]), look: 6, state: packer.pack(&[health; 9]).unwrap() })
+        let mut save = |parent, room: i64, left: u8, held: Vec<u8>| {
+            let place = Place::Scroll { room: [room, 0], cell: [room, 1], pushed: Some((NUMBER, left)) };
+            Save::new(parent, place, Find { held, length: 7, position: [4, 5], before: Some([1, 0]), look: 6, state: packer.pack(&[left; 9]).unwrap() })
         };
         let kinds = [(0, 1, Kind::Item), (1, 255, Kind::Proven)];
         let hoard = Hoard(kinds.map(|(byte, mask, kind)| Entry { byte, mask, kind }).to_vec());
@@ -239,7 +239,7 @@ mod tests {
     #[test]
     fn files_hold_what_this_format_says() {
         let (began, world) = stored();
-        assert!(world.archive.len() == 3 && !world.archive.hoard.0.is_empty() && !world.gained.is_empty() && !world.bosses.is_empty());
+        assert!(world.archive.len() == 3 && !world.archive.hoard.0.is_empty() && !world.gained.is_empty() && !world.pushed.is_empty());
         let mut sum = rustc_hash::FxHasher::default();
         std::hash::Hasher::write(&mut sum, &rmp_serde::to_vec_named(&(began, world)).unwrap());
         assert_eq!(std::hash::Hasher::finish(&sum) as u32, 3155539719, "what a file holds changed: see what FORMAT says, and then put this number here");
@@ -294,12 +294,12 @@ mod tests {
         let file = tempfile::NamedTempFile::new().unwrap();
         std::fs::write(file.path(), bytes).unwrap();
         let read = Stored::read(file.path()).unwrap().world;
-        assert_eq!((read.lines, read.bosses), (world.lines, world.bosses));
+        assert_eq!((read.lines, read.pushed), (world.lines, world.pushed));
     }
 
     #[test]
     fn numbers_are_read_with_their_way() {
-        let both = [HEALTH, Move { byte: 0, rises: true }];
+        let both = [NUMBER, Move { byte: 0, rises: true }];
         let written = rmp_serde::to_vec(&both).unwrap();
         assert_eq!(rmp_serde::from_slice::<[Move; 2]>(&written).unwrap(), both);
     }

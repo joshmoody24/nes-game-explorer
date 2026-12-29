@@ -18,7 +18,7 @@ fn hoard(kinds: &[usize]) -> Hoard {
 }
 
 fn save(place: i64, held: &[u8], length: u64, parent: Id) -> Save {
-    let place = Place::Scroll { room: [place / 2, 0], cell: [place, 0], health: None };
+    let place = Place::Scroll { room: [place / 2, 0], cell: [place, 0], pushed: None };
     let visit = Visit { held: held.to_vec(), length };
     Save { place, visit, parent, position: [0, 0], look: length as i64 % 3, at: 0, tries: 0, found: 0, ground: Id(0), before: None, came_in: None, state: Packed::default() }
 }
@@ -154,27 +154,27 @@ fn a_new_item_makes_old_ground_young_and_tries_start_anew() {
 
 proptest! {
     #[test]
-    fn a_boss_nobody_names_any_more_leaves_his_saves_at_the_plain_place(kinds in proptest::collection::vec(0..3usize, 5), offers in offers(), healths in proptest::collection::vec(proptest::option::of(0..4u8), 80), budget in 2..40usize) {
+    fn a_number_that_counts_no_more_leaves_its_saves_at_the_plain_place(kinds in proptest::collection::vec(0..3usize, 5), offers in offers(), lefts in proptest::collection::vec(proptest::option::of(0..4u8), 80), budget in 2..40usize) {
         let mut archive = Archive::new(budget);
         archive.rehoard(hoard(&kinds), Vec::new());
-        for (k, ((place, held, length, _), health)) in offers.iter().zip(healths).enumerate() {
+        for (k, ((place, held, length, _), left)) in offers.iter().zip(lefts).enumerate() {
             let mut save = save(*place, held, *length, Id(0));
             let Place::Scroll { room, cell, .. } = save.place else { unreachable!() };
-            save.place = Place::Scroll { room, cell, health: health.map(|left| (Move::down(7), left)) };
+            save.place = Place::Scroll { room, cell, pushed: left.map(|left| (Move::down(7), left)) };
             archive.offer(Id(k as u64 + 1), save);
             archive.trim(Id(0));
         }
         let had: Vec<Save> = archive.saves().map(|(_, save)| save.clone()).collect();
-        prop_assert!(archive.split_by_bosses() > 0 || had.iter().all(|save| save.place == save.place.without_health()));
-        archive.forget_bosses(&[]);
-        prop_assert_eq!(archive.split_by_bosses(), 0);
-        prop_assert_eq!(archive.saves().map(|(_, save)| save.place).collect::<rustc_hash::FxHashSet<_>>(), had.iter().map(|save| save.place.without_health()).collect());
+        prop_assert!(archive.split_by_numbers() > 0 || had.iter().all(|save| save.place == save.place.plain()));
+        archive.forget_pushed(&[]);
+        prop_assert_eq!(archive.split_by_numbers(), 0);
+        prop_assert_eq!(archive.saves().map(|(_, save)| save.place).collect::<rustc_hash::FxHashSet<_>>(), had.iter().map(|save| save.place.plain()).collect());
         prop_assert_eq!(beaten(&archive), 0);
         for save in had {
-            let there = archive.visits(&save.place.without_health());
+            let there = archive.visits(&save.place.plain());
             prop_assert!(there.iter().any(|visit| archive.hoard.has_every_item_of(&visit.held, &save.visit.held)));
         }
-        let plain = archive.saves().all(|(_, save)| save.place == save.place.without_health());
+        let plain = archive.saves().all(|(_, save)| save.place == save.place.plain());
         prop_assert!(plain);
     }
 }

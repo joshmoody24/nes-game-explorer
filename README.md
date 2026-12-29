@@ -1,7 +1,7 @@
 # nes-game-explorer
 
 A program that plays NES games by itself, knowing nothing about them. It keeps save states: a run picks one, presses random buttons, keeps what is worth
-keeping, writes down what happened, and repeats. It learns from the console's memory alone what an item, a supply or a boss is.
+keeping, writes down what happened, and repeats. It learns from the console's memory alone what an item or a supply is, and which numbers are worth moving on.
 
 `MILESTONES.md` says how far it got and how that is known, `FINDINGS.md` what every experiment showed, `ARCHITECTURE.md` how the code is put together.
 What stands in them until Dec 26 was done by the Python this program replaced; git keeps that.
@@ -33,7 +33,7 @@ file goes to `~/explorer/translated`, and never into this repo.
 
 **Dreams.** While a run plays, a share of its frames goes to throwaway copies of its saves whose memory is changed. Only what is learnt from them stays,
 never a save. A copy holds everything any save holds, she plays on, and whatever happens is asked further. A new room opened: how little of all that is enough
-(`lend.rs`)? A number moved: does it win her something if that goes on happening (`dreams.rs`; so she learns what a boss's health is)?
+(`lend.rs`)? A number moved: does it win her something if that goes on happening (`dreams.rs`; so she learns to wear a monster down)?
 
 **Goals.** With `--goals`, up to half of the tries are for something: a room that dreams came to and nobody stood in yet. What the dreams needed to get there
 she goes and wins first, if she lacks it. The other tries are free play (`goals.rs`).
