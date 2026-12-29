@@ -151,7 +151,7 @@ fn a_run_that_beats_the_game_says_by_which_save_and_films_it_to_the_last_words()
     let news = format!("beaten by save {} at {:.2}M frames", beaten.0, world.frames as f64 / 1e6);
     assert!(said.lines().rev().take(3).any(|line| line == news), "{news}");
 
-    let video = folder.path().join("m.mp4");
+    let video = folder.path().join("m.run.mp4");
     let (_, presses) = world.lines.way(beaten).unwrap();
     let begins_late = "nobody knows the buttons";
     let another = world.archive.saves().filter(|&(id, _)| id != beaten).max_by_key(|(_, save)| save.visit.length).unwrap().0;
