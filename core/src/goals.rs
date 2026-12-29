@@ -437,7 +437,7 @@ pub struct Aim {
     pub fetches: bool,
     /// How many tries her way was reckoned to cost
     pub price: u64,
-    /// Of them, how many more than the nearest of all who go there, each turn since that was found counted as a try
+    /// Of them, how many more than the nearest of all who go there
     pub beyond: u64,
 }
 

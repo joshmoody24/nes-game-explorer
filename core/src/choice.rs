@@ -35,8 +35,7 @@ fn find_who_goes(world: World) -> JoinHandle<Found> {
 
 pub struct Choice {
     threads: usize,
-    /// With each its tries when they were weighed
-    crowd: Drawn<(Id, u64)>,
+    crowd: Drawn,
     /// The run's saves made when they were weighed, and how often one that is gone was drawn since; None: they are to be weighed
     weighed_at: Option<u64>,
     gone: u64,
@@ -50,31 +49,27 @@ pub struct Choice {
     pub took: Duration,
 }
 
-/// Tries since the weights were found count at once. Who isn't to go is replaced from her own list: a list that stands at a hard spot would lose its turns to the others.
+/// Tries since the weights were found count at once.
 fn keeps_her_turn(save: &Save, tries: u64, dice: &mut Dice) -> bool {
     dice.chance(rarely_tried(save.tries) as f64 / rarely_tried(tries) as f64)
 }
 
-struct Drawn<T> {
-    those: Vec<T>,
+#[derive(Default)]
+struct Drawn {
+    /// With each its tries when they were weighed
+    those: Vec<(Id, u64)>,
     /// Running sums of their weights
     cumulative: Vec<u64>,
 }
 
-impl<T> Default for Drawn<T> {
-    fn default() -> Self {
-        Drawn { those: Vec::new(), cumulative: Vec::new() }
-    }
-}
-
-impl<T: Clone> Drawn<T> {
-    fn of(weighed: impl Iterator<Item = (T, u64)>) -> Self {
+impl Drawn {
+    fn of(weighed: impl Iterator<Item = ((Id, u64), u64)>) -> Self {
         let (those, weights) = weighed.unzip();
         Drawn { those, cumulative: cumulative(weights).collect() }
     }
 
-    fn pick(&self, dice: &mut Dice) -> T {
-        self.those[dice.drawn(&self.cumulative)].clone()
+    fn pick(&self, dice: &mut Dice) -> (Id, u64) {
+        self.those[dice.drawn(&self.cumulative)]
     }
 }
 
