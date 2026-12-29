@@ -15093,6 +15093,13 @@ Could go with the very same play, some 120 lines with their tests: reading file 
 5. **Agreed and still not so in the code:** items, supplies and bosses as kinds, "items freeze the game", buttons by name, what only ALL dreams took, opinions that delete saves; 16 points with file and line.
 The watching test failed: offered every byte, stored tries choose her position (40 of 42 steps). Watching finds what goes together; only changing finds the reason.
 
+## Code review (Dec 29, 01:35; landing-29 c43590df, whole program)
+- Nothing found that loses saves, spoils the file, hangs or crashes.
+- **The run looked for clocks by standing still for 80,000 frames** (run.rs:165): in Super Mario Bros. that is game over and the demo, so 752 bytes were banned as clocks, size, power, lives and coins among them. Shown by play (jobs 5253, 5259). So "finds nothing in SMB" was no evidence against "rose and never fell". Mend: look every frame for 1,000 (SMB 67 bytes, Metroid 92). Being made before the landing.
+- Films of runs seed.1 and seed.2 share one name (main.rs:250): being mended.
+- Three branches write file format 28: the second to land takes the next number.
+- For the coming look at the whole: an item that fell once becomes a "supply" (counts.rs:245); "what lasts" is answered twice (listening.rs:157, run.rs:398); dreams aren't lent what only sleepers hold (goals.rs:188); `Player::over` can go.
+
 ## Audit (Dec 29, 00:50)
 - "Three dreams that agree cut 186 false needs to 3" left out that true ones fell from 16 to 1. **Acting:** both numbers from now on; before it cures false boss names, count the true ones it would lose.
 - The wish list (bits the game asks for that nobody has) holds as a list, 8 of 8 fresh Metroid games; that lending from it opens rooms isn't shown by its own mark, bombs neither. **Acting:** told as a hint; next proof is another game.
@@ -15258,8 +15265,8 @@ Josh's word, Dec 29: the freeze rule goes now, without more games. What changes:
 | fewer turns after vain tries | -44 | -119 |
 | the freeze rule and what hung on it: unsure items, their holders kept as a second save, items learned at once | -292 | -49 |
 | a clock is no boss (in) | +5 | +12 |
-| mends of the review: clocks from power-on, files by a run's whole name | -2 | +10 |
-| now | 7,861 | 4,365 |
+| mends of the review: clocks from the first moments of play, files by a run's whole name | -2 | +11 |
+| now | 7,861 | 4,366 |
 
 **Main grows by 2,609 lines of program all the same:** its last one (8a332508, Dec 27) had 5,252, but no goals. They land with this, and one way of dreaming, the diary and films. Every table above since Dec 26 that speaks of goals was played by branches, not by main.
 
@@ -15277,19 +15284,21 @@ Josh's word, Dec 29: the freeze rule goes now, without more games. What changes:
 - **From power-on,** rooms by her own count, with / without: 99 / 212 at 1,039M, 121 / 184 at 1,017M, 248 / 227 at 1,110M. The marks wanted 6 pairs. Three would show games that get stuck early, not a loss of 20%, nor that she is better without; in the first the game with the rule had only 7% of its tries for goals. Her own count can hold rooms that aren't there; the true map wasn't read. A fourth pair was stopped at 134M (72 / 70).
 - **Our little game** is beaten by both in 12 of 12, middle time 34M frames with the rule and 32M without. The first form, which wanted an item held in two rooms, beat it in 4 of 12: the boots' holders had nothing over the others in the boots' own room, so none got out. (The form that lost the race of Dec 26 had that condition too.)
 - **What it costs:** 2.7 to 4.9 times as many bytes count as items (32 to 75 before, 128 to 199 now, in the two stored games above), door marks and junk among them, so a goal may ask for a door mark. A new item is learned at the next look at the list, a million frames or more later. One real loss takes a byte off the list for good.
-- **A fault the review found:** clocks were looked for where a run's first save stood. In 16 of 150 stored saves an enemy's health there (1035) moves by itself, so a run from such a file could never have named Kraid or Ridley. Now they are looked for from power-on.
-- **Super Mario Bros. finds no real item, so "rose for good" isn't general** (the audit's worry, true in play). Fresh games, 20M frames, one thread, `--goals`, dice 2901 and 2902; this program (4fd00e2a) / the last with the freeze rule (9ea9748b):
+- **Two faults in how clocks were found, seen before the landing and mended.** They were looked for where a run's first save stood: in 16 of 150 stored saves an enemy's health there (1035) moves by itself, so a run from such a file could never have named Kraid or Ridley. And she stood still for 80,000 frames, looked at each 1,000: in Super Mario Bros. that is the game over and the demo (the code review above). Now it is the first 1,000 frames of play, each looked at.
+- **Super Mario Bros.: "rose for good" finds the world in one game of two, and nothing else that matters.** Fresh games, 20M frames, one thread, `--goals`, dice 2901; 2902:
 
-| | this program | with the freeze rule |
-|---|---|---|
-| furthest living save | 1-3 page 3; 1-3 page 12 | 1-2 page 12; 1-3 page 3 |
-| rooms by her own count | 43; 45 | 50; 50 |
-| bytes that count as items | 128, 960, 2009, 2015, 2029; 12, 231, 2029 | none; none (9 and 19 unsure) |
-| of the six that matter and had changed (size, power, lives, level, area, coins) items | 0; 0 | 0; 0 |
-| of those six, supplies | power; lives | power and lives; lives |
-| tries toward goals | 0; 0 | 0; 327 |
+| | with the freeze rule, 9ea9748b | without it, clocks the old way, 4fd00e2a | as it lands, e3b6c03b |
+|---|---|---|---|
+| furthest living save | 1-2 page 12; 1-3 page 3 | 1-3 page 3; 1-3 page 12 | 2-1 page 11; 1-3 page 3 |
+| rooms by her own count | 50; 50 | 43; 45 | 42; 55 |
+| bytes that count as items | 0; 0 (9 and 19 unsure) | 5; 3 | 5; 19 |
+| the world (1887) among them | never rose | never rose | yes; never rose |
+| size, power, lives, level, area, coins among them | none | none | none |
+| of these six, supplies | power and lives; lives | power; lives | power and lives; none |
+| tries toward goals | 0; 327 | 0; 0 | 0; 0 |
 
-  She gets about as far without the rule, as far as two games of 20M frames can tell. The eight bytes listed now are junk by our answer key. Neither program knows that the level went up.
+  The six rise and fall there (a hit takes the power, a new world starts at level 1), so a rule that asks for what never falls can't list them. The other bytes listed are junk by our answer key: 4 in the first game, 19 in the second, 17 of them neighbours (814 to 830). She gets about as far in all three, as far as two games of 20M frames can tell.
+- **A stored game that is converted** gets its clocks from its own file, found the old way: Metroid's 84, of which today's look would leave out 2 and find 10 more. None of the 10 was ever named a boss in 13 logs. One of 0.6 billion frames was played again whole after conversion: 0 of 55,861 saves different. **The big game's file (45.9 billion frames, 3.07M saves) was converted, but not played again:** 11 GB weren't enough, it needs some 15. It is paused, and the program that goes on with it has to show that.
 
 **Fewer turns after vain tries:** in the 48 games 0.92 (0.85-1.01), nearly half of the middle ones without goals at work. With goals at work: 0.95 from the 0.6-billion start (4 games against 4), and four fresh games to 2.4 billion frames, without the rule / with it: 349 / 119 and 300 / 301 true squares; Kraid dead in both games without it and Ridley in one, no boss dead with it. Two seeds; how many tries go to dead saves wasn't counted. Habits: the entry before this one.
 
