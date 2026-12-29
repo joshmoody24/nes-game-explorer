@@ -549,21 +549,23 @@ mod tests {
         assert!(after[&1] - after[&2] == 30, "{after:?}");
     }
 
-    /// Dreams took 1 or 40, she holds 3, and nobody ever came through.
+    /// Dreams took one or the other, she has neither, and nobody ever came through.
     #[test]
-    fn filling_up_costs_the_way_on_as_who_holds_that_much() {
-        let mut world = world(&[[1, 0, 3]]);
-        (world.frames, world.tries) = (1400, 1); // as long as a try of a dream
-        [1, 40].into_iter().for_each(|least| dream(&mut world, &[HIS, Thing { byte: 2, bits: 255, least }], 3));
-        world.roads.came(0, &nothing(), To::Won(2, 255));
-        let mut price_after_vain_tries_with = |much| {
-            (0..500).for_each(|_| world.roads.tried(1, &Holding::new([((0, 1), 1), ((2, 255), level(much))])));
-            goers(&world).map(|goers| goers[&1])
-        };
-        let [on, fills_up] = price_after_vain_tries_with(3);
-        assert!(on > 500 && fills_up < 50, "{on} {fills_up}: only who held as little has failed");
-        let [on, fills_up] = price_after_vain_tries_with(40);
-        assert!(on > 1000 && fills_up > 500 && fills_up < on, "{on} {fills_up}: who held as much failed too, and fewer times than she");
+    fn what_comes_after_a_win_costs_as_for_who_holds_it_whether_an_item_or_an_amount() {
+        for (thing, much) in [(HIS, 1), (Thing { byte: 2, bits: 255, least: 40 }, level(40))] {
+            let mut world = world(&[[0, 0, 0]]);
+            (world.frames, world.tries) = (1400, 1); // as long as a try of a dream
+            dream(&mut world, &[thing], 3);
+            let win = (thing.byte, thing.bits);
+            (0..thing.least).for_each(|_| world.roads.came(0, &nothing(), To::Won(win.0, win.1)));
+            let mut fetching_after_vain_tries_with = |much| {
+                let held = Holding::new([(0, 1), (1, 2), (2, 255)].map(|other| (other, if other == win { much } else { 0 })));
+                (0..500).for_each(|_| world.roads.tried(1, &held));
+                goers(&world)[1][&1]
+            };
+            let [as_she_is, as_she_will_be] = [0, much].map(&mut fetching_after_vain_tries_with);
+            assert!(as_she_is < 100 && as_she_will_be > 500, "{thing:?}: {as_she_is} {as_she_will_be}");
+        }
     }
 
     #[test]
