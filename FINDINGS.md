@@ -15435,12 +15435,14 @@ Counted: `s/steps.sh bff5f737 <new-7002.run> -1,-3` of that folder (job 5850): t
 | goal turns up to 300M | played to 100M | played to 109M | 124,177 | 116,578 |
 | of them from past barrier 1 | | | 5.2% | 2.6% |
 
-- **By the mark** two dice were to be sure "at 150M", and under 120 askings can't say. The stretches ended with the dreaming due after 150M; there both were sure, with 147 and 165 askings. At 150M sharp they had 70 and 75.
+- **By the mark** two dice were to be sure "at 150M", and under 120 askings can't say. The stretches ended with the dreaming due after 150M; there both were sure, with 147 and 165 askings, 5 of them from before the start. At 150M sharp they had 70 and 75.
 - **What it costs.** Six young pairs of Metroid (30M frames, dice 7004 to 7009, both programs at once, each on four whole cores): processor time a frame 0.99 of main's in the middle. Share of time its threads are busy: the middle of the six differences is -0.026; the middle of its games against the middle of main's is 0.733 against 0.792, -0.059. Main against main differs by -0.05 to +0.11 in a pair, so neither shows a cost. The mark (at most 0.05 below) didn't say which of the two was meant; the pairs were. In 100M of the big game it is 0.495 against 0.479.
-- **How long others wait.** On the records of an old big game (444 rounds; reckoned, not played) an old room waits 7 rounds at most, in the middle 6; before, 2 to 3. In a young game (dice 7011, 100M) 2 rounds in the middle, 6 at most (main 1 and 12), also while the rooms found rose from 18 to 36 in four rounds. So new rooms don't starve old ones.
+- **How long others wait.** On the records of an old big game (444 rounds; reckoned, not played) an old room waits 7 rounds at most, in the middle 6; before, 2 to 3. In one young game (dice 7011, 100M) 2 rounds in the middle, 6 at most (main 1 and 12), also while the rooms found rose from 18 to 36 in four rounds. So new rooms don't starve old ones.
 - **An end that never gets sure** takes a third of every list, if it is the only one. On the old records those turns were 1.8% of all askings.
 - **Not a win.** With dice 7008 barrier 4 broke for the first time, at 266M, by a free try with no missile and 10 energy left. Nobody came through.
 
 **Two forms before it are out.** Batches of as many rooms as threads: all waited for the slowest, 1.5 times main's time for 100M. Each free thread asks the next at once: 0.91M dreamt frames a second against 1.34M. With that one, dice 7002, goals came back after the third dream too, at 223M.
 
 **Not covered.** The list ends at the first room that is too dear for what is left; the pay is kept for the next round. What a round finds counts from the next one on. A room just found has all turns of the least dreamt until it caught up, so [0,-3] had none in the second round of dice 7001.
+
+Counted: ~/metroid-work/dream-batches/MARKS.md, marks and results by date; jobs 5836, 5837 (pairs), 5841, 5842 (100M), 5860, 5861 (dice 7008, 7009), 5865 (young game), 5806 (dice 7002); `s/replay_list2.py` (old records).
