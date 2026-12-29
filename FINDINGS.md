@@ -14999,6 +14999,68 @@ Read: the whole Rust program on main but translate/. **Nothing found that loses 
 - Named in its worst room 23 of 48; today's rule 9 of 64 in Kraid's worst and 0 of 64 among Ridley's killers. The branch's own code got 5 of 14 in its worst room: luck, 25 of 48 there on fresh seeds. A room of W1, where rehearsals got 0, was left out after that was seen.
 - A dead boss whose mark is set back is there again only if she comes INTO the room (55 of 55), not while she stands in it.
 
+## Code review (Dec 28, 01:25; branch dream-on ab3cfcab, all evening's parts read together)
+Nothing found that spoils the file or hangs a run. Being mended before it goes into the running game:
+1. **A thing that drops off the list of what counts, if only for minutes, takes its holders with it:** a save without it but with more missiles replaces them, for good. (This is how a swap threw out 280,000 saves the evening before: room for missiles had left the list; undone after six minutes.) What once counted now goes on counting.
+2. **A goal can ask for a bit that isn't on the list:** then everybody lacks it for ever.
+3. **One touch closes a goal:** a try that enters the room and leaves no save removes it, and dreams don't report the room again.
+Watched: at 2.2M saves the awake crowd out the sleepers by about 32,000M; a junk byte (44) counts as a supply again; the list of what tries are noted by only grows.
+
+## Audit (Dec 27, 18:45)
+1. **Next wall: both kills in one save.** Dead apart since 3,536M, no save with both by 8,102M (it came at 10,803M, counted an hour later). Acting now: count who is sent for the second kill and how far they come, before racing ways of going on.
+2. **Killers aren't seen as killers:** 62,516 of 352,021 awake saves are kept apart by a dead boss's health. With a fresh look now.
+3. **The one dream: no more rules about names;** it goes in once a copy of the game shows no harm.
+4. **Filling up is priced without the walk that follows.** Now first and alone. Whole numbers still can't be lent (lend-numbers waits).
+5. **The clean run was held against the wrong game** (corrected below).
+Small games: at 600M frames they end before what matters. Five seeds stay for the verdict, the rest is cancelled; four games to 4,000M (tonight's program and main) take their place.
+
+## Both bosses killed by one frozen program, nobody helping (Dec 27; seed 4127, one game)
+Metroid from power-on, told the ROM and nothing else, program 909d3a2e, marks written before play. Beside it the night's run (seed 2603), whose program was changed 12 times on the way:
+| first save ever | this run | the night's run |
+|---|---|---|
+| Kraid's lair | 953M frames | 3,711M |
+| Kraid's room | 1,601M | 4,551M |
+| Kraid dead | 2,025M | 12,523M |
+| Ridley dead | 3,536M | 7,202M |
+| both dead in one save | 10,803M | 24,700M |
+All of them were "early" by the marks (at most half of the night's). At each milestone the share of tries begun from saves of the winning line was higher (Kraid dead 0.100% against 0.033%), and a step of that line took half the tries (4.6 to 4.9 against 10.4 to 11.6). One game on each side: it doesn't tell which change did it, nor rule out luck. The save with both came by goals: of its line's 1,624 steps 1,145 were goal tries, since 9,000M 495 of 498.
+
+**Correction (the same evening):** the night's run was a slow one to compare with. The Python games of Dec 25, also from power-on and told nothing (W1, W2; no goals), had Kraid dead at 2,027M and 1,900M, Ridley at 2,311M and 5,247M, both in one save at 9,861M (W1). So in frames this run is level with them, not ahead; new are one frozen program with goals, and its speed.
+
+## Who gets through a door that takes missiles: those who came in with enough, or whose line had opened it (Dec 27; seven stored games, 22 such ways, 17 from one game; reckoned)
+Tries are noted by what the start held, so the first one through "held none": 17 of 22 look short of missiles that way, 5 of 22 by what she came into the room with. Noting by what she came in with mends that only for a while: lines go through, come back and come in again without any. At red doors, in stays begun after the first arrival:
+| her line in that room | never behind the door | behind it before |
+|---|---|---|
+| never had enough | 1 try in 176,236 | too few |
+| came in with enough | 1 in 174 | 1 in 17 |
+| none now, enough in an earlier stay | 1 in 62 (3 stays) | 1 in 16 |
+
+So "holds none" is two sorts of people: the door stands open for her, or it doesn't. And noting and asking must change together: in the night's file 31% and 97% of the saves with under 5 missiles have a line that had been behind two of the red doors; told the honest price they'd be sent to fetch missiles for a door that is open. Not built. Items aren't spent, so nothing changes for them.
+
+## A price by what she holds, from what each dream needed: no, as worded (Dec 27; reckoned on nine stored files of four games)
+The idea: tries dreamt / arrivals whose own least set she holds, a curve by amount in place of "takes it or not". Held against the first arrival by play at 74 ways (all but two from one game), from the dreams known before it: within 3-fold at 25, too dear at 44; today's one price for all: 43, too dear at 17. A perfect price would come to about 2 in 3. On the hard doors (red doors, statues, Tourian's first) the curve was nearer, but still 2 to 4 times too cheap.
+- **53 of 74 first arrivers held less than any dream had taken.**
+- **What she holds when her try begins isn't what opened the way.** At 14 ways every dream took missiles; in 10 of them the first one in held none at her try's start, but 9 of the 14 had come INTO THE ROOM with enough: an earlier try had shot the door. By missiles on coming in the first arriver ranks above 72% of the tries there (50 +- 6 is chance), by missiles at the start 51%. The tries of play in roads.rs are noted by the start too, so they should have the same fault: next to be measured.
+- Items tell who gets in (81%, 11 ways), energy doesn't (45 +- 6).
+
+## Two numbers for a run: choosing and hands (Josh's idea, Dec 27; seed 2603, one run, mended on the way)
+For the first save at a milestone, take the saves it goes back to. **Choosing**: the share of all tries begun from them. **Hands**: how many tries each of its steps got.
+| first save | frames | choosing | tries a step |
+|---|---|---|---|
+| Kraid's lair | 3,711M | 0.093% | 11.6 |
+| Ridley dead | 7,202M | 0.063% | 10.9 |
+| Kraid dead | 12,523M | 0.033% | 10.4 |
+| both dead in one save | 24,700M | 0.147% | 47.6 |
+| Tourian | 29,873M | 0.017% | 8.8 |
+| Tourian's first door | 52,619M | 0.010% | 8.7 |
+Nearly all is lost in choosing. It is a lower bound (others would have got there too) and falls with a run's length: compare the same milestone only. Only for "both dead" did a few steps eat much: 8 of 1,378 took half.
+
+## Can the judgement of what counts (items, supplies) go? Mostly no (Dec 27; first looks, seed 1, no marked test)
+The hope: dreams alone say what helps, and counts.rs and supplies.rs (some 500 lines, 18 typed numbers) go. What the list really gives is telling what is HERS from what is the PLACE's, and that can't be counted without a typed number: bytes in which two saves differ, both having carried them through a door, are about 1,000 at 204M and 600M frames; through three doors 283 and 383, but then missiles drop out at 204M. The game keeps old rooms' walls in memory.
+- **Lending another save's bytes** (whole or a random half) came to the true room behind three red doors in 10, 2 and 5 of 12 dreams, today's rule in 12, 12, 12; six dreams went to false rooms; it mostly named the door's hits, not missiles.
+- **Lending everything today's tally lists, proven or not** (151 things for 40): as good at 600M (12, 12, 12; 49 ways against 50), worse at 7M (10 of 40 dreams took a byte that isn't hers, today none).
+- So the proof of supplies stays for now. Perhaps it can go for lending once what isn't lent is left as it was (setting it to 1 breaks bytes she needs to walk): to be looked at again with the one dream, which lends everything. For who stays at a spot the simplest replacement would be one more save a spot, drawn by dice; not tried.
+
 ## Code review (Dec 27, 13:20; landing 9899a993, from 752406df)
 Nothing found that loses saves, spoils the file, hangs or crashes a run (by reading). Three faults send goal turns to the wrong place, each shown with a small test in made-up worlds, none measured in the game yet:
 1. **Who already has a thing makes it look dear for who still needs it:** the price of winning it counts every try begun in that room, also by those who can't win it again (1 becomes 2,001 after 10,000 such tries). Being mended (who-can-win).
@@ -15012,6 +15074,34 @@ Smaller: the table of holdings only grows (its length goes into the log); with n
 3. **The clean run needs its marks first:** frozen program, unused seed, limits, stop rules, how the two new metrics are counted.
 4. **Three rules about who goes are gone, but the code grew:** 956 lines without tests at 1df32258, 1,134 at 42dc02a8.
 5. **Told too firmly:** a price "off by 200" (one arrival after 3,700 tries fits a true price from 1,000 to 146,000); "a double winner every 12 minutes" (none came); "the one dream can take over" (it never played alone, and named a third more false healths).
+
+## Code review (Dec 28, 13:20; bf2422f6 to 5fc2e843, and branch nobody-sleeps d898b527; by reading)
+No new fault that loses saves, spoils the file, hangs or crashes a run. Patches to what counts are frozen, so these are noted, not mended:
+1. A dead save that START leads out of the game over counts as having come to something and gets all her turns back; a quarter of the side game's saves in Tourian stand on the password screen.
+2. "Needed and gone" says nothing when a supply goes from proven to doubtful to gone, or when a boss's name falls.
+3. On nobody-sleeps an unproven supply that wraps high for one step can let a dying save push out better ones.
+4. Its test of a run begun from another's saves fails 7 times in 15, likely because the list of items comes and goes; not proven.
+Could go with the very same play, some 120 lines with their tests: reading file formats 22 to 24, the bosses kept in the file, two helpers that repeat others.
+
+## Audit (Dec 28, 13:00): the foundation
+1. **Asking by changing memory was built before** ("Ask a wall what it needs, by changing memory", Dec 23): no list, halving, no save needed that had got through; 5 of 5 bomb walls. Join it with today's experiment (two saves at one spot, copy what differs, cut by the moment it changed, checks both ways: what lets her through found 6 of 6 at one red door, no false yes in 516 questions, but the right moment only 3 of 6). Acting.
+2. **Some saves beside an open door never come through because of their learned buttons,** not their memory: Down 94 to 97%, Right 0.0%, the door is on the right. With another save's habits 613 of 1,600 tries come through, with their own 0 of 800. Always ask first: same save, other habits? Acting.
+3. **It is a fifth way of asking what matters until the others go:** supplies.rs, half of counts.rs and listening.rs, the names in dreams.rs, `took`: some 700 of 7,468 lines. A table of what goes, what takes its job and which test allows it comes before the next experiment. Acting.
+4. **Password screens lie mixed with real rooms**, so an end may be false. To look at before sending anybody.
+5. **Agreed and still not so in the code:** items, supplies and bosses as kinds, "items freeze the game", buttons by name, what only ALL dreams took, opinions that delete saves; 16 points with file and line.
+The watching test failed: offered every byte, stored tries choose her position (40 of 42 steps). Watching finds what goes together; only changing finds the reason.
+
+## Audit (Dec 28, 18:50)
+- The main line (items, supplies, bosses, freezes) has deleted 0 of its ~700 lines; tools and exams took 64 of 133 core-hours since 14:00. **Acting:** plain deletions are played like the 48 games, without waiting for a tool that replaces them.
+- The simple form of the wall tool names where she stands, not what she has (wrong at 3 practice walls). **Acting:** no second exam before those come right.
+- 11 of the 24 middle games had no goal tries: files of format 24 or older lose their unseen rooms when read. **Acting:** the stuck-saves rule is played again with goals; a test with 0 goal tries counts as void.
+- Corrected: every try as start + dice is 7.8 v 8.4 bytes a try, not a quarter of the size (that was reckoned).
+- No long game was running: right by day. **Acting:** fresh games overnight, goals on.
+
+## Audit (Dec 28, 06:55)
+1. **Her whole equipment was off the list of what counts** for 1.3 billion frames (529 rises, 59 falls: 89.97%, limit 90%). All 61 falls were ice beam given for wave beam. Mended: an exchange is neither a gain nor a loss.
+2. **She can refill behind the doors:** a frozen Metroid pays 30 missiles. A side game (started from the front of the big one, on a branch) then broke all five barriers.
+3. **Two runs that compared nothing:** no try went for a goal in either.
 
 ## Audit (Dec 27, 06:47)
 Fresh eyes over the second half of the night (145b5218 to 1df32258, seven swaps in one run).
