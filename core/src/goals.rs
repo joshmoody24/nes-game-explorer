@@ -389,8 +389,10 @@ fn alike<'a>(world: &'a World, asks: &Asks) -> Alike<'a> {
 
 /// Who goes toward an end. Who lacks more items than another who has a way stays, and who lacks any goes on only from next door.
 fn who_goes(world: &World, end: Point, dreamt: Dreamt, asks: Asks, ways: &mut Ways) -> Toward {
-    let search = Search { world, doors: through(&doors(world, end, &dreamt)), asks: &asks, amounts: &dreamt.amounts() };
+    let doors = doors(world, end, &dreamt);
+    let search = Search { world, doors: through(&doors), asks: &asks, amounts: &dreamt.amounts() };
     let mut toward = Toward::new(end, asks.clone(), dreamt.from);
+    toward.common = doors.iter().filter_map(|door| door.price).min().unwrap_or(0);
     // What is fought for doesn't last like an item: that some have won it keeps nobody home.
     let items = |means: &Means| means.lacks.iter().filter(|thing| !asks.is_fought_for(thing)).copied().collect::<BTreeSet<_>>();
     let mut kinds: Vec<_> = alike(world, &asks).into_iter().collect();

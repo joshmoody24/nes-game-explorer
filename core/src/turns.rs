@@ -1,7 +1,6 @@
-//! Who of those who go toward an end has the next turn. All who have the same to go with are one team, however many rooms it stands in. The same draw says which
-//! team it is, and from which room she goes: half of the turns are the nearest's, for they are soonest there, and half anybody's, for a price is but a guess. Only
-//! who is nearer counts, never by how much: what is still to come once somebody has got there costs all of them the same. That turns were in vain is seen when who
-//! goes is found anew (choice.rs), by the prices.
+//! Who of those who go toward an end has the next turn. All who have the same to go with are one team, however many rooms it stands in. Whoever is twice as near
+//! goes twice as often: first the team, by its nearest, then the room she goes from. But half of a team's turns are its nearest's, or many rooms a little further
+//! away would drown them. That turns were in vain is seen when who goes is found anew (choice.rs), by the prices.
 #![forbid(unsafe_code)]
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -22,6 +21,8 @@ pub struct Toward {
     pub asks: Asks,
     /// The rooms that dreams came to it from
     pub doors: BTreeSet<Point>,
+    /// What costs all of them the same, whoever it is: what is still to come once somebody stands next door. It says nothing of who is nearer
+    pub common: u64,
     /// How many more know no way
     pub lost: usize,
     teams: BTreeMap<Means, Team>,
@@ -41,14 +42,6 @@ type Stand = (u64, bool, Point);
 
 /// Some gone since
 type Spots = BTreeMap<Place, Vec<Id>>;
-
-/// None: nobody is there.
-fn nearest_or_any(prices: &[u64], dice: &mut Dice) -> Option<usize> {
-    let least = prices.iter().min()?;
-    let nearest: Vec<usize> = (0..prices.len()).filter(|&at| prices[at] == *least).collect();
-    let one_of = |many: usize, dice: &mut Dice| dice.below(many as u64) as usize;
-    Some(if dice.chance(0.5) { nearest[one_of(nearest.len(), dice)] } else { one_of(prices.len(), dice) })
-}
 
 /// Any spot, and on it more often who was rarely tried. None: all are gone.
 fn any_of(spots: &mut Spots, archive: &Archive, dice: &mut Dice) -> Option<Id> {
@@ -118,15 +111,20 @@ impl Toward {
 
     /// None: all are gone.
     pub fn pick(&mut self, archive: &Archive, dice: &mut Dice) -> Option<(Id, Aim)> {
+        let twice_as_near_twice_as_often = |prices: &[u64], dice: &mut Dice| {
+            let turns: Vec<u64> = cumulative(prices.iter().map(|price| ((1 << 40) / price.saturating_sub(self.common).max(1)).max(1)).collect()).collect();
+            dice.drawn(&turns)
+        };
         loop {
             let (nearest, mut teams): (Vec<u64>, Vec<_>) = self.teams.iter_mut().filter_map(|(means, team)| Some((team.rooms.first_key_value()?.0.0, (means, &mut team.rooms)))).unzip();
-            let (means, rooms) = &mut teams[nearest_or_any(&nearest, dice)?];
+            let least = *nearest.iter().min()?;
+            let (means, rooms) = &mut teams[twice_as_near_twice_as_often(&nearest, dice)];
             let prices: Vec<u64> = rooms.keys().map(|(tries, ..)| *tries).collect();
-            let (&stand, spots) = rooms.iter_mut().nth(nearest_or_any(&prices, dice)?)?;
+            let from = if dice.chance(0.5) { 0 } else { twice_as_near_twice_as_often(&prices, dice) };
+            let (&stand, spots) = rooms.iter_mut().nth(from)?;
             if let Some(id) = any_of(spots, archive, dice) {
                 let (price, fetches, _) = stand;
-                let beyond = price - nearest.iter().min()?;
-                return Some((id, Aim { end: self.end, lacks: means.lacks.iter().copied().collect(), fetches, price, beyond }));
+                return Some((id, Aim { end: self.end, lacks: means.lacks.iter().copied().collect(), fetches, price, beyond: price - least }));
             }
             rooms.remove(&stand);
         }
@@ -207,29 +205,22 @@ mod tests {
     }
 
     #[test]
-    fn of_a_teams_turns_half_are_the_nearest_ones_and_half_anybodys_whatever_is_to_come_after() {
-        for after in [0, 1_000_000] {
+    fn half_of_a_teams_turns_are_its_nearest_ones_and_who_is_twice_as_near_has_twice_as_many_of_the_others() {
+        for common in [0, 1_000_000] {
             let saves = four();
-            let mut toward = toward(saves.iter().zip([5000, 9000, 9001, 20_000]).map(|(save, tries)| (save, 0, save.0 as i64, tries + after)));
+            let mut toward = toward(saves.iter().zip([100, 200, 200, 400]).map(|(save, tries)| (save, 0, save.0 as i64, tries + common)));
+            toward.common = common;
             let parts = parts(&mut toward, &archive(&saves), 4000);
-            assert!(is_near(parts[&1], 5.0 / 8.0) && [2, 3, 4].iter().all(|id| is_near(parts[id], 1.0 / 8.0)), "{parts:?}");
+            assert!((1..=4).zip([13.0, 2.0, 2.0, 1.0]).all(|(id, part)| is_near(parts[&id], part / 18.0)), "{parts:?}");
         }
     }
 
     #[test]
-    fn a_team_in_many_rooms_takes_no_turns_from_who_goes_alone() {
+    fn a_team_in_many_rooms_takes_no_turns_from_who_goes_alone_as_near() {
         let saves: Vec<(u64, Save)> = (1..100).map(|cell| (cell as u64, save(cell, [0, 0]))).collect();
-        let mut toward = toward(saves.iter().map(|save| (save, u8::from(save.0 == 99), save.0 as i64, 100 + save.0)));
-        let parts = parts(&mut toward, &archive(&saves), 4000);
-        assert!(is_near(parts[&1], 3.0 / 4.0 * 1.0 / 2.0) && is_near(parts[&99], 1.0 / 4.0), "{} {}", parts[&1], parts[&99]);
-    }
-
-    #[test]
-    fn who_are_as_near_as_the_nearest_share_her_turns() {
-        let saves = four();
-        let mut toward = toward(saves.iter().zip([(0, 5), (1, 5), (1, 5), (2, 6)]).map(|(save, (team, tries))| (save, team, save.0 as i64, tries)));
-        let parts = parts(&mut toward, &archive(&saves), 4000);
-        assert!(is_near(parts[&1], 5.0 / 12.0) && is_near(parts[&2], 5.0 / 24.0) && is_near(parts[&3], 5.0 / 24.0) && is_near(parts[&4], 1.0 / 6.0), "{parts:?}");
+        let mut toward = toward(saves.iter().map(|save| (save, u8::from(save.0 == 99), save.0 as i64, 100)));
+        let part = parts(&mut toward, &archive(&saves), 4000)[&99];
+        assert!(is_near(part, 0.5), "{part}");
     }
 
     #[test]
