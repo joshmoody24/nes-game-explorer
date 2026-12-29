@@ -13,16 +13,15 @@ use crate::dreams::Dream;
 use crate::goals::Aim;
 use crate::lines::{Id, Leg, Lines};
 use crate::place::{Place, Point};
-use crate::play::Way;
 
 /// Raised when an Entry changes.
-const FORMAT: u64 = 4;
+const FORMAT: u64 = 5;
 const LEVEL: i32 = 9; // of zstd
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Entry {
     /// came: as in world.rs's Tried. presses: those that led to its saves
-    Tried { start: Id, way: Way, aim: Option<Aim>, frames: u64, came: Vec<Point>, presses: Vec<u8>, saves: Vec<Made> },
+    Tried { start: Id, aim: Option<Aim>, frames: u64, came: Vec<Point>, presses: Vec<u8>, saves: Vec<Made> },
     Dreamt(Vec<Dream>),
 }
 
@@ -319,7 +318,7 @@ mod tests {
         let found = numbers.map(|number| Found { number, marks: vec![(1, 2, 2)], wins: 7, tries: 8 }).to_vec();
         let dream = Dream { room: [-1, 2], ends: vec![End { room: [0, 0], took: Vec::new(), at: 2 }], found, again: Vec::new(), tries: Some(16), frames: 9, seed: -5 };
         let place = Place::Scroll { room: [1, 2], cell: [3, 4], health: Some((numbers[1], 5)) };
-        let entries = [Entry::Dreamt(vec![dream]), Entry::Tried { start: Id(0), way: Way::Habits, aim: None, frames: 7, came: vec![[1, 2]], presses: vec![255], saves: vec![Made { id: Id(1), place, steps: 1 }] }];
+        let entries = [Entry::Dreamt(vec![dream]), Entry::Tried { start: Id(0), aim: None, frames: 7, came: vec![[1, 2]], presses: vec![255], saves: vec![Made { id: Id(1), place, steps: 1 }] }];
         let mut diary = Diary::open(&run, 0).unwrap();
         entries.iter().for_each(|entry| diary.note(entry.clone()).unwrap());
         diary.end_block(16).unwrap();

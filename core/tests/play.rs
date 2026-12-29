@@ -27,7 +27,7 @@ fn a_run_that_is_there_refuses_what_it_was_not_begun_with() {
         starts::write(&folder.path().join(name), None, &[Start { name: name.into(), state: console.now().unwrap(), position: None, held: Vec::new(), length: 0 }]).unwrap();
     }
 
-    let same = "--from one --odd-tries --saves 500";
+    let same = "--from one --goals --saves 500";
     assert_eq!(play(folder.path(), "full", same), None);
     assert_eq!(play(folder.path(), "plain", ""), None);
     let was = Stored::read(&folder.path().join("full")).unwrap();
@@ -38,7 +38,7 @@ fn a_run_that_is_there_refuses_what_it_was_not_begun_with() {
     assert!(is.began == was.began && is.world == was.world);
     for (run, options, wrong) in [
         ("full", "--from other", "this --from,"), ("full", "--saves 499", "not told to keep 499"),
-        ("plain", "--from one", "this --from,"), ("plain", "--odd-tries", "this --odd-tries,"), ("plain", "--saves 500", "not told to keep 500"),
+        ("plain", "--from one", "this --from,"), ("plain", "--goals", "this --goals,"), ("plain", "--saves 500", "not told to keep 500"),
     ] {
         let before = std::fs::read(folder.path().join(run)).unwrap();
         let said = play(folder.path(), run, options).unwrap_or_else(|| panic!("{run} went on with {options}"));

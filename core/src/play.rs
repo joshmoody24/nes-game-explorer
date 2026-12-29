@@ -2,10 +2,10 @@
 #![forbid(unsafe_code)]
 use anyhow::Result;
 use rustc_hash::FxHashMap;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
 use crate::console::{Console, START, TURBO};
-use crate::dice::{habit_odds, nudged, Dice};
+use crate::dice::Dice;
 use crate::counts::{Held, Hoard, Kind};
 use crate::dreams::Boss;
 use crate::keep::Visit;
@@ -24,7 +24,6 @@ const ITEM: u8 = 2;
 pub struct Rules {
     /// The buttons of every press a step can make; random play picks from all but the last, START
     pub presses: Vec<u16>,
-    pub odd_tries: bool,
     pub repeat_probability: f64,
     pub repeat_spread: f64,
     pub long_try_share: f64,
@@ -34,16 +33,29 @@ pub struct Rules {
 }
 
 impl Rules {
-    /// Presses for a try at even odds, each button held as briefly as a try ever holds them: saves rarely press what their line never needed.
+    /// Presses for a try at even odds, each button held as briefly as a try ever holds them.
     pub fn even_odds(&self, dice: &mut Dice, steps: usize) -> Vec<u8> {
-        let buttons = self.presses.iter().filter(|&press| press & TURBO == 0 && *press != START).count() as u64;
-        let mut presses = vec![dice.below(buttons) as u8];
-        while presses.len() < steps {
-            let last = presses[presses.len() - 1];
-            presses.push(if dice.chance(self.repeat_probability - self.repeat_spread) { last } else { dice.below(buttons) as u8 });
-        }
-        presses
+        let buttons = self.presses.iter().filter(|&press| press & TURBO == 0 && *press != START).count();
+        drawn(dice, steps, buttons, self.repeat_probability - self.repeat_spread)
     }
+
+    /// The presses of a try. Half of all tries hold one button to the end: that wins fights, and changing them opens doors.
+    fn of_a_try(&self, dice: &mut Dice) -> Vec<u8> {
+        let steps = STEPS_PER_TRY * if dice.chance(self.long_try_share) { self.long_try_factor } else { 1 };
+        let stay = if dice.chance(0.5) { 1.0 } else { self.repeat_probability - dice.share() * self.repeat_spread };
+        drawn(dice, steps, self.presses.len() - 1, stay)
+    }
+}
+
+/// A button for each step, each of buttons as likely; stay: the odds that the last one is held on.
+fn drawn(dice: &mut Dice, steps: usize, buttons: usize, stay: f64) -> Vec<u8> {
+    let mut press = dice.below(buttons as u64) as u8;
+    (0..steps).map(|step| {
+        if step > 0 && !dice.chance(stay) {
+            press = dice.below(buttons as u64) as u8;
+        }
+        press
+    }).collect()
 }
 
 pub struct Start {
@@ -51,8 +63,6 @@ pub struct Start {
     pub position: Point,
     /// archive.rs's Save::before
     pub before: Option<Point>,
-    /// The buttons' odds of its line, by dice.rs's table; None: even
-    pub style: Option<Vec<i16>>,
     pub length: u64,
     pub state: Vec<u8>,
 }
@@ -107,8 +117,6 @@ impl<S> Find<S> {
 pub struct Segment {
     pub finds: Vec<(Place, Vec<Find>)>,
     pub frames: u64,
-    pub style: Vec<i16>,
-    pub way: Way,
     /// Bytes that rose while the game froze for a pickup, and to what
     pub acquired: Vec<(u32, u8)>,
     /// Item bytes that changed without one
@@ -120,43 +128,6 @@ pub struct Segment {
     /// She came to another spot, or a boss's health there to another level
     pub moved: bool,
     pub presses: Vec<u8>,
-}
-
-/// A button at each step.
-struct Presses {
-    way: Way,
-    stay: f64,
-    /// Running sums of the buttons' weights
-    odds: Vec<u64>,
-    button: usize,
-}
-
-/// How a try draws its buttons.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub enum Way {
-    Habits,
-    EvenOdds,
-    OneButtonHeld,
-}
-
-impl Presses {
-    /// How many steps the try takes, and its presses: by its line's odds, but of a run with odd tries half by the other ways.
-    fn drawn(rules: &Rules, style: &[i16], dice: &mut Dice) -> (usize, Self) {
-        let stay = rules.repeat_probability - dice.share() * rules.repeat_spread;
-        let steps = STEPS_PER_TRY * if dice.chance(rules.long_try_share) { rules.long_try_factor } else { 1 };
-        let way = if rules.odd_tries { [Way::Habits, Way::Habits, Way::EvenOdds, Way::OneButtonHeld][dice.below(4) as usize] } else { Way::Habits };
-        let odds = if way == Way::Habits { habit_odds(style) } else { (1..=style.len() as u64).collect() };
-        let stay = if way == Way::OneButtonHeld { 1.0 } else { stay };
-        let button = dice.drawn(&odds);
-        (steps, Presses { way, stay, odds, button })
-    }
-
-    fn next(&mut self, dice: &mut Dice) -> usize {
-        if !dice.chance(self.stay) {
-            self.button = dice.drawn(&self.odds);
-        }
-        self.button
-    }
 }
 
 /// The finds of one try, by place in the order they were first kept.
@@ -218,9 +189,8 @@ pub fn explore(console: &mut Console, rules: &Rules, experience: &mut Experience
     let mut rooms = Rooms { now: start.place.room(), before: start.before };
     let (at_start, mut won) = (held.clone(), vec![0; held.len()]);
     let mut refills = Refills { trusted: held.clone(), probe_frames: 0 };
-    let buttons = rules.presses.len() - 1;
-    let style = nudged(start.style.as_deref(), buttons, dice);
-    let (steps, mut pressing) = Presses::drawn(rules, &style, dice);
+    let mut presses = rules.of_a_try(dice);
+    let steps = presses.len();
     let mut camera = Camera::new(whereabouts, console, start_state, start.position);
     // start.place may tell of another boss of the room
     let (first, mut moved) = (whereabouts.place(camera.position, camera.scroll, news.memory(), &bosses), false);
@@ -228,12 +198,10 @@ pub fn explore(console: &mut Console, rules: &Rules, experience: &mut Experience
     let (mut idle_steps, mut probe_frames) = (0, 0);
     let mut judged: Option<(Place, Held)> = None; // the last visit held against the others
     let mut at = start.place; // the place last stood at
-    let mut presses = Vec::with_capacity(steps);
     let mut state = Vec::new();
-    for step in 0..steps {
-        let mut press = pressing.next(dice);
+    for (step, press) in presses.iter_mut().enumerate() {
         if pickups.starts(patience, idle_steps, step as i64) {
-            press = buttons;
+            *press = (rules.presses.len() - 1) as u8;
             idle_steps = 0;
             let (leads_on, frames) = start_leads_on(console, patience, &state)?;
             probe_frames += frames;
@@ -241,8 +209,7 @@ pub fn explore(console: &mut Console, rules: &Rules, experience: &mut Experience
                 camera.lose();
             }
         }
-        console.hold(rules.presses[press], FRAMES_PER_STEP);
-        presses.push(press as u8);
+        console.hold(rules.presses[usize::from(*press)], FRAMES_PER_STEP);
         console.save(&mut state)?;
         news.step(&state);
         idle_steps = if news.same() { idle_steps + 1 } else { 0 };
@@ -291,8 +258,6 @@ pub fn explore(console: &mut Console, rules: &Rules, experience: &mut Experience
     Ok(Segment {
         finds: finds.of,
         frames: steps as u64 * u64::from(FRAMES_PER_STEP) + pickups.probe_frames + items.probe_frames + refills.probe_frames + probe_frames + frames,
-        style,
-        way: pressing.way,
         acquired: pickups.acquired,
         in_play: items.in_play.into_iter().collect(),
         came,

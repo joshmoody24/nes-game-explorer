@@ -391,7 +391,7 @@ mod tests {
 
     fn find(world: &mut World, length: u64, parent: Id, place: Place, [before, now]: [Vec<u8>; 2]) {
         let save = Save {
-            place, visit: Visit { held: world.archive.hoard.held(&now), length }, parent, position: [0, 0], look: 0, style: Vec::new(), at: 0, tries: 0, stayed: 0, found: 0, ground: Id(0),
+            place, visit: Visit { held: world.archive.hoard.held(&now), length }, parent, position: [0, 0], look: 0, at: 0, tries: 0, stayed: 0, found: 0, ground: Id(0),
             before: None, came_in: None, state: Packed::default(),
         };
         world.found(&save.clone(), Vec::new(), save, &Memories { before, now });
@@ -416,7 +416,7 @@ mod tests {
         let mut world = World::new(vec![0; 4], &[], 1000);
         world.archive.rehoard(Hoard(vec![Entry { byte: 1, mask: 255, kind: Kind::Proven }, Entry { byte: 2, mask: 1, kind: Kind::Item }]), Vec::new());
         let save = |parent, place, held| Save {
-            place, visit: Visit { held, length: 1 }, parent: Id(parent), position: [0, 0], look: 0, style: Vec::new(), at: 0, tries: 0, stayed: 0, found: 0, ground: Id(0),
+            place, visit: Visit { held, length: 1 }, parent: Id(parent), position: [0, 0], look: 0, at: 0, tries: 0, stayed: 0, found: 0, ground: Id(0),
             before: None, came_in: None, state: Packed::default(),
         };
         let next_door = |cell| Place::Scroll { room: [1, 0], cell: [cell, 0], health: None };

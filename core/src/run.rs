@@ -153,7 +153,7 @@ pub fn begin(path: &Path, settings: &str, game: &Game, starts: Option<&Path>) ->
             state: packer.pack(&start.state)?,
         };
         let place = rules.whereabouts.place(position, scroll, &memory, &world.bosses);
-        world.begin(start.presses(&rules.presses)?, Save::new(Id(0), place, find, vec![0; rules.presses.len() - 1]), &memory);
+        world.begin(start.presses(&rules.presses)?, Save::new(Id(0), place, find), &memory);
         begun += 1;
     }
     world.forget_the_dead();
@@ -249,7 +249,7 @@ impl Round {
         let save = run.world.save(id)?.clone();
         drop(run);
         let state = player.packer.unpack(&save.state)?;
-        let start = Start { place: save.place, position: save.position, before: save.before, style: Some(save.style.clone()), length: save.visit.length, state };
+        let start = Start { place: save.place, position: save.position, before: save.before, length: save.visit.length, state };
         Ok(Some((Chosen { id, save, aim }, start)))
     }
 
@@ -264,7 +264,7 @@ impl Round {
 
     /// Whether the archive wants a save is asked before the work of packing, and again when nobody else can add.
     fn take(&self, player: &mut Player, Chosen { id, save: from, aim }: Chosen, start: &Start, segment: Segment) -> Result<()> {
-        let Segment { finds, frames, style, way, acquired, in_play, came, won, moved, presses } = segment;
+        let Segment { finds, frames, acquired, in_play, came, won, moved, presses } = segment;
         let mut wanted: Vec<(Place, Find<Vec<u8>>)> = {
             let archive = &self.run.read().expect("a thread died").world.archive;
             let finds = finds.into_iter().flat_map(|(place, finds)| finds.into_iter().map(move |find| (place, find)));
@@ -276,7 +276,7 @@ impl Round {
         let mut memories = Memories { before: if wanted.is_empty() { Vec::new() } else { player.console.whole_memory(&start.state) }, now: Vec::new() };
         let packed = wanted.into_iter().map(|(place, find)| {
             let now = player.console.whole_memory(&find.state);
-            Ok((Save::new(id, place, find.with(|state| player.packer.pack(&state))?, style.clone()), now))
+            Ok((Save::new(id, place, find.with(|state| player.packer.pack(&state))?), now))
         }).collect::<Result<Vec<_>>>()?;
         let mut run = self.run.write().expect("a thread died");
         // Before its saves: one that replaces the start takes over the start's tries, this one among them.
@@ -294,7 +294,7 @@ impl Round {
             }
         }
         let steps = saves.iter().map(|save| save.steps).max().unwrap_or(0);
-        run.diary.note(Entry::Tried { start: id, way, aim, frames, came, presses: presses[..steps].to_vec(), saves })?;
+        run.diary.note(Entry::Tried { start: id, aim, frames, came, presses: presses[..steps].to_vec(), saves })?;
         if run.said.elapsed() > Duration::from_secs(60) {
             run.said = Instant::now();
             println!("{}", run.line());
@@ -505,7 +505,7 @@ mod tests {
         for (k, tries_that_stayed) in (0..).zip([0, 0, 999, 999, 999, 999]) {
             let place = Place::Scroll { room: [0, 0], cell: [k, 0], health: None };
             let find = Find { held: Vec::new(), length: 1, position: [k, 0], before: None, look: 0, state: Packed::default() };
-            world.begin(Vec::new(), Save::new(Id(0), place, find, Vec::new()), &[0; 4]);
+            world.begin(Vec::new(), Save::new(Id(0), place, find), &[0; 4]);
             (0..tries_that_stayed).for_each(|_| world.archive.tried(Id(k as u64 + 1), None, 0, true));
             let door = Entrance { by: Id(k as u64 + 1), position: [10 + k, 0], state: Packed::default() };
             world.archive.all_mut().last().unwrap().1.came_in = Some(door);

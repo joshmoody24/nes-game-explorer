@@ -50,28 +50,6 @@ impl Dice {
             things.swap(last, self.below(last as u64 + 1) as usize);
         }
     }
-
-    /// A bell curve around 0 in whole numbers (spread 4): the ones among 64 even bits, less 32.
-    pub fn nudge(&mut self) -> i32 {
-        self.throw().count_ones() as i32 - 32
-    }
-}
-
-/// A line's habits, each button nudged, the best again at 0. None: every button alike.
-pub fn nudged(line: Option<&[i16]>, buttons: usize, dice: &mut Dice) -> Vec<i16> {
-    let nudged: Vec<i32> = (0..buttons).map(|k| line.map_or(0, |line| i32::from(line[k])) + dice.nudge()).collect();
-    let best = nudged.iter().max().copied().unwrap_or(0);
-    nudged.iter().map(|habit| (habit - best).max(i32::from(i16::MIN)) as i16).collect()
-}
-
-/// The running sums of the buttons' weights by a line's habits: each step below the best is e^-0.075 of the weight.
-pub fn habit_odds(habits: &[i16]) -> Vec<u64> {
-    let mut weights = vec![1u64 << 32];
-    while let Some(less) = weights.last().map(|weight| (weight * 60801) >> 16).filter(|&less| less > 0) {
-        weights.push(less);
-    }
-    let weight = |habit: &i16| weights.get(usize::from(habit.unsigned_abs())).copied().unwrap_or(0);
-    habits.iter().map(weight).scan(0, |sum, weight| { *sum += weight; Some(*sum) }).collect()
 }
 
 #[cfg(test)]
@@ -100,14 +78,5 @@ mod tests {
         let mut things = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
         dice.shuffle(&mut things);
         assert_eq!(things, [7, 0, 9, 2, 3, 5, 4, 8, 1, 6]);
-        assert_eq!([0; 12].map(|_| dice.nudge()), [1, -5, 7, 0, 0, -3, 4, 2, 1, 0, -3, 0]);
-        assert_eq!(dice.throw(), 12486129086787143992);
-    }
-
-    #[test]
-    fn a_lines_habits_as_ever() {
-        let line = [0, -3, -40, -300, 0, -7];
-        assert_eq!(nudged(Some(&line), 6, &mut Dice::new(&[3])), [0, -4, -51, -301, -3, -5]);
-        assert_eq!(habit_odds(&line), [4294967296, 7724636517, 7938527025, 7938527025, 12233494321, 14774323113]);
     }
 }

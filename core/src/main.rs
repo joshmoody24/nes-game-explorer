@@ -198,9 +198,6 @@ struct Beginning {
     /// A new run only: begin from these saves (starts.rs), not from power-on
     #[arg(long)]
     from: Option<PathBuf>,
-    /// A new run only: a quarter of its tries hold one button, a quarter draw every button at even odds
-    #[arg(long)]
-    odd_tries: bool,
     /// A new run only: lend things, and go where they do something new (goals.rs)
     #[arg(long)]
     goals: bool,
@@ -210,11 +207,10 @@ impl Beginning {
     fn fits(&self, run: &Path) -> Result<()> {
         let began = file::Stored::read(run)?.began;
         let has = Settings::of(&began)?;
-        let Beginning { from, odd_tries, goals } = self; // each, so that an option added is asked about too
+        let Beginning { from, goals } = self; // each, so that an option added is asked about too
         let from = from.as_deref().map(run::digest).transpose()?;
         for (other, option) in [
             (from.is_some() && from != began.from, "--from"),
-            (*odd_tries && !has.rules.odd_tries, "--odd-tries"),
             (*goals && !has.goals, "--goals"),
         ] {
             ensure!(!other, "{} wasn't begun with this {option}, and a run keeps what it was begun with", run.display());
@@ -238,11 +234,11 @@ fn main() -> Result<()> {
             if run.exists() {
                 beginning.fits(&run)?;
             }
-            let Beginning { from, odd_tries, goals } = beginning;
+            let Beginning { from, goals } = beginning;
             let moments = known.moments(from.as_deref())?;
             let made = known.made(&moments)?;
             if !run.exists() {
-                let begun = run::begin(&run, &game::settings(find_player(&made, &moments)?, odd_tries, goals, saves.unwrap_or(SAVES)).to_string(), &made, from.as_deref())?;
+                let begun = run::begin(&run, &game::settings(find_player(&made, &moments)?, goals, saves.unwrap_or(SAVES)).to_string(), &made, from.as_deref())?;
                 if from.is_some() {
                     println!("{begun} saves to begin from; those that another at their place makes unnecessary don't stay, by what their file says is worth holding");
                 }

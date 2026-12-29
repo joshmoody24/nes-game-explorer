@@ -46,13 +46,12 @@ pub fn way_in(console: &mut Console) -> Result<(Vec<u8>, Vec<Press>)> {
 }
 
 /// What a new run goes by all its life (run::Settings), as its file keeps it.
-pub fn settings(player: Player, odd_tries: bool, goals: bool, saves: usize) -> Value {
+pub fn settings(player: Player, goals: bool, saves: usize) -> Value {
     json!({
         "budget": saves,
         "goals": goals,
         "rules": {
             "presses": random_presses(),
-            "odd_tries": odd_tries,
             "repeat_probability": 0.99, // FINDINGS "Long holds" (Metroid's shafts and long jumps)
             "repeat_spread": 0.09,
             "long_try_share": 0.1, // a pause (an item's jingle, a door) can outlast a normal try
