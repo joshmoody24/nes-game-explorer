@@ -138,11 +138,6 @@ impl Archive {
         self.spots.get(place).into_iter().flat_map(|spot| &spot.live).map(|id| (*id, &*self.saves[id]))
     }
 
-    /// How many live saves share a place.
-    pub fn crowd(&self, place: &Place) -> usize {
-        self.spots.get(place).map_or(0, |spot| spot.live.len())
-    }
-
     /// Of each place who is oftenest ahead of another there, number by number: in what stays, then in the amounts that matter, for those are found again; of
     /// equals who came the shorter way.
     pub fn foremost(&self) -> impl Iterator<Item = (Id, &Save)> {
@@ -258,7 +253,7 @@ impl Archive {
         for id in gone {
             let Some(place) = self.find(*id).map(|save| save.place) else { continue };
             self.remove(*id);
-            if self.crowd(&place) == 0 {
+            if self.spots[&place].live.is_empty() {
                 self.spots.remove(&place);
             }
         }

@@ -481,7 +481,7 @@ fn is_told_in_full(run: &Path, world: &World) {
         entry.legs().into_iter().zip(places).map(|((id, leg), place)| (id, (*frames, place, leg)))
     }).collect();
     assert!(world.made > 1 && at.len() as u64 + 1 >= world.made);
-    for (id, save) in world.archive.with_sleepers().filter(|(_, save)| save.parent != Id(0)) {
+    for (id, save) in world.archive.saves().filter(|(_, save)| save.parent != Id(0)) {
         let (at, place, leg) = &at[&id];
         assert_eq!((*at, leg), (save.at, world.lines.leg(id).unwrap()), "save {}", id.0);
         // The diary tells where she was then. If a number's name falls later, she stands at the plain place.
@@ -511,7 +511,7 @@ fn dead_saves_are_rebuilt_from_the_diary() {
     let replayed = |only_living| run::replayed(&path, &game(), only_living).unwrap().1;
     let every = replayed(false);
     assert!(had.iter().all(|(id, state)| packer.unpack(&every[id].state).unwrap() == *state));
-    let living: BTreeMap<Id, &Save> = world.archive.with_sleepers().collect();
+    let living: BTreeMap<Id, &Save> = world.archive.saves().collect();
     assert!(living.iter().all(|(id, save)| (every[id].at, every[id].place) == (save.at, Some(save.place))));
     let ats: Vec<u64> = every.values().map(|save| save.at).collect();
     assert!(ats[..2] != [0, 0] && ats[0] == 0 && ats.is_sorted(), "one start, and the rest as they came: {ats:?}");
@@ -577,7 +577,7 @@ fn a_run_goes_on_without_the_few_saves_that_come_out_different() {
     begin(&path, &settings(), &game(), None).unwrap();
     go_on(&path, &game(), &limits(1_500_000, 1)).unwrap();
     let (began, whole) = read(&path, &game()).unwrap();
-    let ids = |world: &World| world.archive.with_sleepers().map(|(id, _)| id).collect::<BTreeSet<Id>>();
+    let ids = |world: &World| world.archive.saves().map(|(id, _)| id).collect::<BTreeSet<Id>>();
     let lines = || rmp_serde::from_slice::<Opened>(&rmp_serde::to_vec_named(&whole.lines).unwrap()).unwrap();
     let way = |id: Id| std::iter::successors(Some(id), |&id| Some(whole.lines.leg(id).unwrap().parent).filter(|&id| id != Id(0)));
     let (pool, rules) = (pool::Pool::new(&game(), 4, &began.first).unwrap(), Arc::new(Settings::of(&began).unwrap().rules));
@@ -598,13 +598,12 @@ fn a_run_goes_on_without_the_few_saves_that_come_out_different() {
         world.lines = written.clone();
         file::begin(&damaged, &began, &world).unwrap();
         let now = Arc::new(written.clone()).states(&pool, &rules, ids(&whole).into_iter().collect()).unwrap();
-        let stay: BTreeSet<Id> = whole.archive.with_sleepers().filter(|(id, save)| now[id] == save.state).map(|(id, _)| id).collect();
+        let stay: BTreeSet<Id> = whole.archive.saves().filter(|(id, save)| now[id] == save.state).map(|(id, _)| id).collect();
         let gone: Vec<Id> = ids(&whole).difference(&stay).copied().collect();
         assert!(gone.iter().all(|&id| way(id).any(|id| pressed.contains(&id))));
-        let awake = whole.archive.saves().filter(|(id, _)| stay.contains(id)).count();
         let told = run::replayed(&damaged, &game(), true).map(|(_, saves)| saves.into_keys().collect::<BTreeSet<_>>());
         assert_eq!(told.ok(), (2 * stay.len() >= ids(&whole).len()).then(|| stay.clone()), "bytes tells none that came out different");
-        if 2 * awake < whole.archive.len() || 2 * stay.len() < ids(&whole).len() {
+        if 2 * stay.len() < ids(&whole).len() {
             let error = read(&damaged, &game()).unwrap_err();
             assert!(format!("{error:#}").contains(&format!("the buttons of {} saves of {} led somewhere else", gone.len(), ids(&whole).len())), "{error:#}");
             refused += 1;
@@ -612,7 +611,7 @@ fn a_run_goes_on_without_the_few_saves_that_come_out_different() {
         }
         let (_, world) = read(&damaged, &game()).unwrap();
         assert_eq!(ids(&world), stay);
-        for (id, save) in world.archive.with_sleepers() {
+        for (id, save) in world.archive.saves() {
             let mut was = whole.archive.find(id).unwrap().clone();
             // She is who she was, though the buttons before her entrance led elsewhere.
             if let (Some(was), Some(now)) = (&mut was.came_in, save.came_in.as_ref().filter(|now| way(now.by).any(|id| pressed.contains(&id)))) {
@@ -945,35 +944,27 @@ fn a_run_dreams_each_time_it_learns_as_much_as_its_share_allows() {
 }
 
 #[test]
-fn show_tells_the_most_of_a_byte_who_has_it_and_the_shortest_way_there_awake_and_asleep_apart() {
+fn show_tells_the_most_of_a_byte_who_has_it_and_the_shortest_way_there() {
     let path = new_run("show");
     // How many have any of these bits, or as much, and the shortest way to one
     let with = |saves: &[(u64, u64, Vec<u8>)], has: &dyn Fn(u8) -> bool, byte: usize| {
         let with: Vec<(u64, u64)> = saves.iter().filter(|(.., memory)| has(memory[byte])).map(|(length, id, _)| (*length, *id)).collect();
         (with.len(), with.iter().min().map(|(_, id)| *id))
     };
-    let most_of = |saves: &[(u64, u64, Vec<u8>)], byte: usize| saves.iter().map(|(.., memory)| memory[byte]).max();
+    let most_of = |saves: &[(u64, u64, Vec<u8>)], byte: usize| saves.iter().map(|(.., memory)| memory[byte]).max().unwrap();
     let console = game().console().unwrap();
-    // Nobody sleeps before something is held, and when that is hangs on the dice, so it plays on till then. Room for all, else who sleeps goes first
-    let (began, world, memories, byte) = (1..=10).find_map(|round| {
-        go_on(&path, &game(), &Limits { saves: Some(10_000), seed: 1, ..limits(round * 1_500_000, 1) }).unwrap();
-        let (began, world) = read(&path, &game()).unwrap();
-        let mut packer = packer(&path);
-        let memories: Vec<(u64, u64, Vec<u8>)> = world.archive.with_sleepers().map(|(id, save)| {
-            (save.visit.length, id.0, console.whole_memory(&packer.unpack(&save.state).unwrap()))
-        }).collect();
-        let (awake, asleep) = memories.split_at(world.archive.len());
-        let byte = (0..2048).find(|&byte| {
-            let (Some(most_awake), Some(most_asleep)) = (most_of(awake, byte), most_of(asleep, byte)) else { return false };
-            let (count, _) = with(awake, &|value| value == most_awake, byte);
-            most_awake != most_asleep && most_awake & most_asleep != 0 && count > 1 && count < awake.len() && awake[0].2[byte] != most_awake
-        })?;
-        Some((began, world, memories, byte))
-    }).expect("nobody slept");
-    let (awake, asleep) = memories.split_at(world.archive.len());
-    let mask = most_of(awake, byte).unwrap();
+    go_on(&path, &game(), &limits(1_500_000, 1)).unwrap();
+    let (began, world) = read(&path, &game()).unwrap();
+    let mut packer = packer(&path);
+    let saves: Vec<(u64, u64, Vec<u8>)> = world.archive.saves().map(|(id, save)| (save.visit.length, id.0, console.whole_memory(&packer.unpack(&save.state).unwrap()))).collect();
+    let byte = (0..2048).find(|&byte| {
+        let most = most_of(&saves, byte);
+        let (count, _) = with(&saves, &|value| value == most, byte);
+        count > 1 && count < saves.len() && saves[0].2[byte] != most
+    }).unwrap();
+    let mask = most_of(&saves, byte);
     let first = world.firsts.of(byte, mask).unwrap();
-    let living = world.archive.with_sleepers().zip(&memories).filter(|(_, (.., memory))| memory[byte] & mask != 0).map(|((_, save), _)| save.at).min().unwrap();
+    let living = world.archive.saves().zip(&saves).filter(|(_, (.., memory))| memory[byte] & mask != 0).map(|((_, save), _)| save.at).min().unwrap();
     assert!(first <= living);
 
     let file = path.with_extension("names");
@@ -981,17 +972,14 @@ fn show_tells_the_most_of_a_byte_who_has_it_and_the_shortest_way_there_awake_and
     let mut out = Vec::new();
     show::write(&mut out, &began.first, &world, &console, &Names::read(&file).unwrap()).unwrap();
     let told = String::from_utf8(out).unwrap();
-    assert!(!told.contains("nothing at frame") && told.contains(&format!("it at frame: {first}\n")));
-    let sleeping = world.archive.with_sleepers().skip(awake.len());
-    for (who, saves, rooms) in [("", awake, world.archive.saves().map(|(_, save)| save.place.room()).collect::<HashSet<_>>()), (", asleep", asleep, sleeping.map(|(_, save)| save.place.room()).collect())] {
-        let most = most_of(saves, byte).unwrap();
-        let ((count, shortest), (_, shortest_to_most)) = (with(saves, &|value| value & mask != 0, byte), with(saves, &|value| value == most, byte));
-        for line in [
-            format!("live saves{who}: {}", saves.len()), format!("rooms{who}: {}", rooms.iter().flatten().count()), format!("saves with nothing{who}: 0"),
-            format!("saves with it{who}: {count}  (save {})", shortest.unwrap()), format!("most of it{who}: {most}  (save {})", shortest_to_most.unwrap()),
-        ] {
-            assert!(told.lines().any(|told| told == line), "{line} is not in\n{told}");
-        }
+    assert!(!told.contains("nothing at frame"));
+    let rooms = world.archive.saves().filter_map(|(_, save)| save.place.room()).collect::<HashSet<_>>();
+    let ((count, shortest), (_, shortest_to_most)) = (with(&saves, &|value| value & mask != 0, byte), with(&saves, &|value| value == mask, byte));
+    for line in [
+        format!("it at frame: {first}"), format!("live saves: {}", saves.len()), format!("rooms: {}", rooms.len()), "saves with nothing: 0".to_string(),
+        format!("saves with it: {count}  (save {})", shortest.unwrap()), format!("most of it: {mask}  (save {})", shortest_to_most.unwrap()),
+    ] {
+        assert!(told.lines().any(|told| told == line), "{line} is not in\n{told}");
     }
     std::fs::remove_file(path).unwrap();
 }
@@ -1057,8 +1045,8 @@ fn a_saves_presses_from_the_start_give_its_state() {
     let world = go_on(&path, &game(), &limits(3_000_000, 4)).unwrap();
     let began = Stored::read(&path).unwrap().began;
     let (rules, mut console, mut packer) = (Settings::of(&began).unwrap().rules, game().console().unwrap(), packer(&path));
-    let (count, mut from_the_start) = (world.archive.with_sleepers().count(), HashMap::new());
-    for (id, save) in world.archive.with_sleepers().step_by(count / 60 + 1) {
+    let (count, mut from_the_start) = (world.archive.len(), HashMap::new());
+    for (id, save) in world.archive.saves().step_by(count / 60 + 1) {
         let (_, presses) = world.lines.way(id).unwrap();
         assert_eq!(presses.len() as u64, save.visit.length);
         console.load(&began.first).unwrap();
@@ -1159,7 +1147,7 @@ fn a_run_begun_from_anothers_saves_knows_what_that_had_learnt_and_goes_on() {
     for start in &starts {
         let memory = console.whole_memory(&start.state);
         let place = whereabouts.place(start.position.unwrap(), console.scroll(&start.state), &memory, &begun.pushed);
-        assert!(begun.archive.visits(&place).iter().any(|visit| hoard.has_every_item_of(&visit.held, &hoard.held(&memory))), "{} left nobody with its items", start.name);
+        assert!(begun.archive.saves().any(|(_, save)| save.place == place && hoard.covers(&save.visit.held, &hoard.held(&memory), &[Kind::Item])), "{} left nobody with its items", start.name);
     }
 
     let live = go_on(&new, &game(), &limits(2_500_000, 4)).unwrap();

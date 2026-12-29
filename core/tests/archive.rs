@@ -145,6 +145,17 @@ fn who_has_more_of_anything_that_counts_stays_beside_the_better() {
     assert_eq!(living[2..], [vec![2, 3], vec![2, 3], vec![3, 5], vec![6]], "more by a longer way is better, as much only by one no longer");
 }
 
+#[test]
+fn one_save_a_place_is_foremost_by_what_stays_then_by_being_ahead_in_most_amounts_then_by_the_shorter_way() {
+    let mut archive = Archive::new(100);
+    archive.rehoard(hoard(&[0, 2, 2, 2]), Vec::new());
+    let offers = [(0, [0, 90, 9, 9], 3), (0, [1, 2, 3, 0], 9), (1, [0, 90, 1, 1], 3), (1, [0, 5, 2, 2], 9), (2, [0, 90, 1, 1], 9), (2, [0, 5, 2, 1], 8)];
+    for (id, (place, held, length)) in (1..).zip(offers) {
+        assert!(archive.offer(Id(id), save(place, &held, length, Id(0))));
+    }
+    assert_eq!(archive.foremost().map(|(id, _)| id.0).collect::<std::collections::BTreeSet<_>>(), [2, 4, 6].into());
+}
+
 proptest! {
     #[test]
     fn a_number_that_counts_no_more_leaves_its_saves_at_the_plain_place(kinds in sure_kinds(), offers in offers(), lefts in proptest::collection::vec(proptest::option::of(0..4u8), 80), budget in 2..40usize) {

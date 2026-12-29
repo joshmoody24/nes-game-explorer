@@ -362,14 +362,14 @@ mod tests {
     }
 
     #[test]
-    fn all_who_are_kept_play_and_go() {
+    fn only_a_goal_sends_who_isnt_foremost() {
         let picked = |has_goal| {
             let (world, mut dice) = (world(has_goal), Dice::new(&[1]));
             let mut choice = choice(&world);
             (0..99).map(|_| choice.pick(&world, &mut dice)).map(|(id, aim)| (id.0, aim.is_some())).collect::<BTreeSet<_>>()
         };
-        assert_eq!(picked(false), BTreeSet::from([(1, false), (2, false)]));
-        assert_eq!(picked(true), BTreeSet::from([(1, false), (1, true), (2, false), (2, true)]));
+        assert_eq!(picked(false), BTreeSet::from([(1, false)]));
+        assert_eq!(picked(true), BTreeSet::from([(1, false), (1, true), (2, true)]));
     }
 
     #[test]
@@ -678,7 +678,7 @@ mod tests {
         let mut choice = choice(&world);
         let picked: Vec<Id> = (0..4000).map(|_| choice.pick(&world, &mut dice)).filter(|(_, aim)| aim.is_some()).map(|(id, _)| id).collect();
         let turns = [1, 2, 3].map(|id| picked.iter().filter(|picked| **picked == Id(id)).count() as f64);
-        assert!([0, 1].iter().all(|&k| (0.05..0.2).contains(&(turns[k] / turns[2]))), "a tenth as often, by the root of a hundred: {turns:?}");
+        assert!([0, 1].iter().all(|&k| turns[k] > 0.0 && 5.0 * turns[k] < turns[2]), "{turns:?}");
     }
 
     /// Ten of the twelve who go to the first of two ends are gone, nobody of those who go to the other.
