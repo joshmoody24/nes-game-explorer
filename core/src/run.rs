@@ -31,7 +31,7 @@ use crate::starts;
 use crate::supplies;
 use crate::world::{Beginning, Learnt, Memories, Tried, World};
 
-const CLOCK_FRAMES: u32 = 80_000; // left alone this long, a play clock's bytes show themselves
+const CLOCK_FRAMES: u32 = 1_000; // left alone longer, some games kill her: her lives would be a clock's
 const FAR: usize = 1 << 24; // px between starts of which nobody knows how they lie to each other
 const DREAMS: u64 = 2; // so many frames played pay for one dreamt
 
@@ -161,13 +161,13 @@ pub fn begin(path: &Path, settings: &str, game: &Game, starts: Option<&Path>) ->
     Ok(begun)
 }
 
-/// The bytes that change while nobody plays, from where play begins: beside an enemy his health would be one of them.
+/// The bytes that change while nobody plays, from where play begins. Every frame is looked at: what goes round reads the same again.
 fn clocks(console: &mut Console, state: &[u8]) -> Result<Vec<u32>> {
     console.load(state)?;
     let before = console.whole_memory(state);
     let mut changed = vec![false; before.len()];
-    for _ in 0..CLOCK_FRAMES / 1000 {
-        console.hold(0, 1000);
+    for _ in 0..CLOCK_FRAMES {
+        console.hold(0, 1);
         console.whole_memory(&console.now()?).iter().zip(&before).zip(&mut changed).for_each(|((now, before), changed)| *changed |= now != before);
     }
     Ok((0..).zip(changed).filter(|(_, changed)| *changed).map(|(byte, _)| byte).collect())
