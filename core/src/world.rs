@@ -52,7 +52,7 @@ pub struct Tried {
     /// her back in counts like one behind a door.
     /// So they tell ways from the start only: there, back and on to a third room reads like from there to the third.
     pub came: Vec<Point>,
-    /// The most it held of each entry of the hoard, the start's too, whether or not a save was kept there; empty: it won nothing
+    /// The most it held of each entry of the hoard, the start's too, whether or not a save was kept there
     pub most: Held,
     /// What play read of that as it began, for held is only as much of it as lasts
     pub began: Held,
@@ -104,7 +104,6 @@ pub struct World {
     /// By every try, whether or not a save was kept where it came to or of what it won: where the crowd has long been, nothing new is
     pub roads: Roads,
     /// What fighting took
-    #[serde(default)]
     pub costs: AllCosts,
     /// Every room a try came to, by the order first seen
     #[serde(serialize_with = "in_order")]
@@ -162,12 +161,11 @@ impl World {
         if let Some((&from, others)) = came.split_first() {
             let hoard = &self.archive.hoard;
             let held = goals::holding(&self.roads.things, hoard, &tried.held);
-            let fought = fought(&self.pushed, hoard, tried.came[0], &tried.began, &tried.landed);
-            fought.iter().for_each(|step| self.costs.entry((tried.came[0], step.number)).or_default().tried(hoard, &tried, step));
             let won: Vec<To> = hoard.0.iter().zip(tried.began.iter().zip(&tried.most)).flat_map(|(entry, (began, most))| goals::won(entry, *began, *most, &self.roads.things)).collect();
-            let steps = fought.iter().flat_map(|Fought { number, wins, to_go, made, .. }| {
-                let has_won = wins.iter().any(|&(byte, bits)| won.contains(&To::Won(byte, bits)));
-                std::iter::once(To::Watched(*number)).chain(std::iter::repeat_n(To::Step(*number), if has_won { *to_go } else { *made }.into()))
+            let fought = fought(&self.pushed, hoard, tried.came[0], &won, &tried.began, &tried.landed);
+            fought.iter().for_each(|step| self.costs.entry((tried.came[0], step.number)).or_default().tried(hoard, &tried, step));
+            let steps = fought.iter().flat_map(|Fought { number, has_won, to_go, made, .. }| {
+                std::iter::once(To::Watched(*number)).chain(std::iter::repeat_n(To::Step(*number), if *has_won { *to_go } else { *made }.into()))
             });
             let stand = Stand { room: from, before: tried.before.and_then(|room| self.rooms.get(&room).copied()) };
             self.roads.ended(stand, &held, &others.iter().map(|&room| To::Room(room)).chain(won.iter().copied()).chain(steps).collect::<Vec<_>>());
