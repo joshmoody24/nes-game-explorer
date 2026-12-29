@@ -234,10 +234,14 @@ impl Tally {
         self.changes[byte].counts()
     }
 
+    pub fn is_clock(&self, byte: usize) -> bool {
+        self.clocks.contains(&(byte as u32))
+    }
+
     /// Seen rising, never falling, and only while somebody plays.
     pub fn lasting(&self) -> Vec<usize> {
         let lasts = |byte: usize| self.changes[byte].all() <= RARE * f64::from(self.steps) && self.reads(byte, |(gained, lost)| gained > 0 && lost == 0);
-        (0..self.changes.len()).filter(|&byte| lasts(byte) && !self.clocks.contains(&(byte as u32))).collect()
+        (0..self.changes.len()).filter(|&byte| lasts(byte) && !self.is_clock(byte)).collect()
     }
 
     /// The bytes that are gained or spent, one for all that moved as one: which of them stands for the rest is as good as the next, but a preferred one goes first.
@@ -255,7 +259,7 @@ impl Tally {
 /// The bytes that are items: that rose for good, or were left by a boss's death.
 fn items(tally: &Tally, bosses: &[Boss], proven: &BTreeSet<u32>) -> BTreeSet<u32> {
     let left_by_deaths = bosses.iter().flat_map(|boss| &boss.death).filter(|(.., now)| *now != 0).map(|&(byte, ..)| byte);
-    let by_deaths = left_by_deaths.filter(|&byte| tally.left_by_a_death(byte) && !tally.clocks.contains(&(byte as u32)) && !proven.contains(&(byte as u32)));
+    let by_deaths = left_by_deaths.filter(|&byte| tally.left_by_a_death(byte) && !tally.is_clock(byte) && !proven.contains(&(byte as u32)));
     tally.lasting().into_iter().chain(by_deaths).map(|byte| byte as u32).collect()
 }
 

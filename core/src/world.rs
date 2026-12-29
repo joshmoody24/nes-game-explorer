@@ -192,6 +192,7 @@ impl World {
 
     pub fn name_bosses(&mut self) {
         self.bosses = bosses(&self.dreams, |byte| self.tally.counts(byte));
+        self.bosses.retain(|boss| !self.tally.is_clock(boss.health.byte)); // its places would be as many as it has values
     }
 
     /// By all that is known, and evidence.
@@ -524,5 +525,17 @@ mod tests {
         assert_eq!(split(&world), 3);
         world.dreamt(vec![asked(0, 9999)]);
         assert_eq!((world.bosses.len(), split(&world), world.archive.saves().count()), (0, 0, 3));
+    }
+
+    #[test]
+    fn a_clock_is_no_boss_whatever_dreams_say() {
+        let number = Move::down(2);
+        let found = crate::dreams::Found { number, marks: vec![(1, 1, 1)], wins: 9, tries: 9 };
+        let named = |clocks: &[u32]| {
+            let mut world = World::new(vec![0; 4], clocks, 1000);
+            world.dreamt(vec![Dream { found: vec![found.clone()], again: vec![Again { number, held: 1, failed: 0 }], ..Dream::default() }]);
+            world.bosses.len()
+        };
+        assert_eq!([named(&[]), named(&[2])], [1, 0]);
     }
 }
