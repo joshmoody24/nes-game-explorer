@@ -287,10 +287,14 @@ def sendable(path):
     return Path(path).exists() and not path.endswith(".nes")
 
 
+def last_change(path):
+    return max(each.lstat().st_mtime_ns for each in [Path(path), *Path(path).rglob("*")])
+
+
 def sent(job, machine):
     """Which of the files a job needs are on the rented machine by now, as they are here."""
     return {path for path in job["needs"] if sendable(path) and copied_over(
-        machine, (job["id"], path), "--relative", "--no-implied-dirs", "--exclude=*.nes", path, f"{machine['reach'][-1]}:/")}
+        machine, (path, last_change(path)), "--relative", "--no-implied-dirs", "--exclude=*.nes", path, f"{machine['reach'][-1]}:/")}
 
 
 def ask(machine, *words, send=None):
