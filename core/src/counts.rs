@@ -269,7 +269,7 @@ impl Tally {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Pickups {
     /// Bytes that change while nobody plays
-    clocks: BTreeSet<u32>,
+    pub clocks: BTreeSet<u32>,
     /// Bytes that rose while the game froze for a pickup, and what was seen of their values: (all bits, the highest)
     froze: FxHashMap<u32, (u8, u8)>,
     /// Bytes seen changing without one since they last did
