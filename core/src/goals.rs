@@ -1,5 +1,5 @@
 //! Goals, worked backward from an end: a room that dreams came to and nobody stood in (lend.rs). Who holds all it takes goes there; who lacks something goes
-//! where that was won, unless another has all that she has and more.
+//! where that was won, unless another has all that she has and more, and is no further off.
 #![forbid(unsafe_code)]
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
@@ -55,7 +55,7 @@ impl Asks {
     }
 }
 
-/// What she has to go with: who has the same is of one crowd. Each goes beside the others, by its price: what dreams took changes the chance, nobody knows how much,
+/// What she has to go with: who has the same is of one team. Each that goes does so beside the others, by its price: what dreams took changes the chance, nobody knows how much,
 /// until one came through without it or many failed.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Means {
@@ -308,7 +308,7 @@ struct Search<'a> {
 type Known = FxHashMap<(Vec<Thing>, Holding), Arc<Far>>;
 
 impl Search<'_> {
-    /// What is still to come for everybody once somebody stands next door
+    /// What is still to come for everybody once somebody stands next door, as dreams priced it: tries in play that failed there say nothing in it
     fn common(&self) -> u64 {
         self.doors.iter().filter_map(|door| door.in_dreams).min().unwrap_or(0)
     }
@@ -374,7 +374,7 @@ type Alike<'a> = BTreeMap<Vec<u8>, Vec<(Id, &'a Save)>>;
 fn alike<'a>(world: &'a World, asks: &Asks) -> BTreeMap<Means, Alike<'a>> {
     let used_up = asks.fights.iter().flat_map(Fight::uses_up).map(|byte| (byte as usize, 255));
     let asked: BTreeSet<Win> = asks.things.iter().copied().chain(used_up).collect();
-    let mut by_held: FxHashMap<(&[u8], Option<u32>), (u32, Vec<_>)> = FxHashMap::default(); // saves are many, what they hold is mostly the same
+    let mut by_held = FxHashMap::<_, (u32, Vec<_>)>::default(); // saves are many, what they hold is mostly the same
     for (id, save) in world.archive.with_sleepers() {
         if let Some(room) = world.room_of(&save.place) {
             let fights_there = asks.fights.iter().any(|fight| fight.room == room);

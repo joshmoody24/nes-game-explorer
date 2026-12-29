@@ -15465,3 +15465,35 @@ By reading, with three throwaway tests. Nothing loses saves or breaks a killed r
 2. **One freak reading counts as a whole fight made** (fights.rs with world.rs): a fight's price falls to half though nothing was won. Being mended.
 3. **Far off:** a product overflows with about a million untried saves alone on their spots (goals.rs, `rings`); goes with the new draw of turns.
 4. A default that no file needs, a comment that no longer holds, a test that checks a function against itself: in the same branch.
+
+## Who gets a turn toward a goal is drawn in two steps (Dec 29, 15:30)
+
+**The rule.** Whoever is twice as near a goal goes twice as often; what costs all of them the same is left out. First a team is drawn (all who hold the same), by its nearest; then the room; half of a team's turns are its nearest room's. To win something first goes everybody, but for a team that is behind another in everything: it has nothing more of anything and is no nearer. That takes the place of four rules that had grown side by side, and `front.rs` is gone: 155 lines of program fewer, 321 with tests (up to the first tests of each file; main ab52b15e against 0b6d7bca).
+
+**Played, new against today's draw** (under 1 = the new one is better; the mark, written before: middle ratio at most 1.15). Middle ratio **0.88**: met.
+
+| start | what was counted | today | new | ratio |
+|---|---|---|---|---|
+| fresh Metroid, ten dice a side, 300M frames | rooms at the end, mean | 90.6 | 95.8 | 0.94 (middle of ten pairs) |
+| the old hall (leg11-known), three dice | frames until barrier 2 broke | 28.1M, not within 200M, 78.6M | 16.9M, 16.4M, third lost with its machine | 0.22 at most |
+| leg 6, three dice | frames until somebody came to [0,-12] | none within 1,000M | 809.1M, 809.3M, third not played | 0.81 at most |
+| the newest wall, three dice, 200M | barrier and hits on it | (4,8) (4,7) (4,7) | (5,1) (4,8) (5,2) | 1.0, alike by its first marks |
+
+Fresh rooms by dice 6101 to 6110: today 88 93 95 91 79 89 92 90 94 95, new 94 95 105 101 101 86 98 91 87 100. More in 8 of 10 pairs, which luck alone does once in 18. Read it as **no worse, not as a win**: in twelve games of Super Mario Bros. (six pairs, 30M frames) no try went toward a goal, so the draw never played, and still the new program had 54.3 rooms in the mean against 61.2, fewer in 5 of 6. That is how much luck does (one thread and the same dice: both play the very same Mario, 25,645 tries and dreams; and the same little game up to the first try toward a goal, line 19,157). In fresh Metroid goals did play: 15.4 of 100 tries by the new draw, 13.1 by today's.
+
+**The marks were changed three times on the way.** On paper the new draw gives the group that later broke leg 6's wall only 29% of the turns today's gives it, under the third allowed, so that wall was played, with a hard mark. The newest wall's first mark became the strong savers after today's first game there was read. With leg 6 under way and its result still open, Josh's word made the mark the middle over all starts; the newest wall, already read as alike, counts 1.0. In play leg 6 went better, not worse.
+
+**What it doesn't show.**
+- *Strong savers don't get further.* In the old hall nobody with 100 energy or more got past barrier 1, by either draw. At the newest wall 3 were made past it in play by today's draw, none by the new one; still the new one broke barrier 4 in 3 of 3 games, today's in 1 of 3. Those who get through have 10 to 40 energy left.
+- *Goals fall silent once the last sure end is reached*, by either draw. In both new games of the old hall that was in the first quarter, and no goal turn came after. Played on by the landed program, which has the third dream sooner too, one of them had none in another 30M frames either (job 6242).
+- *What isn't raced:* the last step below.
+
+**Exact prices.** "No nearer" was first told by doublings of the price. In the last hall that sent strong savers with a way home, because others one room behind them, 1,254 tries off against 1,227, counted as just as near. Now the prices themselves are compared. On paper, 40,000 draws at that moment: strong savers in the barrier's room 38, one room back 44 (by doublings 0 and 18). On nine older moments the later winners' group keeps its turns within 8 of 100 of what the raced draw gives it, but for leg 6's wall, where it has 111 instead of 136 (today's draw 469). Reckoned, not played.
+
+**Our little game.** On the landed program's play (632c58b8) the first six fresh seeds were 5 of 6, a missed mark: 6216 not within 100M frames. The harder test, twelve seeds nobody had used with main beside: 12 of 12 by both, after 35.8M frames in the middle, main 32.4M. On the first six main loses one as well, another one (6214).
+
+**A decision changed.** Who lacks only amounts could always fetch before. Now she too stays home if she's behind another in everything: sending them all gave the nearest almost nothing.
+
+**Not covered.** What costs all the same is left out only as far as dreams priced it. Once thousands of tries have failed at the door in play, nearness counts for little: of two rooms 21 tries apart the further one has 2 of 100 turns, after 5,000 vain tries at the door 25 (reckoned, two saves in a made-up world). It was so in the race too, so changing it needs a new race. Hits made at an end that has no fight listed yet don't count for whoever made them. A barrier heals a hit about every 1.5 seconds, and the price knows nothing of time.
+
+Counted: ~/metroid-work/one-draw-2/MARKS.md, marks and results by date; `out/fresh-results.txt`; jobs 6148 to 6152 (old hall), 6023 to 6027 (leg 6), 6185 to 6196 and 6237 (Mario), 6240, 6247 to 6252 (little game), 5917, 5940, 5942, 5976 to 5978 (newest wall), 6116 to 6132 (the draw on paper).

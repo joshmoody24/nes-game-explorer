@@ -122,7 +122,7 @@ proptest! {
     #[test]
     fn choice_draws_live_saves_by_weight(offers in offers(), seed: i64) {
         let archive = filled(&[0, 0, 1, 2, 2], &offers, 1000);
-        prop_assert!(archive.with_sleepers().map(|(_, save)| weights(&archive)(save)).all(|weight| weight >= 1));
+        prop_assert!(archive.saves().map(|(_, save)| weights(&archive)(save)).all(|weight| weight >= 1));
         let mut world = World::new(Vec::new(), &[], 1000);
         world.archive = archive;
         let (mut choice, mut dice) = (Choice::new(1), Dice::new(&[seed]));
