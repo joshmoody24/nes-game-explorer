@@ -20,17 +20,17 @@ use crate::world::{Tried, World};
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Costs {
     /// By the supply's byte
-    supplies: BTreeMap<u32, Taken>,
+    pub supplies: BTreeMap<u32, Taken>,
 }
 
 /// What they took of one supply.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-struct Taken {
+pub struct Taken {
     /// By the time the steps were made, less what came back meanwhile
-    gone: i64,
-    steps: u64,
+    pub gone: i64,
+    pub steps: u64,
     /// Tries, and how many of them made a step: of who never held any, and of who did
-    tries: [[u64; 2]; 2],
+    pub tries: [[u64; 2]; 2],
 }
 
 /// By the room and how the hoard tells of the number

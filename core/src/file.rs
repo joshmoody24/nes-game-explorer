@@ -194,6 +194,7 @@ mod tests {
     use super::*;
     use crate::archive::Save;
     use crate::counts::{Entry, Hoard, Kind, Tally};
+    use crate::fights::{Costs, Taken};
     use crate::dreams::{Again, Dream, Found, Move};
     use crate::lend::{End, Thing};
     use crate::packed::Packer;
@@ -232,6 +233,8 @@ mod tests {
         let thing = Thing { byte: 0, bits: 1, least: 1 };
         world.dreamt(vec![Dream { room: [1, 0], frames: 61, seed: 5, ends: vec![End { room: [7, 7], took: vec![thing], at: 3 }], tries: Some(7), ..Dream::default() }]);
         world.dreamt(vec![dream]);
+        let costs = Costs { supplies: [(1, Taken { gone: -4, steps: 2, tries: [[6, 1], [5, 3]] })].into() };
+        world.costs.insert(([0, 0], Entry { byte: 2, mask: 255, kind: Kind::Down }), costs);
         world.forget_the_dead();
         (began, world)
     }
