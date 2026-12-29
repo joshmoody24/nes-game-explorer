@@ -445,7 +445,7 @@ fn a_run_killed_anywhere_goes_on_as_if_it_never_was() {
     assert!(files.len() > 3, "written {} times", files.len());
     for left in &files[..files.len() - 1] {
         std::fs::write(&path, left).unwrap();
-        std::fs::write(path.with_extension("next"), &left[..left.len() / 2]).unwrap(); // killed as it wrote
+        std::fs::write(path.with_extension("run.next"), &left[..left.len() / 2]).unwrap(); // killed as it wrote
         let before = Stored::read(&path).unwrap().world;
         assert!(before.frames < never_killed.frames);
         let world = go_on(&path, &game(), &limits).unwrap();
@@ -622,8 +622,8 @@ fn a_run_goes_on_without_the_few_saves_that_come_out_different() {
         if went_with_others < 4 && gone.len() > 1 {
             let was = std::fs::read(&damaged).unwrap();
             let live = go_on(&damaged, &game(), &limits(whole.frames + 600_000, 4)).unwrap();
-            assert!(std::fs::read(damaged.with_extension(format!("{}.run", whole.frames))).unwrap() == was, "the file with them stays for who looks for the fault");
-            std::fs::remove_file(damaged.with_extension(format!("{}.run", whole.frames))).unwrap();
+            assert!(std::fs::read(damaged.with_extension(format!("run.{}.run", whole.frames))).unwrap() == was, "the file with them stays for who looks for the fault");
+            std::fs::remove_file(damaged.with_extension(format!("run.{}.run", whole.frames))).unwrap();
             assert!(live.frames > whole.frames && gone.iter().all(|&id| live.archive.find(id).is_none()));
             assert!(read(&damaged, &game()).unwrap().1 == live);
         }
@@ -633,15 +633,15 @@ fn a_run_goes_on_without_the_few_saves_that_come_out_different() {
 }
 
 #[test]
-fn a_run_from_a_file_learns_its_clocks_where_the_file_begins() {
+fn a_run_from_a_file_has_the_clocks_of_one_from_power_on() {
     let folder = tempfile::tempdir().unwrap();
     let [file, from_file, from_power_on] = ["title.starts", "file.run", "power.run"].map(|name| folder.path().join(name));
     let console = game().console().unwrap();
     starts::write(&file, None, &[Start { name: "title".into(), state: console.now().unwrap(), position: None, held: Vec::new(), length: 0 }]).unwrap();
     begin(&from_file, &settings(), &game(), Some(&file)).unwrap();
     begin(&from_power_on, &settings(), &game(), None).unwrap();
-    let clocks = |run| Stored::read(run).unwrap().world.tally;
-    assert_ne!(clocks(&from_file), clocks(&from_power_on));
+    let tally = |run| Stored::read(run).unwrap().world.tally;
+    assert_eq!(tally(&from_file), tally(&from_power_on));
 }
 
 #[test]
@@ -1113,7 +1113,7 @@ fn a_file_that_cannot_be_written_stays_as_it_was() {
     let path = new_run("full");
     go_on(&path, &game(), &limits(300_000, 4)).unwrap();
     let was = std::fs::read(&path).unwrap();
-    std::os::unix::fs::symlink("/dev/full", path.with_extension("next")).unwrap();
+    std::os::unix::fs::symlink("/dev/full", path.with_extension("run.next")).unwrap();
     let refused = go_on(&path, &game(), &limits(600_000, 4)).unwrap_err();
     assert!(format!("{refused:#}").contains("can't be written"), "{refused:#}");
     assert!(std::fs::read(&path).unwrap() == was);

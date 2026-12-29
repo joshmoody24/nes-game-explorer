@@ -10,6 +10,7 @@ use anyhow::{anyhow, Context, Result};
 use serde::{Deserialize, Serialize};
 
 use crate::dreams::Dream;
+use crate::file;
 use crate::goals::Aim;
 use crate::lines::{Id, Leg, Lines};
 use crate::place::{Place, Point};
@@ -88,9 +89,7 @@ impl Head {
 }
 
 fn beside(run: &Path) -> PathBuf {
-    let mut name = run.as_os_str().to_owned();
-    name.push(".diary");
-    name.into()
+    file::beside(run, "diary")
 }
 
 type Block = zstd::Encoder<'static, Vec<u8>>;

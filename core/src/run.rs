@@ -127,7 +127,7 @@ pub fn begin(path: &Path, settings: &str, game: &Game, starts: Option<&Path>) ->
     let Settings { rules, budget, .. } = serde_json::from_str(settings).context("the settings")?;
     let mut console = game.console()?;
     let first = enter(&mut console)?;
-    let clocks = clocks(&mut console, &starts.map_or_else(|| Ok(first.clone()), starts::first)?)?;
+    let clocks = clocks(&mut console, &first)?;
     let mut packer = Packer::new(&first)?;
     let from = starts.map(digest).transpose()?;
     let (learnt, starts): (Option<Learnt>, Box<dyn Iterator<Item = Result<starts::Start>>>) = match starts {
@@ -161,7 +161,7 @@ pub fn begin(path: &Path, settings: &str, game: &Game, starts: Option<&Path>) ->
     Ok(begun)
 }
 
-/// The bytes that change while nobody plays.
+/// The bytes that change while nobody plays, from where play begins: beside an enemy his health would be one of them.
 fn clocks(console: &mut Console, state: &[u8]) -> Result<Vec<u32>> {
     console.load(state)?;
     let before = console.whole_memory(state);

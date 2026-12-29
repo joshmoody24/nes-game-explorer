@@ -47,11 +47,6 @@ struct Header {
     state_size: usize,
 }
 
-/// The first start's state.
-pub fn first(path: &Path) -> Result<Vec<u8>> {
-    Ok(read(path)?.1.next().with_context(|| format!("{} holds no start", path.display()))??.state)
-}
-
 /// One start at a time: a run's live saves can be hundreds of thousands, some 10 GB of states.
 pub fn read(path: &Path) -> Result<(Option<Learnt>, impl Iterator<Item = Result<Start>>)> {
     let named = path.display().to_string();

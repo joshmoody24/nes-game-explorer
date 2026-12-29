@@ -101,12 +101,9 @@ struct Changes {
     /// Rose a little while losing a bit: it counts, it is no set of bits. A flag that gives way to a higher one (Kraid's kill, 1, to his raised statue, 130) leaps
     cleared: u32,
     /// Of up and of down: won bits and lost others by a leap, as who takes the wave beam, 64, gives the ice beam, 128, for it
-    #[serde(default)] // files from before it was counted
     exchanged_up: u32,
-    #[serde(default)]
     exchanged_down: u32,
     /// Lost some bits, kept others and won none, and isn't as when the game began: Kraid's raised statue, 130, can become 128
-    #[serde(default)] // starts written before it was counted: each fall is then a loss
     gave_way: u32,
 }
 
@@ -337,12 +334,6 @@ mod tests {
         assert!(candidates(&tally).is_empty(), "only an item's exchanges are left out");
         tally.changes[0] = Changes { up: 280, down: 20, ..Changes::default() };
         assert_eq!(candidates(&tally), BTreeSet::from([0]));
-    }
-
-    #[test]
-    fn a_tally_from_before_exchanges_were_told_apart_has_none() {
-        let told: Changes = serde_json::from_str(r#"{"up": 9, "down": 1, "small": 0, "cleared": 0}"#).unwrap();
-        assert_eq!(told.gains_and_losses(), (9, 1));
     }
 
     fn kinds(tally: &Tally, death: Vec<Mark>, proven: &[u32]) -> BTreeSet<Kind> {

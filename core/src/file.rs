@@ -136,6 +136,13 @@ pub fn begin(path: &Path, began: &Began, world: &World) -> Result<()> {
     Ok(())
 }
 
+/// Another file of the run. Its whole name goes before, for runs seed.1 and seed.2 must share none.
+pub fn beside(run: &Path, what: &str) -> PathBuf {
+    let mut name = run.as_os_str().to_owned();
+    name.push(format!(".{what}"));
+    name.into()
+}
+
 /// A run's file while a program plays the run: no other can.
 pub struct Held {
     path: PathBuf,
@@ -158,7 +165,7 @@ impl Held {
 
     /// Leaves the file as it is under another name when the next is written.
     pub fn set_aside(&self, frames: u64) -> Result<PathBuf> {
-        let aside = self.path.with_extension(format!("{frames}.run"));
+        let aside = beside(&self.path, &format!("{frames}.run"));
         if !aside.exists() {
             std::fs::hard_link(&self.path, &aside).with_context(|| format!("{}", aside.display()))?;
         }
@@ -166,7 +173,7 @@ impl Held {
     }
 
     pub fn write(&mut self, world: &World) -> Result<()> {
-        let next = self.path.with_extension("next");
+        let next = beside(&self.path, "next");
         let written = || -> Result<(File, u64)> {
             let file = File::create(&next)?;
             file.try_lock()?;
@@ -236,6 +243,22 @@ mod tests {
         let mut sum = rustc_hash::FxHasher::default();
         std::hash::Hasher::write(&mut sum, &rmp_serde::to_vec_named(&(began, world)).unwrap());
         assert_eq!(std::hash::Hasher::finish(&sum) as u32, 3155539719, "what a file holds changed: see what FORMAT says, and then put this number here");
+    }
+
+    #[test]
+    fn runs_whose_names_differ_after_a_dot_are_written_side_by_side() {
+        let folder = tempfile::tempdir().unwrap();
+        let (began, world) = stored();
+        let [mut one, mut other] = ["seed.1", "seed.2"].map(|name| {
+            let path = folder.path().join(name);
+            begin(&path, &began, &world).unwrap();
+            Held::open(&path).unwrap().0
+        });
+        let half_written = File::create(beside(&other.path, "next")).unwrap();
+        one.write(&world).unwrap();
+        assert_eq!(half_written.metadata().unwrap().nlink(), 1, "nobody took it");
+        assert_ne!(one.set_aside(9).unwrap(), other.set_aside(9).unwrap());
+        other.write(&world).unwrap();
     }
 
     #[test]
