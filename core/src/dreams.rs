@@ -23,7 +23,7 @@ use crate::play::{Rules, FRAMES_PER_STEP};
 pub const TRIES: usize = 16; // of an asking, and again from each win: few, so that each room soon has its first. What they begin is asked to its end
 const STEPS: u32 = 200; // that a number moved on has to do something
 pub(crate) const LOOK: u32 = 75; // steps between looks at whether a change stays, some 5 s
-const WRONG: f64 = 0.01; // how often luck alone may name a byte that does nothing: when it is found, and each time it is asked again
+const WRONG: f64 = 0.01; // how often luck alone may name a byte that does nothing: when it is found, and at each number of its way that it is asked again at
 const COIN: f64 = 0.5; // luck wins as often as it loses
 pub(crate) const A_TRY: u64 = (lend::STEPS * FRAMES_PER_STEP) as u64; // frames
 /// The frames of an asking in which nothing lasting comes: half of them ask about numbers

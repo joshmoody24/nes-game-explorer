@@ -140,7 +140,8 @@ Each moved code without changing how a run plays or what it keeps. Josh needn't 
 - **Dec 29, on your word: no boss in the program any more** (on main; the last program with it is b399cee1). What is left is a number that wins something when what moved it goes on: a monster's health, the hits on a door or a barrier. It counts while luck can't explain how often the win came back.
   - *What had to stay, whatever it is called:* in that number's room the saves at each of its values stand side by side and don't push each other out. Without that Kraid fell 0 times of 8 (FINDINGS, Dec 26).
   - *Gone with it:* one 16th of all places in a full run, kept for the saves that had worn a boss down most.
-  - *What it costs:* 6 true doors of 35 in the big game don't count for now, and a weak true number counts later than before.
+  - *What it costs once:* when the big game goes on with this program, 299,743 of its 2,257,465 awake saves go for good after the first dreams. They were told apart only by numbers that no longer count, 33 of 81.
+  - *What it costs later:* 6 true doors of 35 in the big game don't count for now, and some may stay so: four were hardly ever asked again. A weak true number counts later than before, and may fall out again; then the saves at its values are merged, which can't be undone.
   - *Looked at, not much, as you said:* Kraid from saves beside him falls in 8 of 8 games (7 of 8 before), our little game is beaten in 6 of 6. No long game was played with it.
 - **Dec 29, for you to know, nothing changed: numbers in the general code that were fitted to Metroid,** by their own comments. A game that behaves otherwise may be played badly by them. The audit asked for the list:
   - *How long a dream lasts:* 350 steps (`lend.rs`), for most ways behind Metroid's statues took more than 200.
