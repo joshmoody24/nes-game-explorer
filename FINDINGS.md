@@ -15465,3 +15465,23 @@ By reading, with three throwaway tests. Nothing loses saves or breaks a killed r
 2. **One freak reading counts as a whole fight made** (fights.rs with world.rs): a fight's price falls to half though nothing was won. Being mended.
 3. **Far off:** a product overflows with about a million untried saves alone on their spots (goals.rs, `rings`); goes with the new draw of turns.
 4. A default that no file needs, a comment that no longer holds, a test that checks a function against itself: in the same branch.
+
+## The two faults of the review, mended (Dec 29; branch review-29b; ~/metroid-work/review-29b/MARKS.md)
+
+Each was first shown by a test that failed on main.
+- **252 where the best holds 9: found in no stored game,** only in the test. Bytes listed as a supply and moved on by dreams at once: none in two little games (looked at 15 times) and in leg 11's prepared file, three in new-7002, all rising, none proven. Two of them (1899, 1907) are hits on barriers that heal: they rise and fall like a supply. The third (1247) is 0 or 255 in 287 rooms.
+  - **Now** a number that dreams moved on to a win is no supply, unless it's proven one. The most anybody holds is read from supplies' lines only.
+- **One odd reading taken for a whole fight.** Now who is read at a fight's end and won nothing made no step; who wins a try after she came there made one.
+  - 700 real tries each at 30 numbers of new-7002 (job 6046; the lines put on the list by hand): 281 were read at the end and won nothing, all at two numbers (239 at byte 101, 42 at byte 1030), none at the barriers. Of the 22 that won, 13 had begun at the end or past it: they made no step before.
+- **Put back:** the test of the dreams compares with `to_ask` as before. Bounds in its place failed one run in seven by luck.
+
+**Played, first look.** Little game, twelve seeds beside main: the same to the last frame, for it never comes to these lines (4 of 4 looked at with counters). It can't judge them; random worlds must (asking/fuzzing.md). From leg 11's prepared file, 200M frames, barrier 2 broken at:
+
+| dice | main | mended |
+|---|---|---|
+| 6101 | not (5 of 8 hits) | 80.6M |
+| 6102 | 15.9M | 125.0M |
+
+One each way: nothing shown for or against. Whether the mends came into play in these four wasn't counted.
+
+**Not covered.** An odd reading short of the end still counts as steps. Who comes to the end in several steps and wins only in a later try has one step counted. What is held of a byte that's a proven supply and a rising number is still the larger bits of both lines (`value`, `holding`).
