@@ -222,7 +222,7 @@ impl Run {
         let choice = self.choice.lock().expect("a thread died");
         let goals = goals::told(&self.world, &choice.lost);
         format!(
-            "{:.0} s, {:.2}M frames ({}), {:.2}M dreamt, {tries} tries, {tries_for_goals} toward goals, {made} saves made, {} live awake, {} asleep, {} places, {} rooms, {held} items held, {held_awake} of them by who is awake, items {items:?}, supplies {supplies:?}, {} numbers to push {pushed:?} on {} of the places, won {:?}, goals {goals:?}, {} of {} turns toward them, by prices {} tries old, {} holdings tried, {:.1} s spent on who goes, file {:.1} MB",
+            "{:.0} s, {:.2}M frames ({}), {:.2}M dreamt, {tries} tries, {tries_for_goals} toward goals, {made} saves made, {} live awake, {} asleep, {} places, {} rooms, {held} items held, {held_awake} of them by who is awake, items {items:?}, supplies {supplies:?}, {} numbers to push {pushed:?} on {} of the places, won {:?}, goals {goals:?}, {} of {} turns toward them since it went on, by {}, {} holdings tried, {:.1} s spent on who goes, file {:.1} MB",
             self.began.clock.elapsed().as_secs_f64(),
             *frames as f64 / 1e6,
             Moment::now(*frames).speed_since(&self.began, self.threads),
@@ -236,7 +236,7 @@ impl Run {
             goals::winners(&self.world),
             choice.turns[1],
             choice.turns[0],
-            tries - choice.priced_at,
+            choice.priced_at.map_or("no prices yet".into(), |at| format!("prices {} tries old", tries - at)),
             self.world.roads.holdings(),
             choice.took.as_secs_f64(),
             self.size as f64 / 1e6
@@ -409,8 +409,9 @@ fn learn(pool: &Pool, rules: &Arc<Rules>, run: &Arc<RwLock<Run>>, dice: &mut Dic
         let hoard = run.world.worth_holding(&evidence);
         (hoard, evidence, archive.hoard.clone())
     };
-    for entry in old.0.iter().filter(|entry| hoard.told_by(entry).is_none()) {
-        let holders = run.read().expect("a thread died").world.archive.with_sleepers().filter(|(_, save)| old.0.iter().zip(&save.visit.held).any(|(its, &held)| its == entry && held > 0)).count();
+    let left = old.0.iter().enumerate().filter(|(_, entry)| matches!(entry.kind, Kind::Item | Kind::Proven) && hoard.0.iter().all(|its| its.byte != entry.byte));
+    for (k, entry) in left {
+        let holders = run.read().expect("a thread died").world.archive.with_sleepers().filter(|(_, save)| save.visit.held[k] > 0).count();
         println!("{}&{} is no longer worth holding: {holders} saves held it", entry.byte, entry.mask);
     }
     let anew = (hoard != old).then(|| held_anew(pool, rules, run, &old, &hoard).map(|held| (hoard, held))).transpose()?;

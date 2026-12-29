@@ -187,9 +187,17 @@ pub fn told(world: &World, lost: &BTreeMap<Point, usize>) -> Vec<String> {
 
 /// Of what the pushed numbers leave: how often it was won, and how many saves hold it. Won often and held by nobody, winners aren't kept.
 pub fn winners(world: &World) -> Vec<String> {
-    world.pushed.iter().flat_map(Pushed::wins).collect::<BTreeSet<_>>().into_iter().map(|thing| {
-        let kept = world.archive.with_sleepers().filter(|(_, save)| thing.is_in(value(&world.archive.hoard, &save.visit.held, thing.byte))).count();
-        format!("{}&{}: {} wins, {kept} hold it", thing.byte, thing.bits, world.roads.times_won(To::Won(thing.byte, thing.bits)))
+    let hoard = &world.archive.hoard;
+    let things: BTreeSet<Thing> = world.pushed.iter().flat_map(Pushed::wins).collect();
+    let lines = |thing: &Thing| (0..).zip(&hoard.0).filter(|(_, entry)| entry.byte as usize == thing.byte && entry.kind != Kind::Down).map(|(k, _)| k).collect::<Vec<_>>();
+    let told: Vec<(Thing, Vec<usize>)> = things.into_iter().map(|thing| (thing, lines(&thing))).collect();
+    let mut kept = vec![0_usize; told.len()]; // in one pass: saves are millions, and the list is long
+    for (_, save) in world.archive.with_sleepers() {
+        kept.iter_mut().zip(&told).for_each(|(kept, (thing, lines))| *kept += usize::from(thing.is_in(lines.iter().fold(0, |value, &k| value | save.visit.held[k]))));
+    }
+    told.iter().zip(kept).map(|((thing, _), kept)| {
+        let held = if tells(hoard, thing) { format!("{kept} hold it") } else { "not listed".into() };
+        format!("{}&{}: {} wins, {held}", thing.byte, thing.bits, world.roads.times_won(To::Won(thing.byte, thing.bits)))
     }).collect()
 }
 
@@ -846,7 +854,10 @@ mod tests {
     #[test]
     fn a_win_that_nobody_kept_is_told() {
         let small = Small { second: 2, saves: vec![([0; 6], 1), ([0, 0, 0, 8, 0, 0], 2)], tries: vec![(0, vec![], [0, 0], 0, true)], took: 0, is_proven: false };
-        assert_eq!(winners(&small.world()), ["3&4: 1 wins, 0 hold it", "3&8: 0 wins, 1 hold it"]);
+        let mut world = small.world();
+        assert_eq!(winners(&world), ["3&4: 1 wins, 0 hold it", "3&8: 0 wins, 1 hold it"]);
+        world.archive.rehoard(Hoard::default(), vec![Vec::new(); 2]);
+        assert_eq!(winners(&world), ["3&4: 1 wins, not listed", "3&8: 0 wins, not listed"]);
     }
 
     #[test]
