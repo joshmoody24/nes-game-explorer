@@ -7,11 +7,13 @@ Amazon key, which stays there) calls this over ssh.
     python3 rented.py clean NAME ADDRESS UNTIL    waits for a new machine and wipes from it what an image mustn't hold
     python3 rented.py run NAME MINUTES CORES MEMORY COMMIT FOLDER SCRIPT [args...]
                                                   one job beside the queue, which counts the cores it uses; its folder is back when this ends
+    python3 rented.py rom NAME smb.nes            brings a ROM only some jobs need, till the machine ends
     python3 rented.py until NAME CLOSES           it ends sooner than it was told
     python3 rented.py close NAME                  its jobs are stopped, their files come back, and it goes off by itself then
     python3 rented.py gone NAME
 """
 import json
+import os
 import subprocess
 import sys
 import time
@@ -22,7 +24,8 @@ import job_queue
 
 KEPT = job_queue.QUEUE / "rented"
 USER = "explorer"
-ROMS = ("metroid.nes",)  # the little game is made there
+ROM = "metroid.nes"  # the little game is made there
+ROMS_ON_REQUEST = ("smb.nes",)  # Josh, Dec 24, allows them there while a machine runs; no others
 CODE_FILES = ("job_queue.py", "write_budget.py", "guard.py", "rented.py", "tools/job", "tools/capped", "tools/worktree")
 FETCH_SECONDS = 60
 CPUS_KEPT = 4  # for the machine itself, of the big ones
@@ -63,11 +66,22 @@ def clean(name, address, until):
     subprocess.run([*awaited(name, address, until), "sudo /opt/guard/clean"], check=True)
 
 
+def bring_rom(there, rom):
+    rsync(there, "--copy-links", job_queue.QUEUE / "code/roms" / rom, f"{there[-1]}:explorer/queue/code/roms/")
+
+
+def rom(name, asked):
+    if asked not in ROMS_ON_REQUEST:
+        sys.exit(f"only {', '.join(ROMS_ON_REQUEST)} may be asked for")
+    bring_rom(job_queue.all_machines()[name]["reach"], asked)
+    print(f"roms/{asked} is on {name}")
+
+
 def ready(name, address, until):
     there, code = awaited(name, address, until), "explorer/queue/code"
     rsync(there, "--relative", *(f"{job_queue.CODE}/./{file}" for file in CODE_FILES), f"{there[-1]}:{code}/")
     subprocess.run([*there, f"mkdir -p {code}/roms"], check=True)
-    rsync(there, "--copy-links", *(job_queue.QUEUE / "code/roms" / rom for rom in ROMS), f"{there[-1]}:{code}/roms/")
+    bring_rom(there, ROM)
     machine = {"reach": there, "rented": True, "until": float(until)}
     seen = json.loads(job_queue.ask(machine, "_look", json.dumps([[], []])))
     cpus = sorted(cpu for core in seen["cores"] for cpu in core)[:-CPUS_KEPT if len(seen["cores"]) > 16 else None]
@@ -79,7 +93,7 @@ def run(name, minutes, cores, memory, commit, folder, script, *args):
     machine = job_queue.all_machines()[name]
     if time.time() + int(minutes) * 60 > machine["until"]:
         sys.exit(f"{name} closes at {job_queue.clock(machine['until'])}, too soon for {minutes} minutes")
-    job_id = f"r{time.time_ns() // 10**6}"
+    job_id = f"r{int(time.time())}-{os.getpid()}"
     here, source = job_queue.folder(job_id), Path(folder).resolve()
     command = ["env", "LONG=1", f"LONG_MINUTES={minutes}", f"THREADS={cores}", "bash", str(source / script), *args]
     job = {"who": source.name, "why": "cloud run", "commit": commit, "minutes": int(minutes), "memory": memory, "write_gb": 20, "files": [str(source)],
@@ -133,7 +147,7 @@ def close(name):
 
 
 if __name__ == "__main__":
-    verbs = {"key": key, "ready": ready, "clean": clean, "run": run, "until": until, "close": close, "gone": lambda name: job_queue.write_rented(name, None)}
+    verbs = {"key": key, "ready": ready, "clean": clean, "run": run, "rom": rom, "until": until, "close": close, "gone": lambda name: job_queue.write_rented(name, None)}
     if sys.argv[1:] and sys.argv[1] in verbs:
         verbs[sys.argv[1]](*sys.argv[2:])
     else:
