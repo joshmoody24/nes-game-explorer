@@ -295,7 +295,7 @@ impl Round {
         }).collect::<Result<Vec<_>>>()?;
         let mut run = self.run.write().expect("a thread died");
         // Before its saves: one that replaces the start takes over the start's tries, this one among them.
-        run.world.tried(Tried { start: id, spot: from.place.cell(), before: from.before, held: from.visit.held.clone(), for_a_goal: aim.is_some(), frames, came: came.clone(), began, most, landed, memories });
+        run.world.tried(Tried { start: id, before: from.before, held: from.visit.held.clone(), for_a_goal: aim.is_some(), frames, came: came.clone(), began, most, landed, memories });
         let mut saves = Vec::new();
         for (save, now) in packed {
             if run.world.archive.wants(&save.place, &save.visit) {

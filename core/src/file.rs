@@ -224,7 +224,7 @@ mod tests {
         world.judged(evidence, Some((hoard, Vec::new())));
         let first = save(Id(0), 1, 9, vec![0, 0]);
         world.begin(vec![1, 2], first.clone(), &[0, 0, 9, 0]);
-        world.tried(Tried { start: Id(1), spot: Some([3, 4]), before: None, held: vec![0, 0], for_a_goal: true, frames: 27, came: vec![[1, 0], [0, 0]], began: vec![0, 0], most: vec![1, 2], landed: Default::default(), memories: Some(Memories { before: vec![0, 0, 9, 0], after: vec![1, 2, 8, 0], room: Some([0, 0]) }) });
+        world.tried(Tried { start: Id(1), before: None, held: vec![0, 0], for_a_goal: true, frames: 27, came: vec![[1, 0], [0, 0]], began: vec![0, 0], most: vec![1, 2], landed: Default::default(), memories: Some(Memories { before: vec![0, 0, 9, 0], after: vec![1, 2, 8, 0], room: Some([0, 0]) }) });
         let inside = save(Id(1), 0, 8, vec![1, 2]);
         world.found(&first, vec![3], inside.clone(), &[1, 2, 8, 0]);
         world.found(&inside, vec![4], save(Id(2), 0, 7, vec![1, 0]), &[1, 0, 7, 0]);
@@ -243,7 +243,7 @@ mod tests {
         assert!(world.archive.len() == 3 && !world.archive.hoard.0.is_empty() && !world.pushed.is_empty());
         let mut sum = rustc_hash::FxHasher::default();
         std::hash::Hasher::write(&mut sum, &rmp_serde::to_vec_named(&(began, world)).unwrap());
-        assert_eq!(std::hash::Hasher::finish(&sum) as u32, 1167072023, "what a file holds changed: see what FORMAT says, and then put this number here");
+        assert_eq!(std::hash::Hasher::finish(&sum) as u32, 4103438229, "what a file holds changed: see what FORMAT says, and then put this number here");
     }
 
     #[test]
