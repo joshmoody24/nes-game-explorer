@@ -29,7 +29,7 @@ use crate::play::{explore, Find, Learned, Rules, Segment, Start, FRAMES_PER_STEP
 use crate::pool::{Game, Player, Pool};
 use crate::starts;
 use crate::supplies;
-use crate::world::{Beginning, Learnt, Memories, Tried, World};
+use crate::world::{Beginning, Learnt, Tried, World};
 
 const CLOCK_FRAMES: u32 = 1_000; // left alone longer, some games kill her: her lives would be a clock's
 const FAR: usize = 1 << 24; // px between starts of which nobody knows how they lie to each other
@@ -263,7 +263,7 @@ impl Round {
 
     /// Whether the archive wants a save is asked before the work of packing, and again when nobody else can add.
     fn take(&self, player: &mut Player, Chosen { id, save: from, aim }: Chosen, start: &Start, segment: Segment) -> Result<()> {
-        let Segment { finds, frames, came, began, most, landed, presses } = segment;
+        let Segment { finds, frames, came, began, most, landed, presses, memories } = segment;
         let mut wanted: Vec<(Place, Find<Vec<u8>>)> = {
             let archive = &self.run.read().expect("a thread died").world.archive;
             let finds = finds.into_iter().flat_map(|(place, finds)| finds.into_iter().map(move |find| (place, find)));
@@ -271,20 +271,18 @@ impl Round {
         };
         // As they were made: once a find replaced the start, the start has no more merit of those after it.
         wanted.sort_by_key(|(_, find)| find.length);
-        let mut memories = Memories { before: if wanted.is_empty() { Vec::new() } else { player.console.whole_memory(&start.state) }, now: Vec::new() };
         let packed = wanted.into_iter().map(|(place, find)| {
             let now = player.console.whole_memory(&find.state);
             Ok((Save::new(id, place, find.with(|state| player.packer.pack(&state))?), now))
         }).collect::<Result<Vec<_>>>()?;
         let mut run = self.run.write().expect("a thread died");
         // Before its saves: one that replaces the start takes over the start's tries, this one among them.
-        run.world.tried(Tried { start: id, spot: from.place.cell(), before: from.before, held: from.visit.held.clone(), for_a_goal: aim.is_some(), frames, came: came.clone(), began, most, landed });
+        run.world.tried(Tried { start: id, spot: from.place.cell(), before: from.before, held: from.visit.held.clone(), for_a_goal: aim.is_some(), frames, came: came.clone(), began, most, landed, memories });
         let mut saves = Vec::new();
         for (save, now) in packed {
             if run.world.archive.wants(&save.place, &save.visit) {
-                memories.now = now;
                 let (place, steps) = (save.place, (save.visit.length - start.length) as usize);
-                let made = run.world.found(&from, presses[..steps].to_vec(), save, &memories);
+                let made = run.world.found(&from, presses[..steps].to_vec(), save, &now);
                 if let Some(id) = made {
                     run.choice.get_mut().expect("a thread died").found(id);
                 }

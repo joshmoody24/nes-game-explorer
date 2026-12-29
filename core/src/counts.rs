@@ -1,4 +1,4 @@
-//! What saves hold: which bytes of memory are items and which supplies, learned from how kept saves differ from the saves they came from.
+//! What saves hold: which bytes of memory are items and which supplies, learned from how tries end: of their saves only those are kept that hold more of what is known already.
 #![forbid(unsafe_code)]
 use std::collections::BTreeSet;
 
@@ -118,7 +118,16 @@ impl Hoard {
     }
 }
 
-/// How often each byte changed from a save to the save its try found, and how.
+/// Of a try, whether or not a save of it is kept: who won something nobody knows to count yet may have spent what counts.
+#[derive(Clone, Debug, Default)]
+pub struct Memories {
+    pub before: Vec<u8>,
+    pub after: Vec<u8>,
+    /// Where it ended; None: nobody can say
+    pub room: Option<Point>,
+}
+
+/// How often each byte changed from the start of a try to its end, and how.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 struct Changes {
     up: u32,

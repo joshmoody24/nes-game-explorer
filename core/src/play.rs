@@ -8,7 +8,7 @@ use serde::Deserialize;
 
 use crate::console::{Console, START, TURBO};
 use crate::dice::Dice;
-use crate::counts::{Held, Hoard};
+use crate::counts::{Held, Hoard, Memories};
 use crate::dreams::Pushed;
 use crate::fights;
 use crate::keep::Visit;
@@ -125,6 +125,7 @@ pub struct Segment {
     pub most: Held,
     pub landed: BTreeMap<usize, Held>,
     pub presses: Vec<u8>,
+    pub memories: Memories,
 }
 
 /// The finds of one try, by place in the order they were first kept.
@@ -176,7 +177,8 @@ pub fn explore(console: &mut Console, rules: &Rules, experience: &mut Experience
     let Experience { news, waits_end } = experience;
     console.load(start_state)?;
     news.begin(start_state, hoard.0.iter().map(|entry| entry.byte as usize));
-    let mut held = hoard.held(news.memory());
+    let before = news.memory().to_vec();
+    let mut held = hoard.held(&before);
     // A place tells one of its room's numbers, in each try by dice which: a false one that lasts would hide the true one for good.
     let mut pushed = pushed.clone();
     dice.shuffle(&mut pushed);
@@ -238,6 +240,7 @@ pub fn explore(console: &mut Console, rules: &Rules, experience: &mut Experience
     }
     let changed = (steps > 1).then(|| news.changed().len());
     let (is_beaten, frames) = beaten_at_end(console, patience, &state, at.room(), changed, waits_end)?;
+    let memories = Memories { before, after: news.memory().to_vec(), room: at.room().filter(|_| camera.sure()) };
     let end = if is_beaten {
         Some(Place::Beaten)
     } else if camera.is_lost() {
@@ -259,6 +262,7 @@ pub fn explore(console: &mut Console, rules: &Rules, experience: &mut Experience
         most,
         landed,
         presses,
+        memories,
     })
 }
 
