@@ -34,9 +34,13 @@ pub struct Rules {
 }
 
 impl Rules {
-    /// Presses for a try at even odds, each button held as briefly as a try ever holds them.
+    /// But for those tapped (TURBO)
     pub fn even_odds(&self, dice: &mut Dice, steps: usize) -> Vec<u8> {
-        let buttons = self.presses.iter().filter(|&press| press & TURBO == 0 && *press != START).count();
+        self.briefly_held(dice, steps, self.presses.iter().filter(|&press| press & TURBO == 0 && *press != START).count())
+    }
+
+    /// Of so many of the first presses each at even odds, and held as briefly as a try ever holds them.
+    pub fn briefly_held(&self, dice: &mut Dice, steps: usize, buttons: usize) -> Vec<u8> {
         drawn(dice, steps, buttons, self.repeat_probability - self.repeat_spread)
     }
 

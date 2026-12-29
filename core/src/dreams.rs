@@ -403,14 +403,7 @@ impl<'a> Player<'a> {
 
     /// Buttons at even odds, each held as briefly as a try ever holds them.
     pub fn any_buttons(&self, steps: u32, dice: &mut Dice) -> Vec<u16> {
-        let [buttons @ .., _start] = &self.rules.presses[..] else { return Vec::new() };
-        let stay = self.rules.repeat_probability - self.rules.repeat_spread;
-        let mut pressed: Vec<u16> = Vec::new();
-        for _ in 0..steps {
-            let held = pressed.last().copied().filter(|_| dice.chance(stay));
-            pressed.push(held.unwrap_or_else(|| buttons[dice.below(buttons.len() as u64) as usize]));
-        }
-        pressed
+        self.rules.briefly_held(dice, steps as usize, self.rules.presses.len() - 1).into_iter().map(|press| self.rules.presses[usize::from(press)]).collect()
     }
 
     /// Whether the game no longer answers to buttons: a game over, an ending.
