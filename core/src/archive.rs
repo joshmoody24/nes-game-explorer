@@ -9,7 +9,7 @@ use anyhow::{ensure, Result};
 use rustc_hash::{FxHashMap, FxHashSet};
 use serde::{Deserialize, Serialize};
 
-use crate::counts::{Held, Hoard, Kind};
+use crate::counts::{Held, Hoard, Kind, SURE};
 use crate::dreams::{outdated, Pushed};
 use crate::keep::{foremost, Visit};
 use crate::lines::Id;
@@ -228,16 +228,35 @@ impl Archive {
         }
     }
 
-    /// Past the budget every place gives up its saves in turn, for nobody can tell which place is worth more: the oldest first, the foremost last.
-    /// playing: a start whose finds are still to come.
+    /// Past the budget every place gives up its saves in turn, for nobody can tell which place is worth more: first whom another in the room
+    /// covers, then the oldest, the foremost last. playing: a start whose finds are still to come.
     pub fn trim(&mut self, playing: Id) {
         if self.saves.len() <= self.budget + self.budget / SLACK {
             return;
         }
-        let in_turn = |spot: &Spot| spot.live.iter().take(1).chain(spot.live.iter().skip(1).rev()).copied().enumerate().collect::<Vec<_>>();
+        let uncovered = self.uncovered();
+        let in_turn = |spot: &Spot| {
+            let mut there: Vec<Id> = spot.live.iter().take(1).chain(spot.live.iter().skip(1).rev()).copied().collect();
+            there.sort_by_key(|id| !uncovered.contains(id));
+            there.into_iter().enumerate()
+        };
         let mut ranked: Vec<_> = self.spots.values().flat_map(in_turn).map(|(turn, id)| (id != playing, turn, Reverse(id))).collect();
         ranked.sort_unstable();
         ranked.into_iter().skip(self.budget).for_each(|(.., Reverse(id))| self.remove(id));
+    }
+
+    /// Those whom nobody in their room covers.
+    fn uncovered(&self) -> FxHashSet<Id> {
+        let mut rooms: FxHashMap<Option<Point>, Vec<(Id, &Held)>> = FxHashMap::default();
+        for (id, save) in self.saves() {
+            let there = rooms.entry(save.place.room()).or_default();
+            let held = &save.visit.held;
+            if !there.iter().any(|(_, other)| self.hoard.covers(other, held, SURE)) {
+                there.retain(|(_, other)| !self.hoard.covers(held, other, SURE));
+                there.push((id, held));
+            }
+        }
+        rooms.into_values().flatten().map(|(id, _)| id).collect()
     }
 
     /// These go as if they had never been: where nobody is left the place is new again.
@@ -303,23 +322,22 @@ mod tests {
     }
 
     #[test]
-    fn past_the_budget_every_place_gives_up_in_turn_the_oldest_first_and_the_foremost_last() {
-        let mut archive = Archive::new(6);
+    fn past_the_budget_every_place_gives_up_in_turn_whom_another_in_the_room_covers_then_the_oldest_and_the_foremost_last() {
+        let mut archive = Archive::new(9);
         archive.rehoard(hoard(0), Vec::new());
-        // At place 2 the foremost is the oldest
-        let finds = [at(1, [0, 0, 0, 0, 9]), at(1, [0, 0, 1, 0, 0]), at(1, [0, 1, 0, 0, 0]), at(1, [1, 0, 0, 0, 0]), at(2, [1, 1, 0, 0, 0]), at(2, [0, 0, 1, 0, 0]), at(12, [0; 5])];
+        // 2 is the foremost of place 1; 5 at place 2 covers 3
+        let finds = [at(1, [0, 0, 0, 0, 9]), at(1, [0, 0, 1, 0, 0]), at(1, [0, 1, 0, 0, 0]), at(1, [1, 0, 0, 0, 0]), at(2, [0, 1, 0, 0, 1]), at(2, [0, 0, 1, 0, 0]), at(12, [0; 5])];
         (1..).zip(finds).for_each(|(id, save)| { archive.offer(Id(id), save); });
-        let ids = |archive: &Archive| archive.saves.keys().map(|id| id.0).collect::<Vec<_>>();
-        let mut playing = archive.clone();
-        archive.trim(Id(0));
-        assert_eq!(ids(&archive), [2, 3, 4, 5, 6, 7]);
-        archive.trim(Id(0));
-        assert_eq!(archive.len(), 6, "within the budget all stay");
-        archive.budget = 3;
-        archive.trim(Id(0));
-        assert_eq!(ids(&archive), [2, 5, 7], "one a place");
-        playing.trim(Id(1));
-        assert_eq!(ids(&playing), [1, 2, 4, 5, 6, 7]);
+        let left = |archive: &Archive, budget: usize, playing: u64| {
+            let mut archive = Archive { budget, ..archive.clone() };
+            archive.trim(Id(playing));
+            archive.saves.keys().map(|id| id.0).collect::<Vec<_>>()
+        };
+        assert_eq!(left(&archive, 7, 0), [1, 2, 3, 4, 5, 6, 7]);
+        assert_eq!(left(&archive, 6, 0), [1, 2, 4, 5, 6, 7]);
+        assert_eq!(left(&archive, 6, 3), [2, 3, 4, 5, 6, 7], "a start stays");
+        assert_eq!(left(&archive, 5, 0), [2, 4, 5, 6, 7]);
+        assert_eq!(left(&archive, 3, 0), [2, 5, 7], "one a place");
     }
 
     #[test]
