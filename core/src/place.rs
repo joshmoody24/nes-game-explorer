@@ -14,6 +14,8 @@ pub const SCREEN: Point = [256, 240]; // px of one name table, and of a room
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Place {
     Beaten,
+    /// Nobody's place any more: a diary tells the ones after it by their number
+    Lost,
     Scroll {
         room: Point,
         cell: Point,
@@ -26,21 +28,21 @@ pub enum Place {
 impl Place {
     pub fn room(&self) -> Option<Point> {
         match self {
-            Place::Beaten => None,
+            Place::Beaten | Place::Lost => None,
             Place::Scroll { room, .. } => Some(*room),
         }
     }
 
     pub fn cell(&self) -> Option<Point> {
         match self {
-            Place::Beaten => None,
+            Place::Beaten | Place::Lost => None,
             Place::Scroll { cell, .. } => Some(*cell),
         }
     }
 
     pub fn plain(self) -> Self {
         match self {
-            Place::Beaten => self,
+            Place::Beaten | Place::Lost => self,
             Place::Scroll { room, cell, .. } => Place::Scroll { room, cell, pushed: None },
         }
     }
