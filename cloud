@@ -1,0 +1,399 @@
+#!/usr/bin/env python3
+"""
+Rented machines for our jobs (Amazon, spot): on and off with one command. Only from the laptop, where the Amazon key is.
+
+    cloud up [N]            N more machines (1), cloud1, cloud2, ...: at most 4 at once
+    cloud status            what runs, what it cost, what's left of today
+    cloud run [--on cloud1] [--minutes 60] [--cores 8] [--memory 20G] --commit HASH FOLDER SCRIPT [args...]
+                            plays SCRIPT of FOLDER (a path on unit) there, in a checkout of HASH; what it wrote to $JOB_OUT
+                            is in unit:~/explorer/scratch/job-<its number>/out each minute, and at its end. --cores is only
+                            told to it, as THREADS: nobody counts them yet
+    cloud down [NAME]       stops the jobs, brings their files back, ends the machine(s), checks that they are gone
+    cloud image             makes a new image with the tools in it, and deletes the older ones
+    cloud cleanup [--yes]   lists everything of ours in the account; with --yes removes it and checks that nothing is left
+
+A machine ends by itself after 10 minutes without a job, and when its share of the day's $10 is used up (guard.py).
+"""
+import argparse
+import base64
+import fcntl
+import json
+import math
+import os
+import re
+import shlex
+import subprocess
+import sys
+import time
+from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+LEDGER = HERE.parent / "COSTS.md"
+TAG = {"Key": "project", "Value": "nes-explorer"}
+MINE = f"Name=tag:{TAG['Key']},Values={TAG['Value']}"
+DAY_DOLLARS = 10
+LEAST_DOLLARS = 1
+MACHINES = 4
+# What to rent, the first to be had: 1.4 cents a core and hour, then the older Zen 4 ones at 1.4 to 2. All cores are whole ones.
+TOP_PRICES = {"m8a.16xlarge": 1.10, "c7a.24xlarge": 1.45, "c7a.12xlarge": 0.90, "c7a.8xlarge": 0.70}
+TEST_TOP_PRICE = 0.20
+IMAGE_TYPES = ["m8a.xlarge", "c7a.xlarge", "c7a.2xlarge"]  # little ones do for making an image
+OVER_PRICE = 1.1  # what we offer: the hours are reckoned from the offer, so a higher one costs hours
+EXTRA_AN_HOUR = 0.02  # disk and public address
+RESERVE_DOLLARS = 0.15  # images, traffic, the minutes a machine takes to end
+IDLE_SECONDS = 600
+CLOSING_SECONDS = 110  # job_queue.CLOSING_SECONDS
+DISK_GB = 80
+NIX = "2.35.6"
+REPO = "https://github.com/joshmoody24/nes-game-explorer.git"
+UBUNTU = ("099720109477", "ubuntu/images/hvm-ssd-gp3/ubuntu-noble-24.04-amd64-server-*")
+LIVE = "Name=instance-state-name,Values=pending,running,shutting-down,stopping,stopped"
+UNIT_CODE = "explorer/queue/rented/code"
+
+
+def aws(*words, may_fail=False):
+    done = subprocess.run(["aws", "--region", "us-east-1", "--output", "json", "ec2", *map(str, words)], capture_output=True, text=True,
+                          env=os.environ | {"AWS_PROFILE": "metroid", "AWS_PAGER": ""})
+    if done.returncode and not may_fail:
+        sys.exit(f"cloud: {done.stderr.strip()}")
+    return (json.loads(done.stdout) if done.stdout.strip() else {}) if not done.returncode else done.stderr.strip()
+
+
+def on_unit(*words, **options):
+    # not over the shared connection, which takes only 10 sessions
+    return subprocess.run(["ssh", "-S", "none", "-o", "LogLevel=ERROR", "unit", shlex.join(["python3", f"{UNIT_CODE}/rented.py", *map(str, words)])], text=True, **options)
+
+
+def tags(*kinds, name="nes-explorer"):
+    return [json.dumps([{"ResourceType": kind, "Tags": [TAG, {"Key": "Name", "Value": name}]} for kind in kinds])]
+
+
+def instances(*filters):
+    found = aws("describe-instances", "--filters", MINE, *filters)
+    return [instance for one in found["Reservations"] for instance in one["Instances"]]
+
+
+def name_of(instance):
+    return next(tag["Value"] for tag in instance["Tags"] if tag["Key"] == "Name")
+
+
+# The ledger: a line when a machine starts and one when it has ended.
+
+def now():
+    return datetime.now().astimezone().replace(microsecond=0)
+
+
+@contextmanager
+def alone():
+    """Whoever reads the ledger to add to it, or to start a machine by what it says."""
+    with open(HERE.parent / ".lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+def write(*cells):
+    with open(LEDGER, "a") as ledger:
+        ledger.write(" | ".join(map(str, cells)) + "\n")
+
+
+def sessions():
+    """{instance: what we know of it}, from the ledger."""
+    known = {}
+    for line in LEDGER.read_text().splitlines():
+        if line.startswith("#"):
+            continue
+        when, what, *cells = line.split(" | ")
+        if what == "start":
+            known[cells[0]] = {"start": datetime.fromisoformat(when), "name": cells[1], "type": cells[2], "zone": cells[3],
+                               "offer": float(cells[4]), "end": datetime.fromisoformat(cells[5]), "open": True}
+        elif what == "sooner":
+            known[cells[0]]["end"] = datetime.fromisoformat(cells[2])
+        elif what == "stop":
+            known[cells[0]] |= {"end": datetime.fromisoformat(when), "price": float(cells[2]), "open": False}
+    return known
+
+
+def cost_on(day, session, until):
+    """Dollars of a session on one day, up to a moment. An open one is reckoned at our offer, the most it can cost."""
+    midnight = datetime.combine(day, datetime.min.time()).astimezone()
+    start, end = max(session["start"], midnight), min(until, session["end"], (midnight + timedelta(hours=25)).replace(hour=0))
+    return max((end - start).total_seconds(), 0) / 3600 * (session.get("price", session["offer"]) + EXTRA_AN_HOUR)
+
+
+def spent():
+    """Today, up to now."""
+    return sum(cost_on(now().date(), session, now()) for session in sessions().values())
+
+
+def left():
+    return DAY_DOLLARS - RESERVE_DOLLARS - spent()
+
+
+def lasts_until(running):
+    """Up to when the rest of today's money pays for these, (dollars an hour, own end) each: one that ends sooner leaves its share to the others."""
+    began = time.time()
+    for rate_end in [None, *sorted(running, key=lambda each: each[1])]:
+        running = [each for each in running if each is not rate_end]
+        paid = 0 if rate_end is None else paid + rate_end[0] * (rate_end[1] - began) / 3600
+        until = began + (left() - paid) / sum(rate for rate, _ in running) * 3600 if running else math.inf
+        if all(own_end >= until for _, own_end in running):
+            return until
+
+
+def open_ones():
+    return [(session["offer"] + EXTRA_AN_HOUR, session["end"].timestamp()) for session in sessions().values() if session["open"]]
+
+
+def stamp(seconds):
+    return datetime.fromtimestamp(seconds).astimezone().replace(microsecond=0).isoformat()
+
+
+def price_paid(session, end):
+    """The highest spot price while it ran."""
+    seen = aws("describe-spot-price-history", "--instance-types", session["type"], "--availability-zone", session["zone"], "--product-descriptions",
+               "Linux/UNIX", "--start-time", session["start"].astimezone(timezone.utc).isoformat(), "--end-time", end.astimezone(timezone.utc).isoformat())
+    return min(max((float(point["SpotPrice"]) for point in seen["SpotPriceHistory"]), default=session["offer"]), session["offer"])
+
+
+@alone()
+def settle():
+    """Writes the stop of each machine that ended, also by itself. One that Amazon no longer lists counts to its last hour."""
+    all_seen = {instance["InstanceId"]: instance for instance in instances()}
+    for instance_id, session in sessions().items():
+        seen = all_seen.get(instance_id)
+        if not session["open"] or seen and seen["State"]["Name"] != "terminated":
+            continue
+        told = re.search(r"\((\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) GMT\)", (seen or {}).get("StateTransitionReason", ""))
+        end = datetime.fromisoformat(f"{told[1]}+00:00").astimezone() if told else min(session["end"], now())
+        price = price_paid(session, end)
+        hours = (end - session["start"]).total_seconds() / 3600
+        write(end.isoformat(), "stop", instance_id, session["name"], price, f"{hours:.2f} h", f"${hours * (price + EXTRA_AN_HOUR):.2f}",
+              (seen or {}).get("StateReason", {}).get("Message", "no longer listed: counted to its last hour"))
+        on_unit("gone", session["name"], stdout=subprocess.DEVNULL)
+
+
+# Machines.
+
+def group(address):
+    """Our security group: ssh from home, nothing else."""
+    found = aws("describe-security-groups", "--filters", MINE)["SecurityGroups"]
+    ours = found[0] if found else {"IpPermissions": [], "GroupId": aws(
+        "create-security-group", "--group-name", "nes-explorer", "--description", "ssh from home", "--tag-specifications", *tags("security-group"))["GroupId"]}
+    wanted = {"IpProtocol": "tcp", "FromPort": 22, "ToPort": 22, "IpRanges": [{"CidrIp": f"{address}/32"}]}
+    has = [[span["CidrIp"] for span in rule["IpRanges"]] for rule in ours["IpPermissions"]]
+    if has != [[f"{address}/32"]]:
+        if ours["IpPermissions"]:
+            old = [{"IpProtocol": rule["IpProtocol"], "FromPort": rule["FromPort"], "ToPort": rule["ToPort"], "IpRanges": rule["IpRanges"]} for rule in ours["IpPermissions"]]
+            aws("revoke-security-group-ingress", "--group-id", ours["GroupId"], "--ip-permissions", json.dumps(old))
+        aws("authorize-security-group-ingress", "--group-id", ours["GroupId"], "--ip-permissions", json.dumps([wanted]))
+    return ours["GroupId"]
+
+
+def our_images():
+    return sorted(aws("describe-images", "--owners", "self", "--filters", MINE)["Images"], key=lambda image: image["CreationDate"])
+
+
+def base_image():
+    owner, pattern = UBUNTU
+    return max(aws("describe-images", "--owners", owner, "--filters", f"Name=name,Values={pattern}")["Images"], key=lambda image: image["CreationDate"])
+
+
+def prices(kind):
+    seen = aws("describe-spot-price-history", "--instance-types", kind, "--product-descriptions", "Linux/UNIX", "--start-time", datetime.now(timezone.utc).isoformat())
+    return sorted((float(point["SpotPrice"]), point["AvailabilityZone"]) for point in seen["SpotPriceHistory"])
+
+
+def rent(name, image, key, group_id, kinds, hours=None, idle=IDLE_SECONDS, warm="", to_come=1):
+    """(instance, when it ends at the latest), started on the first offer; ends this program when there's none. What is left of the
+    day's money is shared by those that run and those that are to come, this one among them."""
+    refused = []
+    offers = [(kind, price, zone, top) for kind in kinds for price, zone in prices(kind) if price <= (top := TOP_PRICES.get(kind, TEST_TOP_PRICE))]
+    for kind, price, zone, top in offers:
+        offer = round(min(price * OVER_PRICE, top), 4)
+        own_end = time.time() + (hours or 24) * 3600
+        closes = min(own_end, lasts_until(open_ones() + to_come * [(offer + EXTRA_AN_HOUR, own_end)]))
+        fill = {"seconds": int(closes - time.time()), "closes": closes, "idle": idle, "closing": CLOSING_SECONDS, "key": key, "nix": NIX, "repo": REPO, "warm": warm,
+                "guard": base64.b64encode((HERE / "guard.py").read_bytes()).decode()}
+        asked = {"ImageId": image, "InstanceType": kind, "MinCount": 1, "MaxCount": 1, "InstanceInitiatedShutdownBehavior": "terminate",
+                 "InstanceMarketOptions": {"MarketType": "spot", "SpotOptions": {"MaxPrice": str(offer), "SpotInstanceType": "one-time", "InstanceInterruptionBehavior": "terminate"}},
+                 "SecurityGroupIds": [group_id], "Placement": {"AvailabilityZone": zone}, "MetadataOptions": {"HttpTokens": "required"},
+                 "UserData": (HERE / "machine.sh").read_text().format(**fill),
+                 "BlockDeviceMappings": [{"DeviceName": "/dev/sda1", "Ebs": {"VolumeSize": DISK_GB, "VolumeType": "gp3", "Encrypted": True, "DeleteOnTermination": True}}],
+                 "TagSpecifications": json.loads(tags("instance", "volume", "network-interface", "spot-instances-request", name=name)[0])}
+        began = now()
+        got = aws("run-instances", "--cli-input-json", json.dumps(asked), may_fail=True)
+        if isinstance(got, dict):
+            instance = got["Instances"][0]["InstanceId"]
+            print(*refused, sep="\n", end="\n" if refused else "")
+            write(began.isoformat(), "start", instance, name, kind, zone, offer, stamp(closes))
+            print(f"{name}: {kind} in {zone} at ${price:.2f} an hour (we offer {offer}), ends by {time.strftime('%H:%M', time.localtime(closes))}", flush=True)
+            return instance, closes
+        refused.append(f"{kind} {zone}: {(re.findall(r'[(]([A-Z][\w.]+)[)]', got) or [got])[0]}")
+    sys.exit(f"cloud: none of {', '.join(kinds)} to be had now: " + ("; ".join(refused) or "all over our top prices"))
+
+
+def end(*ids):
+    """Ends machines and doesn't return before Amazon says they are gone."""
+    aws("terminate-instances", "--instance-ids", *ids)
+    while any(instance["State"]["Name"] != "terminated" for instance in instances(f"Name=instance-id,Values={','.join(ids)}")):
+        time.sleep(3)
+
+
+def address_of(instance):
+    while not (address := instances(f"Name=instance-id,Values={instance}")[0].get("PublicIpAddress")):
+        time.sleep(2)
+    return address
+
+
+def prepare():
+    """What starting takes from unit: our code there, the key's public half, this home's address."""
+    subprocess.run(["rsync", "-a", "--mkpath", "--relative", *(f"{HERE}/./{file}" for file in (
+        "job_queue.py", "write_budget.py", "guard.py", "rented.py", "tools/job", "tools/capped", "tools/worktree")), f"unit:{UNIT_CODE}/"], check=True)
+    return json.loads(on_unit("key", stdout=subprocess.PIPE, check=True).stdout)
+
+
+def up(words):
+    parser = argparse.ArgumentParser(prog="cloud up")
+    parser.add_argument("count", nargs="?", type=int, default=1)
+    parser.add_argument("--type", help=f"only this one, instead of the first to be had of {', '.join(TOP_PRICES)}")
+    parser.add_argument("--hours", type=float, help="for tests: the last hour, instead of what the money allows")
+    parser.add_argument("--idle", type=int, default=IDLE_SECONDS, help="for tests: seconds without a job")
+    asked = parser.parse_args(words)
+    settle()
+    home = prepare()
+    group_id = group(home["address"])
+    image = ([image for image in our_images() if image["State"] == "available"] or [base_image()])[-1]["ImageId"]
+    with alone():
+        names = free_names(asked.count)
+        rented = [(name, *rent(name, image, home["key"], group_id, [asked.type] if asked.type else list(TOP_PRICES), hours=asked.hours, idle=asked.idle,
+                               to_come=len(names) - number)) for number, name in enumerate(names)]
+        share_out()
+    for name, instance, closes in rented:
+        if on_unit("ready", name, address_of(instance), closes).returncode:
+            end(instance)
+            settle()
+            sys.exit(f"cloud: {name} didn't get ready, ended again")
+        print(f"{name} ready after {(now() - sessions()[instance]['start']).total_seconds() / 60:.1f} min")
+
+
+def share_out():
+    """Those that ran already were promised money that is shared now: they end sooner."""
+    closes = lasts_until(open_ones())
+    for instance, session in sessions().items():
+        if session["open"] and session["end"].timestamp() > closes + 60:
+            if on_unit("until", session["name"], closes).returncode:
+                sys.exit(f"cloud: {session['name']} can't be told to end sooner: end one, or today's money may be passed")
+            write(now().isoformat(), "sooner", instance, session["name"], stamp(closes))
+
+
+def free_names(count):
+    """Names for so many more machines, when the limits allow them."""
+    running = {name_of(instance) for instance in instances(LIVE)}
+    names = [name for number in range(1, MACHINES + 1) if (name := f"cloud{number}") not in running][:count]
+    if len(names) < count:
+        sys.exit(f"cloud: at most {MACHINES} at once; running: {', '.join(sorted(running))}")
+    if left() < LEAST_DOLLARS:
+        sys.exit(f"cloud: refused: ${left():.2f} of today's ${DAY_DOLLARS} is left, under ${LEAST_DOLLARS}")
+    return names
+
+
+def down(words):
+    settle()
+    live = {name_of(instance): instance["InstanceId"] for instance in instances(LIVE) if not words or name_of(instance) in words}
+    for name in live:
+        on_unit("close", name)
+    if live:
+        end(*live.values())
+    settle()
+    status()
+
+
+def status(words=()):
+    settle()
+    for instance in instances(LIVE):
+        session = sessions()[instance["InstanceId"]]
+        print(f"{name_of(instance)}: {instance['InstanceType']} {instance['State']['Name']} since {session['start']:%H:%M}, ends by {session['end']:%H:%M}")
+    print(f"${spent():.2f} spent today of ${DAY_DOLLARS}")
+
+
+def run(words):
+    parser = argparse.ArgumentParser(prog="cloud run")
+    for option, default in {"--on": "cloud1", "--minutes": "60", "--cores": "8", "--memory": "20G", "--commit": None}.items():
+        parser.add_argument(option, default=default, required=default is None)
+    parser.add_argument("folder")
+    parser.add_argument("script")
+    parser.add_argument("args", nargs=argparse.REMAINDER)
+    asked = parser.parse_args(words)
+    sys.exit(on_unit("run", asked.on, asked.minutes, asked.cores, asked.memory, asked.commit, asked.folder, asked.script, *asked.args).returncode)
+
+
+def ours():
+    """Everything in the account that carries our tag, by kind: what `cleanup` ends or deletes, in this order."""
+    found = {"instances": [(instance["InstanceId"], instance["State"]["Name"]) for instance in instances(LIVE)]}
+    found["images"] = [(image["ImageId"], image["Name"]) for image in our_images()]
+    for kind, verb, list_name, ident in (("snapshots", "describe-snapshots", "Snapshots", "SnapshotId"), ("disks", "describe-volumes", "Volumes", "VolumeId"),
+                                         ("security groups", "describe-security-groups", "SecurityGroups", "GroupId"), ("key pairs", "describe-key-pairs", "KeyPairs", "KeyPairId")):
+        found[kind] = [(one[ident], "") for one in aws(verb, *(["--owner-ids", "self"] if kind == "snapshots" else []), "--filters", MINE)[list_name]]
+    return found
+
+
+def drop_images(images):
+    for image in images:
+        aws("deregister-image", "--image-id", image["ImageId"])
+        for device in image["BlockDeviceMappings"]:
+            if snapshot := device.get("Ebs", {}).get("SnapshotId"):
+                aws("delete-snapshot", "--snapshot-id", snapshot)
+
+
+def image(words):
+    settle()
+    if left() < LEAST_DOLLARS:
+        sys.exit("cloud: too little of today's money is left")
+    home, older = prepare(), our_images()
+    name = f"nes-explorer-{now():%Y-%m-%d-%H%M}"
+    with alone():
+        instance, closes = rent("cloud-image", base_image()["ImageId"], home["key"], group(home["address"]), words or IMAGE_TYPES, hours=1, idle=3600, warm="1")
+    try:
+        on_unit("clean", "cloud-image", address_of(instance), closes, check=True)
+        made = aws("create-image", "--instance-id", instance, "--no-reboot", "--name", name, "--tag-specifications", *tags("image", "snapshot"))["ImageId"]
+        while (state := aws("describe-images", "--image-ids", made)["Images"][0]["State"]) == "pending":
+            time.sleep(5)
+    finally:
+        end(instance)
+        settle()
+    if state != "available":
+        sys.exit(f"cloud: the image is {state}")
+    drop_images(older)
+    print(f"{name} is made, {len(older)} older deleted")
+
+
+def cleanup(words):
+    show = lambda found: [print(f"{kind}: {', '.join(' '.join(one).strip() for one in some) or 'none'}") for kind, some in found.items()]
+    show(found := ours())
+    if words != ["--yes"]:
+        return print("nothing removed: `cloud cleanup --yes` does it")
+    if found["instances"]:
+        end(*(instance for instance, _ in found["instances"]))
+    settle()
+    drop_images(our_images())
+    for kind, verb, option in (("snapshots", "delete-snapshot", "--snapshot-id"), ("disks", "delete-volume", "--volume-id"),
+                               ("security groups", "delete-security-group", "--group-id"), ("key pairs", "delete-key-pair", "--key-pair-id")):
+        for ident, _ in ours()[kind]:
+            print(aws(verb, option, ident, may_fail=True) or f"{ident} deleted")
+    show(left := ours())
+    if any(left.values()):
+        sys.exit("cloud: NOT CLEAN: run it again in a minute")
+    print("nothing of ours is left")
+
+
+def main(verb, *words):
+    verbs = {"up": up, "down": down, "status": status, "image": image, "cleanup": cleanup, "run": run}
+    if verb not in verbs:
+        sys.exit(__doc__)
+    verbs[verb](list(words))
+
+
+if __name__ == "__main__":
+    main(*sys.argv[1:] or ["help"])
