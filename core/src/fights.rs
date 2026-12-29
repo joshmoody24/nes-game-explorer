@@ -191,7 +191,7 @@ mod tests {
         let whole = |readings: &[(u8, usize)]| most_often_at_least(readings.iter().flat_map(|&(reading, times)| std::iter::repeat_n(reading, times)));
         assert_eq!([whole(&[]), whole(&[(9, 1000), (255, 1)]), whole(&[(0, 40), (3, 60), (8, 90), (255, 2)])], [None, Some(9), Some(8)]);
         let taken = |tries| Taken { gone: 20, steps: 10, tries }.by_a_step();
-        assert_eq!([taken([[0, 0], [90, 9]]), taken([[1000, 1], [90, 9]]), taken([[1000, 50], [90, 9]]), taken([[9, 0], [90, 0]])], [2.0, 2.0, 0.0, 2.0]);
+        assert_eq!([taken([[0, 0], [90, 9]]), taken([[1000, 1], [90, 9]]), taken([[1000, 40], [90, 9]]), taken([[1000, 50], [90, 9]]), taken([[9, 0], [90, 0]])], [2.0, 2.0, 2.0, 0.0, 2.0]);
     }
 
     #[test]
@@ -206,6 +206,22 @@ mod tests {
         made(vec![number], 90);
         made(vec![number, supply], 10);
         assert_eq!(costs.supplies[&1].by_a_step(), 3.0);
+        let mut tried = |began, most, made, landed: &[u8]| {
+            let tried = Tried { began, most, ..Tried::default() };
+            costs.tried(&Hoard(vec![number, supply]), &tried, &Fought { number, won: Vec::new(), made, landed });
+        };
+        tried(vec![0, 9], vec![0, 9], 0, &[]);
+        tried(vec![0, 0], vec![1, 0], 1, &[1, 0]);
+        assert_eq!(costs.supplies[&1], Taken { gone: 30, steps: 10, tries: [[1, 1], [11, 10]] }, "only a step made with some of it takes any");
+    }
+
+    #[test]
+    fn what_lasts_for_the_fewest_steps_gives_out_first() {
+        let supplies = [1, 2].map(|byte| Entry { byte, mask: 255, kind: Kind::Proven });
+        let costs = Costs { supplies: [(1, 2), (2, 10)].map(|(byte, gone)| (byte, Taken { gone, steps: 1, tries: [[0, 0], [9, 1]] })).into() };
+        let fight = Fight { win: (0, 1), room: 0, costs, number: supplies[0], end: 9, whole: 9 };
+        let first = |held: [u8; 2]| gives_out(&[(&fight, 5)], &Hoard(supplies.to_vec()), &held, &BTreeMap::from([(1, 99), (2, 40)])).map(|thing| (thing.byte, thing.least));
+        assert_eq!([first([4, 30]), first([4, 10]), first([10, 39]), first([10, 40]), first([9, 50])], [Some((1, 16)), Some((2, 40)), Some((2, 40)), None, Some((1, 16))]);
     }
 
     #[test]

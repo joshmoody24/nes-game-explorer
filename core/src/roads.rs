@@ -877,6 +877,18 @@ mod tests {
     }
 
     #[test]
+    fn a_few_dear_steps_are_nearer_than_many_cheap_ones() {
+        let refill = To::Won(MISSILES.0, MISSILES.1);
+        let mut roads = roads(&[(0, 1, &[1], 1), (0, 2, &[1], 1)]);
+        (0..100).for_each(|k| goes(&mut roads, 1, &with(1), (k % 4 == 0).then_some(refill)));
+        (0..100).for_each(|k| goes(&mut roads, 2, &with(1), (k % 20 == 0).then_some(refill)));
+        let lasts = [(1, 9), (2, 2)].map(|(room, upto)| LastStep { upto, ..LastStep::to(room, Some(refill)) });
+        assert_eq!(roads.tries_to(&LastSteps::from(lasts), &with(1))[&0], 1 + 20);
+        let far = Ways::new(&roads, BTreeSet::from([MISSILES]), &Passages::new()).find(&LastSteps::from(lasts), &with(1));
+        assert_eq!(far[&0].last.room, 2);
+    }
+
+    #[test]
     fn who_is_full_and_still_not_there_makes_it_dear_for_all_who_are_to_be_fuller() {
         let refill = To::Won(MISSILES.0, MISSILES.1);
         let mut roads = Roads::default();
