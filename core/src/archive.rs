@@ -83,8 +83,8 @@ impl Spot {
         Spot { first, live: Vec::new(), asleep: Vec::new(), pruned: Vec::new() }
     }
 
-    fn turns_away(&self, visit: &Visit) -> bool {
-        self.pruned.iter().any(|(_, old)| old.beats(visit))
+    fn turns_away(&self, visit: &Visit, hoard: &Hoard) -> bool {
+        self.pruned.iter().any(|(_, old)| old.beats(visit, hoard))
     }
 }
 
@@ -193,7 +193,7 @@ impl Archive {
 
     /// Whether offer would keep such a save, awake or asleep.
     pub fn wants(&self, place: &Place, visit: &Visit) -> bool {
-        self.spots.get(place).is_none_or(|spot| !spot.turns_away(visit) && (!self.is_covered(spot, visit) || self.retired_by(spot, visit).is_some()))
+        self.spots.get(place).is_none_or(|spot| !spot.turns_away(visit, &self.hoard) && (!self.is_covered(spot, visit) || self.retired_by(spot, visit).is_some()))
     }
 
     fn is_covered(&self, spot: &Spot, visit: &Visit) -> bool {
@@ -209,7 +209,7 @@ impl Archive {
     /// Keeps a save unless one at its place makes it unnecessary, and says whether it is awake. save's tries, found and ground are the archive's to say.
     pub fn offer(&mut self, id: Id, mut save: Save) -> bool {
         let spot = self.spots.entry(save.place).or_insert_with(|| Spot::found_by(id));
-        if spot.turns_away(&save.visit) {
+        if spot.turns_away(&save.visit, &self.hoard) {
             return false;
         }
         let first = spot.first;
@@ -257,7 +257,7 @@ impl Archive {
         let spot = self.spots.get_mut(&save.place).expect("its place was entered");
         spot.live.retain(|old| !retired.contains(old));
         insert(&mut spot.live, id);
-        spot.pruned.retain(|(_, old)| !save.visit.beats(old));
+        spot.pruned.retain(|(_, old)| !save.visit.beats(old, &self.hoard));
         Some(retired.into_iter().filter_map(|old| Some((old, self.saves.remove(&old)?))).collect())
     }
 

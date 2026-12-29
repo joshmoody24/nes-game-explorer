@@ -1,5 +1,7 @@
 //! One try: random buttons from a save, and what that found.
 #![forbid(unsafe_code)]
+use std::collections::BTreeMap;
+
 use anyhow::Result;
 use rustc_hash::FxHashMap;
 use serde::Deserialize;
@@ -8,6 +10,7 @@ use crate::console::{Console, START, TURBO};
 use crate::dice::Dice;
 use crate::counts::{Held, Hoard};
 use crate::dreams::Pushed;
+use crate::fights;
 use crate::keep::Visit;
 use crate::listening::{beaten_at_end, listens, start_leads_on, Patience, Refills, WaitsEnd};
 use crate::news::Steps;
@@ -117,9 +120,10 @@ pub struct Segment {
     pub frames: u64,
     /// world.rs's Tried::came
     pub came: Vec<Point>,
-    /// world.rs's Tried::most and Tried::landed
+    /// world.rs's Tried
+    pub began: Held,
     pub most: Held,
-    pub landed: Held,
+    pub landed: BTreeMap<usize, Held>,
     pub presses: Vec<u8>,
 }
 
@@ -133,14 +137,14 @@ struct Finds {
 impl Finds {
     /// Keeps find unless one of the try's beats it; those that it beats go. Whether the archive wants it is asked once, at the try's end: each question there has
     /// to wait for whoever writes.
-    fn keep(&mut self, place: Place, visit: &Visit, find: impl FnOnce() -> Find) -> bool {
+    fn keep(&mut self, hoard: &Hoard, place: Place, visit: &Visit, find: impl FnOnce() -> Find) -> bool {
         let mine = self.at.get(&place).map(|&at| &mut self.of[at].1);
-        if mine.iter().flat_map(|finds| finds.iter()).any(|rival| rival.visit().beats(visit)) {
+        if mine.iter().flat_map(|finds| finds.iter()).any(|rival| rival.visit().beats(visit, hoard)) {
             return false;
         }
         match mine {
             Some(finds) => {
-                finds.retain(|old| !visit.beats(&old.visit()));
+                finds.retain(|old| !visit.beats(&old.visit(), hoard));
                 finds.push(find());
             }
             None => {
@@ -178,9 +182,9 @@ pub fn explore(console: &mut Console, rules: &Rules, experience: &mut Experience
     dice.shuffle(&mut pushed);
     let mut came: Vec<Point> = start.place.room().into_iter().collect();
     let mut rooms = Rooms { now: start.place.room(), before: start.before };
-    let mut most = held.clone();
-    let numbers: Vec<usize> = hoard.numbers().collect();
-    let mut landed = held.clone();
+    let (began, mut most) = (held.clone(), held.clone());
+    let numbers: Vec<usize> = start.place.room().into_iter().flat_map(|room| fights::numbers(&learned.pushed, hoard, room)).map(|(k, ..)| k).collect();
+    let mut landed: BTreeMap<usize, Held> = BTreeMap::new();
     let mut refills = Refills { trusted: held.clone(), probe_frames: 0 };
     let mut presses = rules.of_a_try(dice);
     let steps = presses.len();
@@ -223,11 +227,13 @@ pub fn explore(console: &mut Console, rules: &Rules, experience: &mut Experience
             if place.room().is_some() {
                 hoard.0.iter().zip(&held).zip(&mut most).for_each(|((entry, now), most)| *most = if entry.is_amount() { *now.max(most) } else { *most | now });
             }
-            if place.room() == start.place.room() && numbers.iter().any(|&k| held[k] > landed[k]) {
-                landed.clone_from(&held);
+            for &k in numbers.iter().filter(|_| place.room() == start.place.room()) {
+                if held[k] > landed.get(&k).unwrap_or(&began)[k] {
+                    landed.insert(k, held.clone());
+                }
             }
             let visit = Visit { held: held.clone(), length };
-            finds.keep(place, &visit, || Find { held: held.clone(), length: visit.length, position: camera.position, before: rooms.before, look: sprite_look(memory), state: state.clone() });
+            finds.keep(hoard, place, &visit, || Find { held: held.clone(), length: visit.length, position: camera.position, before: rooms.before, look: sprite_look(memory), state: state.clone() });
         }
     }
     let changed = (steps > 1).then(|| news.changed().len());
@@ -249,6 +255,7 @@ pub fn explore(console: &mut Console, rules: &Rules, experience: &mut Experience
         finds: finds.of,
         frames: steps as u64 * u64::from(FRAMES_PER_STEP) + refills.probe_frames + probe_frames + frames,
         came,
+        began,
         most,
         landed,
         presses,

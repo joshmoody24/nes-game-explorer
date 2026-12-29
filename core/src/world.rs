@@ -56,8 +56,10 @@ pub struct Tried {
     pub came: Vec<Point>,
     /// The most it held of each entry of the hoard, the start's too, whether or not a save was kept there; empty: it won nothing
     pub most: Held,
-    /// What it held when a number was last further on than ever before in the room where it began
-    pub landed: Held,
+    /// What play read of that as it began, for held is only as much of it as lasts
+    pub began: Held,
+    /// Of each number of the room where it began, by its place in the hoard: what it held when that was last further on than ever before
+    pub landed: BTreeMap<usize, Held>,
 }
 
 /// Where a dream begins.
@@ -162,9 +164,9 @@ impl World {
         if let Some((&from, others)) = came.split_first() {
             let hoard = &self.archive.hoard;
             let held = goals::holding(&self.roads.things, hoard, &tried.held);
-            let fought = fought(&self.pushed, hoard, tried.came[0], &tried.held, &tried.landed);
+            let fought = fought(&self.pushed, hoard, tried.came[0], &tried.began, &tried.landed);
             fought.iter().for_each(|step| self.costs.entry((tried.came[0], step.number)).or_default().tried(hoard, &tried, step));
-            let won = hoard.0.iter().zip(tried.held.iter().zip(&tried.most)).flat_map(|(entry, (held, most))| goals::won(entry, *held, *most, &self.roads.things));
+            let won = hoard.0.iter().zip(tried.began.iter().zip(&tried.most)).flat_map(|(entry, (began, most))| goals::won(entry, *began, *most, &self.roads.things));
             let won = won.filter(|to| !fought.iter().any(|step| step.won.contains(to))).chain(fought.iter().flat_map(|step| step.won.clone())).collect::<Vec<_>>();
             let stand = Stand { room: from, spot: tried.spot.unwrap_or_default(), before: tried.before.and_then(|room| self.rooms.get(&room).copied()) };
             self.roads.ended(stand, &held, &others.iter().map(|&room| To::Room(room)).chain(won).collect::<Vec<_>>());
@@ -446,7 +448,7 @@ mod tests {
         let entry = |byte, mask, kind| Entry { byte, mask, kind };
         world.archive.rehoard(Hoard(vec![entry(1, 1, Kind::Item), entry(2, 255, Kind::Proven), entry(3, 255, Kind::Item)]), Vec::new());
         let mut tried = |most: Held| {
-            world.tried(Tried { held: vec![0; 3], came: vec![[0, 0]], most, ..Tried::default() });
+            world.tried(Tried { began: vec![0; 3], came: vec![[0, 0]], most, ..Tried::default() });
             [To::Won(1, 1), To::Won(2, 255), To::Won(3, 1), To::Won(3, 4)].map(|thing| {
                 let is_known = world.roads.won_from(thing).count() > 0;
                 is_known.then(|| world.roads.tries_to(&[LastStep::to(0, Some(thing))].into(), &Holding::default())[&0])

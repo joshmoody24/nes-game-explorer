@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::counts::{Entry, Hoard, Kind};
+use crate::counts::{Entry, Held, Hoard, Kind};
 use crate::dreams::{Pushed, Win};
 use crate::goals::surely;
 use crate::lend::Thing;
@@ -17,70 +17,85 @@ use crate::world::{Tried, World};
 /// What the steps of a number took so far, in play.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Costs {
-    /// The most that were still to go when a try began in its room
-    whole: u8,
-    steps: u64,
-    begun: Begun,
-    /// Of each supply, by its byte: gone by the time they were made, less what came back meanwhile
-    spent: BTreeMap<u32, i64>,
-    /// And the tries that never held any of it
-    without: BTreeMap<u32, Begun>,
+    /// How many tries began in its room with so many steps still to go
+    begun: BTreeMap<u8, u64>,
+    /// By the supply's byte
+    supplies: BTreeMap<u32, Taken>,
 }
 
-/// Tries, and how many of them made a step
-type Begun = [u64; 2];
+/// What they took of one supply.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+struct Taken {
+    /// By the time the steps were made, less what came back meanwhile
+    gone: i64,
+    steps: u64,
+    /// Tries, and how many of them made a step: of who never held any, and of who did
+    tries: [[u64; 2]; 2],
+}
 
-/// By the room and the number's byte
-pub type AllCosts = BTreeMap<(Point, u32), Costs>;
+/// By the room and how the hoard tells of the number
+pub type AllCosts = BTreeMap<(Point, Entry), Costs>;
 
 impl Costs {
-    pub fn tried(&mut self, hoard: &Hoard, Tried { held, most, landed, .. }: &Tried, step: &Fought) {
-        self.whole = self.whole.max(step.to_go);
-        self.steps += u64::from(step.made);
-        let count = |[tries, made]: &mut Begun| (*tries, *made) = (*tries + 1, *made + u64::from(step.made > 0));
-        count(&mut self.begun);
+    pub fn tried(&mut self, hoard: &Hoard, Tried { began, most, .. }: &Tried, step: &Fought) {
+        *self.begun.entry(step.to_go).or_default() += 1;
         for k in hoard.of(Kind::Proven) {
-            let byte = hoard.0[k].byte;
-            if most[k] == 0 {
-                count(self.without.entry(byte).or_default());
-            }
-            if step.made > 0 {
-                *self.spent.entry(byte).or_default() += i64::from(held[k]) - i64::from(landed[k]);
+            let taken = self.supplies.entry(hoard.0[k].byte).or_default();
+            let has_some = most[k] > 0;
+            let [tries, came_on] = &mut taken.tries[usize::from(has_some)];
+            (*tries, *came_on) = (*tries + 1, *came_on + u64::from(step.made > 0));
+            if has_some && step.made > 0 {
+                taken.steps += u64::from(step.made);
+                taken.gone += i64::from(began[k]) - i64::from(step.landed[k]);
             }
         }
     }
 
-    /// Whether who has none of it makes steps at least half as often as who has some: then it gives out for nobody. By rates, for in a long game some make one by luck,
-    /// as with the last shot in the air.
-    fn is_needless(&self, supply: u32) -> bool {
-        self.without.get(&supply).is_some_and(|[tries, made]| *made > 0 && 2 * made * (self.begun[0] - tries) >= (self.begun[1] - made) * tries)
+    /// The most steps that tries begin with no more seldom than with any number of them: a freak reading isn't believed.
+    fn whole(&self) -> Option<u8> {
+        let all: u64 = self.begun.values().sum();
+        self.begun.iter().rev().find(|(_, times)| **times * self.begun.len() as u64 >= all).map(|(steps, _)| *steps)
     }
+}
 
-    fn of_a_step(&self, supply: u32) -> f64 {
-        let spent = if self.is_needless(supply) { 0 } else { self.spent.get(&supply).copied().unwrap_or(0).max(0) };
-        spent as f64 / self.steps.max(1) as f64
+impl Taken {
+    /// Nothing if who has none of it makes steps at least half as often as who has some: then it gives out for nobody. By rates, for in a long game some make one by
+    /// luck, as with the last shot in the air.
+    fn by_a_step(&self) -> f64 {
+        let [[without, came_on_without], [with, came_on]] = self.tries;
+        let is_needless = came_on_without > 0 && 2 * came_on_without * with >= came_on * without;
+        if is_needless { 0.0 } else { self.gone.max(0) as f64 / self.steps.max(1) as f64 }
     }
 }
 
 /// How a try moved a number on
-pub struct Fought {
-    /// Its byte
-    pub number: u32,
+pub struct Fought<'a> {
+    pub number: Entry,
     /// What it leaves at its end, once for each step made
     pub won: Vec<To>,
     /// The steps that were before her, and those that she made
     to_go: u8,
     made: u8,
+    /// What she held at the last of them
+    landed: &'a [u8],
 }
 
-/// Of a try from this room, by what she held before it and at the last step she made.
-pub fn fought(pushed: &[Pushed], hoard: &Hoard, room: Point, held: &[u8], landed: &[u8]) -> Vec<Fought> {
-    pushed.iter().filter(|one| one.room == room).filter_map(|one| {
-        let (entry, end) = line(one).filter(|(entry, _)| hoard.0.contains(entry))?;
-        let to_go = |held: &[u8]| end.saturating_sub(hoard.much(held, &entry));
-        let made = if landed.is_empty() { 0 } else { to_go(held).saturating_sub(to_go(landed)) };
-        Some(Fought { number: entry.byte, won: one.wins().map(|thing| To::Won(thing.byte, thing.bits)).collect::<Vec<_>>().repeat(made.into()), to_go: to_go(held), made })
+/// Of a try from this room, by what she held as it began and at the last step of each number, by its place in the hoard.
+pub fn fought<'a>(pushed: &[Pushed], hoard: &Hoard, room: Point, began: &[u8], landed: &'a BTreeMap<usize, Held>) -> Vec<Fought<'a>> {
+    numbers(pushed, hoard, room).map(|(k, one, end)| {
+        let landed = landed.get(&k).map_or(&[][..], |held| held);
+        let to_go = end.saturating_sub(began[k]);
+        let made = if landed.is_empty() { 0 } else { to_go - to_go.min(end.saturating_sub(landed[k])) };
+        Fought { number: hoard.0[k], won: one.wins().map(|thing| To::Won(thing.byte, thing.bits)).collect::<Vec<_>>().repeat(made.into()), to_go, made, landed }
     }).collect()
+}
+
+/// Those of a room that the hoard tells of: where, and at which value there they win.
+pub fn numbers<'a>(pushed: &'a [Pushed], hoard: &'a Hoard, room: Point) -> impl Iterator<Item = (usize, &'a Pushed, u8)> {
+    pushed.iter().filter(move |one| one.room == room).filter_map(|one| {
+        let (entry, end) = line(one)?;
+        Some((hoard.0.iter().position(|its| *its == entry)?, one, end))
+    })
 }
 
 /// A number that is moved on to its end in this room, and what that wins.
@@ -112,12 +127,13 @@ pub fn won_next_door<'a>(world: &'a World, rooms: impl Fn(Point) -> bool, took: 
     numbers.iter().filter_map(|one| Some((most(one)?, *one))).collect()
 }
 
-/// To win these things.
-pub fn fights(world: &World, takes: &[Thing]) -> Vec<Fight> {
+/// To win these things: next door if these are won there.
+pub fn fights(world: &World, takes: &[Thing], next_door: &BTreeMap<Thing, &Pushed>) -> Vec<Fight> {
     takes.iter().filter_map(|thing| {
-        world.pushed.iter().filter(|one| one.wins().any(|won| won == *thing)).find_map(|one| {
+        let anywhere = world.pushed.iter().filter(|one| one.wins().any(|won| won == *thing));
+        next_door.get(thing).copied().into_iter().chain(anywhere).find_map(|one| {
             let (number, end) = line(one).filter(|(number, _)| world.archive.hoard.0.contains(number))?;
-            let costs = world.costs.get(&(one.room, number.byte)).cloned().unwrap_or_default();
+            let costs = world.costs.get(&(one.room, number)).cloned().unwrap_or_default();
             Some(Fight { win: (thing.byte, thing.bits), room: *world.rooms.get(&one.room)?, costs, number, end })
         })
     }).collect()
@@ -130,7 +146,7 @@ impl Fight {
     }
 
     pub fn whole(&self) -> u8 {
-        if self.costs.whole > 0 { self.costs.whole } else { self.end }
+        self.costs.whole().unwrap_or(self.end).max(1) // some are back at the beginning by the time they win
     }
 }
 
@@ -138,9 +154,9 @@ impl Fight {
 /// is a guess, and no more than the most that anybody holds, by its byte: who has that can but try.
 pub fn gives_out(fights: &[(&Fight, u8)], hoard: &Hoard, held: &[u8], most: &BTreeMap<u32, u8>) -> Option<Thing> {
     let lasts_for = |k: usize| {
-        let cost = |(fight, steps): &(&Fight, u8)| f64::from(*steps) * fight.costs.of_a_step(hoard.0[k].byte);
+        let cost = |(fight, steps): &(&Fight, u8)| f64::from(*steps) * fight.costs.supplies.get(&hoard.0[k].byte).map_or(0.0, Taken::by_a_step);
         let needs = fights.iter().map(cost).sum::<f64>();
-        let enough = (needs.ceil().min(128.0) as u8).next_power_of_two().min(most.get(&hoard.0[k].byte).copied().unwrap_or(0));
+        let enough = (needs.ceil() as u8).checked_next_power_of_two().unwrap_or(255).min(most.get(&hoard.0[k].byte).copied().unwrap_or(0));
         (f64::from(held[k]) < needs && held[k] < enough).then(|| (f64::from(held[k]) / needs, Thing { byte: hoard.0[k].byte as usize, bits: 255, least: enough }))
     };
     hoard.of(Kind::Proven).filter_map(lasts_for).min_by(|(one, _), (other, _)| one.total_cmp(other)).map(|(_, thing)| thing)
@@ -152,14 +168,39 @@ mod tests {
     use crate::dreams::Move;
 
     #[test]
-    fn a_number_that_falls_has_as_many_steps_as_it_is_above_where_it_wins() {
+    fn each_number_of_a_room_has_as_many_steps_as_it_is_away_from_where_it_wins() {
         let one = Pushed { room: [0, 0], number: Move::down(1), leaves: vec![(0, 1, 1)], signs: Vec::new(), at: Some(2) };
-        let hoard = Hoard(vec![line(&one).unwrap().0]);
-        let of = |before: u8, landed: u8| {
-            let step = fought(std::slice::from_ref(&one), &hoard, [0, 0], &hoard.held(&[0, before]), &hoard.held(&[0, landed])).remove(0);
-            (step.to_go, step.made, step.won.len())
+        let other = Pushed { number: Move { byte: 0, rises: true }, ..one.clone() };
+        let hoard = Hoard([&one, &other].map(|one| line(one).unwrap().0).to_vec());
+        let pushed = [one, other];
+        let of = |before: [u8; 2], landed: &[(usize, [u8; 2])]| {
+            let landed = landed.iter().map(|(k, memory)| (*k, hoard.held(memory))).collect();
+            fought(&pushed, &hoard, [0, 0], &hoard.held(&before), &landed).iter().map(|step| (step.to_go, step.made, step.won.len())).collect::<Vec<_>>()
         };
-        assert_eq!([of(9, 6), of(9, 2), of(3, 0), of(9, 9)], [(7, 3, 3), (7, 7, 7), (1, 1, 1), (7, 0, 0)]);
-        assert!(fought(std::slice::from_ref(&one), &hoard, [1, 0], &[0], &[0]).is_empty(), "in another room it tells of something else");
+        assert_eq!([of([0, 9], &[(0, [0, 6])]), of([0, 3], &[(0, [0, 0])])], [[(7, 3, 3), (2, 0, 0)], [(1, 1, 1), (2, 0, 0)]]);
+        assert_eq!(of([0, 9], &[(1, [2, 9]), (0, [0, 2])]), [(7, 7, 7), (2, 2, 2)], "the one was back at its beginning when the other fell");
+        assert!(fought(&pushed, &hoard, [1, 0], &[0, 0], &BTreeMap::new()).is_empty(), "in another room it tells of something else");
+    }
+
+    #[test]
+    fn a_freak_reading_changes_neither_how_many_steps_there_are_nor_what_they_take() {
+        let begun = |begun: &[(u8, u64)]| Costs { begun: begun.iter().copied().collect(), ..Costs::default() }.whole();
+        assert_eq!([begun(&[]), begun(&[(9, 1000), (255, 1)]), begun(&[(0, 40), (3, 60), (8, 90), (255, 2)])], [None, Some(9), Some(8)]);
+        let taken = |tries| Taken { gone: 20, steps: 10, tries }.by_a_step();
+        assert_eq!([taken([[0, 0], [90, 9]]), taken([[1000, 1], [90, 9]]), taken([[1000, 50], [90, 9]]), taken([[9, 0], [90, 0]])], [2.0, 2.0, 0.0, 2.0]);
+    }
+
+    #[test]
+    fn steps_from_before_a_supply_was_one_say_nothing_of_what_a_step_takes_of_it() {
+        let number = Entry { byte: 0, mask: 255, kind: Kind::Up };
+        let supply = Entry { byte: 1, mask: 255, kind: Kind::Proven };
+        let mut costs = Costs::default();
+        let mut made = |hoard: Vec<Entry>, times| (0..times).for_each(|_| {
+            let tried = Tried { began: vec![0, 9], most: vec![1, 9], ..Tried::default() };
+            costs.tried(&Hoard(hoard.clone()), &tried, &Fought { number, won: Vec::new(), to_go: 8, made: 1, landed: &[1, 6] });
+        });
+        made(vec![number], 90);
+        made(vec![number, supply], 10);
+        assert_eq!(costs.supplies[&1].by_a_step(), 3.0);
     }
 }

@@ -225,7 +225,7 @@ mod tests {
         world.judged(evidence, Some((hoard, Vec::new())));
         let first = save(Id(0), 1, 9, vec![0, 0]);
         world.begin(vec![1, 2], first.clone(), &[0, 0, 9, 0]);
-        world.tried(Tried { start: Id(1), spot: Some([3, 4]), before: None, held: vec![0, 0], for_a_goal: true, frames: 27, came: vec![[1, 0], [0, 0]], most: vec![1, 2], landed: vec![0, 0] });
+        world.tried(Tried { start: Id(1), spot: Some([3, 4]), before: None, held: vec![0, 0], for_a_goal: true, frames: 27, came: vec![[1, 0], [0, 0]], began: vec![0, 0], most: vec![1, 2], landed: Default::default() });
         let inside = save(Id(1), 0, 8, vec![1, 2]);
         world.found(&first, vec![3], inside.clone(), &Memories { before: vec![0, 0, 9, 0], now: vec![1, 2, 8, 0] });
         world.found(&inside, vec![4], save(Id(2), 0, 7, vec![1, 0]), &Memories { before: vec![1, 2, 8, 0], now: vec![1, 0, 7, 0] });

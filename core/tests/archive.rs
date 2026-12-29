@@ -46,7 +46,7 @@ fn filled(kinds: &[usize], offers: &[Offer], budget: usize) -> Archive {
 /// Pairs of live saves at one place of which the first beats the second.
 fn beaten(archive: &Archive) -> usize {
     let saves: Vec<_> = archive.saves().collect();
-    saves.iter().flat_map(|a| saves.iter().map(move |b| (a, b))).filter(|(a, b)| a.0 != b.0 && a.1.place == b.1.place && a.1.visit.beats(&b.1.visit)).count()
+    saves.iter().flat_map(|a| saves.iter().map(move |b| (a, b))).filter(|(a, b)| a.0 != b.0 && a.1.place == b.1.place && a.1.visit.beats(&b.1.visit, &archive.hoard)).count()
 }
 
 proptest! {

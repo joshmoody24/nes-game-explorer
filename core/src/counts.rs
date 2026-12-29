@@ -24,8 +24,8 @@ pub enum Kind {
     Supply,
     /// A supply that trying it proved to be one
     Proven,
-    /// Worth moving on up or down in some room (dreams.rs), or a mark that this leaves (up): goals ask how far she is with it, and no save is kept for it. What
-    /// goes down is read from its other end, so that more is always further
+    /// Worth moving on up or down in some room (dreams.rs), or a mark that this leaves (up): goals ask how far she is with it, and no save is kept for a
+    /// number. What goes down is read from its other end, so that more is always further
     Up,
     Down,
 }
@@ -85,11 +85,6 @@ impl Hoard {
     /// Of the entry that is the same, whatever its place in the list: that changes with each list.
     pub fn much(&self, held: &[u8], entry: &Entry) -> u8 {
         self.0.iter().position(|its| its == entry).map_or(0, |k| held[k])
-    }
-
-    /// Of the numbers worth moving on
-    pub fn numbers(&self) -> impl Iterator<Item = usize> + '_ {
-        [Kind::Up, Kind::Down].into_iter().flat_map(|kind| self.of(kind)).filter(|&k| self.0[k].is_number())
     }
 
     pub fn items(&self) -> impl Iterator<Item = Entry> + '_ {
