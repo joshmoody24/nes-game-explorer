@@ -543,13 +543,13 @@ impl Ways {
     }
 
     fn ask_last(&self, last: &LastSteps, held: &Holding, steps: &mut Steps) {
-        // Who doesn't say how much of it he holds may have won it, and counts only in what it cost at first.
+        // Who doesn't say how much of it he holds may have won it, and counts only in what it cost at first; and not there if none of them has it while some who say have:
+        // nobody noted that it was won before it was told of.
         let to_win = |her: &Her, room: u32, thing: (usize, u8), upto| {
             let says = |its: usize| self.roads.holdings[its].0.contains_key(&thing);
-            // Nobody noted that a thing was won before it was told of: if none of them has it while some who say have, they don't count at all.
             let came = self.roads.rooms.get(&room).and_then(|exits| exits.came.get(&To::Won(thing.0, thing.1)));
             let was_noted = came.is_none_or(|came| came.keys().any(|its| !says(*its)));
-            let tells = self.roads.holdings.iter().enumerate().map(|(k, its)| still_wins(its, held, thing, upto) && (says(k) || was_noted)).collect::<Vec<_>>();
+            let tells: Vec<bool> = self.roads.holdings.iter().enumerate().map(|(k, its)| still_wins(its, held, thing, upto) && (says(k) || was_noted)).collect();
             let is_more = (0..).zip(&her.is_more).map(|(its, is_more)| *is_more && tells[its] && says(its)).collect();
             Her { is_less: her.is_less.clone(), is_more, tells: Some(tells) }
         };

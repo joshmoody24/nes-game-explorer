@@ -544,6 +544,12 @@ pub struct Pushed {
     pub at: Option<u8>,
 }
 
+impl Pushed {
+    pub fn wins(&self) -> impl Iterator<Item = Thing> + '_ {
+        self.leaves.iter().flat_map(lend::things)
+    }
+}
+
 /// What came of asking a name again.
 #[derive(Clone, Copy, Default)]
 struct Answers {
@@ -609,7 +615,7 @@ pub fn pushed(dreams: &[Dream], counts: impl Fn(usize) -> bool) -> Vec<Pushed> {
         for number in found.into_iter().map(|found| found.number) {
             let left = &leaves[&dream.room][&number];
             if !left.is_empty() && !pushed.iter().any(|one| (one.room, one.number) == (dream.room, number)) {
-                let mut at: Vec<u8> = dreams.iter().filter(|other| other.room == dream.room).flat_map(|other| &other.found).filter(|found| found.number == number).filter_map(|found| found.at).collect();
+                let mut at: Vec<u8> = dreams.iter().filter(|other| other.room == dream.room).flat_map(|other| &other.found).filter_map(|found| found.at.filter(|_| found.number == number)).collect();
                 at.sort_unstable();
                 pushed.push(Pushed { room: dream.room, number, leaves: left.clone(), signs: signs(left, &counts), at: at.get(at.len() / 2).copied() });
             }

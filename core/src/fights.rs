@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::counts::{Entry, Hoard, Kind};
 use crate::dreams::{Pushed, Win};
 use crate::goals::surely;
-use crate::lend::{self, Thing};
+use crate::lend::Thing;
 use crate::place::Point;
 use crate::roads::To;
 use crate::world::{Tried, World};
@@ -43,7 +43,7 @@ impl Costs {
     }
 
     fn of_a_step(&self, supply: u32) -> f64 {
-        let spent = self.spent.get(&supply).filter(|_| !self.needless.contains(&supply)).map_or(0, |spent| *spent.max(&0));
+        let spent = if self.needless.contains(&supply) { 0 } else { self.spent.get(&supply).copied().unwrap_or(0).max(0) };
         spent as f64 / self.steps.max(1) as f64
     }
 }
@@ -52,17 +52,11 @@ impl Costs {
 pub struct Fought {
     /// Its byte
     pub number: u32,
-    /// What it wins at its end
-    pub wins: Vec<To>,
+    /// What it leaves at its end, once for each step made
+    pub won: Vec<To>,
     /// The steps that were before her, and those that she made
     to_go: u8,
     made: u8,
-}
-
-impl Fought {
-    pub fn won(&self) -> impl Iterator<Item = To> + '_ {
-        self.wins.iter().flat_map(|win| std::iter::repeat_n(*win, self.made.into()))
-    }
 }
 
 /// Of a try from this room, by what she held before it and at the last step she made.
@@ -72,7 +66,7 @@ pub fn fought(pushed: &[Pushed], hoard: &Hoard, room: Point, held: &[u8], landed
         let k = hoard.0.iter().position(|its| *its == entry)?;
         let to_go = |held: &[u8]| end.saturating_sub(held[k]);
         let made = if landed.is_empty() { 0 } else { to_go(held).saturating_sub(to_go(landed)) };
-        Some(Fought { number: entry.byte, wins: one.leaves.iter().flat_map(lend::things).map(|thing| To::Won(thing.byte, thing.bits)).collect(), to_go: to_go(held), made })
+        Some(Fought { number: entry.byte, won: one.wins().map(|thing| To::Won(thing.byte, thing.bits)).collect::<Vec<_>>().repeat(made.into()), to_go: to_go(held), made })
     }).collect()
 }
 
@@ -99,18 +93,16 @@ pub fn line(one: &Pushed) -> Option<(Entry, u8)> {
 pub fn won_next_door<'a>(world: &'a World, rooms: impl Fn(Point) -> bool, took: &[Vec<Thing>]) -> BTreeMap<Thing, &'a Pushed> {
     let times = |thing: &Thing| took.iter().filter(|took| took.contains(thing)).count();
     let numbers: Vec<&Pushed> = world.pushed.iter().rev().filter(|one| rooms(one.room) && one.at.is_some()).collect();
-    let leaves = |one: &Pushed, thing: &Thing| one.leaves.iter().flat_map(lend::things).any(|left| left == *thing);
     // What two of them leave doesn't tell which it was.
-    let its_own = |one: &Pushed, thing: &Thing| numbers.iter().filter(|other| leaves(other, thing)).all(|other| other.number == one.number);
-    let most = |one: &Pushed| one.leaves.iter().flat_map(lend::things).filter(|thing| its_own(one, thing)).max_by_key(|thing| (times(thing), Reverse(*thing))).filter(|thing| surely(times(thing)) >= 1.0);
+    let its_own = |one: &Pushed, thing: &Thing| numbers.iter().filter(|other| other.wins().any(|won| won == *thing)).all(|other| other.number == one.number);
+    let most = |one: &Pushed| one.wins().filter(|thing| its_own(one, thing)).max_by_key(|thing| (times(thing), Reverse(*thing))).filter(|thing| surely(times(thing)) >= 1.0);
     numbers.iter().filter_map(|one| Some((most(one)?, *one))).collect()
 }
 
 /// To win these things.
 pub fn fights(world: &World, takes: &[Thing]) -> Vec<Fight> {
     takes.iter().filter_map(|thing| {
-        let leaves = |one: &&Pushed| one.leaves.iter().flat_map(lend::things).any(|left| left == *thing);
-        world.pushed.iter().filter(leaves).find_map(|one| {
+        world.pushed.iter().filter(|one| one.wins().any(|won| won == *thing)).find_map(|one| {
             let (entry, end) = line(one)?;
             let number = world.archive.hoard.0.iter().position(|its| *its == entry)?;
             let costs = world.costs.get(&(one.room, entry.byte)).cloned().unwrap_or_default();
@@ -153,7 +145,7 @@ mod tests {
         let hoard = Hoard(vec![line(&one).unwrap().0]);
         let of = |before: u8, landed: u8| {
             let step = fought(std::slice::from_ref(&one), &hoard, [0, 0], &hoard.held(&[0, before]), &hoard.held(&[0, landed])).remove(0);
-            (step.to_go, step.made, step.won().count())
+            (step.to_go, step.made, step.won.len())
         };
         assert_eq!([of(9, 6), of(9, 2), of(3, 0), of(9, 9)], [(7, 3, 3), (7, 7, 7), (1, 1, 1), (7, 0, 0)]);
         assert!(fought(std::slice::from_ref(&one), &hoard, [1, 0], &[0], &[0]).is_empty(), "in another room it tells of something else");

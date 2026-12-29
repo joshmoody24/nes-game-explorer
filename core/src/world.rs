@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::archive::{Archive, Entrance, Save};
 use crate::counts::{learned, Held, Hoard, Tally};
 use crate::dreams::{pushed, Pushed, Dream, Known};
-use crate::fights::{fought, AllCosts, Fought};
+use crate::fights::{fought, AllCosts};
 use crate::goals::{self, Asks};
 use crate::lines::{Id, Lines};
 use crate::packed::{in_order, Packed};
@@ -165,7 +165,7 @@ impl World {
             let fought = fought(&self.pushed, hoard, tried.came[0], &tried.held, &tried.landed);
             fought.iter().for_each(|step| self.costs.entry((tried.came[0], step.number)).or_default().tried(hoard, &tried, step));
             let won = hoard.0.iter().zip(tried.held.iter().zip(&tried.most)).flat_map(|(entry, (held, most))| goals::won(entry, *held, *most, &self.roads.things));
-            let won = won.filter(|to| !fought.iter().any(|step| step.wins.contains(to))).chain(fought.iter().flat_map(Fought::won)).collect::<Vec<_>>();
+            let won = won.filter(|to| !fought.iter().any(|step| step.won.contains(to))).chain(fought.iter().flat_map(|step| step.won.clone())).collect::<Vec<_>>();
             let stand = Stand { room: from, spot: tried.spot.unwrap_or_default(), before: tried.before.and_then(|room| self.rooms.get(&room).copied()) };
             self.roads.ended(stand, &held, &others.iter().map(|&room| To::Room(room)).chain(won).collect::<Vec<_>>());
         }
