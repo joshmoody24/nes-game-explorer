@@ -442,9 +442,10 @@ fn files_during<T>(path: &Path, thing: impl FnOnce() -> T) -> (T, Vec<Vec<u8>>) 
 
 #[test]
 fn a_run_killed_anywhere_goes_on_as_if_it_never_was() {
-    let path = new_run("killed");
-    let limits = Limits { chunk: 1, ..limits(4_000_000, 1) };
+    let (path, begun) = new_run_with_an_end("killed");
+    let limits = Limits { chunk: 1, ..limits(5_000_000, 1) };
     let (never_killed, files) = files_during(&path, || go_on(&path, &game(), &limits).unwrap());
+    assert!(never_killed.tries_for_goals > begun.tries_for_goals);
     assert!(files.len() > 3, "written {} times", files.len());
     for left in &files[..files.len() - 1] {
         std::fs::write(&path, left).unwrap();
@@ -898,21 +899,27 @@ fn goals_are_a_setting_of_the_run_whoever_goes_on_with_it() {
     }
 }
 
-/// Who goes is found on a thread of its own and is there only some rounds later: if a write threw it away, nobody would go in a run that writes after every round.
-#[test]
-fn goals_go_on_over_every_write_of_the_file() {
-    let [path, with_an_end] = ["goals-over-writes", "goals-over-writes-with-an-end"].map(new_run);
+/// A run that dreams have shown a room nobody can stand in, and its world.
+fn new_run_with_an_end(name: &str) -> (PathBuf, World) {
+    let path = new_run(name);
     go_on(&path, &game(), &limits(1_000_000, 4)).unwrap();
     let (began, mut world) = read(&path, &game()).unwrap();
     let room = world.archive.saves().find_map(|(_, save)| save.place.room()).unwrap();
     let dream = Dream { room, tries: Some(0), ends: vec![End { room: [1 << 40, 0], took: Vec::new(), at: 0 }], frames: 0, seed: 0, ..Dream::default() };
     world.dreamt(vec![dream; 9]);
-    std::fs::remove_file(&with_an_end).unwrap();
-    file::begin(&with_an_end, &began, &world).unwrap();
-    let played = go_on(&with_an_end, &game(), &Limits { chunk: 1, ..limits(3_000_000, 4) }).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    file::begin(&path, &began, &world).unwrap();
+    (path, world)
+}
+
+/// Who goes is found on a thread of its own and is there only some time later: if a write threw it away, nobody would go in a run that writes after every round.
+#[test]
+fn goals_go_on_over_every_write_of_the_file() {
+    let (path, world) = new_run_with_an_end("goals-over-writes");
+    let played = go_on(&path, &game(), &Limits { chunk: 1, ..limits(3_000_000, 4) }).unwrap();
     let (tries, for_goals) = (played.tries - world.tries, played.tries_for_goals - world.tries_for_goals);
     assert!(for_goals * 10 > tries, "{for_goals} of {tries}");
-    [path, with_an_end].iter().for_each(|path| std::fs::remove_file(path).unwrap());
+    std::fs::remove_file(path).unwrap();
 }
 
 #[test]

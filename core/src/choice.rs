@@ -452,7 +452,7 @@ mod tests {
         assert!(is_near(parts[&3].0, 1.0 / 3.0), "{parts:?}");
     }
 
-    /// 43,000 tries in one room went at one price: that is found anew after one hundredth more tries only.
+    /// 43,000 tries in one room went at one price before that was found anew.
     #[test]
     fn failing_costs_a_crowd_its_turns_before_who_goes_is_found_anew() {
         let mut world = world(true);
@@ -821,6 +821,15 @@ mod tests {
             let goers: Vec<(Id, bool)> = (0..99).map(|_| choice.pick(&world, &mut dice)).map(|(id, aim)| (id, aim.is_some())).collect();
             assert!(goers.contains(&(Id(2), true)) && !goers.iter().any(|(id, _)| *id == Id(1)), "who is gone since goes no more");
         }
+    }
+
+    #[test]
+    fn who_was_found_for_an_end_that_was_reached_meanwhile_stays() {
+        let (mut world, mut choice, mut dice) = (world(true), Choice::new(2), Dice::new(&[1]));
+        choice.new_round(&world);
+        world.rooms.insert([2, 0], 2);
+        while choice.finding.is_some() { choice.hear_who_goes(&world); }
+        assert!((0..99).all(|_| choice.pick(&world, &mut dice).1.is_none()));
     }
 
     #[test]
