@@ -5,7 +5,7 @@ Amazon key, which stays there) calls this over ssh.
     python3 rented.py key                         the public key for a new machine, and this home's address, as JSON
     python3 rented.py ready NAME ADDRESS UNTIL    waits for a new machine, brings the code and our ROMs, says it to the queue
     python3 rented.py clean NAME ADDRESS UNTIL    waits for a new machine and wipes from it what an image mustn't hold
-    python3 rented.py run NAME MINUTES MEMORY COMMIT FOLDER SCRIPT [args...]
+    python3 rented.py run NAME MINUTES CORES MEMORY COMMIT FOLDER SCRIPT [args...]
                                                   one job beside the queue; its folder is back when this ends
     python3 rented.py until NAME CLOSES           it ends sooner than it was told
     python3 rented.py close NAME                  its jobs are stopped, their files come back, and it goes off by itself then
@@ -75,13 +75,13 @@ def ready(name, address, until):
     print(f"{name}: {len(cpus)} cores for jobs, {seen['memory'] / 2**30:.0f} GB, jobs until {job_queue.clock(seen['until'])}")
 
 
-def run(name, minutes, memory, commit, folder, script, *args):
+def run(name, minutes, cores, memory, commit, folder, script, *args):
     machine = job_queue.all_machines()[name]
     if time.time() + int(minutes) * 60 > machine["until"]:
         sys.exit(f"{name} closes at {job_queue.clock(machine['until'])}, too soon for {minutes} minutes")
     job_id = f"r{time.time_ns() // 10**6}"
     here, source = job_queue.folder(job_id), Path(folder).resolve()
-    command = ["env", "LONG=1", f"LONG_MINUTES={minutes}", f"THREADS={len(machine['cpus'])}", "bash", str(source / script), *args]
+    command = ["env", "LONG=1", f"LONG_MINUTES={minutes}", f"THREADS={cores}", "bash", str(source / script), *args]
     job = {"who": source.name, "why": "cloud run", "commit": commit, "minutes": int(minutes), "memory": memory, "write_gb": 20, "files": [str(source)],
            "command": command}
     copy = Path(f"{here}/files{source}")
