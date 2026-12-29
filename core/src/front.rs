@@ -154,7 +154,7 @@ mod tests {
         let (mut archive, mut dice) = (Archive::new(9), Dice::new(&[1]));
         let item = |byte| Entry { byte, mask: 1, kind: Kind::Item };
         archive.rehoard(Hoard(vec![item(0), item(1)]), Vec::new());
-        let of = |id, cell, held: [u8; 2]| Save { place: spot(0, cell), visit: Visit { held: held.to_vec(), length: 1 }, parent: Id(0), position: [0, 0], look: 0, at: 0, tries: 0, ground: Id(id), before: None, came_in: None, state: Default::default() };
+        let of = |id, cell, held: [u8; 2]| Save { place: spot(0, cell), visit: Visit { held: held.to_vec(), length: 1 }, parent: Id(0), position: [0, 0], look: Some(0), at: 0, tries: 0, ground: Id(id), before: None, came_in: None, state: Default::default() };
         let saves = [of(1, 1, [1, 0]), of(2, 1, [0, 1]), of(3, 2, [0, 0]), of(4, 3, [0, 0])];
         let goers: Vec<Goer> = (1..).map(Id).zip(&saves).map(|(id, save)| Goer::of(id, save, (1 << 30).into())).collect();
         (1..).map(Id).zip(saves).for_each(|(id, save)| assert!(archive.offer(id, save)));
@@ -184,7 +184,7 @@ mod tests {
     #[test]
     fn a_spot_drawn_often_grows_dear_at_once() {
         let mut archive = Archive::new(9);
-        let save = |cell| Save { place: spot(0, cell), visit: Visit { held: Vec::new(), length: 1 }, parent: Id(0), position: [0, 0], look: 0, at: 0, tries: 0, ground: Id(cell as u64), before: None, came_in: None, state: Default::default() };
+        let save = |cell| Save { place: spot(0, cell), visit: Visit { held: Vec::new(), length: 1 }, parent: Id(0), position: [0, 0], look: Some(0), at: 0, tries: 0, ground: Id(cell as u64), before: None, came_in: None, state: Default::default() };
         let mut add = |front: &mut Front, id: u64| {
             assert!(archive.offer(Id(id), save(id as i64)));
             front.add(Goer::of(Id(id), &save(id as i64), 1.into()));

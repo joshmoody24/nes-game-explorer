@@ -20,7 +20,7 @@ fn hoard(kinds: &[usize]) -> Hoard {
 fn save(place: i64, held: &[u8], length: u64, parent: Id) -> Save {
     let place = Place::Scroll { room: [place / 2, 0], cell: [place, 0], pushed: None };
     let visit = Visit { held: held.to_vec(), length };
-    Save { place, visit, parent, position: [0, 0], look: length as i64 % 3, at: 0, tries: 0, ground: Id(0), before: None, came_in: None, state: Packed::default() }
+    Save { place, visit, parent, position: [0, 0], look: Some(length as i64 % 3), at: 0, tries: 0, ground: Id(0), before: None, came_in: None, state: Packed::default() }
 }
 
 type Offer = (i64, Vec<u8>, u64, bool);

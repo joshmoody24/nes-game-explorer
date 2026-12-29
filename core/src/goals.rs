@@ -551,7 +551,7 @@ mod tests {
         for (id, memory) in (1..).zip(saves) {
             let place = Place::Scroll { room: START, cell: [id as i64, 0], pushed: None };
             let visit = Visit { held: world.archive.hoard.held(memory), length: 1 };
-            world.archive.offer(Id(id), Save { place, visit, parent: Id(0), position: [0, 0], look: 0, at: 0, tries: 0, ground: Id(id), before: None, came_in: None, state: Packed::default() });
+            world.archive.offer(Id(id), Save { place, visit, parent: Id(0), position: [0, 0], look: Some(0), at: 0, tries: 0, ground: Id(id), before: None, came_in: None, state: Packed::default() });
         }
         world
     }

@@ -27,8 +27,9 @@ pub struct Save {
     #[serde(skip)] // these follow from its line (World::give_back)
     pub parent: Id,
     pub position: Point,
+    /// None: read from a file and not played again yet
     #[serde(skip)]
-    pub look: i64,
+    pub look: Option<i64>,
     /// Frames the run had played when it was found
     pub at: u64,
     /// From its place, whoever began them, since somebody with all its items first stood there
@@ -58,7 +59,7 @@ impl Save {
     /// As it was found: the rest is the world's and the archive's to say.
     pub fn new(parent: Id, place: Place, find: Find<Packed>) -> Self {
         let Find { held, length, position, before, look, state } = find;
-        Save { place, visit: Visit { held, length }, parent, position, look, at: 0, tries: 0, ground: Id(0), before, came_in: None, state }
+        Save { place, visit: Visit { held, length }, parent, position, look: Some(look), at: 0, tries: 0, ground: Id(0), before, came_in: None, state }
     }
 }
 
@@ -329,7 +330,7 @@ mod tests {
 
     fn at(cell: i64, held: [u8; 5]) -> Save {
         let place = Place::Scroll { room: [cell / 10, 0], cell: [cell, 0], pushed: None };
-        Save { place, visit: Visit { held: held.to_vec(), length: 1 }, parent: Id(0), position: [0, 0], look: 0, at: 0, tries: 0, ground: Id(0), before: None, came_in: None, state: Packed::default() }
+        Save { place, visit: Visit { held: held.to_vec(), length: 1 }, parent: Id(0), position: [0, 0], look: Some(0), at: 0, tries: 0, ground: Id(0), before: None, came_in: None, state: Packed::default() }
     }
 
     #[test]

@@ -299,13 +299,14 @@ pub fn cumulative(weights: Vec<u64>) -> impl Iterator<Item = u64> {
 
 /// What a save's turns are by: how the foremost look and how old their ground is.
 pub fn weights(archive: &Archive) -> impl Fn(&Save) -> u64 + '_ {
+    let look = |save: &Save| save.look.expect("a save has a look once it was played again (Stored::played)");
     let mut looks: FxHashMap<i64, u64> = FxHashMap::default();
-    archive.foremost().for_each(|(_, save)| *looks.entry(save.look).or_default() += 1);
+    archive.foremost().for_each(|(_, save)| *looks.entry(look(save)).or_default() += 1);
     let mut ages: Vec<Id> = archive.foremost().map(|(_, save)| save.ground).collect();
     ages.sort_unstable();
     let at_least_as_old = move |save: &Save| ages.partition_point(|&ground| ground <= save.ground) as u64;
     move |save| {
-        (rarely_tried(save.tries) * at_least_as_old(save) / looks.get(&save.look).unwrap_or(&1)).max(1)
+        (rarely_tried(save.tries) * at_least_as_old(save) / looks.get(&look(save)).unwrap_or(&1)).max(1)
     }
 }
 
@@ -342,7 +343,7 @@ mod tests {
         world.archive.rehoard(Hoard(vec![entry(0, 1, Kind::Item), entry(1, 255, Kind::Item), entry(2, 255, Kind::Proven)]), Vec::new());
         for (id, held) in (1..).zip([vec![1, 2, 1], vec![1, 1, 9]]) {
             let place = Place::Scroll { room: [0, 0], cell: [0, 0], pushed: None };
-            let save = Save { place, visit: Visit { held, length: 1 }, parent: Id(0), position: [0, 0], look: id as i64, at: 0, tries: 0, ground: Id(id), before: None, came_in: None, state: Default::default() };
+            let save = Save { place, visit: Visit { held, length: 1 }, parent: Id(0), position: [0, 0], look: Some(id as i64), at: 0, tries: 0, ground: Id(id), before: None, came_in: None, state: Default::default() };
             world.archive.offer(Id(id), save);
         }
         if has_goal {
@@ -735,7 +736,7 @@ mod tests {
         let mut world = world(false);
         let one = world.archive.find(Id(1)).unwrap().clone();
         for id in 3..202 {
-            world.archive.offer(Id(id), Save { place: Place::Scroll { room: [0, 0], cell: [id as i64, 0], pushed: None }, look: id as i64, ..one.clone() });
+            world.archive.offer(Id(id), Save { place: Place::Scroll { room: [0, 0], cell: [id as i64, 0], pushed: None }, look: Some(id as i64), ..one.clone() });
         }
         world
     }
