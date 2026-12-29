@@ -28,7 +28,7 @@ const WRONG: f64 = 0.01; // how often luck alone may name a byte that does nothi
 const COIN: f64 = 0.5; // luck wins as often as it loses
 pub(crate) const A_TRY: u64 = (lend::STEPS * FRAMES_PER_STEP) as u64; // frames
 /// The frames of an asking in which nothing lasting comes: half of them ask about numbers
-pub const AN_ASKING: u64 = 2 * TRIES as u64 * A_TRY;
+const AN_ASKING: u64 = 2 * TRIES as u64 * A_TRY;
 // By feel; at Kraid's and Ridley's rooms 124 of 125 false names went by both:
 const NEAR: i64 = 2; // rooms
 const OF_THE_PLACE: f64 = 0.5;
@@ -574,7 +574,6 @@ impl Pushed {
 /// What came of asking a name again.
 #[derive(Clone, Copy, Default)]
 struct Answers {
-    dreams: u32,
     held: u32,
     failed: u32,
 }
@@ -584,8 +583,8 @@ fn answers(dreams: &[Dream]) -> FxHashMap<(Point, Move), Answers> {
     for dream in dreams {
         dream.found.iter().for_each(|found| { all.entry((dream.room, found.number)).or_default(); });
         for again in &dream.again {
-            let Answers { dreams, held, failed } = all.entry((dream.room, again.number)).or_default();
-            (*dreams, *held, *failed) = (*dreams + 1, *held + again.held, *failed + again.failed);
+            let Answers { held, failed } = all.entry((dream.room, again.number)).or_default();
+            (*held, *failed) = (*held + again.held, *failed + again.failed);
         }
     }
     all
