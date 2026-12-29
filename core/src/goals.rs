@@ -568,6 +568,7 @@ mod tests {
     fn what_comes_after_a_win_costs_as_for_who_holds_it_whether_an_item_or_an_amount() {
         for (thing, much) in [(HIS, 1), (Thing { byte: 2, bits: 255, least: 40 }, level(40))] {
             let mut world = world(&[[0, 0, 0]]);
+            world.bosses.clear(); // nobody knows a way on from their rooms
             (world.frames, world.tries) = (1400, 1); // as long as a try of a dream
             dream(&mut world, &[thing], 3);
             let win = (thing.byte, thing.bits);
@@ -665,15 +666,14 @@ mod tests {
         assert_eq!(dream_more(&mut world, 1), BTreeMap::from([(1, 18), (2, 3)]));
     }
 
-    /// The vain tries of who held it say nothing of it, so she would never learn from her own.
     #[test]
-    fn what_is_an_item_or_kill_no_more_tells_nobody_apart() {
+    fn what_a_kill_sets_tells_passages_apart_even_if_it_is_no_kill_any_more() {
         let mut world = world(&[]);
         dream(&mut world, &[HIS, HERS], 3);
         world.dreams.extend(vec![came(START, HER_ROOM, &[HIS]); 3]);
         assert_eq!(tell_apart(&world, &all_took(&[HIS, HERS])), BTreeSet::from([(0, 1), (1, 2)]));
         world.bosses.pop();
-        assert_eq!(tell_apart(&world, &all_took(&[HIS, HERS])), BTreeSet::from([(0, 1)]));
+        assert_eq!(tell_apart(&world, &all_took(&[HIS, HERS])), BTreeSet::from([(0, 1), (1, 2)]), "tries say who held it");
     }
 
     /// As a byte that seemed a supply for a while.
