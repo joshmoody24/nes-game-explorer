@@ -18,7 +18,7 @@ use crate::console::Console;
 use crate::counts::{candidates, Held, Hoard, Kind};
 use crate::diary::{self, Diary, Entry, Made};
 use crate::dice::Dice;
-use crate::dreams::{self, Leaves, AN_ASKING};
+use crate::dreams::{self, Leaves};
 use crate::goals::{self, Aim};
 use crate::file::{self, Began, Stored};
 use crate::game::enter;
@@ -419,11 +419,10 @@ fn to_dream(world: &World) -> u64 {
     ((world.frames - world.dreamt) / DREAMS).saturating_sub(world.dreamt)
 }
 
-/// The saves in each room, in an order by dice.
-fn by_room(world: &World, dice: &mut Dice) -> BTreeMap<Point, Vec<Id>> {
+/// The saves in each room.
+fn by_room(world: &World) -> BTreeMap<Point, Vec<Id>> {
     let mut rooms: BTreeMap<Point, Vec<Id>> = BTreeMap::new();
     world.archive.saves().for_each(|(id, save)| if let Some(room) = save.place.room() { rooms.entry(room).or_default().push(id) });
-    rooms.values_mut().for_each(|saves| dice.shuffle(saves));
     rooms
 }
 
@@ -432,28 +431,42 @@ fn beginnings(world: &World, saves: &[Id]) -> Result<Vec<Beginning>> {
     (0..dreams::TRIES).map(|k| if k % 2 == 1 { world.comes_in(saves[k % saves.len()]) } else { world.stands(saves[k / 2 % saves.len()]) }).collect()
 }
 
-/// Asks as many rooms as play has paid for.
+/// What to ask a room.
+struct Asking {
+    room: Point,
+    beginnings: Vec<Beginning>,
+    names: Leaves,
+    seed: i64,
+}
+
+/// As many as play has paid for. A room asked twice begins elsewhere the second time.
+fn askings(world: &World, mut saves: BTreeMap<Point, Vec<Id>>, dice: &mut Dice) -> Result<Vec<Asking>> {
+    let names = dreams::names(&world.dreams, |byte| world.tally.counts(byte));
+    let rooms: Vec<Point> = saves.keys().copied().collect();
+    dreams::to_ask(&rooms, &goals::unsure(world), &world.dreams, &world.archive.played, to_dream(world)).into_iter().map(|room| {
+        let from = saves.get_mut(&room).expect("a room with saves");
+        dice.shuffle(from);
+        Ok(Asking { room, beginnings: beginnings(world, from)?, names: names.get(&room).cloned().unwrap_or_default(), seed: dice.throw() as i64 })
+    }).collect()
+}
+
+/// Asks them.
 fn dream(pool: &Pool, rules: &Arc<Rules>, goals: bool, run: &Arc<RwLock<Run>>, dice: &mut Dice) -> Result<()> {
     let (tasks, lasting, things, stood_in) = {
         let world = &run.read().expect("a thread died").world;
-        let (saves, names) = (by_room(world, dice), dreams::names(&world.dreams, |byte| world.tally.counts(byte)));
-        let rooms: Vec<Point> = saves.keys().copied().collect();
-        let asked = goals::to_ask(world, &rooms, (to_dream(world) / AN_ASKING) as usize);
-        let tasks: Vec<(Point, Vec<Beginning>, Leaves, i64)> = asked.into_iter().map(|room| {
-            Ok((room, beginnings(world, &saves[&room])?, names.get(&room).cloned().unwrap_or_default(), dice.throw() as i64))
-        }).collect::<Result<_>>()?;
-        let stood_in: FxHashSet<Point> = rooms.into_iter().chain(world.rooms.keys().copied()).collect();
-        (tasks, world.tally.lasting(), goals::to_lend(world), stood_in)
+        let saves = by_room(world);
+        let stood_in: FxHashSet<Point> = saves.keys().chain(world.rooms.keys()).copied().collect();
+        (askings(world, saves, dice)?, world.tally.lasting(), goals::to_lend(world), stood_in)
     };
     if tasks.is_empty() {
         return Ok(());
     }
     let (rules, shared) = (rules.clone(), run.clone());
-    let mut dreams = pool.map(tasks, move |player, &(room, ref saves, ref names, seed)| {
-        let origins = saves.iter().map(|save| player.origin(&rules, save)).collect::<Result<_>>()?;
+    let mut dreams = pool.map(tasks, move |player, asking| {
+        let origins = asking.beginnings.iter().map(|begins| player.origin(&rules, begins)).collect::<Result<_>>()?;
         let world = &shared.read().expect("a thread died").world;
         let learned = dreams::Learned { known: &world.known, lasting: &lasting, things: &things, rooms: &stood_in };
-        Ok(dreams::ask(&mut player.console, &rules, learned, &dreams::Asked { room, origins, names: names.clone() }, seed))
+        Ok(dreams::ask(&mut player.console, &rules, learned, &dreams::Asked { room: asking.room, origins, names: asking.names.clone() }, asking.seed))
     })?;
     if !goals {
         dreams.iter_mut().for_each(|dream| dream.ends.clear()); // or she would go there
@@ -467,6 +480,9 @@ fn dream(pool: &Pool, rules: &Arc<Rules>, goals: bool, run: &Arc<RwLock<Run>>, d
 mod tests {
     use super::*;
     use crate::archive::Entrance;
+    use crate::dreams::Dream;
+    use crate::lend;
+    use std::collections::BTreeSet;
 
     #[test]
     fn two_frames_played_pay_for_one_dreamt() {
@@ -478,16 +494,39 @@ mod tests {
         assert_eq!([left(300, 0), left(300, 100), left(300, 150), left(300, 200)], [150, 50, 0, 0]);
     }
 
-    #[test]
-    fn dreams_stand_where_any_save_is_and_come_in_by_any_door() {
+    /// Six saves in each room, each at a position of its own.
+    fn world(rooms: &[Point]) -> World {
         let mut world = World::new(vec![0; 4], &[], 100);
-        for k in 0..6 {
-            let place = Place::Scroll { room: [0, 0], cell: [k, 0], pushed: None };
+        for (&room, k) in rooms.iter().flat_map(|room| (0..6).map(move |k| (room, k))) {
+            let place = Place::Scroll { room, cell: [k, 0], pushed: None };
             let find = Find { held: Vec::new(), length: 1, position: [k, 0], before: None, look: 0, state: Packed::default() };
             world.begin(Vec::new(), Save::new(Id(0), place, find), &[0; 4]);
             let door = Entrance { by: Id(k as u64 + 1), position: [10 + k, 0], state: Packed::default() };
             world.archive.all_mut().last().unwrap().1.came_in = Some(door);
         }
+        world
+    }
+
+    #[test]
+    fn a_room_asked_twice_begins_elsewhere_and_one_beside_an_unsure_end_is_asked_first() {
+        let mut one_room = world(&[[0, 0]]);
+        one_room.frames = 3_000_000;
+        let asked = |world: &World| askings(world, by_room(world), &mut Dice::new(&[1])).unwrap();
+        let orders: BTreeSet<Vec<Point>> = asked(&one_room).iter().map(|asking| asking.beginnings.iter().map(|begins| begins.position).collect()).collect();
+        assert!(orders.len() > 1 && orders.len() == asked(&one_room).len());
+        let mut two_rooms = world(&[[0, 0], [1, 0]]);
+        let end = lend::End { room: [2, 0], took: Vec::new(), at: 0 };
+        two_rooms.dreams = vec![Dream { room: [1, 0], frames: 100_000, ends: vec![end], ..Dream::default() }, Dream { room: [1, 0], frames: 100_000, ..Dream::default() }, Dream { room: [1, 0], frames: 100_000, ..Dream::default() }];
+        (two_rooms.dreamt, two_rooms.frames) = (300_000, 300_000 + 2 * 400_000); // one asking of that room is paid for
+        let rooms = |world: &World| asked(world).iter().map(|asking| asking.room).collect::<Vec<_>>();
+        assert_eq!(rooms(&two_rooms), [[1, 0]]);
+        two_rooms.rooms.insert([2, 0], 0);
+        assert_eq!(rooms(&two_rooms)[0], [0, 0], "somebody stood there");
+    }
+
+    #[test]
+    fn dreams_stand_where_any_save_is_and_come_in_by_any_door() {
+        let world = world(&[[0, 0]]);
         let begun = |ids: &[u64]| -> Vec<i64> { beginnings(&world, &ids.iter().map(|&id| Id(id)).collect::<Vec<_>>()).unwrap().iter().map(|begins| begins.position[0]).collect() };
         let all = begun(&[1, 2, 3, 4, 5, 6]);
         assert_eq!(all.len(), dreams::TRIES);

@@ -15,10 +15,9 @@ use explorer_core::console::{Console, Press, A, B, DOWN, FRAMES_A_SECOND, LEFT, 
 use explorer_core::counts::{Entry as Listing, Hoard, Kind, Tally};
 use explorer_core::diary::{self, Diary, Entry};
 use explorer_core::dice::Dice;
-use explorer_core::dreams::{ask, pushed, names, Asked, Pushed, Dream, Known, Learned, Leaves, Mark, Move, Origin, AN_ASKING};
+use explorer_core::dreams::{ask, pushed, names, to_ask, Asked, Pushed, Dream, Known, Learned, Leaves, Mark, Move, Origin};
 use explorer_core::file::{self, Began, Stored};
 use explorer_core::game::{enter, settings as new_settings};
-use explorer_core::goals::to_ask;
 use explorer_core::lend::{takes, End, Thing};
 use explorer_core::lines::{Id, Leg, Lines};
 use explorer_core::listening::{beaten_at_end, start_leads_on, WaitsEnd};
@@ -447,7 +446,7 @@ fn files_during<T>(path: &Path, thing: impl FnOnce() -> T) -> (T, Vec<Vec<u8>>) 
 #[test]
 fn a_run_killed_anywhere_goes_on_as_if_it_never_was() {
     let (path, begun) = new_run_with_an_end("killed");
-    let limits = Limits { chunk: 1, ..limits(4_000_000, 1) };
+    let limits = Limits { chunk: 1, ..limits(5_000_000, 1) };
     let (never_killed, files) = files_during(&path, || go_on(&path, &game(), &limits).unwrap());
     assert!(never_killed.tries_for_goals > begun.tries_for_goals);
     assert!(files.len() > 3, "written {} times", files.len());
@@ -931,31 +930,27 @@ fn goals_go_on_over_every_write_of_the_file() {
 }
 
 #[test]
-fn a_run_dreams_each_time_it_learns_as_much_as_its_share_allows() {
+fn a_run_dreams_each_time_it_learns_all_that_play_paid_for() {
     let mut settings: serde_json::Value = serde_json::from_str(&settings()).unwrap();
     settings["goals"] = false.into();
     let path = run_by("dreams", &settings.to_string());
     let every_round = Limits { chunk: 1, ..limits(5_000_000, 4) };
     let (_, files) = files_during(&path, || go_on(&path, &game(), &every_round).unwrap());
-    let (mut before, mut held_back) = (0, 0);
+    let (mut before, mut asked_twice) = (0, 0);
     for file in &files[1..files.len() - 1] {
         std::fs::write(&path, file).unwrap();
         let world = Stored::read(&path).unwrap().world;
-        let asked = &world.dreams[before..];
-        let mut then = world.clone();
-        then.dreams.truncate(before);
+        let (then, now) = world.dreams.split_at(before);
         let rooms: BTreeSet<Point> = world.archive.saves().filter_map(|(_, save)| save.place.room()).collect();
-        let next = to_ask(&then, &rooms.iter().copied().collect::<Vec<_>>(), rooms.len());
-        assert!(next.starts_with(&asked.iter().map(|dream| dream.room).collect::<Vec<_>>()));
+        let rooms: Vec<Point> = rooms.into_iter().collect();
         // A frame dreamt for two played
-        let dreamt = world.dreamt - asked.iter().map(|dream| dream.frames).sum::<u64>();
-        let paid = |pieces: usize| 2 * (dreamt + pieces as u64 * AN_ASKING) <= world.frames - world.dreamt;
-        assert!(asked.is_empty() || paid(asked.len()), "it dreams too much");
-        assert!(asked.len() == next.len() || !paid(asked.len() + 1), "it dreams too little");
-        held_back += next.len() - asked.len();
+        let paid = ((world.frames - world.dreamt) / 2).saturating_sub(then.iter().map(|dream| dream.frames).sum());
+        let asked: Vec<Point> = now.iter().map(|dream| dream.room).collect();
+        assert_eq!(asked, to_ask(&rooms, &BTreeSet::new(), then, &world.archive.played, paid));
+        asked_twice += usize::from(asked.iter().collect::<BTreeSet<_>>().len() < asked.len());
         before = world.dreams.len();
     }
-    assert!(before > 0 && held_back > 0, "{before} dreams, {held_back} held back");
+    assert!(before > 0 && asked_twice > 0, "{before} dreams, {asked_twice} rounds that asked a room twice");
     std::fs::remove_file(path).unwrap();
 }
 
