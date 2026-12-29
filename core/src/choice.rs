@@ -28,9 +28,8 @@ type Found = (Id, Lost, Vec<Toward>);
 
 pub struct Choice {
     threads: usize,
-    /// The strongest of each place, and all: half of the turns each, as nobody knows whether what a weaker one has more of is good for something.
-    /// With each its tries when they were weighed
-    halves: [Drawn<(Id, u64)>; 2],
+    /// The foremost of each place, with each its tries when they were weighed. The others there wait until a goal asks for them
+    crowd: Drawn<(Id, u64)>,
     /// The run's saves made when they were weighed, and how often one that is gone was drawn since; None: they are to be weighed
     weighed_at: Option<u64>,
     gone: u64,
@@ -209,7 +208,7 @@ impl<T: Clone> Drawn<T> {
 
 impl Choice {
     pub fn new(threads: usize) -> Self {
-        Choice { threads, halves: Default::default(), weighed_at: None, gone: 0, toward: Vec::new(), newcomers: Vec::new(), finding: None, toward_at: 0, sure: Vec::new(), lost: BTreeMap::new(), took: Duration::ZERO }
+        Choice { threads, crowd: Drawn::default(), weighed_at: None, gone: 0, toward: Vec::new(), newcomers: Vec::new(), finding: None, toward_at: 0, sure: Vec::new(), lost: BTreeMap::new(), took: Duration::ZERO }
     }
 
     /// Saves may have gone, or hold something else. Call it from one thread always: malloc keeps the room of a freed copy for the thread that made it.
@@ -264,10 +263,10 @@ impl Choice {
             self.toward.remove(turn);
         }
         loop {
-            if self.weighed_at.is_none_or(|at| (world.made - at + self.gone) * NEWS > self.halves[1].those.len() as u64) {
+            if self.weighed_at.is_none_or(|at| (world.made - at + self.gone) * NEWS > self.crowd.those.len() as u64) {
                 self.weigh(world);
             }
-            let (id, tries) = self.halves[usize::from(dice.chance(0.5))].pick(dice);
+            let (id, tries) = self.crowd.pick(dice);
             match world.archive.find(id) {
                 Some(save) if keeps_her_turn(save, tries, dice) => return (id, None),
                 Some(_) => (),
@@ -289,11 +288,7 @@ impl Choice {
 
     fn weigh(&mut self, world: &World) {
         let weight = weights(&world.archive);
-        let of_strongest = |(id, part): (Id, f64)| {
-            let save = world.archive.find(id).expect("a live save");
-            ((id, save.tries), (weight(save) as f64 * world.archive.crowd(&save.place) as f64 * part) as u64)
-        };
-        self.halves = [Drawn::of(world.archive.strongest().map(of_strongest)), Drawn::of(world.archive.saves().map(|(id, save)| ((id, save.tries), weight(save))))];
+        self.crowd = Drawn::of(world.archive.foremost().map(|(id, save)| ((id, save.tries), weight(save))));
         (self.weighed_at, self.gone) = (Some(world.made), 0);
     }
 }
@@ -302,16 +297,15 @@ pub fn cumulative(weights: Vec<u64>) -> impl Iterator<Item = u64> {
     weights.into_iter().scan(0, |sum, weight| { *sum += weight; Some(*sum) })
 }
 
-/// What a save's turns are by: how all of them look and how old their ground is.
+/// What a save's turns are by: how the foremost look and how old their ground is.
 pub fn weights(archive: &Archive) -> impl Fn(&Save) -> u64 + '_ {
     let mut looks: FxHashMap<i64, u64> = FxHashMap::default();
-    archive.saves().for_each(|(_, save)| *looks.entry(save.look).or_default() += 1);
-    let mut ages: Vec<Id> = archive.saves().map(|(_, save)| save.ground).collect();
+    archive.foremost().for_each(|(_, save)| *looks.entry(save.look).or_default() += 1);
+    let mut ages: Vec<Id> = archive.foremost().map(|(_, save)| save.ground).collect();
     ages.sort_unstable();
     let at_least_as_old = move |save: &Save| ages.partition_point(|&ground| ground <= save.ground) as u64;
     move |save| {
-        let alike = archive.crowd(&save.place).max(1) as u64 * looks.get(&save.look).unwrap_or(&1);
-        (rarely_tried(save.tries) * at_least_as_old(save) / alike).max(1)
+        (rarely_tried(save.tries) * at_least_as_old(save) / looks.get(&save.look).unwrap_or(&1)).max(1)
     }
 }
 

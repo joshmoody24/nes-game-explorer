@@ -146,23 +146,10 @@ impl Archive {
         self.spots.get(place).map_or(0, |spot| spot.live.len())
     }
 
-    /// The strongest of each place, and which part of its turns each gets: every number that surely counts and tells them apart has as many, for who has the most of it.
-    pub fn strongest(&self) -> impl Iterator<Item = (Id, f64)> + '_ {
-        let numbers: Vec<usize> = SURE.iter().flat_map(|&kind| self.hoard.of(kind)).collect();
-        self.spots.values().flat_map(move |spot| {
-            let held: Vec<&Held> = spot.live.iter().map(|id| &self.saves[id].visit.held).collect();
-            let strongest = numbers.iter().filter_map(|&k| {
-                let most = held.iter().map(|held| held[k]).max()?;
-                let those: Vec<usize> = (0..held.len()).filter(|&one| held[one][k] == most).collect();
-                (those.len() < held.len()).then_some(those)
-            });
-            let strongest: Vec<Vec<usize>> = strongest.collect();
-            let nothing_tells = strongest.is_empty().then(|| (0..held.len()).collect());
-            let strongest: Vec<Vec<usize>> = strongest.into_iter().chain(nothing_tells).collect();
-            let mut parts = vec![0.0; held.len()];
-            strongest.iter().for_each(|those| those.iter().for_each(|&one| parts[one] += 1.0 / (strongest.len() * those.len()) as f64));
-            spot.live.iter().copied().zip(parts).filter(|(_, part)| *part > 0.0)
-        })
+    /// Of each place who holds most: of what stays, then of the amounts that matter; of equals who came the shorter way, then the older.
+    pub fn foremost(&self) -> impl Iterator<Item = (Id, &Save)> {
+        let rank = |(id, save): &(Id, &Save)| (Reverse([&[Kind::Item, Kind::Won][..], &[Kind::Proven]].map(|kinds| self.hoard.sum(&save.visit.held, kinds))), save.visit.length, *id);
+        self.spots.keys().filter_map(move |place| self.at(place).min_by_key(rank))
     }
 
     pub fn places(&self) -> usize {
