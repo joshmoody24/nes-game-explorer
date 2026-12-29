@@ -456,6 +456,7 @@ mod tests {
         let mut choice = choice(&world);
         let toward = (0..4000).filter(|_| { let (id, aim) = choice.pick(&world, &mut dice); world.archive.tried(id, None, 1); aim.is_some() }).count();
         assert!((1900..2100).contains(&toward), "{toward}");
+        assert_eq!(choice.turns, [4000, toward as u64], "as the minute line tells");
     }
 
     #[test]
