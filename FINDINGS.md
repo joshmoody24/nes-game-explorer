@@ -15091,6 +15091,13 @@ Could go with the very same play, some 120 lines with their tests: reading file 
 5. **Agreed and still not so in the code:** items, supplies and bosses as kinds, "items freeze the game", buttons by name, what only ALL dreams took, opinions that delete saves; 16 points with file and line.
 The watching test failed: offered every byte, stored tries choose her position (40 of 42 steps). Watching finds what goes together; only changing finds the reason.
 
+## Audit (Dec 28, 18:50)
+- The main line (items, supplies, bosses, freezes) has deleted 0 of its ~700 lines; tools and exams took 64 of 133 core-hours since 14:00. **Acting:** plain deletions are played like the 48 games, without waiting for a tool that replaces them.
+- The simple form of the wall tool names where she stands, not what she has (wrong at 3 practice walls). **Acting:** no second exam before those come right.
+- 11 of the 24 middle games had no goal tries: files of format 24 or older lose their unseen rooms when read. **Acting:** the stuck-saves rule is played again with goals; a test with 0 goal tries counts as void.
+- Corrected: every try as start + dice is 7.8 v 8.4 bytes a try, not a quarter of the size (that was reckoned).
+- No long game was running: right by day. **Acting:** fresh games overnight, goals on.
+
 ## Audit (Dec 28, 06:55)
 1. **Her whole equipment was off the list of what counts** for 1.3 billion frames (529 rises, 59 falls: 89.97%, limit 90%). All 61 falls were ice beam given for wave beam. Mended: an exchange is neither a gain nor a loss.
 2. **She can refill behind the doors:** a frozen Metroid pays 30 missiles. A side game (started from the front of the big one, on a branch) then broke all five barriers.
