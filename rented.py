@@ -6,7 +6,7 @@ Amazon key, which stays there) calls this over ssh.
     python3 rented.py ready NAME ADDRESS UNTIL    waits for a new machine, brings the code and our ROMs, says it to the queue
     python3 rented.py clean NAME ADDRESS UNTIL    waits for a new machine and wipes from it what an image mustn't hold
     python3 rented.py run NAME MINUTES CORES MEMORY COMMIT FOLDER SCRIPT [args...]
-                                                  one job beside the queue; its folder is back when this ends
+                                                  one job beside the queue, which counts the cores it uses; its folder is back when this ends
     python3 rented.py until NAME CLOSES           it ends sooner than it was told
     python3 rented.py close NAME                  its jobs are stopped, their files come back, and it goes off by itself then
     python3 rented.py gone NAME
@@ -90,7 +90,7 @@ def run(name, minutes, cores, memory, commit, folder, script, *args):
     (here / "job.json").write_text(json.dumps(job))
     rsync(machine["reach"], "--mkpath", f"{here}/", f"{machine['reach'][-1]}:explorer/scratch/{here.name}/")
     packed = subprocess.run(["tar", "-C", here.parent, "-c", f"{here.name}/job.json"], capture_output=True, check=True).stdout
-    if job_queue.ask(machine, "_start", job_id, " ".join(map(str, machine["cpus"])), send=packed) is None:
+    if job_queue.ask(machine, "_start", job_id, "", send=packed) is None:  # on no cores of its own: the queue takes those it is on for taken
         sys.exit(f"{name} didn't start it")
     print(f"{name} plays it; log and out/ are at {here}", flush=True)
     while True:
