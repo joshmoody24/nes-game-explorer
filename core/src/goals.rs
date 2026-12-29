@@ -683,7 +683,7 @@ mod tests {
         let mut world = world(&[[0, 0, 3], [0, 0, 9]]);
         dream(&mut world, &[Thing { byte: 2, bits: 255, least: 40 }], 3);
         let lines = [Kind::Up, Kind::Down].map(|kind| Entry { byte: 2, mask: 255, kind });
-        let held = world.archive.compared().into_values().map(|visit| [&visit.held[..], &[153, !visit.held[3]]].concat()).collect();
+        let held = world.archive.saves().map(|(_, save)| [&save.visit.held[..], &[153, !save.visit.held[3]]].concat()).collect();
         world.archive.rehoard(Hoard([&world.archive.hoard.0[..], &lines].concat()), held);
         assert_eq!(going(&world)[0].asks.most[&2], 9);
     }
