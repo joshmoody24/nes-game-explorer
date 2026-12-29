@@ -810,8 +810,9 @@ fn a_false_number_named_first_does_not_hide_the_true_one() {
     let shown: Vec<BTreeSet<usize>> = (0..60).map(|_| {
         let tried = explore(&mut console, &told.rules, &mut experience, &listed, &start, &mut dice).unwrap();
         assert_eq!(tried.memories.before, console.whole_memory(&start.state));
-        let end = tried.finds.iter().flat_map(|(_, finds)| finds).find(|find| find.length == tried.presses.len() as u64);
-        assert!(end.is_none_or(|end| tried.memories.after == console.whole_memory(&end.state) && tried.memories.room == Some(HIS_ROOM)));
+        for (place, find) in tried.finds.iter().flat_map(|(place, finds)| finds.iter().map(move |find| (place, find))).filter(|(_, find)| find.length == tried.presses.len() as u64) {
+            assert_eq!((&tried.memories.after, tried.memories.room), (&console.whole_memory(&find.state), place.room()));
+        }
         tried.finds.iter().filter_map(|(place, _)| if let Place::Scroll { room: HIS_ROOM, pushed, .. } = place { pushed.map(|(number, _)| number.byte) } else { None }).collect()
     }).collect();
     assert!(shown.iter().all(|bytes| bytes.len() <= 1), "a try goes by one: {shown:?}");
