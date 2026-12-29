@@ -15278,6 +15278,18 @@ Josh's word, Dec 29: the freeze rule goes now, without more games. What changes:
 - **Our little game** is beaten by both in 12 of 12, middle time 34M frames with the rule and 32M without. The first form, which wanted an item held in two rooms, beat it in 4 of 12: the boots' holders had nothing over the others in the boots' own room, so none got out. (The form that lost the race of Dec 26 had that condition too.)
 - **What it costs:** 2.7 to 4.9 times as many bytes count as items (32 to 75 before, 128 to 199 now, in the two stored games above), door marks and junk among them, so a goal may ask for a door mark. A new item is learned at the next look at the list, a million frames or more later. One real loss takes a byte off the list for good.
 - **A fault the review found:** clocks were looked for where a run's first save stood. In 16 of 150 stored saves an enemy's health there (1035) moves by itself, so a run from such a file could never have named Kraid or Ridley. Now they are looked for from power-on.
+- **Super Mario Bros. finds no real item, so "rose for good" isn't general** (the audit's worry, true in play). Fresh games, 20M frames, one thread, `--goals`, dice 2901 and 2902; this program (4fd00e2a) / the last with the freeze rule (9ea9748b):
+
+| | this program | with the freeze rule |
+|---|---|---|
+| furthest living save | 1-3 page 3; 1-3 page 12 | 1-2 page 12; 1-3 page 3 |
+| rooms by her own count | 43; 45 | 50; 50 |
+| bytes that count as items | 128, 960, 2009, 2015, 2029; 12, 231, 2029 | none; none (9 and 19 unsure) |
+| of the six that matter and had changed (size, power, lives, level, area, coins) items | 0; 0 | 0; 0 |
+| of those six, supplies | power; lives | power and lives; lives |
+| tries toward goals | 0; 0 | 0; 327 |
+
+  She gets about as far without the rule, as far as two games of 20M frames can tell. The eight bytes listed now are junk by our answer key. Neither program knows that the level went up.
 
 **Fewer turns after vain tries:** in the 48 games 0.92 (0.85-1.01), nearly half of the middle ones without goals at work. With goals at work: 0.95 from the 0.6-billion start (4 games against 4), and four fresh games to 2.4 billion frames, without the rule / with it: 349 / 119 and 300 / 301 true squares; Kraid dead in both games without it and Ridley in one, no boss dead with it. Two seeds; how many tries go to dead saves wasn't counted. Habits: the entry before this one.
 
