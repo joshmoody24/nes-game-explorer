@@ -117,6 +117,13 @@ Each moved code without changing how a run plays or what it keeps. Josh needn't 
 
 ## Not yet acknowledged
 
+- **Dec 28, taken out: learned button habits** (8a3eb330; the last commit with them is 61ea9ce9). A line of saves no longer passes on which buttons it liked. Half of all tries hold one button to the end, the others press at even odds. With them went the option `--odd-tries`, its line in IDEAS.md and its open check.
+  - *What it cost in 48 games:* from the middle of a game nothing to be seen (1.06, 90% range 0.97 to 1.15). From power-on the middle time to 25 rooms was 72M frames against 48M with them, but 1 of 12 games stuck against 2 of 12.
+  - *Not known:* harm over more than 200M frames; how it is with goals, for 11 of the 24 middle games had no goal tries. FINDINGS "Three deletions in 48 games".
+- **Dec 28, taken out: fewer turns for a save whose last tries all came to nothing** (0337ef72; the last commit with it is 8a3eb330). Such a save is often dead or dying, and now gets as many turns as any other.
+  - *What it cost in 48 games:* perhaps a little (0.92, 90% range 0.85 to 1.01; the mark was 0.80).
+  - *Not judged where it was built for:* goals that pull at stuck saves. There goal tries from lost saves had fallen from 22% to 14% by it (FINDINGS "Saves whose buttons do nothing any more get fewer turns"), and nearly half of the middle games had no goal tries. To be tested again with goals at work; it comes back if goals waste many tries on the lost.
+
 - **Dec 24, changed how Zelda is played, on your standing yes: a new Zelda run now knows where it is from the game's own bytes**, without being asked. The long test passed all four marks you were shown: 1.4 times the ground, 30-42 dungeon rooms against 7-12, and a ninth of the saves.
   - *What stays:* old Zelda runs go on as they were, also when forked or when a new run takes their saves. Metroid and Mario play as before. `--game-position ""` plays Zelda the old way.
   - *Known weak spot:* a reader of the code remembers that dungeons 7 and 8 share the byte that tells dungeons apart with 1 to 6. If so, their rooms can be mixed up with those of the others. Nobody has checked that in play yet.
