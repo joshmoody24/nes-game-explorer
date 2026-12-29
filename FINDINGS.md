@@ -2,7 +2,7 @@
 
 Dated results, newest last. Each says what was measured and how to rerun it.
 
-**Lately:** each hit on something that has to be worn down is a step of its own on the way to a goal; 270 lines of program more (the last entry). On Dec 26 main's program grew by 2,609 lines, as goals came in ("Out for good").
+**Lately:** each hit on something that has to be worn down is a step of its own on the way to a goal; 329 lines of program more (the last entry). On Dec 26 main's program grew by 2,609 lines, as goals came in ("Out for good").
 
 ## 2026-11-24: emulator throughput (unit: Ryzen 9 9900X, 12 cores / 24 threads)
 
@@ -15418,3 +15418,42 @@ Since 00:50. By reading; nothing run anew. The last audit's main points were act
 A big game stood at a fourth barrier it had hit 554 times in 44,279 watched tries. The barrier's number (byte 1907) had been learnt as a supply, and an entry of the same byte kept the number's own line off the list: from then on no hit was noted, and the barrier was priced as one leap (816 tries at 130M frames, 44,600 to 89,000 at 135M). Now the line stands beside the other entry, and each is carried from list to list by its own (`Hoard::told_by`). Without the mend the test in goals.rs fails.
 Open, both only where a byte is a PROVEN supply and a number at once (not looked for in a game file): what is held of it is the larger bits of both readings together, and such a falling number may be fetched as a supply before its fight.
 Counted: `s/steps.sh bff5f737 <new-7002.run> -1,-3` of that folder (job 5850): the tries and hits noted for room [0,-3] in the file, and the prices its tries were begun at.
+
+## 2026-12-29: A round's list of rooms to dream in may name a room more than once
+
+**What was wrong.** Each room was asked at most once a round. In the big game a round comes every 30M to 70M frames, so the room before the last barriers, which needs about a hundred askings to name the room behind them, would have waited for 100 rounds.
+
+**Now** the list is still written before the round, and all threads work through it, but by turns it names the least dreamt in of the rooms from where an end was dreamt that isn't sure yet, the least dreamt in of all, and the one that has waited longest; until these are expected to play what play has paid for, each as much as its askings did so far. Each asking begins from other saves. Gone: the turn of the names asked again least.
+
+**Played** (branch dream-list, 635be231; first look) from the big game's file (leg 11), nothing lent in play, nobody picked by hand:
+
+| | dice 7001, main | dice 7001 | dice 7008 | dice 7009 |
+|---|---|---|---|---|
+| askings of [0,-3], round by round | 1 | 56, 0 | 56, 9, 77, 0, 0, 0 | 56, 14, 90, 0, 0, 0 |
+| dreams of the room behind, [-1,-3] | 0 | 0 | 5 | 9 |
+| it is sure at | no | no, by 109M | 163.7M | 171.2M |
+| goal turns up to 300M | played to 100M | played to 109M | 124,177 | 116,578 |
+| of them from past barrier 1 | | | 5.2% | 2.6% |
+
+- **By the mark** two dice were to be sure "at 150M", and under 120 askings can't say. The stretches ended with the dreaming due after 150M; there both were sure, with 147 and 165 askings, 5 of them from before the start. At 150M sharp they had 70 and 75.
+- **What it costs.** Six young pairs of Metroid (30M frames, dice 7004 to 7009, both programs at once, each on four whole cores): processor time a frame 0.99 of main's in the middle. Share of time its threads are busy: the middle of the six differences is -0.026; the middle of its games against the middle of main's is 0.733 against 0.792, -0.059. Main against main differs by -0.05 to +0.11 in a pair, so neither shows a cost. The mark (at most 0.05 below) didn't say which of the two was meant; the pairs were. In 100M of the big game it is 0.495 against 0.479.
+- **How long others wait.** On the records of an old big game (444 rounds; reckoned, not played) an old room waits 7 rounds at most, in the middle 6; before, 2 to 3. In one young game (dice 7011, 100M) 2 rounds in the middle, 6 at most (main 1 and 12), also while the rooms found rose from 18 to 36 in four rounds. So new rooms don't starve old ones.
+- **An end that never gets sure** takes a third of every list, if it is the only one. On the old records those turns were 1.8% of all askings.
+- **Not a win,** and barrier 4 isn't shown to be broken. In dice 7008 the memory of a save made at 266M says so: a free try, no missile and 10 energy left. The file wasn't kept, so nobody has replayed that save from switching on or seen a picture of it. Nobody came through.
+
+**Two forms before it are out.** Batches of as many rooms as threads: all waited for the slowest, 1.5 times main's time for 100M. Each free thread asks the next at once: 0.91M dreamt frames a second against 1.34M. With that one, dice 7002, goals came back after the third dream too, at 223M.
+
+**Not covered.** The list ends at the first room that is too dear for what is left; the pay is kept for the next round. What a round finds counts from the next one on. A room just found has all turns of the least dreamt until it caught up, so [0,-3] had none in the second round of dice 7001.
+
+Counted: ~/metroid-work/dream-batches/MARKS.md, marks and results by date; jobs 5836, 5837 (pairs), 5841, 5842 (100M), 5860, 5861 (dice 7008, 7009), 5865 (young game), 5806 (dice 7002); `s/replay_list2.py` (old records).
+
+## Audit (Dec 29, 12:55)
+
+Since 06:50. By reading; nothing run anew. Six of the seven points before were acted on, lines weren't.
+1. **The new draw's first mark was reworded after today's first game was read,** to just what the new draw sends. Acted on: it must be no worse in barrier hits too, and the wall it missed on paper has its hard mark written before it's played.
+2. **Missed marks let through are a pattern.** Fair: the idle mark, the first replay of dreams, the dead's 10%. Weak: the second replay. Unfair: the map test, whose room went from 400 to 3,000 saves after it failed. Rule now: changed after a reading = missed; go on only to a harder, unseen test; a second miss = out.
+3. **Six fresh seeds can't clear the keep rule:** who loses one game in twelve still wins all six 59 times in 100. Acted on: twelve, main beside.
+4. **Three wrong numbers had three causes:** a reader without the saves' looks, a field misread, wall time on shared machines. Proposed: the program itself tells played shares and processor time. A fresh mind looks at that.
+5. **Clean-up A waits since 06:50.** It starts after the turns rule, without waiting for the keep rule.
+6. **Lines** (up to the first tests of each file): 7,362 to 7,718 since bosses went; with both open branches about 7,410.
+7. **The keep rule's making room** hasn't been tested on leg 11, where it's about to start (2.94M of 3.0M). To be done.

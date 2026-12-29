@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::archive::Save;
 use crate::counts::{least, level, Entry, Held, Hoard, Kind};
-use crate::dreams::{least_asked_again, least_dreamt, Dream, Pushed, Win};
+use crate::dreams::{Dream, Pushed, Win};
 use crate::fights::{fights, gives_out, line, won_next_door, Fight};
 use crate::lend::{self, Thing};
 use crate::lines::Id;
@@ -171,6 +171,11 @@ pub fn sure_ends(world: &World) -> impl Iterator<Item = (Point, Dreamt)> + '_ {
     open_ends(world).filter(|(_, dreamt)| dreamt.is_sure())
 }
 
+/// Where to dream soon: from there dreams came to an end that isn't sure yet.
+pub fn unsure(world: &World) -> BTreeSet<Point> {
+    open_ends(world).filter(|(_, dreamt)| !dreamt.is_sure()).flat_map(|(_, dreamt)| dreamt.from).collect()
+}
+
 /// Each end as the run tells of it. lost: of the sure ones, how many knew no way when that was last found.
 pub fn told(world: &World, lost: &BTreeMap<Point, usize>) -> Vec<String> {
     let thing = |thing: &Thing| if thing.is_amount() { format!("{} from {}", thing.byte, thing.least) } else { format!("{}&{}", thing.byte, thing.bits) };
@@ -235,19 +240,6 @@ pub fn to_lend(world: &World) -> Vec<Thing> {
     let bits = items.chain(left_behind(world)).filter(|&(byte, bits)| value(hoard, &some, byte) & bits != 0).map(|(byte, bits)| Thing { byte, bits, least: bits });
     let amounts = hoard.of(Kind::Proven).filter(|&k| most[k] > 1).map(|k| Thing { byte: hoard.0[k].byte as usize, bits: 255, least: most[k] });
     bits.chain(amounts).collect::<BTreeSet<_>>().into_iter().collect()
-}
-
-/// Which so many rooms to dream in next, by turns: where an end was dreamt that isn't sure yet, for else it would wait for three rounds of all rooms at least; where
-/// a name was asked again least; and any. Of all the least dreamt in first. awake: the rooms where somebody could begin.
-pub fn to_ask(world: &World, awake: &[Point], times: usize) -> Vec<Point> {
-    let all = least_dreamt(awake.to_vec(), &world.dreams, &world.archive.played);
-    let unsure: BTreeSet<Point> = open_ends(world).filter(|(_, dreamt)| !dreamt.is_sure()).flat_map(|(_, dreamt)| dreamt.from).collect();
-    let unsure = all.iter().copied().filter(|room| unsure.contains(room)).collect();
-    let named = least_asked_again(&world.dreams).into_iter().filter(|room| awake.contains(room)).collect();
-    let mut turns: Vec<(usize, usize, Point)> = [unsure, named, all].iter().enumerate().flat_map(|(k, rooms): (_, &Vec<Point>)| rooms.iter().enumerate().map(move |(turn, &room)| (turn, k, room))).collect();
-    turns.sort_unstable();
-    let mut asked = BTreeSet::new();
-    turns.into_iter().map(|(.., room)| room).filter(|&room| asked.insert(room)).take(times).collect()
 }
 
 /// What the hoard has to tell of beside what is worth holding: the numbers that dreams moved on to come where nobody stood, and what that won.
@@ -1273,22 +1265,16 @@ mod tests {
     }
 
     #[test]
-    fn the_least_dreamt_room_is_next_by_turns_with_unsure_ends_and_names() {
+    fn a_room_is_dreamt_in_soon_while_an_end_next_door_is_unsure() {
         let mut world = world(&[]);
-        world.archive.played = FxHashMap::from_iter([(START, 5), (HIS_ROOM, 9), (HER_ROOM, 1)]);
-        let asked = |world: &World, times| to_ask(world, &[START, HIS_ROOM, HER_ROOM, STATUES], times);
-        assert!(asked(&world, 0).is_empty());
-        assert_eq!(asked(&world, 9), [HIS_ROOM, START, HER_ROOM, STATUES], "each once a round");
-        world.dreams.push(Dream { room: HIS_ROOM, frames: 1, ..Dream::default() });
-        assert_eq!(asked(&world, 2), [START, HER_ROOM]);
+        assert!(unsure(&world).is_empty());
         dream(&mut world, &[HIS], 1);
-        world.dreams.push(Dream { room: STATUES, frames: 9, ..Dream::default() });
-        assert_eq!(asked(&world, 3), [STATUES, START, HER_ROOM], "one end is unsure");
+        assert_eq!(unsure(&world), BTreeSet::from([STATUES]));
         dream(&mut world, &[HIS], 2);
-        assert_eq!(asked(&world, 4), [START, HER_ROOM, HIS_ROOM, STATUES], "now it is sure");
-        world.dreams.push(Dream { room: STATUES, found: vec![Found { number: Move::down(9), marks: Vec::new(), wins: 7, tries: 7, at: None }], ..Dream::default() });
-        assert_eq!(asked(&world, 4), [STATUES, START, HER_ROOM, HIS_ROOM], "a name nobody asked again");
-        assert_eq!(to_ask(&world, &[START], 2), [START], "a room where nobody is awake takes nobody's turn");
+        assert!(unsure(&world).is_empty(), "now it is sure");
+        world.dreams.truncate(1);
+        world.rooms.insert(BEHIND, 4);
+        assert!(unsure(&world).is_empty(), "somebody stood there");
     }
 
     #[test]

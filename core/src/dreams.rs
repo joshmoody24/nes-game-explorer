@@ -5,6 +5,7 @@
 //! again, so a room behind two barriers takes both of them gone. The number becomes a level of the place (level), so that the crowd takes it further for real; that
 //! it is worth it is only a guess. Only what was found leaves this module, never a state.
 #![forbid(unsafe_code)]
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::hash::BuildHasher;
@@ -27,7 +28,7 @@ const WRONG: f64 = 0.01; // how often luck alone may name a byte that does nothi
 const COIN: f64 = 0.5; // luck wins as often as it loses
 pub(crate) const A_TRY: u64 = (lend::STEPS * FRAMES_PER_STEP) as u64; // frames
 /// The frames of an asking in which nothing lasting comes: half of them ask about numbers
-pub const AN_ASKING: u64 = 2 * TRIES as u64 * A_TRY;
+const AN_ASKING: u64 = 2 * TRIES as u64 * A_TRY;
 // By feel; at Kraid's and Ridley's rooms 124 of 125 false names went by both:
 const NEAR: i64 = 2; // rooms
 const OF_THE_PLACE: f64 = 0.5;
@@ -190,12 +191,32 @@ pub struct Found {
     pub at: Option<u8>,
 }
 
-/// The rooms in the order to ask them: least dreamt in first, of those the longest played. Dreams miss by bad luck, so a room mustn't wait long for its next.
-pub fn least_dreamt<'a>(mut rooms: Vec<Point>, before: impl IntoIterator<Item = &'a Dream>, played: &FxHashMap<Point, u64>) -> Vec<Point> {
-    let mut spent: FxHashMap<Point, u64> = FxHashMap::default();
-    before.into_iter().for_each(|dream| *spent.entry(dream.room).or_default() += dream.frames);
-    rooms.sort_by_key(|room| (spent.get(room).copied(), std::cmp::Reverse(played.get(room).copied()), *room));
-    rooms
+/// Which rooms to ask, until they are expected to play so many frames, each as many an asking as so far. By turns the least dreamt in of those in soon, the least dreamt
+/// in of all, and the one that has waited longest, so a new room catches up, a room can come more than once, and none is forgotten that had more than others. Of two
+/// alike the longest played.
+pub fn to_ask(rooms: &[Point], soon: &BTreeSet<Point>, before: &[Dream], played: &FxHashMap<Point, u64>, frames: u64) -> Vec<Point> {
+    let mut askings: FxHashMap<Point, u64> = FxHashMap::default();
+    let mut had: FxHashMap<Point, (u64, usize)> = FxHashMap::default(); // frames, and which asking was the last
+    for (turn, dream) in before.iter().enumerate() {
+        *askings.entry(dream.room).or_default() += 1;
+        let (frames, last) = had.entry(dream.room).or_default();
+        (*frames, *last) = (*frames + dream.frames, turn);
+    }
+    let an_asking: FxHashMap<Point, u64> = rooms.iter().map(|&room| (room, askings.get(&room).map_or(AN_ASKING, |times| (had[&room].0 / times).max(A_TRY)))).collect();
+    let (mut asked, mut left) = (Vec::new(), frames);
+    loop {
+        let turn = before.len() + asked.len();
+        let least_dreamt = |room: &Point| (had.get(room).map(|had| had.0), Reverse(played.get(room).copied()), *room);
+        let longest_waiting = |room: &Point| (had.get(room).map(|had| had.1), Reverse(played.get(room).copied()), *room);
+        let of_soon = if turn.is_multiple_of(3) { rooms.iter().copied().filter(|room| soon.contains(room)).min_by_key(least_dreamt) } else { None };
+        let of_all = || if turn.is_multiple_of(2) { rooms.iter().copied().min_by_key(least_dreamt) } else { rooms.iter().copied().min_by_key(longest_waiting) };
+        let Some((room, rest)) = of_soon.or_else(of_all).and_then(|room| Some((room, left.checked_sub(an_asking[&room])?))) else { break };
+        let (frames, last) = had.entry(room).or_default();
+        (*frames, *last, left) = (*frames + an_asking[&room], turn, rest);
+        asked.push(room);
+    }
+    asked.sort_by_key(|room| Reverse(an_asking[room])); // or all threads would wait for a long one that came last
+    asked
 }
 
 /// One room asked once, on one console.
@@ -553,7 +574,6 @@ impl Pushed {
 /// What came of asking a name again.
 #[derive(Clone, Copy, Default)]
 struct Answers {
-    dreams: u32,
     held: u32,
     failed: u32,
 }
@@ -563,19 +583,11 @@ fn answers(dreams: &[Dream]) -> FxHashMap<(Point, Move), Answers> {
     for dream in dreams {
         dream.found.iter().for_each(|found| { all.entry((dream.room, found.number)).or_default(); });
         for again in &dream.again {
-            let Answers { dreams, held, failed } = all.entry((dream.room, again.number)).or_default();
-            (*dreams, *held, *failed) = (*dreams + 1, *held + again.held, *failed + again.failed);
+            let Answers { held, failed } = all.entry((dream.room, again.number)).or_default();
+            (*held, *failed) = (*held + again.held, *failed + again.failed);
         }
     }
     all
-}
-
-/// The rooms of the names, what the fewest dreams asked again first: no answer is for good.
-pub fn least_asked_again(dreams: &[Dream]) -> Vec<Point> {
-    let mut names: Vec<(u32, Point, Move)> = answers(dreams).into_iter().map(|((room, name), answers)| (answers.dreams, room, name)).collect();
-    names.sort_unstable();
-    let mut rooms = FxHashSet::default();
-    names.into_iter().map(|(_, room, _)| room).filter(|&room| rooms.insert(room)).collect()
 }
 
 /// The names that dreams ever gave in each room, and what their wins leave: all that any of them left, for one that held some of it already leaves only the rest.
@@ -732,13 +744,6 @@ mod tests {
     }
 
     #[test]
-    fn the_room_of_the_name_that_was_asked_again_least_is_next_however_sure_the_name_is() {
-        let named = |room, held, failed| Dream { again: vec![Again { number: NUMBER, held, failed }], ..dream(room, NUMBER, KRAID) };
-        let unasked = Dream { again: Vec::new(), ..dream(BESIDE, NUMBER, KRAID) };
-        assert_eq!(least_asked_again(&[named(HERE, 9, 0), named(HERE, 9, 0), named(FAR, 0, 999), unasked]), [BESIDE, FAR, HERE]);
-    }
-
-    #[test]
     fn a_number_leaves_whatever_it_left_at_any_time() {
         assert_eq!(pushed(&[dream(HERE, NUMBER, KRAID), dream(HERE, NUMBER, RIDLEY)]), [Pushed { room: HERE, number: NUMBER, leaves: vec![KRAID, RIDLEY], signs: vec![KRAID, RIDLEY], at: None }]);
     }
@@ -786,13 +791,33 @@ mod tests {
         assert!(outdated(&named, FAR, Some((NUMBER, 1))) && outdated(&[], HERE, Some((NUMBER, 1))));
     }
 
+    fn asked(rooms: &[Point], soon: &[Point], before: &[(Point, u64)], askings: u64) -> Vec<Point> {
+        let before: Vec<Dream> = before.iter().map(|&(room, frames)| Dream { room, frames: frames * AN_ASKING, ..Dream::default() }).collect();
+        to_ask(rooms, &soon.iter().copied().collect(), &before, &FxHashMap::from_iter([(HERE, 9), (FAR, 1), (BESIDE, 2)]), askings * AN_ASKING)
+    }
+
     #[test]
-    fn the_room_least_dreamt_in_is_next_and_of_those_the_longest_played() {
-        let dreamt = |room, frames| Dream { room, frames, ..Dream::default() };
-        let played = FxHashMap::from_iter([(HERE, 9), (FAR, 1), (BESIDE, 2)]);
-        let order = |before: &[Dream]| least_dreamt(vec![HERE, FAR, BESIDE], before, &played);
-        assert_eq!(order(&[]), [HERE, BESIDE, FAR]);
-        assert_eq!(order(&[dreamt(HERE, 5), dreamt(BESIDE, 3), dreamt(BESIDE, 3)]), [FAR, HERE, BESIDE]);
+    fn the_room_least_dreamt_in_and_the_one_that_waited_longest_are_next_by_turns_and_can_come_again() {
+        let all = [FAR, HERE, BESIDE];
+        assert!(asked(&all, &[], &[], 0).is_empty() && asked(&[], &[], &[], 9).is_empty());
+        assert_eq!(asked(&all, &[], &[], 3), [HERE, BESIDE, FAR], "of new ones the longest played");
+        let before = [(HERE, 1), (HERE, 1), (HERE, 1), (HERE, 1), (HERE, 1), (HERE, 1), (HERE, 1), (HERE, 1), (HERE, 1), (FAR, 1), (BESIDE, 1), (BESIDE, 1)];
+        assert_eq!(asked(&all, &[], &before, 6), [FAR, HERE, BESIDE, FAR, BESIDE, HERE]);
+        assert_eq!(asked(&[BESIDE], &[], &before, 2), [BESIDE, BESIDE], "a room where nobody is awake takes nobody's turn");
+    }
+
+    #[test]
+    fn every_third_is_of_the_rooms_to_ask_soon() {
+        let before = [(FAR, 1), (HERE, 5), (BESIDE, 7)];
+        let of_soon = |soon: &[Point]| asked(&[FAR, HERE, BESIDE], soon, &before, 40).into_iter().filter(|room| *room == BESIDE).count();
+        assert_eq!([of_soon(&[]), of_soon(&[[9, 9]]), of_soon(&[BESIDE])], [2, 2, 3]);
+    }
+
+    #[test]
+    fn a_list_is_as_long_as_its_rooms_are_expected_to_play_and_begins_with_the_longest() {
+        let before = [(HERE, 2), (HERE, 4), (FAR, 1)];
+        assert_eq!(asked(&[HERE, FAR], &[], &before, 3), [HERE], "three times as long an asking");
+        assert_eq!(asked(&[HERE, FAR], &[], &before, 8), [HERE, HERE, FAR, FAR]);
     }
 
     #[test]
