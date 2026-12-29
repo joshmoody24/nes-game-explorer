@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::archive::Save;
 use crate::counts::{level, Entry, Held, Hoard, Kind};
-use crate::dreams::{in_doubt, least_dreamt, Dream, Win};
+use crate::dreams::{least_asked_again, least_dreamt, Dream, Win};
 use crate::lend::{self, Thing};
 use crate::lines::Id;
 use crate::place::{Place, Point};
@@ -195,13 +195,13 @@ pub fn to_lend(world: &World) -> Vec<Thing> {
 }
 
 /// Which so many rooms to dream in next, by turns: where an end was dreamt that isn't sure yet, for else it would wait for three rounds of all rooms at least; where
-/// a name is in doubt; and any. Of all the least dreamt in first. awake: the rooms where somebody could begin.
+/// a name was asked again least; and any. Of all the least dreamt in first. awake: the rooms where somebody could begin.
 pub fn to_ask(world: &World, awake: &[Point], times: usize) -> Vec<Point> {
     let all = least_dreamt(awake.to_vec(), &world.dreams, &world.archive.played);
     let unsure: BTreeSet<Point> = open_ends(world).filter(|(_, dreamt)| !dreamt.is_sure()).flat_map(|(_, dreamt)| dreamt.from).collect();
     let unsure = all.iter().copied().filter(|room| unsure.contains(room)).collect();
-    let in_doubt = in_doubt(&world.dreams).into_iter().filter(|room| awake.contains(room)).collect();
-    let mut turns: Vec<(usize, usize, Point)> = [unsure, in_doubt, all].iter().enumerate().flat_map(|(k, rooms): (_, &Vec<Point>)| rooms.iter().enumerate().map(move |(turn, &room)| (turn, k, room))).collect();
+    let named = least_asked_again(&world.dreams).into_iter().filter(|room| awake.contains(room)).collect();
+    let mut turns: Vec<(usize, usize, Point)> = [unsure, named, all].iter().enumerate().flat_map(|(k, rooms): (_, &Vec<Point>)| rooms.iter().enumerate().map(move |(turn, &room)| (turn, k, room))).collect();
     turns.sort_unstable();
     let mut asked = BTreeSet::new();
     turns.into_iter().map(|(.., room)| room).filter(|&room| asked.insert(room)).take(times).collect()
@@ -878,7 +878,7 @@ mod tests {
     }
 
     #[test]
-    fn the_least_dreamt_room_is_next_by_turns_with_unsure_ends_and_names_in_doubt() {
+    fn the_least_dreamt_room_is_next_by_turns_with_unsure_ends_and_names() {
         let mut world = world(&[]);
         world.archive.played = FxHashMap::from_iter([(START, 5), (HIS_ROOM, 9), (HER_ROOM, 1)]);
         let asked = |world: &World, times| to_ask(world, &[START, HIS_ROOM, HER_ROOM, STATUES], times);

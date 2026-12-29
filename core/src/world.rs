@@ -499,7 +499,7 @@ mod tests {
         assert!(!is_item(&world));
 
         let found = crate::dreams::Found { number: Move::down(2), marks: vec![(1, 3, 2), (3, 1, 1)], wins: 9, tries: 9 };
-        world.dreamt(vec![Dream { found: vec![found.clone()], again: vec![Again { number: found.number, held: 1, failed: 0 }], ..Dream::default() }]);
+        world.dreamt(vec![Dream { found: vec![found.clone()], again: vec![Again { number: found.number, held: 2, failed: 0 }], ..Dream::default() }]);
         assert!(is_item(&world));
         assert_eq!(world.gained_in(&Thing { byte: 1, bits: 2, least: 2 }), BTreeMap::from([(ROOM, 0)]));
         let has_level = |memory: [u8; 4]| crate::dreams::level(&world.bosses, ROOM, &memory).is_some();
@@ -516,7 +516,7 @@ mod tests {
         let found = crate::dreams::Found { number, marks: vec![(1, 1, 1)], wins: 9, tries: 9 };
         let asked = |held, failed| Dream { room: [0, 0], found: vec![found.clone(); held as usize], again: vec![Again { number, held, failed }], ..Dream::default() };
         let mut world = World::new(vec![0; 4], &[], 1000);
-        world.dreamt(vec![asked(1, 2)]);
+        world.dreamt(vec![asked(2, 2)]);
         assert_eq!(world.bosses.len(), 1);
         for (id, left) in [(1, 90), (2, 50), (3, 60)] {
             find(&mut world, id, Id(id - 1), Place::Scroll { room: [0, 0], cell: [id as i64, 0], health: Some((number, left)) }, [vec![0; 4], vec![0, 0, left, 0]]);
@@ -533,7 +533,7 @@ mod tests {
         let found = crate::dreams::Found { number, marks: vec![(1, 1, 1)], wins: 9, tries: 9 };
         let named = |clocks: &[u32]| {
             let mut world = World::new(vec![0; 4], clocks, 1000);
-            world.dreamt(vec![Dream { found: vec![found.clone()], again: vec![Again { number, held: 1, failed: 0 }], ..Dream::default() }]);
+            world.dreamt(vec![Dream { found: vec![found.clone()], again: vec![Again { number, held: 2, failed: 0 }], ..Dream::default() }]);
             world.bosses.len()
         };
         assert_eq!([named(&[]), named(&[2])], [1, 0]);

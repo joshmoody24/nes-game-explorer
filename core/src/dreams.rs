@@ -23,14 +23,14 @@ use crate::play::{Rules, FRAMES_PER_STEP};
 pub const TRIES: usize = 16; // of an asking, and again from each win: few, so that each room soon has its first. What they begin is asked to its end
 const STEPS: u32 = 200; // that a number moved on has to do something
 pub(crate) const LOOK: u32 = 75; // steps between looks at whether a change stays, some 5 s
-const WRONG: f64 = 0.01; // how often luck alone may name a byte that does nothing
+const WRONG: f64 = 0.01; // how often luck alone may name a byte that does nothing: when it is found, and each time it is asked again
+const COIN: f64 = 0.5; // luck wins as often as it loses
 pub(crate) const A_TRY: u64 = (lend::STEPS * FRAMES_PER_STEP) as u64; // frames
 /// The frames of an asking in which nothing lasting comes: half of them ask about numbers
 pub const AN_ASKING: u64 = 2 * TRIES as u64 * A_TRY;
 // By feel; at Kraid's and Ridley's rooms 124 of 125 false names went by both:
 const NEAR: i64 = 2; // rooms
 const OF_THE_PLACE: f64 = 0.5;
-const SELDOM: u32 = 20; // second askings: of ten, Metroid's bosses, barrier and most red doors held in 1 to 10, and 114 other names that didn't count in none
 
 /// A byte, bits of it that nobody ever changed in play, and what they became.
 pub type Mark = (usize, u8, u8);
@@ -420,7 +420,7 @@ impl<'a> Player<'a> {
                 Ok(found) => return Some((found, self.after(&self.poked(step.before, [(way.byte, number)]), step.button))),
                 Err(losses) => lost += losses,
             }
-            if surely_more(lost, 0) {
+            if !is_luck(lost, 0, COIN) {
                 break; // what wins now and then at each of many turns took whole dreams
             }
         }
@@ -457,7 +457,7 @@ impl<'a> Player<'a> {
         let there = self.poked(step.before, [(byte, number)]);
         let (moved_there, only_there) = (self.after(&there, step.button), self.poked(&after, [(byte, then)]));
         let (mut always, mut wins, mut losses): (Option<Vec<Mark>>, u32, u32) = (None, 0, 0);
-        while !surely_more(wins, losses) {
+        while is_luck(wins, losses, COIN) {
             let seed = dice.throw() as i64;
             let mut left = self.left_by(step.before, &moved_there, seed);
             left.retain(|mark| mark.0 != byte && always.as_ref().is_none_or(|always| always.contains(mark)));
@@ -514,11 +514,12 @@ fn without(marks: &[Mark], others: &[Mark]) -> Vec<Mark> {
     marks.iter().copied().filter(|mark| !others.contains(mark)).collect()
 }
 
-/// Whether a fair coin would fall up so often against down in fewer than WRONG of all cases.
-pub(crate) fn surely_more(ups: u32, downs: u32) -> bool {
-    let tosses = ups + downs;
-    let ways = |k: u32| (0..k).fold(1.0, |ways, i| ways * f64::from(tosses - i) / f64::from(i + 1));
-    (0..=downs).map(ways).sum::<f64>() < WRONG * 2f64.powi(tosses as i32)
+/// Whether luck explains that something came so often and so often not: would it bring as much, if it brings it with this chance each time, in WRONG of all cases?
+pub(crate) fn is_luck(came: u32, not: u32, chance: f64) -> bool {
+    let all = came + not;
+    let one_more = |cases: f64, k: u32| cases * chance / (1.0 - chance) * f64::from(all - k) / f64::from(k + 1);
+    let (fewer, _) = (0..came).fold((0.0, (1.0 - chance).powi(all as i32)), |(fewer, cases), k| (fewer + cases, one_more(cases, k)));
+    fewer <= 1.0 - WRONG
 }
 
 /// Whether she who holds this memory could still win something: she lacks some of what the wins of a number leave, or nobody knows what that is.
@@ -545,20 +546,6 @@ struct Answers {
     failed: u32,
 }
 
-impl Answers {
-    fn is_surely_seldom(self) -> bool {
-        surely_more(self.failed / SELDOM, self.held)
-    }
-
-    fn holds(self) -> bool {
-        self.held > 0 && !self.is_surely_seldom()
-    }
-
-    fn is_open(self) -> bool {
-        !self.is_surely_seldom() && !surely_more(self.held, self.failed / SELDOM)
-    }
-}
-
 fn answers(dreams: &[Dream]) -> FxHashMap<(Point, Move), Answers> {
     let mut all: FxHashMap<(Point, Move), Answers> = FxHashMap::default();
     for dream in dreams {
@@ -571,12 +558,12 @@ fn answers(dreams: &[Dream]) -> FxHashMap<(Point, Move), Answers> {
     all
 }
 
-/// The rooms of the names that don't surely hold nor surely fail, what the fewest dreams asked again first.
-pub fn in_doubt(dreams: &[Dream]) -> Vec<Point> {
-    let mut open: Vec<(u32, Point, Move)> = answers(dreams).into_iter().filter(|(_, answers)| answers.is_open()).map(|((room, name), answers)| (answers.dreams, room, name)).collect();
-    open.sort_unstable();
+/// The rooms of the names, what the fewest dreams asked again first: no answer is for good.
+pub fn least_asked_again(dreams: &[Dream]) -> Vec<Point> {
+    let mut names: Vec<(u32, Point, Move)> = answers(dreams).into_iter().map(|((room, name), answers)| (answers.dreams, room, name)).collect();
+    names.sort_unstable();
     let mut rooms = FxHashSet::default();
-    open.into_iter().map(|(_, room, _)| room).filter(|&room| rooms.insert(room)).collect()
+    names.into_iter().map(|(_, room, _)| room).filter(|&room| rooms.insert(room)).collect()
 }
 
 /// The names that dreams ever gave in each room, and what their wins leave: all that any of them left, for one that held some of it already leaves only the rest.
@@ -605,12 +592,13 @@ pub fn names(dreams: &[Dream], counts: impl Fn(usize) -> bool) -> FxHashMap<Poin
 }
 
 /// The bosses that a run's dreams name, as they were first named, the likelier to win first among those of one asking. Among thousands of numbers some win by
-/// luck: a name counts once it held when asked again, until that is surely SELDOM. Others hold in every room alike, as a clock's does.
+/// luck: a name counts while it held more often when asked again than luck explains. Others hold in every room alike, as a clock's does.
 pub fn bosses(dreams: &[Dream], counts: impl Fn(usize) -> bool) -> Vec<Boss> {
     let (answers, leaves) = (answers(dreams), leaves(dreams));
+    let holds = |answers: &Answers| !is_luck(answers.held, answers.failed, WRONG);
     let mut bosses: Vec<Boss> = Vec::new();
     for dream in dreams {
-        let mut found: Vec<&Found> = dream.found.iter().filter(|found| answers[&(dream.room, found.number)].holds()).collect();
+        let mut found: Vec<&Found> = dream.found.iter().filter(|found| holds(&answers[&(dream.room, found.number)])).collect();
         found.sort_by_key(|found| (found.tries, found.number));
         for number in found.into_iter().map(|found| found.number) {
             let death = &leaves[&dream.room][&number];
@@ -693,7 +681,7 @@ mod tests {
     const RIDLEY: Mark = (FLAGS, 2, 2);
 
     fn dream(room: Point, number: Move, mark: Mark) -> Dream {
-        Dream { room, found: vec![Found { number, marks: vec![mark], wins: 7, tries: 40 }], again: vec![Again { number, held: 1, failed: 0 }], ..Dream::default() }
+        Dream { room, found: vec![Found { number, marks: vec![mark], wins: 7, tries: 40 }], again: vec![Again { number, held: 2, failed: 0 }], ..Dream::default() }
     }
 
     fn rooms(bosses: &[Boss]) -> Vec<Point> {
@@ -740,21 +728,21 @@ mod tests {
     }
 
     #[test]
-    fn a_name_counts_once_it_held_when_asked_again_until_it_surely_holds_seldom() {
+    fn a_name_counts_while_luck_doesnt_explain_how_often_it_held_whatever_others_did() {
         let asked = |held, failed| Dream { again: vec![Again { number: HEALTH, held, failed }], ..Dream::default() };
         let named = Dream { again: Vec::new(), ..dream([0, 0], HEALTH, KRAID) };
         let are = |again: &[Dream]| bosses(&[&[named.clone(), named.clone()], again].concat()).len();
-        assert_eq!([are(&[]), are(&[asked(0, 9)]), are(&[asked(0, 9), asked(1, 0)])], [0, 0, 1], "named by luck twice is still unasked");
-        assert_eq!([9, 10].map(|times| are(&[asked(1, SELDOM * times)])), [1, 0]);
+        assert_eq!([are(&[]), are(&[asked(0, 9)]), are(&[asked(1, 0)]), are(&[asked(1, 0), asked(1, 0)])], [0, 0, 0, 1], "named by luck twice is still unasked");
+        assert_eq!([(2, 13), (2, 14), (3, 41), (3, 42), (900, 1100)].map(|(held, failed)| are(&[asked(held, failed)])), [1, 0, 1, 0, 1]);
+        assert_eq!(bosses(&[1, 2, 3, 4, 5].map(|byte| dream([5 * byte as i64, 0], Move::down(byte), (FLAGS, 1 << byte, 1 << byte)))).len(), 5, "all of a game's may be true");
         assert_eq!(rooms(&bosses(&[dream(HERE, HEALTH, KRAID), Dream { room: FAR, ..named.clone() }])), [HERE], "what it does in one room says nothing of another");
     }
 
     #[test]
-    fn a_name_is_in_doubt_until_it_surely_holds_or_surely_doesnt_and_what_was_asked_again_least_goes_first() {
+    fn the_room_of_the_name_that_was_asked_again_least_is_next_however_sure_the_name_is() {
         let named = |room, held, failed| Dream { again: vec![Again { number: HEALTH, held, failed }], ..dream(room, HEALTH, KRAID) };
-        let unasked = |room| Dream { again: Vec::new(), ..dream(room, HEALTH, KRAID) };
-        assert_eq!(in_doubt(&[named(HERE, 0, 0), named(HERE, 1, 9), named(FAR, 0, 9), unasked(BESIDE)]), [BESIDE, FAR, HERE]);
-        assert!(in_doubt(&[named(HERE, 7, 19), named(FAR, 0, 7 * SELDOM)]).is_empty());
+        let unasked = Dream { again: Vec::new(), ..dream(BESIDE, HEALTH, KRAID) };
+        assert_eq!(least_asked_again(&[named(HERE, 9, 0), named(HERE, 9, 0), named(FAR, 0, 999), unasked]), [BESIDE, FAR, HERE]);
     }
 
     #[test]
@@ -830,7 +818,7 @@ mod tests {
 
     #[test]
     fn seven_wins_to_none_are_sure_and_seven_to_two_are_luck() {
-        assert_eq!([(6, 0), (7, 0), (9, 1), (10, 1), (7, 2), (0, 7)].map(|(ups, downs)| surely_more(ups, downs)), [false, true, false, true, false, false]);
+        assert_eq!([(6, 0), (7, 0), (9, 1), (10, 1), (7, 2), (0, 7)].map(|(ups, downs)| is_luck(ups, downs, COIN)), [true, false, true, false, true, true]);
     }
 
     #[test]

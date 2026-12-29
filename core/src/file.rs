@@ -214,7 +214,7 @@ mod tests {
         tally.count(&[0; 4], &[1, 0, 0, 0], Some([5, 6]));
         let mut evidence = Evidence::default();
         evidence.add(1, &[[1, -2, 3, 0, 0, 0, 0, 4]], 14);
-        let dream = Dream { room: [0, 0], found: vec![Found { number: HEALTH, marks: vec![(0, 1, 1)], wins: 9, tries: 9 }], again: vec![Again { number: HEALTH, held: 1, failed: 0 }], frames: 56, ..Dream::default() };
+        let dream = Dream { room: [0, 0], found: vec![Found { number: HEALTH, marks: vec![(0, 1, 1)], wins: 9, tries: 9 }], again: vec![Again { number: HEALTH, held: 2, failed: 0 }], frames: 56, ..Dream::default() };
         world.learnt(Learnt { tally, evidence: evidence.clone(), dreams: vec![dream.clone()], made: 58 });
         let mut save = |parent, room: i64, health: u8, held: Vec<u8>| {
             let place = Place::Scroll { room: [room, 0], cell: [room, 1], health: Some((HEALTH, health)) };
