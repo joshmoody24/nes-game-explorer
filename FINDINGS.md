@@ -15446,3 +15446,14 @@ Counted: `s/steps.sh bff5f737 <new-7002.run> -1,-3` of that folder (job 5850): t
 **Not covered.** The list ends at the first room that is too dear for what is left; the pay is kept for the next round. What a round finds counts from the next one on. A room just found has all turns of the least dreamt until it caught up, so [0,-3] had none in the second round of dice 7001.
 
 Counted: ~/metroid-work/dream-batches/MARKS.md, marks and results by date; jobs 5836, 5837 (pairs), 5841, 5842 (100M), 5860, 5861 (dice 7008, 7009), 5865 (young game), 5806 (dice 7002); `s/replay_list2.py` (old records).
+
+## Audit (Dec 29, 12:55)
+
+Since 06:50. By reading; nothing run anew. Six of the seven points before were acted on, lines weren't.
+1. **The new draw's first mark was reworded after today's first game was read,** to just what the new draw sends. Acted on: it must be no worse in barrier hits too, and the wall it missed on paper has its hard mark written before it's played.
+2. **Missed marks let through are a pattern.** Fair: the idle mark, the first replay of dreams, the dead's 10%. Weak: the second replay. Unfair: the map test, whose room went from 400 to 3,000 saves after it failed. Rule now: changed after a reading = missed; go on only to a harder, unseen test; a second miss = out.
+3. **Six fresh seeds can't clear the keep rule:** who loses one game in twelve still wins all six 59 times in 100. Acted on: twelve, main beside.
+4. **Three wrong numbers had three causes:** a reader without the saves' looks, a field misread, wall time on shared machines. Proposed: the program itself tells played shares and processor time. A fresh mind looks at that.
+5. **Clean-up A waits since 06:50.** It starts after the turns rule, without waiting for the keep rule.
+6. **Lines** (up to the first tests of each file): 7,362 to 7,718 since bosses went; with both open branches about 7,410.
+7. **The keep rule's making room** hasn't been tested on leg 11, where it's about to start (2.94M of 3.0M). To be done.
