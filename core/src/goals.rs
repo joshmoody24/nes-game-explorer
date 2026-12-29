@@ -971,6 +971,18 @@ mod tests {
     }
 
     #[test]
+    fn who_used_something_up_on_the_way_to_what_she_lacks_goes_on() {
+        let world = |saves: &[([u8; 3], Point)]| {
+            let mut world = world_of(saves);
+            dream(&mut world, &[HIS, HERS, Thing { byte: 2, bits: 255, least: 40 }], 1);
+            world
+        };
+        let of = |hers: Point, its: Point| ids(goers(&world(&[([1, 0, 40], hers), ([1, 0, 9], its)])))[1].clone();
+        assert_eq!([of(START, HER_ROOM), of(HER_ROOM, START), of(START, START)], [vec![1, 2], vec![1], vec![1]]);
+        assert_eq!(going(&world(&[([1, 0, 40], START)]))[0].common, TO_COME, "what both have to come says nothing of who is nearer");
+    }
+
+    #[test]
     fn who_made_more_steps_of_a_fight_or_has_more_for_it_goes_on_beside_who_has_more_or_made_more() {
         let of = |saves: &[([u8; 3], Point, u8, u8)]| {
             let mut world = world_with_a_fight(saves);
