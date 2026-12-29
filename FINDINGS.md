@@ -15093,6 +15093,13 @@ Could go with the very same play, some 120 lines with their tests: reading file 
 5. **Agreed and still not so in the code:** items, supplies and bosses as kinds, "items freeze the game", buttons by name, what only ALL dreams took, opinions that delete saves; 16 points with file and line.
 The watching test failed: offered every byte, stored tries choose her position (40 of 42 steps). Watching finds what goes together; only changing finds the reason.
 
+## Code review (Dec 29, 01:35; landing-29 c43590df, whole program)
+- Nothing found that loses saves, spoils the file, hangs or crashes.
+- **The run looked for clocks by standing still for 80,000 frames** (run.rs:165): in Super Mario Bros. that is game over and the demo, so 752 bytes were banned as clocks, size, power, lives and coins among them. Shown by play (jobs 5253, 5259). So "finds nothing in SMB" was no evidence against "rose and never fell". Mend: look every frame for 1,000 (SMB 67 bytes, Metroid 92). Being made before the landing.
+- Films of runs seed.1 and seed.2 share one name (main.rs:250): being mended.
+- Three branches write file format 28: the second to land takes the next number.
+- For the coming look at the whole: an item that fell once becomes a "supply" (counts.rs:245); "what lasts" is answered twice (listening.rs:157, run.rs:398); dreams aren't lent what only sleepers hold (goals.rs:188); `Player::over` can go.
+
 ## Audit (Dec 29, 00:50)
 - "Three dreams that agree cut 186 false needs to 3" left out that true ones fell from 16 to 1. **Acting:** both numbers from now on; before it cures false boss names, count the true ones it would lose.
 - The wish list (bits the game asks for that nobody has) holds as a list, 8 of 8 fresh Metroid games; that lending from it opens rooms isn't shown by its own mark, bombs neither. **Acting:** told as a hint; next proof is another game.
