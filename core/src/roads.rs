@@ -879,7 +879,7 @@ mod tests {
     #[test]
     fn a_few_dear_steps_are_nearer_than_many_cheap_ones() {
         let refill = To::Won(MISSILES.0, MISSILES.1);
-        let mut roads = roads(&[(0, 1, &[1], 1), (0, 2, &[1], 1)]);
+        let mut roads = roads(&[(0, 1, &[1, 2], 1)]);
         (0..100).for_each(|k| goes(&mut roads, 1, &with(1), (k % 4 == 0).then_some(refill)));
         (0..100).for_each(|k| goes(&mut roads, 2, &with(1), (k % 20 == 0).then_some(refill)));
         let lasts = [(1, 9), (2, 2)].map(|(room, upto)| LastStep { upto, ..LastStep::to(room, Some(refill)) });
