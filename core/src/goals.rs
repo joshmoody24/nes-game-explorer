@@ -185,6 +185,14 @@ pub fn told(world: &World, lost: &BTreeMap<Point, usize>) -> Vec<String> {
     }).collect()
 }
 
+/// Of what the pushed numbers leave: how often it was won, and how many saves hold it. Won often and held by nobody, winners aren't kept.
+pub fn winners(world: &World) -> Vec<String> {
+    world.pushed.iter().flat_map(Pushed::wins).collect::<BTreeSet<_>>().into_iter().map(|thing| {
+        let kept = world.archive.with_sleepers().filter(|(_, save)| thing.is_in(value(&world.archive.hoard, &save.visit.held, thing.byte))).count();
+        format!("{}&{}: {} wins, {kept} hold it", thing.byte, thing.bits, world.roads.times_won(To::Won(thing.byte, thing.bits)))
+    }).collect()
+}
+
 /// What a byte of a save's memory held, as far as its entries tell: those that read it from its other end tell only how far on a number is.
 fn value(hoard: &Hoard, held: &[u8], byte: usize) -> u8 {
     hoard.0.iter().zip(held).filter(|(entry, _)| entry.byte as usize == byte && entry.kind != Kind::Down).fold(0, |value, (_, held)| value | held)
@@ -650,12 +658,14 @@ mod tests {
     struct Small {
         second: usize,
         saves: Vec<([u8; 6], usize)>,
-        /// Whose, where to, how far she moved the numbers, what is left of her supply, and whether she won
-        tries: Vec<(usize, Vec<usize>, [u8; 2], u8, bool)>,
+        tries: Vec<Try>,
         /// Of the supply, what some dream took
         took: u8,
         is_proven: bool,
     }
+
+    /// Who, through which rooms, both numbers at the end, what is left of the supply, and whether she won what is won where she began
+    type Try = (usize, Vec<usize>, [u8; 2], u8, bool);
 
     const ROOMS: [Point; 4] = [START, STATUES, HIS_ROOM, HER_ROOM];
 
@@ -712,7 +722,7 @@ mod tests {
             world.archive.rehoard(list, held);
         }
 
-        fn goes(&self, world: &mut World, (who, came, numbers, left, has_won): &(usize, Vec<usize>, [u8; 2], u8, bool)) {
+        fn goes(&self, world: &mut World, (who, came, numbers, left, has_won): &Try) {
             let (began, room) = self.saves[who % self.saves.len()];
             let won = if *has_won { self.won_in(room) } else { 0 };
             let hoard = &world.archive.hoard;
@@ -807,6 +817,12 @@ mod tests {
         let in_vain = (1, vec![], [0, 0], 0, false);
         let prices = prices_alone(&Small { second: 1, saves: vec![weak, strong], tries: vec![a_step_of_the_weak, in_vain.clone(), in_vain], took: 1, is_proven: false }.world());
         assert!(prices[1] <= prices[0], "{prices:?}");
+    }
+
+    #[test]
+    fn a_win_that_nobody_kept_is_told() {
+        let small = Small { second: 2, saves: vec![([0; 6], 1), ([0, 0, 0, 8, 0, 0], 2)], tries: vec![(0, vec![], [0, 0], 0, true)], took: 0, is_proven: false };
+        assert_eq!(winners(&small.world()), ["3&4: 1 wins, 0 hold it", "3&8: 0 wins, 1 hold it"]);
     }
 
     #[test]
