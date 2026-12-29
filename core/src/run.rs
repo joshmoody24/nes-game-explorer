@@ -279,11 +279,10 @@ impl Round {
         for (save, now) in packed {
             if run.world.archive.wants(&save.place, &save.visit) {
                 let (place, steps) = (save.place, (save.visit.length - start.length) as usize);
-                let made = run.world.found(&from, presses[..steps].to_vec(), save, &now);
-                if let Some(id) = made {
+                if let Some(id) = run.world.found(&from, presses[..steps].to_vec(), save, &now) {
                     run.choice.get_mut().expect("a thread died").found(id);
+                    saves.push(Made { id, place, steps });
                 }
-                saves.extend(made.map(|id| Made { id, place, steps }));
             }
         }
         let steps = saves.iter().map(|save| save.steps).max().unwrap_or(0);
