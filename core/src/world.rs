@@ -178,7 +178,7 @@ impl World {
         self.archive.trim(tried.start);
     }
 
-    /// Another list of what is worth holding, and how much of it each save has that the archive compares (Archive::compared); None: the list is the old one.
+    /// Another list of what is worth holding, and how much of it each save has; None: the list is the old one.
     pub fn judged(&mut self, evidence: Evidence, anew: Option<(Hoard, Vec<Held>)>) {
         self.evidence = evidence;
         self.learned_at = self.frames;

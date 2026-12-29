@@ -142,8 +142,7 @@ impl Archive {
         for (&id, save) in &self.saves {
             self.spots.get_mut(&save.place).expect("a save's place is known").live.push(id);
         }
-        let places: Vec<Place> = self.spots.keys().copied().collect();
-        places.iter().for_each(|place| self.arrange(place));
+        self.arrange_all();
     }
 
     fn at(&self, place: &Place) -> impl Iterator<Item = (Id, &Save)> {
@@ -175,6 +174,11 @@ impl Archive {
         live.sort_unstable_by_key(|&id| (Some(id) != foremost, id));
     }
 
+    fn arrange_all(&mut self) {
+        let places: Vec<Place> = self.spots.keys().copied().collect();
+        places.iter().for_each(|place| self.arrange(place));
+    }
+
     pub fn places(&self) -> usize {
         self.spots.len()
     }
@@ -199,11 +203,13 @@ impl Archive {
         let (first, given_up) = self.spots.get(&save.place).map_or((id, 0), |spot| (spot.first, if spot.live.is_empty() { spot.tries } else { 0 }));
         save.tries = self.at(&save.place).filter(|(_, other)| has_her_items(other)).map(|(_, other)| other.tries).max().unwrap_or(given_up);
         save.ground = first.max(self.first_with(&save, id));
+        let place = save.place;
         self.enter(id, Arc::new(save));
+        self.arrange(&place);
         true
     }
 
-    /// Whom she makes unnecessary goes.
+    /// Whom she makes unnecessary goes. Who stands there is to be arranged then.
     fn enter(&mut self, id: Id, save: Arc<Save>) {
         let place = save.place;
         let (unnecessary, others): (Vec<_>, Vec<_>) = self.at(&place).partition(|(_, other)| save.visit.replaces(&other.visit, &self.hoard));
@@ -212,14 +218,6 @@ impl Archive {
         unnecessary.iter().for_each(|other| { self.saves.remove(other); });
         self.saves.insert(id, save);
         self.spots.entry(place).or_insert_with(|| Spot { first: id, tries: 0, live: Vec::new() }).live = live;
-        self.arrange(&place);
-    }
-
-    /// Finds a save a place anew, if nobody there makes it unnecessary.
-    fn settle(&mut self, id: Id, save: Arc<Save>) {
-        if self.wants(&save.place, &save.visit) {
-            self.enter(id, save);
-        }
     }
 
     fn remove(&mut self, id: Id) {
@@ -297,8 +295,12 @@ impl Archive {
         self.spots.retain(|place, _| !forgotten(place));
         let homeless: Vec<(Id, Arc<Save>)> = self.saves.extract_if(.., |_, save| forgotten(&save.place)).collect();
         for (id, mut save) in homeless {
-            Arc::make_mut(&mut save).place = save.place.plain();
-            self.settle(id, save);
+            let place = save.place.plain();
+            Arc::make_mut(&mut save).place = place;
+            if self.wants(&place, &save.visit) {
+                self.enter(id, save);
+                self.arrange(&place);
+            }
         }
     }
 
@@ -312,8 +314,11 @@ impl Archive {
             new.visit.held = held;
             // An item listed only now makes no ground young where its holder already stood.
             new.ground = new.ground.max(self.first_with(new, new.ground));
-            self.settle(id, save);
+            if self.wants(&save.place, &save.visit) {
+                self.enter(id, save);
+            }
         }
+        self.arrange_all();
     }
 }
 
@@ -361,6 +366,17 @@ mod tests {
         assert_eq!(archive.len(), 6, "within the budget all stay");
         playing.trim(Id(6));
         assert!(playing.find(Id(6)).is_some() && playing.len() == 6);
+    }
+
+    #[test]
+    fn who_was_tried_most_is_given_up_first_and_her_place_stays_as_tried_as_it_was() {
+        let mut archive = Archive::new(1);
+        archive.rehoard(hoard(0), Vec::new());
+        [1, 2].iter().for_each(|&id| { archive.offer(Id(id), at(id as i64, [0; 5])); });
+        (0..3).for_each(|_| archive.tried(Id(2), None, 0));
+        archive.trim(Id(0));
+        assert!(archive.find(Id(1)).is_some() && archive.offer(Id(3), at(2, [0; 5])));
+        assert_eq!(archive.find(Id(3)).unwrap().tries, 3);
     }
 
     #[test]
