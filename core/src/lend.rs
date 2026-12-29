@@ -44,8 +44,7 @@ pub struct End {
     pub room: Point,
     /// The fewest things with which its buttons still come there, and as little of each; and what the wins before it left that she needed
     pub took: Vec<Thing>,
-    /// With which try of the asking she first came there; 0: from before that was counted
-    #[serde(default)]
+    /// With which try of the asking she first came there
     pub at: u64,
 }
 

@@ -132,7 +132,7 @@ pub struct Stand {
     pub room: u32,
     /// Her spot in it: place.rs's cell
     pub spot: Point,
-    /// The room her line came from, if anybody noted that
+    /// The room her line came from, if from any
     pub before: Option<u32>,
 }
 
@@ -142,7 +142,6 @@ struct Exits {
     tries: Counts,
     came: BTreeMap<To, Counts>,
     /// By the room they had just come from: the tries, and those of them that went back there. They stand at its door, so they say nothing about how others get there.
-    #[serde(default)]
     returned: BTreeMap<u32, [Counts; 2]>,
 }
 
@@ -157,11 +156,9 @@ struct Outcomes {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Roads {
     /// What a try is noted by: how much was held of each of these
-    #[serde(default)]
     pub things: BTreeSet<(usize, u8)>,
     rooms: BTreeMap<u32, Exits>,
     /// By room and cell
-    #[serde(default)]
     spots: BTreeMap<(u32, Point), Outcomes>,
     holdings: Vec<Holding>,
     numbers: FxHashMap<Holding, usize>,

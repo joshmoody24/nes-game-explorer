@@ -36,8 +36,7 @@ pub struct Save {
     pub found: u64,
     /// The save that made its ground new: the first at its place, or a later one that first brought an item it holds to its room
     pub ground: Id,
-    /// The room its line was in last before; None: in no other, or it is of a file that didn't note it, or of a run begun from one's saves
-    #[serde(default)]
+    /// The room its line was in last before; None: in no other since the run began
     pub before: Option<Point>,
     /// None: its line began in its room
     pub came_in: Option<Entrance>,

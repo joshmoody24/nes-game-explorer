@@ -19,8 +19,9 @@ use crate::pool::Pool;
 use crate::world::World;
 
 /// Fields are written by name, so a later program goes on with this one's files after it dropped a field, or added one that says what it is where there was
-/// none (serde's default). Raise this when a field means something else than before, or holds another type: then a file from before is refused, or put right as it is read.
-pub const FORMAT: u32 = 25;
+/// none (serde's default). Only run::Settings refuses a field it doesn't know. Raise this when it dropped one, or when a field anywhere means something else than
+/// before, or holds another type: then a file from before is refused.
+pub const FORMAT: u32 = 27;
 
 const LEVEL: i32 = 9; // of zstd
 
@@ -152,11 +153,7 @@ impl Held {
         ensure!(file.metadata()?.ino() == std::fs::metadata(path)?.ino(), other());
         let stored = Stored::read(path)?;
         let size = file.metadata()?.len();
-        let held = Held { path: path.into(), began: stored.began.clone(), file, size };
-        if format(&held.file)? != FORMAT {
-            held.set_aside(stored.world.frames)?; // the program that began it can't read what this one writes
-        }
-        Ok((held, stored))
+        Ok((Held { path: path.into(), began: stored.began.clone(), file, size }, stored))
     }
 
     /// Leaves the file as it is under another name when the next is written.
@@ -202,7 +199,8 @@ mod tests {
 
     /// A run in which every kind of thing happened that a file tells of.
     fn stored() -> (Began, World) {
-        let began = Began { rom: "rom".into(), settings: "settings".into(), from: Some("from".into()), first: vec![1; 9] };
+        let settings = crate::game::settings(crate::player::Player::default(), true, 100).to_string();
+        let began = Began { rom: "rom".into(), settings, from: Some("from".into()), first: vec![1; 9] };
         let mut packer = Packer::new(&began.first).unwrap();
         let mut world = World::new(vec![0; 4], &[3], 100);
         let mut tally = Tally::new(vec![0; 4]);
@@ -237,7 +235,7 @@ mod tests {
         assert!(world.archive.len() == 3 && !world.archive.hoard.0.is_empty() && !world.gained.is_empty() && !world.bosses.is_empty());
         let mut sum = rustc_hash::FxHasher::default();
         std::hash::Hasher::write(&mut sum, &rmp_serde::to_vec_named(&(began, world)).unwrap());
-        assert_eq!(std::hash::Hasher::finish(&sum) as u32, 3136562669, "what a file holds changed: see what FORMAT says, and then put this number here");
+        assert_eq!(std::hash::Hasher::finish(&sum) as u32, 2986602197, "what a file holds changed: see what FORMAT says, and then put this number here");
     }
 
     #[test]
@@ -260,16 +258,6 @@ mod tests {
     }
 
     #[test]
-    fn a_file_whose_bosses_lack_some_of_what_their_wins_left_has_them_named_anew() {
-        let (began, world) = stored();
-        let mut before = world.clone();
-        before.bosses.iter_mut().for_each(|boss| boss.death = vec![(3, 1, 1)]);
-        let file = tempfile::NamedTempFile::new().unwrap();
-        write(file.as_file(), &began, &before).unwrap();
-        assert_eq!(Stored::read(file.path()).unwrap().world.bosses, world.bosses);
-    }
-
-    #[test]
     fn a_file_with_a_field_nobody_knows_is_read() {
         #[derive(Serialize)]
         struct More<'a> {
@@ -282,15 +270,14 @@ mod tests {
         let bytes = [&FORMAT.to_le_bytes()[..], &zstd::encode_all(&rmp_serde::to_vec_named(&more).unwrap()[..], LEVEL).unwrap()].concat();
         let file = tempfile::NamedTempFile::new().unwrap();
         std::fs::write(file.path(), bytes).unwrap();
-        assert_eq!(Stored::read(file.path()).unwrap().world.lines, world.lines);
+        let read = Stored::read(file.path()).unwrap().world;
+        assert_eq!((read.lines, read.bosses), (world.lines, world.bosses));
     }
 
     #[test]
-    fn numbers_are_read_with_their_way_and_a_byte_alone_falls() {
+    fn numbers_are_read_with_their_way() {
         let both = [HEALTH, Move { byte: 0, rises: true }];
         let written = rmp_serde::to_vec(&both).unwrap();
         assert_eq!(rmp_serde::from_slice::<[Move; 2]>(&written).unwrap(), both);
-        assert_eq!(rmp_serde::from_slice::<Move>(&rmp_serde::to_vec(&2usize).unwrap()).unwrap(), HEALTH);
     }
-
 }

@@ -63,7 +63,7 @@ impl fmt::Display for Move {
     }
 }
 
-/// One that falls is its byte alone, as files had it when all were taken to fall; one that rises is what no byte is: less than 0.
+/// One that falls is its byte alone; one that rises is what no byte is: less than 0.
 impl From<i64> for Move {
     fn from(written: i64) -> Self {
         let rises = written < 0;
@@ -151,7 +151,7 @@ pub struct Dream {
     pub found: Vec<Found>,
     /// Of what an earlier asking or try had named
     pub again: Vec<Again>,
-    /// How many times she played on, each time holding all there is; None: an asking of before that lent nothing
+    /// How many times she played on, each time holding all there is; None: it lent nothing, as starts (starts.rs) of runs begun before Dec 27, 2026, tell of some
     pub tries: Option<u64>,
     /// With all that was asked of what happened in them
     pub frames: u64,
@@ -180,7 +180,6 @@ pub struct Again {
 /// A number that wins something if its move goes on.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Found {
-    #[serde(alias = "byte")]
     pub number: Move,
     /// What every win left
     pub marks: Vec<Mark>,
@@ -827,14 +826,6 @@ mod tests {
         let saves: Vec<_> = (0..=9).map(|value| (value, HERE, at(value))).collect();
         assert_eq!(furthest(&named, &saves, |_| |_| false, 6), FxHashSet::from_iter([9, 8, 7]));
         assert_eq!(at(255), Some((hits, 0)));
-    }
-
-    #[test]
-    fn a_byte_alone_in_an_old_file_falls_and_a_number_keeps_its_way() {
-        let read = |bytes: Vec<u8>| rmp_serde::from_slice::<Level>(&bytes).unwrap();
-        let rising = (Move { byte: 1035, rises: true }, 7u8);
-        assert_eq!(read(rmp_serde::to_vec_named(&(1035usize, 7u8)).unwrap()), (Move::down(1035), 7));
-        assert_eq!(read(rmp_serde::to_vec_named(&rising).unwrap()), rising);
     }
 
     #[test]

@@ -101,10 +101,10 @@ pub struct World {
     pub evidence: Evidence,
     /// All that ever counted as items. Only a new one is worth learning anew at once: a byte at the limit of what an item may do drops out and comes back with
     /// every other save (it once took half of a run).
-    #[serde(default)]
     were_items: BTreeSet<Entry>,
     pub known: Known,
     pub dreams: Vec<Dream>,
+    #[serde(skip)] // these follow from the dreams (World::name_bosses)
     pub bosses: Vec<Boss>,
     /// By every try, whether or not a save was kept where it came to or of what it won: where the crowd has long been, nothing new is
     pub roads: Roads,
