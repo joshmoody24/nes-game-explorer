@@ -130,6 +130,7 @@ impl Archive {
 
     /// To an archive read from a file.
     pub fn give_places(&mut self) {
+        self.spots.values_mut().for_each(|spot| spot.live.clear());
         for (&id, save) in &self.saves {
             self.spots.get_mut(&save.place).expect("a save's place is known").live.push(id);
         }
@@ -203,10 +204,14 @@ impl Archive {
         changed.iter().for_each(|place| self.arrange(place));
     }
 
-    fn remove(&mut self, id: Id) {
-        let place = self.saves.remove(&id).expect("a live save").place;
-        self.spots.get_mut(&place).expect("a save's place is known").live.retain(|&live| live != id);
-        self.arrange(&place);
+    /// Those of them who live go. Where they stood.
+    fn remove(&mut self, gone: impl IntoIterator<Item = Id>) -> FxHashSet<Place> {
+        let left: FxHashSet<Place> = gone.into_iter().filter_map(|id| self.saves.remove(&id)).map(|save| save.place).collect();
+        for place in &left {
+            self.spots.get_mut(place).expect("a save's place is known").live.retain(|id| self.saves.contains_key(id));
+            self.arrange(place);
+        }
+        left
     }
 
     /// The latest of the saves that first brought one of save's items to its room; an item not known there came with since.
@@ -229,7 +234,7 @@ impl Archive {
     }
 
     /// Past the budget every place gives up its saves in turn, for nobody can tell which place is worth more: first whom another in the room
-    /// covers, then the oldest, the foremost last. playing: a start whose finds are still to come.
+    /// covers, the foremost too; then the oldest, the foremost last. playing: a start whose finds are still to come.
     pub fn trim(&mut self, playing: Id) {
         if self.saves.len() <= self.budget + self.budget / SLACK {
             return;
@@ -242,7 +247,7 @@ impl Archive {
         };
         let mut ranked: Vec<_> = self.spots.values().flat_map(in_turn).map(|(turn, id)| (id != playing, turn, Reverse(id))).collect();
         ranked.sort_unstable();
-        ranked.into_iter().skip(self.budget).for_each(|(.., Reverse(id))| self.remove(id));
+        self.remove(ranked.into_iter().skip(self.budget).map(|(.., Reverse(id))| id));
     }
 
     /// Those whom nobody in their room covers.
@@ -261,9 +266,7 @@ impl Archive {
 
     /// These go as if they had never been: where nobody is left the place is new again.
     pub fn lose(&mut self, gone: &[Id]) {
-        for id in gone {
-            let Some(place) = self.find(*id).map(|save| save.place) else { continue };
-            self.remove(*id);
+        for place in self.remove(gone.iter().copied()) {
             if self.spots[&place].live.is_empty() {
                 self.spots.remove(&place);
             }
