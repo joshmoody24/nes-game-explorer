@@ -284,6 +284,17 @@ mod tests {
     }
 
     #[test]
+    #[should_panic(expected = "once it was played again")]
+    fn nobody_reckons_turns_by_a_file_whose_saves_were_not_played_again() {
+        let (began, world) = stored();
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("a.run");
+        begin(&path, &began, &world).unwrap();
+        let archive = Stored::read(&path).unwrap().world.archive;
+        archive.saves().for_each(|(_, save)| { crate::choice::weights(&archive)(save); });
+    }
+
+    #[test]
     fn a_file_with_a_field_nobody_knows_is_read() {
         #[derive(Serialize)]
         struct More<'a> {
