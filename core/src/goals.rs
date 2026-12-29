@@ -756,6 +756,30 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "known since Dec 29: who runs short by one only has the way to more, not the fight beside it (Search::first)"]
+    fn one_too_few_for_a_fight_is_not_many_times_dearer() {
+        let mut world = world_with_a_fight(&[([0, 0, 18], STATUES, 0, 0), ([0, 0, 17], STATUES, 0, 0), ([0, 0, 40], HER_ROOM, 0, 0)]);
+        world.roads.came(1, &nothing(), To::Room(0));
+        world.roads.came(0, &nothing(), To::Won(2, 255));
+        (0..100).for_each(|_| world.tried(Tried { began: vec![0; 6], held: vec![0; 6], most: vec![0; 6], came: vec![START], ..Tried::default() }));
+        (0..9).for_each(|_| fought(&mut world, [0, 0, 0, 9, 0, 0], [0, 0, 0, 7, 0, 1]));
+        let prices = goers(&world); // not each alone: 40 has to be held by somebody
+        let [enough, one_too_few]: [u64; 2] = [1, 2].map(|id| prices.iter().filter_map(|prices| prices.get(&id)).min().copied().unwrap());
+        assert!(one_too_few <= 2 * enough, "{enough} and {one_too_few}");
+    }
+
+    #[test]
+    #[ignore = "known since Dec 29: after an item that isn't fought for the way is priced as if she lacked nothing else (Search::winning)"]
+    fn who_still_lacks_another_item_is_no_cheaper() {
+        let mut world = world(&[[0; 3], [1, 0, 0]]);
+        dream(&mut world, &[HIS, HERS], 3);
+        [(0, To::Room(2)), (2, To::Won(0, 1)), (2, To::Room(0)), (0, To::Room(3)), (3, To::Won(1, 2)), (3, To::Room(0))].into_iter().for_each(|(from, to)| world.roads.came(from, &nothing(), to));
+        (0..100).for_each(|_| world.tried(Tried { began: vec![0; 4], held: vec![0; 4], most: vec![0; 4], came: vec![HER_ROOM], ..Tried::default() }));
+        let [neither, has_his] = [1, 2].map(|id| price_alone(&world, id).unwrap());
+        assert!(neither >= has_his, "{neither} and {has_his}");
+    }
+
+    #[test]
     fn a_win_that_nobody_kept_is_told() {
         let small = Small { second: 2, saves: vec![([0; 6], 1), ([0, 0, 0, 8, 0, 0], 2)], tries: vec![(0, vec![], [0, 0], 0, true)], took: 0, is_proven: false };
         assert_eq!(winners(&small.world()), ["3&4: 1 wins, 0 hold it", "3&8: 0 wins, 1 hold it"]);
