@@ -182,25 +182,32 @@ impl Archive {
         save.tries = self.at(&save.place).filter(|(_, other)| has_her_items(other)).map(|(_, other)| other.tries).max().unwrap_or(0);
         let first = self.spots.get(&save.place).map_or(id, |spot| spot.first);
         save.ground = first.max(self.first_with(&save, id));
-        self.enter(vec![(id, Arc::new(save))]);
+        let place = self.admit(id, Arc::new(save));
+        self.arrange(&place);
         true
     }
 
-    /// Each finds her place, oldest first, unless somebody there makes her unnecessary; and whom she makes unnecessary goes.
+    /// Each finds her place, oldest first, unless somebody there makes her unnecessary.
     fn enter(&mut self, saves: Vec<(Id, Arc<Save>)>) {
         let mut changed: FxHashSet<Place> = FxHashSet::default();
         for (id, save) in saves {
-            if !self.wants(&save.place, &save.visit) {
-                continue;
+            if self.wants(&save.place, &save.visit) {
+                changed.insert(self.admit(id, save));
             }
-            let spot = self.spots.entry(save.place).or_insert_with(|| Spot { first: id, live: Vec::new() });
-            let gone: Vec<Id> = spot.live.extract_if(.., |other| save.visit.replaces(&self.saves[other].visit, &self.hoard)).collect();
-            spot.live.push(id);
-            changed.insert(save.place);
-            gone.iter().for_each(|other| { self.saves.remove(other); });
-            self.saves.insert(id, save);
         }
         changed.iter().for_each(|place| self.arrange(place));
+    }
+
+    /// She is wanted there. Whom she makes unnecessary goes.
+    #[must_use = "her place is to be arranged"]
+    fn admit(&mut self, id: Id, save: Arc<Save>) -> Place {
+        let place = save.place;
+        let spot = self.spots.entry(place).or_insert_with(|| Spot { first: id, live: Vec::new() });
+        let gone: Vec<Id> = spot.live.extract_if(.., |other| save.visit.replaces(&self.saves[other].visit, &self.hoard)).collect();
+        spot.live.push(id);
+        gone.iter().for_each(|other| { self.saves.remove(other); });
+        self.saves.insert(id, save);
+        place
     }
 
     /// Those of them who live go. Where they stood.

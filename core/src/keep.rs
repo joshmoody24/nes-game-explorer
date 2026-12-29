@@ -23,10 +23,13 @@ impl Visit {
 /// Of those at one place, oldest first, the one who plays there: who is oftenest ahead of another, number by number: in what stays, then in the amounts that matter,
 /// for those are found again; of equals who came the shorter way.
 pub fn foremost(there: &[&Visit], hoard: &Hoard) -> Option<usize> {
-    let is_same = |k: usize| there.iter().all(|visit| visit.held[k] == there[0].held[k]);
-    let numbers = [&[Kind::Item, Kind::Won][..], &[Kind::Proven]].map(|kinds| kinds.iter().flat_map(|&kind| hoard.of(kind)).filter(|&k| !is_same(k)).collect::<Vec<_>>());
-    let is_ahead = |visit: &Visit, k: usize| there.iter().filter(|other| visit.held[k] > other.held[k]).count();
-    let ahead = |visit| numbers.each_ref().map(|numbers| numbers.iter().map(|&k| is_ahead(visit, k)).sum::<usize>());
+    let sorted = |k: usize| {
+        let mut all: Vec<u8> = there.iter().map(|visit| visit.held[k]).collect();
+        all.sort_unstable();
+        (k, all)
+    };
+    let numbers = [&[Kind::Item, Kind::Won][..], &[Kind::Proven]].map(|kinds| kinds.iter().flat_map(|&kind| hoard.of(kind)).map(sorted).filter(|(_, all)| all.first() < all.last()).collect::<Vec<_>>());
+    let ahead = |visit: &Visit| numbers.each_ref().map(|numbers| numbers.iter().map(|(k, all)| all.partition_point(|&held| held < visit.held[*k])).sum::<usize>());
     (0..there.len()).min_by_key(|&one| (Reverse(ahead(there[one])), there[one].length))
 }
 
