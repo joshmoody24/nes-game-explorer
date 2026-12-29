@@ -15390,19 +15390,21 @@ Since 00:50. By reading; nothing run anew. The last audit's main points were act
 
 **Now** each step of such a fight has a name of its own. Play notes the tries that were watched for it and those that made it. Its price is the one by the other, times the steps still to go, the same from every room. Whoever wins the fight counts as having made all steps she had to go. 25 lines of program more.
 
-**Played** from the big game's file (leg 11, 400M frames, ten threads); in play nothing was lent and nobody was picked by hand. One game for each dice:
+**Played** from the big game's file (leg 11, 400M frames, ten threads); in play nothing was lent and nobody was picked by hand. One game for each column, and one of main without the mend:
 
-| | dice 6101 | dice 6102 |
-|---|---|---|
-| goal turns from past barrier 1 | 11.5% of 88,784 | 9.5% of 272,503 |
-| of the second 100M frames | none were made | 7.6% |
-| first 5th hit on barrier 2 | 36.7M, by a goal turn | 85.9M, by a goal turn |
-| barrier 2 broken | 96.7M, by a goal turn | 124.2M, by a goal turn |
-| frames without any goal turn | the last 303M | the last 150M or so |
+| | with it, dice 6101 | with it, dice 6102 | without it, dice 6101 |
+|---|---|---|---|
+| goal turns from past barrier 1 | 11.5% of 88,784 | 9.5% of 272,503 | 4.3% of 408,183 |
+| of the first 100M frames | 11.5% | 11.6% | 1.3% |
+| of the second 100M | none were made | 7.6% | 6.4% |
+| tries begun past barrier 1, goal or not | 34,490 | 44,294 | 28,354 |
+| first 5th hit on barrier 2 | 36.7M, by a goal turn | 85.9M, by a goal turn | never |
+| barrier 2 broken | 96.7M, by a goal turn | 124.2M, by a goal turn | never |
+| frames without any goal turn | the last 303M | the last 150M or so | none |
 
 - **The marks:** a 5th hit was met twice. At least 10% in the second 100M was not: not countable with 6101, 7.6% with 6102, which is "near" by what was written before.
-- **Is it the mend?** Not shown yet. Before it 1.3% of goal turns were from past barrier 1 (one game of 100M frames); a game of main without it, same start, dice 6101, 400M frames, is being played.
-- **The save that broke it** (6101) was pressed again from switching on: 87.0 minutes of game, the same state, alive, barrier 2 gone, picture looked at. With 10 energy she dies within a second of standing still. Another one past it has 22 missiles and 40 energy, stands still for 5 seconds, lives, and the barrier stays gone.
+- **Is it the mend?** Likely, not shown: two games against one. Without it the share rose by itself in the second 100M, but nobody made a 5th hit in 28,354 tries from past barrier 1; with it the barrier broke within some 14,000 to 17,000.
+- **The save that broke it** was, in both games, pressed again from switching on: 87.0 minutes of game, the same state, alive, barrier 2 gone (picture looked at: 6101). Both die within two seconds of standing still. Another one past it (6101) has 22 missiles and 40 energy, stands still for 5 seconds, lives, and the barrier stays gone.
 - **On paper,** same file: 1.14% of 20,000 goal turns before, 12.8 after. Of six older moments none fell under two thirds.
 - **Our little game:** beaten in 6 of 6. It hardly has goals, so that says only that nothing broke.
 
