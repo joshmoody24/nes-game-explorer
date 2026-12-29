@@ -1,5 +1,6 @@
-//! The saves worth keeping, by place. Some are awake: any try may begin from them. The others sleep: only a goal knows what they are worth, and wakes them.
+//! The saves worth keeping, by place: at each, everybody whom nobody else there makes unnecessary (keep.rs).
 #![forbid(unsafe_code)]
+use std::cmp::Reverse;
 use std::collections::BTreeMap;
 use std::ops::Bound::{Excluded, Unbounded};
 use std::sync::Arc;
@@ -8,9 +9,9 @@ use anyhow::{ensure, Result};
 use rustc_hash::{FxHashMap, FxHashSet};
 use serde::{Deserialize, Serialize};
 
-use crate::counts::{Held, Hoard, Kind};
+use crate::counts::{Held, Hoard, Kind, SURE};
 use crate::dreams::{outdated, Pushed};
-use crate::keep::{contest, Visit};
+use crate::keep::Visit;
 use crate::lines::Id;
 use crate::packed::{in_order, Packed};
 use crate::place::{Place, Point};
@@ -30,9 +31,8 @@ pub struct Save {
     pub look: i64,
     /// Frames the run had played when it was found
     pub at: u64,
+    /// From its place, whoever began them, since somebody with all its items first stood there
     pub tries: u64,
-    /// Saves its tries found
-    pub found: u64,
     /// The save that made its ground new: the first at its place, or a later one that first brought an item it holds to its room
     pub ground: Id,
     /// The room its line was in last before; None: in no other since the run began
@@ -58,34 +58,16 @@ impl Save {
     /// As it was found: the rest is the world's and the archive's to say.
     pub fn new(parent: Id, place: Place, find: Find<Packed>) -> Self {
         let Find { held, length, position, before, look, state } = find;
-        Save { place, visit: Visit { held, length }, parent, position, look, at: 0, tries: 0, found: 0, ground: Id(0), before, came_in: None, state }
+        Save { place, visit: Visit { held, length }, parent, position, look, at: 0, tries: 0, ground: Id(0), before, came_in: None, state }
     }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 struct Spot {
     first: Id,
-    /// Oldest first, as those asleep
-    #[serde(skip)] // these follow from where the saves stand (Archive::give_places)
+    /// Oldest first
+    #[serde(skip)] // follows from where the saves stand (Archive::give_places)
     live: Vec<Id>,
-    #[serde(skip)]
-    asleep: Vec<Id>,
-    /// Given up for room, not beaten: finding the same again is no news
-    pruned: Vec<(Id, Visit)>,
-}
-
-fn insert(ids: &mut Vec<Id>, id: Id) {
-    ids.insert(ids.partition_point(|&other| other < id), id);
-}
-
-impl Spot {
-    fn found_by(first: Id) -> Self {
-        Spot { first, live: Vec::new(), asleep: Vec::new(), pruned: Vec::new() }
-    }
-
-    fn turns_away(&self, visit: &Visit, hoard: &Hoard) -> bool {
-        self.pruned.iter().any(|(_, old)| old.beats(visit, hoard))
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -94,13 +76,14 @@ pub struct Archive {
     budget: usize,
     /// Shared with its copies: only a save that changes is made twice
     saves: BTreeMap<Id, Arc<Save>>,
-    /// Who isn't among the saves, though nobody at her place holds as much of all that counts
-    sleepers: BTreeMap<Id, Arc<Save>>,
     #[serde(serialize_with = "in_order")]
     spots: FxHashMap<Place, Spot>,
     /// The first save to hold an item in a room
     #[serde(serialize_with = "in_order")]
     brought: FxHashMap<(u32, u8, u8, Point), Id>,
+    /// Who has the most (true) and who the least of a byte in a room, while nobody knows whether that amount matters, nor which way
+    #[serde(serialize_with = "in_order")]
+    ends: FxHashMap<(u32, bool, Point), Id>,
     /// Frames of the tries begun in each room
     #[serde(serialize_with = "in_order")]
     pub played: FxHashMap<Point, u64>,
@@ -108,7 +91,7 @@ pub struct Archive {
 
 impl Archive {
     pub fn new(budget: usize) -> Self {
-        Archive { hoard: Hoard::default(), budget, saves: BTreeMap::new(), sleepers: BTreeMap::new(), spots: FxHashMap::default(), brought: FxHashMap::default(), played: FxHashMap::default() }
+        Archive { hoard: Hoard::default(), budget, saves: BTreeMap::new(), spots: FxHashMap::default(), brought: FxHashMap::default(), ends: FxHashMap::default(), played: FxHashMap::default() }
     }
 
     pub fn give_room(&mut self, budget: usize) -> Result<()> {
@@ -117,63 +100,69 @@ impl Archive {
         Ok(())
     }
 
-    /// The awake.
     pub fn len(&self) -> usize {
         self.saves.len()
-    }
-
-    pub fn asleep(&self) -> usize {
-        self.sleepers.len()
     }
 
     pub fn is_empty(&self) -> bool {
         self.saves.is_empty()
     }
 
-    pub fn get(&self, id: Id) -> Option<&Save> {
+    pub fn find(&self, id: Id) -> Option<&Save> {
         self.saves.get(&id).map(Arc::as_ref)
     }
 
-    /// The live saves, oldest first: those awake.
+    /// The live saves, oldest first.
     pub fn saves(&self) -> impl Iterator<Item = (Id, &Save)> {
         self.saves.iter().map(|(&id, save)| (id, &**save))
     }
 
-    pub fn with_sleepers(&self) -> impl Iterator<Item = (Id, &Save)> {
-        self.saves().chain(self.sleepers.iter().map(|(&id, save)| (id, &**save)))
-    }
-
     pub fn newest(&self) -> Id {
-        [&self.saves, &self.sleepers].into_iter().filter_map(|saves| Some(*saves.last_key_value()?.0)).max().unwrap_or(Id(0))
+        self.saves.last_key_value().map_or(Id(0), |(&id, _)| id)
     }
 
-    /// The saves made after this one, awake or asleep.
+    /// The saves made after this one.
     pub fn since(&self, id: Id) -> impl Iterator<Item = Id> + '_ {
-        [&self.saves, &self.sleepers].into_iter().flat_map(move |saves| saves.range((Excluded(id), Unbounded)).map(|(&id, _)| id))
+        self.saves.range((Excluded(id), Unbounded)).map(|(&id, _)| id)
     }
 
     pub fn all_mut(&mut self) -> impl Iterator<Item = (Id, &mut Save)> {
-        self.saves.iter_mut().chain(&mut self.sleepers).map(|(&id, save)| (id, Arc::make_mut(save)))
+        self.saves.iter_mut().map(|(&id, save)| (id, Arc::make_mut(save)))
     }
 
     /// To an archive read from a file.
     pub fn give_places(&mut self) {
-        for (saves, awake) in [(&self.saves, true), (&self.sleepers, false)] {
-            for (&id, save) in saves {
-                let spot = self.spots.get_mut(&save.place).expect("a save's place is known");
-                if awake { spot.live.push(id) } else { spot.asleep.push(id) }
-            }
+        for (&id, save) in &self.saves {
+            self.spots.get_mut(&save.place).expect("a save's place is known").live.push(id);
         }
     }
 
-    /// Awake or asleep.
-    pub fn find(&self, id: Id) -> Option<&Save> {
-        self.saves.get(&id).or_else(|| self.sleepers.get(&id)).map(Arc::as_ref)
+    fn at(&self, place: &Place) -> impl Iterator<Item = (Id, &Save)> {
+        self.spots.get(place).into_iter().flat_map(|spot| &spot.live).map(|id| (*id, &*self.saves[id]))
     }
 
     /// How many live saves share a place.
     pub fn crowd(&self, place: &Place) -> usize {
         self.spots.get(place).map_or(0, |spot| spot.live.len())
+    }
+
+    /// The strongest of each place, and which part of its turns each gets: every number that surely counts and tells them apart has as many, for who has the most of it.
+    pub fn strongest(&self) -> impl Iterator<Item = (Id, f64)> + '_ {
+        let numbers: Vec<usize> = SURE.iter().flat_map(|&kind| self.hoard.of(kind)).collect();
+        self.spots.values().flat_map(move |spot| {
+            let held: Vec<&Held> = spot.live.iter().map(|id| &self.saves[id].visit.held).collect();
+            let strongest = numbers.iter().filter_map(|&k| {
+                let most = held.iter().map(|held| held[k]).max()?;
+                let those: Vec<usize> = (0..held.len()).filter(|&one| held[one][k] == most).collect();
+                (those.len() < held.len()).then_some(those)
+            });
+            let strongest: Vec<Vec<usize>> = strongest.collect();
+            let nothing_tells = strongest.is_empty().then(|| (0..held.len()).collect());
+            let strongest: Vec<Vec<usize>> = strongest.into_iter().chain(nothing_tells).collect();
+            let mut parts = vec![0.0; held.len()];
+            strongest.iter().for_each(|those| those.iter().for_each(|&one| parts[one] += 1.0 / (strongest.len() * those.len()) as f64));
+            spot.live.iter().copied().zip(parts).filter(|(_, part)| *part > 0.0)
+        })
     }
 
     pub fn places(&self) -> usize {
@@ -185,80 +174,66 @@ impl Archive {
         self.spots.keys().filter(|&&place| place != place.plain()).count()
     }
 
-    /// For tests: every visit a find at a place must better; empty: nobody was there.
-    pub fn visits(&self, place: &Place) -> Vec<Visit> {
-        let Some(spot) = self.spots.get(place) else { return Vec::new() };
-        spot.live.iter().map(|id| self.saves[id].visit.clone()).chain(spot.pruned.iter().map(|(_, visit)| visit.clone())).collect()
-    }
-
-    /// Whether offer would keep such a save, awake or asleep.
+    /// Whether offer would keep such a save.
     pub fn wants(&self, place: &Place, visit: &Visit) -> bool {
-        self.spots.get(place).is_none_or(|spot| !spot.turns_away(visit, &self.hoard) && (!self.is_covered(spot, visit) || self.retired_by(spot, visit).is_some()))
+        self.stays(None, place, visit)
     }
 
-    fn is_covered(&self, spot: &Spot, visit: &Visit) -> bool {
-        spot.live.iter().chain(&spot.asleep).filter_map(|&id| self.find(id)).any(|other| self.hoard.covers(&other.visit.held, &visit.held))
+    /// Whether nobody else at her place makes her unnecessary, or she has an end.
+    fn stays(&self, id: Option<Id>, place: &Place, visit: &Visit) -> bool {
+        !self.at(place).any(|(other, its)| Some(other) != id && its.visit.replaces(visit, &self.hoard)) || self.ends_of(id, place, visit).next().is_some()
     }
 
-    /// Whom visit drives from a place, None if one there keeps it out.
-    fn retired_by(&self, spot: &Spot, visit: &Visit) -> Option<Vec<Id>> {
-        let others: Vec<&Visit> = spot.live.iter().map(|old| &self.saves[old].visit).collect();
-        Some(contest(&self.hoard, visit, &others)?.into_iter().map(|k| spot.live[k]).collect())
-    }
-
-    /// Keeps a save unless one at its place makes it unnecessary, and says whether it is awake. save's tries, found and ground are the archive's to say.
-    pub fn offer(&mut self, id: Id, mut save: Save) -> bool {
-        let spot = self.spots.entry(save.place).or_insert_with(|| Spot::found_by(id));
-        if spot.turns_away(&save.visit, &self.hoard) {
-            return false;
-        }
-        let first = spot.first;
-        let Some(retired) = self.join(id, &save) else {
-            self.lay_down(id, Arc::new(Save { tries: 0, found: 0, ground: first, ..save }));
-            return false;
+    /// The ends of its room's amounts that such a save has, or takes when it comes (id: None).
+    fn ends_of<'a>(&'a self, id: Option<Id>, place: &Place, visit: &'a Visit) -> impl Iterator<Item = (u32, bool, Point)> + 'a {
+        let ends = self.hoard.of(Kind::Supply).flat_map(|k| [(k, self.hoard.0[k].byte, false), (k, self.hoard.0[k].byte, true)]);
+        let is_hers = move |&(k, byte, most): &(usize, u32, bool), room: Point| {
+            let Some((by, other)) = self.ends.get(&(byte, most, room)).and_then(|by| Some((by, self.saves.get(by)?))) else { return id.is_none() };
+            let (hers, its) = (visit.held[k], other.visit.held[k]);
+            Some(*by) == id || if most { hers > its } else { hers < its }
         };
-        // The place's tries go on being counted, but with new items its old ground is worth trying anew.
-        let same_items = |old: &&Arc<Save>| self.hoard.of(Kind::Item).all(|k| old.visit.held[k] == save.visit.held[k]);
-        (save.tries, save.found) = retired.values().find(same_items).map_or((0, 0), |old| (old.tries, old.found));
-        save.ground = first.max(self.first_with(&save, id));
-        if let Some(parent) = self.saves.get_mut(&save.parent) {
-            Arc::make_mut(parent).found += 1;
+        place.room().into_iter().flat_map(move |room| ends.clone().filter(move |end| is_hers(end, room)).map(move |(_, byte, most)| (byte, most, room)))
+    }
+
+    /// Keeps a save unless one at its place makes it unnecessary. save's tries and ground are the archive's to say.
+    pub fn offer(&mut self, id: Id, mut save: Save) -> bool {
+        if !self.wants(&save.place, &save.visit) {
+            return false;
         }
-        self.wake(id, Arc::new(save), retired);
+        // With new items old ground is worth trying anew.
+        let has_her_items = |other: &Save| self.hoard.covers(&other.visit.held, &save.visit.held, &[Kind::Item]);
+        save.tries = self.at(&save.place).filter(|(_, other)| has_her_items(other)).map(|(_, other)| other.tries).max().unwrap_or(0);
+        let first = self.spots.get(&save.place).map_or(id, |spot| spot.first);
+        save.ground = first.max(self.first_with(&save, id));
+        self.enter(id, Arc::new(save));
         true
     }
 
-    fn wake(&mut self, id: Id, save: Arc<Save>, retired: BTreeMap<Id, Arc<Save>>) {
-        self.drop_covered(&save);
+    /// Whom she makes unnecessary goes, at her place or where only the end that is hers now kept them.
+    fn enter(&mut self, id: Id, save: Arc<Save>) {
+        let ends: Vec<_> = self.ends_of(None, &save.place, &save.visit).collect();
+        let doubtful: Vec<Id> = self.at(&save.place).map(|(other, _)| other).chain(ends.iter().filter_map(|end| self.ends.get(end).copied())).collect();
+        self.ends.extend(ends.into_iter().map(|end| (end, id)));
+        let live = &mut self.spots.entry(save.place).or_insert_with(|| Spot { first: id, live: Vec::new() }).live;
+        live.insert(live.partition_point(|&other| other < id), id);
         self.saves.insert(id, save);
-        retired.into_iter().for_each(|(id, old)| self.lay_down(id, old));
-    }
-
-    /// Lets a save sleep that the awake at its place keep out.
-    fn lay_down(&mut self, id: Id, save: Arc<Save>) {
-        if !self.is_covered(&self.spots[&save.place], &save.visit) {
-            self.drop_covered(&save);
-            insert(&mut self.spots.get_mut(&save.place).expect("its place was entered").asleep, id);
-            self.sleepers.insert(id, save);
+        for other in doubtful {
+            if self.find(other).is_some_and(|save| !self.stays(Some(other), &save.place, &save.visit)) {
+                self.remove(other);
+            }
         }
     }
 
-    /// The sleepers at save's place who hold nothing more than it go.
-    fn drop_covered(&mut self, save: &Save) {
-        let spot = self.spots.get_mut(&save.place).expect("its place was entered");
-        let covered = |id: &mut Id| self.hoard.covers(&save.visit.held, &self.sleepers[id].visit.held);
-        let gone: Vec<Id> = spot.asleep.extract_if(.., covered).collect();
-        gone.iter().for_each(|id| { self.sleepers.remove(id); });
+    /// Finds a save a place anew, if nobody there makes it unnecessary.
+    fn settle(&mut self, id: Id, save: Arc<Save>) {
+        if self.wants(&save.place, &save.visit) {
+            self.enter(id, save);
+        }
     }
 
-    /// The saves that save drives from its place, None if they keep it out.
-    fn join(&mut self, id: Id, save: &Save) -> Option<BTreeMap<Id, Arc<Save>>> {
-        let retired = self.retired_by(&self.spots[&save.place], &save.visit)?;
-        let spot = self.spots.get_mut(&save.place).expect("its place was entered");
-        spot.live.retain(|old| !retired.contains(old));
-        insert(&mut spot.live, id);
-        spot.pruned.retain(|(_, old)| !save.visit.beats(old, &self.hoard));
-        Some(retired.into_iter().filter_map(|old| Some((old, self.saves.remove(&old)?))).collect())
+    fn remove(&mut self, id: Id) {
+        let place = self.saves.remove(&id).expect("a live save").place;
+        self.spots.get_mut(&place).expect("a save's place is known").live.retain(|&live| live != id);
     }
 
     /// The latest of the saves that first brought one of save's items to its room; an item not known there came with since.
@@ -271,86 +246,53 @@ impl Archive {
     /// A try from start ended.
     /// room: the start's, which may be gone by now.
     pub fn tried(&mut self, start: Id, room: Option<Point>, frames: u64) {
-        if let Some(save) = self.saves.get_mut(&start).or_else(|| self.sleepers.get_mut(&start)) {
-            Arc::make_mut(save).tries += 1;
+        let there = self.saves.get(&start).map(|save| self.spots[&save.place].live.clone()).unwrap_or_default();
+        for id in there {
+            Arc::make_mut(self.saves.get_mut(&id).expect("a live save")).tries += 1;
         }
         if let Some(room) = room {
             *self.played.entry(room).or_default() += frames;
         }
     }
 
-    /// Gives up the least productive saves past the budget, the oldest first among equals. playing: a start whose finds are still to come.
+    /// Past the budget every place gives up its saves in turn, for nobody can tell which place is worth more: the last one of each stays longest. First go those whom
+    /// another in their room covers, and the oldest among equals. playing: a start whose finds are still to come.
     pub fn trim(&mut self, playing: Id) {
-        self.trim_sleepers();
         if self.saves.len() <= self.budget + self.budget / SLACK {
             return;
         }
-        let worth = |save: &Save| (1 + save.found) as f64 / (1 + save.tries) as f64;
-        let mut worths: Vec<(f64, Id, &Save)> = self.saves.iter().map(|(&id, save)| (worth(save), id, &**save)).collect();
-        worths.sort_unstable_by(|a, b| (b.0, b.1).partial_cmp(&(a.0, a.1)).expect("counts are numbers"));
-        let ranked: Vec<(Id, &Save)> = worths.into_iter().map(|(_, id, save)| (id, save)).collect();
-        let given_up: Vec<Id> = ranked.into_iter().map(|(id, _)| id).filter(|&id| id != playing).skip(self.budget.saturating_sub(1)).collect();
-        given_up.into_iter().for_each(|id| self.prune(id));
+        let uncovered = self.uncovered();
+        let mut ranked: Vec<_> = self.spots.values().flat_map(|spot| {
+            let mut there: Vec<(bool, Reverse<Id>)> = spot.live.iter().map(|id| (!uncovered.contains(id), Reverse(*id))).collect();
+            there.sort_unstable();
+            there.into_iter().enumerate().map(|(turn, (is_covered, id))| (id.0 != playing, is_covered, turn, id))
+        }).collect();
+        ranked.sort_unstable();
+        ranked.into_iter().skip(self.budget).for_each(|(.., Reverse(id))| self.remove(id));
     }
 
-    /// The sleepers have what room the awake leave them.
-    fn trim_sleepers(&mut self) {
-        let all = self.saves.len() + self.sleepers.len();
-        if all <= self.budget + self.budget / SLACK {
-            return;
-        }
-        let too_many = all - self.budget;
-        let gone: Vec<Id> = if too_many >= self.sleepers.len() { self.sleepers.keys().copied().collect() } else { self.least_needed_sleepers(too_many) };
-        for id in gone {
-            let place = self.sleepers.remove(&id).expect("a sleeper").place;
-            self.spots.get_mut(&place).expect("a save's place is known").asleep.retain(|&asleep| asleep != id);
-        }
-    }
-
-    /// First those who hold no more than another in their room, then the oldest.
-    fn least_needed_sleepers(&self, count: usize) -> Vec<Id> {
-        let mut best: FxHashMap<Option<Point>, Vec<(Id, &Visit)>> = FxHashMap::default();
-        for (id, save) in self.with_sleepers() {
-            let best = best.entry(save.place.room()).or_default();
-            let covers = |one: &Visit, other: &Visit| self.hoard.covers(&one.held, &other.held);
-            if !best.iter().any(|(_, other)| covers(other, &save.visit)) {
-                best.retain(|(_, other)| !covers(&save.visit, other));
-                best.push((id, &save.visit));
+    /// Those whom nobody in their room covers.
+    fn uncovered(&self) -> FxHashSet<Id> {
+        let mut rooms: FxHashMap<Option<Point>, Vec<(Id, &Held)>> = FxHashMap::default();
+        for (id, save) in self.saves() {
+            let there = rooms.entry(save.place.room()).or_default();
+            let held = &save.visit.held;
+            if !there.iter().any(|(_, other)| self.hoard.covers(other, held, SURE)) {
+                there.retain(|(_, other)| !self.hoard.covers(held, other, SURE));
+                there.push((id, held));
             }
         }
-        let best: FxHashSet<Id> = best.into_values().flatten().map(|(id, _)| id).collect();
-        let mut ranked: Vec<Id> = self.sleepers.keys().copied().collect();
-        ranked.sort_by_key(|id| (best.contains(id), *id));
-        ranked.truncate(count);
-        ranked
+        rooms.into_values().flatten().map(|(id, _)| id).collect()
     }
 
-    fn prune(&mut self, id: Id) {
-        let Some(save) = self.saves.remove(&id) else { return };
-        let spot = self.spots.get_mut(&save.place).expect("a save's place is known");
-        spot.live.retain(|&live| live != id);
-        spot.pruned.push((id, Arc::unwrap_or_clone(save).visit));
-    }
-
-    /// These go as if they had never been: where nobody awake is left, and nobody was given up for room, the place is new again, and who slept there competes for it.
+    /// These go as if they had never been: where nobody is left the place is new again.
     pub fn lose(&mut self, gone: &[Id]) {
         for id in gone {
-            let Some(save) = self.saves.remove(id).or_else(|| self.sleepers.remove(id)) else { continue };
-            let spot = self.spots.get_mut(&save.place).expect("a save's place is known");
-            spot.live.retain(|live| live != id);
-            spot.asleep.retain(|asleep| asleep != id);
-        }
-        self.spots.retain(|_, spot| !spot.live.is_empty() || !spot.pruned.is_empty());
-        let homeless: Vec<(Id, Arc<Save>)> = self.sleepers.extract_if(.., |_, save| !self.spots.contains_key(&save.place)).collect();
-        homeless.into_iter().for_each(|(id, save)| self.settle(id, save));
-    }
-
-    /// Finds a save a place anew, awake if it can be.
-    fn settle(&mut self, id: Id, save: Arc<Save>) {
-        self.spots.entry(save.place).or_insert_with(|| Spot::found_by(id));
-        match self.join(id, &save) {
-            Some(retired) => self.wake(id, save, retired),
-            None => self.lay_down(id, save),
+            let Some(place) = self.find(*id).map(|save| save.place) else { continue };
+            self.remove(*id);
+            if self.crowd(&place) == 0 {
+                self.spots.remove(&place);
+            }
         }
     }
 
@@ -359,58 +301,30 @@ impl Archive {
         let forgotten = |place: &Place| matches!(place, Place::Scroll { room, pushed, .. } if outdated(numbers, *room, *pushed));
         self.spots.retain(|place, _| !forgotten(place));
         let homeless: Vec<(Id, Arc<Save>)> = self.saves.extract_if(.., |_, save| forgotten(&save.place)).collect();
-        let homeless_sleepers: Vec<(Id, Arc<Save>)> = self.sleepers.extract_if(.., |_, save| forgotten(&save.place)).collect();
         for (id, mut save) in homeless {
             Arc::make_mut(&mut save).place = save.place.plain();
             self.settle(id, save);
         }
-        for (id, mut save) in homeless_sleepers {
-            Arc::make_mut(&mut save).place = save.place.plain();
-            // Nobody awake left there: the place is new again, and a sleeper mustn't make it old.
-            if self.spots.contains_key(&save.place) {
-                self.lay_down(id, save);
-            }
-        }
     }
 
-    /// Every save the archive compares others with, by id: live, asleep and pruned.
-    pub fn compared(&self) -> BTreeMap<Id, &Visit> {
-        let pruned = self.spots.values().flat_map(|spot| &spot.pruned).map(|(id, visit)| (*id, visit));
-        self.with_sleepers().map(|(id, save)| (id, &save.visit)).chain(pruned).collect()
-    }
-
-    /// From now on hoard is what counts. held: what each of the compared holds of it, in their order. They compete anew at each place, oldest first.
+    /// From now on hoard is what counts. held: what each of the saves holds of it, in their order. They compete anew at each place, oldest first.
     pub fn rehoard(&mut self, hoard: Hoard, held: Vec<Held>) {
-        let mut held: FxHashMap<Id, Held> = self.compared().into_keys().zip(held).collect();
+        assert_eq!(held.len(), self.saves.len(), "told of every save");
         self.hoard = hoard;
-        for spot in self.spots.values_mut() {
-            spot.live.clear();
-            spot.asleep.clear();
-            spot.pruned.iter_mut().for_each(|(id, visit)| visit.held = held.remove(id).expect("told of every save"));
-        }
-        let sleepers = std::mem::take(&mut self.sleepers);
-        for (id, mut save) in std::mem::take(&mut self.saves) {
-            Arc::make_mut(&mut save).visit.held = held.remove(&id).expect("told of every save");
-            match self.join(id, &save) {
-                Some(retired) => {
-                    // An item listed only now makes no ground young where its holder already stood.
-                    Arc::make_mut(&mut save).ground = save.ground.max(self.first_with(&save, save.ground));
-                    self.wake(id, save, retired);
-                }
-                None => self.lay_down(id, save),
-            }
-        }
-        for (id, mut save) in sleepers {
-            Arc::make_mut(&mut save).visit.held = held.remove(&id).expect("told of every save");
-            self.lay_down(id, save);
+        self.ends.clear();
+        self.spots.values_mut().for_each(|spot| spot.live.clear());
+        for ((id, mut save), held) in std::mem::take(&mut self.saves).into_iter().zip(held) {
+            let new = Arc::make_mut(&mut save);
+            new.visit.held = held;
+            // An item listed only now makes no ground young where its holder already stood.
+            new.ground = new.ground.max(self.first_with(new, new.ground));
+            self.settle(id, save);
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use proptest::prelude::*;
-
     use super::*;
     use crate::counts::Entry;
 
@@ -420,17 +334,9 @@ mod tests {
         Hoard((0..5).map(|byte| Entry { byte: byte as u32, mask: 255, kind: KINDS[(from + byte) % 5] }).collect())
     }
 
-    impl Archive {
-        fn without_sleepers(mut self) -> Self {
-            self.sleepers.clear();
-            self.spots.values_mut().for_each(|spot| spot.asleep.clear());
-            self
-        }
-    }
-
     fn at(cell: i64, held: [u8; 5]) -> Save {
         let place = Place::Scroll { room: [cell / 10, 0], cell: [cell, 0], pushed: None };
-        Save { place, visit: Visit { held: held.to_vec(), length: 1 }, parent: Id(0), position: [0, 0], look: 0, at: 0, tries: 0, found: 0, ground: Id(0), before: None, came_in: None, state: Packed::default() }
+        Save { place, visit: Visit { held: held.to_vec(), length: 1 }, parent: Id(0), position: [0, 0], look: 0, at: 0, tries: 0, ground: Id(0), before: None, came_in: None, state: Packed::default() }
     }
 
     #[test]
@@ -445,94 +351,33 @@ mod tests {
     }
 
     #[test]
-    fn who_takes_anothers_place_takes_over_her_tries() {
-        let mut archive = Archive::new(9);
+    fn past_the_budget_every_place_gives_up_in_turn_first_whom_another_in_the_room_covers() {
+        let mut archive = Archive::new(6);
         archive.rehoard(hoard(0), Vec::new());
-        archive.offer(Id(1), at(1, [1, 0, 0, 0, 0]));
-        (0..7).for_each(|_| archive.tried(Id(1), None, 0));
-        archive.offer(Id(2), at(1, [1, 0, 0, 0, 9]));
-        assert_eq!(archive.saves().map(|(id, save)| (id.0, save.tries)).collect::<Vec<_>>(), [(2, 7)]);
-        assert!(!archive.offer(Id(3), Save { tries: 4, found: 2, ground: Id(9), ..at(1, [0, 0, 0, 0, 10]) }));
-        assert_eq!(archive.find(Id(3)).map(|save| (save.tries, save.found, save.ground)), Some((0, 0, Id(1))), "who sleeps at once keeps only that of what is known of her");
-    }
-
-    #[test]
-    fn past_the_budget_sleepers_go_first_who_hold_no_more_than_another_in_their_room() {
-        let mut archive = Archive::new(4);
-        archive.rehoard(hoard(0), Vec::new());
-        (1..).zip([at(1, [1, 0, 0, 0, 0]), at(2, [0, 0, 0, 0, 1])]).for_each(|(id, save)| { archive.offer(Id(id), save); });
-        let sleepers = [at(3, [0, 0, 0, 0, 5]), at(1, [0, 0, 0, 0, 1]), at(12, [0, 0, 0, 0, 1]), at(2, [0, 0, 0, 0, 3])];
-        (3..).zip(sleepers).for_each(|(id, save)| { archive.spots.entry(save.place).or_insert_with(|| Spot::found_by(Id(id))).asleep.push(Id(id)); archive.sleepers.insert(Id(id), save.into()); });
+        // Amounts at places 1 and 2 of one room and 12 of another; 5 has more than all in her room of one thing
+        let finds = [at(1, [0, 0, 0, 0, 9]), at(1, [0, 0, 0, 0, 1]), at(1, [0, 0, 1, 0, 0]), at(1, [0, 1, 0, 0, 0]), at(1, [1, 0, 0, 0, 0]), at(2, [0, 1, 0, 0, 0]), at(2, [0, 0, 1, 0, 0]), at(12, [0; 5])];
+        (1..).zip(finds).for_each(|(id, save)| { archive.offer(Id(id), save); });
+        let ids = |archive: &Archive| archive.saves.keys().map(|id| id.0).collect::<Vec<_>>();
+        assert_eq!(ids(&archive), [1, 3, 4, 5, 6, 7, 8]);
+        let mut playing = archive.clone();
         archive.trim(Id(0));
-        assert_eq!(archive.with_sleepers().map(|(id, _)| id.0).collect::<Vec<_>>(), [1, 2, 3, 5], "4 and 6 hold no more than 3");
-        assert!(archive.spots.values().flat_map(|spot| &spot.asleep).all(|id| archive.sleepers.contains_key(id)));
+        assert_eq!(ids(&archive), [1, 3, 4, 5, 7, 8], "6 holds no more than 4 in her room, and 7 is as good for her place");
+        assert!(archive.spots.values().flat_map(|spot| &spot.live).all(|id| archive.saves.contains_key(id)));
         archive.trim(Id(0));
-        assert_eq!(archive.sleepers.len(), 2, "within the budget all stay");
-    }
-
-    #[test]
-    fn past_the_budget_who_found_much_a_try_stays() {
-        let mut archive = Archive::new(20);
-        archive.rehoard(hoard(0), Vec::new());
-        let [fresh, fruitful, worn, lost] = [(1, 0), (19, 8), (30, 0), (6, 0)];
-        for (id, (tries, found)) in (1..).zip([lost, worn, fruitful, fresh].iter().flat_map(|&save| [save; 10])) {
-            archive.offer(Id(id), at(id as i64, [0; 5]));
-            let save = Arc::make_mut(archive.saves.get_mut(&Id(id)).unwrap());
-            (save.tries, save.found) = (tries, found);
-        }
-        archive.trim(Id(0));
-        assert!(archive.saves().count() > 15 && archive.saves().all(|(id, _)| id.0 > 20));
+        assert_eq!(archive.len(), 6, "within the budget all stay");
+        playing.trim(Id(6));
+        assert!(playing.find(Id(6)).is_some() && playing.len() == 6);
     }
 
     #[test]
     fn who_is_lost_turns_nobody_away() {
         let mut archive = Archive::new(9);
         archive.rehoard(hoard(0), Vec::new());
-        let [alone, pruned, kept_out] = [at(1, [1, 0, 0, 0, 0]), at(2, [0, 0, 0, 0, 1]), at(3, [0, 0, 0, 0, 1])];
-        let stronger = Save { visit: Visit { held: vec![1, 0, 0, 0, 0], length: 1 }, ..kept_out.clone() };
-        (1..).zip([&alone, &pruned, &kept_out, &stronger]).for_each(|(id, save)| { archive.offer(Id(id), save.clone()); });
-        archive.prune(Id(2));
-        let ids = |archive: &Archive| [archive.saves.keys(), archive.sleepers.keys()].map(|ids| ids.map(|id| id.0).collect::<Vec<_>>());
-        assert_eq!(ids(&archive), [vec![1, 4], vec![3]]);
-        let mut without_a_sleeper = archive.clone();
-        without_a_sleeper.lose(&[Id(3)]);
-        assert_eq!((ids(&without_a_sleeper), without_a_sleeper.places()), ([vec![1, 4], Vec::new()], 3));
-        assert!(without_a_sleeper.spots.values().all(|spot| spot.asleep.is_empty()));
-        archive.lose(&[Id(1), Id(4), Id(9)]);
-        assert_eq!((ids(&archive), archive.places()), ([vec![3], Vec::new()], 2), "nothing keeps her out any more");
-        assert_eq!((archive.spots[&kept_out.place].first, archive.crowd(&kept_out.place)), (Id(3), 1));
-        assert!(!archive.offer(Id(5), pruned) && archive.offer(Id(6), alone) && !archive.offer(Id(7), kept_out));
-    }
-
-    proptest! {
-        #![proptest_config(ProptestConfig::with_cases(2000))]
-        /// So free play goes as if nobody slept.
-        #[test]
-        fn who_sleeps_changes_nothing_for_the_awake(finds in proptest::collection::vec((0..3i64, proptest::collection::vec(0..4u8, 5), 0..6u64, 0..4u8, 0..12u8), 1..80), budget in 2..40usize) {
-            let mut with = Archive::new(budget);
-            with.rehoard(hoard(0), Vec::new());
-            let mut without = with.clone();
-            for (k, (cell, held, length, left, then)) in finds.into_iter().enumerate() {
-                let place = Place::Scroll { room: [cell / 2, 0], cell: [cell, 0], pushed: (left > 0).then_some((crate::dreams::Move::down(7), left)) };
-                let save = Save { place, visit: Visit { held, length }, parent: Id(k as u64 / 2), position: [0, 0], look: 0, at: 0, tries: 9, found: 9, ground: Id(0), before: None, came_in: None, state: Packed::default() };
-                let step = |archive: &mut Archive| {
-                    let kept = archive.offer(Id(k as u64 + 1), save.clone());
-                    archive.tried(Id(k as u64 / 3 + 1), Some([0, 0]), 100);
-                    archive.trim(Id(0));
-                    match then {
-                        0 => archive.forget_pushed(&[]),
-                        1 => {
-                            let held = archive.compared().values().map(|visit| visit.held.clone()).collect();
-                            archive.rehoard(hoard(k), held);
-                        }
-                        _ => {}
-                    }
-                    kept
-                };
-                prop_assert_eq!(step(&mut with), step(&mut without));
-                without = without.without_sleepers();
-                prop_assert_eq!(&with.clone().without_sleepers(), &without);
-            }
-        }
+        [1, 2].iter().for_each(|&id| assert!(archive.offer(Id(id), at(id as i64, [1, 0, 0, 0, 0]))));
+        archive.offer(Id(3), at(2, [0, 1, 0, 0, 0]));
+        archive.lose(&[Id(1), Id(2), Id(9)]);
+        assert_eq!((archive.len(), archive.places()), (1, 1));
+        assert!(archive.offer(Id(4), at(1, [0; 5])) && archive.offer(Id(5), at(2, [1, 0, 0, 0, 0])));
+        assert_eq!([4, 5].map(|id| archive.find(Id(id)).unwrap().ground), [Id(4), Id(2)], "where somebody is left the ground is as old as it was");
     }
 }

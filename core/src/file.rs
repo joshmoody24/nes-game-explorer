@@ -21,7 +21,7 @@ use crate::world::World;
 /// Fields are written by name, so a later program goes on with this one's files after it dropped a field, or added one that says what it is where there was
 /// none (serde's default). Only run::Settings refuses a field it doesn't know. Raise this when it dropped one, or when a field anywhere means something else than
 /// before, or holds another type: then a file from before is refused.
-pub const FORMAT: u32 = 31;
+pub const FORMAT: u32 = 32;
 
 const LEVEL: i32 = 9; // of zstd
 
@@ -83,12 +83,10 @@ impl Stored {
         let states = lines.states(pool, rules, sums.keys().copied().collect())?;
         world.lines = Arc::into_inner(lines).expect("what the threads were given is free once they told");
         world.archive.give_places();
-        let count = |world: &World| [world.archive.len(), world.archive.with_sleepers().count()];
-        let were = count(&world);
+        let were = world.archive.len();
         let gone = world.lose(&sums.into_iter().filter(|(id, sum)| states[id].sum() != *sum).map(|(id, _)| id).collect());
-        let most_are_left = count(&world).iter().zip(were).all(|(are, were)| 2 * are >= were);
-        ensure!(most_are_left, "the buttons of {} saves of {} led somewhere else, save {}'s among them: is it this core and game?", gone.len(), were[1], gone[0].0);
-        let living: Vec<Packed> = world.archive.with_sleepers().map(|(id, _)| states[&id].clone()).collect();
+        ensure!(2 * world.archive.len() >= were, "the buttons of {} saves of {} led somewhere else, save {}'s among them: is it this core and game?", gone.len(), were, gone[0].0);
+        let living: Vec<Packed> = world.archive.saves().map(|(id, _)| states[&id].clone()).collect();
         let looks = pool.map(living, |player, state| Ok(sprite_look(&player.console.whole_memory(&player.packer.unpack(state)?))))?;
         world.give_back(&states, looks)?;
         Ok((world, gone))
@@ -96,7 +94,7 @@ impl Stored {
 
     /// The living saves whose state here isn't what the file was written with. If that is most of them, it isn't the saves' fault.
     pub fn led_elsewhere(&self, states: &FxHashMap<Id, Packed>) -> Result<FxHashSet<Id>> {
-        let living: FxHashSet<Id> = self.world.archive.with_sleepers().map(|(id, _)| id).collect();
+        let living: FxHashSet<Id> = self.world.archive.saves().map(|(id, _)| id).collect();
         let written = self.world.states().map(|(id, _)| id).zip(&self.sums).filter(|(id, _)| living.contains(id));
         let elsewhere: FxHashSet<Id> = written.filter(|(id, &sum)| states[id].sum() != sum).map(|(id, _)| id).collect();
         ensure!(2 * elsewhere.len() <= living.len(), "the buttons of {} saves of {} led somewhere else: is it this core and game?", elsewhere.len(), living.len());
@@ -245,7 +243,7 @@ mod tests {
         assert!(world.archive.len() == 3 && !world.archive.hoard.0.is_empty() && !world.pushed.is_empty());
         let mut sum = rustc_hash::FxHasher::default();
         std::hash::Hasher::write(&mut sum, &rmp_serde::to_vec_named(&(began, world)).unwrap());
-        assert_eq!(std::hash::Hasher::finish(&sum) as u32, 2250609270, "what a file holds changed: see what FORMAT says, and then put this number here");
+        assert_eq!(std::hash::Hasher::finish(&sum) as u32, 1461392740, "what a file holds changed: see what FORMAT says, and then put this number here");
     }
 
     #[test]

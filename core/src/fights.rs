@@ -136,7 +136,7 @@ pub fn fights(world: &World, takes: &[Thing]) -> Vec<Fight> {
 /// What the first save of each line in this room held.
 fn first_there(world: &World, room: Point) -> impl Iterator<Item = &Held> {
     let is_first = |id: Id, save: &Save| save.came_in.as_ref().map_or(save.parent == Id(0), |entrance| entrance.by == id);
-    world.archive.with_sleepers().filter(move |(id, save)| save.place.room() == Some(room) && is_first(*id, save)).map(|(_, save)| &save.visit.held)
+    world.archive.saves().filter(move |(id, save)| save.place.room() == Some(room) && is_first(*id, save)).map(|(_, save)| &save.visit.held)
 }
 
 /// The highest that is no rarer than they are in the middle: a freak reading isn't believed.

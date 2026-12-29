@@ -249,7 +249,7 @@ pub fn to_ask(world: &World, awake: &[Point], times: usize) -> Vec<Point> {
 pub fn to_tell(world: &World, hoard: &Hoard) -> Vec<Entry> {
     let of_dreams = ends_of(&world.dreams).into_iter().filter(|(room, dreamt)| !world.rooms.contains_key(room) && dreamt.is_sure());
     let fights = of_dreams.flat_map(|(_, dreamt)| dreamt.won_next_door(world));
-    let entries = fights.filter_map(|(thing, one)| Some([line(one)?.0, Entry { byte: thing.byte as u32, mask: thing.bits, kind: Kind::Up }])).flatten();
+    let entries = fights.filter_map(|(thing, one)| Some([line(one)?.0, Entry { byte: thing.byte as u32, mask: thing.bits, kind: Kind::Won }])).flatten();
     let is_new = |entry: &Entry| hoard.0.iter().all(|its| its.byte != entry.byte || its.mask & entry.mask == 0);
     entries.filter(is_new).collect::<BTreeSet<_>>().into_iter().collect()
 }
@@ -371,7 +371,7 @@ type Alike<'a> = BTreeMap<Means, Vec<(Id, (u32, Point), &'a [u8])>>;
 
 fn alike<'a>(world: &'a World, asks: &Asks) -> Alike<'a> {
     let mut by_held: FxHashMap<(&[u8], Option<u32>), Vec<_>> = FxHashMap::default(); // saves are many, what they hold is mostly the same
-    for (id, save) in world.archive.with_sleepers() {
+    for (id, save) in world.archive.saves() {
         if let Some(stands @ (room, _)) = world.where_in(&save.place) {
             let fights_there = asks.fights.iter().any(|fight| fight.room == room);
             by_held.entry((&save.visit.held, fights_there.then_some(room))).or_default().push((id, stands, &save.visit.held[..]));
@@ -382,7 +382,7 @@ fn alike<'a>(world: &'a World, asks: &Asks) -> Alike<'a> {
     all
 }
 
-/// Those who go for the same with the same, asleep or awake.
+/// Those who go for the same with the same.
 pub struct Crowd {
     pub means: Means,
     /// Whether they go to win what they lack first, or more of an amount
@@ -551,7 +551,7 @@ mod tests {
         for (id, memory) in (1..).zip(saves) {
             let place = Place::Scroll { room: START, cell: [id as i64, 0], pushed: None };
             let visit = Visit { held: world.archive.hoard.held(memory), length: 1 };
-            world.archive.offer(Id(id), Save { place, visit, parent: Id(0), position: [0, 0], look: 0, at: 0, tries: 0, found: 0, ground: Id(id), before: None, came_in: None, state: Packed::default() });
+            world.archive.offer(Id(id), Save { place, visit, parent: Id(0), position: [0, 0], look: 0, at: 0, tries: 0, ground: Id(id), before: None, came_in: None, state: Packed::default() });
         }
         world
     }
@@ -569,8 +569,8 @@ mod tests {
         world.pushed.push(Pushed { room: STATUES, number: Move { byte: 4, rises: true }, leaves: vec![(3, 4, 4)], signs: vec![(3, 4, 4)], at: Some(9) });
         dream(&mut world, &[Thing { byte: 3, bits: 4, least: 4 }], 3);
         let told = to_tell(&world, &world.archive.hoard);
-        assert_eq!(told.iter().map(|entry| (entry.byte, entry.mask, entry.kind)).collect::<Vec<_>>(), [(3, 4, Kind::Up), (4, 255, Kind::Up)]);
-        let held = world.archive.compared().into_values().zip(saves).map(|(visit, &(.., won, steps))| [&visit.held[..], &[won, steps]].concat()).collect();
+        assert_eq!(told.iter().map(|entry| (entry.byte, entry.mask, entry.kind)).collect::<Vec<_>>(), [(3, 4, Kind::Won), (4, 255, Kind::Up)]);
+        let held = world.archive.saves().zip(saves).map(|((_, save), &(.., won, steps))| [&save.visit.held[..], &[won, steps]].concat()).collect();
         world.archive.rehoard(Hoard([&world.archive.hoard.0[..], &told].concat()), held);
         for ((id, save), &(_, room, ..)) in world.archive.all_mut().zip(saves) {
             save.place = Place::Scroll { room, cell: [id.0 as i64, 0], pushed: None };
@@ -1134,7 +1134,7 @@ mod tests {
         assert_eq!(asked(&world, 4), [START, HER_ROOM, HIS_ROOM, STATUES], "now it is sure");
         world.dreams.push(Dream { room: STATUES, found: vec![Found { number: Move::down(9), marks: Vec::new(), wins: 7, tries: 7, at: None }], ..Dream::default() });
         assert_eq!(asked(&world, 4), [STATUES, START, HER_ROOM, HIS_ROOM], "a name nobody asked again");
-        assert_eq!(to_ask(&world, &[START], 2), [START], "a room where nobody is awake takes nobody's turn");
+        assert_eq!(to_ask(&world, &[START], 2), [START], "a room where nobody stands takes nobody's turn");
     }
 
     #[test]

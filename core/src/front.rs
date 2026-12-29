@@ -154,20 +154,20 @@ mod tests {
         let (mut archive, mut dice) = (Archive::new(9), Dice::new(&[1]));
         let item = |byte| Entry { byte, mask: 1, kind: Kind::Item };
         archive.rehoard(Hoard(vec![item(0), item(1)]), Vec::new());
-        let of = |id, cell, held: [u8; 2]| Save { place: spot(0, cell), visit: Visit { held: held.to_vec(), length: 1 }, parent: Id(0), position: [0, 0], look: 0, at: 0, tries: 0, found: 0, ground: Id(id), before: None, came_in: None, state: Default::default() };
+        let of = |id, cell, held: [u8; 2]| Save { place: spot(0, cell), visit: Visit { held: held.to_vec(), length: 1 }, parent: Id(0), position: [0, 0], look: 0, at: 0, tries: 0, ground: Id(id), before: None, came_in: None, state: Default::default() };
         let saves = [of(1, 1, [1, 0]), of(2, 1, [0, 1]), of(3, 2, [0, 0]), of(4, 3, [0, 0])];
         let goers: Vec<Goer> = (1..).map(Id).zip(&saves).map(|(id, save)| Goer::of(id, save, (1 << 30).into())).collect();
         (1..).map(Id).zip(saves).for_each(|(id, save)| assert!(archive.offer(id, save)));
         let mut front = Front::of(goers.iter());
         let mut turns = |front: &mut Front, archive: &Archive| {
-            let picked: Vec<Id> = (0..9000).map(|_| front.pick(archive, &mut dice).unwrap().id).collect();
+            let picked: Vec<Id> = (0..12000).map(|_| front.pick(archive, &mut dice).unwrap().id).collect();
             goers.iter().map(|goer| (picked.iter().filter(|id| **id == goer.id).count() + 500) / 1000).collect::<Vec<_>>()
         };
-        assert_eq!(turns(&mut front, &archive), [2, 2, 3, 3], "each of two on one spot has half of its turns");
+        assert_eq!(turns(&mut front, &archive), [2, 2, 4, 4], "each of two on one spot has half of its turns");
         (0..8).for_each(|_| archive.tried(Id(1), None, 1));
-        assert_eq!(turns(&mut front, &archive), [1, 2, 3, 3], "who was rarely tried by now more");
+        assert_eq!(turns(&mut front, &archive), [2, 2, 4, 4], "a try counts for both");
         front.add(Goer { price: (1 << 31).into(), ..goers[3] });
-        assert_eq!(turns(&mut front, &archive), [1, 3, 4, 2], "twice as dear, half as often");
+        assert_eq!(turns(&mut front, &archive), [2, 2, 5, 2], "twice as dear, half as often");
     }
 
     #[test]
@@ -184,7 +184,7 @@ mod tests {
     #[test]
     fn a_spot_drawn_often_grows_dear_at_once() {
         let mut archive = Archive::new(9);
-        let save = |cell| Save { place: spot(0, cell), visit: Visit { held: Vec::new(), length: 1 }, parent: Id(0), position: [0, 0], look: 0, at: 0, tries: 0, found: 0, ground: Id(cell as u64), before: None, came_in: None, state: Default::default() };
+        let save = |cell| Save { place: spot(0, cell), visit: Visit { held: Vec::new(), length: 1 }, parent: Id(0), position: [0, 0], look: 0, at: 0, tries: 0, ground: Id(cell as u64), before: None, came_in: None, state: Default::default() };
         let mut add = |front: &mut Front, id: u64| {
             assert!(archive.offer(Id(id), save(id as i64)));
             front.add(Goer::of(Id(id), &save(id as i64), 1.into()));
