@@ -13,7 +13,7 @@ use explorer_core::archive::Save;
 use explorer_core::clip::{film, from_switching_on};
 use explorer_core::console::{Console, Press, A, B, DOWN, FRAMES_A_SECOND, LEFT, RIGHT, START, UP};
 use explorer_core::counts::{Entry as Listing, Hoard, Kind, Tally};
-use explorer_core::diary::{self, Entry};
+use explorer_core::diary::{self, Diary, Entry};
 use explorer_core::dice::Dice;
 use explorer_core::dreams::{ask, pushed, names, Asked, Pushed, Dream, Known, Learned, Leaves, Mark, Move, Origin, AN_ASKING};
 use explorer_core::file::{self, Began, Stored};
@@ -443,7 +443,7 @@ fn files_during<T>(path: &Path, thing: impl FnOnce() -> T) -> (T, Vec<Vec<u8>>) 
 #[test]
 fn a_run_killed_anywhere_goes_on_as_if_it_never_was() {
     let (path, begun) = new_run_with_an_end("killed");
-    let limits = Limits { chunk: 1, ..limits(5_000_000, 1) };
+    let limits = Limits { chunk: 1, ..limits(4_000_000, 1) };
     let (never_killed, files) = files_during(&path, || go_on(&path, &game(), &limits).unwrap());
     assert!(never_killed.tries_for_goals > begun.tries_for_goals);
     assert!(files.len() > 3, "written {} times", files.len());
@@ -906,7 +906,11 @@ fn new_run_with_an_end(name: &str) -> (PathBuf, World) {
     let (began, mut world) = read(&path, &game()).unwrap();
     let room = world.archive.saves().find_map(|(_, save)| save.place.room()).unwrap();
     let dream = Dream { room, tries: Some(0), ends: vec![End { room: [1 << 40, 0], took: Vec::new(), at: 0 }], frames: 0, seed: 0, ..Dream::default() };
-    world.dreamt(vec![dream; 9]);
+    let dreams = vec![dream; 9];
+    world.dreamt(dreams.clone());
+    let mut diary = Diary::open(&path, world.frames).unwrap();
+    diary.note(Entry::Dreamt(dreams)).unwrap();
+    diary.end_block(world.frames).unwrap();
     std::fs::remove_file(&path).unwrap();
     file::begin(&path, &began, &world).unwrap();
     (path, world)
