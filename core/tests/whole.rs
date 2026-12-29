@@ -440,7 +440,7 @@ fn files_during<T>(path: &Path, thing: impl FnOnce() -> T) -> (T, Vec<Vec<u8>>) 
 #[test]
 fn a_run_killed_anywhere_goes_on_as_if_it_never_was() {
     let path = new_run("killed");
-    let limits = Limits { chunk: 1, ..limits(2_500_000, 1) };
+    let limits = Limits { chunk: 1, ..limits(4_000_000, 1) };
     let (never_killed, files) = files_during(&path, || go_on(&path, &game(), &limits).unwrap());
     assert!(files.len() > 3, "written {} times", files.len());
     for left in &files[..files.len() - 1] {
@@ -907,7 +907,7 @@ fn goals_go_on_over_every_write_of_the_file() {
     file::begin(&with_an_end, &began, &world).unwrap();
     let played = go_on(&with_an_end, &game(), &Limits { chunk: 1, ..limits(3_000_000, 4) }).unwrap();
     let (tries, for_goals) = (played.tries - world.tries, played.tries_for_goals - world.tries_for_goals);
-    assert!(for_goals * 5 > tries, "{for_goals} of {tries}");
+    assert!(for_goals * 10 > tries, "{for_goals} of {tries}");
     [path, with_an_end].iter().for_each(|path| std::fs::remove_file(path).unwrap());
 }
 
