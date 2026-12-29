@@ -18,6 +18,7 @@ use explorer_core::dice::Dice;
 use explorer_core::dreams::{ask, pushed, names, to_ask, Asked, Pushed, Dream, Known, Learned, Leaves, Mark, Move, Origin};
 use explorer_core::file::{self, Began, Stored};
 use explorer_core::game::{enter, settings as new_settings};
+use explorer_core::goals::unsure;
 use explorer_core::lend::{takes, End, Thing};
 use explorer_core::lines::{Id, Leg, Lines};
 use explorer_core::listening::{beaten_at_end, start_leads_on, WaitsEnd};
@@ -52,17 +53,13 @@ fn game_of(rom: &str) -> pool::Game {
 }
 
 fn settings() -> String {
-    new_settings(Player { bytes: vec![X, X + 1], scrolled: [true, false] }, true, 400).to_string()
+    new_settings(Player { bytes: vec![X, X + 1], scrolled: [true, false] }, 400).to_string()
 }
 
 fn new_run(name: &str) -> PathBuf {
-    run_by(name, &settings())
-}
-
-fn run_by(name: &str, settings: &str) -> PathBuf {
     let path = std::env::temp_dir().join(format!("{name}-{}.run", std::process::id()));
     let _ = std::fs::remove_file(&path);
-    begin(&path, settings, &game(), None).unwrap();
+    begin(&path, &settings(), &game(), None).unwrap();
     path
 }
 
@@ -140,7 +137,7 @@ fn a_run_that_beats_the_game_says_by_which_save_and_films_it_to_the_last_words()
         command.current_dir(folder.path()).env("EXPLORER_HOME", folder.path()).env("PATH", path).arg(does).arg(game().rom).arg("m.run").args(told);
         String::from_utf8(output(&mut command)).unwrap()
     };
-    let play = ["--from", "home", "--goals", "--frames", "3000000", "--threads", "4"];
+    let play = ["--from", "home", "--frames", "3000000", "--threads", "4"];
     let path = std::env::var("PATH").unwrap();
     let said = explorer(&path, "play", &play);
     println!("{said}");
@@ -885,20 +882,6 @@ fn what_the_threads_were_given_is_free_once_all_have_told() {
     }
 }
 
-#[test]
-fn goals_are_a_setting_of_the_run_whoever_goes_on_with_it() {
-    for goals in [true, false] {
-        let mut settings: serde_json::Value = serde_json::from_str(&settings()).unwrap();
-        settings["goals"] = goals.into();
-        let path = run_by(&format!("goals-{goals}"), &settings.to_string());
-        go_on(&path, &game(), &limits(1_000_000, 4)).unwrap();
-        let world = go_on(&path, &game(), &limits(6_000_000, 4)).unwrap();
-        assert!(!world.dreams.is_empty());
-        assert!(goals || world.dreams.iter().all(|dream| dream.ends.is_empty()) && world.tries_for_goals == 0);
-        std::fs::remove_file(path).unwrap();
-    }
-}
-
 /// A run that dreams have shown a room nobody can stand in, and its world.
 fn new_run_with_an_end(name: &str) -> (PathBuf, World) {
     let path = new_run(name);
@@ -928,9 +911,7 @@ fn goals_go_on_over_every_write_of_the_file() {
 
 #[test]
 fn a_run_dreams_each_time_it_learns_all_that_play_paid_for() {
-    let mut settings: serde_json::Value = serde_json::from_str(&settings()).unwrap();
-    settings["goals"] = false.into();
-    let path = run_by("dreams", &settings.to_string());
+    let path = new_run("dreams");
     let every_round = Limits { chunk: 1, ..limits(5_000_000, 4) };
     let (_, files) = files_during(&path, || go_on(&path, &game(), &every_round).unwrap());
     let (mut before, mut asked_twice) = (0, 0);
@@ -938,12 +919,14 @@ fn a_run_dreams_each_time_it_learns_all_that_play_paid_for() {
         std::fs::write(&path, file).unwrap();
         let world = Stored::read(&path).unwrap().world;
         let (then, now) = world.dreams.split_at(before);
+        let mut when_asked = world.clone();
+        when_asked.dreams.truncate(before);
         let rooms: BTreeSet<Point> = world.archive.saves().filter_map(|(_, save)| save.place.room()).collect();
         let rooms: Vec<Point> = rooms.into_iter().collect();
         // A frame dreamt for two played
         let paid = ((world.frames - world.dreamt) / 2).saturating_sub(then.iter().map(|dream| dream.frames).sum());
         let asked: Vec<Point> = now.iter().map(|dream| dream.room).collect();
-        assert_eq!(asked, to_ask(&rooms, &BTreeSet::new(), then, &world.archive.played, paid));
+        assert_eq!(asked, to_ask(&rooms, &unsure(&when_asked), then, &world.archive.played, paid));
         asked_twice += usize::from(asked.iter().collect::<BTreeSet<_>>().len() < asked.len());
         before = world.dreams.len();
     }
@@ -979,16 +962,12 @@ fn show_tells_the_most_of_a_byte_who_has_it_and_the_shortest_way_there_awake_and
     }).expect("nobody slept");
     let (awake, asleep) = memories.split_at(world.archive.len());
     let mask = most_of(awake, byte).unwrap();
-    let first = world.firsts.of(byte, mask).unwrap();
-    let living = world.archive.with_sleepers().zip(&memories).filter(|(_, (.., memory))| memory[byte] & mask != 0).map(|((_, save), _)| save.at).min().unwrap();
-    assert!(first <= living);
 
     let file = path.with_extension("names");
     std::fs::write(&file, format!("[has]\nit = [{byte}, {mask}]\nnothing = [{byte}, 0]\n[most]\n\"of it\" = {byte}\n")).unwrap();
     let mut out = Vec::new();
     show::write(&mut out, &began.first, &world, &console, &Names::read(&file).unwrap()).unwrap();
     let told = String::from_utf8(out).unwrap();
-    assert!(!told.contains("nothing at frame") && told.contains(&format!("it at frame: {first}\n")));
     let sleeping = world.archive.with_sleepers().skip(awake.len());
     for (who, saves, rooms) in [("", awake, world.archive.saves().map(|(_, save)| save.place.room()).collect::<HashSet<_>>()), (", asleep", asleep, sleeping.map(|(_, save)| save.place.room()).collect())] {
         let most = most_of(saves, byte).unwrap();

@@ -13,7 +13,6 @@ No game is included: bring your own ROMs, into `roms/`. With Nix, `nix build` ma
 reads them.
 
     explorer play roms/metroid.nes m.run --threads 8 --minutes 60     begins the run m.run, or goes on with it
-    explorer play roms/metroid.nes m.run --goals                      begins it with goals (below); without it they are off
     explorer play roms/metroid.nes m.run --from w.starts              begins it from saves of elsewhere (core/src/starts.rs)
     explorer show roms/metroid.nes m.run --names names/metroid.toml   how far it got, and the save that got there first
     explorer clip roms/metroid.nes m.run 81234 --to kraid.mp4         a video with sound of the way to a save
@@ -35,7 +34,7 @@ file goes to `~/explorer/translated`, and never into this repo.
 never a save. A copy holds everything any save holds, she plays on, and whatever happens is asked further. A new room opened: how little of all that is enough
 (`lend.rs`)? A number moved: does it win her something if that goes on happening (`dreams.rs`; so she learns to wear a monster down)?
 
-**Goals.** With `--goals`, up to half of the tries are for something: a room that dreams came to and nobody stood in yet. What the dreams needed to get there
+**Goals.** Up to half of the tries are for something: a room that dreams came to and nobody stood in yet. What the dreams needed to get there
 she goes and wins first, if she lacks it. The other tries are free play (`goals.rs`).
 
 ## Working on it

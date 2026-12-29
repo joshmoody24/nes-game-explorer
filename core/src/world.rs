@@ -68,33 +68,10 @@ pub struct Beginning {
     pub way_in: Vec<u8>,
 }
 
-/// When some save first had each bit of the memory set, in frames of the run: people ask (show.rs), and the saves that had it first are long gone.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct Firsts {
-    seen: Vec<u8>,
-    at: BTreeMap<(usize, u8), u64>,
-}
-
-impl Firsts {
-    fn see(&mut self, memory: &[u8], frames: u64) {
-        self.seen.resize(memory.len(), 0);
-        for (byte, (seen, now)) in self.seen.iter_mut().zip(memory).enumerate().filter(|(_, (seen, now))| **now & !**seen != 0) {
-            (0..8).map(|bit| 1 << bit).filter(|bit| now & !*seen & bit != 0).for_each(|bit| { self.at.insert((byte, bit), frames); });
-            *seen |= now;
-        }
-    }
-
-    /// When the first of these bits was set.
-    pub fn of(&self, byte: usize, mask: u8) -> Option<u64> {
-        self.at.range((byte, 0)..=(byte, 255)).filter(|((_, bit), _)| mask & bit != 0).map(|(_, &frames)| frames).min()
-    }
-}
-
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct World {
     pub archive: Archive,
     pub lines: Lines,
-    pub firsts: Firsts,
     pub tally: Tally,
     pub evidence: Evidence,
     pub known: Known,
@@ -124,7 +101,6 @@ impl World {
         World {
             archive: Archive::new(budget),
             lines: Lines::default(),
-            firsts: Firsts::default(),
             tally: Tally::new(origin, clocks),
             evidence: Evidence::default(),
             known: Known::default(),
@@ -216,13 +192,11 @@ impl World {
     /// A save the run begins from.
     pub fn begin(&mut self, presses: Vec<u8>, save: Save, memory: &[u8]) {
         let id = self.lines.begin(presses, save.state.clone());
-        self.firsts.see(memory, self.frames);
         self.keep(id, save, memory);
     }
 
     /// A save that a try from another came to, by these presses. Who got lost is none.
     pub fn found(&mut self, from: &Save, presses: Vec<u8>, mut save: Save, Memories { before, now }: &Memories) -> Option<Id> {
-        self.firsts.see(now, self.frames);
         if save.place == Place::Lost {
             self.tally.count(before, now, None);
             return None;
@@ -338,13 +312,6 @@ mod tests {
     use crate::dreams::{Again, Move};
     use crate::keep::Visit;
     use crate::roads::{Holding, LastStep};
-
-    #[test]
-    fn the_first_time_of_a_bit_stays() {
-        let mut firsts = Firsts::default();
-        [(5, [0, 1]), (6, [2, 1]), (7, [6, 0]), (8, [2, 1])].into_iter().for_each(|(frames, memory)| firsts.see(&memory, frames));
-        assert_eq!([(0, 2), (0, 4), (0, 6), (0, 8), (1, 255)].map(|(byte, mask)| firsts.of(byte, mask)), [Some(6), Some(7), Some(6), None, Some(5)]);
-    }
 
     /// A save of a world of 4 bytes, the second of which its try took from before to now.
     fn saved(world: &mut World, length: u64, place: Place, [before, now]: [u8; 2]) {
