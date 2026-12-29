@@ -10,11 +10,11 @@ use crate::archive::{Archive, Entrance, Save};
 use crate::counts::{learned, Held, Hoard, Tally};
 use crate::dreams::{pushed, Pushed, Dream, Known};
 use crate::fights::{fought, AllCosts, Fought};
-use crate::goals::{self, Asks};
+use crate::goals;
 use crate::lines::{Id, Lines};
 use crate::packed::{in_order, Packed};
 use crate::place::{Place, Point};
-use crate::roads::{Compared, Far, Price, Roads, Stand, To};
+use crate::roads::{Roads, Stand, To};
 use crate::supplies::Evidence;
 
 const LEARN_EVERY: u64 = 1_000_000; // frames between looks at what is worth holding, at least
@@ -41,8 +41,6 @@ pub struct Learnt {
 #[derive(Clone, Debug, Default)]
 pub struct Tried {
     pub start: Id,
-    /// Where it stood in its room; None: in none
-    pub spot: Option<Point>,
     /// archive.rs's Save::before, of the start
     pub before: Option<Point>,
     /// What the start held: a better save may have taken its place since
@@ -169,7 +167,7 @@ impl World {
             let steps = fought.iter().flat_map(|Fought { number, has_won, to_go, made, .. }| {
                 std::iter::once(To::Watched(*number)).chain(std::iter::repeat_n(To::Step(*number), if *has_won { *to_go } else { *made }.into()))
             });
-            let stand = Stand { room: from, spot: tried.spot.unwrap_or_default(), before: tried.before.and_then(|room| self.rooms.get(&room).copied()) };
+            let stand = Stand { room: from, before: tried.before.and_then(|room| self.rooms.get(&room).copied()) };
             self.roads.ended(stand, &held, &others.iter().map(|&room| To::Room(room)).chain(won.iter().copied()).chain(steps).collect::<Vec<_>>());
         }
         self.archive.tried(tried.start, tried.came.first().copied(), tried.frames);
@@ -208,15 +206,9 @@ impl World {
         hoard
     }
 
-    /// The number of the room, and the spot in it.
-    pub fn where_in(&self, place: &Place) -> Option<(u32, Point)> {
-        Some((*self.rooms.get(&place.room()?)?, place.cell()?))
-    }
-
-    /// Of the way from there, for who holds all this, of which her tells what the roads are told apart by. None: there is none, or nothing to win on it.
-    pub fn price(&self, asks: &Asks, far: &Far, stands: (u32, Point), her: &mut Compared, held: &[u8]) -> Option<Price> {
-        let (step, lacks) = asks.begins(far, stands.0, &self.archive.hoard, held)?;
-        Some(self.roads.price(step, lacks, stands, her))
+    /// Its number.
+    pub fn room_of(&self, place: &Place) -> Option<u32> {
+        self.rooms.get(&place.room()?).copied()
     }
 
     /// A save the run begins from.
@@ -488,7 +480,7 @@ mod tests {
         tried(&mut world, vec![5]);
         let mut roads = Roads::default().as_if_asked_for(BTreeSet::from([(0, 255), (1, 255)]));
         for (held, times) in noted.iter().zip([1, 2, 1, 1]).chain([(&noted[1], 1)]) {
-            (0..times).for_each(|_| roads.ended(Stand { room: 0, spot: [0, 0], before: None }, held, &[To::Room(1)]));
+            (0..times).for_each(|_| roads.ended(Stand { room: 0, before: None }, held, &[To::Room(1)]));
         }
         assert_eq!(world.roads, roads);
         assert_eq!(world.roads.holdings(), 4);
