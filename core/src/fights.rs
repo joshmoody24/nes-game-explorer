@@ -152,6 +152,11 @@ impl Fight {
     pub fn to_go(&self, room: u32, hoard: &Hoard, held: &[u8]) -> u8 {
         if room == self.room { self.end.saturating_sub(hoard.much(held, &self.number)).max(1) } else { self.whole }
     }
+
+    /// The supplies of which a step takes some, by their bytes
+    pub fn uses_up(&self) -> impl Iterator<Item = u32> + '_ {
+        self.costs.supplies.iter().filter(|(_, taken)| taken.by_a_step() > 0.0).map(|(&byte, _)| byte)
+    }
 }
 
 /// What gives out before she has done with the fights she has before her, each with its steps, and how much would do: of all supplies the first. By doublings, for a cost
