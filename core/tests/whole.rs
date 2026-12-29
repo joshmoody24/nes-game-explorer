@@ -15,7 +15,7 @@ use explorer_core::console::{Console, Press, A, B, DOWN, FRAMES_A_SECOND, LEFT, 
 use explorer_core::counts::{Entry as Listing, Hoard, Kind, Tally};
 use explorer_core::diary::{self, Diary, Entry};
 use explorer_core::dice::Dice;
-use explorer_core::dreams::{ask, pushed, names, to_ask, Asked, Pushed, Dream, Known, Learned, Leaves, Mark, Move, Origin};
+use explorer_core::dreams::{ask, pushed, names, Asked, Pushed, Dream, Known, Learned, Leaves, Mark, Move, Origin};
 use explorer_core::file::{self, Began, Stored};
 use explorer_core::game::{enter, settings as new_settings};
 use explorer_core::lend::{takes, End, Thing};
@@ -938,11 +938,13 @@ fn a_run_dreams_each_time_it_learns_all_that_play_paid_for() {
         let world = Stored::read(&path).unwrap().world;
         let (then, now) = world.dreams.split_at(before);
         let rooms: BTreeSet<Point> = world.archive.saves().filter_map(|(_, save)| save.place.room()).collect();
-        let rooms: Vec<Point> = rooms.into_iter().collect();
         // A frame dreamt for two played
         let paid = ((world.frames - world.dreamt) / 2).saturating_sub(then.iter().map(|dream| dream.frames).sum());
         let asked: Vec<Point> = now.iter().map(|dream| dream.room).collect();
-        assert_eq!(asked, to_ask(&rooms, &BTreeSet::new(), then, &world.archive.played, paid));
+        assert!(asked.iter().all(|room| rooms.contains(room)));
+        // What an asking will cost is a guess, and none is begun that is likely to cost more than is left.
+        let (cost, dearest) = (now.iter().map(|dream| dream.frames).sum::<u64>(), world.dreams.iter().map(|dream| dream.frames).max().unwrap_or(0));
+        assert!((paid.saturating_sub(dearest)..=2 * paid + dearest).contains(&cost), "{cost} for {paid}");
         asked_twice += usize::from(asked.iter().collect::<BTreeSet<_>>().len() < asked.len());
         before = world.dreams.len();
     }

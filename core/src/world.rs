@@ -54,7 +54,7 @@ pub struct Tried {
     /// her back in counts like one behind a door.
     /// So they tell ways from the start only: there, back and on to a third room reads like from there to the third.
     pub came: Vec<Point>,
-    /// The most it held of each entry of the hoard, the start's too, whether or not a save was kept there; empty: it won nothing
+    /// The most it held of each entry of the hoard, the start's too, whether or not a save was kept there
     pub most: Held,
     /// What play read of that as it began, for held is only as much of it as lasts
     pub began: Held,
@@ -106,7 +106,6 @@ pub struct World {
     /// By every try, whether or not a save was kept where it came to or of what it won: where the crowd has long been, nothing new is
     pub roads: Roads,
     /// What fighting took
-    #[serde(default)]
     pub costs: AllCosts,
     /// Every room a try came to, by the order first seen
     #[serde(serialize_with = "in_order")]
