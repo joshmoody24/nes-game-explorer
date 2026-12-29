@@ -1,6 +1,6 @@
 //! All a run knows. Its file holds this and nothing else of what happened (file.rs): what isn't kept here is forgotten.
 #![forbid(unsafe_code)]
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use anyhow::{Context, Result};
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -167,9 +167,10 @@ impl World {
             let fought = fought(&self.pushed, hoard, tried.came[0], &tried.began, &tried.landed);
             fought.iter().for_each(|step| self.costs.entry((tried.came[0], step.number)).or_default().tried(hoard, &tried, step));
             let won = hoard.0.iter().zip(tried.began.iter().zip(&tried.most)).flat_map(|(entry, (began, most))| goals::won(entry, *began, *most, &self.roads.things));
-            let won = won.filter(|to| !fought.iter().any(|step| step.won.contains(to))).chain(fought.iter().flat_map(|step| step.won.clone())).collect::<Vec<_>>();
+            let watched: BTreeSet<To> = fought.iter().flat_map(|step| &step.wins).map(|&(byte, bits)| To::Watched(byte, bits)).collect();
+            let steps = fought.iter().flat_map(|step| step.wins.iter().flat_map(|&(byte, bits)| std::iter::repeat_n(To::StepToward(byte, bits), step.made.into())));
             let stand = Stand { room: from, spot: tried.spot.unwrap_or_default(), before: tried.before.and_then(|room| self.rooms.get(&room).copied()) };
-            self.roads.ended(stand, &held, &others.iter().map(|&room| To::Room(room)).chain(won).collect::<Vec<_>>());
+            self.roads.ended(stand, &held, &others.iter().map(|&room| To::Room(room)).chain(won).chain(watched).chain(steps).collect::<Vec<_>>());
         }
         self.archive.tried(tried.start, tried.came.first().copied(), tried.frames);
         self.archive.trim(tried.start);
@@ -447,8 +448,9 @@ mod tests {
         let mut world = World::new(vec![0; 4], &[], 1000);
         let entry = |byte, mask, kind| Entry { byte, mask, kind };
         world.archive.rehoard(Hoard(vec![entry(1, 1, Kind::Item), entry(2, 255, Kind::Proven), entry(3, 255, Kind::Item)]), Vec::new());
+        world.roads.things = [(1, 1), (2, 255), (3, 1), (3, 4)].into();
         let mut tried = |most: Held| {
-            world.tried(Tried { began: vec![0; 3], came: vec![[0, 0]], most, ..Tried::default() });
+            world.tried(Tried { held: vec![0; 3], began: vec![0; 3], came: vec![[0, 0]], most, ..Tried::default() });
             [To::Won(1, 1), To::Won(2, 255), To::Won(3, 1), To::Won(3, 4)].map(|thing| {
                 let is_known = world.roads.won_from(thing).count() > 0;
                 is_known.then(|| world.roads.tries_to(&[LastStep::to(0, Some(thing))].into(), &Holding::default())[&0])

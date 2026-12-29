@@ -144,7 +144,7 @@ impl Toward {
     /// The nearest from where she is first seen, of those who go on and hold no more: by the ways of others she may seem near and never come through.
     fn way_of_the_weaker(&self, holding: &Holding, room: u32) -> Arc<Far> {
         let weaker = self.crowds.iter().filter(|(its, _)| its.holding.is_within(holding)).map(|(_, crowds)| &crowds.going_on.far);
-        weaker.filter_map(|far| Some((far.get(&room)?.price(), far))).min_by_key(|(price, _)| *price).map(|(_, far)| far.clone()).unwrap_or_default()
+        weaker.filter_map(|far| Some((far.get(&room)?.price(1).tries(), far))).min_by_key(|(price, _)| *price).map(|(_, far)| far.clone()).unwrap_or_default()
     }
 
     /// Of each two crowds, those who go on first.
