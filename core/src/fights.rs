@@ -78,7 +78,7 @@ pub fn fought<'a>(pushed: &[Pushed], hoard: &Hoard, room: Point, won: &[To], beg
         let has_won = one.wins().any(|thing| won.contains(&To::Won(thing.byte, thing.bits)));
         // Who comes to the end wins: if not, the byte told of something else.
         let landed = landed.get(&k).filter(|held| has_won || held[k] < end).map_or(&[][..], |held| held);
-        let to_go = end.saturating_sub(began[k]);
+        let to_go = end.saturating_sub(began[k]).max(u8::from(has_won));
         let made = if landed.is_empty() { 0 } else { to_go - to_go.min(end.saturating_sub(landed[k])) };
         Fought { number: hoard.0[k], has_won, to_go, made, landed }
     }).collect()

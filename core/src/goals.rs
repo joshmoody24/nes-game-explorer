@@ -472,7 +472,7 @@ pub fn going(world: &World, weight: &dyn Fn(&Save) -> u64) -> Vec<Going> {
     // What dreams showed goes on being known once somebody has come there another way.
     let came_there = ends_of(&world.dreams).into_iter().filter(|(room, dreamt)| world.rooms.contains_key(room) && dreamt.is_sure());
     let passages: Passages = came_there.flat_map(|(room, dreamt)| doors(world, room, &dreamt)).filter_map(|door| Some(((door.room, door.to?), door.price?))).collect();
-    let most: BTreeMap<u32, u8> = world.archive.hoard.0.iter().zip(most_held(world)).filter(|(entry, _)| entry.kind != Kind::Down).map(|(entry, most)| (entry.byte, most)).collect();
+    let most: BTreeMap<u32, u8> = world.archive.hoard.0.iter().zip(most_held(world)).filter(|(entry, _)| entry.is_amount()).map(|(entry, most)| (entry.byte, most)).collect();
     let mut all_ways: BTreeMap<BTreeSet<(usize, u8)>, Ways> = BTreeMap::new(); // ends that take the same amounts share them
     sure_ends(world).map(|(end, dreamt)| {
         let takes = dreamt.takes();
@@ -725,12 +725,12 @@ mod tests {
     }
 
     #[test]
-    fn the_most_that_anybody_holds_is_read_from_an_amounts_own_line_and_not_from_the_one_that_tells_how_far_it_fell() {
+    fn the_most_that_anybody_holds_is_read_from_an_amounts_own_line_and_not_from_those_that_tell_of_a_number() {
         let mut world = world(&[[0, 0, 3], [0, 0, 9]]);
         dream(&mut world, &[Thing { byte: 2, bits: 255, least: 40 }], 3);
-        let falls = Entry { byte: 2, mask: 255, kind: Kind::Down };
-        let held = world.archive.compared().into_values().map(|visit| [&visit.held[..], &[!visit.held[3]]].concat()).collect();
-        world.archive.rehoard(Hoard([&world.archive.hoard.0[..], &[falls]].concat()), held);
+        let lines = [Kind::Up, Kind::Down].map(|kind| Entry { byte: 2, mask: 255, kind });
+        let held = world.archive.compared().into_values().map(|visit| [&visit.held[..], &[153, !visit.held[3]]].concat()).collect();
+        world.archive.rehoard(Hoard([&world.archive.hoard.0[..], &lines].concat()), held);
         assert_eq!(going(&world, &|_| 1)[0].asks.most[&2], 9);
     }
 
@@ -744,6 +744,20 @@ mod tests {
         };
         assert!(price(Some(1)) < price(None), "a step");
         assert_eq!([price(Some(9)), price(Some(255))], [price(None); 2]);
+    }
+
+    /// As when who hit last explodes for a while first.
+    #[test]
+    fn who_wins_after_she_came_to_the_end_made_the_last_step() {
+        let price = |won: u8| {
+            let mut world = world_with_a_fight(&[([0; 3], STATUES, 0, 8)]);
+            (0..100).for_each(|_| {
+                fought(&mut world, [0, 0, 0, 0, 0, 8], [0, 0, 0, 0, 0, 9]);
+                fought(&mut world, [0, 0, 0, 0, 0, 9], [0, 0, 0, 0, won, 0]);
+            });
+            goers(&world)[1][&1]
+        };
+        assert!(price(4) < price(0));
     }
 
     /// As when the last hit sets the count of hits back.
