@@ -65,7 +65,7 @@ impl Save {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 struct Spot {
     first: Id,
-    /// Oldest first
+    /// The foremost, then the oldest first
     #[serde(skip)] // follows from where the saves stand (Archive::give_places)
     live: Vec<Id>,
 }
@@ -132,22 +132,35 @@ impl Archive {
         for (&id, save) in &self.saves {
             self.spots.get_mut(&save.place).expect("a save's place is known").live.push(id);
         }
+        let places: Vec<Place> = self.spots.keys().copied().collect();
+        places.iter().for_each(|place| self.arrange(place));
     }
 
     fn at(&self, place: &Place) -> impl Iterator<Item = (Id, &Save)> {
         self.spots.get(place).into_iter().flat_map(|spot| &spot.live).map(|id| (*id, &*self.saves[id]))
     }
 
-    /// Of each place who is oftenest ahead of another there, number by number: in what stays, then in the amounts that matter, for those are found again; of
-    /// equals who came the shorter way.
+    /// Of each place one.
     pub fn foremost(&self) -> impl Iterator<Item = (Id, &Save)> {
-        let numbers = [&[Kind::Item, Kind::Won][..], &[Kind::Proven]].map(|kinds| kinds.iter().flat_map(|&kind| self.hoard.of(kind)).collect::<Vec<_>>());
-        self.spots.keys().filter_map(move |place| {
-            let there: Vec<(Id, &Save)> = self.at(place).collect();
-            let is_ahead = |save: &Save, k: usize| there.iter().filter(|(_, other)| save.visit.held[k] > other.visit.held[k]).count();
-            let ahead = |save| numbers.each_ref().map(|numbers| numbers.iter().map(|&k| is_ahead(save, k)).sum::<usize>());
-            there.iter().copied().min_by_key(|(id, save)| (Reverse(ahead(save)), save.visit.length, *id))
-        })
+        self.spots.values().filter_map(|spot| spot.live.first()).map(|id| (*id, &*self.saves[id]))
+    }
+
+    /// Who is oftenest ahead of another there, number by number: in what stays, then in the amounts that matter, for those are found again; of equals who came
+    /// the shorter way.
+    fn foremost_at(&self, place: &Place) -> Option<Id> {
+        let there: Vec<(Id, &Save)> = self.at(place).collect();
+        let is_same = |k: usize| there.iter().all(|(_, save)| save.visit.held[k] == there[0].1.visit.held[k]);
+        let numbers = [&[Kind::Item, Kind::Won][..], &[Kind::Proven]].map(|kinds| kinds.iter().flat_map(|&kind| self.hoard.of(kind)).filter(|&k| !is_same(k)).collect::<Vec<_>>());
+        let is_ahead = |save: &Save, k: usize| there.iter().filter(|(_, other)| save.visit.held[k] > other.visit.held[k]).count();
+        let ahead = |save| numbers.each_ref().map(|numbers| numbers.iter().map(|&k| is_ahead(save, k)).sum::<usize>());
+        there.iter().min_by_key(|(id, save)| (Reverse(ahead(save)), save.visit.length, *id)).map(|(id, _)| *id)
+    }
+
+    /// After who stands there changed.
+    fn arrange(&mut self, place: &Place) {
+        let foremost = self.foremost_at(place);
+        let live = &mut self.spots.get_mut(place).expect("a save's place is known").live;
+        live.sort_unstable_by_key(|&id| (Some(id) != foremost, id));
     }
 
     pub fn places(&self) -> usize {
@@ -180,11 +193,14 @@ impl Archive {
 
     /// Whom she makes unnecessary goes.
     fn enter(&mut self, id: Id, save: Arc<Save>) {
-        let unnecessary: Vec<Id> = self.at(&save.place).filter(|(_, other)| save.visit.replaces(&other.visit, &self.hoard)).map(|(other, _)| other).collect();
-        unnecessary.into_iter().for_each(|other| self.remove(other));
-        let live = &mut self.spots.entry(save.place).or_insert_with(|| Spot { first: id, live: Vec::new() }).live;
-        live.insert(live.partition_point(|&other| other < id), id);
+        let place = save.place;
+        let (unnecessary, others): (Vec<_>, Vec<_>) = self.at(&place).partition(|(_, other)| save.visit.replaces(&other.visit, &self.hoard));
+        let live = others.into_iter().map(|(other, _)| other).chain([id]).collect();
+        let unnecessary: Vec<Id> = unnecessary.into_iter().map(|(other, _)| other).collect();
+        unnecessary.iter().for_each(|other| { self.saves.remove(other); });
         self.saves.insert(id, save);
+        self.spots.entry(place).or_insert_with(|| Spot { first: id, live: Vec::new() }).live = live;
+        self.arrange(&place);
     }
 
     /// Finds a save a place anew, if nobody there makes it unnecessary.
@@ -197,6 +213,7 @@ impl Archive {
     fn remove(&mut self, id: Id) {
         let place = self.saves.remove(&id).expect("a live save").place;
         self.spots.get_mut(&place).expect("a save's place is known").live.retain(|&live| live != id);
+        self.arrange(&place);
     }
 
     /// The latest of the saves that first brought one of save's items to its room; an item not known there came with since.
