@@ -15369,3 +15369,15 @@ Since 00:50. By reading; nothing run anew. The last audit's main points were act
 5. **"The first killer stays, 4 of 4" was another version's.** To be counted on the one that would land.
 6. **who-goes-each-round fails one whole test ("a run killed anywhere", 29 against 38);** a dropped branch failed the same one and nobody looked. Not landed; cause being looked for, on main too.
 7. **Lines:** the price added 329; the two branches take out about 205.
+
+## 2026-12-29: Who goes toward a goal is found anew each round
+
+**What was wrong.** That was found anew only after a hundredth more tries, or when a room to go to came or went. On leg 11 of the big game a hundredth is 900,000 tries. A game went on from there for 306M frames: dreams found how many hits the first barrier takes at 129M and the second at 294M, and who goes had been found once, at the very start. So nearly all goal turns went by a price that knew of neither.
+
+**Now** it is asked at the start of each round, unless it is still being asked, and used as soon as it is there, not a round later. Rounds come when she learns anew, so they grow with the number of places. Gone: two of the three reasons to ask, and that a write of the file made it due. 28 lines of `core/src` fewer, tests included.
+
+- **What asking costs on leg 11** (1.48 million saves, 196,119 places): 27 s on one thread and 0.3 s for the copy, once in a round of some 110 s with ten threads. The others play on meanwhile. So 2 to 3 of 100 of the computing, if no core is idle.
+- **What it brings isn't shown.** No game compares it with the program before. The first one with it, begun once both counts were known, had 1.3 of 100 goal turns past the first barrier: the price of a first hit was wrong too ("Each hit is a step" above).
+- **Our little game** can't tell either: the six games with it and the six without (one thread, dice 1 to 6) are beaten by the very same saves, after 21 to 54 million frames. It hardly has goals to go for: 0, 2,128, 0, 0, 1,731 and 945 of its 49,000 to 126,000 tries went toward one. That holds for every change to goals judged by it: "beaten in 6 of 6" says that nothing broke, no more.
+- **It is a change of play:** the vain turns counted since the last answer start from nought each round. The tries themselves stay counted in the price.
+- **Not mended:** a round learns first and dreams after, so what those dreams found counts from the next round on.
