@@ -724,6 +724,18 @@ mod tests {
         assert_eq!(ids(goers(&world)), [vec![], vec![1, 2]]);
     }
 
+    /// As when the byte tells of something else for a moment.
+    #[test]
+    fn who_is_seen_at_the_end_of_a_fight_and_won_nothing_made_no_step() {
+        let price = |seen: Option<u8>| {
+            let mut world = world_with_a_fight(&[([0; 3], STATUES, 0, 0)]);
+            (0..100).for_each(|k| fought(&mut world, [0; 6], [0, 0, 0, 0, 0, seen.filter(|_| k == 50).unwrap_or(0)]));
+            goers(&world)[1][&1]
+        };
+        assert!(price(Some(1)) < price(None), "a step");
+        assert_eq!([price(Some(9)), price(Some(255))], [price(None); 2]);
+    }
+
     /// As when the last hit sets the count of hits back.
     #[test]
     fn a_number_that_is_back_at_its_beginning_when_it_wins_keeps_nobody_away() {

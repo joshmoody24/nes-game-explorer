@@ -164,12 +164,11 @@ impl World {
         if let Some((&from, others)) = came.split_first() {
             let hoard = &self.archive.hoard;
             let held = goals::holding(&self.roads.things, hoard, &tried.held);
-            let fought = fought(&self.pushed, hoard, tried.came[0], &tried.began, &tried.landed);
-            fought.iter().for_each(|step| self.costs.entry((tried.came[0], step.number)).or_default().tried(hoard, &tried, step));
             let won: Vec<To> = hoard.0.iter().zip(tried.began.iter().zip(&tried.most)).flat_map(|(entry, (began, most))| goals::won(entry, *began, *most, &self.roads.things)).collect();
-            let steps = fought.iter().flat_map(|Fought { number, wins, to_go, made, .. }| {
-                let has_won = wins.iter().any(|&(byte, bits)| won.contains(&To::Won(byte, bits)));
-                std::iter::once(To::Watched(*number)).chain(std::iter::repeat_n(To::Step(*number), if has_won { *to_go } else { *made }.into()))
+            let fought = fought(&self.pushed, hoard, tried.came[0], &won, &tried.began, &tried.landed);
+            fought.iter().for_each(|step| self.costs.entry((tried.came[0], step.number)).or_default().tried(hoard, &tried, step));
+            let steps = fought.iter().flat_map(|Fought { number, has_won, to_go, made, .. }| {
+                std::iter::once(To::Watched(*number)).chain(std::iter::repeat_n(To::Step(*number), if *has_won { *to_go } else { *made }.into()))
             });
             let stand = Stand { room: from, spot: tried.spot.unwrap_or_default(), before: tried.before.and_then(|room| self.rooms.get(&room).copied()) };
             self.roads.ended(stand, &held, &others.iter().map(|&room| To::Room(room)).chain(won.iter().copied()).chain(steps).collect::<Vec<_>>());
