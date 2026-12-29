@@ -26,6 +26,14 @@ type Lost = BTreeMap<Point, usize>;
 /// Who goes, and the newest save that was asked about
 type Found = (Id, Lost, Vec<Toward>);
 
+fn find_who_goes(world: World) -> JoinHandle<Found> {
+    std::thread::spawn(move || {
+        let going = going(&world, &weights(&world.archive));
+        let lost = going.iter().map(|going| (going.end, going.lost)).collect();
+        (world.archive.newest(), lost, going.into_iter().map(Toward::of).filter(|toward| !toward.crowds.is_empty()).collect())
+    })
+}
+
 pub struct Choice {
     threads: usize,
     /// With each its tries when they were weighed
@@ -215,12 +223,7 @@ impl Choice {
         self.leave_out_reached(world);
         let began = Instant::now();
         if self.finding.is_none() && sure_ends(world).next().is_some() {
-            let world = world.for_who_goes();
-            self.finding = Some(std::thread::spawn(move || {
-                let going = going(&world, &weights(&world.archive));
-                let lost = going.iter().map(|going| (going.end, going.lost)).collect();
-                (world.archive.newest(), lost, going.into_iter().map(Toward::of).filter(|toward| !toward.crowds.is_empty()).collect())
-            }));
+            self.finding = Some(find_who_goes(world.for_who_goes()));
         }
         self.took += began.elapsed();
         self.hear_who_goes(world);
@@ -618,7 +621,7 @@ mod tests {
     fn who_was_found_while_who_goes_was_asked_goes_on_in_the_new_answer() {
         let (mut world, mut choice) = (world(true), Choice::new(2));
         let answered = |world: &World, choice: &mut Choice| while choice.finding.is_some() { choice.hear_who_goes(world); };
-        choice.new_round(&world);
+        choice.finding = Some(find_who_goes(world.for_who_goes()));
         world.archive.offer(Id(3), next_door(&world, 3, [1, 2, 1]));
         answered(&world, &mut choice);
         assert_eq!(fronts(&choice), [[3]]);
@@ -826,7 +829,7 @@ mod tests {
     #[test]
     fn who_was_found_for_an_end_that_was_reached_meanwhile_stays() {
         let (mut world, mut choice, mut dice) = (world(true), Choice::new(2), Dice::new(&[1]));
-        choice.new_round(&world);
+        choice.finding = Some(find_who_goes(world.for_who_goes()));
         world.rooms.insert([2, 0], 2);
         while choice.finding.is_some() { choice.hear_who_goes(&world); }
         assert!((0..99).all(|_| choice.pick(&world, &mut dice).1.is_none()));
