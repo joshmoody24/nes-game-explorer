@@ -197,7 +197,7 @@ pub struct Found {
 pub fn to_ask(rooms: &[Point], soon: &BTreeSet<Point>, before: &[Dream], played: &FxHashMap<Point, u64>, frames: u64) -> Vec<Point> {
     let mut askings: FxHashMap<Point, u64> = FxHashMap::default();
     let mut had: FxHashMap<Point, (u64, usize)> = FxHashMap::default(); // frames, and which asking was the last
-    for (dream, turn) in before.iter().zip(1..) {
+    for (turn, dream) in before.iter().enumerate() {
         *askings.entry(dream.room).or_default() += 1;
         let (frames, last) = had.entry(dream.room).or_default();
         (*frames, *last) = (*frames + dream.frames, turn);
@@ -212,7 +212,7 @@ pub fn to_ask(rooms: &[Point], soon: &BTreeSet<Point>, before: &[Dream], played:
         let of_all = || if turn.is_multiple_of(2) { rooms.iter().copied().min_by_key(least_dreamt) } else { rooms.iter().copied().min_by_key(longest_waiting) };
         let Some((room, rest)) = of_soon.or_else(of_all).and_then(|room| Some((room, left.checked_sub(an_asking[&room])?))) else { break };
         let (frames, last) = had.entry(room).or_default();
-        (*frames, *last, left) = (*frames + an_asking[&room], turn + 1, rest);
+        (*frames, *last, left) = (*frames + an_asking[&room], turn, rest);
         asked.push(room);
     }
     asked.sort_by_key(|room| Reverse(an_asking[room])); // or all threads would wait for a long one that came last
