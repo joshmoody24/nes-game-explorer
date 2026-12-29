@@ -564,7 +564,7 @@ mod tests {
     }
 
     fn fought(world: &mut World, held: [u8; 6], landed: [u8; 6]) {
-        world.tried(Tried { held: held.to_vec(), most: landed.to_vec(), landed: landed.to_vec(), came: vec![STATUES], ..Tried::default() });
+        world.tried(Tried { held: held.to_vec(), most: std::array::from_fn::<_, 6, _>(|k| held[k].max(landed[k])).to_vec(), landed: landed.to_vec(), came: vec![STATUES], ..Tried::default() });
     }
 
     #[test]
@@ -716,6 +716,7 @@ mod tests {
             (world.frames, world.tries) = (1400, 1); // as long as a try of a dream
             dream(&mut world, &[thing], 3);
             let win = (thing.byte, thing.bits);
+            world.roads.tried(0, &nothing().with(win, much));
             (0..thing.least).for_each(|_| world.roads.came(0, &nothing(), To::Won(win.0, win.1)));
             let mut fetching_after_vain_tries_with = |much| {
                 let held = Holding::new([(0, 1), (1, 2), (2, 255)].map(|other| (other, if other == win { much } else { 0 })));
