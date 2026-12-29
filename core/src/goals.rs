@@ -587,8 +587,25 @@ mod tests {
         world.roads.came(1, &nothing(), To::Room(0));
         world.roads.came(0, &nothing(), To::Won(2, 255));
         (0..9).for_each(|_| fought(&mut world, [0, 0, 0, 9, 0, 0], [0, 0, 0, 7, 0, 1]));
-        let short: BTreeMap<u64, Option<Thing>> = going(&world.for_who_goes(), &|_| 1).into_iter().flat_map(|going| going.parties).flat_map(|party| party.turns.into_iter().map(move |(goer, _)| (goer.id.0, party.means.short))).collect();
-        assert_eq!(short, BTreeMap::from([(1, Some(Thing { byte: 2, bits: 255, least: 32 })), (2, None), (3, None)]), "a step costs two: nine take 18, one takes 2");
+        let short = |world: &World| going(&world.for_who_goes(), &|_| 1).into_iter().flat_map(|going| going.parties).flat_map(|party| party.turns.into_iter().map(move |(goer, _)| (goer.id.0, party.means.short))).collect::<BTreeMap<_, _>>();
+        assert_eq!(short(&world), BTreeMap::from([(1, Some(Thing { byte: 2, bits: 255, least: 32 })), (2, None), (3, None)]), "a step costs two: nine take 18, one takes 2");
+        fought(&mut world, [0; 6], [0, 0, 0, 0, 0, 1]);
+        assert_eq!(short(&world), BTreeMap::from([(1, None), (2, None), (3, None)]), "a step was made without any of it");
+    }
+
+    #[test]
+    fn a_fight_is_told_by_what_it_alone_leaves() {
+        let mut world = world_with_a_fight(&[]);
+        let other = |leaves| Pushed { room: STATUES, number: Move::down(5), leaves, signs: Vec::new(), at: Some(3) };
+        let takes = |world: &World| sure_ends(world).flat_map(|(_, dreamt)| dreamt.takes()).collect::<Vec<_>>();
+        let won = [Thing { byte: 3, bits: 4, least: 4 }];
+        dream(&mut world, &[won[0], HIS], 9);
+        assert_eq!(takes(&world), won, "his was not taken by all");
+        world.pushed[2].leaves.push((0, 1, 1));
+        world.pushed.push(other(vec![(0, 1, 1)]));
+        assert_eq!(takes(&world), won, "his came with it");
+        world.pushed[3].leaves.push((3, 4, 4));
+        assert!(to_tell(&world, &Hoard::default()).is_empty(), "either may have left it");
     }
 
     #[test]

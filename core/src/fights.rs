@@ -141,3 +141,21 @@ pub fn gives_out(fights: &[(&Fight, u8)], hoard: &Hoard, held: &[u8], most: &[u8
     };
     hoard.of(Kind::Proven).filter_map(lasts_for).min_by(|(one, _), (other, _)| one.total_cmp(other)).map(|(_, thing)| thing)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::dreams::Move;
+
+    #[test]
+    fn a_number_that_falls_has_as_many_steps_as_it_is_above_where_it_wins() {
+        let one = Pushed { room: [0, 0], number: Move::down(1), leaves: vec![(0, 1, 1)], signs: Vec::new(), at: Some(2) };
+        let hoard = Hoard(vec![line(&one).unwrap().0]);
+        let of = |before: u8, landed: u8| {
+            let step = fought(&[one.clone()], &hoard, [0, 0], &hoard.held(&[0, before]), &hoard.held(&[0, landed])).remove(0);
+            (step.to_go, step.made, step.won().count())
+        };
+        assert_eq!([of(9, 6), of(9, 2), of(3, 0), of(9, 9)], [(7, 3, 3), (7, 7, 7), (1, 1, 1), (7, 0, 0)]);
+        assert!(fought(&[one.clone()], &hoard, [1, 0], &[0], &[0]).is_empty(), "in another room it tells of something else");
+    }
+}
