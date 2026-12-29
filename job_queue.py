@@ -29,7 +29,7 @@ Rented machines (cloud1, cloud2, ...) are there only while rented.json has a lin
 get jobs that ask for one (--on cloud, or --or-rented) and end before it closes. Files a job names with --needs-data go there from here first
 (no *.nes: ROMs are put there by whoever rents it), and a job has ended only once its folder is back here: write what you want
 to keep to $JOB_OUT as you go. When a machine closes (idle, the day's money, or taken away with two minutes' notice), jobs on it
-get a SIGTERM and are "lost".
+get a SIGTERM and are "lost", or wait to be played anew (--again).
 To remove the queue: systemctl --user stop explorer-queue, and delete ~/explorer/queue with every scratch/job-* and
 worktrees/job-* (a new queue counts from 1 again).
 """
@@ -57,6 +57,7 @@ QUEUE = HOME / "queue"
 QUEUE_MACHINE = "unit"
 LOOK_SECONDS = 10
 SLACK_SECONDS = 60  # for the checkout before a job's time cap starts, and for ending after it
+MACHINE_CLOSES = "stopped, as its machine closes,"
 RETRY_SECONDS = 60  # after tools/capped refused a job
 ANSWER_SECONDS = 30
 SHORT_MINUTES = 4  # tools/capped's: a longer job says why
@@ -231,7 +232,7 @@ def ended(job_id):
     """systemd runs this however the job ended. A tools/capped that was killed outright leaves its scope behind."""
     here = folder(job_id)
     lines = (here / "log").read_text(errors="replace").splitlines() or [""]
-    how = "stopped, as its machine closes," if closing() else os.environ["EXIT_CODE"]
+    how = MACHINE_CLOSES if closing() else os.environ["EXIT_CODE"]
     (here / "result.json").write_text(json.dumps({"began": (here / "began").exists(), "how": how,
                                                   "status": os.environ["EXIT_STATUS"], "last": lines[-1][:200]}))
     if (here / "pid").exists():
@@ -316,6 +317,8 @@ def settle(db, job, found):
         change(db, job, OPEN, state="cancelled", ended=now, note="")
     elif not found and job.get("unanswered"):
         change(db, job, OPEN, state="waiting", after=now + RETRY_SECONDS, note=f"not started, tries again {clock(now + RETRY_SECONDS)}: {job['machine']} didn't answer")
+    elif job.get("again") and job["machine"].startswith(RENTED) and (not found or found["how"] == MACHINE_CLOSES):
+        change(db, job, OPEN, state="waiting", after=now, note=f"{job['machine']} closed under it, waits to start anew")
     elif found and found["how"] == "exited" and not found["began"]:
         change(db, job, OPEN, state="waiting", after=now + RETRY_SECONDS, note=f"not started, tries again {clock(now + RETRY_SECONDS)}: {last}")
     elif found and found["how"] == "exited":
@@ -456,6 +459,7 @@ def add(words):
     option("--first", action="store_true", help="before all that wait: for the gate and Josh's long runs")
     option("--on", help="the only machine it may use")
     option("--or-rented", action="store_true", help=f"without --on: {RENTED} will do too, which costs money")
+    option("--again", action="store_true", help="when a rented machine closes under it: play it anew, from its beginning")
     option("--needs-data", dest="needs", action="append", default=[], metavar="PATH", help="play it only where this is")
     option("--files", action="append", default=[], metavar="PATH", help="a script or folder outside the repo: copied now, so later edits don't matter")
     cut = words.index("--") if "--" in words else len(words)

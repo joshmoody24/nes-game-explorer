@@ -49,7 +49,7 @@ CLOSING_SECONDS = 110  # job_queue.CLOSING_SECONDS
 DISK_GB = 80
 NIX = "2.35.6"
 REPO = "https://github.com/joshmoody24/nes-game-explorer.git"
-UBUNTU = ("099720109477", "ubuntu/images/hvm-ssd-gp3/ubuntu-noble-24.04-amd64-server-*")
+UBUNTU = ("099720109477", "ubuntu/images/hvm-ssd-gp3/ubuntu-noble-24.04-amd64-server-*")  # published by Canonical under its public number
 LIVE = "Name=instance-state-name,Values=pending,running,shutting-down,stopping,stopped"
 UNIT_CODE = "explorer/queue/rented/code"
 
@@ -201,6 +201,20 @@ def base_image():
     return max(aws("describe-images", "--owners", owner, "--filters", f"Name=name,Values={pattern}")["Images"], key=lambda image: image["CreationDate"])
 
 
+def likely(kind):
+    """{zone: 1 to 10}, how sure Amazon is to have one and leave it to us. Empty when it won't say: it answers only so many of these a day."""
+    seen = aws("get-spot-placement-scores", "--instance-types", kind, "--target-capacity", 1, "--region-names", "us-east-1", "--single-availability-zone", may_fail=True)
+    names = {zone["ZoneId"]: zone["ZoneName"] for zone in aws("describe-availability-zones")["AvailabilityZones"]}
+    return {names[score["AvailabilityZoneId"]]: score["Score"] for score in seen["SpotPlacementScores"]} if isinstance(seen, dict) else {}
+
+
+def offers_of(kind):
+    """[(price, zone)] under our top price: first where we have none running, so that not all are taken back at once, then the likeliest, then the cheapest."""
+    used, sure = {session["zone"] for session in sessions().values() if session["open"]}, likely(kind)
+    under = [(price, zone) for price, zone in prices(kind) if price <= TOP_PRICES.get(kind, TEST_TOP_PRICE)]
+    return sorted(under, key=lambda offer: (offer[1] in used, -sure.get(offer[1], 0), offer[0]))
+
+
 def prices(kind):
     seen = aws("describe-spot-price-history", "--instance-types", kind, "--product-descriptions", "Linux/UNIX", "--start-time", datetime.now(timezone.utc).isoformat())
     return sorted((float(point["SpotPrice"]), point["AvailabilityZone"]) for point in seen["SpotPriceHistory"])
@@ -210,9 +224,8 @@ def rent(name, image, key, group_id, kinds, hours=None, idle=IDLE_SECONDS, warm=
     """(instance, when it ends at the latest), started on the first offer; ends this program when there's none. What is left of the
     day's money is shared by those that run and those that are to come, this one among them."""
     refused = []
-    offers = [(kind, price, zone, top) for kind in kinds for price, zone in prices(kind) if price <= (top := TOP_PRICES.get(kind, TEST_TOP_PRICE))]
-    for kind, price, zone, top in offers:
-        offer = round(min(price * OVER_PRICE, top), 4)
+    for kind, price, zone in ((kind, *offer) for kind in kinds for offer in offers_of(kind)):
+        offer = round(min(price * OVER_PRICE, TOP_PRICES.get(kind, TEST_TOP_PRICE)), 4)
         own_end = time.time() + (hours or 24) * 3600
         closes = min(own_end, lasts_until(open_ones() + to_come * [(offer + EXTRA_AN_HOUR, own_end)]))
         fill = {"seconds": int(closes - time.time()), "closes": closes, "idle": idle, "closing": CLOSING_SECONDS, "key": key, "nix": NIX, "repo": REPO, "warm": warm,

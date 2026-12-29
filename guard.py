@@ -19,6 +19,7 @@ from datetime import datetime
 from pathlib import Path
 
 LOOK_SECONDS = 3
+LAST_SECONDS = 30  # of an idle machine: for the queue to see that it closes, and send nothing
 AMAZON = "http://169.254.169.254/latest"  # the machine's own notice board
 
 
@@ -46,7 +47,7 @@ def main(user, idle_seconds, closing_seconds):
             last_job = now
         soonest = min(float(closes.read_text()), taken_away_at() or float("inf"))
         if now - last_job > float(idle_seconds):
-            soonest = min(soonest, now + 2 * LOOK_SECONDS)  # for a job being started right now to be refused
+            soonest = min(soonest, now + LAST_SECONDS)
         if soonest < float(closes.read_text()):
             new = closes.with_name("closes.root")
             new.write_text(str(soonest))

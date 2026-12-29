@@ -587,6 +587,18 @@ def test_a_job_stopped_as_its_machine_closes_is_lost_and_its_files_come_back(clo
 
 
 @systemd
+def test_a_job_that_asked_for_it_is_played_anew_when_its_machine_closed(cloud):
+    job_id = cloud.add("sleep", "50", on="cloud", options=["--again"])
+    cloud.until(job_id, "running")
+    cloud.wait_for(cloud.other / cloud.home.name / f"scratch/job-{job_id}/began")
+    cloud.closes.write_text(str(time.time() + 60))
+    subprocess.run(["systemctl", "--user", "stop", cloud.code.unit(job_id)], check=True)
+    cloud.until(job_id, "waiting")
+    cloud.closes.write_text(str(time.time() + 7200))
+    cloud.until(job_id, "running")
+
+
+@systemd
 def test_a_rented_machine_out_of_reach_past_its_end_is_forgotten_with_its_jobs(cloud):
     job_id = cloud.add("sleep", "50", on="cloud")
     cloud.until(job_id, "running")
