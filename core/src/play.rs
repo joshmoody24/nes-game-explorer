@@ -34,7 +34,7 @@ pub struct Rules {
 }
 
 impl Rules {
-    /// But for those tapped (TURBO)
+    /// Presses at even odds, but for START and those tapped (TURBO)
     pub fn even_odds(&self, dice: &mut Dice, steps: usize) -> Vec<u8> {
         self.briefly_held(dice, steps, self.presses.iter().filter(|&press| press & TURBO == 0 && *press != START).count())
     }
