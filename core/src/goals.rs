@@ -401,15 +401,15 @@ fn who_goes(world: &World, end: Point, dreamt: Dreamt, asks: Asks, ways: &mut Wa
     let mut all: Vec<_> = alike(world, &asks).into_iter().collect();
     let most = |alike: &Alike| alike.keys().map(|have| have.iter().map(|&much| u32::from(much)).sum::<u32>()).max();
     all.sort_by_cached_key(|(_, alike)| Reverse(most(alike)));
-    let mut have_a_way: Vec<(Vec<u8>, u32)> = Vec::new(); // what one has, and how far off she is, both by doublings
+    let mut have_a_way: Vec<(Vec<u8>, u64)> = Vec::new(); // what one has, of amounts the level, and how far off she is
     for (means, alike) in all {
         let on = if alike.values().flatten().any(|(_, save)| toward.goes_on(&means, save)) { ways.find(&search.doors, &means.holding) } else { Arc::default() };
         let first = search.first(ways, &means);
-        let nearest = |far: &Far| -> Vec<(Vec<u8>, u32)> {
-            let from_them = |saves: &Vec<(Id, &Save)>| saves.iter().filter_map(|(_, save)| Some(toward.price(far, world, save)?.saturating_sub(toward.common).max(1).ilog2())).min();
+        let nearest = |far: &Far| -> Vec<(Vec<u8>, u64)> {
+            let from_them = |saves: &Vec<(Id, &Save)>| saves.iter().filter_map(|(_, save)| toward.price(far, world, save)).min();
             alike.iter().filter_map(|(have, saves)| Some((have.clone(), from_them(saves)?))).collect()
         };
-        let is_behind = |(hers, from_her): &(Vec<u8>, u32)| have_a_way.iter().any(|(its, from_it)| its != hers && from_it <= from_her && its.iter().zip(hers).all(|(its, hers)| its >= hers));
+        let is_behind = |(hers, from_her): &(Vec<u8>, u64)| have_a_way.iter().any(|(its, from_it)| its != hers && from_it <= from_her && its.iter().zip(hers).all(|(its, hers)| its >= hers));
         let win_first = nearest(&first);
         let wins_first = win_first.is_empty() || !win_first.iter().all(is_behind);
         have_a_way.extend(win_first.into_iter().chain(if means.lacks_no_item() { nearest(&on) } else { Vec::new() }));
@@ -977,8 +977,14 @@ mod tests {
             dream(&mut world, &[HIS, HERS, Thing { byte: 2, bits: 255, least: 40 }], 1);
             world
         };
-        let of = |hers: Point, its: Point| ids(goers(&world(&[([1, 0, 40], hers), ([1, 0, 9], its)])))[1].clone();
-        assert_eq!([of(START, HER_ROOM), of(HER_ROOM, START), of(START, START)], [vec![1, 2], vec![1], vec![1]]);
+        let of = |hers: Point, its: Point, vain: usize| {
+            let mut world = world(&[([1, 0, 40], hers), ([1, 0, 9], its)]);
+            (0..vain).for_each(|_| world.roads.tried(3, &nothing()));
+            ids(goers(&world))[1].clone()
+        };
+        for vain in [0, 100] {
+            assert_eq!([of(START, HER_ROOM, vain), of(HER_ROOM, START, vain), of(START, START, vain)], [vec![1, 2], vec![1], vec![1]], "however much both have still before them");
+        }
         assert_eq!(going(&world(&[([1, 0, 40], START)]))[0].common, TO_COME, "what both have to come says nothing of who is nearer");
     }
 
