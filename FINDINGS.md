@@ -15091,6 +15091,13 @@ Could go with the very same play, some 120 lines with their tests: reading file 
 5. **Agreed and still not so in the code:** items, supplies and bosses as kinds, "items freeze the game", buttons by name, what only ALL dreams took, opinions that delete saves; 16 points with file and line.
 The watching test failed: offered every byte, stored tries choose her position (40 of 42 steps). Watching finds what goes together; only changing finds the reason.
 
+## Audit (Dec 29, 00:50)
+- "Three dreams that agree cut 186 false needs to 3" left out that true ones fell from 16 to 1. **Acting:** both numbers from now on; before it cures false boss names, count the true ones it would lose.
+- The wish list (bits the game asks for that nobody has) holds as a list, 8 of 8 fresh Metroid games; that lending from it opens rooms isn't shown by its own mark, bombs neither. **Acting:** told as a hint; next proof is another game.
+- The big deletion (supplies, boss names) had no owner after the wall tool ended, and tonight's branches mostly add. **Acting:** main owns it; each idea names what it takes out or is parked.
+- The freeze rule's replacement ("rose and never fell") finds 0 of 12 in SMB: not general either. **Acting:** a short SMB game joins the landing's checks; numbers fitted to Metroid in generic code get listed, SELDOM 20 first.
+- The first barrier broken (2,343 living saves) and the table old list v code's: checked, right.
+
 ## Audit (Dec 28, 18:50)
 - The main line (items, supplies, bosses, freezes) has deleted 0 of its ~700 lines; tools and exams took 64 of 133 core-hours since 14:00. **Acting:** plain deletions are played like the 48 games, without waiting for a tool that replaces them.
 - The simple form of the wall tool names where she stands, not what she has (wrong at 3 practice walls). **Acting:** no second exam before those come right.
