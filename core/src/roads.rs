@@ -623,6 +623,18 @@ mod tests {
     }
 
     #[test]
+    fn a_thing_asked_about_later_erases_nothing_that_is_known_of_the_others() {
+        let (item, both) = ((1, 1), [MISSILES, (1, 1)]);
+        let mut roads = Roads::default();
+        (0..5000).for_each(|_| goes(&mut roads, 0, &with(0), []));
+        (0..100).for_each(|_| goes(&mut roads, 0, &with(4), [To::Room(1)]));
+        let price = |held: &Holding, things: &[(usize, u8)]| Ways::new(&roads, things.iter().copied().collect(), &Passages::new()).find(&steps(&[(1, None)]), held)[&0].price(1) - 1;
+        let her = |missiles, item_too| Holding::new([(MISSILES, missiles), (item, item_too)]);
+        assert_eq!([price(&with(0), &[MISSILES]), price(&her(0, 0), &both)], [5051, 5051]);
+        assert_eq!([price(&with(4), &[MISSILES]), price(&her(4, 0), &both), price(&her(4, 1), &both)], [2, 51, 51], "who came through may have had the item: she begins at what it cost everybody");
+    }
+
+    #[test]
     fn a_try_from_before_anybody_looked_for_a_thing_tells_nothing_of_it() {
         let kill = (2, 1);
         let mut roads = Roads::default();
@@ -694,6 +706,41 @@ mod tests {
         goes(&mut roads, 0, &alive(5), [win]);
         assert_eq!(roads.won_from(win).collect::<Vec<_>>(), [0]);
         assert_eq!([1, 5].map(|missiles| roads.tries_to(&last, &alive(missiles))[&0]), [110, 35]);
+    }
+
+    #[test]
+    fn who_has_won_it_already_makes_it_no_dearer_to_win() {
+        let (his, hers) = ((1, 1), (2, 1));
+        let kills = |those: &[(usize, u8)]| Holding::new(those.iter().map(|&kill| (kill, 1)));
+        let mut roads = Roads::default();
+        (0..5).for_each(|_| goes(&mut roads, 0, &kills(&[his]), [To::Won(2, 1)]));
+        (0..10_000).for_each(|_| goes(&mut roads, 0, &kills(&[his, hers]), []));
+        let price = |roads: &Roads, held: &Holding| roads.tries_to(&steps(&[(0, Some(To::Won(2, 1)))]), held)[&0];
+        assert_eq!([price(&roads, &kills(&[his])), price(&roads, &kills(&[]))], [1, 1]);
+        (0..60).for_each(|_| goes(&mut roads, 0, &kills(&[his]), []));
+        assert_eq!(price(&roads, &kills(&[his])), 13, "at first 65 tries for 5, then as many again for 5 and one");
+        assert_eq!(roads.tries_to(&steps(&[(0, None)]), &kills(&[his]))[&0], 2 * 10_065, "what isn't won costs what it cost everybody");
+    }
+
+    #[test]
+    fn who_is_fuller_than_she_makes_it_no_dearer_to_fill_up() {
+        let mut roads = Roads::default();
+        (0..50).for_each(|_| goes(&mut roads, 0, &with(1), [To::Won(7, 255)]));
+        (0..90).for_each(|k| goes(&mut roads, 0, &with(4), (k < 10).then_some(To::Won(7, 255))));
+        (0..10_000).for_each(|_| goes(&mut roads, 0, &with(8), []));
+        let last = steps(&[(0, Some(To::Won(7, 255)))]);
+        let mut ways = Ways::new(&roads, BTreeSet::from([MISSILES]), &Passages::new());
+        assert_eq!([1, 4, 8].map(|missiles| ways.find(&last, &with(missiles))[&0].price(1)), [1, 3, 169], "the same ways, asked by one after another");
+        assert_eq!(ways.find(&last, &Holding::default())[&0].price(1), 1, "nobody tried with so few: it is worth a try");
+    }
+
+    #[test]
+    fn that_who_is_fuller_was_filled_up_makes_it_no_cheaper_for_her() {
+        let mut roads = Roads::default();
+        (0..10).for_each(|_| goes(&mut roads, 0, &with(1), []));
+        (0..10).for_each(|_| goes(&mut roads, 0, &with(4), [To::Won(7, 255)]));
+        let last = steps(&[(0, Some(To::Won(7, 255)))]);
+        assert_eq!([1, 4].map(|missiles| roads.tries_to(&last, &with(missiles))[&0]), [20, 2], "at first 10 tries for nothing, then as many again");
     }
 
     #[test]
