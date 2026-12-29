@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::console::{Console, SWITCHES};
 use crate::dice::Dice;
+use crate::place::SCREEN;
 
 const STEP: u32 = 4; // frames
 const SAVES: usize = 150;
@@ -18,7 +19,6 @@ const SPRITES: usize = 0x200; // the page most games copy to the picture chip: y
 const SPRITE: usize = 4;
 const SPRITE_X: usize = 3;
 const SPRITE_Y: usize = 0;
-const SCREEN: [i64; 2] = [256, 240];
 
 #[derive(Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
