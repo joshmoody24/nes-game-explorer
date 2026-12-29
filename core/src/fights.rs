@@ -13,6 +13,7 @@ use crate::goals::surely;
 use crate::lend::Thing;
 use crate::lines::Id;
 use crate::place::Point;
+use crate::roads::To;
 use crate::world::{Tried, World};
 
 /// What the steps of a number took so far, in play.
@@ -63,8 +64,7 @@ impl Taken {
 /// How a try moved a number on
 pub struct Fought<'a> {
     pub number: Entry,
-    /// What it leaves at its end
-    pub wins: Vec<Win>,
+    pub has_won: bool,
     pub to_go: u8,
     /// How many steps she made, as far as it was seen: the last may set it back
     pub made: u8,
@@ -72,13 +72,15 @@ pub struct Fought<'a> {
     landed: &'a [u8],
 }
 
-/// Of a try from this room, by what she held as it began and at the last step of each number, by its place in the hoard.
-pub fn fought<'a>(pushed: &[Pushed], hoard: &Hoard, room: Point, began: &[u8], landed: &'a BTreeMap<usize, Held>) -> Vec<Fought<'a>> {
+/// Of a try from this room, by what it won, what she held as it began, and at the last step of each number, by its place in the hoard.
+pub fn fought<'a>(pushed: &[Pushed], hoard: &Hoard, room: Point, won: &[To], began: &[u8], landed: &'a BTreeMap<usize, Held>) -> Vec<Fought<'a>> {
     numbers(pushed, hoard, room).map(|(k, one, end)| {
-        let landed = landed.get(&k).map_or(&[][..], |held| held);
-        let to_go = end.saturating_sub(began[k]);
+        let has_won = one.wins().any(|thing| won.contains(&To::Won(thing.byte, thing.bits)));
+        // Who comes to the end wins: if not, the byte told of something else.
+        let landed = landed.get(&k).filter(|held| has_won || held[k] < end).map_or(&[][..], |held| held);
+        let to_go = end.saturating_sub(began[k]).max(u8::from(has_won));
         let made = if landed.is_empty() { 0 } else { to_go - to_go.min(end.saturating_sub(landed[k])) };
-        Fought { number: hoard.0[k], wins: one.wins().map(|thing| (thing.byte, thing.bits)).collect(), to_go, made, landed }
+        Fought { number: hoard.0[k], has_won, to_go, made, landed }
     }).collect()
 }
 
@@ -182,13 +184,14 @@ mod tests {
         let other = Pushed { number: Move { byte: 0, rises: true }, ..one.clone() };
         let hoard = Hoard([&one, &other].map(|one| line(one).unwrap().0).to_vec());
         let pushed = [one, other];
-        let of = |before: [u8; 2], landed: &[(usize, [u8; 2])]| {
+        let of = |won: &[To], before: [u8; 2], landed: &[(usize, [u8; 2])]| {
             let landed = landed.iter().map(|(k, memory)| (*k, hoard.held(memory))).collect();
-            fought(&pushed, &hoard, [0, 0], &hoard.held(&before), &landed).iter().map(|step| step.made).collect::<Vec<_>>()
+            fought(&pushed, &hoard, [0, 0], won, &hoard.held(&before), &landed).iter().map(|step| step.made).collect::<Vec<_>>()
         };
-        assert_eq!([of([0, 9], &[(0, [0, 6])]), of([0, 3], &[(0, [0, 0])])], [[3, 0], [1, 0]]);
-        assert_eq!(of([0, 9], &[(1, [2, 9]), (0, [0, 2])]), [7, 2], "the one was back at its beginning when the other fell");
-        assert!(fought(&pushed, &hoard, [1, 0], &[0, 0], &BTreeMap::new()).is_empty(), "in another room it tells of something else");
+        let won = [To::Won(0, 1)];
+        assert_eq!([of(&[], [0, 9], &[(0, [0, 6])]), of(&won, [0, 3], &[(0, [0, 0])]), of(&[], [0, 3], &[(0, [0, 0])])], [[3, 0], [1, 0], [0, 0]]);
+        assert_eq!(of(&won, [0, 9], &[(1, [2, 9]), (0, [0, 2])]), [7, 2], "the one was back at its beginning when the other fell");
+        assert!(fought(&pushed, &hoard, [1, 0], &[], &[0, 0], &BTreeMap::new()).is_empty(), "in another room it tells of something else");
     }
 
     #[test]
@@ -206,14 +209,14 @@ mod tests {
         let mut costs = Costs::default();
         let mut made = |hoard: Vec<Entry>, times| (0..times).for_each(|_| {
             let tried = Tried { began: vec![0, 9], most: vec![1, 9], ..Tried::default() };
-            costs.tried(&Hoard(hoard.clone()), &tried, &Fought { number, wins: Vec::new(), to_go: 9, made: 1, landed: &[1, 6] });
+            costs.tried(&Hoard(hoard.clone()), &tried, &Fought { number, has_won: false, to_go: 9, made: 1, landed: &[1, 6] });
         });
         made(vec![number], 90);
         made(vec![number, supply], 10);
         assert_eq!(costs.supplies[&1].by_a_step(), 3.0);
         let mut tried = |began, most, made, landed: &[u8]| {
             let tried = Tried { began, most, ..Tried::default() };
-            costs.tried(&Hoard(vec![number, supply]), &tried, &Fought { number, wins: Vec::new(), to_go: 9, made, landed });
+            costs.tried(&Hoard(vec![number, supply]), &tried, &Fought { number, has_won: false, to_go: 9, made, landed });
         };
         tried(vec![0, 9], vec![0, 9], 0, &[]);
         tried(vec![0, 0], vec![1, 0], 1, &[1, 0]);
