@@ -21,7 +21,7 @@ use crate::world::World;
 /// Fields are written by name, so a later program goes on with this one's files after it dropped a field, or added one that says what it is where there was
 /// none (serde's default). Only run::Settings refuses a field it doesn't know. Raise this when it dropped one, or when a field anywhere means something else than
 /// before, or holds another type: then a file from before is refused.
-pub const FORMAT: u32 = 31;
+pub const FORMAT: u32 = 32;
 
 const LEVEL: i32 = 9; // of zstd
 

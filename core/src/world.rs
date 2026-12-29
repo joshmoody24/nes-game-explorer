@@ -1,6 +1,6 @@
 //! All a run knows. Its file holds this and nothing else of what happened (file.rs): what isn't kept here is forgotten.
 #![forbid(unsafe_code)]
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use anyhow::{Context, Result};
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::archive::{Archive, Entrance, Save};
 use crate::counts::{learned, Held, Hoard, Tally};
 use crate::dreams::{pushed, Pushed, Dream, Known};
-use crate::fights::{fought, AllCosts};
+use crate::fights::{fought, AllCosts, Fought};
 use crate::goals::{self, Asks};
 use crate::lines::{Id, Lines};
 use crate::packed::{in_order, Packed};
@@ -166,11 +166,13 @@ impl World {
             let held = goals::holding(&self.roads.things, hoard, &tried.held);
             let fought = fought(&self.pushed, hoard, tried.came[0], &tried.began, &tried.landed);
             fought.iter().for_each(|step| self.costs.entry((tried.came[0], step.number)).or_default().tried(hoard, &tried, step));
-            let won = hoard.0.iter().zip(tried.began.iter().zip(&tried.most)).flat_map(|(entry, (began, most))| goals::won(entry, *began, *most, &self.roads.things));
-            let watched: BTreeSet<To> = fought.iter().flat_map(|step| &step.wins).map(|&(byte, bits)| To::Watched(byte, bits)).collect();
-            let steps = fought.iter().flat_map(|step| step.wins.iter().flat_map(|&(byte, bits)| std::iter::repeat_n(To::StepToward(byte, bits), step.made.into())));
+            let won: Vec<To> = hoard.0.iter().zip(tried.began.iter().zip(&tried.most)).flat_map(|(entry, (began, most))| goals::won(entry, *began, *most, &self.roads.things)).collect();
+            let steps = fought.iter().flat_map(|Fought { number, wins, to_go, made, .. }| {
+                let has_won = wins.iter().any(|&(byte, bits)| won.contains(&To::Won(byte, bits)));
+                std::iter::once(To::Watched(*number)).chain(std::iter::repeat_n(To::Step(*number), if has_won { *to_go } else { *made }.into()))
+            });
             let stand = Stand { room: from, spot: tried.spot.unwrap_or_default(), before: tried.before.and_then(|room| self.rooms.get(&room).copied()) };
-            self.roads.ended(stand, &held, &others.iter().map(|&room| To::Room(room)).chain(won).chain(watched).chain(steps).collect::<Vec<_>>());
+            self.roads.ended(stand, &held, &others.iter().map(|&room| To::Room(room)).chain(won.iter().copied()).chain(steps).collect::<Vec<_>>());
         }
         self.archive.tried(tried.start, tried.came.first().copied(), tried.frames);
         self.archive.trim(tried.start);

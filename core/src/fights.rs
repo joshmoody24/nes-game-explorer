@@ -65,7 +65,8 @@ pub struct Fought<'a> {
     pub number: Entry,
     /// What it leaves at its end
     pub wins: Vec<Win>,
-    /// How many steps she made
+    pub to_go: u8,
+    /// How many steps she made, as far as it was seen: the last may set it back
     pub made: u8,
     /// What she held at the last of them
     landed: &'a [u8],
@@ -77,7 +78,7 @@ pub fn fought<'a>(pushed: &[Pushed], hoard: &Hoard, room: Point, began: &[u8], l
         let landed = landed.get(&k).map_or(&[][..], |held| held);
         let to_go = end.saturating_sub(began[k]);
         let made = if landed.is_empty() { 0 } else { to_go - to_go.min(end.saturating_sub(landed[k])) };
-        Fought { number: hoard.0[k], wins: one.wins().map(|thing| (thing.byte, thing.bits)).collect(), made, landed }
+        Fought { number: hoard.0[k], wins: one.wins().map(|thing| (thing.byte, thing.bits)).collect(), to_go, made, landed }
     }).collect()
 }
 
@@ -97,7 +98,7 @@ pub struct Fight {
     pub room: u32,
     costs: Costs,
     /// How the hoard tells how far she is with it
-    number: Entry,
+    pub number: Entry,
     end: u8,
     /// The steps that are before who comes into the room
     pub whole: u8,
@@ -200,14 +201,14 @@ mod tests {
         let mut costs = Costs::default();
         let mut made = |hoard: Vec<Entry>, times| (0..times).for_each(|_| {
             let tried = Tried { began: vec![0, 9], most: vec![1, 9], ..Tried::default() };
-            costs.tried(&Hoard(hoard.clone()), &tried, &Fought { number, wins: Vec::new(), made: 1, landed: &[1, 6] });
+            costs.tried(&Hoard(hoard.clone()), &tried, &Fought { number, wins: Vec::new(), to_go: 9, made: 1, landed: &[1, 6] });
         });
         made(vec![number], 90);
         made(vec![number, supply], 10);
         assert_eq!(costs.supplies[&1].by_a_step(), 3.0);
         let mut tried = |began, most, made, landed: &[u8]| {
             let tried = Tried { began, most, ..Tried::default() };
-            costs.tried(&Hoard(vec![number, supply]), &tried, &Fought { number, wins: Vec::new(), made, landed });
+            costs.tried(&Hoard(vec![number, supply]), &tried, &Fought { number, wins: Vec::new(), to_go: 9, made, landed });
         };
         tried(vec![0, 9], vec![0, 9], 0, &[]);
         tried(vec![0, 0], vec![1, 0], 1, &[1, 0]);
