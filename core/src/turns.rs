@@ -95,8 +95,11 @@ impl Toward {
     /// How many tries to go on to the end, and to win something first
     pub fn prices(&self, world: &World, means: &Means, save: &Save) -> [Option<u64>; 2] {
         let Some(Team { ways: [on, first], .. }) = self.teams.get(means) else { return [None; 2] };
-        let price = |far: &Far| self.asks.price(far, world.room_of(&save.place)?, &world.archive.hoard, &save.visit.held);
-        [price(on).filter(|_| self.goes_on(means, save)), price(first)]
+        [self.price(on, world, save).filter(|_| self.goes_on(means, save)), self.price(first, world, save)]
+    }
+
+    pub fn price(&self, far: &Far, world: &World, save: &Save) -> Option<u64> {
+        self.asks.price(far, world.room_of(&save.place)?, &world.archive.hoard, &save.visit.held)
     }
 
     pub fn goes_on(&self, means: &Means, save: &Save) -> bool {

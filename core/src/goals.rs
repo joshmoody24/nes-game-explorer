@@ -400,7 +400,7 @@ fn alike<'a>(world: &'a World, asks: &Asks) -> BTreeMap<Means, Alike<'a>> {
     all
 }
 
-/// Who goes toward an end. Whoever has nothing more than one who has a way needn't win anything first: that one is further.
+/// Who goes toward an end. Whoever has nothing more than one who has a way and is no further off needn't win anything first.
 fn who_goes(world: &World, end: Point, dreamt: Dreamt, asks: Asks, ways: &mut Ways) -> Toward {
     let doors = doors(world, end, &dreamt);
     let search = Search { world, doors: through(&doors), asks: &asks, amounts: &dreamt.amounts() };
@@ -409,20 +409,20 @@ fn who_goes(world: &World, end: Point, dreamt: Dreamt, asks: Asks, ways: &mut Wa
     let mut all: Vec<_> = alike(world, &asks).into_iter().collect();
     let most = |alike: &Alike| alike.keys().map(|have| have.iter().map(|&much| u32::from(much)).sum::<u32>()).max();
     all.sort_by_cached_key(|(_, alike)| Reverse(most(alike)));
-    let mut have_a_way: Vec<Vec<u8>> = Vec::new();
+    let mut have_a_way: Vec<(Vec<u8>, u64)> = Vec::new(); // what one has, and how many tries it is from her
     for (means, alike) in all {
-        let is_behind = |hers: &Vec<u8>| have_a_way.iter().any(|its| its != hers && its.iter().zip(hers).all(|(its, hers)| its >= hers));
-        let wins_first = !alike.keys().all(is_behind);
-        let mut saves = alike.values().flatten();
-        let on = if saves.any(|(_, save)| toward.goes_on(&means, save)) { ways.find(&search.doors, &means.holding) } else { Arc::default() };
-        let first = if wins_first { search.first(ways, &means) } else { Arc::default() };
-        let stay = toward.add(world, means.clone(), [on, first], alike.values().flatten().copied());
-        toward.lost += if wins_first { stay } else { 0 };
-        let knows_a_way = |(_, save): &(Id, &Save)| {
-            let [on, first] = toward.prices(world, &means, save);
-            first.is_some() || on.is_some() && means.lacks_no_item()
+        let on = if alike.values().flatten().any(|(_, save)| toward.goes_on(&means, save)) { ways.find(&search.doors, &means.holding) } else { Arc::default() };
+        let first = search.first(ways, &means);
+        let nearest = |far: &Far| -> Vec<(Vec<u8>, u64)> {
+            let from_them = |saves: &Vec<(Id, &Save)>| saves.iter().filter_map(|(_, save)| toward.price(far, world, save)).min();
+            alike.iter().filter_map(|(have, saves)| Some((have.clone(), from_them(saves)?))).collect()
         };
-        have_a_way.extend(alike.into_iter().filter(|(_, saves)| saves.iter().any(knows_a_way)).map(|(have, _)| have));
+        let is_behind = |(hers, from_her): &(Vec<u8>, u64)| have_a_way.iter().any(|(its, from_it)| its != hers && from_it <= from_her && its.iter().zip(hers).all(|(its, hers)| its >= hers));
+        let win_first = nearest(&first);
+        let wins_first = win_first.is_empty() || !win_first.iter().all(is_behind);
+        have_a_way.extend(win_first.into_iter().chain(if means.lacks_no_item() { nearest(&on) } else { Vec::new() }));
+        let stay = toward.add(world, means, [on, if wins_first { first } else { Arc::default() }], alike.values().flatten().copied());
+        toward.lost += if wins_first { stay } else { 0 };
     }
     toward
 }
