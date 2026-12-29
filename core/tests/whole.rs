@@ -641,6 +641,7 @@ fn a_run_from_a_file_has_the_clocks_of_one_from_power_on() {
     begin(&from_file, &settings(), &game(), Some(&file)).unwrap();
     begin(&from_power_on, &settings(), &game(), None).unwrap();
     let tally = |run| Stored::read(run).unwrap().world.tally;
+    assert!((0..0x800).any(|byte| tally(&from_power_on).is_clock(byte)), "it counts frames");
     assert_eq!(tally(&from_file), tally(&from_power_on));
 }
 

@@ -247,7 +247,7 @@ fn main() -> Result<()> {
             let (beaten, frames) = { let world = run::go_on(&run, &made, &limits)?; (world.beaten, world.frames) };
             if let Some(save) = beaten {
                 println!("beaten by save {} at {:.2}M frames", save.0, frames as f64 / 1e6);
-                let video = run.with_extension("mp4");
+                let video = file::beside(&run, "mp4");
                 match file::Stored::read(&run).and_then(|stored| clip::film(stored, &made, save, f64::INFINITY, &video)) {
                     Ok(()) => println!("the film of it: {}", video.display()),
                     Err(error) => println!("no film of it, `explorer clip` makes one: {error:#}"),
