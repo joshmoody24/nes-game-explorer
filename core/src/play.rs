@@ -8,7 +8,7 @@ use serde::Deserialize;
 
 use crate::console::{Console, START, TURBO};
 use crate::dice::Dice;
-use crate::counts::{Held, Hoard, Kind};
+use crate::counts::{Held, Hoard};
 use crate::dreams::Pushed;
 use crate::fights;
 use crate::keep::Visit;
@@ -135,17 +135,16 @@ struct Finds {
 }
 
 impl Finds {
-    /// Keeps find unless one of the try's makes it unnecessary; whom it does goes. Of an unproven amount only who has the same: the archive says whom it wants of
-    /// the others. It is asked once, at the try's end: each question there has to wait for whoever writes.
+    /// Keeps find unless one of the try's replaces it; those that it replaces go. Whether the archive wants it is asked once, at the try's end: each question there has
+    /// to wait for whoever writes.
     fn keep(&mut self, hoard: &Hoard, place: Place, visit: &Visit, find: impl FnOnce() -> Find) -> bool {
         let mine = self.at.get(&place).map(|&at| &mut self.of[at].1);
-        let replaces = |one: &Visit, other: &Visit| hoard.of(Kind::Supply).all(|k| one.held[k] == other.held[k]) && one.replaces(other, hoard);
-        if mine.iter().flat_map(|finds| finds.iter()).any(|rival| replaces(&rival.visit(), visit)) {
+        if mine.iter().flat_map(|finds| finds.iter()).any(|rival| rival.visit().replaces(visit, hoard)) {
             return false;
         }
         match mine {
             Some(finds) => {
-                finds.retain(|old| !replaces(visit, &old.visit()));
+                finds.retain(|old| !visit.replaces(&old.visit(), hoard));
                 finds.push(find());
             }
             None => {

@@ -145,26 +145,6 @@ fn who_has_more_of_anything_that_counts_stays_beside_the_better() {
     assert_eq!(living[2..], [vec![2, 3], vec![2, 3], vec![3, 5], vec![6]], "more by a longer way is better, as much only by one no longer");
 }
 
-#[test]
-fn who_has_the_most_and_who_the_least_of_an_unproven_amount_in_a_room_stay_until_it_is_proven() {
-    let mut archive = Archive::new(100);
-    archive.rehoard(hoard(&[1, 1]), Vec::new());
-    let offers = [(0, [3, 1], true), (0, [8, 1], true), (0, [9, 1], true), (0, [4, 1], false), (1, [9, 1], true), (1, [2, 1], true), (1, [3, 1], false), (0, [5, 0], true)];
-    for (id, (place, held, stays)) in (1..).zip(offers) {
-        assert_eq!(archive.offer(Id(id), save(place, &held, 3, Id(0))), stays, "{held:?}");
-    }
-    let living = |archive: &Archive| archive.saves().map(|(id, _)| id.0).collect::<Vec<_>>();
-    assert_eq!(living(&archive), [1, 3, 6, 8], "2 went when 3 had more, 5 when 6 was as good");
-    archive.lose(&[Id(8)]);
-    assert!(archive.offer(Id(9), save(0, &[5, 0], 3, Id(0))), "an end is free once nobody has it");
-    let held = archive.saves().map(|(_, save)| save.visit.held.clone()).collect();
-    archive.rehoard(hoard(&[2, 1]), held);
-    assert_eq!(living(&archive), [1, 3, 6, 9], "one amount is proven, of the other nobody knows");
-    let held = archive.saves().map(|(_, save)| save.visit.held.clone()).collect();
-    archive.rehoard(hoard(&[2, 2]), held);
-    assert_eq!(living(&archive), [3, 6]);
-}
-
 proptest! {
     #[test]
     fn a_number_that_counts_no_more_leaves_its_saves_at_the_plain_place(kinds in sure_kinds(), offers in offers(), lefts in proptest::collection::vec(proptest::option::of(0..4u8), 80), budget in 2..40usize) {

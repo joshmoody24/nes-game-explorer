@@ -83,7 +83,7 @@ impl Hoard {
     }
 
     /// The positions of a kind's entries.
-    pub fn of(&self, kind: Kind) -> impl Iterator<Item = usize> + Clone + '_ {
+    pub fn of(&self, kind: Kind) -> impl Iterator<Item = usize> + '_ {
         self.0.iter().enumerate().filter(move |(_, entry)| entry.kind == kind).map(|(k, _)| k)
     }
 

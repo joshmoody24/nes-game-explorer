@@ -81,9 +81,6 @@ pub struct Archive {
     /// The first save to hold an item in a room
     #[serde(serialize_with = "in_order")]
     brought: FxHashMap<(u32, u8, u8, Point), Id>,
-    /// Who has the most (true) and who the least of a byte in a room, while nobody knows whether that amount matters, nor which way
-    #[serde(serialize_with = "in_order")]
-    ends: FxHashMap<(u32, bool, Point), Id>,
     /// Frames of the tries begun in each room
     #[serde(serialize_with = "in_order")]
     pub played: FxHashMap<Point, u64>,
@@ -91,7 +88,7 @@ pub struct Archive {
 
 impl Archive {
     pub fn new(budget: usize) -> Self {
-        Archive { hoard: Hoard::default(), budget, saves: BTreeMap::new(), spots: FxHashMap::default(), brought: FxHashMap::default(), ends: FxHashMap::default(), played: FxHashMap::default() }
+        Archive { hoard: Hoard::default(), budget, saves: BTreeMap::new(), spots: FxHashMap::default(), brought: FxHashMap::default(), played: FxHashMap::default() }
     }
 
     pub fn give_room(&mut self, budget: usize) -> Result<()> {
@@ -163,23 +160,7 @@ impl Archive {
 
     /// Whether offer would keep such a save.
     pub fn wants(&self, place: &Place, visit: &Visit) -> bool {
-        self.stays(None, place, visit)
-    }
-
-    /// Whether nobody else at her place makes her unnecessary, or she has an end.
-    fn stays(&self, id: Option<Id>, place: &Place, visit: &Visit) -> bool {
-        !self.at(place).any(|(other, its)| Some(other) != id && its.visit.replaces(visit, &self.hoard)) || self.ends_of(id, place, visit).next().is_some()
-    }
-
-    /// The ends of its room's amounts that such a save has, or takes when it comes (id: None).
-    fn ends_of<'a>(&'a self, id: Option<Id>, place: &Place, visit: &'a Visit) -> impl Iterator<Item = (u32, bool, Point)> + 'a {
-        let ends = self.hoard.of(Kind::Supply).flat_map(|k| [(k, self.hoard.0[k].byte, false), (k, self.hoard.0[k].byte, true)]);
-        let is_hers = move |&(k, byte, most): &(usize, u32, bool), room: Point| {
-            let Some((by, other)) = self.ends.get(&(byte, most, room)).and_then(|by| Some((by, self.saves.get(by)?))) else { return id.is_none() };
-            let (hers, its) = (visit.held[k], other.visit.held[k]);
-            Some(*by) == id || if most { hers > its } else { hers < its }
-        };
-        place.room().into_iter().flat_map(move |room| ends.clone().filter(move |end| is_hers(end, room)).map(move |(_, byte, most)| (byte, most, room)))
+        !self.at(place).any(|(_, other)| other.visit.replaces(visit, &self.hoard))
     }
 
     /// Keeps a save unless one at its place makes it unnecessary. save's tries and ground are the archive's to say.
@@ -196,19 +177,13 @@ impl Archive {
         true
     }
 
-    /// Whom she makes unnecessary goes, at her place or where only the end that is hers now kept them.
+    /// Whom she makes unnecessary goes.
     fn enter(&mut self, id: Id, save: Arc<Save>) {
-        let ends: Vec<_> = self.ends_of(None, &save.place, &save.visit).collect();
-        let doubtful: Vec<Id> = self.at(&save.place).map(|(other, _)| other).chain(ends.iter().filter_map(|end| self.ends.get(end).copied())).collect();
-        self.ends.extend(ends.into_iter().map(|end| (end, id)));
+        let unnecessary: Vec<Id> = self.at(&save.place).filter(|(_, other)| save.visit.replaces(&other.visit, &self.hoard)).map(|(other, _)| other).collect();
+        unnecessary.into_iter().for_each(|other| self.remove(other));
         let live = &mut self.spots.entry(save.place).or_insert_with(|| Spot { first: id, live: Vec::new() }).live;
         live.insert(live.partition_point(|&other| other < id), id);
         self.saves.insert(id, save);
-        for other in doubtful {
-            if self.find(other).is_some_and(|save| !self.stays(Some(other), &save.place, &save.visit)) {
-                self.remove(other);
-            }
-        }
     }
 
     /// Finds a save a place anew, if nobody there makes it unnecessary.
@@ -298,7 +273,6 @@ impl Archive {
     pub fn rehoard(&mut self, hoard: Hoard, held: Vec<Held>) {
         assert_eq!(held.len(), self.saves.len(), "told of every save");
         self.hoard = hoard;
-        self.ends.clear();
         self.spots.values_mut().for_each(|spot| spot.live.clear());
         for ((id, mut save), held) in std::mem::take(&mut self.saves).into_iter().zip(held) {
             let new = Arc::make_mut(&mut save);
