@@ -86,6 +86,13 @@ pub struct Archive {
     pub played: FxHashMap<Point, u64>,
 }
 
+/// Each with how many of them come before it.
+fn in_turn<T: Ord>(those: impl IntoIterator<Item = T>) -> impl Iterator<Item = (usize, T)> {
+    let mut those: Vec<T> = those.into_iter().collect();
+    those.sort_unstable();
+    those.into_iter().enumerate()
+}
+
 impl Archive {
     pub fn new(budget: usize) -> Self {
         Archive { hoard: Hoard::default(), budget, saves: BTreeMap::new(), spots: FxHashMap::default(), brought: FxHashMap::default(), played: FxHashMap::default() }
@@ -237,18 +244,19 @@ impl Archive {
         }
     }
 
-    /// Past the budget every place gives up its saves in turn, for nobody can tell which place is worth more: the last one of each stays longest. First go those whom
-    /// another in their room covers, and the oldest among equals. playing: a start whose finds are still to come.
+    /// Past the budget every room gives up its saves in turn, and every place in it, for nobody can tell which is worth more: the last one of each stays longest.
+    /// First go those whom another in their room covers, and the oldest among equals. playing: a start whose finds are still to come.
     pub fn trim(&mut self, playing: Id) {
         if self.saves.len() <= self.budget + self.budget / SLACK {
             return;
         }
         let uncovered = self.uncovered();
-        let mut ranked: Vec<_> = self.spots.values().flat_map(|spot| {
-            let mut there: Vec<(bool, Reverse<Id>)> = spot.live.iter().map(|id| (!uncovered.contains(id), Reverse(*id))).collect();
-            there.sort_unstable();
-            there.into_iter().enumerate().map(|(turn, (is_covered, id))| (id.0 != playing, is_covered, turn, id))
-        }).collect();
+        let is_covered = |id: &Id| !uncovered.contains(id);
+        let mut rooms: FxHashMap<Option<Point>, Vec<_>> = FxHashMap::default();
+        for (place, spot) in &self.spots {
+            rooms.entry(place.room()).or_default().extend(in_turn(spot.live.iter().map(|id| (is_covered(id), Reverse(*id)))));
+        }
+        let mut ranked: Vec<_> = rooms.into_values().flat_map(in_turn).map(|(turn, (_, (is_covered, id)))| (id.0 != playing, is_covered, turn, id)).collect();
         ranked.sort_unstable();
         ranked.into_iter().skip(self.budget).for_each(|(.., Reverse(id))| self.remove(id));
     }
