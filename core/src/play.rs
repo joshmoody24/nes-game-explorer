@@ -279,4 +279,15 @@ mod tests {
         };
         assert_eq!([&[1][..], &[1, 1], &[1, 2, 2], &[1, 2, 1], &[1, 2, 1, 3], &[1, 2, 3, 2]].map(before), [None, None, Some(1), Some(2), Some(1), Some(3)]);
     }
+
+    #[test]
+    fn even_odds_press_all_that_is_neither_tapped_nor_start() {
+        let settings = crate::game::settings(crate::player::Player::default(), true, 1).to_string();
+        let rules = serde_json::from_str::<crate::run::Settings>(&settings).unwrap().rules;
+        let mut pressed: Vec<u16> = rules.even_odds(&mut Dice::new(&[1]), 20_000).into_iter().map(|press| rules.presses[usize::from(press)]).collect();
+        pressed.sort_unstable();
+        pressed.dedup();
+        assert!(pressed.iter().all(|press| press & TURBO == 0 && *press != START));
+        assert_eq!(pressed.len() + 1, rules.presses.iter().filter(|&press| press & TURBO == 0).count());
+    }
 }
