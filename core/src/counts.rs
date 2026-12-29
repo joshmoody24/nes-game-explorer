@@ -236,7 +236,7 @@ impl Tally {
 
     /// Seen rising, never falling, and only while somebody plays.
     pub fn lasting(&self) -> Vec<usize> {
-        let lasts = |byte| self.reads(byte, |(gained, lost)| lost == 0 && self.stays(byte, (gained, lost)));
+        let lasts = |byte: usize| self.changes[byte].all() <= RARE * f64::from(self.steps) && self.reads(byte, |(gained, lost)| gained > 0 && lost == 0);
         (0..self.changes.len()).filter(|&byte| lasts(byte) && !self.clocks.contains(&(byte as u32))).collect()
     }
 
@@ -319,13 +319,11 @@ mod tests {
     }
 
     #[test]
-    fn what_was_seen_in_one_room_only_doesnt_last_yet() {
+    fn what_nobody_took_out_of_its_room_yet_lasts() {
         let mut tally = Tally::new(vec![0], &[]);
         (0..10_000).for_each(|_| tally.count(&[0], &[0], Some([0, 0])));
         tally.count(&[0], &[1], Some([0, 0]));
-        assert!(tally.lasting().is_empty());
-        tally.count(&[1], &[1], Some([1, 0]));
-        assert_eq!(tally.lasting(), [0]);
+        assert_eq!(tally.lasting(), [0], "else its holders have nothing over the others there, and none gets out");
     }
 
     #[test]
