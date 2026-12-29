@@ -799,6 +799,16 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "known since Dec 29: vain tries of who has as much and no kill count against her, but not against who has less, for these two don't compare"]
+    fn who_holds_more_is_never_dearer() {
+        let [weak, strong] = [0, 1].map(|much| ([0, 0, much, 0, 0, 0], 1));
+        let a_step_of_the_weak = (0, vec![], [1, 1], 0, false);
+        let in_vain = (1, vec![], [0, 0], 0, false);
+        let prices = prices_alone(&Small { second: 1, saves: vec![weak, strong], tries: vec![a_step_of_the_weak, in_vain.clone(), in_vain], took: 1, is_proven: false }.world());
+        assert!(prices[1] <= prices[0], "{prices:?}");
+    }
+
+    #[test]
     fn who_cannot_last_first_fetches_what_gives_out_first() {
         let mut world = world_with_a_fight(&[([0, 0, 4], STATUES, 0, 0), ([0, 0, 2], STATUES, 0, 8), ([0, 0, 40], HER_ROOM, 0, 0), ([0, 0, 4], START, 0, 8)]);
         world.roads.came(1, &nothing(), To::Room(0));
