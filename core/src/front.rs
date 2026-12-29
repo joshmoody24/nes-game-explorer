@@ -9,7 +9,7 @@ use crate::dice::Dice;
 use crate::goals::Goer;
 use crate::lines::Id;
 use crate::place::{Place, Point};
-use crate::roads::Price;
+use crate::roads::{Left, Price};
 
 #[derive(Default)]
 pub struct Front {
@@ -17,7 +17,8 @@ pub struct Front {
     price: u64,
     /// Where that is
     room: Option<Point>,
-    spots: BTreeMap<Place, Spot>,
+    /// By what is left of the way after the first step too: of two in one room, who lacks less of what they go to win is nearer
+    spots: BTreeMap<(Place, Left), Spot>,
 }
 
 struct Spot {
@@ -38,23 +39,23 @@ impl Front {
         front
     }
 
-    /// All of the nearest one's room come along.
+    /// All of the nearest one's room who have as much left to do come along: so whoever has just won some goes on winning, and leaves the others behind.
     pub fn add(&mut self, goer: Goer) {
-        let is_mate = |place: &Place| place.room() == goer.place.room();
+        let is_mate = |(place, left): &(Place, Left)| place.room() == goer.place.room() && *left == goer.price.left();
         let price = goer.price.tries();
         if self.is_empty() || price < self.price {
-            self.spots.retain(|place, _| is_mate(place));
+            self.spots.retain(|spot, _| is_mate(spot));
         } else if price > self.price && !self.spots.keys().any(is_mate) {
             return;
         }
-        let spot = self.spots.entry(goer.place).or_insert(Spot { price: goer.price, picked: 0, goers: Vec::new() });
+        let spot = self.spots.entry((goer.place, goer.price.left())).or_insert(Spot { price: goer.price, picked: 0, goers: Vec::new() });
         (spot.price, spot.picked) = (goer.price, 0);
         spot.goers.push(goer);
         self.reckon();
     }
 
     fn reckon(&mut self) {
-        (self.price, self.room) = self.spots.iter().map(|(place, spot)| (spot.price.tries(), place.room())).min().unwrap_or_default();
+        (self.price, self.room) = self.spots.iter().map(|((place, _), spot)| (spot.price.tries(), place.room())).min().unwrap_or_default();
     }
 
     /// Twice as dear a spot, half as often; and whoever is on it shares its turns: many saves on one are no more likely to come through. None: all are gone.
@@ -62,14 +63,14 @@ impl Front {
         let tries = |goer: &Goer| archive.find(goer.id).map(|save| save.tries);
         while !self.is_empty() {
             let turns: Vec<u64> = cumulative(self.spots.values().map(|spot| turns_at(spot.price.after(spot.picked))).collect()).collect();
-            let (&place, Spot { picked, goers, .. }) = self.spots.iter_mut().nth(dice.drawn(&turns))?;
+            let (&nearest, Spot { picked, goers, .. }) = self.spots.iter_mut().nth(dice.drawn(&turns))?;
             goers.retain(|goer| tries(goer).is_some());
             let turns: Vec<u64> = cumulative(goers.iter().filter_map(tries).map(rarely_tried).collect()).collect();
             if !goers.is_empty() {
                 *picked += 1;
                 return Some(goers[dice.drawn(&turns)]);
             }
-            self.spots.remove(&place);
+            self.spots.remove(&nearest);
             self.reckon();
         }
         None
@@ -189,6 +190,7 @@ mod tests {
         assert!((400..650).contains(&first), "{first}: a hundred times cheaper, but for the first draws alone");
         assert_eq!(front.price(), 1, "whoever goes from elsewhere has no more turns for it");
         front.add(Goer::of(Id(1), &save(1), 700.into()));
-        assert_eq!(front.spots[&spot(0, 1)].price.after(front.spots[&spot(0, 1)].picked), 700, "a new save's price has all tries in it that ended");
+        let new = front.spots.values().next().unwrap();
+        assert_eq!(new.price.after(new.picked), 700, "a new save's price has all tries in it that ended");
     }
 }

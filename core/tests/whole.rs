@@ -688,9 +688,9 @@ fn a_try_tells_every_room_it_came_to_and_all_it_won() {
         other_rooms += segment.came.len() - 1;
         let had = listed.hoard.held(&console.whole_memory(&from.state));
         let kept = segment.finds.iter().filter(|(place, _)| place.room().is_some()).flat_map(|(_, finds)| finds);
-        assert!(kept.flat_map(|find| find.held.iter().zip(&had).zip(&segment.won)).all(|((now, had), won)| now <= had || won & now & !had != 0));
-        assert!(segment.won.iter().zip(&had).all(|(won, had)| won & had == 0), "what she had she didn't win");
-        wins += usize::from(segment.won.iter().any(|&bits| bits != 0));
+        assert!(kept.flat_map(|find| find.held.iter().zip(&had).zip(&segment.most)).all(|((now, had), most)| now <= had || most & now & !had != 0 || most > now));
+        assert!(segment.most.iter().zip(&had).all(|(most, had)| most >= had), "what she had she held");
+        wins += usize::from(segment.most != had);
     }
     assert!(other_rooms > 9 && came_from_another > 9 && wins > 9, "{other_rooms} {came_from_another} {wins}");
     assert!(format!("{:?}", world.roads).replace("returned: {}", "").contains("returned: {"), "tries are noted by where their starts had come from");

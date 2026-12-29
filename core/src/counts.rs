@@ -57,6 +57,11 @@ pub fn level(amount: u8) -> u8 {
     (u8::BITS - amount.leading_zeros()) as u8
 }
 
+/// The least of that level
+pub fn least(level: u8) -> u8 {
+    level.checked_sub(1).map_or(0, |doublings| 1 << doublings)
+}
+
 impl Hoard {
     pub fn held(&self, memory: &[u8]) -> Held {
         self.0.iter().map(|entry| entry.read(memory)).collect()

@@ -117,8 +117,8 @@ pub struct Segment {
     pub frames: u64,
     /// world.rs's Tried::came
     pub came: Vec<Point>,
-    /// world.rs's Tried::won
-    pub won: Held,
+    /// world.rs's Tried::most
+    pub most: Held,
     pub presses: Vec<u8>,
 }
 
@@ -177,7 +177,7 @@ pub fn explore(console: &mut Console, rules: &Rules, experience: &mut Experience
     dice.shuffle(&mut pushed);
     let mut came: Vec<Point> = start.place.room().into_iter().collect();
     let mut rooms = Rooms { now: start.place.room(), before: start.before };
-    let (at_start, mut won) = (held.clone(), vec![0; held.len()]);
+    let mut most = held.clone();
     let mut refills = Refills { trusted: held.clone(), probe_frames: 0 };
     let mut presses = rules.of_a_try(dice);
     let steps = presses.len();
@@ -218,7 +218,7 @@ pub fn explore(console: &mut Console, rules: &Rules, experience: &mut Experience
         if camera.sure() && !judged.as_ref().is_some_and(|(where_, what)| *where_ == place && *what == held) && refills.hold(console, patience, &state, &held, hoard)? {
             judged = Some((place, held.clone()));
             if place.room().is_some() {
-                won.iter_mut().zip(held.iter().zip(&at_start)).filter(|(_, (now, before))| now > before).for_each(|(won, (now, before))| *won |= now & !before);
+                hoard.0.iter().zip(&held).zip(&mut most).for_each(|((entry, now), most)| *most = if entry.is_amount() { *now.max(most) } else { *most | now });
             }
             let visit = Visit { held: held.clone(), length };
             finds.keep(place, &visit, || Find { held: held.clone(), length: visit.length, position: camera.position, before: rooms.before, look: sprite_look(memory), state: state.clone() });
@@ -243,7 +243,7 @@ pub fn explore(console: &mut Console, rules: &Rules, experience: &mut Experience
         finds: finds.of,
         frames: steps as u64 * u64::from(FRAMES_PER_STEP) + refills.probe_frames + probe_frames + frames,
         came,
-        won,
+        most,
         presses,
     })
 }
