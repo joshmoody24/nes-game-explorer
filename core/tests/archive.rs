@@ -3,7 +3,7 @@ use explorer_core::archive::{Archive, Save};
 use explorer_core::choice::{weights, Choice};
 use explorer_core::counts::{Entry, Hoard, Kind};
 use explorer_core::dice::Dice;
-use explorer_core::dreams::{Boss, Move};
+use explorer_core::dreams::Move;
 use explorer_core::keep::Visit;
 use explorer_core::lines::Id;
 use explorer_core::packed::Packed;
@@ -38,7 +38,7 @@ fn filled(kinds: &[usize], offers: &[Offer], budget: usize) -> Archive {
         if *tried {
             archive.tried(id, Some([0, 0]), 100);
         }
-        archive.trim(&[], id);
+        archive.trim(id);
     }
     archive
 }
@@ -127,10 +127,10 @@ fn a_start_whose_finds_are_still_to_come_isnt_given_up_and_its_room_counts_after
     archive.rehoard(hoard(&[]), Vec::new());
     (1..=3).for_each(|k| assert!(archive.offer(Id(k), save(k as i64, &[], 3, Id(0)))));
     (0..9).for_each(|_| archive.tried(Id(2), Some([0, 0]), 10));
-    archive.trim(&[], Id(2));
+    archive.trim(Id(2));
     assert!(archive.get(Id(2)).is_some());
     assert!(archive.offer(Id(4), save(4, &[], 3, Id(2))));
-    archive.trim(&[], Id(0));
+    archive.trim(Id(0));
     assert!(archive.get(Id(2)).is_none());
     archive.tried(Id(2), Some([0, 0]), 10);
     assert_eq!(archive.played[&[0, 0]], 100);
@@ -162,7 +162,7 @@ proptest! {
             let Place::Scroll { room, cell, .. } = save.place else { unreachable!() };
             save.place = Place::Scroll { room, cell, health: health.map(|left| (Move::down(7), left)) };
             archive.offer(Id(k as u64 + 1), save);
-            archive.trim(&[Boss { room, health: Move::down(7), death: Vec::new(), signs: Vec::new() }], Id(0));
+            archive.trim(Id(0));
         }
         let had: Vec<Save> = archive.saves().map(|(_, save)| save.clone()).collect();
         prop_assert!(archive.split_by_bosses() > 0 || had.iter().all(|save| save.place == save.place.without_health()));

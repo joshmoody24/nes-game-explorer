@@ -8,8 +8,8 @@ use anyhow::{ensure, Result};
 use rustc_hash::{FxHashMap, FxHashSet};
 use serde::{Deserialize, Serialize};
 
-use crate::counts::{Entry, Held, Hoard, Kind};
-use crate::dreams::{furthest, outdated, Boss, Level};
+use crate::counts::{Held, Hoard, Kind};
+use crate::dreams::{outdated, Boss};
 use crate::keep::{contest, Visit};
 use crate::lines::Id;
 use crate::packed::{in_order, Packed};
@@ -17,7 +17,6 @@ use crate::place::{Place, Point};
 use crate::play::Find;
 
 const SLACK: usize = 16; // the archive may pass its budget by a 16th, so that many new saves pay for a sort of all
-const SPARED: usize = 16; // a 16th of the budget is for the saves furthest along with a boss
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Save {
@@ -60,13 +59,6 @@ impl Save {
     pub fn new(parent: Id, place: Place, find: Find<Packed>) -> Self {
         let Find { held, length, position, before, look, state } = find;
         Save { place, visit: Visit { held, length }, parent, position, look, at: 0, tries: 0, found: 0, ground: Id(0), before, came_in: None, state }
-    }
-
-    fn boss(&self) -> Option<Level> {
-        match self.place {
-            Place::Scroll { health, .. } => health,
-            Place::Beaten | Place::Lost => None,
-        }
     }
 }
 
@@ -288,7 +280,7 @@ impl Archive {
     }
 
     /// Gives up the least productive saves past the budget, the oldest first among equals. playing: a start whose finds are still to come.
-    pub fn trim(&mut self, bosses: &[Boss], playing: Id) {
+    pub fn trim(&mut self, playing: Id) {
         self.trim_sleepers();
         if self.saves.len() <= self.budget + self.budget / SLACK {
             return;
@@ -297,10 +289,7 @@ impl Archive {
         let mut worths: Vec<(f64, Id, &Save)> = self.saves.iter().map(|(&id, save)| (worth(save), id, &**save)).collect();
         worths.sort_unstable_by(|a, b| (b.0, b.1).partial_cmp(&(a.0, a.1)).expect("counts are numbers"));
         let ranked: Vec<(Id, &Save)> = worths.into_iter().map(|(_, id, save)| (id, save)).collect();
-        let mut spared = self.furthest(&ranked, bosses);
-        spared.insert(playing);
-        let room = self.budget.saturating_sub(spared.len());
-        let given_up: Vec<Id> = ranked.into_iter().map(|(id, _)| id).filter(|id| !spared.contains(id)).skip(room).collect();
+        let given_up: Vec<Id> = ranked.into_iter().map(|(id, _)| id).filter(|&id| id != playing).skip(self.budget.saturating_sub(1)).collect();
         given_up.into_iter().for_each(|id| self.prune(id));
     }
 
@@ -334,17 +323,6 @@ impl Archive {
         ranked.sort_by_key(|id| (best.contains(id), *id));
         ranked.truncate(count);
         ranked
-    }
-
-    fn furthest(&self, ranked: &[(Id, &Save)], bosses: &[Boss]) -> FxHashSet<Id> {
-        let with_room = |(k, (_, save)): (usize, &(Id, &Save))| save.place.room().map(|room| (k, room, save.boss()));
-        let saves: Vec<_> = ranked.iter().enumerate().filter_map(with_room).collect();
-        let won = |boss: &Boss| {
-            let is_left = |entry: &Entry| boss.signs.iter().any(|&(byte, _, now)| byte == entry.byte as usize && entry.mask & now != 0);
-            let left: Vec<usize> = self.hoard.of(Kind::Item).filter(|&k| is_left(&self.hoard.0[k])).collect();
-            move |k: usize| left.iter().any(|&entry| ranked[k].1.visit.held[entry] > 0)
-        };
-        furthest(bosses, &saves, won, self.budget / SPARED).into_iter().map(|k| ranked[k].0).collect()
     }
 
     fn prune(&mut self, id: Id) {
@@ -434,6 +412,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
+    use crate::counts::Entry;
 
     const KINDS: [Kind; 5] = [Kind::Item, Kind::Item, Kind::Item, Kind::Supply, Kind::Proven];
 
@@ -484,28 +463,11 @@ mod tests {
         (1..).zip([at(1, [1, 0, 0, 0, 0]), at(2, [0, 0, 0, 0, 1])]).for_each(|(id, save)| { archive.offer(Id(id), save); });
         let sleepers = [at(3, [0, 0, 0, 0, 5]), at(1, [0, 0, 0, 0, 1]), at(12, [0, 0, 0, 0, 1]), at(2, [0, 0, 0, 0, 3])];
         (3..).zip(sleepers).for_each(|(id, save)| { archive.spots.entry(save.place).or_insert_with(|| Spot::found_by(Id(id))).asleep.push(Id(id)); archive.sleepers.insert(Id(id), save.into()); });
-        archive.trim(&[], Id(0));
+        archive.trim(Id(0));
         assert_eq!(archive.with_sleepers().map(|(id, _)| id.0).collect::<Vec<_>>(), [1, 2, 3, 5], "4 and 6 hold no more than 3");
         assert!(archive.spots.values().flat_map(|spot| &spot.asleep).all(|id| archive.sleepers.contains_key(id)));
-        archive.trim(&[], Id(0));
+        archive.trim(Id(0));
         assert_eq!(archive.sleepers.len(), 2, "within the budget all stay");
-    }
-
-    #[test]
-    fn past_the_budget_the_first_who_won_what_a_boss_leaves_stays_however_worn() {
-        let mut archive = Archive::new(2 * SPARED);
-        archive.rehoard(hoard(0), Vec::new());
-        let boss = Boss { room: [0, 0], health: crate::dreams::Move::down(7), death: vec![(0, 0, 1), (1, 1, 0), (1, 2, 2)], signs: vec![(0, 0, 1), (1, 1, 0)] };
-        let worn = [(50, [1, 0, 0, 0, 0]), (60, [1, 0, 0, 0, 0]), (40, [0, 1, 0, 0, 0])];
-        let fresh = std::iter::repeat_n((0, [0; 5]), 3 * SPARED);
-        for (cell, (tries, held)) in (0..).zip(worn.into_iter().chain(fresh)) {
-            let id = Id(cell as u64 + 1);
-            archive.offer(id, at(cell, held));
-            (0..tries).for_each(|_| archive.tried(id, None, 0));
-        }
-        archive.trim(&[boss], Id(0));
-        let left: Vec<u64> = archive.saves().map(|(id, _)| id.0).filter(|&id| id <= 3).collect();
-        assert_eq!((left, archive.len()), (vec![1], 2 * SPARED - 1), "one is spared for a boss of a 16th of 32; the one in play has a place kept");
     }
 
     #[test]
@@ -518,7 +480,7 @@ mod tests {
             let save = Arc::make_mut(archive.saves.get_mut(&Id(id)).unwrap());
             (save.tries, save.found) = (tries, found);
         }
-        archive.trim(&[], Id(0));
+        archive.trim(Id(0));
         assert!(archive.saves().count() > 15 && archive.saves().all(|(id, _)| id.0 > 20));
     }
 
@@ -556,7 +518,7 @@ mod tests {
                 let step = |archive: &mut Archive| {
                     let kept = archive.offer(Id(k as u64 + 1), save.clone());
                     archive.tried(Id(k as u64 / 3 + 1), Some([0, 0]), 100);
-                    archive.trim(&[], Id(0));
+                    archive.trim(Id(0));
                     match then {
                         0 => archive.forget_bosses(&[]),
                         1 => {

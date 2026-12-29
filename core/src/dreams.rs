@@ -7,7 +7,7 @@
 #![forbid(unsafe_code)]
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
-use std::hash::{BuildHasher, Hash};
+use std::hash::BuildHasher;
 use std::rc::Rc;
 
 use rustc_hash::{FxBuildHasher, FxHashMap, FxHashSet};
@@ -641,27 +641,6 @@ pub fn outdated(bosses: &[Boss], room: Point, level: Option<Level>) -> bool {
     level.is_some_and(|(byte, _)| !bosses.iter().any(|boss| (boss.room, boss.health) == (room, byte)))
 }
 
-/// The saves furthest along with each of bosses, most in all: half of each one's share to those that won what he leaves, half to those nearest his end,
-/// as many for each distance from the least up. For games keep a health in a slot: the least may be another monster's, or his before he is
-/// there. saves: the most productive first, with where they are kept.
-pub fn furthest<Id: Copy + Eq + Hash, Won: Fn(Id) -> bool>(bosses: &[Boss], saves: &[(Id, Point, Option<Level>)], won: impl Fn(&Boss) -> Won, most: usize) -> FxHashSet<Id> {
-    let share = most / (2 * bosses.len()).max(1);
-    let of = |boss: &Boss| {
-        let mut against: BTreeMap<u8, Vec<Id>> = BTreeMap::new();
-        for &(save, room, level) in saves {
-            if let Some((_, left)) = level.filter(|&(byte, _)| (room, byte) == (boss.room, boss.health)) {
-                against.entry(left).or_default().push(save);
-            }
-        }
-        let turns = against.values().map(Vec::len).max().unwrap_or(0);
-        let in_turn = (0..turns).flat_map(|turn| against.values().filter_map(move |saves| saves.get(turn).copied()));
-        let has_won = won(boss);
-        let winners = saves.iter().map(|&(save, ..)| save).filter(|&save| has_won(save));
-        winners.take(share).chain(in_turn.take(share)).collect::<Vec<_>>()
-    };
-    bosses.iter().flat_map(of).collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -784,19 +763,6 @@ mod tests {
         assert!(outdated(&named, FAR, Some((HEALTH, 1))) && outdated(&[], HERE, Some((HEALTH, 1))));
     }
 
-    /// Beside Kraid's health stood hundreds of saves with 0, he not in the slot yet or another monster.
-    #[test]
-    fn a_slot_shared_with_another_monster_doesnt_push_out_who_fights_him() {
-        let boss = bosses(&[dream(HERE, HEALTH, KRAID)]);
-        let healths = [vec![0; 20], vec![96; 5], vec![7, 7, 3, 50]].concat();
-        let saves: Vec<_> = (0..).zip(&healths).map(|(save, &left)| (save, HERE, Some((HEALTH, left)))).collect();
-        let spared = |most, winner| furthest(&boss, &saves, |_| move |save: u64| Some(save) == winner, most).into_iter().collect::<BTreeSet<_>>();
-        assert_eq!(spared(6, None), BTreeSet::from([0, 27, 25]));
-        assert_eq!(spared(14, None), BTreeSet::from([0, 27, 25, 28, 20, 1, 26]));
-        assert_eq!(spared(6, Some(24)), BTreeSet::from([0, 27, 25, 24]));
-        assert!(furthest(&[], &saves, |_| |_| true, 6).is_empty());
-    }
-
     #[test]
     fn the_room_least_dreamt_in_is_next_and_of_those_the_longest_played() {
         let dreamt = |room, frames| Dream { room, frames, ..Dream::default() };
@@ -804,16 +770,6 @@ mod tests {
         let order = |before: &[Dream]| least_dreamt(vec![HERE, FAR, BESIDE], before, &played);
         assert_eq!(order(&[]), [HERE, BESIDE, FAR]);
         assert_eq!(order(&[dreamt(HERE, 5), dreamt(BESIDE, 3), dreamt(BESIDE, 3)]), [FAR, HERE, BESIDE]);
-    }
-
-    #[test]
-    fn a_number_that_rises_is_further_along_the_higher_it_is() {
-        let hits = Move { byte: 7, rises: true };
-        let named = bosses(&[dream(HERE, hits, KRAID)]);
-        let at = |value| level(&named, HERE, &[0, 0, 0, 0, 0, 0, 0, value, 0, 0]);
-        let saves: Vec<_> = (0..=9).map(|value| (value, HERE, at(value))).collect();
-        assert_eq!(furthest(&named, &saves, |_| |_| false, 6), FxHashSet::from_iter([9, 8, 7]));
-        assert_eq!(at(255), Some((hits, 0)));
     }
 
     #[test]

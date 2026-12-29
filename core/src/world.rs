@@ -168,7 +168,7 @@ impl World {
             self.roads.ended(stand, &held, &others.iter().map(|&room| To::Room(room)).chain(won).collect::<Vec<_>>());
         }
         self.archive.tried(tried.start, tried.came.first().copied(), tried.frames);
-        self.archive.trim(&self.bosses, tried.start);
+        self.archive.trim(tried.start);
     }
 
     /// Another list of what is worth holding, and how much of it each save has that the archive compares (Archive::compared); None: the list is the old one.
