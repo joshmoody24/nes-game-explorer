@@ -383,10 +383,6 @@ fn learn(pool: &Pool, rules: &Arc<Rules>, run: &Arc<RwLock<Run>>, dice: &mut Dic
             evidence.add(byte, &answers, *made);
         }
         let hoard = run.world.worth_holding(&evidence);
-        let gone = goals::needed_and_gone(&run.world, &hoard);
-        if !gone.is_empty() {
-            println!("needed and gone: {}, at {:.2}M frames", gone.join(" "), run.world.frames as f64 / 1e6);
-        }
         (hoard, evidence, archive.hoard.clone())
     };
     let anew = (hoard != old).then(|| held_anew(pool, rules, run, &old, &hoard).map(|held| (hoard, held))).transpose()?;

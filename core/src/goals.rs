@@ -56,11 +56,9 @@ impl Dreamt {
         surely(self.took.len()) >= 1.0
     }
 
-    /// Without those that took what counts no more: dreams are lent what counts at the time, and what doesn't today nobody can hold or win. And without a kill's
-    /// bits that the hoard doesn't tell of: they were never lent, only won on the way, and nobody can be seen to hold them.
-    fn of_today(&self, today: &BTreeSet<Win>, hoard: &Hoard) -> Dreamt {
-        let took = self.took.iter().filter(|took| took.iter().all(|thing| counts(today, (thing.byte, thing.bits))));
-        Dreamt { took: took.map(|took| took.iter().filter(|thing| tells(hoard, thing)).copied().collect()).collect(), from: self.from.clone() }
+    /// Without what the hoard doesn't tell of, as a kill's bits that were only won on the way, or what no longer counts: nobody can be seen to hold it.
+    fn of_today(&self, hoard: &Hoard) -> Dreamt {
+        Dreamt { took: self.took.iter().map(|took| took.iter().filter(|thing| tells(hoard, thing)).copied().collect()).collect(), from: self.from.clone() }
     }
 
     /// Who lacks what only some took goes on as she is.
@@ -103,11 +101,8 @@ fn ends_of(dreams: &[Dream]) -> Ends {
     ends
 }
 
-/// Of today's dreams alone.
 fn ends(world: &World) -> impl Iterator<Item = (Point, Dreamt)> + '_ {
-    let hoard = &world.archive.hoard;
-    let today = what_counts(world, hoard);
-    ends_of(&world.dreams).into_iter().map(move |(room, dreamt)| (room, dreamt.of_today(&today, hoard)))
+    ends_of(&world.dreams).into_iter().map(|(room, dreamt)| (room, dreamt.of_today(&world.archive.hoard)))
 }
 
 /// All that some of them took
@@ -143,28 +138,11 @@ fn tells(hoard: &Hoard, thing: &Thing) -> bool {
     hoard.0.iter().filter(|entry| entry.byte as usize == thing.byte).fold(0, |bits, entry| bits | entry.mask) & thing.bits == thing.bits
 }
 
-/// The bits that a boss's death sets, but for this hoard's proven supplies.
-fn kills(world: &World, hoard: &Hoard) -> BTreeSet<Win> {
+/// The bits that a boss's death sets, but for proven supplies.
+fn kills(world: &World) -> BTreeSet<Win> {
+    let hoard = &world.archive.hoard;
     let supplies: Vec<usize> = hoard.of(Kind::Proven).map(|k| hoard.0[k].byte as usize).collect();
     world.bosses.iter().flat_map(|boss| &boss.death).flat_map(lend::things).map(|thing| (thing.byte, thing.bits)).filter(|(byte, _)| !supplies.contains(byte)).collect()
-}
-
-/// Of what some dream took to a room nobody had stood in, what counts by today's hoard and no more by the next. A supply that is only in doubt again isn't gone: some waver.
-pub fn needed_and_gone(world: &World, next: &Hoard) -> Vec<String> {
-    let hoards = [&world.archive.hoard, next];
-    let [today, tomorrow] = hoards.map(|hoard| what_counts(world, hoard));
-    let is_in_doubt = |(byte, bits): Win| hoards.map(|hoard| hoard.position(byte as u32, bits).map(|k| hoard.0[k].kind)) == [Some(Kind::Proven), Some(Kind::Supply)];
-    world.roads.things.iter().filter(|&&win| counts(&today, win) && !counts(&tomorrow, win) && !is_in_doubt(win)).map(|(byte, bits)| format!("{byte}&{bits}")).collect()
-}
-
-fn counts(what_counts: &BTreeSet<Win>, (byte, bits): Win) -> bool {
-    what_counts.range((byte, 0)..=(byte, 255)).any(|(_, all)| all & bits == bits)
-}
-
-/// The kills, and this hoard's items and proven supplies.
-fn what_counts(world: &World, hoard: &Hoard) -> BTreeSet<Win> {
-    let entries = hoard.items().chain(hoard.of(Kind::Proven).map(|k| hoard.0[k]));
-    entries.map(|entry| (entry.byte as usize, entry.mask)).chain(kills(world, hoard)).collect()
 }
 
 /// How much is held of each of these things, whatever its byte is taken for, an amount by its level. Of a byte that the hoard doesn't tell of, nothing is said.
@@ -196,7 +174,7 @@ pub fn to_lend(world: &World) -> Vec<Thing> {
         most.iter_mut().zip(&mut some).zip(&save.visit.held).for_each(|((most, some), &held)| (*most, *some) = ((*most).max(held), *some | held));
     }
     let items = hoard.items().filter(|entry| entry.mask.count_ones() == 1).map(|entry| (entry.byte as usize, entry.mask));
-    let bits = items.chain(kills(world, hoard)).filter(|&(byte, bits)| value(hoard, &some, byte) & bits != 0).map(|(byte, bits)| Thing { byte, bits, least: bits });
+    let bits = items.chain(kills(world)).filter(|&(byte, bits)| value(hoard, &some, byte) & bits != 0).map(|(byte, bits)| Thing { byte, bits, least: bits });
     let amounts = hoard.of(Kind::Proven).filter(|&k| most[k] > 1).map(|k| Thing { byte: hoard.0[k].byte as usize, bits: 255, least: most[k] });
     bits.chain(amounts).collect::<BTreeSet<_>>().into_iter().collect()
 }
@@ -698,27 +676,6 @@ mod tests {
 
     /// As a byte that seemed a supply for a while.
     #[test]
-    fn an_end_that_takes_what_counts_no_more_is_asked_anew_until_dreams_come_without_it() {
-        let mut world = world(&[[1, 0, 1]]);
-        world.archive.played = FxHashMap::from_iter([(START, 5)]);
-        world.dreams.push(Dream { room: START, frames: 9, ..Dream::default() });
-        let amount = Thing { byte: 2, bits: 255, least: 1 };
-        dream(&mut world, &[amount], 10);
-        let ends_and_next_asked = |world: &World| (going(world, &|_| 1).len(), to_ask(world, &[START, STATUES], 1)[0]);
-        assert_eq!(ends_and_next_asked(&world).0, 1);
-        let hoard = world.archive.hoard.clone();
-        let without = Hoard(hoard.0.iter().map(|entry| Entry { kind: if entry.byte == 2 { Kind::Supply } else { entry.kind }, ..*entry }).collect());
-        world.archive.rehoard(without, vec![vec![1, 0, 0, 1]]);
-        assert_eq!(ends_and_next_asked(&world), (0, STATUES));
-        let mut again = world.clone();
-        again.archive.rehoard(hoard, vec![vec![1, 0, 0, 1]]);
-        assert_eq!(ends_and_next_asked(&again).0, 1, "it counts again");
-        dream(&mut world, &[HIS], 3);
-        assert_eq!(sure_ends(&world).map(|(_, dreamt)| dreamt.takes()).collect::<Vec<_>>(), [[HIS]]);
-        assert!(tell_apart(&world, &all_took(&[HIS])).contains(&(HIS.byte, HIS.bits)));
-    }
-
-    #[test]
     fn what_was_won_on_the_way_and_nobody_can_be_seen_to_hold_isnt_asked_for() {
         let mut world = world(&[[1, 0, 1]]);
         let (amount, unseen) = (Thing { byte: 2, bits: 255, least: 1 }, Thing { byte: 5, bits: 4, least: 4 });
@@ -735,28 +692,13 @@ mod tests {
     }
 
     #[test]
-    fn what_a_dream_took_is_told_of_when_it_counts_no_more() {
+    fn an_end_stays_whatever_becomes_of_what_its_dreams_took_and_takes_what_the_hoard_tells_of() {
         let mut world = world(&[]);
-        let boss = std::mem::take(&mut world.bosses).remove(0);
-        world.archive.rehoard(Hoard([(1, 2, Kind::Item), (1, 4, Kind::Item), (2, 255, Kind::Proven)].map(|(byte, mask, kind)| Entry { byte, mask, kind }).to_vec()), Vec::new());
-        world.roads.things = BTreeSet::from([(1, 2), (2, 255), (3, 1)]);
-        let gone = |next: &[(u32, u8, Kind)]| needed_and_gone(&world, &Hoard(next.iter().map(|&(byte, mask, kind)| Entry { byte, mask, kind }).collect()));
-        assert_eq!(gone(&[]), ["1&2", "2&255"], "nobody took 1&4, and 3&1 didn't count before");
-        assert_eq!(gone(&[(1, 2, Kind::Supply), (2, 255, Kind::Supply)]), ["1&2"], "a supply in doubt is still on the list");
-        assert!(gone(&[(1, 255, Kind::Item), (2, 255, Kind::Proven)]).is_empty(), "the byte is one whole number now");
-        world.archive.rehoard(Hoard(vec![Entry { byte: 0, mask: 255, kind: Kind::Proven }]), Vec::new());
-        (world.bosses, world.roads.things) = (vec![boss], BTreeSet::from([(0, 1)]));
-        assert!(needed_and_gone(&world, &Hoard(Vec::new())).is_empty(), "his mark counts, now that it's no supply");
-    }
-
-    #[test]
-    fn a_bit_counts_as_part_of_its_byte_too() {
-        let mut world = world(&[]);
-        world.bosses.clear();
-        dream(&mut world, &[Thing { byte: 1, bits: 2, least: 2 }], 3);
-        for (mask, kind, ends) in [(255, Kind::Item, 1), (2, Kind::Item, 1), (4, Kind::Item, 0), (2, Kind::Supply, 0)] {
+        let his = Thing { byte: 1, bits: 2, least: 2 };
+        dream(&mut world, &[his], 3);
+        for (mask, kind, takes) in [(255, Kind::Item, vec![his]), (2, Kind::Item, vec![his]), (4, Kind::Item, vec![]), (2, Kind::Supply, vec![his])] {
             world.archive.rehoard(Hoard(vec![Entry { byte: 1, mask, kind }]), Vec::new());
-            assert_eq!(sure_ends(&world).count(), ends, "{mask} {kind:?}");
+            assert_eq!(sure_ends(&world).map(|(_, dreamt)| dreamt.takes()).collect::<Vec<_>>(), [takes], "{mask} {kind:?}");
         }
     }
 
