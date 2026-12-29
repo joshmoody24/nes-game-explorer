@@ -74,7 +74,7 @@ impl Toward {
     /// goes on; whether she would win something first too is known when who goes is found anew.
     pub fn join(&mut self, world: &World, id: Id) {
         let Some(save) = world.archive.find(id) else { return };
-        let Some((room, _)) = world.where_in(&save.place) else { return };
+        let Some(room) = world.room_of(&save.place) else { return };
         let means = Means::of(&self.asks, &world.archive.hoard, room, &save.visit.held);
         if self.goes_on(&means, save) && self.teams.get(&means).is_none_or(|team| team.ways[0].is_empty()) {
             let on = self.way_of_the_weaker(&means.holding, room);
@@ -95,7 +95,7 @@ impl Toward {
     /// How many tries to go on to the end, and to win something first
     pub fn prices(&self, world: &World, means: &Means, save: &Save) -> [Option<u64>; 2] {
         let Some(Team { ways: [on, first], .. }) = self.teams.get(means) else { return [None; 2] };
-        let price = |far: &Far| self.asks.price(far, world.where_in(&save.place)?.0, &world.archive.hoard, &save.visit.held);
+        let price = |far: &Far| self.asks.price(far, world.room_of(&save.place)?, &world.archive.hoard, &save.visit.held);
         [price(on).filter(|_| self.goes_on(means, save)), price(first)]
     }
 
@@ -106,7 +106,7 @@ impl Toward {
     /// The nearest from where she is first seen, of those who go on and hold no more: by the ways of others she may seem near and never come through.
     fn way_of_the_weaker(&self, holding: &Holding, room: u32) -> Arc<Far> {
         let weaker = self.teams.iter().filter(|(its, _)| its.holding.is_within(holding)).map(|(_, team)| &team.ways[0]);
-        weaker.filter_map(|far| Some((far.get(&room)?.price(1).tries(), far))).min_by_key(|(price, _)| *price).map(|(_, far)| far.clone()).unwrap_or_default()
+        weaker.filter_map(|far| Some((far.get(&room)?.price(1), far))).min_by_key(|(price, _)| *price).map(|(_, far)| far.clone()).unwrap_or_default()
     }
 
     /// None: all are gone.

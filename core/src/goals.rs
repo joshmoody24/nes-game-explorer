@@ -51,7 +51,7 @@ impl Asks {
     }
 
     pub fn price(&self, far: &Far, room: u32, hoard: &Hoard, held: &[u8]) -> Option<u64> {
-        self.begins(far, room, hoard, held).map(|(step, lacks)| step.price(lacks).tries())
+        self.begins(far, room, hoard, held).map(|(step, lacks)| step.price(lacks))
     }
 }
 
@@ -349,7 +349,7 @@ impl Search<'_> {
             };
             last.into_iter().filter_map(move |last| {
                 // Who has an item may find a way out of where nobody left with it
-                let on = on.get(&last.room).map(|step| step.price(step.last.lacks(&then)).tries());
+                let on = on.get(&last.room).map(|step| step.price(step.last.lacks(&then)));
                 Some(LastStep { then: on.or((!thing.is_amount()).then_some(0))?, ..last })
             })
         }).collect()
@@ -383,7 +383,7 @@ fn alike<'a>(world: &'a World, asks: &Asks) -> BTreeMap<Means, Alike<'a>> {
     let asked: BTreeSet<Win> = asks.things.iter().copied().chain(used_up).collect();
     let mut by_held: FxHashMap<(&[u8], Option<u32>), Vec<_>> = FxHashMap::default(); // saves are many, what they hold is mostly the same
     for (id, save) in world.archive.with_sleepers() {
-        if let Some((room, _)) = world.where_in(&save.place) {
+        if let Some(room) = world.room_of(&save.place) {
             let fights_there = asks.fights.iter().any(|fight| fight.room == room);
             by_held.entry((&save.visit.held, fights_there.then_some(room))).or_default().push((id, room, save));
         }
@@ -1119,7 +1119,7 @@ mod tests {
             (0..tries).for_each(|_| world.roads.tried(0, &held(much)));
             (0..came).for_each(|_| world.roads.came(0, &held(much), To::Room(2)));
         }
-        let far = |world: &World| Ways::new(&world.roads, tell_apart(world, &all_took(&[HIS, HERS])), &Passages::new()).find(&LastSteps::from([LastStep::to(2, None)]), &held(3))[&0].price(1).tries();
+        let far = |world: &World| Ways::new(&world.roads, tell_apart(world, &all_took(&[HIS, HERS])), &Passages::new()).find(&LastSteps::from([LastStep::to(2, None)]), &held(3))[&0].price(1);
         let whatever_she_holds = far(&world);
         world.dreams.extend(vec![came(STATUES, HIS_ROOM, &[Thing { byte: 2, bits: 255, least: 3 }]); 3]);
         assert!(far(&world) < whatever_she_holds);
@@ -1135,7 +1135,7 @@ mod tests {
         }
         let far = |dreamt: Dreamt| [1, 3, 9].map(|much| {
             let holding = holding(&BTreeSet::from([(2, 255)]), &world.archive.hoard, &world.archive.hoard.held(&[0, 0, much]));
-            Ways::new(&world.roads, tell_apart(&world, &dreamt), &Passages::new()).find(&LastSteps::from([LastStep::to(3, None)]), &holding)[&0].price(1).tries()
+            Ways::new(&world.roads, tell_apart(&world, &dreamt), &Passages::new()).find(&LastSteps::from([LastStep::to(3, None)]), &holding)[&0].price(1)
         });
         let ([few, some, many], others) = (far(Dreamt { took: vec![vec![HERS], vec![HIS, Thing { byte: 2, bits: 255, least: 4 }]], ..Dreamt::default() }), far(all_took(&[HIS, HERS])));
         assert!(few > some && some > many, "{few} {some} {many}");
