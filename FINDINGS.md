@@ -15340,6 +15340,8 @@ Josh's word, Dec 29: the freeze rule goes now, without more games. What changes:
 - An amount nobody ever had is priced as the most anybody has.
 - Where a number wins comes from the dreams that saw it win.
 
+**Play said otherwise (Dec 29, 06:25):** 1.3 of 100 goal turns past the first barrier, not 20 (100M frames from leg 11, once both barriers' counts were known, one dice). A hit nobody had made yet cost 535,718 tries, as all tries ever begun in the room counted against it; the 3,000 tries added by hand below had made the first noted hits, and the price fell to 21. The table below holds for that file only.
+
 **Reckoned, not played.** Leg 11 of the clean game (45.9 billion frames), on a copy. Its file doesn't say yet where numbers win, so 12 dreams were made in [1,-3] first. Then the program picked, and of its picks 3,000 were played: those of the savers past the first barrier, of the strong beside them, and of the dead beside them. One dice.
 
 | of 50,000 goal turns | past barrier 1 | strong beside | together |
@@ -15356,3 +15358,58 @@ Josh's word, Dec 29: the freeze rule goes now, without more games. What changes:
 - **Whether a supply is needed** goes by rates: if who has none makes a step at least half as often as who has some, it gives out for nobody. Without this a byte nobody needs sent 14,000 of 50,000 turns to fetch it.
 - **Not covered:** what two such numbers in rooms next to one end both leave is told of neither; a better weapon only slowly changes what a step is known to take; the half in the rate above is typed by hand.
 - **A review found nine faults, and a second look at the mends five more;** all are mended, and the figures here are from after that. The worst: how far on such a number was decided which saves stay, in every room; and how long a fight is, for who isn't there yet, was read off all tries in its room, most of which begin near its end. Now it is read off the first save of each line that came into the room. Two mends have no test of their own: that play notes for each number of a room by itself what was held at its last step, and that it hands on what was held as a try began.
+
+## Audit (Dec 29, 06:50)
+
+Since 00:50. By reading; nothing run anew. The last audit's main points were acted on.
+1. **The two conditions for resuming the big game were read too loosely.** The clean-ups that change nothing in play, and those that give one question one answer, aren't begun: neither finished nor shown to be hard. Acted on: it waits for Josh unless they are; "the price pays in play" is a condition now.
+2. **Main claimed the price's gain, which play didn't show.** Corrected here and in ACK.
+3. **The paper mark of the price's mend proves nothing,** as every hit starts at one try there. Acted on: only play counts; a limit for steps nobody ever made; what "no fifth hit" means is worked out before play.
+4. **Some ten versions of the keep rule were judged on the same six seeds.** Acted on: the fresh seeds are played by main as well.
+5. **"The first killer stays, 4 of 4" was another version's.** To be counted on the one that would land.
+6. **who-goes-each-round fails one whole test ("a run killed anywhere", 29 against 38);** a dropped branch failed the same one and nobody looked. Not landed; cause being looked for, on main too.
+7. **Lines:** the price added 329; the two branches take out about 205.
+
+## 2026-12-29: Who goes toward a goal is found anew each round
+
+**What was wrong.** That was found anew only after a hundredth more tries, or when a room to go to came or went. On leg 11 of the big game a hundredth is 900,000 tries. A game went on from there for 306M frames: dreams found how many hits the first barrier takes at 129M and the second at 294M, and who goes had been found once, at the very start. So nearly all goal turns went by a price that knew of neither.
+
+**Now** it is asked at the start of each round, unless it is still being asked, and used as soon as it is there, not a round later. Rounds come when she learns anew, so they grow with the number of places. Gone: two of the three reasons to ask, and that a write of the file made it due. 28 lines of `core/src` fewer, tests included.
+
+- **What asking costs on leg 11** (1.48 million saves, 196,119 places): 27 s on one thread and 0.3 s for the copy, once in a round of some 110 s with ten threads. The others play on meanwhile. So 2 to 3 of 100 of the computing, if no core is idle.
+- **What it brings isn't shown.** No game compares it with the program before. The first one with it, begun once both counts were known, had 1.3 of 100 goal turns past the first barrier: the price of a first hit was wrong too ("Each hit is a step" above).
+- **Our little game** can't tell either: the six games with it and the six without (one thread, dice 1 to 6) are beaten by the very same saves, after 21 to 54 million frames. It hardly has goals to go for: 0, 2,128, 0, 0, 1,731 and 945 of its 49,000 to 126,000 tries went toward one. That holds for every change to goals judged by it: "beaten in 6 of 6" says that nothing broke, no more.
+- **It is a change of play:** the vain turns counted since the last answer start from nought each round. The tries themselves stay counted in the price.
+- **Not mended:** a round learns first and dreams after, so what those dreams found counts from the next round on.
+
+## 2026-12-29: A try from before anybody looked says nothing, and every hit still to go counts from everywhere
+
+**What was wrong.** Two things kept those nearest the end from their turns toward goals:
+- A hit nobody had made yet was priced at every try ever begun in its room (535,718), also those from before anybody looked for it.
+- From far away one hit of a barrier was counted, however many were still to go. So who stood behind the first barrier looked no nearer than who hadn't begun on it.
+
+**Now** each step of such a fight has a name of its own. Play notes the tries that were watched for it and those that made it. Its price is the one by the other, times the steps still to go, the same from every room. Whoever wins the fight counts as having made all steps she had to go. 25 lines of program more.
+
+**Played** from the big game's file (leg 11, 400M frames, ten threads); in play nothing was lent and nobody was picked by hand. One game for each column, and one of main without the mend:
+
+| | with it, dice 6101 | with it, dice 6102 | without it, dice 6101 |
+|---|---|---|---|
+| goal turns from past barrier 1 | 11.5% of 88,784 | 9.5% of 272,503 | 4.3% of 408,183 |
+| of the first 100M frames | 11.5% | 11.6% | 1.3% |
+| of the second 100M | none were made | 7.6% | 6.4% |
+| tries begun past barrier 1, goal or not | 34,490 | 44,294 | 28,354 |
+| first 5th hit on barrier 2 | 36.7M, by a goal turn | 85.9M, by a goal turn | never |
+| barrier 2 broken | 96.7M, by a goal turn | 124.2M, by a goal turn | never |
+| frames without any goal turn | the last 303M | the last 150M or so | none |
+
+- **The marks:** a 5th hit was met twice. At least 10% in the second 100M was not: not countable with 6101, 7.6% with 6102, which is "near" by what was written before.
+- **Is it the mend?** Likely, not shown: two games against one. Without it the share rose by itself in the second 100M, but nobody made a 5th hit in 28,354 tries from past barrier 1; with it the barrier broke within some 14,000 to 17,000.
+- **The save that broke it** was, in both games, pressed again from switching on: 87.0 minutes of game, the same state, alive, barrier 2 gone (picture looked at: 6101). Both die within two seconds of standing still. Another one past it (6101) has 22 missiles and 40 energy, stands still for 5 seconds, lives, and the barrier stays gone.
+- **On paper,** same file: 1.14% of 20,000 goal turns before, 12.8 after. Of six older moments none fell under two thirds.
+- **Our little game:** beaten in 6 of 6. It hardly has goals, so that says only that nothing broke.
+
+**Why goals fell silent** (6101). Somebody stood in the one room that three dreams had named. It is the same hall one screen on, in front of barrier 3. All 43 living saves there have 10 energy and at most 22 missiles. No dream named a room beyond it: in five rounds that room was asked once a round, 101 tries in all, while a middle room has had 538 askings.
+- **Asked 200 times from the kept file** (one dice): in 83 a number of barrier 3 was moved on and won, in 4 one of barrier 4 as well, and 3 came to a new room beyond, after both. Three are enough for a goal. They got there with about 260 to 290 energy; she has 10 to 40.
+- So more askings would name the next goal: about 200, of which it now gets one a round. That is a job of its own.
+
+**Not covered.** Vain tries that count against one save's spot are multiplied by all steps still to go, so of two saves on different spots the one a step further can still be the dearer one. How long a fight is, for who hasn't begun, is what was typical, so she can look a bit nearer than she is.

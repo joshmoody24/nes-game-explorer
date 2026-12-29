@@ -1,4 +1,4 @@
-//! Those of a crowd who are nearest to where it goes. Whom a try left nearer, or as near, is one of them at once: who goes is found anew but now and then
+//! Those of a crowd who are nearest to where it goes. Whom a try left nearer, or as near, is one of them at once: who goes is found anew but once a round
 //! (choice.rs), and by that alone a crowd would come one step further each time.
 #![forbid(unsafe_code)]
 use std::collections::BTreeMap;

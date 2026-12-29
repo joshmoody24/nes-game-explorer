@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::archive::{Archive, Entrance, Save};
 use crate::counts::{learned, Held, Hoard, Tally};
 use crate::dreams::{pushed, Pushed, Dream, Known};
-use crate::fights::{fought, AllCosts};
+use crate::fights::{fought, AllCosts, Fought};
 use crate::goals::{self, Asks};
 use crate::lines::{Id, Lines};
 use crate::packed::{in_order, Packed};
@@ -166,10 +166,13 @@ impl World {
             let held = goals::holding(&self.roads.things, hoard, &tried.held);
             let fought = fought(&self.pushed, hoard, tried.came[0], &tried.began, &tried.landed);
             fought.iter().for_each(|step| self.costs.entry((tried.came[0], step.number)).or_default().tried(hoard, &tried, step));
-            let won = hoard.0.iter().zip(tried.began.iter().zip(&tried.most)).flat_map(|(entry, (began, most))| goals::won(entry, *began, *most, &self.roads.things));
-            let won = won.filter(|to| !fought.iter().any(|step| step.won.contains(to))).chain(fought.iter().flat_map(|step| step.won.clone())).collect::<Vec<_>>();
+            let won: Vec<To> = hoard.0.iter().zip(tried.began.iter().zip(&tried.most)).flat_map(|(entry, (began, most))| goals::won(entry, *began, *most, &self.roads.things)).collect();
+            let steps = fought.iter().flat_map(|Fought { number, wins, to_go, made, .. }| {
+                let has_won = wins.iter().any(|&(byte, bits)| won.contains(&To::Won(byte, bits)));
+                std::iter::once(To::Watched(*number)).chain(std::iter::repeat_n(To::Step(*number), if has_won { *to_go } else { *made }.into()))
+            });
             let stand = Stand { room: from, spot: tried.spot.unwrap_or_default(), before: tried.before.and_then(|room| self.rooms.get(&room).copied()) };
-            self.roads.ended(stand, &held, &others.iter().map(|&room| To::Room(room)).chain(won).collect::<Vec<_>>());
+            self.roads.ended(stand, &held, &others.iter().map(|&room| To::Room(room)).chain(won.iter().copied()).chain(steps).collect::<Vec<_>>());
         }
         self.archive.tried(tried.start, tried.came.first().copied(), tried.frames);
         self.archive.trim(tried.start);
@@ -446,8 +449,9 @@ mod tests {
         let mut world = World::new(vec![0; 4], &[], 1000);
         let entry = |byte, mask, kind| Entry { byte, mask, kind };
         world.archive.rehoard(Hoard(vec![entry(1, 1, Kind::Item), entry(2, 255, Kind::Proven), entry(3, 255, Kind::Item)]), Vec::new());
+        world.roads.things = [(1, 1), (2, 255), (3, 1), (3, 4)].into();
         let mut tried = |most: Held| {
-            world.tried(Tried { began: vec![0; 3], came: vec![[0, 0]], most, ..Tried::default() });
+            world.tried(Tried { held: vec![0; 3], began: vec![0; 3], came: vec![[0, 0]], most, ..Tried::default() });
             [To::Won(1, 1), To::Won(2, 255), To::Won(3, 1), To::Won(3, 4)].map(|thing| {
                 let is_known = world.roads.won_from(thing).count() > 0;
                 is_known.then(|| world.roads.tries_to(&[LastStep::to(0, Some(thing))].into(), &Holding::default())[&0])
