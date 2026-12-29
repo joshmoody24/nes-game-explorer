@@ -409,7 +409,7 @@ mod tests {
     fn first_turns(world: &World, choice: &mut Choice) -> Vec<(Id, Aim)> {
         let mut dice = Dice::new(&[1]);
         let mut first = || {
-            choice.toward.iter_mut().flat_map(|toward| toward.crowds.values_mut()).for_each(|crowds| crowds.going_on.vain.clear());
+            choice.toward.iter_mut().flat_map(|toward| toward.crowds.values_mut()).flat_map(|Crowds { going_on, fetching }| [going_on, fetching]).for_each(|crowd| crowd.vain.clear());
             choice.pick(world, &mut dice)
         };
         (0..20_000).filter_map(|_| { let (id, aim) = first(); Some((id, aim?)) }).collect()
