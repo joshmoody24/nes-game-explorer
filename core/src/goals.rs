@@ -307,14 +307,23 @@ struct Search<'a> {
 }
 
 impl Search<'_> {
-    /// Where to win one of these first, and what comes after it for who has won it and still has to fight for the rest of these. Of an amount that nobody has that is who
-    /// holds the most that anybody does: that nobody failed with more says nothing for it.
+    /// How much of it would do, and as how much of it that is priced. Of an amount that nobody has as the most that anybody does: that nobody failed with more says nothing
+    /// for it.
+    fn enough(&self, thing: &Thing) -> [u8; 2] {
+        if thing.is_amount() {
+            let most = value(&self.world.archive.hoard, &self.asks.most, thing.byte);
+            [thing.least, level(thing.least.min(most))]
+        } else {
+            [self.asks.fight_for((thing.byte, thing.bits)).map_or(1, Fight::whole), thing.bits]
+        }
+    }
+
+    /// Where to win one of these first, and what comes after it for who has won it and still has to fight for the rest of these.
     fn winning(&self, ways: &mut Ways, wanted: &[Thing], fights: &[Thing], holding: &Holding) -> LastSteps {
         wanted.iter().flat_map(|thing| {
             let win = (thing.byte, thing.bits);
             let fight = self.asks.fight_for(win);
-            let most = level(value(&self.world.archive.hoard, &self.asks.most, thing.byte));
-            let [upto, much] = if thing.is_amount() { [thing.least, level(thing.least).min(most)] } else { [fight.map_or(1, Fight::whole), thing.bits] };
+            let [upto, much] = self.enough(thing);
             let (rest, then) = (fights.iter().filter(|other| *other != thing).copied().collect::<Vec<_>>(), holding.with(win, much));
             let last = if rest.is_empty() { self.doors.clone() } else { self.winning(ways, &rest, &rest, &then) };
             let on = ways.find(&last, &then);
@@ -599,12 +608,8 @@ mod tests {
     fn an_amount_that_nobody_has_looks_no_cheaper_than_the_most_that_anybody_has() {
         let world = world(&[[0, 0, 4], [0, 0, 1]]);
         let asks = Asks { most: most_held(&world), ..Asks::default() };
-        let asked = |least| {
-            let mut asked = 0;
-            winning(&world, &asks, &[Thing { byte: 2, bits: 255, least }], &nothing(), |_, holding| { asked = holding.much((2, 255)); Arc::default() });
-            asked
-        };
-        assert_eq!([2, 6, 200].map(asked), [2, 3, 3]);
+        let search = Search { world: &world, doors: LastSteps::new(), asks: &asks, amounts: &[] };
+        assert_eq!([2, 6, 200].map(|least| search.enough(&Thing { byte: 2, bits: 255, least })), [[2, 2], [6, 3], [200, 3]]);
     }
 
     fn all_took(things: &[Thing]) -> Dreamt {
@@ -638,9 +643,11 @@ mod tests {
         world.roads.came(1, &nothing(), To::Won(0, 1));
         [0, 2].into_iter().for_each(|room| world.roads.came(room, &nothing(), To::Won(2, 255)));
         let amount = Thing { byte: 2, bits: 255, least: 4 };
-        let on = |_: &Thing, _: &Holding| Far::from_iter([(0, 7.into()), (1, 5.into())]).into();
-        let steps = |lacks: &[Thing]| winning(&world, &Asks::default(), lacks, &nothing(), on).into_iter().map(|step| (step.room, step.to, step.upto, step.then)).collect::<Vec<_>>();
-        let (his, hers) = ([(1, Some(To::Won(0, 1)), 1, 5), (2, Some(To::Won(0, 1)), 1, 0)], (3, Some(To::Won(1, 2)), 1, 0));
+        let doors = [(0, 7), (1, 5)].map(|(room, price)| LastStep { in_dreams: Some(price), ..LastStep::to(room, None) }).into();
+        let search = Search { world: &world, doors, asks: &Asks { most: vec![255; 3], ..Asks::default() }, amounts: &[] };
+        let mut ways = Ways::new(&world.roads, BTreeSet::new(), &Passages::new());
+        let mut steps = |lacks: &[Thing]| search.winning(&mut ways, lacks, &[], &nothing()).into_iter().map(|step| (step.room, step.to, step.upto, step.then)).collect::<Vec<_>>();
+        let (his, hers) = ([(1, Some(To::Won(0, 1)), 1, 6), (2, Some(To::Won(0, 1)), 1, 0)], (3, Some(To::Won(1, 2)), 1, 0));
         assert_eq!([steps(&[HIS]), steps(&[HERS]), steps(&[HIS, HERS])], [his.to_vec(), vec![hers], vec![his[0], his[1], hers]], "his was won once by a try from the statues");
         assert_eq!(steps(&[amount]), [(0, Some(To::Won(2, 255)), 4, 7)], "from his room nobody knows a way on");
     }
@@ -953,7 +960,7 @@ mod tests {
         let world = world.for_who_goes();
         let doors = doors(&world, BEHIND, &behind(&world));
         let all: u64 = (3 + 20 + 1 + 7 + 40 + 120) * 1400 / 100;
-        assert_eq!(doors.iter().map(Door::price).collect::<Vec<_>>(), [Some(all.div_ceil(5))], "nor what was asked of what happened in the tries, nor the tries after she came, are any part of it");
+        assert_eq!(doors.iter().map(|door| door.price).collect::<Vec<_>>(), [Some(all.div_ceil(5))], "nor what was asked of what happened in the tries, nor the tries after she came, are any part of it");
     }
 
     /// The statues were asked three times until one came, and more often since.
@@ -962,7 +969,7 @@ mod tests {
         let mut world = world(&[]);
         (world.frames, world.tries) = (10_000, 100);
         world.dreams = (0..9).map(|k| Dream { room: if k == 0 { START } else { STATUES }, tries: Some(1), ..if k == 3 { came(STATUES, BEHIND, &[HIS]) } else { Dream::default() } }).collect();
-        let price = |world: &World| doors(world, BEHIND, &behind(world))[0].price();
+        let price = |world: &World| doors(world, BEHIND, &behind(world))[0].price;
         assert_eq!(price(&world), Some(8 * 1400 / 100), "nobody stands there: all of them");
         world.rooms.insert(BEHIND, 4);
         assert_eq!(price(&world), Some(3 * 1400 / 100));
