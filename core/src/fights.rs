@@ -20,8 +20,8 @@ pub struct Costs {
     /// The most that were still to go when a try began in its room
     whole: u8,
     steps: u64,
-    /// Of each supply, by its byte: gone by the time they were made
-    spent: BTreeMap<u32, u64>,
+    /// Of each supply, by its byte: gone by the time they were made, less what came back meanwhile
+    spent: BTreeMap<u32, i64>,
 }
 
 /// By the room and the number's byte
@@ -32,7 +32,7 @@ impl Costs {
         self.whole = self.whole.max(step.to_go);
         self.steps += u64::from(step.made);
         for k in hoard.of(Kind::Proven).filter(|_| step.made > 0) {
-            *self.spent.entry(hoard.0[k].byte).or_default() += u64::from(before[k].saturating_sub(landed[k]));
+            *self.spent.entry(hoard.0[k].byte).or_default() += i64::from(before[k]) - i64::from(landed[k]);
         }
     }
 }
@@ -119,7 +119,7 @@ impl Fight {
 /// is a guess, and no more than the most that anybody holds: who has that can but try.
 pub fn gives_out(fights: &[(&Fight, u8)], hoard: &Hoard, held: &[u8], most: &[u8]) -> Option<Thing> {
     let lasts_for = |k: usize| {
-        let cost = |(fight, steps): &(&Fight, u8)| f64::from(*steps) * fight.costs.spent.get(&hoard.0[k].byte).map_or(0.0, |spent| *spent as f64 / fight.costs.steps.max(1) as f64);
+        let cost = |(fight, steps): &(&Fight, u8)| f64::from(*steps) * fight.costs.spent.get(&hoard.0[k].byte).map_or(0.0, |spent| (*spent as f64 / fight.costs.steps.max(1) as f64).max(0.0));
         let needs = fights.iter().map(cost).sum::<f64>();
         let enough = (needs.ceil().min(128.0) as u8).next_power_of_two().min(most[k]);
         (f64::from(held[k]) < needs && held[k] < enough).then(|| (f64::from(held[k]) / needs, Thing { byte: hoard.0[k].byte as usize, bits: 255, least: enough }))

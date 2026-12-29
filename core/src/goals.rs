@@ -90,11 +90,12 @@ impl Dreamt {
     }
 
     /// Without what the hoard doesn't tell of, as bits that were only won on the way, or what no longer counts: nobody can be seen to hold it. What was fought for next
-    /// door each of them took.
+    /// door each of them took, and whatever else the same fight leaves comes with it.
     fn of_today(&self, world: &World) -> Dreamt {
         let hoard = &world.archive.hoard;
-        let fought_for: BTreeSet<Thing> = self.won_next_door(world).into_keys().collect();
-        let took = self.took.iter().map(|took| took.iter().filter(|thing| !fought_for.contains(thing)).chain(&fought_for).filter(|thing| tells(hoard, thing)).copied().collect());
+        let fights = self.won_next_door(world);
+        let left: BTreeSet<Thing> = fights.values().flat_map(|one| &one.leaves).flat_map(lend::things).collect();
+        let took = self.took.iter().map(|took| took.iter().filter(|thing| !left.contains(thing)).chain(fights.keys()).filter(|thing| tells(hoard, thing)).copied().collect());
         Dreamt { took: took.collect(), from: self.from.clone() }
     }
 
