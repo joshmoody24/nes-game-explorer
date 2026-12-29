@@ -143,10 +143,16 @@ impl Archive {
         self.spots.get(place).map_or(0, |spot| spot.live.len())
     }
 
-    /// Of each place who holds most: of what stays, then of the amounts that matter; of equals who came the shorter way, then the older.
+    /// Of each place who is oftenest ahead of another there, number by number: in what stays, then in the amounts that matter, for those are found again; of
+    /// equals who came the shorter way.
     pub fn foremost(&self) -> impl Iterator<Item = (Id, &Save)> {
-        let rank = |(id, save): &(Id, &Save)| (Reverse([&[Kind::Item, Kind::Won][..], &[Kind::Proven]].map(|kinds| self.hoard.sum(&save.visit.held, kinds))), save.visit.length, *id);
-        self.spots.keys().filter_map(move |place| self.at(place).min_by_key(rank))
+        let numbers = [&[Kind::Item, Kind::Won][..], &[Kind::Proven]].map(|kinds| kinds.iter().flat_map(|&kind| self.hoard.of(kind)).collect::<Vec<_>>());
+        self.spots.keys().filter_map(move |place| {
+            let there: Vec<(Id, &Save)> = self.at(place).collect();
+            let is_ahead = |save: &Save, k: usize| there.iter().filter(|(_, other)| save.visit.held[k] > other.visit.held[k]).count();
+            let ahead = |save| numbers.each_ref().map(|numbers| numbers.iter().map(|&k| is_ahead(save, k)).sum::<usize>());
+            there.iter().copied().min_by_key(|(id, save)| (Reverse(ahead(save)), save.visit.length, *id))
+        })
     }
 
     pub fn places(&self) -> usize {

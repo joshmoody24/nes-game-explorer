@@ -96,10 +96,6 @@ impl Hoard {
         self.of(Kind::Item).map(|k| self.0[k])
     }
 
-    pub fn sum(&self, held: &[u8], kinds: &[Kind]) -> u32 {
-        self.0.iter().zip(held).filter(|(entry, _)| kinds.contains(&entry.kind)).map(|(_, &much)| u32::from(much)).sum()
-    }
-
     /// At least as much of all that is of these kinds.
     pub fn covers(&self, mine: &[u8], its: &[u8], kinds: &[Kind]) -> bool {
         self.0.iter().zip(mine.iter().zip(its)).all(|(entry, (mine, its))| mine >= its || !kinds.contains(&entry.kind))
