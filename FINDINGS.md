@@ -15457,3 +15457,11 @@ Since 06:50. By reading; nothing run anew. Six of the seven points before were a
 5. **Clean-up A waits since 06:50.** It starts after the turns rule, without waiting for the keep rule.
 6. **Lines** (up to the first tests of each file): 7,362 to 7,718 since bosses went; with both open branches about 7,410.
 7. **The keep rule's making room** hasn't been tested on leg 11, where it's about to start (2.94M of 3.0M). To be done.
+
+## Code review (Dec 29, 13:20; 3b64a428, what changed since the one of 01:35)
+
+By reading, with three throwaway tests. Nothing loses saves or breaks a killed run.
+1. **The most anybody holds can be read off the wrong line** (goals.rs, `most`): a supply that's also a number that must fall has two lines for one byte, and the last wins: she's sent for 252 where the best holds 9. Since ec729310. Being mended (branch review-29b).
+2. **One freak reading counts as a whole fight made** (fights.rs with world.rs): a fight's price falls to half though nothing was won. Being mended.
+3. **Far off:** a product overflows with about a million untried saves alone on their spots (goals.rs, `rings`); goes with the new draw of turns.
+4. A default that no file needs, a comment that no longer holds, a test that checks a function against itself: in the same branch.
