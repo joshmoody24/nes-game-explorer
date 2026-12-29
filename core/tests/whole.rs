@@ -53,7 +53,11 @@ fn game_of(rom: &str) -> pool::Game {
 }
 
 fn settings() -> String {
-    new_settings(Player { bytes: vec![X, X + 1], scrolled: [true, false] }, true, 400).to_string()
+    with_room_for(400)
+}
+
+fn with_room_for(saves: usize) -> String {
+    new_settings(Player { bytes: vec![X, X + 1], scrolled: [true, false] }, true, saves).to_string()
 }
 
 fn new_run(name: &str) -> PathBuf {
@@ -724,10 +728,10 @@ fn a_room_where_she_lost_can_still_be_where_the_game_ends() {
     assert!(!won(&fanfare, &mut waits_end) && waits_end.contains(&room), "a wait that passes by itself isn't waited out twice");
 }
 
-/// tiny's rooms are its true map: only this test knows them.
+/// tiny's rooms are its true map: only this test knows them. With room for fewer saves than there are places, 2,014 here, whole rooms are given up.
 #[test]
 fn the_map_is_the_games_own() {
-    let path = new_run("map");
+    let path = run_by("map", &with_room_for(3_000));
     let world = go_on(&path, &game(), &limits(5_000_000, 4)).unwrap();
     let (mut console, mut packer) = (game().console().unwrap(), packer(&path));
     let mut rooms: HashMap<(Point, Point), usize> = HashMap::new();
@@ -746,7 +750,8 @@ fn the_map_is_the_games_own() {
     }
     let wrong: Vec<_> = rooms.iter().filter(|((own, reckoned), _)| own != reckoned).collect();
     assert!(wrong.is_empty(), "tiny's room and hers, saves: {wrong:?} of {rooms:?}");
-    assert!(rooms.len() >= 6);
+    assert_eq!(rooms.len(), world.rooms.len(), "somebody stands in every room she was in");
+    assert!(rooms.len() >= 9);
     std::fs::remove_file(path).unwrap();
 }
 

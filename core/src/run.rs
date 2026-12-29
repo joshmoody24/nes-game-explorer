@@ -198,12 +198,13 @@ impl Run {
         let choice = self.choice.lock().expect("a thread died");
         let goals = goals::told(&self.world, &choice.lost);
         format!(
-            "{:.0} s, {:.2}M frames ({:.0}K a second), {:.2}M dreamt, {tries} tries, {tries_for_goals} toward goals, {made} saves made, {} live saves, {} places, {} rooms, {held} items held, items {items:?}, supplies {supplies:?}, {} numbers to push {pushed:?} on {} of the places, goals {goals:?}, {} holdings tried, {:.1} s spent on who goes, file {:.1} MB",
+            "{:.0} s, {:.2}M frames ({:.0}K a second), {:.2}M dreamt, {tries} tries, {tries_for_goals} toward goals, {made} saves made, {} live saves (room for {}), {} places, {} rooms, {held} items held, items {items:?}, supplies {supplies:?}, {} numbers to push {pushed:?} on {} of the places, goals {goals:?}, {} holdings tried, {:.1} s spent on who goes, file {:.1} MB",
             self.began.elapsed().as_secs_f64(),
             *frames as f64 / 1e6,
             (frames - self.at_first) as f64 / 1e3 / self.began.elapsed().as_secs_f64(),
             *dreamt as f64 / 1e6,
             archive.len(),
+            archive.budget,
             archive.places(),
             archive.played.len(),
             pushed.len(),

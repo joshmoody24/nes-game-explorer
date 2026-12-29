@@ -74,7 +74,7 @@ struct Spot {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Archive {
     pub hoard: Hoard,
-    budget: usize,
+    pub(crate) budget: usize,
     /// Shared with its copies: only a save that changes is made twice
     saves: BTreeMap<Id, Arc<Save>>,
     #[serde(serialize_with = "in_order")]
