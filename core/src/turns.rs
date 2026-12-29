@@ -8,6 +8,7 @@ use std::sync::Arc;
 use crate::archive::{Archive, Save};
 use crate::choice::{cumulative, rarely_tried};
 use crate::dice::Dice;
+use crate::dreams::Win;
 use crate::goals::{Aim, Asks, Means};
 use crate::lines::Id;
 use crate::place::{Place, Point};
@@ -37,8 +38,8 @@ struct Team {
 /// From every room: on to the end, and to win first what they lack, or more of an amount
 type Ways = [Arc<Far>; 2];
 
-/// How many tries it is from there to the end, whether they win something first, and the room
-type Stand = (u64, bool, Point);
+/// How many tries it is from there to the end, what they win first, and the room
+type Stand = (u64, Option<Win>, Point);
 
 /// Some gone since
 type Spots = BTreeMap<Place, Vec<Id>>;
@@ -85,10 +86,11 @@ impl Toward {
 
     /// By the cheaper of her ways. Whether she has one.
     fn goes(&mut self, world: &World, id: Id, save: &Save, means: &Means) -> bool {
-        let cheaper = self.prices(world, means, save).into_iter().zip([false, true]).filter_map(|(tries, fetches)| Some((tries?, fetches))).min();
-        let Some(((tries, fetches), room)) = cheaper.zip(save.place.room()) else { return false };
+        let first = self.teams.get(means).and_then(|team| team.ways[1].get(&world.room_of(&save.place)?)?.last.wins);
+        let cheaper = self.prices(world, means, save).into_iter().zip([None, first]).filter_map(|(tries, first)| Some((tries?, first))).min();
+        let Some(((tries, first), room)) = cheaper.zip(save.place.room()) else { return false };
         let team = self.teams.get_mut(means).expect("they have a way");
-        team.rooms.entry((tries, fetches, room)).or_default().entry(save.place.plain()).or_default().push(id);
+        team.rooms.entry((tries, first, room)).or_default().entry(save.place.plain()).or_default().push(id);
         true
     }
 
@@ -119,15 +121,15 @@ impl Toward {
             dice.drawn(&turns)
         };
         loop {
-            let (nearest, mut teams): (Vec<u64>, Vec<_>) = self.teams.iter_mut().filter_map(|(means, team)| Some((team.rooms.first_key_value()?.0.0, (means, &mut team.rooms)))).unzip();
+            let (nearest, mut teams): (Vec<u64>, Vec<_>) = self.teams.values_mut().filter_map(|team| Some((team.rooms.first_key_value()?.0.0, &mut team.rooms))).unzip();
             let least = *nearest.iter().min()?;
-            let (means, rooms) = &mut teams[twice_as_near_twice_as_often(&nearest, dice)];
+            let rooms = &mut teams[twice_as_near_twice_as_often(&nearest, dice)];
             let prices: Vec<u64> = rooms.keys().map(|(tries, ..)| *tries).collect();
             let from = if dice.chance(0.5) { 0 } else { twice_as_near_twice_as_often(&prices, dice) };
             let (&stand, spots) = rooms.iter_mut().nth(from)?;
             if let Some(id) = any_of(spots, archive, dice) {
-                let (price, fetches, _) = stand;
-                return Some((id, Aim { end: self.end, lacks: means.lacks.iter().copied().collect(), fetches, price, beyond: price - least }));
+                let (price, first, _) = stand;
+                return Some((id, Aim { end: self.end, first, price, beyond: price - least }));
             }
             rooms.remove(&stand);
         }
@@ -187,7 +189,7 @@ mod tests {
         let mut toward = Toward::default();
         savers.into_iter().for_each(|((id, save), team, room, tries)| {
             let team = toward.teams.entry(means(team)).or_default();
-            team.rooms.entry((tries, false, [room, 0])).or_default().entry(save.place).or_default().push(Id(*id));
+            team.rooms.entry((tries, None, [room, 0])).or_default().entry(save.place).or_default().push(Id(*id));
         });
         toward
     }

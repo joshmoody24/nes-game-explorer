@@ -16,7 +16,7 @@ use crate::lines::{Id, Leg, Lines};
 use crate::place::{Place, Point};
 
 /// Raised when an Entry changes.
-const FORMAT: u64 = 5;
+const FORMAT: u64 = 6;
 const LEVEL: i32 = 9; // of zstd
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

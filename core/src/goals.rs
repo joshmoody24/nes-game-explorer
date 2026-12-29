@@ -431,10 +431,8 @@ fn who_goes(world: &World, end: Point, dreamt: Dreamt, asks: Asks, ways: &mut Wa
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Aim {
     pub end: Point,
-    /// For it, of what dreams took there
-    pub lacks: Vec<Thing>,
-    /// Whether she went to win some of that, not to the end itself
-    pub fetches: bool,
+    /// What she was sent to win first. None: straight to the end
+    pub first: Option<Win>,
     /// How many tries her way was reckoned to cost
     pub price: u64,
     /// Of them, how many more than the nearest of all who go there
@@ -463,6 +461,7 @@ mod tests {
     use crate::archive::{Archive, Entrance};
     use crate::lend::End;
     use crate::counts::Entry;
+    use crate::dice::Dice;
     use crate::dreams::{Pushed, Dream, Found, Move};
     use crate::keep::Visit;
     use crate::world::Tried;
@@ -968,6 +967,15 @@ mod tests {
         assert_eq!(of(&[[1, 0, 0], [0, 2, 0], [0, 0, 0]]), [vec![], vec![1, 2]]);
         assert_eq!(of(&[[1, 0, 0], [0, 2, 0], [1, 2, 0]]), [vec![3], vec![]], "one holds all: a second needn't fetch");
         assert_eq!(of(&[[0, 0, 0]]), [vec![], vec![1]]);
+    }
+
+    #[test]
+    fn her_aim_tells_what_she_was_sent_to_win_first() {
+        let first = |memory: [u8; 3]| {
+            let world = world_of(&[(memory, START)]);
+            going(&world)[0].pick(&world.archive, &mut Dice::new(&[1])).unwrap().1.first
+        };
+        assert_eq!([[1, 0, 0], [0, 2, 0], [1, 2, 0]].map(first), [Some((1, 2)), Some((0, 1)), None]);
     }
 
     #[test]

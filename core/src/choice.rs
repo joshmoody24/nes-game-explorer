@@ -240,7 +240,7 @@ mod tests {
         let (world, mut dice) = (world(true), Dice::new(&[1]));
         let mut choice = choice(&world);
         let aims: Vec<Aim> = (0..99).filter_map(|_| choice.pick(&world, &mut dice).1).collect();
-        assert!(aims.iter().all(|aim| *aim == Aim { end: [2, 0], lacks: Vec::new(), fetches: false, price: 2, beyond: 0 }), "one try to come through, one to win");
+        assert!(aims.iter().all(|aim| *aim == Aim { end: [2, 0], first: None, price: 2, beyond: 0 }), "one try to come through, one to win");
     }
 
     /// Of who holds so much and stands next door.
@@ -276,8 +276,7 @@ mod tests {
             (0..999).filter_map(|_| { let (id, aim) = choice.pick(&world, &mut dice); Some((id.0, Aim { beyond: 0, ..aim? })) }).collect::<BTreeMap<_, _>>()
         };
         let after = aims(&mut choice);
-        let aim = |lacks: Vec<Thing>| Aim { end: [2, 0], lacks, fetches: false, price: 1, beyond: 0 };
-        assert_eq!([13, 14, 15].map(|id| after[&id].clone()), [aim(vec![]), aim(vec![FIVE]), aim(vec![FIVE])]);
+        assert_eq!([13, 14, 15].map(|id| &after[&id]), [&Aim { end: [2, 0], first: None, price: 1, beyond: 0 }; 3]);
         choice.new_round(&world);
         assert_eq!(aims(&mut choice), after, "found anew it is the same");
     }
