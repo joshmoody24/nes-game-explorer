@@ -693,57 +693,6 @@ fn a_try_tells_every_room_it_came_to_and_all_it_won() {
 }
 
 #[test]
-fn a_try_knows_whether_she_came_to_another_spot_or_moved_a_number_with_a_name() {
-    let path = new_run("moved");
-    let world = go_on(&path, &game(), &limits(1_500_000, 1)).unwrap();
-    let began = Stored::read(&path).unwrap().began;
-    let (rules, mut console, mut packer) = (Settings::of(&began).unwrap().rules, game().console().unwrap(), Packer::new(&began.first).unwrap());
-    let (mut experience, mut dice) = (Experience::new(&console), Dice::new(&[1]));
-    // Where she stands in the room, as if it were a health there: it moves on one spot too
-    let rooms: BTreeSet<Point> = world.archive.saves().filter_map(|(_, save)| save.place.room()).collect();
-    let bosses: Vec<Boss> = rooms.into_iter().map(|room| Boss { room, health: Move::down(X), death: Vec::new(), signs: Vec::new() }).collect();
-    let mut said = [0; 3]; // how many stayed, moved but the number, and came to another spot
-    for (_, save) in world.archive.saves() {
-        let from = From { place: save.place, position: save.position, before: save.before, length: save.visit.length, state: packer.unpack(&save.state).unwrap() };
-        let segment = explore(&mut console, &rules, &mut experience, &Listed { hoard: world.archive.hoard.clone(), bosses: bosses.clone() }, &from, &mut dice).unwrap();
-        if segment.presses.iter().any(|&press| usize::from(press) == rules.presses.len() - 1) {
-            continue; // START may have led to where nobody knows her spot
-        }
-        console.load(&from.state).unwrap();
-        let mut camera = Camera::new(&rules.whereabouts, &console, &from.state, from.position);
-        let place = |console: &Console, camera: &Camera, state: &[u8]| rules.whereabouts.place(camera.position, camera.scroll, &console.whole_memory(state), &bosses);
-        let first = place(&console, &camera, &from.state);
-        let places: Vec<Place> = segment.presses.iter().filter_map(|&press| {
-            console.hold(rules.presses[usize::from(press)], FRAMES_PER_STEP);
-            let now = console.now().unwrap();
-            camera.step(&console, &now);
-            camera.sure().then(|| place(&console, &camera, &now))
-        }).collect();
-        assert_eq!(segment.moved, places.iter().any(|place| *place != first));
-        said[if !segment.moved { 0 } else if places.iter().all(|place| place.without_health() == first.without_health()) { 1 } else { 2 }] += 1;
-    }
-    assert!(said.iter().all(|&times| times > 0), "{said:?}");
-    std::fs::remove_file(path).unwrap();
-}
-
-/// Metroid's picture after a game over looked like a new place, and one save of it was tried 2,697 times.
-#[test]
-fn a_save_whose_buttons_do_nothing_any_more_is_known_by_its_tries() {
-    let folder = tempfile::tempdir().unwrap();
-    let [path, starts] = ["run", "starts"].map(|name| folder.path().join(name));
-    let mut console = game().console().unwrap();
-    let playing = enter(&mut console).unwrap();
-    console.load(&poked(&console, &playing, &[(ENERGY, 0)])).unwrap();
-    console.hold(0, 60 * FRAMES_PER_STEP);
-    let over = Start { name: String::new(), state: console.now().unwrap(), position: None, held: Vec::new(), length: 1 };
-    starts::write(&starts, None, &[over]).unwrap();
-    begin(&path, &settings(), &game(), Some(&starts)).unwrap();
-    let world = go_on(&path, &game(), &limits(20_000, 1)).unwrap();
-    let lost = world.archive.find(Id(1)).unwrap();
-    assert!(lost.tries > 9 && lost.stayed + 1 >= lost.tries, "{} of {} stayed; the first may have kept a save of where nobody knows", lost.stayed, lost.tries);
-}
-
-#[test]
 fn a_room_where_she_lost_can_still_be_where_the_game_ends() {
     let mut console = game().console().unwrap();
     let told: Settings = serde_json::from_str(&settings()).unwrap();

@@ -125,8 +125,6 @@ pub struct Segment {
     pub came: Vec<Point>,
     /// world.rs's Tried::won
     pub won: Held,
-    /// She came to another spot, or a boss's health there to another level
-    pub moved: bool,
     pub presses: Vec<u8>,
 }
 
@@ -192,8 +190,6 @@ pub fn explore(console: &mut Console, rules: &Rules, experience: &mut Experience
     let mut presses = rules.of_a_try(dice);
     let steps = presses.len();
     let mut camera = Camera::new(whereabouts, console, start_state, start.position);
-    // start.place may tell of another boss of the room
-    let (first, mut moved) = (whereabouts.place(camera.position, camera.scroll, news.memory(), &bosses), false);
     let mut finds = Finds::default();
     let (mut idle_steps, mut probe_frames) = (0, 0);
     let mut judged: Option<(Place, Held)> = None; // the last visit held against the others
@@ -224,7 +220,6 @@ pub fn explore(console: &mut Console, rules: &Rules, experience: &mut Experience
         at = place;
         let length = start.length + step as u64 + 1;
         if let Some(room) = place.room().filter(|_| camera.sure()) {
-            moved |= place != first;
             rooms.enter(room);
             if !came.contains(&room) {
                 came.push(room);
@@ -262,7 +257,6 @@ pub fn explore(console: &mut Console, rules: &Rules, experience: &mut Experience
         in_play: items.in_play.into_iter().collect(),
         came,
         won,
-        moved,
         presses,
     })
 }

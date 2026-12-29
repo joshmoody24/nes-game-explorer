@@ -9,7 +9,7 @@ use rustc_hash::FxHashMap;
 
 use crate::archive::{Archive, Save};
 use crate::dice::Dice;
-use crate::front::{Front, Turn};
+use crate::front::Front;
 use crate::goals::{going, sure_ends, Aim, Goer, Going, Means, Party};
 use crate::lend::Thing;
 use crate::lines::Id;
@@ -87,17 +87,17 @@ impl Crowd {
     }
 
     /// None: one who is gone was drawn, or all who go have joined since.
-    fn any(&self, archive: &Archive, dice: &mut Dice) -> Option<Turn> {
+    fn any(&self, archive: &Archive, dice: &mut Dice) -> Option<Goer> {
         while !self.saves.those.is_empty() {
             let goer = self.saves.pick(dice);
             if keeps_her_turn(archive.find(goer.id)?, goer.tries, dice) {
-                return Some(Turn::of(goer, archive, dice));
+                return Some(goer);
             }
         }
         None
     }
 
-    fn nearest(&mut self, archive: &Archive, dice: &mut Dice) -> Option<Turn> {
+    fn nearest(&mut self, archive: &Archive, dice: &mut Dice) -> Option<Goer> {
         self.front.pick(archive, dice).or_else(|| {
             self.front = Front::of(self.saves.those.iter().filter(|goer| archive.find(goer.id).is_some()));
             self.front.pick(archive, dice)
@@ -105,7 +105,7 @@ impl Crowd {
     }
 
     /// None: all are gone.
-    fn pick(&mut self, archive: &Archive, dice: &mut Dice) -> Option<Turn> {
+    fn pick(&mut self, archive: &Archive, dice: &mut Dice) -> Option<Goer> {
         let any = if dice.chance(0.5) { None } else { self.any(archive, dice) };
         any.or_else(|| self.nearest(archive, dice))
     }
@@ -160,7 +160,7 @@ impl Toward {
     }
 
     /// None: all are gone.
-    fn pick(&mut self, archive: &Archive, dice: &mut Dice) -> Option<(Aim, Turn)> {
+    fn pick(&mut self, archive: &Archive, dice: &mut Dice) -> Option<(Aim, Goer)> {
         loop {
             let turns: Vec<u64> = cumulative(self.turns().collect()).collect();
             if turns.last().is_none_or(|sum| *sum == 0) {
@@ -170,13 +170,12 @@ impl Toward {
             let fetches = turn % 2 == 1;
             let (Means { lacks, .. }, crowds) = self.crowds.iter_mut().nth(turn / 2).expect("as many as were priced");
             let crowd = if fetches { &mut crowds.fetching } else { &mut crowds.going_on };
-            if let Some(turn) = crowd.pick(archive, dice) {
-                let goer = turn.goer;
+            if let Some(goer) = crowd.pick(archive, dice) {
                 // What is won is held by others, so who fetches would only ever seem to fail.
-                if !fetches && turn.is_taken {
+                if !fetches {
                     *crowd.vain.entry(goer.place.room()).or_default() += 1;
                 }
-                return Some((Aim { end: self.end, lacks: lacks.iter().copied().collect(), fetches, price: goer.price.tries(), beyond: goer.price.tries().saturating_sub(crowd.front.price()) }, turn));
+                return Some((Aim { end: self.end, lacks: lacks.iter().copied().collect(), fetches, price: goer.price.tries(), beyond: goer.price.tries().saturating_sub(crowd.front.price()) }, goer));
             }
         }
     }
@@ -260,23 +259,14 @@ impl Choice {
         self.took += if has_waited { began.elapsed() } else { Duration::ZERO };
     }
 
-    /// And what for, if toward a goal. Who lets her turn pass leaves it to everybody, free or toward a goal: she may be all there is where it fell.
+    /// And what for, if toward a goal.
     pub fn pick(&mut self, world: &World, dice: &mut Dice) -> (Id, Option<Aim>) {
-        loop {
-            if let Some(taken) = self.draw(world, dice) {
-                return taken;
-            }
-        }
-    }
-
-    /// None: she lets her turn pass.
-    fn draw(&mut self, world: &World, dice: &mut Dice) -> Option<(Id, Option<Aim>)> {
         self.let_join(world);
         let is_for_a_goal = !self.toward.is_empty() && dice.chance(TOWARD_GOALS);
         while is_for_a_goal && !self.toward.is_empty() {
             let turn = dice.below(self.toward.len() as u64) as usize;
-            if let Some((aim, Turn { goer, is_taken })) = self.toward[turn].pick(&world.archive, dice) {
-                return is_taken.then_some((goer.id, Some(aim)));
+            if let Some((aim, goer)) = self.toward[turn].pick(&world.archive, dice) {
+                return (goer.id, Some(aim));
             }
             self.toward.remove(turn);
         }
@@ -286,7 +276,7 @@ impl Choice {
             }
             let (id, tries) = self.crowd.pick(dice);
             match world.archive.get(id) {
-                Some(save) if keeps_her_turn(save, tries, dice) => return dice.chance(save.takes()).then_some((id, None)),
+                Some(save) if keeps_her_turn(save, tries, dice) => return (id, None),
                 Some(_) => (),
                 None => self.gone += 1,
             }
@@ -361,7 +351,7 @@ mod tests {
         world.archive.rehoard(Hoard(vec![entry(0, 1, Kind::Item), entry(1, 255, Kind::Item), entry(2, 255, Kind::Proven)]), Vec::new());
         for (id, held) in (1..).zip([vec![1, 2, 1], vec![1, 1, 9]]) {
             let place = Place::Scroll { room: [0, 0], cell: [0, 0], health: None };
-            let save = Save { place, visit: Visit { held, length: 1 }, parent: Id(0), position: [0, 0], look: id as i64, at: 0, tries: 0, stayed: 0, found: 0, ground: Id(id), before: None, came_in: None, state: Default::default() };
+            let save = Save { place, visit: Visit { held, length: 1 }, parent: Id(0), position: [0, 0], look: id as i64, at: 0, tries: 0, found: 0, ground: Id(id), before: None, came_in: None, state: Default::default() };
             world.archive.offer(Id(id), save);
         }
         if has_goal {
@@ -645,12 +635,12 @@ mod tests {
         }
         for (id, much) in [(3, 1), (4, 0), (5, 9)] {
             world.archive.offer(Id(id), next_door(&world, id, [1, 2, much]));
-            world.archive.tried(Id(id), None, 1, false);
+            world.archive.tried(Id(id), None, 1);
             toward.join(&world, Id(id));
         }
         let fronts: Vec<(u64, Vec<Id>)> = toward.crowds.values().map(|crowds| (crowds.going_on.front.price(), crowds.going_on.front.ids().collect())).collect();
         assert_eq!(fronts, [(90, vec![Id(3)]), (5, vec![Id(2)]), (4, vec![Id(5)])], "who holds more than any goes as the nearest who hold less, and nobody knows a way for who holds nothing");
-        let joined = toward.crowds.values_mut().last().unwrap().going_on.pick(&world.archive, &mut Dice::new(&[1])).unwrap().goer;
+        let joined = toward.crowds.values_mut().last().unwrap().going_on.pick(&world.archive, &mut Dice::new(&[1])).unwrap();
         assert_eq!((joined.price.tries(), joined.tries), (4, 1), "her own tries");
     }
 
@@ -688,7 +678,7 @@ mod tests {
         let mut choice = choice(&world);
         let mut turns = |world: &World| (0..4000).map(|_| choice.pick(world, &mut dice)).filter(|(id, aim)| aim.is_some() && *id == Id(2)).count() as f64;
         let before = turns(&world);
-        (0..99).for_each(|_| world.archive.tried(Id(2), None, 1, false));
+        (0..99).for_each(|_| world.archive.tried(Id(2), None, 1));
         assert!((0.05..0.2).contains(&(turns(&world) / before)), "a tenth as often, by the root of a hundred");
     }
 
@@ -715,7 +705,7 @@ mod tests {
         let mut world = world(true);
         world.archive.offer(Id(3), next_door(&world, 3, [1, 2, 1]));
         let mut choice = choice(&world);
-        (0..9999).for_each(|_| world.archive.tried(Id(3), None, 1, false));
+        (0..9999).for_each(|_| world.archive.tried(Id(3), None, 1));
         let parts = parts(&world, &mut choice);
         assert!(is_near(parts[&3].0, 0.5), "{parts:?}");
     }
@@ -725,7 +715,7 @@ mod tests {
         let (mut world, mut dice) = (world(true), Dice::new(&[1]));
         (3..203).for_each(|id| { world.archive.offer(Id(id), Save { place: Place::Scroll { room: [0, 0], cell: [id as i64, 0], health: None }, ..next_door(&world, id, [0, 0, 0]) }); });
         let mut choice = choice(&world);
-        let toward = (0..4000).filter(|_| { let (id, aim) = choice.pick(&world, &mut dice); world.archive.tried(id, None, 1, false); aim.is_some() }).count();
+        let toward = (0..4000).filter(|_| { let (id, aim) = choice.pick(&world, &mut dice); world.archive.tried(id, None, 1); aim.is_some() }).count();
         assert!((1900..2100).contains(&toward), "{toward}");
     }
 
@@ -756,41 +746,8 @@ mod tests {
         let (mut world, mut choice, mut dice) = (many(), Choice::new(1), Dice::new(&[1]));
         let mut turns = |world: &World| (0..20_000).filter(|_| choice.pick(world, &mut dice).0 == Id(201)).count() as f64;
         let before = turns(&world);
-        (0..99).for_each(|_| world.archive.tried(Id(201), None, 1, false));
+        (0..99).for_each(|_| world.archive.tried(Id(201), None, 1));
         assert!((0.03..0.25).contains(&(turns(&world) / before)), "a tenth as often, by the root of a hundred");
-    }
-
-    #[test]
-    fn whose_tries_never_leave_her_spot_lets_turns_pass_free_or_toward_a_goal() {
-        let mut nearest = world(true);
-        nearest.archive.offer(Id(3), next_door(&nearest, 3, [1, 2, 1]));
-        for (mut world, id) in [(nearest, Id(3)), (many(), Id(201))] {
-            let mut dice = Dice::new(&[1]);
-            let mut turns = |world: &World| {
-                let mut choice = choice(world);
-                (0..100_000).filter(|_| choice.pick(world, &mut dice).0 == id).count() as f64
-            };
-            let tried = |world: &mut World, times, stayed| (0..times).for_each(|_| world.archive.tried(id, None, 1, stayed));
-            tried(&mut world, 9, false);
-            let before = turns(&world);
-            tried(&mut world, 9, true);
-            assert!((0.04..0.2).contains(&(turns(&world) / before)), "a tenth, and what others leave her more");
-            tried(&mut world, 1, false);
-            assert!(turns(&world) / before > 0.6, "less by nothing but the tries she had");
-        }
-    }
-
-    #[test]
-    fn a_goal_that_only_lost_saves_go_to_leaves_its_turns_to_others() {
-        let (mut world, mut dice) = (world(true), Dice::new(&[1]));
-        let elsewhere = Save { place: Place::Scroll { room: [5, 0], cell: [0, 0], health: None }, ..world.archive.get(Id(1)).unwrap().clone() };
-        world.archive.offer(Id(5), elsewhere);
-        [1, 2].iter().for_each(|&id| (0..999).for_each(|_| world.archive.tried(Id(id), None, 1, true)));
-        let mut choice = choice(&world);
-        let toward = (0..1000).filter(|_| choice.pick(&world, &mut dice).1.is_some()).count() as u64;
-        assert!(toward < 20);
-        let crowds = choice.toward.iter().flat_map(|toward| toward.crowds.values());
-        assert!(crowds.flat_map(|crowds| crowds.going_on.vain.values()).sum::<u64>() <= toward, "a turn she let pass is no try");
     }
 
     #[test]

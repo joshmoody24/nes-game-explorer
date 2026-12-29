@@ -32,9 +32,6 @@ pub struct Save {
     /// Frames the run had played when it was found
     pub at: u64,
     pub tries: u64,
-    /// Of them, how many up to the last came to nothing: no other spot, no boss's health moved, no save kept. Her buttons may do nothing there any more
-    #[serde(default)] // what a file from before doesn't tell counts as none
-    pub stayed: u64,
     /// Saves its tries found
     pub found: u64,
     /// The save that made its ground new: the first at its place, or a later one that first brought an item it holds to its room
@@ -63,12 +60,7 @@ impl Save {
     /// As it was found: the rest is the world's and the archive's to say.
     pub fn new(parent: Id, place: Place, find: Find<Packed>) -> Self {
         let Find { held, length, position, before, look, state } = find;
-        Save { place, visit: Visit { held, length }, parent, position, look, at: 0, tries: 0, stayed: 0, found: 0, ground: Id(0), before, came_in: None, state }
-    }
-
-    /// How many of the turns that fall to her she takes: one try that comes to anything, and it's all of them again.
-    pub fn takes(&self) -> f64 {
-        1.0 / (1 + self.stayed) as f64
+        Save { place, visit: Visit { held, length }, parent, position, look, at: 0, tries: 0, found: 0, ground: Id(0), before, came_in: None, state }
     }
 
     fn boss(&self) -> Option<Level> {
@@ -286,12 +278,10 @@ impl Archive {
     }
 
     /// A try from start ended.
-    /// room: the start's, which may be gone by now. stayed: it came to nothing, not even to another spot.
-    pub fn tried(&mut self, start: Id, room: Option<Point>, frames: u64, stayed: bool) {
+    /// room: the start's, which may be gone by now.
+    pub fn tried(&mut self, start: Id, room: Option<Point>, frames: u64) {
         if let Some(save) = self.saves.get_mut(&start).or_else(|| self.sleepers.get_mut(&start)) {
-            let save = Arc::make_mut(save);
-            save.tries += 1;
-            save.stayed = if stayed { save.stayed + 1 } else { 0 };
+            Arc::make_mut(save).tries += 1;
         }
         if let Some(room) = room {
             *self.played.entry(room).or_default() += frames;
@@ -304,7 +294,7 @@ impl Archive {
         if self.saves.len() <= self.budget + self.budget / SLACK {
             return;
         }
-        let worth = |save: &Save| save.takes() * (1 + save.found) as f64 / (1 + save.tries) as f64;
+        let worth = |save: &Save| (1 + save.found) as f64 / (1 + save.tries) as f64;
         let mut worths: Vec<(f64, Id, &Save)> = self.saves.iter().map(|(&id, save)| (worth(save), id, &**save)).collect();
         worths.sort_unstable_by(|a, b| (b.0, b.1).partial_cmp(&(a.0, a.1)).expect("counts are numbers"));
         let ranked: Vec<(Id, &Save)> = worths.into_iter().map(|(_, id, save)| (id, save)).collect();
@@ -462,7 +452,7 @@ mod tests {
 
     fn at(cell: i64, held: [u8; 5]) -> Save {
         let place = Place::Scroll { room: [cell / 10, 0], cell: [cell, 0], health: None };
-        Save { place, visit: Visit { held: held.to_vec(), length: 1 }, parent: Id(0), position: [0, 0], look: 0, at: 0, tries: 0, stayed: 0, found: 0, ground: Id(0), before: None, came_in: None, state: Packed::default() }
+        Save { place, visit: Visit { held: held.to_vec(), length: 1 }, parent: Id(0), position: [0, 0], look: 0, at: 0, tries: 0, found: 0, ground: Id(0), before: None, came_in: None, state: Packed::default() }
     }
 
     #[test]
@@ -471,36 +461,21 @@ mod tests {
         archive.rehoard(hoard(0), Vec::new());
         [1, 2].iter().for_each(|&id| assert!(archive.offer(Id(id), at(id as i64, [1, 0, 0, 0, 0]))));
         let copy = archive.clone();
-        archive.tried(Id(1), None, 0, false);
+        archive.tried(Id(1), None, 0);
         assert_eq!([&archive, &copy].map(|archive| archive.find(Id(1)).unwrap().tries), [1, 0]);
         assert!(std::ptr::eq(archive.find(Id(2)).unwrap(), copy.find(Id(2)).unwrap()));
     }
 
     #[test]
-    fn one_try_that_leaves_her_spot_brings_all_her_turns_back() {
+    fn who_takes_anothers_place_takes_over_her_tries() {
         let mut archive = Archive::new(9);
         archive.rehoard(hoard(0), Vec::new());
         archive.offer(Id(1), at(1, [1, 0, 0, 0, 0]));
-        let mut left = |tries: &[bool]| {
-            tries.iter().for_each(|&stayed| archive.tried(Id(1), None, 0, stayed));
-            archive.find(Id(1)).unwrap().takes()
-        };
-        assert_eq!([left(&[]), left(&[false; 5]), left(&[true]), left(&[true; 3]), left(&[false]), left(&[true]), left(&[true; 4998])], [1.0, 1.0, 0.5, 0.2, 1.0, 0.5, 0.0002]);
-        archive.saves.remove(&Id(1)).into_iter().for_each(|save| { archive.sleepers.insert(Id(1), save); });
-        archive.tried(Id(1), None, 0, false);
-        assert_eq!(archive.find(Id(1)).unwrap().stayed, 0, "asleep too");
-    }
-
-    #[test]
-    fn who_takes_anothers_place_takes_over_her_tries_but_not_that_they_stayed() {
-        let mut archive = Archive::new(9);
-        archive.rehoard(hoard(0), Vec::new());
-        archive.offer(Id(1), at(1, [1, 0, 0, 0, 0]));
-        (0..7).for_each(|_| archive.tried(Id(1), None, 0, true));
-        archive.offer(Id(2), Save { stayed: 1, ..at(1, [1, 0, 0, 0, 9]) });
-        assert_eq!(archive.saves().map(|(id, save)| (id.0, save.tries, save.stayed)).collect::<Vec<_>>(), [(2, 7, 1)]);
-        assert!(!archive.offer(Id(3), Save { stayed: 1, tries: 4, found: 2, ground: Id(9), ..at(1, [0, 0, 0, 0, 10]) }));
-        assert_eq!(archive.find(Id(3)).map(|save| (save.stayed, save.tries, save.found, save.ground)), Some((1, 0, 0, Id(1))), "who sleeps at once keeps only that of what is known of her");
+        (0..7).for_each(|_| archive.tried(Id(1), None, 0));
+        archive.offer(Id(2), at(1, [1, 0, 0, 0, 9]));
+        assert_eq!(archive.saves().map(|(id, save)| (id.0, save.tries)).collect::<Vec<_>>(), [(2, 7)]);
+        assert!(!archive.offer(Id(3), Save { tries: 4, found: 2, ground: Id(9), ..at(1, [0, 0, 0, 0, 10]) }));
+        assert_eq!(archive.find(Id(3)).map(|save| (save.tries, save.found, save.ground)), Some((0, 0, Id(1))), "who sleeps at once keeps only that of what is known of her");
     }
 
     #[test]
@@ -527,7 +502,7 @@ mod tests {
         for (cell, (tries, held)) in (0..).zip(worn.into_iter().chain(fresh)) {
             let id = Id(cell as u64 + 1);
             archive.offer(id, at(cell, held));
-            (0..tries).for_each(|_| archive.tried(id, None, 0, false));
+            (0..tries).for_each(|_| archive.tried(id, None, 0));
         }
         archive.trim(&[boss], Id(0));
         let left: Vec<u64> = archive.saves().map(|(id, _)| id.0).filter(|&id| id <= 3).collect();
@@ -535,12 +510,12 @@ mod tests {
     }
 
     #[test]
-    fn past_the_budget_who_found_much_a_try_stays_and_half_as_worthy_if_she_lets_half_her_turns_pass() {
+    fn past_the_budget_who_found_much_a_try_stays() {
         let mut archive = Archive::new(20);
         archive.rehoard(hoard(0), Vec::new());
-        let [once_stayed, fruitful, worn, lost] = [(1, 1, 0), (19, 0, 8), (30, 0, 0), (6, 6, 0)];
-        for (id, (tries, stayed, found)) in (1..).zip([lost, worn, fruitful, once_stayed].iter().flat_map(|&save| [save; 10])) {
-            archive.offer(Id(id), Save { stayed, ..at(id as i64, [0; 5]) });
+        let [fresh, fruitful, worn, lost] = [(1, 0), (19, 8), (30, 0), (6, 0)];
+        for (id, (tries, found)) in (1..).zip([lost, worn, fruitful, fresh].iter().flat_map(|&save| [save; 10])) {
+            archive.offer(Id(id), at(id as i64, [0; 5]));
             let save = Arc::make_mut(archive.saves.get_mut(&Id(id)).unwrap());
             (save.tries, save.found) = (tries, found);
         }
@@ -578,10 +553,10 @@ mod tests {
             let mut without = with.clone();
             for (k, (cell, held, length, health, then)) in finds.into_iter().enumerate() {
                 let place = Place::Scroll { room: [cell / 2, 0], cell: [cell, 0], health: (health > 0).then_some((crate::dreams::Move::down(7), health)) };
-                let save = Save { place, visit: Visit { held, length }, parent: Id(k as u64 / 2), position: [0, 0], look: 0, at: 0, tries: 9, stayed: 0, found: 9, ground: Id(0), before: None, came_in: None, state: Packed::default() };
+                let save = Save { place, visit: Visit { held, length }, parent: Id(k as u64 / 2), position: [0, 0], look: 0, at: 0, tries: 9, found: 9, ground: Id(0), before: None, came_in: None, state: Packed::default() };
                 let step = |archive: &mut Archive| {
                     let kept = archive.offer(Id(k as u64 + 1), save.clone());
-                    archive.tried(Id(k as u64 / 3 + 1), Some([0, 0]), 100, false);
+                    archive.tried(Id(k as u64 / 3 + 1), Some([0, 0]), 100);
                     archive.trim(&[], Id(0));
                     match then {
                         0 => archive.forget_bosses(&[]),

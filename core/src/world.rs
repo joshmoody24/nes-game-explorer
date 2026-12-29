@@ -51,8 +51,6 @@ pub struct Tried {
     /// Its start was drawn from those who go toward a goal
     pub for_a_goal: bool,
     pub frames: u64,
-    /// It came to nothing, not even to another spot
-    pub stayed: bool,
     pub acquired: Vec<(u32, u8)>,
     pub in_play: Vec<u32>,
     /// Rooms it came to, whether or not a save was kept there: its start's, then in the order first seen, each once. The room a game over puts
@@ -191,7 +189,7 @@ impl World {
             let stand = Stand { room: from, spot: tried.spot.unwrap_or_default(), before: tried.before.and_then(|room| self.rooms.get(&room).copied()) };
             self.roads.ended(stand, &held, &others.iter().map(|&room| To::Room(room)).chain(won).collect::<Vec<_>>());
         }
-        self.archive.tried(tried.start, tried.came.first().copied(), tried.frames, tried.stayed);
+        self.archive.tried(tried.start, tried.came.first().copied(), tried.frames);
         if !tried.acquired.is_empty() || !tried.in_play.is_empty() {
             self.pickups.see(&tried.acquired, &tried.in_play);
             self.learn_now |= self.has_new_item();
@@ -391,7 +389,7 @@ mod tests {
 
     fn find(world: &mut World, length: u64, parent: Id, place: Place, [before, now]: [Vec<u8>; 2]) {
         let save = Save {
-            place, visit: Visit { held: world.archive.hoard.held(&now), length }, parent, position: [0, 0], look: 0, at: 0, tries: 0, stayed: 0, found: 0, ground: Id(0),
+            place, visit: Visit { held: world.archive.hoard.held(&now), length }, parent, position: [0, 0], look: 0, at: 0, tries: 0, found: 0, ground: Id(0),
             before: None, came_in: None, state: Packed::default(),
         };
         world.found(&save.clone(), Vec::new(), save, &Memories { before, now });
@@ -416,7 +414,7 @@ mod tests {
         let mut world = World::new(vec![0; 4], &[], 1000);
         world.archive.rehoard(Hoard(vec![Entry { byte: 1, mask: 255, kind: Kind::Proven }, Entry { byte: 2, mask: 1, kind: Kind::Item }]), Vec::new());
         let save = |parent, place, held| Save {
-            place, visit: Visit { held, length: 1 }, parent: Id(parent), position: [0, 0], look: 0, at: 0, tries: 0, stayed: 0, found: 0, ground: Id(0),
+            place, visit: Visit { held, length: 1 }, parent: Id(parent), position: [0, 0], look: 0, at: 0, tries: 0, found: 0, ground: Id(0),
             before: None, came_in: None, state: Packed::default(),
         };
         let next_door = |cell| Place::Scroll { room: [1, 0], cell: [cell, 0], health: None };
