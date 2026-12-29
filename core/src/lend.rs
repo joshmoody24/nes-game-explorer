@@ -48,11 +48,10 @@ pub struct End {
     pub at: u64,
 }
 
-/// What every one of these dreams took, and the least of it that one did with: what all ways there have in common. What only some took was one way's or luck's.
-pub fn takes(dreams: &[Vec<Thing>]) -> Vec<Thing> {
-    let least = |of: &Thing| dreams.iter().map(|took| took.iter().filter(|thing| (thing.byte, thing.bits) == (of.byte, of.bits)).map(|thing| thing.least).min()).collect::<Option<Vec<u8>>>()?.into_iter().min();
-    let in_all = dreams.first().into_iter().flatten().filter_map(|thing| Some(Thing { least: least(thing)?, ..*thing }));
-    in_all.collect::<BTreeSet<_>>().into_iter().collect()
+/// The items that every one of these dreams took. What only some took was one way's or luck's.
+pub fn takes(dreams: &[Vec<Thing>]) -> BTreeSet<Thing> {
+    let items = |took: &Vec<Thing>| took.iter().filter(|thing| !thing.is_amount()).copied().collect::<BTreeSet<_>>();
+    dreams.iter().map(items).reduce(|all, took| &all & &took).unwrap_or_default()
 }
 
 pub(crate) struct Lender<'a> {
