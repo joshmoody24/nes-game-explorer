@@ -303,8 +303,10 @@ pub fn candidates(tally: &Tally, pushed: &[Pushed], proven: &BTreeSet<u32>) -> B
 
 pub fn learned(tally: &Tally, pushed: &[Pushed], proven: &BTreeSet<u32>, junk: &BTreeSet<u32>) -> Hoard {
     let items = items(tally, pushed, proven);
+    // As the hits on a barrier that heals: they rise and fall like one.
+    let moved_on: BTreeSet<u32> = pushed.iter().map(|one| one.number.byte as u32).collect();
     let proven_still = proven.iter().copied().filter(|&byte| tally.spent_and_given(byte as usize)).collect();
-    let supplies = &(&(&tally.movers(&items, junk) | &proven_still) - junk) - &items;
+    let supplies = &(&(&(&tally.movers(&items, junk) - &moved_on) | &proven_still) - junk) - &items;
     let masks = |byte: u32| if tally.counts(byte as usize) { vec![255] } else { (0..8).map(|bit| 1 << bit).collect() };
     let item = |&byte: &u32| masks(byte).into_iter().map(move |mask| Entry { byte, mask, kind: Kind::Item });
     let supply = |&byte: &u32| Entry { byte, mask: 255, kind: if proven.contains(&byte) { Kind::Proven } else { Kind::Supply } };
@@ -451,6 +453,16 @@ mod tests {
         assert!(changed(100, 300, 1).is_empty(), "one room's object");
         assert!(changed(200, 300, 2).is_empty(), "it rises nearly as often");
         assert!(changed(0, 300, 2).is_empty(), "nobody was ever given any");
+    }
+
+    #[test]
+    fn a_number_that_dreams_moved_on_is_a_supply_only_once_that_is_proven() {
+        let mut tally = Tally::new(vec![0], &[]);
+        [(100, 11), (300, 9)].iter().for_each(|&(times, now)| (0..times).for_each(|step| tally.count(&[10], &[now], Some([step % 2, 0]))));
+        let moved_on = |byte| [Pushed { room: [0, 0], number: crate::dreams::Move { byte, rises: true }, leaves: Vec::new(), signs: Vec::new(), at: Some(8) }];
+        let told = |byte, proven: &[u32]| learned(&tally, &moved_on(byte), &proven.iter().copied().collect(), &BTreeSet::new()).0.iter().map(|entry| entry.kind).collect::<Vec<_>>();
+        assert_eq!([told(1, &[]), told(0, &[]), told(0, &[0])], [vec![Kind::Supply], vec![], vec![Kind::Proven]]);
+        assert_eq!(candidates(&tally, &moved_on(0), &BTreeSet::new()), BTreeSet::from([0]), "it goes on being asked");
     }
 
     #[test]
