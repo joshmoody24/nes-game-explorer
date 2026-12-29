@@ -343,7 +343,6 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
         if frames - written >= limits.chunk {
             write(&mut file, &run)?;
             written = frames;
-            run.read().expect("a thread died").choice.lock().expect("a thread died").begin_anew();
             dice = begin_anew(&pool, limits.seed, frames)?;
         }
     }
