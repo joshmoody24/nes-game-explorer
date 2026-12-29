@@ -517,8 +517,9 @@ fn without(marks: &[Mark], others: &[Mark]) -> Vec<Mark> {
 /// Whether luck explains that something came so often and so often not: would it bring as much, if it brings it with this chance each time, in WRONG of all cases?
 pub(crate) fn is_luck(came: u32, not: u32, chance: f64) -> bool {
     let all = came + not;
-    let one_more = |cases: f64, k: u32| cases * chance / (1.0 - chance) * f64::from(all - k) / f64::from(k + 1);
-    let (fewer, _) = (0..came).fold((0.0, (1.0 - chance).powi(all as i32)), |(fewer, cases), k| (fewer + cases, one_more(cases, k)));
+    // In logarithms: of a hundred thousand none has a chance that a number can hold.
+    let one_more = |cases: f64, k: u32| cases + (chance / (1.0 - chance) * f64::from(all - k) / f64::from(k + 1)).ln();
+    let (fewer, _) = (0..came).fold((0.0, f64::from(all) * (1.0 - chance).ln()), |(fewer, cases), k| (fewer + cases.exp(), one_more(cases, k)));
     fewer <= 1.0 - WRONG
 }
 
@@ -712,7 +713,7 @@ mod tests {
         let named = Dream { again: Vec::new(), ..dream([0, 0], NUMBER, KRAID) };
         let are = |again: &[Dream]| pushed(&[&[named.clone(), named.clone()], again].concat()).len();
         assert_eq!([are(&[]), are(&[asked(0, 9)]), are(&[asked(1, 0)]), are(&[asked(1, 0), asked(1, 0)])], [0, 0, 0, 1], "named by luck twice is still unasked");
-        assert_eq!([(2, 13), (2, 14), (3, 41), (3, 42), (900, 1100)].map(|(held, failed)| are(&[asked(held, failed)])), [1, 0, 1, 0, 1]);
+        assert_eq!([(2, 13), (2, 14), (3, 41), (3, 42), (900, 1100), (5_000, 95_000), (900, 99_100)].map(|(held, failed)| are(&[asked(held, failed)])), [1, 0, 1, 0, 1, 1, 0]);
         assert_eq!(pushed(&[1, 2, 3, 4, 5].map(|byte| dream([5 * byte as i64, 0], Move::down(byte), (FLAGS, 1 << byte, 1 << byte)))).len(), 5, "all of a game's may be true");
         assert_eq!(rooms(&pushed(&[dream(HERE, NUMBER, KRAID), Dream { room: FAR, ..named.clone() }])), [HERE], "what it does in one room says nothing of another");
     }
