@@ -1137,7 +1137,7 @@ fn handed_over(world: &World, mut packer: Packer) -> (Learnt, Vec<Start>) {
 fn a_run_begun_from_anothers_saves_knows_what_that_had_learnt_and_goes_on() {
     let (old, new) = (new_run("old"), std::env::temp_dir().join(format!("new-{}.run", std::process::id())));
     let _ = std::fs::remove_file(&new);
-    let before = go_on(&old, &game(), &limits(4_000_000, 4)).unwrap();
+    let before = go_on(&old, &game(), &limits(8_000_000, 4)).unwrap();
     let (learnt, starts) = handed_over(&before, packer(&old));
     let file = new.with_extension("starts");
     starts::write(&file, Some(&learnt), &starts).unwrap();
