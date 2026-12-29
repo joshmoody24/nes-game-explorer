@@ -2,7 +2,7 @@
 
 Dated results, newest last. Each says what was measured and how to rerun it.
 
-**Lately:** each hit on something that has to be worn down is a step of its own on the way to a goal; 270 lines of program more (the last entry). On Dec 26 main's program grew by 2,609 lines, as goals came in ("Out for good").
+**Lately:** each hit on something that has to be worn down is a step of its own on the way to a goal; 329 lines of program more (the last entry). On Dec 26 main's program grew by 2,609 lines, as goals came in ("Out for good").
 
 ## 2026-11-24: emulator throughput (unit: Ryzen 9 9900X, 12 cores / 24 threads)
 
