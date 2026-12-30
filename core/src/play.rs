@@ -196,8 +196,8 @@ pub fn explore(console: &mut Console, rules: &Rules, waits_end: &mut WaitsEnd, l
     let mut rooms = Rooms { now: start.place.room(), before: start.before };
     let began = hoard.held(&before);
     let (mut most, mut held) = (began.clone(), began.clone());
-    let mut counts = vec![false; before.len()];
-    hoard.0.iter().for_each(|entry| counts[entry.byte] = true);
+    let mut is_held = vec![false; before.len()];
+    hoard.0.iter().for_each(|entry| is_held[entry.byte] = true);
     let numbers: Vec<usize> = start.place.room().into_iter().flat_map(|room| fights::numbers(&learned.pushed, hoard, room)).map(|(k, ..)| k).collect();
     let mut landed: BTreeMap<usize, Held> = BTreeMap::new();
     let mut refills = Refills { trusted: began.clone(), probe_frames: 0 };
@@ -227,7 +227,7 @@ pub fn explore(console: &mut Console, rules: &Rules, waits_end: &mut WaitsEnd, l
         idle_steps = if step > 1 && changed_now == changed { idle_steps + 1 } else { 0 };
         (memory, changed) = (now, changed_now);
         camera.step(console, &state);
-        if changed.iter().any(|&byte| counts[byte]) {
+        if changed.iter().any(|&byte| is_held[byte]) {
             held = hoard.held(&memory);
         }
         let place = whereabouts.place(camera.position, camera.scroll, &memory, &pushed);
@@ -255,7 +255,7 @@ pub fn explore(console: &mut Console, rules: &Rules, waits_end: &mut WaitsEnd, l
     }
     let (is_beaten, frames) = beaten_at_end(console, patience, &state, at.room(), changed.len(), waits_end)?;
     if is_beaten {
-        let find = Find { held: hoard.held(&memory), length: start.length + steps as u64, position: camera.position, before: rooms.before, look: sprite_look(&memory), state: state.clone() };
+        let find = Find { held, length: start.length + steps as u64, position: camera.position, before: rooms.before, look: sprite_look(&memory), state: state.clone() };
         finds.of.push((Place::Beaten, vec![find]));
     }
     let still_plays = is_beaten || !camera.is_lost() || {
