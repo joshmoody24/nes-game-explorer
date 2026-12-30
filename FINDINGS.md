@@ -15580,7 +15580,7 @@ Of the other files read, the same to the last price: six more ends of those and 
 
 **Known to be weak.** An item that nobody was ever seen to win is still forgotten: there the way on costs what the last step costs. Items that one event leaves together are paid for once each. The search tries the rest in every order, so it doubles with each missing item: in a made-up world of 300 rooms ten items took 5.9 s for one saver (main 0.36 s); today's stored ends ask for four at most, ends of 10 and 11 were seen on Dec 28. Trying the rest in one order only would be quick, but then who made a step more can look dearer (a random world says so).
 
-## Audit (Dec 29, 18:55)
+## Audit (Dec 29, 18:48)
 
 Since 12:55, by reading. The seven points before: mostly acted on; making room on leg 11 is still untested.
 1. **Seven things landed, each raced against another main; the whole was never tested.** Acted on: final main plays this morning's dice (fresh Metroid 6101-6110, old hall, newest wall) as soon as the energy mend is in.
