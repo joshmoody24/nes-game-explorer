@@ -29,7 +29,7 @@ pub struct Leg {
 pub struct Lines {
     made: u64,
     legs: BTreeMap<Id, Leg>,
-    /// The states the run began from
+    /// The state the run began from
     begun: BTreeMap<Id, Packed>,
 }
 

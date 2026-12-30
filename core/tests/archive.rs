@@ -107,7 +107,7 @@ proptest! {
 
     #[test]
     fn choice_draws_live_saves_by_weight(offers in offers(), seed: i64) {
-        let archive = filled(&[0, 0, 1, 2, 2], &offers, 1000);
+        let archive = filled(&[0, 0, 1, 1, 1], &offers, 1000);
         prop_assert!(archive.saves().map(|(_, save)| weights(&archive)(save)).all(|weight| weight >= 1));
         let mut world = World::new(Vec::new(), &[], 1000);
         world.archive = archive;
@@ -136,7 +136,7 @@ fn a_start_whose_finds_are_still_to_come_isnt_given_up_and_its_room_counts_after
 #[test]
 fn a_new_item_makes_old_ground_young_and_tries_start_anew() {
     let mut archive = Archive::new(100);
-    archive.rehoard(hoard(&[0, 2]), Vec::new());
+    archive.rehoard(hoard(&[0, 1]), Vec::new());
     archive.offer(Id(1), save(0, &[0, 5], 3, Id(0)));
     archive.offer(Id(2), save(1, &[0, 5], 3, Id(0)));
     (0..9).for_each(|_| archive.tried(Id(1), Some([0, 0]), 10));
@@ -155,7 +155,7 @@ fn a_new_item_makes_old_ground_young_and_tries_start_anew() {
 #[test]
 fn who_has_more_of_anything_that_counts_stays_beside_the_better() {
     let mut archive = Archive::new(100);
-    archive.rehoard(hoard(&[2, 2]), Vec::new());
+    archive.rehoard(hoard(&[1, 1]), Vec::new());
     let offers = [(1, [90, 0], 3, true), (2, [10, 5], 9, true), (3, [90, 4], 9, true), (4, [10, 5], 9, false), (5, [10, 5], 8, true), (6, [99, 9], 99, true)];
     let living: Vec<Vec<u64>> = offers.iter().map(|&(id, held, length, stays)| {
         assert_eq!(archive.offer(Id(id), save(0, &held, length, Id(0))), stays, "{id}");
@@ -167,7 +167,7 @@ fn who_has_more_of_anything_that_counts_stays_beside_the_better() {
 #[test]
 fn one_save_a_place_is_foremost_by_what_stays_then_by_being_ahead_in_most_amounts_then_by_the_shorter_way() {
     let mut archive = Archive::new(100);
-    archive.rehoard(hoard(&[0, 2, 2, 2]), Vec::new());
+    archive.rehoard(hoard(&[0, 1, 1, 1]), Vec::new());
     let offers = [(0, [0, 90, 9, 9], 3), (0, [1, 2, 3, 0], 9), (1, [0, 90, 1, 1], 3), (1, [0, 5, 2, 2], 9), (2, [0, 90, 1, 1], 9), (2, [0, 5, 2, 1], 8)];
     for (id, (place, held, length)) in (1..).zip(offers) {
         assert!(archive.offer(Id(id), save(place, &held, length, Id(0))));

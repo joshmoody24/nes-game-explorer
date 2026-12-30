@@ -337,7 +337,7 @@ impl Search<'_> {
                 where_won(self.world, thing).into_iter().map(|room| LastStep { upto, ..LastStep::to(room, Some(To::Won(win.0, win.1))) }).collect()
             };
             last.into_iter().filter_map(move |last| {
-                // Who has an item may find a way out of where nobody left with it: how long, nobody knows
+                // Who has an item may find a way out of where nobody left with it: how long, nobody knows. An amount is fetched only where a way on is known
                 let on = on.get(&last.room).map(|step| step.price(step.last.lacks(&then)));
                 Some(LastStep { then: on.or((!thing.is_amount()).then_some(self.common()))?, ..last })
             })

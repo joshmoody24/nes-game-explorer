@@ -2,7 +2,7 @@
 //! change: with how little of it do the same buttons still do that (lend.rs)? A number that moved: what if that went on happening? The step that moved it is played
 //! again on what it made of it, and so on, whichever way it goes. Where that step does something new after what it had done before, she plays on from there, and we see
 //! whether something that never once changed in the whole run changes and stays: a barrier hit often enough is gone. The dream goes on from there and asks the same
-//! again, so a room behind two barriers takes both of them gone. The number becomes a level of the place (level), so that the crowd takes it further for real; that
+//! again, so a room behind two barriers takes both of them gone. The number becomes a level of the place (still_to_go), so that the crowd takes it further for real; that
 //! it is worth it is only a guess. Only what was found leaves this module, never a state.
 #![forbid(unsafe_code)]
 use std::cmp::Reverse;

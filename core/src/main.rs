@@ -82,7 +82,7 @@ enum Does {
         #[arg(long, default_value_t = u64::MAX)]
         until: u64,
     },
-    /// What bytes of memory held in every save the run made (without its diary: in those it began from and the living), a line of JSON each: its id, the frames played when it was
+    /// What bytes of memory held in every save the run made (without its diary: in the one it began from and the living), a line of JSON each: its id, the frames played when it was
     /// made, its place, the bytes.
     Bytes {
         #[command(flatten)]

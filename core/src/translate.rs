@@ -20,7 +20,7 @@ use sha2::{Digest, Sha256};
 use crate::console::{Console, Interpreted, A, B, DOWN, LEFT, RIGHT, SELECT, UP};
 use crate::dice::Dice;
 
-const LIVES: usize = 80; // of a game nobody played here yet, each start at least once
+const LIVES: usize = 80; // of a game nobody played here yet
 const FRAMES_A_LIFE: u32 = 2_500;
 const FRAMES_A_STEP: u32 = 4;
 const COMPILERS: usize = 4; // at once: 180 MB each, and runs are held to a memory cap
