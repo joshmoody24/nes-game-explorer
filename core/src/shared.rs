@@ -44,6 +44,7 @@ mod tests {
         let kept: Vec<Arc<[usize]>> = (0..1500).map(|k| shared.once(vec![k, 1])).collect();
         (0..100_000).for_each(|k| drop(shared.once(vec![k, 2])));
         assert!(kept.iter().enumerate().all(|(k, list)| list[..] == [k, 1] && Arc::ptr_eq(list, &shared.once(vec![k, 1]))));
-        assert!(shared.0.lock().unwrap().lists.len() <= 3000, "twice as many as somebody has");
+        let all = shared.0.into_inner().unwrap();
+        assert!(all.lists.len() <= 3000 && all.room == 3000, "twice as many as somebody has: looking through all of them is rare");
     }
 }
