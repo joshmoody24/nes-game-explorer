@@ -7,8 +7,8 @@ use serde::{Deserialize, Serialize};
 use crate::console::{Console, SWITCHES};
 use crate::dice::Dice;
 use crate::place::SCREEN;
+use crate::play::FRAMES_PER_STEP;
 
-const STEP: u32 = 4; // frames
 const SAVES: usize = 150;
 const ROAMED: u64 = 300; // steps of random play to a save, at most
 const HOLD: u32 = 6; // steps
@@ -41,7 +41,7 @@ pub fn find(console: &mut Console, moment: &[u8], dice: &mut Dice) -> Result<Whe
         console.load(moment)?;
         for _ in 0..dice.below(ROAMED) {
             let [one, other] = [(); 2].map(|()| SWITCHES[dice.below(SWITCHES.len() as u64) as usize]);
-            console.hold(one | other, STEP);
+            console.hold(one | other, FRAMES_PER_STEP);
         }
         saves.push(console.now()?);
     }
@@ -59,7 +59,7 @@ pub fn find(console: &mut Console, moment: &[u8], dice: &mut Dice) -> Result<Whe
 impl Seeker<'_> {
     fn after(&mut self, state: &[u8], buttons: u16, steps: u32) -> Result<Vec<i64>> {
         self.console.load(state)?;
-        self.console.hold(buttons, steps * STEP);
+        self.console.hold(buttons, steps * FRAMES_PER_STEP);
         let state = self.console.now()?;
         Ok(self.console.memory(&state)[0].iter().map(|&byte| i64::from(byte)).collect())
     }
