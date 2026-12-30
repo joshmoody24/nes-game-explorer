@@ -102,7 +102,7 @@ mod tests {
         tally.count(&[0, 0, 0], &[0, 9, 1], Some([-3, 7]));
         let dreams = vec![Dream { room: [-3, 7], frames: 5, found: vec![Found { number: Move::down(1), marks: vec![(2, 3, 1)], wins: 7, tries: 9, at: None }], ..Dream::default() }];
         let mut evidence = Evidence::default();
-        evidence.add(1, &[[-1; 8]], 4);
+        evidence.add(1, &[[-1; 9]], 4);
         let learnt = Learnt { tally, evidence, dreams, made: 6 };
         write(&path, Some(&learnt), &two).unwrap();
         let all = |path| -> Result<_> {

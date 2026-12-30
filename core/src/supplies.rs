@@ -8,7 +8,7 @@ use anyhow::Result;
 use rustc_hash::{FxHashMap, FxHashSet};
 use serde::{Deserialize, Serialize};
 
-use crate::console::{Console, A, B, DOWN, LEFT, RIGHT, SELECT, TURBO, UP};
+use crate::console::{Console, SWITCHES, TURBO};
 use crate::dice::Dice;
 use crate::game::{buttons, PRESSES};
 use crate::lines::Id;
@@ -26,7 +26,6 @@ const MOMENTS: usize = 12; // of a byte asked, from each of the two
 const AFTER: usize = 50; // steps played on from a moment
 
 // What an answer says, as log odds of a supply against junk in thousandths, from the shares measured on Metroid, Zelda and SMB (FINDINGS Dec 22).
-const BUTTONS: [u16; 7] = [B, SELECT, UP, DOWN, LEFT, RIGHT, A];
 const SPENDS_IT: i64 = 1003;
 const DOES_NOT: i64 = -1902;
 const LESS_IS_WORSE: i64 = 1833;
@@ -35,7 +34,7 @@ const LESS_IS_THE_SAME: i64 = -560;
 const SURE: i64 = 6908; // ln 1000
 const MOST: i64 = 3 * SURE; // what a byte's past counts at most, so that it can change its mind
 
-const QUESTIONS: usize = BUTTONS.len() + 1; // each button: does it alone spend it? And: does play go worse with less of it?
+const QUESTIONS: usize = SWITCHES.len() + 1; // each switch: does it alone spend it? And: does play go worse with less of it?
 type Odds = [i64; QUESTIONS];
 
 /// What was answered so far about each byte.
@@ -167,9 +166,9 @@ fn answer(player: &mut Player, whereabouts: &Whereabouts, byte: usize, (least, m
         console.hold(press, FRAMES_PER_STEP);
         spent.push((press, console.byte(&console.now()?, byte) < moment.held));
     }
-    let alone = |button: u16| {
-        let pressed = spent.iter().filter(|(press, _)| press & button != 0);
-        2 * pressed.clone().filter(|(_, spent)| *spent).count() >= pressed.count().max(1) && !spent.iter().any(|(press, spent)| press & button == 0 && *spent)
+    let alone = |switch: u16| {
+        let pressed = spent.iter().filter(|(press, _)| press & switch != 0);
+        2 * pressed.clone().filter(|(_, spent)| *spent).count() >= pressed.count().max(1) && !spent.iter().any(|(press, spent)| press & switch == 0 && *spent)
     };
     let presses = [&moment.presses[..moment.presses.len().min(AFTER)], &even_odds(&mut Dice::new(&[seed]), AFTER)].concat();
     let mut far = |amount: u8| -> Result<(bool, usize)> {
@@ -182,7 +181,7 @@ fn answer(player: &mut Player, whereabouts: &Whereabouts, byte: usize, (least, m
         std::cmp::Ordering::Greater => LESS_IS_BETTER,
         std::cmp::Ordering::Equal => LESS_IS_THE_SAME,
     };
-    Ok(std::array::from_fn(|k| BUTTONS.get(k).map_or(less_is, |&button| if alone(button) { SPENDS_IT } else { DOES_NOT })))
+    Ok(std::array::from_fn(|k| SWITCHES.get(k).map_or(less_is, |&switch| if alone(switch) { SPENDS_IT } else { DOES_NOT })))
 }
 
 /// How far presses get: whether the game still listens at the end, and how many places they saw.
