@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Does she fill up before a fight she can't win otherwise? Plays tiny's hungry game (tiny/README.md) with a commit's program and with main's, on the same dice, in
-# the job queue, and prints for each game: won or lost, after how many million frames, and how full whoever had most shots was before the last boss, nobody having hit him yet.
+# the job queue, and prints for each game: won or lost, after how many million frames, and how full whoever had most shots was before the last boss, nobody having hit him yet;
+# and what she thinks the room behind him takes (778&2: his death). While she doesn't know of that room nothing sends her for more, so the game says nothing about that.
 # Usage: tools/hungry <commit on GitHub, with main merged in> <seed>...
 #        tools/hungry --here <seed>     one game with this checkout's program, a line
 set -euo pipefail
@@ -9,25 +10,26 @@ FRAMES=150000000 # some 5 minutes with 4 threads
 THREADS=4
 
 one_game() { # seed
-  local folder program told fate
+  local folder program told fate takes
   folder=$(mktemp -d)
   trap "rm -rf '$folder'" EXIT
   program=$(tools/built)
   told=$(tools/dev sh -c '"$0" play "$TINY_HUNGRY_ROM" "$1/m.run" --goals --threads "$2" --seed "$3" --frames "$4" 2>&1 && "$0" bytes "$TINY_HUNGRY_ROM" "$1/m.run" 770 774 775 785 > "$1/bytes"' \
     "$program" "$folder" "$THREADS" "$1" "$FRAMES" | tr '\r' '\n')
   fate=$(grep -oP '^beaten by save \d+ at \K[\d.]+M' <<< "$told" || true)
+  takes=$(grep -oP '"0,2 takes \K[^,]*' <<< "$told" | tail -n 1 || true)
   # Each line of `bytes` is {"at":..,"bytes":[room,energy,shots,health of whoever is there],..}
-  sed -E 's/.*"at":([0-9]+).*"bytes":\[([0-9]+),([0-9]+),([0-9]+),([0-9]+)\].*/\1 \2 \3 \4 \5/' "$folder/bytes" | awk -v seed="$1" -v fate="$fate" '
+  sed -E 's/.*"at":([0-9]+).*"bytes":\[([0-9]+),([0-9]+),([0-9]+),([0-9]+)\].*/\1 \2 \3 \4 \5/' "$folder/bytes" | awk -v seed="$1" -v fate="$fate" -v takes="${takes:-not known}" '
     $1 > last { last = $1 }
     $2 == 9 && $3 && $5 { if ($5 > whole) { whole = $5; saves = fullest = 0 } }
     $2 == 9 && $3 && $5 == whole { ++saves; if ($4 * 256 + $3 > fullest) fullest = $4 * 256 + $3 }
     $2 == 9 && $3 && $5 && (!least || $5 < least) { least = $5 }
-    END { printf "seed %d %s %s; fullest of %d saves before the last boss: %d shots, %d energy; he had %d and at least %d was left\n",
-      seed, fate ? "WON " : "LOST", fate ? fate : sprintf("%.1fM", last / 1e6), saves, fullest / 256, fullest % 256, whole, least }'
+    END { printf "seed %d %s %s; fullest of %d saves before the last boss: %d shots, %d energy; he had %d and at least %d was left; behind him: %s\n",
+      seed, fate ? "WON " : "LOST", fate ? fate : sprintf("%.1fM", last / 1e6), saves, fullest / 256, fullest % 256, whole, least, takes }'
 }
 
 if [ "${1:-}" = --here ]; then one_game "$2"; exit; fi
-[ $# -ge 2 ] || { sed -n 2,6p "$0"; exit 2; }
+[ $# -ge 2 ] || { sed -n 2,7p "$0"; exit 2; }
 commit=$(git rev-parse "$1^{commit}")
 shift
 git fetch -q github main
