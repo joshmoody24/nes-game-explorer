@@ -13,6 +13,8 @@ cancel, a limit), it is copied once to ~/explorer/scratch/job-<id>/out on the ma
 write_budget.sweep takes it; while the job plays, out is a link to the memory.
 If the machine itself crashes, $JOB_OUT is lost. What mustn't be, a job copies to the disk at its readings:
     cp "$JOB_OUT/my.run" "$JOB_KEPT/"     (job-<id>/kept until the job ends, then part of out)
+Files still in memory though their job has ended (its end was cut short, or older code ended it) come out when the next job ends
+there, or at once by `tools/job _bring_out` on that machine.
 
 First come, first served: each job in turn gets the earliest slot beside those before it, so a short one slips past only
 where it delays none of them. A "core" is a CPU number: half a real core where a core has two. --quiet gives whole real
@@ -256,6 +258,12 @@ def left_in_memory():
     return [job_id for out in links if fate(job_id := out.parent.name.removeprefix("job-")) not in ("running", "in line")]
 
 
+def bring_out_all(*ended):
+    for job_id in [*ended, *left_in_memory()]:
+        with suppress(subprocess.CalledProcessError):  # rsync has said why
+            bring_out(job_id)
+
+
 def play(job_id):
     here, checkout = folder(job_id), HOME / "worktrees" / f"job-{job_id}"
     job = json.loads((here / "job.json").read_text())
@@ -284,9 +292,7 @@ def ended(job_id):
                                                   "status": os.environ["EXIT_STATUS"], "last": lines[-1][:200]}))
     if (here / "pid").exists():
         subprocess.run(["systemctl", "--user", "stop", f"capped-{(here / 'pid').read_text()}-*.scope"])
-    for gone in [job_id, *left_in_memory()]:
-        with suppress(subprocess.CalledProcessError):  # rsync has said why, in this job's log
-            bring_out(gone)
+    bring_out_all(job_id)
 
 
 # On the queue's machine. A job is one JSON object in the database.
@@ -600,7 +606,7 @@ def cancel(ids):
 
 
 def main(verb, *words):
-    inside = {"_look": look, "_start": start, "_play": play, "_ended": ended, "_serve": serve, "_rented": lambda name, machine: write_rented(name, json.loads(machine)),
+    inside = {"_look": look, "_start": start, "_play": play, "_ended": ended, "_bring_out": bring_out_all, "_serve": serve, "_rented": lambda name, machine: write_rented(name, json.loads(machine)),
               "_stop": lambda job_id: subprocess.run(["systemctl", "--user", "stop", "--no-block", unit(job_id)]).returncode}
     if verb in inside:
         return inside[verb](*words)

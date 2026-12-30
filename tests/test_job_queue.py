@@ -341,6 +341,23 @@ def test_files_left_in_memory_by_a_job_that_is_gone_are_brought_out_and_nobody_e
 
 
 @systemd
+def test_files_of_a_job_that_older_code_ended_come_out_by_one_command_and_a_playing_jobs_stay(queue):
+    older = queue.home / "queue/code/job_queue.py"
+    playing = queue.add("sh", "-c", 'echo whole > "$JOB_OUT/file"; exec sleep 50')
+    queue.until(playing, "running")
+    memory = memory_of(queue, playing)
+    queue.wait_for(memory / "file")
+    subprocess.run([REPO / "tools/job", "_bring_out"], check=True)
+    assert memory.exists() and (queue.home / "scratch" / f"job-{playing}/out").is_symlink()
+    older.write_text(older.read_text().replace("    bring_out_all(job_id)\n", ""))
+    queue.code.cancel([str(playing)])
+    queue.until(playing, "cancelled")
+    assert memory.exists()
+    subprocess.run([REPO / "tools/job", "_bring_out"], check=True)
+    assert queue.out(playing, "out/file") == "whole\n" and not memory.exists()
+
+
+@systemd
 def test_when_the_copy_fails_the_files_stay_in_memory_until_one_succeeds(queue, tmp_path):
     rsync = tmp_path / "bin/rsync"
     rsync.write_text("#!/bin/sh\nexit 11\n")
