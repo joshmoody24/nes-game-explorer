@@ -33,14 +33,14 @@ pub enum Kind {
 /// Bits of a byte of memory. An item byte is one whole number if it counts, else one entry a bit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct Entry {
-    pub byte: u32,
+    pub byte: usize,
     pub mask: u8,
     pub kind: Kind,
 }
 
 impl Entry {
     pub fn read(&self, memory: &[u8]) -> u8 {
-        let value = memory[self.byte as usize];
+        let value = memory[self.byte];
         (if self.kind == Kind::Down { !value } else { value }) & self.mask
     }
 
@@ -97,7 +97,7 @@ impl Hoard {
         self.0.iter().position(|own| own == entry).or_else(of_another_kind)
     }
 
-    pub fn position(&self, byte: u32, mask: u8) -> Option<usize> {
+    pub fn position(&self, byte: usize, mask: u8) -> Option<usize> {
         self.0.iter().position(|entry| (entry.byte, entry.mask) == (byte, mask))
     }
 
@@ -170,7 +170,7 @@ impl Changes {
 pub struct Tally {
     origin: Vec<u8>,
     /// Bytes that change while nobody plays
-    clocks: BTreeSet<u32>,
+    clocks: BTreeSet<usize>,
     changes: Vec<Changes>,
     steps: u32,
     /// For each room, the bytes that some try ended there with away from the origin's value
@@ -198,7 +198,7 @@ impl Tally {
         self.origin.len() == bytes && self.changes.len() == bytes && self.away.values().all(|away| away.len() == bytes)
     }
 
-    pub fn new(origin: Vec<u8>, clocks: &[u32]) -> Self {
+    pub fn new(origin: Vec<u8>, clocks: &[usize]) -> Self {
         Tally { clocks: clocks.iter().copied().collect(), changes: vec![Changes::default(); origin.len()], origin, steps: 0, away: FxHashMap::default() }
     }
 
@@ -267,7 +267,7 @@ impl Tally {
     }
 
     pub fn is_clock(&self, byte: usize) -> bool {
-        self.clocks.contains(&(byte as u32))
+        self.clocks.contains(&byte)
     }
 
     /// Seen rising, never falling, and only while somebody plays.
@@ -277,11 +277,11 @@ impl Tally {
     }
 
     /// The bytes that are gained or spent, one for all that moved as one: which of them stands for the rest is as good as the next, but a preferred one goes first.
-    fn movers(&self, preferred: &BTreeSet<u32>, junk: &BTreeSet<u32>) -> BTreeSet<u32> {
-        let mut together: FxHashMap<(u32, u32, Vec<bool>), Vec<u32>> = FxHashMap::default();
+    fn movers(&self, preferred: &BTreeSet<usize>, junk: &BTreeSet<usize>) -> BTreeSet<usize> {
+        let mut together: FxHashMap<(u32, u32, Vec<bool>), Vec<usize>> = FxHashMap::default();
         for byte in (0..self.changes.len()).filter(|&byte| self.gained(byte) || self.spent(byte)) {
             let rooms = self.away.values().map(|away| away[byte]).collect();
-            together.entry((self.changes[byte].up, self.changes[byte].down, rooms)).or_default().push(byte as u32);
+            together.entry((self.changes[byte].up, self.changes[byte].down, rooms)).or_default().push(byte);
         }
         together.values().filter(|bytes| !bytes.iter().any(|byte| junk.contains(byte)))
             .map(|bytes| *bytes.iter().find(|byte| preferred.contains(byte)).unwrap_or(&bytes[0])).collect()
@@ -289,27 +289,27 @@ impl Tally {
 }
 
 /// The bytes that are items: that rose for good, or are left when a number is moved on to its end.
-fn items(tally: &Tally, pushed: &[Pushed], proven: &BTreeSet<u32>) -> BTreeSet<u32> {
+fn items(tally: &Tally, pushed: &[Pushed], proven: &BTreeSet<usize>) -> BTreeSet<usize> {
     let left_by_pushes = pushed.iter().flat_map(|one| &one.leaves).filter(|(.., now)| *now != 0).map(|&(byte, ..)| byte);
-    let by_pushes = left_by_pushes.filter(|&byte| tally.is_left_for_good(byte) && !tally.is_clock(byte) && !proven.contains(&(byte as u32)));
-    tally.lasting().into_iter().chain(by_pushes).map(|byte| byte as u32).collect()
+    let by_pushes = left_by_pushes.filter(|&byte| tally.is_left_for_good(byte) && !tally.is_clock(byte) && !proven.contains(&byte));
+    tally.lasting().into_iter().chain(by_pushes).collect()
 }
 
 /// The bytes that may be supplies: what the judge (supplies.rs) is asked about.
-pub fn candidates(tally: &Tally, pushed: &[Pushed], proven: &BTreeSet<u32>) -> BTreeSet<u32> {
+pub fn candidates(tally: &Tally, pushed: &[Pushed], proven: &BTreeSet<usize>) -> BTreeSet<usize> {
     let none = BTreeSet::new();
     &tally.movers(&none, &none) - &items(tally, pushed, proven)
 }
 
-pub fn learned(tally: &Tally, pushed: &[Pushed], proven: &BTreeSet<u32>, junk: &BTreeSet<u32>) -> Hoard {
+pub fn learned(tally: &Tally, pushed: &[Pushed], proven: &BTreeSet<usize>, junk: &BTreeSet<usize>) -> Hoard {
     let items = items(tally, pushed, proven);
     // As the hits on a barrier that heals: they rise and fall like one.
-    let moved_on: BTreeSet<u32> = pushed.iter().map(|one| one.number.byte as u32).collect();
-    let proven_still = proven.iter().copied().filter(|&byte| tally.spent_and_given(byte as usize)).collect();
+    let moved_on: BTreeSet<usize> = pushed.iter().map(|one| one.number.byte).collect();
+    let proven_still = proven.iter().copied().filter(|&byte| tally.spent_and_given(byte)).collect();
     let supplies = &(&(&(&tally.movers(&items, junk) - &moved_on) | &proven_still) - junk) - &items;
-    let masks = |byte: u32| if tally.counts(byte as usize) { vec![255] } else { (0..8).map(|bit| 1 << bit).collect() };
-    let item = |&byte: &u32| masks(byte).into_iter().map(move |mask| Entry { byte, mask, kind: Kind::Item });
-    let supply = |&byte: &u32| Entry { byte, mask: 255, kind: if proven.contains(&byte) { Kind::Proven } else { Kind::Supply } };
+    let masks = |byte: usize| if tally.counts(byte) { vec![255] } else { (0..8).map(|bit| 1 << bit).collect() };
+    let item = |&byte: &usize| masks(byte).into_iter().map(move |mask| Entry { byte, mask, kind: Kind::Item });
+    let supply = |&byte: &usize| Entry { byte, mask: 255, kind: if proven.contains(&byte) { Kind::Proven } else { Kind::Supply } };
     let mut entries: Vec<Entry> = items.iter().flat_map(item).chain(supplies.iter().map(supply)).collect();
     entries.sort_by_key(|entry| (entry.byte, entry.mask));
     Hoard(entries)
@@ -384,7 +384,7 @@ mod tests {
         assert_eq!(candidates(&tally), BTreeSet::from([0]));
     }
 
-    fn kinds(tally: &Tally, leaves: Vec<Mark>, proven: &[u32]) -> BTreeSet<Kind> {
+    fn kinds(tally: &Tally, leaves: Vec<Mark>, proven: &[usize]) -> BTreeSet<Kind> {
         let hoard = learned(tally, &[Pushed { room: [0, 0], number: crate::dreams::Move::down(9), leaves, signs: Vec::new(), at: None }], &proven.iter().copied().collect(), &BTreeSet::new());
         hoard.0.iter().map(|entry| entry.kind).collect()
     }
@@ -420,7 +420,7 @@ mod tests {
 
     #[test]
     fn what_rises_though_nobody_plays_tells_of_nothing_that_happened() {
-        let lasting = |clocks: &[u32]| {
+        let lasting = |clocks: &[usize]| {
             let mut tally = Tally::new(vec![0, 0], clocks);
             (0..100_000).for_each(|_| tally.count(&[0, 0], &[0, 0], Some([0, 0])));
             (0..100).for_each(|step| tally.count(&[0, 0], &[1, 1], Some([step % 2, 0])));
@@ -443,7 +443,7 @@ mod tests {
 
     #[test]
     fn a_supply_falls_oftener_than_it_rises_and_not_in_one_room_alone() {
-        let judged = |rises: i64, falls: i64, rooms: i64, proven: &[u32]| {
+        let judged = |rises: i64, falls: i64, rooms: i64, proven: &[usize]| {
             let mut tally = Tally::new(vec![0], &[]);
             [(rises, 11), (falls, 9)].iter().for_each(|&(times, now)| (0..times).for_each(|step| tally.count(&[10], &[now], Some([step % rooms, 0]))));
             kinds(&tally, Vec::new(), proven)
@@ -460,7 +460,7 @@ mod tests {
         let mut tally = Tally::new(vec![0], &[]);
         [(100, 11), (300, 9)].iter().for_each(|&(times, now)| (0..times).for_each(|step| tally.count(&[10], &[now], Some([step % 2, 0]))));
         let moved_on = |byte| [Pushed { room: [0, 0], number: crate::dreams::Move { byte, rises: true }, leaves: Vec::new(), signs: Vec::new(), at: Some(8) }];
-        let told = |byte, proven: &[u32]| learned(&tally, &moved_on(byte), &proven.iter().copied().collect(), &BTreeSet::new()).0.iter().map(|entry| entry.kind).collect::<Vec<_>>();
+        let told = |byte, proven: &[usize]| learned(&tally, &moved_on(byte), &proven.iter().copied().collect(), &BTreeSet::new()).0.iter().map(|entry| entry.kind).collect::<Vec<_>>();
         assert_eq!([told(1, &[]), told(0, &[]), told(0, &[0])], [vec![Kind::Supply], vec![], vec![Kind::Proven]]);
         assert_eq!(candidates(&tally, &moved_on(0), &BTreeSet::new()), BTreeSet::from([0]), "it goes on being asked");
     }

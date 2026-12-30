@@ -670,7 +670,7 @@ fn a_try_tells_every_room_it_came_to_and_all_it_won() {
     let (rules, mut console, mut packer) = (Settings::of(&began).unwrap().rules, game().console().unwrap(), Packer::new(&began.first).unwrap());
     let (mut experience, mut dice) = (Experience::new(&console), Dice::new(&[1]));
     // Few of these saves lack a thing that a try wins: where she stands across a screen goes up in nearly every one.
-    let hoard = Hoard([&world.archive.hoard.0[..], &[Listing { byte: X as u32, mask: 255, kind: Kind::Item }]].concat());
+    let hoard = Hoard([&world.archive.hoard.0[..], &[Listing { byte: X, mask: 255, kind: Kind::Item }]].concat());
     let listed = Listed { hoard, pushed: world.pushed.clone() };
     let (mut other_rooms, mut came_from_another, mut wins) = (0, 0, 0);
     for (_, save) in world.archive.saves() {

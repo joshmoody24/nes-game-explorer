@@ -1,6 +1,8 @@
 //! Where she is: the camera's position in the world, reckoned step by step from the picture's scroll, and the place that makes.
 #![forbid(unsafe_code)]
-use anyhow::Context;
+use std::hash::BuildHasher;
+
+use rustc_hash::FxBuildHasher;
 use serde::{Deserialize, Serialize};
 
 use crate::console::Console;
@@ -123,14 +125,9 @@ pub fn short_way(d: i64, round: i64) -> i64 {
 
 /// The set of sprite tiles on screen as one number.
 pub fn sprite_look(memory: &[u8]) -> i64 {
-    let page = memory.get(0x200..0x300).context("no sprite page").expect("a console's memory is longer");
     let mut shown = [false; 256];
-    page.as_chunks::<4>().0.iter().filter(|sprite| sprite[0] < 0xEF).for_each(|sprite| shown[sprite[1] as usize] = true);
-    let tiles = (0..256u64).filter(|&tile| shown[tile as usize]);
-    let mixed = tiles.clone().fold(0, |sum, tile| sum ^ ((tile ^ 89_869_747) ^ tile << 16).wrapping_mul(3_644_798_167));
-    let sum = mixed ^ (tiles.count() as u64 + 1).wrapping_mul(1_927_868_237);
-    let hash = (sum ^ sum >> 11 ^ sum >> 25).wrapping_mul(69_069).wrapping_add(907_133_923) as i64;
-    if hash == -1 { 590_923_713 } else { hash }
+    memory[0x200..0x300].as_chunks::<4>().0.iter().filter(|sprite| sprite[0] < 0xEF).for_each(|sprite| shown[usize::from(sprite[1])] = true);
+    FxBuildHasher.hash_one(shown) as i64
 }
 
 #[cfg(test)]
@@ -180,6 +177,17 @@ mod tests {
         camera.lose();
         (0..100).for_each(|_| camera.scrolled_to([0, 0]));
         assert!(!camera.sure());
+    }
+
+    #[test]
+    fn a_look_is_which_tiles_the_screen_shows_not_where_or_how_often() {
+        let look = |sprites: &[[u8; 2]]| {
+            let mut memory = vec![0xFF; 0x800];
+            sprites.iter().zip(memory[0x200..].as_chunks_mut::<4>().0).for_each(|([y, tile], sprite)| sprite[..2].copy_from_slice(&[*y, *tile]));
+            sprite_look(&memory)
+        };
+        assert_eq!(look(&[[9, 1], [20, 7]]), look(&[[0xEE, 7], [30, 1], [40, 7], [0xEF, 2]]));
+        assert_eq!([vec![], vec![[9, 1]], vec![[9, 7]], vec![[9, 1], [9, 7]]].map(|sprites| look(&sprites)).into_iter().collect::<std::collections::BTreeSet<_>>().len(), 4);
     }
 
     #[test]
