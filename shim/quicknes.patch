@@ -275,3 +275,13 @@
  		final = skip - visible;
  	}
  	
+@@ -477,7 +476,8 @@
+ 		
+ 		if ( visible > 0 )
+ 		{
+-			run_hblank( skip );
++			if ( skip ) // the blank before this line took the sideways scroll over already
++				run_hblank( skip );
+ 			draw_scanlines( start + skip, visible, impl->mini_offscreen, buffer_width, 3 );
+ 		}
+ 	}
