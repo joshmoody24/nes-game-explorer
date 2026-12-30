@@ -23,9 +23,10 @@ use crate::goals::{self, Aim};
 use crate::file::{self, Began, Stored};
 use crate::game::enter;
 use crate::lines::Id;
+use crate::listening::settled;
 use crate::packed::{Packed, Packer};
 use crate::place::{sprite_look, Place, Point};
-use crate::play::{explore, Find, Learned, Rules, Segment, Start, FRAMES_PER_STEP};
+use crate::play::{explore, Find, Learned, Rules, Segment, Start};
 use crate::pool::{Game, Player, Pool};
 use crate::starts;
 use crate::supplies;
@@ -162,7 +163,7 @@ pub fn begin(path: &Path, settings: &str, game: &Game, starts: Option<&Path>) ->
 }
 
 /// The bytes that change while nobody plays, from where play begins. Every frame is looked at: what goes round reads the same again.
-fn clocks(console: &mut Console, state: &[u8]) -> Result<Vec<u32>> {
+fn clocks(console: &mut Console, state: &[u8]) -> Result<Vec<usize>> {
     console.load(state)?;
     let before = console.whole_memory(state);
     let mut changed = vec![false; before.len()];
@@ -214,7 +215,7 @@ impl Run {
         let mut most = vec![0; archive.hoard.0.len()];
         archive.saves().for_each(|(_, save)| most.iter_mut().zip(&save.visit.held).for_each(|(most, &held)| *most |= held));
         let held = archive.hoard.of(Kind::Item).filter(|&k| most[k] > 0).count();
-        let supplies: Vec<u32> = archive.hoard.of(Kind::Proven).map(|k| archive.hoard.0[k].byte).collect();
+        let supplies: Vec<usize> = archive.hoard.of(Kind::Proven).map(|k| archive.hoard.0[k].byte).collect();
         let pushed: Vec<String> = pushed.iter().map(|one| format!("{},{}: {}", one.room[0], one.room[1], one.number)).collect();
         let choice = self.choice.lock().expect("a thread died");
         let goals = goals::told(&self.world, &choice.lost);
@@ -417,9 +418,7 @@ fn learn(pool: &Pool, rules: &Arc<Rules>, run: &Arc<RwLock<Run>>, dice: &mut Dic
 fn lasting(console: &mut Console, rules: &Rules, hoard: &Hoard, state: &[u8]) -> Result<Held> {
     let mut held = hoard.held(&console.whole_memory(state));
     if hoard.of(Kind::Proven).next().is_some() {
-        console.load(state)?;
-        console.hold(0, rules.patience.settle_steps * FRAMES_PER_STEP);
-        let settled = hoard.held(&console.whole_memory(&console.now()?));
+        let settled = settled(console, &rules.patience, state, hoard)?;
         hoard.of(Kind::Proven).for_each(|k| held[k] = held[k].min(settled[k]));
     }
     Ok(held)

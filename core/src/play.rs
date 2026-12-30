@@ -34,9 +34,13 @@ pub struct Rules {
 }
 
 impl Rules {
-    /// Presses for a try at even odds, each button held as briefly as a try ever holds them.
+    /// Presses at even odds, but for START and those tapped (TURBO)
     pub fn even_odds(&self, dice: &mut Dice, steps: usize) -> Vec<u8> {
-        let buttons = self.presses.iter().filter(|&press| press & TURBO == 0 && *press != START).count();
+        self.briefly_held(dice, steps, self.presses.iter().filter(|&press| press & TURBO == 0 && *press != START).count())
+    }
+
+    /// Of so many of the first presses each at even odds, and held as briefly as a try ever holds them.
+    pub fn briefly_held(&self, dice: &mut Dice, steps: usize, buttons: usize) -> Vec<u8> {
         drawn(dice, steps, buttons, self.repeat_probability - self.repeat_spread)
     }
 
@@ -177,7 +181,7 @@ pub fn explore(console: &mut Console, rules: &Rules, experience: &mut Experience
     let (Learned { hoard, pushed }, start_state) = (learned, &start.state);
     let Experience { news, waits_end } = experience;
     console.load(start_state)?;
-    news.begin(start_state, hoard.0.iter().map(|entry| entry.byte as usize));
+    news.begin(start_state, hoard.0.iter().map(|entry| entry.byte));
     let before = news.memory().to_vec();
     let mut held = hoard.held(&before);
     // A place tells one of its room's numbers, in each try by dice which: a false one that lasts would hide the true one for good.
@@ -289,5 +293,16 @@ mod tests {
         };
         assert_eq!([(1, 1, 3), (1, 1, 5), (1, 2, 9), (2, 1, 5), (1, 1, 1)].map(|(cell, amount, length)| keep(cell, amount, length)), [true, false, true, true, false]);
         assert_eq!(finds.of.iter().map(|(_, finds)| finds.iter().map(|find| find.length).collect()).collect::<Vec<Vec<u64>>>(), [vec![9], vec![5]]);
+    }
+
+    #[test]
+    fn even_odds_press_all_that_is_neither_tapped_nor_start() {
+        let settings = crate::game::settings(crate::player::Player::default(), true, 1).to_string();
+        let rules = serde_json::from_str::<crate::run::Settings>(&settings).unwrap().rules;
+        let mut pressed: Vec<u16> = rules.even_odds(&mut Dice::new(&[1]), 20_000).into_iter().map(|press| rules.presses[usize::from(press)]).collect();
+        pressed.sort_unstable();
+        pressed.dedup();
+        assert!(pressed.iter().all(|press| press & TURBO == 0 && *press != START));
+        assert_eq!(pressed.len() + 1, rules.presses.iter().filter(|&press| press & TURBO == 0).count());
     }
 }
