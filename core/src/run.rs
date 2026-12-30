@@ -470,21 +470,19 @@ fn askings(world: &World, mut saves: BTreeMap<Point, Vec<Id>>, dice: &mut Dice) 
 
 /// Asks them.
 fn dream(pool: &Pool, whereabouts: Whereabouts, run: &Arc<RwLock<Run>>, dice: &mut Dice) -> Result<()> {
-    let (tasks, lasting, things, stood_in) = {
+    let (tasks, never_changed, lasting, things, stood_in) = {
         let world = &run.read().expect("a thread died").world;
         let saves = by_room(world);
         let stood_in: FxHashSet<Point> = saves.keys().chain(world.rooms.keys()).copied().collect();
-        (askings(world, saves, dice)?, world.tally.lasting(), goals::to_lend(world), stood_in)
+        (askings(world, saves, dice)?, world.tally.never_changed(), world.tally.lasting(), goals::to_lend(world), stood_in)
     };
     if tasks.is_empty() {
         return Ok(());
     }
-    let shared = run.clone();
     let dreams = pool.map(tasks, move |player, Asked { room, origins, names, seed }| {
         let unpacked = origins.iter().map(|Origin { state, position, way_in }| Ok(Origin { state: player.packer.unpack(state)?, position: *position, way_in: way_in.clone() }));
         let asked = Asked { room: *room, origins: unpacked.collect::<Result<_>>()?, names: names.clone(), seed: *seed };
-        let world = &shared.read().expect("a thread died").world;
-        let learned = dreams::Learned { known: &world.known, lasting: &lasting, things: &things, rooms: &stood_in };
+        let learned = dreams::Learned { never_changed: &never_changed, lasting: &lasting, things: &things, rooms: &stood_in };
         Ok(dreams::ask(&mut player.console, &whereabouts, learned, &asked))
     })?;
     let mut run = run.write().expect("a thread died");

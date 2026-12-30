@@ -15,7 +15,7 @@ use explorer_core::console::{Console, Press, A, B, DOWN, FRAMES_A_SECOND, LEFT, 
 use explorer_core::counts::{Entry as Listing, Hoard, Kind, Tally};
 use explorer_core::diary::{self, Diary, Entry};
 use explorer_core::dice::Dice;
-use explorer_core::dreams::{ask, pushed, names, to_ask, Asked, Pushed, Dream, Known, Learned, Leaves, Mark, Move, Origin};
+use explorer_core::dreams::{ask, pushed, names, to_ask, Asked, Pushed, Dream, Learned, Leaves, Mark, Move, Origin};
 use explorer_core::file::{self, Stored};
 use explorer_core::game::{buttons as buttons_of, enter, PRESSES};
 use explorer_core::goals::unsure;
@@ -231,7 +231,7 @@ fn dreams_of_the_first_boss(standing: Option<u8>, killers: bool, names: Leaves) 
     const SHOT: usize = 784; // on its way: it would hit though she presses nothing
     let mut console = game().console().unwrap();
     let mut dice = Dice::new(&[1]);
-    let (mut known, mut fighting, mut outside, mut way_in) = (Known::default(), Vec::new(), console.now().unwrap(), Vec::new());
+    let (mut seen, mut fighting, mut outside, mut way_in) = (Vec::new(), Vec::new(), console.now().unwrap(), Vec::new());
     for (buttons, frames) in almost_home() {
         console.hold(buttons, frames);
         let state = console.now().unwrap();
@@ -243,7 +243,7 @@ fn dreams_of_the_first_boss(standing: Option<u8>, killers: bool, names: Leaves) 
         if console.byte(&state, DEAD) != 0 {
             break;
         }
-        known.see(&console.whole_memory(&state));
+        seen.push(console.whole_memory(&state));
         if console.byte(&state, ROOM) == 1 && console.byte(&state, HEALTH) == 5 && console.byte(&state, SHOT) == 0 {
             fighting.push(poked(&console, &state, &[(AMMO, 0), (HEALTH, standing.unwrap_or(5))]));
         }
@@ -251,7 +251,7 @@ fn dreams_of_the_first_boss(standing: Option<u8>, killers: bool, names: Leaves) 
             even_odds(&mut dice, 200).iter().for_each(|&press| console.hold(buttons_of(press), FRAMES_PER_STEP));
             let after = console.now().unwrap();
             if console.byte(&after, DEAD) == 0 {
-                known.see(&console.whole_memory(&after));
+                seen.push(console.whole_memory(&after));
             }
         }
         console.load(&state).unwrap();
@@ -260,22 +260,29 @@ fn dreams_of_the_first_boss(standing: Option<u8>, killers: bool, names: Leaves) 
     let press = |buttons: u16| PRESSES.iter().position(|&press| press == buttons).unwrap() as u8;
     let way_in: Vec<u8> = way_in.into_iter().step_by(FRAMES_PER_STEP as usize).chain([0; 16]).map(press).collect(); // the room scrolls in for 16 steps
     let killer = poked(&console, &outside, &[(DEAD, 1)]);
-    known.see(&console.whole_memory(&killer));
+    seen.push(console.whole_memory(&killer));
     let origins = || -> Vec<Origin> {
         let stand = fighting.iter().map(|state| Origin { state: state.clone(), position: [256, 0], way_in: Vec::new() });
         let come = fighting.iter().map(|_| Origin { state: killer.clone(), position: [256, 240], way_in: way_in.clone() });
         stand.filter(|_| standing.is_some()).chain(come.filter(|_| killers)).collect()
     };
-    let (known, lasting) = (&known, &[DEAD]);
+    let (never_changed, lasting) = (&never_changed(&seen), &[DEAD]);
     let things = &[Thing { byte: AMMO, bits: 255, least: 12 }, Thing { byte: DEAD, bits: 1, least: 1 }];
     let rooms = &FxHashSet::from_iter([[1, 0]]);
     std::thread::scope(|scope| {
         let askings: Vec<_> = (0..4).map(|seed| {
             let asked = Asked { room: [1, 0], origins: origins(), names: names.clone(), seed };
-            scope.spawn(move || asked_often(&mut game().console().unwrap(), Learned { known, lasting, things, rooms }, asked))
+            scope.spawn(move || asked_often(&mut game().console().unwrap(), Learned { never_changed, lasting, things, rooms }, asked))
         }).collect();
         askings.into_iter().map(|asking| asking.join().unwrap()).collect()
     })
+}
+
+/// Bits that are the same in all of these memories
+fn never_changed(memories: &[Vec<u8>]) -> Vec<u8> {
+    let mut tally = Tally::new(memories[0].clone(), &[]);
+    memories.iter().for_each(|memory| tally.see(memory));
+    tally.never_changed()
 }
 
 /// As many askings as are worth half a million frames, in one, each told the names that those before gave.
@@ -341,7 +348,7 @@ fn asked_there(rom: &str, room: u8, new: u8, done: impl Fn(&[u8]) -> bool, set: 
     let at = |room: u8| [i64::from(room % 4), i64::from(room / 4)];
     let rooms = (0..12).filter(|room| *room != new).map(at).collect();
     let mut console = game_of(rom).console().unwrap();
-    let (mut known, mut states, mut there_for) = (Known::default(), Vec::new(), 0);
+    let (mut seen, mut states, mut there_for) = (Vec::new(), Vec::new(), 0);
     for (buttons, frames) in almost_home() {
         for _ in 0..frames.div_ceil(16) {
             console.hold(buttons, 16.min(frames));
@@ -350,7 +357,7 @@ fn asked_there(rom: &str, room: u8, new: u8, done: impl Fn(&[u8]) -> bool, set: 
             if done(&memory) {
                 break;
             }
-            known.see(&memory);
+            seen.push(memory.clone());
             there_for = if memory[ROOM] == room { there_for + 1 } else { 0 };
             if there_for > 6 {
                 states.push(poked(&console, &state, set)); // before, the picture is still scrolling and she'd be counted a room off
@@ -360,9 +367,10 @@ fn asked_there(rom: &str, room: u8, new: u8, done: impl Fn(&[u8]) -> bool, set: 
     states.truncate(20); // later ones may have shot at the door
     let position = [256 * at(room)[0], 240 * at(room)[1]];
     let asked = Asked { room: at(room), origins: states.into_iter().map(|state| Origin { state, position, way_in: Vec::new() }).collect(), names: Leaves::new(), seed: 0 };
+    let never_changed = &never_changed(&seen);
     std::thread::scope(|scope| {
         let askings: Vec<_> = (0..seeds).map(|seed| {
-            let (asked, learned) = (&asked, Learned { known: &known, lasting: &[], things, rooms: &rooms });
+            let (asked, learned) = (&asked, Learned { never_changed, lasting: &[], things, rooms: &rooms });
             scope.spawn(move || asked_often(&mut game_of(rom).console().unwrap(), learned, Asked { seed, ..asked.clone() }))
         }).collect();
         askings.into_iter().map(|asking| asking.join().unwrap()).collect()

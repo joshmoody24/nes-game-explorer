@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::archive::{Archive, Entrance, Save};
 use crate::counts::{learned, Hoard, Memories, Tally};
-use crate::dreams::{pushed, Pushed, Dream, Known, Origin};
+use crate::dreams::{pushed, Pushed, Dream, Origin};
 use crate::fights::{fought, AllCosts, Fought};
 use crate::goals;
 use crate::lines::{Id, Lines};
@@ -38,7 +38,6 @@ pub struct World {
     pub lines: Lines,
     pub tally: Tally,
     pub evidence: Evidence,
-    pub known: Known,
     pub dreams: Vec<Dream>,
     #[serde(skip)] // these follow from the dreams (World::learn_pushed)
     pub pushed: Vec<Pushed>,
@@ -66,7 +65,6 @@ impl World {
             lines: Lines::default(),
             tally: Tally::new(origin, clocks),
             evidence: Evidence::default(),
-            known: Known::default(),
             dreams: Vec::new(),
             pushed: Vec::new(),
             roads: Roads::default(),
@@ -180,7 +178,7 @@ impl World {
         if is_end {
             self.beaten.get_or_insert(id);
         }
-        self.known.see(memory);
+        self.tally.see(memory);
     }
 
     /// Forgets the ways to saves that are gone. No try may be at play: its start may be gone by now.

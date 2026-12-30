@@ -83,33 +83,11 @@ impl From<Move> for i64 {
 /// A number that is worth moving on, and how far it still is from its end.
 pub type Level = (Move, u8);
 
-/// Which bits of memory were the same in every save the run kept: one byte can hold several wins, and must go on counting after the first.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct Known {
-    first: Vec<u8>,
-    differed: Vec<u8>,
-}
-
-impl Known {
-    /// Its bits
-    pub fn never_changed(&self) -> Vec<u8> {
-        self.differed.iter().map(|differed| !differed).collect()
-    }
-
-    pub fn see(&mut self, memory: &[u8]) {
-        if self.first.is_empty() {
-            (self.first, self.differed) = (memory.to_vec(), vec![0; memory.len()]);
-        }
-        for (differed, (first, now)) in self.differed.iter_mut().zip(self.first.iter().zip(memory)) {
-            *differed |= first ^ now;
-        }
-    }
-}
-
 /// What the run has learned when it dreams.
 #[derive(Clone, Copy)]
 pub struct Learned<'a> {
-    pub known: &'a Known,
+    /// Tally::never_changed
+    pub never_changed: &'a [u8],
     /// Bytes that rise and never fall. All their bits count as unchanged, or one save that won hides from all others that something can be won
     pub lasting: &'a [usize],
     /// All that some save holds (goals::to_lend)
@@ -121,7 +99,7 @@ pub struct Learned<'a> {
 impl Learned<'_> {
     /// Bits whose change is a win
     pub(crate) fn still(&self) -> Vec<u8> {
-        let mut still = self.known.never_changed();
+        let mut still = self.never_changed.to_vec();
         self.lasting.iter().for_each(|&byte| still[byte] = 255);
         still
     }
@@ -225,7 +203,7 @@ pub fn to_ask(rooms: &[Point], soon: &BTreeSet<Point>, before: &[Dream], played:
 
 /// One room asked once, on one console.
 pub fn ask(console: &mut Console, whereabouts: &Whereabouts, learned: Learned, asked: &Asked) -> Dream {
-    let mut lender = Lender::new(Player::new(console, whereabouts, learned.still()), learned.known.never_changed(), learned.rooms, learned.things);
+    let mut lender = Lender::new(Player::new(console, whereabouts, learned.still()), learned.never_changed.to_vec(), learned.rooms, learned.things);
     let (mut moves, mut dice) = (Moves { names: asked.names.clone(), again: asked.names.keys().map(|&name| (name, [0, 0])).collect(), ..Moves::default() }, Dice::new(&[asked.seed, asked.room[0], asked.room[1]]));
     let origins: Vec<Rc<Origin>> = asked.origins.iter().cloned().map(Rc::new).collect();
     let mut origins = origins.iter().cycle();
@@ -836,12 +814,5 @@ mod tests {
     #[test]
     fn seven_wins_to_none_are_sure_and_seven_to_two_are_luck() {
         assert_eq!([(6, 0), (7, 0), (9, 1), (10, 1), (7, 2), (0, 7)].map(|(ups, downs)| is_luck(ups, downs, COIN)), [true, false, true, false, true, true]);
-    }
-
-    #[test]
-    fn a_bit_that_differed_once_never_counts_again() {
-        let mut known = Known::default();
-        [[5, 1], [5, 2], [5, 1]].iter().for_each(|memory| known.see(memory));
-        assert_eq!(known.differed, [0, 3]);
     }
 }

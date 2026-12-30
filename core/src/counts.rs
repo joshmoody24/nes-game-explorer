@@ -163,6 +163,8 @@ pub struct Tally {
     clocks: BTreeSet<usize>,
     changes: Vec<Changes>,
     steps: u32,
+    /// Bits that some save the run kept had otherwise than the origin: one byte can hold several wins, and must go on counting after the first
+    differed: Vec<u8>,
     /// For each room, the bytes that some try ended there with away from the origin's value
     #[serde(with = "pairs")]
     away: FxHashMap<Point, Vec<bool>>,
@@ -185,11 +187,11 @@ mod pairs {
 impl Tally {
     /// Whether it is of a memory of so many bytes.
     pub fn is_of(&self, bytes: usize) -> bool {
-        self.origin.len() == bytes && self.changes.len() == bytes && self.away.values().all(|away| away.len() == bytes)
+        self.origin.len() == bytes && self.changes.len() == bytes && self.differed.len() == bytes && self.away.values().all(|away| away.len() == bytes)
     }
 
     pub fn new(origin: Vec<u8>, clocks: &[usize]) -> Self {
-        Tally { clocks: clocks.iter().copied().collect(), changes: vec![Changes::default(); origin.len()], origin, steps: 0, away: FxHashMap::default() }
+        Tally { clocks: clocks.iter().copied().collect(), changes: vec![Changes::default(); origin.len()], differed: vec![0; origin.len()], origin, steps: 0, away: FxHashMap::default() }
     }
 
     pub fn count(&mut self, before: &[u8], now: &[u8], room: Option<Point>) {
@@ -207,6 +209,16 @@ impl Tally {
         let Some(room) = room else { return };
         let away = self.away.entry(room).or_insert_with(|| vec![false; now.len()]);
         away.iter_mut().zip(now.iter().zip(&self.origin)).for_each(|(away, (now, origin))| *away |= now != origin);
+    }
+
+    /// The memory of a save that is kept
+    pub fn see(&mut self, memory: &[u8]) {
+        self.differed.iter_mut().zip(self.origin.iter().zip(memory)).for_each(|(differed, (origin, now))| *differed |= origin ^ now);
+    }
+
+    /// Its bits
+    pub fn never_changed(&self) -> Vec<u8> {
+        self.differed.iter().map(|differed| !differed).collect()
     }
 
     fn is_in(&self, rooms: usize, byte: usize) -> bool {
@@ -488,7 +500,15 @@ mod tests {
         assert!(whole.is_of(3) && !whole.is_of(4));
         assert!(!broken(|tally| tally.origin.truncate(2)));
         assert!(!broken(|tally| tally.changes.truncate(2)));
+        assert!(!broken(|tally| tally.differed.truncate(2)));
         assert!(!broken(|tally| { tally.away.insert([1, 0], vec![true]); }));
+    }
+
+    #[test]
+    fn a_bit_that_differed_once_never_counts_again() {
+        let mut tally = Tally::new(vec![5, 1], &[]);
+        [[5, 1], [5, 2], [5, 1]].iter().for_each(|memory| tally.see(memory));
+        assert_eq!(tally.never_changed(), [255, !3]);
     }
 
     #[test]
