@@ -101,7 +101,7 @@ pub struct Archive {
     spots: FxHashMap<Place, Spot>,
     /// The first save to hold an item in a room
     #[serde(serialize_with = "in_order")]
-    brought: FxHashMap<(u32, u8, u8, Point), Id>,
+    brought: FxHashMap<(usize, u8, u8, Point), Id>,
     /// Frames of the tries begun in each room
     #[serde(serialize_with = "in_order")]
     pub played: FxHashMap<Point, u64>,
@@ -418,7 +418,7 @@ mod tests {
     const KINDS: [Kind; 5] = [Kind::Item, Kind::Item, Kind::Item, Kind::Supply, Kind::Proven];
 
     fn hoard(from: usize) -> Hoard {
-        Hoard((0..5).map(|byte| Entry { byte: byte as u32, mask: 255, kind: KINDS[(from + byte) % 5] }).collect())
+        Hoard((0..5).map(|byte| Entry { byte, mask: 255, kind: KINDS[(from + byte) % 5] }).collect())
     }
 
     impl Archive {

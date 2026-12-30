@@ -37,7 +37,7 @@ const OF_THE_PLACE: f64 = 0.5;
 pub type Mark = (usize, u8, u8);
 /// Numbers that win something, and what their wins leave.
 pub type Leaves = BTreeMap<Move, Vec<Mark>>;
-/// A bit of a byte that somebody won and kept.
+/// What can be won and kept: a bit of a byte, or more of a whole one (255).
 pub type Win = (usize, u8);
 /// A byte and which way it goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -403,14 +403,7 @@ impl<'a> Player<'a> {
 
     /// Buttons at even odds, each held as briefly as a try ever holds them.
     pub fn any_buttons(&self, steps: u32, dice: &mut Dice) -> Vec<u16> {
-        let [buttons @ .., _start] = &self.rules.presses[..] else { return Vec::new() };
-        let stay = self.rules.repeat_probability - self.rules.repeat_spread;
-        let mut pressed: Vec<u16> = Vec::new();
-        for _ in 0..steps {
-            let held = pressed.last().copied().filter(|_| dice.chance(stay));
-            pressed.push(held.unwrap_or_else(|| buttons[dice.below(buttons.len() as u64) as usize]));
-        }
-        pressed
+        self.rules.briefly_held(dice, steps as usize, self.rules.presses.len() - 1).into_iter().map(|press| self.rules.presses[usize::from(press)]).collect()
     }
 
     /// Whether the game no longer answers to buttons: a game over, an ending.
@@ -669,6 +662,8 @@ pub fn outdated(pushed: &[Pushed], room: Point, level: Option<Level>) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
     use crate::console::{START, UP};
 
@@ -825,6 +820,14 @@ mod tests {
         let hits = Move { byte: 7, rises: true };
         let named = pushed(&[dream(HERE, hits, KRAID)]);
         assert_eq!([0, 200, 255].map(|value| level(&named, HERE, &[0, 0, 0, 0, 0, 0, 0, value, 0, 0])), [255, 55, 0].map(|left| Some((hits, left))));
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(100))]
+        #[test]
+        fn what_is_no_luck_is_none_a_thousand_times_over(came in 0..200u32, not in 0..200u32, chance in prop_oneof![Just(WRONG), Just(COIN)], times in 1..1000u32) {
+            prop_assert!(is_luck(came, not, chance) || !is_luck(came * times, not * times, chance));
+        }
     }
 
     #[test]

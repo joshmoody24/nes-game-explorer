@@ -14,7 +14,7 @@ use proptest::prelude::*;
 const KINDS: [Kind; 3] = [Kind::Item, Kind::Supply, Kind::Proven];
 
 fn hoard(kinds: &[usize]) -> Hoard {
-    Hoard(kinds.iter().enumerate().map(|(byte, &kind)| Entry { byte: byte as u32, mask: 255, kind: KINDS[kind] }).collect())
+    Hoard(kinds.iter().enumerate().map(|(byte, &kind)| Entry { byte, mask: 255, kind: KINDS[kind] }).collect())
 }
 
 fn save(place: i64, held: &[u8], length: u64, parent: Id) -> Save {
@@ -93,6 +93,17 @@ proptest! {
             for (id, place, held) in kept.iter().filter(|(id, ..)| archive.get(*id).is_none()) {
                 prop_assert!(!kept.iter().any(|(other, at, its)| other != id && at == place && archive.hoard.covers(its, held)));
             }
+        }
+    }
+
+    #[test]
+    fn tries_go_on_from_nobody_but_who_had_the_same_items(kinds in proptest::collection::vec(0..3usize, 5), offers in offers()) {
+        let mut archive = filled(&kinds, &[], usize::MAX / 2);
+        for (k, (place, held, length, _)) in offers.iter().enumerate() {
+            let id = Id(k as u64 + 1);
+            let has_the_same = |(at, its, ..): &Offer| at == place && (0..5).all(|k| kinds[k] != 0 || its[k] == held[k]);
+            prop_assert!(!archive.offer(id, save(*place, held, *length, Id(0))) || archive.get(id).unwrap().tries == 0 || offers[..k].iter().any(has_the_same));
+            archive.tried(id, None, 1);
         }
     }
 

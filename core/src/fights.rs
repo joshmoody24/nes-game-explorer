@@ -20,7 +20,7 @@ use crate::world::{Tried, World};
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Costs {
     /// By the supply's byte
-    pub supplies: BTreeMap<u32, Taken>,
+    pub supplies: BTreeMap<usize, Taken>,
 }
 
 /// What they took of one supply.
@@ -108,7 +108,7 @@ pub struct Fight {
 
 /// A number's line in the hoard, and where it wins as that line reads it; None: no dream told where.
 pub fn line(one: &Pushed) -> Option<(Entry, u8)> {
-    let entry = Entry { byte: one.number.byte as u32, mask: 255, kind: if one.number.rises { Kind::Up } else { Kind::Down } };
+    let entry = Entry { byte: one.number.byte, mask: 255, kind: if one.number.rises { Kind::Up } else { Kind::Down } };
     one.at.map(|at| (entry, if one.number.rises { at } else { !at }))
 }
 
@@ -156,19 +156,19 @@ impl Fight {
     }
 
     /// The supplies of which a step takes some, by their bytes
-    pub fn uses_up(&self) -> impl Iterator<Item = u32> + '_ {
+    pub fn uses_up(&self) -> impl Iterator<Item = usize> + '_ {
         self.costs.supplies.iter().filter(|(_, taken)| taken.by_a_step() > 0.0).map(|(&byte, _)| byte)
     }
 }
 
 /// What gives out before she has done with the fights she has before her, each with its steps, and how much would do: of all supplies the first. By doublings, for a cost
 /// is a guess, and no more than the most that anybody holds, by its byte: who has that can but try.
-pub fn gives_out(fights: &[(&Fight, u8)], hoard: &Hoard, held: &[u8], most: &BTreeMap<u32, u8>) -> Option<Thing> {
+pub fn gives_out(fights: &[(&Fight, u8)], hoard: &Hoard, held: &[u8], most: &BTreeMap<usize, u8>) -> Option<Thing> {
     let lasts_for = |k: usize| {
         let cost = |(fight, steps): &(&Fight, u8)| f64::from(*steps) * fight.costs.supplies.get(&hoard.0[k].byte).map_or(0.0, Taken::by_a_step);
         let needs = fights.iter().map(cost).sum::<f64>();
         let enough = (needs.ceil() as u8).checked_next_power_of_two().unwrap_or(255).min(most.get(&hoard.0[k].byte).copied().unwrap_or(0));
-        (f64::from(held[k]) < needs && held[k] < enough).then(|| (f64::from(held[k]) / needs, Thing { byte: hoard.0[k].byte as usize, bits: 255, least: enough }))
+        (f64::from(held[k]) < needs && held[k] < enough).then(|| (f64::from(held[k]) / needs, Thing { byte: hoard.0[k].byte, bits: 255, least: enough }))
     };
     hoard.of(Kind::Proven).filter_map(lasts_for).min_by(|(one, _), (other, _)| one.total_cmp(other)).map(|(_, thing)| thing)
 }

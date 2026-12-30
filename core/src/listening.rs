@@ -145,6 +145,13 @@ pub fn beaten_at_end(console: &mut Console, patience: &Patience, state: &[u8], r
     Ok((wait == Wait::Ends, frames))
 }
 
+/// What state holds of hoard once the game was left alone for a moment.
+pub fn settled(console: &mut Console, patience: &Patience, state: &[u8], hoard: &Hoard) -> Result<Held> {
+    console.load(state)?;
+    console.hold(0, patience.settle_steps * FRAMES_PER_STEP);
+    Ok(hoard.held(&console.whole_memory(&console.now()?)))
+}
+
 /// A proven supply that rises counts only if it is still higher once the game was left alone for a moment. A killing blow wraps Metroid's energy to
 /// 990-999 for one step before it reads 0, and a save of that step was the healthiest of its place for good.
 pub struct Refills {
@@ -157,10 +164,7 @@ impl Refills {
     pub fn hold(&mut self, console: &mut Console, patience: &Patience, state: &[u8], held: &[u8], hoard: &Hoard) -> Result<bool> {
         let risen: Vec<usize> = hoard.of(Kind::Proven).filter(|&k| held[k] > self.trusted[k]).collect();
         if !risen.is_empty() {
-            console.load(state)?;
-            console.hold(0, patience.settle_steps * FRAMES_PER_STEP);
-            let settled = console.now()?;
-            let settled = hoard.held(&console.whole_memory(&settled));
+            let settled = settled(console, patience, state, hoard)?;
             console.load(state)?;
             self.probe_frames += u64::from(patience.settle_steps * FRAMES_PER_STEP);
             if risen.iter().any(|&k| settled[k] <= self.trusted[k]) {
