@@ -23,7 +23,11 @@ static const unsigned char ROOMS[12][240] = {
     "################"
     "#..............#"
     "#..............#"
+#if HUNGRY
+    "#...a......a...#"
+#else
     "#..............#"
+#endif
     "#..............#"
     "#..............#"
     "#..............#"
@@ -68,7 +72,11 @@ static const unsigned char ROOMS[12][240] = {
     "#..............#"
     "######....######",
     /* 4 start */
+#if HUNGRY
+    "################"
+#else
     "######....######"
+#endif
     "#..............#"
     "#..............#"
     "#..............#"
@@ -136,7 +144,8 @@ static const unsigned char ROOMS[12][240] = {
     "#..............#"
     "################",
 #if HUNGRY
-    /* 8 the ending, a walk away: who has just come in still plays */
+    /* 8 the ending, a walk away: a room that ends the game at once is no goal. Nor is one that somebody seemed to stand in, and while the screen scrolls down into a
+       room she seems to be one lower: so nothing leads down into room 4 */
     "################"
     "#..............#"
     "#..............#"

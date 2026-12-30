@@ -3,11 +3,17 @@
 START 5
 20
 # Two boxes of shots, 5 each, there once
-UP 62
+RIGHT 66
 72
-UP 10
+RIGHT 59
+1
+UP 47
+1
+UP 15
+72
+UP 87
+1
 LEFT 27
-UP 78
 1
 RIGHT 55
 1
@@ -19,10 +25,7 @@ DOWN 15
 DOWN 10
 # Spikes and a walker, then up to the boots
 DOWN 45
-1
-RIGHT 65
-72
-RIGHT 111
+RIGHT 50
 1
 RIGHT 15
 72
@@ -72,36 +75,13 @@ A UP 2
 RIGHT 1
 A RIGHT 2
 2
-RIGHT 1
-A RIGHT 2
-2
-DOWN 43
-RIGHT 16
-1
-# 18 shots and 9 energy now, by a box of shots
-UP 38
-LEFT 16
-1
-LEFT 21
-72
-LEFT 10
-RIGHT 16
-72
-RIGHT 15
-1
-UP 1
-A UP 2
-266
-RIGHT 1
-A RIGHT 2
-2
 LEFT 22
 72
 LEFT 10
 RIGHT 16
 72
 RIGHT 10
-DOWN 1
+DOWN 3
 RIGHT 5
 1
 UP 1
@@ -132,11 +112,130 @@ RIGHT 1
 A RIGHT 2
 2
 DOWN 43
+RIGHT 72
+1
+# 18 shots and 7 energy now, by a box of shots
+UP 38
+LEFT 72
+1
+LEFT 21
+72
+LEFT 10
+RIGHT 16
+72
+RIGHT 15
+1
+UP 1
+A UP 2
+266
+RIGHT 1
+A RIGHT 2
+2
+RIGHT 1
+A RIGHT 2
+2
+LEFT 25
+72
+LEFT 10
+RIGHT 16
+72
+RIGHT 10
+DOWN 1
+RIGHT 5
+1
+UP 1
+A UP 2
+266
+RIGHT 1
+A RIGHT 2
+2
+LEFT 22
+72
+LEFT 10
+RIGHT 16
+72
+RIGHT 10
+DOWN 3
+RIGHT 5
+1
+UP 1
+A UP 2
+262
+RIGHT 1
+A RIGHT 2
+2
+RIGHT 1
+A RIGHT 2
+2
+UP 27
+RIGHT 14
+1
+# 18 shots and 8 energy now, by a heart
+DOWN 30
+LEFT 16
+1
+LEFT 21
+72
+LEFT 10
+RIGHT 16
+72
+RIGHT 15
+1
+UP 1
+A UP 2
+266
+RIGHT 1
+A RIGHT 2
+2
+RIGHT 1
+A RIGHT 2
+2
+DOWN 43
 RIGHT 16
 1
 # 23 shots and 7 energy now, by a box of shots
 UP 38
 LEFT 16
+1
+LEFT 21
+72
+LEFT 10
+RIGHT 16
+72
+RIGHT 15
+1
+UP 1
+A UP 2
+266
+RIGHT 1
+A RIGHT 2
+2
+UP 29
+RIGHT 73
+1
+# 23 shots and 10 energy now, by a heart
+DOWN 30
+LEFT 72
+1
+LEFT 21
+72
+LEFT 10
+RIGHT 16
+72
+RIGHT 15
+1
+UP 1
+A UP 2
+266
+RIGHT 1
+A RIGHT 2
+2
+DOWN 43
+RIGHT 75
+1
+# 28 shots and 9 energy now, by a box of shots
+UP 38
+LEFT 72
 1
 LEFT 21
 72
@@ -157,49 +256,11 @@ A RIGHT 2
 DOWN 41
 RIGHT 16
 1
-# 28 shots and 7 energy now, by a box of shots
+# 33 shots and 9 energy now, by a box of shots
 UP 38
 LEFT 16
 1
-LEFT 21
-72
-LEFT 10
-RIGHT 16
-72
-RIGHT 15
-1
-UP 1
-A UP 2
-266
-RIGHT 1
-A RIGHT 2
-2
-LEFT 22
-72
-LEFT 10
-RIGHT 16
-72
-RIGHT 10
-DOWN 1
-RIGHT 5
-1
-UP 1
-A UP 2
-262
-RIGHT 1
-A RIGHT 2
-2
-RIGHT 1
-A RIGHT 2
-2
-DOWN 43
-RIGHT 72
-1
-# 33 shots and 6 energy now, by a box of shots
-UP 38
-LEFT 72
-1
-# Full enough after 7 visits: to the last boss
+# Full enough after 10 visits: to the last boss
 1
 LEFT 21
 72
@@ -210,37 +271,74 @@ LEFT 15
 LEFT 10
 # The last boss: a shot only when it will hit
 LEFT 1
-78
-B 3
-40
-LEFT 1
-96
+54
 B 3
 40
 UP 28
-LEFT 79
+LEFT 80
 31
-RIGHT 12
-30
-B 3
-40
-RIGHT 1
-18
-B 3
-40
 DOWN 1
+138
 B 3
 40
-DOWN 1
-30
+RIGHT 24
+66
 B 3
 40
-RIGHT 1
-90
+DOWN 12
+114
 B 3
 40
-RIGHT 1
+LEFT 1
 24
+B 3
+40
+UP 13
+LEFT 23
+279
+DOWN 1
+B 3
+40
+UP 1
+310
+UP 1
+B 3
+40
+DOWN 1
+B 3
+71
+RIGHT 1
+150
+B 3
+40
+LEFT 1
+31
+DOWN 1
+B 3
+40
+DOWN 1
+B 3
+40
+RIGHT 1
+144
+B 3
+40
+RIGHT 1
+30
+B 3
+40
+DOWN 1
+B 3
+40
+DOWN 1
+B 3
+40
+RIGHT 1
+108
+B 3
+40
+RIGHT 1
+36
 B 3
 40
 DOWN 1
@@ -248,95 +346,58 @@ DOWN 1
 B 3
 40
 DOWN 1
-54
+12
 B 3
 40
-RIGHT 1
-54
+RIGHT 12
+72
 B 3
 40
-RIGHT 1
-24
-B 3
-40
-DOWN 1
-36
-B 3
-40
-DOWN 12
-66
-B 3
-40
-RIGHT 1
-B 3
-40
-RIGHT 1
-60
+RIGHT 12
+30
 B 3
 40
 DOWN 1
-36
 B 3
 40
-UP 18
-LEFT 19
+DOWN 1
+108
+B 3
+40
+RIGHT 1
+6
+B 3
+40
+RIGHT 1
+30
+B 3
+40
+DOWN 1
+18
+B 3
+40
+UP 9
+LEFT 30
 31
 DOWN 1
 B 3
 40
 RIGHT 1
-B 3
-40
-RIGHT 1
-6
-B 3
-40
-DOWN 1
-126
-B 3
-40
-DOWN 1
 30
 B 3
 40
 RIGHT 1
-B 3
-40
-RIGHT 1
-B 3
-40
-DOWN 1
-150
-B 3
-40
-RIGHT 12
-78
-B 3
-40
-DOWN 1
-150
-B 3
-40
-LEFT 1
 6
 B 3
 40
-UP 5
-LEFT 15
-341
 DOWN 1
-B 3
-40
-UP 1
-62
-RIGHT 1
-138
+114
 B 3
 40
 # He is dead, and the door behind him opens
 240
-DOWN 26
-LEFT 21
+DOWN 24
+LEFT 22
 1
 LEFT 15
 72
