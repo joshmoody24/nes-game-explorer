@@ -1,58 +1,186 @@
-//! A ROM's own code as machine code: the core plays it several times faster than the interpreter does, and to the same states. Its file is made once
-//! on each machine: a moment of play shows which code is played, and that is written as C++ and compiled. It is found by what it was made from, so
-//! after a change of the ROM, the core or this code an old file is never found again. Made from a commercial ROM, it never goes into the repo.
+//! A ROM's own code as machine code: the core plays it several times faster than the interpreter does, and to the same states. Code is translated once
+//! it was seen played: that is written as C++ and compiled. What was seen of a game is kept on each machine and grows by all that its runs play. The
+//! translated code is found by what it was made from, so after a change of the ROM, the core or this code an old file is never found again. Made from
+//! a commercial ROM, both never go into the repo.
 mod write;
 
+use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
+use std::sync::Arc;
+use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::{bail, ensure, Context, Result};
 use sha2::{Digest, Sha256};
 
-use crate::console::{Console, A, B, DOWN, LEFT, RIGHT, SELECT, UP};
-use crate::dice::Dice;
-use write::{Profile, WINDOW, WINDOWS};
+use serde::{Deserialize, Serialize};
 
-const LIVES: usize = 80; // played for the profile, each start at least once
+use crate::console::{Console, Interpreted, A, B, DOWN, LEFT, RIGHT, SELECT, UP};
+use crate::dice::Dice;
+
+const LIVES: usize = 80; // of a game nobody played here yet, each start at least once
 const FRAMES_A_LIFE: u32 = 2_500;
 const FRAMES_A_STEP: u32 = 4;
-const MOST_PROGRAM: usize = 1 << 20; // profile.cpp's
 const COMPILERS: usize = 4; // at once: 180 MB each, and runs are held to a memory cap
 const FLAGS: [&str; 13] = ["-O2", "-DNDEBUG", "-fPIC", "-shared", "-w", "-fno-access-control", "-fno-exceptions", "-fno-rtti", "-fcf-protection=none",
     "-fno-tree-pre", "-fno-gcse", // these two took half the compiler's time and made nothing faster
     "-x", "c++"];
-const MADE_BY: [&str; 5] =
-    [include_str!("translate.rs"), include_str!("translate/write.rs"), include_str!("translate/profile.cpp"), include_str!("translate/pieces.h"), include_str!("translate/tables.h")];
+const MADE_BY: [&str; 4] = [include_str!("translate.rs"), include_str!("translate/write.rs"), include_str!("translate/pieces.h"), include_str!("translate/tables.h")];
+const MOST_PROGRAM: usize = 1 << 20; // that the core counts
 const A_WEEK: Duration = Duration::from_secs(7 * 86400);
 
-/// The ROM's translated code for a core, made if it isn't here. played_from: states from which play shows what code to translate.
+/// What a file of translated code was made of, and what that took.
+#[derive(Clone, Default, Serialize, Deserialize)]
+struct Seen {
+    played: Interpreted,
+    /// Processor seconds that translating it took
+    took: f64,
+    /// Instructions that the interpreter plays in a processor second
+    a_second: f64,
+}
+
+/// Where this machine keeps what it knows of one game.
+#[derive(Clone)]
+struct Shelf {
+    core: PathBuf,
+    rom: PathBuf,
+    folder: PathBuf,
+    /// The ROM file's name, and a sum of what is in it
+    game: String,
+    of_rom: String,
+}
+
+fn sum(parts: &[&[u8]]) -> String {
+    let mut sum = Sha256::new();
+    parts.iter().for_each(|part| sum.update(Sha256::digest(part)));
+    sum.finalize().iter().take(8).map(|byte| format!("{byte:02x}")).collect()
+}
+
+impl Shelf {
+    fn of(core: &Path, rom: &Path) -> Result<Self> {
+        let folder = home()?.join("translated");
+        std::fs::create_dir_all(&folder)?;
+        let game = rom.file_stem().context("no ROM file")?.to_string_lossy().into_owned();
+        Ok(Shelf { core: core.into(), rom: rom.into(), folder, game, of_rom: sum(&[&std::fs::read(rom)?]) })
+    }
+
+    /// Whoever holds it is the only one who changes what is here.
+    fn lock(&self) -> Result<File> {
+        Ok(File::create(self.folder.join(format!("{}.lock", self.game)))?)
+    }
+
+    fn seen_file(&self) -> PathBuf {
+        self.folder.join(format!("{}-{}.seen", self.game, self.of_rom))
+    }
+
+    /// None: nothing yet, or what an older program wrote.
+    fn seen(&self) -> Option<Seen> {
+        postcard::from_bytes(&std::fs::read(self.seen_file()).ok()?).ok()
+    }
+
+    fn file(&self, seen: &Seen) -> Result<PathBuf> {
+        let made_by = MADE_BY.concat();
+        let name = sum(&[self.of_rom.as_bytes(), &std::fs::read(&self.core)?, made_by.as_bytes(), &postcard::to_stdvec(&seen.played)?]);
+        Ok(self.folder.join(format!("{}-{name}.so", self.game)))
+    }
+
+    /// The translated code of what was seen, made if it isn't here. Only for who holds the lock.
+    fn translate(&self, mut seen: Seen, compilers: usize, enough: &AtomicBool) -> Result<(PathBuf, Seen)> {
+        let file = self.file(&seen)?;
+        if !file.exists() {
+            let began = Instant::now();
+            let half_made = file.with_extension("half");
+            compile(&write::sources(&program(&self.rom)?, &seen.played), &half_made, compilers, enough)?;
+            half_made.metadata().and_then(|_| std::fs::rename(&half_made, &file))?; // whole or not at all
+            drop_old(&self.folder, &self.game, &file)?;
+            let took = began.elapsed().as_secs_f64();
+            seen.took = took * compilers as f64;
+            eprintln!("{} translated in {took:.0} s: {}", self.rom.display(), file.display());
+            let half_written = self.seen_file().with_extension("half");
+            std::fs::write(&half_written, postcard::to_stdvec(&seen)?)?;
+            std::fs::rename(&half_written, self.seen_file())?;
+        }
+        Ok((file, seen))
+    }
+}
+
+/// The ROM's translated code for a core, made if it isn't here. played_from: states from which play shows what code to translate, if nobody played it here yet.
 pub fn made(core: &Path, rom: &Path, played_from: &[Vec<u8>]) -> Result<PathBuf> {
-    let mut made_from = Sha256::new();
-    for path in [rom, core] {
-        made_from.update(Sha256::digest(std::fs::read(path)?));
-    }
-    MADE_BY.iter().for_each(|text| made_from.update(Sha256::digest(text)));
-    let game = rom.file_stem().context("no ROM file")?.to_string_lossy();
-    let folder = home()?.join("translated");
-    let sum: String = made_from.finalize().iter().take(8).map(|byte| format!("{byte:02x}")).collect();
-    let file = folder.join(format!("{game}-{sum}.so"));
-    std::fs::create_dir_all(&folder)?;
-    let one_maker = File::create(folder.join(format!("{game}.lock")))?;
-    one_maker.lock()?; // two runs that start together make it once
-    if !file.exists() {
-        let began = Instant::now();
-        let half_made = file.with_extension("half");
-        compile(&write::sources(&program(rom)?, &profile(core, rom, played_from)?), &half_made)?;
-        half_made.metadata().and_then(|_| std::fs::rename(&half_made, &file))?; // whole or not at all
-        drop_old(&folder, &game, &file)?;
-        eprintln!("{} translated in {:.0} s: {}", rom.display(), began.elapsed().as_secs_f64(), file.display());
-    }
+    let shelf = Shelf::of(core, rom)?;
+    let ready = shelf.seen().map(|seen| shelf.file(&seen)).transpose()?.filter(|file| file.exists());
+    let file = match ready {
+        Some(file) => file,
+        None => {
+            let one_maker = shelf.lock()?;
+            one_maker.lock()?; // two runs that start together make it once
+            let seen = shelf.seen().map_or_else(|| first_seen(core, rom, played_from), Ok)?;
+            shelf.translate(seen, COMPILERS, &AtomicBool::new(false))?.0
+        }
+    };
     File::options().append(true).open(&file)?.set_modified(SystemTime::now())?; // still played: drop_old keeps it
     Ok(file)
+}
+
+/// Translates what a run plays and its file of translated code lacks, beside the run: as soon as interpreting that took as long as translating did.
+pub struct Growth {
+    shelf: Shelf,
+    /// What the file in use was made of
+    known: Seen,
+    /// What the interpreter played since then
+    lacks: Interpreted,
+    making: Option<JoinHandle<Result<(PathBuf, Seen)>>>,
+    run_is_over: Arc<AtomicBool>,
+}
+
+impl Growth {
+    pub fn of(core: &Path, rom: &Path, file: &Path) -> Result<Self> {
+        let shelf = Shelf::of(core, rom)?;
+        let stored = shelf.seen().map(|seen| Ok::<_, anyhow::Error>((shelf.file(&seen)? == file).then_some(seen))).transpose()?.flatten();
+        // Another run made a newer file meanwhile: knowing nothing costs nothing, and brings that one.
+        Ok(Growth { shelf, known: stored.unwrap_or_default(), lacks: Interpreted::default(), making: None, run_is_over: Arc::default() })
+    }
+
+    /// Told what the interpreter played since the last time; the file to go on with, whenever there is a new one.
+    pub fn after(&mut self, played: Vec<Interpreted>) -> Result<Option<PathBuf>> {
+        played.into_iter().for_each(|played| self.lacks.add(played));
+        if self.making.as_ref().is_some_and(|making| !making.is_finished()) {
+            return Ok(None);
+        }
+        let made = self.making.take().map(|making| making.join().expect("a translator's thread panicked"));
+        match made {
+            Some(Ok((file, seen))) => {
+                self.known = seen;
+                return Ok(Some(file));
+            }
+            Some(Err(error)) => println!("what is played by now isn't translated, the run goes on: {error:#}"),
+            None => {}
+        }
+        let unknown: f64 = self.lacks.times.iter().filter(|(at, _)| !self.known.played.times.contains_key(at)).map(|(_, &times)| f64::from(times)).sum();
+        let lock = self.shelf.lock()?;
+        if unknown > self.known.took * self.known.a_second && lock.try_lock().is_ok() {
+            let (shelf, lacks, run_is_over) = (self.shelf.clone(), std::mem::take(&mut self.lacks), self.run_is_over.clone());
+            self.making = Some(thread::spawn(move || {
+                let _one_maker = lock;
+                let mut seen = shelf.seen().unwrap_or_default();
+                if lacks.times.keys().any(|at| !seen.played.times.contains_key(at)) {
+                    seen.played.add(lacks);
+                }
+                shelf.translate(seen, 1, &run_is_over)
+            }));
+        }
+        Ok(None)
+    }
+}
+
+impl Drop for Growth {
+    fn drop(&mut self) {
+        self.run_is_over.store(true, Relaxed);
+        self.making.take().map(JoinHandle::join);
+    }
 }
 
 fn home() -> Result<PathBuf> {
@@ -85,14 +213,12 @@ fn program(rom: &Path) -> Result<Vec<u8>> {
 }
 
 /// What random play from some states went through.
-fn profile(core: &Path, rom: &Path, played_from: &[Vec<u8>]) -> Result<Profile> {
-    let folder = tempfile::tempdir_in("/dev/shm")?;
-    let counting = folder.path().join("profile.so");
-    compile(&[include_str!("translate/profile.cpp").into()], &counting)?;
-    let mut console = Console::open(core, rom, Some(&counting))?;
+fn first_seen(core: &Path, rom: &Path, played_from: &[Vec<u8>]) -> Result<Seen> {
+    let mut console = Console::open(core, rom, None)?;
     let mut dice = Dice::new(&[0]);
     let button = || [(0, 0), (UP, A), (DOWN, B), (LEFT, SELECT), (RIGHT, A | B)];
     let mut pressed = 0;
+    let began = Instant::now();
     for life in 0..LIVES.max(played_from.len()) {
         console.load(&played_from[life % played_from.len()])?;
         for _ in 0..FRAMES_A_LIFE / FRAMES_A_STEP {
@@ -102,21 +228,14 @@ fn profile(core: &Path, rom: &Path, played_from: &[Vec<u8>]) -> Result<Profile> 
             console.hold(pressed, FRAMES_A_STEP);
         }
     }
-    let ram = console.memory(&console.now()?)[1].to_vec();
-    // The names, types and sizes are profile.cpp's.
-    unsafe {
-        let [played, jumped] = [c"played", c"jumped"].map(|name| console.of_pieces::<[[u32; MOST_PROGRAM]; WINDOWS]>(name));
-        let arrived = console.of_pieces::<[[u8; MOST_PROGRAM]; WINDOWS]>(c"arrived")?;
-        Ok(Profile { played: rows(played?), jumped: rows(jumped?), arrived: rows(arrived), ram: ram[..WINDOW].to_vec() })
-    }
-}
-
-fn rows<T: Copy>(table: &[[T; MOST_PROGRAM]; WINDOWS]) -> [Vec<T>; WINDOWS] {
-    table.each_ref().map(|row| row.to_vec())
+    let seconds = began.elapsed().as_secs_f64();
+    let played = console.interpreted()?;
+    let a_second = played.times.values().map(|&times| f64::from(times)).sum::<f64>() / seconds;
+    Ok(Seen { played, took: 0.0, a_second })
 }
 
 /// One library from C++ texts, compiled side by side against the core's own headers, and sealed as Console::open wants it.
-fn compile(sources: &[String], out: &Path) -> Result<()> {
+fn compile(sources: &[String], out: &Path, compilers: usize, enough: &AtomicBool) -> Result<()> {
     let headers = PathBuf::from(std::env::var_os("QUICKNES_HEADERS").context("QUICKNES_HEADERS isn't set: the flake's shell sets it (nix develop)")?);
     let folder = tempfile::tempdir_in("/dev/shm")?; // the compiler's own files too: they wore the disk
     let run = |arguments: &mut Command| -> Result<()> {
@@ -130,6 +249,7 @@ fn compile(sources: &[String], out: &Path) -> Result<()> {
     let next = AtomicUsize::new(0);
     let compile_some = || -> Result<()> {
         while let Some((k, source)) = Some(next.fetch_add(1, Relaxed)).and_then(|k| Some((k, sources.get(k)?))) {
+            ensure!(!enough.load(Relaxed), "the run was over first");
             let text = folder.path().join(format!("{k}.cpp"));
             std::fs::write(&text, source)?;
             let includes = ["", "nes_emu", "libretro", "libretro/libretro-common/include"].map(|part| format!("-I{}", headers.join(part).display()));
@@ -138,7 +258,7 @@ fn compile(sources: &[String], out: &Path) -> Result<()> {
         Ok(())
     };
     std::thread::scope(|scope| {
-        let compilers: Vec<_> = (0..COMPILERS.min(sources.len())).map(|_| scope.spawn(compile_some)).collect();
+        let compilers: Vec<_> = (0..compilers.min(sources.len())).map(|_| scope.spawn(compile_some)).collect();
         compilers.into_iter().try_for_each(|thread| thread.join().expect("a compiler's thread panicked"))
     })?;
     run(Command::new("g++").arg("-shared").args((0..sources.len()).map(object)).arg("-o").arg(out))?;
@@ -164,7 +284,7 @@ mod tests {
             let start = plain.now().unwrap();
             let home = tempfile::tempdir_in("/dev/shm").unwrap();
             let file = home.path().join("pieces.so");
-            compile(&write::sources(&program(&rom).unwrap(), &profile(&core, &rom, &[start]).unwrap()), &file).unwrap();
+            compile(&write::sources(&program(&rom).unwrap(), &first_seen(&core, &rom, &[start]).unwrap().played), &file, COMPILERS, &AtomicBool::new(false)).unwrap();
             let mut fast = Console::open(&core, &rom, Some(&file)).unwrap();
             fast.hold(0, 200);
             let mut dice = Dice::new(&[1]);

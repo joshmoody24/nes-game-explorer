@@ -30,6 +30,7 @@ use crate::play::{explore, Find, Learned, Rules, Segment, Start, Tried};
 use crate::pool::{Game, Player, Pool};
 use crate::starts;
 use crate::supplies;
+use crate::translate::Growth;
 use crate::world::{Learnt, World};
 
 const CLOCK_FRAMES: u32 = 1_000; // left alone longer, some games kill her: her lives would be a clock's
@@ -345,6 +346,7 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
     let run = Arc::new(RwLock::new(Run { world, diary: Diary::open(path, at_first)?, choice: Mutex::new(Choice::new(limits.threads)), size: file.size, began: Moment::now(at_first), threads: limits.threads, said: Instant::now() }));
     let mut dice = begin_anew(&pool, limits.seed, at_first)?;
     let mut written = at_first;
+    let mut translated = game.pieces.as_ref().map(|file| Growth::of(&game.core, &game.rom, file)).transpose()?;
     loop {
         let round = {
             let run_now = run.read().expect("a thread died");
@@ -358,6 +360,9 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
         }
         learn(&pool, &rules, &run, &mut dice)?;
         dream(&pool, &rules, goals, &run, &mut dice)?;
+        if let Some(translated) = &mut translated {
+            translate_on(&pool, game, translated)?;
+        }
         let frames = run.read().expect("a thread died").world.frames;
         if frames - written >= limits.chunk {
             write(&mut file, &run)?;
@@ -369,6 +374,18 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
     println!("{}", run.read().expect("a thread died").line());
     let run = Arc::into_inner(run).expect("what the threads were given is free once they told").into_inner();
     Ok(run.expect("a thread died").world)
+}
+
+/// Has the threads go on with newly translated code, if there is any: what they play stays the same.
+fn translate_on(pool: &Pool, game: &Game, translated: &mut Growth) -> Result<()> {
+    if let Some(file) = translated.after(pool.each(|player| player.console.interpreted())?)? {
+        let game = Game { pieces: Some(file), ..game.clone() };
+        pool.each(move |player| {
+            player.console = game.console()?;
+            Ok(())
+        })?;
+    }
+    Ok(())
 }
 
 /// New dice for all, by the seed and how far the run is.

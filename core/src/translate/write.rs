@@ -1,33 +1,20 @@
-//! Writes a cartridge's code as C++, in pieces (pieces.h's words). The profile says which addresses were played, how often, and which way branches
-//! went. It only chooses what is translated: whatever isn't, the interpreter plays. A piece follows the likelier way from an address jumped to.
+//! Writes a cartridge's code as C++, in pieces (pieces.h's words). What was seen played only chooses what is translated: whatever isn't, the interpreter
+//! plays. From there every branch and call is followed, also those never taken. A piece follows the likelier way from an address jumped to.
 #![forbid(unsafe_code)]
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fmt::Write;
 
+use crate::console::{Interpreted, RAM};
+
 const MOST_STEPS: usize = 12; // instructions in a piece
 const PIECES_A_FILE: usize = 200; // they are compiled side by side
-/// Mappers switch banks of at least so much: within one, code that is there together stays together.
-pub const WINDOW: usize = 0x2000;
-/// The windows of code: at 8000, A000, C000, E000, and the cartridge's RAM at 6000, where some games copy code.
-pub const WINDOWS: usize = 5;
-const RAM: usize = 4;
+/// Mappers switch banks of at least so much: within one, code that is there together stays together. Its windows are console.rs's.
+const WINDOW: usize = 0x2000;
 const RAM_PAGE: usize = 0x800; // RAM is compared a page at a time
 
 const CLOCK: &[u8; 256] = b"\
 7628335532224466352844662427447766283355422244663528446624274477662833553222346635284466242744776628335542225466352844662427447726263333222244443626444425255555\
 262633332222444435254444242444442628335522224466352844662427447726283355222244663528446624274477";
-
-/// What was played, by window and place in the ROM (profile.cpp).
-pub struct Profile {
-    /// How often
-    pub played: [Vec<u32>; WINDOWS],
-    /// How often it didn't go on to the next instruction
-    pub jumped: [Vec<u32>; WINDOWS],
-    /// Whether a jump led there
-    pub arrived: [Vec<u8>; WINDOWS],
-    /// What the cartridge's RAM held
-    pub ram: Vec<u8>,
-}
 
 fn length(op: u8) -> usize {
     match (op, op & 0x1F) {
@@ -194,25 +181,34 @@ struct Cartridge<'a> {
     /// The ROM's program, and the RAM's code as one bank more
     code: Vec<u8>,
     rom_size: usize,
-    profile: &'a Profile,
+    seen: &'a Interpreted,
 }
 
 impl Cartridge<'_> {
-    fn of<T: Copy + Default>(&self, rows: &[Vec<T>; WINDOWS], window: usize, at: usize) -> T {
+    fn played(&self, (window, bank): Bank, pc: usize) -> u32 {
+        let at = bank * WINDOW + pc % WINDOW;
         let at = if window == RAM { at.checked_sub(self.rom_size) } else { Some(at).filter(|&at| at < self.rom_size) };
-        at.map_or(T::default(), |at| rows[window][at])
+        at.and_then(|at| self.seen.times.get(&(window, at))).copied().unwrap_or(0)
     }
 
-    fn played(&self, (window, bank): Bank, pc: usize) -> u32 {
-        self.of(&self.profile.played, window, bank * WINDOW + pc % WINDOW)
+    /// Whether it was played more often than the instruction before it went on to it.
+    fn was_jumped_to(&self, bank: Bank, pc: usize) -> bool {
+        let goes_on = |&size: &usize| {
+            let op = self.code[bank.1 * WINDOW + (pc - size) % WINDOW];
+            length(op) == size && !matches!(op, 0x4C | 0x6C | 0x20 | 0x60 | 0x40 | 0x00)
+        };
+        let went_on: u32 = (1..=(pc % WINDOW).min(3)).filter(goes_on).map(|size| self.played(bank, pc - size)).sum();
+        self.played(bank, pc) > went_on
     }
 
     /// By bank, the pieces that begin there. RAM first.
     fn pieces(&self) -> Vec<(Bank, BTreeMap<usize, Vec<Line>>)> {
         let mut starts: BTreeMap<(bool, Bank), Vec<usize>> = BTreeMap::new();
-        for window in 0..WINDOWS {
-            for at in (0..self.code.len()).filter(|&at| self.of(&self.profile.arrived, window, at) != 0) {
-                starts.entry((window != RAM, (window, at / WINDOW))).or_default().push(begins_at(window) + at % WINDOW);
+        for &(window, at) in self.seen.times.keys() {
+            let at = if window == RAM { self.rom_size + at } else { at };
+            let (bank, pc) = ((window, at / WINDOW), begins_at(window) + at % WINDOW);
+            if self.was_jumped_to(bank, pc) {
+                starts.entry((window != RAM, bank)).or_default().push(pc);
             }
         }
         let of_bank = |((_, bank), mut todo): ((bool, Bank), Vec<usize>)| {
@@ -221,7 +217,7 @@ impl Cartridge<'_> {
                 if seen.insert(pc) {
                     let (lines, more) = self.piece(bank, pc);
                     pieces.extend(lines.map(|lines| (pc, lines)));
-                    todo.extend(more.into_iter().filter(|&pc| self.played(bank, pc) > 0));
+                    todo.extend(more);
                 }
             }
             (bank, pieces)
@@ -258,8 +254,8 @@ impl Cartridge<'_> {
                 let to = after.wrapping_add_signed(offset) & 0xFFFF;
                 let extra = usize::from((after & 0xFF).checked_add_signed(offset).is_none_or(|low| low > 0xFF));
                 let waits = (-16..0).contains(&offset) && self.may_wait(bank, to, pc);
-                let taken = self.of(&self.profile.jumped, bank.0, at);
-                let likely = 2 * u64::from(taken) > u64::from(self.played(bank, pc)) && inside(to) && !waits && !(seen.contains(&to) || to == pc);
+                let mostly_taken = self.played(bank, to) > 0 && self.played(bank, after) < self.played(bank, pc) / 2;
+                let likely = mostly_taken && inside(to) && !waits && !(seen.contains(&to) || to == pc);
                 goes_to(to);
                 goes_to(after);
                 lines.push(Line::Branch { pc, when, unless, clock, extra, to, after, likely, waits });
@@ -381,8 +377,8 @@ fn adler32(data: &[u8]) -> u32 {
 }
 
 /// The C++ files, as texts to compile and link into one library. The last one holds the tables.
-pub fn sources(program: &[u8], profile: &Profile) -> Vec<String> {
-    let cartridge = Cartridge { code: [program, &profile.ram].concat(), rom_size: program.len(), profile };
+pub fn sources(program: &[u8], seen: &Interpreted) -> Vec<String> {
+    let cartridge = Cartridge { code: [program, &seen.ram].concat(), rom_size: program.len(), seen };
     let banks = cartridge.pieces();
     let words = include_str!("pieces.h");
     let name = |bank: Bank, pc: usize| format!("p{}_{pc:x}", bank.1);
