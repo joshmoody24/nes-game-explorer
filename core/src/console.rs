@@ -452,6 +452,10 @@ pub(crate) mod tests {
             let chip = block(&mut state, "PPUR");
             chip[..2].copy_from_slice(&[any() & 0x3F, 0x18 | any() & 0x06]); // no interrupt
             chip[6..10].fill_with(&mut any); // where the scroll is
+            if any() % 8 == 0 {
+                chip[8] = 0xFF; // in the last tile of the last grid
+                chip[9] |= 0x0F;
+            }
             chip[10] = any() % 8;
             let left = [any() % 10, any(), 245 + any() % 11][usize::from(any() % 3)];
             block(&mut state, "SPRT")[..4].copy_from_slice(&[any(), any(), any(), left]);

@@ -294,6 +294,15 @@
  	int sprite_tile_index( uint8_t const* sprite ) const;
 --- x/nes_emu/Nes_Ppu_Rendering.cpp
 +++ x/nes_emu/Nes_Ppu_Rendering.cpp
+@@ -218,7 +218,7 @@
+ 		else
+ 		{
+ 			// clipped
+-			int const fine_y = addr >> 12;
++			int const fine_y = (addr - left_clip) >> 12;
+ 			addr &= 0x03ff;
+ 			height -= fine_y & 1;
+ 			int const clipped = true;
 @@ -305,15 +305,14 @@
  	
  	top += skip;
