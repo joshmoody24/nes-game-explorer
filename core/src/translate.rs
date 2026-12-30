@@ -166,11 +166,19 @@ impl Growth {
             None => {}
         }
         let unknown: f64 = self.lacks.times.iter().filter(|(at, _)| !self.known.played.times.contains_key(at)).map(|(_, &times)| f64::from(times)).sum();
-        let lock = self.shelf.lock()?;
-        if unknown > self.known.took * self.known.a_second && lock.try_lock().is_ok() {
+        if unknown > self.known.took * self.known.a_second {
+            self.translate()?;
+        }
+        Ok(None)
+    }
+
+    /// Unless another run of the game does just now: its file may have all that this one lacks.
+    fn translate(&mut self) -> Result<()> {
+        let one_maker = self.shelf.lock()?;
+        if one_maker.try_lock().is_ok() {
             let (shelf, lacks, run_is_over) = (self.shelf.clone(), std::mem::take(&mut self.lacks), self.run_is_over.clone());
             self.making = Some(thread::spawn(move || {
-                let _one_maker = lock;
+                let _one_maker = one_maker;
                 let mut seen = shelf.seen().unwrap_or_default();
                 if lacks.times.keys().any(|at| !seen.played.times.contains_key(at)) {
                     seen.played.add(lacks);
@@ -178,7 +186,7 @@ impl Growth {
                 shelf.translate(seen, 1, &run_is_over)
             }));
         }
-        Ok(None)
+        Ok(())
     }
 }
 
