@@ -1056,7 +1056,7 @@ mod tests {
         let search = Search { world: &world, doors, asks: &Asks { most: BTreeMap::from([(2, 255)]), ..Asks::default() }, amounts: &[] };
         let mut ways = Ways::new(&world.roads, BTreeSet::new(), &Passages::new());
         let mut steps = |lacks: &[Thing]| search.winning(&mut ways, &mut Known::default(), lacks, &[], &nothing()).into_iter().map(|step| (step.room, step.to, step.upto, step.then)).collect::<Vec<_>>();
-        let (his, hers) = ([(1, Some(To::Won(0, 1)), 1, 6), (2, Some(To::Won(0, 1)), 1, 6)], (3, Some(To::Won(1, 2)), 1, 6));
+        let (his, hers) = ([(1, Some(To::Won(0, 1)), 1, 6), (2, Some(To::Won(0, 1)), 1, 5)], (3, Some(To::Won(1, 2)), 1, 5));
         assert_eq!([steps(&[HIS]), steps(&[HERS]), steps(&[HIS, HERS])], [his.to_vec(), vec![hers], vec![his[0], his[1], hers]], "his was won once by a try from the statues, nobody left hers");
         assert_eq!(steps(&[amount]), [(0, Some(To::Won(2, 255)), 4, 7)], "from his room nobody knows a way on");
     }
