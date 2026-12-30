@@ -672,6 +672,7 @@ fn a_try_tells_every_room_it_came_to_and_all_it_won() {
         came_from_another += usize::from(save.before.is_some());
         other_rooms += segment.tried.came.len() - 1;
         let had = listed.hoard.held(&console.whole_memory(&from.state));
+        assert!(segment.finds.iter().flat_map(|(_, finds)| finds).all(|find| find.held == listed.hoard.held(&console.whole_memory(&find.state))), "what a find holds is read from its own state");
         let kept = segment.finds.iter().filter(|(place, _)| place.room().is_some()).flat_map(|(_, finds)| finds);
         assert!(kept.flat_map(|find| find.held.iter().zip(&had).zip(&segment.tried.most)).all(|((now, had), most)| now <= had || most & now & !had != 0 || most > now));
         assert!(segment.tried.most.iter().zip(&had).all(|(most, had)| most >= had), "what she had she held");

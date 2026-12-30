@@ -179,7 +179,9 @@ pub fn explore(console: &mut Console, whereabouts: &Whereabouts, waits_end: &mut
     let mut came: Vec<Point> = start.place.room().into_iter().collect();
     let mut rooms = Rooms { now: start.place.room(), before: start.before };
     let began = hoard.held(&before);
-    let mut most = began.clone();
+    let (mut most, mut held) = (began.clone(), began.clone());
+    let mut is_held = vec![false; before.len()];
+    hoard.0.iter().for_each(|entry| is_held[entry.byte] = true);
     let numbers: Vec<usize> = start.place.room().into_iter().flat_map(|room| fights::numbers(&learned.pushed, hoard, room)).map(|(k, ..)| k).collect();
     let mut landed: BTreeMap<usize, Held> = BTreeMap::new();
     let mut refills = Refills { trusted: began.clone(), probe_frames: 0 };
@@ -209,7 +211,9 @@ pub fn explore(console: &mut Console, whereabouts: &Whereabouts, waits_end: &mut
         idle_steps = if step > 1 && changed_now == changed { idle_steps + 1 } else { 0 };
         (memory, changed) = (now, changed_now);
         camera.step(console, &state);
-        let held = hoard.held(&memory);
+        if changed.iter().any(|&byte| is_held[byte]) {
+            held = hoard.held(&memory);
+        }
         let place = whereabouts.place(camera.position, camera.scroll, &memory, &pushed);
         at = place;
         let length = start.length + step as u64 + 1;
@@ -235,7 +239,7 @@ pub fn explore(console: &mut Console, whereabouts: &Whereabouts, waits_end: &mut
     }
     let (is_beaten, frames) = beaten_at_end(console, &state, at.room(), changed.len(), waits_end)?;
     if is_beaten {
-        let find = Find { held: hoard.held(&memory), length: start.length + steps as u64, position: camera.position, before: rooms.before, look: sprite_look(&memory), state: state.clone() };
+        let find = Find { held, length: start.length + steps as u64, position: camera.position, before: rooms.before, look: sprite_look(&memory), state: state.clone() };
         finds.of.push((Place::Beaten, vec![find]));
     }
     let still_plays = is_beaten || !camera.is_lost() || {
