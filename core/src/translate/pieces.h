@@ -73,18 +73,20 @@ IN void wr( Nes_Cpu* cpu, unsigned addr, int data, long clock, int& told )
 #define WR( addr, data ) wr( cpu, (addr), (data), clock, told )
 #define CROSSED( t ) ((t) & 0x100)
 
+// The registers are ints here, but x and y always hold a byte: told so, the compiler leaves out checks of an address that can't reach a device.
+#define BYTE( r ) if ( (unsigned) (r) > 0xFF ) __builtin_unreachable();
 // where an operand is: each sets addr
 #define AT_ZP( k ) unsigned addr = k;
-#define AT_ZPX( k ) unsigned addr = uint8_t( (k) + x );
+#define AT_ZPX( k ) BYTE( x ) unsigned addr = uint8_t( (k) + x );
 #define AT_ZPY( k ) unsigned addr = uint8_t( (k) + y );
 #define AT_ABS( k ) unsigned addr = k;
-#define AT_INDEXED_READ( k, r ) unsigned t = ((k) & 0xFF) + r; unsigned addr = (k) + r; clock += t >> 8; if ( CROSSED( t ) ) RD( addr - 0x100 );
-#define AT_INDEXED_WRITE( k, r ) unsigned t = ((k) & 0xFF) + r; unsigned addr = (k) + r; RD( addr - (t & 0x100) );
+#define AT_INDEXED_READ( k, r ) BYTE( r ) unsigned t = ((k) & 0xFF) + r; unsigned addr = (k) + r; clock += t >> 8; if ( CROSSED( t ) ) RD( addr - 0x100 );
+#define AT_INDEXED_WRITE( k, r ) BYTE( r ) unsigned t = ((k) & 0xFF) + r; unsigned addr = (k) + r; RD( addr - (t & 0x100) );
 #define AT_INDY_READ( k ) unsigned t = LOW( k ) + y; unsigned addr = t + 0x100 * LOW( uint8_t( (k) + 1 ) ); clock += t >> 8; if ( CROSSED( t ) ) RD( addr - 0x100 );
 #define AT_INDY_WRITE( k ) unsigned t = LOW( k ) + y; unsigned addr = t + 0x100 * LOW( uint8_t( (k) + 1 ) ); RD( addr - (t & 0x100) );
 #define AT_INDX( k ) unsigned addr = 0x100 * LOW( uint8_t( (k) + x + 1 ) ) + LOW( uint8_t( (k) + x ) );
 // LDA's own indexed form: no dummy read outside the devices' range, and it wraps past the top
-#define LDA_INDEXED( t_, base ) { unsigned t = t_; clock += t >> 8; unsigned addr = t + (base); \
+#define LDA_INDEXED( t_, base ) { BYTE( x ) BYTE( y ) unsigned t = t_; clock += t >> 8; unsigned addr = t + (base); \
 	if ( addr - 0x2000 >= 0x6000 ) { addr &= 0xFFFF; a = nz = addr < 0x2000 ? LOW( addr & 0x7FF ) : cpu->code_map [addr >> 11] [addr]; } \
 	else { if ( CROSSED( t ) ) RD( addr - 0x100 ); a = nz = RD( addr ); } }
 

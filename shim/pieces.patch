@@ -10,10 +10,11 @@
  }
  
  const char * Nes_Core::init()
-@@ -68,6 +71,8 @@
+@@ -68,6 +71,9 @@
  	
  	RETURN_ERR( init() );
  	
++	program = new_cart->prg();
 +	if ( pieces )
 +		pieces->open( &calls, new_cart->prg(), new_cart->prg_size() );
  	mapper = Nes_Mapper::create( new_cart, this );
@@ -21,22 +22,38 @@
  		return unsupported_mapper;
 --- x/nes_emu/Nes_Cpu.cpp
 +++ x/nes_emu/Nes_Cpu.cpp
-@@ -26,9 +26,14 @@
+@@ -26,9 +26,30 @@
  	#include BLARGG_ENABLE_OPTIMIZER
  #endif
  
 +Pieces const* pieces;
 +extern "C" __attribute__((visibility( "default" ))) void retro_use_pieces( Pieces const* p ) { pieces = p; } // before a game is loaded
 +
++uint8_t const* program;
++// How often run() found no piece and played the instruction itself: at 8000, A000, C000, E000 by where it lies in the program; at 6000 in the cartridge's RAM
++extern "C" __attribute__((visibility( "default" ))) uint32_t retro_interpreted [5] [1 << 20];
++uint32_t retro_interpreted [5] [1 << 20];
++
++static uint32_t* counts_of_page( int i, uint8_t const* p )
++{
++	enum { size = Nes_Cpu::page_size, ram = 0x6000 / size, rom = 0x8000 / size, end = 0x10000 / size };
++	static uint32_t elsewhere [size];
++	unsigned long const at = p - program;
++	if ( i >= ram && i < rom ) return &retro_interpreted [4] [(i - ram) * size];
++	if ( i >= rom && i < end && at <= sizeof *retro_interpreted / sizeof (uint32_t) - size ) return &retro_interpreted [(i - rom) * size / 0x2000] [at];
++	return elsewhere;
++}
++
  inline void Nes_Cpu::set_code_page( int i, uint8_t const* p )
  {
++	static piece_t const none [page_size] = { };
  	code_map [i] = p - (unsigned) i * page_size;
-+	if ( pieces )
-+		piece_map [i] = pieces->of_page( i, p ) - (unsigned) i * page_size;
++	piece_map [i] = (pieces ? pieces->of_page( i, p ) : none) - (unsigned) i * page_size;
++	count_map [i] = counts_of_page( i, p ) - (unsigned) i * page_size;
  }
  
  void Nes_Cpu::reset( void const* unmapped_page )
-@@ -180,6 +185,27 @@
+@@ -196,6 +217,28 @@
  	}
  };
  
@@ -44,10 +61,11 @@
 +{
 +	if ( clock >= cpu->clock_limit )
 +		return clock;
-+	Wait_Loop const before = { a, x, y, nz, c };
++	Wait_Loop const before = { a, x, y, nz, c, false };
 +	Wait_Loop after = before;
-+	int cycles = after.pass( cpu->code_map, cpu->low_mem, pc );
-+	return cycles && after == before ? clock + (cpu->clock_limit - clock) / cycles * cycles : clock;
++	Nes_Core& core = STATIC_CAST(Nes_Core&,*cpu);
++	int cycles = after.pass( core, pc );
++	return cycles && after == before ? after.skip( core, cycles, clock ) : clock;
 +}
 +
 +int Nes_Cpu::piece_reads( Nes_Cpu* cpu, unsigned addr, long clock ) { return STATIC_CAST(Nes_Core&,*cpu).cpu_read( addr, clock ); }
@@ -64,19 +82,20 @@
  Nes_Cpu::result_t Nes_Cpu::run( nes_time_t end )
  {
  	set_end_time_( end );
-@@ -235,6 +261,7 @@
+@@ -251,6 +294,7 @@
  		SET_STATUS( temp );
  	}
  	
-+	bool interpret = !pieces;
++	bool interpret = false;
  	unsigned busy_loop = 0x10000; // where the last loop that isn't a wait starts
  	
  	goto loop;
-@@ -254,6 +281,17 @@
+@@ -271,6 +315,21 @@
  	clock_count--;
  loop:
  	
 +	if ( !interpret )
++	{
 +		if ( piece_t piece = piece_map [pc >> page_bits] [pc] )
 +		{
 +			left.pc = pc;
@@ -87,12 +106,15 @@
 +			clock_count = this->clock_count;
 +#endif
 +		}
++		if ( !interpret && !piece_map [pc >> page_bits] [pc] )
++			count_map [pc >> page_bits] [pc]++;
++	}
  	unsigned opcode = READ_PROG( pc );
  	pc++;
  	
 --- x/nes_emu/Nes_Cpu.h
 +++ x/nes_emu/Nes_Cpu.h
-@@ -12,8 +12,33 @@
+@@ -12,8 +12,35 @@
  typedef long     nes_time_t; // clock cycle count
  typedef unsigned nes_addr_t; // 16-bit address
  
@@ -116,17 +138,19 @@
 +	void (*enter)( piece_t, Nes_Cpu*, long clock, int sp, PIECE_ARGS );
 +};
 +extern Pieces const* pieces; // 0: run() plays everything
++extern uint8_t const* program; // the cartridge's
 +
  class Nes_Cpu {
  public:
 +	piece_t const* piece_map [(0x10000 >> 11) + 1]; // like code_map
++	uint32_t* count_map [(0x10000 >> 11) + 1]; // and this
 +	struct { int a, x, y, nz, c, sp, st; unsigned pc; bool near_event; } left; // where a piece left off
 +	static Core_Calls const calls;
 +	
  	// Clear registers, unmap memory, and map code pages to unmapped_page.
  	void reset( void const* unmapped_page = 0 );
  	
-@@ -66,6 +91,10 @@
+@@ -66,6 +93,10 @@
  	enum { bad_opcode = 0xD2 };
  	
  private:
@@ -135,5 +159,5 @@
 +	static void piece_writes( Nes_Cpu*, unsigned addr, int data, long clock );
 +	static long waited( Nes_Cpu*, unsigned pc, long clock, int a, int x, int y, int nz, int c );
  	uint8_t const* code_map [page_count + 1];
+ 	friend struct Wait_Loop;
  	nes_time_t clock_limit;
- 	nes_time_t clock_count;

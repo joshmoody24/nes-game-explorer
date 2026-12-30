@@ -1,6 +1,16 @@
+--- x/nes_emu/Nes_Core.h
++++ x/nes_emu/Nes_Core.h
+@@ -63,6 +63,7 @@
+ 	Nes_Core& operator = ( const Nes_Core& );
+ 	
+ 	// Timing
++	friend struct Wait_Loop;
+ 	nes_time_t ppu_2002_time;
+ 	void disable_rendering() { clock_ = 0; }
+ 	nes_time_t earliest_irq( nes_time_t present );
 --- x/nes_emu/Nes_Cpu.cpp
 +++ x/nes_emu/Nes_Cpu.cpp
-@@ -114,6 +114,72 @@
+@@ -114,6 +114,88 @@
  	3,5,2,8,4,4,6,6,2,4,2,7,4,4,7,7 // F
  };
  
@@ -8,9 +18,11 @@
 +// until the next event only the clock changes. pass() plays one pass of such a loop from pc and returns its cycles,
 +// or 0 if an instruction it doesn't know (one that could write, or read a device) comes first or the pass doesn't return
 +// to pc. If the registers come out as they went in, every pass before the event is the same as this one.
++// Asking the picture chip for its status is such a read too, as long as the core knows that the answer stays (cpu_read_ppu).
 +struct Wait_Loop
 +{
 +	int a, x, y, nz, c;
++	bool asked; // for the status
 +	
 +	enum { max_bytes = 16, max_ops = 8 };
 +	
@@ -18,8 +30,10 @@
 +	
 +	void compare( int reg, int data ) { nz = reg - data; c = ~nz; nz &= 0xFF; }
 +	
-+	int pass( uint8_t const* const* code_map, uint8_t const* low_mem, unsigned start )
++	int pass( Nes_Core const& core, unsigned start )
 +	{
++		uint8_t const* const* const code_map = core.code_map;
++		uint8_t const* const low_mem = core.low_mem;
 +		int cycles = 0;
 +		unsigned pc = start;
 +		for ( int n = max_ops; n--; )
@@ -36,9 +50,10 @@
 +			case 0xA6: x = nz = low_mem [data]; pc += 2; break;    // LDX zp
 +			case 0xA4: y = nz = low_mem [data]; pc += 2; break;    // LDY zp
 +			case 0xAD:                                             // LDA abs
-+				if ( address >= 0x800 )
++				asked |= address == 0x2002;
++				if ( address >= 0x800 && address != 0x2002 )
 +					return 0;
-+				a = nz = low_mem [address]; pc += 3; break;
++				a = nz = address < 0x800 ? low_mem [address] : core.ppu.r2002; pc += 3; break;
 +			case 0x29: a = nz = a & data; pc += 2; break;          // AND #
 +			case 0xAA: x = nz = a; pc += 1; break;                 // TAX
 +			case 0xA8: y = nz = a; pc += 1; break;                 // TAY
@@ -68,12 +83,23 @@
 +		}
 +		return 0;
 +	}
++	
++	// The clock after all the passes that are like the one played
++	long skip( Nes_Core& core, int cycles, long clock ) const
++	{
++		long const until = asked ? min( core.clock_limit, core.ppu_2002_time ) : core.clock_limit;
++		if ( clock + cycles > until )
++			return clock;
++		if ( asked )
++			core.ppu.second_write = false;
++		return clock + (until - clock) / cycles * cycles;
++	}
 +};
 +
  Nes_Cpu::result_t Nes_Cpu::run( nes_time_t end )
  {
  	set_end_time_( end );
-@@ -169,13 +235,26 @@
+@@ -169,13 +251,27 @@
  		SET_STATUS( temp );
  	}
  	
@@ -83,13 +109,14 @@
 +jumped_back: // to pc, a few bytes: maybe a wait
 +	if ( pc != busy_loop && clock_count < clock_limit )
 +	{
-+		Wait_Loop const before = { a, x, y, nz, c };
++		Wait_Loop const before = { a, x, y, nz, c, false };
 +		Wait_Loop after = before;
-+		int cycles = after.pass( code_map, low_mem, pc );
++		Nes_Core& core = STATIC_CAST(Nes_Core&,*this);
++		int cycles = after.pass( core, pc );
 +		if ( !cycles )
 +			busy_loop = pc;
 +		else if ( after == before )
-+			clock_count += (clock_limit - clock_count) / cycles * cycles;
++			clock_count = after.skip( core, cycles, clock_count );
 +	}
  	goto loop;
  dec_clock_loop:
@@ -102,7 +129,7 @@
  	pc++;
  	
  	if ( clock_count >= clock_limit )
-@@ -183,15 +262,17 @@
+@@ -183,15 +279,17 @@
  	
  	clock_count += clock_table [opcode];
  	unsigned data;
@@ -123,7 +150,7 @@
  
  #define ADD_PAGE        (pc++, data += 0x100 * GET_OPERAND( pc ));
  #define GET_ADDR()      GET_OPERAND16( pc )
-@@ -280,6 +361,8 @@
+@@ -280,6 +378,8 @@
  	pc += offset;       \
  	pc = uint16_t( pc ); \
  	clock_count += (extra_clock >> 8) & 1;  \
@@ -132,7 +159,7 @@
  	goto loop;          \
  }
  
-@@ -305,7 +388,10 @@
+@@ -305,7 +405,10 @@
  	}
  	
  	case 0x4C: // JMP abs
@@ -143,6 +170,16 @@
  		goto loop;
  	
  	case 0xE8: INC_DEC_XY( x, 1 )  // INX
+--- x/nes_emu/Nes_Cpu.h
++++ x/nes_emu/Nes_Cpu.h
+@@ -67,6 +67,7 @@
+ 	
+ private:
+ 	uint8_t const* code_map [page_count + 1];
++	friend struct Wait_Loop;
+ 	nes_time_t clock_limit;
+ 	nes_time_t clock_count;
+ 	nes_time_t irq_time_;
 --- x/nes_emu/Nes_Oscs.cpp
 +++ x/nes_emu/Nes_Oscs.cpp
 @@ -195,7 +195,7 @@
@@ -244,8 +281,28 @@
  	
  	uint8_t sprite_max_scanlines [256 + 16];
  	
+--- x/nes_emu/Nes_Ppu_Impl.h
++++ x/nes_emu/Nes_Ppu_Impl.h
+@@ -121,7 +121,7 @@
+ 	cached_tile_t const& get_sprite_tile( uint8_t const* sprite );
+ 	uint8_t* get_nametable( int addr ) { return nt_banks [addr >> 10 & 3]; };
+ 	
+-private:
++protected:
+ 	
+ 	static int map_palette( int addr );
+ 	int sprite_tile_index( uint8_t const* sprite ) const;
 --- x/nes_emu/Nes_Ppu_Rendering.cpp
 +++ x/nes_emu/Nes_Ppu_Rendering.cpp
+@@ -218,7 +218,7 @@
+ 		else
+ 		{
+ 			// clipped
+-			int const fine_y = addr >> 12;
++			int const fine_y = (addr - left_clip) >> 12;
+ 			addr &= 0x03ff;
+ 			height -= fine_y & 1;
+ 			int const clipped = true;
 @@ -305,15 +305,14 @@
  	
  	top += skip;
@@ -275,3 +332,82 @@
  		final = skip - visible;
  	}
  	
+@@ -455,6 +454,53 @@
+ 	scanline_pixels = NULL;
+ }
+ 
++inline int turned_round( int bits )
++{
++	bits = (bits & 0x0F) << 4 | bits >> 4;
++	bits = (bits & 0x33) << 2 | (bits >> 2 & 0x33);
++	return (bits & 0x55) << 1 | (bits >> 1 & 0x55);
++}
++
++// What check_sprite_hit finds in the drawn lines, from the two background tiles behind each line of the first sprite alone:
++// nobody sees the picture. Line start is at vram_addr, which goes on with the lines.
++void Nes_Ppu_Rendering::find_sprite_hit( int start, int count )
++{
++	int const height = sprite_height(), left = spr_ram [3];
++	uint8_t const* const sprite = map_chr( sprite_tile_index( spr_ram ) * bytes_per_tile );
++	int const bg_bank = (w2000 << 4) & 0x100;
++	bool const clipped = (w2001 & 0x1e) != 0x1e; // the 8 dots at the left edge
++	int const counted = (0xFF >> (clipped ? max( 8 - left, 0 ) : 0)) & (0xFF00 >> min( 255 - left, 8 )); // the dot at the right edge never hits
++	int row = start - (spr_ram [0] + 1);
++	for ( ; count-- && row < height; row++, run_hblank( 1 ) )
++	{
++		int const tile_row = spr_ram [2] & 0x80 ? height - 1 - row : row;
++		uint8_t const* const planes = sprite + tile_row + (tile_row & 8);
++		int dots = planes [0] | planes [8];
++		if ( spr_ram [2] & 0x40 )
++			dots = turned_round( dots );
++		if ( !(dots &= counted) )
++			continue;
++		
++		int const x = pixel_x + left;
++		int behind = 0;
++		for ( int column = x >> 3; column <= (x >> 3) + 1; column++ )
++		{
++			int const in_row = (vram_addr & 31) + column;
++			uint8_t const* const nametable = get_nametable( vram_addr ^ (in_row & 32) << 5 );
++			int const tile = nametable [(vram_addr & 0x3e0) | (in_row & 31)] + bg_bank;
++			uint8_t const* const planes = map_chr( tile * bytes_per_tile ) + (vram_addr >> 12 & 7);
++			behind = behind << 8 | planes [0] | planes [8];
++		}
++		if ( int const hits = behind >> (8 - (x & 7)) & dots )
++		{
++			sprite_hit_found = (spr_ram [0] + 1 + row) * scanline_len + left + __builtin_clz( hits ) - 24;
++			return;
++		}
++	}
++	if ( row >= height )
++		sprite_hit_found = -1; // signal that no more hit checking will take place
++}
++
+ void Nes_Ppu_Rendering::draw_background( int start, int count )
+ {
+ 	// always capture palette at least once per frame
+@@ -477,8 +523,12 @@
+ 		
+ 		if ( visible > 0 )
+ 		{
+-			run_hblank( skip );
+-			draw_scanlines( start + skip, visible, impl->mini_offscreen, buffer_width, 3 );
++			if ( skip ) // the blank before this line took the sideways scroll over already
++				run_hblank( skip );
++			if ( exgrafix_exram || mmc24_enabled ) // which tiles are drawn counts there
++				draw_scanlines( start + skip, visible, impl->mini_offscreen, buffer_width, 3 );
++			else
++				find_sprite_hit( start + skip, visible );
+ 		}
+ 	}
+ }
+--- x/nes_emu/Nes_Ppu_Rendering.h
++++ x/nes_emu/Nes_Ppu_Rendering.h
+@@ -45,6 +45,7 @@
+ 	void draw_sprites_( int start, int count );
+ 	bool sprite_hit_possible( int scanline ) const;
+ 	void check_sprite_hit( int begin, int end );
++	void find_sprite_hit( int start, int count );
+ };
+ 
+ inline Nes_Ppu_Rendering::Nes_Ppu_Rendering()

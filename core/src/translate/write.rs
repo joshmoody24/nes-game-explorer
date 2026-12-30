@@ -1,33 +1,20 @@
-//! Writes a cartridge's code as C++, in pieces (pieces.h's words). The profile says which addresses were played, how often, and which way branches
-//! went. It only chooses what is translated: whatever isn't, the interpreter plays. A piece follows the likelier way from an address jumped to.
+//! Writes a cartridge's code as C++, in pieces (pieces.h's words). What was seen played only chooses what is translated: whatever isn't, the interpreter
+//! plays. A piece follows the likelier way from an address jumped to.
 #![forbid(unsafe_code)]
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fmt::Write;
 
+use crate::console::{Interpreted, RAM};
+
 const MOST_STEPS: usize = 12; // instructions in a piece
 const PIECES_A_FILE: usize = 200; // they are compiled side by side
-/// Mappers switch banks of at least so much: within one, code that is there together stays together.
-pub const WINDOW: usize = 0x2000;
-/// The windows of code: at 8000, A000, C000, E000, and the cartridge's RAM at 6000, where some games copy code.
-pub const WINDOWS: usize = 5;
-const RAM: usize = 4;
+/// Mappers switch banks of at least so much: within one, code that is there together stays together. Its windows are console.rs's.
+const WINDOW: usize = 0x2000;
 const RAM_PAGE: usize = 0x800; // RAM is compared a page at a time
 
 const CLOCK: &[u8; 256] = b"\
 7628335532224466352844662427447766283355422244663528446624274477662833553222346635284466242744776628335542225466352844662427447726263333222244443626444425255555\
 262633332222444435254444242444442628335522224466352844662427447726283355222244663528446624274477";
-
-/// What was played, by window and place in the ROM (profile.cpp).
-pub struct Profile {
-    /// How often
-    pub played: [Vec<u32>; WINDOWS],
-    /// How often it didn't go on to the next instruction
-    pub jumped: [Vec<u32>; WINDOWS],
-    /// Whether a jump led there
-    pub arrived: [Vec<u8>; WINDOWS],
-    /// What the cartridge's RAM held
-    pub ram: Vec<u8>,
-}
 
 fn length(op: u8) -> usize {
     match (op, op & 0x1F) {
@@ -194,25 +181,35 @@ struct Cartridge<'a> {
     /// The ROM's program, and the RAM's code as one bank more
     code: Vec<u8>,
     rom_size: usize,
-    profile: &'a Profile,
+    seen: &'a Interpreted,
 }
 
 impl Cartridge<'_> {
-    fn of<T: Copy + Default>(&self, rows: &[Vec<T>; WINDOWS], window: usize, at: usize) -> T {
+    fn played(&self, (window, bank): Bank, pc: usize) -> u32 {
+        let at = bank * WINDOW + pc % WINDOW;
         let at = if window == RAM { at.checked_sub(self.rom_size) } else { Some(at).filter(|&at| at < self.rom_size) };
-        at.map_or(T::default(), |at| rows[window][at])
+        at.and_then(|at| self.seen.times.get(&(window, at))).copied().unwrap_or(0)
     }
 
-    fn played(&self, (window, bank): Bank, pc: usize) -> u32 {
-        self.of(&self.profile.played, window, bank * WINDOW + pc % WINDOW)
+    /// Whether something jumped to it: the instruction before it, if that goes on to it, wasn't played just as often. Not only less often, for code that is new
+    /// since a translation was counted since then alone.
+    fn was_jumped_to(&self, bank: Bank, pc: usize) -> bool {
+        let goes_on = |&size: &usize| {
+            let op = self.code[bank.1 * WINDOW + (pc - size) % WINDOW];
+            length(op) == size && !matches!(op, 0x4C | 0x6C | 0x20 | 0x60 | 0x40 | 0x00)
+        };
+        let went_on: u32 = (1..=3).filter(goes_on).map(|size| self.played(bank, pc - size)).sum();
+        self.played(bank, pc) != went_on
     }
 
     /// By bank, the pieces that begin there. RAM first.
     fn pieces(&self) -> Vec<(Bank, BTreeMap<usize, Vec<Line>>)> {
         let mut starts: BTreeMap<(bool, Bank), Vec<usize>> = BTreeMap::new();
-        for window in 0..WINDOWS {
-            for at in (0..self.code.len()).filter(|&at| self.of(&self.profile.arrived, window, at) != 0) {
-                starts.entry((window != RAM, (window, at / WINDOW))).or_default().push(begins_at(window) + at % WINDOW);
+        for &(window, at) in self.seen.times.keys() {
+            let at = if window == RAM { self.rom_size + at } else { at };
+            let (bank, pc) = ((window, at / WINDOW), begins_at(window) + at % WINDOW);
+            if self.was_jumped_to(bank, pc) {
+                starts.entry((window != RAM, bank)).or_default().push(pc);
             }
         }
         let of_bank = |((_, bank), mut todo): ((bool, Bank), Vec<usize>)| {
@@ -258,8 +255,8 @@ impl Cartridge<'_> {
                 let to = after.wrapping_add_signed(offset) & 0xFFFF;
                 let extra = usize::from((after & 0xFF).checked_add_signed(offset).is_none_or(|low| low > 0xFF));
                 let waits = (-16..0).contains(&offset) && self.may_wait(bank, to, pc);
-                let taken = self.of(&self.profile.jumped, bank.0, at);
-                let likely = 2 * u64::from(taken) > u64::from(self.played(bank, pc)) && inside(to) && !waits && !(seen.contains(&to) || to == pc);
+                let mostly_taken = self.played(bank, after) < self.played(bank, pc) / 2;
+                let likely = mostly_taken && inside(to) && !waits && !(seen.contains(&to) || to == pc);
                 goes_to(to);
                 goes_to(after);
                 lines.push(Line::Branch { pc, when, unless, clock, extra, to, after, likely, waits });
@@ -303,12 +300,12 @@ impl Cartridge<'_> {
         ((!matches!(lines[0], Line::Exit(_))).then_some(lines), more)
     }
 
-    /// Whether the code from first to last can be a wait for an interrupt (the core's Wait_Loop::pass knows these instructions).
+    /// Whether the code from first to last can be a wait for an interrupt or the picture chip (the core's Wait_Loop::pass knows these instructions).
     fn may_wait(&self, (_, bank): Bank, first: usize, last: usize) -> bool {
         let mut pc = first;
         while pc < last {
             let byte = |k: usize| self.code[bank * WINDOW + (pc + k) % WINDOW];
-            let of_device = byte(0) == 0xAD && byte(2) >= 8;
+            let of_device = byte(0) == 0xAD && byte(2) >= 8 && [byte(1), byte(2)] != [0x02, 0x20];
             if of_device || !matches!(byte(0), 0xA9 | 0xA5 | 0xA6 | 0xA4 | 0xAD | 0x29 | 0xAA | 0xA8 | 0x8A | 0x98 | 0xC9 | 0xC5 | 0x4C | 0xF0 | 0xD0 | 0x10 | 0x30) {
                 return false;
             }
@@ -381,8 +378,8 @@ fn adler32(data: &[u8]) -> u32 {
 }
 
 /// The C++ files, as texts to compile and link into one library. The last one holds the tables.
-pub fn sources(program: &[u8], profile: &Profile) -> Vec<String> {
-    let cartridge = Cartridge { code: [program, &profile.ram].concat(), rom_size: program.len(), profile };
+pub fn sources(program: &[u8], seen: &Interpreted) -> Vec<String> {
+    let cartridge = Cartridge { code: [program, &seen.ram].concat(), rom_size: program.len(), seen };
     let banks = cartridge.pieces();
     let words = include_str!("pieces.h");
     let name = |bank: Bank, pc: usize| format!("p{}_{pc:x}", bank.1);
@@ -415,4 +412,54 @@ pub fn sources(program: &[u8], profile: &Profile) -> Vec<String> {
     tables.push(include_str!("tables.h").into());
     files.push(tables.join("\n"));
     files
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The pieces that code gives, played from its beginning in a window's second bank, or in the cartridge's RAM, each instruction so often.
+    fn pieces(window: usize, code: &[u8], played: &[(usize, u32)]) -> BTreeMap<usize, Vec<Line>> {
+        let rom_size = 2 * WINDOW;
+        let (at_first, counted_from) = if window == RAM { (rom_size, 0) } else { (WINDOW, WINDOW) };
+        let mut all = vec![0; rom_size + WINDOW];
+        all[at_first..][..code.len()].copy_from_slice(code);
+        let seen = Interpreted { times: played.iter().map(|&(at, times)| ((window, counted_from + at), times)).collect(), ram: Vec::new() };
+        let mut banks = Cartridge { rom_size, code: all, seen: &seen }.pieces();
+        assert_eq!(banks.len(), 1);
+        assert_eq!(banks[0].0, (window, at_first / WINDOW));
+        banks.remove(0).1
+    }
+
+    const BRANCHED: [u8; 10] = [0xA5, 0x10, 0xD0, 0x03, 0xE8, 0xE8, 0x60, 0xC8, 0xC8, 0x60]; // LDA 10, BNE to 7, INX, INX, RTS, 7: INY, INY, RTS
+
+    #[test]
+    fn a_way_is_translated_once_it_was_taken() {
+        let not_taken = [(0, 9), (2, 9), (4, 9), (5, 9), (6, 9)];
+        let taken = [&not_taken[..], &[(7, 1), (8, 1), (9, 1)]].concat();
+        for (window, first) in [(0, 0x8000), (RAM, 0x6000)] {
+            assert_eq!(pieces(window, &BRANCHED, &not_taken).into_keys().collect::<Vec<_>>(), [first, first + 4]);
+            assert_eq!(pieces(window, &BRANCHED, &taken).into_keys().collect::<Vec<_>>(), [first, first + 4, first + 7]);
+        }
+    }
+
+    #[test]
+    fn a_piece_follows_the_likelier_way() {
+        for (taken, likely_way) in [(4, 0x8004), (6, 0x8007)] {
+            let left = 10 - taken;
+            let pieces = pieces(0, &BRANCHED, &[(0, 10), (2, 10), (4, left), (5, left), (6, left), (7, taken), (8, taken), (9, taken)]);
+            assert_eq!(pieces[&0x8000][2].played(), Some(likely_way), "taken {taken} times of 10");
+        }
+    }
+
+    #[test]
+    fn an_instruction_that_is_jumped_to_begins_a_piece_and_one_only_gone_on_to_does_not() {
+        let straight = [0xE8, 0xE8, 0xC8, 0xC8, 0x60];
+        for (window, first) in [(0, 0x8000), (RAM, 0x6000)] {
+            let begins = |third: u32| pieces(window, &straight, &[(0, 5), (1, 5), (2, third), (3, third), (4, third)]).into_keys().collect::<Vec<_>>();
+            assert_eq!(begins(5), [first]);
+            assert_eq!(begins(6), [first, first + 2]);
+            assert_eq!(begins(4), [first, first + 2]);
+        }
+    }
 }

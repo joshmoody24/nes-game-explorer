@@ -31,6 +31,7 @@ use crate::player::Whereabouts;
 use crate::pool::{Game, Player, Pool};
 use crate::starts;
 use crate::supplies;
+use crate::translate::Growth;
 use crate::world::{Learnt, World};
 
 const CLOCK_FRAMES: u32 = 1_000; // left alone longer, some games kill her: her lives would be a clock's
@@ -328,6 +329,7 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
     let run = Arc::new(RwLock::new(Run { world, diary: Diary::open(path, at_first)?, choice: Mutex::new(Choice::new(limits.threads)), size: file.size, began: Moment::now(at_first), threads: limits.threads, said: Instant::now() }));
     let mut dice = begin_anew(&pool, limits.seed, at_first)?;
     let mut written = at_first;
+    let mut translated = game.pieces.as_ref().map(|file| Growth::of(&game.core, &game.rom, file)).transpose()?;
     loop {
         let round = {
             let run_now = run.read().expect("a thread died");
@@ -341,6 +343,10 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
         }
         learn(&pool, whereabouts, &run, &mut dice)?;
         dream(&pool, whereabouts, &run, &mut dice)?;
+        if let Some(Err(error)) = translated.as_mut().map(|translated| translate_on(&pool, game, translated)) {
+            println!("code that is played by now stays untranslated, the run goes on: {error:#}");
+            translated = None;
+        }
         let frames = run.read().expect("a thread died").world.frames;
         if frames - written >= limits.chunk {
             write(&mut file, &run)?;
@@ -352,6 +358,18 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
     println!("{}", run.read().expect("a thread died").line());
     let run = Arc::into_inner(run).expect("what the threads were given is free once they told").into_inner();
     Ok(run.expect("a thread died").world)
+}
+
+/// Has the threads go on with newly translated code, if there is any: what they play stays the same.
+fn translate_on(pool: &Pool, game: &Game, translated: &mut Growth) -> Result<()> {
+    if let Some(file) = translated.after(pool.each(|player| player.console.interpreted())?)? {
+        let game = Game { pieces: Some(file), ..game.clone() };
+        pool.each(move |player| {
+            player.console = game.console()?;
+            Ok(())
+        })?;
+    }
+    Ok(())
 }
 
 /// New dice for all, by the seed and how far the run is.
@@ -481,6 +499,33 @@ mod tests {
     use crate::dreams::Dream;
     use crate::lend;
     use std::collections::BTreeSet;
+
+    #[test]
+    fn threads_go_on_with_what_was_translated_meanwhile() {
+        let [core, rom] = ["QUICKNES_CORE", "TINY_ROM"].map(|name| std::path::PathBuf::from(std::env::var_os(name).expect("run in the flake's shell")));
+        let folder = tempfile::tempdir_in("/dev/shm").unwrap();
+        let game = Game { core, rom, pieces: None };
+        let first = game.console().unwrap().now().unwrap();
+        let pool = Pool::new(&game, 2, &first).unwrap();
+        let interpreted = || -> u64 {
+            let first = first.clone();
+            let played = pool.each(move |player| {
+                player.console.load(&first)?;
+                player.console.hold(0, 200);
+                player.console.interpreted()
+            });
+            played.unwrap().iter().flat_map(|one| one.times.values()).map(|&times| u64::from(times)).sum()
+        };
+        let at_first = interpreted();
+        let mut translated = Growth::of(&game.core, &game.rom, &folder.path().join("none.so")).unwrap();
+        pool.each(|player| { player.console.hold(0, 200); Ok(()) }).unwrap();
+        let changed = (0..6000).any(|_| {
+            std::thread::sleep(Duration::from_millis(10));
+            translate_on(&pool, &game, &mut translated).unwrap();
+            interpreted() < at_first / 2
+        });
+        assert!(changed);
+    }
 
     #[test]
     fn speed_is_told_by_the_work_since_it_began_whatever_the_clock_says() {

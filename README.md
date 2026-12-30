@@ -27,8 +27,8 @@ living saves can be shown and filmed.
 When a run beats the game it says by which save, and films the whole way from switching on to the last words, into `m.run.mp4` beside it. That takes some 5 GB of
 memory and a tenth to a fifth of the time that the way takes to play; `clip` makes it again.
 
-The first run of a game turns the ROM's own code into machine code, which takes a minute or two on each machine and plays it several times faster. That
-file goes to `~/explorer/translated`, and never into this repo.
+The first run of a game turns the ROM's own code into machine code, which takes a minute or two on each machine and plays it several times faster. What only
+later rooms play joins it by itself while a run plays on. All that goes to `~/explorer/translated`, and never into this repo.
 
 **Dreams.** While a run plays, a share of its frames goes to throwaway copies of its saves whose memory is changed. Only what is learnt from them stays,
 never a save. A copy holds everything any save holds, she plays on, and whatever happens is asked further. A new room opened: how little of all that is enough
