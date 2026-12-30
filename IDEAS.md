@@ -149,3 +149,13 @@ It landed switched off on Dec 24 by a bar written first: with it off nothing cha
 
 - **A coin for each goal** (Dec 27; only if whole games with goals on against off don't settle it): when an end becomes sure, a coin decides whether she goes for it or leaves it alone for a while; compare how long until ANYBODY gets in. It doesn't matter who takes the last step, so the carrying that goal tries do becomes visible; every end is a data point (some 60 in the first 4,000M frames of the night of Dec 26), about 65 entered ends to see a factor of two. Can't see what goals cost free play; ends beside each other help one another, which makes goals look weaker.
 - **"Her line has been through here"** (Dec 27, after tidy-goals): what opens for good isn't always a thing she holds: a door shot open, a wall blown away. One fact of a line, true in any game: has she, or a save she goes back to, been through this way? Then the way costs her what it cost others who had been through; whoever hasn't is priced by newcomers alone, noted by what they came in with. Noting and asking use the same two facts. Takes the place of the parked branch came-from. The night's 1.05M living saves share 229,000 stays in rooms, so it is cheap to keep (reckoned under 20 MB). Josh, the same hour: "a crude way of representing knowledge about world state, which theoretically can toggle". So only a fallback: better is the state itself, read from memory: what differs between those who get through and those who don't, from the same room with the same things in hand, proven by lending just that in a dream. Then an open door is a thing like any other, and closes again when the byte does.
+
+**From the night of Dec 30** (Dec 30, 06:50):
+- **WALK** (go on from where the last try for more ended, unless simply poorer): fills her in Metroid 4 of 4, loses the hungry game. Open: where it starts (it settles in empty rooms), and whether it should stop once she's full.
+- **Hoard, don't compute** (J: "just heal up in every room that offers it?"): what WALK is meant to become.
+- **An errand as the one idea** (J: "that sounds right"): what for, where, and when it's over.
+- **How long to hold a press:** no one length is right; held presses break more barriers, quick ones win more refills. Tie it to what the turn is for.
+- **The escape after the last boss:** the goals fall silent there (0 of 43,376 turns). After the fight.
+- **Ending quiet tries early:** 1.49x on the little game on Dec 24; not asked again since.
+- **A golden few** (most turns for the best savers): missed its own mark; can't say at the last hall.
+- **Dead ends** (whoever wins least per try is left alone): three forms lost the hungry game.

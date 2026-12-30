@@ -15826,7 +15826,7 @@ Whole report: ~/metroid-work/audits/dec30-0050.md. By reading; nothing played.
 - A test now holds each find against its own state; it fails when the reading goes stale.
 
 ## Thinking anew four times as often doesn't help at the last hall (Dec 30, 01:05; tag: marks first; branch short-rounds 09c3421c, not landed; ~/metroid-work/stay-with-winner)
-What counts, dreams and prices are renewed once in 250 frames a place ever stood in: every ~19M frames at start A (63,000 places), every ~60M in a late game (201,000). With 60 for 250, start A, eight dice, 100M frames each: a living saver with 50+ energy broke barrier 2 / 3 / 4 in 3 / 1 / 0 games against 6 / 3 / 1; 39% of the turns went toward goals against 46%; 1.6% more processor time a frame (one pair). Missed its mark; the cause wasn't found, and 6 against 3 can be luck. Not played from a late game, where a round is longest.
+What counts, dreams and prices are renewed once in 250 frames a place ever stood in: every ~19M frames at start A (63,000 places), every ~60M in a late game (201,000). With 60 for 250, start A, eight dice, 100M frames each: a living saver with 50+ energy broke barrier 2 / 3 / 4 in 3 / 1 / 0 games against 6 / 3 / 1 (**Dec 30, 06:50: too high a bar.** Main's 6 / 3 / 1 came mostly from rented machines; the same commit at home: 5 / 1 / 1 of 16.); 39% of the turns went toward goals against 46%; 1.6% more processor time a frame (one pair). Missed its mark; the cause wasn't found, and 6 against 3 can be luck. Not played from a late game, where a round is longest.
 **Stay with a winner** (as many turns for whoever won something rare as the win had cost) is out on paper: in a stored game junk wins held the seat all the time, one of them for longer than the whole game.
 
 ## With full tanks the program as it is kills Mother Brain in 4 of 4 games: what's missing is supplies (Dec 30, 01:33; tag: marks first; side test, savers changed by hand in a copy, all copies deleted; ~/metroid-work/full-tanks)
@@ -15845,7 +15845,7 @@ Start A: 619 strong savers before the last five barriers. Main 2aea523d, unchang
 - **Energy runs out first.** With 160 missiles and 100 energy they stood at the last barrier they broke with some 120 missiles and 10 energy.
 - **Five full ones among 619 got 65 to 100% of the hall's turns:** main does play whoever is full. Whether five are enough: can't say (2 of 4).
 - **Why she comes hungry:** refills lie close by (30 energy once in ~2,000 tries in two rooms, for who has 100+), but only the nearly dead are sent for them, and wins don't build on each other: of 108 refilled savers 29 never got a turn, the middle one 30 tries.
-- **Spreading the refill turns doesn't help:** half to two thirds of the goal turns for more of a supply, the fullest first (branch fullest-first, FARM): spread over 24,000-49,000 savers; strong savers through barrier 2 in 0 of 4 games against main's 3 of 4.
+- **Spreading the refill turns doesn't help:** half to two thirds of the goal turns for more of a supply, the fullest first (branch fullest-first, FARM): spread over 24,000-49,000 savers; strong savers through barrier 2 in 0 of 4 games against main's 3 of 4. **Dec 30, 06:50: can't say, rather than doesn't help:** at home main has 5 of 16, and then 0 of 4 comes by luck 1 time in 4.
 
 ## Code review (Dec 30, 02:38; main b95c80c8, what changed since Dec 29, 13:20)
 Whole report: ~/metroid-work/audits/review-dec30-0115.md. Seven throwaway tests, one game from start A with counters.
@@ -15930,3 +15930,15 @@ A variant of our own little game (`-DHUNGRY=1`): the last boss takes 30 shots, s
 - **IN DOUBT (Dec 30, 06:25): is its refill rate unfair?** We said so at 05:35 from a simulation (0.01 more-shots tries in 1,000 from 8 shots, against 0.2-0.9 in Metroid). Counted since by one reader over main's own tries (early look): missiles in Metroid 0.035 in 1,000, shots here 0.20, though all those wins come from one of three files; energy 0.32 against 2.8. So it may well be fair, and the 0.2-0.9 was mostly energy. What differs: 61% of tries here end with fewer shots, 18% there with fewer missiles. Being checked; the game is unchanged. The refill rules tried in it lost every game (WALK 0 of 10, quick presses 0 of 10, doors and long tries 0 of 14).
 - `tools/hungry` hasn't been run with real games yet.
 - Rerun: `tools/hungry <commit> <seed>...` plays a commit beside main and says who won, and how full she was before him.
+
+## Audit (Dec 30, 06:50)
+Whole report: ~/metroid-work/audits/dec30-0650.md. By reading; nothing played. Read again at 06:50:
+1. **The hungry game stays as it is.** The mark by which its refill rate could have been called unfair could hardly fail, and it read main's savers instead of the walk's. The walk's own turns win 0.105 per 1,000 for Metroid's missiles and 0.014 for shots here (two readers, two forms of the walk). The likelier cause isn't the drop rate: 97-100% of those turns began in an emptied room, and the first form never went to the refill room. Acting: a fault of the walk, not of the game.
+2. **Why old main did so much better on rented machines isn't known** (barrier 2/3/4: 9/5/2 of 12, 9 of them rented; at home 5/1/1 of 16). Acting: no comparison across machines any more; same commit and dice on two machines when they're free.
+3. **100M frames from start A can't judge barriers 3 and 4** (today's main: 0 of 16), and four games can't judge barrier 2. Acting: ideas dropped on that alone are filed as "can't say".
+4. **The walk is shown to fill her, not to fight better:** no control of equal length. Acting: today's main plays on from the four files the walk filled; does she fight once the walk stops?
+5. Acting: branches about to land go first in the queue; a job counts by its run file, not by its exit code; IDEAS.md brought up to date.
+
+## WALK fills her up in Metroid by itself: 4 of 4 games (Dec 30; tag: marks first; branch walk 32d25692, not on main)
+A try for more goes on from where the last one ended, unless she's simply poorer (less of one supply, more of none). From start A, dice 9201-9204: 250+ energy and 60+ missiles alive, first at 7.9M to 17M frames; best 399 / 160. It fills by going on where main starts anew each time.
+**What it doesn't do:** the hungry game, 0 of 10; and it isn't shown to fight better (by 100M a strong saver was through barrier 2 in 1 of the 4, by 150M in 3 of 4; two of the games had ended at 80M; main has no games of that length beside it).
