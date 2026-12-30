@@ -15569,3 +15569,15 @@ The same to the last price: six more ends of those and other files, leg 11 (jobs
 **It isn't what makes the richer dearer on leg 11.** There one spot's saver who holds at least as much is dearer in 348,042 of 8.8M pairs (list learned anew, job 6358), none of them by this: that end asks for two items that are both fought for. The cause there: who runs out of missiles is sent for more and is then priced as holding 16 (17,132 tries), who has two more doesn't run out, isn't offered them, and is priced as she is (77,433).
 
 **Known to be weak.** An item that nobody was ever seen to win is still forgotten: there the way on costs what the last step costs. Items that one event leaves together are paid for once each. The search tries the rest in every order, so it doubles with each missing item: in a made-up world of 300 rooms ten items took 5.9 s for one saver (main 0.36 s); today's stored ends ask for three at most, ends of 10 and 11 were seen on Dec 28. Trying the rest in one order only would be quick, but then who made a step more can look dearer (a random world says so).
+
+## Audit (Dec 29, 18:55)
+
+Since 12:55, by reading. The seven points before: mostly acted on; making room on leg 11 is still untested.
+1. **Seven things landed, each raced against another main; the whole was never tested.** Acted on: final main plays this morning's dice (fresh Metroid 6101-6110, old hall, newest wall) as soon as the energy mend is in.
+2. **Energy falls off the list of what counts in long games** (since learn-first, 195d83d2: 3 of 6 games of 300M frames; before it 0 of 6): a proven supply had to fall in small steps nearly always, and every try counts now. Being mended; tests at the late walls start anew on the mend.
+3. **"Forgetting" (016956d7) landed before its own marks at late starts were met.** On the newest wall's file it moves the last hall's share of goal turns from 37 to 79 of 100 (reckoned). Provisional: it goes out again if it plays clearly worse there.
+4. **Learn-first's harder test looked only at the end, like the one it had missed.** What failed is watched throughout from now on.
+5. **The draw in two steps was slower from strong saves before the first barrier:** second barrier broken by a living save with 50 energy or more 1 of 8, the draw before it 5 of 6 (100M frames). On 195d83d2 6 of 8, on other dice; why isn't known.
+6. **What is nearest to winning had to wait:** a reached goal that stays open, and the missiles (five barriers take some 55, nobody there holds more than 47). Both go first now.
+7. **"The rich may fetch too" touches a question that is Josh's:** held back.
+8. **Lines** (to each file's first tests): 7,700 at 12:18, 7,582 now.
