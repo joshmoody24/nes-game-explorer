@@ -198,6 +198,18 @@ mod tests {
     use crate::console::tests::tiny;
 
     #[test]
+    fn one_sure_question_proves_a_byte_and_it_can_be_lost_again() {
+        let answers = |question: usize, odds: i64| [std::array::from_fn(|k| if k == question { odds } else { DOES_NOT })];
+        let mut evidence = Evidence::default();
+        evidence.add(1, &answers(QUESTIONS - 1, SURE), 0);
+        evidence.add(2, &answers(0, SURE - 1), 0);
+        (0..100).for_each(|_| evidence.add(3, &answers(0, SURE), 0));
+        assert_eq!(evidence.proven(), [1, 3].into());
+        (0..4).for_each(|_| evidence.add(3, &answers(0, -SURE), 0));
+        assert_eq!(evidence.proven(), [1].into());
+    }
+
+    #[test]
     fn no_byte_is_asked_about_while_the_stack_holds_it() {
         let mut console = tiny().1;
         console.hold(0, 300);
