@@ -244,6 +244,17 @@
  	
  	uint8_t sprite_max_scanlines [256 + 16];
  	
+--- x/nes_emu/Nes_Ppu_Impl.h
++++ x/nes_emu/Nes_Ppu_Impl.h
+@@ -121,7 +121,7 @@
+ 	cached_tile_t const& get_sprite_tile( uint8_t const* sprite );
+ 	uint8_t* get_nametable( int addr ) { return nt_banks [addr >> 10 & 3]; };
+ 	
+-private:
++protected:
+ 	
+ 	static int map_palette( int addr );
+ 	int sprite_tile_index( uint8_t const* sprite ) const;
 --- x/nes_emu/Nes_Ppu_Rendering.cpp
 +++ x/nes_emu/Nes_Ppu_Rendering.cpp
 @@ -305,15 +305,14 @@
@@ -275,13 +286,82 @@
  		final = skip - visible;
  	}
  	
-@@ -477,7 +476,8 @@
+@@ -455,6 +454,53 @@
+ 	scanline_pixels = NULL;
+ }
+ 
++inline int turned_round( int bits )
++{
++	bits = (bits & 0x0F) << 4 | bits >> 4;
++	bits = (bits & 0x33) << 2 | (bits >> 2 & 0x33);
++	return (bits & 0x55) << 1 | (bits >> 1 & 0x55);
++}
++
++// What check_sprite_hit finds in the drawn lines, from the two background tiles behind each line of the first sprite alone:
++// nobody sees the picture. Line start is at vram_addr, which goes on with the lines.
++void Nes_Ppu_Rendering::find_sprite_hit( int start, int count )
++{
++	int const height = sprite_height(), left = spr_ram [3];
++	uint8_t const* const sprite = map_chr( sprite_tile_index( spr_ram ) * bytes_per_tile );
++	int const bg_bank = (w2000 << 4) & 0x100;
++	bool const clipped = (w2001 & 0x1e) != 0x1e; // the 8 dots at the left edge
++	int const counted = (0xFF >> (clipped ? max( 8 - left, 0 ) : 0)) & (0xFF00 >> min( 255 - left, 8 )); // the dot at the right edge never hits
++	int row = start - (spr_ram [0] + 1);
++	for ( ; count-- && row < height; row++, run_hblank( 1 ) )
++	{
++		int const tile_row = spr_ram [2] & 0x80 ? height - 1 - row : row;
++		uint8_t const* const planes = sprite + tile_row + (tile_row & 8);
++		int dots = planes [0] | planes [8];
++		if ( spr_ram [2] & 0x40 )
++			dots = turned_round( dots );
++		if ( !(dots &= counted) )
++			continue;
++		
++		int const x = pixel_x + left;
++		int behind = 0;
++		for ( int column = x >> 3; column <= (x >> 3) + 1; column++ )
++		{
++			int const in_row = (vram_addr & 31) + column;
++			uint8_t const* const nametable = get_nametable( vram_addr ^ (in_row & 32) << 5 );
++			int const tile = nametable [(vram_addr & 0x3e0) | (in_row & 31)] + bg_bank;
++			uint8_t const* const planes = map_chr( tile * bytes_per_tile ) + (vram_addr >> 12 & 7);
++			behind = behind << 8 | planes [0] | planes [8];
++		}
++		if ( int const hits = behind >> (8 - (x & 7)) & dots )
++		{
++			sprite_hit_found = (spr_ram [0] + 1 + row) * scanline_len + left + __builtin_clz( hits ) - 24;
++			return;
++		}
++	}
++	if ( row >= height )
++		sprite_hit_found = -1; // signal that no more hit checking will take place
++}
++
+ void Nes_Ppu_Rendering::draw_background( int start, int count )
+ {
+ 	// always capture palette at least once per frame
+@@ -477,8 +523,12 @@
  		
  		if ( visible > 0 )
  		{
 -			run_hblank( skip );
+-			draw_scanlines( start + skip, visible, impl->mini_offscreen, buffer_width, 3 );
 +			if ( skip ) // the blank before this line took the sideways scroll over already
 +				run_hblank( skip );
- 			draw_scanlines( start + skip, visible, impl->mini_offscreen, buffer_width, 3 );
++			if ( exgrafix_exram || mmc24_enabled ) // which tiles are drawn counts there
++				draw_scanlines( start + skip, visible, impl->mini_offscreen, buffer_width, 3 );
++			else
++				find_sprite_hit( start + skip, visible );
  		}
  	}
+ }
+--- x/nes_emu/Nes_Ppu_Rendering.h
++++ x/nes_emu/Nes_Ppu_Rendering.h
+@@ -45,6 +45,7 @@
+ 	void draw_sprites_( int start, int count );
+ 	bool sprite_hit_possible( int scanline ) const;
+ 	void check_sprite_hit( int begin, int end );
++	void find_sprite_hit( int start, int count );
+ };
+ 
+ inline Nes_Ppu_Rendering::Nes_Ppu_Rendering()
