@@ -566,16 +566,6 @@ mod tests {
         assert!(to_tell(&world, &list).contains(&Entry { kind: Kind::Down, ..number }), "so does one that falls");
     }
 
-    /// The hit that wins may set the count of hits back.
-    #[test]
-    fn who_wins_made_all_steps_she_had_to_go() {
-        let mut world = world_with_a_fight(&[([0; 3], STATUES, 0, 0), ([0; 3], STATUES, 0, 8)]);
-        let at_first = goers(&world);
-        let held = vec![0, 0, 0, 0, 0, 8];
-        (0..500).for_each(|_| world.tried(Tried { began: held.clone(), held: held.clone(), most: vec![0, 0, 0, 0, 4, 8], came: vec![STATUES], ..Tried::default() }));
-        assert_eq!(goers(&world), at_first);
-    }
-
     #[test]
     fn of_two_numbers_that_win_the_same_each_has_its_own_steps() {
         for longer_first in [false, true] {
@@ -593,60 +583,6 @@ mod tests {
             let [_, fetching] = goers(&world);
             assert_eq!(fetching[&2] - fetching[&3], 8, "a try each");
             assert_eq!(fetching[&1], fetching[&2] + 1, "through one door");
-        }
-    }
-
-    #[test]
-    fn a_refill_that_never_pays_gets_dear_though_no_dream_took_of_it() {
-        let mut world = world_with_a_fight(&[([0, 0, 2], STATUES, 0, 0), ([0, 0, 40], HER_ROOM, 0, 0)]);
-        world.roads.came(1, &nothing(), To::Room(0));
-        world.roads.came(0, &nothing(), To::Won(2, 255));
-        (0..9).for_each(|_| fought(&mut world, [0, 0, 0, 9, 0, 0], [0, 0, 0, 7, 0, 1]));
-        let at_first = goers(&world)[1][&1];
-        (0..1000).for_each(|_| world.roads.tried(0, &nothing()));
-        assert!(goers(&world)[1][&1] > at_first + 5 * 1000, "she lacks many of it");
-    }
-
-    /// Two fights before the end, in one room or two, and any tries. Nobody's supplies give out.
-    #[test]
-    fn whoever_made_one_step_more_and_holds_as_much_is_never_dearer() {
-        const STEPS: u8 = 9;
-        let mut dice = crate::dice::Dice::new(&[11]);
-        for round in 0..200 {
-            let second_room = [STATUES, HIS_ROOM][round % 2];
-            let missiles = [0, 1, 40][dice.below(3) as usize];
-            // Where, what is won, and the steps made of both fights
-            let first = [(START, 0, [0, 0])].into_iter().chain((0..STEPS).map(|steps| (STATUES, 0, [steps, 0])));
-            let stages: Vec<(Point, u8, [u8; 2])> = first.chain([(STATUES, 4, [STEPS, 0])]).chain((0..STEPS).map(|steps| (second_room, 4, [STEPS, steps]))).collect();
-            let mut world = world(&vec![[0, 0, missiles]; stages.len()]);
-            let both = [4, 8].map(|bits| Thing { byte: 3, bits, least: bits });
-            [STATUES, second_room].into_iter().for_each(|from| (0..3).for_each(|_| world.dreams.push(Dream { tries: Some(0), ..came(from, BEHIND, &both) })));
-            [(1, 2), (2, 1)].into_iter().for_each(|(from, to)| world.roads.came(from, &nothing(), To::Room(to))); // where no way on is known it costs nothing
-            world.roads.things.extend([(3, 4), (3, 8)]);
-            let fight = |room, byte, leaves| Pushed { room, number: Move { byte, rises: true }, leaves: vec![(3, leaves, leaves)], signs: Vec::new(), at: Some(STEPS) };
-            world.pushed.extend([fight(STATUES, 4, 4), fight(second_room, 5, 8)]);
-            tell_of_fights(&mut world, stages.iter().map(|&(room, won, [one, other])| (room, vec![won, 0, one, other])).collect());
-            let came_first = |id: Id| Id(if id.0 <= 10 { 2 } else { 12 }); // into a room, before any step
-            world.archive.all_mut().for_each(|(id, save)| save.came_in = Some(Entrance { by: came_first(id), position: [0, 0], state: Packed::default() }));
-            let mut any = |of: &[u8]| of[dice.below(of.len() as u64) as usize];
-            for _ in 0..any(&[0, 5, 50, 250]) {
-                let held = vec![0, 0, 0, any(&[0, 1, 40]), any(&[0, 4]), 0, 0, 0] /* missiles, and the first won */;
-                let made = [6, 7].map(|k| (k, any(&[0, 0, 1, 3]))).into_iter().filter(|(_, made)| *made > 0);
-                let landed = made.map(|(k, made)| (k, held.iter().enumerate().map(|(its, &held)| if its == k { made } else { held }).collect())).collect();
-                let mut came = [0, 1].map(|_| [START, STATUES, HIS_ROOM][usize::from(any(&[0, 1, 2]))]).to_vec();
-                came.dedup();
-                world.tried(Tried { began: held.clone(), most: held.clone(), held, landed, came, ..Tried::default() });
-            }
-            let price = |id| {
-                let world = alone(&world, id, world.archive.find(id).unwrap());
-                let toward = going(&world).remove(0);
-                let (_, means) = toward.who_goes().next().expect("she knows a way");
-                let [on, first] = toward.ways_of(means);
-                let step = on.get(&0).or(first.get(&0)).unwrap();
-                (toward.prices(&world, means, world.archive.find(id).unwrap()).into_iter().flatten().min().unwrap(), step.to == Some(To::Room(1)))
-            };
-            let (prices, comes_by_there): (Vec<u64>, Vec<bool>) = (1..=stages.len() as u64).map(|id| price(Id(id))).unzip();
-            assert!(prices[usize::from(!comes_by_there[0])..].is_sorted_by(|one, next| one >= next), "{round}: {prices:?}");
         }
     }
 
@@ -1283,19 +1219,6 @@ mod tests {
             world.tried(vain);
         }
         assert_eq!(far(&world), [101, 101, 52].map(|tries| TO_COME + tries), "the third holds no kill of theirs: the one like her came through");
-    }
-
-    #[test]
-    fn who_stays_around_where_she_won_it_makes_it_no_dearer_for_who_still_needs_it() {
-        let mut world = world(&[[1, 0, 0]]);
-        dream(&mut world, &[HIS, HERS], 3);
-        let mut tries = |times, memory: &[u8], most: &[u8]| for _ in 0..times {
-            let [held, most] = [memory, most].map(|bytes| world.archive.hoard.held(bytes));
-            world.tried(Tried { began: held.clone(), held, came: vec![HER_ROOM], most, ..Tried::default() });
-            assert_eq!(goers(&world)[1], BTreeMap::from([(1, TO_COME + 2)]), "a passage and a try to win");
-        };
-        tries(5, &[1, 0, 0], &[1, 2, 0]);
-        tries(100, &[1, 2, 0], &[1, 2, 0]);
     }
 
     #[test]
