@@ -102,22 +102,6 @@ enum Does {
         #[arg(long, default_value_t = 1.25)]
         within: f64,
     },
-    /// Turns a game's code into machine code, which plays several times faster, and names the file. Play does it by itself, from its starts.
-    Translate {
-        #[command(flatten)]
-        known: Known,
-        /// Later moments of the game (a file of starts), so that code only they play is translated too
-        #[arg(long)]
-        later: Option<PathBuf>,
-    },
-    /// Which bytes say where the player is, found as a new run finds them.
-    Player {
-        #[command(flatten)]
-        known: Known,
-        /// Later moments of the game (a file of starts), as a run from that file looks too
-        #[arg(long)]
-        later: Option<PathBuf>,
-    },
 }
 
 /// All that a run is told: a game and the program that plays it.
@@ -155,10 +139,6 @@ impl Known {
     fn made(&self, moments: &[Vec<u8>]) -> Result<pool::Game> {
         Ok(pool::Game { core: self.core.clone(), rom: self.rom.clone(), pieces: Some(translate::made(&self.core, &self.rom, moments)?) })
     }
-}
-
-fn find_player(made: &pool::Game, moments: &[Vec<u8>]) -> Result<player::Player> {
-    player::find(&mut made.console()?, moments, &mut Dice::new(&[0]))
 }
 
 /// What a run keeps from its beginning on: refused for a run that is there already, unless it was begun with the same.
@@ -207,7 +187,8 @@ fn main() -> Result<()> {
             let moments = known.moments(from.as_deref())?;
             let made = known.made(&moments)?;
             if !run.exists() {
-                let begun = run::begin(&run, &game::settings(find_player(&made, &moments)?, goals, saves.unwrap_or(SAVES)).to_string(), &made, from.as_deref())?;
+                let player = player::find(&mut made.console()?, &moments, &mut Dice::new(&[0]))?;
+                let begun = run::begin(&run, &game::settings(player, goals, saves.unwrap_or(SAVES)).to_string(), &made, from.as_deref())?;
                 if from.is_some() {
                     println!("{begun} saves to begin from; those that another at their place makes unnecessary don't stay, by what their file says is worth holding");
                 }
@@ -259,15 +240,6 @@ fn main() -> Result<()> {
         Does::Verdict { within } => {
             let range = verdict::range(&verdict::differences(&std::io::read_to_string(std::io::stdin())?)?, verdict::MISSES);
             println!("{}: {range}", verdict::answer(&range, within));
-        }
-        Does::Translate { known, later } => {
-            let made = known.made(&known.moments(later.as_deref())?)?;
-            println!("{}", made.pieces.expect("made just now").display());
-        }
-        Does::Player { known, later } => {
-            let moments = known.moments(later.as_deref())?;
-            let found = find_player(&known.made(&moments)?, &moments)?;
-            println!("bytes {:?}, on the background (not the screen): {:?}", found.bytes, found.scrolled);
         }
     }
     Ok(())

@@ -145,6 +145,7 @@ Each moved code without changing how a run plays or what it keeps. Josh needn't 
 
 - **Dec 29, taken out: `explorer compare` and `tools/compare`,** which raced two versions of the program against each other (353 lines of program; the last commit with them is 44065b90). It made three comparisons ever, the
   last on Dec 27; every race since asked something it couldn't. `explorer verdict` stays: it says from pairs of numbers which side is better and when that is sure.
+- **Dec 29, taken out: the commands `explorer translate` and `explorer player`.** `play` does both by itself when a game is new: turn its code into machine code, and find the bytes that say where she is.
 - **Dec 28, taken out: learned button habits** (8a3eb330; the last commit with them is 5174cdff). A line of saves no longer passes on which buttons it liked. Half of all tries hold one button to the end, the others press at even odds. With them went the option `--odd-tries`, its line in IDEAS.md and its open check.
   - *What it cost in 48 games:* from the middle of a game nothing to be seen (1.06, 90% range 0.97 to 1.15). From power-on the middle time to 25 rooms was 72M frames against 48M with them, but 1 of 12 games stuck against 2 of 12.
   - *Not known:* harm over more than 200M frames; how it is with goals, for 11 of the 24 middle games had no goal tries. FINDINGS "Three deletions in 48 games".
