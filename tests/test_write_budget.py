@@ -3,8 +3,10 @@ exploring writes per frame may only go down. So is space: what we leave on a mac
 (write_budget.py)."""
 import json
 import os
+import runpy
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -106,6 +108,13 @@ def test_a_job_the_day_has_no_room_for_is_refused_naming_the_biggest_writers(dis
     assert ended.returncode == write_budget.REFUSED and not (disk / "started").exists()
     assert "not started" in ended.stderr and "greedy job" in ended.stderr and "yesterday's" not in ended.stderr
     assert capped(f"touch {disk / 'started'}", WRITE_GB="0.05").returncode == 0
+
+
+@pytest.mark.parametrize("machine, spared, job_gb", [("cloud", False, 20), ("unit", True, 0.2), ("one nobody listed", True, 0.2)])
+def test_only_a_rented_machines_disk_is_not_spared(monkeypatch, machine, spared, job_gb):
+    monkeypatch.setattr(socket, "gethostname", lambda: machine)
+    limits = runpy.run_path(write_budget.__file__, run_name="limits")
+    assert (limits["DISK_IS_SPARED"], limits["JOB_GB"]) == (spared, job_gb)
 
 
 def test_one_day_can_have_a_limit_of_its_own_and_the_next_has_the_usual(ledger):
