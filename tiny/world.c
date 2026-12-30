@@ -1,8 +1,36 @@
 /* A tiny game to play from power-on to its ending. README.md says what for, rooms.h what is where. */
 #include <string.h>
-#include "rooms.h"
 
 /* What can be left out or made smaller, to find out which piece a player trips over: -D<name>=<value>. */
+#ifndef HUNGRY
+#define HUNGRY 0 /* 1: she must fill up before the last fight: the last boss takes more shots than she can bring, and only the walkers' room beside his hall has more. The way out is behind him */
+#endif
+#if HUNGRY
+#ifndef LAST_BOSS_HEALTH
+#define LAST_BOSS_HEALTH 30
+#endif
+#ifndef MOST_AMMO
+#define MOST_AMMO 60
+#endif
+#ifndef MOST_ENERGY
+#define MOST_ENERGY 40
+#endif
+#ifndef FIRST_ENERGY
+#define FIRST_ENERGY 10
+#endif
+#ifndef BOXES_COME_BACK
+#define BOXES_COME_BACK 0
+#endif
+#ifndef WALKERS
+#define WALKERS 3
+#endif
+#ifndef DOOR_SHOTS
+#define DOOR_SHOTS 0
+#endif
+#ifndef REGROW
+#define REGROW 0
+#endif
+#endif
 #ifndef DOOR_SHOTS
 #define DOOR_SHOTS 5 /* the door in the spikes' room; 0: it stands open */
 #endif
@@ -14,6 +42,9 @@
 #endif
 #ifndef BOSS_HEALTH
 #define BOSS_HEALTH 5 /* shots the first boss takes; the second takes one more */
+#endif
+#ifndef LAST_BOSS_HEALTH
+#define LAST_BOSS_HEALTH (BOSS_HEALTH + 1)
 #endif
 #ifndef HAZARD
 #define HAZARD 1 /* the spikes and what walks among them */
@@ -36,8 +67,20 @@
 #ifndef MOST_AMMO
 #define MOST_AMMO 12
 #endif
+#ifndef FIRST_ENERGY
+#define FIRST_ENERGY MOST_ENERGY /* that she begins with */
+#endif
 #ifndef BOX_AMMO
 #define BOX_AMMO 5 /* shots a box holds */
+#endif
+#ifndef BOXES_COME_BACK
+#define BOXES_COME_BACK 1 /* 0: a box is there once */
+#endif
+#ifndef WALKERS
+#define WALKERS 0 /* in the room to rest: they come for her, and a stab (A) ends one. Its boxes are hidden, and now and then, when the last walker is gone, one of them shows. All as before when she comes back */
+#endif
+#ifndef SHOWS_ONE_IN
+#define SHOWS_ONE_IN 2 /* a power of 2 */
 #endif
 #ifndef FANFARE
 #define FANFARE 150 /* frames the game stands still for the boots and for a dead boss */
@@ -52,9 +95,17 @@
 #define ENDING_FRAMES 3600 /* the ending's scene, before its last picture */
 #endif
 
+#include "rooms.h"
+
 enum { A = 0x80, B = 0x40, SELECT = 0x20, START = 0x10, UP = 0x08, DOWN = 0x04, LEFT = 0x02, RIGHT = 0x01 };
 enum { FAR_RIGHT = 248, FAR_DOWN = 232, SPEED = 2, SHOT_SPEED = 6 };
-enum { FIRST_ROOM = 4, SPIKES = 5, FIRST_BOSS = 1, SECOND_BOSS = 11 };
+enum { HEART = (MOST_ENERGY + 11) / 12, SHOTS = (MOST_AMMO + 11) / 12 }; /* what one of the pictures at the sides stands for */
+enum { FIRST_ROOM = 4, SPIKES = 5, FIRST_BOSS = 1 };
+#if HUNGRY
+enum { REST = 11, SECOND_BOSS = 9, LAST_DOOR_ROOM = 9, LAST_DOOR = 0x60, MUST_DIE = (BOSSES > 1) << 1 };
+#else
+enum { REST = 9, SECOND_BOSS = 11, LAST_DOOR_ROOM = 8, LAST_DOOR = 0xA1, MUST_DIE = (1 << BOSSES) - 1 };
+#endif
 
 static unsigned char pad, pad_before;
 static unsigned char room, x, y, facing;
@@ -68,6 +119,13 @@ static unsigned char clock_low, clock_high;
 static volatile unsigned char home; /* the ending has begun: for whoever checks a win */
 #if DOORS > 1
 static unsigned char open_before, hits_before; /* of the door before the door */
+#endif
+#if !BOXES_COME_BACK
+static unsigned char taken[12]; /* by room, a bit for each of its boxes */
+#endif
+#if WALKERS
+static unsigned char walks[WALKERS], walker_x[WALKERS], walker_y[WALKERS];
+static unsigned int luck;
 #endif
 
 static void wait_frame(void);
@@ -100,8 +158,12 @@ static void draw_sprites(void) {
         sprite(4, foe_x, foe_y + 8, 'k', 3);
         sprite(5, foe_x + 8, foe_y + 8, 'k', 3);
     }
-    for (k = 0; k < energy; ++k) sprite(8 + k, 20, 20 + (k << 3), 'h', 3);
-    for (k = 0; k < ammo; ++k) sprite(24 + k, 228, 20 + (k << 3), 'a', 1);
+    for (k = 0; k < energy; k += HEART) sprite(8 + k / HEART, 20, 20 + (k / HEART << 3), 'h', 3);
+    for (k = 0; k < ammo; k += SHOTS) sprite(24 + k / SHOTS, 228, 20 + (k / SHOTS << 3), 'a', 1);
+#if WALKERS
+    for (k = 0; k < WALKERS; ++k)
+        if (walks[k]) sprite(40 + k, walker_x[k], walker_y[k], 'k', 3);
+#endif
 }
 
 static void set_cell(unsigned char at, unsigned char what) {
@@ -115,6 +177,23 @@ static void set_all(unsigned char from, unsigned char to) {
         if (cells[k] == from) set_cell(k, to);
 }
 
+#if WALKERS || !BOXES_COME_BACK
+static unsigned char is_box(unsigned char what) {
+    return what == 'a' || what == 'h';
+}
+#endif
+
+#if !BOXES_COME_BACK
+/* Which bit of taken[room] is the box at this cell. */
+static unsigned char bit_of(unsigned char at) {
+    static unsigned char k, bit;
+    bit = 1;
+    for (k = 0; k < at; ++k)
+        if (is_box(ROOMS[room][k])) bit <<= 1;
+    return bit;
+}
+#endif
+
 /* The room as it is when somebody comes in: only what is done for good stays done. */
 static void fill_cells(void) {
     static unsigned char k, what;
@@ -124,6 +203,20 @@ static void fill_cells(void) {
         if ((what == 'd' && (open || !DOOR_SHOTS)) || (what == 't' && boots) || (what == '^' && !HAZARD) || (what == '~' && !WATER)
             || (what == 'v' && !LEDGE) || (what == 'b' && !REGROW)) cells[k] = '.';
     }
+#if !BOXES_COME_BACK
+    for (k = 0; k < 240; ++k)
+        if (is_box(cells[k]) && (taken[room] & bit_of(k))) cells[k] = '.';
+#endif
+#if WALKERS
+    for (k = 0; k < WALKERS; ++k) {
+        walks[k] = room == REST;
+        walker_x[k] = k & 1 ? 40 : 200;
+        walker_y[k] = 40 + k * 60;
+    }
+    if (room == REST)
+        for (k = 0; k < 240; ++k)
+            if (is_box(cells[k])) cells[k] = '.';
+#endif
     hits = regrow = shot_way = 0;
 #if DOORS > 1
     hits_before = 0;
@@ -131,8 +224,8 @@ static void fill_cells(void) {
 #endif
     foe = 0;
     if (room == SPIKES && HAZARD) foe = 1;
-    if (room == FIRST_BOSS && BOSSES > 0 && !(dead & 1)) foe = BOSS_HEALTH;
-    if (room == SECOND_BOSS && BOSSES > 1 && !(dead & 2)) foe = BOSS_HEALTH + 1;
+    if (room == FIRST_BOSS && BOSSES > 0 && !HUNGRY && !(dead & 1)) foe = BOSS_HEALTH;
+    if (room == SECOND_BOSS && BOSSES > 1 && !(dead & 2)) foe = LAST_BOSS_HEALTH;
     foe_x = 120;
     foe_y = room == SECOND_BOSS ? 160 : 64;
 }
@@ -203,6 +296,9 @@ static void hurt(void) {
 static void touch(void) {
     static unsigned char at;
     at = cell_at(x + 4, y + 4);
+#if !BOXES_COME_BACK
+    if (is_box(cells[at])) taken[room] |= bit_of(at);
+#endif
     switch (cells[at]) {
     case '^': hurt(); break;
     case 'a': set_cell(at, '.'); ammo = ammo + BOX_AMMO > MOST_AMMO ? MOST_AMMO : ammo + BOX_AMMO; break;
@@ -262,6 +358,44 @@ static void move_foe(void) {
     if ((unsigned char)(x + 7 - foe_x) < 23 && (unsigned char)(y + 7 - foe_y) < 23) hurt();
 }
 
+#if WALKERS
+static void show_a_box(void) {
+    static unsigned char k, which;
+    which = luck >> 14; /* the room has four */
+    for (k = 0; k < 240; ++k)
+        if (is_box(ROOMS[REST][k]) && !which--) set_cell(k, ROOMS[REST][k]);
+}
+
+/* Right before her, as far as a stab goes. */
+static unsigned char in_reach(unsigned char it_x, unsigned char it_y) {
+    static unsigned char aside, ahead;
+    aside = facing & (LEFT | RIGHT) ? it_y - y : it_x - x;
+    ahead = facing == RIGHT ? it_x - x : facing == LEFT ? x - it_x : facing == DOWN ? it_y - y : y - it_y;
+    return (unsigned char)(aside + 7) < 15 && ahead < 24;
+}
+
+static void move_walkers(void) {
+    static unsigned char k, stabs, others;
+    luck = luck * 5 + pad + 1;
+    stabs = pad & ~pad_before & A;
+    others = 0;
+    for (k = 0; k < WALKERS; ++k) others += walks[k];
+    for (k = 0; k < WALKERS; ++k) {
+        if (!walks[k]) continue;
+        if (stabs && in_reach(walker_x[k], walker_y[k])) {
+            walks[k] = 0;
+            if (!--others && !((luck >> 8) & (SHOWS_ONE_IN - 1))) show_a_box();
+            continue;
+        }
+        if (clock_low & 1) {
+            if (walker_x[k] < x) ++walker_x[k]; else if (walker_x[k] > x) --walker_x[k];
+            if (walker_y[k] < y) ++walker_y[k]; else if (walker_y[k] > y) --walker_y[k];
+        }
+        if ((unsigned char)(x + 7 - walker_x[k]) < 15 && (unsigned char)(y + 7 - walker_y[k]) < 15) hurt();
+    }
+}
+#endif
+
 static void show_words(const char *words, unsigned char letters) {
     blank();
     hide_sprites();
@@ -277,7 +411,7 @@ static void wait_for_start(void) {
 }
 
 static void begin(void) {
-    energy = MOST_ENERGY;
+    energy = FIRST_ENERGY;
     ammo = 3;
     unhurt = shot_way = 0;
     facing = RIGHT;
@@ -315,9 +449,12 @@ void main(void) {
         walk();
         shoot();
         move_foe();
+#if WALKERS
+        move_walkers();
+#endif
         grow_back();
         touch();
-        if (room == 8 && cells[0xA1] == 'l' && dead == (1 << BOSSES) - 1) {
+        if (room == LAST_DOOR_ROOM && cells[LAST_DOOR] == 'l' && dead == MUST_DIE) {
             draw_sprites();
             wait_frames(60); /* seen shut first */
             set_all('l', '.');

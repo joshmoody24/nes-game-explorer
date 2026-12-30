@@ -4,7 +4,6 @@ result
 core/target/
 *.nes
 *.state
-*.starts
 *.run
 *.run.diary*
 *.next
