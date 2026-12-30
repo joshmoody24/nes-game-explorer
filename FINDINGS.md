@@ -15913,3 +15913,18 @@ DOUBLINGS: each length of holding (1, 2, 4 .. steps, the whole try) in as many t
 - After such a wait nothing more of the try is kept. **Steps played after it:** 1.5% (fresh Metroid, 20M frames), 1.2% (start A), 0 in three little games. None of the 2,715 tries ended at the game's end.
 - **They aren't for nothing:** the few that play again when they end tell which bytes a game over resets. Without them junk was named an item in 7 of 11 seeds, with them in 0 of 10 (Dec 26, "The map went wrong by the known pictures alone").
 - **Ending as soon as the game listens again costs more than it saves:** asking takes 32 frames each time, and there are some 40 steps (160 frames) left. So it stays as it is.
+
+## The hungry game: a test for filling up before a fight. Main loses it 15 of 15; two faults it showed (Dec 30, 04:08; tag: marks first, first look; branch hungry-game, `tiny/README.md`)
+A variant of our own little game (`-DHUNGRY=1`): the last boss takes 30 shots, she can bring 13, and only the room beside his hall gives more, one box now and then. All else is easy. Main plays 150M frames; then all its savers are filled by hand in a copy, which plays 40M more.
+
+| | games won | frames until then |
+|---|---|---|
+| main (seeds 51-60; 51 53 54 56 59 once more) | 0 of 15 | |
+| its savers with 60 shots and 40 energy (seeds 51-60) | 10 of 10 | 1.2 to 6.7M more |
+| its savers with 60 shots, energy as it came (51 53 54 56 59) | 5 of 5 | 6.1 to 18.7M more |
+
+- **Main stood before him with 4 to 10 shots at most** and 10 to 15 energy; his least health was 21 to 26 of 30. The room behind him was known as a goal in 10 of 10.
+- **Shots alone are enough,** energy needn't be fetched. By random buttons (48,000 tries of 50 steps) that room gives shots to at most 0.2 of 1,000 and takes energy from some 600.
+- **Fault 1: savers filed one room too low.** While the screen scrolls down into a room she stands at its very top, where her picture is drawn at the bottom: for that moment she counts as a screen lower. A room nobody was in then counts as stood in and is never a goal (8 savers of 4,303 in one game; seen here, the cause reckoned, not traced). The game's rooms were laid out around it, so it judges filling up and not this.
+- **Fault 2: the room's number passes for a supply.** In 8 of 10 games the byte that says which room she is in was "proven" worth holding: savers whose byte is made lower or higher see fewer places. What isn't lent is set to 0 or 1, so for that byte it always looks needed; in 3 of 10 games the room behind the boss "takes" the room's number instead of his death.
+- Rerun: `tools/hungry <commit> <seed>...` plays a commit beside main and says who won, and how full she was before him.
