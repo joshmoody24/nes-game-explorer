@@ -313,18 +313,26 @@ impl Console {
         if index < own.len() { own.start + index } else { cartridges.start + index - own.len() }
     }
 
-    /// The picture chip's scroll, x 0-511 and y 0-479, from its registers (nes.Layout.scroll).
+    /// The picture's scroll, x 0-511 and y 0-479.
     pub fn scroll(&self, state: &[u8]) -> [i64; 2] {
-        let chip = &state[self.layout.picture_chip.clone()];
-        let t = i64::from(u16::from_le_bytes([chip[8], chip[9]]));
-        let x = (t & 31) * 8 + i64::from(chip[10] & 7) + 256 * (t >> 10 & 1);
+        let (chip, drawn) = self.picture_chip(state);
+        let [low, high, fine] = if drawn[1] != 0 { drawn } else { [chip[8], chip[9], chip[10]] };
+        let t = i64::from(u16::from_le_bytes([low, high]));
+        let x = (t & 31) * 8 + i64::from(fine & 7) + 256 * (t >> 10 & 1);
         let y = (t >> 5 & 31) * 8 + (t >> 12 & 7) + 240 * (t >> 11 & 1);
         [x, y.min(479)]
     }
 
-    /// Whether the picture chip shows anything. While it doesn't, a game writes the next picture, and the scroll's registers hold where to.
+    /// Whether any line of the last frame showed a picture. While none does, a game writes the next picture, and the scroll's registers hold where to.
     pub fn shows(&self, state: &[u8]) -> bool {
-        state[self.layout.picture_chip.clone()][1] & 0x18 != 0
+        let (chip, drawn) = self.picture_chip(state);
+        chip[1] & 0x18 != 0 || drawn[1] != 0
+    }
+
+    /// The picture chip, and what it says of the last line it drew if the picture went off before the frame's end (`drawn` in shim/quicknes.patch).
+    fn picture_chip<'a>(&self, state: &'a [u8]) -> (&'a [u8], [u8; 3]) {
+        let chip = &state[self.layout.picture_chip.clone()];
+        (chip, *chip.last_chunk().expect("the chip has its registers"))
     }
 
     /// The bytes of memory that the processor's stack holds: where the code goes back to. Another value there and it runs wild.
@@ -461,6 +469,32 @@ pub(crate) mod tests {
         console.load(&state).unwrap();
         console.hold(0, 4);
         console.memory(&console.now().unwrap())[0][0xF0] != 0
+    }
+
+    #[test]
+    fn a_picture_switched_off_for_its_last_lines_is_shown_and_scrolled_as_its_last_line_was() {
+        const HUNDRED_LINES: u8 = 9; // times 1280 cycles of the processor; the first line comes after 2273
+        let mut console = tiny().1;
+        console.hold(0, 300);
+        let mut state = console.now().unwrap();
+        let cases = [(0x18, 2 * HUNDRED_LINES, true), (0x08, HUNDRED_LINES, true), (0x10, HUNDRED_LINES, true), (0x18, 1, false), (0x06, HUNDRED_LINES, false)];
+        let shown = cases.map(|(switched_on, times, _)| {
+            #[rustfmt::skip]
+            let program = [
+                0xA9, 0x03, 0x8D, 0x00, 0x20, 0xA9, 77, 0x8D, 0x05, 0x20, 0xA9, 34, 0x8D, 0x05, 0x20, // scroll, from the last table
+                0xA9, switched_on, 0x8D, 0x01, 0x20,
+                0xA0, times, 0xA2, 0x00, 0xCA, 0xD0, 0xFD, 0x88, 0xD0, 0xFA, // wait
+                0xA9, 0x00, 0x8D, 0x01, 0x20,
+                0xA9, 0x2A, 0x8D, 0x06, 0x20, 0x8D, 0x06, 0x20, // where to write the next picture
+                0x4C, 0x2B, 0x03,
+            ];
+            block(&mut state, "PPUR")[..12].fill(0); // no interrupt, no picture
+            block(&mut state, "CPUR")[..2].copy_from_slice(&[0x00, 0x03]);
+            block(&mut state, "LRAM")[0x300..][..program.len()].copy_from_slice(&program);
+            console.load(&state).unwrap();
+            [(); 2].map(|()| { console.hold(0, 1); let end = console.now().unwrap(); console.shows(&end).then(|| console.scroll(&end)) })
+        });
+        assert_eq!(shown, cases.map(|(.., shown)| [shown.then_some([256 + 77, 240 + 34]), None]), "in that frame and in the next");
     }
 
     #[test]

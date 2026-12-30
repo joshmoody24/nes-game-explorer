@@ -180,6 +180,17 @@
  	nes_time_t clock_limit;
  	nes_time_t clock_count;
  	nes_time_t irq_time_;
+--- x/nes_emu/nes_data.h
++++ x/nes_emu/nes_data.h
+@@ -124,7 +124,7 @@
+ 	uint16_t decay_low;
+ 	uint16_t decay_high;
+ 	uint8_t open_bus;
+-	uint8_t unused2[3];
++	uint8_t drawn [3];             // when a frame showed a picture but not to its end: its last line's vram_temp | 0x8000 and pixel_x; else 0
+ 	
+ 	enum { tag = FOUR_CHAR('PPUR') };
+ 	void swap();
 --- x/nes_emu/Nes_Oscs.cpp
 +++ x/nes_emu/Nes_Oscs.cpp
 @@ -195,7 +195,7 @@
@@ -262,16 +273,36 @@
  	attr_table = attr_table - nametable + nametable2;
  	nametable = nametable2;
  	if ( !count )
+--- x/nes_emu/Nes_Ppu.cpp
++++ x/nes_emu/Nes_Ppu.cpp
+@@ -598,6 +598,7 @@
+ 	decay_high += cpu_timestamp;
+ 	
+ 	base::begin_frame();
++	memset( drawn, 0, sizeof drawn );
+ 	
+ 	return cpu_timestamp;
+ }
+@@ -608,6 +609,9 @@
+ 	render_until( end_time );
+ 	query_until( end_time );
+ 	run_end_frame( end_time );
++	
++	if ( w2001 & 0x18 )
++		memset( drawn, 0, sizeof drawn );
+ 
+ 	update_open_bus( end_time );
+ 	decay_low -= end_time;
 --- x/nes_emu/Nes_Ppu_Impl.cpp
 +++ x/nes_emu/Nes_Ppu_Impl.cpp
-@@ -149,6 +149,7 @@
- void Nes_Ppu_Impl::save_state( Nes_State_* out ) const
- {
- 	*out->ppu = *this;
-+	memset( out->ppu->unused2, 0, sizeof out->ppu->unused2 ); // never set: the same play saved different bytes in each process
- 	out->ppu_valid = true;
- 	
- 	memcpy( out->spr_ram, spr_ram, out->spr_ram_size );
+@@ -33,6 +33,7 @@
+ 	max_palette_size = 0;
+ 	tile_cache_mem = NULL;
+ 	ppu_state_t::unused = 0;
++	memset( drawn, 0, sizeof drawn );
+ 
+ 	mmc24_enabled = false;
+ 	mmc24_latched[0] = 0;
 @@ -411,6 +412,8 @@
  long Nes_Ppu_Impl::recalc_sprite_max( int scanline )
  {
@@ -332,7 +363,7 @@
  		final = skip - visible;
  	}
  	
-@@ -455,6 +454,53 @@
+@@ -455,8 +454,62 @@
  	scanline_pixels = NULL;
  }
  
@@ -385,8 +416,17 @@
 +
  void Nes_Ppu_Rendering::draw_background( int start, int count )
  {
++	if ( w2001 & 0x18 )
++	{
++		drawn [0] = vram_temp & 0xff;
++		drawn [1] = vram_temp >> 8 | 0x80;
++		drawn [2] = pixel_x;
++	}
++	
  	// always capture palette at least once per frame
-@@ -477,8 +523,12 @@
+ 	if ( (start + count >= 240 && !palette_size) || (w2001 & palette_changed) )
+ 	{
+@@ -477,8 +530,12 @@
  		
  		if ( visible > 0 )
  		{
