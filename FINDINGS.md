@@ -15630,3 +15630,19 @@ How wide luck is: of two games of main on other dice one has 0.46 to 2.2 times t
 Not checked: games of 300M frames from switching on. The late start (three dice, "both out") went the same way with and without: second barrier broken after 39, 30 and 14M frames with both, 40, 26 and 15M without.
 If it is ever tried again: the ages also keep the weights from all rounding to 1 where many saves look alike. Without them the weights must be multiplied by something (the number of saves was used here).
 Counted: rooms by the program's own minute lines, the barrier by the game's own bytes; the marks were written before; metroid-work/no-young-ground (MARKS.md, s/tables.sh, s/tail.py).
+
+## An amount that dreams took divides teams by its level alone (Dec 29)
+
+Savers who hold less of an amount than every dream took were a team of their own beside others of the same level, with the same ways and prices; so such a level got two teams' turns. **They are one team now:** `Means.lacks` holds items only, 10 lines of program fewer. No price changes. Reckoned in 6,000 made-up small worlds: the same goers in 5,994, in 6 one or more go besides who before stayed behind a richer team of the same level.
+
+| on that afternoon's main (3bb7846d) | rooms with them / without them; under 1 = better without |
+|---|---|
+| Metroid, 40M frames, 20 pairs | 0.97 (90% range 0.88 to 1.00) |
+| Super Mario Bros., 30M frames, 12 pairs | 1.00 (0.85 to 1.15) |
+| late start (leg 11), 3 games each, frames until the second barrier is broken: middle without / middle with | 1.20: 34, 36 and 71M / 39, 30 and 14M |
+
+The middle of the three is 1.00; it was to go in at 1.15 overall and at most 1.3 in any game. The third barrier was broken in one game of three either way.
+In fresh games this short goals get nearly no tries, so they only show that nothing broke; the late start is the one that could show something, and three games say little: with luck like this (14 to 39M on main alone) a loss of a fifth can't be told from none.
+Not checked: many games in which goals have most of the turns, and the whole on main since "Learn from every try", but for the suite and the little game.
+The little game (seeds 7351-7362, on main 3a92e581): 12 of 12 with and without.
+Counted: rooms by the program's own minute lines, barriers by the game's own bytes; metroid-work/no-young-ground (MARKS.md, s/tables.sh, s/tail.py).
