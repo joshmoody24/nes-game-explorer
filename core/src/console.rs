@@ -1,7 +1,8 @@
 //! The game console: a libretro core (QuickNES) with one game in it. Hides the C interface, the translated code and where a saved state keeps
 //! the memory. A core keeps its state in globals, so each Console loads a copy of the core of its own, and a process can hold many.
 use std::cell::{Cell, RefCell};
-use std::ffi::{c_char, c_int, c_uint, c_void, CStr, CString};
+use std::collections::BTreeMap;
+use std::ffi::{c_char, c_int, c_uint, c_void, CString};
 use std::fs::File;
 use std::io::Write;
 use std::marker::PhantomData;
@@ -11,6 +12,7 @@ use std::path::Path;
 
 use anyhow::{ensure, Context, Result};
 use libloading::Library;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 /// Not a real button: the action buttons are pressed for only the first half of the frames.
@@ -125,6 +127,37 @@ fn sealed(path: &Path) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
+/// The windows of code: at 8000, A000, C000, E000, and the cartridge's RAM at 6000, where some games copy code.
+const WINDOWS: usize = 5;
+pub const RAM: usize = 4;
+/// pieces.patch's
+type Counts = [[u32; 1 << 20]; WINDOWS];
+
+/// What the interpreter played itself, for want of translated code.
+#[derive(Clone, Default, Serialize, Deserialize)]
+pub struct Interpreted {
+    /// How often each instruction, by window and place in the program or the cartridge's RAM
+    pub times: BTreeMap<(usize, usize), u32>,
+    /// What that RAM held when code in it was first seen played
+    pub ram: Vec<u8>,
+}
+
+impl Interpreted {
+    pub fn add(&mut self, other: Interpreted) {
+        if self.ram.is_empty() {
+            self.ram = other.ram;
+        }
+        for (at, times) in other.times {
+            let sum = self.times.entry(at).or_default();
+            *sum = sum.saturating_add(times);
+        }
+    }
+
+    pub fn instructions(&self) -> f64 {
+        self.times.values().map(|&times| f64::from(times)).sum()
+    }
+}
+
 /// Where things lie in a saved state.
 #[derive(Default)]
 struct Layout {
@@ -161,6 +194,8 @@ pub struct Console {
     unserialize: RetroUnserialize,
     state_size: usize,
     layout: Layout,
+    counts: *mut Counts,
+    program_size: usize,
     _core: Copy, // above _pieces: the core goes first
     _pieces: Option<Copy>,
     _one_thread: PhantomData<*const ()>, // see PRESSED
@@ -196,6 +231,8 @@ impl Console {
                 unserialize: *library.get(c"retro_unserialize")?,
                 state_size: library.get::<unsafe extern "C" fn() -> usize>(c"retro_serialize_size")?(),
                 layout: Layout::default(),
+                counts: library.get::<*mut Counts>(c"retro_interpreted")?.try_as_raw_ptr().context("no counts")?.cast(),
+                program_size: usize::from(data[4]) * 0x4000,
                 _core: copy,
                 _pieces: pieces,
                 _one_thread: PhantomData,
@@ -207,13 +244,17 @@ impl Console {
         }
     }
 
-    /// What the file of translated code keeps under a name.
-    ///
-    /// # Safety
-    /// It must be a T there.
-    pub unsafe fn of_pieces<T>(&self, name: &CStr) -> Result<&T> {
-        let pieces = self._pieces.as_ref().context("no translated code")?;
-        Ok(&*pieces.library.get::<*const T>(name)?.try_as_raw_ptr().context("nothing there")?.cast::<T>())
+    /// What the interpreter played since it was last asked.
+    pub fn interpreted(&mut self) -> Result<Interpreted> {
+        let counts = unsafe { &mut *self.counts };
+        let mut times = BTreeMap::new();
+        for (window, row) in counts.iter_mut().enumerate() {
+            let counted = row[..self.program_size.max(0x2000)].iter_mut().enumerate().filter(|(_, count)| **count > 0);
+            times.extend(counted.map(|(at, count)| ((window, at), std::mem::take(count))));
+        }
+        let code_in_ram = times.keys().any(|&(window, _)| window == RAM);
+        let ram = if code_in_ram { self.memory(&self.now()?)[1].to_vec() } else { Vec::new() };
+        Ok(Interpreted { times, ram })
     }
 
     /// Holds buttons for some frames.
@@ -362,6 +403,28 @@ pub(crate) mod tests {
     fn block<'a>(state: &'a mut [u8], tag: &str) -> &'a mut [u8] {
         let at = state.windows(4).position(|name| name == tag.as_bytes()).unwrap();
         &mut state[at + 8..]
+    }
+
+    #[test]
+    fn the_interpreter_counts_what_it_played_since_it_was_asked() {
+        let mut console = tiny().1;
+        console.hold(0, 300);
+        let in_rom = console.interpreted().unwrap();
+        assert!(in_rom.times.len() > 100 && in_rom.ram.is_empty());
+        assert!(console.interpreted().unwrap().times.is_empty());
+        unsafe { (*console.counts)[0][0x3FFF] = 7 }; // the end of the least program there is
+        let last = console.interpreted().unwrap();
+        assert_eq!((last.instructions(), last.times), (7.0, [((0, 0x3FFF), 7)].into()));
+        let mut state = console.now().unwrap();
+        block(&mut state, "PPUR")[0] = 0; // no interrupt
+        block(&mut state, "CPUR")[..2].copy_from_slice(&[0x10, 0x60]);
+        block(&mut state, "SRAM")[0x10..][..4].copy_from_slice(&[0xE8, 0x4C, 0x10, 0x60]); // INX, and back
+        console.load(&state).unwrap();
+        console.hold(0, 1);
+        let Interpreted { times, ram } = console.interpreted().unwrap();
+        assert_eq!(times.keys().copied().collect::<Vec<_>>(), [(RAM, 0x10), (RAM, 0x11)]);
+        assert!(times.values().all(|&times| times > 1000));
+        assert_eq!(ram[0x10..][..2], [0xE8, 0x4C]);
     }
 
     const SOLID: u8 = b'#';
