@@ -9,9 +9,9 @@ use anyhow::{ensure, Result};
 use rustc_hash::{FxHashMap, FxHashSet};
 use serde::{Deserialize, Serialize};
 
-use crate::counts::{Held, Hoard, Kind, SURE};
+use crate::counts::{Hoard, Kind, SURE};
 use crate::dreams::{outdated, Pushed};
-use crate::keep::{foremost, Visit};
+use crate::keep::{foremost, shared, Visit};
 use crate::lines::Id;
 use crate::packed::{in_order, Packed};
 use crate::place::{Place, Point};
@@ -59,7 +59,7 @@ impl Save {
     /// As it was found: the rest is the world's and the archive's to say.
     pub fn new(parent: Id, place: Place, find: Find<Packed>) -> Self {
         let Find { held, length, position, before, look, state } = find;
-        Save { place, visit: Visit { held, length }, parent, position, look: Some(look), at: 0, tries: 0, ground: Id(0), before, came_in: None, state }
+        Save { place, visit: Visit { held: shared(held), length }, parent, position, look: Some(look), at: 0, tries: 0, ground: Id(0), before, came_in: None, state }
     }
 }
 
@@ -223,7 +223,7 @@ impl Archive {
     /// The latest of the saves that first brought one of save's items to its room; an item not known there came with since.
     fn first_with(&mut self, save: &Save, since: Id) -> Id {
         let Some(room) = save.place.room() else { return since };
-        let items = self.hoard.0.iter().zip(&save.visit.held).filter(|(entry, held)| entry.kind == Kind::Item && **held > 0);
+        let items = self.hoard.0.iter().zip(&*save.visit.held).filter(|(entry, held)| entry.kind == Kind::Item && **held > 0);
         items.map(|(entry, &held)| *self.brought.entry((entry.byte, entry.mask, held, room)).or_insert(since)).max().unwrap_or(Id(0))
     }
 
@@ -258,10 +258,10 @@ impl Archive {
 
     /// Those whom nobody in their room covers.
     fn uncovered(&self) -> FxHashSet<Id> {
-        let mut rooms: FxHashMap<Option<Point>, Vec<(Id, &Held)>> = FxHashMap::default();
+        let mut rooms: FxHashMap<Option<Point>, Vec<(Id, &[u8])>> = FxHashMap::default();
         for (id, save) in self.saves() {
             let there = rooms.entry(save.place.room()).or_default();
-            let held = &save.visit.held;
+            let held = &*save.visit.held;
             if !there.iter().any(|(_, other)| self.hoard.covers(other, held, SURE)) {
                 there.retain(|(_, other)| !self.hoard.covers(held, other, SURE));
                 there.push((id, held));
@@ -288,7 +288,7 @@ impl Archive {
     }
 
     /// From now on hoard is what counts. held: what each of the saves holds of it, in their order. They compete anew at each place, oldest first.
-    pub fn rehoard(&mut self, hoard: Hoard, held: Vec<Held>) {
+    pub fn rehoard(&mut self, hoard: Hoard, held: Vec<Arc<[u8]>>) {
         assert_eq!(held.len(), self.saves.len(), "told of every save");
         self.hoard = hoard;
         self.spots.values_mut().for_each(|spot| spot.live.clear());
@@ -316,7 +316,7 @@ mod tests {
 
     fn at(cell: i64, held: [u8; 5]) -> Save {
         let place = Place::Scroll { room: [cell / 10, 0], cell: [cell, 0], pushed: None };
-        Save { place, visit: Visit { held: held.to_vec(), length: 1 }, parent: Id(0), position: [0, 0], look: Some(0), at: 0, tries: 0, ground: Id(0), before: None, came_in: None, state: Packed::default() }
+        Save { place, visit: Visit { held: held.into(), length: 1 }, parent: Id(0), position: [0, 0], look: Some(0), at: 0, tries: 0, ground: Id(0), before: None, came_in: None, state: Packed::default() }
     }
 
     #[test]

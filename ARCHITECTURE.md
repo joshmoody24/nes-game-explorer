@@ -38,6 +38,7 @@ All in `core/src/`. Each file's head says what it is for.
 | `run.rs`, `pool.rs` | the order of all this, and the threads that do it | |
 | `file.rs` | how a run's file is written and read, and which programs can go on with it | what the world is made of |
 | `lines.rs`, `packed.rs` | what she pressed to each living save, and its state from that; how small a state is held in memory | why a save lives |
+| `shared.rs` | that equal lists are in memory once: what saves hold, and the things that holdings tell of | what they are lists of |
 | `diary.rs` | what is told of every try and dream to people. The run never reads it | |
 | `console.rs`, `translate.rs` | playing the console: its core, buttons, picture, sound; the ROM's code as machine code, which changes no state: of what was ever seen played on this machine, and made anew beside a run once playing the rest cost as much as that does | places, saves |
 | `dice.rs` | every draw that steers play, in whole numbers | what is drawn |

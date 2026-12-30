@@ -470,7 +470,10 @@ fn the_world_read_from_the_file_is_the_one_that_played() {
     let path = new_run("read");
     for turn in 1..4 {
         let live = go_on(&path, &game(), &limits(turn * 1_200_000, 4)).unwrap();
-        assert!(read(&path, &game()).unwrap().1 == live);
+        let its = read(&path, &game()).unwrap().1;
+        assert!(its == live);
+        let held = || [&live, &its].into_iter().flat_map(|world| world.archive.saves()).map(|(_, save)| &save.visit.held);
+        assert_eq!(held().map(|held| held.as_ptr()).collect::<HashSet<_>>().len(), held().collect::<HashSet<_>>().len(), "what many hold is in memory once");
         let a_try = 50; // its own saves come after the trim
         assert!(live.archive.len() > 1 && live.archive.len() <= 425 + a_try);
     }
