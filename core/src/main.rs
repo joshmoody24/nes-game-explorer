@@ -161,8 +161,8 @@ fn main() -> Result<()> {
             let moments = known.moments(from.as_deref())?;
             let made = known.made(&moments)?;
             if !run.exists() {
-                let player = player::find(&mut made.console()?, &moments, &mut Dice::new(&[0]))?;
-                let begun = run::begin(&run, &game::settings(player, saves.unwrap_or(SAVES)).to_string(), &made, from.as_deref())?;
+                let whereabouts = player::find(&mut made.console()?, &moments, &mut Dice::new(&[0]))?;
+                let begun = run::begin(&run, whereabouts, saves.unwrap_or(SAVES), &made, from.as_deref())?;
                 if from.is_some() {
                     println!("{begun} saves to begin from; those that another at their place makes unnecessary don't stay, by what their file says is worth holding");
                 }

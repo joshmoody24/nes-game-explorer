@@ -10,12 +10,11 @@ use tempfile::TempDir;
 
 use crate::console::{Console, Press, FRAMES_A_SECOND, PICTURE_WIDTH, SAMPLES_A_SECOND};
 use crate::file::Stored;
-use crate::game::way_in;
+use crate::game::{buttons, way_in};
 use crate::lines::Id;
 use crate::packed::Packer;
 use crate::play::FRAMES_PER_STEP;
 use crate::pool::Game;
-use crate::run::Settings;
 
 const LARGER: usize = 3; // times the console's own picture
 /// Our choice for every game, as nobody can tell when an ending is over: credits may go round for ever. The last words of Metroid's stand after 2 minutes.
@@ -67,7 +66,7 @@ struct Way {
 
 /// console: just switched on.
 fn way(stored: &Stored, console: &mut Console, save: Id) -> Result<Way> {
-    let (rules, lines, first) = (Settings::of(&stored.began)?.rules, &stored.world.lines, &stored.began.first);
+    let (lines, first) = (&stored.world.lines, &stored.began.first);
     let (root, presses) = lines.way(save)?;
     // A run can begin from a save nobody knows the way to: then the film begins there.
     let begun = Packer::new(first)?.unpack(lines.begun(root).context("a line that begins nowhere")?)?;
@@ -75,7 +74,7 @@ fn way(stored: &Stored, console: &mut Console, save: Id) -> Result<Way> {
     let from_there = if plays_from == *first { from_switching_on(console, first)? } else { None };
     let switched_on = from_there.is_some();
     let (begin, before_play) = from_there.unwrap_or((plays_from, Vec::new()));
-    let play = presses.iter().map(|&press| (rules.presses[usize::from(press)], FRAMES_PER_STEP));
+    let play = presses.iter().map(|&press| (buttons(press), FRAMES_PER_STEP));
     Ok(Way { begin, held: before_play.into_iter().chain(play).collect(), switched_on })
 }
 

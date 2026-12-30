@@ -10,6 +10,7 @@ use anyhow::{ensure, Context, Result};
 use serde::{Deserialize, Serialize};
 
 use crate::console::Press;
+use crate::game::PRESSES;
 use crate::place::Point;
 use crate::play::FRAMES_PER_STEP;
 use crate::world::Learnt;
@@ -27,10 +28,10 @@ pub struct Start {
 }
 
 impl Start {
-    /// What was held, a step at a time, each as its number among the presses a run can make.
-    pub fn presses(&self, of: &[u16]) -> Result<Vec<u8>> {
+    /// What was held, a step at a time, each as its number among game.rs's PRESSES.
+    pub fn presses(&self) -> Result<Vec<u8>> {
         let steps = |&(held, frames): &Press| {
-            let press = of.iter().position(|&press| press == held).filter(|_| frames % FRAMES_PER_STEP == 0);
+            let press = PRESSES.iter().position(|&press| press == held).filter(|_| frames % FRAMES_PER_STEP == 0);
             let press = press.with_context(|| format!("{}: buttons {held} for {frames} frames are no steps of a run", self.name))?;
             Ok(vec![press as u8; (frames / FRAMES_PER_STEP) as usize])
         };
@@ -84,6 +85,7 @@ pub fn write(path: &Path, learnt: Option<&Learnt>, starts: &[Start]) -> Result<(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::console::{LEFT, RIGHT};
     use crate::counts::Tally;
     use crate::dreams::{Dream, Found, Move};
     use crate::supplies::Evidence;
@@ -94,8 +96,8 @@ mod tests {
         let path = folder.path().join("two.starts");
         let start = |name: &str, state: &[u8], position| Start { name: name.into(), state: state.into(), position, held: vec![(8, 4), (0, 116)], length: 30 };
         let two = [start("a", b"line\nin a state\n", Some([-3, 7])), start("b", b"", None)];
-        assert_eq!(two[0].presses(&[0, 8]).unwrap().len(), 30);
-        assert!(two[0].presses(&[0]).is_err());
+        assert_eq!(two[0].presses().unwrap().len(), 30);
+        assert!(Start { held: vec![(LEFT | RIGHT, 4)], ..two[0].clone() }.presses().is_err());
         let mut tally = Tally::new(vec![0; 3], &[2]);
         tally.count(&[0, 0, 0], &[0, 9, 1], Some([-3, 7]));
         let dreams = vec![Dream { room: [-3, 7], frames: 5, found: vec![Found { number: Move::down(1), marks: vec![(2, 3, 1)], wins: 7, tries: 9, at: None }], ..Dream::default() }];

@@ -4,53 +4,38 @@ use std::collections::BTreeMap;
 
 use anyhow::Result;
 use rustc_hash::FxHashMap;
-use serde::Deserialize;
 
 use crate::console::{Console, START, TURBO};
 use crate::dice::Dice;
 use crate::counts::{Held, Hoard, Memories};
 use crate::dreams::Pushed;
 use crate::fights;
+use crate::game::{buttons, IDLE_STEPS, LONG_TRY_FACTOR, LONG_TRY_SHARE, PRESSES, REPEAT_PROBABILITY, REPEAT_SPREAD};
 use crate::keep::Visit;
 use crate::lines::Id;
-use crate::listening::{beaten_at_end, listens, start_leads_on, Patience, Refills, WaitsEnd};
-use crate::place::{sprite_look, Camera, Place, Point, Whereabouts};
+use crate::listening::{beaten_at_end, listens, start_leads_on, Refills, WaitsEnd, PROBE_FRAMES};
+use crate::place::{sprite_look, Camera, Place, Point};
+use crate::player::Whereabouts;
 
 pub const FRAMES_PER_STEP: u32 = 4;
 pub const STEPS_PER_TRY: usize = 50;
 const BLOCK: usize = 64; // bytes compared at once: most steps change a few dozen of ~10,000
 
-/// What one run's tries go by, all of its life.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Rules {
-    /// The buttons of every press a step can make; random play picks from all but the last, START
-    pub presses: Vec<u16>,
-    pub repeat_probability: f64,
-    pub repeat_spread: f64,
-    pub long_try_share: f64,
-    pub long_try_factor: usize,
-    pub patience: Patience,
-    pub whereabouts: Whereabouts,
+/// Presses at even odds, but for START and those tapped (TURBO)
+pub fn even_odds(dice: &mut Dice, steps: usize) -> Vec<u8> {
+    briefly_held(dice, steps, PRESSES.iter().filter(|&press| press & TURBO == 0 && *press != START).count())
 }
 
-impl Rules {
-    /// Presses at even odds, but for START and those tapped (TURBO)
-    pub fn even_odds(&self, dice: &mut Dice, steps: usize) -> Vec<u8> {
-        self.briefly_held(dice, steps, self.presses.iter().filter(|&press| press & TURBO == 0 && *press != START).count())
-    }
+/// Of so many of the first presses each at even odds, and held as briefly as a try ever holds them.
+pub fn briefly_held(dice: &mut Dice, steps: usize, buttons: usize) -> Vec<u8> {
+    drawn(dice, steps, buttons, REPEAT_PROBABILITY - REPEAT_SPREAD)
+}
 
-    /// Of so many of the first presses each at even odds, and held as briefly as a try ever holds them.
-    pub fn briefly_held(&self, dice: &mut Dice, steps: usize, buttons: usize) -> Vec<u8> {
-        drawn(dice, steps, buttons, self.repeat_probability - self.repeat_spread)
-    }
-
-    /// The presses of a try. Half of all tries hold one button to the end: that wins fights, and changing them opens doors.
-    fn of_a_try(&self, dice: &mut Dice) -> Vec<u8> {
-        let steps = STEPS_PER_TRY * if dice.chance(self.long_try_share) { self.long_try_factor } else { 1 };
-        let stay = if dice.chance(0.5) { 1.0 } else { self.repeat_probability - dice.share() * self.repeat_spread };
-        drawn(dice, steps, self.presses.len() - 1, stay)
-    }
+/// The presses of a try. Half of all tries hold one button to the end: that wins fights, and changing them opens doors.
+fn of_a_try(dice: &mut Dice) -> Vec<u8> {
+    let steps = STEPS_PER_TRY * if dice.chance(LONG_TRY_SHARE) { LONG_TRY_FACTOR } else { 1 };
+    let stay = if dice.chance(0.5) { 1.0 } else { REPEAT_PROBABILITY - dice.share() * REPEAT_SPREAD };
+    drawn(dice, steps, PRESSES.len() - 1, stay)
 }
 
 /// A button for each step, each of buttons as likely; stay: the odds that the last one is held on.
@@ -183,8 +168,7 @@ fn changes(was: &[u8], now: &[u8]) -> Vec<usize> {
     blocks.flat_map(|(k, (was, now))| was.iter().zip(now).enumerate().filter(|(_, (was, now))| was != now).map(move |(byte, _)| k * BLOCK + byte)).collect()
 }
 
-pub fn explore(console: &mut Console, rules: &Rules, waits_end: &mut WaitsEnd, learned: &Learned, start: &Start, dice: &mut Dice) -> Result<Segment> {
-    let (patience, whereabouts) = (&rules.patience, &rules.whereabouts);
+pub fn explore(console: &mut Console, whereabouts: &Whereabouts, waits_end: &mut WaitsEnd, learned: &Learned, start: &Start, dice: &mut Dice) -> Result<Segment> {
     let (Learned { hoard, pushed }, start_state) = (learned, &start.state);
     console.load(start_state)?;
     let before = console.whole_memory(start_state);
@@ -199,25 +183,25 @@ pub fn explore(console: &mut Console, rules: &Rules, waits_end: &mut WaitsEnd, l
     let numbers: Vec<usize> = start.place.room().into_iter().flat_map(|room| fights::numbers(&learned.pushed, hoard, room)).map(|(k, ..)| k).collect();
     let mut landed: BTreeMap<usize, Held> = BTreeMap::new();
     let mut refills = Refills { trusted: began.clone(), probe_frames: 0 };
-    let mut presses = rules.of_a_try(dice);
+    let mut presses = of_a_try(dice);
     let steps = presses.len();
-    let mut camera = Camera::new(whereabouts, console, start_state, start.position);
+    let mut camera = Camera::new(console, start_state, start.position);
     let mut finds = Finds::default();
     let (mut idle_steps, mut probe_frames) = (0, 0);
     let mut judged: Option<(Place, Held)> = None; // the last visit held against the others
     let mut at = start.place; // the place last stood at
     let mut state = Vec::new();
     for (step, press) in presses.iter_mut().enumerate() {
-        if idle_steps >= patience.idle_steps {
-            *press = (rules.presses.len() - 1) as u8;
+        if idle_steps >= IDLE_STEPS {
+            *press = (PRESSES.len() - 1) as u8;
             idle_steps = 0;
-            let (leads_on, frames) = start_leads_on(console, patience, &state)?;
+            let (leads_on, frames) = start_leads_on(console, &state)?;
             probe_frames += frames;
             if leads_on {
                 camera.lose();
             }
         }
-        console.hold(rules.presses[usize::from(*press)], FRAMES_PER_STEP);
+        console.hold(buttons(*press), FRAMES_PER_STEP);
         console.save(&mut state)?;
         let now = console.whole_memory(&state);
         let changed_now = changes(&memory, &now);
@@ -234,7 +218,7 @@ pub fn explore(console: &mut Console, rules: &Rules, waits_end: &mut WaitsEnd, l
                 came.push(room);
             }
         }
-        if camera.sure() && !judged.as_ref().is_some_and(|(where_, what)| *where_ == place && *what == held) && refills.hold(console, patience, &state, &held, hoard)? {
+        if camera.sure() && !judged.as_ref().is_some_and(|(where_, what)| *where_ == place && *what == held) && refills.hold(console, &state, &held, hoard)? {
             judged = Some((place, held.clone()));
             if place.room().is_some() {
                 hoard.0.iter().zip(&held).zip(&mut most).for_each(|((entry, now), most)| *most = if entry.is_amount() { *now.max(most) } else { *most | now });
@@ -248,14 +232,14 @@ pub fn explore(console: &mut Console, rules: &Rules, waits_end: &mut WaitsEnd, l
             finds.keep(hoard, place, &visit, || Find { held: held.clone(), length: visit.length, position: camera.position, before: rooms.before, look: sprite_look(&memory), state: state.clone() });
         }
     }
-    let (is_beaten, frames) = beaten_at_end(console, patience, &state, at.room(), changed.len(), waits_end)?;
+    let (is_beaten, frames) = beaten_at_end(console, &state, at.room(), changed.len(), waits_end)?;
     if is_beaten {
         let find = Find { held: hoard.held(&memory), length: start.length + steps as u64, position: camera.position, before: rooms.before, look: sprite_look(&memory), state: state.clone() };
         finds.of.push((Place::Beaten, vec![find]));
     }
     let still_plays = is_beaten || !camera.is_lost() || {
-        probe_frames += patience.probe_frames();
-        listens(console, patience, &state)?
+        probe_frames += PROBE_FRAMES;
+        listens(console, &state)?
     };
     let memories = still_plays.then(|| Memories { before, after: memory, room: at.room().filter(|_| camera.sure()) });
     let frames = steps as u64 * u64::from(FRAMES_PER_STEP) + refills.probe_frames + probe_frames + frames;
@@ -288,12 +272,10 @@ mod tests {
 
     #[test]
     fn even_odds_press_all_that_is_neither_tapped_nor_start() {
-        let settings = crate::game::settings(crate::player::Player::default(), 1).to_string();
-        let rules = serde_json::from_str::<crate::run::Settings>(&settings).unwrap().rules;
-        let mut pressed: Vec<u16> = rules.even_odds(&mut Dice::new(&[1]), 20_000).into_iter().map(|press| rules.presses[usize::from(press)]).collect();
+        let mut pressed: Vec<u16> = even_odds(&mut Dice::new(&[1]), 20_000).into_iter().map(buttons).collect();
         pressed.sort_unstable();
         pressed.dedup();
         assert!(pressed.iter().all(|press| press & TURBO == 0 && *press != START));
-        assert_eq!(pressed.len() + 1, rules.presses.iter().filter(|&press| press & TURBO == 0).count());
+        assert_eq!(pressed.len() + 1, PRESSES.iter().filter(|&press| press & TURBO == 0).count());
     }
 }

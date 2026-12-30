@@ -8,8 +8,9 @@ use anyhow::{ensure, Context, Result};
 use rustc_hash::{FxHashMap, FxHashSet};
 use serde::{Deserialize, Serialize};
 
+use crate::game::buttons;
 use crate::packed::Packed;
-use crate::play::{Rules, FRAMES_PER_STEP};
+use crate::play::FRAMES_PER_STEP;
 use crate::pool::{Player, Pool};
 
 /// The later the save was made, the higher.
@@ -20,7 +21,7 @@ pub struct Id(pub u64);
 pub struct Leg {
     /// Id(0): the run began here
     pub parent: Id,
-    /// Since the parent, a position in the rules' presses for each step
+    /// Since the parent, a press (game.rs's PRESSES) for each step
     pub presses: Vec<u8>,
 }
 
@@ -99,7 +100,7 @@ impl Lines {
     }
 
     /// Plays every line again, each leg once, and tells the states of these saves.
-    pub fn states(self: &Arc<Self>, pool: &Pool, rules: &Arc<Rules>, of: FxHashSet<Id>) -> Result<FxHashMap<Id, Packed>> {
+    pub fn states(self: &Arc<Self>, pool: &Pool, of: FxHashSet<Id>) -> Result<FxHashMap<Id, Packed>> {
         let mut next: FxHashMap<Id, Vec<Id>> = FxHashMap::default();
         let mut steps_after: FxHashMap<Id, usize> = FxHashMap::default();
         for (&id, leg) in self.legs.iter().rev() {
@@ -113,7 +114,7 @@ impl Lines {
         let mut open = Open { of, steps_after, ..Open::default() };
         self.begun.iter().for_each(|(&id, state)| open.reach(id, state.clone()));
         let open = Arc::new(Mutex::new(open));
-        let (shared, lines, rules) = (open.clone(), self.clone(), rules.clone());
+        let (shared, lines) = (open.clone(), self.clone());
         pool.each(move |player| {
             let locked = || shared.lock().expect("a thread died");
             loop {
@@ -121,7 +122,7 @@ impl Lines {
                 match from {
                     Next::Way(from, state) => {
                         let ids = next.get(&from).map_or(&[][..], Vec::as_slice);
-                        let states = lines.play(player, &rules, &state, ids);
+                        let states = lines.play(player, &state, ids);
                         let mut open = locked();
                         open.playing -= 1;
                         ids.iter().zip(states?).for_each(|(&id, state)| open.reach(id, state));
@@ -137,7 +138,7 @@ impl Lines {
     }
 
     /// The states of these saves, all from one, in the order of their presses.
-    fn play(&self, player: &mut Player, rules: &Rules, from: &Packed, ids: &[Id]) -> Result<Vec<Packed>> {
+    fn play(&self, player: &mut Player, from: &Packed, ids: &[Id]) -> Result<Vec<Packed>> {
         let from = player.packer.unpack(from)?;
         player.console.load(&from)?;
         let (mut pressed, mut state): (&[u8], _) = (&[], Vec::new());
@@ -150,7 +151,7 @@ impl Lines {
                     presses
                 }
             };
-            rest.iter().for_each(|&press| player.console.hold(rules.presses[usize::from(press)], FRAMES_PER_STEP));
+            rest.iter().for_each(|&press| player.console.hold(buttons(press), FRAMES_PER_STEP));
             pressed = presses;
             player.console.save(&mut state)?;
             player.packer.pack(&state)

@@ -2,44 +2,26 @@
 #![forbid(unsafe_code)]
 use anyhow::Result;
 use rustc_hash::FxHashSet;
-use serde::Deserialize;
 
 use crate::console::{Console, A, B, DOWN, LEFT, RIGHT, SELECT, START, UP};
-use crate::place::Point;
 use crate::counts::{Held, Hoard, Kind};
+use crate::game::{BEATEN_STEPS, FROZEN_DIFF, FROZEN_STEPS, QUIET_CHANGES, SETTLE_STEPS, START_EVERY};
+use crate::place::Point;
 use crate::play::FRAMES_PER_STEP;
 
 const HUNG_CHANGES: usize = 4;
-
-/// The numbers that listening goes by (game.rs).
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Patience {
-    pub idle_steps: u32,
-    pub settle_steps: u32,
-    quiet_changes: usize,
-    pub frozen_diff: usize,
-    pub frozen_steps: u32,
-    beaten_steps: u32,
-    start_every: u32,
-}
-
-impl Patience {
-    pub fn probe_frames(&self) -> u64 {
-        u64::from(2 * self.frozen_steps * FRAMES_PER_STEP)
-    }
-}
+pub const PROBE_FRAMES: u64 = (2 * FROZEN_STEPS * FRAMES_PER_STEP) as u64;
 
 pub fn apart(a: &[u8], b: &[u8]) -> usize {
     a.iter().zip(b).filter(|(a, b)| a != b).count()
 }
 
 /// How many bytes of memory two different inputs leave apart, and whether the picture moved; puts the game back to state.
-pub fn probe(console: &mut Console, patience: &Patience, state: &[u8]) -> Result<(usize, bool)> {
+pub fn probe(console: &mut Console, state: &[u8]) -> Result<(usize, bool)> {
     let mut ends = Vec::new();
     for buttons in [RIGHT, LEFT | A] {
         console.load(state)?;
-        console.hold(buttons, patience.frozen_steps * FRAMES_PER_STEP);
+        console.hold(buttons, FROZEN_STEPS * FRAMES_PER_STEP);
         let end = console.now()?;
         ends.push((console.whole_memory(&end), console.scroll(&end)));
     }
@@ -50,25 +32,25 @@ pub fn probe(console: &mut Console, patience: &Patience, state: &[u8]) -> Result
 
 /// Whether the game ignores input and holds the picture still. An item's jingle leaves 2 bytes apart, play 44-469 (Metroid); a door's scroll ignores
 /// input too, but moves the picture.
-pub fn frozen(console: &mut Console, patience: &Patience, state: &[u8]) -> Result<bool> {
-    let (apart, moved) = probe(console, patience, state)?;
-    Ok(apart <= patience.frozen_diff && !moved)
+pub fn frozen(console: &mut Console, state: &[u8]) -> Result<bool> {
+    let (apart, moved) = probe(console, state)?;
+    Ok(apart <= FROZEN_DIFF && !moved)
 }
 
 /// Whether START takes the game somewhere: out of a game over, a title, a menu; and the frames that asking took. Puts the game back to state.
-pub fn start_leads_on(console: &mut Console, patience: &Patience, state: &[u8]) -> Result<(bool, u64)> {
-    let leads = some_differ(console, patience, state, &[0, START].map(|first| [(first, 1), (0, patience.start_every - 1)]))?;
+pub fn start_leads_on(console: &mut Console, state: &[u8]) -> Result<(bool, u64)> {
+    let leads = some_differ(console, state, &[0, START].map(|first| [(first, 1), (0, START_EVERY - 1)]))?;
     console.load(state)?;
-    Ok((leads, u64::from(2 * patience.start_every * FRAMES_PER_STEP)))
+    Ok((leads, u64::from(2 * START_EVERY * FRAMES_PER_STEP)))
 }
 
 /// Whether the game heeds the buttons.
-pub fn listens(console: &mut Console, patience: &Patience, state: &[u8]) -> Result<bool> {
-    Ok(probe(console, patience, state)?.0 > patience.frozen_diff)
+pub fn listens(console: &mut Console, state: &[u8]) -> Result<bool> {
+    Ok(probe(console, state)?.0 > FROZEN_DIFF)
 }
 
 /// Whether some of these ways to play on from state ends elsewhere than the first; each way is buttons and how long they are held.
-fn some_differ<const N: usize>(console: &mut Console, patience: &Patience, state: &[u8], ways: &[[(u16, u32); N]]) -> Result<bool> {
+fn some_differ<const N: usize>(console: &mut Console, state: &[u8], ways: &[[(u16, u32); N]]) -> Result<bool> {
     let mut ends = Vec::new();
     for way in ways {
         console.load(state)?;
@@ -76,7 +58,7 @@ fn some_differ<const N: usize>(console: &mut Console, patience: &Patience, state
         let end = console.now()?;
         ends.push(console.whole_memory(&end));
     }
-    Ok(ends[1..].iter().any(|end| apart(end, &ends[0]) > patience.frozen_diff))
+    Ok(ends[1..].iter().any(|end| apart(end, &ends[0]) > FROZEN_DIFF))
 }
 
 #[derive(PartialEq)]
@@ -90,33 +72,33 @@ enum Wait {
 }
 
 /// What the game waits for at state, and the frames it took to tell.
-fn wait(console: &mut Console, patience: &Patience, state: &[u8]) -> Result<(Wait, u64)> {
+fn wait(console: &mut Console, state: &[u8]) -> Result<(Wait, u64)> {
     let step = u64::from(FRAMES_PER_STEP);
     let mut frames = 0;
     console.load(state)?;
     let mut waited = 0;
     let last = loop {
         let here = console.now()?;
-        frames += patience.probe_frames();
-        if probe(console, patience, &here)?.0 > patience.frozen_diff {
+        frames += PROBE_FRAMES;
+        if probe(console, &here)?.0 > FROZEN_DIFF {
             return Ok((Wait::Passes, frames));
         }
-        if waited == patience.beaten_steps {
+        if waited == BEATEN_STEPS {
             break here;
         }
-        frames += 3 * u64::from(patience.start_every) * step;
-        if some_differ(console, patience, &here, &[0, SELECT, START].map(|first| [(first, 1), (0, patience.start_every - 1)]))? {
+        frames += 3 * u64::from(START_EVERY) * step;
+        if some_differ(console, &here, &[0, SELECT, START].map(|first| [(first, 1), (0, START_EVERY - 1)]))? {
             return Ok((Wait::Asks, frames));
         }
-        waited += patience.start_every;
+        waited += START_EVERY;
     };
-    let ways = [0, UP, DOWN, LEFT, RIGHT, A, B].map(|button| [(button, patience.frozen_steps), (0, patience.frozen_steps)]);
-    frames += ways.len() as u64 * 2 * u64::from(patience.frozen_steps) * step;
-    if some_differ(console, patience, &last, &ways)? {
+    let ways = [0, UP, DOWN, LEFT, RIGHT, A, B].map(|button| [(button, FROZEN_STEPS), (0, FROZEN_STEPS)]);
+    frames += ways.len() as u64 * 2 * u64::from(FROZEN_STEPS) * step;
+    if some_differ(console, &last, &ways)? {
         return Ok((Wait::Passes, frames));
     }
-    let moves = moves_by_itself(console, state, patience.beaten_steps * FRAMES_PER_STEP)?;
-    Ok((if moves { Wait::Ends } else { Wait::Passes }, frames + u64::from(patience.beaten_steps) * step))
+    let moves = moves_by_itself(console, state, BEATEN_STEPS * FRAMES_PER_STEP)?;
+    Ok((if moves { Wait::Ends } else { Wait::Passes }, frames + u64::from(BEATEN_STEPS) * step))
 }
 
 /// Whether the game goes on alone: another picture, and more of its memory changed than a hung game's clocks change.
@@ -134,21 +116,21 @@ fn moves_by_itself(console: &mut Console, state: &[u8], frames: u32) -> Result<b
 pub type WaitsEnd = FxHashSet<Option<Point>>;
 
 /// Whether a try's last step beat the game, and the frames that took. changed: how many bytes that step did.
-pub fn beaten_at_end(console: &mut Console, patience: &Patience, state: &[u8], room: Option<Point>, changed: usize, waits_end: &mut WaitsEnd) -> Result<(bool, u64)> {
-    if changed > patience.quiet_changes || waits_end.contains(&room) {
+pub fn beaten_at_end(console: &mut Console, state: &[u8], room: Option<Point>, changed: usize, waits_end: &mut WaitsEnd) -> Result<(bool, u64)> {
+    if changed > QUIET_CHANGES || waits_end.contains(&room) {
         return Ok((false, 0));
     }
-    let (wait, frames) = wait(console, patience, state)?;
-    if wait == Wait::Passes && frames > patience.probe_frames() {
+    let (wait, frames) = wait(console, state)?;
+    if wait == Wait::Passes && frames > PROBE_FRAMES {
         waits_end.insert(room);
     }
     Ok((wait == Wait::Ends, frames))
 }
 
 /// What state holds of hoard once the game was left alone for a moment.
-pub fn settled(console: &mut Console, patience: &Patience, state: &[u8], hoard: &Hoard) -> Result<Held> {
+pub fn settled(console: &mut Console, state: &[u8], hoard: &Hoard) -> Result<Held> {
     console.load(state)?;
-    console.hold(0, patience.settle_steps * FRAMES_PER_STEP);
+    console.hold(0, SETTLE_STEPS * FRAMES_PER_STEP);
     Ok(hoard.held(&console.whole_memory(&console.now()?)))
 }
 
@@ -161,12 +143,12 @@ pub struct Refills {
 
 impl Refills {
     /// Whether a save of state, holding held, may be kept.
-    pub fn hold(&mut self, console: &mut Console, patience: &Patience, state: &[u8], held: &[u8], hoard: &Hoard) -> Result<bool> {
+    pub fn hold(&mut self, console: &mut Console, state: &[u8], held: &[u8], hoard: &Hoard) -> Result<bool> {
         let risen: Vec<usize> = hoard.of(Kind::Proven).filter(|&k| held[k] > self.trusted[k]).collect();
         if !risen.is_empty() {
-            let settled = settled(console, patience, state, hoard)?;
+            let settled = settled(console, state, hoard)?;
             console.load(state)?;
-            self.probe_frames += u64::from(patience.settle_steps * FRAMES_PER_STEP);
+            self.probe_frames += u64::from(SETTLE_STEPS * FRAMES_PER_STEP);
             if risen.iter().any(|&k| settled[k] <= self.trusted[k]) {
                 return Ok(false);
             }

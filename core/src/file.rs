@@ -14,13 +14,13 @@ use serde::{Deserialize, Serialize};
 use crate::lines::Id;
 use crate::packed::Packed;
 use crate::place::sprite_look;
-use crate::play::Rules;
+use crate::player::Whereabouts;
 use crate::pool::Pool;
 use crate::world::World;
 
 /// Fields are written by name, so a later program goes on with this one's files after it dropped a field, or added one that says what it is where there was
-/// none (serde's default). Only run::Settings refuses a field it doesn't know. Raise this when it dropped one, or when a field anywhere means something else than
-/// before, or holds another type: then a file from before is refused.
+/// none (serde's default). Raise this when it dropped one, or when a field anywhere means something else than before, or holds another type, or game.rs's
+/// PRESSES or CELL changed: then a file from before is refused.
 pub const FORMAT: u32 = 36;
 
 const LEVEL: i32 = 9; // of zstd
@@ -28,8 +28,7 @@ const LEVEL: i32 = 9; // of zstd
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Began {
     pub rom: String,
-    /// run::Settings as JSON
-    pub settings: String,
+    pub whereabouts: Whereabouts,
     /// The digest of the file of starts it began from
     pub from: Option<String>,
     /// The state where play begins (Packer)
@@ -76,11 +75,11 @@ impl Stored {
 
     /// The world as it was, its saves' states played again from their buttons and held to what they were; and which came out different and are gone.
     /// If most do, it isn't the saves' fault.
-    pub fn played(self, pool: &Pool, rules: &Arc<Rules>) -> Result<(World, Vec<Id>)> {
+    pub fn played(self, pool: &Pool) -> Result<(World, Vec<Id>)> {
         let Stored { mut world, sums, .. } = self;
         let sums: FxHashMap<Id, u32> = world.states().map(|(id, _)| id).zip(sums).collect();
         let lines = Arc::new(std::mem::take(&mut world.lines));
-        let states = lines.states(pool, rules, sums.keys().copied().collect())?;
+        let states = lines.states(pool, sums.keys().copied().collect())?;
         world.lines = Arc::into_inner(lines).expect("what the threads were given is free once they told");
         world.archive.give_places();
         let count = |world: &World| [world.archive.len(), world.archive.with_sleepers().count()];
@@ -195,6 +194,7 @@ mod tests {
     use crate::archive::Save;
     use crate::counts::{Entry, Hoard, Kind, Memories, Tally};
     use crate::fights::{Costs, Taken};
+    use crate::game::{CELL, PRESSES};
     use crate::dreams::{Again, Dream, Found, Move};
     use crate::lend::{End, Thing};
     use crate::packed::Packer;
@@ -207,8 +207,7 @@ mod tests {
 
     /// A run in which every kind of thing happened that a file tells of.
     fn stored() -> (Began, World) {
-        let settings = crate::game::settings(crate::player::Player::default(), 100).to_string();
-        let began = Began { rom: "rom".into(), settings, from: Some("from".into()), first: vec![1; 9] };
+        let began = Began { rom: "rom".into(), whereabouts: Whereabouts::default(), from: Some("from".into()), first: vec![1; 9] };
         let mut packer = Packer::new(&began.first).unwrap();
         let mut world = World::new(vec![0; 4], &[3], 100);
         let mut tally = Tally::new(vec![0; 4], &[3]);
@@ -244,8 +243,8 @@ mod tests {
         let (began, world) = stored();
         assert!(world.archive.len() == 3 && !world.archive.hoard.0.is_empty() && !world.pushed.is_empty());
         let mut sum = rustc_hash::FxHasher::default();
-        std::hash::Hasher::write(&mut sum, &rmp_serde::to_vec_named(&(began, world)).unwrap());
-        assert_eq!(std::hash::Hasher::finish(&sum) as u32, 997929535, "what a file holds changed: see what FORMAT says, and then put this number here");
+        std::hash::Hasher::write(&mut sum, &rmp_serde::to_vec_named(&(began, world, &*PRESSES, CELL)).unwrap());
+        assert_eq!(std::hash::Hasher::finish(&sum) as u32, 3223147532, "what a file holds changed: see what FORMAT says, and then put this number here");
     }
 
     #[test]

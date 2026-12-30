@@ -10,10 +10,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::console::{Console, A, B, DOWN, LEFT, RIGHT, SELECT, TURBO, UP};
 use crate::dice::Dice;
+use crate::game::{buttons, PRESSES};
 use crate::lines::Id;
 use crate::listening::frozen;
 use crate::place::{Camera, Point};
-use crate::play::{Rules, FRAMES_PER_STEP};
+use crate::play::{even_odds, FRAMES_PER_STEP};
+use crate::player::Whereabouts;
 use crate::pool::{Player, Pool};
 use crate::world::World;
 
@@ -89,7 +91,7 @@ fn percentile_99(mut values: Vec<u8>) -> u8 {
 }
 
 /// Asks about bytes from the saves of today: the answers for each.
-pub fn ask(pool: &Pool, rules: &Arc<Rules>, world: &World, bytes: &[usize], dice: &mut Dice) -> Result<Vec<(usize, Vec<Odds>)>> {
+pub fn ask(pool: &Pool, whereabouts: &Arc<Whereabouts>, world: &World, bytes: &[usize], dice: &mut Dice) -> Result<Vec<(usize, Vec<Odds>)>> {
     if bytes.is_empty() {
         return Ok(Vec::new());
     }
@@ -113,17 +115,17 @@ pub fn ask(pool: &Pool, rules: &Arc<Rules>, world: &World, bytes: &[usize], dice
     let fell = |k: usize| amounts.iter().zip(&pairs).filter(move |((before, now), _)| now[k] < before[k]).map(|(_, pair)| *pair).take(MOMENTS);
     let replayed: Vec<(Id, Id)> = (0..bytes.len()).flat_map(fell).collect::<BTreeSet<_>>().into_iter().collect();
 
-    let (listed, presses) = (bytes.clone(), rules.clone());
+    let listed = bytes.clone();
     let ways = replayed.iter().map(|&(id, parent)| Ok((state(parent)?, world.lines.leg(id)?.presses.clone()))).collect::<Result<Vec<_>>>()?;
     let replays = pool.map(ways, move |player, (parent, pressed)| {
         let state = player.packer.unpack(parent)?;
-        falls(&mut player.console, &presses.presses, &listed, state, pressed)
+        falls(&mut player.console, &listed, state, pressed)
     })?;
     let replays: FxHashMap<(Id, Id), Vec<Option<Moment>>> = replayed.into_iter().zip(replays).collect();
-    let (listed, presses) = (bytes.clone(), rules.clone());
+    let listed = bytes.clone();
     let tries = pool.map(starts, move |player, (state, seed)| {
         let state = player.packer.unpack(state)?;
-        falls(&mut player.console, &presses.presses, &listed, state, &presses.even_odds(&mut Dice::new(&[*seed]), TRY_STEPS))
+        falls(&mut player.console, &listed, state, &even_odds(&mut Dice::new(&[*seed]), TRY_STEPS))
     })?;
 
     let questions: Vec<(usize, u8, u8, Moment, i64)> = (0..bytes.len()).flat_map(|k| {
@@ -133,17 +135,17 @@ pub fn ask(pool: &Pool, rules: &Arc<Rules>, world: &World, bytes: &[usize], dice
         moments.enumerate().map(|(seed, moment)| (k, least, most, moment, seed as i64)).collect::<Vec<_>>()
     }).collect();
     let of: Vec<usize> = questions.iter().map(|(k, ..)| *k).collect();
-    let (rules, listed) = (rules.clone(), bytes.clone());
-    let answers = pool.map(questions, move |player, (k, least, most, moment, seed)| answer(player, &rules, listed[*k], (*least, *most), moment, *seed))?;
+    let (whereabouts, listed) = (whereabouts.clone(), bytes.clone());
+    let answers = pool.map(questions, move |player, (k, least, most, moment, seed)| answer(player, &whereabouts, listed[*k], (*least, *most), moment, *seed))?;
     Ok(bytes.iter().enumerate().map(|(k, &byte)| (byte, of.iter().zip(&answers).filter(|(of, _)| **of == k).map(|(_, odds)| *odds).collect())).collect())
 }
 
 /// The first moment each of bytes fell as presses were pressed. None while the stack holds it: with another value there the game runs wild, which looks like worse play.
-fn falls(console: &mut Console, buttons: &[u16], bytes: &[usize], mut state: Vec<u8>, presses: &[u8]) -> Result<Vec<Option<Moment>>> {
+fn falls(console: &mut Console, bytes: &[usize], mut state: Vec<u8>, presses: &[u8]) -> Result<Vec<Option<Moment>>> {
     console.load(&state)?;
     let mut found: Vec<Option<Moment>> = vec![None; bytes.len()];
     for (step, &press) in presses.iter().enumerate() {
-        console.hold(buttons[usize::from(press)], FRAMES_PER_STEP);
+        console.hold(buttons(press), FRAMES_PER_STEP);
         let after = console.now()?;
         let stack = console.stack(&state);
         for (found, &byte) in found.iter_mut().zip(bytes).filter(|(_, byte)| !stack.contains(*byte)) {
@@ -157,10 +159,10 @@ fn falls(console: &mut Console, buttons: &[u16], bytes: &[usize], mut state: Vec
     Ok(found)
 }
 
-fn answer(player: &mut Player, rules: &Rules, byte: usize, (least, most): (u8, u8), moment: &Moment, seed: i64) -> Result<Odds> {
+fn answer(player: &mut Player, whereabouts: &Whereabouts, byte: usize, (least, most): (u8, u8), moment: &Moment, seed: i64) -> Result<Odds> {
     let console = &mut player.console;
     let mut spent = Vec::new();
-    for &press in rules.presses.iter().filter(|&&press| press & TURBO == 0) {
+    for &press in PRESSES.iter().filter(|&&press| press & TURBO == 0) {
         console.load(&moment.state)?;
         console.hold(press, FRAMES_PER_STEP);
         spent.push((press, console.byte(&console.now()?, byte) < moment.held));
@@ -169,11 +171,11 @@ fn answer(player: &mut Player, rules: &Rules, byte: usize, (least, most): (u8, u
         let pressed = spent.iter().filter(|(press, _)| press & button != 0);
         2 * pressed.clone().filter(|(_, spent)| *spent).count() >= pressed.count().max(1) && !spent.iter().any(|(press, spent)| press & button == 0 && *spent)
     };
-    let presses = [&moment.presses[..moment.presses.len().min(AFTER)], &rules.even_odds(&mut Dice::new(&[seed]), AFTER)].concat();
+    let presses = [&moment.presses[..moment.presses.len().min(AFTER)], &even_odds(&mut Dice::new(&[seed]), AFTER)].concat();
     let mut far = |amount: u8| -> Result<(bool, usize)> {
         let mut state = moment.state.clone();
         state[player.console.offset(byte)] = amount;
-        reach(player, rules, state, &presses)
+        reach(player, whereabouts, state, &presses)
     };
     let less_is = match far(least)?.cmp(&far(most.max(moment.held))?) {
         std::cmp::Ordering::Less => LESS_IS_WORSE,
@@ -184,20 +186,20 @@ fn answer(player: &mut Player, rules: &Rules, byte: usize, (least, most): (u8, u
 }
 
 /// How far presses get: whether the game still listens at the end, and how many places they saw.
-fn reach(player: &mut Player, rules: &Rules, mut state: Vec<u8>, presses: &[u8]) -> Result<(bool, usize)> {
+fn reach(player: &mut Player, whereabouts: &Whereabouts, mut state: Vec<u8>, presses: &[u8]) -> Result<(bool, usize)> {
     let console = &mut player.console;
     console.load(&state)?;
     let start: Point = console.scroll(&state);
-    let mut camera = Camera::new(&rules.whereabouts, console, &state, start);
+    let mut camera = Camera::new(console, &state, start);
     let mut places = FxHashSet::default();
     for &press in presses {
-        console.hold(rules.presses[usize::from(press)], FRAMES_PER_STEP);
+        console.hold(buttons(press), FRAMES_PER_STEP);
         console.save(&mut state)?;
         let memory = console.whole_memory(&state);
         camera.step(console, &state);
-        places.insert(rules.whereabouts.place(camera.position, camera.scroll, &memory, &[]));
+        places.insert(whereabouts.place(camera.position, camera.scroll, &memory, &[]));
     }
-    Ok((!frozen(console, &rules.patience, &state)?, places.len()))
+    Ok((!frozen(console, &state)?, places.len()))
 }
 
 #[cfg(test)]
@@ -210,10 +212,8 @@ mod tests {
         let mut console = tiny().1;
         console.hold(0, 300);
         let state = console.now().unwrap();
-        let mut dice = Dice::new(&[1]);
-        let presses: Vec<u8> = (0..300).map(|_| dice.below(BUTTONS.len() as u64) as u8).collect();
         let bytes: Vec<usize> = (0..0x800).collect();
-        let moments = falls(&mut console, &BUTTONS, &bytes, state, &presses).unwrap();
+        let moments = falls(&mut console, &bytes, state, &even_odds(&mut Dice::new(&[1]), 300)).unwrap();
         let fell: Vec<(usize, Moment)> = moments.into_iter().enumerate().filter_map(|(byte, moment)| Some((byte, moment?))).collect();
         assert!(!fell.is_empty() && fell.iter().all(|(byte, moment)| !console.stack(&moment.state).contains(byte)));
     }

@@ -16,18 +16,18 @@ use explorer_core::counts::{Entry as Listing, Hoard, Kind, Tally};
 use explorer_core::diary::{self, Diary, Entry};
 use explorer_core::dice::Dice;
 use explorer_core::dreams::{ask, pushed, names, to_ask, Asked, Pushed, Dream, Known, Learned, Leaves, Mark, Move, Origin};
-use explorer_core::file::{self, Began, Stored};
-use explorer_core::game::{enter, settings as new_settings};
+use explorer_core::file::{self, Stored};
+use explorer_core::game::{buttons as buttons_of, enter, PRESSES};
 use explorer_core::goals::unsure;
 use explorer_core::lend::{takes, End, Thing};
 use explorer_core::lines::{Id, Leg, Lines};
 use explorer_core::listening::{beaten_at_end, start_leads_on, WaitsEnd};
 use explorer_core::packed::{Packed, Packer};
 use explorer_core::place::{Camera, Place, Point, SCREEN};
-use explorer_core::play::{explore, Learned as Listed, Rules, Start as From, FRAMES_PER_STEP};
-use explorer_core::player::{find, Player};
+use explorer_core::play::{even_odds, explore, Learned as Listed, Start as From, FRAMES_PER_STEP};
+use explorer_core::player::{find, Whereabouts};
 use explorer_core::pool;
-use explorer_core::run::{self, begin, go_on, read, Limits, Settings};
+use explorer_core::run::{self, begin, go_on, read, Limits};
 use explorer_core::show::{self, Names};
 use explorer_core::starts::{self, Start};
 use explorer_core::world::{Learnt, World};
@@ -52,14 +52,16 @@ fn game_of(rom: &str) -> pool::Game {
     pool::Game { core: path("QUICKNES_CORE"), rom: path(rom), pieces: None }
 }
 
-fn settings() -> String {
-    new_settings(Player { bytes: vec![X, X + 1], scrolled: [true, false] }, 400).to_string()
+const BUDGET: usize = 400;
+
+fn whereabouts() -> Whereabouts {
+    Whereabouts { bytes: vec![X, X + 1], scrolled: [true, false] }
 }
 
 fn new_run(name: &str) -> PathBuf {
     let path = std::env::temp_dir().join(format!("{name}-{}.run", std::process::id()));
     let _ = std::fs::remove_file(&path);
-    begin(&path, &settings(), &game(), None).unwrap();
+    begin(&path, whereabouts(), BUDGET, &game(), None).unwrap();
     path
 }
 
@@ -143,7 +145,7 @@ fn a_run_that_beats_the_game_says_by_which_save_and_films_it_to_the_last_words()
     println!("{said}");
     assert!(said.contains("K a processor second, ") && said.contains("% of 4 threads' time busy"));
 
-    let Stored { began, world, .. } = Stored::read(&folder.path().join("m.run")).unwrap();
+    let world = Stored::read(&folder.path().join("m.run")).unwrap().world;
     let beaten = world.beaten.unwrap();
     let news = format!("beaten by save {} at {:.2}M frames", beaten.0, world.frames as f64 / 1e6);
     assert!(said.lines().rev().take(3).any(|line| line == news), "{news}");
@@ -158,9 +160,8 @@ fn a_run_that_beats_the_game_says_by_which_save_and_films_it_to_the_last_words()
     assert_eq!(pictures, presses.len() as u32 * FRAMES_PER_STEP + FRAMES_AFTER_THE_END, "nobody knows the way home, so it begins there");
     assert!((seconds - of_sound).abs() < 0.03, "{seconds} s of pictures, {of_sound} s of sound");
 
-    let rules = Settings::of(&began).unwrap().rules;
     console.load(&home).unwrap();
-    presses.iter().for_each(|&press| console.hold(rules.presses[usize::from(press)], FRAMES_PER_STEP));
+    presses.iter().for_each(|&press| console.hold(buttons_of(press), FRAMES_PER_STEP));
     let before_the_end = console.picture();
     console.hold(0, FRAMES_AFTER_THE_END - 2);
     let last_words = console.picture();
@@ -178,7 +179,7 @@ fn a_run_that_beats_the_game_says_by_which_save_and_films_it_to_the_last_words()
 fn a_film_of_all_there_is_begins_at_switching_on_and_one_of_the_last_seconds_ends_at_the_save() {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("m.run");
-    begin(&path, &settings(), &game(), None).unwrap();
+    begin(&path, whereabouts(), BUDGET, &game(), None).unwrap();
     let world = go_on(&path, &game(), &limits(300_000, 4)).unwrap();
     let (id, save) = world.archive.saves().max_by_key(|(_, save)| save.visit.length).unwrap();
     let length = save.visit.length as u32 * FRAMES_PER_STEP;
@@ -225,7 +226,6 @@ fn dreams_of_the_first_boss(standing: Option<u8>, killers: bool, names: Leaves) 
     const AMMO: usize = 775;
     const SHOT: usize = 784; // on its way: it would hit though she presses nothing
     let mut console = game().console().unwrap();
-    let told: Settings = serde_json::from_str(&settings()).unwrap();
     let mut dice = Dice::new(&[1]);
     let (mut known, mut fighting, mut outside, mut way_in) = (Known::default(), Vec::new(), console.now().unwrap(), Vec::new());
     for (buttons, frames) in almost_home() {
@@ -244,7 +244,7 @@ fn dreams_of_the_first_boss(standing: Option<u8>, killers: bool, names: Leaves) 
             fighting.push(poked(&console, &state, &[(AMMO, 0), (HEALTH, standing.unwrap_or(5))]));
         }
         for _ in 0..3 {
-            told.rules.even_odds(&mut dice, 200).iter().for_each(|&press| console.hold(told.rules.presses[usize::from(press)], FRAMES_PER_STEP));
+            even_odds(&mut dice, 200).iter().for_each(|&press| console.hold(buttons_of(press), FRAMES_PER_STEP));
             let after = console.now().unwrap();
             if console.byte(&after, DEAD) == 0 {
                 known.see(&console.whole_memory(&after));
@@ -253,7 +253,7 @@ fn dreams_of_the_first_boss(standing: Option<u8>, killers: bool, names: Leaves) 
         console.load(&state).unwrap();
     }
     assert!(!fighting.is_empty() && fighting.iter().all(|state| console.byte(state, ENERGY) > 0));
-    let press = |buttons: u16| told.rules.presses.iter().position(|&press| press == buttons).unwrap() as u8;
+    let press = |buttons: u16| PRESSES.iter().position(|&press| press == buttons).unwrap() as u8;
     let way_in: Vec<u8> = way_in.into_iter().step_by(FRAMES_PER_STEP as usize).chain([0; 16]).map(press).collect(); // the room scrolls in for 16 steps
     let killer = poked(&console, &outside, &[(DEAD, 1)]);
     known.see(&console.whole_memory(&killer));
@@ -262,23 +262,23 @@ fn dreams_of_the_first_boss(standing: Option<u8>, killers: bool, names: Leaves) 
         let come = fighting.iter().map(|_| Origin { state: killer.clone(), position: [256, 240], way_in: way_in.clone() });
         stand.filter(|_| standing.is_some()).chain(come.filter(|_| killers)).collect()
     };
-    let (known, lasting, rules) = (&known, &[DEAD], &told.rules);
+    let (known, lasting) = (&known, &[DEAD]);
     let things = &[Thing { byte: AMMO, bits: 255, least: 12 }, Thing { byte: DEAD, bits: 1, least: 1 }];
     let rooms = &FxHashSet::from_iter([[1, 0]]);
     std::thread::scope(|scope| {
         let askings: Vec<_> = (0..4).map(|seed| {
             let asked = Asked { room: [1, 0], origins: origins(), names: names.clone(), seed };
-            scope.spawn(move || asked_often(&mut game().console().unwrap(), rules, Learned { known, lasting, things, rooms }, asked))
+            scope.spawn(move || asked_often(&mut game().console().unwrap(), Learned { known, lasting, things, rooms }, asked))
         }).collect();
         askings.into_iter().map(|asking| asking.join().unwrap()).collect()
     })
 }
 
 /// As many askings as are worth half a million frames, in one, each told the names that those before gave.
-fn asked_often(console: &mut Console, rules: &Rules, learned: Learned, mut asked: Asked) -> Dream {
+fn asked_often(console: &mut Console, learned: Learned, mut asked: Asked) -> Dream {
     let (mut all, seed) = (Dream { room: asked.room, ..Dream::default() }, asked.seed);
     while all.frames < 500_000 {
-        let dream = ask(console, rules, learned, &asked);
+        let dream = ask(console, &whereabouts(), learned, &asked);
         all.frames += dream.frames;
         all.found.extend(dream.found);
         all.again.extend(dream.again);
@@ -337,7 +337,6 @@ fn asked_there(rom: &str, room: u8, new: u8, done: impl Fn(&[u8]) -> bool, set: 
     let at = |room: u8| [i64::from(room % 4), i64::from(room / 4)];
     let rooms = (0..12).filter(|room| *room != new).map(at).collect();
     let mut console = game_of(rom).console().unwrap();
-    let rules = serde_json::from_str::<Settings>(&settings()).unwrap().rules;
     let (mut known, mut states, mut there_for) = (Known::default(), Vec::new(), 0);
     for (buttons, frames) in almost_home() {
         for _ in 0..frames.div_ceil(16) {
@@ -359,8 +358,8 @@ fn asked_there(rom: &str, room: u8, new: u8, done: impl Fn(&[u8]) -> bool, set: 
     let asked = Asked { room: at(room), origins: states.into_iter().map(|state| Origin { state, position, way_in: Vec::new() }).collect(), names: Leaves::new(), seed: 0 };
     std::thread::scope(|scope| {
         let askings: Vec<_> = (0..seeds).map(|seed| {
-            let (rules, asked, learned) = (&rules, &asked, Learned { known: &known, lasting: &[], things, rooms: &rooms });
-            scope.spawn(move || asked_often(&mut game_of(rom).console().unwrap(), rules, learned, Asked { seed, ..asked.clone() }))
+            let (asked, learned) = (&asked, Learned { known: &known, lasting: &[], things, rooms: &rooms });
+            scope.spawn(move || asked_often(&mut game_of(rom).console().unwrap(), learned, Asked { seed, ..asked.clone() }))
         }).collect();
         askings.into_iter().map(|asking| asking.join().unwrap()).collect()
     })
@@ -544,23 +543,6 @@ fn two_programs_cannot_play_one_run() {
     std::fs::remove_file(path).unwrap();
 }
 
-#[test]
-fn a_state_that_the_buttons_do_not_give_is_refused() {
-    let (path, other) = (new_run("other-state"), new_run("other-first"));
-    go_on(&path, &game(), &limits(300_000, 1)).unwrap();
-    let Stored { mut began, world, .. } = Stored::read(&path).unwrap();
-    let mut settings: serde_json::Value = serde_json::from_str(&began.settings).unwrap();
-    settings["rules"]["presses"].as_array_mut().unwrap().reverse();
-    began.settings = settings.to_string();
-    let (_, whole) = read(&path, &game()).unwrap();
-    assert_eq!(whole.lines, world.lines);
-    std::fs::remove_file(&other).unwrap();
-    file::begin(&other, &began, &whole).unwrap();
-    let refused = read(&other, &game()).unwrap_err();
-    assert!(format!("{refused:#}").contains("led somewhere else"), "{refused:#}");
-    [path, other].iter().for_each(|file| std::fs::remove_file(file).unwrap());
-}
-
 /// Lines as their file has them, for a test to press something else.
 #[derive(Serialize, Deserialize)]
 struct Opened {
@@ -574,13 +556,13 @@ struct Opened {
 fn a_run_goes_on_without_the_few_saves_that_come_out_different() {
     let folder = tempfile::tempdir().unwrap();
     let [path, damaged] = ["whole.run", "damaged.run"].map(|name| folder.path().join(name));
-    begin(&path, &settings(), &game(), None).unwrap();
+    begin(&path, whereabouts(), BUDGET, &game(), None).unwrap();
     go_on(&path, &game(), &limits(1_500_000, 1)).unwrap();
     let (began, whole) = read(&path, &game()).unwrap();
     let ids = |world: &World| world.archive.with_sleepers().map(|(id, _)| id).collect::<BTreeSet<Id>>();
     let lines = || rmp_serde::from_slice::<Opened>(&rmp_serde::to_vec_named(&whole.lines).unwrap()).unwrap();
     let way = |id: Id| std::iter::successors(Some(id), |&id| Some(whole.lines.leg(id).unwrap().parent).filter(|&id| id != Id(0)));
-    let (pool, rules) = (pool::Pool::new(&game(), 4, &began.first).unwrap(), Arc::new(Settings::of(&began).unwrap().rules));
+    let pool = pool::Pool::new(&game(), 4, &began.first).unwrap();
     let mut after: BTreeMap<Id, usize> = BTreeMap::new();
     ids(&whole).into_iter().flat_map(way).for_each(|id| *after.entry(id).or_default() += 1);
     let mut legs: Vec<Id> = after.keys().copied().filter(|&id| !whole.lines.leg(id).unwrap().presses.is_empty()).collect();
@@ -597,7 +579,7 @@ fn a_run_goes_on_without_the_few_saves_that_come_out_different() {
         let mut world = whole.clone();
         world.lines = written.clone();
         file::begin(&damaged, &began, &world).unwrap();
-        let now = Arc::new(written.clone()).states(&pool, &rules, ids(&whole).into_iter().collect()).unwrap();
+        let now = Arc::new(written.clone()).states(&pool, ids(&whole).into_iter().collect()).unwrap();
         let stay: BTreeSet<Id> = whole.archive.with_sleepers().filter(|(id, save)| now[id] == save.state).map(|(id, _)| id).collect();
         let gone: Vec<Id> = ids(&whole).difference(&stay).copied().collect();
         assert!(gone.iter().all(|&id| way(id).any(|id| pressed.contains(&id))));
@@ -641,8 +623,8 @@ fn a_run_from_a_file_has_the_clocks_of_one_from_power_on() {
     let [file, from_file, from_power_on] = ["title.starts", "file.run", "power.run"].map(|name| folder.path().join(name));
     let console = game().console().unwrap();
     starts::write(&file, None, &[Start { name: "title".into(), state: console.now().unwrap(), position: None, held: Vec::new(), length: 0 }]).unwrap();
-    begin(&from_file, &settings(), &game(), Some(&file)).unwrap();
-    begin(&from_power_on, &settings(), &game(), None).unwrap();
+    begin(&from_file, whereabouts(), BUDGET, &game(), Some(&file)).unwrap();
+    begin(&from_power_on, whereabouts(), BUDGET, &game(), None).unwrap();
     let tally = |run| Stored::read(run).unwrap().world.tally;
     assert!((0..0x800).any(|byte| tally(&from_power_on).is_clock(byte)), "it counts frames");
     assert_eq!(tally(&from_file), tally(&from_power_on));
@@ -666,7 +648,7 @@ fn a_try_tells_every_room_it_came_to_and_all_it_won() {
     let path = new_run("came");
     let world = go_on(&path, &game(), &limits(1_500_000, 1)).unwrap();
     let began = Stored::read(&path).unwrap().began;
-    let (rules, mut console, mut packer) = (Settings::of(&began).unwrap().rules, game().console().unwrap(), Packer::new(&began.first).unwrap());
+    let (mut console, mut packer) = (game().console().unwrap(), Packer::new(&began.first).unwrap());
     let (mut waits_end, mut dice) = (WaitsEnd::default(), Dice::new(&[1]));
     // Few of these saves lack a thing that a try wins: where she stands across a screen goes up in nearly every one.
     let hoard = Hoard([&world.archive.hoard.0[..], &[Listing { byte: X, mask: 255, kind: Kind::Item }]].concat());
@@ -674,7 +656,7 @@ fn a_try_tells_every_room_it_came_to_and_all_it_won() {
     let (mut other_rooms, mut came_from_another, mut wins) = (0, 0, 0);
     for (_, save) in world.archive.saves() {
         let from = From { place: save.place, position: save.position, before: save.before, length: save.visit.length, state: packer.unpack(&save.state).unwrap() };
-        let segment = explore(&mut console, &rules, &mut waits_end, &listed, &from, &mut dice).unwrap();
+        let segment = explore(&mut console, &began.whereabouts, &mut waits_end, &listed, &from, &mut dice).unwrap();
         assert!(segment.finds.iter().filter_map(|(place, _)| place.room()).all(|room| segment.tried.came.contains(&room)));
         assert_eq!(segment.tried.came.first().copied(), save.place.room());
         assert_eq!(segment.tried.came.iter().collect::<HashSet<_>>().len(), segment.tried.came.len(), "each room once");
@@ -701,7 +683,6 @@ fn a_try_tells_every_room_it_came_to_and_all_it_won() {
 #[test]
 fn a_room_where_she_lost_can_still_be_where_the_game_ends() {
     let mut console = game().console().unwrap();
-    let told: Settings = serde_json::from_str(&settings()).unwrap();
     let (mut fanfare, mut boots) = (Vec::new(), 0);
     for (buttons, frames) in almost_home() {
         for _ in 0..frames {
@@ -718,7 +699,7 @@ fn a_room_where_she_lost_can_still_be_where_the_game_ends() {
     win()[almost_home().len()..].iter().for_each(|&(buttons, frames)| console.hold(buttons, frames));
     let ending = console.now().unwrap();
     let (mut waits_end, room) = (WaitsEnd::default(), Some([0, 0]));
-    let mut won = |state, waits_end: &mut _| beaten_at_end(&mut console, &told.rules.patience, state, room, 0, waits_end).unwrap().0;
+    let mut won = |state, waits_end: &mut _| beaten_at_end(&mut console, state, room, 0, waits_end).unwrap().0;
     assert!(!won(&lost, &mut waits_end) && waits_end.is_empty());
     assert!(won(&ending, &mut waits_end));
     assert!(!won(&fanfare, &mut waits_end) && waits_end.contains(&room), "a wait that passes by itself isn't waited out twice");
@@ -753,12 +734,11 @@ fn the_map_is_the_games_own() {
 #[test]
 fn a_long_death_that_start_ends_at_last_is_no_ending() {
     let mut console = game_of("TINY_SLOW_DEATH_ROM").console().unwrap();
-    let told: Settings = serde_json::from_str(&settings()).unwrap();
     let first = enter(&mut console).unwrap();
     console.load(&poked(&console, &first, &[(ENERGY, 0)])).unwrap();
     console.hold(0, 8);
     let dying = console.now().unwrap();
-    let (won, frames) = beaten_at_end(&mut console, &told.rules.patience, &dying, Some([0, 0]), 0, &mut WaitsEnd::default()).unwrap();
+    let (won, frames) = beaten_at_end(&mut console, &dying, Some([0, 0]), 0, &mut WaitsEnd::default()).unwrap();
     assert!(!won);
     assert!(frames > 2048, "START didn't answer at once");
 }
@@ -766,9 +746,8 @@ fn a_long_death_that_start_ends_at_last_is_no_ending() {
 #[test]
 fn start_leads_on_from_a_game_over_and_not_from_play() {
     let mut console = game().console().unwrap();
-    let told: Settings = serde_json::from_str(&settings()).unwrap();
     let playing = enter(&mut console).unwrap();
-    let asked = |console: &mut Console, state: &[u8]| start_leads_on(console, &told.rules.patience, state).unwrap().0;
+    let asked = |console: &mut Console, state: &[u8]| start_leads_on(console, state).unwrap().0;
     assert!(!asked(&mut console, &playing));
     assert_eq!(console.now().unwrap(), playing, "put back");
     console.load(&poked(&console, &playing, &[(ENERGY, 0)])).unwrap();
@@ -780,13 +759,12 @@ fn start_leads_on_from_a_game_over_and_not_from_play() {
 #[test]
 fn half_the_tries_hold_one_button_and_the_others_change_theirs() {
     let mut console = game().console().unwrap();
-    let told: Settings = serde_json::from_str(&settings()).unwrap();
     let state = enter(&mut console).unwrap();
     let (mut waits_end, mut dice) = (WaitsEnd::default(), Dice::new(&[1]));
     let start = From { place: Place::Scroll { room: [0, 0], cell: [0, 0], pushed: None }, position: [0, 0], before: None, length: 0, state };
-    let start_button = told.rules.presses.len() - 1;
+    let start_button = PRESSES.len() - 1;
     let drawn: Vec<usize> = (0..60).map(|_| {
-        let tried = explore(&mut console, &told.rules, &mut waits_end, &Default::default(), &start, &mut dice).unwrap();
+        let tried = explore(&mut console, &whereabouts(), &mut waits_end, &Default::default(), &start, &mut dice).unwrap();
         tried.presses.into_iter().filter(|&press| usize::from(press) != start_button).collect::<HashSet<u8>>().len()
     }).collect();
     let held = drawn.iter().filter(|&&buttons| buttons == 1).count();
@@ -798,7 +776,6 @@ fn half_the_tries_hold_one_button_and_the_others_change_theirs() {
 fn a_false_number_named_first_does_not_hide_the_true_one() {
     const HIS_ROOM: Point = [1, 0];
     let mut console = game().console().unwrap();
-    let told: Settings = serde_json::from_str(&settings()).unwrap();
     let before_him = almost_home().into_iter().find_map(|(buttons, frames)| {
         console.hold(buttons, frames);
         Some(console.now().unwrap()).filter(|state| console.byte(state, ROOM) == 1 && console.byte(state, HEALTH) == 5)
@@ -808,7 +785,7 @@ fn a_false_number_named_first_does_not_hide_the_true_one() {
     let start = From { place: Place::Scroll { room: HIS_ROOM, cell: [16, 0], pushed: Some((Move::down(X), 1)) }, position: [256, 0], before: None, length: 0, state: before_him };
     let (mut waits_end, mut dice) = (WaitsEnd::default(), Dice::new(&[1]));
     let shown: Vec<BTreeSet<usize>> = (0..60).map(|_| {
-        let segment = explore(&mut console, &told.rules, &mut waits_end, &listed, &start, &mut dice).unwrap();
+        let segment = explore(&mut console, &whereabouts(), &mut waits_end, &listed, &start, &mut dice).unwrap();
         let memories = segment.tried.memories.unwrap();
         assert_eq!(memories.before, console.whole_memory(&start.state));
         for (place, find) in segment.finds.iter().flat_map(|(place, finds)| finds.iter().map(move |find| (place, find))).filter(|(_, find)| find.length == segment.presses.len() as u64) {
@@ -825,16 +802,15 @@ fn a_false_number_named_first_does_not_hide_the_true_one() {
 fn after_a_game_over_nobody_says_where_she_is() {
     const WHERE_SHE_LOST: Point = [512, 480];
     let mut console = game().console().unwrap();
-    let told: Settings = serde_json::from_str(&settings()).unwrap();
     almost_home().iter().for_each(|&(buttons, frames)| console.hold(buttons, frames));
     let lost = poked(&console, &console.now().unwrap(), &[(ENERGY, 0)]);
     console.load(&lost).unwrap();
-    let mut camera = Camera::new(&told.rules.whereabouts, &console, &lost, WHERE_SHE_LOST);
+    let mut camera = Camera::new(&console, &lost, WHERE_SHE_LOST);
     let mut sure = Vec::new();
     let mut waiting = lost.clone();
     for step in 0..100 {
         if step == 60 {
-            assert!(start_leads_on(&mut console, &told.rules.patience, &waiting).unwrap().0);
+            assert!(start_leads_on(&mut console, &waiting).unwrap().0);
             camera.lose();
         }
         console.hold(if step == 60 { START } else { 0 }, FRAMES_PER_STEP);
@@ -974,24 +950,6 @@ fn show_tells_the_most_of_a_byte_who_has_it_and_the_shortest_way_there_awake_and
 }
 
 #[test]
-fn a_run_with_a_setting_this_program_doesnt_know_is_refused_and_left_as_it_is() {
-    let known = new_run("known-settings");
-    let Stored { began, world, .. } = Stored::read(&known).unwrap();
-    for place in ["", "/rules", "/rules/patience", "/rules/whereabouts"] {
-        let mut settings: serde_json::Value = serde_json::from_str(&began.settings).unwrap();
-        settings.pointer_mut(place).unwrap()["of a later program"] = true.into();
-        let path = known.with_extension("unknown");
-        file::begin(&path, &Began { settings: settings.to_string(), ..began.clone() }, &world).unwrap();
-        let was = std::fs::read(&path).unwrap();
-        let Err(refused) = go_on(&path, &game(), &limits(100_000, 1)) else { panic!("{place}: gone on with") };
-        assert!(format!("{refused:#}").contains("of a later program"), "{refused:#}");
-        assert!(std::fs::read(&path).unwrap() == was);
-        std::fs::remove_file(path).unwrap();
-    }
-    std::fs::remove_file(known).unwrap();
-}
-
-#[test]
 fn a_damaged_file_is_refused() {
     let path = new_run("damaged");
     go_on(&path, &game(), &limits(300_000, 1)).unwrap();
@@ -1021,9 +979,9 @@ fn a_damaged_file_is_refused() {
 fn a_new_run_leaves_one_alone_that_is_there() {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("a.run");
-    begin(&path, &settings(), &game(), None).unwrap();
+    begin(&path, whereabouts(), BUDGET, &game(), None).unwrap();
     let was = std::fs::read(&path).unwrap();
-    assert!(begin(&path, &settings(), &game(), None).is_err(), "a run is there already");
+    assert!(begin(&path, whereabouts(), BUDGET, &game(), None).is_err(), "a run is there already");
     assert_eq!(std::fs::read(&path).unwrap(), was);
     assert_eq!(std::fs::read_dir(folder.path()).unwrap().count(), 1);
 }
@@ -1033,13 +991,13 @@ fn a_saves_presses_from_the_start_give_its_state() {
     let path = new_run("presses");
     let world = go_on(&path, &game(), &limits(3_000_000, 4)).unwrap();
     let began = Stored::read(&path).unwrap().began;
-    let (rules, mut console, mut packer) = (Settings::of(&began).unwrap().rules, game().console().unwrap(), packer(&path));
+    let (mut console, mut packer) = (game().console().unwrap(), packer(&path));
     let (count, mut from_the_start) = (world.archive.with_sleepers().count(), HashMap::new());
     for (id, save) in world.archive.with_sleepers().step_by(count / 60 + 1) {
         let (_, presses) = world.lines.way(id).unwrap();
         assert_eq!(presses.len() as u64, save.visit.length);
         console.load(&began.first).unwrap();
-        presses.iter().for_each(|&press| console.hold(rules.presses[usize::from(press)], FRAMES_PER_STEP));
+        presses.iter().for_each(|&press| console.hold(buttons_of(press), FRAMES_PER_STEP));
         let state = console.now().unwrap();
         assert!(state == packer.unpack(&save.state).unwrap(), "save {}", id.0);
         from_the_start.insert(id, state);
@@ -1073,7 +1031,7 @@ fn a_run_begins_from_the_very_states_of_its_file_and_one_that_fails_leaves_no_ru
     let [file, whole, failed] = ["five.starts", "whole.run", "failed.run"].map(|name| folder.path().join(name));
 
     starts::write(&file, None, &later).unwrap();
-    assert_eq!(begin(&whole, &settings(), &game(), Some(&file)).unwrap(), 5);
+    assert_eq!(begin(&whole, whereabouts(), BUDGET, &game(), Some(&file)).unwrap(), 5);
     let (began, world) = read(&whole, &game()).unwrap();
     let mut packer = Packer::new(&began.first).unwrap();
     let positions: Vec<Point> = world.archive.saves().map(|(_, save)| save.position).collect();
@@ -1085,7 +1043,7 @@ fn a_run_begins_from_the_very_states_of_its_file_and_one_that_fails_leaves_no_ru
     assert!(begun == later.iter().map(|start| (start.state.clone(), 1)).collect::<Vec<_>>());
 
     starts::write(&file, None, &[later[0].clone(), Start { state: vec![0; 9], ..later[1].clone() }]).unwrap();
-    assert!(begin(&failed, &settings(), &game(), Some(&file)).is_err());
+    assert!(begin(&failed, whereabouts(), BUDGET, &game(), Some(&file)).is_err());
     assert!(!failed.exists());
 }
 
@@ -1122,7 +1080,7 @@ fn a_run_begun_from_anothers_saves_knows_what_that_had_learnt_and_goes_on() {
     let (learnt, starts) = handed_over(&before, packer(&old));
     let file = new.with_extension("starts");
     starts::write(&file, Some(&learnt), &starts).unwrap();
-    begin(&new, &settings(), &game(), Some(&file)).unwrap();
+    begin(&new, whereabouts(), BUDGET, &game(), Some(&file)).unwrap();
 
     let console = game().console().unwrap();
     let (began, begun) = read(&new, &game()).unwrap();
@@ -1132,10 +1090,10 @@ fn a_run_begun_from_anothers_saves_knows_what_that_had_learnt_and_goes_on() {
     assert_eq!((&begun.pushed, begun.frames), (&before.pushed, 0));
     assert!(learnt.made < begun.made && begun.made <= before.made); // a given save that another makes unnecessary isn't counted again
     // Where each stands is asked of the new run: a number named since the old one kept it can have made its place another.
-    let (hoard, whereabouts) = (&begun.archive.hoard, Settings::of(&began).unwrap().rules.whereabouts);
+    let hoard = &begun.archive.hoard;
     for start in &starts {
         let memory = console.whole_memory(&start.state);
-        let place = whereabouts.place(start.position.unwrap(), console.scroll(&start.state), &memory, &begun.pushed);
+        let place = began.whereabouts.place(start.position.unwrap(), console.scroll(&start.state), &memory, &begun.pushed);
         assert!(begun.archive.visits(&place).iter().any(|visit| hoard.has_every_item_of(&visit.held, &hoard.held(&memory))), "{} left nobody with its items", start.name);
     }
 
@@ -1146,6 +1104,6 @@ fn a_run_begun_from_anothers_saves_knows_what_that_had_learnt_and_goes_on() {
     let short = Learnt { tally: Tally::new(vec![0; 5], &[]), ..learnt };
     starts::write(&file, Some(&short), &starts).unwrap();
     std::fs::remove_file(&new).unwrap();
-    assert!(begin(&new, &settings(), &game(), Some(&file)).is_err() && !new.exists());
+    assert!(begin(&new, whereabouts(), BUDGET, &game(), Some(&file)).is_err() && !new.exists());
     [old, file].into_iter().for_each(|path| std::fs::remove_file(path).unwrap());
 }

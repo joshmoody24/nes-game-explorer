@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::console::Console;
 use crate::dice::Dice;
 use crate::dreams::{Mark, Origin, Player, Won, LOOK};
+use crate::game::buttons;
 use crate::place::{Camera, Point};
 
 pub(crate) const STEPS: u32 = 350; // of 24 ways behind Metroid's statues once they were lent, 21 took more than 200 steps
@@ -104,7 +105,7 @@ impl<'a> Lender<'a> {
         if start.way_in.is_empty() {
             return Some(line);
         }
-        let way_in: Vec<u16> = start.way_in.iter().map(|&press| self.player.rules.presses[usize::from(press)]).collect();
+        let way_in: Vec<u16> = start.way_in.iter().map(|&press| buttons(press)).collect();
         self.play(&mut line, &way_in, |_, _, _| ());
         line.presses.extend(way_in);
         (line.room == Some(room)).then_some(line)
@@ -158,14 +159,14 @@ impl<'a> Lender<'a> {
     /// Goes on with the line; says which rooms it came to. saw is shown each step, and the state after it.
     fn play(&mut self, line: &mut Line, presses: &[u16], mut saw: impl FnMut(&Console, &Camera, &[u8])) -> FxHashSet<Point> {
         let player = &mut self.player;
-        let mut camera = Camera::new(&player.rules.whereabouts, player.console, &line.now, line.now_at);
+        let mut camera = Camera::new(player.console, &line.now, line.now_at);
         let mut came = FxHashSet::default();
         player.load(&line.now);
         for &button in presses {
             player.press(button);
             line.now = player.now();
             camera.step(player.console, &line.now);
-            line.room = player.rules.whereabouts.place(camera.position, camera.scroll, &player.memory_of(&line.now), &[]).room().filter(|_| camera.sure());
+            line.room = player.whereabouts.place(camera.position, camera.scroll, &player.memory_of(&line.now), &[]).room().filter(|_| camera.sure());
             came.extend(line.room);
             saw(player.console, &camera, &line.now);
         }

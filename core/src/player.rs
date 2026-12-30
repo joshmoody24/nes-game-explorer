@@ -20,9 +20,9 @@ const SPRITE: usize = 4;
 const SPRITE_X: usize = 3;
 const SPRITE_Y: usize = 0;
 
-#[derive(Default, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Player {
+/// What tells where the player is.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Whereabouts {
     /// Where the console's own memory holds x, then y; fewer where no byte answers
     pub bytes: Vec<usize>,
     /// Whether each counts on the background, which scrolls, and not on the screen
@@ -35,7 +35,7 @@ struct Seeker<'a> {
 }
 
 /// moments: of play, at most SAVES of them count.
-pub fn find(console: &mut Console, moments: &[Vec<u8>], dice: &mut Dice) -> Result<Player> {
+pub fn find(console: &mut Console, moments: &[Vec<u8>], dice: &mut Dice) -> Result<Whereabouts> {
     let mut saves = Vec::new();
     for moment in moments.iter().cycle().take(SAVES) {
         console.load(moment)?;
@@ -55,7 +55,7 @@ pub fn find(console: &mut Console, moments: &[Vec<u8>], dice: &mut Dice) -> Resu
     let down = across.and_then(|across| most_followed(1, Some(across)));
     let bytes: Vec<usize> = [across, down].into_iter().flatten().collect();
     let scrolled = seeker.scrolled(&bytes)?;
-    Ok(Player { bytes, scrolled })
+    Ok(Whereabouts { bytes, scrolled })
 }
 
 impl Seeker<'_> {

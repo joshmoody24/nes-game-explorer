@@ -16,10 +16,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::console::Console;
 use crate::dice::Dice;
+use crate::game::{buttons, FROZEN_DIFF, PRESSES};
 use crate::lend::{self, End, Lender, Line, Thing};
-use crate::listening::probe;
-use crate::place::{Camera, Point, Whereabouts};
-use crate::play::{Rules, FRAMES_PER_STEP};
+use crate::listening::{probe, PROBE_FRAMES};
+use crate::place::{Camera, Point};
+use crate::play::{briefly_held, FRAMES_PER_STEP};
+use crate::player::Whereabouts;
 
 pub const TRIES: usize = 16; // of an asking, and again from each win: few, so that each room soon has its first. What they begin is asked to its end
 const STEPS: u32 = 200; // that a number moved on has to do something
@@ -222,8 +224,8 @@ pub fn to_ask(rooms: &[Point], soon: &BTreeSet<Point>, before: &[Dream], played:
 }
 
 /// One room asked once, on one console.
-pub fn ask(console: &mut Console, rules: &Rules, learned: Learned, asked: &Asked) -> Dream {
-    let mut lender = Lender::new(Player::new(console, rules, learned.still()), learned.known.never_changed(), learned.rooms, learned.things);
+pub fn ask(console: &mut Console, whereabouts: &Whereabouts, learned: Learned, asked: &Asked) -> Dream {
+    let mut lender = Lender::new(Player::new(console, whereabouts, learned.still()), learned.known.never_changed(), learned.rooms, learned.things);
     let (mut moves, mut dice) = (Moves { names: asked.names.clone(), again: asked.names.keys().map(|&name| (name, [0, 0])).collect(), ..Moves::default() }, Dice::new(&[asked.seed, asked.room[0], asked.room[1]]));
     let origins: Vec<Rc<Origin>> = asked.origins.iter().cloned().map(Rc::new).collect();
     let mut origins = origins.iter().cycle();
@@ -233,7 +235,7 @@ pub fn ask(console: &mut Console, rules: &Rules, learned: Learned, asked: &Asked
         let buttons = lender.player.any_buttons(lend::STEPS, &mut dice);
         let Some(line) = winner.or_else(|| lender.one_to_go_on(&mut dice)).or_else(|| lender.copy(origin, asked.room, &mut dice)) else { continue };
         let mut watched = Watched::new(asked.room, &line);
-        lender.follow(line.clone(), buttons.clone(), |console, camera, now| watched.see(console, rules, camera, now));
+        lender.follow(line.clone(), buttons.clone(), |console, camera, now| watched.see(console, whereabouts, camera, now));
         if let Some(won) = moves.ask(&mut lender.player, &watched, &buttons, learned.things, &mut dice).filter(|won| lender.is_news(&won.things)) {
             to_try.extend(vec![Some(lender.after(&line, &buttons, &won, asked.room)); TRIES]);
         }
@@ -273,8 +275,8 @@ impl Watched {
         Watched { room, moments: vec![Moment { state: line.now.clone(), position: line.now_at, here: line.room == Some(room) }] }
     }
 
-    pub fn see(&mut self, console: &Console, rules: &Rules, camera: &Camera, now: &[u8]) {
-        self.moments.push(self.moment(console, &rules.whereabouts, camera, now));
+    pub fn see(&mut self, console: &Console, whereabouts: &Whereabouts, camera: &Camera, now: &[u8]) {
+        self.moments.push(self.moment(console, whereabouts, camera, now));
     }
 
     fn moment(&self, console: &Console, whereabouts: &Whereabouts, camera: &Camera, now: &[u8]) -> Moment {
@@ -285,7 +287,7 @@ impl Watched {
     /// The step once a number was moved on before it. The picture may not have scrolled as far as in the try: by the try's position she would be a room off.
     fn moved_on(&self, console: &Console, whereabouts: &Whereabouts, step: usize, now: &[u8]) -> Moment {
         let before = &self.moments[step];
-        let mut camera = Camera::new(whereabouts, console, &before.state, before.position);
+        let mut camera = Camera::new(console, &before.state, before.position);
         camera.step(console, now);
         self.moment(console, whereabouts, &camera, now)
     }
@@ -355,7 +357,7 @@ impl Moves {
             let things: Vec<Thing> = found.marks.iter().filter(of_the_name).flat_map(lend::things).collect();
             self.names.entry(way).or_insert_with(|| found.marks.clone());
             self.found.entry(way).and_modify(|before| before.marks.extend(without(&found.marks, &before.marks))).or_insert(found);
-            let now = watched.moved_on(player.console, &player.rules.whereabouts, step, &now);
+            let now = watched.moved_on(player.console, player.whereabouts, step, &now);
             if !things.is_empty() && now.here {
                 return Some(Won { step, things, now: now.state, now_at: now.position });
             }
@@ -367,15 +369,15 @@ impl Moves {
 /// Plays throwaway copies.
 pub(crate) struct Player<'a> {
     pub console: &'a mut Console,
-    pub rules: &'a Rules,
+    pub whereabouts: &'a Whereabouts,
     /// The bits that never changed in the whole run
     pub still: Vec<u8>,
     pub frames: u64,
 }
 
 impl<'a> Player<'a> {
-    pub fn new(console: &'a mut Console, rules: &'a Rules, still: Vec<u8>) -> Self {
-        Player { console, rules, still, frames: 0 }
+    pub fn new(console: &'a mut Console, whereabouts: &'a Whereabouts, still: Vec<u8>) -> Self {
+        Player { console, whereabouts, still, frames: 0 }
     }
 
     pub fn load(&mut self, state: &[u8]) {
@@ -405,15 +407,14 @@ impl<'a> Player<'a> {
 
     /// Buttons at even odds, each held as briefly as a try ever holds them.
     pub fn any_buttons(&self, steps: u32, dice: &mut Dice) -> Vec<u16> {
-        self.rules.briefly_held(dice, steps as usize, self.rules.presses.len() - 1).into_iter().map(|press| self.rules.presses[usize::from(press)]).collect()
+        briefly_held(dice, steps as usize, PRESSES.len() - 1).into_iter().map(buttons).collect()
     }
 
     /// Whether the game no longer answers to buttons: a game over, an ending.
     pub fn over(&mut self) -> bool {
-        let patience = &self.rules.patience;
-        self.frames += patience.probe_frames();
+        self.frames += PROBE_FRAMES;
         let here = self.now();
-        probe(self.console, patience, &here).expect("a copy plays").0 <= patience.frozen_diff
+        probe(self.console, &here).expect("a copy plays").0 <= FROZEN_DIFF
     }
 
     /// Which of these bits stay as they are after for some 10 s of any buttons; None: she doesn't outlive that.
