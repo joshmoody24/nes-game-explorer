@@ -212,7 +212,7 @@ mod tests {
         world.archive.rehoard(Hoard(vec![entry(0, 1, Kind::Item), entry(1, 255, Kind::Item), entry(2, 255, Kind::Proven)]), Vec::new());
         for (id, held) in (1..).zip([vec![1, 2, 1], vec![1, 1, 9]]) {
             let place = Place::Scroll { room: [0, 0], cell: [0, 0], pushed: None };
-            let save = Save { place, visit: Visit { held, length: 1 }, parent: Id(0), position: [0, 0], look: Some(id as i64), at: 0, tries: 0, ground: Id(id), before: None, came_in: None, state: Default::default() };
+            let save = Save { place, visit: Visit { held: held.into(), length: 1 }, parent: Id(0), position: [0, 0], look: Some(id as i64), at: 0, tries: 0, ground: Id(id), before: None, came_in: None, state: Default::default() };
             world.archive.offer(Id(id), save);
         }
         if has_goal {
@@ -252,7 +252,7 @@ mod tests {
 
     /// Of who holds so much and stands next door.
     fn next_door(world: &World, id: u64, held: [u8; 3]) -> Save {
-        Save { place: Place::Scroll { room: [1, 0], cell: [id as i64, 0], pushed: None }, parent: Id(1), visit: Visit { held: held.to_vec(), length: 1 }, ..world.archive.find(Id(1)).unwrap().clone() }
+        Save { place: Place::Scroll { room: [1, 0], cell: [id as i64, 0], pushed: None }, parent: Id(1), visit: Visit { held: held.into(), length: 1 }, ..world.archive.find(Id(1)).unwrap().clone() }
     }
 
     /// As a run does, whoever's try left it: the next pick lets it join.
@@ -345,7 +345,7 @@ mod tests {
         assert_eq!(nearest(&choice), [3], "what it costs who lacks what it takes, as 4, nobody has asked yet, and 5 wasn't kept");
         let mut dice = Dice::new(&[1]);
         assert!((0..99).filter_map(|_| { let (id, aim) = choice.pick(&world, &mut dice); Some((id, aim?.price)) }).all(|(id, price)| price == if id == Id(3) { 1 } else { 2 }));
-        found(&mut world, &mut choice, 6, Save { visit: Visit { held: vec![1, 2, 9], length: 1 }, ..near });
+        found(&mut world, &mut choice, 6, Save { visit: Visit { held: [1, 2, 9].into(), length: 1 }, ..near });
         assert!(world.archive.find(Id(3)).is_none());
         (0..99).for_each(|_| { choice.pick(&world, &mut dice); });
         assert_eq!(nearest(&choice), [6], "a better save has her place in front");
@@ -374,7 +374,7 @@ mod tests {
         let mut choice = choice(&world);
         let near = next_door(&world, 3, [1, 2, 1]);
         found(&mut world, &mut choice, 3, near.clone());
-        world.archive.offer(Id(6), Save { visit: Visit { held: vec![1, 2, 9], length: 1 }, ..near });
+        world.archive.offer(Id(6), Save { visit: Visit { held: [1, 2, 9].into(), length: 1 }, ..near });
         assert!((0..99).all(|_| choice.pick(&world, &mut dice).0 != Id(3)));
         assert_eq!(nearest(&choice), [1, 2]);
     }
@@ -425,7 +425,7 @@ mod tests {
     fn who_was_tried_oftener_goes_less_often() {
         let (mut world, mut dice) = (world(true), Dice::new(&[1]));
         (0..99).for_each(|_| world.archive.tried(Id(2), None, 1));
-        let newcomer = Save { visit: Visit { held: vec![1, 3, 0], length: 1 }, ..world.archive.find(Id(2)).unwrap().clone() };
+        let newcomer = Save { visit: Visit { held: [1, 3, 0].into(), length: 1 }, ..world.archive.find(Id(2)).unwrap().clone() };
         assert!(world.archive.offer(Id(3), newcomer));
         let mut choice = choice(&world);
         let picked: Vec<Id> = (0..4000).map(|_| choice.pick(&world, &mut dice)).filter(|(_, aim)| aim.is_some()).map(|(id, _)| id).collect();
@@ -440,7 +440,7 @@ mod tests {
         let mut other = choice(&world).toward.remove(0);
         other.end = [9, 9];
         let one = world.archive.find(Id(1)).unwrap().clone();
-        let offer = |world: &mut World, id: u64, supply| world.archive.offer(Id(id), Save { place: Place::Scroll { room: [0, 0], cell: [id as i64 % 10, 1], pushed: None }, visit: Visit { held: vec![1, 2, supply], length: 1 }, ..one.clone() });
+        let offer = |world: &mut World, id: u64, supply| world.archive.offer(Id(id), Save { place: Place::Scroll { room: [0, 0], cell: [id as i64 % 10, 1], pushed: None }, visit: Visit { held: [1, 2, supply].into(), length: 1 }, ..one.clone() });
         (10..20).for_each(|id| assert!(offer(&mut world, id, 1)));
         let mut choice = choice(&world);
         choice.toward.push(other);
@@ -497,7 +497,7 @@ mod tests {
         let (mut world, mut choice, mut dice) = (many(), Choice::new(1), Dice::new(&[1]));
         choice.pick(&world, &mut dice);
         for (id, is_weighed) in (301..).zip([false, false, false, false, true]) {
-            let better = Save { visit: Visit { held: vec![1, 9, 0], length: 1 }, ..world.archive.find(Id(id - 201)).unwrap().clone() };
+            let better = Save { visit: Visit { held: [1, 9, 0].into(), length: 1 }, ..world.archive.find(Id(id - 201)).unwrap().clone() };
             assert!(world.archive.offer(Id(id), better));
             world.made += 1;
             choice.gone = 0;
@@ -597,7 +597,7 @@ mod tests {
         let (mut world, mut dice) = (world(false), Dice::new(&[1]));
         let mut choice = choice(&world);
         choice.pick(&world, &mut dice);
-        let better = Save { visit: Visit { held: vec![1, 3, 9], length: 1 }, ..world.archive.find(Id(1)).unwrap().clone() };
+        let better = Save { visit: Visit { held: [1, 3, 9].into(), length: 1 }, ..world.archive.find(Id(1)).unwrap().clone() };
         world.archive.offer(Id(3), better);
         assert_eq!(choice.pick(&world, &mut dice).0, Id(3));
     }
