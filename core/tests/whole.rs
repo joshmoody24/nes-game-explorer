@@ -729,7 +729,7 @@ fn shots_are_spent_by_the_one_switch_that_shoots_and_with_less_energy_play_goes_
         std::fs::remove_file(path).unwrap();
         let pool = pool::Pool::new(&game(), 4, &began.first).unwrap();
         let asked = supplies::ask(&pool, whereabouts(), &world, &[ENERGY, 775, ROOM], &mut Dice::new(&[1])).unwrap();
-        let numbers: Vec<u8> = asked[2].2.iter().map(|(_, number)| *number).collect();
+        let numbers: Vec<u8> = asked[2].2.iter().filter_map(|(_, number)| *number).collect();
         assert!(numbers.len() > 2 && numbers.iter().collect::<HashSet<_>>().len() == numbers.len(), "each room has a number of its own: {numbers:?}");
         let answers: BTreeMap<usize, Vec<_>> = asked.into_iter().map(|(byte, answers, _)| (byte, answers)).collect();
         let spends = |odds: &[i64]| odds.iter().map(|&odds| odds > 0).collect::<Vec<_>>();

@@ -36,7 +36,8 @@ const MOST: i64 = 3 * SURE; // what a byte's past counts at most, so that it can
 
 const QUESTIONS: usize = SWITCHES.len() + 1; // each switch: does it alone spend it? And: does play go worse with less of it?
 type Odds = [i64; QUESTIONS];
-type ByRoom = Vec<(Point, u8)>;
+/// Of each room with two savers or more, the number that most of them have, where there is one.
+type ByRoom = Vec<(Point, Option<u8>)>;
 
 /// What was answered so far about each byte.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -47,9 +48,10 @@ struct Judged {
     odds: Odds,
     /// Saves the run had made by then
     made: u64,
+    /// Where savers held this and that alike, what most held the last time they agreed
     #[serde(default)]
     by_room: ByRoom,
-    /// Each room had the same the time before: it says where she is, not what she has.
+    /// Rooms differ and most had the same the time before: it says where she is, not what she has.
     #[serde(default)]
     is_where: bool,
 }
@@ -66,9 +68,10 @@ impl Evidence {
         let judged = self.0.entry(byte).or_insert(Judged { odds: [0; QUESTIONS], made: 0, by_room: Vec::new(), is_where: false });
         judged.odds = std::array::from_fn(|k| (judged.odds[k] + answers.iter().map(|odds| odds[k]).sum::<i64>()).clamp(-MOST, MOST));
         if made >= 2 * judged.made { // or most savers are the same as then
-            let before: FxHashMap<Point, u8> = std::mem::replace(&mut judged.by_room, by_room).into_iter().collect();
-            let mut same = judged.by_room.iter().filter_map(|(room, number)| Some(before.get(room)? == number)).peekable();
-            judged.is_where = same.peek().is_some() && same.all(|same| same);
+            let before: FxHashMap<Point, Option<u8>> = std::mem::take(&mut judged.by_room).into_iter().collect();
+            let same: Vec<bool> = by_room.iter().filter_map(|(room, number)| Some(number.is_some() && before.get(room)? == number)).collect();
+            judged.by_room = by_room.into_iter().map(|(room, number)| (room, number.or(before.get(&room).copied().flatten()))).collect();
+            judged.is_where = 2 * same.iter().filter(|same| **same).count() > same.len() && rooms_differ(&judged.by_room);
         }
         judged.made = made;
     }
@@ -154,14 +157,19 @@ pub fn ask(pool: &Pool, whereabouts: Whereabouts, world: &World, bytes: &[usize]
     Ok(bytes.iter().enumerate().map(|(k, &byte)| (byte, of.iter().zip(&answers).filter(|(of, _)| **of == k).map(|(_, odds)| *odds).collect(), rooms_hold(k))).collect())
 }
 
-/// The commonest number of each room with two savers or more; none at all unless in more than half of these rooms most savers have one that isn't the one most rooms share.
 fn by_room(held: impl Iterator<Item = (Point, u8)>) -> ByRoom {
     let mut rooms: BTreeMap<Point, Vec<u8>> = BTreeMap::new();
     held.for_each(|(room, number)| rooms.entry(room).or_default().push(number));
-    rooms.retain(|_, numbers| numbers.len() > 1);
-    let most_have: Vec<u8> = rooms.values().map(|numbers| (commonest(numbers), numbers.len())).filter(|((_, times), all)| 2 * times > *all).map(|((number, _), _)| number).collect();
-    let differ = most_have.len() - commonest(&most_have).1;
-    if 2 * differ > rooms.len() { rooms.iter().map(|(room, numbers)| (*room, commonest(numbers).0)).collect() } else { Vec::new() }
+    rooms.into_iter().filter(|(_, numbers)| numbers.len() > 1).map(|(room, numbers)| {
+        let (number, times) = commonest(&numbers);
+        (room, (2 * times > numbers.len()).then_some(number))
+    }).collect()
+}
+
+/// Whether more than half of the rooms have a number that isn't the one most of them share.
+fn rooms_differ(by_room: &ByRoom) -> bool {
+    let numbers: Vec<u8> = by_room.iter().filter_map(|(_, number)| *number).collect();
+    2 * (numbers.len() - commonest(&numbers).1) > by_room.len()
 }
 
 fn commonest(numbers: &[u8]) -> (u8, usize) {
@@ -241,23 +249,34 @@ mod tests {
     fn a_byte_with_the_same_number_in_the_same_room_time_after_time_says_where_she_is() {
         // Of each room, west to east, what its savers hold
         let of = |rooms: &[&[u8]]| by_room((0..).zip(rooms).flat_map(|(x, held)| held.iter().map(move |&number| ([x, 0], number))));
-        assert_eq!(of(&[&[4, 4, 9], &[1, 1], &[5, 5], &[2]]), [([0, 0], 4), ([1, 0], 1), ([2, 0], 5)], "one saver says nothing of a room");
-        assert_eq!(of(&[&[4, 4, 9], &[1, 1], &[5, 6], &[2]]), [], "one room of three differs, too few");
-        assert_eq!(of(&[&[3, 3], &[3, 3], &[5, 5], &[6, 6]]), [], "half the rooms share a number");
-        assert_eq!(of(&[&[4, 4], &[5, 5]]), [], "two rooms are too few");
+        assert_eq!(of(&[&[4, 4, 9], &[1, 1], &[5, 6], &[2]]), [([0, 0], Some(4)), ([1, 0], Some(1)), ([2, 0], None)], "one saver says nothing of a room");
+        let differ = |rooms: &[&[u8]]| rooms_differ(&of(rooms));
+        assert!(differ(&[&[4, 4, 9], &[1, 1], &[5, 5], &[2]]));
+        assert!(!differ(&[&[4, 4, 9], &[1, 1], &[5, 6], &[2]]), "one room of three differs, too few");
+        assert!(!differ(&[&[3, 3], &[3, 3], &[5, 5], &[6, 6]]), "half the rooms share a number");
+        assert!(!differ(&[&[4, 4], &[5, 5]]), "two rooms are too few");
 
-        let (square, energy, same) = ([&[4, 4][..], &[1, 1], &[5, 5]], [&[9, 9][..], &[1, 1], &[5, 5]], [&[7, 7][..]; 3]);
-        let judged = |askings: &[[&[u8]; 3]]| {
+        let square: [&[u8]; 5] = [&[4, 4], &[1, 1], &[5, 5], &[6, 6], &[2, 2]];
+        let judged = |askings: &[&[&[u8]]]| {
             let mut evidence = Evidence::default();
             askings.iter().enumerate().for_each(|(k, rooms)| evidence.add(1, &[[SURE; QUESTIONS]], of(rooms), 1 << k));
             assert!(evidence.ask_again().contains(&1), "it is asked about again, whatever it is taken for");
             [evidence.proven().contains(&1), evidence.says_where(1)]
         };
-        assert_eq!(judged(&[square]), [true, false], "all savers may be of one line");
-        assert_eq!(judged(&[square, square]), [false, true]);
-        assert_eq!(judged(&[square, energy]), [true, false]);
-        assert_eq!(judged(&[square, same, square]), [true, false]);
-        assert_eq!(judged(&[square, square, energy]), [true, false], "the last asking counts");
+        assert_eq!(judged(&[&square]), [true, false], "all savers may be of one line");
+        assert_eq!(judged(&[&square, &square]), [false, true]);
+        for rooms in 3..=5 {
+            let odd = |one_room| std::iter::once(one_room).chain(square[1..rooms].iter().copied()).collect::<Vec<_>>();
+            assert_eq!(judged(&[&square[..rooms], &square[..rooms], &odd(&[4, 200])]), [false, true], "one odd room of {rooms}");
+            assert_eq!(judged(&[&square[..rooms], &square[..rooms], &odd(&[200, 200]), &square[..rooms]]), [false, true], "one odd room of {rooms}");
+        }
+        let energy: [&[u8]; 5] = [&[4, 4], &[1, 1], &[9, 9], &[8, 8], &[7, 7]];
+        assert_eq!(judged(&[&square, &energy]), [true, false], "most rooms changed");
+        assert_eq!(judged(&[&square, &[&[7, 7][..]; 5], &square]), [true, false]);
+        let varied: [&[u8]; 5] = [&[4, 4], &[1, 1], &[9, 8], &[8, 7], &[7, 6]];
+        assert_eq!(judged(&[&square, &square, &varied]), [true, false], "in most rooms savers have this and that");
+        assert_eq!(judged(&[&square, &square, &energy]), [true, false], "the last asking counts");
+        assert_eq!(judged(&[&[&[7, 7][..]; 5], &[&[7, 7][..]; 5]]), [true, false], "alike in every room");
 
         let mut evidence = Evidence::default();
         let mut at = |made| { evidence.add(1, &[], of(&square), made); evidence.says_where(1) };
