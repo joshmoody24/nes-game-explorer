@@ -303,12 +303,12 @@ impl Cartridge<'_> {
         ((!matches!(lines[0], Line::Exit(_))).then_some(lines), more)
     }
 
-    /// Whether the code from first to last can be a wait for an interrupt (the core's Wait_Loop::pass knows these instructions).
+    /// Whether the code from first to last can be a wait for an interrupt or the picture chip (the core's Wait_Loop::pass knows these instructions).
     fn may_wait(&self, (_, bank): Bank, first: usize, last: usize) -> bool {
         let mut pc = first;
         while pc < last {
             let byte = |k: usize| self.code[bank * WINDOW + (pc + k) % WINDOW];
-            let of_device = byte(0) == 0xAD && byte(2) >= 8;
+            let of_device = byte(0) == 0xAD && byte(2) >= 8 && [byte(1), byte(2)] != [0x02, 0x20];
             if of_device || !matches!(byte(0), 0xA9 | 0xA5 | 0xA6 | 0xA4 | 0xAD | 0x29 | 0xAA | 0xA8 | 0x8A | 0x98 | 0xC9 | 0xC5 | 0x4C | 0xF0 | 0xD0 | 0x10 | 0x30) {
                 return false;
             }

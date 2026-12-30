@@ -474,6 +474,46 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_wait_for_the_first_sprite_ends_as_if_played_through() {
+        const KNOWN: u8 = 0xC9; // CMP #: the core knows it in a wait
+        const UNKNOWN: u8 = 0x09; // ORA #: with 0 it does as much where the carry is set, and takes as long
+        let mut console = tiny().1;
+        console.hold(0, 300);
+        let start = console.now().unwrap();
+        let mut dice = Dice::new(&[5]);
+        let mut any = || dice.below(256) as u8;
+        let mut waits = 0;
+        for game in 0..500 {
+            let [mask, scroll] = [[0x40, 0xC0, 0x60, 0x20][usize::from(any() % 4)], any()];
+            #[rustfmt::skip]
+            let program = |nothing: u8| [
+                0x38, 0x2C, 0x02, 0x20, 0x8D, 0x05, 0x20, // SEC, BIT $2002, STA $2005: the next write there is the second
+                0xAD, 0x02, 0x20, 0x29, mask, nothing, 0, 0xD0, 0xF7, // LDA $2002, AND # until it is clear
+                0xAD, 0x02, 0x20, 0x29, mask, nothing, 0, 0xF0, 0xF7, // until it is set
+                0xE6, 0x10, 0xA9, scroll, 0x8D, 0x05, 0x20, 0x4C, 0x01, 0x03, // INC $10, STA $2005 and again
+            ];
+            let mut state = start.clone();
+            block(&mut state, "PPUR")[..2].copy_from_slice(&[any() & 0x3F, 0x1E]);
+            block(&mut state, "SPRT")[..0x100].fill_with(&mut any);
+            block(&mut state, "NTAB")[..0x800].fill_with(&mut any);
+            block(&mut state, "LRAM")[0x10] = 0;
+            block(&mut state, "CPUR")[..2].copy_from_slice(&[0x00, 0x03]);
+            let after = [KNOWN, UNKNOWN].map(|nothing| {
+                let program = program(nothing);
+                block(&mut state, "LRAM")[0x300..][..program.len()].copy_from_slice(&program);
+                console.load(&state).unwrap();
+                console.hold(0, 1 + game % 4);
+                let mut after = console.now().unwrap();
+                block(&mut after, "LRAM")[0x300..][..program.len()].fill(0);
+                after
+            });
+            assert!(after[0] == after[1], "game {game}");
+            waits += u32::from(block(&mut after[0].clone(), "LRAM")[0x10]);
+        }
+        assert!(waits > 300, "{waits} waits ended");
+    }
+
+    #[test]
     fn sprites_copied_twice_by_one_instruction_at_a_frames_end() {
         let mut console = tiny().1;
         console.hold(0, 300);

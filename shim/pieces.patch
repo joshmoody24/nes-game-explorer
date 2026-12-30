@@ -36,7 +36,7 @@
  }
  
  void Nes_Cpu::reset( void const* unmapped_page )
-@@ -180,6 +185,27 @@
+@@ -196,6 +201,28 @@
  	}
  };
  
@@ -44,10 +44,11 @@
 +{
 +	if ( clock >= cpu->clock_limit )
 +		return clock;
-+	Wait_Loop const before = { a, x, y, nz, c };
++	Wait_Loop const before = { a, x, y, nz, c, false };
 +	Wait_Loop after = before;
-+	int cycles = after.pass( cpu->code_map, cpu->low_mem, pc );
-+	return cycles && after == before ? clock + (cpu->clock_limit - clock) / cycles * cycles : clock;
++	Nes_Core& core = STATIC_CAST(Nes_Core&,*cpu);
++	int cycles = after.pass( core, pc );
++	return cycles && after == before ? after.skip( core, cycles, clock ) : clock;
 +}
 +
 +int Nes_Cpu::piece_reads( Nes_Cpu* cpu, unsigned addr, long clock ) { return STATIC_CAST(Nes_Core&,*cpu).cpu_read( addr, clock ); }
@@ -64,7 +65,7 @@
  Nes_Cpu::result_t Nes_Cpu::run( nes_time_t end )
  {
  	set_end_time_( end );
-@@ -235,6 +261,7 @@
+@@ -251,6 +278,7 @@
  		SET_STATUS( temp );
  	}
  	
@@ -72,7 +73,7 @@
  	unsigned busy_loop = 0x10000; // where the last loop that isn't a wait starts
  	
  	goto loop;
-@@ -254,6 +281,17 @@
+@@ -271,6 +299,17 @@
  	clock_count--;
  loop:
  	
@@ -135,5 +136,5 @@
 +	static void piece_writes( Nes_Cpu*, unsigned addr, int data, long clock );
 +	static long waited( Nes_Cpu*, unsigned pc, long clock, int a, int x, int y, int nz, int c );
  	uint8_t const* code_map [page_count + 1];
+ 	friend struct Wait_Loop;
  	nes_time_t clock_limit;
- 	nes_time_t clock_count;

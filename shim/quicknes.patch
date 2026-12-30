@@ -1,6 +1,16 @@
+--- x/nes_emu/Nes_Core.h
++++ x/nes_emu/Nes_Core.h
+@@ -63,6 +63,7 @@
+ 	Nes_Core& operator = ( const Nes_Core& );
+ 	
+ 	// Timing
++	friend struct Wait_Loop;
+ 	nes_time_t ppu_2002_time;
+ 	void disable_rendering() { clock_ = 0; }
+ 	nes_time_t earliest_irq( nes_time_t present );
 --- x/nes_emu/Nes_Cpu.cpp
 +++ x/nes_emu/Nes_Cpu.cpp
-@@ -114,6 +114,72 @@
+@@ -114,6 +114,88 @@
  	3,5,2,8,4,4,6,6,2,4,2,7,4,4,7,7 // F
  };
  
@@ -8,9 +18,11 @@
 +// until the next event only the clock changes. pass() plays one pass of such a loop from pc and returns its cycles,
 +// or 0 if an instruction it doesn't know (one that could write, or read a device) comes first or the pass doesn't return
 +// to pc. If the registers come out as they went in, every pass before the event is the same as this one.
++// Asking the picture chip for its status is such a read too, as long as the core knows that the answer stays (cpu_read_ppu).
 +struct Wait_Loop
 +{
 +	int a, x, y, nz, c;
++	bool asked; // for the status
 +	
 +	enum { max_bytes = 16, max_ops = 8 };
 +	
@@ -18,8 +30,10 @@
 +	
 +	void compare( int reg, int data ) { nz = reg - data; c = ~nz; nz &= 0xFF; }
 +	
-+	int pass( uint8_t const* const* code_map, uint8_t const* low_mem, unsigned start )
++	int pass( Nes_Core const& core, unsigned start )
 +	{
++		uint8_t const* const* const code_map = core.code_map;
++		uint8_t const* const low_mem = core.low_mem;
 +		int cycles = 0;
 +		unsigned pc = start;
 +		for ( int n = max_ops; n--; )
@@ -36,9 +50,10 @@
 +			case 0xA6: x = nz = low_mem [data]; pc += 2; break;    // LDX zp
 +			case 0xA4: y = nz = low_mem [data]; pc += 2; break;    // LDY zp
 +			case 0xAD:                                             // LDA abs
-+				if ( address >= 0x800 )
++				asked |= address == 0x2002;
++				if ( address >= 0x800 && address != 0x2002 )
 +					return 0;
-+				a = nz = low_mem [address]; pc += 3; break;
++				a = nz = address < 0x800 ? low_mem [address] : core.ppu.r2002; pc += 3; break;
 +			case 0x29: a = nz = a & data; pc += 2; break;          // AND #
 +			case 0xAA: x = nz = a; pc += 1; break;                 // TAX
 +			case 0xA8: y = nz = a; pc += 1; break;                 // TAY
@@ -68,12 +83,23 @@
 +		}
 +		return 0;
 +	}
++	
++	// The clock after all the passes that are like the one played
++	long skip( Nes_Core& core, int cycles, long clock ) const
++	{
++		long const until = asked ? min( core.clock_limit, core.ppu_2002_time ) : core.clock_limit;
++		if ( clock + cycles > until )
++			return clock;
++		if ( asked )
++			core.ppu.second_write = false;
++		return clock + (until - clock) / cycles * cycles;
++	}
 +};
 +
  Nes_Cpu::result_t Nes_Cpu::run( nes_time_t end )
  {
  	set_end_time_( end );
-@@ -169,13 +235,26 @@
+@@ -169,13 +251,27 @@
  		SET_STATUS( temp );
  	}
  	
@@ -83,13 +109,14 @@
 +jumped_back: // to pc, a few bytes: maybe a wait
 +	if ( pc != busy_loop && clock_count < clock_limit )
 +	{
-+		Wait_Loop const before = { a, x, y, nz, c };
++		Wait_Loop const before = { a, x, y, nz, c, false };
 +		Wait_Loop after = before;
-+		int cycles = after.pass( code_map, low_mem, pc );
++		Nes_Core& core = STATIC_CAST(Nes_Core&,*this);
++		int cycles = after.pass( core, pc );
 +		if ( !cycles )
 +			busy_loop = pc;
 +		else if ( after == before )
-+			clock_count += (clock_limit - clock_count) / cycles * cycles;
++			clock_count = after.skip( core, cycles, clock_count );
 +	}
  	goto loop;
  dec_clock_loop:
@@ -102,7 +129,7 @@
  	pc++;
  	
  	if ( clock_count >= clock_limit )
-@@ -183,15 +262,17 @@
+@@ -183,15 +279,17 @@
  	
  	clock_count += clock_table [opcode];
  	unsigned data;
@@ -123,7 +150,7 @@
  
  #define ADD_PAGE        (pc++, data += 0x100 * GET_OPERAND( pc ));
  #define GET_ADDR()      GET_OPERAND16( pc )
-@@ -280,6 +361,8 @@
+@@ -280,6 +378,8 @@
  	pc += offset;       \
  	pc = uint16_t( pc ); \
  	clock_count += (extra_clock >> 8) & 1;  \
@@ -132,7 +159,7 @@
  	goto loop;          \
  }
  
-@@ -305,7 +388,10 @@
+@@ -305,7 +405,10 @@
  	}
  	
  	case 0x4C: // JMP abs
@@ -143,6 +170,16 @@
  		goto loop;
  	
  	case 0xE8: INC_DEC_XY( x, 1 )  // INX
+--- x/nes_emu/Nes_Cpu.h
++++ x/nes_emu/Nes_Cpu.h
+@@ -67,6 +67,7 @@
+ 	
+ private:
+ 	uint8_t const* code_map [page_count + 1];
++	friend struct Wait_Loop;
+ 	nes_time_t clock_limit;
+ 	nes_time_t clock_count;
+ 	nes_time_t irq_time_;
 --- x/nes_emu/Nes_Oscs.cpp
 +++ x/nes_emu/Nes_Oscs.cpp
 @@ -195,7 +195,7 @@
