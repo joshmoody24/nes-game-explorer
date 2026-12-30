@@ -15809,3 +15809,11 @@ Whole report: ~/metroid-work/audits/dec30-0050.md. By reading; nothing played.
 4. **Too much at once.** Acting: one idea's games at the last hall stopped, two wait.
 5. **Open from before:** jobs that end "exit 0" though nothing was played.
 
+## A try that goes well goes on: no gain, out (Dec 30, 00:57; tag: marks first; branch going-well cab3ec31; ~/metroid-work/going-well)
+**A try that goes well goes on: no gain, OUT** (tag: marks first, main 2aea523d, branch going-well cab3ec31). ON: steps begin anew at a room new in the try, or less or more than yet in it of an item or proven supply. GAINS: only at a new room, an item, more of a supply. DICE: ON's extra length dealt to any try (little game only).
+- Little game, 12 dice, all beaten, middle M frames: main 28.00, ON 26.44, DICE 28.45, GAINS 24.73; faster than main in 5, 8, 6 of 12: no difference shown.
+- Fresh Metroid, 300M, 6 pairs, rooms main/arm, middle: ON 1.07, GAINS 1.07 (mark: at most 1.0); each behind main in 5 of 6. 
+- Start A (100M; stopped, main 7 games, ON 8, GAINS not read): strong through barrier 2: main 5, ON 4; barrier 3: 3 and 1; barrier 4: 1 and 0.
+- Cause, counted in the 12 arm games: ON's added steps found 1.4 rooms new to the run per million, first steps 3.0; GAINS 2.2 against 2.5. Kept saves: about a third and about half as many per step. A saved find is played on from anyway, so going on costs tries from other savers.
+- Longest try 3,240 steps, all ended. A bound isn't proven: a game that scrolls for ever without a game over would give new rooms for ever.
+- Tries as a measure: frames a try by start room spread 1.2x with main, 1.8 to 3.9x with ON; frames would be right if tries ever differ in length. Nothing was changed there.
