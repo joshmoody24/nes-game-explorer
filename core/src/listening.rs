@@ -1,4 +1,4 @@
-//! Whether the game listens to the buttons: a freeze, the end; and whether a refill lasts. All are found by playing on from a copy of the moment, and count the frames that cost.
+//! Whether the game listens to the buttons; whether it ended; and whether a refill lasts. All are found by playing on from a copy of the moment, and count the frames that cost.
 #![forbid(unsafe_code)]
 use anyhow::Result;
 use rustc_hash::FxHashSet;
@@ -16,27 +16,6 @@ pub fn apart(a: &[u8], b: &[u8]) -> usize {
     a.iter().zip(b).filter(|(a, b)| a != b).count()
 }
 
-/// How many bytes of memory two different inputs leave apart, and whether the picture moved; puts the game back to state.
-pub fn probe(console: &mut Console, state: &[u8]) -> Result<(usize, bool)> {
-    let mut ends = Vec::new();
-    for buttons in [RIGHT, LEFT | A] {
-        console.load(state)?;
-        console.hold(buttons, FROZEN_STEPS * FRAMES_PER_STEP);
-        let end = console.now()?;
-        ends.push((console.whole_memory(&end), console.scroll(&end)));
-    }
-    console.load(state)?;
-    let before = console.scroll(state);
-    Ok((apart(&ends[0].0, &ends[1].0), ends.iter().any(|(_, scroll)| *scroll != before)))
-}
-
-/// Whether the game ignores input and holds the picture still. An item's jingle leaves 2 bytes apart, play 44-469 (Metroid); a door's scroll ignores
-/// input too, but moves the picture.
-pub fn frozen(console: &mut Console, state: &[u8]) -> Result<bool> {
-    let (apart, moved) = probe(console, state)?;
-    Ok(apart <= FROZEN_DIFF && !moved)
-}
-
 /// Whether START takes the game somewhere: out of a game over, a title, a menu; and the frames that asking took. Puts the game back to state.
 pub fn start_leads_on(console: &mut Console, state: &[u8]) -> Result<(bool, u64)> {
     let leads = some_differ(console, state, &[0, START].map(|first| [(first, 1), (0, START_EVERY - 1)]))?;
@@ -44,9 +23,11 @@ pub fn start_leads_on(console: &mut Console, state: &[u8]) -> Result<(bool, u64)
     Ok((leads, u64::from(2 * START_EVERY * FRAMES_PER_STEP)))
 }
 
-/// Whether the game heeds the buttons.
+/// Whether the game heeds the buttons, now and not after a while; puts it back to state. An item's jingle leaves 2 bytes apart, play 44-469 (Metroid).
 pub fn listens(console: &mut Console, state: &[u8]) -> Result<bool> {
-    Ok(probe(console, state)?.0 > FROZEN_DIFF)
+    let heeds = some_differ(console, state, &[RIGHT, LEFT | A].map(|buttons| [(buttons, FROZEN_STEPS)]))?;
+    console.load(state)?;
+    Ok(heeds)
 }
 
 /// Whether some of these ways to play on from state ends elsewhere than the first; each way is buttons and how long they are held.
@@ -80,7 +61,7 @@ fn wait(console: &mut Console, state: &[u8]) -> Result<(Wait, u64)> {
     let last = loop {
         let here = console.now()?;
         frames += PROBE_FRAMES;
-        if probe(console, &here)?.0 > FROZEN_DIFF {
+        if listens(console, &here)? {
             return Ok((Wait::Passes, frames));
         }
         if waited == BEATEN_STEPS {

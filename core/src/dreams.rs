@@ -16,9 +16,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::console::Console;
 use crate::dice::Dice;
-use crate::game::{buttons, FROZEN_DIFF, PRESSES};
+use crate::game::{buttons, PRESSES};
 use crate::lend::{self, End, Lender, Line, Thing};
-use crate::listening::{probe, PROBE_FRAMES};
+use crate::listening::{listens, PROBE_FRAMES};
 use crate::place::{Camera, Point};
 use crate::play::{briefly_held, FRAMES_PER_STEP};
 use crate::player::Whereabouts;
@@ -414,7 +414,7 @@ impl<'a> Player<'a> {
     pub fn over(&mut self) -> bool {
         self.frames += PROBE_FRAMES;
         let here = self.now();
-        probe(self.console, &here).expect("a copy plays").0 <= FROZEN_DIFF
+        !listens(self.console, &here).expect("a copy plays")
     }
 
     /// Which of these bits stay as they are after for some 10 s of any buttons; None: she doesn't outlive that.

@@ -12,7 +12,7 @@ use crate::console::{Console, SWITCHES, TURBO};
 use crate::dice::Dice;
 use crate::game::{buttons, PRESSES};
 use crate::lines::Id;
-use crate::listening::frozen;
+use crate::listening::listens;
 use crate::place::{Camera, Point};
 use crate::play::{even_odds, FRAMES_PER_STEP};
 use crate::player::Whereabouts;
@@ -198,7 +198,7 @@ fn reach(player: &mut Player, whereabouts: &Whereabouts, mut state: Vec<u8>, pre
         camera.step(console, &state);
         places.insert(whereabouts.place(camera.position, camera.scroll, &memory, &[]));
     }
-    Ok((!frozen(console, &state)?, places.len()))
+    Ok((listens(console, &state)?, places.len()))
 }
 
 #[cfg(test)]

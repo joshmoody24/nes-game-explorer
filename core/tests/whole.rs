@@ -21,7 +21,7 @@ use explorer_core::game::{buttons as buttons_of, enter, PRESSES};
 use explorer_core::goals::unsure;
 use explorer_core::lend::{takes, End, Thing};
 use explorer_core::lines::{Id, Leg, Lines};
-use explorer_core::listening::{beaten_at_end, start_leads_on, WaitsEnd};
+use explorer_core::listening::{beaten_at_end, listens, start_leads_on, WaitsEnd};
 use explorer_core::packed::{Packed, Packer};
 use explorer_core::place::{Camera, Place, Point, SCREEN};
 use explorer_core::play::{even_odds, explore, Learned as Listed, Start as From, FRAMES_PER_STEP};
@@ -687,9 +687,8 @@ fn a_try_tells_every_room_it_came_to_and_all_it_won() {
     std::fs::remove_file(path).unwrap();
 }
 
-#[test]
-fn a_room_where_she_lost_can_still_be_where_the_game_ends() {
-    let mut console = game().console().unwrap();
+/// Of the written win: just before its end, the boots' fanfare on the way, a game over from there, and the ending.
+fn great_moments(console: &mut Console) -> [Vec<u8>; 4] {
     let (mut fanfare, mut boots) = (Vec::new(), 0);
     for (buttons, frames) in almost_home() {
         for _ in 0..frames {
@@ -701,10 +700,27 @@ fn a_room_where_she_lost_can_still_be_where_the_game_ends() {
         }
     }
     let home = console.now().unwrap();
-    let lost = poked(&console, &home, &[(ENERGY, 0)]);
+    console.load(&poked(console, &home, &[(ENERGY, 0)])).unwrap();
+    console.hold(0, 60 * FRAMES_PER_STEP);
+    let lost = console.now().unwrap();
     console.load(&home).unwrap();
     win()[almost_home().len()..].iter().for_each(|&(buttons, frames)| console.hold(buttons, frames));
-    let ending = console.now().unwrap();
+    [home, fanfare, lost, console.now().unwrap()]
+}
+
+#[test]
+fn the_game_listens_in_play_and_neither_to_a_fanfare_nor_once_it_is_over() {
+    let mut console = game().console().unwrap();
+    let moments = great_moments(&mut console);
+    assert_eq!(moments.each_ref().map(|state| listens(&mut console, state).unwrap()), [true, false, false, false]);
+    listens(&mut console, &moments[0]).unwrap();
+    assert!(console.now().unwrap() == moments[0], "put back");
+}
+
+#[test]
+fn a_room_where_she_lost_can_still_be_where_the_game_ends() {
+    let mut console = game().console().unwrap();
+    let [_, fanfare, lost, ending] = great_moments(&mut console);
     let (mut waits_end, room) = (WaitsEnd::default(), Some([0, 0]));
     let mut won = |state, waits_end: &mut _| beaten_at_end(&mut console, state, room, 0, waits_end).unwrap().0;
     assert!(!won(&lost, &mut waits_end) && waits_end.is_empty());
