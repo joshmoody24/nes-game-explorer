@@ -116,7 +116,7 @@ impl World {
         self.archive.trim(tried.start);
     }
 
-    /// Another list of what is worth holding, and how much of it each save has that the archive compares (Archive::compared); None: the list is the old one.
+    /// Another list of what is worth holding, and how much of it each save has; None: the list is the old one.
     pub fn judged(&mut self, evidence: Evidence, anew: Option<(Hoard, Vec<Held>)>) {
         self.evidence = evidence;
         self.learned_at = self.frames;
@@ -159,20 +159,22 @@ impl World {
         self.keep(id, save, memory);
     }
 
-    /// A save that a try from another came to, by these presses.
-    pub fn found(&mut self, from: &Save, presses: Vec<u8>, mut save: Save, memory: &[u8]) -> Id {
+    /// A save that a try from another came to, by these presses. None: it isn't kept.
+    pub fn found(&mut self, from: &Save, presses: Vec<u8>, mut save: Save, memory: &[u8]) -> Option<Id> {
+        if !self.archive.wants(&save.place, &save.visit) {
+            return None;
+        }
         let (place, parent) = (save.place, save.parent);
         let id = self.lines.go_on(parent, presses);
         save.came_in = if from.place.room() == place.room() { from.came_in.clone() } else { Some(Entrance { by: id, position: from.position, state: from.state.clone() }) };
         self.keep(id, save, memory);
-        id
+        Some(id)
     }
 
+    /// The archive wants it.
     fn keep(&mut self, id: Id, save: Save, memory: &[u8]) {
         let is_end = save.place == Place::Beaten;
-        if !self.archive.offer(id, Save { at: self.frames, ..save }) {
-            return;
-        }
+        self.archive.offer(id, Save { at: self.frames, ..save });
         self.made += 1;
         if is_end {
             self.beaten.get_or_insert(id);
@@ -182,21 +184,21 @@ impl World {
 
     /// Forgets the ways to saves that are gone. No try may be at play: its start may be gone by now.
     pub fn forget_the_dead(&mut self) {
-        self.lines.keep(self.archive.with_sleepers().map(|(id, _)| id).chain(self.beaten));
+        self.lines.keep(self.archive.saves().map(|(id, _)| id).chain(self.beaten));
     }
 
     /// Of each living save, and of those that lines came into their rooms from.
     pub fn states(&self) -> impl Iterator<Item = (Id, &Packed)> {
         let before = |entrance: &Entrance| self.lines.leg(entrance.by).expect("a living save's way is known").parent;
-        self.archive.with_sleepers().flat_map(move |(id, save)| [(id, &save.state)].into_iter().chain(save.came_in.iter().map(move |entrance| (before(entrance), &entrance.state))))
+        self.archive.saves().flat_map(move |(id, save)| [(id, &save.state)].into_iter().chain(save.came_in.iter().map(move |entrance| (before(entrance), &entrance.state))))
     }
 
     /// The buttons to these saves don't lead to what they were. The living among them go, and are returned; whoever came from one and is what she was stays.
     pub fn lose(&mut self, untrue: &FxHashSet<Id>) -> Vec<Id> {
-        let gone: Vec<Id> = self.archive.with_sleepers().map(|(id, _)| id).filter(|id| untrue.contains(id)).collect();
+        let gone: Vec<Id> = self.archive.saves().map(|(id, _)| id).filter(|id| untrue.contains(id)).collect();
         if !gone.is_empty() {
             self.archive.lose(&gone);
-            self.beaten = self.archive.with_sleepers().find(|(_, save)| save.place == Place::Beaten).map(|(id, _)| id);
+            self.beaten = self.archive.saves().find(|(_, save)| save.place == Place::Beaten).map(|(id, _)| id);
             self.forget_the_dead();
         }
         gone
@@ -267,7 +269,7 @@ mod tests {
 
     fn find(world: &mut World, length: u64, parent: Id, place: Place, now: Vec<u8>) {
         let save = Save {
-            place, visit: Visit { held: world.archive.hoard.held(&now), length }, parent, position: [0, 0], look: Some(0), at: 0, tries: 0, found: 0, ground: Id(0),
+            place, visit: Visit { held: world.archive.hoard.held(&now), length }, parent, position: [0, 0], look: Some(0), at: 0, tries: 0, ground: Id(0),
             before: None, came_in: None, state: Packed::default(),
         };
         world.found(&save.clone(), Vec::new(), save, &now);
@@ -292,7 +294,7 @@ mod tests {
         let mut world = World::new(vec![0; 4], &[], 1000);
         world.archive.rehoard(Hoard(vec![Entry { byte: 1, mask: 255, kind: Kind::Proven }, Entry { byte: 2, mask: 1, kind: Kind::Item }]), Vec::new());
         let save = |parent, place, held| Save {
-            place, visit: Visit { held, length: 1 }, parent: Id(parent), position: [0, 0], look: Some(0), at: 0, tries: 0, found: 0, ground: Id(0),
+            place, visit: Visit { held, length: 1 }, parent: Id(parent), position: [0, 0], look: Some(0), at: 0, tries: 0, ground: Id(0),
             before: None, came_in: None, state: Packed::default(),
         };
         let next_door = |cell| Place::Scroll { room: [1, 0], cell: [cell, 0], pushed: None };
@@ -301,19 +303,19 @@ mod tests {
             let from = world.archive.find(Id(parent)).unwrap().clone();
             world.found(&from, vec![1], save(parent, place, held), &[0; 4]);
         }
-        assert!(world.beaten == Some(Id(4)) && world.archive.get(Id(4)).is_none() && world.archive.find(Id(4)).is_some(), "she sleeps");
+        assert!(world.beaten == Some(Id(4)) && world.archive.find(Id(4)).is_some());
         let without = |untrue: &[u64]| {
             let mut world = world.clone();
             let gone = world.lose(&untrue.iter().map(|&id| Id(id)).collect());
-            assert!(world.archive.with_sleepers().all(|(id, _)| world.lines.way(id).is_ok()));
+            assert!(world.archive.saves().all(|(id, _)| world.lines.way(id).is_ok()));
             let ids = |ids: Vec<Id>| ids.into_iter().map(|id| id.0).collect::<Vec<_>>();
-            (ids(gone), ids(world.archive.with_sleepers().map(|(id, _)| id).collect()), world.beaten, world.lines.len())
+            (ids(gone), ids(world.archive.saves().map(|(id, _)| id).collect()), world.beaten, world.lines.len())
         };
-        assert_eq!(without(&[]), (vec![], vec![1, 2, 3, 5, 4], Some(Id(4)), 5));
+        assert_eq!(without(&[]), (vec![], vec![1, 2, 3, 4, 5], Some(Id(4)), 5));
         assert_eq!(without(&[9]), without(&[]));
-        assert_eq!(without(&[2]), (vec![2], vec![1, 3, 5, 4], Some(Id(5)), 5), "it is still on the way of others");
+        assert_eq!(without(&[2]), (vec![2], vec![1, 3, 4, 5], Some(Id(4)), 5), "it is still on the way of others");
         assert_eq!(without(&[5]), (vec![5], vec![1, 2, 3, 4], Some(Id(4)), 4));
-        assert_eq!(without(&[4, 5]), (vec![5, 4], vec![1, 2, 3], None, 3));
+        assert_eq!(without(&[4, 5]), (vec![4, 5], vec![1, 2, 3], None, 3));
         assert_eq!(without(&[3, 4]), (vec![3, 4], vec![1, 2, 5], Some(Id(5)), 4));
     }
 

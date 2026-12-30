@@ -127,16 +127,16 @@ struct Finds {
 }
 
 impl Finds {
-    /// Keeps find unless one of the try's beats it; those that it beats go. Whether the archive wants it is asked once, at the try's end: each question there has
+    /// Keeps find unless one of the try's replaces it; those that it replaces go. Whether the archive wants it is asked once, at the try's end: each question there has
     /// to wait for whoever writes.
     fn keep(&mut self, hoard: &Hoard, place: Place, visit: &Visit, find: impl FnOnce() -> Find) -> bool {
         let mine = self.at.get(&place).map(|&at| &mut self.of[at].1);
-        if mine.iter().flat_map(|finds| finds.iter()).any(|rival| rival.visit().beats(visit, hoard)) {
+        if mine.iter().flat_map(|finds| finds.iter()).any(|rival| rival.visit().replaces(visit, hoard)) {
             return false;
         }
         match mine {
             Some(finds) => {
-                finds.retain(|old| !visit.beats(&old.visit(), hoard));
+                finds.retain(|old| !visit.replaces(&old.visit(), hoard));
                 finds.push(find());
             }
             None => {
@@ -251,6 +251,7 @@ pub fn explore(console: &mut Console, whereabouts: &Whereabouts, waits_end: &mut
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::counts::{Entry, Kind};
 
     #[test]
     fn every_byte_that_differs_is_told_in_whichever_block_it_lies() {
@@ -270,6 +271,19 @@ mod tests {
             rooms.before.map(|room| room[0])
         };
         assert_eq!([&[1][..], &[1, 1], &[1, 2, 2], &[1, 2, 1], &[1, 2, 1, 3], &[1, 2, 3, 2]].map(before), [None, None, Some(1), Some(2), Some(1), Some(3)]);
+    }
+
+    #[test]
+    fn a_try_keeps_a_find_unless_one_of_its_own_at_that_place_makes_it_unnecessary() {
+        let hoard = Hoard(vec![Entry { byte: 0, mask: 255, kind: Kind::Proven }]);
+        let mut finds = Finds::default();
+        let mut keep = |cell, amount, length| {
+            let visit = Visit { held: vec![amount], length };
+            let find = Find { held: vec![amount], length, position: [0, 0], before: None, look: 0, state: Vec::new() };
+            finds.keep(&hoard, Place::Scroll { room: [0, 0], cell: [cell, 0], pushed: None }, &visit, || find)
+        };
+        assert_eq!([(1, 1, 3), (1, 1, 5), (1, 2, 9), (2, 1, 5), (1, 1, 1)].map(|(cell, amount, length)| keep(cell, amount, length)), [true, false, true, true, false]);
+        assert_eq!(finds.of.iter().map(|(_, finds)| finds.iter().map(|find| find.length).collect()).collect::<Vec<Vec<u64>>>(), [vec![9], vec![5]]);
     }
 
     #[test]

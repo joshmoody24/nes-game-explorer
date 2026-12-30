@@ -169,7 +169,7 @@ mod tests {
     use crate::keep::Visit;
 
     fn save(cell: i64, held: [u8; 2]) -> Save {
-        Save { place: Place::Scroll { room: [0, 0], cell: [cell, 0], pushed: None }, visit: Visit { held: held.to_vec(), length: 1 }, parent: Id(0), position: [0, 0], look: Some(0), at: 0, tries: 0, found: 0, ground: Id(cell as u64), before: None, came_in: None, state: Default::default() }
+        Save { place: Place::Scroll { room: [0, 0], cell: [cell, 0], pushed: None }, visit: Visit { held: held.to_vec(), length: 1 }, parent: Id(0), position: [0, 0], look: Some(0), at: 0, tries: 0, ground: Id(cell as u64), before: None, came_in: None, state: Default::default() }
     }
 
     fn archive(saves: &[(u64, Save)]) -> Archive {
@@ -237,14 +237,17 @@ mod tests {
     }
 
     #[test]
-    fn every_spot_has_as_many_turns_and_on_it_who_was_rarely_tried_more() {
+    fn every_spot_has_as_many_turns_and_on_it_who_brought_something_since_it_was_tried_more() {
         let saves = [(1, save(1, [1, 0])), (2, save(1, [0, 1])), (3, save(2, [0, 0]))];
-        let (mut archive, mut toward) = (archive(&saves), toward(saves.iter().map(|save| (save, 0, 0, 5))));
-        let before = parts(&mut toward, &archive, 4000);
-        assert!(is_near(before[&3], 0.5) && is_near(before[&1], before[&2]), "{before:?}");
-        (0..99).for_each(|_| archive.tried(Id(1), None, 1));
-        let after = parts(&mut toward, &archive, 4000);
-        assert!(is_near(after[&3], 0.5) && after[&1] < 0.2 * after[&2], "{after:?}");
+        let after = |tries| {
+            let mut archive = archive(&saves[..1]);
+            (0..tries).for_each(|_| archive.tried(Id(1), None, 1));
+            saves[1..].iter().for_each(|(id, save)| { archive.offer(Id(*id), save.clone()); });
+            parts(&mut toward(saves.iter().map(|save| (save, 0, 0, 5))), &archive, 4000)
+        };
+        let (untried, tried) = (after(0), after(99));
+        assert!(is_near(untried[&3], 0.5) && is_near(untried[&1], untried[&2]), "{untried:?}");
+        assert!(is_near(tried[&3], 0.5) && tried[&1] < 0.2 * tried[&2], "{tried:?}");
     }
 
     #[test]

@@ -1,4 +1,4 @@
-//! Which save is played next: rarely tried ones, few at their place, with a rare look, on young ground.
+//! Which of the places' foremost saves is played next: rarely tried ones, with a rare look, on young ground.
 #![forbid(unsafe_code)]
 use std::collections::BTreeMap;
 use std::thread::JoinHandle;
@@ -35,6 +35,7 @@ fn find_who_goes(world: World) -> JoinHandle<Found> {
 
 pub struct Choice {
     threads: usize,
+    /// The foremost of each place. The others there wait until a goal asks for them
     crowd: Drawn,
     /// The run's saves made when they were weighed, and how often one that is gone was drawn since; None: they are to be weighed
     weighed_at: Option<u64>,
@@ -133,7 +134,7 @@ impl Choice {
                 self.weigh(world);
             }
             let (id, tries) = self.crowd.pick(dice);
-            match world.archive.get(id) {
+            match world.archive.find(id) {
                 Some(save) if keeps_her_turn(save, tries, dice) => return (id, None),
                 Some(_) => (),
                 None => self.gone += 1,
@@ -154,7 +155,7 @@ impl Choice {
 
     fn weigh(&mut self, world: &World) {
         let weight = weights(&world.archive);
-        self.crowd = Drawn::of(world.archive.saves().map(|(id, save)| ((id, save.tries), weight(save))));
+        self.crowd = Drawn::of(world.archive.foremost().map(|(id, save)| ((id, save.tries), weight(save))));
         (self.weighed_at, self.gone) = (Some(world.made), 0);
     }
 }
@@ -163,17 +164,16 @@ pub fn cumulative(weights: Vec<u64>) -> impl Iterator<Item = u64> {
     weights.into_iter().scan(0, |sum, weight| { *sum += weight; Some(*sum) })
 }
 
-/// What the turns of a save that is awake are by: how the others look and how old their ground is.
+/// What a save's turns are by: how the foremost look and how old their ground is.
 pub fn weights(archive: &Archive) -> impl Fn(&Save) -> u64 + '_ {
     let look = |save: &Save| save.look.expect("a save has a look once it was played again (Stored::played)");
     let mut looks: FxHashMap<i64, u64> = FxHashMap::default();
-    archive.saves().for_each(|(_, save)| *looks.entry(look(save)).or_default() += 1);
-    let mut ages: Vec<Id> = archive.saves().map(|(_, save)| save.ground).collect();
+    archive.foremost().for_each(|(_, save)| *looks.entry(look(save)).or_default() += 1);
+    let mut ages: Vec<Id> = archive.foremost().map(|(_, save)| save.ground).collect();
     ages.sort_unstable();
     let at_least_as_old = move |save: &Save| ages.partition_point(|&ground| ground <= save.ground) as u64;
     move |save| {
-        let alike = archive.crowd(&save.place) as u64 * looks[&look(save)];
-        (rarely_tried(save.tries) * at_least_as_old(save) / alike).max(1)
+        (rarely_tried(save.tries) * at_least_as_old(save) / looks.get(&look(save)).unwrap_or(&1)).max(1)
     }
 }
 
@@ -205,14 +205,14 @@ mod tests {
         vec![Dream { room: [1, 0], ends: vec![End { room: [2, 0], took: took.to_vec(), at: 1 }], ..Dream::default() }; 3]
     }
 
-    /// One place's saves: more room for missiles but weak, awake; and strong with less room, asleep. Both can do what dreams did next door.
+    /// One place's saves: more room for missiles but weak; and strong with less room. Both can do what dreams did next door.
     fn world(has_goal: bool) -> World {
         let mut world = World::new(vec![0; 3], &[], 100);
         let entry = |byte, mask, kind| Entry { byte, mask, kind };
         world.archive.rehoard(Hoard(vec![entry(0, 1, Kind::Item), entry(1, 255, Kind::Item), entry(2, 255, Kind::Proven)]), Vec::new());
         for (id, held) in (1..).zip([vec![1, 2, 1], vec![1, 1, 9]]) {
             let place = Place::Scroll { room: [0, 0], cell: [0, 0], pushed: None };
-            let save = Save { place, visit: Visit { held, length: 1 }, parent: Id(0), position: [0, 0], look: Some(id as i64), at: 0, tries: 0, found: 0, ground: Id(id), before: None, came_in: None, state: Default::default() };
+            let save = Save { place, visit: Visit { held, length: 1 }, parent: Id(0), position: [0, 0], look: Some(id as i64), at: 0, tries: 0, ground: Id(id), before: None, came_in: None, state: Default::default() };
             world.archive.offer(Id(id), save);
         }
         if has_goal {
@@ -232,7 +232,7 @@ mod tests {
     }
 
     #[test]
-    fn only_a_goal_wakes_a_sleeper() {
+    fn only_a_goal_sends_who_isnt_foremost() {
         let picked = |has_goal| {
             let (world, mut dice) = (world(has_goal), Dice::new(&[1]));
             let mut choice = choice(&world);
@@ -252,7 +252,7 @@ mod tests {
 
     /// Of who holds so much and stands next door.
     fn next_door(world: &World, id: u64, held: [u8; 3]) -> Save {
-        Save { place: Place::Scroll { room: [1, 0], cell: [id as i64, 0], pushed: None }, parent: Id(1), visit: Visit { held: held.to_vec(), length: 1 }, ..world.archive.get(Id(1)).unwrap().clone() }
+        Save { place: Place::Scroll { room: [1, 0], cell: [id as i64, 0], pushed: None }, parent: Id(1), visit: Visit { held: held.to_vec(), length: 1 }, ..world.archive.find(Id(1)).unwrap().clone() }
     }
 
     /// As a run does, whoever's try left it: the next pick lets it join.
@@ -321,7 +321,7 @@ mod tests {
         }
         let (mut choice, mut dice) = (choice(&world), Dice::new(&[1]));
         assert_eq!(nearest(&choice), [3, 4]);
-        let other = world.archive.get(Id(3)).unwrap().clone();
+        let other = world.archive.find(Id(3)).unwrap().clone();
         world.made = 9;
         world.archive = Archive::new(100);
         world.archive.offer(Id(5), other);
@@ -413,7 +413,7 @@ mod tests {
     }
 
     #[test]
-    fn a_free_draw_of_who_fell_asleep_leaves_her_in_front() {
+    fn a_free_draw_leaves_who_goes_for_a_goal_in_front() {
         let (world, mut dice) = (world(true), Dice::new(&[1]));
         let mut choice = choice(&world);
         (choice.crowd, choice.weighed_at) = (Drawn::of([((Id(2), 0), 1)].into_iter()), Some(world.made));
@@ -422,13 +422,15 @@ mod tests {
     }
 
     #[test]
-    fn who_was_tried_since_goes_less_often_at_once() {
+    fn who_was_tried_oftener_goes_less_often() {
         let (mut world, mut dice) = (world(true), Dice::new(&[1]));
-        let mut choice = choice(&world);
-        let mut turns = |world: &World| (0..4000).map(|_| choice.pick(world, &mut dice)).filter(|(id, aim)| aim.is_some() && *id == Id(2)).count() as f64;
-        let before = turns(&world);
         (0..99).for_each(|_| world.archive.tried(Id(2), None, 1));
-        assert!((0.05..0.2).contains(&(turns(&world) / before)), "a tenth as often, by the root of a hundred");
+        let newcomer = Save { visit: Visit { held: vec![1, 3, 0], length: 1 }, ..world.archive.find(Id(2)).unwrap().clone() };
+        assert!(world.archive.offer(Id(3), newcomer));
+        let mut choice = choice(&world);
+        let picked: Vec<Id> = (0..4000).map(|_| choice.pick(&world, &mut dice)).filter(|(_, aim)| aim.is_some()).map(|(id, _)| id).collect();
+        let turns = [1, 2, 3].map(|id| picked.iter().filter(|picked| **picked == Id(id)).count() as f64);
+        assert!([0, 1].iter().all(|&k| turns[k] > 0.0 && 5.0 * turns[k] < turns[2]), "{turns:?}");
     }
 
     /// Ten of the twelve who go to the first of two ends are gone, nobody of those who go to the other.
@@ -437,7 +439,7 @@ mod tests {
         let mut world = world(true);
         let mut other = choice(&world).toward.remove(0);
         other.end = [9, 9];
-        let one = world.archive.get(Id(1)).unwrap().clone();
+        let one = world.archive.find(Id(1)).unwrap().clone();
         let offer = |world: &mut World, id: u64, supply| world.archive.offer(Id(id), Save { place: Place::Scroll { room: [0, 0], cell: [id as i64 % 10, 1], pushed: None }, visit: Visit { held: vec![1, 2, supply], length: 1 }, ..one.clone() });
         (10..20).for_each(|id| assert!(offer(&mut world, id, 1)));
         let mut choice = choice(&world);
@@ -463,7 +465,7 @@ mod tests {
     fn free_play_has_every_turn_once_all_who_go_are_gone() {
         let (mut world, mut dice) = (world(true), Dice::new(&[1]));
         let mut choice = choice(&world);
-        let other = Save { place: Place::Scroll { room: [5, 0], cell: [0, 0], pushed: None }, ..world.archive.get(Id(1)).unwrap().clone() };
+        let other = Save { place: Place::Scroll { room: [5, 0], cell: [0, 0], pushed: None }, ..world.archive.find(Id(1)).unwrap().clone() };
         world.archive = Archive::new(100);
         world.archive.offer(Id(5), other);
         world.made = 9;
@@ -474,7 +476,7 @@ mod tests {
     /// 200 saves of like weight, each at a place of its own.
     fn many() -> World {
         let mut world = world(false);
-        let one = world.archive.get(Id(1)).unwrap().clone();
+        let one = world.archive.find(Id(1)).unwrap().clone();
         for id in 3..202 {
             world.archive.offer(Id(id), Save { place: Place::Scroll { room: [0, 0], cell: [id as i64, 0], pushed: None }, look: Some(id as i64), ..one.clone() });
         }
@@ -495,7 +497,7 @@ mod tests {
         let (mut world, mut choice, mut dice) = (many(), Choice::new(1), Dice::new(&[1]));
         choice.pick(&world, &mut dice);
         for (id, is_weighed) in (301..).zip([false, false, false, false, true]) {
-            let better = Save { visit: Visit { held: vec![1, 9, 0], length: 1 }, ..world.archive.get(Id(id - 201)).unwrap().clone() };
+            let better = Save { visit: Visit { held: vec![1, 9, 0], length: 1 }, ..world.archive.find(Id(id - 201)).unwrap().clone() };
             assert!(world.archive.offer(Id(id), better));
             world.made += 1;
             choice.gone = 0;
@@ -561,6 +563,17 @@ mod tests {
     }
 
     #[test]
+    fn young_ground_and_a_rare_look_give_turns() {
+        let mut world = world(false);
+        let one = world.archive.find(Id(1)).unwrap().clone();
+        world.archive.lose(&[Id(1), Id(2)]);
+        for (id, look) in [(3, 7), (4, 7), (5, 8)] {
+            world.archive.offer(Id(id), Save { place: Place::Scroll { room: [0, 0], cell: [id as i64, 0], pushed: None }, look: Some(look), ..one.clone() });
+        }
+        assert_eq!(world.archive.saves().map(|(_, save)| weights(&world.archive)(save) >> 19).collect::<Vec<_>>(), [1, 2, 6]);
+    }
+
+    #[test]
     fn who_was_found_for_an_end_that_was_reached_meanwhile_stays() {
         let (mut world, mut choice, mut dice) = (world(true), Choice::new(2), Dice::new(&[1]));
         choice.finding = Some(find_who_goes(world.for_who_goes()));
@@ -580,13 +593,12 @@ mod tests {
     }
 
     #[test]
-    fn who_fell_asleep_since_the_last_look_is_no_more_for_the_crowd() {
+    fn who_is_gone_since_the_last_look_plays_no_more() {
         let (mut world, mut dice) = (world(false), Dice::new(&[1]));
         let mut choice = choice(&world);
         choice.pick(&world, &mut dice);
-        let better = Save { visit: Visit { held: vec![1, 3, 0], length: 1 }, ..world.archive.get(Id(1)).unwrap().clone() };
+        let better = Save { visit: Visit { held: vec![1, 3, 9], length: 1 }, ..world.archive.find(Id(1)).unwrap().clone() };
         world.archive.offer(Id(3), better);
-        assert!(world.archive.get(Id(1)).is_none() && world.archive.find(Id(1)).is_some());
         assert_eq!(choice.pick(&world, &mut dice).0, Id(3));
     }
 }

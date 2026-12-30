@@ -2,7 +2,7 @@
 
 Dated results, newest last. Each says what was measured and how to rerun it.
 
-**Lately:** what is proven to be worth holding stays on the list, however much of it is lost at once (the last entry); what is worth holding is learnt from every try, not only from kept saves. Before that: each hit on something that has to be worn down is a step of its own on the way to a goal; 329 lines of program more. On Dec 26 main's program grew by 2,609 lines, as goals came in ("Out for good").
+**Lately:** nobody sleeps any more: one rule says who is kept, and one save a place plays (the last entry); 151 lines of program fewer. Before that: what is proven to be worth holding stays on the list, however much of it is lost at once; what is worth holding is learnt from every try, not only from kept saves. Before that: each hit on something that has to be worn down is a step of its own on the way to a goal; 329 lines of program more. On Dec 26 main's program grew by 2,609 lines, as goals came in ("Out for good").
 
 ## 2026-11-24: emulator throughput (unit: Ryzen 9 9900X, 12 cores / 24 threads)
 
@@ -15607,7 +15607,7 @@ Since 12:55, by reading. The seven points before: mostly acted on; making room o
 | 4150-4155, this | 0 of 6 |
 | 4150-4155, main 195d83d2 | 3 of 6 |
 
-**A mark MISSED:** other bytes proven at the end of 4174-4179 were to be no more than on main before learn-first (3e97e229) on the same dice: 22 in six games together against 13. The mend isn't what lets them in: in the counts of all twelve games the old condition would again have thrown out only energy (4151 and 4174), and on 4150-4155 there are 15 with it, 16 without. On 4138-4143 main before learn-first had 20, so the number jumps with the dice; whether learn-first proves more junk isn't settled. Rooms there: 91 99 99 93 105 88, on main before learn-first (3e97e229) 98 96 95 99 92 95. In 4150-4155: 99 97 99 85 101 93, on 195d83d2 98 95 99 85 101 93.
+**A mark MISSED:** other bytes proven at the end of 4174-4179 were to be no more than on main before learn-first (3e97e229) on the same dice: 22 in six games together against 13. The mend isn't what lets them in: in the counts of all twelve games the old condition would again have thrown out only energy (4151 and 4174), and on 4150-4155 there are 15 with it, 16 without. On 4138-4143 main before learn-first had 20, so the number jumps with the dice; learn-first itself proves no more: on 4150-4155 main before it had 17 (job 6644). Rooms there: 91 99 99 93 105 88, on main before learn-first (3e97e229) 98 96 95 99 92 95. In 4150-4155: 99 97 99 85 101 93, on 195d83d2 98 95 99 85 101 93.
 The little game, 4192-4203: 12 of 12 with it and on main, each won at the same frame, so there it changes nothing.
 Counted: jobs 6553, 6554, 6540, 6470 (Metroid), 6555, 6543 (little game), by the programs' own minute lines, some 28 to 31 a game, and by "is no longer worth holding" in their logs.
 
@@ -15646,3 +15646,120 @@ In fresh games this short goals get nearly no tries, so they only show that noth
 Not checked: many games in which goals have most of the turns, and the whole on main since "Learn from every try", but for the suite and the little game.
 The little game (seeds 7351-7362, on main 3a92e581): 12 of 12 with and without.
 Counted: rooms by the program's own minute lines, barriers by the game's own bytes; metroid-work/no-young-ground (MARKS.md, s/tables.sh, s/tail.py).
+
+
+## One rule for who is kept, and one save a place plays (Dec 29)
+
+**What was wrong.** Who is kept was decided twice: one rule kept some awake, a second put to sleep whoever had to go but held something nobody there did, and only a goal woke those. Two maps of saves, two ways to make room, and eleven functions that asked "does she hold at least as much".
+
+**Now:**
+- A save goes only if another at her place holds as much of all that surely counts (what rose for good; amounts that matter, shown by pressing buttons with little and with much of them; and what a number leaves that a dream moved on to its end, as a kill), and more of it or by a way no longer.
+- Past the cap every place gives up saves in turn: first those whom another in the room covers, then the oldest, the foremost last. A foremost whom another in the room covers goes early too.
+- Of each place one save is the foremost: ahead of the most others there, counted number by number, first in what rose for good, then in the amounts; of equals who came the shorter way. Ordinary turns go to the foremost only. All the others stay, and go when a goal sends them.
+- A try counts for all who stand where it began. A newcomer begins with the tries of those there who have her items.
+- 334 lines in core/src in, 485 out, with the tests beside the code (against main 3a92e581).
+
+**Why only one plays.** With everybody at a place taking turns, our little game took twice as long. Timelines showed the same rooms and the same door as early as before, and then the fights lost: turns went to savers with the door still shut and many shots, who stood beside the one who had opened it with few. A fresh mind, shown the numbers without our explanation, said the same.
+
+**Our little game** from power-on, six dice, 100M frames at most. The same six dice for every version, so they show which is better, not how good it is:
+
+| who plays | million frames until beaten | middle |
+|---|---|---|
+| main before (43cd4d66) | 33 36 27 28 31 23 | 29.5 |
+| everybody there alike | >78 59 67 61.5 52 64 | 62 |
+| half of a place's turns to its strongest, half to all | 74 63 43 42 61 45 | 53 |
+| only the foremost, by a sum of all she holds | 25 29 27 28 26 31 | 27.5 |
+| the same, and nobody kept for being an end of an unknown number | 29 35 26 29 64 20 | 29 |
+| only the foremost, by the count above | 27 34 30 43 29 29 | 29.4 |
+| **the same, merged with what came onto main since** (this program; main then 29.5) | 31 39 38 20 30 23 | 30.7 |
+
+**The exam on fresh seeds** (from switching on, one thread a game, main beside, marks written before).
+The first one was MISSED: on six seeds five were beaten in 100M frames, main six. The lost game, 4136, had 151 killers of the monster behind the last door and kept none: what is worth holding was learnt from kept saves only. That is mended by itself and on main ("Learn from every try").
+The last one, on twelve seeds nobody had played (this 9cec8bb1, main 195d83d2):
+
+| our little game, 4150-4161 | beaten | million frames until beaten | middle | energy not on the list at the end |
+|---|---|---|---|---|
+| this | 12 | 17 20 29 20 34 32 30 54 30 19 39 22 | 29.5 | 3 |
+| main | 12 | 23 25 20 34 32 41 18 24 36 17 19 33 | 24.3 | 1 |
+
+So none lost, but 1.21 times main's frames in the middle (mark: at most 1.3).
+
+Metroid from switching on, 300M frames, six dice nobody had played, twice: first these two programs, then both with the mend of the energy that fell off the list ("What is proven stays on the list"; 7524db00, main 3a92e581).
+
+| rooms | dice | this | main | main / this, middle (mark: at most 1.15) |
+|---|---|---|---|---|
+| before the mend | 4150-4155 | 102 100 105 94 97 95 | 98 95 99 85 101 93 | 0.96 |
+| with it | 4180-4185 | 101 96 88 103 80 100 | 93 94 94 101 85 90 | 0.98 |
+
+Before the mend energy was off the list at the end in 2 of this one's games and 3 of main's. Who holds more of energy alone was then thrown away in both, so those six games don't show how this rule keeps energy; hence the second six. There energy and missiles, once proven, never left the list at any look, in none of the twelve games. Other bytes proven at the end: 23 in this one's six, 16 in main's.
+
+**Speed on the end of leg 11:** 55M frames more, four threads, by turns, two each (job 6495): 108 and 102 thousand frames a processor second, main 195d83d2 114 and 99: 1.06 and 0.97 times main's time, 1.01 together (mark: at most 1.05). The same program differs by 15 in 100 between its two turns, so more than "about as fast" can't be said. Earlier versions, a5f34b2c against ab52b15e, had MISSED it by a little: 1.05 and 1.06. Memory at most 13.3 GB against 13.8, the file 157 MB against 165; 3,074,698 saves played again, none came out different.
+
+**Who is kept, by replay** of six stored games, 600M frames each. This reckoning also kept who had the most and the least of an unknown number in each room, which the program doesn't; in 3108 that made 1.4 in 100 more.
+
+| game | awake and asleep before | a save goes only for one whose way is no longer | this rule |
+|---|---|---|---|
+| 3102 | 75,987 | 178,591 | 75,987 |
+| 3103 | 72,328 | 186,235 | 71,333 |
+| 3104 | 53,545 | 153,847 | 53,518 |
+| 3106 | 76,352 | 177,178 | 76,352 |
+| 3107 | 55,959 | 130,582 | 55,553 |
+| 3108 | 60,576 | 144,328 | 60,197 |
+
+- *Walls:* in all six games somebody who can pass stands in the wall's own room just before it was first passed, wherever the old rule had one.
+- *A line of 54 savers* that got through a wall of 3332: all of them stay.
+
+**Two stored games played on** by main (ec729310, 0e755bf4 for 3108) and by this program; the same dice, one thread each:
+
+| game | frames more | rooms, main | rooms, one rule | saves, main awake and asleep | saves, one rule |
+|---|---|---|---|---|---|
+| 3108, dice 1 2 3 | about 47M | 103 101 102 | 102 103 102 | 55,562 56,026 53,927 | 57,789 53,408 56,398 |
+| 3332, dice 5401 | 100M | 315 | 332 | 458,314 | 408,747 |
+
+**The best savers of leg 11's last way** (8,234 of them): 93 go. For ten of those nobody is left at their place who has as much energy, missiles and hits, by the energy that lasts; each loses less than 10 energy. Main compares energy in tens as well, so these ten are accepted; there are no others.
+
+**Making room, played.** With the room it has, for 3.0M, the big game doesn't get full soon: played on for 350M frames (job 6645) its places fell from 244,500 to 195,900, as on main, its live saves from 2.88M to 2.53M, and at the end there were 2.67M; it is full at 3.19M. So both programs were given room for 2.4M, which is made at once, and played on for 100M frames (four threads on the same machine for the speed; marks written before: not more than main's 7, at most 1.05 times its time):
+
+| leg 11, room for 2.4M | this | main 3a92e581 |
+|---|---|---|
+| of the 8,234 best, gone | 3,011 | 2,730 |
+| of those with nobody at their spot who has as much energy that lasts, missiles and hits | 1 | 7 |
+| frames a processor second, making room included | 102K | 88K |
+
+The one: 70 energy, 30 missiles, the first barrier down.
+Counted: jobs 6787, 6742, 6788, by one reader over the end files (leg11gone.rs), and the programs' own minute lines.
+
+**Who plays at the end of leg 11** (80M frames on by each program, seed 6201, every try read by its start; "dead" by the game's own bytes, for us to look at only):
+
+| | main 0e755bf4 | one rule |
+|---|---|---|
+| ordinary turns of the dead, last seven rooms | 7.4% of 5,689 | 6.9% of 4,948 |
+| ordinary turns of the dead, elsewhere | 0.80% | 0.57% |
+| goal turns of the dead, last seven rooms and elsewhere | 10.6 and 6.7% | 10.1 and 6.5% |
+| places where only a dead one plays | 9,904 of 190,847 | **35,714 of 190,922** |
+
+**The known weak side** is the last line, 3.6 times main's: a dead save that holds more than the living beside her is the foremost, and the living wait behind her for a goal. That the dead all look alike is what keeps their turns few.
+
+**Making room, counted** on what that play left (2,440,523 saves at 190,922 places; 143,561 to go). Two more rules had come in for one test: rooms in turn before places, and first who was tried most. They change who goes (95 and 37 of 100), but with or without them nobody goes whom no other in her room covers, so both are out. Without "first whom another covers" 9,222 of 51,571 such saves go, so it stays.
+
+**It needs room for more saves than there are places.** With less she forgets rooms that main keeps, as main remembers how often a place given up was tried. tiny's map after 5M frames, rooms where somebody stands:
+
+| room for | main | one rule |
+|---|---|---|
+| 400 | 11 11 11 11 11 | 7 6 6 6 6 7 5 6 |
+| 1,000 | not played | 9 9 10 11 11 10 10 9 |
+| 3,000 | 11 11 11 11 11 11 9 11 | 12 12 12 11 10 11 11 11 |
+
+The test of the map had room for 400 and asked for 6 rooms; this rule didn't pass that, so it counts as a MISSED mark. It has room for 3,000 now, asks for 9 (main's least there), and that somebody stands in every room she ever was in: so in all 16 runs.
+
+**A wrong number on the way:** for two hours the dead seemed to get 61% of the ordinary turns of the last rooms. The reader hadn't put back how many saves look alike, which no file holds and the weights divide by. A file whose saves weren't played again now can't be asked for weights: the program stops.
+
+**Tried and out:**
+- Without the test that presses buttons to see whether an amount matters (supplies.rs), the same rule: 53 75 27 55 71, one not in 7 minutes. So that test stays.
+- Who has the most and who has the least of an unknown number, kept in each room: nobody needed it, as that test finds the amounts early.
+- Half of a place's turns to its strongest: above.
+- Reckoning who is foremost at each weighing: the big game ran at 3 thousand frames a second. Each place now knows its foremost, and reckons it only when somebody there comes or goes.
+
+- Asking each save whether she heeds a button at all, so that the dead get no turns (branch one-future): the questions cost 5 to 7 frames of 100 to save at most 5.
+
+**Not shown:** that a long game gets further. Who stands behind the foremost, with fewer things but more shots, plays only if a goal asks: at a wall nobody dreamt a way through that can be never. Before an amount is known to matter, a shorter way with fewer shots replaces a richer save for good. An earlier test over 48 games, without sleepers and without anybody kept in their place, found 0.63 times as many new things.

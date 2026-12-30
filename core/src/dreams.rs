@@ -801,7 +801,7 @@ mod tests {
         assert_eq!(asked(&all, &[], &[], 3), [HERE, BESIDE, FAR], "of new ones the longest played");
         let before = [(HERE, 1), (HERE, 1), (HERE, 1), (HERE, 1), (HERE, 1), (HERE, 1), (HERE, 1), (HERE, 1), (HERE, 1), (FAR, 1), (BESIDE, 1), (BESIDE, 1)];
         assert_eq!(asked(&all, &[], &before, 6), [FAR, HERE, BESIDE, FAR, BESIDE, HERE]);
-        assert_eq!(asked(&[BESIDE], &[], &before, 2), [BESIDE, BESIDE], "a room where nobody is awake takes nobody's turn");
+        assert_eq!(asked(&[BESIDE], &[], &before, 2), [BESIDE, BESIDE], "a room where nobody stands takes nobody's turn");
     }
 
     #[test]

@@ -101,7 +101,7 @@ pub fn ask(pool: &Pool, whereabouts: Whereabouts, world: &World, bytes: &[usize]
     let state = |id: Id| world.save(id).map(|save| save.state.clone());
     let starts = (0..TRIES).map(|_| Ok((state(live[dice.below(live.len() as u64) as usize].0)?, dice.throw() as i64))).collect::<Result<Vec<_>>>()?;
     dice.shuffle(&mut live);
-    let pairs: Vec<(Id, Id)> = live.into_iter().filter(|(_, parent)| archive.get(*parent).is_some()).take(PAIRS).collect();
+    let pairs: Vec<(Id, Id)> = live.into_iter().filter(|(_, parent)| archive.find(*parent).is_some()).take(PAIRS).collect();
 
     let listed = bytes.clone();
     let states = pairs.iter().map(|&(id, parent)| Ok([state(parent)?, state(id)?])).collect::<Result<Vec<_>>>()?;
