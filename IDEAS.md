@@ -47,7 +47,7 @@ Numbers and reports are in FINDINGS.
 | A small world that opens and closes by itself (J: incubator) | a plain one failed at P1's edge and worked at F4's (one seed); one that knows the map the other way round | only if errands fail in the crowd |
 | One place that says what a byte is (J: the 54 "supplies") | lists of 4-7 real bytes for 58-130; sees Zelda's sword | second opinion for "what is a supply", three yeses instead of one |
 | Energy's low digit | 14 to 19 energy counts as no gain | the table's test for two bytes that are one number |
-| Finds turned away leave a note (J: pay attention later) | what's refused is lost for good | first values only, about 1 try in 100 |
+| Finds turned away leave a note (J: pay attention later) | what's refused is lost for good | first values only, about 1 try in 100. Dec 29: what a try did counts for what is worth holding, kept or not (FINDINGS, "Learn from every try"); the save itself is still lost |
 | Readable core, one adapter per game (J) | pretend games play the real rules already | when errands settle: write the core in the words of its one-sentence rules |
 | From both bosses to Tourian | saves with both dead stand in Norfair, 30 energy | F4's strong ones first |
 | Progress markers as a third kind of state (J) | Zelda's maze counter: 8 of 8 forks out v 1 of 5 when it counts. Mario's castle 7-4 has one too: with its count part of the place 3 of 3 forks passed the maze that held S1 for 296M frames, others 1 of 5 (count given by hand) | find markers without being told; the Lost Woods stops every Zelda run |

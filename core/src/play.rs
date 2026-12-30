@@ -8,7 +8,7 @@ use serde::Deserialize;
 
 use crate::console::{Console, START, TURBO};
 use crate::dice::Dice;
-use crate::counts::{Held, Hoard};
+use crate::counts::{Held, Hoard, Memories};
 use crate::dreams::Pushed;
 use crate::fights;
 use crate::keep::Visit;
@@ -129,6 +129,8 @@ pub struct Segment {
     pub most: Held,
     pub landed: BTreeMap<usize, Held>,
     pub presses: Vec<u8>,
+    /// world.rs's Tried
+    pub memories: Option<Memories>,
 }
 
 /// The finds of one try, by place in the order they were first kept.
@@ -180,7 +182,8 @@ pub fn explore(console: &mut Console, rules: &Rules, experience: &mut Experience
     let Experience { news, waits_end } = experience;
     console.load(start_state)?;
     news.begin(start_state, hoard.0.iter().map(|entry| entry.byte));
-    let mut held = hoard.held(news.memory());
+    let before = news.memory().to_vec();
+    let mut held = hoard.held(&before);
     // A place tells one of its room's numbers, in each try by dice which: a false one that lasts would hide the true one for good.
     let mut pushed = pushed.clone();
     dice.shuffle(&mut pushed);
@@ -242,19 +245,16 @@ pub fn explore(console: &mut Console, rules: &Rules, experience: &mut Experience
     }
     let changed = (steps > 1).then(|| news.changed().len());
     let (is_beaten, frames) = beaten_at_end(console, patience, &state, at.room(), changed, waits_end)?;
-    let end = if is_beaten {
-        Some(Place::Beaten)
-    } else if camera.is_lost() {
-        probe_frames += patience.probe_frames();
-        listens(console, patience, &state)?.then_some(Place::Lost)
-    } else {
-        None
-    };
-    if let Some(place) = end {
-        let memory = news.memory();
+    let memory = news.memory();
+    if is_beaten {
         let find = Find { held: hoard.held(memory), length: start.length + steps as u64, position: camera.position, before: rooms.before, look: sprite_look(memory), state: state.clone() };
-        finds.of.push((place, vec![find]));
+        finds.of.push((Place::Beaten, vec![find]));
     }
+    let still_plays = is_beaten || !camera.is_lost() || {
+        probe_frames += patience.probe_frames();
+        listens(console, patience, &state)?
+    };
+    let memories = still_plays.then(|| Memories { before, after: memory.to_vec(), room: at.room().filter(|_| camera.sure()) });
     Ok(Segment {
         finds: finds.of,
         frames: steps as u64 * u64::from(FRAMES_PER_STEP) + refills.probe_frames + probe_frames + frames,
@@ -263,6 +263,7 @@ pub fn explore(console: &mut Console, rules: &Rules, experience: &mut Experience
         most,
         landed,
         presses,
+        memories,
     })
 }
 
@@ -278,5 +279,16 @@ mod tests {
             rooms.before.map(|room| room[0])
         };
         assert_eq!([&[1][..], &[1, 1], &[1, 2, 2], &[1, 2, 1], &[1, 2, 1, 3], &[1, 2, 3, 2]].map(before), [None, None, Some(1), Some(2), Some(1), Some(3)]);
+    }
+
+    #[test]
+    fn even_odds_press_all_that_is_neither_tapped_nor_start() {
+        let settings = crate::game::settings(crate::player::Player::default(), 1).to_string();
+        let rules = serde_json::from_str::<crate::run::Settings>(&settings).unwrap().rules;
+        let mut pressed: Vec<u16> = rules.even_odds(&mut Dice::new(&[1]), 20_000).into_iter().map(|press| rules.presses[usize::from(press)]).collect();
+        pressed.sort_unstable();
+        pressed.dedup();
+        assert!(pressed.iter().all(|press| press & TURBO == 0 && *press != START));
+        assert_eq!(pressed.len() + 1, rules.presses.iter().filter(|&press| press & TURBO == 0).count());
     }
 }

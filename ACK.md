@@ -120,6 +120,10 @@ Each moved code without changing how a run plays or what it keeps. Josh needn't 
 
 ## Not yet acknowledged
 
+- **Dec 29, on main now: what is worth holding is learnt from every try, not only from the saves that were kept** (FINDINGS "Learn from every try"). Who killed a monster had spent shots for it, somebody there had more shots, so she was turned away, and the kill was never learnt. In our little game, on 24 seeds nobody had played, the kill is now learnt soon in all 24 games, on main in 10; games are beaten at 25.4M and 27.4M frames in the middle, main at 30.0M and 30.4M. In Metroid it makes no difference to the rooms: six games from switching on, 77 to 95 rooms at 300M frames, main 85 to 99.
+  - *A mark was missed:* on the first twelve seeds energy wasn't on the list at the end in two games where main had it. Twelve more seeds, with that as a mark: one game each.
+  - *Found on the way:* a byte of the processor's own notes on where to go back to (its stack) could pass as something worth having. Then dreams ran wild. On main so in 3 of 60 looks. It isn't asked about any more. A processor may be assumed, so that is no fact of one game.
+  - *Files:* format 34, older ones aren't read; the big game's file needs only its number changed.
 - **Dec 29, on main now: one rule for who gets a turn toward a goal** (FINDINGS "Who gets a turn toward a goal is drawn in two steps"). Twice as near goes twice as often: first the team that holds the same, then the room. It takes the place of four rules; the program is 155 lines shorter. Over four starts it's no worse than before (0.88 by the middle one; under 1 is better): sooner past two old walls (three games a side or fewer), alike at the newest one, and no worse in ten fresh games.
   - *Changed on purpose:* who lacks only energy or missiles stays home too, if another has all she has and is no further off. Before she could always go and fetch.
   - *Not better:* strong savers still don't get past the barriers, and goals still fall silent once the last sure room is reached.
