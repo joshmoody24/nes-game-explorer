@@ -254,7 +254,7 @@ impl Cartridge<'_> {
                 let to = after.wrapping_add_signed(offset) & 0xFFFF;
                 let extra = usize::from((after & 0xFF).checked_add_signed(offset).is_none_or(|low| low > 0xFF));
                 let waits = (-16..0).contains(&offset) && self.may_wait(bank, to, pc);
-                let mostly_taken = self.played(bank, to) > 0 && self.played(bank, after) < self.played(bank, pc) / 2;
+                let mostly_taken = self.played(bank, after) < self.played(bank, pc) / 2;
                 let likely = mostly_taken && inside(to) && !waits && !(seen.contains(&to) || to == pc);
                 goes_to(to);
                 goes_to(after);
@@ -417,13 +417,16 @@ pub fn sources(program: &[u8], seen: &Interpreted) -> Vec<String> {
 mod tests {
     use super::*;
 
-    /// The pieces that code gives, played from its beginning at 8000, each instruction so often.
-    fn pieces(code: &[u8], played: &[(usize, u32)]) -> BTreeMap<usize, Vec<Line>> {
-        let mut program = vec![0; 2 * WINDOW];
-        program[..code.len()].copy_from_slice(code);
-        let seen = Interpreted { times: played.iter().map(|&(at, times)| ((0, at), times)).collect(), ram: Vec::new() };
-        let mut banks = Cartridge { rom_size: program.len(), code: program, seen: &seen }.pieces();
+    /// The pieces that code gives, played from its beginning in a window's second bank, or in the cartridge's RAM, each instruction so often.
+    fn pieces(window: usize, code: &[u8], played: &[(usize, u32)]) -> BTreeMap<usize, Vec<Line>> {
+        let rom_size = 2 * WINDOW;
+        let (at_first, counted_from) = if window == RAM { (rom_size, 0) } else { (WINDOW, WINDOW) };
+        let mut all = vec![0; rom_size + WINDOW];
+        all[at_first..][..code.len()].copy_from_slice(code);
+        let seen = Interpreted { times: played.iter().map(|&(at, times)| ((window, counted_from + at), times)).collect(), ram: Vec::new() };
+        let mut banks = Cartridge { rom_size, code: all, seen: &seen }.pieces();
         assert_eq!(banks.len(), 1);
+        assert_eq!(banks[0].0, (window, at_first / WINDOW));
         banks.remove(0).1
     }
 
@@ -432,16 +435,18 @@ mod tests {
     #[test]
     fn a_way_is_translated_once_it_was_taken() {
         let not_taken = [(0, 9), (2, 9), (4, 9), (5, 9), (6, 9)];
-        assert_eq!(pieces(&BRANCHED, &not_taken).into_keys().collect::<Vec<_>>(), [0x8000, 0x8004]);
         let taken = [&not_taken[..], &[(7, 1), (8, 1), (9, 1)]].concat();
-        assert_eq!(pieces(&BRANCHED, &taken).into_keys().collect::<Vec<_>>(), [0x8000, 0x8004, 0x8007]);
+        for (window, first) in [(0, 0x8000), (RAM, 0x6000)] {
+            assert_eq!(pieces(window, &BRANCHED, &not_taken).into_keys().collect::<Vec<_>>(), [first, first + 4]);
+            assert_eq!(pieces(window, &BRANCHED, &taken).into_keys().collect::<Vec<_>>(), [first, first + 4, first + 7]);
+        }
     }
 
     #[test]
     fn a_piece_follows_the_likelier_way() {
         for (taken, likely_way) in [(4, 0x8004), (6, 0x8007)] {
             let left = 10 - taken;
-            let pieces = pieces(&BRANCHED, &[(0, 10), (2, 10), (4, left), (5, left), (6, left), (7, taken), (8, taken), (9, taken)]);
+            let pieces = pieces(0, &BRANCHED, &[(0, 10), (2, 10), (4, left), (5, left), (6, left), (7, taken), (8, taken), (9, taken)]);
             assert_eq!(pieces[&0x8000][2].played(), Some(likely_way), "taken {taken} times of 10");
         }
     }
@@ -449,7 +454,7 @@ mod tests {
     #[test]
     fn an_instruction_that_is_jumped_to_begins_a_piece_and_one_only_gone_on_to_does_not() {
         let straight = [0xE8, 0xE8, 0xC8, 0xC8, 0x60];
-        let begins = |third: u32| pieces(&straight, &[(0, 5), (1, 5), (2, third), (3, third), (4, third)]).into_keys().collect::<Vec<_>>();
+        let begins = |third: u32| pieces(0, &straight, &[(0, 5), (1, 5), (2, third), (3, third), (4, third)]).into_keys().collect::<Vec<_>>();
         assert_eq!(begins(5), [0x8000]);
         assert_eq!(begins(6), [0x8000, 0x8002]);
     }

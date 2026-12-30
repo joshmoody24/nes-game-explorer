@@ -152,6 +152,10 @@ impl Interpreted {
             *sum = sum.saturating_add(times);
         }
     }
+
+    pub fn instructions(&self) -> f64 {
+        self.times.values().map(|&times| f64::from(times)).sum()
+    }
 }
 
 /// Where things lie in a saved state.

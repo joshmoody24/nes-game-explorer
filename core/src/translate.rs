@@ -240,7 +240,7 @@ fn first_seen(core: &Path, rom: &Path, played_from: &[Vec<u8>]) -> Result<Seen> 
     }
     let seconds = began.elapsed().as_secs_f64();
     let played = console.interpreted()?;
-    let a_second = played.times.values().map(|&times| f64::from(times)).sum::<f64>() / seconds;
+    let a_second = played.instructions() / seconds;
     Ok(Seen { played, took: 0.0, a_second })
 }
 
@@ -304,8 +304,7 @@ mod tests {
             fast.hold(0, 200);
             let mut dice = Dice::new(&[1]);
             let mut pressed = 0;
-            let count = |lacked: &Interpreted| lacked.times.values().map(|&times| u64::from(times)).sum::<u64>();
-            let mut at_first = 0;
+            let mut at_first = 0.0;
             for step in 0..10_000 {
                 if dice.chance(0.1) {
                     pressed = dice.below(1 << 9) as u16 & !(1 << 1);
@@ -316,13 +315,13 @@ mod tests {
                 assert!(state == fast.now().unwrap(), "{} plays apart at step {step}", rom.display());
                 if step == 5000 {
                     let lacked = fast.interpreted().unwrap();
-                    at_first = count(&lacked);
+                    at_first = lacked.instructions();
                     fast = Console::open(&core, &rom, Some(&grown(&mut growth, lacked))).unwrap();
                     fast.load(&state).unwrap();
                 }
             }
-            let in_the_end = count(&fast.interpreted().unwrap());
-            assert!(in_the_end < at_first / 10, "{}: {at_first} instructions interpreted, then {in_the_end}", rom.display());
+            let in_the_end = fast.interpreted().unwrap().instructions();
+            assert!(in_the_end < at_first / 10.0, "{}: {at_first} instructions interpreted, then {in_the_end}", rom.display());
         }
     }
 
@@ -375,7 +374,17 @@ mod tests {
     }
 
     #[test]
-    fn a_run_that_ends_leaves_nothing_half_made() {
+    fn a_run_that_ends_ends_its_translating() {
+        let ([core, rom], home) = (tiny(), tempfile::tempdir_in("/dev/shm").unwrap());
+        let shelf = Shelf::of(home.path(), &core, &rom).unwrap();
+        let mut growth = Growth::of(&core, &rom, &home.path().join("none.so")).unwrap();
+        assert!(growth.after(vec![lacked(1)]).is_none() && shelf.lock().unwrap().try_lock().is_err());
+        drop(growth);
+        shelf.lock().unwrap().try_lock().unwrap();
+    }
+
+    #[test]
+    fn what_was_not_translated_leaves_nothing_and_does_not_stop_a_run() {
         let ([core, rom], home) = (tiny(), tempfile::tempdir_in("/dev/shm").unwrap());
         let mut growth = Growth::of(&core, &rom, &home.path().join("none.so")).unwrap();
         growth.run_is_over.store(true, Relaxed);
@@ -386,5 +395,16 @@ mod tests {
         assert!(growth.after(Vec::new()).is_none() && growth.making.is_none());
         assert_eq!(files(home.path()), 0);
         assert!(Shelf::of(home.path(), &core, &rom).unwrap().seen().is_none());
+    }
+
+    #[test]
+    fn random_play_shows_the_first_code_and_how_fast_it_is_interpreted() {
+        let [core, rom] = tiny();
+        let start = Console::open(&core, &rom, None).unwrap().now().unwrap();
+        let began = Instant::now();
+        let seen = first_seen(&core, &rom, &[start]).unwrap();
+        let slowest = seen.played.instructions() / began.elapsed().as_secs_f64();
+        assert!(seen.played.times.len() > 100);
+        assert!((slowest..2.0 * slowest).contains(&seen.a_second), "{} a second, at least {slowest}", seen.a_second);
     }
 }
