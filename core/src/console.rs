@@ -421,35 +421,6 @@ pub(crate) mod tests {
         }
     }
 
-    /// A program at $0300 that waits and writes a value to the chip at $20xx or $40xx by turns, and then does nothing more.
-    fn put_program(state: &mut [u8], writes: impl Iterator<Item = (u16, u8)>, mut any: impl FnMut() -> u8) {
-        #[rustfmt::skip]
-        let mut program: Vec<u8> = writes.flat_map(|(register, value)| {
-            let [low, high] = register.to_le_bytes();
-            [0xA0, any() % 6 + 1, 0xA2, any(), 0xCA, 0xD0, 0xFD, 0x88, 0xD0, 0xFA, // wait
-             0xA9, value, 0x8D, low, high]
-        }).collect();
-        let [low, high] = (0x300 + program.len() as u16).to_le_bytes();
-        program.extend([0x4C, low, high]); // a jump to itself
-        block(state, "LRAM")[0x300..][..program.len()].copy_from_slice(&program);
-        block(state, "CPUR")[..2].copy_from_slice(&[0x00, 0x03]);
-    }
-
-    /// Three frames from there; at each it must be the same with picture and sound as without.
-    fn seen_or_not(console: &mut Console, mut state: Vec<u8>, mut each: impl FnMut(&mut [u8])) {
-        for frame in 0..3 {
-            console.load(&state).unwrap();
-            console.film(0, 1, |_, _| Ok(())).unwrap();
-            let seen = console.now().unwrap();
-            console.load(&state).unwrap();
-            console.hold(0, 1);
-            state = console.now().unwrap();
-            let apart: Vec<_> = (0..seen.len()).filter(|&at| state[at] != seen[at]).map(|at| (at, state[at], seen[at])).collect();
-            assert!(apart.is_empty(), "frame {frame}, {:?}", &apart[..apart.len().min(9)]);
-            each(&mut state);
-        }
-    }
-
     #[test]
     fn a_sprite_is_hit_alike_with_a_picture_and_without() {
         let (core, rom) = (std::env::var_os("QUICKNES_CORE").unwrap(), std::env::var_os("TINY_ROM").unwrap());
@@ -463,13 +434,23 @@ pub(crate) mod tests {
         let mut dice = Dice::new(&[3]);
         let mut any = || dice.below(256) as u8;
         let mut hits = 0;
-        for _ in 0..3000 {
+        for game in 0..3000 {
             let mut state = start.clone();
-            let [control, shown] = [any() & 0x3F, 0x18 | any() & 0x06]; // no interrupt
-            let writes: Vec<_> = (0..6).map(|_| [(0x2000, any() & 0x3F), (0x2001, 0x18 | any() & 0x06), (0x2005, any()), (0x2006, any())][usize::from(any() % 4)]).collect();
-            put_program(&mut state, writes.into_iter(), &mut any);
+            let mut program = Vec::new();
+            for _ in 0..6 {
+                let shown = 0x18 | any() & 0x06;
+                let (register, value) = [(0x00, any() & 0x3F), (0x01, shown), (0x05, any()), (0x06, any())][usize::from(any() % 4)];
+                program.extend([0xA0, any() % 6 + 1, 0xA2, any(), 0xCA, 0xD0, 0xFD, 0x88, 0xD0, 0xFA]); // waits
+                program.extend([0xA9, value, 0x8D, register, 0x20]); // LDA #, STA $20xx
+            }
+            if any() % 2 == 0 {
+                program.extend([0xE6, 0x10, 0x2C, 0x02, 0x20, 0x50, 0xF9]); // counts until the hit: INC $10, BIT $2002, BVC back
+            }
+            program.extend([0x4C, program.len() as u8, 0x03]); // a jump to itself
+            block(&mut state, "LRAM")[0x300..][..program.len()].copy_from_slice(&program);
+            block(&mut state, "CPUR")[..2].copy_from_slice(&[0x00, 0x03]);
             let chip = block(&mut state, "PPUR");
-            chip[..2].copy_from_slice(&[control, shown]);
+            chip[..2].copy_from_slice(&[any() & 0x3F, 0x18 | any() & 0x06]); // no interrupt
             chip[6..10].fill_with(&mut any); // where the scroll is
             chip[10] = any() % 8;
             let left = [any() % 10, any(), 245 + any() % 11][usize::from(any() % 3)];
@@ -477,7 +458,17 @@ pub(crate) mod tests {
             block(&mut state, "NTAB")[..0x800].fill_with(&mut any);
             let one_in = [2, 8, 32][usize::from(any() % 3)];
             block(&mut state, "CHRR")[..0x2000].fill_with(|| if any() % one_in == 0 { 1 << (any() % 8) } else { 0 });
-            seen_or_not(&mut console, state, |state| hits += u32::from(block(state, "PPUR")[2] >> 6 & 1));
+            for frame in 0..3 {
+                console.load(&state).unwrap();
+                console.picture();
+                let seen = console.now().unwrap();
+                console.load(&state).unwrap();
+                console.hold(0, 1);
+                state = console.now().unwrap();
+                let apart: Vec<_> = (0..seen.len()).filter(|&at| state[at] != seen[at]).take(9).collect();
+                assert!(apart.is_empty(), "game {game}, frame {frame}: bytes {apart:?}");
+                hits += u32::from(block(&mut state, "PPUR")[2] >> 6 & 1);
+            }
         }
         assert!((1000..8000).contains(&hits), "{hits} hits");
     }
