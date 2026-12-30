@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Does she fill up before a fight she can't win otherwise? Plays tiny's hungry game (tiny/README.md) with a commit's program and with main's, on the same dice, in
-# the job queue, and prints for each game: won or lost, after how many million frames, and with how much she stood before the last boss while nobody had hit him yet.
-# Usage: tools/hungry <commit on GitHub> <seed>...
+# the job queue, and prints for each game: won or lost, after how many million frames, and how full whoever had most shots was before the last boss, nobody having hit him yet.
+# Usage: tools/hungry <commit on GitHub, with main merged in> <seed>...
 #        tools/hungry --here <seed>     one game with this checkout's program, a line
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -19,11 +19,11 @@ one_game() { # seed
   # Each line of `bytes` is {"at":..,"bytes":[room,energy,shots,health of whoever is there],..}
   sed -E 's/.*"at":([0-9]+).*"bytes":\[([0-9]+),([0-9]+),([0-9]+),([0-9]+)\].*/\1 \2 \3 \4 \5/' "$folder/bytes" | awk -v seed="$1" -v fate="$fate" '
     $1 > last { last = $1 }
-    $2 == 9 && $3 && $5 { if ($5 > whole) { whole = $5; saves = energy = shots = 0 } }
-    $2 == 9 && $3 && $5 == whole { ++saves; if ($3 > energy) energy = $3; if ($4 > shots) shots = $4 }
+    $2 == 9 && $3 && $5 { if ($5 > whole) { whole = $5; saves = fullest = 0 } }
+    $2 == 9 && $3 && $5 == whole { ++saves; if ($4 * 256 + $3 > fullest) fullest = $4 * 256 + $3 }
     $2 == 9 && $3 && $5 && (!least || $5 < least) { least = $5 }
-    END { printf "seed %d %s %s at the last boss, still whole (%d): most energy %d, most shots %d, in %d saves; his health at least %d\n",
-      seed, fate ? "WON " : "LOST", fate ? fate : sprintf("%.1fM", last / 1e6), whole, energy, shots, saves, least }'
+    END { printf "seed %d %s %s; fullest of %d saves before the last boss: %d shots, %d energy; he had %d and at least %d was left\n",
+      seed, fate ? "WON " : "LOST", fate ? fate : sprintf("%.1fM", last / 1e6), saves, fullest / 256, fullest % 256, whole, least }'
 }
 
 if [ "${1:-}" = --here ]; then one_game "$2"; exit; fi
