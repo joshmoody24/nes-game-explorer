@@ -96,6 +96,17 @@ proptest! {
     }
 
     #[test]
+    fn tries_go_on_from_nobody_but_who_had_all_her_items(kinds in proptest::collection::vec(0..3usize, 5), offers in offers()) {
+        let mut archive = filled(&kinds, &[], usize::MAX / 2);
+        for (k, (place, held, length, _)) in offers.iter().enumerate() {
+            let id = Id(k as u64 + 1);
+            let had_hers = |(at, its, ..): &Offer| at == place && (0..5).all(|k| kinds[k] != 0 || its[k] >= held[k]);
+            prop_assert!(!archive.offer(id, save(*place, held, *length, Id(0))) || archive.find(id).unwrap().tries == 0 || offers[..k].iter().any(had_hers));
+            archive.tried(id, None, 1);
+        }
+    }
+
+    #[test]
     fn choice_draws_live_saves_by_weight(offers in offers(), seed: i64) {
         let archive = filled(&[0, 0, 1, 2, 2], &offers, 1000);
         prop_assert!(archive.saves().map(|(_, save)| weights(&archive)(save)).all(|weight| weight >= 1));

@@ -669,6 +669,8 @@ pub fn outdated(pushed: &[Pushed], room: Point, level: Option<Level>) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
     use crate::console::{START, UP};
 
@@ -825,6 +827,14 @@ mod tests {
         let hits = Move { byte: 7, rises: true };
         let named = pushed(&[dream(HERE, hits, KRAID)]);
         assert_eq!([0, 200, 255].map(|value| level(&named, HERE, &[0, 0, 0, 0, 0, 0, 0, value, 0, 0])), [255, 55, 0].map(|left| Some((hits, left))));
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(100))]
+        #[test]
+        fn what_is_no_luck_is_none_a_thousand_times_over(came in 0..200u32, not in 0..200u32, chance in prop_oneof![Just(WRONG), Just(COIN)], times in 1..1000u32) {
+            prop_assert!(is_luck(came, not, chance) || !is_luck(came * times, not * times, chance));
+        }
     }
 
     #[test]
