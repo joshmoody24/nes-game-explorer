@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# The path of this checkout's program, edits and all, as `cargo build --release` makes it: built once for each different source on a machine, where whoever
+# asks meanwhile waits for it. A minute and 1 GB the first time.
+# Usage: $(tools/built) play ...
+set -euo pipefail
+repo=$(cd "$(dirname "$0")/.." && pwd -P)
+cd "$repo"
+inputs=$(find flake.nix flake.lock core/Cargo.toml core/Cargo.lock core/src -type f | LC_ALL=C sort | xargs sha256sum -- | sha256sum | cut -c1-16)
+kept="${XDG_CACHE_HOME:-$HOME/.cache}/nes-explorer/built"
+program="$kept/$inputs/explorer"
+mkdir -p "$kept/$inputs"
+touch "$kept/$inputs"
+exec 9< "$kept/$inputs"
+flock 9
+if [ ! -e "$program" ]; then
+  target=$(mktemp -d)
+  trap 'rm -rf "$target"' EXIT
+  (cd core && CARGO_TARGET_DIR=$target "$repo/tools/dev" cargo build --release --bin explorer) >&2
+  cp "$target/release/explorer" "$program.new"
+  mv "$program.new" "$program"
+fi
+find "$kept" -mindepth 1 -maxdepth 1 -mtime +3 -exec rm -rf {} +
+echo "$program"
