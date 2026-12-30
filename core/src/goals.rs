@@ -684,7 +684,7 @@ mod tests {
             let mut most = began;
             most[3] |= won;
             let wins = |k: usize| *has_won && self.unfought.is_some_and(|rooms| rooms[k] == room);
-            (most[0], most[1]) = (most[0] | u8::from(wins(0)), most[1] | 2 * u8::from(wins(1)));
+            (most[0], most[1]) = (most[0] | u8::from(wins(0)), most[1] | (2 * u8::from(wins(1))));
             let came = [room].iter().chain(came).map(|&at| ROOMS[at]).fold(Vec::new(), |mut came, at| { if !came.contains(&at) { came.push(at); } came });
             world.tried(Tried { most: hoard.held(&most), began: held.clone(), held, landed, came, ..Tried::default() });
         }
