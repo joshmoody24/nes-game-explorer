@@ -295,7 +295,7 @@ pub fn candidates(tally: &Tally, pushed: &[Pushed], proven: &BTreeSet<usize>) ->
 
 pub fn learned(tally: &Tally, pushed: &[Pushed], proven: &BTreeSet<usize>) -> Hoard {
     let items = items(tally, pushed, proven);
-    let supplies = &tally.still_spent(proven) - &items;
+    let supplies = &candidates(tally, pushed, proven) & proven;
     let masks = |byte: usize| if tally.counts(byte) { vec![255] } else { (0..8).map(|bit| 1 << bit).collect() };
     let item = |&byte: &usize| masks(byte).into_iter().map(move |mask| Entry { byte, mask, kind: Kind::Item });
     let supply = |&byte: &usize| Entry { byte, mask: 255, kind: Kind::Proven };
