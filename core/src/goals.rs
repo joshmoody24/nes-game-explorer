@@ -843,6 +843,8 @@ mod tests {
             let (mut choice, mut dice) = (Choice::new(1), Dice::new(&[1]));
             choice.new_round(world);
             let aims: Vec<(Id, Aim)> = (0..4000).filter_map(|_| { let (id, aim) = choice.pick(world, &mut dice); Some((id, aim?)) }).collect();
+            assert!(aims.iter().all(|(_, aim)| aim.end == BEHIND));
+            assert_eq!(choice.turns[1], aims.len() as u64);
             let from: BTreeSet<u64> = aims.iter().filter(|(_, aim)| aim.fills_up).map(|(id, _)| id.0).collect();
             (aims.iter().filter(|(_, aim)| aim.fills_up).count() as f64 / aims.len() as f64, from)
         };
