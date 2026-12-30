@@ -7,8 +7,12 @@ A queue for jobs on our machines: it picks when and where each runs; tools/cappe
     tools/job log ID         what it printed so far
     tools/job cancel ID...
 
-The command runs in a clean checkout of its commit, which must be on GitHub. What it writes to $JOB_OUT stays beside its log
-in ~/explorer/scratch/job-<id> on the machine that played it, until write_budget.sweep takes it.
+The command runs in a clean checkout of its commit, which must be on GitHub. Write to $JOB_OUT as you go: it is a folder in
+memory, so writing a file again and again costs the disk nothing. It counts in the job's --memory. However the job ends (time,
+cancel, a limit), it is copied once to ~/explorer/scratch/job-<id>/out on the machine that played it, beside the log, until
+write_budget.sweep takes it; while the job plays, out is a link to the memory.
+If the machine itself crashes, $JOB_OUT is lost. What mustn't be, a job copies to the disk at its readings:
+    cp "$JOB_OUT/my.run" "$JOB_KEPT/"     (job-<id>/kept until the job ends, then part of out)
 
 First come, first served: each job in turn gets the earliest slot beside those before it, so a short one slips past only
 where it delays none of them. A "core" is a CPU number: half a real core where a core has two. --quiet gives whole real
@@ -28,7 +32,7 @@ Another machine needs only its own ~/explorer/queue/code. Its memory limit is wr
 Rented machines (cloud1, cloud2, ...) are there only while rented.json has a line for them, which whoever rents them writes. They
 get jobs that ask for one (--on cloud, or --or-rented) and end before it closes. Files a job names with --needs-data go there from here first
 (no *.nes: ROMs are put there by whoever rents it), and a job has ended only once its folder is back here: write what you want
-to keep to $JOB_OUT as you go. When a machine closes (idle, the day's money, or taken away with two minutes' notice), jobs on it
+to keep to $JOB_OUT. When a machine closes (idle, the day's money, or taken away with two minutes' notice), jobs on it
 get a SIGTERM and are "lost", or wait to be played anew (--again).
 To remove the queue: systemctl --user stop explorer-queue, and delete ~/explorer/queue with every scratch/job-* and
 worktrees/job-* (a new queue counts from 1 again).
@@ -45,6 +49,7 @@ import socket
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import time
 from contextlib import suppress
 from pathlib import Path
@@ -55,6 +60,7 @@ CODE = Path(__file__).resolve().parent
 HOME = write_budget.HOME
 QUEUE = HOME / "queue"
 QUEUE_MACHINE = "unit"
+MEMORY = Path("/dev/shm")
 LOOK_SECONDS = 10
 SLACK_SECONDS = 60  # for the checkout before a job's time cap starts, and for ending after it
 MACHINE_CLOSES = "stopped, as its machine closes,"
@@ -76,6 +82,11 @@ def unit(job_id):
 
 def folder(job_id):
     return HOME / "scratch" / f"job-{job_id}"
+
+
+def in_memory(job_id):
+    """How the path of a job's $JOB_OUT begins."""
+    return f"{MEMORY}/{HOME.name}-job-{job_id}-"
 
 
 def clock(seconds):
@@ -209,20 +220,56 @@ def copied(word, files):
     return any(word == path or word.startswith(f"{path}/") for path in files)
 
 
+def label(job_id, job):
+    return f"job {job_id} of {job['who']}: {job['why']}"
+
+
+def memory_for(job_id):
+    here = folder(job_id)
+    bring_out(job_id)
+    if (here / "out").exists():  # an earlier try's
+        (here / "out").rename(here / "kept")
+    (here / "kept").mkdir(exist_ok=True)
+    memory = tempfile.mkdtemp(prefix=Path(in_memory(job_id)).name, dir=MEMORY)
+    (here / "out").symlink_to(memory)
+    return memory
+
+
+def bring_out(job_id):
+    """Moves a job's $JOB_OUT from memory to the disk. When the copy fails, nothing is deleted and the next job to end here tries again."""
+    here = folder(job_id)
+    out, kept = here / "out", here / "kept"
+    if not out.is_symlink() or not str(memory := out.readlink()).startswith(in_memory(job_id)):
+        return
+    if memory.exists():  # else the machine restarted
+        before = write_budget.written_bytes(os.getpid())
+        subprocess.run(["rsync", "-a", "--checksum", f"{memory}/", kept], check=True)
+        write_budget.note(label(job_id, json.loads((here / "job.json").read_text())), write_budget.written_bytes(os.getpid()) - before)
+    out.unlink()
+    kept.rename(out)
+    shutil.rmtree(memory, ignore_errors=True)
+
+
+def left_in_memory():
+    """The jobs that are gone though their files weren't brought out."""
+    links = [out for out in (HOME / "scratch").glob("job-*/out") if out.is_symlink()]
+    return [job_id for out in links if fate(job_id := out.parent.name.removeprefix("job-")) not in ("running", "in line")]
+
+
 def play(job_id):
     here, checkout = folder(job_id), HOME / "worktrees" / f"job-{job_id}"
     job = json.loads((here / "job.json").read_text())
     if not checkout.exists():
         subprocess.run([*ONE_AT_A_TIME, CODE / "tools/worktree", checkout.name, job["commit"]], check=True)
     os.chdir(checkout)
-    (here / "out").mkdir(exist_ok=True)
+    out = memory_for(job_id)
     (here / "pid").write_text(str(os.getpid()))
     command = [f"{here}/files{word}" if copied(word, job["files"]) else word for word in job["command"]]
     commit = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
     if commit != job["commit"]:
         sys.exit(f"{checkout} is at {commit}, not {job['commit']}")
     print(f"{socket.gethostname()}, CPUs {sorted(os.sched_getaffinity(0))}, commit {commit}: {shlex.join(command)}", flush=True)
-    os.environ |= {"JOB_OUT": f"{here}/out", "LONG": f"job {job_id} of {job['who']}: {job['why']}", "LONG_MINUTES": str(job["minutes"]),
+    os.environ |= {"JOB_OUT": out, "JOB_KEPT": f"{here}/kept", "LONG": label(job_id, job), "LONG_MINUTES": str(job["minutes"]),
                    "WRITE_GB": str(job["write_gb"]), "WAIT_FOR_MEMORY": "1"}  # else those in tools/capped's own line always go first
     # "began" tells a job that ended from one tools/capped refused, whatever exit code the command gives
     os.execv(CODE / "tools/capped", ["capped", job["memory"], "sh", "-c", 'touch "$0" && exec "$@"', f"{here}/began", *command])
@@ -237,6 +284,9 @@ def ended(job_id):
                                                   "status": os.environ["EXIT_STATUS"], "last": lines[-1][:200]}))
     if (here / "pid").exists():
         subprocess.run(["systemctl", "--user", "stop", f"capped-{(here / 'pid').read_text()}-*.scope"])
+    for gone in [job_id, *left_in_memory()]:
+        with suppress(subprocess.CalledProcessError):  # rsync has said why, in this job's log
+            bring_out(gone)
 
 
 # On the queue's machine. A job is one JSON object in the database.
@@ -454,7 +504,7 @@ def add(words):
     option("--why", default="", help=f"needed over {SHORT_MINUTES} minutes: why no short probe answers it")
     option("--rehearsal", type=int, help=f"needed over {REHEARSED_MINUTES} minutes: your short job, ended well, that ran the same script to its last line, reading of the result included")
     option("--look", default="", help=f"needed over {REHEARSED_MINUTES} minutes: what you look at early on (at a tenth of the time), and what you would stop it for")
-    option("--write-gb", type=float, default=write_budget.JOB_GB)
+    option("--write-gb", type=float, default=write_budget.JOB_GB, help="tools/capped ends it past that much on the disk, $JOB_OUT not counted")
     option("--quiet", action="store_true", help="for timing: real cores of its own")
     option("--first", action="store_true", help="before all that wait: for the gate and Josh's long runs")
     option("--on", help="the only machine it may use")

@@ -44,7 +44,7 @@ MEMORY_GB = {"unit": 40, "joshm-thinkpad": 20, "joshm-framework": 8, "cloud": 23
 MEMORY_FOR_TESTS = "EXPLORER_MEMORY_GB"  # set, it takes their place
 KEEP_DAYS = 3
 REPLACEABLE = {"roms", "cache", "__pycache__", ".pytest_cache", "long-runs.log"}  # what a finished worktree may hold besides commits
-JOB_GB = 1
+JOB_GB = 0.2
 MIN_FREE_GB = 10 if socket.gethostname() == "cloud" else 100
 LOCK_SECONDS = 20  # the ledger is held for milliseconds: one that holds it longer is stopped or stuck
 MEMORY_WAIT_SECONDS = 5  # between looks for room in memory
@@ -77,7 +77,9 @@ def _of_this_machine(limits):
 
 
 def daily_bytes():
-    return _of_this_machine(DAILY_GB)
+    """One day can have a limit of its own: 70 in a file limit-2026-12-30 beside the ledger."""
+    today = FOLDER / f"limit-{date.today()}"
+    return float(today.read_text()) * GB if today.exists() else _of_this_machine(DAILY_GB)
 
 
 def space():
@@ -212,6 +214,12 @@ def _status(pid):
 def _add_to_ledger(day, count, name):
     with open(FOLDER / "ledger.tsv", "a") as ledger:
         ledger.write(f"{day}\t{int(count)}\t{' '.join(name.split())}\n")
+
+
+def note(name, count):
+    """Counts what was written outside any Job."""
+    with _locked():
+        _add_to_ledger(date.today(), count, name)
 
 
 def _written_today():

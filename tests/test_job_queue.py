@@ -7,6 +7,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 import uuid
 from pathlib import Path
@@ -14,6 +15,7 @@ from pathlib import Path
 import pytest
 
 import job_queue
+from test_write_budget import disk  # noqa: F401 (a fixture)
 
 REPO = Path(__file__).resolve().parent.parent
 MINUTE = 60
@@ -273,6 +275,106 @@ def test_a_killed_job_is_lost_with_nothing_of_it_left_and_is_not_played_again(qu
     assert len(pids) == 1 and pids[0].isdigit() and not alive(pids[0]) and queue.jobs()[job_id]["state"] == "lost"
 
 
+def memory_of(queue, job_id):
+    """Its $JOB_OUT, once it is there."""
+    link = queue.home / "scratch" / f"job-{job_id}/out"
+    queue.wait_for(link)
+    return link.readlink()
+
+
+def told(queue, job_id, **other):
+    """Changes what a waiting job was added with."""
+    file = queue.home / "scratch" / f"job-{job_id}/job.json"
+    file.write_text(json.dumps(json.loads(file.read_text()) | other))
+
+
+@systemd
+@pytest.mark.parametrize("stopped_by, end", [("itself", "ended"), ("time", "ended"), ("its write limit", "ended"), ("its memory limit", "ended"),
+                                             ("cancel", "cancelled"), ("a kill", "lost")])
+def test_what_a_job_writes_is_in_memory_while_it_plays_and_on_the_disk_however_it_ends(queue, disk, stopped_by, end):
+    goes_on = {"itself": "exit 0", "its write limit": f"head -c 4000000 /dev/zero > {disk}/a; sleep 50", "its memory limit": 'cat /dev/zero > "$JOB_OUT/big"'}
+    job_id = queue.add("sh", "-c", f'mkdir "$JOB_OUT/deep"; echo so far > "$JOB_OUT/deep/file"; sleep 3; {goes_on.get(stopped_by, "sleep 50")}')
+    told(queue, job_id, write_gb=0.002, minutes=0.1 if stopped_by == "time" else 1)
+    queue.until(job_id, "running")
+    memory = memory_of(queue, job_id)
+    queue.wait_for(memory / "deep/file")
+    assert str(memory).startswith("/dev/shm/") and queue.out(job_id, "out/deep/file") == "so far\n"  # whoever reads along finds it at the same place
+    if stopped_by == "cancel":
+        queue.code.cancel([str(job_id)])
+    if stopped_by == "a kill":
+        os.kill(int(queue.out(job_id, "pid")), signal.SIGKILL)
+    queue.until(job_id, end)
+    here = queue.home / "scratch" / f"job-{job_id}"
+    says = {"time": "minute cap", "its write limit": "--write-gb", "its memory limit": "killed for memory"}
+    assert queue.out(job_id, "out/deep/file") == "so far\n" and says.get(stopped_by, "") in queue.out(job_id)
+    assert not (here / "out").is_symlink() and not (here / "kept").exists() and not memory.exists()
+
+
+@systemd
+def test_what_a_job_kept_outlives_a_crash_and_the_rest_is_added_at_its_end(queue):
+    script = 'echo early > "$JOB_OUT/a"; cp "$JOB_OUT/a" "$JOB_KEPT/"; echo late > "$JOB_OUT/a"; echo b > "$JOB_OUT/b"'
+    crashed, fine = queue.add("sh", "-c", f'{script}; rm -r "$JOB_OUT"'), queue.add("sh", "-c", script)
+    queue.until(crashed, "ended")
+    queue.until(fine, "ended")
+    assert queue.out(crashed, "out/a") == "early\n" and not (queue.home / "scratch" / f"job-{crashed}/out/b").exists()
+    assert queue.out(fine, "out/a") == "late\n" and queue.out(fine, "out/b") == "b\n"
+
+
+@systemd
+def test_files_left_in_memory_by_a_job_that_is_gone_are_brought_out_and_nobody_elses(queue, tmp_path):
+    gone, foreign = queue.home / "scratch/job-801", queue.home / "scratch/job-802"
+    for here, target in ((gone, tempfile.mkdtemp(prefix=f"{queue.home.name}-job-801-", dir="/dev/shm")), (foreign, tmp_path / "somebodys")):
+        here.mkdir(parents=True)
+        Path(target).mkdir(exist_ok=True)
+        (Path(target) / "file").write_text("whole")
+        (here / "out").symlink_to(target)
+        (here / "job.json").write_text(json.dumps({"who": "me", "why": ""}))
+    left = (gone / "out").readlink()
+    playing = queue.add("sleep", "3")
+    queue.until(playing, "running")
+    memory = memory_of(queue, playing)
+    assert str(playing) not in queue.code.left_in_memory() and "801" in queue.code.left_in_memory()
+    assert memory.exists() and left.exists()
+    queue.until(playing, "ended")
+    assert (gone / "out/file").read_text() == "whole" and not (gone / "out").is_symlink() and not left.exists()
+    assert (foreign / "out").is_symlink() and (tmp_path / "somebodys/file").exists()
+
+
+@systemd
+def test_when_the_copy_fails_the_files_stay_in_memory_until_one_succeeds(queue, tmp_path):
+    rsync = tmp_path / "bin/rsync"
+    rsync.write_text("#!/bin/sh\nexit 11\n")
+    rsync.chmod(0o755)
+    here = queue.home / "scratch/job-801"
+    memory = Path(tempfile.mkdtemp(prefix=f"{queue.home.name}-job-801-", dir="/dev/shm"))
+    here.mkdir(parents=True)
+    (memory / "file").write_text("whole")
+    (here / "out").symlink_to(memory)
+    (here / "job.json").write_text(json.dumps({"who": "me", "why": ""}))
+    with pytest.raises(subprocess.CalledProcessError):
+        queue.code.bring_out("801")
+    assert (here / "out/file").read_text() == "whole" and memory.exists()
+    rsync.unlink()
+    queue.code.bring_out("801")
+    assert (here / "out/file").read_text() == "whole" and not memory.exists()
+
+
+@systemd
+def test_the_copy_at_the_end_counts_in_the_days_writes_and_a_kept_file_is_not_written_twice(queue, disk, tmp_path, monkeypatch):
+    monkeypatch.setattr(queue.code, "HOME", disk / queue.home.name)
+    monkeypatch.setattr(queue.code.write_budget, "FOLDER", tmp_path / "copied")
+    here = queue.code.folder(1)
+    here.mkdir(parents=True)
+    (here / "job.json").write_text(json.dumps({"who": "me", "why": "a game"}))
+    memory = Path(queue.code.memory_for(1))
+    for name in ("game", "kept before"):
+        (memory / name).write_bytes(os.urandom(4_000_000))
+    shutil.copy(memory / "kept before", here / "kept")
+    queue.code.bring_out(1)
+    [(_, count, name)] = [line.split("\t") for line in (tmp_path / "copied/ledger.tsv").read_text().splitlines()]
+    assert round(int(count) / 1e6) == 4 and name == "job 1 of me: a game" and len(list((here / "out").iterdir())) == 2
+
+
 @systemd
 def test_a_job_whose_machine_restarted_is_lost(queue):
     job_id = queue.add("sleep", "50")
@@ -290,7 +392,7 @@ def test_a_job_refused_once_and_lost_on_its_next_start_is_not_taken_for_one_that
     queue.until(job_id, "running")
     queue.until(job_id, "waiting")
     here = queue.home / "scratch" / f"job-{job_id}"
-    (here / "job.json").write_text(json.dumps(json.loads((here / "job.json").read_text()) | {"write_gb": 1}))
+    (here / "job.json").write_text(json.dumps(json.loads((here / "job.json").read_text()) | {"write_gb": 0.1}))
     queue.code.change(queue.db, queue.jobs()[job_id], ["waiting"], after=0)
     queue.until(job_id, "running")
     queue.wait_for(here / "began")

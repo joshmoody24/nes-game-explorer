@@ -108,6 +108,15 @@ def test_a_job_the_day_has_no_room_for_is_refused_naming_the_biggest_writers(dis
     assert capped(f"touch {disk / 'started'}", WRITE_GB="0.05").returncode == 0
 
 
+def test_one_day_can_have_a_limit_of_its_own_and_the_next_has_the_usual(ledger):
+    usual = write_budget.daily_bytes()
+    write_budget.FOLDER.mkdir()
+    (write_budget.FOLDER / f"limit-{date.today() - timedelta(1)}").write_text("70")
+    assert write_budget.daily_bytes() == usual
+    (write_budget.FOLDER / f"limit-{date.today()}").write_text("70\n")
+    assert write_budget.daily_bytes() == 70 * write_budget.GB
+
+
 def test_a_running_job_holds_its_budget_and_one_lost_is_charged_it(ledger):
     budget = 0.6 * write_budget.daily_bytes()
     start = f"import os, write_budget; print(write_budget.start('first', {budget})[1], flush=True); os.read(0, 1)"
