@@ -15795,7 +15795,7 @@ Pricing the way with every item she still lacks (the entry "Who lacks several it
 | 7303 | 3 | 0 | 4,199 | 0 | 2% | 16% |
 | 7304 | 1 | 1 | 0 | 0 | 2% | 15% |
 
-Behind in three and even in one. By savers of any energy nothing is lost: 4, 4, 3 and 4 barriers without, 4 in all four games with. The rule for the last pair (behind or even = out) was written down when its first half had been read and its second hadn't.
+Behind in three and even in one: strong savers broke 8 barriers without it, 3 with it. By savers of any energy nothing is lost: 4, 4, 3 and 4 barriers without, 4 in all four games with. The rule for the last pair (behind or even = out) was written down when its first half had been read and its second hadn't.
 
 **Why, as a best guess, not tested:** the mend makes dearer whoever has more items still to win, so the turns move to those furthest on. Here these are weak, and many are dead already: a price in tries left doesn't see who can't live on. The share of turns that strong savers behind get is no proof of it: without the mend it was 42 to 49% in three games, but 22% in the fourth, as in those with it (15 to 24%). Any price that only tells better what is still missing may do the same here, until something counted tells who can't live on.
 
