@@ -16102,7 +16102,7 @@ Two bugs and one hidden coupling shown by throwaway tests; being mended (branch 
 - Still open from 02:38: the first who holds a boss's defeat takes over the losers' tries and old ground at that place.
 - Looked for and not found: races between threads, memory that grows without bound, a stop that changes a one-thread run.
 
-## Added up over the whole game, the dreams' ways tell what matters: energy, items and missiles on top, 709 of 779 things held never needed (Dec 30, 13:40; tag: first look; ~/metroid-work/which-numbers)
+## Added up over the whole game, the dreams' ways tell what matters: energy, items and missiles on top, 709 of 779 things held never needed (Dec 30, 13:34; tag: first look; ~/metroid-work/which-numbers)
 Josh asked why by the end of a game there is no clue which numbers are valuable. There is: it was only never added up. Each room reached in a dream has its ways, the fewest lent things that were enough. Over the big game's 1,365 ways in 295 rooms: energy is part of one in 281 rooms, the byte of items in 199 down to 10 (seven of its eight bits, among the first 16), missiles in 131 (fourth). 709 of the 779 things the hoard lists were part of none. A second file of the same line says the same.
 - **Exceptions:** one bit of the items' byte in one room only (35th). Tanks, room for missiles and the bosses' defeats weren't matched to names. Why the items' byte itself shows no living holder wasn't looked into.
 - **Numbers pushed step by step** (hits on doors and bosses) are another book: 18 of 133 count anywhere; each true one matters in few rooms, so such a sum doesn't judge them.
