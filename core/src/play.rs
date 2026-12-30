@@ -195,7 +195,9 @@ pub fn explore(console: &mut Console, rules: &Rules, waits_end: &mut WaitsEnd, l
     let mut came: Vec<Point> = start.place.room().into_iter().collect();
     let mut rooms = Rooms { now: start.place.room(), before: start.before };
     let began = hoard.held(&before);
-    let mut most = began.clone();
+    let (mut most, mut held) = (began.clone(), began.clone());
+    let mut counts = vec![false; before.len()];
+    hoard.0.iter().for_each(|entry| counts[entry.byte] = true);
     let numbers: Vec<usize> = start.place.room().into_iter().flat_map(|room| fights::numbers(&learned.pushed, hoard, room)).map(|(k, ..)| k).collect();
     let mut landed: BTreeMap<usize, Held> = BTreeMap::new();
     let mut refills = Refills { trusted: began.clone(), probe_frames: 0 };
@@ -225,7 +227,9 @@ pub fn explore(console: &mut Console, rules: &Rules, waits_end: &mut WaitsEnd, l
         idle_steps = if step > 1 && changed_now == changed { idle_steps + 1 } else { 0 };
         (memory, changed) = (now, changed_now);
         camera.step(console, &state);
-        let held = hoard.held(&memory);
+        if changed.iter().any(|&byte| counts[byte]) {
+            held = hoard.held(&memory);
+        }
         let place = whereabouts.place(camera.position, camera.scroll, &memory, &pushed);
         at = place;
         let length = start.length + step as u64 + 1;
