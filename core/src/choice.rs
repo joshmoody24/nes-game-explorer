@@ -1,4 +1,4 @@
-//! Which of the places' foremost saves is played next: rarely tried ones, with a rare look, on young ground. Every other free turn first draws a room, one found later more often.
+//! Which of the places' foremost saves is played next: rarely tried ones, with a rare look, on young ground. Every other free turn first draws a room, newer ones more often.
 #![forbid(unsafe_code)]
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
@@ -19,7 +19,7 @@ const NEWS: u64 = 50; // the saves are weighed anew once one in so many is new o
 
 const TOWARD_GOALS: f64 = 0.5; // of the tries while there are goals: with run::DREAMS a third of the frames each for free play, goals and dreaming (Josh, Dec 25)
 
-const BY_ROOM: f64 = 0.5; // of the free turns: all of them starve the old rooms that take long, none the newest
+const BY_ROOM: f64 = 0.5; // of the free turns: if all went by room, old rooms that need many tries would get too few; if none did, the newest would
 
 /// By end, how many knew no way
 type Lost = BTreeMap<Point, usize>;
@@ -39,7 +39,7 @@ pub struct Choice {
     threads: usize,
     /// The foremost of each place. The others there wait until a goal asks for them
     crowd: Drawn,
-    /// The same by room, the one somebody first stood in last before the others
+    /// The same saves by room, the newest room first
     rooms: Vec<Drawn>,
     /// The run's saves made and its rooms when they were weighed, and how often one that is gone was drawn since; None: they are to be weighed
     weighed_at: Option<(u64, usize)>,
@@ -141,11 +141,12 @@ impl Choice {
             }
             toward.remove(turn);
         }
+        let goes_by_room = dice.chance(BY_ROOM);
         loop {
             if self.weighed_at.is_none_or(|(made, rooms)| rooms < world.rooms.len() || (world.made - made + self.gone) * NEWS > self.crowd.those.len() as u64) {
                 self.weigh(world);
             }
-            let those = if dice.chance(BY_ROOM) { &self.rooms[dice.drawn(&by_rank(self.rooms.len()))] } else { &self.crowd };
+            let those = if goes_by_room { &self.rooms[dice.drawn(&by_rank(self.rooms.len()))] } else { &self.crowd };
             match those.pick(&world.archive, dice) {
                 Some(id) => return (id, None),
                 None => self.gone += 1,
@@ -583,7 +584,7 @@ mod tests {
         }
     }
 
-    /// Three rooms found one after the other, the oldest with a hundred savers, the youngest with one who was tried a lot.
+    /// Three rooms found one after the other, the oldest with two hundred savers, the newest with one who was tried a lot.
     #[test]
     fn half_of_the_free_turns_go_by_room_the_newest_most_and_the_oldest_never_nothing() {
         let (mut world, mut dice) = (many(), Dice::new(&[1]));
@@ -598,6 +599,8 @@ mod tests {
         let picked: Vec<Id> = (0..20_000).map(|_| choice.pick(&world, &mut dice).0).collect();
         let shares = [302, 301].map(|id| picked.iter().filter(|picked| **picked == Id(id)).count() as f64 / 20_000.0);
         assert!((shares[0] - 6.0 / 22.0).abs() < 0.02 && (shares[1] - 3.0 / 22.0).abs() < 0.02, "{shares:?}: half of 6/11 and of 3/11, the rest is the oldest's");
+        let [youngest, oldest] = [201, 3].map(|id| picked.iter().filter(|picked| **picked == Id(id)).count());
+        assert!(youngest > 5 * oldest, "{youngest} {oldest}: the ground counts inside a room too");
 
         world.rooms.insert([3, 0], 3);
         world.archive.offer(Id(303), Save { place: Place::Scroll { room: [3, 0], cell: [0, 0], pushed: None }, look: Some(303), ..one });
