@@ -515,6 +515,7 @@ mod tests {
     #[test]
     fn the_saves_are_weighed_anew_once_one_in_fifty_is_new_or_gone() {
         let (mut world, mut choice, mut dice) = (many(), Choice::new(1), Dice::new(&[1]));
+        world.made = 100;
         choice.pick(&world, &mut dice);
         for (id, is_weighed) in (301..).zip([false, false, false, false, true]) {
             let better = Save { visit: Visit { held: [1, 9, 0].into(), length: 1 }, ..world.archive.find(Id(id - 201)).unwrap().clone() };
