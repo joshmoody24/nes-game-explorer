@@ -1,5 +1,6 @@
-//! Which of the places' foremost saves is played next: rarely tried ones, with a rare look, on young ground.
+//! Which of the places' foremost saves is played next: rarely tried ones, with a rare look, on young ground. Every other free turn first draws a room, one found later more often.
 #![forbid(unsafe_code)]
+use std::cmp::Reverse;
 use std::collections::BTreeMap;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -17,6 +18,8 @@ use crate::world::World;
 const NEWS: u64 = 50; // the saves are weighed anew once one in so many is new or gone: weighing takes 10 ms at 80,000 saves, and all wait
 
 const TOWARD_GOALS: f64 = 0.5; // of the tries while there are goals: with run::DREAMS a third of the frames each for free play, goals and dreaming (Josh, Dec 25)
+
+const BY_ROOM: f64 = 0.5; // of the free turns: all of them starve the old rooms that take long, none the newest
 
 /// By end, how many knew no way
 type Lost = BTreeMap<Point, usize>;
@@ -36,8 +39,10 @@ pub struct Choice {
     threads: usize,
     /// The foremost of each place. The others there wait until a goal asks for them
     crowd: Drawn,
-    /// The run's saves made when they were weighed, and how often one that is gone was drawn since; None: they are to be weighed
-    weighed_at: Option<u64>,
+    /// The same by room, the one somebody first stood in last before the others
+    rooms: Vec<Drawn>,
+    /// The run's saves made and its rooms when they were weighed, and how often one that is gone was drawn since; None: they are to be weighed
+    weighed_at: Option<(u64, usize)>,
     gone: u64,
     toward: Vec<Toward>,
     /// Saves made since who goes was asked that haven't joined yet
@@ -72,14 +77,20 @@ impl Drawn {
         Drawn { those, cumulative: cumulative(weights).collect() }
     }
 
-    fn pick(&self, dice: &mut Dice) -> (Id, u64) {
-        self.those[dice.drawn(&self.cumulative)]
+    /// None: who was drawn is gone.
+    fn pick(&self, archive: &Archive, dice: &mut Dice) -> Option<Id> {
+        loop {
+            let (id, tries) = self.those[dice.drawn(&self.cumulative)];
+            if keeps_her_turn(archive.find(id)?, tries, dice) {
+                return Some(id);
+            }
+        }
     }
 }
 
 impl Choice {
     pub fn new(threads: usize) -> Self {
-        Choice { threads, crowd: Drawn::default(), weighed_at: None, gone: 0, toward: Vec::new(), newcomers: Vec::new(), finding: None, lost: BTreeMap::new(), priced_at: None, turns: [0; 2], took: Duration::ZERO }
+        Choice { threads, crowd: Drawn::default(), rooms: Vec::new(), weighed_at: None, gone: 0, toward: Vec::new(), newcomers: Vec::new(), finding: None, lost: BTreeMap::new(), priced_at: None, turns: [0; 2], took: Duration::ZERO }
     }
 
     /// Saves may have gone, or hold something else, and who goes is asked anew. Call it from one thread always: malloc keeps the room of a freed copy for the thread that
@@ -131,13 +142,12 @@ impl Choice {
             toward.remove(turn);
         }
         loop {
-            if self.weighed_at.is_none_or(|at| (world.made - at + self.gone) * NEWS > self.crowd.those.len() as u64) {
+            if self.weighed_at.is_none_or(|(made, rooms)| rooms < world.rooms.len() || (world.made - made + self.gone) * NEWS > self.crowd.those.len() as u64) {
                 self.weigh(world);
             }
-            let (id, tries) = self.crowd.pick(dice);
-            match world.archive.find(id) {
-                Some(save) if keeps_her_turn(save, tries, dice) => return (id, None),
-                Some(_) => (),
+            let those = if dice.chance(BY_ROOM) { &self.rooms[dice.drawn(&by_rank(self.rooms.len()))] } else { &self.crowd };
+            match those.pick(&world.archive, dice) {
+                Some(id) => return (id, None),
                 None => self.gone += 1,
             }
         }
@@ -155,9 +165,17 @@ impl Choice {
 
     fn weigh(&mut self, world: &World) {
         let weight = weights(&world.archive);
-        self.crowd = Drawn::of(world.archive.foremost().map(|(id, save)| ((id, save.tries), weight(save))));
-        (self.weighed_at, self.gone) = (Some(world.made), 0);
+        let mut rooms: BTreeMap<_, Vec<_>> = BTreeMap::new();
+        world.archive.foremost().for_each(|(id, save)| rooms.entry(Reverse(world.room_of(&save.place))).or_default().push(((id, save.tries), weight(save))));
+        self.crowd = Drawn::of(rooms.values().flatten().copied());
+        self.rooms = rooms.into_values().map(|those| Drawn::of(those.into_iter())).collect();
+        (self.weighed_at, self.gone) = (Some((world.made, world.rooms.len())), 0);
     }
+}
+
+/// Running sums of 1, 1/2, 1/3 ...
+fn by_rank(many: usize) -> Vec<u64> {
+    cumulative((1..=many as u64).map(|rank| (1 << 32) / rank).collect()).collect()
 }
 
 pub fn cumulative(weights: Vec<u64>) -> impl Iterator<Item = u64> {
@@ -416,7 +434,8 @@ mod tests {
     fn a_free_draw_leaves_who_goes_for_a_goal_in_front() {
         let (world, mut dice) = (world(true), Dice::new(&[1]));
         let mut choice = choice(&world);
-        (choice.crowd, choice.weighed_at) = (Drawn::of([((Id(2), 0), 1)].into_iter()), Some(world.made));
+        let two = || Drawn::of([((Id(2), 0), 1)].into_iter());
+        (choice.crowd, choice.rooms, choice.weighed_at) = (two(), vec![two()], Some((world.made, world.rooms.len())));
         (0..99).for_each(|_| { choice.pick(&world, &mut dice); });
         assert_eq!(nearest(&choice), [1, 2]);
     }
@@ -502,7 +521,7 @@ mod tests {
             world.made += 1;
             choice.gone = 0;
             choice.pick(&world, &mut dice);
-            assert_eq!(choice.weighed_at == Some(world.made), is_weighed);
+            assert_eq!(choice.weighed_at == Some((world.made, world.rooms.len())), is_weighed);
         }
         choice.gone = 5;
         choice.pick(&world, &mut dice);
@@ -562,6 +581,27 @@ mod tests {
             let goers: Vec<(Id, bool)> = (0..99).map(|_| choice.pick(&world, &mut dice)).map(|(id, aim)| (id, aim.is_some())).collect();
             assert!(goers.contains(&(Id(2), true)) && !goers.iter().any(|(id, _)| *id == Id(1)), "who is gone since goes no more");
         }
+    }
+
+    /// Three rooms found one after the other, the oldest with a hundred savers, the youngest with one who was tried a lot.
+    #[test]
+    fn half_of_the_free_turns_go_by_room_the_newest_most_and_the_oldest_never_nothing() {
+        let (mut world, mut dice) = (many(), Dice::new(&[1]));
+        let one = world.archive.find(Id(1)).unwrap().clone();
+        world.rooms = (0..3).map(|room| ([room.into(), 0], room)).collect();
+        for room in 1..3 {
+            world.archive.offer(Id(300 + room), Save { place: Place::Scroll { room: [room as i64, 0], cell: [0, 0], pushed: None }, look: Some(300 + room as i64), ..one.clone() });
+        }
+        let mut choice = choice(&world);
+        choice.pick(&world, &mut dice);
+        (0..9999).for_each(|_| world.archive.tried(Id(302), None, 1));
+        let picked: Vec<Id> = (0..20_000).map(|_| choice.pick(&world, &mut dice).0).collect();
+        let shares = [302, 301].map(|id| picked.iter().filter(|picked| **picked == Id(id)).count() as f64 / 20_000.0);
+        assert!((shares[0] - 6.0 / 22.0).abs() < 0.02 && (shares[1] - 3.0 / 22.0).abs() < 0.02, "{shares:?}: half of 6/11 and of 3/11, the rest is the oldest's");
+
+        world.rooms.insert([3, 0], 3);
+        world.archive.offer(Id(303), Save { place: Place::Scroll { room: [3, 0], cell: [0, 0], pushed: None }, look: Some(303), ..one });
+        assert!((0..99).any(|_| choice.pick(&world, &mut dice).0 == Id(303)), "a new room has its turns at once");
     }
 
     #[test]
