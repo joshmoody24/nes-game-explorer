@@ -191,14 +191,15 @@ impl Cartridge<'_> {
         at.and_then(|at| self.seen.times.get(&(window, at))).copied().unwrap_or(0)
     }
 
-    /// Whether it was played more often than the instruction before it went on to it.
+    /// Whether something jumped to it: the instruction before it, if that goes on to it, wasn't played just as often. Not only less often, for code that is new
+    /// since a translation was counted since then alone.
     fn was_jumped_to(&self, bank: Bank, pc: usize) -> bool {
         let goes_on = |&size: &usize| {
             let op = self.code[bank.1 * WINDOW + (pc - size) % WINDOW];
             length(op) == size && !matches!(op, 0x4C | 0x6C | 0x20 | 0x60 | 0x40 | 0x00)
         };
         let went_on: u32 = (1..=3).filter(goes_on).map(|size| self.played(bank, pc - size)).sum();
-        self.played(bank, pc) > went_on
+        self.played(bank, pc) != went_on
     }
 
     /// By bank, the pieces that begin there. RAM first.
@@ -457,5 +458,6 @@ mod tests {
         let begins = |third: u32| pieces(0, &straight, &[(0, 5), (1, 5), (2, third), (3, third), (4, third)]).into_keys().collect::<Vec<_>>();
         assert_eq!(begins(5), [0x8000]);
         assert_eq!(begins(6), [0x8000, 0x8002]);
+        assert_eq!(begins(4), [0x8000, 0x8002]);
     }
 }

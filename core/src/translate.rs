@@ -1,7 +1,7 @@
 //! A ROM's own code as machine code: the core plays it several times faster than the interpreter does, and to the same states. Code is translated once
-//! it was seen played: that is written as C++ and compiled. What was seen of a game is kept on each machine and grows by all that its runs play. The
-//! translated code is found by what it was made from, so after a change of the ROM, the core or this code an old file is never found again. Made from
-//! a commercial ROM, both never go into the repo.
+//! it was seen played: that is written as C++ and compiled. What was seen of a game is kept on each machine, and grows whenever its runs play much that is
+//! new. The translated code is found by what it was made from, so after a change of the ROM, the core or this code an old file is never found again. Made
+//! from a commercial ROM, both never go into the repo.
 mod write;
 
 use std::fs::File;
@@ -39,6 +39,13 @@ struct Seen {
     took: f64,
     /// Instructions that the interpreter plays in a processor second
     a_second: f64,
+}
+
+impl Seen {
+    /// How many of the instructions played it doesn't know.
+    fn lacks(&self, played: &Interpreted) -> f64 {
+        played.times.iter().filter(|(at, _)| !self.played.times.contains_key(at)).map(|(_, &times)| f64::from(times)).sum()
+    }
 }
 
 /// Where this machine keeps what it knows of one game.
@@ -91,12 +98,12 @@ impl Shelf {
             let began = Instant::now();
             let half_made = file.with_extension("half");
             compile(&write::sources(&program(&self.rom)?, &seen.played), &half_made, compilers, enough)?;
-            half_made.metadata().and_then(|_| std::fs::rename(&half_made, &file))?; // whole or not at all
-            drop_old(&self.folder, &self.game, &file)?;
             let took = began.elapsed().as_secs_f64();
             seen.took = took * compilers as f64;
+            self.keep(&seen)?; // first: a file that is there is never made again, so nor would this be
+            std::fs::rename(&half_made, &file)?; // whole or not at all
+            drop_old(&self.folder, &self.game, &file)?;
             eprintln!("{} translated in {took:.0} s: {}", self.rom.display(), file.display());
-            self.keep(&seen)?;
         }
         Ok((file, seen))
     }
@@ -150,22 +157,20 @@ impl Growth {
     }
 
     /// Told what the interpreter played since the last time; the file to go on with, whenever there is a new one.
-    pub fn after(&mut self, played: Vec<Interpreted>) -> Option<PathBuf> {
+    pub fn after(&mut self, played: Vec<Interpreted>) -> Result<Option<PathBuf>> {
         played.into_iter().for_each(|played| self.lacks.add(played));
         if self.making.as_ref().is_some_and(|making| !making.is_finished()) {
-            return None;
+            return Ok(None);
         }
-        let made = self.making.take().map(|making| making.join().expect("a translator's thread panicked")).transpose();
-        if let Ok(Some((file, seen))) = made {
+        if let Some(making) = self.making.take() {
+            let (file, seen) = making.join().expect("a translator's thread panicked")?;
             self.known = seen;
-            return Some(file);
+            return Ok(Some(file));
         }
-        let unknown: f64 = self.lacks.times.iter().filter(|(at, _)| !self.known.played.times.contains_key(at)).map(|(_, &times)| f64::from(times)).sum();
-        let begun = if unknown > self.known.took * self.known.a_second { self.translate() } else { Ok(()) };
-        if let Err(error) = made.map(|_| ()).and(begun) {
-            println!("what is played by now isn't translated, the run goes on: {error:#}");
+        if self.known.lacks(&self.lacks) > self.known.took * self.known.a_second {
+            self.translate()?;
         }
-        None
+        Ok(None)
     }
 
     /// Unless another run of the game does just now: its file may have all that this one lacks.
@@ -176,7 +181,7 @@ impl Growth {
             self.making = Some(thread::spawn(move || {
                 let _one_maker = one_maker;
                 let mut seen = shelf.seen().unwrap_or_default();
-                if lacks.times.keys().any(|at| !seen.played.times.contains_key(at)) {
+                if seen.lacks(&lacks) > 0.0 {
                     seen.played.add(lacks);
                 }
                 shelf.translate(seen, 1, &run_is_over)
@@ -315,13 +320,13 @@ mod tests {
                 assert!(state == fast.now().unwrap(), "{} plays apart at step {step}", rom.display());
                 if step == 5000 {
                     let lacked = fast.interpreted().unwrap();
-                    at_first = lacked.instructions();
+                    at_first = growth.known.lacks(&lacked);
                     fast = Console::open(&core, &rom, Some(&grown(&mut growth, lacked))).unwrap();
                     fast.load(&state).unwrap();
                 }
             }
-            let in_the_end = fast.interpreted().unwrap().instructions();
-            assert!(in_the_end < at_first / 10.0, "{}: {at_first} instructions interpreted, then {in_the_end}", rom.display());
+            let in_the_end = growth.known.lacks(&fast.interpreted().unwrap());
+            assert!(in_the_end < at_first / 10.0, "{}: {at_first} unknown instructions interpreted, then {in_the_end}", rom.display());
         }
     }
 
@@ -329,7 +334,7 @@ mod tests {
     fn grown(growth: &mut Growth, lacked: Interpreted) -> PathBuf {
         let mut played = vec![lacked];
         loop {
-            if let Some(file) = growth.after(std::mem::take(&mut played)) {
+            if let Some(file) = growth.after(std::mem::take(&mut played)).unwrap() {
                 return file;
             }
             assert!(growth.making.is_some(), "it lacks nothing, or couldn't be translated");
@@ -350,22 +355,25 @@ mod tests {
         let ([core, rom], home) = (tiny(), tempfile::tempdir_in("/dev/shm").unwrap());
         let shelf = Shelf::of(home.path(), &core, &rom).unwrap();
         let mut seen = Seen { played: Interpreted { times: [((0, 0), 1)].into(), ram: Vec::new() }, ..Seen::default() };
-        let first = shelf.translate(seen.clone(), COMPILERS, &AtomicBool::default()).unwrap().0;
+        let began = Instant::now();
+        let (first, made) = shelf.translate(seen.clone(), COMPILERS, &AtomicBool::default()).unwrap();
+        let most = began.elapsed().as_secs_f64() * COMPILERS as f64;
+        assert!((0.9 * most..=most).contains(&made.took));
         (seen.took, seen.a_second) = (2.0, 500.0);
         shelf.keep(&seen).unwrap();
         let [mut one, mut other] = [(); 2].map(|()| Growth::of(&core, &rom, &first).unwrap());
 
         let known = Interpreted { times: [((0, 0), 5000)].into(), ram: Vec::new() };
         for played in [vec![known], vec![lacked(400), lacked(600)]] {
-            assert!(one.after(played).is_none() && one.making.is_none());
+            assert!(one.after(played).unwrap().is_none() && one.making.is_none());
         }
         let second = grown(&mut one, lacked(1));
         assert_eq!(files(home.path()), 2);
-        assert!(one.after(vec![lacked(5000)]).is_none() && one.making.is_none(), "it is translated");
+        assert!(one.after(vec![lacked(5000)]).unwrap().is_none() && one.making.is_none(), "it is translated");
 
         let another_makes_one = shelf.lock().unwrap();
         another_makes_one.lock().unwrap();
-        assert!(other.after(vec![lacked(1001)]).is_none() && other.making.is_none());
+        assert!(other.after(vec![lacked(1001)]).unwrap().is_none() && other.making.is_none());
         another_makes_one.unlock().unwrap();
         assert_eq!(grown(&mut other, Interpreted::default()), second);
         let mut late = Growth::of(&core, &rom, &first).unwrap();
@@ -378,21 +386,21 @@ mod tests {
         let ([core, rom], home) = (tiny(), tempfile::tempdir_in("/dev/shm").unwrap());
         let shelf = Shelf::of(home.path(), &core, &rom).unwrap();
         let mut growth = Growth::of(&core, &rom, &home.path().join("none.so")).unwrap();
-        assert!(growth.after(vec![lacked(1)]).is_none() && shelf.lock().unwrap().try_lock().is_err());
+        assert!(growth.after(vec![lacked(1)]).unwrap().is_none() && shelf.lock().unwrap().try_lock().is_err());
         drop(growth);
         shelf.lock().unwrap().try_lock().unwrap();
     }
 
     #[test]
-    fn what_was_not_translated_leaves_nothing_and_does_not_stop_a_run() {
+    fn what_could_not_be_translated_leaves_nothing() {
         let ([core, rom], home) = (tiny(), tempfile::tempdir_in("/dev/shm").unwrap());
         let mut growth = Growth::of(&core, &rom, &home.path().join("none.so")).unwrap();
         growth.run_is_over.store(true, Relaxed);
-        assert!(growth.after(vec![lacked(1)]).is_none());
+        assert!(growth.after(vec![lacked(1)]).unwrap().is_none());
         while !growth.making.as_ref().unwrap().is_finished() {
             thread::sleep(Duration::from_millis(10));
         }
-        assert!(growth.after(Vec::new()).is_none() && growth.making.is_none());
+        assert!(growth.after(Vec::new()).is_err());
         assert_eq!(files(home.path()), 0);
         assert!(Shelf::of(home.path(), &core, &rom).unwrap().seen().is_none());
     }

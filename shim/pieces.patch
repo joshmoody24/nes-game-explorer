@@ -105,7 +105,7 @@
 +			clock_count = this->clock_count;
 +#endif
 +		}
-+		else
++		if ( !interpret && !piece_map [pc >> page_bits] [pc] )
 +			count_map [pc >> page_bits] [pc]++;
 +	}
  	unsigned opcode = READ_PROG( pc );
