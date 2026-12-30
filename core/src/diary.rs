@@ -225,17 +225,31 @@ pub fn saves(run: &Path) -> Result<Vec<(u64, Made)>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::dreams::{Found, Move};
-    use crate::lend::End;
+    use crate::dreams::{Again, Found, Move};
+    use crate::lend::{End, Thing};
 
     fn told(run: &Path) -> Vec<u64> {
         read(run).unwrap().map(|entry| entry.unwrap().0).collect()
     }
 
+    /// One of each kind, and in them something of all that they can tell.
+    fn entries() -> [Entry; 2] {
+        let numbers = [Move::down(300), Move { byte: 300, rises: true }];
+        let found = numbers.map(|number| Found { number, marks: vec![(1, 2, 2)], wins: 7, tries: 8, at: Some(3) }).to_vec();
+        let took = vec![Thing { byte: 300, bits: 255, least: 4 }];
+        let ends = vec![End { room: [0, 0], took, at: 2 }];
+        let dream = Dream { room: [-1, 2], ends, found, again: vec![Again { number: numbers[0], held: 5, failed: 6 }], tries: Some(16), frames: 9, seed: -5 };
+        let there = Place::Scroll { room: [1, 2], cell: [3, 4], pushed: Some((numbers[1], 5)) };
+        let saves = [(1, there), (3, Place::Beaten)].map(|(id, place)| Made { id: Id(id), place, steps: 1 }).to_vec();
+        let aim = Some(Aim { end: [7, 8], first: Some((300, 2)), price: 400, beyond: 5 });
+        [Entry::Dreamt(vec![dream]), Entry::Tried { start: Id(9), aim, frames: 7, came: vec![[1, 2]], presses: vec![255], saves }]
+    }
+
     #[test]
-    fn places_are_told_by_the_numbers_that_diaries_know() {
-        let scroll = Place::Scroll { room: [0, 0], cell: [0, 0], pushed: None };
-        assert_eq!([Place::Beaten, scroll].map(|place| postcard::to_stdvec(&place).unwrap()[0]), [0, 2], "else raise FORMAT, and today's diaries can't be read");
+    fn diaries_hold_what_this_format_says() {
+        let mut sum = rustc_hash::FxHasher::default();
+        std::hash::Hasher::write(&mut sum, &postcard::to_stdvec(&entries()).unwrap());
+        assert_eq!(std::hash::Hasher::finish(&sum) as u32, 3244895191, "what a diary holds changed, and it is read by position, whatever a field's default: raise FORMAT, and then put this number here");
     }
 
     /// A block that tells of the frame before this many.
@@ -319,14 +333,9 @@ mod tests {
     fn what_was_told_is_read_as_it_was() {
         let folder = tempfile::tempdir().unwrap();
         let run = folder.path().join("run");
-        let numbers = [Move::down(300), Move { byte: 300, rises: true }];
-        let found = numbers.map(|number| Found { number, marks: vec![(1, 2, 2)], wins: 7, tries: 8, at: None }).to_vec();
-        let dream = Dream { room: [-1, 2], ends: vec![End { room: [0, 0], took: Vec::new(), at: 2 }], found, again: Vec::new(), tries: Some(16), frames: 9, seed: -5 };
-        let place = Place::Scroll { room: [1, 2], cell: [3, 4], pushed: Some((numbers[1], 5)) };
-        let entries = [Entry::Dreamt(vec![dream]), Entry::Tried { start: Id(0), aim: None, frames: 7, came: vec![[1, 2]], presses: vec![255], saves: vec![Made { id: Id(1), place, steps: 1 }] }];
         let mut diary = Diary::open(&run, 0).unwrap();
-        entries.iter().for_each(|entry| diary.note(entry.clone()).unwrap());
+        entries().into_iter().for_each(|entry| diary.note(entry).unwrap());
         diary.end_block(16).unwrap();
-        assert_eq!(read(&run).unwrap().map(|entry| entry.unwrap().1).collect::<Vec<_>>(), entries);
+        assert_eq!(read(&run).unwrap().map(|entry| entry.unwrap().1).collect::<Vec<_>>(), entries());
     }
 }
