@@ -4,7 +4,6 @@ use std::time::Duration;
 
 use anyhow::{ensure, Context, Result};
 use clap::{Args, Parser, Subcommand};
-use explorer_core::compare::{self, Comparison, Counted, Side};
 use explorer_core::console::Console;
 use explorer_core::diary::{self, Entry};
 use explorer_core::dice::Dice;
@@ -97,38 +96,8 @@ enum Does {
         #[arg(required = true)]
         bytes: Vec<usize>,
     },
-    /// Two explorers play the same starts with the same dice until it is clear which finds things sooner. tools/compare does it for two commits.
-    Compare {
-        rom: PathBuf,
-        /// "program options...": the explorer as it was, and what its play is told besides
-        #[arg(long)]
-        old: Side,
-        /// The same of the changed one
-        #[arg(long)]
-        new: Side,
-        /// What counts as found, and the stages to play: names/metroid.compare.toml
-        #[arg(long)]
-        counted: PathBuf,
-        /// The folder of the stages' saves
-        #[arg(long)]
-        starts: PathBuf,
-        /// What earlier comparisons of the same two printed: their pairs count too
-        #[arg(long)]
-        known: Option<PathBuf>,
-        /// How many times as fast still counts as the same
-        #[arg(long, default_value_t = 1.25)]
-        within: f64,
-        /// The length of a game. A change that acts only once a run has learnt something (goals) needs long ones
-        #[arg(long, default_value_t = 10_000_000)]
-        frames: u64,
-        /// Ends within so many seconds; games still at play then don't count
-        #[arg(long, default_value_t = 600)]
-        seconds: u64,
-        #[arg(long, default_value_t = 0)]
-        seed: i64,
-    },
-    /// The same rule for a test of your own. It reads a pair of numbers a line, the old side's and the new one's: rates, or anything above 0 where
-    /// twice as much is twice as good. Ask after every pair, stop once it is clear.
+    /// Which of two sides is better, and how sure that is, or that it is too close to say. It reads a pair of numbers a line, the old side's and the new
+    /// one's: rates, or anything above 0 where twice as much is twice as good. Ask after every pair, stop once it is clear.
     Verdict {
         #[arg(long, default_value_t = 1.25)]
         within: f64,
@@ -286,11 +255,6 @@ fn main() -> Result<()> {
                 writeln!(out, "{}", json!({"id": id, "at": at, "place": place, "bytes": held}))?;
             }
             out.flush()?;
-        }
-        Does::Compare { rom, old, new, counted, starts, known, within, frames, seconds, seed } => {
-            let known = known.map(std::fs::read_to_string).transpose()?.unwrap_or_default();
-            let comparison = Comparison { rom: &rom, sides: [old, new], counted: Counted::read(&counted)?, starts: &starts, within, frames };
-            comparison.play(&mut std::io::stdout(), compare::pairs(&known)?, seed, Duration::from_secs(seconds))?;
         }
         Does::Verdict { within } => {
             let range = verdict::range(&verdict::differences(&std::io::read_to_string(std::io::stdin())?)?, verdict::MISSES);

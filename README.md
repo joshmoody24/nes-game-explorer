@@ -41,8 +41,8 @@ she goes and wins first, if she lacks it. The other tries are free play (`goals.
 ## Working on it
 
 - `tools/test`: clippy and all tests, which play whole runs of `tiny/`, our own little game.
-- `tools/compare <old commit> <new commit>`: is the new one better? It plays both, in pairs, until that is clear, and says BETTER, WORSE, SAME or TOO CLOSE, by
-  how much and how sure. For a test of your own, `explorer verdict` takes pairs of numbers and answers by the same rule.
+- `explorer verdict`: is a change better? It reads pairs of numbers, an old and a new game of the same dice in each, and says BETTER, WORSE, SAME or TOO CLOSE, by
+  how much and how sure. Ask after every pair, stop once it is clear.
 - `tools/breaks`: makes small breaks in the lines you changed and lists those no test notices.
 - `tools/dev <command>`: runs anything in the flake's shell without `nix develop`'s wait.
 - `tools/capped 4G <command>`: every job on our machines runs in it. It keeps the budgets of memory and disk in `write_budget.py`. These two are the last Python.

@@ -44,7 +44,7 @@ All in `core/src/`. Each file's head says what it is for.
 | `dice.rs` | every draw that steers play, in whole numbers | what is drawn |
 | `starts.rs` | the file of saves a run can begin from | where they come from |
 | `show.rs`, `clip.rs` | what people see of a run; that a film of the save that beat the game goes on after it, and for how long. Nothing here steers play | |
-| `compare.rs`, `verdict.rs` | which of two programs finds things sooner; when enough was seen to say so | how either plays |
+| `verdict.rs` | when enough was seen to say which of two sides is better | what was measured |
 
 **A run is told a ROM and nothing else.** A game over has no name in it: it is a wait that a button ends, and a way to a place nobody can name: that try keeps no more saves, but its end still tells what a game over undoes. `names/` holds people's
 words for a game's memory, and only `show.rs` can read them: no fact about one game stands anywhere else.

@@ -2,7 +2,6 @@
 pub mod archive;
 pub mod choice;
 pub mod clip;
-pub mod compare;
 pub mod console;
 pub mod counts;
 pub mod diary;
