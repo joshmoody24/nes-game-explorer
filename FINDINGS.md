@@ -15763,3 +15763,22 @@ The test of the map had room for 400 and asked for 6 rooms; this rule didn't pas
 - Asking each save whether she heeds a button at all, so that the dead get no turns (branch one-future): the questions cost 5 to 7 frames of 100 to save at most 5.
 
 **Not shown:** that a long game gets further. Who stands behind the foremost, with fewer things but more shots, plays only if a goal asks: at a wall nobody dreamt a way through that can be never. Before an amount is known to matter, a shorter way with fewer shots replaces a richer save for good. An earlier test over 48 games, without sleepers and without anybody kept in their place, found 0.63 times as many new things.
+
+## 2026-12-29: pressing buttons to see what is spent (supplies.rs) stays
+
+First look only: all on seeds that the rules were picked on, no exam.
+
+**What it is for:** a short, early and clean list of the numbers of which more is worth having. Who is kept hangs on that list. The rough list by rises and falls has the true numbers early too, but with so much junk beside them that a few shots count for nothing.
+
+**Tried in its place, each played without it:**
+
+- *What two tries end with differs, less how often a try changes it; the first by that counts.* The little game: 5 of 10 won. Energy comes first and the shots starve.
+- *The same room by room, whatever luck doesn't explain counts, nothing else is listed.* 3 of 10; in Metroid some thirty junk numbers pass.
+- *The first of these, and what dreams took.* 1 of 10. What dreams take is clean only while they are lent clean things: lent junk, they take junk.
+- *The one number that saves in a room differ in most.* The little game 10 of 10, but in Metroid junk wins over energy, and fewer rooms.
+- *The same, times how one-sidedly it falls: who counts stays while it falls oftener than it rises.* **This came near:** 10 of 10, and in Metroid 70 87 91 100 rooms at 300M frames, where main had 74 80 95 99 in other jobs, with less junk. But it never names the missiles.
+- *That, dreams lent every listed number, and what they took to two rooms counts too.* Built whole (branch `no-supplies`, 291be61e: 136 lines in, 304 out). The little game 9 of 10: a timer was picked first and never lost its place. In Metroid fewer rooms than main beside it in 4 of 4, at 100M frames 18 44 66 36 against 62 70 69 70. That is why it ended here.
+
+**Not known:** why the last one finds fewer rooms. Suspected, not tested: dreams that lend every listed number, junk with it. Nor whether it named the missiles: the script that played it cut each line of the log before the list of supplies and threw the runs away. That was a mistake of the test, not a result.
+
+**If somebody tries again:** the number that came near needs a way to lose its place, and something other than pressing buttons that names the missiles.
