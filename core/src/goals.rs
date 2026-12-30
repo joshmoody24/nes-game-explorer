@@ -59,7 +59,7 @@ impl Asks {
 /// until one came through without it or many failed.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Means {
-    /// The items among what dreams took: of an amount too little only makes it less likely
+    /// The items she hasn't, of those that every dream took: of an amount too little only makes it less likely
     pub lacks: BTreeSet<Thing>,
     /// Of what tells passages apart
     pub holding: Holding,
