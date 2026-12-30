@@ -183,7 +183,7 @@ pub fn winners(world: &World) -> Vec<String> {
     let lines = |thing: &Thing| (0..).zip(&hoard.0).filter(|(_, entry)| entry.byte == thing.byte && entry.kind != Kind::Down).map(|(k, _)| k).collect::<Vec<_>>();
     let told: Vec<(Thing, Vec<usize>)> = things.into_iter().map(|thing| (thing, lines(&thing))).collect();
     let mut kept = vec![0_usize; told.len()]; // in one pass: saves are millions, and the list is long
-    for (_, save) in world.archive.with_sleepers() {
+    for (_, save) in world.archive.saves() {
         kept.iter_mut().zip(&told).for_each(|(kept, (thing, lines))| *kept += usize::from(thing.is_in(lines.iter().fold(0, |value, &k| value | save.visit.held[k]))));
     }
     told.iter().zip(kept).map(|((thing, _), kept)| {
@@ -253,7 +253,7 @@ pub fn to_lend(world: &World) -> Vec<Thing> {
 pub fn to_tell(world: &World, hoard: &Hoard) -> Vec<Entry> {
     let of_dreams = ends_of(&world.dreams).into_iter().filter(|(room, dreamt)| !world.rooms.contains_key(room) && dreamt.is_sure());
     let fights = of_dreams.flat_map(|(_, dreamt)| dreamt.won_next_door(world));
-    let entries = fights.filter_map(|(thing, one)| Some([line(one)?.0, Entry { byte: thing.byte, mask: thing.bits, kind: Kind::Up }])).flatten();
+    let entries = fights.filter_map(|(thing, one)| Some([line(one)?.0, Entry { byte: thing.byte, mask: thing.bits, kind: Kind::Won }])).flatten();
     let is_new = |entry: &Entry| entry.is_number() || hoard.0.iter().all(|its| its.byte != entry.byte || its.mask & entry.mask == 0);
     entries.filter(is_new).collect::<BTreeSet<_>>().into_iter().collect()
 }
@@ -370,7 +370,7 @@ fn alike<'a>(world: &'a World, asks: &Asks) -> BTreeMap<Means, Alike<'a>> {
     let used_up = asks.fights.iter().flat_map(Fight::uses_up).map(|byte| (byte, 255));
     let asked: BTreeSet<Win> = asks.things.iter().copied().chain(used_up).collect();
     let mut by_held = FxHashMap::<_, (u32, Vec<_>)>::default(); // saves are many, what they hold is mostly the same
-    for (id, save) in world.archive.with_sleepers() {
+    for (id, save) in world.archive.saves() {
         if let Some(room) = world.room_of(&save.place) {
             let fights_there = asks.fights.iter().any(|fight| fight.room == room);
             by_held.entry((&save.visit.held, fights_there.then_some(room))).or_insert_with(|| (room, Vec::new())).1.push((id, save));
@@ -487,7 +487,7 @@ mod tests {
         for (id, memory) in (1..).zip(saves) {
             let place = Place::Scroll { room: START, cell: [id as i64, 0], pushed: None };
             let visit = Visit { held: world.archive.hoard.held(memory), length: 1 };
-            world.archive.offer(Id(id), Save { place, visit, parent: Id(0), position: [0, 0], look: Some(0), at: 0, tries: 0, found: 0, ground: Id(id), before: None, came_in: None, state: Packed::default() });
+            world.archive.offer(Id(id), Save { place, visit, parent: Id(0), position: [0, 0], look: Some(0), at: 0, tries: 0, ground: Id(id), before: None, came_in: None, state: Packed::default() });
         }
         world
     }
@@ -508,14 +508,14 @@ mod tests {
         world.pushed.push(Pushed { room: STATUES, number: Move { byte: 4, rises: true }, leaves: vec![(3, 4, 4)], signs: vec![(3, 4, 4)], at: Some(9) });
         dream(&mut world, &[Thing { byte: 3, bits: 4, least: 4 }], 3);
         let told = tell_of_fights(&mut world, saves.iter().map(|&(_, room, won, steps)| (room, vec![won, steps])).collect());
-        assert_eq!(told.iter().map(|entry| (entry.byte, entry.mask, entry.kind)).collect::<Vec<_>>(), [(3, 4, Kind::Up), (4, 255, Kind::Up)]);
+        assert_eq!(told.iter().map(|entry| (entry.byte, entry.mask, entry.kind)).collect::<Vec<_>>(), [(3, 4, Kind::Won), (4, 255, Kind::Up)]);
         world
     }
 
     /// saves: where each stands, and what it holds of what is told.
     fn tell_of_fights(world: &mut World, saves: Vec<(Point, Held)>) -> Vec<Entry> {
         let told = to_tell(world, &world.archive.hoard);
-        let held = world.archive.compared().into_values().zip(&saves).map(|(visit, (_, more))| [&visit.held[..], more].concat()).collect();
+        let held = world.archive.saves().zip(&saves).map(|((_, save), (_, more))| [&save.visit.held[..], more].concat()).collect();
         world.archive.rehoard(Hoard([&world.archive.hoard.0[..], &told].concat()), held);
         for ((id, save), (room, _)) in world.archive.all_mut().zip(saves) {
             save.place = Place::Scroll { room, cell: [id.0 as i64, 0], pushed: None };
@@ -562,7 +562,7 @@ mod tests {
             let mut world = world_with_a_fight(&[([0; 3], START, 0, 0), ([0; 3], STATUES, 0, 0), ([0; 3], STATUES, 0, 8)]);
             let longer = Entry { byte: 5, mask: 255, kind: Kind::Up };
             world.pushed.insert(2 + usize::from(!longer_first), Pushed { number: Move { byte: 5, rises: true }, at: Some(90), ..world.pushed[2].clone() });
-            let held = world.archive.compared().into_values().map(|visit| [&visit.held[..], &[0]].concat()).collect();
+            let held = world.archive.saves().map(|(_, save)| [&save.visit.held[..], &[0]].concat()).collect();
             let stood: Vec<Place> = world.archive.all_mut().map(|(id, save)| std::mem::replace(&mut save.place, Place::Scroll { room: START, cell: [id.0 as i64, 0], pushed: None })).collect();
             world.archive.rehoard(Hoard([&world.archive.hoard.0[..], &[longer]].concat()), held);
             for ((_, save), place) in world.archive.all_mut().zip(stood) {
@@ -658,7 +658,7 @@ mod tests {
             let landed = [4, 5].into_iter().zip(numbers).filter(|(byte, number)| **number > began[*byte]).filter_map(|(byte, &number)| {
                 let mut then = began;
                 (then[byte], then[2]) = (number, (*left).min(began[2]));
-                Some((hoard.position(byte, 255)?, hoard.held(&then)))
+                Some((hoard.0.iter().position(|entry| (entry.byte, entry.mask) == (byte, 255))?, hoard.held(&then)))
             }).collect();
             let mut most = began;
             most[3] |= won;
@@ -676,7 +676,7 @@ mod tests {
     }
 
     fn prices_alone(world: &World) -> Vec<Option<u64>> {
-        (1..=world.archive.with_sleepers().count() as u64).map(|id| price_alone(world, id)).collect()
+        (1..=world.archive.saves().count() as u64).map(|id| price_alone(world, id)).collect()
     }
 
     proptest! {
@@ -839,7 +839,7 @@ mod tests {
         let mut world = world(&[[0, 0, 3], [0, 0, 9]]);
         dream(&mut world, &[Thing { byte: 2, bits: 255, least: 40 }], 3);
         let lines = [Kind::Up, Kind::Down].map(|kind| Entry { byte: 2, mask: 255, kind });
-        let held = world.archive.compared().into_values().map(|visit| [&visit.held[..], &[153, !visit.held[3]]].concat()).collect();
+        let held = world.archive.saves().map(|(_, save)| [&save.visit.held[..], &[153, !save.visit.held[3]]].concat()).collect();
         world.archive.rehoard(Hoard([&world.archive.hoard.0[..], &lines].concat()), held);
         assert_eq!(going(&world)[0].asks.most[&2], 9);
     }
@@ -1031,7 +1031,7 @@ mod tests {
     /// Each alone
     fn goers_alone(world: &World) -> [BTreeMap<u64, u64>; 2] {
         let mut all = [BTreeMap::new(), BTreeMap::new()];
-        for (id, save) in world.archive.with_sleepers() {
+        for (id, save) in world.archive.saves() {
             all.iter_mut().zip(goers(&alone(world, id, save))).for_each(|(all, goers)| all.extend(goers));
         }
         all

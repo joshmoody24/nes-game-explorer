@@ -24,11 +24,16 @@ pub enum Kind {
     Supply,
     /// A supply that trying it proved to be one
     Proven,
-    /// Worth moving on up or down in some room (dreams.rs), or a mark that this leaves (up): goals ask how far she is with it, and no save is kept for a
+    /// Worth moving on up or down in some room (dreams.rs): goals ask how far she is with it, and no save is kept for a
     /// number. What goes down is read from its other end, so that more is always further
     Up,
     Down,
+    /// What this leaves, though it may go again
+    Won,
 }
+
+/// What surely counts
+pub const SURE: &[Kind] = &[Kind::Item, Kind::Proven, Kind::Won];
 
 /// Bits of a byte of memory. An item byte is one whole number if it counts, else one entry a bit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -91,30 +96,15 @@ impl Hoard {
         self.of(Kind::Item).map(|k| self.0[k])
     }
 
+    /// At least as much of all that is of these kinds.
+    pub fn covers(&self, mine: &[u8], its: &[u8], kinds: &[Kind]) -> bool {
+        self.0.iter().zip(mine.iter().zip(its)).all(|(entry, (mine, its))| mine >= its || !kinds.contains(&entry.kind))
+    }
+
     /// The entry that tells how much every save holds of another list's entry, though its kind may have changed. A number has a line of its own beside a supply's.
     pub fn told_by(&self, entry: &Entry) -> Option<usize> {
-        let of_another_kind = || self.position(entry.byte, entry.mask).filter(|&k| !matches!(entry.kind, Kind::Proven | Kind::Down) && self.0[k].kind != Kind::Down);
-        self.0.iter().position(|own| own == entry).or_else(of_another_kind)
-    }
-
-    pub fn position(&self, byte: usize, mask: u8) -> Option<usize> {
-        self.0.iter().position(|entry| (entry.byte, entry.mask) == (byte, mask))
-    }
-
-    /// The more the better, the first number first: items, proven supplies, all supplies.
-    pub fn health(&self, held: &[u8]) -> [u32; 3] {
-        let told = |kind| self.of(kind).map(|k| u32::from(held[k])).sum::<u32>();
-        let proven = told(Kind::Proven);
-        [told(Kind::Item), proven, proven + told(Kind::Supply)]
-    }
-
-    pub fn has_every_item_of(&self, mine: &[u8], its: &[u8]) -> bool {
-        self.of(Kind::Item).all(|k| mine[k] >= its[k])
-    }
-
-    /// At least as much of all that surely counts.
-    pub fn covers(&self, mine: &[u8], its: &[u8]) -> bool {
-        self.has_every_item_of(mine, its) && self.of(Kind::Proven).all(|k| mine[k] >= its[k])
+        let first = |is_it: fn(Kind, Kind) -> bool| self.0.iter().position(|own| (own.byte, own.mask) == (entry.byte, entry.mask) && is_it(own.kind, entry.kind));
+        first(|own, its| own == its).or_else(|| first(|own, its| !matches!(its, Kind::Proven | Kind::Down) && own != Kind::Down))
     }
 }
 
@@ -394,12 +384,6 @@ mod tests {
         let tally = tally_of(&[(90, 0, 1), (90, 1, 131)]);
         let hoard = learned(&tally, &[], &BTreeSet::new(), &BTreeSet::new());
         assert_eq!(hoard.items().map(|entry| entry.mask).collect::<Vec<_>>(), (0..8).map(|bit| 1 << bit).collect::<Vec<u8>>());
-    }
-
-    #[test]
-    fn health_is_the_items_then_the_proven_supplies_then_all_supplies() {
-        let hoard = Hoard([Kind::Item, Kind::Proven, Kind::Supply].map(|kind| Entry { byte: 0, mask: 255, kind }).to_vec());
-        assert_eq!(hoard.health(&[2, 3, 5]), [2, 3, 8]);
     }
 
     #[test]
