@@ -779,7 +779,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "known since Dec 30: who has something else and won counts for who has nothing, but not for who has one thing, for these two don't compare: 1 in 100,000 small worlds, by 4% at most"]
+    #[ignore = "known since Dec 30: who has something else and won counts for who has nothing, but not for who has one thing, for these two don't compare: rare and small in small worlds, not in a long Metroid game (FINDINGS)"]
     fn who_is_further_on_is_never_dearer_whoever_tried() {
         let tries = |who: usize, times, won| vec![(who, vec![], [0, 0], 0, won); times];
         let saves = [([0, 2, 0, 0, 3, 5], 1), ([0, 0, 0, 0, 3, 2], 1)];

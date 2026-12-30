@@ -16014,7 +16014,21 @@ core/src: 190 lines in, 455 out (with what format 36 itself took out: 379 in, 79
 So: no worse than main as far as these games can tell; that the little game is won sooner isn't shown (7 of 12 pairs).
 **A fault its own test caught:** the first form took a proven supply off the list when it rose as often as it fell. None of its games was read.
 **Not taken:** "whatever was once proven stays listed" would be simpler still, but did bring junk back on Dec 27 (the commit "A proven supply stays only while it is spent in small steps").
-**Weak:** a supply that loses its proof now loses its line on the list, and tries made meanwhile don't tell how much of it they held. The test `goals::who_is_further_on_is_never_dearer` fails about once in 100,000 random worlds (9 in a million), before these changes too: the prices' own fault, still open. Somebody further on is priced a little dearer (by 0.4 to 3.6%), for `roads.rs` `Laid::prices` counts only the tries of those who compare with her, and that is a different crowd for each of the two.
+**Weak:** a supply that loses its proof now loses its line on the list, and tries made meanwhile don't tell how much of it they held. The prices' own fault, there before these changes too, is still open: who holds no less is sometimes priced dearer, for `roads.rs` `Laid::prices` counts only the tries of those who compare with her, and that is a different crowd for each of two. In small random worlds the one kind that `goals::who_is_further_on_is_never_dearer` met is rare and small (9 in a million, by 0.4 to 3.6%); that case is a test of its own now, left out as known, and the other asks only about two whom the same tries tell about. In leg 11's real tries it is neither (job 8453, 400 of 547 different holdings, toward one end): of 8.9M ways of somebody who holds no less 2.8% are dearer, 1.2% by more than a tenth, 0.14% more than twice, 6 times at worst. Who is sent where because of it isn't known (metroid-work/asking/price-dearer-for-more.md).
+
+## Leg 11's first dream clears out 31 old names: nobody is lost who held more (Dec 30, 10:31; tag: first look, one game; main ff3aaa5f)
+When the big game's file (2,834,154 saves, of Dec 29, 01:14) goes on, some 14% of its saves and 48,596 of its 244,310 places go at the first dream. No landing of Dec 30 does it: the program before `fewer-ideas` (3cac075d) empties as many places, only a minute later, when it dreams first. The rule which numbers count changed on Dec 29 from 01:16 on; 31 numbers of before don't count by it, and 457,000 savers still stood sorted by how far they were with one. `Archive::forget_pushed` puts them together on their square, where they compete.
+
+| who went, of 361,165 to 395,080 (five goes of one minute) | |
+|---|---|
+| nobody left there holds as much of all that surely counts, by the program's own record (two goes) | 0 |
+| squares without a saver now | 0 |
+| only somebody with a longer way holds as much (more of something): the keep rule as it is | 79,297 and 90,038; some 160 steps longer in the middle |
+| further on with an old number than anybody left on her square | 6,631 (one go), of them 5,656 with byte 1006 in [5,15], which held once and failed 107 times |
+
+Three of the 31 never failed: they held once (byte 1864 in [0,0], 911 in [22,-9], 927 in [19,-11]). One time is just what luck brings in 1 of 100 (`is_luck(1, 0, WRONG)`), so a number counts from the second time on, and they are asked about again whenever dreams move them. 158 of their 5,450 savers went, none further on than who is left.
+**A trap for who counts this again:** read from the game's memory some 270 seem to be lost with nobody as strong left. Of a supply the program counts only what lasts (`run.rs` `lasting`): a dying save can hold any amount for a moment.
+Four fresh Metroid games of 200M frames and four little ones, two by main and two by the program before: no fall of places at any line they print (two jobs more were cut by their time and not read). Memory over the same ten minutes of leg 11: 8.95 GB, 8.14 before `fewer-ideas`.
 
 ## Where she is while nothing is shown (Dec 30)
 
