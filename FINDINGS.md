@@ -15940,7 +15940,7 @@ Whole report: ~/metroid-work/audits/dec30-0650.md. By reading; nothing played. R
 
 ## WALK fills her up in Metroid by itself: 4 of 4 games (Dec 30; tag: marks first; branch walk 32d25692, not on main)
 A try for more goes on from where the last one ended, unless she's simply poorer (less of one supply, more of none). From start A, dice 9201-9204: 250+ energy and 60+ missiles alive, first at 7.9M to 17M frames; best 399 / 160. It fills by going on where main starts anew each time.
-**What it doesn't do:** the hungry game, 0 of 10; and it isn't shown to fight better (by 100M a strong saver was through barrier 2 in 1 of the 4, by 150M in 3 of 4; two of the games had ended at 80M; main has no games of that length beside it).
+**What it doesn't do:** the hungry game, 0 of 10; and it isn't shown to fight better (by 100M a strong saver was through barrier 2 in 1 of the 4, by 150M in 3 of 4; two of the games had ended at 80M; never-filled games of equal length came later, see "Metroid reaches its ending").
 
 ## Who is the first to have something goes toward goals at once (Dec 30, 08:19; tag: marks first, one missed; branch heard-at-once LANDED; ~/metroid-work/heard-at-once)
 Mends points 1 and 3 of the review of Dec 30, and takes the place of the branch counts-at-once, which helped refilled savers only.
@@ -16073,3 +16073,23 @@ Marks: metroid-work/where-she-is/MARKS.md, written before each reading. "Main be
 - **Weak:** if at one asking hardly any room has two savers, a byte that says where she is becomes a supply again for two askings more.
 - **Not mended:** byte 12 is on the list in 3 of 10 hungry games (main 1 of 9); in Metroid none to three such junk bytes, as before.
 - The hungry game itself is still not won within 150M frames: that is another fault.
+
+## Metroid reaches its ending in 2 of 4 games, unbroken from switching on, with our hand in it (Dec 30; tag: marks first for each stretch; ~/metroid-work/walk-then-main)
+Start A (the end of a game of main, cut by hand to 573 strong savers before the last hall, none changed), the refill rule WALK (357d8ea4) to 80M frames (dice 9203, 9204) or 150M (9201, 9202), then main 0a6affdd. The last boss dead at 339M (9203) and 382M (9204), by savers with 10 and 9 energy; both played on got out; 9201 and 9202 never killed him.
+- **Proof:** the plain buttons, from power-on on a fresh console with nothing loaded, end the same: 389,352 and 385,132 frames, some 1 h 47 of play. Films' ends looked at: the message, the credits, The End. The first film is 1 h 53 long with the credits.
+- **It was the filling, up to the fourth barrier:** four games never filled, same main, dice and length: a strong saver (50+ energy) through barrier 4 in 0 of 4, filled 4 of 4 (by luck 1 in 70); boss dead 0 against 2 (can be luck, 1 in 5).
+- **What it is not:** one program. The start was cut by us and the change from filling to fighting made by us. How the program tells that a game is beaten uses no byte of the game: buttons change nothing any more and the picture goes on by itself.
+- Goals fell silent in all four soon after the first saver, mostly a dying one, stood in the boss's room: 9203 killed him in such a silence, by free play.
+
+## One program that fills and fights without our switch: the boss dead in 1 of 4, nobody out (Dec 30; tag: marks first; branch one-program f523c6de, not on main)
+WALK gets half of the goal turns, always. From start A, 250+ energy and 60+ missiles by 30M frames: 11 of 16 games (the first clean port 4 of 12, the old walk 9 of 12: who it begins anew at matters, why isn't shown). Four whole games to 600M: a strong saver through barrier 4 by 200M in 0 of 4 (asked 3), the boss dead in 1 (asked 2; 9246 at 485.6M). Beside main: twelve little games none lost, 0.99 of its frames; six Mario pairs behind (rooms 1.16), though on one thread both programs play the same tries there. The hungry game not played with it.
+A rule that lets the filling fade by its last win failed on paper: one lucky early win starves it.
+
+## Audit (Dec 30, 12:50)
+By reading; nothing played.
+1. **A small test can't decide about the new policy of attention (branch chase):** cut by hand to the savers after the kill, she got out in 41M frames (one dice; the whole archive not by 100M), but by free play alone, and the policy makes no such cut. Acting: its choice is replayed on that file first.
+2. **What could judge it for a wrong reason:** "different lines" may be children of one saver; trades of energy for missiles count as no step, so filling may stall; an item held by a dying one counts as reached. Acting: all looked at before its first game, marks written first, filling by 30M among them.
+3. **Steps toward a gain:** the test is given the true bytes. Acting: the names it finds itself are a mark of their own, and so is beating the boss with what she then holds.
+4. **Our comparison with November was unfair** (its frames to Ridley beside today's to the last hall; it also used a map and hand-listed rooms). Corrected in the notes.
+5. **Before a new game from switching on:** nothing planned tests the policy between small games and the last hall. Acting: two to four games from switching on beside main, to the first boss.
+
