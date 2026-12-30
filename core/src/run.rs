@@ -114,7 +114,6 @@ pub fn begin(path: &Path, whereabouts: Whereabouts, budget: usize, game: &Game) 
 /// As if play began at first.
 pub fn begin_at(path: &Path, whereabouts: Whereabouts, budget: usize, game: &Game, first: Vec<u8>) -> Result<()> {
     let mut console = game.console()?;
-    ensure!(console.shows(&first), "at the end of a frame this game shows no picture: nobody would ever know where she is");
     let (memory, scroll) = (console.whole_memory(&first), console.scroll(&first));
     let mut world = World::new(memory.clone(), &clocks(&mut console, &first)?, budget);
     let find = Find { held: Vec::new(), length: 0, position: scroll, before: None, look: sprite_look(&memory), state: Packer::new(&first)?.pack(&first)? };

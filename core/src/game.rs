@@ -32,7 +32,7 @@ pub fn enter(console: &mut Console) -> Result<Vec<u8>> {
 }
 
 /// From power-on to the first moment of play, always pressing what changes most; that moment, and what was held until then. While the game shows a title,
-/// a film or a pause, hardly any switch shows on the picture; in play several do, each in another way.
+/// a film or a pause, hardly any switch shows on the picture; in play several do, each in another way. Nor is it play while no picture is shown: nobody could say where she is.
 pub fn way_in(console: &mut Console) -> Result<(Vec<u8>, Vec<Press>)> {
     let mut way = Vec::new();
     for _ in 0..LONGEST_WAY_IN {
@@ -45,7 +45,7 @@ pub fn way_in(console: &mut Console) -> Result<(Vec<u8>, Vec<Press>)> {
         };
         let (untouched, picture) = after(0)?;
         let ends = SWITCHES.into_iter().map(after).collect::<Result<Vec<_>>>()?;
-        if ends.iter().map(|(_, shown)| shown).filter(|shown| **shown != picture).collect::<BTreeSet<_>>().len() >= ANSWERS {
+        if ends.iter().map(|(_, shown)| shown).filter(|shown| **shown != picture).collect::<BTreeSet<_>>().len() >= ANSWERS && console.shows(&untouched) {
             console.load(&untouched)?;
             way.push((0, 2 * HELD));
             return Ok((untouched, way));

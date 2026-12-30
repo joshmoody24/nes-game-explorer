@@ -14353,8 +14353,8 @@ Asked because 5 missiles, lent without the energy to stand at a red door, got 3 
   - The goals it did name don't exist: rooms above or below the map's edge, one behind "139 of byte 509", a byte of the console's stack.
   - A dearer door (8 or 11 shots, three seeds each) wasn't named either: asked about three times in all, nobody got out.
   - No action was learned: `--goals` leaves that to `--learn-skills`. With both, three more seeds won 3 of 3 (21 to 36M frames), but the learner always said "too few rooms to say" of shots: twelve rooms are too few for it.
-- **The map drifts when a room takes longer than a frame to draw.** With the picture off, the scroll registers hold where the game draws. Read then, each crossing to the left added 16 px (up: not measured). Such runs count 14 to 28 rooms; with quick drawing (`SLOW_DRAWING=0`) all three counted 12, the truth. Not mended: it
-  would change every run. First step: while the picture is off, keep the last scroll.
+- **The map drifts when a room takes longer than a frame to draw.** With the picture off, the scroll registers hold where the game draws. Read then, each crossing to the left added 16 px (up: not measured). Such runs count 14 to 28 rooms; with quick drawing (`SLOW_DRAWING=0`) all three counted 12, the truth. Mended
+  on Dec 30 ("Where she is while nothing is shown").
 - Not checked: whether Metroid or Zelda draw over a frame's end this way; whether drift or the ending's mend changes anything in them; other sizes of the game.
 
 ## The tiny game on a console that isn't an NES: the explorer wins 5 of 5, after two mends (Dec 24; tag: first look; branch second-console, `console.py`)
