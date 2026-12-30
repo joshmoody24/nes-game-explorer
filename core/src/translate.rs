@@ -333,6 +333,7 @@ mod tests {
             if let Some(file) = growth.after(std::mem::take(&mut played)) {
                 return file;
             }
+            assert!(growth.making.is_some(), "it lacks nothing, or couldn't be translated");
             thread::sleep(Duration::from_millis(10));
         }
     }
