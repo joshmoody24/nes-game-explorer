@@ -199,9 +199,9 @@ mod tests {
     use crate::lend::{End, Thing};
     use crate::packed::Packer;
     use crate::place::{Place, Point};
-    use crate::play::Find;
+    use crate::play::{Find, Tried};
     use crate::supplies::Evidence;
-    use crate::world::{Learnt, Tried};
+    use crate::world::Learnt;
 
     const NUMBER: Move = Move::down(2);
 

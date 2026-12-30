@@ -8,12 +8,13 @@ use serde::{Deserialize, Serialize};
 
 use crate::archive::{Archive, Entrance, Save};
 use crate::counts::{learned, Held, Hoard, Memories, Tally};
-use crate::dreams::{pushed, Pushed, Dream, Known};
+use crate::dreams::{pushed, Pushed, Dream, Known, Origin};
 use crate::fights::{fought, AllCosts, Fought};
 use crate::goals;
 use crate::lines::{Id, Lines};
 use crate::packed::{in_order, Packed};
 use crate::place::{Place, Point};
+use crate::play::Tried;
 use crate::roads::{Roads, Stand, To};
 use crate::supplies::Evidence;
 
@@ -29,39 +30,6 @@ pub struct Learnt {
     pub dreams: Vec<Dream>,
     /// Saves it made beside those handed over
     pub made: u64,
-}
-
-/// What a try showed beside its saves.
-#[derive(Clone, Debug, Default)]
-pub struct Tried {
-    pub start: Id,
-    /// archive.rs's Save::before, of the start
-    pub before: Option<Point>,
-    /// What the start held: a better save may have taken its place since
-    pub held: Held,
-    /// Its start was drawn from those who go toward a goal
-    pub for_a_goal: bool,
-    pub frames: u64,
-    /// Rooms it came to, whether or not a save was kept there: its start's, then in the order first seen, each once. The room a game over puts
-    /// her back in counts like one behind a door.
-    /// So they tell ways from the start only: there, back and on to a third room reads like from there to the third.
-    pub came: Vec<Point>,
-    /// The most it held of each entry of the hoard, the start's too, whether or not a save was kept there
-    pub most: Held,
-    /// What play read of that as it began, for held is only as much of it as lasts
-    pub began: Held,
-    /// Of each number of the room where it began, by its place in the hoard: what it held when that was last further on than ever before
-    pub landed: BTreeMap<usize, Held>,
-    /// None: the game waited at its end and hears no button, so nobody played there
-    pub memories: Option<Memories>,
-}
-
-/// Where a dream begins.
-pub struct Beginning {
-    pub state: Packed,
-    pub position: Point,
-    /// The presses that lead from there into the room; none: it is in the room
-    pub way_in: Vec<u8>,
 }
 
 /// When some save first had each bit of the memory set, in frames of the run: people ask (show.rs), and the saves that had it first are long gone.
@@ -273,15 +241,15 @@ impl World {
     }
 
     /// The save as the start of a dream.
-    pub fn stands(&self, id: Id) -> Result<Beginning> {
+    pub fn stands(&self, id: Id) -> Result<Origin<Packed>> {
         let save = self.save(id)?;
-        Ok(Beginning { state: save.state.clone(), position: save.position, way_in: Vec::new() })
+        Ok(Origin { state: save.state.clone(), position: save.position, way_in: Vec::new() })
     }
 
     /// The save from which its line came into its room, and the buttons that led in; the save itself where the line began in the room.
-    pub fn comes_in(&self, id: Id) -> Result<Beginning> {
+    pub fn comes_in(&self, id: Id) -> Result<Origin<Packed>> {
         match &self.save(id)?.came_in {
-            Some(Entrance { by, position, state }) => Ok(Beginning { state: state.clone(), position: *position, way_in: self.lines.leg(*by)?.presses.clone() }),
+            Some(Entrance { by, position, state }) => Ok(Origin { state: state.clone(), position: *position, way_in: self.lines.leg(*by)?.presses.clone() }),
             None => self.stands(id),
         }
     }

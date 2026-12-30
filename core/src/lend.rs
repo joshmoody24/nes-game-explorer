@@ -104,8 +104,9 @@ impl<'a> Lender<'a> {
         if start.way_in.is_empty() {
             return Some(line);
         }
-        self.play(&mut line, &start.way_in, |_, _, _| ());
-        line.presses.extend(&start.way_in);
+        let way_in: Vec<u16> = start.way_in.iter().map(|&press| self.player.rules.presses[usize::from(press)]).collect();
+        self.play(&mut line, &way_in, |_, _, _| ());
+        line.presses.extend(way_in);
         (line.room == Some(room)).then_some(line)
     }
 

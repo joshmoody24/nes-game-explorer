@@ -125,22 +125,24 @@ impl Learned<'_> {
     }
 }
 
-/// Where a try in a room begins.
+/// Where a try in a room begins. S: its state, packed or not
 #[derive(Clone)]
-pub struct Origin {
-    pub state: Vec<u8>,
+pub struct Origin<S = Vec<u8>> {
+    pub state: S,
     pub position: Point,
-    /// The buttons that lead from there into the room; none: it is in the room
-    pub way_in: Vec<u16>,
+    /// The presses that lead from there into the room; none: it is in the room
+    pub way_in: Vec<u8>,
 }
 
+/// What to ask a room.
 #[derive(Clone)]
-pub struct Asked {
+pub struct Asked<S = Vec<u8>> {
     pub room: Point,
     /// Of as many saves as may be, for each begins as many tries as any other
-    pub origins: Vec<Origin>,
+    pub origins: Vec<Origin<S>>,
     /// That earlier askings of the room gave
     pub names: Leaves,
+    pub seed: i64,
 }
 
 /// One room asked once.
@@ -220,9 +222,9 @@ pub fn to_ask(rooms: &[Point], soon: &BTreeSet<Point>, before: &[Dream], played:
 }
 
 /// One room asked once, on one console.
-pub fn ask(console: &mut Console, rules: &Rules, learned: Learned, asked: &Asked, seed: i64) -> Dream {
+pub fn ask(console: &mut Console, rules: &Rules, learned: Learned, asked: &Asked) -> Dream {
     let mut lender = Lender::new(Player::new(console, rules, learned.still()), learned.known.never_changed(), learned.rooms, learned.things);
-    let (mut moves, mut dice) = (Moves { names: asked.names.clone(), again: asked.names.keys().map(|&name| (name, [0, 0])).collect(), ..Moves::default() }, Dice::new(&[seed, asked.room[0], asked.room[1]]));
+    let (mut moves, mut dice) = (Moves { names: asked.names.clone(), again: asked.names.keys().map(|&name| (name, [0, 0])).collect(), ..Moves::default() }, Dice::new(&[asked.seed, asked.room[0], asked.room[1]]));
     let origins: Vec<Rc<Origin>> = asked.origins.iter().cloned().map(Rc::new).collect();
     let mut origins = origins.iter().cycle();
     let mut to_try = vec![None; TRIES]; // from the line that won something, or None: from any
@@ -238,7 +240,7 @@ pub fn ask(console: &mut Console, rules: &Rules, learned: Learned, asked: &Asked
     }
     let Lender { player, tries, ends, .. } = lender;
     let again = moves.again.into_iter().map(|(number, [held, failed])| Again { number, held, failed }).collect();
-    Dream { room: asked.room, ends, found: moves.found.into_values().collect(), again, tries: Some(tries), frames: player.frames, seed }
+    Dream { room: asked.room, ends, found: moves.found.into_values().collect(), again, tries: Some(tries), frames: player.frames, seed: asked.seed }
 }
 
 /// A try, step by step.

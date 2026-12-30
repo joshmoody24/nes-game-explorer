@@ -21,7 +21,7 @@ const LEVEL: i32 = 9; // of zstd
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Entry {
-    /// came: as in world.rs's Tried. presses: those that led to its saves
+    /// came: as in play.rs's Tried. presses: those that led to its saves
     Tried { start: Id, aim: Option<Aim>, frames: u64, came: Vec<Point>, presses: Vec<u8>, saves: Vec<Made> },
     Dreamt(Vec<Dream>),
 }

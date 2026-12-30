@@ -10,10 +10,7 @@ use anyhow::{Context, Result};
 
 use crate::console::Console;
 use crate::dice::Dice;
-use crate::dreams::Origin;
 use crate::packed::Packer;
-use crate::play::Rules;
-use crate::world::Beginning;
 
 /// What a thread has for as long as it lives.
 pub struct Player {
@@ -21,13 +18,6 @@ pub struct Player {
     pub console: Console,
     pub dice: Dice,
     pub packer: Packer,
-}
-
-impl Player {
-    pub fn origin(&mut self, rules: &Rules, from: &Beginning) -> Result<Origin> {
-        let way_in = from.way_in.iter().map(|&press| rules.presses[usize::from(press)]).collect();
-        Ok(Origin { state: self.packer.unpack(&from.state)?, position: from.position, way_in })
-    }
 }
 
 /// What a console is made of.

@@ -454,7 +454,7 @@ mod tests {
     use crate::dice::Dice;
     use crate::dreams::{Pushed, Dream, Found, Move};
     use crate::keep::Visit;
-    use crate::world::Tried;
+    use crate::play::Tried;
     use crate::packed::Packed;
 
     const HIS: Thing = Thing { byte: 0, bits: 1, least: 1 };

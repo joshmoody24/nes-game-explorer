@@ -14,7 +14,8 @@ use crate::lend::Thing;
 use crate::lines::Id;
 use crate::place::Point;
 use crate::roads::To;
-use crate::world::{Tried, World};
+use crate::play::Tried;
+use crate::world::World;
 
 /// What the steps of a number took so far, in play.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

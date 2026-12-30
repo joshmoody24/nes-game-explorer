@@ -18,7 +18,7 @@ use crate::console::Console;
 use crate::counts::{candidates, Held, Hoard, Kind};
 use crate::diary::{self, Diary, Entry, Made};
 use crate::dice::Dice;
-use crate::dreams::{self, Leaves};
+use crate::dreams::{self, Asked, Origin};
 use crate::goals::{self, Aim};
 use crate::file::{self, Began, Stored};
 use crate::game::enter;
@@ -26,11 +26,11 @@ use crate::lines::Id;
 use crate::listening::{settled, WaitsEnd};
 use crate::packed::{Packed, Packer};
 use crate::place::{sprite_look, Place, Point};
-use crate::play::{explore, Find, Learned, Rules, Segment, Start};
+use crate::play::{explore, Find, Learned, Rules, Segment, Start, Tried};
 use crate::pool::{Game, Player, Pool};
 use crate::starts;
 use crate::supplies;
-use crate::world::{Beginning, Learnt, Tried, World};
+use crate::world::{Learnt, World};
 
 const CLOCK_FRAMES: u32 = 1_000; // left alone longer, some games kill her: her lives would be a clock's
 const FAR: usize = 1 << 24; // px between starts of which nobody knows how they lie to each other
@@ -289,7 +289,8 @@ impl Round {
 
     /// Whether the archive wants a save is asked before the work of packing, and again when nobody else can add.
     fn take(&self, player: &mut Player, Chosen { id, save: from, aim }: Chosen, start: &Start, segment: Segment) -> Result<()> {
-        let Segment { finds, frames, came, began, most, landed, presses, memories } = segment;
+        let Segment { finds, presses, tried } = segment;
+        let (frames, came) = (tried.frames, tried.came.clone());
         let mut wanted: Vec<(Place, Find<Vec<u8>>)> = {
             let archive = &self.run.read().expect("a thread died").world.archive;
             let finds = finds.into_iter().flat_map(|(place, finds)| finds.into_iter().map(move |find| (place, find)));
@@ -303,7 +304,7 @@ impl Round {
         }).collect::<Result<Vec<_>>>()?;
         let mut run = self.run.write().expect("a thread died");
         // Before its saves: one that replaces the start takes over the start's tries, this one among them.
-        run.world.tried(Tried { start: id, before: from.before, held: from.visit.held.clone(), for_a_goal: aim.is_some(), frames, came: came.clone(), began, most, landed, memories });
+        run.world.tried(Tried { start: id, held: from.visit.held.clone(), for_a_goal: aim.is_some(), ..tried });
         let mut saves = Vec::new();
         for (save, now) in packed {
             if run.world.archive.wants(&save.place, &save.visit) {
@@ -462,26 +463,18 @@ fn by_room(world: &World) -> BTreeMap<Point, Vec<Id>> {
 }
 
 /// Where the tries of an asking begin. Every other one by the door: what they have killed is there again only for who comes in.
-fn beginnings(world: &World, saves: &[Id]) -> Result<Vec<Beginning>> {
+fn origins(world: &World, saves: &[Id]) -> Result<Vec<Origin<Packed>>> {
     (0..dreams::TRIES).map(|k| if k % 2 == 1 { world.comes_in(saves[k % saves.len()]) } else { world.stands(saves[k / 2 % saves.len()]) }).collect()
 }
 
-/// What to ask a room.
-struct Asking {
-    room: Point,
-    beginnings: Vec<Beginning>,
-    names: Leaves,
-    seed: i64,
-}
-
 /// As many as play has paid for. A room asked twice begins elsewhere the second time.
-fn askings(world: &World, mut saves: BTreeMap<Point, Vec<Id>>, dice: &mut Dice) -> Result<Vec<Asking>> {
+fn askings(world: &World, mut saves: BTreeMap<Point, Vec<Id>>, dice: &mut Dice) -> Result<Vec<Asked<Packed>>> {
     let names = dreams::names(&world.dreams, |byte| world.tally.counts(byte));
     let rooms: Vec<Point> = saves.keys().copied().collect();
     dreams::to_ask(&rooms, &goals::unsure(world), &world.dreams, &world.archive.played, to_dream(world)).into_iter().map(|room| {
         let from = saves.get_mut(&room).expect("a room with saves");
         dice.shuffle(from);
-        Ok(Asking { room, beginnings: beginnings(world, from)?, names: names.get(&room).cloned().unwrap_or_default(), seed: dice.throw() as i64 })
+        Ok(Asked { room, origins: origins(world, from)?, names: names.get(&room).cloned().unwrap_or_default(), seed: dice.throw() as i64 })
     }).collect()
 }
 
@@ -497,11 +490,12 @@ fn dream(pool: &Pool, rules: &Arc<Rules>, goals: bool, run: &Arc<RwLock<Run>>, d
         return Ok(());
     }
     let (rules, shared) = (rules.clone(), run.clone());
-    let mut dreams = pool.map(tasks, move |player, asking| {
-        let origins = asking.beginnings.iter().map(|begins| player.origin(&rules, begins)).collect::<Result<_>>()?;
+    let mut dreams = pool.map(tasks, move |player, Asked { room, origins, names, seed }| {
+        let unpacked = origins.iter().map(|Origin { state, position, way_in }| Ok(Origin { state: player.packer.unpack(state)?, position: *position, way_in: way_in.clone() }));
+        let asked = Asked { room: *room, origins: unpacked.collect::<Result<_>>()?, names: names.clone(), seed: *seed };
         let world = &shared.read().expect("a thread died").world;
         let learned = dreams::Learned { known: &world.known, lasting: &lasting, things: &things, rooms: &stood_in };
-        Ok(dreams::ask(&mut player.console, &rules, learned, &dreams::Asked { room: asking.room, origins, names: asking.names.clone() }, asking.seed))
+        Ok(dreams::ask(&mut player.console, &rules, learned, &asked))
     })?;
     if !goals {
         dreams.iter_mut().for_each(|dream| dream.ends.clear()); // or she would go there
@@ -564,7 +558,7 @@ mod tests {
         let mut one_room = world(&[[0, 0]]);
         one_room.frames = 3_000_000;
         let asked = |world: &World| askings(world, by_room(world), &mut Dice::new(&[1])).unwrap();
-        let orders: BTreeSet<Vec<Point>> = asked(&one_room).iter().map(|asking| asking.beginnings.iter().map(|begins| begins.position).collect()).collect();
+        let orders: BTreeSet<Vec<Point>> = asked(&one_room).iter().map(|asking| asking.origins.iter().map(|origin| origin.position).collect()).collect();
         assert!(orders.len() > 1 && orders.len() == asked(&one_room).len());
         let mut two_rooms = world(&[[0, 0], [1, 0]]);
         let end = lend::End { room: [2, 0], took: Vec::new(), at: 0 };
@@ -579,7 +573,7 @@ mod tests {
     #[test]
     fn dreams_stand_where_any_save_is_and_come_in_by_any_door() {
         let world = world(&[[0, 0]]);
-        let begun = |ids: &[u64]| -> Vec<i64> { beginnings(&world, &ids.iter().map(|&id| Id(id)).collect::<Vec<_>>()).unwrap().iter().map(|begins| begins.position[0]).collect() };
+        let begun = |ids: &[u64]| -> Vec<i64> { origins(&world, &ids.iter().map(|&id| Id(id)).collect::<Vec<_>>()).unwrap().iter().map(|origin| origin.position[0]).collect() };
         let all = begun(&[1, 2, 3, 4, 5, 6]);
         assert_eq!(all.len(), dreams::TRIES);
         assert!((0..6).all(|at| all.contains(&at)), "{all:?}");

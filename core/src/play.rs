@@ -12,6 +12,7 @@ use crate::counts::{Held, Hoard, Memories};
 use crate::dreams::Pushed;
 use crate::fights;
 use crate::keep::Visit;
+use crate::lines::Id;
 use crate::listening::{beaten_at_end, listens, start_leads_on, Patience, Refills, WaitsEnd};
 use crate::place::{sprite_look, Camera, Place, Point, Whereabouts};
 
@@ -104,15 +105,32 @@ impl<S> Find<S> {
 /// What a try came to.
 pub struct Segment {
     pub finds: Vec<(Place, Vec<Find>)>,
-    pub frames: u64,
-    /// world.rs's Tried::came
-    pub came: Vec<Point>,
-    /// world.rs's Tried
-    pub began: Held,
-    pub most: Held,
-    pub landed: BTreeMap<usize, Held>,
     pub presses: Vec<u8>,
-    /// world.rs's Tried
+    pub tried: Tried,
+}
+
+/// What a try showed beside its saves. Which start it had, only who chose it can say: start, held and for_a_goal are left to run.rs.
+#[derive(Clone, Debug, Default)]
+pub struct Tried {
+    pub start: Id,
+    /// What the start held: a better save may have taken its place since
+    pub held: Held,
+    /// Its start was drawn from those who go toward a goal
+    pub for_a_goal: bool,
+    /// archive.rs's Save::before, of the start
+    pub before: Option<Point>,
+    pub frames: u64,
+    /// Rooms it came to, whether or not a save was kept there: its start's, then in the order first seen, each once. The room a game over puts
+    /// her back in counts like one behind a door.
+    /// So they tell ways from the start only: there, back and on to a third room reads like from there to the third.
+    pub came: Vec<Point>,
+    /// The most it held of each entry of the hoard, the start's too, whether or not a save was kept there
+    pub most: Held,
+    /// What play read of that as it began, for held is only as much of it as lasts
+    pub began: Held,
+    /// Of each number of the room where it began, by its place in the hoard: what it held when that was last further on than ever before
+    pub landed: BTreeMap<usize, Held>,
+    /// None: the game waited at its end and hears no button, so nobody played there
     pub memories: Option<Memories>,
 }
 
@@ -240,16 +258,8 @@ pub fn explore(console: &mut Console, rules: &Rules, waits_end: &mut WaitsEnd, l
         listens(console, patience, &state)?
     };
     let memories = still_plays.then(|| Memories { before, after: memory, room: at.room().filter(|_| camera.sure()) });
-    Ok(Segment {
-        finds: finds.of,
-        frames: steps as u64 * u64::from(FRAMES_PER_STEP) + refills.probe_frames + probe_frames + frames,
-        came,
-        began,
-        most,
-        landed,
-        presses,
-        memories,
-    })
+    let frames = steps as u64 * u64::from(FRAMES_PER_STEP) + refills.probe_frames + probe_frames + frames;
+    Ok(Segment { finds: finds.of, presses, tried: Tried { before: start.before, frames, came, most, began, landed, memories, ..Tried::default() } })
 }
 
 #[cfg(test)]

@@ -256,7 +256,8 @@ fn dreams_of_the_first_boss(standing: Option<u8>, killers: bool, names: Leaves) 
         console.load(&state).unwrap();
     }
     assert!(!fighting.is_empty() && fighting.iter().all(|state| console.byte(state, ENERGY) > 0));
-    let way_in: Vec<u16> = way_in.into_iter().step_by(FRAMES_PER_STEP as usize).chain([0; 16]).collect(); // the room scrolls in for 16 steps
+    let press = |buttons: u16| told.rules.presses.iter().position(|&press| press == buttons).unwrap() as u8;
+    let way_in: Vec<u8> = way_in.into_iter().step_by(FRAMES_PER_STEP as usize).chain([0; 16]).map(press).collect(); // the room scrolls in for 16 steps
     let killer = poked(&console, &outside, &[(DEAD, 1)]);
     known.see(&console.whole_memory(&killer));
     let origins = || -> Vec<Origin> {
@@ -269,23 +270,24 @@ fn dreams_of_the_first_boss(standing: Option<u8>, killers: bool, names: Leaves) 
     let rooms = &FxHashSet::from_iter([[1, 0]]);
     std::thread::scope(|scope| {
         let askings: Vec<_> = (0..4).map(|seed| {
-            let asked = Asked { room: [1, 0], origins: origins(), names: names.clone() };
-            scope.spawn(move || asked_often(&mut game().console().unwrap(), rules, Learned { known, lasting, things, rooms }, asked, seed))
+            let asked = Asked { room: [1, 0], origins: origins(), names: names.clone(), seed };
+            scope.spawn(move || asked_often(&mut game().console().unwrap(), rules, Learned { known, lasting, things, rooms }, asked))
         }).collect();
         askings.into_iter().map(|asking| asking.join().unwrap()).collect()
     })
 }
 
 /// As many askings as are worth half a million frames, in one, each told the names that those before gave.
-fn asked_often(console: &mut Console, rules: &Rules, learned: Learned, mut asked: Asked, seed: i64) -> Dream {
-    let mut all = Dream { room: asked.room, ..Dream::default() };
+fn asked_often(console: &mut Console, rules: &Rules, learned: Learned, mut asked: Asked) -> Dream {
+    let (mut all, seed) = (Dream { room: asked.room, ..Dream::default() }, asked.seed);
     while all.frames < 500_000 {
-        let dream = ask(console, rules, learned, &asked, seed + all.frames as i64 * 4);
+        let dream = ask(console, rules, learned, &asked);
         all.frames += dream.frames;
         all.found.extend(dream.found);
         all.again.extend(dream.again);
         all.ends.extend(dream.ends);
         asked.names.extend(names(std::slice::from_ref(&all), |_| false).remove(&all.room).unwrap_or_default());
+        asked.seed = seed + all.frames as i64 * 4;
     }
     all
 }
@@ -357,11 +359,11 @@ fn asked_there(rom: &str, room: u8, new: u8, done: impl Fn(&[u8]) -> bool, set: 
     }
     states.truncate(20); // later ones may have shot at the door
     let position = [256 * at(room)[0], 240 * at(room)[1]];
-    let asked = Asked { room: at(room), origins: states.into_iter().map(|state| Origin { state, position, way_in: Vec::new() }).collect(), names: Leaves::new() };
+    let asked = Asked { room: at(room), origins: states.into_iter().map(|state| Origin { state, position, way_in: Vec::new() }).collect(), names: Leaves::new(), seed: 0 };
     std::thread::scope(|scope| {
         let askings: Vec<_> = (0..seeds).map(|seed| {
             let (rules, asked, learned) = (&rules, &asked, Learned { known: &known, lasting: &[], things, rooms: &rooms });
-            scope.spawn(move || asked_often(&mut game_of(rom).console().unwrap(), rules, learned, asked.clone(), seed))
+            scope.spawn(move || asked_often(&mut game_of(rom).console().unwrap(), rules, learned, Asked { seed, ..asked.clone() }))
         }).collect();
         askings.into_iter().map(|asking| asking.join().unwrap()).collect()
     })
@@ -676,22 +678,22 @@ fn a_try_tells_every_room_it_came_to_and_all_it_won() {
     for (_, save) in world.archive.saves() {
         let from = From { place: save.place, position: save.position, before: save.before, length: save.visit.length, state: packer.unpack(&save.state).unwrap() };
         let segment = explore(&mut console, &rules, &mut waits_end, &listed, &from, &mut dice).unwrap();
-        assert!(segment.finds.iter().filter_map(|(place, _)| place.room()).all(|room| segment.came.contains(&room)));
-        assert_eq!(segment.came.first().copied(), save.place.room());
-        assert_eq!(segment.came.iter().collect::<HashSet<_>>().len(), segment.came.len(), "each room once");
+        assert!(segment.finds.iter().filter_map(|(place, _)| place.room()).all(|room| segment.tried.came.contains(&room)));
+        assert_eq!(segment.tried.came.first().copied(), save.place.room());
+        assert_eq!(segment.tried.came.iter().collect::<HashSet<_>>().len(), segment.tried.came.len(), "each room once");
         for (place, finds) in segment.finds.iter().filter(|(place, _)| place.room().is_some()) {
-            let stayed = segment.came.len() == 1;
+            let stayed = segment.tried.came.len() == 1;
             assert!(finds.iter().all(|find| if stayed { find.before == save.before } else { find.before != place.room() && (place.room() == save.place.room() || find.before.is_some()) }));
         }
         assert!(save.before.is_none_or(|before| Some(before) != save.place.room() && world.rooms.contains_key(&before)));
         assert!(save.came_in.is_none() || save.before.is_some(), "a try goes on from what its start's line came through");
         came_from_another += usize::from(save.before.is_some());
-        other_rooms += segment.came.len() - 1;
+        other_rooms += segment.tried.came.len() - 1;
         let had = listed.hoard.held(&console.whole_memory(&from.state));
         let kept = segment.finds.iter().filter(|(place, _)| place.room().is_some()).flat_map(|(_, finds)| finds);
-        assert!(kept.flat_map(|find| find.held.iter().zip(&had).zip(&segment.most)).all(|((now, had), most)| now <= had || most & now & !had != 0 || most > now));
-        assert!(segment.most.iter().zip(&had).all(|(most, had)| most >= had), "what she had she held");
-        wins += usize::from(segment.most != had);
+        assert!(kept.flat_map(|find| find.held.iter().zip(&had).zip(&segment.tried.most)).all(|((now, had), most)| now <= had || most & now & !had != 0 || most > now));
+        assert!(segment.tried.most.iter().zip(&had).all(|(most, had)| most >= had), "what she had she held");
+        wins += usize::from(segment.tried.most != had);
     }
     assert!(other_rooms > 9 && came_from_another > 9 && wins > 9, "{other_rooms} {came_from_another} {wins}");
     assert!(format!("{:?}", world.roads).replace("returned: {}", "").contains("returned: {"), "tries are noted by where their starts had come from");
@@ -809,13 +811,13 @@ fn a_false_number_named_first_does_not_hide_the_true_one() {
     let start = From { place: Place::Scroll { room: HIS_ROOM, cell: [16, 0], pushed: Some((Move::down(X), 1)) }, position: [256, 0], before: None, length: 0, state: before_him };
     let (mut waits_end, mut dice) = (WaitsEnd::default(), Dice::new(&[1]));
     let shown: Vec<BTreeSet<usize>> = (0..60).map(|_| {
-        let tried = explore(&mut console, &told.rules, &mut waits_end, &listed, &start, &mut dice).unwrap();
-        let memories = tried.memories.unwrap();
+        let segment = explore(&mut console, &told.rules, &mut waits_end, &listed, &start, &mut dice).unwrap();
+        let memories = segment.tried.memories.unwrap();
         assert_eq!(memories.before, console.whole_memory(&start.state));
-        for (place, find) in tried.finds.iter().flat_map(|(place, finds)| finds.iter().map(move |find| (place, find))).filter(|(_, find)| find.length == tried.presses.len() as u64) {
+        for (place, find) in segment.finds.iter().flat_map(|(place, finds)| finds.iter().map(move |find| (place, find))).filter(|(_, find)| find.length == segment.presses.len() as u64) {
             assert_eq!((&memories.after, memories.room), (&console.whole_memory(&find.state), place.room()));
         }
-        tried.finds.iter().filter_map(|(place, _)| if let Place::Scroll { room: HIS_ROOM, pushed, .. } = place { pushed.map(|(number, _)| number.byte) } else { None }).collect()
+        segment.finds.iter().filter_map(|(place, _)| if let Place::Scroll { room: HIS_ROOM, pushed, .. } = place { pushed.map(|(number, _)| number.byte) } else { None }).collect()
     }).collect();
     assert!(shown.iter().all(|bytes| bytes.len() <= 1), "a try goes by one: {shown:?}");
     let tries = |byte: usize| shown.iter().filter(|bytes| bytes.contains(&byte)).count();
