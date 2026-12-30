@@ -75,11 +75,11 @@ impl Evidence {
 
     /// One question is sure of it, and it doesn't say where she is.
     pub fn proven(&self) -> BTreeSet<usize> {
-        self.sure().into_iter().filter(|&byte| !self.says_where(byte)).collect()
+        self.ask_again().into_iter().filter(|&byte| !self.says_where(byte)).collect()
     }
 
-    /// Those to ask about again: who says where she is may turn out a supply.
-    pub fn sure(&self) -> BTreeSet<usize> {
+    /// Who says where she is may yet turn out a supply.
+    pub fn ask_again(&self) -> BTreeSet<usize> {
         self.0.iter().filter(|(_, judged)| judged.is_where || judged.odds.iter().any(|&odds| odds >= SURE)).map(|(&byte, _)| byte).collect()
     }
 
@@ -249,7 +249,7 @@ mod tests {
         let judged = |askings: &[[&[u8]; 3]]| {
             let mut evidence = Evidence::default();
             askings.iter().enumerate().for_each(|(k, rooms)| evidence.add(1, &[[SURE; QUESTIONS]], of(rooms), 1 << k));
-            assert!(evidence.sure().contains(&1), "it is asked about again, whatever it is taken for");
+            assert!(evidence.ask_again().contains(&1), "it is asked about again, whatever it is taken for");
             [evidence.proven().contains(&1), evidence.says_where(1)]
         };
         assert_eq!(judged(&[square]), [true, false], "all savers may be of one line");
