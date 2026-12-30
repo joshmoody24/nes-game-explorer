@@ -422,7 +422,7 @@ mod tests {
     }
 
     #[test]
-    fn who_was_tried_since_goes_less_often_at_once() {
+    fn who_was_tried_oftener_goes_less_often() {
         let (mut world, mut dice) = (world(true), Dice::new(&[1]));
         (0..99).for_each(|_| world.archive.tried(Id(2), None, 1));
         let newcomer = Save { visit: Visit { held: vec![1, 3, 0], length: 1 }, ..world.archive.find(Id(2)).unwrap().clone() };

@@ -15,7 +15,7 @@ use sha2::{Digest, Sha256};
 use crate::archive::Save;
 use crate::choice::Choice;
 use crate::console::Console;
-use crate::counts::{candidates, Held, Hoard, Kind};
+use crate::counts::{candidates, Held, Hoard, Kind, SURE};
 use crate::diary::{self, Diary, Entry, Made};
 use crate::dice::Dice;
 use crate::dreams::{self, Leaves};
@@ -292,7 +292,7 @@ impl Round {
             let finds = finds.into_iter().flat_map(|(place, finds)| finds.into_iter().map(move |find| (place, find)));
             finds.filter(|(place, find)| archive.wants(place, &find.visit())).collect()
         };
-        // As they were made: once a find replaced the start, the start has no more merit of those after it.
+        // As they were made, for an id tells who is older.
         wanted.sort_by_key(|(_, find)| find.length);
         let packed = wanted.into_iter().map(|(place, find)| {
             let now = player.console.whole_memory(&find.state);
@@ -303,12 +303,10 @@ impl Round {
         run.world.tried(Tried { start: id, before: from.before, held: from.visit.held.clone(), for_a_goal: aim.is_some(), frames, came: came.clone(), began, most, landed, memories });
         let mut saves = Vec::new();
         for (save, now) in packed {
-            if run.world.archive.wants(&save.place, &save.visit) {
-                let (place, steps) = (save.place, (save.visit.length - start.length) as usize);
-                if let Some(id) = run.world.found(&from, presses[..steps].to_vec(), save, &now) {
-                    run.choice.get_mut().expect("a thread died").found(id);
-                    saves.push(Made { id, place, steps });
-                }
+            let (place, steps) = (save.place, (save.visit.length - start.length) as usize);
+            if let Some(id) = run.world.found(&from, presses[..steps].to_vec(), save, &now) {
+                run.choice.get_mut().expect("a thread died").found(id);
+                saves.push(Made { id, place, steps });
             }
         }
         let steps = saves.iter().map(|save| save.steps).max().unwrap_or(0);
@@ -404,7 +402,7 @@ fn learn(pool: &Pool, rules: &Arc<Rules>, run: &Arc<RwLock<Run>>, dice: &mut Dic
         let hoard = run.world.worth_holding(&evidence);
         (hoard, evidence, archive.hoard.clone())
     };
-    let left = old.0.iter().enumerate().filter(|(_, entry)| matches!(entry.kind, Kind::Item | Kind::Proven) && hoard.0.iter().all(|its| its.byte != entry.byte));
+    let left = old.0.iter().enumerate().filter(|(_, entry)| SURE.contains(&entry.kind) && hoard.0.iter().all(|its| its.byte != entry.byte));
     for (k, entry) in left {
         let holders = run.read().expect("a thread died").world.archive.saves().filter(|(_, save)| save.visit.held[k] > 0).count();
         println!("{}&{} is no longer worth holding: {holders} saves held it", entry.byte, entry.mask);

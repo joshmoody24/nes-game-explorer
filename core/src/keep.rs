@@ -48,6 +48,14 @@ mod tests {
     }
 
     #[test]
+    fn a_winner_stays_beside_who_has_more_shots_and_goes_first() {
+        let hoard = Hoard([Kind::Proven, Kind::Won].into_iter().enumerate().map(|(byte, kind)| Entry { byte, mask: 255, kind }).collect());
+        let (winner, strong) = (Visit { held: vec![1, 1], length: 9 }, Visit { held: vec![9, 0], length: 1 });
+        assert!(!strong.replaces(&winner, &hoard) && !winner.replaces(&strong, &hoard));
+        assert_eq!(foremost(&[&strong, &winner], &hoard), Some(1));
+    }
+
+    #[test]
     fn who_is_ahead_of_most_is_foremost_and_nobody_is_ahead_of_an_equal() {
         let hoard = Hoard([0, 1].map(|byte| Entry { byte, mask: 255, kind: Kind::Proven }).to_vec());
         let visits = [[0, 1], [0, 1], [1, 0]].map(|held| Visit { held: held.to_vec(), length: 1 });

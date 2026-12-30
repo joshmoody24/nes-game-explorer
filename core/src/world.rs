@@ -219,25 +219,26 @@ impl World {
 
     /// A save that a try from another came to, by these presses. None: it isn't kept.
     pub fn found(&mut self, from: &Save, presses: Vec<u8>, mut save: Save, memory: &[u8]) -> Option<Id> {
+        if !self.archive.wants(&save.place, &save.visit) {
+            return None;
+        }
         self.firsts.see(memory, self.frames);
         let (place, parent) = (save.place, save.parent);
         let id = self.lines.go_on(parent, presses);
         save.came_in = if from.place.room() == place.room() { from.came_in.clone() } else { Some(Entrance { by: id, position: from.position, state: from.state.clone() }) };
-        self.keep(id, save, memory).then_some(id)
+        self.keep(id, save, memory);
+        Some(id)
     }
 
-    /// Whether it is kept.
-    fn keep(&mut self, id: Id, save: Save, memory: &[u8]) -> bool {
+    /// The archive wants it.
+    fn keep(&mut self, id: Id, save: Save, memory: &[u8]) {
         let is_end = save.place == Place::Beaten;
-        if !self.archive.offer(id, Save { at: self.frames, ..save }) {
-            return false;
-        }
+        self.archive.offer(id, Save { at: self.frames, ..save });
         self.made += 1;
         if is_end {
             self.beaten.get_or_insert(id);
         }
         self.known.see(memory);
-        true
     }
 
     /// Forgets the ways to saves that are gone. No try may be at play: its start may be gone by now.

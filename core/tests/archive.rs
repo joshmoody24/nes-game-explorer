@@ -11,7 +11,7 @@ use explorer_core::place::Place;
 use explorer_core::world::World;
 use proptest::prelude::*;
 
-const KINDS: [Kind; 4] = [Kind::Item, Kind::Supply, Kind::Proven, Kind::Down];
+const KINDS: [Kind; 5] = [Kind::Item, Kind::Supply, Kind::Proven, Kind::Down, Kind::Won];
 
 fn hoard(kinds: &[usize]) -> Hoard {
     Hoard(kinds.iter().enumerate().map(|(byte, &kind)| Entry { byte, mask: 255, kind: KINDS[kind] }).collect())
@@ -43,9 +43,8 @@ fn filled(kinds: &[usize], offers: &[Offer], budget: usize) -> Archive {
     archive
 }
 
-/// Kinds that surely count: who has the most or the least of another may stay though she is unnecessary.
-fn sure_kinds() -> impl Strategy<Value = Vec<usize>> {
-    proptest::collection::vec(prop_oneof![Just(0usize), Just(2)], 5)
+fn kinds() -> impl Strategy<Value = Vec<usize>> {
+    proptest::collection::vec(0..KINDS.len(), 5)
 }
 
 /// Pairs of live saves at one place of which the first makes the second unnecessary.
@@ -67,7 +66,7 @@ fn foremost(archive: &Archive) -> Vec<Id> {
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(2000))]
     #[test]
-    fn nobody_kept_is_unnecessary_at_its_place(kinds in sure_kinds(), others in sure_kinds(), offers in offers(), budget in 2..40usize) {
+    fn nobody_kept_is_unnecessary_at_its_place(kinds in kinds(), others in kinds(), offers in offers(), budget in 2..40usize) {
         let mut archive = filled(&kinds, &offers, budget);
         prop_assert!(archive.len() <= budget + budget / 16);
         prop_assert_eq!(unnecessary(&archive), 0);
@@ -83,7 +82,7 @@ proptest! {
 
     /// Whoever held more of something that counts than each of the others there is there still.
     #[test]
-    fn nobody_is_dropped_but_for_one_who_holds_as_much(kinds in proptest::collection::vec(0..4usize, 5), others in proptest::collection::vec(0..4usize, 5), offers in offers()) {
+    fn nobody_is_dropped_but_for_one_who_holds_as_much(kinds in kinds(), others in kinds(), offers in offers()) {
         let mut archive = filled(&kinds, &offers, usize::MAX / 2);
         for (place, held, ..) in &offers {
             prop_assert!(is_covered(&archive, &save(*place, held, 0, Id(0)).place, held));
@@ -96,7 +95,7 @@ proptest! {
     }
 
     #[test]
-    fn tries_go_on_from_nobody_but_who_had_all_her_items(kinds in proptest::collection::vec(0..3usize, 5), offers in offers()) {
+    fn tries_go_on_from_nobody_but_who_had_all_her_items(kinds in kinds(), offers in offers()) {
         let mut archive = filled(&kinds, &[], usize::MAX / 2);
         for (k, (place, held, length, _)) in offers.iter().enumerate() {
             let id = Id(k as u64 + 1);
@@ -178,7 +177,7 @@ fn one_save_a_place_is_foremost_by_what_stays_then_by_being_ahead_in_most_amount
 
 proptest! {
     #[test]
-    fn a_number_that_counts_no_more_leaves_its_saves_at_the_plain_place(kinds in sure_kinds(), offers in offers(), lefts in proptest::collection::vec(proptest::option::of(0..4u8), 80), budget in 2..40usize) {
+    fn a_number_that_counts_no_more_leaves_its_saves_at_the_plain_place(kinds in kinds(), offers in offers(), lefts in proptest::collection::vec(proptest::option::of(0..4u8), 80), budget in 2..40usize) {
         let mut archive = Archive::new(budget);
         archive.rehoard(hoard(&kinds), Vec::new());
         for (k, ((place, held, length, _), left)) in offers.iter().zip(lefts).enumerate() {
