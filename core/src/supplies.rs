@@ -48,12 +48,13 @@ struct Judged {
 }
 
 impl Evidence {
-    /// Those not asked since the run has made twice the saves.
+    /// Those not answered since the run has made twice the saves.
     pub fn due(&self, bytes: &BTreeSet<usize>, made: u64) -> Vec<usize> {
         bytes.iter().copied().filter(|byte| self.0.get(byte).is_none_or(|judged| made >= 2 * judged.made)).collect()
     }
 
     pub fn add(&mut self, byte: usize, answers: &[Odds], made: u64) {
+        if answers.is_empty() { return } // no moment was found: it goes on being due
         let judged = self.0.entry(byte).or_insert(Judged { odds: [0; QUESTIONS], made });
         judged.made = made;
         judged.odds = std::array::from_fn(|k| (judged.odds[k] + answers.iter().map(|odds| odds[k]).sum::<i64>()).clamp(-MOST, MOST));
@@ -204,6 +205,17 @@ fn reach(player: &mut Player, rules: &Rules, mut state: Vec<u8>, presses: &[u8])
 mod tests {
     use super::*;
     use crate::console::tests::tiny;
+
+    #[test]
+    fn a_byte_nobody_saw_fall_goes_on_being_due_and_one_that_was_answered_not_before_twice_the_saves() {
+        let mut evidence = Evidence::default();
+        let bytes = BTreeSet::from([7]);
+        evidence.add(7, &[], 30);
+        assert_eq!(evidence.due(&bytes, 31), [7]);
+        evidence.add(7, &[[1; QUESTIONS]], 30);
+        evidence.add(7, &[], 60);
+        assert_eq!([59, 60, 61].map(|made| evidence.due(&bytes, made).len()), [0, 1, 1]);
+    }
 
     #[test]
     fn no_byte_is_asked_about_while_the_stack_holds_it() {
