@@ -19,7 +19,7 @@ fn hoard(kinds: &[usize]) -> Hoard {
 
 fn save(place: i64, held: &[u8], length: u64, parent: Id) -> Save {
     let place = Place::Scroll { room: [place / 2, 0], cell: [place, 0], pushed: None };
-    let visit = Visit { held: held.to_vec(), length };
+    let visit = Visit { held: held.into(), length };
     Save { place, visit, parent, position: [0, 0], look: Some(length as i64 % 3), at: 0, tries: 0, ground: Id(0), before: None, came_in: None, state: Packed::default() }
 }
 
@@ -88,7 +88,7 @@ proptest! {
             prop_assert!(is_covered(&archive, &save(*place, held, 0, Id(0)).place, held));
         }
         let turned: Vec<(Place, Vec<u8>)> = archive.saves().map(|(_, save)| (save.place, save.visit.held.iter().rev().copied().collect())).collect();
-        archive.rehoard(hoard(&others), turned.iter().map(|(_, held)| held.clone()).collect());
+        archive.rehoard(hoard(&others), turned.iter().map(|(_, held)| held[..].into()).collect());
         for (place, held) in &turned {
             prop_assert!(is_covered(&archive, place, held));
         }

@@ -4,7 +4,7 @@
 use std::cmp::{Ordering, Reverse};
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
 use std::hash::{Hash, Hasher};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize, Serializer};
@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize, Serializer};
 use crate::counts::{least, level, Entry};
 use crate::dreams::Win;
 use crate::packed::in_order;
+use crate::shared::Shared;
 
 /// How much a save holds of each of some things, by byte and bits; 0 is said too, and what isn't said nobody knows. Of two holdings neither may be the greater
 /// (is_within); their order is for maps alone. A run has hundreds of thousands: each is a byte a thing, and in a file a map.
@@ -24,16 +25,8 @@ pub struct Holding {
     much: Arc<[u8]>,
 }
 
-/// Nearly all holdings tell of the same things, so each list of them is in memory once. They are few: none is ever dropped.
-fn listed(things: Vec<Win>) -> Arc<[Win]> {
-    static LISTS: Mutex<BTreeSet<Arc<[Win]>>> = Mutex::new(BTreeSet::new());
-    let mut lists = LISTS.lock().expect("nothing fails while it is held");
-    lists.get(&things[..]).cloned().unwrap_or_else(|| {
-        let list = Arc::from(things);
-        lists.insert(Arc::clone(&list));
-        list
-    })
-}
+/// Nearly all holdings tell of the same things.
+static THINGS: Shared<Win> = Shared::new();
 
 impl Holding {
     pub fn new(held: impl IntoIterator<Item = (Win, u8)>) -> Self {
@@ -78,7 +71,7 @@ impl Holding {
 
 impl From<BTreeMap<Win, u8>> for Holding {
     fn from(held: BTreeMap<Win, u8>) -> Self {
-        Holding { things: listed(held.keys().copied().collect()), much: held.into_values().collect() }
+        Holding { things: THINGS.once(held.keys().copied().collect()), much: held.into_values().collect() }
     }
 }
 

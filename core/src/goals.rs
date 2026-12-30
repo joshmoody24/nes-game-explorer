@@ -233,7 +233,7 @@ pub fn won<'a>(entry: &Entry, held: u8, most: u8, things: &'a BTreeSet<Win>) -> 
 /// Of each entry of the hoard.
 fn most_held(world: &World) -> Held {
     let mut most = vec![0; world.archive.hoard.0.len()];
-    world.archive.saves().for_each(|(_, save)| most.iter_mut().zip(&save.visit.held).for_each(|(most, &held)| *most = held.max(*most)));
+    world.archive.saves().for_each(|(_, save)| most.iter_mut().zip(&*save.visit.held).for_each(|(most, &held)| *most = held.max(*most)));
     most
 }
 
@@ -242,7 +242,7 @@ pub fn to_lend(world: &World) -> Vec<Thing> {
     let hoard = &world.archive.hoard;
     let most = most_held(world);
     let mut some = vec![0u8; hoard.0.len()];
-    world.archive.saves().for_each(|(_, save)| some.iter_mut().zip(&save.visit.held).for_each(|(some, &held)| *some |= held));
+    world.archive.saves().for_each(|(_, save)| some.iter_mut().zip(&*save.visit.held).for_each(|(some, &held)| *some |= held));
     let items = hoard.items().filter(|entry| entry.mask.count_ones() == 1).map(|entry| (entry.byte, entry.mask));
     let bits = items.chain(left_behind(world)).filter(|&(byte, bits)| value(hoard, &some, byte) & bits != 0).map(|(byte, bits)| Thing { byte, bits, least: bits });
     let amounts = hoard.of(Kind::Proven).filter(|&k| most[k] > 1).map(|k| Thing { byte: hoard.0[k].byte, bits: 255, least: most[k] });
@@ -487,7 +487,7 @@ mod tests {
         [1, 2, 3].into_iter().for_each(|to| world.roads.came(0, &nothing(), To::Room(to)));
         for (id, memory) in (1..).zip(saves) {
             let place = Place::Scroll { room: START, cell: [id as i64, 0], pushed: None };
-            let visit = Visit { held: world.archive.hoard.held(memory), length: 1 };
+            let visit = Visit { held: world.archive.hoard.held(memory).into(), length: 1 };
             world.archive.offer(Id(id), Save { place, visit, parent: Id(0), position: [0, 0], look: Some(0), at: 0, tries: 0, ground: Id(id), before: None, came_in: None, state: Packed::default() });
         }
         world
@@ -516,7 +516,7 @@ mod tests {
     /// saves: where each stands, and what it holds of what is told.
     fn tell_of_fights(world: &mut World, saves: Vec<(Point, Held)>) -> Vec<Entry> {
         let told = to_tell(world, &world.archive.hoard);
-        let held = world.archive.saves().zip(&saves).map(|((_, save), (_, more))| [&save.visit.held[..], more].concat()).collect();
+        let held = world.archive.saves().zip(&saves).map(|((_, save), (_, more))| [&save.visit.held[..], more].concat().into()).collect();
         world.archive.rehoard(Hoard([&world.archive.hoard.0[..], &told].concat()), held);
         for ((id, save), (room, _)) in world.archive.all_mut().zip(saves) {
             save.place = Place::Scroll { room, cell: [id.0 as i64, 0], pushed: None };
@@ -563,7 +563,7 @@ mod tests {
             let mut world = world_with_a_fight(&[([0; 3], START, 0, 0), ([0; 3], STATUES, 0, 0), ([0; 3], STATUES, 0, 8)]);
             let longer = Entry { byte: 5, mask: 255, kind: Kind::Up };
             world.pushed.insert(2 + usize::from(!longer_first), Pushed { number: Move { byte: 5, rises: true }, at: Some(90), ..world.pushed[2].clone() });
-            let held = world.archive.saves().map(|(_, save)| [&save.visit.held[..], &[0]].concat()).collect();
+            let held = world.archive.saves().map(|(_, save)| [&save.visit.held[..], &[0]].concat().into()).collect();
             let stood: Vec<Place> = world.archive.all_mut().map(|(id, save)| std::mem::replace(&mut save.place, Place::Scroll { room: START, cell: [id.0 as i64, 0], pushed: None })).collect();
             world.archive.rehoard(Hoard([&world.archive.hoard.0[..], &[longer]].concat()), held);
             for ((_, save), place) in world.archive.all_mut().zip(stood) {
@@ -647,7 +647,7 @@ mod tests {
         fn relist(&self, world: &mut World, own: Vec<Entry>) {
             let told = to_tell(world, &Hoard(own.clone()));
             let list = Hoard([own, told].concat());
-            let held = self.saves.iter().map(|(memory, _)| list.held(memory)).collect();
+            let held = self.saves.iter().map(|(memory, _)| list.held(memory).into()).collect();
             world.archive.rehoard(list, held);
         }
 
@@ -797,7 +797,7 @@ mod tests {
         let small = Small { second: 2, unfought: None, saves: vec![([0, 0, 4, 0, 4, 0], 1), ([0, 0, 0, 8, 0, 0], 2)], tries: vec![(0, vec![], [0, 0], 0, true)], took: 0, is_proven: false };
         let mut world = small.world();
         assert_eq!(winners(&world), ["3&4: 1 wins, 0 hold it", "3&8: 0 wins, 1 hold it"]);
-        world.archive.rehoard(Hoard::default(), vec![Vec::new(); 2]);
+        world.archive.rehoard(Hoard::default(), vec![[].into(), [].into()]);
         assert_eq!(winners(&world), ["3&4: 1 wins, not listed", "3&8: 0 wins, not listed"]);
     }
 
@@ -842,7 +842,7 @@ mod tests {
         let mut world = world(&[[0, 0, 3], [0, 0, 9]]);
         dream(&mut world, &[Thing { byte: 2, bits: 255, least: 40 }], 3);
         let lines = [Kind::Up, Kind::Down].map(|kind| Entry { byte: 2, mask: 255, kind });
-        let held = world.archive.saves().map(|(_, save)| [&save.visit.held[..], &[153, !save.visit.held[3]]].concat()).collect();
+        let held = world.archive.saves().map(|(_, save)| [&save.visit.held[..], &[153, !save.visit.held[3]]].concat().into()).collect();
         world.archive.rehoard(Hoard([&world.archive.hoard.0[..], &lines].concat()), held);
         assert_eq!(going(&world)[0].asks.most[&2], 9);
     }
@@ -1242,7 +1242,7 @@ mod tests {
     fn a_bit_that_counts_as_part_of_an_amount_by_now_goes_on_telling_who_won_it() {
         let mut world = world(&[[1, 0, 0]]);
         dream(&mut world, &[HIS, HERS], 3);
-        world.archive.rehoard(Hoard([(0, 1, Kind::Item), (1, 255, Kind::Proven)].map(|(byte, mask, kind)| Entry { byte, mask, kind }).to_vec()), vec![vec![1, 0]]);
+        world.archive.rehoard(Hoard([(0, 1, Kind::Item), (1, 255, Kind::Proven)].map(|(byte, mask, kind)| Entry { byte, mask, kind }).to_vec()), vec![[1, 0].into()]);
         world.pushed.clear();
         world.tried(Tried { held: vec![0, 0], began: vec![0, 0], came: vec![HER_ROOM], most: vec![0, 6], ..Tried::default() });
         assert_eq!([(0, 1), (1, 2)].map(|(byte, bits)| world.roads.won_from(To::Won(byte, bits)).collect::<Vec<_>>()), [vec![], vec![3]]);
