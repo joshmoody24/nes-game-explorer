@@ -80,9 +80,6 @@ pub fn write(out: &mut impl Write, first: &[u8], world: &World, console: &Consol
     writeln!(out, "places: {}", world.archive.places())?;
     writeln!(out, "dreams: {}", world.dreams.len())?;
     writeln!(out, "beaten: {}{}", u8::from(world.beaten.is_some()), world.beaten.map_or(String::new(), |id| format!("  (save {})", id.0)))?;
-    for (name, frames) in names.has.iter().filter_map(|(name, &(byte, mask))| Some((name, world.firsts.of(byte, mask)?))) {
-        writeln!(out, "{name} at frame: {frames}")?;
-    }
     for (name, has) in names.has.keys().zip(&has) {
         for (who, has) in WHO.iter().zip(has) {
             writeln!(out, "saves with {name}{who}: {}{}", has.with, has.save())?;

@@ -21,7 +21,7 @@ use crate::world::World;
 /// Fields are written by name, so a later program goes on with this one's files after it dropped a field, or added one that says what it is where there was
 /// none (serde's default). Only run::Settings refuses a field it doesn't know. Raise this when it dropped one, or when a field anywhere means something else than
 /// before, or holds another type: then a file from before is refused.
-pub const FORMAT: u32 = 34;
+pub const FORMAT: u32 = 36;
 
 const LEVEL: i32 = 9; // of zstd
 
@@ -207,7 +207,7 @@ mod tests {
 
     /// A run in which every kind of thing happened that a file tells of.
     fn stored() -> (Began, World) {
-        let settings = crate::game::settings(crate::player::Player::default(), true, 100).to_string();
+        let settings = crate::game::settings(crate::player::Player::default(), 100).to_string();
         let began = Began { rom: "rom".into(), settings, from: Some("from".into()), first: vec![1; 9] };
         let mut packer = Packer::new(&began.first).unwrap();
         let mut world = World::new(vec![0; 4], &[3], 100);
@@ -245,7 +245,7 @@ mod tests {
         assert!(world.archive.len() == 3 && !world.archive.hoard.0.is_empty() && !world.pushed.is_empty());
         let mut sum = rustc_hash::FxHasher::default();
         std::hash::Hasher::write(&mut sum, &rmp_serde::to_vec_named(&(began, world)).unwrap());
-        assert_eq!(std::hash::Hasher::finish(&sum) as u32, 4019998472, "what a file holds changed: see what FORMAT says, and then put this number here");
+        assert_eq!(std::hash::Hasher::finish(&sum) as u32, 997929535, "what a file holds changed: see what FORMAT says, and then put this number here");
     }
 
     #[test]

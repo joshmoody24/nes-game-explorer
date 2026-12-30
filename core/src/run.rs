@@ -43,8 +43,6 @@ pub struct Settings {
     pub rules: Rules,
     /// Live saves at most, until it is given more (Limits::saves)
     pub budget: usize,
-    /// Lend wins, and go where they do something new (goals.rs)
-    pub goals: bool,
 }
 
 impl Settings {
@@ -335,7 +333,7 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
     if let Some(saves) = limits.saves {
         stored.world.archive.give_room(saves)?;
     }
-    let Settings { rules, goals, .. } = Settings::of(&stored.began)?;
+    let Settings { rules, .. } = Settings::of(&stored.began)?;
     ensure!(stored.began.rom == digest(&game.rom)?, "{} is a run of another ROM", path.display());
     let rules = Arc::new(rules);
     let pool = Pool::new(game, limits.threads, &stored.began.first)?;
@@ -361,7 +359,7 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
             break;
         }
         learn(&pool, &rules, &run, &mut dice)?;
-        dream(&pool, &rules, goals, &run, &mut dice)?;
+        dream(&pool, &rules, &run, &mut dice)?;
         let frames = run.read().expect("a thread died").world.frames;
         if frames - written >= limits.chunk {
             write(&mut file, &run)?;
@@ -479,7 +477,7 @@ fn askings(world: &World, mut saves: BTreeMap<Point, Vec<Id>>, dice: &mut Dice) 
 }
 
 /// Asks them.
-fn dream(pool: &Pool, rules: &Arc<Rules>, goals: bool, run: &Arc<RwLock<Run>>, dice: &mut Dice) -> Result<()> {
+fn dream(pool: &Pool, rules: &Arc<Rules>, run: &Arc<RwLock<Run>>, dice: &mut Dice) -> Result<()> {
     let (tasks, lasting, things, stood_in) = {
         let world = &run.read().expect("a thread died").world;
         let saves = by_room(world);
@@ -490,16 +488,13 @@ fn dream(pool: &Pool, rules: &Arc<Rules>, goals: bool, run: &Arc<RwLock<Run>>, d
         return Ok(());
     }
     let (rules, shared) = (rules.clone(), run.clone());
-    let mut dreams = pool.map(tasks, move |player, Asked { room, origins, names, seed }| {
+    let dreams = pool.map(tasks, move |player, Asked { room, origins, names, seed }| {
         let unpacked = origins.iter().map(|Origin { state, position, way_in }| Ok(Origin { state: player.packer.unpack(state)?, position: *position, way_in: way_in.clone() }));
         let asked = Asked { room: *room, origins: unpacked.collect::<Result<_>>()?, names: names.clone(), seed: *seed };
         let world = &shared.read().expect("a thread died").world;
         let learned = dreams::Learned { known: &world.known, lasting: &lasting, things: &things, rooms: &stood_in };
         Ok(dreams::ask(&mut player.console, &rules, learned, &asked))
     })?;
-    if !goals {
-        dreams.iter_mut().for_each(|dream| dream.ends.clear()); // or she would go there
-    }
     let mut run = run.write().expect("a thread died");
     run.world.dreamt(dreams.clone());
     run.diary.note(Entry::Dreamt(dreams))

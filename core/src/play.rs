@@ -288,7 +288,7 @@ mod tests {
 
     #[test]
     fn even_odds_press_all_that_is_neither_tapped_nor_start() {
-        let settings = crate::game::settings(crate::player::Player::default(), true, 1).to_string();
+        let settings = crate::game::settings(crate::player::Player::default(), 1).to_string();
         let rules = serde_json::from_str::<crate::run::Settings>(&settings).unwrap().rules;
         let mut pressed: Vec<u16> = rules.even_odds(&mut Dice::new(&[1]), 20_000).into_iter().map(|press| rules.presses[usize::from(press)]).collect();
         pressed.sort_unstable();

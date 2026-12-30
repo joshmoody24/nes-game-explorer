@@ -10,6 +10,9 @@ move to the bottom with the date.
 
 Each moved code without changing how a run plays or what it keeps. Josh needn't approve them beforehand; they stay here until he has seen them.
 
+- **Dec 29: goals are no switch any more, and `show` doesn't say when a thing was first held.** Both from your list A ("changes nothing in play").
+  - *No longer possible:* a run without goals, `play --goals`, and "bombs at frame ..." in `show`. The diary still tells when each try and save was made.
+  - *Files:* those from before need our converter (cleanup-a/s/convert.py, in the work folder); a run begun without goals goes on only with the program that began it.
 - **Dec 26: the known pictures that placed her are gone, and a room is one screen.** All 230 first mistakes of R2's map were theirs. FINDINGS "The map went wrong by the known pictures alone".
   - *Lost with them:* after a game over nobody says where she is until the try ends, so nothing is kept from there. It cost no saves in Metroid.
   - *New:* such a try's last memory goes to the count of what rises and falls, and nowhere else. Without it junk was named as items.

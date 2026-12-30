@@ -10,7 +10,7 @@ use explorer_core::dice::Dice;
 use explorer_core::{file, game};
 use explorer_core::lines::Id;
 use explorer_core::packed::Packer;
-use explorer_core::run::{self, Limits, Replayed, Settings};
+use explorer_core::run::{self, Limits, Replayed};
 use explorer_core::show::{self, Names};
 use explorer_core::{clip, player, pool, starts, translate, verdict};
 use serde_json::json;
@@ -32,8 +32,9 @@ enum Does {
     Play {
         #[command(flatten)]
         stored: Stored,
-        #[command(flatten)]
-        beginning: Beginning,
+        /// Begin from these saves (starts.rs), not from power-on; a run that is there already goes on only if it was begun from the same
+        #[arg(long)]
+        from: Option<PathBuf>,
         /// Stop at so many frames of the run in all
         #[arg(long, default_value_t = u64::MAX)]
         frames: u64,
@@ -141,33 +142,6 @@ impl Known {
     }
 }
 
-/// What a run keeps from its beginning on: refused for a run that is there already, unless it was begun with the same.
-#[derive(Args)]
-struct Beginning {
-    /// A new run only: begin from these saves (starts.rs), not from power-on
-    #[arg(long)]
-    from: Option<PathBuf>,
-    /// A new run only: lend things, and go where they do something new (goals.rs)
-    #[arg(long)]
-    goals: bool,
-}
-
-impl Beginning {
-    fn fits(&self, run: &Path) -> Result<()> {
-        let began = file::Stored::read(run)?.began;
-        let has = Settings::of(&began)?;
-        let Beginning { from, goals } = self; // each, so that an option added is asked about too
-        let from = from.as_deref().map(run::digest).transpose()?;
-        for (other, option) in [
-            (from.is_some() && from != began.from, "--from"),
-            (*goals && !has.goals, "--goals"),
-        ] {
-            ensure!(!other, "{} wasn't begun with this {option}, and a run keeps what it was begun with", run.display());
-        }
-        Ok(())
-    }
-}
-
 /// A game and a run of it.
 #[derive(Args)]
 struct Stored {
@@ -179,16 +153,16 @@ struct Stored {
 
 fn main() -> Result<()> {
     match Command::parse().does {
-        Does::Play { stored: Stored { known, run }, beginning, frames, minutes, threads, seed, saves, chunk } => {
-            if run.exists() {
-                beginning.fits(&run)?;
+        Does::Play { stored: Stored { known, run }, from, frames, minutes, threads, seed, saves, chunk } => {
+            if let Some(from) = from.as_deref().filter(|_| run.exists()) {
+                let same = file::Stored::read(&run)?.began.from == Some(run::digest(from)?);
+                ensure!(same, "{} wasn't begun with this --from, and a run keeps what it was begun with", run.display());
             }
-            let Beginning { from, goals } = beginning;
             let moments = known.moments(from.as_deref())?;
             let made = known.made(&moments)?;
             if !run.exists() {
                 let player = player::find(&mut made.console()?, &moments, &mut Dice::new(&[0]))?;
-                let begun = run::begin(&run, &game::settings(player, goals, saves.unwrap_or(SAVES)).to_string(), &made, from.as_deref())?;
+                let begun = run::begin(&run, &game::settings(player, saves.unwrap_or(SAVES)).to_string(), &made, from.as_deref())?;
                 if from.is_some() {
                     println!("{begun} saves to begin from; those that another at their place makes unnecessary don't stay, by what their file says is worth holding");
                 }
