@@ -15930,3 +15930,28 @@ A variant of our own little game (`-DHUNGRY=1`): the last boss takes 30 shots, s
 - **CORRECTION (Dec 30, 05:37): its refill rate is unfair, so its losses say little about a rule.** Simulated with the game's own code, not played: from 8 shots a try ends with more shots about 0.01 times in 1,000; Metroid's rate is 0.2-0.9. Random hands empty the pistol while they fight. The refill rules tried in it lost every game (WALK 0 of 10, quick presses 0 of 10, doors and long tries 0 of 14). Its rate will be set by Metroid's own count and then frozen; that change comes after the losses, so it isn't a blind one.
 - `tools/hungry` hasn't been run with real games yet.
 - Rerun: `tools/hungry <commit> <seed>...` plays a commit beside main and says who won, and how full she was before him.
+
+## Fewer ideas: seven clean-ups on file format 36 (Dec 30)
+
+core/src: 190 lines in, 455 out (with what format 36 itself took out: 379 in, 795 out). Marks: metroid-work/fewer-ideas/MARKS.md, written before each game was read. "The same" is two neighbours on the branch with one thread and the same dice; the whole games are 651145d7 beside main ba4f0827, jobs 7923-7938, 8016-8031, 8151-8158.
+
+| what | play | shown by |
+|---|---|---|
+| `surely(n) >= 1` was "three or more": one constant | the same | same file and diary: little game 30M, fresh Metroid 30M, late Metroid with goal turns +5M |
+| supplies are asked with all eight switches, no list of buttons by name (START is new) | the same there | same diary, the same three games; START alone never proved a byte (3,780 answers on 12 young games) |
+| one question "does the game listen?" for everybody (`frozen` and its probe go) | may differ | below |
+| the bits that never changed are the tally's, no second book | the same | same diary, the three games |
+| only proven supplies are on the list of what is worth holding | differs | whole games |
+| `--from`, the file of starts, what was learnt elsewhere: nobody used them | the same | same diary, the three games |
+
+**Who listens?** Six young Metroid games (4M frames) and six little ones (2M), every byte asked six times over by the same moments: the old rule and the new one said the same throughout: energy proven in 36 of 36 and 6 of 36 askings, 9 and 0 bytes proven that nobody calls a supply. Without any such question: 36, 6, 10, 0: that passed its mark too, but it saves one line and called junk a supply a little oftener (37 askings against 34), so the question stays.
+
+| whole games, new beside main | won or rooms | middle of the pairs | mark |
+|---|---|---|---|
+| little game, dice 9401-9412, to the end | 12 of 12 won, main 12 of 12 | 0.78 of main's frames (0.57 to 1.46) | at most 1.1, none lost |
+| Metroid from switching on, 300M frames, dice 9501-9506 | rooms 85 83 76 92 99 88, main 81 98 97 90 76 86 | main/new 0.98 (0.77 to 1.28) | at most 1.05 |
+
+So: no worse than main as far as these games can tell; that the little game is won sooner isn't shown (8 of 12 pairs).
+**A fault its own test caught:** the first form took a proven supply off the list when it rose as often as it fell. None of its games was read.
+**Not taken:** "whatever was once proven stays listed" would be simpler still, but did bring junk back on Dec 27 (the commit "A proven supply stays only while it is spent in small steps").
+**Weak:** a supply that loses its proof now loses its line on the list, and tries made meanwhile don't tell how much of it they held. The test `goals::who_is_further_on_is_never_dearer` fails once in some thousands of random cases, before these changes too (3cac075d, at its 4,238th): the prices' own fault, still open.
