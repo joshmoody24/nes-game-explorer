@@ -2,7 +2,7 @@
 
 Dated results, newest last. Each says what was measured and how to rerun it.
 
-**Lately:** late games play 1.6x as fast: a run has what its interpreter still plays translated beside it ("Late games play 1.6x as fast"). Before that: 542 lines of program went out and not a move of play changed ("Out without a move changed"). Before that: a truer price of what is still missing went out again: it played worse at the newest wall ("The mend for forgetting goes out again"). Before that: nobody sleeps any more: one rule says who is kept, and one save a place plays; 151 lines of program fewer. Before that: what is proven to be worth holding stays on the list, however much of it is lost at once; what is worth holding is learnt from every try, not only from kept saves. Before that: each hit on something that has to be worn down is a step of its own on the way to a goal; 329 lines of program more. On Dec 26 main's program grew by 2,609 lines, as goals came in ("Out for good").
+**Lately:** who first wins or fetches something goes on toward a goal at once, not only when who goes is next found anew ("Who is the first to have something"). Before that: late games play 1.6x as fast: a run has what its interpreter still plays translated beside it ("Late games play 1.6x as fast"). Before that: 542 lines of program went out and not a move of play changed ("Out without a move changed"). Before that: a truer price of what is still missing went out again: it played worse at the newest wall ("The mend for forgetting goes out again"). Before that: nobody sleeps any more: one rule says who is kept, and one save a place plays; 151 lines of program fewer. Before that: what is proven to be worth holding stays on the list, however much of it is lost at once; what is worth holding is learnt from every try, not only from kept saves. Before that: each hit on something that has to be worn down is a step of its own on the way to a goal; 329 lines of program more. On Dec 26 main's program grew by 2,609 lines, as goals came in ("Out for good").
 
 ## 2026-11-24: emulator throughput (unit: Ryzen 9 9900X, 12 cores / 24 threads)
 
@@ -15826,7 +15826,7 @@ Whole report: ~/metroid-work/audits/dec30-0050.md. By reading; nothing played.
 - A test now holds each find against its own state; it fails when the reading goes stale.
 
 ## Thinking anew four times as often doesn't help at the last hall (Dec 30, 01:05; tag: marks first; branch short-rounds 09c3421c, not landed; ~/metroid-work/stay-with-winner)
-What counts, dreams and prices are renewed once in 250 frames a place ever stood in: every ~19M frames at start A (63,000 places), every ~60M in a late game (201,000). With 60 for 250, start A, eight dice, 100M frames each: a living saver with 50+ energy broke barrier 2 / 3 / 4 in 3 / 1 / 0 games against 6 / 3 / 1 (**Dec 30, 06:50: too high a bar.** Main's 6 / 3 / 1 came mostly from rented machines; the same commit at home: 5 / 1 / 1 of 16.); 39% of the turns went toward goals against 46%; 1.6% more processor time a frame (one pair). Missed its mark; the cause wasn't found, and 6 against 3 can be luck. Not played from a late game, where a round is longest.
+What counts, dreams and prices are renewed once in 250 frames a place ever stood in: every ~19M frames at start A (63,000 places), every ~60M in a late game (201,000). With 60 for 250, start A, eight dice, 100M frames each: a living saver with 50+ energy broke barrier 2 / 3 / 4 in 3 / 1 / 0 games against 6 / 3 / 1 (**too high a bar, so NOT shown to harm either:** "Who is the first to have something"); 39% of the turns went toward goals against 46%; 1.6% more processor time a frame (one pair). Missed its mark; the cause wasn't found, and 6 against 3 can be luck. Not played from a late game, where a round is longest.
 **Stay with a winner** (as many turns for whoever won something rare as the win had cost) is out on paper: in a stored game junk wins held the seat all the time, one of them for longer than the whole game.
 
 ## With full tanks the program as it is kills Mother Brain in 4 of 4 games: what's missing is supplies (Dec 30, 01:33; tag: marks first; side test, savers changed by hand in a copy, all copies deleted; ~/metroid-work/full-tanks)
@@ -15845,13 +15845,13 @@ Start A: 619 strong savers before the last five barriers. Main 2aea523d, unchang
 - **Energy runs out first.** With 160 missiles and 100 energy they stood at the last barrier they broke with some 120 missiles and 10 energy.
 - **Five full ones among 619 got 65 to 100% of the hall's turns:** main does play whoever is full. Whether five are enough: can't say (2 of 4).
 - **Why she comes hungry:** refills lie close by (30 energy once in ~2,000 tries in two rooms, for who has 100+), but only the nearly dead are sent for them, and wins don't build on each other: of 108 refilled savers 29 never got a turn, the middle one 30 tries.
-- **Spreading the refill turns doesn't help:** half to two thirds of the goal turns for more of a supply, the fullest first (branch fullest-first, FARM): spread over 24,000-49,000 savers; strong savers through barrier 2 in 0 of 4 games against main's 3 of 4. **Dec 30, 06:50: can't say, rather than doesn't help:** at home main has 5 of 16, and then 0 of 4 comes by luck 1 time in 4.
+- **Spreading the refill turns isn't shown to help:** half to two thirds of the goal turns for more of a supply, the fullest first (branch fullest-first, FARM): spread over 24,000-49,000 savers; strong savers through barrier 2 in 0 of 4 games against main's 3 of 4. **Too high a bar, so NOT shown to harm either:** "Who is the first to have something".
 
 ## Code review (Dec 30, 02:38; main b95c80c8, what changed since Dec 29, 13:20)
 Whole report: ~/metroid-work/audits/review-dec30-0115.md. Seven throwaway tests, one game from start A with counters.
-1. **Who first wins a fight, or first holds one of two needed things, gets no goal turn until who goes is found anew** (every 16-60M frames late in a game): `join` finds nobody whose way she could take over. Reproduced; in play 3,323 of 20,724 living savers who couldn't join had a way at the next finding. Being mended, together with refilled savers, who have the same fault.
-2. **A reached end keeps its goal turns until the round ends.** Reproduced; none seen in one game's 82,792 goal turns. Being mended.
-3. **A byte asked about without one moment found counts as asked** (supplies.rs). Reproduced; being mended.
+1. **Who first wins a fight, or first holds one of two needed things, gets no goal turn until who goes is found anew** (every 16-60M frames late in a game): `join` finds nobody whose way she could take over. Reproduced; in play 3,323 of 20,724 living savers who couldn't join had a way at the next finding. Mended, together with refilled savers, who had the same fault ("Who is the first to have something").
+2. **A reached end keeps its goal turns until the round ends.** Reproduced; none seen in one game's 82,792 goal turns. Kept on purpose ("Who is the first to have something").
+3. **A byte asked about without one moment found counts as asked** (supplies.rs). Reproduced; mended ("Who is the first to have something").
 4. **A first fight winner takes over the losers' tries and old ground,** unlike who first brings an item. Perhaps meant; to be raced.
 No dead code after the 542 lines went out; nothing found that hangs on a map's order, or that a stop and a start change with one thread.
 
@@ -15942,6 +15942,55 @@ Whole report: ~/metroid-work/audits/dec30-0650.md. By reading; nothing played. R
 A try for more goes on from where the last one ended, unless she's simply poorer (less of one supply, more of none). From start A, dice 9201-9204: 250+ energy and 60+ missiles alive, first at 7.9M to 17M frames; best 399 / 160. It fills by going on where main starts anew each time.
 **What it doesn't do:** the hungry game, 0 of 10; and it isn't shown to fight better (by 100M a strong saver was through barrier 2 in 1 of the 4, by 150M in 3 of 4; two of the games had ended at 80M; main has no games of that length beside it).
 
+## Who is the first to have something goes toward goals at once (Dec 30, 08:19; tag: marks first, one missed; branch heard-at-once LANDED; ~/metroid-work/heard-at-once)
+Mends points 1 and 3 of the review of Dec 30, and takes the place of the branch counts-at-once, which helped refilled savers only.
+- **Before:** a save made between two rounds went toward a goal only if somebody already had just what she has, or somebody weaker knew a way. The first to win a fight or to fetch the first of two things got no goal turn until who goes was found anew, 16 to 60M frames late in a game.
+- **Now:** one function places savers, as who goes is found and in between; pricing the first by somebody weaker is gone. Ways for what nobody had yet are found beside the run in 16 to 30 ms each, and nobody waits for them. Placing a newcomer takes 11 µs at start A (before 11), 14 with 2.8M savers (before 12).
+- **A byte nobody saw fall** is asked again together with the next byte that is due, no longer only at twice the saves. With nothing else due it still waits. Asking such bytes every time would cost some 7% of an early game.
+- **A reached end keeps its goal turns until who goes is found anew**, now on purpose and said in the code: who holds more is still on her way (Josh, Dec 29). Dropping it at once was played too: no difference shown (table).
+- **Not shown: that play gets better.** A first winner comes about once a barrier, too seldom for these games to tell.
+- **Cost:** 31 lines of program more (tests not counted).
+
+| 4f3ccc59 beside main ba4f0827 | main | now | mark |
+|---|---|---|---|
+| little game, 12 fresh dice: lost; middle of frames to the end | 0; 26.7M | 0; 26.3M | none lost, at most 1.1x: met |
+| fresh Metroid, 6 pairs of 300M: rooms | 99 87 95 93 89 88 | 95 93 94 101 75 92 | middle of main/now at most 1.05: 0.99, met |
+| processor time a frame, start A, 8 quiet pairs of 10M, middle | 1 | 1.01 (0.998 to 1.041) | at most 1.01, before the start eased to 1.03: met |
+| frames a processor second over 100M from start A, 16 games each on the unit, middle | 178K | 200K | none; not on quiet cores, so only: not seen slower |
+
+- **Breaks on purpose** (tools/breaks): 68 small ones, 2 that no test notices: goals.rs `alike`, `==` for `!=`, and turns.rs `join`, `&&` for `||`. By reading both only cost time and change no result.
+- **Not timed:** a late game as a whole (2.8M savers); there only placing newcomers was.
+
+**6 of 8 at the last hall is too high a bar.** Living savers of 50+ energy through barrier 2 / 3 / 4, games, start A, 100M frames, the same script and reader:
+
+| program | dice 9201-9208 | dice 9201-9216, all on the unit |
+|---|---|---|
+| main 2aea523d, night of Dec 29 (6 of the 8 on rented machines) | 6 / 3 / 1 | |
+| the same 2aea523d, played again on the unit | 3 / 1 / 1 | 5 / 1 / 1 |
+| main ba4f0827 | 2 / 0 / 0 | 5 / 0 / 0 |
+| heard-at-once, a reached end dropped at once (8fb6cf37) | 0 / 0 / 0 | 6 / 1 / 0 |
+| heard-at-once as landed (4f3ccc59) | 4 / 0 / 0 | 7 / 0 / 0 |
+
+- The mark was "at least 5 / 2 / 0 of the first eight": **MISSED** by 8fb6cf37. The mark it landed by (behind today's main by no more than 2 of 16 at each) was written after that, before the games it judges.
+- So main did not get worse that night, as far as 16 games can show; a smaller drop at barriers 3 and 4 is not ruled out. Rounds, dreams, goal turns, the strong savers' share of turns in the hall and the age of the answer in use (0.3 to 1.2M frames) are alike in all three.
+- **Why the first eight did better is open.** With four more old games it had 9 of 12, 9 of the 12 on rented machines; luck alone parts 9 of 12 and 5 of 16 that far about 1 time in 20. Rented machines may play it differently (not tried); but main 195d83d2 also had 6 of 8 on other dice (8311-8318, machine not known), which speaks against a lucky high.
+- **Eight games can't judge here:** 6 of 8 against 2 of 8 comes by luck about 1 time in 8.
+
+**Verdicts of Dec 29-30 that leaned on those games: not shown to help; the comparison at the last hall was too high a bar and mostly across machines, so NOT shown to harm there either.** None is replayed.
+
+| rule | barrier 2 / 3 / 4 | main then | what else speaks against it |
+|---|---|---|---|
+| short rounds | 3 / 1 / 0 of 8 | 6 / 3 / 1 of 8 | 1.6% more processor time (one pair) |
+| DOUBLINGS | 2 / 0 / 0 of 4 | 3 / 2 / 1 of 4 | little game 1.09x the frames |
+| QUARTER | 0 / 0 / 0 of 3 | 3 / 2 / 1 of 4 | little game 1.20x |
+| FARM, the fullest first | 0 of 4 at barrier 2 | 3 of 4 | nothing known |
+| GOLDEN | 2 / 0 / 0 of 4 | 3 / 2 / 1 of 4 | missed its own mark 0 |
+| FULL | 2 / 1 / 0 of 4 | 3 / 2 / 1 of 4 | nothing known |
+| a try that goes well goes on | 4 / 1 / 0 of 8 | 5 / 3 / 1 of 7 | fresh Metroid 1.07, behind in 5 of 6 pairs |
+| all the way | 6 of 8 at barrier 2, 0 of 8 at 4 | 3 and 1 of 4 | nothing known |
+
+- Rerun: s/game.sh in the work folder, by s/job.sh; readers s/marks.rs, s/turns.rs, s/age.sh.
+
 ## Fewer ideas: seven clean-ups on file format 36 (Dec 30)
 
 core/src: 190 lines in, 455 out (with what format 36 itself took out: 379 in, 795 out). Marks: metroid-work/fewer-ideas/MARKS.md, written before each game was read. "The same" is two neighbours on the branch with one thread and the same dice; the whole games are 651145d7 beside main ba4f0827, jobs 7923-7938, 8016-8031, 8151-8158.
@@ -15965,4 +16014,4 @@ core/src: 190 lines in, 455 out (with what format 36 itself took out: 379 in, 79
 So: no worse than main as far as these games can tell; that the little game is won sooner isn't shown (7 of 12 pairs).
 **A fault its own test caught:** the first form took a proven supply off the list when it rose as often as it fell. None of its games was read.
 **Not taken:** "whatever was once proven stays listed" would be simpler still, but did bring junk back on Dec 27 (the commit "A proven supply stays only while it is spent in small steps").
-**Weak:** a supply that loses its proof now loses its line on the list, and tries made meanwhile don't tell how much of it they held. The test `goals::who_is_further_on_is_never_dearer` fails once in some thousands of random cases, before these changes too (3cac075d, at its 4,238th): the prices' own fault, still open.
+**Weak:** a supply that loses its proof now loses its line on the list, and tries made meanwhile don't tell how much of it they held. The test `goals::who_is_further_on_is_never_dearer` fails about once in 100,000 random worlds (9 in a million), before these changes too: the prices' own fault, still open. Somebody further on is priced a little dearer (by 0.4 to 3.6%), for `roads.rs` `Laid::prices` counts only the tries of those who compare with her, and that is a different crowd for each of the two.

@@ -435,6 +435,7 @@ fn ones(bits: &[u64]) -> impl Iterator<Item = usize> + '_ {
 }
 
 /// Of each holding, by its number, a bit for each amount of each thing that anybody holds: whether it is as much. They are compared with each other millions of times.
+#[derive(Default)]
 struct Rows {
     bits: Bits,
     rows: Vec<Vec<u64>>,
@@ -496,6 +497,7 @@ struct Her {
 }
 
 /// Ways over the same roads, each found once.
+#[derive(Default)]
 pub struct Ways {
     things: BTreeSet<Win>,
     roads: Roads,

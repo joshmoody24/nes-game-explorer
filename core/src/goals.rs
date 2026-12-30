@@ -3,7 +3,7 @@
 #![forbid(unsafe_code)]
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
@@ -75,11 +75,6 @@ impl Means {
         let steps = |thing: &Thing| asks.fights_for((thing.byte, thing.bits)).map(|fight| (fight, fight.to_go(room, hoard, held)));
         let before_her: Vec<_> = lacks.iter().filter_map(|thing| steps(thing).min_by_key(|(fight, steps)| (fight.room != room, *steps))).collect();
         Means { short: gives_out(&before_her, hoard, held, &asks.most), holding: holding(&asks.things, hoard, held), lacks }
-    }
-
-    /// Without an item it is worth a try from next door, but for one that is fought for: whoever tries that, fights.
-    pub fn goes_on(&self, asks: &Asks, is_next_door: bool) -> bool {
-        self.lacks.is_empty() || is_next_door && !self.lacks.iter().any(|thing| asks.is_fought_for(thing))
     }
 }
 
@@ -286,22 +281,45 @@ fn doors(world: &World, end: Point, dreamt: &Dreamt) -> LastSteps {
     }).collect()
 }
 
-/// The ways to an end for who has the same.
-struct Search<'a> {
-    world: &'a World,
+/// The ways to an end for who has the same, by what a round knew. It is kept as long as its answers are: somebody may come who has what nobody had.
+#[derive(Default)]
+pub struct Search {
+    pub asks: Asks,
+    /// All that tells who goes alike: what tells passages apart and what the fights use up
+    asked: BTreeSet<Win>,
+    /// The rooms that dreams came to it from
     doors: LastSteps,
-    asks: &'a Asks,
     /// As much of each amount as some dream took, by levels
-    amounts: &'a [Thing],
+    amounts: Vec<Thing>,
+    /// Where each thing that is to be won was won
+    won_in: BTreeMap<Win, BTreeSet<u32>>,
+    /// Ends that take the same amounts share them
+    ways: Arc<Mutex<Ways>>,
 }
 
 /// The ways on for who still has to fight for these and holds this: whatever the order in which she wins them
 type Known = FxHashMap<(Vec<Thing>, Holding), Arc<Far>>;
 
-impl Search<'_> {
+impl Search {
     /// What is still to come for everybody once somebody stands next door, as dreams priced it: tries in play that failed there say nothing in it
-    fn common(&self) -> u64 {
+    pub fn common(&self) -> u64 {
         self.doors.iter().filter_map(|door| door.in_dreams).min().unwrap_or(0)
+    }
+
+    pub fn price(&self, far: &Far, world: &World, save: &Save) -> Option<u64> {
+        self.asks.price(far, world.room_of(&save.place)?, &world.archive.hoard, &save.visit.held)
+    }
+
+    /// Without an item it is worth a try from next door, but for one that is fought for: whoever tries that, fights.
+    pub fn goes_on(&self, world: &World, means: &Means, save: &Save) -> bool {
+        let is_next_door = || world.room_of(&save.place).is_some_and(|room| self.doors.iter().any(|door| door.room == room));
+        means.lacks.is_empty() || is_next_door() && !means.lacks.iter().any(|thing| self.asks.is_fought_for(thing))
+    }
+
+    /// On to the end, and to win something first
+    pub fn ways(&self, means: &Means) -> [Arc<Far>; 2] {
+        let first = self.first(means);
+        [self.ways.lock().expect("a thread died").find(&self.doors, &means.holding), first]
     }
 
     /// How much of it would do, and as how much of it that is priced. Of an amount that nobody has as the most that anybody does: that nobody failed with more says nothing
@@ -334,7 +352,7 @@ impl Search<'_> {
             } else if self.asks.is_fought_for(thing) {
                 self.asks.fights_for(win).map(|fight| LastStep { wins: Some(win), upto: fight.whole, ..LastStep::to(fight.room, Some(To::Step(fight.number))) }).collect()
             } else {
-                where_won(self.world, thing).into_iter().map(|room| LastStep { upto, ..LastStep::to(room, Some(To::Won(win.0, win.1))) }).collect()
+                self.won_in.get(&win).into_iter().flatten().map(|&room| LastStep { upto, ..LastStep::to(room, Some(To::Won(win.0, win.1))) }).collect()
             };
             last.into_iter().filter_map(move |last| {
                 // Who has an item may find a way out of where nobody left with it: how long, nobody knows. An amount is fetched only where a way on is known
@@ -347,10 +365,11 @@ impl Search<'_> {
     /// What she goes to win first: what gives out before she has done; else the items she lacks, for all who lack one have to go on once it is won, and an amount is
     /// used up on the way to the rest; else any amount of which a dream took more than she holds. Whatever else that dream took: if the amount alone doesn't help,
     /// who holds as much and fails makes it dear. From where nobody knows a way to what gives out she fights on as she is.
-    fn first(&self, ways: &mut Ways, Means { lacks, holding, short }: &Means) -> Arc<Far> {
+    fn first(&self, Means { lacks, holding, short }: &Means) -> Arc<Far> {
+        let ways = &mut *self.ways.lock().expect("a thread died");
         let items: Vec<Thing> = lacks.iter().copied().collect();
         let fights: Vec<Thing> = items.iter().filter(|thing| self.asks.is_fought_for(thing)).copied().collect();
-        let wanted = if items.is_empty() { self.amounts } else { &items };
+        let wanted = if items.is_empty() { &self.amounts } else { &items };
         let mut known = Known::default();
         let [far, to_more] = [wanted, short.as_slice()].map(|things| {
             let first = self.winning(ways, &mut known, things, &fights, holding);
@@ -358,57 +377,30 @@ impl Search<'_> {
         });
         if to_more.is_empty() { far } else { Arc::new(far.iter().chain(to_more.iter()).map(|(&room, step)| (room, *step)).collect()) }
     }
+
+    pub fn alike<'a>(&self, world: &World, savers: impl Iterator<Item = (Id, &'a Save)>) -> BTreeMap<Means, Alike<'a>> {
+        let (asks, asked) = (&self.asks, &self.asked);
+        let mut by_held = FxHashMap::<_, (u32, Vec<_>)>::default(); // saves are many, what they hold is mostly the same
+        for (id, save) in savers {
+            if let Some(room) = world.room_of(&save.place) {
+                let fights_there = asks.fights.iter().any(|fight| fight.room == room);
+                by_held.entry((&save.visit.held, fights_there.then_some(room))).or_insert_with(|| (room, Vec::new())).1.push((id, save));
+            }
+        }
+        let mut all: BTreeMap<Means, Alike> = BTreeMap::new();
+        for ((held, _), (room, saves)) in by_held {
+            let hoard = &world.archive.hoard;
+            let holding = holding(asked, hoard, held);
+            let steps_made = asks.fights.iter().map(|fight| fight.whole.saturating_sub(fight.to_go(room, hoard, held)));
+            let have = asked.iter().map(|&thing| holding.much(thing)).chain(steps_made).collect();
+            all.entry(Means::of(asks, hoard, room, held)).or_default().entry(have).or_default().extend(saves);
+        }
+        all
+    }
 }
 
 /// Those who go alike, by how much each has of all that the way there asks for
-type Alike<'a> = BTreeMap<Vec<u8>, Vec<(Id, &'a Save)>>;
-
-fn alike<'a>(world: &'a World, asks: &Asks) -> BTreeMap<Means, Alike<'a>> {
-    let used_up = asks.fights.iter().flat_map(Fight::uses_up).map(|byte| (byte, 255));
-    let asked: BTreeSet<Win> = asks.things.iter().copied().chain(used_up).collect();
-    let mut by_held = FxHashMap::<_, (u32, Vec<_>)>::default(); // saves are many, what they hold is mostly the same
-    for (id, save) in world.archive.saves() {
-        if let Some(room) = world.room_of(&save.place) {
-            let fights_there = asks.fights.iter().any(|fight| fight.room == room);
-            by_held.entry((&save.visit.held, fights_there.then_some(room))).or_insert_with(|| (room, Vec::new())).1.push((id, save));
-        }
-    }
-    let mut all: BTreeMap<Means, Alike> = BTreeMap::new();
-    for ((held, _), (room, saves)) in by_held {
-        let hoard = &world.archive.hoard;
-        let holding = holding(&asked, hoard, held);
-        let steps_made = asks.fights.iter().map(|fight| fight.whole.saturating_sub(fight.to_go(room, hoard, held)));
-        let have = asked.iter().map(|&thing| holding.much(thing)).chain(steps_made).collect();
-        all.entry(Means::of(asks, hoard, room, held)).or_default().entry(have).or_default().extend(saves);
-    }
-    all
-}
-
-/// Who goes toward an end. Whoever has nothing more than one who has a way and is no further off needn't win anything first.
-fn who_goes(world: &World, end: Point, dreamt: Dreamt, asks: Asks, ways: &mut Ways) -> Toward {
-    let search = Search { world, doors: doors(world, end, &dreamt), asks: &asks, amounts: &dreamt.amounts() };
-    let mut toward = Toward::new(end, asks.clone(), dreamt.from);
-    toward.common = search.common();
-    let mut all: Vec<_> = alike(world, &asks).into_iter().collect();
-    let most = |alike: &Alike| alike.keys().map(|have| have.iter().map(|&much| u32::from(much)).sum::<u32>()).max();
-    all.sort_by_cached_key(|(_, alike)| Reverse(most(alike)));
-    let mut have_a_way: Vec<(Vec<u8>, u64)> = Vec::new(); // what one has, of amounts the level, and how far off she is
-    for (means, alike) in all {
-        let on = if alike.values().flatten().any(|(_, save)| toward.goes_on(&means, save)) { ways.find(&search.doors, &means.holding) } else { Arc::default() };
-        let first = search.first(ways, &means);
-        let nearest = |far: &Far| -> Vec<(Vec<u8>, u64)> {
-            let from_them = |saves: &Vec<(Id, &Save)>| saves.iter().filter_map(|(_, save)| toward.price(far, world, save)).min();
-            alike.iter().filter_map(|(have, saves)| Some((have.clone(), from_them(saves)?))).collect()
-        };
-        let is_behind = |(hers, from_her): &(Vec<u8>, u64)| have_a_way.iter().any(|(its, from_it)| its != hers && from_it <= from_her && its.iter().zip(hers).all(|(its, hers)| its >= hers));
-        let win_first = nearest(&first);
-        let wins_first = win_first.is_empty() || !win_first.iter().all(is_behind);
-        have_a_way.extend(win_first.into_iter().chain(if means.lacks.is_empty() { nearest(&on) } else { Vec::new() }));
-        let stay = toward.add(world, means, [on, if wins_first { first } else { Arc::default() }], alike.values().flatten().copied());
-        toward.lost += if wins_first { stay } else { 0 };
-    }
-    toward
-}
+pub type Alike<'a> = BTreeMap<Vec<u8>, Vec<(Id, &'a Save)>>;
 
 /// What a try toward a goal went for.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -429,12 +421,18 @@ pub fn going(world: &World) -> Vec<Toward> {
     let came_there = ends.filter_map(|(end, dreamt)| Some((*world.rooms.get(&end)?, doors(world, end, &dreamt))));
     let passages: Passages = came_there.flat_map(|(to, doors)| doors.into_iter().filter_map(move |door| Some(((door.room, to), door.in_dreams?)))).collect();
     let most: BTreeMap<usize, u8> = world.archive.hoard.0.iter().zip(most_held(world)).filter(|(entry, _)| entry.is_amount()).map(|(entry, most)| (entry.byte, most)).collect();
-    let mut all_ways: BTreeMap<BTreeSet<Win>, Ways> = BTreeMap::new(); // ends that take the same amounts share them
+    let mut all_ways: BTreeMap<BTreeSet<Win>, Arc<Mutex<Ways>>> = BTreeMap::new();
     sure_ends(world).map(|(end, dreamt)| {
         let items = dreamt.items();
         let asks = Asks { things: tell_apart(world, &dreamt), fights: fights(world, &items), most: most.clone(), items };
-        let ways = all_ways.entry(asks.things.clone()).or_insert_with_key(|things| Ways::new(&world.roads, things.clone(), &passages));
-        who_goes(world, end, dreamt, asks, ways)
+        let ways = all_ways.entry(asks.things.clone()).or_insert_with_key(|things| Arc::new(Mutex::new(Ways::new(&world.roads, things.clone(), &passages))));
+        let amounts = dreamt.amounts();
+        let used_up: Vec<Thing> = asks.fights.iter().flat_map(Fight::uses_up).map(|byte| Thing { byte, bits: 255, least: 1 }).collect();
+        let won_in = asks.items.iter().chain(&amounts).chain(&used_up).map(|thing| ((thing.byte, thing.bits), where_won(world, thing))).collect();
+        let asked = used_up.iter().map(|thing| (thing.byte, thing.bits)).chain(asks.things.iter().copied()).collect();
+        let mut toward = Toward::new(end, Search { doors: doors(world, end, &dreamt), asks, asked, amounts, won_in, ways: ways.clone() });
+        toward.send(world, world.archive.saves());
+        toward
     }).collect()
 }
 
@@ -453,6 +451,7 @@ mod tests {
     use crate::keep::Visit;
     use crate::play::Tried;
     use crate::packed::Packed;
+    use crate::turns::Stand;
 
     const HIS: Thing = Thing { byte: 0, bits: 1, least: 1 };
     const HERS: Thing = Thing { byte: 1, bits: 2, least: 2 };
@@ -688,7 +687,7 @@ mod tests {
             (world.pushed[0].number, world.pushed[0].at) = (Move::down(2), Some(0));
             small.relist(&mut world, small.list());
             let most = small.saves.iter().map(|(memory, _)| memory[2]).max().unwrap();
-            prop_assert!(going(&world).iter().all(|toward| toward.asks.most[&2] <= most && toward.who_goes().all(|(_, means)| means.short.is_none_or(|short| short.least <= most))));
+            prop_assert!(going(&world).iter().all(|toward| toward.search.asks.most[&2] <= most && toward.who_goes().all(|(_, means)| means.short.is_none_or(|short| short.least <= most))));
         }
 
         #[test]
@@ -744,6 +743,26 @@ mod tests {
             for (id, alone) in (1..).zip(prices_alone(&world)) {
                 let has_no_less = |other: u64| small.has(other).iter().zip(small.has(id)).all(|(its, hers)| *its >= hers);
                 prop_assert!(alone.is_none_or(|hers| goes.contains_key(&id) || goes.iter().any(|(&other, &price)| price <= hers && has_no_less(other))), "{} of {:?}, {:?}", id, prices_alone(&world), goes);
+            }
+        }
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig { failure_persistence: None, ..ProptestConfig::with_cases(1000) })]
+        /// But for the most that anybody holds, which the round knows: the first save holds it.
+        #[test]
+        fn whoever_comes_between_rounds_goes_as_if_who_goes_were_found_anew(small in small(), before in 1..4usize) {
+            let mut small = small;
+            small.saves[0].0[2] = small.saves.iter().map(|(memory, _)| memory[2]).max().unwrap();
+            let mut world = small.world();
+            let newcomers: Vec<(Id, Save)> = world.archive.saves().skip(before).map(|(id, save)| (id, save.clone())).collect();
+            world.archive.lose(&newcomers.iter().map(|(id, _)| *id).collect::<Vec<_>>());
+            let mut going_before = going(&world.for_who_goes());
+            for (id, save) in newcomers {
+                world.archive.offer(id, save.clone());
+                going_before.iter_mut().for_each(|toward| join(toward, &world, id));
+                let stands = |going: &[Toward]| going.iter().map(|toward| toward.stand_of(id)).collect::<Vec<_>>();
+                prop_assert_eq!(stands(&going_before), stands(&going(&world.for_who_goes())));
             }
         }
     }
@@ -808,6 +827,61 @@ mod tests {
         assert_eq!(short(&world).into_values().flatten().count(), 2, "that was luck: hardly any without it make one");
     }
 
+    /// Until the ways for her are found, if nobody had what she has
+    fn join(toward: &mut Toward, world: &World, id: Id) {
+        [vec![id], vec![]].iter().for_each(|newcomers| toward.join(world, newcomers, true));
+    }
+
+    /// Where she stands and what she goes for: once she has come to those who go already, and when who goes is found anew.
+    fn at_once_and_anew(world: &mut World, room: Point, memory: &[u8]) -> [Option<(Means, Stand)>; 2] {
+        let mut toward = going(&world.for_who_goes()).remove(0);
+        let one = world.archive.saves().next().unwrap().1.clone();
+        let visit = Visit { held: world.archive.hoard.held(memory).into(), length: 1 };
+        world.archive.offer(Id(99), Save { place: Place::Scroll { room, cell: [99, 0], pushed: None }, visit, ..one });
+        join(&mut toward, world, Id(99));
+        [toward, going(&world.for_who_goes()).remove(0)].map(|toward| toward.stand_of(Id(99)))
+    }
+
+    #[test]
+    fn who_first_wins_a_fight_or_the_first_of_two_things_goes_at_once() {
+        let mut world_of_two = world_of(&[([0; 3], START), ([0; 3], START)]);
+        [(2, To::Won(0, 1)), (2, To::Room(0)), (3, To::Won(1, 2))].into_iter().for_each(|(from, to)| world_of_two.roads.came(from, &nothing(), to));
+        let world_of_a_fight = world_with_a_fight(&[([0; 3], STATUES, 0, 0), ([0; 3], STATUES, 0, 8), ([0; 3], START, 0, 0)]);
+        for (mut world, room, memory) in [(world_of_a_fight, STATUES, vec![0, 0, 0, 4, 9]), (world_of_two, HIS_ROOM, vec![1, 0, 0])] {
+            let [at_once, anew] = at_once_and_anew(&mut world, room, &memory);
+            assert!(at_once.is_some());
+            assert_eq!(at_once, anew);
+        }
+    }
+
+    /// As when somebody came to where a kill leads, and it is no longer told of.
+    #[test]
+    fn what_is_told_of_may_change_while_ways_are_found() {
+        let mut world = world_of(&[([0; 3], START), ([0; 3], START)]);
+        [(2, To::Won(0, 1)), (2, To::Room(0)), (3, To::Won(1, 2))].into_iter().for_each(|(from, to)| world.roads.came(from, &nothing(), to));
+        let mut toward = going(&world.for_who_goes()).remove(0);
+        let one = world.archive.find(Id(1)).unwrap().clone();
+        let visit = Visit { held: world.archive.hoard.held(&[1, 0, 0]).into(), length: 1 };
+        world.archive.offer(Id(3), Save { place: Place::Scroll { room: HIS_ROOM, cell: [3, 0], pushed: None }, visit, ..one });
+        toward.join(&world, &[Id(3)], false);
+        let held = world.archive.saves().map(|(_, save)| save.visit.held[1..].into()).collect();
+        world.archive.rehoard(Hoard(world.archive.hoard.0[1..].to_vec()), held);
+        (0..3).for_each(|_| toward.join(&world, &[], true));
+        assert!(toward.stand_of(Id(3)).is_some());
+    }
+
+    #[test]
+    fn who_was_refilled_or_has_less_left_than_anybody_goes_at_once() {
+        for much in [33, 20, 10, 3, 1] {
+            let mut world = world_with_a_fight(&[([0, 0, 4], STATUES, 0, 0), ([0, 0, 2], STATUES, 0, 0), ([0, 0, 40], HER_ROOM, 0, 0)]);
+            [(1, To::Room(0)), (0, To::Won(2, 255))].into_iter().for_each(|(from, to)| world.roads.came(from, &nothing(), to));
+            (0..9).for_each(|_| fought(&mut world, [0, 0, 0, 9, 0, 0], [0, 0, 0, 7, 0, 1]));
+            let [at_once, anew] = at_once_and_anew(&mut world, STATUES, &[0, 0, much, 0, 2]);
+            assert!(at_once.is_some(), "with {much}");
+            assert_eq!(at_once, anew, "with {much}");
+        }
+    }
+
     #[test]
     fn a_fight_is_told_by_what_it_alone_leaves() {
         let mut world = world_with_a_fight(&[]);
@@ -837,7 +911,7 @@ mod tests {
         let lines = [Kind::Up, Kind::Down].map(|kind| Entry { byte: 2, mask: 255, kind });
         let held = world.archive.saves().map(|(_, save)| [&save.visit.held[..], &[153, !save.visit.held[3]]].concat().into()).collect();
         world.archive.rehoard(Hoard([&world.archive.hoard.0[..], &lines].concat()), held);
-        assert_eq!(going(&world)[0].asks.most[&2], 9);
+        assert_eq!(going(&world)[0].search.asks.most[&2], 9);
     }
 
     /// As when the byte tells of something else for a moment.
@@ -934,7 +1008,7 @@ mod tests {
         let things: Vec<Thing> = (10..22).map(|byte| Thing { byte, bits: 1, least: 1 }).collect();
         world.pushed = things.iter().map(|thing| Pushed { leaves: vec![(thing.byte, 1, 1)], ..world.pushed[2].clone() }).collect();
         let asks = Asks { fights: fights(&world, &things), ..Asks::default() };
-        let search = Search { world: &world, doors: [LastStep::to(1, None)].into(), asks: &asks, amounts: &[] };
+        let search = Search { doors: [LastStep::to(1, None)].into(), asks, ..Search::default() };
         let mut ways = Ways::new(&world.roads, BTreeSet::new(), &Passages::new());
         assert_eq!(search.winning(&mut ways, &mut Known::default(), &things, &things, &nothing()).len(), 12, "12! orders would take days");
     }
@@ -954,7 +1028,7 @@ mod tests {
     fn what_was_found_out_by_one_list_holds_by_the_next() {
         let mut world = world_with_a_fight(&[([1, 2, 40], STATUES, 0, 0)]);
         (0..9).for_each(|_| fought(&mut world, [0, 0, 0, 9, 0, 0], [0, 0, 0, 7, 0, 1]));
-        let asks = going(&world.for_who_goes()).remove(0).asks;
+        let asks = going(&world.for_who_goes()).remove(0).search.asks.clone();
         let far = Far::from_iter([(1, Step { last: LastStep { wins: Some((3, 4)), upto: 9, ..LastStep::to(1, Some(To::Step(asks.fights[0].number))) }, ..5.into() })]);
         let memory = [1, 2, 2, 0, 3];
         let told = |hoard: &Hoard| {
@@ -983,9 +1057,8 @@ mod tests {
 
     #[test]
     fn an_amount_that_nobody_has_looks_no_cheaper_than_the_most_that_anybody_has() {
-        let world = world(&[[0, 0, 4], [0, 0, 1]]);
         let asks = Asks { most: BTreeMap::from([(2, 4)]), ..Asks::default() };
-        let search = Search { world: &world, doors: LastSteps::new(), asks: &asks, amounts: &[] };
+        let search = Search { asks, ..Search::default() };
         assert_eq!([2, 6, 200].map(|least| search.enough(&Thing { byte: 2, bits: 255, least })), [[2, 2], [6, 3], [200, 3]]);
     }
 
@@ -1046,7 +1119,8 @@ mod tests {
         [0, 2].into_iter().for_each(|room| world.roads.came(room, &nothing(), To::Won(2, 255)));
         let amount = Thing { byte: 2, bits: 255, least: 4 };
         let doors = [(0, 7), (1, 5)].map(|(room, price)| LastStep { in_dreams: Some(price), ..LastStep::to(room, None) }).into();
-        let search = Search { world: &world, doors, asks: &Asks { most: BTreeMap::from([(2, 255)]), ..Asks::default() }, amounts: &[] };
+        let won_in = [HIS, HERS, amount].map(|thing| ((thing.byte, thing.bits), where_won(&world, &thing))).into();
+        let search = Search { doors, won_in, asks: Asks { most: BTreeMap::from([(2, 255)]), ..Asks::default() }, ..Search::default() };
         let mut ways = Ways::new(&world.roads, BTreeSet::new(), &Passages::new());
         let mut steps = |lacks: &[Thing]| search.winning(&mut ways, &mut Known::default(), lacks, &[], &nothing()).into_iter().map(|step| (step.room, step.to, step.upto, step.then)).collect::<Vec<_>>();
         let (his, hers) = ([(1, Some(To::Won(0, 1)), 1, 6), (2, Some(To::Won(0, 1)), 1, 5)], (3, Some(To::Won(1, 2)), 1, 5));
@@ -1203,7 +1277,7 @@ mod tests {
         let used_up = |a_step_takes: u8| {
             let mut world = world_with_a_fight(&[([0, 0, 40], STATUES, 0, 0)]);
             (0..9).for_each(|_| fought(&mut world, [0, 0, 0, 9, 0, 0], [0, 0, 0, 9 - a_step_takes, 0, 1]));
-            going(&world)[0].asks.fights[0].uses_up().collect::<Vec<_>>()
+            going(&world)[0].search.asks.fights[0].uses_up().collect::<Vec<_>>()
         };
         assert_eq!([used_up(2), used_up(0)], [vec![2], vec![]]);
     }
@@ -1212,7 +1286,7 @@ mod tests {
     fn she_lacks_an_item_or_not_and_an_amount_divides_teams_by_its_level_alone() {
         let mut world = world(&[]);
         dream(&mut world, &[HERS, Thing { byte: 2, bits: 255, least: 5 }], 3);
-        let asks = going(&world).remove(0).asks;
+        let asks = going(&world).remove(0).search.asks.clone();
         let of = |memory: &[u8]| Means::of(&asks, &world.archive.hoard, 0, &world.archive.hoard.held(memory));
         assert_eq!([of(&[1, 3, 9]), of(&[1, 1, 9])].map(|means| means.lacks), [BTreeSet::new(), BTreeSet::from([HERS])]);
         assert!(of(&[1, 2, 4]) == of(&[1, 2, 5]) && of(&[1, 2, 4]) != of(&[1, 2, 9]), "every dream took five");

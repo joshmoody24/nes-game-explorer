@@ -49,9 +49,11 @@ struct Judged {
 }
 
 impl Evidence {
-    /// Those not asked since the run has made twice the saves.
+    /// Those not asked since the run has made twice the saves; and with them those nobody saw fall when they were asked, for the same tries look for all.
     pub fn due(&self, bytes: &BTreeSet<usize>, made: u64) -> Vec<usize> {
-        bytes.iter().copied().filter(|byte| self.0.get(byte).is_none_or(|judged| made >= 2 * judged.made)).collect()
+        let those = |is_due: &dyn Fn(&Judged) -> bool| -> Vec<usize> { bytes.iter().copied().filter(|byte| self.0.get(byte).is_none_or(is_due)).collect() };
+        let is_old = |judged: &Judged| made >= 2 * judged.made;
+        if those(&is_old).is_empty() { Vec::new() } else { those(&|judged| is_old(judged) || judged.odds == [0; QUESTIONS]) }
     }
 
     pub fn add(&mut self, byte: usize, answers: &[Odds], made: u64) {
@@ -207,6 +209,17 @@ mod tests {
         assert_eq!(evidence.proven(), [1, 3].into());
         (0..4).for_each(|_| evidence.add(3, &answers(0, -SURE), 0));
         assert_eq!(evidence.proven(), [1].into());
+    }
+
+    #[test]
+    fn a_byte_nobody_saw_fall_is_asked_with_the_next_that_is_and_one_that_was_answered_not_before_twice_the_saves() {
+        let mut evidence = Evidence::default();
+        let due = |evidence: &Evidence, made| evidence.due(&BTreeSet::from([7, 8]), made);
+        evidence.add(7, &[], 30);
+        evidence.add(8, &[[1; QUESTIONS]], 20);
+        assert_eq!([39, 40, 60].map(|made| due(&evidence, made)), [vec![], vec![7, 8], vec![7, 8]]);
+        evidence.add(7, &[[1; QUESTIONS]], 40);
+        assert_eq!([40, 80].map(|made| due(&evidence, made)), [vec![8], vec![7, 8]]);
     }
 
     #[test]

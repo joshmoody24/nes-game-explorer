@@ -2,44 +2,55 @@
 //! goes twice as often: first the team, by its nearest, then the room she goes from. But half of a team's turns are its nearest's, or many rooms a little further
 //! away would drown them. That turns were in vain is seen when who goes is found anew (choice.rs), by the prices.
 #![forbid(unsafe_code)]
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::thread::JoinHandle;
 
 use crate::archive::{Archive, Save};
 use crate::choice::{cumulative, rarely_tried};
 use crate::dice::Dice;
 use crate::dreams::Win;
-use crate::goals::{Aim, Asks, Means};
+use crate::goals::{Aim, Alike, Means, Search};
 use crate::lines::Id;
 use crate::place::{Place, Point};
-use crate::roads::{Far, Holding};
+use crate::roads::Far;
 use crate::world::World;
 
 /// Who goes toward an end
 #[derive(Default)]
 pub struct Toward {
     pub end: Point,
-    pub asks: Asks,
-    /// The rooms that dreams came to it from
-    pub doors: BTreeSet<Point>,
+    pub search: Arc<Search>,
     /// What costs all of them the same, whoever it is: what dreams needed from next door. It says nothing of who is nearer
     pub common: u64,
     /// How many more know no way
     pub lost: usize,
     teams: BTreeMap<Means, Team>,
+    /// Those of teams whose ways aren't found yet
+    waiting: BTreeMap<Means, Vec<Id>>,
+    finding: Option<JoinHandle<Vec<(Ways, Means)>>>,
 }
 
 #[derive(Default)]
 struct Team {
     ways: Ways,
+    /// Of who goes on lacking nothing, and of who could win something first: by what they have (Search::alike), how far off the nearest is, or was: she may be gone since
+    nearest: [BTreeMap<Vec<u8>, u64>; 2],
+    wins_first: bool,
     rooms: BTreeMap<Stand, Spots>,
 }
 
+impl Team {
+    fn by(ways: Ways) -> Self {
+        Team { ways, ..Team::default() }
+    }
+}
+
 /// From every room: on to the end, and to win first what they lack, or more of an amount
-type Ways = [Arc<Far>; 2];
+pub type Ways = [Arc<Far>; 2];
 
 /// How many tries it is from there to the end, what they win first, and the room
-type Stand = (u64, Option<Win>, Point);
+pub type Stand = (u64, Option<Win>, Point);
 
 /// Some gone since
 type Spots = BTreeMap<Place, Vec<Id>>;
@@ -61,27 +72,66 @@ fn any_of(spots: &mut Spots, archive: &Archive, dice: &mut Dice) -> Option<Id> {
 }
 
 impl Toward {
-    pub fn new(end: Point, asks: Asks, doors: BTreeSet<Point>) -> Self {
-        Toward { end, asks, doors, ..Toward::default() }
+    pub fn new(end: Point, search: Search) -> Self {
+        Toward { end, common: search.common(), search: search.into(), ..Toward::default() }
     }
 
-    /// Those who have the same to go with. How many of them know no way.
-    pub fn add<'a>(&mut self, world: &World, means: Means, ways: Ways, saves: impl Iterator<Item = (Id, &'a Save)>) -> usize {
-        self.teams.entry(means.clone()).or_default().ways = ways;
-        saves.filter(|(id, save)| !self.goes(world, *id, save, &means)).count()
-    }
-
-    /// A save made since goes at once with those who have the same. If nobody has, as when she begins to use up what she held, she is the first of a new team that
-    /// goes on; whether she would win something first too is known when who goes is found anew.
-    pub fn join(&mut self, world: &World, id: Id) {
-        let Some(save) = world.archive.find(id) else { return };
-        let Some(room) = world.room_of(&save.place) else { return };
-        let means = Means::of(&self.asks, &world.archive.hoard, room, &save.visit.held);
-        if self.goes_on(&means, save) && self.teams.get(&means).is_none_or(|team| team.ways[0].is_empty()) {
-            let on = self.way_of_the_weaker(&means.holding, room);
-            self.teams.entry(means.clone()).or_default().ways[0] = on;
+    /// Each to her team: all savers, as who goes is found. Whoever has nothing more than one who has a way and is no further off needn't win anything first; of a team all
+    /// do, or nobody.
+    pub fn send<'a>(&mut self, world: &World, savers: impl Iterator<Item = (Id, &'a Save)>) {
+        let all = self.search.alike(world, savers);
+        for means in all.keys().filter(|means| !self.teams.contains_key(means)).cloned().collect::<Vec<_>>() {
+            let ways = self.search.ways(&means);
+            self.teams.insert(means, Team::by(ways));
         }
-        self.goes(world, id, save, &means);
+        self.place(world, all);
+    }
+
+    /// As send, for who was made since. Only the ways for who has what nobody had are found meanwhile, for the world stands still for whoever waits here.
+    pub fn join(&mut self, world: &World, newcomers: &[Id], waits: bool) {
+        let mut ids = newcomers.to_vec();
+        if let Some(found) = self.finding.take_if(|finding| waits || finding.is_finished()) {
+            for (ways, means) in found.join().expect("finding ways failed") {
+                ids.extend(self.waiting.remove(&means).expect("they wait"));
+                self.teams.insert(means, Team::by(ways));
+            }
+        }
+        if !ids.is_empty() {
+            // Also who waited may be of yet another team: what the hoard tells of can have changed meanwhile
+            let all = self.search.alike(world, ids.into_iter().filter_map(|id| Some((id, world.archive.find(id)?))));
+            let (known, new): (BTreeMap<_, _>, BTreeMap<_, _>) = all.into_iter().partition(|(means, _)| self.teams.contains_key(means));
+            new.into_iter().for_each(|(means, alike)| self.waiting.entry(means).or_default().extend(alike.into_values().flatten().map(|(id, _)| id)));
+            self.place(world, known);
+        }
+        if self.finding.is_none() && !self.waiting.is_empty() {
+            let (search, new) = (self.search.clone(), self.waiting.keys().cloned().collect::<Vec<_>>());
+            self.finding = Some(std::thread::spawn(move || new.into_iter().map(|means| (search.ways(&means), means)).collect()));
+        }
+    }
+
+    fn place(&mut self, world: &World, all: BTreeMap<Means, Alike>) {
+        for (means, alike) in &all {
+            let Team { ways, nearest, .. } = self.teams.get_mut(means).expect("she has a team");
+            for (nearest, far) in nearest.iter_mut().zip(ways).skip(usize::from(!means.lacks.is_empty())) {
+                let prices = alike.iter().filter_map(|(have, those)| Some((have, those.iter().filter_map(|(_, save)| self.search.price(far, world, save)).min()?)));
+                prices.for_each(|(have, price)| { nearest.entry(have.clone()).and_modify(|least| *least = price.min(*least)).or_insert(price); });
+            }
+        }
+        for (means, alike) in all {
+            let wins_first = self.wins_first(&means);
+            self.teams.get_mut(&means).expect("she has a team").wins_first = wins_first;
+            let stay = alike.into_values().flatten().filter(|(id, save)| !self.goes(world, *id, save, &means)).count();
+            self.lost += if wins_first { stay } else { 0 };
+        }
+    }
+
+    fn wins_first(&self, means: &Means) -> bool {
+        let is_behind = |(hers, from_her): (&Vec<u8>, &u64)| {
+            let mut all = self.teams.values().flat_map(|team| &team.nearest).flatten();
+            all.any(|(its, from_it)| from_it <= from_her && its != hers && its.iter().zip(hers).all(|(its, hers)| its >= hers))
+        };
+        let [_, win_first] = &self.teams[means].nearest;
+        win_first.is_empty() || !win_first.iter().all(is_behind)
     }
 
     /// By the cheaper of her ways. Whether she has one.
@@ -96,22 +146,9 @@ impl Toward {
 
     /// How many tries to go on to the end, and to win something first
     pub fn prices(&self, world: &World, means: &Means, save: &Save) -> [Option<u64>; 2] {
-        let Some(Team { ways: [on, first], .. }) = self.teams.get(means) else { return [None; 2] };
-        [self.price(on, world, save).filter(|_| self.goes_on(means, save)), self.price(first, world, save)]
-    }
-
-    pub fn price(&self, far: &Far, world: &World, save: &Save) -> Option<u64> {
-        self.asks.price(far, world.room_of(&save.place)?, &world.archive.hoard, &save.visit.held)
-    }
-
-    pub fn goes_on(&self, means: &Means, save: &Save) -> bool {
-        means.goes_on(&self.asks, save.place.room().is_some_and(|at| self.doors.contains(&at)))
-    }
-
-    /// The nearest from where she is first seen, of those who go on and hold no more: by the ways of others she may seem near and never come through.
-    fn way_of_the_weaker(&self, holding: &Holding, room: u32) -> Arc<Far> {
-        let weaker = self.teams.iter().filter(|(its, _)| its.holding.is_within(holding)).map(|(_, team)| &team.ways[0]);
-        weaker.filter_map(|far| Some((far.get(&room)?.price(1), far))).min_by_key(|(price, _)| *price).map(|(_, far)| far.clone()).unwrap_or_default()
+        let Some(Team { ways: [on, first], wins_first, .. }) = self.teams.get(means) else { return [None; 2] };
+        let price = |far, goes: bool| goes.then(|| self.search.price(far, world, save)).flatten();
+        [price(on, self.search.goes_on(world, means, save)), price(first, *wins_first)]
     }
 
     /// None: all are gone.
@@ -141,6 +178,9 @@ impl Toward {
 }
 
 #[cfg(test)]
+use crate::{counts::Hoard, goals::Asks};
+
+#[cfg(test)]
 impl Toward {
     fn stands(&self) -> impl Iterator<Item = (&Means, Stand, Id)> + '_ {
         self.teams.iter().flat_map(|(means, team)| team.rooms.iter().flat_map(move |(stand, spots)| spots.values().flatten().map(move |id| (means, *stand, *id))))
@@ -150,8 +190,14 @@ impl Toward {
         self.stands().map(|(means, _, id)| (id, means))
     }
 
-    pub fn ways_of(&self, means: &Means) -> &Ways {
-        &self.teams[means].ways
+    pub fn stand_of(&self, id: Id) -> Option<(Means, Stand)> {
+        self.stands().find(|(.., its)| *its == id).map(|(means, stand, _)| (means.clone(), stand))
+    }
+
+    /// To an end that asks nothing
+    pub fn by(ways: Ways) -> Self {
+        let means = Means::of(&Asks::default(), &Hoard::default(), 0, &[]);
+        Toward { teams: [(means, Team::by(ways))].into(), ..Toward::default() }
     }
 
     pub fn nearest(&self) -> Vec<u64> {
@@ -164,9 +210,12 @@ impl Toward {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use super::*;
-    use crate::counts::{Entry, Hoard, Kind};
+    use crate::counts::{Entry, Kind};
     use crate::keep::Visit;
+    use crate::roads::Holding;
 
     fn save(cell: i64, held: [u8; 2]) -> Save {
         Save { place: Place::Scroll { room: [0, 0], cell: [cell, 0], pushed: None }, visit: Visit { held: held.into(), length: 1 }, parent: Id(0), position: [0, 0], look: Some(0), at: 0, tries: 0, ground: Id(cell as u64), before: None, came_in: None, state: Default::default() }
