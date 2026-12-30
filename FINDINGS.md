@@ -15884,3 +15884,32 @@ Thousand frames a processor second, by turns on quiet cores, main 112a600d again
 - **Why sound stays:** the last form changes bytes in every state that no game can read. Every stored save's sum would change, so the check that each comes out the same would be lost, and films would sound otherwise. 4% isn't worth that.
 - **Two old faults of the emulator mended on the way.** Without a picture the sideways scroll was taken over a line too early if it changed while the first sprite was drawn. And a line whose drawing begins in the last tile of the last grid, with the left 8 dots hidden, showed the wrong line of its tiles. In real saves neither was seen; in made-up starts states part from the old ones about once in two million steps.
 - The files of all timed games were the same byte for byte, before and after; so were two games of 30M frames from one thread.
+
+## How long to hold a button: no one length is right. Quick presses fill her up, held ones break barriers; both new mixes out (Dec 30, 03:38; tag: marks first; branches hold-by-doublings 21f1cbdf, hold-quarter 2d37ccb2, not landed; ~/metroid-work/no-repeats/MARKS-doublings.md)
+DOUBLINGS: each length of holding (1, 2, 4 .. steps, the whole try) in as many tries. QUARTER: a quarter of the tries press anew every step. Today half hold one press to the end, the rest change 1 to 10% of the steps. From start A, 100M frames, goals on, main's games being the stored ones.
+
+| start A, dice 9201-9204 | main | DOUBLINGS | QUARTER (3 games) |
+|---|---|---|---|
+| 10+ energy more, per 1,000 tries of savers of 50+ energy | 0.093 | 0.244 | 0.282 |
+| 10+ missiles more | 0.018 | 0.105 | 0.069 |
+| strong savers through barrier 1 / 2 / 3 / 4, games | 4 / 3 / 2 / 1 | 4 / 2 / 0 / 0 | 3 / 0 / 0 / 0 |
+| little game, six dice, middle of frames against main | 1 | 1.09 | 1.20 |
+
+- **Fuller and yet not further:** both missed the mark at the barriers (not behind main in more than one game), so both stopped there. Main got through barrier 2 in 5 of its 7 stored games. Fresh Metroid and Mario were never played.
+- **Why, by a probe:** from 27,500 turns of 11 of those games, 110,000 tries of 50 steps of each length:
+
+| steps held in the mean | 1 | 2 | 4 | 8 | 16 | 32 | whole try | as main |
+|---|---|---|---|---|---|---|---|---|
+| hit a barrier | 3173 | 2663 | 2262 | 1973 | 1611 | 1648 | 1416 | 1476 |
+| broke one | 29 | 18 | 15 | 37 | 47 | 42 | 65 | 60 |
+| 10+ energy more | 39 | 25 | 21 | 21 | 15 | 18 | 8 | 13 |
+| alive in another room | 27541 | 34145 | 37743 | 37778 | 37482 | 35145 | 30451 | 33263 |
+
+- **The mark for the probe was missed:** held presses were to hit barriers twice as often as quick ones, and hit 0.4 times as often (DOUBLINGS' games). That they break 2.2 times as many was seen, not marked. The diaries say the same.
+- **Learning the length from what was won** (reckoned, not built) would go wrong at a barrier: what is noted there is a hit, and quick presses win those. Refills are too few to learn from: 3 to 37 of energy in a game of 100M, over all rooms.
+- **Quick presses only on turns sent for more** would change next to nothing: 4,797 of a million tries were sent for a supply, and none won 10 of it.
+
+## Ending a try once START led out of a wait: not worth it (Dec 30, 03:50; tag: counted, then reckoned; branch no-repeats-lost 3b01bece, count only)
+- After such a wait nothing more of the try is kept. **Steps played after it:** 1.5% (fresh Metroid, 20M frames), 1.2% (start A), 0 in three little games. None of the 2,715 tries ended at the game's end.
+- **They aren't for nothing:** the few that play again when they end tell which bytes a game over resets. Without them junk was named an item in 7 of 11 seeds, with them in 0 of 10 (Dec 26, "The map went wrong by the known pictures alone").
+- **Ending as soon as the game listens again costs more than it saves:** asking takes 32 frames each time, and there are some 40 steps (160 frames) left. So it stays as it is.
