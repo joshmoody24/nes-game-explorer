@@ -12,7 +12,6 @@ import tempfile
 import threading
 import time
 import uuid
-from datetime import date
 from pathlib import Path
 
 import pytest
@@ -407,7 +406,7 @@ def test_the_copy_at_the_end_counts_in_the_days_writes_and_a_kept_file_is_not_wr
     here = queue.code.folder(1)
     here.mkdir(parents=True)
     (here / "job.json").write_text(json.dumps({"who": "me", "why": "a game"}))
-    memory = Path(queue.code.memory_for(1))
+    memory = Path(queue.code.folders_for(1)[0])
     for name in ("game", "kept before"):
         (memory / name).write_bytes(os.urandom(4_000_000))
     shutil.copy(memory / "kept before", here / "kept")
@@ -703,6 +702,8 @@ def cloud(queue, tmp_path, monkeypatch):
     ssh = tmp_path / "bin/ssh"
     ssh.write_text(f'#!/bin/sh\nshift\n[ "$1" = {queue.home.name}/queue/code/tools/job ] || cd {queue.other}\nexec {other["reach"][0]} "$*"\n')
     ssh.chmod(0o755)
+    with open(queue.other / queue.home.name / "queue/code/write_budget.py", "a") as limits:
+        limits.write("DISK_IS_SPARED, JOB_GB, DAILY_GB = False, 20, {'any': 1000}\n")
     queue.closes = queue.other / queue.home.name / "closes"
     closing = queue.code.CLOSING_SECONDS
     queue.closes.write_text(str(time.time() + closing + 3600))
@@ -712,47 +713,20 @@ def cloud(queue, tmp_path, monkeypatch):
 
 @systemd
 def test_a_rented_machines_job_has_ended_only_once_its_folder_is_here(cloud):
-    job_id = cloud.add("sh", "-c", 'echo kept > "$JOB_OUT/result"', on="cloud")
+    job_id = cloud.add("sh", "-c", 'echo $WRITE_GB; echo kept > "$JOB_OUT/result"; echo too > "$JOB_KEPT/other"', on="cloud", options=["--write-gb", "0.01"])
     job = cloud.until(job_id, "ended")
-    assert job["machine"] == "cloud1" and job["back"] and cloud.out(job_id, "out/result") == "kept\n"
+    assert job["machine"] == "cloud1" and job["back"] and cloud.out(job_id, "out/result") == "kept\n" and cloud.out(job_id, "out/other") == "too\n"
+    assert "\n20\n" in cloud.out(job_id)  # nobody spares its disk
 
 
 @systemd
-def test_a_rented_machines_files_come_here_even_when_their_copy_there_failed(cloud):
-    job_id = cloud.add("sh", "-c", 'echo whole > "$JOB_OUT/result"; rmdir "$JOB_KEPT"; touch "$JOB_KEPT"', on="cloud")
-    cloud.until(job_id, "ended")
-    there, here = (home / f"scratch/job-{job_id}/out" for home in (cloud.other / cloud.home.name, cloud.home))
-    assert there.is_symlink() and not here.is_symlink() and (here / "result").read_text() == "whole\n"
-    shutil.rmtree(there.readlink())
-
-
-@pytest.fixture
-def rented_code(cloud, monkeypatch):
+def test_cloud_run_has_a_playing_jobs_files_here_too(cloud, tmp_path, monkeypatch):
     monkeypatch.delitem(sys.modules, "rented", raising=False)
+    rented_code = importlib.import_module("rented")
     (cloud.other / "explorer").symlink_to(cloud.home.name)  # the name rented.py has in its paths
-    return importlib.import_module("rented")
-
-
-@systemd
-def test_closing_a_rented_machine_brings_what_its_jobs_left_in_memory(cloud, rented_code):
-    there = cloud.other / cloud.home.name / "scratch/job-r1"
-    there.mkdir(parents=True)
-    memory = Path(tempfile.mkdtemp(prefix=f"{cloud.home.name}-job-r1-", dir="/dev/shm"))
-    (memory / "result").write_text("so far")
-    (there / "out").symlink_to(memory)
-    rented_code.close("cloud1")
-    here = cloud.home / "scratch/job-r1/out"
-    assert (here / "result").read_text() == "so far" and not here.is_symlink()  # a link leads to the other machine's memory
-    shutil.rmtree(memory)
-
-
-@systemd
-def test_cloud_run_has_a_playing_jobs_files_here_too(cloud, rented_code, tmp_path, monkeypatch):
     monkeypatch.setattr(rented_code, "FETCH_SECONDS", 1)
     (tmp_path / "scripts").mkdir()
     (tmp_path / "scripts/play.sh").write_text('echo so far > "$JOB_OUT/result"; sleep 12\n')
-    (tmp_path / "writes").mkdir(exist_ok=True)
-    (tmp_path / f"writes/limit-{date.today()}").write_text("100")  # cloud run asks for 20 GB
 
     def run():
         with contextlib.suppress(SystemExit):
@@ -765,7 +739,7 @@ def test_cloud_run_has_a_playing_jobs_files_here_too(cloud, rented_code, tmp_pat
     while not list(here.glob("job-r*/out/result")) and time.monotonic() < give_up:
         time.sleep(0.2)
     seen, alive_then = [f"{path.name} -> {path.readlink()}" if path.is_symlink() else path.name for path in here.glob("job-r*/*")], playing.is_alive()
-    arrived = [out for out in here.glob("job-r*/out") if (out / "result").exists() and not out.is_symlink()]
+    arrived = [out for out in here.glob("job-r*/out") if (out / "result").exists() and not out.is_symlink()]  # a link would lead to the other machine's memory
     playing.join()
     assert arrived and alive_then, seen
 

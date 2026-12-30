@@ -44,7 +44,8 @@ MEMORY_GB = {"unit": 40, "joshm-thinkpad": 20, "joshm-framework": 8, "cloud": 23
 MEMORY_FOR_TESTS = "EXPLORER_MEMORY_GB"  # set, it takes their place
 KEEP_DAYS = 3
 REPLACEABLE = {"roms", "cache", "__pycache__", ".pytest_cache", "long-runs.log"}  # what a finished worktree may hold besides commits
-JOB_GB = 0.2
+DISK_IS_SPARED = {"unit": True, "joshm-thinkpad": True, "joshm-framework": True, "cloud": False}.get(socket.gethostname(), True)  # by jobs of the queue: $JOB_OUT is in memory
+JOB_GB = 0.2 if DISK_IS_SPARED else 20
 MIN_FREE_GB = 10 if socket.gethostname() == "cloud" else 100
 LOCK_SECONDS = 20  # the ledger is held for milliseconds: one that holds it longer is stopped or stuck
 MEMORY_WAIT_SECONDS = 5  # between looks for room in memory

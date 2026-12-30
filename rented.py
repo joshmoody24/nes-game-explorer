@@ -110,7 +110,7 @@ def run(name, minutes, cores, memory, commit, folder, script, *args):
     while True:
         answer = job_queue.ask(machine, "_look", json.dumps([[job_id], []]))
         fate = json.loads(answer)["fates"][job_id] if answer else "out of reach"
-        subprocess.run(["rsync", "-a", "-e", " ".join(machine["reach"][:-1]), *job_queue.coming_back(machine, here.name)])
+        subprocess.run(["rsync", "-a", "-e", " ".join(machine["reach"][:-1]), "--exclude=/files", f"{machine['reach'][-1]}:explorer/scratch/{here.name}/", f"{here}/"])
         if fate not in ("running", "in line", "out of reach"):
             break
         if fate == "out of reach" and time.time() > machine["until"] + 2 * job_queue.CLOSING_SECONDS:
@@ -140,10 +140,10 @@ def close(name):
     if not machine:
         return
     until(name, time.time() + job_queue.CLOSING_SECONDS - 5)
-    plays = [*machine["reach"], f"sleep 5; systemctl --user is-active --quiet '{job_queue.HOME.name}-job-*'"]
+    plays = [*machine["reach"], "sleep 5; systemctl --user is-active --quiet 'explorer-job-*'"]
     while subprocess.run(plays).returncode == 0:
         pass
-    rsync(machine["reach"], *job_queue.coming_back(machine))
+    rsync(machine["reach"], "--exclude=/*/files", f"{machine['reach'][-1]}:explorer/scratch/", f"{job_queue.HOME}/scratch/")
 
 
 if __name__ == "__main__":

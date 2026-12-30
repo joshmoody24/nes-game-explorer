@@ -35,8 +35,9 @@ Another machine needs only its own ~/explorer/queue/code. Its memory limit is wr
 Rented machines (cloud1, cloud2, ...) are there only while rented.json has a line for them, which whoever rents them writes. They
 get jobs that ask for one (--on cloud, or --or-rented) and end before it closes. Files a job names with --needs-data go there from here first
 (no *.nes: ROMs are put there by whoever rents it), and a job has ended only once its folder is back here: write what you want
-to keep to $JOB_OUT. When a machine closes (idle, the day's money, or taken away with two minutes' notice), jobs on it
-get a SIGTERM and are "lost", or wait to be played anew (--again).
+to keep to $JOB_OUT. There it is on the disk, as $JOB_KEPT is: nobody spares that one (write_budget.DISK_IS_SPARED). When a machine
+closes (idle, the day's money, or taken away with two minutes' notice), jobs on it get a SIGTERM and are "lost", or wait to be
+played anew (--again).
 To remove the queue: systemctl --user stop explorer-queue, and delete ~/explorer/queue with every scratch/job-* and
 worktrees/job-* (a new queue counts from 1 again).
 """
@@ -235,8 +236,12 @@ def nobody_else_brings_out():
         yield
 
 
-def memory_for(job_id):
+def folders_for(job_id):
+    """Its $JOB_OUT and $JOB_KEPT."""
     here = folder(job_id)
+    if not write_budget.DISK_IS_SPARED:
+        (here / "out").mkdir(exist_ok=True)
+        return here / "out", here / "out"
     with nobody_else_brings_out():
         bring_out(job_id)
     if (here / "out").exists():  # an earlier try's
@@ -244,7 +249,7 @@ def memory_for(job_id):
     (here / "kept").mkdir(exist_ok=True)
     memory = tempfile.mkdtemp(prefix=Path(in_memory(job_id)).name, dir=MEMORY)
     (here / "out").symlink_to(memory)
-    return memory
+    return memory, here / "kept"
 
 
 def bring_out(job_id):
@@ -282,15 +287,16 @@ def play(job_id):
     if not checkout.exists():
         subprocess.run([*ONE_AT_A_TIME, CODE / "tools/worktree", checkout.name, job["commit"]], check=True)
     os.chdir(checkout)
-    out = memory_for(job_id)
+    out, kept = folders_for(job_id)
+    write_gb = job["write_gb"] if write_budget.DISK_IS_SPARED else max(job["write_gb"], write_budget.JOB_GB)
     (here / "pid").write_text(str(os.getpid()))
     command = [f"{here}/files{word}" if copied(word, job["files"]) else word for word in job["command"]]
     commit = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
     if commit != job["commit"]:
         sys.exit(f"{checkout} is at {commit}, not {job['commit']}")
     print(f"{socket.gethostname()}, CPUs {sorted(os.sched_getaffinity(0))}, commit {commit}: {shlex.join(command)}", flush=True)
-    os.environ |= {"JOB_OUT": out, "JOB_KEPT": f"{here}/kept", "LONG": label(job_id, job), "LONG_MINUTES": str(job["minutes"]),
-                   "WRITE_GB": str(job["write_gb"]), "WAIT_FOR_MEMORY": "1"}  # else those in tools/capped's own line always go first
+    os.environ |= {"JOB_OUT": str(out), "JOB_KEPT": str(kept), "LONG": label(job_id, job), "LONG_MINUTES": str(job["minutes"]),
+                   "WRITE_GB": str(write_gb), "WAIT_FOR_MEMORY": "1"}  # else those in tools/capped's own line always go first
     # "began" tells a job that ended from one tools/capped refused, whatever exit code the command gives
     os.execv(CODE / "tools/capped", ["capped", job["memory"], "sh", "-c", 'touch "$0" && exec "$@"', f"{here}/began", *command])
 
@@ -349,13 +355,8 @@ def copied_over(machine, key, *words):
     return COPIES[key].returncode == 0
 
 
-def coming_back(machine, job_folder=""):
-    """For rsync: this folder in scratch, or all, from a rented machine to here. A playing job's out is a link to that machine's memory: what is there comes."""
-    return "--copy-dirlinks", "--exclude=/*/files", f"{machine['reach'][-1]}:{HOME.name}/scratch/{job_folder}", f"{HOME}/scratch/"
-
-
 def brought_back(job, machine):
-    return copied_over(machine, (job["id"], job["started"]), *coming_back(machine, folder(job["id"]).name))
+    return copied_over(machine, (job["id"], job["started"]), "--exclude=/files", f"{machine['reach'][-1]}:{HOME.name}/scratch/{folder(job['id']).name}/", f"{folder(job['id'])}/")
 
 
 def sendable(path):
