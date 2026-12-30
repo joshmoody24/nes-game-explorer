@@ -140,15 +140,20 @@ impl World {
     }
 
     /// A save that a try from another came to, by these presses. None: it isn't kept.
-    pub fn found(&mut self, from: &Save, presses: Vec<u8>, mut save: Save, memory: &[u8]) -> Option<Id> {
+    pub fn found(&mut self, from: &Save, presses: Vec<u8>, save: Save, memory: &[u8]) -> Option<Id> {
         if !self.archive.wants(&save.place, &save.visit) {
             return None;
         }
-        let (place, parent) = (save.place, save.parent);
-        let id = self.lines.go_on(parent, presses);
-        save.came_in = if from.place.room() == place.room() { from.came_in.clone() } else { Some(Entrance { by: id, position: from.position, state: from.state.clone() }) };
+        let (id, save) = self.came(from, presses, save);
         self.keep(id, save, memory);
         Some(id)
+    }
+
+    /// Her line goes on to there, whether or not the archive keeps her.
+    pub fn came(&mut self, from: &Save, presses: Vec<u8>, mut save: Save) -> (Id, Save) {
+        let id = self.lines.go_on(save.parent, presses);
+        save.came_in = if from.place.room() == save.place.room() { from.came_in.clone() } else { Some(Entrance { by: id, position: from.position, state: from.state.clone() }) };
+        (id, save)
     }
 
     /// The archive wants it.

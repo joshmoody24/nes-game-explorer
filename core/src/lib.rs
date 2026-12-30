@@ -28,4 +28,5 @@ pub mod supplies;
 pub mod translate;
 pub mod turns;
 pub mod verdict;
+pub mod walk;
 pub mod world;

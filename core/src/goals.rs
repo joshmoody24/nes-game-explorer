@@ -34,6 +34,11 @@ pub struct Asks {
 }
 
 impl Asks {
+    /// The supplies that the fights on the way use up
+    pub fn use_up(&self) -> impl Iterator<Item = usize> + '_ {
+        self.fights.iter().flat_map(Fight::uses_up)
+    }
+
     fn fights_for(&self, win: Win) -> impl Iterator<Item = &Fight> {
         self.fights.iter().filter(move |fight| fight.win == win)
     }
@@ -403,7 +408,7 @@ impl Search {
 pub type Alike<'a> = BTreeMap<Vec<u8>, Vec<(Id, &'a Save)>>;
 
 /// What a try toward a goal went for.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Aim {
     pub end: Point,
     /// What she was sent to win first. None: straight to the end
@@ -412,6 +417,9 @@ pub struct Aim {
     pub price: u64,
     /// Of them, how many more than the nearest of all who go there
     pub beyond: u64,
+    /// She fills up for the fights on the way (walk.rs), and nothing was reckoned
+    #[serde(default)]
+    pub fills_up: bool,
 }
 
 /// Who goes toward each sure end.
@@ -427,7 +435,7 @@ pub fn going(world: &World) -> Vec<Toward> {
         let asks = Asks { things: tell_apart(world, &dreamt), fights: fights(world, &items), most: most.clone(), items };
         let ways = all_ways.entry(asks.things.clone()).or_insert_with_key(|things| Arc::new(Mutex::new(Ways::new(&world.roads, things.clone(), &passages))));
         let amounts = dreamt.amounts();
-        let used_up: Vec<Thing> = asks.fights.iter().flat_map(Fight::uses_up).map(|byte| Thing { byte, bits: 255, least: 1 }).collect();
+        let used_up: Vec<Thing> = asks.use_up().map(|byte| Thing { byte, bits: 255, least: 1 }).collect();
         let won_in = asks.items.iter().chain(&amounts).chain(&used_up).map(|thing| ((thing.byte, thing.bits), where_won(world, thing))).collect();
         let asked = used_up.iter().map(|thing| (thing.byte, thing.bits)).chain(asks.things.iter().copied()).collect();
         let mut toward = Toward::new(end, Search { doors: doors(world, end, &dreamt), asks, asked, amounts, won_in, ways: ways.clone() });
@@ -444,6 +452,7 @@ mod tests {
     use super::*;
     use crate::place::Place;
     use crate::archive::{Archive, Entrance};
+    use crate::choice::Choice;
     use crate::lend::End;
     use crate::counts::Entry;
     use crate::dice::Dice;
@@ -825,6 +834,25 @@ mod tests {
         assert_eq!(short(&world), BTreeMap::from([(1, None), (2, None), (4, None)]), "a step was made without any of it");
         (0..9).for_each(|_| fought(&mut world, [0; 6], [0; 6]));
         assert_eq!(short(&world).into_values().flatten().count(), 2, "that was luck: hardly any without it make one");
+    }
+
+    #[test]
+    fn half_of_the_turns_toward_an_end_whose_fights_use_something_up_fill_up_and_all_from_one_moment() {
+        let mut world = world_with_a_fight(&[([0, 0, 4], START, 0, 0), ([0, 0, 2], START, 0, 8), ([0, 0, 40], HER_ROOM, 0, 0)]);
+        world.roads.came(0, &nothing(), To::Room(1));
+        let turns = |world: &World| {
+            let (mut choice, mut dice) = (Choice::new(1), Dice::new(&[1]));
+            choice.new_round(world);
+            let aims: Vec<(Id, Aim)> = (0..4000).filter_map(|_| { let (id, aim) = choice.pick(world, &mut dice); Some((id, aim?)) }).collect();
+            let from: BTreeSet<u64> = aims.iter().filter(|(_, aim)| aim.fills_up).map(|(id, _)| id.0).collect();
+            (aims.iter().filter(|(_, aim)| aim.fills_up).count() as f64 / aims.len() as f64, from)
+        };
+        world.roads.came(0, &nothing(), To::Won(2, 255));
+        assert_eq!(turns(&world), (0.0, BTreeSet::new()), "nobody was seen to use anything up");
+        (0..9).for_each(|_| fought(&mut world, [0, 0, 0, 9, 0, 0], [0, 0, 0, 7, 0, 1]));
+        let (part, from) = turns(&world);
+        assert!((0.47..0.53).contains(&part), "{part}");
+        assert_eq!(from, BTreeSet::from([1]), "the fullest where it was ever won");
     }
 
     /// Until the ways for her are found, if nobody had what she has
