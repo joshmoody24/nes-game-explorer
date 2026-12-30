@@ -15846,3 +15846,11 @@ Start A: 619 strong savers before the last five barriers. Main 2aea523d, unchang
 - **Five full ones among 619 got 65 to 100% of the hall's turns:** main does play whoever is full. Whether five are enough: can't say (2 of 4).
 - **Why she comes hungry:** refills lie close by (30 energy once in ~2,000 tries in two rooms, for who has 100+), but only the nearly dead are sent for them, and wins don't build on each other: of 108 refilled savers 29 never got a turn, the middle one 30 tries.
 - **Spreading the refill turns doesn't help:** half to two thirds of the goal turns for more of a supply, the fullest first (branch fullest-first, FARM): spread over 24,000-49,000 savers; strong savers through barrier 2 in 0 of 4 games against main's 3 of 4.
+
+## Code review (Dec 30, 02:38; main b95c80c8, what changed since Dec 29, 13:20)
+Whole report: ~/metroid-work/audits/review-dec30-0115.md. Seven throwaway tests, one game from start A with counters.
+1. **Who first wins a fight, or first holds one of two needed things, gets no goal turn until who goes is found anew** (every 16-60M frames late in a game): `join` finds nobody whose way she could take over. Reproduced; in play 3,323 of 20,724 living savers who couldn't join had a way at the next finding. Being mended, together with refilled savers, who have the same fault.
+2. **A reached end keeps its goal turns until the round ends.** Reproduced; none seen in one game's 82,792 goal turns. Being mended.
+3. **A byte asked about without one moment found counts as asked** (supplies.rs). Reproduced; being mended.
+4. **A first fight winner takes over the losers' tries and old ground,** unlike who first brings an item. Perhaps meant; to be raced.
+No dead code after the 542 lines went out; nothing found that hangs on a map's order, or that a stop and a start change with one thread.
