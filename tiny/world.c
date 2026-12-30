@@ -49,10 +49,10 @@
 #define BOXES_COME_BACK 1 /* 0: a box is there once */
 #endif
 #ifndef WALKERS
-#define WALKERS 0 /* in the room to rest: they come for her, a stab (A) ends one, and now and then it leaves a box. They come back when she does */
+#define WALKERS 0 /* in the room to rest: they come for her, and a stab (A) ends one. Its boxes are hidden, and now and then, when the last walker is gone, one of them shows. All as before when she comes back */
 #endif
-#ifndef LEAVES_ONE_IN
-#define LEAVES_ONE_IN 8 /* a power of 2 */
+#ifndef SHOWS_ONE_IN
+#define SHOWS_ONE_IN 2 /* a power of 2 */
 #endif
 #ifndef FANFARE
 #define FANFARE 150 /* frames the game stands still for the boots and for a dead boss */
@@ -90,7 +90,7 @@ static unsigned char taken[12]; /* by room, a bit for each of its boxes */
 #endif
 #if WALKERS
 static unsigned char walks[WALKERS], walker_x[WALKERS], walker_y[WALKERS];
-static unsigned char luck;
+static unsigned int luck;
 #endif
 
 static void wait_frame(void);
@@ -324,6 +324,13 @@ static void move_foe(void) {
 }
 
 #if WALKERS
+static void show_a_box(void) {
+    static unsigned char k, which;
+    which = luck >> 14; /* the room has four */
+    for (k = 0; k < 240; ++k)
+        if (is_box(ROOMS[REST][k]) && !which--) set_cell(k, ROOMS[REST][k]);
+}
+
 /* Right before her, as far as a stab goes. */
 static unsigned char in_reach(unsigned char it_x, unsigned char it_y) {
     static unsigned char aside, ahead;
@@ -333,14 +340,16 @@ static unsigned char in_reach(unsigned char it_x, unsigned char it_y) {
 }
 
 static void move_walkers(void) {
-    static unsigned char k, stabs;
+    static unsigned char k, stabs, others;
     luck = luck * 5 + pad + 1;
     stabs = pad & ~pad_before & A;
+    others = 0;
+    for (k = 0; k < WALKERS; ++k) others += walks[k];
     for (k = 0; k < WALKERS; ++k) {
         if (!walks[k]) continue;
         if (stabs && in_reach(walker_x[k], walker_y[k])) {
             walks[k] = 0;
-            if (!((luck >> 3) & (LEAVES_ONE_IN - 1))) set_cell(cell_at(walker_x[k] + 4, walker_y[k] + 4), luck & 0x80 ? 'a' : 'h');
+            if (!--others && !((luck >> 8) & (SHOWS_ONE_IN - 1))) show_a_box();
             continue;
         }
         if (clock_low & 1) {
