@@ -141,7 +141,7 @@ impl World {
 
     /// By all that is known, and evidence.
     pub fn worth_holding(&self, evidence: &Evidence) -> Hoard {
-        let mut hoard = learned(&self.tally, &self.pushed, &evidence.proven(), &evidence.junk());
+        let mut hoard = learned(&self.tally, &self.pushed, &evidence.proven());
         hoard.0.extend(goals::to_tell(self, &hoard));
         hoard.0.sort_by_key(|entry| (entry.byte, entry.mask));
         hoard
@@ -383,7 +383,7 @@ mod tests {
         tried(&mut world, vec![5, 1]);
         noted.push(by(&[]));
         world.dreamt(dream(0));
-        for kinds in [[Kind::Proven, Kind::Item], [Kind::Supply, Kind::Item]] {
+        for kinds in [[Kind::Proven, Kind::Item], [Kind::Up, Kind::Item]] {
             world.archive.rehoard(hoard(&kinds), Vec::new());
             tried(&mut world, vec![5, 1]);
         }

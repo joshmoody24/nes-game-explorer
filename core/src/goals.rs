@@ -474,7 +474,7 @@ mod tests {
     fn world(saves: &[[u8; 3]]) -> World {
         let mut world = World::new(vec![0; 3], &[], 100);
         let entry = |byte, mask, kind| Entry { byte, mask, kind };
-        let hoard = vec![entry(0, 1, Kind::Item), entry(0, 128, Kind::Item), entry(1, 2, Kind::Supply), entry(2, 255, Kind::Proven)];
+        let hoard = vec![entry(0, 1, Kind::Item), entry(0, 128, Kind::Item), entry(1, 2, Kind::Proven), entry(2, 255, Kind::Proven)];
         world.archive.rehoard(Hoard(hoard), Vec::new());
         world.pushed = vec![Pushed { room: HIS_ROOM, number: crate::dreams::Move::down(9), leaves: vec![(0, 1, 1)], signs: Vec::new(), at: None }, Pushed { room: HER_ROOM, number: crate::dreams::Move::down(9), leaves: vec![(1, 2, 2)], signs: Vec::new(), at: None }];
         world.rooms = FxHashMap::from_iter([(START, 0), (STATUES, 1), (HIS_ROOM, 2), (HER_ROOM, 3)]);
@@ -542,7 +542,7 @@ mod tests {
         let mut world = world_with_a_fight(&[([0; 3], STATUES, 0, 4)]);
         fought(&mut world, [0, 0, 0, 0, 0, 4], [0, 0, 0, 0, 0, 5]);
         let own = world.archive.hoard.0[..4].iter().copied();
-        let mut list = Hoard(own.chain([Entry { kind: Kind::Supply, ..number }]).collect());
+        let mut list = Hoard(own.chain([Entry { kind: Kind::Proven, ..number }]).collect());
         list.0.extend(to_tell(&world, &list));
         let [five, six] = [5, 6].map(|steps| list.held(&[0, 0, 0, 0, steps]));
         let k = list.0.iter().position(|entry| *entry == number).expect("it keeps its line");
@@ -583,7 +583,6 @@ mod tests {
         tries: Vec<Try>,
         /// Of the supply, what some dream took
         took: u8,
-        is_proven: bool,
     }
 
     /// Who, through which rooms, both numbers at the end, what is left of the supply, and whether she won what is won where she began
@@ -595,13 +594,12 @@ mod tests {
         let (much, steps) = (prop_oneof![Just(0u8), Just(1), 2..60u8], prop_oneof![4 => 0..9u8, 1 => Just(9), 1 => any::<u8>()]);
         let save = (0..2u8, prop_oneof![Just(0u8), Just(2)], much.clone(), prop_oneof![Just(0u8), Just(4), Just(12)], 0..10u8, 0..10u8, 0..4usize).prop_map(|(his, hers, much, won, one, other, room)| ([his, hers, much, won, one, other], room));
         let one_try = (0..9usize, vec(0..4usize, 0..3), [steps.clone(), steps], much.clone(), proptest::bool::weighted(0.1));
-        (1..3usize, proptest::option::of([1..3usize, 1..3usize]), vec(save, 1..5), vec(one_try, 0..60), much, any::<bool>()).prop_map(|(second, unfought, saves, tries, took, is_proven)| Small { second, unfought, saves, tries, took, is_proven })
+        (1..3usize, proptest::option::of([1..3usize, 1..3usize]), vec(save, 1..5), vec(one_try, 0..60), much).prop_map(|(second, unfought, saves, tries, took)| Small { second, unfought, saves, tries, took })
     }
 
     impl Small {
         fn list(&self) -> Vec<Entry> {
-            let kind = if self.is_proven { Kind::Proven } else { Kind::Supply };
-            [(0, 1, Kind::Item), (1, 2, Kind::Item), (2, 255, kind)].map(|(byte, mask, kind)| Entry { byte, mask, kind }).to_vec()
+            [(0, 1, Kind::Item), (1, 2, Kind::Item), (2, 255, Kind::Proven)].map(|(byte, mask, kind)| Entry { byte, mask, kind }).to_vec()
         }
 
         fn world(&self) -> World {
@@ -682,7 +680,7 @@ mod tests {
         fn the_list_changes_no_price_and_nobody_is_sent_for_more_than_anybody_holds(small in small()) {
             let mut world = small.world();
             let before = prices_alone(&world);
-            let grown = |byte| [small.list(), vec![Entry { byte, mask: 255, kind: Kind::Supply }]].concat();
+            let grown = |byte| [small.list(), vec![Entry { byte, mask: 255, kind: Kind::Proven }]].concat();
             for own in [small.list().into_iter().rev().collect(), grown(1), grown(4), small.list()] {
                 small.relist(&mut world, own);
                 prop_assert_eq!(&prices_alone(&world), &before);
@@ -695,7 +693,6 @@ mod tests {
 
         #[test]
         fn who_wins_makes_it_cheaper_than_who_fails_and_whoever_reads_oddly_failed(small in small(), who in 0..5usize, odd in 9..=255u8) {
-            let small = Small { is_proven: false, ..small };
             let world = small.world();
             let id = (who % small.saves.len()) as u64 + 1;
             let after = |times: usize, numbers, has_won: bool| {
@@ -757,7 +754,7 @@ mod tests {
         let [weak, strong] = [0, 1].map(|much| ([0, 0, much, 0, 0, 0], 1));
         let a_step_of_the_weak = (0, vec![], [1, 1], 0, false);
         let in_vain = (1, vec![], [0, 0], 0, false);
-        let prices = prices_alone(&Small { second: 1, unfought: None, saves: vec![weak, strong], tries: vec![a_step_of_the_weak, in_vain.clone(), in_vain], took: 1, is_proven: false }.world());
+        let prices = prices_alone(&Small { second: 1, unfought: None, saves: vec![weak, strong], tries: vec![a_step_of_the_weak, in_vain.clone(), in_vain], took: 1 }.world());
         assert!(prices[1] <= prices[0], "{prices:?}");
     }
 
@@ -790,7 +787,7 @@ mod tests {
 
     #[test]
     fn a_win_that_nobody_kept_is_told() {
-        let small = Small { second: 2, unfought: None, saves: vec![([0, 0, 4, 0, 4, 0], 1), ([0, 0, 0, 8, 0, 0], 2)], tries: vec![(0, vec![], [0, 0], 0, true)], took: 0, is_proven: false };
+        let small = Small { second: 2, unfought: None, saves: vec![([0, 0, 4, 0, 4, 0], 1), ([0, 0, 0, 8, 0, 0], 2)], tries: vec![(0, vec![], [0, 0], 0, true)], took: 0 };
         let mut world = small.world();
         assert_eq!(winners(&world), ["3&4: 1 wins, 0 hold it", "3&8: 0 wins, 1 hold it"]);
         world.archive.rehoard(Hoard::default(), vec![[].into(), [].into()]);
@@ -1296,7 +1293,7 @@ mod tests {
         world.roads.came(1, &nothing(), To::Won(2, 255));
         dream(&mut world, &[HIS, unseen, Thing { least: 9, ..amount }], 1);
         assert!(goers(&world).iter().all(|goers| !goers.is_empty()), "she goes on as she is, or fills up first");
-        world.archive.hoard.0.push(Entry { byte: 5, mask: 4, kind: Kind::Supply });
+        world.archive.hoard.0.push(Entry { byte: 5, mask: 4, kind: Kind::Proven });
         assert_eq!(takes(&world), [vec![HIS, amount, unseen]], "it shows now");
     }
 
@@ -1305,7 +1302,7 @@ mod tests {
         let mut world = world(&[]);
         let his = Thing { byte: 1, bits: 2, least: 2 };
         dream(&mut world, &[his], 3);
-        for (mask, kind, takes) in [(255, Kind::Item, vec![his]), (2, Kind::Item, vec![his]), (4, Kind::Item, vec![]), (2, Kind::Supply, vec![his])] {
+        for (mask, kind, takes) in [(255, Kind::Item, vec![his]), (2, Kind::Item, vec![his]), (4, Kind::Item, vec![]), (2, Kind::Proven, vec![his])] {
             world.archive.rehoard(Hoard(vec![Entry { byte: 1, mask, kind }]), Vec::new());
             assert_eq!(sure_ends(&world).map(|(_, dreamt)| dreamt.takes()).collect::<Vec<_>>(), [takes], "{mask} {kind:?}");
         }
@@ -1465,8 +1462,8 @@ mod tests {
     #[test]
     fn a_holding_says_how_much_of_each_thing_whatever_its_byte_is_taken_for_and_nothing_of_a_byte_nobody_reads() {
         let things = BTreeSet::from([(0, 4), (1, 255), (2, 1), (3, 2), (3, 8), (4, 255)]);
-        let hoard = |kinds: [Kind; 3]| Hoard((0..).zip([(4, kinds[0]), (255, kinds[1]), (255, Kind::Supply), (255, kinds[2])]).map(|(byte, (mask, kind))| Entry { byte, mask, kind }).collect());
-        for kinds in [[Kind::Item, Kind::Proven, Kind::Supply], [Kind::Supply, Kind::Supply, Kind::Item]] {
+        let hoard = |kinds: [Kind; 3]| Hoard((0..).zip([(4, kinds[0]), (255, kinds[1]), (255, Kind::Proven), (255, kinds[2])]).map(|(byte, (mask, kind))| Entry { byte, mask, kind }).collect());
+        for kinds in [[Kind::Item, Kind::Proven, Kind::Proven], [Kind::Proven, Kind::Proven, Kind::Item]] {
             let of = |held: &[u8]| holding(&things, &hoard(kinds), held);
             assert_eq!(of(&[4, 5, 9, 3]), Holding::new([((0, 4), 4), ((1, 255), 3), ((2, 1), 1), ((3, 2), 2), ((3, 8), 0)]));
             assert_eq!(of(&[0; 4]), Holding::new([((0, 4), 0), ((1, 255), 0), ((2, 1), 0), ((3, 2), 0), ((3, 8), 0)]));
@@ -1478,6 +1475,6 @@ mod tests {
     #[test]
     fn a_kill_is_held_whatever_its_byte_is_taken_for() {
         let hoard = |mask, kind| Hoard(vec![Entry { byte: 0, mask, kind }]);
-        assert_eq!([value(&hoard(1, Kind::Supply), &[1], 0), value(&hoard(255, Kind::Supply), &[129], 0), value(&hoard(1, Kind::Item), &[1], 1)], [1, 129, 0]);
+        assert_eq!([value(&hoard(1, Kind::Proven), &[1], 0), value(&hoard(255, Kind::Proven), &[129], 0), value(&hoard(1, Kind::Item), &[1], 1)], [1, 129, 0]);
     }
 }

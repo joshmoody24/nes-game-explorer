@@ -60,18 +60,9 @@ impl Evidence {
         judged.odds = std::array::from_fn(|k| (judged.odds[k] + answers.iter().map(|odds| odds[k]).sum::<i64>()).clamp(-MOST, MOST));
     }
 
-    fn bytes(&self, says: impl Fn(i64) -> bool) -> BTreeSet<usize> {
-        self.0.iter().filter(|(_, judged)| says(*judged.odds.iter().max().expect("there are questions"))).map(|(&byte, _)| byte).collect()
-    }
-
     /// One question is sure of it.
     pub fn proven(&self) -> BTreeSet<usize> {
-        self.bytes(|best| best >= SURE)
-    }
-
-    /// Every question is sure it is none.
-    pub fn junk(&self) -> BTreeSet<usize> {
-        self.bytes(|best| best <= -SURE)
+        self.0.iter().filter(|(_, judged)| judged.odds.iter().any(|&odds| odds >= SURE)).map(|(&byte, _)| byte).collect()
     }
 }
 

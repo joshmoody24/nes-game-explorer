@@ -11,7 +11,7 @@ use explorer_core::place::Place;
 use explorer_core::world::World;
 use proptest::prelude::*;
 
-const KINDS: [Kind; 5] = [Kind::Item, Kind::Supply, Kind::Proven, Kind::Down, Kind::Won];
+const KINDS: [Kind; 4] = [Kind::Item, Kind::Proven, Kind::Down, Kind::Won];
 
 fn hoard(kinds: &[usize]) -> Hoard {
     Hoard(kinds.iter().enumerate().map(|(byte, &kind)| Entry { byte, mask: 255, kind: KINDS[kind] }).collect())
