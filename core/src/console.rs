@@ -485,11 +485,12 @@ pub(crate) mod tests {
         let mut waits = 0;
         for game in 0..500 {
             let [mask, scroll] = [[0x40, 0xC0, 0x60, 0x20][usize::from(any() % 4)], any()];
+            let asked = if any() % 4 == 0 { 0x04 } else { 0x02 }; // $2004 isn't the status, so that is no wait
             #[rustfmt::skip]
             let program = |nothing: u8| [
                 0x38, 0x2C, 0x02, 0x20, 0x8D, 0x05, 0x20, // SEC, BIT $2002, STA $2005: the next write there is the second
-                0xAD, 0x02, 0x20, 0x29, mask, nothing, 0, 0xD0, 0xF7, // LDA $2002, AND # until it is clear
-                0xAD, 0x02, 0x20, 0x29, mask, nothing, 0, 0xF0, 0xF7, // until it is set
+                0xAD, asked, 0x20, 0x29, mask, nothing, 0, 0xD0, 0xF7, // LDA $20xx, AND # until it is clear
+                0xAD, asked, 0x20, 0x29, mask, nothing, 0, 0xF0, 0xF7, // until it is set
                 0xE6, 0x10, 0xA9, scroll, 0x8D, 0x05, 0x20, 0x4C, 0x01, 0x03, // INC $10, STA $2005 and again
             ];
             let mut state = start.clone();
