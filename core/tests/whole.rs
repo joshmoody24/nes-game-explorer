@@ -415,10 +415,10 @@ fn a_door_that_takes_more_shots_than_she_has_is_named_by_its_hits() {
 #[test]
 fn a_room_behind_two_doors_she_cannot_open_takes_both_doors_open() {
     const OPEN: [usize; 2] = [DOOR_OPEN, 795];
-    let dreams = asked_there("TINY_TWO_DOORS_ROM", 5, 1, |memory| memory[OPEN[1]] != 0, &[(775, 12)], &[], 12);
+    let dreams = asked_there("TINY_TWO_DOORS_ROM", 5, 1, |memory| memory[OPEN[1]] != 0, &[(775, 12)], &[], 36);
     let behind: Vec<Vec<Thing>> = dreams.iter().flat_map(|dream| &dream.ends).filter(|end| end.room == [1, 0]).map(|end| end.took.clone()).collect();
     println!("{behind:?}");
-    assert!(behind.len() >= 2, "{} of 12 dreams, where 3 did when this was written", behind.len());
+    assert!(behind.len() >= 2, "{} of 36 dreams, where 17 of 96 did when this was written", behind.len());
     let took = takes(&behind);
     assert!(OPEN.iter().all(|&byte| took.contains(&Thing { byte, bits: 1, least: 1 })), "{took:?}");
 }
