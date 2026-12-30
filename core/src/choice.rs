@@ -144,7 +144,7 @@ impl Choice {
 
     fn let_join(&mut self, world: &World) {
         let newcomers = std::mem::take(&mut self.newcomers);
-        self.toward.iter_mut().for_each(|toward| toward.join(world, newcomers.iter().filter_map(|id| Some((*id, world.archive.find(*id)?))), self.threads == 1));
+        self.toward.iter_mut().for_each(|toward| toward.join(world, &newcomers, self.threads == 1));
     }
 
     fn weigh(&mut self, world: &World) {

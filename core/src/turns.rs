@@ -10,7 +10,7 @@ use crate::archive::{Archive, Save};
 use crate::choice::{cumulative, rarely_tried};
 use crate::dice::Dice;
 use crate::dreams::Win;
-use crate::goals::{alike, Aim, Alike, Means, Search};
+use crate::goals::{Aim, Alike, Means, Search};
 use crate::lines::Id;
 use crate::place::{Place, Point};
 use crate::roads::Far;
@@ -34,7 +34,7 @@ pub struct Toward {
 #[derive(Default)]
 struct Team {
     ways: Ways,
-    /// Of who goes on lacking nothing, and of who could win something first: by what they have (goals::alike), how far off the nearest is
+    /// Of who goes on lacking nothing, and of who could win something first: by what they have (goals::alike), how far off the nearest is, or was: she may be gone since
     nearest: [BTreeMap<Vec<u8>, u64>; 2],
     wins_first: bool,
     rooms: BTreeMap<Stand, Spots>,
@@ -79,7 +79,7 @@ impl Toward {
     /// Each to her team: all savers, as who goes is found. Whoever has nothing more than one who has a way and is no further off needn't win anything first; of a team all
     /// do, or nobody.
     pub fn send<'a>(&mut self, world: &World, savers: impl Iterator<Item = (Id, &'a Save)>) {
-        let all = alike(world, &self.search.asks, savers);
+        let all = self.search.alike(world, savers);
         for means in all.keys().filter(|means| !self.teams.contains_key(means)).cloned().collect::<Vec<_>>() {
             let ways = self.search.ways(&means);
             self.teams.insert(means, Team::by(ways));
@@ -88,20 +88,24 @@ impl Toward {
     }
 
     /// As send, for who was made since. Only the ways for who has what nobody had are found meanwhile, for the world stands still for whoever waits here.
-    pub fn join<'a>(&mut self, world: &'a World, newcomers: impl Iterator<Item = (Id, &'a Save)>, waits: bool) {
-        let (known, new): (BTreeMap<_, _>, BTreeMap<_, _>) = alike(world, &self.search.asks, newcomers).into_iter().partition(|(means, _)| self.teams.contains_key(means));
-        self.place(world, known);
-        new.into_iter().for_each(|(means, alike)| self.waiting.entry(means).or_default().extend(alike.into_values().flatten().map(|(id, _)| id)));
+    pub fn join(&mut self, world: &World, newcomers: &[Id], waits: bool) {
+        let mut ids = newcomers.to_vec();
+        if let Some(found) = self.finding.take_if(|finding| waits || finding.is_finished()) {
+            for (ways, means) in found.join().expect("finding ways failed") {
+                ids.extend(self.waiting.remove(&means).expect("they wait"));
+                self.teams.insert(means, Team::by(ways));
+            }
+        }
+        if !ids.is_empty() {
+            // Also who waited may be of yet another team: what the hoard tells of can have changed meanwhile
+            let all = self.search.alike(world, ids.into_iter().filter_map(|id| Some((id, world.archive.find(id)?))));
+            let (known, new): (BTreeMap<_, _>, BTreeMap<_, _>) = all.into_iter().partition(|(means, _)| self.teams.contains_key(means));
+            new.into_iter().for_each(|(means, alike)| self.waiting.entry(means).or_default().extend(alike.into_values().flatten().map(|(id, _)| id)));
+            self.place(world, known);
+        }
         if self.finding.is_none() && !self.waiting.is_empty() {
             let (search, new) = (self.search.clone(), self.waiting.keys().cloned().collect::<Vec<_>>());
             self.finding = Some(std::thread::spawn(move || new.into_iter().map(|means| (search.ways(&means), means)).collect()));
-        }
-        if let Some(found) = self.finding.take_if(|finding| waits || finding.is_finished()) {
-            for (ways, means) in found.join().expect("finding ways failed") {
-                let ids = self.waiting.remove(&means).expect("they wait");
-                self.teams.insert(means, Team::by(ways));
-                self.place(world, alike(world, &self.search.asks, ids.into_iter().filter_map(|id| Some((id, world.archive.find(id)?)))));
-            }
         }
     }
 
@@ -124,7 +128,7 @@ impl Toward {
     fn wins_first(&self, means: &Means) -> bool {
         let is_behind = |(hers, from_her): (&Vec<u8>, &u64)| {
             let mut all = self.teams.values().flat_map(|team| &team.nearest).flatten();
-            all.any(|(its, from_it)| its != hers && from_it <= from_her && its.iter().zip(hers).all(|(its, hers)| its >= hers))
+            all.any(|(its, from_it)| from_it <= from_her && its != hers && its.iter().zip(hers).all(|(its, hers)| its >= hers))
         };
         let [_, win_first] = &self.teams[means].nearest;
         win_first.is_empty() || !win_first.iter().all(is_behind)
