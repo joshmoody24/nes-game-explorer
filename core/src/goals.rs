@@ -853,7 +853,7 @@ mod tests {
 
     #[test]
     fn a_win_that_nobody_kept_is_told() {
-        let small = Small { second: 2, saves: vec![([0; 6], 1), ([0, 0, 0, 8, 0, 0], 2)], tries: vec![(0, vec![], [0, 0], 0, true)], took: 0, is_proven: false };
+        let small = Small { second: 2, saves: vec![([0, 0, 4, 0, 4, 0], 1), ([0, 0, 0, 8, 0, 0], 2)], tries: vec![(0, vec![], [0, 0], 0, true)], took: 0, is_proven: false };
         let mut world = small.world();
         assert_eq!(winners(&world), ["3&4: 1 wins, 0 hold it", "3&8: 0 wins, 1 hold it"]);
         world.archive.rehoard(Hoard::default(), vec![Vec::new(); 2]);
