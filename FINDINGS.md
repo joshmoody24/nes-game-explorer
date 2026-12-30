@@ -15563,7 +15563,7 @@ Counted: jobs 6176-6181, 6231, 6232 (little game), 6227-6230, 6295 (Metroid), 60
 | one-price leg 6 | 115 of 31,038 | 167 |
 | clean-4127 leg 2 | 936 of 43,970 | 952 |
 
-The same to the last price: six more ends of those and other files, leg 11 (jobs 6358, 6452), and all 56 ends of 15 young games (job 6532), none of which asks for two items of which one isn't fought for. The little game is the same to the frame on 12 seeds (5201-5212, all beaten, jobs 6517, 6518).
+The same to the last price: six more ends of those and other files, leg 11 (jobs 6358, 6452), and all 56 ends of 15 young games (job 6532), none of which asks for two items of which one isn't fought for. The little game is the same to the frame on 12 seeds (5201-5212, all beaten, jobs 6517, 6518, merged 6560, 6561).
 **So no better play is claimed:** ten pairs of fresh Metroid of 40M frames gave main's rooms / this one's 0.97 in the middle, but no goal had begun in them, so that shows only the dice.
 
 **It isn't what makes the richer dearer on leg 11.** There one spot's saver who holds at least as much is dearer in 348,042 of 8.8M pairs (list learned anew, job 6358), none of them by this: that end asks for two items that are both fought for. The cause there: who runs out of missiles is sent for more and is then priced as holding 16 (17,132 tries), who has two more doesn't run out, isn't offered them, and is priced as she is (77,433).
