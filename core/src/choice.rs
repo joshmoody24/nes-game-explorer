@@ -86,6 +86,7 @@ impl Choice {
     /// made it.
     pub fn new_round(&mut self, world: &World) {
         self.weighed_at = None;
+        self.leave_out_reached(world);
         let began = Instant::now();
         if self.finding.is_none() && sure_ends(world).next().is_some() {
             self.finding = Some(find_who_goes(world.for_who_goes()));
@@ -102,16 +103,21 @@ impl Choice {
             (newest, self.lost, self.toward, self.priced_at) = found.join().expect("finding who goes failed");
             self.newcomers = world.archive.since(newest).collect();
             self.let_join(world);
+            self.leave_out_reached(world);
             self.took += began.elapsed();
         }
+    }
+
+    /// Only as who goes is found anew. In between an end that somebody reached keeps its turns: the first there is often weak, and who holds more is still on her way.
+    fn leave_out_reached(&mut self, world: &World) {
+        let sure: Vec<Point> = sure_ends(world).map(|(end, _)| end).collect();
+        self.toward.retain(|toward| sure.contains(&toward.end));
+        self.lost.retain(|end, _| sure.contains(end));
     }
 
     /// And what for, if toward a goal.
     pub fn pick(&mut self, world: &World, dice: &mut Dice) -> (Id, Option<Aim>) {
         self.hear_who_goes(world);
-        // Nobody goes any more where somebody stands by now
-        self.toward.retain(|toward| !world.rooms.contains_key(&toward.end));
-        self.lost.retain(|end, _| !world.rooms.contains_key(end));
         self.let_join(world);
         self.turns[0] += u64::from(!self.lost.is_empty());
         let mut toward: Vec<&mut Toward> = self.toward.iter_mut().filter(|toward| !toward.is_empty()).collect();
@@ -518,7 +524,9 @@ mod tests {
         let pick = |world: &World, choice: &mut Choice| { let mut dice = Dice::new(&[1]); (0..99).filter(|_| choice.pick(world, &mut dice).1.is_some()).count() };
         assert!(pick(&world, &mut choice) > 0 && choice.finding.is_none(), "heard at once, not a round later");
         world.rooms.insert([2, 0], 2);
-        assert_eq!(pick(&world, &mut choice), 0, "somebody stands there: at once, not a round later");
+        assert!(pick(&world, &mut choice) > 0, "somebody stands there, but who holds more is still on her way");
+        choice.new_round(&world);
+        assert_eq!(pick(&world, &mut choice), 0);
     }
 
     #[test]
