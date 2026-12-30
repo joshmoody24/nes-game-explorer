@@ -34,7 +34,7 @@ pub struct Toward {
 #[derive(Default)]
 struct Team {
     ways: Ways,
-    /// Of who goes on lacking nothing, and of who could win something first: by what they have (goals::alike), how far off the nearest is, or was: she may be gone since
+    /// Of who goes on lacking nothing, and of who could win something first: by what they have (Search::alike), how far off the nearest is, or was: she may be gone since
     nearest: [BTreeMap<Vec<u8>, u64>; 2],
     wins_first: bool,
     rooms: BTreeMap<Stand, Spots>,
