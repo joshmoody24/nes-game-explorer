@@ -1,51 +1,116 @@
 //! What it takes to get from one room to another, and to win something there: as many tries as it costs her, by what she holds. Whoever holds no more than
 //! she does and came through shows that she can; whoever holds no less and failed counts against her.
 #![forbid(unsafe_code)]
-use std::cmp::Reverse;
+use std::cmp::{Ordering, Reverse};
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
-use std::sync::Arc;
+use std::hash::{Hash, Hasher};
+use std::sync::{Arc, Mutex};
 
 use rustc_hash::FxHashMap;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, Serializer};
 
 use crate::counts::{least, level, Entry};
 use crate::dreams::Win;
 use crate::packed::in_order;
 
 /// How much a save holds of each of some things, by byte and bits; 0 is said too, and what isn't said nobody knows. Of two holdings neither may be the greater
-/// (is_within); their order is for maps alone.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-pub struct Holding(BTreeMap<Win, u8>);
+/// (is_within); their order is for maps alone. A run has hundreds of thousands: each is a byte a thing, and in a file a map.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(from = "BTreeMap<Win, u8>")]
+pub struct Holding {
+    /// In order
+    things: Arc<[Win]>,
+    /// Of each
+    much: Arc<[u8]>,
+}
+
+/// Nearly all holdings tell of the same things, so each list of them is in memory once. They are few: none is ever dropped.
+fn listed(things: Vec<Win>) -> Arc<[Win]> {
+    static LISTS: Mutex<BTreeSet<Arc<[Win]>>> = Mutex::new(BTreeSet::new());
+    let mut lists = LISTS.lock().expect("nothing fails while it is held");
+    lists.get(&things[..]).cloned().unwrap_or_else(|| {
+        let list = Arc::from(things);
+        lists.insert(Arc::clone(&list));
+        list
+    })
+}
 
 impl Holding {
     pub fn new(held: impl IntoIterator<Item = (Win, u8)>) -> Self {
-        Holding(held.into_iter().collect())
+        BTreeMap::from_iter(held).into()
+    }
+
+    /// What it says
+    fn told(&self) -> impl ExactSizeIterator<Item = (Win, u8)> + '_ {
+        self.things.iter().copied().zip(self.much.iter().copied())
     }
 
     /// What it tells of
     pub fn things(&self) -> BTreeSet<Win> {
-        self.0.keys().copied().collect()
+        self.things.iter().copied().collect()
     }
 
     /// And of all else none, as far as is known.
     pub fn has(&self) -> impl Iterator<Item = (Win, u8)> + '_ {
-        self.0.iter().filter(|(_, much)| **much > 0).map(|(&thing, &much)| (thing, much))
+        self.told().filter(|(_, much)| *much > 0)
     }
 
     pub fn only(&self, things: &BTreeSet<Win>) -> Self {
-        Holding(self.0.iter().filter(|(thing, _)| things.contains(thing)).map(|(&thing, &much)| (thing, much)).collect())
+        Holding::new(things.iter().filter_map(|&thing| Some((thing, self.says(thing)?))))
+    }
+
+    fn says(&self, thing: Win) -> Option<u8> {
+        self.things.binary_search(&thing).ok().map(|k| self.much[k])
     }
 
     pub fn much(&self, thing: Win) -> u8 {
-        self.0.get(&thing).copied().unwrap_or(0)
+        self.says(thing).unwrap_or(0)
     }
 
     pub fn with(&self, thing: Win, much: u8) -> Self {
-        Holding(self.0.iter().map(|(&thing, &much)| (thing, much)).chain([(thing, much)]).collect())
+        Holding::new(self.told().chain([(thing, much)]))
     }
 
     pub fn is_within(&self, other: &Holding) -> bool {
         self.has().all(|(thing, much)| other.much(thing) >= much)
+    }
+}
+
+impl From<BTreeMap<Win, u8>> for Holding {
+    fn from(held: BTreeMap<Win, u8>) -> Self {
+        Holding { things: listed(held.keys().copied().collect()), much: held.into_values().collect() }
+    }
+}
+
+impl Default for Holding {
+    fn default() -> Self {
+        Holding::new([])
+    }
+}
+
+impl Serialize for Holding {
+    fn serialize<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        to.collect_map(self.told())
+    }
+}
+
+/// Equal ones hold as much
+impl Hash for Holding {
+    fn hash<H: Hasher>(&self, to: &mut H) {
+        self.much.hash(to);
+    }
+}
+
+impl PartialOrd for Holding {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+/// That of the maps they stand for
+impl Ord for Holding {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.told().cmp(other.told())
     }
 }
 
@@ -71,7 +136,7 @@ fn told_by<'a>(to: Option<To>, tries: &'a Counts, came: &'a BTreeMap<To, Counts>
 /// Who doesn't say how much of one of the asked he holds tried before anybody looked for it, and tells nothing.
 fn tells(asked: &BTreeSet<Win>, its: &Holding, hers: &Holding, thing: Win, upto: u8) -> bool {
     let enough = if thing.1 == 255 { level(upto) } else { 1 };
-    (its.0.contains_key(&thing) || !asked.contains(&thing)) && (its.much(thing) < enough || its.much(thing) <= hers.much(thing))
+    (its.says(thing).is_some() || !asked.contains(&thing)) && (its.much(thing) < enough || its.much(thing) <= hers.much(thing))
 }
 
 /// Tries by the number of their holding, or how often they came
@@ -175,9 +240,9 @@ pub struct Roads {
     /// What a try is noted by: how much was held of each of these
     pub things: BTreeSet<Win>,
     rooms: BTreeMap<u32, Arc<Exits>>,
-    holdings: Vec<Arc<Holding>>,
+    holdings: Vec<Holding>,
     #[serde(serialize_with = "in_order")]
-    numbers: FxHashMap<Arc<Holding>, usize>,
+    numbers: FxHashMap<Holding, usize>,
 }
 
 /// As much of a file as Roads follow from: it has every holding twice
@@ -185,7 +250,7 @@ pub struct Roads {
 struct Written {
     things: BTreeSet<Win>,
     rooms: BTreeMap<u32, Arc<Exits>>,
-    holdings: Vec<Arc<Holding>>,
+    holdings: Vec<Holding>,
 }
 
 impl From<Written> for Roads {
@@ -228,9 +293,8 @@ impl Roads {
 
     fn number(&mut self, held: &Holding) -> usize {
         self.numbers.get(held).copied().unwrap_or_else(|| {
-            let held = Arc::new(held.clone());
             self.holdings.push(held.clone());
-            self.numbers.insert(held, self.holdings.len() - 1);
+            self.numbers.insert(held.clone(), self.holdings.len() - 1);
             self.holdings.len() - 1
         })
     }
@@ -265,7 +329,7 @@ impl Roads {
 
     #[cfg(test)]
     pub fn tries_to(&self, last: &LastSteps, held: &Holding) -> FxHashMap<u32, u64> {
-        let things: BTreeSet<_> = self.holdings.iter().map(|held| &**held).chain([held]).flat_map(|held| held.0.keys().copied()).collect();
+        let things: BTreeSet<_> = self.holdings.iter().chain([held]).flat_map(|held| held.things()).collect();
         Ways::new(&self.as_if_asked_for(things.clone()), things, &Passages::new()).find(last, held).iter().map(|(&room, step)| (room, step.price(1))).collect()
     }
 
@@ -386,12 +450,12 @@ struct Rows {
 }
 
 impl Rows {
-    fn of(holdings: &[Arc<Holding>], things: &BTreeSet<Win>) -> Self {
-        let amounts: BTreeSet<_> = holdings.iter().flat_map(|held| held.has()).collect();
+    fn of(holdings: &[Holding], things: &BTreeSet<Win>) -> Self {
+        let amounts: BTreeSet<_> = holdings.iter().flat_map(Holding::has).collect();
         let bits: Bits = amounts.into_iter().zip(0..).collect();
         Rows {
             rows: holdings.iter().map(|held| up_to(&bits, held)).collect(),
-            is_known: holdings.iter().map(|held| things.iter().all(|thing| held.0.contains_key(thing))).collect(),
+            is_known: holdings.iter().map(|held| things.iter().all(|thing| held.says(*thing).is_some())).collect(),
             bits,
         }
     }
@@ -694,14 +758,14 @@ mod tests {
     #[test]
     fn rows_tell_who_holds_no_more_as_the_holdings_do() {
         let mut dice = Dice::new(&[7]);
-        let holdings: Vec<Arc<Holding>> = (0..60).map(|k| Arc::new(Holding::new((0..40).map(|byte| ((byte, 255), k / 10 + u8::from(dice.chance(0.02))))))).collect();
+        let holdings: Vec<Holding> = (0..60).map(|k| Holding::new((0..40).map(|byte| ((byte, 255), k / 10 + u8::from(dice.chance(0.02)))))).collect();
         let rows = Rows::of(&holdings, &BTreeSet::new());
         assert!(rows.rows[0].len() > 1);
         for (one, held) in holdings.iter().enumerate() {
             holdings.iter().enumerate().for_each(|(other, its)| assert_eq!(rows.is_within(one, other), held.is_within(its), "{held:?} {its:?}"));
         }
         let others = (0..60).map(|k| Holding::new((0..40).map(|byte| ((byte + usize::from(k / 30), 255), 2 * (k / 10) + u8::from(dice.chance(0.02))))));
-        for held in others.chain(holdings.iter().map(|held| (**held).clone())) {
+        for held in others.chain(holdings.iter().cloned()) {
             let her = rows.compare(&held);
             assert_eq!(her.is_less, holdings.iter().map(|its| its.is_within(&held)).collect::<Vec<_>>(), "{held:?}");
             assert_eq!(her.is_more, holdings.iter().map(|its| held.is_within(its)).collect::<Vec<_>>(), "{held:?}");
