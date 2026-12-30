@@ -480,7 +480,7 @@ def test_a_job_stands_in_the_line_of_tools_capped_and_its_minutes_wait_too(queue
     ahead = tmp_path / "writes/waiting" / f"{me}-{os.getpid()}"
     ahead.parent.mkdir(parents=True)
     ahead.touch()
-    job_id = queue.add("true")
+    job_id = queue.add("sleep", "1")
     queue.until(job_id, "running")
     log = queue.home / "scratch" / f"job-{job_id}/log"
     while not log.exists() or "already waiting" not in log.read_text():
