@@ -485,6 +485,105 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_sprite_is_hit_alike_with_a_picture_and_without() {
+        let (core, rom) = (std::env::var_os("QUICKNES_CORE").unwrap(), std::env::var_os("TINY_ROM").unwrap());
+        let mut game = std::fs::read(rom).unwrap();
+        game[5] = 0; // its tiles in memory, so in the state
+        let of_game = tempfile::NamedTempFile::new_in("/dev/shm").unwrap();
+        std::fs::write(&of_game, game).unwrap();
+        let mut console = Console::open(core.as_ref(), of_game.path(), None).unwrap();
+        console.hold(0, 300);
+        let start = console.now().unwrap();
+        let mut dice = Dice::new(&[3]);
+        let mut any = || dice.below(256) as u8;
+        let mut hits = 0;
+        for game in 0..3000 {
+            let mut state = start.clone();
+            let mut program = Vec::new();
+            for _ in 0..6 {
+                let shown = 0x18 | any() & 0x06;
+                let (register, value) = [(0x00, any() & 0x3F), (0x01, shown), (0x05, any()), (0x06, any())][usize::from(any() % 4)];
+                program.extend([0xA0, any() % 6 + 1, 0xA2, any(), 0xCA, 0xD0, 0xFD, 0x88, 0xD0, 0xFA]); // waits
+                program.extend([0xA9, value, 0x8D, register, 0x20]); // LDA #, STA $20xx
+            }
+            if any() % 2 == 0 {
+                program.extend([0xE6, 0x10, 0x2C, 0x02, 0x20, 0x50, 0xF9]); // counts until the hit: INC $10, BIT $2002, BVC back
+            }
+            program.extend([0x4C, program.len() as u8, 0x03]); // a jump to itself
+            block(&mut state, "LRAM")[0x300..][..program.len()].copy_from_slice(&program);
+            block(&mut state, "CPUR")[..2].copy_from_slice(&[0x00, 0x03]);
+            let chip = block(&mut state, "PPUR");
+            chip[..2].copy_from_slice(&[any() & 0x3F, 0x18 | any() & 0x06]); // no interrupt
+            chip[6..10].fill_with(&mut any); // where the scroll is
+            let in_corner = any() % 8 == 0;
+            if in_corner {
+                chip[1] &= !0x02; // the left 8 dots hidden
+                chip[8] = 0xFF; // the picture begins in the last tile of the last grid
+                chip[9] |= 0x0F;
+            }
+            chip[10] = any() % 8;
+            let left = [any() % 10, any(), 245 + any() % 11][usize::from(any() % 3)];
+            block(&mut state, "SPRT")[..4].copy_from_slice(&[if in_corner { any() % 8 } else { any() }, any(), any(), left]);
+            block(&mut state, "NTAB")[..0x800].fill_with(&mut any);
+            let one_in = [2, 8, 32][usize::from(any() % 3)];
+            block(&mut state, "CHRR")[..0x2000].fill_with(|| if any() % one_in == 0 { 1 << (any() % 8) } else { 0 });
+            for frame in 0..3 {
+                console.load(&state).unwrap();
+                console.picture();
+                let seen = console.now().unwrap();
+                console.load(&state).unwrap();
+                console.hold(0, 1);
+                state = console.now().unwrap();
+                let apart: Vec<_> = (0..seen.len()).filter(|&at| state[at] != seen[at]).take(9).collect();
+                assert!(apart.is_empty(), "game {game}, frame {frame}: bytes {apart:?}");
+                hits += u32::from(block(&mut state, "PPUR")[2] >> 6 & 1);
+            }
+        }
+        assert!((1000..8000).contains(&hits), "{hits} hits");
+    }
+
+    #[test]
+    fn a_wait_for_the_first_sprite_ends_as_if_played_through() {
+        const KNOWN: u8 = 0xC9; // CMP #: the core knows it in a wait
+        const UNKNOWN: u8 = 0x09; // ORA #: with 0 it does as much where the carry is set, and takes as long
+        let mut console = tiny().1;
+        console.hold(0, 300);
+        let start = console.now().unwrap();
+        let mut dice = Dice::new(&[5]);
+        let mut any = || dice.below(256) as u8;
+        let mut waits = 0;
+        for game in 0..500 {
+            let [mask, scroll] = [[0x40, 0xC0, 0x60, 0x20][usize::from(any() % 4)], any()];
+            let asked = if any() % 4 == 0 { 0x04 } else { 0x02 }; // $2004 isn't the status, so that is no wait
+            #[rustfmt::skip]
+            let program = |nothing: u8| [
+                0x38, 0x2C, 0x02, 0x20, 0x8D, 0x05, 0x20, // SEC, BIT $2002, STA $2005: the next write there is the second
+                0xAD, asked, 0x20, 0x29, mask, nothing, 0, 0xD0, 0xF7, // LDA $20xx, AND # until it is clear
+                0xAD, asked, 0x20, 0x29, mask, nothing, 0, 0xF0, 0xF7, // until it is set
+                0xE6, 0x10, 0xA9, scroll, 0x8D, 0x05, 0x20, 0x4C, 0x01, 0x03, // INC $10, STA $2005 and again
+            ];
+            let mut state = start.clone();
+            block(&mut state, "PPUR")[..2].copy_from_slice(&[any() & 0x3F, 0x1E]);
+            block(&mut state, "SPRT")[..0x100].fill_with(&mut any);
+            block(&mut state, "NTAB")[..0x800].fill_with(&mut any);
+            block(&mut state, "LRAM")[0x10] = 0;
+            block(&mut state, "CPUR")[..2].copy_from_slice(&[0x00, 0x03]);
+            let after = [KNOWN, UNKNOWN].map(|nothing| {
+                let program = program(nothing);
+                block(&mut state, "LRAM")[0x300..][..program.len()].copy_from_slice(&program);
+                console.load(&state).unwrap();
+                console.hold(0, 1 + game % 4);
+                let mut after = console.now().unwrap();
+                block(&mut after, "LRAM")[0x300..][..program.len()].fill(0);
+                after
+            });
+            assert!(after[0] == after[1], "game {game}");
+            waits += u32::from(block(&mut after[0].clone(), "LRAM")[0x10]);
+        }
+        assert!(waits > 300, "{waits} waits ended");
+    }
+
+    #[test]
     fn sprites_copied_twice_by_one_instruction_at_a_frames_end() {
         let mut console = tiny().1;
         console.hold(0, 300);
