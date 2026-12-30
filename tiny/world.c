@@ -1,8 +1,33 @@
 /* A tiny game to play from power-on to its ending. README.md says what for, rooms.h what is where. */
 #include <string.h>
-#include "rooms.h"
 
 /* What can be left out or made smaller, to find out which piece a player trips over: -D<name>=<value>. */
+#ifndef HUNGRY
+#define HUNGRY 0 /* 1: she must fill up before the last fight: the last boss takes more shots than she can bring, and only the walkers' room beside his hall has more. The way out is behind him */
+#endif
+#if HUNGRY
+#ifndef LAST_BOSS_HEALTH
+#define LAST_BOSS_HEALTH 30
+#endif
+#ifndef MOST_AMMO
+#define MOST_AMMO 60
+#endif
+#ifndef MOST_ENERGY
+#define MOST_ENERGY 40
+#endif
+#ifndef FIRST_ENERGY
+#define FIRST_ENERGY 10
+#endif
+#ifndef BOXES_COME_BACK
+#define BOXES_COME_BACK 0
+#endif
+#ifndef WALKERS
+#define WALKERS 3
+#endif
+#ifndef DOOR_SHOTS
+#define DOOR_SHOTS 0
+#endif
+#endif
 #ifndef DOOR_SHOTS
 #define DOOR_SHOTS 5 /* the door in the spikes' room; 0: it stands open */
 #endif
@@ -67,10 +92,17 @@
 #define ENDING_FRAMES 3600 /* the ending's scene, before its last picture */
 #endif
 
+#include "rooms.h"
+
 enum { A = 0x80, B = 0x40, SELECT = 0x20, START = 0x10, UP = 0x08, DOWN = 0x04, LEFT = 0x02, RIGHT = 0x01 };
 enum { FAR_RIGHT = 248, FAR_DOWN = 232, SPEED = 2, SHOT_SPEED = 6 };
 enum { HEART = (MOST_ENERGY + 11) / 12, SHOTS = (MOST_AMMO + 11) / 12 }; /* what one of the pictures at the sides stands for */
-enum { FIRST_ROOM = 4, SPIKES = 5, FIRST_BOSS = 1, REST = 9, SECOND_BOSS = 11 };
+enum { FIRST_ROOM = 4, SPIKES = 5, FIRST_BOSS = 1 };
+#if HUNGRY
+enum { REST = 11, SECOND_BOSS = 9, LAST_DOOR_ROOM = 9, LAST_DOOR = 0x60, MUST_DIE = 2 };
+#else
+enum { REST = 9, SECOND_BOSS = 11, LAST_DOOR_ROOM = 8, LAST_DOOR = 0xA1, MUST_DIE = (1 << BOSSES) - 1 };
+#endif
 
 static unsigned char pad, pad_before;
 static unsigned char room, x, y, facing;
@@ -166,7 +198,7 @@ static void fill_cells(void) {
     for (k = 0; k < 240; ++k) {
         what = cells[k];
         if ((what == 'd' && (open || !DOOR_SHOTS)) || (what == 't' && boots) || (what == '^' && !HAZARD) || (what == '~' && !WATER)
-            || (what == 'v' && !LEDGE) || (what == 'b' && !REGROW)) cells[k] = '.';
+            || (what == 'v' && !LEDGE) || (what == 'b' && (!REGROW || HUNGRY))) cells[k] = '.';
     }
 #if !BOXES_COME_BACK
     for (k = 0; k < 240; ++k)
@@ -189,7 +221,7 @@ static void fill_cells(void) {
 #endif
     foe = 0;
     if (room == SPIKES && HAZARD) foe = 1;
-    if (room == FIRST_BOSS && BOSSES > 0 && !(dead & 1)) foe = BOSS_HEALTH;
+    if (room == FIRST_BOSS && BOSSES > 0 && !HUNGRY && !(dead & 1)) foe = BOSS_HEALTH;
     if (room == SECOND_BOSS && BOSSES > 1 && !(dead & 2)) foe = LAST_BOSS_HEALTH;
     foe_x = 120;
     foe_y = room == SECOND_BOSS ? 160 : 64;
@@ -419,7 +451,7 @@ void main(void) {
 #endif
         grow_back();
         touch();
-        if (room == 8 && cells[0xA1] == 'l' && dead == (1 << BOSSES) - 1) {
+        if (room == LAST_DOOR_ROOM && cells[LAST_DOOR] == 'l' && dead == MUST_DIE) {
             draw_sprites();
             wait_frames(60); /* seen shut first */
             set_all('l', '.');
