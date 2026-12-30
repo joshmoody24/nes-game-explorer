@@ -2,7 +2,7 @@
 
 Dated results, newest last. Each says what was measured and how to rerun it.
 
-**Lately:** nobody sleeps any more: one rule says who is kept, and one save a place plays (the last entry); 151 lines of program fewer. Before that: what is proven to be worth holding stays on the list, however much of it is lost at once; what is worth holding is learnt from every try, not only from kept saves. Before that: each hit on something that has to be worn down is a step of its own on the way to a goal; 329 lines of program more. On Dec 26 main's program grew by 2,609 lines, as goals came in ("Out for good").
+**Lately:** a truer price of what is still missing went out again: it played worse at the newest wall (the last entry). Before that: nobody sleeps any more: one rule says who is kept, and one save a place plays; 151 lines of program fewer. Before that: what is proven to be worth holding stays on the list, however much of it is lost at once; what is worth holding is learnt from every try, not only from kept saves. Before that: each hit on something that has to be worn down is a step of its own on the way to a goal; 329 lines of program more. On Dec 26 main's program grew by 2,609 lines, as goals came in ("Out for good").
 
 ## 2026-11-24: emulator throughput (unit: Ryzen 9 9900X, 12 cores / 24 threads)
 
@@ -15553,6 +15553,8 @@ Counted: jobs 6176-6181, 6231, 6232 (little game), 6227-6230, 6295 (Metroid), 60
 **Known to be weak.** The first killer is still turned away: the list is looked at once per 1M frames, and she is the one it is learnt from. The file's fields are the old ones but count something else, so its number is 34 and older files are refused. The end of a try that hears no button isn't counted, but one that ends dying is. `tools/breaks` found 15 of 26 breaks that no quick test sees: how a lost end is told and whether it hears a button (play.rs, on main untested too), the hand-over of a round, and the asking of supplies; all of them are played by the slow test of a whole game.
 
 ## Who lacks several items is priced with all of them, fought for or not (Dec 29; branch no-forgetting; ~/metroid-work/no-forgetting/MARKS.md)
+**Reverted the same evening: it plays worse at the newest wall (the last entry).** What follows is what it was.
+
 **The hole:** the way to an end was priced through the first item she still lacks, and from there with only those of the rest that are *fought for*. Any other was forgotten, so who lacked two could look cheaper than who lacked one. A random world with things nobody fights for finds it after 1 to 24 worlds; with all missing items handed on, 5,000 worlds are green. Out of a room that nobody left with an item, the way on now costs the cheapest that anybody with it knows, not only what the last step costs.
 
 **Reckoned on stored files, not played** (job 6523): turns of one round that go to where somebody won the end later, 5 dice. An end asks for one thing or none, and nothing changes; or for three that nobody fights for, and then:
@@ -15763,3 +15765,38 @@ The test of the map had room for 400 and asked for 6 rooms; this rule didn't pas
 - Asking each save whether she heeds a button at all, so that the dead get no turns (branch one-future): the questions cost 5 to 7 frames of 100 to save at most 5.
 
 **Not shown:** that a long game gets further. Who stands behind the foremost, with fewer things but more shots, plays only if a goal asks: at a wall nobody dreamt a way through that can be never. Before an amount is known to matter, a shorter way with fewer shots replaces a richer save for good. An earlier test over 48 games, without sleepers and without anybody kept in their place, found 0.63 times as many new things.
+
+## 2026-12-29: pressing buttons to see what is spent (supplies.rs) stays
+
+First look only: all on seeds that the rules were picked on, no exam.
+
+**What it is for:** a short, early and clean list of the numbers of which more is worth having. Who is kept hangs on that list. The rough list by rises and falls has the true numbers early too, but with so much junk beside them that a few shots count for nothing.
+
+**Tried in its place, each played without it:**
+
+- *What two tries end with differs, less how often a try changes it; the first by that counts.* The little game: 5 of 10 won. Energy comes first and the shots starve.
+- *The same room by room, whatever luck doesn't explain counts, nothing else is listed.* 3 of 10; in Metroid some thirty junk numbers pass.
+- *The first of these, and what dreams took.* 1 of 10. What dreams take is clean only while they are lent clean things: lent junk, they take junk.
+- *The one number that saves in a room differ in most.* The little game 10 of 10, but in Metroid junk wins over energy, and fewer rooms.
+- *The same, times how one-sidedly it falls: who counts stays while it falls oftener than it rises.* **This came near:** 10 of 10, and in Metroid 70 87 91 100 rooms at 300M frames, where main had 74 80 95 99 in other jobs, with less junk. But it never names the missiles.
+- *That, dreams lent every listed number, and what they took to two rooms counts too.* Built whole (branch `no-supplies`, 291be61e: 136 lines in, 304 out). The little game 9 of 10: a timer was picked first and never lost its place. In Metroid fewer rooms than main beside it in 4 of 4, at 100M frames 18 44 66 36 against 62 70 69 70. That is why it ended here.
+
+**Not known:** why the last one finds fewer rooms. Suspected, not tested: dreams that lend every listed number, junk with it. Nor whether it named the missiles: the script that played it cut each line of the log before the list of supplies and threw the runs away. That was a mistake of the test, not a result.
+
+**If somebody tries again:** the number that came near needs a way to lose its place, and something other than pressing buttons that names the missiles.
+
+## The mend for forgetting goes out again: the truer price plays worse (Dec 29; ~/metroid-work/no-forgetting/MARKS.md)
+Pricing the way with every item she still lacks (the entry "Who lacks several items is priced with all of them") is right by the code, and it had landed before its own marks were met. Four pairs from new-7002, 200M frames each, same dice, with and without; jobs 6702-6706, 6790-6792; `s/walls.py`, `s/whoturns.py`. Barriers broken are those broken by savers with 50 energy or more:
+
+| game | without: barriers | with | without: saves of such savers past two barriers | with | without: hall turns of the already dead | with |
+|---|---|---|---|---|---|---|
+| 7301 | 2 | 1 | 5 | 0 | 4% | 10% |
+| 7302 | 2 | 1 | 4 | 0 | 4% | 15% |
+| 7303 | 3 | 0 | 4,199 | 0 | 2% | 16% |
+| 7304 | 1 | 1 | 0 | 0 | 2% | 15% |
+
+Behind in three and even in one: strong savers broke 8 barriers without it, 3 with it. By savers of any energy nothing is lost: 4, 4, 3 and 4 barriers without, 4 in all four games with. The rule for the last pair (behind or even = out) was written down when its first half had been read and its second hadn't.
+
+**Why, as a best guess, not tested:** the mend makes dearer whoever has more items still to win, so the turns move to those furthest on. Here these are weak, and many are dead already: a price in tries left doesn't see who can't live on. The share of turns that strong savers behind get is no proof of it: without the mend it was 42 to 49% in three games, but 22% in the fourth, as in those with it (15 to 24%). Any price that only tells better what is still missing may do the same here, until something counted tells who can't live on.
+
+**Known again on main:** who lacks two items of which one isn't fought for may look cheaper than who lacks one. Two tests say so and are ignored, with the reason.
