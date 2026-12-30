@@ -600,6 +600,10 @@ fn tries_to(last: &LastSteps, held: &Holding, steps: &Steps) -> Far {
 
 #[cfg(test)]
 mod tests {
+    use std::hash::BuildHasher;
+
+    use rustc_hash::FxBuildHasher;
+
     use super::*;
     use crate::dice::Dice;
 
@@ -629,7 +633,8 @@ mod tests {
             assert_eq!((&written, rmp_serde::from_slice(&written).unwrap()), (&rmp_serde::to_vec(one).unwrap(), held.clone()));
             for other in &maps {
                 let its = Holding::from(other.clone());
-                assert_eq!((held.cmp(&its), held == its), (one.cmp(other), one == other), "{one:?} {other:?}");
+                assert_eq!((held.cmp(&its), held.partial_cmp(&its), held == its), (one.cmp(other), one.partial_cmp(other), one == other), "{one:?} {other:?}");
+                assert_eq!(FxBuildHasher.hash_one(&held) == FxBuildHasher.hash_one(&its), one.values().eq(other.values()), "one hash for many makes finding slow");
                 assert_eq!(Arc::ptr_eq(&held.things, &its.things), one.keys().eq(other.keys()));
             }
         }

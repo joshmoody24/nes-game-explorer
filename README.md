@@ -44,6 +44,8 @@ she goes and wins first, if she lacks it. The other tries are free play (`goals.
   how much and how sure. Ask after every pair, stop once it is clear.
 - `tools/breaks`: makes small breaks in the lines you changed and lists those no test notices.
 - `tools/dev <command>`: runs anything in the flake's shell without `nix develop`'s wait.
+- `tools/dev $(tools/built) play ...`: the program of this checkout. Each source is built once on a machine and kept; `cargo build` in a job's own checkout costs
+  40 s and 1 GB each time.
 - `tools/capped 4G <command>`: every job on our machines runs in it. It keeps the budgets of memory and disk in `write_budget.py`. These two are the last Python.
 - `tools/worktree <name>`: a checkout in `~/explorer/worktrees`, with the ROMs. Everything of ours goes in `~/explorer`.
 - In a new clone, once: `for hook in pre-commit pre-push; do cp tools/no-conflict-markers "$(git rev-parse --git-common-dir)/hooks/$hook"; done`. Git then
