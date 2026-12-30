@@ -229,6 +229,7 @@ fn program(rom: &Path) -> Result<Vec<u8>> {
 
 /// What random play from there went through.
 fn first_seen(core: &Path, rom: &Path, first: &[u8]) -> Result<Seen> {
+    program(rom)?; // refuses what the core can't count
     let mut console = Console::open(core, rom, None)?;
     let mut dice = Dice::new(&[0]);
     let button = || [(0, 0), (UP, A), (DOWN, B), (LEFT, SELECT), (RIGHT, A | B)];
@@ -403,6 +404,21 @@ mod tests {
         assert!(growth.after(Vec::new()).is_err());
         assert_eq!(files(home.path()), 0);
         assert!(Shelf::of(home.path(), &core, &rom).unwrap().seen().is_none());
+    }
+
+    #[test]
+    fn a_program_larger_than_the_core_counts_is_refused_in_words() {
+        let ([core, rom], home) = (tiny(), tempfile::tempdir_in("/dev/shm").unwrap());
+        let mut game = std::fs::read(rom).unwrap();
+        let program = 16..16 + usize::from(game[4]) * 0x4000;
+        let large = game[program.clone()].repeat(2 * MOST_PROGRAM / program.len());
+        game[4] = (large.len() / 0x4000) as u8;
+        game.splice(program, large);
+        let rom = home.path().join("large.nes");
+        std::fs::write(&rom, game).unwrap();
+        let start = Console::open(&core, &rom, None).unwrap().now().unwrap();
+        let refused = made_in(home.path(), &core, &rom, &start).unwrap_err();
+        assert!(format!("{refused:#}").contains("a program of 2097152 bytes"), "{refused:#}");
     }
 
     #[test]
