@@ -241,12 +241,6 @@ impl Tally {
         self.falls_oftener(byte) && changes.mostly_small()
     }
 
-    /// Its falls are small, but what it is given may come in heaps.
-    fn spent_and_given(&self, byte: usize) -> bool {
-        let changes = self.changes[byte];
-        self.falls_oftener(byte) && changes.all() - f64::from(changes.small) <= f64::from(changes.up) + (1.0 - SMALL_SHARE) * changes.all()
-    }
-
     fn falls_oftener(&self, byte: usize) -> bool {
         let changes = self.changes[byte];
         changes.up >= 1 && changes.down >= SPENT * changes.up && self.is_in(ROOMS, byte)
@@ -264,6 +258,11 @@ impl Tally {
     pub fn lasting(&self) -> Vec<usize> {
         let lasts = |byte: usize| self.changes[byte].all() <= RARE * f64::from(self.steps) && self.reads(byte, |(gained, lost)| gained > 0 && lost == 0);
         (0..self.changes.len()).filter(|&byte| lasts(byte) && !self.is_clock(byte)).collect()
+    }
+
+    /// Who holds much may lose much in one try: a proven supply's falls needn't be small.
+    fn still_spent(&self, proven: &BTreeSet<usize>) -> BTreeSet<usize> {
+        proven.iter().copied().filter(|&byte| self.falls_oftener(byte)).collect()
     }
 
     /// The bytes that are gained or spent, one for all that moved as one: which of them stands for the rest is as good as the next, but a preferred one goes first.
@@ -288,15 +287,14 @@ fn items(tally: &Tally, pushed: &[Pushed], proven: &BTreeSet<usize>) -> BTreeSet
 /// The bytes that may be supplies: what the judge (supplies.rs) is asked about.
 pub fn candidates(tally: &Tally, pushed: &[Pushed], proven: &BTreeSet<usize>) -> BTreeSet<usize> {
     let none = BTreeSet::new();
-    &tally.movers(&none, &none) - &items(tally, pushed, proven)
+    &(&tally.movers(&none, &none) | &tally.still_spent(proven)) - &items(tally, pushed, proven)
 }
 
 pub fn learned(tally: &Tally, pushed: &[Pushed], proven: &BTreeSet<usize>, junk: &BTreeSet<usize>) -> Hoard {
     let items = items(tally, pushed, proven);
     // As the hits on a barrier that heals: they rise and fall like one.
     let moved_on: BTreeSet<usize> = pushed.iter().map(|one| one.number.byte).collect();
-    let proven_still = proven.iter().copied().filter(|&byte| tally.spent_and_given(byte)).collect();
-    let supplies = &(&(&(&tally.movers(&items, junk) - &moved_on) | &proven_still) - junk) - &items;
+    let supplies = &(&(&(&tally.movers(&items, junk) - &moved_on) | &tally.still_spent(proven)) - junk) - &items;
     let masks = |byte: usize| if tally.counts(byte) { vec![255] } else { (0..8).map(|bit| 1 << bit).collect() };
     let item = |&byte: &usize| masks(byte).into_iter().map(move |mask| Entry { byte, mask, kind: Kind::Item });
     let supply = |&byte: &usize| Entry { byte, mask: 255, kind: if proven.contains(&byte) { Kind::Proven } else { Kind::Supply } };
@@ -414,15 +412,17 @@ mod tests {
     }
 
     #[test]
-    fn a_proven_supply_stays_though_it_is_given_in_heaps() {
+    fn a_proven_supply_stays_though_it_comes_and_goes_in_heaps() {
         let mut tally = Tally::new(vec![0], &[]);
         (0..300).for_each(|step| tally.count(&[75 - (step % 75) as u8], &[74 - (step % 75) as u8], Some([step % 2, 0])));
         (0..30).for_each(|step| tally.count(&[0], &[75], Some([step % 2, 0])));
         assert!(!kinds(&tally, Vec::new(), &[]).contains(&Kind::Supply), "one that nobody proved goes");
         assert_eq!(kinds(&tally, Vec::new(), &[0]), BTreeSet::from([Kind::Proven]));
-        let mut lost_in_heaps = |times| { (0..times).for_each(|step| tally.count(&[75], &[0], Some([step % 2, 0]))); kinds(&tally, Vec::new(), &[0]) };
-        assert_eq!(lost_in_heaps(3), BTreeSet::from([Kind::Proven]), "one change in a hundred may be a large fall");
-        assert!(lost_in_heaps(60).is_empty(), "what goes in heaps isn't spent");
+        (0..60).for_each(|step| tally.count(&[75], &[0], Some([step % 2, 0])));
+        assert_eq!(kinds(&tally, Vec::new(), &[0]), BTreeSet::from([Kind::Proven]), "who holds much may lose much in one try");
+        assert_eq!(candidates(&tally, &[], &BTreeSet::from([0])), BTreeSet::from([0]), "it goes on being asked, and may lose its place by the answers");
+        (0..200).for_each(|step| tally.count(&[0], &[1], Some([step % 2, 0])));
+        assert!(kinds(&tally, Vec::new(), &[0]).is_empty(), "what doesn't fall oftener than it rises isn't spent");
     }
 
     #[test]
@@ -446,7 +446,7 @@ mod tests {
         let moved_on = |byte| [Pushed { room: [0, 0], number: crate::dreams::Move { byte, rises: true }, leaves: Vec::new(), signs: Vec::new(), at: Some(8) }];
         let told = |byte, proven: &[usize]| learned(&tally, &moved_on(byte), &proven.iter().copied().collect(), &BTreeSet::new()).0.iter().map(|entry| entry.kind).collect::<Vec<_>>();
         assert_eq!([told(1, &[]), told(0, &[]), told(0, &[0])], [vec![Kind::Supply], vec![], vec![Kind::Proven]]);
-        assert_eq!(candidates(&tally, &moved_on(0), &BTreeSet::new()), BTreeSet::from([0]), "it goes on being asked");
+        [&[][..], &[0]].iter().for_each(|proven| assert_eq!(candidates(&tally, &moved_on(0), &proven.iter().copied().collect()), BTreeSet::from([0]), "it goes on being asked"));
     }
 
     #[test]

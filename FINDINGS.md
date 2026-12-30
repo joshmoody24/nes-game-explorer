@@ -2,7 +2,7 @@
 
 Dated results, newest last. Each says what was measured and how to rerun it.
 
-**Lately:** what is worth holding is learnt from every try, not only from kept saves (the last entry). Before that: each hit on something that has to be worn down is a step of its own on the way to a goal; 329 lines of program more. On Dec 26 main's program grew by 2,609 lines, as goals came in ("Out for good").
+**Lately:** what is proven to be worth holding stays on the list, however much of it is lost at once (the last entry); what is worth holding is learnt from every try, not only from kept saves. Before that: each hit on something that has to be worn down is a step of its own on the way to a goal; 329 lines of program more. On Dec 26 main's program grew by 2,609 lines, as goals came in ("Out for good").
 
 ## 2026-11-24: emulator throughput (unit: Ryzen 9 9900X, 12 cores / 24 threads)
 
@@ -15551,3 +15551,64 @@ Main's rooms divided by this one's: 1.01 in the middle (mark: at most 1.15). So 
 Counted: jobs 6176-6181, 6231, 6232 (little game), 6227-6230, 6295 (Metroid), 6060-6063, 6021 (stored games), 6296-6298, 6437, 6438 (merged); by the programs' own minute lines.
 
 **Known to be weak.** The first killer is still turned away: the list is looked at once per 1M frames, and she is the one it is learnt from. The file's fields are the old ones but count something else, so its number is 34 and older files are refused. The end of a try that hears no button isn't counted, but one that ends dying is. `tools/breaks` found 15 of 26 breaks that no quick test sees: how a lost end is told and whether it hears a button (play.rs, on main untested too), the hand-over of a round, and the asking of supplies; all of them are played by the slow test of a whole game.
+
+## Who lacks several items is priced with all of them, fought for or not (Dec 29; branch no-forgetting; ~/metroid-work/no-forgetting/MARKS.md)
+**The hole:** the way to an end was priced through the first item she still lacks, and from there with only those of the rest that are *fought for*. Any other was forgotten, so who lacked two could look cheaper than who lacked one. A random world with things nobody fights for finds it after 1 to 24 worlds; with all missing items handed on, 5,000 worlds are green. Out of a room that nobody left with an item, the way on now costs the cheapest that anybody with it knows, not only what the last step costs.
+
+**Reckoned on stored files, not played** (job 6523): turns of one round that go to where somebody won the end later, 5 dice. An end asks for one thing or none, and nothing changes; or for three that nobody fights for, and then:
+
+| file, end [0,-12] | main | this |
+|---|---|---|
+| night-2603 leg 4 | 133 of 60,093 | 386 |
+| one-price leg 6 | 115 of 31,038 | 167 |
+| clean-4127 leg 2 | 936 of 43,970 | 952 |
+
+**Corrected, Dec 29, 18:55: at the newest wall it changes turns too.** new-7002 (end [-1,-3], 47,014M frames) asks for four items beside energy. Nobody won it later in our files, so counted is the share of its 77,869 turns that begin in the last hall:
+
+| new-7002 | main | this | savers dearer | cheaper |
+|---|---|---|---|---|
+| as stored (none of the four listed as fought for; job 6590) | 36.9% | 78.9% | 78,514 of 83,213 (76,010 over 2x) | 0 |
+| list learned anew by 3M frames of main 1390b608 (two of the four fought for; job 6599) | 82.2% | 77.7% | 8,522 of 71,005 (none over 2x) | 55,667 (895 under half) |
+
+As a game goes on the list is learned anew, so the second line is what play sees. It is being played: four dice of 200M frames from there, with and without this.
+**It landed before its own marks were met** (MARKS.md, 16:50): start A had two pairs of four, leg 11 was withdrawn because no price changed there; only the fresh games were complete. It is on main provisionally until the four pairs from new-7002 are read; if this is behind in all four, it goes.
+
+Of the other files read, the same to the last price: six more ends of those and other files, leg 11 (jobs 6358, 6452), and all 56 ends of 15 young games (job 6532), none of which asks for two items of which one isn't fought for. The little game is the same to the frame on 12 seeds (5201-5212, all beaten, jobs 6517, 6518, merged 6560, 6561).
+**So no better play is claimed:** ten pairs of fresh Metroid of 40M frames gave main's rooms / this one's 0.97 in the middle, but no goal had begun in them, so that shows only the dice.
+
+**It isn't what makes the richer dearer on leg 11.** There one spot's saver who holds at least as much is dearer in 348,042 of 8.8M pairs (list learned anew, job 6358), none of them by this: that end asks for two items that are both fought for. The cause there: who runs out of missiles is sent for more and is then priced as holding 16 (17,132 tries), who has two more doesn't run out, isn't offered them, and is priced as she is (77,433).
+
+**Known to be weak.** An item that nobody was ever seen to win is still forgotten: there the way on costs what the last step costs. Items that one event leaves together are paid for once each. The search tries the rest in every order, so it doubles with each missing item: in a made-up world of 300 rooms ten items took 5.9 s for one saver (main 0.36 s); today's stored ends ask for four at most, ends of 10 and 11 were seen on Dec 28. Trying the rest in one order only would be quick, but then who made a step more can look dearer (a random world says so).
+
+## Audit (Dec 29, 18:48)
+
+Since 12:55, by reading. The seven points before: mostly acted on; making room on leg 11 is still untested.
+1. **Seven things landed, each raced against another main; the whole was never tested.** Acted on: final main plays this morning's dice (fresh Metroid 6101-6110, old hall, newest wall) as soon as the energy mend is in.
+2. **Energy falls off the list of what counts in long games** (since learn-first, 195d83d2: 3 of 6 games of 300M frames; before it 0 of 6): a proven supply had to fall in small steps nearly always, and every try counts now. Being mended; tests at the late walls start anew on the mend.
+3. **"Forgetting" (016956d7) landed before its own marks at late starts were met.** On the newest wall's file it moves the last hall's share of goal turns from 37 to 79 of 100 (reckoned). Provisional: it goes out again if it plays clearly worse there.
+4. **Learn-first's harder test looked only at the end, like the one it had missed.** What failed is watched throughout from now on.
+5. **The draw in two steps was slower from strong saves before the first barrier:** second barrier broken by a living save with 50 energy or more 1 of 8, the draw before it 5 of 6 (100M frames). On 195d83d2 6 of 8, on other dice; why isn't known.
+6. **What is nearest to winning had to wait:** a reached goal that stays open, and the missiles (five barriers take some 55, nobody there holds more than 47). Both go first now.
+7. **"The rich may fetch too" touches a question that is Josh's:** held back.
+8. **Lines** (to each file's first tests): 7,700 at 12:18, 7,582 now.
+
+## What is proven stays on the list: energy fell off it in long games (Dec 29)
+
+**The fault,** on main from 17:27 on, with "Learn from every try": in Metroid games of 300M frames energy left the list of what is worth holding, though the questions had proven it as surely as they can. Gone in 3 of 6 games (dice 4150-4155: from 113M, 212M and 300M on), and for 84M frames in one of the six games learn-first was judged by (4143), back before its end. Its mark looked only at the end, so nobody saw it.
+**Why.** A proven supply stayed only while all but some 1 in 100 of its changes were small. Kept saves had seldom lost much, for who had lost much wasn't kept. Of all tries, one or two in a hundred of a strong save lose 100 energy or more.
+**Now** what is proven stays as long as it falls at least twice as often as it rises, whatever its falls look like; and it goes on being asked about, so that it can lose its place by the answers. Before, what fell in large steps was never asked again: energy in 4150 was last asked at 100,025 saves of 343,795.
+**What the condition did.** It came on Dec 27 against four junk bytes, together with the other one (falls oftener than it rises). In the counts of eleven stored games energy is the only proven byte it threw out.
+
+**The exam** (marks written before): energy and missiles, once proven, never leave the list at any look.
+
+| Metroid from switching on, 300M frames, six dice each | energy left the list |
+|---|---|
+| 4174-4179, this (nobody had played them) | 0 of 6 |
+| 4150-4155, this | 0 of 6 |
+| 4150-4155, main 195d83d2 | 3 of 6 |
+
+**A mark MISSED:** other bytes proven at the end of 4174-4179 were to be no more than on main before learn-first (3e97e229) on the same dice: 22 in six games together against 13. The mend isn't what lets them in: in the counts of all twelve games the old condition would again have thrown out only energy (4151 and 4174), and on 4150-4155 there are 15 with it, 16 without. On 4138-4143 main before learn-first had 20, so the number jumps with the dice; whether learn-first proves more junk isn't settled. Rooms there: 91 99 99 93 105 88, on main before learn-first (3e97e229) 98 96 95 99 92 95. In 4150-4155: 99 97 99 85 101 93, on 195d83d2 98 95 99 85 101 93.
+The little game, 4192-4203: 12 of 12 with it and on main, each won at the same frame, so there it changes nothing.
+Counted: jobs 6553, 6554, 6540, 6470 (Metroid), 6555, 6543 (little game), by the programs' own minute lines, some 28 to 31 a game, and by "is no longer worth holding" in their logs.
+
+**Known to be weak.** What isn't proven yet is still asked about only while its changes are nearly all small: in a game whose hits cost more than 16 each a supply would never be asked about. Clocks fall oftener than they rise in some games; only the questions keep them out.
