@@ -15872,3 +15872,15 @@ Thousand frames a processor second, by turns on quiet cores, main 112a600d again
 - **Cost:** first file 9 s (21 s before), 2.1 MB. The one a 4-thread run of A made: 124 s beside the run, 7.3 MB, held once by each thread, and a compiler's 180 MB within the run's memory cap. A round lasts some 19M frames at A, so a run shorter than two rounds and the compiling gains nothing, and what it lacked is forgotten.
 - **Following branches never taken** made the files a quarter larger and nothing faster. Longer pieces, -O3 and -march=native bring nothing either (job 7365).
 - That x and y are bytes, told to the compiler (112a600d): files a third smaller, 2 to 8% faster.
+
+## The console's own work that nobody looks at: 12% faster in Metroid, 51% in Mario; sound stays (Dec 30, 03:00; tag: measured, processor time by turns on quiet rented cores; branch core-waste-3; ~/metroid-work/core-waste)
+| What | Gain | |
+|---|---|---|
+| The first sprite's touch from the tiles behind it, no lines drawn without a picture | Metroid from power-on +12.0% (±0.3), 24 of 24 pairs | in |
+| A wait for the picture chip's answer is skipped, as one for an interrupt was | all together: Mario +51% (±2), 16 of 16; Metroid from power-on +12.4% (±0.3), 16 of 16; from start A +4.2% (±1.1), 8 of 8 | in |
+| Sound: the same states with less work | +0.3% (±0.3) for some 50 lines | out |
+| Sound: silent channels not played at all | +4.1% (±0.3), 16 of 16 | **out for good** |
+| Counting too many sprites on a line another way | 1% at most; slower in all eight timings | out |
+- **Why sound stays:** the last form changes bytes in every state that no game can read. Every stored save's sum would change, so the check that each comes out the same would be lost, and films would sound otherwise. 4% isn't worth that.
+- **Two old faults of the emulator mended on the way.** Without a picture the sideways scroll was taken over a line too early if it changed while the first sprite was drawn. And drawing from the last tile of the last grid, with the left 8 dots hidden, showed the wrong line of that tile. In real saves neither was seen; in made-up starts states part from the old ones about once in two million steps.
+- The files of all timed games were the same byte for byte, before and after; so were two games of 30M frames from one thread.
