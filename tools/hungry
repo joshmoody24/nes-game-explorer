@@ -18,7 +18,7 @@ one_game() { # seed
     "$program" "$folder" "$THREADS" "$1" "$FRAMES" | tr '\r' '\n')
   fate=$(grep -oP '^beaten by save \d+ at \K[\d.]+M' <<< "$told" || true)
   takes=$(grep -oP '"0,2 takes \K[^,]*' <<< "$told" | tail -n 1 || true)
-  # Each line of `bytes` is {"at":..,"bytes":[room,energy,shots,health of whoever is there],..}
+  # Each line of `bytes` is {"at":..,"bytes":[room,energy,shots,health of whoever is there],..}. The last boss is in room 9, on square 1,2; behind him is square 0,2.
   sed -E 's/.*"at":([0-9]+).*"bytes":\[([0-9]+),([0-9]+),([0-9]+),([0-9]+)\].*/\1 \2 \3 \4 \5/' "$folder/bytes" | awk -v seed="$1" -v fate="$fate" -v takes="${takes:-not known}" '
     $1 > last { last = $1 }
     $2 == 9 && $3 && $5 { if ($5 > whole) { whole = $5; saves = fullest = 0 } }
