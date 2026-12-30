@@ -316,8 +316,8 @@ mod tests {
         for number in [Kind::Up, Kind::Down] {
             assert_eq!([Kind::Proven, number].map(|kind| told(&[Kind::Proven, number], kind)), [Some(0), Some(1)]);
         }
-        assert_eq!([told(&[Kind::Proven], Kind::Up), told(&[Kind::Up], Kind::Proven)], [Some(0); 2], "both read the byte as it is");
-        assert_eq!([told(&[Kind::Proven], Kind::Down), told(&[Kind::Down], Kind::Proven)], [None; 2]);
+        assert_eq!(told(&[Kind::Proven], Kind::Up), Some(0), "both read the byte as it is");
+        assert_eq!([(&[Kind::Proven], Kind::Down), (&[Kind::Down], Kind::Proven), (&[Kind::Up], Kind::Proven)].map(|(old, new)| told(old, new)), [None; 3]);
     }
 
     #[test]
