@@ -15563,12 +15563,22 @@ Counted: jobs 6176-6181, 6231, 6232 (little game), 6227-6230, 6295 (Metroid), 60
 | one-price leg 6 | 115 of 31,038 | 167 |
 | clean-4127 leg 2 | 936 of 43,970 | 952 |
 
-The same to the last price: six more ends of those and other files, leg 11 (jobs 6358, 6452), and all 56 ends of 15 young games (job 6532), none of which asks for two items of which one isn't fought for. The little game is the same to the frame on 12 seeds (5201-5212, all beaten, jobs 6517, 6518, merged 6560, 6561).
+**Corrected, Dec 29, 18:55: at the newest wall it changes turns too.** new-7002 (end [-1,-3], 47,014M frames) asks for four items beside energy. Nobody won it later in our files, so counted is the share of its 77,869 turns that begin in the last hall:
+
+| new-7002 | main | this | savers dearer | cheaper |
+|---|---|---|---|---|
+| as stored (none of the four listed as fought for; job 6590) | 36.9% | 78.9% | 78,514 of 83,213 (76,010 over 2x) | 0 |
+| list learned anew by 3M frames of main 1390b608 (two of the four fought for; job 6599) | 82.2% | 77.7% | 8,522 of 71,005 (none over 2x) | 55,667 (895 under half) |
+
+As a game goes on the list is learned anew, so the second line is what play sees. It is being played: four dice of 200M frames from there, with and without this.
+**It landed before its own marks were met** (MARKS.md, 16:50): start A had two pairs of four, leg 11 was withdrawn because no price changed there; only the fresh games were complete. It is on main provisionally until the four pairs from new-7002 are read; if this is behind in all four, it goes.
+
+Of the other files read, the same to the last price: six more ends of those and other files, leg 11 (jobs 6358, 6452), and all 56 ends of 15 young games (job 6532), none of which asks for two items of which one isn't fought for. The little game is the same to the frame on 12 seeds (5201-5212, all beaten, jobs 6517, 6518, merged 6560, 6561).
 **So no better play is claimed:** ten pairs of fresh Metroid of 40M frames gave main's rooms / this one's 0.97 in the middle, but no goal had begun in them, so that shows only the dice.
 
 **It isn't what makes the richer dearer on leg 11.** There one spot's saver who holds at least as much is dearer in 348,042 of 8.8M pairs (list learned anew, job 6358), none of them by this: that end asks for two items that are both fought for. The cause there: who runs out of missiles is sent for more and is then priced as holding 16 (17,132 tries), who has two more doesn't run out, isn't offered them, and is priced as she is (77,433).
 
-**Known to be weak.** An item that nobody was ever seen to win is still forgotten: there the way on costs what the last step costs. Items that one event leaves together are paid for once each. The search tries the rest in every order, so it doubles with each missing item: in a made-up world of 300 rooms ten items took 5.9 s for one saver (main 0.36 s); today's stored ends ask for three at most, ends of 10 and 11 were seen on Dec 28. Trying the rest in one order only would be quick, but then who made a step more can look dearer (a random world says so).
+**Known to be weak.** An item that nobody was ever seen to win is still forgotten: there the way on costs what the last step costs. Items that one event leaves together are paid for once each. The search tries the rest in every order, so it doubles with each missing item: in a made-up world of 300 rooms ten items took 5.9 s for one saver (main 0.36 s); today's stored ends ask for four at most, ends of 10 and 11 were seen on Dec 28. Trying the rest in one order only would be quick, but then who made a step more can look dearer (a random world says so).
 
 ## Audit (Dec 29, 18:55)
 
