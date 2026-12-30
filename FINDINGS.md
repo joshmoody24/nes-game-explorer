@@ -16101,3 +16101,16 @@ Two bugs and one hidden coupling shown by throwaway tests; being mended (branch 
 - A ROM over 1 MB of program panics before its clear message (read, not run). Rare.
 - Still open from 02:38: the first who holds a boss's defeat takes over the losers' tries and old ground at that place.
 - Looked for and not found: races between threads, memory that grows without bound, a stop that changes a one-thread run.
+
+## Added up over the whole game, the dreams' ways tell what matters: energy, items and missiles on top, 709 of 779 things held never needed (Dec 30, 13:40; tag: first look; ~/metroid-work/which-numbers)
+Josh asked why by the end of a game there is no clue which numbers are valuable. There is: it was only never added up. Each room reached in a dream has its ways, the fewest lent things that were enough. Over the big game's 1,365 ways in 295 rooms: energy is part of one in 281 rooms, the byte of items in 199 down to 10 (seven of its eight bits, among the first 16), missiles in 131 (fourth). 709 of the 779 things the hoard lists were part of none. A second file of the same line says the same.
+- **Exceptions:** one bit of the items' byte in one room only (35th). Tanks, room for missiles and the bosses' defeats weren't matched to names. Why the items' byte itself shows no living holder wasn't looked into.
+- **Numbers pushed step by step** (hits on doors and bosses) are another book: 18 of 133 count anywhere; each true one matters in few rooms, so such a sum doesn't judge them.
+- **Why it matters:** the hoard's junk makes old rooms look new without end when "room and what she holds" is the unit of attention.
+
+## The steps toward a refill help; the program doesn't name them well enough yet (Dec 30, 13:28; tag: marks first, changed during play before reading; branch steps-to-more f38f3e9a, off by default)
+In the hungry little game's refill room alone, 60,000 tries, ten dice, places split by steps to go: with the true steps (a box is there; a walker lives) 35+ shots alive in 10 of 10 and the boss beaten in 4; with those the program names itself, by swapping single bytes at past gains, 3 of 10 and 0 (asked 7); a clock's steps 0; no steps 0.
+- **Naming alone** found the box in 10 of 10 files, a living walker in 9, with at most two false names in 9; placebo none in 18.
+- **Why it fails:** the box shows only when all walkers are dead, so "that walker is dead" is needed and gets named, and whoever stands in the emptied room takes the turns. Asking for all names together doesn't mend it.
+- **Metroid:** in 17 of 20 gains the drop's slot is found, with 5 to 62 other names. From states with a true drop lying there 86 of 8,000 tries gain, without it 10: odds may be the better question than need.
+
