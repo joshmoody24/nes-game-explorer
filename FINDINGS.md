@@ -15800,3 +15800,12 @@ Behind in three and even in one: strong savers broke 8 barriers without it, 3 wi
 **Why, as a best guess, not tested:** the mend makes dearer whoever has more items still to win, so the turns move to those furthest on. Here these are weak, and many are dead already: a price in tries left doesn't see who can't live on. The share of turns that strong savers behind get is no proof of it: without the mend it was 42 to 49% in three games, but 22% in the fourth, as in those with it (15 to 24%). Any price that only tells better what is still missing may do the same here, until something counted tells who can't live on.
 
 **Known again on main:** who lacks two items of which one isn't fought for may look cheaper than who lacks one. Two tests say so and are ignored, with the reason.
+
+## Audit (Dec 30, 00:50)
+Whole report: ~/metroid-work/audits/dec30-0050.md. By reading; nothing played.
+1. **"Supplies are what's missing" holds, but the jump comes with energy.** Strong savers filled by hand, program unchanged, furthest of five barriers in four games each: unfilled 3 3 3 2, 70 missiles 3 4 4 4, 160 missiles 4 4 5 3, 160 missiles and full energy 5 5 5 5. Full energy with few missiles wasn't played, nor one full saver among many. Acting: both are played next.
+2. **Rules that fill her may show nothing in 100M frames:** about 10 energy and 3 missile wins a game now. Acting: marks ask for gains that build on gains; longer games if the reckoning says so.
+3. **Six ideas on one start, eight games each: about 1 in 4 that one wins by luck.** Acting: a winner plays again on new dice beside new games of main, and at another wall.
+4. **Too much at once.** Acting: one idea's games at the last hall stopped, two wait.
+5. **Open from before:** jobs that end "exit 0" though nothing was played.
+
