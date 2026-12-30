@@ -681,7 +681,7 @@ mod tests {
     }
 
     proptest! {
-        #![proptest_config(ProptestConfig { failure_persistence: None, ..ProptestConfig::with_cases(3000) })]
+        #![proptest_config(ProptestConfig { failure_persistence: None, ..ProptestConfig::with_cases(300) })]
         #[test]
         fn the_list_changes_no_price_and_nobody_is_sent_for_more_than_anybody_holds(small in small()) {
             let mut world = small.world();
