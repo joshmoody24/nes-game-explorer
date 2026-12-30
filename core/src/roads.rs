@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::counts::{least, level, Entry};
 use crate::dreams::Win;
+use crate::packed::in_order;
 
 /// How much a save holds of each of some things, by byte and bits; 0 is said too, and what isn't said nobody knows. Of two holdings neither may be the greater
 /// (is_within); their order is for maps alone.
@@ -173,6 +174,7 @@ pub struct Roads {
     pub things: BTreeSet<Win>,
     rooms: BTreeMap<u32, Exits>,
     holdings: Vec<Holding>,
+    #[serde(serialize_with = "in_order")]
     numbers: FxHashMap<Holding, usize>,
 }
 
