@@ -24,6 +24,10 @@ pub struct Thing {
 }
 
 impl Thing {
+    pub fn is_in(&self, value: u8) -> bool {
+        value & self.bits >= self.least
+    }
+
     pub fn is_amount(&self) -> bool {
         self.bits == 255
     }

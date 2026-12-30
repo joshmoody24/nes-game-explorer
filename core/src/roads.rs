@@ -244,6 +244,10 @@ impl Roads {
         Ways::new(&self.as_if_asked_for(things.clone()), things, &Passages::new()).find(last, held).iter().map(|(&room, step)| (room, step.price(1))).collect()
     }
 
+    pub fn times_won(&self, thing: To) -> u64 {
+        self.rooms.values().filter_map(|exits| exits.came.get(&thing)).flat_map(|counts| counts.values()).sum()
+    }
+
     /// The rooms where tries that won this began.
     pub fn won_from(&self, thing: To) -> impl Iterator<Item = u32> + '_ {
         self.rooms.iter().filter(move |(_, exits)| exits.came.contains_key(&thing)).map(|(&room, _)| room)

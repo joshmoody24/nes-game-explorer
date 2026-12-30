@@ -21,15 +21,15 @@ const TOWARD_GOALS: f64 = 0.5; // of the tries while there are goals: with run::
 /// By end, how many knew no way
 type Lost = BTreeMap<Point, usize>;
 
-/// Who goes, and the newest save that was asked about
-type Found = (Id, Lost, Vec<Toward>);
+/// Who goes, the newest save that was asked about, and the run's tries up to then
+type Found = (Id, Lost, Vec<Toward>, Option<u64>);
 
 fn find_who_goes(world: World) -> JoinHandle<Found> {
     std::thread::spawn(move || {
         let mut going = going(&world);
         let lost = going.iter().map(|toward| (toward.end, toward.lost)).collect();
         going.retain(|toward| !toward.is_empty());
-        (world.archive.newest(), lost, going)
+        (world.archive.newest(), lost, going, Some(world.tries))
     })
 }
 
@@ -45,6 +45,10 @@ pub struct Choice {
     /// Found meanwhile: that can take a second and more, and the world stands still for whoever reads it
     finding: Option<JoinHandle<Found>>,
     pub lost: Lost,
+    /// The run's tries that the prices in use know of, if there are any
+    pub priced_at: Option<u64>,
+    /// Since the program began: turns while an end was known that somebody should go to, and those of them toward one
+    pub turns: [u64; 2],
     /// All that everybody waited for who goes
     pub took: Duration,
 }
@@ -75,7 +79,7 @@ impl Drawn {
 
 impl Choice {
     pub fn new(threads: usize) -> Self {
-        Choice { threads, crowd: Drawn::default(), weighed_at: None, gone: 0, toward: Vec::new(), newcomers: Vec::new(), finding: None, lost: BTreeMap::new(), took: Duration::ZERO }
+        Choice { threads, crowd: Drawn::default(), weighed_at: None, gone: 0, toward: Vec::new(), newcomers: Vec::new(), finding: None, lost: BTreeMap::new(), priced_at: None, turns: [0; 2], took: Duration::ZERO }
     }
 
     /// Saves may have gone, or hold something else, and who goes is asked anew. Call it from one thread always: malloc keeps the room of a freed copy for the thread that
@@ -96,7 +100,7 @@ impl Choice {
         let began = Instant::now();
         if let Some(found) = self.finding.take_if(|finding| self.threads == 1 || finding.is_finished()) {
             let newest;
-            (newest, self.lost, self.toward) = found.join().expect("finding who goes failed");
+            (newest, self.lost, self.toward, self.priced_at) = found.join().expect("finding who goes failed");
             self.newcomers = world.archive.since(newest).collect();
             self.let_join(world);
             self.leave_out_reached(world);
@@ -114,10 +118,12 @@ impl Choice {
     pub fn pick(&mut self, world: &World, dice: &mut Dice) -> (Id, Option<Aim>) {
         self.hear_who_goes(world);
         self.let_join(world);
+        self.turns[0] += u64::from(!self.lost.is_empty());
         let is_for_a_goal = !self.toward.is_empty() && dice.chance(TOWARD_GOALS);
         while is_for_a_goal && !self.toward.is_empty() {
             let turn = dice.below(self.toward.len() as u64) as usize;
             if let Some((id, aim)) = self.toward[turn].pick(&world.archive, dice) {
+                self.turns[1] += 1;
                 return (id, Some(aim));
             }
             self.toward.remove(turn);
@@ -450,6 +456,7 @@ mod tests {
         let mut choice = choice(&world);
         let toward = (0..4000).filter(|_| { let (id, aim) = choice.pick(&world, &mut dice); world.archive.tried(id, None, 1); aim.is_some() }).count();
         assert!((1900..2100).contains(&toward), "{toward}");
+        assert_eq!(choice.turns, [4000, toward as u64], "as the minute line tells");
     }
 
     #[test]
