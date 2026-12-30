@@ -17,12 +17,12 @@ source=$(tar -C "$copy" --sort=name --mtime=@0 --owner=0 --group=0 --mode=755 -c
 program="$kept/$source"
 exec 9> "$program.lock"
 flock 9
+touch -c "$program"
 if [ ! -s "$program" ]; then
   (cd "$copy/core" && CARGO_TARGET_DIR="$copy/target" "$repo/tools/dev" cargo build --release --bin explorer) >&2
-  cp "$copy/target/release/explorer" "$program.new"
-  sync "$program.new"
-  mv "$program.new" "$program"
+  cp "$copy/target/release/explorer" "$program.new.$$"
+  sync "$program.new.$$"
+  mv "$program.new.$$" "$program"
 fi
-touch "$program"
-find "$kept" -type f -mtime +3 -delete
+find "$kept" -ignore_readdir_race -type f -mtime +3 -delete
 echo "$program"
