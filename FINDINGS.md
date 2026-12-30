@@ -2,7 +2,7 @@
 
 Dated results, newest last. Each says what was measured and how to rerun it.
 
-**Lately:** 542 lines of program went out and not a move of play changed ("Out without a move changed"). Before that: a truer price of what is still missing went out again: it played worse at the newest wall ("The mend for forgetting goes out again"). Before that: nobody sleeps any more: one rule says who is kept, and one save a place plays; 151 lines of program fewer. Before that: what is proven to be worth holding stays on the list, however much of it is lost at once; what is worth holding is learnt from every try, not only from kept saves. Before that: each hit on something that has to be worn down is a step of its own on the way to a goal; 329 lines of program more. On Dec 26 main's program grew by 2,609 lines, as goals came in ("Out for good").
+**Lately:** late games play 1.6x as fast: a run has what its interpreter still plays translated beside it ("Late games play 1.6x as fast"). Before that: 542 lines of program went out and not a move of play changed ("Out without a move changed"). Before that: a truer price of what is still missing went out again: it played worse at the newest wall ("The mend for forgetting goes out again"). Before that: nobody sleeps any more: one rule says who is kept, and one save a place plays; 151 lines of program fewer. Before that: what is proven to be worth holding stays on the list, however much of it is lost at once; what is worth holding is learnt from every try, not only from kept saves. Before that: each hit on something that has to be worn down is a step of its own on the way to a goal; 329 lines of program more. On Dec 26 main's program grew by 2,609 lines, as goals came in ("Out for good").
 
 ## 2026-11-24: emulator throughput (unit: Ryzen 9 9900X, 12 cores / 24 threads)
 
@@ -15846,3 +15846,29 @@ Start A: 619 strong savers before the last five barriers. Main 2aea523d, unchang
 - **Five full ones among 619 got 65 to 100% of the hall's turns:** main does play whoever is full. Whether five are enough: can't say (2 of 4).
 - **Why she comes hungry:** refills lie close by (30 energy once in ~2,000 tries in two rooms, for who has 100+), but only the nearly dead are sent for them, and wins don't build on each other: of 108 refilled savers 29 never got a turn, the middle one 30 tries.
 - **Spreading the refill turns doesn't help:** half to two thirds of the goal turns for more of a supply, the fullest first (branch fullest-first, FARM): spread over 24,000-49,000 savers; strong savers through barrier 2 in 0 of 4 games against main's 3 of 4.
+
+## Code review (Dec 30, 02:38; main b95c80c8, what changed since Dec 29, 13:20)
+Whole report: ~/metroid-work/audits/review-dec30-0115.md. Seven throwaway tests, one game from start A with counters.
+1. **Who first wins a fight, or first holds one of two needed things, gets no goal turn until who goes is found anew** (every 16-60M frames late in a game): `join` finds nobody whose way she could take over. Reproduced; in play 3,323 of 20,724 living savers who couldn't join had a way at the next finding. Being mended, together with refilled savers, who have the same fault.
+2. **A reached end keeps its goal turns until the round ends.** Reproduced; none seen in one game's 82,792 goal turns. Being mended.
+3. **A byte asked about without one moment found counts as asked** (supplies.rs). Reproduced; being mended.
+4. **A first fight winner takes over the losers' tries and old ground,** unlike who first brings an item. Perhaps meant; to be raced.
+No dead code after the 542 lines went out; nothing found that hangs on a map's order, or that a stop and a start change with one thread.
+
+## Late games play 1.6x as fast: what the interpreter still plays is translated beside the run (Dec 30, 02:40; tag: repeated; branch translate-played; ~/metroid-work/translate-played)
+Only code seen in random play from the first moment was translated, so at start A a quarter of all instructions were still interpreted and took half the time. Now the core counts what its interpreter plays; when interpreting unknown code has cost a run as much as the last translating did, it is translated by one compiler beside the run, and the threads go on with it from the next round. What was seen of a game is kept on each machine for the runs after.
+Thousand frames a processor second, by turns on quiet cores, main 112a600d against the new program:
+| what is played | main | new, before it learned | new |
+|---|---|---|---|
+| random buttons, 573 living saves of start A | 98 | 93 | 197 |
+| the same, 3,035 saves of a game played on from A (A-8101), translation learned on it | 152 | 146 | 280 |
+| the same, 3,166 saves of one played on from start C (C-8102), translation learned on A-8101 | 220 | 212 | 275 |
+| the same, 200 young saves | 220 | 217 | 218 |
+| the same, Mario from the start | 352 | 351 | 353 |
+| a whole run from start A, 4 threads, 25M frames | 92 | 94 | 148 |
+| a whole new game, 1 thread, 12M frames | 136 | - | 133 |
+- **Interpreted at start A:** 27% of the instructions before, 0.5% after, nearly all of it jumps through memory and restores of the flags, which are never translated.
+- **Same game:** the end states are equal everywhere (interpreter alone, main, before and after), and a run of one thread and one seed writes the same file to the byte, fresh and from A.
+- **Cost:** first file 9 s (21 s before), 2.1 MB. The one a 4-thread run of A made: 124 s beside the run, 7.3 MB, held once by each thread, and a compiler's 180 MB within the run's memory cap. A round lasts some 19M frames at A, so a run shorter than two rounds and the compiling gains nothing, and what it lacked is forgotten.
+- **Following branches never taken** made the files a quarter larger and nothing faster. Longer pieces, -O3 and -march=native bring nothing either (job 7365).
+- That x and y are bytes, told to the compiler (112a600d): files a third smaller, 2 to 8% faster.
