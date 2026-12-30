@@ -21,17 +21,6 @@ use crate::supplies::Evidence;
 const LEARN_EVERY: u64 = 1_000_000; // frames between looks at what is worth holding, at least
 const LEARN_FRAMES_A_PLACE: u64 = 250; // each costs a read of every save, so the wait grows with them
 
-/// What another run had learnt of the game, for one that begins from its saves.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Learnt {
-    pub tally: Tally,
-    pub evidence: Evidence,
-    /// played: 0, for the new run has played nowhere
-    pub dreams: Vec<Dream>,
-    /// Saves it made beside those handed over
-    pub made: u64,
-}
-
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct World {
     pub archive: Archive,
@@ -78,14 +67,6 @@ impl World {
             beaten: None,
             learned_at: 0,
         }
-    }
-
-    /// Before the first save.
-    pub fn learnt(&mut self, Learnt { tally, evidence, dreams, made }: Learnt) {
-        self.roads.things = goals::taken(&dreams);
-        (self.tally, self.evidence, self.dreams, self.made) = (tally, evidence, dreams, made);
-        self.learn_pushed();
-        self.archive.rehoard(self.worth_holding(&self.evidence), Vec::new());
     }
 
     pub fn tried(&mut self, tried: Tried) {
@@ -152,9 +133,9 @@ impl World {
         self.rooms.get(&place.room()?).copied()
     }
 
-    /// A save the run begins from.
-    pub fn begin(&mut self, presses: Vec<u8>, save: Save, memory: &[u8]) {
-        let id = self.lines.begin(presses, save.state.clone());
+    /// The save the run begins from.
+    pub fn begin(&mut self, save: Save, memory: &[u8]) {
+        let id = self.lines.begin(save.state.clone());
         self.keep(id, save, memory);
     }
 
@@ -297,7 +278,7 @@ mod tests {
             before: None, came_in: None, state: Packed::default(),
         };
         let next_door = |cell| Place::Scroll { room: [1, 0], cell: [cell, 0], pushed: None };
-        world.begin(Vec::new(), save(0, cell(0), [0, 0]), &[0; 4]);
+        world.begin(save(0, cell(0), [0, 0]), &[0; 4]);
         for (parent, place, held) in [(1, next_door(0), [0, 0]), (2, next_door(1), [0, 0]), (2, Place::Beaten, [1, 0]), (3, Place::Beaten, [0, 1])] {
             let from = world.archive.find(Id(parent)).unwrap().clone();
             world.found(&from, vec![1], save(parent, place, held), &[0; 4]);

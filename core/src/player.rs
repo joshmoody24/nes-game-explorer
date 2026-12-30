@@ -34,10 +34,10 @@ struct Seeker<'a> {
     saves: Vec<Vec<u8>>,
 }
 
-/// moments: of play, at most SAVES of them count.
-pub fn find(console: &mut Console, moments: &[Vec<u8>], dice: &mut Dice) -> Result<Whereabouts> {
+/// moment: of play
+pub fn find(console: &mut Console, moment: &[u8], dice: &mut Dice) -> Result<Whereabouts> {
     let mut saves = Vec::new();
-    for moment in moments.iter().cycle().take(SAVES) {
+    for _ in 0..SAVES {
         console.load(moment)?;
         for _ in 0..dice.below(ROAMED) {
             let [one, other] = [(); 2].map(|()| SWITCHES[dice.below(SWITCHES.len() as u64) as usize]);

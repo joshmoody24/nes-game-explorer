@@ -29,8 +29,6 @@ const LEVEL: i32 = 9; // of zstd
 pub struct Began {
     pub rom: String,
     pub whereabouts: Whereabouts,
-    /// The digest of the file of starts it began from
-    pub from: Option<String>,
     /// The state where play begins (Packer)
     pub first: Vec<u8>,
 }
@@ -199,13 +197,12 @@ mod tests {
     use crate::place::{Place, Point};
     use crate::play::{Find, Tried};
     use crate::supplies::Evidence;
-    use crate::world::Learnt;
 
     const NUMBER: Move = Move::down(2);
 
     /// A run in which every kind of thing happened that a file tells of.
     fn stored() -> (Began, World) {
-        let began = Began { rom: "rom".into(), whereabouts: Whereabouts::default(), from: Some("from".into()), first: vec![1; 9] };
+        let began = Began { rom: "rom".into(), whereabouts: Whereabouts::default(), first: vec![1; 9] };
         let mut packer = Packer::new(&began.first).unwrap();
         let mut world = World::new(vec![0; 4], &[3], 100);
         let mut tally = Tally::new(vec![0; 4], &[3]);
@@ -213,7 +210,8 @@ mod tests {
         let mut evidence = Evidence::default();
         evidence.add(1, &[[1, -2, 3, 0, 0, 0, 0, 0, 4]], 14);
         let dream = Dream { room: [0, 0], found: vec![Found { number: NUMBER, marks: vec![(0, 1, 1)], wins: 9, tries: 9, at: None }], again: vec![Again { number: NUMBER, held: 2, failed: 0 }], frames: 56, ..Dream::default() };
-        world.learnt(Learnt { tally, evidence: evidence.clone(), dreams: vec![dream.clone()], made: 58 });
+        (world.tally, world.made) = (tally, 58);
+        world.dreamt(vec![dream.clone()]);
         let mut save = |parent, room: i64, left: u8, held: Vec<u8>| {
             let place = Place::Scroll { room: [room, 0], cell: [room, 1], pushed: Some((NUMBER, left)) };
             Save::new(parent, place, Find { held, length: 7, position: [4, 5], before: Some([1, 0]), look: 6, state: packer.pack(&[left; 9]).unwrap() })
@@ -222,7 +220,7 @@ mod tests {
         let hoard = Hoard(kinds.map(|(byte, mask, kind)| Entry { byte, mask, kind }).to_vec());
         world.judged(evidence, Some((hoard, Vec::new())));
         let first = save(Id(0), 1, 9, vec![0, 0]);
-        world.begin(vec![1, 2], first.clone(), &[0, 0, 9, 0]);
+        world.begin(first.clone(), &[0, 0, 9, 0]);
         world.tried(Tried { start: Id(1), before: None, held: vec![0, 0], for_a_goal: true, frames: 27, came: vec![[1, 0], [0, 0]], began: vec![0, 0], most: vec![1, 2], landed: Default::default(), memories: Some(Memories { before: vec![0, 0, 9, 0], after: vec![1, 2, 8, 0], room: Some([0, 0]) }) });
         let inside = save(Id(1), 0, 8, vec![1, 2]);
         world.found(&first, vec![3], inside.clone(), &[1, 2, 8, 0]);

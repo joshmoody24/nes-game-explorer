@@ -29,13 +29,11 @@ use crate::place::{sprite_look, Place, Point};
 use crate::play::{explore, Find, Learned, Segment, Start, Tried};
 use crate::player::Whereabouts;
 use crate::pool::{Game, Player, Pool};
-use crate::starts;
 use crate::supplies;
 use crate::translate::Growth;
-use crate::world::{Learnt, World};
+use crate::world::World;
 
 const CLOCK_FRAMES: u32 = 1_000; // left alone longer, some games kill her: her lives would be a clock's
-const FAR: usize = 1 << 24; // px between starts of which nobody knows how they lie to each other
 const DREAMS: u64 = 2; // so many frames played pay for one dreamt
 
 /// How far to go on this time.
@@ -108,43 +106,19 @@ pub fn digest(file: &Path) -> Result<String> {
     Ok(digest.finalize().iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
-/// Writes a new run's file with the saves it begins from, starts' or the one where play begins, and says how many. budget: live saves at most, until it is
-/// given more (Limits::saves).
-pub fn begin(path: &Path, whereabouts: Whereabouts, budget: usize, game: &Game, starts: Option<&Path>) -> Result<usize> {
+/// Writes a new run's file, with the save where play begins. budget: live saves at most, until it is given more (Limits::saves).
+pub fn begin(path: &Path, whereabouts: Whereabouts, budget: usize, game: &Game) -> Result<()> {
+    begin_at(path, whereabouts, budget, game, enter(&mut game.console()?)?)
+}
+
+/// As if play began at first.
+pub fn begin_at(path: &Path, whereabouts: Whereabouts, budget: usize, game: &Game, first: Vec<u8>) -> Result<()> {
     let mut console = game.console()?;
-    let first = enter(&mut console)?;
-    let clocks = clocks(&mut console, &first)?;
-    let mut packer = Packer::new(&first)?;
-    let from = starts.map(digest).transpose()?;
-    let (learnt, starts): (Option<Learnt>, Box<dyn Iterator<Item = Result<starts::Start>>>) = match starts {
-        None => (None, Box::new(std::iter::once(Ok(starts::Start { name: "power-on".into(), state: first.clone(), position: None, held: Vec::new(), length: 0 })))),
-        Some(file) => {
-            let (learnt, starts) = starts::read(file)?;
-            (learnt, Box::new(starts))
-        }
-    };
-    let mut world = World::new(console.whole_memory(&first), &clocks, budget);
-    if let Some(learnt) = learnt {
-        ensure!(learnt.tally.is_of(console.whole_memory(&first).len()), "what the starts' run had learnt is of another game's memory");
-        world.learnt(learnt);
-    }
-    let mut begun = 0;
-    for start in starts {
-        let start = start?;
-        ensure!(start.state.len() == first.len(), "{}: not a state of this game and core", start.name);
-        let (memory, scroll) = (console.whole_memory(&start.state), console.scroll(&start.state));
-        let position = start.position.unwrap_or([(begun * FAR) as i64 + scroll[0], scroll[1]]);
-        let find = Find {
-            held: lasting(&mut console, &world.archive.hoard, &start.state)?, length: start.length, position, before: None, look: sprite_look(&memory),
-            state: packer.pack(&start.state)?,
-        };
-        let place = whereabouts.place(position, scroll, &memory, &world.pushed);
-        world.begin(start.presses()?, Save::new(Id(0), place, find), &memory);
-        begun += 1;
-    }
-    world.forget_the_dead();
-    file::begin(path, &Began { rom: digest(&game.rom)?, whereabouts, from, first }, &world)?;
-    Ok(begun)
+    let (memory, scroll) = (console.whole_memory(&first), console.scroll(&first));
+    let mut world = World::new(memory.clone(), &clocks(&mut console, &first)?, budget);
+    let find = Find { held: Vec::new(), length: 0, position: scroll, before: None, look: sprite_look(&memory), state: Packer::new(&first)?.pack(&first)? };
+    world.begin(Save::new(Id(0), whereabouts.place(scroll, scroll, &memory, &world.pushed), find), &memory);
+    file::begin(path, &Began { rom: digest(&game.rom)?, whereabouts, first }, &world)
 }
 
 /// The bytes that change while nobody plays, from where play begins. Every frame is looked at: what goes round reads the same again.
@@ -558,7 +532,7 @@ mod tests {
         for (&room, k) in rooms.iter().flat_map(|room| (0..6).map(move |k| (room, k))) {
             let place = Place::Scroll { room, cell: [k, 0], pushed: None };
             let find = Find { held: Vec::new(), length: 1, position: [k, 0], before: None, look: 0, state: Packed::default() };
-            world.begin(Vec::new(), Save::new(Id(0), place, find), &[0; 4]);
+            world.begin(Save::new(Id(0), place, find), &[0; 4]);
             let door = Entrance { by: Id(k as u64 + 1), position: [10 + k, 0], state: Packed::default() };
             world.archive.all_mut().last().unwrap().1.came_in = Some(door);
         }

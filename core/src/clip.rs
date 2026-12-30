@@ -66,14 +66,11 @@ struct Way {
 
 /// console: just switched on.
 fn way(stored: &Stored, console: &mut Console, save: Id) -> Result<Way> {
-    let (lines, first) = (&stored.world.lines, &stored.began.first);
-    let (root, presses) = lines.way(save)?;
-    // A run can begin from a save nobody knows the way to: then the film begins there.
-    let begun = Packer::new(first)?.unpack(lines.begun(root).context("a line that begins nowhere")?)?;
-    let plays_from = if lines.leg(root)?.presses.is_empty() { begun } else { first.clone() };
-    let from_there = if plays_from == *first { from_switching_on(console, first)? } else { None };
+    let first = &stored.began.first;
+    let from_there = from_switching_on(console, first)?;
     let switched_on = from_there.is_some();
-    let (begin, before_play) = from_there.unwrap_or((plays_from, Vec::new()));
+    let (begin, before_play) = from_there.unwrap_or_else(|| (first.clone(), Vec::new()));
+    let presses = stored.world.lines.way(save)?;
     let play = presses.iter().map(|&press| (buttons(press), FRAMES_PER_STEP));
     Ok(Way { begin, held: before_play.into_iter().chain(play).collect(), switched_on })
 }

@@ -1,8 +1,8 @@
 use std::io::{BufWriter, Write};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::Duration;
 
-use anyhow::{ensure, Context, Result};
+use anyhow::{Context, Result};
 use clap::{Args, Parser, Subcommand};
 use explorer_core::console::Console;
 use explorer_core::diary::{self, Entry};
@@ -12,12 +12,11 @@ use explorer_core::lines::Id;
 use explorer_core::packed::Packer;
 use explorer_core::run::{self, Limits, Replayed};
 use explorer_core::show::{self, Names};
-use explorer_core::{clip, player, pool, starts, translate, verdict};
+use explorer_core::{clip, player, pool, translate, verdict};
 use serde_json::json;
 
 const SAVES: usize = 1_000_000;
 const CHUNK: u64 = 800_000_000; // frames, some 20 minutes on 16 threads; each writing of a late run's file is tens of MB
-const MOMENTS: usize = 64; // of a file of starts, that show which code to translate and where the player is
 
 /// Explores a game it was told nothing about, from power-on to its ending.
 #[derive(Parser)]
@@ -32,9 +31,6 @@ enum Does {
     Play {
         #[command(flatten)]
         stored: Stored,
-        /// Begin from these saves (starts.rs), not from power-on; a run that is there already goes on only if it was begun from the same
-        #[arg(long)]
-        from: Option<PathBuf>,
         /// Stop at so many frames of the run in all
         #[arg(long, default_value_t = u64::MAX)]
         frames: u64,
@@ -119,26 +115,19 @@ impl Known {
         Console::open(&self.core, &self.rom, None)
     }
 
-    /// Where play begins, and moments spread over a file of starts.
-    fn moments(&self, later: Option<&Path>) -> Result<Vec<Vec<u8>>> {
-        let mut moments = vec![game::enter(&mut self.console()?)?];
-        if let Some(file) = later {
-            let every = starts::read(file)?.1.count() / MOMENTS + 1;
-            for start in starts::read(file)?.1.step_by(every) {
-                moments.push(start?.state);
-            }
-        }
-        Ok(moments)
+    /// Where play begins.
+    fn first(&self) -> Result<Vec<u8>> {
+        game::enter(&mut self.console()?)
     }
 
     /// For whoever plays a stored run's lines again.
     fn played(&self) -> Result<pool::Game> {
-        self.made(&self.moments(None)?)
+        self.made(&self.first()?)
     }
 
     /// The game as a run's threads open it; its translated code is made if it isn't here.
-    fn made(&self, moments: &[Vec<u8>]) -> Result<pool::Game> {
-        Ok(pool::Game { core: self.core.clone(), rom: self.rom.clone(), pieces: Some(translate::made(&self.core, &self.rom, moments)?) })
+    fn made(&self, first: &[u8]) -> Result<pool::Game> {
+        Ok(pool::Game { core: self.core.clone(), rom: self.rom.clone(), pieces: Some(translate::made(&self.core, &self.rom, first)?) })
     }
 }
 
@@ -153,19 +142,12 @@ struct Stored {
 
 fn main() -> Result<()> {
     match Command::parse().does {
-        Does::Play { stored: Stored { known, run }, from, frames, minutes, threads, seed, saves, chunk } => {
-            if let Some(from) = from.as_deref().filter(|_| run.exists()) {
-                let same = file::Stored::read(&run)?.began.from == Some(run::digest(from)?);
-                ensure!(same, "{} wasn't begun with this --from, and a run keeps what it was begun with", run.display());
-            }
-            let moments = known.moments(from.as_deref())?;
-            let made = known.made(&moments)?;
+        Does::Play { stored: Stored { known, run }, frames, minutes, threads, seed, saves, chunk } => {
+            let first = known.first()?;
+            let made = known.made(&first)?;
             if !run.exists() {
-                let whereabouts = player::find(&mut made.console()?, &moments, &mut Dice::new(&[0]))?;
-                let begun = run::begin(&run, whereabouts, saves.unwrap_or(SAVES), &made, from.as_deref())?;
-                if from.is_some() {
-                    println!("{begun} saves to begin from; those that another at their place makes unnecessary don't stay, by what their file says is worth holding");
-                }
+                let whereabouts = player::find(&mut made.console()?, &first, &mut Dice::new(&[0]))?;
+                run::begin_at(&run, whereabouts, saves.unwrap_or(SAVES), &made, first)?;
             }
             let limits = Limits { frames, time: Duration::from_secs_f64(minutes * 60.0), threads, seed, saves, chunk };
             let (beaten, frames) = { let world = run::go_on(&run, &made, &limits)?; (world.beaten, world.frames) };

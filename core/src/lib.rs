@@ -24,7 +24,6 @@ pub mod roads;
 pub mod run;
 mod shared;
 pub mod show;
-pub mod starts;
 pub mod supplies;
 pub mod translate;
 pub mod turns;

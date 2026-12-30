@@ -183,11 +183,6 @@ mod pairs {
 }
 
 impl Tally {
-    /// Whether it is of a memory of so many bytes.
-    pub fn is_of(&self, bytes: usize) -> bool {
-        self.origin.len() == bytes && self.changes.len() == bytes && self.differed.len() == bytes && self.away.values().all(|away| away.len() == bytes)
-    }
-
     pub fn new(origin: Vec<u8>, clocks: &[usize]) -> Self {
         Tally { clocks: clocks.iter().copied().collect(), changes: vec![Changes::default(); origin.len()], differed: vec![0; origin.len()], origin, steps: 0, away: FxHashMap::default() }
     }
@@ -484,18 +479,6 @@ mod tests {
         (0..100_000u32).for_each(|step| tally.count(&[9], &[match step % 2000 { 0 => 8, k if k % 200 == 1 => 12, _ => 9 }], Some([i64::from(step % 2), 0])));
         assert_eq!(kinds(&tally, vec![(0, 128, 128)], &[]), BTreeSet::from([Kind::Item]));
         assert_eq!(kinds(&tally, vec![(0, 128, 128)], &[0]), BTreeSet::from([Kind::Proven]));
-    }
-
-    #[test]
-    fn a_tally_is_of_as_many_bytes_as_all_its_parts() {
-        let mut whole = Tally::new(vec![0; 3], &[]);
-        whole.count(&[0; 3], &[1; 3], Some([0, 0]));
-        let broken = |change: fn(&mut Tally)| { let mut tally = whole.clone(); change(&mut tally); tally.is_of(3) };
-        assert!(whole.is_of(3) && !whole.is_of(4));
-        assert!(!broken(|tally| tally.origin.truncate(2)));
-        assert!(!broken(|tally| tally.changes.truncate(2)));
-        assert!(!broken(|tally| tally.differed.truncate(2)));
-        assert!(!broken(|tally| { tally.away.insert([1, 0], vec![true]); }));
     }
 
     #[test]

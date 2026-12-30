@@ -2,9 +2,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use explorer_core::console::Console;
 use explorer_core::file::Stored;
-use explorer_core::starts::{self, Start};
 
 fn env(name: &str) -> PathBuf {
     PathBuf::from(std::env::var_os(name).expect("run in the flake's shell"))
@@ -21,25 +19,14 @@ fn play(folder: &Path, run: &str, options: &str) -> Option<String> {
 #[test]
 fn a_run_that_is_there_refuses_what_it_was_not_begun_with() {
     let folder = tempfile::tempdir().unwrap();
-    let mut console = Console::open(&env("QUICKNES_CORE"), &env("TINY_ROM"), None).unwrap();
-    for name in ["one", "other"] {
-        console.hold(0, 1000);
-        starts::write(&folder.path().join(name), None, &[Start { name: name.into(), state: console.now().unwrap(), position: None, held: Vec::new(), length: 0 }]).unwrap();
-    }
-
-    let same = "--from one --saves 500";
-    assert_eq!(play(folder.path(), "full", same), None);
-    assert_eq!(play(folder.path(), "plain", ""), None);
-    let was = Stored::read(&folder.path().join("full")).unwrap();
-    for (run, options) in [("full", same), ("full", ""), ("full", "--seed 3"), ("plain", "--saves 1000000")] {
+    let there = |run: &str| Stored::read(&folder.path().join(run)).unwrap();
+    assert_eq!(["full", "plain"].map(|run| play(folder.path(), run, if run == "full" { "--saves 500" } else { "" })), [None, None]);
+    let was = there("full");
+    for (run, options) in [("full", "--saves 500"), ("full", ""), ("full", "--seed 3"), ("plain", "--saves 1000000")] {
         assert_eq!(play(folder.path(), run, options), None, "{run} {options}");
     }
-    let is = Stored::read(&folder.path().join("full")).unwrap();
-    assert!(is.began == was.began && is.world == was.world);
-    for (run, options, wrong) in [
-        ("full", "--from other", "this --from,"), ("full", "--saves 499", "not told to keep 499"),
-        ("plain", "--from one", "this --from,"), ("plain", "--saves 500", "not told to keep 500"),
-    ] {
+    assert!(there("full").began == was.began && there("full").world == was.world);
+    for (run, options, wrong) in [("full", "--saves 499", "not told to keep 499"), ("plain", "--saves 500", "not told to keep 500")] {
         let before = std::fs::read(folder.path().join(run)).unwrap();
         let said = play(folder.path(), run, options).unwrap_or_else(|| panic!("{run} went on with {options}"));
         assert!(said.contains(wrong), "{said}");

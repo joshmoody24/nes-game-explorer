@@ -115,12 +115,12 @@ impl Shelf {
     }
 }
 
-/// The ROM's translated code for a core, made if it isn't here. played_from: states from which play shows what code to translate, if nobody played it here yet.
-pub fn made(core: &Path, rom: &Path, played_from: &[Vec<u8>]) -> Result<PathBuf> {
-    made_in(&home()?.join("translated"), core, rom, played_from)
+/// The ROM's translated code for a core, made if it isn't here. first: a state from which play shows what code to translate, if nobody played it here yet.
+pub fn made(core: &Path, rom: &Path, first: &[u8]) -> Result<PathBuf> {
+    made_in(&home()?.join("translated"), core, rom, first)
 }
 
-pub fn made_in(folder: &Path, core: &Path, rom: &Path, played_from: &[Vec<u8>]) -> Result<PathBuf> {
+pub fn made_in(folder: &Path, core: &Path, rom: &Path, first: &[u8]) -> Result<PathBuf> {
     std::fs::create_dir_all(folder)?;
     let shelf = Shelf::of(folder, core, rom)?;
     let ready = shelf.seen().map(|seen| shelf.file(&seen)).transpose()?.filter(|file| file.exists());
@@ -129,7 +129,7 @@ pub fn made_in(folder: &Path, core: &Path, rom: &Path, played_from: &[Vec<u8>]) 
         None => {
             let one_maker = shelf.lock()?;
             one_maker.lock()?; // two runs that start together make it once
-            let seen = shelf.seen().map_or_else(|| first_seen(core, rom, played_from), Ok)?;
+            let seen = shelf.seen().map_or_else(|| first_seen(core, rom, first), Ok)?;
             shelf.translate(seen, COMPILERS, &AtomicBool::new(false))?.0
         }
     };
@@ -227,15 +227,15 @@ fn program(rom: &Path) -> Result<Vec<u8>> {
     Ok(data.get(start..start + size).with_context(|| format!("{} is cut short", rom.display()))?.to_vec())
 }
 
-/// What random play from some states went through.
-fn first_seen(core: &Path, rom: &Path, played_from: &[Vec<u8>]) -> Result<Seen> {
+/// What random play from there went through.
+fn first_seen(core: &Path, rom: &Path, first: &[u8]) -> Result<Seen> {
     let mut console = Console::open(core, rom, None)?;
     let mut dice = Dice::new(&[0]);
     let button = || [(0, 0), (UP, A), (DOWN, B), (LEFT, SELECT), (RIGHT, A | B)];
     let mut pressed = 0;
     let began = Instant::now();
-    for life in 0..LIVES.max(played_from.len()) {
-        console.load(&played_from[life % played_from.len()])?;
+    for _ in 0..LIVES {
+        console.load(first)?;
         for _ in 0..FRAMES_A_LIFE / FRAMES_A_STEP {
             if dice.chance(0.1) {
                 pressed = button()[dice.below(5) as usize].0 | button()[dice.below(5) as usize].1;
@@ -408,7 +408,7 @@ mod tests {
     #[test]
     fn a_game_nobody_played_here_is_translated_once_by_random_play() {
         let ([core, rom], home) = (tiny(), tempfile::tempdir_in("/dev/shm").unwrap());
-        let start = [Console::open(&core, &rom, None).unwrap().now().unwrap()];
+        let start = Console::open(&core, &rom, None).unwrap().now().unwrap();
         let began = Instant::now();
         let file = made_in(home.path(), &core, &rom, &start).unwrap();
         let took = began.elapsed().as_secs_f64();

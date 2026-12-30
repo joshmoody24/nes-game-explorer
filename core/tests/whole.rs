@@ -27,10 +27,9 @@ use explorer_core::place::{Camera, Place, Point, SCREEN};
 use explorer_core::play::{even_odds, explore, Learned as Listed, Start as From, FRAMES_PER_STEP};
 use explorer_core::player::{find, Whereabouts};
 use explorer_core::pool;
-use explorer_core::run::{self, begin, go_on, read, Limits};
+use explorer_core::run::{self, begin, begin_at, go_on, read, Limits};
 use explorer_core::show::{self, Names};
-use explorer_core::starts::{self, Start};
-use explorer_core::world::{Learnt, World};
+use explorer_core::world::World;
 
 // Where tiny/ keeps them
 const ROOM: usize = 770; // four across
@@ -65,7 +64,7 @@ fn new_run(name: &str) -> PathBuf {
 fn run_with_room_for(saves: usize, name: &str) -> PathBuf {
     let path = std::env::temp_dir().join(format!("{name}-{}.run", std::process::id()));
     let _ = std::fs::remove_file(&path);
-    begin(&path, whereabouts(), saves, &game(), None).unwrap();
+    begin(&path, whereabouts(), saves, &game()).unwrap();
     path
 }
 
@@ -137,13 +136,13 @@ fn a_run_that_beats_the_game_says_by_which_save_and_films_it_to_the_last_words()
     let mut console = game().console().unwrap();
     almost_home().iter().for_each(|&(buttons, frames)| console.hold(buttons, frames));
     let home = console.now().unwrap();
-    starts::write(&folder.path().join("home"), None, &[Start { name: "home".into(), state: home.clone(), position: None, held: Vec::new(), length: 1 }]).unwrap();
+    begin_at(&folder.path().join("m.run"), whereabouts(), BUDGET, &game(), home.clone()).unwrap();
     let explorer = |path: &str, does: &str, told: &[&str]| {
         let mut command = Command::new(env!("CARGO_BIN_EXE_explorer"));
         command.current_dir(folder.path()).env("EXPLORER_HOME", folder.path()).env("PATH", path).arg(does).arg(game().rom).arg("m.run").args(told);
         String::from_utf8(output(&mut command)).unwrap()
     };
-    let play = ["--from", "home", "--frames", "3000000", "--threads", "4"];
+    let play = ["--frames", "3000000", "--threads", "4"];
     let path = std::env::var("PATH").unwrap();
     let said = explorer(&path, "play", &play);
     println!("{said}");
@@ -155,7 +154,7 @@ fn a_run_that_beats_the_game_says_by_which_save_and_films_it_to_the_last_words()
     assert!(said.lines().rev().take(3).any(|line| line == news), "{news}");
 
     let video = folder.path().join("m.run.mp4");
-    let (_, presses) = world.lines.way(beaten).unwrap();
+    let presses = world.lines.way(beaten).unwrap();
     let begins_late = "nobody knows the buttons";
     let another = world.archive.saves().filter(|&(id, _)| id != beaten).max_by_key(|(_, save)| save.visit.length).unwrap().0;
     assert!(said.contains(begins_late));
@@ -183,7 +182,7 @@ fn a_run_that_beats_the_game_says_by_which_save_and_films_it_to_the_last_words()
 fn a_film_of_all_there_is_begins_at_switching_on_and_one_of_the_last_seconds_ends_at_the_save() {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("m.run");
-    begin(&path, whereabouts(), BUDGET, &game(), None).unwrap();
+    begin(&path, whereabouts(), BUDGET, &game()).unwrap();
     let world = go_on(&path, &game(), &limits(300_000, 4)).unwrap();
     let (id, save) = world.archive.saves().max_by_key(|(_, save)| save.visit.length).unwrap();
     let length = save.visit.length as u32 * FRAMES_PER_STEP;
@@ -571,7 +570,7 @@ struct Opened {
 fn a_run_goes_on_without_the_few_saves_that_come_out_different() {
     let folder = tempfile::tempdir().unwrap();
     let [path, damaged] = ["whole.run", "damaged.run"].map(|name| folder.path().join(name));
-    begin(&path, whereabouts(), BUDGET, &game(), None).unwrap();
+    begin(&path, whereabouts(), BUDGET, &game()).unwrap();
     go_on(&path, &game(), &limits(1_500_000, 1)).unwrap();
     let (began, whole) = read(&path, &game()).unwrap();
     let ids = |world: &World| world.archive.saves().map(|(id, _)| id).collect::<BTreeSet<Id>>();
@@ -632,16 +631,11 @@ fn a_run_goes_on_without_the_few_saves_that_come_out_different() {
 }
 
 #[test]
-fn a_run_from_a_file_has_the_clocks_of_one_from_power_on() {
-    let folder = tempfile::tempdir().unwrap();
-    let [file, from_file, from_power_on] = ["title.starts", "file.run", "power.run"].map(|name| folder.path().join(name));
-    let console = game().console().unwrap();
-    starts::write(&file, None, &[Start { name: "title".into(), state: console.now().unwrap(), position: None, held: Vec::new(), length: 0 }]).unwrap();
-    begin(&from_file, whereabouts(), BUDGET, &game(), Some(&file)).unwrap();
-    begin(&from_power_on, whereabouts(), BUDGET, &game(), None).unwrap();
-    let tally = |run| Stored::read(run).unwrap().world.tally;
-    assert!((0..0x800).any(|byte| tally(&from_power_on).is_clock(byte)), "it counts frames");
-    assert_eq!(tally(&from_file), tally(&from_power_on));
+fn a_new_run_knows_what_changes_while_nobody_plays() {
+    let path = new_run("clocks");
+    let tally = Stored::read(&path).unwrap().world.tally;
+    assert!((0..0x800).any(|byte| tally.is_clock(byte)) && ![X, ENERGY].iter().any(|&byte| tally.is_clock(byte)));
+    std::fs::remove_file(path).unwrap();
 }
 
 #[test]
@@ -866,7 +860,7 @@ fn from_power_on_she_gets_into_play_and_is_found_there_by_no_buttons_name() {
     };
     assert!(x_after(LEFT) < x_after(0) && x_after(0) < x_after(RIGHT));
     for seed in 0..3 {
-        assert_eq!(find(&mut console, std::slice::from_ref(&first), &mut Dice::new(&[seed])).unwrap().bytes, [X, X + 1].map(Some));
+        assert_eq!(find(&mut console, &first, &mut Dice::new(&[seed])).unwrap().bytes, [X, X + 1].map(Some));
     }
 }
 
@@ -1000,9 +994,9 @@ fn a_damaged_file_is_refused() {
 fn a_new_run_leaves_one_alone_that_is_there() {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("a.run");
-    begin(&path, whereabouts(), BUDGET, &game(), None).unwrap();
+    begin(&path, whereabouts(), BUDGET, &game()).unwrap();
     let was = std::fs::read(&path).unwrap();
-    assert!(begin(&path, whereabouts(), BUDGET, &game(), None).is_err(), "a run is there already");
+    assert!(begin(&path, whereabouts(), BUDGET, &game()).is_err(), "a run is there already");
     assert_eq!(std::fs::read(&path).unwrap(), was);
     assert_eq!(std::fs::read_dir(folder.path()).unwrap().count(), 1);
 }
@@ -1015,7 +1009,7 @@ fn a_saves_presses_from_the_start_give_its_state() {
     let (mut console, mut packer) = (game().console().unwrap(), packer(&path));
     let (count, mut from_the_start) = (world.archive.len(), HashMap::new());
     for (id, save) in world.archive.saves().step_by(count / 60 + 1) {
-        let (_, presses) = world.lines.way(id).unwrap();
+        let presses = world.lines.way(id).unwrap();
         assert_eq!(presses.len() as u64, save.visit.length);
         console.load(&began.first).unwrap();
         presses.iter().for_each(|&press| console.hold(buttons_of(press), FRAMES_PER_STEP));
@@ -1040,35 +1034,6 @@ fn one_thread_and_one_seed_play_the_same() {
 }
 
 #[test]
-fn a_run_begins_from_the_very_states_of_its_file_and_one_that_fails_leaves_no_run() {
-    let mut console = game().console().unwrap();
-    enter(&mut console).unwrap();
-    let mut dice = Dice::new(&[1]);
-    let later: Vec<Start> = (0..5).map(|k| {
-        (0..400).for_each(|_| console.hold(1 << (4 + dice.below(4)), 4));
-        Start { name: k.to_string(), state: console.now().unwrap(), position: (k > 1).then_some([256 * k, 0]), held: vec![(0, 4)], length: 1 }
-    }).collect();
-    let folder = tempfile::tempdir().unwrap();
-    let [file, whole, failed] = ["five.starts", "whole.run", "failed.run"].map(|name| folder.path().join(name));
-
-    starts::write(&file, None, &later).unwrap();
-    assert_eq!(begin(&whole, whereabouts(), BUDGET, &game(), Some(&file)).unwrap(), 5);
-    let (began, world) = read(&whole, &game()).unwrap();
-    let mut packer = Packer::new(&began.first).unwrap();
-    let positions: Vec<Point> = world.archive.saves().map(|(_, save)| save.position).collect();
-    let begun: Vec<_> = world.archive.saves().map(|(id, save)| (packer.unpack(&save.state).unwrap(), world.lines.leg(id).unwrap().presses.len())).collect();
-    // Of two nobody knows how they lie to each other: no place of one is one of the other's.
-    let scrolled = [0, 1].map(|k| console.scroll(&later[k].state));
-    assert!([positions[0][1], positions[1][1]] == scrolled.map(|scroll| scroll[1]));
-    assert!(positions[1][0] - positions[0][0] > 1_000_000 && positions[2..] == [[512, 0], [768, 0], [1024, 0]]);
-    assert!(begun == later.iter().map(|start| (start.state.clone(), 1)).collect::<Vec<_>>());
-
-    starts::write(&file, None, &[later[0].clone(), Start { state: vec![0; 9], ..later[1].clone() }]).unwrap();
-    assert!(begin(&failed, whereabouts(), BUDGET, &game(), Some(&file)).is_err());
-    assert!(!failed.exists());
-}
-
-#[test]
 fn a_file_that_cannot_be_written_stays_as_it_was() {
     let path = new_run("full");
     go_on(&path, &game(), &limits(300_000, 4)).unwrap();
@@ -1080,51 +1045,4 @@ fn a_file_that_cannot_be_written_stays_as_it_was() {
     let world = go_on(&path, &game(), &limits(600_000, 4)).unwrap();
     is_told_in_full(&path, &world);
     std::fs::remove_file(path).unwrap();
-}
-
-/// A run's live saves and what it has learnt, as another begins with them.
-fn handed_over(world: &World, mut packer: Packer) -> (Learnt, Vec<Start>) {
-    let World { tally, evidence, archive, made, .. } = world.clone();
-    let starts = archive.saves().map(|(id, save)| {
-        let state = packer.unpack(&save.state).unwrap();
-        Start { name: id.0.to_string(), state, position: Some(save.position), held: Vec::new(), length: save.visit.length }
-    }).collect();
-    let dreams = world.dreams.clone();
-    (Learnt { tally, evidence, dreams, made: made - archive.len() as u64 }, starts)
-}
-
-#[test]
-fn a_run_begun_from_anothers_saves_knows_what_that_had_learnt_and_goes_on() {
-    let (old, new) = (new_run("old"), std::env::temp_dir().join(format!("new-{}.run", std::process::id())));
-    let _ = std::fs::remove_file(&new);
-    let before = go_on(&old, &game(), &limits(8_000_000, 4)).unwrap();
-    let (learnt, starts) = handed_over(&before, packer(&old));
-    let file = new.with_extension("starts");
-    starts::write(&file, Some(&learnt), &starts).unwrap();
-    begin(&new, whereabouts(), BUDGET, &game(), Some(&file)).unwrap();
-
-    let console = game().console().unwrap();
-    let (began, begun) = read(&new, &game()).unwrap();
-    assert!(before.archive.hoard.items().count() > 0);
-    assert_eq!(begun.archive.hoard, before.worth_holding(&before.evidence));
-    assert!(begun.tally == before.tally, "what it had seen");
-    assert_eq!((&begun.pushed, begun.frames), (&before.pushed, 0));
-    assert!(learnt.made < begun.made && begun.made <= before.made); // a given save that another makes unnecessary isn't counted again
-    // Where each stands is asked of the new run: a number named since the old one kept it can have made its place another.
-    let hoard = &begun.archive.hoard;
-    for start in &starts {
-        let memory = console.whole_memory(&start.state);
-        let place = began.whereabouts.place(start.position.unwrap(), console.scroll(&start.state), &memory, &begun.pushed);
-        assert!(begun.archive.saves().any(|(_, save)| save.place == place && hoard.covers(&save.visit.held, &hoard.held(&memory), &[Kind::Item])), "{} left nobody with its items", start.name);
-    }
-
-    let live = go_on(&new, &game(), &limits(2_500_000, 4)).unwrap();
-    assert!(live.tally != begun.tally && live.made > begun.made);
-    assert!(read(&new, &game()).unwrap().1 == live);
-
-    let short = Learnt { tally: Tally::new(vec![0; 5], &[]), ..learnt };
-    starts::write(&file, Some(&short), &starts).unwrap();
-    std::fs::remove_file(&new).unwrap();
-    assert!(begin(&new, whereabouts(), BUDGET, &game(), Some(&file)).is_err() && !new.exists());
-    [old, file].into_iter().for_each(|path| std::fs::remove_file(path).unwrap());
 }
