@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::archive::Save;
 use crate::counts::{Entry, Held, Hoard, Kind};
 use crate::dreams::{Pushed, Win};
-use crate::goals::surely;
+use crate::goals::NO_LUCK;
 use crate::lend::Thing;
 use crate::lines::Id;
 use crate::place::Point;
@@ -120,7 +120,7 @@ pub fn won_next_door<'a>(world: &'a World, rooms: impl Fn(Point) -> bool, took: 
     let numbers: Vec<&Pushed> = world.pushed.iter().rev().filter(|one| rooms(one.room) && one.at.is_some()).collect();
     // What two of them leave doesn't tell which it was.
     let its_own = |one: &Pushed, thing: &Thing| numbers.iter().filter(|other| other.wins().any(|won| won == *thing)).all(|other| other.number == one.number);
-    let most = |one: &Pushed| one.wins().filter(|thing| its_own(one, thing)).max_by_key(|thing| (times(thing), Reverse(*thing))).filter(|thing| surely(times(thing)) >= 1.0);
+    let most = |one: &Pushed| one.wins().filter(|thing| its_own(one, thing)).max_by_key(|thing| (times(thing), Reverse(*thing))).filter(|thing| times(thing) >= NO_LUCK);
     numbers.iter().filter_map(|one| Some((most(one)?, *one))).collect()
 }
 

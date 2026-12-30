@@ -19,6 +19,8 @@ use crate::roads::{Far, Holding, LastStep, LastSteps, Passages, Step, To, Ways};
 use crate::turns::Toward;
 use crate::world::World;
 
+pub const NO_LUCK: usize = 3; // dreams: what fewer have in common may be luck
+
 /// What an end asks of who goes there.
 #[derive(Clone, Default)]
 pub struct Asks {
@@ -91,9 +93,8 @@ pub struct Dreamt {
 }
 
 impl Dreamt {
-    /// Three dreams: what fewer have in common may be luck.
     pub fn is_sure(&self) -> bool {
-        surely(self.took.len()) >= 1.0
+        self.took.len() >= NO_LUCK
     }
 
     /// Without what the hoard doesn't tell of, as bits that were only won on the way, or what no longer counts: nobody can be seen to hold it. What was fought for next
@@ -127,11 +128,6 @@ impl Dreamt {
 }
 
 pub type Ends = BTreeMap<Point, Dreamt>;
-
-/// So many count as few as they may well stand for: one alone as none.
-pub fn surely(times: usize) -> f64 {
-    times as f64 - (times as f64).sqrt()
-}
 
 /// Every room that these dreams came to.
 fn ends_of(dreams: &[Dream]) -> Ends {
