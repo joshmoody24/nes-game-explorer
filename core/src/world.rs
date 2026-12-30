@@ -145,13 +145,13 @@ impl World {
         if !self.archive.wants(&save.place, &save.visit) {
             return None;
         }
-        let (id, save) = self.came(from, presses, save);
+        let (id, save) = self.line_goes_on(from, presses, save);
         self.keep(id, save, memory);
         Some(id)
     }
 
     /// Her line goes on to there, whether or not the archive keeps her.
-    pub fn came(&mut self, from: &Save, presses: Vec<u8>, mut save: Save) -> (Id, Save) {
+    pub fn line_goes_on(&mut self, from: &Save, presses: Vec<u8>, mut save: Save) -> (Id, Save) {
         let id = self.lines.go_on(save.parent, presses);
         save.came_in = if from.place.room() == save.place.room() { from.came_in.clone() } else { Some(Entrance { by: id, position: from.position, state: from.state.clone() }) };
         (id, save)

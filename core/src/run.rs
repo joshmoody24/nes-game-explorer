@@ -286,7 +286,7 @@ impl Round {
             }
         }
         if let Some(end) = end.filter(|_| goes_on) {
-            let (id, end) = world.came(&from, presses.clone(), end);
+            let (id, end) = world.line_goes_on(&from, presses.clone(), end);
             saves.push(Made { id, place: end.place, steps: presses.len() });
             choice.walk.moves(world, &from, id, end);
         }
