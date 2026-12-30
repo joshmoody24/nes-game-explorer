@@ -45,6 +45,6 @@ mod tests {
         (0..100_000).for_each(|k| drop(shared.once(vec![k, 2])));
         assert!(kept.iter().enumerate().all(|(k, list)| list[..] == [k, 1] && Arc::ptr_eq(list, &shared.once(vec![k, 1]))));
         let all = shared.0.into_inner().unwrap();
-        assert!(all.lists.len() <= 3000 && all.room == 3000, "twice as many as somebody has: looking through all of them is rare");
+        assert_eq!((all.lists.len(), all.room), (2000, 3000), "twice as many as somebody has, and all are looked through only when there is no room");
     }
 }
