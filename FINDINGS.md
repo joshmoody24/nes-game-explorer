@@ -2,7 +2,7 @@
 
 Dated results, newest last. Each says what was measured and how to rerun it.
 
-**Lately:** a truer price of what is still missing went out again: it played worse at the newest wall (the last entry). Before that: nobody sleeps any more: one rule says who is kept, and one save a place plays; 151 lines of program fewer. Before that: what is proven to be worth holding stays on the list, however much of it is lost at once; what is worth holding is learnt from every try, not only from kept saves. Before that: each hit on something that has to be worn down is a step of its own on the way to a goal; 329 lines of program more. On Dec 26 main's program grew by 2,609 lines, as goals came in ("Out for good").
+**Lately:** 542 lines of program went out and not a move of play changed ("Out without a move changed"). Before that: a truer price of what is still missing went out again: it played worse at the newest wall ("The mend for forgetting goes out again"). Before that: nobody sleeps any more: one rule says who is kept, and one save a place plays; 151 lines of program fewer. Before that: what is proven to be worth holding stays on the list, however much of it is lost at once; what is worth holding is learnt from every try, not only from kept saves. Before that: each hit on something that has to be worn down is a step of its own on the way to a goal; 329 lines of program more. On Dec 26 main's program grew by 2,609 lines, as goals came in ("Out for good").
 
 ## 2026-11-24: emulator throughput (unit: Ryzen 9 9900X, 12 cores / 24 threads)
 
@@ -15817,3 +15817,10 @@ Whole report: ~/metroid-work/audits/dec30-0050.md. By reading; nothing played.
 - Cause, counted in the 12 arm games: ON's added steps found 1.4 rooms new to the run per million, first steps 3.0; GAINS 2.2 against 2.5. Kept saves: about a third and about half as many per step. A saved find is played on from anyway, so going on costs tries from other savers.
 - Longest try 3,240 steps, all ended. A bound isn't proven: a game that scrolls for ever without a game over would give new rooms for ever.
 - Tries as a measure: frames a try by start room spread 1.2x with main, 1.8 to 3.9x with ON; frames would be right if tries ever differ in length. Nothing was changed there.
+
+## Out without a move changed: 542 lines (Dec 30; branch trim, landed as c1b05a86; ~/metroid-work/trim)
+**Out:** `explorer compare` with tools/compare, the commands `translate` and `player`, the module that remembered what a step changed (`news.rs`), and three things that had two names each. Program 7,832 lines to 7,290, tests 5,026 to 4,862 (landing-29/s/lines.py on both).
+- **Same play:** against main 2aea523d the run file and the diary are the same to the byte, one thread, same dice, each game killed once and taken up again: the little game with two dice (jobs 7217; other dice do differ), Metroid 300 to 330M (7219).
+- **Time:** new Metroid games of 6M frames, processor time by turns on one quiet core, four each: 1.02 of main (7222; 7078 said the same). From 300M, two each: 1.00 (7108), too few for more than "no big loss".
+- **What it cost at first:** 7% (6996), seen by no test. `news.rs` read what she holds only when one of its bytes changed; without it that was read after every step. The same check in `play.rs` (6 lines in, 2 out) brought the time back; the other 134 lines weren't needed for it. **Time a change that "only" tidies the step loop, and at 6M frames: at 3M it showed 2%.**
+- A test now holds each find against its own state; it fails when the reading goes stale.
