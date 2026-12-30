@@ -15907,9 +15907,9 @@ DOUBLINGS: each length of holding (1, 2, 4 .. steps, the whole try) in as many t
 
 - **The mark for the probe was missed:** held presses were to hit barriers twice as often as quick ones, and hit 0.4 times as often (DOUBLINGS' games). That they break 2.2 times as many was seen, not marked. The diaries say the same.
 - **Learning the length from what was won** (reckoned, not built) would go wrong at a barrier: what is noted there is a hit, and quick presses win those. Refills are too few to learn from: 3 to 37 of energy in a game of 100M, over all rooms.
-- **Quick presses only on turns sent for more** would change next to nothing: 4,797 of a million tries were sent for a supply, and none won 10 of it.
+- **Quick presses only on turns sent for more** would change next to nothing: 4,797 of a million tries were sent for a supply, none of them savers of 50+ energy sent for energy. None won 10 missiles; what they won of energy wasn't counted.
 
-## Ending a try once START led out of a wait: not worth it (Dec 30, 03:50; tag: counted, then reckoned; branch no-repeats-lost 3b01bece, count only)
+## Ending a try once START led out of a wait: not worth it (Dec 30, 03:38; tag: counted, then reckoned; branch no-repeats-lost 3b01bece, count only)
 - After such a wait nothing more of the try is kept. **Steps played after it:** 1.5% (fresh Metroid, 20M frames), 1.2% (start A), 0 in three little games. None of the 2,715 tries ended at the game's end.
 - **They aren't for nothing:** the few that play again when they end tell which bytes a game over resets. Without them junk was named an item in 7 of 11 seeds, with them in 0 of 10 (Dec 26, "The map went wrong by the known pictures alone").
 - **Ending as soon as the game listens again costs more than it saves:** asking takes 32 frames each time, and there are some 40 steps (160 frames) left. So it stays as it is.
