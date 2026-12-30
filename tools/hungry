@@ -10,22 +10,22 @@ FRAMES=150000000 # some 5 minutes with 4 threads
 THREADS=4
 
 one_game() { # seed
-  local folder program told fate behind
+  local folder program told fate frames behind
   folder=$(mktemp -d)
   trap "rm -rf '$folder'" EXIT
   program=$(tools/built)
   told=$(tools/dev sh -c '"$0" play "$TINY_HUNGRY_ROM" "$1/m.run" --threads "$2" --seed "$3" --frames "$4" 2>&1 && "$0" bytes "$TINY_HUNGRY_ROM" "$1/m.run" 770 774 775 785 778 > "$1/bytes"' \
     "$program" "$folder" "$THREADS" "$1" "$FRAMES" | tr '\r' '\n') || { tail -n 5 <<< "$told" >&2; exit 1; }
   fate=$(grep -oP '^beaten by save \d+ at \K[\d.]+M' <<< "$told" || true)
+  frames=$(grep -oP '[\d.]+M(?= frames \()' <<< "$told" | tail -n 1)
   behind=$(grep -oP '"0,2 \Ktakes [^;]*' <<< "$told" | tail -n 1 || true)
   # Each line of `bytes` is {"at":..,"bytes":[room,energy,shots,health of whoever is there,who is dead],..}. The last boss is in room 9, on square 1,2; behind him is square 0,2.
-  sed -E 's/.*"at":([0-9]+).*"bytes":\[([0-9]+),([0-9]+),([0-9]+),([0-9]+),([0-9]+)\].*/\1 \2 \3 \4 \5 \6/' "$folder/bytes" | awk -v seed="$1" -v fate="$fate" -v behind="${behind:-no goal}" '
-    $1 > last { last = $1 }
+  sed -E 's/.*"at":([0-9]+).*"bytes":\[([0-9]+),([0-9]+),([0-9]+),([0-9]+),([0-9]+)\].*/\1 \2 \3 \4 \5 \6/' "$folder/bytes" | awk -v seed="$1" -v fate="$fate" -v frames="$frames" -v behind="${behind:-no goal}" '
     $2 == 9 && $3 && $5 { if ($5 > whole) { whole = $5; saves = fullest = 0 } }
     $2 == 9 && $3 && $5 == whole { ++saves; if ($4 * 256 + $3 > fullest) fullest = $4 * 256 + $3 }
     $2 == 9 && $3 && $5 && (!least || $5 < least) { least = $5 }
     int($6 / 2) % 2 { killed = 1 }
-    END { printf "seed %d %s %s; %s; behind him: %s\n", seed, fate ? "WON " : "LOST", fate ? fate : sprintf("%.1fM", last / 1e6),
+    END { printf "seed %d %s %s; %s; behind him: %s\n", seed, fate ? "WON " : "LOST", fate ? fate : frames,
       !saves ? "never before the last boss" : sprintf("fullest of %d saves before the last boss: %d shots, %d energy; %s", saves, fullest / 256, fullest % 256,
         killed ? "he was killed" : sprintf("he had %d and at least %d was left", whole, least)), behind }'
 }
