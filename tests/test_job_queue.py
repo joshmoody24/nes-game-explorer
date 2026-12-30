@@ -292,9 +292,9 @@ def told(queue, job_id, **other):
 @pytest.mark.parametrize("stopped_by, end", [("itself", "ended"), ("time", "ended"), ("its write limit", "ended"), ("its memory limit", "ended"),
                                              ("cancel", "cancelled"), ("a kill", "lost")])
 def test_what_a_job_writes_is_in_memory_while_it_plays_and_on_the_disk_however_it_ends(queue, disk, stopped_by, end):
-    goes_on = {"itself": "exit 0", "its write limit": f"head -c 4000000 /dev/zero > {disk}/a; sleep 50", "its memory limit": 'cat /dev/zero > "$JOB_OUT/big"',
-               "a kill": "trap '' TERM; sleep 50"}  # the harder one: what tools/capped leaves behind won't end by itself
-    job_id = queue.add("sh", "-c", f'mkdir "$JOB_OUT/deep"; echo so far > "$JOB_OUT/deep/file"; sleep 3; {goes_on.get(stopped_by, "sleep 50")}')
+    goes_on = {"itself": "exit 0", "its write limit": f"head -c 4000000 /dev/zero > {disk}/a; sleep 50", "its memory limit": 'cat /dev/zero > "$JOB_OUT/big"'}
+    stubborn = "trap '' TERM; " if stopped_by == "a kill" else ""  # what a killed tools/capped leaves behind has to end all the same
+    job_id = queue.add("sh", "-c", f'{stubborn}mkdir "$JOB_OUT/deep"; echo so far > "$JOB_OUT/deep/file"; sleep 3; {goes_on.get(stopped_by, "sleep 50")}')
     told(queue, job_id, write_gb=0.002, minutes=0.1 if stopped_by == "time" else 1)
     queue.until(job_id, "running")
     memory = memory_of(queue, job_id)
