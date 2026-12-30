@@ -203,7 +203,7 @@ pub fn to_ask(rooms: &[Point], soon: &BTreeSet<Point>, before: &[Dream], played:
 
 /// One room asked once, on one console.
 pub fn ask(console: &mut Console, whereabouts: &Whereabouts, learned: Learned, asked: &Asked) -> Dream {
-    let mut lender = Lender::new(Player::new(console, whereabouts, learned.still()), learned.never_changed.to_vec(), learned.rooms, learned.things);
+    let mut lender = Lender::new(Dreamer::new(console, whereabouts, learned.still()), learned.never_changed.to_vec(), learned.rooms, learned.things);
     let (mut moves, mut dice) = (Moves { names: asked.names.clone(), again: asked.names.keys().map(|&name| (name, [0, 0])).collect(), ..Moves::default() }, Dice::new(&[asked.seed, asked.room[0], asked.room[1]]));
     let origins: Vec<Rc<Origin>> = asked.origins.iter().cloned().map(Rc::new).collect();
     let mut origins = origins.iter().cycle();
@@ -282,7 +282,7 @@ impl Watched {
 }
 
 /// A step of a try.
-struct Step<'a> {
+struct TryStep<'a> {
     try_from: &'a [u8],
     try_length: u32,
     before: &'a [u8],
@@ -306,7 +306,7 @@ pub(crate) struct Moves {
 impl Moves {
     /// Asks about numbers that moved in the try, up and down by turns, whoever was asked least first, of those what has a name, then the ones that seldom move, for the others will come again, until one wins something or asking in vain has cost as much as all else. Never about a supply: she has the most of it;
     /// nor about a name whose wins leave what she holds: she can win nothing there, which says nothing against the name.
-    pub fn ask(&mut self, player: &mut Player, watched: &Watched, buttons: &[u16], things: &[Thing], dice: &mut Dice) -> Option<Won> {
+    pub fn ask(&mut self, player: &mut Dreamer, watched: &Watched, buttons: &[u16], things: &[Thing], dice: &mut Dice) -> Option<Won> {
         let stack = player.console.stack(&watched.moments[0].state);
         let memory = player.memory_of(&watched.moments[0].state);
         let is_supply = |byte: usize| things.iter().any(|thing| thing.is_amount() && thing.byte == byte);
@@ -323,7 +323,7 @@ impl Moves {
             let step = steps[dice.below(steps.len() as u64) as usize];
             let before = player.frames;
             *self.asked.entry(way).or_default() += 1;
-            let found = player.goes_on(&Step { try_from: &watched.moments[0].state, try_length: buttons.len() as u32, before: &watched.moments[step].state, button: buttons[step] }, way, dice);
+            let found = player.goes_on(&TryStep { try_from: &watched.moments[0].state, try_length: buttons.len() as u32, before: &watched.moments[step].state, button: buttons[step] }, way, dice);
             if self.names.contains_key(&way) {
                 self.again.entry(way).or_default()[usize::from(found.is_none())] += 1;
             }
@@ -345,7 +345,7 @@ impl Moves {
 }
 
 /// Plays throwaway copies.
-pub(crate) struct Player<'a> {
+pub(crate) struct Dreamer<'a> {
     pub console: &'a mut Console,
     pub whereabouts: &'a Whereabouts,
     /// The bits that never changed in the whole run
@@ -353,9 +353,9 @@ pub(crate) struct Player<'a> {
     pub frames: u64,
 }
 
-impl<'a> Player<'a> {
+impl<'a> Dreamer<'a> {
     pub fn new(console: &'a mut Console, whereabouts: &'a Whereabouts, still: Vec<u8>) -> Self {
-        Player { console, whereabouts, still, frames: 0 }
+        Dreamer { console, whereabouts, still, frames: 0 }
     }
 
     pub fn load(&mut self, state: &[u8]) {
@@ -411,7 +411,7 @@ impl<'a> Player<'a> {
     }
 
     /// What comes of it if the step's move of this byte goes on and on: found if it surely leaves something for good that neither the step as it was nor the number by itself does.
-    fn goes_on(&mut self, step: &Step, way: Move, dice: &mut Dice) -> Option<(Found, Vec<u8>)> {
+    fn goes_on(&mut self, step: &TryStep, way: Move, dice: &mut Dice) -> Option<(Found, Vec<u8>)> {
         let mut lost = 0;
         for (number, then) in self.turns(step, way.byte) {
             match self.surely_won(step, (way, number, then), dice) {
@@ -427,7 +427,7 @@ impl<'a> Player<'a> {
 
     /// The numbers on the way that the step goes with this byte where, after doing what it did before, it does something new, and what it makes of them. Empty on a
     /// way that comes to more things than one comes often, as a room's number does: nothing is counted there.
-    fn turns(&mut self, step: &Step, byte: usize) -> Vec<(u8, u8)> {
+    fn turns(&mut self, step: &TryStep, byte: usize) -> Vec<(u8, u8)> {
         let mut number = self.memory_of(step.before)[byte];
         let mut way: Vec<(u8, u8, u64)> = Vec::new();
         while way.iter().all(|&(was, ..)| was != number) {
@@ -449,7 +449,7 @@ impl<'a> Player<'a> {
     }
 
     /// Or how often it lost by the time it was not sure to win.
-    fn surely_won(&mut self, step: &Step, (way, number, then): (Move, u8, u8), dice: &mut Dice) -> Result<Found, u32> {
+    fn surely_won(&mut self, step: &TryStep, (way, number, then): (Move, u8, u8), dice: &mut Dice) -> Result<Found, u32> {
         let byte = way.byte;
         let after = self.after(step.before, step.button);
         let there = self.poked(step.before, [(byte, number)]);
@@ -477,7 +477,7 @@ impl<'a> Player<'a> {
     }
 
     /// Whether the byte goes from the same number to the same though nothing is pressed from where the try began on: then it is a clock.
-    fn comes_by_itself(&mut self, step: &Step, byte: usize) -> bool {
+    fn comes_by_itself(&mut self, step: &TryStep, byte: usize) -> bool {
         let its = [step.before.to_vec(), self.after(step.before, step.button)].map(|state| self.memory_of(&state)[byte]);
         self.load(step.try_from);
         let mut number = self.memory()[byte];
@@ -512,7 +512,7 @@ fn without(marks: &[Mark], others: &[Mark]) -> Vec<Mark> {
     marks.iter().copied().filter(|mark| !others.contains(mark)).collect()
 }
 
-/// Whether luck explains that something came so often and so often not: would it bring as much, if it brings it with this chance each time, in WRONG of all cases?
+/// A one-sided binomial test: whether luck explains that something came so often and so often not: would it bring as much, if it brings it with this chance each time, in WRONG of all cases?
 pub(crate) fn is_luck(came: u32, not: u32, chance: f64) -> bool {
     let all = came + not;
     // In logarithms: of a hundred thousand none has a chance that a number can hold.
@@ -630,7 +630,7 @@ fn rooms_by_mark(dreams: &[Dream]) -> FxHashMap<Mark, BTreeSet<Point>> {
 
 /// In a room of such numbers, how far it is to the end of the first with which the save of this memory can still win something. One at most: a place for each pair of
 /// two would be thousands. So each try draws which is first (play.rs).
-pub fn level(pushed: &[Pushed], room: Point, memory: &[u8]) -> Option<Level> {
+pub fn still_to_go(pushed: &[Pushed], room: Point, memory: &[u8]) -> Option<Level> {
     let first = pushed.iter().find(|one| one.room == room && can_win(&one.signs, memory))?;
     Some((first.number, first.number.left(memory[first.number.byte])))
 }
@@ -672,7 +672,7 @@ mod tests {
     /// The level in HERE of a save with NUMBER at 3 and OTHER at 4 whose FLAGS byte holds each of these.
     fn levels(dreams: &[Dream], flags: &[u8]) -> Vec<Option<Level>> {
         let pushed = pushed(dreams);
-        flags.iter().map(|&flag| level(&pushed, HERE, &[0, 0, 0, 0, 0, 0, 0, 3, 4, flag])).collect()
+        flags.iter().map(|&flag| still_to_go(&pushed, HERE, &[0, 0, 0, 0, 0, 0, 0, 3, 4, flag])).collect()
     }
 
     /// Up from tiny/'s first room, whose picture scrolls 16 px in each of these steps.
@@ -800,7 +800,7 @@ mod tests {
     fn a_number_that_rises_is_nearer_its_end_the_higher_it_is() {
         let hits = Move { byte: 7, rises: true };
         let named = pushed(&[dream(HERE, hits, KRAID)]);
-        assert_eq!([0, 200, 255].map(|value| level(&named, HERE, &[0, 0, 0, 0, 0, 0, 0, value, 0, 0])), [255, 55, 0].map(|left| Some((hits, left))));
+        assert_eq!([0, 200, 255].map(|value| still_to_go(&named, HERE, &[0, 0, 0, 0, 0, 0, 0, value, 0, 0])), [255, 55, 0].map(|left| Some((hits, left))));
     }
 
     proptest! {

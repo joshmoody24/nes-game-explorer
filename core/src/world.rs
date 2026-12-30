@@ -397,7 +397,7 @@ mod tests {
         let found = crate::dreams::Found { number: Move::down(2), marks: vec![(1, 3, 2), (3, 1, 1)], wins: 9, tries: 9, at: None };
         world.dreamt(vec![Dream { found: vec![found.clone()], again: vec![Again { number: found.number, held: 2, failed: 0 }], ..Dream::default() }]);
         assert!(is_item(&world));
-        let has_level = |memory: [u8; 4]| crate::dreams::level(&world.pushed, ROOM, &memory).is_some();
+        let has_level = |memory: [u8; 4]| crate::dreams::still_to_go(&world.pushed, ROOM, &memory).is_some();
         assert_eq!([[0, 5, 9, 1], [0, 2, 9, 0]].map(has_level), [false, true], "a killer by another count, and one who only has the count");
 
         world.tally.count(&[0, 0, 0, 1], &[0, 0, 0, 2], None);

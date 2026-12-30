@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::console::Console;
 use crate::dice::Dice;
-use crate::dreams::{Mark, Origin, Player, Won, LOOK};
+use crate::dreams::{Dreamer, Mark, Origin, Won, LOOK};
 use crate::game::buttons;
 use crate::place::{Camera, Point};
 
@@ -57,7 +57,7 @@ pub fn takes(dreams: &[Vec<Thing>]) -> Vec<Thing> {
 }
 
 pub(crate) struct Lender<'a> {
-    pub player: Player<'a>,
+    pub player: Dreamer<'a>,
     /// Bits whose change is a mark that nobody made yet, in play or here
     news: Vec<u8>,
     rooms: &'a FxHashSet<Point>,
@@ -87,7 +87,7 @@ pub(crate) struct Line {
 
 impl<'a> Lender<'a> {
     /// rooms: where somebody stood. things: all there is to lend, of a supply the most that any save holds.
-    pub fn new(player: Player<'a>, news: Vec<u8>, rooms: &'a FxHashSet<Point>, things: &'a [Thing]) -> Self {
+    pub fn new(player: Dreamer<'a>, news: Vec<u8>, rooms: &'a FxHashSet<Point>, things: &'a [Thing]) -> Self {
         Lender { player, news, rooms, things, lines: Vec::new(), tries: 0, ends: Vec::new() }
     }
 
@@ -185,7 +185,7 @@ impl<'a> Lender<'a> {
         marks
     }
 
-    /// The fewest things with which the whole line comes to room, and of what was won before it began what her memory still shows there, unless she comes without the
+    /// Delta debugging: the fewest things with which the whole line comes to room, and of what was won before it began what her memory still shows there, unless she comes without the
     /// last win; None: not even with all it had, as looking at it cost it her life.
     fn took(&mut self, line: &Line, room: Point, there: &[u8]) -> Option<Vec<Thing>> {
         let unmoved = line.unmoved.as_ref().map(|unmoved| Line { presses: [&unmoved.presses[..], &line.presses].concat(), ..(**unmoved).clone() });

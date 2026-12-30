@@ -387,7 +387,7 @@ impl Laid {
     }
 
     /// The tries that each passage costs her.
-    /// The rate at which she gets through can only rise with what she holds. So, among tries of between so much and so much, hers in the midst: the most any
+    /// Isotonic regression, by its min-max formula: the rate at which she gets through can only rise with what she holds. So, among tries of between so much and so much, hers in the midst: the most any
     /// lower end shows, each by the upper end that shows the least. Before any try one passage counts, at what it cost at first: vain tries of those who hold
     /// less of something say nothing about her.
     fn prices(&self, her: &Her) -> Vec<u64> {
@@ -578,7 +578,7 @@ impl Ways {
     }
 }
 
-/// For each room with a way, how many tries she is away from one of these last steps being done, and from what comes after it.
+/// Dijkstra from the last steps back: for each room with a way, how many tries she is away from one of these last steps being done, and from what comes after it.
 fn tries_to(last: &LastSteps, held: &Holding, steps: &Steps) -> Far {
     let last_step = |step: &LastStep| {
         let tries = steps.last[&(step.asked(), step.wins, step.upto)];

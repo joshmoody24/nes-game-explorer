@@ -6,7 +6,7 @@ use rustc_hash::FxBuildHasher;
 use serde::{Deserialize, Serialize};
 
 use crate::console::Console;
-use crate::dreams::{level, Pushed, Level};
+use crate::dreams::{still_to_go, Level, Pushed};
 use crate::game::{CELL, LONGEST_SLIDE, SETTLE_STEPS};
 use crate::player::Whereabouts;
 
@@ -52,7 +52,7 @@ impl Whereabouts {
             at[k] += if self.scrolled[k] { (value - scroll[k]).rem_euclid(SCREEN[k]) } else { value };
         }
         let room = [0, 1].map(|k| at[k].div_euclid(SCREEN[k]));
-        let pushed = level(pushed, room, memory);
+        let pushed = still_to_go(pushed, room, memory);
         Place::Scroll { room, cell: at.map(|p| p.div_euclid(CELL)), pushed }
     }
 }

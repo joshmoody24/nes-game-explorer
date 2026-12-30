@@ -27,7 +27,7 @@ fn read<'de, D: Deserializer<'de>>(from: D) -> Result<Arc<[u8]>, D::Error> {
 }
 
 impl Visit {
-    /// Whether it makes other unnecessary: at least as much of everything that surely counts, and more of it or a way no longer.
+    /// Whether it makes other unnecessary, as in Pareto dominance: at least as much of everything that surely counts, and more of it or a way no longer.
     pub fn replaces(&self, other: &Visit, hoard: &Hoard) -> bool {
         hoard.covers(&self.held, &other.held, SURE) && (self.length <= other.length || !hoard.covers(&other.held, &self.held, SURE))
     }
