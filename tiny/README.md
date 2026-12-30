@@ -8,7 +8,7 @@ A game of our own, small enough that a person beats it in about two minutes, so 
 
 **The hungry game** (`-DHUNGRY=1`) is another one, for one question: does she fill up when she must? The last boss takes 30 shots, she can bring 13, and her
 tanks hold 60. The room beside his hall has walkers that come for her: when she has stabbed all of them (A), one of the room's four boxes of shots or hearts
-shows, every other time, and all is as before when she comes back. The way out is behind him. `hungry_line.txt` wins it, after seven visits to that room.
+shows, every other time, and all is as before when she comes back. The way out is behind him. `hungry_line.txt` wins it, after ten visits to that room.
 `tools/hungry <commit> <seed>...` plays it with a commit's program and with main's. Here, too: judge rules on it, don't fit them to it.
 
 **To find the piece that stops a run,** take pieces out or make them smaller: the `#ifndef`s at the head of `world.c` can be set from outside.

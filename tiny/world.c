@@ -27,6 +27,9 @@
 #ifndef DOOR_SHOTS
 #define DOOR_SHOTS 0
 #endif
+#ifndef REGROW
+#define REGROW 0
+#endif
 #endif
 #ifndef DOOR_SHOTS
 #define DOOR_SHOTS 5 /* the door in the spikes' room; 0: it stands open */
@@ -99,7 +102,7 @@ enum { FAR_RIGHT = 248, FAR_DOWN = 232, SPEED = 2, SHOT_SPEED = 6 };
 enum { HEART = (MOST_ENERGY + 11) / 12, SHOTS = (MOST_AMMO + 11) / 12 }; /* what one of the pictures at the sides stands for */
 enum { FIRST_ROOM = 4, SPIKES = 5, FIRST_BOSS = 1 };
 #if HUNGRY
-enum { REST = 11, SECOND_BOSS = 9, LAST_DOOR_ROOM = 9, LAST_DOOR = 0x60, MUST_DIE = 2 };
+enum { REST = 11, SECOND_BOSS = 9, LAST_DOOR_ROOM = 9, LAST_DOOR = 0x60, MUST_DIE = (BOSSES > 1) << 1 };
 #else
 enum { REST = 9, SECOND_BOSS = 11, LAST_DOOR_ROOM = 8, LAST_DOOR = 0xA1, MUST_DIE = (1 << BOSSES) - 1 };
 #endif
@@ -198,7 +201,7 @@ static void fill_cells(void) {
     for (k = 0; k < 240; ++k) {
         what = cells[k];
         if ((what == 'd' && (open || !DOOR_SHOTS)) || (what == 't' && boots) || (what == '^' && !HAZARD) || (what == '~' && !WATER)
-            || (what == 'v' && !LEDGE) || (what == 'b' && (!REGROW || HUNGRY))) cells[k] = '.';
+            || (what == 'v' && !LEDGE) || (what == 'b' && !REGROW)) cells[k] = '.';
     }
 #if !BOXES_COME_BACK
     for (k = 0; k < 240; ++k)

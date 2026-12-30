@@ -190,15 +190,19 @@ fn a_run_that_beats_the_game_says_by_which_save_and_films_it_to_the_last_words()
 fn the_hungry_game_is_won_by_who_fills_up_and_what_she_finds_on_the_way_is_too_little() {
     const AMMO: usize = 775;
     let mut console = game_of("TINY_HUNGRY_ROM").console().unwrap();
-    let held = written("../tiny/hungry_line.txt").into_iter().map(|(buttons, frames)| {
+    let states = written("../tiny/hungry_line.txt").into_iter().map(|(buttons, frames)| {
         console.hold(buttons, frames);
-        console.bytes(&console.now().unwrap(), &[ROOM, HEALTH, AMMO, HOME])
+        console.now().unwrap()
     });
-    let held: Vec<Vec<u8>> = held.collect();
-    let boss = held.iter().find(|held| held[0] == 9 && held[1] > 0).unwrap()[1];
+    let states: Vec<Vec<u8>> = states.collect();
+    let held: Vec<Vec<u8>> = states.iter().map(|state| console.bytes(state, &[ROOM, HEALTH, AMMO, HOME])).collect();
+    let hall = held.iter().position(|held| held[0] == 9 && held[1] > 0).unwrap();
     let refill_room = held.iter().position(|held| held[0] == 11).unwrap();
-    assert!(held[..refill_room].iter().all(|held| held[2] < boss / 2), "{held:?}");
+    assert!(held[..refill_room].iter().all(|on_the_way| on_the_way[2] < held[hall][1] / 2), "{held:?}");
     assert_eq!(held.last().unwrap()[3], 1);
+    console.load(&states[hall]).unwrap();
+    console.hold(LEFT, 180);
+    assert_eq!(console.bytes(&console.now().unwrap(), &[ROOM]), [9], "nobody passes him while he lives");
 }
 
 #[test]
