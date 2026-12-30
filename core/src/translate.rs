@@ -406,13 +406,19 @@ mod tests {
     }
 
     #[test]
-    fn random_play_shows_the_first_code_and_how_fast_it_is_interpreted() {
-        let [core, rom] = tiny();
-        let start = Console::open(&core, &rom, None).unwrap().now().unwrap();
+    fn a_game_nobody_played_here_is_translated_once_by_random_play() {
+        let ([core, rom], home) = (tiny(), tempfile::tempdir_in("/dev/shm").unwrap());
+        let start = [Console::open(&core, &rom, None).unwrap().now().unwrap()];
         let began = Instant::now();
-        let seen = first_seen(&core, &rom, &[start]).unwrap();
-        let slowest = seen.played.instructions() / began.elapsed().as_secs_f64();
-        assert!(seen.played.times.len() > 100);
+        let file = made_in(home.path(), &core, &rom, &start).unwrap();
+        let took = began.elapsed().as_secs_f64();
+        let shelf = Shelf::of(home.path(), &core, &rom).unwrap();
+        let seen = shelf.seen().unwrap();
+        assert_eq!(shelf.file(&seen).unwrap(), file);
+        assert!(file.exists() && seen.played.times.len() > 100);
+        let slowest = seen.played.instructions() / (took - seen.took / COMPILERS as f64);
         assert!((slowest..2.0 * slowest).contains(&seen.a_second), "{} a second, at least {slowest}", seen.a_second);
+        assert_eq!(made_in(home.path(), &core, &rom, &start).unwrap(), file);
+        assert_eq!(files(home.path()), 1);
     }
 }

@@ -455,9 +455,11 @@ mod tests {
     #[test]
     fn an_instruction_that_is_jumped_to_begins_a_piece_and_one_only_gone_on_to_does_not() {
         let straight = [0xE8, 0xE8, 0xC8, 0xC8, 0x60];
-        let begins = |third: u32| pieces(0, &straight, &[(0, 5), (1, 5), (2, third), (3, third), (4, third)]).into_keys().collect::<Vec<_>>();
-        assert_eq!(begins(5), [0x8000]);
-        assert_eq!(begins(6), [0x8000, 0x8002]);
-        assert_eq!(begins(4), [0x8000, 0x8002]);
+        for (window, first) in [(0, 0x8000), (RAM, 0x6000)] {
+            let begins = |third: u32| pieces(window, &straight, &[(0, 5), (1, 5), (2, third), (3, third), (4, third)]).into_keys().collect::<Vec<_>>();
+            assert_eq!(begins(5), [first]);
+            assert_eq!(begins(6), [first, first + 2]);
+            assert_eq!(begins(4), [first, first + 2]);
+        }
     }
 }
