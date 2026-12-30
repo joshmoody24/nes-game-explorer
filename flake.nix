@@ -16,12 +16,13 @@
         QUICKNES_HEADERS = "${quicknes}/include";
         TINY_ROM = tiny "";
         TINY_SLOW_DEATH_ROM = tiny "-DDYING_FRAMES=3000";
+        TINY_HUNGRY_ROM = tiny "-DHUNGRY=1";
         TINY_TWO_DOORS_ROM = tiny "-DDOORS=2 -DDOOR_SHOTS=20 -DBOX_AMMO=0 -DHAZARD=0";
       };
       tiny = knobs: pkgs.runCommand "tiny.nes" { nativeBuildInputs = [ pkgs.cc65 ]; } "sh ${./tiny}/build $out ${knobs}";
       explorer = pkgs.rustPlatform.buildRustPackage ({
         name = "explorer";
-        src = with pkgs.lib.fileset; toSource { root = ./.; fileset = unions [ ./core ./names ./tiny/winning_line.txt ]; };
+        src = with pkgs.lib.fileset; toSource { root = ./.; fileset = unions [ ./core ./names ./tiny/winning_line.txt ./tiny/hungry_line.txt ]; };
         cargoRoot = "core";
         buildAndTestSubdir = "core";
         cargoLock.lockFile = ./core/Cargo.lock;
