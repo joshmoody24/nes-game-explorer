@@ -12,21 +12,26 @@ use crate::world::World;
 
 const RARE: f64 = 0.05;
 
-/// Whether she stands where a try that won one of these began.
-fn stands_where_won<'a>(world: &'a World, supplies: &BTreeSet<usize>) -> impl Fn(&Save) -> bool + use<'a> {
-    let rooms: BTreeSet<u32> = supplies.iter().flat_map(|&byte| world.roads.won_from(To::Won(byte, 255))).collect();
-    move |save| world.room_of(&save.place).is_some_and(|room| rooms.contains(&room))
+/// The rooms where tries that won one of these began
+fn won_in(world: &World, supplies: &BTreeSet<usize>) -> BTreeSet<u32> {
+    supplies.iter().flat_map(|&byte| world.roads.won_from(To::Won(byte, 255))).collect()
 }
 
-/// Whoever stands there, the fullest last: by the sum of the parts that she holds of the most anybody does. Of as full ones the least tried.
-fn by_fullness(world: &World, supplies: &BTreeSet<usize>) -> Vec<Id> {
-    let (hoard, is_there) = (&world.archive.hoard, stands_where_won(world, supplies));
+fn stands_in(world: &World, rooms: &BTreeSet<u32>, save: &Save) -> bool {
+    world.room_of(&save.place).is_some_and(|room| rooms.contains(&room))
+}
+
+/// Of whoever stands there the fullest, by the sum of the parts that she holds of the most anybody does. Of as full ones the least tried.
+fn fullest(world: &World, supplies: &BTreeSet<usize>, but_for: &BTreeSet<Id>) -> Option<Id> {
+    let (hoard, rooms) = (&world.archive.hoard, won_in(world, supplies));
+    if rooms.is_empty() {
+        return None;
+    }
     let most: Vec<(usize, u8)> = hoard.of(Kind::Proven).filter(|&k| supplies.contains(&hoard.0[k].byte))
         .map(|k| (k, world.archive.saves().map(|(_, save)| save.visit.held[k]).max().unwrap_or(0))).collect();
     let fullness = |save: &Save| most.iter().map(|&(k, most)| (u64::from(save.visit.held[k]) << 32) / u64::from(most.max(1))).sum::<u64>();
-    let mut there: Vec<(u64, Reverse<u64>, Id)> = world.archive.saves().filter(|(_, save)| is_there(save)).map(|(id, save)| (fullness(save), Reverse(save.tries), id)).collect();
-    there.sort_unstable();
-    there.into_iter().map(|(.., id)| id).collect()
+    let there = world.archive.saves().filter(|(id, save)| stands_in(world, &rooms, save) && !but_for.contains(id));
+    there.max_by_key(|(id, save)| (fullness(save), Reverse(save.tries), Reverse(*id))).map(|(id, _)| id)
 }
 
 /// One for all threads: they start from the same moment, and the first who ends well moves it on.
@@ -35,8 +40,8 @@ pub struct Walk {
     now: Option<(Id, Save)>,
     /// Where it last won something, or began
     winner: Option<(Id, Save)>,
-    /// Who it can begin at. From whom it began in vain may be about to lose what she holds: the next one's turn, until all had theirs
-    beginners: Vec<Id>,
+    /// Where it gave up: she may be about to lose what she holds. Nobody begins there again before all others had their turn
+    in_vain: BTreeSet<Id>,
     /// Tries that ended well, and all, but for the rows after which it went back
     ended: [u64; 2],
     /// Of bad ends from the moment it stands at
@@ -47,10 +52,11 @@ impl Walk {
     /// Where the next try starts. None: nobody stands where any of these was ever won.
     pub fn starts(&mut self, world: &World, supplies: &BTreeSet<usize>) -> Option<Id> {
         if self.now.is_none() {
-            self.now = self.next_beginner(world).or_else(|| {
-                self.beginners = by_fullness(world, supplies);
-                self.next_beginner(world)
-            });
+            let id = fullest(world, supplies, &self.in_vain).or_else(|| {
+                self.in_vain.clear();
+                fullest(world, supplies, &self.in_vain)
+            })?;
+            self.now = Some((id, world.archive.find(id)?.clone()));
             self.winner = self.now.clone();
         }
         self.now.as_ref().map(|(id, _)| *id)
@@ -60,16 +66,12 @@ impl Walk {
         self.now.as_ref().map(|(_, save)| save)
     }
 
-    fn next_beginner(&mut self, world: &World) -> Option<(Id, Save)> {
-        std::iter::from_fn(|| self.beginners.pop()).find_map(|id| Some((id, world.archive.find(id)?.clone())))
-    }
-
     /// Whether it goes on from this end of a try; None: she didn't live. One that began at a moment that it has left moves it only if she won something.
     pub fn goes_on(&mut self, world: &World, supplies: &BTreeSet<usize>, start: Id, from: &Save, end: Option<&Save>) -> bool {
         let Some((now_id, now)) = &self.now else { return false };
         let is_poorer = |end: &Save| has_all_of(world, now, end) && !has_all_of(world, end, now);
         let is_late = *now_id != start;
-        if end.is_some_and(|end| stands_where_won(world, supplies)(end) && !is_poorer(end) && !(is_late && has_all_of(world, from, end))) {
+        if end.is_some_and(|end| stands_in(world, &won_in(world, supplies), end) && !is_poorer(end) && !(is_late && has_all_of(world, from, end))) {
             self.ended = [self.ended[0] + 1, self.ended[1] + u64::from(self.row) + 1];
             self.row = 0;
             return true;
@@ -90,12 +92,14 @@ impl Walk {
         let stood = self.now.take().map(|(id, _)| id);
         self.now = self.winner.take_if(|(id, _)| Some(*id) != stood);
         self.winner = self.now.clone();
+        if self.now.is_none() {
+            self.in_vain.extend(stood);
+        }
     }
 
     pub fn moves(&mut self, world: &World, from: &Save, id: Id, end: Save) {
         if !has_all_of(world, from, &end) {
             self.winner = Some((id, end.clone()));
-            self.beginners.clear();
         }
         self.now = Some((id, end));
     }
@@ -160,22 +164,23 @@ mod tests {
     }
 
     #[test]
-    fn it_begins_at_the_fullest_who_stand_where_wins_began_the_least_tried_first_and_each_once() {
+    fn it_begins_at_the_fullest_of_now_who_stand_where_wins_began_the_least_tried_first_and_where_it_gave_up_last() {
         let mut world = world();
         let offer = |world: &mut World, id, one| assert!(world.archive.offer(Id(id), one));
-        for (id, one) in (1..).zip([save(0, 1, [10, 40]), save(0, 2, [10, 40]), save(0, 3, [9, 40]), save(1, 1, [20, 40]), save(0, 4, [15, 1])]) {
+        for (id, one) in (1..).zip([save(0, 1, [10, 40]), save(0, 2, [10, 40]), save(0, 3, [10, 40]), save(0, 4, [9, 40]), save(1, 1, [20, 40])]) {
             offer(&mut world, id, one);
         }
         world.archive.tried(Id(1), None, 0);
         let mut walk = Walk::default();
-        let begins = |world: &World, walk: &mut Walk| { walk.now = None; walk.starts(world, &supplies()).map(|id| id.0) };
-        assert_eq!([0; 3].map(|_| begins(&world, &mut walk)), [Some(2), Some(1), Some(3)], "10/20 + 40/40, twice, and 9/20 + 40/40");
-        world.archive.lose(&[Id(5)]);
-        assert_eq!(begins(&world, &mut walk), Some(2), "all had their turn, but for who is gone");
-        offer(&mut world, 6, save(0, 5, [30, 30]));
-        assert_eq!(begins(&world, &mut walk), Some(1));
-        walk.moves(&world, &save(0, 0, [10, 30]), Id(7), save(0, 6, [30, 30]));
-        assert_eq!(begins(&world, &mut walk), Some(6), "after a win who is fullest is asked anew");
+        let begins = |world: &World, walk: &mut Walk| walk.starts(world, &supplies()).map(|id| id.0);
+        let gives_up = |walk: &mut Walk| while walk.now.is_some() { walk.goes_back() };
+        assert_eq!([0; 2].map(|_| { gives_up(&mut walk); begins(&world, &mut walk) }), [Some(2), Some(3)], "of as full ones the least tried, then the oldest");
+        walk.moves(&world, &save(0, 3, [10, 40]), Id(6), save(0, 5, [11, 40]));
+        offer(&mut world, 6, save(0, 5, [11, 40]));
+        offer(&mut world, 7, save(0, 6, [10, 40]));
+        assert_eq!([0; 4].map(|_| { gives_up(&mut walk); begins(&world, &mut walk) }), [Some(3), Some(7), Some(1), Some(4)], "not again where it won and gave up, nor at 2; who was made since comes at once");
+        offer(&mut world, 8, save(0, 7, [30, 30]));
+        assert_eq!([0; 2].map(|_| { gives_up(&mut walk); begins(&world, &mut walk) }), [Some(8); 2], "30/30 + 30/40 is more than 11/30 + 40/40, and then all had their turn");
         assert_eq!(Walk::default().starts(&World::new(Vec::new(), &[], 9), &supplies()), None);
     }
 }
