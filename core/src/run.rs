@@ -379,7 +379,7 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
 
 /// Has the threads go on with newly translated code, if there is any: what they play stays the same.
 fn translate_on(pool: &Pool, game: &Game, translated: &mut Growth) -> Result<()> {
-    if let Some(file) = translated.after(pool.each(|player| player.console.interpreted())?)? {
+    if let Some(file) = translated.after(pool.each(|player| player.console.interpreted())?) {
         let game = Game { pieces: Some(file), ..game.clone() };
         pool.each(move |player| {
             player.console = game.console()?;

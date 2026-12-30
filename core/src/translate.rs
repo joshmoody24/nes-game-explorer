@@ -14,9 +14,8 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::{bail, ensure, Context, Result};
-use sha2::{Digest, Sha256};
-
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
 use crate::console::{Console, Interpreted, A, B, DOWN, LEFT, RIGHT, SELECT, UP};
 use crate::dice::Dice;
@@ -76,7 +75,7 @@ impl Shelf {
 
     /// None: nothing yet, or what an older program wrote.
     fn seen(&self) -> Option<Seen> {
-        postcard::from_bytes(&std::fs::read(self.seen_file()).ok()?).ok()
+        rmp_serde::from_slice(&std::fs::read(self.seen_file()).ok()?).ok()
     }
 
     fn file(&self, seen: &Seen) -> Result<PathBuf> {
@@ -104,7 +103,7 @@ impl Shelf {
 
     fn keep(&self, seen: &Seen) -> Result<()> {
         let half_written = self.seen_file().with_extension("half");
-        std::fs::write(&half_written, postcard::to_stdvec(seen)?)?;
+        std::fs::write(&half_written, rmp_serde::to_vec_named(seen)?)?;
         Ok(std::fs::rename(&half_written, self.seen_file())?)
     }
 }
@@ -151,25 +150,22 @@ impl Growth {
     }
 
     /// Told what the interpreter played since the last time; the file to go on with, whenever there is a new one.
-    pub fn after(&mut self, played: Vec<Interpreted>) -> Result<Option<PathBuf>> {
+    pub fn after(&mut self, played: Vec<Interpreted>) -> Option<PathBuf> {
         played.into_iter().for_each(|played| self.lacks.add(played));
         if self.making.as_ref().is_some_and(|making| !making.is_finished()) {
-            return Ok(None);
+            return None;
         }
-        let made = self.making.take().map(|making| making.join().expect("a translator's thread panicked"));
-        match made {
-            Some(Ok((file, seen))) => {
-                self.known = seen;
-                return Ok(Some(file));
-            }
-            Some(Err(error)) => println!("what is played by now isn't translated, the run goes on: {error:#}"),
-            None => {}
+        let made = self.making.take().map(|making| making.join().expect("a translator's thread panicked")).transpose();
+        if let Ok(Some((file, seen))) = made {
+            self.known = seen;
+            return Some(file);
         }
         let unknown: f64 = self.lacks.times.iter().filter(|(at, _)| !self.known.played.times.contains_key(at)).map(|(_, &times)| f64::from(times)).sum();
-        if unknown > self.known.took * self.known.a_second {
-            self.translate()?;
+        let begun = if unknown > self.known.took * self.known.a_second { self.translate() } else { Ok(()) };
+        if let Err(error) = made.map(|_| ()).and(begun) {
+            println!("what is played by now isn't translated, the run goes on: {error:#}");
         }
-        Ok(None)
+        None
     }
 
     /// Unless another run of the game does just now: its file may have all that this one lacks.
@@ -334,7 +330,7 @@ mod tests {
     fn grown(growth: &mut Growth, lacked: Interpreted) -> PathBuf {
         let mut played = vec![lacked];
         loop {
-            if let Some(file) = growth.after(std::mem::take(&mut played)).unwrap() {
+            if let Some(file) = growth.after(std::mem::take(&mut played)) {
                 return file;
             }
             thread::sleep(Duration::from_millis(10));
@@ -361,15 +357,15 @@ mod tests {
 
         let known = Interpreted { times: [((0, 0), 5000)].into(), ram: Vec::new() };
         for played in [vec![known], vec![lacked(400), lacked(600)]] {
-            assert!(one.after(played).unwrap().is_none() && one.making.is_none());
+            assert!(one.after(played).is_none() && one.making.is_none());
         }
         let second = grown(&mut one, lacked(1));
         assert_eq!(files(home.path()), 2);
-        assert!(one.after(vec![lacked(5000)]).unwrap().is_none() && one.making.is_none(), "it is translated");
+        assert!(one.after(vec![lacked(5000)]).is_none() && one.making.is_none(), "it is translated");
 
         let another_makes_one = shelf.lock().unwrap();
         another_makes_one.lock().unwrap();
-        assert!(other.after(vec![lacked(1001)]).unwrap().is_none() && other.making.is_none());
+        assert!(other.after(vec![lacked(1001)]).is_none() && other.making.is_none());
         another_makes_one.unlock().unwrap();
         assert_eq!(grown(&mut other, Interpreted::default()), second);
         let mut late = Growth::of(&core, &rom, &first).unwrap();
@@ -382,11 +378,11 @@ mod tests {
         let ([core, rom], home) = (tiny(), tempfile::tempdir_in("/dev/shm").unwrap());
         let mut growth = Growth::of(&core, &rom, &home.path().join("none.so")).unwrap();
         growth.run_is_over.store(true, Relaxed);
-        assert!(growth.after(vec![lacked(1)]).unwrap().is_none());
+        assert!(growth.after(vec![lacked(1)]).is_none());
         while !growth.making.as_ref().unwrap().is_finished() {
             thread::sleep(Duration::from_millis(10));
         }
-        assert!(growth.after(Vec::new()).unwrap().is_none() && growth.making.is_none());
+        assert!(growth.after(Vec::new()).is_none() && growth.making.is_none());
         assert_eq!(files(home.path()), 0);
         assert!(Shelf::of(home.path(), &core, &rom).unwrap().seen().is_none());
     }
