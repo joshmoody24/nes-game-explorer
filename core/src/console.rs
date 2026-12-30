@@ -322,6 +322,11 @@ impl Console {
         [x, y.min(479)]
     }
 
+    /// Whether the picture chip shows anything. While it doesn't, a game writes the next picture, and the scroll's registers hold where to.
+    pub fn shows(&self, state: &[u8]) -> bool {
+        state[self.layout.picture_chip.clone()][1] & 0x18 != 0
+    }
+
     /// The bytes of memory that the processor's stack holds: where the code goes back to. Another value there and it runs wild.
     pub fn stack(&self, state: &[u8]) -> Range<usize> {
         let pointer = state[self.layout.processor.start + 2]; // after the two bytes of the program counter

@@ -67,7 +67,7 @@ pub struct Camera {
 }
 
 impl Camera {
-    /// position: where the save of state is known to stand.
+    /// position: where the save of state is known to stand. Its picture has to be shown (Console::shows), or she seems elsewhere when it comes back.
     pub fn new(console: &Console, state: &[u8], position: Point) -> Self {
         Self::at(position, console.scroll(state))
     }
@@ -91,7 +91,11 @@ impl Camera {
     }
 
     pub fn step(&mut self, console: &Console, state: &[u8]) {
-        self.scrolled_to(console.scroll(state));
+        if console.shows(state) {
+            self.scrolled_to(console.scroll(state));
+        } else {
+            self.settling = self.settling.max(SETTLE_STEPS);
+        }
     }
 
     fn scrolled_to(&mut self, scroll: Point) {
@@ -160,6 +164,22 @@ mod tests {
         camera.lose();
         (0..100).for_each(|_| camera.scrolled_to([0, 0]));
         assert!(!camera.sure());
+    }
+
+    #[test]
+    fn while_no_picture_is_shown_nobody_knows_where_it_stands() {
+        let mut console = crate::console::tests::tiny().1;
+        let start = crate::game::enter(&mut console).unwrap();
+        let mut camera = Camera::new(&console, &start, [0, 0]);
+        let steps: Vec<_> = (0..60).map(|_| {
+            console.hold(crate::console::RIGHT, 4); // on into the next room, which is drawn first
+            let (was, state) = (camera.scroll, console.now().unwrap());
+            camera.step(&console, &state);
+            (console.shows(&state), camera.sure(), camera.scroll == was)
+        }).collect();
+        assert!(steps.iter().any(|(shows, ..)| !shows));
+        assert!(steps.iter().all(|&(shows, sure, stood)| shows || !sure && stood), "{steps:?}");
+        assert!(steps.last().unwrap().1);
     }
 
     #[test]

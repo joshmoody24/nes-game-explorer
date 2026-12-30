@@ -150,7 +150,7 @@ impl<'a> Lender<'a> {
             }
         }
         let marks = self.not_by_itself(marks, &after, &line);
-        if marks.iter().any(|&bits| bits != 0) {
+        if self.player.console.shows(&line.now) && marks.iter().any(|&bits| bits != 0) {
             self.news.iter_mut().zip(&marks).for_each(|(news, bits)| *news &= !bits); // a second line to the same is none
             self.lines.push(line);
         }

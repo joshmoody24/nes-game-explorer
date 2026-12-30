@@ -2,7 +2,7 @@
 
 Dated results, newest last. Each says what was measured and how to rerun it.
 
-**Lately:** who first wins or fetches something goes on toward a goal at once, not only when who goes is next found anew ("Who is the first to have something"). Before that: late games play 1.6x as fast: a run has what its interpreter still plays translated beside it ("Late games play 1.6x as fast"). Before that: 542 lines of program went out and not a move of play changed ("Out without a move changed"). Before that: a truer price of what is still missing went out again: it played worse at the newest wall ("The mend for forgetting goes out again"). Before that: nobody sleeps any more: one rule says who is kept, and one save a place plays; 151 lines of program fewer. Before that: what is proven to be worth holding stays on the list, however much of it is lost at once; what is worth holding is learnt from every try, not only from kept saves. Before that: each hit on something that has to be worn down is a step of its own on the way to a goal; 329 lines of program more. On Dec 26 main's program grew by 2,609 lines, as goals came in ("Out for good").
+**Lately:** while a game shows no picture, nobody is sure where she is, and rooms nobody stood in are no longer counted for it ("Where she is while nothing is shown"). Before that: who first wins or fetches something goes on toward a goal at once, not only when who goes is next found anew ("Who is the first to have something"). Before that: late games play 1.6x as fast: a run has what its interpreter still plays translated beside it ("Late games play 1.6x as fast"). Before that: 542 lines of program went out and not a move of play changed ("Out without a move changed"). Before that: a truer price of what is still missing went out again: it played worse at the newest wall ("The mend for forgetting goes out again"). Before that: nobody sleeps any more: one rule says who is kept, and one save a place plays; 151 lines of program fewer. Before that: what is proven to be worth holding stays on the list, however much of it is lost at once; what is worth holding is learnt from every try, not only from kept saves. Before that: each hit on something that has to be worn down is a step of its own on the way to a goal; 329 lines of program more. On Dec 26 main's program grew by 2,609 lines, as goals came in ("Out for good").
 
 ## 2026-11-24: emulator throughput (unit: Ryzen 9 9900X, 12 cores / 24 threads)
 
@@ -14353,8 +14353,8 @@ Asked because 5 missiles, lent without the energy to stand at a red door, got 3 
   - The goals it did name don't exist: rooms above or below the map's edge, one behind "139 of byte 509", a byte of the console's stack.
   - A dearer door (8 or 11 shots, three seeds each) wasn't named either: asked about three times in all, nobody got out.
   - No action was learned: `--goals` leaves that to `--learn-skills`. With both, three more seeds won 3 of 3 (21 to 36M frames), but the learner always said "too few rooms to say" of shots: twelve rooms are too few for it.
-- **The map drifts when a room takes longer than a frame to draw.** With the picture off, the scroll registers hold where the game draws. Read then, each crossing to the left added 16 px (up: not measured). Such runs count 14 to 28 rooms; with quick drawing (`SLOW_DRAWING=0`) all three counted 12, the truth. Not mended: it
-  would change every run. First step: while the picture is off, keep the last scroll.
+- **The map drifts when a room takes longer than a frame to draw.** With the picture off, the scroll registers hold where the game draws. Read then, each crossing to the left added 16 px (up: not measured). Such runs count 14 to 28 rooms; with quick drawing (`SLOW_DRAWING=0`) all three counted 12, the truth. Mended
+  on Dec 30 ("Where she is while nothing is shown").
 - Not checked: whether Metroid or Zelda draw over a frame's end this way; whether drift or the ending's mend changes anything in them; other sizes of the game.
 
 ## The tiny game on a console that isn't an NES: the explorer wins 5 of 5, after two mends (Dec 24; tag: first look; branch second-console, `console.py`)
@@ -16015,3 +16015,23 @@ So: no worse than main as far as these games can tell; that the little game is w
 **A fault its own test caught:** the first form took a proven supply off the list when it rose as often as it fell. None of its games was read.
 **Not taken:** "whatever was once proven stays listed" would be simpler still, but did bring junk back on Dec 27 (the commit "A proven supply stays only while it is spent in small steps").
 **Weak:** a supply that loses its proof now loses its line on the list, and tries made meanwhile don't tell how much of it they held. The test `goals::who_is_further_on_is_never_dearer` fails about once in 100,000 random worlds (9 in a million), before these changes too: the prices' own fault, still open. Somebody further on is priced a little dearer (by 0.4 to 3.6%), for `roads.rs` `Laid::prices` counts only the tries of those who compare with her, and that is a different crowd for each of the two.
+
+## Where she is while nothing is shown (Dec 30)
+
+The hungry little game's last room was never a goal: the run counted it as stood in. First thought: only savers whose game was over had been filed there. The cause was another one: **while a game draws a room it switches the picture off, and the scroll's registers then hold where it draws.** Read as the camera, they put her into a room she never was in. Now a moment without a picture tells nothing: her whereabouts stay unsure until the picture has stood still, as after a jump. No save is kept meanwhile, and play begins only where something is shown (`Console::shows`, `Camera::step`, `lend::follow`, `game::way_in`). core/src: 30 lines in, 5 out, half of them a test. New games only: the file's format stays.
+
+| | this | main | mark |
+|---|---|---|---|
+| hungry game, 150M frames: the room of the ending is a goal | 6 of 6 | 0 of 19 | 6 of 6 |
+| little game to the end, 24 pairs | middle 0.95 of main's frames (mean 0.98), slower in 11, none lost | 1 | at most 1.1, none lost |
+| Metroid from switching on, 300M frames, rooms | 93 100 99 86 91 100 | 87 93 97 81 87 102 | middle main/new at most 1.05: 0.94 |
+
+The games were played on the base before ff3aaa5f. Marks: metroid-work/where-she-is/MARKS.md, written before each reading.
+
+- **Not landed: asking whether the game heeds her before a room counts as stood in** (branch `rooms-stood-in`). Alone it cost nothing (0.98 of main's frames, 24 pairs), but both together missed the mark of 1.1 on 30 other pairs (1.11 and 1.18, slower in 22). Nothing in the counts says why; it may be chance.
+- **Still open: false rooms in Mario.** Rooms where nobody was ever at play are still counted: 40, 31, 4 and 24 in four games (main 13, 14, 27, 15; with the asking 0).
+- **Old files keep their false rooms.** They may also hold a few saves made while the picture was off, a bit away from where they stand and yet called sure. Only a new game is free of both.
+- **`Camera`'s reader of her two bytes (`player.rs` `steadier`) still looks at such saves too.** It takes the steadier of two readings, so a few do nothing; not counted.
+- **Three of ten broken versions pass the quick tests** (`tools/breaks`, all in `lend::follow`): only whole runs come through there. Not run again after the review's change to `way_in`.
+
+**Two whole tests failed by luck of the dice,** before this too: 1cc47c8d, 623f9ff2 and ff3aaa5f give the very same 24 results, won from almost home in 17, and in 13 nobody had shot where the judge looks after 1.5M frames; with this change 19 and 11. They now play up to 8 and 12 games. In 8 of the 48 the judge didn't see what energy is good for: also luck of so short a game, or a fault; not looked at. The test of the two doors asks 36 dreams instead of 12 (17 of 96 get behind them).
