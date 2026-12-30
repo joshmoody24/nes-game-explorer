@@ -412,3 +412,44 @@ pub fn sources(program: &[u8], seen: &Interpreted) -> Vec<String> {
     files.push(tables.join("\n"));
     files
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The pieces that code gives, played from its beginning at 8000, each instruction so often.
+    fn pieces(code: &[u8], played: &[(usize, u32)]) -> BTreeMap<usize, Vec<Line>> {
+        let mut program = vec![0; 2 * WINDOW];
+        program[..code.len()].copy_from_slice(code);
+        let seen = Interpreted { times: played.iter().map(|&(at, times)| ((0, at), times)).collect(), ram: Vec::new() };
+        let mut banks = Cartridge { rom_size: program.len(), code: program, seen: &seen }.pieces();
+        assert_eq!(banks.len(), 1);
+        banks.remove(0).1
+    }
+
+    const BRANCHED: [u8; 10] = [0xA5, 0x10, 0xD0, 0x03, 0xE8, 0xE8, 0x60, 0xC8, 0xC8, 0x60]; // LDA 10, BNE to 7, INX, INX, RTS, 7: INY, INY, RTS
+
+    #[test]
+    fn a_way_never_taken_is_translated_too() {
+        let pieces = pieces(&BRANCHED, &[(0, 9), (2, 9), (4, 9), (5, 9), (6, 9)]);
+        assert_eq!(pieces.keys().copied().collect::<Vec<_>>(), [0x8000, 0x8004, 0x8007]);
+        assert!(matches!(pieces[&0x8007][..], [Line::Step { pc: 0x8007, .. }, Line::Step { pc: 0x8008, .. }, ..]));
+    }
+
+    #[test]
+    fn a_piece_follows_the_likelier_way() {
+        for (taken, likely_way) in [(4, 0x8004), (6, 0x8007)] {
+            let left = 10 - taken;
+            let pieces = pieces(&BRANCHED, &[(0, 10), (2, 10), (4, left), (5, left), (6, left), (7, taken), (8, taken), (9, taken)]);
+            assert_eq!(pieces[&0x8000][2].played(), Some(likely_way), "taken {taken} times of 10");
+        }
+    }
+
+    #[test]
+    fn an_instruction_that_is_jumped_to_begins_a_piece_and_one_only_gone_on_to_does_not() {
+        let straight = [0xE8, 0xE8, 0xC8, 0xC8, 0x60];
+        let begins = |third: u32| pieces(&straight, &[(0, 5), (1, 5), (2, third), (3, third), (4, third)]).into_keys().collect::<Vec<_>>();
+        assert_eq!(begins(5), [0x8000]);
+        assert_eq!(begins(6), [0x8000, 0x8002]);
+    }
+}

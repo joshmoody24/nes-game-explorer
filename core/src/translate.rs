@@ -4,7 +4,6 @@
 //! a commercial ROM, both never go into the repo.
 mod write;
 
-use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -61,11 +60,9 @@ fn sum(parts: &[&[u8]]) -> String {
 }
 
 impl Shelf {
-    fn of(core: &Path, rom: &Path) -> Result<Self> {
-        let folder = home()?.join("translated");
-        std::fs::create_dir_all(&folder)?;
+    fn of(folder: &Path, core: &Path, rom: &Path) -> Result<Self> {
         let game = rom.file_stem().context("no ROM file")?.to_string_lossy().into_owned();
-        Ok(Shelf { core: core.into(), rom: rom.into(), folder, game, of_rom: sum(&[&std::fs::read(rom)?]) })
+        Ok(Shelf { core: core.into(), rom: rom.into(), folder: folder.into(), game, of_rom: sum(&[&std::fs::read(rom)?]) })
     }
 
     /// Whoever holds it is the only one who changes what is here.
@@ -100,17 +97,26 @@ impl Shelf {
             let took = began.elapsed().as_secs_f64();
             seen.took = took * compilers as f64;
             eprintln!("{} translated in {took:.0} s: {}", self.rom.display(), file.display());
-            let half_written = self.seen_file().with_extension("half");
-            std::fs::write(&half_written, postcard::to_stdvec(&seen)?)?;
-            std::fs::rename(&half_written, self.seen_file())?;
+            self.keep(&seen)?;
         }
         Ok((file, seen))
+    }
+
+    fn keep(&self, seen: &Seen) -> Result<()> {
+        let half_written = self.seen_file().with_extension("half");
+        std::fs::write(&half_written, postcard::to_stdvec(seen)?)?;
+        Ok(std::fs::rename(&half_written, self.seen_file())?)
     }
 }
 
 /// The ROM's translated code for a core, made if it isn't here. played_from: states from which play shows what code to translate, if nobody played it here yet.
 pub fn made(core: &Path, rom: &Path, played_from: &[Vec<u8>]) -> Result<PathBuf> {
-    let shelf = Shelf::of(core, rom)?;
+    made_in(&home()?.join("translated"), core, rom, played_from)
+}
+
+pub fn made_in(folder: &Path, core: &Path, rom: &Path, played_from: &[Vec<u8>]) -> Result<PathBuf> {
+    std::fs::create_dir_all(folder)?;
+    let shelf = Shelf::of(folder, core, rom)?;
     let ready = shelf.seen().map(|seen| shelf.file(&seen)).transpose()?.filter(|file| file.exists());
     let file = match ready {
         Some(file) => file,
@@ -138,7 +144,7 @@ pub struct Growth {
 
 impl Growth {
     pub fn of(core: &Path, rom: &Path, file: &Path) -> Result<Self> {
-        let shelf = Shelf::of(core, rom)?;
+        let shelf = Shelf::of(file.parent().context("no file")?, core, rom)?;
         let stored = shelf.seen().map(|seen| Ok::<_, anyhow::Error>((shelf.file(&seen)? == file).then_some(seen))).transpose()?.flatten();
         // Another run made a newer file meanwhile: knowing nothing costs nothing, and brings that one.
         Ok(Growth { shelf, known: stored.unwrap_or_default(), lacks: Interpreted::default(), making: None, run_is_over: Arc::default() })
@@ -273,30 +279,105 @@ fn compile(sources: &[String], out: &Path, compilers: usize, enough: &AtomicBool
 mod tests {
     use super::*;
 
-    /// Ten thousand steps of our own little game (tiny/), and of whatever ROM TEST_ROM names.
+    fn tiny() -> [PathBuf; 2] {
+        ["QUICKNES_CORE", "TINY_ROM"].map(|name| PathBuf::from(std::env::var_os(name).expect("run in the flake's shell")))
+    }
+
+    /// Ten thousand steps of our own little game (tiny/), and of whatever ROM TEST_ROM names; the first file knows only the code of a moment, and another
+    /// comes in between.
     #[test]
     fn translated_code_plays_as_the_interpreter() {
-        let core = PathBuf::from(std::env::var_os("QUICKNES_CORE").expect("run in the flake's shell"));
-        let tiny = std::env::var_os("TINY_ROM").expect("run in the flake's shell");
-        for rom in [Some(tiny), std::env::var_os("TEST_ROM")].into_iter().flatten().map(PathBuf::from) {
+        let [core, tiny] = tiny();
+        for rom in [Some(tiny), std::env::var_os("TEST_ROM").map(PathBuf::from)].into_iter().flatten() {
             let mut plain = Console::open(&core, &rom, None).unwrap();
             plain.hold(0, 200);
-            let start = plain.now().unwrap();
             let home = tempfile::tempdir_in("/dev/shm").unwrap();
-            let file = home.path().join("pieces.so");
-            compile(&write::sources(&program(&rom).unwrap(), &first_seen(&core, &rom, &[start]).unwrap().played), &file, COMPILERS, &AtomicBool::new(false)).unwrap();
-            let mut fast = Console::open(&core, &rom, Some(&file)).unwrap();
+            let shelf = Shelf::of(home.path(), &core, &rom).unwrap();
+            let little = Seen { played: plain.interpreted().unwrap(), ..Seen::default() };
+            let first = shelf.translate(little, COMPILERS, &AtomicBool::default()).unwrap().0;
+            let mut growth = Growth::of(&core, &rom, &first).unwrap();
+            let mut fast = Console::open(&core, &rom, Some(&first)).unwrap();
             fast.hold(0, 200);
             let mut dice = Dice::new(&[1]);
             let mut pressed = 0;
+            let mut interpreted = Vec::new();
             for step in 0..10_000 {
                 if dice.chance(0.1) {
                     pressed = dice.below(1 << 9) as u16 & !(1 << 1);
                 }
                 plain.hold(pressed, FRAMES_A_STEP);
                 fast.hold(pressed, FRAMES_A_STEP);
-                assert!(plain.now().unwrap() == fast.now().unwrap(), "{} plays apart at step {step}", rom.display());
+                let state = plain.now().unwrap();
+                assert!(state == fast.now().unwrap(), "{} plays apart at step {step}", rom.display());
+                if step % 5000 == 4999 {
+                    let lacked = fast.interpreted().unwrap();
+                    interpreted.push(lacked.times.values().map(|&times| u64::from(times)).sum::<u64>());
+                    fast = Console::open(&core, &rom, Some(&grown(&mut growth, lacked))).unwrap();
+                    fast.load(&state).unwrap();
+                }
             }
+            assert!(interpreted[1] < interpreted[0] / 10, "{}: {interpreted:?} instructions interpreted", rom.display());
         }
+    }
+
+    /// The next file a run gets that lacks this.
+    fn grown(growth: &mut Growth, lacked: Interpreted) -> PathBuf {
+        let mut played = vec![lacked];
+        loop {
+            if let Some(file) = growth.after(std::mem::take(&mut played)).unwrap() {
+                return file;
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    fn lacked(times: u32) -> Interpreted {
+        Interpreted { times: [((0, 0x1234), times)].into(), ram: Vec::new() }
+    }
+
+    fn files(folder: &Path) -> usize {
+        std::fs::read_dir(folder).unwrap().filter(|entry| entry.as_ref().unwrap().path().extension().is_some_and(|its| its == "so")).count()
+    }
+
+    #[test]
+    fn what_a_run_lacks_is_translated_once_and_for_all_runs_when_interpreting_it_took_as_long() {
+        let ([core, rom], home) = (tiny(), tempfile::tempdir_in("/dev/shm").unwrap());
+        let shelf = Shelf::of(home.path(), &core, &rom).unwrap();
+        let mut seen = Seen { played: Interpreted { times: [((0, 0), 1)].into(), ram: Vec::new() }, ..Seen::default() };
+        let first = shelf.translate(seen.clone(), COMPILERS, &AtomicBool::default()).unwrap().0;
+        (seen.took, seen.a_second) = (2.0, 500.0);
+        shelf.keep(&seen).unwrap();
+        let [mut one, mut other] = [(); 2].map(|()| Growth::of(&core, &rom, &first).unwrap());
+
+        let known = Interpreted { times: [((0, 0), 5000)].into(), ram: Vec::new() };
+        for played in [vec![known], vec![lacked(400), lacked(600)]] {
+            assert!(one.after(played).unwrap().is_none() && one.making.is_none());
+        }
+        let second = grown(&mut one, lacked(1));
+        assert_eq!(files(home.path()), 2);
+        assert!(one.after(vec![lacked(5000)]).unwrap().is_none() && one.making.is_none(), "it is translated");
+
+        let another_makes_one = shelf.lock().unwrap();
+        another_makes_one.lock().unwrap();
+        assert!(other.after(vec![lacked(1001)]).unwrap().is_none() && other.making.is_none());
+        another_makes_one.unlock().unwrap();
+        assert_eq!(grown(&mut other, Interpreted::default()), second);
+        let mut late = Growth::of(&core, &rom, &first).unwrap();
+        assert_eq!(grown(&mut late, lacked(1)), second, "its file was the old one");
+        assert_eq!(files(home.path()), 2);
+    }
+
+    #[test]
+    fn a_run_that_ends_leaves_nothing_half_made() {
+        let ([core, rom], home) = (tiny(), tempfile::tempdir_in("/dev/shm").unwrap());
+        let mut growth = Growth::of(&core, &rom, &home.path().join("none.so")).unwrap();
+        growth.run_is_over.store(true, Relaxed);
+        assert!(growth.after(vec![lacked(1)]).unwrap().is_none());
+        while !growth.making.as_ref().unwrap().is_finished() {
+            thread::sleep(Duration::from_millis(10));
+        }
+        assert!(growth.after(Vec::new()).unwrap().is_none() && growth.making.is_none());
+        assert_eq!(files(home.path()), 0);
+        assert!(Shelf::of(home.path(), &core, &rom).unwrap().seen().is_none());
     }
 }

@@ -2,7 +2,7 @@
 //! the memory. A core keeps its state in globals, so each Console loads a copy of the core of its own, and a process can hold many.
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
-use std::ffi::{c_char, c_int, c_uint, c_void, CStr, CString};
+use std::ffi::{c_char, c_int, c_uint, c_void, CString};
 use std::fs::File;
 use std::io::Write;
 use std::marker::PhantomData;
@@ -399,6 +399,25 @@ pub(crate) mod tests {
     fn block<'a>(state: &'a mut [u8], tag: &str) -> &'a mut [u8] {
         let at = state.windows(4).position(|name| name == tag.as_bytes()).unwrap();
         &mut state[at + 8..]
+    }
+
+    #[test]
+    fn the_interpreter_counts_what_it_played_since_it_was_asked() {
+        let mut console = tiny().1;
+        console.hold(0, 300);
+        let in_rom = console.interpreted().unwrap();
+        assert!(in_rom.times.len() > 100 && in_rom.ram.is_empty());
+        assert!(console.interpreted().unwrap().times.is_empty());
+        let mut state = console.now().unwrap();
+        block(&mut state, "PPUR")[0] = 0; // no interrupt
+        block(&mut state, "CPUR")[..2].copy_from_slice(&[0x10, 0x60]);
+        block(&mut state, "SRAM")[0x10..][..4].copy_from_slice(&[0xE8, 0x4C, 0x10, 0x60]); // INX, and back
+        console.load(&state).unwrap();
+        console.hold(0, 1);
+        let Interpreted { times, ram } = console.interpreted().unwrap();
+        assert_eq!(times.keys().copied().collect::<Vec<_>>(), [(RAM, 0x10), (RAM, 0x11)]);
+        assert!(times.values().all(|&times| times > 1000));
+        assert_eq!(ram[0x10..][..2], [0xE8, 0x4C]);
     }
 
     const SOLID: u8 = b'#';

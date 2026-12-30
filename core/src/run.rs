@@ -520,6 +520,33 @@ mod tests {
     use std::collections::BTreeSet;
 
     #[test]
+    fn threads_go_on_with_what_was_translated_meanwhile() {
+        let [core, rom] = ["QUICKNES_CORE", "TINY_ROM"].map(|name| std::path::PathBuf::from(std::env::var_os(name).expect("run in the flake's shell")));
+        let folder = tempfile::tempdir_in("/dev/shm").unwrap();
+        let game = Game { core, rom, pieces: None };
+        let first = game.console().unwrap().now().unwrap();
+        let pool = Pool::new(&game, 2, &first).unwrap();
+        let interpreted = || -> u64 {
+            let first = first.clone();
+            let played = pool.each(move |player| {
+                player.console.load(&first)?;
+                player.console.hold(0, 200);
+                player.console.interpreted()
+            });
+            played.unwrap().iter().flat_map(|one| one.times.values()).map(|&times| u64::from(times)).sum()
+        };
+        let at_first = interpreted();
+        let mut translated = Growth::of(&game.core, &game.rom, &folder.path().join("none.so")).unwrap();
+        pool.each(|player| { player.console.hold(0, 200); Ok(()) }).unwrap();
+        let changed = (0..6000).any(|_| {
+            std::thread::sleep(Duration::from_millis(10));
+            translate_on(&pool, &game, &mut translated).unwrap();
+            interpreted() < at_first / 2
+        });
+        assert!(changed);
+    }
+
+    #[test]
     fn speed_is_told_by_the_work_since_it_began_whatever_the_clock_says() {
         let clock = Instant::now();
         let after = |seconds, worked, frames| Moment { clock: clock + Duration::from_secs(seconds), worked: Duration::from_secs(worked), frames };
