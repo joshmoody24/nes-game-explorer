@@ -1,23 +1,28 @@
 #!/usr/bin/env bash
-# The path of this checkout's program, edits and all, as `cargo build --release` makes it: built once for each different source on a machine, where whoever
-# asks meanwhile waits for it. A minute and 1 GB the first time.
-# Usage: $(tools/built) play ...
+# The path of this checkout's program, edits and all, as `cargo build --release` makes it. Each different source is built once on a machine, in some 40 s and
+# 1 GB; whoever asks meanwhile waits for it.
+# Usage: tools/dev $(tools/built) play ...
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd -P)
-cd "$repo"
-inputs=$(find flake.nix flake.lock core/Cargo.toml core/Cargo.lock core/src -type f | LC_ALL=C sort | xargs sha256sum -- | sha256sum | cut -c1-16)
 kept="${XDG_CACHE_HOME:-$HOME/.cache}/nes-explorer/built"
-program="$kept/$inputs/explorer"
-mkdir -p "$kept/$inputs"
-touch "$kept/$inputs"
-exec 9< "$kept/$inputs"
+mkdir -p "$kept"
+copy=$(mktemp -d)
+trap 'rm -rf "$copy"' EXIT
+# What is built is a copy: somebody may edit the checkout meanwhile.
+mkdir "$copy/core"
+cp "$repo"/flake.{nix,lock} "$copy/"
+cp -r "$repo"/core/{Cargo.toml,Cargo.lock,src} "$copy/core/"
+(env | grep -E '^(RUSTFLAGS|CARGO_PROFILE_)' || true) | sort > "$copy/settings"
+source=$(tar -C "$copy" --sort=name --mtime=@0 --owner=0 --group=0 --mode=755 -c . | git hash-object --stdin)
+program="$kept/$source"
+exec 9> "$program.lock"
 flock 9
-if [ ! -e "$program" ]; then
-  target=$(mktemp -d)
-  trap 'rm -rf "$target"' EXIT
-  (cd core && CARGO_TARGET_DIR=$target "$repo/tools/dev" cargo build --release --bin explorer) >&2
-  cp "$target/release/explorer" "$program.new"
+if [ ! -s "$program" ]; then
+  (cd "$copy/core" && CARGO_TARGET_DIR="$copy/target" "$repo/tools/dev" cargo build --release --bin explorer) >&2
+  cp "$copy/target/release/explorer" "$program.new"
+  sync "$program.new"
   mv "$program.new" "$program"
 fi
-find "$kept" -mindepth 1 -maxdepth 1 -mtime +3 -exec rm -rf {} +
+touch "$program"
+find "$kept" -type f -mtime +3 -delete
 echo "$program"
