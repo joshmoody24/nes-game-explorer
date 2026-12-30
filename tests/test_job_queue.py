@@ -292,7 +292,8 @@ def told(queue, job_id, **other):
 @pytest.mark.parametrize("stopped_by, end", [("itself", "ended"), ("time", "ended"), ("its write limit", "ended"), ("its memory limit", "ended"),
                                              ("cancel", "cancelled"), ("a kill", "lost")])
 def test_what_a_job_writes_is_in_memory_while_it_plays_and_on_the_disk_however_it_ends(queue, disk, stopped_by, end):
-    goes_on = {"itself": "exit 0", "its write limit": f"head -c 4000000 /dev/zero > {disk}/a; sleep 50", "its memory limit": 'cat /dev/zero > "$JOB_OUT/big"'}
+    goes_on = {"itself": "exit 0", "its write limit": f"head -c 4000000 /dev/zero > {disk}/a; sleep 50", "its memory limit": 'cat /dev/zero > "$JOB_OUT/big"',
+               "a kill": "trap '' TERM; sleep 50"}  # the harder one: what tools/capped leaves behind won't end by itself
     job_id = queue.add("sh", "-c", f'mkdir "$JOB_OUT/deep"; echo so far > "$JOB_OUT/deep/file"; sleep 3; {goes_on.get(stopped_by, "sleep 50")}')
     told(queue, job_id, write_gb=0.002, minutes=0.1 if stopped_by == "time" else 1)
     queue.until(job_id, "running")
@@ -348,6 +349,7 @@ def test_files_of_a_job_that_older_code_ended_come_out_by_one_command_and_a_play
     memory = memory_of(queue, playing)
     queue.wait_for(memory / "file")
     subprocess.run([REPO / "tools/job", "_bring_out"], check=True)
+    assert subprocess.run([REPO / "tools/job", "_bring_out", str(playing)], capture_output=True).returncode  # nobody names a job
     assert memory.exists() and (queue.home / "scratch" / f"job-{playing}/out").is_symlink()
     older.write_text(older.read_text().replace("    bring_out_all(job_id)\n", ""))
     queue.code.cancel([str(playing)])
@@ -374,6 +376,25 @@ def test_when_the_copy_fails_the_files_stay_in_memory_until_one_succeeds(queue, 
     rsync.unlink()
     queue.code.bring_out("801")
     assert (here / "out/file").read_text() == "whole" and not memory.exists()
+
+
+@systemd
+def test_nobody_brings_files_out_or_starts_a_job_while_another_does(queue):
+    left = queue.home / "scratch/job-801"
+    memory = Path(tempfile.mkdtemp(prefix=f"{queue.home.name}-job-801-", dir="/dev/shm"))
+    left.mkdir(parents=True)
+    (memory / "file").write_text("whole")
+    (left / "out").symlink_to(memory)
+    (left / "job.json").write_text(json.dumps({"who": "me", "why": ""}))
+    with queue.code.nobody_else_brings_out():
+        others = [subprocess.Popen([REPO / "tools/job", "_bring_out"]) for _ in range(3)]
+        starting = queue.add("true")
+        queue.until(starting, "running")
+        queue.wait_for(queue.home / "worktrees" / f"job-{starting}/job_queue.py")
+        time.sleep(1)
+        assert memory.exists() and not (queue.home / "scratch" / f"job-{starting}/out").exists()
+    assert [other.wait(20) for other in others] == [0, 0, 0] and (left / "out/file").read_text() == "whole"
+    queue.until(starting, "ended")
 
 
 @systemd
@@ -691,6 +712,15 @@ def test_a_rented_machines_job_has_ended_only_once_its_folder_is_here(cloud):
     job_id = cloud.add("sh", "-c", 'echo kept > "$JOB_OUT/result"', on="cloud")
     job = cloud.until(job_id, "ended")
     assert job["machine"] == "cloud1" and job["back"] and cloud.out(job_id, "out/result") == "kept\n"
+
+
+@systemd
+def test_a_rented_machines_files_come_here_even_when_their_copy_there_failed(cloud):
+    job_id = cloud.add("sh", "-c", 'echo whole > "$JOB_OUT/result"; rmdir "$JOB_KEPT"; touch "$JOB_KEPT"', on="cloud")
+    cloud.until(job_id, "ended")
+    there, here = (home / f"scratch/job-{job_id}/out" for home in (cloud.other / cloud.home.name, cloud.home))
+    assert there.is_symlink() and not here.is_symlink() and (here / "result").read_text() == "whole\n"
+    shutil.rmtree(there.readlink())
 
 
 @systemd

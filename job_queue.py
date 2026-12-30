@@ -12,7 +12,8 @@ memory, so writing a file again and again costs the disk nothing. It counts in t
 cancel, a limit), it is copied once to ~/explorer/scratch/job-<id>/out on the machine that played it, beside the log, until
 write_budget.sweep takes it; while the job plays, out is a link to the memory.
 If the machine itself crashes, $JOB_OUT is lost. What mustn't be, a job copies to the disk at its readings:
-    cp "$JOB_OUT/my.run" "$JOB_KEPT/"     (job-<id>/kept until the job ends, then part of out)
+    cp "$JOB_OUT/my.run" "$JOB_KEPT/"     (job-<id>/kept until the job ends, then part of out;
+                                          of a file in both, the one in $JOB_OUT stays)
 Files still in memory though their job has ended (its end was cut short, or older code ended it) come out when the next job ends
 there, or at once by `tools/job _bring_out` on that machine.
 
@@ -53,7 +54,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from contextlib import suppress
+from contextlib import contextmanager, suppress
 from pathlib import Path
 
 import write_budget
@@ -226,9 +227,18 @@ def label(job_id, job):
     return f"job {job_id} of {job['who']}: {job['why']}"
 
 
+@contextmanager
+def nobody_else_brings_out():
+    """Else a job played anew could lose its new folder to whoever still brings out its old one."""
+    with open(HOME / "scratch/bring-out.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
 def memory_for(job_id):
     here = folder(job_id)
-    bring_out(job_id)
+    with nobody_else_brings_out():
+        bring_out(job_id)
     if (here / "out").exists():  # an earlier try's
         (here / "out").rename(here / "kept")
     (here / "kept").mkdir(exist_ok=True)
@@ -245,8 +255,9 @@ def bring_out(job_id):
         return
     if memory.exists():  # else the machine restarted
         before = write_budget.written_bytes(os.getpid())
-        subprocess.run(["rsync", "-a", "--checksum", f"{memory}/", kept], check=True)
+        copy = subprocess.run(["rsync", "-a", "--checksum", f"{memory}/", kept])
         write_budget.note(label(job_id, json.loads((here / "job.json").read_text())), write_budget.written_bytes(os.getpid()) - before)
+        copy.check_returncode()
     out.unlink()
     kept.rename(out)
     shutil.rmtree(memory, ignore_errors=True)
@@ -259,9 +270,10 @@ def left_in_memory():
 
 
 def bring_out_all(*ended):
-    for job_id in [*ended, *left_in_memory()]:
-        with suppress(subprocess.CalledProcessError):  # rsync has said why
-            bring_out(job_id)
+    with nobody_else_brings_out():
+        for job_id in [*ended, *left_in_memory()]:
+            with suppress(subprocess.CalledProcessError):  # rsync has said why
+                bring_out(job_id)
 
 
 def play(job_id):
@@ -291,7 +303,8 @@ def ended(job_id):
     (here / "result.json").write_text(json.dumps({"began": (here / "began").exists(), "how": how,
                                                   "status": os.environ["EXIT_STATUS"], "last": lines[-1][:200]}))
     if (here / "pid").exists():
-        subprocess.run(["systemctl", "--user", "stop", f"capped-{(here / 'pid').read_text()}-*.scope"])
+        for verb in (["kill", "--signal=KILL"], ["stop"]):  # one that ignores SIGTERM would use up the time systemd leaves for the copy
+            subprocess.run(["systemctl", "--user", *verb, f"capped-{(here / 'pid').read_text()}-*.scope"])
     bring_out_all(job_id)
 
 
@@ -337,7 +350,7 @@ def copied_over(machine, key, *words):
 
 
 def brought_back(job, machine):
-    return copied_over(machine, (job["id"], job["started"]), "--exclude=/files", f"{machine['reach'][-1]}:{HOME.name}/scratch/{folder(job['id']).name}/", f"{folder(job['id'])}/")
+    return copied_over(machine, (job["id"], job["started"]), "--copy-dirlinks", "--exclude=/files", f"{machine['reach'][-1]}:{HOME.name}/scratch/{folder(job['id']).name}/", f"{folder(job['id'])}/")
 
 
 def sendable(path):
@@ -606,7 +619,7 @@ def cancel(ids):
 
 
 def main(verb, *words):
-    inside = {"_look": look, "_start": start, "_play": play, "_ended": ended, "_bring_out": bring_out_all, "_serve": serve, "_rented": lambda name, machine: write_rented(name, json.loads(machine)),
+    inside = {"_look": look, "_start": start, "_play": play, "_ended": ended, "_bring_out": lambda: bring_out_all(), "_serve": serve, "_rented": lambda name, machine: write_rented(name, json.loads(machine)),
               "_stop": lambda job_id: subprocess.run(["systemctl", "--user", "stop", "--no-block", unit(job_id)]).returncode}
     if verb in inside:
         return inside[verb](*words)
