@@ -340,6 +340,13 @@ LEFT 21
 1
 LEFT 15
 72
-LEFT 21
+LEFT 10
+# Round the wall to the way home
+LEFT 61
+UP 42
+1
+LEFT 32
+1
+DOWN 87
 # The ending. No button does anything now
 3700
