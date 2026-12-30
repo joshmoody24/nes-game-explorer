@@ -1,12 +1,13 @@
 //! All a run knows. Its file holds this and nothing else of what happened (file.rs): what isn't kept here is forgotten.
 #![forbid(unsafe_code)]
+use std::sync::Arc;
 
 use anyhow::{Context, Result};
 use rustc_hash::{FxHashMap, FxHashSet};
 use serde::{Deserialize, Serialize};
 
 use crate::archive::{Archive, Entrance, Save};
-use crate::counts::{learned, Held, Hoard, Memories, Tally};
+use crate::counts::{learned, Hoard, Memories, Tally};
 use crate::dreams::{pushed, Pushed, Dream, Known, Origin};
 use crate::fights::{fought, AllCosts, Fought};
 use crate::goals;
@@ -117,7 +118,7 @@ impl World {
     }
 
     /// Another list of what is worth holding, and how much of it each save has; None: the list is the old one.
-    pub fn judged(&mut self, evidence: Evidence, anew: Option<(Hoard, Vec<Held>)>) {
+    pub fn judged(&mut self, evidence: Evidence, anew: Option<(Hoard, Vec<Arc<[u8]>>)>) {
         self.evidence = evidence;
         self.learned_at = self.frames;
         self.learn_pushed(); // by the tally of now, as who reads the file does
@@ -262,14 +263,14 @@ mod tests {
 
     use super::*;
     use crate::lend::{End, Thing};
-    use crate::counts::{Entry, Kind};
+    use crate::counts::{Entry, Held, Kind};
     use crate::dreams::{Again, Move};
     use crate::keep::Visit;
     use crate::roads::{Holding, LastStep};
 
     fn find(world: &mut World, length: u64, parent: Id, place: Place, now: Vec<u8>) {
         let save = Save {
-            place, visit: Visit { held: world.archive.hoard.held(&now), length }, parent, position: [0, 0], look: Some(0), at: 0, tries: 0, ground: Id(0),
+            place, visit: Visit { held: world.archive.hoard.held(&now).into(), length }, parent, position: [0, 0], look: Some(0), at: 0, tries: 0, ground: Id(0),
             before: None, came_in: None, state: Packed::default(),
         };
         world.found(&save.clone(), Vec::new(), save, &now);
@@ -293,13 +294,13 @@ mod tests {
     fn who_is_untrue_goes_and_no_other() {
         let mut world = World::new(vec![0; 4], &[], 1000);
         world.archive.rehoard(Hoard(vec![Entry { byte: 1, mask: 255, kind: Kind::Proven }, Entry { byte: 2, mask: 1, kind: Kind::Item }]), Vec::new());
-        let save = |parent, place, held| Save {
-            place, visit: Visit { held, length: 1 }, parent: Id(parent), position: [0, 0], look: Some(0), at: 0, tries: 0, ground: Id(0),
+        let save = |parent, place, held: [u8; 2]| Save {
+            place, visit: Visit { held: held.into(), length: 1 }, parent: Id(parent), position: [0, 0], look: Some(0), at: 0, tries: 0, ground: Id(0),
             before: None, came_in: None, state: Packed::default(),
         };
         let next_door = |cell| Place::Scroll { room: [1, 0], cell: [cell, 0], pushed: None };
-        world.begin(Vec::new(), save(0, cell(0), vec![0, 0]), &[0; 4]);
-        for (parent, place, held) in [(1, next_door(0), vec![0, 0]), (2, next_door(1), vec![0, 0]), (2, Place::Beaten, vec![1, 0]), (3, Place::Beaten, vec![0, 1])] {
+        world.begin(Vec::new(), save(0, cell(0), [0, 0]), &[0; 4]);
+        for (parent, place, held) in [(1, next_door(0), [0, 0]), (2, next_door(1), [0, 0]), (2, Place::Beaten, [1, 0]), (3, Place::Beaten, [0, 1])] {
             let from = world.archive.find(Id(parent)).unwrap().clone();
             world.found(&from, vec![1], save(parent, place, held), &[0; 4]);
         }

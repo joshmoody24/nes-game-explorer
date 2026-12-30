@@ -78,7 +78,7 @@ pub struct Find<S = Vec<u8>> {
 
 impl<S> Find<S> {
     pub fn visit(&self) -> Visit {
-        Visit { held: self.held.clone(), length: self.length }
+        Visit { held: self.held[..].into(), length: self.length }
     }
 
     pub fn with<T>(self, change: impl FnOnce(S) -> Result<T>) -> Result<Find<T>> {
@@ -233,7 +233,7 @@ pub fn explore(console: &mut Console, whereabouts: &Whereabouts, waits_end: &mut
                     landed.insert(k, held.clone());
                 }
             }
-            let visit = Visit { held: held.clone(), length };
+            let visit = Visit { held: held[..].into(), length };
             finds.keep(hoard, place, &visit, || Find { held: held.clone(), length: visit.length, position: camera.position, before: rooms.before, look: sprite_look(&memory), state: state.clone() });
         }
     }
@@ -282,7 +282,7 @@ mod tests {
         let hoard = Hoard(vec![Entry { byte: 0, mask: 255, kind: Kind::Proven }]);
         let mut finds = Finds::default();
         let mut keep = |cell, amount, length| {
-            let visit = Visit { held: vec![amount], length };
+            let visit = Visit { held: [amount].into(), length };
             let find = Find { held: vec![amount], length, position: [0, 0], before: None, look: 0, state: Vec::new() };
             finds.keep(&hoard, Place::Scroll { room: [0, 0], cell: [cell, 0], pushed: None }, &visit, || find)
         };
