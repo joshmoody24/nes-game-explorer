@@ -162,4 +162,4 @@ It landed switched off on Dec 24 by a bar written first: with it off nothing cha
 - **The counter-test:** main unchanged, savers cut by the program itself to the best few (audit, Dec 30).
 - **Getting more has steps, like a fight** (from J's "most drops are not 25"): swap bytes at past gains to find the box and the enemy. Naming passed 8 of 10; the room itself is next.
 - **Saves sleep instead of going** (J: milestones are what counts; most are easily reached again): keep the buttons, drop the state. After focus. Deleting them cost finds late (Dec 28).
-
+- **Dreams as the normal game in a parallel universe** (J, Dec 30): one explorer, two worlds: in the second everything is lent and nothing comes back but answers. Kin: the ghost of Dec 24 (FINDINGS), true maps in 100M frames. Would take dreams.rs out. Cheap look after "dreams go on from what they won".
