@@ -208,8 +208,7 @@ mod tests {
         let mut tally = Tally::new(vec![0; 4], &[3]);
         tally.count(&[0; 4], &[1, 0, 0, 0], Some([5, 6]));
         let mut evidence = Evidence::default();
-        evidence.add(1, &[[1, -2, 3, 0, 0, 0, 0, 0, 4]], 14);
-        evidence.held(1, vec![([1, -2], 3)]);
+        evidence.add(1, &[[1, -2, 3, 0, 0, 0, 0, 0, 4]], vec![([1, -2], 3)], 14);
         let dream = Dream { room: [0, 0], found: vec![Found { number: NUMBER, marks: vec![(0, 1, 1)], wins: 9, tries: 9, at: None }], again: vec![Again { number: NUMBER, held: 2, failed: 0 }], frames: 56, ..Dream::default() };
         (world.tally, world.made) = (tally, 58);
         world.dreamt(vec![dream.clone()]);

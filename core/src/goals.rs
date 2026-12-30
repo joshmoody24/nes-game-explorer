@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::archive::Save;
 use crate::counts::{least, level, Entry, Held, Hoard, Kind};
-use crate::dreams::{Dream, Pushed, Win};
+use crate::dreams::{Dream, Pushed, Win, A_TRY};
 use crate::fights::{fights, gives_out, line, won_next_door, Fight};
 use crate::lend::{self, Thing};
 use crate::lines::Id;
@@ -124,11 +124,10 @@ impl Dreamt {
 
 pub type Ends = BTreeMap<Point, Dreamt>;
 
-/// Every room that dreams came to, but for those that were lent another whereabouts: they saw no way there.
+/// Every room that dreams came to.
 fn ends_of(world: &World) -> Ends {
-    let say_where = world.evidence.say_where();
     let mut ends = Ends::new();
-    for (from, end) in world.dreams.iter().flat_map(|dream| dream.ends.iter().map(|end| (dream.room, end))).filter(|(_, end)| end.took.iter().all(|thing| !say_where.contains(&thing.byte))) {
+    for (from, end) in world.dreams.iter().flat_map(|dream| world.came(dream).map(|end| (dream.room, end))) {
         let dreamt = ends.entry(end.room).or_default();
         dreamt.from.insert(from);
         dreamt.took.push(end.took.clone());
@@ -274,10 +273,11 @@ fn doors(world: &World, end: Point, dreamt: &Dreamt) -> LastSteps {
     dreamt.from.iter().filter_map(|from| {
         let askings = world.asked_for(end, *from);
         // Where what is fought for wasn't won, nobody could come: the hardest of it tells which those are.
-        let had = |thing: &Thing| askings.iter().filter(|dream| dream.came_to(end).is_some() || dream.found.iter().flat_map(|found| &found.marks).flat_map(lend::things).any(|won| won == *thing)).copied().collect::<Vec<_>>();
+        let had = |thing: &Thing| askings.iter().filter(|dream| world.came_to(end, dream).is_some() || dream.found.iter().flat_map(|found| &found.marks).flat_map(lend::things).any(|won| won == *thing)).copied().collect::<Vec<_>>();
         let askings = dreamt.won_next_door(world).keys().map(had).min_by_key(Vec::len).unwrap_or(askings);
-        let came = askings.iter().filter(|dream| dream.came_to(end).is_some()).count() as u64;
-        let tries = askings.iter().map(|dream| dream.frames_until(end)).sum::<u64>().div_ceil(a_try).max(1);
+        let came = askings.iter().filter(|dream| world.came_to(end, dream).is_some()).count() as u64;
+        let until = |dream: &Dream| A_TRY * world.came_to(end, dream).map(|came| came.at).or(dream.tries).unwrap_or(0);
+        let tries = askings.iter().map(|dream| until(dream)).sum::<u64>().div_ceil(a_try).max(1);
         Some(LastStep { in_dreams: (came > 0).then(|| tries.div_ceil(came)), ..LastStep::to(*world.rooms.get(from)?, None) })
     }).collect()
 }
@@ -496,12 +496,12 @@ mod tests {
     fn a_dream_that_was_lent_another_whereabouts_came_nowhere() {
         let mut world = world(&[[0; 3]]);
         dream(&mut world, &[Thing { byte: 2, bits: 255, least: 9 }], 3);
-        assert_eq!(sure_ends(&world).count(), 1);
-        world.evidence.add(2, &[], 1);
-        (0..2).for_each(|_| world.evidence.held(2, vec![(START, 9), (STATUES, 4)]));
-        assert_eq!(ends(&world).count(), 0);
+        assert_eq!(going(&world.for_who_goes()).len(), 1);
+        [1, 2].iter().for_each(|&made| world.evidence.add(2, &[], vec![(START, 9), (STATUES, 4)], made));
+        assert_eq!((ends(&world).count(), going(&world.for_who_goes()).len()), (0, 0));
         dream(&mut world, &[HIS], 3);
         assert_eq!(sure_ends(&world).count(), 1);
+        assert_eq!(world.dreams.iter().filter(|dream| world.came_to(BEHIND, dream).is_some()).count(), 3);
     }
 
     fn dream(world: &mut World, took: &[Thing], times: usize) {

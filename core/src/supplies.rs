@@ -62,27 +62,29 @@ impl Evidence {
         if those(&is_old).is_empty() { Vec::new() } else { those(&|judged| is_old(judged) || judged.odds == [0; QUESTIONS]) }
     }
 
-    pub fn add(&mut self, byte: usize, answers: &[Odds], made: u64) {
-        let judged = self.0.entry(byte).or_insert(Judged { odds: [0; QUESTIONS], made, by_room: Vec::new(), is_where: false });
-        judged.made = made;
+    pub fn add(&mut self, byte: usize, answers: &[Odds], by_room: ByRoom, made: u64) {
+        let judged = self.0.entry(byte).or_insert(Judged { odds: [0; QUESTIONS], made: 0, by_room: Vec::new(), is_where: false });
         judged.odds = std::array::from_fn(|k| (judged.odds[k] + answers.iter().map(|odds| odds[k]).sum::<i64>()).clamp(-MOST, MOST));
-    }
-
-    /// Of a byte asked about: what by_room says of it now. Once alone is no answer, for all savers may be of one line.
-    pub fn held(&mut self, byte: usize, by_room: ByRoom) {
-        let judged = self.0.get_mut(&byte).expect("it was asked about");
-        let before: FxHashMap<Point, u8> = std::mem::replace(&mut judged.by_room, by_room).into_iter().collect();
-        let mut same = judged.by_room.iter().filter_map(|(room, number)| Some(before.get(room)? == number)).peekable();
-        judged.is_where = same.peek().is_some() && same.all(|same| same);
+        if made >= 2 * judged.made { // or most savers are the same as then
+            let before: FxHashMap<Point, u8> = std::mem::replace(&mut judged.by_room, by_room).into_iter().collect();
+            let mut same = judged.by_room.iter().filter_map(|(room, number)| Some(before.get(room)? == number)).peekable();
+            judged.is_where = same.peek().is_some() && same.all(|same| same);
+        }
+        judged.made = made;
     }
 
     /// One question is sure of it, and it doesn't say where she is.
     pub fn proven(&self) -> BTreeSet<usize> {
-        self.0.iter().filter(|(_, judged)| !judged.is_where && judged.odds.iter().any(|&odds| odds >= SURE)).map(|(&byte, _)| byte).collect()
+        self.sure().into_iter().filter(|&byte| !self.says_where(byte)).collect()
     }
 
-    pub fn say_where(&self) -> BTreeSet<usize> {
-        self.0.iter().filter(|(_, judged)| judged.is_where).map(|(&byte, _)| byte).collect()
+    /// Those to ask about again: who says where she is may turn out a supply.
+    pub fn sure(&self) -> BTreeSet<usize> {
+        self.0.iter().filter(|(_, judged)| judged.is_where || judged.odds.iter().any(|&odds| odds >= SURE)).map(|(&byte, _)| byte).collect()
+    }
+
+    pub fn says_where(&self, byte: usize) -> bool {
+        self.0.get(&byte).is_some_and(|judged| judged.is_where)
     }
 }
 
@@ -246,26 +248,30 @@ mod tests {
         let (square, energy, same) = ([&[4, 4][..], &[1, 1], &[5, 5]], [&[9, 9][..], &[1, 1], &[5, 5]], [&[7, 7][..]; 3]);
         let judged = |askings: &[[&[u8]; 3]]| {
             let mut evidence = Evidence::default();
-            evidence.add(1, &[[SURE; QUESTIONS]], 1);
-            askings.iter().for_each(|rooms| evidence.held(1, of(rooms)));
-            [evidence.proven(), evidence.say_where()].map(|bytes| bytes.contains(&1))
+            askings.iter().enumerate().for_each(|(k, rooms)| evidence.add(1, &[[SURE; QUESTIONS]], of(rooms), 1 << k));
+            assert!(evidence.sure().contains(&1), "it is asked about again, whatever it is taken for");
+            [evidence.proven().contains(&1), evidence.says_where(1)]
         };
         assert_eq!(judged(&[square]), [true, false], "all savers may be of one line");
         assert_eq!(judged(&[square, square]), [false, true]);
         assert_eq!(judged(&[square, energy]), [true, false]);
         assert_eq!(judged(&[square, same, square]), [true, false]);
         assert_eq!(judged(&[square, square, energy]), [true, false], "the last asking counts");
+
+        let mut evidence = Evidence::default();
+        let mut at = |made| { evidence.add(1, &[], of(&square), made); evidence.says_where(1) };
+        assert_eq!([20, 30, 59, 118].map(&mut at), [false, false, false, true], "until the run has made twice the saves most savers are the same");
     }
 
     #[test]
     fn one_sure_question_proves_a_byte_and_it_can_be_lost_again() {
         let answers = |question: usize, odds: i64| [std::array::from_fn(|k| if k == question { odds } else { DOES_NOT })];
         let mut evidence = Evidence::default();
-        evidence.add(1, &answers(QUESTIONS - 1, SURE), 0);
-        evidence.add(2, &answers(0, SURE - 1), 0);
-        (0..100).for_each(|_| evidence.add(3, &answers(0, SURE), 0));
+        evidence.add(1, &answers(QUESTIONS - 1, SURE), Vec::new(), 0);
+        evidence.add(2, &answers(0, SURE - 1), Vec::new(), 0);
+        (0..100).for_each(|_| evidence.add(3, &answers(0, SURE), Vec::new(), 0));
         assert_eq!(evidence.proven(), [1, 3].into());
-        (0..4).for_each(|_| evidence.add(3, &answers(0, -SURE), 0));
+        (0..4).for_each(|_| evidence.add(3, &answers(0, -SURE), Vec::new(), 0));
         assert_eq!(evidence.proven(), [1].into());
     }
 
@@ -273,10 +279,10 @@ mod tests {
     fn a_byte_nobody_saw_fall_is_asked_with_the_next_that_is_and_one_that_was_answered_not_before_twice_the_saves() {
         let mut evidence = Evidence::default();
         let due = |evidence: &Evidence, made| evidence.due(&BTreeSet::from([7, 8]), made);
-        evidence.add(7, &[], 30);
-        evidence.add(8, &[[1; QUESTIONS]], 20);
+        evidence.add(7, &[], Vec::new(), 30);
+        evidence.add(8, &[[1; QUESTIONS]], Vec::new(), 20);
         assert_eq!([39, 40, 60].map(|made| due(&evidence, made)), [vec![], vec![7, 8], vec![7, 8]]);
-        evidence.add(7, &[[1; QUESTIONS]], 40);
+        evidence.add(7, &[[1; QUESTIONS]], Vec::new(), 40);
         assert_eq!([40, 80].map(|made| due(&evidence, made)), [vec![8], vec![7, 8]]);
     }
 

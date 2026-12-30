@@ -141,17 +141,6 @@ pub struct Dream {
     pub seed: i64,
 }
 
-impl Dream {
-    pub fn came_to(&self, end: Point) -> Option<&End> {
-        self.ends.iter().find(|came| came.room == end)
-    }
-
-    /// The frames of its tries until one came there, or of all.
-    pub fn frames_until(&self, end: Point) -> u64 {
-        A_TRY * self.came_to(end).map(|came| came.at).or(self.tries).unwrap_or(0)
-    }
-}
-
 /// How often a name held when it was asked again, and how often not; never either if its number didn't move, or she held already what it leaves.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Again {

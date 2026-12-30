@@ -11,6 +11,7 @@ use crate::counts::{learned, Hoard, Memories, Tally};
 use crate::dreams::{pushed, Pushed, Dream, Origin};
 use crate::fights::{fought, AllCosts, Fought};
 use crate::goals;
+use crate::lend::End;
 use crate::lines::{Id, Lines};
 use crate::packed::{in_order, Packed};
 use crate::place::{Place, Point};
@@ -211,17 +212,26 @@ impl World {
 
     /// A copy of as much of it as goals::going looks at.
     pub fn for_who_goes(&self) -> World {
-        let World { archive, pushed, roads, costs, rooms, frames, dreamt, tries, .. } = self;
+        let World { archive, evidence, pushed, roads, costs, rooms, frames, dreamt, tries, .. } = self;
         let dreams = self.dreams.iter().map(|dream| Dream { again: Vec::new(), ..dream.clone() }).collect();
         let (archive, pushed, roads) = (archive.clone(), pushed.clone(), roads.clone());
-        World { archive, pushed, roads, costs: costs.clone(), rooms: rooms.clone(), dreams, frames: *frames, dreamt: *dreamt, tries: *tries, ..World::new(Vec::new(), &[], 0) }
+        World { archive, evidence: evidence.clone(), pushed, roads, costs: costs.clone(), rooms: rooms.clone(), dreams, frames: *frames, dreamt: *dreamt, tries: *tries, ..World::new(Vec::new(), &[], 0) }
+    }
+
+    /// The rooms a dream came to, but for those it came to by being lent another whereabouts: it saw no way there.
+    pub fn came<'a>(&'a self, dream: &'a Dream) -> impl Iterator<Item = &'a End> {
+        dream.ends.iter().filter(|end| end.took.iter().all(|thing| !self.evidence.says_where(thing.byte)))
+    }
+
+    pub fn came_to<'a>(&'a self, end: Point, dream: &'a Dream) -> Option<&'a End> {
+        self.came(dream).find(|came| came.room == end)
     }
 
     /// The askings of room that tell what coming from there to end costs. Once somebody stands in the end nobody is told of coming there: then those up to the last who came.
     pub fn asked_for(&self, end: Point, room: Point) -> Vec<&Dream> {
         let mut askings: Vec<&Dream> = self.dreams.iter().filter(|dream| dream.room == room && dream.tries.is_some()).collect();
         if self.rooms.contains_key(&end) {
-            askings.truncate(askings.iter().rposition(|dream| dream.came_to(end).is_some()).map_or(0, |last| last + 1));
+            askings.truncate(askings.iter().rposition(|dream| self.came_to(end, dream).is_some()).map_or(0, |last| last + 1));
         }
         askings
     }
