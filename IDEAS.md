@@ -158,3 +158,8 @@ It landed switched off on Dec 24 by a bar written first: with it off nothing cha
 - **Ending quiet tries early:** 1.49x on the little game on Dec 24; not asked again since.
 - **A golden few** (most turns for the best savers): missed its own mark; can't say at the last hall.
 - **Dead ends** (whoever wins least per try is left alone): three forms lost the hungry game.
+- **Focus by one count a goal** (J, Dec 30: attention amplified to a few goals, golden saves in more than one basket, rules of thumb over careful estimation): half the turns free; else a goal by 1/(1 + misses since its last step), a saver from its team of about the root of its tries. Being built (branch chase).
+- **The counter-test:** main unchanged, savers cut by the program itself to the best few (audit, Dec 30).
+- **Getting more has steps, like a fight** (from J's "most drops are not 25"): swap bytes at past gains to find the box and the enemy. Naming passed 8 of 10; the room itself is next.
+- **Saves sleep instead of going** (J: milestones are what counts; most are easily reached again): keep the buttons, drop the state. After focus. Deleting them cost finds late (Dec 28).
+

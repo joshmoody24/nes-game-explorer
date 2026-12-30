@@ -63,6 +63,8 @@ Hand-made setup (hand places, mined macros, named hoard bytes):
   chunks after records kept their extremes). It was stopped and deleted on Dec 2 night so the Metroid-specific parts
   could be removed.
 
+- **Dec 30:** Metroid's ending reached in 2 of 4 games by the Rust explorer, unbroken from switching on, no edited RAM in the line; the start before the last hall cut by hand, the change from filling to fighting made by hand. FINDINGS "Metroid reaches its ending".
+
 Generic explorer, no hand picks (gen16, Dec 6): power-on to the red door, then the Bombs, Long Beam and Ice Beam, 241
 rooms, into Kraid's room; no boss killed. From the honest Kraid save the current explorer kills Kraid in about 1 of
 8 runs (per-try measurement); see FINDINGS.

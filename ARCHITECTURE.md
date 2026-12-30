@@ -27,7 +27,7 @@ All in `core/src/`. One line a file: its head says what it is for, and its funct
 | `player.rs` | which bytes hold the player's position, once at a new run | places, saves, what a button is called |
 | `keep.rs`, `archive.rs` | who stays at a place, who is its foremost, who goes when there are too many | how a try is played |
 | `choice.rs` | which save is next, who joins those going to an end between rounds, that every end has as many turns as any other, and how many of them fill up | how a try is played |
-| `counts.rs`, `supplies.rs` | which bytes are items; which are supplies, by trying it | choice |
+| `counts.rs`, `supplies.rs` | which bytes are items; which are supplies, by trying it; which say only where she is | choice |
 | `dreams.rs` | which numbers win something when they go on as they went; which rooms are dreamt in | the run; only answers leave it, never a state |
 | `lend.rs` | which new rooms lent things lead to, and the fewest that are enough | the run; only answers leave it, never a state |
 | `goals.rs` | which new rooms are ends, what they take, who goes there and what for | how a thing is lent |

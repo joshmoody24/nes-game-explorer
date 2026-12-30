@@ -2,7 +2,7 @@
 
 Dated results, newest last. Each says what was measured and how to rerun it.
 
-**Lately:** while a game shows no picture, nobody is sure where she is, and rooms nobody stood in are no longer counted for it ("Where she is while nothing is shown"). Before that: who first wins or fetches something goes on toward a goal at once, not only when who goes is next found anew ("Who is the first to have something"). Before that: late games play 1.6x as fast: a run has what its interpreter still plays translated beside it ("Late games play 1.6x as fast"). Before that: 542 lines of program went out and not a move of play changed ("Out without a move changed"). Before that: a truer price of what is still missing went out again: it played worse at the newest wall ("The mend for forgetting goes out again"). Before that: nobody sleeps any more: one rule says who is kept, and one save a place plays; 151 lines of program fewer. Before that: what is proven to be worth holding stays on the list, however much of it is lost at once; what is worth holding is learnt from every try, not only from kept saves. Before that: each hit on something that has to be worn down is a step of its own on the way to a goal; 329 lines of program more. On Dec 26 main's program grew by 2,609 lines, as goals came in ("Out for good").
+**Lately:** a byte that says where she is, like a game's own room number, is no supply and is lent to nobody ("Where she is, not what she has"). Before that: while a game shows no picture, nobody is sure where she is, and rooms nobody stood in are no longer counted for it ("Where she is while nothing is shown"). Before that: who first wins or fetches something goes on toward a goal at once, not only when who goes is next found anew ("Who is the first to have something"). Before that: late games play 1.6x as fast: a run has what its interpreter still plays translated beside it ("Late games play 1.6x as fast"). Before that: 542 lines of program went out and not a move of play changed ("Out without a move changed"). Before that: a truer price of what is still missing went out again: it played worse at the newest wall ("The mend for forgetting goes out again"). Before that: nobody sleeps any more: one rule says who is kept, and one save a place plays; 151 lines of program fewer. Before that: what is proven to be worth holding stays on the list, however much of it is lost at once; what is worth holding is learnt from every try, not only from kept saves. Before that: each hit on something that has to be worn down is a step of its own on the way to a goal; 329 lines of program more. On Dec 26 main's program grew by 2,609 lines, as goals came in ("Out for good").
 
 ## 2026-11-24: emulator throughput (unit: Ryzen 9 9900X, 12 cores / 24 threads)
 
@@ -15940,7 +15940,7 @@ Whole report: ~/metroid-work/audits/dec30-0650.md. By reading; nothing played. R
 
 ## WALK fills her up in Metroid by itself: 4 of 4 games (Dec 30; tag: marks first; branch walk 32d25692, not on main)
 A try for more goes on from where the last one ended, unless she's simply poorer (less of one supply, more of none). From start A, dice 9201-9204: 250+ energy and 60+ missiles alive, first at 7.9M to 17M frames; best 399 / 160. It fills by going on where main starts anew each time.
-**What it doesn't do:** the hungry game, 0 of 10; and it isn't shown to fight better (by 100M a strong saver was through barrier 2 in 1 of the 4, by 150M in 3 of 4; two of the games had ended at 80M; main has no games of that length beside it).
+**What it doesn't do:** the hungry game, 0 of 10; and it isn't shown to fight better (by 100M a strong saver was through barrier 2 in 1 of the 4, by 150M in 3 of 4; two of the games had ended at 80M; never-filled games of equal length came later, see "Metroid reaches its ending").
 
 ## Who is the first to have something goes toward goals at once (Dec 30, 08:19; tag: marks first, one missed; branch heard-at-once LANDED; ~/metroid-work/heard-at-once)
 Mends points 1 and 3 of the review of Dec 30, and takes the place of the branch counts-at-once, which helped refilled savers only.
@@ -16014,7 +16014,21 @@ core/src: 190 lines in, 455 out (with what format 36 itself took out: 379 in, 79
 So: no worse than main as far as these games can tell; that the little game is won sooner isn't shown (7 of 12 pairs).
 **A fault its own test caught:** the first form took a proven supply off the list when it rose as often as it fell. None of its games was read.
 **Not taken:** "whatever was once proven stays listed" would be simpler still, but did bring junk back on Dec 27 (the commit "A proven supply stays only while it is spent in small steps").
-**Weak:** a supply that loses its proof now loses its line on the list, and tries made meanwhile don't tell how much of it they held. The test `goals::who_is_further_on_is_never_dearer` fails about once in 100,000 random worlds (9 in a million), before these changes too: the prices' own fault, still open. Somebody further on is priced a little dearer (by 0.4 to 3.6%), for `roads.rs` `Laid::prices` counts only the tries of those who compare with her, and that is a different crowd for each of the two.
+**Weak:** a supply that loses its proof now loses its line on the list, and tries made meanwhile don't tell how much of it they held. The prices' own fault, there before these changes too, is still open: who holds no less is sometimes priced dearer, for `roads.rs` `Laid::prices` counts only the tries of those who compare with her, and that is a different crowd for each of two. In small random worlds the one kind that `goals::who_is_further_on_is_never_dearer` met is rare and small (9 in a million, by 0.4 to 3.6%); that case is a test of its own now, left out as known, and the other asks only about two whom the same tries tell about, going by what each trier began with. That isn't all of it: it still failed once in some 1.4 million worlds (job 8554, by 0.6%; not looked into), so once in some 5,000 runs of the tests. In leg 11's real tries it is neither (job 8453, 400 of 547 different holdings, toward one end): of 8.9M ways of somebody who holds no less 2.8% are dearer, 1.2% by more than a tenth, 0.14% more than twice, 6 times at worst. Who is sent where because of it isn't known (metroid-work/asking/price-dearer-for-more.md).
+
+## Leg 11's first dream clears out 31 old names: nobody is lost who held more (Dec 30, 10:31; tag: first look, one game; main ff3aaa5f)
+When the big game's file (2,834,154 saves, of Dec 29, 01:14) goes on, some 14% of its saves and 48,596 of its 244,310 places go at the first dream. No landing of Dec 30 does it: the program before `fewer-ideas` (3cac075d) empties as many places, only a minute later, when it dreams first. The rule which numbers count changed on Dec 29 from 01:16 on; 31 numbers of before don't count by it, and 457,000 savers still stood sorted by how far they were with one. `Archive::forget_pushed` puts them together on their square, where they compete.
+
+| who went, of 361,165 to 395,080 (five goes of one minute) | |
+|---|---|
+| nobody left there holds as much of all that surely counts, by the program's own record (two goes) | 0 |
+| squares without a saver now | 0 |
+| only somebody with a longer way holds as much (more of something): the keep rule as it is | 79,297 and 90,038; some 160 steps longer in the middle |
+| further on with an old number than anybody left on her square | 6,631 (one go), of them 5,656 with byte 1006 in [5,15], which held once and failed 107 times |
+
+Three of the 31 never failed: they held once (byte 1864 in [0,0], 911 in [22,-9], 927 in [19,-11]). One time is just what luck brings in 1 of 100 (`is_luck(1, 0, WRONG)`), so a number counts from the second time on, and they are asked about again whenever dreams move them. 158 of their 5,450 savers went, none further on than who is left.
+**A trap for who counts this again:** read from the game's memory some 270 seem to be lost with nobody as strong left. Of a supply the program counts only what lasts (`run.rs` `lasting`): a dying save can hold any amount for a moment.
+Four fresh Metroid games of 200M frames and four little ones, two by main and two by the program before: no fall of places at any line they print (two jobs more were cut by their time and not read). Memory over the same ten minutes of leg 11: 8.95 GB, 8.14 before `fewer-ideas`.
 
 ## Where she is while nothing is shown (Dec 30)
 
@@ -16035,3 +16049,68 @@ The games were played on the base before ff3aaa5f. Marks: metroid-work/where-she
 - **Three of ten broken versions pass the quick tests** (`tools/breaks`, all in `lend::follow`): only whole runs come through there. Not run again after the review's change to `way_in`.
 
 **Two whole tests failed by luck of the dice,** before this too: 1cc47c8d, 623f9ff2 and ff3aaa5f give the very same 24 results, won from almost home in 17, and in 13 nobody had shot where the judge looks after 1.5M frames; with this change 19 and 11. They now play up to 8 and 12 games. In 8 of the 48 the judge didn't see what energy is good for: also luck of so short a game, or a fault; not looked at. The test of the two doors asks 36 dreams instead of 12 (17 of 96 get behind them).
+
+## Where she is, not what she has (Dec 30)
+
+In 8 of 10 hungry little games the game's own room number (byte 770) was proven a supply: with less of it play sees less, as with energy. So dreams were lent another room, "came" to squares off the map, and these became goals. Now a byte that has a number of its own in most rooms, and the same one in every shared room when it is asked about again after the run made twice the saves, says where she is: no supply, and no way that a dream took while it was lent that byte counts (`supplies.rs` `by_room`, `Evidence::add`; `World::came` is the one place that says where a dream came). It is asked about again like any proven supply, so a true one wrongly named can come back. core/src: 122 lines in, 45 out, half of them tests. The file's format stays: the two new fields have defaults.
+
+| hungry games, 150M frames | now, dice 80-89 | main before |
+|---|---|---|
+| 770 on the list at the end | 0 of 10 | 7 of 9 |
+| some goal off the 4x3 map | 0 of 10 | 8 of 9 |
+| the ending's room a goal, with its true need (778&2, a boss's death) | 10 of 10 | at least 7 of 9 |
+
+| elsewhere | now | main | mark |
+|---|---|---|---|
+| little game to the end, 12 pairs | the very same game, move for move | | none lost, at most 1.1 |
+| Metroid from switching on, 300M frames, rooms | 88 92 99 77 97 104 | 98 92 76 95 94 82 | middle main/new at most 1.05: 0.98 |
+| energy and missiles on Metroid's list | 6 of 6 | 6 of 6 | as main |
+
+Marks: metroid-work/where-she-is/MARKS.md, written before each reading. "Main before" is ba4f0827 with other dice.
+
+- **The first form played well and was wrong.** It kept off the map too, but a true supply taken for "where" once would never have been asked about again, and who-goes still saw the false rooms, for its copy of the world held no evidence. The review and its mend found both; the games didn't.
+- **Weak:** a true supply that is steady in every shared room twice running is taken for "where" until the saves have doubled again. None was at the end of 20 hungry games (dice 70-89) and 6 of Metroid; in the 12 little games the rule changed no move.
+- **Weak:** if at one asking hardly any room has two savers, a byte that says where she is becomes a supply again for two askings more.
+- **Not mended:** byte 12 is on the list in 3 of 10 hungry games (main 1 of 9); in Metroid none to three such junk bytes, as before.
+- The hungry game itself is still not won within 150M frames: that is another fault.
+
+## Metroid reaches its ending in 2 of 4 games, unbroken from switching on, with our hand in it (Dec 30; tag: marks first for each stretch; ~/metroid-work/walk-then-main)
+Start A (the end of a game of main, cut by hand to 573 strong savers before the last hall, none changed), the refill rule WALK (357d8ea4) to 80M frames (dice 9203, 9204) or 150M (9201, 9202), then main 0a6affdd. The last boss dead at 339M (9203) and 382M (9204), by savers with 10 and 9 energy; both played on got out; 9201 and 9202 never killed him.
+- **Proof:** the plain buttons, from power-on on a fresh console with nothing loaded, end the same: 389,352 and 385,132 frames, some 1 h 47 of play. Films' ends looked at: the message, the credits, The End. The first film is 1 h 53 long with the credits.
+- **It was the filling, up to the fourth barrier:** four games never filled, same main, dice and length: a strong saver (50+ energy) through barrier 4 in 0 of 4, filled 4 of 4 (by luck 1 in 70); boss dead 0 against 2 (can be luck, 1 in 5).
+- **What it is not:** one program. The start was cut by us and the change from filling to fighting made by us. How the program tells that a game is beaten uses no byte of the game: buttons change nothing any more and the picture goes on by itself.
+- Goals fell silent in all four soon after the first saver, mostly a dying one, stood in the boss's room: 9203 killed him in such a silence, by free play.
+
+## One program that fills and fights without our switch: the boss dead in 1 of 4, nobody out (Dec 30; tag: marks first; branch one-program f523c6de, not on main)
+WALK gets half of the goal turns, always. From start A, 250+ energy and 60+ missiles by 30M frames: 11 of 16 games (the first clean port 4 of 12, the old walk 9 of 12: who it begins anew at matters, why isn't shown). Four whole games to 600M: a strong saver through barrier 4 by 200M in 0 of 4 (asked 3), the boss dead in 1 (asked 2; 9246 at 485.6M). Beside main: twelve little games none lost, 0.99 of its frames; six Mario pairs behind (rooms 1.16), though on one thread both programs play the same tries there. The hungry game not played with it.
+A rule that lets the filling fade by its last win failed on paper: one lucky early win starves it.
+
+## Audit (Dec 30, 12:50)
+By reading; nothing played.
+1. **A small test can't decide about the new policy of attention (branch chase):** cut by hand to the savers after the kill, she got out in 41M frames (one dice; the whole archive not by 100M), but by free play alone, and the policy makes no such cut. Acting: its choice is replayed on that file first.
+2. **What could judge it for a wrong reason:** "different lines" may be children of one saver; trades of energy for missiles count as no step, so filling may stall; an item held by a dying one counts as reached. Acting: all looked at before its first game, marks written first, filling by 30M among them.
+3. **Steps toward a gain:** the test is given the true bytes. Acting: the names it finds itself are a mark of their own, and so is beating the boss with what she then holds.
+4. **Our comparison with November was unfair** (its frames to Ridley beside today's to the last hall; it also used a map and hand-listed rooms). Corrected in the notes.
+5. **Before a new game from switching on:** nothing planned tests the policy between small games and the last hall. Acting: two to four games from switching on beside main, to the first boss.
+
+## Code review (Dec 30, 13:25; main 216b9849, what changed since 02:38)
+Two bugs and one hidden coupling shown by throwaway tests; being mended (branch review-30b).
+- **One room with a tie makes a byte that says where she is a supply again** until the saves have doubled (supplies.rs), and the goals off the map with it. Landed this morning; the ten hungry games have too few rooms to show it.
+- **A game that switches the picture off for its last lines can't be begun,** or keeps no save in such rooms: whether a picture is shown is read once, at the frame's end (console.rs). Landed this morning; Metroid and tiny don't do it.
+- **A new field with a default is safe in the run's file, not in the diary,** which is read by position; no test says so. Nothing is broken today.
+- A ROM over 1 MB of program panics before its clear message (read, not run). Rare.
+- Still open from 02:38: the first who holds a boss's defeat takes over the losers' tries and old ground at that place.
+- Looked for and not found: races between threads, memory that grows without bound, a stop that changes a one-thread run.
+
+## Added up over the whole game, the dreams' ways tell what matters: energy, items and missiles on top, 709 of 779 things held never needed (Dec 30, 13:34; tag: first look; ~/metroid-work/which-numbers)
+Josh asked why by the end of a game there is no clue which numbers are valuable. There is: it was only never added up. Each room reached in a dream has its ways, the fewest lent things that were enough. Over the big game's 1,365 ways in 295 rooms: energy is part of one in 281 rooms, the byte of items in 199 down to 10 (seven of its eight bits, among the first 16), missiles in 131 (fourth). 709 of the 779 things the hoard lists were part of none. A second file of the same line says the same.
+- **Exceptions:** one bit of the items' byte in one room only (35th). Tanks, room for missiles and the bosses' defeats weren't matched to names. Why the items' byte itself shows no living holder wasn't looked into.
+- **Numbers pushed step by step** (hits on doors and bosses) are another book: 18 of 133 count anywhere; each true one matters in few rooms, so such a sum doesn't judge them.
+- **Why it matters:** the hoard's junk makes old rooms look new without end when "room and what she holds" is the unit of attention.
+
+## The steps toward a refill help; the program doesn't name them well enough yet (Dec 30, 13:28; tag: marks first, changed during play before reading; branch steps-to-more f38f3e9a, off by default)
+In the hungry little game's refill room alone, 60,000 tries, ten dice, places split by steps to go: with the true steps (a box is there; a walker lives) 35+ shots alive in 10 of 10 and the boss beaten in 4; with those the program names itself, by swapping single bytes at past gains, 3 of 10 and 0 (asked 7); a clock's steps 0; no steps 0.
+- **Naming alone** found the box in 10 of 10 files, a living walker in 9, with at most two false names in 9; placebo none in 18.
+- **Why it fails:** the box shows only when all walkers are dead, so "that walker is dead" is needed and gets named, and whoever stands in the emptied room takes the turns. Asking for all names together doesn't mend it.
+- **Metroid:** in 17 of 20 gains the drop's slot is found, with 5 to 62 other names. From states with a true drop lying there 86 of 8,000 tries gain, without it 10: odds may be the better question than need.
+
