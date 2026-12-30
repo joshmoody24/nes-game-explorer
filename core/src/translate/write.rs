@@ -1,5 +1,5 @@
 //! Writes a cartridge's code as C++, in pieces (pieces.h's words). What was seen played only chooses what is translated: whatever isn't, the interpreter
-//! plays. From there every branch and call is followed, also those never taken. A piece follows the likelier way from an address jumped to.
+//! plays. A piece follows the likelier way from an address jumped to.
 #![forbid(unsafe_code)]
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fmt::Write;
@@ -217,7 +217,7 @@ impl Cartridge<'_> {
                 if seen.insert(pc) {
                     let (lines, more) = self.piece(bank, pc);
                     pieces.extend(lines.map(|lines| (pc, lines)));
-                    todo.extend(more);
+                    todo.extend(more.into_iter().filter(|&pc| self.played(bank, pc) > 0));
                 }
             }
             (bank, pieces)
@@ -430,10 +430,11 @@ mod tests {
     const BRANCHED: [u8; 10] = [0xA5, 0x10, 0xD0, 0x03, 0xE8, 0xE8, 0x60, 0xC8, 0xC8, 0x60]; // LDA 10, BNE to 7, INX, INX, RTS, 7: INY, INY, RTS
 
     #[test]
-    fn a_way_never_taken_is_translated_too() {
-        let pieces = pieces(&BRANCHED, &[(0, 9), (2, 9), (4, 9), (5, 9), (6, 9)]);
-        assert_eq!(pieces.keys().copied().collect::<Vec<_>>(), [0x8000, 0x8004, 0x8007]);
-        assert!(matches!(pieces[&0x8007][..], [Line::Step { pc: 0x8007, .. }, Line::Step { pc: 0x8008, .. }, ..]));
+    fn a_way_is_translated_once_it_was_taken() {
+        let not_taken = [(0, 9), (2, 9), (4, 9), (5, 9), (6, 9)];
+        assert_eq!(pieces(&BRANCHED, &not_taken).into_keys().collect::<Vec<_>>(), [0x8000, 0x8004]);
+        let taken = [&not_taken[..], &[(7, 1), (8, 1), (9, 1)]].concat();
+        assert_eq!(pieces(&BRANCHED, &taken).into_keys().collect::<Vec<_>>(), [0x8000, 0x8004, 0x8007]);
     }
 
     #[test]
