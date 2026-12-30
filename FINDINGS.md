@@ -15612,3 +15612,21 @@ The little game, 4192-4203: 12 of 12 with it and on main, each won at the same f
 Counted: jobs 6553, 6554, 6540, 6470 (Metroid), 6555, 6543 (little game), by the programs' own minute lines, some 28 to 31 a game, and by "is no longer worth holding" in their logs.
 
 **Known to be weak.** What isn't proven yet is still asked about only while its changes are nearly all small: in a game whose hits cost more than 16 each a supply would never be asked about. Clocks fall oftener than they rise in some games; only the questions keep them out.
+
+## Young ground is worth its lines: Mario needs it (Dec 29)
+
+**Asked:** can the rule go? Of the free turns, more go to saves whose ground is young: a place opened lately, or an old one to which somebody first brought an item. First it was taken out together with something else (that teams going to a goal were also divided by amounts they hold too little of), then alone.
+
+**It stays.** Taken out twice, on other dice, against the main of the afternoon (3bb7846d); rooms at the end with it / without it, in the middle of the pairs, over 1 = better with it:
+
+| | Metroid, 40M frames | Super Mario Bros., 30M frames | overall |
+|---|---|---|---|
+| out together with the amounts of goal teams | 1.10 (20 pairs) | 1.39 (6 pairs) | 1.10 with a late start's 0.84 |
+| out alone | 1.00 (20) | 1.28 (12) | 1.14 |
+| **both races** | **1.03 (40; 90% range 1.00 to 1.13)** | **1.28 (18; 1.14 to 1.59)** | **1.16** |
+
+It was to go at 1.15 overall and at most 1.3 in any game. The first race missed that. The second alone was just inside, but as the second try of a change that had just missed it counts together with the first. Mario found more rooms with it in 14 of 18 pairs. Its furthest level is no better for it: past world 1 in 4 of 18 games with it, 5 without.
+How wide luck is: of two games of main on other dice one has 0.46 to 2.2 times the other's rooms in Metroid, 0.63 to 1.6 times in Mario (90% of them).
+Not checked: games of 300M frames from switching on. The late start (three dice, "both out") went the same way with and without: second barrier broken after 39, 30 and 14M frames with both, 40, 26 and 15M without.
+If it is ever tried again: the ages also keep the weights from all rounding to 1 where many saves look alike. Without them the weights must be multiplied by something (the number of saves was used here).
+Counted: rooms by the program's own minute lines, the barrier by the game's own bytes; the marks were written before; metroid-work/no-young-ground (MARKS.md, s/tables.sh, s/tail.py).
