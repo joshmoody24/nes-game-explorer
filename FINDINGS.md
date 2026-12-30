@@ -15859,7 +15859,7 @@ Thousand frames a processor second, by turns on quiet cores, main 112a600d again
 | the same, Mario from the start | 352 | 351 | 353 |
 | a whole run from start A, 4 threads, 25M frames | 92 | 94 | 148 |
 | a whole new game, 1 thread, 12M frames | 136 | - | 133 |
-- **Interpreted at start A:** 25% of the instructions before, 0.03% after (counted before the core also counted what comes right after a piece).
+- **Interpreted at start A:** 27% of the instructions before, 0.5% after, nearly all of it jumps through memory and restores of the flags, which are never translated.
 - **Same game:** the end states are equal everywhere (interpreter alone, main, before and after), and a run of one thread and one seed writes the same file to the byte, fresh and from A.
 - **Cost:** first file 9 s (21 s before), 2.1 MB. The one a 4-thread run of A made: 124 s beside the run, 7.3 MB, held once by each thread, and a compiler's 180 MB within the run's memory cap. A round lasts some 19M frames at A, so a run shorter than two rounds and the compiling gains nothing, and what it lacked is forgotten.
 - **Following branches never taken** made the files a quarter larger and nothing faster. Longer pieces, -O3 and -march=native bring nothing either (job 7365).
