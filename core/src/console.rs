@@ -452,13 +452,15 @@ pub(crate) mod tests {
             let chip = block(&mut state, "PPUR");
             chip[..2].copy_from_slice(&[any() & 0x3F, 0x18 | any() & 0x06]); // no interrupt
             chip[6..10].fill_with(&mut any); // where the scroll is
-            if any() % 8 == 0 {
-                chip[8] = 0xFF; // in the last tile of the last grid
+            let in_corner = any() % 8 == 0;
+            if in_corner {
+                chip[1] &= !0x02; // the left 8 dots hidden
+                chip[8] = 0xFF; // the picture begins in the last tile of the last grid
                 chip[9] |= 0x0F;
             }
             chip[10] = any() % 8;
             let left = [any() % 10, any(), 245 + any() % 11][usize::from(any() % 3)];
-            block(&mut state, "SPRT")[..4].copy_from_slice(&[any(), any(), any(), left]);
+            block(&mut state, "SPRT")[..4].copy_from_slice(&[if in_corner { any() % 8 } else { any() }, any(), any(), left]);
             block(&mut state, "NTAB")[..0x800].fill_with(&mut any);
             let one_in = [2, 8, 32][usize::from(any() % 3)];
             block(&mut state, "CHRR")[..0x2000].fill_with(|| if any() % one_in == 0 { 1 << (any() % 8) } else { 0 });
