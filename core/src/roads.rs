@@ -618,6 +618,23 @@ mod tests {
         came.into_iter().for_each(|to| roads.came(from, held, to));
     }
 
+    #[test]
+    fn a_holding_is_the_map_it_was_made_of_and_equal_lists_of_things_are_one() {
+        let mut dice = Dice::new(&[3]);
+        let maps: Vec<BTreeMap<Win, u8>> = (0..60).map(|_| (0..4).map(|byte| ((byte, 255), dice.below(4) as u8)).filter(|(_, much)| *much < 3).collect()).collect();
+        for one in &maps {
+            let held = Holding::from(one.clone());
+            assert_eq!([held.told().collect::<BTreeMap<_, _>>(), held.has().chain(one.iter().filter(|(_, much)| **much == 0).map(|(&thing, _)| (thing, 0))).collect()], [one.clone(), one.clone()]);
+            let written = rmp_serde::to_vec(&held).unwrap();
+            assert_eq!((&written, rmp_serde::from_slice(&written).unwrap()), (&rmp_serde::to_vec(one).unwrap(), held.clone()));
+            for other in &maps {
+                let its = Holding::from(other.clone());
+                assert_eq!((held.cmp(&its), held == its), (one.cmp(other), one == other), "{one:?} {other:?}");
+                assert_eq!(Arc::ptr_eq(&held.things, &its.things), one.keys().eq(other.keys()));
+            }
+        }
+    }
+
     /// From a room, with so many missiles, to these rooms, so many times.
     fn roads(tries: &[(u32, u8, &[u32], usize)]) -> Roads {
         let mut roads = Roads::default();

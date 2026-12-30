@@ -16,7 +16,7 @@ pub struct Visit {
     pub length: u64,
 }
 
-/// What a save holds that is to stay: some twenty hold the very same.
+/// What a save holds that is to stay: many hold the very same.
 pub fn shared(held: Held) -> Arc<[u8]> {
     static HELD: Shared<u8> = Shared::new();
     HELD.once(held)
