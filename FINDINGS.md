@@ -16069,7 +16069,7 @@ In 8 of 10 hungry little games the game's own room number (byte 770) was proven 
 Marks: metroid-work/where-she-is/MARKS.md, written before each reading. "Main before" is ba4f0827 with other dice.
 
 - **The first form played well and was wrong.** It kept off the map too, but a true supply taken for "where" once would never have been asked about again, and who-goes still saw the false rooms, for its copy of the world held no evidence. The review and its mend found both; the games didn't.
-- **Weak:** a true supply that is steady in every shared room twice running is taken for "where" until the saves have doubled again. None was, in 26 hungry games, 16 little ones and 6 of Metroid at their ends.
+- **Weak:** a true supply that is steady in every shared room twice running is taken for "where" until the saves have doubled again. None was at the end of 20 hungry games (dice 70-89) and 6 of Metroid; in the 12 little games the rule changed no move.
 - **Weak:** if at one asking hardly any room has two savers, a byte that says where she is becomes a supply again for two askings more.
 - **Not mended:** byte 12 is on the list in 3 of 10 hungry games (main 1 of 9); in Metroid none to three such junk bytes, as before.
 - The hungry game itself is still not won within 150M frames: that is another fault.
