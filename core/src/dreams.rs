@@ -702,7 +702,7 @@ mod tests {
     fn who_goes_on_from_a_number_stands_where_its_picture_is_and_not_in_another_room_or_where_it_jumped() {
         let [core, rom] = ["QUICKNES_CORE", "TINY_ROM"].map(|name| std::env::var_os(name).expect("run in the flake's shell"));
         let mut console = Console::open(core.as_ref(), rom.as_ref(), None).unwrap();
-        let whereabouts = Whereabouts { bytes: vec![771, 772], scrolled: [true, false] };
+        let whereabouts = Whereabouts { bytes: [771, 772].map(Some), scrolled: [true, false] };
         for (buttons, frames) in [(0, 90), (START, 5), (0, 20), (UP, 70)] {
             console.hold(buttons, frames);
         }

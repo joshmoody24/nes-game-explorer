@@ -91,7 +91,7 @@ fn percentile_99(mut values: Vec<u8>) -> u8 {
 }
 
 /// Asks about bytes from the saves of today: the answers for each.
-pub fn ask(pool: &Pool, whereabouts: &Arc<Whereabouts>, world: &World, bytes: &[usize], dice: &mut Dice) -> Result<Vec<(usize, Vec<Odds>)>> {
+pub fn ask(pool: &Pool, whereabouts: Whereabouts, world: &World, bytes: &[usize], dice: &mut Dice) -> Result<Vec<(usize, Vec<Odds>)>> {
     if bytes.is_empty() {
         return Ok(Vec::new());
     }
@@ -135,7 +135,7 @@ pub fn ask(pool: &Pool, whereabouts: &Arc<Whereabouts>, world: &World, bytes: &[
         moments.enumerate().map(|(seed, moment)| (k, least, most, moment, seed as i64)).collect::<Vec<_>>()
     }).collect();
     let of: Vec<usize> = questions.iter().map(|(k, ..)| *k).collect();
-    let (whereabouts, listed) = (whereabouts.clone(), bytes.clone());
+    let listed = bytes.clone();
     let answers = pool.map(questions, move |player, (k, least, most, moment, seed)| answer(player, &whereabouts, listed[*k], (*least, *most), moment, *seed))?;
     Ok(bytes.iter().enumerate().map(|(k, &byte)| (byte, of.iter().zip(&answers).filter(|(of, _)| **of == k).map(|(_, odds)| *odds).collect())).collect())
 }

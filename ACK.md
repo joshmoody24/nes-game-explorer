@@ -14,7 +14,7 @@ Each moved code without changing how a run plays or what it keeps. Josh needn't 
   - *No longer possible:* a run without goals, `play --goals`, and "bombs at frame ..." in `show`. The diary still tells when each try and save was made.
   - *Files:* those from before need our converter (trim/s/convert.py, in the work folder); a run begun without goals goes on only with the program that began it.
 - **Dec 29: the hand-picked numbers stand in the program (game.rs) and no longer in each run's file.** You asked for one place on Dec 26. The file keeps the two bytes that say where she is. 70 lines of program less.
-  - *No longer possible:* two runs with other numbers side by side in one program. When we change such a number, an old run goes on by the new one.
+  - *No longer possible:* two runs with other numbers side by side in one program. When we change such a number, an old run goes on by the new one; only if the list of presses or the size of a place changes is its file refused.
 - **Dec 26: the known pictures that placed her are gone, and a room is one screen.** All 230 first mistakes of R2's map were theirs. FINDINGS "The map went wrong by the known pictures alone".
   - *Lost with them:* after a game over nobody says where she is until the try ends, so nothing is kept from there. It cost no saves in Metroid.
   - *New:* such a try's last memory goes to the count of what rises and falls, and nowhere else. Without it junk was named as items.
@@ -141,7 +141,7 @@ Each moved code without changing how a run plays or what it keeps. Josh needn't 
   - *Typed by hand:* a supply counts as not needed if savers without any make a hit at least half as often as savers who have some. The half isn't from play.
   - *Files:* format 31; older ones aren't read.
 - **Dec 29, on main now: its program grows by 2,609 lines, as goals come in, and is 478 lines smaller than what was played lately.** You haven't seen goals on main yet. What comes in, all of it played on branches since Dec 26:
-  - *Goals* (`--goals`, off without it): up to half of the tries go toward a room that dreams came to and nobody stood in, and first for what that takes. `goals.rs`, `choice.rs`, `front.rs`, and `roads.rs` for what a way costs.
+  - *Goals* (no switch since Dec 29): up to half of the tries go toward a room that dreams came to and nobody stood in, and first for what that takes. `goals.rs`, `choice.rs`, `front.rs`, and `roads.rs` for what a way costs.
   - *One way of dreaming* (`dreams.rs`, `lend.rs`): a copy holds everything any save holds, and whatever happens is asked further. The two askers, for bosses and for rooms, are one now.
   - *Sleepers:* a save that has to go, but holds something nobody there does, sleeps; a goal may wake it.
   - *A small file:* a run keeps the buttons to each save, not the states, and plays all saves again when it goes on. Beside it a diary for us, `explorer diary`, that the run never reads (`file.rs`, `lines.rs`, `packed.rs`, `diary.rs`).

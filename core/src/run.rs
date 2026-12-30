@@ -238,7 +238,7 @@ struct Chosen {
 /// What a round's threads work with.
 struct Round {
     run: Arc<RwLock<Run>>,
-    whereabouts: Arc<Whereabouts>,
+    whereabouts: Whereabouts,
     learned: Learned,
     limits: Limits,
 }
@@ -319,7 +319,7 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
         stored.world.archive.give_room(saves)?;
     }
     ensure!(stored.began.rom == digest(&game.rom)?, "{} is a run of another ROM", path.display());
-    let whereabouts = Arc::new(stored.began.whereabouts.clone());
+    let whereabouts = stored.began.whereabouts;
     let pool = Pool::new(game, limits.threads, &stored.began.first)?;
     let (world, gone) = stored.played(&pool)?;
     println!("{} live saves played again in {:.1} s, {} came out different and went", world.archive.with_sleepers().count() + gone.len(), resumed.elapsed().as_secs_f64(), gone.len());
@@ -336,14 +336,14 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
             let run_now = run.read().expect("a thread died");
             run_now.choice.lock().expect("a thread died").new_round(&run_now.world);
             let learned = Learned { hoard: run_now.world.archive.hoard.clone(), pushed: run_now.world.pushed.clone() };
-            Round { run: run.clone(), whereabouts: whereabouts.clone(), learned, limits: limits.clone() }
+            Round { run: run.clone(), whereabouts, learned, limits: limits.clone() }
         };
         pool.each(move |player| round.play(player))?;
         if is_done(&run.read().expect("a thread died"), limits) {
             break;
         }
-        learn(&pool, &whereabouts, &run, &mut dice)?;
-        dream(&pool, &whereabouts, &run, &mut dice)?;
+        learn(&pool, whereabouts, &run, &mut dice)?;
+        dream(&pool, whereabouts, &run, &mut dice)?;
         let frames = run.read().expect("a thread died").world.frames;
         if frames - written >= limits.chunk {
             write(&mut file, &run)?;
@@ -377,7 +377,7 @@ fn write(file: &mut file::Held, run: &RwLock<Run>) -> Result<()> {
 }
 
 /// Learns anew what is worth holding, and reads from every save how much of it that has.
-fn learn(pool: &Pool, whereabouts: &Arc<Whereabouts>, run: &Arc<RwLock<Run>>, dice: &mut Dice) -> Result<()> {
+fn learn(pool: &Pool, whereabouts: Whereabouts, run: &Arc<RwLock<Run>>, dice: &mut Dice) -> Result<()> {
     let (hoard, evidence, old) = {
         let run = run.read().expect("a thread died");
         let World { tally, archive, evidence, made, .. } = &run.world;
@@ -461,7 +461,7 @@ fn askings(world: &World, mut saves: BTreeMap<Point, Vec<Id>>, dice: &mut Dice) 
 }
 
 /// Asks them.
-fn dream(pool: &Pool, whereabouts: &Arc<Whereabouts>, run: &Arc<RwLock<Run>>, dice: &mut Dice) -> Result<()> {
+fn dream(pool: &Pool, whereabouts: Whereabouts, run: &Arc<RwLock<Run>>, dice: &mut Dice) -> Result<()> {
     let (tasks, lasting, things, stood_in) = {
         let world = &run.read().expect("a thread died").world;
         let saves = by_room(world);
@@ -471,7 +471,7 @@ fn dream(pool: &Pool, whereabouts: &Arc<Whereabouts>, run: &Arc<RwLock<Run>>, di
     if tasks.is_empty() {
         return Ok(());
     }
-    let (whereabouts, shared) = (whereabouts.clone(), run.clone());
+    let shared = run.clone();
     let dreams = pool.map(tasks, move |player, Asked { room, origins, names, seed }| {
         let unpacked = origins.iter().map(|Origin { state, position, way_in }| Ok(Origin { state: player.packer.unpack(state)?, position: *position, way_in: way_in.clone() }));
         let asked = Asked { room: *room, origins: unpacked.collect::<Result<_>>()?, names: names.clone(), seed: *seed };

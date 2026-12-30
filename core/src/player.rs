@@ -21,10 +21,10 @@ const SPRITE_X: usize = 3;
 const SPRITE_Y: usize = 0;
 
 /// What tells where the player is.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Whereabouts {
-    /// Where the console's own memory holds x, then y; fewer where no byte answers
-    pub bytes: Vec<usize>,
+    /// Where the console's own memory holds x, and y; None: no byte answers
+    pub bytes: [Option<usize>; 2],
     /// Whether each counts on the background, which scrolls, and not on the screen
     pub scrolled: [bool; 2],
 }
@@ -53,9 +53,7 @@ pub fn find(console: &mut Console, moments: &[Vec<u8>], dice: &mut Dice) -> Resu
     };
     let across = most_followed(0, None);
     let down = across.and_then(|across| most_followed(1, Some(across)));
-    let bytes: Vec<usize> = [across, down].into_iter().flatten().collect();
-    let scrolled = seeker.scrolled(&bytes)?;
-    Ok(Whereabouts { bytes, scrolled })
+    Ok(Whereabouts { bytes: [across, down], scrolled: seeker.scrolled([across, down])? })
 }
 
 impl Seeker<'_> {
@@ -99,15 +97,15 @@ impl Seeker<'_> {
     }
 
     /// The player's sprite keeps the same distance to the byte in every save, once the byte is read the right way.
-    fn scrolled(&mut self, bytes: &[usize]) -> Result<[bool; 2]> {
-        let Some(&across) = bytes.first() else { return Ok([false; 2]) };
+    fn scrolled(&mut self, [across, down]: [Option<usize>; 2]) -> Result<[bool; 2]> {
+        let Some(across) = across else { return Ok([false; 2]) };
         let on_screen = |value: u8, scroll: i64, axis: usize, scrolled: bool| if scrolled { (i64::from(value) - scroll).rem_euclid(SCREEN[axis]) } else { i64::from(value) };
         let x = self.steadier(0, |memory, scroll, scrolled| {
             let x = on_screen(memory[across], scroll[0], 0, scrolled);
             nearest(memory, x).map(|sprite| i64::from(sprite[SPRITE_X]) - x)
         });
         let x = x.unwrap_or(true); // the background, when they can't tell
-        let Some(&down) = bytes.get(1) else { return Ok([x; 2]) };
+        let Some(down) = down else { return Ok([x; 2]) };
         let y = self.steadier(1, |memory, scroll, scrolled| {
             let sprite = nearest(memory, on_screen(memory[across], scroll[0], 0, x))?;
             Some(i64::from(sprite[SPRITE_Y]) - on_screen(memory[down], scroll[1], 1, scrolled))

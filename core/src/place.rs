@@ -47,7 +47,7 @@ impl Place {
 impl Whereabouts {
     pub fn place(&self, camera: Point, scroll: Point, memory: &[u8], pushed: &[Pushed]) -> Place {
         let mut at = camera;
-        for (k, &byte) in self.bytes.iter().enumerate() {
+        for (k, byte) in (0..2).filter_map(|k| Some((k, self.bytes[k]?))) {
             let value = i64::from(memory[byte]);
             at[k] += if self.scrolled[k] { (value - scroll[k]).rem_euclid(SCREEN[k]) } else { value };
         }

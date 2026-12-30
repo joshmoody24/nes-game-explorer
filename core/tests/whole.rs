@@ -55,7 +55,7 @@ fn game_of(rom: &str) -> pool::Game {
 const BUDGET: usize = 400;
 
 fn whereabouts() -> Whereabouts {
-    Whereabouts { bytes: vec![X, X + 1], scrolled: [true, false] }
+    Whereabouts { bytes: [X, X + 1].map(Some), scrolled: [true, false] }
 }
 
 fn new_run(name: &str) -> PathBuf {
@@ -834,7 +834,7 @@ fn from_power_on_she_gets_into_play_and_is_found_there_by_no_buttons_name() {
     };
     assert!(x_after(LEFT) < x_after(0) && x_after(0) < x_after(RIGHT));
     for seed in 0..3 {
-        assert_eq!(find(&mut console, std::slice::from_ref(&first), &mut Dice::new(&[seed])).unwrap().bytes, [X, X + 1]);
+        assert_eq!(find(&mut console, std::slice::from_ref(&first), &mut Dice::new(&[seed])).unwrap().bytes, [X, X + 1].map(Some));
     }
 }
 
