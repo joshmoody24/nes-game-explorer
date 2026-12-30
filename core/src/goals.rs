@@ -418,7 +418,6 @@ pub struct Aim {
     /// Of them, how many more than the nearest of all who go there
     pub beyond: u64,
     /// She fills up for the fights on the way (walk.rs), and nothing was reckoned
-    #[serde(default)]
     pub fills_up: bool,
 }
 

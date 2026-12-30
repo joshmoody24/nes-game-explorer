@@ -16,7 +16,7 @@ use crate::lines::{Id, Leg, Lines};
 use crate::place::{Place, Point};
 
 /// Raised when an Entry changes.
-const FORMAT: u64 = 6;
+const FORMAT: u64 = 7;
 const LEVEL: i32 = 9; // of zstd
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -236,6 +236,8 @@ mod tests {
     fn places_are_told_by_the_numbers_that_diaries_know() {
         let scroll = Place::Scroll { room: [0, 0], cell: [0, 0], pushed: None };
         assert_eq!([Place::Beaten, scroll].map(|place| postcard::to_stdvec(&place).unwrap()[0]), [0, 2], "else raise FORMAT, and today's diaries can't be read");
+        let entries = [Entry::Tried { start: Id(0), aim: Some(Aim::default()), frames: 0, came: Vec::new(), presses: Vec::new(), saves: vec![Made { id: Id(0), place: Place::Beaten, steps: 0 }] }, Entry::Dreamt(vec![Dream::default()])];
+        assert_eq!(entries.map(|entry| postcard::to_stdvec(&entry).unwrap().len()), [16, 10], "an entry has other fields: raise FORMAT, then put its length here");
     }
 
     /// A block that tells of the frame before this many.
