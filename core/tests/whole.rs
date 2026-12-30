@@ -29,6 +29,7 @@ use explorer_core::player::{find, Whereabouts};
 use explorer_core::pool;
 use explorer_core::run::{self, begin, begin_at, go_on, read, Limits};
 use explorer_core::show::{self, Names};
+use explorer_core::supplies;
 use explorer_core::world::World;
 
 // Where tiny/ keeps them
@@ -711,6 +712,19 @@ fn a_try_tells_every_room_it_came_to_and_all_it_won() {
     assert!(format!("{:?}", world.roads).replace("returned: {}", "").contains("returned: {"), "tries are noted by where their starts had come from");
     assert_eq!(world.rooms.values().copied().collect::<HashSet<_>>(), (0..world.rooms.len() as u32).collect(), "a number for each room");
     std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn shots_are_spent_by_the_one_switch_that_shoots_and_with_less_energy_play_goes_worse() {
+    let path = new_run("supplies");
+    go_on(&path, &game(), &limits(1_500_000, 1)).unwrap();
+    let (began, world) = read(&path, &game()).unwrap();
+    std::fs::remove_file(path).unwrap();
+    let pool = pool::Pool::new(&game(), 4, &began.first).unwrap();
+    let answers: BTreeMap<usize, Vec<_>> = supplies::ask(&pool, whereabouts(), &world, &[ENERGY, 775], &mut Dice::new(&[1])).unwrap().into_iter().collect();
+    let speaks_for = |odds: &[i64]| odds.iter().map(|&odds| odds > 0).collect::<Vec<_>>();
+    assert!(!answers[&775].is_empty() && answers[&775].iter().all(|odds| speaks_for(odds) == [false, true, false, false, false, false, false, false, false]), "{answers:?}");
+    assert!(!answers[&ENERGY].is_empty() && answers[&ENERGY].iter().all(|odds| odds[8] > 0), "{answers:?}");
 }
 
 /// Of the written win: just before its end, the boots' fanfare on the way, a game over from there, and the ending.
