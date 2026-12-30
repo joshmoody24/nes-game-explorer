@@ -13,11 +13,11 @@ use crate::dreams::Pushed;
 use crate::fights;
 use crate::keep::Visit;
 use crate::listening::{beaten_at_end, listens, start_leads_on, Patience, Refills, WaitsEnd};
-use crate::news::Steps;
 use crate::place::{sprite_look, Camera, Place, Point, Whereabouts};
 
 pub const FRAMES_PER_STEP: u32 = 4;
 pub const STEPS_PER_TRY: usize = 50;
+const BLOCK: usize = 64; // bytes compared at once: most steps change a few dozen of ~10,000
 
 /// What one run's tries go by, all of its life.
 #[derive(Deserialize)]
@@ -77,23 +77,6 @@ pub struct Start {
 pub struct Learned {
     pub hoard: Hoard,
     pub pushed: Vec<Pushed>,
-}
-
-/// What a worker's tries share.
-pub struct Experience {
-    news: Steps,
-    waits_end: WaitsEnd,
-}
-
-impl Experience {
-    pub fn new(console: &Console) -> Self {
-        Experience { news: Steps::new(console), waits_end: WaitsEnd::default() }
-    }
-
-    /// A room that once only paused may by now be where the game ends.
-    pub fn new_round(&mut self) {
-        self.waits_end.clear();
-    }
 }
 
 /// S: its state, packed or not
@@ -176,23 +159,28 @@ impl Rooms {
     }
 }
 
-pub fn explore(console: &mut Console, rules: &Rules, experience: &mut Experience, learned: &Learned, start: &Start, dice: &mut Dice) -> Result<Segment> {
+/// Which bytes of memory differ.
+fn changes(was: &[u8], now: &[u8]) -> Vec<usize> {
+    let blocks = was.chunks(BLOCK).zip(now.chunks(BLOCK)).enumerate().filter(|(_, (was, now))| was != now);
+    blocks.flat_map(|(k, (was, now))| was.iter().zip(now).enumerate().filter(|(_, (was, now))| was != now).map(move |(byte, _)| k * BLOCK + byte)).collect()
+}
+
+pub fn explore(console: &mut Console, rules: &Rules, waits_end: &mut WaitsEnd, learned: &Learned, start: &Start, dice: &mut Dice) -> Result<Segment> {
     let (patience, whereabouts) = (&rules.patience, &rules.whereabouts);
     let (Learned { hoard, pushed }, start_state) = (learned, &start.state);
-    let Experience { news, waits_end } = experience;
     console.load(start_state)?;
-    news.begin(start_state, hoard.0.iter().map(|entry| entry.byte));
-    let before = news.memory().to_vec();
-    let mut held = hoard.held(&before);
+    let before = console.whole_memory(start_state);
+    let (mut memory, mut changed) = (before.clone(), Vec::new());
     // A place tells one of its room's numbers, in each try by dice which: a false one that lasts would hide the true one for good.
     let mut pushed = pushed.clone();
     dice.shuffle(&mut pushed);
     let mut came: Vec<Point> = start.place.room().into_iter().collect();
     let mut rooms = Rooms { now: start.place.room(), before: start.before };
-    let (began, mut most) = (held.clone(), held.clone());
+    let began = hoard.held(&before);
+    let mut most = began.clone();
     let numbers: Vec<usize> = start.place.room().into_iter().flat_map(|room| fights::numbers(&learned.pushed, hoard, room)).map(|(k, ..)| k).collect();
     let mut landed: BTreeMap<usize, Held> = BTreeMap::new();
-    let mut refills = Refills { trusted: held.clone(), probe_frames: 0 };
+    let mut refills = Refills { trusted: began.clone(), probe_frames: 0 };
     let mut presses = rules.of_a_try(dice);
     let steps = presses.len();
     let mut camera = Camera::new(whereabouts, console, start_state, start.position);
@@ -213,14 +201,13 @@ pub fn explore(console: &mut Console, rules: &Rules, experience: &mut Experience
         }
         console.hold(rules.presses[usize::from(*press)], FRAMES_PER_STEP);
         console.save(&mut state)?;
-        news.step(&state);
-        idle_steps = if news.same() { idle_steps + 1 } else { 0 };
-        let memory = news.memory();
+        let now = console.whole_memory(&state);
+        let changed_now = changes(&memory, &now);
+        idle_steps = if step > 1 && changed_now == changed { idle_steps + 1 } else { 0 };
+        (memory, changed) = (now, changed_now);
         camera.step(console, &state);
-        if news.touched() {
-            held = hoard.held(memory);
-        }
-        let place = whereabouts.place(camera.position, camera.scroll, memory, &pushed);
+        let held = hoard.held(&memory);
+        let place = whereabouts.place(camera.position, camera.scroll, &memory, &pushed);
         at = place;
         let length = start.length + step as u64 + 1;
         if let Some(room) = place.room().filter(|_| camera.sure()) {
@@ -240,21 +227,19 @@ pub fn explore(console: &mut Console, rules: &Rules, experience: &mut Experience
                 }
             }
             let visit = Visit { held: held.clone(), length };
-            finds.keep(hoard, place, &visit, || Find { held: held.clone(), length: visit.length, position: camera.position, before: rooms.before, look: sprite_look(memory), state: state.clone() });
+            finds.keep(hoard, place, &visit, || Find { held: held.clone(), length: visit.length, position: camera.position, before: rooms.before, look: sprite_look(&memory), state: state.clone() });
         }
     }
-    let changed = (steps > 1).then(|| news.changed().len());
-    let (is_beaten, frames) = beaten_at_end(console, patience, &state, at.room(), changed, waits_end)?;
-    let memory = news.memory();
+    let (is_beaten, frames) = beaten_at_end(console, patience, &state, at.room(), changed.len(), waits_end)?;
     if is_beaten {
-        let find = Find { held: hoard.held(memory), length: start.length + steps as u64, position: camera.position, before: rooms.before, look: sprite_look(memory), state: state.clone() };
+        let find = Find { held: hoard.held(&memory), length: start.length + steps as u64, position: camera.position, before: rooms.before, look: sprite_look(&memory), state: state.clone() };
         finds.of.push((Place::Beaten, vec![find]));
     }
     let still_plays = is_beaten || !camera.is_lost() || {
         probe_frames += patience.probe_frames();
         listens(console, patience, &state)?
     };
-    let memories = still_plays.then(|| Memories { before, after: memory.to_vec(), room: at.room().filter(|_| camera.sure()) });
+    let memories = still_plays.then(|| Memories { before, after: memory, room: at.room().filter(|_| camera.sure()) });
     Ok(Segment {
         finds: finds.of,
         frames: steps as u64 * u64::from(FRAMES_PER_STEP) + refills.probe_frames + probe_frames + frames,
@@ -270,6 +255,16 @@ pub fn explore(console: &mut Console, rules: &Rules, experience: &mut Experience
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_byte_that_differs_is_told_in_whichever_block_it_lies() {
+        let was = vec![0; 2 * BLOCK + 10];
+        let with = |set: &[usize]| { let mut now = was.clone(); set.iter().for_each(|&byte| now[byte] = 1); now };
+        for set in [&[][..], &[0, BLOCK - 1, BLOCK, 2 * BLOCK + 9], &[BLOCK + 1]] {
+            assert_eq!(changes(&was, &with(set)), set);
+            assert_eq!(changes(&with(set), &was), set);
+        }
+    }
 
     #[test]
     fn the_room_before_is_the_last_other_one_however_often_she_goes_there_and_back() {

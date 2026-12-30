@@ -22,7 +22,6 @@ All in `core/src/`. Each file's head says what it is for.
 |---|---|---|
 | `play.rs` | how one try is played | which save is next, what stays |
 | `listening.rs` | whether the game listens: a freeze, START, the end; whether a refill lasts | places, saves |
-| `news.rs` | what a step changed in memory | what the bytes mean |
 | `place.rs` | where the camera is, and what a place is called | who stays or is chosen |
 | `game.rs` | how to get from power-on into play, once at a new run; the numbers every game's run goes by | which game |
 | `player.rs` | which bytes hold the player's position, once at a new run | places, saves, what a button is called |

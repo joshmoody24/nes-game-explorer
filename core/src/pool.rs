@@ -12,14 +12,13 @@ use crate::console::Console;
 use crate::dice::Dice;
 use crate::dreams::Origin;
 use crate::packed::Packer;
-use crate::play::{Experience, Rules};
+use crate::play::Rules;
 use crate::world::Beginning;
 
 /// What a thread has for as long as it lives.
 pub struct Player {
     number: usize,
     pub console: Console,
-    pub experience: Experience,
     pub dice: Dice,
     pub packer: Packer,
 }
@@ -60,7 +59,7 @@ impl Pool {
             thread::spawn(move || {
                 let player = || -> Result<Player> {
                     let console = game.console()?;
-                    Ok(Player { number, experience: Experience::new(&console), console, dice: Dice::new(&[number as i64]), packer })
+                    Ok(Player { number, console, dice: Dice::new(&[number as i64]), packer })
                 };
                 match player() {
                     Ok(mut player) => {
@@ -79,7 +78,6 @@ impl Pool {
     pub fn begin_anew(&self, [seed, so_far]: [i64; 2]) -> Result<()> {
         self.each(move |player| {
             player.dice = Dice::new(&[seed, player.number as i64, so_far]);
-            player.experience = Experience::new(&player.console);
             Ok(())
         })?;
         Ok(())

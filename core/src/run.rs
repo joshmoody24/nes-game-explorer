@@ -23,7 +23,7 @@ use crate::goals::{self, Aim};
 use crate::file::{self, Began, Stored};
 use crate::game::enter;
 use crate::lines::Id;
-use crate::listening::settled;
+use crate::listening::{settled, WaitsEnd};
 use crate::packed::{Packed, Packer};
 use crate::place::{sprite_look, Place, Point};
 use crate::play::{explore, Find, Learned, Rules, Segment, Start};
@@ -279,9 +279,9 @@ impl Round {
     }
 
     fn play(&self, player: &mut Player) -> Result<()> {
-        player.experience.new_round();
+        let mut waits_end = WaitsEnd::default();
         while let Some((chosen, start)) = self.start(player)? {
-            let segment = explore(&mut player.console, &self.rules, &mut player.experience, &self.learned, &start, &mut player.dice)?;
+            let segment = explore(&mut player.console, &self.rules, &mut waits_end, &self.learned, &start, &mut player.dice)?;
             self.take(player, chosen, &start, segment)?;
         }
         Ok(())

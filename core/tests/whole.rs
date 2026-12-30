@@ -23,7 +23,7 @@ use explorer_core::lines::{Id, Leg, Lines};
 use explorer_core::listening::{beaten_at_end, start_leads_on, WaitsEnd};
 use explorer_core::packed::{Packed, Packer};
 use explorer_core::place::{Camera, Place, Point, SCREEN};
-use explorer_core::play::{explore, Experience, Learned as Listed, Rules, Start as From, FRAMES_PER_STEP};
+use explorer_core::play::{explore, Learned as Listed, Rules, Start as From, FRAMES_PER_STEP};
 use explorer_core::player::{find, Player};
 use explorer_core::pool;
 use explorer_core::run::{self, begin, go_on, read, Limits, Settings};
@@ -668,14 +668,14 @@ fn a_try_tells_every_room_it_came_to_and_all_it_won() {
     let world = go_on(&path, &game(), &limits(1_500_000, 1)).unwrap();
     let began = Stored::read(&path).unwrap().began;
     let (rules, mut console, mut packer) = (Settings::of(&began).unwrap().rules, game().console().unwrap(), Packer::new(&began.first).unwrap());
-    let (mut experience, mut dice) = (Experience::new(&console), Dice::new(&[1]));
+    let (mut waits_end, mut dice) = (WaitsEnd::default(), Dice::new(&[1]));
     // Few of these saves lack a thing that a try wins: where she stands across a screen goes up in nearly every one.
     let hoard = Hoard([&world.archive.hoard.0[..], &[Listing { byte: X, mask: 255, kind: Kind::Item }]].concat());
     let listed = Listed { hoard, pushed: world.pushed.clone() };
     let (mut other_rooms, mut came_from_another, mut wins) = (0, 0, 0);
     for (_, save) in world.archive.saves() {
         let from = From { place: save.place, position: save.position, before: save.before, length: save.visit.length, state: packer.unpack(&save.state).unwrap() };
-        let segment = explore(&mut console, &rules, &mut experience, &listed, &from, &mut dice).unwrap();
+        let segment = explore(&mut console, &rules, &mut waits_end, &listed, &from, &mut dice).unwrap();
         assert!(segment.finds.iter().filter_map(|(place, _)| place.room()).all(|room| segment.came.contains(&room)));
         assert_eq!(segment.came.first().copied(), save.place.room());
         assert_eq!(segment.came.iter().collect::<HashSet<_>>().len(), segment.came.len(), "each room once");
@@ -719,7 +719,7 @@ fn a_room_where_she_lost_can_still_be_where_the_game_ends() {
     win()[almost_home().len()..].iter().for_each(|&(buttons, frames)| console.hold(buttons, frames));
     let ending = console.now().unwrap();
     let (mut waits_end, room) = (WaitsEnd::default(), Some([0, 0]));
-    let mut won = |state, waits_end: &mut _| beaten_at_end(&mut console, &told.rules.patience, state, room, Some(0), waits_end).unwrap().0;
+    let mut won = |state, waits_end: &mut _| beaten_at_end(&mut console, &told.rules.patience, state, room, 0, waits_end).unwrap().0;
     assert!(!won(&lost, &mut waits_end) && waits_end.is_empty());
     assert!(won(&ending, &mut waits_end));
     assert!(!won(&fanfare, &mut waits_end) && waits_end.contains(&room), "a wait that passes by itself isn't waited out twice");
@@ -759,7 +759,7 @@ fn a_long_death_that_start_ends_at_last_is_no_ending() {
     console.load(&poked(&console, &first, &[(ENERGY, 0)])).unwrap();
     console.hold(0, 8);
     let dying = console.now().unwrap();
-    let (won, frames) = beaten_at_end(&mut console, &told.rules.patience, &dying, Some([0, 0]), Some(0), &mut WaitsEnd::default()).unwrap();
+    let (won, frames) = beaten_at_end(&mut console, &told.rules.patience, &dying, Some([0, 0]), 0, &mut WaitsEnd::default()).unwrap();
     assert!(!won);
     assert!(frames > 2048, "START didn't answer at once");
 }
@@ -783,11 +783,11 @@ fn half_the_tries_hold_one_button_and_the_others_change_theirs() {
     let mut console = game().console().unwrap();
     let told: Settings = serde_json::from_str(&settings()).unwrap();
     let state = enter(&mut console).unwrap();
-    let (mut experience, mut dice) = (Experience::new(&console), Dice::new(&[1]));
+    let (mut waits_end, mut dice) = (WaitsEnd::default(), Dice::new(&[1]));
     let start = From { place: Place::Scroll { room: [0, 0], cell: [0, 0], pushed: None }, position: [0, 0], before: None, length: 0, state };
     let start_button = told.rules.presses.len() - 1;
     let drawn: Vec<usize> = (0..60).map(|_| {
-        let tried = explore(&mut console, &told.rules, &mut experience, &Default::default(), &start, &mut dice).unwrap();
+        let tried = explore(&mut console, &told.rules, &mut waits_end, &Default::default(), &start, &mut dice).unwrap();
         tried.presses.into_iter().filter(|&press| usize::from(press) != start_button).collect::<HashSet<u8>>().len()
     }).collect();
     let held = drawn.iter().filter(|&&buttons| buttons == 1).count();
@@ -807,9 +807,9 @@ fn a_false_number_named_first_does_not_hide_the_true_one() {
     let named = |number, sign| Pushed { room: HIS_ROOM, number, leaves: vec![sign], signs: vec![sign], at: None };
     let listed = Listed { pushed: vec![named(Move::down(X), (BOOTS, 128, 128)), named(Move::down(HEALTH), (778, 1, 1))], ..Default::default() };
     let start = From { place: Place::Scroll { room: HIS_ROOM, cell: [16, 0], pushed: Some((Move::down(X), 1)) }, position: [256, 0], before: None, length: 0, state: before_him };
-    let (mut experience, mut dice) = (Experience::new(&console), Dice::new(&[1]));
+    let (mut waits_end, mut dice) = (WaitsEnd::default(), Dice::new(&[1]));
     let shown: Vec<BTreeSet<usize>> = (0..60).map(|_| {
-        let tried = explore(&mut console, &told.rules, &mut experience, &listed, &start, &mut dice).unwrap();
+        let tried = explore(&mut console, &told.rules, &mut waits_end, &listed, &start, &mut dice).unwrap();
         let memories = tried.memories.unwrap();
         assert_eq!(memories.before, console.whole_memory(&start.state));
         for (place, find) in tried.finds.iter().flat_map(|(place, finds)| finds.iter().map(move |find| (place, find))).filter(|(_, find)| find.length == tried.presses.len() as u64) {

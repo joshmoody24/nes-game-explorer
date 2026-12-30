@@ -15,7 +15,6 @@ pub mod keep;
 pub mod lend;
 pub mod lines;
 pub mod listening;
-pub mod news;
 pub mod packed;
 pub mod place;
 pub mod play;

@@ -130,12 +130,12 @@ fn moves_by_itself(console: &mut Console, state: &[u8], frames: u32) -> Result<b
 }
 
 /// Rooms where a try ended ignoring input and the game listened again by itself (an elevator, a jingle): it isn't asked there again, which had cost
-/// 27-36% of the time near one.
+/// 27-36% of the time near one. Begun anew each round: such a room may by then be where the game ends.
 pub type WaitsEnd = FxHashSet<Option<Point>>;
 
-/// Whether a try's last step beat the game, and the frames that took. changed: how many bytes that step did (None: the try's first).
-pub fn beaten_at_end(console: &mut Console, patience: &Patience, state: &[u8], room: Option<Point>, changed: Option<usize>, waits_end: &mut WaitsEnd) -> Result<(bool, u64)> {
-    if changed.is_none_or(|changed| changed > patience.quiet_changes) || waits_end.contains(&room) {
+/// Whether a try's last step beat the game, and the frames that took. changed: how many bytes that step did.
+pub fn beaten_at_end(console: &mut Console, patience: &Patience, state: &[u8], room: Option<Point>, changed: usize, waits_end: &mut WaitsEnd) -> Result<(bool, u64)> {
+    if changed > patience.quiet_changes || waits_end.contains(&room) {
         return Ok((false, 0));
     }
     let (wait, frames) = wait(console, patience, state)?;

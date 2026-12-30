@@ -272,10 +272,6 @@ impl Console {
         if index < own.len() { own.start + index } else { cartridges.start + index - own.len() }
     }
 
-    pub fn state_size(&self) -> usize {
-        self.state_size
-    }
-
     /// The picture chip's scroll, x 0-511 and y 0-479, from its registers (nes.Layout.scroll).
     pub fn scroll(&self, state: &[u8]) -> [i64; 2] {
         let chip = &state[self.layout.picture_chip.clone()];
