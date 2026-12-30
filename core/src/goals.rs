@@ -124,10 +124,11 @@ impl Dreamt {
 
 pub type Ends = BTreeMap<Point, Dreamt>;
 
-/// Every room that these dreams came to.
-fn ends_of(dreams: &[Dream]) -> Ends {
+/// Every room that dreams came to, but for those that were lent another whereabouts: they saw no way there.
+fn ends_of(world: &World) -> Ends {
+    let say_where = world.evidence.say_where();
     let mut ends = Ends::new();
-    for (from, end) in dreams.iter().flat_map(|dream| dream.ends.iter().map(|end| (dream.room, end))) {
+    for (from, end) in world.dreams.iter().flat_map(|dream| dream.ends.iter().map(|end| (dream.room, end))).filter(|(_, end)| end.took.iter().all(|thing| !say_where.contains(&thing.byte))) {
         let dreamt = ends.entry(end.room).or_default();
         dreamt.from.insert(from);
         dreamt.took.push(end.took.clone());
@@ -136,7 +137,7 @@ fn ends_of(dreams: &[Dream]) -> Ends {
 }
 
 fn ends(world: &World) -> impl Iterator<Item = (Point, Dreamt)> + '_ {
-    ends_of(&world.dreams).into_iter().map(|(room, dreamt)| (room, dreamt.of_today(world)))
+    ends_of(world).into_iter().map(|(room, dreamt)| (room, dreamt.of_today(world)))
 }
 
 /// All that some of them took
@@ -242,7 +243,7 @@ pub fn to_lend(world: &World) -> Vec<Thing> {
 
 /// What the hoard has to tell of beside what is worth holding: the numbers that dreams moved on to come where nobody stood, and what that won.
 pub fn to_tell(world: &World, hoard: &Hoard) -> Vec<Entry> {
-    let of_dreams = ends_of(&world.dreams).into_iter().filter(|(room, dreamt)| !world.rooms.contains_key(room) && dreamt.is_sure());
+    let of_dreams = ends_of(world).into_iter().filter(|(room, dreamt)| !world.rooms.contains_key(room) && dreamt.is_sure());
     let fights = of_dreams.flat_map(|(_, dreamt)| dreamt.won_next_door(world));
     let entries = fights.filter_map(|(thing, one)| Some([line(one)?.0, Entry { byte: thing.byte, mask: thing.bits, kind: Kind::Won }])).flatten();
     let is_new = |entry: &Entry| entry.is_number() || hoard.0.iter().all(|its| its.byte != entry.byte || its.mask & entry.mask == 0);
@@ -417,7 +418,7 @@ pub struct Aim {
 /// Who goes toward each sure end.
 pub fn going(world: &World) -> Vec<Toward> {
     // What dreams showed goes on being known once somebody has come there another way.
-    let ends = ends_of(&world.dreams).into_iter().filter(|(_, dreamt)| dreamt.is_sure());
+    let ends = ends_of(world).into_iter().filter(|(_, dreamt)| dreamt.is_sure());
     let came_there = ends.filter_map(|(end, dreamt)| Some((*world.rooms.get(&end)?, doors(world, end, &dreamt))));
     let passages: Passages = came_there.flat_map(|(to, doors)| doors.into_iter().filter_map(move |door| Some(((door.room, to), door.in_dreams?)))).collect();
     let most: BTreeMap<usize, u8> = world.archive.hoard.0.iter().zip(most_held(world)).filter(|(entry, _)| entry.is_amount()).map(|(entry, most)| (entry.byte, most)).collect();
@@ -490,6 +491,18 @@ mod tests {
 
     /// What it costs to come BEHIND from the statues, by these dreams: who wins something has that before her too
     const TO_COME: u64 = 1400;
+
+    #[test]
+    fn a_dream_that_was_lent_another_whereabouts_came_nowhere() {
+        let mut world = world(&[[0; 3]]);
+        dream(&mut world, &[Thing { byte: 2, bits: 255, least: 9 }], 3);
+        assert_eq!(sure_ends(&world).count(), 1);
+        world.evidence.add(2, &[], 1);
+        (0..2).for_each(|_| world.evidence.held(2, vec![(START, 9), (STATUES, 4)]));
+        assert_eq!(ends(&world).count(), 0);
+        dream(&mut world, &[HIS], 3);
+        assert_eq!(sure_ends(&world).count(), 1);
+    }
 
     fn dream(world: &mut World, took: &[Thing], times: usize) {
         for _ in 0..times {
@@ -1094,7 +1107,7 @@ mod tests {
     }
 
     fn behind(world: &World) -> Dreamt {
-        ends_of(&world.dreams).remove(&BEHIND).expect("dreams came there")
+        ends_of(world).remove(&BEHIND).expect("dreams came there")
     }
 
     /// Each with the price of her way: who goes to the end lacking nothing, and who fetches.

@@ -728,7 +728,7 @@ fn shots_are_spent_by_the_one_switch_that_shoots_and_with_less_energy_play_goes_
         let (began, world) = read(&path, &game()).unwrap();
         std::fs::remove_file(path).unwrap();
         let pool = pool::Pool::new(&game(), 4, &began.first).unwrap();
-        let answers: BTreeMap<usize, Vec<_>> = supplies::ask(&pool, whereabouts(), &world, &[ENERGY, 775], &mut Dice::new(&[1])).unwrap().into_iter().collect();
+        let answers: BTreeMap<usize, Vec<_>> = supplies::ask(&pool, whereabouts(), &world, &[ENERGY, 775], &mut Dice::new(&[1])).unwrap().into_iter().map(|(byte, answers, _)| (byte, answers)).collect();
         let spends = |odds: &[i64]| odds.iter().map(|&odds| odds > 0).collect::<Vec<_>>();
         assert!(answers[&775].iter().all(|odds| spends(odds) == [false, true, false, false, false, false, false, false, false]), "{answers:?}");
         let less_is_worse = answers[&ENERGY].iter().filter(|odds| odds[8] > 0).count();

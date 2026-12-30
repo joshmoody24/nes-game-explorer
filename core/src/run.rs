@@ -372,8 +372,9 @@ fn learn(pool: &Pool, whereabouts: Whereabouts, run: &Arc<RwLock<Run>>, dice: &m
         let World { tally, archive, evidence, made, .. } = &run.world;
         let asked = candidates(tally, &run.world.pushed, &evidence.proven());
         let mut evidence = evidence.clone();
-        for (byte, answers) in supplies::ask(pool, whereabouts, &run.world, &evidence.due(&asked, *made), dice)? {
+        for (byte, answers, by_room) in supplies::ask(pool, whereabouts, &run.world, &evidence.due(&asked, *made), dice)? {
             evidence.add(byte, &answers, *made);
+            evidence.held(byte, by_room);
         }
         let hoard = run.world.worth_holding(&evidence);
         (hoard, evidence, archive.hoard.clone())

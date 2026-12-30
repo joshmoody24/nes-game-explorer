@@ -36,6 +36,7 @@ const MOST: i64 = 3 * SURE; // what a byte's past counts at most, so that it can
 
 const QUESTIONS: usize = SWITCHES.len() + 1; // each switch: does it alone spend it? And: does play go worse with less of it?
 type Odds = [i64; QUESTIONS];
+type ByRoom = Vec<(Point, u8)>;
 
 /// What was answered so far about each byte.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -46,6 +47,11 @@ struct Judged {
     odds: Odds,
     /// Saves the run had made by then
     made: u64,
+    #[serde(default)]
+    by_room: ByRoom,
+    /// Each room had the same the time before: it says where she is, not what she has.
+    #[serde(default)]
+    is_where: bool,
 }
 
 impl Evidence {
@@ -57,14 +63,26 @@ impl Evidence {
     }
 
     pub fn add(&mut self, byte: usize, answers: &[Odds], made: u64) {
-        let judged = self.0.entry(byte).or_insert(Judged { odds: [0; QUESTIONS], made });
+        let judged = self.0.entry(byte).or_insert(Judged { odds: [0; QUESTIONS], made, by_room: Vec::new(), is_where: false });
         judged.made = made;
         judged.odds = std::array::from_fn(|k| (judged.odds[k] + answers.iter().map(|odds| odds[k]).sum::<i64>()).clamp(-MOST, MOST));
     }
 
-    /// One question is sure of it.
+    /// Of a byte asked about: what by_room says of it now. Once alone is no answer, for all savers may be of one line.
+    pub fn held(&mut self, byte: usize, by_room: ByRoom) {
+        let judged = self.0.get_mut(&byte).expect("it was asked about");
+        let before: FxHashMap<Point, u8> = std::mem::replace(&mut judged.by_room, by_room).into_iter().collect();
+        let mut same = judged.by_room.iter().filter_map(|(room, number)| Some(before.get(room)? == number)).peekable();
+        judged.is_where = same.peek().is_some() && same.all(|same| same);
+    }
+
+    /// One question is sure of it, and it doesn't say where she is.
     pub fn proven(&self) -> BTreeSet<usize> {
-        self.0.iter().filter(|(_, judged)| judged.odds.iter().any(|&odds| odds >= SURE)).map(|(&byte, _)| byte).collect()
+        self.0.iter().filter(|(_, judged)| !judged.is_where && judged.odds.iter().any(|&odds| odds >= SURE)).map(|(&byte, _)| byte).collect()
+    }
+
+    pub fn say_where(&self) -> BTreeSet<usize> {
+        self.0.iter().filter(|(_, judged)| judged.is_where).map(|(&byte, _)| byte).collect()
     }
 }
 
@@ -82,8 +100,8 @@ fn percentile_99(mut values: Vec<u8>) -> u8 {
     values.get((values.len() * 99 / 100).min(values.len().saturating_sub(1))).copied().unwrap_or(0)
 }
 
-/// Asks about bytes from the saves of today: the answers for each.
-pub fn ask(pool: &Pool, whereabouts: Whereabouts, world: &World, bytes: &[usize], dice: &mut Dice) -> Result<Vec<(usize, Vec<Odds>)>> {
+/// Asks about bytes from the saves of today: for each the answers, and by_room.
+pub fn ask(pool: &Pool, whereabouts: Whereabouts, world: &World, bytes: &[usize], dice: &mut Dice) -> Result<Vec<(usize, Vec<Odds>, ByRoom)>> {
     if bytes.is_empty() {
         return Ok(Vec::new());
     }
@@ -104,6 +122,8 @@ pub fn ask(pool: &Pool, whereabouts: Whereabouts, world: &World, bytes: &[usize]
         };
         Ok((of(parent)?, of(id)?))
     })?;
+    let rooms = pairs.iter().map(|&(id, _)| Ok(world.save(id)?.place.room())).collect::<Result<Vec<Option<Point>>>>()?;
+    let rooms_hold = |k: usize| by_room(rooms.iter().zip(&amounts).filter_map(|(room, (_, now))| Some(((*room)?, now[k]))));
     let fell = |k: usize| amounts.iter().zip(&pairs).filter(move |((before, now), _)| now[k] < before[k]).map(|(_, pair)| *pair).take(MOMENTS);
     let replayed: Vec<(Id, Id)> = (0..bytes.len()).flat_map(fell).collect::<BTreeSet<_>>().into_iter().collect();
 
@@ -129,7 +149,23 @@ pub fn ask(pool: &Pool, whereabouts: Whereabouts, world: &World, bytes: &[usize]
     let of: Vec<usize> = questions.iter().map(|(k, ..)| *k).collect();
     let listed = bytes.clone();
     let answers = pool.map(questions, move |player, (k, least, most, moment, seed)| answer(player, &whereabouts, listed[*k], (*least, *most), moment, *seed))?;
-    Ok(bytes.iter().enumerate().map(|(k, &byte)| (byte, of.iter().zip(&answers).filter(|(of, _)| **of == k).map(|(_, odds)| *odds).collect())).collect())
+    Ok(bytes.iter().enumerate().map(|(k, &byte)| (byte, of.iter().zip(&answers).filter(|(of, _)| **of == k).map(|(_, odds)| *odds).collect(), rooms_hold(k))).collect())
+}
+
+/// The commonest number of each room with two savers or more; none at all unless in more than half of these rooms most savers have one that isn't the one most rooms share.
+fn by_room(held: impl Iterator<Item = (Point, u8)>) -> ByRoom {
+    let mut rooms: BTreeMap<Point, Vec<u8>> = BTreeMap::new();
+    held.for_each(|(room, number)| rooms.entry(room).or_default().push(number));
+    rooms.retain(|_, numbers| numbers.len() > 1);
+    let most_have: Vec<u8> = rooms.values().map(|numbers| (commonest(numbers), numbers.len())).filter(|((_, times), all)| 2 * times > *all).map(|((number, _), _)| number).collect();
+    let differ = most_have.len() - commonest(&most_have).1;
+    if 2 * differ > rooms.len() { rooms.iter().map(|(room, numbers)| (*room, commonest(numbers).0)).collect() } else { Vec::new() }
+}
+
+fn commonest(numbers: &[u8]) -> (u8, usize) {
+    let mut times = [0; 256];
+    numbers.iter().for_each(|&number| times[usize::from(number)] += 1);
+    (0..=u8::MAX).map(|number| (number, times[usize::from(number)])).max_by_key(|(_, times)| *times).expect("there are numbers")
 }
 
 /// The first moment each of bytes fell as presses were pressed. None while the stack holds it: with another value there the game runs wild, which looks like worse play.
@@ -198,6 +234,28 @@ fn reach(player: &mut Player, whereabouts: &Whereabouts, mut state: Vec<u8>, pre
 mod tests {
     use super::*;
     use crate::console::tests::tiny;
+
+    #[test]
+    fn a_byte_with_the_same_number_in_the_same_room_time_after_time_says_where_she_is() {
+        // Of each room, west to east, what its savers hold
+        let of = |rooms: &[&[u8]]| by_room((0..).zip(rooms).flat_map(|(x, held)| held.iter().map(move |&number| ([x, 0], number))));
+        assert_eq!(of(&[&[4, 4, 9], &[1, 1], &[5, 5], &[2]]), [([0, 0], 4), ([1, 0], 1), ([2, 0], 5)], "one saver says nothing of a room");
+        assert_eq!(of(&[&[4, 4, 9], &[1, 1], &[5, 6], &[2]]), [], "one room of three differs, too few");
+        assert_eq!(of(&[&[3, 3], &[3, 3], &[5, 5], &[6, 6]]), [], "half the rooms share a number");
+
+        let (square, energy, same) = ([&[4, 4][..], &[1, 1], &[5, 5]], [&[9, 9][..], &[1, 1], &[5, 5]], [&[7, 7][..]; 3]);
+        let judged = |askings: &[[&[u8]; 3]]| {
+            let mut evidence = Evidence::default();
+            evidence.add(1, &[[SURE; QUESTIONS]], 1);
+            askings.iter().for_each(|rooms| evidence.held(1, of(rooms)));
+            [evidence.proven(), evidence.say_where()].map(|bytes| bytes.contains(&1))
+        };
+        assert_eq!(judged(&[square]), [true, false], "all savers may be of one line");
+        assert_eq!(judged(&[square, square]), [false, true]);
+        assert_eq!(judged(&[square, energy]), [true, false]);
+        assert_eq!(judged(&[square, same, square]), [true, false]);
+        assert_eq!(judged(&[square, square, energy]), [true, false], "the last asking counts");
+    }
 
     #[test]
     fn one_sure_question_proves_a_byte_and_it_can_be_lost_again() {
