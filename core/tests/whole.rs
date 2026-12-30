@@ -39,6 +39,7 @@ const BOOTS: usize = 777;
 const HEALTH: usize = 785; // of whoever is in the room
 const DEAD: usize = 778;
 const DOOR_OPEN: usize = 779;
+const HOME: usize = 794; // the ending has begun
 
 const FRAMES_AFTER_THE_END: u32 = 18_000; // that a film shows
 
@@ -72,7 +73,11 @@ fn run_by(name: &str, settings: &str) -> PathBuf {
 
 /// The written win without its ending's credits.
 fn win() -> Vec<Press> {
-    let written = std::fs::read_to_string("../tiny/winning_line.txt").unwrap();
+    written("../tiny/winning_line.txt")
+}
+
+fn written(path: &str) -> Vec<Press> {
+    let written = std::fs::read_to_string(path).unwrap();
     let line = written.lines().filter(|line| !line.is_empty() && !line.starts_with('#'));
     let press = |line: &str| {
         let (held, frames) = line.rsplit_once(' ').unwrap_or(("-", line));
@@ -179,6 +184,21 @@ fn a_run_that_beats_the_game_says_by_which_save_and_films_it_to_the_last_words()
     let said = explorer("without ffmpeg", "play", &play);
     assert!(said.contains(&news) && said.contains("no film of it"), "{said}");
     assert!(std::fs::read(&video).unwrap() == was && Stored::read(&folder.path().join("m.run")).unwrap().world == world);
+}
+
+#[test]
+fn the_hungry_game_is_won_by_who_fills_up_and_what_she_finds_on_the_way_is_too_little() {
+    const AMMO: usize = 775;
+    let mut console = game_of("TINY_HUNGRY_ROM").console().unwrap();
+    let held = written("../tiny/hungry_line.txt").into_iter().map(|(buttons, frames)| {
+        console.hold(buttons, frames);
+        console.bytes(&console.now().unwrap(), &[ROOM, HEALTH, AMMO, HOME])
+    });
+    let held: Vec<Vec<u8>> = held.collect();
+    let boss = held.iter().find(|held| held[0] == 9 && held[1] > 0).unwrap()[1];
+    let refill_room = held.iter().position(|held| held[0] == 11).unwrap();
+    assert!(held[..refill_room].iter().all(|held| held[2] < boss / 2), "{held:?}");
+    assert_eq!(held.last().unwrap()[3], 1);
 }
 
 #[test]

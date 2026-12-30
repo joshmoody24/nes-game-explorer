@@ -43,6 +43,7 @@ she goes and wins first, if she lacks it. The other tries are free play (`goals.
 - `tools/test`: clippy and all tests, which play whole runs of `tiny/`, our own little game.
 - `explorer verdict`: is a change better? It reads pairs of numbers, an old and a new game of the same dice in each, and says BETTER, WORSE, SAME or TOO CLOSE, by
   how much and how sure. Ask after every pair, stop once it is clear.
+- `tools/hungry <commit> <seed>...`: does she fill up before a fight she can't win otherwise? A game of tiny's that asks only that, beside main (`tiny/README.md`).
 - `tools/breaks`: makes small breaks in the lines you changed and lists those no test notices.
 - `tools/dev <command>`: runs anything in the flake's shell without `nix develop`'s wait.
 - `tools/dev $(tools/built) play ...`: the program of this checkout. Each source is built once on a machine and kept; `cargo build` in a job's own checkout costs

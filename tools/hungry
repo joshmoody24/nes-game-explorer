@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Does she fill up before a fight she can't win otherwise? Plays tiny's hungry game (tiny/README.md) with a commit's program and with main's, on the same dice, in
+# the job queue, and prints for each game: won or lost, after how many million frames, and with how much she stood before the last boss while nobody had hit him yet.
+# Usage: tools/hungry <commit on GitHub> <seed>...
+#        tools/hungry --here <seed>     one game with this checkout's program, a line
+set -euo pipefail
+cd "$(dirname "$0")/.."
+FRAMES=150000000 # some 5 minutes with 4 threads
+THREADS=4
+
+one_game() { # seed
+  local folder program told fate
+  folder=$(mktemp -d)
+  trap "rm -rf '$folder'" EXIT
+  program=$(tools/built)
+  told=$(tools/dev sh -c '"$0" play "$TINY_HUNGRY_ROM" "$1/m.run" --goals --threads "$2" --seed "$3" --frames "$4" 2>&1 && "$0" bytes "$TINY_HUNGRY_ROM" "$1/m.run" 770 774 775 785 > "$1/bytes"' \
+    "$program" "$folder" "$THREADS" "$1" "$FRAMES" | tr '\r' '\n')
+  fate=$(grep -oP '^beaten by save \d+ at \K[\d.]+M' <<< "$told" || true)
+  # Each line of `bytes` is {"at":..,"bytes":[room,energy,shots,health of whoever is there],..}
+  sed -E 's/.*"at":([0-9]+).*"bytes":\[([0-9]+),([0-9]+),([0-9]+),([0-9]+)\].*/\1 \2 \3 \4 \5/' "$folder/bytes" | awk -v seed="$1" -v fate="$fate" '
+    $1 > last { last = $1 }
+    $2 == 9 && $3 && $5 { if ($5 > whole) { whole = $5; saves = energy = shots = 0 } }
+    $2 == 9 && $3 && $5 == whole { ++saves; if ($3 > energy) energy = $3; if ($4 > shots) shots = $4 }
+    $2 == 9 && $3 && $5 && (!least || $5 < least) { least = $5 }
+    END { printf "seed %d %s %s at the last boss, still whole (%d): most energy %d, most shots %d, in %d saves; his health at least %d\n",
+      seed, fate ? "WON " : "LOST", fate ? fate : sprintf("%.1fM", last / 1e6), whole, energy, shots, saves, least }'
+}
+
+if [ "${1:-}" = --here ]; then one_game "$2"; exit; fi
+[ $# -ge 2 ] || { sed -n 2,6p "$0"; exit 2; }
+commit=$(git rev-parse "$1^{commit}")
+shift
+git fetch -q github main
+queue=${EXPLORER_HOME:-$HOME/explorer}/queue/code/tools/job
+declare -A side
+for seed; do
+  for which in "$commit" "$(git rev-parse FETCH_HEAD)"; do
+    job=$("$queue" add --who hungry --cores "$THREADS" --memory 1.5G --minutes 10 --write-gb 0.2 --commit "$which" --why "a whole game: only that shows whether she fills up" -- \
+      env LONG=1 LONG_MINUTES=10 tools/hungry --here "$seed" | tail -n 1)
+    side[$job]=$([ "$which" = "$commit" ] && echo "$(git rev-parse --short "$commit")" || echo main)
+    echo "job $job: ${side[$job]}, seed $seed" >&2
+  done
+done
+"$queue" wait "${!side[@]}" >&2 || true
+for job in $(printf '%s\n' "${!side[@]}" | sort -n); do
+  printf '%-9s %s\n' "${side[$job]}" "$("$queue" log "$job" | grep '^seed ' || echo "job $job played no game to its end")"
+done | sort
