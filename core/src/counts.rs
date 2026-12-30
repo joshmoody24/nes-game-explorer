@@ -251,12 +251,6 @@ impl Tally {
         self.falls_oftener(byte) && changes.mostly_small()
     }
 
-    /// Its falls are small, but what it is given may come in heaps.
-    fn spent_and_given(&self, byte: usize) -> bool {
-        let changes = self.changes[byte];
-        self.falls_oftener(byte) && changes.all() - f64::from(changes.small) <= f64::from(changes.up) + (1.0 - SMALL_SHARE) * changes.all()
-    }
-
     fn falls_oftener(&self, byte: usize) -> bool {
         let changes = self.changes[byte];
         changes.up >= 1 && changes.down >= SPENT * changes.up && self.is_in(ROOMS, byte)
@@ -305,7 +299,7 @@ pub fn learned(tally: &Tally, pushed: &[Pushed], proven: &BTreeSet<usize>, junk:
     let items = items(tally, pushed, proven);
     // As the hits on a barrier that heals: they rise and fall like one.
     let moved_on: BTreeSet<usize> = pushed.iter().map(|one| one.number.byte).collect();
-    let proven_still = proven.iter().copied().filter(|&byte| tally.spent_and_given(byte)).collect();
+    let proven_still = proven.iter().copied().filter(|&byte| tally.falls_oftener(byte)).collect();
     let supplies = &(&(&(&tally.movers(&items, junk) - &moved_on) | &proven_still) - junk) - &items;
     let masks = |byte: usize| if tally.counts(byte) { vec![255] } else { (0..8).map(|bit| 1 << bit).collect() };
     let item = |&byte: &usize| masks(byte).into_iter().map(move |mask| Entry { byte, mask, kind: Kind::Item });
@@ -430,15 +424,16 @@ mod tests {
     }
 
     #[test]
-    fn a_proven_supply_stays_though_it_is_given_in_heaps() {
+    fn a_proven_supply_stays_though_it_comes_and_goes_in_heaps() {
         let mut tally = Tally::new(vec![0], &[]);
         (0..300).for_each(|step| tally.count(&[75 - (step % 75) as u8], &[74 - (step % 75) as u8], Some([step % 2, 0])));
         (0..30).for_each(|step| tally.count(&[0], &[75], Some([step % 2, 0])));
         assert!(!kinds(&tally, Vec::new(), &[]).contains(&Kind::Supply), "one that nobody proved goes");
         assert_eq!(kinds(&tally, Vec::new(), &[0]), BTreeSet::from([Kind::Proven]));
-        let mut lost_in_heaps = |times| { (0..times).for_each(|step| tally.count(&[75], &[0], Some([step % 2, 0]))); kinds(&tally, Vec::new(), &[0]) };
-        assert_eq!(lost_in_heaps(3), BTreeSet::from([Kind::Proven]), "one change in a hundred may be a large fall");
-        assert!(lost_in_heaps(60).is_empty(), "what goes in heaps isn't spent");
+        (0..60).for_each(|step| tally.count(&[75], &[0], Some([step % 2, 0])));
+        assert_eq!(kinds(&tally, Vec::new(), &[0]), BTreeSet::from([Kind::Proven]), "who holds much may lose much in one try");
+        (0..200).for_each(|step| tally.count(&[0], &[1], Some([step % 2, 0])));
+        assert!(kinds(&tally, Vec::new(), &[0]).is_empty(), "what rises as often as it falls isn't spent");
     }
 
     #[test]
