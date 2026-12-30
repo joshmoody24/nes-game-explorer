@@ -2,7 +2,7 @@
 
 Dated results, newest last. Each says what was measured and how to rerun it.
 
-**Lately:** while a game shows no picture, nobody is sure where she is, and rooms nobody stood in are no longer counted for it ("Where she is while nothing is shown"). Before that: who first wins or fetches something goes on toward a goal at once, not only when who goes is next found anew ("Who is the first to have something"). Before that: late games play 1.6x as fast: a run has what its interpreter still plays translated beside it ("Late games play 1.6x as fast"). Before that: 542 lines of program went out and not a move of play changed ("Out without a move changed"). Before that: a truer price of what is still missing went out again: it played worse at the newest wall ("The mend for forgetting goes out again"). Before that: nobody sleeps any more: one rule says who is kept, and one save a place plays; 151 lines of program fewer. Before that: what is proven to be worth holding stays on the list, however much of it is lost at once; what is worth holding is learnt from every try, not only from kept saves. Before that: each hit on something that has to be worn down is a step of its own on the way to a goal; 329 lines of program more. On Dec 26 main's program grew by 2,609 lines, as goals came in ("Out for good").
+**Lately:** a byte that says where she is, like a game's own room number, is no supply and is lent to nobody ("Where she is, not what she has"). Before that: while a game shows no picture, nobody is sure where she is, and rooms nobody stood in are no longer counted for it ("Where she is while nothing is shown"). Before that: who first wins or fetches something goes on toward a goal at once, not only when who goes is next found anew ("Who is the first to have something"). Before that: late games play 1.6x as fast: a run has what its interpreter still plays translated beside it ("Late games play 1.6x as fast"). Before that: 542 lines of program went out and not a move of play changed ("Out without a move changed"). Before that: a truer price of what is still missing went out again: it played worse at the newest wall ("The mend for forgetting goes out again"). Before that: nobody sleeps any more: one rule says who is kept, and one save a place plays; 151 lines of program fewer. Before that: what is proven to be worth holding stays on the list, however much of it is lost at once; what is worth holding is learnt from every try, not only from kept saves. Before that: each hit on something that has to be worn down is a step of its own on the way to a goal; 329 lines of program more. On Dec 26 main's program grew by 2,609 lines, as goals came in ("Out for good").
 
 ## 2026-11-24: emulator throughput (unit: Ryzen 9 9900X, 12 cores / 24 threads)
 
@@ -16049,3 +16049,27 @@ The games were played on the base before ff3aaa5f. Marks: metroid-work/where-she
 - **Three of ten broken versions pass the quick tests** (`tools/breaks`, all in `lend::follow`): only whole runs come through there. Not run again after the review's change to `way_in`.
 
 **Two whole tests failed by luck of the dice,** before this too: 1cc47c8d, 623f9ff2 and ff3aaa5f give the very same 24 results, won from almost home in 17, and in 13 nobody had shot where the judge looks after 1.5M frames; with this change 19 and 11. They now play up to 8 and 12 games. In 8 of the 48 the judge didn't see what energy is good for: also luck of so short a game, or a fault; not looked at. The test of the two doors asks 36 dreams instead of 12 (17 of 96 get behind them).
+
+## Where she is, not what she has (Dec 30)
+
+In 8 of 10 hungry little games the game's own room number (byte 770) was proven a supply: with less of it play sees less, as with energy. So dreams were lent another room, "came" to squares off the map, and these became goals. Now a byte that has a number of its own in most rooms, and the same one in every shared room when it is asked about again after the run made twice the saves, says where she is: no supply, and no way that a dream took while it was lent that byte counts (`supplies.rs` `by_room`, `Evidence::add`; `World::came` is the one place that says where a dream came). It is asked about again like any proven supply, so a true one wrongly named can come back. core/src: 122 lines in, 45 out, half of them tests. The file's format stays: the two new fields have defaults.
+
+| hungry games, 150M frames | now, dice 80-89 | main before |
+|---|---|---|
+| 770 on the list at the end | 0 of 10 | 7 of 9 |
+| some goal off the 4x3 map | 0 of 10 | 8 of 9 |
+| the ending's room a goal, with its true need (778&2, a boss's death) | 10 of 10 | at least 7 of 9 |
+
+| elsewhere | now | main | mark |
+|---|---|---|---|
+| little game to the end, 12 pairs | the very same game, move for move | | none lost, at most 1.1 |
+| Metroid from switching on, 300M frames, rooms | 88 92 99 77 97 104 | 98 92 76 95 94 82 | middle main/new at most 1.05: 0.98 |
+| energy and missiles on Metroid's list | 6 of 6 | 6 of 6 | as main |
+
+Marks: metroid-work/where-she-is/MARKS.md, written before each reading. "Main before" is ba4f0827 with other dice.
+
+- **The first form played well and was wrong.** It kept off the map too, but a true supply taken for "where" once would never have been asked about again, and who-goes still saw the false rooms, for its copy of the world held no evidence. The review and its mend found both; the games didn't.
+- **Weak:** a true supply that is steady in every shared room twice running is taken for "where" until the saves have doubled again. None was, in 26 hungry games, 16 little ones and 6 of Metroid at their ends.
+- **Weak:** if at one asking hardly any room has two savers, a byte that says where she is becomes a supply again for two askings more.
+- **Not mended:** byte 12 is on the list in 3 of 10 hungry games (main 1 of 9); in Metroid none to three such junk bytes, as before.
+- The hungry game itself is still not won within 150M frames: that is another fault.

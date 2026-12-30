@@ -244,6 +244,7 @@ mod tests {
         assert_eq!(of(&[&[4, 4, 9], &[1, 1], &[5, 5], &[2]]), [([0, 0], 4), ([1, 0], 1), ([2, 0], 5)], "one saver says nothing of a room");
         assert_eq!(of(&[&[4, 4, 9], &[1, 1], &[5, 6], &[2]]), [], "one room of three differs, too few");
         assert_eq!(of(&[&[3, 3], &[3, 3], &[5, 5], &[6, 6]]), [], "half the rooms share a number");
+        assert_eq!(of(&[&[4, 4], &[5, 5]]), [], "two rooms are too few");
 
         let (square, energy, same) = ([&[4, 4][..], &[1, 1], &[5, 5]], [&[9, 9][..], &[1, 1], &[5, 5]], [&[7, 7][..]; 3]);
         let judged = |askings: &[[&[u8]; 3]]| {
