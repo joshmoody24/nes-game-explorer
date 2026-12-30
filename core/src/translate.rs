@@ -308,7 +308,8 @@ mod tests {
             fast.hold(0, 200);
             let mut dice = Dice::new(&[1]);
             let mut pressed = 0;
-            let mut interpreted = Vec::new();
+            let count = |lacked: &Interpreted| lacked.times.values().map(|&times| u64::from(times)).sum::<u64>();
+            let mut at_first = 0;
             for step in 0..10_000 {
                 if dice.chance(0.1) {
                     pressed = dice.below(1 << 9) as u16 & !(1 << 1);
@@ -317,18 +318,19 @@ mod tests {
                 fast.hold(pressed, FRAMES_A_STEP);
                 let state = plain.now().unwrap();
                 assert!(state == fast.now().unwrap(), "{} plays apart at step {step}", rom.display());
-                if step % 5000 == 4999 {
+                if step == 5000 {
                     let lacked = fast.interpreted().unwrap();
-                    interpreted.push(lacked.times.values().map(|&times| u64::from(times)).sum::<u64>());
+                    at_first = count(&lacked);
                     fast = Console::open(&core, &rom, Some(&grown(&mut growth, lacked))).unwrap();
                     fast.load(&state).unwrap();
                 }
             }
-            assert!(interpreted[1] < interpreted[0] / 10, "{}: {interpreted:?} instructions interpreted", rom.display());
+            let in_the_end = count(&fast.interpreted().unwrap());
+            assert!(in_the_end < at_first / 10, "{}: {at_first} instructions interpreted, then {in_the_end}", rom.display());
         }
     }
 
-    /// The next file a run gets that lacks this.
+    /// The next file a run gets that lacks this, if that is anything new.
     fn grown(growth: &mut Growth, lacked: Interpreted) -> PathBuf {
         let mut played = vec![lacked];
         loop {
