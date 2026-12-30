@@ -2,7 +2,7 @@
 
 Dated results, newest last. Each says what was measured and how to rerun it.
 
-**Lately:** what is worth holding is learnt from every try, not only from kept saves (the last entry). Before that: each hit on something that has to be worn down is a step of its own on the way to a goal; 329 lines of program more. On Dec 26 main's program grew by 2,609 lines, as goals came in ("Out for good").
+**Lately:** what is proven to be worth holding stays on the list, however much of it is lost at once (the last entry); what is worth holding is learnt from every try, not only from kept saves. Before that: each hit on something that has to be worn down is a step of its own on the way to a goal; 329 lines of program more. On Dec 26 main's program grew by 2,609 lines, as goals came in ("Out for good").
 
 ## 2026-11-24: emulator throughput (unit: Ryzen 9 9900X, 12 cores / 24 threads)
 
@@ -15591,3 +15591,24 @@ Since 12:55, by reading. The seven points before: mostly acted on; making room o
 6. **What is nearest to winning had to wait:** a reached goal that stays open, and the missiles (five barriers take some 55, nobody there holds more than 47). Both go first now.
 7. **"The rich may fetch too" touches a question that is Josh's:** held back.
 8. **Lines** (to each file's first tests): 7,700 at 12:18, 7,582 now.
+
+## What is proven stays on the list: energy fell off it in long games (Dec 29)
+
+**The fault,** on main from 17:27 on, with "Learn from every try": in Metroid games of 300M frames energy left the list of what is worth holding, though the questions had proven it as surely as they can. Gone in 3 of 6 games (dice 4150-4155: from 113M, 212M and 300M on), and for 84M frames in one of the six games learn-first was judged by (4143), back before its end. Its mark looked only at the end, so nobody saw it.
+**Why.** A proven supply stayed only while all but some 1 in 100 of its changes were small. Kept saves had seldom lost much, for who had lost much wasn't kept. Of all tries, one or two in a hundred of a strong save lose 100 energy or more.
+**Now** what is proven stays as long as it falls at least twice as often as it rises, whatever its falls look like; and it goes on being asked about, so that it can lose its place by the answers. Before, what fell in large steps was never asked again: energy in 4150 was last asked at 100,025 saves of 343,795.
+**What the condition did.** It came on Dec 27 against four junk bytes, together with the other one (falls oftener than it rises). In the counts of eleven stored games energy is the only proven byte it threw out.
+
+**The exam** (marks written before): energy and missiles, once proven, never leave the list at any look.
+
+| Metroid from switching on, 300M frames, six dice each | energy left the list |
+|---|---|
+| 4174-4179, this (nobody had played them) | 0 of 6 |
+| 4150-4155, this | 0 of 6 |
+| 4150-4155, main 195d83d2 | 3 of 6 |
+
+**A mark MISSED:** other bytes proven at the end of 4174-4179 were to be no more than on main before learn-first (3e97e229) on the same dice: 22 in six games together against 13. The mend isn't what lets them in: in the counts of all twelve games the old condition would again have thrown out only energy (4151 and 4174), and on 4150-4155 there are 15 with it, 16 without. On 4138-4143 main before learn-first had 20, so the number jumps with the dice; whether learn-first proves more junk isn't settled. Rooms there: 91 99 99 93 105 88, on main before learn-first (3e97e229) 98 96 95 99 92 95. In 4150-4155: 99 97 99 85 101 93, on 195d83d2 98 95 99 85 101 93.
+The little game, 4192-4203: 12 of 12 with it and on main, each won at the same frame, so there it changes nothing.
+Counted: jobs 6553, 6554, 6540, 6470 (Metroid), 6555, 6543 (little game), by the programs' own minute lines, some 28 to 31 a game, and by "is no longer worth holding" in their logs.
+
+**Known to be weak.** What isn't proven yet is still asked about only while its changes are nearly all small: in a game whose hits cost more than 16 each a supply would never be asked about. Clocks fall oftener than they rise in some games; only the questions keep them out.
