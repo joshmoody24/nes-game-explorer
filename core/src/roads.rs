@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize, Serializer};
 
 use crate::counts::{least, level, Entry};
 use crate::dreams::Win;
+use crate::packed::in_order;
 use crate::shared::Shared;
 
 /// How much a save holds of each of some things, by byte and bits; 0 is said too, and what isn't said nobody knows. Of two holdings neither may be the greater
@@ -132,7 +133,9 @@ fn tells(asked: &BTreeSet<Win>, its: &Holding, hers: &Holding, thing: Win, upto:
 }
 
 /// Tries by the number of their holding, or how often they came
-type Counts = FxHashMap<usize, u64>;
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(transparent)]
+struct Counts(#[serde(serialize_with = "in_order")] FxHashMap<usize, u64>);
 
 pub type LastSteps = BTreeSet<LastStep>;
 
@@ -261,7 +264,7 @@ impl Roads {
         self.tried(room, held);
         came().for_each(|to| self.came(room, held, to));
         let number = self.number(held);
-        let count = |counts: &mut Counts| *counts.entry(number).or_default() += 1;
+        let count = |counts: &mut Counts| *counts.0.entry(number).or_default() += 1;
         if let Some(before) = before {
             let [tries, went_back] = self.exits(room).returned.entry(before).or_default();
             count(tries);
@@ -271,13 +274,13 @@ impl Roads {
 
     pub fn tried(&mut self, from: u32, held: &Holding) {
         let number = self.number(held);
-        *self.exits(from).tries.entry(number).or_default() += 1;
+        *self.exits(from).tries.0.entry(number).or_default() += 1;
     }
 
     /// What a try that was told came to: each once, but of an amount each unit.
     pub fn came(&mut self, from: u32, held: &Holding, to: To) {
         let number = self.number(held);
-        *self.exits(from).came.entry(to).or_default().entry(number).or_default() += 1;
+        *self.exits(from).came.entry(to).or_default().0.entry(number).or_default() += 1;
     }
 
     fn exits(&mut self, room: u32) -> &mut Exits {
@@ -311,7 +314,7 @@ impl Roads {
     fn noted(&self, things: BTreeSet<Win>, held: impl Fn(&Holding) -> Holding) -> Roads {
         let mut roads = Roads { things, ..Roads::default() };
         let numbers: Vec<usize> = self.holdings.iter().map(|its| roads.number(&held(its))).collect();
-        let together = |counts: &Counts| counts.iter().fold(Counts::default(), |mut sums, (&its, times)| { *sums.entry(numbers[its]).or_default() += times; sums });
+        let together = |counts: &Counts| counts.0.iter().fold(Counts::default(), |mut sums, (&its, times)| { *sums.0.entry(numbers[its]).or_default() += times; sums });
         roads.rooms = self.rooms.iter().map(|(&from, exits)| {
             let Exits { tries, came, returned } = &**exits;
             let returned = returned.iter().map(|(&room, counts)| (room, counts.each_ref().map(together))).collect();
@@ -327,7 +330,7 @@ impl Roads {
     }
 
     pub fn times_won(&self, thing: To) -> u64 {
-        self.rooms.values().filter_map(|exits| exits.came.get(&thing)).flat_map(|counts| counts.values()).sum()
+        self.rooms.values().filter_map(|exits| exits.came.get(&thing)).flat_map(|counts| counts.0.values()).sum()
     }
 
     /// The rooms where tries that won this began.
@@ -356,19 +359,19 @@ type Told = [u64; 3];
 
 impl Laid {
     fn of(rows: &Rows, exits: &Exits, passages: &[(Option<To>, Option<u64>)]) -> Self {
-        let holdings: Vec<usize> = exits.tries.keys().copied().collect();
+        let holdings: Vec<usize> = exits.tries.0.keys().copied().collect();
         let told = |to: Option<To>, its: usize| {
-            let of = |counts: Option<&Counts>| counts.and_then(|counts| counts.get(&its)).copied().unwrap_or(0);
+            let of = |counts: Option<&Counts>| counts.and_then(|counts| counts.0.get(&its)).copied().unwrap_or(0);
             let returned = if let Some(To::Room(room)) = to { exits.returned.get(&room) } else { None };
             let [from_there, went_back] = [0, 1].map(|k| of(returned.map(|counts| &counts[k])));
-            let silent = exits.tries[&its] - of(told_by(to, &exits.tries, &exits.came));
+            let silent = exits.tries.0[&its] - of(told_by(to, &exits.tries, &exits.came));
             [of(to.and_then(|to| exits.came.get(&to))) - went_back, from_there + silent, went_back]
         };
         let which = |is_in: &dyn Fn(usize) -> bool| bits(holdings.iter().map(|&its| is_in(its)));
         let laid = Laid {
             above: holdings.iter().map(|&one| which(&|its| rows.is_within(one, its))).collect(),
             below: holdings.iter().map(|&one| which(&|its| rows.is_within(its, one))).collect(),
-            tries: holdings.iter().map(|its| exits.tries[its]).collect(),
+            tries: holdings.iter().map(|its| exits.tries.0[its]).collect(),
             came: holdings.iter().map(|its| passages.iter().map(|(to, _)| told(*to, *its)).enumerate().filter(|(_, told)| *told != [0; 3]).collect()).collect(),
             in_dreams: passages.iter().map(|(_, in_dreams)| *in_dreams).collect(),
             at_first: Vec::new(),
