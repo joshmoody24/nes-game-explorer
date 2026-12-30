@@ -26,9 +26,8 @@ type Found = (Id, Lost, Vec<Toward>, Option<u64>);
 
 fn find_who_goes(world: World) -> JoinHandle<Found> {
     std::thread::spawn(move || {
-        let mut going = going(&world);
+        let going = going(&world);
         let lost = going.iter().map(|toward| (toward.end, toward.lost)).collect();
-        going.retain(|toward| !toward.is_empty());
         (world.archive.newest(), lost, going, Some(world.tries))
     })
 }
@@ -115,14 +114,15 @@ impl Choice {
         self.lost.retain(|end, _| !world.rooms.contains_key(end));
         self.let_join(world);
         self.turns[0] += u64::from(!self.lost.is_empty());
-        let is_for_a_goal = !self.toward.is_empty() && dice.chance(TOWARD_GOALS);
-        while is_for_a_goal && !self.toward.is_empty() {
-            let turn = dice.below(self.toward.len() as u64) as usize;
-            if let Some((id, aim)) = self.toward[turn].pick(&world.archive, dice) {
+        let mut toward: Vec<&mut Toward> = self.toward.iter_mut().filter(|toward| !toward.is_empty()).collect();
+        let is_for_a_goal = !toward.is_empty() && dice.chance(TOWARD_GOALS);
+        while is_for_a_goal && !toward.is_empty() {
+            let turn = dice.below(toward.len() as u64) as usize;
+            if let Some((id, aim)) = toward[turn].pick(&world.archive, dice) {
                 self.turns[1] += 1;
                 return (id, Some(aim));
             }
-            self.toward.remove(turn);
+            toward.remove(turn);
         }
         loop {
             if self.weighed_at.is_none_or(|at| (world.made - at + self.gone) * NEWS > self.crowd.those.len() as u64) {
@@ -144,9 +144,7 @@ impl Choice {
 
     fn let_join(&mut self, world: &World) {
         let newcomers = std::mem::take(&mut self.newcomers);
-        if !newcomers.is_empty() {
-            self.toward.iter_mut().for_each(|toward| toward.send(world, newcomers.iter().filter_map(|id| Some((*id, world.archive.find(*id)?)))));
-        }
+        self.toward.iter_mut().for_each(|toward| toward.join(world, newcomers.iter().filter_map(|id| Some((*id, world.archive.find(*id)?))), self.threads == 1));
     }
 
     fn weigh(&mut self, world: &World) {
@@ -379,6 +377,23 @@ mod tests {
     }
 
     #[test]
+    fn who_is_the_first_of_all_to_know_a_way_goes_before_who_goes_is_found_anew() {
+        for threads in [1, 2] {
+            let (mut world, mut choice, mut dice) = (world(true), Choice::new(threads), Dice::new(&[1]));
+            let she = world.archive.find(Id(1)).unwrap().clone();
+            world.archive.lose(&[Id(1), Id(2)]);
+            world.archive.offer(Id(3), Save { visit: Visit { held: [0, 1, 1].into(), length: 1 }, ..she.clone() });
+            choice.new_round(&world);
+            while choice.finding.is_some() { choice.hear_who_goes(&world); }
+            assert!((0..99).all(|_| choice.pick(&world, &mut dice).1.is_none()));
+            world.archive.offer(Id(4), she);
+            choice.found(Id(4));
+            let goes = |_| { std::thread::sleep(Duration::from_millis(1)); choice.pick(&world, &mut dice).1.is_some() };
+            assert!((0..999).any(goes) && nearest(&choice) == [4], "with {threads} threads");
+        }
+    }
+
+    #[test]
     fn who_was_found_while_who_goes_was_asked_goes_on_in_the_new_answer() {
         let (mut world, mut choice) = (world(true), Choice::new(2));
         let answered = |world: &World, choice: &mut Choice| while choice.finding.is_some() { choice.hear_who_goes(world); };
@@ -449,7 +464,7 @@ mod tests {
         world.archive.offer(Id(5), other);
         world.made = 9;
         assert!((0..99).map(|_| choice.pick(&world, &mut dice)).all(|(id, aim)| id == Id(5) && aim.is_none()));
-        assert!(choice.toward.is_empty());
+        assert!(choice.toward.iter().all(Toward::is_empty));
     }
 
     /// 200 saves of like weight, each at a place of its own.
