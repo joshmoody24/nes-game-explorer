@@ -230,7 +230,7 @@ def label(job_id, job):
 @contextmanager
 def nobody_else_brings_out():
     """Else a job played anew could lose its new folder to whoever still brings out its old one."""
-    with open(HOME / "scratch/bring-out.lock", "w") as lock:
+    with open(QUEUE / "bring-out.lock", "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         yield
 
@@ -349,8 +349,13 @@ def copied_over(machine, key, *words):
     return COPIES[key].returncode == 0
 
 
+def coming_back(machine, job_folder=""):
+    """For rsync: this folder in scratch, or all, from a rented machine to here. A playing job's out is a link to that machine's memory: what is there comes."""
+    return "--copy-dirlinks", "--exclude=/*/files", f"{machine['reach'][-1]}:{HOME.name}/scratch/{job_folder}", f"{HOME}/scratch/"
+
+
 def brought_back(job, machine):
-    return copied_over(machine, (job["id"], job["started"]), "--copy-dirlinks", "--exclude=/files", f"{machine['reach'][-1]}:{HOME.name}/scratch/{folder(job['id']).name}/", f"{folder(job['id'])}/")
+    return copied_over(machine, (job["id"], job["started"]), *coming_back(machine, folder(job["id"]).name))
 
 
 def sendable(path):

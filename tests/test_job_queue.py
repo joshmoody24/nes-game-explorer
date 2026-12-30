@@ -1,4 +1,5 @@
 """tools/job (job_queue.py): who goes next, on made-up machines; and real jobs through a queue of its own in a temporary folder."""
+import contextlib
 import importlib
 import json
 import os
@@ -8,8 +9,10 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import uuid
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -721,6 +724,50 @@ def test_a_rented_machines_files_come_here_even_when_their_copy_there_failed(clo
     there, here = (home / f"scratch/job-{job_id}/out" for home in (cloud.other / cloud.home.name, cloud.home))
     assert there.is_symlink() and not here.is_symlink() and (here / "result").read_text() == "whole\n"
     shutil.rmtree(there.readlink())
+
+
+@pytest.fixture
+def rented_code(cloud, monkeypatch):
+    monkeypatch.delitem(sys.modules, "rented", raising=False)
+    (cloud.other / "explorer").symlink_to(cloud.home.name)  # the name rented.py has in its paths
+    return importlib.import_module("rented")
+
+
+@systemd
+def test_closing_a_rented_machine_brings_what_its_jobs_left_in_memory(cloud, rented_code):
+    there = cloud.other / cloud.home.name / "scratch/job-r1"
+    there.mkdir(parents=True)
+    memory = Path(tempfile.mkdtemp(prefix=f"{cloud.home.name}-job-r1-", dir="/dev/shm"))
+    (memory / "result").write_text("so far")
+    (there / "out").symlink_to(memory)
+    rented_code.close("cloud1")
+    here = cloud.home / "scratch/job-r1/out"
+    assert (here / "result").read_text() == "so far" and not here.is_symlink()  # a link leads to the other machine's memory
+    shutil.rmtree(memory)
+
+
+@systemd
+def test_cloud_run_has_a_playing_jobs_files_here_too(cloud, rented_code, tmp_path, monkeypatch):
+    monkeypatch.setattr(rented_code, "FETCH_SECONDS", 1)
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts/play.sh").write_text('echo so far > "$JOB_OUT/result"; sleep 12\n')
+    (tmp_path / "writes").mkdir(exist_ok=True)
+    (tmp_path / f"writes/limit-{date.today()}").write_text("100")  # cloud run asks for 20 GB
+
+    def run():
+        with contextlib.suppress(SystemExit):
+            rented_code.run("cloud1", 1, 1, "100M", cloud.commit, tmp_path / "scripts", "play.sh")
+
+    playing = threading.Thread(target=run)
+    playing.start()
+    here = cloud.home / "scratch"
+    give_up = time.monotonic() + 9
+    while not list(here.glob("job-r*/out/result")) and time.monotonic() < give_up:
+        time.sleep(0.2)
+    seen, alive_then = [f"{path.name} -> {path.readlink()}" if path.is_symlink() else path.name for path in here.glob("job-r*/*")], playing.is_alive()
+    arrived = [out for out in here.glob("job-r*/out") if (out / "result").exists() and not out.is_symlink()]
+    playing.join()
+    assert arrived and alive_then, seen
 
 
 @systemd
