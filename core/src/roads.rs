@@ -168,14 +168,30 @@ struct Exits {
 }
 
 /// What came of tries, by the room where they began and what they held there.
+/// Whoever finds who goes reads a copy while the others play on: it shares each room until a try begins there, and all holdings.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(from = "Written")]
 pub struct Roads {
     /// What a try is noted by: how much was held of each of these
     pub things: BTreeSet<Win>,
-    rooms: BTreeMap<u32, Exits>,
-    holdings: Vec<Holding>,
+    rooms: BTreeMap<u32, Arc<Exits>>,
+    holdings: Vec<Arc<Holding>>,
     #[serde(serialize_with = "in_order")]
-    numbers: FxHashMap<Holding, usize>,
+    numbers: FxHashMap<Arc<Holding>, usize>,
+}
+
+/// As much of a file as Roads follow from: it has every holding twice
+#[derive(Deserialize)]
+struct Written {
+    things: BTreeSet<Win>,
+    rooms: BTreeMap<u32, Arc<Exits>>,
+    holdings: Vec<Arc<Holding>>,
+}
+
+impl From<Written> for Roads {
+    fn from(Written { things, rooms, holdings }: Written) -> Self {
+        Roads { numbers: holdings.iter().cloned().zip(0..).collect(), things, rooms, holdings }
+    }
 }
 
 impl Roads {
@@ -189,7 +205,7 @@ impl Roads {
         let number = self.number(held);
         let count = |counts: &mut Counts| *counts.entry(number).or_default() += 1;
         if let Some(before) = before {
-            let [tries, went_back] = self.rooms.entry(room).or_default().returned.entry(before).or_default();
+            let [tries, went_back] = self.exits(room).returned.entry(before).or_default();
             count(tries);
             back.into_iter().for_each(|_| count(went_back));
         }
@@ -197,18 +213,24 @@ impl Roads {
 
     pub fn tried(&mut self, from: u32, held: &Holding) {
         let number = self.number(held);
-        *self.rooms.entry(from).or_default().tries.entry(number).or_default() += 1;
+        *self.exits(from).tries.entry(number).or_default() += 1;
     }
 
     /// What a try that was told came to: each once, but of an amount each unit.
     pub fn came(&mut self, from: u32, held: &Holding, to: To) {
         let number = self.number(held);
-        *self.rooms.entry(from).or_default().came.entry(to).or_default().entry(number).or_default() += 1;
+        *self.exits(from).came.entry(to).or_default().entry(number).or_default() += 1;
+    }
+
+    fn exits(&mut self, room: u32) -> &mut Exits {
+        Arc::make_mut(self.rooms.entry(room).or_default())
     }
 
     fn number(&mut self, held: &Holding) -> usize {
-        *self.numbers.entry(held.clone()).or_insert_with(|| {
+        self.numbers.get(held).copied().unwrap_or_else(|| {
+            let held = Arc::new(held.clone());
             self.holdings.push(held.clone());
+            self.numbers.insert(held, self.holdings.len() - 1);
             self.holdings.len() - 1
         })
     }
@@ -233,16 +255,17 @@ impl Roads {
         let mut roads = Roads { things, ..Roads::default() };
         let numbers: Vec<usize> = self.holdings.iter().map(|its| roads.number(&held(its))).collect();
         let together = |counts: &Counts| counts.iter().fold(Counts::default(), |mut sums, (&its, times)| { *sums.entry(numbers[its]).or_default() += times; sums });
-        roads.rooms = self.rooms.iter().map(|(&from, Exits { tries, came, returned })| {
+        roads.rooms = self.rooms.iter().map(|(&from, exits)| {
+            let Exits { tries, came, returned } = &**exits;
             let returned = returned.iter().map(|(&room, counts)| (room, counts.each_ref().map(together))).collect();
-            (from, Exits { tries: together(tries), came: came.iter().map(|(&to, counts)| (to, together(counts))).collect(), returned })
+            (from, Arc::new(Exits { tries: together(tries), came: came.iter().map(|(&to, counts)| (to, together(counts))).collect(), returned }))
         }).collect();
         roads
     }
 
     #[cfg(test)]
     pub fn tries_to(&self, last: &LastSteps, held: &Holding) -> FxHashMap<u32, u64> {
-        let things: BTreeSet<_> = self.holdings.iter().chain([held]).flat_map(|held| held.0.keys().copied()).collect();
+        let things: BTreeSet<_> = self.holdings.iter().map(|held| &**held).chain([held]).flat_map(|held| held.0.keys().copied()).collect();
         Ways::new(&self.as_if_asked_for(things.clone()), things, &Passages::new()).find(last, held).iter().map(|(&room, step)| (room, step.price(1))).collect()
     }
 
@@ -363,8 +386,8 @@ struct Rows {
 }
 
 impl Rows {
-    fn of(holdings: &[Holding], things: &BTreeSet<Win>) -> Self {
-        let amounts: BTreeSet<_> = holdings.iter().flat_map(Holding::has).collect();
+    fn of(holdings: &[Arc<Holding>], things: &BTreeSet<Win>) -> Self {
+        let amounts: BTreeSet<_> = holdings.iter().flat_map(|held| held.has()).collect();
         let bits: Bits = amounts.into_iter().zip(0..).collect();
         Rows {
             rows: holdings.iter().map(|held| up_to(&bits, held)).collect(),
@@ -463,7 +486,7 @@ impl Ways {
             return far.clone();
         }
         for step in last {
-            self.last.entry(step.asked()).or_insert_with(|| Laid::of(&self.rows, self.roads.rooms.get(&step.room).unwrap_or(&Exits::default()), &[(step.to, step.in_dreams)]));
+            self.last.entry(step.asked()).or_insert_with(|| Laid::of(&self.rows, self.roads.rooms.get(&step.room).unwrap_or(&Arc::default()), &[(step.to, step.in_dreams)]));
         }
         let mut steps = self.steps.remove(&key.1).unwrap_or_else(|| self.steps(&key.1));
         self.ask_last(last, &key.1, &mut steps);
@@ -671,14 +694,14 @@ mod tests {
     #[test]
     fn rows_tell_who_holds_no_more_as_the_holdings_do() {
         let mut dice = Dice::new(&[7]);
-        let holdings: Vec<Holding> = (0..60).map(|k| Holding::new((0..40).map(|byte| ((byte, 255), k / 10 + u8::from(dice.chance(0.02)))))).collect();
+        let holdings: Vec<Arc<Holding>> = (0..60).map(|k| Arc::new(Holding::new((0..40).map(|byte| ((byte, 255), k / 10 + u8::from(dice.chance(0.02))))))).collect();
         let rows = Rows::of(&holdings, &BTreeSet::new());
         assert!(rows.rows[0].len() > 1);
         for (one, held) in holdings.iter().enumerate() {
             holdings.iter().enumerate().for_each(|(other, its)| assert_eq!(rows.is_within(one, other), held.is_within(its), "{held:?} {its:?}"));
         }
         let others = (0..60).map(|k| Holding::new((0..40).map(|byte| ((byte + usize::from(k / 30), 255), 2 * (k / 10) + u8::from(dice.chance(0.02))))));
-        for held in others.chain(holdings.iter().cloned()) {
+        for held in others.chain(holdings.iter().map(|held| (**held).clone())) {
             let her = rows.compare(&held);
             assert_eq!(her.is_less, holdings.iter().map(|its| its.is_within(&held)).collect::<Vec<_>>(), "{held:?}");
             assert_eq!(her.is_more, holdings.iter().map(|its| held.is_within(its)).collect::<Vec<_>>(), "{held:?}");
