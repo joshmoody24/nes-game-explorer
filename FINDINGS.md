@@ -15828,3 +15828,21 @@ Whole report: ~/metroid-work/audits/dec30-0050.md. By reading; nothing played.
 ## Thinking anew four times as often doesn't help at the last hall (Dec 30, 01:05; tag: marks first; branch short-rounds 09c3421c, not landed; ~/metroid-work/stay-with-winner)
 What counts, dreams and prices are renewed once in 250 frames a place ever stood in: every ~19M frames at start A (63,000 places), every ~60M in a late game (201,000). With 60 for 250, start A, eight dice, 100M frames each: a living saver with 50+ energy broke barrier 2 / 3 / 4 in 3 / 1 / 0 games against 6 / 3 / 1; 39% of the turns went toward goals against 46%; 1.6% more processor time a frame (one pair). Missed its mark; the cause wasn't found, and 6 against 3 can be luck. Not played from a late game, where a round is longest.
 **Stay with a winner** (as many turns for whoever won something rare as the win had cost) is out on paper: in a stored game junk wins held the seat all the time, one of them for longer than the whole game.
+
+## With full tanks the program as it is kills Mother Brain in 4 of 4 games: what's missing is supplies (Dec 30, 01:33; tag: marks first; side test, savers changed by hand in a copy, all copies deleted; ~/metroid-work/full-tanks)
+Start A: 619 strong savers before the last five barriers. Main 2aea523d, unchanged; four dice an arm; counted by the game's own bytes: breaks by any living saver.
+| start | barrier 4 by 40M frames | by 100M | barrier 5 by 100M |
+|---|---|---|---|
+| as they are: 100 energy, 41-47 missiles | 0 | 0 | 0 |
+| 70 missiles | 0 | 3 | 0 |
+| 160 missiles | 0 | 3 | 1 |
+| 160 missiles and 399 energy | 4 | 4 | 4 |
+| real savers with 55+ missiles, nothing changed | 0 | 1 | 0 |
+| 5 of the 619 filled, the rest as they are | 2 | - | - |
+| all with 399 energy, missiles as they are | 2 | - | - |
+| all with 200 energy and 100 missiles | 1 | - | - |
+- **The four full games played on: the last boss dies in all four,** after 42 to 187M frames more, by savers at 9-37 energy and 30-41 missiles. Nobody escaped the bomb.
+- **Energy runs out first.** With 160 missiles and 100 energy they stood at the last barrier they broke with some 120 missiles and 10 energy.
+- **Five full ones among 619 got 65 to 100% of the hall's turns:** main does play whoever is full. Whether five are enough: can't say (2 of 4).
+- **Why she comes hungry:** refills lie close by (30 energy once in ~2,000 tries in two rooms, for who has 100+), but only the nearly dead are sent for them, and wins don't build on each other: of 108 refilled savers 29 never got a turn, the middle one 30 tries.
+- **Spreading the refill turns doesn't help:** half to two thirds of the goal turns for more of a supply, the fullest first (branch fullest-first, FARM): spread over 24,000-49,000 savers; strong savers through barrier 2 in 0 of 4 games against main's 3 of 4.
