@@ -14,7 +14,7 @@ pub const SCREEN: Point = [256, 240]; // px of one name table, and of a room
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Place {
     Beaten,
-    /// Nobody can say, since the game waited. Never kept, but what she holds there tells what lasts: a game over undoes what no item is
+    /// Nobody's place any more: a diary tells the ones after it by their number
     Lost,
     Scroll {
         room: Point,

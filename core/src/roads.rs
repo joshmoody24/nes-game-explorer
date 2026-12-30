@@ -697,6 +697,18 @@ mod tests {
     }
 
     #[test]
+    fn who_is_fuller_than_she_makes_it_no_dearer_to_fill_up() {
+        let mut roads = Roads::default();
+        (0..50).for_each(|_| goes(&mut roads, 0, &with(1), [To::Won(7, 255)]));
+        (0..90).for_each(|k| goes(&mut roads, 0, &with(4), (k < 10).then_some(To::Won(7, 255))));
+        (0..10_000).for_each(|_| goes(&mut roads, 0, &with(8), []));
+        let last = steps(&[(0, Some(To::Won(7, 255)))]);
+        let mut ways = Ways::new(&roads, BTreeSet::from([MISSILES]), &Passages::new());
+        assert_eq!([1, 4, 8].map(|missiles| ways.find(&last, &with(missiles))[&0].price(1)), [1, 3, 169], "the same ways, asked by one after another");
+        assert_eq!(ways.find(&last, &Holding::default())[&0].price(1), 1, "nobody tried with so few: it is worth a try");
+    }
+
+    #[test]
     fn the_last_step_begins_at_what_it_cost_in_dreams_and_her_own_vain_tries_make_it_dearer() {
         let mut all = roads(&[(0, 1, &[], 5000)]);
         let price = |roads: &Roads, missiles, dreamt| roads.tries_to(&LastSteps::from([LastStep { in_dreams: dreamt, ..LastStep::to(0, None) }]), &with(missiles))[&0];

@@ -8,7 +8,7 @@ use anyhow::Result;
 use rustc_hash::{FxHashMap, FxHashSet};
 use serde::{Deserialize, Serialize};
 
-use crate::console::{A, B, DOWN, LEFT, RIGHT, SELECT, TURBO, UP};
+use crate::console::{Console, A, B, DOWN, LEFT, RIGHT, SELECT, TURBO, UP};
 use crate::dice::Dice;
 use crate::lines::Id;
 use crate::listening::frozen;
@@ -117,13 +117,13 @@ pub fn ask(pool: &Pool, rules: &Arc<Rules>, world: &World, bytes: &[u32], dice: 
     let ways = replayed.iter().map(|&(id, parent)| Ok((state(parent)?, world.lines.leg(id)?.presses.clone()))).collect::<Result<Vec<_>>>()?;
     let replays = pool.map(ways, move |player, (parent, pressed)| {
         let state = player.packer.unpack(parent)?;
-        falls(player, &presses, &listed, state, pressed)
+        falls(&mut player.console, &presses.presses, &listed, state, pressed)
     })?;
     let replays: FxHashMap<(Id, Id), Vec<Option<Moment>>> = replayed.into_iter().zip(replays).collect();
     let (listed, presses) = (bytes.clone(), rules.clone());
     let tries = pool.map(starts, move |player, (state, seed)| {
         let state = player.packer.unpack(state)?;
-        falls(player, &presses, &listed, state, &presses.even_odds(&mut Dice::new(&[*seed]), TRY_STEPS))
+        falls(&mut player.console, &presses.presses, &listed, state, &presses.even_odds(&mut Dice::new(&[*seed]), TRY_STEPS))
     })?;
 
     let questions: Vec<(usize, u8, u8, Moment, i64)> = (0..bytes.len()).flat_map(|k| {
@@ -138,15 +138,15 @@ pub fn ask(pool: &Pool, rules: &Arc<Rules>, world: &World, bytes: &[u32], dice: 
     Ok(bytes.iter().enumerate().map(|(k, &byte)| (byte, of.iter().zip(&answers).filter(|(of, _)| **of == k).map(|(_, odds)| *odds).collect())).collect())
 }
 
-/// The first moment each of bytes fell as presses were pressed.
-fn falls(player: &mut Player, rules: &Rules, bytes: &[u32], mut state: Vec<u8>, presses: &[u8]) -> Result<Vec<Option<Moment>>> {
-    let console = &mut player.console;
+/// The first moment each of bytes fell as presses were pressed. None while the stack holds it: with another value there the game runs wild, which looks like worse play.
+fn falls(console: &mut Console, buttons: &[u16], bytes: &[u32], mut state: Vec<u8>, presses: &[u8]) -> Result<Vec<Option<Moment>>> {
     console.load(&state)?;
     let mut found: Vec<Option<Moment>> = vec![None; bytes.len()];
     for (step, &press) in presses.iter().enumerate() {
-        console.hold(rules.presses[usize::from(press)], FRAMES_PER_STEP);
+        console.hold(buttons[usize::from(press)], FRAMES_PER_STEP);
         let after = console.now()?;
-        for (found, &byte) in found.iter_mut().zip(bytes) {
+        let stack = console.stack(&state);
+        for (found, &byte) in found.iter_mut().zip(bytes).filter(|(_, byte)| !stack.contains(&(**byte as usize))) {
             let held = console.byte(&state, byte as usize);
             if found.is_none() && console.byte(&after, byte as usize) < held {
                 *found = Some(Moment { state: state.clone(), presses: presses[step..].to_vec(), held });
@@ -198,4 +198,23 @@ fn reach(player: &mut Player, rules: &Rules, mut state: Vec<u8>, presses: &[u8])
         places.insert(rules.whereabouts.place(camera.position, camera.scroll, &memory, &[]));
     }
     Ok((!frozen(console, &rules.patience, &state)?, places.len()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::console::tests::tiny;
+
+    #[test]
+    fn no_byte_is_asked_about_while_the_stack_holds_it() {
+        let mut console = tiny().1;
+        console.hold(0, 300);
+        let state = console.now().unwrap();
+        let mut dice = Dice::new(&[1]);
+        let presses: Vec<u8> = (0..300).map(|_| dice.below(BUTTONS.len() as u64) as u8).collect();
+        let bytes: Vec<u32> = (0..0x800).collect();
+        let moments = falls(&mut console, &BUTTONS, &bytes, state, &presses).unwrap();
+        let fell: Vec<(usize, Moment)> = moments.into_iter().enumerate().filter_map(|(byte, moment)| Some((byte, moment?))).collect();
+        assert!(!fell.is_empty() && fell.iter().all(|(byte, moment)| !console.stack(&moment.state).contains(byte)));
+    }
 }

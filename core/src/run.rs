@@ -29,7 +29,7 @@ use crate::play::{explore, Find, Learned, Rules, Segment, Start, FRAMES_PER_STEP
 use crate::pool::{Game, Player, Pool};
 use crate::starts;
 use crate::supplies;
-use crate::world::{Beginning, Learnt, Memories, Tried, World};
+use crate::world::{Beginning, Learnt, Tried, World};
 
 const CLOCK_FRAMES: u32 = 1_000; // left alone longer, some games kill her: her lives would be a clock's
 const FAR: usize = 1 << 24; // px between starts of which nobody knows how they lie to each other
@@ -222,7 +222,7 @@ impl Run {
         let choice = self.choice.lock().expect("a thread died");
         let goals = goals::told(&self.world, &choice.lost);
         format!(
-            "{:.0} s, {:.2}M frames ({}), {:.2}M dreamt, {tries} tries, {tries_for_goals} toward goals, {made} saves made, {} live awake, {} asleep, {} places, {} rooms, {held} items held, {held_awake} of them by who is awake, items {items:?}, supplies {supplies:?}, {} numbers to push {pushed:?} on {} of the places, won {:?}, goals {goals:?}, {} of {} turns toward them, by prices {} tries old, {} holdings tried, {:.1} s spent on who goes, file {:.1} MB",
+            "{:.0} s, {:.2}M frames ({}), {:.2}M dreamt, {tries} tries, {tries_for_goals} toward goals, {made} saves made, {} live awake, {} asleep, {} places, {} rooms, {held} items held, {held_awake} of them by who is awake, items {items:?}, supplies {supplies:?}, {} numbers to push {pushed:?} on {} of the places, won {:?}, goals {goals:?}, {} of {} turns toward them since it went on, by {}, {} holdings tried, {:.1} s spent on who goes, file {:.1} MB",
             self.began.clock.elapsed().as_secs_f64(),
             *frames as f64 / 1e6,
             Moment::now(*frames).speed_since(&self.began, self.threads),
@@ -236,7 +236,7 @@ impl Run {
             goals::winners(&self.world),
             choice.turns[1],
             choice.turns[0],
-            tries - choice.priced_at,
+            choice.priced_at.map_or("no prices yet".into(), |at| format!("prices {} tries old", tries - at)),
             self.world.roads.holdings(),
             choice.took.as_secs_f64(),
             self.size as f64 / 1e6
@@ -288,7 +288,7 @@ impl Round {
 
     /// Whether the archive wants a save is asked before the work of packing, and again when nobody else can add.
     fn take(&self, player: &mut Player, Chosen { id, save: from, aim }: Chosen, start: &Start, segment: Segment) -> Result<()> {
-        let Segment { finds, frames, came, began, most, landed, presses } = segment;
+        let Segment { finds, frames, came, began, most, landed, presses, memories } = segment;
         let mut wanted: Vec<(Place, Find<Vec<u8>>)> = {
             let archive = &self.run.read().expect("a thread died").world.archive;
             let finds = finds.into_iter().flat_map(|(place, finds)| finds.into_iter().map(move |find| (place, find)));
@@ -296,24 +296,20 @@ impl Round {
         };
         // As they were made: once a find replaced the start, the start has no more merit of those after it.
         wanted.sort_by_key(|(_, find)| find.length);
-        let mut memories = Memories { before: if wanted.is_empty() { Vec::new() } else { player.console.whole_memory(&start.state) }, now: Vec::new() };
         let packed = wanted.into_iter().map(|(place, find)| {
             let now = player.console.whole_memory(&find.state);
             Ok((Save::new(id, place, find.with(|state| player.packer.pack(&state))?), now))
         }).collect::<Result<Vec<_>>>()?;
         let mut run = self.run.write().expect("a thread died");
         // Before its saves: one that replaces the start takes over the start's tries, this one among them.
-        run.world.tried(Tried { start: id, before: from.before, held: from.visit.held.clone(), for_a_goal: aim.is_some(), frames, came: came.clone(), began, most, landed });
+        run.world.tried(Tried { start: id, before: from.before, held: from.visit.held.clone(), for_a_goal: aim.is_some(), frames, came: came.clone(), began, most, landed, memories });
         let mut saves = Vec::new();
         for (save, now) in packed {
             if run.world.archive.wants(&save.place, &save.visit) {
-                memories.now = now;
                 let (place, steps) = (save.place, (save.visit.length - start.length) as usize);
-                let made = run.world.found(&from, presses[..steps].to_vec(), save, &memories);
-                if let Some(id) = made {
-                    run.choice.get_mut().expect("a thread died").found(id);
-                }
-                saves.extend(made.map(|id| Made { id, place, steps }));
+                let id = run.world.found(&from, presses[..steps].to_vec(), save, &now);
+                run.choice.get_mut().expect("a thread died").found(id);
+                saves.push(Made { id, place, steps });
             }
         }
         let steps = saves.iter().map(|save| save.steps).max().unwrap_or(0);
@@ -409,8 +405,9 @@ fn learn(pool: &Pool, rules: &Arc<Rules>, run: &Arc<RwLock<Run>>, dice: &mut Dic
         let hoard = run.world.worth_holding(&evidence);
         (hoard, evidence, archive.hoard.clone())
     };
-    for entry in old.0.iter().filter(|entry| hoard.told_by(entry).is_none()) {
-        let holders = run.read().expect("a thread died").world.archive.with_sleepers().filter(|(_, save)| old.0.iter().zip(&save.visit.held).any(|(its, &held)| its == entry && held > 0)).count();
+    let left = old.0.iter().enumerate().filter(|(_, entry)| matches!(entry.kind, Kind::Item | Kind::Proven) && hoard.0.iter().all(|its| its.byte != entry.byte));
+    for (k, entry) in left {
+        let holders = run.read().expect("a thread died").world.archive.with_sleepers().filter(|(_, save)| save.visit.held[k] > 0).count();
         println!("{}&{} is no longer worth holding: {holders} saves held it", entry.byte, entry.mask);
     }
     let anew = (hoard != old).then(|| held_anew(pool, rules, run, &old, &hoard).map(|held| (hoard, held))).transpose()?;

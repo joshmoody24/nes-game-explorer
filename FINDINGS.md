@@ -2,7 +2,7 @@
 
 Dated results, newest last. Each says what was measured and how to rerun it.
 
-**Lately:** each hit on something that has to be worn down is a step of its own on the way to a goal; 329 lines of program more (the last entry). On Dec 26 main's program grew by 2,609 lines, as goals came in ("Out for good").
+**Lately:** what is worth holding is learnt from every try, not only from kept saves (the last entry). Before that: each hit on something that has to be worn down is a step of its own on the way to a goal; 329 lines of program more. On Dec 26 main's program grew by 2,609 lines, as goals came in ("Out for good").
 
 ## 2026-11-24: emulator throughput (unit: Ryzen 9 9900X, 12 cores / 24 threads)
 
@@ -15517,3 +15517,37 @@ Each was first shown by a test that failed on main.
 One each way: nothing shown for or against. Whether the mends came into play in these four wasn't counted. Played before the draw in two steps came in; with it only the tests ran.
 
 **Not covered.** An odd reading short of the end still counts as steps. Who comes to the end in several steps and wins only in a later try has one step counted. What is held of a byte that's a proven supply and a rising number is still the larger bits of both lines (`value`, `holding`).
+
+## Learn from every try, not only from kept saves (Dec 29)
+
+**The fault.** What is worth holding was learnt from kept saves alone, and a save was kept only if it held more of what was known to be worth holding. Whoever killed a monster in our little game had spent shots for it; another save there had more shots; so the killer was turned away and the kill was never learnt. In game 4136 of the keep rule 151 tries killed the monster in room 3,2 and no save of theirs was wanted. Main had it as well: in 5 of 6 games 28 to 135 killers were refused before the first was kept.
+**Now** each try is counted once, from its start to its last step, kept or not. Not "to its last save": who is turned away may have none after the kill.
+
+**A second fault, found on the way.** The question whether a byte is a supply plays on with little and with much of it. A byte of the processor's stack (509 in the little game) passed: with another value there the game runs wild, which looks like worse play. Then every dream held the most of it and came to rooms that aren't there. On main that was so in 3 of 60 looks at what is lent (four games, 16M frames each); with the new count in nearly all, until it was mended. No question is asked about a byte while the stack holds it (its own commit, 442f9271). Which bytes never change is now known from every try too, so the mend that asked saves of all places for it is gone.
+
+**The exam** (this, f91c6dbb, against main 3b64a428; from switching on, one thread a game; marks written before).
+
+| our little game, 12 seeds each | beaten | middle, M frames to beat | kills learnt soon* | games with a true entry missing at the end |
+|---|---|---|---|---|
+| 4138-4149, this | 12 | 25.4 | 12 | 2 |
+| 4138-4149, main | 12 | 30.0 | 7 | 1 |
+| 4162-4173, this | 12 | 27.4 | 12 | 1 |
+| 4162-4173, main | 12 | 30.4 | 3 | 1 |
+
+\* Of the kills told in room 3,2, one from before or the first one 1.5M frames or more after the very first is kept. That mark was changed once, by main, on Dec 29 at 14:30, before any exam game and after six used seeds had been read; before it said "the first kill is kept", which no learning can do.
+**The first twelve MISSED a mark:** "no true entry lost". Energy was missing at the end in 4140 and 4147, where main had it (on main in 4143). Both programs ask about energy each time their saves have doubled, at about 1M, 3M, 7M and 13 to 17M frames, and one asking settles it; by 24M or the game's end it was on the list in 10 of 12 games of each. So no cause was found in the count, but that look came after the reading. Hence the second twelve, a harder test on seeds nobody had seen.
+**Metroid from switching on, 300M frames, six dice nobody had played:** rooms
+
+| dice | 4138 | 4139 | 4140 | 4141 | 4142 | 4143 |
+|---|---|---|---|---|---|---|
+| this | 92 | 92 | 77 | 84 | 93 | 95 |
+| main | 87 | 85 | 94 | 92 | 99 | 90 |
+
+Main's rooms divided by this one's: 1.01 in the middle (mark: at most 1.15). So it finds rooms no faster; three games got further, three less far. Energy, missiles, tanks, gear and the missile rooms' byte are on both lists at the end in all twelve games, a statue in none. Game 4140 of this one is read at 299.58M frames, where its job was stopped for writing too much; 4141 came out the same on two machines.
+
+**Stored Metroid games played on, 60M frames, three dice each.** 3332: rooms 316 318 315, main 316 317 316. 3108: 102 102 103, main 102 101 102. Energy, missiles, tanks, gear and the missile rooms' byte are on both lists in all six pairs, Kraid in the three of 3332, where he is dead; Ridley in one game of three with the new count, in none of main's. Other bytes on the list 38 to 46, main 40 to 54.
+
+**Before landing** main came in twice more (the draw in two steps, winners in the minute line). The merged program played the used seeds 4162-4173 again: 12 of 12, 25.5M in the middle, main 29.3M, kills 12 against 3.
+Counted: jobs 6176-6181, 6231, 6232 (little game), 6227-6230, 6295 (Metroid), 6060-6063, 6021 (stored games), 6296-6298, 6437, 6438 (merged); by the programs' own minute lines.
+
+**Known to be weak.** The first killer is still turned away: the list is looked at once per 1M frames, and she is the one it is learnt from. The file's fields are the old ones but count something else, so its number is 34 and older files are refused. The end of a try that hears no button isn't counted, but one that ends dying is. `tools/breaks` found 15 of 26 breaks that no quick test sees: how a lost end is told and whether it hears a button (play.rs, on main untested too), the hand-over of a round, and the asking of supplies; all of them are played by the slow test of a whole game.

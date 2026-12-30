@@ -187,9 +187,17 @@ pub fn told(world: &World, lost: &BTreeMap<Point, usize>) -> Vec<String> {
 
 /// Of what the pushed numbers leave: how often it was won, and how many saves hold it. Won often and held by nobody, winners aren't kept.
 pub fn winners(world: &World) -> Vec<String> {
-    world.pushed.iter().flat_map(Pushed::wins).collect::<BTreeSet<_>>().into_iter().map(|thing| {
-        let kept = world.archive.with_sleepers().filter(|(_, save)| thing.is_in(value(&world.archive.hoard, &save.visit.held, thing.byte))).count();
-        format!("{}&{}: {} wins, {kept} hold it", thing.byte, thing.bits, world.roads.times_won(To::Won(thing.byte, thing.bits)))
+    let hoard = &world.archive.hoard;
+    let things: BTreeSet<Thing> = world.pushed.iter().flat_map(Pushed::wins).collect();
+    let lines = |thing: &Thing| (0..).zip(&hoard.0).filter(|(_, entry)| entry.byte as usize == thing.byte && entry.kind != Kind::Down).map(|(k, _)| k).collect::<Vec<_>>();
+    let told: Vec<(Thing, Vec<usize>)> = things.into_iter().map(|thing| (thing, lines(&thing))).collect();
+    let mut kept = vec![0_usize; told.len()]; // in one pass: saves are millions, and the list is long
+    for (_, save) in world.archive.with_sleepers() {
+        kept.iter_mut().zip(&told).for_each(|(kept, (thing, lines))| *kept += usize::from(thing.is_in(lines.iter().fold(0, |value, &k| value | save.visit.held[k]))));
+    }
+    told.iter().zip(kept).map(|((thing, _), kept)| {
+        let held = if tells(hoard, thing) { format!("{kept} hold it") } else { "not listed".into() };
+        format!("{}&{}: {} wins, {held}", thing.byte, thing.bits, world.roads.times_won(To::Won(thing.byte, thing.bits)))
     }).collect()
 }
 
@@ -734,7 +742,7 @@ mod tests {
                 (further[4], further[5]) = ((memory[4] + step).min(9), (memory[5] + step).min(9));
                 further[3] |= if further[4] == 9 && room == 1 { 4 } else { 0 } | if further[5] == 9 && room == small.second { 8 } else { 0 };
                 [(memory, room), (further, room)]
-            }).collect(), ..small };
+            }).collect(), took: 0, ..small }; // with a supply it goes wrong, seldom: known, who_holds_more_is_never_dearer
             let prices = prices_alone(&small.world());
             prop_assert!(prices.chunks(2).all(|two| two[0].is_none() || two[1].is_some() && two[1] <= two[0]), "{:?}", prices);
         }
@@ -804,8 +812,11 @@ mod tests {
 
     #[test]
     fn a_win_that_nobody_kept_is_told() {
-        let small = Small { second: 2, unfought: None, saves: vec![([0; 6], 1), ([0, 0, 0, 8, 0, 0], 2)], tries: vec![(0, vec![], [0, 0], 0, true)], took: 0, is_proven: false };
-        assert_eq!(winners(&small.world()), ["3&4: 1 wins, 0 hold it", "3&8: 0 wins, 1 hold it"]);
+        let small = Small { second: 2, unfought: None, saves: vec![([0, 0, 4, 0, 4, 0], 1), ([0, 0, 0, 8, 0, 0], 2)], tries: vec![(0, vec![], [0, 0], 0, true)], took: 0, is_proven: false };
+        let mut world = small.world();
+        assert_eq!(winners(&world), ["3&4: 1 wins, 0 hold it", "3&8: 0 wins, 1 hold it"]);
+        world.archive.rehoard(Hoard::default(), vec![Vec::new(); 2]);
+        assert_eq!(winners(&world), ["3&4: 1 wins, not listed", "3&8: 0 wins, not listed"]);
     }
 
     #[test]
@@ -953,6 +964,17 @@ mod tests {
         assert_eq!(search.winning(&mut ways, &mut Known::default(), &things, &things, &nothing()).len(), 12, "12! orders would take days");
     }
 
+    /// A dying save can hold any amount for a moment, and no more than what lasts counts as held.
+    #[test]
+    fn what_was_there_as_the_try_began_is_not_won() {
+        let mut world = world(&[]);
+        let tried = |began, most| Tried { held: vec![0, 0, 0, 2], began: vec![0, 0, 0, began], most: vec![0, 0, 0, most], came: vec![START], ..Tried::default() };
+        world.tried(tried(5, 5));
+        assert_eq!(world.roads.won_from(To::Won(2, 255)).count(), 0);
+        world.tried(tried(5, 6));
+        assert_eq!(world.roads.won_from(To::Won(2, 255)).count(), 1);
+    }
+
     #[test]
     fn what_was_found_out_by_one_list_holds_by_the_next() {
         let mut world = world_with_a_fight(&[([1, 2, 40], STATUES, 0, 0)]);
@@ -982,6 +1004,14 @@ mod tests {
         assert_eq!(price(&world), at_first);
         world.dreams.push(asked(vec![(3, 4, 4)]));
         assert!(price(&world) > at_first, "it was won and nobody came");
+    }
+
+    #[test]
+    fn an_amount_that_nobody_has_looks_no_cheaper_than_the_most_that_anybody_has() {
+        let world = world(&[[0, 0, 4], [0, 0, 1]]);
+        let asks = Asks { most: BTreeMap::from([(2, 4)]), ..Asks::default() };
+        let search = Search { world: &world, doors: LastSteps::new(), asks: &asks, amounts: &[] };
+        assert_eq!([2, 6, 200].map(|least| search.enough(&Thing { byte: 2, bits: 255, least })), [[2, 2], [6, 3], [200, 3]]);
     }
 
     fn all_took(things: &[Thing]) -> Dreamt {

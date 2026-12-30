@@ -29,7 +29,7 @@ use explorer_core::pool;
 use explorer_core::run::{self, begin, go_on, read, Limits, Settings};
 use explorer_core::show::{self, Names};
 use explorer_core::starts::{self, Start};
-use explorer_core::world::{Learnt, Memories, World};
+use explorer_core::world::{Learnt, World};
 
 // Where tiny/ keeps them
 const ROOM: usize = 770; // four across
@@ -810,27 +810,16 @@ fn a_false_number_named_first_does_not_hide_the_true_one() {
     let (mut experience, mut dice) = (Experience::new(&console), Dice::new(&[1]));
     let shown: Vec<BTreeSet<usize>> = (0..60).map(|_| {
         let tried = explore(&mut console, &told.rules, &mut experience, &listed, &start, &mut dice).unwrap();
+        let memories = tried.memories.unwrap();
+        assert_eq!(memories.before, console.whole_memory(&start.state));
+        for (place, find) in tried.finds.iter().flat_map(|(place, finds)| finds.iter().map(move |find| (place, find))).filter(|(_, find)| find.length == tried.presses.len() as u64) {
+            assert_eq!((&memories.after, memories.room), (&console.whole_memory(&find.state), place.room()));
+        }
         tried.finds.iter().filter_map(|(place, _)| if let Place::Scroll { room: HIS_ROOM, pushed, .. } = place { pushed.map(|(number, _)| number.byte) } else { None }).collect()
     }).collect();
     assert!(shown.iter().all(|bytes| bytes.len() <= 1), "a try goes by one: {shown:?}");
     let tries = |byte: usize| shown.iter().filter(|bytes| bytes.contains(&byte)).count();
     assert!(tries(X) >= 20 && tries(HEALTH) >= 20, "by dice: {shown:?}");
-}
-
-#[test]
-fn who_got_lost_is_counted_and_never_kept() {
-    let path = new_run("lost");
-    let was = go_on(&path, &game(), &limits(500_000, 1)).unwrap();
-    let (console, mut packer) = (game().console().unwrap(), packer(&path));
-    let (id, from) = was.archive.saves().last().unwrap();
-    let before = packer.unpack(&from.state).unwrap();
-    let now = poked(&console, &before, &[(BOOTS, console.byte(&before, BOOTS) ^ 1)]);
-    let lost = Save { place: Place::Lost, parent: id, ..from.clone() };
-    let mut world = was.clone();
-    world.found(from, vec![0], lost, &Memories { before: console.whole_memory(&before), now: console.whole_memory(&now) });
-    assert_ne!(world.tally, was.tally);
-    assert!(world.archive == was.archive && world.lines == was.lines);
-    std::fs::remove_file(path).unwrap();
 }
 
 #[test]
