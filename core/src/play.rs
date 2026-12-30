@@ -205,6 +205,7 @@ pub fn explore(console: &mut Console, whereabouts: &Whereabouts, waits_end: &mut
         console.save(&mut state)?;
         let now = console.whole_memory(&state);
         let changed_now = changes(&memory, &now);
+        // step > 1: needless, but without it START can come a step earlier; it may go with the next change of play
         idle_steps = if step > 1 && changed_now == changed { idle_steps + 1 } else { 0 };
         (memory, changed) = (now, changed_now);
         camera.step(console, &state);
@@ -243,7 +244,8 @@ pub fn explore(console: &mut Console, whereabouts: &Whereabouts, waits_end: &mut
     };
     let memories = still_plays.then(|| Memories { before, after: memory, room: at.room().filter(|_| camera.sure()) });
     let frames = steps as u64 * u64::from(FRAMES_PER_STEP) + refills.probe_frames + probe_frames + frames;
-    Ok(Segment { finds: finds.of, presses, tried: Tried { before: start.before, frames, came, most, began, landed, memories, ..Tried::default() } })
+    let tried = Tried { start: Id::default(), held: Held::new(), for_a_goal: false, before: start.before, frames, came, most, began, landed, memories };
+    Ok(Segment { finds: finds.of, presses, tried })
 }
 
 #[cfg(test)]
