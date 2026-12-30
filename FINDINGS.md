@@ -16114,3 +16114,23 @@ In the hungry little game's refill room alone, 60,000 tries, ten dice, places sp
 - **Why it fails:** the box shows only when all walkers are dead, so "that walker is dead" is needed and gets named, and whoever stands in the emptied room takes the turns. Asking for all names together doesn't mend it.
 - **Metroid:** in 17 of 20 gains the drop's slot is found, with 5 to 62 other names. From states with a true drop lying there 86 of 8,000 tries gain, without it 10: odds may be the better question than need.
 
+
+## Every other free turn goes by room, the newest most: out of the last shaft in 2 of 2, no harm elsewhere (Dec 30; tag: marks first; main 7e2b9e85 beside it)
+A free turn went to a rarely tried saver with a rare look on young ground, wherever she stood. In the big game the eight newest of 483 rooms had 2% of these turns, the three newest none in 200,000. **Now** every other free turn first draws a room, by 1/rank of when somebody first stood in it (1, 1/2, 1/3 ... from the newest on), and inside it a saver by the old weights. Josh's form. The eight newest rooms now have 21% there, the newest alone 7%.
+
+| asked | new | main | mark |
+|---|---|---|---|
+| from the boss's death (one-9246), two dice, 100M frames: game beaten | 2 of 2 (+41.5M, +52.8M) | 0 of 2 (played by branch chase that day, not again) | 2 of 2 |
+| twelve little games: won; frames new/main, middle | 12; 1.06 (0.70 to 1.63) | 12 | none lost; at most 1.1 |
+| fresh Metroid, 300M frames, four pairs: rooms | 99 101 97 100 | 96 98 94 99 | main/new at most 1.05: 0.97 |
+
+- **It wins alone:** no turn went to a goal in either win. Stills of the first looked at: the shaft, the message, the credits, The End.
+- **No gain is shown but in the shaft.** Main beside itself scatters 0.85 to 1.17 in twelve little games, so 1.06 can be a small loss or none. The one to three rooms more in Metroid can be luck; no boss was dead by 300M on either side. Items held 142 196 197 187, main 184 149 153 139.
+- **Six pairs were asked, four played:** with four of six at most 0.99 the middle can't pass 1.05 any more.
+- **Cost** with 2.8M savers, 238,692 of them foremost: a weighing 230 ms, before 178, once in some 4,800 new saves and at each new room; a pick 1.0 microseconds, before 0.8.
+- **Lines:** 19 more in the program (choice.rs), 24 in its tests, nothing out.
+- **Kin that failed or were dropped** (branches chase-free, chase): *all* free turns by room, little games 1.25, though 4 of 4 beaten from the shaft; by room and all items held 2.58 on paper; by room and items some dream asked for 1.90 on paper; by room and things two rooms' ways took: 0.1% of the turns at the right place in the big game, plain rooms 8.6%; the last room kept as a goal, a third of all turns gone in little games.
+- **Weak:** who comes to a new room after the first waits for the next weighing: on paper up to 6,700 tries in the biggest game, some 20 at 300M frames. A file doesn't say which free turns went by room, so a big run can't tell the halves apart. The two shaft games begin from one file.
+- **Young ground** may be needless now, for the newest rooms are mostly the youngest ground. Not tried: Mario needed it (18 pairs, 1.28), and Mario wasn't played with this.
+- **Played with** 93588dbd; since then the coin between the two halves is thrown once a turn, which matters only when a drawn saver is gone. Not played: from start A, strong savers through the second barrier.
+Counted: the programs' own minute lines, bosses by the game's own bytes; jobs 8777-8783, 8825, 8827-8829; ~/metroid-work/rooms-by-rank (MARKS.md, s/pairs.py).
