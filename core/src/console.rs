@@ -408,6 +408,8 @@ pub(crate) mod tests {
         let in_rom = console.interpreted().unwrap();
         assert!(in_rom.times.len() > 100 && in_rom.ram.is_empty());
         assert!(console.interpreted().unwrap().times.is_empty());
+        unsafe { (*console.counts)[0][0x3FFF] = 7 }; // the end of the least program there is
+        assert_eq!(console.interpreted().unwrap().times, [((0, 0x3FFF), 7)].into());
         let mut state = console.now().unwrap();
         block(&mut state, "PPUR")[0] = 0; // no interrupt
         block(&mut state, "CPUR")[..2].copy_from_slice(&[0x10, 0x60]);

@@ -197,7 +197,7 @@ impl Cartridge<'_> {
             let op = self.code[bank.1 * WINDOW + (pc - size) % WINDOW];
             length(op) == size && !matches!(op, 0x4C | 0x6C | 0x20 | 0x60 | 0x40 | 0x00)
         };
-        let went_on: u32 = (1..=(pc % WINDOW).min(3)).filter(goes_on).map(|size| self.played(bank, pc - size)).sum();
+        let went_on: u32 = (1..=3).filter(goes_on).map(|size| self.played(bank, pc - size)).sum();
         self.played(bank, pc) > went_on
     }
 
