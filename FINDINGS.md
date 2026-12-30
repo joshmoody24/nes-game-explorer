@@ -16093,3 +16093,11 @@ By reading; nothing played.
 4. **Our comparison with November was unfair** (its frames to Ridley beside today's to the last hall; it also used a map and hand-listed rooms). Corrected in the notes.
 5. **Before a new game from switching on:** nothing planned tests the policy between small games and the last hall. Acting: two to four games from switching on beside main, to the first boss.
 
+## Code review (Dec 30, 13:25; main 216b9849, what changed since 02:38)
+Two bugs and one hidden coupling shown by throwaway tests; being mended (branch review-30b).
+- **One room with a tie makes a byte that says where she is a supply again** until the saves have doubled (supplies.rs), and the goals off the map with it. Landed this morning; the ten hungry games have too few rooms to show it.
+- **A game that switches the picture off for its last lines can't be begun,** or keeps no save in such rooms: whether a picture is shown is read once, at the frame's end (console.rs). Landed this morning; Metroid and tiny don't do it.
+- **A new field with a default is safe in the run's file, not in the diary,** which is read by position; no test says so. Nothing is broken today.
+- A ROM over 1 MB of program panics before its clear message (read, not run). Rare.
+- Still open from 02:38: the first who holds a boss's defeat takes over the losers' tries and old ground at that place.
+- Looked for and not found: races between threads, memory that grows without bound, a stop that changes a one-thread run.
