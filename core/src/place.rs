@@ -45,12 +45,18 @@ impl Place {
 }
 
 impl Whereabouts {
-    pub fn place(&self, camera: Point, scroll: Point, memory: &[u8], pushed: &[Pushed]) -> Place {
+    /// Where she stands in the world, to the px
+    pub fn stands(&self, camera: Point, scroll: Point, memory: &[u8]) -> Point {
         let mut at = camera;
         for (k, byte) in (0..2).filter_map(|k| Some((k, self.bytes[k]?))) {
             let value = i64::from(memory[byte]);
             at[k] += if self.scrolled[k] { (value - scroll[k]).rem_euclid(SCREEN[k]) } else { value };
         }
+        at
+    }
+
+    pub fn place(&self, camera: Point, scroll: Point, memory: &[u8], pushed: &[Pushed]) -> Place {
+        let at = self.stands(camera, scroll, memory);
         let room = [0, 1].map(|k| at[k].div_euclid(SCREEN[k]));
         let pushed = still_to_go(pushed, room, memory);
         Place::Scroll { room, cell: at.map(|p| p.div_euclid(CELL)), pushed }
