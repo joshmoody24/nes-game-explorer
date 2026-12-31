@@ -16360,3 +16360,26 @@ Found by reading; Metroid shows none of them. Each has a test on a made-up progr
 - **A new run plays 1,000 random steps both ways** and refuses a game that drifts; some 0.07 s for Metroid. A pass is no proof. MMC5 cartridges are refused by their number.
 - **A still bar at the bottom** hid the scroll. Now the longest stretch of lines with one scroll counts. **Weak:** a still part at the top that is larger than what scrolls hides it now, and didn't before. Better would be to follow the part whose scroll changes over play.
 - **Same play as before?** Metroid from switching on, two dice, 15M frames, one thread: the same file (job 9428). The tiny game: the same file up to the leak's mend, another one with the check and the interrupt in (jobs 9446 to 9448). Why wasn't looked into; it leaves that interrupt on.
+
+## A shot in flight is no supply: a button spends what it takes from, not what it sets anew (Dec 31, branch true-supplies)
+
+Three of the five "supplies" of a 7,014M-frame game of Metroid, and of the 10B game, were none: bytes 986, 1002 and 1018, the state of three shots in flight. More play couldn't correct it: the judge asked only whether B alone makes the byte fall, and of a shot's own state that stays true for ever (it falls from 7 to 0 when B fires the next). "Is less of it worse?" said no as firmly as it can. Dec 23 met the same family (1004, 1020: "one true fact asked 24 times") and had no rule.
+
+**Asked of the game:** up to 120 savers of each byte, just before it falls, the same 100 steps with what she has, and lent the most that anybody holds (first look, both files):
+
+| byte | lent more, she still has more afterwards | and something else in memory went otherwise |
+|---|---|---|
+| energy | 120 of 120; 119 of 119 | 120; 119 |
+| missiles | 116 of 116; 118 of 119 | 108; 113 |
+| 986 | 0 of 54; 0 of 49 | 0 |
+| 1002 | 0 of 44; 0 of 48 | 0 |
+| 1018 | 0 of 36; 0 of 43 | 0 |
+
+**The mend:** a press spends a byte only if, with one more held, one more is left after it. A file from before asks about all of them at its first look.
+MEND_RESULTS
+**Not taken:**
+- "What is lent stays, and play goes otherwise" as the only question. It would replace all nine, but in young games it calls 976 a supply (27 of 27 moments) and in one an enemy's health.
+- The same at any moment instead of just before a fall: 70, 1456, 1472 and 1579 pass as well.
+
+**Missiles at Kraid are needless, and that is true:** the same 391 savers with the same buttons, 3,128 tries of 50 steps each way: his health fell in 686 with their missiles, in 690 with one, in 689 with none. Her other shots hurt him as often.
+**Still open:** a single step doesn't show what energy is for. Who has little hits Kraid as often as who has much (362 of 1,116 tries against 11,003 of 41,176), so nobody fetches energy for him by that rule.
