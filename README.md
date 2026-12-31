@@ -30,7 +30,7 @@ a frame, with a bit for A, B, SELECT, START, up, down, left and right, the lowes
 
 `tools/whole roms/metroid.nes one` does all that and nobody has to look after it: it plays the program this checkout has committed, in `~/explorer/games/one/`,
 as a systemd service that starts it again after any death until the film is there or a day is over. What was promised (commit, dice, memory, end) is written there
-before the first frame. The same command again goes on with it, should it have stopped.
+before the first frame. The same command again goes on with it and gives it its day anew.
 
 The first run of a game turns the ROM's own code into machine code, which takes a minute or two on each machine and plays it several times faster. What only
 later rooms play joins it by itself while a run plays on. All that goes to `~/explorer/translated`, and never into this repo.
