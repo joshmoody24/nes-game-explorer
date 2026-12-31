@@ -557,11 +557,11 @@ mod tests {
         let goals = |world: &World| ends_wanted(world).map(|(end, _)| end).collect::<Vec<_>>();
         assert_eq!(goals(&world), [BEHIND], "nobody has won it, but the number is known to win it");
         let won = world.pushed.pop().unwrap();
-        assert_eq!(goals(&world), [], "that was luck");
+        assert!(goals(&world).is_empty(), "that was luck");
         world.dreams[0].ends[0].took = vec![HIS];
         assert_eq!(goals(&world), [BEHIND], "one shows a way, whatever the others took");
         world.dreams.iter_mut().for_each(|dream| dream.ends[0].took = vec![HIS, Thing { byte: 3, bits: 4, least: 4 }]);
-        assert_eq!(goals(&world), [], "what a number in another room wins doesn't help here");
+        assert!(goals(&world).is_empty(), "what a number in another room wins doesn't help here");
         world.pushed.push(Pushed { leaves: vec![(0, 1, 1)], ..won });
         assert_eq!(goals(&world), [BEHIND], "the number came to be known again, and a win may leave more than is known of it");
         world.pushed.pop();
