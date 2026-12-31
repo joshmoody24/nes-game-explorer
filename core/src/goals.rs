@@ -11,7 +11,7 @@ use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 
 use crate::archive::Save;
-use crate::counts::{fullness, least, level, most_of, Entry, Held, Hoard, Kind};
+use crate::counts::{fullness, level, most_of, Entry, Held, Hoard, Kind};
 use crate::dreams::{Dream, Pushed, Win, A_TRY, NO_LUCK};
 use crate::fights::{fight, fights, line, to_its_end, won_next_door};
 use crate::lend::{self, Thing};
@@ -133,14 +133,13 @@ impl Way {
         }).collect()
     }
 
-    /// This step of the way for who holds this: each time it is made it costs what it costs who holds what is left to her by then. With less it is no easier.
+    /// This step of the way for who holds this: each time it is made it costs what it costs who holds what is left to her by then.
     fn as_she_is(&self, last: LastStep, ways: &mut Ways, holding: &Holding) -> LastStep {
         if self.uses.is_empty() { return last }
         let left: Vec<_> = (0..u8::MAX).map(|steps| self.left_after(steps, holding)).collect();
-        let by_level = left.chunk_by(|one, next| one == next).scan(0, |dearest, those| {
+        let by_level = left.chunk_by(|one, next| one == next).map(|those| {
             let held = those[0].iter().fold(holding.clone(), |held, &(supply, much)| held.with(supply, much));
-            *dearest = ways.each(&last, &held).max(*dearest);
-            Some((those.len() as u8, *dearest))
+            (those.len() as u8, ways.each(&last, &held))
         }).collect();
         LastStep { by_level: Some(by_level), ..last }
     }
@@ -630,7 +629,7 @@ impl Search {
     /// The ways to win this, each with what comes after it, as the way on is from there for who has won it and has this left beside.
     fn to_win(&self, known: &mut Known, goal: &Goal, holding: &Holding, left: &Holding, on: impl FnOnce(&mut Known, &BTreeSet<Goal>, Holding) -> Arc<Far>) -> Vec<LastStep> {
         let Goal::Hold { what, least: enough, .. } = *goal else { unreachable!("nothing takes that she stands somewhere") };
-        if what.is_amount() && least(holding.much((what.byte, what.mask))) >= enough { return Vec::new() }
+        if what.is_amount() && holding.much((what.byte, what.mask)) >= level(enough) { return Vec::new() }
         let won = self.asks.fought_for.get(goal).cloned().unwrap_or([*goal].into());
         let then = won.iter().fold(left.clone(), |holding, won| self.once_won(&holding, won));
         let on = on(known, &won, then.clone());
@@ -754,7 +753,7 @@ mod tests {
     use crate::archive::{Archive, Entrance};
     use crate::choice::Choice;
     use crate::lend::End;
-    use crate::counts::{Entry, Tally};
+    use crate::counts::{least, Entry, Tally};
     use crate::fights::{Costs, Taken};
     use crate::dice::Dice;
     use crate::dreams::{Pushed, Dream, Found, Move};
@@ -995,13 +994,6 @@ mod tests {
             [(1, 4), (self.second, 8)].iter().filter(|(at, _)| *at == room).map(|(_, bits)| bits).sum()
         }
 
-        /// What she has for the way: a step is one only in its room, and what no dream took is nothing.
-        fn has(&self, id: u64) -> [u8; 6] {
-            let ([his, hers, much, won, one, other], room) = self.saves[id as usize - 1];
-            let [his, hers] = if self.unfought.is_some() { [his, hers] } else { [0; 2] };
-            [level(much), his, hers, won, if room == 1 { one.min(8) } else { 0 }, if room == self.second { other.min(8) } else { 0 }] // the last is always to be made
-        }
-
         /// As the run lists it: what is worth holding, and what goals ask beside it.
         fn relist(&self, world: &mut World, own: Vec<Entry>) {
             let told = to_tell(world, &Hoard(own.clone()));
@@ -1082,33 +1074,28 @@ mod tests {
 
         #[test]
         fn who_is_further_on_is_never_dearer(small in small(), step in 1..9u8) {
-            // With a supply it goes wrong, seldom: FINDINGS, "Who holds more is sometimes priced dearer".
-            let small = Small { saves: small.saves.iter().flat_map(|&save| [save, further(&small, save, step)]).collect(), took: 0, ..small };
-            let compare = |one: u64, other: u64| {
-                let [one, other] = [one, other].map(|id| { let [_, his, hers, won, ..] = small.has(id); his | hers | won });
-                one & !other == 0 || other & !one == 0
-            };
-            let triers: BTreeSet<u64> = small.tries.iter().map(|(who, ..)| (who % small.saves.len()) as u64 + 1).collect();
+            let small = Small { saves: small.saves.iter().flat_map(|&save| [save, further(&small, save, step)]).collect(), ..small };
             let prices = prices_alone(&small.world());
-            for (two, hers) in prices.chunks(2).zip((1..).step_by(2)) {
-                let of_one_crowd = triers.iter().all(|&its| compare(its, hers) == compare(its, hers + 1)); // else known, see there
-                prop_assert!(!of_one_crowd || two[0].is_none() || two[1].is_some() && two[1] <= two[0], "{:?}", prices);
-            }
+            prop_assert!(prices.chunks(2).all(|two| two[0].is_none() || two[1].is_some() && two[1] <= two[0]), "{:?}", prices);
         }
 
         #[test]
         fn who_lacks_an_item_less_is_never_dearer(small in small()) {
             let small = Small {
                 unfought: small.unfought.or(Some([1, 2])),
-                saves: small.saves.iter().flat_map(|&([his, _, much, won, ..], room)| [0, 2].map(|hers| ([his, hers, much, won, 0, 0], room))).chain((0..4).map(|room| ([0; 6], room))).collect(),
-                // By who holds nothing: vain tries of who holds more of one thing and less of another count against only one of the two (FINDINGS, "Who holds more is sometimes priced dearer").
-                tries: small.tries.iter().map(|(who, came, numbers, left, has_won)| (2 * small.saves.len() + who % 4, came.clone(), *numbers, *left, *has_won)).collect(),
+                saves: small.saves.iter().flat_map(|&([his, _, much, won, ..], room)| [0, 2].map(|hers| ([his, hers, much, won, 0, 0], room))).collect(),
                 ..small
             };
             let prices = prices_alone(&small.world());
-            prop_assert!(prices[..prices.len() - 4].chunks(2).all(|two| two[0].is_none() || two[1].is_some() && two[1] <= two[0]), "{:?}", prices);
+            prop_assert!(prices.chunks(2).all(|two| two[0].is_none() || two[1].is_some() && two[1] <= two[0]), "{:?}", prices);
         }
 
+        #[test]
+        fn who_holds_more_of_a_supply_is_never_dearer(small in small(), more in 1..60u8) {
+            let small = Small { saves: small.saves.iter().flat_map(|&(memory, room)| { let mut fuller = memory; fuller[2] += more; [(memory, room), (fuller, room)] }).collect(), ..small };
+            let prices = prices_alone(&small.world());
+            prop_assert!(prices.chunks(2).all(|two| two[0].is_none() || two[1].is_some() && two[1] <= two[0]), "{:?}", prices);
+        }
     }
 
     proptest! {
@@ -1129,6 +1116,16 @@ mod tests {
                 prop_assert_eq!(stands(&going_before), stands(&who_goes(&world.for_who_goes())));
             }
         }
+    }
+
+    /// Vain tries of who holds as much count against her, though they don't against who holds less.
+    #[test]
+    fn who_holds_more_is_never_dearer() {
+        let [weak, strong] = [0, 1].map(|much| ([0, 0, much, 0, 0, 0], 1));
+        let a_step_of_the_weak = (0, vec![], [1, 1], 0, false);
+        let in_vain = (1, vec![], [0, 0], 0, false);
+        let prices = prices_alone(&Small { second: 1, unfought: None, saves: vec![weak, strong], tries: vec![a_step_of_the_weak, in_vain.clone(), in_vain], took: 1 }.world());
+        assert!(prices[1] <= prices[0], "{prices:?}");
     }
 
     #[test]
@@ -1799,7 +1796,7 @@ mod tests {
             let vain = Tried { held: world.archive.hoard.held(&[1, 0, 1]), came: vec![START], ..Tried::default() };
             world.tried(vain);
         }
-        assert_eq!(far(&world), [101, 101, 52].map(|tries| TO_COME + tries), "the third holds no kill of theirs: the one like her came through");
+        assert_eq!(far(&world), [TO_COME + 101; 3], "the third holds no kill of theirs: it costs her what it cost everybody, for the one with less who came through was lucky, as they tell");
     }
 
     #[test]
@@ -2140,7 +2137,7 @@ mod tests {
         came_there(&mut world, 0, &[To::Won(3, 4), To::Room(4)]);
         assert!(goers(&world)[0].is_empty(), "all who came there had it, or won it on the way");
         came_there(&mut world, 0, &[To::Room(4)]);
-        assert_eq!(goers(&world), [BTreeMap::from([(1, 9), (2, 3), (3, 1 + TO_COME + 9)]), BTreeMap::new()]);
+        assert_eq!(goers(&world), [BTreeMap::from([(1, 9), (2, 3), (3, 1 + 1 + 9)]), BTreeMap::new()], "each try that began next door came there");
     }
 
     #[test]
