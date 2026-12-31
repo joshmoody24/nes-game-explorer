@@ -133,7 +133,7 @@ mod tests {
 
     fn save(room: i64, cell: i64, [energy, shots]: [u8; 2]) -> Save {
         let place = Place::Scroll { room: [room, 0], cell: [cell, 0], pushed: None };
-        Save { place, visit: Visit { held: [energy, shots, 0].into(), length: 1 }, parent: Id(0), position: [0, 0], look: Some(0), at: 0, tries: 0, ground: Id(0), before: None, came_in: None, state: Default::default() }
+        Save { place, visit: Visit { held: [energy, shots, 0].into(), length: 1 }, parent: Id(0), position: [0, 0], look: Some(0), at: 0, tries: 0, ground: Id(0), before: None, came_in: None, gave: Default::default(), state: Default::default() }
     }
 
     fn walk_at(id: u64, start: &Save) -> Walk {

@@ -1,5 +1,6 @@
 //! All a run knows. Its file holds this and nothing else of what happened (file.rs): what isn't kept here is forgotten.
 #![forbid(unsafe_code)]
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use anyhow::{Context, Result};
@@ -8,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::archive::{Archive, Entrance, Save};
 use crate::counts::{learned, Hoard, Memories, Tally};
-use crate::dreams::{pushed, Pushed, Dream, Origin};
+use crate::dreams::{ever_won, once_sure, pushed, Dream, Move, Origin, Pushed};
 use crate::fights::{fought, AllCosts, Fought};
 use crate::goals;
 use crate::lend::End;
@@ -117,8 +118,14 @@ impl World {
     }
 
     pub fn learn_pushed(&mut self) {
-        self.pushed = pushed(&self.dreams, self.newest_room(), |byte| self.tally.counts(byte));
-        self.pushed.retain(|one| !self.tally.is_clock(one.number.byte)); // its places would be as many as it has values
+        let may_count = |number: Move| !self.tally.is_clock(number.byte); // its places would be as many as it has values
+        self.pushed = pushed(&self.dreams, |byte| self.tally.counts(byte)).into_iter().filter(|one| may_count(one.number)).collect();
+        // What an end is may change with each dream. But places made one can't be parted again: so where numbers win, sure once is enough.
+        let sure = self.pushed.iter().filter(|one| one.at.is_some()).map(|one| one.room).collect();
+        let ends: BTreeSet<Point> = [sure, once_sure(&self.dreams, may_count)].into_iter().filter_map(|rooms| goals::last_reached(self, rooms)).collect();
+        let perhaps = ends.into_iter().flat_map(|end| ever_won(&self.dreams, end));
+        let is_new = |one: &Pushed| may_count(one.number) && !self.pushed.iter().any(|sure| (sure.room, sure.number) == (one.room, one.number));
+        self.pushed.extend(perhaps.filter(is_new).collect::<Vec<_>>());
     }
 
     /// By all that is known, and evidence.
@@ -127,11 +134,6 @@ impl World {
         hoard.0.extend(goals::to_tell(self, &hoard));
         hoard.0.sort_by_key(|entry| (entry.byte, entry.mask));
         hoard
-    }
-
-    /// That anybody stood in
-    pub fn newest_room(&self) -> Option<Point> {
-        self.rooms.iter().max_by_key(|(_, number)| **number).map(|(room, _)| *room)
     }
 
     /// Its number.
@@ -159,6 +161,8 @@ impl World {
     pub fn line_goes_on(&mut self, from: &Save, presses: Vec<u8>, mut save: Save) -> (Id, Save) {
         let id = self.lines.go_on(save.parent, presses);
         save.came_in = if from.place.room() == save.place.room() { from.came_in.clone() } else { Some(Entrance { by: id, position: from.position, state: from.state.clone() }) };
+        let given = from.place.room().map(|room| self.archive.hoard.given(&from.visit.held, &save.visit.held).into_iter().map(move |thing| (thing, room)));
+        save.gave = from.gave.iter().copied().chain(given.into_iter().flatten()).collect();
         (id, save)
     }
 
@@ -258,19 +262,18 @@ impl World {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
 
     use super::*;
     use crate::lend::{End, Thing};
     use crate::counts::{Entry, Held, Kind};
-    use crate::dreams::{Again, Move};
+    use crate::dreams::Again;
     use crate::keep::Visit;
     use crate::roads::{Holding, LastStep};
 
     fn find(world: &mut World, length: u64, parent: Id, place: Place, now: Vec<u8>) {
         let save = Save {
             place, visit: Visit { held: world.archive.hoard.held(&now).into(), length }, parent, position: [0, 0], look: Some(0), at: 0, tries: 0, ground: Id(0),
-            before: None, came_in: None, state: Packed::default(),
+            before: None, came_in: None, gave: BTreeSet::new(), state: Packed::default(),
         };
         world.found(&save.clone(), Vec::new(), save, &now);
     }
@@ -295,7 +298,7 @@ mod tests {
         world.archive.rehoard(Hoard(vec![Entry { byte: 1, mask: 255, kind: Kind::Proven }, Entry { byte: 2, mask: 1, kind: Kind::Item }]), Vec::new());
         let save = |parent, place, held: [u8; 2]| Save {
             place, visit: Visit { held: held.into(), length: 1 }, parent: Id(parent), position: [0, 0], look: Some(0), at: 0, tries: 0, ground: Id(0),
-            before: None, came_in: None, state: Packed::default(),
+            before: None, came_in: None, gave: BTreeSet::new(), state: Packed::default(),
         };
         let next_door = |cell| Place::Scroll { room: [1, 0], cell: [cell, 0], pushed: None };
         world.begin(save(0, cell(0), [0, 0]), &[0; 4]);
@@ -317,6 +320,23 @@ mod tests {
         assert_eq!(without(&[5]), (vec![5], vec![1, 2, 3, 4], Some(Id(4)), 4));
         assert_eq!(without(&[4, 5]), (vec![4, 5], vec![1, 2, 3], None, 3));
         assert_eq!(without(&[3, 4]), (vec![3, 4], vec![1, 2, 5], Some(Id(5)), 4));
+    }
+
+    #[test]
+    fn what_went_as_something_else_came_was_given_and_her_line_remembers_it() {
+        const KEY: ((usize, u8), Point) = ((1, 1), [0, 0]);
+        let mut world = World::new(vec![0; 4], &[], 1000);
+        world.archive.rehoard(Hoard([(1, 1, Kind::Item), (1, 2, Kind::Item), (2, 1, Kind::Won), (3, 255, Kind::Proven)].map(|(byte, mask, kind)| Entry { byte, mask, kind }).to_vec()), Vec::new());
+        let holds = |held: [u8; 4], gave: &[((usize, u8), Point)]| Save {
+            place: cell(0), visit: Visit { held: held.into(), length: 1 }, parent: Id(1), position: [0, 0], look: Some(0), at: 0, tries: 0, ground: Id(0),
+            before: None, came_in: None, gave: gave.iter().copied().collect(), state: Packed::default(),
+        };
+        world.begin(holds([1, 0, 0, 9], &[]), &[0; 4]);
+        let mut comes = |from: Save, to| world.line_goes_on(&from, Vec::new(), holds(to, &[])).1;
+        let opened = comes(holds([1, 0, 0, 9], &[]), [0, 2, 0, 9]);
+        assert_eq!((&opened.gave, opened.visit.held[0]), (&BTreeSet::from([KEY]), 0));
+        assert_eq!(comes(opened.clone(), [0, 2, 1, 5]).gave, [KEY].into());
+        assert!(comes(holds([1, 0, 0, 1], &[]), [0, 0, 0, 9]).gave.is_empty(), "it only went, as a supply came");
     }
 
     #[test]
@@ -440,6 +460,30 @@ mod tests {
         assert_eq!(split(&world), 3);
         world.dreamt(vec![asked(0, 9999)]);
         assert_eq!((world.pushed.len(), split(&world), world.archive.saves().count()), (0, 0, 3));
+    }
+
+    #[test]
+    fn whoever_is_in_the_midst_of_a_fight_stays_there_while_others_walk_into_new_rooms() {
+        const HERE: Point = [0, 0];
+        const ELSEWHERE: Point = [9, 9];
+        const CLOCK: usize = 0;
+        let found = |byte| crate::dreams::Found { number: Move::down(byte), marks: vec![(1, 1, 1)], wins: 9, tries: 9, at: Some(0) };
+        let asked = |room, sure: &[usize], once: &[usize]| Dream { room, found: sure.iter().chain(once).map(|&byte| found(byte)).collect(), again: sure.iter().map(|&byte| Again { number: Move::down(byte), held: 2, failed: 0 }).collect(), ..Dream::default() };
+        let mut world = World::new(vec![0; 4], &[CLOCK], 1000);
+        world.rooms.insert(HERE, 0);
+        world.dreamt(vec![asked(HERE, &[2], &[3])]);
+        for (id, left) in [(1, 90), (2, 50)] {
+            find(&mut world, id, Id(id - 1), Place::Scroll { room: HERE, cell: [0, 0], pushed: Some((Move::down(3), left)) }, vec![0, 0, 0, left]);
+        }
+        let again = |held, failed| Dream { again: vec![Again { number: Move::down(2), held, failed }], ..asked(HERE, &[], &[]) };
+        world.dreamt(vec![again(0, 20)]);
+        assert_eq!((goals::sure_ends(&world).count(), world.archive.split_by_numbers()), (0, 2), "what made it an end is doubted, and she keeps her place");
+        world.dreamt(vec![again(20, 0)]);
+        world.rooms.insert(ELSEWHERE, 1);
+        world.dreamt(vec![asked(ELSEWHERE, &[CLOCK], &[3])]);
+        assert_eq!(world.archive.split_by_numbers(), 2);
+        world.dreamt(vec![asked(ELSEWHERE, &[2], &[])]);
+        assert_eq!(world.archive.split_by_numbers(), 0, "that is an end, and she reached it");
     }
 
     #[test]
