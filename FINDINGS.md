@@ -16771,3 +16771,25 @@ Status: first look, three pairs of fresh games. Nothing in the program changed.
 - **Part of what makes games differ is how often all rooms are asked anew.** Each time there is more to lend of what a dream once took, nearly every room is due at once: 60 to 150 askings, 4 to 14M frames. The four games had 3 to 8 such waves of 60 rooms or more; "more to lend" took a quarter to two fifths of their dream frames. Of the 107M frames between the two games of 9823 they are 46M, and rooms asked again because twice as much was played another 46M. The game that dreamt most also reached the most rooms; which caused which wasn't looked at.
 - **Do the waves pay?** Of 2,405 such askings 95 came to a new room, of 3,172 because twice as much was played 201. That one game had 77 and 157 of these; in the other three it was 1.2% and 2.0%. Not looked at: which thing set off each wave, and whether it was junk.
 - Counted by a copy of dreams.rs that prints, which draws no dice: ~/metroid-work/dreams-doubled/s (probe.py, table.py, again.py; jobs 10285 to 10288 to 250M frames, 10308 to 10311 on to 500M).
+
+## Who gets something new goes back to her dead ends (Dec 31, branch new-thing-dreams)
+
+Status: counted on the diaries of four fresh games of 500M frames; the change itself not raced.
+
+**Two faults.** Too late: a thing counted as new to lend only once some dream had taken it, and hardly any room was due, so none did: bombs held at 318M played frames were first dreamt with at 368M, in another game not within 70M. Too much at once: from then on, and at each level more of energy or missiles, all rooms were asked again.
+
+**What the diaries say** (two of rare-first, two of the main before it; a dream tells something true if it comes to a room that somebody stands in later, or by bombs, up to the third time that is told):
+
+| why a room was asked | askings of dead ends | M frames | told something true | askings of other rooms | M frames | told something true |
+|---|---|---|---|---|---|---|
+| more to lend | 194 | 17.6 | 10 | 2,211 | 155.9 | 4 |
+| twice as much played | 571 | 49.9 | 29 | 2,601 | 176.1 | 14 |
+| never asked | 215 | 22.4 | 18 | 275 | 19.3 | 6 |
+
+- **A dead end** is a room that only one other is known to touch. Some 10 of 105 rooms, 22 of 295, 41 of 468 in the natural game at 21.8 billion frames. The file knew it already: each try notes from which room its saver had come.
+- **Now** they are asked again the moment there is something nobody could be lent before, whether or not a dream ever took it, or a level more of an amount. All other rooms wait as they did. No list of what dreams took is asked any more.
+- **The order "latest reached first"** names the front as well (38 of 54 true tellings within the five newest rooms, dead ends first 47), but what bombs open lay 14th to 101st in it.
+- **What it can't find soon:** bombs also open the floors of rooms that are no dead ends, as (3,0) and (19,-7). In one of the four games a wave over all rooms showed (3,0) at once, and some 50 rooms came of it. Such rooms now wait until twice as much was played.
+- **Next, if this holds:** "twice as much played" is the largest part of what is left, and tells per frame seven times as much at dead ends as elsewhere.
+- A fresh game has some 40 to 47 times at which something is new to lend, 25 of them in its first 60M frames. With up to 10 dead ends that is reckoned to cost some 20M frames a game, where the waves took 43M of 125M dreamt.
+- Scripts: ~/metroid-work/new-thing-dreams/s (dump.rs, orders.py, yield.py, events.py, ends.rs), on the files of jobs 10308 to 10311.

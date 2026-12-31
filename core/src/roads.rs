@@ -402,6 +402,18 @@ impl Roads {
         })
     }
 
+    /// The rooms that only one other is known to touch: who tried anything in either says so by the room she had come from.
+    pub fn dead_ends(&self) -> BTreeSet<u32> {
+        let mut beside: BTreeMap<u32, BTreeSet<u32>> = BTreeMap::new();
+        for (&room, exits) in &self.rooms {
+            for &before in exits.returned.keys() {
+                beside.entry(room).or_default().insert(before);
+                beside.entry(before).or_default().insert(room);
+            }
+        }
+        beside.into_iter().filter(|(_, others)| others.len() == 1).map(|(room, _)| room).collect()
+    }
+
     /// The rooms where tries that won this began.
     pub fn won_from(&self, thing: To) -> impl Iterator<Item = u32> + '_ {
         self.rooms.iter().filter(move |(_, exits)| exits.came.contains_key(&thing)).map(|(&room, _)| room)
@@ -771,6 +783,16 @@ mod tests {
     fn goes(roads: &mut Roads, from: u32, held: &Holding, came: impl IntoIterator<Item = To>) {
         roads.tried(from, held);
         came.into_iter().for_each(|to| roads.came(from, held, to));
+    }
+
+    #[test]
+    fn a_room_is_a_dead_end_until_somebody_is_known_to_have_come_from_a_second_one_or_gone_there() {
+        let mut roads = Roads::default();
+        let ends = [(0, None), (1, Some(0)), (0, Some(1)), (2, Some(1)), (3, Some(1)), (3, Some(2))].map(|(room, before)| {
+            roads.ended(Stand { room, before }, &with(0), &[]);
+            Vec::from_iter(roads.dead_ends())
+        });
+        assert_eq!(ends, [vec![], vec![0, 1], vec![0, 1], vec![0, 2], vec![0, 2, 3], vec![0]]);
     }
 
     #[test]
