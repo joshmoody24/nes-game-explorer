@@ -1,6 +1,7 @@
 //! What it takes to get from one room to another, and to win something there: as many tries as it costs her, by what she holds. Whoever holds no more than
 //! she does and came through shows that she can; whoever holds no less and failed counts against her.
 #![forbid(unsafe_code)]
+use std::borrow::Cow;
 use std::cell::OnceCell;
 use std::cmp::{Ordering, Reverse};
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
@@ -13,6 +14,7 @@ use serde::{Deserialize, Serialize, Serializer};
 use crate::counts::{least, level, Entry};
 use crate::dreams::Win;
 use crate::packed::in_order;
+use crate::place::Point;
 use crate::shared::Shared;
 
 /// How much a save holds of each of some things, by byte and bits; 0 is said too, and what isn't said nobody knows. Of two holdings neither may be the greater
@@ -274,10 +276,16 @@ pub struct Roads {
     pub things: BTreeSet<Win>,
     rooms: BTreeMap<u32, Arc<Exits>>,
     holdings: Vec<Holding>,
-    /// Follows from holdings
+    /// Of those by their number in holdings whose line had given any of these things. A fact, for what counts as used by an end's dreams may be another tomorrow.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    gave: BTreeMap<usize, Gave>,
+    /// Follows from both
     #[serde(skip_serializing)]
-    numbers: FxHashMap<Holding, usize>,
+    numbers: FxHashMap<(Holding, Gave), usize>,
 }
+
+/// archive.rs's Save::gave
+pub type Gave = BTreeSet<(Win, Point)>;
 
 /// What a file has of Roads
 #[derive(Deserialize)]
@@ -285,24 +293,28 @@ struct Written {
     things: BTreeSet<Win>,
     rooms: BTreeMap<u32, Arc<Exits>>,
     holdings: Vec<Holding>,
+    /// Files of before Dec 31, 2026, don't say who gave: she counts as who never had it.
+    #[serde(default)]
+    gave: BTreeMap<usize, Gave>,
 }
 
 impl From<Written> for Roads {
-    fn from(Written { things, rooms, holdings }: Written) -> Self {
-        Roads { numbers: holdings.iter().cloned().zip(0..).collect(), things, rooms, holdings }
+    fn from(Written { things, rooms, holdings, gave }: Written) -> Self {
+        let numbers = holdings.iter().zip(0..).map(|(held, its)| ((held.clone(), gave.get(&its).cloned().unwrap_or_default()), its)).collect();
+        Roads { numbers, things, rooms, holdings, gave }
     }
 }
 
 impl Roads {
-    /// A try from there ended, and came to all this, the rooms in the order it saw them.
-    pub fn ended(&mut self, Stand { room, before }: Stand, held: &Holding, came: &[To]) {
+    /// A try from there ended, and came to all this, the rooms in the order it saw them. gave: by its line before it began
+    pub fn ended(&mut self, Stand { room, before }: Stand, held: &Holding, gave: &Gave, came: &[To]) {
         let back = before.and_then(|before| came.iter().position(|to| *to == To::Room(before)));
         // Who goes back and on from there didn't find the way on from here.
         let came = || came.iter().enumerate().filter(|(k, to)| back.is_none_or(|back| *k <= back || !matches!(to, To::Room(_)))).map(|(_, to)| *to);
-        self.tried(room, held);
-        came().for_each(|to| self.came(room, held, to));
-        let number = self.number(held);
+        let number = self.number(held, gave.iter().filter(|(thing, _)| self.things.contains(thing)).copied().collect());
         let count = |counts: &mut Counts| *counts.0.entry(number).or_default() += 1;
+        count(&mut self.exits(room).tries);
+        came().for_each(|to| count(self.exits(room).came.entry(to).or_default()));
         if let Some(before) = before {
             let [tries, went_back] = self.exits(room).returned.entry(before).or_default();
             count(tries);
@@ -310,14 +322,16 @@ impl Roads {
         }
     }
 
+    #[cfg(test)]
     pub fn tried(&mut self, from: u32, held: &Holding) {
-        let number = self.number(held);
+        let number = self.number(held, Gave::new());
         *self.exits(from).tries.0.entry(number).or_default() += 1;
     }
 
     /// What a try that was told came to: each once, but of an amount each unit.
+    #[cfg(test)]
     pub fn came(&mut self, from: u32, held: &Holding, to: To) {
-        let number = self.number(held);
+        let number = self.number(held, Gave::new());
         *self.exits(from).came.entry(to).or_default().0.entry(number).or_default() += 1;
     }
 
@@ -325,12 +339,27 @@ impl Roads {
         Arc::make_mut(self.rooms.entry(room).or_default())
     }
 
-    fn number(&mut self, held: &Holding) -> usize {
-        self.numbers.get(held).copied().unwrap_or_else(|| {
+    fn number(&mut self, held: &Holding, gave: Gave) -> usize {
+        let noted = (held.clone(), gave);
+        self.numbers.get(&noted).copied().unwrap_or_else(|| {
+            let number = self.holdings.len();
             self.holdings.push(held.clone());
-            self.numbers.insert(held.clone(), self.holdings.len() - 1);
-            self.holdings.len() - 1
+            if !noted.1.is_empty() { self.gave.insert(number, noted.1.clone()); }
+            self.numbers.insert(noted, number);
+            number
         })
+    }
+
+    /// All that anybody who tried had given
+    pub fn all_given(&self) -> Gave {
+        self.gave.values().flatten().copied().collect()
+    }
+
+    /// The same tries, where whoever gave one of these counts as holding it, as who goes does (goals.rs's Asks::goes_with).
+    pub fn as_if_held(&self, given: &Gave) -> Cow<'_, Roads> {
+        if given.is_empty() { return Cow::Borrowed(self) }
+        let hers = |its| self.gave.get(&its).into_iter().flat_map(|gave| gave & given);
+        Cow::Owned(self.noted(self.things.clone(), |its| hers(its).fold(self.holdings[its].clone(), |held, (thing, _)| held.with(thing, thing.1))))
     }
 
     /// How many different holdings were tried: they are never forgotten.
@@ -340,18 +369,19 @@ impl Roads {
 
     /// The same tries by these things alone; of who wasn't asked about one of them, it isn't said.
     fn only(&self, things: &BTreeSet<Win>) -> Roads {
-        self.noted(things.clone(), |held| held.only(things))
+        self.noted(things.clone(), |its| self.holdings[its].only(things))
     }
 
     /// The same tries by these things, of which who doesn't say is taken to have held none.
     #[cfg(test)]
     pub fn as_if_asked_for(&self, things: BTreeSet<Win>) -> Roads {
-        self.noted(things.clone(), |held| Holding::new(things.iter().map(|&thing| (thing, held.much(thing)))))
+        self.noted(things.clone(), |its| Holding::new(things.iter().map(|&thing| (thing, self.holdings[its].much(thing)))))
     }
 
-    fn noted(&self, things: BTreeSet<Win>, held: impl Fn(&Holding) -> Holding) -> Roads {
+    /// The same tries, each by what is said of its number. Who gave what is told no more.
+    fn noted(&self, things: BTreeSet<Win>, held: impl Fn(usize) -> Holding) -> Roads {
         let mut roads = Roads { things, ..Roads::default() };
-        let numbers: Vec<usize> = self.holdings.iter().map(|its| roads.number(&held(its))).collect();
+        let numbers: Vec<usize> = (0..self.holdings.len()).map(|its| roads.number(&held(its), Gave::new())).collect();
         let together = |counts: &Counts| counts.0.iter().fold(Counts::default(), |mut sums, (&its, times)| { *sums.0.entry(numbers[its]).or_default() += times; sums });
         roads.rooms = self.rooms.iter().map(|(&from, exits)| {
             let Exits { tries, came, returned } = &**exits;
@@ -394,10 +424,12 @@ impl Roads {
     }
 
     /// Whether anybody who hadn't this as she set out came to the room, and didn't win it on the way: where no more came than won it, each may have.
+    /// Nor had she given it anywhere, for it may have opened the way.
     pub fn came_without(&self, room: u32, thing: Win) -> bool {
         self.rooms.values().any(|exits| {
             let times = |to: To, its: &usize| exits.came.get(&to).and_then(|counts| counts.0.get(its)).copied().unwrap_or(0);
-            let hadnt = exits.tries.0.keys().filter(|&&its| self.holdings[its].says(thing) == Some(0));
+            let gave = |its: &usize| self.gave.get(its).is_some_and(|gave| gave.iter().any(|(given, _)| *given == thing));
+            let hadnt = exits.tries.0.keys().filter(|&its| self.holdings[*its].says(thing) == Some(0) && !gave(its));
             hadnt.into_iter().any(|its| times(To::Room(room), its) > times(To::Won(thing.0, thing.1), its))
         })
     }
@@ -780,6 +812,25 @@ mod tests {
         Holding::new([(MISSILES, missiles)])
     }
 
+    #[test]
+    fn a_file_says_who_had_given_what_and_an_older_one_that_nobody_had() {
+        let mut roads = Roads { things: [MISSILES, (1, 1)].into(), ..Roads::default() };
+        for gave in [Gave::new(), [((1, 1), [3, 4])].into(), [((1, 2), [3, 4])].into()] {
+            roads.ended(Stand { room: 0, before: None }, &with(2), &gave, &[]);
+        }
+        assert_eq!((roads.holdings(), roads.all_given()), (2, [((1, 1), [3, 4])].into()), "only of what tries are noted by");
+        let read = |roads: &Roads| rmp_serde::from_slice::<Roads>(&rmp_serde::to_vec_named(roads).unwrap()).unwrap();
+        assert_eq!(read(&roads), roads);
+        #[derive(Serialize)]
+        struct Older<'a> {
+            things: &'a BTreeSet<Win>,
+            rooms: &'a BTreeMap<u32, Arc<Exits>>,
+            holdings: &'a [Holding],
+        }
+        let older = rmp_serde::to_vec_named(&Older { things: &roads.things, rooms: &roads.rooms, holdings: &roads.holdings }).unwrap();
+        assert_eq!(rmp_serde::from_slice::<Roads>(&older).unwrap().all_given(), Gave::new());
+    }
+
     fn goes(roads: &mut Roads, from: u32, held: &Holding, came: impl IntoIterator<Item = To>) {
         roads.tried(from, held);
         came.into_iter().for_each(|to| roads.came(from, held, to));
@@ -795,7 +846,7 @@ mod tests {
     fn two_rooms_lie_beside_each_other_once_anybody_tried_in_one_who_came_from_the_other() {
         let mut roads = Roads::default();
         for (room, before) in [(0, None), (1, Some(0)), (0, Some(1)), (2, Some(1))] {
-            roads.ended(Stand { room, before }, &with(0), &[]);
+            roads.ended(Stand { room, before }, &with(0), &Gave::new(), &[]);
         }
         assert_eq!(roads.beside(), [(0, [1].into()), (1, [0, 2].into()), (2, [1].into())].into());
     }
@@ -985,7 +1036,7 @@ mod tests {
         let her = Holding::new([(MISSILES, 1), ((2, 1), 0)]);
         let mut roads = Roads { things: her.things(), ..Roads::default() };
         let mut price = |times, came: &[To]| {
-            (0..times).for_each(|_| roads.ended(Stand { room: 0, before: None }, &her, came));
+            (0..times).for_each(|_| roads.ended(Stand { room: 0, before: None }, &her, &Gave::new(), came));
             let far = Ways::new(&roads, her.things(), &Passages::new()).find(&LastSteps::from([LastStep { wins: Some((2, 1)), upto: 8, ..LastStep::to(0, Some(step)) }]), &her)[&0].clone();
             far.price(1)
         };
@@ -1069,7 +1120,7 @@ mod tests {
 
     /// So many tries by who came there from this room.
     fn end(roads: &mut Roads, before: u32, came: &[To], times: usize) {
-        (0..times).for_each(|_| roads.ended(Stand { room: 0, before: Some(before) }, &with(1), came));
+        (0..times).for_each(|_| roads.ended(Stand { room: 0, before: Some(before) }, &with(1), &Gave::new(), came));
     }
 
     #[test]

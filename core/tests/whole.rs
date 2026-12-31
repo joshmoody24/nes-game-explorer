@@ -149,7 +149,7 @@ fn asked_often(console: &mut Console, learned: Learned, mut asked: Asked) -> Dre
         all.found.extend(dream.found);
         all.again.extend(dream.again);
         all.ends.extend(dream.ends);
-        asked.names.extend(names(std::slice::from_ref(&all), |_| false).remove(&all.room).unwrap_or_default());
+        asked.names.extend(names(std::slice::from_ref(&all), |_| true, |_| false).remove(&all.room).unwrap_or_default());
         asked.seed = seed + all.frames as i64 * 4;
     }
     all

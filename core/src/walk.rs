@@ -158,7 +158,7 @@ mod tests {
     use super::*;
     use crate::counts::{Entry, Hoard};
     use crate::place::Place;
-    use crate::roads::{Holding, Stand};
+    use crate::roads::{Gave, Holding, Stand};
 
     fn supplies() -> BTreeSet<usize> {
         BTreeSet::from([0, 1])
@@ -170,7 +170,7 @@ mod tests {
         world.archive.rehoard(Hoard((0..3).map(|byte| Entry { byte, mask: 255, kind: Kind::Proven }).collect()), Vec::new());
         world.rooms.extend([([0, 0], 0), ([1, 0], 1)]);
         world.roads.things = [(0, 255), (1, 255)].into();
-        world.roads.ended(Stand { room: 0, before: None }, &Holding::default(), &[To::Won(0, 255), To::Won(1, 255)]);
+        world.roads.ended(Stand { room: 0, before: None }, &Holding::default(), &Gave::new(), &[To::Won(0, 255), To::Won(1, 255)]);
         world
     }
 
@@ -244,7 +244,7 @@ mod tests {
         assert_eq!(begins(&world), Some(1), "10/20 + 40/41 is more than 20/20 + 10/41");
         assert!(world.archive.offer(Id(4), save(1, 2, [5, 200])));
         assert_eq!(begins(&world), Some(2), "of the shots nobody there holds much any more");
-        world.roads.ended(Stand { room: 1, before: None }, &Holding::default(), &[To::Won(1, 255)]);
+        world.roads.ended(Stand { room: 1, before: None }, &Holding::default(), &Gave::new(), &[To::Won(1, 255)]);
         assert_eq!(begins(&world), Some(4), "from there somebody won too by now");
         assert!(world.archive.offer(Id(5), save(1, 2, [6, 200])) && world.archive.find(Id(4)).is_none());
         assert_eq!(begins(&world), Some(5));

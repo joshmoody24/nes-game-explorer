@@ -11,6 +11,7 @@ use crate::console::{Console, START, TURBO};
 use crate::dice::Dice;
 use crate::counts::{Entry, Held, Hoard, Memories};
 use crate::dreams::Pushed;
+use crate::roads::Gave;
 use crate::fights;
 use crate::game::{buttons, IDLE_STEPS, LONG_TRY_FACTOR, LONG_TRY_SHARE, PRESSES, REPEAT_PROBABILITY, REPEAT_SPREAD};
 use crate::hands::{moved, Hands, Moved, Roaming};
@@ -150,6 +151,8 @@ pub struct Tried {
     pub start: Id,
     /// What the start held: a better save may have taken its place since
     pub held: Held,
+    /// archive.rs's Save::gave, of the start
+    pub gave: Gave,
     /// Its start was drawn from those who go toward a goal
     pub for_a_goal: bool,
     /// archive.rs's Save::before, of the start
@@ -341,7 +344,7 @@ pub fn explore(console: &mut Console, whereabouts: &Whereabouts, waits_end: &mut
     let screens = if camera.sure() { [0, 1].map(|k| (camera.position[k] - start.position[k] + SCREEN[k] / 2).div_euclid(SCREEN[k])) } else { [0, 0] };
     let memories = still_plays.then(|| Memories { before, after: memory, room: at.room().filter(|_| camera.sure()), screens });
     let frames = steps as u64 * u64::from(FRAMES_PER_STEP) + refills.probe_frames + probe_frames + frames;
-    let tried = Tried { start: Id::default(), held: Held::new(), for_a_goal: false, before: start.before, frames, came, most, began, landed, landed_by, memories };
+    let tried = Tried { start: Id::default(), held: Held::new(), gave: Gave::new(), for_a_goal: false, before: start.before, frames, came, most, began, landed, landed_by, memories };
     Ok(Segment { finds: finds.of, presses, moves, tried, end })
 }
 

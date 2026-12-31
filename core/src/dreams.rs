@@ -176,12 +176,13 @@ enum Told {
 /// The rooms whose answer could be another by now: nobody asked yet, or there is more to lend since then, where that counts; or what the last asking told may be luck, so that comes again
 /// at once, in the same round; or more than twice as much was played as by the last asking, counted from when the room last told something that wasn't sure before, or was first asked.
 /// So a no is asked ever more seldom, but always once more. door: from where a dream made its last step to an end, for each takes something else; None: she can't walk there.
-pub fn to_ask(rooms: &[Point], before: &[Dream], door: impl Fn(&Dream, &End) -> Option<Point>, more_to_lend_since: impl Fn(Point) -> u64, played: u64) -> Vec<Point> {
+/// may_count: World's
+pub fn to_ask(rooms: &[Point], before: &[Dream], door: impl Fn(&Dream, &End) -> Option<Point>, may_count: impl Fn(Move) -> bool, more_to_lend_since: impl Fn(Point) -> u64, played: u64) -> Vec<Point> {
     let mut told: FxHashMap<(Point, Told), usize> = FxHashMap::default();
     let mut askings: FxHashMap<Point, (u64, bool, &Dream)> = FxHashMap::default(); // since when its answer is waited for, whether the last left something unsure, and the last
     for dream in before {
         let leads = dream.ends.iter().filter_map(|end| Some((door(dream, end)?, Told::LeadsTo(end.room))));
-        let tells = leads.chain(dream.found.iter().map(|found| (dream.room, Told::Wins(found.number))));
+        let tells = leads.chain(dream.found.iter().filter(|found| may_count(found.number)).map(|found| (dream.room, Told::Wins(found.number))));
         let (mut is_news, mut is_unsure) = (false, false);
         for what in tells {
             let times = told.entry(what).or_default();
@@ -620,9 +621,10 @@ fn signs(left: &[Mark], counts: impl Fn(usize) -> bool) -> Vec<Mark> {
     if flags.is_empty() { left.to_vec() } else { flags }
 }
 
-/// The names that dreams ever gave in each room, and what tells who won there.
-pub fn names(dreams: &[Dream], counts: impl Fn(usize) -> bool) -> FxHashMap<Point, Leaves> {
+/// The names that dreams ever gave in each room, of numbers that may count (World's), and what tells who won there.
+pub fn names(dreams: &[Dream], may_count: impl Fn(Move) -> bool, counts: impl Fn(usize) -> bool) -> FxHashMap<Point, Leaves> {
     let mut names = leaves(dreams);
+    names.values_mut().for_each(|names| names.retain(|number, _| may_count(*number)));
     names.values_mut().flat_map(BTreeMap::values_mut).for_each(|left| *left = signs(left, &counts));
     names
 }
@@ -889,7 +891,7 @@ mod tests {
         let copies_held_his_kill = won(&[(ROOM_FOR_MISSILES, 203, 139)]);
         let signs = |dreams: &[Dream]| super::pushed(dreams, |byte| byte == ROOM_FOR_MISSILES).remove(0).signs;
         assert_eq!([signs(&killed[..1]), signs(&killed), signs(&[killed[0].clone(), copies_held_his_kill.clone()])], [[KRAID], [KRAID], [KRAID]]);
-        assert_eq!(names(&killed, |byte| byte == ROOM_FOR_MISSILES)[&HERE], Leaves::from([(NUMBER, vec![KRAID])]), "what he is asked again with");
+        assert_eq!(names(&killed, any, |byte| byte == ROOM_FOR_MISSILES)[&HERE], Leaves::from([(NUMBER, vec![KRAID])]), "what he is asked again with");
         assert_eq!(signs(&[copies_held_his_kill]), [(ROOM_FOR_MISSILES, 203, 139)]);
     }
 
@@ -915,6 +917,10 @@ mod tests {
         assert!(outdated(&named, FAR, Some((NUMBER, 1))) && outdated(&[], HERE, Some((NUMBER, 1))));
     }
 
+    fn any(_: Move) -> bool {
+        true
+    }
+
     fn anywhere(dream: &Dream, _: &End) -> Option<Point> {
         Some(dream.room)
     }
@@ -929,12 +935,12 @@ mod tests {
     fn a_room_is_asked_ever_more_seldom_until_there_is_more_to_lend() {
         let mut before = Vec::new();
         for frames in 10..100 {
-            if !to_ask(&[HERE], &before, anywhere, |_| 0, frames).is_empty() {
+            if !to_ask(&[HERE], &before, anywhere, any, |_| 0, frames).is_empty() {
                 before.push(asked(HERE, frames, &[], &[]));
             }
         }
         assert_eq!(before.iter().map(|dream| dream.asked_at).collect::<Vec<_>>(), [10, 11, 13, 17, 25, 41, 73]);
-        assert_eq!([73, 74].map(|since| to_ask(&[HERE], &before, anywhere, |_| since, 100)), [vec![], vec![HERE]]);
+        assert_eq!([73, 74].map(|since| to_ask(&[HERE], &before, anywhere, any, |_| since, 100)), [vec![], vec![HERE]]);
     }
 
     #[test]
@@ -943,31 +949,31 @@ mod tests {
         for (ends, numbers, is_way, due) in [(&[FAR][..], &[][..], true, [false, true, true, false]), (&[], &[NUMBER], false, [false, true, true, false]), (&[FAR], &[], false, [false; 4])] {
             let is_due = |times: u64| {
                 let told = (51..=50 + times).map(|at| asked(HERE, at, ends, numbers));
-                !to_ask(&[HERE], &quiet.iter().cloned().chain(told).collect::<Vec<_>>(), |dream, _| is_way.then_some(dream.room), |_| 0, 51 + times).is_empty()
+                !to_ask(&[HERE], &quiet.iter().cloned().chain(told).collect::<Vec<_>>(), |dream, _| is_way.then_some(dream.room), any, |_| 0, 51 + times).is_empty()
             };
             assert_eq!([0, 1, 3, 5].map(is_due), due);
         }
         let of_others = [asked(HERE, 1, &[], &[NUMBER]), asked(BESIDE, 1, &[], &[NUMBER]), asked(FAR, 1, &[], &[NUMBER]), asked(HERE, 50, &[], &[]), asked(HERE, 51, &[], &[NUMBER])];
-        assert_eq!(to_ask(&[HERE], &of_others, anywhere, |_| 0, 52), [HERE], "a number is another in each room");
+        assert_eq!(to_ask(&[HERE], &of_others, anywhere, any, |_| 0, 52), [HERE], "a number is another in each room");
     }
 
     #[test]
     fn each_door_to_a_room_is_asked_until_it_is_sure_itself() {
         let through = |door: Point| Dream { ends: vec![End { room: FAR, took: Vec::new(), at: 1, through: vec![HERE, door] }], ..asked(HERE, 5, &[], &[]) };
-        let is_due = |before: &[Dream]| !to_ask(&[HERE], before, |_, end| end.through.last().copied(), |_| 5, 5).is_empty();
+        let is_due = |before: &[Dream]| !to_ask(&[HERE], before, |_, end| end.through.last().copied(), any, |_| 5, 5).is_empty();
         assert_eq!([is_due(&vec![through(HERE); 3]), is_due(&[vec![through(HERE); 3], vec![through(BESIDE)]].concat())], [false, true]);
     }
 
     #[test]
     fn within_a_round_only_what_may_be_luck_is_asked_again() {
-        let is_due = |told: &[Point], times| !to_ask(&[HERE], &vec![asked(HERE, 5, told, &[]); times], anywhere, |_| 5, 5).is_empty();
+        let is_due = |told: &[Point], times| !to_ask(&[HERE], &vec![asked(HERE, 5, told, &[]); times], anywhere, any, |_| 5, 5).is_empty();
         assert_eq!([0, 1, 2, 3, 4].map(|times| [is_due(&[], times), is_due(&[FAR], times)]), [[true, true], [false, true], [false, true], [false, false], [false, false]]);
     }
 
     #[test]
     fn a_room_whose_askings_have_no_time_begins_anew() {
         let undated = [asked(HERE, 0, &[], &[]), asked(HERE, 0, &[], &[])];
-        let then = |asked_at: &[u64], frames| to_ask(&[HERE], &undated.iter().cloned().chain(asked_at.iter().map(|&at| asked(HERE, at, &[], &[]))).collect::<Vec<_>>(), anywhere, |_| 0, frames);
+        let then = |asked_at: &[u64], frames| to_ask(&[HERE], &undated.iter().cloned().chain(asked_at.iter().map(|&at| asked(HERE, at, &[], &[]))).collect::<Vec<_>>(), anywhere, any, |_| 0, frames);
         assert_eq!([then(&[], 900), then(&[900], 901), then(&[900, 901], 902), then(&[900, 901], 903)], [vec![HERE], vec![HERE], vec![], vec![HERE]]);
         assert_eq!(then(&[900, 0], 901), [HERE], "a program from before played on");
     }
@@ -975,8 +981,8 @@ mod tests {
     #[test]
     fn new_rooms_are_asked_first_and_then_who_took_longest() {
         let took = |room, frames| Dream { room, frames, ..Dream::default() };
-        assert_eq!(to_ask(&[FAR, HERE, BESIDE], &[took(HERE, 9), took(FAR, 5)], anywhere, |_| 0, 1), [BESIDE, HERE, FAR]);
-        assert!(to_ask(&[], &[took(HERE, 9)], anywhere, |_| 0, 1).is_empty(), "nobody stands there");
+        assert_eq!(to_ask(&[FAR, HERE, BESIDE], &[took(HERE, 9), took(FAR, 5)], anywhere, any, |_| 0, 1), [BESIDE, HERE, FAR]);
+        assert!(to_ask(&[], &[took(HERE, 9)], anywhere, any, |_| 0, 1).is_empty(), "nobody stands there");
     }
 
     #[test]
