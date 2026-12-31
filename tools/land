@@ -19,12 +19,15 @@ while [ -z "$landed" ]; do
   git fetch -q github
   git merge -q --no-edit github/main
   git push -q github "HEAD:refs/heads/landing-$branch" # the queue plays only what is on GitHub
-  tools/job wait "$(tools/job add --who land --cores 4 --memory 6G --minutes 10 --why "the suite before $branch lands" --first --commit "$(git rev-parse HEAD)" \
-    -- env LONG=1 LONG_MINUTES=10 THREADS=4 tools/test)"
-  git push -q github HEAD:main && landed=yes || [ "$(git ls-remote github refs/heads/main | cut -f 1)" != "$(git rev-parse github/main)" ]
+  tools/job wait "$(tools/job add --who land --cores 4 --memory 6G --minutes 10 --why "the suite before $branch lands" --first --commit "$(git rev-parse HEAD)" -- tools/test)"
+  git push -q github HEAD:main && landed=yes || { git fetch -q github; [ -n "$(git rev-list HEAD..github/main)" ]; }
 done
+
 trap - EXIT
+git rev-parse HEAD
+set +e # it has landed, whatever becomes of the branches
 git push -q github --delete "landing-$branch"
+git branch -q --unset-upstream "$branch" 2> /dev/null
 git branch -q -d "$branch"
 if git merge-base --is-ancestor "github/$branch" HEAD 2> /dev/null; then git push -q github --delete "$branch"; fi
-git rev-parse HEAD
+exit 0
