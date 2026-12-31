@@ -503,7 +503,7 @@ impl Rows {
         let holds = turned(&those.iter().map(|&its| self.rows[its].clone()).collect::<Vec<_>>(), self.bits.len());
         let above = |(k, &its): (usize, &usize)| {
             let mut left = bits((0..those.len()).map(|other| self.is_known[its] || other == k));
-            ones(&self.rows[its]).filter(|_| self.is_known[its]).for_each(|bit| left.iter_mut().zip(&holds[bit]).for_each(|(left, holds)| *left &= holds));
+            ones(&self.rows[its]).for_each(|bit| left.iter_mut().zip(&holds[bit]).for_each(|(left, holds)| *left &= holds));
             left
         };
         those.iter().enumerate().map(above).collect()
@@ -553,7 +553,6 @@ pub struct Ways {
     things: BTreeSet<Win>,
     roads: Roads,
     rows: Rows,
-    tried: BTreeMap<u32, Arc<Tried>>,
     /// The rooms that each leads to, in play or in dreams, and its passages there
     rooms: BTreeMap<u32, (Vec<u32>, Laid)>,
     last: FxHashMap<Asked, Laid>,
@@ -579,14 +578,13 @@ impl Ways {
     pub fn new(roads: &Roads, things: BTreeSet<Win>, dreamt: &Passages) -> Self {
         let roads = roads.only(&things);
         let rows = Rows::of(&roads.holdings, &things);
-        let tried: BTreeMap<u32, Arc<Tried>> = roads.rooms.iter().map(|(&room, exits)| (room, Tried::of(&rows, exits).into())).collect();
         let rooms = roads.rooms.iter().map(|(&room, exits)| {
             let played = exits.came.keys().filter_map(|to| if let To::Room(to) = to { Some((*to, None)) } else { None });
             let to: BTreeMap<u32, Option<u64>> = played.chain(dreamt.range((room, 0)..=(room, u32::MAX)).map(|(&(_, to), &price)| (to, Some(price)))).collect();
-            let laid = Laid::of(tried[&room].clone(), exits, &to.iter().map(|(&room, &in_dreams)| (Some(To::Room(room)), in_dreams)).collect::<Vec<_>>());
+            let laid = Laid::of(Tried::of(&rows, exits).into(), exits, &to.iter().map(|(&room, &in_dreams)| (Some(To::Room(room)), in_dreams)).collect::<Vec<_>>());
             (room, (to.into_keys().collect(), laid))
         }).collect();
-        Ways { rooms, tried, roads, rows, things, last: FxHashMap::default(), steps: FxHashMap::default(), far: FxHashMap::default() }
+        Ways { rooms, roads, rows, things, last: FxHashMap::default(), steps: FxHashMap::default(), far: FxHashMap::default() }
     }
 
     pub fn find(&mut self, last: &LastSteps, held: &Holding) -> Arc<Far> {
@@ -598,7 +596,10 @@ impl Ways {
             return far.clone();
         }
         for step in last {
-            self.last.entry(step.asked()).or_insert_with(|| Laid::of(self.tried.get(&step.room).cloned().unwrap_or_default(), self.roads.rooms.get(&step.room).unwrap_or(&Arc::default()), &[(step.to, step.in_dreams)]));
+            self.last.entry(step.asked()).or_insert_with(|| {
+                let tried = self.rooms.get(&step.room).map(|(_, laid)| laid.tried.clone()).unwrap_or_default();
+                Laid::of(tried, self.roads.rooms.get(&step.room).unwrap_or(&Arc::default()), &[(step.to, step.in_dreams)])
+            });
         }
         let mut steps = self.steps.remove(&key.1).unwrap_or_else(|| self.steps(&key.1));
         self.ask_last(last, &key.1, &mut steps);
