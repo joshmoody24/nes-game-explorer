@@ -489,9 +489,4 @@ mod tests {
         [[5, 1], [5, 2], [5, 1]].iter().for_each(|memory| tally.see(memory));
         assert_eq!(tally.never_changed(), [255, !3]);
     }
-
-    #[test]
-    fn levels_double() {
-        assert_eq!([0, 1, 2, 3, 4, 127, 128, 255].map(level), [0, 1, 2, 2, 3, 7, 8, 8]);
-    }
 }

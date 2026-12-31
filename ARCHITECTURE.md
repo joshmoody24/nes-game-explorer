@@ -23,7 +23,7 @@ All in `core/src/`. One line a file: its head says what it is for, and its funct
 | file | what it decides | must not know |
 |---|---|---|
 | `play.rs` | how one try is played | which save is next, what stays |
-| `listening.rs` | whether the game listens, ended, waits for START; whether a refill lasts | places, saves |
+| `listening.rs` | whether the game listens, ended, waits for START; whether a refill lasts | what a place is called, saves |
 | `place.rs` | where the camera is, and what a place is called | who stays or is chosen |
 | `game.rs` | how a new run gets into play; the numbers every game's run goes by | which game |
 | `player.rs` | which bytes hold the player's position, once at a new run | places, saves, what a button is called |
@@ -32,9 +32,9 @@ All in `core/src/`. One line a file: its head says what it is for, and its funct
 | `counts.rs`, `supplies.rs` | which bytes are items; which are supplies, by trying it; which say only where she is | choice |
 | `dreams.rs` | which numbers win something when they go on as they went; which rooms are dreamt in | the run; only answers leave it, never a state |
 | `lend.rs` | which new rooms lent things lead to, and the fewest that are enough | the run; only answers leave it, never a state |
-| `goals.rs` | what an end is: a new room, or while none is known a number moved on in the newest; for whom; what they take, who goes there and what for | how a thing is lent |
+| `goals.rs` | what an end is: the step into a new room, or while none is known one that moves a number on in the newest; for whom; what they take, who goes there and what for | how a thing is lent and played on with (`lend.rs` says what came of it) |
 | `fights.rs` | which number is to be moved on, step by step, and whether her supplies last | what a room or a monster is; how dear a step is (`roads.rs`) |
-| `turns.rs` | who of those who go toward one end is next | how near a room is |
+| `turns.rs` | who of those who go toward one end is next: the nearest, by turns of those who hold much and little | how a price is reckoned (`goals.rs`, `roads.rs`) |
 | `walk.rs` | where a try to fill up for fights starts, and when it goes back or begins anew | which turns fill up (`choice.rs`) |
 | `roads.rs` | how many tries a room or a win lies away, by what she holds | why anybody wants to go there |
 | `world.rs` | what a run knows. What it doesn't keep, nobody knows later | threads |
@@ -49,7 +49,9 @@ All in `core/src/`. One line a file: its head says what it is for, and its funct
 | `verdict.rs` | when enough was seen to say which of two sides is better | what was measured |
 
 **A run is told a ROM and nothing else.** A game over has no name in it: it is a wait that a button ends, and a way to a place nobody can name: that try keeps no more saves, but its end still tells what a game over undoes. `names/` holds people's
-words for a game's memory, and only `show.rs` can read them: no fact about one game stands anywhere else.
+words for a game's memory, and only `show.rs` can read them: no fact about one game stands anywhere else,
+but for limits in `game.rs` that were set by looking at Metroid (how long it stands still, how long its ending is) and hold for every game.
 
-**Tests** lie beside what they test, and in `core/tests/`: whole runs of `tiny/`, a small NES game of our own. A run cut off anywhere goes on as it was, one
+**Tests** lie beside what they test, and in `core/tests/`: whole runs of `tiny/`, a small NES game of our own. What takes minutes
+(dreams of a boss and of doors, films, a win from switching on) is in `core/tests/daily/`, and only `tools/test daily` plays it. A run cut off anywhere goes on as it was, one
 thread and one seed play the same twice, a save's buttons lead to that save, and translated code comes to the same states as the console alone.

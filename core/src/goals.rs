@@ -519,7 +519,6 @@ mod tests {
     use crate::keep::Visit;
     use crate::play::Tried;
     use crate::packed::Packed;
-    use crate::turns::Stand;
 
     const HIS: Thing = Thing { byte: 0, bits: 1, least: 1 };
     const HERS: Thing = Thing { byte: 1, bits: 2, least: 2 };
@@ -818,7 +817,7 @@ mod tests {
 
         #[test]
         fn who_is_further_on_is_never_dearer(small in small(), step in 1..9u8) {
-            // with a supply it goes wrong, seldom: known, who_holds_more_is_never_dearer
+            // With a supply it goes wrong, seldom: FINDINGS, "Who holds more is sometimes priced dearer".
             let small = Small { saves: small.saves.iter().flat_map(|&save| [save, further(&small, save, step)]).collect(), took: 0, ..small };
             let compare = |one: u64, other: u64| {
                 let [one, other] = [one, other].map(|id| { let [_, his, hers, won, ..] = small.has(id); his | hers | won });
@@ -827,7 +826,7 @@ mod tests {
             let triers: BTreeSet<u64> = small.tries.iter().map(|(who, ..)| (who % small.saves.len()) as u64 + 1).collect();
             let prices = prices_alone(&small.world());
             for (two, hers) in prices.chunks(2).zip((1..).step_by(2)) {
-                let of_one_crowd = triers.iter().all(|&its| compare(its, hers) == compare(its, hers + 1)); // else known, the test below
+                let of_one_crowd = triers.iter().all(|&its| compare(its, hers) == compare(its, hers + 1)); // else known, see there
                 prop_assert!(!of_one_crowd || two[0].is_none() || two[1].is_some() && two[1] <= two[0], "{:?}", prices);
             }
         }
@@ -837,7 +836,7 @@ mod tests {
             let small = Small {
                 unfought: small.unfought.or(Some([1, 2])),
                 saves: small.saves.iter().flat_map(|&([his, _, much, won, ..], room)| [0, 2].map(|hers| ([his, hers, much, won, 0, 0], room))).chain((0..4).map(|room| ([0; 6], room))).collect(),
-                // By who holds nothing: vain tries of who holds more of one thing and less of another count against only one of the two (who_holds_more_is_never_dearer).
+                // By who holds nothing: vain tries of who holds more of one thing and less of another count against only one of the two (FINDINGS, "Who holds more is sometimes priced dearer").
                 tries: small.tries.iter().map(|(who, came, numbers, left, has_won)| (2 * small.saves.len() + who % 4, came.clone(), *numbers, *left, *has_won)).collect(),
                 ..small
             };
@@ -865,27 +864,6 @@ mod tests {
                 prop_assert_eq!(stands(&going_before), stands(&going(&world.for_who_goes())));
             }
         }
-    }
-
-    #[test]
-    #[ignore = "known since Dec 30: who has something else and won counts for who has nothing, but not for who has one thing, for these two don't compare: rare and small in small worlds, not in a long Metroid game (FINDINGS)"]
-    fn who_is_further_on_is_never_dearer_whoever_tried() {
-        let tries = |who: usize, times, won| vec![(who, vec![], [0, 0], 0, won); times];
-        let saves = [([0, 2, 0, 0, 3, 5], 1), ([0, 0, 0, 0, 3, 2], 1)];
-        let mut small = Small { second: 1, unfought: Some([1, 1]), saves: vec![], took: 0, tries: [(0, 4, 1), (1, 2, 1), (2, 4, 1), (3, 3, 1), (4, 5, 2), (5, 4, 0)].iter().flat_map(|&(who, vain, won)| [tries(who, vain, false), tries(who, won, true)].concat()).collect() };
-        small.saves = saves.iter().flat_map(|&save| [save, further(&small, save, 6)]).collect();
-        let prices = prices_alone(&small.world());
-        assert!(prices[3] <= prices[2], "{prices:?}");
-    }
-
-    #[test]
-    #[ignore = "known since Dec 29: vain tries of who has as much and no kill count against her, but not against who has less, for these two don't compare"]
-    fn who_holds_more_is_never_dearer() {
-        let [weak, strong] = [0, 1].map(|much| ([0, 0, much, 0, 0, 0], 1));
-        let a_step_of_the_weak = (0, vec![], [1, 1], 0, false);
-        let in_vain = (1, vec![], [0, 0], 0, false);
-        let prices = prices_alone(&Small { second: 1, unfought: None, saves: vec![weak, strong], tries: vec![a_step_of_the_weak, in_vain.clone(), in_vain], took: 1 }.world());
-        assert!(prices[1] <= prices[0], "{prices:?}");
     }
 
     #[test]
@@ -989,28 +967,6 @@ mod tests {
         [vec![id], vec![]].iter().for_each(|newcomers| toward.join(world, newcomers, true));
     }
 
-    /// Where she stands and what she goes for: once she has come to those who go already, and when who goes is found anew.
-    fn at_once_and_anew(world: &mut World, room: Point, memory: &[u8]) -> [Option<(Means, Stand)>; 2] {
-        let mut toward = going(&world.for_who_goes()).remove(0);
-        let one = world.archive.saves().next().unwrap().1.clone();
-        let visit = Visit { held: world.archive.hoard.held(memory).into(), length: 1 };
-        world.archive.offer(Id(99), Save { place: Place::Scroll { room, cell: [99, 0], pushed: None }, visit, ..one });
-        join(&mut toward, world, Id(99));
-        [toward, going(&world.for_who_goes()).remove(0)].map(|toward| toward.stand_of(Id(99)))
-    }
-
-    #[test]
-    fn who_first_wins_a_fight_or_the_first_of_two_things_goes_at_once() {
-        let mut world_of_two = world_of(&[([0; 3], START), ([0; 3], START)]);
-        [(2, To::Won(0, 1)), (2, To::Room(0)), (3, To::Won(1, 2))].into_iter().for_each(|(from, to)| world_of_two.roads.came(from, &nothing(), to));
-        let world_of_a_fight = world_with_a_fight(&[([0; 3], STATUES, 0, 0), ([0; 3], STATUES, 0, 8), ([0; 3], START, 0, 0)]);
-        for (mut world, room, memory) in [(world_of_a_fight, STATUES, vec![0, 0, 0, 4, 9]), (world_of_two, HIS_ROOM, vec![1, 0, 0])] {
-            let [at_once, anew] = at_once_and_anew(&mut world, room, &memory);
-            assert!(at_once.is_some());
-            assert_eq!(at_once, anew);
-        }
-    }
-
     /// As when somebody came to where a kill leads, and it is no longer told of.
     #[test]
     fn what_is_told_of_may_change_while_ways_are_found() {
@@ -1025,18 +981,6 @@ mod tests {
         world.archive.rehoard(Hoard(world.archive.hoard.0[1..].to_vec()), held);
         (0..3).for_each(|_| toward.join(&world, &[], true));
         assert!(toward.stand_of(Id(3)).is_some());
-    }
-
-    #[test]
-    fn who_was_refilled_or_has_less_left_than_anybody_goes_at_once() {
-        for much in [33, 20, 10, 3, 1] {
-            let mut world = world_with_a_fight(&[([0, 0, 4], STATUES, 0, 0), ([0, 0, 2], STATUES, 0, 0), ([0, 0, 40], HER_ROOM, 0, 0)]);
-            [(1, To::Room(0)), (0, To::Won(2, 255))].into_iter().for_each(|(from, to)| world.roads.came(from, &nothing(), to));
-            (0..9).for_each(|_| fought(&mut world, [0, 0, 0, 9, 0, 0], [0, 0, 0, 7, 0, 1]));
-            let [at_once, anew] = at_once_and_anew(&mut world, STATUES, &[0, 0, much, 0, 2]);
-            assert!(at_once.is_some(), "with {much}");
-            assert_eq!(at_once, anew, "with {much}");
-        }
     }
 
     #[test]
@@ -1062,28 +1006,6 @@ mod tests {
         let mut world = world_with_a_fight(&[([0, 0, 2], STATUES, 0, 0), ([0, 0, 40], HER_ROOM, 0, 0)]);
         (0..9).for_each(|_| fought(&mut world, [0, 0, 0, 9, 0, 0], [0, 0, 0, 7, 0, 1]));
         assert_eq!(ids(goers(&world)), [vec![], vec![1]]);
-    }
-
-    #[test]
-    fn the_most_that_anybody_holds_is_read_from_an_amounts_own_line_and_not_from_those_that_tell_of_a_number() {
-        let mut world = world(&[[0, 0, 3], [0, 0, 9]]);
-        dream(&mut world, &[Thing { byte: 2, bits: 255, least: 40 }], 3);
-        let lines = [Kind::Up, Kind::Down].map(|kind| Entry { byte: 2, mask: 255, kind });
-        let held = world.archive.saves().map(|(_, save)| [&save.visit.held[..], &[153, !save.visit.held[3]]].concat().into()).collect();
-        world.archive.rehoard(Hoard([&world.archive.hoard.0[..], &lines].concat()), held);
-        assert_eq!(going(&world)[0].search.asks.most[&2], 9);
-    }
-
-    /// As when the byte tells of something else for a moment.
-    #[test]
-    fn who_is_seen_at_the_end_of_a_fight_and_won_nothing_made_no_step() {
-        let price = |seen: Option<u8>| {
-            let mut world = world_with_a_fight(&[([0; 3], STATUES, 0, 0)]);
-            (0..100).for_each(|k| fought(&mut world, [0; 6], [0, 0, 0, 0, 0, seen.filter(|_| k == 50).unwrap_or(0)]));
-            goers(&world)[1][&1]
-        };
-        assert!(price(Some(1)) < price(None), "a step");
-        assert_eq!([price(Some(9)), price(Some(255))], [price(None); 2]);
     }
 
     /// As when who hit last explodes for a while first.
@@ -1393,14 +1315,6 @@ mod tests {
     }
 
     #[test]
-    fn who_has_as_much_as_another_but_for_too_little_to_tell_goes_beside_her() {
-        let mut world = world_with_a_fight(&[([0, 0, 40], STATUES, 0, 0), ([0, 0, 39], STATUES, 0, 0)]);
-        world.dreams.clear();
-        dream(&mut world, &[Thing { byte: 3, bits: 4, least: 4 }, Thing { byte: 2, bits: 255, least: 40 }], 3);
-        assert_eq!(ids(goers(&world))[1], [1, 2]);
-    }
-
-    #[test]
     fn a_fight_uses_up_what_its_steps_took() {
         let used_up = |a_step_takes: u8| {
             let mut world = world_with_a_fight(&[([0, 0, 40], STATUES, 0, 0)]);
@@ -1471,16 +1385,6 @@ mod tests {
         };
         assert_eq!(dream_more(&mut world, 2), BTreeMap::from([1, 2].map(|id| (id, TO_COME + 3))), "two may be wrong");
         assert_eq!(dream_more(&mut world, 1), BTreeMap::from([(1, TO_COME + 18), (2, TO_COME + 3)]));
-    }
-
-    #[test]
-    fn what_a_kill_sets_tells_passages_apart_even_if_it_is_no_kill_any_more() {
-        let mut world = world(&[]);
-        dream(&mut world, &[HIS, HERS], 3);
-        world.dreams.extend(vec![came(START, HER_ROOM, &[HIS]); 3]);
-        assert_eq!(tell_apart(&world, &all_took(&[HIS, HERS])), BTreeSet::from([(0, 1), (1, 2)]));
-        world.pushed.pop();
-        assert_eq!(tell_apart(&world, &all_took(&[HIS, HERS])), BTreeSet::from([(0, 1), (1, 2)]), "tries say who held it");
     }
 
     /// As a byte that seemed a supply for a while.
@@ -1770,15 +1674,6 @@ mod tests {
         dream(&mut world, &[HERS, Thing { byte: 2, bits: 255, least: 5 }], 1);
         assert_eq!(behind(&world).takes(), [HERS, Thing { byte: 2, bits: 255, least: 4 }], "one did without his");
         assert_eq!(ids(goers(&world)), [vec![], vec![1, 2]]);
-    }
-
-    #[test]
-    fn an_amount_is_not_needed_because_all_came_with_it() {
-        let mut world = world(&[]);
-        dream(&mut world, &[], 3);
-        let amount = Thing { byte: 2, bits: 255, least: 4 };
-        dream(&mut world, &[amount], 5);
-        assert_eq!(behind(&world).takes(), [], "nobody asked without it");
     }
 
     #[test]

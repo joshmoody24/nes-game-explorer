@@ -16311,3 +16311,19 @@ The first step to one kind of goal; 49 lines of the program in, 44 out, tests no
 - Half of a goal's turns still fill up first, but only where a fight next door to that goal uses something up; without this, 1 would have turned it on nearly everywhere.
 - **Early look, not finished,** and by a first form that weighed fetching against a whole fight, not against the steps left: the start with both bosses still to beat, dice 21, played on for some 150M frames: the first saver who beat both after 99M, without the change after 159M. Of the goal's turns begun in Kraid's room 1,801 of 18,856 brought his health down, without it 1,755 of 17,624. One game: no harm seen, no gain shown. One number was listed, his health, and no junk.
 - **Weak:** seen in one game, at the wall it was thought out on.
+
+## Who holds more is sometimes priced dearer: the two smallest cases (known since Dec 29 and 30, still open)
+
+`Laid::prices` (`roads.rs`) counts only the tries of those who compare with her, which is a different crowd for each of two. Both cases were ignored tests in `goals.rs`; git keeps them (01d759cd).
+
+- **More of a supply:** one with none and one with 1 stand before the same fight. The weaker made a step in one try, the stronger failed twice. Those two failures count against the stronger alone, so she is priced dearer.
+- **A further step:** who holds something else and won counts for who holds nothing, but not for who holds one thing, for these two don't compare. So who is further on with both fights is priced dearer than herself six steps earlier.
+
+## The suite a landing passes takes 2 minutes of tests instead of 8 (Dec 31)
+
+Counted on the thinkpad, 4 cores, other jobs beside it; building and clippy (some 3 to 4 minutes in a fresh checkout) come on top, before and after.
+
+- **Before (01d759cd):** 504 s, played as two jobs: 28 s beside the code, 15 s for `play`, 315 s for `whole` without its six dream tests, 145 s for those. One test alone, "killed anywhere", took 300 s: each kill plays the rest of the run again, so its time grows with the square of its frames.
+- **After:** some 135 s. "Killed anywhere" plays 4M frames instead of 5M (at 3M it is killed at two places only). One dream test (15 s) stays, so that no landing breaks dreaming unseen.
+- **Once a day, by `tools/test daily`:** the other five dream tests, supplies, both films, the map, and a new one: somebody gets home from switching on. Four of the first four seeds did, after 29M to 46M frames.
+- **New before a landing:** `bytes`, `diary`, `show` and `verdict` are run as commands; a goal leads somebody to a room nobody stood in (it did in 8 of 12 games within 6M frames, in 5 within 2.1M).
