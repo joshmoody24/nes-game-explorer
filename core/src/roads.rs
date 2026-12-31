@@ -973,6 +973,30 @@ mod tests {
         assert!(without[0] > 400, "{without:?}");
     }
 
+    /// Behind a barrier that takes all 64 she holds, a fight takes 40 more, or a long walk nothing.
+    #[test]
+    fn who_is_left_with_nothing_behind_a_barrier_goes_the_way_that_takes_nothing() {
+        let number = |byte| Entry { byte, mask: 255, kind: Kind::Up };
+        let mut roads = Roads { things: [MISSILES].into(), ..Roads::default() };
+        let hits = |roads: &mut Roads, room, its| {
+            (0..900).for_each(|_| goes(roads, room, &with(0), [To::Watched(number(its))]));
+            (0..99).for_each(|_| goes(roads, room, &with(7), [To::Watched(number(its)), To::Step(number(its))]));
+        };
+        hits(&mut roads, 0, 1);
+        (0..99).for_each(|_| goes(&mut roads, 0, &with(7), [To::Room(1)]));
+        hits(&mut roads, 1, 2);
+        (0..900).for_each(|k| goes(&mut roads, 1, &with(0), (k % 9 == 0).then_some(To::Room(2))));
+        let fight = |room, its, upto| LastStep { upto, uses: [Use { byte: 7, by_a_step: 8000, without: 0 }].into(), ..LastStep::to(room, Some(To::Step(number(its)))) };
+        let mut ways = Ways::new(&roads, [MISSILES].into(), &Passages::new()).past(vec![Barrier { step: fight(0, 1, 8), end: 8, open: BTreeSet::new() }]);
+        let hers = with(7);
+        let fighting = ways.using(fight(1, 2, 5), &hers);
+        let price = |far: Far| far[&0].price(far[&0].last.lacks(&|_| 64), &Hers { much: &|_| 64, ..Hers::default() });
+        let walking = LastStep::to(1, Some(To::Room(2)));
+        let [both, one, other] = [vec![fighting.clone(), walking.clone()], vec![fighting], vec![walking]].map(|last| price(ways.find(&last.into_iter().collect(), &hers)));
+        assert!(other < one, "{one} {other}");
+        assert_eq!(both, other);
+    }
+
     #[test]
     fn a_file_has_counts_in_order_whichever_came_first() {
         let [one, other] = [Counts((0..99).map(|its| (its, 1)).collect()), Counts((0..99).rev().map(|its| (its, 1)).collect())];

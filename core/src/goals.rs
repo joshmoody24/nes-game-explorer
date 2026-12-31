@@ -1290,6 +1290,34 @@ mod tests {
     }
 
     #[test]
+    fn a_number_that_tries_walk_past_bars_nobody() {
+        let mut world = world_with_a_barrier(&[([0, 0, 42], START, 0), ([0, 0, 42], START, 8)]);
+        let number = Entry { byte: 5, mask: 255, kind: Kind::Up };
+        let k = world.archive.hoard.0.iter().position(|its| *its == number).unwrap();
+        let prices = |world: &World| { let going = who_goes(&world.for_who_goes()); [1, 2].map(|id| going[0].stand_of(world, Id(id)).unwrap().1.0) };
+        let walks = |stood_at: u8, world: &mut World| for _ in 0..30 {
+            let mut held = world.archive.find(Id(1)).unwrap().visit.held.to_vec();
+            held[k] = stood_at;
+            world.tried(Tried { began: held.clone().into(), most: held.clone().into(), held: held.into(), came: vec![START, STATUES], ..Tried::default() });
+        };
+        walks(8, &mut world);
+        let [before, behind] = prices(&world);
+        assert!(before > behind, "all had won it by the time they came there");
+        walks(0, &mut world);
+        walks(0, &mut world);
+        let [before, behind] = prices(&world);
+        assert_eq!(before, behind);
+    }
+
+    #[test]
+    fn what_only_a_barrier_uses_up_is_fetched_for_it() {
+        let mut world = world_with_a_barrier(&[([0, 0, 0], START, 0), ([0, 0, 200], HER_ROOM, 0)]);
+        world.costs.retain(|(room, _), _| *room == START);
+        (0..500).for_each(|_| world.roads.ended(crate::roads::Stand { room: 0, before: None }, &nothing(), &[To::Watched(Entry { byte: 5, mask: 255, kind: Kind::Up })]));
+        assert_eq!(who_goes(&world.for_who_goes())[0].stand_of(&world, Id(1)).unwrap().1.1, Some((2, 255)));
+    }
+
+    #[test]
     fn people_are_told_what_a_fight_uses_up_though_nobody_holds_as_much() {
         let world = world_with_a_boss(&[([0, 0, 60], STATUES, 0, 0)]);
         let told = told(&world).remove(0);
@@ -1908,6 +1936,32 @@ mod tests {
         let (first, price) = sent([1, 1]);
         assert!(first.is_some_and(|supply| supplies.contains(&supply)) && price < 1000, "{first:?} at {price}");
         assert_eq!(sent([8, 8]).0, None);
+    }
+
+    /// Both are fetched where she stands. Of the one the fight takes 44, of the other 160; without either it is next to hopeless.
+    #[test]
+    fn who_has_enough_of_one_supply_is_still_sent_for_the_other() {
+        let supplies: [Win; 2] = [(2, 255), (5, 255)];
+        let holds = |much: [u8; 2]| Holding::new(supplies.into_iter().zip(much.map(level)));
+        let mut roads = Roads::default();
+        for much in [[0, 200], [200, 0]] { (0..2000).for_each(|_| roads.tried(1, &holds(much))) }
+        (0..100).for_each(|_| { roads.tried(1, &holds([200; 2])); roads.came(1, &holds([200; 2]), To::Room(2)) });
+        [To::Room(1), To::Won(2, 255), To::Won(5, 255)].into_iter().for_each(|to| (0..100).for_each(|_| { roads.tried(0, &holds([1; 2])); roads.came(0, &holds([1; 2]), to) }));
+        let fight = Way { moves: Some(some(1)), uses: [(2, 4.0), (5, 14.5)].into(), ..LastStep { upto: 11, ..LastStep::to(1, Some(To::Room(2))) }.into() };
+        let most = BTreeMap::from([(2, 200), (5, 200)]);
+        let first = supplies.map(|(byte, bits)| ((byte, bits), vec![LastStep::to(0, Some(To::Won(byte, bits))).into()])).into();
+        let ways = Arc::new(Mutex::new(Ways::new(&roads, supplies.into(), &Passages::new())));
+        let mut world = World::new(vec![0; 6], &[], 100);
+        world.archive.rehoard(Hoard([2, 5].map(|byte| Entry { byte, mask: 255, kind: Kind::Proven }).to_vec()), Vec::new());
+        world.rooms.insert(START, 0);
+        let search = Search { amounts: fight.needs(&most).collect(), asks: Asks { last: vec![fight.clone()], fights: vec![fight], first, most, ..Asks::default() }, ways };
+        let sent = |much: u8| {
+            let ways = search.ways(&holds([much, 1]), &BTreeSet::new());
+            let (price, way) = search.asks.cheapest(&ways, &world, &saver(START, vec![much, 1])).unwrap();
+            (price, ways[way][&0].last.wins)
+        };
+        let all = [43, 44, 50, 63, 64].map(sent);
+        assert!(all.iter().all(|(_, first)| first.is_some()) && all.is_sorted_by(|less, more| less.0 >= more.0), "{all:?}");
     }
 
     #[test]
