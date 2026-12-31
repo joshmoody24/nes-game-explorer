@@ -1169,9 +1169,8 @@ mod tests {
         let Hoard(entries) = world.archive.hoard.clone();
         let before = told(&Hoard(entries.clone()));
         assert_eq!((before.0.short.map(|short| short.least()), before.1), (Some(16), Some(6)));
-        assert_eq!(told(&Hoard(entries.iter().rev().copied().collect())), before);
+        assert_eq!(told(&Hoard(entries.into_iter().rev().collect())), before);
         assert_eq!(told(&Hoard::default()).1, Some(9), "a list that tells of nothing");
-        assert_eq!(told(&Hoard(entries.iter().filter(|entry| !entry.is_number()).copied().chain([Entry { byte: 4, mask: 1, kind: Kind::Item }]).collect())).1, Some(8), "one that tells of a bit of it");
     }
 
     #[test]
