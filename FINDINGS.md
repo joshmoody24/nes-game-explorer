@@ -15211,7 +15211,7 @@ Metroid from power-on, 600M frames a game, dreams counted, seeds 3301 to 3305. T
 - **Seen on the tiny game:** 90 of 1,000 saves with scrambled memory went apart among 6 emulators before, 0 of 12,000 after (other dice; three emulators with translated code beside three without).
 - **Three more of the same family,** found by the review and mended: a picture switched on below the first sprite looked for its hits behind the sprite's own lines, the last sign of the last row was followed by what lies before the picture's tables, and sprites copied twice by one instruction at a frame's end ended the whole process.
 - **Metroid as played doesn't change:** 4.5M frames of random play from power-on, the same at every step on the old and the new emulator.
-- **Still so:** saving and loading isn't neutral for a program that uses the sound chip's frame interrupt (noted Dec 22): 15 to 17% of the scrambled saves, none of 3,000 frames of the tiny game itself.
+- **Still so:** saving and loading isn't neutral for a program that uses the sound chip's frame interrupt (noted Dec 22): 15 to 17% of the scrambled saves, none of 3,000 frames of the tiny game itself. *Mended Dec 31, see "Four faults that other games would show".*
 
 ## Saves whose buttons do nothing any more get fewer turns: helps where goals pull at them, less than hoped in one room (noted Dec 28, 04:30; tag: marks before play, two stored games, one seed; ~/metroid-work/lost-saves/build/MARKS.md, s/, out/)
 A save counts how many of its last tries in a row never left its spot; if n of them stayed, it takes its turn 1 time in 1+n, else everybody draws again. One try that leaves brings all turns back. The same in free play, toward goals, for the copies dreams stand in, and when a full archive gives saves up. "Lost" here means dead or dying by Metroid's own bytes, read only to check.
@@ -16299,3 +16299,14 @@ Same start, same dice, both arms from late files of the big game:
 - In a game begun from a file nobody goes for a goal before the first round, some 31M frames at this size, in both arms.
 - "Strong" and "fit" in these games' notes mean 100+ energy and 16+ missiles. The marks said 20+; both arms were counted by 16+.
 - The diary's format goes from 6 to 7 with this. The fourth number of an aim is these halvings; in diaries of format 7 that branches wrote on Dec 30 before 835d8bc9 it is how many tries more than the nearest's.
+
+## Four faults that other games would show (Dec 31, branch other-games-console)
+
+Found by reading; Metroid shows none of them. Each has a test on a made-up program or menu, seen to fail before its mend. No whole game that needs one was played.
+
+- **A menu half a screen away:** there and back put her a whole screen off for good, 2,432 px after ten visits. Mended. Still so: a scroll that comes to rest at 0, 100, 200 and 0 again ends a screen off.
+- **Replaced consoles** left 92 KB of heap behind each. Mended.
+- **The sound chip's frame interrupt** came at another moment after a load. The core now reckons it from the frame counter: 60 of 60 random programs play alike, saved or not. In play it comes one cycle later than before.
+- **A new run plays 1,000 random steps both ways** and refuses a game that drifts; some 0.07 s for Metroid. A pass is no proof. MMC5 cartridges are refused by their number.
+- **A still bar at the bottom** hid the scroll. Now the longest stretch of lines with one scroll counts. **Weak:** a still part at the top that is larger than what scrolls hides it now, and didn't before. Better would be to follow the part whose scroll changes over play.
+- **Same play as before?** Metroid from switching on, two dice, 15M frames, one thread: the same file (job 9428). The tiny game: the same file up to the leak's mend, another one with the check and the interrupt in (jobs 9446 to 9448). Why wasn't looked into; it leaves that interrupt on.
