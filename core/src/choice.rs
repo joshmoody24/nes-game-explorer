@@ -205,9 +205,10 @@ impl Choice {
     }
 
     fn weigh(&mut self, world: &World) {
-        let weight = weights(&world.archive);
+        let foremost: Vec<(Id, &Save)> = world.archive.foremost().collect(); // once: finding them takes most of the time, and all wait
+        let weight = weights(&foremost);
         let mut rooms: BTreeMap<_, Vec<_>> = BTreeMap::new();
-        world.archive.foremost().for_each(|(id, save)| rooms.entry(Reverse(world.room_of(&save.place))).or_default().push(((id, save.tries), weight(save))));
+        foremost.iter().for_each(|&(id, save)| rooms.entry(Reverse(world.room_of(&save.place))).or_default().push(((id, save.tries), weight(save))));
         self.crowd = Drawn::of(rooms.values().flatten().copied());
         self.rooms = rooms.into_values().map(|those| Drawn::of(those.into_iter())).collect();
         (self.weighed_at, self.gone) = (Some((world.made, world.rooms.len())), 0);
@@ -224,11 +225,11 @@ pub fn cumulative(weights: Vec<u64>) -> impl Iterator<Item = u64> {
 }
 
 /// What a save's turns are by: how the foremost look and how old their ground is.
-pub fn weights(archive: &Archive) -> impl Fn(&Save) -> u64 + '_ {
+pub fn weights(foremost: &[(Id, &Save)]) -> impl Fn(&Save) -> u64 {
     let look = |save: &Save| save.look.expect("a save has a look once it was played again (Stored::played)");
     let mut looks: FxHashMap<i64, u64> = FxHashMap::default();
-    archive.foremost().for_each(|(_, save)| *looks.entry(look(save)).or_default() += 1);
-    let mut ages: Vec<Id> = archive.foremost().map(|(_, save)| save.ground).collect();
+    foremost.iter().for_each(|(_, save)| *looks.entry(look(save)).or_default() += 1);
+    let mut ages: Vec<Id> = foremost.iter().map(|(_, save)| save.ground).collect();
     ages.sort_unstable();
     let at_least_as_old = move |save: &Save| ages.partition_point(|&ground| ground <= save.ground) as u64;
     move |save| {
