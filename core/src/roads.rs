@@ -339,6 +339,15 @@ impl Roads {
         self.rooms.values().filter_map(move |exits| exits.came.get(&To::Room(room))).flat_map(|counts| counts.0.keys()).map(|&number| &self.holdings[number])
     }
 
+    /// Whether anybody who hadn't this as she set out came to the room, and didn't win it on the way: where no more came than won it, each may have.
+    pub fn came_without(&self, room: u32, thing: Win) -> bool {
+        self.rooms.values().any(|exits| {
+            let times = |to: To, its: &usize| exits.came.get(&to).and_then(|counts| counts.0.get(its)).copied().unwrap_or(0);
+            let hadnt = exits.tries.0.keys().filter(|&&its| self.holdings[its].says(thing) == Some(0));
+            hadnt.into_iter().any(|its| times(To::Room(room), its) > times(To::Won(thing.0, thing.1), its))
+        })
+    }
+
     /// The rooms where tries that won this began.
     pub fn won_from(&self, thing: To) -> impl Iterator<Item = u32> + '_ {
         self.rooms.iter().filter(move |(_, exits)| exits.came.contains_key(&thing)).map(|(&room, _)| room)

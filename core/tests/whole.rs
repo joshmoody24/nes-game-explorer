@@ -361,15 +361,17 @@ fn a_run_goes_on_after_a_write_that_failed_and_writes_all_of_it_later() {
 #[test]
 fn a_run_says_how_many_programs_played_it() {
     let folder = tempfile::tempdir().unwrap();
-    for (name, before, told) in [("new", vec![], "1"), ("another's", vec![(0, "another".to_string())], "2"), ("old", vec![(7, "another".to_string())], "2, after whoever began it")] {
+    let another = |since: &u64| (*since, "another".to_string());
+    for (name, frames, before, told) in [("new", 0, vec![], "1"), ("looked at", 7, vec![0, 7], "2"), ("only opened", 0, vec![0], "1"), ("old", 7, vec![], "1, after whoever began it")] {
         let path = folder.path().join(name);
         begin(&path, whereabouts(), &game()).unwrap();
-        let Stored { began, mut world, .. } = Stored::read(&path).unwrap();
-        world.programs = before;
+        let (began, mut world) = read(&path, &game()).unwrap();
+        (world.frames, world.programs) = (frames, before.iter().map(another).collect());
         std::fs::remove_file(&path).unwrap();
         file::begin(&path, &began, &world).unwrap();
-        for frames in [1, 2] {
-            assert!(show::programs(&go_on(&path, &game(), &limits(frames, 1)).unwrap()).ends_with(&format!(": {told}")));
+        for more in [100_000, 1, 200_000] {
+            let world = go_on(&path, &game(), &limits(more, 1)).unwrap();
+            assert!(show::programs(&world).ends_with(&format!(": {told}")), "{name}: {:?}", world.programs);
         }
     }
 }
@@ -444,9 +446,13 @@ fn a_run_goes_on_without_the_few_saves_that_come_out_different() {
         (went, went_with_others) = (went + usize::from(!gone.is_empty()), went_with_others + usize::from(gone.len() > 1));
         if went_with_others < 4 && gone.len() > 1 {
             let was = std::fs::read(&damaged).unwrap();
+            let aside = damaged.with_extension(format!("run.{}.run", whole.frames));
+            std::os::unix::fs::symlink("nowhere", &aside).unwrap();
+            assert!(go_on(&damaged, &game(), &limits(whole.frames + 600_000, 4)).is_err() && std::fs::read(&damaged).unwrap() == was, "no file but this has them");
+            std::fs::remove_file(&aside).unwrap();
             let live = go_on(&damaged, &game(), &limits(whole.frames + 600_000, 4)).unwrap();
-            assert!(std::fs::read(damaged.with_extension(format!("run.{}.run", whole.frames))).unwrap() == was, "the file with them stays for who looks for the fault");
-            std::fs::remove_file(damaged.with_extension(format!("run.{}.run", whole.frames))).unwrap();
+            assert!(std::fs::read(&aside).unwrap() == was, "the file with them stays for who looks for the fault");
+            std::fs::remove_file(&aside).unwrap();
             assert!(live.frames > whole.frames && gone.iter().all(|&id| live.archive.find(id).is_none()));
             assert!(read(&damaged, &game()).unwrap().1 == live);
         }
@@ -538,6 +544,35 @@ fn great_moments(console: &mut Console) -> [Vec<u8>; 4] {
     console.load(&home).unwrap();
     win()[almost_home().len()..].iter().for_each(|&(buttons, frames)| console.hold(buttons, frames));
     [home, fanfare, lost, console.now().unwrap()]
+}
+
+#[test]
+fn a_game_over_empties_her_bag_in_the_forgetful_game_alone_and_the_same_line_wins_both() {
+    let bag_after_a_game_over = |rom: &str| {
+        let mut console = game_of(rom).console().unwrap();
+        let [_, _, lost, ending] = great_moments(&mut console);
+        assert_eq!(console.bytes(&ending, &[BOOTS, DEAD, DOOR_OPEN, HOME]), [1, 3, 1, 1], "{rom}");
+        console.load(&lost).unwrap();
+        [START, 0].iter().for_each(|&buttons| console.hold(buttons, 16));
+        let begun_again = console.now().unwrap();
+        assert!(console.byte(&begun_again, ENERGY) > 0 && listens(&mut console, &begun_again).unwrap(), "{rom}: she plays again");
+        console.bytes(&begun_again, &[BOOTS, DEAD, DOOR_OPEN])
+    };
+    assert_eq!(["TINY_ROM", "TINY_FORGETS_ROM"].map(bag_after_a_game_over), [vec![1, 3, 1], vec![0, 0, 0]]);
+}
+
+#[test]
+fn a_try_that_goes_over_a_game_over_tells_what_that_undid() {
+    let bags = |rom: &str| -> BTreeSet<u8> {
+        let mut console = game_of(rom).console().unwrap();
+        let [dying, ..] = great_moments(&mut console).map(|state| poked(&console, &state, &[(ENERGY, 0)]));
+        let start = From { place: Place::Scroll { room: [2, 2], cell: [0, 0], pushed: None }, position: [512, 480], before: None, length: 0, state: dying };
+        let (mut waits_end, mut dice) = (WaitsEnd::default(), Dice::new(&[1]));
+        let tries = (0..200).map(|_| explore(&mut console, &whereabouts(), &mut waits_end, &Default::default(), &start, &mut dice).unwrap());
+        let told = tries.filter_map(|segment| segment.tried.memories).filter(|memories| memories.after[ENERGY] > 0);
+        told.map(|memories| { assert_eq!(memories.room, None); memories.after[BOOTS] }).collect()
+    };
+    assert_eq!(["TINY_ROM", "TINY_FORGETS_ROM"].map(bags), [BTreeSet::from([1]), BTreeSet::from([0])]);
 }
 
 #[test]

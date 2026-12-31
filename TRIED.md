@@ -38,6 +38,7 @@ An index to FINDINGS.md: one line for each idea, up to Dec 31. Look here before 
 - **yes** · Count only tries that were watched for a hit, and price every hit still to go. Barrier 2 broken at 97M and 124M frames, without it never in 400M (late, 2 games against 1; Dec 29, "2026-12-29: A try from before anybody looked says nothing").
 - **no, taken out** · Price with every item she still lacks (the "forgetting" mend). Strong savers broke 3 barriers with it, 8 without (late, 4 pairs; Dec 29, "The mend for forgetting goes out again"). *CONTRADICTS "Who lacks several items is priced with all of them", which had landed it the same day; part of it is back in the unlanded Dec 31 work, to be raced alone.*
 - **unclear, promising** · Keep the last reached goal open for who comes fuller. Silence 100% to 1%; strong one behind barrier 4 in 4 of 4 against 1 of 4 (late; Dec 30, "The last end kept open for who comes fuller"). *A first form missed its mark (63,214 goal turns, nobody new through: "Branches cleared out"); review of Dec 31 found "newest room" is a wrong stand-in for "last goal".*
+- **yes** · That goal stays until another is reached: a new room elsewhere no longer ends it, nor makes savers in mid-fight one place again. A stored late game had no goal left while 35,210 savers stood in the last boss's room (paper; Dec 31, "A new room elsewhere ended everybody's fight").
 - **no** · Take a goal back at once when somebody reached it. No difference: barrier 2 in 6 of 16 against 7 of 16 (late; Dec 30, "Who is the first to have something goes toward goals at once").
 - **no** · Goals that only one dream saw, while none is sure. 0 of 5 games; the same three false goals each time (late; Dec 30, "Why goals fall silent at the last boss").
 - **no** · Make a dreamt win nobody made in play a goal. Missed in three ways of counting; 53 old wins look unmade (paper; Dec 30, "Why goals fall silent at the last boss").
@@ -321,6 +322,7 @@ An index to FINDINGS.md: one line for each idea, up to Dec 31. Look here before 
 - **yes, cause found** · Why Mario sticks in 7-4. A hidden count: past the maze 3 of 3 with its bytes, 0 of 3 without (other game, by hand; Dec 24, "Mario as the check on").
 - **yes, as a test** · Our own little game, on two consoles. 5 of 5 on a made-up console (toy; Dec 24, "The tiny game on a console that isn't an NES"). *Hardly uses goals, so it can't judge them (Dec 29).*
 - **yes** · Told nothing: no start, no health, no "game over" look. 17 squares against 18; Mario further than before (4-1) (whole, 3 games; Dec 26, "Told nothing: a run gets a ROM and no word").
+- **yes, parts only** · Four faults of the console and the camera that Metroid doesn't show: half-screen menus, a save that forgets the sound chip's interrupt, a bar at the bottom, leaked heap. Each fails before its mend (toy; Dec 31, "Four faults that other games would show"). *No whole game that needs them was played.*
 
 ## How we test
 - **no, misleads** · Few seeds a wall. The same program 0 of 5, then 4 of 4 (late; Nov 27, "The bench is a coin flip per wall").

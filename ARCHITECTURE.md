@@ -27,13 +27,14 @@ All in `core/src/`. One line a file: its head says what it is for, and its funct
 | `listening.rs` | whether the game listens, ended, waits for START; whether a refill lasts | what a place is called, saves |
 | `place.rs` | where the camera is, and what a place is called | who stays or is chosen |
 | `game.rs` | how a new run gets into play; the numbers every game's run goes by | which game |
+| `drift.rs` | which games are refused at a new run, as they play on from a save in another way | how the run plays |
 | `player.rs` | which bytes hold the player's position, once at a new run | places, saves, what a button is called |
 | `keep.rs`, `archive.rs` | who stays at a place, who is its foremost, who goes when there are too many | how a try is played |
 | `choice.rs` | which save is next, that every other free turn goes by room, newer ones more often, who joins those going to an end between rounds, that every end has as many turns as any other, and how many of them fill up | how a try is played |
 | `counts.rs`, `supplies.rs` | which bytes are items; which are supplies, by trying it; which say only where she is | choice |
 | `dreams.rs` | which numbers win something when they go on as they went; which rooms are dreamt in | the run; only answers leave it, never a state |
 | `lend.rs` | which new rooms lent things lead to, and the fewest that are enough | the run; only answers leave it, never a state |
-| `goals.rs` | what an end is: the step into a new room, or while none is known one that moves a number on in the newest; for whom; what they take, who goes there and what for | how a thing is lent and played on with (`lend.rs` says what came of it) |
+| `goals.rs` | what an end is: the step into a new room, or while none is known one that moves a number on in the last end reached; for whom; what they take, who goes there and what for | how a thing is lent and played on with (`lend.rs` says what came of it) |
 | `fights.rs` | which number is to be moved on, step by step, and whether her supplies last | what a room or a monster is; how dear a step is (`roads.rs`) |
 | `turns.rs` | who of those who go toward one end is next: the nearest, by turns of those who hold much and little | how a price is reckoned (`goals.rs`, `roads.rs`) |
 | `walk.rs` | where a try to fill up for fights starts, and when it goes back or begins anew | which turns fill up (`choice.rs`) |

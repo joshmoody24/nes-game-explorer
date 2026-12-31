@@ -15211,7 +15211,7 @@ Metroid from power-on, 600M frames a game, dreams counted, seeds 3301 to 3305. T
 - **Seen on the tiny game:** 90 of 1,000 saves with scrambled memory went apart among 6 emulators before, 0 of 12,000 after (other dice; three emulators with translated code beside three without).
 - **Three more of the same family,** found by the review and mended: a picture switched on below the first sprite looked for its hits behind the sprite's own lines, the last sign of the last row was followed by what lies before the picture's tables, and sprites copied twice by one instruction at a frame's end ended the whole process.
 - **Metroid as played doesn't change:** 4.5M frames of random play from power-on, the same at every step on the old and the new emulator.
-- **Still so:** saving and loading isn't neutral for a program that uses the sound chip's frame interrupt (noted Dec 22): 15 to 17% of the scrambled saves, none of 3,000 frames of the tiny game itself.
+- **Still so:** saving and loading isn't neutral for a program that uses the sound chip's frame interrupt (noted Dec 22): 15 to 17% of the scrambled saves, none of 3,000 frames of the tiny game itself. *Mended Dec 31, see "Four faults that other games would show".*
 
 ## Saves whose buttons do nothing any more get fewer turns: helps where goals pull at them, less than hoped in one room (noted Dec 28, 04:30; tag: marks before play, two stored games, one seed; ~/metroid-work/lost-saves/build/MARKS.md, s/, out/)
 A save counts how many of its last tries in a row never left its spot; if n of them stayed, it takes its turn 1 time in 1+n, else everybody draws again. One try that leaves brings all turns back. The same in free play, toward goals, for the copies dreams stand in, and when a full archive gives saves up. "Lost" here means dead or dying by Metroid's own bytes, read only to check.
@@ -16307,6 +16307,32 @@ Same start, same dice, both arms from late files of the big game:
 - **More of a supply:** one with none and one with 1 stand before the same fight. The weaker made a step in one try, the stronger failed twice. Those two failures count against the stronger alone, so she is priced dearer.
 - **A further step:** who holds something else and won counts for who holds nothing, but not for who holds one thing, for these two don't compare. So who is further on with both fights is priced dearer than herself six steps earlier.
 
+## 2026-12-31: A new room elsewhere ended everybody's fight
+
+Read from stored files, nothing played yet.
+
+**What was wrong.** While no unreached room is known, the goal is the last one reached. The program took the newest room for that. So whoever walked into any unseen room, anywhere, ended the goal of those in the midst of a fight. At the next dream the fight's unsure numbers were forgotten too: its savers became one place again and competed there without their hits. That can't be undone.
+
+| a late game's file | rooms seen after the last boss's | savers in his room | goals |
+|---|---|---|---|
+| one-9801 (47.8 billion frames) | 0 | 11,883 | his room |
+| one-9804, played on (47.9 billion) | 6 | 35,210 | none |
+
+**Now** the last reached goal is the newest room that dreams surely came to, or where a number surely wins something. A number that won once doesn't make one: among the 25 newest rooms of four files, 49 of 100 have such a number, mostly the same three bytes.
+
+Seeking and forgetting are two questions. Which goal is sought may change with each dream. Whose places are merged asks less: the last room where a number was sure even once keeps all its numbers, though dreams doubt them later. All other doubted numbers' places are merged as before, so at most two rooms keep doubtful ones.
+
+**Still open.** If a number in a newer room was sure for a moment by luck, and those of the fight's room are doubted too, the fight's places are merged. One odd reading at a number's end finishes the fight for everybody; so does a saver who came in with the number there. A number that wins by wrapping round has its end at its beginning. Who finished a fight should be noted when it happens, not worked out from the savers that are left: in one old file only 14,329 of 38,998 lines still have their first saver.
+
+## 2026-12-31: Five small faults that reviews found by reading
+
+Each is true by the code, with a test. How often each strikes wasn't counted, and nothing was played.
+- The last step of a number counted as a failed try where nobody knows what a win leaves.
+- Junk that one dream took, and of which one saver holds a lot, put everybody else into one basket. In a room that somebody stood in already, supplies now make baskets only once it is known what a step there costs.
+- Who won a thing on the way counted as having come without it. Still open: many who won it, whether they came or not, hide a few who truly came without it, as only sums are compared.
+- One lucky step without missiles among a few tries said that nobody needs missiles.
+- If the file with saves that came out different couldn't be set aside, the run went on and its next write replaced the only file that held them. Now it stops there. A disk without hard links can't go on then.
+
 ## The suite a landing passes takes 2 minutes of tests instead of 8 (Dec 31)
 
 Counted on the thinkpad, 4 cores, other jobs beside it; building and clippy (some 3 to 4 minutes in a fresh checkout) come on top, before and after.
@@ -16315,3 +16341,14 @@ Counted on the thinkpad, 4 cores, other jobs beside it; building and clippy (som
 - **After:** some 135 s. "Killed anywhere" plays 4M frames instead of 5M (at 3M it is killed at two places only). One dream test (15 s) stays, so that no landing breaks dreaming unseen.
 - **Once a day, by `tools/test daily`:** the other five dream tests, supplies, both films, the map, and a new one: somebody gets home from switching on. Four of the first four seeds did, after 29M to 46M frames.
 - **New before a landing:** `bytes`, `diary`, `show` and `verdict` are run as commands; a goal leads somebody to a room nobody stood in (it did in 8 of 12 games within 6M frames, in 5 within 2.1M).
+
+## Four faults that other games would show (Dec 31, branch other-games-console)
+
+Found by reading; Metroid shows none of them. Each has a test on a made-up program or menu, seen to fail before its mend. No whole game that needs one was played.
+
+- **A menu half a screen away:** there and back put her a whole screen off for good, 2,432 px after ten visits. Mended. Still so: a scroll that comes to rest at 0, 100, 200 and 0 again ends a screen off.
+- **Replaced consoles** left 92 KB of heap behind each. Mended.
+- **The sound chip's frame interrupt** came at another moment after a load. The core now reckons it from the frame counter: 60 of 60 random programs play alike, saved or not. In play it comes one cycle later than before.
+- **A new run plays 1,000 random steps both ways** and refuses a game that drifts; some 0.07 s for Metroid. A pass is no proof. MMC5 cartridges are refused by their number.
+- **A still bar at the bottom** hid the scroll. Now the longest stretch of lines with one scroll counts. **Weak:** a still part at the top that is larger than what scrolls hides it now, and didn't before. Better would be to follow the part whose scroll changes over play.
+- **Same play as before?** Metroid from switching on, two dice, 15M frames, one thread: the same file (job 9428). The tiny game: the same file up to the leak's mend, another one with the check and the interrupt in (jobs 9446 to 9448). Why wasn't looked into; it leaves that interrupt on.

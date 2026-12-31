@@ -18,6 +18,7 @@ use crate::counts::{candidates, Held, Hoard, Kind, SURE};
 use crate::diary::{self, Diary, Entry, Made};
 use crate::dice::Dice;
 use crate::dreams::{self, Asked, Origin};
+use crate::drift;
 use crate::goals::{self, Aim};
 use crate::keep::shared;
 use crate::file::{self, Began, Stored};
@@ -91,7 +92,7 @@ pub fn replayed(path: &Path, game: &Game, only_living: bool) -> Result<(Began, B
     stored.world.lines = Arc::into_inner(lines).expect("what the threads were given is free once they told");
     let elsewhere = stored.led_elsewhere(&states)?;
     if !elsewhere.is_empty() {
-        tell(stderr(), &format!("{} living saves came out different and are left out", elsewhere.len()));
+        tell(stderr(), &format!("{} saves came out different and are left out", elsewhere.len()));
         states.retain(|id, _| !elsewhere.contains(id));
     }
     Ok((stored.began, made.into_iter().filter_map(|(id, (at, place))| Some((id, Replayed { at, place, state: states.remove(&id)? }))).collect()))
@@ -113,8 +114,9 @@ pub fn begin(path: &Path, whereabouts: Whereabouts, game: &Game) -> Result<()> {
     begin_at(path, whereabouts, game, enter(&mut game.console()?)?)
 }
 
-/// As if play began at first.
+/// As if play began at first. A game whose saves don't lead back to it is refused.
 pub fn begin_at(path: &Path, whereabouts: Whereabouts, game: &Game, first: Vec<u8>) -> Result<()> {
+    drift::refuse(game, &first)?;
     let mut console = game.console()?;
     let (memory, scroll) = (console.whole_memory(&first), console.scroll(&first));
     let mut world = World::new(memory.clone(), &clocks(&mut console, &first)?, usize::MAX);
@@ -318,17 +320,20 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
     stored.world.archive.budget = limits.saves;
     ensure!(stored.began.rom == digest(&game.rom)?, "{} is a run of another ROM", path.display());
     let program = format!("{} {}", digest(Path::new("/proc/self/exe"))?, digest(&game.core)?);
-    if stored.world.programs.last().is_none_or(|(_, last)| *last != program) {
-        stored.world.programs.push((stored.world.frames, program));
+    let programs = &mut stored.world.programs;
+    programs.retain(|(since, _)| *since < stored.world.frames); // the others opened it and played nothing
+    if programs.last().is_none_or(|(_, last)| *last != program) {
+        programs.push((stored.world.frames, program));
     }
     let whereabouts = stored.began.whereabouts;
     let pool = Pool::new(game, limits.threads, &stored.began.first)?;
+    // TODO (Dec 31, 2026): a file from a machine with more memory can be too big for this one, and nobody has to go before all are played again.
     let (world, gone) = stored.played(&pool)?;
     tell(stdout(), &format!("{} live saves played again in {:.1} s, {} came out different and went", world.archive.len() + gone.len(), resumed.elapsed().as_secs_f64(), gone.len()));
     let at_first = world.frames;
     if !gone.is_empty() {
         let some: Vec<u64> = gone.iter().take(10).map(|id| id.0).collect();
-        tell(stdout(), &format!("among them {some:?}; the file with them: {:?}", file.set_aside(at_first)));
+        tell(stdout(), &format!("among them {some:?}; the file with them: {}", file.set_aside(at_first)?.display()));
     }
     let run = Arc::new(RwLock::new(Run { world, diary: Diary::open(path, at_first)?, choice: Mutex::new(Choice::new(limits.threads)), size: file.size, began: Moment::now(at_first), threads: limits.threads, said: Instant::now() }));
     let mut dice = begin_anew(&pool, limits.seed, at_first)?;

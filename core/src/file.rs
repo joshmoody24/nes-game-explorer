@@ -72,29 +72,27 @@ impl Stored {
     }
 
     /// The world as it was, its saves' states played again from their buttons and held to what they were; and which came out different and are gone.
-    /// If most do, it isn't the saves' fault.
-    pub fn played(self, pool: &Pool) -> Result<(World, Vec<Id>)> {
-        let Stored { mut world, sums, .. } = self;
-        let sums: FxHashMap<Id, u32> = world.states().map(|(id, _)| id).zip(sums).collect();
-        let lines = Arc::new(std::mem::take(&mut world.lines));
-        let states = lines.states(pool, sums.keys().copied().collect())?;
-        world.lines = Arc::into_inner(lines).expect("what the threads were given is free once they told");
+    pub fn played(mut self, pool: &Pool) -> Result<(World, Vec<Id>)> {
+        let known = self.world.states().map(|(id, _)| id).collect();
+        let lines = Arc::new(std::mem::take(&mut self.world.lines));
+        let states = lines.states(pool, known)?;
+        self.world.lines = Arc::into_inner(lines).expect("what the threads were given is free once they told");
+        let elsewhere = self.led_elsewhere(&states)?;
+        let Stored { mut world, .. } = self;
         world.archive.give_places();
-        let were = world.archive.len();
-        let gone = world.lose(&sums.into_iter().filter(|(id, sum)| states[id].sum() != *sum).map(|(id, _)| id).collect());
-        ensure!(2 * world.archive.len() >= were, "the buttons of {} saves of {} led somewhere else, save {}'s among them: is it this core and game?", gone.len(), were, gone[0].0);
+        let gone = world.lose(&elsewhere);
         let living: Vec<Packed> = world.archive.saves().map(|(id, _)| states[&id].clone()).collect();
         let looks = pool.map(living, |player, state| Ok(sprite_look(&player.console.whole_memory(&player.packer.unpack(state)?))))?;
         world.give_back(&states, looks)?;
         Ok((world, gone))
     }
 
-    /// The living saves whose state here isn't what the file was written with. If that is most of them, it isn't the saves' fault.
+    /// The saves whose state here isn't what the file was written with. If that is most of the living, it isn't the saves' fault.
     pub fn led_elsewhere(&self, states: &FxHashMap<Id, Packed>) -> Result<FxHashSet<Id>> {
-        let living: FxHashSet<Id> = self.world.archive.saves().map(|(id, _)| id).collect();
-        let written = self.world.states().map(|(id, _)| id).zip(&self.sums).filter(|(id, _)| living.contains(id));
-        let elsewhere: FxHashSet<Id> = written.filter(|(id, &sum)| states[id].sum() != sum).map(|(id, _)| id).collect();
-        ensure!(2 * elsewhere.len() <= living.len(), "the buttons of {} saves of {} led somewhere else: is it this core and game?", elsewhere.len(), living.len());
+        let written = self.world.states().map(|(id, _)| id).zip(&self.sums);
+        let elsewhere: FxHashSet<Id> = written.filter(|(id, &sum)| states.get(id).is_some_and(|state| state.sum() != sum)).map(|(id, _)| id).collect();
+        let (all, gone) = (self.world.archive.len(), self.world.archive.saves().filter(|(id, _)| elsewhere.contains(id)).count());
+        ensure!(2 * gone <= all, "the buttons of {gone} saves of {all} led somewhere else: is it this core and game?");
         Ok(elsewhere)
     }
 
@@ -240,7 +238,7 @@ mod tests {
         assert!(world.archive.len() == 3 && !world.archive.hoard.0.is_empty() && !world.pushed.is_empty());
         let mut sum = rustc_hash::FxHasher::default();
         std::hash::Hasher::write(&mut sum, &rmp_serde::to_vec_named(&(began, world, &*PRESSES, CELL)).unwrap());
-        assert_eq!(std::hash::Hasher::finish(&sum) as u32, 476346920, "what a file holds changed: see what FORMAT says, and then put this number here");
+        assert_eq!(std::hash::Hasher::finish(&sum) as u32, 436529612, "what a file holds changed: see what FORMAT says, and then put this number here");
     }
 
     #[test]

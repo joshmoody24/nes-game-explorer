@@ -56,7 +56,8 @@ impl Most {
 
 pub fn programs(world: &World) -> String {
     let who_began = if world.programs.first().is_some_and(|(since, _)| *since == 0) { "" } else { ", after whoever began it" };
-    format!("programs that played it: {}{who_began}", world.programs.len())
+    let played: BTreeSet<&String> = world.programs.iter().filter(|(since, _)| *since < world.frames).map(|(_, program)| program).collect();
+    format!("programs that played it: {}{who_began}", played.len())
 }
 
 /// Lines of "what: number", some with a save's number behind it for clip.

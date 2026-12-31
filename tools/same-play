@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# Do two commits play the same? Each plays the same game with one thread and one seed, and their run files and diaries have to be equal, byte for byte. If they
+# aren't: the first try or dream that differs. Beside it the speed of both, which play at the same time. Ends with 0: same, 1: different, 2: it can't say.
+# Usage: tools/same-play <old> <new>
+#            tiny's hungry game, whose goal stays a room nobody stood in, and tiny's own, whose goal comes to be the number of the last room reached;
+#            each from its beginning, and on from the file that <old> then has
+#        tools/same-play <old> <new> <rom> <run> <frames>
+#            on from a copy of a stored run, to so many frames of it in all
+# Where it counts no tries toward goals, it says nothing about goals.
+set -Eeuo pipefail
+trap 'exit 2' ERR
+cd "$(dirname "$0")/.."
+[ $# = 2 ] || [ $# = 5 ] || { sed -n 2,9p "$0"; exit 2; }
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+declare -A program
+build() { # side, commit
+  mkdir "$work/$1"
+  git archive "$2" | tar -x -C "$work/$1"
+  program[$1]=$("$work/$1/tools/built")
+}
+build old "$1"
+build new "$2"
+
+explorer() { # side, arguments; in the commit's own shell, for that brings its console
+  "$work/$1/tools/dev" "${program[$1]}" "${@:2}"
+}
+
+plays() { # side, rom, frames
+  explorer "$1" play "$2" "$work/$1.run" --threads 1 --seed 1 --frames "$3" > "$work/$1.log" 2>&1 || { tail -n 3 "$work/$1.log" >&2; exit 2; }
+  explorer "$1" diary "$work/$1.run" > "$work/$1.told"
+}
+
+differs=0
+compare() { # what it goes on from, rom, frames; both runs are where they begin, without a diary: so it tells of this leg alone
+  plays old "$2" "$3" & local old=$!
+  plays new "$2" "$3" & local new=$! failed=
+  wait "$old" || failed=1
+  wait "$new" || failed=1
+  [ -z "$failed" ] || exit 2
+  for side in old new; do
+    grep -q '"Tried"' "$work/$side.told" || { echo "$1: $side played nothing, so this tells nothing" >&2; exit 2; }
+  done
+  local said=SAME file
+  for file in run run.diary; do
+    cmp -s "$work/old.$file" "$work/new.$file" || { said=DIFFERENT; differs=1; echo "$1: another .$file"; }
+  done
+  echo "$1: $said"
+  cmp -s "$work/old.told" "$work/new.told" || { diff "$work/old.told" "$work/new.told" || true; } | awk '/^[<>]/ && !seen[$1]++' | cut -c 1-500
+  for side in old new; do
+    echo "  $side: $(grep -c '"Tried"' "$work/$side.told") tries, $(grep -c '"aim":{' "$work/$side.told" || true) toward goals, $(grep -oP '[\d.]+K a processor second' "$work/$side.log" | tail -n 1), $(grep -oP 'goals \[.*?\]' "$work/$side.log" | tail -n 1)"
+  done
+}
+
+if [ $# = 5 ]; then
+  for side in old new; do cp "$4" "$work/$side.run"; chmod u+w "$work/$side.run"; done
+  compare "$4" "$3" "$5"
+else
+  for game in TINY_HUNGRY_ROM TINY_ROM; do
+    rom=$(tools/dev printenv "$game")
+    rm -f "$work"/*.run*
+    compare "$game, a new game" "$rom" 10000000
+    rm "$work"/*.run.diary
+    cp "$work/old.run" "$work/new.run"
+    compare "$game, gone on with" "$rom" 20000000
+  done
+fi
+exit "$differs"
