@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Lands the branch checked out here on main: merges main, has the queue run tools/test on the two together, pushes, and begins again if main has moved meanwhile.
+# Then the branch is deleted, here and on GitHub. Whatever fails, the branch stays as it was.
+# Usage, in a clean worktree: tools/land ANSWER_FILE. Its first line, from whoever reviewed the branch: NOTHING BLOCKING <git rev-parse HEAD^{tree}>
+# Where main doesn't merge cleanly, merge it by hand; that needs a new review.
+set -euo pipefail
+refuse() { echo "land: $1" >&2; exit 1; }
+answer=$(head -n 1 "$1")
+cd "$(dirname "$0")/.."
+branch=$(git symbolic-ref --short HEAD)
+[ "$branch" != main ] || refuse "main is where a branch lands"
+[ -z "$(git status --porcelain)" ] || refuse "the worktree isn't clean"
+[ "$answer" = "NOTHING BLOCKING $(git rev-parse 'HEAD^{tree}')" ] || refuse "no review found nothing blocking in $(git rev-parse 'HEAD^{tree}'), this branch's files"
+
+trap 'set +e; git merge --abort 2> /dev/null; git checkout -q "$branch"; git push -q github --delete "landing-$branch"' EXIT
+git checkout -q --detach
+landed=
+while [ -z "$landed" ]; do
+  git fetch -q github
+  git merge -q --no-edit github/main
+  git push -q github "HEAD:refs/heads/landing-$branch" # the queue plays only what is on GitHub
+  tools/job wait "$(tools/job add --who land --cores 4 --memory 6G --minutes 10 --why "the suite before $branch lands" --first --commit "$(git rev-parse HEAD)" \
+    -- env LONG=1 LONG_MINUTES=10 THREADS=4 tools/test)"
+  git push -q github HEAD:main && landed=yes || [ "$(git ls-remote github refs/heads/main | cut -f 1)" != "$(git rev-parse github/main)" ]
+done
+trap - EXIT
+git push -q github --delete "landing-$branch"
+git branch -q -d "$branch"
+if git merge-base --is-ancestor "github/$branch" HEAD 2> /dev/null; then git push -q github --delete "$branch"; fi
+git rev-parse HEAD
